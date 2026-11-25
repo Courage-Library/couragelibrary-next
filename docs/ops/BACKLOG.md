@@ -127,6 +127,28 @@ audit process runs anywhere (e.g. the E:\collab10x e2e harness on port 3100 bloc
 check). **Fix:** refuse only when its OWN port is taken or a process of its own tree / this worktree is still running;
 another project's server on another port (or this port, reported clearly) must not block unrelated work.
 
+## LANDING-2-RPC: replace the landing's service-role read with public read functions
+
+**Status:** logged 2026-11-26 (owner decision D2 + D3, LANDING-2). `lib/landing/public-stats.server.ts` is the ONE
+landing-path user of the service role (owner-approved exception): (a) the exact servable practice-question count and
+(b) the owner-curated sample questions by id. **Fix:** two public `SECURITY DEFINER` read functions (STRICT migration,
+explicit columns, the same filters: published, current published version, not PRO-reserved, not a QA fixture, valid
+answer key + explanation, never in a live / upcoming / scheduled mock), granted to anon; then the module uses the
+public client and LANDING-1 LD-8 / LANDING-2 drop the exception.
+
+## LANDING-2-FOLLOW-UPS: open points from landing v2 (report only)
+
+**Status:** logged 2026-11-26.
+- **Curated questions (D3):** today only ONE published SSC CGL question passes every rule (published, medium, no image,
+  lesson link, not in a live mock); Reasoning and GA have none. "Try a question" stays hidden until the owner approves
+  ids (content/landing-page/sample-questions.ts is empty).
+- **Poppins light:** only Poppins 600 / 700 are self-hosted; the light half of the two-tone headings and the footer
+  signature use Inter (variable) instead. Adding a Poppins 300 file is a font-budget decision (BRAND2 / R-4).
+- **Star card question count:** the per-exam practice-question count is not shown (D2 allows only the platform-wide
+  count, shown in the numbers strip); lessons + full mocks are exam-scoped.
+- **Coin token:** the coins card (hidden while COINS_ENABLED is off) uses a brand-blue disc; a gold `cl-coin-*` token
+  comes with GAMIFY-1 (BRAND1 B-08 allows amber only in the exam timer today).
+
 ## LIVE-SILENT-SKIP: live journey / smoke steps that skip silently when an element is missing (report only)
 
 **Status:** sweep 2026-11-24 (LIVE-GREEN-1 3b, owner: report-only). Pattern searched in scripts/{e2e,smoke,live} and the
