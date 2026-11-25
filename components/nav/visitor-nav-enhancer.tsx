@@ -5,14 +5,12 @@ import { usePathname } from "next/navigation";
 import { activeVisitorKey } from "@/lib/nav/visitor-nav";
 
 /**
- * NAV-1 Stage A — the visitor header's only client code (kept small: the landing's First Load JS budget, BRAND2 P-07).
- * It renders nothing visible; it enhances the server-rendered header it sits in:
- *   - Exams menu: click / Enter / Space toggle (the trigger stays a real link to /exams without JavaScript), hover with
- *     a ~150 ms intent delay on pointer devices, ArrowDown/ArrowUp/Home/End move between the menu's links, Esc and
- *     outside click close it and return focus to the trigger, a route change closes it
- *   - phone drawer (native <details>): focus moves in, Tab is trapped between the toggle and the panel, Esc and the
- *     overlay close it (focus back to the toggle), the page behind does not scroll, a route change closes it
- *   - the active link (aria-current) on the cached pages, where the server cannot know the path
+ * NAV-1 — the visitor header's only client code (small: First Load JS budget, BRAND2 P-07). It enhances the server HTML:
+ *   - Exams menu: click / Space toggle (a real /exams link without JS), ~150 ms hover intent, Arrow / Home / End keys,
+ *     Esc + outside click close it (focus back to the trigger), a route change closes it
+ *   - phone drawer (<details>): focus in, Tab trapped, Esc / overlay close (focus back), no scroll behind
+ *   - LANDING-2: the language + "More" menus (<details data-dd>): Esc (focus back) / outside click close
+ *   - the active link (aria-current) on the cached pages
  */
 const INTENT_MS = 150;
 const FOCUSABLE = 'a[href], summary, button:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -30,7 +28,7 @@ export function VisitorNavEnhancer() {
       if (a.dataset.navKey === key) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
     });
-    // UX-IMP-1 I-8: an action pointing to this page says so (the cached pages cannot know the path on the server)
+    // UX-IMP-1 I-8: an action pointing to this page says so
     header.querySelectorAll<HTMLAnchorElement>("[data-nav-action]").forEach((a) => {
       if (new URL(a.href, location.href).pathname === pathname) a.setAttribute("aria-current", "page");
       else a.removeAttribute("aria-current");
@@ -180,6 +178,25 @@ export function VisitorNavEnhancer() {
       drawer.removeEventListener("keydown", onKey);
       backdrop?.removeEventListener("click", close);
       document.documentElement.removeAttribute("data-nav-drawer-open");
+    };
+  }, []);
+
+  // LANDING-2: <details data-dd> menus — Esc (focus back) / outside click close
+  useEffect(() => {
+    const open = () => [...document.querySelectorAll<HTMLDetailsElement>("details[data-dd][open]")];
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      for (const d of open()) {
+        d.open = false;
+        d.querySelector("summary")?.focus();
+      }
+    };
+    const onDown = (e: PointerEvent) => open().forEach((d) => !d.contains(e.target as Node) && (d.open = false));
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
     };
   }, []);
 

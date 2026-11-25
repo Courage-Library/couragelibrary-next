@@ -1,7 +1,9 @@
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import type { NavLabels } from "@/content/nav/labels";
-import { VISITOR_ROUTES, navCategories, visitorLinks, type NavCategory, type NavLink, type StartLink } from "@/lib/nav/visitor-nav";
+import { VISITOR_ROUTES, navCategories, visitorLinks, type NavCategory, type NavFeatures, type NavLink, type StartLink } from "@/lib/nav/visitor-nav";
+import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
+import { isCoinsEnabled } from "@/lib/coins/flag";
 import { VisitorNavEnhancer } from "./visitor-nav-enhancer";
 
 /**
@@ -64,17 +66,54 @@ async function ResolvedCategories({ categories, render }: { categories: Promise<
   return <>{render(await categories)}</>;
 }
 
-/** FOOTER-1 reuses THE switch (same component + behaviour) in the public footer on / and /hi only. */
-export function LangSwitch({ t, className }: { t: NavLabels; className: string }) {
+function Globe() {
   return (
-    <nav className={className} aria-label={t.languageSwitch} data-lang-switch="">
-      <Link href="/" hrefLang="en" lang="en" aria-current={t.lang === "en" ? "page" : undefined}>
-        EN
-      </Link>
-      <Link href="/hi" hrefLang="hi" lang="hi" aria-current={t.lang === "hi" ? "page" : undefined}>
-        हिंदी
-      </Link>
-    </nav>
+    <svg className="cl-lang__globe" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M3 12h18M12 3c2.5 2.6 2.5 15.4 0 18M12 3c-2.5 2.6-2.5 15.4 0 18" />
+    </svg>
+  );
+}
+
+function Tick() {
+  return (
+    <svg className="cl-lang__tick" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="m5 12 5 5 9-10" />
+    </svg>
+  );
+}
+
+/**
+ * LANDING-2 §1 / §3.6: THE language menu — a globe button ("EN ▾" / "हिं ▾") over two REAL links (English → "/",
+ * हिंदी → "/hi", hreflang + lang, a tick and aria-current on the current one). A native <details data-dd>: it works
+ * without JavaScript; the enhancer adds Esc / outside click close and focus return. The header (bar + phone drawer) and
+ * the public footer (FOOTER-1) use this same component on "/" and "/hi" only. The menu is closed on load, so "/" renders
+ * no Devanagari glyph until it is opened (BRAND2 P-01).
+ */
+export function LangSwitch({ t, className }: { t: NavLabels; className: string }) {
+  const current = t.lang === "hi" ? t.hindi : t.english;
+  return (
+    <details className={`cl-lang ${className}`} data-lang-switch="" data-dd="">
+      <summary className="cl-lang__btn" aria-label={`${t.languageSwitch}: ${current}`}>
+        <Globe />
+        <span className="cl-lang__code">{t.langShort}</span>
+        <Chevron />
+      </summary>
+      <ul className="cl-lang__menu">
+        <li>
+          <Link href="/" hrefLang="en" lang="en" aria-current={t.lang === "en" ? "page" : undefined}>
+            {t.english}
+            {t.lang === "en" && <Tick />}
+          </Link>
+        </li>
+        <li>
+          <Link href="/hi" hrefLang="hi" lang="hi" aria-current={t.lang === "hi" ? "page" : undefined}>
+            {t.hindi}
+            {t.lang === "hi" && <Tick />}
+          </Link>
+        </li>
+      </ul>
+    </details>
   );
 }
 
@@ -120,7 +159,10 @@ export function VisitorHeader({ t, homeHref, langSwitch, categories, start, auth
   // UX-IMP-1 (IMPECCABLE-1 A-10): an action that points to the page you are on says so (aria-current + active style);
   // on the cached pages the enhancer sets it in the browser ([data-nav-action])
   const here = (href: string): "page" | undefined => (pathname === (href.split(/[?#]/)[0] || "/") ? "page" : undefined);
-  const links = visitorLinks(t);
+  // LANDING-2 §1: Memory Lock / Store only while their flags are on (read here, on the server — never in the client)
+  const features: NavFeatures = { memoryLock: isMemoryLockEnabled(), store: isCoinsEnabled() };
+  const links = visitorLinks(t, features);
+  const folded = links.filter((l) => l.fold);
   const closed: StartLink = { href: VISITOR_ROUTES.exams, label: t.exploreExams };
   const cur = (k: string): "page" | undefined => (active === k ? "page" : undefined);
   const out = auth === "hint" ? "auth-out " : "";
@@ -161,10 +203,28 @@ export function VisitorHeader({ t, homeHref, langSwitch, categories, start, auth
             </div>
           </div>
           {links.map((l) => (
-            <Link key={l.key} className="cl-vh__link" href={l.href} data-nav-key={l.key} aria-current={cur(l.key)}>
+            <Link key={l.key} className={l.fold ? "cl-vh__link cl-vh__link--fold" : "cl-vh__link"} href={l.href} data-nav-key={l.key} aria-current={cur(l.key)}>
               {l.label}
             </Link>
           ))}
+          {folded.length > 0 && (
+            // below ~1200 px the folded links hide and this menu shows them (CSS); a native <details>: works without JS
+            <details className="cl-vh__more" data-nav-more="" data-dd="">
+              <summary className="cl-vh__link cl-vh__more-btn">
+                {t.more}
+                <Chevron />
+              </summary>
+              <ul className="cl-vh__more-menu">
+                {folded.map((l) => (
+                  <li key={l.key}>
+                    <Link href={l.href} aria-current={cur(l.key)}>
+                      {l.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </nav>
 
         <span className="cl-vh__sp" />

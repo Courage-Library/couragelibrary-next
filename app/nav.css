@@ -87,13 +87,24 @@ html.lite .cl-vh {
   flex: 1;
 }
 
-/* desktop links */
+/* desktop links — LANDING-2 header v2: one centred pill (Cloud, hairline), the active item a white raised chip */
 .cl-vh__nav {
   display: flex;
-  align-items: stretch;
-  gap: 8px;
-  height: 100%;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--color-cl-line);
+  border-radius: 999px;
+  background: var(--color-cl-cloud);
   font-size: 14.5px;
+}
+@media (min-width: 1200px) {
+  .cl-vh__nav {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+  }
 }
 .cl-vh__exams {
   position: relative;
@@ -104,10 +115,16 @@ html.lite .cl-vh {
   align-items: center;
   gap: 4px;
   min-height: 48px;
-  padding: 0 7px;
+  padding: 0 14px;
+  border-radius: 999px;
   color: var(--color-cl-slate);
-  border-bottom: 2px solid transparent;
-  border-top: 2px solid transparent;
+  font-weight: 500;
+  white-space: nowrap;
+  list-style: none;
+  cursor: pointer;
+}
+.cl-vh__link::-webkit-details-marker {
+  display: none;
 }
 .cl-vh__link:hover {
   color: var(--color-cl-charcoal);
@@ -115,7 +132,53 @@ html.lite .cl-vh {
 .cl-vh__link[aria-current="page"] {
   color: var(--color-cl-charcoal);
   font-weight: 600;
-  border-bottom-color: var(--color-cl-blue);
+  background: var(--color-cl-white);
+  box-shadow: 0 1px 3px rgba(24, 25, 27, 0.08);
+}
+/* "More ▾": below ~1200 px the folded links hide and the More menu shows them */
+.cl-vh__more {
+  position: relative;
+  display: flex;
+}
+.cl-vh__more[open] .cl-vh__chev {
+  transform: rotate(180deg);
+}
+.cl-vh__more-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  min-width: 200px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: var(--color-cl-white);
+  border: 1px solid var(--color-cl-line);
+  border-radius: 14px;
+  box-shadow: 0 14px 34px rgba(24, 25, 27, 0.14);
+}
+.cl-vh__more-menu a {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 12px;
+  border-radius: 10px;
+  color: var(--color-cl-charcoal);
+}
+.cl-vh__more-menu a:hover,
+.cl-vh__more-menu a[aria-current="page"] {
+  background: var(--color-cl-blue-tint);
+  color: var(--color-cl-blue-text);
+}
+@media (max-width: 1199.98px) {
+  .cl-vh__link--fold {
+    display: none;
+  }
+}
+@media (min-width: 1200px) {
+  .cl-vh__more {
+    display: none;
+  }
 }
 .cl-vh__chev {
   width: 14px;
@@ -277,36 +340,112 @@ a.cl-vh__cat:hover {
   box-shadow: none;
 }
 
-/* language switch (landing only) */
-.cl-vh__lang {
+/* LANDING-2 language menu (landing only): a globe button over two real links (<details data-dd>; footer reuses it) */
+.cl-vh__lang,
+.cl-lang {
+  position: relative;
   display: inline-flex;
-  border: 1px solid var(--color-cl-line-2);
-  border-radius: 999px;
-  padding: 2px;
-  font: 600 12.5px var(--font-inter), var(--font-devanagari), sans-serif;
   flex: none;
+  font: 600 13px var(--font-inter), var(--font-devanagari), sans-serif;
 }
-.cl-vh__lang a {
+.cl-lang__btn {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--color-cl-line-2);
+  border-radius: 999px;
+  color: var(--color-cl-charcoal);
+  background: var(--color-cl-white);
+  list-style: none;
+  cursor: pointer;
+}
+.cl-lang__btn::-webkit-details-marker {
+  display: none;
+}
+.cl-lang__globe {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--color-cl-slate);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
+.cl-lang[open] .cl-vh__chev {
+  transform: rotate(180deg);
+}
+.cl-lang__menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  min-width: 180px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: var(--color-cl-white);
+  border: 1px solid var(--color-cl-line);
+  border-radius: 14px;
+  box-shadow: 0 14px 34px rgba(24, 25, 27, 0.14);
+}
+.cl-vh__lang a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   min-width: 48px;
   min-height: 48px;
   padding: 0 12px;
-  border-radius: 999px;
-  color: var(--color-cl-slate);
+  border-radius: 10px;
+  color: var(--color-cl-charcoal);
+  font-weight: 500;
 }
 .cl-vh__lang a[aria-current="page"] {
   background: var(--color-cl-blue-tint);
   color: var(--color-cl-blue-text);
+  font-weight: 600;
+}
+/* the same link look wherever the menu sits (the footer copy has no .cl-vh__lang) */
+.cl-lang__menu a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 12px;
+  border-radius: 10px;
+  color: var(--color-cl-charcoal);
+  font-weight: 500;
+}
+.cl-lang__menu a[aria-current="page"] {
+  background: var(--color-cl-blue-tint);
+  color: var(--color-cl-blue-text);
+  font-weight: 600;
+}
+.cl-lang__tick {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 /* BRAND-2 P-01: an English page downloads no Devanagari font for the one Hindi word */
-.cl-vh:not([lang="hi"]) .cl-vh__lang a[lang="hi"] {
+.cl-vh:not([lang="hi"]) .cl-vh__lang a[lang="hi"],
+.cl-lang a[lang="hi"] {
   font-family: system-ui, sans-serif;
 }
+/* inside the phone drawer: the menu opens in place */
 .cl-vh__lang--menu {
   align-self: flex-start;
   margin: 4px 10px;
+}
+.cl-vh__lang--menu .cl-lang__menu {
+  position: static;
+  margin-top: 6px;
+  box-shadow: none;
 }
 
 /* phone drawer (native <details>) */

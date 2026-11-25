@@ -45,6 +45,13 @@ export interface NavLabels {
   studentNav: string;
   billing: string;
   adminStudio: string;
+  /** LANDING-2 header v2: flag-gated nav items, the "More" overflow, the globe language menu */
+  memoryLock: string;
+  store: string;
+  more: string;
+  english: string;
+  hindi: string;
+  langShort: string;
 }
 
 export const NAV_EN: NavLabels = {
@@ -87,6 +94,12 @@ export const NAV_EN: NavLabels = {
   studentNav: "Student",
   billing: "Billing",
   adminStudio: "Admin studio",
+  memoryLock: "Memory Lock",
+  store: "Store",
+  more: "More",
+  english: "English",
+  hindi: "हिंदी",
+  langShort: "EN",
 };
 
 export const NAV_HI: NavLabels = {
@@ -129,6 +142,12 @@ export const NAV_HI: NavLabels = {
   studentNav: "छात्र",
   billing: "बिलिंग",
   adminStudio: "एडमिन स्टूडियो",
+  memoryLock: "मेमोरी लॉक",
+  store: "स्टोर",
+  more: "और",
+  english: "English",
+  hindi: "हिंदी",
+  langShort: "हिं",
 };
 
 export const navLabels = (lang: NavLang): NavLabels => (lang === "hi" ? NAV_HI : NAV_EN);
