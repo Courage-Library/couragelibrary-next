@@ -10,6 +10,7 @@ import { learnSitemapEntries } from "@/lib/learn/sitemap";
 import { canonicalLessonPath, EMPTY_TOPIC_CANON } from "@/lib/learn/topic-canon";
 import { loadTopicCanon } from "@/services/learning/topic-canon.service";
 import { caSitemapEntries, logSitemapReadFailure } from "@/lib/seo/ca-sitemap";
+import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
 import { categoryHubEntries } from "@/lib/seo/category-sitemap";
 
 export const revalidate = 3600; // Revalidate sitemap hourly
@@ -63,7 +64,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.7,
     },
     // UX-2b public pages (indexable). Coming-soon exam hubs are noindex and never listed (only active exams below).
-    ...["/pricing", "/about", "/cnts", "/help", "/terms", "/privacy", "/refund-policy", "/shipping-policy", "/contact"].map((p) => ({
+    // LANDING-2: /featured and the public feature pages (Memory Lock only while its flag is on)
+    ...["/pricing", "/about", "/cnts", "/help", "/terms", "/privacy", "/refund-policy", "/shipping-policy", "/contact", "/featured", "/features/mistake-vault", ...(isMemoryLockEnabled() ? ["/features/memory-lock"] : [])].map((p) => ({
       url: `${baseUrl}${p}`,
       lastModified: new Date(),
       changeFrequency: "monthly" as const,
