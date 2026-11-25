@@ -20,6 +20,9 @@
  *   L-11 owner round 3: FAQ 1 names the LIVE exams (today: "SSC CGL is live now."); while no Hindi content is published the
  *        badge / sub / FAQ 3 / promise 4 show the "Hindi on the way" lines; the phone menu = Sign in, then the start action,
  *        then the nav (UXFIX1 X-05 exemption); with sign-up open the start action is "Start free" → /auth/signup
+ *   LANDING-2 (re-pointed, rules kept): the H1 is the two-tone v2 headline; the search band (find-exam + chips) is gone
+ *       and stays gone; L-9 = the live exam is the STAR card (its CTA → /exams/<exam>), the not-live categories are
+ *       "Coming soon" rows that are NOT links; L-12 = the star card names the live exam from data (today "SSC CGL")
  *   --shots: full-page screenshots (desktop EN, phone EN, phone HI) → docs/design/screens/landing-1/
  * Usage: node scripts/live/test_landing1_pages.cjs [http://localhost:3100] [--shots]
  */
@@ -40,8 +43,8 @@ const chk = (n, cond, info) => {
 };
 // LIVE-GREEN-1 3b (owner, re-pointed): FOOTER-1 replaced the landing footer section with THE public footer — the footer
 // is checked as the landmark (landmarks.footer below), no longer as a data-landing-section
-const SECTIONS = ['header', 'hero', 'find-exam', 'choose-exam', 'pain', 'how', 'free-pro', 'library', 'promises', 'faq', 'final-cta'];
-const H1_EN = 'Find your weak topics. Fix them. Score better in your next attempt.';
+const SECTIONS = ['header', 'hero', 'choose-exam', 'pain', 'how', 'free-pro', 'library', 'final-cta', 'promises', 'faq'];
+const H1_EN = 'Find your weak topics. Fix them. Score better next attempt.';
 const H1_HI = 'अपने कमज़ोर टॉपिक पहचानें';
 
 (async () => {
@@ -58,20 +61,21 @@ const H1_HI = 'अपने कमज़ोर टॉपिक पहचान�
     for (const [lang, url] of [['en', '/'], ['hi', '/hi']]) {
       const resp = await page.goto(BASE + url, { waitUntil: 'load', timeout: 60000 });
       const d = await page.evaluate(() => {
-        const lp = document.querySelector('[data-landing="v1"]');
+        const lp = document.querySelector('[data-landing="v2"]');
         const a = (sel) => [...document.querySelectorAll(sel)];
         return {
           h1: a('h1').map((h) => h.textContent.replace(/\s+/g, ' ').trim()),
           lang: lp && lp.getAttribute('lang'),
           // NAV-1 Stage A: the header section is THE shared visitor header (data-visitor-header)
-          sections: [...(document.querySelector('[data-landing="v1"] [data-visitor-header]') ? ['header'] : []), ...a('[data-landing-section]').map((s) => s.getAttribute('data-landing-section'))],
-          landmarks: { header: !!document.querySelector('[data-landing="v1"] header'), main: !!document.querySelector('main#main-content'), footer: !!document.querySelector('[data-landing="v1"] footer') },
+          sections: [...(document.querySelector('[data-landing="v2"] [data-visitor-header]') ? ['header'] : []), ...a('[data-landing-section]').map((s) => s.getAttribute('data-landing-section'))],
+          landmarks: { header: !!document.querySelector('[data-landing="v2"] header'), main: !!document.querySelector('main#main-content'), footer: !!document.querySelector('[data-landing="v2"] footer') },
           start: a('a[data-landing-cta="start"]').map((x) => x.getAttribute('href')),
           switcher: a('.cl-vh__lang--bar a').map((x) => ({ href: x.getAttribute('href'), current: x.getAttribute('aria-current'), text: x.textContent.trim() })),
           canonical: (document.querySelector('link[rel="canonical"]') || {}).href || null,
           alternates: a('link[rel="alternate"][hreflang]').map((l) => [l.getAttribute('hreflang'), new URL(l.href).pathname]),
-          cats: a('[data-category]').map((c) => ({ slug: c.getAttribute('data-category'), link: c.tagName === 'A', href: c.getAttribute('href'), live: c.getAttribute('data-live'), soon: !!c.querySelector('.lp-exam__soon'), soonText: (c.querySelector('.lp-exam__soon') || {}).textContent || '' })),
-          chips: a('.lp-chips a').map((x) => x.getAttribute('href')),
+          cats: a('[data-category]').map((c) => ({ slug: c.getAttribute('data-category'), link: c.tagName === 'A' || !!c.querySelector('a:not([data-landing-start-exam]):not(.lp-tag--link)'), href: c.getAttribute('href'), live: c.getAttribute('data-live'), star: c.tagName === 'ARTICLE', startHref: (c.querySelector('a[data-landing-start-exam]') || { getAttribute: () => null }).getAttribute('href'), soon: !!c.querySelector('.lp-exam__soon'), soonText: (c.querySelector('.lp-exam__soon') || {}).textContent || '' })),
+          // LANDING-2: the search band and its chips are gone
+          chips: a('.lp-chips a, .lp-search').map((x) => x.getAttribute('href')),
           visible: document.body.innerText,
         };
       });
@@ -87,10 +91,10 @@ const H1_HI = 'अपने कमज़ोर टॉपिक पहचान�
       const sw = d.switcher;
       chk(`L-2 ${url}: the switch is two links (EN → /, हिंदी → /hi), aria-current on ${lang.toUpperCase()} only`,
         sw.length === 2 && sw[0].href === '/' && sw[1].href === '/hi' && (lang === 'en' ? sw[0].current === 'page' && !sw[1].current : sw[1].current === 'page' && !sw[0].current), JSON.stringify(sw));
-      const bad = d.cats.filter((c) => c.slug !== 'all' && (c.live === 'true' ? !(c.link && c.href === `/exams/${c.slug}` && !c.soon) : (c.link || !c.soon)));
+      const bad = d.cats.filter((c) => c.slug !== 'all' && (c.live === 'true' ? !(c.star && /^\/exams\/[a-z0-9-]+$/.test(c.startHref || '') && !c.soon) : (c.link || !c.soon)));
       const soonWord = lang === 'en' ? 'Coming soon' : 'जल्द आ रहा है';
-      chk(`L-9 ${url}: live categories are links to /exams/<slug>; the others are not links and say "${soonWord}"; SSC (live) is a link; chips only for LIVE SSC exams`,
-        d.cats.length === 8 && bad.length === 0 && d.cats.filter((c) => c.soon).every((c) => c.soonText === soonWord) && d.chips.length >= 1 && d.chips.every((h) => ['/exams/ssc-cgl', '/exams/ssc-chsl', '/exams/ssc-mts'].includes(h)) && d.cats.find((c) => c.slug === 'ssc').live === 'true',
+      chk(`L-9 ${url}: the live exam is the star card (→ /exams/<exam>); the other categories are not links and say "${soonWord}"; SSC (live) is the star; no search band / chips`,
+        d.cats.length >= 3 && bad.length === 0 && d.cats.filter((c) => c.soon).length >= 1 && d.cats.filter((c) => c.soon).every((c) => c.soonText === soonWord) && d.chips.length === 0 && (d.cats.find((c) => c.slug === 'ssc') || {}).live === 'true' && (d.cats.find((c) => c.slug === 'ssc') || {}).star === true,
         `${d.cats.map((c) => `${c.slug}:${c.live}`).join(' ')} bad=${JSON.stringify(bad)} chips=${d.chips}`);
     }
     // L-11 owner round 3: data-driven copy as served today
@@ -106,15 +110,15 @@ const H1_HI = 'अपने कमज़ोर टॉपिक पहचान�
           badge: document.querySelector('.lp-badge').textContent.trim(),
           sub: document.querySelector('.lp-sub').textContent.trim(),
           promise4: document.querySelectorAll('.lp-pr b')[3].textContent.trim(),
-          ssc: (document.querySelector('[data-category="ssc"] small') || {}).textContent || '',
+          ssc: (document.querySelector('[data-landing-star] h3') || {}).textContent || '',
           soonSubtitles: [...document.querySelectorAll('[data-live="false"] small')].map((x) => x.textContent.trim()),
         }));
       }
       // LANDING-1.1: the footer line follows the published-Hindi condition; a live card names its live exams; /hi in the sitemap
       // L-12 footer "made" line — RETIRED (LIVE-GREEN-1 3b, owner): FOOTER-1 replaced the landing footer; its successor is
       // THE public footer's rule "no Hindi claim at all" (scripts/test_landing1.cjs LD-9 (a), FOOTER-1 gates)
-      chk('L-12 the live SSC card names its live exams: EN "CGL live · more coming" / HI "CGL उपलब्ध · और जल्द" (no CHSL / MTS / GD); Coming-soon cards keep their examples',
-        lines.en.ssc.trim() === 'CGL live · more coming' && lines.hi.ssc.trim() === 'CGL उपलब्ध · और जल्द' && lines.en.soonSubtitles.length >= 1 && lines.en.soonSubtitles.every((x) => x.length > 0), JSON.stringify([lines.en.ssc, lines.hi.ssc]));
+      chk('L-12 the star card names the live exam from data (today "SSC CGL", EN + HI; no CHSL / MTS / GD); Coming-soon rows keep their examples',
+        lines.en.ssc.trim() === 'SSC CGL' && lines.hi.ssc.trim() === 'SSC CGL' && lines.en.soonSubtitles.length >= 1 && lines.en.soonSubtitles.every((x) => x.length > 0), JSON.stringify([lines.en.ssc, lines.hi.ssc]));
       const sm = await (await fetch(BASE + '/sitemap.xml', { signal: AbortSignal.timeout(60000) })).text();
       const smHome = (sm.match(/<url>\s*<loc>[^<]*?<\/loc>[\s\S]*?<\/url>/g) || []).find((u) => /<loc>https?:\/\/[^<\/]+\/?<\/loc>/.test(u)) || '';
       const smHi = (sm.match(/<url>[\s\S]*?<\/url>/g) || []).find((u) => /<loc>https?:\/\/[^<]+\/hi<\/loc>/.test(u)) || '';
@@ -133,7 +137,7 @@ const H1_HI = 'अपने कमज़ोर टॉपिक पहचान�
     await page.goto(BASE + '/', { waitUntil: 'load' });
     await page.click('.cl-vh__lang--bar a[hreflang="hi"]'); // NAV-1: the shared header switch
     await page.waitForURL(/\/hi$/);
-    const after = await page.evaluate(() => ({ h1: document.querySelector('h1').textContent, lang: document.querySelector('[data-landing="v1"]').getAttribute('lang') }));
+    const after = await page.evaluate(() => ({ h1: document.querySelector('h1').textContent, lang: document.querySelector('[data-landing="v2"]').getAttribute('lang') }));
     chk('L-2 following "हिंदी" on / → /hi: the visible H1 and the lang attribute change', after.h1.startsWith(H1_HI) && after.lang === 'hi', JSON.stringify(after));
     chk('L-1 no page error on load', errors.length === 0, errors.join(' | '));
 
@@ -167,7 +171,7 @@ const H1_HI = 'अपने कमज़ोर टॉपिक पहचान�
           const si = menu.indexOf('/auth/login');
           chk(`L-5 ${w} px: the menu opens with Exams, Current Affairs, Mock Tests, the language switch, then Sign in BEFORE the start action (NAV-1 spec §1; X-05 exemption)`, menu[0] === 'exams-list' && ['/current-affairs', '/mock-tests', '/', '/hi'].every((h) => menu.includes(h)) && si > 0 && ['/auth/signup', '/exams'].includes(menu[si + 1]), menu.join(' '));
           // L-10 tap targets ≥ 48 px (visible links / summaries); NAV-1: a header pill's target includes its ::after hit area
-          const small = await p.evaluate(() => [...document.querySelectorAll('[data-landing="v1"] a, [data-landing="v1"] summary')]
+          const small = await p.evaluate(() => [...document.querySelectorAll('[data-landing="v2"] a, [data-landing="v2"] summary, [data-landing="v2"] button')]
             .filter((a) => { const r = a.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(a).visibility !== 'hidden'; })
             .map((a) => { const after = getComputedStyle(a, '::after'); const extra = after.content !== 'none' && after.position === 'absolute' ? Math.max(0, -2 * parseFloat(after.top || '0')) : 0; return [a, a.getBoundingClientRect().height + extra]; })
             .filter(([, h]) => h < 48)
@@ -196,7 +200,7 @@ const H1_HI = 'अपने कमज़ोर टॉपिक पहचान�
     // L-7 negative paths
     const inv = await fetch(BASE + '/?lang=zz', { signal: AbortSignal.timeout(60000) });
     const invHtml = await inv.text();
-    chk('L-7 /?lang=zz (an invalid value) → 200, the English page', inv.status === 200 && invHtml.includes('lang="en" data-landing="v1"') && invHtml.includes('Find your weak topics.'), String(inv.status));
+    chk('L-7 /?lang=zz (an invalid value) → 200, the English page', inv.status === 200 && invHtml.includes('lang="en" data-landing="v2"') && invHtml.includes('Find your weak topics.'), String(inv.status));
     const nojs = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
     const nj = await nojs.newPage();
     await nj.goto(BASE + '/hi', { waitUntil: 'load' });
@@ -231,7 +235,7 @@ const H1_HI = 'अपने कमज़ोर टॉपिक पहचान�
     const rm = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1280, height: 900 } });
     const rp = await rm.newPage();
     await rp.goto(BASE + '/', { waitUntil: 'load' });
-    const tr = await rp.evaluate(() => [...document.querySelectorAll('.lp-exam, .lp-pill, .lp-faq details')].map((e) => getComputedStyle(e).transitionDuration).filter((d) => d.split(',').some((x) => parseFloat(x) > 0)));
+    const tr = await rp.evaluate(() => [...document.querySelectorAll('.lp-op, .lp-tag--link, .lp-pill, .lp-faq details')].map((e) => getComputedStyle(e).transitionDuration).filter((d) => d.split(',').some((x) => parseFloat(x) > 0)));
     chk('L-10 prefers-reduced-motion: no transition on cards, buttons, FAQ', tr.length === 0, tr.join(' '));
     await rm.close();
 

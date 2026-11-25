@@ -83,7 +83,7 @@ export const LANDING_HI: LandingCopy = {
   },
   currentAffairsPending: {
     planItem: "रोज़ करेंट अफेयर्स",
-    faq: { q: "क्या यह सच में मुफ़्त है?", a: "हाँ। Lessons, रोज़ की practice, मुफ़्त mocks और कमज़ोर टॉपिक के साथ आपका result मुफ़्त हैं। Pro वैकल्पिक है।" },
+    faq: { q: "क्या यह सच में मुफ़्त है?", a: "हाँ। Lessons, रोज़ की practice, रोज़ के मुफ़्त mocks और कमज़ोर टॉपिक के साथ आपका result मुफ़्त हैं। Pro वैकल्पिक है।" },
   },
   exams: {
     h2: "अपनी परीक्षा",
@@ -132,8 +132,8 @@ export const LANDING_HI: LandingCopy = {
       { title: "पढ़ें", text: "टॉपिक-वार साफ़ lessons" },
       { title: "Practice", text: "टॉपिक के हिसाब से सवाल, हल के साथ" },
       { title: "Mock", text: "असली exam pattern में पूरे टेस्ट" },
-      { title: "कमज़ोर टॉपिक", text: "देखें कहाँ नंबर कटे" },
-      { title: "सुधारें", text: "Lesson खोलें, टॉपिक की practice करें" },
+      { title: "कमज़ोर टॉपिक", text: "देखें किस section और टॉपिक में नंबर कटे" },
+      { title: "सुधारें", text: "वही lesson खोलें और practice करें" },
       { title: "बेहतर", text: "अगले attempt में बेहतर स्कोर" },
     ],
   },
@@ -179,7 +179,7 @@ export const LANDING_HI: LandingCopy = {
     items: [
       // the answer is built from the live exams at render (liveExams above); this text is never shown
       { q: "कौन-सी परीक्षाएँ शामिल हैं?", a: "{LIVE_EXAMS_ANSWER}" },
-      { q: "क्या यह सच में मुफ़्त है?", a: "हाँ। Lessons, रोज़ की practice, करेंट अफेयर्स, मुफ़्त mocks और कमज़ोर टॉपिक के साथ आपका result मुफ़्त हैं। Pro वैकल्पिक है।" },
+      { q: "क्या यह सच में मुफ़्त है?", a: "हाँ। Lessons, रोज़ की practice, करेंट अफेयर्स, रोज़ के मुफ़्त mocks और कमज़ोर टॉपिक के साथ आपका result मुफ़्त हैं। Pro वैकल्पिक है।" },
       { q: "क्या हिंदी में पढ़ाई हो सकती है?", a: "हाँ। ऊपर दिए बटन से कभी भी हिंदी और English के बीच बदलें।" },
       { q: "क्या app चाहिए?", a: "नहीं। यह किसी भी फ़ोन या कंप्यूटर के browser में चलता है।" },
       { q: "Pro लेने के बाद मन बदल जाए तो?", a: "हमारी refund policy आसान शब्दों में बताती है कि पैसे कब और कैसे वापस मिलते हैं।" },

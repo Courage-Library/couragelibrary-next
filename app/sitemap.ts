@@ -64,13 +64,24 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.7,
     },
     // UX-2b public pages (indexable). Coming-soon exam hubs are noindex and never listed (only active exams below).
-    // LANDING-2: /featured and the public feature pages (Memory Lock only while its flag is on)
-    ...["/pricing", "/about", "/cnts", "/help", "/terms", "/privacy", "/refund-policy", "/shipping-policy", "/contact", "/featured", "/features/mistake-vault", ...(isMemoryLockEnabled() ? ["/features/memory-lock"] : [])].map((p) => ({
+    // LANDING-2: /featured and the public Mistake Vault page
+    ...["/pricing", "/about", "/cnts", "/help", "/terms", "/privacy", "/refund-policy", "/shipping-policy", "/contact", "/featured", "/features/mistake-vault"].map((p) => ({
       url: `${baseUrl}${p}`,
       lastModified: new Date(),
       changeFrequency: "monthly" as const,
       priority: 0.5,
     })),
+    // LANDING-2: the public Memory Lock page only while its flag is on (off → the page is a 404)
+    ...(isMemoryLockEnabled()
+      ? [
+          {
+            url: `${baseUrl}/features/memory-lock`,
+            lastModified: new Date(),
+            changeFrequency: "monthly" as const,
+            priority: 0.5,
+          },
+        ]
+      : []),
   ];
 
   try {

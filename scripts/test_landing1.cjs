@@ -37,6 +37,11 @@
  *        "more coming" from the same COMING_SOON_EXAMS list the category page uses; (c) "/hi" is in the sitemap with the
  *        same priority / changefreq as "/" and hreflang alternates en → /, hi → /hi on both
  *   LD-7 negative controls: each mutation is caught
+ * LANDING-2 (docs/design/LANDING_V2_SPEC.md §2, owner-approved 26 Nov 2026; rules kept, anchors re-pointed): the search
+ *   band, its chips and the loop diagram are gone (LD-3 now proves they stay gone); the live exam is the star card
+ *   (data-driven: the first LIVE category / exam; categories without a live exam are muted "Coming soon" rows, never
+ *   links); the eyebrow names the live exam from data; "₹0 to start" is the one allowed rupee figure (free, not a price);
+ *   the owner's D2 + D3 exception: lib/landing/public-stats.server.ts is the ONLY landing-path user of the service role
  * Run: node scripts/test_landing1.cjs
  */
 const fs = require('fs');
@@ -107,9 +112,8 @@ const allText = (v) => (typeof v === 'string' ? [v] : Array.isArray(v) ? v.flatM
 
 const AMEND = {
   en: {
-    'hero.sub': 'Free lessons, practice and mock tests for government exams, in Hindi and English. Starting with SSC, with more exams on the way.',
-    'band.search': 'Search for your exam…',
-    'exams.lead': 'Start with the exam you are preparing for. SSC is live now; more categories are coming.',
+    'hero.sub': 'Free lessons, practice and mock tests for government exams, in Hindi and English. After every attempt you see which topics cost you marks, and what to do next.',
+    'exams.lead': 'Start with the exam you are preparing for. More exams are being added from each official syllabus.',
     'how.steps.0.text': 'Clear lessons, topic by topic',
     'how.steps.3.text': 'See the sections and topics where marks were lost',
     'plans.free.list.0': 'Topic-wise lessons for every live exam',
@@ -120,9 +124,8 @@ const AMEND = {
     'faq.items.1.a': 'Yes. Lessons, daily practice, current affairs, free daily mocks and your result with weak topics are free. Pro is optional.',
   },
   hi: {
-    'hero.sub': 'सरकारी परीक्षाओं के लिए मुफ़्त lessons, practice और mock tests, हिंदी और English में। शुरुआत SSC से, और परीक्षाएँ जल्द आ रही हैं।',
-    'band.search': 'अपनी परीक्षा खोजें…',
-    'exams.lead': 'जिस परीक्षा की तैयारी कर रहे हैं, वहीं से शुरू करें। SSC अभी उपलब्ध है; बाकी श्रेणियाँ जल्द आ रही हैं।',
+    'hero.sub': 'सरकारी परीक्षाओं के लिए मुफ़्त lessons, practice और mock tests, हिंदी और English में। हर attempt के बाद देखें कि किन टॉपिक में नंबर कटे, और आगे क्या करना है।',
+    'exams.lead': 'जिस परीक्षा की तैयारी कर रहे हैं, वहीं से शुरू करें। बाकी परीक्षाएँ हर official syllabus से जोड़ी जा रही हैं।',
     'how.steps.0.text': 'टॉपिक-वार साफ़ lessons',
     'how.steps.3.text': 'देखें किस section और टॉपिक में नंबर कटे',
     'plans.free.list.0': 'हर उपलब्ध परीक्षा के टॉपिक-वार lessons',
@@ -143,11 +146,13 @@ function checkCopy(c) {
   // FOOTER-1 (re-pointed, rule kept): the landing has no footer copy of its own any more (THE public footer); its Learn
   // link appears only once the Learn index exists (lib/site/footer-links.ts, gated by FOOTER-1 F-3)
   assert(!('learn' in c.en.nav) && !('footer' in c.en) && !('footer' in c.hi), 'L4: no Learn nav item / a landing-only footer copy');
-  assert(!Object.values(c.en.nav).some((s) => /^(Learn|Lessons)$/.test(s)) && /\.\.\.\(learnReady \? \[\{ label: "Learn", href: FOOTER_ROUTES\.learn \}\] : \[\]\)/.test(read('lib/site/footer-links.ts')) && /export const LEARN_INDEX_READY = false;/.test(read('lib/nav/visitor-nav.ts')), 'L4: a "Learn" / "Lessons" link label (footer Learn only behind LEARN_INDEX_READY)');
+  assert(!Object.values(c.en.nav).some((s) => /^(Learn|Lessons)$/.test(s)) && /if \(learnReady\) prepare\.push\(\{ label: "Learn", href: FOOTER_ROUTES\.learn \}\);/.test(read('lib/site/footer-links.ts')) && /export const LEARN_INDEX_READY = false;/.test(read('lib/nav/visitor-nav.ts')), 'L4: a "Learn" / "Lessons" link label (footer Learn only behind LEARN_INDEX_READY)');
   const pills = c.facts.LANDING_LIBRARY_FACTS;
   assert(pills.en.length === 5 && pills.hi.length === 5 && pills.en.includes('AC · 5G Wi-Fi') && pills.hi.includes('AC · 5G Wi-Fi'), '5 library pills, "AC · 5G Wi-Fi" as one');
-  assert(c.en.hero.h1Before + c.en.hero.h1Strong + c.en.hero.h1After === 'Find your weak topics. Fix them. Score better in your next attempt.', 'EN H1');
-  assert((c.hi.hero.h1Before + c.hi.hero.h1Strong + c.hi.hero.h1After).startsWith('अपने कमज़ोर टॉपिक पहचानें'), 'HI H1');
+  // LANDING-2: the two-tone H1 = strong + mid + grey (one sentence, the same promise)
+  assert(c.en.hero.h1Strong + c.en.hero.h1Mid + c.en.hero.h1Grey === 'Find your weak topics. Fix them. Score better next attempt.', 'EN H1');
+  assert((c.hi.hero.h1Strong + c.hi.hero.h1Mid + c.hi.hero.h1Grey).startsWith('अपने कमज़ोर टॉपिक पहचानें'), 'HI H1');
+  assert(!('band' in c.en) && !('band' in c.hi) && !('tagline' in c.en.hero) && !('loop' in c.en.hero) && !('photoNote' in c.en.library), 'LANDING-2: the search band / hero tagline / loop / photo placeholder copy is back');
   return `${allText(c.en).length} EN strings = ${allText(c.hi).length} HI strings`;
 }
 
@@ -157,7 +162,8 @@ function checkHonest(c) {
   const hits = [];
   for (const s of texts) {
     for (const re of BANNED) if (re.test(s)) hits.push(`overclaim "${s.slice(0, 60)}"`);
-    if (/₹\s?\d|\bRs\.?\s?\d|\bINR\b|\/month|per month|प्रति माह/i.test(s)) hits.push(`price "${s.slice(0, 60)}"`);
+    // LANDING-2: "₹0" (to start) is the one allowed rupee figure — free, not a price
+    if (/₹\s?(?!0(?![\d.,]))\d|\bRs\.?\s?\d|\bINR\b|\/month|per month|प्रति माह/i.test(s)) hits.push(`price "${s.slice(0, 60)}"`);
     if (/guarantee|गारंटी|100\s?%|\bNo\.?\s?1\b|#1\b|number one/i.test(s)) hits.push(`guarantee / rank "${s.slice(0, 60)}"`);
     if (/\d[\d,.]*\s*(\+\s*)?(students|aspirants|selections|toppers|lakh|crore)/i.test(s)) hits.push(`counted claim "${s.slice(0, 60)}"`);
     if (/testimonial|review(s)? from|rated|⭐|\bstars?\b/i.test(s)) hits.push(`testimonial / rating "${s.slice(0, 60)}"`);
@@ -189,18 +195,24 @@ function routeExists(href) {
 
 function checkStructure(pageSrc, facts) {
   const main = pageSrc.slice(pageSrc.indexOf('<main id="main-content">'), pageSrc.indexOf('</main>'));
-  const order = [...main.matchAll(/<(Hero|Band|Exams|Pain|How|Plans|Library|Promises|Faq|Final)\b/g)].map((m) => m[1]);
-  assert(order.join(',') === 'Hero,Band,Exams,Pain,How,Plans,Library,Promises,Faq,Final', `section order: ${order.join(',')}`);
+  // LANDING-2 §2: hero → try a question → exams → pain → how → free / pro → library → final CTA → promises → FAQ
+  const order = [...main.matchAll(/<(Hero|Band|Try|Exams|Pain|How|Plans|Library|Promises|Faq|Final)\b/g)].map((m) => m[1]);
+  assert(order.join(',') === 'Hero,Try,Exams,Pain,How,Plans,Library,Final,Promises,Faq', `section order: ${order.join(',')}`);
   const shell = pageSrc.slice(pageSrc.indexOf('export function LandingPageV1'));
   // FOOTER-1 (re-pointed, rule kept): the footer is THE public footer
   assert(shell.indexOf('<Header') < shell.indexOf('<main') && shell.indexOf('</main>') < shell.indexOf('<PublicFooter') && shell.indexOf('<PublicFooter') > 0, 'header → main → footer');
   assert((pageSrc.match(/<h1\b/g) || []).length === 1, 'exactly one <h1>');
   assert(/<details key=\{f\.q\} open=\{i === 0\}>/.test(pageSrc), 'FAQ = native <details>, the first open');
-  assert(/const isLive = live\[c\.slug\] === true;/.test(pageSrc) && /isLive \? \(\s*<Link className="lp-exam" href=\{R\.examCategory\(c\.slug\)\}/.test(pageSrc) && /<div className="lp-exam lp-exam--soon"/.test(pageSrc) && /\{!isLive && <span className="lp-exam__soon">\{t\.exams\.comingSoon\}<\/span>\}/.test(pageSrc), 'category cards: link only when live, else "Coming soon" and no link');
-  assert(/const chips = LANDING_CHIPS\.filter\(\(c\) => liveExams\.includes\(c\.slug\)\);/.test(pageSrc) && !/LANDING_CHIPS\.map/.test(pageSrc), 'chips only for live exams');
+  // LANDING-2 (rule kept: only live exams are links): the star card = the first LIVE exam (data); every category
+  // without a live exam is a muted "Coming soon" row with no link inside
+  const rows = pageSrc.slice(pageSrc.indexOf('{shown.map((c) => ('), pageSrc.indexOf('</ul>', pageSrc.indexOf('{shown.map((c) => (')));
+  assert(/const next = LANDING_CATEGORIES\.filter\(\(c\) => live\[c\.slug\] !== true\);/.test(pageSrc) && /const starCategory = star \? LANDING_CATEGORIES\.find\(\(c\) => live\[c\.slug\] === true\) : undefined;/.test(pageSrc) && rows.length > 20 && !/<Link|<a\b|href=/.test(rows) && /\{t\.exams\.comingSoon\}/.test(rows), 'exams: the star only for a live exam; not-live categories are "Coming soon" rows with no link');
+  assert(/const star = exam && exam\.title \? \{ \.\.\.exam, title: exam\.title \} : null;/.test(pageSrc) && /href=\{R\.examHub\(star\.examSlug\)\}/.test(pageSrc), 'the star card is built from the live read (no exam → no star card)');
+  // LANDING-2: the search band, its chips and the loop diagram stay gone
+  assert(!/LANDING_CHIPS|LoopDiagram|lp-search|lp-band|<Band\b/.test(pageSrc) && !('LANDING_CHIPS' in facts) && !fs.existsSync(path.join(ROOT, 'components/landing-v1/loop-diagram.tsx')), 'the search band / chips / loop diagram are back');
   // every link target exists
   const R = facts.LANDING_ROUTES;
-  const hrefs = [R.home.en, R.home.hi, R.signUp, R.signIn, R.dashboard, R.exams, R.currentAffairs, R.mockTests, R.terms, R.privacy, R.refund, R.grievance, R.about, R.contact, R.help, R.examCategory('ssc'), ...facts.LANDING_CHIPS.map((c) => c.href)];
+  const hrefs = [R.home.en, R.home.hi, R.signUp, R.signIn, R.dashboard, R.exams, R.currentAffairs, R.mockTests, R.terms, R.privacy, R.refund, R.grievance, R.about, R.contact, R.help, R.examCategory('ssc'), R.examHub('ssc-cgl')];
   const missing = hrefs.filter((h) => !routeExists(h));
   assert(missing.length === 0, `link targets without a route: ${missing.join(', ')}`);
   assert(R.grievance === '/contact#grievance-officer' && !/\/learn\b/.test(JSON.stringify(R)), 'L4 fallbacks (grievance → /contact#grievance-officer; nothing points at /learn)');
@@ -251,11 +263,12 @@ const LANDING_COPY_SRC = read('lib/landing/landing-copy.ts');
 const EXAM_NAMES = /SSC|CGL|CHSL|MTS|IBPS|RRB|NTPC|CTET|UP Police|Banking|Railway|बैंकिंग|रेलवे/;
 const HINDI_CLAIM = /Hindi (&|and) English|in Hindi and English|Learn in the language you think in|Can I study in Hindi|हिंदी और English में|जिस भाषा में सोचते हैं|क्या हिंदी में पढ़ाई हो सकती है/;
 
-function checkDataDriven(c, R, pageSrc, data, routes, vh = VH_SRC) {
+const V2DATA = read('lib/landing/landing-v2-data.ts');
+function checkDataDriven(c, R, pageSrc, data, routes, vh = VH_SRC, v2data = V2DATA) {
   for (const t of [c.en, c.hi]) {
     // (a) no hard-coded exam names in FAQ 1 / search
     assert(t.faq.items[0].a === '{LIVE_EXAMS_ANSWER}', `${t.lang}: FAQ 1 answer must be the placeholder (built from live exams)`);
-    assert(!EXAM_NAMES.test(t.liveExams.one + t.liveExams.many) && !EXAM_NAMES.test(t.band.search), `${t.lang}: an exam name hard-coded in FAQ 1 / search copy`);
+    assert(!EXAM_NAMES.test(t.liveExams.one + t.liveExams.many) && !EXAM_NAMES.test(t.exams.lead) && !EXAM_NAMES.test(t.hero.badge + t.hindiPending.badge), `${t.lang}: an exam name hard-coded in FAQ 1 / the exams lead / the eyebrow`);
     assert(t.liveExams.one.includes('{LIVE_EXAMS}') && t.liveExams.many.includes('{LIVE_EXAMS}'), `${t.lang}: templates`);
   }
   const en = (names) => R.resolveLandingCopy(c.en, { liveExamNames: names, hindiLive: false, signupOpen: true }).t.faq.items[0].a;
@@ -274,6 +287,9 @@ function checkDataDriven(c, R, pageSrc, data, routes, vh = VH_SRC) {
     assert(!HINDI_CLAIM.test(base.meta.description), `${base.lang}: the static meta description makes a Hindi claim`);
   }
   assert(/const hindiLive = !!hindi && hindi\.questions \+ hindi\.lessons \+ hindi\.currentAffairs > 0;/.test(data), 'the condition = published Hindi content > 0');
+  // LANDING-2: the eyebrow's live part comes from the live exams read (never a hard-coded exam)
+  assert(/const firstLive = liveExamNames\.map\(\(n\) => n\.trim\(\)\)\.find\(Boolean\);/.test(pageSrc) && /const eyebrow = firstLive \? `\$\{t\.hero\.badge\} · \$\{firstLive\} \$\{t\.exams\.liveSuffix\}` : t\.hero\.badge;/.test(pageSrc), 'the eyebrow does not name the live exam from data');
+  for (const r of routes) assert(/liveExamNames=\{live\.liveExamNames\}/.test(r), 'a landing route does not pass the live exam names');
   // the component renders ONLY the resolved copy: it never reaches back into the raw dictionaries
   assert(!/LANDING_EN|LANDING_HI|hindiPending|liveExams\.(one|many|none)/.test(pageSrc), 'the page component reads raw dictionary lines');
   for (const r of routes) assert(/const \{ t, start \} = resolveLandingCopy\(LANDING_(EN|HI), facts\);/.test(r) && /<JsonLd data=\{landingFaqJsonLd\(t\)\} \/>/.test(r), 'the pages resolve the copy (page + JSON-LD)');
@@ -295,6 +311,10 @@ function checkDataDriven(c, R, pageSrc, data, routes, vh = VH_SRC) {
     assert(!/createAdminServerSupabaseClient|service_role|SERVICE_ROLE|cookies\(|headers\(/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')), `${n}: service role / cookie / header`);
   }
   assert(/createPublicServerSupabaseClient\(\)/.test(data) && /sb\.rpc\("fn_public_hindi_question_count"\)/.test(hindi) && /headers: \{ apikey: supabaseAnonKey \}/.test(signup), 'public client / public read function / anon key');
+  // LANDING-2 (owner D2 + D3 exception): on the landing path, the service role appears ONLY in public-stats.server.ts
+  const landingPath = [['lib/landing/landing-v2-data.ts', v2data], ['components/landing-v1/landing-page.tsx', pageSrc], ['components/landing-v1/try-question.tsx', read('components/landing-v1/try-question.tsx')], ...routes.map((r, i) => [`route ${i}`, r])];
+  for (const [n, src] of landingPath) assert(!/createAdminServerSupabaseClient|service_role|SERVICE_ROLE/.test(src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')), `${n}: the service role outside lib/landing/public-stats.server.ts`);
+  assert(/from "@\/lib\/landing\/public-stats\.server"/.test(v2data) && /^import "server-only";/.test(read('lib/landing/public-stats.server.ts')), 'the counts / samples come through public-stats.server (server-only)');
   // (f) "/" and "/hi" never redirect or gate
   for (const r of routes) assert(!/redirect\(|notFound\(|requireAuth|getUser\(|getSession\(/.test(r), 'a redirect / gate on the landing page');
   return 'FAQ 1 0/1/2/3 live × EN/HI; Hindi on/off; sign-up open/closed';
@@ -316,8 +336,11 @@ function checkLanding11(c, R, pageSrc, data, sitemap, footerSrc = read('content/
   assert(R.liveCategorySubtitle(c.en, ['CGL'], true) === 'CGL live · more coming' && R.liveCategorySubtitle(c.hi, ['CGL'], true) === 'CGL उपलब्ध · और जल्द', 'today\'s SSC subtitle (EN / HI)');
   assert(R.liveCategorySubtitle(c.en, ['CGL', 'CHSL'], false) === 'CGL, CHSL live' && R.liveCategorySubtitle(c.en, [], true) === '', 'more live exams / none');
   assert(R.examShortName('SSC CGL', 'SSC') === 'CGL' && R.examShortName('IBPS PO', 'Banking') === 'IBPS PO' && R.examShortName('SSC', 'SSC') === 'SSC', 'short names');
-  assert(/<small>\{isLive \? liveCategorySubtitle\(t, detail\.shortNames\[c\.slug\] \?\? \[\], detail\.moreComing\[c\.slug\] === true\) : c\.examples\[t\.lang\]\}<\/small>/.test(pageSrc), 'a live card shows the data-driven subtitle; only a "Coming soon" card keeps the example list');
-  assert((pageSrc.match(/c\.examples\[/g) || []).length === 1, 'the static example list is used in one place only (the Coming-soon branch)');
+  // LANDING-2 (re-pointed, rule kept): the live card names the live exam from data; only the Coming-next rows keep the
+  // example list
+  const rows = pageSrc.slice(pageSrc.indexOf('{shown.map((c) => ('), pageSrc.indexOf('</ul>', pageSrc.indexOf('{shown.map((c) => (')));
+  assert(/<h3 id="lp-star-h">\{star\.title\}<\/h3>/.test(pageSrc) && /c\.examples\[t\.lang\]/.test(rows), 'the live card shows the live exam from data; only a "Coming soon" row keeps the example list');
+  assert((pageSrc.match(/c\.examples\[/g) || []).length === 1, 'the static example list is used in one place only (the Coming-soon rows)');
   assert(/liveShortNames\[c\.slug\] = live\.map\(\(e\) => examShortName\(e\.title as string, c\.name \?\? ""\)\);/.test(data) && /moreComing\[c\.slug\] = COMING_SOON_EXAMS\.some\(/.test(data) && /import \{ COMING_SOON_EXAMS \} from "@\/content\/public-pages";/.test(data), 'subtitles from the live read + the category page\'s coming-soon list');
   // (c) sitemap
   const entry = (u) => (sitemap.match(new RegExp(`\\{\\s*url: ${u},\\s*lastModified: new Date\\(\\),\\s*changeFrequency: "([a-z]+)",\\s*priority: ([0-9.]+),\\s*alternates: landingAlternates,\\s*\\}`)) || []);
@@ -343,7 +366,7 @@ function checkLiveGreen3b(c, R, pageSrc, data, footerSrc = read('content/footer.
   for (const w of ['hero', 'plans', 'final']) assert(new RegExp(`<StartOrDashboard t=\\{t\\} start=\\{start\\} where="${w}"`).test(pageSrc), `the ${w} start action is not swapped`);
   // (b)
   for (const base of [c.en, c.hi]) {
-    const body = (t) => JSON.stringify([t.hero, t.band, t.exams, t.pain, t.how, t.plans, t.library, t.promises, t.faq, t.final]);
+    const body = (t) => JSON.stringify([t.hero, t.numbers, t.tryQ, t.exams, t.pain, t.how, t.plans, t.library, t.promises, t.faq, t.final]);
     const off = R.resolveLandingCopy(base, { liveExamNames: [], hindiLive: false, signupOpen: true, currentAffairsLive: false }).t;
     const unknown = R.resolveLandingCopy(base, { liveExamNames: [], hindiLive: false, signupOpen: true }).t;
     const on = R.resolveLandingCopy(base, { liveExamNames: [], hindiLive: false, signupOpen: true, currentAffairsLive: true }).t;
@@ -394,19 +417,22 @@ function checkHiFont(hi = HI_ROUTE, root = ROOT_LAYOUT) {
   await test('LD-7 negative controls: each mutation is caught', async () => {
     const mut = (s, a, b) => { assert(s.includes(a), `mutation anchor missing: ${a.slice(0, 60)}`); return s.replace(a, b); };
     const cases = [
-      ['HI key missing', () => checkCopy(loadCopy(EN_SRC, mut(HI_SRC, '    photoNote: "असली फ़ोटो ली जानी है",\n', '')))],
+      ['HI key missing', () => checkCopy(loadCopy(EN_SRC, mut(HI_SRC, '      floatText: "Mistake Vault में revise करें",\n', '')))],
+      ['the photo placeholder back', () => checkCopy(loadCopy(mut(EN_SRC, '    photosLabel: "Photos of the library",', '    photosLabel: "Photos of the library",\n    photoNote: "Real photo to be shot",'), mut(HI_SRC, '    photosLabel: "लाइब्रेरी की फ़ोटो",', '    photosLabel: "लाइब्रेरी की फ़ोटो",\n    photoNote: "असली फ़ोटो ली जानी है",')))],
+      ['a price next to the free ₹0', () => checkHonest(loadCopy(mut(EN_SRC, 'free: "₹0", freeLabel: "to start"', 'free: "₹0", freeLabel: "to start, then ₹99"')))],
       ['old pain 2 copy', () => checkHonest(loadCopy(mut(EN_SRC, 'Each mock shows your score section by section and names the topics where you keep losing marks.', "Each mock breaks your score down topic by topic, so you can see where marks are lost.")))],
       ['and quiz', () => checkHonest(loadCopy(mut(EN_SRC, '"Daily current affairs",', '"Daily current affairs and quiz",')))],
       ['exact lesson', () => checkHonest(loadCopy(mut(EN_SRC, "a link to that topic's lesson wherever one is available.", 'a link to the exact lesson.')))],
       ['Hindi overclaim', () => checkHonest(loadCopy(EN_SRC, mut(HI_SRC, 'हर mock आपका स्कोर section के हिसाब से दिखाता है', 'हर mock आपका स्कोर टॉपिक के हिसाब से बाँटकर दिखाता है')))],
-      ['a price', () => checkHonest(loadCopy(mut(EN_SRC, 'note: "Pro opens soon. Free features stay free."', 'note: "Pro from ₹299. Free features stay free."')))],
+      ['a price', () => checkHonest(loadCopy(mut(EN_SRC, 'note: "Free features stay free."', 'note: "Pro from ₹299. Free features stay free."')))],
       ['a guarantee', () => checkHonest(loadCopy(mut(EN_SRC, '"Score better in your next attempt"', '"Guaranteed selection in your next attempt"')))],
       ['a counted claim', () => checkHonest(loadCopy(mut(EN_SRC, 'badge: "Free for every aspirant · Hindi & English"', 'badge: "Trusted by 50,000+ students"')))],
       ['Learn nav back', () => checkCopy(loadCopy(mut(EN_SRC, 'nav: { exams: "Exams",', 'nav: { learn: "Learn", exams: "Exams",')))],
       ['6 library pills', () => checkCopy(loadCopy(EN_SRC, HI_SRC, mut(FACTS_SRC, '"AC · 5G Wi-Fi", "Newspapers daily"', '"AC", "5G Wi-Fi", "Newspapers daily"')))],
       ['section order', () => checkStructure(mut(PAGE_SRC, '        <Pain t={t} />\n        <How t={t} />', '        <How t={t} />\n        <Pain t={t} />'), c.facts)],
-      ['always-link cards', () => checkStructure(mut(PAGE_SRC, 'const isLive = live[c.slug] === true;', 'const isLive = true;'), c.facts)],
-      ['all chips', () => checkStructure(mut(PAGE_SRC, 'const chips = LANDING_CHIPS.filter((c) => liveExams.includes(c.slug));', 'const chips = LANDING_CHIPS;'), c.facts)],
+      ['a Coming-soon row as a link', () => checkStructure(mut(PAGE_SRC, '<li key={c.key} className="lp-srow" data-category={c.slug} data-live="false">', '<li key={c.key} className="lp-srow" data-category={c.slug} data-live="false"><Link href={R.examCategory(c.slug)}>x</Link>'), c.facts)],
+      ['every category on the Coming list', () => checkStructure(mut(PAGE_SRC, 'const next = LANDING_CATEGORIES.filter((c) => live[c.slug] !== true);', 'const next = LANDING_CATEGORIES;'), c.facts)],
+      ['the search band back', () => checkStructure(mut(PAGE_SRC, '        <Try t={t} samples={data.samples} />', '        <Band t={t} />\n        <Try t={t} samples={data.samples} />'), c.facts)],
       ['a missing route', () => checkStructure(PAGE_SRC, { ...c.facts, LANDING_ROUTES: { ...c.facts.LANDING_ROUTES, help: '/learn' } })],
       ['no aria-current', () => checkHeaderFooter(PAGE_SRC, mut(VH_SRC, 'aria-current={t.lang === "hi" ? "page" : undefined}', ''))],
       ['the landing without the shared header', () => checkHeaderFooter(mut(PAGE_SRC, '<VisitorHeader', '<header'))],
@@ -417,7 +443,10 @@ function checkHiFont(hi = HI_ROUTE, root = ROOT_LAYOUT) {
       ['/hi not revalidated', () => checkCache(EN_ROUTE, HI_ROUTE, LAYOUT, DATA, mut(REVAL, '["/", "/hi", "/exams"]', '["/", "/exams"]'))],
       ['no hreflang', () => checkCache(EN_ROUTE, HI_ROUTE, LAYOUT, mut(DATA, ', "x-default": abs("/")', ''), REVAL)],
       ['FAQ 1 hard-coded names', () => checkDataDriven(loadCopy(EN_SRC.replace('{ q: "Which exams are covered?", a: "{LIVE_EXAMS_ANSWER}" }', '{ q: "Which exams are covered?", a: "SSC CGL, CHSL and MTS are live." }')), R, PAGE_SRC, DATA, [EN_ROUTE, HI_ROUTE])],
-      ['search names an exam', () => checkDataDriven(loadCopy(mut(EN_SRC, 'search: "Search for your exam…",', 'search: "Search SSC CGL, CHSL, MTS…",')), R, PAGE_SRC, DATA, [EN_ROUTE, HI_ROUTE])],
+      ['the exams lead names an exam', () => checkDataDriven(loadCopy(mut(EN_SRC, 'lead: "Start with the exam you are preparing for. More exams are being added from each official syllabus.",', 'lead: "SSC CGL is live. More exams are being added from each official syllabus.",')), R, PAGE_SRC, DATA, [EN_ROUTE, HI_ROUTE])],
+      ['the eyebrow hard-codes the exam', () => checkDataDriven(c, R, mut(PAGE_SRC, 'const firstLive = liveExamNames.map((n) => n.trim()).find(Boolean);', 'const firstLive = "SSC CGL";'), DATA, [EN_ROUTE, HI_ROUTE])],
+      ['the service role in the landing data module', () => checkDataDriven(c, R, PAGE_SRC, DATA, [EN_ROUTE, HI_ROUTE], VH_SRC, V2DATA + '\nconst x = createAdminServerSupabaseClient();')],
+      ['the service role in the page', () => checkDataDriven(c, R, PAGE_SRC + '\nimport { createAdminServerSupabaseClient } from "@/lib/supabase/server";', DATA, [EN_ROUTE, HI_ROUTE])],
       ['Hindi claim always shown', () => checkDataDriven(c, loadTs('lib/landing/landing-copy.ts', mut(LANDING_COPY_SRC, 'badge: f.hindiLive ? base.hero.badge : base.hindiPending.badge', 'badge: base.hero.badge')), PAGE_SRC, DATA, [EN_ROUTE, HI_ROUTE])],
       ['Hindi FAQ always shown', () => checkDataDriven(c, loadTs('lib/landing/landing-copy.ts', mut(LANDING_COPY_SRC, 'if (i === 2 && !f.hindiLive) return { ...base.hindiPending.faq };', '')), PAGE_SRC, DATA, [EN_ROUTE, HI_ROUTE])],
       ['Hindi read via service role', () => checkDataDriven(c, R, PAGE_SRC, DATA.replace('createPublicServerSupabaseClient()', 'createAdminServerSupabaseClient()'), [EN_ROUTE, HI_ROUTE])],
@@ -426,7 +455,7 @@ function checkHiFont(hi = HI_ROUTE, root = ROOT_LAYOUT) {
       ['the header start action hard-codes sign-up', () => checkDataDriven(c, R, PAGE_SRC, DATA, [EN_ROUTE, HI_ROUTE], mut(VH_SRC, 'href={s.href} aria-current={here(s.href)} data-nav-action="" data-start="header"', 'href="/auth/signup" data-start="header"'))],
       ['a Hindi claim in the footer copy', () => checkLanding11(c, R, PAGE_SRC, DATA, SITEMAP, mut(read('content/footer.ts'), 'tagline: "Learn Smarter. Prepare Independently.",\n  library: "Also a study library in Kanpur",', 'tagline: "Learn Smarter. Prepare Independently.",\n  library: "Learn in Hindi and English",'))],
       ['the landing renders a footer made line again', () => checkLanding11(c, R, PAGE_SRC + '\n<span>{t.footer.made}</span>\n', DATA, SITEMAP)],
-      ['live card with the static list', () => checkLanding11(c, R, mut(PAGE_SRC, '{isLive ? liveCategorySubtitle(t, detail.shortNames[c.slug] ?? [], detail.moreComing[c.slug] === true) : c.examples[t.lang]}', '{c.examples[t.lang]}'), DATA, SITEMAP)],
+      ['live card with the static list', () => checkLanding11(c, R, mut(PAGE_SRC, '<h3 id="lp-star-h">{star.title}</h3>', '<h3 id="lp-star-h">{starCategory?.examples[t.lang]}</h3>'), DATA, SITEMAP)],
       ['more coming always', () => checkLanding11(c, loadTs('lib/landing/landing-copy.ts', mut(LANDING_COPY_SRC, '${moreComing ? ` · ${t.exams.moreComing}` : ""}', '` · ${t.exams.moreComing}`')), PAGE_SRC, DATA, SITEMAP)],
       ['subtitle from a fixed list', () => checkLanding11(c, R, PAGE_SRC, mut(DATA, 'liveShortNames[c.slug] = live.map((e) => examShortName(e.title as string, c.name ?? ""));', 'liveShortNames[c.slug] = ["CGL", "CHSL", "MTS", "GD"];'), SITEMAP)],
       ['/hi missing from the sitemap', () => checkLanding11(c, R, PAGE_SRC, DATA, SITEMAP.replace(/\n    \{\n      url: `\$\{baseUrl\}\/hi`,[\s\S]*?\n    \},/, ''))],

@@ -525,6 +525,8 @@
   --cl-shadow-loop: 0 24px 60px rgba(42, 53, 135, 0.1);
   --cl-shadow-search: 0 16px 40px rgba(17, 22, 80, 0.35);
   --cl-shadow-card: 0 14px 32px rgba(24, 25, 27, 0.1);
+  --cl-shadow-chip: 0 1px 3px rgba(24, 25, 27, 0.08); /* LANDING-2: the active nav chip */
+  --cl-shadow-menu: 0 14px 34px rgba(24, 25, 27, 0.14); /* LANDING-2: header / footer dropdown menus */
   --cl-shadow-step: 0 12px 26px rgba(42, 53, 135, 0.25);
   --cl-shadow-step-win: 0 12px 26px rgba(226, 80, 47, 0.28);
   --cl-shadow-free: 0 18px 44px rgba(71, 91, 255, 0.14);

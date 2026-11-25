@@ -73,6 +73,8 @@ const matches = (compiled, p) => compiled.filter((c) => c.re.test(p)).map((c) =>
 /** Public routes: indexable or deciding their own robots per page (e.g. noindex while empty). Everything else is private. */
 const PUBLIC_ROUTES = new Set([
   '/', '/hi', '/about', '/contact', '/help', '/terms', '/privacy', '/refund-policy', '/shipping-policy', '/pricing', '/cnts',
+  // LANDING-2: /featured and the public feature pages (Memory Lock's only while its flag is on, else a 404)
+  '/featured', '/features/mistake-vault', '/features/memory-lock',
   '/exams', '/exams/[slug]', '/exams/[slug]/[moduleSlug]', '/exams/[slug]/[moduleSlug]/[...rest]', '/exams/[slug]/course',
   '/exams/[slug]/course/[subject]', '/exams/[slug]/cycle/[cycleYear]', '/exams/[slug]/cycle/[cycleYear]/[moduleSlug]',
   '/learn/[...path]', '/hi/learn/[...path]', '/learn/topics/[topicId]',

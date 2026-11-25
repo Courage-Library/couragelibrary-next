@@ -148,6 +148,8 @@ function harness(smSrc, caSrc, plan) {
     '@/config/site': { siteConfig: { url: BASE, routes: { exams: '/exams', currentAffairs: '/current-affairs' } } },
     '@/config/env': { getAppEnv: () => ({ supabaseUrl: 'https://stub.invalid', supabaseAnonKey: 'stub-anon' }) },
     '@/config/features': { isFeatureEnabled: () => false },
+    // LANDING-2: the public Memory Lock page is listed only while its flag is on (env only, no read)
+    '@/lib/memory-lock/flag': { isMemoryLockEnabled: () => false },
     '@/services/exam-knowledge/exam-module-registry': { ExamModuleRegistry: { getModuleSlug: (k) => String(k).toLowerCase() } },
     '@/types/exam-knowledge': { ExamModuleKey: {} },
     '@/lib/learn/sitemap': { learnSitemapEntries: () => [] },

@@ -194,7 +194,7 @@ a.cl-ft__a:hover,
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: var(--color-cl-timer-amber);
+  background: var(--color-cl-blue-tint);
   color: var(--color-cl-charcoal);
   font: 700 13px var(--font-poppins), sans-serif;
 }

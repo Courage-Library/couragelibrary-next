@@ -84,7 +84,7 @@ export const LANDING_EN: LandingCopy = {
   },
   currentAffairsPending: {
     planItem: "Daily current affairs",
-    faq: { q: "Is it really free?", a: "Yes. Lessons, daily practice, free mocks and your result with weak topics are free. Pro is optional." },
+    faq: { q: "Is it really free?", a: "Yes. Lessons, daily practice, free daily mocks and your result with weak topics are free. Pro is optional." },
   },
   exams: {
     h2: "Choose",
@@ -121,7 +121,7 @@ export const LANDING_EN: LandingCopy = {
       {
         quote: "“I study a lot, but my marks don't rise.”",
         answer: "After every attempt you get a short list of what to learn and practice next. Nothing extra.",
-        snippet: { title: "Your next steps", text: "Learn the topic · Practise it · Revise mistakes" },
+        snippet: { title: "Your next steps", text: "Learn the topic · Practice it · Revise mistakes" },
       },
     ],
   },
@@ -133,9 +133,9 @@ export const LANDING_EN: LandingCopy = {
       { title: "Learn", text: "Clear lessons, topic by topic" },
       { title: "Practice", text: "Topic-wise questions with solutions" },
       { title: "Mock", text: "Full tests in the real exam pattern" },
-      { title: "Weak topics", text: "See where marks were lost" },
-      { title: "Fix", text: "Open the lesson, practise the topic" },
-      { title: "Improve", text: "Score better next attempt" },
+      { title: "Weak topics", text: "See the sections and topics where marks were lost" },
+      { title: "Fix", text: "Open the lesson and practice that topic" },
+      { title: "Improve", text: "Score better in your next attempt" },
     ],
   },
   plans: {
@@ -180,7 +180,7 @@ export const LANDING_EN: LandingCopy = {
     items: [
       // the answer is built from the live exams at render (liveExams above); this text is never shown
       { q: "Which exams are covered?", a: "{LIVE_EXAMS_ANSWER}" },
-      { q: "Is it really free?", a: "Yes. Lessons, daily practice, current affairs, free mocks and your result with weak topics are free. Pro is optional." },
+      { q: "Is it really free?", a: "Yes. Lessons, daily practice, current affairs, free daily mocks and your result with weak topics are free. Pro is optional." },
       { q: "Can I study in Hindi?", a: "Yes. Switch between Hindi and English at any time with the button at the top." },
       { q: "Do I need an app?", a: "No. It works in the browser on any phone or computer." },
       { q: "What if I pay for Pro and change my mind?", a: "Our refund policy explains exactly when and how you get your money back, in simple words." },

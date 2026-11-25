@@ -385,7 +385,8 @@ function checkTrust(overrides = {}) {
   assert(on.includes('© 2026 Courage Library · Registered MSME (Udyam) · Secure payments by Razorpay'), 'payments on: Razorpay line');
   assert(/data-not-affiliated=""[^>]*>Courage Library is an independent platform and is not affiliated with any exam conducting body\.</.test(off), 'EN not-affiliated line');
   assert(/data-not-affiliated=""[^>]*>Courage Library एक स्वतंत्र प्लेटफ़ॉर्म है/.test(renderPublic({ lang: 'hi', band: null }, overrides)), 'HI not-affiliated line');
-  assert(/paymentsEnabled=\{isPaymentsEnabled\(\)\}/.test(SRC.app) && /paymentsEnabled=\{isPaymentsEnabled\(\)\}/.test(SRC.pub) && /paymentsEnabled=\{isPaymentsEnabled\(\)\}/.test(SRC.landing), 'payments flag not wired');
+  assert(/paymentsEnabled=\{isPaymentsEnabled\(\)\}/.test(SRC.app) && /paymentsEnabled=\{isPaymentsEnabled\(\)\}/.test(SRC.pub) && // LANDING-2 (re-pointed, rule kept): the landing reads the flag in its data module and hands it to the footer
+    /paymentsEnabled=\{data\.paymentsOn\}/.test(SRC.landing) && /paymentsOn: isPaymentsEnabled\(\),/.test(read('lib/landing/landing-v2-data.ts')), 'payments flag not wired');
   return 'MSME always · Razorpay only with payments on · disclaimer EN + HI';
 }
 

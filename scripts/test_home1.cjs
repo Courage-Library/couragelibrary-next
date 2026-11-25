@@ -76,7 +76,8 @@ function* walkSrc(dir = ROOT, depth = 0) {
 const CONTENT = 'content/landing.ts';
 const EXAM_WORDS = /SSC CGL|SSC CHSL|SSC MTS|SSC GD|\/exams\/ssc-|Explore SSC/;
 const BANNED = /guarantee|guaranteed|100%|topper|rank ?1|AIR \d|testimonial|rating|\b\d[\d,]* (students|aspirants|users)\b|selection (is )?(sure|assured)/i;
-const PRICE = /₹|\bRs\.?\s?\d|\bINR\b|\/month|per month|\bprices?\b/;
+// LANDING-2 (re-pointed, rule kept): "₹0" (to start — free) is the one allowed rupee figure; any other ₹ is a price
+const PRICE = /₹(?!0(?![\d.,]))|\bRs\.?\s?\d|\bINR\b|\/month|per month|\bprices?\b/;
 
 (async () => {
   // LANDING-1 (owner L2, 2026-11-21): H-1 (order / 5 steps) and H-2 (no exam names on home) are RETIRED — the 21 Nov
@@ -267,8 +268,9 @@ const PRICE = /₹|\bRs\.?\s?\d|\bINR\b|\/month|per month|\bprices?\b/;
     const hex = (name) => { const m = css.match(new RegExp(`--color-${name}:\\s*(#[0-9a-f]{6})`, 'i')); return m && m[1]; };
     const lum = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
     const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-    const cloud = hex('cl-cloud');
-    assert(/\.cl-ft \{\s*background: var\(--color-cl-cloud\);\s*border-top: 1px solid var\(--color-cl-line\);\s*color: var\(--color-cl-slate\);/.test(fcss), 'cl-cloud surface, cl-line top border, cl-slate text');
+    // LANDING-2 footer v2 (spec §3, re-pointed, rule kept): a WHITE surface (more contrast than cl-cloud), more room above
+    const cloud = hex('cl-white');
+    assert(/\.cl-ft \{\s*margin-top: 72px;\s*background: var\(--color-cl-white\);\s*border-top: 1px solid var\(--color-cl-line\);\s*overflow: hidden;\s*color: var\(--color-cl-slate\);/.test(fcss), 'white surface, cl-line top border, cl-slate text');
     const pairsNow = [['cl-slate', 'text / links / muted'], ['cl-charcoal', 'headings'], ['cl-blue-text', 'more / library links']].map(([t, what]) => [what, ratio(hex(t), cloud)]);
     const band = (css.match(/--cl-band: linear-gradient\(135deg, (#[0-9a-f]{6}) 0%, (#[0-9a-f]{6}) 45%, (#[0-9a-f]{6}) 100%\);/i) || []).slice(1);
     const bandR = band.map((stop) => ratio('#ffffff', stop));

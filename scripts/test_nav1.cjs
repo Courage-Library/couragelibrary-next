@@ -314,7 +314,9 @@ function checkLinks(vnSrc) {
   if (VN.LEARN_INDEX_READY !== learnIndex) why.push(`LEARN_INDEX_READY (${VN.LEARN_INDEX_READY}) ≠ a Learn index route exists (${learnIndex})`);
   if (!learnIndex && hrefs(html).some((h) => h === '/learn')) why.push('Learn shown although no Learn index exists');
   const order = [...html.matchAll(/data-nav-key="([a-zA-Z]+)"/g)].map((m) => m[1]).join(',');
-  if (order !== 'exams,currentAffairs,mockTests') why.push(`desktop links: ${order}`);
+  // LANDING-2 header v2 (spec §1, re-pointed, rule kept): Exams · Mock Tests · Current Affairs · Mistake Vault (· Memory
+  // Lock · Store only while their flags are on — both off here, so they must not render)
+  if (order !== 'exams,mockTests,currentAffairs,mistakeVault') why.push(`desktop links: ${order}`);
   const bad = [...new Set(hrefs(html))].filter((h) => h.startsWith('/') && !routeExists(h));
   if (bad.length) why.push(`header links without a route (404): ${bad.join(', ')}`);
   return { why, n: new Set(hrefs(html)).size };
