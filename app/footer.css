@@ -204,7 +204,8 @@ a.cl-ft__a:hover,
   display: flex;
   align-items: flex-end;
   gap: 18px;
-  font: 200 clamp(52px, 8.4vw, 108px) / 0.95 var(--font-poppins), sans-serif;
+  /* light weight: Inter (variable, already loaded) — Poppins is only loaded at 600 / 700 */
+  font: 200 clamp(52px, 8.4vw, 108px) / 0.95 var(--font-inter), sans-serif;
   letter-spacing: -0.03em;
   color: var(--color-cl-charcoal);
 }

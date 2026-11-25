@@ -105,9 +105,23 @@ export async function loadLandingFacts(): Promise<{ live: LandingLiveData; facts
  */
 export interface LandingNumbers {
   examSlug: string;
+  /** the exam's display title ("SSC CGL"); null when the exam row is missing */
+  title: string | null;
   fullMocks: number | null;
   lessons: number | null;
+  /** the exam guide pages that are PUBLISHED (exam_knowledge_documents, anon-readable, as the sitemap lists them) —
+   *  the star card's tags link only to these; a failed read → [] (no tag, never a guessed link) */
+  modules: Array<{ key: LandingModuleKey; href: string }>;
 }
+
+export type LandingModuleKey = "syllabus" | "pattern" | "cutoffs";
+/** tag → the module keys that serve it, in preference order (slug = key lower-cased, "_" → "-": ExamModuleRegistry) */
+const LANDING_MODULES: Array<{ key: LandingModuleKey; modules: string[] }> = [
+  { key: "syllabus", modules: ["SYLLABUS", "SYLLABUS_OVERVIEW"] },
+  { key: "pattern", modules: ["EXAM_PATTERN"] },
+  { key: "cutoffs", modules: ["CUTOFF", "CUTOFF_TRENDS"] },
+];
+const moduleSlug = (key: string) => key.toLowerCase().replace(/_/g, "-");
 
 async function readNumbersOnce(examSlug: string): Promise<LandingNumbers | null> {
   const sb = createPublicServerSupabaseClient();
@@ -115,11 +129,24 @@ async function readNumbersOnce(examSlug: string): Promise<LandingNumbers | null>
     Promise.race([Promise.resolve(p), new Promise<null>((r) => setTimeout(() => r(null), 8000))]).catch(() => null);
   const exam = await timed(sb.from("exams").select("id, slug, title").eq("slug", examSlug).eq("is_active", true).maybeSingle());
   if (!exam || exam.error) return null; // a failed read → retried, never "0"
-  if (!exam.data) return { examSlug, fullMocks: null, lessons: null };
-  const [mocks, outline] = await Promise.all([
+  if (!exam.data) return { examSlug, title: null, fullMocks: null, lessons: null, modules: [] };
+  const [mocks, outline, docs] = await Promise.all([
     timed(sb.rpc("fn_public_exam_mocks", { p_exam_id: exam.data.id })),
     timed(sb.rpc("fn_exam_course_outline", { p_exam_id: exam.data.id, p_language: "en" })),
+    timed(
+      sb
+        .from("exam_knowledge_documents")
+        .select("module_key")
+        .eq("exam_id", exam.data.id)
+        .eq("status", "PUBLISHED")
+        .not("current_published_version_id", "is", null),
+    ),
   ]);
+  const published = new Set(docs && !docs.error && Array.isArray(docs.data) ? docs.data.map((d) => String(d.module_key)) : []);
+  const modules = LANDING_MODULES.flatMap((m) => {
+    const hit = m.modules.find((k) => published.has(k));
+    return hit ? [{ key: m.key, href: `/exams/${exam.data!.slug}/${moduleSlug(hit)}` }] : [];
+  });
   const mockRows = mocks && !mocks.error && Array.isArray(mocks.data) ? (mocks.data as Array<{ test_type?: string }>) : null;
   const fullMocks = mockRows && mockRows.length < 60 ? mockRows.filter((m) => m.test_type === "full_length").length : null;
   let lessons: number | null = null;
@@ -131,7 +158,7 @@ async function readNumbersOnce(examSlug: string): Promise<LandingNumbers | null>
       if (docs && !docs.error && Array.isArray(docs.data) && docs.data.length === docIds.length) lessons = docs.data.filter((d) => d.is_test_content !== true).length;
     }
   }
-  return { examSlug, fullMocks, lessons };
+  return { examSlug, title: typeof exam.data.title === "string" && exam.data.title.trim() ? exam.data.title.trim() : null, fullMocks, lessons, modules };
 }
 
 const readNumbersCached = (examSlug: string) =>
@@ -141,7 +168,7 @@ const readNumbersCached = (examSlug: string) =>
       if (!r) throw new Error("landing numbers read failed"); // not cached
       return r;
     },
-    ["landing-v2-numbers", "v1", examSlug],
+    ["landing-v2-numbers", "v2", examSlug],
     { tags: ["learn", "categories"], revalidate: 300 },
   )();
 

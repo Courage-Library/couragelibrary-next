@@ -9,7 +9,7 @@ import { footerEmail, footerLibraryPath, footerSocials } from "@/lib/site/footer
 import { FOOTER_ROUTES, footerColumns, trustLine, type FooterCategory, type FooterColumn, type FooterIcon } from "@/lib/site/footer-links";
 import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
 import { isCoinsEnabled } from "@/lib/coins/flag";
-import { BRAND_ICONS } from "@/lib/icons/brand-icon-data";
+import { BrandIconStatic } from "@/components/icons/brand-icon-static";
 import type { NavFeatures } from "@/lib/nav/visitor-nav";
 
 /**
@@ -144,16 +144,7 @@ export function PublicFooter({ t, categories, band, langSwitch, paymentsEnabled,
 function ItemIcon({ name }: { name: FooterIcon }) {
   if (name === "store") return <ShoppingBag aria-hidden="true" className="cl-ft__ic" strokeWidth={1.75} />;
   // the brand icon, idle (outline) — server-rendered, no client JavaScript
-  const shape = BRAND_ICONS[name];
-  return (
-    <svg className="cl-ft__ic cl-ft__bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" data-brand-icon={name}>
-      {shape.outlines.map((d) => (
-        <path key={d} d={d} />
-      ))}
-      {shape.depth && <path d={shape.depth.d} transform={shape.depth.transform} />}
-      <path d={shape.triangle.d} transform={shape.triangle.transform} />
-    </svg>
-  );
+  return <BrandIconStatic name={name} size={18} className="cl-ft__ic cl-ft__bi" />;
 }
 
 function Column({ c, t }: { c: FooterColumn; t: FooterCopy }) {

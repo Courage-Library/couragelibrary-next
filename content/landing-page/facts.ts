@@ -23,14 +23,6 @@ export const LANDING_CATEGORIES = [
 
 export type LandingCategoryKey = (typeof LANDING_CATEGORIES)[number]["key"];
 
-/** The popular-exam chips (owner L3): a chip shows ONLY while its exam is live (is_active, read from the database at
- * render — on 2026-11-21 only SSC CGL is live; CHSL and MTS pages exist but say "coming soon", so they stay hidden). */
-export const LANDING_CHIPS = [
-  { label: "SSC CGL", slug: "ssc-cgl", href: "/exams/ssc-cgl" },
-  { label: "SSC CHSL", slug: "ssc-chsl", href: "/exams/ssc-chsl" },
-  { label: "SSC MTS", slug: "ssc-mts", href: "/exams/ssc-mts" },
-] as const;
-
 /** The library facts (owner: 5 pills; "AC · 5G Wi-Fi" is ONE pill). */
 export const LANDING_LIBRARY_FACTS = {
   en: [`Since ${LANDING_FACTS.founded.enShort}`, "Noise-controlled reading hall", "AC · 5G Wi-Fi", "Newspapers daily", "RO water"],
@@ -56,4 +48,6 @@ export const LANDING_ROUTES = {
   contact: "/contact",
   help: "/help",
   examCategory: (slug: string) => `/exams/${slug}`,
+  // LANDING-2: the star card's exam hub (a live exam only)
+  examHub: (slug: string) => `/exams/${slug}`,
 } as const;

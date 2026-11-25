@@ -6,6 +6,7 @@ import { LANDING_HI } from "@/content/landing-page/hi";
 import { landingOrganizationJsonLd, landingWebSiteJsonLd } from "@/lib/landing/organization-jsonld";
 import { landingFaqJsonLd, landingMetadata, loadLandingFacts } from "@/lib/landing/landing-page-data";
 import { resolveLandingCopy } from "@/lib/landing/landing-copy";
+import { loadLandingV2Data } from "@/lib/landing/landing-v2-data";
 
 /**
  * LANDING-1 — the Hindi landing page "/hi" (owner L1, 2026-11-21): the same page as "/" in Hindi, static and
@@ -28,13 +29,15 @@ const HI_FONT: CSSProperties = { ["--font-devanagari" as string]: "var(--font-de
 export default async function HindiHomePage() {
   // owner round 3: the copy follows published data (live exams, published Hindi content, the sign-up setting)
   const { live, facts } = await loadLandingFacts();
+  // LANDING-2: the live counts, the curated sample questions and the real library photos (each hidden when unknown)
+  const data = await loadLandingV2Data(live.liveExamSlugs);
   const { t, start } = resolveLandingCopy(LANDING_HI, facts);
   return (
     <div style={HI_FONT} data-hi-font="optional">
       <JsonLd data={landingOrganizationJsonLd()} />
       <JsonLd data={landingWebSiteJsonLd("hi")} />
       <JsonLd data={landingFaqJsonLd(t)} />
-      <LandingPageV1 t={t} start={start} live={live.categories} detail={{ shortNames: live.liveShortNames, moreComing: live.moreComing }} liveExams={live.liveExamSlugs} />
+      <LandingPageV1 t={t} start={start} live={live.categories} detail={{ shortNames: live.liveShortNames, moreComing: live.moreComing }} liveExamNames={live.liveExamNames} data={data} />
     </div>
   );
 }

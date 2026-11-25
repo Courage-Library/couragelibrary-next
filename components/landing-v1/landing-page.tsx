@@ -1,15 +1,18 @@
 import Link from "next/link";
 import type { LandingCopy } from "@/content/landing-page/types";
-import { LANDING_CATEGORIES, LANDING_CHIPS, LANDING_FACTS, LANDING_LIBRARY_FACTS, LANDING_ROUTES as R } from "@/content/landing-page/facts";
-import { LandingIcon, SearchIcon, Tick, type LandingIconKey } from "./icons";
-import { LoopDiagram } from "./loop-diagram";
-import { liveCategorySubtitle, type StartAction } from "@/lib/landing/landing-copy";
+import { LANDING_CATEGORIES, LANDING_FACTS, LANDING_LIBRARY_FACTS, LANDING_ROUTES as R } from "@/content/landing-page/facts";
+import { LandingIcon, Tick, type LandingIconKey } from "./icons";
+import { TryQuestion, type TryQuestionItem } from "./try-question";
+import { BrandIconStatic } from "@/components/icons/brand-icon-static";
+import type { BrandIconName } from "@/lib/icons/brand-icon-data";
+import type { LandingNumbers } from "@/lib/landing/landing-page-data";
+import type { GalleryPhoto } from "@/lib/media/photo-rules";
+import type { StartAction } from "@/lib/landing/landing-copy";
 import { VisitorHeader } from "@/components/nav/visitor-header";
 import { navLabels } from "@/content/nav/labels";
 import { navCategories } from "@/lib/nav/visitor-nav";
 import { PublicFooter } from "@/components/footer/public-footer";
 import { footerCopy } from "@/content/footer";
-import { isPaymentsEnabled } from "@/config/payments";
 
 /**
  * LANDING-1 — the public landing page ("/" English, "/hi" Hindi). One server component:
@@ -23,8 +26,15 @@ import { isPaymentsEnabled } from "@/config/payments";
  *     "Explore exams" → /exams (UXFIX1 X-01)
  *   - the owner exemptions BRAND-3 R4 (solid "Start free" in the header) and UXFIX1 X-05 (phone "Sign in" in the
  *     menu) are recorded on the shared visitor header (NAV-1)
- *   - category cards and chips are data-driven (owner L3): a category with ≥ 1 live exam is a link, otherwise a muted
- *     "Coming soon" card that is not a link; a chip shows only for a live exam
+ *   - exams are data-driven (owner L3): the star card is the first LIVE exam; a category without a live exam is a muted
+ *     "Coming soon" row that is not a link
+ * LANDING-2 (docs/design/LANDING_V2_SPEC.md §2): hero with a two-tone H1, the data-driven eyebrow and the decorative
+ * example phone; the live numbers strip; "Try a question" (the one client island); the SSC CGL star card + "Coming
+ * next"; pain cards with static snippets; ONE compact "How it works" row; compact Free / Pro; the library (real
+ * site_gallery photos only, else text-only); the final CTA band; promises + FAQ. Removed: the "Find your exam" search
+ * band, the circle loop diagram and the duplicate tagline under the hero.
+ * Honesty (§0): every number shown comes from a live read (LandingV2Data) or the item is hidden; the example phone and
+ * the snippets are aria-hidden illustrations labelled "Example".
  * Copy: content/landing-page/{en,hi}.ts · facts: content/landing-page/facts.ts · styles: app/(landing)/landing.css.
  */
 
@@ -35,7 +45,20 @@ export interface CategoryLive {
   moreComing: Record<string, boolean>;
 }
 
-const STEP_ICONS: LandingIconKey[] = ["learn", "prac", "mock", "weak", "fix", "up"];
+/** LANDING-2 §2: everything on "/" that comes from data (each part may be missing → that item is hidden) */
+export interface LandingV2Data {
+  /** the star card's exam (the first live exam) with its live counts and published guide pages; null → no star card */
+  exam: LandingNumbers | null;
+  /** the exact servable practice-question count (public-stats.server); null → hidden */
+  questionCount: number | null;
+  /** owner-curated public sample questions that passed every rule; [] → no "Try a question" */
+  samples: TryQuestionItem[];
+  /** real library photos (site_gallery, alt text required); [] → text-only library */
+  gallery: GalleryPhoto[];
+  paymentsOn: boolean;
+}
+
+const STEP_ICONS: BrandIconName[] = ["learn", "practice", "mocks", "results", "mistake-vault", "todays-mock"];
 const PROMISE_ICONS: Array<{ k: LandingIconKey; tone: string }> = [
   { k: "shield", tone: "violet" },
   { k: "check", tone: "ocean" },
@@ -43,10 +66,11 @@ const PROMISE_ICONS: Array<{ k: LandingIconKey; tone: string }> = [
   { k: "lang", tone: "blue" },
 ];
 
+const fmt = (n: number) => n.toLocaleString("en-IN");
 
 /**
  * NAV-1 Stage A: the landing uses THE shared visitor header (components/nav/visitor-header.tsx) — the language switch
- * on, the logo → this language's landing, the Exams menu from the same cached live data as the category cards.
+ * on, the logo → this language's landing, the Exams menu from the same cached live data as the exam section.
  */
 function Header({ t, start, live, detail }: { t: LandingCopy; start: StartAction; live: CategoryState; detail: CategoryLive }) {
   const nt = navLabels(t.lang);
@@ -88,110 +112,239 @@ function StartOrDashboard({ t, start, where, className, arrow = false }: { t: La
   );
 }
 
-function Hero({ t, start }: { t: LandingCopy; start: StartAction }) {
+function Hero({ t, start, eyebrow, data }: { t: LandingCopy; start: StartAction; eyebrow: string; data: LandingV2Data }) {
   return (
     <section className="lp-hero" aria-labelledby="lp-h1" data-landing-section="hero">
-      <div className="lp-in">
-        <span className="lp-badge">
-          <i aria-hidden="true" />
-          {t.hero.badge}
+      <div className="lp-in lp-hero__grid">
+        <div className="lp-hero__copy">
+          <span className="lp-badge" data-landing-eyebrow="">
+            <i aria-hidden="true" />
+            {eyebrow}
+          </span>
+          <h1 id="lp-h1" className="lp-h1">
+            <b className="lp-h1__strong">{t.hero.h1Strong}</b>
+            {t.hero.h1Mid}
+            <span className="lp-h1__grey">{t.hero.h1Grey}</span>
+          </h1>
+          <p className="lp-sub">{t.hero.sub}</p>
+          <div className="lp-ctas">
+            <StartOrDashboard t={t} start={start} where="hero" className="lp-pill lp-pill--pri" />
+            {data.samples.length > 0 ? (
+              <a className="lp-pill lp-pill--o" href="#lp-try" data-landing-try="">
+                {t.hero.tryCta}
+              </a>
+            ) : (
+              start.href !== R.exams && (
+                <Link className="lp-pill lp-pill--o" href={R.exams}>
+                  {t.hero.explore}
+                </Link>
+              )
+            )}
+          </div>
+          <Numbers t={t} data={data} />
+        </div>
+        <HeroVisual t={t} />
+      </div>
+    </section>
+  );
+}
+
+/** §2.3 live counts only; an unknown count is left out; fewer than 2 items → no strip */
+function Numbers({ t, data }: { t: LandingCopy; data: LandingV2Data }) {
+  const items: Array<{ k: string; value: string; label: string }> = [];
+  if (typeof data.questionCount === "number" && data.questionCount > 0) items.push({ k: "questions", value: fmt(data.questionCount), label: t.numbers.questions });
+  if (typeof data.exam?.fullMocks === "number" && data.exam.fullMocks > 0) items.push({ k: "full-mocks", value: fmt(data.exam.fullMocks), label: t.numbers.fullMocks });
+  items.push({ k: "free", value: t.numbers.free, label: t.numbers.freeLabel });
+  if (items.length < 2) return null;
+  return (
+    <ul className="lp-nums" aria-label={t.numbers.label} data-landing-numbers="">
+      {items.map((i) => (
+        <li key={i.k} data-number={i.k}>
+          <b>{i.value}</b>
+          <small>{i.label}</small>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** §2.2 the decorative example result (HTML/CSS, aria-hidden, labelled "Example"); fixed size → no layout shift */
+function HeroVisual({ t }: { t: LandingCopy }) {
+  const x = t.hero.example;
+  return (
+    <div className="lp-stage" aria-hidden="true" data-landing-example="">
+      <div className="lp-role">
+        <span className="lp-role__mark" />
+        <span className="lp-role__tag">
+          <small>{x.roleKicker}</small>
+          <b>{x.roleTitle}</b>
         </span>
-        <h1 id="lp-h1" className="lp-h1">
-          {t.hero.h1Before}
-          <span className="lp-h1__strong">{t.hero.h1Strong}</span>
-          {t.hero.h1After}
-        </h1>
-        <p className="lp-sub">{t.hero.sub}</p>
-        <div className="lp-ctas">
-          <StartOrDashboard t={t} start={start} where="hero" className="lp-pill lp-pill--pri" />
-          {start.href !== R.exams && (
-            <Link className="lp-link" href={R.exams}>
-              {t.hero.explore} <span aria-hidden="true">→</span>
-            </Link>
+      </div>
+      <div className="lp-phone">
+        <span className="lp-phone__ex">{x.label}</span>
+        <div className="lp-phone__top">
+          <span>{x.title}</span>
+          <span className="lp-mu">{x.sub}</span>
+        </div>
+        <div className="lp-phone__card">
+          <div className="lp-phone__big">
+            {x.score} <small>{x.outOf}</small>
+          </div>
+          <span className="lp-chipg">{x.delta}</span>
+        </div>
+        <div className="lp-phone__card">
+          <b className="lp-phone__h">{x.weakTitle}</b>
+          {x.weak.map((w) => (
+            <div key={w.name} className="lp-wtr">
+              <span>
+                {w.name}
+                <br />
+                <span className="lp-mini">{w.detail}</span>
+              </span>
+              <span className="lp-bar">
+                <i style={{ width: `${w.pct}%` }} />
+              </span>
+            </div>
+          ))}
+        </div>
+        <div className="lp-phone__card">
+          <b className="lp-phone__h">{x.q}</b>
+          <div className="lp-popt lp-popt--y">
+            <span>{x.wrongOpt}</span>
+            <em>{x.yourAnswer}</em>
+          </div>
+          <div className="lp-popt lp-popt--c">
+            <span>{x.rightOpt}</span>
+            <em>{x.correct}</em>
+          </div>
+        </div>
+        <div className="lp-phone__card lp-phone__learn">{x.learn}</div>
+      </div>
+      <div className="lp-float">
+        <span className="lp-float__ic">
+          <BrandIconStatic name="mistake-vault" size={20} />
+        </span>
+        <span>
+          <b>{x.floatTitle}</b>
+          <span className="lp-mu">{x.floatText}</span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** §2.4 one real curated question (hidden when none passed the server checks) */
+function Try({ t, samples }: { t: LandingCopy; samples: TryQuestionItem[] }) {
+  if (samples.length === 0) return null;
+  return (
+    <section className="lp-sec lp-sec--tight" id="lp-try" aria-labelledby="lp-try-h" data-landing-section="try-question">
+      <div className="lp-in">
+        <div className="lp-try">
+          <div>
+            <span className="lp-tag">{t.tryQ.tag}</span>
+            <h2 id="lp-try-h" className="lp-h2">
+              {t.tryQ.h2} <span>{t.tryQ.h2b}</span>
+            </h2>
+            <p className="lp-lead">{t.tryQ.text}</p>
+          </div>
+          <TryQuestion items={samples} t={t.tryQ} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Exams({ t, live, exam }: { t: LandingCopy; live: CategoryState; exam: LandingNumbers | null }) {
+  const star = exam && exam.title ? { ...exam, title: exam.title } : null;
+  const starCategory = star ? LANDING_CATEGORIES.find((c) => live[c.slug] === true) : undefined;
+  const next = LANDING_CATEGORIES.filter((c) => live[c.slug] !== true);
+  const shown = next.slice(0, 4);
+  const rest = next.slice(4);
+  const stats = star
+    ? [
+        ...(typeof star.lessons === "number" && star.lessons > 0 ? [{ k: "lessons", v: star.lessons, l: t.exams.lessons }] : []),
+        ...(typeof star.fullMocks === "number" && star.fullMocks > 0 ? [{ k: "full-mocks", v: star.fullMocks, l: t.exams.fullMocks }] : []),
+      ]
+    : [];
+  return (
+    <section className="lp-sec lp-sec--tight" aria-labelledby="lp-exams-h" data-landing-section="choose-exam">
+      <div className="lp-in">
+        <div className="lp-sechead">
+          <div>
+            <h2 id="lp-exams-h" className="lp-h2">
+              {t.exams.h2} <span>{t.exams.h2b}</span>
+            </h2>
+            <p className="lp-lead">{t.exams.lead}</p>
+          </div>
+          <Link className="lp-see" href={R.exams} data-category="all">
+            {t.exams.allName} <span aria-hidden="true">→</span>
+          </Link>
+        </div>
+        <div className={star ? "lp-examrow" : "lp-examrow lp-examrow--solo"}>
+          {star && (
+            <article className="lp-star" aria-labelledby="lp-star-h" data-landing-star={star.examSlug} data-category={starCategory?.slug} data-live="true">
+              <div className="lp-star__img" aria-hidden="true">
+                <span className="lp-role__mark" />
+              </div>
+              <div className="lp-star__body">
+                <div className="lp-star__head">
+                  {/* D4: the exam body's NAME badge until the owner confirms the logo */}
+                  <span className="lp-star__badge" aria-hidden="true">
+                    {starCategory?.name.en ?? star.title}
+                  </span>
+                  <h3 id="lp-star-h">{star.title}</h3>
+                  <span className="lp-tag lp-tag--g">{t.exams.live}</span>
+                </div>
+                {stats.length > 0 && (
+                  <ul className="lp-stats" data-landing-exam-stats="">
+                    {stats.map((x) => (
+                      <li key={x.k} data-number={x.k}>
+                        <b>{fmt(x.v)}</b>
+                        <small>{x.l}</small>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {star.modules.length > 0 && (
+                  <ul className="lp-tags" aria-label={t.exams.tagsLabel} data-landing-exam-tags="">
+                    {star.modules.map((m) => (
+                      <li key={m.key}>
+                        <Link className="lp-tag lp-tag--n lp-tag--link" href={m.href}>
+                          {t.exams.tags[m.key]}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <Link className="lp-pill lp-pill--pri lp-star__cta" href={R.examHub(star.examSlug)} data-landing-start-exam={star.examSlug}>
+                  {t.exams.start.replace("{EXAM}", star.title)}
+                </Link>
+              </div>
+            </article>
+          )}
+          {next.length > 0 && (
+            <div className="lp-soon" data-landing-coming="">
+              <h3>{t.exams.comingNext}</h3>
+              <ul>
+                {shown.map((c) => (
+                  <li key={c.key} className="lp-srow" data-category={c.slug} data-live="false">
+                    <span className="lp-srow__img" style={{ background: `var(--cl-grad-${c.slug})` }} aria-hidden="true" />
+                    <span className="lp-srow__tx">
+                      <b>{c.name[t.lang]}</b>
+                      <small>{c.examples[t.lang]}</small>
+                    </span>
+                    <span className="lp-tag lp-tag--n lp-exam__soon">{t.exams.comingSoon}</span>
+                  </li>
+                ))}
+              </ul>
+              {rest.length > 0 && (
+                <Link className="lp-see" href={R.exams}>
+                  + {rest.map((c) => c.name[t.lang]).join(", ")} <span aria-hidden="true">→</span>
+                </Link>
+              )}
+            </div>
           )}
         </div>
-        <p className="lp-tag">{t.hero.tagline}</p>
-        <LoopDiagram labels={t.hero.loop} tagline={t.hero.tagline} alt={t.hero.loopAlt} />
-      </div>
-    </section>
-  );
-}
-
-function Band({ t, liveExams }: { t: LandingCopy; liveExams: readonly string[] }) {
-  const chips = LANDING_CHIPS.filter((c) => liveExams.includes(c.slug));
-  return (
-    <section className="lp-band" aria-labelledby="lp-band-h" data-landing-section="find-exam">
-      <div className="lp-in">
-        <h2 id="lp-band-h">{t.band.h2}</h2>
-        <p>{t.band.text}</p>
-        <Link className="lp-search" href={R.exams} aria-label={`${t.band.searchLabel}: ${t.band.search}`}>
-          <span className="lp-search__ph">{t.band.search}</span>
-          <span className="lp-search__btn" aria-hidden="true">
-            <SearchIcon />
-          </span>
-        </Link>
-        {chips.length > 0 && (
-        <ul className="lp-chips" aria-label={t.band.chipsLabel}>
-          {chips.map((c) => (
-            <li key={c.href}>
-              <Link href={c.href}>{c.label}</Link>
-            </li>
-          ))}
-        </ul>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function Exams({ t, live, detail }: { t: LandingCopy; live: CategoryState; detail: CategoryLive }) {
-  return (
-    <section className="lp-sec" aria-labelledby="lp-exams-h" data-landing-section="choose-exam">
-      <div className="lp-in">
-        <h2 id="lp-exams-h">{t.exams.h2}</h2>
-        <p className="lp-lead">{t.exams.lead}</p>
-        <ul className="lp-exams">
-          {LANDING_CATEGORIES.map((c) => {
-            const isLive = live[c.slug] === true;
-            const body = (
-              <>
-                <span className={`lp-exam__top lp-exam__top--${c.key}`}>
-                  <LandingIcon k={c.icon} />
-                </span>
-                <span className="lp-exam__body">
-                  <b>{c.name[t.lang]}</b>
-                  {/* LANDING-1.1: a live card names its LIVE exams; a "Coming soon" card may keep the example list */}
-                  <small>{isLive ? liveCategorySubtitle(t, detail.shortNames[c.slug] ?? [], detail.moreComing[c.slug] === true) : c.examples[t.lang]}</small>
-                  {!isLive && <span className="lp-exam__soon">{t.exams.comingSoon}</span>}
-                </span>
-              </>
-            );
-            return (
-              <li key={c.key}>
-                {isLive ? (
-                  <Link className="lp-exam" href={R.examCategory(c.slug)} data-category={c.slug} data-live="true">
-                    {body}
-                  </Link>
-                ) : (
-                  <div className="lp-exam lp-exam--soon" data-category={c.slug} data-live="false">
-                    {body}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-          <li>
-            <Link className="lp-exam lp-exam--all" href={R.exams} data-category="all">
-              <span className="lp-exam__top lp-exam__top--all">
-                <LandingIcon k="all" />
-              </span>
-              <span className="lp-exam__body">
-                <b>{t.exams.allName}</b>
-                <small>{t.exams.allText}</small>
-              </span>
-            </Link>
-          </li>
-        </ul>
       </div>
     </section>
   );
@@ -199,18 +352,37 @@ function Exams({ t, live, detail }: { t: LandingCopy; live: CategoryState; detai
 
 function Pain({ t }: { t: LandingCopy }) {
   return (
-    <section className="lp-sec lp-sec--cloud" aria-labelledby="lp-pain-h" data-landing-section="pain">
+    <section className="lp-sec lp-sec--tight" aria-labelledby="lp-pain-h" data-landing-section="pain">
       <div className="lp-in">
-        <h2 id="lp-pain-h">{t.pain.h2}</h2>
-        <p className="lp-lead">{t.pain.lead}</p>
+        <div className="lp-sechead">
+          <div>
+            <h2 id="lp-pain-h" className="lp-h2">
+              {t.pain.h2} <span>{t.pain.h2b}</span>
+            </h2>
+            <p className="lp-lead">{t.pain.lead}</p>
+          </div>
+        </div>
         <ul className="lp-pains">
-          {t.pain.items.map((p) => (
+          {t.pain.items.map((p, i) => (
             <li key={p.quote} className="lp-pain">
               <q>{p.quote}</q>
               <p className="lp-pain__ans">
                 <Tick />
                 <span>{p.answer}</span>
               </p>
+              <div className="lp-snip" aria-hidden="true">
+                <b>{p.snippet.title}</b>
+                {i === 1 ? (
+                  <span className="lp-wtr lp-wtr--flat">
+                    <span>{p.snippet.text}</span>
+                    <span className="lp-bar">
+                      <i style={{ width: "25%" }} />
+                    </span>
+                  </span>
+                ) : (
+                  <span className="lp-mu">{p.snippet.text}</span>
+                )}
+              </div>
             </li>
           ))}
         </ul>
@@ -221,20 +393,25 @@ function Pain({ t }: { t: LandingCopy }) {
 
 function How({ t }: { t: LandingCopy }) {
   return (
-    <section className="lp-sec" aria-labelledby="lp-how-h" data-landing-section="how">
+    <section className="lp-sec lp-sec--tight" aria-labelledby="lp-how-h" data-landing-section="how">
       <div className="lp-in">
-        <h2 id="lp-how-h">{t.how.h2}</h2>
-        <p className="lp-lead">{t.how.lead}</p>
-        <ol className="lp-steps">
+        <div className="lp-sechead">
+          <div>
+            <h2 id="lp-how-h" className="lp-h2">
+              {t.how.h2} <span>{t.how.h2b}</span>
+            </h2>
+            <p className="lp-lead">{t.how.lead}</p>
+          </div>
+        </div>
+        <ol className="lp-how">
           {t.how.steps.map((s, i) => (
-            <li key={s.title} className={i === 5 ? "lp-st lp-st--win" : "lp-st"}>
-              <span className="lp-st__ic">
-                <LandingIcon k={STEP_ICONS[i]} strokeWidth={2.1} />
+            <li key={s.title} className={i === 5 ? "lp-step lp-step--win" : "lp-step"}>
+              <span className="lp-step__ic">
+                <BrandIconStatic name={STEP_ICONS[i]} size={22} />
               </span>
-              <span className="lp-st__tx">
-                <span className="lp-st__n" aria-hidden="true">{`0${i + 1}`}</span>
+              <span className="lp-step__tx">
                 <b>{s.title}</b>
-                <span className="lp-st__p">{s.text}</span>
+                <small>{s.text}</small>
               </span>
             </li>
           ))}
@@ -244,41 +421,41 @@ function How({ t }: { t: LandingCopy }) {
   );
 }
 
-function Plans({ t, start }: { t: LandingCopy; start: StartAction }) {
+function Plans({ t, start, paymentsOn }: { t: LandingCopy; start: StartAction; paymentsOn: boolean }) {
   return (
-    <section className="lp-sec lp-sec--cloud" aria-labelledby="lp-plans-h" data-landing-section="free-pro">
+    <section className="lp-sec lp-sec--tight" aria-labelledby="lp-plans-h" data-landing-section="free-pro">
       <div className="lp-in">
-        <h2 id="lp-plans-h">{t.plans.h2}</h2>
-        <p className="lp-lead">{t.plans.lead}</p>
-        <div className="lp-free">
-          <div className="lp-fc lp-fc--main">
-            <h3>
-              {t.plans.free.title} <span className="lp-tagp">{t.plans.free.tag}</span>
-            </h3>
-            <p>{t.plans.free.sub}</p>
-            <ul>
-              {t.plans.free.list.map((l) => (
-                <li key={l}>
-                  <Tick />
-                  <span>{l}</span>
-                </li>
-              ))}
-            </ul>
+        <div className="lp-sechead">
+          <div>
+            <h2 id="lp-plans-h" className="lp-h2">
+              {t.plans.h2} <span>{t.plans.h2b}</span>
+            </h2>
+            <p className="lp-lead">{t.plans.lead}</p>
+          </div>
+        </div>
+        <div className="lp-plans">
+          <div className="lp-freebar">
+            <div>
+              <h3>
+                {t.plans.free.title} <span>{t.plans.free.titleB}</span>
+              </h3>
+              <p>{t.plans.free.sub}</p>
+              <ul className="lp-freelist">
+                {t.plans.free.list.map((l) => (
+                  <li key={l}>
+                    <Tick />
+                    <span>{l}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
             <StartOrDashboard t={t} start={start} where="plans" className="lp-pill lp-pill--pri" />
           </div>
-          <div className="lp-fc lp-fc--pro">
+          <div className="lp-procard">
             <h3>
-              {t.plans.pro.title} <span className="lp-tagp lp-tagp--muted">{t.plans.pro.tag}</span>
+              <span className="lp-tag lp-tag--n">{paymentsOn ? `${t.plans.pro.title} · ${t.plans.pro.tag}` : t.plans.pro.soonTag}</span>
             </h3>
             <p>{t.plans.pro.sub}</p>
-            <ul>
-              {t.plans.pro.list.map((l) => (
-                <li key={l}>
-                  <Tick muted />
-                  <span>{l}</span>
-                </li>
-              ))}
-            </ul>
             <p className="lp-note">{t.plans.pro.note}</p>
           </div>
         </div>
@@ -287,36 +464,58 @@ function Plans({ t, start }: { t: LandingCopy; start: StartAction }) {
   );
 }
 
-function Library({ t }: { t: LandingCopy }) {
+function Library({ t, gallery }: { t: LandingCopy; gallery: GalleryPhoto[] }) {
+  const photos = gallery.slice(0, 3);
   return (
-    <section className="lp-lib" aria-labelledby="lp-lib-h" data-landing-section="library">
-      <div className="lp-in lp-lib__in">
-        <div>
-          <p className="lp-eyebrow">{t.library.eyebrow}</p>
-          <h2 id="lp-lib-h">{t.library.h2}</h2>
-          <p>{t.library.text}</p>
-          <ul className="lp-facts">
-            {LANDING_LIBRARY_FACTS[t.lang].map((f) => (
-              <li key={f}>{f}</li>
-            ))}
-          </ul>
-          <p className="lp-pin">
-            <LandingIcon k="pin" size={18} />
-            {LANDING_FACTS.city[t.lang]}
-          </p>
+    <section className="lp-sec lp-sec--tight" aria-labelledby="lp-lib-h" data-landing-section="library">
+      <div className="lp-in">
+        <div className={photos.length ? "lp-lib" : "lp-lib lp-lib--text"}>
+          <div>
+            <p className="lp-eyebrow">{t.library.eyebrow}</p>
+            <h2 id="lp-lib-h">
+              {t.library.h2} <span>{t.library.h2b}</span>
+            </h2>
+            <p>{t.library.text}</p>
+            <ul className="lp-facts">
+              {LANDING_LIBRARY_FACTS[t.lang].map((f) => (
+                <li key={f}>{f}</li>
+              ))}
+            </ul>
+            <p className="lp-pin">
+              <LandingIcon k="pin" size={18} />
+              {LANDING_FACTS.city[t.lang]}
+            </p>
+          </div>
+          {photos.length > 0 && (
+            <ul className={`lp-photos lp-photos--${photos.length}`} aria-label={t.library.photosLabel} data-landing-photos="">
+              {photos.map((p) => (
+                <li key={p.id} className="lp-ph">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={p.src} srcSet={p.srcSet} sizes="(max-width: 899px) 100vw, 40vw" alt={p.alt} width={p.width} height={p.height} loading="lazy" decoding="async" />
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-        <ul className="lp-photos" aria-label={t.library.photosLabel}>
-          {t.library.photos.map((p, i) => (
-            <li key={p} className={i === 0 ? "lp-ph lp-ph--big" : "lp-ph"}>
-              <LandingIcon k="photo" strokeWidth={1.6} />
-              <span>
-                <b>{p}</b>
-                <br />
-                {t.library.photoNote}
-              </span>
-            </li>
-          ))}
-        </ul>
+      </div>
+    </section>
+  );
+}
+
+function Final({ t, start }: { t: LandingCopy; start: StartAction }) {
+  return (
+    <section className="lp-final" aria-labelledby="lp-final-h" data-landing-section="final-cta">
+      <div className="lp-in">
+        <div className="lp-final__box">
+          <div>
+            <h2 id="lp-final-h">
+              <b>{t.final.h2}</b>
+              {t.final.h2b}
+            </h2>
+            <p>{t.final.text}</p>
+          </div>
+          <StartOrDashboard t={t} start={start} where="final" className="lp-pill lp-pill--light" arrow />
+        </div>
       </div>
     </section>
   );
@@ -365,39 +564,41 @@ function Faq({ t }: { t: LandingCopy }) {
   );
 }
 
-function Final({ t, start }: { t: LandingCopy; start: StartAction }) {
+export function LandingPageV1({
+  t,
+  start,
+  live,
+  detail,
+  liveExamNames,
+  data,
+}: {
+  t: LandingCopy;
+  start: StartAction;
+  live: CategoryState;
+  detail: CategoryLive;
+  /** the live exams' titles (data-driven eyebrow: "… · SSC CGL live"); [] → the eyebrow names no exam */
+  liveExamNames: readonly string[];
+  data: LandingV2Data;
+}) {
+  const firstLive = liveExamNames.map((n) => n.trim()).find(Boolean);
+  const eyebrow = firstLive ? `${t.hero.badge} · ${firstLive} ${t.exams.liveSuffix}` : t.hero.badge;
   return (
-    <section className="lp-final" aria-labelledby="lp-final-h" data-landing-section="final-cta">
-      <div className="lp-in">
-        <div className="lp-final__box">
-          <h2 id="lp-final-h">{t.final.h2}</h2>
-          <p>{t.final.text}</p>
-          <StartOrDashboard t={t} start={start} where="final" className="lp-pill lp-pill--light" arrow />
-        </div>
-      </div>
-    </section>
-  );
-}
-
-
-export function LandingPageV1({ t, start, live, detail, liveExams }: { t: LandingCopy; start: StartAction; live: CategoryState; detail: CategoryLive; liveExams: readonly string[] }) {
-  return (
-    <div className={t.lang === "hi" ? "lp lp--hi" : "lp"} lang={t.lang} data-landing="v1">
+    <div className={t.lang === "hi" ? "lp lp--hi" : "lp"} lang={t.lang} data-landing="v2">
       <a href="#main-content" className="lp-skip">
         {t.skip}
       </a>
       <Header t={t} start={start} live={live} detail={detail} />
       <main id="main-content">
-        <Hero t={t} start={start} />
-        <Band t={t} liveExams={liveExams} />
-        <Exams t={t} live={live} detail={detail} />
+        <Hero t={t} start={start} eyebrow={eyebrow} data={data} />
+        <Try t={t} samples={data.samples} />
+        <Exams t={t} live={live} exam={data.exam} />
         <Pain t={t} />
         <How t={t} />
-        <Plans t={t} start={start} />
-        <Library t={t} />
+        <Plans t={t} start={start} paymentsOn={data.paymentsOn} />
+        <Library t={t} gallery={data.gallery} />
+        <Final t={t} start={start} />
         <Promises t={t} />
         <Faq t={t} />
-        <Final t={t} start={start} />
       </main>
       {/* FOOTER-1: THE public footer (no sign-up band here — the landing ends with its own final CTA); the language switch
           and Hindi copy on /hi only */}
@@ -406,7 +607,7 @@ export function LandingPageV1({ t, start, live, detail, liveExams }: { t: Landin
         categories={navCategories(navLabels(t.lang), { categories: live, liveShortNames: detail.shortNames, moreComing: detail.moreComing })}
         band={null}
         langSwitch={navLabels(t.lang)}
-        paymentsEnabled={isPaymentsEnabled()}
+        paymentsEnabled={data.paymentsOn}
       />
     </div>
   );
