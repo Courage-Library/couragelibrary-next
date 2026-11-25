@@ -1,0 +1,382 @@
+<title>Landing Page v2</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap">
+<style>
+:root{--bg:#F5F6FA;--fg:#18191B;--mu:#5B6070;--ln:#E3E5EC;--card:#FFFFFF}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111214;--fg:#F1F2F5;--mu:#A9AEBB;--ln:#2E3034;--card:#1C1D20;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111214;--fg:#F1F2F5;--mu:#A9AEBB;--ln:#2E3034;--card:#1C1D20;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 Inter,system-ui,sans-serif}
+.w{max-width:1320px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:26px}
+h1{font:600 clamp(22px,3vw,30px) Poppins,sans-serif;margin:0}
+h2{font:600 19px Poppins,sans-serif;margin:0}
+.lead{color:var(--mu);margin:6px 0 0;max-width:82ch}
+.cap{font:600 12px Inter,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:var(--mu);margin:0 0 8px}
+.scroll{overflow-x:auto;padding-bottom:6px}
+.rel{position:relative}
+.pin{position:absolute;z-index:9;width:26px;height:26px;border-radius:50%;background:#18191B;color:#fff;font:700 12px Inter,sans-serif;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px #fff,0 4px 10px rgba(0,0,0,.25)}
+.legendlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.legendlist li{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:10px 12px;font-size:13.5px;display:flex;gap:10px;align-items:flex-start}
+.legendlist li b{flex:none;width:24px;height:24px;border-radius:50%;background:#18191B;color:#fff;font:700 12px Inter,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+:root[data-theme="dark"] .legendlist li b{background:#F1F2F5;color:#18191B}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .legendlist li b{background:#F1F2F5;color:#18191B}}
+.legendlist li span{color:var(--mu)}.legendlist li strong{color:var(--fg);display:block;font-weight:600}
+
+/* ===== site mock (fixed light) ===== */
+.site{width:1280px;background:#F5F6FA;border:1px solid #E6E8EF;border-radius:14px;overflow:hidden;color:#18191B;font:14px/1.5 Inter,sans-serif;box-shadow:0 16px 50px rgba(24,25,27,.10)}
+.hdr{height:66px;display:flex;align-items:center;gap:26px;padding:0 40px;background:#fff;border-bottom:1px solid #E6E8EF}
+.lockup{display:flex;align-items:center;gap:9px;font:600 16px Poppins,sans-serif;white-space:nowrap}
+.nl{color:#5B6070;font-weight:500}
+.hr{margin-left:auto;display:flex;gap:16px;align-items:center}
+.pill{height:42px;padding:0 20px;border-radius:999px;background:#475BFF;color:#fff;font-weight:600;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.pill.o{background:#fff;color:#18191B;border:1.5px solid #E6E8EF}
+.pill.w{background:#fff;color:#2A3587}
+.lang{display:inline-flex;border:1px solid #E6E8EF;border-radius:999px;padding:3px}.lang span{padding:4px 10px;border-radius:999px;font-weight:600;font-size:12px;color:#5B6070}.lang span.on{background:#18191B;color:#fff}
+.sec{padding:64px 56px}
+.h2{font:400 36px/1.15 Poppins,sans-serif;margin:0;letter-spacing:-.01em}
+.h2 span{color:#5B6070}
+.secHead{display:flex;align-items:flex-end;gap:16px;margin-bottom:26px}
+.secHead p{margin:6px 0 0;color:#5B6070}
+.arrow{margin-left:auto;width:44px;height:44px;border-radius:50%;background:#fff;border:1px solid #E6E8EF;display:flex;align-items:center;justify-content:center;font-size:18px;color:#18191B;flex:none}
+.see{margin-left:auto;color:#3A4BEB;font-weight:600;white-space:nowrap}
+
+/* hero */
+.hero{display:grid;grid-template-columns:1.05fr 1fr;gap:40px;padding:56px 56px 40px;background:radial-gradient(900px 420px at 80% 30%,#E9ECFF 0,transparent 60%),#fff;align-items:center;min-height:600px}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;background:#EEF0FF;color:#3A4BEB;font-weight:600;font-size:12.5px;padding:6px 12px;border-radius:999px}
+.hero h3{font:300 58px/1.06 Poppins,sans-serif;margin:18px 0 14px;letter-spacing:-.02em}
+.hero h3 b{font-weight:600}
+.hero h3 span{color:#5B6070}
+.hero p.s{color:#5B6070;font-size:17px;margin:0 0 26px;max-width:46ch}
+.ctas{display:flex;gap:12px;align-items:center}
+.ctas .pill{height:50px;padding:0 24px;font-size:15px}
+.trust{display:flex;gap:22px;margin-top:30px}
+.trust div{display:flex;flex-direction:column}
+.trust b{font:400 26px Poppins,sans-serif;font-variant-numeric:tabular-nums}
+.trust small{color:#5B6070;font-size:12.5px}
+.stage{position:relative;height:520px}
+.role{position:absolute;right:0;top:10px;width:340px;height:460px;border-radius:28px;overflow:hidden;background:linear-gradient(180deg,#2A3587 0%,#3973D6 100%)}
+.role svg.sil{position:absolute;inset:0;width:100%;height:100%}
+.role .rtag{position:absolute;left:16px;bottom:16px;right:16px;color:#fff}
+.role .rtag small{opacity:.8;font-size:12px}
+.role .rtag b{display:block;font:500 20px Poppins,sans-serif}
+.imgnote{position:absolute;top:14px;left:14px;font-size:11px;color:#fff;background:rgba(0,0,0,.28);padding:3px 8px;border-radius:999px}
+.phone{position:absolute;left:10px;top:40px;width:268px;height:500px;border-radius:36px;border:8px solid #18191B;background:#F5F6FA;overflow:hidden;box-shadow:0 30px 60px rgba(24,25,27,.25);font-size:11.5px}
+.phone .ptop{background:#fff;padding:12px 14px;border-bottom:1px solid #EEF0F4;font:600 12px Poppins,sans-serif;display:flex;justify-content:space-between}
+.phone .pc{background:#fff;margin:8px;border-radius:14px;padding:10px;border:1px solid #EEF0F4}
+.big{font:300 34px/1 Poppins,sans-serif}.big small{font-size:14px;color:#A9AEBB}
+.chipg{display:inline-flex;margin-top:6px;background:#E7F6EF;color:#0E7A52;font-weight:600;border-radius:999px;padding:2px 8px;font-size:10.5px}
+.wtr{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #F0F1F5}
+.wtr:first-of-type{border-top:0}
+.bar{flex:none;width:56px;height:6px;border-radius:9px;background:#F0F1F5;overflow:hidden}.bar i{display:block;height:100%;background:#FF6B4A;border-radius:9px}
+.mini{font-size:10px;color:#5B6070}
+.opt{border:1.4px solid #E6E8EF;border-radius:9px;padding:5px 8px;margin-top:5px;display:flex;justify-content:space-between}
+.opt.y{border-color:#FF6B4A;background:#FFF7F4}.opt.y em{color:#C2401F;font-style:normal;font-weight:700;font-size:9.5px}
+.opt.c{border-color:#2FA36B;background:#F3FBF7}.opt.c em{color:#0E7A52;font-style:normal;font-weight:700;font-size:9.5px}
+.float{position:absolute;background:#fff;border-radius:16px;box-shadow:0 14px 34px rgba(24,25,27,.14);padding:12px 14px;font-size:12.5px;display:flex;align-items:center;gap:10px}
+.float .ic{width:34px;height:34px;border-radius:10px;background:#EEF0FF;display:flex;align-items:center;justify-content:center;flex:none}
+.float b{display:block;font-size:13.5px}
+
+/* try a question */
+.try{display:grid;grid-template-columns:1fr 1.25fr;gap:28px;background:#fff;border:1px solid #E6E8EF;border-radius:24px;padding:28px}
+.qcard{background:#F7F8FB;border-radius:18px;padding:18px}
+.qmeta{display:flex;gap:8px;font-size:12px;color:#5B6070;align-items:center}
+.tag{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:#EEF0FF;color:#3A4BEB}
+.tag.g{background:#E7F6EF;color:#0E7A52}.tag.n{background:#F0F1F5;color:#5B6070}.tag.p{background:#FFEDE7;color:#C2401F}
+.qtxt{font-size:16px;margin:10px 0 12px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.op{background:#fff;border:1.5px solid #E6E8EF;border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center}
+.op i{font-style:normal;width:24px;height:24px;border-radius:50%;border:1.5px solid #D4D7E1;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:12px}
+.op.c{border-color:#2FA36B;background:#F3FBF7}.op.c i{border-color:#2FA36B;color:#0E7A52}
+.op .t{margin-left:auto;font-size:11px;font-weight:700;color:#0E7A52}
+.exp{margin-top:12px;background:#fff;border-radius:12px;padding:12px;font-size:13px}
+.exp b{display:block;font-size:11px;letter-spacing:.05em;color:#5B6070;margin-bottom:3px}
+.next{display:flex;gap:8px;margin-top:12px}
+
+/* exams */
+.examrow{display:grid;grid-template-columns:1.6fr 1fr;gap:16px}
+.star{border-radius:24px;overflow:hidden;background:#fff;border:1px solid #E6E8EF;display:grid;grid-template-columns:1fr 1fr}
+.star .img{position:relative;background:linear-gradient(160deg,#2A3587,#475BFF);min-height:300px}
+.star .body{padding:24px;display:flex;flex-direction:column;gap:12px}
+.logo{width:48px;height:48px;border-radius:12px;background:#fff;border:1px solid #E6E8EF;display:flex;align-items:center;justify-content:center;font:700 11px Inter,sans-serif;color:#2A3587}
+.stats3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stats3 div{background:#F7F8FB;border-radius:12px;padding:10px}
+.stats3 b{display:block;font:400 24px Poppins,sans-serif;font-variant-numeric:tabular-nums}
+.stats3 small{color:#5B6070;font-size:12px}
+.soon{background:#fff;border:1px solid #E6E8EF;border-radius:24px;padding:22px;display:flex;flex-direction:column;gap:10px}
+.srow{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid #F0F1F5}
+.srow:first-of-type{border-top:0}
+.srow .rimg{width:44px;height:44px;border-radius:12px;flex:none;position:relative;overflow:hidden}
+.srow b{display:block;font-size:14px}
+.srow small{color:#5B6070;font-size:12px}
+.srow .nb{margin-left:auto;height:34px;padding:0 12px;border-radius:999px;border:1.5px solid #E6E8EF;font-weight:600;font-size:12.5px;display:flex;align-items:center}
+
+/* pains */
+.pains{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.pain{background:#fff;border:1px solid #E6E8EF;border-radius:22px;padding:20px;display:flex;flex-direction:column;gap:10px}
+.pain q{font:500 17px/1.35 Poppins,sans-serif;quotes:"“" "”"}
+.pain p{margin:0;color:#5B6070;font-size:13.5px}
+.snip{background:#F7F8FB;border-radius:14px;padding:12px;font-size:12px;margin-top:auto}
+.how{display:flex;gap:10px;align-items:center;justify-content:space-between;background:#fff;border:1px solid #E6E8EF;border-radius:22px;padding:20px 24px}
+.step{display:flex;align-items:center;gap:10px;font-weight:600}
+.step i{font-style:normal;width:40px;height:40px;border-radius:12px;background:#EEF0FF;display:flex;align-items:center;justify-content:center}
+.step.last i{background:#FFEDE7}
+.dash{flex:1;height:2px;background:repeating-linear-gradient(90deg,#C9CFFF 0 6px,transparent 6px 12px);min-width:16px}
+.lib{display:grid;grid-template-columns:1fr 1.3fr;gap:24px;background:#18191B;color:#fff;border-radius:26px;padding:32px;overflow:hidden}
+.lib h4{font:300 34px/1.15 Poppins,sans-serif;margin:8px 0}
+.lib h4 span{color:#A9AEBB}
+.lib p{color:#C9CCD6;margin:0 0 14px}
+.pgrid{display:grid;grid-template-columns:1.3fr 1fr;grid-template-rows:1fr 1fr;gap:10px;min-height:260px}
+.ph{border-radius:16px;position:relative;overflow:hidden;background:linear-gradient(135deg,#2E3034,#3A3D44)}
+.ph:first-child{grid-row:span 2}
+.ph span{position:absolute;left:12px;bottom:10px;font-size:12px;color:#D9DCE5}
+.chipd{display:inline-flex;height:30px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,.08);align-items:center;font-size:12.5px;margin:0 6px 6px 0}
+.final{background:linear-gradient(135deg,#485BFF,#3973D6);border-radius:26px;color:#fff;padding:36px 40px;display:flex;align-items:center;gap:20px;position:relative;overflow:hidden}
+.final h4{font:300 32px Poppins,sans-serif;margin:0}
+.final h4 b{font-weight:600}
+
+/* phone views */
+.phones{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.pv{position:relative;width:360px;height:760px;border-radius:34px;border:8px solid #18191B;background:#fff;overflow:hidden;color:#18191B;font:14px/1.5 Inter,sans-serif;box-shadow:0 16px 40px rgba(24,25,27,.15)}
+.pv .hdr{height:58px;padding:0 16px;gap:10px}
+.pv .pill{height:36px;padding:0 14px;font-size:13px}
+.pvb{padding:18px 18px}
+.cap2{font:600 12px Inter,sans-serif;color:var(--mu);margin:8px 0 0;text-align:center}
+</style>
+
+<div class="w">
+<header>
+<p class="cap">Landing page · proposal v2 · sample numbers and placeholder images</p>
+<h1>couragelibrary.in: from "reads well" to "shows the product"</h1>
+<p class="lead">Same honest promise, now shown instead of told: a real result screen in the hero, a question you can try without signing up, SSC CGL as the star with live numbers, aspiration imagery, real library photos. Numbers here are samples; the build uses live counts or hides them.</p>
+</header>
+
+<section>
+<p class="cap">Desktop</p>
+<div class="scroll"><div class="site">
+ <div class="hdr rel" style="display:grid;grid-template-columns:1fr auto 1fr;gap:20px"><span class="pin" style="left:50%;top:-10px;transform:translateX(-50%)">0</span><span class="lockup"><svg width="28" height="28" viewBox="0 0 24 24" class="mk"></svg>Courage Library</span><nav style="display:flex;gap:4px;background:#F5F6FA;border:1px solid #E6E8EF;border-radius:999px;padding:4px"><span class="nl" style="background:#fff;color:#18191B;font-weight:600;padding:7px 14px;border-radius:999px;box-shadow:0 1px 3px rgba(24,25,27,.08)">Exams ▾</span><span class="nl" style="padding:7px 14px">Mock Tests</span><span class="nl" style="padding:7px 14px">Current Affairs</span><span class="nl" style="padding:7px 14px">Mistake Vault</span><span class="nl" style="padding:7px 14px">Memory Lock</span><span class="nl" style="padding:7px 14px">Store</span></nav><span class="hr" style="justify-self:end"><span class="rel" style="display:inline-flex"><span style="display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 12px;border:1px solid #E6E8EF;border-radius:999px;font-weight:600;font-size:13px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5B6070" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 2.5 15.4 0 18M12 3c-2.5 2.6-2.5 15.4 0 18"/></svg>EN<span style="color:#5B6070">▾</span></span><span style="position:absolute;top:46px;right:0;z-index:8;width:170px;background:#fff;border:1px solid #E6E8EF;border-radius:14px;box-shadow:0 14px 34px rgba(24,25,27,.14);padding:6px;font-size:13.5px"><span style="display:flex;justify-content:space-between;padding:9px 10px;border-radius:9px;background:#EEF0FF;color:#3A4BEB;font-weight:600">English<span>✓</span></span><span style="display:flex;padding:9px 10px">हिंदी</span></span><span class="pin" style="right:-8px;top:96px">L</span></span><span class="nl" style="color:#18191B;font-weight:600">Sign in</span><span class="pill">Start free</span></span></div>
+
+ <!-- HERO -->
+ <div class="hero rel">
+  <div class="rel">
+   <span class="pin" style="left:-34px;top:0">1</span>
+   <span class="eyebrow">Free for every aspirant · SSC CGL live</span>
+   <h3><b>Find your weak topics.</b><br>Fix them. <span>Score better<br>next attempt.</span></h3>
+   <p class="s">Free lessons, practice and full mock tests. After every attempt you see exactly which topics cost you marks, and what to do next.</p>
+   <div class="ctas"><span class="pill">Start free</span><span class="pill o">Try a question</span></div>
+   <div class="trust rel"><span class="pin" style="left:-34px;top:6px">3</span>
+    <div><b>161</b><small>aspirants joined</small></div>
+    <div><b>1,240</b><small>practice questions</small></div>
+    <div><b>12</b><small>full mocks</small></div>
+    <div><b>₹0</b><small>to start</small></div>
+   </div>
+  </div>
+  <div class="stage rel">
+   <span class="pin" style="right:6px;top:0">2</span>
+   <div class="role"><svg class="sil" viewBox="0 0 340 460" id="sil1"></svg><span class="imgnote">Image: officer / cadets (Unsplash or AI)</span><div class="rtag"><small>Your goal</small><b>The uniform you are preparing for</b></div></div>
+   <div class="phone">
+    <div class="ptop"><span>Result</span><span style="color:#5B6070;font-weight:500">SSC CGL · Mock 3</span></div>
+    <div class="pc"><div class="big">82.5 <small>/ 200</small></div><span class="chipg">▲ +11 vs last mock</span></div>
+    <div class="pc"><b style="font-size:12px">Your weak topics</b>
+     <div class="wtr"><span style="flex:1">Number System<br><span class="mini">2 / 8 correct</span></span><span class="bar"><i style="width:25%"></i></span></div>
+     <div class="wtr"><span style="flex:1">Average<br><span class="mini">1 / 4 correct</span></span><span class="bar"><i style="width:25%"></i></span></div>
+     <div class="wtr"><span style="flex:1">Syllogism<br><span class="mini">2 / 5 correct</span></span><span class="bar"><i style="width:40%"></i></span></div>
+    </div>
+    <div class="pc"><b style="font-size:12px">Q 52 · Number System</b>
+     <div class="opt y"><span>B · 26</span><em>✕ Your answer</em></div>
+     <div class="opt c"><span>C · 28</span><em>✓ Correct</em></div>
+    </div>
+    <div class="pc" style="background:#475BFF;color:#fff;border:0;text-align:center;font-weight:600">Learn: Number System</div>
+   </div>
+   <div class="float" style="right:-8px;top:200px"><span class="ic" id="fv"></span><div><b>27 mistakes saved</b><span style="color:#5B6070">Revise them in Mistake Vault</span></div></div>
+  </div>
+ </div>
+
+ <!-- TRY -->
+ <div class="sec" style="padding-top:20px">
+  <div class="try rel"><span class="pin" style="left:-12px;top:-12px">4</span>
+   <div>
+    <span class="tag">No sign-up needed</span>
+    <h4 class="h2" style="margin-top:12px">Try one question. <span>See how we teach.</span></h4>
+    <p style="color:#5B6070;margin:10px 0 0">Answer a real SSC CGL question. You'll instantly see the right answer, a clear explanation and the topic it belongs to — the same thing you get after every mock.</p>
+   </div>
+   <div class="qcard">
+    <div class="qmeta"><span class="tag n">SSC CGL · Quant</span><span class="tag n">Average</span><span style="margin-left:auto">Asked in previous years</span></div>
+    <p class="qtxt">The average of 8 numbers is 26. If one number, 40, is removed, what is the new average?</p>
+    <div class="opts"><div class="op"><i>A</i>25</div><div class="op c"><i>B</i>24<span class="t">✓ Correct</span></div><div class="op"><i>C</i>23</div><div class="op"><i>D</i>26</div></div>
+    <div class="exp"><b>EXPLANATION</b>Total = 8 × 26 = 208. After removing 40: 168 ÷ 7 = 24.</div>
+    <div class="next"><span class="pill" style="height:40px">Learn: Average</span><span class="pill o" style="height:40px">Next question</span></div>
+   </div>
+  </div>
+ </div>
+
+ <!-- EXAMS -->
+ <div class="sec" style="padding-top:20px">
+  <div class="secHead"><div><h4 class="h2">Choose <span>your exam</span></h4><p>SSC CGL is live. More exams are being added from each official syllabus.</p></div><span class="see">All exams →</span></div>
+  <div class="examrow rel"><span class="pin" style="left:-12px;top:-12px">5</span>
+   <div class="star">
+    <div class="img"><svg class="sil" viewBox="0 0 320 300" id="sil2" style="position:absolute;inset:0;width:100%;height:100%"></svg><span class="imgnote">Image: officer at a government office</span></div>
+    <div class="body">
+     <div style="display:flex;gap:12px;align-items:center"><span class="logo">SSC</span><div><b style="font:600 20px Poppins,sans-serif">SSC CGL</b><br><span style="color:#5B6070;font-size:13px">Combined Graduate Level</span></div><span class="tag g" style="margin-left:auto">Live</span></div>
+     <div class="stats3"><div><b>42</b><small>lessons</small></div><div><b>1,240</b><small>questions</small></div><div><b>12</b><small>full mocks</small></div></div>
+     <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="tag n">Syllabus</span><span class="tag n">Exam pattern</span><span class="tag n">Previous cut-offs</span></div>
+     <span class="pill" style="align-self:flex-start;margin-top:auto">Start SSC CGL free</span>
+    </div>
+   </div>
+   <div class="soon">
+    <b style="font:600 16px Poppins,sans-serif">Coming next</b>
+    <div class="srow"><span class="rimg" style="background:linear-gradient(135deg,#0471AC,#3973D6)"></span><div><b>Banking</b><small>IBPS · SBI PO &amp; Clerk</small></div><span class="nb">Notify me</span></div>
+    <div class="srow"><span class="rimg" style="background:linear-gradient(135deg,#2E8694,#475BFF)"></span><div><b>Railway</b><small>NTPC · Group D · ALP</small></div><span class="nb">Notify me</span></div>
+    <div class="srow"><span class="rimg" style="background:linear-gradient(135deg,#2A3587,#7A4CE2)"></span><div><b>Defence</b><small>Agniveer · CDS · AFCAT</small></div><span class="nb">Notify me</span></div>
+    <div class="srow"><span class="rimg" style="background:linear-gradient(135deg,#7A4CE2,#475BFF)"></span><div><b>Police</b><small>UP Police · Delhi Police</small></div><span class="nb">Notify me</span></div>
+    <span class="see" style="margin:4px 0 0;align-self:flex-start">+ Teaching, State PSC →</span>
+   </div>
+  </div>
+ </div>
+
+ <!-- PAINS -->
+ <div class="sec" style="padding-top:10px">
+  <div class="secHead"><div><h4 class="h2">Scoring low <span>and don't know why?</span></h4><p>Most aspirants work hard. What's missing is knowing exactly what to fix.</p></div></div>
+  <div class="pains rel"><span class="pin" style="left:-12px;top:-12px">6</span>
+   <div class="pain"><q>I keep making the same mistakes.</q><p>Every wrong answer is saved for revision, with an explanation and a link to that topic's lesson.</p><div class="snip"><b>Mistake Vault</b><br><span style="color:#5B6070">27 to revise · 9 from Number System</span></div></div>
+   <div class="pain"><q>I don't know which topic is weak.</q><p>Each mock shows your score section by section and names the topics where you lose marks.</p><div class="snip"><b>Weak topics</b><div class="wtr" style="border:0"><span style="flex:1">Average</span><span class="bar"><i style="width:25%"></i></span></div></div></div>
+   <div class="pain"><q>I study a lot, but my marks don't rise.</q><p>After every attempt you get a short list of what to learn and practise next. Nothing extra.</p><div class="snip"><b>Your next 3 steps</b><br><span style="color:#5B6070">1 Learn Number System · 2 Practise Average · 3 Revise mistakes</span></div></div>
+  </div>
+ </div>
+
+ <!-- HOW -->
+ <div class="sec" style="padding-top:10px">
+  <div class="secHead"><div><h4 class="h2">How it works. <span>Har attempt, behtar.</span></h4></div></div>
+  <div class="how rel"><span class="pin" style="left:-12px;top:-12px">7</span>
+   <div class="step"><i id="s1"></i>Learn</div><span class="dash"></span><div class="step"><i id="s2"></i>Practice</div><span class="dash"></span><div class="step"><i id="s3"></i>Mock</div><span class="dash"></span><div class="step"><i id="s4"></i>Weak topics</div><span class="dash"></span><div class="step"><i id="s5"></i>Fix</div><span class="dash"></span><div class="step last"><i id="s6"></i>Improve</div>
+  </div>
+ </div>
+
+ <!-- FREE/PRO compact -->
+ <div class="sec" style="padding-top:10px">
+  <div class="rel" style="display:flex;gap:16px;align-items:stretch"><span class="pin" style="left:-12px;top:-12px">8</span>
+   <div style="flex:1.4;background:#fff;border:1.5px solid #475BFF;border-radius:22px;padding:22px;display:flex;gap:20px;align-items:center">
+    <div><b style="font:600 20px Poppins,sans-serif">Free. <span style="color:#5B6070;font-weight:400">Really.</span></b><p style="margin:6px 0 0;color:#5B6070">Lessons, daily practice, free mocks and section-wise results with weak topics. No card needed.</p></div>
+    <span class="pill" style="margin-left:auto">Start free</span></div>
+   <div style="flex:1;background:#fff;border:1px solid #E6E8EF;border-radius:22px;padding:22px"><span class="tag n">Pro · opens soon</span><p style="margin:8px 0 0;color:#5B6070">Full mock series, advanced analysis and mistake drills. Free features stay free.</p></div>
+  </div>
+ </div>
+
+ <!-- LIBRARY -->
+ <div class="sec" style="padding-top:10px">
+  <div class="lib rel"><span class="pin" style="left:-12px;top:-12px">9</span>
+   <div>
+    <span style="color:#22E3F2;font-weight:600;font-size:12px;letter-spacing:.06em">A REAL LIBRARY BEHIND IT</span>
+    <h4>Built inside a real study library <span>in Kanpur.</span></h4>
+    <p>Since August 2024, aspirants have prepared here in a quiet, focused hall. This platform takes the same focus online.</p>
+    <span class="chipd">Since Aug 2024</span><span class="chipd">Noise-controlled hall</span><span class="chipd">AC · 5G Wi-Fi</span><span class="chipd">Newspapers daily</span>
+   </div>
+   <div class="pgrid"><div class="ph"><span>Real photo: reading hall</span></div><div class="ph"><span>Real photo: desks</span></div><div class="ph"><span>Real photo: entrance</span></div></div>
+  </div>
+ </div>
+
+ <!-- FINAL -->
+ <div class="sec" style="padding-top:10px">
+  <div class="final rel"><span class="pin" style="left:-12px;top:-12px">10</span>
+   <div><h4><b>Your next attempt</b> starts today.</h4><p style="margin:6px 0 0;opacity:.85">Take a free mock and see exactly what to fix.</p></div>
+   <span class="pill w" style="margin-left:auto;height:50px">Start free</span>
+  </div>
+  <p style="text-align:center;color:#5B6070;font-size:13px;margin:22px 0 0">Our promises · FAQ · footer (unchanged)</p>
+ </div>
+</div></div>
+</section>
+
+<section>
+<p class="cap">Phone · top of page · try a question · exams</p>
+<div class="phones">
+ <div><div class="pv">
+  <div class="hdr"><span class="lockup" style="font-size:14px"><svg width="24" height="24" viewBox="0 0 24 24" class="mk"></svg>Courage Library</span><span class="hr"><span class="pill">Start free</span></span></div>
+  <div class="pvb">
+   <span class="eyebrow">Free · SSC CGL live</span>
+   <h3 style="font:300 34px/1.08 Poppins,sans-serif;margin:12px 0 10px"><b style="font-weight:600">Find your weak topics.</b> Fix them. <span style="color:#5B6070">Score better.</span></h3>
+   <p style="color:#5B6070;margin:0 0 14px">Free lessons, practice and mocks. See exactly what to fix after every attempt.</p>
+   <div style="display:flex;gap:8px"><span class="pill" style="height:46px;flex:1;justify-content:center">Start free</span><span class="pill o" style="height:46px;flex:1;justify-content:center">Try a question</span></div>
+   <div style="position:relative;height:300px;margin-top:18px">
+    <div class="role" style="width:200px;height:270px;right:0;top:0;border-radius:22px"><svg class="sil" viewBox="0 0 340 460" id="sil3"></svg></div>
+    <div class="phone" style="left:0;top:20px;width:190px;height:280px;border-width:6px;border-radius:26px">
+     <div class="ptop"><span>Result</span></div>
+     <div class="pc"><div class="big" style="font-size:26px">82.5 <small>/ 200</small></div><span class="chipg">▲ +11</span></div>
+     <div class="pc"><b style="font-size:11px">Weak topics</b><div class="wtr"><span style="flex:1">Number System</span><span class="bar"><i style="width:25%"></i></span></div><div class="wtr"><span style="flex:1">Average</span><span class="bar"><i style="width:25%"></i></span></div></div>
+    </div>
+   </div>
+  </div>
+ </div><p class="cap2">Hero</p></div>
+
+ <div><div class="pv" style="background:#F5F6FA">
+  <div class="hdr" style="background:#fff"><span class="lockup" style="font-size:14px"><svg width="24" height="24" viewBox="0 0 24 24" class="mk"></svg>Courage Library</span><span class="hr"><span class="pill">Start free</span></span></div>
+  <div class="pvb">
+   <span class="tag">No sign-up needed</span>
+   <h4 style="font:400 24px/1.2 Poppins,sans-serif;margin:10px 0 12px">Try one question. <span style="color:#5B6070">See how we teach.</span></h4>
+   <div class="qcard" style="background:#fff;border:1px solid #E6E8EF">
+    <div class="qmeta"><span class="tag n">Quant · Average</span></div>
+    <p class="qtxt" style="font-size:14.5px">The average of 8 numbers is 26. If 40 is removed, what is the new average?</p>
+    <div class="opts" style="grid-template-columns:1fr"><div class="op"><i>A</i>25</div><div class="op c"><i>B</i>24<span class="t">✓ Correct</span></div><div class="op"><i>C</i>23</div></div>
+    <div class="exp" style="background:#F7F8FB"><b>EXPLANATION</b>208 − 40 = 168; 168 ÷ 7 = 24.</div>
+    <div class="next"><span class="pill" style="height:42px;flex:1;justify-content:center">Learn: Average</span></div>
+   </div>
+  </div>
+ </div><p class="cap2">Try a question</p></div>
+
+ <div><div class="pv" style="background:#F5F6FA">
+  <div class="hdr" style="background:#fff"><span class="lockup" style="font-size:14px"><svg width="24" height="24" viewBox="0 0 24 24" class="mk"></svg>Courage Library</span><span class="hr"><span class="pill">Start free</span></span></div>
+  <div class="pvb">
+   <div style="display:flex;align-items:center"><h4 style="font:400 24px Poppins,sans-serif;margin:0">Choose <span style="color:#5B6070">your exam</span></h4><span class="arrow" style="width:38px;height:38px">→</span></div>
+   <div class="star" style="grid-template-columns:1fr;margin-top:12px">
+    <div class="img" style="min-height:150px"><svg class="sil" viewBox="0 0 320 300" id="sil4" style="position:absolute;inset:0;width:100%;height:100%"></svg></div>
+    <div class="body" style="padding:16px;gap:10px">
+     <div style="display:flex;gap:10px;align-items:center"><span class="logo" style="width:40px;height:40px">SSC</span><b style="font:600 17px Poppins,sans-serif">SSC CGL</b><span class="tag g" style="margin-left:auto">Live</span></div>
+     <div class="stats3"><div><b style="font-size:19px">42</b><small>lessons</small></div><div><b style="font-size:19px">1,240</b><small>questions</small></div><div><b style="font-size:19px">12</b><small>mocks</small></div></div>
+     <span class="pill" style="justify-content:center">Start SSC CGL free</span>
+    </div>
+   </div>
+   <div style="display:flex;gap:8px;overflow:hidden;margin-top:12px"><span class="tag n" style="height:34px;flex:none">Banking · soon</span><span class="tag n" style="height:34px;flex:none">Railway · soon</span><span class="tag n" style="height:34px;flex:none">Defence · soon</span></div>
+  </div>
+ </div><p class="cap2">Exams</p></div>
+</div>
+</section>
+
+<section>
+<h2>Changes</h2>
+<p class="lead" style="margin-bottom:12px">Same promise and copy tone; the page now shows the product. Every number comes from live data or is hidden.</p>
+<ol class="legendlist">
+<li><b>0</b><div><strong>Centred header with 6 links</strong><span>Exams ▾ · Mock Tests · Current Affairs · Mistake Vault · Memory Lock · Store in a centred pill. Logo left, language + Sign in + Start free right. Below ~1200 px the last items fold into "More ▾"; phone keeps the menu drawer.</span></div></li>
+<li><b>L</b><div><strong>Language as a dropdown</strong><span>A small globe button shows the current language ("EN ▾"); opening it lists English / हिंदी with a tick on the selected one. Saves header space. Keyboard and screen-reader friendly; each option is a real link to / or /hi.</span></div></li>
+<li><b>1</b><div><strong>Two-tone hero headline</strong><span>Light/bold Poppins with a grey second half instead of one blue word. Second CTA becomes "Try a question".</span></div></li>
+<li><b>2</b><div><strong>Show the product + aspiration</strong><span>A phone showing our real result screen (score, weak topics, Your answer/Correct, Learn button) in front of a dream-role image. A floating "27 mistakes saved" card.</span></div></li>
+<li><b>3</b><div><strong>Honest numbers strip</strong><span>Aspirants, questions, mocks, ₹0 — from live counts; any number that can't be read is hidden.</span></div></li>
+<li><b>4</b><div><strong>Try a question (no sign-up)</strong><span>One real SSC question with instant answer, explanation and topic link. Shows our value in 10 seconds.</span></div></li>
+<li><b>5</b><div><strong>SSC CGL as the star</strong><span>Big card with exam logo, role image, live lessons/questions/mocks, and one button. Coming-soon exams shrink to a compact "Coming next · Notify me" list. The lonely search band is removed.</span></div></li>
+<li><b>6</b><div><strong>Pain points with proof</strong><span>Each of the 3 student problems gets a small product snippet showing the answer.</span></div></li>
+<li><b>7</b><div><strong>One "How it works"</strong><span>Compact 6-step row; the duplicate circle diagram and the repeated "Har attempt, behtar" go away.</span></div></li>
+<li><b>8</b><div><strong>Free / Pro compact</strong><span>One strong Free bar with Start free; Pro is a small "opens soon" note until it launches.</span></div></li>
+<li><b>9</b><div><strong>Library with real photos</strong><span>Two-tone heading; the "Real photo to be shot" placeholders never appear live — hidden until photos exist.</span></div></li>
+<li><b>10</b><div><strong>Final call to action</strong><span>Brand gradient band. Promises, FAQ and footer stay as they are.</span></div></li>
+</ol>
+</section>
+</div>
+
+<script>
+function rt(cx,cy,s){const W=.925,R=.21,BX=.3467,BY=.5,BH=.7155,sc=s/BH,P=[[0,0],[W,.5],[0,1]];const T=q=>[(cx+(q[0]-BX)*sc).toFixed(2),(cy+(q[1]-BY)*sc).toFixed(2)];let d='';P.forEach((p1,i)=>{const p0=P[(i+2)%3],p2=P[(i+1)%3],u=[p0[0]-p1[0],p0[1]-p1[1]],v=[p2[0]-p1[0],p2[1]-p1[1]],lu=Math.hypot(...u),lv=Math.hypot(...v),un=[u[0]/lu,u[1]/lu],vn=[v[0]/lv,v[1]/lv],th=Math.acos(un[0]*vn[0]+un[1]*vn[1]),t=R/Math.tan(th/2),A=T([p1[0]+un[0]*t,p1[1]+un[1]*t]),B=T([p1[0]+vn[0]*t,p1[1]+vn[1]*t]),r=(R*sc).toFixed(2);d+=(i?'L':'M')+A.join(' ')+` A${r} ${r} 0 0 1 `+B.join(' ')+' '});return d+'Z'}
+let n=0;const mark=()=>{const id='lg'+(n++),d=rt(11,11.4,18);return `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3FF0F7"/><stop offset="1" stop-color="#1FC9E8"/></linearGradient></defs><path d="${d}" fill="#4B00E6" transform="translate(2.1 1)"/><path d="${d}" fill="url(#${id})"/>`};
+document.querySelectorAll('.mk').forEach(e=>e.innerHTML=mark());
+// simple dignified silhouettes as image placeholders (officers / cadets)
+function people(w,h){let s=`<defs><linearGradient id="gl${n}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".0"/><stop offset="1" stop-color="#0d1240" stop-opacity=".55"/></linearGradient></defs>`;
+ const xs=[.18,.38,.6,.82];xs.forEach((x,i)=>{const cx=w*x,base=h*.98,sc=h/460*(i%2?1:1.08);
+ s+=`<g fill="#fff" fill-opacity="${.16+i*.05}"><ellipse cx="${cx}" cy="${base-300*sc}" rx="${30*sc}" ry="${9*sc}"/><circle cx="${cx}" cy="${base-270*sc}" r="${24*sc}"/><path d="M${cx-52*sc} ${base} L${cx-46*sc} ${base-200*sc} Q${cx} ${base-240*sc} ${cx+46*sc} ${base-200*sc} L${cx+52*sc} ${base} Z"/></g>`});
+ return s+`<rect width="${w}" height="${h}" fill="url(#gl${n++})"/>`}
+document.getElementById('sil1').innerHTML=people(340,460);document.getElementById('sil3').innerHTML=people(340,460);
+document.getElementById('sil2').innerHTML=people(320,300);document.getElementById('sil4').innerHTML=people(320,300);
+const ic=(p,c='#3A4BEB')=>`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+document.getElementById('s1').innerHTML=ic('<path d="M12 6.6C10 5.1 7 4.6 3.5 5v13.6c3.5-.4 6.5.1 8.5 1.6 2-1.5 5-2 8.5-1.6V5C17 4.6 14 5.1 12 6.6zM12 6.6v13.6"/>');
+document.getElementById('s2').innerHTML=ic('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.8"/>');
+document.getElementById('s3').innerHTML=ic('<circle cx="12" cy="13.6" r="8"/><path d="M10 2.6h4M12 2.6v3"/>');
+document.getElementById('s4').innerHTML=ic('<path d="M3 20.5h18M4 14.5h4V20H4zM10 11h4v9h-4zM16 12h4v8h-4z"/>');
+document.getElementById('s5').innerHTML=ic('<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>');
+document.getElementById('s6').innerHTML=ic('<path d="m3 17 6-6 4 4 8-8M15 7h6v6"/>','#C2401F');
+document.getElementById('fv').innerHTML=ic('<rect x="3.5" y="4" width="17" height="15" rx="2.5"/><circle cx="11" cy="11.5" r="3.5"/><path d="M7 19v1.6M17 19v1.6"/>');
+</script>

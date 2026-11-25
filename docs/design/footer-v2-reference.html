@@ -1,0 +1,163 @@
+<title>Footer v2</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@200;300;400;600&display=swap">
+<style>
+:root{--bg:#F5F6FA;--fg:#18191B;--mu:#5B6070;--ln:#E3E5EC;--card:#FFFFFF}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111214;--fg:#F1F2F5;--mu:#A9AEBB;--ln:#2E3034;--card:#1C1D20;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111214;--fg:#F1F2F5;--mu:#A9AEBB;--ln:#2E3034;--card:#1C1D20;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 Inter,system-ui,sans-serif}
+.w{max-width:1320px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:26px}
+h1{font:600 clamp(22px,3vw,30px) Poppins,sans-serif;margin:0}
+h2{font:600 19px Poppins,sans-serif;margin:0}
+.lead{color:var(--mu);margin:6px 0 0;max-width:82ch}
+.cap{font:600 12px Inter,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:var(--mu);margin:0 0 8px}
+.scroll{overflow-x:auto;padding-bottom:6px}
+.rel{position:relative}
+.pin{position:absolute;z-index:9;width:26px;height:26px;border-radius:50%;background:#18191B;color:#fff;font:700 12px Inter,sans-serif;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px #fff,0 4px 10px rgba(0,0,0,.25)}
+.legendlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.legendlist li{background:var(--card);border:1px solid var(--ln);border-radius:12px;padding:10px 12px;font-size:13.5px;display:flex;gap:10px;align-items:flex-start}
+.legendlist li b{flex:none;width:24px;height:24px;border-radius:50%;background:#18191B;color:#fff;font:700 12px Inter,sans-serif;display:inline-flex;align-items:center;justify-content:center}
+:root[data-theme="dark"] .legendlist li b{background:#F1F2F5;color:#18191B}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .legendlist li b{background:#F1F2F5;color:#18191B}}
+.legendlist li span{color:var(--mu)}.legendlist li strong{color:var(--fg);display:block;font-weight:600}
+
+/* mock (fixed light) */
+.site{width:1280px;background:#F5F6FA;border:1px solid #E6E8EF;border-radius:14px;overflow:hidden;color:#18191B;font:14px/1.5 Inter,sans-serif;box-shadow:0 16px 50px rgba(24,25,27,.10)}
+.band{margin:0 56px;background:linear-gradient(135deg,#485BFF,#3973D6);border-radius:26px;color:#fff;padding:32px 40px;display:flex;align-items:center;gap:20px}
+.band h4{font:300 30px Poppins,sans-serif;margin:0}.band h4 b{font-weight:600}
+.pill{height:46px;padding:0 22px;border-radius:999px;background:#475BFF;color:#fff;font-weight:600;display:inline-flex;align-items:center;white-space:nowrap}
+.pill.w{background:#fff;color:#2A3587}
+.ft{margin-top:72px;background:#fff;border-top:1px solid #E6E8EF;padding:56px 56px 0;position:relative;overflow:hidden}
+.top{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr 1fr;gap:32px}
+.lockup{display:flex;align-items:center;gap:9px;font:600 17px Poppins,sans-serif}
+.tag2{color:#5B6070;margin:10px 0 16px;max-width:30ch}
+.coin{display:flex;gap:10px;align-items:center;background:#F7F8FB;border:1px solid #EEF0F4;border-radius:14px;padding:10px 12px;max-width:290px}
+.coin .c{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#FFE9A8,#F5B82E 60%,#D99412);display:flex;align-items:center;justify-content:center;font:700 13px Poppins,sans-serif;color:#7A4A00;flex:none;box-shadow:inset 0 -2px 0 rgba(0,0,0,.12)}
+.coin b{display:block;font-size:13.5px}.coin span{color:#5B6070;font-size:12.5px}
+.links{display:flex;flex-direction:column;gap:2px;margin-top:14px}
+.links a,.ml{display:flex;align-items:center;gap:8px;color:#5B6070;font-size:13.5px;padding:5px 0}
+.links a.l{color:#3A4BEB;font-weight:600}
+.col h5{margin:0 0 12px;font:600 13px Inter,sans-serif;color:#18191B}
+.col a{display:flex;align-items:center;gap:8px;color:#5B6070;font-size:13.5px;padding:6px 0}
+.col a svg{width:16px;height:16px;flex:none}
+.soonT{font-size:10.5px;font-weight:600;background:#F0F1F5;color:#5B6070;border-radius:999px;padding:1px 7px}
+.live{font-size:10.5px;font-weight:700;background:#E7F6EF;color:#0E7A52;border-radius:999px;padding:1px 7px}
+.new{font-size:10.5px;font-weight:700;background:#EEF0FF;color:#3A4BEB;border-radius:999px;padding:1px 7px}
+.next{margin-top:6px;font-size:12.5px;color:#5B6070;background:#F7F8FB;border-radius:10px;padding:8px 10px;line-height:1.45}
+.next b{display:block;color:#18191B;font-size:12px;margin-bottom:2px}
+.sig{margin-top:44px;display:flex;align-items:flex-end;gap:18px;position:relative}
+.sig h6{margin:0;font:200 108px/0.95 Poppins,sans-serif;letter-spacing:-.03em;color:#18191B;white-space:nowrap}
+.sig h6 span{color:#C9CDF2}
+.bot{display:flex;align-items:center;gap:16px;border-top:1px solid #EEF0F4;margin-top:28px;padding:18px 0 22px;font-size:12.5px;color:#5B6070}
+.soc{display:flex;gap:6px}
+.soc span{width:40px;height:40px;border-radius:12px;border:1px solid #E6E8EF;display:flex;align-items:center;justify-content:center}
+.soc svg{width:17px;height:17px}
+.lang{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 12px;border:1px solid #E6E8EF;border-radius:999px;font-weight:600;font-size:13px;color:#18191B}
+.dot{color:#C9CDF2}
+/* phone */
+.pv{position:relative;width:360px;border-radius:34px;border:8px solid #18191B;background:#fff;overflow:hidden;color:#18191B;font:14px/1.5 Inter,sans-serif;box-shadow:0 16px 40px rgba(24,25,27,.15)}
+.pv .ft{margin:0;padding:28px 20px 0}
+.pv .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px 14px;margin-top:22px}
+.pv .sig h6{font-size:58px;white-space:normal}
+.pv .bot{flex-direction:column;align-items:flex-start;gap:12px}
+.cap2{font:600 12px Inter,sans-serif;color:var(--mu);margin:8px 0 0;text-align:center}
+</style>
+
+<div class="w">
+<header>
+<p class="cap">Footer · v2 proposal · goes with landing v2 + header v2</p>
+<h1>Footer: matches the new header, ends with a signature</h1>
+<p class="lead">Same legal links, socials, email and disclaimer. New: only live exams as links, the header's features (Mistake Vault, Memory Lock, Store), a coins hook, the same language dropdown, and a large light "Har attempt, behtar." closing line.</p>
+</header>
+
+<section>
+<p class="cap">Desktop (end of the landing page)</p>
+<div class="scroll"><div class="site">
+ <div style="height:28px"></div>
+ <div class="band"><div><h4><b>Your next attempt</b> starts today.</h4><p style="margin:6px 0 0;opacity:.85">Take a free mock and see exactly what to fix.</p></div><span class="pill w" style="margin-left:auto">Start free</span></div>
+ <footer class="ft rel"><span class="pin" style="left:24px;top:-13px">1</span>
+  <div class="top">
+   <div class="rel">
+    <div class="lockup"><svg width="30" height="30" viewBox="0 0 24 24" class="mk"></svg>Courage Library</div>
+    <p class="tag2">Learn smarter. Prepare independently. Free lessons, practice and mocks for government exams.</p>
+    <div class="coin rel"><span class="pin" style="right:-12px;top:-12px">2</span><span class="c">C</span><div><b>Earn coins as you prepare</b><span>Finish mocks, keep streaks, redeem in the Store →</span></div></div>
+    <div class="links">
+     <a class="l"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Also a study library in Kanpur ›</a>
+     <a><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>support@couragelibrary.in</a>
+    </div>
+   </div>
+   <div class="col rel"><span class="pin" style="left:-34px;top:-4px">3</span><h5>Exams</h5>
+    <a style="color:#18191B;font-weight:500">SSC <span class="live">Live</span></a>
+    <a>Defence <span class="soonT">Soon</span></a>
+    <a>Police <span class="soonT">Soon</span></a>
+    <a>Railway <span class="soonT">Soon</span></a>
+    <a>Banking <span class="soonT">Soon</span></a>
+    <a style="color:#3A4BEB;font-weight:600">All exams ›</a>
+   </div>
+   <div class="col rel"><span class="pin" style="left:-34px;top:-4px">4</span><h5>Prepare</h5>
+    <a><i class="ic" data-i="mocks"></i>Mock Tests</a>
+    <a><i class="ic" data-i="ca"></i>Current Affairs</a>
+    <a><i class="ic" data-i="vault"></i>Mistake Vault</a>
+    <a><i class="ic" data-i="lock"></i>Memory Lock</a>
+    <a><i class="ic" data-i="store"></i>Store <span class="new">Coins</span></a>
+   </div>
+   <div class="col rel"><span class="pin" style="left:-34px;top:-4px">7</span><h5>Company</h5><a>About us</a><a>Featured <span class="new">New</span></a><a>Contact</a><a>Help centre</a></div>
+   <div class="col"><h5>Legal</h5><a>Privacy Policy</a><a>Terms of Use</a><a>Refund Policy</a><a>Shipping Policy</a></div>
+  </div>
+  <div class="sig rel"><span class="pin" style="left:-34px;top:20px">5</span><h6>Har attempt, <span>behtar.</span></h6><svg width="86" height="86" viewBox="0 0 24 24" class="mk" style="margin-bottom:10px"></svg></div>
+  <div class="bot rel"><span class="pin" style="left:-34px;top:24px">6</span>
+   <div class="soc" id="soc1"></div>
+   <span class="lang"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5B6070" stroke-width="1.75"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 2.5 15.4 0 18M12 3c-2.5 2.6-2.5 15.4 0 18"/></svg>EN <span style="color:#5B6070">▾</span></span>
+   <span style="margin-left:auto;text-align:right">© 2026 Courage Library <span class="dot">·</span> Registered MSME (Udyam)<br>An independent platform, not affiliated with any exam conducting body.</span>
+  </div>
+ </footer>
+</div></div>
+</section>
+
+<section>
+<p class="cap">Phone</p>
+<div style="display:flex;gap:28px;flex-wrap:wrap">
+<div><div class="pv">
+ <footer class="ft">
+  <div class="lockup" style="font-size:15px"><svg width="26" height="26" viewBox="0 0 24 24" class="mk"></svg>Courage Library</div>
+  <p class="tag2" style="font-size:13.5px">Learn smarter. Prepare independently.</p>
+  <div class="coin"><span class="c">C</span><div><b>Earn coins as you prepare</b><span>Redeem in the Store →</span></div></div>
+  <div class="grid2">
+   <div class="col"><h5>Exams</h5><a style="color:#18191B;font-weight:500">SSC <span class="live">Live</span></a><a>Defence <span class="soonT">Soon</span></a><a>Police <span class="soonT">Soon</span></a><a>Railway <span class="soonT">Soon</span></a><a>Banking <span class="soonT">Soon</span></a><a style="color:#3A4BEB;font-weight:600">All exams ›</a></div>
+   <div class="col"><h5>Prepare</h5><a>Mock Tests</a><a>Current Affairs</a><a>Mistake Vault</a><a>Memory Lock</a><a>Store</a></div>
+   <div class="col"><h5>Company</h5><a>About us</a><a>Featured</a><a>Contact</a><a>Help centre</a></div>
+   <div class="col"><h5>Legal</h5><a>Privacy</a><a>Terms</a><a>Refunds</a><a>Shipping</a></div>
+  </div>
+  <div class="sig"><h6>Har attempt, <span>behtar.</span></h6></div>
+  <div class="bot"><div class="soc" id="soc2"></div><span class="lang">EN ▾</span><span>© 2026 Courage Library · MSME (Udyam)<br>Not affiliated with any exam conducting body.</span></div>
+ </footer>
+</div><p class="cap2">Phone footer</p></div>
+</div>
+</section>
+
+<section>
+<h2>Changes</h2>
+<p class="lead" style="margin-bottom:12px">All existing legal, contact and trust elements stay. Only live features are linked; items not ready yet are hidden by the same flags as today.</p>
+<ol class="legendlist">
+<li><b>1</b><div><strong>Breathing room</strong><span>More space between the blue "Your next attempt" band and the footer; white footer so the two blues never stack.</span></div></li>
+<li><b>2</b><div><strong>Coins hook</strong><span>"Earn coins as you prepare" card under the brand block, linking to the Store. Shown only once coins are live.</span></div></li>
+<li><b>3</b><div><strong>Exams by category</strong><span>SSC (Live, linked) · Defence · Police · Railway · Banking with a small grey "Soon" tag (not links until live) + All exams. Teaching and State PSC are reached via All exams.</span></div></li>
+<li><b>4</b><div><strong>Prepare = the header's features</strong><span>Mock Tests, Current Affairs, Mistake Vault, Memory Lock, Store (with our brand icons) — footer and header match.</span></div></li>
+<li><b>5</b><div><strong>Signature closing line</strong><span>Large, very light "Har attempt, behtar." with the logo mark. Decorative (aria-hidden), wraps on phones.</span></div></li>
+<li><b>7</b><div><strong>Featured</strong><span>New Company link to a /featured page: where Courage Library has been featured — Hypetrics Forward Tracker ("50 Companies Making Their Move Forward") and the Founders Jockey podcast — each with logo/thumbnail, date and link. Grows as coverage grows.</span></div></li>
+<li><b>6</b><div><strong>Same language dropdown</strong><span>Globe "EN ▾" like the header. Socials, © line, MSME and the not-affiliated disclaimer unchanged.</span></div></li>
+</ol>
+</section>
+</div>
+
+<script>
+function rt(cx,cy,s){const W=.925,R=.21,BX=.3467,BY=.5,BH=.7155,sc=s/BH,P=[[0,0],[W,.5],[0,1]];const T=q=>[(cx+(q[0]-BX)*sc).toFixed(2),(cy+(q[1]-BY)*sc).toFixed(2)];let d='';P.forEach((p1,i)=>{const p0=P[(i+2)%3],p2=P[(i+1)%3],u=[p0[0]-p1[0],p0[1]-p1[1]],v=[p2[0]-p1[0],p2[1]-p1[1]],lu=Math.hypot(...u),lv=Math.hypot(...v),un=[u[0]/lu,u[1]/lu],vn=[v[0]/lv,v[1]/lv],th=Math.acos(un[0]*vn[0]+un[1]*vn[1]),t=R/Math.tan(th/2),A=T([p1[0]+un[0]*t,p1[1]+un[1]*t]),B=T([p1[0]+vn[0]*t,p1[1]+vn[1]*t]),r=(R*sc).toFixed(2);d+=(i?'L':'M')+A.join(' ')+` A${r} ${r} 0 0 1 `+B.join(' ')+' '});return d+'Z'}
+let n=0;const mark=()=>{const id='lg'+(n++),d=rt(11,11.4,18);return `<defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3FF0F7"/><stop offset="1" stop-color="#1FC9E8"/></linearGradient></defs><path d="${d}" fill="#4B00E6" transform="translate(2.1 1)"/><path d="${d}" fill="url(#${id})"/>`};
+document.querySelectorAll('.mk').forEach(e=>e.innerHTML=mark());
+const P={mocks:'<circle cx="12" cy="13.6" r="8"/><path d="M10 2.6h4M12 2.6v3"/>',ca:'<path d="M6 3.8h10a2 2 0 0 1 2 2V18a2.2 2.2 0 0 0 2.2 2.2H6A2.2 2.2 0 0 1 3.8 18V6a2.2 2.2 0 0 1 2.2-2.2zM7 9h7M7 13h7M7 17h5"/>',vault:'<rect x="3.5" y="4" width="17" height="15" rx="2.5"/><circle cx="11" cy="11.5" r="3.5"/><path d="M7 19v1.6M17 19v1.6"/>',lock:'<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',store:'<path d="M4 8h16l-1.2 11a2 2 0 0 1-2 1.8H7.2a2 2 0 0 1-2-1.8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>'};
+document.querySelectorAll('.ic').forEach(e=>e.outerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${P[e.dataset.i]}</svg>`);
+const S=['<rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="m10 9 5 3-5 3z"/>','<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/>','<path d="M14 8h3V4h-3a4 4 0 0 0-4 4v2H7v4h3v6h4v-6h3l1-4h-4V8z"/>','<path d="M4 4l16 16M20 4 4 20"/>','<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 10v7M8 7v.01M12 17v-4a2 2 0 0 1 4 0v4M12 10v7"/>'];
+['soc1','soc2'].forEach(id=>document.getElementById(id).innerHTML=S.map(p=>`<span><svg viewBox="0 0 24 24" fill="none" stroke="#5B6070" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${p}</svg></span>`).join(''));
+</script>
