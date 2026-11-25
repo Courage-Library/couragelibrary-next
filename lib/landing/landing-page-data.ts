@@ -4,6 +4,7 @@ import { createPublicServerSupabaseClient } from "@/lib/supabase/server";
 import { loadHindiAvailability } from "@/lib/landing/hindi-content";
 import { getSignupAvailability } from "@/lib/auth/signup-availability";
 import { examShortName, type LandingFacts } from "@/lib/landing/landing-copy";
+import { courseFromOutline } from "@/lib/learning/course-view";
 import { COMING_SOON_EXAMS } from "@/content/public-pages";
 import { constructMetadata } from "@/lib/seo/metadata";
 import { siteConfig } from "@/config/site";
@@ -93,6 +94,60 @@ export async function loadLandingFacts(): Promise<{ live: LandingLiveData; facts
   ]);
   const hindiLive = !!hindi && hindi.questions + hindi.lessons + hindi.currentAffairs > 0;
   return { live, facts: { liveExamNames: live.liveExamNames, hindiLive, signupOpen: signup !== "closed", currentAffairsLive: live.currentAffairsLive === true } };
+}
+
+/**
+ * LANDING-2 §2.3 / §2.5: live counts for the featured (first live) exam, from PUBLIC reads only (anon client; the
+ * service-role exception is lib/landing/public-stats.server.ts alone): full mocks = fn_public_exam_mocks rows with
+ * test_type "full_length" (published, non-dynamic, active, no QA fixture; LIMIT 60 → a full page is "unknown"); lessons
+ * = the exam course outline's lessons minus test content (learning_documents.is_test_content, anon-readable). Each count
+ * is null when it cannot be read exactly (→ hidden). Bounded (8 s per read), retried once, cached 5 min (tag "learn").
+ */
+export interface LandingNumbers {
+  examSlug: string;
+  fullMocks: number | null;
+  lessons: number | null;
+}
+
+async function readNumbersOnce(examSlug: string): Promise<LandingNumbers | null> {
+  const sb = createPublicServerSupabaseClient();
+  const timed = <T>(p: PromiseLike<T>): Promise<T | null> =>
+    Promise.race([Promise.resolve(p), new Promise<null>((r) => setTimeout(() => r(null), 8000))]).catch(() => null);
+  const exam = await timed(sb.from("exams").select("id, slug, title").eq("slug", examSlug).eq("is_active", true).maybeSingle());
+  if (!exam || exam.error) return null; // a failed read → retried, never "0"
+  if (!exam.data) return { examSlug, fullMocks: null, lessons: null };
+  const [mocks, outline] = await Promise.all([
+    timed(sb.rpc("fn_public_exam_mocks", { p_exam_id: exam.data.id })),
+    timed(sb.rpc("fn_exam_course_outline", { p_exam_id: exam.data.id, p_language: "en" })),
+  ]);
+  const mockRows = mocks && !mocks.error && Array.isArray(mocks.data) ? (mocks.data as Array<{ test_type?: string }>) : null;
+  const fullMocks = mockRows && mockRows.length < 60 ? mockRows.filter((m) => m.test_type === "full_length").length : null;
+  let lessons: number | null = null;
+  if (outline && !outline.error && outline.data) {
+    const docIds = [...new Set(courseFromOutline(outline.data, { slug: exam.data.slug, title: exam.data.title ?? "" }, "en").chapters.flatMap((c) => c.lessons.map((l) => l.documentId)))];
+    if (docIds.length === 0) lessons = 0;
+    else {
+      const docs = await timed(sb.from("learning_documents").select("id, is_test_content").in("id", docIds));
+      if (docs && !docs.error && Array.isArray(docs.data) && docs.data.length === docIds.length) lessons = docs.data.filter((d) => d.is_test_content !== true).length;
+    }
+  }
+  return { examSlug, fullMocks, lessons };
+}
+
+const readNumbersCached = (examSlug: string) =>
+  unstable_cache(
+    async (): Promise<LandingNumbers> => {
+      const r = (await readNumbersOnce(examSlug)) ?? (await readNumbersOnce(examSlug));
+      if (!r) throw new Error("landing numbers read failed"); // not cached
+      return r;
+    },
+    ["landing-v2-numbers", "v1", examSlug],
+    { tags: ["learn", "categories"], revalidate: 300 },
+  )();
+
+export function loadLandingNumbers(examSlug: string | null): Promise<LandingNumbers | null> {
+  if (!examSlug) return Promise.resolve(null);
+  return readNumbersCached(examSlug).catch(() => null);
 }
 
 /** Canonical + hreflang (owner L1): en → "/", hi → "/hi", x-default → "/". */
