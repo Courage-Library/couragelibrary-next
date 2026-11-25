@@ -66,7 +66,7 @@ function checkPublicFooter(s) {
   const company = col('company');
   for (const k of ['privacy', 'terms', 'refund', 'shipping']) assert(new RegExp(`\\n {8}\\{ label: t\\.${k}, href: FOOTER_ROUTES\\.${k} \\},`).test(legal), `the legal column does not link ${k} unconditionally`);
   assert(/\n {8}\{ label: t\.contact, href: FOOTER_ROUTES\.contact \},/.test(company), 'the company column does not link contact unconditionally');
-  assert(/\{footerColumns\(t, categories\)\.map\(\(c\) => \(/.test(s.footer) && !/footerColumns\([^)]*\)\.filter/.test(s.footer), 'PublicFooter does not render footerColumns unfiltered');
+  assert(/\{footerColumns\(t, categories, \{ features \}\)\.map\(\(c\) => \(/.test(s.footer) && !/footerColumns\([^)]*\)\.filter/.test(s.footer), 'PublicFooter does not render footerColumns unfiltered');
   assert(/<footer\b/.test(s.footer), 'PublicFooter renders no <footer> element (the smoke checks inside <footer>)');
   for (const k of ['privacy', 'terms', 'refund', 'shipping', 'contact']) assert((s.copy.match(new RegExp(`\\n {2}${k}: "[^"]+",`, 'g')) || []).length === 2, `content/footer.ts: ${k} label not set for EN and HI`);
   assert(/\n {2}shipping: "Shipping Policy",/.test(s.copy) && /\n {2}shipping: "शिपिंग पॉलिसी",/.test(s.copy), 'shipping labels are not "Shipping Policy" / "शिपिंग पॉलिसी"');
@@ -129,7 +129,7 @@ test('L-5 negative controls: each broken variant is caught', () => {
     ['shipping behind a flag', () => checkPublicFooter(mut('links', '        { label: t.shipping, href: FOOTER_ROUTES.shipping },\n', '        ...(flag ? [{ label: t.shipping, href: FOOTER_ROUTES.shipping }] : []),\n'))],
     ['shipping route points elsewhere', () => checkPublicFooter(mut('links', 'shipping: "/shipping-policy"', 'shipping: "/shipping"'))],
     ['COMPLIANCE_ROUTES drops refund', () => checkPublicFooter(mut('links', 'FOOTER_ROUTES.refund, FOOTER_ROUTES.shipping, FOOTER_ROUTES.contact] as const;', 'FOOTER_ROUTES.shipping, FOOTER_ROUTES.contact] as const;'))],
-    ['PublicFooter filters the columns', () => checkPublicFooter(mut('footer', '{footerColumns(t, categories).map((c) => (', '{footerColumns(t, categories).filter((c) => c.key !== "legal").map((c) => ('))],
+    ['PublicFooter filters the columns', () => checkPublicFooter(mut('footer', '{footerColumns(t, categories, { features }).map((c) => (', '{footerColumns(t, categories, { features }).filter((c) => c.key !== "legal").map((c) => ('))],
     ['HI shipping label in English', () => checkPublicFooter(mut('copy', 'shipping: "शिपिंग पॉलिसी"', 'shipping: "Shipping Policy"'))],
     ['landing grows its own footer again', () => checkWired(mut('landing', '<PublicFooter', '<footer className="lp-ft"></footer>\n      <PublicFooter'))],
     ['landing without PublicFooter', () => checkWired(mut('landing', '<PublicFooter', '<Nothing'))],

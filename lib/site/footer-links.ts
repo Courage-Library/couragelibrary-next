@@ -1,5 +1,5 @@
 import type { FooterCopy } from "@/content/footer";
-import { LEARN_INDEX_READY } from "@/lib/nav/visitor-nav";
+import { LEARN_INDEX_READY, NAV_FEATURES_OFF, VISITOR_ROUTES, type NavFeatures } from "@/lib/nav/visitor-nav";
 
 /**
  * FOOTER-1 — which links the footers show (pure; gated by scripts/test_footer1.cjs). Only LIVE routes are links; a
@@ -7,6 +7,9 @@ import { LEARN_INDEX_READY } from "@/lib/nav/visitor-nav";
  *   Daily free mock — no stable route (backlog NAV-TODAY-MOCK-1) → left out
  *   Learn           — only once the Learn index exists (LEARN_INDEX_READY, the NAV-1 rule) → left out today
  *   Partner Schools — /institutes is unlinked until it has real content (UX-FIX-1) → left out
+ * LANDING-2 footer v2 (docs/design/LANDING_V2_SPEC.md §3): Exams by category with a Live / Soon tag; Prepare = the
+ * header's features (Mistake Vault always; Memory Lock and Store only while their flags are on — the SAME NavFeatures
+ * the header uses); Company gains Featured; Legal is its own column (Help centre moves to Company).
  * Payment-gateway compliance (owner decision 6): Privacy, Terms, Refund, Shipping and Contact are ALWAYS linked on the
  * public footer.
  */
@@ -15,6 +18,10 @@ export const FOOTER_ROUTES = {
   mockTests: "/mock-tests",
   currentAffairs: "/current-affairs",
   learn: "/learn",
+  mistakeVault: VISITOR_ROUTES.mistakeVault,
+  memoryLock: VISITOR_ROUTES.memoryLock,
+  store: VISITOR_ROUTES.store,
+  featured: "/featured",
   about: "/about",
   contact: "/contact",
   help: "/help",
@@ -28,7 +35,9 @@ export const FOOTER_ROUTES = {
 /** the five links a payment gateway expects on every public page */
 export const COMPLIANCE_ROUTES = [FOOTER_ROUTES.privacy, FOOTER_ROUTES.terms, FOOTER_ROUTES.refund, FOOTER_ROUTES.shipping, FOOTER_ROUTES.contact] as const;
 
-export type FooterItem = { label: string; href: string | null; soon?: boolean; more?: boolean };
+/** the Prepare column's icons (brand icons; Store has none yet → a line icon) */
+export type FooterIcon = "mocks" | "current-affairs" | "mistake-vault" | "memory-lock" | "store";
+export type FooterItem = { label: string; href: string | null; soon?: boolean; live?: boolean; more?: boolean; icon?: FooterIcon };
 export type FooterColumn = { key: "exams" | "prepare" | "company" | "legal"; heading: string; items: FooterItem[] };
 export type FooterCategory = { slug: string; name: string; href: string | null };
 
@@ -39,35 +48,37 @@ export function examItems(t: FooterCopy, categories: readonly FooterCategory[]):
   const live = categories.filter((c) => c.href);
   const soon = categories.filter((c) => !c.href);
   const top = [...live, ...soon].slice(0, FOOTER_MAX_CATEGORIES);
-  return [...top.map((c) => (c.href ? { label: c.name, href: c.href } : { label: c.name, href: null, soon: true })), { label: t.allExams, href: FOOTER_ROUTES.exams, more: true }];
+  return [...top.map((c) => (c.href ? { label: c.name, href: c.href, live: true } : { label: c.name, href: null, soon: true })), { label: t.allExams, href: FOOTER_ROUTES.exams, more: true }];
 }
 
-export function footerColumns(t: FooterCopy, categories: readonly FooterCategory[], opts: { learnReady?: boolean } = {}): FooterColumn[] {
+export function footerColumns(t: FooterCopy, categories: readonly FooterCategory[], opts: { learnReady?: boolean; features?: NavFeatures } = {}): FooterColumn[] {
   const learnReady = opts.learnReady ?? LEARN_INDEX_READY;
+  const features = opts.features ?? NAV_FEATURES_OFF;
+  const prepare: FooterItem[] = [
+    { label: t.mockTests, href: FOOTER_ROUTES.mockTests, icon: "mocks" },
+    { label: t.currentAffairs, href: FOOTER_ROUTES.currentAffairs, icon: "current-affairs" },
+    { label: t.mistakeVault, href: FOOTER_ROUTES.mistakeVault, icon: "mistake-vault" },
+  ];
+  if (features.memoryLock) prepare.push({ label: t.memoryLock, href: FOOTER_ROUTES.memoryLock, icon: "memory-lock" });
+  if (features.store) prepare.push({ label: t.store, href: FOOTER_ROUTES.store, icon: "store" });
+  if (learnReady) prepare.push({ label: "Learn", href: FOOTER_ROUTES.learn });
   return [
     { key: "exams", heading: t.exams, items: examItems(t, categories) },
-    {
-      key: "prepare",
-      heading: t.prepare,
-      items: [
-        { label: t.mockTests, href: FOOTER_ROUTES.mockTests },
-        { label: t.currentAffairs, href: FOOTER_ROUTES.currentAffairs },
-        ...(learnReady ? [{ label: "Learn", href: FOOTER_ROUTES.learn }] : []),
-      ],
-    },
+    { key: "prepare", heading: t.prepare, items: prepare },
     {
       key: "company",
       heading: t.company,
       items: [
         { label: t.about, href: FOOTER_ROUTES.about },
+        { label: t.featured, href: FOOTER_ROUTES.featured },
         { label: t.contact, href: FOOTER_ROUTES.contact },
+        { label: t.help, href: FOOTER_ROUTES.help },
       ],
     },
     {
       key: "legal",
-      heading: t.helpLegal,
+      heading: t.legal,
       items: [
-        { label: t.help, href: FOOTER_ROUTES.help },
         { label: t.privacy, href: FOOTER_ROUTES.privacy },
         { label: t.terms, href: FOOTER_ROUTES.terms },
         { label: t.refund, href: FOOTER_ROUTES.refund },

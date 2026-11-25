@@ -293,7 +293,7 @@ function checkRoutes(overrides = {}) {
   assert(bad.length === 0, `footer links to missing routes: ${bad.join(', ')}`);
   // muted items are text
   const soon = html.match(/<span[^>]*data-footer-soon=""[^>]*>[^<]*/g) || [];
-  assert(soon.length >= 4 && soon.every((s) => !/<a/.test(s)) && /Banking · soon/.test(html), 'not-ready categories must be muted text');
+  assert(soon.length >= 4 && soon.every((s) => !/<a/.test(s)) && /Banking <span class="cl-ft__tag">Soon<\/span>/.test(html), 'not-ready categories must be muted text');
   assert(!/<a[^>]*>(?:Banking|Railways)</.test(html), 'a not-live category is a link');
   const L = loadTs(LINKS, overrides);
   const cols = L.footerColumns(loadTs(COPY, overrides).FOOTER_EN, CATS, { learnReady: false });
@@ -347,7 +347,7 @@ function checkLang(overrides = {}) {
   assert(/langSwitch=\{navLabels\(t\.lang\)\}/.test(code(SRC.landing)) && /langSwitch=\{null\}/.test(code(SRC.app)) && /langSwitch=\{null\}/.test(code(SRC.pub)), 'the switch is not only on the landing (/ and /hi)');
   const hi = renderPublic({ lang: 'hi', langSwitch: true, band: null }, overrides);
   assert(/data-lang-switch=""/.test(hi) && /hrefLang="hi"|hreflang="hi"/i.test(hi), 'THE header switch is not in the /hi footer');
-  for (const s of ['परीक्षाएँ', 'तैयारी', 'कंपनी', 'मदद और नियम', 'प्राइवेसी पॉलिसी', 'पंजीकृत MSME (उद्यम)', 'जल्द']) assert(hi.includes(s), `/hi footer misses "${s}"`);
+  for (const s of ['परीक्षाएँ', 'तैयारी', 'कंपनी', 'नियम', 'फ़ीचर्ड', 'लाइव', 'प्राइवेसी पॉलिसी', 'पंजीकृत MSME (उद्यम)', 'जल्द']) assert(hi.includes(s), `/hi footer misses "${s}"`);
   const { FOOTER_EN, FOOTER_HI } = loadTs(COPY, overrides);
   const keys = (o) => Object.keys(o).sort().join(',');
   assert(keys(FOOTER_EN) === keys(FOOTER_HI) && Object.entries(FOOTER_HI).every(([, v]) => typeof v === 'function' || String(v).length > 0), 'EN / HI keys differ or a Hindi string is empty');
@@ -447,8 +447,8 @@ function checkStudent(overrides = {}, css = SRC.css) {
       ['F-13 an unset e-mail still renders', () => checkUnsetHides({ [PF]: mut(SRC.pf, '{email && (', '{true && (') })],
       ['socials without rel', () => checkConfigured({ [PF]: mut(SRC.pf, 'target="_blank" rel="noopener noreferrer" ', 'target="_blank" ') })],
       ['a link to a missing route', () => checkRoutes({ [LINKS]: mut(SRC.links, 'about: "/about",', 'about: "/about-us",') })],
-      ['a not-ready category as a link', () => checkRoutes({ [LINKS]: mut(SRC.links, 'top.map((c) => (c.href ? { label: c.name, href: c.href } : { label: c.name, href: null, soon: true }))', 'top.map((c) => ({ label: c.name, href: `/exams/${c.slug}` }))') })],
-      ['Daily free mock linked to a guess', () => checkRoutes({ [LINKS]: mut(SRC.links, '        { label: t.currentAffairs, href: FOOTER_ROUTES.currentAffairs },\n', '        { label: t.currentAffairs, href: FOOTER_ROUTES.currentAffairs },\n        { label: "Daily free mock", href: "/mock-tests" },\n') })],
+      ['a not-ready category as a link', () => checkRoutes({ [LINKS]: mut(SRC.links, 'top.map((c) => (c.href ? { label: c.name, href: c.href, live: true } : { label: c.name, href: null, soon: true }))', 'top.map((c) => ({ label: c.name, href: `/exams/${c.slug}` }))') })],
+      ['Daily free mock linked to a guess', () => checkRoutes({ [LINKS]: mut(SRC.links, '    { label: t.currentAffairs, href: FOOTER_ROUTES.currentAffairs, icon: "current-affairs" },\n', '    { label: t.currentAffairs, href: FOOTER_ROUTES.currentAffairs, icon: "current-affairs" },\n    { label: "Daily free mock", href: "/mock-tests" },\n') })],
       ['band on the landing', () => checkBand({ [LINKS]: mut(SRC.links, 'if (p === "/" || p === "/hi") return false;', '') })],
       ['band on auth pages', () => checkBand({ [LINKS]: mut(SRC.links, 'return !(p === "/auth" || p.startsWith("/auth/"));', 'return true;') })],
       ['closed sign-up still links sign-up', () => checkBand({ [PF]: mut(SRC.pf, 'href={band.open ? FOOTER_ROUTES.signUp : FOOTER_ROUTES.exams}', 'href={FOOTER_ROUTES.signUp}') })],
@@ -459,7 +459,7 @@ function checkStudent(overrides = {}, css = SRC.css) {
       ['a missing Hindi string', () => checkLang({ [COPY]: mut(SRC.copy, 'helpLegal: "मदद और नियम",', 'helpLegal: "",') })],
       ['emoji in the footer', () => checkEmoji([['x', renderPublic({}, { [COPY]: mut(SRC.copy, 'bandTitle: "Start preparing today",', 'bandTitle: "Start preparing today \u{1F680}",') })]])],
       ['Shipping Policy dropped', () => checkCompliance({ [LINKS]: mut(SRC.links, '        { label: t.shipping, href: FOOTER_ROUTES.shipping },\n', '') })],
-      ['Contact dropped', () => checkCompliance({ [LINKS]: mut(SRC.links, '        { label: t.contact, href: FOOTER_ROUTES.contact },\n      ],\n    },\n    {\n      key: "legal"', '      ],\n    },\n    {\n      key: "legal"') })],
+      ['Contact dropped', () => checkCompliance({ [LINKS]: mut(SRC.links, '        { label: t.contact, href: FOOTER_ROUTES.contact },\n', '') })],
       ['Razorpay claimed with payments off', () => checkTrust({ [LINKS]: mut(SRC.links, '...(paymentsEnabled ? [t.razorpay] : [])', 't.razorpay') })],
       ['not-affiliated line removed', () => checkTrust({ [PF]: mut(SRC.pf, '                {t.notAffiliated}\n', '') })],
       ['student phone rows under 48 px', () => checkStudent({}, mut(SRC.css, '  .cl-sf__a {\n    min-height: 48px;', '  .cl-sf__a {\n    min-height: 30px;'))],

@@ -16,6 +16,18 @@ export interface FooterCopy {
   prepare: string;
   company: string;
   helpLegal: string;
+  /** LANDING-2 footer v2 */
+  legal: string;
+  live: string;
+  mistakeVault: string;
+  memoryLock: string;
+  store: string;
+  featured: string;
+  coinsTitle: string;
+  coinsText: string;
+  /** the signature line — the brand tagline, the same on / and /hi (decorative, aria-hidden) */
+  signatureA: string;
+  signatureB: string;
   allExams: string;
   mockTests: string;
   currentAffairs: string;
@@ -52,6 +64,16 @@ export const FOOTER_EN: FooterCopy = {
   prepare: "Prepare",
   company: "Company",
   helpLegal: "Help & legal",
+  legal: "Legal",
+  live: "Live",
+  mistakeVault: "Mistake Vault",
+  memoryLock: "Memory Lock",
+  store: "Store",
+  featured: "Featured",
+  coinsTitle: "Earn coins as you prepare",
+  coinsText: "Finish mocks, keep streaks, redeem in the Store",
+  signatureA: "Har attempt,",
+  signatureB: "behtar.",
   allExams: "All exams",
   mockTests: "Mock Tests",
   currentAffairs: "Current Affairs",
@@ -62,7 +84,7 @@ export const FOOTER_EN: FooterCopy = {
   terms: "Terms of Use",
   refund: "Refund Policy",
   shipping: "Shipping Policy",
-  soon: "soon",
+  soon: "Soon",
   msme: "Registered MSME (Udyam)",
   razorpay: "Secure payments by Razorpay",
   notAffiliated: "Courage Library is an independent platform and is not affiliated with any exam conducting body.",
@@ -86,6 +108,16 @@ export const FOOTER_HI: FooterCopy = {
   prepare: "तैयारी",
   company: "कंपनी",
   helpLegal: "मदद और नियम",
+  legal: "नियम",
+  live: "लाइव",
+  mistakeVault: "मिस्टेक वॉल्ट",
+  memoryLock: "मेमोरी लॉक",
+  store: "स्टोर",
+  featured: "फ़ीचर्ड",
+  coinsTitle: "तैयारी के साथ कॉइन कमाएँ",
+  coinsText: "मॉक पूरे करें, स्ट्रीक बनाए रखें, स्टोर में रिडीम करें",
+  signatureA: "Har attempt,",
+  signatureB: "behtar.",
   allExams: "सभी परीक्षाएँ",
   mockTests: "मॉक टेस्ट",
   currentAffairs: "करेंट अफेयर्स",

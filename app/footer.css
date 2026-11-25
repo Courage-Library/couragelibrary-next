@@ -46,9 +46,12 @@
 }
 
 /* ---------------------------------------------------------------- public footer */
+/* LANDING-2 footer v2: white, with more room above it (the blue band / final CTA never stacks on it) */
 .cl-ft {
-  background: var(--color-cl-cloud);
+  margin-top: 72px;
+  background: var(--color-cl-white);
   border-top: 1px solid var(--color-cl-line);
+  overflow: hidden;
   color: var(--color-cl-slate);
   font-family: var(--font-inter), var(--font-devanagari), system-ui, sans-serif;
   font-size: 13.5px;
@@ -56,7 +59,7 @@
 .cl-ft__in {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 44px 24px 0;
+  padding: 56px 24px 0;
 }
 .cl-ft__top {
   display: grid;
@@ -133,12 +136,89 @@ a.cl-ft__a:hover,
   color: var(--color-cl-blue-text);
   font-weight: 500;
 }
-/* not-ready items: plain text, never a link — still AA (cl-slate on cl-cloud) */
+.cl-ft__a--live {
+  color: var(--color-cl-charcoal);
+  font-weight: 500;
+}
+/* not-ready items: plain text, never a link — still AA (cl-slate on white) */
 .cl-ft__a--soon {
-  font-style: italic;
+  gap: 6px;
+}
+.cl-ft__tag {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--color-cl-cloud);
+  color: var(--color-cl-slate);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.cl-ft__tag--live {
+  background: var(--color-cl-state-answered-tint);
+  color: var(--color-cl-result-green-text);
+  font-weight: 700;
+}
+.cl-ft__a .cl-ft__ic {
+  margin-right: 4px;
+}
+.cl-ft__a--more .cl-ft__ic {
+  margin-right: 0;
+}
+/* coins card — only while coins are on */
+.cl-ft__coins {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 290px;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-cl-line);
+  border-radius: 14px;
+  background: var(--color-cl-cloud);
+  color: var(--color-cl-slate);
+  font-size: 12.5px;
+}
+.cl-ft__coins b {
+  display: block;
+  color: var(--color-cl-charcoal);
+  font-size: 13.5px;
+}
+.cl-ft__coin {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--color-cl-timer-amber);
+  color: var(--color-cl-charcoal);
+  font: 700 13px var(--font-poppins), sans-serif;
+}
+/* the signature line — decorative (aria-hidden), very light, wraps on phones */
+.cl-ft__sig {
+  margin: 44px 0 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+  font: 200 clamp(52px, 8.4vw, 108px) / 0.95 var(--font-poppins), sans-serif;
+  letter-spacing: -0.03em;
+  color: var(--color-cl-charcoal);
+}
+.cl-ft__sig-b {
+  color: var(--color-cl-blue-line);
+}
+.cl-ft__sig-mark {
+  flex: none;
+  width: clamp(44px, 6.6vw, 86px);
+  height: auto;
+  margin-bottom: 0.1em;
 }
 .cl-ft__bot {
-  margin-top: 36px;
+  margin-top: 28px;
   border-top: 1px solid var(--color-cl-line);
   display: flex;
   align-items: center;
@@ -168,6 +248,13 @@ a.cl-ft__a:hover,
 }
 .cl-ft__lang {
   background: var(--color-cl-white);
+}
+/* the footer's language menu opens upward (it sits at the bottom of the page) */
+.cl-ft__lang .cl-lang__menu {
+  top: auto;
+  bottom: calc(100% + 8px);
+  left: 0;
+  right: auto;
 }
 /* BRAND-2 P-01 (same rule as the header switch): an English page downloads no Devanagari font for the one Hindi word */
 .cl-ft:not([lang="hi"]) .cl-vh__lang a[lang="hi"] {
@@ -206,6 +293,16 @@ a.cl-ft__a:hover,
   }
   .cl-ft-band {
     margin: 28px 0 24px;
+  }
+  .cl-ft {
+    margin-top: 48px;
+  }
+  .cl-ft__sig {
+    margin-top: 32px;
+    font-size: clamp(44px, 14vw, 58px);
+  }
+  .cl-ft__sig-mark {
+    display: none;
   }
   .cl-ft__top {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -271,4 +368,10 @@ a.cl-ft__a:hover,
   .cl-sf__desk {
     display: none;
   }
+}
+
+/* LANDING-2: the six small-signature brand icons never render below 18 px (BRAND-ICONS-1) */
+.cl-ft__ic.cl-ft__bi {
+  width: 18px;
+  height: 18px;
 }
