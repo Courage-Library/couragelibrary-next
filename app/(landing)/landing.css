@@ -319,6 +319,10 @@
   display: flex;
   flex-direction: column;
 }
+/* the rupee sign in the system font (U+20B9 is in the Devanagari subsets: never pull a Devanagari file on "/") */
+.lp-rupee {
+  font-family: system-ui, sans-serif;
+}
 .lp-nums b,
 .lp-stats b {
   font: 600 26px/1.2 var(--font-poppins-600), var(--font-poppins), sans-serif;

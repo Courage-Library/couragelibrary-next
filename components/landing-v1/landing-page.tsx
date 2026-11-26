@@ -160,7 +160,9 @@ function Numbers({ t, data }: { t: LandingCopy; data: LandingV2Data }) {
     <ul className="lp-nums" aria-label={t.numbers.label} data-landing-numbers="">
       {items.map((i) => (
         <li key={i.k} data-number={i.k}>
-          <b>{i.value}</b>
+          {/* "₹" in the system font: the Poppins / Noto Devanagari faces include U+20B9, so a Poppins "₹" would download a
+              Devanagari font file on the English page (BRAND2 P-01) */}
+          <b>{i.value.startsWith("₹") ? <><span className="lp-rupee">₹</span>{i.value.slice(1)}</> : i.value}</b>
           <small>{i.label}</small>
         </li>
       ))}

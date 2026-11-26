@@ -356,7 +356,10 @@ function checkBudgets(o = {}) {
   for (const f of files) assert(!/next\/font/.test(o[f] ?? read(f)), `${f}: a font import outside the root layout`);
   const en = o['app/(landing)/page.tsx'] ?? read('app/(landing)/page.tsx');
   assert(!/font-devanagari-optional|data-hi-font/.test(en) && !/--font-devanagari-optional/.test(css), '"/" must not map the Devanagari face');
-  return 'fixed hero box · no font import outside the root layout · no Devanagari mapping on "/"';
+  // the rupee sign is in the Devanagari subsets' unicode-range: on "/" it must render in the system font
+  const html = renderLanding({ overrides: o });
+  assert(/<span class="lp-rupee">₹<\/span>0/.test(html) && !/>₹0</.test(html) && /\.lp-rupee \{\s*font-family: system-ui, sans-serif;/.test(css), 'the "₹" must render in the system font (a Poppins "₹" downloads a Devanagari file on "/")');
+  return 'fixed hero box · no font import outside the root layout · no Devanagari mapping on "/" · ₹ in the system font';
 }
 
 (async () => {
@@ -400,6 +403,7 @@ function checkBudgets(o = {}) {
       ['the answer in the first HTML', () => checkTry(mut('components/landing-v1/try-question.tsx', '        {answered && (\n          <>', '        {true && (\n          <>'))],
       ['an unapproved curated id', () => checkTry(mut('content/landing-page/sample-questions.ts', 'LANDING_SAMPLE_QUESTION_IDS: readonly string[] = [];', 'LANDING_SAMPLE_QUESTION_IDS: readonly string[] = ["00000000-0000-0000-0000-000000000000"];'))],
       ['the hero box without a fixed height', () => checkBudgets(mut('app/(landing)/landing.css', '.lp-stage {\n  position: relative;\n  height: 520px;', '.lp-stage {\n  position: relative;\n  min-height: 520px;'))],
+      ['the rupee sign in Poppins', () => checkBudgets(mut(P, '<span className="lp-rupee">₹</span>', '₹'))],
       ['a font import in the landing', () => checkBudgets(mut(P, 'import Link from "next/link";', 'import Link from "next/link";\nimport localFont from "next/font/local";'))],
     ];
     const missed = [];
