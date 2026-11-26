@@ -327,7 +327,11 @@ async function offline() {
     assert(twinCall && /display: "optional"/.test(twinCall) && /preload: false/.test(twinCall), `the ${TWIN} twin: display optional, never preloaded`);
     delete byFam[TWIN];
     assert(JSON.stringify(Object.keys(byFam).sort()) === JSON.stringify(['CL Inter', 'CL Noto Sans Devanagari', 'CL Poppins']), `families ${Object.keys(byFam)}`);
-    assert(byFam['CL Poppins'].length === 6 && ['600', '700'].every((w) => ['latin', 'latin-ext', 'devanagari'].every((s) => byFam['CL Poppins'].includes(`poppins-${w}-${s}.woff2`))), 'Poppins 600 / 700 × latin, latin-ext, devanagari');
+    // LANDING-2 (owner, 2026-11-26; re-pointed, rule kept): + exactly ONE Poppins 300 file — Latin only, display swap,
+    // never preloaded (the light half of the two-tone headings)
+    assert(byFam['CL Poppins'].length === 7 && ['600', '700'].every((w) => ['latin', 'latin-ext', 'devanagari'].every((s) => byFam['CL Poppins'].includes(`poppins-${w}-${s}.woff2`))) && byFam['CL Poppins'].includes('poppins-300-latin.woff2'), 'Poppins 600 / 700 × latin, latin-ext, devanagari + 300 latin');
+    const lightCall = calls.find((c) => files(c).includes('poppins-300-latin.woff2'));
+    assert(lightCall && /weight: "300"/.test(lightCall) && /display: "swap"/.test(lightCall) && /preload: false/.test(lightCall) && files(lightCall).length === 1, 'Poppins 300: one Latin file, display swap, never preloaded');
     assert(byFam['CL Inter'].join() === 'inter-latin.woff2,inter-latin-ext.woff2' && byFam['CL Noto Sans Devanagari'].join() === 'noto-sans-devanagari-devanagari.woff2', 'Inter / Noto files');
     assert(calls.every((c) => (fam(c) === TWIN || /display: "swap"/.test(c)) && /prop: "unicode-range"/.test(c)), 'every face: swap (the twin: optional) + unicode-range');
     for (const f of Object.values(byFam).flat()) assert(fs.existsSync(path.join(ROOT, 'app/fonts', f)), `missing app/fonts/${f}`);

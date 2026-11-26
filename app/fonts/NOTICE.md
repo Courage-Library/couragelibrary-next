@@ -7,6 +7,7 @@ The files are the Google Fonts subsets BRAND-2 already shipped (same bytes), ren
 | --- | --- | --- | --- |
 | inter-latin.woff2 / inter-latin-ext.woff2 | Inter (variable) | 100–900 | Latin / Latin Extended |
 | poppins-600-*.woff2 / poppins-700-*.woff2 | Poppins | 600 / 700 | Latin, Latin Extended, Devanagari |
+| poppins-300-latin.woff2 | Poppins | 300 | Latin (LANDING-2, 2026-11-26: Google Fonts v24 subset, 7,840 bytes) |
 | noto-sans-devanagari-devanagari.woff2 | Noto Sans Devanagari (variable) | 400–600 used | Devanagari |
 
 Copyrights (from the font files):

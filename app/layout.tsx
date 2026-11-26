@@ -80,6 +80,24 @@ const poppins600 = localFont({
     },
   ],
 });
+// LANDING-2 (owner, 2026-11-26): Poppins Light for the light half of the two-tone headings and the footer signature —
+// Latin subset only (7.7 KB), display swap, never preloaded (only pages that use it download it)
+const poppins300 = localFont({
+  src: "./fonts/poppins-300-latin.woff2",
+  weight: "300",
+  display: "swap",
+  variable: "--font-poppins-300",
+  preload: false,
+  adjustFontFallback: false,
+  declarations: [
+    { prop: "font-family", value: "'CL Poppins'" },
+    {
+      prop: "unicode-range",
+      value:
+        "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD",
+    },
+  ],
+});
 const poppinsExt = localFont({
   src: [
     { path: "./fonts/poppins-600-latin-ext.woff2", weight: "600" },
@@ -149,7 +167,7 @@ const devanagariOptional = localFont({
     },
   ],
 });
-const FONT_VARIABLES = [inter, interExt, poppins, poppins600, poppinsExt, poppinsHi, devanagari, devanagariOptional].map((f) => f.variable).join(" ");
+const FONT_VARIABLES = [inter, interExt, poppins, poppins600, poppins300, poppinsExt, poppinsHi, devanagari, devanagariOptional].map((f) => f.variable).join(" ");
 
 export const metadata: Metadata = constructMetadata();
 

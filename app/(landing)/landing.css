@@ -159,7 +159,7 @@
   white-space: nowrap;
 }
 
-/* ---------- LANDING-2 type: two-tone headings (bold Poppins + light Inter, grey second tone = slate) ---------- */
+/* ---------- LANDING-2 type: two-tone headings (Poppins 600 + Poppins 300, grey second tone = slate) ---------- */
 .lp-h2 {
   font-weight: 600;
   font-size: clamp(26px, 3.6cqi, 36px);
@@ -170,7 +170,7 @@
 }
 .lp-h2 span,
 .lp-lib h2 span {
-  font: 300 1em/inherit var(--font-inter), var(--font-devanagari), sans-serif;
+  font: 300 1em/inherit var(--font-poppins-300), var(--font-inter), var(--font-devanagari), sans-serif;
   color: var(--color-cl-slate);
 }
 .lp-sechead {
@@ -272,7 +272,7 @@
   background: var(--color-cl-blue);
 }
 .lp-h1 {
-  font: 300 clamp(34px, 5.2cqi, 58px) / 1.06 var(--font-inter), var(--font-devanagari), sans-serif;
+  font: 300 clamp(34px, 5.2cqi, 58px) / 1.06 var(--font-poppins-300), var(--font-inter), var(--font-devanagari), sans-serif;
   letter-spacing: -0.02em;
   margin: 0 0 16px;
   text-wrap: balance;
@@ -419,7 +419,7 @@
   font-size: 12px;
 }
 .lp-phone__big {
-  font: 300 34px/1 var(--font-inter), sans-serif;
+  font: 300 34px/1 var(--font-poppins-300), var(--font-inter), sans-serif;
 }
 .lp-phone__big small {
   font-size: 14px;
@@ -1043,7 +1043,7 @@
   font-size: 20px;
 }
 .lp-freebar h3 span {
-  font: 300 1em var(--font-inter), var(--font-devanagari), sans-serif;
+  font: 300 1em var(--font-poppins-300), var(--font-inter), var(--font-devanagari), sans-serif;
   color: var(--color-cl-slate);
 }
 .lp-freebar > div > p {
@@ -1359,7 +1359,7 @@
   flex: none;
 }
 .lp-final h2 {
-  font: 300 clamp(26px, 3.4cqi, 32px) / 1.2 var(--font-inter), var(--font-devanagari), sans-serif;
+  font: 300 clamp(26px, 3.4cqi, 32px) / 1.2 var(--font-poppins-300), var(--font-inter), var(--font-devanagari), sans-serif;
   margin: 0;
   text-wrap: balance;
 }
