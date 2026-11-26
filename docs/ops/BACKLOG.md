@@ -139,15 +139,24 @@ public client and LANDING-1 LD-8 / LANDING-2 drop the exception.
 ## LANDING-2-FOLLOW-UPS: open points from landing v2 (report only)
 
 **Status:** logged 2026-11-26.
-- **Curated questions (D3):** today only ONE published SSC CGL question passes every rule (published, medium, no image,
-  lesson link, not in a live mock); Reasoning and GA have none. "Try a question" stays hidden until the owner approves
-  ids (content/landing-page/sample-questions.ts is empty).
-- **Poppins light:** only Poppins 600 / 700 are self-hosted; the light half of the two-tone headings and the footer
-  signature use Inter (variable) instead. Adding a Poppins 300 file is a font-budget decision (BRAND2 / R-4).
 - **Star card question count:** the per-exam practice-question count is not shown (D2 allows only the platform-wide
   count, shown in the numbers strip); lessons + full mocks are exam-scoped.
-- **Coin token:** the coins card (hidden while COINS_ENABLED is off) uses a brand-blue disc; a gold `cl-coin-*` token
-  comes with GAMIFY-1 (BRAND1 B-08 allows amber only in the exam timer today).
+
+## LANDING-SAMPLES: dedicated public sample questions for "Try a question"
+
+**Status:** logged 2026-11-26 (owner). "Try a question" is HIDDEN this release (the module, the client island and the
+LANDING-2 gate stay; `content/landing-page/sample-questions.ts` is empty and L2-8 keeps it empty). Today only ONE
+published SSC CGL question passes every rule and Reasoning / GA have none, because almost every medium question is in a
+live mock. **Work:** the owner / an admin authors 5 dedicated public-sample SSC CGL questions (one each Quant, Reasoning,
+English, GA + 1; medium; no images; explanation + topic with a lesson; answer key consistent with the explanation),
+NEVER used in any mock; then curate the ids (owner approves the 5 with question, options, answer, explanation).
+
+## GAMIFY-1-COIN-TOKEN: a gold `cl-coin-*` token for coin visuals only
+
+**Status:** logged 2026-11-26 (owner-approved, coins only). The footer coins card stays hidden while COINS_ENABLED is
+off and uses a brand-blue disc meanwhile. GAMIFY-1 adds a gold `cl-coin-*` token used ONLY for coin visuals — distinct
+from the exam-timer amber (`cl-timer-amber*`) — and re-points BRAND1 B-08 to allow exactly that token on coin elements
+(never buttons or text).
 
 ## LIVE-SILENT-SKIP: live journey / smoke steps that skip silently when an element is missing (report only)
 
