@@ -541,6 +541,29 @@ QA student, so a held row lock times FLAGS-LIVE out. Locally nothing runs alongs
 **Fix (owner):** a separate QA user per CI job, or serialize FLAGS-LIVE after the journeys. First make every FL-* assert
 report the returned / error code, so a CI failure shows why.
 
+**Root cause (2026-11-26, read-only, LIVE-GREEN-1):** FL-2 collides with **PAY1-B4-LIVE** (live-journeys job). Each
+PAY1-B4 chunk opens a rolled-back transaction whose FIRST statement is
+`update user_profiles set adult_confirmed_at = … where id = <qa-student>` (scripts/live/test_pay1_b4.cjs, `chunk()`), so
+the QA student's profile row stays locked for the whole chunk. FL-2's first statement updates the SAME row under
+`lock_timeout = 3s` → it gives up while a chunk runs. Timing in the 7 latest live runs: both FL-2 failures (45707751090
+at 22:02:27–22:02:41, 45543048434 at 04:07:44–04:07:58) fall fully inside a PAY1-B4 window (22:01:14–22:02:47,
+04:06:46–04:07:59); the 4 runs without overlap passed; the one passing run with overlap (45748106913) touched only the
+first seconds of PAY1-B4. Not shown by CI: the error code (run-quiet prints only "FL-2").
+**Proposed fix (no loosening, owner to choose):** (a) a dedicated QA identity for the security shard's FLAGS-LIVE (owner's
+"separate QA user per CI job"), or (b) serialize: run FLAGS-LIVE in live-journeys after the PAY1 block; plus (c) every
+FL-* assert reports its error code (55P03 = lock).
+
+## RLS-P6D-LOCK: SEC-HOTFIX-4 RLS P-6d failed in the nightly 45748106913 (security gate — blocks)
+
+**Status:** logged 2026-11-26 (read-only finding; not fixed). P-6d runs `UPDATE user_profiles …` on another profile and
+then `CREATE POLICY … ON public.user_profiles` (negative control) inside one transaction (lock_timeout 3 s). CREATE POLICY
+needs an ACCESS EXCLUSIVE lock on the whole table, so it waits for every open transaction that touched `user_profiles` —
+and everything queues behind it. Tonight RLS (shard db, 03:23:45–03:26:48) overlapped USERNAME-1-LIVE (shard dbfree,
+writes `user_profiles.username`, to 03:26:01), the live-journeys JOURNEY and the admin page smokes. Likely the same
+cross-job lock class as FL-2; not proven (CI hides the error code). Passed in the 6 other recent runs.
+**Proposed fix (owner to choose; the check stays as strict):** run the leaky-policy negative control on a fixture table
+(the P-6d fixture already exists) instead of the live `user_profiles`, or serialize RLS against the profile writers.
+
 ## P06-STABILITY: the BRAND2 P-06 front-end budget runs at its LCP limit
 
 **Status:** logged by the owner, 2026-11-14.
