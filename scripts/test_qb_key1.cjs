@@ -582,10 +582,20 @@ function supaMock(results) {
         out.push(`${mode} ${m.out.success ? m.n : 'VACUOUS'}`);
       }
       // drill: generate from qa-student's own vault rows
-      const vault = (await ro(() => q(`SELECT id FROM public.user_mistake_vault WHERE user_id = $1`, [student.id]))).map((r) => r.id);
-      if (vault.length) {
-        const d = await asStudent({ sql: `SELECT public.fn_generate_mistake_drill($1::uuid[], NULL, NULL) r`, params: [vault] },
-          async (r) => (r && r.success ? checkVersions(r.questions.map((x) => x.question_version_id)) : {}));
+      // QBKEY1-K14-RACE (owner-approved test-only fix, 2026-11-26): the vault ids are read INSIDE the drill's own
+      // rolled-back transaction and locked FOR SHARE, so a parallel CLEANUP-1 (live-journeys) cannot delete them between
+      // the read and the drill — it waits for this rollback. Before: read in one transaction, drill in another →
+      // FORBIDDEN "A requested mistake does not belong to you." in the nightly.
+      const d = await rolledBack(async () => {
+        const ids = (await c.query(`SELECT id FROM public.user_mistake_vault WHERE user_id = $1 FOR SHARE`, [student.id])).rows.map((r) => r.id);
+        if (!ids.length) return { empty: true };
+        await c.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: student.id, role: 'authenticated' })]);
+        await c.query('SET LOCAL ROLE authenticated');
+        const out = (await c.query(`SELECT public.fn_generate_mistake_drill($1::uuid[], NULL, NULL) r`, [ids])).rows[0].r;
+        await c.query('RESET ROLE');
+        return { out, ...(out && out.success ? await checkVersions(out.questions.map((x) => x.question_version_id)) : {}) };
+      });
+      if (!d.empty) {
         assert(d.out && (d.out.success ? d.bad === 0 && d.n === d.out.total_questions : d.out.code === 'NOTHING_TO_DRILL'), `drill (total_questions ${d.out && d.out.total_questions}): ${brief(d)}`);
         out.push(`drill ${d.out.success ? d.n + ' valid' : d.out.code}`);
       } else { console.log('  WARN  VACUOUS (0 items): K-14 drill — qa-student has no vault rows (run ensure-student-fixture)'); out.push('drill VACUOUS'); } // GATE-HYGIENE-1
