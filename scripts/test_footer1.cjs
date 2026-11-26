@@ -293,7 +293,7 @@ function checkRoutes(overrides = {}) {
   assert(bad.length === 0, `footer links to missing routes: ${bad.join(', ')}`);
   // muted items are text
   const soon = html.match(/<span[^>]*data-footer-soon=""[^>]*>[^<]*/g) || [];
-  assert(soon.length >= 4 && soon.every((s) => !/<a/.test(s)) && /Banking <span class="cl-ft__tag">Soon<\/span>/.test(html), 'not-ready categories must be muted text');
+  assert(soon.length >= 4 && soon.every((s) => !/<a/.test(s)) && /Banking <span class="cl-ft__pill">Soon<\/span>/.test(html), 'not-ready categories must be muted text');
   assert(!/<a[^>]*>(?:Banking|Railways)</.test(html), 'a not-live category is a link');
   const L = loadTs(LINKS, overrides);
   const cols = L.footerColumns(loadTs(COPY, overrides).FOOTER_EN, CATS, { learnReady: false });

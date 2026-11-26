@@ -159,7 +159,7 @@ function Column({ c, t }: { c: FooterColumn; t: FooterCopy }) {
                 {it.icon && <ItemIcon name={it.icon} />}
                 {it.label}
                 {it.live && (
-                  <span className="cl-ft__tag cl-ft__tag--live" data-footer-live="">
+                  <span className="cl-ft__pill cl-ft__pill--live" data-footer-live="">
                     {t.live}
                   </span>
                 )}
@@ -169,7 +169,7 @@ function Column({ c, t }: { c: FooterColumn; t: FooterCopy }) {
           ) : (
             <li key={`${c.key}-${it.label}`}>
               <span className="cl-ft__a cl-ft__a--soon" data-footer-soon="">
-                {it.label} <span className="cl-ft__tag">{t.soon}</span>
+                {it.label} <span className="cl-ft__pill">{t.soon}</span>
               </span>
             </li>
           ),

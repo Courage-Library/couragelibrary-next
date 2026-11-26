@@ -144,7 +144,7 @@ a.cl-ft__a:hover,
 .cl-ft__a--soon {
   gap: 6px;
 }
-.cl-ft__tag {
+.cl-ft__pill {
   display: inline-flex;
   align-items: center;
   margin-left: 4px;
@@ -156,7 +156,7 @@ a.cl-ft__a:hover,
   font-weight: 600;
   line-height: 1.5;
 }
-.cl-ft__tag--live {
+.cl-ft__pill--live {
   background: var(--color-cl-state-answered-tint);
   color: var(--color-cl-result-green-text);
   font-weight: 700;

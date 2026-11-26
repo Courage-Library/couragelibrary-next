@@ -319,8 +319,8 @@ function checkOneH1(o = {}) {
 function checkFooterExams(o = {}) {
   const html = renderFooter({ overrides: o });
   const col = (html.match(/<div class="cl-ft__col" data-footer-col="exams">([\s\S]*?)<\/div>/) || [])[1] || '';
-  assert(/<a href="\/exams\/ssc" class="cl-ft__a cl-ft__a--live">SSC<span class="cl-ft__tag cl-ft__tag--live" data-footer-live="">Live<\/span><\/a>/.test(col), 'the live category: a link with a Live tag');
-  const soon = [...col.matchAll(/<span class="cl-ft__a cl-ft__a--soon" data-footer-soon="">([^<]+)<span class="cl-ft__tag">Soon<\/span><\/span>/g)].map((m) => m[1].trim());
+  assert(/<a href="\/exams\/ssc" class="cl-ft__a cl-ft__a--live">SSC<span class="cl-ft__pill cl-ft__pill--live" data-footer-live="">Live<\/span><\/a>/.test(col), 'the live category: a link with a Live tag');
+  const soon = [...col.matchAll(/<span class="cl-ft__a cl-ft__a--soon" data-footer-soon="">([^<]+)<span class="cl-ft__pill">Soon<\/span><\/span>/g)].map((m) => m[1].trim());
   assert(soon.length === 4 && soon.includes('Banking') && !/<a[^>]*>(Banking|Railway|Police|Defence)/.test(col), `the not-live categories: "Soon" text, not links (${soon.join(', ')})`);
   assert(/href="\/exams" class="cl-ft__a cl-ft__a--more">All exams/.test(col), 'All exams');
   const failedRead = renderFooter({ categories: [], overrides: o });

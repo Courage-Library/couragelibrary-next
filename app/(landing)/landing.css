@@ -357,11 +357,13 @@
   transform: rotate(30deg);
   opacity: 0.5;
 }
+/* the caption sits right-aligned on the part of the card the phone does not cover */
 .lp-role__tag {
   position: absolute;
-  left: 18px;
   right: 18px;
   bottom: 18px;
+  max-width: 46%;
+  text-align: right;
   color: var(--color-cl-white);
 }
 .lp-role__tag small {
