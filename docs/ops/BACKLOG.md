@@ -92,6 +92,22 @@ loadCourseData + isCourseLive (course pages); gates EXAM-READ-404, PUBLIC-READ-4
 - **Already right (the model):** loadPublicCategory (lib/exams/category-data.ts throws), loadTopicCanon
   (topic-canon.service.ts:16-27), the landing reads (explicit failed state).
 
+## IDENTITY-GUARD-G07 (right after FL-2): the QA identity guard fails G-07 on main
+
+**Status:** logged 2026-12-01 (owner). `node scripts/test_qa_identity_guard.cjs` fails **G-07** ("no direct
+auth.admin.deleteUser outside the guard") at `lib/auth/google-new-user.ts:32`; the gate is NOT in the offline list, so CI
+never saw it. **Work:** investigate why the Google new-user path deletes an auth user directly (and whether it can ever
+reach a permanent QA identity), route it through `guardedDeleteUser` or record a justified exception, then add the
+identity-guard gate to the CI offline list.
+
+## ADMIN-QA-EXCLUDE (after LANDING-2): admin user counts exclude the QA test accounts
+
+**Status:** logged 2026-12-01 (owner). Today no admin count excludes QA identities: the `/admin/users` cards (auth users,
+profiles, completion %) count every account, the 4 permanent QA identities included, and
+`AdminService.getAdminOverview().totalUsers` counts every profile (not shown anywhere yet). **Work:** both exclude the
+QA domain (`isQaIdentity` / `QA_EMAIL_LIKE`, lib/qa/fixtures.ts) and the cards say "N test accounts excluded"; extend
+QA-FLAGS-IDENTITY QF-4 (or a sibling gate) so every admin user count must apply the exclusion.
+
 ## WITH-SERVER-PORT (PRIORITY — next after LIVE-GREEN-1): with-server refuses on ANY Next.js process on the machine
 
 **Priority raised 2026-12-01 (owner):** it now blocks PARALLEL SESSIONS of this project (SPEED-RULES-1 worktrees): on

@@ -6,6 +6,9 @@
  *   FS-2 every SQL write sits in the rolledBack() helper, whose finally is an unconditional ROLLBACK (no COMMIT anywhere)
  *   FS-3 QA identity asserted before connecting; page checks are GETs and SKIP while the flag is off
  *   FS-4 registered in the CI live job (not offline / not a smoke)
+ *   FS-5 LOCAL-SIGNIN-GUARD (owner, 2026-12-01): no QA sign-in outside CI — CI_SIGNIN = (CI === 'true'); the qa-session
+ *        sign-in helpers are reached ONLY through wrappers that refuse when CI_SIGNIN is false; every check that signs in
+ *        returns SKIP first when CI_SIGNIN is false; FS-5n negative controls (each broken variant is caught)
  * Run: node scripts/test_flags_live_static.cjs
  */
 const fs = require('fs');
@@ -33,6 +36,40 @@ const wf = fs.readFileSync(path.join(ROOT, '.github/workflows/ci-gates.yml'), 'u
 // CI-LIVE-SPLIT-1: the flags gate belongs to the live-gates job
 const live = wf.slice(wf.indexOf('\n  live-gates:')); // live-gates is the last job
 check('FS-4', 'registered in the live-gates job only', /"\$Q FLAGS-LIVE -- node scripts\/live\/test_flags_live\.cjs \$B"/.test(live) && (wf.match(/test_flags_live\.cjs/g) || []).length === 1);
+
+const SIGNIN = /\b(qaUserClient|qaCookies|qaSession|qaAccessToken|qaBrowserLogin|elevateToAal2)\b/;
+function signInGuardWhy(c) {
+  const why = [];
+  if (!/const CI_SIGNIN = process\.env\.CI === 'true';/.test(c)) why.push('CI_SIGNIN is not exactly CI === "true"');
+  // the raw helpers appear only inside the two refusing wrappers
+  const wrappers = [...c.matchAll(/const (signedInClient|signedInCookies) = \([^)]*\) => \{\s*if \(!CI_SIGNIN\) throw new Error\('LOCAL_SIGNIN_REFUSED'\);\s*return qaHelpers\.(qaUserClient|qaCookies)\([^)]*\);\s*\};/g)];
+  if (wrappers.length !== 2) why.push(`refusing wrappers: ${wrappers.length} of 2`);
+  const rest = wrappers.reduce((t, m) => t.replace(m[0], ''), c);
+  const raw = rest.split('\n').filter((l) => SIGNIN.test(l));
+  if (raw.length) why.push(`a raw QA sign-in outside the wrappers: ${raw[0].trim().slice(0, 80)}`);
+  // every check that signs in skips first outside CI
+  for (const t of c.split(/await test\(/).slice(1)) {
+    const i = t.search(/signedIn(Client|Cookies)\(/);
+    if (i < 0) continue;
+    const guard = t.indexOf("if (!CI_SIGNIN) return 'SKIP';");
+    if (guard < 0 || guard > i) why.push(`a check signs in without skipping outside CI: ${t.slice(0, 40).replace(/\s+/g, ' ')}`);
+  }
+  return why;
+}
+const guardWhy = signInGuardWhy(code);
+check('FS-5', 'no QA sign-in outside CI (skip + refusing wrappers)', guardWhy.length === 0, guardWhy.join('; '));
+{
+  const mut = (a, b) => (code.includes(a) ? code.replace(a, b) : null);
+  const variants = [
+    ['the FL-5 skip removed', mut("      if (!CI_SIGNIN) return 'SKIP';\n      const sb = await signedInClient(EMAIL);", '      const sb = await signedInClient(EMAIL);')],
+    ['the FL-6 skip removed', mut("        if (!CI_SIGNIN) return 'SKIP';\n        const cookies", '        const cookies')],
+    ['a wrapper that does not refuse', mut("const signedInClient = (email) => {\n  if (!CI_SIGNIN) throw new Error('LOCAL_SIGNIN_REFUSED');", 'const signedInClient = (email) => {')],
+    ['a raw sign-in call', mut('const sb = await signedInClient(EMAIL);', 'const sb = await qaHelpers.qaUserClient(EMAIL);')],
+    ['CI_SIGNIN always true', mut("const CI_SIGNIN = process.env.CI === 'true';", 'const CI_SIGNIN = true;')],
+  ];
+  const missed = variants.filter(([, v]) => v === null || signInGuardWhy(v).length === 0).map(([n, v]) => (v === null ? `${n} (anchor missing)` : n));
+  check('FS-5n', `negative controls: ${variants.length} broken variants caught`, missed.length === 0, `not caught: ${missed.join(', ')}`);
+}
 
 console.log(`\nFLAGS-LIVE static: ${passed}/${passed + failed} passed`);
 process.exit(failed ? 1 : 0);

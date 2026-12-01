@@ -22,7 +22,19 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '../..');
 const { Client } = require('pg');
 const { dbTarget } = require(path.join(ROOT, 'scripts/db/_db-env.cjs'));
-const { qaUserClient, qaCookies, assertQaEmail } = require('./qa-session.cjs');
+const qaHelpers = require('./qa-session.cjs');
+const { assertQaEmail } = qaHelpers;
+// LOCAL-SIGNIN-GUARD (owner, 2026-12-01): a QA sign-in (FL-5 PostgREST session, FL-6 page cookies) happens ONLY in CI
+// (CI=true). A local run SKIPS those checks and can never sign in to production; the wrappers refuse as a second line.
+const CI_SIGNIN = process.env.CI === 'true';
+const signedInClient = (email) => {
+  if (!CI_SIGNIN) throw new Error('LOCAL_SIGNIN_REFUSED');
+  return qaHelpers.qaUserClient(email);
+};
+const signedInCookies = (email, base) => {
+  if (!CI_SIGNIN) throw new Error('LOCAL_SIGNIN_REFUSED');
+  return qaHelpers.qaCookies(email, base);
+};
 
 // FLAGS-LIVE-FLAKE-1 (owner, 2026-12-01): its OWN QA identity — the shared qa-student's profile row is locked by the
 // live-journeys PAY1-B4 chunks (FL-2 55P03); nothing else uses qa-flags (gate: scripts/test_qa_flags_identity.cjs)
@@ -160,7 +172,8 @@ const assert = (c, m) => {
       }));
 
     await test('FL-5 PostgREST with the QA session (read-only): own tickets readable; proctor log + blocklist denied', async () => {
-      const sb = await qaUserClient(EMAIL);
+      if (!CI_SIGNIN) return 'SKIP';
+      const sb = await signedInClient(EMAIL);
       const t = await sb.from('support_tickets').select('ref, user_id').limit(20);
       assert(!t.error && (t.data || []).every((x) => x.user_id === u.id), `tickets read ${t.error && t.error.code}`);
       const p = await sb.from('attempt_proctor_events').select('id').limit(1);
@@ -175,7 +188,8 @@ const assert = (c, m) => {
     ]) {
       await test(`FL-6 page ${route} (${flag})`, async () => {
         if (process.env[flag] !== 'true') return 'SKIP';
-        const cookies = await qaCookies(EMAIL, BASE);
+        if (!CI_SIGNIN) return 'SKIP';
+        const cookies = await signedInCookies(EMAIL, BASE);
         const res = await fetch(`${BASE}${route}`, { headers: { cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; ') }, redirect: 'manual' });
         assert(res.status === 200 && rx.test(await res.text()), `status ${res.status}`);
       });
@@ -183,7 +197,7 @@ const assert = (c, m) => {
   } finally {
     await pg.end();
   }
-  console.log(`\nFLAGS-LIVE: ${passed}/${passed + failed} passed${skipped ? ` (${skipped} skipped: flag off on the CI server)` : ''}`);
+  console.log(`\nFLAGS-LIVE: ${passed}/${passed + failed} passed${skipped ? ` (${skipped} skipped: flag off, or a QA sign-in outside CI)` : ''}`);
   process.exit(failed ? 1 : 0);
 })().catch((e) => {
   console.log(`FLAGS-LIVE SUITE ERROR ${String(e && (e.code || e.name)).slice(0, 60)}`);
