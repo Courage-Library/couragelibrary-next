@@ -373,7 +373,7 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
       const ctl = {};
       // RLS-P6D-LOCK (owner, 2026-12-01): the step + the Postgres error code of a failure come out as ONE safe DIAG line
       // (run-quiet R6-DIAG-1), so CI shows WHY (55P03 = lock timeout) — never data
-      let step = 'begin';
+      let step = 'start';
       await safeBegin(c);
       try {
         step = 'users';
