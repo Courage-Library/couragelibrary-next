@@ -7,11 +7,13 @@ Introduced in SEC-1B. These are the **only** auth users tests may sign in as. Ne
 | qa-admin | `qa-admin@courage-library.test` | `admin` | Admin smoke tests; every smoke write to `admin_audit_logs` is attributed to this identity |
 | qa-staff | `qa-staff@courage-library.test` | `staff` | Staff-vs-admin authorization checks (e.g. candidate drill-down is admin-only) |
 | qa-student | `qa-student@courage-library.test` | none | Negative authorization checks (authenticated, no role) |
+| qa-flags | `qa-flags@courage-library.test` | none | FLAGS-LIVE only (2026-12-01, FLAGS-LIVE-FLAKE-1): its own `user_profiles` row, never shared with the live-journeys payment gates |
 
 **Rules:**
 - **Roles** are set server-side with the service role (`app_metadata`). `user_metadata` never grants access.
-- **Passwords** live only in `.env.local` (`QA_ADMIN_PASSWORD`, `QA_STAFF_PASSWORD`, `QA_STUDENT_PASSWORD`), which is git-ignored. They are never printed, logged or committed.
-- **Create or repair** with `node scripts/qa/ensure-qa-identities.cjs`. It is idempotent: it creates missing identities, re-asserts roles, and stores generated passwords only when the keys are absent.
+- **Passwords** live only in `.env.local` (`QA_ADMIN_PASSWORD`, `QA_STAFF_PASSWORD`, `QA_STUDENT_PASSWORD`, `QA_FLAGS_PASSWORD`), which is git-ignored. They are never printed, logged or committed.
+- **Create or repair** with `node scripts/qa/ensure-qa-identities.cjs`. It is idempotent: it creates missing identities, re-asserts roles, and stores generated passwords only when the keys are absent. `--only=<e-mail>` handles exactly one identity and touches no other user.
+- **Counted as QA, never as a real user:** every identity is on `@courage-library.test`, so the shared QA-domain exclusion (`isQaIdentity` / `QA_EMAIL_LIKE` in `lib/qa/fixtures.ts`, `LIKE '%@courage-library.test'` in SQL) covers it. Gate: `scripts/test_qa_flags_identity.cjs`.
 - **Never deleted (HOTFIX-1 guard).** Every e-mail written in backticks in this document is protected by `scripts/qa/qa-identity-guard.cjs`.
   - Scripts may delete an auth user only through `guardedDeleteUser`, which re-reads the e-mail by id and refuses a protected identity.
   - `scripts/e2e/cleanup-student.cjs` refuses a protected identity unless `E2E_KEEP_USER=1` (data-only cleanup).

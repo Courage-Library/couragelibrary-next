@@ -163,6 +163,7 @@ jobs:
           q NPD-SELFTEST node scripts/test_no_personal_data.cjs --self-test || fail=1
           q LOCAL-ONLY-SELFTEST node scripts/test_no_local_only_tracked.cjs --self-test || fail=1
           q QA-SESSION-UNIT node scripts/test_qa_session.cjs || fail=1
+          q QA-FLAGS-IDENTITY node scripts/test_qa_flags_identity.cjs || fail=1
           q ONBOARDING-F0 node scripts/test_onboarding_f0.cjs || fail=1
           q UXFIX1 node scripts/test_uxfix1.cjs || fail=1
           q F1-EXAM-PAGE node scripts/test_f1_exam_page.cjs || fail=1
@@ -336,6 +337,7 @@ jobs:
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       POSTGRES_URL_NON_POOLING: ${{ secrets.POSTGRES_URL_NON_POOLING }}
       QA_STUDENT_PASSWORD: ${{ secrets.QA_STUDENT_PASSWORD }}
+      QA_FLAGS_PASSWORD: ${{ secrets.QA_FLAGS_PASSWORD }}
       QA_STAFF_PASSWORD: ${{ secrets.QA_STAFF_PASSWORD }}
       QA_ADMIN_PASSWORD: ${{ secrets.QA_ADMIN_PASSWORD }}
       # AUTH-HARDEN-1: the QA admin / staff TOTP secrets (GitHub secrets only; scripts/live/qa-session.cjs mints AAL2)
@@ -469,6 +471,7 @@ jobs:
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       POSTGRES_URL_NON_POOLING: ${{ secrets.POSTGRES_URL_NON_POOLING }}
       QA_STUDENT_PASSWORD: ${{ secrets.QA_STUDENT_PASSWORD }}
+      QA_FLAGS_PASSWORD: ${{ secrets.QA_FLAGS_PASSWORD }}
       QA_STAFF_PASSWORD: ${{ secrets.QA_STAFF_PASSWORD }}
       QA_ADMIN_PASSWORD: ${{ secrets.QA_ADMIN_PASSWORD }}
       # AUTH-HARDEN-1: the QA admin / staff TOTP secrets (GitHub secrets only; scripts/live/qa-session.cjs mints AAL2)

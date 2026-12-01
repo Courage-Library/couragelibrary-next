@@ -243,7 +243,8 @@ const spyOff = () => Object.assign(console, { error: orig.error, warn: orig.warn
     const src = fs.readFileSync(path.join(ROOT, 'scripts/live/qa-session.cjs'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
     assert(!/signInWithPassword|grant_type=password|password\s*:/.test(src), 'password sign-in found');
     assert(/generateLink\(\{ type: 'magiclink', email: e \}\)/.test(src) && /verifyOtp\(\{ type: 'email', token_hash: tokenHash \}\)/.test(src), 'magic-link flow changed');
-    assert(crypto.createHash('sha256').update(H.QA_IDENTITIES.join(',')).digest('hex').length === 64 && H.QA_IDENTITIES.length === 3 && H.QA_IDENTITIES.every((e) => e.endsWith('@courage-library.test')), 'allow-list');
+    assert(crypto.createHash('sha256').update(H.QA_IDENTITIES.join(',')).digest('hex').length === 64 && // FLAGS-LIVE-FLAKE-1 (owner, 2026-12-01; re-pointed, rule kept): exactly the 4 permanent QA identities, all on the QA domain
+    H.QA_IDENTITIES.length === 4 && ['qa-student', 'qa-staff', 'qa-admin', 'qa-flags'].every((n) => H.QA_IDENTITIES.includes(`${n}@courage-library.test`)) && H.QA_IDENTITIES.every((e) => e.endsWith('@courage-library.test')), 'allow-list');
     return '3 QA identities, magic link only';
   });
 

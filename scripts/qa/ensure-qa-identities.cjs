@@ -5,12 +5,15 @@
  *   qa-admin@courage-library.test    app_metadata.role = 'admin'
  *   qa-staff@courage-library.test    app_metadata.role = 'staff'
  *   qa-student@courage-library.test  (no role)
+ *   qa-flags@courage-library.test    (no role) — FLAGS-LIVE only (FLAGS-LIVE-FLAKE-1: its own user_profiles row, never
+ *                                    shared with the live-journeys payment gates)
  * Roles are set server-side with the service role (app_metadata is not user-writable).
  * Passwords are generated once and appended to .env.local (QA_ADMIN_PASSWORD, QA_STAFF_PASSWORD,
  * QA_STUDENT_PASSWORD) only if those keys are absent. Nothing secret is ever printed.
  * Never creates throwaway users. See docs/testing/QA_IDENTITIES.md.
  *
- * Usage: node scripts/qa/ensure-qa-identities.cjs
+ * Usage: node scripts/qa/ensure-qa-identities.cjs [--only=<qa e-mail>]
+ *   --only: create / repair exactly that one identity and touch no other user (a new identity is added this way)
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
 const fs = require('fs');
@@ -22,7 +25,13 @@ const IDENTITIES = [
   { email: 'qa-admin@courage-library.test', role: 'admin', envKey: 'QA_ADMIN_PASSWORD' },
   { email: 'qa-staff@courage-library.test', role: 'staff', envKey: 'QA_STAFF_PASSWORD' },
   { email: 'qa-student@courage-library.test', role: null, envKey: 'QA_STUDENT_PASSWORD' },
+  { email: 'qa-flags@courage-library.test', role: null, envKey: 'QA_FLAGS_PASSWORD', label: 'flags' },
 ];
+const ONLY = (process.argv.find((a) => a.startsWith('--only=')) || '').slice('--only='.length).trim().toLowerCase();
+if (ONLY && !IDENTITIES.some((i) => i.email === ONLY)) {
+  console.log('ERR --only must name one of the permanent QA identities');
+  process.exit(1);
+}
 
 (async () => {
   dbTarget(); // ref guard + TLS CA present
@@ -42,6 +51,7 @@ const IDENTITIES = [
   const envFile = path.join(ROOT, '.env.local');
   const additions = [];
   for (const id of IDENTITIES) {
+    if (ONLY && id.email !== ONLY) continue;
     let password = env(id.envKey);
     const existing = all.find((u) => (u.email || '').toLowerCase() === id.email);
     if (!password) {
@@ -50,7 +60,7 @@ const IDENTITIES = [
     }
     const appMetadata = id.role ? { role: id.role } : {};
     if (!existing) {
-      const { error } = await svc.auth.admin.createUser({ email: id.email, password, email_confirm: true, app_metadata: appMetadata, user_metadata: { full_name: `QA ${id.role || 'student'}` } });
+      const { error } = await svc.auth.admin.createUser({ email: id.email, password, email_confirm: true, app_metadata: appMetadata, user_metadata: { full_name: `QA ${id.label || id.role || 'student'}` } });
       if (error) throw new Error(`createUser ${id.email} failed (${error.status || 'unknown'})`);
       console.log(`created ${id.email} role=${id.role || 'none'}`);
     } else {

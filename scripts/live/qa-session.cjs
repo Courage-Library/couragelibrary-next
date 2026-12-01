@@ -27,7 +27,8 @@
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
 if (typeof globalThis.WebSocket === 'undefined') globalThis.WebSocket = class DummyWebSocket {};
 
-const QA_IDENTITIES = Object.freeze(['qa-student@courage-library.test', 'qa-staff@courage-library.test', 'qa-admin@courage-library.test']);
+// FLAGS-LIVE-FLAKE-1 (owner, 2026-12-01): qa-flags = the FLAGS-LIVE student (its own profile row; no role)
+const QA_IDENTITIES = Object.freeze(['qa-student@courage-library.test', 'qa-staff@courage-library.test', 'qa-admin@courage-library.test', 'qa-flags@courage-library.test']);
 const QA_DOMAIN = '@courage-library.test';
 
 class QaSessionError extends Error {

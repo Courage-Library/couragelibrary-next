@@ -24,7 +24,9 @@ const { Client } = require('pg');
 const { dbTarget } = require(path.join(ROOT, 'scripts/db/_db-env.cjs'));
 const { qaUserClient, qaCookies, assertQaEmail } = require('./qa-session.cjs');
 
-const EMAIL = 'qa-student@courage-library.test';
+// FLAGS-LIVE-FLAKE-1 (owner, 2026-12-01): its OWN QA identity — the shared qa-student's profile row is locked by the
+// live-journeys PAY1-B4 chunks (FL-2 55P03); nothing else uses qa-flags (gate: scripts/test_qa_flags_identity.cjs)
+const EMAIL = 'qa-flags@courage-library.test';
 const BASE = (process.argv.slice(2).find((a) => /^https?:/.test(a)) || 'http://localhost:3100').replace(/\/$/, '');
 let passed = 0;
 let failed = 0;
