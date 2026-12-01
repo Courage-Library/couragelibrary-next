@@ -42,6 +42,14 @@ async function test(name, fn) {
   } catch (e) {
     failed++;
     console.log(`  FAIL  ${name}\n        ${String(e && (e.code || e.message) ? e.code || e.message : e).slice(0, 300)}`);
+    // FLAGS-LIVE-FLAKE-1 (owner, 2026-12-01): ONE safe diagnostic line per failed check (run-quiet R6-DIAG-1 shows it in
+    // CI): the Postgres SQLSTATE (55P03 = lock timeout, 57014 = statement timeout) or "assert" + the failed assert's label
+    const id = (name.match(/^(FL-\d+)/) || [])[1];
+    if (id) {
+      const sqlstate = e && typeof e.code === 'string' && /^[0-9A-Z]{5}$/.test(e.code) ? e.code : null;
+      const label = String((e && e.message) || 'none').replace(/[^A-Za-z0-9/_.-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'none';
+      console.log(`DIAG ${id} code=${sqlstate || 'assert'}${sqlstate ? '' : ` check=${label}`}`);
+    }
   }
 }
 const assert = (c, m) => {
