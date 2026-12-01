@@ -92,8 +92,12 @@ loadCourseData + isCourseLive (course pages); gates EXAM-READ-404, PUBLIC-READ-4
 - **Already right (the model):** loadPublicCategory (lib/exams/category-data.ts throws), loadTopicCanon
   (topic-canon.service.ts:16-27), the landing reads (explicit failed state).
 
-## WITH-SERVER-PORT: with-server refuses on ANY Next.js process on the machine
+## WITH-SERVER-PORT (PRIORITY — next after LIVE-GREEN-1): with-server refuses on ANY Next.js process on the machine
 
+**Priority raised 2026-12-01 (owner):** it now blocks PARALLEL SESSIONS of this project (SPEED-RULES-1 worktrees): on
+2026-11-26 the LANDING-2 server checks were refused because another session's `next start -p 3109` (worktree
+cl-admin-mfa-ux-1) was running. **Scope of the fix: its own port + its own process tree only** — another worktree's or
+project's server on another port is never a reason to refuse; its own port taken by someone else is reported clearly.
 **Status:** logged 2026-11-24 (owner). `scripts/live/with-server.cjs` refuses to start when any "foreign" next server /
 audit process runs anywhere (e.g. the E:\collab10x e2e harness on port 3100 blocked every LIVE-GREEN-1 3b / 3c local
 check). **Fix:** refuse only when its OWN port is taken or a process of its own tree / this worktree is still running;
