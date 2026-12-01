@@ -25,7 +25,10 @@
  *   P-6d (owner ruling 2026-11-02, PUBLIC IDENTITY = USERNAME) REAL ROLE: the QA student cannot read ANOTHER user's
  *       name / e-mail / phone — a marker set on another user's profile (rolled back) is invisible; every other
  *       name / e-mail / phone column in public returns no non-null value to the student except on its own rows
- *       (user_profiles.id = self); negative controls: a leaky policy on user_profiles and a granted fixture e-mail column fire
+ *       (user_profiles.id = self); negative controls: a granted fixture e-mail column fires, and on a dedicated TEST table
+ *       (user_profiles' columns + the 2 rows + its real read policies copied from pg_policies) the marker stays hidden and
+ *       one leaky policy reveals it — RLS-P6D-LOCK (owner, 2026-12-01): no DDL on the live user_profiles (no table lock);
+ *       a failure prints DIAG P-6d step=<step> code=<SQLSTATE>
  *   P-7 SEC-HOTFIX-5 (077): leaderboard_weekly_snapshots / user_battle_stats are own-rows-only for students,
  *       anon cannot read the leaderboard; behaviour probed with two real users inside a rolled-back transaction
  *   P-8 GAP2-4a syllabus: no direct writes for students / staff (grants), anon cannot EXECUTE write RPCs, students are
@@ -368,42 +371,76 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
     await test('P-6d REAL ROLE: a student cannot read another user\'s name / e-mail / phone (marker on another profile); negative controls', async () => {
       const leaks = [];
       const ctl = {};
+      // RLS-P6D-LOCK (owner, 2026-12-01): the step + the Postgres error code of a failure come out as ONE safe DIAG line
+      // (run-quiet R6-DIAG-1), so CI shows WHY (55P03 = lock timeout) — never data
+      let step = 'begin';
       await safeBegin(c);
       try {
+        step = 'users';
         const [me] = (await q(`SELECT id FROM auth.users WHERE email = 'qa-student@courage-library.test'`)).rows;
         const [other] = (await q(`SELECT p.id FROM public.user_profiles p WHERE p.id <> $1 ORDER BY p.created_at LIMIT 1`, [me.id])).rows;
         assert(me && other, 'need the QA student and one other profile');
         // markers built at runtime (the no-personal-data gate scans literals)
         const MARK_PHONE = '+91' + '0'.repeat(9) + '6';
         const MARK_MAIL = ['zz', 'p6d.invalid'].join('@');
+        // RLS-P6D-LOCK: the live user_profiles gets a ROW change only (the marker on ONE other profile) and NO DDL — the
+        // old CREATE POLICY on user_profiles took an ACCESS EXCLUSIVE table lock and timed out against the parallel CI jobs
+        step = 'marker';
         await q(`UPDATE public.user_profiles SET full_name = 'zz-p6d-marker', phone = $2 WHERE id = $1`, [other.id, MARK_PHONE]);
+        step = 'fixtures';
         await q(`CREATE TABLE public.zz_p6d_fixture (id int, contact_email text)`);
         await q(`INSERT INTO public.zz_p6d_fixture VALUES (1, $1)`, [MARK_MAIL]);
         await q(`GRANT SELECT ON public.zz_p6d_fixture TO authenticated`);
         await q(`ALTER TABLE public.zz_p6d_fixture ENABLE ROW LEVEL SECURITY`);
         await q(`CREATE POLICY zz_p6d_open ON public.zz_p6d_fixture FOR SELECT USING (true)`);
+        // the dedicated profile TEST table: user_profiles' columns + the same two rows (the student + the marked profile)
+        // + user_profiles' OWN read policies copied verbatim from pg_policies (only ACCESS SHARE on user_profiles)
+        await q(`CREATE TABLE public.zz_p6d_profiles (LIKE public.user_profiles)`);
+        await q(`INSERT INTO public.zz_p6d_profiles SELECT * FROM public.user_profiles WHERE id = ANY($1::uuid[])`, [[me.id, other.id]]);
+        await q(`GRANT SELECT ON public.zz_p6d_profiles TO authenticated`);
+        await q(`ALTER TABLE public.zz_p6d_profiles ENABLE ROW LEVEL SECURITY`);
+        const pols = (await q(`SELECT permissive, roles::text[] roles, qual FROM pg_policies
+                                WHERE schemaname = 'public' AND tablename = 'user_profiles' AND cmd IN ('SELECT', 'ALL') AND qual IS NOT NULL`)).rows;
+        assert(pols.length > 0, 'user_profiles has no read policy to copy');
+        for (const [i, p] of pols.entries()) {
+          const to = p.roles.map((r) => (r === 'public' ? 'PUBLIC' : `"${r.replace(/"/g, '')}"`)).join(', ');
+          await q(`CREATE POLICY zz_p6d_copy_${i} ON public.zz_p6d_profiles AS ${p.permissive === 'RESTRICTIVE' ? 'RESTRICTIVE' : 'PERMISSIVE'} FOR SELECT TO ${to} USING (${p.qual})`);
+        }
         const student = async () => { await as({ sub: me.id, role: 'authenticated', app_metadata: {} }); };
-        const markerSeen = async () => {
+        const markerSeen = async (table = 'user_profiles') => {
           await q('SAVEPOINT m'); await student();
-          const n = Number((await q(`SELECT count(*) n FROM public.user_profiles WHERE full_name = 'zz-p6d-marker' OR phone = $1`, [MARK_PHONE])).rows[0].n);
+          const n = Number((await q(`SELECT count(*) n FROM public.${table} WHERE full_name = 'zz-p6d-marker' OR phone = $1`, [MARK_PHONE])).rows[0].n);
           await q('ROLLBACK TO SAVEPOINT m'); await q('RESET ROLE'); return n;
         };
+        step = 'probe-real';
         if (await markerSeen()) leaks.push('user_profiles: another user\'s name / phone readable');
+        step = 'probe-columns';
         const cols = (await q(`SELECT c.table_name t, c.column_name col FROM information_schema.columns c
                                  JOIN pg_class k ON k.relname = c.table_name JOIN pg_namespace n ON n.oid = k.relnamespace AND n.nspname = 'public'
                                 WHERE c.table_schema = 'public' AND k.relkind IN ('r', 'v', 'm', 'p') ORDER BY 1, 2`)).rows.filter((r) => PERSON_COLUMN.test(r.col));
-        const hits = await probeBatch(cols, 'authenticated', student, (t) => (OWN_COLUMN[t] ? ` AND "${OWN_COLUMN[t]}" <> '${me.id}'` : ''));
+        const hits = await probeBatch(cols, 'authenticated', student, (t) => (OWN_COLUMN[t] || t === 'zz_p6d_profiles' ? ` AND "${OWN_COLUMN[t] || 'id'}" <> '${me.id}'` : ''));
         for (const [k, n] of Object.entries(hits)) {
-          if (k === 'zz_p6d_fixture.contact_email') ctl.fixture = n; else if (n !== 0) leaks.push(n === 'error' ? `${k}: probe error` : k);
+          if (k === 'zz_p6d_fixture.contact_email') ctl.fixture = n;
+          else if (k.startsWith('zz_p6d_profiles.')) { if (n !== 0) ctl.copyColumns = `${k}=${n}`; } // the copy behaves like the real table
+          else if (n !== 0) leaks.push(n === 'error' ? `${k}: probe error` : k);
         }
-        // negative control 2: a leaky policy makes the marker visible
+        // negative control 2 (same strictness, on the TEST table): under user_profiles' real policies the marker stays
+        // hidden; one leaky policy makes it visible — the detector fires, and the live table is never locked
+        step = 'control-copy';
+        ctl.copy = await markerSeen('zz_p6d_profiles');
+        step = 'control-leak';
         await q('SAVEPOINT leak');
-        await q(`CREATE POLICY zz_p6d_leak ON public.user_profiles FOR SELECT TO authenticated USING (true)`);
-        ctl.policy = await markerSeen();
+        await q(`CREATE POLICY zz_p6d_leak ON public.zz_p6d_profiles FOR SELECT TO authenticated USING (true)`);
+        ctl.policy = await markerSeen('zz_p6d_profiles');
         await q('ROLLBACK TO SAVEPOINT leak');
-        assert(ctl.fixture === 1 && ctl.policy === 1, `negative controls not caught: ${JSON.stringify(ctl)}`);
+        step = 'verdict';
+        assert(ctl.fixture === 1 && ctl.copy === 0 && !ctl.copyColumns && ctl.policy === 1, `negative controls not caught: ${JSON.stringify(ctl)}`);
         assert(leaks.length === 0, `student reads other people's data: ${leaks.join(', ')}`);
-        return `${cols.length - 1} name / e-mail / phone columns probed as the student: none of another user readable; controls caught`;
+        const real = cols.filter((r) => !/^zz_p6d_/.test(r.t)).length;
+        return `${real} name / e-mail / phone columns probed as the student: none of another user readable; controls caught (${pols.length} real policies copied; no lock on user_profiles)`;
+      } catch (e) {
+        console.log(`DIAG P-6d step=${step} code=${e && e.code ? String(e.code).replace(/[^A-Za-z0-9]/g, '') : 'none'}`);
+        throw e;
       } finally {
         await q('ROLLBACK');
       }
