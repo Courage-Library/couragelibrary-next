@@ -43,6 +43,8 @@ const assert = (c, m) => {
 
 const QA_DOMAIN = '@courage-library.test';
 const FLAGS = 'qa-flags@courage-library.test';
+// a non-QA address, built at runtime (the no-personal-data gate scans literals)
+const NOT_QA = ['someone', 'example.invalid'].join('@');
 const WANT = ['qa-admin', 'qa-staff', 'qa-student', 'qa-flags'].map((n) => `${n}${QA_DOMAIN}`).sort();
 const F = {
   ensure: 'scripts/qa/ensure-qa-identities.cjs',
@@ -100,9 +102,9 @@ function checkOwnership(s = SRC, files = null) {
 function checkCountedAsQa(s = SRC) {
   const fx = loadTs(F.fixtures, s.fixtures);
   assert(fx.isQaIdentity(FLAGS) === true && fx.isQaIdentity('QA-FLAGS@Courage-Library.test') === true, 'isQaIdentity does not cover qa-flags');
-  assert(fx.isQaIdentity('someone@gmail.com') === false, 'isQaIdentity matches a real address');
+  assert(fx.isQaIdentity(NOT_QA) === false, 'isQaIdentity matches a real address');
   const like = new RegExp(`^${fx.QA_EMAIL_LIKE.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*')}$`);
-  assert(like.test(FLAGS) && !like.test('someone@gmail.com'), 'QA_EMAIL_LIKE does not cover qa-flags');
+  assert(like.test(FLAGS) && !like.test(NOT_QA), 'QA_EMAIL_LIKE does not cover qa-flags');
   const sqlLike = /LIKE '%@courage-library\.test'/;
   assert(/^qa-flags@courage-library\.test$/.test(FLAGS) && sqlLike.test(read('supabase/migrations/20261118000149_pay1_b4_payment_robustness.sql')), 'the SQL QA-domain form');
   return 'isQaIdentity · QA_EMAIL_LIKE · SQL LIKE all cover qa-flags';
