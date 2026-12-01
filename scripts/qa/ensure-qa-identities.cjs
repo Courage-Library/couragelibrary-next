@@ -59,9 +59,12 @@ if (ONLY && !IDENTITIES.some((i) => i.email === ONLY)) {
       additions.push(`${id.envKey}=${password}`);
     }
     const appMetadata = id.role ? { role: id.role } : {};
+    const label = `QA ${id.label || id.role || 'student'}`;
+    let userId = existing ? existing.id : null;
     if (!existing) {
-      const { error } = await svc.auth.admin.createUser({ email: id.email, password, email_confirm: true, app_metadata: appMetadata, user_metadata: { full_name: `QA ${id.label || id.role || 'student'}` } });
+      const { data, error } = await svc.auth.admin.createUser({ email: id.email, password, email_confirm: true, app_metadata: appMetadata, user_metadata: { full_name: label } });
       if (error) throw new Error(`createUser ${id.email} failed (${error.status || 'unknown'})`);
+      userId = data && data.user ? data.user.id : null;
       console.log(`created ${id.email} role=${id.role || 'none'}`);
     } else {
       const update = { app_metadata: appMetadata };
@@ -70,6 +73,12 @@ if (ONLY && !IDENTITIES.some((i) => i.email === ONLY)) {
       if (error) throw new Error(`updateUser ${id.email} failed (${error.status || 'unknown'})`);
       console.log(`exists  ${id.email} role=${id.role || 'none'} (role re-asserted)`);
     }
+    // the profile row the app creates on a first sign-in (UserProfileService.ensureProfile): INSERT-ONLY, the same three
+    // columns — a QA label, never real personal data; an existing profile is never overwritten (FLAGS-LIVE-FLAKE-1)
+    if (!userId) throw new Error(`no user id for ${id.email}`);
+    const { error: profileError } = await svc.from('user_profiles').upsert({ id: userId, full_name: label, language_preference: 'en' }, { onConflict: 'id', ignoreDuplicates: true });
+    if (profileError) throw new Error(`profile ${id.email} failed (${profileError.code || 'unknown'})`);
+    console.log(`profile ${id.email} ensured (insert-only)`);
   }
   if (additions.length) {
     const cur = fs.readFileSync(envFile, 'utf8');
