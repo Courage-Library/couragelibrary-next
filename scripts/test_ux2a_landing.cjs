@@ -521,23 +521,27 @@ const UX2B_ROUTES = ['/legal'];
     const ts = require('typescript');
     const lc = { exports: {} };
     new Function('require', 'module', 'exports', ts.transpileModule(read('lib/landing/landing-copy.ts'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText)(require, lc, lc.exports);
-    const cardsOf = async () => page.evaluate(() => [...document.querySelectorAll('main [data-category]')].filter((t) => t.dataset.category !== 'all').map((t) => ({ slug: t.dataset.category, live: t.dataset.live, link: t.tagName === 'A', href: t.getAttribute('href'), text: t.innerText.replace(/\s+/g, ' ').trim() })));
+    // LANDING-2 (owner-approved v2 page; re-pointed, rules kept): the live category is the STAR card (an <article>, not a
+    // link) naming its live exam(s) and linking to the exam page(s); a category without a live exam is a "Coming soon" row
+    // (not a link, no number) or is named in the "+ … →" line, which links to /exams only — never to its own page
+    const cardsOf = async () => page.evaluate(() => [...document.querySelectorAll('main [data-category]')].filter((t) => t.dataset.category !== 'all').map((t) => ({
+      slug: t.dataset.category, live: t.dataset.live, star: t.tagName === 'ARTICLE', link: t.tagName === 'A' || !!t.closest('a'),
+      starts: [...t.querySelectorAll('a[data-landing-start-exam]')].map((a) => a.getAttribute('href')),
+      text: t.innerText.replace(/\s+/g, ' ').trim(),
+    })));
     try {
       await page.goto(`${BASE}/`, { waitUntil: 'networkidle', timeout: 30000 });
       const cards = await cardsOf();
-      const missingCard = cats.filter((c) => !cards.some((t) => t.slug === c.slug)).map((c) => c.slug);
-      assert(missingCard.length === 0, `public categories without a card on "/": ${missingCard.join(', ')} (cards: ${cards.map((t) => t.slug)})`);
+      const moreLine = await page.evaluate(() => { const a = document.querySelector('[data-landing-coming] > a.lp-see'); return a ? { href: a.getAttribute('href'), text: a.innerText.replace(/\s+/g, ' ').trim() } : null; });
+      const missingCard = cats.filter((c) => !cards.some((t) => t.slug === c.slug) && !(moreLine && moreLine.href === '/exams' && moreLine.text.includes(c.name))).map((c) => c.slug);
+      assert(missingCard.length === 0, `public categories not represented on "/": ${missingCard.join(', ')} (cards: ${cards.map((t) => t.slug)}; more line: ${JSON.stringify(moreLine)})`);
       for (const t of cards) {
         const c = cats.find((x) => x.slug === t.slug);
         const live = c ? perCat.get(c.slug) : [];
         if (live.length > 0) {
-          const names = live.map((e) => lc.exports.examShortName(e.title, c.name));
-          assert(t.link && t.live === 'true' && t.href === `/exams/${c.slug}` && !/Coming soon/.test(t.text) && names.every((n) => t.text.includes(n)) && / live\b/.test(t.text), `${t.slug}: expected a live link naming ${JSON.stringify(names)} (got ${JSON.stringify(t)})`);
-          // exactly its live exams: the subtitle before " live" lists as many names as there are live exams
-          const listed = (t.text.match(/ ([^·]+?) live\b/) || [])[1] || '';
-          assert(names.length === 1 ? listed.endsWith(names[0]) : names.every((n) => listed.includes(n)), `${t.slug}: the live list "${listed}" ≠ ${JSON.stringify(names)}`);
+          assert(t.star && t.live === 'true' && !/Coming soon/.test(t.text) && live.every((e) => t.text.includes(e.title)) && t.starts.length >= 1 && t.starts.every((h) => live.some((e) => h === `/exams/${e.slug}`)), `${t.slug}: expected the star card naming ${JSON.stringify(live.map((e) => e.title))} with its exam link(s) (got ${JSON.stringify(t)})`);
         } else {
-          assert(!t.link && t.live === 'false' && /Coming soon/.test(t.text) && !/\d/.test(t.text), `${t.slug}: expected a "Coming soon" card that is not a link and shows no number (got ${JSON.stringify(t)})`);
+          assert(!t.link && !t.star && t.live === 'false' && /Coming soon/.test(t.text) && !/\d/.test(t.text), `${t.slug}: expected a "Coming soon" row that is not a link and shows no number (got ${JSON.stringify(t)})`);
         }
       }
 
@@ -563,13 +567,44 @@ const UX2B_ROUTES = ['/legal'];
       // a feature is claimed exactly when its content is published (the LANDING-1 claims: "Daily current affairs" in the
       // Free plan, "Free mock tests …", "Syllabus, lessons …" in the band)
       const ca = total(await rest('current_affairs_articles?select=id&status=eq.PUBLISHED&limit=1'));
-      const claims = [['Daily current affairs', ca > 0, `current affairs ${ca}`], ['Free mock tests', mocksAll > 0, `mocks ${mocksAll}`], ['Syllabus, lessons', anySyllabus, `syllabus ${anySyllabus}`]];
+      // LANDING-2 (re-pointed, rule kept): the "Syllabus, lessons" band claim moved into the star card's guide tags — each
+      // tag is shown EXACTLY when its guide is published for the star exam (the page's own anonymous read)
+      const claims = [['Daily current affairs', ca > 0, `current affairs ${ca}`], ['Free mock tests', mocksAll > 0, `mocks ${mocksAll}`]];
       for (const [phrase, has, what] of claims) assert(domText.includes(phrase) === has, `"/" ${domText.includes(phrase) ? 'claims' : 'does not claim'} "${phrase}" but ${what}`);
-      // every number on "/" is accounted for (live counts, step numbers 01–06, the founding year, the © year)
-      const nums = [...domText.matchAll(/\b\d+\b/g)].map((x) => Number(x[0]));
-      const allowed = new Set([mocksAll, guidesAll, exams.length, ...[...perCat.values()].map((l) => l.length), 1, 2, 3, 4, 5, 6, 2024, new Date().getFullYear()]);
+      const star = await page.evaluate(() => { const a = document.querySelector('[data-landing-star]'); return a ? { slug: a.getAttribute('data-landing-star'), tags: [...a.querySelectorAll('[data-landing-exam-tags] a')].map((x) => x.getAttribute('href')), numbers: Object.fromEntries([...a.querySelectorAll('[data-number]')].map((x) => [x.getAttribute('data-number'), Number(x.querySelector('b').textContent.replace(/,/g, ''))])) } : null; });
+      const starExam = star && exams.find((e) => e.slug === star.slug);
+      assert(star && starExam, `the star card is not a live exam (${star && star.slug})`);
+      const docs = await (await rest(`exam_knowledge_documents?select=module_key&exam_id=eq.${starExam.id}&status=eq.PUBLISHED&current_published_version_id=not.is.null`)).json();
+      const pub = new Set((Array.isArray(docs) ? docs : []).map((d) => d.module_key));
+      const slugOf = (k) => k.toLowerCase().replace(/_/g, '-');
+      const wantTags = [['SYLLABUS', 'SYLLABUS_OVERVIEW'], ['EXAM_PATTERN'], ['CUTOFF', 'CUTOFF_TRENDS']].map((ks) => ks.find((k) => pub.has(k))).filter(Boolean).map((k) => `/exams/${starExam.slug}/${slugOf(k)}`);
+      assert(JSON.stringify(star.tags) === JSON.stringify(wantTags), `the star card's guide tags ${JSON.stringify(star.tags)} ≠ the published guides ${JSON.stringify(wantTags)}`);
+      // the star card's full-mock count equals its anonymous public read (fn_public_exam_mocks, full_length) and is shown
+      // only when known and > 0; its lessons count (course outline minus test content) is accepted as shown here and
+      // traced offline by LANDING-2 L2-2 (re-deriving the outline in this gate would copy the page's own logic)
+      const pm = await (await rest('rpc/fn_public_exam_mocks', { method: 'POST', body: JSON.stringify({ p_exam_id: starExam.id }) })).json();
+      const fullMocks = Array.isArray(pm) && pm.length < 60 ? pm.filter((m) => m.test_type === 'full_length').length : null;
+      if ('full-mocks' in star.numbers) assert(fullMocks !== null && star.numbers['full-mocks'] === fullMocks, `star card full mocks ${star.numbers['full-mocks']} ≠ live ${fullMocks}`);
+      else assert(!fullMocks, `full mocks ${fullMocks} are live but not shown`);
+      // every number in the VISIBLE text is accounted for: aria-hidden illustrations (the example phone, the snippets, the
+      // signature line) are left out — LANDING-2 L2-2 proves they are aria-hidden and labelled "Example"; the strip's
+      // question count comes from the approved service-role module (not readable anonymously: traced offline by L2-2)
+      const visibleNums = await page.evaluate(() => {
+        const root = document.querySelector('main').cloneNode(true);
+        root.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove());
+        document.body.appendChild(root);
+        root.style.position = 'absolute';
+        const t = root.innerText;
+        root.remove();
+        return t;
+      });
+      const shown = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('[data-landing-numbers] [data-number]')].map((x) => [x.getAttribute('data-number'), x.querySelector('b').textContent.replace(/,/g, '')])));
+      const nums = [...visibleNums.replace(/(\d),(\d)/g, '$1$2').matchAll(/\b\d+\b/g)].map((x) => Number(x[0]));
+      const allowed = new Set([mocksAll, guidesAll, exams.length, ...[...perCat.values()].map((l) => l.length), 0, 1, 2, 3, 4, 5, 6, 2024, new Date().getFullYear(),
+        ...(fullMocks ? [fullMocks] : []), ...Object.values(star.numbers), ...(shown.questions ? [Number(shown.questions)] : [])]);
       const unknown = nums.filter((n) => !allowed.has(n));
       assert(unknown.length === 0, `unexplained numbers on "/": ${[...new Set(unknown)].join(', ')}`);
+      assert(!('aspirants' in shown) && !/aspirants joined/i.test(visibleNums), 'a registered-aspirants count on "/" (D1: hidden)');
 
       // each live category page lists exactly its active exams as links (no extra, none missing); no unexplained number
       const pages = [];

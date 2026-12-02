@@ -329,6 +329,19 @@ function checkFooterExams(o = {}) {
   const hi = renderFooter({ lang: 'hi', overrides: o });
   assert(/लाइव/.test(hi) && /जल्द/.test(hi) && /फ़ीचर्ड/.test(hi), 'Hindi footer tags / Featured');
   assert(/<p class="cl-ft__sig" aria-hidden="true" data-footer-signature="">/.test(html) && /Har attempt,/.test(html), 'the signature line (decorative, aria-hidden)');
+  // UX2A L-13 (axe, serious, dispatch 46818694697): even decorative large text needs ≥ 3:1 — both tones, from the tokens
+  const fcss = o['app/footer.css'] ?? read('app/footer.css');
+  const globals = read('app/globals.css');
+  const hexOf = (rule) => {
+    const tok = ((fcss.match(new RegExp(`\\.${rule} \\{[^}]*?color: var\\(--([a-z0-9-]+)\\)`)) || [])[1]);
+    return tok && (globals.match(new RegExp(`--${tok}: (#[0-9a-f]{6});`, 'i')) || [])[1];
+  };
+  const lum = (h) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const onWhite = (h) => (lum('#ffffff') + 0.05) / (lum(h) + 0.05);
+  for (const rule of ['cl-ft__sig', 'cl-ft__sig-b']) {
+    const hex = hexOf(rule);
+    assert(hex && onWhite(hex) >= 3, `.${rule}: contrast ${hex ? onWhite(hex).toFixed(2) : 'unknown'}:1 on white (large text needs ≥ 3:1)`);
+  }
   return 'live = link + Live · others Soon (text) · failed read → All exams only · signature aria-hidden';
 }
 
@@ -399,7 +412,8 @@ function checkBudgets(o = {}) {
       ['a YouTube embed', () => checkFeatured(mut('app/(public)/featured/page.tsx', '<span className="text-body-lg font-semibold text-fg">{e.title}</span>', '<span className="text-body-lg font-semibold text-fg">{e.title}</span><iframe src="https://www.youtube.com/embed/x" />'))],
       ['a second h1', () => checkOneH1(mut(P, '<h2 id="lp-pain-h" className="lp-h2">', '<h1>x</h1><h2 id="lp-pain-h" className="lp-h2">'))],
       ['a not-live category as a footer link', () => checkFooterExams(mut('lib/site/footer-links.ts', 'c.href ? { label: c.name, href: c.href, live: true } : { label: c.name, href: null, soon: true }', '{ label: c.name, href: `/exams/${c.slug}`, live: true }'))],
-      ['the signature line read aloud', () => checkFooterExams(mut('components/footer/public-footer.tsx', '<p className="cl-ft__sig" aria-hidden="true" data-footer-signature="">', '<p className="cl-ft__sig" data-footer-signature="">'))],
+      ['the signature tone back to 1.5:1', () => checkFooterExams(mut('app/footer.css', '.cl-ft__sig-b {\n  color: var(--color-cl-blue);', '.cl-ft__sig-b {\n  color: var(--color-cl-blue-line);'))],
+      ['the signature line read aloud',() => checkFooterExams(mut('components/footer/public-footer.tsx', '<p className="cl-ft__sig" aria-hidden="true" data-footer-signature="">', '<p className="cl-ft__sig" data-footer-signature="">'))],
       ['the answer in the first HTML', () => checkTry(mut('components/landing-v1/try-question.tsx', '        {answered && (\n          <>', '        {true && (\n          <>'))],
       ['an unapproved curated id', () => checkTry(mut('content/landing-page/sample-questions.ts', 'LANDING_SAMPLE_QUESTION_IDS: readonly string[] = [];', 'LANDING_SAMPLE_QUESTION_IDS: readonly string[] = ["00000000-0000-0000-0000-000000000000"];'))],
       ['the hero box without a fixed height', () => checkBudgets(mut('app/(landing)/landing.css', '.lp-stage {\n  position: relative;\n  height: 520px;', '.lp-stage {\n  position: relative;\n  min-height: 520px;'))],

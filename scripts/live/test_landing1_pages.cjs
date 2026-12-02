@@ -135,6 +135,8 @@ const H1_HI = 'अपने कमज़ोर टॉपिक पहचान�
     }
     // L-2 following the switch changes the copy and the lang
     await page.goto(BASE + '/', { waitUntil: 'load' });
+    // LANDING-2 (re-pointed, rule kept): the switch is the globe menu — open it, then follow "हिंदी"
+    await page.click('.cl-vh__lang--bar summary');
     await page.click('.cl-vh__lang--bar a[hreflang="hi"]'); // NAV-1: the shared header switch
     await page.waitForURL(/\/hi$/);
     const after = await page.evaluate(() => ({ h1: document.querySelector('h1').textContent, lang: document.querySelector('[data-landing="v2"]').getAttribute('lang') }));

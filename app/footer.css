@@ -209,8 +209,9 @@ a.cl-ft__a:hover,
   letter-spacing: -0.03em;
   color: var(--color-cl-charcoal);
 }
+/* UX2A L-13 (axe, serious): even decorative large text needs ≥ 3:1 — cl-blue-line was 1.52:1 on white; cl-blue is 4.99:1 */
 .cl-ft__sig-b {
-  color: var(--color-cl-blue-line);
+  color: var(--color-cl-blue);
 }
 .cl-ft__sig-mark {
   flex: none;
