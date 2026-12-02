@@ -20,20 +20,15 @@ export type RefusedDeleteOutcome = "removed" | "kept" | "failed";
 export const REFUSED_DELETE_AUDIT_ACTION = "AUTH_REFUSED_GOOGLE_ACCOUNT_REMOVED";
 export const REFUSED_DELETE_AUDIT_ACTOR = "system:auth";
 
-type AuthUserLike = { id: string; email?: string | null; created_at?: string | null; identities?: { provider?: string | null }[] | null };
-type Res<T> = { data: T; error: { code?: string; message?: string } | null };
-/** the slice of the service-role client this helper uses (injectable for the unit tests) */
-export interface RefusedDeleteAdmin {
-  auth: { admin: { getUserById(id: string): Promise<Res<{ user: AuthUserLike | null } | null>>; deleteUser(id: string): Promise<{ error: { code?: string } | null }> } };
-  from(table: string): any; // eslint-disable-line @typescript-eslint/no-explicit-any
-}
+/** the service-role client (typed with Database); injectable so the unit tests run against a mock */
+type AdminClient = ReturnType<typeof createAdminServerSupabaseClient>;
 
 const REASON = /^[a-z0-9-]{1,40}$/;
 
-export async function deleteRefusedGoogleAccount(userId: string, reason: string, deps: { admin?: RefusedDeleteAdmin; now?: number } = {}): Promise<RefusedDeleteOutcome> {
+export async function deleteRefusedGoogleAccount(userId: string, reason: string, deps: { admin?: AdminClient; now?: number } = {}): Promise<RefusedDeleteOutcome> {
   if (!userId || !REASON.test(reason)) return "failed";
   try {
-    const admin = deps.admin ?? (createAdminServerSupabaseClient() as unknown as RefusedDeleteAdmin);
+    const admin = deps.admin ?? createAdminServerSupabaseClient();
     // 1. re-read by id
     const reread = await admin.auth.admin.getUserById(userId);
     if (reread.error || !reread.data || !reread.data.user || reread.data.user.id !== userId) return "failed";
