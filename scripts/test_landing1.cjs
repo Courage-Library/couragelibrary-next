@@ -406,6 +406,16 @@ function checkHiFont(hi = HI_ROUTE, root = ROOT_LAYOUT, lcssIn = null) {
     const okVar = (v) => /^var\(--font-h1-/.test(v) || (r.startsWith('.lp--hi') && v === 'var(--font-devanagari)');
     assert(vars.length > 0 && vars.every(okVar), `${r}: the hero H1 may use only the optional twins (got ${vars.join(', ') || 'none'})`);
   }
+  // LANDING-2 L-8b (owner, 2026-12-02): on /hi ONLY, exactly the hero text column's badge / sub-line / CTAs / numbers use the
+  // optional faces too (the Devanagari twin + 'CL H1 Inter'); nothing on "/" and nothing else on /hi
+  const hiCopy = lcss.match(/\n((?:\.lp--hi \.lp-hero__copy [^{,\n]+,\n)*\.lp--hi \.lp-hero__copy [^{,\n]+) \{([^}]*)\}/);
+  const hiSelectors = hiCopy ? hiCopy[1].split(/,\n/).map((x) => x.trim()) : [];
+  const wantHi = ['.lp--hi .lp-hero__copy .lp-badge', '.lp--hi .lp-hero__copy .lp-sub', '.lp--hi .lp-hero__copy .lp-pill', '.lp--hi .lp-hero__copy .lp-nums b', '.lp--hi .lp-hero__copy .lp-nums small'];
+  assert(JSON.stringify(hiSelectors) === JSON.stringify(wantHi), `the /hi hero text-column scope must be exactly ${wantHi.join(' · ')} (got ${hiSelectors.join(' · ') || 'none'})`);
+  const hiVars = fontsOf(hiCopy[2]);
+  assert(hiVars.length > 0 && hiVars.every((v) => v === 'var(--font-devanagari)' || /^var\(--font-h1-/.test(v)), `/hi hero text column: only the optional faces (got ${hiVars.join(', ')})`);
+  const h1TwinUses = (lcss.match(/var\(--font-h1-(inter|poppins-300|poppins-600)\)/g) || []).length;
+  assert(h1TwinUses === 8, `the optional H1 twins must be used only in the approved scope (${h1TwinUses} uses; expected 8 = hero H1 rules 6 + stage 1 + /hi text column 1)`);
   assert(/display: "swap",/.test(sw) && /preload: false,/.test(sw), 'root: the Devanagari face must stay swap and never preloaded (BRAND2 P-01: no Devanagari file on "/")');
   assert(/const HI_FONT: CSSProperties = \{ \["--font-devanagari" as string\]: "var\(--font-devanagari-optional\)" \};/.test(hi) && /<div style=\{HI_FONT\} data-hi-font="optional">/.test(hi), '/hi: the wrapper must map --font-devanagari to the optional twin');
   assert(!/next\/font|from "react-dom"|preload\(/.test(hi), '/hi: no font import / extra preload in the page (fonts load in the root layout only — DESIGN-RATCHET R-4)');
@@ -487,6 +497,9 @@ function checkHiFont(hi = HI_ROUTE, root = ROOT_LAYOUT, lcssIn = null) {
       ['a font loaded in the /hi page', () => checkHiFont('import localFont from "next/font/local";\n' + HI_ROUTE)],
       ['a swap face back in the hero H1', () => checkHiFont(HI_ROUTE, ROOT_LAYOUT, mut(read('app/(landing)/landing.css'), 'var(--font-h1-poppins-300), var(--font-h1-inter), sans-serif;', 'var(--font-h1-poppins-300), var(--font-inter), sans-serif;'))],
       ['the /hi H1 on the swap Inter', () => checkHiFont(HI_ROUTE, ROOT_LAYOUT, mut(read('app/(landing)/landing.css'), '.lp--hi .lp-h1 {\n  font-family: var(--font-devanagari), var(--font-h1-inter), sans-serif;', '.lp--hi .lp-h1 {\n  font-family: var(--font-devanagari), var(--font-inter), sans-serif;'))],
+      ['the /hi hero text column on the swap Inter', () => checkHiFont(HI_ROUTE, ROOT_LAYOUT, mut(read('app/(landing)/landing.css'), '.lp--hi .lp-hero__copy .lp-nums small {\n  font-family: var(--font-devanagari), var(--font-h1-inter), sans-serif;', '.lp--hi .lp-hero__copy .lp-nums small {\n  font-family: var(--font-devanagari), var(--font-inter), sans-serif;'))],
+      ['the /hi optional scope widened', () => checkHiFont(HI_ROUTE, ROOT_LAYOUT, mut(read('app/(landing)/landing.css'), '.lp--hi .lp-hero__copy .lp-nums small {', '.lp--hi .lp-hero__copy .lp-nums small,\n.lp--hi .lp-hero__copy .lp-note {'))],
+      ['an optional twin used on "/" outside the hero', () => checkHiFont(HI_ROUTE, ROOT_LAYOUT, read('app/(landing)/landing.css') + '\n.lp-sub { font-family: var(--font-h1-inter), sans-serif; }\n')],
       ['token changed', () => checkTokens(mut(GLOBALS, '--color-cl-blue: #475bff;', '--color-cl-blue: #4050ff;'), CSS)],
       ['colour literal', () => checkTokens(GLOBALS, CSS + '\n.lp-x { color: #ff0000; }')],
       ['no reduced motion', () => checkTokens(GLOBALS, CSS.replace(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*$/, ''))],

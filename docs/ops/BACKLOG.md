@@ -153,6 +153,17 @@ a test-only diagnostics commit that cannot touch them) and passed in the two dis
 **Next (owner):** investigate LOGO-UX1-E2E if it fails again — first make its failing step print a named check / DIAG
 line so CI shows which step failed.
 
+## NAV-FOOTER-PAGES-STALE: the manual NAV-1 / FOOTER-1 page gates still check the pre-LANDING-2 header and footer
+
+**Status:** found 2026-12-02 (runbook step 5b run for the LANDING-2 L-8b fix). `scripts/live/test_nav1_pages.cjs` and
+`scripts/live/test_footer1_pages.cjs` are not in CI; they are run by hand against a local build. On the LANDING-2 build
+they fail on things the L-8b change cannot touch:
+- NAV-1 P-1 (5 of 165): `/auth/login` at every width counts a second header (`headers 1+1`).
+- FOOTER-1 G-3: expects the old footer heading copy ("Help & legal" / its Hindi twin), which header/footer v2 removed;
+  the run then stops on a 30 s `locator.click` timeout.
+**Next:** re-point both to the v2 header (globe language menu) and v2 footer, each with a negative control, before the
+next page/markup phase relies on them (runbook 5b).
+
 ## UX2A-PRIVACY-HOOK: test_ux2a_landing.cjs cannot run locally under the privacy hook
 
 **Status:** logged 2026-12-02 (owner). The local privacy hook refuses any command that names a file holding the account's

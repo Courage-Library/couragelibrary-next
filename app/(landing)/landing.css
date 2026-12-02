@@ -300,6 +300,16 @@
   font-weight: 600;
   letter-spacing: 0;
 }
+/* LANDING-2 L-8b (owner, 2026-12-02): on /hi the hero TEXT COLUMN mixes Devanagari and Latin words; with the swap Inter
+   its badge / numbers re-wrapped when Inter arrived over a non-Arial fallback (CI run 46892934151: /hi @ 390, 0.084 /
+   0.208). On /hi only, these four use the optional faces too (the Devanagari twin + 'CL H1 Inter'); "/" is unchanged. */
+.lp--hi .lp-hero__copy .lp-badge,
+.lp--hi .lp-hero__copy .lp-sub,
+.lp--hi .lp-hero__copy .lp-pill,
+.lp--hi .lp-hero__copy .lp-nums b,
+.lp--hi .lp-hero__copy .lp-nums small {
+  font-family: var(--font-devanagari), var(--font-h1-inter), sans-serif;
+}
 .lp-sub {
   color: var(--color-cl-slate);
   font-size: clamp(16px, 1.8cqi, 17.5px);

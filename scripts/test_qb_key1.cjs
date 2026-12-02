@@ -581,24 +581,31 @@ function supaMock(results) {
         if (!m.out.success) console.log(`  WARN  VACUOUS (0 items): K-14 practice ${mode} selected no question for qa-student`); // GATE-HYGIENE-1
         out.push(`${mode} ${m.out.success ? m.n : 'VACUOUS'}`);
       }
-      // drill: generate from qa-student's own vault rows
-      // QBKEY1-K14-RACE (owner-approved test-only fix, 2026-11-26): the vault ids are read INSIDE the drill's own
-      // rolled-back transaction and locked FOR SHARE, so a parallel CLEANUP-1 (live-journeys) cannot delete them between
-      // the read and the drill — it waits for this rollback. Before: read in one transaction, drill in another →
-      // FORBIDDEN "A requested mistake does not belong to you." in the nightly.
+      // drill (QBKEY1-K14-OWN-ROWS, owner 2026-12-02): K-14 creates ITS OWN vault rows for qa-student inside the drill's
+      // rolled-back transaction — it never reads or locks rows another job may touch (2026-11-26 the shared rows raced
+      // with live-journeys CLEANUP-1 → FORBIDDEN; 2026-12-02 FOR SHARE on them hit "lock timeout"). The rows: up to 3 servable
+      // published questions qa-student has NO vault row for (the unique key (user_id, question_id)) + ONE archived fixture.
+      // The drill must serve EXACTLY the valid ones (never the fixture) — never VACUOUS: no own rows = a hard failure.
       const d = await rolledBack(async () => {
-        const ids = (await c.query(`SELECT id FROM public.user_mistake_vault WHERE user_id = $1 FOR SHARE`, [student.id])).rows.map((r) => r.id);
-        if (!ids.length) return { empty: true };
+        const picked = (await c.query(`SELECT q.id FROM public.questions q
+             JOIN public.question_versions v ON v.question_id = q.id AND v.is_current AND v.lifecycle_status = 'PUBLISHED'
+            WHERE q.status = 'published' AND public.fn_qf_version_is_servable(v.id) AND q.id <> ALL($2)
+              AND NOT EXISTS (SELECT 1 FROM public.user_mistake_vault m WHERE m.user_id = $1 AND m.question_id = q.id)
+            ORDER BY q.id DESC LIMIT 3`, [student.id, FIXTURES])).rows.map((r) => r.id);
+        const fixture = (await c.query(`SELECT q.id FROM public.questions q WHERE q.id = ANY($2)
+              AND NOT EXISTS (SELECT 1 FROM public.user_mistake_vault m WHERE m.user_id = $1 AND m.question_id = q.id) ORDER BY q.id LIMIT 1`, [student.id, FIXTURES])).rows.map((r) => r.id);
+        const validIds = (await c.query(`INSERT INTO public.user_mistake_vault (user_id, question_id) SELECT $1, unnest($2::uuid[]) RETURNING id`, [student.id, picked])).rows.map((r) => r.id);
+        const fixtureIds = fixture.length ? (await c.query(`INSERT INTO public.user_mistake_vault (user_id, question_id) VALUES ($1, $2) RETURNING id`, [student.id, fixture[0]])).rows.map((r) => r.id) : [];
         await c.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: student.id, role: 'authenticated' })]);
         await c.query('SET LOCAL ROLE authenticated');
-        const out = (await c.query(`SELECT public.fn_generate_mistake_drill($1::uuid[], NULL, NULL) r`, [ids])).rows[0].r;
+        const out = (await c.query(`SELECT public.fn_generate_mistake_drill($1::uuid[], NULL, NULL) r`, [[...validIds, ...fixtureIds]])).rows[0].r;
         await c.query('RESET ROLE');
-        return { out, ...(out && out.success ? await checkVersions(out.questions.map((x) => x.question_version_id)) : {}) };
+        const served = out && out.success ? out.questions.map((x) => x.vault_id) : [];
+        return { out, own: validIds.length, fixtureRows: fixtureIds.length, fixtureServed: served.some((v) => fixtureIds.includes(v)), allOwn: served.every((v) => validIds.includes(v)), ...(out && out.success ? await checkVersions(out.questions.map((x) => x.question_version_id)) : {}) };
       });
-      if (!d.empty) {
-        assert(d.out && (d.out.success ? d.bad === 0 && d.n === d.out.total_questions : d.out.code === 'NOTHING_TO_DRILL'), `drill (total_questions ${d.out && d.out.total_questions}): ${brief(d)}`);
-        out.push(`drill ${d.out.success ? d.n + ' valid' : d.out.code}`);
-      } else { console.log('  WARN  VACUOUS (0 items): K-14 drill — qa-student has no vault rows (run ensure-student-fixture)'); out.push('drill VACUOUS'); } // GATE-HYGIENE-1
+      assert(d.own >= 1 && d.fixtureRows === 1, `K-14 drill: own rows ${d.own} valid + ${d.fixtureRows} fixture (want ≥ 1 + 1) — never vacuous`);
+      assert(d.out && d.out.success && d.bad === 0 && d.n === d.own && d.out.total_questions === d.own && !d.fixtureServed && d.allOwn, `drill on its own rows (${d.own} valid + 1 fixture): ${brief(d)} fixtureServed=${d.fixtureServed} allOwn=${d.allOwn}`);
+      out.push(`drill ${d.n}/${d.own} own valid served, fixture excluded`);
       // battle (feature flag off in the app; the RPC is still granted to authenticated): room questions all valid
       const b = await asStudent({ sql: `SELECT public.fn_find_or_create_battle_room(NULL, false, 'FREE') r` },
         async (r) => (r && r.success ? checkQuestions((await q(`SELECT question_ids FROM public.quiz_battle_rooms WHERE id = $1`, [r.room_id]))[0].question_ids) : {}));
