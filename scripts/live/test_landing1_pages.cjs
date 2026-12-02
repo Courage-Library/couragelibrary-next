@@ -44,6 +44,36 @@ const chk = (n, cond, info) => {
 // LIVE-GREEN-1 3b (owner, re-pointed): FOOTER-1 replaced the landing footer section with THE public footer — the footer
 // is checked as the landmark (landmarks.footer below), no longer as a data-landing-section
 const SECTIONS = ['header', 'hero', 'choose-exam', 'pain', 'how', 'free-pro', 'library', 'final-cta', 'promises', 'faq'];
+
+// L8-DIAG (owner, 2026-12-02): for a FAILING L-8 view only —
+//   one safe DIAG line (run-quiet R6-DIAG-1 format: page, width, cls, the top 2 shifting elements; characters outside
+//   [A-Za-z0-9/_.-] become "_", ≤ 40 each), and in CI (RUNNER_TEMP) a full-page screenshot + the layout-shift entries
+//   (selector, text ≤ 40, rect before → after, time, scrollY) under $RUNNER_TEMP/gate-logs/landing1-l8/, which the
+//   pages shard's EXISTING failure-only gate-logs upload carries. Public anonymous pages only; no cookie, header or env.
+const L8_DIR = process.env.RUNNER_TEMP ? path.join(process.env.RUNNER_TEMP, 'gate-logs', 'landing1-l8') : null;
+const diagSafe = (s) => String(s || '').replace(/[^A-Za-z0-9/_.-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'none';
+function l8TopSources(shifts) {
+  const score = new Map();
+  for (const e of shifts) for (const s of e.sources) {
+    const k = `${s.sel}|${s.text}`;
+    score.set(k, (score.get(k) || 0) + e.value);
+  }
+  return [...score.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, v]) => { const [sel, text] = k.split('|'); return { sel, text, value: +v.toFixed(4) }; });
+}
+async function l8Diag({ page, url, vw, cls, shifts }) {
+  const top = l8TopSources(shifts);
+  const pair = (i) => (top[i] ? `${diagSafe(top[i].sel)}/${diagSafe(top[i].text)}`.slice(0, 40) : 'none');
+  console.log(`DIAG L-8 page=${diagSafe(url === '/' ? 'home' : url)} width=${vw} cls=${cls.toFixed(4)} first=${pair(0)} second=${pair(1)}`);
+  if (!L8_DIR) return;
+  try {
+    fs.mkdirSync(L8_DIR, { recursive: true });
+    const name = `${url === '/' ? 'home' : url.replace(/\W+/g, '')}-${vw}`;
+    await page.screenshot({ path: path.join(L8_DIR, `${name}.png`), fullPage: true });
+    fs.writeFileSync(path.join(L8_DIR, `${name}.json`), JSON.stringify({ url, width: vw, cls, top, shifts }, null, 1));
+  } catch {
+    console.log(`DIAG L-8 page=${diagSafe(url === '/' ? 'home' : url)} artifact=failed`);
+  }
+}
 const H1_EN = 'Find your weak topics. Fix them. Score better next attempt.';
 const H1_HI = 'अपने कमज़ोर टॉपिक पहचानें';
 
@@ -219,16 +249,33 @@ const H1_HI = 'अपने कमज़ोर टॉपिक पहचान�
       for (const url of ['/', '/hi']) {
         const c = await browser.newContext({ viewport: { width: vw, height: vh } });
         const p = await c.newPage();
+        // L8-DIAG (owner, 2026-12-02): every shift is recorded with its sources (selector, text snippet ≤ 40, rect before →
+        // after, time) — used ONLY when the view fails: one DIAG line + a screenshot / JSON in the failure-only gate-logs
         await p.addInitScript(() => {
           window.__cls = 0;
-          new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__cls += e.value; }).observe({ type: 'layout-shift', buffered: true });
+          window.__shifts = [];
+          const sel = (n) => {
+            if (!n) return 'null';
+            if (n.nodeType !== 1) return n.nodeName.toLowerCase();
+            const cls = typeof n.className === 'string' && n.className.trim() ? '.' + n.className.trim().split(/\s+/).slice(0, 2).join('.') : '';
+            return `${n.tagName.toLowerCase()}${n.id ? '#' + n.id : ''}${cls}`;
+          };
+          const snip = (n) => (n && n.textContent ? n.textContent.replace(/\s+/g, ' ').trim().slice(0, 40) : '');
+          new PerformanceObserver((l) => {
+            for (const e of l.getEntries()) {
+              if (e.hadRecentInput) continue;
+              window.__cls += e.value;
+              window.__shifts.push({ value: e.value, t: Math.round(e.startTime), scrollY: Math.round(window.scrollY), sources: (e.sources || []).map((x) => ({ sel: sel(x.node), text: snip(x.node), before: [x.previousRect.x, x.previousRect.y, x.previousRect.width, x.previousRect.height].map(Math.round), after: [x.currentRect.x, x.currentRect.y, x.currentRect.width, x.currentRect.height].map(Math.round) })) });
+            }
+          }).observe({ type: 'layout-shift', buffered: true });
         });
         await p.goto(BASE + url, { waitUntil: 'load' });
         await p.waitForTimeout(1200);
         await p.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); } });
         await p.waitForTimeout(500);
-        const cls = await p.evaluate(() => window.__cls);
+        const { cls, shifts } = await p.evaluate(() => ({ cls: window.__cls, shifts: window.__shifts }));
         chk(`L-8 CLS ${url} @ ${vw} px = ${cls.toFixed(4)} (< 0.1)`, cls < 0.1, cls.toFixed(4));
+        if (cls >= 0.1) await l8Diag({ page: p, url, vw, cls, shifts });
         await c.close();
       }
     }

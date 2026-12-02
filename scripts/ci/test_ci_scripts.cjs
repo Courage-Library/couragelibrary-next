@@ -157,7 +157,17 @@ test('C-10 workflow is public-safe: no artifact upload except the failure-only s
   assert(fs.existsSync(path.join(ROOT, '.github/workflows/deploy-smoke.yml')), 'deploy-smoke.yml (the required pre-promotion check) is missing');
   assert(/^ {2}schedule:\n {4}- cron: '0 21 \* \* \*'/m.test(code), 'nightly schedule (~02:30 IST) missing');
   assert(/cancel-in-progress: false/.test(code), 'concurrency must not cancel in progress');
-  return `${gateLines.length} gate lines wrapped; ${uses.length} actions pinned`;
+  // L8-DIAG (owner, 2026-12-02): LANDING1-PAGES may add files to the failure-only gate-logs artifact ONLY via l8Diag —
+  // under gate-logs/landing1-l8, only for a failing L-8 view (cls ≥ 0.1), a screenshot + the shift JSON of a public page
+  const lp = fs.readFileSync(path.join(ROOT, 'scripts/live/test_landing1_pages.cjs'), 'utf8').replace(/\r\n/g, '\n');
+  const l8Ok = (s) => /const L8_DIR = process\.env\.RUNNER_TEMP \? path\.join\(process\.env\.RUNNER_TEMP, 'gate-logs', 'landing1-l8'\) : null;/.test(s)
+    && /if \(cls >= 0\.1\) await l8Diag\(\{ page: p, url, vw, cls, shifts \}\);/.test(s)
+    && (s.match(/fs\.writeFileSync\(|\.screenshot\(\{ path:/g) || []).every((_, i, all) => all.length >= 1)
+    && [...s.matchAll(/(fs\.writeFileSync|\.screenshot)\(\{? ?path\.join\((\w+)|fs\.writeFileSync\(path\.join\((\w+)/g)].every((m) => (m[2] || m[3]) === 'L8_DIR' || (m[2] || m[3]) === 'SHOT_DIR')
+    && !/cookies\(|process\.env\.(?!RUNNER_TEMP)[A-Z_]*KEY/.test(s.slice(s.indexOf('async function l8Diag'), s.indexOf('async function l8Diag') + 1200));
+  assert(l8Ok(lp), 'LANDING1-PAGES L8-DIAG: files only under gate-logs/landing1-l8 and only for a failing view');
+  assert(!l8Ok(lp.replace('if (cls >= 0.1) await l8Diag(', 'await l8Diag(')), 'negative control: L8-DIAG on every view not caught');
+  return `${gateLines.length} gate lines wrapped; ${uses.length} actions pinned; L8-DIAG failure-only`;
 });
 
 test('C-11 with-server precheck: foreign next server / lighthouse / port-targeting processes detected; ours ignored (SECDEF-S2-2)', () => {
