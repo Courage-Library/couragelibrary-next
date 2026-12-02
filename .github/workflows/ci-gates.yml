@@ -39,10 +39,13 @@ on:
 permissions:
   contents: read
 
-# One run at a time. GitHub keeps at most ONE pending run per group: a newer run replaces an older PENDING one, and an
-# in-progress run (e.g. a live job) is never cancelled (cancel-in-progress: false).
+# LIVE-QUEUE-1 (owner, 2026-12-02): GitHub keeps at most ONE pending run per concurrency group and a newer run REPLACES
+# (cancels) an older pending one — a shared group let a dispatch cancel a waiting nightly and a push cancel a waiting
+# dispatch. So no run ever shares a group: a push run has its own group per commit (pushes touch no database: scope,
+# offline, blackholed server checks), a live run (nightly / dispatch) one per run, and live runs QUEUE first-in-first-out
+# in the live-queue job (scripts/ci/live-queue.cjs) — never overlapping, never cancelled. Gate: LIVE-QUEUE-1.
 concurrency:
-  group: couragelibrary-next-db
+  group: ${{ github.event_name == 'push' && format('ci-gates-push-{0}', github.sha) || format('ci-gates-live-{0}', github.run_id) }}
   cancel-in-progress: false
 
 env:
@@ -153,6 +156,7 @@ jobs:
           q RUN-QUIET-SELFTEST node scripts/ci/run-quiet.cjs --self-test || fail=1
           q DEPLOY-GATE-1 node scripts/test_deploy_gate1.cjs || fail=1
           q NIGHTLY-ALERT node scripts/ci/test_nightly_alert.cjs || fail=1
+          q LIVE-QUEUE-1 node scripts/test_ci_live_queue.cjs || fail=1
           q LEGAL-LINK-1 node scripts/test_legal_link1.cjs || fail=1
           q BRAND-ICONS-1 node scripts/test_brand_icons1.cjs || fail=1
           q AUTH-UX-1 node scripts/test_auth_ux1.cjs || fail=1
@@ -321,10 +325,32 @@ jobs:
         if: always() && needs.scope.outputs.code == 'true'
         run: node scripts/ci/log-scan.cjs "$RUNNER_TEMP/ci-quiet"
 
+  # ------------------------------------------------------------------ LIVE-QUEUE-1: live runs queue, first in first out
+  # The first job of every live run: waits while an OLDER live run (nightly / dispatch) of this workflow is not finished;
+  # fails (never starts blind) after its cap or on repeated API errors. Read-only (actions: read); no secret.
+  live-queue:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (node24)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 (node24)
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Wait for older live runs (first in, first out)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci/live-queue.cjs
+
   # ------------------------------------------------------------------ (b) live gates — environment ci-live (main only)
   live-journeys:
     # CI-LIVE-SPLIT-1 (architect 2026-10-27): student journeys + student-data smokes (the only job that writes QA student data; it runs the final cleanup / fixture). Parallel with live-gates: own runner, server and QA session cache; same secrets.
-    needs: offline
+    needs: [offline, live-queue]
     # CI-LEAN-1 (decision #73): nightly schedule or a manual dispatch with live=true — never on push
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)
     runs-on: ubuntu-24.04
@@ -446,7 +472,7 @@ jobs:
     #              touch the shared QA exam row (qa-syllabus-test), moved out of the db shard so it stays <= 70% of its cap
     #              (C-19 proves both); measured run 43703568734: db ~35.4 min of 52, dbfree ~6.5 min of 10
     # Timeouts: measured job time (dispatch 40919071379) × ~1.5; no check removed or relaxed.
-    needs: offline
+    needs: [offline, live-queue]
     # CI-LEAN-1 (decision #73): nightly schedule or a manual dispatch with live=true — never on push
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)
     runs-on: ubuntu-24.04
@@ -648,7 +674,7 @@ jobs:
   # green → close it. PUBLIC repo: the text is the run link, the commit and the filtered gate summary lines only
   # (scripts/ci/nightly-alert.cjs; offline gate NIGHTLY-ALERT). GITHUB_TOKEN only; no secret.
   nightly-alert:
-    needs: [scope, offline, server-checks, live-journeys, live-gates]
+    needs: [scope, offline, server-checks, live-queue, live-journeys, live-gates]
     if: always() && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 5

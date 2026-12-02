@@ -175,9 +175,32 @@ test('C-11 with-server precheck: foreign next server / lighthouse / port-targeti
   ];
   const bad = cases.filter(([c, want]) => classifyCommand(c, R, 3300) !== want).map(([c, want]) => `${want} ← ${c.slice(0, 50)}`);
   assert(bad.length === 0, bad.join(' | '));
+  // WITH-SERVER-PORT (owner, 2026-12-02): ONLY a process aimed at the runner's own port blocks; another worktree / project
+  // on another port never does (the case that blocked LANDING-2: another session's `next start -p 3109`)
+  const { blocksPort } = require(path.join(ROOT, 'scripts/live/_foreign.cjs'));
+  const portCases = [
+    ['node E:/cl-admin-mfa-ux-1/node_modules/next/dist/bin/next start -p 3109 -H 127.0.0.1', 3300, false],
+    ['node C:/npm/node_modules/npm/bin/npx-cli.js next start -p 3300', 3300, true],
+    ['node D:/x/node_modules/next/dist/bin/next start', 3000, true],
+    ['node D:/x/node_modules/next/dist/bin/next start', 3300, false],
+    ['node D:/other/serve.js http://localhost:3300/x', 3300, true],
+    ['node D:/x/node_modules/lighthouse/cli/index.js http://localhost:3000', 3300, false],
+    ['node D:/x/node_modules/lighthouse/cli/index.js http://127.0.0.1:3300', 3300, true],
+    ['node E:\\Courage Library\\node_modules\\next\\dist\\bin\\next start -p 3300 -H 127.0.0.1', 3300, false],
+  ];
+  const wrong = portCases.filter(([c, p, want]) => blocksPort(c, R, p) !== want).map(([c, p, want]) => `${want} @${p} ← ${c.slice(0, 50)}`);
+  assert(wrong.length === 0, `blocksPort: ${wrong.join(' | ')}`);
   const src = fs.readFileSync(path.join(ROOT, 'scripts/live/with-server.cjs'), 'utf8');
-  assert(/foreignServerProcesses\(ROOT, PORT\)/.test(src) && /refusing to start/.test(src), 'runner does not refuse on foreign processes');
-  return `${cases.length} cases; runner refuses`;
+  const wired = (s) => /const foreign = foreignServerProcesses\(ROOT, PORT\);/.test(s) && /const blocking = foreign\.filter\(\(p\) => p\.blocks\);/.test(s) && /if \(blocking\.length\) \{[\s\S]*?refusing to start[\s\S]*?process\.exit\(2\);/.test(s) && !/if \(foreign\.length\) \{[\s\S]*?process\.exit\(2\)/.test(s);
+  assert(wired(src), 'the runner must refuse ONLY on processes aimed at its own port (others are a note)');
+  // negative controls: refusing on ANY foreign process again, or a blocksPort that never blocks, is caught
+  assert(!wired(src.replace('if (blocking.length) {', 'if (foreign.length) {')), 'negative control: refusing on any foreign process not caught');
+  const fsrc = fs.readFileSync(path.join(ROOT, 'scripts/live/_foreign.cjs'), 'utf8');
+  const broken = fsrc.replace('if (!kind) return false;', 'return false;');
+  const m = { exports: {} };
+  new Function('module', 'exports', 'require', broken)(m, m.exports, require);
+  assert(portCases.some(([c, p, want]) => m.exports.blocksPort(c, R, p) !== want), 'negative control: a blocksPort that never blocks not caught');
+  return `${cases.length} kinds + ${portCases.length} port cases; runner refuses only for its own port; 2 negative controls`;
 });
 
 test('C-12 run-quiet: a crash with 0 summary lines yields ONE safe diag token (names only, log-scanned); self-test', () => {
@@ -269,7 +292,8 @@ test('C-17 CI-LIVE-SPLIT-1: the nightly live gates run in 2 parallel jobs and NO
   for (const x of ['CLEANUP-1', 'JOURNEY', 'LINEAGE', 'DRILL1', 'STUDENT-DRILL', 'CLEANUP-2', 'FIXTURE', 'QF1-DB']) assert(a.includes(x), `${x} must run in live-journeys`);
   assert(/CLEANUP-FINAL/.test(A) && /FIXTURE-FINAL/.test(A) && !/CLEANUP-FINAL|FIXTURE-FINAL/.test(B), 'final cleanup / fixture only in live-journeys');
   for (const [n, j] of [['live-journeys', A], ['live-gates', B]]) {
-    assert(/needs: offline/.test(j) && /if: github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.live\)/.test(j), `${n}: same trigger (nightly / dispatch live=true)`);
+    // LIVE-QUEUE-1 (re-pointed, rule kept): both live jobs also wait for the live-queue job (first in, first out)
+    assert(/needs: \[offline, live-queue\]/.test(j) && /if: github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.live\)/.test(j), `${n}: same trigger (nightly / dispatch live=true) behind the live queue`);
     assert(/environment: ci-live/.test(j) && /E2E_KEEP_USER: '1'/.test(j) && /QA_SESSION_CACHE_DIR: \$\{\{ runner\.temp \}\}\/qa-session/.test(j), `${n}: same secrets environment + QA session rules`);
     assert(/DB-SESSIONS-PRE/.test(j) && /DB-SESSIONS-POST/.test(j) && /log-scan\.cjs/.test(j), `${n}: orphan-session checks + log scan`);
     assert(!/needs: live/.test(j), `${n}: the jobs run in parallel`);

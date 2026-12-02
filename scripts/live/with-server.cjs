@@ -119,10 +119,15 @@ function runGate(cmd) {
   if (Date.now() - portWaitStart >= 500) console.log(`[with-server] port ${PORT} became free after ${((Date.now() - portWaitStart) / 1000).toFixed(1)} s`);
   // SECDEF-S2-2 port finding: another project's `next start` / Lighthouse runs on this machine made our server
   // unreachable and got it terminated from outside JS. Fail fast; report kind + pid only; never touch them.
+  // WITH-SERVER-PORT (owner, 2026-12-02): only a process aimed at THIS port blocks; others (another worktree / project on
+  // another port) are noted and ignored — parallel sessions must not block each other
   const foreign = foreignServerProcesses(ROOT, PORT);
-  if (foreign.length) {
-    console.error(`[with-server] foreign server / audit process(es) detected — refusing to start: ${foreign.map((p) => `${p.kind} (pid ${p.pid})`).join(', ')}`);
-    console.error('[with-server] stop them (they belong to another project / session) or wait, then retry');
+  const blocking = foreign.filter((p) => p.blocks);
+  const others = foreign.filter((p) => !p.blocks);
+  if (others.length) console.log(`[with-server] note: other server / audit process(es) not on :${PORT} — ignored: ${others.map((p) => `${p.kind} (pid ${p.pid})`).join(', ')}`);
+  if (blocking.length) {
+    console.error(`[with-server] process(es) aimed at :${PORT} detected — refusing to start: ${blocking.map((p) => `${p.kind} (pid ${p.pid})`).join(', ')}`);
+    console.error(`[with-server] stop them or pick another --port, then retry`);
     process.exit(2);
   }
   fs.writeFileSync(LOG, '');

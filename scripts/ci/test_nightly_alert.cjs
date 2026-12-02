@@ -263,7 +263,8 @@ function checkWorkflow(wf) {
   const j = jobBlock(wf, 'nightly-alert');
   assert(j, 'no nightly-alert job');
   const code = '\n' + j.replace(/ *#[^\n]*/g, '');
-  assert(/\n {4}needs: \[scope, offline, server-checks, live-journeys, live-gates\]\n/.test(code), 'the job does not wait for every job');
+  // LIVE-QUEUE-1 (re-pointed, rule kept): every job, the live queue included (a queue timeout makes the nightly red)
+  assert(/\n {4}needs: \[scope, offline, server-checks, live-queue, live-journeys, live-gates\]\n/.test(code), 'the job does not wait for every job');
   assert(/\n {4}if: always\(\) && github\.event_name == 'schedule'\n/.test(code), 'the job is not nightly-only (always() + schedule)');
   assert(/\n {4}permissions:\n {6}issues: write\n {6}actions: read\n {4}[a-z]/.test(code), 'job permissions are not exactly issues: write + actions: read');
   assert(!/secrets\./.test(code), 'the job reads a secret');

@@ -49,7 +49,9 @@ The per-release checklists (`RELEASE_HOME_1.md`, …) add their own steps; these
    route budget that differs from CI) instead of ignoring it.
    **Why:** AUTH-UX-1 push run 45261736991 failed server-checks (AUTH1-2B1 P-02, BRAND2 P-04 / P-05 still pinned the
    old auth markup); the offline list cannot see these probes. The deploy gate held production, but a release was lost.
-6. Check that no CI dispatch is queued, because a push cancels a pending dispatch.
+6. ~~Check that no CI dispatch is queued, because a push cancels a pending dispatch.~~ **Retired by LIVE-QUEUE-1
+   (2026-12-02):** push runs have their own concurrency group per commit and can no longer cancel a waiting dispatch or
+   nightly (see "Live runs queue" below).
 
 **Why:** the COURSE-UX-1 push CI (41625360184) failed `LIVE-LOCK-SWEEP`, an offline gate. The earlier local run had
 skipped it because its name contains "LIVE".
@@ -64,6 +66,17 @@ skipped it because its name contains "LIVE".
     a green post-promotion smoke are enough.
   - If in doubt (a change reaches a server action, an API route, a database read or a guard), treat it as touching
     the database or security and run the dispatch.
+- **Live runs queue — LIVE-QUEUE-1 (owner, 2026-12-02).** A dispatch can be started at ANY time; there is no time
+  window any more (the old "not between 20:30 and 21:45 UTC" rule around the 21:00 UTC nightly is retired).
+  - Every live run (nightly schedule or dispatch) starts with the `live-queue` job (`scripts/ci/live-queue.cjs`): it
+    waits while an OLDER live run of ci-gates is not finished, first in first out, so live runs never overlap. After
+    170 min, or when the Actions API keeps failing, it fails instead of starting (never overlapping); the live jobs are
+    then skipped and a nightly counts as red.
+  - No run shares a concurrency group (a push run's group is per commit, a live run's per run), so nothing can replace
+    and cancel a waiting run — the reason GitHub's "one pending run per group" rule used to cancel nightlies and
+    dispatches. Gate: `scripts/test_ci_live_queue.cjs` (LIVE-QUEUE-1, offline list).
+  - Still true: during a live run, leave the database alone (no smoke, dry-run, backup or apply) — a dispatch started
+    while another live run runs simply waits its turn.
 - **Flaky gates (SPEED-RULES-1, owner rule 2026-11-14):**
   - A **non-security** gate that fails intermittently, and passes locally or on a rerun, does **not** block the release.
     Record it in `docs/ops/BACKLOG.md` with the gate, the failing check and the run ids, and fix it in a separate phase.

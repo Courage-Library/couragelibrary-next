@@ -92,9 +92,13 @@ loadCourseData + isCourseLive (course pages); gates EXAM-READ-404, PUBLIC-READ-4
 - **Already right (the model):** loadPublicCategory (lib/exams/category-data.ts throws), loadTopicCanon
   (topic-canon.service.ts:16-27), the landing reads (explicit failed state).
 
-## IDENTITY-GUARD-G07 (right after FL-2): the QA identity guard fails G-07 on main
+## IDENTITY-GUARD-G07 — DONE 2026-12-02 (b3994d9, CLOSED by the owner)
 
-**Status:** logged 2026-12-01 (owner). `node scripts/test_qa_identity_guard.cjs` fails **G-07** ("no direct
+**Done:** the refused-Google-account delete goes through ONE guarded app helper (`lib/auth/refused-google-delete.ts`: re-read
+by id, QA identities refused, Google-only + < 2 min + no profile re-checked, fails closed, one `admin_audit_logs` row per
+delete — `system:auth`, user id + reason + time, no personal data). G-07 allows exactly the script guard + this helper
+(7 negative controls); G-09 unit tests; QA-IDENTITY-GUARD is in the CI offline list. Live dispatch 46795004944 all green.
+**Was:** logged 2026-12-01 (owner). `node scripts/test_qa_identity_guard.cjs` fails **G-07** ("no direct
 auth.admin.deleteUser outside the guard") at `lib/auth/google-new-user.ts:32`; the gate is NOT in the offline list, so CI
 never saw it. **Work:** investigate why the Google new-user path deletes an auth user directly (and whether it can ever
 reach a permanent QA identity), route it through `guardedDeleteUser` or record a justified exception, then add the
@@ -108,8 +112,12 @@ profiles, completion %) count every account, the 4 permanent QA identities inclu
 QA domain (`isQaIdentity` / `QA_EMAIL_LIKE`, lib/qa/fixtures.ts) and the cards say "N test accounts excluded"; extend
 QA-FLAGS-IDENTITY QF-4 (or a sibling gate) so every admin user count must apply the exclusion.
 
-## WITH-SERVER-PORT (PRIORITY — next after LIVE-GREEN-1): with-server refuses on ANY Next.js process on the machine
+## WITH-SERVER-PORT — DONE 2026-12-02 (with LIVE-QUEUE-1): with-server refused on ANY Next.js process on the machine
 
+**Done:** `blocksPort()` (scripts/live/_foreign.cjs): with-server refuses only for a process aimed at ITS OWN port (an
+explicit host:port / -p / --port, or a port-less `next start` on 3000); every other server / audit process is printed
+as one note and ignored. Its own port being taken is still refused (the free-port check). CI-SUPPORT C-11: 8 port cases
+(incl. another session's `next start -p 3109`) + 2 negative controls.
 **Priority raised 2026-12-01 (owner):** it now blocks PARALLEL SESSIONS of this project (SPEED-RULES-1 worktrees): on
 2026-11-26 the LANDING-2 server checks were refused because another session's `next start -p 3109` (worktree
 cl-admin-mfa-ux-1) was running. **Scope of the fix: its own port + its own process tree only** — another worktree's or

@@ -18,6 +18,17 @@ function classifyCommand(cmdLine, root, port) {
   return null;
 }
 
+/** Pure: does a competing process aim at THIS port? (an explicit host:port / -p / --port, or a port-less `next start|dev`
+ *  on Next's default 3000). Ours (this repository) never blocks. */
+function blocksPort(cmdLine, root, port) {
+  const kind = classifyCommand(cmdLine, root, port);
+  if (!kind) return false;
+  const cmd = norm(cmdLine);
+  if (new RegExp(`(localhost|127\\.0\\.0\\.1):${port}\\b|\\s-p\\s+${port}\\b|--port[= ]${port}\\b`).test(cmd)) return true;
+  const explicitPort = /\s-p\s+\d+|--port[= ]\d+|(localhost|127\.0\.0\.1):\d+/.test(cmd);
+  return kind === 'next server' && !explicitPort && Number(port) === 3000;
+}
+
 /** Lists node processes (Windows: CIM; POSIX: ps) and classifies them. Detection unavailable → [] (free-port check still applies). */
 function foreignServerProcesses(root, port) {
   let rows = [];
@@ -35,8 +46,8 @@ function foreignServerProcesses(root, port) {
   }
   return rows
     .filter((r) => r.pid !== process.pid && r.pid !== process.ppid)
-    .map((r) => ({ pid: r.pid, kind: classifyCommand(r.cmd, root, port) }))
+    .map((r) => ({ pid: r.pid, kind: classifyCommand(r.cmd, root, port), blocks: blocksPort(r.cmd, root, port) }))
     .filter((r) => r.kind);
 }
 
-module.exports = { classifyCommand, foreignServerProcesses };
+module.exports = { classifyCommand, blocksPort, foreignServerProcesses };
