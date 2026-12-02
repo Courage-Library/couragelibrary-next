@@ -167,7 +167,61 @@ const devanagariOptional = localFont({
     },
   ],
 });
-const FONT_VARIABLES = [inter, interExt, poppins, poppins600, poppins300, poppinsExt, poppinsHi, devanagari, devanagariOptional].map((f) => f.variable).join(" ");
+// LANDING-2 L-8 (owner, 2026-12-02): the hero H1 re-wrapped when its Latin faces swapped in over the Linux fallback
+// (CI L8-DIAG, run 46870163416: "/" @ 390 CLS 0.237, "/hi" @ 390 0.158). The hero H1 ALONE uses these optional-display
+// twins of the SAME files (no extra bytes, never preloaded): ready at first paint → used; otherwise the H1 keeps its
+// fallback for that view and never swaps. Every other text keeps the swap faces above. Gates: R-4, C-07, LD-11, L-8b.
+const h1InterOptional = localFont({
+  src: "./fonts/inter-latin.woff2",
+  weight: "100 900",
+  display: "optional",
+  variable: "--font-h1-inter",
+  preload: false,
+  adjustFontFallback: false,
+  declarations: [
+    { prop: "font-family", value: "'CL H1 Inter'" },
+    {
+      prop: "unicode-range",
+      value:
+        "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD",
+    },
+  ],
+});
+const h1Poppins600Optional = localFont({
+  src: "./fonts/poppins-600-latin.woff2",
+  weight: "600",
+  display: "optional",
+  variable: "--font-h1-poppins-600",
+  preload: false,
+  adjustFontFallback: false,
+  declarations: [
+    { prop: "font-family", value: "'CL H1 Poppins'" },
+    {
+      prop: "unicode-range",
+      value:
+        "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD",
+    },
+  ],
+});
+const h1Poppins300Optional = localFont({
+  src: "./fonts/poppins-300-latin.woff2",
+  weight: "300",
+  display: "optional",
+  variable: "--font-h1-poppins-300",
+  preload: false,
+  adjustFontFallback: false,
+  declarations: [
+    { prop: "font-family", value: "'CL H1 Poppins'" },
+    {
+      prop: "unicode-range",
+      value:
+        "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD",
+    },
+  ],
+});
+const FONT_VARIABLES = [inter, interExt, poppins, poppins600, poppins300, poppinsExt, poppinsHi, devanagari, devanagariOptional, h1InterOptional, h1Poppins600Optional, h1Poppins300Optional]
+  .map((f) => f.variable)
+  .join(" ");
 
 export const metadata: Metadata = constructMetadata();
 

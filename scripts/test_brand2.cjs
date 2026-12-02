@@ -326,6 +326,12 @@ async function offline() {
     const twinCall = calls.find((c) => fam(c) === TWIN);
     assert(twinCall && /display: "optional"/.test(twinCall) && /preload: false/.test(twinCall), `the ${TWIN} twin: display optional, never preloaded`);
     delete byFam[TWIN];
+    // LANDING-2 L-8 (owner, 2026-12-02; re-pointed, rule kept): + exactly the hero-H1 optional twins (same Latin files)
+    assert(JSON.stringify((byFam['CL H1 Inter'] || []).sort()) === JSON.stringify(['inter-latin.woff2']) && JSON.stringify((byFam['CL H1 Poppins'] || []).sort()) === JSON.stringify(['poppins-300-latin.woff2', 'poppins-600-latin.woff2']), `the hero-H1 twins must be exactly the Inter / Poppins 300 / 600 Latin files (${JSON.stringify([byFam['CL H1 Inter'], byFam['CL H1 Poppins']])})`);
+    const h1Calls = calls.filter((c) => /^CL H1 /.test(fam(c) || ''));
+    assert(h1Calls.length === 3 && h1Calls.every((c) => /display: "optional"/.test(c) && /preload: false/.test(c)), 'the hero-H1 twins: display optional, never preloaded');
+    delete byFam['CL H1 Inter'];
+    delete byFam['CL H1 Poppins'];
     assert(JSON.stringify(Object.keys(byFam).sort()) === JSON.stringify(['CL Inter', 'CL Noto Sans Devanagari', 'CL Poppins']), `families ${Object.keys(byFam)}`);
     // LANDING-2 (owner, 2026-11-26; re-pointed, rule kept): + exactly ONE Poppins 300 file — Latin only, display swap,
     // never preloaded (the light half of the two-tone headings)
@@ -333,7 +339,7 @@ async function offline() {
     const lightCall = calls.find((c) => files(c).includes('poppins-300-latin.woff2'));
     assert(lightCall && /weight: "300"/.test(lightCall) && /display: "swap"/.test(lightCall) && /preload: false/.test(lightCall) && files(lightCall).length === 1, 'Poppins 300: one Latin file, display swap, never preloaded');
     assert(byFam['CL Inter'].join() === 'inter-latin.woff2,inter-latin-ext.woff2' && byFam['CL Noto Sans Devanagari'].join() === 'noto-sans-devanagari-devanagari.woff2', 'Inter / Noto files');
-    assert(calls.every((c) => (fam(c) === TWIN || /display: "swap"/.test(c)) && /prop: "unicode-range"/.test(c)), 'every face: swap (the twin: optional) + unicode-range');
+    assert(calls.every((c) => (fam(c) === TWIN || /^CL H1 /.test(fam(c) || '') || /display: "swap"/.test(c)) && /prop: "unicode-range"/.test(c)), 'every face: swap (the twins: optional) + unicode-range');
     for (const f of Object.values(byFam).flat()) assert(fs.existsSync(path.join(ROOT, 'app/fonts', f)), `missing app/fonts/${f}`);
     assert(fs.existsSync(path.join(ROOT, 'app/fonts/OFL.txt')), 'OFL licence next to the fonts');
     assert(/font-size: 100%/.test(css) && /body \{[^}]*line-height: 1\.6;/.test(css) && /:lang\(hi\) \{\s*line-height: 1\.7;/.test(css), 'base size / line-heights');

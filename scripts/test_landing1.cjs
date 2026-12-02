@@ -386,7 +386,7 @@ function checkLiveGreen3b(c, R, pageSrc, data, footerSrc = read('content/footer.
 // SAME Noto Sans Devanagari file at font-display OPTIONAL (no swap, so no H1 re-wrap; LANDING1-PAGES L-8 measured 0.087);
 // the root face stays display swap and never preloaded, so "/" downloads no Devanagari file (BRAND2 P-01)
 const ROOT_LAYOUT = read('app/layout.tsx');
-function checkHiFont(hi = HI_ROUTE, root = ROOT_LAYOUT) {
+function checkHiFont(hi = HI_ROUTE, root = ROOT_LAYOUT, lcssIn = null) {
   const block = (src, name) => { const i = src.indexOf(`const ${name} = localFont({`); assert(i >= 0, `localFont ${name} not found`); return src.slice(i, src.indexOf('\n});', i) + 4); };
   const opt = block(root, 'devanagariOptional');
   const sw = block(root, 'devanagari');
@@ -394,7 +394,18 @@ function checkHiFont(hi = HI_ROUTE, root = ROOT_LAYOUT) {
   const src = (b) => (b.match(/src: "([^"]+)"/) || [])[1];
   const range = (b) => (b.match(/prop: "unicode-range",\s*value: "([^"]+)"/) || [])[1];
   assert(src(opt) && src(opt) === src(sw) && range(opt) && range(opt) === range(sw), 'the twin must be the SAME file + unicode-range as the swap face');
-  assert(/devanagari, devanagariOptional\]\.map\(\(f\) => f\.variable\)/.test(root), 'root: the twin variable is not on <html>');
+  // LANDING-2 L-8 (re-pointed, rule kept): the list now also carries the hero-H1 twins and wraps before .map
+  assert(/devanagari, devanagariOptional(, h1InterOptional, h1Poppins600Optional, h1Poppins300Optional)?\]\s*\.map\(\(f\) => f\.variable\)/.test(root), 'root: the twin variable is not on <html>');
+  // LANDING-2 L-8: the hero H1 uses ONLY optional faces + a generic fallback (no swap face that could re-wrap it)
+  const lcss = lcssIn ?? read('app/(landing)/landing.css');
+  const ruleOf = (selector) => (lcss.match(new RegExp(`\\n${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`)) || [])[1] || '';
+  const fontsOf = (body) => ((body.match(/font(?:-family)?: [^;]*/) || [''])[0].match(/var\(--[a-z0-9-]+\)/g) || []);
+  const h1Rules = ['.lp-h1', '.lp-h1__strong', '.lp--hi .lp-h1', '.lp--hi .lp-h1__strong'];
+  for (const r of h1Rules) {
+    const vars = fontsOf(ruleOf(r));
+    const okVar = (v) => /^var\(--font-h1-/.test(v) || (r.startsWith('.lp--hi') && v === 'var(--font-devanagari)');
+    assert(vars.length > 0 && vars.every(okVar), `${r}: the hero H1 may use only the optional twins (got ${vars.join(', ') || 'none'})`);
+  }
   assert(/display: "swap",/.test(sw) && /preload: false,/.test(sw), 'root: the Devanagari face must stay swap and never preloaded (BRAND2 P-01: no Devanagari file on "/")');
   assert(/const HI_FONT: CSSProperties = \{ \["--font-devanagari" as string\]: "var\(--font-devanagari-optional\)" \};/.test(hi) && /<div style=\{HI_FONT\} data-hi-font="optional">/.test(hi), '/hi: the wrapper must map --font-devanagari to the optional twin');
   assert(!/next\/font|from "react-dom"|preload\(/.test(hi), '/hi: no font import / extra preload in the page (fonts load in the root layout only — DESIGN-RATCHET R-4)');
@@ -474,6 +485,8 @@ function checkHiFont(hi = HI_ROUTE, root = ROOT_LAYOUT) {
       ['the twin with another file', () => checkHiFont(HI_ROUTE, ROOT_LAYOUT.replace(/(const devanagariOptional = localFont\(\{\n  src: )"[^"]+"/, '$1"./fonts/poppins-700-devanagari.woff2"'))],
       ['the twin preloaded (a Devanagari file on "/")', () => checkHiFont(HI_ROUTE, ROOT_LAYOUT.replace(/(const devanagariOptional = localFont\(\{[\s\S]*?)preload: false,/, '$1preload: true,'))],
       ['a font loaded in the /hi page', () => checkHiFont('import localFont from "next/font/local";\n' + HI_ROUTE)],
+      ['a swap face back in the hero H1', () => checkHiFont(HI_ROUTE, ROOT_LAYOUT, mut(read('app/(landing)/landing.css'), 'var(--font-h1-poppins-300), var(--font-h1-inter), sans-serif;', 'var(--font-h1-poppins-300), var(--font-inter), sans-serif;'))],
+      ['the /hi H1 on the swap Inter', () => checkHiFont(HI_ROUTE, ROOT_LAYOUT, mut(read('app/(landing)/landing.css'), '.lp--hi .lp-h1 {\n  font-family: var(--font-devanagari), var(--font-h1-inter), sans-serif;', '.lp--hi .lp-h1 {\n  font-family: var(--font-devanagari), var(--font-inter), sans-serif;'))],
       ['token changed', () => checkTokens(mut(GLOBALS, '--color-cl-blue: #475bff;', '--color-cl-blue: #4050ff;'), CSS)],
       ['colour literal', () => checkTokens(GLOBALS, CSS + '\n.lp-x { color: #ff0000; }')],
       ['no reduced motion', () => checkTokens(GLOBALS, CSS.replace(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*$/, ''))],

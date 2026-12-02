@@ -14,6 +14,10 @@
  *   L-7 negative paths: "/?lang=zz" (an invalid value) → the English page, 200; JavaScript disabled → the content and
  *       links render (server-rendered), the FAQ <details> and the phone menu still open
  *   L-8 CLS < 0.1 on "/" and "/hi" (PerformanceObserver layout-shift, phone + desktop, load + scroll)
+ *   L-8b (owner, 2026-12-02) the font-swap stress: every font file delayed 3 s AND the metric fallbacks forced to a
+ *       non-Arial face (DejaVu Sans → Roboto → Verdana) at size-adjust 85 % (narrow) and 115 % (wide) — "/" and "/hi" at
+ *       390 and 1280: CLS ≤ 0.05. Proven discriminating: with the old swap fonts on the hero H1, "/" read 0.41 (390,
+ *       narrow) and 0.25 (1280, wide); with the optional hero twins ≤ 0.04
  *   L-9 data-driven categories: a live category is a link to /exams/<slug>; a category without live exams is NOT a link
  *       and shows "Coming soon" / "जल्द आ रहा है"; SSC (live today) is a link; chips only for live SSC exams
  *   L-10 accessibility basics: focusable controls ≥ 48 px tall at 390 / 360 px (BRAND2 P-03); reduced motion → no transition on the cards
@@ -277,6 +281,41 @@ const H1_HI = 'अपने कमज़ोर टॉपिक पहचान�
         chk(`L-8 CLS ${url} @ ${vw} px = ${cls.toFixed(4)} (< 0.1)`, cls < 0.1, cls.toFixed(4));
         if (cls >= 0.1) await l8Diag({ page: p, url, vw, cls, shifts });
         await c.close();
+      }
+    }
+
+    // L-8b font-swap stress (owner, 2026-12-02): fonts delayed 3 s + the metric fallbacks forced to a non-Arial face
+    const fallbackCss = (adj) => ['CL Inter Fallback', 'CL Poppins Fallback'].map((f) => `@font-face{font-family:'${f}';src:local('DejaVu Sans'),local('Roboto'),local('Verdana');size-adjust:${adj}%}`).join('');
+    for (const adj of [85, 115]) {
+      for (const [vw, vh] of [[390, 844], [1280, 900]]) {
+        for (const url of ['/', '/hi']) {
+          const c = await browser.newContext({ viewport: { width: vw, height: vh } });
+          const p = await c.newPage();
+          await p.route(/\.woff2(\?.*)?$/, async (route) => { await new Promise((r) => setTimeout(r, 3000)); await route.continue(); });
+          await p.addInitScript((css) => {
+            const add = () => { const s = document.createElement('style'); s.textContent = css; (document.head || document.documentElement).appendChild(s); };
+            if (document.documentElement) add(); else document.addEventListener('DOMContentLoaded', add);
+            window.__cls = 0;
+            window.__shifts = [];
+            const sel = (n) => (!n ? 'null' : n.nodeType !== 1 ? n.nodeName.toLowerCase() : `${n.tagName.toLowerCase()}${typeof n.className === 'string' && n.className.trim() ? '.' + n.className.trim().split(/\s+/).slice(0, 2).join('.') : ''}`);
+            const snip = (n) => (n && n.textContent ? n.textContent.replace(/\s+/g, ' ').trim().slice(0, 40) : '');
+            new PerformanceObserver((l) => {
+              for (const e of l.getEntries()) {
+                if (e.hadRecentInput) continue;
+                window.__cls += e.value;
+                window.__shifts.push({ value: e.value, t: Math.round(e.startTime), scrollY: Math.round(window.scrollY), sources: (e.sources || []).map((x) => ({ sel: sel(x.node), text: snip(x.node), before: [x.previousRect.x, x.previousRect.y, x.previousRect.width, x.previousRect.height].map(Math.round), after: [x.currentRect.x, x.currentRect.y, x.currentRect.width, x.currentRect.height].map(Math.round) })) });
+              }
+            }).observe({ type: 'layout-shift', buffered: true });
+          }, fallbackCss(adj));
+          await p.goto(BASE + url, { waitUntil: 'load', timeout: 60000 });
+          await p.waitForTimeout(4000);
+          await p.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); } });
+          await p.waitForTimeout(500);
+          const { cls, shifts } = await p.evaluate(() => ({ cls: window.__cls, shifts: window.__shifts }));
+          chk(`L-8b font-swap stress (fonts +3 s, fallback ${adj} %) CLS ${url} @ ${vw} px = ${cls.toFixed(4)} (≤ 0.05)`, cls <= 0.05, cls.toFixed(4));
+          if (cls > 0.05) await l8Diag({ page: p, url, vw, cls, shifts });
+          await c.close();
+        }
       }
     }
 

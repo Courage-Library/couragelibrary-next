@@ -209,7 +209,14 @@ test('R-4 fonts: exactly Inter + Poppins + Noto Sans Devanagari via next/font (s
   const fams = new Set(calls.map((c) => (c.match(/prop: "font-family", value: "'([^']+)'"/) || [])[1]));
   // LIVE-GREEN-1 3c (owner): ONE documented twin — 'CL Noto Sans Devanagari Optional' = the SAME Noto file at
   // font-display optional, never preloaded (the /hi landing maps --font-devanagari to it: no swap shift there)
-  assert(calls.length >= 3 && [...fams].sort().join() === 'CL Inter,CL Noto Sans Devanagari,CL Noto Sans Devanagari Optional,CL Poppins', `families: ${[...fams]}`);
+  // LANDING-2 L-8 (owner, 2026-12-02; re-pointed, rule kept): + EXACTLY the hero-H1 optional twins 'CL H1 Inter' (= the
+  // Inter Latin file) and 'CL H1 Poppins' (= the Poppins 300 / 600 Latin files) — same files, display optional, never preloaded
+  assert(calls.length >= 3 && [...fams].sort().join() === 'CL H1 Inter,CL H1 Poppins,CL Inter,CL Noto Sans Devanagari,CL Noto Sans Devanagari Optional,CL Poppins', `families: ${[...fams]}`);
+  const srcOf = (c) => (c.match(/src: "([^"]+)"/) || [])[1];
+  const h1Twins = calls.filter((c) => /value: "'CL H1 (Inter|Poppins)'"/.test(c));
+  const wantH1 = ['./fonts/inter-latin.woff2', './fonts/poppins-300-latin.woff2', './fonts/poppins-600-latin.woff2'];
+  assert(h1Twins.length === 3 && JSON.stringify(h1Twins.map(srcOf).sort()) === JSON.stringify(wantH1) && h1Twins.every((c) => /display: "optional"/.test(c) && /preload: false/.test(c)), 'the hero-H1 twins must be exactly the Inter / Poppins 300 / Poppins 600 Latin files at display optional, never preloaded');
+  assert(wantH1.every((f) => calls.some((c) => !/'CL H1 /.test(c) && srcOf(c) === f)), 'each hero-H1 twin must reuse a file the swap faces already ship (no new font file)');
   const twin = calls.find((c) => /value: "'CL Noto Sans Devanagari Optional'"/.test(c));
   const noto = calls.find((c) => /value: "'CL Noto Sans Devanagari'"/.test(c));
   assert(twin && noto && /display: "optional"/.test(twin) && /preload: false/.test(twin) && (twin.match(/src: "([^"]+)"/) || [])[1] === (noto.match(/src: "([^"]+)"/) || [])[1], 'the Devanagari twin must be the SAME file at display optional, never preloaded');

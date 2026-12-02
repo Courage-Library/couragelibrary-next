@@ -142,6 +142,17 @@ public client and LANDING-1 LD-8 / LANDING-2 drop the exception.
 - **Star card question count:** the per-exam practice-question count is not shown (D2 allows only the platform-wide
   count, shown in the numbers strip); lessons + full mocks are exam-scoped.
 
+## FLAKY-2026-12-02: ANON-SMOKE-LOCAL [GET] + LOGO-UX1-E2E red once in live dispatch 46870163416 (SPEED-RULES-1)
+
+**Status:** logged 2026-12-02 (owner). Both are non-security gates; both failed ONCE in dispatch 46870163416 (main 4006730,
+a test-only diagnostics commit that cannot touch them) and passed in the two dispatches before it (46818694697,
+46854014110). CI shows only the check id.
+- **ANON-SMOKE-LOCAL** (pages shard): failing check `[GET]` (one fail line of 50). Seen once before (LIVE-GREEN-1 3b,
+  "once; green since").
+- **LOGO-UX1-E2E** (db shard, `scripts/e2e/logo-ux1.cjs`): one fail line, check `[unnamed]` (7 lines passed).
+**Next (owner):** investigate LOGO-UX1-E2E if it fails again — first make its failing step print a named check / DIAG
+line so CI shows which step failed.
+
 ## UX2A-PRIVACY-HOOK: test_ux2a_landing.cjs cannot run locally under the privacy hook
 
 **Status:** logged 2026-12-02 (owner). The local privacy hook refuses any command that names a file holding the account's
