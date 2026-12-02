@@ -75,7 +75,7 @@ export async function signInWithGoogleAction(credential: unknown, next: unknown,
     const refusal = newGoogleAccountRefusal({ signup: await getSignupAvailability(), ageGate, ageConfirmed: ageOk });
     if (refusal) {
       await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
-      const removal = await removeRefusedGoogleAccount(user);
+      const removal = await removeRefusedGoogleAccount(user, refusal);
       // server log only: the fixed reason + what happened to the just-created account; never ids or e-mails
       console.error("[auth] google sign-in: new account refused", { reason: refusal, account: removal });
       return fail(refusal);

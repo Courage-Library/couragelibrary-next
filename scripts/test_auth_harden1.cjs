@@ -73,7 +73,7 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
   delete process.env.AUTH_CAPTCHA_ENABLED;
 
   const jar = new Map();
-  const spy = { signOut: 0, deleted: [], profiles: [], ageRecorded: 0, logs: [] };
+  const spy = { signOut: 0, deleted: [], audits: [], profiles: [], ageRecorded: 0, logs: [] };
   const world = { user: null, hasProfile: false, lookupError: false, settings: { disable_signup: false }, settingsFail: false };
   class RedirectSignal extends Error {
     constructor(url) {
@@ -112,8 +112,13 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
         },
       }),
       createAdminServerSupabaseClient: () => ({
-        from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => (world.lookupError ? { data: null, error: { message: 'x' } } : { data: world.hasProfile ? { id: world.user.id } : null, error: null }) }) }) }),
-        auth: { admin: { deleteUser: async (id) => (spy.deleted.push(id), { error: null }) } },
+        from: (t) => ({
+          select: () => ({ eq: () => ({ maybeSingle: async () => (world.lookupError ? { data: null, error: { message: 'x' } } : { data: world.hasProfile ? { id: world.user.id } : null, error: null }) }) }),
+          // IDENTITY-GUARD-G07: the guarded delete writes one audit row
+          insert: async (row) => (spy.audits.push({ t, row }), { error: null }),
+        }),
+        // IDENTITY-GUARD-G07: the guarded delete re-reads the account by id before deleting it
+        auth: { admin: { getUserById: async (id) => ({ data: { user: world.user && world.user.id === id ? world.user : null }, error: null }), deleteUser: async (id) => (spy.deleted.push(id), { error: null }) } },
       }),
     },
     '@/services/user-profile.service': { UserProfileService: { ensureProfile: async (u) => (spy.profiles.push(u), null) } },
@@ -144,6 +149,7 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
   const reset = (over = {}) => {
     spy.signOut = 0;
     spy.deleted.length = 0;
+    spy.audits.length = 0;
     spy.profiles.length = 0;
     spy.ageRecorded = 0;
     spy.logs.length = 0;
@@ -170,7 +176,7 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
     env({ signup: false, age: false });
     const r = await call(true);
     assert(r.result && r.result.code === 'signup-closed', JSON.stringify(r));
-    assert(spy.signOut === 1 && spy.deleted.length === 1 && spy.profiles.length === 0, JSON.stringify(spy));
+    assert(spy.signOut === 1 && spy.deleted.length === 1 && spy.audits.length === 1 && spy.audits[0].t === "admin_audit_logs" && spy.audits[0].row.target_id === spy.deleted[0] && spy.profiles.length === 0, JSON.stringify(spy));
     // the Supabase project switch alone closes it too
     reset({ settings: { disable_signup: true } });
     env({ signup: true, age: false });
@@ -301,7 +307,7 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
     if (!(iLookup < iRefusal && iRefusal < iReturn && iReturn < iProfile)) return 'wrong order (the profile must come after the check)';
     if (!/if \(isNew\) \{\n\s+const refusal/.test(body)) return 'the refusal must apply to new accounts';
     const block = body.slice(iRefusal, iReturn);
-    if (!/signOut\(/.test(block) || !/removeRefusedGoogleAccount\(user\)/.test(block)) return 'a refusal must sign out and remove';
+    if (!/signOut\(/.test(block) || !/removeRefusedGoogleAccount\(user, refusal\)/.test(block)) return 'a refusal must sign out and remove (with its fixed reason — IDENTITY-GUARD-G07 audit)';
     if (!/ageConfirmed: ageOk/.test(body) || !/const ageOk = ageConfirmed === true;/.test(body)) return 'only exactly true counts as 18+';
     return null;
   }

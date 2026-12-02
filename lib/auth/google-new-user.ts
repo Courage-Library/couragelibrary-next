@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
-import { isRemovableRefusedGoogleAccount } from "@/lib/auth/google-signin";
+import { deleteRefusedGoogleAccount, type RefusedDeleteOutcome } from "@/lib/auth/refused-google-delete";
 
 /**
  * AUTH-HARDEN-1 — server side of the Google new-account rules (service role, server only).
@@ -18,20 +18,12 @@ export async function isNewAccount(userId: string): Promise<boolean> {
   return !data;
 }
 
-type RefusedUser = { id: string; created_at?: string | null; identities?: { provider?: string | null }[] | null };
-
 /**
- * Removes the account Supabase created for a REFUSED new Google sign-in — only behind isRemovableRefusedGoogleAccount
- * (Google-only identities, created < 2 min ago, no profile; re-checked here). Returns what happened; never throws.
+ * Removes the account Supabase created for a REFUSED new Google sign-in. IDENTITY-GUARD-G07: only through THE guarded
+ * helper (lib/auth/refused-google-delete.ts) — it re-reads the account by id, refuses QA identities, re-checks Google-only
+ * + < 2 min + no profile, fails closed and writes one audit row. Only the id and the fixed refusal reason go in; the
+ * caller's user object is never trusted for the decision. Returns what happened; never throws.
  */
-export async function removeRefusedGoogleAccount(user: RefusedUser): Promise<"removed" | "kept" | "failed"> {
-  try {
-    const stillNew = await isNewAccount(user.id);
-    if (!isRemovableRefusedGoogleAccount(user, !stillNew)) return "kept";
-    const admin = createAdminServerSupabaseClient();
-    const { error } = await admin.auth.admin.deleteUser(user.id);
-    return error ? "failed" : "removed";
-  } catch {
-    return "failed";
-  }
+export async function removeRefusedGoogleAccount(user: { id: string }, reason: string): Promise<RefusedDeleteOutcome> {
+  return deleteRefusedGoogleAccount(user.id, reason);
 }

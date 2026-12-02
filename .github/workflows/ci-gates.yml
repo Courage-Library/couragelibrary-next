@@ -164,6 +164,7 @@ jobs:
           q LOCAL-ONLY-SELFTEST node scripts/test_no_local_only_tracked.cjs --self-test || fail=1
           q QA-SESSION-UNIT node scripts/test_qa_session.cjs || fail=1
           q QA-FLAGS-IDENTITY node scripts/test_qa_flags_identity.cjs || fail=1
+          q QA-IDENTITY-GUARD node scripts/test_qa_identity_guard.cjs || fail=1
           q ONBOARDING-F0 node scripts/test_onboarding_f0.cjs || fail=1
           q UXFIX1 node scripts/test_uxfix1.cjs || fail=1
           q F1-EXAM-PAGE node scripts/test_f1_exam_page.cjs || fail=1
