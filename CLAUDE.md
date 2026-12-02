@@ -12,7 +12,7 @@ live in the runbooks: `docs/ops/RELEASE_RUNBOOK.md` (push, CI, deploy) and `docs
   `node scripts/ci/run-offline-local.cjs`. Push only on `OFFLINE-LOCAL: N/N passed`.
 - **Changed database function → its live gates run locally first.** Find them with
   `grep -l "fn_name" scripts/live/*.cjs scripts/*.cjs` and run each one (`--pre` if the migration is not applied yet).
-- **Never push while a CI dispatch is queued:** a push cancels the pending dispatch.
+- Live runs queue automatically (live-queue job); never cancel a queued or running live run; leave the database alone during a live run.
 - **Time-cap flake:** a gate that hits its time cap (exit 124) with **0 FAIL lines** gets one automatic retry. A FAIL
   line, or a second timeout of the same gate, means stop and report.
 - **SPEED-RULES-1: live dispatch only when it matters.** A full `live: true` dispatch runs only when a release touches
