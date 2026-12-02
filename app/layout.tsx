@@ -177,7 +177,8 @@ const h1InterOptional = localFont({
   display: "optional",
   variable: "--font-h1-inter",
   preload: false,
-  adjustFontFallback: false,
+  // the SAME setting as the swap Inter face: next/font then emits the SAME file (a different setting = a second 47 KB copy)
+  adjustFontFallback: "Arial",
   declarations: [
     { prop: "font-family", value: "'CL H1 Inter'" },
     {
