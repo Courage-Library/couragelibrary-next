@@ -517,9 +517,13 @@ gated, so this is harmless. **Owner condition:** before payments go live (F9), a
 refuse a locked lesson's quick checks and completion (and so its coins) for a student without Pro. Gate: real-role
 negative controls. Source: architect audit of COURSE-UX-1 phase B, 2026-11-03.
 
-## FLAGS-LIVE-FLAKE-1: FLAGS-LIVE fails intermittently in CI (FL-1 / FL-2)
+## FLAGS-LIVE-FLAKE-1 — DONE 2026-12-01 (9b02c20, CLOSED by the owner): FLAGS-LIVE failed intermittently (FL-1 / FL-2)
 
-**Status:** logged by the owner, 2026-11-14 (SPEED-RULES-1: a flaky non-security gate does not block; fix separately).
+**Done:** FLAGS-LIVE signs in as its own permanent QA identity `qa-flags@courage-library.test` (own `user_profiles` row,
+never shared with the live-journeys payment gates); every failed FL-* prints a DIAG line with its SQLSTATE; local runs
+never sign in (FL-5 / FL-6 only when CI=true). Proof: live dispatch 46696404008 — FLAGS-LIVE 5/5 while it ran fully
+inside a PAY1-B4-LIVE window (the failing overlap before).
+**Was:** logged by the owner, 2026-11-14 (SPEED-RULES-1: a flaky non-security gate does not block; fix separately).
 Does not block a release.
 
 **Evidence:** FL-2 (profile) failed in scheduled run 43538726425 (main 3352fbd); FL-1 (Memory Lock) failed in live
@@ -553,9 +557,12 @@ first seconds of PAY1-B4. Not shown by CI: the error code (run-quiet prints only
 "separate QA user per CI job"), or (b) serialize: run FLAGS-LIVE in live-journeys after the PAY1 block; plus (c) every
 FL-* assert reports its error code (55P03 = lock).
 
-## RLS-P6D-LOCK: SEC-HOTFIX-4 RLS P-6d failed in the nightly 45748106913 (security gate — blocks)
+## RLS-P6D-LOCK — DONE 2026-12-01 (cd1077a): SEC-HOTFIX-4 RLS P-6d failed in the nightly 45748106913
 
-**Status:** logged 2026-11-26 (read-only finding; not fixed). P-6d runs `UPDATE user_profiles …` on another profile and
+**Done:** P-6d's leaky-policy negative control runs on a dedicated test table (`zz_p6d_profiles`: user_profiles' columns + the
+2 rows + its real read policies, created and dropped inside the rolled-back transaction) — no DDL on the live
+user_profiles; same strictness; a failure prints `DIAG P-6d step=… code=…`. Live dispatch 46680925279: RLS 12/12.
+**Was:** logged 2026-11-26 (read-only finding). P-6d runs `UPDATE user_profiles …` on another profile and
 then `CREATE POLICY … ON public.user_profiles` (negative control) inside one transaction (lock_timeout 3 s). CREATE POLICY
 needs an ACCESS EXCLUSIVE lock on the whole table, so it waits for every open transaction that touched `user_profiles` —
 and everything queues behind it. Tonight RLS (shard db, 03:23:45–03:26:48) overlapped USERNAME-1-LIVE (shard dbfree,
