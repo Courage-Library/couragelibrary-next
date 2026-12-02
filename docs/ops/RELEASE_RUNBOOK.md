@@ -49,6 +49,12 @@ The per-release checklists (`RELEASE_HOME_1.md`, …) add their own steps; these
    route budget that differs from CI) instead of ignoring it.
    **Why:** AUTH-UX-1 push run 45261736991 failed server-checks (AUTH1-2B1 P-02, BRAND2 P-04 / P-05 still pinned the
    old auth markup); the offline list cannot see these probes. The deploy gate held production, but a release was lost.
+5b. **Live page gates locally (owner rule, 2026-12-02):** Before asking to push a page/markup change, also run the live
+   page gates that can run locally (LANDING1-PAGES, axe/contrast probes, NAV/FOOTER pages) against a real-data local
+   build.
+   **Why:** LANDING-2 (a39ec33) re-pointed only the offline halves of its gates; the live dispatch 46818694697 then failed
+   UX2A-LIVE (L-10 still pinned v1 markup; L-13 a real axe contrast failure on the footer signature) and LANDING1-PAGES
+   (the language switch moved into the globe menu) — production already ran the page.
 6. ~~Check that no CI dispatch is queued, because a push cancels a pending dispatch.~~ **Retired by LIVE-QUEUE-1
    (2026-12-02):** push runs have their own concurrency group per commit and can no longer cancel a waiting dispatch or
    nightly (see "Live runs queue" below).

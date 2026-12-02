@@ -142,6 +142,14 @@ public client and LANDING-1 LD-8 / LANDING-2 drop the exception.
 - **Star card question count:** the per-exam practice-question count is not shown (D2 allows only the platform-wide
   count, shown in the numbers strip); lessons + full mocks are exam-scoped.
 
+## UX2A-PRIVACY-HOOK: test_ux2a_landing.cjs cannot run locally under the privacy hook
+
+**Status:** logged 2026-12-02 (owner). The local privacy hook refuses any command that names a file holding the account's
+e-mail address; `scripts/test_ux2a_landing.cjs` has the support address as a literal (L-9 JSON-LD check), so UX2A-LIVE
+could only be verified in CI (LANDING-2 fix). **Work:** move the address into one shared constant (the footer config's
+owner-approved public address) and have the gate import it, so the gate file names no address and can run locally;
+keep the check exactly as strict.
+
 ## LANDING-SAMPLES: dedicated public sample questions for "Try a question"
 
 **Status:** logged 2026-11-26 (owner). "Try a question" is HIDDEN this release (the module, the client island and the
