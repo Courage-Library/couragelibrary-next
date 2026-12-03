@@ -9,7 +9,7 @@ import { INTAKE_CONTRACT_VERSION, SOURCE_URL_RE, TIER_RE, validateIntakePayload,
 import { buildSyllabusIntakePrompt, type PreferredNames } from "@/lib/syllabus/intake-prompt";
 import { extractJson } from "@/lib/prompts/paste-extract";
 import { CheckButton, CheckProblems, CheckRegion, usePasteCheck } from "@/components/admin/studio/paste-check";
-import type { IntakeSessionView } from "@/lib/syllabus/intake-types";
+import { INTAKE_CLOSED_MESSAGE, INTAKE_NEW_CLOSED, SYLLABUS_MAP_HREF, type IntakeSessionView } from "@/lib/syllabus/intake-types";
 import { addIntakeCycleAction, createIntakeAction } from "@/app/(site)/admin/syllabus/intake/actions";
 
 /**
@@ -17,6 +17,8 @@ import { addIntakeCycleAction, createIntakeAction } from "@/app/(site)/admin/syl
  * stays collapsed) → 2 copy the prompt (the ACTIVE SYLLABUS template, rendered here) into an AI assistant → 3 paste its
  * JSON and check it (contract v3, or v2 for an older paste, in the browser) → create the intake (the server matches it to
  * the master tree; nothing changes until every item is decided on the review screen).
+ * SYLLABUS-V3-CLOSE (owner 2026-12-03): while INTAKE_NEW_CLOSED, the screen shows only a short notice with a link to
+ * Master & exam maps and the existing intakes (still open for review and import); the server refuses creation anyway.
  */
 
 interface Props {
@@ -105,6 +107,8 @@ export function IntakeWizard({ exams, cycles, sessions, template, preferredNames
         router.refresh();
       } else setMessage(r.error);
     });
+
+  if (INTAKE_NEW_CLOSED) return <ClosedIntakes sessions={sessions} loadError={loadError} />;
 
   const copy = async () => {
     try {
@@ -262,28 +266,69 @@ export function IntakeWizard({ exams, cycles, sessions, template, preferredNames
         </CheckRegion>
       </StudioPanel>
 
-      <StudioPanel aria-labelledby="recent">
-        <h2 id="recent" className="mb-3 text-[15px] font-bold text-fg">
-          Recent intakes
-        </h2>
-        {sessions.length === 0 ? (
-          <StudioEmpty title="No intakes yet" body="Create the first one above; it stays under review until every item is decided." />
-        ) : (
-          <ul className="divide-y divide-line">
-            {sessions.map((s) => (
-              <li key={s.id} className="flex flex-wrap items-center gap-3 py-2 text-[13px]">
-                <Link href={`/admin/syllabus/intake/${s.id}`} className="focus-ring min-h-10 flex-1 rounded-control py-2 font-semibold text-link">
-                  {s.examTitle}
-                  {s.cycleYear ? ` · ${s.cycleYear}` : ""}
-                  {s.tier ? ` · ${s.tier}` : ""}
-                </Link>
-                <span className="text-fg-secondary">{s.basedOn ? `based on ${s.basedOn}` : s.asOf ? `as of ${s.asOf}` : ""}</span>
-                <StatusChip status={s.status} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </StudioPanel>
+      <RecentIntakes sessions={sessions} />
+    </div>
+  );
+}
+
+/** the intakes already created: they stay open for review, import and discard */
+function RecentIntakes({ sessions }: { sessions: IntakeSessionView[] }) {
+  return (
+    <StudioPanel aria-labelledby="recent">
+      <h2 id="recent" className="mb-3 text-[15px] font-bold text-fg">
+        Recent intakes
+      </h2>
+      {sessions.length === 0 ? (
+        <StudioEmpty title="No intakes yet" body="New syllabi go through Master & exam maps." />
+      ) : (
+        <ul className="divide-y divide-line">
+          {sessions.map((s) => (
+            <li key={s.id} className="flex flex-wrap items-center gap-3 py-2 text-[13px]">
+              <Link href={`/admin/syllabus/intake/${s.id}`} className="focus-ring min-h-10 flex-1 rounded-control py-2 font-semibold text-link">
+                {s.examTitle}
+                {s.cycleYear ? ` · ${s.cycleYear}` : ""}
+                {s.tier ? ` · ${s.tier}` : ""}
+              </Link>
+              <span className="text-fg-secondary">{s.basedOn ? `based on ${s.basedOn}` : s.asOf ? `as of ${s.asOf}` : ""}</span>
+              <StatusChip status={s.status} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </StudioPanel>
+  );
+}
+
+/** SYLLABUS-V3-CLOSE: no new intake here — a short notice, the link to Master & exam maps, and the existing intakes */
+function ClosedIntakes({ sessions, loadError }: { sessions: IntakeSessionView[]; loadError: string | null }) {
+  return (
+    <div className="space-y-5" data-intake-closed="">
+      <StudioPageHeader
+        title="Syllabus intake"
+        description="Intakes already started stay open for review and import."
+        primary={
+          <Link href={SYLLABUS_MAP_HREF} className={studioPrimaryAction}>
+            Open Master &amp; exam maps
+          </Link>
+        }
+        actions={
+          <Link href="/admin/syllabus" className={studioQuietAction}>
+            All syllabi
+          </Link>
+        }
+      />
+      {loadError && (
+        <p role="alert" className="rounded-card border border-danger-200 bg-danger-50 px-4 py-3 text-[13px] font-semibold text-danger-800">
+          {loadError}
+        </p>
+      )}
+      <p className="rounded-card border border-warning-200 bg-warning-50 px-4 py-3 text-[13px] text-fg">
+        {INTAKE_CLOSED_MESSAGE}{" "}
+        <Link href={SYLLABUS_MAP_HREF} className="focus-ring rounded-control font-semibold text-link">
+          Go to Master &amp; exam maps
+        </Link>
+      </p>
+      <RecentIntakes sessions={sessions} />
     </div>
   );
 }

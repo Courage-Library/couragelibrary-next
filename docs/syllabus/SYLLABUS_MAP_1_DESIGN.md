@@ -259,7 +259,7 @@ Rules for every phase:
 3. **Hindi subject:** GD needs a Hindi master subject before B4. This is now its own phase, TAXONOMY-HINDI-1, between B3 and B4, with owner review.
 4. **Migration read-path:** if the switch shipped before the copy, lesson prompts would lose their MUST COVER lines. Mitigation: B3 copies first (verified in production), switches the reader second, and stops unless all 147 CGL lesson prompts are byte-identical. The fallback stays for one release.
 5. **Selection-stage details** (PET numbers by gender) are legal-sensitive facts from the notice. Mark them `uncertain` when unsure, and show the source and as-of date on the page.
-6. **The v3 contract stays for old sessions only.** New intakes of v3 should be refused in the UI after B2, so no two contracts are used for new work.
+6. **The v3 contract stays for old sessions only.** New intakes of v3 should be refused in the UI after B2, so no two contracts are used for new work. **Done 2026-12-03 (SYLLABUS-V3-CLOSE):** the server action and the service refuse a new v2 / v3 intake (`INTAKE_NEW_CLOSED`, `lib/syllabus/intake-types.ts`); `/admin/syllabus/intake` shows a notice + a link to `/admin/syllabus/map` and the existing intakes, which still review and import; no migration (gate SYLLABUS-V3-CLOSE).
 
 ## 4. Owner decisions (2026-11-12, all answered)
 

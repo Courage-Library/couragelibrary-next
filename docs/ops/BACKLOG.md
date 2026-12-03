@@ -125,6 +125,39 @@ the generator side. It surfaced 9 type errors (6 premium, 2 taxonomy, 1 exam-kno
 TYPES-REGEN (no runtime change). **Rule:** a future regeneration that changes more than the migration's own objects goes
 in a SEPARATE commit (format + type-only fixes), before the migration's commit — like TYPES-REGEN.
 
+## SYLLABUS-V3-ERRORS: one clear size error in the (closed) v3 intake validator
+
+**Status:** logged 2026-12-03 (owner, SYLLABUS-INTAKE-LIMIT Step 0). Not urgent: new v3 intakes are closed (SYLLABUS-V3-CLOSE).
+
+**Bug:** `lib/syllabus/intake-contract.ts:305–306` reports TOO_MANY_ITEMS on EVERY node after the 1,000th item (the
+"report once" test `items.length === INTAKE_MAX_ITEMS` stays true because nothing is pushed after the cap), until the
+100-error cap. Outline lines after the cap are dropped without an error (`:371`). Seven oversize outlines give seven
+separate "At most 30 entries".
+
+**Fix (code only; do NOT raise the cap — owner):**
+- a pre-pass counts nodes and outline lines; ONE `TOO_MANY_ITEMS` at `$` with the totals per level and the limit, naming
+  Master & exam maps for a full exam;
+- ONE grouped error for oversize outlines (each path + its line count);
+- no silent drop at `:371` (the same summary error covers it).
+
+**Tests:** 1,001 items → exactly one TOO_MANY_ITEMS at `$` with the totals; 2,900 items → still one, no per-node errors,
+no TOO_MANY_ERRORS; exactly 1,000 → passes; 7 oversize outlines → one grouped error naming all 7 paths; a line past the
+cap is reported, not dropped; mutation: restoring the old `=== INTAKE_MAX_ITEMS` test fails the gate.
+
+## ROW-LIMIT-SWEEP: reads that can exceed 1,000 rows without paging
+
+**Status:** logged 2026-12-03 (owner). The owner will report the project's API "Max rows" setting.
+
+**Why:** a Supabase API read returns at most "Max rows" rows (1,000 by default) and says nothing when it cuts. A read
+without `.range()` paging over a table that can grow past that shows a silently partial list.
+
+**Start with:** `services/syllabus/intake.service.ts:183` (all items of an intake) and the master-tree read on the same
+page (`canonical_taxonomy_nodes`, all active levels); the v3 create's master-tree + alias reads; then every admin and
+candidate read without `.range()` / `.limit()` over a table that can pass 1,000 rows.
+
+**Done when:** a list of each such read (file:line, table, today's row count, risk) and, per read, paging or a stated
+bound; a gate that fails on a new unpaged read of a listed table.
+
 ## ADMIN-LIST-COUNT-LABEL: the /admin/students list header says how many test accounts it includes
 
 **Status:** logged 2026-12-03 (owner, after closing ADMIN-QA-EXCLUDE). The cards show real accounts only, but the list

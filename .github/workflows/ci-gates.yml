@@ -235,6 +235,7 @@ jobs:
           q SYLLABUS-MAP-B1 node scripts/test_syllabus_map_b1.cjs || fail=1
           q BACKUP-RESILIENCE-1 node scripts/test_backup_resilience1.cjs || fail=1
           q SYLLABUS-MAP-B2 node scripts/test_syllabus_map_b2.cjs || fail=1
+          q SYLLABUS-V3-CLOSE node scripts/test_syllabus_v3_close.cjs || fail=1
           q EXAM-LOGO-1 node scripts/test_exam_logo1.cjs || fail=1
           q MIGRATION-RUNNER-SELFTEST node scripts/db/apply-migration.cjs --self-test || fail=1
           q ROLLBACK-CHAIN node scripts/db/rollback-chain.cjs --check || fail=1

@@ -23,6 +23,8 @@ import { extractJson } from "@/lib/prompts/paste-extract";
 import {
   INTAKE_BULK_ACTIONS,
   INTAKE_BULK_MAX,
+  INTAKE_CLOSED_MESSAGE,
+  INTAKE_NEW_CLOSED,
   INTAKE_DECISIONS,
   INTAKE_SOURCE_CHECKS,
   type IntakeBatchView,
@@ -78,6 +80,8 @@ export class SyllabusIntakeService {
   static async create(input: CreateIntakeInput): Promise<IntakeResult<{ sessionId: string; stats: IntakeStats; summary: Record<MatchStatus, number> }>> {
     const c = await ctx();
     if (!c) return fail("UNAUTHORIZED", "Unauthorized.");
+    // SYLLABUS-V3-CLOSE: no new v2 / v3 intake, whatever the caller (before any read or write)
+    if (INTAKE_NEW_CLOSED) return fail("CLOSED", INTAKE_CLOSED_MESSAGE);
     if (!isUuid(input.examId) || (input.cycleId !== null && !isUuid(input.cycleId))) return fail("VALIDATION", "Choose the exam and cycle again.");
     const [examRes, cycleRes] = await Promise.all([
       c.supabase.from("exams").select("id, slug").eq("id", input.examId).maybeSingle(),

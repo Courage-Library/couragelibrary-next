@@ -8,7 +8,7 @@ import { revalidatePath } from "next/cache";
 import { guardAdminAction, sanitizeActionResult } from "@/lib/auth/require-admin";
 import type { IntakeStats } from "@/lib/syllabus/intake-contract";
 import { SyllabusIntakeService, type IntakeResult } from "@/services/syllabus/intake.service";
-import { INTAKE_BULK_ACTIONS, INTAKE_DECISIONS, INTAKE_SOURCE_CHECKS, type IntakeBulkAction, type IntakeDecision, type IntakeSourceCheck } from "@/lib/syllabus/intake-types";
+import { INTAKE_BULK_ACTIONS, INTAKE_CLOSED_MESSAGE, INTAKE_DECISIONS, INTAKE_NEW_CLOSED, INTAKE_SOURCE_CHECKS, type IntakeBulkAction, type IntakeDecision, type IntakeSourceCheck } from "@/lib/syllabus/intake-types";
 import type { MatchStatus } from "@/lib/syllabus/tree-matcher";
 
 function done<T>(r: IntakeResult<T>, sessionId?: string): IntakeResult<T> {
@@ -24,6 +24,8 @@ export async function createIntakeAction(input: { examId: string; cycleId: strin
 > {
   const __auth = await guardAdminAction() /* CA-2: admin only */;
   if (!__auth.ok) return __auth;
+  // SYLLABUS-V3-CLOSE: refused on the server, not only hidden on the screen (the service refuses too)
+  if (INTAKE_NEW_CLOSED) return { success: false, code: "CLOSED", error: INTAKE_CLOSED_MESSAGE };
   return sanitizeActionResult("createIntakeAction", done(await SyllabusIntakeService.create(input)));
 }
 

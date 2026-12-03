@@ -13,6 +13,16 @@ export const INTAKE_BULK_ACTIONS = ["LINK_EXACT", "APPROVE_CHILDREN", "KEEP_OUTL
 export type IntakeBulkAction = (typeof INTAKE_BULK_ACTIONS)[number];
 export const INTAKE_BULK_MAX = 1000;
 
+/**
+ * SYLLABUS-V3-CLOSE (SYLLABUS_MAP_1_DESIGN Risk 6; owner 2026-12-03): no NEW SYLLABUS_INTAKE (v2 / v3) intakes. New exams
+ * go through Master & exam maps (MASTER_INTAKE / EXAM_MAP). The server action AND the service refuse creation; intakes
+ * already created still open, review, import and discard exactly as before. The database functions are unchanged.
+ */
+export const INTAKE_NEW_CLOSED = true;
+export const SYLLABUS_MAP_HREF = "/admin/syllabus/map";
+export const INTAKE_CLOSED_MESSAGE =
+  "New syllabus intakes are closed here. Use Master & exam maps: one master file per subject (outlines are not counted as items), then an exam map with the pattern and the selection process. Intakes already started stay open for review and import.";
+
 /** Step 6: the owner's check of the notification named in "based on". */
 export const INTAKE_SOURCE_CHECKS = ["VERIFIED", "UNVERIFIABLE"] as const;
 export type IntakeSourceCheck = (typeof INTAKE_SOURCE_CHECKS)[number];
