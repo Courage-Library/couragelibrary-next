@@ -38,6 +38,16 @@ import {
 } from '@/types/exam-knowledge';
 import type { AppSupabaseClient } from '@/lib/supabase/types';
 
+/**
+ * TYPES-REGEN (2026-12-03): narrows a stored structured_payload (Json) to the document spec with NO cast. Same rule the
+ * compile step always applied (`!payload || !payload.contentSections` → "invalid or missing"): true only for a non-null,
+ * non-array object whose contentSections is truthy. A JSON primitive or array never has contentSections, so every value
+ * that failed before fails now and every value that passed before passes now.
+ */
+function hasContentSections(v: unknown): v is ExamKnowledgeDocumentSpec {
+  return typeof v === 'object' && v !== null && !Array.isArray(v) && 'contentSections' in v && Boolean(v.contentSections);
+}
+
 export interface AdminExamKnowledgeKPIs {
   totalExams: number;
   activeExams: number;
@@ -832,8 +842,8 @@ export class AdminExamKnowledgeService {
       return { success: false, error: e.message };
     }
 
-    const rawPayload = ver.structured_payload as ExamKnowledgeDocumentSpec | null;
-    if (!rawPayload || !rawPayload.contentSections) {
+    const rawPayload = ver.structured_payload;
+    if (!hasContentSections(rawPayload)) {
       return { success: false, error: 'Version has invalid or missing structured payload.' };
     }
 

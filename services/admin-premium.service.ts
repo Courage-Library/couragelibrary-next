@@ -237,7 +237,7 @@ export class AdminPremiumService {
         config_domain: "GLOBAL",
         config_key: "GLOBAL_PREMIUM_STATUS",
         is_enabled: updatedConfig.is_premium_enabled,
-        config_value: updatedConfig as unknown as Json,
+        config_value: updatedConfig as unknown as NonNullable<Json>,
         updated_by: params.actorId || null,
         updated_at: new Date().toISOString(),
       }, { onConflict: "config_key" });
@@ -343,7 +343,7 @@ export class AdminPremiumService {
         config_domain: "EXAM",
         config_key: configKey,
         is_enabled: params.isEnabled,
-        config_value: newState as unknown as Json,
+        config_value: newState as unknown as NonNullable<Json>,
         updated_by: params.actorId || null,
         updated_at: new Date().toISOString(),
       }, { onConflict: "config_key" });
@@ -439,7 +439,7 @@ export class AdminPremiumService {
         config_domain: "TEST_TYPE",
         config_key: configKey,
         is_enabled: params.isEnabled,
-        config_value: newState as unknown as Json,
+        config_value: newState as unknown as NonNullable<Json>,
         updated_by: params.actorId || null,
         updated_at: new Date().toISOString(),
       }, { onConflict: "config_key" });
@@ -549,7 +549,7 @@ export class AdminPremiumService {
         config_domain: "GENERATOR_POLICY",
         config_key: "DEFAULT_GENERATOR_POLICY",
         is_enabled: true,
-        config_value: updatedPolicy as unknown as Json,
+        config_value: updatedPolicy as unknown as NonNullable<Json>,
         updated_by: params.actorId || null,
         updated_at: new Date().toISOString(),
       }, { onConflict: "config_key" });
@@ -690,7 +690,7 @@ export class AdminPremiumService {
       starts_at: now.toISOString(),
       expires_at: expiresAt.toISOString(),
       is_active: true,
-      custom_limits: (params.customLimits || {}) as unknown as Json,
+      custom_limits: (params.customLimits || {}) as unknown as NonNullable<Json>,
     };
 
     const { data: newEntitlement, error: insertErr } = await supabase
@@ -802,7 +802,7 @@ export class AdminPremiumService {
     const { error: updateErr } = await supabase
       .from("user_entitlements")
       .update({
-        custom_limits: params.customLimits as unknown as Json,
+        custom_limits: params.customLimits as unknown as NonNullable<Json>,
         updated_at: new Date().toISOString(),
       })
       .eq("id", params.entitlementId);

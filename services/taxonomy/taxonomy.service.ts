@@ -394,7 +394,7 @@ export class TaxonomyService {
     if (before === source) return fail('VALIDATION', source ? 'The topic is already linked to Current Affairs.' : 'The topic is not linked to Current Affairs.');
     if (source) meta.content_source = source;
     else delete meta.content_source;
-    const { error } = await ctx.supabase.from('canonical_taxonomy_nodes').update({ metadata: meta as Json }).eq('id', id);
+    const { error } = await ctx.supabase.from('canonical_taxonomy_nodes').update({ metadata: meta as NonNullable<Json> }).eq('id', id);
     if (error) {
       const m = mapTaxonomyDbError(error);
       return fail(m.code, m.error);
@@ -418,7 +418,7 @@ export class TaxonomyService {
     if (row.node_type !== 'TOPIC') return fail('VALIDATION', 'Only a topic can serve its lesson at the topic URL.');
     const before = isLessonAtTopic(row.metadata);
     if (before === on) return fail('VALIDATION', on ? 'The topic already serves its lesson at the topic URL.' : 'The topic does not serve its lesson at the topic URL.');
-    const { error } = await ctx.supabase.from('canonical_taxonomy_nodes').update({ metadata: withLessonAtTopic(row.metadata, on) as Json }).eq('id', id);
+    const { error } = await ctx.supabase.from('canonical_taxonomy_nodes').update({ metadata: withLessonAtTopic(row.metadata, on) as NonNullable<Json> }).eq('id', id);
     if (error) {
       const m = mapTaxonomyDbError(error);
       return fail(m.code, m.error);
