@@ -51,7 +51,7 @@ The per-release checklists (`RELEASE_HOME_1.md`, …) add their own steps; these
    old auth markup); the offline list cannot see these probes. The deploy gate held production, but a release was lost.
 5b. **Live page gates locally (owner rule, 2026-12-02):** Before asking to push a page/markup change, also run the live
    page gates that can run locally (LANDING1-PAGES, axe/contrast probes, NAV/FOOTER pages) against a real-data local
-   build.
+   build — except FOOTER-1 pages, which needs an `EXAM_UX_FIXTURE=1` build (its fixtures; its G-0 preflight stops otherwise).
    **Why:** LANDING-2 (a39ec33) re-pointed only the offline halves of its gates; the live dispatch 46818694697 then failed
    UX2A-LIVE (L-10 still pinned v1 markup; L-13 a real axe contrast failure on the footer signature) and LANDING1-PAGES
    (the language switch moved into the globe menu) — production already ran the page.

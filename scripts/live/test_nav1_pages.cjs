@@ -3,7 +3,11 @@
  * NAV-1 Stage A page checks — THE visitor header in a real browser, against a LOCAL production build only
  * (`next build && next start -p 3107`; anonymous, no sign-in, no database write).
  *   P-1 pages × widths (1280 / 1024 / 768 / 390 / 360): no horizontal overflow; exactly one visitor header and no other
- *       <header>; desktop links ≥ 900 px, phone bar (logo · start · menu) below; the language switch only on / and /hi
+ *       PAGE-LEVEL <header> (owner, 2026-12-03: a <header> inside main / article / section / aside / nav is a content
+ *       heading — e.g. AUTH-UX-1's sign-in card heading — not a page banner); desktop links ≥ 900 px, phone bar (logo ·
+ *       start · menu) below; the language switch only on / and /hi
+ *   P-1n negative control (/auth/login): an injected second page-level <header> is counted (FAILS P-1); the card
+ *       heading inside <main> is not
  *   P-2 every header link answers (no 404)
  *   P-3 Exams menu (≥ 900 px): click opens, outside click closes; keyboard: Enter / ArrowDown open and move, Esc closes and
  *       returns focus to the trigger; a live category is a link, "Coming soon" is not
@@ -61,7 +65,8 @@ const check = (name, ok, info) => {
         return {
           overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           visitorHeaders: hd.length,
-          otherHeaders: [...document.querySelectorAll('header')].filter((x) => !x.hasAttribute('data-visitor-header') && vis(x)).length,
+          // page-level banners only: a <header> inside sectioning content / main is a content heading (P-1, 2026-12-03)
+          otherHeaders: [...document.querySelectorAll('header')].filter((x) => !x.hasAttribute('data-visitor-header') && vis(x) && !x.parentElement.closest('main, article, section, aside, nav')).length,
           nav: vis(h && h.querySelector('.cl-vh__nav')),
           burger: vis(h && h.querySelector('.cl-vh__burger')),
           compact: vis(h && h.querySelector('.cl-vh__compact')),
@@ -102,6 +107,27 @@ const check = (name, ok, info) => {
         await page.evaluate(() => { window.__cls = 0; });
       }
     }
+    await ctx.close();
+  }
+
+  // P-1n negative control: the same page-level rule, on /auth/login, with a planted second banner
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+    const page = await ctx.newPage();
+    await page.goto(BASE + '/auth/login', { waitUntil: 'load', timeout: 90000 });
+    const r = await page.evaluate(() => {
+      const vis = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+      const count = () => [...document.querySelectorAll('header')].filter((x) => !x.hasAttribute('data-visitor-header') && vis(x) && !x.parentElement.closest('main, article, section, aside, nav')).length;
+      const card = document.querySelector('[data-auth-heading]');
+      const before = count();
+      const planted = document.createElement('header');
+      planted.textContent = 'planted banner';
+      document.body.prepend(planted);
+      const after = count();
+      planted.remove();
+      return { before, after, cardVisible: vis(card), cardInContent: !!(card && card.parentElement.closest('main, article, section, aside, nav')) };
+    });
+    check('P-1n negative control: a planted page-level <header> is counted (1); the sign-in card heading (inside content) is not', r.before === 0 && r.after === 1 && r.cardVisible && r.cardInContent, JSON.stringify(r));
     await ctx.close();
   }
 

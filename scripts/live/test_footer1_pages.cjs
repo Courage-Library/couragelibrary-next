@@ -9,7 +9,12 @@
  *       no emoji; phone link targets ≥ 44 px (48 px rows)
  *   G-2 band: on /exams, /about, /privacy; not on /, /hi, /auth/login; hidden on a cached page for a signed-in visitor
  *       (an auth-cookie NAME only — no session, no real account)
- *   G-3 language: the switch only in the / and /hi footers; Hindi footer copy on /hi; English on /exams
+ *   G-3 language: the switch only in the / and /hi footers; the footer v2 column headings, HARD-CODED here (owner,
+ *       2026-12-03 — never read from content/footer.ts, which would make the check tautological): EN Exams / Prepare /
+ *       Company / Legal, HI परीक्षाएँ / तैयारी / कंपनी / नियम — Hindi on /hi, English elsewhere; content/footer.ts must
+ *       still hold exactly these (static). Negative controls: a wrong-language heading set fails; a changed heading in
+ *       content/footer.ts fails
+ *   G-0 preflight: the fixture routes exist (an EXAM_UX_FIXTURE=1 build) — else stop with that message, not a timeout
  *   G-4 compliance: Privacy, Terms, Refund, Shipping, Contact linked on every public page; every footer link answers
  *   G-5 student: THE student line on the result fixture; at the end of the page it is fully visible ABOVE the bottom nav
  *       and the "Review N mistakes" bar (360×740, 390×844, 768×1024) and right of the sidebar on desktop; CLS < 0.1
@@ -40,6 +45,20 @@ const PAGES = [
   { url: '/auth/login', band: false, lang: 'en', switch: false },
 ];
 const COMPLIANCE = ['/privacy', '/terms', '/refund-policy', '/shipping-policy', '/contact'];
+// G-3: the approved footer v2 column headings (LANDING-2 footer v2; owner, 2026-12-03) — hard-coded on purpose
+const HEADINGS = { en: ['Exams', 'Prepare', 'Company', 'Legal'], hi: ['परीक्षाएँ', 'तैयारी', 'कंपनी', 'नियम'] };
+const headingsOk = (lang, got) => JSON.stringify(got) === JSON.stringify(HEADINGS[lang]);
+// the copy file must hold exactly these headings (exams / prepare / company / legal keys, both languages)
+function copyHeadingsProblems(src) {
+  const block = (name) => (src.match(new RegExp(`export const ${name}: FooterCopy = \\{([\\s\\S]*?)\\n\\};`)) || [])[1] || '';
+  const val = (b, k) => ((b.match(new RegExp(`\\n  ${k}: "([^"]*)",`)) || [])[1]);
+  const out = [];
+  for (const [name, lang] of [['FOOTER_EN', 'en'], ['FOOTER_HI', 'hi']]) {
+    const got = ['exams', 'prepare', 'company', 'legal'].map((k) => val(block(name), k));
+    if (!headingsOk(lang, got)) out.push(`${name}: ${got.join(' / ')} ≠ ${HEADINGS[lang].join(' / ')}`);
+  }
+  return out;
+}
 const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{2712}\u{2714}\u{2716}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/u;
 
 let fails = 0;
@@ -72,6 +91,32 @@ const check = (name, ok, info) => {
       await new Promise((r) => setTimeout(r, 250));
     });
 
+  // ---------------------------------------------------------------- G-0 preflight: the fixture build
+  {
+    const miss = [];
+    for (const u of ['/dev/result-fixture', '/dev/exam-fixture']) {
+      const r = await fetch(BASE + u, { redirect: 'manual', signal: AbortSignal.timeout(120000) }).catch(() => null);
+      if (!r || r.status !== 200) miss.push(`${u} ${r ? r.status : 'no answer'}`);
+    }
+    if (miss.length) {
+      console.log(`FAIL  G-0 preflight: this gate needs an EXAM_UX_FIXTURE=1 build (EXAM_UX_FIXTURE=1 npx next build && EXAM_UX_FIXTURE=1 npx next start) — ${miss.join(', ')}`);
+      await browser.close();
+      console.log('\nFOOTER-1 pages: stopped at the preflight (wrong build)');
+      process.exit(1);
+    }
+    check('G-0 preflight: the fixture routes exist (EXAM_UX_FIXTURE=1 build)', true);
+  }
+  // ---------------------------------------------------------------- G-3 (static) the copy file holds the approved headings
+  {
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'content', 'footer.ts'), 'utf8').replace(/\r\n/g, '\n');
+    const probs = copyHeadingsProblems(src);
+    check('G-3 content/footer.ts holds exactly the approved footer v2 headings (EN + HI)', probs.length === 0, probs.join(' | '));
+    const changed = copyHeadingsProblems(src.replace('  legal: "Legal",', '  legal: "Legal & help",'));
+    const wrongLang = headingsOk('en', HEADINGS.hi) || headingsOk('hi', HEADINGS.en);
+    const reordered = headingsOk('en', ['Prepare', 'Exams', 'Company', 'Legal']);
+    check('G-3 negative controls: a changed heading in content/footer.ts FAILS; a wrong-language or reordered heading set FAILS', changed.length === 1 && !wrongLang && !reordered, JSON.stringify({ changed, wrongLang, reordered }));
+  }
+
   // ---------------------------------------------------------------- G-1 … G-4 public pages
   for (const vp of VIEWPORTS) {
     const ctx = await newCtx(vp);
@@ -96,6 +141,7 @@ const check = (name, ok, info) => {
           sw: !!(pub && pub.querySelector('[data-lang-switch]')),
           lang: pub && pub.getAttribute('lang'),
           text: pub ? pub.innerText : '',
+          headings: pub ? [...pub.querySelectorAll('[data-footer-nav] .cl-ft__h')].map((h) => h.textContent.trim()) : [],
           hrefs: links.map((a) => a.getAttribute('href')),
           small: links.map((a) => ({ t: (a.getAttribute('aria-label') || a.textContent).trim().slice(0, 24), h: Math.round(a.getBoundingClientRect().height) })).filter((x) => x.h < 44),
           cls: window.__cls,
@@ -107,7 +153,7 @@ const check = (name, ok, info) => {
       check(`G-1 ${tag}: no horizontal scroll · CLS < 0.1 · no emoji`, r.overflow <= 0 && r.cls < 0.1 && !EMOJI.test(r.text), `overflow ${r.overflow} · CLS ${r.cls.toFixed(4)}`);
       if (phone) check(`G-1 ${tag}: footer link targets ≥ 44 px`, r.small.length === 0, r.small.slice(0, 4).map((x) => `${x.t} ${x.h}`).join('; '));
       check(`G-2 ${tag}: band ${p.band ? 'shown' : 'absent'}`, r.band === p.band && (!p.band || r.bandStart === 'signup' || r.bandStart === 'explore'), `${r.band} ${r.bandStart || ''}`);
-      check(`G-3 ${tag}: switch ${p.switch ? 'shown' : 'absent'} · ${p.lang} copy`, r.sw === p.switch && r.lang === p.lang && (p.lang === 'hi' ? /परीक्षाएँ/.test(r.text) && /मदद और नियम/.test(r.text) : /Help & legal/.test(r.text)), `${r.sw} · ${r.lang}`);
+      check(`G-3 ${tag}: switch ${p.switch ? 'shown' : 'absent'} · ${p.lang} headings ${HEADINGS[p.lang].join(' / ')}`, r.sw === p.switch && r.lang === p.lang && headingsOk(p.lang, r.headings), `${r.sw} · ${r.lang} · ${r.headings.join(' / ')}`);
       check(`G-4 ${tag}: the five compliance links`, COMPLIANCE.every((h) => r.hrefs.includes(h)), COMPLIANCE.filter((h) => !r.hrefs.includes(h)).join(', '));
       r.hrefs.forEach((h) => footerHrefs.add(h));
       if (SHOTS && ['/exams', '/hi'].includes(p.url) && (p.url === '/exams' || ['1366x768', '390x844'].includes(vp.name))) {

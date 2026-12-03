@@ -125,6 +125,12 @@ the generator side. It surfaced 9 type errors (6 premium, 2 taxonomy, 1 exam-kno
 TYPES-REGEN (no runtime change). **Rule:** a future regeneration that changes more than the migration's own objects goes
 in a SEPARATE commit (format + type-only fixes), before the migration's commit — like TYPES-REGEN.
 
+## ADMIN-LIST-COUNT-LABEL: the /admin/students list header says how many test accounts it includes
+
+**Status:** logged 2026-12-03 (owner, after closing ADMIN-QA-EXCLUDE). The cards show real accounts only, but the list
+header still reads "32 accounts" (the list pages every account, QA included). **Work:** "32 accounts (incl. 4 test)",
+the test number from `fn_admin_user_counts().auth_qa`. Ride along with the next admin change.
+
 ## SECDEF-RATCHET-SR6: every allow-list max = baseline + the documented rule-line changes, in ONE gate
 
 **Status:** logged 2026-12-03 (owner, separate phase). SECDEF-RATCHET-EXACT (SR-5 exact) now fails when a live count ≠
@@ -196,8 +202,13 @@ run if any; no hosts or secrets); closes it once production shows the sha. Docs-
 well). Negative controls: promoted HEAD → no issue; HEAD younger than 30 min → no issue; deploy-smoke red → the issue
 names the red run.
 
-## NAV-FOOTER-PAGES-STALE: the manual NAV-1 / FOOTER-1 page gates still check the pre-LANDING-2 header and footer
+## NAV-FOOTER-PAGES-STALE — DONE 2026-12-03: the manual NAV-1 / FOOTER-1 page gates checked the pre-LANDING-2 header and footer
 
+**Done 2026-12-03 (owner-approved Step 1):** FOOTER-1 G-3 checks the approved footer v2 headings, hard-coded (EN Exams /
+Prepare / Company / Legal, HI परीक्षाएँ / तैयारी / कंपनी / नियम), rendered AND in content/footer.ts, with negative
+controls; NAV-1 P-1 counts only page-level `<header>` banners (AUTH-UX-1's card heading inside `<main>` is content) +
+P-1n; FOOTER-1 G-0 preflight stops on a build without `EXAM_UX_FIXTURE=1` (the "30 s click timeout" below was that wrong
+build, not stale markup). Runbook 5b names the fixture build. Production links: all 19 header / footer links 200.
 **Status:** found 2026-12-02 (runbook step 5b run for the LANDING-2 L-8b fix). `scripts/live/test_nav1_pages.cjs` and
 `scripts/live/test_footer1_pages.cjs` are not in CI; they are run by hand against a local build. On the LANDING-2 build
 they fail on things the L-8b change cannot touch:
