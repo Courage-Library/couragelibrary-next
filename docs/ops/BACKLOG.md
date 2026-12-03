@@ -153,6 +153,18 @@ a test-only diagnostics commit that cannot touch them) and passed in the two dis
 **Next (owner):** investigate LOGO-UX1-E2E if it fails again — first make its failing step print a named check / DIAG
 line so CI shows which step failed.
 
+## DEPLOY-STALL-ALERT: a commit on main that is not promoted within 30 minutes must reach the owner
+
+**Status:** logged 2026-12-03 (owner). On 2026-12-02 the push of 1b84f0f built on Vercel and sat at "Waiting for checks
+to complete" from 17:13 UTC: Vercel never sent `vercel.deployment.ready`, so no `deploy-smoke` run existed, nothing went
+red and production silently stayed on eb545d8 (found by hand ~38 min later; fixed by a dashboard Redeploy).
+**Build:** a scheduled check (like NIGHTLY-ALERT-1) that, for main's HEAD older than 30 minutes, finds no promotion
+(`/api/health` version ≠ HEAD, anonymous) AND either no `deploy-smoke` run for that sha or a Vercel status stuck on
+"Waiting for checks" → opens / updates one GitHub issue assigned to the owner (sha, age, Vercel status, deploy-smoke
+run if any; no hosts or secrets); closes it once production shows the sha. Docs-only pushes count too (they promote as
+well). Negative controls: promoted HEAD → no issue; HEAD younger than 30 min → no issue; deploy-smoke red → the issue
+names the red run.
+
 ## NAV-FOOTER-PAGES-STALE: the manual NAV-1 / FOOTER-1 page gates still check the pre-LANDING-2 header and footer
 
 **Status:** found 2026-12-02 (runbook step 5b run for the LANDING-2 L-8b fix). `scripts/live/test_nav1_pages.cjs` and
