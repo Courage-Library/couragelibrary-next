@@ -79,3 +79,13 @@ export function toDirectoryUser(u: AuthUserLike, profile: ProfileLike | undefine
 export function pageCount(total: number, perPage: number = USERS_PER_PAGE): number {
   return Math.max(1, Math.ceil(Math.max(0, total) / perPage));
 }
+
+/** ADMIN-QA-EXCLUDE (152): the users-directory count cards — real accounts only (fn_admin_user_counts, QA domain excluded) */
+export interface AdminUserCounts {
+  /** auth accounts outside the QA domain */
+  authReal: number;
+  /** user_profiles rows whose account is outside the QA domain */
+  profilesReal: number;
+  /** QA-domain accounts left out of the cards */
+  qaExcluded: number;
+}

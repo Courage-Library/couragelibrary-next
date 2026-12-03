@@ -31,16 +31,17 @@
   "PAY-1 148 (owner GO 2026-11-18, cleanup after the B3 app is live): max total and B-service lowered by exactly 3 — migration 148 drops fn_authorize_and_start_test_attempt, fn_check_premium_access_and_quota and fn_create_dynamic_mock_instance_atomic (service_role only, no caller since B3)",
   "PAY-1 148 (same migration): max total lowered by exactly 2 — fn_get_due_flashcards and fn_create_custom_flashcard_deck dropped (class C, no client EXECUTE since 090, no caller); client_executable_callable / A / C unchanged",
   "PAY-1 B4 (migration 149, owner GO 2026-11-18, decisions R1–R4): fn_create_pro_order and fn_fulfil_pro_order replaced in place with one more argument (p_gateway_mode DEFAULT live) — same class B-service, service_role only, search_path \"\"; counts unchanged; the new lease helper fn_payment_job_lease is INVOKER (not listed)",
-  "PAY-1 B6 (migration 151, owner GO 2026-11-19, decisions F1–F8): fn_refund_pro_payment replaced in place with one more argument (p_gateway_mode DEFAULT live) — same class B-service, service_role only, search_path \"\"; counts unchanged; the new refund helpers fn_pro_refund_eligibility, fn_pro_refund_approve and the trigger fn_test_attempt_access_tier are INVOKER (not listed)"
+  "PAY-1 B6 (migration 151, owner GO 2026-11-19, decisions F1–F8): fn_refund_pro_payment replaced in place with one more argument (p_gateway_mode DEFAULT live) — same class B-service, service_role only, search_path \"\"; counts unchanged; the new refund helpers fn_pro_refund_eligibility, fn_pro_refund_approve and the trigger fn_test_attempt_access_tier are INVOKER (not listed)",
+  "ADMIN-QA-EXCLUDE (migration 152, owner decision (a), 2026-12-03): max total raised by exactly 1 and B-service by 1 for fn_admin_user_counts — a NEW reviewed service-role-only function (counts only; reads auth.users to exclude the QA domain); no client grant, client_executable_callable / A unchanged"
  ],
  "max": {
-  "total": 129,
+  "total": 130,
   "client_executable_callable": 62,
   "anon_or_public": 10,
   "A": 62,
   "C": 0,
   "B-trigger": 17,
-  "B-service": 37,
+  "B-service": 38,
   "B-internal": 1
  },
  "public_ok": [
@@ -963,6 +964,12 @@
    ],
    "search_path": "\"\"",
    "reason": "PAY-1 B3 (migration 147, owner GO 2026-11-15): the central access check (fn_access_allowed's rule) for a list of ≤ 500 keys in one call — course / lesson lists; returns tier + allowed per key only; STABLE, read-only (P-9 SECDEF_PUBLIC_OK)"
+  },
+  "fn_admin_user_counts()": {
+   "class": "B-service",
+   "client": [],
+   "search_path": "public, pg_temp",
+   "reason": "ADMIN-QA-EXCLUDE (152): admin user counts with the QA domain excluded; counts only; service_role only (admin users directory, server-only)"
   }
  }
 }

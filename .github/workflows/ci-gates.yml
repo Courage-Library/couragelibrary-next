@@ -170,6 +170,7 @@ jobs:
           q LOCAL-ONLY-SELFTEST node scripts/test_no_local_only_tracked.cjs --self-test || fail=1
           q QA-SESSION-UNIT node scripts/test_qa_session.cjs || fail=1
           q QA-FLAGS-IDENTITY node scripts/test_qa_flags_identity.cjs || fail=1
+          q ADMIN-QA-EXCLUDE node scripts/test_admin_qa_exclude.cjs || fail=1
           q QA-IDENTITY-GUARD node scripts/test_qa_identity_guard.cjs || fail=1
           q ONBOARDING-F0 node scripts/test_onboarding_f0.cjs || fail=1
           q UXFIX1 node scripts/test_uxfix1.cjs || fail=1
@@ -582,6 +583,7 @@ jobs:
             "$Q COURSE-UX-1-LIVE -- node scripts/live/test_course_ux1.cjs" \
             "$Q SYLLABUS-MAP-B1-LIVE -- node scripts/live/test_syllabus_map_b1.cjs" \
             "$Q SYLLABUS-MAP-B2-LIVE -- node scripts/live/test_syllabus_map_b2.cjs" \
+            "$Q ADMIN-QA-EXCLUDE-LIVE -- node scripts/live/test_admin_qa_exclude.cjs" \
             "$Q LOGO-UX1-E2E -- node scripts/e2e/logo-ux1.cjs"
       - name: Live gates — shard dbfree (DB gates outside the db shard's object group, row-disjoint; summary lines only)
         if: matrix.shard == 'dbfree'

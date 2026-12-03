@@ -52,7 +52,7 @@ export async function adminSearchAction(raw: string): Promise<AdminSearchRespons
 
   // Users — admin only (the /admin/users page is admin only): email via the service-role directory, then username
   if (groups.includes("Users")) {
-    const byEmail = q.includes("@") || q.length >= 3 ? await listDirectoryUsers({ page: 1, query: q.toLowerCase() }) : null;
+    const byEmail = q.includes("@") || q.length >= 3 ? await listDirectoryUsers({ page: 1, query: q.toLowerCase(), counts: false }) : null;
     const emails = new Set<string>();
     for (const u of (byEmail?.users ?? []).slice(0, PER_GROUP)) {
       emails.add(u.id);

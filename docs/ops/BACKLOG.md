@@ -111,6 +111,27 @@ profiles, completion %) count every account, the 4 permanent QA identities inclu
 `AdminService.getAdminOverview().totalUsers` counts every profile (not shown anywhere yet). **Work:** both exclude the
 QA domain (`isQaIdentity` / `QA_EMAIL_LIKE`, lib/qa/fixtures.ts) and the cards say "N test accounts excluded"; extend
 QA-FLAGS-IDENTITY QF-4 (or a sibling gate) so every admin user count must apply the exclusion.
+**Built 2026-12-03 (owner decisions a–c):** migration 152 `fn_admin_user_counts()` (SECURITY DEFINER, search_path
+`public, pg_temp`, service_role only, counts only, QF-3 SQL rule); the `/admin/students` cards show real counts + "N test
+accounts excluded" (null → "—", never unfiltered); `getAdminOverview().totalUsers` deleted. Gates: QF-7,
+ADMIN-QA-EXCLUDE (offline), ADMIN-QA-EXCLUDE-LIVE (db shard).
+
+## TYPES-GEN-DRIFT: the type generator's output changed under the pinned CLI 2.118.0
+
+**Status:** logged 2026-12-03 (owner). Regenerating `types/database.ts` after migration 152 (the only schema change: one
+function) also rewrote the format: `ComputedFields: never` on every table, `NonNullable<Json>` for NOT NULL json
+columns, generated columns `never` in Insert / Update. The CLI is still the pinned 2.118.0, so the change comes from
+the generator side. It surfaced 9 type errors (6 premium, 2 taxonomy, 1 exam-knowledge), fixed type-only in commit
+TYPES-REGEN (no runtime change). **Rule:** a future regeneration that changes more than the migration's own objects goes
+in a SEPARATE commit (format + type-only fixes), before the migration's commit — like TYPES-REGEN.
+
+## ADMIN-QA-EXCLUDE-2: exclude QA activity from admin activity counts
+
+**Status:** logged 2026-12-03 (owner decision (c)). Admin counts of QA ACTIVITY still include the QA identities:
+`test_attempts` (overview, competition intelligence, premium), `user_adaptive_profiles` (adaptive cold / warm),
+`live_test_registrations` (competition intelligence) and the premium "unique active candidates". Read-only check
+2026-12-03: 1 of 42 attempts and 0 entitlements belong to QA identities. **Work:** the same QA-domain rule (a
+service-role count function or a join on auth.users), extend QF-7 to these counts, negative controls.
 
 ## WITH-SERVER-PORT — DONE 2026-12-02 (with LIVE-QUEUE-1): with-server refused on ANY Next.js process on the machine
 

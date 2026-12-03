@@ -14,6 +14,10 @@
  *   QF-5 provisioning creates exactly one identity on request: ensure-qa-identities --only=<e-mail> refuses an unknown
  *        e-mail and skips every other identity; passwords are never printed
  *   QF-6 negative controls: each broken variant is caught
+ *   QF-7 ADMIN-QA-EXCLUDE (owner, 2026-12-03): every admin user count excludes the QA domain — no admin file counts
+ *        user_profiles or shows a listUsers total; the users directory's cards come ONLY from fn_admin_user_counts
+ *        (migration 152, the same SQL QA form as QF-3), null on error (never an unfiltered fallback), with the
+ *        "N test accounts excluded" line; getAdminOverview has no user count. Negative controls in QF-6.
  * Run: node scripts/test_qa_flags_identity.cjs
  */
 const fs = require('fs');
@@ -118,6 +122,42 @@ function checkNoPublicCount(extra = []) {
   return `${files.length} public files: no user count`;
 }
 
+// QF-7 (ADMIN-QA-EXCLUDE): admin-side files = the admin pages / API routes, lib/admin, services/admin*, components/admin
+const ADMIN_DIRS = ['app/(site)/admin', 'app/api/admin', 'lib/admin', 'components/admin'];
+const ADMIN_FILES = () => [...ADMIN_DIRS.flatMap((d) => walk(d)), ...fs.readdirSync(path.join(ROOT, 'services')).filter((f) => /^admin.*\.ts$/.test(f)).map((f) => `services/${f}`)].filter((f) => /\.tsx?$/.test(f));
+const DIR = 'lib/admin/users-directory.ts';
+const CARDS = 'components/admin/admin-users-manager.tsx';
+const OVERVIEW = 'services/admin.service.ts';
+const MIG152 = 'supabase/migrations/20261203000152_admin_qa_exclude_user_counts.sql';
+function checkAdminCounts(over = {}, extra = []) {
+  const files = ADMIN_FILES().map((f) => [f, over[f] ?? read(f)]).concat(extra);
+  const get = (f) => code(over[f] ?? read(f));
+  // 1. nobody on the admin side counts user_profiles directly
+  const profCount = files.filter(([, t]) => /from\(\s*["'`]user_profiles["'`]\s*\)\s*\.select\([^)]*count/.test(code(t))).map(([f]) => f);
+  assert(profCount.length === 0, `an admin file counts user_profiles without the QA exclusion: ${profCount.join(', ')}`);
+  // 2. a listUsers total is a LIST size (paging) only: just the one assignment in the directory, nowhere else
+  const totals = files.filter(([, t]) => /auth\.admin\.listUsers/.test(code(t)) && /\.total\b/.test(code(t))).map(([f]) => f);
+  assert(totals.every((f) => f === DIR), `a listUsers total read outside the directory paging: ${totals.filter((f) => f !== DIR).join(', ')}`);
+  const dir = get(DIR);
+  const dirTotals = dir.match(/[^\n]*\.total\b[^\n]*/g) || [];
+  assert(dirTotals.length === 1 && /^\s*total = typeof data\.total === "number" \? data\.total : pageUsers\.length;$/.test(dirTotals[0]), `the directory may use the listUsers total only as the list size (got: ${dirTotals.map((l) => l.trim()).join(' | ')})`);
+  // 3. the cards' numbers come only from fn_admin_user_counts; null on error
+  assert(/admin\.rpc\("fn_admin_user_counts"\)/.test(dir), 'the directory does not read fn_admin_user_counts');
+  assert(/if \(error\) \{\s*logRead\("fn_admin_user_counts", error\.code\);\s*return null;\s*\}/.test(dir), 'a count read error must give null (no fallback)');
+  assert(/return \{ authReal: row\.auth_real, profilesReal: row\.profiles_real, qaExcluded: row\.auth_qa \};/.test(dir), 'the cards must take auth_real / profiles_real / auth_qa');
+  assert(!/totalAuthUsers|totalProfiles/.test(dir), 'the directory still returns an unfiltered total');
+  const cards = get(CARDS);
+  assert(!/totalAuthUsers|totalProfiles/.test(cards) && !/\{total\}/.test(cards.split('<form')[0]), 'the cards still show an unfiltered number');
+  assert(/counts\.authReal/.test(cards) && /counts\.profilesReal/.test(cards) && /test \$\{counts\.qaExcluded === 1 \? "account" : "accounts"\} excluded/.test(cards), 'the cards must show the real counts and "N test accounts excluded"');
+  // 4. no user count in the overview
+  const ov = (get(OVERVIEW).match(/static async getAdminOverview\(\)[\s\S]*?\n  \}\n/) || [])[0];
+  assert(ov && !/totalUsers|user_profiles/.test(ov), 'getAdminOverview counts users again (or is missing)');
+  // 5. migration 152: the same SQL QA form as QF-3, on both counts
+  const mig = over[MIG152] ?? read(MIG152);
+  assert((mig.match(/lower\(u\.email\) LIKE '%@courage-library\.test'/g) || []).length === 2 && !/LIKE '%@(?!courage-library\.test')/.test(mig), "fn_admin_user_counts must use the QF-3 SQL form (lower(email) LIKE '%@courage-library.test') for auth AND profiles");
+  return `${files.length} admin files: no direct user count; cards from fn_admin_user_counts only; overview has none`;
+}
+
 function checkProvisioning(s = SRC) {
   const c = code(s.ensure);
   assert(/const ONLY = \(process\.argv\.find\(\(a\) => a\.startsWith\('--only='\)\)/.test(c) && /if \(ONLY && !IDENTITIES\.some\(\(i\) => i\.email === ONLY\)\) \{[\s\S]*?process\.exit\(1\);/.test(c), '--only must refuse an unknown e-mail');
@@ -134,7 +174,13 @@ function checkProvisioning(s = SRC) {
   await test('QF-3 qa-flags is counted as QA, never as a real user (isQaIdentity / QA_EMAIL_LIKE / SQL LIKE)', () => checkCountedAsQa());
   await test('QF-4 no public page counts users (D1)', () => checkNoPublicCount());
   await test('QF-5 provisioning: --only creates exactly one identity; nothing secret printed', () => checkProvisioning());
+  await test('QF-7 every admin user count excludes the QA domain (ADMIN-QA-EXCLUDE)', () => checkAdminCounts());
   await test('QF-6 negative controls: each broken variant is caught', async () => {
+    const amut = (f, a, b) => {
+      const t = read(f);
+      assert(t.includes(a), `mutation anchor missing: ${f}: ${a.slice(0, 60)}`);
+      return t.replace(a, b);
+    };
     const mut = (k, a, b) => {
       assert(SRC[k].includes(a), `mutation anchor missing: ${k}: ${a.slice(0, 60)}`);
       return { ...SRC, [k]: SRC[k].replace(a, b) };
@@ -150,6 +196,14 @@ function checkProvisioning(s = SRC) {
       ['--only does not refuse an unknown e-mail', () => checkProvisioning(mut('ensure', "if (ONLY && !IDENTITIES.some((i) => i.email === ONLY)) {", 'if (false) {'))],
       ['a generated password printed', () => checkProvisioning(mut('ensure', "    const appMetadata = id.role", "    console.log(`pw ${password}`);\n    const appMetadata = id.role"))],
       ['--only touches every identity', () => checkProvisioning(mut('ensure', '    if (ONLY && id.email !== ONLY) continue;\n', ''))],
+      ['QF-7: the overview counts profiles again', () => checkAdminCounts({ [OVERVIEW]: amut(OVERVIEW, '      sb.from("questions").select("*", { count: "exact", head: true }),', '      sb.from("user_profiles").select("*", { count: "exact", head: true }),\n      sb.from("questions").select("*", { count: "exact", head: true }),') })],
+      ['QF-7: totalUsers back in the overview', () => checkAdminCounts({ [OVERVIEW]: amut(OVERVIEW, '      totalQuestions:', '      totalUsers: 0,\n      totalQuestions:') })],
+      ['QF-7: another admin file shows a listUsers total', () => checkAdminCounts({}, [['lib/admin/x.ts', 'const { data } = await admin.auth.admin.listUsers(); const n = data.total;']])],
+      ['QF-7: the directory falls back to an unfiltered count', () => checkAdminCounts({ [DIR]: amut(DIR, '    logRead("fn_admin_user_counts", error.code);\n    return null;', '    logRead("fn_admin_user_counts", error.code);\n    const { count } = await admin.from("user_profiles").select("id", { count: "exact", head: true });\n    return { authReal: count ?? 0, profilesReal: count ?? 0, qaExcluded: 0 };') })],
+      ['QF-7: the cards take the QA-inclusive total', () => checkAdminCounts({ [DIR]: amut(DIR, 'authReal: row.auth_real,', 'authReal: row.auth_total,') })],
+      ['QF-7: the cards show the list total', () => checkAdminCounts({ [CARDS]: amut(CARDS, '{show(counts ? counts.authReal : null)}', '{total}') })],
+      ['QF-7: the excluded line removed', () => checkAdminCounts({ [CARDS]: amut(CARDS, 'excluded` :', '` :') })],
+      ['QF-7: the function uses another domain rule', () => checkAdminCounts({ [MIG152]: amut(MIG152, "LIKE '%@courage-library.test'))::integer AS qa\n        FROM public.user_profiles", "LIKE '%@example.test'))::integer AS qa\n        FROM public.user_profiles") })],
     ];
     const missed = [];
     for (const [name, fn] of cases) {

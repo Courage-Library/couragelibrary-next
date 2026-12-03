@@ -7,6 +7,7 @@ import {
   SCAN_PAGE_SIZE,
   toDirectoryUser,
   USERS_PER_PAGE,
+  type AdminUserCounts,
   type AuthUserLike,
   type DirectoryUser,
   type ProfileLike,
@@ -22,8 +23,11 @@ export interface DirectoryPage {
   users: DirectoryUser[];
   /** total auth users (all) — or the number of matches when searching */
   total: number;
-  totalAuthUsers: number;
-  totalProfiles: number;
+  /**
+   * ADMIN-QA-EXCLUDE (152): the count cards — REAL accounts only (the QA domain excluded by fn_admin_user_counts, the
+   * same rule as QF-3). null when the counts could not be read: the cards show "—", never an unfiltered number.
+   */
+  counts: AdminUserCounts | null;
   page: number;
   perPage: number;
   query: string;
@@ -35,17 +39,31 @@ export interface DirectoryPage {
 const logRead = (op: string, code: string | undefined) =>
   reportWriteFailure({ fn: "AdminUsersDirectory.listUsers", table: "auth.users", op: "select", code: code ?? null, ids: { op } });
 
-export async function listDirectoryUsers(opts: { page: number; query: string }): Promise<DirectoryPage> {
+/** ADMIN-QA-EXCLUDE (152): the real-account counts; null on any error (never a fallback to an unfiltered count) */
+async function readUserCounts(admin: ReturnType<typeof createAdminServerSupabaseClient>): Promise<AdminUserCounts | null> {
+  const { data, error } = await admin.rpc("fn_admin_user_counts");
+  if (error) {
+    logRead("fn_admin_user_counts", error.code);
+    return null;
+  }
+  const row = Array.isArray(data) ? data[0] : null;
+  if (!row || typeof row.auth_real !== "number" || typeof row.profiles_real !== "number" || typeof row.auth_qa !== "number") {
+    logRead("fn_admin_user_counts.shape", undefined);
+    return null;
+  }
+  return { authReal: row.auth_real, profilesReal: row.profiles_real, qaExcluded: row.auth_qa };
+}
+
+export async function listDirectoryUsers(opts: { page: number; query: string; counts?: boolean }): Promise<DirectoryPage> {
   const admin = createAdminServerSupabaseClient();
   const perPage = USERS_PER_PAGE;
-  const empty: DirectoryPage = { users: [], total: 0, totalAuthUsers: 0, totalProfiles: 0, page: opts.page, perPage, query: opts.query, truncated: false, loadError: true };
+  const empty: DirectoryPage = { users: [], total: 0, counts: null, page: opts.page, perPage, query: opts.query, truncated: false, loadError: true };
 
-  const { count: profileCount, error: countError } = await admin.from("user_profiles").select("id", { count: "exact", head: true });
-  if (countError) logRead("profiles.count", countError.code);
+  // the admin search (app/(site)/admin/search/actions.ts) lists matches only and skips the count read
+  const counts = opts.counts === false ? null : await readUserCounts(admin);
 
   let pageUsers: AuthUserLike[] = [];
   let total = 0;
-  let totalAuthUsers = 0;
   let truncated = false;
 
   if (!opts.query) {
@@ -55,7 +73,8 @@ export async function listDirectoryUsers(opts: { page: number; query: string }):
       return empty;
     }
     pageUsers = data.users as AuthUserLike[];
-    total = totalAuthUsers = typeof data.total === "number" ? data.total : pageUsers.length;
+    // the LIST pages through every account (QA ones included, an admin may need them); the cards use `counts`
+    total = typeof data.total === "number" ? data.total : pageUsers.length;
   } else {
     const matches: AuthUserLike[] = [];
     for (let p = 1; p <= MAX_SCAN_PAGES; p++) {
@@ -64,7 +83,6 @@ export async function listDirectoryUsers(opts: { page: number; query: string }):
         logRead("listUsers.scan", error.code);
         return empty;
       }
-      if (p === 1) totalAuthUsers = typeof data.total === "number" ? data.total : data.users.length;
       for (const u of data.users as AuthUserLike[]) if (emailMatches(u.email, opts.query)) matches.push(u);
       if (data.users.length < SCAN_PAGE_SIZE) break;
       if (p === MAX_SCAN_PAGES) truncated = true;
@@ -85,8 +103,7 @@ export async function listDirectoryUsers(opts: { page: number; query: string }):
   return {
     users: pageUsers.map((u) => toDirectoryUser(u, byId.get(u.id))),
     total,
-    totalAuthUsers,
-    totalProfiles: profileCount ?? 0,
+    counts,
     page: opts.page,
     perPage,
     query: opts.query,

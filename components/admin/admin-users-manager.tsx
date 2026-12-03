@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import type { DirectoryUser } from "@/lib/admin/users-directory-core";
+import type { AdminUserCounts, DirectoryUser } from "@/lib/admin/users-directory-core";
 import { pageCount } from "@/lib/admin/users-directory-core";
 import { Card } from "@/components/ui/legacy/card";
 import { Badge } from "@/components/ui/legacy/badge";
@@ -14,8 +14,8 @@ import { Users, Search, CheckCircle2, AlertTriangle, Mail } from "lucide-react";
 interface Props {
   users: DirectoryUser[];
   total: number;
-  totalAuthUsers: number;
-  totalProfiles: number;
+  /** ADMIN-QA-EXCLUDE (152): real accounts only (QA domain excluded); null → the cards show "—" */
+  counts: AdminUserCounts | null;
   page: number;
   perPage: number;
   query: string;
@@ -31,8 +31,9 @@ function href(page: number, query: string): string {
   return s ? `/admin/students?${s}` : "/admin/students";
 }
 
-export function AdminUsersManager({ users, total, totalAuthUsers, totalProfiles, page, perPage, query, truncated, loadError }: Props) {
-  const missingProfilesCount = Math.max(0, totalAuthUsers - totalProfiles);
+export function AdminUsersManager({ users, total, counts, page, perPage, query, truncated, loadError }: Props) {
+  const missingProfilesCount = counts ? Math.max(0, counts.authReal - counts.profilesReal) : null;
+  const show = (n: number | null) => (n === null ? "—" : String(n));
   const pages = pageCount(total, perPage);
   const from = total === 0 ? 0 : (page - 1) * perPage + 1;
   const to = Math.min(total, page * perPage);
@@ -53,25 +54,28 @@ export function AdminUsersManager({ users, total, totalAuthUsers, totalProfiles,
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <Card className="p-4 bg-white border-slate-200">
           <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider font-mono">Auth Users</span>
-          <p className="text-2xl font-black text-slate-900 mt-1">{totalAuthUsers}</p>
-          <span className="text-[10px] text-slate-600 font-medium">all accounts</span>
+          <p className="text-2xl font-black text-slate-900 mt-1">{show(counts ? counts.authReal : null)}</p>
+          <span className="text-[10px] text-slate-600 font-medium">real accounts</span>
         </Card>
         <Card className="p-4 bg-emerald-50/60 border-emerald-200">
           <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider font-mono">Synced Profiles</span>
-          <p className="text-2xl font-black text-emerald-900 mt-1">{totalProfiles}</p>
+          <p className="text-2xl font-black text-emerald-900 mt-1">{show(counts ? counts.profilesReal : null)}</p>
           <span className="text-[10px] text-emerald-700 font-medium">user_profiles table</span>
         </Card>
-        <Card className={`p-4 ${missingProfilesCount > 0 ? "bg-rose-50/60 border-rose-200" : "bg-slate-50 border-slate-200"}`}>
+        <Card className={`p-4 ${missingProfilesCount ? "bg-rose-50/60 border-rose-200" : "bg-slate-50 border-slate-200"}`}>
           <span className="text-[11px] font-bold uppercase tracking-wider font-mono text-slate-600">Missing Profiles</span>
-          <p className={`text-2xl font-black mt-1 ${missingProfilesCount > 0 ? "text-rose-900" : "text-slate-900"}`}>{missingProfilesCount}</p>
+          <p className={`text-2xl font-black mt-1 ${missingProfilesCount ? "text-rose-900" : "text-slate-900"}`}>{show(missingProfilesCount)}</p>
           <span className="text-[10px] text-slate-500 font-medium">accounts without a profile</span>
         </Card>
         <Card className="p-4 bg-blue-50/60 border-blue-200">
           <span className="text-[11px] font-bold text-blue-800 uppercase tracking-wider font-mono">Sync Health</span>
-          <p className="text-2xl font-black text-blue-900 mt-1">{totalAuthUsers > 0 ? Math.round((totalProfiles / totalAuthUsers) * 100) : 100}%</p>
+          <p className="text-2xl font-black text-blue-900 mt-1">{counts ? `${counts.authReal > 0 ? Math.round((counts.profilesReal / counts.authReal) * 100) : 100}%` : "—"}</p>
           <span className="text-[10px] text-blue-700 font-medium">profiles ÷ accounts</span>
         </Card>
       </div>
+      <p className="text-xs text-slate-600 font-medium -mt-3" data-testid="qa-excluded">
+        {counts ? `${counts.qaExcluded} test ${counts.qaExcluded === 1 ? "account" : "accounts"} excluded` : "Account counts unavailable — no unfiltered numbers are shown."}
+      </p>
 
       <form method="get" action="/admin/students" role="search" className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3 rounded-xl border border-slate-200 bg-white p-4">
         <div className="flex-1">

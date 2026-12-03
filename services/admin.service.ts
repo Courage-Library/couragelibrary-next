@@ -236,6 +236,8 @@ export class AdminService {
 
   /**
    * Admin Studio Overview KPIs
+   * ADMIN-QA-EXCLUDE (owner (b), 2026-12-03): no user count here (it was unused and counted the QA accounts); the one
+   * admin user count is the users directory's (fn_admin_user_counts, QA domain excluded).
    */
   static async getAdminOverview() {
     const supabase = await createServerSupabaseClient();
@@ -243,7 +245,6 @@ export class AdminService {
     const sb = supabase;
 
     const [
-      usersCount,
       questionsCount,
       attemptsCount,
       articlesCount,
@@ -256,7 +257,6 @@ export class AdminService {
       flagsCount,
       ordersCount,
     ] = await Promise.all([
-      sb.from("user_profiles").select("*", { count: "exact", head: true }),
       sb.from("questions").select("*", { count: "exact", head: true }),
       sb.from("test_attempts").select("*", { count: "exact", head: true }),
       // GAP2-2b: learning articles = learning_documents (legacy articles retired).
@@ -274,7 +274,6 @@ export class AdminService {
     ]);
 
     return {
-      totalUsers: usersCount.count || 0,
       totalQuestions: questionsCount.count || 0,
       totalAttempts: attemptsCount.count || 0,
       totalArticles: articlesCount.count || 0,

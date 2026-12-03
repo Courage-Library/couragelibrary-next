@@ -262,6 +262,10 @@
       "measured": 14,
       "cap": 210
     },
+    "ADMIN-QA-EXCLUDE-LIVE": {
+      "measured": 10,
+      "cap": 180
+    },
     "PAY1-B1-LIVE": {
       "measured": 2,
       "cap": 180
