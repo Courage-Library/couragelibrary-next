@@ -27,6 +27,11 @@
  *   M-9 unrelated data unchanged by create / decide-LINK / discard (master tree, aliases, syllabus versions / nodes /
  *       mappings, stages); --pre: across the apply too
  *   M-10 rollback 139 (in the transaction): every 139 object gone; the v3 intake functions still there
+ *   M-0 (B3, owner 2026-12-03; project DB only): the PRODUCTION master outlines are 147 rows / 512 lines (the B3 copy)
+ *       before AND after this run. Each sample block first CLEARS the master outlines at / under the sample's paths
+ *       (inside its rolled-back transaction) so the sample meets an empty master, as it was written for.
+ *   M-11 (B3, project DB only) the sample on the REAL master: the migrated CGL outlines give outline_conflict items and
+ *       the import is refused (P0001) even with every proposed node decided; the master outlines stay as they were
  * Run: node scripts/live/test_syllabus_map_b2.cjs --local=54329 [--pre]   |   node scripts/live/test_syllabus_map_b2.cjs [--pre]
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
@@ -54,6 +59,8 @@ const MM = require(path.join(ROOT, 'lib/syllabus/map-matcher.ts'));
 const { QA_RUN_SLUG_LIKE } = require(path.join(ROOT, 'lib/qa/fixtures.ts'));
 
 const PRE = process.argv.includes('--pre');
+/** SYLLABUS-MAP-1 B3 copy (2026-12-03): the production master outlines; update with any LATER approved outline import */
+const B3_OUTLINES = { rows: 147, lines: 512 };
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
 const FILE = '20261115000139_syllabus_map_b2.sql';
 const SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations', FILE), 'utf8');
@@ -161,12 +168,24 @@ function client() {
       union all select concat_ws(',', 'v', id, exam_id, status, version_number) from public.exam_syllabus_versions
       union all select concat_ws(',', 'o', node_id, items::text) from public.taxonomy_node_outlines
       union all select concat_ws(',', 's', id, status) from public.exam_selection_stages) x`;
+  // B3: the MASTER sample's paths (refs) — a block clears the master outlines at / under them, inside its rolled-back transaction
+  const SAMPLE_PATHS = [...new Set(MASTER.nodes.map((n) => n.ref).filter((x) => typeof x === 'string'))]; // the nodes the sample addresses (a proposed node is new)
+  const OUTLINE_TOTALS = `select count(*)::int rows, coalesce(sum(cardinality(items)), 0)::int lines, md5(coalesce(string_agg(node_id::text || ':' || items::text, '|' order by node_id), '')) h from public.taxonomy_node_outlines`;
+  const clearSampleOutlines = async () => {
+    const ids = await q(`select o.node_id from public.taxonomy_node_outlines o join public.canonical_taxonomy_nodes n on n.id = o.node_id
+                          where n.hierarchy_path = any($1) or exists (select 1 from unnest($1::text[]) p where n.hierarchy_path like p || '.%')`, [SAMPLE_PATHS]);
+    for (const r of ids) await svc(() => q(`select public.fn_taxonomy_outline_set($1, null, 'OWNER', null, $2)`, [r.node_id, ACTOR]));
+    return ids.length;
+  };
   const V3DEF = `select string_agg(p.proname || ':' || md5(pg_get_functiondef(p.oid)), ',' order by p.proname, md5(pg_get_functiondef(p.oid))) d from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = any($1)`;
 
   try {
     const led = await one(`select count(*)::int n from public.schema_migration_ledger where filename = $1 and status = 'APPLIED'`, [FILE]);
     if (PRE && led.n) throw new Error('--pre refused: 139 is already APPLIED');
     if (!PRE && !led.n) throw new Error('139 is not applied (use --pre)');
+    const PROD = !LOCAL && !PRE;
+    const totalsBefore = await one(OUTLINE_TOTALS);
+    if (PROD) chk(`M-0a production master outlines before the run: ${totalsBefore.rows} rows / ${totalsBefore.lines} lines (B3 copy: ${B3_OUTLINES.rows} / ${B3_OUTLINES.lines})`, totalsBefore.rows === B3_OUTLINES.rows && totalsBefore.lines === B3_OUTLINES.lines, JSON.stringify(totalsBefore));
     const apply = async () => {
       if (PRE) await c.query(SQL);
     };
@@ -191,6 +210,7 @@ function client() {
     // M-2 + M-3 MASTER sample ------------------------------------------------------------------------------
     await withLiveTransaction(c, async () => {
       await apply();
+      await clearSampleOutlines(); // B3: the sample meets an empty master (rolled back with the block)
       const before = (await one(HASH)).h;
       const r1 = await create(MASTER);
       const its = await items(r1.session_id);
@@ -229,6 +249,7 @@ function client() {
     // M-4 outline conflict ---------------------------------------------------------------------------
     await withLiveTransaction(c, async () => {
       await apply();
+      await clearSampleOutlines(); // B3: the sample meets an empty master (rolled back with the block)
       const sw = await nodeId('english-comprehension.synonyms.similar-word-meaning');
       await svc(() => q(`select public.fn_taxonomy_outline_set($1, $2::text[], 'OWNER', null, $3)`, [sw, ['Existing line one', 'Existing line two'], ACTOR]));
       const file = { ...clone(MASTER), nodes: [MASTER.nodes[1]] };
@@ -251,6 +272,7 @@ function client() {
     // M-5 + M-6 + M-7 EXAM sample ------------------------------------------------------------------------
     await withLiveTransaction(c, async () => {
       await apply();
+      await clearSampleOutlines(); // B3: the sample meets an empty master (rolled back with the block)
       const nodesBefore = (await one(`select count(*)::int n from public.canonical_taxonomy_nodes`)).n;
       const r = await create(EXAM);
       const its = await items(r.session_id);
@@ -292,6 +314,7 @@ function client() {
     // M-6 alias + forged claims ----------------------------------------------------------------------------
     await withLiveTransaction(c, async () => {
       await apply();
+      await clearSampleOutlines(); // B3: the sample meets an empty master (rolled back with the block)
       const al = await one(`select a.alias, n.hierarchy_path from public.taxonomy_node_aliases a join public.canonical_taxonomy_nodes n on n.id = a.node_id
                              where n.node_type in ('TOPIC', 'SUBTOPIC') and n.is_active and not n.is_internal and a.language = 'en' order by a.alias limit 1`);
       const small = (entries) => ({ ...clone(EXAM), based_on: `M-6 ${entries.length} ${Math.random()}`, papers: [{ name: 'Paper', questions: 10, marks: 20, sections: [{ name: 'S', questions: 10, marks: 20, map: entries }] }], selection_process: undefined });
@@ -313,6 +336,7 @@ function client() {
     // M-8 guards + M-9 -----------------------------------------------------------------------------------
     await withLiveTransaction(c, async () => {
       await apply();
+      await clearSampleOutlines(); // B3: the sample meets an empty master (rolled back with the block)
       const r = await create(MASTER);
       const top = await item(r.session_id, 'n3');
       await decide(top.id, 'APPROVE_NEW', null);
@@ -343,6 +367,19 @@ function client() {
     });
 
     // M-10 rollback -------------------------------------------------------------------------------------
+    // M-11 (B3) the sample on the REAL master (no clearing): the migrated outlines conflict; the import is refused
+    if (PROD) await withLiveTransaction(c, async () => {
+      const master0 = await one(OUTLINE_TOTALS);
+      const r = await create(MASTER);
+      const its = await items(r.session_id);
+      const conflicts = its.filter((i) => i.outline_conflict);
+      for (const k of ['n3', 'n3.s0', 'n3.s1']) await decide((await item(r.session_id, k)).id, 'APPROVE_NEW', null);
+      const code = await importCode(r.session_id);
+      const master1 = await one(OUTLINE_TOTALS);
+      chk(`M-11 the sample on the real master: ${conflicts.length} outline_conflict item(s) against the migrated outlines; import refused (P0001) with every proposed node decided; the master outlines unchanged`,
+        conflicts.length > 0 && code === 'P0001' && master0.h === master1.h, JSON.stringify({ conflicts: conflicts.map((i) => i.item_key), code, same: master0.h === master1.h }));
+    });
+
     await withLiveTransaction(c, async () => {
       await apply();
       await c.query(RB);
@@ -351,6 +388,11 @@ function client() {
                                      (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = any($2))::int v3`, [FNS, V3]);
       chk('M-10 rollback 139: every 139 object gone; the v3 intake functions still there', left.fns === 0 && left.gone && left.v3 >= V3.length, JSON.stringify(left));
     });
+    // M-0b (B3): every block rolled back — the production master outlines are exactly as before (same rows, same lines)
+    if (PROD) {
+      const totalsAfter = await one(OUTLINE_TOTALS);
+      chk(`M-0b production master outlines after the run: ${totalsAfter.rows} rows / ${totalsAfter.lines} lines (unchanged)`, totalsAfter.rows === B3_OUTLINES.rows && totalsAfter.lines === B3_OUTLINES.lines && totalsAfter.h === totalsBefore.h, JSON.stringify({ rows: totalsAfter.rows, lines: totalsAfter.lines }));
+    }
   } catch (e) {
     ok = false;
     console.log(`FAIL — ${String(e && e.message ? e.message : e).slice(0, 500)}`);

@@ -19,6 +19,9 @@
  *       an anon INSERT (42501); discard → audited; discard of nothing → 0, no audit row
  *   D-6 unrelated data unchanged: hashes of the master tree, aliases, syllabus nodes (original columns), mappings and
  *       versions — before = after (with --pre: across the apply too)
+ *   D-0 (B3, owner 2026-12-03; project DB only): the PRODUCTION master outlines are 147 rows / 512 lines (the B3 copy)
+ *       before AND after this run; the topic fixture has no master outline, and the two subtopic fixtures' outlines are
+ *       cleared at the start of the D-2 block (inside its rolled-back transaction; every active subtopic has one since B3)
  *   D-7 rollback 138 (in the transaction): first the later rollbacks its ROLLBACK-CHAIN header names (139), then 138:
  *       every 138 object gone; exam_syllabus_nodes has its original columns
  * Run: node scripts/live/test_syllabus_map_b1.cjs --local=54329 --pre      (local)
@@ -33,6 +36,8 @@ const { pgClient } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
 
 const PRE = process.argv.includes('--pre');
+/** SYLLABUS-MAP-1 B3 copy (2026-12-03): the production master outlines; update with any LATER approved outline import */
+const B3_OUTLINES = { rows: 147, lines: 512 };
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
 const FILE = '20261114000138_syllabus_map_b1.sql';
 const SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations', FILE), 'utf8');
@@ -88,6 +93,13 @@ function client() {
     const [led] = await q(`select count(*)::int n from public.schema_migration_ledger where filename = $1 and status = 'APPLIED'`, [FILE]);
     if (PRE && led.n) throw new Error('--pre refused: 138 is already APPLIED');
     if (!PRE && !led.n) throw new Error('138 is not applied (use --pre)');
+    // D-0a (B3): the production master outlines before the run (project DB only; --local / --pre have no B3 rows)
+    const PROD = !LOCAL && !PRE;
+    const outlineTotals = async () => (await q(`select count(*)::int rows, coalesce(sum(cardinality(items)), 0)::int lines from public.taxonomy_node_outlines`))[0];
+    const totalsBefore = PROD ? await outlineTotals() : null;
+    if (PROD) chk(`D-0a production master outlines before the run: ${totalsBefore.rows} rows / ${totalsBefore.lines} lines (B3 copy: ${B3_OUTLINES.rows} / ${B3_OUTLINES.lines})`, totalsBefore.rows === B3_OUTLINES.rows && totalsBefore.lines === B3_OUTLINES.lines, JSON.stringify(totalsBefore));
+    // B3 (2026-12-03): outline fixtures are nodes WITHOUT a master outline (the 147 migrated CGL subtopics have one)
+    const NO_OUTLINE = PRE ? '' : ' and not exists (select 1 from public.taxonomy_node_outlines o where o.node_id = canonical_taxonomy_nodes.id)';
     const apply = async () => {
       if (PRE) await c.query(SQL);
     };
@@ -99,8 +111,8 @@ function client() {
         union all select concat_ws(',', 'v', id, exam_id, status, version_number) from public.exam_syllabus_versions) x`;
 
     // fixtures (read only)
-    const [topic] = await q(`select id from public.canonical_taxonomy_nodes where node_type = 'TOPIC' and is_active and not is_internal order by hierarchy_path limit 1`);
-    const [subtopic, subtopic2] = await q(`select id from public.canonical_taxonomy_nodes where node_type = 'SUBTOPIC' and is_active and not is_internal order by hierarchy_path limit 2`);
+    const [topic] = await q(`select id from public.canonical_taxonomy_nodes where node_type = 'TOPIC' and is_active and not is_internal${NO_OUTLINE} order by hierarchy_path limit 1`);
+    const [subtopic, subtopic2] = await q(`select id from public.canonical_taxonomy_nodes where node_type = 'SUBTOPIC' and is_active and not is_internal order by hierarchy_path limit 2`); // B3: every active subtopic has a master outline now — the D-2 block clears these two first
     const [subject] = await q(`select id from public.canonical_taxonomy_nodes where node_type = 'SUBJECT' and is_active limit 1`);
     const [internal] = await q(`select id from public.canonical_taxonomy_nodes where node_type = 'TOPIC' and is_internal limit 1`);
     const [gd] = await q(`select id from public.exams where slug = 'ssc-gd-constable'`);
@@ -133,6 +145,9 @@ function client() {
     // D-2 + D-3 outlines ----------------------------------------------------------------------------------
     await withLiveTransaction(c, async () => {
       await apply();
+      // B3: the two subtopic fixtures start WITHOUT a master outline — cleared inside this rolled-back transaction, under a
+      // separate actor so the D-2 audit counts (by ACTOR) are not affected
+      if (!PRE) for (const n of [subtopic, subtopic2]) await as('service_role', () => q(`select public.fn_taxonomy_outline_set($1, null, 'OWNER', null, 'b1-fixture-reset@courage-library.test')`, [n.id]));
       const set = (id, items) => q(`select public.fn_taxonomy_outline_set($1, $2::text[], 'OWNER', null, $3) r`, [id, items, ACTOR]).then((r) => r[0].r);
       const r1 = await as('service_role', () => set(subtopic.id, ['Direct antonyms', 'Prefix antonyms']));
       const a1 = await audits('TAXONOMY_OUTLINE_SET');
@@ -238,6 +253,11 @@ function client() {
       const after = await cols();
       chk('D-7 rollback 138: every 138 object gone; exam_syllabus_nodes back to its original columns', left.fns === 0 && left.tables_gone && !after.split(',').includes('choice_group') && (!PRE || before === after), JSON.stringify({ left, before, after }));
     });
+    // D-0b (B3): every block rolled back — the production master outlines are exactly as before
+    if (PROD) {
+      const totalsAfter = await outlineTotals();
+      chk(`D-0b production master outlines after the run: ${totalsAfter.rows} rows / ${totalsAfter.lines} lines (unchanged)`, totalsAfter.rows === B3_OUTLINES.rows && totalsAfter.lines === B3_OUTLINES.lines && JSON.stringify(totalsAfter) === JSON.stringify(totalsBefore), JSON.stringify(totalsAfter));
+    }
   } catch (e) {
     ok = false;
     console.log(`FAIL — ${String(e && e.message ? e.message : e).slice(0, 400)}`);
