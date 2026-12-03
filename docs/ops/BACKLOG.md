@@ -125,6 +125,16 @@ the generator side. It surfaced 9 type errors (6 premium, 2 taxonomy, 1 exam-kno
 TYPES-REGEN (no runtime change). **Rule:** a future regeneration that changes more than the migration's own objects goes
 in a SEPARATE commit (format + type-only fixes), before the migration's commit — like TYPES-REGEN.
 
+## SECDEF-RATCHET-SR6: every allow-list max = baseline + the documented rule-line changes, in ONE gate
+
+**Status:** logged 2026-12-03 (owner, separate phase). SECDEF-RATCHET-EXACT (SR-5 exact) now fails when a live count ≠
+its max, but an undocumented raise that comes WITH a new function (count and max both +1, no rule line) still passes
+SR-5; today only the older phase gates (C-05, O-09, P1-03, M-3) recompute max from the rule lines, each for its own
+categories. **Build:** SR-6 in the ratchet — for EVERY category, max = a recorded baseline + the sum of the documented
+"raised / lowered by exactly N" rule lines (one parser, the phrasings the old gates use), with negative controls (an
+undocumented +1 with a new function → FAIL; a rule line without the max change → FAIL); then the old per-phase copies
+can point at it.
+
 ## ADMIN-QA-EXCLUDE-2: exclude QA activity from admin activity counts
 
 **Status:** logged 2026-12-03 (owner decision (c)). Admin counts of QA ACTIVITY still include the QA identities:

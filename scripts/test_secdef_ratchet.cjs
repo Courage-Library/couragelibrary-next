@@ -8,6 +8,9 @@
  *   SR-3 anon / PUBLIC EXECUTE on a callable function only with public_ok (P-9 SECDEF_PUBLIC_OK)
  *   SR-4 search_path pinned to '' or 'public, pg_temp' on every function
  *   SR-5 counts may only go down: total, client-executable callable, anon-or-PUBLIC, and per class ≤ max
+ *        SECDEF-RATCHET-EXACT (owner, 2026-12-03): and EXACT — every category's live count = its max (both directions):
+ *        a max above the live count (an undocumented raise, or a drop without lowering max) FAILS: "lower max in the
+ *        allow-list". SR-5n negative controls: count above max → FAIL; max above count → FAIL; the current state → PASS
  * Reductions (revoked grants, dropped functions) pass and are listed as NOTE so the baseline can be tightened.
  * Run: node scripts/test_secdef_ratchet.cjs
  */
@@ -25,6 +28,15 @@ async function test(name, fn) {
 }
 const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
 const base = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/secdef/allowlist.json'), 'utf8'));
+
+// SR-5 (SECDEF-RATCHET-EXACT): every category's live count must EQUAL its max. Above → a new / widened function without
+// review; below → slack (an undocumented raise, or a drop / revoke whose max was not lowered). Pure, so SR-5n can test it.
+function sr5Problems(counts, max) {
+  const over = Object.entries(counts).filter(([k, n]) => n > max[k]).map(([k, n]) => `${k} ${n} > max ${max[k]}`);
+  const under = Object.entries(counts).filter(([k, n]) => n < max[k]).map(([k, n]) => `${k} ${n} < max ${max[k]} — lower max in the allow-list`);
+  const unknown = Object.keys(max).filter((k) => !(k in counts)).map((k) => `max.${k} has no live count`);
+  return [...over, ...under, ...unknown];
+}
 
 (async () => {
   console.log('#54 SECURITY DEFINER ratchet');
@@ -93,7 +105,8 @@ const base = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/secdef/allowlis
     return `${live.length} pinned${other.length ? `; recorded non-default: ${other.join(', ')}` : ''}`;
   });
 
-  await test('SR-5 counts may only go down (total, client-executable, anon-or-PUBLIC, per class)', async () => {
+  let sr5Counts = null;
+  await test('SR-5 counts may only go down and equal max exactly (total, client-executable, anon-or-PUBLIC, per class)', async () => {
     const cls = (f) => (base.functions[f.sig] || {}).class;
     const counts = {
       total: live.length,
@@ -105,11 +118,23 @@ const base = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/secdef/allowlis
       'B-service': live.filter((f) => cls(f) === 'B-service').length,
       'B-internal': live.filter((f) => cls(f) === 'B-internal').length,
     };
-    const over = Object.entries(counts).filter(([k, n]) => n > base.max[k]).map(([k, n]) => `${k} ${n} > max ${base.max[k]}`);
-    const under = Object.entries(counts).filter(([k, n]) => n < base.max[k]).map(([k, n]) => `${k} ${n} < ${base.max[k]}`);
-    if (under.length) notes.push(`counts went down (lower max in the allow-list): ${under.join(', ')}`);
-    assert(over.length === 0, over.join(', '));
+    sr5Counts = counts;
+    const problems = sr5Problems(counts, base.max);
+    assert(problems.length === 0, problems.join(', '));
     return Object.entries(counts).map(([k, n]) => `${k} ${n}/${base.max[k]}`).join(', ');
+  });
+
+  await test('SR-5n negative controls: count above max → FAIL; max above count (undocumented +1) → FAIL; current → PASS', async () => {
+    assert(sr5Counts, 'SR-5 produced no live counts');
+    const cur = sr5Problems(sr5Counts, sr5Counts);
+    const above = sr5Problems({ ...sr5Counts, total: sr5Counts.total + 1 }, sr5Counts);
+    const slack = sr5Problems(sr5Counts, { ...sr5Counts, total: sr5Counts.total + 1 });
+    const slackSvc = sr5Problems(sr5Counts, { ...sr5Counts, 'B-service': sr5Counts['B-service'] + 1 });
+    assert(cur.length === 0, `current state flagged: ${cur.join(', ')}`);
+    assert(above.length === 1 && /> max/.test(above[0]), `count above max not caught: ${above.join(', ')}`);
+    assert(slack.length === 1 && /lower max in the allow-list/.test(slack[0]), `undocumented +1 on max total not caught: ${slack.join(', ')}`);
+    assert(slackSvc.length === 1 && /lower max in the allow-list/.test(slackSvc[0]), `undocumented +1 on max B-service not caught: ${slackSvc.join(', ')}`);
+    return 'above max FAIL · max total +1 FAIL · max B-service +1 FAIL · current PASS';
   });
 
   for (const n of notes) console.log(`  NOTE  ${n}`);
