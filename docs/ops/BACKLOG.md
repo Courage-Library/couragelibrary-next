@@ -125,6 +125,19 @@ the generator side. It surfaced 9 type errors (6 premium, 2 taxonomy, 1 exam-kno
 TYPES-REGEN (no runtime change). **Rule:** a future regeneration that changes more than the migration's own objects goes
 in a SEPARATE commit (format + type-only fixes), before the migration's commit — like TYPES-REGEN.
 
+## OUTLINE-SOURCE-REF: record where a master outline came from (later; needs a migration)
+
+**Status:** logged 2026-12-03 (owner, B3 copy).
+
+**Why:** `taxonomy_node_outlines` and the `TAXONOMY_OUTLINE_SET` audit row keep only the lines and the `source`
+(`MIGRATED_FROM_EXAM` / `MASTER_INTAKE` / `OWNER`), not WHICH exam version or intake file. The B3 copy's provenance
+(every node from ssc-cgl PUBLISHED `ce6d9fd3…`) is therefore kept in the repo:
+`docs/syllabus/provenance/syllabus-map-b3-copy-2026-12-03.json`.
+
+**What:** a nullable `source_ref` (e.g. `exam_syllabus_version:<id>` / `syllabus_map_session:<id>`) on the table, passed
+through `fn_taxonomy_outline_set` and written into the audit `new_value`; backfill the 147 B3 rows from the provenance
+file. Migration + rollback + SECDEF / RLS gates as usual; B2's importer passes its session id.
+
 ## SYLLABUS-NAV-START-INTAKE: the admin "Start intake" menu item still points to the closed v3 intake
 
 **Status:** logged 2026-12-03 (owner, after SYLLABUS-V3-CLOSE b307e4e).
@@ -154,7 +167,8 @@ cap is reported, not dropped; mutation: restoring the old `=== INTAKE_MAX_ITEMS`
 
 ## ROW-LIMIT-SWEEP: reads that can exceed 1,000 rows without paging
 
-**Status:** logged 2026-12-03 (owner). The owner will report the project's API "Max rows" setting.
+**Status:** logged 2026-12-03 (owner). **Confirmed real:** the owner reports the Supabase Data API **Max rows = 1000**
+(do NOT change the setting). **Scheduled right after SYLLABUS-MAP-1 B3, before B4** (owner, 2026-12-03).
 
 **Why:** a Supabase API read returns at most "Max rows" rows (1,000 by default) and says nothing when it cuts. A read
 without `.range()` paging over a table that can grow past that shows a silently partial list.

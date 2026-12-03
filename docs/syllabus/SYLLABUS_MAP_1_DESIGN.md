@@ -252,6 +252,20 @@ Rules for every phase:
     - stages published at import;
     - fuzzy matches linked automatically.
 
+### I. B3 step 1: the copy, APPLIED 2026-12-03 (data change ledger)
+
+| Field | Value |
+|---|---|
+| What | the CGL unit outlines copied to `taxonomy_node_outlines` — **147 SUBTOPIC nodes, 512 lines**, each node equal to the lesson-prompt reader's MUST COVER lines (same order) |
+| Tool | `scripts/content/syllabus-map-b3-copy-outlines.cjs --apply` (commit 2c25a04 + this release); through the audited `fn_taxonomy_outline_set` (138); no migration, no reader change |
+| Actor / source | system actor: actor id NULL, `system:syllabus-map-b3` (never a person); source `MIGRATED_FROM_EXAM`; 147 `TAXONOMY_OUTLINE_SET` audit rows |
+| Provenance | every node from ssc-cgl PUBLISHED `ce6d9fd3-27e3-486f-ae76-016571afe6b7`; per node in `docs/syllabus/provenance/syllabus-map-b3-copy-2026-12-03.json` (the table has no source column yet: backlog OUTLINE-SOURCE-REF) |
+| Safety | backup `pre-b3-copy-2026-12-03T12-47-49-resilient` (190 tables, verified 100%); TLS OK; CI idle; a rolled-back dry run first (all PASS, 0 rows left) |
+| Checks at apply | C-1…C-7 all PASS: plan; 147 / 147 written; rows equal the reader; 147 audit rows; rerun = 0 changes; CGL + GD versions, units (incl. `metadata.outlines`), mappings, master nodes and aliases hash the same; GD DRAFT untouched; the reader unchanged |
+| Recheck after commit | separate session: 147 rows / 512 lines, all `MIGRATED_FROM_EXAM` + the system actor; 147 / 147 equal to the reader; a rerun in a rolled-back transaction changed 0 of 147 |
+| Not in the migration ledger | `schema_migration_ledger` is keyed by migration file (and read by the runner and the live gates); a data change is recorded here instead |
+| Next | the reader switch, a SEPARATE release with the byte-identical hard-stop gate |
+
 ## 3. Risks
 
 1. **Shared-outline conflicts:** a second exam may want a different outline for the same master node. Owner rule: the master outline is a superset that serves the deepest exam; differences go to EXAM_NOTE. The review shows a "replace outline" diff.

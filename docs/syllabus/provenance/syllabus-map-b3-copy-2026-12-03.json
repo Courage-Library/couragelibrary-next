@@ -1,0 +1,744 @@
+{
+  "mode": "APPLY",
+  "at": "2026-12-03T12:49:39.517Z",
+  "actor": "system:syllabus-map-b3",
+  "source": "MIGRATED_FROM_EXAM",
+  "nodes": [
+    {
+      "node_id": "034b5c9e-0d1b-422c-91c1-4851814ae919",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "04023de0-dbb3-4668-8d14-5be34562829a",
+      "lines": 2,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "0e603d8a-20d4-4a91-a526-07e10f516ba7",
+      "lines": 4,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "0e704510-005d-4739-bdf9-7ecd9cc7c491",
+      "lines": 4,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "1084b2bd-d303-445a-be58-c7015e205a06",
+      "lines": 2,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "10c889d8-0df6-4c18-90f4-7ea97dcd3020",
+      "lines": 5,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "11bebb61-b995-49c2-96c8-271c8a0cfd28",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "124396e2-a388-4fda-b7bd-f058104356a3",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "12967269-bb04-4c88-8973-1a01a4c8c7ee",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "12c38e53-7ceb-489f-b5df-93edea0aa09c",
+      "lines": 7,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "146c9e52-b5f2-40a8-9f81-fceca875698b",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "15a357ea-5f74-43db-a41e-ae7225215b25",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "15f334b4-d730-4a6e-9b28-59919bd5d467",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "161f164b-d2b3-4ce4-8631-a6f1ca6abba7",
+      "lines": 4,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "19613e9d-1c0b-48c8-a74a-147fe63f6161",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "1a6f931f-3a30-430e-b58b-45609cf18f01",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "1bc41a33-f665-4067-a52d-2dd8e659b2b1",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "1d7e6257-765e-4fa0-b141-2efc7da3551c",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "1e4b485f-86f5-407f-8bb2-ee6baf547d10",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "1ff393e7-063f-4fe2-8710-47a693697727",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "2433ce1a-6df2-499a-b680-ce88c4d8b928",
+      "lines": 4,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "247c96c1-12ba-496b-ac75-18c03562980b",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "2696a4fe-2c2a-4160-b150-777b51694155",
+      "lines": 2,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "29079fc2-73e2-44e6-8368-f5a2c3c39ab2",
+      "lines": 5,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "292565ef-1473-427e-ba85-5d4c4107d224",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "2c2b3028-3ae4-44ab-8ff8-d581e77e4450",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "2d8238f3-6914-4c09-8370-21fdb84f91f6",
+      "lines": 2,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "337aeac3-8085-4b83-80f8-7cd0d1666732",
+      "lines": 8,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "34f4f64d-5024-4bac-b4c5-f4799b1060d9",
+      "lines": 5,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "3529e5ff-1118-467d-8738-f446019c75da",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "36633849-abe2-4be2-a67f-175784f406c8",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "37265384-0792-41a6-b13a-d75db2ae71e3",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "37c5857a-1c14-4f19-bb15-d27714ffafe1",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "39ba27c1-17ab-43a6-9ab3-99a13e153ddb",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "3a5143fe-f4c0-439c-8826-cc6bd89b1e5e",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "3b4512f7-dcac-4bff-92f1-e09b6d16556e",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "3f4d97af-3642-420e-b188-f19b67c67ae1",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "3f6532dd-5261-4e7b-8c9a-ecab65027458",
+      "lines": 4,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "409f36e3-e9a6-49e5-8c89-604821885e62",
+      "lines": 5,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "435ff316-a06c-47aa-a785-446633eaf4c4",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "43cbf409-cff2-42fe-8f9f-b8156a8d5abc",
+      "lines": 4,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "4531f42e-9c72-46d8-b3e3-d927b83fb162",
+      "lines": 5,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "49534db2-ca22-4ae6-ad6f-1967406788e7",
+      "lines": 2,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "4a495b13-9ab4-4f74-931e-e51e1265c57b",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "4b3f5b24-d089-41fe-9e34-89ea7cb80234",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "4ba91815-ecfa-47dd-b3de-68e1b57dfe63",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "4d9330a4-782f-49ed-ac8d-efcbf31c20e9",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "4edc687c-41fc-4c62-828b-d14c5aafbed4",
+      "lines": 2,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "4edf573e-ad25-4f7d-bc20-b671926031eb",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "52c34806-0302-4c4c-bf91-5d6078ffbacd",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "52d6cb37-c2eb-40f1-847c-0e6ebc64e0e0",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "54de0478-1df6-4327-9fa5-2ff518cd2fdd",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "54ec3377-f941-48c1-995e-634a55a499c0",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "58171d8a-22a8-4c88-9642-58425a3f9f04",
+      "lines": 5,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "591ad66d-a7dc-4a9b-a2ca-17d85900c910",
+      "lines": 4,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "5b27b8b5-077d-41e1-908c-8fabc7ef3a06",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "5b95c5bd-8c26-4239-a652-3aa076df0118",
+      "lines": 2,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "5bc04049-375b-4d88-8bcf-083fa627c7d0",
+      "lines": 2,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "5d399520-f610-4dee-b92a-99817be60ab3",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "5ee4c91a-6d7f-4456-b575-517a5193853c",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "6177fb12-d0b3-4032-92d7-b95845009435",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "61c5ba00-1438-4fa9-a8be-f7867d769ce6",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "630c4c07-db6c-43f6-8120-14a6a4b1c3ae",
+      "lines": 7,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "675ab5ad-ff85-4f80-ad1a-d414e09264b6",
+      "lines": 6,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "6acb0c00-ec6b-4075-8704-02aff33b0b95",
+      "lines": 2,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "6c89ac0f-b6f2-48c0-9a96-8b16d2d692d6",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "74cbbd05-48d6-424e-90cb-3500f2bdff6c",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "753bc95f-4856-4fe5-84bc-e5d656bafa7d",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "758b5814-6823-4e60-aa37-b68aa28be668",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "75af4e22-5cf6-4d98-ad53-cd3d0098e879",
+      "lines": 2,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "7678fe15-91b7-45f6-97c7-4d38a1a07840",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "77c53f21-c346-4eee-a01c-33574fb4828f",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "795f0f5c-1606-4eab-b9d9-fd60c21bdffb",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "7b5f3eb8-4e87-4080-87e4-a5d8e87ae398",
+      "lines": 5,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "7b8d638e-da0b-4623-9331-ffe9391a1a01",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "7bdc3cab-e18f-4c98-a468-46ec18e4b54f",
+      "lines": 2,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "7f2d1c60-cabe-43b9-960c-72983e01ff1c",
+      "lines": 5,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "7f40cf11-44d7-4a00-8de2-df8c652384db",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "803a77b4-3a31-4b1a-87db-cc0a37e75cab",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "81ab035e-6054-473c-bed4-3d62e0bb21a1",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "81dd8d30-1a3a-4864-acc0-4e1c04db996c",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "82bb527c-4094-4dd5-b3c5-4f38e6611750",
+      "lines": 4,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "84f36ae7-87e7-48dd-b211-000209d9ece0",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "85b7d06c-872b-42d7-a90c-ea1fcb70324b",
+      "lines": 5,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "88ddf7e9-4397-4871-a38c-fc7f6f8721c6",
+      "lines": 2,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "88eed71d-295a-4c6f-989a-58780ce435b7",
+      "lines": 7,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "8cc65721-0782-4093-9f40-5e514790227a",
+      "lines": 2,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "90561dc8-9a5e-4219-a6a6-3da66342c002",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "945216d0-3d5d-4ef5-8289-e35969909c23",
+      "lines": 4,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "95c609d5-599e-40bb-85f3-7b50d08b9bfd",
+      "lines": 2,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "960f1f25-0f01-4fa2-ad23-8d7fce308924",
+      "lines": 2,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "96f7fb5a-5181-4e11-8790-8171df5ebe00",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "97104504-9fcb-469f-ae5d-f3a9477b6c8e",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "9992cda7-4043-42ef-a813-3c4316608b88",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "99b74517-8d64-4731-b6ae-bfe464f1528b",
+      "lines": 4,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "9dfa81ad-a42e-442e-aa23-7bb5ea95d31d",
+      "lines": 4,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "9f33e835-0d25-455c-85bb-55346e6adbd8",
+      "lines": 2,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "9fd257cb-5e24-4669-9a68-ccf8411a739f",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "a667a87c-b255-4edb-98aa-34f811df6521",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "a874c3ba-0fe7-4aa0-9277-18cf75ff970f",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "a9e6a064-2541-4d27-a2d8-51eb6d27e4d3",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "aa18a91f-8047-4432-8f3f-f6716a4771d5",
+      "lines": 5,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "aaf41db1-f5b6-482e-a7e4-594f3d041f43",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "ab26ec38-0241-4838-a7e5-8bccb74d175b",
+      "lines": 5,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "ab2fc3b0-0271-48c5-9d1f-45149a1710e4",
+      "lines": 4,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "ab5a35f8-0a03-4e97-84de-068470831277",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "b494555b-a78e-4c0e-9439-4d6e0765ca0f",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "b5a7eafc-c879-4066-854b-de29f9b4a153",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "b777bac1-fdac-4c50-b51f-b6cbb8615ff8",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "bd19f962-677a-469b-a455-2d6ca28c4dbc",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "bd393bb5-58aa-4374-936e-274736354bda",
+      "lines": 4,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "be0ecb05-6df0-4f50-a21d-33079da7d244",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "be3ccdea-c2a6-436b-81cb-f709ed8f1566",
+      "lines": 2,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "bfd41867-6351-456f-8a89-39495e315ee7",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "c2be63c1-e99d-4026-a0d8-de0b5bee4b24",
+      "lines": 5,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "c3ed6087-aa8c-45bf-9d25-dc4a8feb5df1",
+      "lines": 5,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "c4910952-0eb2-4539-968f-b874cbb2951b",
+      "lines": 4,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "c62f22a3-d414-4a4a-89be-affe3e03934f",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "c9062d23-bc7a-4bc3-b5eb-a796b0936bc4",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "cbf891b5-8e18-462b-a95e-589ed963dea0",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "cc2d33f7-965b-4593-bc9f-66750afbc479",
+      "lines": 6,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "cd16e31e-eaed-4935-b3ff-0b9dd6f388f5",
+      "lines": 7,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "d07b1b9e-767b-4793-9184-b2530a5be581",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "d0d3bdbc-70e6-48e4-9cee-530c1872d11a",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "d28519da-1855-4769-874b-6f67893183b9",
+      "lines": 6,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "d338cd7e-e1a7-4352-a694-56400dd30014",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "d6c0a48d-fad6-4d7b-b9bd-af777956682a",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "d8788643-de5f-44e9-a9ff-7d6c9392ce44",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "da0f00f1-54ec-40b7-9605-162811cd8713",
+      "lines": 6,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "da492dcf-78f9-491a-a6ff-2ce45dcdc3aa",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "db407985-2e72-47bc-a924-49a584b1fc75",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "db44e541-da6e-4f5b-994e-1c9bf5b79ef2",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "db8a6431-fd74-4dca-a69d-e86d35ada589",
+      "lines": 4,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "dbffea45-bc1c-4eee-a8a4-f41b577ceb48",
+      "lines": 4,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "de4218af-3be5-4406-8e78-e73355cb96eb",
+      "lines": 4,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "e0baddb3-e5d1-428b-9f9e-6cf92dbac069",
+      "lines": 5,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "e149b446-50ca-459d-a1f4-a044037f9ca2",
+      "lines": 6,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "e3c01e27-6dbb-42e3-bfee-82ef8b072c6f",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "e6ac3bab-ca17-41fc-ba8b-c166985571b6",
+      "lines": 4,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "e8dd7dfe-66cf-4953-9749-510ae4f78e0e",
+      "lines": 4,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "e941eeef-c31e-47dc-a83c-f7ba24f7a2c5",
+      "lines": 5,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "ed8c07f7-dd4a-472c-aef0-f8cb9431a1d5",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "ee9bde5c-166c-4bfb-a1c1-436c470ebc2b",
+      "lines": 5,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "f3d88bc1-0336-4d6a-8aec-e3048887154e",
+      "lines": 2,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "f7e17802-f96d-4fce-900d-0ba0e97e90a8",
+      "lines": 5,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "fad87cea-3cd3-454c-8b7d-47a5104c22a4",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    },
+    {
+      "node_id": "fb5790a3-036a-4a98-832d-5fe90a7e4b65",
+      "lines": 3,
+      "source_versions": "ce6d9fd3-27e3-486f-ae76-016571afe6b7 (ssc-cgl PUBLISHED)"
+    }
+  ],
+  "result": "COMMITTED"
+}
