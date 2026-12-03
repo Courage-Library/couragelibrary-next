@@ -163,6 +163,37 @@ was kept unchanged on purpose: the reader switch is gated on byte-identical prom
 order):"); update the INTAKE-ASSIST-1 L-01 pin. A text-only change: offline list + push run + prod-smoke, no dispatch.
 The live hard-stop gate retires with the fallback removal, so the two must not ship together.
 
+## MOCK-SAFETY-1: mock creation and start are not guarded (log only — after the syllabus work)
+
+**Status:** logged 2026-12-03 (owner, after SYSTEM-MAP-1). Do not fix now; syllabus work first.
+
+**What (SYSTEM-MAP-1, gaps 5 and 6):**
+- `createMockTestAction` (`app/(site)/admin/actions.ts:983`) writes `mock_tests` directly as **published on creation**,
+  with **no audit row**, and silently creates `exam_cycles` / `exam_patterns` when they are missing (a fourth place that
+  creates cycles, next to `/admin/exams/cycles`, the onboarding wizard and the intake's add-cycle action).
+- **Possible bug (INFERRED, not reproduced):** starting a mock looks the test up with no status filter
+  (`services/assessment.service.ts:1296–1300`); only the instructions page filters on published. A non-published test id
+  may be startable directly by id. Confirm with a live gate (anon / student start of a DRAFT test id → refused) before
+  any fix.
+- `ensureMockTestQuestions` (`services/assessment.service.ts:1091`) fills `mock_sections` / `mock_questions` at the first
+  student start; the admin never picks or reviews the questions. Possible extra bug (INFERRED): the `pattern_sections`
+  read is not filtered by the template's pattern (`assessment.service.ts:1114–1117`).
+- **Done when:** a mock is created as a draft, published through one audited function, a start refuses a non-published
+  test, cycles / patterns are created only in one audited place; gated (offline pins + one live gate).
+
+## EXAM-QUESTION-LINK-1: questions are not tied to an exam (log only — after the syllabus work)
+
+**Status:** logged 2026-12-03 (owner, after SYSTEM-MAP-1). Do not fix now.
+
+**What (SYSTEM-MAP-1, gap 4):** `exam_question_mappings` has 0 rows; manual entry never sets it, the import function sets
+it only when a batch names a target exam. Questions link to the master only (`questions.canonical_topic_id`, TOPIC level;
+`subtopic_id`). Mock auto-fill (`ensureMockTestQuestions`, `services/assessment.service.ts:1091`) takes the earliest
+published questions per subject with **no exam filter**. Harmless while ssc-cgl is the only active exam; once a second
+exam (SSC GD) has mocks, a GD mock can draw CGL-only questions.
+- **Decide first:** is an exam's question pool = questions on its mapped master nodes (derived from the PUBLISHED syllabus,
+  no extra table), or explicit `exam_question_mappings` rows? Then filter mock auto-fill by it; gate that a GD mock never
+  draws a question outside GD's mapped nodes.
+
 ## SYLLABUS-NAV-START-INTAKE: the admin "Start intake" menu item still points to the closed v3 intake
 
 **Status:** logged 2026-12-03 (owner, after SYLLABUS-V3-CLOSE b307e4e).

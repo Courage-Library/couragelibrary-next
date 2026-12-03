@@ -278,7 +278,14 @@ Rules for every phase:
 - Next: the single-source migration (no more writes to unit `metadata.outlines`: trigger + writers W1–W3; the editor's
   count labelled "legacy copy" in code, owner (a)), then the fallback removal one release later, then MUSTCOVER-HEADING.
 
-### J2. SINGLE-SOURCE: migration 153 (built 2026-12-03; owner GO for Step 1; NOT applied)
+### J2. SINGLE-SOURCE: migration 153 (built 2026-12-03; APPLIED 2026-12-03 22:02 IST)
+
+**Ledger:** `20261203000153_single_source_outlines.sql` APPLIED 2026-12-03 22:02 IST via `scripts/db/apply-migration.cjs`
+(sha256 8a3631793b0f983b…), backup `pre-153-apply-2026-12-03T16-23-04-resilient` (190 tables, 17,785 rows, verified
+100%); TLS clean, CI idle. Post-apply gates, all green locally: SINGLE-SOURCE-LIVE, SYLLABUS-MAP-B3-READER-LIVE (147 / 147
+byte-identical), INTAKE-ASSIST-1-LIVE (E-2 post-153 branch), CA1-TAXONOMY-LIVE, CA2-INTAKE-LIVE, PUBLISH-CONFIRM-LIVE,
+SYLLABUS-MAP-B1-LIVE, SYLLABUS-MAP-B2-LIVE, SECDEF-RATCHET, SECDEF-S2-1. Master outlines 147 rows / 512 lines before and
+after.
 
 - Guard trigger `trg_guard_exam_syllabus_nodes_no_outlines` on `exam_syllabus_nodes`: a new or changed
   `metadata.outlines` is refused (22023); unchanged / removed passes. W1 (the closed v3 import) is left to the trigger
