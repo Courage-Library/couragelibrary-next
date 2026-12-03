@@ -266,6 +266,32 @@ Rules for every phase:
 | Not in the migration ledger | `schema_migration_ledger` is keyed by migration file (and read by the runner and the live gates); a data change is recorded here instead |
 | Next | the reader switch, a SEPARATE release with the byte-identical hard-stop gate |
 
+### J. B3 step 2: the reader switch (code only, no migration; 2026-12-03)
+
+- `mustCoverFor` (`services/lessons/lesson-authoring.service.ts`) reads the node's master outline
+  (`taxonomy_node_outlines`) first. No master row, or a failed read → `mustCoverFromUnits`, the old reader with its body
+  unchanged (sha256 pinned by INTAKE-ASSIST-1 L-01). Same de-duplication and 50-line cap.
+- Hard stop **SYLLABUS-MAP-B3-READER-LIVE** (read only): the real generator renders the full LESSON prompt for all 147
+  nodes with the PRE reader and the POST reader → **147 / 147 byte-identical**, POST took the master row for 147 / 147.
+  Negative controls through a proxy client: one line altered → differs; the row removed → the fallback is identical;
+  lines reordered → differs. Local run 2026-12-03, CI idle: 9 / 9.
+- Next: the single-source migration (no more writes to unit `metadata.outlines`: trigger + writers W1–W3; the editor's
+  count labelled "legacy copy" in code, owner (a)), then the fallback removal one release later, then MUSTCOVER-HEADING.
+
+### K. Decision #87 compliance: what B4 must include (owner, 2026-12-03, Step 0b PASS)
+
+1. **Rule 2 (an exam shows only its own nodes):** the GD map links at subtopic level; a gate: an exam's course lessons ⊆
+   its mapped nodes (+ their CONCEPT children).
+2. **Rule 4 ("Used by"):** each outline-conflict row lists the exams that use the node — mappings on the node AND on its
+   ancestors, PUBLISHED and DRAFT versions ("Used by: SSC CGL (published), SSC GD (draft)").
+3. **Rule 5 (per-exam order):** a nullable `position` on `exam_syllabus_canonical_mappings`, set by the EXAM_MAP import;
+   the course orders by the exam's unit order and `position`, falling back to the master order.
+4. **Cross-exam isolation:** Step 0 of B4 reports how SSC CGL's PUBLISHED version maps today (count of L2 topic-level vs
+   L3 subtopic-level mappings). Gate: adding GD's NEW master subtopics must not change the CGL course — the CGL course
+   outline + lesson list hash identical before / after the B4 import, both in the rolled-back run and after apply. If CGL
+   has topic-level mappings that would absorb new subtopics, B4 stops and proposes the fix (explicit subtopic mappings for
+   CGL, or a course-rule change) before anything is written.
+
 ## 3. Risks
 
 1. **Shared-outline conflicts:** a second exam may want a different outline for the same master node. Owner rule: the master outline is a superset that serves the deepest exam; differences go to EXAM_NOTE. The review shows a "replace outline" diff.

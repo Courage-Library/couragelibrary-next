@@ -138,6 +138,19 @@ in a SEPARATE commit (format + type-only fixes), before the migration's commit â
 through `fn_taxonomy_outline_set` and written into the audit `new_value`; backfill the 147 B3 rows from the provenance
 file. Migration + rollback + SECDEF / RLS gates as usual; B2's importer passes its session id.
 
+## MUSTCOVER-HEADING: the lesson prompt's MUST COVER heading still says "the exam syllabus outline"
+
+**Status:** logged 2026-12-03 (owner, reader-switch Step 0). After the fallback removal, not before.
+
+**Why:** since the B3 reader switch the MUST COVER lines come from the node's ONE master outline
+(`taxonomy_node_outlines`, decision #87 (a)), not from an exam's syllabus. The heading
+(`MUST_COVER_HEADING` in `lib/prompts/lesson-prompt.ts`) still reads "the exam syllabus outline for this subtopic". It
+was kept unchanged on purpose: the reader switch is gated on byte-identical prompts (SYLLABUS-MAP-B3-READER-LIVE).
+
+**What:** reword it exam-neutrally (e.g. "MUST COVER (the outline for this subtopic â€” teach every line, in this
+order):"); update the INTAKE-ASSIST-1 L-01 pin. A text-only change: offline list + push run + prod-smoke, no dispatch.
+The live hard-stop gate retires with the fallback removal, so the two must not ship together.
+
 ## SYLLABUS-NAV-START-INTAKE: the admin "Start intake" menu item still points to the closed v3 intake
 
 **Status:** logged 2026-12-03 (owner, after SYLLABUS-V3-CLOSE b307e4e).

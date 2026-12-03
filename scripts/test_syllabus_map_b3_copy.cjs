@@ -67,8 +67,8 @@ const EXPECTED = ['Net change', 'Second line', 'Third line'];
   // ------------------------------------------------------------------ B-1
   {
     const s = read(SCRIPT);
-    check('B-1 the script loads the REAL reader: the service file as it is + one appended "export { mustCoverFor }" line',
-      /const src = \(overrideSource \?\? fs\.readFileSync\(file, 'utf8'\)\) \+ '\\nexport \{ mustCoverFor \};\\n';/.test(s) && /const READER_FILE = 'services\/lessons\/lesson-authoring\.service\.ts';/.test(s) && /async function mustCoverFor\(c: Ctx, nodeId: string\)/.test(read(READER)));
+    check('B-1 the script loads the REAL reader: the service file as it is + one appended "export { mustCoverFor, mustCoverFromUnits }" line; the copy reads with the legacy unit reader',
+      /const src = \(overrideSource \?\? fs\.readFileSync\(file, 'utf8'\)\) \+ '\\nexport \{ mustCoverFor, mustCoverFromUnits \};\\n';/.test(s) && /function loadReader\(overrideSource, name = 'mustCoverFromUnits'\)/.test(s) && /const READER_FILE = 'services\/lessons\/lesson-authoring\.service\.ts';/.test(s) && /async function mustCoverFromUnits\(c: Ctx, nodeId: string\)/.test(read(READER)));
   }
   // ------------------------------------------------------------------ B-2
   const runReader = async (override) => B3.loadReader(override)({ supabase: fakeClient(FIXTURE) }, N);

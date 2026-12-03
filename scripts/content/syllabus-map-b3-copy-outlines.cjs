@@ -41,10 +41,14 @@ const EXPECT = { nodes: 147, lines: 512 }; // the B3 Step 0 baseline (read-only,
 const OUTLINE_MAX = 30;
 const READER_FILE = 'services/lessons/lesson-authoring.service.ts';
 
-/** The REAL reader: the service source transpiled unchanged, with ONE line appended that exports mustCoverFor. */
-function loadReader(overrideSource) {
+/**
+ * The REAL reader: the service source transpiled unchanged, with ONE line appended that exports the readers.
+ * SYLLABUS-MAP-1 B3 reader switch: the copy's reader is mustCoverFromUnits (the legacy unit-outline reader, body
+ * unchanged); name = 'mustCoverFor' gives the master-first reader (INTAKE-ASSIST-1 L-01).
+ */
+function loadReader(overrideSource, name = 'mustCoverFromUnits') {
   const file = path.join(ROOT, READER_FILE);
-  const src = (overrideSource ?? fs.readFileSync(file, 'utf8')) + '\nexport { mustCoverFor };\n';
+  const src = (overrideSource ?? fs.readFileSync(file, 'utf8')) + '\nexport { mustCoverFor, mustCoverFromUnits };\n';
   const stubs = {
     '@/lib/auth/require-admin': { guardAdminAction: async () => ({ ok: false }) },
     '@/lib/supabase/server': { createAdminServerSupabaseClient: () => { throw new Error('B3: the reader gets its client as an argument'); } },
@@ -73,7 +77,7 @@ function loadReader(overrideSource) {
     m._compile(js, f);
     return m.exports;
   };
-  return load(READER_FILE, src).mustCoverFor;
+  return load(READER_FILE, src)[name];
 }
 
 /** fn_outline_lines_valid (138), mirrored: 1–30 lines, each trimmed, 1–200 characters, one line, no duplicate (case-insensitive) */

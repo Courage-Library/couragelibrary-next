@@ -154,10 +154,32 @@ async function examCoverage(c: Ctx, tree: Map<string, TreeNode>, nodeId: string)
 }
 
 /**
- * INTAKE-CONCEPTS-AS-OUTLINE: the lines a syllabus unit keeps for this node (metadata.outlines[nodeId].items, written
- * by fn_syllabus_intake_import) — PUBLISHED versions first, then DRAFTs; de-duplicated, in order.
+ * SYLLABUS-MAP-1 B3 reader switch (decision #87 (a): ONE outline per master node, the same for every exam): the node's
+ * master outline (taxonomy_node_outlines, migration 138) first. A node without a master row — or a failed master read —
+ * falls back to mustCoverFromUnits below, unchanged (the legacy copy; removed one release after the single-source
+ * migration). Same de-duplication and cap as the fallback, so the generator prompt is byte-identical while the two agree
+ * (gate SYLLABUS-MAP-B3-READER-LIVE).
  */
 async function mustCoverFor(c: Ctx, nodeId: string): Promise<string[]> {
+  const { data: master, error } = await c.supabase.from("taxonomy_node_outlines").select("items").eq("node_id", nodeId).maybeSingle();
+  const items = !error && master && Array.isArray(master.items) ? master.items : [];
+  if (!items.length) return mustCoverFromUnits(c, nodeId);
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const line of items) {
+    if (typeof line !== "string" || seen.has(line.toLowerCase()) || out.length >= MUST_COVER_MAX) continue;
+    seen.add(line.toLowerCase());
+    out.push(line);
+  }
+  return out;
+}
+
+/**
+ * INTAKE-CONCEPTS-AS-OUTLINE: the lines a syllabus unit keeps for this node (metadata.outlines[nodeId].items, written
+ * by fn_syllabus_intake_import) — PUBLISHED versions first, then DRAFTs; de-duplicated, in order.
+ * SYLLABUS-MAP-1 B3: the legacy copy, now only the fallback of mustCoverFor (body unchanged; sha256 pinned by L-01).
+ */
+async function mustCoverFromUnits(c: Ctx, nodeId: string): Promise<string[]> {
   const { data: maps } = await c.supabase.from("exam_syllabus_canonical_mappings").select("syllabus_node_id").eq("canonical_node_id", nodeId);
   const unitIds = [...new Set((maps || []).map((m) => m.syllabus_node_id))];
   if (!unitIds.length) return [];
