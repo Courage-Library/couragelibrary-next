@@ -125,6 +125,14 @@ the generator side. It surfaced 9 type errors (6 premium, 2 taxonomy, 1 exam-kno
 TYPES-REGEN (no runtime change). **Rule:** a future regeneration that changes more than the migration's own objects goes
 in a SEPARATE commit (format + type-only fixes), before the migration's commit — like TYPES-REGEN.
 
+## SYLLABUS-NAV-START-INTAKE: the admin "Start intake" menu item still points to the closed v3 intake
+
+**Status:** logged 2026-12-03 (owner, after SYLLABUS-V3-CLOSE b307e4e).
+
+**What:** `lib/admin/nav.ts` keeps `{ label: "Start intake", href: "/admin/syllabus/intake" }`, which now lands on the
+closed notice. Rename / re-point it to Master & exam maps (`/admin/syllabus/map`) and update the gate that pins it
+(`scripts/test_ca2_intake.cjs` S-01, plus any nav inventory gate) in the same change.
+
 ## SYLLABUS-V3-ERRORS: one clear size error in the (closed) v3 intake validator
 
 **Status:** logged 2026-12-03 (owner, SYLLABUS-INTAKE-LIMIT Step 0). Not urgent: new v3 intakes are closed (SYLLABUS-V3-CLOSE).
