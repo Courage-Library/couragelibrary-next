@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
+import { INTAKE_REBUILT_TEXT } from "@/lib/syllabus/intake-types";
 import { formatDateShort } from "@/lib/format";
 import { archiveSyllabusVersionAction, createSyllabusDraftAction } from "@/app/(site)/admin/syllabus/actions";
 import { SyllabusImportDraft } from "@/components/admin/syllabus/import-draft";
@@ -112,12 +113,8 @@ export function SyllabusVersionList({
           </p>
         )}
       </div>
-      <p className="text-body-sm text-fg-secondary">
-        To build a syllabus from an AI answer, use{" "}
-        <Link href="/admin/syllabus/intake" className="focus-ring rounded-badge text-link underline underline-offset-2">
-          Syllabus intake
-        </Link>{" "}
-        (the main path).
+      <p className="text-body-sm text-fg-secondary" data-intake-rebuilt="">
+        {INTAKE_REBUILT_TEXT}.
       </p>
 
       {/* SYLLABUS-UI-1: the legacy JSON import (contract v1) stays available, behind "Advanced" */}

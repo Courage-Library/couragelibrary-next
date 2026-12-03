@@ -106,13 +106,13 @@ async function runServiceCreate(overrides = {}) {
   return { r, calls: db.calls, SyllabusIntakeService, db };
 }
 
-const v1ok = ({ r, serviceCalls }) => r && r.success === false && r.code === 'CLOSED' && /Master & exam maps/.test(r.error) && serviceCalls.length === 0;
+const v1ok = ({ r, serviceCalls }) => r && r.success === false && r.code === 'CLOSED' && /^Syllabus import is being rebuilt — exam by exam, one subject at a time\./.test(r.error) && !/Master & exam maps|MASTER_INTAKE|EXAM_MAP|exam map/i.test(r.error) && serviceCalls.length === 0;
 const v2ok = ({ r, calls }) => r && r.success === false && r.code === 'CLOSED' && calls.length === 0;
 
 (async () => {
   // ------------------------------------------------------------------ V-1 / V-2
   const act = await runAction();
-  check('V-1 createIntakeAction refuses on the server (CLOSED, names Master & exam maps); the service is never called', v1ok(act), JSON.stringify({ code: act.r.code, serviceCalls: act.serviceCalls }));
+  check('V-1 createIntakeAction refuses on the server (CLOSED, "Syllabus import is being rebuilt …", no file types); the service is never called', v1ok(act), JSON.stringify({ code: act.r.code, serviceCalls: act.serviceCalls }));
   const svc = await runServiceCreate();
   check('V-2 SyllabusIntakeService.create refuses (CLOSED) before any database read or write', v2ok(svc), JSON.stringify({ code: svc.r.code, calls: svc.calls }));
 
@@ -158,13 +158,14 @@ const v2ok = ({ r, calls }) => r && r.success === false && r.code === 'CLOSED' &
     const text = html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
     const ok =
       /data-intake-closed=""/.test(html) &&
-      /New syllabus intakes are closed here/.test(text) &&
-      (html.match(/href="\/admin\/syllabus\/map"/g) || []).length >= 1 &&
+      /Syllabus import is being rebuilt — exam by exam, one subject at a time/.test(text) &&
+      !/href="\/admin\/syllabus\/map"/.test(html) &&
+      !/Master & exam maps|MASTER_INTAKE|EXAM_MAP/.test(text) &&
       html.includes(`href="/admin/syllabus/intake/${UUID}"`) &&
       !/Create intake/.test(text) &&
       !/id="in-json"/.test(html) &&
       !/id="in-prompt"/.test(html);
-    check('V-5 the screen: notice + link to /admin/syllabus/map + the existing intake; no paste box, no prompt, no "Create intake"', ok, ok ? '' : text.slice(0, 300));
+    check('V-5 the screen: the "being rebuilt" notice, NO link to /admin/syllabus/map or file types, the existing intake; no paste box, no prompt, no "Create intake"', ok, ok ? '' : text.slice(0, 300));
   }
 
   // ------------------------------------------------------------------ V-6 the v3 database functions are untouched

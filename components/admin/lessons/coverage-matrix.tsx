@@ -106,7 +106,7 @@ export function CoverageMatrix({ exams, view, loadError }: { exams: CoverageExam
       {!view ? (
         <StudioEmpty title="No exams yet" body="Add an exam and publish its syllabus first." />
       ) : view.state === "NO_SYLLABUS" ? (
-        <StudioEmpty title="No published syllabus" body={`${view.exam.title} has no published syllabus, so there is nothing to cover yet.`} action="Syllabus intake" href="/admin/syllabus/intake" />
+        <StudioEmpty title="No published syllabus" body={`${view.exam.title} has no published syllabus, so there is nothing to cover yet.`} action="All syllabi" href="/admin/syllabus" />
       ) : (
         <>
           <StudioStatStrip

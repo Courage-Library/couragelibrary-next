@@ -20,8 +20,9 @@ export const INTAKE_BULK_MAX = 1000;
  */
 export const INTAKE_NEW_CLOSED = true;
 export const SYLLABUS_MAP_HREF = "/admin/syllabus/map";
-export const INTAKE_CLOSED_MESSAGE =
-  "New syllabus intakes are closed here. Use Master & exam maps: one master file per subject (outlines are not counted as items), then an exam map with the pattern and the selection process. Intakes already started stay open for review and import.";
+/** EXAM-INTAKE-1 Step 0 (owner 2026-12-03): until the exam-by-exam import ships, the notice names no file types and no link. */
+export const INTAKE_REBUILT_TEXT = "Syllabus import is being rebuilt — exam by exam, one subject at a time";
+export const INTAKE_CLOSED_MESSAGE = `${INTAKE_REBUILT_TEXT}. Intakes already started stay open for review and import.`;
 
 /** Step 6: the owner's check of the notification named in "based on". */
 export const INTAKE_SOURCE_CHECKS = ["VERIFIED", "UNVERIFIABLE"] as const;

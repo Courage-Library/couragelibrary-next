@@ -217,8 +217,8 @@ test('R-01 readers: every "topic" read of syllabus mappings uses topic_id', () =
 
 test('S-01 admin only: routes, page guards, action guards, client imports', () => {
   const nav = read('lib/admin/nav.ts');
-  // ADMIN-IA-1: the intake is the Syllabus section's admin-only "Intakes" tab + its "Start intake" action
-  assert(/"\/admin\/syllabus\/intake",/.test(nav) && /\{ label: "Intakes", href: "\/admin\/syllabus\/intake", access: "admin" \}/.test(nav) && /\{ label: "Start intake", href: "\/admin\/syllabus\/intake", access: "admin" \}/.test(nav), 'nav + ADMIN_ONLY_ROUTES');
+  // ADMIN-IA-1: the intake is the Syllabus section's admin-only "Intakes" tab + its action (EXAM-INTAKE-1 Step 0: "Syllabus import (being rebuilt)")
+  assert(/"\/admin\/syllabus\/intake",/.test(nav) && /\{ label: "Intakes", href: "\/admin\/syllabus\/intake", access: "admin" \}/.test(nav) && /\{ label: "Syllabus import \(being rebuilt\)", href: "\/admin\/syllabus\/intake", access: "admin" \}/.test(nav), 'nav + ADMIN_ONLY_ROUTES');
   for (const f of ['app/(site)/admin/syllabus/intake/page.tsx', 'app/(site)/admin/syllabus/intake/[id]/page.tsx']) {
     const s = read(f);
     assert(/await requireAdminPage\(\{ path: [^}]*\}\)/.test(s) && !/allowStaff/.test(s), `${f}: admin page guard`);

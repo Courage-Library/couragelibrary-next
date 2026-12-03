@@ -9,7 +9,7 @@ import { INTAKE_CONTRACT_VERSION, SOURCE_URL_RE, TIER_RE, validateIntakePayload,
 import { buildSyllabusIntakePrompt, type PreferredNames } from "@/lib/syllabus/intake-prompt";
 import { extractJson } from "@/lib/prompts/paste-extract";
 import { CheckButton, CheckProblems, CheckRegion, usePasteCheck } from "@/components/admin/studio/paste-check";
-import { INTAKE_CLOSED_MESSAGE, INTAKE_NEW_CLOSED, SYLLABUS_MAP_HREF, type IntakeSessionView } from "@/lib/syllabus/intake-types";
+import { INTAKE_CLOSED_MESSAGE, INTAKE_NEW_CLOSED, type IntakeSessionView } from "@/lib/syllabus/intake-types";
 import { addIntakeCycleAction, createIntakeAction } from "@/app/(site)/admin/syllabus/intake/actions";
 
 /**
@@ -299,7 +299,7 @@ function RecentIntakes({ sessions }: { sessions: IntakeSessionView[] }) {
   );
 }
 
-/** SYLLABUS-V3-CLOSE: no new intake here — a short notice, the link to Master & exam maps, and the existing intakes */
+/** SYLLABUS-V3-CLOSE: no new intake here — a short notice (EXAM-INTAKE-1 Step 0: "being rebuilt", no link) and the existing intakes */
 function ClosedIntakes({ sessions, loadError }: { sessions: IntakeSessionView[]; loadError: string | null }) {
   return (
     <div className="space-y-5" data-intake-closed="">
@@ -307,11 +307,6 @@ function ClosedIntakes({ sessions, loadError }: { sessions: IntakeSessionView[];
         title="Syllabus intake"
         description="Intakes already started stay open for review and import."
         primary={
-          <Link href={SYLLABUS_MAP_HREF} className={studioPrimaryAction}>
-            Open Master &amp; exam maps
-          </Link>
-        }
-        actions={
           <Link href="/admin/syllabus" className={studioQuietAction}>
             All syllabi
           </Link>
@@ -323,10 +318,7 @@ function ClosedIntakes({ sessions, loadError }: { sessions: IntakeSessionView[];
         </p>
       )}
       <p className="rounded-card border border-warning-200 bg-warning-50 px-4 py-3 text-[13px] text-fg">
-        {INTAKE_CLOSED_MESSAGE}{" "}
-        <Link href={SYLLABUS_MAP_HREF} className="focus-ring rounded-control font-semibold text-link">
-          Go to Master &amp; exam maps
-        </Link>
+        {INTAKE_CLOSED_MESSAGE}
       </p>
       <RecentIntakes sessions={sessions} />
     </div>

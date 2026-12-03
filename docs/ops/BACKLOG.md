@@ -196,7 +196,7 @@ exam (SSC GD) has mocks, a GD mock can draw CGL-only questions.
 
 ## SYLLABUS-NAV-START-INTAKE: the admin "Start intake" menu item still points to the closed v3 intake
 
-**Status:** logged 2026-12-03 (owner, after SYLLABUS-V3-CLOSE b307e4e).
+**Status:** logged 2026-12-03 (owner, after SYLLABUS-V3-CLOSE b307e4e). **Interim done 2026-12-03 (EXAM-INTAKE-1 Step 0, owner):** the action reads "Syllabus import (being rebuilt)" and the closed notice says "Syllabus import is being rebuilt — exam by exam, one subject at a time", with no link to Master & exam maps or file types. The final entry point comes with EXAM-INTAKE-1.
 
 **What:** `lib/admin/nav.ts` keeps `{ label: "Start intake", href: "/admin/syllabus/intake" }`, which now lands on the
 closed notice. Rename / re-point it to Master & exam maps (`/admin/syllabus/map`) and update the gate that pins it

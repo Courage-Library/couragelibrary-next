@@ -7,7 +7,7 @@ import { activeSection, breadcrumbs, type NavGroup } from "@/lib/admin/nav";
 
 /**
  * ADMIN-IA-1 phase B: above every admin page — breadcrumbs (Group › Section › Tab) and, for a section with several
- * pages, its route tabs + its page actions (verbs: Start intake, New lesson, Import questions). Everything comes from
+ * pages, its route tabs + its page actions (verbs: Syllabus import, New lesson, Import questions). Everything comes from
  * the role-filtered nav the layout passes (lib/admin/nav.ts), so a tab or action the role cannot open is never shown;
  * the pages still guard themselves. Client side because the admin layout persists across navigations.
  */
