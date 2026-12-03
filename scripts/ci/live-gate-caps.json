@@ -266,6 +266,10 @@
       "measured": 39,
       "cap": 240
     },
+    "SINGLE-SOURCE-LIVE": {
+      "measured": 25,
+      "cap": 240
+    },
     "ADMIN-QA-EXCLUDE-LIVE": {
       "measured": 10,
       "cap": 180

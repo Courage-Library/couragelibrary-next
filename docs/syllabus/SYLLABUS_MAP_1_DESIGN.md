@@ -278,6 +278,20 @@ Rules for every phase:
 - Next: the single-source migration (no more writes to unit `metadata.outlines`: trigger + writers W1–W3; the editor's
   count labelled "legacy copy" in code, owner (a)), then the fallback removal one release later, then MUSTCOVER-HEADING.
 
+### J2. SINGLE-SOURCE: migration 153 (built 2026-12-03; owner GO for Step 1; NOT applied)
+
+- Guard trigger `trg_guard_exam_syllabus_nodes_no_outlines` on `exam_syllabus_nodes`: a new or changed
+  `metadata.outlines` is refused (22023); unchanged / removed passes. W1 (the closed v3 import) is left to the trigger
+  (owner decision 1): with outline lines it is refused, without them it imports.
+- W2 `fn_syllabus_create_draft` / W3 `fn_syllabus__repointed_draft`: copies keep metadata minus `outlines`.
+- `fn_taxonomy_merge_nodes` (owner decisions 2 + 3): the master outline is handled before the source is retired.
+  Different outlines → P0001 naming both nodes and how to resolve; source only → moved through the audited
+  `fn_taxonomy_outline_set`; the same lines → kept. Before 153 the generic step-5 re-point already moved the row
+  (unaudited) or failed with a generic unique-key message; step 5 now skips the outline table.
+- Editor count labelled `legacy_outline_lines` (owner (a), code only). Gates SINGLE-SOURCE (offline) and
+  SINGLE-SOURCE-LIVE; INTAKE-ASSIST-1-LIVE E-2 has the post-153 branch. No SECURITY DEFINER / allow-list change.
+- Then MUSTCOVER-FALLBACK-REMOVAL (a failed master read must raise; owner rule), then MUSTCOVER-HEADING.
+
 ### K. Decision #87 compliance: what B4 must include (owner, 2026-12-03, Step 0b PASS)
 
 1. **Rule 2 (an exam shows only its own nodes):** the GD map links at subtopic level; a gate: an exam's course lessons ⊆

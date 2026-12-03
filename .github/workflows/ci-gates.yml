@@ -237,6 +237,7 @@ jobs:
           q SYLLABUS-MAP-B2 node scripts/test_syllabus_map_b2.cjs || fail=1
           q SYLLABUS-V3-CLOSE node scripts/test_syllabus_v3_close.cjs || fail=1
           q SYLLABUS-MAP-B3-COPY node scripts/test_syllabus_map_b3_copy.cjs || fail=1
+          q SINGLE-SOURCE node scripts/test_single_source.cjs || fail=1
           q EXAM-LOGO-1 node scripts/test_exam_logo1.cjs || fail=1
           q MIGRATION-RUNNER-SELFTEST node scripts/db/apply-migration.cjs --self-test || fail=1
           q ROLLBACK-CHAIN node scripts/db/rollback-chain.cjs --check || fail=1
@@ -586,6 +587,7 @@ jobs:
             "$Q SYLLABUS-MAP-B1-LIVE -- node scripts/live/test_syllabus_map_b1.cjs" \
             "$Q SYLLABUS-MAP-B2-LIVE -- node scripts/live/test_syllabus_map_b2.cjs" \
             "$Q SYLLABUS-MAP-B3-READER-LIVE -- node scripts/live/test_syllabus_map_b3_reader.cjs" \
+            "$Q SINGLE-SOURCE-LIVE -- node scripts/live/test_single_source.cjs" \
             "$Q ADMIN-QA-EXCLUDE-LIVE -- node scripts/live/test_admin_qa_exclude.cjs" \
             "$Q LOGO-UX1-E2E -- node scripts/e2e/logo-ux1.cjs"
       - name: Live gates — shard dbfree (DB gates outside the db shard's object group, row-disjoint; summary lines only)

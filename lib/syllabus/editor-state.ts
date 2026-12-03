@@ -15,12 +15,16 @@ export interface SyllabusEditorState {
   report: SyllabusValidationReport | null;
 }
 
-/** SYLLABUS-UI-1: what the tree shows from a unit's metadata (intake estimate, outline size) */
-function unitMeta(meta: unknown): { avg_questions: number | null; outline_lines: number } {
+/**
+ * SYLLABUS-UI-1: what the tree shows from a unit's metadata (intake estimate). legacy_outline_lines counts the unit's
+ * metadata.outlines — a LEGACY COPY (SINGLE-SOURCE, 153: the one outline lives on the master node, taxonomy_node_outlines;
+ * owner decision (a): labelled in code only, no UI).
+ */
+function unitMeta(meta: unknown): { avg_questions: number | null; legacy_outline_lines: number } {
   const m = meta && typeof meta === "object" && !Array.isArray(meta) ? (meta as Record<string, unknown>) : {};
   const outlines = m.outlines && typeof m.outlines === "object" && !Array.isArray(m.outlines) ? Object.values(m.outlines as Record<string, unknown>) : [];
   const lines = outlines.reduce<number>((a, o) => a + (o && typeof o === "object" && Array.isArray((o as { items?: unknown }).items) ? ((o as { items: unknown[] }).items.length) : 0), 0);
-  return { avg_questions: typeof m.avg_questions === "number" ? m.avg_questions : null, outline_lines: lines };
+  return { avg_questions: typeof m.avg_questions === "number" ? m.avg_questions : null, legacy_outline_lines: lines };
 }
 
 export async function loadSyllabusEditorState(supabase: AppSupabaseClient, versionId: string): Promise<SyllabusEditorState | null> {

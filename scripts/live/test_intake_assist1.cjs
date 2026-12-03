@@ -17,6 +17,8 @@
  *   D  undo refused (and nothing changed): an item changed afterwards; an item below decided afterwards; a created node
  *      referenced from another table (an owner alias) — no partial undo (C5)
  *   E  import: outlines on the topic unit {subtopic node: lines in order}; subtopics are the mapping targets (no NULL);
+ *      SINGLE-SOURCE (153, once its guard trigger exists): an import carrying outline lines is REFUSED (22023); with the
+ *      lines ignored the same session imports and no unit gets metadata.outlines
  *      outline lines never become nodes; UNVERIFIABLE marks the paper uncertain + is recorded; a bad source check refused
  *   S  (after apply only) concurrency: two connections on one committed QA fixture session — the second bulk waits on
  *      the session row lock and fails at its lock timeout (serialised, C3); the fixture is removed (no RPC, no audit)
@@ -293,6 +295,15 @@ const PAYLOAD = (slug) => ({
       await step(decide(f.it('IA1 Fixture Ignored Topic'), 'IGNORE', null));
       const s = await state(f.sid);
       const badCheck = await svc(`select public.fn_syllabus_intake_import($1, null, null, $2, 'MAYBE')`, [f.sid, ACTOR]);
+      // SINGLE-SOURCE (153): once the guard trigger exists, an import that carries outline lines is REFUSED (outlines live once
+      // on the master node); the same session with those lines ignored imports, and no unit gets metadata.outlines
+      const [g153] = await q(`select count(*)::int n from pg_trigger where tgrelid = 'public.exam_syllabus_nodes'::regclass and tgname = 'trg_guard_exam_syllabus_nodes_no_outlines'`);
+      const SS153 = g153.n > 0;
+      let refused = null;
+      if (SS153) {
+        refused = await svc(`select public.fn_syllabus_intake_import($1, null, null, $2, 'UNVERIFIABLE') r`, [f.sid, ACTOR]);
+        await q(`update public.syllabus_intake_items set decision = 'IGNORE' where session_id = $1 and decision = 'OUTLINE'`, [f.sid]);
+      }
       const imp = await svc(`select public.fn_syllabus_intake_import($1, null, null, $2, 'UNVERIFIABLE') r`, [f.sid, ACTOR]);
       const vid = imp.ok ? imp.rows[0].r.version_id : ZERO;
       const units = await q(`select n.raw_title, n.metadata, array(select m.canonical_node_id::text from public.exam_syllabus_canonical_mappings m where m.syllabus_node_id = n.id order by 1) maps
@@ -305,7 +316,11 @@ const PAYLOAD = (slug) => ({
       const [ver] = await q(`select metadata->'intake'->>'source_check' sc from public.exam_syllabus_versions where id = $1`, [vid]);
       const [lines] = await q(`select count(*)::int n from public.canonical_taxonomy_nodes where name like 'IA1 Line%'`);
       chk('E-1 a source check other than VERIFIED / UNVERIFIABLE is refused', !badCheck.ok && /source check/.test(badCheck.msg), badCheck.msg);
-      chk('E-2 import: the topic unit maps the 3 SUBTOPIC nodes (no NULL target); metadata.outlines = {Sub One: [Line A, Line B], Sub Two: [Line C]} in order; no outline line became a node',
+      if (SS153) chk('E-2 (SINGLE-SOURCE 153) an import carrying outline lines is REFUSED by the guard (22023, single-source message); with the lines ignored it imports: the topic unit maps the 3 SUBTOPIC nodes, NO metadata.outlines, no outline line became a node',
+        refused && !refused.ok && refused.code === '22023' && /SYLLABUS_OUTLINE_SINGLE_SOURCE/.test(refused.msg) && imp.ok && imp.rows[0].r.outline_items === 0
+        && JSON.stringify(pct.maps) === JSON.stringify([one, two, three].sort()) && !pct.metadata.outlines && lines.n === 0,
+        JSON.stringify({ refused, imp, pct, lines }));
+      else chk('E-2 import: the topic unit maps the 3 SUBTOPIC nodes (no NULL target); metadata.outlines = {Sub One: [Line A, Line B], Sub Two: [Line C]} in order; no outline line became a node',
         imp.ok && imp.rows[0].r.outline_items === 4 && JSON.stringify(pct.maps) === JSON.stringify([one, two, three].sort()) && pct.metadata.outlines
         && pct.metadata.outlines[one].subtopic === 'IA1 Fixture Sub One' && JSON.stringify(pct.metadata.outlines[one].items) === JSON.stringify(['IA1 Line A', 'IA1 Line B'])
         && JSON.stringify(pct.metadata.outlines[two].items) === JSON.stringify(['IA1 Line C']) && !pct.metadata.outlines[three] && lines.n === 0,

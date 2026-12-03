@@ -79,8 +79,11 @@ export interface SyllabusEditorNode {
   mappings: Array<{ topic_id: string; weight: number | null }>;
   /** SYLLABUS-UI-1: the intake's estimate of questions per paper (metadata.avg_questions), when the unit came from an intake */
   avg_questions?: number | null;
-  /** INTAKE-CONCEPTS-AS-OUTLINE: lesson outline lines kept on this unit (metadata.outlines) */
-  outline_lines?: number;
+  /**
+   * INTAKE-CONCEPTS-AS-OUTLINE: lesson outline lines on this unit (metadata.outlines) — a LEGACY COPY since SINGLE-SOURCE
+   * (153): the one outline lives on the master node (taxonomy_node_outlines). Counted only; never shown, never edited.
+   */
+  legacy_outline_lines?: number;
 }
 
 export interface SyllabusTopicOption {

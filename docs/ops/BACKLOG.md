@@ -138,6 +138,18 @@ in a SEPARATE commit (format + type-only fixes), before the migration's commit �
 through `fn_taxonomy_outline_set` and written into the audit `new_value`; backfill the 147 B3 rows from the provenance
 file. Migration + rollback + SECDEF / RLS gates as usual; B2's importer passes its session id.
 
+## MUSTCOVER-FALLBACK-REMOVAL: the lesson prompt reads ONLY the master outline (one release after 153)
+
+**Status:** logged 2026-12-03 (owner, single-source Step 0). Next after SINGLE-SOURCE (153) is released.
+
+**What:** delete `mustCoverFromUnits` (`services/lessons/lesson-authoring.service.ts`); `mustCoverFor` reads
+`taxonomy_node_outlines` only. Retire SYLLABUS-MAP-B3-READER-LIVE's PRE/POST comparison (or reduce it to "the prompt's
+MUST COVER lines = the master row"); update INTAKE-ASSIST-1 L-01 and the B3 copy script's reader name.
+
+**Owner rule:** a FAILED master read must RAISE (a 5xx / a visible error on the generator), never silently return no MUST
+COVER lines. Gate it: a negative control where the master read errors → the generator fails visibly (not a prompt
+without MUST COVER); no row → no MUST COVER block (that node simply has no outline).
+
 ## MUSTCOVER-HEADING: the lesson prompt's MUST COVER heading still says "the exam syllabus outline"
 
 **Status:** logged 2026-12-03 (owner, reader-switch Step 0). After the fallback removal, not before.
