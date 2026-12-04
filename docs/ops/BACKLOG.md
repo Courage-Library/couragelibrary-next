@@ -364,6 +364,23 @@ live version" (calls the existing create-draft path with the new cycle). Must la
 
 ## EXAM-INTAKE-1 E2 decisions (owner, 2026-12-04) — what E2 Step 1 built on
 
+**E2 CLOSED (2026-12-04):** released as 33ed9f0 (push run 47288998207 green, deploy-smoke + post-promotion smoke green,
+live dispatch 47298528616 fully green: db / dbfree / security / pages / journeys; EXAM-INTAKE-E1-LIVE 32 and
+EXAM-INTAKE-E2-LIVE 15 lines PASS). Anonymous production check: /exams/ssc-cgl/course 200, "16 lessons ready · 9 of 59
+topics have lessons" (same as before the release); /exams/ssc-cgl/quantitative-aptitude/number-system 200 listing CGL's 3
+mapped subtopics, no test-content lesson summary; unknown topic 404.
+
+- **Explicit downward, labels upward (owner fix before release):** content (course, lesson lists, counts, prompts) reads
+  `explicitExamUnits`; labels (the lesson page's exam list, the exam topic page) read `coveringExamUnits` = the node or
+  ANY descendant mapped. The exam topic page lists ONLY the mapped children (`mappedChildren`) and shows the lesson
+  summary only when the node itself is mapped; 308 to /learn only when neither is mapped but an ancestor is; else 404.
+  Real data has no CGL topic with an unmapped sibling subtopic and no ancestor-only node, so the unmapped-sibling and
+  308 cases are proven offline (R-5b / N-10, R-3 / N-6); the live gate reports them as INFO until such data exists.
+- **Lesson pages do not render `MasterData.exams`** (COURSE-POLISH-1 shows only "Exam notes"): the label fix restores
+  the data, with no visible change on /learn.
+- **Local-only server-check differences (Windows):** BRAND2 P-07 (/learn 111 kB > 110 kB) and SHARP-TRACE; both green
+  in CI (push run 47288998207).
+
 - **Paper numbers (decision 2): the draft's paper carries the pattern's NAME only.** No reader depends on the syllabus
   copy of the paper numbers: the exam page reads `exam_patterns`; the course, exam-topic and lesson-generator readers
   use UNIT numbers; `fn_syllabus_validate` does not check paper numbers; the only reader (the full editor's Σ hint)
