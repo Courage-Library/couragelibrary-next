@@ -13,11 +13,15 @@
  *   S-2 admin only: every E2 page requireAdminPage without allowStaff; every action guardAdminAction() first
  *   S-3 close matches one at a time: the E2 bulk allows LINK_EXACT and APPROVE_CHILDREN only; no "Reuse all close matches"
  *   S-4 labels: "Edit in Mock Tests › Patterns"; no "Edit in Exams"; "Start next cycle" is not in E2 (NEXT-CYCLE-1)
- *   R-1 readers by EXPLICIT mappings (owner rule 2): the lesson page, the exam topic page and the lesson generator call
- *       explicitExamUnits; the old ancestor / descendant expansion is gone from them
+ *   R-1 CONTENT explicit, LABELS upward (owner, 2026-12-04): the lesson generator calls explicitExamUnits; the lesson
+ *       page's exam list and the exam topic page call coveringExamUnits (node OR a descendant mapped); the ancestor
+ *       expansion is gone; the exam topic page shows the lesson summary only when the node itself is mapped
  *   R-2 explicitExamUnits on a fake client: a mapped subtopic lists its exam; its topic does NOT; a CONCEPT under a mapped
  *       subtopic does; a DRAFT / ARCHIVED / inactive version never counts; the course cycle (exam-wide first, else the
  *       latest published) is the only cycle read
+ *   R-5 coveringExamUnits + mappedChildren on a fake client: a topic whose subtopic is mapped is covered; the topic page
+ *       lists ONLY the mapped subtopic (an unmapped sibling and a draft-only sibling never appear); a flagged topic does
+ *       not list the subtopic it serves; a branch with nothing mapped is not covered
  *   R-3 308: the exam topic route answers permanentRedirect(learn) for kind "learn" in generateMetadata AND the page; the
  *       legacy rule is used ONLY to choose 308 vs 404
  *   P-1 Mock Tests › Patterns chooses the cycle: the action reads cycleId, checks it belongs to the exam, refuses a missing
@@ -25,7 +29,8 @@
  *   G-1 registered: offline list, live shard db, caps, canon
  *   N-1…N-8 negative controls (each must FAIL): a write to exam_patterns; papers with numbers; allowStaff on a page; ALIAS
  *       in the E2 bulk; the ancestor expansion back in the lesson page; no 308; the topic counted for a mapped subtopic;
- *       the pattern action without the cycle check
+ *       the pattern action without the cycle check; N-9 an unpaged alias read; N-10 an unmapped sibling listed;
+ *       N-11 the lesson summary shown on a topic only its subtopics map
  */
 const fs = require('fs');
 const path = require('path');
@@ -238,7 +243,9 @@ check('S-4d paste disabled for a subject that needs Hindi names (UI and server)'
 // ---------------------------------------------------------------- R-1 … R-3 readers
 function readerProblems(src) {
   const p = [];
-  for (const k of ['master', 'examTopic', 'authoring']) if (!/await explicitExamUnits\(/.test(src[k])) p.push(`${k} does not call explicitExamUnits`);
+  if (!/await explicitExamUnits\(/.test(src.authoring)) p.push('authoring (content) does not call explicitExamUnits');
+  for (const k of ['master', 'examTopic']) if (!/await coveringExamUnits\(/.test(src[k]) || /explicitExamUnits/.test(src[k])) p.push(`${k} (labels) does not read coveringExamUnits`);
+  if (!/const v = selfMapped \? \(master\.lesson\?\.en \?\? null\) : null;/.test(src.examTopic)) p.push('exam topic: the lesson summary is not limited to a mapped node');
   if (/\.\.\.ancestors\.map\(\(a\) => a\.id\)/.test(src.master)) p.push('master: ancestor ids in the mapping read');
   if (/\.\.\.\(kids\.data \|\| \[\]\)\.map\(\(k\) => k\.id\)/.test(src.master)) p.push('master: child ids in the mapping read');
   const cov = src.authoring.slice(src.authoring.indexOf('member = await explicitExamUnits'), src.authoring.indexOf('member = await explicitExamUnits') + 600);
@@ -247,7 +254,7 @@ function readerProblems(src) {
   if ((resolver.match(/legacyCovers\(/g) || []).length !== 1 || !/\? \{ kind: "learn", href: learnHref\(hierarchyPath\) \} : null/.test(resolver)) p.push('exam topic: the legacy rule decides more than 308 vs 404');
   return p;
 }
-check('R-1 the lesson page, the exam topic page and the generator read explicit mappings only', readerProblems(SRC).length === 0, readerProblems(SRC).join('; '));
+check('R-1 content (generator) explicit; labels (lesson page, exam topic page) node-or-descendant; summary only when mapped', readerProblems(SRC).length === 0, readerProblems(SRC).join('; '));
 
 function routeProblems(src) {
   const p = [];
@@ -284,6 +291,9 @@ function fakeClient(tables) {
         select: () => qb,
         in: (col, vals) => ((rows = rows.filter((r) => vals.includes(r[col]))), qb),
         eq: (col, v) => ((rows = rows.filter((r) => r[col] === v)), qb),
+        like: (col, pat) => ((rows = rows.filter((r) => String(r[col]).startsWith(pat.slice(0, -1).replace(/\\(.)/g, '$1')))), qb),
+        order: () => qb,
+        range: (from, to) => ((rows = rows.slice(from, to + 1)), qb),
         then: (res, rej) => Promise.resolve({ data: rows, error: null }).then(res, rej),
       };
       return qb;
@@ -297,6 +307,14 @@ const DB = {
     { canonical_node_id: 'sub-c', syllabus_node_id: 'u3' }, // CGL 2025 (not the course cycle)
     { canonical_node_id: 'sub-d', syllabus_node_id: 'u4' }, // CHSL exam-wide (cycle null) wins over its 2026 cycle
     { canonical_node_id: 'sub-e', syllabus_node_id: 'u5' }, // CHSL 2026 — not the course cycle (exam-wide exists)
+  ],
+  // R-5: top-a has sub-a (mapped), sub-x (unmapped sibling), sub-b (draft only); con-a under sub-a; top-z maps nothing
+  canonical_taxonomy_nodes: [
+    { id: 'sub-a', parent_id: 'top-a', name: 'A', node_type: 'SUBTOPIC', hierarchy_path: 'm.top-a.sub-a', display_order: 2, is_active: true, is_internal: false },
+    { id: 'sub-x', parent_id: 'top-a', name: 'X', node_type: 'SUBTOPIC', hierarchy_path: 'm.top-a.sub-x', display_order: 1, is_active: true, is_internal: false },
+    { id: 'sub-b', parent_id: 'top-a', name: 'B', node_type: 'SUBTOPIC', hierarchy_path: 'm.top-a.sub-b', display_order: 3, is_active: true, is_internal: false },
+    { id: 'con-a', parent_id: 'sub-a', name: 'CA', node_type: 'CONCEPT', hierarchy_path: 'm.top-a.sub-a.con-a', display_order: 1, is_active: true, is_internal: false },
+    { id: 'sub-z', parent_id: 'top-z', name: 'Z', node_type: 'SUBTOPIC', hierarchy_path: 'm.top-z.sub-z', display_order: 1, is_active: true, is_internal: false },
   ],
   exam_syllabus_nodes: [
     { id: 'u1', syllabus_version_id: 'v-cgl-26' },
@@ -338,6 +356,31 @@ async function membershipChecks(membershipSrc, label) {
   return bad;
 }
 
+// R-5: labels upward (coveringExamUnits) + the topic page's mapped children (mappedChildren)
+async function coverageChecks(membershipSrc, label) {
+  const M = loadText(F.membership, membershipSrc);
+  const sb = fakeClient(DB);
+  const topA = { id: 'top-a', nodeType: 'TOPIC', parentId: 'subj', hierarchyPath: 'm.top-a' };
+  const covA = await M.coveringExamUnits(sb, topA);
+  const covZ = await M.coveringExamUnits(sb, { id: 'top-z', nodeType: 'TOPIC', parentId: 'subj', hierarchyPath: 'm.top-z' });
+  const covSub = await M.coveringExamUnits(sb, { id: 'sub-a', nodeType: 'SUBTOPIC', parentId: 'top-a', hierarchyPath: 'm.top-a.sub-a' }, 'cgl');
+  const cglA = await M.coveringExamUnits(sb, topA, 'cgl');
+  const res = {
+    topicCovered: [...new Set(covA.units.map((u) => u.examId))].sort().join(','),
+    nothingMapped: covZ.units.length,
+    subCovered: covSub.units.length > 0,
+    children: M.mappedChildren('top-a', 'top-a', cglA.descendants, cglA.units).map((c) => c.id).join(','),
+    flagged: M.mappedChildren('top-a', 'sub-a', cglA.descendants, cglA.units).map((c) => c.id).join(','),
+  };
+  const expect = { topicCovered: 'cgl', nothingMapped: 0, subCovered: true, children: 'sub-a', flagged: '' };
+  const bad = Object.keys(expect).filter((k) => res[k] !== expect[k]);
+  if (label) return bad;
+  check('R-5a a topic whose subtopic is mapped is covered (labels upward); a branch with nothing mapped is not', !bad.includes('topicCovered') && !bad.includes('nothingMapped') && !bad.includes('subCovered'), JSON.stringify(res));
+  check('R-5b the topic page lists ONLY the mapped subtopic (unmapped sibling sub-x and draft-only sub-b absent)', !bad.includes('children'), JSON.stringify(res));
+  check('R-5c a flagged topic does not list the subtopic it serves', !bad.includes('flagged'), JSON.stringify(res));
+  return bad;
+}
+
 // ---------------------------------------------------------------- P-1 the pattern's cycle
 function patternProblems(src) {
   const p = [];
@@ -364,6 +407,7 @@ check('P-1 Mock Tests › Patterns chooses (and checks) the cycle of a new patte
 // ---------------------------------------------------------------- negative controls
 (async () => {
   const badMembership = await membershipChecks(SRC.membership, null);
+  const badCoverage = await coverageChecks(SRC.membership, null);
   const sw = (s, a, b) => {
     if (!s.includes(a)) throw new Error(`negative control anchor missing: ${a.slice(0, 60)}`);
     return s.replace(a, b);
@@ -377,6 +421,8 @@ check('P-1 Mock Tests › Patterns chooses (and checks) the cycle of a new patte
     ['N-6 no 308 in generateMetadata', () => routeProblems({ ...SRC, route: sw(SRC.route, 'if (r?.kind === "learn") permanentRedirect(r.href);', 'if (r?.kind === "learn") notFound();') })],
     ['N-7 the topic counted for a mapped subtopic', async () => membershipChecks(sw(SRC.membership, 'return node.nodeType === "CONCEPT" && node.parentId ? [node.id, node.parentId] : [node.id];', 'return [node.id, "sub-a"];'), 'neg')],
     ['N-9 an unpaged alias read', () => rowLimitProblems({ ...SRC, service: SRC.service.replace(/pageAll\(\(from, to\) => db\.from\("taxonomy_node_aliases"\)[^\n]*\n/, '    db.from("taxonomy_node_aliases").select("node_id, normalized_alias"),\n') })],
+    ['N-10 an unmapped sibling listed on the topic page', async () => coverageChecks(sw(SRC.membership, 'if (cur && cur.parentId === nodeId && cur.id !== lessonNodeId) picked.add(cur.id);', 'if (cur && cur.parentId === nodeId && cur.id !== lessonNodeId) for (const d of descendants) if (d.parentId === nodeId) picked.add(d.id);'), 'neg')],
+    ['N-11 the lesson summary on a topic only its subtopics map', () => readerProblems({ ...SRC, examTopic: sw(SRC.examTopic, 'const v = selfMapped ? (master.lesson?.en ?? null) : null;', 'const v = master.lesson?.en ?? null;') })],
     ['N-8 the pattern action without the cycle check', () => patternProblems({ ...SRC, patternAction: sw(SRC.patternAction, 'if (!chosen || chosen.exam_id !== categoryId) return', 'if (!chosen) return') })],
   ];
   for (const [name, fn] of N) {
@@ -391,6 +437,7 @@ check('P-1 Mock Tests › Patterns chooses (and checks) the cycle of a new patte
     check(`${name} → caught`, Array.isArray(r) && r.length > 0, 'not caught');
   }
   if (badMembership.length) check('R-2 summary', false, badMembership.join(','));
+  if (badCoverage.length) check('R-5 summary', false, badCoverage.join(','));
   console.log(`\nEXAM-INTAKE-E2: ${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })();

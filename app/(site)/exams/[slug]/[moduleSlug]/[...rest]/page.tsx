@@ -24,8 +24,9 @@ import { ExamNoteBlocks } from "@/components/learning/exam-note-blocks";
  * one-segment /exams/<exam>/<module> is the exam-knowledge module page, unchanged). UNIQUE exam-specific content only:
  * how this exam asks the topic, weightage, that exam's previous-year questions, practice + mocks, a short lesson summary
  * and a link to the master lesson — never the lesson's full text. Self-canonical; noindex when it has nothing unique yet.
- * EXAM-INTAKE-1 E2: the exam lists the node only by explicit mappings (the course rule); a URL the old ancestor /
- * descendant rule served but the explicit rule does not answers 308 to the master lesson page (owner decision 3).
+ * EXAM-INTAKE-1 E2 (owner, 2026-12-04): the page renders when the exam maps the node OR any descendant, and lists ONLY
+ * the mapped children; the lesson summary shows only when the node itself is mapped. Neither mapped, but the old
+ * ancestor rule served the URL → 308 to the master lesson page (owner decision 3); else 404.
  */
 export const dynamic = "force-dynamic";
 
@@ -146,6 +147,23 @@ export default async function ExamTopicPage({ params }: Props) {
           )}
         </section>
 
+        {d.children.length > 0 && (
+          <section aria-labelledby="children-h" className="flex flex-col gap-2" data-exam-topic-children="">
+            <h2 id="children-h" className="text-h3 font-semibold text-fg">
+              In the {d.exam.title} syllabus
+            </h2>
+            <ul className="flex flex-col">
+              {d.children.map((c) => (
+                <li key={c.href}>
+                  <Link href={c.href} className="focus-ring inline-flex min-h-12 items-center font-medium text-link">
+                    {c.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {d.lesson ? (
           <section aria-labelledby="lesson-h" className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
             <h2 id="lesson-h" className="text-h3 font-semibold text-fg">
@@ -159,11 +177,11 @@ export default async function ExamTopicPage({ params }: Props) {
               </ButtonLink>
             </div>
           </section>
-        ) : (
+        ) : d.selfMapped ? (
           <p className="flex items-center gap-2 text-body text-fg-secondary">
             <BookOpen aria-hidden="true" className="size-5" /> The lesson for this topic is being written.
           </p>
-        )}
+        ) : null}
 
         {(practiceHref || mocks.length > 0) && (
           <section aria-labelledby="practice-h" className="flex flex-col gap-2">

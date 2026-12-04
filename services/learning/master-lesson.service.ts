@@ -19,7 +19,7 @@ import { examTopicHref, learnHref, segmentsToHierarchyPath } from "@/lib/learn/p
 import { buildTopicCanon } from "@/lib/learn/topic-canon";
 import { readingMinutes, requiredReadingSeconds } from "@/lib/lessons/reading-time";
 import { resolveLessonLinks } from "@/services/learning/learning-resolver.service";
-import { explicitExamUnits } from "@/services/learning/exam-membership.service";
+import { coveringExamUnits } from "@/services/learning/exam-membership.service";
 
 export const LEARN_CACHE_TAG = "learn";
 const LESSON_LEVELS = ["TOPIC", "SUBTOPIC", "CONCEPT"];
@@ -119,13 +119,10 @@ async function loadMasterDataUncached(hierarchyPath: string): Promise<MasterData
     if (en) lesson = { documentId: own.document_id, position: own.chapter_position, publishedAt: own.published_at, en, hi, isTestContent: doc?.is_test_content !== false };
   }
 
-  // EXAM-INTAKE-1 E2 (owner rule 2): the exams whose course contains THIS page's lesson node — explicit mappings only
-  // (the node itself, or the parent of a CONCEPT), the same rule as fn_exam_course_outline. A flagged topic serves its
-  // subtopic's lesson, so the subtopic's mappings decide. Before E2: the node, any ancestor or any child.
-  const memberNode = servedSub
-    ? { id: servedSub.id, nodeType: servedSub.node_type, parentId: node.id }
-    : { id: node.id, nodeType: node.node_type, parentId: node.parent_id };
-  const memberUnits = await explicitExamUnits(admin, memberNode);
+  // EXAM-INTAKE-1 E2 (owner, 2026-12-04): the exams this page NAMES — a label, so upward: the exam maps this node (or the
+  // parent of a CONCEPT) or any of its descendants. A topic page names SSC CGL when CGL maps one of its subtopics. Course
+  // content stays explicit (fn_exam_course_outline). Before E2: the node, any ancestor or any child.
+  const { units: memberUnits } = await coveringExamUnits(admin, { id: node.id, nodeType: node.node_type, parentId: node.parent_id, hierarchyPath });
   let exams: MasterData["exams"] = [];
   const memberExamIds = [...new Set(memberUnits.map((u) => u.examId))];
   if (memberExamIds.length) {
@@ -166,7 +163,7 @@ async function loadMasterDataUncached(hierarchyPath: string): Promise<MasterData
 
 /** Cached per node path; every lesson publish revalidates the "learn" tag (app/admin/lessons/actions.ts). */
 export const loadMasterData = (hierarchyPath: string) =>
-  unstable_cache(() => loadMasterDataUncached(hierarchyPath), ["learn-master", "v5" /* EXAM-INTAKE-1 E2: exams by explicit mappings */, hierarchyPath], { tags: [LEARN_CACHE_TAG], revalidate: 1800 })();
+  unstable_cache(() => loadMasterDataUncached(hierarchyPath), ["learn-master", "v6" /* EXAM-INTAKE-1 E2: exams named by node or descendant mappings */, hierarchyPath], { tags: [LEARN_CACHE_TAG], revalidate: 1800 })();
 
 export interface MasterLessonPage {
   data: MasterData;

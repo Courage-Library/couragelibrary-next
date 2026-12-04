@@ -10,9 +10,14 @@
  *   L-2 explicit-mapping lesson-page rule on real data: for EVERY active exam with a published syllabus, every node of its
  *       course (fn_exam_course_outline) lists that exam on its lesson page (explicitExamUnits = the lesson page's reader)
  *       and no lesson-page exam is outside that exam's mapped ∪ CONCEPT-children set
- *   L-3 the topic of a mapped CGL subtopic (the topic itself unmapped) no longer lists SSC CGL (the old rule did): counted
- *   L-4 the exam topic route: a mapped CGL subtopic → the exam-topic page; its unmapped topic → 308 to /learn/<path>; a
- *       node of a subject CGL does not map at all → 404 (null)
+ *   L-3 LABELS upward (owner, 2026-12-04): every unmapped CGL topic above a mapped subtopic lists SSC CGL on its lesson
+ *       page again (coveringExamUnits) while its CONTENT membership stays empty (explicitExamUnits); a CGL-subject topic
+ *       with nothing mapped in its branch does not list CGL
+ *   L-4 the exam topic route: a mapped CGL subtopic → the page; /exams/ssc-cgl/quantitative-aptitude/number-system → the
+ *       page (200) listing exactly CGL's mapped Number System subtopics, no unmapped sibling, and NOT the topic's own
+ *       (test-content) lesson; a node whose ancestor alone is mapped → 308 to /learn/<path> (when one exists); a node of
+ *       a subject CGL does not map at all → 404 (null); L-4h a real CGL topic with mapped AND unmapped subtopics lists
+ *       only the mapped ones (the negative control on real data)
  *   L-5 no new exam-data store: exams / exam_cycles / exam_patterns / pattern_sections / exam_selection_stages carry no
  *       E2 column and the 154 functions are the only E2 write path (registry check of their grants)
  * Run: node scripts/live/test_exam_intake_e2.cjs   (the project database, read only)
@@ -173,19 +178,34 @@ async function pool(items, fn) {
                           join public.exam_syllabus_versions v2 on v2.id = sn2.syllabus_version_id and v2.exam_id = $1 and v2.status = 'PUBLISHED' and v2.is_active
                          where m2.canonical_node_id = t.id)
        order by t.hierarchy_path`, [cgl.id]);
-    const stillListed = [];
+    const notListed = [];
+    const contentListed = [];
     await pool(topics, async (t) => {
-      const u = await M.explicitExamUnits(SB, { id: t.id, nodeType: 'TOPIC', parentId: null }, cgl.id);
-      if (u.length) stillListed.push(t.hierarchy_path);
+      const cov = await M.coveringExamUnits(SB, { id: t.id, nodeType: 'TOPIC', parentId: null, hierarchyPath: t.hierarchy_path }, cgl.id);
+      if (!cov.units.length) notListed.push(t.hierarchy_path);
+      if ((await M.explicitExamUnits(SB, { id: t.id, nodeType: 'TOPIC', parentId: null }, cgl.id)).length) contentListed.push(t.hierarchy_path);
     });
-    check(`L-3 ${topics.length} unmapped CGL topic(s) above mapped subtopics no longer list SSC CGL (the old rule did)`, topics.length > 0 && stillListed.length === 0, `topics ${topics.length}; still listed: ${stillListed.slice(0, 8).join('; ')}`);
+    check(`L-3a ${topics.length} unmapped CGL topic(s) above mapped subtopics list SSC CGL again (labels: node or descendant)`, topics.length > 0 && notListed.length === 0, `topics ${topics.length}; not listed: ${notListed.slice(0, 8).join('; ')}`);
+    check('L-3b … and their CONTENT membership stays empty (explicit downward: no topic enters the course)', contentListed.length === 0, contentListed.slice(0, 8).join('; '));
+    const bare = (await q(`select t.id, t.hierarchy_path from public.canonical_taxonomy_nodes t
+       where t.node_type = 'TOPIC' and t.is_active and not t.is_internal
+         and t.root_subject_id in (select c.root_subject_id from public.exam_syllabus_canonical_mappings m join public.exam_syllabus_nodes sn on sn.id = m.syllabus_node_id
+              join public.exam_syllabus_versions v on v.id = sn.syllabus_version_id and v.exam_id = $1 and v.status = 'PUBLISHED' and v.is_active
+              join public.canonical_taxonomy_nodes c on c.id = m.canonical_node_id where c.root_subject_id is not null)
+         and not exists (select 1 from public.exam_syllabus_canonical_mappings m join public.exam_syllabus_nodes sn on sn.id = m.syllabus_node_id
+              join public.exam_syllabus_versions v on v.id = sn.syllabus_version_id and v.exam_id = $1 and v.status = 'PUBLISHED' and v.is_active
+              join public.canonical_taxonomy_nodes c on c.id = m.canonical_node_id
+             where c.id = t.id or c.hierarchy_path like t.hierarchy_path || '.%')
+       order by 2 limit 1`, [cgl.id]))[0];
+    if (bare) {
+      const cov = await M.coveringExamUnits(SB, { id: bare.id, nodeType: 'TOPIC', parentId: null, hierarchyPath: bare.hierarchy_path }, cgl.id);
+      check('L-3c a CGL-subject topic with nothing mapped in its branch does not list SSC CGL', cov.units.length === 0, bare.hierarchy_path);
+    } else console.log('INFO  L-3c every topic of the CGL subjects has a mapped descendant');
 
     const seg = (p) => p.split('.');
     // a mapped subtopic with a servable lesson (so the master page exists)
     const pageSub = (await q(`select s.hierarchy_path from public.fn_servable_node_lessons() l join public.canonical_taxonomy_nodes s on s.id = l.node_id
         where s.node_type = 'SUBTOPIC' and s.id = any($1::uuid[]) order by 1 limit 1`, [[...courseOf.get(cgl.id)]]))[0];
-    const lessonTopic = (await q(`select t.hierarchy_path from public.fn_servable_node_lessons() l join public.canonical_taxonomy_nodes t on t.id = l.node_id
-        where t.id = any($1::uuid[]) order by 1 limit 1`, [topics.map((t) => t.id)]))[0];
     const unrelated = (await q(`select n.hierarchy_path from public.fn_servable_node_lessons() l join public.canonical_taxonomy_nodes n on n.id = l.node_id
         where n.is_active and not n.is_internal and n.root_subject_id not in (
           select c.root_subject_id from public.exam_syllabus_canonical_mappings m join public.exam_syllabus_nodes sn on sn.id = m.syllabus_node_id
@@ -196,14 +216,74 @@ async function pool(items, fn) {
       const r = await T.resolveExamTopic(CGL, seg(pageSub.hierarchy_path));
       check('L-4a a mapped CGL subtopic → the exam-topic page', r && r.kind === 'page', JSON.stringify(r && { kind: r.kind }));
     } else check('L-4a a mapped CGL subtopic with a lesson exists', false, 'none');
-    if (lessonTopic) {
-      const r = await T.resolveExamTopic(CGL, seg(lessonTopic.hierarchy_path));
-      check('L-4b its unmapped topic → 308 to its /learn page', r && r.kind === 'learn' && r.href === `/learn/${seg(lessonTopic.hierarchy_path).join('/')}`, JSON.stringify(r && (r.kind === 'learn' ? r : { kind: r.kind })));
-    } else console.log('INFO  L-4b no unmapped CGL topic has its own lesson page: the 308 is covered by the server-checks run');
+    // L-4b the owner's page: /exams/ssc-cgl/quantitative-aptitude/number-system
+    const NS = 'quantitative-aptitude.number-system';
+    const ns = (await q(`select id from public.canonical_taxonomy_nodes where hierarchy_path = $1 and is_active`, [NS]))[0];
+    if (ns) {
+      const kids = await q(`select c.id, c.name, c.hierarchy_path,
+          exists (select 1 from public.exam_syllabus_canonical_mappings m join public.exam_syllabus_nodes sn on sn.id = m.syllabus_node_id
+                   join public.exam_syllabus_versions v on v.id = sn.syllabus_version_id and v.exam_id = $2 and v.status = 'PUBLISHED' and v.is_active
+                   join public.canonical_taxonomy_nodes x on x.id = m.canonical_node_id
+                  where x.id = c.id or x.hierarchy_path like c.hierarchy_path || '.%') mapped
+          from public.canonical_taxonomy_nodes c where c.parent_id = $1 and c.is_active and not c.is_internal order by c.hierarchy_path`, [ns.id, cgl.id]);
+      const r = await T.resolveExamTopic(CGL, seg(NS));
+      const d = r && r.kind === 'page' ? r.data : null;
+      const expected = kids.filter((k) => k.mapped && (!d || k.id !== d.node.lessonNodeId)).map((k) => `/exams/${CGL}/${seg(k.hierarchy_path).join('/')}`).sort();
+      const got = d ? d.children.map((c) => c.href).sort() : [];
+      const unmapped = kids.filter((k) => !k.mapped).map((k) => `/exams/${CGL}/${seg(k.hierarchy_path).join('/')}`);
+      check(`L-4b /exams/${CGL}/quantitative-aptitude/number-system → the page (200), the topic itself unmapped`, Boolean(d) && d.selfMapped === false, JSON.stringify(r && { kind: r.kind }));
+      check(`L-4c … lists exactly CGL's ${expected.length} mapped Number System subtopic(s)`, Boolean(d) && expected.length > 0 && JSON.stringify(got) === JSON.stringify(expected), JSON.stringify({ got: got.length, expected: expected.length }));
+      if (unmapped.length) check(`L-4d … no unmapped sibling subtopic appears (${unmapped.length} unmapped)`, Boolean(d) && !got.some((h) => unmapped.includes(h)), unmapped.filter((h) => got.includes(h)).join('; '));
+      else console.log('INFO  L-4d every Number System subtopic is mapped by CGL: the unmapped-sibling case is covered offline (R-5b, N-10)');
+      check('L-4e … and not the topic\'s own (test-content) lesson summary', Boolean(d) && d.lesson === null, JSON.stringify(d && d.lesson && d.lesson.href));
+    } else check('L-4b Number System exists', false, NS);
+
+    // L-4h the negative control on real data: a CGL topic with BOTH a mapped and an unmapped subtopic lists only the mapped
+    const mixed = (await q(`with mapped as (
+          select distinct x.id, x.hierarchy_path from public.exam_syllabus_canonical_mappings m join public.exam_syllabus_nodes sn on sn.id = m.syllabus_node_id
+            join public.exam_syllabus_versions v on v.id = sn.syllabus_version_id and v.exam_id = $1 and v.status = 'PUBLISHED' and v.is_active
+            join public.canonical_taxonomy_nodes x on x.id = m.canonical_node_id),
+        kids as (
+          select c.parent_id, c.id, c.hierarchy_path,
+                 exists (select 1 from mapped where mapped.id = c.id or mapped.hierarchy_path like c.hierarchy_path || '.%') is_mapped
+            from public.canonical_taxonomy_nodes c join public.canonical_taxonomy_nodes t on t.id = c.parent_id and t.node_type = 'TOPIC' and t.is_active and not t.is_internal
+           where c.is_active and not c.is_internal and c.node_type = 'SUBTOPIC')
+        select t.hierarchy_path, array_agg(k.hierarchy_path) filter (where not k.is_mapped) unmapped, array_agg(k.hierarchy_path) filter (where k.is_mapped) mapped_kids
+          from kids k join public.canonical_taxonomy_nodes t on t.id = k.parent_id
+         group by t.hierarchy_path having bool_or(k.is_mapped) and bool_or(not k.is_mapped) order by 1 limit 1`, [cgl.id]))[0];
+    if (mixed) {
+      const r = await T.resolveExamTopic(CGL, seg(mixed.hierarchy_path));
+      const d = r && r.kind === 'page' ? r.data : null;
+      const href = (p) => `/exams/${CGL}/${seg(p).join('/')}`;
+      const got = new Set(d ? d.children.map((c) => c.href) : []);
+      const leaked = mixed.unmapped.map(href).filter((h) => got.has(h));
+      const missingKids = mixed.mapped_kids.map(href).filter((h) => !got.has(h));
+      // a flagged topic serves one subtopic's lesson at the topic URL: that one subtopic is the page itself, not a child
+      const allowMissing = d && d.node.lessonNodeId !== d.node.id ? 1 : 0;
+      check(`L-4h a CGL topic with ${mixed.mapped_kids.length} mapped and ${mixed.unmapped.length} unmapped subtopic(s): the page lists the mapped ones, never an unmapped sibling`, Boolean(d) && leaked.length === 0 && missingKids.length <= allowMissing, JSON.stringify({ leaked: leaked.length, missing: missingKids.length }));
+    } else console.log('INFO  L-4h no CGL topic has both mapped and unmapped subtopics: the unmapped-sibling case is covered offline (R-5b, N-10)');
+
+    // L-4f the 308: neither the node nor a descendant is mapped, an ancestor is (any exam)
+    const anc = (await q(`select e.slug, n.hierarchy_path from public.exam_syllabus_canonical_mappings m
+        join public.exam_syllabus_nodes sn on sn.id = m.syllabus_node_id
+        join public.exam_syllabus_versions v on v.id = sn.syllabus_version_id and v.status = 'PUBLISHED' and v.is_active
+        join public.exams e on e.id = v.exam_id and e.is_active
+        join public.canonical_taxonomy_nodes a on a.id = m.canonical_node_id
+        join public.canonical_taxonomy_nodes n on n.hierarchy_path like a.hierarchy_path || '.%' and n.is_active and not n.is_internal
+             and n.node_type in ('TOPIC','SUBTOPIC') and n.parent_id is not null
+       where not exists (select 1 from public.exam_syllabus_canonical_mappings m2 join public.exam_syllabus_nodes sn2 on sn2.id = m2.syllabus_node_id
+              join public.exam_syllabus_versions v2 on v2.id = sn2.syllabus_version_id and v2.exam_id = v.exam_id and v2.status = 'PUBLISHED' and v2.is_active
+              join public.canonical_taxonomy_nodes x on x.id = m2.canonical_node_id
+             where x.id = n.id or x.hierarchy_path like n.hierarchy_path || '.%')
+       order by 1, 2 limit 1`))[0];
+    if (anc) {
+      const r = await T.resolveExamTopic(anc.slug, seg(anc.hierarchy_path));
+      check('L-4f a node whose ancestor alone is mapped → 308 to its /learn page', r && r.kind === 'learn' && r.href === `/learn/${seg(anc.hierarchy_path).join('/')}`, JSON.stringify(r && (r.kind === 'learn' ? r : { kind: r.kind })));
+    } else console.log('INFO  L-4f no node has only a mapped ancestor (no exam maps a topic above an unmapped subtopic): the 308 branch is covered offline (R-3, N-6)');
     if (unrelated) {
       const r = await T.resolveExamTopic(CGL, seg(unrelated.hierarchy_path));
-      check('L-4c a node of a subject CGL does not map → 404 (null)', r === null, JSON.stringify(r && { kind: r.kind }));
-    } else console.log('INFO  L-4c no lesson outside the CGL subjects');
+      check('L-4g a node of a subject CGL does not map → 404 (null)', r === null, JSON.stringify(r && { kind: r.kind }));
+    } else console.log('INFO  L-4g no lesson outside the CGL subjects');
 
     // ---------------------------------------------------------------- L-5
     const cols = await q(`select table_name, column_name from information_schema.columns where table_schema = 'public'

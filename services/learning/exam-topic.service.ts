@@ -12,7 +12,7 @@ import { must } from "@/lib/data/read-error";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { examTopicHref, learnHref, segmentsToHierarchyPath } from "@/lib/learn/paths";
 import { LEARN_CACHE_TAG, lessonTeaser, loadMasterData, type MasterData } from "@/services/learning/master-lesson.service";
-import { explicitExamUnits } from "@/services/learning/exam-membership.service";
+import { coveringExamUnits, mappedChildren, membershipIds } from "@/services/learning/exam-membership.service";
 import { pageAll } from "@/lib/supabase/page-all";
 
 const TIER_ORDER = ["HIGH_YIELD", "CORE", "MODERATE", "LOW", "OPTIONAL"];
@@ -26,6 +26,10 @@ export interface ExamTopicData {
   weightageTier: string | null;
   expectedQuestions: { min: number | null; max: number | null; avg: number | null };
   pyq: { total: number; byYear: { year: number; count: number; stages: string[] }[] };
+  /** the exam maps this node itself (else only descendants: the page lists them, and shows no lesson summary) */
+  selfMapped: boolean;
+  /** the mapped children (mapped themselves or through a mapped descendant), in display order — ONLY those */
+  children: { name: string; href: string }[];
   lesson: { title: string; summary: string | null; outline: string[]; href: string } | null;
   breadcrumbs: { name: string; href: string | null }[];
 }
@@ -41,19 +45,22 @@ async function loadExamTopicUncached(examSlug: string, hierarchyPath: string): P
   const exam = must(examRes, "exam");
   if (!exam || !master) return null;
 
-  // EXAM-INTAKE-1 E2 (owner rule 2): the exam's PUBLISHED syllabus nodes that map THIS page's lesson node explicitly (the
-  // node itself, or the parent of a CONCEPT) — the course rule. A flagged topic serves its subtopic's lesson: the
-  // subtopic's mappings decide. Before E2: the node, any ancestor or any descendant.
+  // EXAM-INTAKE-1 E2 (owner, 2026-12-04): the page is a LABEL, so upward — it renders when the exam maps this node (or the
+  // parent of a CONCEPT) or ANY of its descendants, and lists only the mapped children; the lesson summary shows only
+  // when the node itself is mapped (content stays explicit). A flagged topic serves its subtopic's lesson: that
+  // subtopic's mapping counts as the topic's own.
   const mn = master.node;
-  const memberNode = mn.lessonNodeId !== mn.id ? { id: mn.lessonNodeId, nodeType: "SUBTOPIC", parentId: mn.id } : { id: mn.id, nodeType: mn.nodeType, parentId: mn.parentId };
-  const member = await explicitExamUnits(admin, memberNode, exam.id);
-  if (!member.length) {
-    // owner decision 3 (2026-12-04): a URL the OLD rule served (the exam maps an ancestor or a descendant) but the explicit
-    // rule no longer does → 308 to the master lesson page; any other node stays a 404
+  const { units: cover, descendants } = await coveringExamUnits(admin, { id: mn.id, nodeType: mn.nodeType, parentId: mn.parentId, hierarchyPath }, exam.id);
+  if (!cover.length) {
+    // owner decision 3: neither the node nor a descendant is mapped, but the OLD rule served the URL (an ancestor is
+    // mapped) → 308 to the master lesson page; any other node stays a 404
     return (await legacyCovers(admin, exam.id, mn.id, hierarchyPath)) ? { kind: "learn", href: learnHref(hierarchyPath) } : null;
   }
-  const unitIds = [...new Set(member.map((m) => m.unitId))];
-  const versions = [...new Map(member.map((m) => [m.versionId, { id: m.versionId, tier: m.tier }])).values()];
+  const selfIds = new Set([...membershipIds({ id: mn.id, nodeType: mn.nodeType, parentId: mn.parentId }), mn.lessonNodeId]);
+  const selfMapped = cover.some((u) => selfIds.has(u.canonicalId));
+  const children = mappedChildren(mn.id, mn.lessonNodeId, descendants, cover).map((c) => ({ name: c.name, href: examTopicHref(exam.slug, c.hierarchyPath) }));
+  const unitIds = [...new Set(cover.map((m) => m.unitId))];
+  const versions = [...new Map(cover.map((m) => [m.versionId, { id: m.versionId, tier: m.tier }])).values()];
   const vids = new Set(versions.map((v) => v.id));
   const syl = must(
     await admin
@@ -67,11 +74,16 @@ async function loadExamTopicUncached(examSlug: string, hierarchyPath: string): P
   if (!units.length) return null;
 
   const tierOf = new Map((versions || []).map((v) => [v.id, v.tier]));
-  const askedAs = units.map((u) => {
-    const titles: string[] = [];
-    for (let cur: typeof u | undefined = u, hop = 0; cur && hop < 8; cur = cur.parent_node_id ? byId.get(cur.parent_node_id) : undefined, hop++) titles.unshift(cur.raw_title);
-    return { syllabusPath: titles.join(" › "), tier: tierOf.get(u.syllabus_version_id) ?? null };
-  });
+  const askedAs = [
+    ...new Map(
+      units.map((u) => {
+        const titles: string[] = [];
+        for (let cur: typeof u | undefined = u, hop = 0; cur && hop < 8; cur = cur.parent_node_id ? byId.get(cur.parent_node_id) : undefined, hop++) titles.unshift(cur.raw_title);
+        const a = { syllabusPath: titles.join(" › "), tier: tierOf.get(u.syllabus_version_id) ?? null };
+        return [`${a.syllabusPath}|${a.tier}`, a] as const;
+      }),
+    ).values(),
+  ];
   const tiers = units.map((u) => u.weightage_tier).filter((t): t is string => Boolean(t)).sort((a, b) => TIER_ORDER.indexOf(a) - TIER_ORDER.indexOf(b));
   const nums = (k: "expected_questions_min" | "expected_questions_max") => units.map((u) => u[k]).filter((n): n is number => typeof n === "number");
   const avgs = units.map((u) => (u.metadata && typeof u.metadata === "object" && !Array.isArray(u.metadata) ? (u.metadata as Record<string, unknown>).avg_questions : null)).filter((n): n is number => typeof n === "number");
@@ -100,7 +112,7 @@ async function loadExamTopicUncached(examSlug: string, hierarchyPath: string): P
     }
   }
 
-  const v = master.lesson?.en ?? null;
+  const v = selfMapped ? (master.lesson?.en ?? null) : null;
   const t = v ? lessonTeaser(v) : null;
   const data: ExamTopicData = {
     exam: { id: exam.id, slug: exam.slug, title: exam.title },
@@ -110,6 +122,8 @@ async function loadExamTopicUncached(examSlug: string, hierarchyPath: string): P
     weightageTier: tiers[0] ?? null,
     expectedQuestions: { min: nums("expected_questions_min").length ? Math.min(...nums("expected_questions_min")) : null, max: nums("expected_questions_max").length ? Math.max(...nums("expected_questions_max")) : null, avg: avgs.length ? Math.max(...avgs) : null },
     pyq,
+    selfMapped,
+    children,
     lesson: t ? { title: t.title, summary: t.intro, outline: t.outline.slice(0, 8), href: learnHref(hierarchyPath) } : null,
     breadcrumbs: [{ name: exam.title, href: `/exams/${exam.slug}` }, ...master.breadcrumbs.map((b) => ({ name: b.name, href: null })).slice(0, -1), { name: master.node.name, href: null }],
   };
@@ -125,7 +139,7 @@ export type ExamTopicResult = { kind: "page"; data: ExamTopicData } | { kind: "l
 export async function resolveExamTopic(examSlug: string, segments: string[]): Promise<ExamTopicResult> {
   const path = segmentsToHierarchyPath(segments);
   if (!path || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(examSlug)) return null;
-  return unstable_cache(() => loadExamTopicUncached(examSlug, path), ["exam-topic", "v4" /* EXAM-INTAKE-1 E2: explicit mappings + 308 */, examSlug, path], { tags: [LEARN_CACHE_TAG], revalidate: 1800 })();
+  return unstable_cache(() => loadExamTopicUncached(examSlug, path), ["exam-topic", "v5" /* EXAM-INTAKE-1 E2: node or descendant mapped; mapped children; 308 */, examSlug, path], { tags: [LEARN_CACHE_TAG], revalidate: 1800 })();
 }
 
 /** The exam-topic page data, or null (no page: 404 or a redirect — use resolveExamTopic for the difference). */
