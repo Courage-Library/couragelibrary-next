@@ -33,7 +33,8 @@ export interface TryQuestionCopy {
   next: string;
 }
 
-export function TryQuestion({ items, t }: { items: TryQuestionItem[]; t: TryQuestionCopy }) {
+/** onAnswer (EXPO-1 /expo scene 2 only; the landing passes none): called once with the chosen key and the question */
+export function TryQuestion({ items, t, onAnswer }: { items: TryQuestionItem[]; t: TryQuestionCopy; onAnswer?: (key: string, item: TryQuestionItem) => void }) {
   const [index, setIndex] = useState(0);
   const [chosen, setChosen] = useState<string | null>(null);
   const q = items[index % items.length];
@@ -58,7 +59,11 @@ export function TryQuestion({ items, t }: { items: TryQuestionItem[]; t: TryQues
               <button
                 type="button"
                 className={isCorrect ? "lp-op lp-op--c" : isMine ? "lp-op lp-op--y" : "lp-op"}
-                onClick={() => !answered && setChosen(o.key)}
+                onClick={() => {
+                  if (answered) return;
+                  setChosen(o.key);
+                  onAnswer?.(o.key, q);
+                }}
                 aria-pressed={chosen === o.key}
                 aria-disabled={answered && chosen !== o.key ? true : undefined}
                 data-option={o.key}

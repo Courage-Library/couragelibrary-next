@@ -45,6 +45,8 @@ export const PRIVATE_NOINDEX_SOURCES: readonly string[] = [
   // personal profiles and certificate checks (personal data)
   "/u/:path*",
   "/verify/:path*",
+  // EXPO-1: the AI NEXUS 2026 story page (QR-code only; linked from no nav, footer or sitemap)
+  "/expo/:path*",
   // staff and machine routes (also Disallowed in robots.txt)
   "/admin/:path*",
   "/api/:path*",
