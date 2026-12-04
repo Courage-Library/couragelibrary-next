@@ -1,16 +1,13 @@
 import "server-only";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
-import { quarantinedClient } from "@/lib/supabase/quarantine";
 import type { FeedbackRow, FeedbackStore } from "@/lib/expo/feedback";
 
 /**
  * FEEDBACK-1: the ONLY reader / writer of public.visitor_feedback (migration 156), through the service-role client.
- * Quarantined client TYPES-1:C-FEEDBACK-1 until 156 is applied and `npm run db:types` adds the table to the generated
- * types (then this file switches to the typed client and the register entry is removed). Errors carry the Postgres code
- * only — never row data.
+ * Typed admin client (156 applied 2026-12-04, types/database.ts regenerated; its TYPES-1 class-C quarantine is
+ * removed). Errors carry the Postgres code only — never row data.
  */
-const TAG = "TYPES-1:C-FEEDBACK-1" as const;
-const db = () => quarantinedClient(createAdminServerSupabaseClient(), TAG);
+const db = () => createAdminServerSupabaseClient();
 
 const fail = (code: unknown) => Object.assign(new Error("visitor_feedback"), { code: typeof code === "string" && /^[A-Z0-9_]{1,24}$/.test(code) ? code : "DB" });
 

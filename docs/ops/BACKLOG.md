@@ -497,6 +497,16 @@ publishable key) and logs one line without values. **Work:** make the admin clie
 configured" result) when the key is missing or is not a service-role key; sweep its ~300 call sites for the new failure
 mode; gate it offline.
 
+## TLS-CHECK-SCRIPT: a repo script for the runbook's pre-write TLS check
+
+**Status:** logged 2026-12-04 (architect, FEEDBACK-1 apply). The rule "before any DB write: ONE TLS check against
+GitHub, Vercel and Supabase" (CLAUDE.md, `docs/database/MIGRATION_RUNBOOK.md`) has no script — for 156 an ad-hoc
+scratch script was used (verified `tls.connect`, `rejectUnauthorized: true`, root issuer per host; result: USERTRUST,
+ISRG, GlobalSign, all authorized). **Work:** `scripts/db/tls-check.cjs` that requires `scripts/db/safe-net.cjs` first,
+never prints the Supabase host (label only), uses the default trust store (no bypass, no `NODE_TLS_REJECT_UNAUTHORIZED`),
+exits 1 on any failure, `SELF_SIGNED_CERT_IN_CHAIN` or unexpected root; name it in the runbook's pre-write steps; an
+offline self-test (fake chains) in the offline list.
+
 ## GAMIFY-1-COIN-TOKEN: a gold `cl-coin-*` token for coin visuals only
 
 **Status:** CLOSED 2026-12-04 (EXPO-2, owner answer #4): `--color-cl-coin`, `--color-cl-coin-deep`, `--color-cl-coin-light` in app/globals.css; BRAND-1 B-08 allows them only in stylesheet rules whose selector names a coin (first user: the /expo scene 7 coin). Logged 2026-11-26 (owner-approved, coins only). The footer coins card stays hidden while COINS_ENABLED is

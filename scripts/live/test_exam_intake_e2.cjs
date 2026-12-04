@@ -3,7 +3,7 @@
  * EXAM-INTAKE-1 E2 (screens 2–4, readers by explicit mappings, 308s) — DB gate EXAM-INTAKE-E2-LIVE. READ ONLY: service-role
  * selects and read RPCs, no write, no transaction. The REAL TypeScript readers are loaded as they are (transpiled); the
  * only stubs: "server-only", next/cache (no cache), the server client (= the service-role client) and the admin guard.
- *   L-0 E2 adds NO migration (after 154 only 155 TEST-CONTENT-PUBLIC-COUNT, gated by TEST-CONTENT-155-LIVE) and changes
+ *   L-0 E2 adds NO migration (after 154 only 155 TEST-CONTENT-PUBLIC-COUNT and 156 FEEDBACK-1, each with its own gate) and changes
  *       NO database function: fn_exam_course_outline, fn_exam_syllabus_read_model, fn_taxonomy_outline_set hash to 154's
  *       definitions — or, once 155 is APPLIED, the outline and the read model to 155's (pinned in both gates)
  *   L-1 SSC CGL course + read model unchanged by E2: every reader of the course / read model is byte-identical to main;

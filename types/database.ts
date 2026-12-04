@@ -9493,6 +9493,52 @@ export type Database = {
         }
         Relationships: []
       }
+      visitor_feedback: {
+        Row: {
+          comment: string | null
+          created_at: string
+          device_hash: string
+          id: string
+          ip_hash: string
+          liked: string | null
+          rating: number
+          ref: string | null
+          source: string
+          user_id: string | null
+          visitor_role: string
+          would_use: string
+        }
+        ComputedFields: never
+        Insert: {
+          comment?: string | null
+          created_at?: string
+          device_hash: string
+          id?: string
+          ip_hash: string
+          liked?: string | null
+          rating: number
+          ref?: string | null
+          source: string
+          user_id?: string | null
+          visitor_role: string
+          would_use: string
+        }
+        Update: {
+          comment?: string | null
+          created_at?: string
+          device_hash?: string
+          id?: string
+          ip_hash?: string
+          liked?: string | null
+          rating?: number
+          ref?: string | null
+          source?: string
+          user_id?: string | null
+          visitor_role?: string
+          would_use?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

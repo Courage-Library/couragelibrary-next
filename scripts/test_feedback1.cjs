@@ -18,7 +18,7 @@
  *   F-9 migration 156 + rollback (static): RLS on, no policy, REVOKE ALL incl. service_role then GRANT INSERT, SELECT
  *       to service_role only, no SECURITY DEFINER, no e-mail / name column, the spec's CHECKs; rollback chain line
  *   F-10 wiring (static): the action reads only the form fields; the store is the only visitor_feedback user and is
- *       quarantined (TYPES-1:C-FEEDBACK-1); the admin page is staff-guarded first, force-dynamic, read-only, no hashes
+ *       on the typed admin client (TYPES-1:C-FEEDBACK-1 removed after 156 + db:types); the admin page is staff-guarded first, force-dynamic, read-only, no hashes
  *   F-11 UI: form mode renders the form (5 roles, 5 stars, 5 liked, 3 would-use, comment ≤ 500, honeypot); fallback mode
  *       renders no form; the form is shown only when flag + salts + a real service-role key are all present
  *   F-12 summary: counts by role / liked and the average rating
@@ -419,12 +419,14 @@ const GOOD = { visitor_role: 'STUDENT', rating: '4', liked: 'DESIGN', would_use:
     const users = ['app', 'components', 'lib', 'services'].flatMap(walk).filter((f) => /\.(ts|tsx)$/.test(f) && /["']visitor_feedback["']/.test(read(f)));
     if (JSON.stringify(users) !== JSON.stringify([F.store])) why.push(`visitor_feedback used outside the store: ${users.join(', ')}`);
     const store = read(F.store);
-    if (!/quarantinedClient\(createAdminServerSupabaseClient\(\), TAG\)/.test(store) || !/const TAG = "TYPES-1:C-FEEDBACK-1"/.test(store)) why.push('store not quarantined');
+    // 156 applied 2026-12-04 + db:types: the store uses the TYPED service-role client; the quarantine is gone
+    if (!/const db = \(\) => createAdminServerSupabaseClient\(\);/.test(store) || /quarantinedClient|TAG =/.test(store.replace(/\/\*[\s\S]*?\*\//g, ''))) why.push('store not on the typed admin client');
+    if (!/^      visitor_feedback: \{$/m.test(read('types/database.ts'))) why.push('visitor_feedback missing from types/database.ts');
     if (/\.(update|delete|upsert|rpc)\(/.test(store)) why.push('store updates / deletes');
     const list = (/\.select\("([^"]+)"\)\s*\.order/.exec(store) || [])[1] || '';
     if (/hash|user_id|\bid\b/.test(list) || !list) why.push(`admin list selects ${list}`);
     const esc = JSON.parse(read('docs/reports/types/TYPES1_ESCAPES.json')).escapes.find((e) => e.id === 'TYPES-1:C-FEEDBACK-1');
-    if (!esc || esc.file !== F.store) why.push('TYPES-1 register entry');
+    if (esc) why.push('TYPES-1:C-FEEDBACK-1 still in the escape register');
     const admin = read(F.admin).replace(/\/\*[\s\S]*?\*\//g, '');
     const first = /export default async function \w+\(\) \{\s*await requireAdminPage\(\{ allowStaff: true, path: "\/admin\/feedback" \}\);/.test(admin);
     if (!first || !/export const dynamic = "force-dynamic"/.test(admin)) why.push('admin page guard / dynamic');
@@ -433,7 +435,7 @@ const GOOD = { visitor_role: 'STUDENT', rating: '4', liked: 'DESIGN', would_use:
     const backlog = read('docs/ops/BACKLOG.md');
     if (!/^## ADMIN-CLIENT-SILENT-FALLBACK/m.test(backlog)) why.push('BACKLOG ADMIN-CLIENT-SILENT-FALLBACK');
     if (/SUPABASE_SERVICE_ROLE_KEY \|\| supabaseAnonKey/.test(read('lib/supabase/server.ts')) === false) why.push('lib/supabase/server.ts changed (must not be, per architect)');
-    check('F-10 wiring: action reads form fields only; the quarantined store is the only visitor_feedback user; admin page staff-guarded first, read-only, no hashes', !why.length, why.join('; '));
+    check('F-10 wiring: action reads form fields only; the typed store is the only visitor_feedback user; admin page staff-guarded first, read-only, no hashes', !why.length, why.join('; '));
   });
 
   // ---------------------------------------------------------------- F-11
