@@ -164,12 +164,12 @@ const GOOD = { visitor_role: 'STUDENT', rating: '4', liked: 'DESIGN', would_use:
   // ---------------------------------------------------------------- F-2
   await safe('F-2', async () => {
     const why = [];
-    for (const [ref, want] of [['ainexus', 'ainexus'], ['share', 'share'], ['qa', 'qa'], ['AINEXUS', null], ['x'.repeat(33), null], ['a b', null], [undefined, null]]) {
+    for (const [ref, want] of [['ainexus', 'ainexus'], ['booth', 'booth'], ['share', 'share'], ['qa', 'qa'], ['AINEXUS', null], ['x'.repeat(33), null], ['a b', null], [undefined, null]]) {
       const w = world(X);
       const r = await w.submit({ ...GOOD, ref }, w.device());
       if (!r.ok || w.rows[0]?.ref !== want) why.push(`ref ${JSON.stringify(ref)} → ${w.rows[0]?.ref}`);
     }
-    check('F-2 ref kept only when it matches ^[a-z0-9_-]{1,32}$, else null', !why.length, why.join('; '));
+    check('F-2 ref kept only when it matches ^[a-z0-9_-]{1,32}$, else null (printed QR ainexus and kiosk QR booth stored as-is)', !why.length, why.join('; '));
   });
 
   // ---------------------------------------------------------------- F-3

@@ -14,7 +14,7 @@
  *       "pilot"; every earn rule other than +20 for finishing a mock (decision #85) carries "Example"
  *   X-7 honesty — features: Memory Lock "Coming soon" exactly when the flag is off; Day 1/3/7/14 (no Day 21); the toast
  *       says "counted" (never "recorded"); the learn card is "Example lesson" and links only when a lesson href is set;
- *       "50+" is a goal ("Built to cover"); CGL "live today" only when live; challenge length only from the mock's data
+ *       "50+" is a goal ("Designed to scale to"); CGL "live today" only when live; challenge length only from the mock's data
  *   X-8 noindex + headers: metadata noIndex: true; "/expo/:path*" in the X-Robots-Tag list; X-Frame-Options DENY on
  *       every route (next.config)
  *   X-9 no external script, no analytics, no tracker, no cookie / storage in the page or story (the FEEDBACK-1 action
@@ -282,7 +282,7 @@ safe('X-7', () => {
   if (loadTs(F.roles).EXPO_SUCCESSIVE_LESSON_HREF !== null) why.push('a learn link is set (owner: no published lesson yet)');
   const s9on = text(scene(on, 9));
   const s9off = text(scene(render({ facts: { cglLive: false } }), 9));
-  if (!/50\+ Built to cover 50\+ government exams\. SSC CGL is live today\./.test(s9on) || !/SSC CGL opens soon\./.test(s9off)) why.push('scene 9 goal line');
+  if (!/50\+ Designed to scale to 50\+ government exams\. SSC CGL is live today\./.test(s9on) || !/SSC CGL opens soon\./.test(s9off)) why.push('scene 9 goal line');
   const len0 = text(scene(on, 10));
   const len1 = text(scene(render({ facts: { challenge: { questions: 5, minutes: 10, free: true } } }), 10));
   if (/questions|min\b/.test(len0) || !/Free, 5 questions, 10 min\./.test(len1)) why.push('challenge length not from data');

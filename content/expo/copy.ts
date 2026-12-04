@@ -132,7 +132,7 @@ export const EXPO_COPY = {
     h2a: "One platform.",
     h2b: "Every dream job.",
     big: "50+",
-    goal: "Built to cover 50+ government exams.",
+    goal: "Designed to scale to 50+ government exams.",
     cglLive: (live: boolean) => (live ? "SSC CGL is live today." : "SSC CGL opens soon."),
     cta: "Your turn",
   },
