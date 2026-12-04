@@ -28,7 +28,8 @@
  *   E-11 explicit-only course rule: a mapped topic brings ONLY itself + its CONCEPT children (no subtopics); mapped
  *        subtopics follow the exam's position order; read model counts the same set; every exam: course ⊆ mapped ∪ CONCEPT
  *        children
- *   E-12 SSC CGL: course outline (en + hi) and lesson list hash identical with 154 and without it; read-model delta REPORTED
+ *   E-12 SSC CGL: course outline (en + hi), lesson list and the exam read model IDENTICAL with 154 and without it (owner
+ *        condition); the per-topic read-model delta of every other exam is REPORTED
  *   E-13 rollback 154 (in the transaction): refused while subject pastes exist; otherwise the 3 functions hash back to the
  *        pre-154 definitions and every new object is gone
  * Run: node scripts/live/test_exam_intake_e1.cjs --local=54329 [--pre]   |   node scripts/live/test_exam_intake_e1.cjs [--pre]
@@ -528,7 +529,8 @@ function client() {
           const rm = (await q(`select public.fn_exam_syllabus_read_model($1, null) r`, [e.id]))[0].r;
           rms[e.slug] = Object.fromEntries(((rm && rm.nodes) || []).flatMap((n) => n.topics || []).map((x) => [x.topic_id, x.servable_documents]));
         }
-        return { en: md5(en), hi: md5(hi), list: md5(lessonsOf(en)), n: lessonsOf(en).length, nHi: lessonsOf(hi).length, rms };
+        const cglRm = (await q(`select public.fn_exam_syllabus_read_model($1, null) r`, [cgl.id]))[0].r;
+        return { en: md5(en), hi: md5(hi), list: md5(lessonsOf(en)), n: lessonsOf(en).length, nHi: lessonsOf(hi).length, rms, cglRm: md5(cglRm) };
       };
       const after = await snap();
       await c.query('SAVEPOINT rb');
@@ -546,7 +548,11 @@ function client() {
           if (b !== a) delta.push(`${slug} topic ${tid.slice(0, 8)}: ${b} → ${a}`);
         }
       }
-      console.log(`INFO E-12b read model servable lessons per topic, 154 vs without: ${delta.length ? delta.length + ' topic(s) change — ' + delta.slice(0, 20).join('; ') : 'no change'}`);
+      // owner condition (2026-12-04): the SSC CGL read model must be IDENTICAL (the whole JSON, not only the counts)
+      const cglDelta = delta.filter((d) => d.startsWith('ssc-cgl '));
+      chk('E-12b SSC CGL exam read model identical with 154 and without it (whole read model hash; per-topic servable lessons)',
+        pre.cglRm === after.cglRm && cglDelta.length === 0, JSON.stringify({ pre: pre.cglRm, after: after.cglRm, cglDelta: cglDelta.slice(0, 20) }));
+      console.log(`INFO E-12c read model servable lessons per topic (every exam with a PUBLISHED syllabus), 154 vs without: ${delta.length ? delta.length + ' topic(s) change — ' + delta.slice(0, 20).join('; ') : 'no change'}`);
     });
 
     // ------------------------------------------------------------------ E-13 rollback 154 (in the transaction)

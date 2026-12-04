@@ -209,7 +209,7 @@ topic itself). SSC CGL maps 147 SUBTOPIC / 0 TOPIC, so its course is unchanged (
 `position` column needs `GRANT SELECT (position) TO anon`, or the public course outline fails for signed-out visitors
 (42501). Gate E-1g + negative control V4.
 
-**E2 items (TS readers that still match exams by ancestor / descendant, not explicit mappings):**
+**E2 items — MUST be fixed in E2, not later (owner, 2026-12-04). TS readers that still match exams by ancestor / descendant, not explicit mappings:**
 - `services/learning/exam-topic.service.ts` (the exam's units that map the node, an ancestor OR a descendant);
 - `services/learning/master-lesson.service.ts` ("exams whose PUBLISHED syllabus covers this node … at an ancestor or a
   descendant");
@@ -312,6 +312,12 @@ public client and LANDING-1 LD-8 / LANDING-2 drop the exception.
 **Status:** logged 2026-11-26.
 - **Star card question count:** the per-exam practice-question count is not shown (D2 allows only the platform-wide
   count, shown in the numbers strip); lessons + full mocks are exam-scoped.
+
+## LOGO-UX1-FLAKE: LOGO-UX1-E2E red twice (live dispatch 46870163416, 2026-12-02; scheduled run 47199901273, 2026-12-03)
+
+**Status:** opened 2026-12-04 (owner). Investigate READ-ONLY after live dispatch 47246621225: which step fails (the CI log
+shows only "1 fail line, unnamed"), and whether a failed run leaves fixture rows / stored files behind (body slug
+`qa-logo-fixture-<run>`, the qa-syllabus-test logo override, storage objects). No fix and no clean-up without the owner.
 
 ## FLAKY-2026-12-02: ANON-SMOKE-LOCAL [GET] + LOGO-UX1-E2E red once in live dispatch 46870163416 (SPEED-RULES-1)
 
