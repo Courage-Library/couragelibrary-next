@@ -125,8 +125,8 @@ const good = () => ({
   bad('contract 3', (x) => (x.contract_version = 3), /contract_version must be 4/);
   bad('"concepts"', (x) => (x.topics[0].subtopics[0].concepts = ['a']), /"concepts" is not allowed/);
   bad('a sub-subtopic', (x) => (x.topics[0].subtopics[0].subtopics = [{ name: 'x' }]), /cannot have its own subtopics/);
-  bad('a 31-line topic outline', (x) => (x.topics[1].outline = Array.from({ length: 31 }, (_, i) => `line ${i}`)), /Make Physics a topic with its own subtopics/);
-  bad('a 31-line subtopic outline', (x) => (x.topics[1].subtopics[0].outline = Array.from({ length: 31 }, (_, i) => `l ${i}`)), /Split it into two subtopics/);
+  bad('a 31-line topic outline', (x) => (x.topics[1].outline = Array.from({ length: 31 }, (_, i) => `line ${i}`)), /Split Physics into subtopics/);
+  bad('a 31-line subtopic outline', (x) => (x.topics[1].subtopics[0].outline = Array.from({ length: 31 }, (_, i) => `l ${i}`)), /Make Motion a topic with its own subtopics/);
   bad('a duplicate topic', (x) => x.topics.push({ name: 'history' }), /appears twice in this subject/);
   bad('a duplicate outline line', (x) => (x.topics[0].outline = ['A', 'a']), /appears twice in the outline/);
   bad('an unknown field', (x) => (x.papers = []), /Unknown field "papers"/);
@@ -178,6 +178,7 @@ check('C-2f the prompt carries contract 4, the exam slug and the master names', 
   check('C-3k a close match is never in a bulk list', !m.exactIds.includes('t2.2') && !m.newSubtopicIds.includes('t2.2') && !m.exactIds.includes('t3'));
   check('C-3l a decided topic whose master outline differs = shared-outline conflict', m.states.get('t2') === 'CONFLICT_OPEN');
   check('C-3m open = 6 undecided + 1 conflict', m.open === 7, String(m.open));
+  check('C-3p "Needs you" = the open count; "Reused" = decided only; stats from the same states', m.filters.needsYou.length === m.open && m.filters.reused.join() === 't2' && m.counts.reused === 1 && m.counts.newToMaster === 2 && m.counts.close === 2 && m.counts.sharedOutline === 1, JSON.stringify({ n: m.filters.needsYou.length, r: m.filters.reused, c: m.counts }));
   check('C-3n waiting for the parent', m.states.get('t3.1') === 'WAIT_PARENT');
   check('C-3o outline conflict = the DB rule (empty master or empty paste never conflicts)', V.outlineConflict(['a'], ['a', 'b']) && !V.outlineConflict([], ['a']) && !V.outlineConflict(['a'], []) && !V.outlineConflict(['a'], ['a']));
 }

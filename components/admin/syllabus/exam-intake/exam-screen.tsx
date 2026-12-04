@@ -38,7 +38,7 @@ export function ExamScreenView({ screen, loadError }: { screen: ExamScreen | nul
           </h1>
           <p className="mt-1 text-body-sm text-fg-secondary">
             {sel?.published ? `Published · v${sel.published.versionNumber}. ` : ""}
-            {sel?.draft ? "Draft open. Students see nothing until you publish." : sel?.published ? "Students see the published version." : "Not started."}
+            {sel?.draft ? "Draft open. Students see nothing until you publish." : sel?.published ? "Students see the published version." : sel ? "Not started." : "Add a pattern first: the subjects come from it."}
           </p>
           {screen.patterns.length > 0 && (
             <label className="mt-3 flex items-center gap-2 text-body-sm font-semibold" htmlFor="exam-pattern">
@@ -94,7 +94,7 @@ export function ExamScreenView({ screen, loadError }: { screen: ExamScreen | nul
             </div>
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-body-sm text-fg-secondary">
               <span>
-                {sel.pattern.name}{" "}
+                {sel.pattern.name}:{" "}
                 <b className="font-semibold text-fg">
                   {[sel.pattern.totalQuestions !== null && `${sel.pattern.totalQuestions} questions`, sel.pattern.totalMarks !== null && `${sel.pattern.totalMarks} marks`, sel.pattern.durationMinutes !== null && `${sel.pattern.durationMinutes} min`]
                     .filter(Boolean)

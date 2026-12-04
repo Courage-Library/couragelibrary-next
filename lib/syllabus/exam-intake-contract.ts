@@ -107,7 +107,7 @@ export function checkSubjectPaste(input: unknown, ctx: SubjectPasteContext): Sub
     items.push(topic);
     count(topic, meter);
     if (topic.outline && topic.outline.length > OUTLINE_MAX_LINES) {
-      err(`${tp}.outline`, `"${topic.name}" has ${topic.outline.length} outline lines. Make ${topic.name} a topic with its own subtopics, then paste again.`);
+      err(`${tp}.outline`, `"${topic.name}" has ${topic.outline.length} outline lines (at most ${OUTLINE_MAX_LINES}). Split ${topic.name} into subtopics and move the lines into their outlines, then paste again.`);
     }
     if (t.subtopics !== undefined && t.subtopics !== null && !Array.isArray(t.subtopics)) err(`${tp}.subtopics`, '"subtopics" must be a list.');
     const subNames = new Set<string>();
@@ -124,7 +124,7 @@ export function checkSubjectPaste(input: unknown, ctx: SubjectPasteContext): Sub
       items.push(sub);
       count(sub, meter);
       if (sub.outline && sub.outline.length > OUTLINE_MAX_LINES) {
-        err(`${sp}.outline`, `"${sub.name}" has ${sub.outline.length} outline lines (at most ${OUTLINE_MAX_LINES}). Split it into two subtopics, then paste again.`);
+        err(`${sp}.outline`, `"${sub.name}" has ${sub.outline.length} outline lines (at most ${OUTLINE_MAX_LINES}). Make ${sub.name} a topic with its own subtopics (or split it into two subtopics), then paste again.`);
       }
     });
   });

@@ -123,6 +123,9 @@ export interface ReviewModel {
   /** "Approve all N new subtopics": undecided NEW subtopics under a decided topic */
   newSubtopicIds: string[];
   filters: { needsYou: string[]; newItems: string[]; reused: string[] };
+  /** the 4 stats on top (same item states as the filters): reused (decided), new to master (approved or pasted NEW and
+   *  undecided), close matches still open, shared outlines that would change */
+  counts: { reused: number; newToMaster: number; close: number; sharedOutline: number };
 }
 
 export function reviewModel(items: ReviewItemInput[], masterOutlines: Map<string, string[]>): ReviewModel {
@@ -144,16 +147,23 @@ export function reviewModel(items: ReviewItemInput[], masterOutlines: Map<string
   const newSubtopicIds = items.filter((i) => i.level === "SUBTOPIC" && !i.decision && i.match === "NEW" && decidedParent(i.parentId ? byId.get(i.parentId) : undefined)).map((i) => i.id);
   const nonRoot = items.filter((i) => i.level !== "SUBJECT");
   const open = nonRoot.filter((i) => !i.decision || states.get(i.id) === "CONFLICT_OPEN").length;
-  const needs = (s: ItemState | undefined) => s === "CONFLICT_OPEN" || s === "CLOSE" || s === "NEW" || s === "WAIT_PARENT";
+  const reusedDecision = (i: ReviewItemInput) => i.decision === "LINK" || i.decision === "ALIAS";
   return {
     states,
     open,
     exactIds: [...exact],
     newSubtopicIds,
     filters: {
-      needsYou: nonRoot.filter((i) => needs(states.get(i.id)) || (states.get(i.id) === "EXACT" && i.match === "ALIAS")).map((i) => i.id),
-      newItems: nonRoot.filter((i) => i.match === "NEW" || i.decision === "APPROVE_NEW").map((i) => i.id),
-      reused: nonRoot.filter((i) => states.get(i.id) === "REUSED" || states.get(i.id) === "CONFLICT_SET" || (states.get(i.id) === "EXACT" && i.match === "EXACT")).map((i) => i.id),
+      // exactly the "N open" of "Add to exam · N open": every undecided item + every shared outline without Keep / Replace
+      needsYou: nonRoot.filter((i) => !i.decision || states.get(i.id) === "CONFLICT_OPEN").map((i) => i.id),
+      newItems: nonRoot.filter((i) => i.decision === "APPROVE_NEW" || (!i.decision && i.match === "NEW")).map((i) => i.id),
+      reused: nonRoot.filter((i) => reusedDecision(i)).map((i) => i.id),
+    },
+    counts: {
+      reused: nonRoot.filter((i) => reusedDecision(i)).length,
+      newToMaster: nonRoot.filter((i) => i.decision === "APPROVE_NEW" || (!i.decision && i.match === "NEW")).length,
+      close: nonRoot.filter((i) => !i.decision && i.match === "CLOSE").length,
+      sharedOutline: nonRoot.filter((i) => states.get(i.id) === "CONFLICT_OPEN" || states.get(i.id) === "CONFLICT_SET").length,
     },
   };
 }

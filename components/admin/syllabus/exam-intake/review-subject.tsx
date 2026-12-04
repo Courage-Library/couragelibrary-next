@@ -68,7 +68,7 @@ export function ReviewSubjectView({ screen, loadError }: { screen: ReviewScreen 
   const rows = screen.items.filter((i) => i.level !== "SUBJECT"); // the subject root is fixed (pre-linked), never decided here
   const ids = new Set(filter === "all" ? rows.map((i) => i.id) : model.filters[filter]);
   const visible = rows.filter((i) => ids.has(i.id));
-  const conflicts = screen.items.filter((i) => model.states.get(i.id) === "CONFLICT_OPEN" || model.states.get(i.id) === "CONFLICT_SET").length;
+  const conflicts = model.counts.sharedOutline;
 
   return (
     <div className="flex flex-col gap-6 font-sans text-fg" data-review-subject="">
@@ -112,9 +112,9 @@ export function ReviewSubjectView({ screen, loadError }: { screen: ReviewScreen 
       </header>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-review-stats="">
-        <Stat n={screen.summary.reused} label="already in the master, reused" />
-        <Stat n={screen.summary.newToMaster} label="new, will join the master" />
-        <Stat n={screen.summary.close} label="close matches" />
+        <Stat n={model.counts.reused} label="already in the master, reused" />
+        <Stat n={model.counts.newToMaster} label="new, will join the master" />
+        <Stat n={model.counts.close} label="close matches to decide" />
         <Stat n={conflicts} label="shared outline would change" alert={conflicts > 0} />
       </div>
 
@@ -149,12 +149,12 @@ export function ReviewSubjectView({ screen, loadError }: { screen: ReviewScreen 
         <div className="flex flex-wrap gap-2" data-review-bulk="">
           {model.exactIds.length > 0 && (
             <button type="button" className={btn} disabled={pending} onClick={() => run(() => bulkExamItemsAction(examId, sessionId, "LINK_EXACT", model.exactIds), () => setNotice(`Reused ${model.exactIds.length} exact matches.`))}>
-              Reuse all {model.exactIds.length} exact matches
+              {model.exactIds.length === 1 ? "Reuse the 1 exact match" : `Reuse all ${model.exactIds.length} exact matches`}
             </button>
           )}
           {model.newSubtopicIds.length > 0 && (
             <button type="button" className={btn} disabled={pending} onClick={() => run(() => bulkExamItemsAction(examId, sessionId, "APPROVE_CHILDREN", model.newSubtopicIds))}>
-              Approve all {model.newSubtopicIds.length} new subtopics
+              {model.newSubtopicIds.length === 1 ? "Approve the 1 new subtopic" : `Approve all ${model.newSubtopicIds.length} new subtopics`}
             </button>
           )}
           {screen.lastBatch && (
