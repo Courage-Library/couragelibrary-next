@@ -313,6 +313,18 @@ public client and LANDING-1 LD-8 / LANDING-2 drop the exception.
 - **Star card question count:** the per-exam practice-question count is not shown (D2 allows only the platform-wide
   count, shown in the numbers strip); lessons + full mocks are exam-scoped.
 
+## TEST-CONTENT-PUBLIC-COUNT: test-content lessons may leak into public counts and lists
+
+**Status:** opened 2026-12-04 (owner, from the 154 dry run). **Read-only sweep first, report before fixing.**
+
+**Why:** the 154 dry run showed the SSC CGL exam read model counts 1 servable lesson for "Number System" that is
+`is_test_content = true` (on the unmapped TOPIC node). fn_servable_node_lessons() does not filter test content; only some
+readers (e.g. the sitemap) do. 154 removes this one count (explicit-only rule), but other readers may still show it.
+
+**What:** sweep every public count / list for is_test_content leaks — exam page (read model counts), landing numbers,
+course outline, sitemap, search, topic / lesson pages, coverage — anonymous reads only; list each reader, whether it filters,
+and what a visitor sees. No fix before the owner reads the report.
+
 ## LOGO-UX1-FLAKE: LOGO-UX1-E2E red twice (live dispatch 46870163416, 2026-12-02; scheduled run 47199901273, 2026-12-03)
 
 **Status:** opened 2026-12-04 (owner). Investigate READ-ONLY after live dispatch 47246621225: which step fails (the CI log

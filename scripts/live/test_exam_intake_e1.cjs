@@ -28,8 +28,9 @@
  *   E-11 explicit-only course rule: a mapped topic brings ONLY itself + its CONCEPT children (no subtopics); mapped
  *        subtopics follow the exam's position order; read model counts the same set; every exam: course ⊆ mapped ∪ CONCEPT
  *        children
- *   E-12 SSC CGL: course outline (en + hi), lesson list and the exam read model IDENTICAL with 154 and without it (owner
- *        condition); the per-topic read-model delta of every other exam is REPORTED
+ *   E-12 SSC CGL: course outline (en + hi) and lesson list IDENTICAL with 154 and without it; the exam read model differs in
+ *        EXACTLY one leaf (owner decision (c)): "Number System" (unmapped TOPIC) servable lessons 1 → 0, its only lesson test
+ *        content (slug reported); local: identical. The per-topic read-model delta of every exam is REPORTED
  *   E-13 rollback 154 (in the transaction): refused while subject pastes exist; otherwise the 3 functions hash back to the
  *        pre-154 definitions and every new object is gone
  * Run: node scripts/live/test_exam_intake_e1.cjs --local=54329 [--pre]   |   node scripts/live/test_exam_intake_e1.cjs [--pre]
@@ -530,7 +531,7 @@ function client() {
           rms[e.slug] = Object.fromEntries(((rm && rm.nodes) || []).flatMap((n) => n.topics || []).map((x) => [x.topic_id, x.servable_documents]));
         }
         const cglRm = (await q(`select public.fn_exam_syllabus_read_model($1, null) r`, [cgl.id]))[0].r;
-        return { en: md5(en), hi: md5(hi), list: md5(lessonsOf(en)), n: lessonsOf(en).length, nHi: lessonsOf(hi).length, rms, cglRm: md5(cglRm) };
+        return { en: md5(en), hi: md5(hi), list: md5(lessonsOf(en)), n: lessonsOf(en).length, nHi: lessonsOf(hi).length, rms, cglRm: md5(cglRm), cglRmRaw: cglRm };
       };
       const after = await snap();
       await c.query('SAVEPOINT rb');
@@ -548,10 +549,35 @@ function client() {
           if (b !== a) delta.push(`${slug} topic ${tid.slice(0, 8)}: ${b} → ${a}`);
         }
       }
-      // owner condition (2026-12-04): the SSC CGL read model must be IDENTICAL (the whole JSON, not only the counts)
-      const cglDelta = delta.filter((d) => d.startsWith('ssc-cgl '));
-      chk('E-12b SSC CGL exam read model identical with 154 and without it (whole read model hash; per-topic servable lessons)',
-        pre.cglRm === after.cglRm && cglDelta.length === 0, JSON.stringify({ pre: pre.cglRm, after: after.cglRm, cglDelta: cglDelta.slice(0, 20) }));
+      // owner decision (c), 2026-12-04: the SSC CGL read model may differ in EXACTLY ONE leaf — the "Number System" TOPIC's
+      // servable_documents 1 → 0. That 1 is a test-content lesson on the TOPIC node, which CGL does not map (it maps the 3
+      // subtopics); before 154 the read model counted every lesson under the topic. Anything else differing fails. On a
+      // local copy (no lessons) the read model must be identical.
+      const leafDiff = (a, b, p = '', out = []) => {
+        if (a && b && typeof a === 'object' && typeof b === 'object') {
+          for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) leafDiff(a[k], b[k], `${p}${Array.isArray(a) ? `[${k}]` : `.${k}`}`, out);
+        } else if (JSON.stringify(a) !== JSON.stringify(b)) out.push({ path: p, pre: a ?? null, after: b ?? null });
+        return out;
+      };
+      const diffs = leafDiff(pre.cglRmRaw, after.cglRmRaw);
+      const ns = await one(`select n.id, n.node_type, n.name, n.hierarchy_path,
+          exists (select 1 from public.exam_syllabus_canonical_mappings m join public.exam_syllabus_nodes sn on sn.id = m.syllabus_node_id
+                    join public.exam_syllabus_versions v on v.id = sn.syllabus_version_id
+                   where v.exam_id = $1 and v.status = 'PUBLISHED' and v.is_active and m.canonical_node_id = n.id) mapped
+          from public.canonical_taxonomy_nodes n where n.hierarchy_path = 'quantitative-aptitude.number-system' and n.node_type = 'TOPIC' and n.is_active`, [cgl.id]);
+      const nsLessons = ns ? await q(`select d.canonical_slug slug, d.is_test_content from public.fn_servable_node_lessons() s
+          join public.learning_documents d on d.id = s.document_id where s.node_id = $1 order by 1`, [ns.id]) : [];
+      // the topic object in the read model whose servable count changed
+      const topicOf = (path) => { const m = path.match(/^(.*)\.servable_documents$/); if (!m) return null; let o = pre.cglRmRaw; for (const part of m[1].match(/[^.[\]]+/g) || []) o = o?.[part]; return o; };
+      const d0 = diffs[0];
+      const t0 = d0 ? topicOf(d0.path) : null;
+      const okProject = diffs.length === 1 && !!t0 && !!ns && t0.topic_id === ns.id && d0.pre === 1 && d0.after === 0
+        && ns.mapped === false && nsLessons.length === 1 && nsLessons[0].is_test_content === true;
+      chk(LOCAL
+        ? 'E-12b SSC CGL exam read model identical with 154 and without it (local copy: no lessons)'
+        : `E-12b SSC CGL exam read model: EXACTLY one difference — "Number System" (unmapped TOPIC) servable lessons 1 → 0, its only lesson is test content (slug ${nsLessons.map((l) => l.slug).join(', ') || '?'}); nothing else differs`,
+        LOCAL ? diffs.length === 0 : okProject,
+        JSON.stringify({ diffs: diffs.slice(0, 20), topic: ns && { name: ns.name, type: ns.node_type, mapped: ns.mapped }, lessons: nsLessons }));
       console.log(`INFO E-12c read model servable lessons per topic (every exam with a PUBLISHED syllabus), 154 vs without: ${delta.length ? delta.length + ' topic(s) change — ' + delta.slice(0, 20).join('; ') : 'no change'}`);
     });
 
