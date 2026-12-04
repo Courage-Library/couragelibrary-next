@@ -177,7 +177,7 @@ safe('E-3', () => {
 safe('E-4', () => {
   const s6 = sceneHtml(render(), 6);
   const why = [];
-  if (!/data-expo-pilot-label="">Pilot results · earlier system</.test(s6)) why.push('pilot label');
+  if (!/data-expo-stats-label="">Pilot results · earlier system</.test(s6)) why.push('pilot label');
   for (const v of ['161', '79%', '38,760', '10.4K']) if (!new RegExp(`<span class="xp-sr">${v.replace('.', '\\.')}</span>`).test(s6)) why.push(`final value ${v}`);
   if (!/In our pilot, students earned coins/.test(s6) || !/Coming next: coins and a rewards store/.test(s6)) why.push('pilot framing text');
   const copy = read(F.copy);

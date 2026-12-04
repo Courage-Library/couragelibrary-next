@@ -163,7 +163,7 @@
   font: 600 12px/1.4 var(--font-inter), sans-serif;
   letter-spacing: 0.02em;
 }
-.xp-tag--pilot {
+.xp-tag--muted {
   background: var(--color-cl-cloud);
   color: var(--color-cl-slate);
   border: 1px solid var(--color-cl-line);

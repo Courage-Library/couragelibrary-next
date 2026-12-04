@@ -291,7 +291,7 @@ export function ExpoStory(props: ExpoStoryProps) {
           {C.s6.h2}
         </h2>
         <p className="xp-cap">{C.s6.text}</p>
-        <p className="xp-tag xp-tag--pilot" data-expo-pilot-label="">
+        <p className="xp-tag xp-tag--muted" data-expo-stats-label="">
           {C.s6.label}
         </p>
         <dl className="xp-stats">
