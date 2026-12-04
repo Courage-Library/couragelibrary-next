@@ -236,7 +236,6 @@ jobs:
           q BACKUP-RESILIENCE-1 node scripts/test_backup_resilience1.cjs || fail=1
           q SYLLABUS-MAP-B2 node scripts/test_syllabus_map_b2.cjs || fail=1
           q SYLLABUS-V3-CLOSE node scripts/test_syllabus_v3_close.cjs || fail=1
-          q SYLLABUS-MAP-B3-COPY node scripts/test_syllabus_map_b3_copy.cjs || fail=1
           q SINGLE-SOURCE node scripts/test_single_source.cjs || fail=1
           q EXAM-INTAKE-E1 node scripts/test_exam_intake_e1.cjs || fail=1
           q EXAM-INTAKE-E2 node scripts/test_exam_intake_e2.cjs || fail=1

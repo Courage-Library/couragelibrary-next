@@ -140,7 +140,19 @@ file. Migration + rollback + SECDEF / RLS gates as usual; B2's importer passes i
 
 ## MUSTCOVER-FALLBACK-REMOVAL: the lesson prompt reads ONLY the master outline (one release after 153)
 
-**Status:** logged 2026-12-03 (owner, single-source Step 0). Next after SINGLE-SOURCE (153) is released.
+**Status:** logged 2026-12-03 (owner, single-source Step 0). Step 0 PASS 2026-12-04 (read-only: 147 master outlines,
+512 lines, none empty; the unit-outline fallback finds the same 147 nodes, 0 nodes only there). **Built and gated locally
+2026-12-04 (branch mustcover-fallback-removal), NOT pushed: expo freeze — push on 2026-12-08 with the owner's word, with ONE
+live dispatch (SYLLABUS-MAP-B3-READER-LIVE changed).** MUSTCOVER-HEADING follows it.
+
+**Done (local):** `mustCoverFromUnits` deleted; `mustCoverFor` reads only `taxonomy_node_outlines` (no row → no MUST COVER
+block; a failed read → the generator fails with DB_ERROR "The outline could not be loaded. Reload the page.", no prompt).
+SYLLABUS-MAP-B3-READER-LIVE now checks every master node's prompt MUST COVER = its master lines (R-0 ≥ 147 rows, none
+empty) with negative controls (read error → visible failure; no row → no block; altered / reordered line → caught); run
+against the old service it fails setup, N-1 and N-2. INTAKE-ASSIST-1 L-01 pins the master-only reader + a negative control.
+**Retired:** the one-time B3 copy script `scripts/content/syllabus-map-b3-copy-outlines.cjs` and its offline gate
+SYLLABUS-MAP-B3-COPY (`scripts/test_syllabus_map_b3_copy.cjs`) — the copy is done (147 rows / 512 lines, 2026-12-03,
+commit 2c25a04 and the B3 release); both are in git history.
 
 **What:** delete `mustCoverFromUnits` (`services/lessons/lesson-authoring.service.ts`); `mustCoverFor` reads
 `taxonomy_node_outlines` only. Retire SYLLABUS-MAP-B3-READER-LIVE's PRE/POST comparison (or reduce it to "the prompt's

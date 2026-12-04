@@ -163,16 +163,16 @@ async function examCoverage(c: Ctx, tree: Map<string, TreeNode>, nodeId: string)
 }
 
 /**
- * SYLLABUS-MAP-1 B3 reader switch (decision #87 (a): ONE outline per master node, the same for every exam): the node's
- * master outline (taxonomy_node_outlines, migration 138) first. A node without a master row — or a failed master read —
- * falls back to mustCoverFromUnits below, unchanged (the legacy copy; removed one release after the single-source
- * migration). Same de-duplication and cap as the fallback, so the generator prompt is byte-identical while the two agree
- * (gate SYLLABUS-MAP-B3-READER-LIVE).
+ * MUSTCOVER-FALLBACK-REMOVAL (owner, 2026-12-04; decision #87 (a): ONE outline per master node, the same for every exam):
+ * the MUST COVER lines come ONLY from the node's master outline (taxonomy_node_outlines, migration 138), de-duplicated
+ * (case-insensitive) and capped at MUST_COVER_MAX. No row → [] (the node has no outline: no MUST COVER block).
+ * A FAILED read → null, and the generator fails visibly (owner rule: never a prompt silently missing its MUST COVER).
+ * The legacy unit-outline fallback (mustCoverFromUnits) is gone: the one-time B3 copy moved all 147 outlines (git history).
  */
-async function mustCoverFor(c: Ctx, nodeId: string): Promise<string[]> {
+async function mustCoverFor(c: Ctx, nodeId: string): Promise<string[] | null> {
   const { data: master, error } = await c.supabase.from("taxonomy_node_outlines").select("items").eq("node_id", nodeId).maybeSingle();
-  const items = !error && master && Array.isArray(master.items) ? master.items : [];
-  if (!items.length) return mustCoverFromUnits(c, nodeId);
+  if (error) return null;
+  const items = master && Array.isArray(master.items) ? master.items : [];
   const out: string[] = [];
   const seen = new Set<string>();
   for (const line of items) {
@@ -183,34 +183,8 @@ async function mustCoverFor(c: Ctx, nodeId: string): Promise<string[]> {
   return out;
 }
 
-/**
- * INTAKE-CONCEPTS-AS-OUTLINE: the lines a syllabus unit keeps for this node (metadata.outlines[nodeId].items, written
- * by fn_syllabus_intake_import) — PUBLISHED versions first, then DRAFTs; de-duplicated, in order.
- * SYLLABUS-MAP-1 B3: the legacy copy, now only the fallback of mustCoverFor (body unchanged; sha256 pinned by L-01).
- */
-async function mustCoverFromUnits(c: Ctx, nodeId: string): Promise<string[]> {
-  const { data: maps } = await c.supabase.from("exam_syllabus_canonical_mappings").select("syllabus_node_id").eq("canonical_node_id", nodeId);
-  const unitIds = [...new Set((maps || []).map((m) => m.syllabus_node_id))];
-  if (!unitIds.length) return [];
-  const { data: units } = await c.supabase.from("exam_syllabus_nodes").select("id, metadata, syllabus_version_id").in("id", unitIds);
-  const versionIds = [...new Set((units || []).map((u) => u.syllabus_version_id))];
-  if (!versionIds.length) return [];
-  const { data: versions } = await c.supabase.from("exam_syllabus_versions").select("id, status").in("id", versionIds).in("status", ["PUBLISHED", "DRAFT"]);
-  const rank = new Map((versions || []).map((v) => [v.id, v.status === "PUBLISHED" ? 0 : 1]));
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const u of (units || []).filter((x) => rank.has(x.syllabus_version_id)).sort((a, b) => (rank.get(a.syllabus_version_id) as number) - (rank.get(b.syllabus_version_id) as number))) {
-    const outlines = u.metadata && typeof u.metadata === "object" && !Array.isArray(u.metadata) ? (u.metadata as Record<string, unknown>).outlines : null;
-    const entry = outlines && typeof outlines === "object" && !Array.isArray(outlines) ? (outlines as Record<string, unknown>)[nodeId] : null;
-    const lines = entry && typeof entry === "object" && !Array.isArray(entry) ? (entry as Record<string, unknown>).items : null;
-    for (const line of Array.isArray(lines) ? lines : []) {
-      if (typeof line !== "string" || seen.has(line.toLowerCase()) || out.length >= MUST_COVER_MAX) continue;
-      seen.add(line.toLowerCase());
-      out.push(line);
-    }
-  }
-  return out;
-}
+/** MUSTCOVER-FALLBACK-REMOVAL: what the generator shows when the master outline could not be read (no prompt). */
+const MUST_COVER_READ_FAILED = "The outline could not be loaded. Reload the page.";
 
 /** LESSON-NODE-ID-1: the ids a practice_link of this lesson may use — the node itself, then the lesson nodes below it. */
 function allowedNodesFor(tree: Map<string, TreeNode>, nodeId: string): AllowedNode[] {
@@ -306,6 +280,7 @@ export class LessonAuthoringService {
     ]);
     // getActiveBody falls back to the code v1 for LESSON, so null means its own admin check failed (session / network)
     if (!template) return fail("DB_ERROR", "The LESSON template could not be loaded (the session check failed). Reload the page.");
+    if (mustCover === null) return fail("DB_ERROR", MUST_COVER_READ_FAILED);
     const subject = subjectTypeOf(tree, nodeId);
     if (!subject.type) return fail("SUBJECT_TYPE_MISSING", SUBJECT_TYPE_MISSING, { subjectId: subject.id, subjectName: subject.name });
     const context: LessonPromptContext = {

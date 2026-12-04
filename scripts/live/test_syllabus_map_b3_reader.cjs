@@ -1,21 +1,19 @@
 #!/usr/bin/env node
 /**
- * SYLLABUS-MAP-1 B3 reader switch — HARD-STOP live gate SYLLABUS-MAP-B3-READER-LIVE (READ ONLY: service-role selects,
- * no write, no transaction). The REAL lesson generator (LessonAuthoringService.generator, services/lessons/
- * lesson-authoring.service.ts transpiled as it is) renders the full LESSON prompt for every node that has a master outline
- * twice:
- *   PRE  = the same source with the generator's reader swapped back to mustCoverFromUnits — the reader as it was before
- *          the switch (its body is pinned byte-for-byte to f8b47d6 by INTAKE-ASSIST-1 L-01)
- *   POST = the source as it is: mustCoverFor reads taxonomy_node_outlines first
- *   R-0 production master outlines = 147 rows / 512 lines (the B3 copy)
- *   R-1 147 / 147 generator calls succeed both ways, and POST takes the master row for every node (not the fallback)
- *   R-2 HARD STOP: 147 / 147 prompts byte-identical PRE vs POST (a difference is re-rendered PRE once: a PRE ≠ PRE
- *       difference is reported as non-determinism, still a FAIL)
- *   Negative controls (a proxy over the service-role client changes ONLY what POST's master read returns, one node each):
- *   N-1 one master line altered            → the comparison FAILS (prompts differ)
- *   N-2 the master row removed             → the fallback gives the identical prompt (PASS)
- *   N-3 the master lines reordered         → the comparison FAILS (prompts differ)
- * Run: node scripts/live/test_syllabus_map_b3_reader.cjs   (the project database — ONLY with the owner present)
+ * MUSTCOVER-FALLBACK-REMOVAL (owner, 2026-12-04; was the SYLLABUS-MAP-1 B3 PRE/POST reader-switch gate) — live gate
+ * SYLLABUS-MAP-B3-READER-LIVE (READ ONLY: service-role selects, no write, no transaction). The REAL lesson generator
+ * (LessonAuthoringService.generator, services/lessons/lesson-authoring.service.ts transpiled as it is) renders the full
+ * LESSON prompt for EVERY node with a master outline (taxonomy_node_outlines). MUST COVER comes ONLY from that row:
+ *   R-0 the master outlines: >= 147 rows (the one-time B3 copy; new exams add rows), every row has at least one line
+ *   R-1 every generator call succeeds and reads the master row (counted through a transparent proxy)
+ *   R-2 the prompt's MUST COVER block = mustCoverBlock(the master lines, case-insensitive de-dup, capped), exactly once
+ *   Negative controls (a proxy over the service-role client changes ONLY the master read, one node each):
+ *   N-1 the master read ERRORS          → the generator FAILS visibly (DB_ERROR, the outline message), no prompt
+ *   N-2 the master row removed          → the prompt has NO MUST COVER block (that node has no outline)
+ *   N-3 one master line altered         → R-2's comparison FAILS
+ *   N-4 the master lines reordered      → R-2's comparison FAILS
+ *   R-0 after: the master outlines unchanged
+ * Run: node scripts/live/test_syllabus_map_b3_reader.cjs   (the project database, read only)
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
 const fs = require('fs');
@@ -27,9 +25,8 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const { supabaseAdmin } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
 
 const SERVICE = 'services/lessons/lesson-authoring.service.ts';
-const EXPECT = { rows: 147, lines: 512 };
+const MIN_ROWS = 147; // the one-time B3 copy (2026-12-03); new exams' outlines add rows
 const ACTOR = 'system:syllabus-map-b3-reader-gate';
-const GENERATOR_READ = '\n      mustCoverFor(c, nodeId),\n';
 const CONCURRENCY = 6;
 
 let passed = 0;
@@ -75,7 +72,7 @@ function loadService(source) {
     m._compile(js, f);
     return m.exports;
   };
-  return load(SERVICE, source).LessonAuthoringService;
+  return { svc: load(SERVICE, source).LessonAuthoringService, L: load('lib/prompts/lesson-prompt.ts') };
 }
 
 /**
@@ -121,21 +118,36 @@ async function pool(items, fn) {
 
 (async () => {
   const sb = supabaseAdmin();
-  const postSource = fs.readFileSync(path.join(ROOT, SERVICE), 'utf8');
-  const preSource = postSource.replace(GENERATOR_READ, '\n      mustCoverFromUnits(c, nodeId),\n');
-  check('setup: the PRE source (generator reads mustCoverFromUnits) differs from POST in exactly that call', preSource !== postSource && postSource.split(GENERATOR_READ).length === 2);
-  const PRE = loadService(preSource);
-  const POST = loadService(postSource);
+  const src = fs.readFileSync(path.join(ROOT, SERVICE), 'utf8');
+  const { svc: GEN, L } = loadService(src);
+  const failedMsg = (src.match(/const MUST_COVER_READ_FAILED = "([^"]+)";/) || [])[1];
+  check('setup: the service has no unit-outline fallback and names its read-failure message', !/mustCoverFromUnits\(/.test(src) && Boolean(failedMsg));
 
   // ------------------------------------------------------------------ R-0
   const { data: master, error: mErr } = await sb.from('taxonomy_node_outlines').select('node_id, items').order('node_id');
   const lines = (master || []).reduce((n, r) => n + (r.items || []).length, 0);
-  check(`R-0 production master outlines = ${EXPECT.rows} rows / ${EXPECT.lines} lines`, !mErr && master.length === EXPECT.rows && lines === EXPECT.lines, mErr ? mErr.code : `${master.length} rows / ${lines} lines`);
+  const empty = (master || []).filter((r) => !Array.isArray(r.items) || !r.items.length).length;
+  check(`R-0 master outlines: >= ${MIN_ROWS} rows, none empty`, !mErr && master.length >= MIN_ROWS && empty === 0, mErr ? mErr.code : `${(master || []).length} rows / ${lines} lines, ${empty} empty`);
   if (mErr || !master.length) {
     console.log(`\nSYLLABUS-MAP-B3-READER-LIVE: ${passed}/${passed + failed} passed`);
     process.exit(1);
   }
   const masterOf = new Map(master.map((r) => [r.node_id, r.items]));
+  const expectBlock = (items) => {
+    const out = [];
+    const seen = new Set();
+    for (const x of items || []) {
+      if (typeof x !== 'string' || seen.has(x.toLowerCase()) || out.length >= L.MUST_COVER_MAX) continue;
+      seen.add(x.toLowerCase());
+      out.push(x);
+    }
+    return L.mustCoverBlock(out);
+  };
+  /** R-2's comparison: the prompt holds the expected block exactly once, and exactly one MUST COVER heading */
+  const blockOk = (prompt, items) => {
+    const want = expectBlock(items);
+    return Boolean(want) && prompt.split(want).length === 2 && prompt.split(L.MUST_COVER_HEADING).length === 2;
+  };
 
   // ------------------------------------------------------------------ R-1 / R-2
   const masterHits = new Set();
@@ -143,53 +155,41 @@ async function pool(items, fn) {
     if (r && r.data && Array.isArray(r.data.items) && r.data.items.length) masterHits.add(nodeId);
     return r;
   });
-  const render = async (svc, client, nodeId) => {
+  const render = async (client, nodeId) => {
     currentClient = client;
-    const r = await svc.generator(nodeId);
-    return r.success ? { ok: true, prompt: r.data.prompt } : { ok: false, code: r.code };
+    const r = await GEN.generator(nodeId);
+    return r.success ? { ok: true, prompt: r.data.prompt } : { ok: false, code: r.code, error: r.error };
   };
-  // PRE and POST for one node back to back. Both use the SAME transparent counting proxy (the pool runs calls in
-  // parallel and the client is a module-level value); only POST reads taxonomy_node_outlines, so the count is POST's.
-  // The negative controls below run one at a time, after the pool.
-  const rows = await pool(master.map((r) => r.node_id), async (id) => {
-    const pre = await render(PRE, counting, id);
-    const post = await render(POST, counting, id);
-    return { id, pre, post };
-  }).catch((e) => {
+  // the pool runs calls in parallel and the client is a module-level value: every pooled call uses the SAME counting
+  // proxy; the negative controls below run one at a time, after the pool
+  const rows = await pool(master.map((r) => r.node_id), async (id) => ({ id, out: await render(counting, id) })).catch((e) => {
     console.log(`FAIL  unexpected: ${e && e.message}`);
     process.exit(1);
   });
-  const notOk = rows.filter((x) => !x.pre.ok || !x.post.ok);
-  check(`R-1 ${rows.length} / ${EXPECT.rows} generator calls succeed both ways`, rows.length === EXPECT.rows && notOk.length === 0, notOk.slice(0, 5).map((x) => `${x.id.slice(0, 8)} ${x.pre.code || ''}/${x.post.code || ''}`).join(', '));
-  check(`R-1 POST took the master row for ${masterHits.size} / ${EXPECT.rows} nodes (no fallback)`, masterHits.size === EXPECT.rows);
-  const diff = rows.filter((x) => x.pre.ok && x.post.ok && x.pre.prompt !== x.post.prompt);
-  const nondet = [];
-  for (const x of diff) {
-    const again = await render(PRE, counting, x.id);
-    if (!again.ok || again.prompt !== x.pre.prompt) nondet.push(x.id);
-  }
-  const same = rows.filter((x) => x.pre.ok && x.post.ok && x.pre.prompt === x.post.prompt).length;
-  check(`R-2 HARD STOP: ${same} / ${EXPECT.rows} prompts byte-identical PRE vs POST`, same === EXPECT.rows,
-    diff.slice(0, 5).map((x) => `${x.id.slice(0, 8)} pre ${sha(x.pre.prompt)} post ${sha(x.post.prompt)}${nondet.includes(x.id) ? ' (PRE not deterministic)' : ''}`).join(', '));
-  const bytes = rows.reduce((n, x) => n + (x.post.prompt ? Buffer.byteLength(x.post.prompt) : 0), 0);
-  console.log(`      ${rows.length} prompts, ${bytes} bytes; digest of all POST prompts ${sha(rows.map((x) => x.post.prompt || '').join('\u0000'))}`);
+  const notOk = rows.filter((x) => !x.out.ok);
+  check(`R-1 ${rows.length} / ${master.length} generator calls succeed`, rows.length === master.length && notOk.length === 0, notOk.slice(0, 5).map((x) => `${x.id.slice(0, 8)} ${x.out.code}`).join(', '));
+  check(`R-1 the master row was read for ${masterHits.size} / ${master.length} nodes`, masterHits.size === master.length);
+  const bad = rows.filter((x) => x.out.ok && !blockOk(x.out.prompt, masterOf.get(x.id)));
+  check(`R-2 ${rows.length - notOk.length - bad.length} / ${master.length} prompts: MUST COVER = the master lines, exactly once`, bad.length === 0 && notOk.length === 0,
+    bad.slice(0, 5).map((x) => `${x.id.slice(0, 8)} ${sha(x.out.prompt)}`).join(', '));
+  const bytes = rows.reduce((n, x) => n + (x.out.prompt ? Buffer.byteLength(x.out.prompt) : 0), 0);
+  console.log(`      ${rows.length} prompts, ${bytes} bytes; digest ${sha(rows.map((x) => x.out.prompt || '').join('\u0000'))}`);
 
   // ------------------------------------------------------------------ negative controls
-  const multi = rows.find((x) => (masterOf.get(x.id) || []).length >= 2 && x.pre.ok);
-  const one = rows.find((x) => x.pre.ok);
-  const control = async (name, nodeId, change, expectSame) => {
-    const px = proxyClient(sb, (id, r) => (id === nodeId ? change(r) : r));
-    const post = await render(POST, px, nodeId);
-    const pre = rows.find((x) => x.id === nodeId).pre;
-    const isSame = post.ok && post.prompt === pre.prompt;
-    check(name, isSame === expectSame, `${expectSame ? 'identical' : 'differs'} expected; got ${isSame ? 'identical' : 'differs'}`);
-  };
-  await control('N-1 negative control: one master line altered → the comparison FAILS', one.id,
-    (r) => ({ ...r, data: r.data && { ...r.data, items: [`${r.data.items[0]} (altered)`, ...r.data.items.slice(1)] } }), false);
-  await control('N-2 negative control: the master row removed → the fallback prompt is identical (PASS)', one.id,
-    (r) => ({ ...r, data: null }), true);
-  await control('N-3 negative control: the master lines reordered → the comparison FAILS', multi.id,
-    (r) => ({ ...r, data: r.data && { ...r.data, items: [...r.data.items].reverse() } }), false);
+  const one = rows.find((x) => x.out.ok);
+  const multi = rows.find((x) => x.out.ok && new Set((masterOf.get(x.id) || []).map((l) => l.toLowerCase())).size >= 2);
+  const withChange = (nodeId, change) => proxyClient(sb, (id, r) => (id === nodeId ? change(r) : r));
+  const n1 = await render(withChange(one.id, () => ({ data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } })), one.id);
+  check('N-1 the master read errors → the generator FAILS visibly (DB_ERROR + the outline message), no prompt',
+    !n1.ok && n1.code === 'DB_ERROR' && n1.error === failedMsg && n1.prompt === undefined, JSON.stringify({ ok: n1.ok, code: n1.code }));
+  const n2 = await render(withChange(one.id, (r) => ({ ...r, data: null })), one.id);
+  check('N-2 the master row removed → the prompt has NO MUST COVER block', n2.ok && !n2.prompt.includes(L.MUST_COVER_HEADING), JSON.stringify({ ok: n2.ok }));
+  const n3 = await render(withChange(one.id, (r) => ({ ...r, data: r.data && { ...r.data, items: [`${r.data.items[0]} (altered)`, ...r.data.items.slice(1)] } })), one.id);
+  check('N-3 one master line altered → the R-2 comparison FAILS', n3.ok && !blockOk(n3.prompt, masterOf.get(one.id)));
+  if (multi) {
+    const n4 = await render(withChange(multi.id, (r) => ({ ...r, data: r.data && { ...r.data, items: [...r.data.items].reverse() } })), multi.id);
+    check('N-4 the master lines reordered → the R-2 comparison FAILS', n4.ok && !blockOk(n4.prompt, masterOf.get(multi.id)));
+  } else check('N-4 a node with 2+ distinct master lines exists for the reorder control', false);
 
   // ------------------------------------------------------------------ R-0 after
   const { data: after } = await sb.from('taxonomy_node_outlines').select('node_id, items').order('node_id');

@@ -257,7 +257,7 @@ Rules for every phase:
 | Field | Value |
 |---|---|
 | What | the CGL unit outlines copied to `taxonomy_node_outlines` — **147 SUBTOPIC nodes, 512 lines**, each node equal to the lesson-prompt reader's MUST COVER lines (same order) |
-| Tool | `scripts/content/syllabus-map-b3-copy-outlines.cjs --apply` (commit 2c25a04 + this release); through the audited `fn_taxonomy_outline_set` (138); no migration, no reader change |
+| Tool | `scripts/content/syllabus-map-b3-copy-outlines.cjs --apply` (commit 2c25a04 + this release); through the audited `fn_taxonomy_outline_set` (138); no migration, no reader change. Script + its gate SYLLABUS-MAP-B3-COPY retired 2026-12-04 (MUSTCOVER-FALLBACK-REMOVAL; one-time copy done, see git history) |
 | Actor / source | system actor: actor id NULL, `system:syllabus-map-b3` (never a person); source `MIGRATED_FROM_EXAM`; 147 `TAXONOMY_OUTLINE_SET` audit rows |
 | Provenance | every node from ssc-cgl PUBLISHED `ce6d9fd3-27e3-486f-ae76-016571afe6b7`; per node in `docs/syllabus/provenance/syllabus-map-b3-copy-2026-12-03.json` (the table has no source column yet: backlog OUTLINE-SOURCE-REF) |
 | Safety | backup `pre-b3-copy-2026-12-03T12-47-49-resilient` (190 tables, verified 100%); TLS OK; CI idle; a rolled-back dry run first (all PASS, 0 rows left) |

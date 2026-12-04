@@ -9,9 +9,9 @@
  *        subtopics only under a decided (not ignored) topic, concepts only under a decided subtopic, ≤ 1000; topic
  *        suggestions include matches below the CLOSE threshold and only under the parent's node
  *   L-01 LESSON "MUST COVER": appended after the rendered template (no placeholder), ≤ 50 lines, nothing when empty;
- *        SYLLABUS-MAP-1 B3 reader switch: the generator reads the node's MASTER outline (taxonomy_node_outlines) first;
- *        no master row / a failed read → the legacy reader (metadata.outlines[node] from PUBLISHED, then DRAFT units),
- *        its body unchanged (sha256 pinned); run on a fake client: master lines win, de-duplicated + capped like the fallback
+ *        MUSTCOVER-FALLBACK-REMOVAL: the generator reads ONLY the node's master outline (taxonomy_node_outlines),
+ *        de-duplicated + capped; no row → no lines; a FAILED read → null → the generator fails (DB_ERROR), never a
+ *        prompt without MUST COVER; the unit-outline fallback is gone (run on a fake client + a negative control)
  *   P-01 SYLLABUS prompt v3: a valid template (same placeholders), pinned sha256, outline instead of concepts, its own
  *        example passes the contract; activated through the audited RPCs (save_draft → activate), never in place
  *   D-01 migration 124: no BEGIN / COMMIT; no SECURITY DEFINER; EXECUTE revoked from PUBLIC / anon / authenticated and
@@ -144,7 +144,46 @@ test('G-01 guide arithmetic: parents first, scope, caps, suggestions below the C
   return `suggestions ${s.map((x) => `${x.name} ${x.score}`).join(', ')}`;
 });
 
-test('L-01 MUST COVER: appended block, capped, empty → nothing; the generator reads the master outline, then the unit outlines', async () => {
+/**
+ * MUSTCOVER-FALLBACK-REMOVAL: the REAL mustCoverFor, from the service source transpiled unchanged with ONE appended export
+ * line (the loader moved here from the retired one-time B3 copy script). The admin guard + server client are stubs.
+ */
+function loadMustCoverFor(overrideSource) {
+  const file = path.join(ROOT, 'services/lessons/lesson-authoring.service.ts');
+  const src = (overrideSource ?? fs.readFileSync(file, 'utf8')) + '\nexport { mustCoverFor };\n';
+  const stubs = {
+    'server-only': {},
+    '@/lib/auth/require-admin': { guardAdminAction: async () => ({ ok: false }) },
+    '@/lib/supabase/server': { createAdminServerSupabaseClient: () => { throw new Error('L-01: the reader gets its client as an argument'); } },
+  };
+  const cache = new Map();
+  const load = (rel, text) => {
+    if (cache.has(rel)) return cache.get(rel).exports;
+    const f = path.join(ROOT, rel);
+    const js = ts.transpileModule(text ?? fs.readFileSync(f, 'utf8'), { fileName: f, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
+    const m = new Module(f, module);
+    cache.set(rel, m);
+    m.filename = f;
+    m.paths = Module._nodeModulePaths(path.dirname(f));
+    m.require = (id) => {
+      if (Object.prototype.hasOwnProperty.call(stubs, id)) return stubs[id];
+      let t = null;
+      if (id.startsWith('@/')) t = id.slice(2);
+      else if (id.startsWith('./') || id.startsWith('../')) t = path.relative(ROOT, path.resolve(path.dirname(f), id)).split(path.sep).join('/');
+      if (t !== null) {
+        const cand = [`${t}.ts`, `${t}.tsx`, `${t}/index.ts`].find((c) => fs.existsSync(path.join(ROOT, c)));
+        if (!cand) throw new Error(`unresolved ${id}`);
+        return load(cand);
+      }
+      return require(id);
+    };
+    m._compile(js, f);
+    return m.exports;
+  };
+  return load('services/lessons/lesson-authoring.service.ts', src).mustCoverFor;
+}
+
+test('L-01 MUST COVER: appended block, capped, empty → nothing; the generator reads ONLY the master outline; a failed read fails the generator', async () => {
   const L = require(path.join(ROOT, 'lib/prompts/lesson-prompt.ts'));
   assert(L.mustCoverBlock([]) === '' && L.mustCoverBlock(undefined) === '', 'empty');
   const b = L.mustCoverBlock(['Net change', 'Discounts']);
@@ -152,22 +191,16 @@ test('L-01 MUST COVER: appended block, capped, empty → nothing; the generator 
   assert(L.mustCoverBlock(Array.from({ length: 60 }, (_, i) => `l${i}`)).split('\n- ').length === 51, 'cap 50');
   const svc = read('services/lessons/lesson-authoring.service.ts');
   assert(/renderTemplate\("LESSON", template\.body, lessonPromptValues\(context\)\) \+ mustCoverBlock\(context\.mustCover\)/.test(svc), 'appended after render');
-  assert(/\.in\("status", \["PUBLISHED", "DRAFT"\]\)/.test(svc) && /\.outlines/.test(svc) && /\[nodeId\]/.test(svc), 'reads metadata.outlines[nodeId] from PUBLISHED / DRAFT units');
-  // SYLLABUS-MAP-1 B3 reader switch: the generator calls mustCoverFor; it reads the master row first, then falls back
+  // MUSTCOVER-FALLBACK-REMOVAL: no unit-outline reader left; the generator calls mustCoverFor and FAILS on null
+  assert(!/mustCoverFromUnits/.test(svc.replace(/^ \*.*$/gm, '')) && !/\.outlines\b/.test(svc), 'the unit-outline fallback (metadata.outlines) is gone');
   assert(/\n {6}mustCoverFor\(c, nodeId\),\n/.test(svc), 'the generator calls mustCoverFor');
-  const fnBody = (name) => {
-    const i = svc.indexOf(`async function ${name}(c: Ctx, nodeId: string): Promise<string[]> {`);
-    assert(i >= 0, `${name} missing`);
-    const h = svc.indexOf('{', svc.indexOf('Promise<string[]>', i));
-    return svc.slice(h, svc.indexOf('\n}\n', h) + 2);
-  };
-  const master = fnBody('mustCoverFor');
-  assert(/^\{\n {2}const \{ data: master, error \} = await c\.supabase\.from\("taxonomy_node_outlines"\)\.select\("items"\)\.eq\("node_id", nodeId\)\.maybeSingle\(\);\n/.test(master), 'mustCoverFor reads the master row first');
-  assert(/if \(!items\.length\) return mustCoverFromUnits\(c, nodeId\);/.test(master) && !/exam_syllabus/.test(master), 'mustCoverFor falls back only through mustCoverFromUnits');
-  const legacySha = crypto.createHash('sha256').update(fnBody('mustCoverFromUnits'), 'utf8').digest('hex');
-  assert(legacySha.startsWith('7e2f7db38b47b515'), `the legacy reader's body changed (sha256 ${legacySha.slice(0, 16)}): it is the unchanged fallback until the fallback removal`);
-  // behaviour on a fake client (the REAL service source through the B3 copy script's loader)
-  const B3 = require(path.join(ROOT, 'scripts/content/syllabus-map-b3-copy-outlines.cjs'));
+  assert(/\n {4}if \(mustCover === null\) return fail\("DB_ERROR", MUST_COVER_READ_FAILED\);\n/.test(svc), 'a failed master read fails the generator (DB_ERROR)');
+  const i = svc.indexOf('async function mustCoverFor(c: Ctx, nodeId: string): Promise<string[] | null> {');
+  assert(i >= 0, 'mustCoverFor(c, nodeId): Promise<string[] | null> missing');
+  const body = svc.slice(svc.indexOf('{', svc.indexOf('Promise<string[] | null>', i)), svc.indexOf('\n}\n', i) + 2);
+  assert(/^\{\n {2}const \{ data: master, error \} = await c\.supabase\.from\("taxonomy_node_outlines"\)\.select\("items"\)\.eq\("node_id", nodeId\)\.maybeSingle\(\);\n {2}if \(error\) return null;\n/.test(body), 'mustCoverFor reads the master row and returns null on an error');
+  assert(!/exam_syllabus/.test(body) && (body.match(/\.from\(/g) || []).length === 1, 'mustCoverFor reads ONE table');
+  // behaviour on a fake client (the REAL service source)
   const N = 'node-1';
   const fake = (tables, masterError = null) => ({
     from(t) {
@@ -182,20 +215,27 @@ test('L-01 MUST COVER: appended block, capped, empty → nothing; the generator 
       return b;
     },
   });
+  // unit outlines present on purpose: they must NEVER be read any more
   const UNITS = {
     exam_syllabus_canonical_mappings: [{ syllabus_node_id: 'u1', canonical_node_id: N }],
     exam_syllabus_nodes: [{ id: 'u1', syllabus_version_id: 'v1', metadata: { outlines: { [N]: { items: ['Unit line'] } } } }],
     exam_syllabus_versions: [{ id: 'v1', status: 'PUBLISHED' }],
   };
-  const reader = B3.loadReader(undefined, 'mustCoverFor');
+  const reader = loadMustCoverFor();
   const withMaster = await reader({ supabase: fake({ ...UNITS, taxonomy_node_outlines: [{ node_id: N, items: ['Master A', 'master a', 'Master B'] }] }) }, N);
-  assert(JSON.stringify(withMaster) === JSON.stringify(['Master A', 'Master B']), `master first, de-duplicated: ${JSON.stringify(withMaster)}`);
-  const capped = await reader({ supabase: fake({ taxonomy_node_outlines: [{ node_id: N, items: Array.from({ length: 60 }, (_, i) => `l${i}`) }] }) }, N);
+  assert(JSON.stringify(withMaster) === JSON.stringify(['Master A', 'Master B']), `master lines, de-duplicated: ${JSON.stringify(withMaster)}`);
+  const capped = await reader({ supabase: fake({ taxonomy_node_outlines: [{ node_id: N, items: Array.from({ length: 60 }, (_, k) => `l${k}`) }] }) }, N);
   assert(capped.length === 50, `capped at 50: ${capped.length}`);
   const noRow = await reader({ supabase: fake({ ...UNITS, taxonomy_node_outlines: [] }) }, N);
-  const failed = await reader({ supabase: fake({ ...UNITS, taxonomy_node_outlines: [{ node_id: N, items: ['Master A'] }] }, { code: '42501', message: 'denied' }) }, N);
-  assert(JSON.stringify(noRow) === '["Unit line"]' && JSON.stringify(failed) === '["Unit line"]', `fallback: ${JSON.stringify(noRow)} ${JSON.stringify(failed)}`);
-  return 'ok (master first; fallback on no row / a failed read; legacy body pinned)';
+  assert(JSON.stringify(noRow) === '[]', `no master row → no lines (never the unit outline): ${JSON.stringify(noRow)}`);
+  const failed = await reader({ supabase: fake({ ...UNITS, taxonomy_node_outlines: [{ node_id: N, items: ['Master A'] }] }, { code: '57014', message: 'timeout' }) }, N);
+  assert(failed === null, `a failed master read → null (the generator fails): ${JSON.stringify(failed)}`);
+  // negative controls on the source: each broken variant is caught by the behaviour above
+  const real = read('services/lessons/lesson-authoring.service.ts');
+  const mut = (a, b2) => { assert(real.split(a).length === 2, `anchor missing or not unique: ${a.slice(0, 50)}`); return real.replace(a, b2); };
+  const silent = await loadMustCoverFor(mut('.maybeSingle();\n  if (error) return null;\n  const items = master', '.maybeSingle();\n  const items = master'))({ supabase: fake({ taxonomy_node_outlines: [] }, { code: '57014', message: 'timeout' }) }, N);
+  assert(Array.isArray(silent) && silent.length === 0, 'negative control: without the error check a failed read silently gives [] (caught: not null)');
+  return 'ok (master only; no row → []; a failed read → null → DB_ERROR; unit outlines never read)';
 });
 
 test('P-01 SYLLABUS prompt v3: valid, pinned, outline instead of concepts, its example passes 3.2; audited activation', () => {
