@@ -112,7 +112,7 @@ function body(src, name) {
 }
 function checkStatic(srcs) {
   const bad = [];
-  const fns = [['master', 'loadMasterDataUncached'], ['topic', 'loadExamTopicUncached'], ['course', 'loadCourseDataUncached'], ['course', 'isCourseLive']];
+  const fns = [['master', 'loadMasterDataUncached'], ['topic', 'loadExamTopicUncached'], ['topic', 'legacyCovers' /* EXAM-INTAKE-E2: the 308 check, inside the cached loader */], ['course', 'loadCourseDataUncached'], ['course', 'isCourseLive']];
   for (const [k, fn] of fns) {
     const src = srcs[k];
     if (!/import \{ must \} from "@\/lib\/data\/read-error";/.test(src)) bad.push(`${FILES[k]}: does not import must()`);
@@ -142,7 +142,7 @@ function checkStatic(srcs) {
       ['must() swallows the error', () => checkMust(mut(read(HELPER), '  if (res.error) throw new PublicReadError(where);\n', ''))],
       ['must() puts the DB text in the message', () => checkMust(mut(read(HELPER), 'super(`public read failed: ${where}`);', 'super(`public read failed: ${where}`); this.message += ""; this.message = `public read failed: ${where} (statement timeout)`;'))],
       ['master node read ignores its error again', () => checkStatic({ ...SRC, master: mut(SRC.master, '  const node = must(\n    await admin', '  const { data: node } = (\n    await admin').replace('      .maybeSingle(),\n    "learn node",\n  );', '      .maybeSingle()\n  );') })],
-      ['exam-topic swallows a read with .catch(() => null)', () => checkStatic({ ...SRC, topic: mut(SRC.topic, '  const nodes = must(await admin.from("canonical_taxonomy_nodes").select("id, parent_id, is_active").eq("is_active", true), "taxonomy nodes");', '  const nodes = await admin.from("canonical_taxonomy_nodes").select("id, parent_id, is_active").eq("is_active", true).then((r) => r.data).catch(() => null);') })],
+      ['exam-topic swallows a read with .catch(() => null)', () => checkStatic({ ...SRC, topic: mut(SRC.topic, '  const anc = prefixes.length ? must(await admin.from("canonical_taxonomy_nodes").select("id").in("hierarchy_path", prefixes), "taxonomy ancestors") : [];', '  const anc = prefixes.length ? await admin.from("canonical_taxonomy_nodes").select("id").in("hierarchy_path", prefixes).then((r) => r.data).catch(() => null) : [];') })], // EXAM-INTAKE-E2: legacyCovers reads scoped (ROW-LIMIT)
       ['course exam read ignores its error again', () => checkStatic({ ...SRC, course: mut(SRC.course, '  const exam = must(await admin.from("exams").select("id, slug, title").eq("slug", examSlug).eq("is_active", true).maybeSingle(), "exam");', '  const { data: exam } = await admin.from("exams").select("id, slug, title").eq("slug", examSlug).eq("is_active", true).maybeSingle();') })],
       ['isCourseLive: error = not launched again', () => checkStatic({ ...SRC, course: mut(SRC.course, '  const data = must(await createPublicServerSupabaseClient().from("exam_course_launches").select("status").eq("exam_id", examId).eq("status", "LIVE").limit(1), "course launch");\n  return Boolean(data?.length);', '  const { data, error } = await createPublicServerSupabaseClient().from("exam_course_launches").select("status").eq("exam_id", examId).eq("status", "LIVE").limit(1);\n  return !error && Boolean(data?.length);') })],
       ['the hub loses its explicit fallback', () => checkStatic({ ...SRC, hub: mut(SRC.hub, 'isCourseLive(exam.id).catch(() => false)', 'isCourseLive(exam.id)') })],

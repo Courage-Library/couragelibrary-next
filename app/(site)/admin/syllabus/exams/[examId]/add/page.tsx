@@ -13,7 +13,7 @@ export default async function AddSubjectPage({ params, searchParams }: { params:
   await requireAdminPage({ path: "/admin/syllabus" }); // first; admin only
   const { examId } = await params;
   const { pattern, subject } = await searchParams;
-  if (!pattern || !subject) notFound();
+  if (!pattern || !subject) return <AddSubjectView screen={null} prompt="" loadError="Choose a subject on the exam's page first." />;
   const r = await ExamIntakeService.addScreen(examId, pattern, subject);
   if (!r.success && r.code === "NOT_FOUND") notFound();
   if (!r.success) return <AddSubjectView screen={null} prompt="" loadError={r.error} />;

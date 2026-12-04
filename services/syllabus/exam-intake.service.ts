@@ -19,6 +19,7 @@ import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import type { AppSupabaseClient } from "@/lib/supabase/types";
 import type { Json } from "@/types/database";
 import { extractJson } from "@/lib/prompts/paste-extract";
+import { pageAll } from "@/lib/supabase/page-all";
 import { QA_RUN_SLUG_LIKE } from "@/lib/qa/fixtures";
 import { matchIntake, type MatchCandidate } from "@/lib/syllabus/tree-matcher";
 import { mapIntakeDbError } from "@/services/syllabus/intake.service";
@@ -309,7 +310,19 @@ export class ExamIntakeService {
     const section = sel.pattern.sections.find((s) => s.subjectId === subjectId);
     if (!section) return fail("NOT_FOUND", "This subject is not in the exam's pattern. Add it in Mock Tests › Patterns first.");
     const row = sel.subjects.find((s) => s.subjectId === subjectId);
-    const tree = await c.db.from("canonical_taxonomy_nodes").select("id, parent_id, node_type, name, display_order").eq("root_subject_id", subjectId).eq("is_active", true).eq("is_internal", false).in("node_type", ["TOPIC", "SUBTOPIC"]).not("slug", "like", QA_RUN_SLUG_LIKE).order("display_order");
+    const tree = await pageAll((from, to) =>
+      c.db
+        .from("canonical_taxonomy_nodes")
+        .select("id, parent_id, node_type, name, display_order")
+        .eq("root_subject_id", subjectId)
+        .eq("is_active", true)
+        .eq("is_internal", false)
+        .in("node_type", ["TOPIC", "SUBTOPIC"])
+        .not("slug", "like", QA_RUN_SLUG_LIKE)
+        .order("display_order")
+        .order("id")
+        .range(from, to),
+    );
     if (tree.error) return fail("DB_ERROR", "Could not load the master tree.");
     const topics = (tree.data || []).filter((n) => n.node_type === "TOPIC" && n.parent_id === subjectId);
     const preferred = topics.map((t) => ({ topic: t.name, subtopics: (tree.data || []).filter((n) => n.parent_id === t.id && n.node_type === "SUBTOPIC").map((n) => n.name) }));
@@ -378,22 +391,31 @@ export class ExamIntakeService {
     const [exam, subj, items, sum, batch, tree, pats] = await Promise.all([
       c.db.from("exams").select("id, slug, title").eq("id", s.data.exam_id).maybeSingle(),
       c.db.from("canonical_taxonomy_nodes").select("id, name").eq("id", subjectId).maybeSingle(),
-      c.db
-        .from("syllabus_intake_items")
-        .select("id, parent_item_id, item_key, level, position, raw_name, raw_name_hi, match_status, matched_node_id, candidates, decision, decision_node_id, outline, outline_action, origin, uncertain, uncertain_reason")
-        .eq("session_id", sessionId),
+      // up to 1000 items + the SUBJECT root: paged (Max rows = 1000)
+      pageAll((from, to) =>
+        c.db
+          .from("syllabus_intake_items")
+          .select("id, parent_item_id, item_key, level, position, raw_name, raw_name_hi, match_status, matched_node_id, candidates, decision, decision_node_id, outline, outline_action, origin, uncertain, uncertain_reason")
+          .eq("session_id", sessionId)
+          .order("id")
+          .range(from, to),
+      ),
       c.db.rpc("fn_syllabus_exam_intake_summary", { p_session_id: sessionId }),
       c.db.from("syllabus_intake_batches").select("id, action, item_ids, created_node_ids").eq("session_id", sessionId).is("undone_at", null).order("seq", { ascending: false }).limit(1),
-      c.db.from("canonical_taxonomy_nodes").select("id, name, parent_id").eq("root_subject_id", subjectId),
+      pageAll((from, to) => c.db.from("canonical_taxonomy_nodes").select("id, name, parent_id").eq("root_subject_id", subjectId).order("id").range(from, to)),
       s.data.exam_cycle_id ? c.db.from("exam_patterns").select("id, tier_name").eq("exam_cycle_id", s.data.exam_cycle_id) : Promise.resolve({ data: [] as { id: string; tier_name: string | null }[], error: null }),
     ]);
     if (exam.error || subj.error || items.error || sum.error || batch.error || tree.error || pats.error || !exam.data || !subj.data) return fail("DB_ERROR", "Could not load the paste.");
     const nodes = new Map<string, { name: string; parent_id: string | null }>((tree.data || []).map((n) => [n.id, { name: n.name, parent_id: n.parent_id }]));
     nodes.set(subj.data.id, { name: subj.data.name, parent_id: null });
     const decidedNodes = [...new Set((items.data || []).map((i) => i.decision_node_id ?? i.matched_node_id).filter((x): x is string => Boolean(x)))];
-    const outlines = decidedNodes.length ? await c.db.from("taxonomy_node_outlines").select("node_id, items").in("node_id", decidedNodes) : { data: [], error: null };
-    if (outlines.error) return fail("DB_ERROR", "Could not load the master outlines.");
-    const masterOutline = new Map((outlines.data || []).map((o) => [o.node_id, Array.isArray(o.items) ? (o.items as string[]) : []]));
+    const masterOutline = new Map<string, string[]>();
+    for (let k = 0; k < decidedNodes.length; k += 200) {
+      // in-lists of 200 ids: short URLs, each well under Max rows
+      const o = await c.db.from("taxonomy_node_outlines").select("node_id, items").in("node_id", decidedNodes.slice(k, k + 200));
+      if (o.error) return fail("DB_ERROR", "Could not load the master outlines.");
+      for (const r of o.data || []) masterOutline.set(r.node_id, Array.isArray(r.items) ? (r.items as string[]) : []);
+    }
     const byId = new Map((items.data || []).map((i) => [i.id, i]));
     const itemPath = (id: string): string[] => {
       const out: string[] = [];
@@ -527,9 +549,12 @@ async function openDraftWith(c: Ctx, examId: string, patternId: string): Promise
  */
 async function matchUnderSubject(db: AppSupabaseClient, subjectId: string, subjectName: string, items: SubjectPasteItem[]) {
   const [nodesRes, aliasRes] = await Promise.all([
-    db.from("canonical_taxonomy_nodes").select("id, parent_id, node_type, name, name_hi, is_active").eq("root_subject_id", subjectId).in("node_type", ["TOPIC", "SUBTOPIC"]).not("slug", "like", QA_RUN_SLUG_LIKE),
-    db.from("taxonomy_node_aliases").select("node_id, normalized_alias"),
+    pageAll((from, to) =>
+      db.from("canonical_taxonomy_nodes").select("id, parent_id, node_type, name, name_hi, is_active").eq("root_subject_id", subjectId).in("node_type", ["TOPIC", "SUBTOPIC"]).not("slug", "like", QA_RUN_SLUG_LIKE).order("id").range(from, to),
+    ),
+    pageAll((from, to) => db.from("taxonomy_node_aliases").select("node_id, normalized_alias").order("node_id").order("normalized_alias").range(from, to)),
   ]);
+  if (nodesRes.truncated || aliasRes.truncated) return null;
   if (nodesRes.error || aliasRes.error) return null;
   const nodes = [{ id: subjectId, parentId: null, nodeType: "SUBJECT", name: subjectName, nameHi: null, isActive: true }, ...(nodesRes.data || []).map((n) => ({ id: n.id, parentId: n.parent_id, nodeType: n.node_type, name: n.name, nameHi: n.name_hi, isActive: n.is_active }))];
   const root: SubjectPasteItem = { ...items[0], key: "s", parent_key: null, level: "SUBJECT", position: 0, name: subjectName, name_hi: null, aliases: [], outline: null, origin: null, avg_questions: null, weightage_tier: null, uncertain: false, uncertain_reason: null };

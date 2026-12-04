@@ -50,6 +50,7 @@ function loadReader(overrideSource, name = 'mustCoverFromUnits') {
   const file = path.join(ROOT, READER_FILE);
   const src = (overrideSource ?? fs.readFileSync(file, 'utf8')) + '\nexport { mustCoverFor, mustCoverFromUnits };\n';
   const stubs = {
+    'server-only': {}, // EXAM-INTAKE-E2: the generator imports exam-membership (server-only)
     '@/lib/auth/require-admin': { guardAdminAction: async () => ({ ok: false }) },
     '@/lib/supabase/server': { createAdminServerSupabaseClient: () => { throw new Error('B3: the reader gets its client as an argument'); } },
   };

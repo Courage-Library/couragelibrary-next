@@ -220,6 +220,8 @@ const ADMIN_ONLY = new Set([
   'app/(site)/admin/syllabus/map/actions.ts#discardMapSessionAction', // SYLLABUS-MAP-1 B2: admin only (writes the master tree)
   'app/(site)/admin/syllabus/map/actions.ts#publishMapStagesAction', // SYLLABUS-MAP-1 B2: admin only (writes the master tree)
   ...['createIntakeAction', 'addIntakeCycleAction', 'decideIntakeItemAction', 'importIntakeAction', 'discardIntakeAction', 'bulkIntakeAction', 'undoIntakeBulkAction'].map((n) => `app/(site)/admin/syllabus/intake/actions.ts#${n}`),
+  // EXAM-INTAKE-1 E2: exam-by-exam syllabus (decisions write the master tree) — admin only
+  ...['openExamDraftAction', 'createSubjectPasteAction', 'decideExamItemAction', 'bulkExamItemsAction', 'undoExamBulkAction', 'setExamOutlineAction', 'addSubjectToExamAction', 'discardSubjectPasteAction'].map((n) => `app/(site)/admin/syllabus/exams/actions.ts#${n}`),
   // F9-B: library Pro grants are admin-only (staff cannot grant Pro)
   // PAY-1 B2a: the access policy (Free & Pro) is admin-only
   'app/(site)/admin/access/actions.ts#setAccessPolicyAction',

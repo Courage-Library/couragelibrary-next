@@ -274,6 +274,10 @@
       "measured": 30,
       "cap": 240
     },
+    "EXAM-INTAKE-E2-LIVE": {
+      "measured": 60,
+      "cap": 240
+    },
     "ADMIN-QA-EXCLUDE-LIVE": {
       "measured": 10,
       "cap": 180

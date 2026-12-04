@@ -13,6 +13,7 @@ import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { examTopicHref, learnHref, segmentsToHierarchyPath } from "@/lib/learn/paths";
 import { LEARN_CACHE_TAG, lessonTeaser, loadMasterData, type MasterData } from "@/services/learning/master-lesson.service";
 import { explicitExamUnits } from "@/services/learning/exam-membership.service";
+import { pageAll } from "@/lib/supabase/page-all";
 
 const TIER_ORDER = ["HIGH_YIELD", "CORE", "MODERATE", "LOW", "OPTIONAL"];
 
@@ -49,7 +50,7 @@ async function loadExamTopicUncached(examSlug: string, hierarchyPath: string): P
   if (!member.length) {
     // owner decision 3 (2026-12-04): a URL the OLD rule served (the exam maps an ancestor or a descendant) but the explicit
     // rule no longer does → 308 to the master lesson page; any other node stays a 404
-    return (await legacyCovers(admin, exam.id, mn.id)) ? { kind: "learn", href: learnHref(hierarchyPath) } : null;
+    return (await legacyCovers(admin, exam.id, mn.id, hierarchyPath)) ? { kind: "learn", href: learnHref(hierarchyPath) } : null;
   }
   const unitIds = [...new Set(member.map((m) => m.unitId))];
   const versions = [...new Map(member.map((m) => [m.versionId, { id: m.versionId, tier: m.tier }])).values()];
@@ -137,25 +138,25 @@ export async function getExamTopic(examSlug: string, segments: string[]): Promis
  * The OLD (pre-E2) rule, kept ONLY to tell "no longer matching" (308) from "never related" (404): the exam's PUBLISHED
  * syllabus maps this node, an ancestor or a descendant.
  */
-async function legacyCovers(admin: ReturnType<typeof createAdminServerSupabaseClient>, examId: string, nodeId: string): Promise<boolean> {
-  const nodes = must(await admin.from("canonical_taxonomy_nodes").select("id, parent_id, is_active").eq("is_active", true), "taxonomy nodes");
-  const parent = new Map((nodes || []).map((x) => [x.id, x.parent_id]));
-  const related: string[] = [nodeId];
-  for (let p = parent.get(nodeId) ?? null, hop = 0; p && hop < 6; p = parent.get(p) ?? null, hop++) related.push(p);
-  const stack = (nodes || []).filter((x) => x.parent_id === nodeId).map((x) => x.id);
-  let seen = 0;
-  while (stack.length && seen < 500) {
-    const x = stack.pop() as string;
-    related.push(x);
-    seen++;
-    for (const c of nodes || []) if (c.parent_id === x) stack.push(c.id);
-  }
-  const maps = must(await admin.from("exam_syllabus_canonical_mappings").select("syllabus_node_id").in("canonical_node_id", related), "syllabus mappings");
-  const unitIds = [...new Set((maps || []).map((m) => m.syllabus_node_id))];
-  if (!unitIds.length) return false;
+async function legacyCovers(admin: ReturnType<typeof createAdminServerSupabaseClient>, examId: string, nodeId: string, hierarchyPath: string): Promise<boolean> {
+  // scoped reads only (Max rows = 1000): the ancestors by their path prefixes, the descendants by "<path>.%" (paged)
+  const parts = hierarchyPath.split(".");
+  const prefixes = parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join("."));
+  const anc = prefixes.length ? must(await admin.from("canonical_taxonomy_nodes").select("id").in("hierarchy_path", prefixes), "taxonomy ancestors") : [];
+  const like = `${hierarchyPath.replace(/[\\%_]/g, (ch) => `\\${ch}`)}.%`;
+  const desc = await pageAll((from, to) => admin.from("canonical_taxonomy_nodes").select("id").like("hierarchy_path", like).order("id").range(from, to), 5000);
+  if (desc.error) throw new Error("taxonomy descendants");
+  const related = [nodeId, ...(anc || []).map((a) => a.id), ...desc.data.map((d) => d.id)];
   const versions = must(await admin.from("exam_syllabus_versions").select("id").eq("exam_id", examId).eq("status", "PUBLISHED").eq("is_active", true), "syllabus versions");
   const vids = (versions || []).map((v) => v.id);
   if (!vids.length) return false;
-  const hit = must(await admin.from("exam_syllabus_nodes").select("id").in("id", unitIds).in("syllabus_version_id", vids).limit(1), "syllabus units");
-  return (hit || []).length > 0;
+  for (let k = 0; k < related.length; k += 200) {
+    const maps = must(await admin.from("exam_syllabus_canonical_mappings").select("syllabus_node_id").in("canonical_node_id", related.slice(k, k + 200)), "syllabus mappings");
+    const unitIds = [...new Set((maps || []).map((m) => m.syllabus_node_id))];
+    for (let u = 0; u < unitIds.length; u += 200) {
+      const hit = must(await admin.from("exam_syllabus_nodes").select("id").in("id", unitIds.slice(u, u + 200)).in("syllabus_version_id", vids).limit(1), "syllabus units");
+      if ((hit || []).length > 0) return true;
+    }
+  }
+  return false;
 }

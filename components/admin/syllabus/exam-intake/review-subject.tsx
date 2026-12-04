@@ -65,8 +65,9 @@ export function ReviewSubjectView({ screen, loadError }: { screen: ReviewScreen 
       } else setError(actionErrorMessage(r));
     });
 
-  const ids = filter === "all" ? screen.items.map((i) => i.id) : model.filters[filter];
-  const visible = screen.items.filter((i) => ids.includes(i.id));
+  const rows = screen.items.filter((i) => i.level !== "SUBJECT"); // the subject root is fixed (pre-linked), never decided here
+  const ids = new Set(filter === "all" ? rows.map((i) => i.id) : model.filters[filter]);
+  const visible = rows.filter((i) => ids.has(i.id));
   const conflicts = screen.items.filter((i) => model.states.get(i.id) === "CONFLICT_OPEN" || model.states.get(i.id) === "CONFLICT_SET").length;
 
   return (
@@ -129,7 +130,7 @@ export function ReviewSubjectView({ screen, loadError }: { screen: ReviewScreen 
             ["needsYou", "Needs you", model.filters.needsYou.length],
             ["newItems", "New", model.filters.newItems.length],
             ["reused", "Reused", model.filters.reused.length],
-            ["all", "All", screen.items.length],
+            ["all", "All", rows.length],
           ] as const
         ).map(([k, l, n]) => (
           <button

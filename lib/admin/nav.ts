@@ -309,6 +309,10 @@ export const ADMIN_ONLY_ROUTES: readonly string[] = [
   "/admin/syllabus/intake/[id]",
   "/admin/syllabus/map",
   "/admin/syllabus/map/[id]",
+  // EXAM-INTAKE-1 E2: exam-by-exam syllabus (decisions write the master tree)
+  "/admin/syllabus/exams/[examId]",
+  "/admin/syllabus/exams/[examId]/add",
+  "/admin/syllabus/exams/[examId]/review/[sessionId]",
   "/admin/system",
   "/admin/system/design",
 ];
