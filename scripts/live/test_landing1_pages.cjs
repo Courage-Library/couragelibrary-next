@@ -21,7 +21,7 @@
  *   L-9 data-driven categories: a live category is a link to /exams/<slug>; a category without live exams is NOT a link
  *       and shows "Coming soon" / "जल्द आ रहा है"; SSC (live today) is a link; chips only for live SSC exams
  *   L-10 accessibility basics: focusable controls ≥ 48 px tall at 390 / 360 px (BRAND2 P-03); reduced motion → no transition on the cards
- *   L-11 owner round 3: FAQ 1 names the LIVE exams (today: "SSC CGL is live now."); while no Hindi content is published the
+ *   L-11 owner round 3: FAQ 1 names the LIVE exams (today: "SSC CGL is live now."); while fewer than 10 Hindi LESSONS are published (HINDI-CLAIM-1; Hindi questions alone never count) the
  *        badge / sub / FAQ 3 / promise 4 show the "Hindi on the way" lines; the phone menu = Sign in, then the start action,
  *        then the nav (UXFIX1 X-05 exemption); with sign-up open the start action is "Start free" → /auth/signup
  *   LANDING-2 (re-pointed, rules kept): the H1 is the two-tone v2 headline; the search band (find-exam + chips) is gone
@@ -164,7 +164,7 @@ const H1_HI = 'अपने कमज़ोर टॉपिक पहचान�
         lines.en.faq1.startsWith('SSC CGL is live now.') && lines.hi.faq1.startsWith('SSC CGL अभी उपलब्ध है।') && !/CHSL|MTS/.test(lines.en.faq1 + lines.hi.faq1), JSON.stringify([lines.en.faq1, lines.hi.faq1]));
       const claim = /Hindi (&|and) English|in Hindi and English|Learn in the language you think in|Can I study in Hindi|हिंदी और English में/;
       const noHindiClaim = ['en', 'hi'].every((l) => !claim.test(JSON.stringify(lines[l]))) && lines.en.promise4 === 'Hindi on the way' && lines.en.faq3 === 'Is it available in Hindi?' && lines.hi.promise4 === 'हिंदी जल्द आ रही है';
-      chk('L-11 no published Hindi content today → the "Hindi on the way" lines (badge, sub, FAQ 3, promise 4; EN + HI), no Hindi claim', noHindiClaim, JSON.stringify(lines));
+      chk('L-11 fewer than 10 published Hindi lessons today (HINDI-CLAIM-1; 1 Hindi question is published) → the "Hindi on the way" lines (badge, sub, FAQ 3, promise 4; EN + HI), no Hindi claim', noHindiClaim, JSON.stringify(lines));
       chk('L-11 sign-up open → every start action is "Start free" / "मुफ़्त शुरू करें" → /auth/signup', /Start free/.test(en) && /मुफ़्त शुरू करें/.test(hi), '');
     }
     // L-2 following the switch changes the copy and the lang

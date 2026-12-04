@@ -456,7 +456,12 @@ const PRICE = /₹(?!0(?![\d.,]))|\bRs\.?\s?\d|\bINR\b|\/month|per month|\bprice
     }
     // the condition: published Hindi content > 0, read with the PUBLIC client (a failed read = no claim)
     const d = code(read('lib/landing/landing-page-data.ts'));
-    assert(/const hindiLive = !!hindi && hindi\.questions \+ hindi\.lessons \+ hindi\.currentAffairs > 0;/.test(d) && /loadHindiAvailability\(\)/.test(d), 'hindiLive = published Hindi content > 0 (null → false)');
+    assert(/const hindiLive = hindiClaimLive\(hindi\);/.test(d) && /loadHindiAvailability\(\)/.test(d), 'HINDI-CLAIM-1: hindiLive = hindiClaimLive(counts) (null → false)');
+    {
+      const { hindiClaimLive, HINDI_CLAIM_MIN_LESSONS } = require(path.join(ROOT, 'lib/landing/hindi-claim.ts'));
+      assert(HINDI_CLAIM_MIN_LESSONS === 10, 'HINDI-CLAIM-1: the bar is 10 published Hindi lessons');
+      assert(hindiClaimLive(null) === false && hindiClaimLive({ questions: 1, lessons: 0, currentAffairs: 0 }) === false && hindiClaimLive({ questions: 5000, lessons: 9, currentAffairs: 9 }) === false && hindiClaimLive({ questions: 0, lessons: 10, currentAffairs: 0 }) === true, 'HINDI-CLAIM-1: 1 question / 9 lessons → no claim; 10 lessons → claim');
+    }
     const r = read('lib/landing/hindi-content.ts');
     assert(/createPublicServerSupabaseClient\(\)/.test(r) && !/createAdminServerSupabaseClient|SERVICE_ROLE/.test(r), 'public client only');
     const f145 = read('supabase/migrations/20261116000145_pay1_b2b_public_reads.sql').match(/CREATE OR REPLACE FUNCTION public\.fn_public_hindi_question_count\(\)[\s\S]*?\$\$;/);

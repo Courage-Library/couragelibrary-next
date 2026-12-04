@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { unstable_cache } from "next/cache";
 import { createPublicServerSupabaseClient } from "@/lib/supabase/server";
 import { loadHindiAvailability } from "@/lib/landing/hindi-content";
+import { hindiClaimLive } from "@/lib/landing/hindi-claim";
 import { getSignupAvailability } from "@/lib/auth/signup-availability";
 import { examShortName, type LandingFacts } from "@/lib/landing/landing-copy";
 import { courseFromOutline } from "@/lib/learning/course-view";
@@ -92,7 +93,7 @@ export async function loadLandingFacts(): Promise<{ live: LandingLiveData; facts
     loadHindiAvailability(),
     getSignupAvailability().catch(() => "unknown" as const),
   ]);
-  const hindiLive = !!hindi && hindi.questions + hindi.lessons + hindi.currentAffairs > 0;
+  const hindiLive = hindiClaimLive(hindi); // HINDI-CLAIM-1: ≥ HINDI_CLAIM_MIN_LESSONS published Hindi lessons; questions alone never
   return { live, facts: { liveExamNames: live.liveExamNames, hindiLive, signupOpen: signup !== "closed", currentAffairsLive: live.currentAffairsLive === true } };
 }
 

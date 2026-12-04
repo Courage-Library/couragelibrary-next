@@ -175,6 +175,15 @@ const v2ok = ({ r, calls }) => r && r.success === false && r.code === 'CLOSED' &
     check('V-6 fn_syllabus_intake_create is defined only by 116 and 119 (no migration in this change)', JSON.stringify(defs) === JSON.stringify(['20261027000116_ca2_syllabus_intake.sql', '20261028000119_ca4_templates_node_lessons_hindi.sql']), JSON.stringify(defs));
   }
 
+  // ------------------------------------------------------------------ V-7 EXAM-INTAKE-1 Step 0 (owner 2026-12-04): the map tab is hidden
+  {
+    const nav = read('lib/admin/nav.ts');
+    const tabRe = /href: "\/admin\/syllabus\/map"|Master & exam maps/;
+    const stillGuarded = /"\/admin\/syllabus\/map",/.test(nav) && /"\/admin\/syllabus\/map\/\[id\]",/.test(nav) && fs.existsSync(path.join(ROOT, 'app/(site)/admin/syllabus/map/page.tsx'));
+    check('V-7 no "Master & exam maps" tab / link in the admin nav; the route stays (admin-only route list + page file)', !tabRe.test(nav) && stillGuarded, JSON.stringify({ tab: tabRe.test(nav), stillGuarded }));
+    check('V-7 negative control: the old tab line is caught', tabRe.test(`${nav}\n{ label: "Master & exam maps", href: "/admin/syllabus/map", access: "admin" },`));
+  }
+
   // ------------------------------------------------------------------ negative controls
   {
     const actSrc = read(ACTIONS);

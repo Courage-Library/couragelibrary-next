@@ -87,7 +87,6 @@ export const ADMIN_NAV: NavGroup[] = [
         tabs: [
           { label: "Versions", href: "/admin/syllabus", access: "staff" },
           { label: "Intakes", href: "/admin/syllabus/intake", access: "admin" },
-          { label: "Master & exam maps", href: "/admin/syllabus/map", access: "admin" }, // SYLLABUS-MAP-1 B2
         ],
         actions: [{ label: "Syllabus import (being rebuilt)", href: "/admin/syllabus/intake", access: "admin" }], // EXAM-INTAKE-1 Step 0
       },

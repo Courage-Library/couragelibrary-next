@@ -286,7 +286,20 @@ function checkDataDriven(c, R, pageSrc, data, routes, vh = VH_SRC, v2data = V2DA
     assert(HINDI_CLAIM.test(shown(on)), `${base.lang}: the Hindi-live lines are missing`);
     assert(!HINDI_CLAIM.test(base.meta.description), `${base.lang}: the static meta description makes a Hindi claim`);
   }
-  assert(/const hindiLive = !!hindi && hindi\.questions \+ hindi\.lessons \+ hindi\.currentAffairs > 0;/.test(data), 'the condition = published Hindi content > 0');
+  assert(/const hindiLive = hindiClaimLive\(hindi\);/.test(data) && /import \{ hindiClaimLive \} from "@\/lib\/landing\/hindi-claim";/.test(data), 'HINDI-CLAIM-1: the condition = hindiClaimLive (≥ 10 published Hindi lessons)');
+  {
+    // HINDI-CLAIM-1 (owner, L-11 decision b): Hindi questions alone never claim; < 10 lessons → "Hindi on the way"; 10 → claim
+    const HC = loadTs('lib/landing/hindi-claim.ts');
+    const claimFor = (counts) => {
+      const t = R.resolveLandingCopy(c.en, { liveExamNames: ['SSC CGL'], hindiLive: HC.hindiClaimLive(counts), signupOpen: true }).t;
+      return HINDI_CLAIM.test(JSON.stringify([t.hero.badge, t.hero.sub, t.faq.items[2], t.promises.items[3]]));
+    };
+    assert(HC.HINDI_CLAIM_MIN_LESSONS === 10, 'HINDI-CLAIM-1: the bar (config constant) is 10');
+    assert(claimFor({ questions: 1, lessons: 0, currentAffairs: 0 }) === false, 'HINDI-CLAIM-1 negative control: 1 Hindi question → no claim');
+    assert(claimFor({ questions: 0, lessons: 9, currentAffairs: 0 }) === false && claimFor({ questions: 9999, lessons: 9, currentAffairs: 9 }) === false, 'HINDI-CLAIM-1 negative control: 9 Hindi lessons (any questions) → no claim');
+    assert(claimFor({ questions: 0, lessons: 10, currentAffairs: 0 }) === true, 'HINDI-CLAIM-1: 10 Hindi lessons → the claim');
+    assert(claimFor(null) === false, 'HINDI-CLAIM-1: unknown counts → no claim');
+  }
   // LANDING-2: the eyebrow's live part comes from the live exams read (never a hard-coded exam)
   assert(/const firstLive = liveExamNames\.map\(\(n\) => n\.trim\(\)\)\.find\(Boolean\);/.test(pageSrc) && /const eyebrow = firstLive \? `\$\{t\.hero\.badge\} · \$\{firstLive\} \$\{t\.exams\.liveSuffix\}` : t\.hero\.badge;/.test(pageSrc), 'the eyebrow does not name the live exam from data');
   for (const r of routes) assert(/liveExamNames=\{live\.liveExamNames\}/.test(r), 'a landing route does not pass the live exam names');
