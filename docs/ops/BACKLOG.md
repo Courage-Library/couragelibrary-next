@@ -335,6 +335,22 @@ and what a visitor sees. No fix before the owner reads the report.
 shows only "1 fail line, unnamed"), and whether a failed run leaves fixture rows / stored files behind (body slug
 `qa-logo-fixture-<run>`, the qa-syllabus-test logo override, storage objects). No fix and no clean-up without the owner.
 
+**Read-only findings 2026-12-04 (after dispatch 47262048674, where LOGO-UX1-E2E passed 15/15):**
+- Both reds are an EXCEPTION, not a failed check: a full run prints 15 PASS lines and a failed `step()` never stops the
+  run; both reds printed fewer lines plus one fail line, i.e. the `.catch` line `FAIL  suite — <message>`, which
+  run-quiet reports as "unnamed". The steps after the throw were skipped; the `finally` cleanup ran.
+- 47199901273: 13 PASS + 1 WARN = the 11 steps before L-10 + the 2 CLEANUP steps, and the WARN is "cleared the QA exam
+  override left by a failed L-10" → it threw inside L-10 (exam-level override on qa-syllabus-test), after the save.
+- 46870163416: 7 PASS, 0 WARN = L-9a, L-1a, L-9b, L-2, L-3 + the 2 CLEANUP steps → it threw in the Add-body phase (L-1b),
+  before the body logo step.
+- Two different places, so no single broken step: most likely a Playwright wait timing out under CI load (several waits
+  in those phases use the 30 s default). The exact message is in the run's `.catch` line; only 47199901273 still has its
+  log artifact (gate-logs-live-gates-pages-1), not downloaded (needs the owner's OK).
+- Leftovers (project DB, read-only): 0 `qa-logo-fixture-%` bodies, no override on qa-syllabus-test, 0 org-logos objects
+  for a missing body or exam, 0 objects under the QA exam folder. Nothing to clean.
+- Proposed fix (owner decides): name the thrown phase in the fail line (track the current step, print
+  `FAIL  L-10 (threw) — <message>`) so the next red is named; then give the waits in L-1b / L-10 explicit timeouts.
+
 ## FLAKY-2026-12-02: ANON-SMOKE-LOCAL [GET] + LOGO-UX1-E2E red once in live dispatch 46870163416 (SPEED-RULES-1)
 
 **Status:** logged 2026-12-02 (owner). Both are non-security gates; both failed ONCE in dispatch 46870163416 (main 4006730,
