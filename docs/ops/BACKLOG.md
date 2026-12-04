@@ -497,6 +497,18 @@ publishable key) and logs one line without values. **Work:** make the admin clie
 configured" result) when the key is missing or is not a service-role key; sweep its ~300 call sites for the new failure
 mode; gate it offline.
 
+## CLEANUP-2-FLAKE: the mid-journey QA cleanup crashed once (SPEED-RULES-1 flaky, non-security)
+
+**Status:** logged 2026-12-04 (EXPO-2 / FEEDBACK-1 release, 04f2c46). Live dispatch 47356716511: `CLEANUP-2`
+(`scripts/e2e/cleanup-student.cjs`, live-journeys, right after STUDENT-DRILL) failed `exit 1 · diag CRASH:UNKNOWN` in
+30 s; every other gate of the run passed (db 52, security 27, pages 20, dbfree 10, all journeys, payments, student
+smokes). The SAME script with the same env passed as `CLEANUP-1` earlier and as `CLEANUP-FINAL` later in the same run,
+and `CLEANUP-2` passed in 47337548240, 47316326408 and 47298528616. Not caused by 156: the cleanup's reference check
+counts `visitor_feedback.user_id` too, and a read-only check showed its role can SELECT it (0 rows). The quiet log hides
+the script's own line ("CLEANUP ROLLED BACK: …" / "ERR …"). Likely a lock or statement timeout in `safeBegin` while the
+drill's writes settle. **Work:** let run-quiet print the script's masked one-line reason on failure (the cleanup only
+prints counts and table names); then add a bounded retry of CLEANUP-2 on a lock/statement timeout, or a short settle.
+
 ## TLS-CHECK-SCRIPT: a repo script for the runbook's pre-write TLS check
 
 **Status:** logged 2026-12-04 (architect, FEEDBACK-1 apply). The rule "before any DB write: ONE TLS check against
