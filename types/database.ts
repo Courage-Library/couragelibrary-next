@@ -3117,6 +3117,7 @@ export type Database = {
           match_method: string | null
           match_notes: string | null
           match_status: string
+          position: number | null
           reconciliation_metadata: Json | null
           reviewed_at: string | null
           reviewed_by: string | null
@@ -3137,6 +3138,7 @@ export type Database = {
           match_method?: string | null
           match_notes?: string | null
           match_status: string
+          position?: number | null
           reconciliation_metadata?: Json | null
           reviewed_at?: string | null
           reviewed_by?: string | null
@@ -3156,6 +3158,7 @@ export type Database = {
           match_method?: string | null
           match_notes?: string | null
           match_status?: string
+          position?: number | null
           reconciliation_metadata?: Json | null
           reviewed_at?: string | null
           reviewed_by?: string | null
@@ -6970,6 +6973,8 @@ export type Database = {
           matched_node_id: string | null
           negative_marking: string | null
           origin: string | null
+          outline: string[] | null
+          outline_action: string | null
           parent_item_id: string | null
           position: number
           questions: number | null
@@ -7001,6 +7006,8 @@ export type Database = {
           matched_node_id?: string | null
           negative_marking?: string | null
           origin?: string | null
+          outline?: string[] | null
+          outline_action?: string | null
           parent_item_id?: string | null
           position: number
           questions?: number | null
@@ -7031,6 +7038,8 @@ export type Database = {
           matched_node_id?: string | null
           negative_marking?: string | null
           origin?: string | null
+          outline?: string[] | null
+          outline_action?: string | null
           parent_item_id?: string | null
           position?: number
           questions?: number | null
@@ -7095,6 +7104,9 @@ export type Database = {
           payload_sha256: string
           source_url: string | null
           status: string
+          subject_node_id: string | null
+          target_paper_node_id: string | null
+          target_version_id: string | null
           tier: string | null
           updated_at: string
         }
@@ -7114,6 +7126,9 @@ export type Database = {
           payload_sha256: string
           source_url?: string | null
           status?: string
+          subject_node_id?: string | null
+          target_paper_node_id?: string | null
+          target_version_id?: string | null
           tier?: string | null
           updated_at?: string
         }
@@ -7132,6 +7147,9 @@ export type Database = {
           payload_sha256?: string
           source_url?: string | null
           status?: string
+          subject_node_id?: string | null
+          target_paper_node_id?: string | null
+          target_version_id?: string | null
           tier?: string | null
           updated_at?: string
         }
@@ -7153,6 +7171,27 @@ export type Database = {
           {
             foreignKeyName: "syllabus_intake_sessions_imported_version_id_fkey"
             columns: ["imported_version_id"]
+            isOneToOne: false
+            referencedRelation: "exam_syllabus_versions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "syllabus_intake_sessions_subject_node_id_fkey"
+            columns: ["subject_node_id"]
+            isOneToOne: false
+            referencedRelation: "canonical_taxonomy_nodes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "syllabus_intake_sessions_target_paper_node_id_fkey"
+            columns: ["target_paper_node_id"]
+            isOneToOne: false
+            referencedRelation: "exam_syllabus_nodes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "syllabus_intake_sessions_target_version_id_fkey"
+            columns: ["target_version_id"]
             isOneToOne: false
             referencedRelation: "exam_syllabus_versions"
             referencedColumns: ["id"]
@@ -10580,6 +10619,50 @@ export type Database = {
         Returns: Json
       }
       fn_syllabus_delete_node: { Args: { p_node_id: string }; Returns: Json }
+      fn_syllabus_exam_draft_open: {
+        Args: {
+          p_actor_email: string
+          p_actor_id: string
+          p_exam_cycle_id: string
+          p_exam_id: string
+          p_papers: Json
+          p_tier: string
+        }
+        Returns: Json
+      }
+      fn_syllabus_exam_intake_create: {
+        Args: {
+          p_actor_email: string
+          p_actor_id: string
+          p_items: Json
+          p_paper_node_id: string
+          p_payload: Json
+          p_subject_node_id: string
+          p_version_id: string
+        }
+        Returns: string
+      }
+      fn_syllabus_exam_intake_import: {
+        Args: {
+          p_actor_email: string
+          p_actor_id: string
+          p_session_id: string
+        }
+        Returns: Json
+      }
+      fn_syllabus_exam_intake_set_outline_action: {
+        Args: {
+          p_action: string
+          p_actor_email: string
+          p_actor_id: string
+          p_item_id: string
+        }
+        Returns: Json
+      }
+      fn_syllabus_exam_intake_summary: {
+        Args: { p_session_id: string }
+        Returns: Json
+      }
       fn_syllabus_import_draft: {
         Args: { p_exam_id: string; p_payload: Json }
         Returns: Json
@@ -10823,6 +10906,7 @@ export type Database = {
         }
         Returns: Json
       }
+      fn_taxonomy_node_used_by: { Args: { p_node_id: string }; Returns: Json }
       fn_taxonomy_normalize: { Args: { p_text: string }; Returns: string }
       fn_taxonomy_outline_set: {
         Args: {
