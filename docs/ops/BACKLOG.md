@@ -321,7 +321,9 @@ public client and LANDING-1 LD-8 / LANDING-2 drop the exception.
 
 **Status:** fix (a) + (b) approved 2026-12-04 (owner), not (c). Migration 155 APPLIED 2026-12-04 (backup
 pre-155-2026-12-04T11-54-49-resilient, local PG cycle + 4 negative controls, project dry run, gate TEST-CONTENT-155-LIVE).
-SSC CGL: exam page 16 lessons = course "lessons ready" 16. Closes on a green live dispatch.
+SSC CGL: exam page 16 lessons = course "lessons ready" 16. **CLOSED** (70f82ec; push run 47337522918, live dispatch
+47337548240 fully green incl. TEST-CONTENT-155-LIVE; production anonymous: exam 16 = course 16, both Current Affairs
+rows "Coming soon" with no link).
 Current Affairs (owner): excluded from every lesson count; its row (exam page AND course) reads "Current affairs: live
 feed" with a link to /current-affairs only when ≥ 1 published CA article exists, else "Coming soon" with no link.
 
