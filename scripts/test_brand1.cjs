@@ -352,8 +352,24 @@ test('B-08 NO yellow / amber anywhere except the exam timer (#84 + EXAM-UX-1): t
     if (/cl-timer-amber/.test(s) && rel(f) !== 'components/assessment/assessment-timer.tsx' && rel(f) !== 'app/globals.css') bad.push(`${rel(f)}: exam-timer amber used outside the timer`);
     if (TIMER_AMBER_HEX.test(s) && rel(f) !== 'app/globals.css') bad.push(`${rel(f)}: exam-timer amber hex outside the token`);
   }
+  // GAMIFY-1-COIN-TOKEN (owner 4 Dec 2026, decision #85): gold = exactly three cl-coin-* tokens, for coin visuals only —
+  // hex values only in app/globals.css; outside it a cl-coin token appears only in CSS files, and only in a rule whose
+  // selector names a coin (never a button, text or any other element). No Tailwind class carries it.
+  const coinTokens = Object.keys(vars).filter((k) => /^color-cl-coin/.test(k)).sort();
+  assert(JSON.stringify(coinTokens) === JSON.stringify(['color-cl-coin', 'color-cl-coin-deep', 'color-cl-coin-light']), `coin tokens: ${coinTokens.join(', ')}`);
+  const COIN_HEX = new RegExp(`#(?:${coinTokens.map((k) => vars[k].replace('#', '')).join('|')})\b`, 'i');
+  for (const f of [...code, ...emails]) {
+    if (rel(f) === 'app/globals.css') continue;
+    const s = fs.readFileSync(f, 'utf8');
+    if (COIN_HEX.test(s)) bad.push(`${rel(f)}: coin gold hex outside the token`);
+    if (!/cl-coin/.test(s)) continue;
+    if (!/\.css$/.test(f)) { bad.push(`${rel(f)}: cl-coin used outside a stylesheet`); continue; }
+    for (const m of s.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (/cl-coin/.test(m[2]) && !/coin/i.test(m[1])) bad.push(`${rel(f)}: cl-coin in a non-coin rule (${m[1].trim().slice(0, 60)})`);
+    }
+  }
   assert(bad.length === 0, bad.join('; '));
-  return `${code.length} code files + ${emails.length} email files clean; amber / yellow reset; the one amber = the exam timer (3 tokens, 1 component)`;
+  return `${code.length} code files + ${emails.length} email files clean; amber / yellow reset; the one amber = the exam timer (3 tokens, 1 component); gold = 3 cl-coin tokens in coin rules only`;
 });
 
 console.log(`\nBRAND-1: ${passed}/${passed + failed} passed`);

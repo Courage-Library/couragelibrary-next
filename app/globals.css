@@ -484,6 +484,12 @@
   --color-cl-timer-amber: #f5c96b;
   --color-cl-timer-amber-text: #8a5a00;
   --color-cl-timer-amber-tint: #fff4dc;
+  /* GAMIFY-1-COIN-TOKEN (owner 4 Dec 2026, decision #85: gold for coin visuals ONLY): the coin disc, its rim and its
+     glow. Never on buttons or text, never another amber — BRAND-1 B-08 allows cl-coin-* only in rules whose selector
+     names a coin. */
+  --color-cl-coin: #e2a92b;
+  --color-cl-coin-deep: #9c6a0c;
+  --color-cl-coin-light: #f7dc8f;
   --color-cl-timer-red: #f3a79c;
   --color-cl-timer-red-text: #b42318;
   --color-cl-timer-red-tint: #fdecea;

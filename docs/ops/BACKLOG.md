@@ -499,7 +499,7 @@ mode; gate it offline.
 
 ## GAMIFY-1-COIN-TOKEN: a gold `cl-coin-*` token for coin visuals only
 
-**Status:** logged 2026-11-26 (owner-approved, coins only). The footer coins card stays hidden while COINS_ENABLED is
+**Status:** CLOSED 2026-12-04 (EXPO-2, owner answer #4): `--color-cl-coin`, `--color-cl-coin-deep`, `--color-cl-coin-light` in app/globals.css; BRAND-1 B-08 allows them only in stylesheet rules whose selector names a coin (first user: the /expo scene 7 coin). Logged 2026-11-26 (owner-approved, coins only). The footer coins card stays hidden while COINS_ENABLED is
 off and uses a brand-blue disc meanwhile. GAMIFY-1 adds a gold `cl-coin-*` token used ONLY for coin visuals — distinct
 from the exam-timer amber (`cl-timer-amber*`) — and re-points BRAND1 B-08 to allow exactly that token on coin elements
 (never buttons or text).
