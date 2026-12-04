@@ -108,9 +108,11 @@ async function pool(items, fn) {
   try {
     // ---------------------------------------------------------------- L-0
     const migs = fs.readdirSync(path.join(ROOT, 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
-    // E2 adds no migration: none named for E2, and every migration after 154 belongs to its own change (155 TEST-CONTENT)
+    // E2 adds no migration: none named for E2, and every migration after 154 belongs to its own change, with its own gate
+    // (155 TEST-CONTENT-PUBLIC-COUNT → TEST-CONTENT-155-LIVE; 156 FEEDBACK-1 → FEEDBACK-1-LIVE)
+    const OWN = [/000155_test_content_public_count\.sql$/, /000156_visitor_feedback\.sql$/];
     const afterE1 = migs.filter((m) => m.slice(0, 14) > '20261204000154');
-    check('L-0a E2 adds no migration (none after 154 except 155 TEST-CONTENT-PUBLIC-COUNT, which has its own gate)', !migs.some((m) => /exam_intake_e2/.test(m)) && afterE1.every((m) => /000155_test_content_public_count\.sql$/.test(m)), afterE1.join(', '));
+    check('L-0a E2 adds no migration (after 154 only 155 TEST-CONTENT-PUBLIC-COUNT and 156 FEEDBACK-1, each with its own gate)', !migs.some((m) => /exam_intake_e2/.test(m)) && afterE1.every((m) => OWN.some((rx) => rx.test(m))), afterE1.join(', '));
     const live = {};
     for (const [k, sig] of Object.entries(SIGS)) live[k] = (await q(`select md5(pg_get_functiondef($1::regprocedure)) m`, [sig]))[0].m;
     // with 155 applied, the outline and the read model are 155's (its gate pins them); E2 still changes no function
