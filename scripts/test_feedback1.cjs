@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * FEEDBACK-1 (/expo scene 8 visitor feedback, migration 155; architect 2026-12-04: NO Turnstile) — offline gate
+ * FEEDBACK-1 (/expo scene 8 visitor feedback, migration 156; architect 2026-12-04: NO Turnstile) — offline gate
  * FEEDBACK-1 (no network, no DB). The database half is scripts/live/test_feedback1.cjs (FEEDBACK-1-LIVE).
  *   F-1 payload validation: every field, bounds, allowlists, comment (trimmed, ≤ 500, blank → null), unknown fields ignored
  *   F-2 ref: kept only when it matches ^[a-z0-9_-]{1,32}$, else stored as null
@@ -15,7 +15,7 @@
  *   F-7 never from the client: user_id from the session only; device id from the httpOnly cookie only (set httpOnly,
  *       SameSite=Lax, path /expo, 30 days, Secure in production); a client-sent user_id / hash / cookie value is ignored
  *   F-8 errors: a store failure → generic message; the log line holds no row data, hash or comment
- *   F-9 migration 155 + rollback (static): RLS on, no policy, REVOKE ALL incl. service_role then GRANT INSERT, SELECT
+ *   F-9 migration 156 + rollback (static): RLS on, no policy, REVOKE ALL incl. service_role then GRANT INSERT, SELECT
  *       to service_role only, no SECURITY DEFINER, no e-mail / name column, the spec's CHECKs; rollback chain line
  *   F-10 wiring (static): the action reads only the form fields; the store is the only visitor_feedback user and is
  *       quarantined (TYPES-1:C-FEEDBACK-1); the admin page is staff-guarded first, force-dynamic, read-only, no hashes
@@ -84,8 +84,8 @@ const F = {
   form: 'components/expo/feedback-form.tsx',
   story: 'components/expo/expo-story.tsx',
   summary: 'lib/expo/feedback-summary.ts',
-  sql: 'supabase/migrations/20261204000155_visitor_feedback.sql',
-  rollback: 'docs/database/rollback/155_rollback.sql',
+  sql: 'supabase/migrations/20261204000156_visitor_feedback.sql',
+  rollback: 'docs/database/rollback/156_rollback.sql',
 };
 
 // ---------------------------------------------------------------- fakes
@@ -395,7 +395,7 @@ const GOOD = { visitor_role: 'STUDENT', rating: '4', liked: 'DESIGN', would_use:
       /ALTER TABLE public\.visitor_feedback ENABLE ROW LEVEL SECURITY;/,
       /REVOKE ALL ON TABLE public\.visitor_feedback FROM PUBLIC, anon, authenticated, service_role;/,
       /GRANT INSERT, SELECT ON TABLE public\.visitor_feedback TO service_role;/,
-      /filename = '20261204000154_exam_intake_e1\.sql' AND status = 'APPLIED'/,
+      /filename = '20261204000155_test_content_public_count\.sql' AND status = 'APPLIED'/,
     ];
     for (const rx of need) if (!rx.test(body)) why.push(`missing ${rx.source.slice(0, 60)}`);
     if (/CREATE POLICY|SECURITY DEFINER|GRANT [^;]*TO (anon|authenticated|PUBLIC)|\b(email|full_name|name|phone|ip_address)\s+text/i.test(body)) why.push('policy / SECDEF / client grant / personal column');
@@ -403,8 +403,8 @@ const GOOD = { visitor_role: 'STUDENT', rating: '4', liked: 'DESIGN', would_use:
     if (/^\s*(BEGIN|COMMIT|ROLLBACK)\s*;/im.test(body)) why.push('transaction control');
     if (/ALTER TABLE (?!public\.visitor_feedback)|DROP |ALTER POLICY|ON public\.(?!visitor_feedback)/i.test(body)) why.push('touches another object');
     const rb = read(F.rollback);
-    if (!/^-- ROLLBACK-CHAIN: run first: none$/m.test(rb) || !/DROP TABLE IF EXISTS public\.visitor_feedback;/.test(rb) || !/RAISE EXCEPTION 'ROLLBACK_155/.test(rb)) why.push('rollback');
-    check('F-9 migration 155: spec columns + CHECKs, 3 indexes, RLS on, no policy, REVOKE ALL then INSERT + SELECT to service_role only; rollback refuses with rows', !why.length, why.join('; '));
+    if (!/^-- ROLLBACK-CHAIN: run first: none$/m.test(rb) || !/DROP TABLE IF EXISTS public\.visitor_feedback;/.test(rb) || !/RAISE EXCEPTION 'ROLLBACK_156/.test(rb)) why.push('rollback');
+    check('F-9 migration 156: spec columns + CHECKs, 3 indexes, RLS on, no policy, REVOKE ALL then INSERT + SELECT to service_role only; rollback refuses with rows', !why.length, why.join('; '));
   });
 
   // ---------------------------------------------------------------- F-10

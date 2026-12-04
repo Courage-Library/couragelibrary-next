@@ -4,8 +4,8 @@ import { quarantinedClient } from "@/lib/supabase/quarantine";
 import type { FeedbackRow, FeedbackStore } from "@/lib/expo/feedback";
 
 /**
- * FEEDBACK-1: the ONLY reader / writer of public.visitor_feedback (migration 155), through the service-role client.
- * Quarantined client TYPES-1:C-FEEDBACK-1 until 155 is applied and `npm run db:types` adds the table to the generated
+ * FEEDBACK-1: the ONLY reader / writer of public.visitor_feedback (migration 156), through the service-role client.
+ * Quarantined client TYPES-1:C-FEEDBACK-1 until 156 is applied and `npm run db:types` adds the table to the generated
  * types (then this file switches to the typed client and the register entry is removed). Errors carry the Postgres code
  * only — never row data.
  */

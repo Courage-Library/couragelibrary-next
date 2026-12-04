@@ -176,7 +176,7 @@ export function cookieOpts(env: NodeJS.ProcessEnv, maxAge: number) {
   return { httpOnly: true as const, secure: env.NODE_ENV === "production", sameSite: "lax" as const, path: EXPO_COOKIE_PATH, maxAge };
 }
 
-/** FEEDBACK-1 is switched on only by EXPO_FEEDBACK_ENABLED === "true" (after 155 is applied and production runs this code) */
+/** FEEDBACK-1 is switched on only by EXPO_FEEDBACK_ENABLED === "true" (after 156 is applied and production runs this code) */
 export function isExpoFeedbackEnabled(env: NodeJS.ProcessEnv): boolean {
   return env.EXPO_FEEDBACK_ENABLED === "true";
 }

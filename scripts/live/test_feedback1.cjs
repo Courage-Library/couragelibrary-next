@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * FEEDBACK-1 (migration 155, architect 2026-12-04) — DB gate AS THE REAL ROLES; every block runs in a transaction that
+ * FEEDBACK-1 (migration 156, architect 2026-12-04) — DB gate AS THE REAL ROLES; every block runs in a transaction that
  * is ALWAYS rolled back (withLiveTransaction), so the service-role test row is cleaned up by the rollback. Prints
  * codes / counts / booleans only (SAFE-NET masks the rest).
  *   --local=<port>  a throwaway LOCAL PostgreSQL (docs/database/LOCAL_PG_TEST.md); refuses any host but 127.0.0.1
  *   (default)       the project database — ONLY with the owner present
- *   --pre           155 is not applied yet: the block first runs the migration (without --pre, an absent table is
+ *   --pre           156 is not applied yet: the block first runs the migration (without --pre, an absent table is
  *                   reported as "table absent — run with --pre", one FAIL line)
  *   FB-1 catalogue: public.visitor_feedback with exactly the 12 specified columns (types, NOT NULL), RLS ON, ZERO
  *        policies, the 3 indexes, user_id → auth.users ON DELETE SET NULL, no e-mail / name / raw-IP column
@@ -15,7 +15,7 @@
  *   FB-5 every CHECK holds (service_role): bad source / ref / role / rating / liked / would_use / comment (empty,
  *        blank, 501 chars) / device_hash / ip_hash → 23514 each; a 500-char comment and liked NULL pass
  *   FB-6 service_role UPDATE and DELETE → 42501 (no grant)
- *   FB-7 rollback 155 (in the transaction): refuses while rows exist; with none, the table is gone
+ *   FB-7 rollback 156 (in the transaction): refuses while rows exist; with none, the table is gone
  * Run: node scripts/live/test_feedback1.cjs [--pre] | --local=<port> [--pre]
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
@@ -28,8 +28,8 @@ const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.
 
 const PRE = process.argv.includes('--pre');
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
-const SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261204000155_visitor_feedback.sql'), 'utf8');
-const ROLLBACK = fs.readFileSync(path.join(ROOT, 'docs/database/rollback/155_rollback.sql'), 'utf8');
+const SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261204000156_visitor_feedback.sql'), 'utf8');
+const ROLLBACK = fs.readFileSync(path.join(ROOT, 'docs/database/rollback/156_rollback.sql'), 'utf8');
 
 const COLUMNS = {
   id: ['uuid', 'NO'],
@@ -92,9 +92,9 @@ function client() {
   try {
     await withLiveTransaction(c, async () => {
       const present = (await one(`select to_regclass('public.visitor_feedback') is not null p`)).p;
-      if (PRE && present) throw Object.assign(new Error('--pre but public.visitor_feedback already exists (155 applied?) — run without --pre'), { code: 'PRE_BUT_PRESENT' });
+      if (PRE && present) throw Object.assign(new Error('--pre but public.visitor_feedback already exists (156 applied?) — run without --pre'), { code: 'PRE_BUT_PRESENT' });
       if (!PRE && !present) {
-        chk('FB-0 table present', false, 'table absent (155 not applied) — run with --pre');
+        chk('FB-0 table present', false, 'table absent (156 not applied) — run with --pre');
         return;
       }
       if (PRE) await c.query(SQL);
@@ -169,7 +169,7 @@ function client() {
       const del = await as('service_role', SVC, `delete from public.visitor_feedback`);
       chk('FB-6 service_role UPDATE and DELETE → 42501 (no grant)', upd.code === '42501' && del.code === '42501', JSON.stringify({ upd: upd.code, del: del.code }));
 
-      // ---------- FB-7 rollback 155
+      // ---------- FB-7 rollback 156
       await c.query('SAVEPOINT rb_rows');
       let refused = null;
       try {
@@ -181,7 +181,7 @@ function client() {
       await c.query('delete from public.visitor_feedback'); // the owner, inside the rolled-back transaction
       await c.query(ROLLBACK);
       const gone = await one(`select to_regclass('public.visitor_feedback') is null g`);
-      chk('FB-7 rollback 155 (in the transaction): refuses while rows exist (P0001); with none, the table is gone', refused === 'P0001' && gone.g === true, JSON.stringify({ refused, gone: gone.g }));
+      chk('FB-7 rollback 156 (in the transaction): refuses while rows exist (P0001); with none, the table is gone', refused === 'P0001' && gone.g === true, JSON.stringify({ refused, gone: gone.g }));
     });
   } catch (e) {
     chk('FEEDBACK-1-LIVE ran', false, e.code || e.message);
