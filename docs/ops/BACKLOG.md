@@ -329,6 +329,28 @@ readers (e.g. the sitemap) do. 154 removes this one count (explicit-only rule), 
 course outline, sitemap, search, topic / lesson pages, coverage — anonymous reads only; list each reader, whether it filters,
 and what a visitor sees. No fix before the owner reads the report.
 
+**Read-only findings 2026-12-04 (Step 0; project DB in a READ ONLY transaction + anonymous production reads, at 33ed9f0):**
+- Test content in the DB: 3 documents. Only ONE is servable: `lesson-number-system` (NODE_LESSON, PUBLISHED) on the
+  UNMAPPED topic `quantitative-aptitude.number-system`. The other two (concept lesson, topic summary) are ARCHIVED.
+  fn_servable_node_lessons: 18 rows, 1 of them test content. No DB function filters `is_test_content` (only
+  migration 122, which added the column).
+- **LEAK 1 — exam page lesson count:** /exams/ssc-cgl shows "18 lessons" (components/exams/exam-syllabus-section.tsx
+  ← read model `totals.servable_documents`); the course shows "16 lessons ready". 154 limited the read model's
+  per-node `td` counts to explicitly mapped nodes but NOT `totals` (its own subquery: every servable lesson of a mapped
+  topic) — so the test lesson on the unmapped topic is in the total. 18 = 17 course lessons + the test lesson; the
+  course page drops 1 more by its own rule (course-structure.ts: a lesson claimed once / Current Affairs).
+- **LEAK 2 — landing practice-question count (possible, ≤ 2):** lib/landing/public-stats.server.ts counts a question
+  only if its topic node has a servable lesson (`lessonNodes`), unfiltered. Number System has 2 published questions and
+  its only servable lesson is the test one, so up to 2 of the "104 practice questions" may be counted (and sampled,
+  linking to the test lesson) only because of it — the other filters (images, explanation, mock use) decide.
+- Not leaking: sitemap (filters), landing course counts (landing-page-data filters), Hindi counts (filter), course
+  outline (0 test lessons: the test lesson is on an unmapped node), read-model per-node counts (explicit since 154),
+  exam topic page (no summary on an unmapped topic since E2), /learn/…/number-system itself (served + noindex by
+  design, CA-7). Admin readers (coverage, publish impact, exam-knowledge candidates) are not public.
+- **Fix options for the owner:** (a) migration 155: read-model `totals` from the same explicit `td` set, and test
+  content excluded from read-model counts; (b) public-stats: drop test-content lessons from `lessonNodes`;
+  (c) data: archive the test lesson — NOT recommended (CA-7 says the perf gate reads a test lesson).
+
 ## LOGO-UX1-FLAKE: LOGO-UX1-E2E red twice (live dispatch 46870163416, 2026-12-02; scheduled run 47199901273, 2026-12-03)
 
 **Status:** opened 2026-12-04 (owner). Investigate READ-ONLY after live dispatch 47246621225: which step fails (the CI log
