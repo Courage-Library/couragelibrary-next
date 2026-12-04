@@ -64,7 +64,8 @@ const ALLOWED_SELECTS = new Set([
   'question_version_id, mock_tests!inner(status, is_dynamic, created_for_user_id)',
   'id, name, slug, hierarchy_path, parent_id, is_active, is_internal',
 ]);
-const ALLOWED_TABLES = new Set(['questions', 'question_versions', 'canonical_taxonomy_nodes', 'mock_questions']);
+// TEST-CONTENT-155: + learning_documents (select "id" only: which servable lessons are test content)
+const ALLOWED_TABLES = new Set(['questions', 'question_versions', 'canonical_taxonomy_nodes', 'mock_questions', 'learning_documents']);
 const ALLOWED_RPCS = new Set(['fn_reserved_question_ids', 'fn_servable_node_lessons']);
 const FORBIDDEN = /user_|profiles|attempt|practice_answers|sessions|auth\.|wallet|payment|order/i;
 function checkColumns(src = SRC) {
@@ -93,20 +94,24 @@ function world() {
     { id: 't-num', name: 'Number System', slug: 'number-system', hierarchy_path: 'quantitative-aptitude.number-system', parent_id: null, is_active: true, is_internal: false },
     { id: 't-nolesson', name: 'Syllogism', slug: 'syllogism', hierarchy_path: 'general-intelligence-and-reasoning.syllogism', parent_id: null, is_active: true, is_internal: false },
     { id: 't-fix', name: 'QA', slug: QA + 'x-1', hierarchy_path: 'qa.fixture', parent_id: null, is_active: true, is_internal: false },
+    // TEST-CONTENT-155: its only servable lesson is test content → no "topic has a lesson", so no sample
+    { id: 't-test', name: 'Test Topic', slug: 'test-topic', hierarchy_path: 'quantitative-aptitude.test-topic', parent_id: null, is_active: true, is_internal: false },
   ];
   const q = (id, topic, status = 'published') => ({ id, canonical_topic_id: topic, status });
-  const questions = [q('q-good', 't-num'), q('q-good2', 't-num'), q('q-res', 't-num'), q('q-mock', 't-num'), q('q-arch', 't-num'), q('q-img', 't-num'), q('q-key', 't-num'), q('q-noexp', 't-num'), q('q-nolesson', 't-nolesson'), q('q-fix', 't-fix'), q('q-draft', 't-num', 'draft')];
+  const questions = [q('q-good', 't-num'), q('q-good2', 't-num'), q('q-res', 't-num'), q('q-mock', 't-num'), q('q-arch', 't-num'), q('q-img', 't-num'), q('q-key', 't-num'), q('q-noexp', 't-num'), q('q-nolesson', 't-nolesson'), q('q-fix', 't-fix'), q('q-draft', 't-num', 'draft'), q('q-testlesson', 't-test')];
   const opts = (vid, extra = {}) => ['A', 'B', 'C', 'D'].map((k, i) => ({ option_key: k, option_text: `opt ${k}`, option_image_url: null, order_index: i, ...(extra[k] || {}) }));
   const v = (qid, over = {}) => ({ id: 'v-' + qid, question_id: qid, language: 'en', question_text: `Question ${qid}?`, question_image_url: null, is_current: true, lifecycle_status: 'PUBLISHED',
     question_options: opts('v-' + qid), question_answers: [{ correct_option_key: 'C', explanation_md: 'Because the long explanation says so, clearly.' }], ...over });
   const versions = [v('q-good'), v('q-good2'), v('q-res'), v('q-mock'), v('q-arch'), v('q-img', { question_image_url: 'https://x/img.png' }), v('q-key', { question_answers: [{ correct_option_key: 'E', explanation_md: 'Because the long explanation says so, clearly.' }] }),
-    v('q-noexp', { question_answers: [{ correct_option_key: 'B', explanation_md: 'short' }] }), v('q-nolesson'), v('q-fix'), v('q-draft')];
+    v('q-noexp', { question_answers: [{ correct_option_key: 'B', explanation_md: 'short' }] }), v('q-nolesson'), v('q-fix'), v('q-draft'), v('q-testlesson')];
   const mockUse = [
     { question_version_id: 'v-q-mock', mock_tests: { status: 'published', is_dynamic: false, created_for_user_id: null } },
     { question_version_id: 'v-q-arch', mock_tests: { status: 'archived', is_dynamic: false, created_for_user_id: null } },
     { question_version_id: 'v-q-good2', mock_tests: { status: 'published', is_dynamic: true, created_for_user_id: 'u1' } },
   ];
-  return { topics, questions, versions, mockUse, reserved: ['q-res'], servable: [{ node_id: 't-num' }, { node_id: 't-fix' }] };
+  const servable = [{ node_id: 't-num', document_id: 'd-num' }, { node_id: 't-fix', document_id: 'd-fix' }, { node_id: 't-test', document_id: 'd-test' }];
+  const docs = [{ id: 'd-num', is_test_content: false }, { id: 'd-fix', is_test_content: false }, { id: 'd-test', is_test_content: true }];
+  return { topics, questions, versions, mockUse, reserved: ['q-res'], servable, docs };
 }
 /** a chainable fake that applies the module's own filters to the world rows */
 function fakeAdmin(w, fail = null) {
@@ -129,6 +134,7 @@ function fakeAdmin(w, fail = null) {
       else if (table === 'questions') rows = w.questions.map((x) => ({ ...x, question_versions: w.versions.filter((v) => v.question_id === x.id && v.is_current && v.lifecycle_status === 'PUBLISHED').map((v) => ({ id: v.id, is_current: v.is_current, lifecycle_status: v.lifecycle_status })) }));
       else if (table === 'question_versions') rows = w.versions.map((v) => ({ ...v, questions: { status: qOf(v.question_id).status, canonical_topic_id: qOf(v.question_id).canonical_topic_id } }));
       else if (table === 'mock_questions') rows = w.mockUse.map((u) => ({ ...u }));
+      else if (table === 'learning_documents') rows = w.docs.map((d) => ({ ...d }));
       else rows = [];
       const get = (r, k) => k.split('.').reduce((o, p) => (o == null ? o : Array.isArray(o) ? o.map((x) => x[p]) : o[p]), r);
       for (const [k, val] of f.eq) rows = rows.filter((r) => { const g = get(r, k); return Array.isArray(g) ? g.includes(val) : g === val; });
@@ -176,25 +182,26 @@ async function checkCount(src = SRC) {
   const w = world();
   const M = loadModule(src, fakeAdmin(w), []);
   const n = await M.loadServableQuestionCount();
-  // published + current PUBLISHED: 10 (q-draft out) − reserved q-res − fixture q-fix = 8
-  assert(n === 8, `servable count ${n} (want 8: published, current PUBLISHED, minus PRO-reserved and QA-fixture)`);
+  // published + current PUBLISHED: 11 (q-draft out) − reserved q-res − fixture q-fix = 9. The count never uses lessons:
+  // q-testlesson (a topic whose only lesson is test content) IS counted (TEST-CONTENT-155: the landing 104 is unaffected)
+  assert(n === 9, `servable count ${n} (want 9: published, current PUBLISHED, minus PRO-reserved and QA-fixture; lessons not used)`);
   const bound = world();
   for (let i = 0; i < 5000; i++) { bound.questions.push({ id: 'bulk' + i, canonical_topic_id: 't-num', status: 'published' }); bound.versions.push({ id: 'vb' + i, question_id: 'bulk' + i, is_current: true, lifecycle_status: 'PUBLISHED' }); }
   assert((await loadModule(src, fakeAdmin(bound), []).loadServableQuestionCount()) === null, 'a full read page must give null (never a possibly cut number)');
   for (const fail of ['questions', 'fn_reserved_question_ids', 'canonical_taxonomy_nodes']) assert((await loadModule(src, fakeAdmin(world(), fail), []).loadServableQuestionCount()) === null, `a failed ${fail} read must give null`);
-  return 'count 8 = published current − reserved − fixture; full page → null; read errors → null';
+  return 'count 9 = published current − reserved − fixture (lessons not used); full page → null; read errors → null';
 }
 async function checkSamples(src = SRC) {
-  const ids = ['q-res', 'q-good', 'q-mock', 'q-arch', 'q-img', 'q-key', 'q-noexp', 'q-nolesson', 'q-fix', 'q-draft', 'q-good2'];
+  const ids = ['q-res', 'q-good', 'q-mock', 'q-arch', 'q-img', 'q-key', 'q-noexp', 'q-nolesson', 'q-fix', 'q-draft', 'q-testlesson', 'q-good2'];
   const out = await loadModule(src, fakeAdmin(world()), ids).loadSampleQuestions();
   const got = out.map((x) => x.id).join(',');
-  assert(got === 'q-good,q-arch,q-good2', `samples ${got} (want q-good,q-arch,q-good2 — reserved, live mock, image, key, explanation, lesson, fixture, draft dropped)`);
+  assert(got === 'q-good,q-arch,q-good2', `samples ${got} (want q-good,q-arch,q-good2 — reserved, live mock, image, key, explanation, lesson, fixture, draft, test-content-only lesson dropped)`);
   const s = out[0];
   assert(s.correct === 'C' && s.options.length === 4 && s.topic.learnHref === '/learn/quantitative-aptitude/number-system' && s.subject === 'quantitative-aptitude' && s.explanation.length >= 20, `sample shape ${JSON.stringify(s).slice(0, 160)}`);
   assert(Object.keys(s).sort().join() === 'correct,explanation,id,options,subject,text,topic', `the sample carries other fields: ${Object.keys(s)}`);
-  for (const fail of ['question_versions', 'mock_questions', 'fn_servable_node_lessons']) assert((await loadModule(src, fakeAdmin(world(), fail), ids).loadSampleQuestions()).length === 0, `a failed ${fail} read must give [] (section hidden)`);
+  for (const fail of ['question_versions', 'mock_questions', 'fn_servable_node_lessons', 'learning_documents']) assert((await loadModule(src, fakeAdmin(world(), fail), ids).loadSampleQuestions()).length === 0, `a failed ${fail} read must give [] (section hidden)`);
   assert((await loadModule(src, fakeAdmin(world()), []).loadSampleQuestions()).length === 0, 'no curated ids → []');
-  return '11 curated → 3 valid in order (archived / dynamic mock allowed); exact fields; read errors → []';
+  return '12 curated → 3 valid in order (test-content-only lesson dropped) (archived / dynamic mock allowed); exact fields; read errors → []';
 }
 
 (async () => {
@@ -219,6 +226,8 @@ async function checkSamples(src = SRC) {
       ['a sample used in a live mock shown', () => checkSamples(mut(SRC, 'if (!v || reserved.has(id) || inMock.has(id)) continue;', 'if (!v || reserved.has(id)) continue;'))],
       ['archived mocks also block (too strict → wrong list)', () => checkSamples(mut(SRC, 'm.status !== "archived" && ', ''))],
       ['no lesson check', () => checkSamples(mut(SRC, ' || !lessonNodes.has(topic.id)', ''))],
+      ['test-content lessons count as "has a lesson"', () => checkSamples(mut(SRC, 'servableRows.filter((r) => !testDocs.has(r.document_id)).map(', 'servableRows.map('))],
+      ['test-content table not allow-listed elsewhere', () => checkColumns(mut(SRC, 'admin.from("learning_documents").select("id")', 'admin.from("learning_documents").select("id, body")'))],
       ['no key validation', () => checkSamples(mut(SRC, 'const correct = validAnswerKey(v.question_answers, options);', 'const correct = (Array.isArray(v.question_answers) ? v.question_answers[0] : v.question_answers)?.correct_option_key ?? null;'))],
       ['a read error shown as an empty count', () => checkCount(mut(SRC, '  return cachedCount().catch(() => null);', '  return cachedCount().catch(() => 0);'))],
     ];

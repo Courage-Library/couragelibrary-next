@@ -5,6 +5,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { ProgressRing } from "@/components/ui/progress";
 import { WEIGHTAGE_LABEL, type LessonStatus } from "@/lib/learning/course-view";
 import { completedText, CURRENT_AFFAIRS_HREF, plural, topicsReadyText, type CourseLesson, type CourseSubject, type CourseTopic } from "@/lib/learning/course-structure";
+import { currentAffairsRow, type CurrentAffairsRow } from "@/lib/learning/current-affairs-row";
 
 /**
  * COURSE-UX-1 course pieces (server components, no client code): honest states only — a topic without a lesson is
@@ -68,15 +69,16 @@ export function LessonRow({ lesson }: { lesson: CourseLesson }) {
   );
 }
 
-export function TopicBlock({ topic, open }: { topic: CourseTopic; open?: boolean }) {
+export function TopicBlock({ topic, open, currentAffairs = currentAffairsRow(0) }: { topic: CourseTopic; open?: boolean; currentAffairs?: CurrentAffairsRow }) {
   const first = topic.lessons.find((l) => l.status !== "COMPLETED" && !l.locked) ?? topic.lessons.find((l) => !l.locked) ?? null;
   const header = (
     <span className="flex flex-1 flex-wrap items-center gap-x-3 gap-y-1">
       <span className="text-body-lg font-semibold text-fg">{topic.title}</span>
       <WeightageBadge tier={topic.weightageTier} />
       {topic.state === "CURRENT_AFFAIRS" ? (
-        <span className="text-body-sm font-medium text-fg-secondary" data-testid="current-affairs-topic">
-          Updated daily in Current Affairs
+        // TEST-CONTENT-PUBLIC-COUNT: the same row as the exam page — a live feed only with a published article
+        <span className="text-body-sm font-medium text-fg-secondary" data-testid="current-affairs-topic" data-ca-live={currentAffairs.live ? "true" : "false"}>
+          {currentAffairs.label}
         </span>
       ) : topic.state === "READY" ? (
         <span className="text-body-sm text-fg-secondary">
@@ -92,9 +94,11 @@ export function TopicBlock({ topic, open }: { topic: CourseTopic; open?: boolean
   const actions = (
     <div className="flex flex-wrap gap-2">
       {topic.state === "CURRENT_AFFAIRS" ? (
-        <ButtonLink href={CURRENT_AFFAIRS_HREF} variant="secondary" size="lg" className="min-h-12" data-testid="go-current-affairs">
-          Go to Current Affairs
-        </ButtonLink>
+        currentAffairs.href ? (
+          <ButtonLink href={CURRENT_AFFAIRS_HREF} variant="secondary" size="lg" className="min-h-12" data-testid="go-current-affairs">
+            Go to Current Affairs
+          </ButtonLink>
+        ) : null
       ) : first ? (
         <ButtonLink href={first.href} variant="secondary" size="lg" className="min-h-12">
           Learn

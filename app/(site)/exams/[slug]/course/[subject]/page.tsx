@@ -5,6 +5,9 @@ import { Alert } from "@/components/ui/alert";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
 import { ProgressBar } from "@/components/ui/progress";
 import { TopicBlock } from "@/components/learning/course-ui";
+import { currentAffairsRow } from "@/lib/learning/current-affairs-row";
+import { publishedCurrentAffairsCount } from "@/services/learning/current-affairs-status.service";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { constructMetadata } from "@/lib/seo/metadata";
 import { ExamCourseService } from "@/services/learning/course.service";
 import { completedText, topicsReadyText } from "@/lib/learning/course-structure";
@@ -44,6 +47,10 @@ export default async function CourseSubjectPage({ params }: Props) {
   if (!r) notFound();
   const { course, subject } = r;
   const t = subject.totals;
+  // TEST-CONTENT-PUBLIC-COUNT: the Current Affairs row (live feed only with a published article), as on the exam page
+  const currentAffairs = subject.topics.some((x) => x.state === "CURRENT_AFFAIRS")
+    ? currentAffairsRow(await createServerSupabaseClient().then(publishedCurrentAffairsCount, () => 0))
+    : currentAffairsRow(0);
   // the topic to open first: the one holding the next lesson, else the first topic with lessons
   const openUnit =
     subject.topics.find((x) => x.lessons.some((l) => l.status === "READING"))?.unitId ??
@@ -70,7 +77,7 @@ export default async function CourseSubjectPage({ params }: Props) {
       </header>
       <ol className="flex flex-col gap-3" aria-label={`Topics in ${subject.title}`}>
         {subject.topics.map((topic) => (
-          <TopicBlock key={topic.unitId} topic={topic} open={topic.unitId === openUnit} />
+          <TopicBlock key={topic.unitId} topic={topic} open={topic.unitId === openUnit} currentAffairs={currentAffairs} />
         ))}
       </ol>
     </Container>

@@ -13,7 +13,8 @@ import { LANDING_SAMPLE_QUESTION_IDS } from "@/content/landing-page/sample-quest
  *       for a PRO mock, not on a QA-fixture topic — the practice engine's own definition (lib/practice/server.ts);
  *   (b) the owner-curated sample questions BY ID (content/landing-page/sample-questions.ts): text, options, correct
  *       option, explanation, topic (+ its lesson link) — each id only when it is published, current, English, not
- *       PRO-reserved, has a valid answer key and an explanation, has no image, its topic has a servable lesson and is no
+ *       PRO-reserved, has a valid answer key and an explanation, has no image, its topic has a servable lesson (never a
+ *       test-content one: TEST-CONTENT-PUBLIC-COUNT) and is no
  *       QA fixture, and it is NOT in any live / upcoming / scheduled mock (any non-archived, non-dynamic, shared mock).
  * Rules: explicit column lists (never `*`), no user / attempt / answer-history table, every read bounded
  * (PUBLIC_STATS_TIMEOUT_MS) and through must() (a failed read throws → unstable_cache stores nothing), cached by tag,
@@ -126,7 +127,15 @@ async function sampleQuestionsUncached(ids: readonly string[]): Promise<SampleQu
         "sample topics",
       )
     : [];
-  const lessonNodes = new Set(((servable as Array<{ node_id: string }>) ?? []).map((r) => r.node_id));
+  // TEST-CONTENT-PUBLIC-COUNT (b): "its topic has a servable lesson" never counts a test-content lesson (QA fixture)
+  const servableRows = (servable as Array<{ node_id: string; document_id: string }>) ?? [];
+  const testDocs = new Set<string>();
+  const docIds = [...new Set(servableRows.map((r) => r.document_id))];
+  for (let k = 0; k < docIds.length; k += 200) {
+    const flags = must(await bounded(admin.from("learning_documents").select("id").in("id", docIds.slice(k, k + 200)).eq("is_test_content", true), "test-content flags"), "test-content flags");
+    for (const f of flags ?? []) testDocs.add(f.id);
+  }
+  const lessonNodes = new Set(servableRows.filter((r) => !testDocs.has(r.document_id)).map((r) => r.node_id));
   const topicById = new Map((topics ?? []).map((t) => [t.id, t]));
 
   const out: SampleQuestion[] = [];
@@ -156,7 +165,7 @@ async function sampleQuestionsUncached(ids: readonly string[]): Promise<SampleQu
 }
 
 const cachedCount = unstable_cache(servableQuestionCountUncached, ["landing-public-stats", "question-count", "v1"], { tags: [PUBLIC_STATS_TAG], revalidate: 600 });
-const cachedSamples = unstable_cache(() => sampleQuestionsUncached(LANDING_SAMPLE_QUESTION_IDS), ["landing-public-stats", "samples", "v1", LANDING_SAMPLE_QUESTION_IDS.join(",")], {
+const cachedSamples = unstable_cache(() => sampleQuestionsUncached(LANDING_SAMPLE_QUESTION_IDS), ["landing-public-stats", "samples", "v2", LANDING_SAMPLE_QUESTION_IDS.join(",")], {
   tags: [PUBLIC_STATS_TAG],
   revalidate: 600,
 });

@@ -1,10 +1,12 @@
-import { BookOpen, CheckCircle2, ClipboardList, Clock } from "lucide-react";
+import Link from "next/link";
+import { BookOpen, CheckCircle2, ClipboardList, Clock, Newspaper } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SyllabusBrowser, type BrowseSubject, type BrowseTopic } from "@/components/syllabus/syllabus-browser";
 import { formatDateShort, formatNumber } from "@/lib/format";
 import { WEIGHTAGE_TIER_LABEL, type SyllabusReadModel, type SyllabusReadModelNode } from "@/types/syllabus";
+import { currentAffairsRow, isCurrentAffairsUnit, type CurrentAffairsRow } from "@/lib/learning/current-affairs-row";
 
 const TIER_TONE = { HIGH_YIELD: "primary", CORE: "info", MODERATE: "neutral", LOW: "neutral", OPTIONAL: "neutral" } as const;
 
@@ -49,7 +51,7 @@ export function soleSameNameSubtopic(node: SyllabusReadModelNode): ReadModelTopi
  * lesson counts ONCE (node.counts: distinct rolled-up topics, so nothing is double-counted). Questions and lessons are
  * tagged at topic level — there are no per-subtopic counts, so subtopic rows show their name only.
  */
-function UnitSummary({ node }: { node: SyllabusReadModelNode }) {
+function UnitSummary({ node, currentAffairs }: { node: SyllabusReadModelNode; currentAffairs: CurrentAffairsRow }) {
   const range = expectedRange(node);
   const q = node.counts.published_questions;
   const docs = node.counts.servable_documents;
@@ -68,7 +70,20 @@ function UnitSummary({ node }: { node: SyllabusReadModelNode }) {
           <ClipboardList aria-hidden="true" className="size-4" />
           {q > 0 ? plural(q, "practice question", "practice questions") : "Questions coming soon"}
         </span>
-        {docs > 0 ? (
+        {isCurrentAffairsUnit(node.topics) ? (
+          // TEST-CONTENT-PUBLIC-COUNT: a Current Affairs topic is a live feed (no lesson count), as in the course
+          currentAffairs.href ? (
+            <Link href={currentAffairs.href} className="focus-ring inline-flex min-h-12 items-center gap-1 font-medium text-link" data-lesson-status="current-affairs-live">
+              <Newspaper aria-hidden="true" className="size-4" />
+              {currentAffairs.label}
+            </Link>
+          ) : (
+            <span className="inline-flex items-center gap-1 font-medium" data-lesson-status="current-affairs-soon">
+              <Clock aria-hidden="true" className="size-4" />
+              {currentAffairs.label}
+            </span>
+          )
+        ) : docs > 0 ? (
           <span className="inline-flex items-center gap-1 font-medium text-success-700" data-lesson-status="available">
             <CheckCircle2 aria-hidden="true" className="size-4" />
             {plural(docs, "lesson", "lessons")} available
@@ -128,7 +143,16 @@ function GroupIntro({ node, trail }: { node: SyllabusReadModelNode; trail: strin
  * status "Lessons available" / "Coming soon"), search, rail / jump sheet. keepMounted: the whole tree stays in the server
  * HTML (crawlable; the hub smoke reads every PAPER and SECTION title from it).
  */
-export function ExamSyllabusSection({ syllabus, examTitle }: { syllabus: SyllabusReadModel; examTitle: string }) {
+export function ExamSyllabusSection({
+  syllabus,
+  examTitle,
+  currentAffairs = currentAffairsRow(0),
+}: {
+  syllabus: SyllabusReadModel;
+  examTitle: string;
+  /** the Current Affairs row (live feed only with a published article) — lib/learning/current-affairs-row.ts */
+  currentAffairs?: CurrentAffairsRow;
+}) {
   if (syllabus.state === "NO_SYLLABUS") {
     return (
       <EmptyState
@@ -192,7 +216,7 @@ export function ExamSyllabusSection({ syllabus, examTitle }: { syllabus: Syllabu
           subjectId: sid,
           name: u.title,
           terms: sole ? [] : u.topics.map(subtopicLabel),
-          summary: <UnitSummary node={u} />,
+          summary: <UnitSummary node={u} currentAffairs={currentAffairs} />,
           body: hasBody ? <UnitBody node={u} /> : undefined,
         });
       }

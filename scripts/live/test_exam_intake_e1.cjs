@@ -33,6 +33,9 @@
  *        content (slug reported); local: identical. The per-topic read-model delta of every exam is REPORTED
  *   E-13 rollback 154 (in the transaction): refused while subject pastes exist; otherwise the 3 functions hash back to the
  *        pre-154 definitions and every new object is gone
+ *   LATER: a later APPLIED migration that re-creates one of the 3 functions (155 TEST-CONTENT-PUBLIC-COUNT) is rolled back
+ *        first, inside the same savepoint, wherever this gate pins or compares 154's own state (E-1d, E-12) — 154 is
+ *        tested alone; the later migration has its own gate
  * Run: node scripts/live/test_exam_intake_e1.cjs --local=54329 [--pre]   |   node scripts/live/test_exam_intake_e1.cjs [--pre]
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
@@ -67,6 +70,8 @@ const FILE = '20261204000154_exam_intake_e1.sql';
 const SQL = fs.readFileSync(VARIANT || path.join(ROOT, 'supabase/migrations', FILE), 'utf8');
 const RB_FIRST = runFirst(154);
 const RB = body('154_rollback.sql');
+/** later migrations that re-create fn_exam_course_outline / fn_exam_syllabus_read_model / fn_taxonomy_outline_set (newest first) */
+const LATER = [{ file: '20261204000155_test_content_public_count.sql', rollback: '155_rollback.sql' }];
 const B3_OUTLINES = { rows: 147, lines: 512 };
 const CGL_MAPPINGS = { SUBTOPIC: 147, TOPIC: 0 };
 const ACTOR = 'exam-intake-e1@courage-library.test';
@@ -135,6 +140,13 @@ function client() {
     if (PRE) await c.query(SQL);
     await fn();
   });
+  /** roll back every APPLIED later migration (newest first) — call inside a savepoint */
+  const rollbackLater = async () => {
+    for (const l of LATER) {
+      const [r] = (await c.query(`select count(*)::int n from public.schema_migration_ledger where filename = $1 and status = 'APPLIED'`, [l.file])).rows;
+      if (r.n > 0) await c.query(body(l.rollback));
+    }
+  };
   const fnMd5 = async () => {
     const r = {};
     for (const [k, sig] of Object.entries(SIGS)) r[k] = (await one(`select md5(pg_get_functiondef($1::regprocedure)) m`, [sig])).m;
@@ -261,8 +273,11 @@ function client() {
       const svcMissing = fns.filter((f) => !f.sig.startsWith('fn_guard') && !f.svc_x).map((f) => f.sig);
       chk('E-1c the 6 new functions + 2 guards: INVOKER, search_path "", no anon / authenticated / PUBLIC EXECUTE; the 6 callable by service_role',
         fns.length === 8 && bad.length === 0 && svcMissing.length === 0, JSON.stringify({ n: fns.length, bad, svcMissing }));
+      await c.query('SAVEPOINT later');
+      await rollbackLater();
       const m = await fnMd5();
-      chk('E-1d the 3 re-created functions hash to the pinned 154 definitions', JSON.stringify(m) === JSON.stringify(POST_MD5), JSON.stringify(m));
+      await c.query('ROLLBACK TO SAVEPOINT later');
+      chk('E-1d the 3 re-created functions hash to the pinned 154 definitions (later migrations rolled back first)', JSON.stringify(m) === JSON.stringify(POST_MD5), JSON.stringify(m));
       const g = await one(`select (select prosecdef from pg_proc where oid = $1::regprocedure) o_def, has_function_privilege('anon', $1::regprocedure, 'EXECUTE') o_anon,
           has_function_privilege('authenticated', $1::regprocedure, 'EXECUTE') o_auth,
           (select prosecdef from pg_proc where oid = $2::regprocedure) rm_def, has_function_privilege('anon', $2::regprocedure, 'EXECUTE') rm_anon,
@@ -533,8 +548,9 @@ function client() {
         const cglRm = (await q(`select public.fn_exam_syllabus_read_model($1, null) r`, [cgl.id]))[0].r;
         return { en: md5(en), hi: md5(hi), list: md5(lessonsOf(en)), n: lessonsOf(en).length, nHi: lessonsOf(hi).length, rms, cglRm: md5(cglRm), cglRmRaw: cglRm };
       };
-      const after = await snap();
       await c.query('SAVEPOINT rb');
+      await rollbackLater(); // 154 alone: a later migration (155) has its own gate
+      const after = await snap();
       for (const f of RB_FIRST) await c.query(body(f));
       await c.query(RB);
       const pre = await snap();

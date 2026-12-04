@@ -278,6 +278,10 @@
       "measured": 15,
       "cap": 240
     },
+    "TEST-CONTENT-155-LIVE": {
+      "measured": 30,
+      "cap": 240
+    },
     "ADMIN-QA-EXCLUDE-LIVE": {
       "measured": 10,
       "cap": 180

@@ -3,8 +3,9 @@
  * EXAM-INTAKE-1 E2 (screens 2–4, readers by explicit mappings, 308s) — DB gate EXAM-INTAKE-E2-LIVE. READ ONLY: service-role
  * selects and read RPCs, no write, no transaction. The REAL TypeScript readers are loaded as they are (transpiled); the
  * only stubs: "server-only", next/cache (no cache), the server client (= the service-role client) and the admin guard.
- *   L-0 E2 adds NO migration (the newest is 154) and changes NO database function: fn_exam_course_outline,
- *       fn_exam_syllabus_read_model, fn_taxonomy_outline_set hash to 154's definitions
+ *   L-0 E2 adds NO migration (after 154 only 155 TEST-CONTENT-PUBLIC-COUNT, gated by TEST-CONTENT-155-LIVE) and changes
+ *       NO database function: fn_exam_course_outline, fn_exam_syllabus_read_model, fn_taxonomy_outline_set hash to 154's
+ *       definitions — or, once 155 is APPLIED, the outline and the read model to 155's (pinned in both gates)
  *   L-1 SSC CGL course + read model unchanged by E2: every reader of the course / read model is byte-identical to main;
  *       the CGL course and read model are read through those RPCs (counts reported) and mapped 147 SUBTOPIC / 0 TOPIC
  *   L-2 explicit-mapping lesson-page rule on real data: for EVERY active exam with a published syllabus, every node of its
@@ -35,6 +36,8 @@ const { supabaseAdmin, pgClient } = require(path.join(ROOT, 'scripts/db/safe-net
 const CGL = 'ssc-cgl';
 const CGL_MAPPINGS = { SUBTOPIC: 147, TOPIC: 0 };
 const POST_MD5 = { outline: 'dcbc19221086f4a467236df3d4e1937a', read_model: '171744f4444a87004331d4fbf9c80c71', outline_set: '301da216d208a265d334553cd0357bdd' };
+/** 155 (TEST-CONTENT-PUBLIC-COUNT) re-creates the outline and the read model — pinned in its own gate too */
+const MD5_155 = { outline: '2592ebe08d632f20289726194f0e34bc', read_model: '2b942c489f0ec5ae94e5fad94d4a2da8' };
 const SIGS = { outline: 'public.fn_exam_course_outline(uuid,uuid,text)', read_model: 'public.fn_exam_syllabus_read_model(uuid,uuid)', outline_set: 'public.fn_taxonomy_outline_set(uuid,text[],text,uuid,text)' };
 /** every reader of the course outline / read model (grep fn_exam_course_outline|fn_exam_syllabus_read_model) — must equal main */
 const COURSE_READERS = [
@@ -105,10 +108,15 @@ async function pool(items, fn) {
   try {
     // ---------------------------------------------------------------- L-0
     const migs = fs.readdirSync(path.join(ROOT, 'supabase/migrations')).filter((f) => f.endsWith('.sql')).sort();
-    check('L-0a E2 adds no migration: the newest is 154', /_154_/.test(migs[migs.length - 1]) || migs[migs.length - 1].includes('000154_'), migs[migs.length - 1]);
+    // E2 adds no migration: none named for E2, and every migration after 154 belongs to its own change (155 TEST-CONTENT)
+    const afterE1 = migs.filter((m) => m.slice(0, 14) > '20261204000154');
+    check('L-0a E2 adds no migration (none after 154 except 155 TEST-CONTENT-PUBLIC-COUNT, which has its own gate)', !migs.some((m) => /exam_intake_e2/.test(m)) && afterE1.every((m) => /000155_test_content_public_count\.sql$/.test(m)), afterE1.join(', '));
     const live = {};
     for (const [k, sig] of Object.entries(SIGS)) live[k] = (await q(`select md5(pg_get_functiondef($1::regprocedure)) m`, [sig]))[0].m;
-    check('L-0b course outline / read model / outline_set = the 154 definitions (E2 changes no function)', Object.keys(POST_MD5).every((k) => live[k] === POST_MD5[k]), JSON.stringify(live));
+    // with 155 applied, the outline and the read model are 155's (its gate pins them); E2 still changes no function
+    const has155 = (await q(`select count(*)::int n from public.schema_migration_ledger where filename = '20261204000155_test_content_public_count.sql' and status = 'APPLIED'`))[0].n > 0;
+    const want = has155 ? { ...POST_MD5, outline: MD5_155.outline, read_model: MD5_155.read_model } : POST_MD5;
+    check(`L-0b course outline / read model / outline_set = the ${has155 ? '155 / 155 / 154' : '154'} definitions (E2 changes no function)`, Object.keys(want).every((k) => live[k] === want[k]), JSON.stringify(live));
 
     // ---------------------------------------------------------------- L-1
     let base = 'main';

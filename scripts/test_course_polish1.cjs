@@ -65,7 +65,7 @@ function check(over = {}) {
     t('P-1c', S.isCurrentAffairsPath('general-awareness.current-affairs.x') && !S.isCurrentAffairsPath('general-awareness.history') && !S.isCurrentAffairsPath('current-affairs'), 'CA path rule (second segment)');
     t('P-4a', S.plural(1, 'lesson') === '1 lesson' && S.plural(2, 'lesson') === '2 lessons' && S.completedText(0, 1) === '0 of 1 lesson completed' && S.topicsReadyText(1, 1) === '1 of 1 topic ready' && S.lessonsReadyText(1) === '1 lesson ready', 'plural helpers');
   } else t('P-1', false, 'course-structure not loadable');
-  t('P-1d', /topic\.state === "CURRENT_AFFAIRS" \? \(\s*<ButtonLink href=\{CURRENT_AFFAIRS_HREF\}/.test(f.courseUi) && /Go to Current Affairs/.test(f.courseUi) && /CURRENT_AFFAIRS_HREF = "\/current-affairs"/.test(f.structure), 'CA row → "Go to Current Affairs" (hub)');
+  t('P-1d', /topic\.state === "CURRENT_AFFAIRS" \? \(\s*currentAffairs\.href \? \(\s*<ButtonLink href=\{CURRENT_AFFAIRS_HREF\}/.test(f.courseUi) && /Go to Current Affairs/.test(f.courseUi) && /CURRENT_AFFAIRS_HREF = "\/current-affairs"/.test(f.structure), 'CA row → "Go to Current Affairs" (hub) — only when a CA article is published (TEST-CONTENT-PUBLIC-COUNT)');
 
   // P-2 outline + titles
   t('P-2', /\.filter\(\(t\) => t\.lessons\.length > 0\)\s*\.map\(\(t\) => \(\s*<li key=\{t\.unitId\}>\s*<p className="[^"]*">\{t\.title\}<\/p>/.test(f.reader) && /name: titles\.get\(l\.documentId\) \?\? l\.name/.test(f.service) && /select\("document_id, blocks, lesson_meta"\)/.test(f.service),

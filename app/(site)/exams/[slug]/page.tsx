@@ -5,6 +5,9 @@ import type { Metadata } from "next";
 import { ExamKnowledgeCandidateService } from "@/services/exam-knowledge/exam-knowledge-candidate.service";
 import { ExamModuleRegistry } from "@/services/exam-knowledge/exam-module-registry";
 import { ExamSyllabusSection } from "@/components/exams/exam-syllabus-section";
+import { currentAffairsRow } from "@/lib/learning/current-affairs-row";
+import { publishedCurrentAffairsCount } from "@/services/learning/current-affairs-status.service";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { ExamCtaView, ExamCycle, ExamGlance, ExamGuides, ExamHomeHeader, ExamMocks, ExamSyllabusHome } from "@/components/exams/exam-home";
 import { constructMetadata } from "@/lib/seo/metadata";
 import { ComingSoonHub } from "@/components/public/coming-soon-hub";
@@ -112,12 +115,14 @@ export default async function ExamHomePage({ params }: Props) {
   // #82: guides follow the student's content language where a Hindi version is published; the UI stays English
   // UX-IMP-1: language, mocks and the course check in ONE parallel step (they were a chain of round trips)
   const totals = syllabus.state === "AVAILABLE" ? syllabus.totals : null;
-  const [language, mocks, courseLive] = await Promise.all([
+  const [language, mocks, courseLive, caArticles] = await Promise.all([
     userContentLanguage(),
     examMocks(exam.id),
     // LIVE-GREEN-1 3c: isCourseLive now THROWS on a read error; on the hub that only hides the course link, as before
     // (backlog READ-404-SWEEP: partial sections)
     totals && totals.servable_documents > 0 ? isCourseLive(exam.id).catch(() => false) : Promise.resolve(false),
+    // TEST-CONTENT-PUBLIC-COUNT: the Current Affairs row is a live feed only with a published article
+    createServerSupabaseClient().then(publishedCurrentAffairsCount, () => 0),
   ]);
   let modules = data.publishedModules;
   if (language === "hi") {
@@ -147,7 +152,7 @@ export default async function ExamHomePage({ params }: Props) {
       {/* Syllabus — canonical read model (GAP2-4b); "coming soon" until a version is published */}
       {/* section#syllabus: the signed-in smoke + the read-model check (scripts/smoke/_syllabus-expect.cjs) read it */}
       <ExamSyllabusHome id="syllabus" totals={totals} courseHref={courseLive ? `/exams/${exam.slug}/course` : null}>
-        <ExamSyllabusSection syllabus={syllabus} examTitle={exam.title} />
+        <ExamSyllabusSection syllabus={syllabus} examTitle={exam.title} currentAffairs={currentAffairsRow(caArticles)} />
       </ExamSyllabusHome>
 
       <ExamGuides

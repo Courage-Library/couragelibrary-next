@@ -151,7 +151,8 @@ const RETIRED_TABLES = ['exam_syllabi', 'exam_topics', 'exam_unit_mappings', 'ta
     const imports = [...s.matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
     assert(imports.length >= 1, 'no imports parsed from exam-syllabus-section.tsx'); // GATE-HYGIENE-1
     // SYLLABUS-UI-1: + the shared syllabus browser (client UI only: no data or service import)
-    const foreign = imports.filter((i) => !/^@\/components\/ui\/|^@\/components\/syllabus\/syllabus-browser$|^@\/lib\/format$|^@\/types\/syllabus$|^lucide-react$/.test(i));
+    // TEST-CONTENT-155: + next/link and the pure Current Affairs row helper (label + href from a count; no data access)
+    const foreign = imports.filter((i) => !/^@\/components\/ui\/|^@\/components\/syllabus\/syllabus-browser$|^@\/lib\/format$|^@\/types\/syllabus$|^lucide-react$|^next\/link$|^@\/lib\/learning\/current-affairs-row$/.test(i));
     assert(foreign.length === 0, `unexpected imports: ${foreign}`);
     const none = render({ state: 'NO_SYLLABUS', exam_id: 'x', version: null, nodes: [], totals: null });
     assert(/Syllabus coming soon/.test(none) && !/<li/.test(none), 'NO_SYLLABUS must show only the coming-soon state');

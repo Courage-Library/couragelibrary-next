@@ -319,7 +319,11 @@ public client and LANDING-1 LD-8 / LANDING-2 drop the exception.
 
 ## TEST-CONTENT-PUBLIC-COUNT: test-content lessons may leak into public counts and lists
 
-**Status:** opened 2026-12-04 (owner, from the 154 dry run). **Read-only sweep first, report before fixing.**
+**Status:** fix (a) + (b) approved 2026-12-04 (owner), not (c). Migration 155 APPLIED 2026-12-04 (backup
+pre-155-2026-12-04T11-54-49-resilient, local PG cycle + 4 negative controls, project dry run, gate TEST-CONTENT-155-LIVE).
+SSC CGL: exam page 16 lessons = course "lessons ready" 16. Closes on a green live dispatch.
+Current Affairs (owner): excluded from every lesson count; its row (exam page AND course) reads "Current affairs: live
+feed" with a link to /current-affairs only when ≥ 1 published CA article exists, else "Coming soon" with no link.
 
 **Why:** the 154 dry run showed the SSC CGL exam read model counts 1 servable lesson for "Number System" that is
 `is_test_content = true` (on the unmapped TOPIC node). fn_servable_node_lessons() does not filter test content; only some
@@ -339,10 +343,11 @@ and what a visitor sees. No fix before the owner reads the report.
   per-node `td` counts to explicitly mapped nodes but NOT `totals` (its own subquery: every servable lesson of a mapped
   topic) — so the test lesson on the unmapped topic is in the total. 18 = 17 course lessons + the test lesson; the
   course page drops 1 more by its own rule (course-structure.ts: a lesson claimed once / Current Affairs).
-- **LEAK 2 — landing practice-question count (possible, ≤ 2):** lib/landing/public-stats.server.ts counts a question
-  only if its topic node has a servable lesson (`lessonNodes`), unfiltered. Number System has 2 published questions and
-  its only servable lesson is the test one, so up to 2 of the "104 practice questions" may be counted (and sampled,
-  linking to the test lesson) only because of it — the other filters (images, explanation, mock use) decide.
+- **LEAK 2 — landing (CORRECTED 2026-12-04):** the Step 0 claim "up to 2 of the 104 practice questions may be counted
+  because of the test lesson" was WRONG. The "104 practice questions" count does not use lessons at all; the
+  "topic has a lesson" check (`lessonNodes`, lib/landing/public-stats.server.ts) is used only to pick SAMPLE questions,
+  and the sample list (`LANDING_SAMPLE_QUESTION_IDS`) is empty, so no sample was ever shown or linked to the test
+  lesson. Fix (b) still drops test-content lessons from `lessonNodes` (samples cache key v2). The count stays 104.
 - Not leaking: sitemap (filters), landing course counts (landing-page-data filters), Hindi counts (filter), course
   outline (0 test lessons: the test lesson is on an unmapped node), read-model per-node counts (explicit since 154),
   exam topic page (no summary on an unmapped topic since E2), /learn/…/number-system itself (served + noindex by
