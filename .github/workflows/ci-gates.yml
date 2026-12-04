@@ -243,6 +243,7 @@ jobs:
           q TEST-CONTENT-155 node scripts/test_test_content_155.cjs || fail=1
           q EXAM-LOGO-1 node scripts/test_exam_logo1.cjs || fail=1
           q EXPO-1 node scripts/test_expo1.cjs || fail=1
+          q FEEDBACK-1 node scripts/test_feedback1.cjs || fail=1
           q MIGRATION-RUNNER-SELFTEST node scripts/db/apply-migration.cjs --self-test || fail=1
           q ROLLBACK-CHAIN node scripts/db/rollback-chain.cjs --check || fail=1
           q KILL-LEFTOVER-SELFTEST node scripts/ci/kill-leftover-server.cjs --self-test || fail=1
@@ -641,7 +642,8 @@ jobs:
             "$Q SEC1C-LIVE -- node scripts/test_sec1c_admin_pages.cjs --live $B" \
             "$Q SEC1D-LIVE -- node scripts/test_sec1d_redirects.cjs --live $B" \
             "$Q PAY1-PUBLIC-READS-LIVE -- node scripts/live/test_pay1_public_reads.cjs" \
-            "$Q PAY1-REVOKE-LIVE -- node scripts/live/test_pay1_revoke.cjs --quiet"
+            "$Q PAY1-REVOKE-LIVE -- node scripts/live/test_pay1_revoke.cjs --quiet" \
+            "$Q FEEDBACK-1-LIVE -- node scripts/live/test_feedback1.cjs"
       - name: Live gates — shard pages (page checks + smokes, #56 admin smoke 3x; summary lines only)
         if: matrix.shard == 'pages'
         env:

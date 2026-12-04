@@ -486,6 +486,17 @@ live mock. **Work:** the owner / an admin authors 5 dedicated public-sample SSC 
 English, GA + 1; medium; no images; explanation + topic with a lesson; answer key consistent with the explanation),
 NEVER used in any mock; then curate the ids (owner approves the 5 with question, options, answer, explanation).
 
+## ADMIN-CLIENT-SILENT-FALLBACK: the service-role client silently falls back to the anon key
+
+**Status:** logged 2026-12-04 (architect, FEEDBACK-1). `createAdminServerSupabaseClient()` (`lib/supabase/server.ts`)
+uses `SUPABASE_SERVICE_ROLE_KEY || supabaseAnonKey`: with the key missing, every "service-role" read or write quietly
+runs as anon. RLS then makes most of them fail closed, but the failure looks like "no data" instead of a config error.
+FEEDBACK-1 does not change `server.ts`; its submit refuses unless the key is a real service-role key
+(`hasRealServiceRole` in `lib/expo/feedback.ts`: `sb_secret_…` or a JWT with role `service_role`, never the anon /
+publishable key) and logs one line without values. **Work:** make the admin client throw (or return a typed "not
+configured" result) when the key is missing or is not a service-role key; sweep its ~300 call sites for the new failure
+mode; gate it offline.
+
 ## GAMIFY-1-COIN-TOKEN: a gold `cl-coin-*` token for coin visuals only
 
 **Status:** logged 2026-11-26 (owner-approved, coins only). The footer coins card stays hidden while COINS_ENABLED is

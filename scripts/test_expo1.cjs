@@ -39,6 +39,7 @@ const check = (name, ok, detail = '') => {
 const h = React.createElement;
 const STUBS = {
   'next/link': { __esModule: true, default: ({ href, children, prefetch, ...p }) => h('a', { href: String(href), ...p }, children) },
+  '@/app/(site)/expo/actions': { beginExpoFeedback: async () => {}, submitExpoFeedback: async () => ({ ok: true, message: '' }) },
 };
 function loadTs(rel, src) {
   const file = path.join(ROOT, rel);
@@ -102,6 +103,7 @@ const props = (over = {}) => ({
   leaderboardHref: null,
   feedback: { kind: 'fallback', url: 'https://forms.example.org/expo' },
   shareHref: SHARE,
+  refCode: 'ainexus',
   ...over,
 });
 const renderWith = (storySrc, over) => renderToStaticMarkup(h(loadTs(F.story, storySrc).ExpoStory, props(over)));

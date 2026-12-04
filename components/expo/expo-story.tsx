@@ -5,13 +5,14 @@ import Link from "next/link";
 import { EXPO_COPY as C } from "@/content/expo/copy";
 import { TryQuestion, type TryQuestionCopy, type TryQuestionItem } from "@/components/landing-v1/try-question";
 import type { ExpoFeedbackMode } from "@/lib/expo/config";
+import { FeedbackForm } from "@/components/expo/feedback-form";
 
 /**
  * EXPO-1 "Courage Story" — 8 scenes, one per screen. Every scene is in the markup (inactive ones `hidden`), so a
  * crawler-free, script-light first paint shows scene 1 at once. Motion is CSS keyframes that run FROM a hidden state TO
  * the element's normal state, restarted when a scene becomes visible; prefers-reduced-motion removes every animation,
  * so the end state is what shows. Count-ups render their final value on the server and only animate on the client
- * when motion is allowed. No audio, no analytics, no network request — scene 8 links out (fallback mode).
+ * when motion is allowed. No audio, no analytics. Scene 8: the FEEDBACK-1 form (server action) or the fallback link.
  */
 export interface ExpoLeaderRow {
   rank: number;
@@ -28,6 +29,8 @@ export interface ExpoStoryProps {
   leaderboardHref: string | null;
   feedback: ExpoFeedbackMode;
   shareHref: string;
+  /** ?ref, already checked on the server; kept in memory for the feedback submit only */
+  refCode: string | null;
 }
 
 const TOTAL = 8;
@@ -76,7 +79,7 @@ function CountUp({ value, decimals, suffix, run }: { value: number; decimals: nu
 }
 
 export function ExpoStory(props: ExpoStoryProps) {
-  const { samples, tryCopy, challengeHref, leaderboard, leaderboardHref, feedback, shareHref } = props;
+  const { samples, tryCopy, challengeHref, leaderboard, leaderboardHref, feedback, shareHref, refCode } = props;
   const [idx, setIdx] = useState(0);
   const [answer, setAnswer] = useState<Answer | null>(null);
   const reduced = useReducedMotion();
@@ -351,13 +354,15 @@ export function ExpoStory(props: ExpoStoryProps) {
         </div>
       </section>
 
-      {/* 8 — feedback (EXPO-1: fallback link; the in-page form arrives with FEEDBACK-1) */}
+      {/* 8 — feedback: the FEEDBACK-1 form when the server says it is ready, else the fallback link */}
       <section {...scene(7)} data-feedback-mode={feedback.kind}>
         <h2 id="xp-h8" ref={h(7)} tabIndex={-1} className="xp-h">
           {C.s8.h2}
         </h2>
         <p className="xp-cap">{C.s8.text}</p>
-        {feedback.kind === "fallback" ? (
+        {feedback.kind === "form" ? (
+          <FeedbackForm active={idx === FEEDBACK} refCode={refCode} />
+        ) : feedback.kind === "fallback" ? (
           <div className="xp-actions">
             <a className="xp-btn xp-btn--pri" href={feedback.url} target="_blank" rel="noopener noreferrer" data-expo-feedback-link="">
               {C.s8.send}

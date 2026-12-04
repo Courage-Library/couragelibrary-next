@@ -38,10 +38,11 @@ export function expoFeedbackFallbackUrl(env: NodeJS.ProcessEnv = process.env): s
   }
 }
 
-/** what scene 8 shows */
-export type ExpoFeedbackMode = { kind: "fallback"; url: string } | { kind: "share-only" };
+/** what scene 8 shows: the in-page form (FEEDBACK-1, only when the server says it is ready), else the fallback link */
+export type ExpoFeedbackMode = { kind: "form" } | { kind: "fallback"; url: string } | { kind: "share-only" };
 
-export function expoFeedbackMode(env: NodeJS.ProcessEnv = process.env): ExpoFeedbackMode {
+export function expoFeedbackMode(env: NodeJS.ProcessEnv = process.env, formReady = false): ExpoFeedbackMode {
+  if (formReady) return { kind: "form" };
   const url = expoFeedbackFallbackUrl(env);
   return url ? { kind: "fallback", url } : { kind: "share-only" };
 }
