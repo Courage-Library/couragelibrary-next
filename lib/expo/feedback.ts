@@ -4,7 +4,7 @@ import { sanitizeExpoRef } from "@/lib/expo/config";
 /**
  * FEEDBACK-1 (architect 2026-12-04, no Turnstile): the /expo scene 8 feedback submit, as a PURE core with injected
  * dependencies (cookies, clock, IP, session user, store, env) so every rule is tested offline (scripts/test_feedback1.cjs).
- * The server action (app/(site)/expo/actions.ts) only wires the real dependencies. Replacements for Turnstile, all
+ * The server action (app/(expo)/expo/actions.ts) only wires the real dependencies. Replacements for Turnstile, all
  * enforced HERE on the server:
  *   - honeypot field `website`: non-empty → the normal thank-you, nothing stored
  *   - minimum time: a server-signed timestamp cookie set when scene 8 shows (beginExpoFeedback); submit < 5 s later,

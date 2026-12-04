@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { beginExpoFeedback, submitExpoFeedback } from "@/app/(site)/expo/actions";
+import { beginExpoFeedback, submitExpoFeedback } from "@/app/(expo)/expo/actions";
 import { EXPO_FEEDBACK_COPY as F } from "@/content/expo/feedback-copy";
 
 /**
- * FEEDBACK-1 scene 8 form (shown only when the server says the form is ready: EXPO_FEEDBACK_ENABLED + salts + a real
+ * FEEDBACK-1 form (EXPO-2 scene 10; spec order: rating, who you are, what impressed you, recommend, comment) (shown only when the server says the form is ready: EXPO_FEEDBACK_ENABLED + salts + a real
  * service-role key). Sends ONLY the chosen values, the ?ref kept in memory and the honeypot. No user id, no device id
  * (the server reads its httpOnly cookie). Choices are real radio inputs (keyboard, 44 px+ targets); the result is
  * announced (aria-live).
@@ -90,7 +90,6 @@ export function FeedbackForm({ active, refCode }: { active: boolean; refCode: st
 
   return (
     <form className="xp-form" onSubmit={onSubmit} noValidate data-expo-feedback-form="">
-      <Choice name="visitor_role" legend={F.roleQ} options={F.roles} value={role} onChange={setRole} />
       <fieldset className="xp-fs">
         <legend>{F.ratingQ}</legend>
         <div className="xp-stars">
@@ -103,6 +102,7 @@ export function FeedbackForm({ active, refCode }: { active: boolean; refCode: st
           ))}
         </div>
       </fieldset>
+      <Choice name="visitor_role" legend={F.roleQ} options={F.roles} value={role} onChange={setRole} />
       <Choice name="liked" legend={F.likedQ} options={F.liked} value={liked} onChange={setLiked} optional wide />
       <Choice name="would_use" legend={F.useQ} options={F.use} value={wouldUse} onChange={setWouldUse} />
       <div className="xp-fs">

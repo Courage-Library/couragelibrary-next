@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * FEEDBACK-1 (/expo scene 8 visitor feedback, migration 156; architect 2026-12-04: NO Turnstile) — offline gate
+ * FEEDBACK-1 (/expo visitor feedback — EXPO-2 scene 10, migration 156; architect 2026-12-04: NO Turnstile) — offline gate
  * FEEDBACK-1 (no network, no DB). The database half is scripts/live/test_feedback1.cjs (FEEDBACK-1-LIVE).
  *   F-1 payload validation: every field, bounds, allowlists, comment (trimmed, ≤ 500, blank → null), unknown fields ignored
  *   F-2 ref: kept only when it matches ^[a-z0-9_-]{1,32}$, else stored as null
@@ -44,7 +44,7 @@ const check = (name, ok, detail = '') => {
 const h = React.createElement;
 const STUBS = {
   'next/link': { __esModule: true, default: ({ href, children, prefetch, ...p }) => h('a', { href: String(href), ...p }, children) },
-  '@/app/(site)/expo/actions': { beginExpoFeedback: async () => {}, submitExpoFeedback: async () => ({ ok: true, message: '' }) },
+  '@/app/(expo)/expo/actions': { beginExpoFeedback: async () => {}, submitExpoFeedback: async () => ({ ok: true, message: '' }) },
 };
 function loadTs(rel, src) {
   const file = path.join(ROOT, rel);
@@ -79,7 +79,7 @@ const safe = async (name, fn) => {
 const F = {
   core: 'lib/expo/feedback.ts',
   store: 'lib/expo/feedback-store.server.ts',
-  action: 'app/(site)/expo/actions.ts',
+  action: 'app/(expo)/expo/actions.ts',
   admin: 'app/(site)/admin/feedback/page.tsx',
   form: 'components/expo/feedback-form.tsx',
   story: 'components/expo/expo-story.tsx',
@@ -439,11 +439,12 @@ const GOOD = { visitor_role: 'STUDENT', rating: '4', liked: 'DESIGN', would_use:
   // ---------------------------------------------------------------- F-11
   await safe('F-11', async () => {
     const why = [];
-    const EN = loadTs('content/landing-page/en.ts').LANDING_EN;
     const S = loadTs(F.story);
-    const base = { samples: [], tryCopy: EN.tryQ, challengeHref: '/mock-tests', leaderboard: [], leaderboardHref: null, shareHref: 'https://wa.me/?text=x', refCode: 'ainexus' };
+    // EXPO-2: the form lives in scene 10 of the v2 story
+    const facts = { hindiLive: false, exams: [], cglLive: true, memoryLockLive: true, featured: [], challenge: null };
+    const base = { facts, kiosk: false, challengeHref: null, shareHref: 'https://wa.me/?text=x', refCode: 'ainexus' };
     const html = renderToStaticMarkup(h(S.ExpoStory, { ...base, feedback: { kind: 'form' } }));
-    const s8 = (/<section[^>]*data-scene="8"[\s\S]*?<\/section>/.exec(html) || [''])[0];
+    const s8 = (/<section[^>]*data-scene="10"[\s\S]*?<\/section>/.exec(html) || [''])[0];
     const count = (rx) => (s8.match(rx) || []).length;
     if (!/data-expo-feedback-form=""/.test(s8)) why.push('no form');
     if (count(/name="visitor_role"/g) !== 5 || count(/name="rating"/g) !== 5 || count(/name="liked"/g) !== 5 || count(/name="would_use"/g) !== 3) why.push('field counts');
@@ -455,7 +456,7 @@ const GOOD = { visitor_role: 'STUDENT', rating: '4', liked: 'DESIGN', would_use:
     if (/<form|<textarea|<input/i.test(fb)) why.push('fallback mode renders a form');
     const ready = X.expoFeedbackFormReady;
     if (!ready(ENV()) || ready(ENV({ EXPO_FEEDBACK_ENABLED: 'false' })) || ready(ENV({ EXPO_DEVICE_SALT: '' })) || ready(ENV({ SUPABASE_SERVICE_ROLE_KEY: fakeJwt('anon') }))) why.push('form readiness');
-    const page = read('app/(site)/expo/page.tsx');
+    const page = read('app/(expo)/expo/page.tsx');
     if (!/expoFeedbackMode\(process\.env, expoFeedbackFormReady\(process\.env\)\)/.test(page) || !/refCode=\{refCode\}/.test(page)) why.push('page wiring');
     check('F-11 form mode renders the full form + honeypot; fallback renders none; form only when flag + salts + real service role', !why.length, why.join('; '));
   });

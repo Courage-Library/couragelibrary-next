@@ -48,3 +48,12 @@ export function expoFeedbackMode(env: NodeJS.ProcessEnv = process.env, formReady
 }
 
 export const EXPO_SHARE_URL = "https://couragelibrary.in/expo?ref=share";
+
+/** EXPO-2: the refs printed or shared for the expo (all match EXPO_REF_PATTERN; any other well-formed ref is still kept) */
+export const EXPO_KNOWN_REFS = ["ainexus", "booth", "share"] as const;
+
+/** EXPO-2 §1: ?mode=kiosk (exactly) turns on the table-laptop mode — auto-advance, loop, QR shown */
+export function isExpoKiosk(value: unknown): boolean {
+  const v = Array.isArray(value) ? value[0] : value;
+  return v === "kiosk";
+}

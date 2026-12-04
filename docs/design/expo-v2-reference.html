@@ -1,0 +1,441 @@
+<title>Expo Story Redesign</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: a phone-sized, full-screen story (no site header/footer). 10 scenes, tap/swipe to advance, each scene has its own colour world from the brand palette. Deliberately single-theme: every colour set explicitly. */
+:root{
+  --blue:#475BFF; --blue2:#3973D6; --tint:#EEF0FF; --ink:#18191B; --slate:#5B6070; --cloud:#F5F6FA; --line:#E6E8EF;
+  --coral:#C2401F; --coral2:#FF6B4A; --green:#137A3F; --green2:#2FBF71; --gold:#E9A800; --gold2:#FFD24A;
+  --cyan:#22E3F2; --violet:#4B00E6;
+  --display:"Poppins",system-ui,sans-serif; --body:"Inter",system-ui,sans-serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:#E9EBF3;color:var(--ink);font:15px/1.5 var(--body);display:flex;flex-direction:column;align-items:center;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px}
+.intro{max-width:760px;text-align:center;margin:4px 0 14px}
+.intro h1{font:600 22px var(--display);margin:0}
+.intro p{margin:4px 0 0;color:var(--slate);font-size:14px}
+
+/* phone */
+.phone{position:relative;width:min(390px,100%);height:min(800px,calc(100vh - 110px));min-height:640px;border-radius:34px;overflow:hidden;background:#fff;
+  box-shadow:0 30px 80px rgba(24,25,27,.25),0 0 0 10px #18191B;touch-action:pan-y;user-select:none}
+@media (max-width:480px){body{padding:0}.intro{display:none}.phone{width:100%;height:100vh;min-height:0;border-radius:0;box-shadow:none}}
+
+/* chrome */
+.bars{position:absolute;z-index:20;top:12px;left:14px;right:14px;display:flex;gap:4px}
+.bars i{flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.35);overflow:hidden}
+.bars i b{display:block;height:100%;width:0;background:#fff;transition:width .35s ease}
+.light .bars i{background:rgba(24,25,27,.12)} .light .bars i b{background:var(--ink)}
+.top{position:absolute;z-index:20;top:24px;left:14px;right:14px;display:flex;justify-content:space-between;align-items:center}
+.brand{display:flex;align-items:center;gap:8px;font:600 13px var(--display);color:#fff}
+.light .brand{color:var(--ink)}
+.brand svg{width:22px;height:22px}
+.skip{font:600 13px var(--body);color:#fff;background:rgba(255,255,255,.16);border:0;border-radius:999px;padding:6px 12px;cursor:pointer}
+.light .skip{color:var(--ink);background:rgba(24,25,27,.06)}
+.tapzone{position:absolute;z-index:5;top:0;bottom:0;width:30%}
+.tapzone.l{left:0} .tapzone.r{right:0}
+
+/* scenes */
+.scene{position:absolute;inset:0;padding:76px 22px 24px;display:flex;flex-direction:column;gap:16px;opacity:0;pointer-events:none;transition:opacity .45s ease}
+.scene.on{opacity:1;pointer-events:auto}
+.scene h2{font:700 30px/1.12 var(--display);margin:0;letter-spacing:-.01em;text-wrap:balance}
+.scene h2 em{font-style:normal;font-weight:300}
+.scene p.sub{margin:0;font-size:15px;opacity:.85}
+.eyebrow{font:600 11px var(--body);letter-spacing:.12em;text-transform:uppercase;opacity:.75}
+.cta{margin-top:auto;display:flex;flex-direction:column;gap:10px;position:relative;z-index:10}
+.btn{font:600 16px var(--body);border:0;border-radius:999px;padding:15px 20px;cursor:pointer;min-height:52px;text-align:center;text-decoration:none}
+.btn.w{background:#fff;color:var(--ink)} .btn.b{background:var(--blue);color:#fff} .btn.g{background:transparent;color:inherit;border:1.5px solid currentColor;opacity:.9}
+.tag{display:inline-block;font:600 11px var(--body);letter-spacing:.06em;text-transform:uppercase;border-radius:999px;padding:3px 10px;background:rgba(255,255,255,.18)}
+.light .tag{background:var(--tint);color:var(--blue)}
+.rise{opacity:0;transform:translateY(16px);transition:opacity .5s ease,transform .5s ease}
+.on .rise{opacity:1;transform:none}
+.on .d1{transition-delay:.15s}.on .d2{transition-delay:.35s}.on .d3{transition-delay:.55s}.on .d4{transition-delay:.75s}.on .d5{transition-delay:.95s}.on .d6{transition-delay:1.15s}.on .d7{transition-delay:1.35s}.on .d8{transition-delay:1.55s}
+
+/* S1 hook */
+.s1{background:radial-gradient(120% 70% at 80% 0%,#2a2f6b 0%,#18191B 60%);color:#fff}
+.scores{display:flex;gap:8px}
+.score{flex:1;border-radius:16px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);padding:10px;text-align:center}
+.score small{display:block;font-size:11px;opacity:.6}
+.score b{font:700 20px var(--display)}
+.flat path{stroke-dasharray:400;stroke-dashoffset:400;transition:stroke-dashoffset 1.6s ease .9s}
+.on .flat path{stroke-dashoffset:0}
+.qs{display:flex;flex-wrap:wrap;gap:8px}
+.qs span{font:500 14px var(--body);border-radius:999px;padding:7px 12px;background:rgba(255,107,74,.16);color:#FFB4A3}
+
+/* S2 loop */
+.s2{background:#fff}
+.ring{position:relative;width:290px;height:290px;margin:4px auto 0}
+.ring .node{position:absolute;width:96px;margin-left:-48px;margin-top:-17px;text-align:center;font:600 12.5px var(--body);border-radius:999px;padding:8px 6px;background:var(--cloud);color:var(--slate);transition:background .3s,color .3s,transform .3s}
+.ring .node.lit{background:var(--blue);color:#fff;transform:scale(1.06)}
+.ring .core{position:absolute;inset:92px;border-radius:50%;background:linear-gradient(135deg,var(--blue),var(--blue2));display:grid;place-items:center;color:#fff;text-align:center;font:600 13px/1.25 var(--display);box-shadow:0 12px 30px rgba(71,91,255,.35)}
+.ring svg.track{position:absolute;inset:0}
+.ring svg.track circle{fill:none;stroke:var(--line);stroke-width:2;stroke-dasharray:4 6}
+
+/* S3 big shop */
+.s3{background:var(--tint)}
+.shop{position:relative;height:300px}
+.shop svg{position:absolute;inset:0;width:100%;height:100%}
+.shop path{fill:none;stroke:var(--blue);stroke-width:2;stroke-dasharray:240;stroke-dashoffset:240;transition:stroke-dashoffset .9s ease}
+.on .shop path{stroke-dashoffset:0}
+.on .shop path:nth-of-type(2){transition-delay:.15s}.on .shop path:nth-of-type(3){transition-delay:.3s}.on .shop path:nth-of-type(4){transition-delay:.45s}.on .shop path:nth-of-type(5){transition-delay:.6s}
+.topic{position:absolute;left:50%;top:18px;transform:translateX(-50%);background:#fff;border-radius:18px;padding:12px 16px;box-shadow:0 10px 30px rgba(71,91,255,.18);text-align:center;width:210px}
+.topic small{display:block;color:var(--slate);font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.topic b{font:600 17px var(--display)}
+.exam{position:absolute;bottom:0;transform:translateX(-50%);border-radius:14px;background:#fff;padding:8px 6px;width:66px;text-align:center;font:600 11.5px/1.2 var(--body);box-shadow:0 6px 18px rgba(24,25,27,.08)}
+.exam i{display:block;font-style:normal;font-weight:500;font-size:10px;margin-top:3px;color:var(--green)}
+.exam.soon i{color:var(--slate)}
+
+/* S4 mock */
+.s4{background:#18191B;color:#fff}
+.exam-ui{border-radius:20px;background:#22242a;border:1px solid rgba(255,255,255,.08);padding:14px;display:flex;flex-direction:column;gap:12px;position:relative;overflow:hidden}
+.exam-ui .bar{display:flex;justify-content:space-between;align-items:center;font-size:12px;opacity:.85}
+.timer{font:700 18px var(--display);font-variant-numeric:tabular-nums;color:#fff}
+.palette{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}
+.palette i{aspect-ratio:1;border-radius:5px;background:rgba(255,255,255,.08);transition:background .25s}
+.palette i.a{background:var(--green2)} .palette i.m{background:#8b7bff}
+.wm{position:absolute;inset:0;display:grid;place-items:center;font:600 12px var(--body);color:rgba(255,255,255,.05);transform:rotate(-18deg);pointer-events:none;white-space:nowrap}
+.toast{position:absolute;left:12px;right:12px;bottom:12px;border-radius:12px;background:var(--coral2);color:#fff;font:600 13px var(--body);padding:10px 12px;transform:translateY(80px);transition:transform .4s ease}
+.toast.show{transform:none}
+.feats{display:flex;flex-wrap:wrap;gap:8px}
+.feats span{font:500 13px var(--body);border-radius:999px;padding:6px 11px;background:rgba(255,255,255,.08)}
+
+/* S5 mistake */
+.s5{background:#fff}
+.q{border-radius:20px;border:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:10px;transition:transform .6s ease,opacity .6s ease}
+.q p{margin:0;font:500 15px/1.4 var(--body)}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.opt{font:600 15px var(--body);border:1.5px solid var(--line);background:#fff;color:var(--ink);border-radius:14px;padding:12px;cursor:pointer;min-height:48px}
+.opt.right{border-color:var(--green2);background:#E7F6EC;color:var(--green)}
+.opt.wrong{border-color:var(--coral2);background:#FDEDE8;color:var(--coral)}
+.flow5{display:flex;flex-direction:column;gap:8px}
+.chipcard{border-radius:16px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;opacity:0;transform:translateY(10px);transition:all .45s ease}
+.chipcard.show{opacity:1;transform:none}
+.chipcard.vault{background:#FDEDE8;color:var(--coral)}
+.chipcard.learn{background:var(--tint);color:var(--blue)}
+.chipcard.coin{background:#FFF6DA;color:#8A5A00}
+.chipcard b{font-weight:600}
+
+/* S6 memory lock */
+.s6{background:linear-gradient(180deg,#F5F6FA,#EEF0FF)}
+.timeline{position:relative;display:flex;justify-content:space-between;align-items:flex-end;height:190px;padding:0 4px}
+.timeline:before{content:"";position:absolute;left:8px;right:8px;bottom:26px;height:2px;background:var(--line)}
+.day{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;width:64px}
+.day .cardm{width:58px;height:74px;border-radius:12px;background:#fff;box-shadow:0 8px 20px rgba(71,91,255,.15);display:grid;place-items:center;font:600 11px var(--body);color:var(--blue);transform:translateY(20px);opacity:0;transition:all .5s ease}
+.on .day .cardm{transform:none;opacity:1}
+.on .day:nth-child(2) .cardm{transition-delay:.4s}.on .day:nth-child(3) .cardm{transition-delay:.8s}.on .day:nth-child(4) .cardm{transition-delay:1.2s}
+.day span{font:600 12px var(--body);color:var(--slate);background:var(--cloud);padding:2px 8px;border-radius:999px;position:relative;z-index:1}
+.forget{font-size:13px;color:var(--slate)}
+.meter{height:10px;border-radius:10px;background:#fff;overflow:hidden}
+.meter i{display:block;height:100%;width:30%;background:linear-gradient(90deg,var(--blue),var(--cyan));transition:width 2s ease .4s}
+.on .meter i{width:92%}
+
+/* S7 coins */
+.s7{background:radial-gradient(100% 60% at 50% 10%,#3a2c00 0%,#18191B 65%);color:#fff}
+.coinwrap{display:flex;align-items:center;gap:14px}
+.coin{width:74px;height:74px;border-radius:50%;background:radial-gradient(circle at 35% 30%,var(--gold2),var(--gold) 60%,#B98500);box-shadow:0 0 0 4px rgba(255,210,74,.25),0 10px 30px rgba(233,168,0,.35);display:grid;place-items:center;font:700 22px var(--display);color:#5a3d00}
+.on .coin{animation:spin 1.2s ease .2s 1}
+@keyframes spin{0%{transform:rotateY(0)}100%{transform:rotateY(360deg)}}
+.bal{font:700 34px var(--display);font-variant-numeric:tabular-nums;color:var(--gold2)}
+.earn{display:flex;flex-direction:column;gap:6px;font-size:14px}
+.earn div{display:flex;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.08);padding:6px 0}
+.earn b{color:var(--gold2)}
+.store{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.item{border-radius:14px;background:rgba(255,255,255,.06);padding:10px 6px;text-align:center;font-size:12px}
+.item .ic{height:38px;display:grid;place-items:center;margin-bottom:4px}
+.item b{display:block;color:var(--gold2);font-size:12px}
+.pilot{font-size:12.5px;opacity:.75}
+
+/* S8 trust */
+.s8{background:#fff}
+.tiles{display:flex;flex-direction:column;gap:10px}
+.tile{border-radius:18px;padding:14px;background:var(--cloud);display:flex;flex-direction:column;gap:8px}
+.tile h3{margin:0;font:600 15px var(--display)}
+.tile p{margin:0;font-size:13.5px;color:var(--slate)}
+.pipe{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pipe span{font:600 11.5px var(--body);border-radius:999px;padding:4px 10px;background:#fff;color:var(--slate);transition:background .3s,color .3s}
+.pipe span.lit{background:var(--blue);color:#fff}
+.pipe i{font-style:normal;color:var(--slate);font-size:12px}
+.featured{display:flex;gap:8px;flex-wrap:wrap}
+.featured span{font:600 12px var(--body);border:1px solid var(--line);border-radius:999px;padding:5px 11px}
+
+/* S9 aspiration */
+.s9{background:linear-gradient(160deg,#485BFF,#3973D6 60%,#1d2a8a);color:#fff;overflow:hidden}
+.roles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.role{border-radius:16px;height:86px;padding:10px;display:flex;align-items:flex-end;font:600 13px var(--display);position:relative;overflow:hidden;background:rgba(255,255,255,.12)}
+.role svg{position:absolute;right:-6px;top:-6px;width:70px;height:70px;opacity:.35}
+.big{font:700 44px/1 var(--display)}
+.big small{display:block;font:500 14px var(--body);opacity:.85;margin-top:6px}
+
+/* S10 your turn */
+.s10{background:#fff}
+.qr{width:132px;height:132px;border-radius:16px;background:
+  conic-gradient(from 90deg at 18% 18%,#18191B 25%,#fff 0) 0 0/24px 24px,#fff;border:8px solid #fff;box-shadow:0 0 0 1px var(--line)}
+.turn{display:flex;gap:14px;align-items:center}
+.turn p{margin:0;font-size:14px;color:var(--slate)}
+.fb{display:flex;flex-wrap:wrap;gap:8px}
+.fb button{font:600 13px var(--body);border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:8px 12px;cursor:pointer}
+.fb button[aria-pressed="true"]{border-color:var(--blue);background:var(--tint);color:var(--blue)}
+.stars{display:flex;gap:6px}
+.stars button{width:38px;height:38px;border:0;background:none;cursor:pointer;padding:0}
+.stars svg{width:100%;height:100%}
+
+/* notes */
+.notes{max-width:760px;margin:18px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (max-width:760px){.notes{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:480px){.notes{display:none}}
+.note{background:#fff;border-radius:16px;padding:14px;font-size:13.5px;color:var(--slate)}
+.note b{color:var(--ink)}
+.ctrl{display:flex;gap:8px;margin-top:12px}
+.ctrl button{font:600 14px var(--body);border:1px solid #cfd3e0;background:#fff;border-radius:999px;padding:8px 16px;cursor:pointer}
+@media (max-width:480px){.ctrl{display:none}}
+button:focus-visible,a:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<div class="intro">
+  <h1>Expo story, redesigned</h1>
+  <p>Tap the right side to go forward, left to go back (or use the buttons below). Full screen on a phone, no site header or footer.</p>
+</div>
+
+<div class="phone" id="phone">
+  <div class="bars" id="bars"></div>
+  <div class="top">
+    <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22E3F2"/><stop offset="1" stop-color="#4B00E6"/></linearGradient></defs><path d="M12 3.2c.7 0 1.3.4 1.7 1l7.4 12.9c.8 1.4-.2 3.1-1.8 3.1H4.7c-1.6 0-2.6-1.7-1.8-3.1L10.3 4.2c.4-.6 1-1 1.7-1z" fill="url(#lg)"/></svg>Courage Library</div>
+    <button class="skip" type="button" id="skip">Skip</button>
+  </div>
+  <div class="tapzone l" id="tapL" aria-hidden="true"></div>
+  <div class="tapzone r" id="tapR" aria-hidden="true"></div>
+
+  <!-- 1 HOOK -->
+  <section class="scene s1" data-dark>
+    <span class="eyebrow rise d1">Every government-exam aspirant knows this</span>
+    <h2 class="rise d1">Mock after mock.<br><em>Still stuck?</em></h2>
+    <div class="scores rise d2">
+      <div class="score"><small>Mock 12</small><b>112</b></div>
+      <div class="score"><small>Mock 13</small><b>115</b></div>
+      <div class="score"><small>Mock 14</small><b>113</b></div>
+    </div>
+    <svg class="flat rise d3" viewBox="0 0 340 60" width="100%" height="60" aria-hidden="true"><path d="M4 34 L60 30 L120 26 L180 32 L240 28 L300 31 L336 30" stroke="#FF6B4A" stroke-width="3" fill="none" stroke-linecap="round"/></svg>
+    <div class="qs">
+      <span class="rise d4">Why did I lose marks?</span>
+      <span class="rise d5">Which topic is weak?</span>
+      <span class="rise d6">What should I study next?</span>
+    </div>
+    <div class="cta"><button class="btn w next" type="button">Show me another way</button></div>
+  </section>
+
+  <!-- 2 LOOP -->
+  <section class="scene s2 light">
+    <span class="eyebrow rise d1" style="color:var(--blue)">Courage Library</span>
+    <h2 class="rise d1">Not just a score.<br><em>A full loop.</em></h2>
+    <div class="ring rise d2" id="ring">
+      <svg class="track" viewBox="0 0 290 290" aria-hidden="true"><circle cx="145" cy="145" r="112"/></svg>
+      <div class="core">Learn smarter.<br>Prepare<br>independently.</div>
+    </div>
+    <p class="sub rise d3" style="color:var(--slate)">Every step feeds the next, so each attempt makes you better.</p>
+    <div class="cta"><button class="btn b next" type="button">See how it works</button></div>
+  </section>
+
+  <!-- 3 SHARED SYLLABUS -->
+  <section class="scene s3 light">
+    <span class="tag rise d1">Learn</span>
+    <h2 class="rise d1">Learn a topic once.<br><em>Use it in every exam.</em></h2>
+    <div class="shop rise d2">
+      <svg viewBox="0 0 346 300" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M173 86 C173 170 37 190 37 244"/><path d="M173 86 C173 170 105 190 105 244"/><path d="M173 86 L173 244"/><path d="M173 86 C173 170 241 190 241 244"/><path d="M173 86 C173 170 309 190 309 244"/>
+      </svg>
+      <div class="topic"><small>One lesson</small><b>Percentage</b><div style="font-size:12px;color:var(--slate)">English + हिंदी</div></div>
+      <div class="exam" style="left:10.7%">SSC CGL<i>Live</i></div>
+      <div class="exam soon" style="left:30.3%">SSC GD<i>Next</i></div>
+      <div class="exam soon" style="left:50%">Railway<i>Soon</i></div>
+      <div class="exam soon" style="left:69.7%">Police<i>Soon</i></div>
+      <div class="exam soon" style="left:89.3%">Banking<i>Soon</i></div>
+    </div>
+    <p class="sub rise d3" style="color:var(--slate)">One syllabus, shared by every exam. A student preparing for two exams never starts again.</p>
+    <div class="cta"><button class="btn b next" type="button">Next: the real exam feel</button></div>
+  </section>
+
+  <!-- 4 MOCK -->
+  <section class="scene s4" data-dark>
+    <span class="tag rise d1">Mock tests</span>
+    <h2 class="rise d1">Feels like<br><em>exam day.</em></h2>
+    <div class="exam-ui rise d2" aria-hidden="true">
+      <div class="wm">Courage Library · Candidate 0412 · Courage Library</div>
+      <div class="bar"><span>SSC CGL · Tier 1 · Section 2 of 4</span><span class="timer" id="timer">59:58</span></div>
+      <div class="palette" id="palette"></div>
+      <div class="toast" id="toast">Tab switch detected. This attempt is being recorded.</div>
+    </div>
+    <div class="feats">
+      <span class="rise d3">Server keeps the clock</span><span class="rise d4">Answers autosave</span><span class="rise d5">Full screen + tab watch</span><span class="rise d6">Real pattern and marking</span>
+    </div>
+    <div class="cta"><button class="btn w next" type="button">Then what happens to mistakes?</button></div>
+  </section>
+
+  <!-- 5 MISTAKE -> LESSON (interactive) -->
+  <section class="scene s5 light">
+    <span class="tag rise d1">Try it · Example</span>
+    <h2 class="rise d1">A wrong answer<br><em>becomes a lesson.</em></h2>
+    <div class="q rise d2" id="q5">
+      <p>A price rises by 20%, then falls by 20%. What is the net change?</p>
+      <div class="opts">
+        <button class="opt" type="button" data-v="0">No change</button>
+        <button class="opt" type="button" data-v="-4" data-ok="1">4% loss</button>
+        <button class="opt" type="button" data-v="4">4% gain</button>
+        <button class="opt" type="button" data-v="-2">2% loss</button>
+      </div>
+    </div>
+    <div class="flow5">
+      <div class="chipcard vault" id="c-vault"><span><b>Saved to your Mistake Vault</b><br>with the full explanation</span></div>
+      <div class="chipcard learn" id="c-learn"><span><b>Learn: Successive Percentage Change</b><br>the exact topic behind the question</span><span>→</span></div>
+      <div class="chipcard coin" id="c-coin"><span><b>Correct.</b> Net = 1.2 × 0.8 = 0.96, a 4% loss.</span></div>
+    </div>
+    <div class="cta"><button class="btn b next" type="button">Next: never forget it</button></div>
+  </section>
+
+  <!-- 6 MEMORY LOCK -->
+  <section class="scene s6 light">
+    <span class="tag rise d1">Memory Lock</span>
+    <h2 class="rise d1">We bring it back<br><em>before you forget.</em></h2>
+    <div class="timeline rise d2" aria-hidden="true">
+      <div class="day"><div class="cardm">Q</div><span>Day 1</span></div>
+      <div class="day"><div class="cardm">Q</div><span>Day 3</span></div>
+      <div class="day"><div class="cardm">Q</div><span>Day 7</span></div>
+      <div class="day"><div class="cardm">Q</div><span>Day 21</span></div>
+    </div>
+    <div class="rise d3"><div class="forget">Your recall of this question</div><div class="meter"><i></i></div></div>
+    <p class="sub rise d4" style="color:var(--slate)">Mistakes come back as short revision at the right time, so they stay fixed.</p>
+    <div class="cta"><button class="btn b next" type="button">Next: why students keep coming back</button></div>
+  </section>
+
+  <!-- 7 COINS -->
+  <section class="scene s7" data-dark>
+    <span class="tag rise d1" style="color:#FFD24A">Coins</span>
+    <h2 class="rise d1">Every effort<br><em>earns something.</em></h2>
+    <div class="coinwrap rise d2"><div class="coin" aria-hidden="true">C</div><div><div class="bal" id="bal">0</div><div style="font-size:13px;opacity:.75">coins this week · example</div></div></div>
+    <div class="earn rise d3">
+      <div><span>Finish a mock</span><b>+20</b></div>
+      <div><span>Fix a mistake from your Vault</span><b>+5</b></div>
+      <div><span>7-day streak</span><b>+50</b></div>
+    </div>
+    <div class="store rise d4">
+      <div class="item"><div class="ic"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FFD24A" stroke-width="1.6"><path d="M7 4l-4 3 2 4 2-1v10h10V10l2 1 2-4-4-3-3 2h-4z"/></svg></div>T-shirt<b>1,500</b></div>
+      <div class="item"><div class="ic"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FFD24A" stroke-width="1.6"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M9 11h6"/></svg></div>Notebook<b>600</b></div>
+      <div class="item"><div class="ic"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#FFD24A" stroke-width="1.6"><path d="M4 8h16v10H4z"/><path d="M8 8V6h8v2"/></svg></div>Mock pack<b>900</b></div>
+    </div>
+    <p class="pilot rise d5">In our pilot, 127 of 161 students earned coins. The Store opens soon. Coins have no cash value.</p>
+    <div class="cta"><button class="btn w next" type="button">Next: can you trust it?</button></div>
+  </section>
+
+  <!-- 8 TRUST -->
+  <section class="scene s8 light">
+    <span class="tag rise d1">Built right</span>
+    <h2 class="rise d1">AI helps.<br><em>Humans decide.</em></h2>
+    <div class="tiles">
+      <div class="tile rise d2"><h3>Responsible AI</h3><p>AI drafts lessons and questions. Nothing reaches a student until a person checks it.</p>
+        <div class="pipe" id="pipe"><span>AI draft</span><i>→</i><span>Checks</span><i>→</i><span>Human review</span><i>→</i><span>Published</span></div></div>
+      <div class="tile rise d3"><h3>Made for Bharat</h3><p>English and हिंदी learning. Started as a real study library in Kanpur in August 2024.</p></div>
+      <div class="tile rise d4"><h3>Featured</h3><div class="featured"><span>Hypetrics · Sep 2026</span><span>Founders Jockey · Oct 2026</span></div></div>
+    </div>
+    <div class="cta"><button class="btn b next" type="button">Next: the goal</button></div>
+  </section>
+
+  <!-- 9 ASPIRATION -->
+  <section class="scene s9" data-dark>
+    <span class="tag rise d1">The goal</span>
+    <h2 class="rise d1">One platform.<br><em>Every dream job.</em></h2>
+    <div class="roles">
+      <div class="role rise d2">SSC officer<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.4"><path d="M4 20V10l8-6 8 6v10z"/><path d="M9 20v-6h6v6"/></svg></div>
+      <div class="role rise d3">Army &amp; Defence<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.4"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></div>
+      <div class="role rise d4">Police<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.4"><path d="M12 2l3 5 6 1-4 4 1 6-6-3-6 3 1-6-4-4 6-1z"/></svg></div>
+      <div class="role rise d5">Railway &amp; Banking<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.4"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M8 21l2-4M16 21l-2-4M5 11h14"/></svg></div>
+    </div>
+    <div class="big rise d6">50+<small>government exams on one learning loop. SSC CGL is live today.</small></div>
+    <div class="cta"><button class="btn w next" type="button">Your turn</button></div>
+  </section>
+
+  <!-- 10 YOUR TURN + FEEDBACK -->
+  <section class="scene s10 light">
+    <span class="tag rise d1">Your turn</span>
+    <h2 class="rise d1">Take today's<br><em>SSC CGL challenge.</em></h2>
+    <div class="turn rise d2"><div class="qr" aria-hidden="true"></div><p>Scan or tap below. Free, 10 minutes, and your result shows what to learn next.</p></div>
+    <div class="rise d3" style="display:flex;flex-direction:column;gap:10px">
+      <b style="font:600 15px var(--display)">How useful is this idea?</b>
+      <div class="stars" id="stars"></div>
+      <div class="fb" id="who"><button type="button" aria-pressed="false">Student</button><button type="button" aria-pressed="false">Faculty</button><button type="button" aria-pressed="false">Judge</button><button type="button" aria-pressed="false">Industry</button></div>
+    </div>
+    <div class="cta">
+      <a class="btn b" href="#" onclick="return false">Start the challenge</a>
+      <button class="btn g" type="button" id="again" style="color:var(--ink)">Watch the story again</button>
+    </div>
+  </section>
+</div>
+
+<div class="ctrl"><button type="button" id="prevB">Back</button><button type="button" id="nextB">Next</button></div>
+
+<div class="notes">
+  <div class="note"><b>10 scenes, about 60 seconds.</b> Problem → the loop → Learn (shared syllabus) → Mock → Mistake becomes a lesson (tap to try) → Memory Lock → Coins &amp; Store → Responsible AI + Bharat → every dream job → your turn + feedback.</div>
+  <div class="note"><b>No header or footer.</b> Story bars on top, logo and Skip only. Tap right for next, left for back, swipe on phones. Each scene has its own colour world from our palette; gold only for coins.</div>
+  <div class="note"><b>Motion with purpose:</b> score line flattens, loop lights up step by step, lines draw from one topic to five exams, exam timer ticks and palette fills, wrong answer flows into the Vault, revision cards return, coin spins and counts. Reduced-motion respected.</div>
+  <div class="note"><b>Honest by default:</b> examples are labelled, pilot numbers say "pilot", Store says "opens soon", only SSC CGL is called live. Real role photos (Army, Police) can replace the icon tiles in scene 9.</div>
+</div>
+
+<script>
+(function(){
+  var phone=document.getElementById('phone');
+  var scenes=[].slice.call(phone.querySelectorAll('.scene'));
+  var bars=document.getElementById('bars');
+  scenes.forEach(function(){var i=document.createElement('i');i.appendChild(document.createElement('b'));bars.appendChild(i);});
+  var idx=0,timers=[];
+  function clear(){timers.forEach(clearTimeout);timers.forEach(clearInterval);timers=[];}
+  var steps=["Explore","Learn","Practice","Mock","Analyze","Diagnose","Master"];
+  var ring=document.getElementById('ring');
+  steps.forEach(function(s,i){var a=-Math.PI/2+i*2*Math.PI/steps.length;var n=document.createElement('div');n.className='node';n.textContent=s;n.style.left=(145+112*Math.cos(a))+'px';n.style.top=(145+112*Math.sin(a))+'px';ring.appendChild(n);});
+  var pal=document.getElementById('palette');for(var p=0;p<30;p++){pal.appendChild(document.createElement('i'));}
+  var stars=document.getElementById('stars');
+  for(var s=1;s<=5;s++){var b=document.createElement('button');b.type='button';b.setAttribute('aria-label',s+' stars');b.dataset.v=s;b.innerHTML='<svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z" fill="#E6E8EF"/></svg>';stars.appendChild(b);}
+  stars.addEventListener('click',function(e){var t=e.target.closest('button');if(!t)return;var v=+t.dataset.v;[].forEach.call(stars.children,function(c){c.querySelector('path').setAttribute('fill',(+c.dataset.v<=v)?'#475BFF':'#E6E8EF');});});
+  document.getElementById('who').addEventListener('click',function(e){var t=e.target.closest('button');if(!t)return;[].forEach.call(this.children,function(c){c.setAttribute('aria-pressed',String(c===t));});});
+
+  function enter(i){
+    clear();
+    var sc=scenes[i];
+    if(sc.querySelector('#ring')){var nodes=ring.querySelectorAll('.node');[].forEach.call(nodes,function(n){n.classList.remove('lit');});
+      [].forEach.call(nodes,function(n,k){timers.push(setTimeout(function(){n.classList.add('lit');},600+k*380));});}
+    if(sc.classList.contains('s4')){var t=3598,el=document.getElementById('timer');var cells=pal.children;[].forEach.call(cells,function(c){c.className='';});
+      var k=0;timers.push(setInterval(function(){t--;el.textContent=String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');if(k<cells.length){cells[k].className=(k%7===3)?'m':'a';k++;}},260));
+      var toast=document.getElementById('toast');toast.classList.remove('show');timers.push(setTimeout(function(){toast.classList.add('show');},3200));}
+    if(sc.classList.contains('s5')){reset5();}
+    if(sc.classList.contains('s7')){var bal=document.getElementById('bal'),v=0,target=140;bal.textContent='0';timers.push(setInterval(function(){v=Math.min(target,v+5);bal.textContent=v;},45));}
+    if(sc.querySelector('#pipe')){var sp=document.querySelectorAll('#pipe span');[].forEach.call(sp,function(x){x.classList.remove('lit');});[].forEach.call(sp,function(x,k){timers.push(setTimeout(function(){x.classList.add('lit');},700+k*450));});}
+  }
+  function show(i){
+    idx=Math.max(0,Math.min(scenes.length-1,i));
+    scenes.forEach(function(s,k){s.classList.toggle('on',k===idx);});
+    phone.classList.toggle('light',scenes[idx].classList.contains('light'));
+    [].forEach.call(bars.children,function(b,k){b.firstChild.style.width=(k<=idx)?'100%':'0';});
+    document.getElementById('skip').hidden=(idx===scenes.length-1);
+    enter(idx);
+  }
+  function next(){show(idx+1);} function prev(){show(idx-1);}
+  [].forEach.call(document.querySelectorAll('.next'),function(b){b.addEventListener('click',next);});
+  document.getElementById('tapR').addEventListener('click',next);
+  document.getElementById('tapL').addEventListener('click',prev);
+  document.getElementById('nextB').addEventListener('click',next);
+  document.getElementById('prevB').addEventListener('click',prev);
+  document.getElementById('skip').addEventListener('click',function(){show(scenes.length-1);});
+  document.getElementById('again').addEventListener('click',function(){show(0);});
+  document.addEventListener('keydown',function(e){if(e.key==='ArrowRight')next();if(e.key==='ArrowLeft')prev();});
+  var x0=null;phone.addEventListener('touchstart',function(e){x0=e.touches[0].clientX;},{passive:true});
+  phone.addEventListener('touchend',function(e){if(x0===null)return;var dx=e.changedTouches[0].clientX-x0;if(dx<-50)next();if(dx>50)prev();x0=null;});
+
+  function reset5(){[].forEach.call(document.querySelectorAll('#q5 .opt'),function(o){o.className='opt';o.disabled=false;});['c-vault','c-learn','c-coin'].forEach(function(id){document.getElementById(id).classList.remove('show');});}
+  document.getElementById('q5').addEventListener('click',function(e){var o=e.target.closest('.opt');if(!o||o.disabled)return;
+    var opts=this.querySelectorAll('.opt');[].forEach.call(opts,function(x){x.disabled=true;if(x.dataset.ok)x.classList.add('right');});
+    if(o.dataset.ok){document.getElementById('c-coin').classList.add('show');timers.push(setTimeout(function(){document.getElementById('c-learn').classList.add('show');},400));}
+    else{o.classList.add('wrong');timers.push(setTimeout(function(){document.getElementById('c-vault').classList.add('show');},300));timers.push(setTimeout(function(){document.getElementById('c-learn').classList.add('show');},800));}
+  });
+  show(0);
+})();
+</script>
