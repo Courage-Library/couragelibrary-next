@@ -362,6 +362,30 @@ refuses the copy as "an older DRAFT" and per-subject "Update" cannot run on it. 
 `exam_intake`, the copy carries the marker and the positions. Then the E2 exam screen gets "Start <next cycle> from the
 live version" (calls the existing create-draft path with the new cycle). Must land before any exam's 2027 cycle opens.
 
+## EXAM-INTAKE-1 E2 decisions (owner, 2026-12-04) — what E2 Step 1 built on
+
+- **Paper numbers (decision 2): the draft's paper carries the pattern's NAME only.** No reader depends on the syllabus
+  copy of the paper numbers: the exam page reads `exam_patterns`; the course, exam-topic and lesson-generator readers
+  use UNIT numbers; `fn_syllabus_validate` does not check paper numbers; the only reader (the full editor's Σ hint)
+  handles null. `exam_patterns` stays the single source. Gate EXAM-INTAKE-E2 S-1 fails on any number sent with a paper.
+- **Hindi (decision 4), as interpreted:** only a Hindi-LANGUAGE subject (name / slug "hindi", e.g. "General Hindi",
+  "English or Hindi") needs Hindi topic names first ("Needs Hindi names first", paste disabled). Read literally ("every
+  subject without Hindi topic names") it would block every subject today; owner to confirm.
+- **Close matches one at a time** (an alias changes the master for every exam); bulk + Undo only for "reuse all exact"
+  and "approve all new subtopics". **Edit link:** "Edit in Mock Tests › Patterns".
+- **Readers by explicit mappings (owner rule 2):** the lesson page, the exam topic page and the lesson generator's exam
+  coverage list an exam only where its published course maps the node (or the parent of a CONCEPT). A URL the old
+  ancestor / descendant rule served answers **308 → /learn/<path>**; others 404. Effect on the generator: a topic's
+  LESSON / EXAM_NOTE prompt no longer lists an exam that maps only its subtopics (the 147 CGL subtopic prompts are
+  byte-identical: B3-READER digest 7086fb36fba8 before and after). `published-topic-exams.ts` (admin / AI only) unchanged.
+- **Pattern cycle (from MOCK-SAFETY-1):** Mock Tests › Patterns now chooses the cycle of a new pattern (refused without
+  a choice when the exam has more than one cycle). The rest of MOCK-SAFETY-1 stays separate; an exam with NO cycle still
+  gets the legacy auto-created 2026 cycle.
+- **SSC GD** has no pattern yet (screen 2 says so) and an older v3 DRAFT (v1): once a pattern exists, that draft must be
+  archived before the first subject (screen 2 shows the notice).
+- **Measure:** EXAM-INTAKE-E1-LIVE took 201 s in CI against a 240 s cap — re-measure on the next live dispatch.
+  EXAM-INTAKE-E2-LIVE measured ~15 s locally (cap 240).
+
 ## FLAKY-2026-12-02: ANON-SMOKE-LOCAL [GET] + LOGO-UX1-E2E red once in live dispatch 46870163416 (SPEED-RULES-1)
 
 **Status:** logged 2026-12-02 (owner). Both are non-security gates; both failed ONCE in dispatch 46870163416 (main 4006730,
