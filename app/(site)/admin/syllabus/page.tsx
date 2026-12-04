@@ -94,6 +94,14 @@ export default async function AdminSyllabusPage({ searchParams }: { searchParams
         </button>
       </form>
 
+      {selected && ctx.role === "admin" && (
+        <p className="rounded-card border border-line bg-surface p-4 text-body-sm" data-exam-intake-entry="">
+          <b className="font-semibold">Exam by exam:</b> add {selected.title}&apos;s syllabus one subject at a time, from its pattern.{" "}
+          <Link href={`/admin/syllabus/exams/${selected.id}`} className="focus-ring rounded-badge font-semibold text-link underline underline-offset-2">
+            Open {selected.title}
+          </Link>
+        </p>
+      )}
       {!selected ? (
         <p className="text-body text-fg-secondary">No exams found.</p>
       ) : (

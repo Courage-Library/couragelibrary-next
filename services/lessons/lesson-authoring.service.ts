@@ -27,6 +27,7 @@ import { examNotePromptValues } from "@/lib/prompts/exam-note-prompt";
 import { learnHref } from "@/lib/learn/paths";
 import { mapLessonDbError } from "@/services/lessons/lesson-admin.service";
 import { PromptTemplateService } from "@/services/prompts/prompt-template.service";
+import { explicitExamUnits } from "@/services/learning/exam-membership.service";
 import type { LessonNodeOption, LessonGeneratorData, LessonTranslationData } from "@/lib/lessons/admin-types";
 
 export type AuthoringResult<T> =
@@ -103,15 +104,23 @@ function descendantsOf(tree: Map<string, TreeNode>, id: string): string[] {
   return out;
 }
 
-/** Every PUBLISHED exam syllabus that maps this node, an ancestor or a descendant (one line per exam unit). */
+/**
+ * The exams whose PUBLISHED course contains this node (one line per exam unit). EXAM-INTAKE-1 E2 (owner rule 2): explicit
+ * mappings only — the node itself, or the parent of a CONCEPT — in the cycle each exam's course reads (the same rule as
+ * fn_exam_course_outline and the public lesson pages). Before E2: the node, any ancestor or any descendant.
+ */
 async function examCoverage(c: Ctx, tree: Map<string, TreeNode>, nodeId: string): Promise<LessonExamCoverage[]> {
-  const ids = [nodeId, ...ancestorsOf(tree, nodeId), ...descendantsOf(tree, nodeId)];
-  const { data: maps } = await c.supabase.from("exam_syllabus_canonical_mappings").select("syllabus_node_id").in("canonical_node_id", ids);
-  const unitIds = [...new Set((maps || []).map((m) => m.syllabus_node_id))];
+  const self = tree.get(nodeId);
+  if (!self) return [];
+  let member: Awaited<ReturnType<typeof explicitExamUnits>> = [];
+  try {
+    member = await explicitExamUnits(c.supabase, { id: nodeId, nodeType: self.node_type, parentId: self.parent_id });
+  } catch {
+    return []; // as before E2: a failed read gives no coverage lines
+  }
+  const unitIds = [...new Set(member.map((m) => m.unitId))];
   if (!unitIds.length) return [];
-  const { data: units } = await c.supabase.from("exam_syllabus_nodes").select("id, syllabus_version_id").in("id", unitIds);
-  const versionIds = [...new Set((units || []).map((u) => u.syllabus_version_id))];
-  if (!versionIds.length) return [];
+  const versionIds = [...new Set(member.map((m) => m.versionId))];
   const { data: versions } = await c.supabase
     .from("exam_syllabus_versions")
     .select("id, exam_id, exam_cycle_id, tier, status, exam:exams(title), cycle:exam_cycles(cycle_year)")

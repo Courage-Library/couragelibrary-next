@@ -62,8 +62,9 @@ const fail = <T>(code: string, error: string, errors?: IntakeError[]): IntakeRes
 /** Database messages → admin messages (the rule text after the prefix; never ids or SQL). */
 export function mapIntakeDbError(error: { code?: string; message?: string } | null | undefined): { code: string; error: string } {
   const msg = error?.message || "";
-  for (const prefix of ["SYLLABUS_INTAKE:", "TAXONOMY_RULE:"]) {
-    if (msg.includes(prefix)) return { code: prefix === "SYLLABUS_INTAKE:" ? "INTAKE_RULE" : "TAXONOMY_RULE", error: msg.slice(msg.indexOf(prefix) + prefix.length).trim().replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, "…") };
+  // EXAM-INTAKE-1 E2: the exam-by-exam functions (154) speak "EXAM_INTAKE:"
+  for (const prefix of ["SYLLABUS_INTAKE:", "EXAM_INTAKE:", "TAXONOMY_RULE:"]) {
+    if (msg.includes(prefix)) return { code: prefix === "TAXONOMY_RULE:" ? "TAXONOMY_RULE" : "INTAKE_RULE", error: msg.slice(msg.indexOf(prefix) + prefix.length).trim().replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, "…") };
   }
   if (error?.code === "23505") return { code: "DUPLICATE", error: "A node with this name or slug already exists here." };
   return { code: "DB_ERROR", error: "The intake change could not be saved." };

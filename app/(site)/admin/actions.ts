@@ -197,8 +197,22 @@ export async function createPatternAction(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const supabase = supabaseRaw;
 
-  // Ensure exam cycle exists for category
-  let { data: cycle } = await supabase.from("exam_cycles").select("id").eq("exam_id", categoryId).limit(1).maybeSingle();
+  // EXAM-INTAKE-1 E2 (owner 2026-12-04): the admin CHOOSES the cycle of a new pattern (a pattern is per cycle + tier). The
+  // chosen cycle must belong to the exam; without a choice, an exam with several cycles is refused (never "the first one").
+  const cycleId = String(formData.get("cycleId") || "").trim();
+  let cycle: { id: string } | null = null;
+  if (cycleId) {
+    const { data: chosen, error: chosenErr } = await supabase.from("exam_cycles").select("id, exam_id").eq("id", cycleId).maybeSingle();
+    if (chosenErr) return dbFailure("createPatternAction", chosenErr);
+    if (!chosen || chosen.exam_id !== categoryId) return { error: "The cycle does not belong to this exam. Choose the cycle again." };
+    cycle = { id: chosen.id };
+  } else {
+    const { data: all, error: allErr } = await supabase.from("exam_cycles").select("id").eq("exam_id", categoryId);
+    if (allErr) return dbFailure("createPatternAction", allErr);
+    if ((all || []).length > 1) return { error: "This exam has more than one cycle. Choose the cycle for the pattern." };
+    cycle = (all || [])[0] ?? null;
+  }
+  // an exam without any cycle: unchanged legacy behaviour (MOCK-SAFETY-1, a separate backlog item)
   if (!cycle) {
     const { data: newCycle, error: cycErr } = await supabase
       .from("exam_cycles")
@@ -224,6 +238,7 @@ export async function createPatternAction(
     is_active: true,
   });
 
+  if (error?.code === "23505") return { error: `This cycle already has a pattern for "${tierName}". Edit that pattern instead.` };
   if (error) return dbFailure("createPatternAction", error);
 
   revalidatePath("/admin/mock-tests/patterns");

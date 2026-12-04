@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { ExamBrandLogo } from "@/components/exams/exam-brand-logo";
 import { ArrowRight, BookOpen } from "lucide-react";
 import { Container } from "@/components/ui/layout";
@@ -13,7 +13,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { topicPracticeHref } from "@/lib/learn/topic";
 import { examMocks } from "@/lib/exams/exam-page-server";
 import { WEIGHTAGE_LABEL } from "@/lib/learning/course-view";
-import { getExamTopic } from "@/services/learning/exam-topic.service";
+import { resolveExamTopic, type ExamTopicData } from "@/services/learning/exam-topic.service";
 import { getPublishedExamNote } from "@/services/learning/exam-note.service";
 import { redirectToTopicCanon } from "@/services/learning/topic-canon.service";
 import { examTopicHref } from "@/lib/learn/paths";
@@ -24,6 +24,8 @@ import { ExamNoteBlocks } from "@/components/learning/exam-note-blocks";
  * one-segment /exams/<exam>/<module> is the exam-knowledge module page, unchanged). UNIQUE exam-specific content only:
  * how this exam asks the topic, weightage, that exam's previous-year questions, practice + mocks, a short lesson summary
  * and a link to the master lesson — never the lesson's full text. Self-canonical; noindex when it has nothing unique yet.
+ * EXAM-INTAKE-1 E2: the exam lists the node only by explicit mappings (the course rule); a URL the old ancestor /
+ * descendant rule served but the explicit rule does not answers 308 to the master lesson page (owner decision 3).
  */
 export const dynamic = "force-dynamic";
 
@@ -35,18 +37,21 @@ interface Props {
 }
 
 // SEO-TOPIC-CANON-1: a flagged topic's page shows its exam note, or else the note of the subtopic whose lesson it serves
-async function examNoteFor(d: NonNullable<Awaited<ReturnType<typeof getExamTopic>>>) {
+async function examNoteFor(d: ExamTopicData) {
   const own = await getPublishedExamNote(d.exam.id, d.node.id, "en");
   return own ?? (d.node.lessonNodeId !== d.node.id ? getPublishedExamNote(d.exam.id, d.node.lessonNodeId, "en") : null);
 }
 
 // CA-7: a published exam note is unique exam-specific content too
-const indexable = (d: NonNullable<Awaited<ReturnType<typeof getExamTopic>>>, hasNote: boolean) => Boolean(d.lesson) || d.pyq.total > 0 || hasNote;
+const indexable = (d: ExamTopicData, hasNote: boolean) => Boolean(d.lesson) || d.pyq.total > 0 || hasNote;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug, moduleSlug, rest } = await params;
   await redirectToTopicCanon([moduleSlug, ...rest], (p) => examTopicHref(slug, p));
-  const d = await getExamTopic(slug, [moduleSlug, ...rest]);
+  const r = await resolveExamTopic(slug, [moduleSlug, ...rest]);
+  // EXAM-INTAKE-1 E2 (owner decision 3): no longer in the exam's course (explicit mappings) → 308 to the master lesson
+  if (r?.kind === "learn") permanentRedirect(r.href);
+  const d = r?.kind === "page" ? r.data : null;
   if (!d) return constructMetadata({ title: "Topic not found", noIndex: true });
   return constructMetadata({
     // LESSON-PROMPT-QUALITY-1 E: the platform writes the exam-specific title (master lessons are exam-neutral)
@@ -60,8 +65,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ExamTopicPage({ params }: Props) {
   const { slug, moduleSlug, rest } = await params;
   await redirectToTopicCanon([moduleSlug, ...rest], (p) => examTopicHref(slug, p));
-  const d = await getExamTopic(slug, [moduleSlug, ...rest]);
-  if (!d) notFound();
+  const r = await resolveExamTopic(slug, [moduleSlug, ...rest]);
+  if (r?.kind === "learn") permanentRedirect(r.href);
+  if (!r) notFound();
+  const d = r.data;
   const supabase = await createServerSupabaseClient();
   const [practiceHref, mocks, note] = await Promise.all([topicPracticeHref(supabase, d.node.topicId), examMocks(d.exam.id), examNoteFor(d)]);
   const q = d.expectedQuestions;

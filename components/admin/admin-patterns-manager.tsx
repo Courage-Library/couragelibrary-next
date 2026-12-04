@@ -11,9 +11,18 @@ import { StudioEmpty, StudioField, StudioPageHeader, StudioPanel, StudioStatStri
 import { StatusChip } from "@/components/admin/status-chip";
 import { Edit2, Power, Trash2, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 
+/** EXAM-INTAKE-1 E2: an exam cycle a new pattern can be attached to */
+export interface PatternCycleOption {
+  id: string;
+  examId: string;
+  year: number;
+  status: string | null;
+}
+
 interface Props {
   patterns: AdminPatternItem[];
   categories: AdminCategoryItem[];
+  cycles?: PatternCycleOption[];
   currentCategory?: string;
 }
 
@@ -25,7 +34,7 @@ type StatusFilter = "ALL" | "ACTIVE" | "INACTIVE";
  * in the Studio drawer, edit in the same drawer, a stat strip that filters (aria-pressed), labelled filters, rows with
  * named icon actions and v3 status chips, honest empty states, labelled pagination.
  */
-export function AdminPatternsManager({ patterns, categories, currentCategory }: Props) {
+export function AdminPatternsManager({ patterns, categories, cycles = [], currentCategory }: Props) {
   const router = useRouter();
   const [createState, createAction, isCreating] = useActionState(createPatternAction, null);
   const [editState, editAction, isEditing] = useActionState(updatePatternAction, null);
@@ -50,6 +59,9 @@ export function AdminPatternsManager({ patterns, categories, currentCategory }: 
     if (!currentCategory || currentCategory === "ALL") return null;
     return categories.find((c) => c.slug === currentCategory || c.id === currentCategory) ?? null;
   }, [categories, currentCategory]);
+  // EXAM-INTAKE-1 E2: the new pattern's exam drives its cycle choice (a pattern belongs to one cycle + tier)
+  const [newExamId, setNewExamId] = useState(activeCategoryObj ? activeCategoryObj.id : categories[0]?.id || "");
+  const newExamCycles = useMemo(() => cycles.filter((c) => c.examId === newExamId), [cycles, newExamId]);
 
   const inCategory = useMemo(
     () =>
@@ -180,7 +192,7 @@ export function AdminPatternsManager({ patterns, categories, currentCategory }: 
                   <div className="min-w-0">
                     <p className="text-[12px] font-semibold text-fg-secondary">{pattern.categoryName}</p>
                     <h2 className="text-[16px] font-bold text-fg">{pattern.name}</h2>
-                    {pattern.tierName && <p className="text-[13px] text-fg-secondary">{pattern.tierName}</p>}
+                    {(pattern.tierName || pattern.cycleYear) && <p className="text-[13px] text-fg-secondary">{[pattern.tierName, pattern.cycleYear ? `${pattern.cycleYear} cycle` : null].filter(Boolean).join(" · ")}</p>}
                     <p className="mt-2 text-[13px] text-fg">
                       {pattern.totalQuestions} questions · {pattern.totalMarks} marks · {pattern.durationMinutes} min ·{" "}
                       {pattern.negativeMarkValue > 0 ? `−${pattern.negativeMarkValue} per wrong answer` : "no negative marking"} · {pattern.sectionsCount} section{pattern.sectionsCount === 1 ? "" : "s"}
@@ -249,7 +261,7 @@ export function AdminPatternsManager({ patterns, categories, currentCategory }: 
         {createState?.error && <div className="mb-3">{feedback("error", actionErrorMessage(createState))}</div>}
         <form action={createAction} className="space-y-4">
           <StudioField label="Exam category" htmlFor="pt-new-category">
-            <select id="pt-new-category" name="categoryId" defaultValue={activeCategoryObj ? activeCategoryObj.id : categories[0]?.id || ""} className={studioControl} required>
+            <select id="pt-new-category" name="categoryId" value={newExamId} onChange={(e) => setNewExamId(e.target.value)} className={studioControl} required>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.title}
@@ -257,6 +269,26 @@ export function AdminPatternsManager({ patterns, categories, currentCategory }: 
               ))}
             </select>
           </StudioField>
+          {newExamCycles.length > 0 ? (
+            <StudioField label="Cycle" htmlFor="pt-new-cycle">
+              <select key={newExamId} id="pt-new-cycle" name="cycleId" defaultValue={newExamCycles[0].id} className={studioControl} required data-pattern-cycle="">
+                {newExamCycles.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.year}
+                    {c.status ? ` (${c.status})` : ""}
+                  </option>
+                ))}
+              </select>
+            </StudioField>
+          ) : (
+            <p className="text-[13px] text-fg-secondary" data-pattern-no-cycle="">
+              This exam has no cycle yet. Add one in{" "}
+              <Link href="/admin/exams/cycles" className="focus-ring rounded-badge font-semibold text-link underline underline-offset-2">
+                Exams › Cycles
+              </Link>{" "}
+              first.
+            </p>
+          )}
           <StudioField label="Pattern name" htmlFor="pt-new-name">
             <input id="pt-new-name" name="name" type="text" placeholder="e.g. Tier 1" className={studioControl} required />
           </StudioField>

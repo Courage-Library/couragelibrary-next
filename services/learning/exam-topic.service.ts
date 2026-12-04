@@ -12,6 +12,7 @@ import { must } from "@/lib/data/read-error";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { examTopicHref, learnHref, segmentsToHierarchyPath } from "@/lib/learn/paths";
 import { LEARN_CACHE_TAG, lessonTeaser, loadMasterData, type MasterData } from "@/services/learning/master-lesson.service";
+import { explicitExamUnits } from "@/services/learning/exam-membership.service";
 
 const TIER_ORDER = ["HIGH_YIELD", "CORE", "MODERATE", "LOW", "OPTIONAL"];
 
@@ -28,7 +29,7 @@ export interface ExamTopicData {
   breadcrumbs: { name: string; href: string | null }[];
 }
 
-async function loadExamTopicUncached(examSlug: string, hierarchyPath: string): Promise<ExamTopicData | null> {
+async function loadExamTopicUncached(examSlug: string, hierarchyPath: string): Promise<ExamTopicResult> {
   const admin = createAdminServerSupabaseClient();
   // LIVE-GREEN-1 3c: every read goes through must() — a failed read THROWS (never null → a 404 cached for 30 min);
   // null only for a genuinely missing exam / node / mapping
@@ -39,24 +40,20 @@ async function loadExamTopicUncached(examSlug: string, hierarchyPath: string): P
   const exam = must(examRes, "exam");
   if (!exam || !master) return null;
 
-  // the exam's PUBLISHED syllabus units that map this node, an ancestor (covers it) or a descendant (part of it)
-  const nodes = must(await admin.from("canonical_taxonomy_nodes").select("id, parent_id, is_active").eq("is_active", true), "taxonomy nodes");
-  const parent = new Map((nodes || []).map((n) => [n.id, n.parent_id]));
-  const ancestors: string[] = [];
-  for (let p = parent.get(master.node.id) ?? null, hop = 0; p && hop < 6; p = parent.get(p) ?? null, hop++) ancestors.push(p);
-  const descendants: string[] = [];
-  const stack = (nodes || []).filter((n) => n.parent_id === master.node.id).map((n) => n.id);
-  while (stack.length && descendants.length < 500) {
-    const x = stack.pop() as string;
-    descendants.push(x);
-    for (const n of nodes || []) if (n.parent_id === x) stack.push(n.id);
+  // EXAM-INTAKE-1 E2 (owner rule 2): the exam's PUBLISHED syllabus nodes that map THIS page's lesson node explicitly (the
+  // node itself, or the parent of a CONCEPT) — the course rule. A flagged topic serves its subtopic's lesson: the
+  // subtopic's mappings decide. Before E2: the node, any ancestor or any descendant.
+  const mn = master.node;
+  const memberNode = mn.lessonNodeId !== mn.id ? { id: mn.lessonNodeId, nodeType: "SUBTOPIC", parentId: mn.id } : { id: mn.id, nodeType: mn.nodeType, parentId: mn.parentId };
+  const member = await explicitExamUnits(admin, memberNode, exam.id);
+  if (!member.length) {
+    // owner decision 3 (2026-12-04): a URL the OLD rule served (the exam maps an ancestor or a descendant) but the explicit
+    // rule no longer does → 308 to the master lesson page; any other node stays a 404
+    return (await legacyCovers(admin, exam.id, mn.id)) ? { kind: "learn", href: learnHref(hierarchyPath) } : null;
   }
-  const maps = must(await admin.from("exam_syllabus_canonical_mappings").select("syllabus_node_id").in("canonical_node_id", [master.node.id, ...ancestors, ...descendants]), "syllabus mappings");
-  const unitIds = [...new Set((maps || []).map((m) => m.syllabus_node_id))];
-  if (!unitIds.length) return null;
-  const versions = must(await admin.from("exam_syllabus_versions").select("id, tier").eq("exam_id", exam.id).eq("status", "PUBLISHED").eq("is_active", true), "syllabus versions");
-  const vids = new Set((versions || []).map((v) => v.id));
-  if (!vids.size) return null;
+  const unitIds = [...new Set(member.map((m) => m.unitId))];
+  const versions = [...new Map(member.map((m) => [m.versionId, { id: m.versionId, tier: m.tier }])).values()];
+  const vids = new Set(versions.map((v) => v.id));
   const syl = must(
     await admin
       .from("exam_syllabus_nodes")
@@ -64,7 +61,7 @@ async function loadExamTopicUncached(examSlug: string, hierarchyPath: string): P
       .in("syllabus_version_id", [...vids]),
     "syllabus nodes",
   );
-  const byId = new Map((syl || []).map((n) => [n.id, n]));
+  const byId = new Map((syl || []).map((x) => [x.id, x]));
   const units = unitIds.map((id) => byId.get(id)).filter((u): u is NonNullable<typeof u> => Boolean(u));
   if (!units.length) return null;
 
@@ -104,7 +101,7 @@ async function loadExamTopicUncached(examSlug: string, hierarchyPath: string): P
 
   const v = master.lesson?.en ?? null;
   const t = v ? lessonTeaser(v) : null;
-  return {
+  const data: ExamTopicData = {
     exam: { id: exam.id, slug: exam.slug, title: exam.title },
     node: master.node,
     path: examTopicHref(exam.slug, hierarchyPath),
@@ -115,10 +112,50 @@ async function loadExamTopicUncached(examSlug: string, hierarchyPath: string): P
     lesson: t ? { title: t.title, summary: t.intro, outline: t.outline.slice(0, 8), href: learnHref(hierarchyPath) } : null,
     breadcrumbs: [{ name: exam.title, href: `/exams/${exam.slug}` }, ...master.breadcrumbs.map((b) => ({ name: b.name, href: null })).slice(0, -1), { name: master.node.name, href: null }],
   };
+  return { kind: "page", data };
 }
 
-export async function getExamTopic(examSlug: string, segments: string[]): Promise<ExamTopicData | null> {
+/**
+ * page = the exam-topic page; learn = the exam no longer covers the node under the explicit rule but did under the old
+ * ancestor / descendant rule (the route answers 308 to the master lesson); null = 404.
+ */
+export type ExamTopicResult = { kind: "page"; data: ExamTopicData } | { kind: "learn"; href: string } | null;
+
+export async function resolveExamTopic(examSlug: string, segments: string[]): Promise<ExamTopicResult> {
   const path = segmentsToHierarchyPath(segments);
   if (!path || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(examSlug)) return null;
-  return unstable_cache(() => loadExamTopicUncached(examSlug, path), ["exam-topic", "v3" /* SEO-TOPIC-CANON-1: lesson at topic */, examSlug, path], { tags: [LEARN_CACHE_TAG], revalidate: 1800 })();
+  return unstable_cache(() => loadExamTopicUncached(examSlug, path), ["exam-topic", "v4" /* EXAM-INTAKE-1 E2: explicit mappings + 308 */, examSlug, path], { tags: [LEARN_CACHE_TAG], revalidate: 1800 })();
+}
+
+/** The exam-topic page data, or null (no page: 404 or a redirect — use resolveExamTopic for the difference). */
+export async function getExamTopic(examSlug: string, segments: string[]): Promise<ExamTopicData | null> {
+  const r = await resolveExamTopic(examSlug, segments);
+  return r && r.kind === "page" ? r.data : null;
+}
+
+/**
+ * The OLD (pre-E2) rule, kept ONLY to tell "no longer matching" (308) from "never related" (404): the exam's PUBLISHED
+ * syllabus maps this node, an ancestor or a descendant.
+ */
+async function legacyCovers(admin: ReturnType<typeof createAdminServerSupabaseClient>, examId: string, nodeId: string): Promise<boolean> {
+  const nodes = must(await admin.from("canonical_taxonomy_nodes").select("id, parent_id, is_active").eq("is_active", true), "taxonomy nodes");
+  const parent = new Map((nodes || []).map((x) => [x.id, x.parent_id]));
+  const related: string[] = [nodeId];
+  for (let p = parent.get(nodeId) ?? null, hop = 0; p && hop < 6; p = parent.get(p) ?? null, hop++) related.push(p);
+  const stack = (nodes || []).filter((x) => x.parent_id === nodeId).map((x) => x.id);
+  let seen = 0;
+  while (stack.length && seen < 500) {
+    const x = stack.pop() as string;
+    related.push(x);
+    seen++;
+    for (const c of nodes || []) if (c.parent_id === x) stack.push(c.id);
+  }
+  const maps = must(await admin.from("exam_syllabus_canonical_mappings").select("syllabus_node_id").in("canonical_node_id", related), "syllabus mappings");
+  const unitIds = [...new Set((maps || []).map((m) => m.syllabus_node_id))];
+  if (!unitIds.length) return false;
+  const versions = must(await admin.from("exam_syllabus_versions").select("id").eq("exam_id", examId).eq("status", "PUBLISHED").eq("is_active", true), "syllabus versions");
+  const vids = (versions || []).map((v) => v.id);
+  if (!vids.length) return false;
+  const hit = must(await admin.from("exam_syllabus_nodes").select("id").in("id", unitIds).in("syllabus_version_id", vids).limit(1), "syllabus units");
+  return (hit || []).length > 0;
 }

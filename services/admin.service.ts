@@ -37,6 +37,8 @@ export interface AdminPatternItem {
   id: string;
   name: string;
   tierName: string | null;
+  /** EXAM-INTAKE-1 E2: the cycle the pattern belongs to (a pattern is per cycle + tier) */
+  cycleYear: number | null;
   durationMinutes: number;
   totalQuestions: number;
   totalMarks: number;
@@ -411,6 +413,7 @@ export class AdminService {
         id: p.id,
         name: p.name,
         tierName: p.tier_name,
+        cycleYear: p.exam_cycles?.cycle_year ?? null,
         durationMinutes: p.duration_minutes || 60,
         totalQuestions: p.total_questions || 0,
         totalMarks: p.total_marks || 0,

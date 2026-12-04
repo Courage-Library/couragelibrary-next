@@ -19,6 +19,7 @@ import { examTopicHref, learnHref, segmentsToHierarchyPath } from "@/lib/learn/p
 import { buildTopicCanon } from "@/lib/learn/topic-canon";
 import { readingMinutes, requiredReadingSeconds } from "@/lib/lessons/reading-time";
 import { resolveLessonLinks } from "@/services/learning/learning-resolver.service";
+import { explicitExamUnits } from "@/services/learning/exam-membership.service";
 
 export const LEARN_CACHE_TAG = "learn";
 const LESSON_LEVELS = ["TOPIC", "SUBTOPIC", "CONCEPT"];
@@ -40,6 +41,8 @@ export interface MasterData {
     subjectName: string | null;
     /** SEO-TOPIC-CANON-1: the node whose lesson this page serves (a flagged topic serves its subtopic's; else = id) */
     lessonNodeId: string;
+    /** EXAM-INTAKE-1 E2: the node's parent (a CONCEPT belongs to an exam through its mapped parent) */
+    parentId: string | null;
   };
   breadcrumbs: { name: string; href: string | null }[];
   /** isTestContent: a QA fixture (CA-7 SEO-HYGIENE-1) — served, never indexed */
@@ -116,26 +119,18 @@ async function loadMasterDataUncached(hierarchyPath: string): Promise<MasterData
     if (en) lesson = { documentId: own.document_id, position: own.chapter_position, publishedAt: own.published_at, en, hi, isTestContent: doc?.is_test_content !== false };
   }
 
-  // exams whose PUBLISHED syllabus covers this node (mapped here, at an ancestor or at a descendant)
-  const related = [node.id, ...ancestors.map((a) => a.id), ...(kids.data || []).map((k) => k.id)];
-  const maps = must(await admin.from("exam_syllabus_canonical_mappings").select("syllabus_node_id").in("canonical_node_id", related), "syllabus mappings");
-  const unitIds = [...new Set((maps || []).map((m) => m.syllabus_node_id))];
+  // EXAM-INTAKE-1 E2 (owner rule 2): the exams whose course contains THIS page's lesson node — explicit mappings only
+  // (the node itself, or the parent of a CONCEPT), the same rule as fn_exam_course_outline. A flagged topic serves its
+  // subtopic's lesson, so the subtopic's mappings decide. Before E2: the node, any ancestor or any child.
+  const memberNode = servedSub
+    ? { id: servedSub.id, nodeType: servedSub.node_type, parentId: node.id }
+    : { id: node.id, nodeType: node.node_type, parentId: node.parent_id };
+  const memberUnits = await explicitExamUnits(admin, memberNode);
   let exams: MasterData["exams"] = [];
-  if (unitIds.length) {
-    const units = must(await admin.from("exam_syllabus_nodes").select("syllabus_version_id").in("id", unitIds), "syllabus units");
-    const vids = [...new Set((units || []).map((u) => u.syllabus_version_id))];
-    const vs = must(
-      vids.length
-        ? await admin.from("exam_syllabus_versions").select("exam:exams(slug, title, is_active)").in("id", vids).eq("status", "PUBLISHED").eq("is_active", true)
-        : { data: [] as { exam: { slug: string; title: string; is_active: boolean } | null }[], error: null },
-      "syllabus versions",
-    );
-    const seen = new Map<string, { slug: string; title: string; href: string }>();
-    for (const v of vs || []) {
-      const e = Array.isArray(v.exam) ? v.exam[0] : v.exam;
-      if (e && e.is_active && !seen.has(e.slug)) seen.set(e.slug, { slug: e.slug, title: e.title, href: examTopicHref(e.slug, hierarchyPath) });
-    }
-    exams = [...seen.values()].sort((a, b) => a.title.localeCompare(b.title));
+  const memberExamIds = [...new Set(memberUnits.map((u) => u.examId))];
+  if (memberExamIds.length) {
+    const rows = must(await admin.from("exams").select("slug, title, is_active").in("id", memberExamIds).eq("is_active", true), "exams");
+    exams = (rows || []).map((e) => ({ slug: e.slug, title: e.title, href: examTopicHref(e.slug, hierarchyPath) })).sort((a, b) => a.title.localeCompare(b.title));
   }
 
   const topic = node.node_type === "TOPIC" ? node : ancestors.find((a) => a.node_type === "TOPIC") || null;
@@ -157,7 +152,7 @@ async function loadMasterDataUncached(hierarchyPath: string): Promise<MasterData
   }
   const subject = ancestors.find((a) => a.node_type === "SUBJECT") || null;
   return {
-    node: { id: node.id, name: node.name, nodeType: node.node_type, hierarchyPath, topicId: topic?.id ?? null, topicName: topic?.name ?? null, subjectName: subject?.name ?? null, lessonNodeId: servedSub?.id ?? node.id },
+    node: { id: node.id, name: node.name, nodeType: node.node_type, hierarchyPath, topicId: topic?.id ?? null, topicName: topic?.name ?? null, subjectName: subject?.name ?? null, lessonNodeId: servedSub?.id ?? node.id, parentId: node.parent_id },
     breadcrumbs: [
       ...ancestors.map((a) => ({ name: a.name, href: a.node_type !== "SUBJECT" && lessons.has(a.id) ? learnHref(a.hierarchy_path) : null })),
       { name: node.name, href: learnHref(hierarchyPath) },
@@ -171,7 +166,7 @@ async function loadMasterDataUncached(hierarchyPath: string): Promise<MasterData
 
 /** Cached per node path; every lesson publish revalidates the "learn" tag (app/admin/lessons/actions.ts). */
 export const loadMasterData = (hierarchyPath: string) =>
-  unstable_cache(() => loadMasterDataUncached(hierarchyPath), ["learn-master", "v4" /* SEO-TOPIC-CANON-1: lesson at topic */, hierarchyPath], { tags: [LEARN_CACHE_TAG], revalidate: 1800 })();
+  unstable_cache(() => loadMasterDataUncached(hierarchyPath), ["learn-master", "v5" /* EXAM-INTAKE-1 E2: exams by explicit mappings */, hierarchyPath], { tags: [LEARN_CACHE_TAG], revalidate: 1800 })();
 
 export interface MasterLessonPage {
   data: MasterData;
