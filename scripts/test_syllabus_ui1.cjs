@@ -14,7 +14,7 @@
  *        Save details / Save topics secondary; Delete a quiet danger action with a confirm; warnings grouped + filterable
  *        with "Go to unit", lesson editor, question bank, coverage links; NEGATIVE CONTROL: the primary-count check fails
  *        on a copy with a second primary
- *   V-01 versions: JSON import (contract v1) behind "Advanced" + pointer to Syllabus intake; the cycle note names the live
+ *   V-01 versions: JSON import (contract v1) behind "Advanced" + the "Syllabus import is being rebuilt" note (no intake link); the cycle note names the live
  *        version's cycle; publishers by display name (no e-mail); tier shown
  *   C-01 content source: setContentSource is admin-only, TOPIC-only, audited, keeps other metadata keys
  *   S-01 shell: the admin shell and #admin-content are containing blocks (relative), h-dvh, one scroller; the intake guide
@@ -134,7 +134,7 @@ test('E-01 editor: one primary (Publish, header); secondary saves; quiet danger 
 
 test('V-01 versions: Advanced JSON import + intake pointer, clear cycle note, display names (no e-mail), tier', () => {
   const v = read('components/admin/syllabus/version-list.tsx');
-  assert(/<details[^>]*data-advanced-import="">\s*<summary[^>]*>Advanced: import a syllabus JSON \(contract v1\)<\/summary>/.test(v) && /href="\/admin\/syllabus\/intake"/.test(v), 'advanced import + pointer');
+  assert(/<details[^>]*data-advanced-import="">\s*<summary[^>]*>Advanced: import a syllabus JSON \(contract v1\)<\/summary>/.test(v) && /data-intake-rebuilt=""/.test(v) && /\{INTAKE_REBUILT_TEXT\}/.test(v) && !/href="\/admin\/syllabus\/intake"/.test(v) && !/the main path/.test(v), 'advanced import + the "being rebuilt" note (EXAM-INTAKE-1 Step 0: no intake link)');
   assert(/data-cycle-note=""/.test(v) && /is published for/.test(v) && !/No published version for this cycle yet/.test(v), 'cycle note');
   assert(/by \{pub\.name\}/.test(v) && !/pub\.email/.test(v) && /\{v\.tier \?\? "all tiers"\}/.test(v), 'display name + tier');
   const p = read('app/(site)/admin/syllabus/page.tsx');
