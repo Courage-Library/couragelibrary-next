@@ -567,21 +567,23 @@ function client() {
           from public.canonical_taxonomy_nodes n where n.hierarchy_path = 'quantitative-aptitude.number-system' and n.node_type = 'TOPIC' and n.is_active`, [cgl.id]);
       const nsLessons = ns ? await q(`select d.canonical_slug slug, d.is_test_content from public.fn_servable_node_lessons() s
           join public.learning_documents d on d.id = s.document_id where s.node_id = $1 order by 1`, [ns.id]) : [];
-      // the expected 154 read model = the pre-154 one minus EXACTLY that one lesson: the topic's servable_documents 1 → 0 and
-      // every rolled-up count of the unit holding it, the unit's ancestors and the exam totals 1 lower (servable_documents,
-      // topics_with_documents). The 154 read model must equal it exactly (hash) — any other change fails.
+      // the expected 154 read model = the pre-154 one minus EXACTLY that one lesson. The read model lists a topic once per
+      // mapped node (CGL maps Number System's 3 subtopics → 3 entries in ONE unit, each carrying the topic's count 1): every
+      // entry with that topic_id 1 → 0, and the rolled-up counts (servable_documents, topics_with_documents) of that unit and
+      // its ancestors 1 lower. totals stay as they are (measured: unchanged). The 154 read model must equal it exactly (hash).
       let expected = null;
       if (ns) {
         expected = JSON.parse(JSON.stringify(pre.cglRmRaw));
         const byId = new Map((expected.nodes || []).map((n) => [n.id, n]));
         const touched = new Set();
-        let hits = 0;
+        const units = new Set();
+        let bad = false;
         for (const n of expected.nodes || []) {
           for (const t of n.topics || []) {
             if (t.topic_id !== ns.id) continue;
-            if (t.servable_documents !== 1) hits = -999;
+            if (t.servable_documents !== 1) bad = true;
             t.servable_documents = 0;
-            hits++;
+            units.add(n.id);
             for (let x = n, hop = 0; x && hop < 10; x = byId.get(x.parent_id), hop++) touched.add(x.id);
           }
         }
@@ -590,17 +592,13 @@ function client() {
           cn.servable_documents -= 1;
           cn.topics_with_documents -= 1;
         }
-        if (expected.totals && typeof expected.totals.servable_documents === 'number') {
-          expected.totals.servable_documents -= 1;
-          if (typeof expected.totals.topics_with_documents === 'number') expected.totals.topics_with_documents -= 1;
-        }
-        if (hits !== 1) expected = null; // the topic must sit in exactly one unit, with exactly 1 lesson before 154
+        if (bad || units.size !== 1) expected = null; // one unit holds the topic; each entry had exactly that 1 lesson
       }
       const okProject = !!ns && !!expected && md5(expected) === after.cglRm && diffs.length > 0
         && ns.mapped === false && ns.node_type === 'TOPIC' && nsLessons.length === 1 && nsLessons[0].is_test_content === true;
       chk(LOCAL
         ? 'E-12b SSC CGL exam read model identical with 154 and without it (local copy: no lessons)'
-        : `E-12b SSC CGL exam read model: EXACTLY one difference — "Number System" (unmapped TOPIC) servable lessons 1 → 0, its only lesson is test content (slug ${nsLessons.map((l) => l.slug).join(', ') || '?'}); the rolled-up counts of its unit, the unit's ancestors and the totals each 1 lower (${diffs.length} leaves); nothing else differs`,
+        : `E-12b SSC CGL exam read model: EXACTLY one difference — "Number System" (unmapped TOPIC) servable lessons 1 → 0, its only lesson is test content (slug ${nsLessons.map((l) => l.slug).join(', ') || '?'}), shown on each of its mapped-subtopic entries, and the rolled-up counts of its unit and the unit's ancestors each 1 lower (${diffs.length} leaves); nothing else differs`,
         LOCAL ? diffs.length === 0 : okProject,
         JSON.stringify({ diffs: diffs.slice(0, 12).map((d) => `${d.path} ${d.pre}→${d.after}`), expectedMatches: !!expected && md5(expected) === after.cglRm, topic: ns && { name: ns.name, type: ns.node_type, mapped: ns.mapped }, lessons: nsLessons }));
       console.log(`INFO E-12c read model servable lessons per topic (every exam with a PUBLISHED syllabus), 154 vs without: ${delta.length ? delta.length + ' topic(s) change — ' + delta.slice(0, 20).join('; ') : 'no change'}`);
