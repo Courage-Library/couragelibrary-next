@@ -196,8 +196,12 @@ exam (SSC GD) has mocks, a GD mock can draw CGL-only questions.
 
 ## EXAM-INTAKE-1: the syllabus is added exam by exam, one paste per subject (owner option (A), 2026-12-04)
 
-**Status:** E1 (migration 154 + gates, no UI) built 2026-12-04 on branch exam-intake-e1; local Postgres cycle, negative
-controls and rollback chain done; **apply waits for the owner**. Phases: E1 → E2 (screens 2–4 per mockup v2) → E3 (nav
+**Status:** **E1 CLOSED 2026-12-04.** Migration 154 applied (backup pre-154-apply-2026-12-04T03-27-11-resilient, verified
+100%; ledger row), the 14 post-apply gates green locally, types regenerated (b26f87c), pushed to main, deploy + post-promotion
+smoke green, live dispatch 47262048674 fully green (EXAM-INTAKE-E1-LIVE 32/32, CA6-SEO-LIVE 8/8, B3-READER 147/147, SEC1C
+29/29, LOGO-UX1-E2E pass). Outlines 147 / 512 unchanged; SSC CGL course unchanged (anonymous: 200, "16 lessons ready · 9 of
+59 topics have lessons"). Note: EXAM-INTAKE-E1-LIVE took 201 s in CI against its 240 s cap (30 s locally) — re-measure on
+the next nightly before deciding on its cap (never raise to hide a slow gate). Next: E2 Step 0 report. Phases: E1 → E2 (screens 2–4 per mockup v2) → E3 (nav
 cleanup) → E4 (SSC GD: its old LEGACY_MIGRATION draft is archived with fn_syllabus_archive_version, audited, when GD starts
 in the new flow — never published).
 
