@@ -344,12 +344,23 @@ shows only "1 fail line, unnamed"), and whether a failed run leaves fixture rows
 - 46870163416: 7 PASS, 0 WARN = L-9a, L-1a, L-9b, L-2, L-3 + the 2 CLEANUP steps → it threw in the Add-body phase (L-1b),
   before the body logo step.
 - Two different places, so no single broken step: most likely a Playwright wait timing out under CI load (several waits
-  in those phases use the 30 s default). The exact message is in the run's `.catch` line; only 47199901273 still has its
-  log artifact (gate-logs-live-gates-pages-1), not downloaded (needs the owner's OK).
+  in those phases use the 30 s default). The exact message is not recoverable: the only remaining artifact
+  (gate-logs-live-gates-pages-1 belongs to run 46870163416, not 47199901273 as first noted) was downloaded with the
+  owner's OK and holds only LANDING1 screenshots, no LOGO-UX1 log; the job log prints only "failing [unnamed]".
 - Leftovers (project DB, read-only): 0 `qa-logo-fixture-%` bodies, no override on qa-syllabus-test, 0 org-logos objects
   for a missing body or exam, 0 objects under the QA exam folder. Nothing to clean.
-- Proposed fix (owner decides): name the thrown phase in the fail line (track the current step, print
-  `FAIL  L-10 (threw) — <message>`) so the next red is named; then give the waits in L-1b / L-10 explicit timeouts.
+- **Fix approved (owner 2026-12-04), as its OWN small change, not in E2:** name the thrown phase in the fail line (track
+  the current step, print `FAIL  L-10 (threw) — <message>`) so the next red is named; give the waits in L-1b / L-10
+  explicit timeouts.
+
+## NEXT-CYCLE-1: "Start next cycle from the live version" for exam-by-exam syllabi (before the 2027 cycle)
+
+**Status:** logged 2026-12-04 (owner, E2 Step 0 decision 1: NOT in E2). Needs migration 155: `fn_syllabus_create_draft`
+copies a version's nodes and mappings but (a) not `exam_syllabus_canonical_mappings.position` (the exam's own order is
+lost) and (b) sets metadata `{copied_from_version_id}` without the `exam_intake` marker, so `fn_syllabus_exam_draft_open`
+refuses the copy as "an older DRAFT" and per-subject "Update" cannot run on it. Fix: when the source version carries
+`exam_intake`, the copy carries the marker and the positions. Then the E2 exam screen gets "Start <next cycle> from the
+live version" (calls the existing create-draft path with the new cycle). Must land before any exam's 2027 cycle opens.
 
 ## FLAKY-2026-12-02: ANON-SMOKE-LOCAL [GET] + LOGO-UX1-E2E red once in live dispatch 46870163416 (SPEED-RULES-1)
 
