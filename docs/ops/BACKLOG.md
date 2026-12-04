@@ -194,6 +194,29 @@ exam (SSC GD) has mocks, a GD mock can draw CGL-only questions.
   no extra table), or explicit `exam_question_mappings` rows? Then filter mock auto-fill by it; gate that a GD mock never
   draws a question outside GD's mapped nodes.
 
+## EXAM-INTAKE-1: the syllabus is added exam by exam, one paste per subject (owner option (A), 2026-12-04)
+
+**Status:** E1 (migration 154 + gates, no UI) built 2026-12-04 on branch exam-intake-e1; local Postgres cycle, negative
+controls and rollback chain done; **apply waits for the owner**. Phases: E1 → E2 (screens 2–4 per mockup v2) → E3 (nav
+cleanup) → E4 (SSC GD: its old LEGACY_MIGRATION draft is archived with fn_syllabus_archive_version, audited, when GD starts
+in the new flow — never published).
+
+**Owner decisions in E1:** outline source `EXAM_INTAKE`; an exam shows ONLY its explicitly mapped nodes (+ their CONCEPT
+children) — a TOPIC mapping no longer pulls in its subtopics; topics without subtopics are not blocked (the unit maps the
+topic itself). SSC CGL maps 147 SUBTOPIC / 0 TOPIC, so its course is unchanged (gate E-12a).
+
+**Found while building E1 (fixed in 154):** anon reads `exam_syllabus_canonical_mappings` through a column list; the new
+`position` column needs `GRANT SELECT (position) TO anon`, or the public course outline fails for signed-out visitors
+(42501). Gate E-1g + negative control V4.
+
+**E2 items (TS readers that still match exams by ancestor / descendant, not explicit mappings):**
+- `services/learning/exam-topic.service.ts` (the exam's units that map the node, an ancestor OR a descendant);
+- `services/learning/master-lesson.service.ts` ("exams whose PUBLISHED syllabus covers this node … at an ancestor or a
+  descendant");
+- check `lib/syllabus/published-topic-exams.ts` (by topic_id) and `services/learning/coverage.service.ts` against the
+  explicit-only rule. Under the rule a lesson page may list an exam whose course does not show that lesson.
+- the course outline orders by the exam (paper, section, unit, position) only where positions exist (EXAM_INTAKE imports).
+
 ## SYLLABUS-NAV-START-INTAKE: the admin "Start intake" menu item still points to the closed v3 intake
 
 **Status:** logged 2026-12-03 (owner, after SYLLABUS-V3-CLOSE b307e4e). **Interim done 2026-12-03 (EXAM-INTAKE-1 Step 0, owner):** the action reads "Syllabus import (being rebuilt)" and the closed notice says "Syllabus import is being rebuilt — exam by exam, one subject at a time", with no link to Master & exam maps or file types. The final entry point comes with EXAM-INTAKE-1.

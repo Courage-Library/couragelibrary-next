@@ -293,8 +293,12 @@ function client() {
         else cls[f.proname] = 'NO_OUTLINES';
       }
       const want = { fn_syllabus__repointed_draft: 'COPY_STRIPS', fn_syllabus_create_draft: 'COPY_STRIPS', fn_syllabus_intake_import: 'V3_IMPORT_REFUSED_BY_TRIGGER', fn_syllabus_map_import: 'NO_OUTLINES' };
-      chk('S-6 prosrc scan: every function that writes exam_syllabus_nodes.metadata is one of the 4 reviewed writers (copies strip outlines; the v3 import is refused by the trigger; the map import writes none)',
-        JSON.stringify(Object.keys(cls).sort().reduce((o, k) => ((o[k] = cls[k]), o), {})) === JSON.stringify(want), JSON.stringify(cls));
+      // EXAM-INTAKE-1 E1 (154): the exam draft (papers) and the subject import write unit metadata without outlines (outlines go
+      // to the master through fn_taxonomy_outline_set) — reviewed 2026-12-04
+      const [{ e154 }] = await q(`select to_regprocedure('public.fn_syllabus_exam_intake_import(uuid,uuid,text)') is not null e154`);
+      if (e154) Object.assign(want, { fn_syllabus_exam_draft_open: 'NO_OUTLINES', fn_syllabus_exam_intake_import: 'NO_OUTLINES' });
+      chk(`S-6 prosrc scan: every function that writes exam_syllabus_nodes.metadata is one of the ${Object.keys(want).length} reviewed writers (copies strip outlines; the v3 import is refused by the trigger; the map import${e154 ? ', the exam draft and the subject import (154)' : ''} write none)`,
+        JSON.stringify(Object.keys(cls).sort().reduce((o, k) => ((o[k] = cls[k]), o), {})) === JSON.stringify(Object.keys(want).sort().reduce((o, k) => ((o[k] = want[k]), o), {})), JSON.stringify(cls));
     });
 
     // ------------------------------------------------------------------ S-7 master = legacy reader

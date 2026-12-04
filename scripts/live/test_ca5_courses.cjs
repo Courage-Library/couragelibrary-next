@@ -166,16 +166,20 @@ const EXISTING_HASH = `select
       chk('B-1 master chapter + position (anon): all 4 lessons in the QA topic chapter, in master pre-order — topic 1, Sub B (order 0) 2, Sub A (order 1) 3, its concept 4',
         pos.topic === 1 && pos.subB === 2 && pos.subA === 3 && pos.conA === 4 && rows.every((r) => r.topic_id === T), JSON.stringify({ pos, rows: rows.length }));
       const after = await countFor();
-      chk(`B-2 read model: the topic's servable documents include the newly published node lessons (+${created})`,
-        before === 0 && created === 4 && after === before + created, JSON.stringify({ before, after, created }));
+      // EXAM-INTAKE-1 (154, owner 2026-12-04): an exam shows ONLY its explicitly mapped nodes (+ their CONCEPT children). This
+      // fixture maps the TOPIC only, so after 154 the course and the read model hold the topic's own lesson, not its subtopics
+      const [{ explicitOnly }] = await q(`select to_regprocedure('public.fn_taxonomy_node_used_by(uuid)') is not null "explicitOnly"`);
+      const inCourse = explicitOnly ? 1 : created;
+      chk(`B-2 read model: the topic's servable documents include the newly published node lessons it maps (+${inCourse}${explicitOnly ? ': 154 explicit-only, the topic lesson only' : ''})`,
+        before === 0 && created === 4 && after === before + inCourse, JSON.stringify({ before, after, created, explicitOnly }));
       {
         const o = (await as('anon', ANON, `select public.fn_exam_course_outline($1, $2, 'en') r`, [ex.exam_id, ex.exam_cycle_id])).rows[0].r;
         const s = (await svc(`select public.fn_exam_course_outline($1, $2, 'en') r`, [ex.exam_id, ex.exam_cycle_id])).rows[0].r;
         const hi = (await as('anon', ANON, `select public.fn_exam_course_outline($1, $2, 'hi') r`, [ex.exam_id, ex.exam_cycle_id])).rows[0].r;
         const ch = o.chapters.find((x) => x.topic_id === T);
         const order = ch ? ch.lessons.map((l) => l.position).join(',') : '';
-        chk('B-3 course outline: generated (published syllabus ∩ servable lessons) — the smoke chapter lists exactly its 4 lessons in master order; anon = service; Hindi marks them not available in Hindi yet; never a draft',
-          o.state === 'AVAILABLE' && o.chapters.length === 1 && ch && order === '1,2,3,4' && JSON.stringify(o) === JSON.stringify(s) && hi.totals.lessons_in_language < hi.totals.lessons
+        chk(`B-3 course outline: generated (published syllabus ∩ servable lessons) — the smoke chapter lists exactly ${explicitOnly ? 'the topic\'s own lesson (154: a topic mapping no longer pulls in its subtopics)' : 'its 4 lessons in master order'}; anon = service; Hindi marks them not available in Hindi yet; never a draft`,
+          o.state === 'AVAILABLE' && o.chapters.length === 1 && ch && order === (explicitOnly ? '1' : '1,2,3,4') && JSON.stringify(o) === JSON.stringify(s) && hi.totals.lessons_in_language < hi.totals.lessons
           && ch.lessons.every((l) => Object.values(docs).includes(l.document_id) || !l.document_id.startsWith('x')),
           JSON.stringify({ state: o.state, order, totals: o.totals, hi: hi.totals }));
       }
