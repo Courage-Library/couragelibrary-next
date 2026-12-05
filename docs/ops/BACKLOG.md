@@ -210,7 +210,7 @@ REVIEWED entries leave scripts/test_row_limit_fix.cjs.
 
 ## ADMIN-DRAFT-EXAMS — DONE 2026-12-05: draft exams in the admin setup pickers (pattern before go-live)
 
-**Status:** built 2026-12-05 (owner: blocker in the GD steps — Mock Tests › Patterns › New pattern listed only SSC CGL).
+**Status:** CLOSED by the owner 2026-12-05 (be4edba). Built 2026-12-05 (owner: blocker in the GD steps — Mock Tests › Patterns › New pattern listed only SSC CGL).
 **Cause:** the setup pages read `exams` with the signed-in client; the public policy shows active exams only, so draft
 exams (SSC GD and 17 others) were missing, and a draft exam's patterns / sections / cycles showed "General Exam".
 **Fix (code only):** Mock Tests › Patterns, Mock Tests › Sections and Exams › Cycles list every exam, drafts marked
@@ -219,9 +219,27 @@ exams (SSC GD and 17 others) were missing, and a draft exam's patterns / section
 draft). Exams have no separate archived state ("Archive" on the exams page = draft). Mock Tests (mock creation) and the
 question import are unchanged (no draft exams there). Public reads keep `is_active = true`. Gate ADMIN-DRAFT-EXAMS
 (scripts/test_admin_draft_exams.cjs) with 7 negative controls. The syllabus exam screen already listed drafts.
-**Seen, not changed:** the patterns list has ACTIVE / INACTIVE filters, but the signed-in read still hides inactive
-patterns (public policy `is_active = true`), so a deactivated pattern disappears from the list instead of showing as
-INACTIVE. Separate fix if wanted.
+**Seen, not changed:** a deactivated pattern disappears from the patterns list → PATTERN-INACTIVE-LIST. Archived vs
+draft → EXAM-ARCHIVED-STATUS.
+
+## EXAM-ARCHIVED-STATUS: an archived exam is a separate state from a draft (not now)
+
+**Status:** logged 2026-12-05 (owner, closing ADMIN-DRAFT-EXAMS). Not now.
+
+**What:** exams have only `is_active`; "Archive" on the exams page (`archiveExamAction`) sets an exam back to draft, so
+an archived exam appears in the admin setup pickers marked "(Draft)". **Done when:** exams carry a status (e.g. DRAFT /
+ACTIVE / ARCHIVED, a migration), the Archive action sets ARCHIVED, the setup pickers list active + draft but not
+archived, public reads stay active-only; gate ADMIN-DRAFT-EXAMS extended (archived exam absent) with negative controls.
+
+## PATTERN-INACTIVE-LIST: a deactivated pattern disappears from Mock Tests › Patterns (fix later)
+
+**Status:** logged 2026-12-05 (owner). Fix later.
+
+**What:** the patterns list has ACTIVE / INACTIVE filters and an Activate toggle, but `getAdminPatterns` reads with the
+signed-in client and the public policy on `exam_patterns` is `is_active = true`, so an inactive pattern is never
+returned: deactivating a pattern removes it from the list and it cannot be re-activated there. **Done when:** the admin
+list reads every pattern (service role, admin page only, after the guard), INACTIVE shows the deactivated ones, mock
+creation still offers active patterns only; gated with a negative control.
 
 ## SECTION-CHOICE-GROUP: either-or sections in a pattern (SSC GD English OR Hindi) — before GD mocks
 
