@@ -126,7 +126,8 @@ function rules(H, src, all) {
 
   // D-5
   const users = all.filter(([f, t]) => f !== F.helper && /admin-exam-options|includeDrafts|adminExamsById/.test(t)).map(([f]) => f);
-  const outside = users.filter((f) => !(f.startsWith('app/(site)/admin/') || f === F.service || f === F.patternsUi || f === F.schedulesUi));
+  // PATTERN-INTAKE-1 P2: the "Pattern from AI" service (guarded admin + staff; gate PATTERN-INTAKE-P2 G-3 / G-7) is admin code too
+  const outside = users.filter((f) => !(f.startsWith('app/(site)/admin/') || f === F.service || f === F.patternsUi || f === F.schedulesUi || f === 'services/patterns/pattern-intake.service.ts'));
   rule('D-5a only admin pages / admin.service / the admin forms use the draft-exam helper', outside.length === 0, outside.join(', '));
   const pub = [
     ['sitemap', /\.from\("exams"\)\s*\n\s*\.select\("id, slug, updated_at, category_id"\)\s*\n\s*\.eq\("is_active", true\)/],
