@@ -277,6 +277,38 @@ candidate read without `.range()` / `.limit()` over a table that can pass 1,000 
 **Done when:** a list of each such read (file:line, table, today's row count, risk) and, per read, paging or a stated
 bound; a gate that fails on a new unpaged read of a listed table.
 
+**Step 0 findings 2026-12-05 (read-only: code sweep + exact row counts in one READ ONLY transaction; nothing changed):**
+- Runtime code (app / lib / services / components) has ~1,500 `.from()` / `.rpc()` sites; **528 list reads carry no
+  `.range` / `.limit` / `.single`**. Most are bounded in practice by a per-user / per-attempt / per-exam filter on small
+  tables. The only paging helper is `lib/supabase/page-all.ts` (`pageAll`, 1,000-row pages, `truncated` flag), used by
+  exam-intake, exam-topic and exam-membership only.
+- Row counts today: question_options 3,176 · admin_audit_logs 2,555 · questions / question_versions / question_version_authoring
+  795 · question_answers 794 · syllabus_intake_items 723 · question_sources 682 · attempt_answers 459 · mock_questions
+  350; everything else < 300 (canonical_taxonomy_nodes 214, aliases < 100).
+- **HIGH (whole-table read of a table at 795 → silently cut at 1,000 questions, ~200 rows away):**
+  - `services/admin.service.ts:1250` getAdminQuestionsWithHierarchy — `questions` (all, with embeds), no paging → the
+    /admin/questions list (and line 1437's caller) would silently miss questions past 1,000.
+  - `services/exam-knowledge/exam-knowledge-importer.service.ts:146` — `questions.select('id')` builds the import's
+    question allow-list → past 1,000 valid question references would be refused as unknown.
+  - `services/adaptive/adaptive-analytics.service.ts:424, 1040` (+ 1134) — all `questions` for admin adaptive analytics
+    → silently partial numbers. Also `canonical-curriculum-blueprint` / `curriculum-coverage` full reads (no importer
+    found — possibly dead code; confirm before touching).
+- **MEDIUM (bounded by one parent, but the parent can approach 1,000):** `services/syllabus/intake.service.ts:189`
+  `syllabus_intake_items` of ONE session (723 rows in all sessions today; one payload may hold up to 1,000) and
+  `services/syllabus/map-intake.service.ts:202` `syllabus_map_items` (same shape) → page both with `pageAll`.
+- **LOW today (small master tables, whole-table reads; would cut only at 1,000 nodes / aliases):** master tree
+  `canonical_taxonomy_nodes` (214) at intake.service.ts:102 / 192, map-intake.service.ts:115, taxonomy.service.ts:175,
+  lesson-authoring.service.ts:60, coverage.service.ts:65, publish-impact.ts:55, admin.service.ts:1297-1298; aliases with
+  no filter at intake.service.ts:103 (v3 create, closed: INTAKE_NEW_CLOSED), map-intake.service.ts:116,
+  taxonomy.service.ts:453. Cheap to page with `pageAll` now (the exam-intake path already does).
+- Not a risk: per-row reads (question_options by version, attempt_answers by attempt, mock_questions by mock, etc.) and
+  `.in(ids)` reads whose id lists come from an already-bounded read; `bounded()` in the landing / expo code is a timeout
+  wrapper, not a row bound.
+- **Proposed fix (separate release, owner decides):** (1) page the 3 HIGH reads with `pageAll` (fail visibly on
+  `truncated`); (2) the 2 MEDIUM item reads; (3) the LOW master-tree / alias reads; (4) gate ROW-LIMIT-1: an offline
+  scan that fails on a new `.from("<listed table>").select(` without `.range` / `.limit` / `.single` / `.maybeSingle` /
+  `pageAll`, with an allow-list for the reviewed per-row reads, + negative controls.
+
 ## ADMIN-LIST-COUNT-LABEL: the /admin/students list header says how many test accounts it includes
 
 **Status:** logged 2026-12-03 (owner, after closing ADMIN-QA-EXCLUDE). The cards show real accounts only, but the list
