@@ -146,9 +146,15 @@ export function AdminPatternsManager({ patterns, categories, cycles = [], curren
           </button>
         }
         actions={
+          <>
+          {/* PATTERN-INTAKE-1 P2: the AI-assisted way (creates the patterns INACTIVE after a review) */}
+          <Link href={currentCategory ? `/admin/mock-tests/patterns/from-ai?exam=${currentCategory}` : "/admin/mock-tests/patterns/from-ai"} className={studioQuietAction} data-pattern-from-ai-link="">
+            Pattern from AI
+          </Link>
           <Link href="/admin/exams" className={studioQuietAction}>
             Categories
           </Link>
+          </>
         }
       />
 
