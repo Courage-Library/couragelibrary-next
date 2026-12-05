@@ -84,9 +84,10 @@ test('T-01 templates: slots + sections, required / unknown placeholders, render 
     threw = true;
   }
   assert(threw, 'a missing value throws');
-  // the SQL twin lists exactly the TS placeholders — its CURRENT definition is migration 127 (EXAM-NOTE-PROMPT-1: the 121
-  // body + the EXAM_NOTE branch; scripts/test_exam_note_prompt1.cjs proves 127 = 121 + only that branch)
-  const MIG121 = read('supabase/migrations/20261031000127_exam_note_template.sql');
+  // the SQL twin lists exactly the TS placeholders — its CURRENT definition is migration 157 (PATTERN-INTAKE-1: the 127
+  // body + the PATTERN branch; scripts/test_pattern_intake_p1.cjs S-1i proves 157 = 127 + only that branch; 127 = 121 +
+  // the EXAM_NOTE branch, proven by scripts/test_exam_note_prompt1.cjs)
+  const MIG121 = read('supabase/migrations/20261205000157_pattern_intake_p1.sql');
   for (const t of T.TEMPLATE_TYPES) {
     const block = MIG121.slice(MIG121.indexOf(`WHEN '${t}' THEN`), MIG121.indexOf(`WHEN '${t}' THEN`) + 900);
     const allowed = /v_allowed := ARRAY\[([^\]]+)\]/.exec(block)[1].replace(/\s+/g, '').replace(/'/g, '').split(',');

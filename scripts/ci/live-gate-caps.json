@@ -286,6 +286,10 @@
       "measured": 10,
       "cap": 180
     },
+    "PATTERN-INTAKE-P1-LIVE": {
+      "measured": 15,
+      "cap": 240
+    },
     "FEEDBACK-1-LIVE": {
       "measured": 10,
       "cap": 180

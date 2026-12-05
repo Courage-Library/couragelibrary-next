@@ -6,7 +6,7 @@
  * are built by the server from the DB, never from the pasted AI answer). The SQL twin is fn_prompt_template_problems.
  */
 
-export const TEMPLATE_TYPES = ["SYLLABUS", "LESSON", "QUESTION", "TRANSLATE_HI", "EXAM_NOTE"] as const; // EXAM_NOTE: migration 127
+export const TEMPLATE_TYPES = ["SYLLABUS", "LESSON", "QUESTION", "TRANSLATE_HI", "EXAM_NOTE", "PATTERN"] as const; // EXAM_NOTE: migration 127; PATTERN: 157
 export type TemplateType = (typeof TEMPLATE_TYPES)[number];
 
 /** LESSON-PROMPT-2: the subject-type sections ({{#APTITUDE}}…{{/APTITUDE}}); exactly one is true when rendering. */
@@ -40,6 +40,12 @@ export const TEMPLATE_PLACEHOLDERS: Record<TemplateType, { allowed: readonly str
   EXAM_NOTE: {
     allowed: ["EXAM_NAME", "EXAM_SLUG", "NODE_NAME", "NODE_PATH", "NODE_LEVEL", "SUBJECT_NAME", "EXAM_LINES", "MASTER_LESSON", "BLOCK_SPEC", "EXAMPLE_JSON", "MAX_BLOCKS"],
     required: ["EXAM_NAME", "NODE_NAME", "NODE_PATH", "EXAM_LINES", "BLOCK_SPEC", "EXAMPLE_JSON"],
+  },
+  // PATTERN-INTAKE-1 (migration 157): "Pattern from AI"; SUBJECTS = the active master subject names, EXISTING_TIERS =
+  // the chosen cycle's tiers (left out of the answer)
+  PATTERN: {
+    allowed: ["EXAM_NAME", "EXAM_SLUG", "CYCLE", "SUBJECTS", "EXISTING_TIERS"],
+    required: ["EXAM_NAME", "EXAM_SLUG", "CYCLE", "SUBJECTS"],
   },
 };
 
