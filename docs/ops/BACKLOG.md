@@ -648,6 +648,13 @@ off and uses a brand-blue disc meanwhile. GAMIFY-1 adds a gold `cl-coin-*` token
 from the exam-timer amber (`cl-timer-amber*`) — and re-points BRAND1 B-08 to allow exactly that token on coin elements
 (never buttons or text).
 
+**Final coin (owner, 2026-12-05) — to apply in GAMIFY-1:** the files are in `docs/design/coin/` (cl-coin.svg,
+cl-coin-small.svg, cl-coin-tokens.css, README.md). In GAMIFY-1: copy the SVGs to `public/brand/coin/`; merge
+cl-coin-tokens.css into the design tokens, REPLACING the earlier cl-coin-* values (EXPO-2's `--color-cl-coin*` in
+app/globals.css; re-point BRAND1 B-08 to the new names); use cl-coin-small.svg at 16–24 px and cl-coin.svg at 32 px and
+up. Locked design: claude/DESIGN_LANGUAGE §8. README rules: gold only for coins; always icon + number; one flip when
+earned, never looping, off with reduced motion; no emoji; no rupee sign; "Coins have no cash value".
+
 ## LIVE-SILENT-SKIP: live journey / smoke steps that skip silently when an element is missing (report only)
 
 **Status:** sweep 2026-11-24 (LIVE-GREEN-1 3b, owner: report-only). Pattern searched in scripts/{e2e,smoke,live} and the

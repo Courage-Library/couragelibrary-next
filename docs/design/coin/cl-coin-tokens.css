@@ -1,0 +1,6 @@
+:root{
+  /* Courage Coin (final). Warm gold, LeetCode-style colour. Gold only for coin visuals. */
+  --cl-coin-rim:#FFD23F; --cl-coin:#FFB300; --cl-coin-deep:#FFA000;
+  --cl-coin-mark:#FFF6DC;   /* cream triangle */
+  --cl-coin-ink:#6B4500; --cl-coin-chip:#FFF6DA; --cl-coin-on-dark:#FFD24A;
+}
