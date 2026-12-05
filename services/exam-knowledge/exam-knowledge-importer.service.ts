@@ -25,6 +25,7 @@ import {
 import { ExamKnowledgeValidatorService, ValidationContextOptions } from './exam-knowledge-validator.service';
 import { ExamKnowledgeContextBuilder } from './exam-knowledge-context-builder.service';
 import { sanitizeObjectCitationArtifacts } from '@/services/ai/ai-citation-sanitizer';
+import { readAllRows } from '@/lib/supabase/page-all';
 
 export class ExamKnowledgeImporterService {
   /**
@@ -143,7 +144,8 @@ export class ExamKnowledgeImporterService {
       const [clsRes, srcRes, qsRes, subjsRes, topsRes, postsRes] = await Promise.all([
         supabaseClient.from('exam_claims').select('*').eq('exam_id', expectedTarget.examId).eq('module_key', expectedTarget.moduleKey),
         supabaseClient.from('exam_sources').select('*').eq('exam_id', expectedTarget.examId),
-        supabaseClient.from('questions').select('id'),
+        // ROW-LIMIT-FIX: the question allow-list must hold EVERY question id (a cut list refuses valid references)
+        readAllRows('exam-knowledge import question allow-list', (from: number, to: number) => supabaseClient.from('questions').select('id').order('id').range(from, to)),
         supabaseClient.from('subjects').select('id, name, slug'),
         supabaseClient.from('topics').select('id, name'),
         supabaseClient.from('exam_posts').select('id, post_name').eq('exam_id', expectedTarget.examId),
@@ -151,7 +153,7 @@ export class ExamKnowledgeImporterService {
 
       verifiedClaims = clsRes.data || [];
       verifiedSources = srcRes.data || [];
-      questionsAllowlist = (qsRes.data || []).map((q: any) => `question-${q.id}`);
+      questionsAllowlist = qsRes.map((q: any) => `question-${q.id}`);
       canonicalSubjects = subjsRes.data || [];
       canonicalTopics = topsRes.data || [];
       canonicalPosts = postsRes.data || [];

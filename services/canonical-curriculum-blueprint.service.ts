@@ -16,6 +16,7 @@
 
 import { createServerSupabaseClient, createAdminServerSupabaseClient } from '@/lib/supabase/server';
 import type { AppSupabaseClient } from '@/lib/supabase/types';
+import { readAllRows } from '@/lib/supabase/page-all';
 import { DocumentType } from '@/types/learning-compiler';
 import { CANONICAL_DOCUMENT_TYPES } from '@/types/curriculum-coverage';
 
@@ -185,7 +186,8 @@ export class CanonicalCurriculumBlueprintService {
     ] = await Promise.all([
       supabase.from('subjects').select('id, name'),
       supabase.from('topics').select('id, subject_id, name, slug').order('display_order', { ascending: true }),
-      supabase.from('questions').select('id, canonical_topic_id, status'),
+      // ROW-LIMIT-FIX: every question (pages of 1,000); failed / cut short → throws, never partial counts
+      readAllRows('curriculum blueprint (questions)', (from: number, to: number) => supabase.from('questions').select('id, canonical_topic_id, status').order('id').range(from, to)),
       // PAY-1 B2b: clients lose direct reads of question_versions. A passed client (service scripts) reads as before;
       // the default (session) path reads on the server with the RLS visibility it had (PUBLISHED / SUPERSEDED).
       supabaseClient
@@ -195,7 +197,7 @@ export class CanonicalCurriculumBlueprintService {
 
     const subjects = subjectsRes?.data || [];
     const topics = topicsRes?.data || [];
-    const questions = questionsRes?.data || [];
+    const questions = questionsRes;
     const versions = versionsRes?.data || [];
 
     const subjectMap = new Map<string, string>();

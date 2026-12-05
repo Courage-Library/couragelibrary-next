@@ -309,6 +309,23 @@ bound; a gate that fails on a new unpaged read of a listed table.
   scan that fails on a new `.from("<listed table>").select(` without `.range` / `.limit` / `.single` / `.maybeSingle` /
   `pageAll`, with an allow-list for the reviewed per-row reads, + negative controls.
 
+**Fix 2026-12-05 (ROW-LIMIT-FIX, code only; status: FIXED, awaiting owner audit):**
+- `lib/supabase/page-all.ts`: `readAllRows(label, build, max)` returns every row or throws `RowLimitError` (failed read
+  or cut short). `pageAll` bug fixed: a last page capped by `max` (max not a multiple of 1,000) no longer counts as the
+  end of the table, so `truncated` is now set correctly.
+- Paged with `readAllRows` (stable order + `.range`): admin question bank (admin.service.ts), exam-knowledge import
+  allow-list, the mock question pool (assessment.service.ts `ensureMockTestQuestions`; its catch leaves the mock without
+  questions instead of drawing from a partial pool) and the curriculum blueprint. Curriculum coverage uses `pageAll`; a
+  cut-short read counts as a failed read, and the matrix shows "unavailable". The intake items and map items use
+  `pageAll`; a cut-short read gives DB_ERROR.
+- **Not paged, on purpose:** adaptive-analytics.service.ts:424 / 1040 select columns that do not exist
+  (`question_text`, `topic_id`, `difficulty`): they return 42703 today (verified read-only), so they give 0 rows and
+  cannot be cut short. They are listed as REVIEWED in the gate; a fix of those reads must page them.
+- Gate ROW-LIMIT-FIX (`scripts/test_row_limit_fix.cjs`, offline list + CI): helper behaviour, pins on every fixed read,
+  and a scan of all `questions` / `syllabus_intake_items` / `syllabus_map_items` reads (33 today, all bounded), with 6
+  negative controls. Real-data check (read-only): 795 / 795 rows via 1,000- and 100-row pages; cap 250 → RowLimitError.
+- LOW master-tree / alias reads (214 nodes) are not changed in this release.
+
 ## ADMIN-LIST-COUNT-LABEL: the /admin/students list header says how many test accounts it includes
 
 **Status:** logged 2026-12-03 (owner, after closing ADMIN-QA-EXCLUDE). The cards show real accounts only, but the list

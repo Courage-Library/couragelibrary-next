@@ -4,6 +4,7 @@ import { correctionFor, type VersionSnapshot } from "@/lib/questions/correction-
 import { loadCurrentVersions } from "@/lib/questions/versions-server";
 import { validAnswerKey } from "@/lib/questions/answer-key";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { readAllRows } from "@/lib/supabase/page-all";
 import type { Database } from "@/types/database";
 import { revalidatePath } from "next/cache";
 import { GamificationService } from "@/services/gamification.service";
@@ -1118,14 +1119,18 @@ export class AssessmentService {
 
       const allPatternSecs = (patternSections as any[]) || [];
 
-      const { data: rawQuestions } = await adminSb
+      // ROW-LIMIT-FIX: the WHOLE published pool, in pages of 1,000 (stable order created_at, id); a failed or cut-short
+      // read throws — the mock is then left without questions (the catch below), never built from a partial pool
+      const rawQuestions = await readAllRows("mock question pool (questions)", (from, to) => adminSb
         .from("questions")
         .select("id, canonical_topic_id, topics:canonical_taxonomy_nodes!questions_canonical_topic_id_node_fkey(subject_id:root_subject_id), question_versions!inner(id, version_number, question_text, is_current, lifecycle_status)")
         // QF-1: only the current PUBLISHED version of a published question may enter a test.
         .eq("status", "published")
         .eq("question_versions.is_current", true)
         .eq("question_versions.lifecycle_status", "PUBLISHED")
-        .order("created_at", { ascending: true });
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to));
 
       const questionsBySubject: Record<string, Array<{ questionId: string; questionVersionId: string }>> = {};
       ((rawQuestions as any[]) || []).forEach((q: any) => {

@@ -15,6 +15,7 @@
 import { guardAdminAction } from "@/lib/auth/require-admin";
 import { QA_RUN_SLUG_LIKE } from "@/lib/qa/fixtures";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
+import { pageAll } from "@/lib/supabase/page-all";
 import type { AppSupabaseClient } from "@/lib/supabase/types";
 import type { Json } from "@/types/database";
 import { SOURCE_URL_RE, validateIntakePayload, type IntakeError, type IntakeLevel, type IntakeOrigin, type IntakeStats } from "@/lib/syllabus/intake-contract";
@@ -185,10 +186,13 @@ export class SyllabusIntakeService {
         .select("id, exam_id, tier, source_url, as_of_date, based_on, contract_version, status, imported_version_id, created_at, exam:exams(title), cycle:exam_cycles(cycle_year)")
         .eq("id", sessionId)
         .maybeSingle(),
-      c.supabase
+      // ROW-LIMIT-FIX: every item of the session, in pages of 1,000; a cut-short read is a DB_ERROR (below)
+      pageAll((from, to) => c.supabase
         .from("syllabus_intake_items")
         .select("id, parent_item_id, item_key, level, position, raw_name, raw_name_hi, aliases, marks, questions, weightage_tier, origin, avg_questions, duration_minutes, negative_marking, uncertain, uncertain_reason, extra_headings, match_status, matched_node_id, candidates, decision, decision_node_id")
-        .eq("session_id", sessionId),
+        .eq("session_id", sessionId)
+        .order("id")
+        .range(from, to)),
       c.supabase.from("canonical_taxonomy_nodes").select("id, parent_id, node_type, name, hierarchy_path").eq("is_active", true).in("node_type", ["SUBJECT", "TOPIC", "SUBTOPIC", "CONCEPT"]).not("slug", "like", QA_RUN_SLUG_LIKE), // QA-FIXTURE-EXCLUSION
       // INTAKE-ASSIST-1: the newest bulk action that is not undone yet (the one "Undo" reverts)
       c.supabase
@@ -200,6 +204,7 @@ export class SyllabusIntakeService {
         .limit(1),
     ]);
     if (s.error || items.error || nodes.error || batch.error) return fail("DB_ERROR", "Could not load the intake.");
+    if (items.truncated) return fail("DB_ERROR", "This intake has more items than can be loaded at once; nothing is shown cut short.");
     const b = (batch.data || [])[0];
     if (!s.data) return fail("NOT_FOUND", "Intake not found.");
     const order = (k: string) => k.split(".").map((p) => p.slice(0, 1) + p.slice(1).padStart(4, "0")).join(".");

@@ -14,6 +14,7 @@
 
 import { createServerSupabaseClient, createAdminServerSupabaseClient } from '@/lib/supabase/server';
 import type { AppSupabaseClient } from '@/lib/supabase/types';
+import { pageAll } from '@/lib/supabase/page-all';
 import { DocumentType, ReviewStatus } from '@/types/learning-compiler';
 import {
   CANONICAL_DOCUMENT_TYPES,
@@ -192,7 +193,9 @@ export class CurriculumCoverageService {
       supabase.from('learning_units').select('id, topic_id, subtopic_id, title, slug, unit_type, display_order, is_active').order('display_order', { ascending: true }),
       supabase.from('learning_documents').select('id, learning_unit_id, canonical_slug, document_type, status, updated_at'),
       supabase.from('document_versions').select('id, document_id, version_number, review_status, author_type, is_published, updated_at'),
-      supabase.from('questions').select('id, canonical_topic_id, status'),
+      // ROW-LIMIT-FIX: every question (pages of 1,000); a cut-short read counts as a failed read (matrix unavailable)
+      pageAll((from: number, to: number) => supabase.from('questions').select('id, canonical_topic_id, status').order('id').range(from, to))
+        .then((r) => ({ data: r.data, error: r.error ?? (r.truncated ? { message: 'questions: cut short' } : null) })),
       supabase
         .from('exam_syllabus_canonical_mappings')
         .select(PUBLISHED_TOPIC_MAPPINGS_SELECT)

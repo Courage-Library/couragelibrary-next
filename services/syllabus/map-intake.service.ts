@@ -15,6 +15,7 @@ import { createHash } from "crypto";
 import { guardAdminAction } from "@/lib/auth/require-admin";
 import { QA_RUN_SLUG_LIKE } from "@/lib/qa/fixtures";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
+import { pageAll } from "@/lib/supabase/page-all";
 import { rpcJsonObject, sqlNullArg } from "@/lib/supabase/rpc";
 import type { Database, Json } from "@/types/database";
 import { extractJson } from "@/lib/prompts/paste-extract";
@@ -199,9 +200,11 @@ export class SyllabusMapService {
     if (!isUuid(sessionId)) return fail("NOT_FOUND", "File not found.");
     const [s, it] = await Promise.all([
       c.db.from("syllabus_map_sessions").select("id, contract, status, subject_node_id, exam_id, exam_cycle_id, tier, created_at, imported_version_id, result, payload").eq("id", sessionId).maybeSingle(),
-      c.db.from("syllabus_map_items").select("*").eq("session_id", sessionId).order("position"),
+      // ROW-LIMIT-FIX: every item of the file, in pages of 1,000 (stable order: position, id); cut short → DB_ERROR
+      pageAll((from, to) => c.db.from("syllabus_map_items").select("*").eq("session_id", sessionId).order("position").order("id").range(from, to)),
     ]);
     if (s.error || it.error) return fail("DB_ERROR", "Could not load the file.");
+    if (it.truncated) return fail("DB_ERROR", "This file has more items than can be loaded at once; nothing is shown cut short.");
     if (!s.data) return fail("NOT_FOUND", "File not found.");
     const rows: MapItemRow[] = it.data || [];
     const ids = [...new Set(rows.flatMap((r) => [r.decision_node_id, r.parent_node_id]).filter((v): v is string => typeof v === "string"))];

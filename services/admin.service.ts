@@ -1,6 +1,7 @@
 import { errorCode, reportWriteFailure } from "@/lib/ops/write-failure";
 import { QA_RUN_SLUG_LIKE } from "@/lib/qa/fixtures";
 import { createServerSupabaseClient, createAdminServerSupabaseClient } from "@/lib/supabase/server";
+import { readAllRows } from "@/lib/supabase/page-all";
 import { publishedStaticMocksByTemplate } from "@/lib/mocks/server-reads";
 import { UserProfileService } from "@/services/user-profile.service";
 import { resolveRole } from "@/lib/auth/require-admin";
@@ -1246,7 +1247,9 @@ export class AdminService {
     // 1. Fetch Questions with full relational hierarchy
     const [questionsRes, examsRes, patternsRes, subjectsRes, topicsRes, mockTestsRes, patternSectionsRes] =
       await Promise.all([
-        sb
+        // ROW-LIMIT-FIX: every question, in pages of 1,000 (Max rows = 1000); a failed or cut-short read throws
+        // (the page shows its error state) — never a silently shorter question bank. Stable order: created_at, id.
+        readAllRows("admin question bank (questions)", (from, to) => sb
           .from("questions")
           .select(`
             id,
@@ -1289,7 +1292,9 @@ export class AdminService {
               source_type
             )
           `)
-          .order("created_at", { ascending: false }),
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: true })
+          .range(from, to)),
 
         sb.from("exams").select("id, title, slug, category").order("title"),
         sb.from("exam_patterns").select("id, exam_cycle_id, name, tier_name, exam_cycles(exam_id)").order("name"),
@@ -1323,7 +1328,7 @@ export class AdminService {
 
     // 2. Map Question Items
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const questions: AdminQuestionHierarchyItem[] = (questionsRes.data || []).map((q) => {
+    const questions: AdminQuestionHierarchyItem[] = questionsRes.map((q) => {
       const version = q.question_versions?.[0] || {};
       const options = version.question_options || [];
       const answers = version.question_answers;
