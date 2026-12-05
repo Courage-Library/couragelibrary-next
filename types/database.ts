@@ -4606,6 +4606,7 @@ export type Database = {
       }
       pattern_sections: {
         Row: {
+          choice_group: string | null
           created_at: string
           id: string
           instructions: string | null
@@ -4623,6 +4624,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          choice_group?: string | null
           created_at?: string
           id?: string
           instructions?: string | null
@@ -4639,6 +4641,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          choice_group?: string | null
           created_at?: string
           id?: string
           instructions?: string | null
@@ -9795,6 +9798,16 @@ export type Database = {
           p_language: string
           p_meta: Json
           p_node_id: string
+        }
+        Returns: Json
+      }
+      fn_exam_pattern_intake_create: {
+        Args: {
+          p_actor_email: string
+          p_actor_id: string
+          p_cycle_id: string
+          p_exam_id: string
+          p_payload: Json
         }
         Returns: Json
       }
