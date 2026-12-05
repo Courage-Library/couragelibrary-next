@@ -18,7 +18,7 @@ export default async function AdminSchedulesPage({ searchParams }: Props) {
 
   const [schedules, categories, dailyProgramData] = await Promise.all([
     AdminService.getAdminSchedules(categoryFilter),
-    AdminService.getAdminCategories(),
+    AdminService.getAdminCategories({ includeDrafts: true }), // ADMIN-DRAFT-EXAMS: draft exams too (setup before go-live)
     AdminService.getAdminDailyMockProgram(categoryFilter),
   ]);
 

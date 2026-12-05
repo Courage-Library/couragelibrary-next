@@ -21,7 +21,7 @@ export default async function AdminSectionsPage({ searchParams }: Props) {
   const [sections, patterns, categories, subjectNodes] = await Promise.all([
     AdminService.getAdminSections(patternFilter, categoryFilter),
     AdminService.getAdminPatterns(),
-    AdminService.getAdminCategories(),
+    AdminService.getAdminCategories({ includeDrafts: true }), // ADMIN-DRAFT-EXAMS: draft exams too (setup before go-live)
     TaxonomyService.listNodesByType("SUBJECT", { activeOnly: true }),
   ]);
   const subjects = subjectNodes.success ? subjectNodes.data.map((s) => ({ id: s.id, name: s.name })) : [];

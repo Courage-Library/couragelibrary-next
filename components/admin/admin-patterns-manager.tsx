@@ -1,6 +1,7 @@
 "use client";
 
 import { actionErrorMessage } from "@/lib/actions/action-result";
+import { examOptionLabel } from "@/lib/admin/admin-exam-options";
 import React, { useState, useMemo, useActionState, useTransition, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -161,12 +162,12 @@ export function AdminPatternsManager({ patterns, categories, cycles = [], curren
               className={studioControl}
             />
           </StudioField>
-          <StudioField label="Exam category" htmlFor="pt-category">
+          <StudioField label="Exam" htmlFor="pt-category">
             <select id="pt-category" value={selectedCategory} onChange={(e) => handleCategoryChange(e.target.value)} className={studioControl}>
-              <option value="ALL">All categories</option>
+              <option value="ALL">All exams</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.slug}>
-                  {c.title}
+                  {examOptionLabel(c)}
                 </option>
               ))}
             </select>
@@ -260,11 +261,11 @@ export function AdminPatternsManager({ patterns, categories, cycles = [], curren
       <StudioDrawer open={addOpen} onClose={() => setAddOpen(false)} title="New pattern" subtitle="Active patterns are available when you create mock tests.">
         {createState?.error && <div className="mb-3">{feedback("error", actionErrorMessage(createState))}</div>}
         <form action={createAction} className="space-y-4">
-          <StudioField label="Exam category" htmlFor="pt-new-category">
+          <StudioField label="Exam" htmlFor="pt-new-category">
             <select id="pt-new-category" name="categoryId" value={newExamId} onChange={(e) => setNewExamId(e.target.value)} className={studioControl} required>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.title}
+                  {examOptionLabel(c)}
                 </option>
               ))}
             </select>

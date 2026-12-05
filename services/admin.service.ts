@@ -3,6 +3,7 @@ import { QA_RUN_SLUG_LIKE } from "@/lib/qa/fixtures";
 import { createServerSupabaseClient, createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { readAllRows } from "@/lib/supabase/page-all";
 import { publishedStaticMocksByTemplate } from "@/lib/mocks/server-reads";
+import { resolveExam, withDraftExams, type DraftCycleRow, type DraftExamRow } from "@/lib/admin/admin-exam-options";
 import { UserProfileService } from "@/services/user-profile.service";
 import { resolveRole } from "@/lib/auth/require-admin";
 import { validAnswerKey } from "@/lib/questions/answer-key";
@@ -19,6 +20,17 @@ export {
   validateFutureLaunchDateTime,
   mapUiTestTypeToDbTestType,
 };
+
+/**
+ * ADMIN-DRAFT-EXAMS: every exam (active AND draft) by id, read with the service role. The public policy on `exams` shows
+ * active exams only, so a row of a DRAFT exam's cycle / pattern / section came back without its exam ("General Exam").
+ * Admin pages only (each calls requireAdminPage first); a failed read keeps the embedded exam (old behaviour).
+ */
+async function adminExamsById(): Promise<Map<string, { id: string; title: string; slug: string }>> {
+  const { data, error } = await createAdminServerSupabaseClient().from("exams").select("id, title, slug");
+  if (error) return new Map();
+  return new Map((data || []).map((e) => [e.id, e]));
+}
 
 export interface AdminCategoryItem {
   id: string;
@@ -298,7 +310,7 @@ export class AdminService {
   /**
    * Admin: Categories (Exams) Listing with Child Entity Counts
    */
-  static async getAdminCategories(): Promise<AdminCategoryItem[]> {
+  static async getAdminCategories(opts: { includeDrafts?: boolean } = {}): Promise<AdminCategoryItem[]> {
     const supabase = await createServerSupabaseClient();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const sb = supabase;
@@ -333,7 +345,7 @@ export class AdminService {
     for (const e of exams || []) for (const t of e.mock_templates || []) Object.assign(t, { mock_tests: mocksByTemplate.get(t.id) ?? [] });
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return (exams || []).map((e: any) => {
+    const listed: AdminCategoryItem[] = (exams || []).map((e: any) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const cycles = e.exam_cycles || [];
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -364,6 +376,24 @@ export class AdminService {
         createdAt: e.created_at,
       };
     });
+    if (!opts.includeDrafts) return listed;
+
+    // ADMIN-DRAFT-EXAMS (owner, 2026-12-05): the setup pages (Patterns, Sections, Cycles) also list DRAFT exams — a pattern
+    // comes BEFORE an exam goes live. Service role, admin pages only (after requireAdminPage); internal (QA) exams left
+    // out. A failed read throws: the page shows its error, never a picker silently missing the draft exams.
+    const admin = createAdminServerSupabaseClient();
+    const [draftsRes, internalRes, cyclesRes] = await Promise.all([
+      admin.from("exams").select("id, title, slug, category, category_id, description, is_active, created_at").eq("is_active", false).order("title"),
+      admin.from("exam_categories").select("id").eq("is_internal", true),
+      admin.from("exam_cycles").select("exam_id, status, exam_patterns(id, is_active, total_questions)").neq("status", "archived"),
+    ]);
+    if (draftsRes.error || internalRes.error || cyclesRes.error) throw new Error("ADMIN_DRAFT_EXAMS_READ_FAILED");
+    return withDraftExams(
+      listed,
+      (draftsRes.data || []) as DraftExamRow[],
+      (internalRes.data || []).map((c) => c.id),
+      (cyclesRes.data || []) as unknown as DraftCycleRow[],
+    ) as AdminCategoryItem[];
   }
 
   /**
@@ -389,6 +419,7 @@ export class AdminService {
           id,
           cycle_year,
           status,
+          exam_id,
           exams (
             id,
             title,
@@ -401,12 +432,13 @@ export class AdminService {
     ]);
 
     const defaultSubjectCount = subjectsRes.count || 4;
+    const examById = await adminExamsById(); // ADMIN-DRAFT-EXAMS: a draft exam's pattern keeps its exam
     const mocksByTpl = await publishedStaticMocksByTemplate((templatesRes.data || []).map((t) => t.id));
     const templateList = (templatesRes.data || []).map((t) => ({ ...t, mock_tests: mocksByTpl.get(t.id) ?? [] }));
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let list: AdminPatternItem[] = (patternsRes.data || []).map((p) => {
-      const exam = p.exam_cycles?.exams || {};
+      const exam = resolveExam(p.exam_cycles?.exams, p.exam_cycles?.exam_id, examById);
       const linkedTemplates = templateList.filter((t: any) => t.pattern_id === p.id);
       const mockCount = linkedTemplates.reduce((acc: number, t: any) => acc + (t.mock_tests?.length || 0), 0);
 
@@ -462,6 +494,7 @@ export class AdminService {
           name,
           duration_minutes,
           exam_cycles (
+            exam_id,
             exams (
               id,
               title,
@@ -500,13 +533,14 @@ export class AdminService {
     ]);
 
     const patternSections = patternSectionsRes.data || [];
+    const examById = await adminExamsById(); // ADMIN-DRAFT-EXAMS: a draft exam's section keeps its exam
     const subjects = subjectsRes.data || [];
 
     // Map existing pattern sections
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let list: AdminSectionItem[] = patternSections.map((ps: any) => {
       const pat = ps.exam_patterns || {};
-      const exam = pat.exam_cycles?.exams || {};
+      const exam = resolveExam(pat.exam_cycles?.exams, pat.exam_cycles?.exam_id, examById);
       const subj = ps.subjects || {};
       const topics = (subj.topics || []).filter((t: { node_type?: string }) => t.node_type === "TOPIC");
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -592,6 +626,7 @@ export class AdminService {
         exam_window_end,
         status,
         created_at,
+        exam_id,
         exams (
           id,
           title,
@@ -603,10 +638,11 @@ export class AdminService {
         )
       `)
       .order("cycle_year", { ascending: false });
+    const examById = await adminExamsById(); // ADMIN-DRAFT-EXAMS: a draft exam's cycle keeps its exam
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let list: AdminScheduleItem[] = (cycles || []).map((c: any) => {
-      const exam = c.exams || {};
+      const exam = resolveExam(c.exams, c.exam_id, examById);
       const patterns = c.exam_patterns || [];
       return {
         id: c.id,

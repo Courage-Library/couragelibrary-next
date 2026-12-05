@@ -176,6 +176,22 @@ export async function importBulkQuestionsAction(
 /* 2. PATTERN CRUD ACTIONS                                                   */
 /* ========================================================================= */
 
+/**
+ * ADMIN-DRAFT-EXAMS (owner, 2026-12-05): the exam chosen in an admin setup form must exist. Active and draft exams are
+ * both allowed (a pattern / cycle is set up before go-live); there is no separate archived state (Archive = draft).
+ * Returns the form error, or null when the exam exists.
+ */
+async function adminFormExam(
+  supabase: ReturnType<typeof createAdminServerSupabaseClient>,
+  examId: string,
+  where: string,
+): Promise<AdminActionResult | null> {
+  const { data, error } = await supabase.from("exams").select("id").eq("id", examId).maybeSingle();
+  if (error) return dbFailure(where, error);
+  if (!data) return { error: "That exam does not exist. Choose the exam again." };
+  return null;
+}
+
 export async function createPatternAction(
   prevState: AdminActionResult | null,
   formData: FormData
@@ -191,11 +207,15 @@ export async function createPatternAction(
   const totalMarks = Number(formData.get("totalMarks") || 200);
   const negativeMarkValue = Number(formData.get("negativeMarkValue") || 0.5);
 
-  if (!categoryId || !name) return { error: "Category and Pattern Name are required." };
+  if (!categoryId || !name) return { error: "Exam and Pattern Name are required." };
 
   const supabaseRaw = createAdminServerSupabaseClient();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const supabase = supabaseRaw;
+
+  // ADMIN-DRAFT-EXAMS: the exam must exist; active OR draft (a pattern is set up before the exam goes live)
+  const examCheck = await adminFormExam(supabase, categoryId, "createPatternAction");
+  if (examCheck) return examCheck;
 
   // EXAM-INTAKE-1 E2 (owner 2026-12-04): the admin CHOOSES the cycle of a new pattern (a pattern is per cycle + tier). The
   // chosen cycle must belong to the exam; without a choice, an exam with several cycles is refused (never "the first one").
@@ -499,6 +519,10 @@ export async function createScheduleAction(
   const supabaseRaw = createAdminServerSupabaseClient();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const supabase = supabaseRaw;
+
+  // ADMIN-DRAFT-EXAMS: the exam must exist; active OR draft
+  const examCheck = await adminFormExam(supabase, categoryId, "createScheduleAction");
+  if (examCheck) return examCheck;
 
   const { error } = await supabase.from("exam_cycles").insert({
     exam_id: categoryId,

@@ -208,6 +208,21 @@ and `:1040` (`.select("id, topic_id, question_text")`) read `questions` with col
 paged). **Done when:** each read is fixed (current columns, paged with `readAllRows`) or the feature is removed, and the
 REVIEWED entries leave scripts/test_row_limit_fix.cjs.
 
+## ADMIN-DRAFT-EXAMS — DONE 2026-12-05: draft exams in the admin setup pickers (pattern before go-live)
+
+**Status:** built 2026-12-05 (owner: blocker in the GD steps — Mock Tests › Patterns › New pattern listed only SSC CGL).
+**Cause:** the setup pages read `exams` with the signed-in client; the public policy shows active exams only, so draft
+exams (SSC GD and 17 others) were missing, and a draft exam's patterns / sections / cycles showed "General Exam".
+**Fix (code only):** Mock Tests › Patterns, Mock Tests › Sections and Exams › Cycles list every exam, drafts marked
+"(Draft)" (service role, admin pages only, after the page guard; internal QA exams left out); rows resolve their exam by
+`exam_id`; the pattern form label is "Exam"; createPatternAction / createScheduleAction check the exam exists (active or
+draft). Exams have no separate archived state ("Archive" on the exams page = draft). Mock Tests (mock creation) and the
+question import are unchanged (no draft exams there). Public reads keep `is_active = true`. Gate ADMIN-DRAFT-EXAMS
+(scripts/test_admin_draft_exams.cjs) with 7 negative controls. The syllabus exam screen already listed drafts.
+**Seen, not changed:** the patterns list has ACTIVE / INACTIVE filters, but the signed-in read still hides inactive
+patterns (public policy `is_active = true`), so a deactivated pattern disappears from the list instead of showing as
+INACTIVE. Separate fix if wanted.
+
 ## SECTION-CHOICE-GROUP: either-or sections in a pattern (SSC GD English OR Hindi) — before GD mocks
 
 **Status:** logged 2026-12-05 (owner). **Must be done before SSC GD mocks are built.**

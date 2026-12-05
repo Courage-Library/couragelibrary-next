@@ -21,7 +21,7 @@ export default async function AdminPatternsPage({ searchParams }: Props) {
   const admin = createAdminServerSupabaseClient();
   const [patterns, categories, cyclesRes] = await Promise.all([
     AdminService.getAdminPatterns(categoryFilter),
-    AdminService.getAdminCategories(),
+    AdminService.getAdminCategories({ includeDrafts: true }), // ADMIN-DRAFT-EXAMS: draft exams too (setup before go-live)
     admin.from("exam_cycles").select("id, exam_id, cycle_year, status").order("cycle_year", { ascending: false }),
   ]);
   const cycles: PatternCycleOption[] = (cyclesRes.data ?? []).map((c) => ({ id: c.id, examId: c.exam_id, year: c.cycle_year, status: c.status }));

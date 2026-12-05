@@ -1,6 +1,7 @@
 "use client";
 
 import { actionErrorMessage } from "@/lib/actions/action-result";
+import { examOptionLabel } from "@/lib/admin/admin-exam-options";
 import React, { useState, useMemo, useActionState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -563,7 +564,7 @@ export function AdminSchedulesManager({
             >
               {categories.map((c) => (
                 <option key={c.id} value={c.slug}>
-                  {c.title}
+                  {examOptionLabel(c)}
                 </option>
               ))}
             </select>
@@ -1419,7 +1420,7 @@ export function AdminSchedulesManager({
                   >
                     {categories.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.title}
+                        {examOptionLabel(c)}
                       </option>
                     ))}
                   </select>

@@ -242,6 +242,7 @@ jobs:
           q TEST-CONTENT-155 node scripts/test_test_content_155.cjs || fail=1
           q ROW-LIMIT-FIX node scripts/test_row_limit_fix.cjs || fail=1
           q HINDI-EMPTY-SUBJECT node scripts/test_hindi_empty_subject.cjs || fail=1
+          q ADMIN-DRAFT-EXAMS node scripts/test_admin_draft_exams.cjs || fail=1
           q EXAM-LOGO-1 node scripts/test_exam_logo1.cjs || fail=1
           q EXPO-2 node scripts/test_expo2.cjs || fail=1
           q FEEDBACK-1 node scripts/test_feedback1.cjs || fail=1
