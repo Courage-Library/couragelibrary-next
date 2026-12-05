@@ -749,6 +749,28 @@ passed by timing only. To confirm: trace which prerender path builds "/" on each
 2. Add exact names to `scripts/content/content-import-1.topic-map.json`.
 3. Re-run CONTENT-IMPORT-1: it is idempotent, so only the new rows are imported.
 
+**Step 0 findings 2026-12-05 (read-only; one READ ONLY transaction; no code, no DB write):**
+- The master tree has **no Hindi subject and no Hindi-like node**: 4 subjects (English Comprehension 40 nodes below,
+  General Awareness 55, General Intelligence and Reasoning 51, Quantitative Aptitude 64). `name_hi` exists: 0/4 subjects,
+  27/63 topics, 0/147 subtopics filled.
+- **No clash with the English grammar topics:** uniqueness is per sibling slug (`uq_canonical_sibling_slug` on parent +
+  slug) and per path (`uq_canonical_hierarchy_path`), so `hindi.sandhi` or a Hindi "noun" topic can coexist with
+  `english-comprehension.*` without any schema change. **No migration is needed for the subject itself.**
+- **SSC GD** (`ssc-gd-constable`, inactive) has ONE DRAFT syllabus version — the owner's work in progress through the new
+  screens; not touched, not read beyond its status. No MASTER map session is open.
+- **Order conflict to settle (owner):** the older BILINGUAL-1 design (docs/content/BILINGUAL_1_DESIGN.md:122) says
+  "BILINGUAL-1 before any Hindi pairing work (TAXONOMY-HINDI-1 …)"; the newer SYLLABUS_MAP_1_DESIGN.md:217 (owner
+  2026-11-12) runs TAXONOMY-HINDI-1 between B3 and B4 with no BILINGUAL-1 dependency. A Hindi *subject* (taxonomy) is
+  not a second language version of the same content, so the newer order looks right — but the owner decides.
+- **The "How" above is stale:** it predates SYLLABUS-MAP-1 and EXAM-INTAKE-1. Two current routes exist: (a) MASTER_INTAKE
+  v1 (map-intake, F1 prompt, owner review in the master queue) as the design says; (b) the EXAM-INTAKE E1 "subject
+  paste" the owner is already using for GD (pattern → subjects one by one). Either creates the subject + topics with
+  outlines; the CONTENT-IMPORT-1 re-run for the 240 Hindi.csv questions comes after (separate, DB writes).
+- **Proposed Step 1 (after 8 Dec, owner decides the route):** the owner creates "Hindi" (subject_type language, name_hi
+  "हिन्दी") and its topics / subtopics through the chosen screen; done-when per the design: one subject, idempotent
+  re-run, `name_hi` present, master gap re-run returns nothing new, no CGL or English node changed. No migration
+  expected; if one turns out to be needed it waits until 8 Dec.
+
 ## MAP-REVIEW-1: owner confirms topics for 158 unmapped rows
 
 **Status:** logged by the architect, 2026-10-27.
