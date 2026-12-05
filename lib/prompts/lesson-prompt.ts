@@ -55,7 +55,12 @@ export interface LessonPromptContext {
 }
 
 export const MUST_COVER_MAX = 50;
-export const MUST_COVER_HEADING = "MUST COVER (the exam syllabus outline for this subtopic — teach every line, in this order):";
+/**
+ * MUSTCOVER-HEADING (owner, 2026-12-05): exam-neutral. Since the B3 reader switch + MUSTCOVER-FALLBACK-REMOVAL the lines
+ * come ONLY from the node's ONE master outline (taxonomy_node_outlines, the same for every exam), not from an exam syllabus.
+ * Was: "MUST COVER (the exam syllabus outline for this subtopic — teach every line, in this order):". Pinned by INTAKE-ASSIST-1 L-01.
+ */
+export const MUST_COVER_HEADING = "MUST COVER (the outline for this subtopic — teach every line, in this order):";
 
 /** The block appended after the rendered LESSON template (no placeholder, like PREFERRED NAMES); empty → nothing. */
 export function mustCoverBlock(lines: string[] | undefined): string {

@@ -141,9 +141,9 @@ file. Migration + rollback + SECDEF / RLS gates as usual; B2's importer passes i
 ## MUSTCOVER-FALLBACK-REMOVAL: the lesson prompt reads ONLY the master outline (one release after 153)
 
 **Status:** logged 2026-12-03 (owner, single-source Step 0). Step 0 PASS 2026-12-04 (read-only: 147 master outlines,
-512 lines, none empty; the unit-outline fallback finds the same 147 nodes, 0 nodes only there). **Built and gated locally
-2026-12-04 (branch mustcover-fallback-removal), NOT pushed: expo freeze — push on 2026-12-08 with the owner's word, with ONE
-live dispatch (SYLLABUS-MAP-B3-READER-LIVE changed).** MUSTCOVER-HEADING follows it.
+512 lines, none empty; the unit-outline fallback finds the same 147 nodes, 0 nodes only there). **CLOSED 2026-12-05** (owner released it before the freeze): ef79720 on
+main; push run 47484949310 + live dispatch 47484950471 fully green (SYLLABUS-MAP-B3-READER-LIVE 10/10, SMOKE-ADMIN-PAGES
+1-3 incl. /admin/lessons/new); deploy-smoke + post-promotion smoke green; production runs ef79720. MUSTCOVER-HEADING follows it.
 
 **Done (local):** `mustCoverFromUnits` deleted; `mustCoverFor` reads only `taxonomy_node_outlines` (no row → no MUST COVER
 block; a failed read → the generator fails with DB_ERROR "The outline could not be loaded. Reload the page.", no prompt).
@@ -164,7 +164,9 @@ without MUST COVER); no row → no MUST COVER block (that node simply has no out
 
 ## MUSTCOVER-HEADING: the lesson prompt's MUST COVER heading still says "the exam syllabus outline"
 
-**Status:** logged 2026-12-03 (owner, reader-switch Step 0). After the fallback removal, not before.
+**Status:** logged 2026-12-03 (owner, reader-switch Step 0). After the fallback removal, not before. **Done 2026-12-05**
+(after MUSTCOVER-FALLBACK-REMOVAL ef79720): heading now "MUST COVER (the outline for this subtopic — teach every line, in
+this order):"; L-01 pins the exact text; text-only (offline list + push run + prod-smoke, no dispatch).
 
 **Why:** since the B3 reader switch the MUST COVER lines come from the node's ONE master outline
 (`taxonomy_node_outlines`, decision #87 (a)), not from an exam's syllabus. The heading

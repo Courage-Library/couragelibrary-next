@@ -188,6 +188,9 @@ test('L-01 MUST COVER: appended block, capped, empty → nothing; the generator 
   assert(L.mustCoverBlock([]) === '' && L.mustCoverBlock(undefined) === '', 'empty');
   const b = L.mustCoverBlock(['Net change', 'Discounts']);
   assert(b === `\n\n${L.MUST_COVER_HEADING}\n- Net change\n- Discounts`, JSON.stringify(b));
+  // MUSTCOVER-HEADING: the exam-neutral heading, exact (no "exam syllabus": the lines come from the master outline)
+  assert(L.MUST_COVER_HEADING === 'MUST COVER (the outline for this subtopic — teach every line, in this order):', `heading: ${L.MUST_COVER_HEADING}`);
+  assert(!/exam syllabus/i.test(L.MUST_COVER_HEADING), 'the heading still names the exam syllabus');
   assert(L.mustCoverBlock(Array.from({ length: 60 }, (_, i) => `l${i}`)).split('\n- ').length === 51, 'cap 50');
   const svc = read('services/lessons/lesson-authoring.service.ts');
   assert(/renderTemplate\("LESSON", template\.body, lessonPromptValues\(context\)\) \+ mustCoverBlock\(context\.mustCover\)/.test(svc), 'appended after render');
