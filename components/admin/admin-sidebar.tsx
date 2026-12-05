@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ComponentType } from "react";
 import {
   BarChart3, BookOpen, Building2, CalendarClock, ChevronDown, ClipboardCheck, Coins, CreditCard, FileQuestion, Flag,
   GraduationCap, Library, LifeBuoy, ListTree, Menu, Newspaper, Palette, Radio, ShieldCheck, Sparkles, Star, Trophy, Users, X,
-  LayoutDashboard, Gift, Target, Settings,
+  LayoutDashboard, Gift, Target, Settings, MessageSquare,
 } from "lucide-react";
 import { cn } from "@/components/ui/cn";
 import { activeHref, type NavBadges, type NavGroup, type NavIcon, type NavItem } from "@/lib/admin/nav";
@@ -25,6 +25,7 @@ const ICONS: Record<NavIcon, ComponentType<{ className?: string; "aria-hidden"?:
   mocks: CalendarClock, learning: BookOpen, syllabus: ListTree, exams: GraduationCap, users: Users, tickets: LifeBuoy,
   library: Library, institutes: Building2, billing: CreditCard, premium: Star, security: ShieldCheck, design: Palette,
   rewards: Gift, coins: Coins, badge: Trophy, live: Radio, adaptive: Sparkles, focus: Target, settings: Settings,
+  feedback: MessageSquare,
 };
 
 /** A count badge (e.g. Focus review = questions in review). Text, not colour alone; hidden when 0 or unreadable. */

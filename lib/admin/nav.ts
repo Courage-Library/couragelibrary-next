@@ -17,7 +17,7 @@ export type NavFlag = "ADAPTIVE" | "LIVE_TESTS" | "SUPPORT" | "PAYMENTS";
 export type NavIcon =
   | "today" | "drafts" | "reports" | "news" | "flag" | "questions" | "mocks" | "learning" | "syllabus" | "exams"
   | "users" | "tickets" | "library" | "institutes" | "billing" | "premium" | "security" | "design" | "rewards"
-  | "coins" | "badge" | "live" | "adaptive" | "focus" | "settings";
+  | "coins" | "badge" | "live" | "adaptive" | "focus" | "settings" | "feedback";
 
 /** live counts shown as a badge next to a link (computed by the layout on the server; never from the client) */
 export type NavBadge = "inReview";
@@ -151,6 +151,8 @@ export const ADMIN_NAV: NavGroup[] = [
           { label: "Community flags", href: "/admin/support/flags", access: "staff" },
         ],
       },
+      // FEEDBACK-1: the read-only /expo visitor feedback (its page guard: requireAdminPage allowStaff → staff + admin)
+      { label: "Expo feedback", href: "/admin/feedback", icon: "feedback", access: "staff" },
     ],
   },
   {

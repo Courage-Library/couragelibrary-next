@@ -2,6 +2,8 @@ import { requireAdminPage } from "@/lib/auth/require-admin";
 import { FEEDBACK_ADMIN_LIMIT, listFeedback } from "@/lib/expo/feedback-store.server";
 import { summarizeFeedback } from "@/lib/expo/feedback-summary";
 import { EXPO_FEEDBACK_COPY as F } from "@/content/expo/feedback-copy";
+import { applyFeedbackFilter, istRange, istToday, parseFeedbackFilter, showingLine } from "@/lib/expo/feedback-filter";
+import { FeedbackFilterBar } from "@/components/admin/feedback-filter-bar";
 
 export const dynamic = "force-dynamic";
 
@@ -10,13 +12,18 @@ export const revalidate = 0;
 /**
  * FEEDBACK-1 /admin/feedback — READ-ONLY view of the /expo visitor feedback (staff + admin). Newest first, bounded; the
  * columns shown are the visitor's answers + ref only (never hashes, ids or user ids). No edit, no delete.
+ * FEEDBACK-FILTER: ?from / ?to (IST days) and ?src filter the read on the server; the cards and the table are built from
+ * the SAME filtered rows (applyFeedbackFilter), so the counts always match the list.
  */
 const label = (list: ReadonlyArray<{ value: string; label: string }>, v: string | null) => (v ? (list.find((o) => o.value === v)?.label ?? v) : "—");
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 
-export default async function AdminFeedbackPage() {
+export default async function AdminFeedbackPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdminPage({ allowStaff: true, path: "/admin/feedback" });
-  const rows = await listFeedback();
+  const filter = parseFeedbackFilter(await searchParams);
+  const today = istToday(Date.now());
+  const read = await listFeedback(filter.from && filter.to ? istRange(filter.from, filter.to) : null, filter.source);
+  const rows = read === null ? null : applyFeedbackFilter(read, filter);
   if (rows === null) {
     return (
       <div className="space-y-4">
@@ -32,6 +39,11 @@ export default async function AdminFeedbackPage() {
         <h1 className="text-xl font-semibold">Expo feedback</h1>
         <p className="text-sm text-slate-600">AI NEXUS 2026 · /expo · read-only{rows.length >= FEEDBACK_ADMIN_LIMIT ? ` · newest ${FEEDBACK_ADMIN_LIMIT} shown` : ""}</p>
       </div>
+      <FeedbackFilterBar filter={filter} today={today} />
+      <p className="text-sm font-medium" data-feedback-showing="">
+        {showingLine(filter, s.total)}
+        {filter.ignored && <span className="text-slate-600"> · an invalid filter in the address was ignored</span>}
+      </p>
       <div className="grid gap-4 sm:grid-cols-3">
         <section className="rounded-xl border border-slate-200 p-4">
           <h2 className="text-sm font-semibold text-slate-600">Responses</h2>
@@ -56,7 +68,7 @@ export default async function AdminFeedbackPage() {
         </section>
       </div>
       {rows.length === 0 ? (
-        <p className="text-slate-600">No feedback yet.</p>
+        <p className="text-slate-600">{filter.from || filter.source !== "all" ? "No feedback matches this filter." : "No feedback yet."}</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">

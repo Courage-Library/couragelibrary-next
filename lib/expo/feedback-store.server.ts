@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import type { FeedbackRow, FeedbackStore } from "@/lib/expo/feedback";
+import type { FeedbackSource } from "@/lib/expo/feedback-filter";
 
 /**
  * FEEDBACK-1: the ONLY reader / writer of public.visitor_feedback (migration 156), through the service-role client.
@@ -38,13 +39,23 @@ export interface FeedbackListRow {
 
 export const FEEDBACK_ADMIN_LIMIT = 1000;
 
-/** admin read (newest first, bounded): only the columns the page shows — never hashes, ids or user ids */
-export async function listFeedback(): Promise<FeedbackListRow[] | null> {
-  const { data, error } = await db()
+/**
+ * admin read (newest first, bounded): only the columns the page shows — never hashes, ids or user ids. Optional
+ * FEEDBACK-FILTER window (UTC bounds of IST days, lib/expo/feedback-filter.ts) and source (ref) — read-only.
+ */
+export async function listFeedback(
+  range: { gteIso: string; ltIso: string } | null = null,
+  source: FeedbackSource = "all",
+): Promise<FeedbackListRow[] | null> {
+  let q = db()
     .from("visitor_feedback")
     .select("created_at, visitor_role, rating, liked, would_use, comment, ref")
     .order("created_at", { ascending: false })
     .limit(FEEDBACK_ADMIN_LIMIT);
+  if (range) q = q.gte("created_at", range.gteIso).lt("created_at", range.ltIso);
+  if (source === "ainexus" || source === "booth") q = q.eq("ref", source);
+  else if (source === "other") q = q.or("ref.is.null,ref.not.in.(ainexus,booth)");
+  const { data, error } = await q;
   if (error) return null;
   return (data ?? []) as FeedbackListRow[];
 }

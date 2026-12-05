@@ -22,8 +22,19 @@
  *   F-11 UI: form mode renders the form (5 roles, 5 stars, 5 liked, 3 would-use, comment ≤ 500, honeypot); fallback mode
  *       renders no form; the form is shown only when flag + salts + a real service-role key are all present
  *   F-12 summary: counts by role / liked and the average rating
+ *   F-13 FEEDBACK-FILTER parsing (owner 5 Dec 2026): valid range; missing → All; bad dates, one end only, reversed range,
+ *       repeated params, a bad source → All + "ignored"; future days inside the window are valid (the expo day can be
+ *       chosen before it), far-future / pre-2026 are not; every chip / source link round-trips through the parser
+ *   F-14 IST day boundaries: 7 Dec = [6 Dec 18:30Z, 7 Dec 18:30Z); 23:59:59.999 IST is in, 00:00 IST next day is out;
+ *       "today" switches at 00:00 IST
+ *   F-15 the cards and the table come from the SAME filtered rows (date + source; "other" = any ref but ainexus / booth,
+ *       incl. none); "Showing 05 Dec – 07 Dec · N responses"; the filter bar is links + one GET form (no action / write)
+ *   F-16 nav: "Expo feedback" (/admin/feedback) in Students under "Reports & support", visible to admin AND staff,
+ *       access = the page guard (allowStaff), not an admin-only route
  *   N-1…N-5 negative controls (each must FAIL): honeypot ignored; no minimum time; no service-role check; device limit
  *       4; client user_id trusted
+ *   N-6…N-10 (FEEDBACK-FILTER): IST offset dropped; reversed range accepted; cards from unfiltered rows; nav item
+ *       admin-only; end of day inclusive (00:00 next day counted)
  */
 const fs = require('fs');
 const path = require('path');
@@ -84,6 +95,9 @@ const F = {
   form: 'components/expo/feedback-form.tsx',
   story: 'components/expo/expo-story.tsx',
   summary: 'lib/expo/feedback-summary.ts',
+  filter: 'lib/expo/feedback-filter.ts',
+  bar: 'components/admin/feedback-filter-bar.tsx',
+  nav: 'lib/admin/nav.ts',
   sql: 'supabase/migrations/20261204000156_visitor_feedback.sql',
   rollback: 'docs/database/rollback/156_rollback.sql',
 };
@@ -428,7 +442,8 @@ const GOOD = { visitor_role: 'STUDENT', rating: '4', liked: 'DESIGN', would_use:
     const esc = JSON.parse(read('docs/reports/types/TYPES1_ESCAPES.json')).escapes.find((e) => e.id === 'TYPES-1:C-FEEDBACK-1');
     if (esc) why.push('TYPES-1:C-FEEDBACK-1 still in the escape register');
     const admin = read(F.admin).replace(/\/\*[\s\S]*?\*\//g, '');
-    const first = /export default async function \w+\(\) \{\s*await requireAdminPage\(\{ allowStaff: true, path: "\/admin\/feedback" \}\);/.test(admin);
+    // FEEDBACK-FILTER: the page takes searchParams, still guarded FIRST (before the params are read)
+    const first = /export default async function \w+\(\{ searchParams \}: \{ searchParams: Promise<Record<string, string \| string\[\] \| undefined>> \}\) \{\s*await requireAdminPage\(\{ allowStaff: true, path: "\/admin\/feedback" \}\);/.test(admin);
     if (!first || !/export const dynamic = "force-dynamic"/.test(admin)) why.push('admin page guard / dynamic');
     if (/<form|<button|action=|delete|update\(/i.test(admin)) why.push('admin page not read-only');
     if (/hash|user_id/.test(admin)) why.push('admin page shows hashes / user ids');
@@ -476,6 +491,120 @@ const GOOD = { visitor_role: 'STUDENT', rating: '4', liked: 'DESIGN', would_use:
     check('F-12 summary: counts by role and liked, average rating (none → null)', ok, JSON.stringify(s));
   });
 
+  // ---------------------------------------------------------------- F-13 … F-16 (FEEDBACK-FILTER)
+  const TODAY = '2026-12-05';
+  const filterSuite = (FF) => {
+    const why = [];
+    const p = (sp) => FF.parseFeedbackFilter(sp);
+    const is = (f, from, to, source, ignored) => f.from === from && f.to === to && f.source === source && f.ignored === ignored;
+    if (!is(p({ from: '2026-12-05', to: '2026-12-07' }), '2026-12-05', '2026-12-07', 'all', false)) why.push('valid range');
+    if (!is(p({}), null, null, 'all', false)) why.push('missing → All');
+    if (!is(p({ from: '2026-12-07', to: '2026-12-07', src: 'booth' }), '2026-12-07', '2026-12-07', 'booth', false)) why.push('one day + booth');
+    for (const [name, sp] of [
+      ['impossible date', { from: '2026-02-30', to: '2026-03-01' }],
+      ['short form', { from: '2026-12-5', to: '2026-12-07' }],
+      ['dd-mm-yyyy', { from: '05-12-2026', to: '07-12-2026' }],
+      ['text', { from: 'yesterday', to: 'today' }],
+      ['one end only', { from: '2026-12-05' }],
+      ['reversed range', { from: '2026-12-07', to: '2026-12-05' }],
+      ['repeated param', { from: ['2026-12-05', '2026-12-06'], to: '2026-12-07' }],
+      ['far future', { from: '2099-01-01', to: '2099-01-02' }],
+      ['before 2026', { from: '2025-12-31', to: '2026-01-02' }],
+      ['injection', { from: "2026-12-05' or 1=1", to: '2026-12-07' }],
+    ]) if (!is(p(sp), null, null, 'all', true)) why.push(`${name} not ignored`);
+    if (!is(p({ from: '2026-12-07', to: '2026-12-31' }), '2026-12-07', '2026-12-31', 'all', false)) why.push('future days in the window refused');
+    if (!is(p({ src: 'BOOTH' }), null, null, 'all', true) || !is(p({ src: 'other' }), null, null, 'other', false)) why.push('source param');
+    for (const f of [{}, { from: TODAY, to: TODAY }, { from: FF.EXPO_DAY, to: FF.EXPO_DAY, source: 'ainexus' }, { source: 'other' }]) {
+      const href = FF.feedbackHref(f);
+      const back = p(Object.fromEntries(new URL(href, 'https://x.invalid').searchParams));
+      if (back.from !== (f.from ?? null) || back.source !== (f.source ?? 'all') || back.ignored) why.push(`round trip ${href}`);
+    }
+    return why;
+  };
+  const istSuite = (FF) => {
+    const why = [];
+    const r = FF.istRange('2026-12-07', '2026-12-07');
+    if (r.gteIso !== '2026-12-06T18:30:00.000Z' || r.ltIso !== '2026-12-07T18:30:00.000Z') why.push(`7 Dec window ${r.gteIso} … ${r.ltIso}`);
+    const f = FF.parseFeedbackFilter({ from: '2026-12-07', to: '2026-12-07' });
+    const kept = (iso) => FF.applyFeedbackFilter([{ created_at: iso, ref: 'booth' }], f).length === 1;
+    if (!kept('2026-12-07T18:29:59.999Z')) why.push('7 Dec 23:59:59.999 IST dropped');
+    if (!kept('2026-12-06T18:30:00.000Z')) why.push('7 Dec 00:00 IST dropped');
+    if (kept('2026-12-07T18:30:00.000Z')) why.push('8 Dec 00:00 IST counted on 7 Dec');
+    if (kept('2026-12-06T18:29:59.999Z')) why.push('6 Dec 23:59 IST counted on 7 Dec');
+    if (FF.istToday(Date.parse('2026-12-06T18:30:00.000Z')) !== '2026-12-07' || FF.istToday(Date.parse('2026-12-06T18:29:59.999Z')) !== '2026-12-06') why.push('today does not switch at 00:00 IST');
+    return why;
+  };
+  const ROWS = [
+    { created_at: '2026-12-04T18:29:00.000Z', ref: 'ainexus', visitor_role: 'STUDENT', rating: 1, liked: null }, // 4 Dec 23:59 IST: out
+    { created_at: '2026-12-04T18:30:00.000Z', ref: 'ainexus', visitor_role: 'STUDENT', rating: 5, liked: 'DESIGN' }, // 5 Dec 00:00 IST
+    { created_at: '2026-12-06T10:00:00.000Z', ref: 'booth', visitor_role: 'JUDGE', rating: 4, liked: 'DESIGN' },
+    { created_at: '2026-12-07T12:00:00.000Z', ref: null, visitor_role: 'FACULTY', rating: 3, liked: null },
+    { created_at: '2026-12-07T13:00:00.000Z', ref: 'share', visitor_role: 'STUDENT', rating: 4, liked: 'GAMIFICATION' },
+    { created_at: '2026-12-07T18:30:00.000Z', ref: 'booth', visitor_role: 'JUDGE', rating: 2, liked: null }, // 8 Dec 00:00 IST: out
+  ];
+  const summarySuite = (FF, pageSrc) => {
+    const why = [];
+    const S = loadTs(F.summary);
+    const by = (list, k) => list.find((x) => x.key === k)?.count;
+    const f = FF.parseFeedbackFilter({ from: '2026-12-05', to: '2026-12-07' });
+    const rows = FF.applyFeedbackFilter(ROWS, f);
+    const s = S.summarizeFeedback(rows);
+    if (rows.length !== 4 || s.total !== 4 || s.averageRating !== 4 || by(s.byRole, 'STUDENT') !== 2 || by(s.byRole, 'JUDGE') !== 1 || by(s.byLiked, 'DESIGN') !== 2 || by(s.byLiked, 'NONE') !== 1) why.push(`range summary ${JSON.stringify(s)}`);
+    if (FF.showingLine(f, s.total) !== 'Showing 05 Dec – 07 Dec · 4 responses') why.push(`showing: ${FF.showingLine(f, s.total)}`);
+    const other = FF.applyFeedbackFilter(ROWS, FF.parseFeedbackFilter({ from: '2026-12-05', to: '2026-12-07', src: 'other' }));
+    if (other.length !== 2 || other.some((r) => r.ref === 'booth' || r.ref === 'ainexus')) why.push('"other" = share + none');
+    const booth = FF.applyFeedbackFilter(ROWS, FF.parseFeedbackFilter({ src: 'booth' }));
+    if (booth.length !== 2 || S.summarizeFeedback(booth).total !== 2) why.push('booth over all dates');
+    if (FF.showingLine(FF.parseFeedbackFilter({ src: 'booth' }), 1) !== 'Showing all dates · 1 response · booth (kiosk)') why.push('showing (all dates, booth)');
+    // the page: ONE filtered list feeds the cards, the line and the table
+    const pg = pageSrc.replace(/\/\*[\s\S]*?\*\//g, '');
+    if (!/const rows = read === null \? null : applyFeedbackFilter\(read, filter\);/.test(pg)) why.push('page rows not filtered');
+    if (!/const s = summarizeFeedback\(rows\);/.test(pg) || !/showingLine\(filter, s\.total\)/.test(pg) || !/\{rows\.map\(/.test(pg)) why.push('cards / line / table not from the filtered rows');
+    if (!/listFeedback\(filter\.from && filter\.to \? istRange\(filter\.from, filter\.to\) : null, filter\.source\)/.test(pg)) why.push('server read not filtered');
+    return why;
+  };
+  const navSuite = (NAV) => {
+    const why = [];
+    const flags = { ADAPTIVE: false, LIVE_TESTS: false, SUPPORT: false, PAYMENTS: false };
+    for (const role of ['admin', 'staff']) {
+      const g = NAV.visibleNav(role, flags).find((x) => x.id === 'students');
+      const labels = g ? g.items.map((i) => i.label) : [];
+      const i = labels.indexOf('Expo feedback');
+      if (i < 0) why.push(`${role}: no Expo feedback item`);
+      else if (labels[i - 1] !== 'Reports & support' || g.items[i].href !== '/admin/feedback') why.push(`${role}: item not under Reports & support → /admin/feedback`);
+    }
+    const it = NAV.ADMIN_NAV.flatMap((g) => g.items).find((x) => x.href === '/admin/feedback');
+    if (!it || it.access !== 'staff' || it.icon !== 'feedback') why.push('access / icon');
+    if (NAV.isAdminOnlyPath('/admin/feedback')) why.push('/admin/feedback is admin-only');
+    if (!/requireAdminPage\(\{ allowStaff: true, path: "\/admin\/feedback" \}\)/.test(read(F.admin))) why.push('page guard is not staff + admin');
+    if (!/feedback: MessageSquare/.test(read('components/admin/admin-sidebar.tsx'))) why.push('sidebar icon');
+    return why;
+  };
+  const FF = loadTs(F.filter);
+  await safe('F-13', async () => {
+    const why = filterSuite(FF);
+    check('F-13 filter parsing: valid; missing → All; bad / one end / reversed / repeated / out-of-window → All + ignored; future days in the window valid; links round-trip', !why.length, why.join('; '));
+  });
+  await safe('F-14', async () => {
+    const why = istSuite(FF);
+    check('F-14 IST days: 23:59:59.999 IST in, 00:00 IST next day out; today switches at 00:00 IST', !why.length, why.join('; '));
+  });
+  await safe('F-15', async () => {
+    const why = summarySuite(FF, read(F.admin));
+    const bar = renderToStaticMarkup(h(loadTs(F.bar).FeedbackFilterBar, { filter: FF.parseFeedbackFilter({ from: '2026-12-07', to: '2026-12-07', src: 'booth' }), today: TODAY }));
+    for (const l of ['All', 'Today', 'Mon 7 Dec (expo day)', 'ainexus (printed QR)', 'booth (kiosk)', 'Other refs']) if (!bar.includes(`>${l}<`)) why.push(`chip ${l}`);
+    if (!/href="\/admin\/feedback\?from=2026-12-07&amp;to=2026-12-07&amp;src=booth" class="[^"]*" aria-current="page" data-feedback-chip="expo"/.test(bar)) why.push('expo chip active with the source kept');
+    if (!/href="\/admin\/feedback\?from=2026-12-05&amp;to=2026-12-05&amp;src=booth"[^>]*data-feedback-chip="today"/.test(bar)) why.push('today chip');
+    if ((bar.match(/<form/g) || []).length !== 1 || !/<form [^>]*method="get"[^>]*>/.test(bar) || /action=|formAction/i.test(bar)) why.push(`not exactly one plain GET form: ${(bar.match(/<form[^>]*>/g) || []).join(' ')}`);
+    const barSrc = read(F.bar);
+    if (/"use server"|"use client"|fetch\(|\.(insert|update|delete|upsert|rpc)\(/.test(barSrc)) why.push('filter bar does more than link / GET');
+    check('F-15 cards + table from the same filtered rows; "Showing 05 Dec – 07 Dec · 4 responses"; filter bar = links + one GET form', !why.length, why.join('; '));
+  });
+  await safe('F-16', async () => {
+    const why = navSuite(loadTs(F.nav));
+    check('F-16 nav: "Expo feedback" under "Reports & support", admin + staff (= the page guard), not admin-only', !why.length, why.join('; '));
+  });
+
   // ---------------------------------------------------------------- negative controls
   const src = read(F.core);
   const mutate = (from, to) => {
@@ -489,6 +618,19 @@ const GOOD = { visitor_role: 'STUDENT', rating: '4', liked: 'DESIGN', would_use:
     mustFail('N-3 no service-role check', await anonSuite(mutate('if (!hasRealServiceRole(deps.env)) {', 'if (false) {')));
     mustFail('N-4 device limit 4', await rateSuite(mutate('deviceTenMin: 3,', 'deviceTenMin: 4,')));
     mustFail('N-5 client user_id trusted', await clientSuite(mutate('const user_id = await deps.userId().catch(() => null);', 'const user_id = (typeof input.user_id === "string" ? input.user_id : null) ?? (await deps.userId());')));
+    const fsrc = read(F.filter);
+    const mut = (from, to) => {
+      if (!fsrc.includes(from)) throw new Error(`mutation anchor missing: ${from}`);
+      return loadTs(F.filter, fsrc.replace(from, to));
+    };
+    mustFail('N-6 IST offset dropped', istSuite(mut('const IST_MS = 330 * 60 * 1000;', 'const IST_MS = 0;')));
+    mustFail('N-7 reversed range accepted', filterSuite(mut('if (f && t && f <= t) {', 'if (f && t) {')));
+    mustFail('N-8 cards from unfiltered rows', summarySuite(FF, read(F.admin).replace('applyFeedbackFilter(read, filter)', 'read')));
+    const navSrc = read(F.nav);
+    const navAnchor = '{ label: "Expo feedback", href: "/admin/feedback", icon: "feedback", access: "staff" }';
+    if (!navSrc.includes(navAnchor)) throw new Error('nav anchor missing');
+    mustFail('N-9 nav item admin-only', navSuite(loadTs(F.nav, navSrc.replace(navAnchor, navAnchor.replace('"staff"', '"admin"')))));
+    mustFail('N-10 end of day inclusive', istSuite(mut('return t >= lo && t < hi &&', 'return t >= lo && t <= hi &&')));
   });
 
   console.log(`\nFEEDBACK-1: ${passed} passed, ${failed} failed`);
