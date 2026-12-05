@@ -134,12 +134,20 @@ export const EXPO_COPY = {
     big: "50+",
     goal: "Designed to scale to 50+ government exams.",
     cglLive: (live: boolean) => (live ? "SSC CGL is live today." : "SSC CGL opens soon."),
+    /** owner 5 Dec 2026: the day planner is not built yet — always shown with the "Coming next" label */
+    nextTag: "Coming next",
+    next: "Courage Library plans your day — what to study, what you finished, what moves to tomorrow.",
     cta: "Your turn",
   },
   s10: {
     tag: "Your turn",
+    /** the challenge heading, button and length show ONLY with EXPO_CHALLENGE_MOCK_ID set (owner 5 Dec 2026: dropped
+     * for the expo; the code path stays for later). Without it scene 10 opens with h2aOpen / h2bOpen / open. */
     h2a: "Take today's",
     h2b: "SSC CGL challenge.",
+    h2aOpen: "Now it's",
+    h2bOpen: "your turn.",
+    open: "Open couragelibrary.in on your phone and start learning.",
     /** from the challenge mock's own row — never a fixed length */
     length: (m: { questions: number; minutes: number; free: boolean } | null) =>
       m ? `${m.free ? "Free, " : ""}${m.questions} questions, ${m.minutes} min. Your result shows what to learn next.` : "Your result shows what to learn next.",

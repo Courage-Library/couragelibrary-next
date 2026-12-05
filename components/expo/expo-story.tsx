@@ -572,18 +572,32 @@ export function ExpoStory({ facts, kiosk, challengeHref, feedback, shareHref, re
               {C.s9.goal} {C.s9.cglLive(facts.cglLive)}
             </span>
           </p>
+          <p className="xp-next xp-rise xp-d7" data-expo-next="">
+            <span className="xp-tag xp-tag--soon">{C.s9.nextTag}</span>
+            <span>{C.s9.next}</span>
+          </p>
           {nextBtn(C.s9.cta, true)}
         </section>
 
         {/* 10 YOUR TURN */}
         <section {...scene(9)}>
           <span className="xp-tag xp-rise xp-d1">{C.s10.tag}</span>
-          <Heading n={10} a={C.s10.h2a} b={C.s10.h2b} setRef={h(9)} />
+          {/* the challenge shows only with a mock (EXPO_CHALLENGE_MOCK_ID); without one, no challenge text at all */}
+          <Heading
+            n={10}
+            a={challengeHref ? C.s10.h2a : C.s10.h2aOpen}
+            b={challengeHref ? C.s10.h2b : C.s10.h2bOpen}
+            setRef={h(9)}
+          />
           <div className="xp-turn xp-rise xp-d2">
             {kiosk && (
               <Image className="xp-qr" src={EXPO_QR_SRC} alt={C.s10.qrAlt} width={132} height={132} data-expo-qr="" />
             )}
-            <p data-expo-length="">{C.s10.length(facts.challenge)}</p>
+            {challengeHref ? (
+              <p data-expo-length="">{C.s10.length(facts.challenge)}</p>
+            ) : (
+              <p data-expo-open="">{C.s10.open}</p>
+            )}
           </div>
           {challengeHref && (
             <Link href={challengeHref} className="xp-btn xp-btn--b xp-rise xp-d2" data-expo-challenge="">

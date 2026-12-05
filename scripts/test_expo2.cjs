@@ -28,6 +28,9 @@
  *   X-13 challenge: the button only with a mock href; scene 5 is client-only (no fetch / action / DB call in the story)
  *   X-14 role tiles: icon tiles with no visible placeholder label while images are null; an image renders with its alt
  *   X-15 no emoji in the copy or story; no nav / footer / sitemap link to /expo
+ *   X-16 (owner 5 Dec 2026) without EXPO_CHALLENGE_MOCK_ID no challenge text at all in the story (no "challenge",
+ *       no question count / minutes, no "beat", no leaderboard; still 10 scenes); with it the challenge heading,
+ *       length and button; scene 9 carries the day-planner line under the "Coming next" label, never without it
  *   N-1…N-10 negative controls (each must FAIL): noindex dropped; reduced-motion block removed; a second "Live" exam;
  *        Hindi claimed below the bar; a pilot number without "pilot"; an earn rule without "Example"; a form in fallback
  *        mode; the site header in the layout; an external script; Memory Lock "Coming soon" dropped while off
@@ -374,6 +377,39 @@ safe('X-12', () => {
   if (!/const kiosk = isExpoKiosk\(sp\.mode\)/.test(read(F.page))) why.push('page kiosk flag');
   check('X-12 kiosk: QR only in kiosk; 8 s step, loop, scene 5 auto-answer', !why.length, why.join('; '));
 });
+const NO_CHALLENGE = /challenge|questions|\bmin\b|minutes|\bbeat\b|leaderboard|\brank|Your result/i; // scene 1's "aspirant knows this" is not challenge text
+const challengeWhy = (r) => {
+  const why = [];
+  const off = r({ challengeHref: null, facts: { challenge: { questions: 5, minutes: 10, free: true } } });
+  const offText = text(off);
+  if (/data-expo-challenge|data-expo-length/.test(off)) why.push('challenge button / length without a mock');
+  // scene 10 carries no challenge wording at all; elsewhere (scene 8 "lessons and questions", scene 1 "aspirant")
+  // only the challenge-specific words are banned
+  const hit = text(scene(off, 10)).match(NO_CHALLENGE) || offText.match(/challenge|leaderboard|beat/i);
+  if (hit) why.push(`challenge text without a mock: "${hit[0]}"`);
+  if ((off.match(/data-scene="/g) || []).length !== 10) why.push('scene count changed');
+  if (!/Now it's your turn\./.test(text(scene(off, 10))) || !/data-expo-open=""/.test(off)) why.push('scene 10 opening without a mock');
+  const on = r({ facts: { challenge: { questions: 5, minutes: 10, free: true } } });
+  if (!/Take today's SSC CGL challenge\./.test(text(scene(on, 10))) || !/Free, 5 questions, 10 min\./.test(text(on))) why.push('challenge heading / length with a mock');
+  if (/data-expo-open/.test(on)) why.push('opening line next to the challenge');
+  return why;
+};
+const NEXT_LINE = 'Courage Library plans your day — what to study, what you finished, what moves to tomorrow.';
+const nextWhy = (html) => {
+  const why = [];
+  const m = /<p class="xp-next[^"]*" data-expo-next="">([\s\S]*?)<\/p>/.exec(scene(html, 9));
+  if (!m) return ['no coming-next line in scene 9'];
+  if (!/^<span class="xp-tag xp-tag--soon">Coming next<\/span>/.test(m[1])) why.push('coming-next line without its "Coming next" label first');
+  if (text(m[1]).trim() !== `Coming next ${NEXT_LINE}`) why.push(`coming-next text: ${text(m[1]).trim()}`);
+  if ((text(html).match(/plans your day/g) || []).length !== 1) why.push('the planner line appears outside its labelled block');
+  return why;
+};
+safe('X-16', () => {
+  const why = [...challengeWhy((o) => render(o)), ...nextWhy(render())];
+  if (/leaderboard|beat an SSC/i.test(code(read(F.copy)) + code(read(F.story)))) why.push('leaderboard / "beat" text in the copy or story');
+  check('X-16 no challenge text without a mock (still 10 scenes); challenge only with one; "Coming next" day-planner line in scene 9', !why.length, why.join('; '));
+});
+
 safe('X-13', () => {
   const why = [];
   if (/data-expo-challenge/.test(render({ challengeHref: null }))) why.push('challenge button without a mock');
@@ -445,6 +481,15 @@ safe('N-9', () => {
 safe('N-10', () => {
   const story = read(F.story).replace('{!facts.memoryLockLive && (', '{false && (');
   mustFail('N-10 Memory Lock "Coming soon" dropped while off', mlWhy(render({ facts: { memoryLockLive: false } }, { [F.story]: story }), render()).length > 0);
+});
+
+safe('N-11', () => {
+  const story = read(F.story).replace('a={challengeHref ? C.s10.h2a : C.s10.h2aOpen}', 'a={C.s10.h2a}').replace('b={challengeHref ? C.s10.h2b : C.s10.h2bOpen}', 'b={C.s10.h2b}');
+  mustFail('N-11 the challenge heading without a mock', challengeWhy((o) => render(o, { [F.story]: story })).length > 0);
+});
+safe('N-12', () => {
+  const story = read(F.story).replace('<span className="xp-tag xp-tag--soon">{C.s9.nextTag}</span>', '');
+  mustFail('N-12 the day-planner line without "Coming next"', nextWhy(render({}, { [F.story]: story })).length > 0);
 });
 
 console.log(`\nEXPO-2: ${passed} passed, ${failed} failed`);

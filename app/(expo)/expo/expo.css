@@ -872,6 +872,19 @@
   font: 500 15px var(--xp-body);
   color: var(--color-cl-blue-tint);
 }
+.xp-next {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--color-cl-white) 13%, transparent);
+}
+.xp-next span:last-child {
+  font: 500 14px/1.4 var(--xp-body);
+  color: var(--color-cl-white);
+}
 
 /* 10 — your turn (white) */
 .xp-scene--10 {
