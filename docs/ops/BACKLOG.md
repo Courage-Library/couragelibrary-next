@@ -241,6 +241,33 @@ returned: deactivating a pattern removes it from the list and it cannot be re-ac
 list reads every pattern (service role, admin page only, after the guard), INACTIVE shows the deactivated ones, mock
 creation still offers active patterns only; gated with a negative control.
 
+## PATTERN-INTAKE-1: "Pattern from AI" — Step 0 (read-only, 2026-12-05)
+
+**Status:** Step 0 reported 2026-12-05; no code. Owner flow: Mock Tests › Patterns → exam (+ cycle) → Generate prompt →
+paste JSON → check → review → create pattern(s) + sections in one action. AI untrusted; owner reviews every number.
+
+**Existing store (reused, no new table):** `exam_patterns` (one per cycle + `tier_name`, UNIQUE; totals, duration,
+`negative_marking_type` fixed / fractional / none + value, `passing_marks`, `is_active`); `pattern_sections` (pattern,
+`subject_id` → canonical SUBJECT node, name, order UNIQUE per pattern, questions, marks per question, negative mark,
+optional section duration, `is_optional` — unused anywhere in code today); `exam_selection_stages` (migration 138:
+CBT / WRITTEN / TYPING / SKILL / PET / PST / MEDICAL / DV / INTERVIEW / OTHER, QUALIFYING / MERIT, DRAFT → PUBLISHED via
+the audited `fn_selection_stages_save_draft` / `_publish`; no app caller yet; exam-map-contract.ts already validates the
+same stage shape); `prompt_templates` (types SYLLABUS / LESSON / QUESTION / TRANSLATE_HI / EXAM_NOTE; adding PATTERN =
+CHECK change + `fn_prompt_template_problems` + lib/prompts/template.ts placeholders).
+
+**Gaps found:** no DB rule ties section sums to pattern totals; `createPatternAction` ignores the form's "active"
+checkbox (always active) and fills blanks with 100 / 200 / 60 / 0.5; the New pattern form hard-codes 100 / 200 / 60 /
+0.5 / "Tier 1 (CBE)" (looks like CGL's values); no "choose one" field (`is_optional` is a boolean, cannot say WHICH
+sections are alternatives).
+
+**Proposal:** contract `pattern-intake` v1 (stages → sections with existing master SUBJECT names, optional
+`choice_group`, selection stages, source, uncertain flags); pure checker (sums incl. one section per choice group,
+unknown subject refused, ranges, duplicates); stateless review (no stored session; the server re-checks on create);
+one audited function creates the INACTIVE pattern(s) + sections (+ DRAFT selection stages) in one transaction; existing
+tier → refused (edit by hand) in v1. **Migration needed** (1): `pattern_sections.choice_group`, PATTERN template type +
+seeded v1, the create function. Phases: P0 form pre-fill fix (code only, small, any time) · P1 migration + contract +
+gates · P2 screens · then SECTION-CHOICE-GROUP runtime (mocks) before GD mocks.
+
 ## SECTION-CHOICE-GROUP: either-or sections in a pattern (SSC GD English OR Hindi) — before GD mocks
 
 **Status:** logged 2026-12-05 (owner). **Must be done before SSC GD mocks are built.**
