@@ -8,6 +8,7 @@ import { reportWriteFailure, errorCode } from "@/lib/ops/write-failure";
 import { featureDisabledActionResult } from "@/lib/features/gates";
 import type { AppSupabaseClient } from "@/lib/supabase/types";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
+import { parsePatternForm } from "@/lib/admin/pattern-form";
 import { AdminService, getIstTomorrowDateStr } from "@/services/admin.service";
 import { BulkImportEngine, BulkImportPayload, BulkImportResult } from "@/lib/admin/bulk-importer";
 import { QuestionCsvImporterService } from "@/services/question-factory/question-csv-importer.service";
@@ -199,15 +200,12 @@ export async function createPatternAction(
   const authCheck = await guardAdminAction({ allowStaff: true });
   if (!authCheck.ok) return authCheck;
 
-  const categoryId = formData.get("categoryId") as string;
-  const name = (formData.get("name") as string || "").trim();
-  const tierName = (formData.get("tierName") as string || "Tier 1 (CBE)").trim();
-  const durationMinutes = Number(formData.get("durationMinutes") || 60);
-  const totalQuestions = Number(formData.get("totalQuestions") || 100);
-  const totalMarks = Number(formData.get("totalMarks") || 200);
-  const negativeMarkValue = Number(formData.get("negativeMarkValue") || 0.5);
-
-  if (!categoryId || !name) return { error: "Exam and Pattern Name are required." };
+  const categoryId = String(formData.get("categoryId") || "").trim();
+  if (!categoryId) return { error: "Choose the exam." };
+  // PATTERN-INTAKE-1 P0: every field required and checked — no silent 100 / 200 / 60 / 0.5; Active only when ticked
+  const form = parsePatternForm((k) => formData.get(k));
+  if (!form.ok) return { error: form.error };
+  const { name, tierName, durationMinutes, totalQuestions, totalMarks, negativeMarkValue, isActive } = form.values;
 
   const supabaseRaw = createAdminServerSupabaseClient();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -255,7 +253,7 @@ export async function createPatternAction(
     total_questions: totalQuestions,
     total_marks: totalMarks,
     negative_mark_value: negativeMarkValue,
-    is_active: true,
+    is_active: isActive, // PATTERN-INTAKE-1 P0: the Active box (unticked by default) — inactive stays inactive
   });
 
   if (error?.code === "23505") return { error: `This cycle already has a pattern for "${tierName}". Edit that pattern instead.` };
@@ -265,7 +263,7 @@ export async function createPatternAction(
   revalidatePath("/admin/mock-tests/sections");
   revalidatePath("/admin/questions");
   revalidatePath("/admin/mock-tests");
-  return { success: true, message: `Pattern "${name}" created successfully.` };
+  return { success: true, message: `Pattern "${name}" created${isActive ? "" : " (inactive — activate it when it is ready)"}.` };
 }
 
 export async function updatePatternAction(
@@ -275,15 +273,13 @@ export async function updatePatternAction(
   const authCheck = await guardAdminAction({ allowStaff: true });
   if (!authCheck.ok) return authCheck;
 
-  const id = formData.get("id") as string;
-  const name = (formData.get("name") as string || "").trim();
-  const tierName = (formData.get("tierName") as string || "").trim();
-  const durationMinutes = Number(formData.get("durationMinutes") || 60);
-  const totalQuestions = Number(formData.get("totalQuestions") || 100);
-  const totalMarks = Number(formData.get("totalMarks") || 200);
-  const negativeMarkValue = Number(formData.get("negativeMarkValue") || 0.5);
-
-  if (!id || !name) return { error: "Pattern ID and Name are required." };
+  const id = String(formData.get("id") || "").trim();
+  if (!id) return { error: "Pattern ID is required." };
+  // PATTERN-INTAKE-1 P0: the same checks as a new pattern — a blank field is refused, never replaced by a default.
+  // The edit form has no Active box: is_active is changed only by the Activate / Deactivate toggle.
+  const form = parsePatternForm((k) => formData.get(k));
+  if (!form.ok) return { error: form.error };
+  const { name, tierName, durationMinutes, totalQuestions, totalMarks, negativeMarkValue } = form.values;
 
   const supabaseRaw = createAdminServerSupabaseClient();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -291,7 +287,7 @@ export async function updatePatternAction(
 
   const { error } = await supabase.from("exam_patterns").update({
     name,
-    tier_name: tierName || undefined,
+    tier_name: tierName,
     duration_minutes: durationMinutes,
     total_questions: totalQuestions,
     total_marks: totalMarks,

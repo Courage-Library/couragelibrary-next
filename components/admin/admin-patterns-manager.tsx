@@ -2,6 +2,7 @@
 
 import { actionErrorMessage } from "@/lib/actions/action-result";
 import { examOptionLabel } from "@/lib/admin/admin-exam-options";
+import { copySourcesFor } from "@/lib/admin/pattern-form";
 import React, { useState, useMemo, useActionState, useTransition, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -63,6 +64,21 @@ export function AdminPatternsManager({ patterns, categories, cycles = [], curren
   // EXAM-INTAKE-1 E2: the new pattern's exam drives its cycle choice (a pattern belongs to one cycle + tier)
   const [newExamId, setNewExamId] = useState(activeCategoryObj ? activeCategoryObj.id : categories[0]?.id || "");
   const newExamCycles = useMemo(() => cycles.filter((c) => c.examId === newExamId), [cycles, newExamId]);
+  // PATTERN-INTAKE-1 P0: the new pattern's fields start EMPTY (no other exam's values); "Copy from" offers only this
+  // exam's own existing patterns. Changing the exam clears the fields.
+  const BLANK = { tierName: "", totalQuestions: "", totalMarks: "", durationMinutes: "", negativeMarkValue: "" };
+  const [newFields, setNewFields] = useState<typeof BLANK>(BLANK);
+  const copySources = useMemo(() => copySourcesFor(patterns, newExamId), [patterns, newExamId]);
+  const chooseNewExam = (id: string) => {
+    setNewExamId(id);
+    setNewFields(BLANK);
+  };
+  const copyFrom = (patternId: string) => {
+    const p = copySources.find((x) => x.id === patternId);
+    if (!p) return;
+    setNewFields({ tierName: p.tierName || "", totalQuestions: String(p.totalQuestions), totalMarks: String(p.totalMarks), durationMinutes: String(p.durationMinutes), negativeMarkValue: String(p.negativeMarkValue) });
+  };
+  const setNewField = (k: keyof typeof BLANK) => (e: React.ChangeEvent<HTMLInputElement>) => setNewFields((f) => ({ ...f, [k]: e.target.value }));
 
   const inCategory = useMemo(
     () =>
@@ -262,7 +278,7 @@ export function AdminPatternsManager({ patterns, categories, cycles = [], curren
         {createState?.error && <div className="mb-3">{feedback("error", actionErrorMessage(createState))}</div>}
         <form action={createAction} className="space-y-4">
           <StudioField label="Exam" htmlFor="pt-new-category">
-            <select id="pt-new-category" name="categoryId" value={newExamId} onChange={(e) => setNewExamId(e.target.value)} className={studioControl} required>
+            <select id="pt-new-category" name="categoryId" value={newExamId} onChange={(e) => chooseNewExam(e.target.value)} className={studioControl} required>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {examOptionLabel(c)}
@@ -290,29 +306,41 @@ export function AdminPatternsManager({ patterns, categories, cycles = [], curren
               first.
             </p>
           )}
+          {copySources.length > 0 && (
+            <StudioField label="Copy from (optional)" htmlFor="pt-new-copy">
+              <select key={`copy-${newExamId}`} id="pt-new-copy" defaultValue="" onChange={(e) => copyFrom(e.target.value)} className={studioControl} data-pattern-copy="">
+                <option value="">Start empty</option>
+                {copySources.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {`${p.categoryName}'s ${p.tierName || p.name}${p.cycleYear ? ` (${p.cycleYear})` : ""}`}
+                  </option>
+                ))}
+              </select>
+            </StudioField>
+          )}
           <StudioField label="Pattern name" htmlFor="pt-new-name">
             <input id="pt-new-name" name="name" type="text" placeholder="e.g. Tier 1" className={studioControl} required />
           </StudioField>
           <StudioField label="Tier / exam stage" htmlFor="pt-new-tier">
-            <input id="pt-new-tier" name="tierName" type="text" defaultValue="Tier 1 (CBE)" className={studioControl} />
+            <input id="pt-new-tier" name="tierName" type="text" value={newFields.tierName} onChange={setNewField("tierName")} placeholder="e.g. Tier 1 (CBE)" className={studioControl} required />
           </StudioField>
           <div className="grid grid-cols-2 gap-3">
             <StudioField label="Total questions" htmlFor="pt-new-questions">
-              <input id="pt-new-questions" name="totalQuestions" type="number" min={1} defaultValue={100} className={studioControl} required />
+              <input id="pt-new-questions" name="totalQuestions" type="number" min={1} value={newFields.totalQuestions} onChange={setNewField("totalQuestions")} className={studioControl} required />
             </StudioField>
             <StudioField label="Total marks" htmlFor="pt-new-marks">
-              <input id="pt-new-marks" name="totalMarks" type="number" min={1} defaultValue={200} className={studioControl} required />
+              <input id="pt-new-marks" name="totalMarks" type="number" min={0} step="0.01" value={newFields.totalMarks} onChange={setNewField("totalMarks")} className={studioControl} required />
             </StudioField>
             <StudioField label="Duration (minutes)" htmlFor="pt-new-duration">
-              <input id="pt-new-duration" name="durationMinutes" type="number" min={1} defaultValue={60} className={studioControl} required />
+              <input id="pt-new-duration" name="durationMinutes" type="number" min={1} value={newFields.durationMinutes} onChange={setNewField("durationMinutes")} className={studioControl} required />
             </StudioField>
             <StudioField label="Negative mark per wrong answer" htmlFor="pt-new-negative">
-              <input id="pt-new-negative" name="negativeMarkValue" type="number" step="0.01" min={0} defaultValue={0.5} className={studioControl} />
+              <input id="pt-new-negative" name="negativeMarkValue" type="number" step="0.01" min={0} value={newFields.negativeMarkValue} onChange={setNewField("negativeMarkValue")} placeholder="0 = no negative marking" className={studioControl} required />
             </StudioField>
           </div>
           <label htmlFor="pt-new-active" className="flex items-center gap-2 text-[13px] text-fg">
-            <input id="pt-new-active" type="checkbox" name="isActive" defaultChecked className="size-4" />
-            Active (available when creating mock tests)
+            <input id="pt-new-active" type="checkbox" name="isActive" className="size-4" />
+            Active (available when creating mock tests) — leave unticked until the pattern and its sections are checked
           </label>
           <div className="flex justify-end gap-2 border-t border-line pt-3">
             <button type="button" className={studioQuietAction} onClick={() => setAddOpen(false)}>
@@ -334,20 +362,20 @@ export function AdminPatternsManager({ patterns, categories, cycles = [], curren
               <input id="pt-edit-name" name="name" type="text" defaultValue={editingPattern.name} className={studioControl} required />
             </StudioField>
             <StudioField label="Tier / exam stage" htmlFor="pt-edit-tier">
-              <input id="pt-edit-tier" name="tierName" type="text" defaultValue={editingPattern.tierName || ""} className={studioControl} />
+              <input id="pt-edit-tier" name="tierName" type="text" defaultValue={editingPattern.tierName || ""} className={studioControl} required />
             </StudioField>
             <div className="grid grid-cols-2 gap-3">
               <StudioField label="Duration (minutes)" htmlFor="pt-edit-duration">
-                <input id="pt-edit-duration" name="durationMinutes" type="number" defaultValue={editingPattern.durationMinutes} className={studioControl} />
+                <input id="pt-edit-duration" name="durationMinutes" type="number" defaultValue={editingPattern.durationMinutes} className={studioControl} required />
               </StudioField>
               <StudioField label="Total questions" htmlFor="pt-edit-questions">
-                <input id="pt-edit-questions" name="totalQuestions" type="number" defaultValue={editingPattern.totalQuestions} className={studioControl} />
+                <input id="pt-edit-questions" name="totalQuestions" type="number" defaultValue={editingPattern.totalQuestions} className={studioControl} required />
               </StudioField>
               <StudioField label="Total marks" htmlFor="pt-edit-marks">
-                <input id="pt-edit-marks" name="totalMarks" type="number" defaultValue={editingPattern.totalMarks} className={studioControl} />
+                <input id="pt-edit-marks" name="totalMarks" type="number" defaultValue={editingPattern.totalMarks} className={studioControl} required />
               </StudioField>
               <StudioField label="Negative mark per wrong answer" htmlFor="pt-edit-negative">
-                <input id="pt-edit-negative" name="negativeMarkValue" type="number" step="0.01" defaultValue={editingPattern.negativeMarkValue} className={studioControl} />
+                <input id="pt-edit-negative" name="negativeMarkValue" type="number" step="0.01" defaultValue={editingPattern.negativeMarkValue} className={studioControl} required />
               </StudioField>
             </div>
             <div className="flex justify-end gap-2 border-t border-line pt-3">
