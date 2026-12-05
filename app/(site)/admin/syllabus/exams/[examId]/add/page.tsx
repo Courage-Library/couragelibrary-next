@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireAdminPage } from "@/lib/auth/require-admin";
-import { buildSubjectPrompt } from "@/lib/syllabus/exam-intake-contract";
+import { buildSubjectPrompt, isHindiLanguageSubject } from "@/lib/syllabus/exam-intake-contract";
 import { ExamIntakeService } from "@/services/syllabus/exam-intake.service";
 import { AddSubjectView } from "@/components/admin/syllabus/exam-intake/add-subject";
 
@@ -26,6 +26,7 @@ export default async function AddSubjectPage({ params, searchParams }: { params:
     subjectName: a.subject.name,
     sectionQuestions: a.subject.questions,
     preferred: a.preferred,
+    hindiSubject: isHindiLanguageSubject({ name: a.subject.name, slug: a.subject.slug }),
   });
   return <AddSubjectView screen={a} prompt={prompt} loadError={null} />;
 }

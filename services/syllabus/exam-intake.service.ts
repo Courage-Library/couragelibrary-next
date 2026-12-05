@@ -23,7 +23,7 @@ import { pageAll } from "@/lib/supabase/page-all";
 import { QA_RUN_SLUG_LIKE } from "@/lib/qa/fixtures";
 import { matchIntake, type MatchCandidate } from "@/lib/syllabus/tree-matcher";
 import { mapIntakeDbError } from "@/services/syllabus/intake.service";
-import { checkSubjectPaste, needsHindiNames, tierSlugOf, type SubjectPasteError, type SubjectPasteItem } from "@/lib/syllabus/exam-intake-contract";
+import { checkSubjectPaste, isHindiLanguageSubject, needsHindiNames, tierSlugOf, type SubjectPasteError, type SubjectPasteItem } from "@/lib/syllabus/exam-intake-contract";
 import { subjectRow, type SubjectRow, type ReviewItemInput } from "@/lib/syllabus/exam-intake-view";
 
 export type ExamIntakeResult<T> = { success: true; data: T } | { success: false; code: string; error: string; errors?: SubjectPasteError[] };
@@ -167,8 +167,9 @@ async function patternView(db: AppSupabaseClient, o: PatternOption & { raw: Reco
 async function hindiBlocked(db: AppSupabaseClient, subjects: { id: string; name: string; slug: string | null }[]): Promise<Set<string>> {
   const out = new Set<string>();
   for (const s of subjects) {
-    // only a Hindi-LANGUAGE subject is checked (owner decision 4); others never read their topics here
-    if (!needsHindiNames(s, [{ nameHi: null }])) continue;
+    // only a Hindi-LANGUAGE subject is checked (owner decision 4); others never read their topics here.
+    // HINDI-EMPTY-SUBJECT: an empty Hindi subject is open (no topics → not blocked); the paste check needs the names.
+    if (!isHindiLanguageSubject(s)) continue;
     const t = await db.from("canonical_taxonomy_nodes").select("name_hi").eq("parent_id", s.id).eq("node_type", "TOPIC").eq("is_active", true);
     if (t.error || needsHindiNames(s, (t.data || []).map((x) => ({ nameHi: x.name_hi })))) out.add(s.id);
   }
@@ -353,7 +354,8 @@ export class ExamIntakeService {
     if (a.data.openReviewId) return fail("VALIDATION", "A review of this subject is already open. Finish or discard it first.");
     const x = extractJson(String(input.json ?? ""));
     if (!x.ok) return fail("VALIDATION", x.message);
-    const chk = checkSubjectPaste(x.data, { examSlug: a.data.exam.slug, subjectName: a.data.subject.name });
+    // HINDI-EMPTY-SUBJECT: a Hindi subject's items need a Latin "name" and a Devanagari "name_hi" (refused otherwise)
+    const chk = checkSubjectPaste(x.data, { examSlug: a.data.exam.slug, subjectName: a.data.subject.name, hindiSubject: isHindiLanguageSubject({ name: a.data.subject.name, slug: a.data.subject.slug }) });
     if (!chk.ok) return fail("VALIDATION", "The answer has errors.", chk.errors);
 
     const draft = await openDraftWith(c, input.examId, input.patternId);

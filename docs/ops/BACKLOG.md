@@ -194,6 +194,29 @@ The live hard-stop gate retires with the fallback removal, so the two must not s
   read is not filtered by the template's pattern (`assessment.service.ts:1114–1117`).
 - **Done when:** a mock is created as a draft, published through one audited function, a start refuses a non-published
   test, cycles / patterns are created only in one audited place; gated (offline pins + one live gate).
+- **Note (owner, 2026-12-05, after ROW-LIMIT-FIX):** a failed question-pool read (`ensureMockTestQuestions` now throws a
+  RowLimitError on a failed or cut-short read; its catch swallows it) must show the student a clear message and never
+  start an empty mock.
+
+## ADAPTIVE-ANALYTICS-BROKEN: two admin adaptive-analytics reads ask for columns that do not exist
+
+**Status:** logged 2026-12-05 (owner, closing ROW-LIMIT-FIX). Fix or remove later.
+
+**What:** `services/adaptive/adaptive-analytics.service.ts:424` (`.select("id, question_text, topic_id, difficulty")`)
+and `:1040` (`.select("id, topic_id, question_text")`) read `questions` with columns that no longer exist; they return
+42703 today (verified read-only), so the numbers built from them are empty. ROW-LIMIT-FIX lists both as REVIEWED (not
+paged). **Done when:** each read is fixed (current columns, paged with `readAllRows`) or the feature is removed, and the
+REVIEWED entries leave scripts/test_row_limit_fix.cjs.
+
+## SECTION-CHOICE-GROUP: either-or sections in a pattern (SSC GD English OR Hindi) — before GD mocks
+
+**Status:** logged 2026-12-05 (owner). **Must be done before SSC GD mocks are built.**
+
+**What:** in SSC GD the English and Hindi sections are alternatives: the candidate picks one. Today a pattern has no
+"choose one of" group: sections are listed and their totals shown, but nothing marks two sections as alternatives, and
+a mock would include both. **Done when:** the pattern can mark an either-or group (e.g. English | Hindi), the exam
+screen shows it, totals count one section of the group, and mock creation / start asks the candidate for the choice and
+draws questions only for the chosen section; gated with negative controls.
 
 ## EXAM-QUESTION-LINK-1: questions are not tied to an exam (log only — after the syllabus work)
 
@@ -309,7 +332,7 @@ bound; a gate that fails on a new unpaged read of a listed table.
   scan that fails on a new `.from("<listed table>").select(` without `.range` / `.limit` / `.single` / `.maybeSingle` /
   `pageAll`, with an allow-list for the reviewed per-row reads, + negative controls.
 
-**Fix 2026-12-05 (ROW-LIMIT-FIX, code only; status: FIXED, awaiting owner audit):**
+**Fix 2026-12-05 (ROW-LIMIT-FIX, code only) — CLOSED by the owner 2026-12-05 (f2debeb):**
 - `lib/supabase/page-all.ts`: `readAllRows(label, build, max)` returns every row or throws `RowLimitError` (failed read
   or cut short). `pageAll` bug fixed: a last page capped by `max` (max not a multiple of 1,000) no longer counts as the
   end of the table, so `truncated` is now set correctly.
@@ -787,6 +810,19 @@ passed by timing only. To confirm: trace which prerender path builds "/" on each
   "हिन्दी") and its topics / subtopics through the chosen screen; done-when per the design: one subject, idempotent
   re-run, `name_hi` present, master gap re-run returns nothing new, no CGL or English node changed. No migration
   expected; if one turns out to be needed it waits until 8 Dec.
+
+**Route decided (owner, 2026-12-05):** the owner creates an empty "Hindi" subject in the Master tree page → adds it as a
+section of SSC GD's pattern (Mock Tests › Sections) → pastes the Hindi topics via the normal subject paste on the exam
+screen. **HINDI-EMPTY-SUBJECT (code, no migration)** made that route work:
+- an EMPTY Hindi subject is no longer "Needs Hindi names first" (it was blocked because a subject with no topics counted
+  as missing Hindi names); a Hindi subject whose EXISTING topic lacks a Hindi name still blocks;
+- the requirement moved into the paste check: every pasted topic / subtopic of a Hindi subject needs a Latin "name"
+  (plain English letters; it becomes the slug) AND a Devanagari "name_hi"; near-identical siblings (same slug) are
+  refused; the server refuses with plain messages, the screen shows them live;
+- the per-subject prompt for a Hindi subject says so, with the example ("name": "Sandhi", "name_hi": "संधि"), and warns
+  against near-identical sibling names; other subjects are unchanged;
+- gate HINDI-EMPTY-SUBJECT (scripts/test_hindi_empty_subject.cjs, offline list + CI) with 6 negative controls.
+Then: Hindi.csv (240 questions) via CONTENT-IMPORT-1 as a separate step.
 
 ## MAP-REVIEW-1: owner confirms topics for 158 unmapped rows
 

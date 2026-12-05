@@ -61,6 +61,35 @@ export type SubjectPasteCheck =
 export interface SubjectPasteContext {
   examSlug: string;
   subjectName: string;
+  /**
+   * HINDI-EMPTY-SUBJECT (owner, 2026-12-05): the subject is a Hindi-LANGUAGE subject (isHindiLanguageSubject). Then every
+   * pasted topic / subtopic needs a Latin "name" (transliteration, slug-safe) AND a Devanagari "name_hi".
+   */
+  hindiSubject?: boolean;
+}
+
+/** Devanagari letters (U+0900–U+097F). */
+const DEVANAGARI = /[\u0900-\u097F]/;
+/** The database's slug (fn_syllabus__slugify): lower case, every run of non-[a-z0-9] → "-", trimmed; empty → null. */
+export function sqlSlug(name: string): string | null {
+  const s = String(name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return s || null;
+}
+
+/**
+ * HINDI-EMPTY-SUBJECT: the names of ONE pasted item of a Hindi-language subject. "name" = Latin transliteration in
+ * plain English letters (ASCII; it becomes the slug); "name_hi" = the Devanagari name. Returns the plain fixes.
+ */
+export function hindiNameErrors(name: string, nameHi: string | null): { field: "name" | "name_hi"; message: string }[] {
+  const out: { field: "name" | "name_hi"; message: string }[] = [];
+  if (DEVANAGARI.test(name)) {
+    out.push({ field: "name", message: `"${name}" is in Devanagari. In a Hindi subject "name" is the Latin transliteration (for example "Sandhi") and the Devanagari goes in "name_hi" ("संधि").` });
+  } else if (!/^[\x20-\x7E]+$/.test(name) || !sqlSlug(name)) {
+    out.push({ field: "name", message: `"${name}" must be written in plain English letters (no accents or other scripts), for example "Sandhi", so it gives a usable web address.` });
+  }
+  if (!nameHi) out.push({ field: "name_hi", message: `"${name}" needs "name_hi": its Devanagari name (for example "संधि").` });
+  else if (!DEVANAGARI.test(nameHi)) out.push({ field: "name_hi", message: `"name_hi" of "${name}" must be in Devanagari (for example "संधि").` });
+  return out;
 }
 
 const EMPTY_METER: SubjectPasteMeter = { bytes: 0, items: 0, topics: 0, subtopics: 0, outlineLines: 0, longestOutline: 0, longestOutlineName: null };
@@ -94,6 +123,19 @@ export function checkSubjectPaste(input: unknown, ctx: SubjectPasteContext): Sub
 
   const items: SubjectPasteItem[] = [];
   const topicNames = new Set<string>();
+  // HINDI-EMPTY-SUBJECT: in a Hindi subject, names checked per item and siblings must not share a slug
+  const hindi = (it: SubjectPasteItem, p: string, slugs: Map<string, string>, under: string) => {
+    if (!ctx.hindiSubject) return;
+    for (const e of hindiNameErrors(it.name, it.name_hi)) err(`${p}.${e.field}`, e.message);
+    const sl = sqlSlug(it.name);
+    if (!sl) return;
+    const prev = slugs.get(sl);
+    if (prev !== undefined && normalizeTaxonomyName(prev) !== normalizeTaxonomyName(it.name)) {
+      err(`${p}.name`, `"${it.name}" and "${prev}" ${under} are too similar (same web address "${sl}"). Merge them or give one a clearly different name.`);
+    }
+    if (prev === undefined) slugs.set(sl, it.name);
+  };
+  const topicSlugs = new Map<string, string>();
   input.topics.forEach((t, ti) => {
     const tp = `topics[${ti}]`;
     if (!isObj(t)) return err(tp, "Each topic must be an object with a name.");
@@ -103,6 +145,7 @@ export function checkSubjectPaste(input: unknown, ctx: SubjectPasteContext): Sub
     const tn = normalizeTaxonomyName(topic.name);
     if (topicNames.has(tn)) err(`${tp}.name`, `"${topic.name}" appears twice in this subject. Keep one.`);
     topicNames.add(tn);
+    hindi(topic, tp, topicSlugs, "in this subject");
     meter.topics++;
     items.push(topic);
     count(topic, meter);
@@ -111,6 +154,7 @@ export function checkSubjectPaste(input: unknown, ctx: SubjectPasteContext): Sub
     }
     if (t.subtopics !== undefined && t.subtopics !== null && !Array.isArray(t.subtopics)) err(`${tp}.subtopics`, '"subtopics" must be a list.');
     const subNames = new Set<string>();
+    const subSlugs = new Map<string, string>();
     (Array.isArray(t.subtopics) ? t.subtopics : []).forEach((s, si) => {
       const sp = `${tp}.subtopics[${si}]`;
       if (!isObj(s)) return err(sp, "Each subtopic must be an object with a name.");
@@ -120,6 +164,7 @@ export function checkSubjectPaste(input: unknown, ctx: SubjectPasteContext): Sub
       const sn = normalizeTaxonomyName(sub.name);
       if (subNames.has(sn)) err(`${sp}.name`, `"${sub.name}" appears twice under ${topic.name}. Keep one.`);
       subNames.add(sn);
+      hindi(sub, sp, subSlugs, `under ${topic.name}`);
       meter.subtopics++;
       items.push(sub);
       count(sub, meter);
@@ -268,12 +313,14 @@ export function isHindiLanguageSubject(s: { name: string; slug: string | null })
 }
 
 /**
- * Owner decision 4: a Hindi-language subject can be pasted only once its master topics carry Hindi names
- * ("Needs Hindi names first", paste disabled). Other subjects are never blocked by Hindi names.
+ * Owner decision 4: a Hindi-language subject is blocked ("Needs Hindi names first", paste disabled) while one of its
+ * EXISTING master topics has no Hindi name. HINDI-EMPTY-SUBJECT (owner, 2026-12-05): an EMPTY Hindi subject is open —
+ * the requirement moved into the paste check (checkSubjectPaste with hindiSubject: every pasted topic / subtopic needs a
+ * Latin "name" and a Devanagari "name_hi"). Other subjects are never blocked by Hindi names.
  */
 export function needsHindiNames(s: { name: string; slug: string | null }, topics: { nameHi: string | null }[]): boolean {
   if (!isHindiLanguageSubject(s)) return false;
-  return topics.length === 0 || topics.some((t) => !t.nameHi || !t.nameHi.trim());
+  return topics.some((t) => !t.nameHi || !t.nameHi.trim());
 }
 
 export interface SubjectPromptInput {
@@ -286,7 +333,19 @@ export interface SubjectPromptInput {
   sectionQuestions: number | null;
   /** the master tree under this subject today: topic → its subtopic names */
   preferred: { topic: string; subtopics: string[] }[];
+  /** HINDI-EMPTY-SUBJECT: a Hindi-language subject (isHindiLanguageSubject) → the HINDI SUBJECT NAMES rules */
+  hindiSubject?: boolean;
 }
+
+/** HINDI-EMPTY-SUBJECT: the prompt block for a Hindi-language subject (the paste check enforces every line). */
+export const HINDI_PROMPT_BLOCK = `HINDI SUBJECT NAMES (required — an answer that breaks these is refused)
+- Every topic AND every subtopic has BOTH names:
+  "name": the Latin transliteration in plain English letters only (no Devanagari, no accents), for example "Sandhi";
+  "name_hi": the standard Devanagari name, for example "संधि".
+  Example: { "name": "Sandhi", "name_hi": "संधि" }
+- Never put Devanagari in "name", and never leave out "name_hi".
+- Sibling names must be clearly different: never two near-identical names such as "Kaal & Kriya" and "Kaal Kriya"
+  (they get the same web address and are refused). Merge them into one item instead.`;
 
 /** The prompt for ONE subject of ONE exam (copied into an AI assistant; its answer is pasted back on this screen). */
 export function buildSubjectPrompt(i: SubjectPromptInput): string {
@@ -294,6 +353,7 @@ export function buildSubjectPrompt(i: SubjectPromptInput): string {
   const names = i.preferred.length
     ? i.preferred.map((p) => (p.subtopics.length ? `${p.topic}: ${p.subtopics.join("; ")}` : p.topic)).join("\n")
     : "(none yet: this subject is new in the master tree)";
+  const hindiBlock = i.hindiSubject ? `\n\n${HINDI_PROMPT_BLOCK}` : "";
   return `You are an expert on Indian government competitive exams and a senior syllabus designer for a coaching platform.
 
 TASK: List the COMPLETE, CURRENT syllabus of ONE subject — "${i.subjectName}" — for the exam "${i.examTitle}"${when ? ` (${when})` : ""},
@@ -315,7 +375,7 @@ HOW TO BUILD IT
    (a teaching breakdown). Add "weightage_tier" (HIGH_YIELD · CORE · MODERATE · LOW · OPTIONAL) and "avg_questions"
    per topic when you can estimate them.
 6. Accuracy: if you are not sure an item belongs, set "uncertain": true with a short "uncertain_reason".
-7. Plain text only in values (no HTML, Markdown, links, emojis).
+7. Plain text only in values (no HTML, Markdown, links, emojis).${hindiBlock}
 
 OUTPUT: ONE strict JSON object, nothing else — no prose, no code fences. Exactly this shape (subject answer, contract 4):
 {

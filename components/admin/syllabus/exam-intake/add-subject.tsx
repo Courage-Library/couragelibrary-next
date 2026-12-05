@@ -10,6 +10,7 @@ import {
   SUBJECT_PASTE_MAX_ITEMS,
   SUBJECT_PASTE_MAX_OUTLINE_LINES,
   checkSubjectPaste,
+  isHindiLanguageSubject,
   type SubjectPasteError,
 } from "@/lib/syllabus/exam-intake-contract";
 import type { AddScreen } from "@/services/syllabus/exam-intake.service";
@@ -32,7 +33,7 @@ export function AddSubjectView({ screen, prompt, loadError }: { screen: AddScree
     if (!screen || !text.trim()) return null;
     const x = extractJson(text);
     if (!x.ok) return { parseError: x.message, check: null };
-    return { parseError: null, check: checkSubjectPaste(x.data, { examSlug: screen.exam.slug, subjectName: screen.subject.name }) };
+    return { parseError: null, check: checkSubjectPaste(x.data, { examSlug: screen.exam.slug, subjectName: screen.subject.name, hindiSubject: isHindiLanguageSubject({ name: screen.subject.name, slug: screen.subject.slug }) }) };
   }, [text, screen]);
 
   if (!screen) {
@@ -49,7 +50,7 @@ export function AddSubjectView({ screen, prompt, loadError }: { screen: AddScree
   }
   const examHref = `/admin/syllabus/exams/${screen.exam.id}?pattern=${screen.pattern.id}`;
   const blockedReason = screen.subject.needsHindi
-    ? "Needs Hindi names first: add the Hindi topic names in the master tree (TAXONOMY-HINDI-1), then paste."
+    ? "Needs Hindi names first: some topics of this subject in the master tree have no Hindi name. Add them there, then paste."
     : screen.blockingDraft
       ? `An older draft (v${screen.blockingDraft.versionNumber}) of this cycle and tier must be archived first.`
       : null;
