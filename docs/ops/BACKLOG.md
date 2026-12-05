@@ -392,6 +392,7 @@ shows only "1 fail line, unnamed"), and whether a failed run leaves fixture rows
   owner's OK and holds only LANDING1 screenshots, no LOGO-UX1 log; the job log prints only "failing [unnamed]".
 - Leftovers (project DB, read-only): 0 `qa-logo-fixture-%` bodies, no override on qa-syllabus-test, 0 org-logos objects
   for a missing body or exam, 0 objects under the QA exam folder. Nothing to clean.
+- **FIXED 2026-12-05 (test-only):** a throw now prints `FAIL  <phase> (threw) — <message>` (phase = the check in progress, L-9a … L-8 / CLEANUP), so run-quiet names it (proved: `failing [L-10]` vs the old `[unnamed]`); L-1b and L-10 waits / clicks have explicit timeouts (prepared 45 s, clicks 30 s, card 45 s). First exercised by the next live run (nightly).
 - **Fix approved (owner 2026-12-04), as its OWN small change, not in E2:** name the thrown phase in the fail line (track
   the current step, print `FAIL  L-10 (threw) — <message>`) so the next red is named; give the waits in L-1b / L-10
   explicit timeouts.

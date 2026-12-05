@@ -22,6 +22,8 @@
  *   L-10 exam-level override (Advanced) on the internal QA exam `qa-syllabus-test` (never a real exam): save → the
  *        exam row shows it → "Use the body's logo" (confirmed) → cleared; the override is cleared in `finally` too
  *   L-9  axe 0 serious / critical on the page and with the drawer open; layout shift on load < 0.1
+ * LOGO-UX1-FLAKE (owner, 2026-12-04): a throw is reported as `FAIL  <phase> (threw) — <message>` (the phase = the check
+ *   being worked on), never the unnamed "suite"; the waits in L-1b (Add body save) and L-10 (Advanced) are explicit.
  * --dry-run (the first run, non-writing): L-2, L-3 and the preview of L-1 only — no action is ever sent.
  * Screenshots (no personal data) go to E2E_SCREENS_DIR when set, never into the repo.
  * Usage: node scripts/e2e/logo-ux1.cjs [--dry-run]
@@ -42,6 +44,8 @@ const RUN = `${Date.now().toString(36)}`;
 const BODY = `QA Logo Fixture ${RUN}`;
 const SLUG = `qa-logo-fixture-${RUN}`;
 let failed = 0;
+/** LOGO-UX1-FLAKE: the check being worked on — named in the fail line when something throws */
+let phase = 'setup';
 const step = (n, ok, info = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${info ? ' — ' + info : ''}`); };
 
 const png = (w, h, noise = false) => {
@@ -135,6 +139,7 @@ async function main() {
     };
     const boundary = () => page.locator('text=This page could not be loaded').count();
 
+    phase = 'L-9a';
     await page.goto(`${BASE}/admin/exams`, { waitUntil: 'load', timeout: 180000 });
     await page.locator('[data-conducting-bodies]').scrollIntoViewIfNeeded();
     await shot('01-bodies-grid');
@@ -144,6 +149,7 @@ async function main() {
     step('L-9a page: axe 0 serious/critical; layout shift on load < 0.1', a0.length === 0 && loadCls < 0.1, `${a0.join(' ')} cls ${loadCls}`);
 
     // ---- L-1 (preview) / L-2 / L-3 in the Add body drawer
+    phase = 'L-1a';
     await page.locator('[data-add-body]').click();
     await drawer().waitFor();
     await drawer().getByLabel('Official name').fill(BODY);
@@ -156,10 +162,12 @@ async function main() {
     step('L-9b drawer open: axe 0 serious/critical', a1.length === 0, a1.join(' '));
     await shot('02-add-body-preview');
 
+    phase = 'L-2';
     const sent0 = posts.length;
     await setFile(files.svg, 'logo.svg', 'image/svg+xml');
     const svgMsg = await drawer().locator('[data-logo-file-error]').textContent({ timeout: 10000 });
     step('L-2 SVG refused inline; nothing sent', /Only PNG, JPG or WebP/.test(svgMsg || '') && posts.length === sent0, svgMsg);
+    phase = 'L-3';
     await forceBlob(files.payload15, 'image/png');
     await setFile(files.logo, 'logo.png', 'image/png');
     const bigMsg = await drawer().locator('[data-logo-file-error]').textContent({ timeout: 10000 });
@@ -172,16 +180,18 @@ async function main() {
       return;
     }
 
-    // ---- L-1 save
+    // ---- L-1 save (LOGO-UX1-FLAKE: explicit waits — the CI runner is slower than a desktop)
+    phase = 'L-1b';
     await dropFile(files.logo, 'logo.png', 'image/png');
-    await drawer().locator('[data-logo-prepared]').waitFor();
-    await drawer().locator('[data-logo-save]').click();
+    await drawer().locator('[data-logo-prepared]').waitFor({ timeout: 45000 });
+    await drawer().locator('[data-logo-save]').click({ timeout: 30000 });
     await saved();
     const created = (await admin.from('conducting_orgs').select('id, logo_path, logo_alt').eq('slug', SLUG).maybeSingle()).data;
     orgId = created && created.id;
     const card = page.locator(`[data-org="${SLUG}"]`);
-    await card.locator('[data-logo-ok]').waitFor({ timeout: 30000 });
+    await card.locator('[data-logo-ok]').waitFor({ timeout: 45000 });
     step('L-1b Add body → body created WITH its logo; toast; card "Logo added"', Boolean(created && created.logo_path && created.logo_alt === `${BODY} logo`), JSON.stringify(created));
+    phase = 'L-1c';
     const img = card.locator('img');
     await img.scrollIntoViewIfNeeded();
     await page.waitForFunction((sel) => { const i = document.querySelector(sel); return i && i.complete && i.naturalWidth > 0; }, `[data-org="${SLUG}"] img`, { timeout: 20000 }).catch(() => {});
@@ -196,6 +206,7 @@ async function main() {
     await shot('04-body-added');
 
     // ---- L-4 replace with an oversize original (resized in the browser)
+    phase = 'L-4';
     await card.locator('button').click();
     await drawer().waitFor();
     const before4 = posts.length;
@@ -211,6 +222,7 @@ async function main() {
     step('L-4 oversize original (≈1.5 MB) resized in the browser → < 1 MB sent → saved as a 512×512 WebP; replaced', /original \d+ × \d+, 1\.\d MB/.test(prepText || '') && posts.length - before4 === 1 && sent4.length === 1 && sent4[0] > 0 && sent4[0] < 1024 * 1024 && r4.logo_path !== created.logo_path && meta.format === 'webp' && meta.width === 512, `${prepText} · sent ${sent4.map((b) => (b / 1024).toFixed(0) + ' KB')} · ${meta.format} ${meta.width}`);
 
     // ---- L-6 forced action failure (413 like production) → inline error, page intact
+    phase = 'L-6';
     await card.locator('button').click();
     await drawer().waitFor();
     await page.route(`${BASE}/admin/exams`, (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 413, contentType: 'text/plain', body: 'Body exceeded 1 MB limit' }) : route.continue()));
@@ -224,6 +236,7 @@ async function main() {
     await shot('05-forced-413-inline');
 
     // ---- L-5 0.95 MB payload sent as-is (server validates; under the 2 MB body limit)
+    phase = 'L-5';
     const before5 = posts.length;
     const sentBefore5 = (await sentLog()).length;
     const prev5 = await drawer().locator('[data-logo-prepared]').textContent();
@@ -238,6 +251,7 @@ async function main() {
     step('L-5 0.95 MB payload accepted end to end (server sniffed, validated, re-encoded); the body limit no longer rejects it', posts.length - before5 === 1 && sent5.length === 1 && sent5[0] > 0.9 * 1024 * 1024 && r5.logo_path !== r4.logo_path && (await boundary()) === 0, `sent ${sent5.map((b) => (b / 1048576).toFixed(2) + ' MB')}`);
 
     // ---- L-7 remove (confirmed)
+    phase = 'L-7';
     await card.locator('button').click();
     await drawer().waitFor();
     await drawer().getByRole('button', { name: 'Remove logo' }).click();
@@ -247,17 +261,18 @@ async function main() {
     step('L-7 remove (confirmed) → "Logo missing"; row cleared', r7.logo_path === null);
     await shot('06-removed');
 
-    // ---- L-10 exam-level override on the internal QA exam only
+    // ---- L-10 exam-level override on the internal QA exam only (LOGO-UX1-FLAKE: every wait / click explicit)
+    phase = 'L-10';
     const qaCard = page.locator('[data-exam-card="qa-syllabus-test"]');
     // the L-7 toast (fixed, bottom right) can sit over the card: let it auto-dismiss, then centre the card
     await toast().waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
     await qaCard.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-    await qaCard.locator('[data-exam-logo-advanced]').click();
-    await drawer().waitFor();
-    const advTitle = await drawer().locator('h2').textContent();
+    await qaCard.locator('[data-exam-logo-advanced]').click({ timeout: 30000 });
+    await drawer().waitFor({ timeout: 30000 });
+    const advTitle = await drawer().locator('h2').textContent({ timeout: 15000 });
     await dropFile(files.logo, 'exam-logo.png', 'image/png');
-    await drawer().locator('[data-logo-prepared]').waitFor();
-    await drawer().locator('[data-logo-save]').click();
+    await drawer().locator('[data-logo-prepared]').waitFor({ timeout: 45000 });
+    await drawer().locator('[data-logo-save]').click({ timeout: 30000 });
     const examSaved = await Promise.race([
       page.locator('dialog[data-studio-drawer][open]').waitFor({ state: 'detached', timeout: 60000 }).then(() => true),
       page.locator('dialog[open] [data-logo-error]').waitFor({ timeout: 60000 }).then(() => false),
@@ -265,16 +280,17 @@ async function main() {
     const q1 = (await admin.from('exams').select('logo_override_path').eq('slug', 'qa-syllabus-test').single()).data;
     await qaCard.locator('[data-exam-logo]').first().waitFor({ timeout: 30000 }).catch(() => {});
     const rowShows = await qaCard.locator('[data-exam-logo]').count();
-    await qaCard.locator('[data-exam-logo-advanced]').click();
-    await drawer().waitFor();
-    await drawer().getByRole('button', { name: "Use the body's logo" }).click();
-    await drawer().locator('[data-logo-remove-confirm]').click();
+    await qaCard.locator('[data-exam-logo-advanced]').click({ timeout: 30000 });
+    await drawer().waitFor({ timeout: 30000 });
+    await drawer().getByRole('button', { name: "Use the body's logo" }).click({ timeout: 30000 });
+    await drawer().locator('[data-logo-remove-confirm]').click({ timeout: 30000 });
     await page.locator('dialog[data-studio-drawer][open]').waitFor({ state: 'detached', timeout: 60000 }).catch(() => {});
     const q2 = (await admin.from('exams').select('logo_override_path').eq('slug', 'qa-syllabus-test').single()).data;
     step('L-10 Advanced: exam-level override on the QA exam → saved, shown on its row, then "Use the body\'s logo" clears it', /Exam's own logo/.test(advTitle || '') && examSaved && Boolean(q1 && q1.logo_override_path) && rowShows >= 1 && q2 && q2.logo_override_path === null, `${advTitle} · saved ${examSaved} · row ${rowShows} · after ${q2 && q2.logo_override_path}`);
     await ctx.close();
 
     // ---- L-8 staff read-only
+    phase = 'L-8';
     const sctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await qaBrowserLogin(sctx, 'qa-staff@courage-library.test', BASE);
     const sp = await sctx.newPage();
@@ -287,6 +303,7 @@ async function main() {
     if (SHOTS) await sp.screenshot({ path: path.join(SHOTS, '07-staff-read-only.png') });
     await sctx.close();
   } finally {
+    phase = 'CLEANUP';
     // the fixture body + its stored files go, whatever happened; never another body
     const { data: rows } = await admin.from('conducting_orgs').select('id, slug').like('slug', `qa-logo-fixture-${RUN}%`);
     for (const r of rows || []) {
@@ -324,5 +341,5 @@ async function main() {
 }
 
 main()
-  .catch((e) => { failed++; console.log(`FAIL  suite — ${String(e && e.message ? e.message : e).replace(/[a-z0-9.-]+\.supabase\.(co|com)/gi, '[host]').slice(0, 300)}`); })
+  .catch((e) => { failed++; console.log(`FAIL  ${phase} (threw) — ${String(e && e.message ? e.message : e).replace(/[a-z0-9.-]+\.supabase\.(co|com)/gi, '[host]').slice(0, 300)}`); })
   .finally(() => { console.log(`\nLOGO-UX-1 E2E${DRY ? ' (dry run)' : ''}: ${failed ? `${failed} FAILED` : 'all passed'}`); process.exit(failed ? 1 : 0); });
