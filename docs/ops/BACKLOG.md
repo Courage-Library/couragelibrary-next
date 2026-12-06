@@ -2,6 +2,15 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## LIVE-CERT-SIGNING-KEY (owner, 2026-12-07 — don't fix now): live-test certificates are signed with the built-in key
+
+**Status:** logged. `LIVE_CERTIFICATE_SIGNING_KEY_V1` was never set in production (Vercel or Cloudflare), so
+`services/live-test-certificate.service.ts` signs with its built-in fallback `COURAGE_LIVE_CERT_SIGNING_KEY_V1` — a
+value in the source, so anyone with the code can forge a certificate. **Before certificates are relied on
+(CNTS / recognition):** generate a real random key, put it with `wrangler secret put LIVE_CERTIFICATE_SIGNING_KEY_V1`,
+decide what happens to certificates already issued under the fallback (re-issue, or keep the fallback as a verify-only
+older key), and add a gate that fails when production runs on the fallback.
+
 ## DISPATCH-160-RED (proposed fix, owner GO needed — not built, not pushed): the live dispatch after migration 160
 
 **Status:** logged 2026-12-07. Dispatch 47650304156 on f6531d4 (main, live) was red in two clusters; push run,

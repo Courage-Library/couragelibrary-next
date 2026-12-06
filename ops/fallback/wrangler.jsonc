@@ -1,0 +1,12 @@
+{
+  // CF-MIGRATE-1 fallback ("Back soon"). SAME name as the app → custom domains stay. No cron, no assets.
+  // Apply from the repo root:  npx wrangler deploy -c ops/fallback/wrangler.jsonc     Undo:  npx wrangler rollback
+  "name": "courage-library",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "keep_vars": true,
+  "workers_dev": true,
+  "durable_objects": { "bindings": [{ "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DOQueueHandler"] }],
+  "triggers": { "crons": [] }
+}

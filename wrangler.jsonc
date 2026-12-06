@@ -10,6 +10,25 @@
   // run near the database (Supabase ap-south-1), not near the visitor
   "placement": { "mode": "smart" },
   // the test address (<name>.<account>.workers.dev) and per-version preview URLs (the pre-promotion smoke)
+  // Production flags (owner-confirmed 2026-12-07, CF-MIGRATE-1 cutover; evidence table in docs/ops/CF_MIGRATE_1.md §2b).
+  // Payments stay OFF for the Workers Free-plan period: re-enabled only after the $5 plan is active AND a payment smoke passes.
+  // VERCEL_ENV / VERCEL_GIT_COMMIT_SHA are NOT here: the production deploy sets them (--var), so a test / preview never runs as production.
+  "vars": {
+    "ADMIN_MFA_REQUIRED": "true",
+    "AGE_GATE_ENABLED": "true",
+    "AUTH_CAPTCHA_ENABLED": "true",
+    "AUTH_GOOGLE_ENABLED": "true",
+    "EXAM_FINALIZE_ENABLED": "true",
+    "ONBOARDING_ENABLED": "true",
+    "PRACTICE_ENABLED": "true",
+    "PROCTOR_LOG_ENABLED": "true",
+    "EXPO_FEEDBACK_ENABLED": "true",
+    "PROFILES_ENABLED": "true",
+    "MEMORY_LOCK_ENABLED": "true",
+    "SUPPORT_TICKETS_ENABLED": "true",
+    "PAYMENTS_ENABLED": "false",
+    "PRO_ENABLED": "false"
+  },
   // keep plain vars set in the dashboard (flags copied from Vercel) — a deploy must not wipe them
   "keep_vars": true,
   "workers_dev": true,

@@ -151,6 +151,24 @@ Put with `npx wrangler secret put <NAME>` (prompted, typed by the owner) or from
   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (exist), **`NEXT_PUBLIC_GOOGLE_CLIENT_ID`,
   `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (to add)**.
 
+### 2b. Production values as set at the cutover (owner-confirmed 2026-12-07)
+Vercel production had only: `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`, the five `NEXT_PUBLIC_*`, the 12 flags below
+(minus payments) and `EXPO_DEVICE_SALT` / `EXPO_IP_SALT` — never ZeptoMail, Razorpay, Gemini, the certificate key or the
+ingestion keys (the app falls back cleanly: email / AI / CA import off, certificates on the built-in key — see BACKLOG
+LIVE-CERT-SIGNING-KEY). Worker secrets: `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET` (new), `EXPO_DEVICE_SALT` /
+`EXPO_IP_SALT` (new random — old device / IP hashes no longer link, rate counters restart, an open "scene 8" stamp is
+re-shown). Flags = `wrangler.jsonc` `vars`:
+
+| Flag | Value | Evidence |
+|---|---|---|
+| ADMIN_MFA_REQUIRED | true | DOMAIN_CUTOVER_RUNBOOK P7 (owner enrolled, `=true`); PERMANENT_GATES "on in production" |
+| AGE_GATE_ENABLED | true | DOMAIN_CUTOVER_RUNBOOK Q3 / P4 |
+| AUTH_CAPTCHA_ENABLED · AUTH_GOOGLE_ENABLED | true | DOMAIN_CUTOVER_RUNBOOK P6 (re-checked on the domain) |
+| EXAM_FINALIZE_ENABLED | true | owner; 21 abandoned attempts (only the finalizer writes "abandoned") |
+| ONBOARDING · PRACTICE · PROCTOR_LOG · EXPO_FEEDBACK | true | rows by real users: 2 onboarding, 10 practice answers, 10 proctor events, 1 visitor feedback |
+| PROFILES · MEMORY_LOCK · SUPPORT_TICKETS | true | present in Vercel (default-off flags exist only to switch on); owner confirmed |
+| PAYMENTS_ENABLED · PRO_ENABLED | false | owner: Free-plan period; on again only after the $5 plan + a payment smoke |
+
 ### 2a. Owner checklist — set each value (after Workers Paid is active)
 Open PowerShell in the repo folder (`npx wrangler whoami` must show the Courage Library account). For every secret, run
 the command, then paste the value from Vercel › Project › Settings › Environment Variables (Production) at the prompt
