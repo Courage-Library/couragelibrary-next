@@ -268,7 +268,7 @@ tier → refused (edit by hand) in v1. **Migration needed** (1): `pattern_sectio
 seeded v1, the create function. Phases: P0 form pre-fill fix (code only, small, any time) · P1 migration + contract +
 gates · P2 screens · then SECTION-CHOICE-GROUP runtime (mocks) before GD mocks.
 
-## OFFICIAL-SECTION-NAMES-1 — built 2026-12-06 (local, release pending): students see the exam's official section names
+## OFFICIAL-SECTION-NAMES-1 — DONE 2026-12-06 (fba5879, audited PASS by the owner): students see the exam's official section names
 
 **Status:** owner rule 2026-12-06; Step 0 done; code built locally on branch `official-section-names` (no migration).
 Students see `pattern_sections.section_name` (e.g. SSC GD "Elementary Mathematics") wherever the exam context is shown;
@@ -286,7 +286,11 @@ name kept as the official name) is part of it.
   keeps the old name).
 - **Not exam-scoped (master names, unchanged):** Mistake Vault, Performance, /learn without `?course=`.
 
-## SUBJECT-NAME-SWEEP-FINDINGS (found in the OFFICIAL-SECTION-NAMES-1 Step 0, 2026-12-06 — log only)
+## SUBJECT-NAME-SWEEP-FINDINGS (found in the OFFICIAL-SECTION-NAMES-1 Step 0, 2026-12-06)
+
+**Priority (owner, 2026-12-06):** the two student-facing bugs — **Performance subject breakdown empty** and **Mistake
+Vault subject filter reading the old `subjects` table** — go RIGHT AFTER SECTION-CHOICE-GROUP + MOCK-SAFETY-1, and
+**before any SSC GD mocks**. The other findings below stay log-only.
 
 - **Live tests:** `services/live-test-runner.service.ts:184` and `services/live-test-foundation.service.ts:210` select
   `mock_sections.name` / `sequence_order` / `total_questions`, which do not exist (the column is `section_name`): the
