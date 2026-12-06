@@ -125,11 +125,13 @@ async function pool(items, fn) {
     check(`L-0b course outline / read model / outline_set = the ${has155 ? '155 / 155 / 154' : '154'} definitions (E2 changes no function)`, Object.keys(want).every((k) => live[k] === want[k]), JSON.stringify(live));
 
     // ---------------------------------------------------------------- L-1
-    let base = 'main';
+    // L-1a-BASE (owner, 2026-12-06): compare against origin/main (what production runs); a local `main` branch can be
+    // stale on a developer machine. CI's checkout has origin/main; fall back to main only when it is absent.
+    let base = 'origin/main';
     try {
-      execFileSync('git', ['rev-parse', '--verify', '--quiet', 'refs/heads/main'], { cwd: ROOT, stdio: 'pipe' });
+      execFileSync('git', ['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main'], { cwd: ROOT, stdio: 'pipe' });
     } catch {
-      base = 'origin/main';
+      base = 'main';
     }
     const changed = COURSE_READERS.filter((f) => {
       try {

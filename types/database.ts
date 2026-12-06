@@ -5711,18 +5711,18 @@ export type Database = {
             referencedColumns: ["id", "node_type"]
           },
           {
-            foreignKeyName: "questions_subtopic_id_node_fkey"
-            columns: ["subtopic_id", "subtopic_id_node_type"]
-            isOneToOne: false
-            referencedRelation: "canonical_taxonomy_nodes"
-            referencedColumns: ["id", "node_type"]
-          },
-          {
             foreignKeyName: "questions_exam_id_fkey"
             columns: ["exam_id"]
             isOneToOne: false
             referencedRelation: "exams"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "questions_subtopic_id_node_fkey"
+            columns: ["subtopic_id", "subtopic_id_node_type"]
+            isOneToOne: false
+            referencedRelation: "canonical_taxonomy_nodes"
+            referencedColumns: ["id", "node_type"]
           },
         ]
       }

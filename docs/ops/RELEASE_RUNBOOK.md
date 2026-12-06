@@ -72,6 +72,13 @@ skipped it because its name contains "LIVE".
     a green post-promotion smoke are enough.
   - If in doubt (a change reaches a server action, an API route, a database read or a guard), treat it as touching
     the database or security and run the dispatch.
+  - **PINNED-GATES-1 (owner, 2026-12-06): before any migration's live dispatch**, search the live gates for pinned
+    migration lists and pinned function definitions, and update them **in the same release**:
+    `grep -ln "<NNN>_\|0001<NN>\|OWN = \[\|LATER = \[" scripts/live/*.cjs scripts/*.cjs` (lists of allowed / later
+    migrations) and, for every function the migration re-creates, `grep -ln "<fn_name>" scripts/live/*.cjs scripts/*.cjs`
+    then look for `md5(pg_get_functiondef` / `MD5_` pins. Measure the new md5 on LOCAL-PG after the migration (check
+    first that LOCAL-PG's pre-migration md5 equals production's). Why: dispatch 47619119969 failed EXAM-INTAKE-E2-LIVE
+    L-0a because its migration allowlist did not know 158; 159 would have tripped two read-model md5 pins next.
 - **Live runs queue — LIVE-QUEUE-1 (owner, 2026-12-02).** A dispatch can be started at ANY time; there is no time
   window any more (the old "not between 20:30 and 21:45 UTC" rule around the 21:00 UTC nightly is retired).
   - Every live run (nightly schedule or dispatch) starts with the `live-queue` job (`scripts/ci/live-queue.cjs`): it

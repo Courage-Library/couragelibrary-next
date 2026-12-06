@@ -247,6 +247,8 @@ a JWT or a key — not in a terminal, a CI log or a captured file, and not in an
 - Ad-hoc scripts (scratch/, scratchpad) follow the same rule: require the wrapper, or pipe output through `mask()`.
 - Before any DB write: a TLS check against GitHub, Vercel and Supabase must show the public roots (no
   `SELF_SIGNED_CERT_IN_CHAIN`); if interception appears, stop before the write and report.
+- Before a migration's live dispatch: update the live gates that pin migration lists or function md5s in the same
+  release (PINNED-GATES-1, `docs/ops/RELEASE_RUNBOOK.md` › Ship).
 
 ## Restore
 
