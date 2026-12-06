@@ -277,6 +277,15 @@ gates of `fn_import_question_drafts` (`test_qf1_db.cjs` and the `_qa-course` gat
 TLS + resilient backup → 158 + `test_qf1_db` + QA-course live gates → backfill --apply (113 / 682 / 795, 0 without exam)
 → release 0f58bde+ → 159 → types regenerated + committed → release. No question imports / manual creates between 158 and 159.
 
+## FEEDBACK-1-LIVE-FLAKE: the gate threw once in a live dispatch (SPEED-RULES-1 flaky gate; security shard)
+
+**Status:** logged 2026-12-06. Dispatch 47630500382 (f9a80d9, security shard): FEEDBACK-1-LIVE passed 6 checks, then
+threw before FB-7 (one fail line "FEEDBACK-1-LIVE ran"; the CI log shows summary lines only, so no error class). The same
+gate passed 7/7 run locally against production right after, and in the next dispatch 47637690702 (e70f9ac). FB-7 rolls
+back migration 156 (DROP TABLE) inside its transaction; a lock or statement timeout while the db shard runs in parallel
+is the likely cause (not proven). To do: print the error class and first stack line on the "ran" failure (CI-FLAKE-1
+token) so the next occurrence names its cause; then decide whether FB-7 needs a lock_timeout retry.
+
 ## PRACTICE-LESSON-EXAM-SCOPE: lesson practice uses the student's target exam (do not build yet)
 
 **Status:** logged 2026-12-06 (owner). Lesson and topic pages offer practice across ALL public exams (scope
