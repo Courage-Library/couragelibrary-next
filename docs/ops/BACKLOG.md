@@ -689,6 +689,28 @@ mode; gate it offline.
 
 ## CLEANUP-2-FLAKE: the mid-journey QA cleanup crashed once (SPEED-RULES-1 flaky, non-security)
 
+**Fix built 2026-12-06 (owner GO "fix now"; closes only when the next nightly is fully green):**
+- **Step 0 (read-only):** both failures (47356716511, 47595801212) end ~25 s in = a normal run's length, i.e. at the final
+  "nothing references the student" check, not at a 3 s lock wait. Every live shard runs in parallel with live-journeys on
+  the same database; in both failures the dbfree shard was in LESSON-PERF-B3-LIVE (signs in as the SAME QA student),
+  in the green runs it was in PAY1-B2A/B2B; the db / security / pages shards ran the same gates in green and red runs.
+  The exact reason cannot be read back: run-quiet withholds the script's line and CI withholds the server log.
+- **Leftovers (read-only count, 2026-12-06):** a failed CLEANUP-2 rolls back everything, so the QA student keeps its
+  journey rows until CLEANUP-FINAL (green in both runs). Now: the kept smoke fixture (1 attempt, 1 result, 2 occurrences,
+  2 vault rows), its profile + username history, 1 streak row + 1 streak log (smokes after the final cleanup; the next
+  run's CLEANUP-1 removes them). auth: 4 permanent QA identities, 1 `@example.test` account created 2026-10-12, never
+  signed in, not the e2e default name — unrelated to this flake (left alone; owner decides).
+- **Fix:** `scripts/e2e/cleanup-retry.cjs` + `cleanup-student.cjs`: one whole transaction per attempt on a fresh
+  connection; retried (≤ 3 attempts, 3 s / 6 s, no attempt after 75 s; cap 120 s): LEFT (a row another session
+  committed meanwhile), LOCK_TIMEOUT, DEADLOCK, SERIALIZATION, CONNECTION. Not retried: statement timeout, idle kill,
+  a battle room with other players, anything else. Every failed attempt prints `DIAG CLEANUP attempt=n reason=… ms=…
+  tables=…` (echoed by run-quiet for a failing gate: names only); a pass after a retry prints one WARN ("warns 1" in the
+  summary), so a race stays visible. The "nothing left" check is unchanged — a forgotten table fails all 3 attempts.
+- **Tests:** offline gate CLEANUP-RETRY (7 negative controls); local PG reproduction: insert race (LEFT → pass on
+  attempt 2), lock wait > 3 s (LOCK_TIMEOUT → pass), persistent leftover (fails after 3, never masked).
+- **Follow-up if it recurs:** the DIAG line names the reason / table; if LEFT keeps naming the same table from a
+  parallel shard, give that shard its own QA student (or skip its student step during live-journeys).
+
 **Status:** logged 2026-12-04 (EXPO-2 / FEEDBACK-1 release, 04f2c46). Live dispatch 47356716511: `CLEANUP-2`
 (`scripts/e2e/cleanup-student.cjs`, live-journeys, right after STUDENT-DRILL) failed `exit 1 · diag CRASH:UNKNOWN` in
 30 s; every other gate of the run passed (db 52, security 27, pages 20, dbfree 10, all journeys, payments, student

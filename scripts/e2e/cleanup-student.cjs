@@ -18,6 +18,7 @@ const { safeBegin } = require('../db/live-safety.cjs'); // LIVE-LOCK-SWEEP: the 
 const { Client } = require('pg');
 const { assertDeletable, isPermanentIdentity, guardedDeleteUser } = require('../qa/qa-identity-guard.cjs');
 const { admin, findUser, pgConfig, EMAIL } = require('./_e2e-env.cjs');
+const { runWithRetry } = require('./cleanup-retry.cjs'); // CLEANUP-2-FIX: bounded retry + a safe reason (DIAG line)
 
 const KEEP_USER = process.env.E2E_KEEP_USER === '1';
 const KEEP_FIXTURE = process.env.E2E_KEEP_FIXTURE === '1';
@@ -39,6 +40,9 @@ if (!KEEP_USER && isPermanentIdentity(EMAIL)) {
   }
   const uid = u.id;
   if (!KEEP_USER) assertDeletable(u.email); // the user found must be deletable too (defence in depth)
+  // CLEANUP-2-FIX: ONE whole transaction per attempt, on a fresh connection; runWithRetry (cleanup-retry.cjs) retries
+  // only transient reasons (a row another session committed meanwhile, a lock wait, a deadlock), at most 3 times.
+  const once = async () => {
   const c = new Client(pgConfig());
   c.on('error', () => {});
   await c.connect();
@@ -76,7 +80,7 @@ if (!KEEP_USER && isPermanentIdentity(EMAIL)) {
     const rooms = (await c.query(`SELECT id FROM public.quiz_battle_rooms WHERE created_by_user_id = $1`, [uid])).rows.map((r) => r.id);
     if (rooms.length) {
       const others = (await c.query(`SELECT count(*)::int n FROM public.quiz_battle_participants WHERE room_id = ANY($1) AND user_id <> $2`, [rooms, uid])).rows[0].n;
-      if (others > 0) throw new Error('battle room has other participants — refusing to delete');
+      if (others > 0) throw Object.assign(new Error('battle room has other participants — refusing to delete'), { code: 'CLEANUP_REFUSED' });
       for (const f of (await fkColumnsTo('public.quiz_battle_rooms')).rows) {
         await del(`${f.tbl} (battle room)`, `DELETE FROM public."${f.tbl}" WHERE "${f.col}" = ANY($1)`, [rooms]);
       }
@@ -128,15 +132,27 @@ if (!KEEP_USER && isPermanentIdentity(EMAIL)) {
       }
       if (n) left.push(`${r.tbl}.${r.col}=${n}`);
     }
-    if (left.length) throw new Error('rows still reference the student: ' + left.join(', '));
+    if (left.length) throw Object.assign(new Error('rows still reference the student: ' + left.join(', ')), { code: 'CLEANUP_LEFT', left });
     await c.query('COMMIT');
   } catch (e) {
     await c.query('ROLLBACK').catch(() => undefined);
-    await c.end();
+    await c.end().catch(() => undefined);
+    throw e;
+  }
+  await c.end().catch(() => undefined);
+  return counts;
+  };
+
+  let counts;
+  try {
+    counts = await runWithRetry(once);
+  } catch (e) {
+    const info = e.cleanup || { attempts: 1, reasons: [], reason: 'OTHER' };
+    // run-quiet shows the first word as the failing check ID (failing [LEFT] / [LOCK_TIMEOUT] / …); names only
+    console.log(`  FAIL  ${info.reason} the cleanup rolled back after ${info.attempts} attempt(s): ${info.reasons.join(', ')}`);
     console.log('CLEANUP ROLLED BACK:', String(e.message).slice(0, 300));
     process.exit(1);
   }
-  await c.end();
   if (KEEP_USER) {
     console.log(`deleted (permanent identity kept${KEEP_FIXTURE ? ', smoke fixture kept' : ''}):`, JSON.stringify(counts));
     return;

@@ -247,6 +247,7 @@ jobs:
           q PATTERN-INTAKE-P1 node scripts/test_pattern_intake_p1.cjs || fail=1
           q PATTERN-INTAKE-P2 node scripts/test_pattern_intake_p2.cjs || fail=1
           q OFFICIAL-SECTION-NAMES node scripts/test_official_section_names.cjs || fail=1
+          q CLEANUP-RETRY node scripts/test_cleanup_retry.cjs || fail=1
           q EXAM-LOGO-1 node scripts/test_exam_logo1.cjs || fail=1
           q EXPO-2 node scripts/test_expo2.cjs || fail=1
           q FEEDBACK-1 node scripts/test_feedback1.cjs || fail=1
