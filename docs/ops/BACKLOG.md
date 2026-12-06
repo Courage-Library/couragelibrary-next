@@ -2,6 +2,25 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## CF-404-REVALIDATE (owner, 2026-12-07 — not tonight): the background rebuild of `/404` fails on Cloudflare
+
+**Status:** logged. In the 30-minute production watch after the cutover (21:02–21:32 UTC, 2026-12-06), every ISR
+rebuild of the prerendered `/404` page (internal request with `x-prerender-revalidate`) returned **500** — 44 times —
+with "This promise was created by a request that has since ended, so it can never settle"; OpenNext then logged "The
+revalidation for couragelibrary.in/404 has failed after 6 retries". Visitors are not affected (all 185 real not-found
+responses were 404), but it wastes CPU and fills the error log. **Try:** the compatibility flag
+`handle_cross_request_promise_resolution` in `wrangler.jsonc` (named by the error itself). **Do NOT deploy it before
+Workers Paid is active** (the workers.dev address is production now and KV writes were at 50% of the Free daily limit).
+Test it as an **unpromoted version with a preview URL** (`wrangler versions upload`), confirm the `/404` rebuild returns
+200 in a tail, then promote in a normal release.
+
+## PROFILE-PUBLIC-SMOKE (owner, 2026-12-07): verify a public `/u/<username>` page
+
+**Status:** logged. Profiles are opt-in (`user_profiles.profile_public`); no profile in production is public, so the
+cutover smoke only showed that a private profile is a 404 and that `/settings/profile` holds the username. **With owner
+approval** (it is a DB write): make one QA profile public, open `/u/<username>` anonymously (expect 200, `@username` and
+the month joined, `noindex`), then set it back to private.
+
 ## LIVE-CERT-SIGNING-KEY (owner, 2026-12-07 — don't fix now): live-test certificates are signed with the built-in key
 
 **Status:** logged. `LIVE_CERTIFICATE_SIGNING_KEY_V1` was never set in production (Vercel or Cloudflare), so

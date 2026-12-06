@@ -167,7 +167,7 @@ re-shown). Flags = `wrangler.jsonc` `vars`:
 | EXAM_FINALIZE_ENABLED | true | owner; 21 abandoned attempts (only the finalizer writes "abandoned") |
 | ONBOARDING · PRACTICE · PROCTOR_LOG · EXPO_FEEDBACK | true | rows by real users: 2 onboarding, 10 practice answers, 10 proctor events, 1 visitor feedback |
 | PROFILES · MEMORY_LOCK · SUPPORT_TICKETS | true | present in Vercel (default-off flags exist only to switch on); owner confirmed |
-| PAYMENTS_ENABLED · PRO_ENABLED | false | owner: Free-plan period; on again only after the $5 plan + a payment smoke |
+| PAYMENTS_ENABLED · PRO_ENABLED | false | owner: payments were never on in production; they stay off until PAY-1 (not tied to the $5 plan) |
 
 ### 2a. Owner checklist — set each value (after Workers Paid is active)
 Open PowerShell in the repo folder (`npx wrangler whoami` must show the Courage Library account). For every secret, run
@@ -207,7 +207,9 @@ Cloudflare › My Profile › API Tokens › Create custom token, **Account reso
 
 No zone permission: custom domains are attached once at cutover, by hand. GitHub secrets: `CLOUDFLARE_API_TOKEN`,
 `CLOUDFLARE_ACCOUNT_ID` (environment `cf-deploy`, branch main only). Workflow: `.github/workflows/cloudflare-deploy.yml`
-(manual dispatch only until "go").
+(manual dispatch only until "go"). **Pipeline switch note:** `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and
+`NEXT_PUBLIC_GOOGLE_CLIENT_ID` are read at runtime (`lib/auth/captcha.ts`, `lib/auth/google-flag.ts`), so the deploy
+step must pass them as `--var NAME:value` at deploy time, not only as build env.
 
 ## 4. Cutover plan (NOT executed — owner "go")
 DNS for `couragelibrary.in` is **already on Cloudflare** (`coen` / `galilea.ns.cloudflare.com`).
@@ -232,3 +234,28 @@ Today: apex `A 216.198.79.1` (Vercel), `www CNAME 496a86066a4b32d1.vercel-dns-01
 
 **Rollback:** re-create the two DNS records from step 2 (values above) and remove the custom domains — only useful once
 Vercel serves again. Inside Cloudflare: `wrangler rollback` / Deployments › previous version.
+
+## 5. Cutover result — ACCEPTED by the owner (2026-12-07)
+
+Production runs on Cloudflare Workers (Free plan, temporary): worker version `7e9c1097`, sha `5decff2` (routes committed
+after in `437e05e`, no redeploy). `/api/health` → environment production, Supabase reachable; `cdn-cgi/trace` colo SIN,
+loc IN.
+
+| DNS name | Before | After |
+|---|---|---|
+| `couragelibrary.in` | A 216.198.79.1 (Vercel) | Worker custom domain (proxied) |
+| `www` | CNAME …vercel-dns-017.com | Worker custom domain; owner Redirect Rule www → apex **308** (tested) |
+| `cnts`, MX ×3, TXT ×4 | — | unchanged |
+
+Zone: **Always Use HTTPS on** (owner). Cloudflare managed robots.txt **kept for now** — decide in SEO-1.
+
+- **Smoke:** anonymous home/exams/CGL instructions/pricing (payments-off text) PASS. qa-student and qa-admin confirmed
+  age once through `/confirm-age` (owner-approved); qa-student dashboard, Memory Lock, profile settings, Help, new-ticket
+  page (not submitted), daily-mock retake (autosave ×5 398–438 ms, submit 869 ms), result PASS; qa-admin `/admin` →
+  `/admin/mfa`. Retake deleted; QA state equals the pre-smoke baseline. Public `/u/<username>` not verified (no public
+  profile exists) → backlog PROFILE-PUBLIC-SMOKE.
+- **30-minute watch** (21:02–21:32 UTC, 882 events): 0 × 1102 / exceededCpu (max CPU ≈ 680 ms on the Free plan), 0 KV or
+  D1 write errors; 14 canceled + 6 "Network connection lost" = clients leaving; 185 scanner probes all 404/308. One
+  background fault: 44 × 500 on the ISR rebuild of `/404` (`x-prerender-revalidate`), visitors unaffected → backlog
+  CF-404-REVALIDATE.
+- **Next (after Workers Paid):** CI deploy pipeline → Cloudflare → DISPATCH-160-RED → close MOCK-SAFETY-1.
