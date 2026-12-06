@@ -234,7 +234,11 @@ function checkNumbers(o = {}) {
   for (const lang of ['en', 'hi']) {
     const html = renderLanding({ lang, overrides: o });
     const main = mainOf(html);
-    const text = visibleText(main);
+    // LANDING-LOOP-1: the loop's "Back to step 1" pill names a step, not a count — exempt that exact text only, and
+    // only while it names step 1 and nothing else (a count slipped into the pill is still caught)
+    const again = (lang === 'hi' ? loadTs('content/landing-page/hi.ts', undefined, o).LANDING_HI : loadTs('content/landing-page/en.ts', undefined, o).LANDING_EN).how.again;
+    assert(numbersIn(again).join() === '1', `${lang}: the loop pill must name step 1 and no other number`);
+    const text = visibleText(main).split(again).join(' ');
     const stray = numbersIn(text).filter((n) => !DATA_VALUES.includes(n) && !allowedStatic.has(n));
     assert(stray.length === 0, `${lang}: numbers on "/" that trace to no live read: ${[...new Set(stray)].join(', ')}`);
     for (const v of DATA_VALUES) assert(text.includes(v), `${lang}: the live value ${v} is not shown`);

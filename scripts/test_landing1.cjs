@@ -115,7 +115,7 @@ const AMEND = {
     'hero.sub': 'Free lessons, practice and mock tests for government exams, in Hindi and English. After every attempt you see which topics cost you marks, and what to do next.',
     'exams.lead': 'Start with the exam you are preparing for. More exams are being added from each official syllabus.',
     'how.steps.0.text': 'Clear lessons, topic by topic',
-    'how.steps.3.text': 'See the sections and topics where marks were lost',
+    'how.steps.3.text': 'See where your marks were lost', // LANDING-LOOP-1 copy (owner, 2026-12-07)
     'plans.free.list.0': 'Topic-wise lessons for every live exam',
     'plans.free.list.2': 'Daily current affairs',
     'plans.free.list.4': 'Section-wise result with your weak topics',
@@ -126,8 +126,8 @@ const AMEND = {
   hi: {
     'hero.sub': 'सरकारी परीक्षाओं के लिए मुफ़्त lessons, practice और mock tests, हिंदी और English में। हर attempt के बाद देखें कि किन टॉपिक में नंबर कटे, और आगे क्या करना है।',
     'exams.lead': 'जिस परीक्षा की तैयारी कर रहे हैं, वहीं से शुरू करें। बाकी परीक्षाएँ हर official syllabus से जोड़ी जा रही हैं।',
-    'how.steps.0.text': 'टॉपिक-वार साफ़ lessons',
-    'how.steps.3.text': 'देखें किस section और टॉपिक में नंबर कटे',
+    'how.steps.0.text': 'हर टॉपिक के साफ़, आसान पाठ', // LANDING-LOOP-1
+    'how.steps.3.text': 'देखें कि अंक कहाँ कटे',
     'plans.free.list.0': 'हर उपलब्ध परीक्षा के टॉपिक-वार lessons',
     'plans.free.list.2': 'रोज़ करेंट अफेयर्स',
     'plans.free.list.4': 'Section-wise result, कमज़ोर टॉपिक के साथ',
@@ -142,7 +142,7 @@ function checkCopy(c) {
   assert(shape(c.en) === shape(c.hi), 'en.ts and hi.ts differ in keys or list lengths');
   assert(c.en.lang === 'en' && c.hi.lang === 'hi', 'lang keys');
   for (const lang of ['en', 'hi']) for (const [k, v] of Object.entries(AMEND[lang])) assert(at(c[lang], k) === v, `${lang} ${k} is not the owner's amended copy`);
-  assert(c.en.how.steps.length === 6 && c.en.how.steps[5].title === 'Improve' && c.hi.how.steps[5].title === 'बेहतर', '6 steps, "Improve" last');
+  assert(c.en.how.steps.length === 6 && c.en.how.steps[5].title === 'Improve' && c.hi.how.steps[5].title === 'आगे बढ़ें', '6 steps, "Improve" last');
   // FOOTER-1 (re-pointed, rule kept): the landing has no footer copy of its own any more (THE public footer); its Learn
   // link appears only once the Learn index exists (lib/site/footer-links.ts, gated by FOOTER-1 F-3)
   assert(!('learn' in c.en.nav) && !('footer' in c.en) && !('footer' in c.hi), 'L4: no Learn nav item / a landing-only footer copy');
@@ -459,7 +459,7 @@ function checkHiFont(hi = HI_ROUTE, root = ROOT_LAYOUT, lcssIn = null) {
       ['exact lesson', () => checkHonest(loadCopy(mut(EN_SRC, "a link to that topic's lesson wherever one is available.", 'a link to the exact lesson.')))],
       ['Hindi overclaim', () => checkHonest(loadCopy(EN_SRC, mut(HI_SRC, 'हर mock आपका स्कोर section के हिसाब से दिखाता है', 'हर mock आपका स्कोर टॉपिक के हिसाब से बाँटकर दिखाता है')))],
       ['a price', () => checkHonest(loadCopy(mut(EN_SRC, 'note: "Free features stay free."', 'note: "Pro from ₹299. Free features stay free."')))],
-      ['a guarantee', () => checkHonest(loadCopy(mut(EN_SRC, '"Score better in your next attempt"', '"Guaranteed selection in your next attempt"')))],
+      ['a guarantee', () => checkHonest(loadCopy(mut(EN_SRC, '"Track your score, attempt by attempt"', '"Guaranteed selection, attempt by attempt"')))],
       ['a counted claim', () => checkHonest(loadCopy(mut(EN_SRC, 'badge: "Free for every aspirant · Hindi & English"', 'badge: "Trusted by 50,000+ students"')))],
       ['Learn nav back', () => checkCopy(loadCopy(mut(EN_SRC, 'nav: { exams: "Exams",', 'nav: { learn: "Learn", exams: "Exams",')))],
       ['6 library pills', () => checkCopy(loadCopy(EN_SRC, HI_SRC, mut(FACTS_SRC, '"AC · 5G Wi-Fi", "Newspapers daily"', '"AC", "5G Wi-Fi", "Newspapers daily"')))],

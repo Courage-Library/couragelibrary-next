@@ -18,7 +18,6 @@
 }
 .lp h2,
 .lp h3,
-.lp .lp-step__tx b,
 .lp .lp-srow__tx b,
 .lp .lp-pr b,
 .lp .lp-faq summary,
@@ -28,7 +27,6 @@
 .lp--hi h2,
 .lp--hi h3,
 .lp--hi .lp-h1,
-.lp--hi .lp-step__tx b,
 .lp--hi .lp-srow__tx b,
 .lp--hi .lp-pr b,
 .lp--hi .lp-faq summary,
@@ -987,63 +985,180 @@
   stroke: var(--color-cl-white);
 }
 
-/* ---------- how it works: ONE compact row ---------- */
-.lp-how {
+/* ---------- how you prepare: the six-step loop (LANDING-LOOP-1, owner design "Learning Loop Strip" v5) ----------
+ * DOM order 1 → 6. Desktop (> 700 px): 3 columns, the grid places 4 5 6 on row 2 from right to left (1 2 3 / 6 5 4) so
+ * the cards go round. Pointer tabs are a decorative ::after (a rotated square, same fill + border as its card, rounded
+ * tip) on the edge facing the next step: 1 → right, 2 → right, 3 → down, 4 → left, 5 → left, 6 → up. Phones: one
+ * column, tabs down on 1–5, none on 6. Light only: dark mode is disabled at the source (DESIGN-RATCHET R-3). */
+.lp-loop {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 10px;
-  padding: 20px 24px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+.lp-loop__c:nth-child(4) {
+  grid-column: 3;
+  grid-row: 2;
+}
+.lp-loop__c:nth-child(5) {
+  grid-column: 2;
+  grid-row: 2;
+}
+.lp-loop__c:nth-child(6) {
+  grid-column: 1;
+  grid-row: 2;
+}
+.lp-loop__c {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
   border-radius: 22px;
   border: 1px solid var(--color-cl-line);
   background: var(--color-cl-white);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--color-cl-charcoal) 4%, transparent);
 }
-.lp-step {
+.lp-loop__tp {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
+  justify-content: space-between;
+  align-items: flex-start;
 }
-.lp-step__ic {
-  flex: none;
+.lp-loop__ic {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--color-cl-blue-tint);
+  color: var(--color-cl-blue);
+}
+.lp-loop__num {
+  font: 500 13px/1.5 var(--font-inter), sans-serif;
+  color: var(--color-cl-slate);
+  background: var(--color-cl-cloud);
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+.lp .lp-loop__t {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+.lp-loop__d {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--color-cl-slate);
+}
+.lp-loop__c--last {
+  background: var(--color-cl-blue);
+  border-color: var(--color-cl-blue);
+  color: var(--color-cl-white);
+}
+.lp-loop__c--last .lp-loop__ic,
+.lp-loop__c--last .lp-loop__num,
+.lp-loop__again {
+  background: color-mix(in srgb, var(--color-cl-white) 16%, transparent);
+  color: var(--color-cl-white);
+}
+.lp-loop__c--last .lp-loop__d {
+  color: color-mix(in srgb, var(--color-cl-white) 88%, transparent);
+}
+.lp-loop__again {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  background: var(--color-cl-blue-tint);
-  color: var(--color-cl-blue-text);
+  gap: 6px;
+  margin-top: 10px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
 }
-.lp-step--win .lp-step__ic {
-  background: var(--color-cl-coral-tint);
-  color: var(--color-cl-coral-text);
+/* the pointer tab */
+.lp-loop__c::after {
+  content: "";
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  background: inherit;
+  border: 0 solid var(--color-cl-line);
 }
-.lp-step__tx {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
+.lp-loop__c--last::after {
+  border-color: var(--color-cl-blue);
 }
-.lp-step__tx b {
-  font-size: 14.5px;
+.lp-loop__c:nth-child(1)::after,
+.lp-loop__c:nth-child(2)::after {
+  right: -10px;
+  top: 50%;
+  transform: translateY(-50%) rotate(45deg);
+  border-top-width: 1px;
+  border-right-width: 1px;
+  border-radius: 0 5px 0 0;
 }
-.lp-step__tx small {
-  color: var(--color-cl-slate);
-  font-size: 12px;
-  line-height: 1.35;
+.lp-loop__c:nth-child(3)::after {
+  left: 50%;
+  bottom: -10px;
+  transform: translateX(-50%) rotate(45deg);
+  border-right-width: 1px;
+  border-bottom-width: 1px;
+  border-radius: 0 0 5px 0;
 }
-@container (max-width: 1000px) {
-  .lp-how {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    row-gap: 18px;
+.lp-loop__c:nth-child(4)::after,
+.lp-loop__c:nth-child(5)::after {
+  left: -10px;
+  top: 50%;
+  transform: translateY(-50%) rotate(45deg);
+  border-bottom-width: 1px;
+  border-left-width: 1px;
+  border-radius: 0 0 0 5px;
+}
+.lp-loop__c:nth-child(6)::after {
+  left: 50%;
+  top: -10px;
+  transform: translateX(-50%) rotate(45deg);
+  border-top-width: 1px;
+  border-left-width: 1px;
+  border-radius: 5px 0 0 0;
+}
+@container (max-width: 700px) {
+  .lp-loop {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .lp-loop__c:nth-child(n) {
+    grid-column: auto;
+    grid-row: auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 52px 14px 14px;
+  }
+  .lp-loop__tp {
+    display: contents;
+  }
+  .lp-loop__ic {
+    flex: none;
+  }
+  .lp-loop__num {
+    position: absolute;
+    right: 12px;
+    top: 12px;
+  }
+  .lp-loop__c:nth-child(n)::after {
+    left: 50%;
+    right: auto;
+    top: auto;
+    bottom: -10px;
+    transform: translateX(-50%) rotate(45deg);
+    border-width: 0 1px 1px 0;
+    border-radius: 0 0 5px 0;
+  }
+  .lp-loop__c:nth-child(6)::after {
+    display: none;
   }
 }
-@container (max-width: 600px) {
-  .lp-how {
-    grid-template-columns: 1fr 1fr;
-    padding: 16px;
-  }
-}
-
 /* ---------- free / pro (compact) ---------- */
 .lp-plans {
   display: flex;

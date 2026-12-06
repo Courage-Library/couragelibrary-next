@@ -23,6 +23,8 @@ export const LANDING_ICON_PATHS = {
   pin: "M15 27s9-8.2 9-15a9 9 0 0 0-18 0c0 6.8 9 15 9 15z",
   mock: "M15 10v6l4 3 M12 3h6",
   all: "M21 17v8 M17 21h8",
+  // LANDING-LOOP-1: the "Back to step 1" pill on the loop's last card
+  loop: "M25 15a10 10 0 1 1-3-7.1 M25 4v6h-6",
 } as const;
 
 export type LandingIconKey = keyof typeof LANDING_ICON_PATHS;

@@ -126,6 +126,7 @@ jobs:
           q PUBLIC-READ-404 node scripts/test_public_read_errors.cjs || fail=1
           q PUBLIC-STATS node scripts/test_public_stats.cjs || fail=1
           q LANDING-2 node scripts/test_landing2.cjs || fail=1
+          q LANDING-LOOP node scripts/test_landing_loop1.cjs || fail=1
           q SITEMAP-CA-1 node scripts/test_sitemap_ca1.cjs || fail=1
           q SEO-1 node scripts/test_seo1.cjs || fail=1
           q NAV-1 node scripts/test_nav1.cjs || fail=1

@@ -96,7 +96,8 @@ export interface LandingCopy {
     tags: { syllabus: string; pattern: string; cutoffs: string };
   };
   pain: { h2: string; h2b: string; lead: string; items: Array<{ quote: string; answer: string; snippet: { title: string; text: string } }> };
-  how: { h2: string; h2b: string; lead: string; steps: Array<{ title: string; text: string }> };
+  /** LANDING-LOOP-1: the six-step loop; `again` is the pill on step 6 ("Back to step 1") */
+  how: { h2: string; h2b: string; lead: string; again: string; steps: Array<{ title: string; text: string }> };
   plans: {
     h2: string;
     h2b: string;

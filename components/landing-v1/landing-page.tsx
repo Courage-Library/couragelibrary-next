@@ -393,9 +393,15 @@ function Pain({ t }: { t: LandingCopy }) {
   );
 }
 
+/**
+ * LANDING-LOOP-1 (owner-approved design "Learning Loop Strip" v5): six white step cards on the Cloud band. The DOM and
+ * reading order is always 1 → 6 (an <ol>); on desktop CSS grid places them as a loop, 1 2 3 on top and 6 5 4 below, and
+ * each card's pointer tab (a decorative ::after) faces the next step. Step 6 is the filled blue card with the "Back to
+ * step 1" pill. Phones (≤ 700 px): one column, tabs point down on 1–5. No "→" button: there is no how-it-works page.
+ */
 function How({ t }: { t: LandingCopy }) {
   return (
-    <section className="lp-sec lp-sec--tight" aria-labelledby="lp-how-h" data-landing-section="how">
+    <section className="lp-sec lp-sec--tight lp-sec--cloud" aria-labelledby="lp-how-h" data-landing-section="how">
       <div className="lp-in">
         <div className="lp-sechead">
           <div>
@@ -405,16 +411,27 @@ function How({ t }: { t: LandingCopy }) {
             <p className="lp-lead">{t.how.lead}</p>
           </div>
         </div>
-        <ol className="lp-how">
+        <ol className="lp-loop" data-landing-loop="">
           {t.how.steps.map((s, i) => (
-            <li key={s.title} className={i === 5 ? "lp-step lp-step--win" : "lp-step"}>
-              <span className="lp-step__ic">
-                <BrandIconStatic name={STEP_ICONS[i]} size={22} />
-              </span>
-              <span className="lp-step__tx">
-                <b>{s.title}</b>
-                <small>{s.text}</small>
-              </span>
+            <li key={s.title} className={i === 5 ? "lp-loop__c lp-loop__c--last" : "lp-loop__c"} data-loop-step={i + 1}>
+              <div className="lp-loop__tp">
+                <span className="lp-loop__ic">
+                  <BrandIconStatic name={STEP_ICONS[i]} size={26} />
+                </span>
+                <span className="lp-loop__num" aria-hidden="true">
+                  {i + 1}
+                </span>
+              </div>
+              <div className="lp-loop__tx">
+                <h3 className="lp-loop__t">{s.title}</h3>
+                <p className="lp-loop__d">{s.text}</p>
+                {i === 5 && (
+                  <span className="lp-loop__again">
+                    <LandingIcon k="loop" size={15} strokeWidth={2.4} />
+                    {t.how.again}
+                  </span>
+                )}
+              </div>
             </li>
           ))}
         </ol>
