@@ -429,15 +429,18 @@ per group are full; an empty alternative shows "not available yet" and cannot be
 group's alternatives. (3) Build at publish time (all-or-nothing, one transaction with a lock); a start never builds.
 **Next after MOCK-SAFETY-1 closes.**
 
-## MOCK-MEDIUM: the paper's language (English / Hindi) — BLOCKER for any SSC GD mock (decision pending a Step 0)
+## MOCK-MEDIUM: the paper's language (English / Hindi) — BLOCKER for any SSC GD mock (Step 0 pending)
 
 **Status:** logged 2026-12-06 (owner). **Blocker for any GD mock, not backlog.** Do not build now.
 
+**Decided (owner, #92, 2026-12-06):** separate questions per language — no question carries en + hi versions.
+**Step 0 (pending):** how mocks filter by the student's medium. Language-subject sections (English, Hindi) are exempt
+(they are drawn as they are, whatever the medium).
+
 **What:** an SSC GD paper is taken in one medium (English or Hindi) for the non-language sections. The bank records a
 question's language (read-only, 2026-12-06: 424 questions `hi`, 258 `en` on GD), but a mock has no medium and nothing
-picks one version per language. **Decision pending a Step 0:** one question with en + hi versions, or separate
-questions per language. **Done when:** the owner has chosen from the Step 0, the mock / start carry the medium, and a
-GD mock draws only questions it can show in the chosen medium; gated with negative controls.
+filters by it. **Done when:** the Step 0 is accepted, the mock / start carry the medium, and a GD mock's non-language
+sections draw only questions in the chosen medium; gated with negative controls.
 
 ## EXAM-QUESTION-LINK-1: questions are not tied to an exam (log only — after the syllabus work)
 
