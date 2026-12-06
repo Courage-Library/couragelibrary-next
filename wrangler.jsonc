@@ -31,6 +31,11 @@
   },
   // keep plain vars set in the dashboard (flags copied from Vercel) — a deploy must not wipe them
   "keep_vars": true,
+  // CF-MIGRATE-1 cutover: the production hostnames (Custom Domains; Cloudflare keeps the DNS records + certificate)
+  "routes": [
+    { "pattern": "couragelibrary.in", "custom_domain": true },
+    { "pattern": "www.couragelibrary.in", "custom_domain": true }
+  ],
   "workers_dev": true,
   "preview_urls": true,
   "observability": { "enabled": true },
