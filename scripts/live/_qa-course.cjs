@@ -10,6 +10,8 @@
  *                                                 mapping exactly those topics (one SECTION → one UNIT per topic, MANUALLY_MAPPED)
  *   publishQaQuestion(q, topicId, actorId, tag) → a QA question PUBLISHED through the official path (import draft →
  *                                                 IN_REVIEW → APPROVED with the review checklist → fn_publish_question_version)
+ *   readModelCountingAllExams(q)                → EXAM-QUESTION-LINK-1 negative control: re-creates fn_exam_syllabus_read_model
+ *                                                 WITHOUT the 159 exam filter (it then counts every exam's questions)
  *   qaExamLogo(q, examId)                       → EXAM-LOGO-1 (126): the QA exam gets a logo OVERRIDE (a launch needs a
  *                                                 logo) — never the real conducting body's logo
  * `q(sql, params)` returns rows (postgres connection); `svc(sql, params)` returns { ok, rows | msg } as service_role.
@@ -70,8 +72,18 @@ async function publishQaQuestion(q, topicId, actorId, tag) {
   return r.items[0].question_id;
 }
 
+/** EXAM-QUESTION-LINK-1 (159) negative control — inside the caller's rolled-back transaction, owner role: the read model
+ *  as it would be if it counted every exam's questions (both `q.exam_id = p_exam_id` filters → true). A gate that compares
+ *  per-exam counts must FAIL against it. */
+async function readModelCountingAllExams(q) {
+  const [{ d }] = await q(`select pg_get_functiondef('public.fn_exam_syllabus_read_model(uuid, uuid)'::regprocedure) d`);
+  const parts = d.split('q.exam_id = p_exam_id');
+  if (parts.length !== 3) throw new Error(`negative control: expected 2 exam filters in the read model, found ${parts.length - 1}`);
+  await q(parts.join('true'));
+}
+
 async function qaExamLogo(q, examId) {
   await q(`update public.exams set logo_override_sha256 = repeat('a', 64), logo_override_alt = 'QA fixture exam logo' where id = $1`, [examId]);
 }
 
-module.exports = { qaTopic, publishNodeLesson, publishQaSyllabus, publishQaQuestion, qaExamLogo };
+module.exports = { qaTopic, publishNodeLesson, publishQaSyllabus, publishQaQuestion, readModelCountingAllExams, qaExamLogo };

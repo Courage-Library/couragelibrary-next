@@ -16,7 +16,9 @@
  *        paper / section title, no "Syllabus coming soon", no legacy SSC GD topic outside the read model;
  *        NO_SYLLABUS → "Syllabus coming soon" with no topics, counts or tiers
  *   R-05 a published TEST version on the inactive QA exam (rolled back) → AVAILABLE, rendered as the section / unit
- *        tree with weightage tier, the expected range only when known, and live topic counts
+ *        tree with weightage tier, the expected range only when known, and live topic counts. EXAM-QUESTION-LINK-1
+ *        (159): counts are the exam's OWN questions — compared > 0 on a QA question PUBLISHED on the QA exam (rolled
+ *        back); negative control: the read model re-created without the exam filter (rolled back) FAILS the comparison
  *   R-06 coverage: with the published rows as they are now → UNAVAILABLE; with the TEST version published (same
  *        PostgREST rules as the service: UNIT nodes of PUBLISHED + active versions) → AVAILABLE and the unit carries
  *        the exam derived from the mapping
@@ -38,6 +40,7 @@ const Module = require('module');
 const ts = require('typescript');
 
 const ROOT = path.resolve(__dirname, '..');
+const { qaTopic, publishQaQuestion, readModelCountingAllExams } = require('./live/_qa-course.cjs');
 const { checkSyllabusSection, checkSyllabusFresh, syllabusSectionText } = require('./smoke/_syllabus-expect.cjs');
 const ARGS = process.argv.slice(2);
 const OFFLINE = ARGS.includes('--offline');
@@ -268,14 +271,27 @@ const RETIRED_TABLES = ['exam_syllabi', 'exam_topics', 'exam_unit_mappings', 'ta
         const u1 = (await rpc('staff', 'fn_syllabus_upsert_node', [d.version_id, { kind: 'UNIT', title: 'GAP2-4b Unit known', parent_id: sec, weightage_tier: 'CORE', expected_questions_min: 3, expected_questions_max: 5 }])).node_id;
         const u2 = (await rpc('staff', 'fn_syllabus_upsert_node', [d.version_id, { kind: 'UNIT', title: 'GAP2-4b Unit unknown', parent_id: sec }])).node_id;
         await rpc('staff', 'fn_syllabus_set_unit_mappings', [u1, [fx.topic.id], null]);
-        await rpc('staff', 'fn_syllabus_set_unit_mappings', [u2, [fx.topic2.id], null]);
+        // EXAM-QUESTION-LINK-1 (159): the unknown unit also maps a QA fixture topic (rolled back) with one question
+        // PUBLISHED on the QA exam (official path) → a compared count > 0; fx.topic keeps its real questions, which belong
+        // to other exams (negative control below)
+        const QT = await qaTopic(q, fx.topic.id, 'gap2-4b-qa-topic', 'GAP2-4b QA topic');
+        await publishQaQuestion(q, QT, CLAIMS.admin.sub, 'GAP2-4b');
+        await rpc('staff', 'fn_syllabus_set_unit_mappings', [u2, [fx.topic2.id, QT], null]);
         const pubRes = await rpc('admin', 'fn_syllabus_publish', [d.version_id]);
         assert(pubRes && pubRes.success === true, `publish refused: ${JSON.stringify(pubRes).slice(0, 600)}`);
         const rm = await rpc('anon', 'fn_exam_syllabus_read_model', [exam, null]);
         assert(rm.state === 'AVAILABLE' && rm.version.id === d.version_id, `state ${rm.state}`);
         const html = render(rm);
-        const indep = await one(`SELECT (SELECT count(*)::int FROM public.questions x WHERE x.canonical_topic_id = $1 AND x.status = 'published') qn`, [fx.topic.id]);
+        const own = `SELECT count(*)::int n FROM public.questions x WHERE x.canonical_topic_id = $1 AND x.status = 'published' AND x.exam_id = $2`;
+        const indep = { qn: (await one(own, [fx.topic.id, exam])).n, qt: (await one(own, [QT, exam])).n,
+          all: (await one(`SELECT count(*)::int n FROM public.questions x WHERE x.canonical_topic_id = $1 AND x.status = 'published'`, [fx.topic.id])).n };
         const bad = [];
+        const rmTopics = rm.nodes.flatMap((n) => n.topics || []);
+        const rmQ = (id) => (rmTopics.find((t) => t.topic_id === id) || {}).published_questions;
+        if (indep.qt !== 1 || rmQ(QT) !== 1) bad.push(`compared count must be > 0: QA topic rm q${rmQ(QT)} vs ${indep.qt}`);
+        if (rmQ(fx.topic.id) !== indep.qn) bad.push(`${fx.topic.name}: rm q${rmQ(fx.topic.id)} vs own ${indep.qn}`);
+        if (indep.all <= indep.qn) bad.push(`negative control void: ${fx.topic.name} has no published question of another exam`);
+        if (!html.includes('1 practice question')) bad.push('QA topic count "1 practice question" not rendered');
         for (const s of ['GAP2-4b Section', 'GAP2-4b Unit known', 'GAP2-4b Unit unknown', fx.topic.name, 'High yield', 'Core', '3–5 questions expected']) if (!html.includes(s)) bad.push(`missing "${s}"`);
         const expectQ = indep.qn > 0 ? `${indep.qn.toLocaleString('en-IN')} practice question` : 'Questions coming soon';
         if (!html.includes(expectQ)) bad.push(`question count "${expectQ}" not rendered`);
@@ -291,7 +307,12 @@ const RETIRED_TABLES = ['exam_syllabi', 'exam_topics', 'exam_unit_mappings', 'ta
         await q(`INSERT INTO public.learning_units (topic_id, title, slug, unit_type, estimated_minutes, display_order, is_active)
                  VALUES ($1, 'GAP2-4b test unit', 'gap2-4b-test-unit', 'CONCEPT_LESSON', 10, 999, true)`, [fx.topic.id]);
         published = { cov: await coverageTables() };
-        return `units 2, topic q=${indep.qn}`;
+        // negative control (same rolled-back transaction): a read model that counted every exam FAILS this comparison
+        await readModelCountingAllExams(q);
+        const rmAll = await rpc('anon', 'fn_exam_syllabus_read_model', [exam, null]);
+        const allQ = (rmAll.nodes.flatMap((n) => n.topics || []).find((t) => t.topic_id === fx.topic.id) || {}).published_questions;
+        assert(allQ === indep.all && allQ !== indep.qn, `negative control did not fail: all-exams read model q${allQ}, own ${indep.qn}`);
+        return `units 2, topic q=${indep.qn} (QA exam's own), QA topic q=${indep.qt}; negative control: all-exams read model q=${allQ} ≠ ${indep.qn} → FAILS`;
       }));
 
     await test('R-06 coverage: UNAVAILABLE with nothing published; AVAILABLE + derived exam with the TEST version published', async () => {

@@ -24,7 +24,9 @@
  *   G-10 read model: SSC CGL agrees with the DB (PUBLISHED ⇔ AVAILABLE; QB-KEY-1 round 2 amendment, was pinned to
  *        NO_SYLLABUS); NO_SYLLABUS for a DRAFT-only exam (anon); AVAILABLE on a published TEST version with
  *        counts equal to independent queries (published questions per topic; servable documents per topic with
- *        the LearningResolverService rule); subtree counts; no fabricated values
+ *        the LearningResolverService rule); subtree counts; no fabricated values. EXAM-QUESTION-LINK-1 (159): the
+ *        question count is the exam's OWN (q.exam_id), compared > 0 on a QA question PUBLISHED on the QA exam (rolled
+ *        back); negative control: the read model re-created without the exam filter (rolled back) FAILS the comparison
  *   G-11 (GAP2-4A-SCOPE amendment of GATE-HYGIENE-1): the draft-shape contract on the suite's own QA fixture (exact
  *        tree vs its spec, valid, deterministic); the seeds re-run as a no-op whatever the seeded version's status; the
  *        GD legacy shape (4 SECTION / 18 UNIT / 18 mappings, valid, delete + re-seed identical) and the CGL skeleton shape
@@ -43,6 +45,7 @@ const fs = require('fs');
 const path = require('path');
 const { Client } = require('pg');
 const { dbTarget } = require('./db/_db-env.cjs');
+const { qaTopic, publishQaQuestion, readModelCountingAllExams } = require('./live/_qa-course.cjs');
 
 let passed = 0;
 let failed = 0;
@@ -555,6 +558,12 @@ const CORE = ['fn_syllabus__assert_role', 'fn_syllabus__audit', 'fn_syllabus__sl
         assert(draftOnly.state === 'NO_SYLLABUS', 'a DRAFT leaked into the read model');
 
         const d = await buildValidDraft(QA);
+        // EXAM-QUESTION-LINK-1 (159): the read model counts the exam's OWN questions. Unit two maps a QA fixture topic
+        // (rolled back) with one question PUBLISHED on the QA exam through the official path, so the compared count is
+        // > 0 (never 0 = 0); T1 / T2 keep their real questions, which belong to other exams (negative control below)
+        const QT = await qaTopic(q, T1, 'gap2-4a-qa-topic', 'GAP2-4a QA topic');
+        await publishQaQuestion(q, QT, CLAIMS.admin.sub, 'GAP2-4a');
+        await rpc('staff', 'fn_syllabus_set_unit_mappings', [d.u2, [QT], null]);
         await rpc('admin', 'fn_syllabus_publish', [d.version]);
         // fixtures (rolled back): one SERVABLE document on T1 and one approved-but-unpublished document (not servable)
         const hex = 'a'.repeat(64);
@@ -574,12 +583,14 @@ const CORE = ['fn_syllabus__assert_role', 'fn_syllabus__audit', 'fn_syllabus__sl
         await mkDoc('gap2-4a-test-not-servable', 'APPROVED', false);
         const rm = await rpc('anon', 'fn_exam_syllabus_read_model', [exams[QA], null]);
         assert(rm.state === 'AVAILABLE' && rm.version.id === d.version, `state ${rm.state}`);
+        const TOPICS = [T1, T2, QT];
         const indep = Object.fromEntries((await q(`SELECT t.id::text id,
-              (SELECT count(*)::int FROM public.questions x WHERE x.canonical_topic_id = t.id AND x.status = 'published') qn,
+              (SELECT count(*)::int FROM public.questions x WHERE x.canonical_topic_id = t.id AND x.status = 'published' AND x.exam_id = $2) qn,
+              (SELECT count(*)::int FROM public.questions x WHERE x.canonical_topic_id = t.id AND x.status = 'published') qn_all,
               (SELECT count(*)::int FROM public.learning_documents ld JOIN public.learning_units u ON u.id = ld.learning_unit_id
                  JOIN public.document_versions dv ON dv.id = ld.current_published_version_id
                 WHERE u.topic_id = t.id AND u.is_active AND ld.status = 'PUBLISHED' AND dv.is_published AND dv.review_status = 'PUBLISHED') dn
-            FROM public.canonical_taxonomy_nodes t WHERE t.id = ANY($1)`, [[T1, T2, T3]])).map((r) => [r.id, r]));
+            FROM public.canonical_taxonomy_nodes t WHERE t.id = ANY($1)`, [TOPICS, exams[QA]])).map((r) => [r.id, r]));
         const bad = [];
         const unit1 = rm.nodes.find((n) => n.id === d.u1);
         const sec = rm.nodes.find((n) => n.id === d.sec);
@@ -592,13 +603,22 @@ const CORE = ['fn_syllabus__assert_role', 'fn_syllabus__audit', 'fn_syllabus__sl
         if (indep[T1].dn < 1) bad.push('fixture document not servable by the independent rule');
         const u2 = rm.nodes.find((n) => n.id === d.u2);
         if (u2.expected_questions_min !== null || u2.weightage_tier !== null) bad.push('unset fields must stay null (no fabricated values)');
-        const sumQ = [T1, T2, T3].reduce((a, id) => a + indep[id].qn, 0);
-        const sumD = [T1, T2, T3].reduce((a, id) => a + indep[id].dn, 0);
+        const sumQ = TOPICS.reduce((a, id) => a + indep[id].qn, 0);
+        const sumD = TOPICS.reduce((a, id) => a + indep[id].dn, 0);
+        const sumAll = TOPICS.reduce((a, id) => a + indep[id].qn_all, 0);
+        if (indep[QT].qn !== 1 || sumQ < 1) bad.push(`compared question count must be > 0 (the QA question on the QA exam): q${sumQ}`);
+        if (sumAll <= sumQ) bad.push(`negative control void: the mapped topics hold no published question of another exam (all ${sumAll}, own ${sumQ})`);
         if (sec.counts.topics !== 3 || sec.counts.published_questions !== sumQ || sec.counts.servable_documents !== sumD) bad.push(`section subtree counts ${JSON.stringify(sec.counts)} vs q${sumQ} d${sumD}`);
         if (rm.totals.topics !== 3 || rm.totals.published_questions !== sumQ || rm.totals.nodes !== 3) bad.push(`totals ${JSON.stringify(rm.totals)}`);
         if (sec.kind !== 'SECTION' || sec.depth !== 1 || unit1.depth !== 2 || unit1.parent_id !== d.sec) bad.push('tree shape');
         assert(bad.length === 0, bad.join('\n        '));
-        return `topics q=${sumQ} docs=${sumD} match independent queries`;
+        // negative control (same rolled-back transaction): a read model that counted every exam FAILS this comparison
+        await readModelCountingAllExams(q);
+        const rmAll = await rpc('anon', 'fn_exam_syllabus_read_model', [exams[QA], null]);
+        const allMismatch = rmAll.nodes.flatMap((n) => n.topics || []).filter((t) => indep[t.topic_id] && t.published_questions !== indep[t.topic_id].qn).length;
+        assert(rmAll.totals.published_questions === sumAll && rmAll.totals.published_questions !== sumQ && allMismatch > 0,
+          `negative control did not fail: all-exams read model total ${rmAll.totals.published_questions}, own ${sumQ}, mismatching topics ${allMismatch}`);
+        return `topics q=${sumQ} (QA exam's own) docs=${sumD} match independent queries; negative control: all-exams read model q=${sumAll} → ${allMismatch} topic(s) mismatch → FAILS`;
       }));
 
     // GAP2-4A-SCOPE (architect 2026-10-28; amends GATE-HYGIENE-1, which amended the original "real exams hold only

@@ -79,6 +79,14 @@ skipped it because its name contains "LIVE".
     then look for `md5(pg_get_functiondef` / `MD5_` pins. Measure the new md5 on LOCAL-PG after the migration (check
     first that LOCAL-PG's pre-migration md5 equals production's). Why: dispatch 47619119969 failed EXAM-INTAKE-E2-LIVE
     L-0a because its migration allowlist did not know 158; 159 would have tripped two read-model md5 pins next.
+     **Also gates that recount a function's output themselves** (owner, 2026-12-06): when the migration changes what a
+     function returns (a filter, a count rule), search for gates that compute the same figure independently and compare
+     it with the function's output: `grep -ln "<fn_name>" scripts/live/*.cjs scripts/*.cjs`, then in those files
+     `grep -n "count(\*).*FROM public.questions\|canonical_taxonomy_nodes t WHERE\|published_questions\|totals\."`
+     (counts on questions / topics compared with read-model output). Update their independent rule in the same release;
+     each comparison must compare a count > 0 (a fixture inside the gate's rolled-back transaction, or a real figure) and
+     carry a negative control showing the old rule FAILS. Why: dispatch 47630500382 failed GAP2-4A G-10 and READERS
+     R-05 / R-06 after 159: both recounted every exam's published questions, while the 159 read model counts the exam's own.
 - **Live runs queue — LIVE-QUEUE-1 (owner, 2026-12-02).** A dispatch can be started at ANY time; there is no time
   window any more (the old "not between 20:30 and 21:45 UTC" rule around the 21:00 UTC nightly is retired).
   - Every live run (nightly schedule or dispatch) starts with the `live-queue` job (`scripts/ci/live-queue.cjs`): it
