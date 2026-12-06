@@ -1,6 +1,7 @@
 # CF-MIGRATE-1 — hosting moves from Vercel to Cloudflare Workers
 
-Status: **BUILD on branch `cf-migrate-1` (local).** 2026-12-06. Vercel paused the account (Hobby CPU limit):
+Status: **TEST ADDRESS LIVE** (`https://courage-library.<account>.workers.dev`, production DB, QA only) — branch
+`cf-migrate-1` (local). 2026-12-06. Vercel paused the account (Hobby CPU limit):
 `couragelibrary.in`, `www` and `cnts` all answer **402 DEPLOYMENT_DISABLED**. Nothing in DNS, Vercel, Supabase or
 Razorpay has been changed. No push to main.
 
@@ -24,23 +25,97 @@ Razorpay has been changed. No push to main.
 | Cron | `vercel.json` `30 20 * * *` | `worker.ts` `scheduled()` → the same route `/api/cron/finalize-attempts` with `Bearer $CRON_SECRET` |
 | next/image | Supabase remote patterns | Images binding (`IMAGES`) |
 | Placement | — | Smart Placement on |
-| `node:crypto` (Razorpay HMAC, timingSafeEqual, sha256) | supported with `nodejs_compat` | — (verify on the test address) |
-| `pg` direct connection | `services/current-affairs-production-sync.service.ts` (admin CA sync) | **to test**; may need Hyperdrive |
+| `node:crypto` (Razorpay HMAC, timingSafeEqual, sha256) | supported with `nodejs_compat` | `timingSafeEqual` proven by the cron route (200 with the right Bearer); Razorpay HMAC not exercised (payments off on the test address) |
+| `pg` direct connection | **not used at runtime**: no app/lib/services file imports `pg` (scripts only); the CA sync-status route only reads env NAMES and falls back to "Supabase (REST API)" | no Hyperdrive; `POSTGRES_URL_NON_POOLING` stays OUT of the worker |
+| `EXAM_FINALIZE_ENABLED` | the finalizer is a no-op unless it is `true` | worker var (copy the Vercel value) |
+| `NEXT_PUBLIC_SITE_URL` | build-time; the local value is localhost | test build: the workers.dev URL; production build: `https://couragelibrary.in` |
 | `VERCEL_ENV` / `VERCEL_GIT_COMMIT_SHA` | payments open live checkout only when `VERCEL_ENV=production`; `/api/health` shows the sha | set as worker **vars** on deploy (`--var`); the test address leaves `VERCEL_ENV` unset → live checkout stays closed there |
 
-**Blocked locally:** wrangler 4.148+ needs **Node ≥ 22** (this machine: 20.19.4). Deploy, `wrangler login`, CPU and speed
-measurements wait for Node 22 (owner decision). CI (ubuntu) uses Node 22.12.
+Node 24.23 installed locally (wrangler 4.148+ needs ≥ 22); CI (ubuntu) uses Node 22.12. **Under Node 24 the offline
+list is 159/160:** IST-TIME T-2 (a negative control that expects the old ICU "hour 24" bug) fails because Node 24's ICU
+no longer has the bug — same result on main; not caused by this branch. Fix the control (skip when the engine is
+fixed) before the offline list is run on Node 24 for a push.
+
+## 1b. Test address results (2026-12-06, 18:10–19:00 UTC; production DB, QA accounts only)
+Resources: KV `NEXT_INC_CACHE_KV`, D1 `courage-library-tag-cache` (APAC), DO queue, Images, Assets. Test secrets:
+`SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET` (new). Vars: `VERCEL_GIT_COMMIT_SHA`, `EXAM_FINALIZE_ENABLED=true`.
+
+**Size** (limits page 2026-11-25: 64 MiB on Free and Paid, "no compressed size limit; only the uncompressed bundle
+counts"): upload **29,999 KiB uncompressed / 5,586 KiB gzip** (47 % of the limit). Startup 578–618 ms (limit 1 s).
+
+**Cron proof:** expired attempts before **0** (42 attempts, 0 in progress, 21 abandoned). One QA attempt inserted
+(qa-student, `ssc-cgl-tier-1-full-mock`, started 75 min earlier, 0 answers) → expired **1** (QA 1, non-QA 0). The Cron
+Trigger fired `scheduled()` → `[cron finalize-attempts] finalized=0 abandoned=1 failed=0`, HTTP 200 (0 answers →
+the finalizer's "abandon" branch; scoring is covered offline by EXAM-FINALIZE-1). QA row deleted → back to 42 / 0 /
+21. A first QA attempt was closed by finalize-on-read (the qa-student dashboard load during the speed run), not by the
+cron; it was deleted and the proof repeated. The cron trigger was removed from the test worker after the proof (the
+committed config keeps `30 20 * * *` for production). Backup before the writes:
+`pre-cf-cron-proof-2026-12-06T18-30-31-resilient` (verified 100 %); TLS check: public roots.
+
+**CPU per request** (`wrangler tail`, warm unless noted; the tail samples under load, so n is small):
+
+| Route | CPU ms (median / max) |
+|---|---|
+| home `/` (ISR, cached) | 22 / 87 |
+| `/exams` (ISR) | 12 / 76 |
+| exam hub `/exams/ssc-cgl` | 396 / 552 |
+| mock instructions `/mock-tests/<id>` (anon / qa-student) | 132 / 494 · 106 |
+| exam take `/mock-tests/<id>/take` | 100 / 230 |
+| autosave `POST /api/assessment/save-answer` | 61 / 94 |
+| result `/mock-tests/<attempt>/result` | 459 |
+| dashboard (qa-student) | 120 / 337 |
+| admin `/admin` · other admin pages | 386 · 188–211 |
+| lesson `/learn/…` | 268 / 296 |
+| current affairs `/current-affairs` | 14 / 409 (miss) |
+| cold start (any route) | 200–420 |
+| cron `scheduled()` | 411 |
+
+**Free plan does not work:** every dynamic page, the cron and every cold start are 10–55× over the Free limit
+(10 ms CPU per request and per Cron Trigger). **Workers Paid ($5/month)** is needed (30 s default CPU; 10 M requests
+and 30 M CPU-ms included per month).
+
+**KV writes (ISR):** incremental-cache writes happen when a stale entry is regenerated: 3 routes at 30 s
+(≤ 2,880/day each), 9 at 60 s (5 of them per-slug, ≤ 1,440/day per path), 6 at 300 s (≤ 288), sitemap 3600 s, plus
+15 `unstable_cache` entries (15 s – 1 h). The ceiling for the fixed paths alone is ≈ 13,000 writes/day; normal
+traffic reaches the Free cap of **1,000/day** quickly (once it is hit, cache writes fail and pages render uncached).
+Tag revalidation goes to D1 (not KV). Paid: 1 M writes/month included (+$5 per extra million) — enough.
+
+**Speed** (headless Edge, owner's hotspot, median of 5 after one warm-up; TTFB = `responseStart`, full = `load`):
+
+| Page | TTFB | Full load |
+|---|---|---|
+| home | 873 ms (136–1,808) | 1,208 ms |
+| exams | 98 ms | 388 ms |
+| exam hub | 1,331 ms | 1,562 ms |
+| mock instructions (anon / qa-student) | 771 / 1,016 ms | 1,034 / 1,221 ms |
+| exam take (first open / resume) | 277 / 326 ms | 1,926 / 878 ms |
+| autosave round-trip | 502 ms (445–579) | — |
+| submit | 918 ms | — |
+| result | 383 ms | 1,989 ms |
+| admin (qa-admin) | 364 ms | 1,256 ms |
+| dashboard (qa-student) | 308 ms | 725 ms |
+| current affairs · lesson | 657 · 500 ms | 977 · 946 ms |
+
+**No Vercel baseline exists for these pages:** the repo has no stored per-page production timings (smokes record
+none; perf gates measure a CI localhost build), and production is 402, so it cannot be re-measured. The only
+references: exam hub warm LCP 1.2–1.5 s (UX-IMP-1, local build vs production DB), home LCP 1.32 s (BRAND2 P-06),
+lesson TTFB 48–140 ms (LESSON-PERF-B3 A/B, local). Against those, the exam hub is in range, the lesson is slower. The
+20 % gate cannot be evaluated strictly — owner decision. Smart Placement needs traffic before it moves the worker
+next to the database; re-measure after it settles.
 
 ## 2. Values the worker needs (names only — values never in chat, files or logs)
 Put with `npx wrangler secret put <NAME>` (prompted, typed by the owner) or from the dashboard (Workers › courage-library
 › Settings › Variables and Secrets). Values are in Vercel › Project › Settings › Environment Variables.
 - **Secrets:** `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET` (a NEW one is fine), `ZEPTOMAIL_TOKEN`, `RAZORPAY_KEY_SECRET`,
   `RAZORPAY_WEBHOOK_SECRET`, `LIVE_CERTIFICATE_SIGNING_KEY_V1`, `GEMINI_API_KEY`, `CURRENT_AFFAIRS_INGESTION_KEY`,
-  `INGESTION_SERVICE_SECRET`, `POSTGRES_URL_NON_POOLING` (only if the CA sync stays).
+  `INGESTION_SERVICE_SECRET`. (`POSTGRES_URL_NON_POOLING` is NOT needed — no runtime `pg`.)
+  On the test address only `SUPABASE_SERVICE_ROLE_KEY` and a new `CRON_SECRET` are set.
 - **Plain vars (copy the Vercel values exactly):** `RAZORPAY_KEY_ID`, `PAYMENTS_ENABLED`, `PRO_ENABLED`,
   `RAZORPAY_LIVE_APPROVED`, `EMAIL_APP_ENABLED`, `AUTH_SIGNUP_ENABLED`, `AUTH_GOOGLE_ENABLED`, `AUTH_CAPTCHA_ENABLED`,
-  `AGE_GATE_ENABLED`, `ADMIN_MFA_REQUIRED`, `GEMINI_MODEL_ID`; on the production deploy also `VERCEL_ENV=production`.
-- **Build-time public values (GitHub secrets for the deploy workflow):** `NEXT_PUBLIC_SUPABASE_URL`,
+  `AGE_GATE_ENABLED`, `ADMIN_MFA_REQUIRED`, `GEMINI_MODEL_ID`, `EXAM_FINALIZE_ENABLED`; on the production deploy also
+  `VERCEL_ENV=production` (and `VERCEL_GIT_COMMIT_SHA`, set by the workflow).
+- **Build-time public values (GitHub secrets for the deploy workflow):** `NEXT_PUBLIC_SITE_URL`
+  (`https://couragelibrary.in`), `NEXT_PUBLIC_SUPABASE_URL`,
   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (exist), **`NEXT_PUBLIC_GOOGLE_CLIENT_ID`,
   `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (to add)**.
 

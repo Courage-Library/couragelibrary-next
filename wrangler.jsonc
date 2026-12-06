@@ -10,12 +10,14 @@
   // run near the database (Supabase ap-south-1), not near the visitor
   "placement": { "mode": "smart" },
   // the test address (<name>.<account>.workers.dev) and per-version preview URLs (the pre-promotion smoke)
+  // keep plain vars set in the dashboard (flags copied from Vercel) — a deploy must not wipe them
+  "keep_vars": true,
   "workers_dev": true,
   "preview_urls": true,
   "observability": { "enabled": true },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "courage-library" }],
-  "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV", "id": "<KV_ID>" }],
-  "d1_databases": [{ "binding": "NEXT_TAG_CACHE_D1", "database_name": "courage-library-tag-cache", "database_id": "<D1_ID>" }],
+  "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV", "id": "eb477864a67e42b68ebb2048b820f7b8" }],
+  "d1_databases": [{ "binding": "NEXT_TAG_CACHE_D1", "database_name": "courage-library-tag-cache", "database_id": "af48ed1c-1e41-42d2-b2f9-deb7d25fa44c" }],
   "durable_objects": { "bindings": [{ "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DOQueueHandler"] }],
   "images": { "binding": "IMAGES" },
