@@ -402,9 +402,12 @@ export class AdminService {
    * Admin: Patterns Listing with Parent Category and Child Section Counts
    */
   static async getAdminPatterns(categoryFilter?: string): Promise<AdminPatternItem[]> {
-    const supabase = await createServerSupabaseClient();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const sb = supabase;
+    // PATTERN-INACTIVE-LIST (owner, 2026-12-06): the admin list reads EVERY pattern — active AND inactive, of active AND
+    // draft exams — with the service role. The public policy on exam_patterns is is_active = true, so the signed-in
+    // client never returned an inactive pattern (a new "Pattern from AI" pattern is inactive → the list said "No
+    // patterns yet"). Called only from admin pages, after requireAdminPage. A failed read THROWS (a visible error page),
+    // never an empty list.
+    const sb = createAdminServerSupabaseClient();
 
     const [patternsRes, templatesRes, subjectsRes] = await Promise.all([
       sb.from("exam_patterns").select(`
@@ -433,6 +436,7 @@ export class AdminService {
       sb.from("subjects").select("id", { count: "exact", head: true }),
     ]);
 
+    if (patternsRes.error) throw new Error("ADMIN_PATTERNS_READ_FAILED");
     const defaultSubjectCount = subjectsRes.count || 4;
     const examById = await adminExamsById(); // ADMIN-DRAFT-EXAMS: a draft exam's pattern keeps its exam
     const mocksByTpl = await publishedStaticMocksByTemplate((templatesRes.data || []).map((t) => t.id));
@@ -476,9 +480,10 @@ export class AdminService {
    * Admin: Sections Listing with Subject Taxonomy and Question Counts
    */
   static async getAdminSections(patternFilter?: string, categoryFilter?: string): Promise<AdminSectionItem[]> {
-    const supabase = await createServerSupabaseClient();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const sb = supabase;
+    // PATTERN-INACTIVE-LIST: the sections of an INACTIVE pattern keep their pattern + exam (the embedded exam_patterns
+    // row is hidden from the signed-in client by the public policy is_active = true) → service role, admin pages only,
+    // after requireAdminPage. A failed read THROWS — never the "subjects as sections" fallback below.
+    const sb = createAdminServerSupabaseClient();
 
     const [patternSectionsRes, subjectsRes] = await Promise.all([
       sb.from("pattern_sections").select(`
@@ -534,6 +539,7 @@ export class AdminService {
       `).eq("node_type", "SUBJECT").order("name", { ascending: true }), // TYPES-1 B6 (Class B): canonical SUBJECT nodes (GAP2-3)
     ]);
 
+    if (patternSectionsRes.error) throw new Error("ADMIN_SECTIONS_READ_FAILED");
     const patternSections = patternSectionsRes.data || [];
     const examById = await adminExamsById(); // ADMIN-DRAFT-EXAMS: a draft exam's section keeps its exam
     const subjects = subjectsRes.data || [];

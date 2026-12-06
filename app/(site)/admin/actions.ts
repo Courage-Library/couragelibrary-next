@@ -313,6 +313,10 @@ export async function togglePatternStatusAction(patternId: string, currentActive
   if (error) return dbFailure("togglePatternStatusAction", error);
 
   revalidatePath("/admin/mock-tests/patterns");
+  revalidatePath("/admin/mock-tests/sections");
+  // OFFICIAL-SECTION-NAMES-1: students see the section names of ACTIVE patterns (exam pages + the course, "learn" tag)
+  revalidatePath("/exams/[slug]", "page");
+  revalidateTag("learn");
   return { success: true, message: `Pattern ${!currentActive ? "activated" : "deactivated"} successfully.` };
 }
 

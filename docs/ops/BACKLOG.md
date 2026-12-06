@@ -231,9 +231,15 @@ an archived exam appears in the admin setup pickers marked "(Draft)". **Done whe
 ACTIVE / ARCHIVED, a migration), the Archive action sets ARCHIVED, the setup pickers list active + draft but not
 archived, public reads stay active-only; gate ADMIN-DRAFT-EXAMS extended (archived exam absent) with negative controls.
 
-## PATTERN-INACTIVE-LIST: a deactivated pattern disappears from Mock Tests › Patterns (fix later)
+## PATTERN-INACTIVE-LIST: a deactivated pattern disappears from Mock Tests › Patterns — DONE
 
-**Status:** logged 2026-12-05 (owner). Fix later.
+**Status:** logged 2026-12-05 (owner); **fixed 2026-12-06 (URGENT, owner blocked)**. After Pattern from AI created the SSC GD
+2026 pattern (inactive, draft exam), Patterns showed ALL 0 / "No patterns yet". Read-only counts: CGL 1 pattern (active, 4
+sections) intact; GD 1 pattern (inactive, 5 sections, 4 DRAFT selection stages) present; data untouched. Fix:
+`getAdminPatterns` and `getAdminSections` read with the service role (admin pages only, each after `requireAdminPage`);
+a failed read throws → the admin error page, never "No patterns yet" or the subjects fallback; Mock Tests (mock
+creation) filters to active patterns; the toggle also revalidates Sections, exam pages and the "learn" tag. Gate
+PATTERN-INACTIVE-LIST (`scripts/test_pattern_inactive_list.cjs`, negative controls N-1…N-6).
 
 **What:** the patterns list has ACTIVE / INACTIVE filters and an Activate toggle, but `getAdminPatterns` reads with the
 signed-in client and the public policy on `exam_patterns` is `is_active = true`, so an inactive pattern is never

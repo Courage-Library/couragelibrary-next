@@ -30,7 +30,8 @@ export default async function AdminMockTestsPage({ searchParams }: Props) {
     <AdminMockTestsManager
       tests={tests as unknown as MockTestItem[]}
       categories={categories}
-      patterns={patterns}
+      // PATTERN-INACTIVE-LIST: the admin pattern list now includes inactive patterns; mock creation offers ACTIVE only
+      patterns={patterns.filter((p) => p.isActive)}
       currentCategory={categoryFilter}
       currentPattern={patternFilter}
     />
