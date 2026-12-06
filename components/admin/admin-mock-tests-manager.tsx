@@ -245,8 +245,7 @@ export function AdminMockTestsManager({ tests, categories, patterns, currentCate
             </select>
           </StudioField>
           <StudioField label="Pattern" htmlFor="mt-new-pattern">
-            <select id="mt-new-pattern" name="patternId" defaultValue={availablePatternsForForm[0]?.id || ""} className={studioControl}>
-              <option value="">Default pattern</option>
+            <select id="mt-new-pattern" name="patternId" defaultValue={availablePatternsForForm[0]?.id || ""} className={studioControl} required>
               {availablePatternsForForm.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -261,17 +260,13 @@ export function AdminMockTestsManager({ tests, categories, patterns, currentCate
           <StudioField label="URL slug (optional, generated when blank)" htmlFor="mt-new-slug">
             <input id="mt-new-slug" name="slug" type="text" placeholder="e.g. ssc-gd-2026-full-mock-01" className={`${studioControl} font-mono`} />
           </StudioField>
-          <div className="grid grid-cols-3 gap-3">
-            <StudioField label="Duration (minutes)" htmlFor="mt-new-duration">
-              <input id="mt-new-duration" name="durationMinutes" type="number" defaultValue={60} className={studioControl} />
-            </StudioField>
-            <StudioField label="Questions" htmlFor="mt-new-questions">
-              <input id="mt-new-questions" name="totalQuestions" type="number" defaultValue={80} className={studioControl} />
-            </StudioField>
-            <StudioField label="Total marks" htmlFor="mt-new-marks">
-              <input id="mt-new-marks" name="totalMarks" type="number" defaultValue={160} className={studioControl} />
-            </StudioField>
-          </div>
+          <StudioField label="Duration (minutes)" htmlFor="mt-new-duration">
+            <input id="mt-new-duration" name="durationMinutes" type="number" defaultValue={60} className={studioControl} />
+          </StudioField>
+          {/* MOCK-SAFETY-1: questions and marks come from the pattern's sections; a new mock is a draft */}
+          <p data-mock-totals-note className="text-[12px] text-ink-500">
+            Questions and marks come from the pattern&apos;s sections. The mock is created as a draft; publish it when every section has enough published questions.
+          </p>
           <div className="flex justify-end gap-2 border-t border-line pt-3">
             <button type="button" className={studioQuietAction} onClick={() => setAddOpen(false)}>
               Cancel
@@ -294,17 +289,12 @@ export function AdminMockTestsManager({ tests, categories, patterns, currentCate
             <StudioField label="URL slug" htmlFor="mt-edit-slug">
               <input id="mt-edit-slug" name="slug" type="text" defaultValue={editingMock.slug} className={`${studioControl} font-mono`} required />
             </StudioField>
-            <div className="grid grid-cols-3 gap-3">
-              <StudioField label="Duration (minutes)" htmlFor="mt-edit-duration">
-                <input id="mt-edit-duration" name="durationMinutes" type="number" defaultValue={editingMock.durationMinutes} className={studioControl} />
-              </StudioField>
-              <StudioField label="Questions" htmlFor="mt-edit-questions">
-                <input id="mt-edit-questions" name="totalQuestions" type="number" defaultValue={editingMock.totalQuestions} className={studioControl} />
-              </StudioField>
-              <StudioField label="Total marks" htmlFor="mt-edit-marks">
-                <input id="mt-edit-marks" name="totalMarks" type="number" defaultValue={editingMock.totalMarks} className={studioControl} />
-              </StudioField>
-            </div>
+            <StudioField label="Duration (minutes)" htmlFor="mt-edit-duration">
+              <input id="mt-edit-duration" name="durationMinutes" type="number" defaultValue={editingMock.durationMinutes} className={studioControl} />
+            </StudioField>
+            <p className="text-[12px] text-ink-500">
+              {editingMock.totalQuestions} questions · {editingMock.totalMarks} marks (from the sections)
+            </p>
             <div className="flex justify-end gap-2 border-t border-line pt-3">
               <button type="button" className={studioQuietAction} onClick={() => setEditingMock(null)}>
                 Cancel

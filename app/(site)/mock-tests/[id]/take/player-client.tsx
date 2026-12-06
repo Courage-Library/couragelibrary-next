@@ -1100,7 +1100,7 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
             </div>
             <div className="p-3 rounded-2xl bg-emerald-50/80 border border-emerald-100">
               <span className="font-black text-emerald-900 text-lg block">
-                {isAdaptive ? "+1 / 0" : `+${fixedSession?.questions[0]?.marks || 2} / -${fixedSession?.questions[0]?.negativeMark || 0.5}`}
+                {isAdaptive ? "+1 / 0" : `+${fixedSession?.questions[0]?.marks || 2} / -${fixedSession?.questions[0]?.negativeMark ?? 0}`}
               </span>
               <span className="text-emerald-700 text-[11px] font-bold">Marking</span>
             </div>

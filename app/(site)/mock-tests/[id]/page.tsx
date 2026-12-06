@@ -188,6 +188,11 @@ export default async function MockTestInstructionsPage({ params }: Props) {
                 className="px-8 shadow-sm font-bold text-sm"
                 label="Continue Test"
               />
+            ) : !data.availability.startable ? (
+              // MOCK-SAFETY-1: no Start on a mock that is not published and fully built — a clear message instead
+              <p role="status" data-mock-unavailable className="max-w-sm text-right text-[13px] font-medium text-slate-600">
+                {data.availability.message || "This mock test is not available right now."}
+              </p>
             ) : (
               <StartTestActionButton
                 testId={data.test.id}

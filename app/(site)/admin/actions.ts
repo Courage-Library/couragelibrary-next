@@ -10,6 +10,8 @@ import type { AppSupabaseClient } from "@/lib/supabase/types";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { parsePatternForm } from "@/lib/admin/pattern-form";
 import { AdminService, getIstTomorrowDateStr } from "@/services/admin.service";
+import { MockReadinessService } from "@/services/mock-readiness.service";
+import { planMockSections, planTotals, storedNumber, type PatternSectionRow } from "@/lib/mocks/mock-plan";
 import { BulkImportEngine, BulkImportPayload, BulkImportResult } from "@/lib/admin/bulk-importer";
 import { QuestionCsvImporterService } from "@/services/question-factory/question-csv-importer.service";
 import { AdminQuestionFactoryService } from "@/services/question-factory/admin-question-factory.service";
@@ -377,7 +379,7 @@ export async function createSectionAction(
   const name = (formData.get("name") as string || "").trim();
   const questionCount = Number(formData.get("questionCount") || 25);
   const marksPerQuestion = Number(formData.get("marksPerQuestion") || 2.0);
-  const negativeMark = Number(formData.get("negativeMark") || 0.5);
+  const negativeMark = storedNumber(formData.get("negativeMark") as string | null, 0.5); // a typed 0 stays 0
 
   if (!patternId) return { error: "Please select a pattern." };
   if (!subjectId) return { error: "Please select a subject. New subjects are created in Admin → Taxonomy (/admin/taxonomy)." };
@@ -452,7 +454,7 @@ export async function updateSectionAction(
   const name = (formData.get("name") as string || "").trim();
   const questionCount = Number(formData.get("questionCount") || 25);
   const marksPerQuestion = Number(formData.get("marksPerQuestion") || 2.0);
-  const negativeMark = Number(formData.get("negativeMark") || 0.5);
+  const negativeMark = storedNumber(formData.get("negativeMark") as string | null, 0.5); // a typed 0 stays 0
 
   if (!id || !name) return { error: "Section ID and Name are required." };
   if (name.length > 120) return { error: "Section name: at most 120 characters." };
@@ -629,7 +631,7 @@ export async function saveDailyMockDayAction(
   const questionCount = Number(formData.get("questionCount") || 25);
   const durationMinutes = Number(formData.get("durationMinutes") || 15);
   const totalMarks = Number(formData.get("totalMarks") || 50);
-  const negativeMark = Number(formData.get("negativeMark") || 0.5);
+  const negativeMark = storedNumber(formData.get("negativeMark") as string | null, 0.5); // a typed 0 stays 0
   const language = (formData.get("language") as "both" | "english" | "hindi") || "both";
   const isActive = formData.get("isActive") !== "false";
   const launchDate = (formData.get("launchDate") as string) || getIstTomorrowDateStr();
@@ -659,7 +661,8 @@ export async function saveDailyMockDayAction(
     },
     launchDate,
     launchTime,
-    defaultLanguage
+    defaultLanguage,
+    { id: authCheck.userId ?? null, email: authCheck.userEmail ?? null } // MOCK-SAFETY-1: the publish audit actor
   );
 
   if (!result.success) {
@@ -668,7 +671,7 @@ export async function saveDailyMockDayAction(
 
   revalidatePath("/admin/exams/cycles");
   revalidatePath("/mock-tests");
-  return { success: true, message: `${dayLabel} schedule updated successfully.` };
+  return { success: true, message: result.warning ? `${dayLabel} schedule saved. ${result.warning}` : `${dayLabel} schedule updated successfully.` };
 }
 
 /**
@@ -697,7 +700,8 @@ export async function saveDailyMockProgramAction(
       launchDate,
       launchTime,
       defaultLanguage,
-      days
+      days,
+      { id: authCheck.userId ?? null, email: authCheck.userEmail ?? null } // MOCK-SAFETY-1: the publish audit actor
     );
 
     if (!result.success) {
@@ -706,7 +710,8 @@ export async function saveDailyMockProgramAction(
 
     revalidatePath("/admin/exams/cycles");
     revalidatePath("/mock-tests");
-    return { success: true, message: `7-Day Daily Mock Program launched successfully (${result.updatedCount} days configured).` };
+    const shortDays = result.warnings?.length ? ` ${result.warnings.join(" ")}` : ""; // MOCK-SAFETY-1: short days stay drafts
+    return { success: true, message: `7-Day Daily Mock Program launched successfully (${result.updatedCount} days configured).${shortDays}` };
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : String(err);
     return { error: `Invalid configuration data: ${errorMsg}` };
@@ -741,7 +746,8 @@ export async function updateDailyMockProgramAction(
       launchDate,
       launchTime,
       defaultLanguage,
-      days
+      days,
+      { id: authCheck.userId ?? null, email: authCheck.userEmail ?? null } // MOCK-SAFETY-1: the publish audit actor
     );
 
     if (!result.success) {
@@ -750,7 +756,8 @@ export async function updateDailyMockProgramAction(
 
     revalidatePath("/admin/exams/cycles");
     revalidatePath("/mock-tests");
-    return { success: true, message: `Weekly Mock Program schedule updated successfully (${result.updatedCount} days configured).` };
+    const shortDays = result.warnings?.length ? ` ${result.warnings.join(" ")}` : ""; // MOCK-SAFETY-1: short days stay drafts
+    return { success: true, message: `Weekly Mock Program schedule updated successfully (${result.updatedCount} days configured).${shortDays}` };
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : String(err);
     return { error: `Invalid configuration data: ${errorMsg}` };
@@ -795,12 +802,12 @@ export async function toggleDailyMockDayAction(templateId: string, currentActive
   const authCheck = await guardAdminAction({ allowStaff: true });
   if (!authCheck.ok) return authCheck;
 
-  const result = await AdminService.toggleDailyMockDayStatus(templateId, currentActive);
+  const result = await AdminService.toggleDailyMockDayStatus(templateId, currentActive, { id: authCheck.userId ?? null, email: authCheck.userEmail ?? null });
   if (!result.success) return sanitizeActionResult("toggleDailyMockDayAction", await ({ error: result.error || "Failed to toggle status." }));
 
   revalidatePath("/admin/exams/cycles");
   revalidatePath("/mock-tests");
-  return { success: true, message: `Day status updated to ${!currentActive ? "Active" : "Inactive"}.` };
+  return { success: true, message: result.warning ?? `Day status updated to ${!currentActive ? "Active" : "Inactive"}.` };
 }
 
 /* ========================================================================= */
@@ -1046,88 +1053,76 @@ export async function createMockTestAction(prevState: AdminActionResult | null, 
   const title = (formData.get("title") as string || "").trim();
   const slug = (formData.get("slug") as string || title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")).trim();
   const durationMinutes = Number(formData.get("durationMinutes") || 60);
-  const totalMarks = Number(formData.get("totalMarks") || 160);
-  const totalQuestions = Number(formData.get("totalQuestions") || 80);
 
   if (!title || !slug) return { error: "Title and Slug are required." };
+  // MOCK-SAFETY-1: the form's pattern is the mock's pattern — never silently replaced by another template's, and no
+  // cycle / pattern is created on the side
+  if (!categoryId || !patternId) return { error: "Pick the exam and one of its patterns." };
 
-  const supabaseRaw = createAdminServerSupabaseClient();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const supabase = supabaseRaw;
+  const supabase = createAdminServerSupabaseClient();
+  const { data: pattern, error: patternErr } = await supabase.from("exam_patterns").select("id, exam_cycle_id, exam_cycles(exam_id)").eq("id", patternId).maybeSingle();
+  if (patternErr) return dbFailure("createMockTestAction", patternErr);
+  const patternRow = pattern as unknown as { exam_cycle_id: string; exam_cycles: { exam_id: string } | Array<{ exam_id: string }> | null } | null;
+  const patternCycle = patternRow?.exam_cycles;
+  const patternExamId = (Array.isArray(patternCycle) ? patternCycle[0]?.exam_id : patternCycle?.exam_id) ?? null;
+  if (!pattern || patternExamId !== categoryId) return { error: "That pattern does not belong to this exam." };
 
-  // Find or create template
+  const { data: sections, error: secErr } = await supabase
+    .from("pattern_sections")
+    .select("id, pattern_id, subject_id, section_name, num_questions, marks_per_question, negative_mark, section_order")
+    .eq("pattern_id", patternId)
+    .order("section_order", { ascending: true });
+  if (secErr) return dbFailure("createMockTestAction", secErr);
+  const templateShape = { pattern_id: patternId, test_type: "full_length", description: null };
+  const plan = planMockSections(templateShape, slug, (sections as PatternSectionRow[]) || []);
+  if (plan.length === 0) return { error: "This pattern has no sections yet. Add its sections first." };
+  const totals = planTotals(plan); // MOCK-SAFETY-1: totals come from the sections, never typed values
+
+  // the full-length template of THIS exam + pattern (created once)
   let templateId: string | null = null;
-  if (categoryId) {
-    const { data: tData } = await supabase.from("mock_templates").select("id").eq("exam_id", categoryId).limit(1).maybeSingle();
-    if (tData) {
-      templateId = tData.id;
-    } else {
-      // Ensure exam_cycle exists
-      let { data: cycle } = await supabase.from("exam_cycles").select("id").eq("exam_id", categoryId).limit(1).maybeSingle();
-      if (!cycle) {
-        const { data: newCycle } = await supabase.from("exam_cycles").insert({
-          exam_id: categoryId,
-          cycle_year: 2026,
-          status: "active",
-        }).select("id").single();
-        cycle = newCycle;
-      }
-
-      // Ensure pattern exists
-      let resolvedPatternId: string | undefined = patternId;
-      if (!resolvedPatternId && cycle) {
-        const { data: pat } = await supabase.from("exam_patterns").select("id").eq("exam_cycle_id", cycle.id).limit(1).maybeSingle();
-        if (pat) {
-          resolvedPatternId = pat.id;
-        } else {
-          const { data: newPat } = await supabase.from("exam_patterns").insert({
-            exam_cycle_id: cycle.id,
-            name: `${title} Default Pattern`,
-            duration_minutes: durationMinutes,
-            total_questions: totalQuestions,
-            total_marks: totalMarks,
-            negative_mark_value: 0.5,
-            is_active: true,
-          }).select("id").single();
-          resolvedPatternId = newPat?.id;
-        }
-      }
-
-      if (cycle && resolvedPatternId) {
-        const { data: newT } = await supabase.from("mock_templates").insert({
-          exam_id: categoryId,
-          exam_cycle_id: cycle.id,
-          pattern_id: resolvedPatternId,
-          title: `${title} Template`,
-          slug: `${slug}-template-${Date.now().toString(36)}`,
-          test_type: "full_length",
-          is_free: true,
-          is_active: true,
-        }).select("id").single();
-        templateId = newT?.id || null;
-      }
-    }
+  const { data: tData, error: tErr } = await supabase
+    .from("mock_templates")
+    .select("id")
+    .eq("exam_id", categoryId)
+    .eq("pattern_id", patternId)
+    .eq("test_type", "full_length")
+    .limit(1)
+    .maybeSingle();
+  if (tErr) return dbFailure("createMockTestAction", tErr);
+  if (tData) {
+    templateId = tData.id;
+  } else {
+    const { data: newT, error: newTErr } = await supabase.from("mock_templates").insert({
+      exam_id: categoryId,
+      exam_cycle_id: patternRow!.exam_cycle_id,
+      pattern_id: patternId,
+      title: `${title} Template`,
+      slug: `${slug}-template-${Date.now().toString(36)}`,
+      test_type: "full_length",
+      is_free: true,
+      is_active: true,
+    }).select("id").single();
+    if (newTErr) return dbFailure("createMockTestAction", newTErr);
+    templateId = newT?.id || null;
   }
+  if (!templateId) return { error: "Failed to resolve or create the mock template for this pattern." };
 
-  if (!templateId) {
-    return { error: "Failed to resolve or create valid mock template with parent category/pattern." };
-  }
-
+  // MOCK-SAFETY-1: a new mock is a DRAFT; it is published only through the checked path (toggleMockTestPublishAction)
   const { error } = await supabase.from("mock_tests").insert({
     template_id: templateId,
     title,
     slug,
     duration_minutes: durationMinutes,
-    total_marks: totalMarks,
-    total_questions: totalQuestions,
-    status: "published",
+    total_marks: totals.marks,
+    total_questions: totals.questions,
+    status: "draft",
   });
 
   if (error) return dbFailure("createMockTestAction", error);
 
   revalidatePath("/admin/mock-tests");
-  revalidatePublicPages(); // PERF-HOME-1: the cached public pages show this
-  return { success: true, message: `Mock test "${title}" published successfully.` };
+  revalidatePublicPages(); // PERF-HOME-1 (a draft is not public; kept so every mock write revalidates the same way)
+  return { success: true, message: `Mock test "${title}" created as a draft (${totals.questions} questions, ${totals.marks} marks). Publish it when every section has enough published questions.` };
 }
 
 export async function updateMockTestAction(prevState: AdminActionResult | null, formData: FormData): Promise<AdminActionResult> {
@@ -1138,21 +1133,16 @@ export async function updateMockTestAction(prevState: AdminActionResult | null, 
   const title = (formData.get("title") as string || "").trim();
   const slug = (formData.get("slug") as string || "").trim();
   const durationMinutes = Number(formData.get("durationMinutes") || 60);
-  const totalMarks = Number(formData.get("totalMarks") || 160);
-  const totalQuestions = Number(formData.get("totalQuestions") || 80);
 
   if (!id || !title) return { error: "Mock Test ID and Title are required." };
 
-  const supabaseRaw = createAdminServerSupabaseClient();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const supabase = supabaseRaw;
+  const supabase = createAdminServerSupabaseClient();
 
+  // MOCK-SAFETY-1: questions and marks are not editable — they come from the sections (set when the mock is built)
   const { error } = await supabase.from("mock_tests").update({
     title,
     slug: slug || undefined,
     duration_minutes: durationMinutes,
-    total_marks: totalMarks,
-    total_questions: totalQuestions,
     updated_at: new Date().toISOString(),
   }).eq("id", id);
 
@@ -1167,17 +1157,22 @@ export async function toggleMockTestPublishAction(mockTestId: string, currentSta
   const authCheck = await guardAdminAction({ allowStaff: true });
   if (!authCheck.ok) return authCheck;
 
-  const newStatus = currentStatus ? "draft" : "published";
-  const supabaseRaw = createAdminServerSupabaseClient();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const supabase = supabaseRaw;
+  if (currentStatus) {
+    const res = await MockReadinessService.unpublish(mockTestId);
+    if (!res.ok) return { error: "The mock test could not be unpublished." };
+    revalidatePath("/admin/mock-tests");
+    revalidatePublicPages(); // PERF-HOME-1: the cached public pages show this
+    return { success: true, message: "Mock test marked as draft." };
+  }
 
-  const { error } = await supabase.from("mock_tests").update({ status: newStatus }).eq("id", mockTestId);
-  if (error) return dbFailure("toggleMockTestPublishAction", error);
+  // MOCK-SAFETY-1: the ONE publish path — build (all-or-nothing, only when every section has enough eligible
+  // questions) + published + audit, in one database transaction
+  const res = await MockReadinessService.publish(mockTestId, { id: authCheck.userId ?? null, email: authCheck.userEmail ?? null });
+  if (!res.ok) return { error: res.message };
 
   revalidatePath("/admin/mock-tests");
   revalidatePublicPages(); // PERF-HOME-1: the cached public pages show this
-  return { success: true, message: `Mock test marked as ${newStatus}.` };
+  return { success: true, message: res.state === "BUILT" ? "Mock test built and published." : "Mock test published." };
 }
 
 /* ========================================================================= */

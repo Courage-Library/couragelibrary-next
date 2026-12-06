@@ -202,7 +202,9 @@ function walk(dirs) {
   return out;
 }
 const READERS = {
-  'services/assessment.service.ts': [/\.eq\("exam_id", mockExamId\)/, /servableTopicCounts\(sb, wrongTopicIds, examId \?\? "PUBLIC_EXAMS"\)/],
+  // MOCK-SAFETY-1 (160): the mock pool moved from assessment.service.ts into fn_mock_build / fn_mock_section_counts
+  'supabase/migrations/20261206000160_mock_safety_1.sql': [/WHERE q\.exam_id = v_exam AND t\.root_subject_id = v_ps\.subject_id/, /WHERE q\.exam_id = p_exam_id AND t\.root_subject_id = s\.sid/],
+  'services/assessment.service.ts': [/servableTopicCounts\(sb, wrongTopicIds, examId \?\? "PUBLIC_EXAMS"\)/],
   'lib/practice/server.ts': [/\.eq\("status", "published"\)\s*\.in\("exam_id", examIds\)/, /if \(!examIds \|\| examIds\.length === 0\) return out;/],
   'services/adaptive/adaptive-selection.service.ts': [/\.eq\("questions\.exam_id", examId\)/],
   'services/adaptive/adaptive-remediation.service.ts': [/if \(vaultRow\.topic_id && remediationExamId\)/, /\.eq\("exam_id", remediationExamId\) \/\/ EXAM-QUESTION-LINK-1: the fallback/],
@@ -254,7 +256,7 @@ check('G-1 registered in the CI offline list (with MOCK-SECTION-PATTERN: a GD mo
   must(/q EXAM-QUESTION-LINK node scripts\/test_exam_question_link\.cjs/.test(ci), 'EXAM-QUESTION-LINK not registered');
   must(/q MOCK-SECTION-PATTERN node scripts\/test_mock_section_pattern\.cjs/.test(ci), 'MOCK-SECTION-PATTERN not registered');
   const mg = read('scripts/test_mock_section_pattern.cjs');
-  must(/M-8 EXAM-QUESTION-LINK-1/.test(mg) && /N-3 negative control/.test(mg), 'the mock gate keeps M-8 / N-3');
+  must(/W-2 EXAM-QUESTION-LINK-1/.test(mg) && /N-3 negative control/.test(mg), 'the mock gate keeps W-2 / N-3 (MOCK-SAFETY-1: the exam filter is in fn_mock_build)');
   return true;
 });
 

@@ -130,6 +130,9 @@ function loadService(text, fail) {
     '@/lib/mocks/server-reads': { publishedStaticMocksByTemplate: async () => new Map() },
     '@/lib/admin/admin-exam-options': helper,
     '@/services/user-profile.service': { UserProfileService: {} },
+    // MOCK-SAFETY-1: the section cards' counts come from fn_mock_section_counts (gated by SECTION-CARDS); none here
+    '@/services/mock-readiness.service': { MockReadinessService: { sectionCounts: async () => new Map() } },
+    '@/lib/mocks/mock-plan': { storedNumber: (v, f) => (v === null || v === undefined || v === '' ? f : Number.isFinite(Number(v)) ? Number(v) : f) },
     '@/lib/auth/require-admin': { resolveRole: () => 'admin' },
     '@/lib/questions/answer-key': { validAnswerKey: () => true },
     '@/lib/utils': { getIstCurrentDateTime: () => '', getIstTomorrowDateStr: () => '', validateFutureLaunchDateTime: () => null, mapUiTestTypeToDbTestType: (x) => x },

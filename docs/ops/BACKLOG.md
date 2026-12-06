@@ -177,9 +177,13 @@ was kept unchanged on purpose: the reader switch is gated on byte-identical prom
 order):"); update the INTAKE-ASSIST-1 L-01 pin. A text-only change: offline list + push run + prod-smoke, no dispatch.
 The live hard-stop gate retires with the fallback removal, so the two must not ship together.
 
-## MOCK-SAFETY-1: mock creation and start are not guarded (log only — after the syllabus work)
+## MOCK-SAFETY-1: mock creation and start are not guarded — BUILT (local, branch mock-safety-1; migration 160)
 
-**Status:** logged 2026-12-03 (owner, after SYSTEM-MAP-1). Do not fix now; syllabus work first.
+**Status:** built 2026-12-06 with SECTION-CARDS (owner "Build now"), local only: migration 160 not applied, not pushed.
+One check (`fn_mock_section_counts`, `MockReadinessService`), one publish path (`fn_mock_publish` = build all-or-nothing
+under a row lock + published + audit), new mocks are drafts, a start never builds and refuses a draft / incomplete mock,
+totals from the sections, 0 negative stays 0, exam backstop on `mock_questions`. Gates MOCK-SAFETY, SECTION-CARDS,
+MOCK-SECTION-PATTERN (reworked), MOCK-SAFETY-LIVE. Logged 2026-12-03 (owner, after SYSTEM-MAP-1):
 
 **What (SYSTEM-MAP-1, gaps 5 and 6):**
 - `createMockTestAction` (`app/(site)/admin/actions.ts:983`) writes `mock_tests` directly as **published on creation**,
@@ -239,6 +243,8 @@ section per pattern). Read-only: all 8 mocks were already built, no GD question 
 pattern. No job creates mocks automatically (Vercel cron = finalize-attempts only; scheduled workflows = payments + the
 nightly CI); a mock is built when a student first opens a mock an admin created. Now: only the template's pattern's
 sections; no pattern / failed read → nothing built. Gate MOCK-SECTION-PATTERN 11/11 (negative controls N-1, N-2).
+**MOCK-SAFETY-1 (2026-12-06):** the lazy builder is gone; the rule lives in `lib/mocks/mock-plan.ts` (planMockSections)
+and `fn_mock_build` re-checks every section against the mock's own pattern. The gate now tests those (13/13).
 
 ## EXAM-QUESTION-LINK-1: every question belongs to ONE exam — Step 1 BUILT (local, owner decision #91)
 
@@ -418,6 +424,20 @@ Vault subject filter reading the old `subjects` table** — go RIGHT AFTER SECTI
 a mock would include both. **Done when:** the pattern can mark an either-or group (e.g. English | Hindi), the exam
 screen shows it, totals count one section of the group, and mock creation / start asks the candidate for the choice and
 draws questions only for the chosen section; gated with negative controls.
+**Owner decisions (2026-12-06, Step 0 accepted):** (1) a mock is allowed when every normal section and ≥ 1 alternative
+per group are full; an empty alternative shows "not available yet" and cannot be chosen. (2) One ranking across a
+group's alternatives. (3) Build at publish time (all-or-nothing, one transaction with a lock); a start never builds.
+**Next after MOCK-SAFETY-1 closes.**
+
+## MOCK-MEDIUM: the paper's language (English / Hindi) — BLOCKER for any SSC GD mock (decision pending a Step 0)
+
+**Status:** logged 2026-12-06 (owner). **Blocker for any GD mock, not backlog.** Do not build now.
+
+**What:** an SSC GD paper is taken in one medium (English or Hindi) for the non-language sections. The bank records a
+question's language (read-only, 2026-12-06: 424 questions `hi`, 258 `en` on GD), but a mock has no medium and nothing
+picks one version per language. **Decision pending a Step 0:** one question with en + hi versions, or separate
+questions per language. **Done when:** the owner has chosen from the Step 0, the mock / start carry the medium, and a
+GD mock draws only questions it can show in the chosen medium; gated with negative controls.
 
 ## EXAM-QUESTION-LINK-1: questions are not tied to an exam (log only — after the syllabus work)
 

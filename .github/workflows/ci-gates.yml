@@ -251,6 +251,8 @@ jobs:
           q PATTERN-INACTIVE-LIST node scripts/test_pattern_inactive_list.cjs || fail=1
           q MOCK-SECTION-PATTERN node scripts/test_mock_section_pattern.cjs || fail=1
           q EXAM-QUESTION-LINK node scripts/test_exam_question_link.cjs || fail=1
+          q MOCK-SAFETY node scripts/test_mock_safety.cjs || fail=1
+          q SECTION-CARDS node scripts/test_section_cards.cjs || fail=1
           q EXAM-LOGO-1 node scripts/test_exam_logo1.cjs || fail=1
           q EXPO-2 node scripts/test_expo2.cjs || fail=1
           q FEEDBACK-1 node scripts/test_feedback1.cjs || fail=1
@@ -608,6 +610,7 @@ jobs:
             "$Q TEST-CONTENT-155-LIVE -- node scripts/live/test_test_content_155.cjs" \
             "$Q ADMIN-QA-EXCLUDE-LIVE -- node scripts/live/test_admin_qa_exclude.cjs" \
             "$Q PATTERN-INTAKE-P1-LIVE -- node scripts/live/test_pattern_intake_p1.cjs" \
+            "$Q MOCK-SAFETY-LIVE -- node scripts/live/test_mock_safety_live.cjs" \
             "$Q LOGO-UX1-E2E -- node scripts/e2e/logo-ux1.cjs"
       - name: Live gates — shard dbfree (DB gates outside the db shard's object group, row-disjoint; summary lines only)
         if: matrix.shard == 'dbfree'

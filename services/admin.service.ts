@@ -6,6 +6,8 @@ import { publishedStaticMocksByTemplate } from "@/lib/mocks/server-reads";
 import { resolveExam, withDraftExams, type DraftCycleRow, type DraftExamRow } from "@/lib/admin/admin-exam-options";
 import { UserProfileService } from "@/services/user-profile.service";
 import { resolveRole } from "@/lib/auth/require-admin";
+import { MockReadinessService, type MockActor } from "@/services/mock-readiness.service";
+import { storedNumber } from "@/lib/mocks/mock-plan";
 import { validAnswerKey } from "@/lib/questions/answer-key";
 import {
   getIstCurrentDateTime,
@@ -86,8 +88,13 @@ export interface AdminSectionItem {
   patternName?: string;
   /** OFFICIAL-SECTION-NAMES-1: the master SUBJECT the section is linked to (lessons + questions come from it) */
   subjectName?: string;
+  /** MOCK-SAFETY-1: the section's subject (root) — the key of the bank / published counts */
+  subjectId?: string;
   questionCount: number;
   questionsInBank: number;
+  /** MOCK-SAFETY-1 / SECTION-CARDS: questions a mock can draw (published, current PUBLISHED version with a valid key,
+   *  this exam, this subject) — migration 160's rule; "Enough" / "Short" use THIS count */
+  questionsPublished: number;
   topicsCount: number;
   marksPerQuestion: number;
   totalMarks: number;
@@ -582,13 +589,33 @@ export class AdminService {
         subjectName: subj.name || undefined,
         questionCount: reqCount,
         questionsInBank: bankCount,
+        questionsPublished: 0, // set below from fn_mock_section_counts
+        subjectId: ps.subject_id || subj.id || "",
         topicsCount: topics.length,
         marksPerQuestion: mpq,
         totalMarks: Number((reqCount * mpq).toFixed(2)),
-        negativeMark: Number(ps.negative_mark || 0.5),
+        negativeMark: storedNumber(ps.negative_mark, 0), // MOCK-SAFETY-1: 0 stays 0
         isActive: true,
       };
     });
+
+    // MOCK-SAFETY-1 / SECTION-CARDS: bank and published counts with the builder's own rule (fn_mock_section_counts,
+    // migration 160: the subject's root, any node type), one call per exam; a failed read throws (never a guessed count)
+    const byExam = new Map<string, AdminSectionItem[]>();
+    for (const it of list) if (it.categoryId && it.subjectId) byExam.set(it.categoryId, [...(byExam.get(it.categoryId) || []), it]);
+    for (const [examId, items] of byExam) {
+      let counts: Map<string, { inBank: number; eligible: number }>;
+      try {
+        counts = await MockReadinessService.sectionCounts(examId, items.map((i) => i.subjectId as string), sb);
+      } catch {
+        throw new Error("ADMIN_SECTIONS_READ_FAILED");
+      }
+      for (const it of items) {
+        const c = counts.get(it.subjectId as string);
+        it.questionsInBank = c ? c.inBank : 0;
+        it.questionsPublished = c ? c.eligible : 0;
+      }
+    }
 
     // Fallback: If no pattern_sections exist in database yet, map subjects across patterns
     if (list.length === 0) {
@@ -608,6 +635,7 @@ export class AdminService {
           patternName: "Standard Section",
           questionCount: 25,
           questionsInBank: bankCount,
+          questionsPublished: 0, // no pattern section → no exam rule; never "Enough"
           topicsCount: topics.length,
           marksPerQuestion: 2.0,
           totalMarks: 50,
@@ -789,14 +817,14 @@ export class AdminService {
         durationMinutes: p.duration_minutes || 60,
         totalQuestions: p.total_questions || 100,
         totalMarks: p.total_marks || 200,
-        negativeMarkValue: Number(p.negative_mark_value || 0.5),
+        negativeMarkValue: storedNumber(p.negative_mark_value, 0.5), // 0 stays 0
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         sections: pSections.map((s: any) => ({
           id: s.id,
           name: s.section_name,
           questionCount: s.num_questions || 25,
           marksPerQuestion: Number(s.marks_per_question || 2.0),
-          negativeMark: Number(s.negative_mark || 0.5),
+          negativeMark: storedNumber(s.negative_mark, 0.5), // 0 stays 0
         })),
       };
     });
@@ -980,8 +1008,9 @@ export class AdminService {
     dayConfig: DailyMockDayConfig,
     launchDate?: string,
     launchTime?: string,
-    defaultLanguage?: string
-  ): Promise<{ success: boolean; templateId?: string; error?: string }> {
+    defaultLanguage?: string,
+    actor: MockActor = { id: null, email: null }
+  ): Promise<{ success: boolean; templateId?: string; error?: string; warning?: string }> {
     const supabase = createAdminServerSupabaseClient();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const sb = supabase;
@@ -1074,31 +1103,48 @@ export class AdminService {
       .eq("template_id", templateId)
       .maybeSingle();
 
+    // MOCK-SAFETY-1: the mock row is written as a DRAFT (an inactive day unpublishes it); an active day is published
+    // only through the checked path (MockReadinessService.publish: build all-or-nothing + published + audit). A day
+    // that is short of questions is saved and its mock stays a draft, with a warning. Questions / marks come from the
+    // sections (set at build; a draft shows its planned totals), never from the typed day values.
+    let mockTestId: string | null = existingTest?.id ?? null;
     if (existingTest) {
-      await sb
+      const { error: updErr } = await sb
         .from("mock_tests")
         .update({
           title: `${category.title} Daily ${dayConfig.dayLabel} Mock`,
           duration_minutes: dayConfig.durationMinutes,
-          total_questions: dayConfig.questionCount,
-          total_marks: dayConfig.totalMarks,
-          status: dayConfig.isActive ? "published" : "draft",
+          ...(dayConfig.isActive ? {} : { status: "draft" }),
           updated_at: new Date().toISOString(),
         })
         .eq("id", existingTest.id);
+      if (updErr) return { success: false, error: updErr.message };
     } else {
-      await sb
+      const { data: newTest, error: insErr } = await sb
         .from("mock_tests")
         .insert({
           template_id: templateId,
           slug: testSlug,
           title: `${category.title} Daily ${dayConfig.dayLabel} Mock`,
           duration_minutes: dayConfig.durationMinutes,
-          total_questions: dayConfig.questionCount,
-          total_marks: dayConfig.totalMarks,
-          status: dayConfig.isActive ? "published" : "draft",
+          total_questions: 0,
+          total_marks: 0,
+          status: "draft",
           is_free: true,
-        });
+        })
+        .select("id")
+        .single();
+      if (insErr) return { success: false, error: insErr.message };
+      mockTestId = newTest?.id ?? null;
+      if (mockTestId) {
+        const totals = await MockReadinessService.plannedTotals(mockTestId, sb);
+        await sb.from("mock_tests").update({ total_questions: totals.questions, total_marks: totals.marks }).eq("id", mockTestId);
+      }
+    }
+
+    if (dayConfig.isActive && mockTestId) {
+      const pub = await MockReadinessService.publish(mockTestId, actor, sb);
+      if (!pub.ok) return { success: true, templateId, warning: `${dayConfig.dayLabel} saved as a draft — ${pub.message}` };
     }
 
     return { success: true, templateId };
@@ -1112,8 +1158,9 @@ export class AdminService {
     launchDate: string,
     launchTime: string,
     defaultLanguage: "both" | "english" | "hindi",
-    days: DailyMockDayConfig[]
-  ): Promise<{ success: boolean; updatedCount: number; errors: string[] }> {
+    days: DailyMockDayConfig[],
+    actor: MockActor = { id: null, email: null }
+  ): Promise<{ success: boolean; updatedCount: number; errors: string[]; warnings?: string[] }> {
     // 1. Validate Future Launch Date & Time in Asia/Kolkata
     const dateValidation = validateFutureLaunchDateTime(launchDate, launchTime);
     if (!dateValidation.isValid) {
@@ -1169,6 +1216,7 @@ export class AdminService {
     // 4. Atomic Execution across all 7 days
     let updatedCount = 0;
     const errors: string[] = [];
+    const warnings: string[] = [];
 
     for (const day of days) {
       const res = await this.saveAdminDailyMockDay(
@@ -1176,8 +1224,10 @@ export class AdminService {
         day,
         launchDate,
         launchTime,
-        defaultLanguage
+        defaultLanguage,
+        actor
       );
+      if (res.warning) warnings.push(res.warning); // MOCK-SAFETY-1: a short day is saved as a draft
       if (res.success) {
         updatedCount++;
       } else {
@@ -1185,7 +1235,7 @@ export class AdminService {
       }
     }
 
-    return { success: errors.length === 0, updatedCount, errors };
+    return { success: errors.length === 0, updatedCount, errors, warnings };
   }
 
   /**
@@ -1196,10 +1246,12 @@ export class AdminService {
     launchDate: string,
     launchTime: string,
     defaultLanguage: "both" | "english" | "hindi",
-    days: DailyMockDayConfig[]
-  ): Promise<{ success: boolean; updatedCount: number; errors: string[] }> {
+    days: DailyMockDayConfig[],
+    actor: MockActor = { id: null, email: null }
+  ): Promise<{ success: boolean; updatedCount: number; errors: string[]; warnings: string[] }> {
     let updatedCount = 0;
     const errors: string[] = [];
+    const warnings: string[] = [];
 
     for (const day of days) {
       const res = await this.saveAdminDailyMockDay(
@@ -1207,8 +1259,10 @@ export class AdminService {
         day,
         launchDate,
         launchTime,
-        defaultLanguage
+        defaultLanguage,
+        actor
       );
+      if (res.warning) warnings.push(res.warning); // MOCK-SAFETY-1: a short day is saved as a draft
       if (res.success) {
         updatedCount++;
       } else {
@@ -1220,6 +1274,7 @@ export class AdminService {
       success: errors.length === 0,
       updatedCount,
       errors,
+      warnings,
     };
   }
 
@@ -1274,7 +1329,7 @@ export class AdminService {
   /**
    * Admin: Toggle a Single Daily Mock Day Status
    */
-  static async toggleDailyMockDayStatus(templateId: string, currentActive: boolean): Promise<{ success: boolean; error?: string }> {
+  static async toggleDailyMockDayStatus(templateId: string, currentActive: boolean, actor: MockActor = { id: null, email: null }): Promise<{ success: boolean; error?: string; warning?: string }> {
     const supabase = createAdminServerSupabaseClient();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const sb = supabase;
@@ -1287,12 +1342,20 @@ export class AdminService {
 
     if (tErr) return { success: false, error: tErr.message };
 
-    await sb
-      .from("mock_tests")
-      .update({ status: newActive ? "published" : "draft", updated_at: new Date().toISOString() })
-      .eq("template_id", templateId);
-
-    return { success: true };
+    // MOCK-SAFETY-1: deactivating unpublishes; activating publishes only through the checked path (a short mock stays a
+    // draft and the toggle says why)
+    if (!newActive) {
+      await sb.from("mock_tests").update({ status: "draft", updated_at: new Date().toISOString() }).eq("template_id", templateId);
+      return { success: true };
+    }
+    const { data: mocks, error: mErr } = await sb.from("mock_tests").select("id").eq("template_id", templateId);
+    if (mErr) return { success: false, error: mErr.message };
+    const shortMsgs: string[] = [];
+    for (const m of mocks || []) {
+      const pub = await MockReadinessService.publish(m.id, actor, sb);
+      if (!pub.ok) shortMsgs.push(pub.message);
+    }
+    return shortMsgs.length ? { success: true, warning: `Day activated, but its mock stays a draft — ${shortMsgs.join(" ")}` } : { success: true };
   }
 
   /**

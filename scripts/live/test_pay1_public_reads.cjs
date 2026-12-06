@@ -86,9 +86,30 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
         if (LOCAL) console.log('SKIP P-A / P-E / P-D — the local copy has no mock rows (non-personal tables only); they run in the project --pre proof');
         else chk('P-A / P-E / P-D need a published static mock of an active template', false, 'none in this database');
       } else {
-        const copy = async (patch) => (await one(`insert into public.mock_tests
-              select (jsonb_populate_record(null::public.mock_tests, to_jsonb(m) || jsonb_build_object('id', gen_random_uuid(), 'slug', m.slug || '-pr-gate-' || substr(md5(random()::text), 1, 6)) || $2::jsonb)).*
-                from public.mock_tests m where m.id = $1 returning id::text id`, [base.id, JSON.stringify(patch)])).id;
+        // MOCK-SAFETY-1 (160): a mock is never INSERTED as published, and a static mock is published only when fully
+        // built → every copy is inserted as a DRAFT; a copy that must be published gets the base's sections + questions
+        // (the guard re-checks each question) and only then its status
+        const copy = async (patch) => {
+          const { status, ...rest } = patch;
+          const id = (await one(`insert into public.mock_tests
+              select (jsonb_populate_record(null::public.mock_tests, to_jsonb(m) || jsonb_build_object('id', gen_random_uuid(), 'slug', m.slug || '-pr-gate-' || substr(md5(random()::text), 1, 6), 'status', 'draft') || $2::jsonb)).*
+                from public.mock_tests m where m.id = $1 returning id::text id`, [base.id, JSON.stringify(rest)])).id;
+          if ((status || 'published') === 'published' && !rest.is_dynamic) {
+            // explicit columns (mock_sections has a generated column) — the same columns fn_mock_build writes
+            await q(`insert into public.mock_sections (mock_test_id, subject_id, section_name, section_order, num_questions, marks_per_question, negative_mark)
+                select $2::uuid, s.subject_id, s.section_name, s.section_order, s.num_questions, s.marks_per_question, s.negative_mark
+                  from public.mock_sections s where s.mock_test_id = $1`, [base.id, id]);
+            await q(`insert into public.mock_questions (mock_test_id, mock_section_id, question_version_id, question_order, marks, negative_mark)
+                select $2::uuid, ns.id, mq.question_version_id, mq.question_order, mq.marks, mq.negative_mark
+                  from public.mock_questions mq join public.mock_sections os on os.id = mq.mock_section_id
+                  join public.mock_sections ns on ns.mock_test_id = $2::uuid and ns.section_order = os.section_order and ns.section_name = os.section_name
+                 where mq.mock_test_id = $1`, [base.id, id]);
+            await q(`update public.mock_tests set status = 'published' where id = $1`, [id]);
+          } else if (rest.is_dynamic) {
+            await q(`update public.mock_tests set status = 'published' where id = $1`, [id]); // dynamic: the publish guard does not apply
+          }
+          return id;
+        };
         const draft = await copy({ status: 'draft' });
         const dyn = await copy({ is_dynamic: true });
         const pub = await copy({});

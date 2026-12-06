@@ -1,0 +1,237 @@
+#!/usr/bin/env node
+/**
+ * MOCK-SAFETY (MOCK-SAFETY-1, migration 160; owner 2026-12-06) — offline gate (no network, no DB).
+ * One "mock is buildable" check, one publish path, a start never builds, totals from the sections, 0 stays 0.
+ *   S-1 storedNumber: 0 / "0" stay 0; only null / undefined / "" take the default
+ *   S-2 the 0-negative fixture: a section stored with negative_mark 0 plans negativeMark 0 (a 0.25 section keeps 0.25)
+ *   S-3 totals come from the plan's sections (questions = Σ required, marks = Σ required × marks)
+ *   S-4 shortMessage names each short section with "needs N, has M published"; nothing short → null; the database's
+ *       MOCK_SHORT error reads as the same sentence
+ *   S-5 no `negative… || 0.x` fallback anywhere in app / lib / services / components (0 would become 0.x)
+ *   P-1 the start: the lazy builder is gone, and isStartable runs BEFORE the new attempt's insert
+ *   P-2 the instructions page: availability from isStartable; Start hidden with a clear message when not startable
+ *   P-3 createMockTestAction: requires a pattern of the exam, totals from the plan, inserts a DRAFT (never published)
+ *   P-4 the bulk importer inserts a DRAFT with planned totals; an existing mock's update writes no status / totals
+ *   P-5 the admin toggle publishes only through MockReadinessService.publish
+ *   P-6 the daily mock day / program / toggle publish only through MockReadinessService.publish
+ *   P-7 writers: only the current-affairs quiz and the (dynamic) adaptive session insert mock_sections / mock_questions
+ *       from app code; nothing else sets a mock_tests row to 'published' except the CA quiz (it builds first; the
+ *       trigger re-checks)
+ *   D-1 migration 160: the builder locks the mock row (FOR UPDATE OF m)
+ *   D-2 migration 160: every section is checked and MOCK_SHORT raised BEFORE the first insert; inserted rows are
+ *       re-counted (ROW_COUNT = required)
+ *   D-3 migration 160: the eligible rule (current PUBLISHED version, servable key, question published, the exam's own,
+ *       the section's root subject) in the counter and in the builder's pick
+ *   D-4 migration 160: the negative mark is copied as stored (no COALESCE / fallback)
+ *   D-5 migration 160: the publish trigger (static mock → complete) and the exam backstop (QF_EXAM_MISMATCH_IN_TEST,
+ *       CA quiz template exempt); the publish audit only on a real status change
+ *   D-6 migration 160: anon / authenticated revoked, service_role granted, for every new function
+ *   D-7 the rollback restores the 087 guard (md5 pinned) and drops the trigger
+ *   G-1 registered in the CI offline list
+ * Negative controls (the same checks on a broken copy — each must FAIL):
+ *   N-1 storedNumber with `||` → S-1; the plan with the old `negative_mark || 0.5` → S-2
+ *   N-2 the start without isStartable → P-1
+ *   N-3 createMockTestAction inserting "published" → P-3
+ *   N-4 the MOCK_SHORT raise moved after the inserts → D-2
+ *   N-5 the row lock removed → D-1
+ *   N-6 `|| 0.5` reintroduced on a negative mark → S-5
+ *   N-7 the builder with COALESCE(negative_mark, 0.5) → D-4
+ *   N-8 a stray mock_questions insert in another service → P-7
+ */
+const fs = require('fs');
+const path = require('path');
+const Module = require('module');
+const ts = require('typescript');
+const ROOT = path.resolve(__dirname, '..');
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
+const F = {
+  plan: 'lib/mocks/mock-plan.ts',
+  readiness: 'services/mock-readiness.service.ts',
+  assessment: 'services/assessment.service.ts',
+  admin: 'services/admin.service.ts',
+  actions: 'app/(site)/admin/actions.ts',
+  page: 'app/(site)/mock-tests/[id]/page.tsx',
+  bulk: 'lib/admin/bulk-importer.ts',
+  mig: 'supabase/migrations/20261206000160_mock_safety_1.sql',
+  rb: 'docs/database/rollback/160_rollback.sql',
+  ci: '.github/workflows/ci-gates.yml',
+};
+const SRC = Object.fromEntries(Object.entries(F).map(([k, f]) => [k, read(f)]));
+
+let passed = 0;
+let failed = 0;
+const lines = [];
+const check = (name, ok, detail = '') => {
+  if (ok) passed++;
+  else failed++;
+  lines.push(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok || !detail ? '' : ` — ${String(detail).slice(0, 600)}`}`);
+};
+const brk = (src, from, to) => { if (!src.includes(from)) throw new Error(`negative control did not change the source: ${from.slice(0, 80)}`); return src.replace(from, to); };
+
+const transpile = (text, f) => ts.transpileModule(text, { fileName: f, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true } }).outputText;
+let n = 0;
+function loadPlan(text) {
+  const f = path.join(ROOT, F.plan.replace(/\.ts$/, `.__ms${n++}.ts`));
+  const m = new Module(f, module);
+  m.filename = f;
+  m.paths = Module._nodeModulePaths(path.dirname(f));
+  m._compile(transpile(text, f), f);
+  return m.exports;
+}
+
+// ---------- the source tree scan (app / lib / services / components) ----------
+function walk(dir, out = []) {
+  for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+    const rel = `${dir}/${e.name}`;
+    if (e.isDirectory()) { if (e.name !== 'node_modules' && !e.name.startsWith('.')) walk(rel, out); }
+    else if (/\.(ts|tsx)$/.test(e.name) && !/\.d\.ts$/.test(e.name)) out.push(rel);
+  }
+  return out;
+}
+const TREE = Object.fromEntries(['app', 'lib', 'services', 'components'].flatMap((d) => walk(d)).map((f) => [f, read(f)]));
+
+// ---------- the checks, as functions of the source ----------
+const SEC = (id, neg) => ({ id, pattern_id: 'p', subject_id: `s-${id}`, section_name: id, num_questions: 2, marks_per_question: 2, negative_mark: neg, section_order: id === 'A' ? 1 : 2 });
+function s1(text) {
+  const { storedNumber: sn } = loadPlan(text);
+  const r = [sn(0, 0.5), sn('0', 0.5), sn(null, 0.5), sn(undefined, 0.5), sn('', 0.5), sn('0.25', 0.5), sn('x', 2)];
+  return { ok: JSON.stringify(r) === JSON.stringify([0, 0, 0.5, 0.5, 0.5, 0.25, 2]), detail: JSON.stringify(r) };
+}
+function s2(text) {
+  const P = loadPlan(text);
+  const plan = P.planMockSections({ pattern_id: 'p', test_type: 'full_length', description: '{}' }, 'qa-full', [SEC('A', 0), SEC('B', '0.25')]);
+  return { ok: plan.length === 2 && plan[0].negativeMark === 0 && plan[1].negativeMark === 0.25, detail: JSON.stringify(plan.map((p) => p.negativeMark)) };
+}
+const NEG_FALLBACK = /negative[A-Za-z_]*\??\)?\s*(\|\||\?\?\s*\(?[^;]{0,40}\|\|)\s*0\.\d/;
+function s5(tree) {
+  const bad = [];
+  for (const [f, s] of Object.entries(tree)) s.split('\n').forEach((l, i) => { if (NEG_FALLBACK.test(l)) bad.push(`${f}:${i + 1}`); });
+  return { ok: bad.length === 0, detail: bad.join(', ') };
+}
+function fnBody(src, sig) {
+  const i = src.indexOf(sig);
+  if (i < 0) return '';
+  const j = src.slice(i + sig.length).search(/\n {2}(static |public |private |async |\w+\()|\nexport /);
+  return j < 0 ? src.slice(i) : src.slice(i, i + sig.length + j);
+}
+function p1(text) {
+  const noLazy = !/ensureMockTestQuestions\s*\(/.test(text);
+  const i = text.indexOf('MockReadinessService.isStartable(targetMockTestId, adminSb)');
+  const ins = text.indexOf('.from("test_attempts")\n              .insert(');
+  return { ok: noLazy && i > 0 && ins > 0 && i < ins && /if \(!\(await MockReadinessService\.isStartable\(targetMockTestId, adminSb\)\)\.ok\) return null;/.test(text), detail: `noLazy ${noLazy} check@${i} insert@${ins}` };
+}
+function p3(text) {
+  const b = fnBody(text, 'export async function createMockTestAction(');
+  const okDraft = /status: "draft"/.test(b) && !/status: "published"|status: isPublished|\? "published"/.test(b);
+  const okPattern = /patternId/.test(b) && /if \(!categoryId \|\| !patternId\) return \{ error:/.test(b) && /patternExamId !== categoryId\) return \{ error:/.test(b);
+  const okTotals = /planTotals\(/.test(b) && !/formData\.get\("totalQuestions"\)|formData\.get\("totalMarks"\)/.test(b);
+  return { ok: b.length > 0 && okDraft && okPattern && okTotals, detail: `found ${b.length > 0} draft ${okDraft} pattern ${okPattern} totals ${okTotals}` };
+}
+function d1(sql) {
+  const b = sql.slice(sql.indexOf('CREATE FUNCTION public.fn_mock_build('), sql.indexOf('CREATE FUNCTION public.fn_mock_publish'));
+  return { ok: /WHERE m\.id = p_mock_test_id\s+FOR UPDATE OF m;/.test(b) };
+}
+function d2(sql) {
+  const b = sql.slice(sql.indexOf('CREATE FUNCTION public.fn_mock_build('), sql.indexOf('CREATE FUNCTION public.fn_mock_publish'));
+  const raise = b.indexOf("RAISE EXCEPTION 'MOCK_SHORT: %', v_short::text");
+  const firstIns = b.indexOf('INSERT INTO public.mock_sections');
+  const recount = /GET DIAGNOSTICS v_n = ROW_COUNT;\s+IF v_n <> v_req THEN\s+RAISE EXCEPTION 'MOCK_SHORT/.test(b);
+  return { ok: raise > 0 && firstIns > 0 && raise < firstIns && recount, detail: `raise@${raise} insert@${firstIns} recount ${recount}` };
+}
+function d4(sql) {
+  const b = sql.slice(sql.indexOf('CREATE FUNCTION public.fn_mock_build('), sql.indexOf('CREATE FUNCTION public.fn_mock_publish'));
+  return { ok: /VALUES \(p_mock_test_id, v_ps\.subject_id, v_ps\.section_name, v_idx, v_req, v_ps\.marks_per_question, v_ps\.negative_mark\)/.test(b) && /SELECT p_mock_test_id, v_sec, e\.vid, v_q \+ e\.rn, v_ps\.marks_per_question, v_ps\.negative_mark/.test(b) && !/COALESCE\([^)]*negative_mark/i.test(b) };
+}
+const WRITER_OK = new Set(['services/current-affairs-daily-quiz.service.ts', 'services/adaptive/adaptive-session.service.ts']);
+function p7(tree) {
+  const bad = [];
+  for (const [f, s] of Object.entries(tree)) {
+    if (/from\(\s*['"]mock_(sections|questions)['"]\s*\)\s*\.(insert|upsert)\(/.test(s) && !WRITER_OK.has(f)) bad.push(`${f} writes mock_sections/mock_questions`);
+    if (/from\(\s*['"]mock_tests['"]\s*\)\s*\.(update|insert|upsert)\(\s*\{[^}]{0,300}status:\s*['"]published['"]/.test(s) && f !== 'services/current-affairs-daily-quiz.service.ts') bad.push(`${f} publishes a mock directly`);
+  }
+  return { ok: bad.length === 0, detail: bad.join('; ') };
+}
+
+try {
+  let r;
+  r = s1(SRC.plan); check('S-1 storedNumber: 0 / "0" stay 0; only a missing value takes the default', r.ok, r.detail);
+  r = s2(SRC.plan); check('S-2 0-negative fixture: a section stored with 0 plans 0 (0.25 stays 0.25)', r.ok, r.detail);
+  {
+    const P = loadPlan(SRC.plan);
+    const plan = P.planMockSections({ pattern_id: 'p', test_type: 'full_length', description: '{}' }, 'qa-full', [{ ...SEC('A', 0), num_questions: 20, marks_per_question: 2 }, { ...SEC('B', 0.25), num_questions: 5, marks_per_question: '1.5' }]);
+    const t = P.planTotals(plan);
+    check('S-3 totals from the sections: 25 questions / 47.5 marks', t.questions === 25 && t.marks === 47.5, JSON.stringify(t));
+    const msg = P.shortMessage([{ name: 'English', required: 20, eligible: 0, inBank: 7, short: 20 }, { name: 'Maths', required: 5, eligible: 5, inBank: 9, short: 0 }]);
+    const none = P.shortMessage([{ name: 'Maths', required: 5, eligible: 5, inBank: 9, short: 0 }]);
+    const db = P.shortFromDbError('MOCK_SHORT: [{"section": "English", "required": 20, "eligible": 0}]');
+    check('S-4 the short message names the short section only; nothing short → null; the DB error reads the same', msg === 'Short of questions: English needs 20, has 0 published.' && none === null && db === msg && P.shortFromDbError('other error') === null, JSON.stringify([msg, none, db]));
+  }
+  r = s5(TREE); check('S-5 no negative-mark `|| 0.x` fallback in app / lib / services / components', r.ok, r.detail);
+
+  r = p1(SRC.assessment); check('P-1 the start: no lazy builder; isStartable runs before the new attempt insert', r.ok, r.detail);
+  check('P-2 the instructions page: availability from isStartable; Start replaced by a clear message', /availability: \{ startable: availability\.ok, message: availability\.message \}/.test(SRC.assessment) && /MockReadinessService\.isStartable\(String\(t\.id\), ad\)/.test(SRC.assessment) && /data-mock-unavailable/.test(SRC.page) && /availability\.startable/.test(SRC.page));
+  r = p3(SRC.actions); check('P-3 createMockTestAction: a pattern required, totals from the plan, inserted as a DRAFT', r.ok, r.detail);
+  {
+    const ins = /status: "draft",[\s\S]{0,400}MockReadinessService\.plannedTotals\(newMock\.id, supabase\)/.test(SRC.bulk);
+    const upd = !/\.update\(\{[^}]*(status|total_questions|total_marks)\s*:/.test(SRC.bulk.replace(/\.update\(\{ total_questions: totals\.questions, total_marks: totals\.marks \}\)/g, ''));
+    check('P-4 the bulk importer: a new mock is a DRAFT with planned totals; an update writes no status / typed totals', ins && upd, `insert ${ins} update ${upd}`);
+  }
+  {
+    const b = fnBody(SRC.actions, 'export async function toggleMockTestPublishAction(');
+    check('P-5 the admin toggle publishes only through MockReadinessService.publish', /MockReadinessService\.publish\(mockTestId,/.test(b) && /MockReadinessService\.unpublish\(mockTestId\)/.test(b) && !/status: "published"/.test(b), b ? '' : 'toggleMockTestPublishAction not found');
+  }
+  {
+    const day = fnBody(SRC.admin, 'static async saveAdminDailyMockDay(');
+    const tog = fnBody(SRC.admin, 'static async toggleDailyMockDayStatus(');
+    const ok = /MockReadinessService\.publish\(mockTestId, actor, sb\)/.test(day) && /MockReadinessService\.publish\(m\.id, actor, sb\)/.test(tog) && !/status: "published"/.test(day + tog) && /saveAdminDailyMockDay\([^)]*actor/.test(SRC.admin.slice(SRC.admin.indexOf('static async saveAdminDailyMockProgram(')));
+    check('P-6 the daily mock day / program / toggle publish only through MockReadinessService.publish', ok, `day ${day.length} toggle ${tog.length}`);
+  }
+  r = p7(TREE); check('P-7 only the CA quiz and the adaptive session write mock_sections / mock_questions; only the CA quiz publishes directly', r.ok, r.detail);
+
+  r = d1(SRC.mig); check('D-1 migration 160: the builder locks the mock row (FOR UPDATE OF m)', r.ok);
+  r = d2(SRC.mig); check('D-2 migration 160: MOCK_SHORT before the first insert; inserted rows re-counted', r.ok, r.detail);
+  {
+    const elig = /JOIN public\.question_versions v ON v\.question_id = q\.id AND v\.is_current AND v\.lifecycle_status = 'PUBLISHED'/g;
+    const cnt = (SRC.mig.match(elig) || []).length;
+    const serv = (SRC.mig.match(/AND public\.fn_qf_version_is_servable\(v\.id\)/g) || []).length;
+    const counts = SRC.mig.slice(SRC.mig.indexOf('CREATE FUNCTION public.fn_mock_section_counts'), SRC.mig.indexOf('CREATE FUNCTION public.fn_mock_build_state'));
+    check('D-3 migration 160: one eligible rule in the counter and the pick (current PUBLISHED, servable, published, exam, root subject)', cnt === 2 && serv === 2 && /count\(DISTINCT q\.id\)/.test(counts) && /WHERE q\.exam_id = p_exam_id AND t\.root_subject_id = s\.sid AND q\.status = 'published'/.test(counts), `version joins ${cnt}, servable ${serv}`);
+  }
+  r = d4(SRC.mig); check('D-4 migration 160: the negative mark copied as stored (0 stays 0)', r.ok);
+  check('D-5 migration 160: publish trigger + exam backstop (CA quiz exempt) + audit on a real status change', /CREATE TRIGGER trg_mock_tests_publish_guard\s+BEFORE INSERT OR UPDATE OF status ON public\.mock_tests/.test(SRC.mig) && /MOCK_NOT_BUILT/.test(SRC.mig) && /QF_EXAM_MISMATCH_IN_TEST/.test(SRC.mig) && /t\.slug <> 'ca-daily-quiz-template'/.test(SRC.mig) && /'MOCK_PUBLISH'/.test(SRC.mig) && /IF v_old IS DISTINCT FROM 'published' THEN[^\n]*\n\s+UPDATE public\.mock_tests SET status = 'published'[\s\S]{0,200}INSERT INTO public\.admin_audit_logs[\s\S]{0,400}END IF;\n\s+RETURN v_build;/.test(SRC.mig));
+  {
+    const fns = ['fn_mock_section_counts(uuid, uuid[])', 'fn_mock_build_state(uuid)', 'fn_mock_build(uuid, jsonb)', 'fn_mock_publish(uuid, jsonb, uuid, text)'];
+    const miss = fns.filter((f) => !SRC.mig.includes(`REVOKE ALL ON FUNCTION public.${f} FROM PUBLIC, anon, authenticated;`) || !SRC.mig.includes(`GRANT EXECUTE ON FUNCTION public.${f} TO service_role;`));
+    const sd = (SRC.mig.match(/SECURITY DEFINER/g) || []).length;
+    check('D-6 migration 160: every new function revoked from anon / authenticated, granted to service_role', miss.length === 0 && sd >= 4 && /SET search_path/.test(SRC.mig), miss.join(', '));
+  }
+  check('D-7 the rollback drops the trigger and restores the 087 guard (md5 5bcfd117… pinned)', /DROP TRIGGER IF EXISTS trg_mock_tests_publish_guard ON public\.mock_tests/.test(SRC.rb) && /5bcfd1173e29c212a729564c57f3efa5/.test(SRC.rb) && !/QF_EXAM_MISMATCH_IN_TEST/.test(SRC.rb.replace(/--.*$/gm, '')));
+  check('G-1 registered in the CI offline list', /q MOCK-SAFETY node scripts\/test_mock_safety\.cjs \|\| fail=1/.test(SRC.ci));
+
+  // ---------- negative controls ----------
+  const nc = (name, r) => check(`${name} (must fail)`, !r.ok, 'the broken copy still passed');
+  const orPlan = brk(SRC.plan, '  if (v === null || v === undefined || v === "") return fallback;\n  const n = Number(v);\n  return Number.isFinite(n) ? n : fallback;', '  return Number(v) || fallback;');
+  nc('N-1 storedNumber with `||` → S-1', s1(orPlan));
+  nc('N-1b the plan with the old `negative_mark || 0.5` → the 0-negative fixture S-2', s2(brk(SRC.plan, 'negativeMark: storedNumber(ps.negative_mark, 0),', 'negativeMark: Number(ps.negative_mark || 0.5),')));
+  nc('N-2 the start without isStartable → P-1', p1(brk(SRC.assessment, '        if (!(await MockReadinessService.isStartable(targetMockTestId, adminSb)).ok) return null;\n', '')));
+  nc('N-3 createMockTestAction inserting "published" → P-3', p3(brk(SRC.actions, '    status: "draft",', '    status: "published",')));
+  {
+    const b0 = SRC.mig.indexOf('CREATE FUNCTION public.fn_mock_build(');
+    const raise = "    IF jsonb_array_length(v_short) > 0 THEN\n        RAISE EXCEPTION 'MOCK_SHORT: %', v_short::text USING ERRCODE = 'P0001';\n    END IF;\n";
+    let moved = brk(SRC.mig, raise, '');
+    const anchor = '    -- totals come from the built sections, never from typed values';
+    moved = brk(moved, anchor, raise + anchor);
+    nc('N-4 the MOCK_SHORT raise moved after the inserts → D-2', d2(moved));
+    if (b0 < 0) throw new Error('fn_mock_build not found');
+  }
+  nc('N-5 the row lock removed → D-1', d1(brk(SRC.mig, '       FOR UPDATE OF m;', '      ;')));
+  nc('N-6 `|| 0.5` reintroduced on a negative mark → S-5', s5({ ...TREE, [F.admin]: brk(SRC.admin, 'negativeMark: storedNumber(s.negative_mark, 0.5), // 0 stays 0', 'negativeMark: Number(s.negative_mark || 0.5),') }));
+  nc('N-7 the builder with COALESCE(negative_mark, 0.5) → D-4', d4(brk(SRC.mig, 'v_req, v_ps.marks_per_question, v_ps.negative_mark)', 'v_req, v_ps.marks_per_question, COALESCE(NULLIF(v_ps.negative_mark, 0), 0.5))')));
+  nc('N-8 a stray mock_questions insert in another service → P-7', p7({ ...TREE, 'services/stray.service.ts': 'await sb.from("mock_questions").insert(rows);' }));
+} catch (e) {
+  check('MOCK-SAFETY ran', false, e.stack);
+}
+
+for (const l of lines) console.log(l);
+console.log(`\nMOCK-SAFETY: ${passed}/${passed + failed} passed`);
+process.exit(failed ? 1 : 0);

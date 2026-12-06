@@ -164,7 +164,7 @@ function client() {
 
       // ---------- trigger
       const copy = await errCode(`insert into public.mock_tests
-          select (jsonb_populate_record(null::public.mock_tests, to_jsonb(m) || jsonb_build_object('id', gen_random_uuid(), 'slug', m.slug || '-b2b-gate', 'is_free', true))).*
+          select (jsonb_populate_record(null::public.mock_tests, to_jsonb(m) || jsonb_build_object('id', gen_random_uuid(), 'slug', m.slug || '-b2b-gate', 'is_free', true, 'status', 'draft'))).* -- MOCK-SAFETY-1 (160): never inserted as published
             from public.mock_tests m order by m.created_at limit 1 returning id::text id`);
       if (copy.code || !copy.rows[0]) (LOCAL ? skip : (n, w) => chk(n, false, w))('B-T trigger', copy.code ? `copy insert failed (${copy.code})` : 'no mock to copy');
       else {

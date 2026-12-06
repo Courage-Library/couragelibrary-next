@@ -1,6 +1,7 @@
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { guardAdminAction } from '@/lib/auth/require-admin';
 import { QuestionCsvImporterService } from "@/services/question-factory/question-csv-importer.service";
+import { MockReadinessService } from "@/services/mock-readiness.service";
 
 export interface BulkImportRecord {
   [key: string]: unknown;
@@ -164,11 +165,10 @@ export class BulkImportEngine {
             // Find or create template
             let templateId: string | null = null;
             if (categoryId) {
-              const { data: tData } = await supabase
-                .from("mock_templates")
-                .select("id")
-                .eq("exam_id", categoryId)
-                .maybeSingle();
+              // MOCK-SAFETY-1: the row's pattern is the mock's pattern — a template of another pattern is never reused
+              let tQuery = supabase.from("mock_templates").select("id").eq("exam_id", categoryId).eq("test_type", "full_length");
+              if (patternId) tQuery = tQuery.eq("pattern_id", patternId);
+              const { data: tData } = await tQuery.limit(1).maybeSingle();
 
               if (tData) {
                 templateId = tData.id;
@@ -199,32 +199,33 @@ export class BulkImportEngine {
             const { data: existingMock } = await supabase.from("mock_tests").select("id").eq("slug", slug).maybeSingle();
 
             if (existingMock) {
+              // MOCK-SAFETY-1: an import never publishes and never types totals (they come from the sections)
               await supabase.from("mock_tests").update({
                 title,
                 duration_minutes: durationMinutes,
-                total_marks: totalMarks,
-                total_questions: totalQuestions,
-                status: "published",
               }).eq("id", existingMock.id);
               updated++;
             } else if (!templateId) {
               // mock_tests.template_id is required (the insert always failed without a template)
               errors.push(`Mock test "${title}": no template could be resolved — not inserted.`);
             } else {
-              const { error: insErr } = await supabase.from("mock_tests").insert({
+              // MOCK-SAFETY-1: imported as a DRAFT; published only through the checked path (the admin toggle)
+              const { data: newMock, error: insErr } = await supabase.from("mock_tests").insert({
                 template_id: templateId,
                 title,
                 slug,
                 duration_minutes: durationMinutes,
-                total_marks: totalMarks,
-                total_questions: totalQuestions,
-                status: "published",
-              });
+                total_marks: 0,
+                total_questions: 0,
+                status: "draft",
+              }).select("id").single();
 
               if (insErr) {
                 errors.push(`Error inserting mock test ${title}: ${insErr.message}`);
               } else {
                 created++;
+                const totals = await MockReadinessService.plannedTotals(newMock.id, supabase);
+                await supabase.from("mock_tests").update({ total_questions: totals.questions, total_marks: totals.marks }).eq("id", newMock.id);
               }
             }
           } else {

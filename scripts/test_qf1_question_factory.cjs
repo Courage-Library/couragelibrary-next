@@ -848,7 +848,8 @@ const OPTS = { origin: 'AI_EXTERNAL', requireContextHash: true, cognitiveTrapCod
 
   await test('STATIC-7 TS selectors filter PUBLISHED + current', async () => {
     const checks = [
-      ['services/assessment.service.ts', '"question_versions.lifecycle_status", "PUBLISHED"'],
+      // MOCK-SAFETY-1 (160): the mock pool moved from assessment.service.ts into fn_mock_build / fn_mock_section_counts
+      ['supabase/migrations/20261206000160_mock_safety_1.sql', "JOIN public.question_versions v ON v.question_id = q.id AND v.is_current AND v.lifecycle_status = 'PUBLISHED'"],
       // (services/premium-generator.service.ts: deleted with PAY-1 148 — dead code, no caller)
       ['services/adaptive/adaptive-selection.service.ts', '.eq("lifecycle_status", "PUBLISHED")'],
       ['services/adaptive/adaptive-remediation.service.ts', '"question_versions.lifecycle_status", "PUBLISHED"'],

@@ -290,6 +290,10 @@
       "measured": 15,
       "cap": 240
     },
+    "MOCK-SAFETY-LIVE": {
+      "measured": 15,
+      "cap": 240
+    },
     "FEEDBACK-1-LIVE": {
       "measured": 10,
       "cap": 180

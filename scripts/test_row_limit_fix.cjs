@@ -7,7 +7,7 @@
  *       never a shorter list (run on a fake builder: 2,345 rows → all of them; 2,000 with max 1,500 → throws; error →
  *       throws; pageAll keeps `truncated`)
  *   R-2 the fixed reads: the admin question bank (admin.service.ts), the exam-knowledge import allow-list, the mock
- *       question pool (assessment.service.ts ensureMockTestQuestions) and the curriculum blueprint read `questions`
+ *       question pool (since MOCK-SAFETY-1 picked in SQL by fn_mock_build, migration 160) and the curriculum blueprint read `questions`
  *       through readAllRows with a stable order (+ .range); curriculum coverage through pageAll (cut short = a failed
  *       read → "unavailable"); the intake items (intake.service.ts) and the map items (map-intake.service.ts) through
  *       pageAll with a stable order, and a cut-short read is a DB_ERROR
@@ -92,7 +92,8 @@ function checkFixed(files = {}) {
   assert(/pageAll\(\(from, to\) => c\.db\.from\("syllabus_map_items"\)\.select\("\*"\)\.eq\("session_id", sessionId\)\.order\("position"\)\.order\("id"\)\.range\(from, to\)\),/.test(map), 'map items through pageAll (order position, id + range)');
   assert(/if \(it\.truncated\) return fail\("DB_ERROR", /.test(map), 'map items: a cut-short read is a DB_ERROR');
   const asm = src('services/assessment.service.ts');
-  assert(/const rawQuestions = await readAllRows\("mock question pool \(questions\)", \(from, to\) => adminSb\n\s+\.from\("questions"\)[\s\S]{0,600}?\.order\("created_at", \{ ascending: true \}\)\n\s+\.order\("id", \{ ascending: true \}\)\n\s+\.range\(from, to\)\);/.test(asm), 'mock question pool through readAllRows (order created_at, id + range)');
+  // MOCK-SAFETY-1 (160): the mock question pool is picked in SQL by fn_mock_build (no client row limit), not in the app
+  assert(!/mock question pool/.test(asm) && /row_number\(\) OVER \(ORDER BY q\.created_at, q\.id\)/.test(src('supabase/migrations/20261206000160_mock_safety_1.sql')), 'mock question pool picked in SQL by fn_mock_build (order created_at, id); no app-side pool read');
   assert(/readAllRows\('curriculum blueprint \(questions\)'/.test(src('services/canonical-curriculum-blueprint.service.ts')), 'curriculum blueprint reads every question');
   assert(/r\.truncated \? \{ message: 'questions: cut short' \}/.test(src('services/curriculum-coverage.service.ts')), 'curriculum coverage: cut short = a failed read');
   return 'question bank, import allow-list, mock pool, blueprint: readAllRows; coverage: pageAll (cut short = failed read); intake + map items: pageAll, truncated → DB_ERROR';

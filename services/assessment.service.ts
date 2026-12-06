@@ -4,7 +4,6 @@ import { correctionFor, type VersionSnapshot } from "@/lib/questions/correction-
 import { loadCurrentVersions } from "@/lib/questions/versions-server";
 import { validAnswerKey } from "@/lib/questions/answer-key";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { readAllRows } from "@/lib/supabase/page-all";
 import type { Database } from "@/types/database";
 import { revalidatePath } from "next/cache";
 import { GamificationService } from "@/services/gamification.service";
@@ -21,6 +20,8 @@ import { buildTakeaways, buildTrend, cohortStanding, isTestAccountEmail, negativ
 import { leaderboardView, type LeaderboardEntry } from "@/lib/assessment/leaderboard";
 import { isPracticeEnabled } from "@/lib/practice/flag";
 import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
+import { MockReadinessService } from "@/services/mock-readiness.service";
+import { storedNumber } from "@/lib/mocks/mock-plan";
 import { identityOf, resolvePublicIdentities } from "@/lib/profile/public-identity";
 
 /** TYPES-1 B1: PostgREST returns a one-to-one embed (e.g. test_attempts → test_results) as an object or null. */
@@ -217,6 +218,8 @@ export interface MockTestDashboardData {
 }
 
 export interface MockTestInstructionsData {
+  /** MOCK-SAFETY-1: a start would succeed (published + fully built); else the message shown instead of Start */
+  availability: { startable: boolean; message: string | null };
   test: {
     id: string;
     title: string;
@@ -782,7 +785,7 @@ export class AssessmentService {
           questionCount: qCount,
           durationMinutes: dur,
           totalMarks: marks,
-          negativeMark: meta.negativeMark ?? (pattern?.negative_mark_value || 0.5),
+          negativeMark: meta.negativeMark ?? storedNumber(pattern?.negative_mark_value, 0.5), // 0 stays 0
           isOpen,
           status: itemStatus,
           attemptId,
@@ -1086,155 +1089,9 @@ export class AssessmentService {
     };
   }
 
-  /**
-   * Ensures mock test has populated mock_sections and mock_questions from question bank.
-   */
-  static async ensureMockTestQuestions(testId: string): Promise<void> {
-    try {
-      const adminSb = createAdminServerSupabaseClient();
-
-      const { count } = await adminSb
-        .from("mock_questions")
-        .select("id", { count: "exact", head: true })
-        .eq("mock_test_id", testId);
-
-      if (count && count > 0) return;
-
-      const { data: test } = await adminSb
-        .from("mock_tests")
-        .select("id, title, slug, template_id, mock_templates(id, title, slug, test_type, pattern_id, exam_id, description)")
-        .eq("id", testId)
-        .single();
-
-      if (!test) return;
-
-      const tpl = (test as any).mock_templates;
-      let meta: any = {};
-      try { meta = JSON.parse(tpl?.description || "{}"); } catch {}
-
-      // MOCK-SECTION-PATTERN (owner #91, 2026-12-06): a mock is built ONLY from the sections of ITS OWN pattern. The read
-      // had no pattern filter, so every pattern's sections (SSC GD's, Hindi included) entered a new SSC CGL mock. No
-      // pattern on the template, or a failed read → the mock is left without questions (never another exam's sections).
-      const patternId: string | null = tpl?.pattern_id ?? null;
-      if (!patternId) return;
-      const { data: patternSections, error: patternSectionsError } = await adminSb
-        .from("pattern_sections")
-        .select("id, pattern_id, subject_id, section_name, num_questions, marks_per_question, negative_mark, section_order")
-        .eq("pattern_id", patternId)
-        .order("section_order", { ascending: true });
-      if (patternSectionsError) throw new Error("MOCK_SECTIONS_READ_FAILED");
-
-      const allPatternSecs = ((patternSections as any[]) || []).filter((ps) => ps.pattern_id === patternId);
-      if (allPatternSecs.length === 0) return;
-
-      // EXAM-QUESTION-LINK-1 (decision #91): a mock draws ONLY its own exam's questions (the exam of its pattern's cycle).
-      // No exam found / a failed read → nothing built (never a pool of every exam's questions).
-      const { data: patternRow, error: patternRowError } = await adminSb
-        .from("exam_patterns")
-        .select("id, exam_cycles(exam_id)")
-        .eq("id", patternId)
-        .maybeSingle();
-      if (patternRowError) throw new Error("MOCK_PATTERN_READ_FAILED");
-      const cycle = (patternRow as any)?.exam_cycles;
-      const mockExamId: string | null = (Array.isArray(cycle) ? cycle[0]?.exam_id : cycle?.exam_id) ?? null;
-      if (!mockExamId) return;
-
-      // ROW-LIMIT-FIX: the WHOLE published pool, in pages of 1,000 (stable order created_at, id); a failed or cut-short
-      // read throws — the mock is then left without questions (the catch below), never built from a partial pool
-      const rawQuestions = await readAllRows("mock question pool (questions)", (from, to) => adminSb
-        .from("questions")
-        .select("id, canonical_topic_id, topics:canonical_taxonomy_nodes!questions_canonical_topic_id_node_fkey(subject_id:root_subject_id), question_versions!inner(id, version_number, question_text, is_current, lifecycle_status)")
-        // QF-1: only the current PUBLISHED version of a published question may enter a test.
-        .eq("status", "published")
-        .eq("exam_id", mockExamId) // EXAM-QUESTION-LINK-1: this mock's exam only
-        .eq("question_versions.is_current", true)
-        .eq("question_versions.lifecycle_status", "PUBLISHED")
-        .order("created_at", { ascending: true })
-        .order("id", { ascending: true })
-        .range(from, to));
-
-      const questionsBySubject: Record<string, Array<{ questionId: string; questionVersionId: string }>> = {};
-      ((rawQuestions as any[]) || []).forEach((q: any) => {
-        const subId = q.topics?.subject_id;
-        if (subId) {
-          if (!questionsBySubject[subId]) questionsBySubject[subId] = [];
-          const qv = q.question_versions?.[0];
-          if (qv) {
-            questionsBySubject[subId].push({
-              questionId: q.id,
-              questionVersionId: qv.id,
-            });
-          }
-        }
-      });
-
-      let targetSections: any[] = [];
-      if (tpl?.test_type === "sectional" || tpl?.test_type === "daily_sectional") {
-        if (meta.activeSectionId) {
-          targetSections = allPatternSecs.filter(
-            (ps) => ps.id === meta.activeSectionId || ps.subject_id === meta.activeSectionId
-          );
-        }
-        if (targetSections.length === 0) {
-          if (test.slug.includes("monday")) targetSections = allPatternSecs.filter((ps) => ps.section_order === 1);
-          else if (test.slug.includes("tuesday")) targetSections = allPatternSecs.filter((ps) => ps.section_order === 2);
-          else if (test.slug.includes("wednesday")) targetSections = allPatternSecs.filter((ps) => ps.section_order === 3);
-          else if (test.slug.includes("thursday")) targetSections = allPatternSecs.filter((ps) => ps.section_order === 4);
-          else targetSections = [allPatternSecs[0]];
-        }
-      } else if (tpl?.test_type === "mixed") {
-        if (test.slug.includes("friday")) {
-          targetSections = allPatternSecs.filter((ps) => ps.section_order === 1 || ps.section_order === 2);
-        } else if (test.slug.includes("saturday")) {
-          targetSections = allPatternSecs.filter((ps) => ps.section_order === 3 || ps.section_order === 4);
-        } else {
-          targetSections = allPatternSecs.slice(0, 2);
-        }
-      } else {
-        targetSections = allPatternSecs;
-      }
-
-      let globalQOrder = 1;
-      for (let sIdx = 0; sIdx < targetSections.length; sIdx++) {
-        const ps = targetSections[sIdx];
-        const limit = meta.questionCount && targetSections.length === 1 ? meta.questionCount : ps.num_questions || 25;
-
-        const { data: newSec } = await adminSb
-          .from("mock_sections")
-          .insert({
-            mock_test_id: test.id,
-            subject_id: ps.subject_id,
-            section_name: ps.section_name,
-            section_order: sIdx + 1,
-            num_questions: limit,
-            marks_per_question: ps.marks_per_question || 2.0,
-            negative_mark: ps.negative_mark || 0.5,
-          } as any)
-          .select("id")
-          .single();
-
-        if (!newSec) continue;
-
-        const availableQs = questionsBySubject[ps.subject_id] || [];
-        const selectedQs = availableQs.slice(0, limit);
-
-        const mqPayloads = selectedQs.map((q) => ({
-          mock_test_id: test.id,
-          mock_section_id: newSec.id,
-          question_version_id: q.questionVersionId,
-          question_order: globalQOrder++,
-          marks: ps.marks_per_question || 2.0,
-          negative_mark: ps.negative_mark || 0.5,
-        }));
-
-        if (mqPayloads.length > 0) {
-          await adminSb.from("mock_questions").insert(mqPayloads as any);
-        }
-      }
-    } catch {
-      // Safe fallback if questions assembly encountered issue
-    }
-  }
+  // MOCK-SAFETY-1 (owner, 2026-12-06): the lazy builder (ensureMockTestQuestions, run at a student's first start) is
+  // gone. A mock is built ONCE, at publish, all-or-nothing (services/mock-readiness.service.ts → fn_mock_publish,
+  // migration 160); a start never builds and refuses a mock that is not published and complete.
 
   /**
    * Fetches mock test blueprint & instructions.
@@ -1255,8 +1112,11 @@ export class AssessmentService {
     const sectionsRes = await ad.from("mock_sections").select("id, section_name, num_questions, marks_per_question, negative_mark, section_order").eq("mock_test_id", testId).order("section_order");
 
     const sections = sectionsRes.data || [];
+    // MOCK-SAFETY-1: the Start button only when a start would succeed (published + fully built); else a clear message
+    const availability = await MockReadinessService.isStartable(String(t.id), ad).catch(() => ({ ok: false, message: "This mock test is not available right now." }));
 
     return {
+      availability: { startable: availability.ok, message: availability.message },
       test: {
         id: t.id,
         title: t.title,
@@ -1388,6 +1248,9 @@ export class AssessmentService {
       if (!attempt) {
         // PAY-1 B2b (D2): a NEW attempt only after the admin-controlled access check (paywall off → allowed; FREE → allowed)
         if (!(await canAccess("MOCK_TEST", targetMockTestId))) return null;
+        // MOCK-SAFETY-1: a NEW attempt only on a published, fully built mock (a start never builds; no attempt row
+        // is created for a draft or an incomplete mock)
+        if (!(await MockReadinessService.isStartable(targetMockTestId, adminSb)).ok) return null;
         // PAY-1 B3 (owner decision 1, 2026-11-15): canAccess is the ONLY gate — the old is_free=false branch (own Pro
         // check + per-exam quotas, PremiumEntitlementService.authorizeAndStartAttempt) is dropped; every allowed mock
         // starts the same way.
@@ -1474,7 +1337,7 @@ export class AssessmentService {
     }
 
     // Ensure mock questions and sections exist
-    await AssessmentService.ensureMockTestQuestions(targetMockTestId);
+    // MOCK-SAFETY-1: a start never builds (the mock was built at publish)
 
     // Fetch test details, sections, and questions with options
     const [testRes, sectionsRes, questionsRes, answersRes, positionRes] = await Promise.all([

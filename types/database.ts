@@ -10104,6 +10104,28 @@ export type Database = {
       fn_ml_day_start: { Args: { p_day: string }; Returns: string }
       fn_ml_ist_today: { Args: Record<PropertyKey, never>; Returns: string }
       fn_ml_next_step: { Args: { p_interval: number }; Returns: number }
+      fn_mock_build: {
+        Args: { p_mock_test_id: string; p_plan: Json }
+        Returns: Json
+      }
+      fn_mock_build_state: { Args: { p_mock_test_id: string }; Returns: Json }
+      fn_mock_publish: {
+        Args: {
+          p_actor_email: string
+          p_actor_id: string
+          p_mock_test_id: string
+          p_plan: Json
+        }
+        Returns: Json
+      }
+      fn_mock_section_counts: {
+        Args: { p_exam_id: string; p_subject_ids: string[] }
+        Returns: {
+          eligible: number
+          in_bank: number
+          subject_id: string
+        }[]
+      }
       fn_mock_test_published: {
         Args: { p_mock_test_id: string }
         Returns: boolean

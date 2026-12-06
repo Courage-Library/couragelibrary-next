@@ -58,7 +58,8 @@ export function AdminSectionsManager({ sections, patterns, categories, subjects,
     return null;
   }, [categories, activePatternObj, currentCategory]);
 
-  const ready = (s: AdminSectionItem) => (s.questionsInBank || 0) >= s.questionCount;
+  // MOCK-SAFETY-1 / SECTION-CARDS: "Enough" = PUBLISHED questions a mock can draw (the build check's rule), never the bank
+  const ready = (s: AdminSectionItem) => (s.questionsPublished || 0) >= s.questionCount;
   const inPattern = useMemo(
     () => sections.filter((s) => selectedPatternFilter === "ALL" || s.patternId === selectedPatternFilter || (s.patternName && s.patternName.toLowerCase() === selectedPatternFilter.toLowerCase())),
     [sections, selectedPatternFilter]
@@ -182,8 +183,9 @@ export function AdminSectionsManager({ sections, patterns, categories, subjects,
                         {sec.questionCount} questions required · {sec.marksPerQuestion} marks each · {totalMarks} marks in total
                         {sec.negativeMark > 0 ? ` · −${sec.negativeMark} per wrong answer` : ""}
                       </p>
-                      <p className={`mt-1 text-[13px] font-semibold ${ok ? "text-success-700" : "text-warning-800"}`}>
-                        {sec.questionsInBank || 0} in the question bank{ok ? "" : ` — ${sec.questionCount - (sec.questionsInBank || 0)} short`}
+                      <p data-section-counts className={`mt-1 text-[13px] font-semibold ${ok ? "text-success-700" : "text-warning-800"}`}>
+                        {sec.questionsInBank || 0} in the bank · {sec.questionsPublished || 0} published
+                        {ok ? "" : ` — ${sec.questionCount - (sec.questionsPublished || 0)} short`}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
