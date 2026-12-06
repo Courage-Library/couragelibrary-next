@@ -31,10 +31,10 @@ Razorpay has been changed. No push to main.
 | `NEXT_PUBLIC_SITE_URL` | build-time; the local value is localhost | test build: the workers.dev URL; production build: `https://couragelibrary.in` |
 | `VERCEL_ENV` / `VERCEL_GIT_COMMIT_SHA` | payments open live checkout only when `VERCEL_ENV=production`; `/api/health` shows the sha | set as worker **vars** on deploy (`--var`); the test address leaves `VERCEL_ENV` unset → live checkout stays closed there |
 
-Node 24.23 installed locally (wrangler 4.148+ needs ≥ 22); CI (ubuntu) uses Node 22.12. **Under Node 24 the offline
-list is 159/160:** IST-TIME T-2 (a negative control that expects the old ICU "hour 24" bug) fails because Node 24's ICU
-no longer has the bug — same result on main; not caused by this branch. Fix the control (skip when the engine is
-fixed) before the offline list is run on Node 24 for a push.
+Node 24.23 installed locally (wrangler 4.148+ needs ≥ 22); CI (ubuntu) uses Node 22.12. IST-TIME T-2 (its negative control
+needed the engine's old "hour 24" bug, which Node 24's ICU no longer has) now runs T-1's checks against the old
+formatter on every engine — the engine's own output where it still has the bug, that exact output simulated where not
+— and requires exactly the 60 instants 00:00–00:59 IST flagged + the RangeError. Offline list on Node 24: **160/160**.
 
 ## 1b. Test address results (2026-12-06, 18:10–19:00 UTC; production DB, QA accounts only)
 Resources: KV `NEXT_INC_CACHE_KV`, D1 `courage-library-tag-cache` (APAC), DO queue, Images, Assets. Test secrets:
@@ -103,6 +103,38 @@ lesson TTFB 48–140 ms (LESSON-PERF-B3 A/B, local). Against those, the exam hub
 20 % gate cannot be evaluated strictly — owner decision. Smart Placement needs traffic before it moves the worker
 next to the database; re-measure after it settles.
 
+**Home TTFB 873 ms — diagnosis (2026-12-06 19:10–19:20 UTC):** not an ISR miss. `/` is always answered from the
+cache (`x-opennext-cache: HIT`, or `STALE` = served from cache while it refreshes in the background); inside the worker
+it costs 11 ms CPU / 52 ms wall (median, n=15). The effective refresh is 60 s, not 300 s (`s-maxage=58` on a HIT): the
+page's data caches refresh at 60 s and Next takes the lowest — by design, ≤ 1,440 KV writes/day for `/`. The 873 ms was:
+(1) the **network path** — from the owner's hotspot the workers.dev host is served from colo **SIN** (Singapore;
+`/cdn-cgi/trace`), while 1.1.1.1 is served from MAA (Chennai); a new connection costs ~260 ms TCP + TLS before any
+server work, and even the static `/favicon.ico` (never touches the worker) took 0.3–0.8 s; (2) the first series
+included the cold start. Re-measured (warm connection, n=10): **home 86 ms**, `/exams` 86 ms. Nothing to fix in the
+app. After cutover check `https://couragelibrary.in/cdn-cgi/trace` → `colo=` from India; if it is not an Indian colo,
+that routing (plan level) is the remaining lever, not the code.
+
+**Fixed targets (owner, 2026-12-07)** — warm connection, owner's hotspot, median:
+
+| Target | Page | Measured | Result |
+|---|---|---|---|
+| cached public ≤ 400 ms TTFB | home | 86 ms | PASS |
+| | exams | 86 ms | PASS |
+| | current affairs | 429 ms | **FAIL** — not cached: it is in the `(site)` group (session-aware shell, PERF-HOME-1), so it renders per request (`no-store`) and `revalidate = 60` never applies |
+| dynamic ≤ 1.5 s TTFB | exam hub | 1,049 ms | PASS |
+| | mock instructions (anon / qa-student) | 505 / 1,016 ms | PASS |
+| | exam take (resume) | 326 ms | PASS |
+| | result | 383 ms | PASS |
+| | admin | 364 ms | PASS |
+| | dashboard · lesson | 308 · 244 ms | PASS |
+| autosave ≤ 800 ms | save-answer round-trip | 502 ms (445–579) | PASS |
+
+A first visit on a new connection adds ~0.3–0.8 s on this hotspot (SIN routing), for every page alike.
+**Proposed fix for current affairs** (owner decision — it changes the page's shell): move `/current-affairs` (hub only)
+into the `(public)` group like `/exams` (PublicShell: no cookie / header reads → ISR, served from cache like home), with
+the account part of the header coming client-side as on `/exams`; add it to the PERF-HOME-1 lists and to
+`revalidatePublicPages()` (the CA publish / archive routes already call it).
+
 ## 2. Values the worker needs (names only — values never in chat, files or logs)
 Put with `npx wrangler secret put <NAME>` (prompted, typed by the owner) or from the dashboard (Workers › courage-library
 › Settings › Variables and Secrets). Values are in Vercel › Project › Settings › Environment Variables.
@@ -118,6 +150,35 @@ Put with `npx wrangler secret put <NAME>` (prompted, typed by the owner) or from
   (`https://couragelibrary.in`), `NEXT_PUBLIC_SUPABASE_URL`,
   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (exist), **`NEXT_PUBLIC_GOOGLE_CLIENT_ID`,
   `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (to add)**.
+
+### 2a. Owner checklist — set each value (after Workers Paid is active)
+Open PowerShell in the repo folder (`npx wrangler whoami` must show the Courage Library account). For every secret, run
+the command, then paste the value from Vercel › Project › Settings › Environment Variables (Production) at the prompt
+and press Enter. Nothing is echoed; wrangler answers "Success". Each put creates a new worker version at once.
+
+Secrets (9):
+1. `npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY` (replaces the test value)
+2. `npx wrangler secret put CRON_SECRET` — a NEW value (≥ 16 characters, e.g. a password manager's 40-char random);
+   it replaces the test one, whose only copy has been deleted
+3. `npx wrangler secret put ZEPTOMAIL_TOKEN`
+4. `npx wrangler secret put RAZORPAY_KEY_SECRET`
+5. `npx wrangler secret put RAZORPAY_WEBHOOK_SECRET` (must be the SAME value as in Vercel — the Razorpay webhook signs with it)
+6. `npx wrangler secret put LIVE_CERTIFICATE_SIGNING_KEY_V1` (same value — existing certificates verify against it)
+7. `npx wrangler secret put GEMINI_API_KEY`
+8. `npx wrangler secret put CURRENT_AFFAIRS_INGESTION_KEY`
+9. `npx wrangler secret put INGESTION_SERVICE_SECRET`
+
+Check: `npx wrangler secret list` shows the 9 names (values are never shown).
+
+Plain vars (12) — Cloudflare dashboard › Workers & Pages › courage-library › Settings › Variables and Secrets › Add,
+type **Text**, value copied exactly from Vercel (`keep_vars: true` keeps them across deploys):
+`RAZORPAY_KEY_ID`, `PAYMENTS_ENABLED`, `PRO_ENABLED`, `RAZORPAY_LIVE_APPROVED`, `EMAIL_APP_ENABLED`,
+`AUTH_SIGNUP_ENABLED`, `AUTH_GOOGLE_ENABLED`, `AUTH_CAPTCHA_ENABLED`, `AGE_GATE_ENABLED`, `ADMIN_MFA_REQUIRED`,
+`GEMINI_MODEL_ID`, `EXAM_FINALIZE_ENABLED`. Do NOT add `VERCEL_ENV` / `VERCEL_GIT_COMMIT_SHA` — the deploy workflow sets
+them on every production version (`VERCEL_ENV=production` opens live checkout, so it must only come with a real deploy).
+
+GitHub › repo › Settings › Environments › `cf-deploy` › secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
+`NEXT_PUBLIC_GOOGLE_CLIENT_ID`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (the three Supabase public values exist already).
 
 ## 3. CI API token (owner creates it; GitHub environment `cf-deploy`)
 Cloudflare › My Profile › API Tokens › Create custom token, **Account resources: only the Courage Library account**:

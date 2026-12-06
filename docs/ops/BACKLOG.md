@@ -2,6 +2,37 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## DISPATCH-160-RED (proposed fix, owner GO needed — not built, not pushed): the live dispatch after migration 160
+
+**Status:** logged 2026-12-07. Dispatch 47650304156 on f6531d4 (main, live) was red in two clusters; push run,
+deploy-smoke and post-promotion smoke were green. Both clusters are gate pins, not app or data faults.
+
+**Cluster 1 — SECDEF (security, blocks):** SECDEF-RATCHET SR-1 / SR-5, PUBLISH-CONFIRM-LIVE A-1, EXAM-LOGO-1-LIVE A-1.
+Migration 160 added 5 SECURITY DEFINER functions without allow-list entries; the two A-1 checks compare the live
+`prosecdef` count with `allowlist.json` `max.total`, so one allow-list change fixes all three. Proposed entries
+(owner #54 review), all `client: []`, search_path `public, pg_temp` (as created):
+- `fn_mock_section_counts(p_exam_id uuid, p_subject_ids uuid[])` — B-service (service_role only; counts per subject)
+- `fn_mock_build_state(p_mock_test_id uuid)` — B-service (read-only build state)
+- `fn_mock_build(p_mock_test_id uuid, p_plan jsonb)` — B-service (the only builder; row lock, all-or-nothing)
+- `fn_mock_publish(p_mock_test_id uuid, p_plan jsonb, p_actor_id uuid, p_actor_email text)` — B-service (build + publish + audit)
+- `fn_mock_tests_publish_guard()` — B-trigger (BEFORE trigger on mock_tests; no grant at all)
+- `max`: total 130 → **135**, B-service 38 → **42**, B-trigger 17 → **18**; client_executable_callable, A and
+  anon_or_public unchanged (no client grant). `fn_qf_guard_mock_question_version` was replaced in place (same class,
+  same search_path) — no change. Plus one `rules` line "MOCK-SAFETY-1 (migration 160, owner GO 2026-12-06): …".
+
+**Cluster 2 — outline pins (data drift, not a fault):** SYLLABUS-MAP-B1-LIVE D-0a, SYLLABUS-MAP-B2-LIVE M-0a / M-0b,
+SINGLE-SOURCE-LIVE S-0a / S-7 / S-0b, EXAM-INTAKE-E1-LIVE E-0a. They pin the WHOLE master outline table to the B3 copy
+(147 rows / 512 lines). Live (read-only, 2026-12-07): `MIGRATED_FROM_EXAM` **147 / 512 — unchanged**, plus
+`EXAM_INTAKE` 12 / 115 = the owner's GD syllabus entry (5 Dec), legitimate data. Proposed fix (no data touched):
+- the four `B3_OUTLINES` pins count only `where source = 'MIGRATED_FROM_EXAM'` (still exactly 147 / 512 — the B3 copy is
+  still proven intact); the other sources are reported, not pinned;
+- the "same hash before and after the run" checks stay on the WHOLE table (the gate leaves no trace);
+- S-7 (master = legacy unit reader, the B3 equivalence proof) runs over the `MIGRATED_FROM_EXAM` nodes only — intake
+  outlines were written to the master directly and have no legacy copy by design;
+- negative controls: a missing B3 row, a changed B3 line, and an intake row mis-counted as B3 must each fail.
+If the owner later edits a migrated outline through intake, its source changes and the B3 count drops → the gate fails
+and asks for review, which is the wanted signal.
+
 ## LIVE-GREEN-1 (PRIORITY — right after AUTH-UX-1 closes, before any new UI phase): the nightly live run is red
 
 **Status:** logged 2026-11-24 (owner). Step 1 (read-only history) done; no fix yet. The nightly `ci-gates` live run has
