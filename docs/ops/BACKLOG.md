@@ -543,6 +543,10 @@ and what a visitor sees. No fix before the owner reads the report.
 
 ## LOGO-UX1-FLAKE: LOGO-UX1-E2E red twice (live dispatch 46870163416, 2026-12-02; scheduled run 47199901273, 2026-12-03)
 
+**Closed 2026-12-06 (owner rule "closes only if green"):** LOGO-UX1-E2E green in the scheduled run 47595801212 (42faaff,
+shard db 52: 15 lines, 0 fail lines), after green dispatches 47484950471 / 47539845063. That run was red for another
+reason only (CLEANUP-2-FLAKE, 2nd time).
+
 **Status:** opened 2026-12-04 (owner). Investigate READ-ONLY after live dispatch 47246621225: which step fails (the CI log
 shows only "1 fail line, unnamed"), and whether a failed run leaves fixture rows / stored files behind (body slug
 `qa-logo-fixture-<run>`, the qa-syllabus-test logo override, storage objects). No fix and no clean-up without the owner.
@@ -694,6 +698,11 @@ counts `visitor_feedback.user_id` too, and a read-only check showed its role can
 the script's own line ("CLEANUP ROLLED BACK: …" / "ERR …"). Likely a lock or statement timeout in `safeBegin` while the
 drill's writes settle. **Work:** let run-quiet print the script's masked one-line reason on failure (the cleanup only
 prints counts and table names); then add a bounded retry of CLEANUP-2 on a lock/statement timeout, or a short settle.
+
+**2nd occurrence 2026-12-06:** scheduled run 47595801212 (42faaff): `CLEANUP-2` again `exit 1 · diag CRASH:UNKNOWN`
+in 25 s; `CLEANUP-1` and `CLEANUP-FINAL` passed in the same run; every live-gates shard, server-checks and the other
+journeys passed (LOGO-UX1-E2E green). Same pattern → the fix above moves up (twice in 3 days = it will keep reddening
+the nightly).
 
 ## TLS-CHECK-SCRIPT: a repo script for the runbook's pre-write TLS check
 
