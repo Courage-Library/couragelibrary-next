@@ -231,6 +231,26 @@ an archived exam appears in the admin setup pickers marked "(Draft)". **Done whe
 ACTIVE / ARCHIVED, a migration), the Archive action sets ARCHIVED, the setup pickers list active + draft but not
 archived, public reads stay active-only; gate ADMIN-DRAFT-EXAMS extended (archived exam absent) with negative controls.
 
+## SELECTION-PUBLISH-1: publish a draft selection process from the admin (next small release) — Step 0
+
+**Status:** Step 0 reported 2026-12-06 (owner: add to the next small release). No code yet.
+
+**Today:** Pattern from AI saves the selection process as DRAFT rows in `exam_selection_stages` (via
+`fn_selection_stages_save_draft`). SSC GD 2026: 4 DRAFT stages (PET, PST, DME/RME, DV; all qualifying; no CBT stage — the
+CBE is the pattern itself). The DB already has `fn_selection_stages_publish(exam, cycle, actor)` (migration 138: archives
+the previous PUBLISHED set, publishes the drafts, audited, service_role only) and `_discard_draft`. The only caller is
+Syllabus › Map (`publishStages`, needs an imported EXAM_MAP session) → Pattern-from-AI drafts have no publish button.
+Students read no selection stages today (the exam page uses the SELECTION_PROCESS knowledge module); PUBLISHED rows are
+read only by the admin syllabus screen (stage list). RLS: anon/authenticated see PUBLISHED only.
+
+**Proposal:** Mock Tests › Patterns → a "Selection process" panel per exam cycle: stage list + status (Draft / Published),
+Publish (confirm dialog lists the stages; replaces any published set) and Discard draft. Server action: `guardAdminAction()`
+first (admin only, staff refused — same as Syllabus › Map publish), exam + cycle resolved on the server from the pattern,
+then the existing RPC; errors shown, never a silent success; revalidates Patterns + the admin syllabus screen. No
+migration, no DB function change (live gate `scripts/live/test_syllabus_map_b1.cjs` covers the function and stays green).
+**Gate (offline):** guard before the RPC; staff refused; ids from the server not the client; failed RPC → visible error;
+no draft → "Nothing to publish"; nothing student-facing changes; negative controls for each. Release = code only.
+
 ## PATTERN-INACTIVE-LIST: a deactivated pattern disappears from Mock Tests › Patterns — DONE
 
 **Status:** logged 2026-12-05 (owner); **fixed 2026-12-06 (URGENT, owner blocked)**. After Pattern from AI created the SSC GD
