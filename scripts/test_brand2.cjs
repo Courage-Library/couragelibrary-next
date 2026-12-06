@@ -295,11 +295,13 @@ async function offline() {
     return `${cases.length} device cases; script ${LITE_MODE_SCRIPT.length} chars`;
   });
 
-  await test('C-06 no new npm package: dependency sets of package.json and package-lock unchanged (#44) except the architect-approved pins (KaTeX; sharp)', () => {
+  await test('C-06 no new npm package: dependency sets of package.json and package-lock unchanged (#44) except the architect-approved pins (KaTeX; sharp; CF-MIGRATE-1 adapter + wrangler)', () => {
     const EXPECTED = '0bf48bf39d814c6414df932c48ad3531c7c8ca715a035777baa990123abb45eb'; // BRAND-1 baseline (0dd5c0e)
     // CA-3 formula ruling (architect, 2026-10-27): KaTeX, exact-pinned, server-side only. Nothing else may be added.
     // EXAM-LOGO-1 ruling 3 (architect, 2026-10-30): sharp as a direct dependency, exact pin 0.34.5 (logo re-encoding)
-    const APPROVED = { dependencies: { katex: '0.16.11', sharp: '0.34.5' }, devDependencies: { '@types/katex': '0.16.7' } };
+    // CF-MIGRATE-1 (owner, 2026-12-06: "build the app for Cloudflare Workers with the OpenNext Cloudflare adapter"): the
+    // adapter + wrangler as exact-pinned devDependencies (build / deploy tools only; nothing reaches the browser)
+    const APPROVED = { dependencies: { katex: '0.16.11', sharp: '0.34.5' }, devDependencies: { '@types/katex': '0.16.7', '@opennextjs/cloudflare': '1.20.20', wrangler: '4.171.0' } };
     const p = JSON.parse(read('package.json'));
     const l = JSON.parse(read('package-lock.json')).packages[''];
     const h = (o) => crypto.createHash('sha256').update(JSON.stringify(o)).digest('hex');

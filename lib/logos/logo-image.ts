@@ -39,7 +39,11 @@ export const LOGO_UNAVAILABLE = "The logo could not be processed, so nothing was
 let sharpModule: Promise<typeof SharpFn> | null = null;
 /** sharp, loaded on first use; a failed load is retried next time (never cached as a failure). */
 export async function loadSharp(): Promise<typeof SharpFn> {
-  sharpModule ??= import("sharp").then((m) => m.default);
+  // CF-MIGRATE-1: on Cloudflare Workers sharp cannot load → the same calls over the Images binding (lib/images/cf-sharp.ts)
+  sharpModule ??= import("@/lib/images/cf-sharp").then(async ({ cloudflareImages, makeCfSharp }) => {
+    const images = await cloudflareImages();
+    return images ? (makeCfSharp(images) as unknown as typeof SharpFn) : (await import("sharp")).default;
+  });
   try {
     return await sharpModule;
   } catch (e) {

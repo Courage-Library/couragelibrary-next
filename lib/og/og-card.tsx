@@ -29,8 +29,19 @@ async function markDataUrl(): Promise<string> {
   } catch {
     /* the official logo below */
   }
-  const buf = await readFile(join(process.cwd(), "public/images/logo.png"));
-  return `data:image/png;base64,${buf.toString("base64")}`;
+  return `data:image/png;base64,${(await officialLogo()).toString("base64")}`;
+}
+
+/** public/images/logo.png — from disk on Node; on Cloudflare Workers (no filesystem) from the static assets binding */
+async function officialLogo(): Promise<Buffer> {
+  if (typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers") {
+    const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+    const assets = (getCloudflareContext().env as unknown as { ASSETS: { fetch(u: string): Promise<Response> } }).ASSETS;
+    const r = await assets.fetch("https://assets.local/images/logo.png");
+    if (!r.ok) throw new Error(`OG_LOGO_${r.status}`);
+    return Buffer.from(await r.arrayBuffer());
+  }
+  return readFile(join(process.cwd(), "public/images/logo.png"));
 }
 
 export async function ogCard({ eyebrow, title, subtitle }: { eyebrow?: string; title: string; subtitle?: string }) {

@@ -1,0 +1,24 @@
+{
+  // CF-MIGRATE-1: Courage Library on Cloudflare Workers (OpenNext). Secrets are NEVER in this file — only
+  // `wrangler secret put` (see docs/ops/CF_MIGRATE_1.md). Resource ids below are not secrets.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "main": "worker.ts",
+  "name": "courage-library",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  // run near the database (Supabase ap-south-1), not near the visitor
+  "placement": { "mode": "smart" },
+  // the test address (<name>.<account>.workers.dev) and per-version preview URLs (the pre-promotion smoke)
+  "workers_dev": true,
+  "preview_urls": true,
+  "observability": { "enabled": true },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "courage-library" }],
+  "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV", "id": "<KV_ID>" }],
+  "d1_databases": [{ "binding": "NEXT_TAG_CACHE_D1", "database_name": "courage-library-tag-cache", "database_id": "<D1_ID>" }],
+  "durable_objects": { "bindings": [{ "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DOQueueHandler"] }],
+  "images": { "binding": "IMAGES" },
+  // finalize-attempts (was vercel.json crons "30 20 * * *")
+  "triggers": { "crons": ["30 20 * * *"] }
+}

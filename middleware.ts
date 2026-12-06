@@ -11,7 +11,9 @@ import { CATEGORY_REWRITE_MARKER, categoryCachePath, categoryCacheSlugOf } from 
  * anything else is treated as a direct visitor (noindex). Not stripped by name at the start: under `next start` the
  * second routing pass IS a new middleware call carrying the rewrite's marker, so a strip would noindex /exams/<slug>.
  */
-const REWRITE_TOKEN = crypto.randomUUID();
+// CF-MIGRATE-1: made on first use — Cloudflare Workers refuse random values at module top level
+let rewriteToken: string | null = null;
+const REWRITE_TOKEN = () => (rewriteToken ??= crypto.randomUUID());
 
 export async function middleware(request: NextRequest, event: NextFetchEvent) {
   // AUTH-1 2b-1 (decision #66): the single-use Google nonce for the sign-in page (Server Components cannot set cookies).
@@ -35,7 +37,7 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
   // indexed — X-Robots-Tag noindex (its canonical already points to /exams/<slug>; robots.txt does not block it, so
   // crawlers see this). The rewritten request of `next start`'s second routing pass carries the marker and gets nothing,
   // so /exams/<category> is never noindexed. Not a next.config header rule: that would leak onto /exams/<category>.
-  if (categoryCacheSlugOf(request.nextUrl.pathname) && request.headers.get(CATEGORY_REWRITE_MARKER) !== REWRITE_TOKEN) {
+  if (categoryCacheSlugOf(request.nextUrl.pathname) && request.headers.get(CATEGORY_REWRITE_MARKER) !== REWRITE_TOKEN()) {
     response.headers.set("X-Robots-Tag", "noindex");
     return response;
   }
@@ -50,7 +52,7 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
     const target = request.nextUrl.clone();
     target.pathname = categoryCachePath(slug);
     const forwarded = new Headers(request.headers);
-    forwarded.set(CATEGORY_REWRITE_MARKER, REWRITE_TOKEN);
+    forwarded.set(CATEGORY_REWRITE_MARKER, REWRITE_TOKEN());
     const rewritten = NextResponse.rewrite(target, { request: { headers: forwarded } });
     response.cookies.getAll().forEach((c) => rewritten.cookies.set(c));
     return rewritten;

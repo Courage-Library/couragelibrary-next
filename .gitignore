@@ -58,3 +58,8 @@ Claude outputs/
 docs/reports/ux/brand2-local/
 # Operational snapshots with ids (EXAM-FINALIZE-1 stale-attempt export; local only, listed in docs/ops/LOCAL_ONLY_PATHS.txt)
 docs/ops/local/
+
+# CF-MIGRATE-1: OpenNext / wrangler output and local secrets (never committed)
+.open-next
+.wrangler
+.dev.vars*
