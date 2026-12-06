@@ -446,6 +446,28 @@ const OPTS = { origin: 'AI_EXTERNAL', requireContextHash: true, cognitiveTrapCod
     }));
     assert(r.acceptedCount === 0 && itemErrors(r).includes('Exact duplicate'));
   });
+  await test('G5 EXAM-QUESTION-LINK-1: the duplicate check stays GLOBAL and its message names the exam that has the question', async () => {
+    const r = await validate(spec([item()]), lookups({
+      findExactDuplicates: async (t, stems) => stems.map((st, index) => ({ index, checksum: 'ck', duplicateVersionId: '99999999-9999-4999-8999-999999999999', duplicateExamTitle: 'SSC GD Constable' })),
+    }));
+    assert(r.acceptedCount === 0 && itemErrors(r).includes('already in exam: SSC GD Constable'), itemErrors(r));
+    const r2 = await validate(spec([item()]), lookups({
+      findExactDuplicates: async (t, stems) => stems.map((st, index) => ({ index, checksum: 'ck', duplicateVersionId: '99999999-9999-4999-8999-999999999999', duplicateExamTitle: null })),
+    }));
+    assert(itemErrors(r2).includes('already in exam: no exam yet'), itemErrors(r2));
+    // the real DB lookup: the checksum RPC takes NO exam (global), then the duplicate's own exam title is read
+    const sb = createMockSupabase(({ table, rpc }) => {
+      if (rpc === 'fn_qf_find_exact_duplicates') return { data: [{ index: 0, checksum: 'ck', duplicate_version_id: 'dupv' }, { index: 1, checksum: 'ck2', duplicate_version_id: null }], error: null };
+      if (table === 'question_versions') return { data: [{ id: 'dupv', questions: { exam_id: 'e-gd', exams: { title: 'SSC GD Constable' } } }], error: null };
+      return { data: null, error: null };
+    });
+    const { createDbGateLookups } = require(path.join(ROOT, 'services/question-factory/question-factory-importer.service.ts'));
+    const rows = await createDbGateLookups(sb).findExactDuplicates(TOPIC, ['a', 'b']);
+    const call = sb.log.rpcs.find((x) => x.name === 'fn_qf_find_exact_duplicates');
+    assert(call && !Object.keys(call.args).some((k) => /exam/i.test(k)), 'the duplicate RPC must stay global (no exam argument)');
+    assert(rows[0].duplicateExamTitle === 'SSC GD Constable' && rows[1].duplicateExamTitle === null, JSON.stringify(rows));
+    assert(sb.log.writes.length === 0);
+  });
   await test('G5 reject: duplicate within batch (DB checksum equal)', async () => {
     const r = await validate(spec([item({ clientRef: 'q1' }), item({ clientRef: 'q2', stem: '  ' + item().stem.toUpperCase() })]), lookups({
       findExactDuplicates: async (t, stems) => stems.map((s, index) => ({ index, checksum: 'same', duplicateVersionId: null })),

@@ -263,16 +263,36 @@ row needs its exam column), `content-import-1.cjs --exam=` (required), `_qa-cour
 readiness, content health, review queue, exam topic page. **Site-wide:** landing totals. **By topic (unchanged):** Mistake
 Vault, Learn more, mistake drills, Memory Lock, topic analytics.
 
-**Gates:** EXAM-QUESTION-LINK 19/19 (negative controls N-1..N-5); EXAM-QUESTION-LINK-LOCAL 7/7 on LOCAL-PG (full cycle:
+**Duplicates (owner, 2026-12-06):** the check stays GLOBAL (same topic + stem in any exam → refused); the message names the
+exam that already has the question (QF_DUPLICATE "... (already in exam: <title>)"; G5 the same; "no exam yet" before the
+backfill).
+
+**Gates:** EXAM-QUESTION-LINK 23/23 (negative controls N-1..N-7; W-6 QA exam + non-QA topic refused; W-7 duplicate global
++ names the exam); EXAM-QUESTION-LINK-LOCAL 9/9 on LOCAL-PG (L-8 / L-9 = the same two, run for real; full cycle:
 dry run → 159 refused before the backfill → backfill → 159 → rollbacks); MOCK-SECTION-PATTERN 13/13 (M-8: a GD mock
 never draws a CGL question); QF1-OFFLINE, F2-PRACTICE, F4-RESULT, STUDIO-P2 updated. At apply time (with "go"): the live
 gates of `fn_import_question_drafts` (`test_qf1_db.cjs` and the `_qa-course` gates), then types regenerated.
 
-**Follow-ups:**
-- BATTLE-EXAM: battles are quarantined (BATTLES flag off); `fn_find_or_create_battle_room` has no exam, so battle question
-  draws are not exam-scoped yet. Needs an exam on the room before battles go live.
-- DUPLICATE-ACROSS-EXAMS (owner question): the import duplicate check is per topic + checksum across exams, so the same
-  stem cannot be imported for a second exam. Unchanged; decide whether duplicates are checked per exam.
+**Apply sequence (owner, 2026-12-06; each step only after "go", stop at the first failure, rollback only with approval):**
+TLS + resilient backup → 158 + `test_qf1_db` + QA-course live gates → backfill --apply (113 / 682 / 795, 0 without exam)
+→ release 0f58bde+ → 159 → types regenerated + committed → release. No question imports / manual creates between 158 and 159.
+
+## PRACTICE-LESSON-EXAM-SCOPE: lesson practice uses the student's target exam (do not build yet)
+
+**Status:** logged 2026-12-06 (owner). Lesson and topic pages offer practice across ALL public exams (scope
+"PUBLIC_EXAMS", EXAM-QUESTION-LINK-1). Fine while one exam is public; once more than one exam is public, lesson practice
+must use the student's target exam instead.
+
+## BATTLES-EXAM-SCOPE: battle questions by exam (before battles turn on; do not build yet)
+
+**Status:** logged 2026-12-06 (owner). Battles are quarantined (TYPES-1:C-BATTLE, BATTLES flag off).
+`fn_find_or_create_battle_room` has no exam, so battle question draws are not exam-scoped. Needs an exam on the room
+(and the draw filtered by it) before the BATTLES flag is turned on.
+
+## QUESTION-MOVE-EXAM: move a question to another exam (do not build yet)
+
+**Status:** logged 2026-12-06 (owner). `questions.exam_id` is immutable once set (trigger QUESTION_EXAM_IMMUTABLE,
+migration 158). A deliberate, audited admin "move to exam" path is a separate change (its own function + gate).
 
 ## SELECTION-PUBLISH-1: publish a draft selection process from the admin (next small release) — Step 0
 

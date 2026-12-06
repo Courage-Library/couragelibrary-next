@@ -76,6 +76,7 @@ DECLARE
     v_label TEXT;
     v_checksum TEXT;
     v_dup UUID;
+    v_dup_exam text;
     v_question_id UUID;
     v_version_id UUID;
     v_pyq JSONB;
@@ -139,16 +140,19 @@ BEGIN
         v_checksum := public.fn_question_stem_checksum(v_item->>'stem');
         PERFORM pg_advisory_xact_lock(hashtextextended(v_topic_id::text || ':' || v_checksum, 0));
 
-        SELECT qv.id INTO v_dup
+        -- 158: the duplicate check stays GLOBAL (every exam, owner decision); the message names the exam that already
+        -- has the question ("no exam yet" for a row the backfill has not reached).
+        SELECT qv.id, COALESCE(de.title, 'no exam yet') INTO v_dup, v_dup_exam
         FROM public.question_versions qv
         JOIN public.questions q ON q.id = qv.question_id
+        LEFT JOIN public.exams de ON de.id = q.exam_id
         WHERE q.canonical_topic_id = v_topic_id
           AND qv.content_checksum = v_checksum
           AND qv.lifecycle_status <> 'REJECTED'
         LIMIT 1;
 
         IF v_dup IS NOT NULL THEN
-            RAISE EXCEPTION 'QF_DUPLICATE: % duplicates existing question version %', v_label, left(v_dup::text, 8);
+            RAISE EXCEPTION 'QF_DUPLICATE: % duplicates existing question version % (already in exam: %)', v_label, left(v_dup::text, 8), v_dup_exam;
         END IF;
 
         INSERT INTO public.questions (canonical_topic_id, subtopic_id, status, exam_id)
@@ -215,6 +219,7 @@ BEGIN
     IF position('QF_EXAM_REQUIRED' IN src) = 0 OR position('QF_EXAM_INTERNAL' IN src) = 0
        OR position('INSERT INTO public.exam_question_mappings' IN src) > 0
        OR position('target exam does not exist or is inactive' IN src) > 0
+       OR position('already in exam: %' IN src) = 0
        OR NOT (SELECT prosecdef FROM pg_proc WHERE oid = 'public.fn_import_question_drafts(jsonb,uuid)'::regprocedure)
        OR has_function_privilege('anon', 'public.fn_import_question_drafts(jsonb,uuid)', 'EXECUTE')
        OR has_function_privilege('authenticated', 'public.fn_import_question_drafts(jsonb,uuid)', 'EXECUTE')

@@ -79,10 +79,26 @@ export function createDbGateLookups(
       });
       if (error) throw new Error(error.message);
       if (!Array.isArray(data)) throw new Error('unexpected checksum response');
+      // EXAM-QUESTION-LINK-1: the duplicate check stays GLOBAL (every exam); name the exam that already has the question
+      const dupIds = [...new Set(data.map((r: { duplicate_version_id: string | null }) => r.duplicate_version_id).filter(Boolean))];
+      const examOf = new Map<string, string | null>();
+      if (dupIds.length > 0) {
+        const { data: dups, error: dupErr } = await supabase
+          .from('question_versions')
+          .select('id, questions!inner(exam_id, exams!questions_exam_id_fkey(title))')
+          .in('id', dupIds);
+        if (dupErr) throw new Error(dupErr.message);
+        for (const d of dups || []) {
+          const q = Array.isArray(d.questions) ? d.questions[0] : d.questions;
+          const e = q ? (Array.isArray(q.exams) ? q.exams[0] : q.exams) : null;
+          examOf.set(d.id, e?.title ?? null);
+        }
+      }
       return data.map((r: { index: number; checksum: string; duplicate_version_id: string | null }) => ({
         index: r.index,
         checksum: r.checksum,
         duplicateVersionId: r.duplicate_version_id,
+        duplicateExamTitle: r.duplicate_version_id ? examOf.get(r.duplicate_version_id) ?? null : null,
       }));
     },
     async listExistingStems(topicId) {

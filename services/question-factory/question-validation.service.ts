@@ -93,6 +93,8 @@ export interface ExactDuplicateLookupRow {
   index: number;
   checksum: string;
   duplicateVersionId: string | null;
+  /** EXAM-QUESTION-LINK-1: the exam that already has the duplicate (the check stays global across exams) */
+  duplicateExamTitle?: string | null;
 }
 
 export interface ExistingStemRow {
@@ -650,7 +652,7 @@ export class QuestionValidationService {
       gate.details = { contentChecksum: row.checksum };
       if (!row.checksum) gate.errors.push('Checksum missing from database response (fail-closed).');
       if (row.duplicateVersionId) {
-        gate.errors.push(`Exact duplicate of existing question version ${row.duplicateVersionId.slice(0, 8)} on this topic.`);
+        gate.errors.push(`Exact duplicate of existing question version ${row.duplicateVersionId.slice(0, 8)} on this topic — already in exam: ${row.duplicateExamTitle || 'no exam yet'}.`);
       }
       if (row.checksum) {
         const owner = checksumOwner.get(row.checksum);

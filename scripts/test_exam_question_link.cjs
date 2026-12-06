@@ -14,6 +14,8 @@
  *   W-3 CSV / bulk: every row resolves its exam (no exam column → refused; internal exams never offered)
  *   W-4 content-import-1.cjs refuses to start without --exam (run for real)
  *   W-5 editing never changes the exam (trigger QUESTION_EXAM_IMMUTABLE; no app code updates questions.exam_id)
+ *   W-6 the import function refuses the internal QA exam with a NON-QA topic (only a QA_FIXTURE topic may use it)
+ *   W-7 the duplicate check stays GLOBAL (no exam in the lookup) and its message names the exam that has the question
  *   R-1 readers: mock pool, practice, adaptive (session + remediation + fallback), readiness, content health, review
  *       queue, exam topic page and the syllabus read model all filter by the exam
  *   R-2 no app code reads or writes exam_question_mappings any more (the table stays, empty)
@@ -27,6 +29,8 @@
  *   N-3 negative control: practice without .in("exam_id") / adaptive without the exam filter → R-1 FAILS
  *   N-4 negative control: a reader of exam_question_mappings → R-2 FAILS; an exam filter in Mistake Vault → R-4 FAILS
  *   N-5 negative control: the manual action without its exam check → W-2 FAILS
+ *   N-6 negative control: the QA_FIXTURE condition dropped / the internal refusal removed → W-6 FAILS
+ *   N-7 negative control: a duplicate check scoped to the exam, or a message without the exam → W-7 FAILS
  */
 const fs = require('fs');
 const path = require('path');
@@ -157,6 +161,32 @@ check('W-5 editing never changes the exam: QUESTION_EXAM_IMMUTABLE trigger; no a
   return true;
 });
 
+const fnBody = (sql) => { const i = sql.indexOf('CREATE OR REPLACE FUNCTION public.fn_import_question_drafts'); must(i >= 0, 'import function missing'); return sql.slice(i, sql.indexOf('$function$;', i)); };
+const w6 = (sql) => {
+  const b = flat(fnBody(sql));
+  const m = b.match(/IF EXISTS \(SELECT 1 FROM public\.exams e JOIN public\.exam_categories ec ON ec\.id = e\.category_id WHERE e\.id = v_exam_id AND ec\.is_internal\) AND NOT EXISTS \(SELECT 1 FROM public\.canonical_taxonomy_nodes n WHERE n\.id = v_topic_id AND n\.metadata->>'source' = 'QA_FIXTURE'\) THEN RAISE EXCEPTION 'QF_EXAM_INTERNAL/);
+  must(m, 'the internal exam is not refused for a non-QA topic');
+  must(b.indexOf("RAISE EXCEPTION 'QF_EXAM_INTERNAL") < b.indexOf('INSERT INTO public.questions'), 'the refusal comes before any question insert');
+  return true;
+};
+check('W-6 the import function refuses the internal QA exam with a NON-QA topic (QF_EXAM_INTERNAL; QA_FIXTURE only)', () => w6(M158));
+const w7 = (sql) => {
+  const b = flat(fnBody(sql));
+  const i = b.indexOf('INTO v_dup, v_dup_exam');
+  must(i >= 0, 'the duplicate lookup does not read the exam');
+  const where = b.slice(i, b.indexOf('LIMIT 1', i));
+  must(/WHERE q\.canonical_topic_id = v_topic_id AND qv\.content_checksum = v_checksum/.test(where) && !/exam_id = v_exam_id/.test(where), 'the duplicate check must stay global (not scoped to the exam)');
+  must(/QF_DUPLICATE: % duplicates existing question version % \(already in exam: %\)', v_label, left\(v_dup::text, 8\), v_dup_exam/.test(b), 'the message names the exam');
+  return true;
+};
+check('W-7 the duplicate check stays GLOBAL and names the exam that has the question (DB + the G5 lookup)', () => {
+  w7(M158);
+  const imp = read('services/question-factory/question-factory-importer.service.ts');
+  must(/duplicateExamTitle: r\.duplicate_version_id \? examOf\.get\(r\.duplicate_version_id\) \?\? null : null/.test(imp), 'the G5 lookup reads the exam title');
+  must(/already in exam: \$\{row\.duplicateExamTitle \|\| 'no exam yet'\}/.test(read('services/question-factory/question-validation.service.ts')), 'the G5 message names the exam');
+  return true;
+});
+
 // ---------- R: readers ----------
 function walk(dirs) {
   const out = [];
@@ -246,6 +276,13 @@ check('N-4 negative control: a mappings reader → R-2 FAILS; an exam filter in 
 });
 check('N-5 negative control: the manual action without its exam check → W-2 FAILS', () =>
   fails(() => w2(ACTIONS.replace('if (!examId) {', 'if (false) {'))));
+
+check('N-6 negative control: the QA_FIXTURE condition dropped / the internal refusal removed → W-6 FAILS', () =>
+  fails(() => w6(M158.replace("AND NOT EXISTS (SELECT 1 FROM public.canonical_taxonomy_nodes n WHERE n.id = v_topic_id AND n.metadata->>'source' = 'QA_FIXTURE')", '')))
+  && fails(() => w6(M158.replace("RAISE EXCEPTION 'QF_EXAM_INTERNAL: an internal exam takes QA fixture questions only';", 'NULL;'))));
+check('N-7 negative control: a duplicate check scoped to the exam, or a message without the exam → W-7 FAILS', () =>
+  fails(() => w7(M158.replace('AND qv.content_checksum = v_checksum', 'AND qv.content_checksum = v_checksum AND q.exam_id = v_exam_id')))
+  && fails(() => w7(M158.replace(' (already in exam: %)', ''))));
 
 console.log(lines.join('\n'));
 console.log(`\nEXAM-QUESTION-LINK: ${passed}/${passed + failed} passed`);

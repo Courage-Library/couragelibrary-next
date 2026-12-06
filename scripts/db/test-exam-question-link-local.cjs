@@ -10,6 +10,8 @@
  *   L-5 an unknown exam is refused (QF_EXAM_INVALID)
  *   L-6 a question's exam never changes (QUESTION_EXAM_IMMUTABLE); NULL → exam is allowed (the backfill)
  *   L-7 negative control: the PRE-158 body (exam optional) accepts an import without an exam → L-1 would fail
+ *   L-8 negative control: the 158 body WITHOUT the internal-exam refusal accepts the QA exam + a real topic → L-3 would fail
+ *   L-9 the duplicate check stays GLOBAL: a stem already in SSC CGL is refused for SSC GD, and the message names SSC CGL
  * Usage: node scripts/db/test-exam-question-link-local.cjs [--port=54329]
  */
 require('./safe-net.cjs');
@@ -51,6 +53,7 @@ const check = (name, ok, detail = '') => {
       correct_key: 'B', explanation_md: 'Option B is correct by the fixture rule; option A is the trap here.', source_type: 'ORIGINAL',
       authoring_metadata: { clientRef: ref, sourceType: 'ORIGINAL', distractorRationale: { A: 'trap' } } }],
   });
+  const fixedStem = (examId, topicId, ref, stem) => { const o = JSON.parse(batch(examId, topicId, ref)); o.items[0].stem = stem; return JSON.stringify(o); };
   const imp = (b) => `select public.fn_import_question_drafts('${b.replace(/'/g, "''")}'::jsonb, '${actor}'::uuid) r`;
   const withFkOff = async (sql) => { await c.query(`set local session_replication_role = replica`); const e = await err(sql); await c.query(`set local session_replication_role = origin`); return e; };
 
@@ -93,6 +96,25 @@ const check = (name, ok, detail = '') => {
     await c.query(body);
     const e = await withFkOff(imp(batch(null, topic.id, 'l7')));
     check('L-7 negative control: the pre-158 body accepts an import without an exam (L-1 would fail)', !e, e || '');
+  });
+
+  await scenario(async () => {
+    const mig = fs.readFileSync(path.join(__dirname, '..', '..', 'supabase/migrations/20261206000158_exam_question_link_1.sql'), 'utf8');
+    const i = mig.indexOf('CREATE OR REPLACE FUNCTION public.fn_import_question_drafts');
+    const body = mig.slice(i, mig.indexOf('$function$;', i) + 11);
+    const cut = body.replace("RAISE EXCEPTION 'QF_EXAM_INTERNAL: an internal exam takes QA fixture questions only';", 'NULL;');
+    if (cut === body) throw new Error('L-8: the internal refusal line was not found');
+    await c.query(cut);
+    const e = await withFkOff(imp(batch(ex['qa-syllabus-test'], topic.id, 'l8')));
+    check('L-8 negative control: without the internal refusal the QA exam + a real topic is accepted (L-3 would fail)', !e, e || '');
+  });
+  await scenario(async () => {
+    const stem = `EQL local gate L-9 shared stem ${Date.now()} for the global duplicate check`;
+    const e1 = await withFkOff(imp(fixedStem(ex['ssc-cgl'], topic.id, 'l9a', stem)));
+    const e2 = await withFkOff(imp(fixedStem(ex['ssc-gd-constable'], topic.id, 'l9b', stem)));
+    const [cgl] = await q(`select title from public.exams where id = $1`, [ex['ssc-cgl']]);
+    check('L-9 the duplicate check stays global: the same stem in another exam is refused and names the exam that has it',
+      !e1 && /QF_DUPLICATE/.test(e2 || '') && (e2 || '').includes(`already in exam: ${cgl.title}`), JSON.stringify({ e1, e2 }));
   });
 
   await c.end();
