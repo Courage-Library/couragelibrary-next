@@ -68,7 +68,7 @@ async function loadCourseDataUncached(examSlug: string): Promise<CourseData | nu
     docIds.length
       ? admin.from("document_versions").select("document_id, blocks, lesson_meta").in("document_id", docIds).eq("language", "en").eq("is_current", true).eq("is_published", true).eq("review_status", "PUBLISHED").eq("content_format", "BLOCKS")
       : Promise.resolve({ data: [] as { document_id: string; blocks: unknown; lesson_meta: unknown }[] }),
-    isPracticeEnabled() && topicIds.length ? servableTopicCounts(admin, topicIds).catch(() => new Map<string, number>()) : Promise.resolve(new Map<string, number>()),
+    isPracticeEnabled() && topicIds.length ? servableTopicCounts(admin, topicIds, exam.id).catch(() => new Map<string, number>()) : Promise.resolve(new Map<string, number>()),
     loadTopicCanon().catch(() => EMPTY_TOPIC_CANON),
   ]);
   const paths = must(pathsRes, "course lesson paths");

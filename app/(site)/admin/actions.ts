@@ -854,8 +854,13 @@ export async function createQuestionHierarchyAction(
   if (!topicId) {
     return { error: "Topic is required." };
   }
+  // EXAM-QUESTION-LINK-1 (decision #91): every question belongs to exactly one exam — refused without it
+  const examId = ((formData.get("examId") as string) || "").trim();
+  if (!examId) {
+    return { error: "Choose the exam this question is written for." };
+  }
 
-  const res = await AdminQuestionFactoryService.createManualDraft({ topicId }, questionFormToItem(formData));
+  const res = await AdminQuestionFactoryService.createManualDraft({ topicId, examId }, questionFormToItem(formData));
   if (!res.success) {
     return sanitizeActionResult("createQuestionHierarchyAction", await ({ error: res.error || "Question failed the Question Factory gates." }));
   }

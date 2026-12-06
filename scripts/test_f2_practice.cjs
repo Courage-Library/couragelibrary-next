@@ -250,7 +250,9 @@ const ROW = (qid, vid, lang = 'en', extra = {}) => ({
         { id: 't-geo', name: 'Geometry', parent_id: 'sub-q', display_order: 2 },
         { id: 't-ser', name: 'Series', parent_id: 'sub-r', display_order: 1 },
       ],
-      questions: () => [{ id: 'q1', canonical_topic_id: 't-alg' }, { id: 'q2', canonical_topic_id: 't-alg' }, { id: 'q3', canonical_topic_id: 't-ser' }],
+      // EXAM-QUESTION-LINK-1: a question of ANOTHER exam (q9, on Geometry) never counts for this exam
+      questions: (f) => [{ id: 'q1', canonical_topic_id: 't-alg', exam_id: 'exam' }, { id: 'q2', canonical_topic_id: 't-alg', exam_id: 'exam' }, { id: 'q3', canonical_topic_id: 't-ser', exam_id: 'exam' }, { id: 'q9', canonical_topic_id: 't-geo', exam_id: 'other-exam' }]
+        .filter((q) => !f.in.exam_id || f.in.exam_id.includes(q.exam_id)),
     });
     content = sb;
     const sections = await S.examSections(sb, 'exam');
@@ -268,7 +270,7 @@ const ROW = (qid, vid, lang = 'en', extra = {}) => ({
     reservedFails = false;
     reserved = [];
     const pageSrc = code(read('lib/practice/server.ts'));
-    assert(/\.eq\("status", "published"\)\s*\.eq\("question_versions\.is_current", true\)\s*\.eq\("question_versions\.lifecycle_status", "PUBLISHED"\)/.test(pageSrc), 'servable = published question + current published version');
+    assert(/\.eq\("status", "published"\)\s*\.in\("exam_id", examIds\)\s*\.eq\("question_versions\.is_current", true\)\s*\.eq\("question_versions\.lifecycle_status", "PUBLISHED"\)/.test(pageSrc), 'servable = published question of THIS exam + current published version');
     return 'Geometry (0) hidden';
   });
 

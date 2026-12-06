@@ -449,12 +449,19 @@ export class AdaptiveRemediationService {
       }
     });
 
+    // EXAM-QUESTION-LINK-1 (decision #91): remediation stays inside the exam of the question the student got wrong —
+    // the topic pool AND the fallback pool (before: any published question). No exam → no new question.
+    const { data: vaultQuestion } = vaultRow.question_id
+      ? await sb.from("questions").select("exam_id").eq("id", vaultRow.question_id).maybeSingle()
+      : { data: null };
+    const remediationExamId: string | null = vaultQuestion?.exam_id ?? null;
+
     // 4. Fetch candidate pool using deterministic retrieval hierarchy:
     // Hierarchy: 1. Exact canonical topic -> 2. Broad pool fallback (if pool < requested items)
     const maxPoolLimit = 50;
     let rawQuestions: any[] = [];
 
-    if (vaultRow.topic_id) {
+    if (vaultRow.topic_id && remediationExamId) {
       const { data: topicQuestions } = await sb
         .from("questions")
         .select(`
@@ -473,6 +480,7 @@ export class AdaptiveRemediationService {
         // QF-1: only the current PUBLISHED version of a published question.
         .eq("question_versions.lifecycle_status", "PUBLISHED")
         .eq("status", "published")
+        .eq("exam_id", remediationExamId)
         .eq("canonical_topic_id", vaultRow.topic_id)
         .limit(maxPoolLimit);
 
@@ -483,7 +491,7 @@ export class AdaptiveRemediationService {
 
     // Fallback if topic query yields insufficient items
     const requiredItems = Math.max(1, Math.min(10, config.maxQuestions || 4));
-    if (rawQuestions.length < requiredItems) {
+    if (remediationExamId && rawQuestions.length < requiredItems) {
       const existingIds = new Set(rawQuestions.map((q: any) => q.id));
       const remainingLimit = maxPoolLimit - rawQuestions.length;
 
@@ -504,6 +512,7 @@ export class AdaptiveRemediationService {
         .eq("question_versions.is_current", true)
         .eq("question_versions.lifecycle_status", "PUBLISHED")
         .eq("status", "published")
+        .eq("exam_id", remediationExamId) // EXAM-QUESTION-LINK-1: the fallback stays in the same exam
         .limit(remainingLimit);
 
       if (fallbackQuestions && Array.isArray(fallbackQuestions)) {

@@ -253,8 +253,9 @@ export class QuestionValidationService {
       if (target.subtopicId != null && (typeof target.subtopicId !== 'string' || !UUID_REGEX.test(target.subtopicId))) {
         g1.errors.push('target.subtopicId must be a UUID when provided.');
       }
-      if (target.examId != null && (typeof target.examId !== 'string' || !UUID_REGEX.test(target.examId))) {
-        g1.errors.push('target.examId must be a UUID when provided.');
+      // EXAM-QUESTION-LINK-1 (decision #91): every question belongs to exactly one exam — target.examId is REQUIRED
+      if (typeof target.examId !== 'string' || !UUID_REGEX.test(target.examId)) {
+        g1.errors.push('target.examId is required (a UUID): every question belongs to exactly one exam.');
       }
     }
 

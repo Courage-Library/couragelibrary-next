@@ -194,13 +194,17 @@ export class QuestionFactoryImporterService {
     }
 
     const typedSpec = spec as QuestionAuthoringSpec;
+    // EXAM-QUESTION-LINK-1: no exam, no write (gate 1 refuses it already; the database refuses it again)
+    if (!typedSpec.target.examId) {
+      return { mode, status: 'REJECTED', report, errorCode: 'QF_EXAM_REQUIRED', errorMessage: 'Every question needs its exam; nothing was written.' };
+    }
     const batch = {
       origin,
       contract_version: typedSpec.contractVersion,
       context_hash: origin === 'AI_EXTERNAL' ? typedSpec.contextHash : typedSpec.contextHash || null,
       target_topic_id: typedSpec.target.topicId,
       target_subtopic_id: typedSpec.target.subtopicId ?? null,
-      target_exam_id: typedSpec.target.examId ?? null,
+      target_exam_id: typedSpec.target.examId,
       submitted_count: report.items.length,
       rejected_count: report.rejectedCount,
       gate_report: this.compactReport(report),

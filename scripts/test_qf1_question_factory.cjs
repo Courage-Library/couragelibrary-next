@@ -138,7 +138,7 @@ function item(overrides = {}) {
   };
 }
 function spec(items, overrides = {}) {
-  return { specVersion: '1.0.0', contractVersion: 'CL-QUESTION-AUTHOR-v1.0', contextHash: HASH, target: { topicId: TOPIC }, items, ...overrides };
+  return { specVersion: '1.0.0', contractVersion: 'CL-QUESTION-AUTHOR-v1.0', contextHash: HASH, target: { topicId: TOPIC, examId: EXAM }, items, ...overrides };
 }
 function lookups(overrides = {}) {
   const calls = { exact: 0, stems: 0 };
@@ -238,9 +238,11 @@ const OPTS = { origin: 'AI_EXTERNAL', requireContextHash: true, cognitiveTrapCod
       if (table === 'topics') return { data: { id: TOPIC, name: 'T', slug: 't', description: '', is_active: true, subject_id: 's', subjects: { id: 's', name: 'S' } }, error: null };
       if (table === 'question_versions') return { data: [{ id: 'v1', question_text: 'published stem', created_at: '2026-01-01' }], error: null };
       if (table === 'mistake_cognitive_types') return { data: [{ id: 'CALCULATION_SLIP' }, { id: 'UNCLASSIFIED' }], error: null };
+      if (table === 'exams') return { data: { id: EXAM, slug: 'ssc-cgl', title: 'SSC CGL', is_active: true, exam_categories: { is_internal: false } }, error: null };
+      if (table === 'exam_syllabus_versions') return { data: [], error: null };
       return { data: null, error: null };
     });
-    const rawData = await QuestionContextBuilder.fetchRawData(sb, { topicId: TOPIC, subtopicId: null, examId: null });
+    const rawData = await QuestionContextBuilder.fetchRawData(sb, { topicId: TOPIC, subtopicId: null, examId: EXAM });
     const qv = sb.log.queries.find((q) => q.table === 'question_versions');
     assert(filterVal(qv.ops, 'eq', 'lifecycle_status') === 'PUBLISHED', 'lifecycle filter missing');
     assert(filterVal(qv.ops, 'eq', 'is_current') === true, 'is_current filter missing');
@@ -331,7 +333,7 @@ const OPTS = { origin: 'AI_EXTERNAL', requireContextHash: true, cognitiveTrapCod
     const sb = createMockSupabase(({ table }) => (table === 'topics' ? { data: null, error: null } : { data: null, error: null }));
     const resolver = new QuestionTaxonomyResolver(sb);
     const lk = lookups({ resolveTarget: (t) => resolver.resolveTarget(t) });
-    const r = await validate(spec([item()], { target: { topicId: OTHER_TOPIC } }), lk);
+    const r = await validate(spec([item()], { target: { topicId: OTHER_TOPIC, examId: EXAM } }), lk);
     assert(!r.passed && !r.batchGates.GATE_3_TAXONOMY.passed, r.errors.join(' '));
     assert(sb.log.writes.length === 0, 'resolver wrote to DB');
   });
@@ -342,19 +344,33 @@ const OPTS = { origin: 'AI_EXTERNAL', requireContextHash: true, cognitiveTrapCod
       return { data: null, error: null };
     });
     const resolver = new QuestionTaxonomyResolver(sb);
-    const r = await validate(spec([item()], { target: { topicId: TOPIC, subtopicId: FOREIGN_SUBTOPIC } }), lookups({ resolveTarget: (t) => resolver.resolveTarget(t) }));
+    const r = await validate(spec([item()], { target: { topicId: TOPIC, subtopicId: FOREIGN_SUBTOPIC, examId: EXAM } }), lookups({ resolveTarget: (t) => resolver.resolveTarget(t) }));
     assert(!r.passed && r.errors.join(' ').includes('does not belong'), r.errors.join(' '));
     assert(sb.log.writes.length === 0);
   });
-  await test('G3 reject: inactive exam', async () => {
-    const sb = createMockSupabase(({ table }) => {
-      if (table === 'topics') return { data: { id: TOPIC, name: 'T', slug: 't', is_active: true, subject_id: 's', subjects: { name: 'S' } }, error: null };
-      if (table === 'exams') return { data: { id: INACTIVE_EXAM, slug: 'old', title: 'Old', is_active: false }, error: null };
-      return { data: null, error: null };
-    });
+  const examSb = (exam) => createMockSupabase(({ table }) => {
+    if (table === 'topics') return { data: { id: TOPIC, name: 'T', slug: 't', is_active: true, subject_id: 's', subjects: { name: 'S' } }, error: null };
+    if (table === 'exams') return { data: exam, error: null };
+    return { data: null, error: null };
+  });
+  await test('G3 EXAM-QUESTION-LINK-1: a DRAFT (inactive) target exam is accepted (a bank is built before go-live)', async () => {
+    const resolver = new QuestionTaxonomyResolver(examSb({ id: INACTIVE_EXAM, slug: 'gd', title: 'GD', is_active: false, exam_categories: { is_internal: false } }));
+    const res = await resolver.resolveTarget({ topicId: TOPIC, examId: INACTIVE_EXAM });
+    assert(res.ok && res.exam && res.exam.id === INACTIVE_EXAM, res.errors.join(' '));
+  });
+  await test('G3 EXAM-QUESTION-LINK-1 reject: an INTERNAL (QA) exam never takes real questions', async () => {
+    const sb = examSb({ id: INACTIVE_EXAM, slug: 'qa', title: 'QA', is_active: true, exam_categories: { is_internal: true } });
     const resolver = new QuestionTaxonomyResolver(sb);
     const r = await validate(spec([item()], { target: { topicId: TOPIC, examId: INACTIVE_EXAM } }), lookups({ resolveTarget: (t) => resolver.resolveTarget(t) }));
-    assert(!r.passed && r.errors.join(' ').toLowerCase().includes('inactive'), r.errors.join(' '));
+    assert(!r.passed && r.errors.join(' ').includes('internal exam'), r.errors.join(' '));
+    assert(sb.log.writes.length === 0);
+  });
+  await test('G1/G3 EXAM-QUESTION-LINK-1 reject: no exam → refused (validation G1 and the resolver)', async () => {
+    const r = await validate(spec([item()], { target: { topicId: TOPIC } }), lookups());
+    assert(!r.passed && r.errors.join(' ').includes('target.examId is required'), r.errors.join(' '));
+    const resolver = new QuestionTaxonomyResolver(examSb(null));
+    const res = await resolver.resolveTarget({ topicId: TOPIC });
+    assert(!res.ok && res.errors.join(' ').includes('Every question needs its exam'), res.errors.join(' '));
   });
   await test('G3 reject: stale contextHash (STALE_CONTEXT)', async () => {
     const r = await validate(spec([item()]), lookups({ rebuildContextHash: async () => 'b'.repeat(64) }));
@@ -410,10 +426,13 @@ const OPTS = { origin: 'AI_EXTERNAL', requireContextHash: true, cognitiveTrapCod
     const r = await validate(spec([item({ sourceType: 'PYQ', pyq: { examSlug: 'ssc-gd', year: 2025, reference: 'SSC GD 2025' } })]), lookups({ resolveExamSlug: (s) => resolver.resolveExamSlug(s) }));
     assert(r.items[0].gates.GATE_4_PROVENANCE.passed && r.items[0].gates.GATE_4_PROVENANCE.details.pyqExamId === GD, JSON.stringify(r.items[0].gates.GATE_4_PROVENANCE.errors));
   });
-  await test('G4 target exam is still ACTIVE-only (mapping / visibility rule unchanged)', async () => {
+  await test('G4 target exam: REQUIRED, active or draft, never internal (EXAM-QUESTION-LINK-1)', async () => {
     const src = fs.readFileSync(path.join(ROOT, 'services/question-factory/question-taxonomy-resolver.ts'), 'utf8');
-    const fn = src.slice(src.indexOf('async getActiveExamById('), src.indexOf('async getActiveExamById(') + 600);
-    assert(/is_active/.test(fn) && /exam = await this\.getActiveExamById\(target\.examId\)/.test(src), 'resolveTarget keeps the active-exam check');
+    const i = src.indexOf('async getTargetExamById(');
+    const fn = src.slice(i, i + 600);
+    assert(i > 0 && /isInternalExamRow\(data\)/.test(fn) && !/\.eq\('is_active'/.test(fn), 'getTargetExamById refuses internal exams and allows drafts');
+    assert(/exam = await this\.getTargetExamById\(target\.examId\)/.test(src) && /if \(!target\.examId\)/.test(src), 'resolveTarget requires the exam');
+    assert(!/getActiveExamById/.test(src), 'the old active-only lookup is gone');
   });
   console.log('[Gate 5]');
   const words = (n, last) => Array.from({ length: n - 1 }, (_, i) => `word${i}`).concat([last]).join(' ');
@@ -646,7 +665,7 @@ const OPTS = { origin: 'AI_EXTERNAL', requireContextHash: true, cognitiveTrapCod
     createMockSupabase(({ table, rpc, ops }) => {
       if (table === 'subjects') return { data: [{ id: 'subj-1', name: 'Quant', slug: 'quant' }], error: null };
       if (table === 'topics') return { data: [{ id: TOPIC, name: 'Speed', slug: 'speed', subject_id: 'subj-1' }], error: null };
-      if (table === 'exams') return { data: [], error: null };
+      if (table === 'exams') return { data: [{ id: EXAM, title: 'SSC CGL', slug: 'ssc-cgl', is_active: true, exam_categories: { is_internal: false } }], error: null };
       if (table === 'mistake_cognitive_types') return { data: [], error: null };
       if (rpc === 'fn_import_question_drafts') {
         const items = rpc ? null : null;
@@ -661,6 +680,7 @@ const OPTS = { origin: 'AI_EXTERNAL', requireContextHash: true, cognitiveTrapCod
     explanation: item().explanationMd,
     section_name: 'Quant',
     topic: 'Speed',
+    exam: 'ssc-cgl',
     ...o,
   });
   await test('CSV-1 unknown topic row rejected with explicit message; no taxonomy writes', async () => {
@@ -688,6 +708,13 @@ const OPTS = { origin: 'AI_EXTERNAL', requireContextHash: true, cognitiveTrapCod
   await test('CSV-4 image columns / short explanation rejected by gates', async () => {
     const res = await QuestionCsvImporterService.run({ rows: [csvRow({ question_image: 'https://x/y.png' }), csvRow({ explanation: 'short' })], mode: 'dry-run', actorId: 'x', supabase: csvSb(), lookups: lookups() });
     assert(res.rejected === 2, JSON.stringify(res.rows.map((r) => r.errors)));
+  });
+  await test('CSV-6 EXAM-QUESTION-LINK-1 reject: a row without its exam is refused (every row)', async () => {
+    const sb = csvSb();
+    const res = await QuestionCsvImporterService.run({ rows: [csvRow(), csvRow({ exam: '' })], mode: 'commit', actorId: authState.userId, supabase: sb, lookups: lookups() });
+    assert(res.rows[1].errors.join(' ').includes('Every question needs its exam'), JSON.stringify(res.rows.map((r) => r.errors)));
+    const call = sb.log.rpcs.find((r) => r.name === 'fn_import_question_drafts');
+    assert(call && call.args.p_batch.target_exam_id === EXAM, 'the accepted row carries its exam');
   });
   await test('CSV-5 dry-run writes nothing', async () => {
     const sb = csvSb();

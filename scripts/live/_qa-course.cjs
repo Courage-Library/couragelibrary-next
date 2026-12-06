@@ -50,8 +50,14 @@ async function publishQaSyllabus(q, examId, topicIds, tag = 'qa-fixture', { tier
 
 const REVIEW_CHECKLIST = JSON.stringify({ correct_key_verified: true, explanation_correct: true, no_ambiguity: true, topic_correct: true, difficulty_sensible: true, provenance_verified: true });
 async function publishQaQuestion(q, topicId, actorId, tag) {
+  // EXAM-QUESTION-LINK-1 (158): every question belongs to ONE exam — a QA fixture question belongs to the internal QA exam
+  // (allowed for QA_FIXTURE topics only). Before 158 is applied the old import takes no exam (schema-aware, both work).
+  const [{ has }] = await q(`select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'questions' and column_name = 'exam_id') has`);
+  const qaExam = has ? (await q(`select id from public.exams where slug = 'qa-syllabus-test'`))[0] : null;
+  if (has && !qaExam) throw new Error('publishQaQuestion: the QA exam (qa-syllabus-test) is missing');
   const [{ r }] = await q(`select public.fn_import_question_drafts($1::jsonb, $2::uuid) r`, [JSON.stringify({
     origin: 'AI_EXTERNAL', contract_version: 'CL-QUESTION-AUTHOR-v1.0', context_hash: 'f'.repeat(64), target_topic_id: topicId,
+    ...(qaExam ? { target_exam_id: qaExam.id } : {}),
     items: [{ client_ref: 'qa1', stem: `${tag} QA fixture question stem for the live gate`, difficulty: 'medium', language: 'en',
       options: [{ key: 'A', text: 'alpha' }, { key: 'B', text: 'beta' }, { key: 'C', text: 'gamma' }, { key: 'D', text: 'delta' }],
       correct_key: 'B', explanation_md: 'Option B is correct by the fixture rule; option A is the trap.', source_type: 'ORIGINAL',

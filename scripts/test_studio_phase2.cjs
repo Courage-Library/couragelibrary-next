@@ -271,7 +271,9 @@ test('SP-10 content health: explicit links only (mapping / past-paper source / m
   assert(JSON.stringify(g.subjects.map((x) => x.id)) === '["s1","s2"]', 'only subjects that have linked questions');
   assert(g.lowestExamId === 'gd' || g.lowestExamId === 'mts', `lowest ${g.lowestExamId}`);
   const t = code(read('lib/admin/today.ts'));
-  assert(/from\("exam_question_mappings"\)/.test(t) && /from\("question_sources"\)/.test(t) && /from\("mock_questions"\)\.select\("question_versions!inner\(question_id\), mock_tests!inner\(mock_templates!inner\(exam_id\)\)"\)/.test(t), 'the three explicit links are read');
+  // EXAM-QUESTION-LINK-1: the ONE explicit link is the question's own exam (questions.exam_id); the old three-way link
+  // (mapping / past-paper source / mock membership) is gone, and exam_question_mappings is no longer read
+  assert(/exam_id/.test(t) && !/from\("exam_question_mappings"\)/.test(t) && !/from\("question_sources"\)/.test(t) && !/from\("mock_questions"\)/.test(t), 'content health reads questions.exam_id only');
   const p = code(read('app/(site)/admin/page.tsx'));
   assert(/\{!e\.live && <span[^>]*>not live<\/span>\}/.test(p) && /\{c\.inReview > 0 && <span[^>]*>\+\{c\.inReview\} in review<\/span>\}/.test(p) && /cellClass\(c\.published, max\)/.test(p) && /\{e\.sharedTopics\} more share its topics/.test(p), 'not-live label; published count; "+N in review"; shared-topics hint');
 });

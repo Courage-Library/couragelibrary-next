@@ -53,6 +53,20 @@ function lookupError(what: string, err: { message?: string } | null | undefined)
   return new Error(`${what} lookup failed: ${err?.message || 'unknown error'}`);
 }
 
+/** an exams row with its category's internal flag (EXAM-QUESTION-LINK-1) */
+interface ExamRowWithCategory {
+  id: string;
+  title: string;
+  slug: string;
+  is_active: boolean | null;
+  exam_categories?: { is_internal?: boolean | null } | Array<{ is_internal?: boolean | null }> | null;
+}
+/** an internal (QA) exam never takes real questions */
+export function isInternalExamRow(e: ExamRowWithCategory): boolean {
+  const cat = Array.isArray(e.exam_categories) ? e.exam_categories[0] : e.exam_categories;
+  return cat?.is_internal === true;
+}
+
 export class QuestionTaxonomyResolver {
   constructor(private readonly supabase: SupabaseLike) {}
 
@@ -79,10 +93,14 @@ export class QuestionTaxonomyResolver {
       }
     }
 
+    // EXAM-QUESTION-LINK-1 (decision #91): every question belongs to exactly ONE exam — the target exam is REQUIRED
+    // (active or draft; never an internal / QA exam). fn_import_question_drafts re-checks it inside the transaction.
     let exam: ResolvedExam | null = null;
-    if (target.examId) {
-      exam = await this.getActiveExamById(target.examId);
-      if (!exam) errors.push(`Exam "${target.examId}" was not found or is inactive.`);
+    if (!target.examId) {
+      errors.push('Every question needs its exam: choose the exam this question is written for.');
+    } else {
+      exam = await this.getTargetExamById(target.examId);
+      if (!exam) errors.push(`Exam "${target.examId}" was not found (or is an internal exam).`);
     }
 
     return { ok: errors.length === 0, errors, topic, subtopic, exam };
@@ -108,15 +126,26 @@ export class QuestionTaxonomyResolver {
     };
   }
 
-  async getActiveExamById(examId: string): Promise<ResolvedExam | null> {
+  /** EXAM-QUESTION-LINK-1: the exam a question is written for — active OR draft; an internal (QA) exam is refused. */
+  async getTargetExamById(examId: string): Promise<ResolvedExam | null> {
     const { data, error } = await this.supabase
       .from('exams')
-      .select('id, slug, title, is_active')
+      .select('id, slug, title, is_active, exam_categories!exams_category_id_fkey(is_internal)')
       .eq('id', examId)
       .maybeSingle();
     if (error) throw lookupError('Exam', error);
-    if (!data || data.is_active === false) return null;
+    if (!data || isInternalExamRow(data)) return null;
     return { id: data.id, slug: data.slug, title: data.title };
+  }
+
+  /** EXAM-QUESTION-LINK-1: every exam a question may be written for (active and draft; internal exams left out). */
+  async listTargetExams(): Promise<Array<{ id: string; title: string; slug: string; isActive: boolean }>> {
+    const { data, error } = await this.supabase
+      .from('exams')
+      .select('id, title, slug, is_active, exam_categories!exams_category_id_fkey(is_internal)')
+      .order('title');
+    if (error) throw lookupError('Exam', error);
+    return (data || []).filter((e: ExamRowWithCategory) => !isInternalExamRow(e)).map((e: ExamRowWithCategory) => ({ id: e.id, title: e.title, slug: e.slug, isActive: e.is_active !== false }));
   }
 
   /** Resolves an exam slug (case-insensitive) to an active exam id, or null. */
@@ -124,7 +153,7 @@ export class QuestionTaxonomyResolver {
    * Gate 4 (past-paper provenance) only: the exam a PYQ came from must EXIST — active or not (architect ruling B,
    * 2026-10-27), exactly like fn_import_question_drafts, which checks the exam row and the year. Visibility is a separate
    * rule: an inactive exam stays hidden from students, and the importer maps no exam (target exams still go through
-   * resolveTarget / getActiveExamById, which requires an ACTIVE exam).
+   * resolveTarget / getTargetExamById: active OR draft, never internal — EXAM-QUESTION-LINK-1).
    */
   async resolveExamSlug(slug: string): Promise<string | null> {
     const normalized = String(slug || '').trim().toLowerCase();
@@ -207,21 +236,14 @@ export class QuestionTaxonomyResolver {
       subtopicId = match.id;
     }
 
-    let examId: string | null = null;
+    // EXAM-QUESTION-LINK-1: every row names its exam (active or draft; never an internal / QA exam) — no exam, no import.
     const examRef = String(refs.exam || '').trim();
-    if (examRef) {
-      const { data, error } = await this.supabase.from('exams').select('id, slug, title, is_active').eq('is_active', true);
-      if (error) throw lookupError('Exam', error);
-      const lower = examRef.toLowerCase();
-      const match = (data || []).find(
-        (e: { id: string; slug: string; title: string }) =>
-          e.id === examRef || e.slug.toLowerCase() === lower || e.title.toLowerCase() === lower
-      );
-      if (!match) {
-        return { target: null, error: `Exam '${examRef}' not found — create it via Exam Onboarding first.` };
-      }
-      examId = match.id;
-    }
+    if (!examRef) return { target: null, error: 'Every question needs its exam: fill the exam column (id, slug or title).' };
+    const exams = await this.listTargetExams();
+    const lower = examRef.toLowerCase();
+    const match = exams.find((e) => e.id === examRef || e.slug.toLowerCase() === lower || e.title.toLowerCase() === lower);
+    if (!match) return { target: null, error: `Exam '${examRef}' not found — create it via Exam Onboarding first.` };
+    const examId: string = match.id;
 
     return { target: { topicId, subtopicId, examId }, error: null };
   }
@@ -248,16 +270,17 @@ export class QuestionTaxonomyResolver {
       this.supabase.from('subjects').select('id, name').eq('is_active', true).order('name'),
       this.supabase.from('topics').select('id, name, subject_id').eq('is_active', true).order('name'),
       this.supabase.from('subtopics').select('id, name, topic_id').eq('is_active', true).order('name'),
-      this.supabase.from('exams').select('id, title, slug').eq('is_active', true).order('title'),
+      this.listTargetExams(), // EXAM-QUESTION-LINK-1: draft exams too (a bank is built before go-live); no internal exam
     ]);
-    for (const [label, res] of [['Subject', s], ['Topic', t], ['Subtopic', st], ['Exam', e]] as const) {
+    for (const [label, res] of [['Subject', s], ['Topic', t], ['Subtopic', st]] as const) {
       if (res.error) throw lookupError(label, res.error);
     }
     return {
       subjects: (s.data || []).map((r: { id: string; name: string }) => ({ id: r.id, name: r.name })),
       topics: (t.data || []).map((r: { id: string; name: string; subject_id: string }) => ({ id: r.id, name: r.name, subjectId: r.subject_id })),
       subtopics: (st.data || []).map((r: { id: string; name: string; topic_id: string }) => ({ id: r.id, name: r.name, topicId: r.topic_id })),
-      exams: (e.data || []).map((r: { id: string; title: string; slug: string }) => ({ id: r.id, title: r.title, slug: r.slug })),
+      // a draft exam is shown as "<title> (Draft)" so the author sees it is not live yet
+      exams: e.map((r) => ({ id: r.id, title: r.isActive ? r.title : `${r.title} (Draft)`, slug: r.slug })),
     };
   }
 }

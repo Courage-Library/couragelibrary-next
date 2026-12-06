@@ -152,9 +152,12 @@ async function leftovers(c, actor, since) {
     const t = await c.query(`SELECT id FROM public.topics WHERE is_active ORDER BY id LIMIT 1`);
     // GATE-SCOPE-SWEEP: the QA admin, never "the first account" (a real person's account)
     const u = await c.query(`SELECT id FROM auth.users WHERE email = 'qa-admin@courage-library.test'`);
-    const e = await c.query(`SELECT id FROM public.exams WHERE is_active ORDER BY id LIMIT 1`);
-    assert(t.rows[0] && u.rows[0], 'need at least one active topic and one auth user');
-    return { topicId: t.rows[0].id, actor: u.rows[0].id, examId: e.rows[0] ? e.rows[0].id : null };
+    // EXAM-QUESTION-LINK-1 (158): every probe question belongs to ONE exam — an active, non-internal exam (works before
+    // and after 158: the old import accepts an active exam, the new one requires an exam)
+    const e = await c.query(`SELECT e.id FROM public.exams e LEFT JOIN public.exam_categories ec ON ec.id = e.category_id WHERE e.is_active AND NOT coalesce(ec.is_internal, false) ORDER BY e.id LIMIT 1`);
+    const col = await c.query(`SELECT exists (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'questions' AND column_name = 'exam_id') has`);
+    assert(t.rows[0] && u.rows[0] && e.rows[0], 'need an active topic, the QA admin and an active exam');
+    return { topicId: t.rows[0].id, actor: u.rows[0].id, examId: e.rows[0].id, examColumn: col.rows[0].has };
   };
   const tag = `QF1DBTEST-${Date.now()}`;
   const mkItem = (n, stem) => ({
@@ -170,7 +173,7 @@ async function leftovers(c, actor, since) {
   });
   const importBatch = async (client, f, items, extra = {}) =>
     (await client.query(`SELECT public.fn_import_question_drafts($1::jsonb, $2::uuid) AS r`, [
-      JSON.stringify({ origin: 'AI_EXTERNAL', contract_version: 'CL-QUESTION-AUTHOR-v1.0', context_hash: 'f'.repeat(64), target_topic_id: f.topicId, items, ...extra }),
+      JSON.stringify({ origin: 'AI_EXTERNAL', contract_version: 'CL-QUESTION-AUTHOR-v1.0', context_hash: 'f'.repeat(64), target_topic_id: f.topicId, target_exam_id: f.examId, items, ...extra }),
       f.actor,
     ])).rows[0].r;
   const reviewAndPublish = async (f, versionId) => {
@@ -221,7 +224,7 @@ async function leftovers(c, actor, since) {
       await importBatch(c, f, items);
       // GATE-SCOPE-SWEEP: this run's tagged versions only (other sessions may import while the suite runs)
       const n1 = (await c.query(`SELECT count(*)::int n FROM public.question_versions WHERE question_text LIKE $1`, [`${tag}%`])).rows[0].n;
-      await expectError(`SELECT public.fn_import_question_drafts($1::jsonb, $2::uuid)`, [JSON.stringify({ origin: 'AI_EXTERNAL', target_topic_id: f.topicId, items }), f.actor], 'QF_DUPLICATE');
+      await expectError(`SELECT public.fn_import_question_drafts($1::jsonb, $2::uuid)`, [JSON.stringify({ origin: 'AI_EXTERNAL', target_topic_id: f.topicId, target_exam_id: f.examId, items }), f.actor], 'QF_DUPLICATE');
       const n2 = (await c.query(`SELECT count(*)::int n FROM public.question_versions WHERE question_text LIKE $1`, [`${tag}%`])).rows[0].n;
       assert(n1 === n2, `${n1} → ${n2}`);
     }));
@@ -231,7 +234,7 @@ async function leftovers(c, actor, since) {
     c2.on('error', onConnError('second client (IMP-3)'));
     await c2.connect();
     const stem = `${tag} concurrency probe identical stem`;
-    const payload = JSON.stringify({ origin: 'AI_EXTERNAL', target_topic_id: f.topicId, items: [mkItem(90, stem)] });
+    const payload = JSON.stringify({ origin: 'AI_EXTERNAL', target_topic_id: f.topicId, target_exam_id: f.examId, items: [mkItem(90, stem)] });
     let created = null;
     try {
       await safeBegin(c);
@@ -365,10 +368,15 @@ async function leftovers(c, actor, since) {
   await test('RLS-SQL anon: no versions/options at all (146), no answers, no authoring, no draft mappings; published mappings readable', () =>
     rolledBack(async () => {
       const f = await fixture();
-      assert(f.examId, 'need an active exam for mapping test');
-      const d = await importBatch(c, f, [mkItem(1)], { target_exam_id: f.examId });
+      const d = await importBatch(c, f, [mkItem(1)]);
       const v = d.items[0].version_id;
       const q = d.items[0].question_id;
+      // EXAM-QUESTION-LINK-1 (158): the exam is on the question row; exam_question_mappings is no longer written
+      const mapsAfterPublish = f.examColumn ? 0 : 1;
+      if (f.examColumn) {
+        const own = (await c.query(`SELECT exam_id FROM public.questions WHERE id = $1`, [q])).rows[0];
+        assert(own && own.exam_id === f.examId, 'the imported question does not carry its exam (158)');
+      }
       for (const role of ['anon', 'authenticated']) {
         // PAY-1 B2b (146, owner GO 2026-11-15, D2): clients read NO version / option directly (draft or published) —
         // content reaches them only through the server
@@ -392,7 +400,7 @@ async function leftovers(c, actor, since) {
       // PAY-1 B2b (146): published content is not directly readable either (served by the server only)
       assert(await denied('anon', `SELECT count(*)::int n FROM public.question_versions WHERE id = $1`, [v]), 'anon reads a PUBLISHED version directly');
       assert(await denied('anon', `SELECT count(*)::int n FROM public.question_options WHERE question_version_id = $1`, [v]), 'anon reads PUBLISHED options directly');
-      assert((await asRole('anon', `SELECT count(*)::int n FROM public.exam_question_mappings WHERE question_id = $1`, [q])).rows[0].n === 1, 'anon cannot read published mapping');
+      assert((await asRole('anon', `SELECT count(*)::int n FROM public.exam_question_mappings WHERE question_id = $1`, [q])).rows[0].n === mapsAfterPublish, `published mapping rows visible to anon ≠ ${mapsAfterPublish}`);
       assert(await unreadable('anon', `SELECT count(*)::int n FROM public.question_answers WHERE question_version_id = $1`, [v]), 'anon reads answer of published');
     }));
   await test('A1-DB question_versions exposes no authoring/review columns', async () => {

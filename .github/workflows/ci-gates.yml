@@ -250,6 +250,7 @@ jobs:
           q CLEANUP-RETRY node scripts/test_cleanup_retry.cjs || fail=1
           q PATTERN-INACTIVE-LIST node scripts/test_pattern_inactive_list.cjs || fail=1
           q MOCK-SECTION-PATTERN node scripts/test_mock_section_pattern.cjs || fail=1
+          q EXAM-QUESTION-LINK node scripts/test_exam_question_link.cjs || fail=1
           q EXAM-LOGO-1 node scripts/test_exam_logo1.cjs || fail=1
           q EXPO-2 node scripts/test_expo2.cjs || fail=1
           q FEEDBACK-1 node scripts/test_feedback1.cjs || fail=1

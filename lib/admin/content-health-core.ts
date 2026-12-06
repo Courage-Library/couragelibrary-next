@@ -2,9 +2,8 @@
  * Courage Studio Today — CONTENT HEALTH aggregation (architect rulings 2026-10-27). Pure (offline-testable).
  *   rows    every exam with ≥ 1 question in ANY state (active or not; inactive = "not live")
  *   cells   per exam × subject: PUBLISHED questions + how many are in review ("+N in review")
- *   a question COUNTS for an exam ONLY through an explicit link: it is mapped to the exam (exam_question_mappings), its
- *   past-paper source names the exam (question_sources), or it sits in one of the exam's mock tests (mock_questions →
- *   mock_tests → mock_templates.exam_id). Topic-in-syllabus overlap does NOT count; it is only a "shared topics" hint
+ *   a question COUNTS for exactly ONE exam: its own (questions.exam_id, EXAM-QUESTION-LINK-1 / decision #91 — before:
+ *   exam_question_mappings, the past-paper source title or mock membership). Topic-in-syllabus overlap does NOT count; it is only a "shared topics" hint
  *   (questions that share the exam's syllabus topics without being linked to it), never in the cells.
  */
 export interface HealthQuestion {
@@ -19,7 +18,7 @@ export interface HealthInput {
   subjectOfTopic: Map<string, string | null>;
   /** topic → exams whose PUBLISHED syllabus contains it (the hint only) */
   topicExams: Map<string, string[]>;
-  /** question → exams it is explicitly linked to (mapping, past-paper source, mock membership) */
+  /** question → its ONE exam (questions.exam_id; a one-element list) */
   explicitExams: Map<string, string[]>;
   exams: Array<{ id: string; title: string; isActive: boolean }>;
   subjects: Array<{ id: string; name: string }>;

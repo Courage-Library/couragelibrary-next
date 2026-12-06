@@ -135,7 +135,7 @@ export async function MasterLessonPageView({ segments, language, courseSlug = nu
   const [page, session, practiceCount, courseView] = await Promise.all([
     getMasterLessonPage(segments, language, pre),
     getSessionState(supabase),
-    pre.node.topicId && isPracticeEnabled() ? servableTopicCounts(supabase, [pre.node.topicId]).then((m) => m.get(pre.node.topicId as string) ?? 0, () => 0) : Promise.resolve(0),
+    pre.node.topicId && isPracticeEnabled() ? servableTopicCounts(supabase, [pre.node.topicId], "PUBLIC_EXAMS").then((m) => m.get(pre.node.topicId as string) ?? 0, () => 0) : Promise.resolve(0),
     pre.lesson ? ExamCourseService.getCourseForReader(courseSlug) : Promise.resolve(null),
   ]);
   if (!page) notFound();

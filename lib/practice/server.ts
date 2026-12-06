@@ -52,7 +52,7 @@ export async function examSections(supabase: AppSupabaseClient, examId: string):
     .eq("is_active", true)
     .in("parent_id", sectionIds)
     .order("display_order", { ascending: true });
-  const counts = await servableCounts(supabase, (topics ?? []).map((t) => t.id));
+  const counts = await servableCounts(supabase, (topics ?? []).map((t) => t.id), examId); // EXAM-QUESTION-LINK-1: this exam only
   return sectionIds
     .sort((a, b) => order.get(a)!.order - order.get(b)!.order)
     .map((id) => ({
@@ -75,17 +75,35 @@ async function reservedQuestionIds(): Promise<Set<string> | null> {
   return new Set((data ?? []).map(String));
 }
 
-/** topic id → servable question ids (never one reserved for a PRO mock). */
+/**
+ * EXAM-QUESTION-LINK-1 (decision #91): questions are exam-specific. Every practice read names its scope:
+ *   - an exam id → that exam's questions only (exam practice, diagnostic, a mock's result page, an exam course);
+ *   - "PUBLIC_EXAMS" → questions of ACTIVE exams only (a topic opened from an exam-agnostic lesson): a draft exam's bank
+ *     never reaches students. Fails CLOSED: an unreadable exam list delivers nothing.
+ */
+export type PracticeExamScope = string | "PUBLIC_EXAMS";
+
+async function scopeExamIds(scope: PracticeExamScope): Promise<string[] | null> {
+  if (scope !== "PUBLIC_EXAMS") return [scope];
+  const { data, error } = await createAdminServerSupabaseClient().from("exams").select("id").eq("is_active", true);
+  if (error) return null;
+  return (data ?? []).map((e) => e.id);
+}
+
+/** topic id → servable question ids of the scope's exam(s) (never one reserved for a PRO mock). */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the session client stays in the signature (callers unchanged)
-async function servableByTopic(supabase: AppSupabaseClient, topicIds: string[]): Promise<Map<string, string[]>> {
+async function servableByTopic(supabase: AppSupabaseClient, topicIds: string[], scope: PracticeExamScope): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
   if (topicIds.length === 0) return out;
   const reserved = await reservedQuestionIds();
   if (!reserved) return out;
+  const examIds = await scopeExamIds(scope);
+  if (!examIds || examIds.length === 0) return out;
   const { data } = await createAdminServerSupabaseClient()
     .from("questions")
     .select("id, canonical_topic_id, question_versions!inner(id)")
     .eq("status", "published")
+    .in("exam_id", examIds)
     .eq("question_versions.is_current", true)
     .eq("question_versions.lifecycle_status", "PUBLISHED")
     .in("canonical_topic_id", topicIds)
@@ -98,12 +116,12 @@ async function servableByTopic(supabase: AppSupabaseClient, topicIds: string[]):
 }
 
 /** F4: topic id → servable question count (the result page links "Practice <topic>" only when > 0). */
-export async function servableTopicCounts(supabase: AppSupabaseClient, topicIds: string[]): Promise<Map<string, number>> {
-  return servableCounts(supabase, topicIds);
+export async function servableTopicCounts(supabase: AppSupabaseClient, topicIds: string[], scope: PracticeExamScope): Promise<Map<string, number>> {
+  return servableCounts(supabase, topicIds, scope);
 }
 
-async function servableCounts(supabase: AppSupabaseClient, topicIds: string[]): Promise<Map<string, number>> {
-  const by = await servableByTopic(supabase, topicIds);
+async function servableCounts(supabase: AppSupabaseClient, topicIds: string[], scope: PracticeExamScope): Promise<Map<string, number>> {
+  const by = await servableByTopic(supabase, topicIds, scope);
   return new Map([...by.entries()].map(([k, v]) => [k, v.length]));
 }
 
@@ -123,8 +141,8 @@ async function lastAnswered(supabase: AppSupabaseClient, userId: string, questio
   return out;
 }
 
-export async function topicCandidates(supabase: AppSupabaseClient, userId: string, topicIds: string[]): Promise<Map<string, Candidate[]>> {
-  const by = await servableByTopic(supabase, topicIds);
+export async function topicCandidates(supabase: AppSupabaseClient, userId: string, topicIds: string[], scope: PracticeExamScope): Promise<Map<string, Candidate[]>> {
+  const by = await servableByTopic(supabase, topicIds, scope);
   const last = await lastAnswered(supabase, userId, [...by.values()].flat());
   return new Map([...by.entries()].map(([t, ids]) => [t, ids.map((id) => ({ questionId: id, lastAnsweredAt: last.get(id) ?? null }))]));
 }

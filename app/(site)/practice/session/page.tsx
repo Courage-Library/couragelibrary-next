@@ -68,7 +68,7 @@ export default async function PracticeSessionPage({ searchParams }: Props) {
     const sections = await examSections(supabase, exam.id);
     const topicIds = sections.flatMap((s) => s.topics.map((t) => t.id));
     sections.forEach((s) => s.topics.forEach((t) => (topicNames[t.id] = t.name)));
-    const cands = await topicCandidates(supabase, userId, topicIds);
+    const cands = await topicCandidates(supabase, userId, topicIds, exam.id); // EXAM-QUESTION-LINK-1: this exam only
     questionIds = pickDiagnostic(sections.map((s) => ({ sectionId: s.id, candidates: s.topics.flatMap((t) => cands.get(t.id) ?? []) })), DIAGNOSTIC_SIZE);
     againHref = `/practice/session?${new URLSearchParams({ exam: exam.slug, mode: "diagnostic" })}`;
   } else if (p.topic && ID_RX.test(p.topic)) {
@@ -77,7 +77,8 @@ export default async function PracticeSessionPage({ searchParams }: Props) {
     const n = parseSetSize(p.n);
     title = topic.name;
     topicNames[topic.id] = topic.name;
-    const cands = await topicCandidates(supabase, userId, [topic.id]);
+    // EXAM-QUESTION-LINK-1: the exam's own questions; from an exam-agnostic lesson, active exams' questions only
+    const cands = await topicCandidates(supabase, userId, [topic.id], exam ? exam.id : "PUBLIC_EXAMS");
     questionIds = pickSet(cands.get(topic.id) ?? [], n);
     againHref = `/practice/session?${new URLSearchParams({ topic: topic.id, ...(exam ? { exam: exam.slug } : {}), n: String(n) })}`;
     if (exam) {

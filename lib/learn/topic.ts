@@ -18,7 +18,8 @@ export const topicLearnHref = (topicId: string) => `/learn/topics/${topicId}`;
 /** F2 topic practice for this topic, or null when practice is off or the topic has no servable question. */
 export async function topicPracticeHref(supabase: AppSupabaseClient, topicId: string | null | undefined): Promise<string | null> {
   if (!topicId || !ID_RX.test(topicId) || !isPracticeEnabled()) return null;
-  const counts = await servableTopicCounts(supabase, [topicId]).catch(() => new Map<string, number>());
+  // EXAM-QUESTION-LINK-1: an exam-agnostic topic page → questions of active exams only (never a draft exam's bank)
+  const counts = await servableTopicCounts(supabase, [topicId], "PUBLIC_EXAMS").catch(() => new Map<string, number>());
   return (counts.get(topicId) ?? 0) > 0 ? `/practice/session?${new URLSearchParams({ topic: topicId, n: "10" })}` : null;
 }
 

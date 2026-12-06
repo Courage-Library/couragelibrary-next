@@ -10,7 +10,8 @@ export const revalidate = 0;
 export default async function AdminBulkImportPage() {
   await requireAdminPage({ allowStaff: true, path: "/admin/questions/import" });
   const [categories, sections] = await Promise.all([
-    AdminService.getAdminCategories(),
+    // EXAM-QUESTION-LINK-1 (decision #91): questions are exam-specific — a draft exam's bank (SSC GD) is imported before go-live
+    AdminService.getAdminCategories({ includeDrafts: true }),
     AdminService.getAdminSections(),
   ]);
 

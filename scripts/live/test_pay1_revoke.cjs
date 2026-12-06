@@ -172,7 +172,11 @@ let BASELINE = new Map();
         const sec = async (m) => (await one(`insert into public.mock_sections (id, mock_test_id, section_name, num_questions, subject_id) values (gen_random_uuid(), $1, 'S', 2, $2) returning id::text id`, [m, g.subj])).id;
         const s1 = await sec(mock); await sec(draft); const s3 = await sec(otherMock);
         const mq = async (m, s, order) => {
-          const qn = (await one(`insert into public.questions (id, canonical_topic_id, status) values (gen_random_uuid(), $1, 'published') returning id::text id`, [g.topic])).id;
+          // EXAM-QUESTION-LINK-1 (158/159): a synthetic exam id (FK checks are off for this fixture) once questions.exam_id exists
+          const examCol = (await one(`select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'questions' and column_name = 'exam_id') has`)).has;
+          const qn = (await one(examCol
+            ? `insert into public.questions (id, canonical_topic_id, status, exam_id) values (gen_random_uuid(), $1, 'published', gen_random_uuid()) returning id::text id`
+            : `insert into public.questions (id, canonical_topic_id, status) values (gen_random_uuid(), $1, 'published') returning id::text id`, [g.topic])).id;
           const qv = (await one(`insert into public.question_versions (id, question_id, question_text, lifecycle_status, is_current) values (gen_random_uuid(), $1, 'revoke gate', 'PUBLISHED', true) returning id::text id`, [qn])).id;
           return (await one(`insert into public.mock_questions (id, mock_test_id, mock_section_id, question_order, question_version_id) values (gen_random_uuid(), $1, $2, $3, $4) returning id::text id`, [m, s, order, qv])).id;
         };

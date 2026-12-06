@@ -143,22 +143,22 @@ export async function getTodayV2(input: { role: AdminRole; userId: string; flags
 
 /** Content health (architect 2026-10-27): every exam with ≥ 1 question in any state × subject; published + in review. */
 async function contentHealth(sb: AppSupabaseClient): Promise<TodayV2["health"]> {
-  const [vs, exams, maps, sources, mocks] = await Promise.all([
-    sb.from("question_versions").select("question_id, lifecycle_status, questions!inner(canonical_topic_id, status)").not("lifecycle_status", "in", "(REJECTED,SUPERSEDED)").limit(20000),
+  // EXAM-QUESTION-LINK-1 (decision #91): a question counts for exactly ONE exam — its own (questions.exam_id). The old
+  // explicit links (exam_question_mappings, the past-paper source title, mock membership) are gone.
+  const [vs, exams] = await Promise.all([
+    sb.from("question_versions").select("question_id, lifecycle_status, questions!inner(canonical_topic_id, status, exam_id)").not("lifecycle_status", "in", "(REJECTED,SUPERSEDED)").limit(20000),
     sb.from("exams").select("id, title, is_active").order("title"),
-    sb.from("exam_question_mappings").select("question_id, exam_id").limit(20000),
-    sb.from("question_sources").select("question_id, exam_name").not("exam_name", "is", null).limit(20000),
-    // mock membership: mock_questions → mock_tests → mock_templates.exam_id (an explicit link to the exam)
-    sb.from("mock_questions").select("question_versions!inner(question_id), mock_tests!inner(mock_templates!inner(exam_id))").limit(20000),
   ]);
-  const err = vs.error || exams.error || maps.error || sources.error || mocks.error;
+  const err = vs.error || exams.error;
   if (err) {
     logRead("content_health", err.code);
     return null;
   }
   const byQ = new Map<string, HealthQuestion>();
+  const explicitExams = new Map<string, string[]>();
   for (const v of vs.data ?? []) {
-    const q = (Array.isArray(v.questions) ? v.questions[0] : v.questions) as { canonical_topic_id: string | null; status: string } | null;
+    const q = (Array.isArray(v.questions) ? v.questions[0] : v.questions) as { canonical_topic_id: string | null; status: string; exam_id: string | null } | null;
+    if (q?.exam_id) explicitExams.set(v.question_id, [q.exam_id]);
     const cur = byQ.get(v.question_id) ?? { id: v.question_id, topicId: q?.canonical_topic_id ?? null, published: q?.status === "published", inReview: false };
     if (v.lifecycle_status === "IN_REVIEW") cur.inReview = true;
     byQ.set(v.question_id, cur);
@@ -179,19 +179,6 @@ async function contentHealth(sb: AppSupabaseClient): Promise<TodayV2["health"]> 
   if (subj.error) {
     logRead("content_health.subjects", subj.error.code);
     return null;
-  }
-  const examByTitle = new Map((exams.data ?? []).map((e) => [e.title.trim().toLowerCase(), e.id]));
-  const explicitExams = new Map<string, string[]>();
-  const add = (q: string, e: string | undefined) => {
-    if (e) explicitExams.set(q, [...(explicitExams.get(q) ?? []), e]);
-  };
-  for (const m of maps.data ?? []) add(m.question_id, m.exam_id);
-  for (const s of sources.data ?? []) add(s.question_id, examByTitle.get(String(s.exam_name).trim().toLowerCase()));
-  const one = <T,>(x: T | T[] | null | undefined): T | undefined => (Array.isArray(x) ? x[0] : x ?? undefined);
-  for (const m of mocks.data ?? []) {
-    const q = one(m.question_versions)?.question_id;
-    const e = one(one(m.mock_tests)?.mock_templates)?.exam_id;
-    if (q && e && !(explicitExams.get(q) ?? []).includes(e)) add(q, e);
   }
   return buildContentHealth({
     questions,

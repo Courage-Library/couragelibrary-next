@@ -240,6 +240,7 @@ export function AdminQuestionManager({
     const formData = new FormData();
     formData.append("statement", statement);
     formData.append("topicId", formSection || (taxonomy.topics[0]?.id || ""));
+    formData.append("examId", formCategory); // EXAM-QUESTION-LINK-1: the question's ONE exam (required)
     formData.append("difficulty", difficulty);
     formData.append("language", language);
     formData.append("optionsType", optionsType);

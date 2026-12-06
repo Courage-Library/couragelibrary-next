@@ -90,9 +90,9 @@ export function GenerateTab({ taxonomy }: { taxonomy: FactoryTaxonomy }) {
           </select>
         </label>
         <label className="block space-y-1 text-[11px] font-semibold text-slate-600">
-          Exam (optional)
+          Exam (required — every question belongs to one exam)
           <select className={SELECT_CLASS} value={examId} onChange={(e) => setExamId(e.target.value)}>
-            <option value="">Exam-agnostic</option>
+            <option value="">Choose the exam…</option>
             {taxonomy.exams.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
           </select>
         </label>
@@ -110,7 +110,7 @@ export function GenerateTab({ taxonomy }: { taxonomy: FactoryTaxonomy }) {
           Total: {count} / {QF_MAX_ITEMS_PER_BATCH} max
         </p>
 
-        <Button className="w-full" size="sm" onClick={generate} disabled={!topicId || !countValid} isLoading={isPending}>
+        <Button className="w-full" size="sm" onClick={generate} disabled={!topicId || !examId || !countValid} isLoading={isPending}>
           <Wand2 className="w-3.5 h-3.5" /> Build prompt
         </Button>
       </Card>

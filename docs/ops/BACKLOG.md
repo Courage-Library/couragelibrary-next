@@ -240,6 +240,40 @@ pattern. No job creates mocks automatically (Vercel cron = finalize-attempts onl
 nightly CI); a mock is built when a student first opens a mock an admin created. Now: only the template's pattern's
 sections; no pattern / failed read → nothing built. Gate MOCK-SECTION-PATTERN 11/11 (negative controls N-1, N-2).
 
+## EXAM-QUESTION-LINK-1: every question belongs to ONE exam — Step 1 BUILT (local, owner decision #91)
+
+**Status:** Step 1 built 2026-12-06 (code + migrations 158 / 159, NOT applied; no data written). Waits for the owner's
+"go" (verified backup, CI idle) before 158 + the backfill, and for a verified backfill before 159.
+
+**Model:** `questions.exam_id` (uuid, FK exams ON DELETE RESTRICT, indexed). 158 adds it NULLABLE, adds the trigger
+QUESTION_EXAM_IMMUTABLE (editing never changes the exam; NULL → exam allowed once, for the backfill) and replaces
+`fn_import_question_drafts`: the exam is required (QF_EXAM_REQUIRED), must exist (QF_EXAM_INVALID), may be a draft,
+and an internal exam only takes QA_FIXTURE topics (QF_EXAM_INTERNAL); it writes `exam_id` and no longer writes
+`exam_question_mappings` (the table stays, empty; no code reads it). 159 = SET NOT NULL (preflight: no question without
+an exam) + `fn_exam_syllabus_read_model` counts by `q.exam_id`. Rollbacks 159 → 158 (158 refuses while 159 is applied
+or once a question was created after the apply).
+
+**Backfill** (`scripts/db/backfill-question-exam.cjs`): GD_PYQ_SOURCE 682 → SSC GD; CGL_LEGACY_AUG 103 → SSC CGL;
+CGL_NO_EVIDENCE 10 (archived) → SSC CGL, audit note "no_evidence_default". Production dry run (read-only, pre-158):
+682 / 103 / 10 → ssc-cgl 113, ssc-gd-constable 682, total 795. Any other count → REFUSED.
+
+**Writers:** AI import + Generate tab (exam required), manual create (exam picker; refused without it), CSV / bulk (every
+row needs its exam column), `content-import-1.cjs --exam=` (required), `_qa-course.cjs` + fixtures (the QA exam).
+**Readers by exam:** section counts, mock pool, practice, adaptive (session + remediation + fallback), syllabus read model,
+readiness, content health, review queue, exam topic page. **Site-wide:** landing totals. **By topic (unchanged):** Mistake
+Vault, Learn more, mistake drills, Memory Lock, topic analytics.
+
+**Gates:** EXAM-QUESTION-LINK 19/19 (negative controls N-1..N-5); EXAM-QUESTION-LINK-LOCAL 7/7 on LOCAL-PG (full cycle:
+dry run → 159 refused before the backfill → backfill → 159 → rollbacks); MOCK-SECTION-PATTERN 13/13 (M-8: a GD mock
+never draws a CGL question); QF1-OFFLINE, F2-PRACTICE, F4-RESULT, STUDIO-P2 updated. At apply time (with "go"): the live
+gates of `fn_import_question_drafts` (`test_qf1_db.cjs` and the `_qa-course` gates), then types regenerated.
+
+**Follow-ups:**
+- BATTLE-EXAM: battles are quarantined (BATTLES flag off); `fn_find_or_create_battle_room` has no exam, so battle question
+  draws are not exam-scoped yet. Needs an exam on the room before battles go live.
+- DUPLICATE-ACROSS-EXAMS (owner question): the import duplicate check is per topic + checksum across exams, so the same
+  stem cannot be imported for a second exam. Unchanged; decide whether duplicates are checked per exam.
+
 ## SELECTION-PUBLISH-1: publish a draft selection process from the admin (next small release) — Step 0
 
 **Status:** Step 0 reported 2026-12-06 (owner: add to the next small release). No code yet.

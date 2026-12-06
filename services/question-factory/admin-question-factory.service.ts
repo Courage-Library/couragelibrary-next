@@ -207,7 +207,7 @@ export class AdminQuestionFactoryService {
       let query = ctx.supabase
         .from('question_versions')
         .select(
-          'id, question_id, version_number, question_text, difficulty, language, lifecycle_status, created_at, questions!inner(canonical_topic_id, topics:canonical_taxonomy_nodes!questions_canonical_topic_id_node_fkey(name)), question_version_authoring!inner(origin, import_batch_id)'
+          'id, question_id, version_number, question_text, difficulty, language, lifecycle_status, created_at, questions!inner(canonical_topic_id, exam_id, topics:canonical_taxonomy_nodes!questions_canonical_topic_id_node_fkey(name)), question_version_authoring!inner(origin, import_batch_id)'
         )
         .order('created_at', { ascending: false })
         .limit(Math.min(Math.max(filters.limit ?? 100, 1), 500));
@@ -222,16 +222,8 @@ export class AdminQuestionFactoryService {
       if (filters.topicId) query = query.eq('questions.canonical_topic_id', filters.topicId);
       if (filters.batchId) query = query.eq('question_version_authoring.import_batch_id', filters.batchId);
 
-      if (filters.examId) {
-        const { data: maps, error: mapErr } = await ctx.supabase
-          .from('exam_question_mappings')
-          .select('question_id')
-          .eq('exam_id', filters.examId);
-        if (mapErr) return fail('LOOKUP_FAILED', mapErr.message);
-        const ids = (maps || []).map((m: { question_id: string }) => m.question_id);
-        if (ids.length === 0) return { success: true, data: [] };
-        query = query.in('question_id', ids);
-      }
+      // EXAM-QUESTION-LINK-1 (decision #91): the question's OWN exam (questions.exam_id; mappings are no longer written)
+      if (filters.examId) query = query.eq('questions.exam_id', filters.examId);
 
       const { data, error } = await query;
       if (error) return fail('LOOKUP_FAILED', error.message);

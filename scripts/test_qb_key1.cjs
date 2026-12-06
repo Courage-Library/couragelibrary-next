@@ -298,11 +298,18 @@ function supaMock(results) {
   const V2 = '22222222-2222-4222-8222-00000000b088';
   let topic;
   let admin;
+  let qaExam = null; // EXAM-QUESTION-LINK-1 (158): the fixture question's ONE exam (the QA exam) once questions.exam_id exists
   try {
-    ({ topic, admin } = await ro(async () => ({
+    ({ topic, admin, qaExam } = await ro(async () => ({
       topic: (await q(`SELECT canonical_topic_id FROM public.questions WHERE status = 'published' AND id <> ALL($1) LIMIT 1`, [FIXTURES]))[0].canonical_topic_id,
       admin: (await q(`SELECT id FROM auth.users WHERE email = 'qa-admin@courage-library.test'`))[0].id,
+      qaExam: (await q(`SELECT exists (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'questions' AND column_name = 'exam_id') has`))[0].has
+        ? (await q(`SELECT id FROM public.exams WHERE slug = 'qa-syllabus-test'`))[0].id : null,
     })));
+    /** the fixture question row (with the QA exam after 158) */
+    const insertQuestion = () => (qaExam
+      ? { sql: `INSERT INTO public.questions (id, canonical_topic_id, status, exam_id) VALUES ($1, $2, 'draft', $3)`, params: [QID, topic, qaExam] }
+      : insertQuestion());
     /** runs fn inside one transaction that is always rolled back; savepoint per probe */
     const rolledBack = async (fn) => {
       await safeBegin(c);
@@ -314,7 +321,7 @@ function supaMock(results) {
       catch (e) { await c.query('ROLLBACK TO SAVEPOINT k'); return e; }
     };
     const draft = (vid, vn, opts, keys) => [
-      ...(vn === 1 ? [{ sql: `INSERT INTO public.questions (id, canonical_topic_id, status) VALUES ($1, $2, 'draft')`, params: [QID, topic] }] : []),
+      ...(vn === 1 ? [insertQuestion()] : []),
       { sql: `INSERT INTO public.question_versions (id, question_id, version_number, question_text, difficulty, language, options_type, lifecycle_status, is_current) VALUES ($1, $2, $3, $4, 'easy', 'en', 'text', 'DRAFT', false)`, params: [vid, QID, vn, `QB-KEY-1 test stem v${vn}`] },
       ...opts.map((k, i) => ({ sql: `INSERT INTO public.question_options (question_version_id, option_key, option_text, order_index) VALUES ($1, $2, $3, $4)`, params: [vid, k, `test option ${k} ${i}`, i + 1] })),
       ...keys.map((k) => ({ sql: `INSERT INTO public.question_answers (question_version_id, correct_option_key, explanation_md) VALUES ($1, $2, 'test')`, params: [vid, k] })),
@@ -357,7 +364,7 @@ function supaMock(results) {
         assert(!e, `valid via ${pathName}: ${e && e.message}`);
       }
       // a direct INSERT that is already PUBLISHED / current with no children
-      const e = await attempt([{ sql: `INSERT INTO public.questions (id, canonical_topic_id, status) VALUES ($1, $2, 'draft')`, params: [QID, topic] }, `SELECT set_config('app.qf_lifecycle_write', 'on', true)`,
+      const e = await attempt([insertQuestion(), `SELECT set_config('app.qf_lifecycle_write', 'on', true)`,
         { sql: `INSERT INTO public.question_versions (id, question_id, version_number, question_text, difficulty, language, options_type, lifecycle_status, is_current, published_at) VALUES ($1, $2, 1, 'QB-KEY-1 direct insert', 'easy', 'en', 'text', 'PUBLISHED', true, now())`, params: [V1, QID] }]);
       assert(e && /QF_KEY_INVALID/.test(e.message), `direct published insert: ${e ? e.message : 'ALLOWED'}`);
       return `${out.length} blocked + direct insert blocked; valid allowed on both paths`;

@@ -93,7 +93,8 @@ async function loadExamTopicUncached(examSlug: string, hierarchyPath: string): P
   if (master.node.topicId) {
     const [cyclesRes, qsRes] = await Promise.all([
       admin.from("exam_cycles").select("id").eq("exam_id", exam.id),
-      admin.from("questions").select("id").eq("canonical_topic_id", master.node.topicId).eq("status", "published").limit(5000),
+      // EXAM-QUESTION-LINK-1 (decision #91): this exam's OWN questions on the topic only
+      admin.from("questions").select("id").eq("canonical_topic_id", master.node.topicId).eq("status", "published").eq("exam_id", exam.id).limit(5000),
     ]);
     const cycles = must(cyclesRes, "exam cycles");
     const qs = must(qsRes, "topic questions");

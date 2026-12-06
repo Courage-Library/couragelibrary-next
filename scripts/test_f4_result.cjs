@@ -241,7 +241,7 @@ const input = (o = {}) => ({ questions: paper(), maxScore: 50, accuracyPercentag
     assert(/if \(users\.size < RANK_MIN_COHORT\) return null;/.test(fn) && /if \(error\) return null;/.test(fn) && /catch \{\s*return null;\s*\}/.test(fn), 'cohort gate fails closed');
     assert(!/totalParticipants|averageScore|topScore|Math\.max\(1, rankedCandidates/.test(fn), 'old unthresholded standing removed');
     assert(/status: att\.get\(x\.attempt_id\)\?\.status \?\? "abandoned"/.test(fn) && /buildTrend\(/.test(fn), 'trend: unknown / abandoned attempts excluded');
-    assert(/if \(isPracticeEnabled\(\) && wrongTopicIds\.length > 0\)/.test(fn) && /servableTopicCounts\(sb, wrongTopicIds\)/.test(fn), 'practice links only with practice on and servable questions');
+    assert(/if \(isPracticeEnabled\(\) && wrongTopicIds\.length > 0\)/.test(fn) && /servableTopicCounts\(sb, wrongTopicIds, examId \?\? "PUBLIC_EXAMS"\)/.test(fn), 'practice links only with practice on and servable questions');
     assert(/rank: standing\?\.rank \?\? null,\s*percentile: standing\?\.percentile \?\? null,/.test(fn), 'result.rank / percentile only from the standing');
     const card = code(read('components/assessment/question-review-card.tsx'));
     // RESULT-UX-1: "Learn more" is now the ONE primary "Learn: <topic>" button (same target: learnHref → /articles/<slug>)

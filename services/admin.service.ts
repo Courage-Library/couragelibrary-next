@@ -22,6 +22,15 @@ export {
 };
 
 /**
+ * EXAM-QUESTION-LINK-1 (decision #91): questions are exam-specific — count only the given exam's questions on these
+ * topics (embedded `questions(id, exam_id)`). No exam → 0 (never another exam's bank).
+ */
+export function countExamQuestions(topics: Array<{ questions?: Array<{ exam_id?: string | null }> | null }>, examId: string | undefined | null): number {
+  if (!examId) return 0;
+  return topics.reduce((acc, t) => acc + (t.questions || []).filter((q) => q.exam_id === examId).length, 0);
+}
+
+/**
  * ADMIN-DRAFT-EXAMS: every exam (active AND draft) by id, read with the service role. The public policy on `exams` shows
  * active exams only, so a row of a DRAFT exam's cycle / pattern / section came back without its exam ("General Exam").
  * Admin pages only (each calls requireAdminPage first); a failed read keeps the embedded exam (old behaviour).
@@ -521,7 +530,8 @@ export class AdminService {
             name,
             node_type,
             questions!questions_canonical_topic_id_node_fkey (
-              id
+              id,
+              exam_id
             )
           )
         )
@@ -554,8 +564,9 @@ export class AdminService {
       const exam = resolveExam(pat.exam_cycles?.exams, pat.exam_cycles?.exam_id, examById);
       const subj = ps.subjects || {};
       const topics = (subj.topics || []).filter((t: { node_type?: string }) => t.node_type === "TOPIC");
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const bankCount = topics.reduce((acc: number, t: any) => acc + (t.questions?.length || 0), 0);
+      // EXAM-QUESTION-LINK-1 (decision #91): "in the question bank" = THIS exam's questions on the subject's topics only
+      // (before: every question of the subject, whatever exam it was written for — SSC GD showed SSC CGL's bank)
+      const bankCount = countExamQuestions(topics, exam.id);
       const reqCount = ps.num_questions || 25;
       const mpq = Number(ps.marks_per_question || 2.0);
 
@@ -584,8 +595,8 @@ export class AdminService {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       list = subjects.map((s: any) => {
         const topics = (s.topics || []).filter((t: { node_type?: string }) => t.node_type === "TOPIC");
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const bankCount = topics.reduce((acc: number, t: any) => acc + (t.questions?.length || 0), 0);
+        // EXAM-QUESTION-LINK-1: no pattern section → no exam unless the page is filtered by one; never every exam's bank
+        const bankCount = countExamQuestions(topics, categoryFilter && categoryFilter !== "ALL" ? categoryFilter : undefined);
         return {
           id: s.id,
           name: s.name,
@@ -1302,6 +1313,7 @@ export class AdminService {
           .select(`
             id,
             canonical_topic_id,
+            exam_id,
             status,
             created_at,
             updated_at,
@@ -1361,7 +1373,8 @@ export class AdminService {
       if (ps.subject_id) {
         const pat = ps.exam_patterns;
         const exam = pat?.exam_cycles?.exams;
-        subjectHierarchyMap.set(ps.subject_id, {
+        // EXAM-QUESTION-LINK-1: keyed by exam + subject (the same subject is a section of several exams' patterns)
+        subjectHierarchyMap.set(`${exam?.id ?? ""}|${ps.subject_id}`, {
           sectionName: ps.section_name,
           patternId: pat?.id || null,
           patternName: pat?.name || "Standard Pattern",
@@ -1373,6 +1386,7 @@ export class AdminService {
     });
 
     const subjectById = new Map((subjectsRes.data || []).map((sn) => [sn.id, sn]));
+    const examTitleById = new Map((examsRes.data || []).map((e) => [e.id, { title: e.title, slug: e.slug }]));
 
     // 2. Map Question Items
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1384,12 +1398,14 @@ export class AdminService {
       const topic = q.topics;
       const subject = topic?.subject_id ? subjectById.get(topic.subject_id) : undefined;
 
-      // Canonical Hierarchy Resolution via Subject
-      const hierarchy = subject?.id ? subjectHierarchyMap.get(subject.id) : null;
+      // EXAM-QUESTION-LINK-1 (decision #91): the question's OWN exam (questions.exam_id); the pattern / section come from
+      // that exam's pattern section for the question's subject (never another exam's)
+      const ownExam = q.exam_id ? examTitleById.get(q.exam_id) : undefined;
+      const hierarchy = subject?.id && q.exam_id ? subjectHierarchyMap.get(`${q.exam_id}|${subject.id}`) : null;
 
-      const categoryName = hierarchy?.categoryName || source?.exam_name || (subject?.name ? "General Competitive" : "Unassigned");
-      const categorySlug = hierarchy?.categorySlug || null;
-      const categoryId = hierarchy?.categoryId || null;
+      const categoryName = ownExam?.title || "Unassigned";
+      const categorySlug = ownExam?.slug || null;
+      const categoryId = q.exam_id || null;
       const patternName = hierarchy?.patternName || "Unassigned";
       const patternId = hierarchy?.patternId || null;
 

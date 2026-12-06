@@ -804,7 +804,7 @@ export class ExamOnboardingService {
         getCount('exam_posts'),
         getCount('exam_sources'),
         getCount('exam_claims'),
-        getCount('exam_question_mappings'),
+        getCount('questions'), // EXAM-QUESTION-LINK-1: the exam's OWN questions (questions.exam_id; mappings are no longer written)
         getCount('mock_templates'),
         (isFeatureEnabled("LIVE_TESTS") ? getCount('live_tests') : Promise.resolve(0)),
         getCount('user_exam_goals'),

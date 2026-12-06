@@ -205,11 +205,13 @@ export class ExamReadinessService {
     }
 
     // 9. Fetch Question Mappings
+    // EXAM-QUESTION-LINK-1 (decision #91): THIS exam's questions only (before: every question in the bank, so any exam passed)
     let questionMappingsCount = 0;
     try {
       const { count } = await supabase
         .from('questions')
-        .select('*', { count: 'exact', head: true });
+        .select('*', { count: 'exact', head: true })
+        .eq('exam_id', examId);
       questionMappingsCount = count || 0;
     } catch (_) {
       questionMappingsCount = 0;

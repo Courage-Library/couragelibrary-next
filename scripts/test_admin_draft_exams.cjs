@@ -107,7 +107,9 @@ function rules(H, src, all) {
     const s = src[p];
     rule(`D-2a ${F[p]} lists drafts after requireAdminPage`, /AdminService\.getAdminCategories\(\{ includeDrafts: true \}\)/.test(s) && s.indexOf('requireAdminPage(') > -1 && s.indexOf('requireAdminPage(') < s.indexOf('getAdminCategories('));
   }
-  for (const p of ['mocksPage', 'importPage']) rule(`D-2b ${F[p]} keeps getAdminCategories() without drafts`, /AdminService\.getAdminCategories\(\)/.test(src[p]) && !/includeDrafts/.test(src[p]));
+  for (const p of ['mocksPage']) rule(`D-2b ${F[p]} keeps getAdminCategories() without drafts`, /AdminService\.getAdminCategories\(\)/.test(src[p]) && !/includeDrafts/.test(src[p]));
+  // EXAM-QUESTION-LINK-1 (decision #91): questions are exam-specific — the question import lists draft exams too
+  rule(`D-2b2 ${F.importPage} lists drafts after requireAdminPage (a draft exam's question bank)`, /AdminService\.getAdminCategories\(\{ includeDrafts: true \}\)/.test(src.importPage) && src.importPage.indexOf('requireAdminPage(') > -1 && src.importPage.indexOf('requireAdminPage(') < src.importPage.indexOf('getAdminCategories('));
   const svc = src.service;
   rule('D-2c includeDrafts path: service role, internal excluded, throws on a failed read', /if \(!opts\.includeDrafts\) return listed;\n[\s\S]{0,600}?const admin = createAdminServerSupabaseClient\(\);[\s\S]{0,700}?\.eq\("is_internal", true\)[\s\S]{0,400}?throw new Error\("ADMIN_DRAFT_EXAMS_READ_FAILED"\);\n\s+return withDraftExams\(/.test(svc));
   rule('D-2d patterns / sections / cycles resolve their exam by exam_id', /resolveExam\(p\.exam_cycles\?\.exams, p\.exam_cycles\?\.exam_id, examById\)/.test(svc) && /resolveExam\(pat\.exam_cycles\?\.exams, pat\.exam_cycles\?\.exam_id, examById\)/.test(svc) && /resolveExam\(c\.exams, c\.exam_id, examById\)/.test(svc));

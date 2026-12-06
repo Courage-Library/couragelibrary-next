@@ -16,7 +16,8 @@
  *   --what-if-inactive-exam   DRY-RUN only: shows the result if gate 4 accepted the (inactive) SSC GD exam
  *   --commit                  imports the rows that passed a fresh dry-run, then moves the clean ones to IN_REVIEW
  * Output: counts on stdout; the per-row report (stems included) goes to --out, which must be OUTSIDE the repo.
- * Run: node scripts/content/content-import-1.cjs --src="D:/Courage Library/csv" --out="E:/CourageLibrary-Backups/content-import-1"
+ * Run: node scripts/content/content-import-1.cjs --exam=ssc-gd-constable --src="D:/Courage Library/csv" --out="E:/CourageLibrary-Backups/content-import-1"
+ * EXAM-QUESTION-LINK-1: --exam is REQUIRED (the exam the questions are written for; every CSV row carries it).
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
 const { safeBegin } = require('../db/live-safety.cjs'); // LIVE-LOCK-SWEEP: the one safe BEGIN (timeouts + rollback on stop)
@@ -33,6 +34,9 @@ const OUT = path.resolve(arg('out') || 'E:/CourageLibrary-Backups/content-import
 const COMMIT = flag('commit');
 const WHAT_IF = flag('what-if-inactive-exam');
 if (!SRC) throw new Error('--src=<folder with the 5 CSVs> is required');
+// EXAM-QUESTION-LINK-1 (decision #91): every question belongs to exactly ONE exam — the target exam is required
+const TARGET_EXAM = arg('exam');
+if (!TARGET_EXAM) throw new Error('--exam=<exam slug> is required: every question belongs to exactly one exam (e.g. --exam=ssc-gd-constable)');
 if (OUT.startsWith(ROOT + path.sep)) throw new Error('--out must be outside the repository (the report contains question text)');
 if (COMMIT && WHAT_IF) throw new Error('--what-if-inactive-exam is a dry-run simulation; it can never be combined with --commit');
 
@@ -150,6 +154,7 @@ const toCsvRow = (r) => ({
   language: r.language,
   subject: r.subject,
   topic: r.topicSlug,
+  exam: TARGET_EXAM, // EXAM-QUESTION-LINK-1: the ONE exam of every imported question
   pyq_year: String(PYQ_YEAR),
   pyq_source: EXAM_SLUG,
   pyq_reference: `SSC GD Constable ${PYQ_YEAR} (date / shift not recorded in the source)`,

@@ -5672,6 +5672,7 @@ export type Database = {
           canonical_topic_id: string
           canonical_topic_id_node_type: string | null
           created_at: string
+          exam_id: string
           id: string
           status: string
           subtopic_id: string | null
@@ -5683,6 +5684,7 @@ export type Database = {
           canonical_topic_id: string
           canonical_topic_id_node_type?: never
           created_at?: string
+          exam_id: string
           id?: string
           status?: string
           subtopic_id?: string | null
@@ -5693,6 +5695,7 @@ export type Database = {
           canonical_topic_id?: string
           canonical_topic_id_node_type?: never
           created_at?: string
+          exam_id?: string
           id?: string
           status?: string
           subtopic_id?: string | null
@@ -5713,6 +5716,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "canonical_taxonomy_nodes"
             referencedColumns: ["id", "node_type"]
+          },
+          {
+            foreignKeyName: "questions_exam_id_fkey"
+            columns: ["exam_id"]
+            isOneToOne: false
+            referencedRelation: "exams"
+            referencedColumns: ["id"]
           },
         ]
       }

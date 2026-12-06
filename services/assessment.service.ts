@@ -1127,6 +1127,18 @@ export class AssessmentService {
       const allPatternSecs = ((patternSections as any[]) || []).filter((ps) => ps.pattern_id === patternId);
       if (allPatternSecs.length === 0) return;
 
+      // EXAM-QUESTION-LINK-1 (decision #91): a mock draws ONLY its own exam's questions (the exam of its pattern's cycle).
+      // No exam found / a failed read → nothing built (never a pool of every exam's questions).
+      const { data: patternRow, error: patternRowError } = await adminSb
+        .from("exam_patterns")
+        .select("id, exam_cycles(exam_id)")
+        .eq("id", patternId)
+        .maybeSingle();
+      if (patternRowError) throw new Error("MOCK_PATTERN_READ_FAILED");
+      const cycle = (patternRow as any)?.exam_cycles;
+      const mockExamId: string | null = (Array.isArray(cycle) ? cycle[0]?.exam_id : cycle?.exam_id) ?? null;
+      if (!mockExamId) return;
+
       // ROW-LIMIT-FIX: the WHOLE published pool, in pages of 1,000 (stable order created_at, id); a failed or cut-short
       // read throws — the mock is then left without questions (the catch below), never built from a partial pool
       const rawQuestions = await readAllRows("mock question pool (questions)", (from, to) => adminSb
@@ -1134,6 +1146,7 @@ export class AssessmentService {
         .select("id, canonical_topic_id, topics:canonical_taxonomy_nodes!questions_canonical_topic_id_node_fkey(subject_id:root_subject_id), question_versions!inner(id, version_number, question_text, is_current, lifecycle_status)")
         // QF-1: only the current PUBLISHED version of a published question may enter a test.
         .eq("status", "published")
+        .eq("exam_id", mockExamId) // EXAM-QUESTION-LINK-1: this mock's exam only
         .eq("question_versions.is_current", true)
         .eq("question_versions.lifecycle_status", "PUBLISHED")
         .order("created_at", { ascending: true })
@@ -2149,7 +2162,7 @@ export class AssessmentService {
     const practiceTopicIds = new Set<string>();
     if (isPracticeEnabled() && wrongTopicIds.length > 0) {
       const { servableTopicCounts } = await import("@/lib/practice/server"); // server-only module, loaded on use
-      const counts = await servableTopicCounts(sb, wrongTopicIds);
+      const counts = await servableTopicCounts(sb, wrongTopicIds, examId ?? "PUBLIC_EXAMS"); // EXAM-QUESTION-LINK-1: this mock's exam
       counts.forEach((n, t) => {
         if (n > 0) practiceTopicIds.add(t);
       });
