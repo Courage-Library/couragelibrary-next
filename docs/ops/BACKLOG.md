@@ -251,7 +251,13 @@ migration, no DB function change (live gate `scripts/live/test_syllabus_map_b1.c
 **Gate (offline):** guard before the RPC; staff refused; ids from the server not the client; failed RPC → visible error;
 no draft → "Nothing to publish"; nothing student-facing changes; negative controls for each. Release = code only.
 
-## PATTERN-INACTIVE-LIST: a deactivated pattern disappears from Mock Tests › Patterns — DONE
+## PATTERN-INACTIVE-LIST: a deactivated pattern disappears from Mock Tests › Patterns — CLOSED
+
+**Closed 2026-12-06:** live 66a11d7; the owner confirmed the signed-in Patterns list shows both patterns.
+**Follow-up PATTERN-SECTION-COUNT (2026-12-06):** every pattern card showed "5 sections" = the row count of the legacy
+`subjects` table (read-only: CGL 4 sections, GD 5). The card now counts that pattern's own `pattern_sections` rows (a
+failed read throws); also used by the delete confirmation. Gate PATTERN-INACTIVE-LIST C-1/C-2, negative control N-7. No
+section data changed.
 
 **Status:** logged 2026-12-05 (owner); **fixed 2026-12-06 (URGENT, owner blocked)**. After Pattern from AI created the SSC GD
 2026 pattern (inactive, draft exam), Patterns showed ALL 0 / "No patterns yet". Read-only counts: CGL 1 pattern (active, 4

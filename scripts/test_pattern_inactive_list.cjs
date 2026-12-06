@@ -9,6 +9,8 @@
  *       pattern of the DRAFT exam is listed with its exam; the active pattern too; ALL = 2, ACTIVE = 1, INACTIVE = 1
  *   P-2 the exam filter (Pattern from AI's back link ?category=<exam id>) lists the draft exam's inactive pattern
  *   P-3 a failed exam_patterns read throws ADMIN_PATTERNS_READ_FAILED (no empty list)
+ *   C-1 PATTERN-SECTION-COUNT (owner, 2026-12-06): each card counts ITS pattern's sections (the CGL card said 5 = the
+ *       legacy subjects row count, CGL has 4); C-2 a failed sections read throws (no wrong count)
  *   S-1 getAdminSections: the sections of the INACTIVE pattern keep their pattern + exam; the exam filter finds them
  *   S-2 a failed pattern_sections read throws ADMIN_SECTIONS_READ_FAILED (never the "subjects as sections" fallback)
  *   W-1 every caller of getAdminPatterns / getAdminSections is an admin page that calls requireAdminPage first
@@ -19,7 +21,7 @@
  *   G-1 registered in the CI offline list
  *   N-1…N-6 negative controls (each must FAIL): the signed-in client in getAdminPatterns; no throw on a failed patterns
  *       read; the signed-in client in getAdminSections; no throw on a failed sections read; Mock Tests without the
- *       active filter; a caller without requireAdminPage
+ *       active filter; a caller without requireAdminPage; N-7 the card count from the legacy subjects table
  */
 const fs = require('fs');
 const path = require('path');
@@ -98,7 +100,7 @@ function fakeClient(role, fail) {
     if (table === 'exam_patterns') return { data: PAT.filter((p) => visible(p, role)).map((p) => patternRow(p, role)), error: null };
     if (table === 'pattern_sections') return { data: SECTIONS.map((s) => sectionRow(s, role)), error: null };
     if (table === 'exams') return { data: Object.values(EX).filter((e) => role === 'service' || e.is_active).map(({ id, title, slug }) => ({ id, title, slug })), error: null };
-    if (table === 'subjects') return { data: null, count: 4, error: null };
+    if (table === 'subjects') return { data: null, count: 5, error: null }; // prod: 5 legacy rows — never a pattern's section count
     if (table === 'canonical_taxonomy_nodes') return { data: [{ id: 'n-qa', name: 'Quantitative Aptitude', slug: 'qa', is_active: true, topics: [] }], error: null };
     return { data: [], error: null };
   };
@@ -144,6 +146,11 @@ async function patternsListed(svcText) {
   const ok = !!gd && gd.isActive === false && gd.categoryId === 'e-gd' && gd.categoryName === 'SSC GD Constable' && !!cgl && cgl.isActive === true && counts.ALL === 2 && counts.ACTIVE === 1 && counts.INACTIVE === 1;
   return { ok, detail: JSON.stringify(counts) };
 }
+async function sectionCounts(svcText) {
+  const list = await loadService(svcText).getAdminPatterns();
+  const c = Object.fromEntries(list.map((p) => [p.id, p.sectionsCount]));
+  return { ok: c['p-gd'] === 2 && c['p-cgl'] === 1, detail: JSON.stringify(c) };
+}
 async function patternsFiltered(svcText) {
   const byId = await loadService(svcText).getAdminPatterns('e-gd');
   const bySlug = await loadService(svcText).getAdminPatterns('ssc-gd-constable');
@@ -181,6 +188,8 @@ const fnBody = (name) => { const i = svc.indexOf(`static async ${name}(`); retur
   r = await patternsListed(svc); check('P-1 the INACTIVE pattern of the DRAFT exam is listed with its exam; ALL 2 / ACTIVE 1 / INACTIVE 1', r.ok, r.detail);
   r = await patternsFiltered(svc); check('P-2 the exam filter (Pattern from AI back link, id or slug) lists the draft exam\'s inactive pattern', r.ok, r.detail);
   r = await throwsOn(svc, (S) => S.getAdminPatterns(), 'exam_patterns', 'ADMIN_PATTERNS_READ_FAILED'); check('P-3 a failed patterns read throws (error page), never an empty list', r.ok, r.detail);
+  r = await sectionCounts(svc); check('C-1 each card counts its own pattern\'s sections only (GD 2, CGL 1 in the fixture; not the 5 legacy subjects)', r.ok, r.detail);
+  r = await throwsOn(svc, (S) => S.getAdminPatterns(), 'pattern_sections', 'ADMIN_PATTERNS_READ_FAILED'); check('C-2 a failed sections read on the Patterns list throws, never a wrong count', r.ok, r.detail);
   r = await sectionsKeepExam(svc); check('S-1 the INACTIVE pattern\'s sections keep their pattern + exam; the exam filter finds them', r.ok, r.detail);
   r = await throwsOn(svc, (S) => S.getAdminSections(), 'pattern_sections', 'ADMIN_SECTIONS_READ_FAILED'); check('S-2 a failed sections read throws, never the "subjects as sections" fallback', r.ok, r.detail);
 
@@ -210,6 +219,7 @@ const fnBody = (name) => { const i = svc.indexOf(`static async ${name}(`); retur
   await neg('N-2 no throw on a failed patterns read → empty list', () => throwsOn(brk(/\n\s+if \(patternsRes\.error\) throw new Error\("ADMIN_PATTERNS_READ_FAILED"\);/, ''), (S) => S.getAdminPatterns(), 'exam_patterns', 'ADMIN_PATTERNS_READ_FAILED'));
   await neg('N-3 getAdminSections with the signed-in client loses the inactive pattern\'s exam', () => sectionsKeepExam(userSections));
   await neg('N-4 no throw on a failed sections read → the fallback list', () => throwsOn(brk(/\n\s+if \(patternSectionsRes\.error\) throw new Error\("ADMIN_SECTIONS_READ_FAILED"\);/, ''), (S) => S.getAdminSections(), 'pattern_sections', 'ADMIN_SECTIONS_READ_FAILED'));
+  await neg('N-7 the card count from the legacy subjects table', () => sectionCounts(brk('sectionsCount: sectionsByPattern.get(p.id) ?? 0,', 'sectionsCount: 5,')));
   await neg('N-5 Mock Tests without the active filter', async () => ({ ok: mocksActiveOnly(SRC.mocksPage.replace('patterns={patterns.filter((p) => p.isActive)}', 'patterns={patterns}')) }));
   await neg('N-6 a caller reading before requireAdminPage', async () => ({ ok: guardFirst('const x = await AdminService.getAdminPatterns();\nawait requireAdminPage({});') }));
 

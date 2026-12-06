@@ -409,7 +409,7 @@ export class AdminService {
     // never an empty list.
     const sb = createAdminServerSupabaseClient();
 
-    const [patternsRes, templatesRes, subjectsRes] = await Promise.all([
+    const [patternsRes, templatesRes, sectionsRes] = await Promise.all([
       sb.from("exam_patterns").select(`
         id,
         name,
@@ -433,11 +433,14 @@ export class AdminService {
         )
       `).order("created_at", { ascending: false }),
       sb.from("mock_templates").select("id, pattern_id"),
-      sb.from("subjects").select("id", { count: "exact", head: true }),
+      // PATTERN-SECTION-COUNT (owner, 2026-12-06): each card counts ITS pattern's sections (was the legacy subjects row count)
+      sb.from("pattern_sections").select("pattern_id"),
     ]);
 
     if (patternsRes.error) throw new Error("ADMIN_PATTERNS_READ_FAILED");
-    const defaultSubjectCount = subjectsRes.count || 4;
+    if (sectionsRes.error) throw new Error("ADMIN_PATTERNS_READ_FAILED");
+    const sectionsByPattern = new Map<string, number>();
+    for (const r of sectionsRes.data || []) sectionsByPattern.set(r.pattern_id, (sectionsByPattern.get(r.pattern_id) ?? 0) + 1);
     const examById = await adminExamsById(); // ADMIN-DRAFT-EXAMS: a draft exam's pattern keeps its exam
     const mocksByTpl = await publishedStaticMocksByTemplate((templatesRes.data || []).map((t) => t.id));
     const templateList = (templatesRes.data || []).map((t) => ({ ...t, mock_tests: mocksByTpl.get(t.id) ?? [] }));
@@ -461,7 +464,7 @@ export class AdminService {
         categoryId: exam.id || "",
         categoryName: exam.title || "General Exam",
         categorySlug: exam.slug || "general",
-        sectionsCount: defaultSubjectCount,
+        sectionsCount: sectionsByPattern.get(p.id) ?? 0,
         mockTestsCount: mockCount,
         questionsCount: p.total_questions || 0,
         createdAt: p.created_at,
