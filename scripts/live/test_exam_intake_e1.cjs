@@ -71,7 +71,10 @@ const SQL = fs.readFileSync(VARIANT || path.join(ROOT, 'supabase/migrations', FI
 const RB_FIRST = runFirst(154);
 const RB = body('154_rollback.sql');
 /** later migrations that re-create fn_exam_course_outline / fn_exam_syllabus_read_model / fn_taxonomy_outline_set (newest first) */
-const LATER = [{ file: '20261204000155_test_content_public_count.sql', rollback: '155_rollback.sql' }];
+const LATER = [
+  { file: '20261206000159_exam_question_link_2.sql', rollback: '159_rollback.sql' }, // EXAM-QUESTION-LINK-1: re-creates the read model
+  { file: '20261204000155_test_content_public_count.sql', rollback: '155_rollback.sql' },
+];
 const B3_OUTLINES = { rows: 147, lines: 512 };
 const CGL_MAPPINGS = { SUBTOPIC: 147, TOPIC: 0 };
 const ACTOR = 'exam-intake-e1@courage-library.test';

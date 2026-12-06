@@ -63,6 +63,8 @@ const SIGS = { outline: 'public.fn_exam_course_outline(uuid,uuid,text)', read_mo
 /** md5(pg_get_functiondef): 154's definitions (what 155 replaces and its rollback restores) and 155's own */
 const MD5_154 = { outline: 'dcbc19221086f4a467236df3d4e1937a', read_model: '171744f4444a87004331d4fbf9c80c71' };
 const MD5_155 = { outline: '2592ebe08d632f20289726194f0e34bc', read_model: '2b942c489f0ec5ae94e5fad94d4a2da8' };
+/** EXAM-QUESTION-LINK-1 (159) re-creates the read model (questions counted by q.exam_id) */
+const MD5_159_READ_MODEL = '7e97fc794d58672136dbb3f311f0a31e';
 
 let ok = true;
 const chk = (n, cond, info) => {
@@ -151,7 +153,9 @@ function client() {
       chk('T-0a both functions keep security mode, search_path and anon / authenticated / service_role EXECUTE exactly as without 155 (read model DEFINER, outline INVOKER)',
         JSON.stringify(after) === JSON.stringify(before) && after.length === 2 && after.find((r) => r.proname === 'fn_exam_syllabus_read_model').prosecdef === true && after.find((r) => r.proname === 'fn_exam_course_outline').prosecdef === false,
         JSON.stringify({ after, before }));
-      chk('T-0b both functions hash to the pinned 155 definitions', m.outline === MD5_155.outline && m.read_model === MD5_155.read_model, JSON.stringify(m));
+      const [h159] = (await c.query(`select count(*)::int n from public.schema_migration_ledger where filename = '20261206000159_exam_question_link_2.sql' and status = 'APPLIED'`)).rows;
+      const rmWant = h159.n > 0 ? MD5_159_READ_MODEL : MD5_155.read_model;
+      chk(`T-0b both functions hash to the pinned definitions (outline 155, read model ${h159.n > 0 ? '159' : '155'})`, m.outline === MD5_155.outline && m.read_model === rmWant, JSON.stringify(m));
     });
 
     // ------------------------------------------------------------------ T-1 / T-2 one lesson set; the test-content control
