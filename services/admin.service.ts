@@ -75,6 +75,8 @@ export interface AdminSectionItem {
   categorySlug?: string;
   patternId?: string;
   patternName?: string;
+  /** OFFICIAL-SECTION-NAMES-1: the master SUBJECT the section is linked to (lessons + questions come from it) */
+  subjectName?: string;
   questionCount: number;
   questionsInBank: number;
   topicsCount: number;
@@ -557,6 +559,7 @@ export class AdminService {
         categorySlug: exam.slug || "general",
         patternId: ps.pattern_id || pat.id || "",
         patternName: pat.name || "General Pattern",
+        subjectName: subj.name || undefined,
         questionCount: reqCount,
         questionsInBank: bankCount,
         topicsCount: topics.length,

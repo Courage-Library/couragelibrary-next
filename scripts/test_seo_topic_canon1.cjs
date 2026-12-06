@@ -130,7 +130,7 @@ test('S-6 wiring: redirects (metadata + page, 308), lesson served at the topic, 
   assert(/courseQuery\(sp\.course\)/.test(read('app/(site)/learn/[...path]/page.tsx')), '?course= kept on the redirect');
   const m = read('services/learning/master-lesson.service.ts');
   assert(/buildTopicCanon\(/.test(m) && /const own = lessons\.get\(servedSub \? servedSub\.id : node\.id\)/.test(m) && /k\.id !== servedSub\?\.id/.test(m) && /lessonNodeId: servedSub\?\.id \?\? node\.id/.test(m), 'master: the topic serves the subtopic lesson (same document → same progress), child list drops it');
-  assert(/"learn-master", "v6"/.test(m) && /"exam-topic", "v5"/.test(read('services/learning/exam-topic.service.ts')) && /"course-ux-1", "v4"/.test(read('services/learning/course.service.ts')), 'cache keys bumped');
+  assert(/"learn-master", "v6"/.test(m) && /"exam-topic", "v5"/.test(read('services/learning/exam-topic.service.ts')) && /"course-ux-1", "v(?:[4-9]|\d{2,})"/.test(read('services/learning/course.service.ts')), 'cache keys bumped');
   const page = read('app/(site)/exams/[slug]/[moduleSlug]/[...rest]/page.tsx');
   assert(/title: examTopicTitle\(d\.node\.name, d\.exam\.title\)/.test(page) && /getPublishedExamNote\(d\.exam\.id, d\.node\.lessonNodeId, "en"\)/.test(page), 'exam-topic title = the topic name; exam note fallback');
   const sitemap = read('app/sitemap.ts');

@@ -2,7 +2,8 @@
  * PATTERN-INTAKE-1 P1 (migration 157): the PATTERN prompt — the owner copies it on Mock Tests › Patterns ("Generate
  * prompt"), the AI researches the latest official notification, and its JSON answer is pasted back and checked
  * (lib/patterns/pattern-intake-contract.ts). The exam, cycle and the master subject names come from the database; the AI
- * only fills numbers the owner then reviews one by one. PATTERN_TEMPLATE_V1 is the code v1 (served until a PATTERN row is
+ * only fills numbers the owner then reviews one by one. OFFICIAL-SECTION-NAMES-1: each section carries the OFFICIAL
+ * section name ("name", what students see) and the master subject it links to ("subject"). PATTERN_TEMPLATE_V1 is the code v1 (served until a PATTERN row is
  * saved + activated through the audited RPCs AFTER production runs this code — DEPLOY-BEFORE-ACTIVATE).
  */
 import { PATTERN_INTAKE_CONTRACT, PATTERN_INTAKE_VERSION } from "@/lib/patterns/pattern-intake-contract";
@@ -38,9 +39,13 @@ selection stages. Numbers only from the notification — never guess. If a value
 RULES
 1. "stages" = the WRITTEN stages only (CBT / written paper), one object per tier: questions, marks, duration_minutes,
    negative_marking { "type": "none" | "fixed" | "fractional", "value" } ("fixed" = marks deducted per wrong answer).
-2. Each section's "subject" is EXACTLY one of these master subject names (copy the name, nothing else):
+2. Each section has TWO names:
+   - "name": the section's OFFICIAL name exactly as the notification writes it (e.g. "Elementary Mathematics") — this is
+     what students see;
+   - "subject": the master subject it belongs to — EXACTLY one of these names (copy the name, nothing else):
 {{SUBJECTS}}
-   If the notification has a subject that is not in this list, still write its official name: the check will say so.
+   Example: "name": "Elementary Mathematics", "subject": "Quantitative Aptitude". When the official name is the same as
+   the master name, write it in both. If no master subject fits, write the official name in both: the check will say so.
 3. A stage's questions and marks must equal the sum of its sections.
 4. "Choose one" sections (e.g. the candidate takes English OR Hindi): give each alternative its own section with the
    same "choice_group" (e.g. "language"); count ONE of them in the stage totals. Alternatives have the same questions,
@@ -59,11 +64,11 @@ OUTPUT: ONE strict JSON object, nothing else — no prose, no code fences. Exact
     { "tier": "Tier 1 (CBE)", "questions": 80, "marks": 160, "duration_minutes": 60,
       "negative_marking": { "type": "fixed", "value": 0.5 },
       "sections": [
-        { "subject": "<master subject 1>", "questions": 20, "marks_per_question": 2, "negative_mark": 0.5 },
-        { "subject": "<master subject 2>", "questions": 20, "marks_per_question": 2, "negative_mark": 0.5 },
-        { "subject": "<master subject 3>", "questions": 20, "marks_per_question": 2, "negative_mark": 0.5 },
-        { "subject": "<language A>", "questions": 20, "marks_per_question": 2, "negative_mark": 0.5, "choice_group": "language" },
-        { "subject": "<language B>", "questions": 20, "marks_per_question": 2, "negative_mark": 0.5, "choice_group": "language" }
+        { "name": "<official section name 1>", "subject": "<master subject 1>", "questions": 20, "marks_per_question": 2, "negative_mark": 0.5 },
+        { "name": "<official section name 2>", "subject": "<master subject 2>", "questions": 20, "marks_per_question": 2, "negative_mark": 0.5 },
+        { "name": "<official section name 3>", "subject": "<master subject 3>", "questions": 20, "marks_per_question": 2, "negative_mark": 0.5 },
+        { "name": "<official language A section>", "subject": "<language A>", "questions": 20, "marks_per_question": 2, "negative_mark": 0.5, "choice_group": "language" },
+        { "name": "<official language B section>", "subject": "<language B>", "questions": 20, "marks_per_question": 2, "negative_mark": 0.5, "choice_group": "language" }
       ] }
   ],
   "selection_process": [ { "stage": "PET", "name": "Physical Efficiency Test", "nature": "QUALIFYING" } ]

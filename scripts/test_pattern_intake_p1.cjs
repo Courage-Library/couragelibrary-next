@@ -136,7 +136,7 @@ function rules(M, src) {
   rule('C-1h no negative marking (type none, value 0) passes', noneOk.ok, JSON.stringify(noneOk.errors));
 
   // C-2
-  refuses('C-2a unknown subject → create it in Master tree', tweak((g) => (S0(g).sections[0].subject = 'Computer Knowledge')), null, /not in the master tree\. Create it in Master tree first/);
+  refuses('C-2a unknown subject → create it in Master tree', tweak((g) => (S0(g).sections[0].subject = 'Computer Knowledge')), null, /not in the master tree\..*create it in Master tree first/);
   refuses('C-2b PET as a section → selection_process', tweak((g) => (S0(g).sections[0].subject = 'PET')), null, /selection stage, not a written section/);
   refuses('C-2c PET as a tier → selection_process', tweak((g) => (S0(g).tier = 'PET')), null, /not a written stage/);
   refuses('C-2d stage questions ≠ sections', tweak((g) => (S0(g).questions = 100)), null, /sections give 80 questions/);
@@ -177,6 +177,9 @@ function rules(M, src) {
   const withTiers = T.renderTemplate('PATTERN', P.PATTERN_TEMPLATE_V1, P.patternPromptValues({ ...ctxP, existingTiers: ['Tier 1', 'Tier 2'] }));
   rule('P-1c existing tiers → rule 6 names them', /already has these tiers — leave them OUT of the answer: Tier 1, Tier 2/.test(withTiers));
   const json = (rendered.split('Exactly this shape:\n')[1] || '')
+    // OFFICIAL-SECTION-NAMES-1: the example's official section names (students see these; "subject" stays the master)
+    .replace('<official section name 1>', 'Elementary Mathematics').replace('<official section name 2>', 'Reasoning Ability').replace('<official section name 3>', 'General Knowledge and General Awareness')
+    .replace('<official language A section>', 'English Language').replace('<official language B section>', 'Hindi Language')
     .replace('<master subject 1>', SUBJECTS[0].name).replace('<master subject 2>', SUBJECTS[1].name).replace('<master subject 3>', SUBJECTS[2].name)
     .replace('"YYYY-MM-DD"', '"2025-12-01"').replace('<language A>', 'English').replace('<language B>', 'Hindi');
   let example = null;

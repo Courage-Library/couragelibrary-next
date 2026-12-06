@@ -12,6 +12,8 @@ import { siteConfig } from "@/config/site";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { topicPracticeHref } from "@/lib/learn/topic";
 import { examMocks } from "@/lib/exams/exam-page-server";
+import { examSubjectName } from "@/lib/exams/section-names";
+import { loadExamSectionNames } from "@/lib/exams/section-names-server";
 import { WEIGHTAGE_LABEL } from "@/lib/learning/course-view";
 import { resolveExamTopic, type ExamTopicData } from "@/services/learning/exam-topic.service";
 import { getPublishedExamNote } from "@/services/learning/exam-note.service";
@@ -71,7 +73,9 @@ export default async function ExamTopicPage({ params }: Props) {
   if (!r) notFound();
   const d = r.data;
   const supabase = await createServerSupabaseClient();
-  const [practiceHref, mocks, note] = await Promise.all([topicPracticeHref(supabase, d.node.topicId), examMocks(d.exam.id), examNoteFor(d)]);
+  const [practiceHref, mocks, note, sectionNames] = await Promise.all([topicPracticeHref(supabase, d.node.topicId), examMocks(d.exam.id), examNoteFor(d), loadExamSectionNames(d.exam.id)]);
+  // OFFICIAL-SECTION-NAMES-1: inside the exam, the subject is shown by the exam's official section name
+  const subjectLabel = examSubjectName(sectionNames, d.node.subjectId, d.node.subjectName);
   const q = d.expectedQuestions;
   const questionsText = q.avg !== null ? `about ${q.avg} question${q.avg === 1 ? "" : "s"} per paper` : q.max !== null ? `up to ${q.max} question${q.max === 1 ? "" : "s"}${q.min !== null && q.min !== q.max ? ` (at least ${q.min})` : ""}` : null;
   const jsonLd = {
@@ -90,7 +94,7 @@ export default async function ExamTopicPage({ params }: Props) {
           <Link href={`/exams/${d.exam.slug}`} className="focus-ring inline-flex min-h-12 items-center font-medium hover:text-fg">
             {d.exam.title}
           </Link>
-          {d.node.subjectName && <span>/ {d.node.subjectName}</span>}
+          {subjectLabel && <span>/ {subjectLabel}</span>}
           <span aria-current="page">/ {d.node.name}</span>
         </nav>
 

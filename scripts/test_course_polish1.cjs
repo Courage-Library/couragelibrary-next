@@ -73,7 +73,8 @@ function check(over = {}) {
 
   // P-3 eyebrow, no level words
   const studentText = [f.reader, f.courseUi, f.home, f.subject].join('\n');
-  t('P-3', /\[data\.node\.subjectName, data\.node\.topicName\]\.filter\(Boolean\)\.join\(" · "\)/.test(f.reader) && !/"Subtopic"|"Concept"|SUBTOPIC: "|LEVEL\[/.test(studentText), 'eyebrow "<Subject> · <Topic>"; no level words');
+  // OFFICIAL-SECTION-NAMES-1: inside a course the subject is the course's (official) section name
+  t('P-3', /\[(?:courseSubject \?\? )?data\.node\.subjectName, data\.node\.topicName\]\.filter\(Boolean\)\.join\(" · "\)/.test(f.reader) && !/"Subtopic"|"Concept"|SUBTOPIC: "|LEVEL\[/.test(studentText), 'eyebrow "<Subject> · <Topic>"; no level words');
 
   // P-4 no hand-made counts on the course pages
   t('P-4b', !/\$\{(?![^}]*\b(?:has|have)\b)[^}]*\}\s+(lessons|topics)\b|\}\s+(lessons|topics) (completed|ready|have)|of \{[^}]+\} lessons completed/.test([f.courseUi, f.home, f.subject, f.reader].join('\n')), 'no "N lessons" / "N topics" outside the plural helpers');
@@ -103,7 +104,7 @@ if (process.argv.includes('--self-test')) {
     ['P-1 CA kept in course', mut('structure', '    if (currentAffairs) lessons.length = 0;', '    if (false) lessons.length = 0;')],
     ['P-1d CA row without hub link', mut('courseUi', 'Go to Current Affairs', 'Read more')],
     ['P-2 node label instead of title', mut('service', 'name: titles.get(l.documentId) ?? l.name, ', '')],
-    ['P-3 level word back', mut('reader', '{[data.node.subjectName, data.node.topicName].filter(Boolean).join(" · ") || "Lesson"}', '{"Subtopic"}')],
+    ['P-3 level word back', mut('reader', '{[courseSubject ?? data.node.subjectName, data.node.topicName].filter(Boolean).join(" · ") || "Lesson"}', '{"Subtopic"}')],
     ['P-4 plural bug', mut('structure', '`${n} ${n === 1 ? one : many}`', '`${n} ${many}`')],
     ['P-5 button always primary', mut('complete', 'className={ready ? PRIMARY : WAITING}', 'className={PRIMARY}')],
     ['P-6 names hidden', mut('reader', '<span className="truncate text-body-sm font-semibold">{lesson.name}</span>', '<span className="sr-only">{lesson.name}</span>')],

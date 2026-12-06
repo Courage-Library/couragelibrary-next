@@ -39,6 +39,8 @@ export interface MasterData {
     topicId: string | null;
     topicName: string | null;
     subjectName: string | null;
+    /** the master SUBJECT id (OFFICIAL-SECTION-NAMES-1: an exam context shows that exam's section name for it) */
+    subjectId: string | null;
     /** SEO-TOPIC-CANON-1: the node whose lesson this page serves (a flagged topic serves its subtopic's; else = id) */
     lessonNodeId: string;
     /** EXAM-INTAKE-1 E2: the node's parent (a CONCEPT belongs to an exam through its mapped parent) */
@@ -149,7 +151,7 @@ async function loadMasterDataUncached(hierarchyPath: string): Promise<MasterData
   }
   const subject = ancestors.find((a) => a.node_type === "SUBJECT") || null;
   return {
-    node: { id: node.id, name: node.name, nodeType: node.node_type, hierarchyPath, topicId: topic?.id ?? null, topicName: topic?.name ?? null, subjectName: subject?.name ?? null, lessonNodeId: servedSub?.id ?? node.id, parentId: node.parent_id },
+    node: { id: node.id, name: node.name, nodeType: node.node_type, hierarchyPath, topicId: topic?.id ?? null, topicName: topic?.name ?? null, subjectName: subject?.name ?? null, subjectId: subject?.id ?? null, lessonNodeId: servedSub?.id ?? node.id, parentId: node.parent_id },
     breadcrumbs: [
       ...ancestors.map((a) => ({ name: a.name, href: a.node_type !== "SUBJECT" && lessons.has(a.id) ? learnHref(a.hierarchy_path) : null })),
       { name: node.name, href: learnHref(hierarchyPath) },

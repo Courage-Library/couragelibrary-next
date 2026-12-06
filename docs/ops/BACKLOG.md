@@ -268,6 +268,39 @@ tier → refused (edit by hand) in v1. **Migration needed** (1): `pattern_sectio
 seeded v1, the create function. Phases: P0 form pre-fill fix (code only, small, any time) · P1 migration + contract +
 gates · P2 screens · then SECTION-CHOICE-GROUP runtime (mocks) before GD mocks.
 
+## OFFICIAL-SECTION-NAMES-1 — built 2026-12-06 (local, release pending): students see the exam's official section names
+
+**Status:** owner rule 2026-12-06; Step 0 done; code built locally on branch `official-section-names` (no migration).
+Students see `pattern_sections.section_name` (e.g. SSC GD "Elementary Mathematics") wherever the exam context is shown;
+the section stays linked to the master subject (`subject_id`, e.g. "Quantitative Aptitude"), so lessons and questions stay
+shared. Master names stay in admin and on the shared /learn pages. Gate OFFICIAL-SECTION-NAMES (offline, 8 negative
+controls). PATTERN-INTAKE-SUBJECT-MATCH ("Did you mean…?" + link an unknown subject to a master subject, the pasted
+name kept as the official name) is part of it.
+
+- **Rule for syllabus / course titles:** a syllabus SECTION title is switched only when it is exactly the master name
+  of one of the exam's ACTIVE pattern sections (an intake-built syllabus copies the master name); a hand-written
+  official title is kept. SSC CGL: every section name = its master name → nothing changes (checked read-only on the
+  project 2026-12-06).
+- **Already official before this change:** the exam page "At a glance", Practice, the mock / live-test player and
+  results (`mock_sections.section_name` is copied from the pattern when a mock is built — a mock built BEFORE a rename
+  keeps the old name).
+- **Not exam-scoped (master names, unchanged):** Mistake Vault, Performance, /learn without `?course=`.
+
+## SUBJECT-NAME-SWEEP-FINDINGS (found in the OFFICIAL-SECTION-NAMES-1 Step 0, 2026-12-06 — log only)
+
+- **Live tests:** `services/live-test-runner.service.ts:184` and `services/live-test-foundation.service.ts:210` select
+  `mock_sections.name` / `sequence_order` / `total_questions`, which do not exist (the column is `section_name`): the
+  live-test section list comes back empty.
+- **Performance:** `services/candidate-intelligence.service.ts:358-363` selects `mock_sections.name, total_marks` and
+  `mock_questions.section_id` (do not exist; quarantined TYPES-1:C-CANDIDATE-INTEL) → the subject / section breakdown
+  is empty.
+- **Mistake Vault filter:** `services/mistake.service.ts:1768` lists subjects from the legacy `subjects` table while the
+  vault stores master node ids → the subject filter probably matches nothing.
+- **Mock build:** `services/assessment.service.ts:1115` reads `pattern_sections` with no `pattern_id` filter (every
+  pattern's sections, then filtered in code) — check with MOCK-SAFETY-1.
+- **Admin Sections → Questions link** passes the section NAME as `?section=`, which the question form uses as a topic id
+  (pre-existing; does nothing useful).
+
 ## SECTION-CHOICE-GROUP: either-or sections in a pattern (SSC GD English OR Hindi) — before GD mocks
 
 **Status:** logged 2026-12-05 (owner). **Must be done before SSC GD mocks are built.**

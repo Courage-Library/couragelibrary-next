@@ -28,6 +28,8 @@ import { servableTopicCounts } from "@/lib/practice/server";
 import { LEARN_CACHE_TAG } from "@/services/learning/master-lesson.service";
 import { canonicalLessonPath, EMPTY_TOPIC_CANON } from "@/lib/learn/topic-canon";
 import { loadTopicCanon } from "@/services/learning/topic-canon.service";
+import { withOfficialSectionTitles } from "@/lib/exams/section-names";
+import { loadExamSectionNames } from "@/lib/exams/section-names-server";
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -47,14 +49,16 @@ async function loadCourseDataUncached(examSlug: string): Promise<CourseData | nu
   // LIVE-GREEN-1 3c: a failed read THROWS (never null → a 404 cached for 15 min); null only for a missing exam
   const exam = must(await admin.from("exams").select("id, slug, title").eq("slug", examSlug).eq("is_active", true).maybeSingle(), "exam");
   if (!exam) return null;
-  const [{ data: outline, error }, { data: rm, error: rmError }] = await Promise.all([
+  const [{ data: outline, error }, { data: rm, error: rmError }, sectionNames] = await Promise.all([
     pub.rpc("fn_exam_course_outline", { p_exam_id: exam.id, p_language: "en" }),
     pub.rpc("fn_exam_syllabus_read_model", { p_exam_id: exam.id }),
+    loadExamSectionNames(exam.id),
   ]);
   // a failed read is never cached as an empty course
   if (error || !outline || rmError) throw new Error("COURSE_DATA_UNAVAILABLE");
   const view = courseFromOutline(outline, { slug: exam.slug, title: exam.title }, "en");
-  const nodes = readModelNodes(rm);
+  // OFFICIAL-SECTION-NAMES-1: the subject cards show the exam's section names (slugs and links unchanged)
+  const nodes = withOfficialSectionTitles({ nodes: readModelNodes(rm) }, sectionNames).nodes;
   const base = view.chapters.flatMap((c) => c.lessons);
   const nodeIds = [...new Set([...base.map((l) => l.nodeId), ...nodes.flatMap((n) => n.mapped.map((m) => m.nodeId)).filter((x): x is string => !!x)])];
   const topicIds = [...new Set(nodes.flatMap((n) => n.mapped.map((m) => m.topicId)).filter((x): x is string => !!x))];
@@ -92,7 +96,7 @@ async function loadCourseDataUncached(examSlug: string): Promise<CourseData | nu
 /** Cached per exam; every lesson publish revalidates the "learn" tag (app/admin/lessons/actions.ts). */
 // a failed read REJECTS (never cached, never shown as "not found"): the page shows its error state ("Try again")
 const loadCourseData = (examSlug: string): Promise<CourseData | null> =>
-  unstable_cache(() => loadCourseDataUncached(examSlug), ["course-ux-1", "v4" /* SEO-TOPIC-CANON-1: canonical lesson links */, examSlug], { tags: [LEARN_CACHE_TAG], revalidate: 900 })();
+  unstable_cache(() => loadCourseDataUncached(examSlug), ["course-ux-1", "v5" /* OFFICIAL-SECTION-NAMES-1: official section titles */, examSlug], { tags: [LEARN_CACHE_TAG], revalidate: 900 })();
 
 export interface CourseView extends CourseStructure {
   exam: { slug: string; title: string };

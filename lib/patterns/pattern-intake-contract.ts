@@ -9,7 +9,8 @@
  *     "stages": [ { "tier", "name"?, "questions", "marks", "duration_minutes",
  *                   "negative_marking": { "type": "none" | "fixed" | "fractional", "value" },
  *                   "uncertain"?, "uncertain_reason"?,
- *                   "sections": [ { "subject" (an EXISTING master SUBJECT name), "name"?, "questions",
+ *                   "sections": [ { "subject" (an EXISTING master SUBJECT name), "name"? (the OFFICIAL section name
+ *                                   students see, e.g. "Elementary Mathematics" → master "Quantitative Aptitude"), "questions",
  *                                   "marks_per_question", "negative_mark", "duration_minutes"?, "choice_group"?,
  *                                   "uncertain"?, "uncertain_reason"? } ] } ],
  *     "selection_process"?: [ { "stage", "name", "nature", "paper"?, "details"?, "uncertain"?, "uncertain_reason"? } ] }
@@ -20,6 +21,7 @@
  * (PET / PST / medical / DV / interview …) is never a section; a tier the cycle already has is refused (edit it by hand).
  */
 import { normalizeTaxonomyName } from "@/lib/taxonomy/normalize";
+import { topicSimilarity } from "@/lib/syllabus/topic-suggest";
 import { NON_WRITTEN_PAPER_RE, SELECTION_NATURES, SELECTION_STAGE_KINDS, SELECTION_STAGES_MAX } from "@/lib/syllabus/exam-map-contract";
 
 export const PATTERN_INTAKE_CONTRACT = "pattern-intake";
@@ -56,6 +58,18 @@ export interface PatternIntakeContext {
 export interface PatternIssue {
   path: string;
   message: string;
+  /** PATTERN-INTAKE-SUBJECT-MATCH: an unknown subject — the review offers "link to a master subject" (the pasted name
+   *  is kept as the official section name). stage / section are the paste's array indexes. */
+  fix?: { kind: "LINK_SUBJECT"; stage: number; section: number; pasted: string; suggestions: string[] };
+}
+
+/** "Did you mean…?" — up to 3 master subjects close to a pasted name (name or alias, trigram similarity ≥ 0.45). */
+export function suggestSubjects(subjects: PatternSubject[], pasted: string, limit = 3): string[] {
+  const scored = subjects
+    .map((s) => ({ name: s.name, score: Math.max(topicSimilarity(pasted, s.name), ...(s.aliases || []).map((a) => topicSimilarity(pasted, a))) }))
+    .filter((x) => x.score >= 0.45)
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  return scored.slice(0, limit).map((x) => x.name);
 }
 
 export interface CheckedSection {
@@ -136,8 +150,8 @@ export function countedTotals(sections: { questions: number; marksPerQuestion: n
 
 export function checkPatternPaste(input: unknown, ctx: PatternIntakeContext): PatternCheck {
   const errors: PatternIssue[] = [];
-  const err = (path: string, message: string) => {
-    if (errors.length < 100) errors.push({ path, message });
+  const err = (path: string, message: string, fix?: PatternIssue["fix"]) => {
+    if (errors.length < 100) errors.push(fix ? { path, message, fix } : { path, message });
   };
   const keys = (o: Record<string, unknown>, allowed: readonly string[], path: string) => {
     for (const k of Object.keys(o)) if (!allowed.includes(k)) err(path ? `${path}.${k}` : k, `Unknown field "${k}". Allowed: ${allowed.join(", ")}.`);
@@ -241,7 +255,15 @@ export function checkPatternPaste(input: unknown, ctx: PatternIntakeContext): Pa
         subj = findSubject(ctx.subjects, subjName);
         if (!subj) {
           if (NON_WRITTEN_PAPER_RE.test(subjName)) err(`${cp}.subject`, `"${subjName}" is a selection stage, not a written section: list it under "selection_process".`);
-          else err(`${cp}.subject`, `"${subjName}" is not in the master tree. Create it in Master tree first (or use the exact master name), then check again.`);
+          else {
+            const near = suggestSubjects(ctx.subjects, subjName);
+            const hint = near.length ? ` Did you mean ${near.map((n) => `"${n}"`).join(" or ")}?` : "";
+            err(
+              `${cp}.subject`,
+              `"${subjName}" is not in the master tree.${hint} Link it to the master subject it belongs to (its official name is kept for students), or create it in Master tree first, then check again.`,
+              { kind: "LINK_SUBJECT", stage: si, section: ci, pasted: subjName, suggestions: near },
+            );
+          }
         } else if (subjSeen.has(subj.id)) err(`${cp}.subject`, `${subj.name} appears twice in this stage. Keep one.`);
         if (subj) subjSeen.add(subj.id);
       }

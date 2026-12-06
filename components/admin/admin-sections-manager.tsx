@@ -175,6 +175,9 @@ export function AdminSectionsManager({ sections, patterns, categories, subjects,
                         {sec.patternName || "Standard pattern"}
                       </p>
                       <h2 className="text-[16px] font-bold text-fg">{sec.name}</h2>
+                      {sec.subjectName && sec.subjectName !== sec.name ? (
+                        <p className="text-[13px] text-fg-secondary">Master subject: {sec.subjectName}</p>
+                      ) : null}
                       <p className="mt-2 text-[13px] text-fg">
                         {sec.questionCount} questions required · {sec.marksPerQuestion} marks each · {totalMarks} marks in total
                         {sec.negativeMark > 0 ? ` · −${sec.negativeMark} per wrong answer` : ""}
@@ -290,9 +293,13 @@ export function AdminSectionsManager({ sections, patterns, categories, subjects,
         {editingSection && (
           <form action={editAction} className="space-y-4">
             <input type="hidden" name="id" value={editingSection.id} />
-            <StudioField label="Section name" htmlFor="sc-edit-name">
-              <input id="sc-edit-name" name="name" type="text" defaultValue={editingSection.name} className={studioControl} required />
+            <StudioField label="Section name (official — students see this)" htmlFor="sc-edit-name">
+              <input id="sc-edit-name" name="name" type="text" maxLength={120} defaultValue={editingSection.name} aria-describedby="sc-edit-name-hint" className={studioControl} required />
             </StudioField>
+            <p id="sc-edit-name-hint" className="-mt-2 text-[13px] text-fg-secondary">
+              {editingSection.subjectName ? `Linked to the master subject ${editingSection.subjectName}: lessons and questions come from it. ` : ""}
+              Renaming changes only the name students see on this exam; the master subject stays the same.
+            </p>
             <div className="grid grid-cols-2 gap-3">
               <StudioField label="Questions required" htmlFor="sc-edit-count">
                 <input id="sc-edit-count" name="questionCount" type="number" min={1} defaultValue={editingSection.questionCount} className={studioControl} required />

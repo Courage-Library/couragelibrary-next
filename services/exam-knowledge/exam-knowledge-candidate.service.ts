@@ -21,6 +21,8 @@
  */
 
 import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { withOfficialSectionTitles } from '@/lib/exams/section-names';
+import { loadExamSectionNames } from '@/lib/exams/section-names-server';
 import {
   ExamKnowledgeCandidateQueryParams,
   ExamKnowledgeCandidateResult,
@@ -387,14 +389,17 @@ export class ExamKnowledgeCandidateService {
     if (prefetchedData) {
       syllabus = prefetchedSyllabus ?? { state: 'UNAVAILABLE', exam_id: examRecord.id, version: null, nodes: [], totals: null };
     } else {
-      const { data: rm, error: rmErr } = await client.rpc('fn_exam_syllabus_read_model', {
-        p_exam_id: examRecord.id,
-        p_exam_cycle_id: activeCycle?.id ?? undefined,
-      });
+      const [{ data: rm, error: rmErr }, sectionNames] = await Promise.all([
+        client.rpc('fn_exam_syllabus_read_model', {
+          p_exam_id: examRecord.id,
+          p_exam_cycle_id: activeCycle?.id ?? undefined,
+        }),
+        loadExamSectionNames(examRecord.id),
+      ]);
       const parsed = rmErr ? null : rpcJsonObject<SyllabusReadModel>(rm);
       syllabus =
         parsed && (parsed.state === 'AVAILABLE' || parsed.state === 'NO_SYLLABUS')
-          ? parsed
+          ? withOfficialSectionTitles(parsed, sectionNames)
           : { state: 'UNAVAILABLE', exam_id: examRecord.id, version: null, nodes: [], totals: null };
     }
 

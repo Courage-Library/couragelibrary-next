@@ -14,7 +14,7 @@ import { BulkImportEngine, BulkImportPayload, BulkImportResult } from "@/lib/adm
 import { QuestionCsvImporterService } from "@/services/question-factory/question-csv-importer.service";
 import { AdminQuestionFactoryService } from "@/services/question-factory/admin-question-factory.service";
 import type { QuestionAuthoringItem, QuestionOptionKey } from "@/types/question-factory";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { revalidatePublicPages } from "@/lib/cache/revalidate-public";
 
 export interface AdminActionResult {
@@ -451,10 +451,18 @@ export async function updateSectionAction(
   const negativeMark = Number(formData.get("negativeMark") || 0.5);
 
   if (!id || !name) return { error: "Section ID and Name are required." };
+  if (name.length > 120) return { error: "Section name: at most 120 characters." };
 
   const supabaseRaw = createAdminServerSupabaseClient();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const supabase = supabaseRaw;
+
+  // OFFICIAL-SECTION-NAMES-1: the name is the exam's OFFICIAL section name (what students see); the master subject
+  // link (subject_id) is never changed here, so lessons and questions stay shared. One name per pattern.
+  const { data: current } = await supabase.from("pattern_sections").select("pattern_id").eq("id", id).maybeSingle();
+  if (!current) return { error: "Section not found. Reload the page." };
+  const { data: clash } = await supabase.from("pattern_sections").select("id").eq("pattern_id", current.pattern_id).ilike("section_name", name).neq("id", id).limit(1);
+  if (clash && clash.length > 0) return { error: `"${name}" already exists in this pattern.` };
 
   const { error } = await supabase.from("pattern_sections").update({
     section_name: name,
@@ -467,6 +475,11 @@ export async function updateSectionAction(
   if (error) return dbFailure("updateSectionAction", error);
 
   revalidatePath("/admin/mock-tests/sections");
+  revalidatePath("/admin/mock-tests/patterns");
+  // the exam course shows the section name (cached 15 min otherwise); "learn" = LEARN_CACHE_TAG (master-lesson.service,
+  // not imported here: this file is loaded by offline gates that cannot load server-only modules)
+  revalidateTag("learn");
+  revalidatePath("/exams/[slug]", "page");
   return { success: true, message: `Section "${name}" updated successfully.` };
 }
 

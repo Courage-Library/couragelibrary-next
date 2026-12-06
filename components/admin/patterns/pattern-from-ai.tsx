@@ -35,7 +35,52 @@ function Steps({ current }: { current: number }) {
   );
 }
 
-function Issues({ title, issues }: { title: string; issues: PatternIssue[] }) {
+/** OFFICIAL-SECTION-NAMES-1: "Elementary Mathematics → Quantitative Aptitude" (students see the first; lessons and
+ *  questions come from the second). One name when they are the same. */
+function SectionNames({ name, master }: { name: string; master: string }) {
+  return name === master ? (
+    <span className="font-semibold" data-section-names="">{name}</span>
+  ) : (
+    <span data-section-names="">
+      <span className="font-semibold">{name}</span> <span className="text-fg-secondary" aria-hidden="true">→</span>
+      <span className="sr-only"> linked to the master subject</span> <span className="text-fg-secondary">{master}</span>
+    </span>
+  );
+}
+
+/** PATTERN-INTAKE-SUBJECT-MATCH: link an unknown pasted subject to a master subject (suggestions first). */
+function LinkSubject({ fix, subjects, onLink }: { fix: NonNullable<PatternIssue["fix"]>; subjects: string[]; onLink: (fix: NonNullable<PatternIssue["fix"]>, master: string) => void }) {
+  const others = subjects.filter((n) => !fix.suggestions.includes(n));
+  const [pick, setPick] = useState(fix.suggestions[0] ?? "");
+  const id = `link-${fix.stage}-${fix.section}`;
+  return (
+    <span className="mt-1 flex flex-wrap items-center gap-2" data-link-subject="">
+      <label htmlFor={id} className="text-danger-900">
+        Link “{fix.pasted}” to
+      </label>
+      <select id={id} value={pick} onChange={(e) => setPick(e.target.value)} className="min-h-10 rounded-control border border-line bg-surface px-2 text-body-sm text-fg">
+        <option value="">Choose a master subject…</option>
+        {fix.suggestions.length > 0 && (
+          <optgroup label="Did you mean">
+            {fix.suggestions.map((n) => (
+              <option key={n} value={n}>{n}</option>
+            ))}
+          </optgroup>
+        )}
+        <optgroup label="All master subjects">
+          {others.map((n) => (
+            <option key={n} value={n}>{n}</option>
+          ))}
+        </optgroup>
+      </select>
+      <button type="button" disabled={!pick} onClick={() => pick && onLink(fix, pick)} className="min-h-10 rounded-control border border-primary-700 px-3 text-body-sm font-semibold text-primary-700 disabled:opacity-50">
+        Link (keep “{fix.pasted}” as the section name)
+      </button>
+    </span>
+  );
+}
+
+function Issues({ title, issues, subjects = [], onLink }: { title: string; issues: PatternIssue[]; subjects?: string[]; onLink?: (fix: NonNullable<PatternIssue["fix"]>, master: string) => void }) {
   return (
     <div role="alert" className="rounded-card border border-danger-200 bg-danger-50 p-4" data-pattern-errors="">
       <p className="text-body-sm font-semibold text-danger-800">{title}</p>
@@ -51,6 +96,8 @@ function Issues({ title, issues }: { title: string; issues: PatternIssue[] }) {
                 </Link>
               </>
             ) : null}
+            {/* keyed by the section + pasted name: after one link the list shifts, and a stale choice must not carry over */}
+            {e.fix && onLink ? <LinkSubject key={`${e.fix.stage}-${e.fix.section}-${e.fix.pasted}`} fix={e.fix} subjects={subjects} onLink={onLink} /> : null}
           </li>
         ))}
       </ul>
@@ -109,7 +156,7 @@ function Review({ value }: { value: CheckedPattern }) {
                 <thead className="text-[12px] uppercase tracking-wide text-fg-secondary">
                   <tr className="border-b border-line">
                     <th className="py-2 pr-3">#</th>
-                    <th className="py-2 pr-3">Section (master subject)</th>
+                    <th className="py-2 pr-3">Official section → master subject</th>
                     <th className="py-2 pr-3 text-right">Questions</th>
                     <th className="py-2 pr-3 text-right">Marks each</th>
                     <th className="py-2 pr-3 text-right">Negative</th>
@@ -122,8 +169,7 @@ function Review({ value }: { value: CheckedPattern }) {
                     <tr key={i} className="border-b border-line last:border-0">
                       <td className="py-2 pr-3 text-fg-secondary">{i + 1}</td>
                       <td className="py-2 pr-3">
-                        <span className="font-semibold">{s.name}</span>
-                        {s.name !== s.subjectName ? <span className="block text-fg-secondary">Master: {s.subjectName}</span> : null}
+                        <SectionNames name={s.name} master={s.subjectName} />
                       </td>
                       <td className="py-2 pr-3 text-right">{s.questions}</td>
                       <td className="py-2 pr-3 text-right">{fmt(s.marksPerQuestion)}</td>
@@ -143,10 +189,9 @@ function Review({ value }: { value: CheckedPattern }) {
             <ul className="mt-4 flex list-none flex-col gap-2 p-0 sm:hidden">
               {st.sections.map((s, i) => (
                 <li key={i} className="rounded-card border border-line p-3">
-                  <p className="font-semibold">
-                    {i + 1}. {s.name}
+                  <p>
+                    {i + 1}. <SectionNames name={s.name} master={s.subjectName} />
                   </p>
-                  {s.name !== s.subjectName ? <p className="text-body-sm text-fg-secondary">Master: {s.subjectName}</p> : null}
                   <p className="mt-1 text-body-sm">
                     {s.questions} questions × {fmt(s.marksPerQuestion)} · negative {fmt(s.negativeMark)}
                     {s.durationMinutes ? ` · ${s.durationMinutes} min` : ""}
@@ -211,6 +256,19 @@ export function PatternFromAiView({ screen, loadError, examId }: { screen: Patte
     if (!x.ok) return { parseError: x.message, check: null };
     return { parseError: null, check: checkPatternPaste(x.data, { examSlug: sel.exam.slug, cycleYear: sel.cycle.year, subjects: sel.subjects, existingTiers: sel.existingTiers }) };
   }, [text, sel]);
+
+  // PATTERN-INTAKE-SUBJECT-MATCH: rewrite the pasted JSON — that section's "subject" becomes the chosen master name and
+  // the pasted name stays as its official "name" (unless the paste already gave one). Nothing is saved until Create.
+  const linkSubject = (fix: NonNullable<PatternIssue["fix"]>, master: string) => {
+    const x = extractJson(text);
+    if (!x.ok) return;
+    const doc = x.data as { stages?: { sections?: Record<string, unknown>[] }[] };
+    const sec = doc?.stages?.[fix.stage]?.sections?.[fix.section];
+    if (!sec || typeof sec !== "object") return;
+    if (sec.name === undefined || sec.name === null || sec.name === "") sec.name = fix.pasted;
+    sec.subject = master;
+    setText(JSON.stringify(doc, null, 2));
+  };
 
   const backHref = sel ? `/admin/mock-tests/patterns?category=${sel.exam.id}` : "/admin/mock-tests/patterns";
   const crumbs = (
@@ -352,7 +410,7 @@ export function PatternFromAiView({ screen, loadError, examId }: { screen: Patte
                 Prompt for {sel.exam.title} · {sel.cycle.year}
               </h2>
               <p className="text-body-sm text-fg-secondary">
-                It lists the {sel.subjects.length} master subjects, so every section uses a name that already exists.
+                It lists the {sel.subjects.length} master subjects: each section gets its official name and the master subject it links to.
                 {sel.existingTiers.length ? ` This cycle already has ${sel.existingTiers.join(", ")} — the AI leaves ${sel.existingTiers.length === 1 ? "it" : "them"} out.` : ""}
               </p>
             </div>
@@ -385,7 +443,14 @@ export function PatternFromAiView({ screen, loadError, examId }: { screen: Patte
                 {live.parseError}
               </p>
             ) : null}
-            {check && !check.ok ? <Issues title={`${check.errors.length} problem${check.errors.length === 1 ? "" : "s"} to fix — ask the AI to correct them, or fix the JSON, then paste again.`} issues={check.errors} /> : null}
+            {check && !check.ok ? (
+              <Issues
+                title={`${check.errors.length} problem${check.errors.length === 1 ? "" : "s"} to fix — ask the AI to correct them, or fix the JSON, then paste again.`}
+                issues={check.errors}
+                subjects={sel ? sel.subjects.map((x) => x.name) : []}
+                onLink={linkSubject}
+              />
+            ) : null}
           </section>
 
           {/* 4 review */}

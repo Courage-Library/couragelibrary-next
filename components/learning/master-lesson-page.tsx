@@ -147,6 +147,9 @@ export async function MasterLessonPageView({ segments, language, courseSlug = nu
   // the course context only when this lesson is part of that (LIVE or staff-previewed) course
   const course = courseView && lessonId && courseView.order.some((l) => l.documentId === lessonId) ? courseView : null;
   const nb = course && lessonId ? neighbours(course.order, lessonId) : { prev: null, next: null, index: -1 };
+  // OFFICIAL-SECTION-NAMES-1: inside an exam course the subject reads as that exam's section name (the course subject
+  // title); the shared /learn page (no course) keeps the master name
+  const courseSubject = course && lessonId ? course.subjects.find((sub) => sub.topics.some((t) => t.lessons.some((l) => l.documentId === lessonId)))?.title ?? null : null;
   const practice = practiceAction(data.node.topicId, practiceCount);
   const courseQuery = course ? `?${new URLSearchParams({ course: course.exam.slug })}` : "";
 
@@ -258,7 +261,7 @@ export async function MasterLessonPageView({ segments, language, courseSlug = nu
             <header className="flex flex-col gap-3 border-b border-line pb-6">
               <p className="text-body-sm font-semibold text-fg-secondary">
                 {/* COURSE-POLISH-1: "<Subject> · <Topic>" — never the internal level word */}
-                {[data.node.subjectName, data.node.topicName].filter(Boolean).join(" · ") || "Lesson"}
+                {[courseSubject ?? data.node.subjectName, data.node.topicName].filter(Boolean).join(" · ") || "Lesson"}
               </p>
               <h1 className="text-h1 font-bold text-fg">{title}</h1>
               {version?.meta.summary && <p className="text-body-lg text-fg-secondary">{version.meta.summary}</p>}
