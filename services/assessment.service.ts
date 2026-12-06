@@ -1112,12 +1112,20 @@ export class AssessmentService {
       let meta: any = {};
       try { meta = JSON.parse(tpl?.description || "{}"); } catch {}
 
-      const { data: patternSections } = await adminSb
+      // MOCK-SECTION-PATTERN (owner #91, 2026-12-06): a mock is built ONLY from the sections of ITS OWN pattern. The read
+      // had no pattern filter, so every pattern's sections (SSC GD's, Hindi included) entered a new SSC CGL mock. No
+      // pattern on the template, or a failed read → the mock is left without questions (never another exam's sections).
+      const patternId: string | null = tpl?.pattern_id ?? null;
+      if (!patternId) return;
+      const { data: patternSections, error: patternSectionsError } = await adminSb
         .from("pattern_sections")
         .select("id, pattern_id, subject_id, section_name, num_questions, marks_per_question, negative_mark, section_order")
+        .eq("pattern_id", patternId)
         .order("section_order", { ascending: true });
+      if (patternSectionsError) throw new Error("MOCK_SECTIONS_READ_FAILED");
 
-      const allPatternSecs = (patternSections as any[]) || [];
+      const allPatternSecs = ((patternSections as any[]) || []).filter((ps) => ps.pattern_id === patternId);
+      if (allPatternSecs.length === 0) return;
 
       // ROW-LIMIT-FIX: the WHOLE published pool, in pages of 1,000 (stable order created_at, id); a failed or cut-short
       // read throws — the mock is then left without questions (the catch below), never built from a partial pool

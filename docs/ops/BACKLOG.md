@@ -231,6 +231,15 @@ an archived exam appears in the admin setup pickers marked "(Draft)". **Done whe
 ACTIVE / ARCHIVED, a migration), the Archive action sets ARCHIVED, the setup pickers list active + draft but not
 archived, public reads stay active-only; gate ADMIN-DRAFT-EXAMS extended (archived exam absent) with negative controls.
 
+## MOCK-SECTION-PATTERN: a mock takes every pattern's sections — FIXED (local, owner decision #91)
+
+**Status:** fixed 2026-12-06 (code only, waiting for release). `ensureMockTestQuestions` read `pattern_sections` with no
+pattern filter, so a NEW SSC CGL mock would have taken SSC GD's five sections too (Hindi included; weekday sectionals one
+section per pattern). Read-only: all 8 mocks were already built, no GD question in any mock; all 8 templates have a CGL
+pattern. No job creates mocks automatically (Vercel cron = finalize-attempts only; scheduled workflows = payments + the
+nightly CI); a mock is built when a student first opens a mock an admin created. Now: only the template's pattern's
+sections; no pattern / failed read → nothing built. Gate MOCK-SECTION-PATTERN 11/11 (negative controls N-1, N-2).
+
 ## SELECTION-PUBLISH-1: publish a draft selection process from the admin (next small release) — Step 0
 
 **Status:** Step 0 reported 2026-12-06 (owner: add to the next small release). No code yet.
