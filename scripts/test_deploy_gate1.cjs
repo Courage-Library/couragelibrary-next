@@ -26,6 +26,8 @@
  *       token, or wrangler deploy / versions upload / versions deploy / rollback; nothing posts a commit status / check run
  *   G-10 rollback: the serving version is remembered BEFORE the promotion; the rollback step runs only after a failure
  *       once the promotion succeeded, targets exactly that version and keeps the job red
+ *   G-11 EXPO HOTFIX (owner, 2026-12-07): wrangler.jsonc sets limits.cpu_ms ≥ 30000 (Workers Paid). Without it a deploy
+ *       falls back to the default limit — production answered 503 "Worker exceeded CPU time limit" at 50–117 ms
  * Run: node scripts/test_deploy_gate1.cjs
  */
 const fs = require('fs');
@@ -54,7 +56,7 @@ const assert = (c, m) => {
 
 const WF = '.github/workflows/ci-gates.yml';
 const CF = '.github/workflows/cloudflare-deploy.yml';
-const SRC = { wf: read(WF), cf: read(CF) };
+const SRC = { wf: read(WF), cf: read(CF), wr: read('wrangler.jsonc') };
 const job = (wf, id) => {
   const i = wf.indexOf(`\n  ${id}:\n`);
   if (i < 0) return '';
@@ -259,6 +261,42 @@ function checkRollback(cf) {
   return 'remembered (single 100% version) before promote · rollback only after a failed post-promotion step · to that version · job stays red';
 }
 
+/** G-11: the CPU limit in wrangler.jsonc (JSONC: // comments stripped outside strings, then JSON.parse) */
+function stripJsonc(t) {
+  let out = '';
+  let inS = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (inS) {
+      out += c;
+      if (c === '\\') out += t[++i] ?? '';
+      else if (c === '"') inS = false;
+    } else if (c === '"') {
+      inS = true;
+      out += c;
+    } else if (c === '/' && t[i + 1] === '/') {
+      while (i < t.length && t[i] !== '\n') i++;
+      out += '\n';
+    } else if (c === '/' && t[i + 1] === '*') {
+      i = t.indexOf('*/', i + 2) + 1;
+      if (i === 0) break;
+    } else out += c;
+  }
+  return out.replace(/,(\s*[}\]])/g, '$1');
+}
+function checkCpuLimit(wr) {
+  let cfg;
+  try {
+    cfg = JSON.parse(stripJsonc(wr));
+  } catch (e) {
+    throw new Error(`wrangler.jsonc does not parse: ${e.message}`);
+  }
+  const ms = cfg.limits && cfg.limits.cpu_ms;
+  assert(cfg.name === 'courage-library', `wrangler.jsonc is not the production worker (${cfg.name})`);
+  assert(typeof ms === 'number' && Number.isInteger(ms) && ms >= 30000, `limits.cpu_ms is ${JSON.stringify(ms)} — must be a number ≥ 30000 (Workers Paid)`);
+  return `limits.cpu_ms ${ms}`;
+}
+
 test('G-1 every push to main runs ci-gates (no paths filter)', () => checkTrigger(SRC.wf));
 test('G-2 docs-only fast path: scope job; offline + server-checks always report', () => checkScope(SRC.wf));
 test('G-3 cloudflare-deploy.yml: push to main, cf-deploy, least privilege, validate → CI → build → upload → smoke → promote → smoke', () => checkPipeline(SRC.cf, SRC.wf));
@@ -268,6 +306,7 @@ test('G-6 Vercel deploy-smoke / post-promotion retired', () => checkVercelRetire
 test('G-7 pre-promotion / change-scope / log-scan self-tests', () => checkSelfTests());
 test('G-9 only cloudflare-deploy.yml can change production; nothing posts a status', () => checkOnlyDeployer(allWorkflows()));
 test('G-10 rollback to the remembered version after a failed post-promotion step', () => checkRollback(SRC.cf));
+test('G-11 wrangler.jsonc: limits.cpu_ms ≥ 30000 (Workers Paid; EXPO HOTFIX)', () => checkCpuLimit(SRC.wr));
 
 test('G-8 negative controls: each broken variant is caught', () => {
   const mut = (s, a, b) => {
@@ -331,6 +370,11 @@ test('G-8 negative controls: each broken variant is caught', () => {
     ['rollback to a fixed / other version', () => checkRollback(mut(C, 'PREV_ID: ${{ steps.previous.outputs.id }}', 'PREV_ID: ${{ steps.upload.outputs.id }}'))],
     ['rollback turns the job green', () => checkRollback(mut(C, '          echo "ROLLED BACK to ${PREV_ID::8} — ${PAYLOAD_SHA::7} is NOT live"\n          exit 1\n', '          echo "ROLLED BACK to ${PREV_ID::8} — ${PAYLOAD_SHA::7} is NOT live"\n'))],
     ['previous version remembered after the promotion', () => checkRollback(C.replace(/( {6}- name: Remember the version[\s\S]*?)( {6}- name: Promote the version to 100%[\s\S]*?)( {6}- name: Wait until)/, '$2$1$3'))],
+    // G-11
+    ['CPU limit missing', () => checkCpuLimit(mut(SRC.wr, '  "limits": { "cpu_ms": 30000 },\n', ''))],
+    ['CPU limit below 30000', () => checkCpuLimit(mut(SRC.wr, '"cpu_ms": 30000', '"cpu_ms": 50'))],
+    ['CPU limit as a string', () => checkCpuLimit(mut(SRC.wr, '"cpu_ms": 30000', '"cpu_ms": "30000"'))],
+    ['CPU limit only in a comment', () => checkCpuLimit(mut(SRC.wr, '  "limits": { "cpu_ms": 30000 },\n', '  // "limits": { "cpu_ms": 30000 },\n'))],
     ['a split deployment accepted as the rollback target', () => checkRollback(mut(C, ".find((x)=>x.percentage===100)", '[0]'))],
   ];
   const missed = [];

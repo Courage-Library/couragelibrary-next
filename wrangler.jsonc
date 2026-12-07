@@ -9,6 +9,8 @@
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   // run near the database (Supabase ap-south-1), not near the visitor
   "placement": { "mode": "smart" },
+  // EXPO HOTFIX (owner, 2026-12-07): Workers Paid — explicit CPU limit per request (Free-plan-sized limits gave 503s)
+  "limits": { "cpu_ms": 30000 },
   // the test address (<name>.<account>.workers.dev) and per-version preview URLs (the pre-promotion smoke)
   // Production flags (owner-confirmed 2026-12-07, CF-MIGRATE-1 cutover; evidence table in docs/ops/CF_MIGRATE_1.md §2b).
   // Payments stay OFF for the Workers Free-plan period: re-enabled only after the $5 plan is active AND a payment smoke passes.
