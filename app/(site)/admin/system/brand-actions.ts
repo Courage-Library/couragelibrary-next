@@ -1,5 +1,6 @@
 "use server";
 
+import { IMAGE_PROCESSING_UNAVAILABLE } from "@/lib/images/unavailable";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { actionFailure, guardAdminAction, type ActionFailure } from "@/lib/auth/require-admin";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
@@ -33,7 +34,7 @@ export async function uploadBrandAssetAction(formData: FormData): Promise<BrandR
   if (!isBrandKey(key)) return actionFailure("VALIDATION", "Unknown brand slot.");
   if (alt.length < 3 || alt.length > 120) return actionFailure("VALIDATION", BRAND_MESSAGES.altRequired);
   if (!(file instanceof File)) return actionFailure("VALIDATION", BRAND_MESSAGES.notImage);
-  const p = await processBrandImage(key, Buffer.from(await file.arrayBuffer())).catch(() => ({ ok: false as const, message: BRAND_MESSAGES.unavailable }));
+  const p = await processBrandImage(key, Buffer.from(await file.arrayBuffer())).catch(() => ({ ok: false as const, message: IMAGE_PROCESSING_UNAVAILABLE }));
   if (!p.ok) return actionFailure("VALIDATION", p.message);
 
   const db = createAdminServerSupabaseClient();

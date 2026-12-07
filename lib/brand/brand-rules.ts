@@ -34,7 +34,6 @@ export const BRAND_MESSAGES = {
   logoShape: "Use a landscape logo between 2 : 1 and 8 : 1, at least 160 px wide and 40 px tall.",
   markShape: "Use a square image (same width and height), at least 512 × 512 px.",
   unreadable: "The image could not be read. Export it again as PNG and try again.",
-  unavailable: "The image could not be processed, so nothing was saved. Try again later.",
   failed: "The image could not be saved, so nothing was changed. Check your connection and try again.",
   altRequired: "Describe the logo for screen readers (3 to 120 characters), for example \"Courage Library\".",
 } as const;

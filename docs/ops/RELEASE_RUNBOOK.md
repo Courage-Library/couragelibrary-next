@@ -133,6 +133,10 @@ only). Vercel's deploy-smoke / post-promotion workflows are retired. Gate: `scri
    6. remember the version serving 100 % now → **promote** the new version to 100 %;
    7. wait until couragelibrary.in serves the sha → **anonymous post-promotion smoke** of couragelibrary.in;
    8. a failure in 7 → **automatic rollback** to the remembered version (`wrangler rollback`); the run stays red.
+   **CF-IMAGES-HEALTH (owner, 2026-12-07):** `/api/health/image` is not part of the blocking smokes in 5 and 7
+   (`--image-health-advisory`); `scripts/smoke/image-health.cjs` checks it on the preview and on production every deploy
+   and prints a `WARN  CF-IMAGES-HEALTH` line plus a run-summary warning when image processing is down. It never blocks
+   or rolls back. A warning means admin image uploads show "Image processing unavailable" (backlog CF-IMAGES-HEALTH).
    Deploys queue (one at a time, never cancelled); a newer push waiting replaces an older waiting one (it contains it).
 3. **Redeploy a commit by hand:** Actions → cloudflare-deploy → Run workflow → the 40-hex sha (must be on main). Same
    gates.
@@ -150,4 +154,5 @@ The "Back soon" worker: `npx wrangler deploy -c ops/fallback/wrangler.jsonc` (do
 ## After deploy
 
 Check production **anonymously only**: never sign in to prod. The owner checks the signed-in and staff views.
-The post-promotion smoke must be green for the commit (Actions → cloudflare-deploy).
+The post-promotion smoke must be green for the commit (Actions → cloudflare-deploy). Read the run's warnings too: a
+CF-IMAGES-HEALTH warning is reported to the owner, not a reason to roll back.

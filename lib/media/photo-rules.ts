@@ -19,7 +19,6 @@ export const PHOTO_MESSAGES = {
   tooNarrow: (w: number) => `The photo is ${w} px wide; it must be at least ${PHOTO_MIN_WIDTH} px wide.`,
   badRatio: "Use a landscape photo (between square and 3 : 1, wider than tall).",
   unreadable: "The photo could not be read. Export it again as JPG and try again.",
-  unavailable: "The photo could not be processed, so nothing was saved. Try again later.",
   failed: "The photo could not be saved, so nothing was changed. Check your connection and try again.",
   altRequired: "Describe the photo for screen readers (3 to 200 characters).",
   facesRequired: "Confirm that no person can be recognised, or that everyone who can be recognised gave written consent.",

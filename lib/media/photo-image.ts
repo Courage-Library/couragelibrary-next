@@ -1,7 +1,8 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { loadSharp } from "@/lib/logos/logo-image";
+import { imageProcessingUp, loadSharp } from "@/lib/logos/logo-image";
 import { sniffLogoFormat } from "@/lib/logos/logo-sniff";
+import { IMAGE_PROCESSING_UNAVAILABLE } from "@/lib/images/unavailable";
 import { PHOTO_MESSAGES, PHOTO_MIN_WIDTH, PHOTO_UPLOAD_MAX_BYTES, PHOTO_WIDTHS, photoRatioProblem } from "@/lib/media/photo-rules";
 
 /**
@@ -15,16 +16,17 @@ export type PhotoResult =
   | { ok: true; main: Buffer; sha256: string; width: number; height: number; variants: Record<768 | 390, Buffer> }
   | { ok: false; message: string };
 
-export async function processHomePhoto(input: Buffer): Promise<PhotoResult> {
+/** `load` is injectable for the gates only (a broken pipeline); the app always uses loadSharp */
+export async function processHomePhoto(input: Buffer, load: typeof loadSharp = loadSharp): Promise<PhotoResult> {
   if (!input.length) return { ok: false, message: PHOTO_MESSAGES.notImage };
   if (input.length > PHOTO_UPLOAD_MAX_BYTES) return { ok: false, message: PHOTO_MESSAGES.tooLarge(input.length) };
   const fmt = sniffLogoFormat(input);
   if (!fmt) return { ok: false, message: PHOTO_MESSAGES.notImage };
   let sharp;
   try {
-    sharp = await loadSharp();
+    sharp = await load();
   } catch {
-    return { ok: false, message: PHOTO_MESSAGES.unavailable };
+    return { ok: false, message: IMAGE_PROCESSING_UNAVAILABLE };
   }
   try {
     const meta = await sharp(input, { failOn: "error", limitInputPixels: 25_000_000 }).metadata();
@@ -46,6 +48,8 @@ export async function processHomePhoto(input: Buffer): Promise<PhotoResult> {
       variants: { 768: m768.data, 390: m390.data },
     };
   } catch {
+    // CF-IMAGES-HEALTH: a down pipeline is "image processing unavailable", never "export it again"
+    if (!(await imageProcessingUp(sharp))) return { ok: false, message: IMAGE_PROCESSING_UNAVAILABLE };
     return { ok: false, message: PHOTO_MESSAGES.unreadable };
   }
 }

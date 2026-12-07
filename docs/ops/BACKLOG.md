@@ -2,16 +2,32 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
-## CF-IMAGES-HEALTH (RELEASE-1 finding, 2026-12-07 — owner decision): the image pipeline is down on Cloudflare
+## CF-IMAGES-HEALTH — FIRST TASK AFTER RELEASE-1 (owner, 2026-12-07): the image pipeline is down on Cloudflare
 
-**Status:** found by the pipeline's own anonymous smoke against production (bd04198): `GET /api/health/image` →
-**503 `{ ok: false }`** (LOGO-P0). On Workers `loadSharp()` uses the Images binding (`lib/images/cf-sharp.ts`); that path
-fails, so **admin logo uploads, home-photo and brand-image uploads** most likely fail in production since the cutover
-(visitors are not affected: existing images are served from storage / assets). The probe swallows the error by design
-(public route), and a short tail showed nothing. Next: reproduce with `wrangler dev --remote` or a temporary log line on a
-preview version; check that the account has Cloudflare Images (transformations) enabled for the binding. **Release
-impact:** LOGO-P0 is one of the smoke checks of `cloudflare-deploy.yml` (preview + post-promotion) — while it is red,
-EVERY deploy stops before promotion. Owner: fix first, or ship with LOGO-P0 reported as a known gap.
+**Priority:** the first task after RELEASE-1 ships — nothing else starts before it (owner).
+
+**Finding:** the pipeline's own anonymous smoke against production (bd04198, and again on eeefc81f / fd04aa2):
+`GET /api/health/image` → **503 `{ ok: false }`** (LOGO-P0). On Workers `loadSharp()` uses the Images binding
+(`lib/images/cf-sharp.ts`); that path fails, so **admin logo, home-photo and brand-image uploads** fail in production
+since the cutover (visitors are not affected: existing images are served from storage / assets). The probe swallows the
+error by design (public route), and a short tail showed nothing.
+
+**Owner decision (2026-12-07), built on release-1 (local commit, ships with RELEASE-1):**
+- `/api/health/image` is **out of the promote-blocking smokes**: `cloudflare-deploy.yml` runs `anonymous-smoke.cjs` with
+  `--image-health-advisory` (preview + post-promotion). It **still runs on every deploy**: `scripts/smoke/image-health.cjs`
+  checks the preview and production and prints `WARN  CF-IMAGES-HEALTH …` plus a `::warning::` annotation on the run
+  summary; it always exits 0, so it never blocks a promotion or triggers a rollback.
+- **The endpoint is unchanged** (200 `{ ok: true }` / 503 `{ ok: false }`); ANON-SMOKE-LOCAL (no flag) keeps LOGO-P0
+  blocking in CI.
+- **Uploads say so:** when the pipeline is down, logo / home-photo / brand uploads show "Image processing unavailable: …
+  nothing was saved. Your file is fine …" (`lib/images/unavailable.ts`), never "export it again". After a processing
+  failure, `imageProcessingUp()` (lib/logos/logo-image.ts) draws a known-good image to tell a down pipeline from a bad file.
+- Gates: DEPLOY-GATE-1 G-12 (+15 negative controls), CF-IMAGES-HEALTH (`scripts/test_cf_images_health.cjs`, U-1..U-7).
+
+**The task (after RELEASE-1):** reproduce with `wrangler dev --remote` or a temporary log line on a preview version;
+check that the account has Cloudflare Images (transformations) enabled for the binding; fix `cf-sharp.ts` or the binding.
+**Done when** `/api/health/image` is 200 on production and a real logo upload works (owner checks the signed-in view).
+Then decide with the owner whether LOGO-P0 goes back into the blocking smokes (remove `--image-health-advisory`).
 
 ## CF-DEPLOY-SECRETS (RELEASE-1, 2026-12-07 — owner, before the first pipeline run)
 

@@ -10,7 +10,7 @@
  *   assertion (0 chunks / 0 tokens scanned = FAIL); --self-test proves offline that a planted ref is caught.
  *   PAY-1 B2b part 2: public question / mock pages render for anon through server-side reads; the CA article payload
  *   carries no question text; their canonicals stay self-canonical; anon cannot call fn_reserved_question_ids.
- * Usage: node scripts/smoke/anonymous-smoke.cjs <baseUrl> [--expect-redirects] | --self-test
+ * Usage: node scripts/smoke/anonymous-smoke.cjs <baseUrl> [--expect-redirects] [--expect-sha <sha>] [--image-health-advisory] | --self-test
  */
 const path = require('path');
 const crypto = require('crypto');
@@ -24,6 +24,8 @@ const { readEnv } = require(path.join(ROOT, 'scripts/db/_db-env.cjs'));
 const { refFromPublicUrl, assertProjectRef } = require(path.join(ROOT, 'scripts/db/gen-types.cjs'));
 const BASE = (process.argv[2] || 'http://localhost:3100').replace(/\/$/, '');
 const EXPECT_REDIRECTS = process.argv.includes('--expect-redirects');
+// CF-IMAGES-HEALTH: --image-health-advisory = leave /api/health/image to scripts/smoke/image-health.cjs (non-blocking)
+const IMAGE_HEALTH_ADVISORY = process.argv.includes('--image-health-advisory');
 // DEPLOY-GATE-1: --bypass = smoke a PROTECTED Vercel deployment URL before it is promoted, with Vercel's automation
 // bypass header (value from the VERCEL_AUTOMATION_BYPASS_SECRET env / GitHub secret). FAILS CLOSED: a missing or empty
 // secret ends the smoke at once (no skip, no unprotected fallback). The header and its value are never printed; the
@@ -150,10 +152,17 @@ const get = async (p) => { for (let i = 1; i <= 3; i++) { try { return await fet
   }
   const health = await get('/api/health');
   check('GET /api/health → 200', health.status === 200, String(health.status));
-  // LOGO-P0: the logo image pipeline (sharp, native) loads and encodes in THIS runtime — a boolean only
-  const img = await get('/api/health/image');
-  const imgBody = await img.json().catch(() => null);
-  check('LOGO-P0 GET /api/health/image → 200 { ok: true } (sharp works in the deployed runtime)', img.status === 200 && imgBody && imgBody.ok === true && Object.keys(imgBody).join() === 'ok', String(img.status));
+  // LOGO-P0: the logo image pipeline (sharp, native) loads and encodes in THIS runtime — a boolean only.
+  // CF-IMAGES-HEALTH (owner decision 2026-12-07): with --image-health-advisory (the Cloudflare deploy only) this check
+  // is NOT part of this blocking smoke — scripts/smoke/image-health.cjs runs it on every deploy as a non-blocking
+  // warning. Without the flag (ANON-SMOKE-LOCAL, any manual run) it stays a blocking check, exactly as before.
+  if (IMAGE_HEALTH_ADVISORY) {
+    console.log('NOTE  LOGO-P0 /api/health/image is advisory on this run (CF-IMAGES-HEALTH) — checked by scripts/smoke/image-health.cjs, which warns without blocking');
+  } else {
+    const img = await get('/api/health/image');
+    const imgBody = await img.json().catch(() => null);
+    check('LOGO-P0 GET /api/health/image → 200 { ok: true } (sharp works in the deployed runtime)', img.status === 200 && imgBody && imgBody.ok === true && Object.keys(imgBody).join() === 'ok', String(img.status));
+  }
   const adm = await get('/admin');
   check('anon /admin → 307 /auth/login', adm.status === 307 && /\/auth\/login/.test(adm.headers.get('location') || ''), `${adm.status} ${(adm.headers.get('location') || '').replace(/^https?:\/\/[^/]+/, '')}`);
   for (const [p, next] of [['/achievements', '/achievements'], ['/certificates', '/certificates'], ['/live-tests/some-event/result', '/live-tests/some-event/result'], ['/performance?exam=ssc-cgl', '/performance?exam=ssc-cgl']]) {

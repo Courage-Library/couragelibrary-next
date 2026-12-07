@@ -1,5 +1,6 @@
 "use server";
 
+import { IMAGE_PROCESSING_UNAVAILABLE } from "@/lib/images/unavailable";
 import { revalidatePath } from "next/cache";
 import { actionFailure, guardAdminAction, type ActionFailure } from "@/lib/auth/require-admin";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
@@ -33,7 +34,7 @@ export async function addGalleryPhotoAction(formData: FormData): Promise<Gallery
   if (alt.length < 3 || alt.length > 200) return actionFailure("VALIDATION", PHOTO_MESSAGES.altRequired);
   if (!isPeopleBasis(basis)) return actionFailure("VALIDATION", PHOTO_MESSAGES.facesRequired);
   if (!(file instanceof File)) return actionFailure("VALIDATION", PHOTO_MESSAGES.notImage);
-  const p = await processHomePhoto(Buffer.from(await file.arrayBuffer())).catch(() => ({ ok: false as const, message: PHOTO_MESSAGES.unavailable }));
+  const p = await processHomePhoto(Buffer.from(await file.arrayBuffer())).catch(() => ({ ok: false as const, message: IMAGE_PROCESSING_UNAVAILABLE }));
   if (!p.ok) return actionFailure("VALIDATION", p.message);
 
   const db = createAdminServerSupabaseClient();

@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type SharpFn from "sharp";
 import { sniffLogoFormat, type LogoFormat } from "@/lib/logos/logo-sniff";
+import { IMAGE_PROCESSING_UNAVAILABLE } from "@/lib/images/unavailable";
 
 /**
  * EXAM-LOGO-1: the ONLY way an image becomes a logo. Content-sniffed (never the extension or the browser's type),
@@ -34,7 +35,8 @@ export async function logoVariants(sharp: typeof SharpFn, webp512: Buffer): Prom
   return out;
 }
 
-export const LOGO_UNAVAILABLE = "The logo could not be processed, so nothing was saved. Try again later; if it keeps failing, tell the developer.";
+/** CF-IMAGES-HEALTH: the pipeline is down (not the file) → one clear "image processing unavailable" message */
+export const LOGO_UNAVAILABLE = IMAGE_PROCESSING_UNAVAILABLE;
 
 let sharpModule: Promise<typeof SharpFn> | null = null;
 /** sharp, loaded on first use; a failed load is retried next time (never cached as a failure). */
@@ -52,14 +54,30 @@ export async function loadSharp(): Promise<typeof SharpFn> {
   }
 }
 
-export async function processLogo(input: Buffer): Promise<LogoResult> {
+/**
+ * CF-IMAGES-HEALTH: after a processing failure, is the PIPELINE down (sharp / the Images binding) or is the FILE bad?
+ * Draws a known-good image and reads it back; any failure there means the pipeline is down → "image processing
+ * unavailable", never "export it again" (which would blame a good file). Used by the logo, home-photo and brand pipelines.
+ */
+export async function imageProcessingUp(sharp: typeof SharpFn): Promise<boolean> {
+  try {
+    const png = await sharp({ create: { width: 256, height: 256, channels: 4, background: { r: 29, g: 78, b: 216, alpha: 1 } } }).png().toBuffer();
+    const meta = await sharp(png).metadata();
+    return Boolean(png.length && meta.width && meta.height);
+  } catch {
+    return false;
+  }
+}
+
+/** `load` is injectable for the gates only (a broken pipeline); the app always uses loadSharp */
+export async function processLogo(input: Buffer, load: () => Promise<typeof SharpFn> = loadSharp): Promise<LogoResult> {
   if (!input.length) return { ok: false, code: "EMPTY", message: "Choose an image file." };
   if (input.length > LOGO_MAX_BYTES) return { ok: false, code: "TOO_LARGE", message: "The logo must be at most 1 MB." };
   const fmt = sniffLogoFormat(input);
   if (!fmt) return { ok: false, code: "NOT_AN_IMAGE", message: "Upload a PNG, JPG or WebP image (SVG and other files are not accepted)." };
   let sharp: typeof SharpFn;
   try {
-    sharp = await loadSharp();
+    sharp = await load();
   } catch {
     return { ok: false, code: "UNAVAILABLE", message: LOGO_UNAVAILABLE };
   }
@@ -76,6 +94,7 @@ export async function processLogo(input: Buffer): Promise<LogoResult> {
       .toBuffer();
     return { ok: true, webp, sha256: createHash("sha256").update(webp).digest("hex"), inFormat: fmt, inWidth: oriented.w, inHeight: oriented.h, variants: await logoVariants(sharp, webp) };
   } catch {
+    if (!(await imageProcessingUp(sharp))) return { ok: false, code: "UNAVAILABLE", message: LOGO_UNAVAILABLE };
     return { ok: false, code: "UNREADABLE", message: "The image could not be read. Export it again as PNG and retry." };
   }
 }

@@ -4,6 +4,9 @@
 #   /api/health == sha → remember the version now serving → promote the new version to 100% → wait until
 #   couragelibrary.in serves the sha → anonymous post-promotion smoke. A failure AFTER the promotion rolls production back
 #   to the remembered version (wrangler rollback); a failure before it leaves production untouched.
+# CF-IMAGES-HEALTH (owner decision 2026-12-07): /api/health/image is NOT in the blocking smokes (--image-health-advisory);
+#   scripts/smoke/image-health.cjs checks it on the preview and on production after every deploy and prints a WARN +
+#   ::warning:: annotation when image processing is down — never blocks, never rolls back. The endpoint is unchanged.
 # Manual dispatch (a sha on main) = redeploy that commit through the same gates. The Vercel deploy-smoke / post-promotion
 # workflows are retired (RELEASE-1). The repository is PUBLIC: every gate through run-quiet (summary lines only),
 # log-scanned, no artifacts; the preview URL is masked and logged as host only; wrangler output goes to files only.
@@ -113,7 +116,11 @@ jobs:
       - name: Anonymous smoke of the new version, before promotion (summary only)
         env:
           DEPLOY_URL: ${{ steps.upload.outputs.url }}
-        run: node scripts/ci/run-quiet.cjs --id CF-DEPLOY-SMOKE --timeout 600 -- node scripts/smoke/anonymous-smoke.cjs "$DEPLOY_URL" --expect-sha "$PAYLOAD_SHA"
+        run: node scripts/ci/run-quiet.cjs --id CF-DEPLOY-SMOKE --timeout 600 -- node scripts/smoke/anonymous-smoke.cjs "$DEPLOY_URL" --expect-sha "$PAYLOAD_SHA" --image-health-advisory
+      - name: Image health of the new version (CF-IMAGES-HEALTH — a warning, never blocks)
+        env:
+          DEPLOY_URL: ${{ steps.upload.outputs.url }}
+        run: node scripts/smoke/image-health.cjs "$DEPLOY_URL" preview
       - name: Remember the version serving production now (the rollback target)
         id: previous
         env:
@@ -135,7 +142,9 @@ jobs:
       - name: Wait until couragelibrary.in serves the commit
         run: node scripts/ci/run-quiet.cjs --id POST-PROMOTION-WAIT --timeout 660 -- node scripts/smoke/wait-for-deploy.cjs "$PROD_BASE_URL" "${PAYLOAD_SHA::7}" 600
       - name: Anonymous post-promotion smoke of couragelibrary.in (summary only)
-        run: node scripts/ci/run-quiet.cjs --id POST-PROMOTION-SMOKE -- node scripts/smoke/anonymous-smoke.cjs "$PROD_BASE_URL" --expect-sha "$PAYLOAD_SHA"
+        run: node scripts/ci/run-quiet.cjs --id POST-PROMOTION-SMOKE -- node scripts/smoke/anonymous-smoke.cjs "$PROD_BASE_URL" --expect-sha "$PAYLOAD_SHA" --image-health-advisory
+      - name: Image health of couragelibrary.in (CF-IMAGES-HEALTH — a warning, never blocks or rolls back)
+        run: node scripts/smoke/image-health.cjs "$PROD_BASE_URL" production
       - name: Roll production back to the remembered version (only after a failed post-promotion step)
         if: failure() && steps.promote.outcome == 'success'
         env:

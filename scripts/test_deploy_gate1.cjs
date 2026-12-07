@@ -26,6 +26,9 @@
  *       token, or wrangler deploy / versions upload / versions deploy / rollback; nothing posts a commit status / check run
  *   G-10 rollback: the serving version is remembered BEFORE the promotion; the rollback step runs only after a failure
  *       once the promotion succeeded, targets exactly that version and keeps the job red
+ *   G-12 CF-IMAGES-HEALTH (owner, 2026-12-07): /api/health/image is out of the promote-blocking smokes
+ *       (--image-health-advisory, cloudflare-deploy only) and checked on preview + production by
+ *       scripts/smoke/image-health.cjs: WARN + ::warning::, always exit 0, URL never printed; endpoint unchanged
  *   G-11 EXPO HOTFIX (owner, 2026-12-07): wrangler.jsonc sets limits.cpu_ms ≥ 30000 (Workers Paid). Without it a deploy
  *       falls back to the default limit — production answered 503 "Worker exceeded CPU time limit" at 50–117 ms
  * Run: node scripts/test_deploy_gate1.cjs
@@ -133,15 +136,17 @@ function checkPipeline(cf, wf) {
     build: idx(steps, /npx opennextjs-cloudflare build/),
     cache: idx(steps, /npx opennextjs-cloudflare populateCache remote/),
     upload: idx(steps, /id: upload\n[\s\S]*npx wrangler versions upload /),
-    smoke: idx(steps, /--id CF-DEPLOY-SMOKE [^\n]*anonymous-smoke\.cjs "\$DEPLOY_URL" --expect-sha "\$PAYLOAD_SHA"$/m),
+    smoke: idx(steps, /--id CF-DEPLOY-SMOKE [^\n]*anonymous-smoke\.cjs "\$DEPLOY_URL" --expect-sha "\$PAYLOAD_SHA" --image-health-advisory$/m),
+    imgPreview: idx(steps, /\n {8}run: node scripts\/smoke\/image-health\.cjs "\$DEPLOY_URL" preview$/m),
     prev: idx(steps, /id: previous\n[\s\S]*npx wrangler deployments status --json/),
     promote: idx(steps, /id: promote\n[\s\S]*npx wrangler versions deploy "\$VERSION_ID@100%"/),
     wait: idx(steps, /wait-for-deploy\.cjs "\$PROD_BASE_URL" "\$\{PAYLOAD_SHA::7\}"/),
-    post: idx(steps, /--id POST-PROMOTION-SMOKE -- node scripts\/smoke\/anonymous-smoke\.cjs "\$PROD_BASE_URL" --expect-sha "\$PAYLOAD_SHA"/),
+    post: idx(steps, /--id POST-PROMOTION-SMOKE -- node scripts\/smoke\/anonymous-smoke\.cjs "\$PROD_BASE_URL" --expect-sha "\$PAYLOAD_SHA" --image-health-advisory$/m),
+    imgProd: idx(steps, /\n {8}run: node scripts\/smoke\/image-health\.cjs "\$PROD_BASE_URL" production$/m),
     rollback: idx(steps, /npx wrangler rollback "\$PREV_ID"/),
     scan: idx(steps, /- name: Log scan of the captured outputs\n {8}if: always\(\)\n {8}run: node scripts\/ci\/log-scan\.cjs/),
   };
-  const order = ['validate', 'pub', 'checkout', 'main', 'checks', 'sha', 'install', 'noenv', 'build', 'cache', 'upload', 'smoke', 'prev', 'promote', 'wait', 'post', 'rollback', 'scan'];
+  const order = ['validate', 'pub', 'checkout', 'main', 'checks', 'sha', 'install', 'noenv', 'build', 'cache', 'upload', 'smoke', 'imgPreview', 'prev', 'promote', 'wait', 'post', 'imgProd', 'rollback', 'scan'];
   const missing = order.filter((k) => at[k] < 0);
   assert(missing.length === 0, `steps missing / changed: ${missing.join(', ')}`);
   const broken = order.slice(1).filter((k, i) => at[k] <= at[order[i]]);
@@ -297,6 +302,43 @@ function checkCpuLimit(wr) {
   return `limits.cpu_ms ${ms}`;
 }
 
+/**
+ * G-12 CF-IMAGES-HEALTH (owner decision, 2026-12-07): /api/health/image is out of the promote-blocking smokes but still
+ * checked on every deploy (preview + production) by scripts/smoke/image-health.cjs, which warns and ALWAYS exits 0;
+ * only cloudflare-deploy.yml passes --image-health-advisory (ANON-SMOKE-LOCAL keeps LOGO-P0 blocking); the endpoint
+ * itself is unchanged (200 { ok: true } / 503 { ok: false }).
+ */
+function checkImageHealth(cf, flows, smoke, script, route) {
+  const steps = stepList(cf.slice(cf.indexOf('\njobs:\n')));
+  const pre = steps.find((s) => /image-health\.cjs "\$DEPLOY_URL" preview/.test(s)) || '';
+  assert(/DEPLOY_URL: \$\{\{ steps\.upload\.outputs\.url \}\}/.test(pre), 'the preview image-health step does not check the uploaded version\'s URL');
+  assert(steps.some((s) => /\n {8}run: node scripts\/smoke\/image-health\.cjs "\$PROD_BASE_URL" production$/m.test(s)), 'no image-health check of production after the promotion');
+  const flagged = Object.entries(flows).flatMap(([f, t]) => [...t.replace(/#[^\n]*/g, '').matchAll(/anonymous-smoke\.cjs[^\n]*--image-health-advisory/g)].map(() => f));
+  assert(flagged.length === 2 && flagged.every((f) => f === 'cloudflare-deploy.yml'), `--image-health-advisory must be on exactly the two cloudflare-deploy smokes (found: ${flagged.join(', ') || 'none'})`);
+  assert(/\nconst IMAGE_HEALTH_ADVISORY = process\.argv\.includes\('--image-health-advisory'\);\n/.test(smoke), 'anonymous-smoke does not read --image-health-advisory as a plain flag');
+  assert(/ {2}if \(IMAGE_HEALTH_ADVISORY\) \{\n {4}console\.log\('NOTE [^\n]*\n {2}\} else \{\n {4}const img = await get\('\/api\/health\/image'\);\n[^\n]*\n {4}check\('LOGO-P0 GET \/api\/health\/image → 200 \{ ok: true \}[^\n]*img\.status === 200 && imgBody && imgBody\.ok === true/.test(smoke), 'without the flag the smoke no longer runs the blocking LOGO-P0 check');
+  assert(/status: ok \? 200 : 503/.test(route) && /cachedImagePipelineWorks\(\)/.test(route) && /NextResponse\.json\(\{ ok \}/.test(route), 'the /api/health/image endpoint changed (it must stay 200 { ok: true } / 503 { ok: false })');
+  // run the script itself (offline): it warns and exits 0 for a down / unreachable pipeline, and never prints the URL
+  const tmp = path.join(os.tmpdir(), `image-health-${process.pid}-${Math.random().toString(36).slice(2)}.cjs`);
+  fs.writeFileSync(tmp, script);
+  try {
+    const run = (args) => spawnSync(process.execPath, [tmp, ...args], { encoding: 'utf8', timeout: 90000 });
+    const down = run(['http://127.0.0.1:9', 'preview']);
+    assert(down.status === 0, `image-health exits ${down.status} on an unreachable pipeline (must be 0 — never blocks)`);
+    assert(/^WARN {2}CF-IMAGES-HEALTH \(preview\)[^\n]*UNAVAILABLE/m.test(down.stdout) && /^::warning title=CF-IMAGES-HEALTH/m.test(down.stdout), 'no clear WARN line + ::warning:: annotation for a down pipeline');
+    assert(!/127\.0\.0\.1/.test(down.stdout + down.stderr), 'image-health printed the base URL');
+    const none = run([]);
+    assert(none.status === 0 && /^WARN /m.test(none.stdout), `image-health without a URL: exit ${none.status} (must warn, exit 0)`);
+    const { verdict } = require(tmp);
+    assert(verdict(200, { ok: true }).ok && /^PASS {2}CF-IMAGES-HEALTH/.test(verdict(200, { ok: true }).line), '200 { ok: true } is not a PASS');
+    for (const [st, b] of [[503, { ok: false }], [200, { ok: false }], [200, { ok: true, err: 'x' }], [500, null], [0, null]]) assert(!verdict(st, b).ok && /^WARN /.test(verdict(st, b).line), `${st} ${JSON.stringify(b)} is not a WARN`);
+  } finally {
+    delete require.cache[tmp];
+    fs.rmSync(tmp, { force: true });
+  }
+  return 'preview + production checked by image-health.cjs (WARN + ::warning::, exit 0, URL never printed) · flag only on the 2 deploy smokes · LOGO-P0 still blocking without it · endpoint unchanged';
+}
+
 test('G-1 every push to main runs ci-gates (no paths filter)', () => checkTrigger(SRC.wf));
 test('G-2 docs-only fast path: scope job; offline + server-checks always report', () => checkScope(SRC.wf));
 test('G-3 cloudflare-deploy.yml: push to main, cf-deploy, least privilege, validate → CI → build → upload → smoke → promote → smoke', () => checkPipeline(SRC.cf, SRC.wf));
@@ -307,6 +349,9 @@ test('G-7 pre-promotion / change-scope / log-scan self-tests', () => checkSelfTe
 test('G-9 only cloudflare-deploy.yml can change production; nothing posts a status', () => checkOnlyDeployer(allWorkflows()));
 test('G-10 rollback to the remembered version after a failed post-promotion step', () => checkRollback(SRC.cf));
 test('G-11 wrangler.jsonc: limits.cpu_ms ≥ 30000 (Workers Paid; EXPO HOTFIX)', () => checkCpuLimit(SRC.wr));
+const IH = { smoke: read('scripts/smoke/anonymous-smoke.cjs'), script: read('scripts/smoke/image-health.cjs'), route: read('app/api/health/image/route.ts') };
+const ih = (o = {}) => () => checkImageHealth(o.cf ?? SRC.cf, o.flows ?? allWorkflows(), o.smoke ?? IH.smoke, o.script ?? IH.script, o.route ?? IH.route);
+test('G-12 CF-IMAGES-HEALTH: image health non-blocking on every deploy; LOGO-P0 still blocking elsewhere; endpoint unchanged', ih());
 
 test('G-8 negative controls: each broken variant is caught', () => {
   const mut = (s, a, b) => {
@@ -375,6 +420,22 @@ test('G-8 negative controls: each broken variant is caught', () => {
     ['CPU limit below 30000', () => checkCpuLimit(mut(SRC.wr, '"cpu_ms": 30000', '"cpu_ms": 50'))],
     ['CPU limit as a string', () => checkCpuLimit(mut(SRC.wr, '"cpu_ms": 30000', '"cpu_ms": "30000"'))],
     ['CPU limit only in a comment', () => checkCpuLimit(mut(SRC.wr, '  "limits": { "cpu_ms": 30000 },\n', '  // "limits": { "cpu_ms": 30000 },\n'))],
+    // G-12 (CF-IMAGES-HEALTH)
+    ['image health back in the blocking preview smoke', cp(mut(C, '"$DEPLOY_URL" --expect-sha "$PAYLOAD_SHA" --image-health-advisory', '"$DEPLOY_URL" --expect-sha "$PAYLOAD_SHA"'))],
+    ['image health back in the blocking post-promotion smoke', cp(mut(C, '"$PROD_BASE_URL" --expect-sha "$PAYLOAD_SHA" --image-health-advisory', '"$PROD_BASE_URL" --expect-sha "$PAYLOAD_SHA"'))],
+    ['no image-health check of the preview', cp(C.replace(/ {6}- name: Image health of the new version[\s\S]*?(?= {6}- name: Remember)/, ''))],
+    ['no image-health check of production', cp(C.replace(/ {6}- name: Image health of couragelibrary\.in[\s\S]*?(?= {6}- name: Roll production back)/, ''))],
+    ['image-health step can be skipped', cp(mut(C, '      - name: Image health of the new version (CF-IMAGES-HEALTH — a warning, never blocks)\n', "      - name: Image health of the new version (CF-IMAGES-HEALTH — a warning, never blocks)\n        if: github.event_name == 'push'\n"))],
+    ['image-health made non-blocking by continue-on-error', cp(mut(C, '      - name: Image health of couragelibrary.in (CF-IMAGES-HEALTH — a warning, never blocks or rolls back)\n', '      - name: Image health of couragelibrary.in (CF-IMAGES-HEALTH — a warning, never blocks or rolls back)\n        continue-on-error: true\n'))],
+    ['preview image health checks production instead', ih({ cf: mut(C, 'run: node scripts/smoke/image-health.cjs "$DEPLOY_URL" preview', 'run: node scripts/smoke/image-health.cjs "$PROD_BASE_URL" preview') })],
+    ['ANON-SMOKE-LOCAL made advisory too', ih({ flows: { ...F, 'ci-gates.yml': mut(W, '-- node scripts/smoke/anonymous-smoke.cjs $B"', '-- node scripts/smoke/anonymous-smoke.cjs $B --image-health-advisory"') } })],
+    ['the smoke drops LOGO-P0 entirely', ih({ smoke: mut(IH.smoke, "    check('LOGO-P0 GET /api/health/image", "    void ('LOGO-P0 GET /api/health/image") })],
+    ['the smoke skips LOGO-P0 whatever the flag', ih({ smoke: mut(IH.smoke, "const IMAGE_HEALTH_ADVISORY = process.argv.includes('--image-health-advisory');", "const IMAGE_HEALTH_ADVISORY = true || process.argv.includes('--image-health-advisory');") })],
+    ['image-health blocks (exit 1 on a warning)', ih({ script: mut(IH.script, '.finally(() => process.exit(0));', '.finally(() => process.exit(process.exitCode || 1));') })],
+    ['image-health warns silently (no annotation)', ih({ script: mut(IH.script, "if (!v.ok) console.log(`::warning title=", "if (false) console.log(`::warning title=") })],
+    ['image-health prints the URL', ih({ script: mut(IH.script, 'console.log(v.line);', 'console.log(v.line, BASE);') })],
+    ['image-health accepts { ok: false }', ih({ script: mut(IH.script, 'body && body.ok === true &&', 'body &&') })],
+    ['the endpoint weakened (always 200)', ih({ route: mut(IH.route, 'status: ok ? 200 : 503', 'status: 200') })],
     ['a split deployment accepted as the rollback target', () => checkRollback(mut(C, ".find((x)=>x.percentage===100)", '[0]'))],
   ];
   const missed = [];

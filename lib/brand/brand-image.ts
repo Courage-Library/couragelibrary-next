@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "crypto";
-import { loadSharp, sniffLogoFormat } from "@/lib/logos/logo-image";
+import { imageProcessingUp, loadSharp, sniffLogoFormat } from "@/lib/logos/logo-image";
+import { IMAGE_PROCESSING_UNAVAILABLE } from "@/lib/images/unavailable";
 import { BRAND_MESSAGES, BRAND_UPLOAD_MAX_BYTES, type BrandKey } from "@/lib/brand/brand-rules";
 
 /**
@@ -14,16 +15,27 @@ export type BrandResult =
   | { ok: true; sha256: string; width: number; height: number; ext: "webp" | "png"; files: BrandFile[] }
   | { ok: false; message: string };
 
-export async function processBrandImage(key: BrandKey, input: Buffer): Promise<BrandResult> {
+/** `load` is injectable for the gates only (a broken pipeline); the app always uses loadSharp */
+export async function processBrandImage(key: BrandKey, input: Buffer, load: typeof loadSharp = loadSharp): Promise<BrandResult> {
   if (input.length > BRAND_UPLOAD_MAX_BYTES) return { ok: false, message: BRAND_MESSAGES.tooLarge };
   if (!sniffLogoFormat(input)) return { ok: false, message: BRAND_MESSAGES.notImage };
-  const sharp = await loadSharp();
-  let meta;
+  let sharp;
   try {
-    meta = await sharp(input).metadata();
+    sharp = await load();
   } catch {
+    return { ok: false, message: IMAGE_PROCESSING_UNAVAILABLE };
+  }
+  try {
+    return await encodeBrand(sharp, key, input);
+  } catch {
+    // CF-IMAGES-HEALTH: a down pipeline is "image processing unavailable"; only a working pipeline can call the file bad
+    if (!(await imageProcessingUp(sharp))) return { ok: false, message: IMAGE_PROCESSING_UNAVAILABLE };
     return { ok: false, message: BRAND_MESSAGES.unreadable };
   }
+}
+
+async function encodeBrand(sharp: Awaited<ReturnType<typeof loadSharp>>, key: BrandKey, input: Buffer): Promise<BrandResult> {
+  const meta = await sharp(input).metadata();
   const w = meta.width ?? 0;
   const h = meta.height ?? 0;
   if (key === "brand_square_mark") {

@@ -255,6 +255,7 @@ jobs:
           q MOCK-SAFETY node scripts/test_mock_safety.cjs || fail=1
           q SECTION-CARDS node scripts/test_section_cards.cjs || fail=1
           q EXAM-LOGO-1 node scripts/test_exam_logo1.cjs || fail=1
+          q CF-IMAGES-HEALTH node scripts/test_cf_images_health.cjs || fail=1
           q EXPO-2 node scripts/test_expo2.cjs || fail=1
           q FEEDBACK-1 node scripts/test_feedback1.cjs || fail=1
           q MIGRATION-RUNNER-SELFTEST node scripts/db/apply-migration.cjs --self-test || fail=1
