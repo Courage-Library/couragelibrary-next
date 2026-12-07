@@ -64,12 +64,12 @@ skipped it because its name contains "LIVE".
 
 ## Ship
 
-- `git checkout main && git merge --ff-only <branch> && git push origin main`. Then wait for the push run to be green: Vercel promotes only then (DEPLOY-GATE-1, below).
+- `git checkout main && git merge --ff-only <branch> && git push origin main`. Then wait for the push run and the `cloudflare-deploy` run to be green: it promotes only after CI is green (DEPLOY-GATE-1, below).
 - **When a live dispatch is needed (SPEED-RULES-1, owner rule 2026-11-14):**
   - The release touches the database or migrations, auth, payments, security or RLS → run **one** `workflow_dispatch`
     with `live: true` on `main`, after the push run. Retry it once only for a network drop.
-  - A UI-, text- or CSS-only release → no dispatch. The offline list, a green push run (its deploy-smoke included) and
-    a green post-promotion smoke are enough.
+  - A UI-, text- or CSS-only release → no dispatch. The offline list, a green push run and a green `cloudflare-deploy`
+    run (preview smoke + post-promotion smoke) are enough.
   - If in doubt (a change reaches a server action, an API route, a database read or a guard), treat it as touching
     the database or security and run the dispatch.
   - **PINNED-GATES-1 (owner, 2026-12-06): before any migration's live dispatch**, search the live gates for pinned
@@ -115,59 +115,39 @@ skipped it because its name contains "LIVE".
   changes the other's files. Only one of them ships at a time; the other rebases onto the new main and re-runs the
   offline list before its own push.
 
-## The production gate — DEPLOY-GATE-1 (owner, 2026-11-23)
+## The production gate — DEPLOY-GATE-1 (owner, 2026-11-23; Cloudflare since RELEASE-1, 2026-12-07)
 
-Production changes only after CI is green for that exact commit. Vercel Deployment Checks hold the promotion.
+Production (couragelibrary.in + www, Cloudflare Workers `courage-library`) changes only after CI is green for that exact
+commit. The deploy is `.github/workflows/cloudflare-deploy.yml`, on every push to main (environment `cf-deploy`, main
+only). Vercel's deploy-smoke / post-promotion workflows are retired. Gate: `scripts/test_deploy_gate1.cjs`.
 
-1. **Push to main.** Vercel builds a production deployment for the commit. It is NOT on couragelibrary.in, www or
-   couragelibrary-next.vercel.app yet. Vercel waits for the ONE required Deployment Check: the commit status
-   **`deploy-smoke`**.
-2. **CI on the push (`ci-gates`, every push, no paths filter):** `scope`, `offline`, `server-checks`. `scope` decides
-   docs-only vs code (`scripts/ci/change-scope.cjs`, fails safe to code); on a docs-only push `offline` and
-   `server-checks` skip their heavy steps and still report green within about a minute.
-3. **Pre-promotion smoke (`.github/workflows/deploy-smoke.yml`).** Vercel starts it with repository_dispatch
-   `vercel.deployment.ready` (after the build, before promotion — https://vercel.com/docs/deployment-checks). Vercel's
-   status action (pinned) reports `deploy-smoke` = pending, then failure / success, as a commit status on the
-   deployment's own commit (`client_payload.git.sha`), not on main's HEAD. DEPLOY-GATE-1b: the payload environment is
-   checked FIRST — a non-production payload (a branch preview) is ignored: no `deploy-smoke` status at all, the job ends
-   green, the log says "non-production payload ignored" (host only). For a production payload, in order, any failure → red:
-   - the payload: environment production, sha 40-hex, URL https on `couragelibrary-next-*.vercel.app`
-     (`scripts/ci/pre-promotion.cjs --validate`); a bad payload never gets the bypass header;
-   - the sha is on main (ancestor-or-equal);
-   - `scope`, `offline` and `server-checks` of exactly that sha all succeeded (waits ≤ 25 min; GitHub Actions check runs
-     only; newest attempt wins);
-   - the anonymous read-only smoke of the deployment URL through the protection bypass
-     (`VERCEL_AUTOMATION_BYPASS_SECRET`, GitHub secret only; missing or blank → fail, never a fallback), including
-     `/api/health` = that sha. The URL is logged as host only.
-   **Why not a job in the push run:** with Deployment Checks on, Vercel does not publish the deployment to GitHub until
-   the checks finish, so a push-run job cannot find its URL (deadlock seen on ab3fd08, run 45138608215).
-4. **`deploy-smoke` green → Vercel promotes** the deployment to the production domains. Red (or never reported) → no
-   promotion; production keeps serving the previous deployment. To re-check after fixing a flaky smoke: re-run the
-   failed deploy-smoke (pre-promotion) workflow run in Actions — never Force Promote for that.
-5. **Post-promotion smoke** (`.github/workflows/post-promotion-smoke.yml`, on Vercel's
-   `vercel.deployment.promoted` event, or by hand with a sha): the anonymous smoke of https://couragelibrary.in for the
-   promoted commit. It is **not** a required check (it runs after the promotion). Red → Instant Rollback (below), then
-   report.
+1. **Push to main.** `ci-gates` runs `scope`, `offline`, `server-checks` (every push, no paths filter; a docs-only push
+   skips the heavy steps and still reports green within about a minute). At the same time `cloudflare-deploy` starts.
+2. **cloudflare-deploy, in order — any failure before step 6 leaves production untouched:**
+   1. the sha is 40-hex; the five public build values are present in `cf-deploy` (names only);
+   2. the sha is on main; `scope`, `offline` and `server-checks` of exactly that sha all succeeded (waits ≤ 25 min);
+   3. checkout of that sha → `npm ci` → no `.env*` file → `opennextjs-cloudflare build` → `populateCache remote`;
+   4. **upload a new version** (`wrangler versions upload`, NOT serving traffic) with `VERCEL_ENV=production`, the sha and
+      the two runtime public values (`NEXT_PUBLIC_GOOGLE_CLIENT_ID`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`) as `--var`;
+   5. **anonymous smoke of that version's preview URL**, incl. `/api/health` = the sha (URL masked, host only);
+   6. remember the version serving 100 % now → **promote** the new version to 100 %;
+   7. wait until couragelibrary.in serves the sha → **anonymous post-promotion smoke** of couragelibrary.in;
+   8. a failure in 7 → **automatic rollback** to the remembered version (`wrangler rollback`); the run stays red.
+   Deploys queue (one at a time, never cancelled); a newer push waiting replaces an older waiting one (it contains it).
+3. **Redeploy a commit by hand:** Actions → cloudflare-deploy → Run workflow → the 40-hex sha (must be on main). Same
+   gates.
 
-### Instant Rollback
+### Rollback by hand
 
-Vercel dashboard → project → **Deployments** → the last good production deployment → **⋯** → **Instant Rollback** →
-confirm. The domains point back within seconds; no rebuild. Then fix forward on a branch.
+`npx wrangler deployments list` (the version ids) → `npx wrangler rollback <version-id> --message "<why>"`, or the
+dashboard: Workers & Pages › courage-library › Deployments › the last good version › Rollback. Seconds, no rebuild.
+The next push to main deploys normally again (no re-enable step). Fix forward on a branch.
 
-### After a rollback: re-enable automatic promotion
+### Emergency fallback
 
-After an Instant Rollback, Vercel **turns off automatic assignment of production domains**: new pushes build but are
-not promoted, even with green checks. To turn it back on, once a fixed commit is on main and its checks are green:
-Deployments → that deployment → **⋯** → **Promote** → confirm. Promoting re-enables automatic assignment for the
-pushes after it. Check: the next push's deployment is promoted after its checks are green.
-
-### Force Promote = emergency only
-
-The Deployment Checks page offers **Force Promote** (promote despite red or pending checks). Use it only in an emergency
-the owner declares (e.g. production down and CI itself broken), name it in the release report with the reason, and run
-the post-promotion smoke by hand right after (`workflow_dispatch` with the sha). Never to get a red release out.
+The "Back soon" worker: `npx wrangler deploy -c ops/fallback/wrangler.jsonc` (docs/ops/CF_MIGRATE_1.md). Owner only.
 
 ## After deploy
 
 Check production **anonymously only**: never sign in to prod. The owner checks the signed-in and staff views.
-The post-promotion smoke must be green for the commit (Actions → post-promotion-smoke).
+The post-promotion smoke must be green for the commit (Actions → cloudflare-deploy).

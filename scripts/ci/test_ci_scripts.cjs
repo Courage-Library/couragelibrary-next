@@ -150,11 +150,12 @@ test('C-10 workflow is public-safe: no artifact upload except the failure-only s
   // report; the docs-only fast path is the `scope` job (scripts/ci/change-scope.cjs, same docs rule as the old filter)
   assert(/branches: \[main\]/.test(push) && !/paths(-ignore)?:/.test(push), 'push must be main-only with no paths filter (DEPLOY-GATE-1)');
   assert(/\n {2}scope:\n[\s\S]*?run: node scripts\/ci\/change-scope\.cjs/.test(code), 'the scope job (docs-only fast path) is missing');
-  // CI-LEAN-1 (decision #73): live = nightly schedule + manual dispatch only (never on push); the pre-promotion smoke is .github/workflows/deploy-smoke.yml
+  // CI-LEAN-1 (decision #73): live = nightly schedule + manual dispatch only (never on push); the pre-promotion smoke is in .github/workflows/cloudflare-deploy.yml
   assert(/if: github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.live\)/.test(code), 'live must run on schedule / dispatch only');
-  // DEPLOY-GATE-1 (design (i)): no push-run deploy-smoke job any more — the pre-promotion smoke is deploy-smoke.yml
-  assert(!/\n {2}(deploy|prod)-smoke:\n/.test(code) && !/prod_smoke/.test(code), 'ci-gates must not have a deploy-smoke / prod-smoke job (DEPLOY-GATE-1: .github/workflows/deploy-smoke.yml)');
-  assert(fs.existsSync(path.join(ROOT, '.github/workflows/deploy-smoke.yml')), 'deploy-smoke.yml (the required pre-promotion check) is missing');
+  // DEPLOY-GATE-1 (design (i)): no push-run deploy-smoke job in ci-gates. RELEASE-1: the production deploy + its smokes are
+  // .github/workflows/cloudflare-deploy.yml (Vercel's deploy-smoke.yml / post-promotion-smoke.yml retired)
+  assert(!/\n {2}(deploy|prod)-smoke:\n/.test(code) && !/prod_smoke/.test(code), 'ci-gates must not have a deploy-smoke / prod-smoke job (the deploy is cloudflare-deploy.yml)');
+  assert(fs.existsSync(path.join(ROOT, '.github/workflows/cloudflare-deploy.yml')) && !fs.existsSync(path.join(ROOT, '.github/workflows/deploy-smoke.yml')), 'cloudflare-deploy.yml (the production deploy) missing, or the retired Vercel deploy-smoke.yml back');
   assert(/^ {2}schedule:\n {4}- cron: '0 21 \* \* \*'/m.test(code), 'nightly schedule (~02:30 IST) missing');
   assert(/cancel-in-progress: false/.test(code), 'concurrency must not cancel in progress');
   // L8-DIAG (owner, 2026-12-02): LANDING1-PAGES may add files to the failure-only gate-logs artifact ONLY via l8Diag —

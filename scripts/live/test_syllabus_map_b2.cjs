@@ -27,7 +27,8 @@
  *   M-9 unrelated data unchanged by create / decide-LINK / discard (master tree, aliases, syllabus versions / nodes /
  *       mappings, stages); --pre: across the apply too
  *   M-10 rollback 139 (in the transaction): every 139 object gone; the v3 intake functions still there
- *   M-0 (B3, owner 2026-12-03; project DB only): the PRODUCTION master outlines are 147 rows / 512 lines (the B3 copy)
+ *   M-0 (B3, owner 2026-12-03; project DB only): the PRODUCTION master outlines hold the B3 copy (MIGRATED_FROM_EXAM 147 rows /
+ *       512 lines, hash pinned; DISPATCH-160-RED: other sources reported, not pinned — scripts/live/_b3-outlines.cjs)
  *       before AND after this run. Each sample block first CLEARS the master outlines at / under the sample's paths
  *       (inside its rolled-back transaction) so the sample meets an empty master, as it was written for.
  *   M-11 (B3, project DB only) the sample on the REAL master: the migrated CGL outlines give outline_conflict items and
@@ -60,7 +61,7 @@ const { QA_RUN_SLUG_LIKE } = require(path.join(ROOT, 'lib/qa/fixtures.ts'));
 
 const PRE = process.argv.includes('--pre');
 /** SYLLABUS-MAP-1 B3 copy (2026-12-03): the production master outlines; update with any LATER approved outline import */
-const B3_OUTLINES = { rows: 147, lines: 512 };
+const B3O = require('./_b3-outlines.cjs'); // DISPATCH-160-RED: only the B3 copy (MIGRATED_FROM_EXAM) is pinned
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
 const FILE = '20261115000139_syllabus_map_b2.sql';
 const SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations', FILE), 'utf8');
@@ -184,8 +185,8 @@ function client() {
     if (PRE && led.n) throw new Error('--pre refused: 139 is already APPLIED');
     if (!PRE && !led.n) throw new Error('139 is not applied (use --pre)');
     const PROD = !LOCAL && !PRE;
-    const totalsBefore = await one(OUTLINE_TOTALS);
-    if (PROD) chk(`M-0a production master outlines before the run: ${totalsBefore.rows} rows / ${totalsBefore.lines} lines (B3 copy: ${B3_OUTLINES.rows} / ${B3_OUTLINES.lines})`, totalsBefore.rows === B3_OUTLINES.rows && totalsBefore.lines === B3_OUTLINES.lines, JSON.stringify(totalsBefore));
+    const totalsBefore = await one(B3O.B3_SQL);
+    if (PROD) chk(`M-0a production master outlines before the run: ${B3O.describe(totalsBefore)} (B3 pin ${B3O.B3.rows} / ${B3O.B3.lines} + hash; negative controls ok)`, B3O.b3Problems(totalsBefore).length === 0 && B3O.selfTestOk(), B3O.b3Problems(totalsBefore).join('; '));
     const apply = async () => {
       if (PRE) await c.query(SQL);
     };
@@ -390,8 +391,8 @@ function client() {
     });
     // M-0b (B3): every block rolled back — the production master outlines are exactly as before (same rows, same lines)
     if (PROD) {
-      const totalsAfter = await one(OUTLINE_TOTALS);
-      chk(`M-0b production master outlines after the run: ${totalsAfter.rows} rows / ${totalsAfter.lines} lines (unchanged)`, totalsAfter.rows === B3_OUTLINES.rows && totalsAfter.lines === B3_OUTLINES.lines && totalsAfter.h === totalsBefore.h, JSON.stringify({ rows: totalsAfter.rows, lines: totalsAfter.lines }));
+      const totalsAfter = await one(B3O.B3_SQL);
+      chk(`M-0b production master outlines after the run: ${B3O.describe(totalsAfter)} (whole table unchanged)`, B3O.b3Problems(totalsAfter).length === 0 && B3O.sameWhole(totalsAfter, totalsBefore), B3O.b3Problems(totalsAfter).join('; ') || 'whole table changed');
     }
   } catch (e) {
     ok = false;

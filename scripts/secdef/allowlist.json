@@ -32,16 +32,17 @@
   "PAY-1 148 (same migration): max total lowered by exactly 2 — fn_get_due_flashcards and fn_create_custom_flashcard_deck dropped (class C, no client EXECUTE since 090, no caller); client_executable_callable / A / C unchanged",
   "PAY-1 B4 (migration 149, owner GO 2026-11-18, decisions R1–R4): fn_create_pro_order and fn_fulfil_pro_order replaced in place with one more argument (p_gateway_mode DEFAULT live) — same class B-service, service_role only, search_path \"\"; counts unchanged; the new lease helper fn_payment_job_lease is INVOKER (not listed)",
   "PAY-1 B6 (migration 151, owner GO 2026-11-19, decisions F1–F8): fn_refund_pro_payment replaced in place with one more argument (p_gateway_mode DEFAULT live) — same class B-service, service_role only, search_path \"\"; counts unchanged; the new refund helpers fn_pro_refund_eligibility, fn_pro_refund_approve and the trigger fn_test_attempt_access_tier are INVOKER (not listed)",
-  "ADMIN-QA-EXCLUDE (migration 152, owner decision (a), 2026-12-03): max total raised by exactly 1 and B-service by 1 for fn_admin_user_counts — a NEW reviewed service-role-only function (counts only; reads auth.users to exclude the QA domain); no client grant, client_executable_callable / A unchanged"
+  "ADMIN-QA-EXCLUDE (migration 152, owner decision (a), 2026-12-03): max total raised by exactly 1 and B-service by 1 for fn_admin_user_counts — a NEW reviewed service-role-only function (counts only; reads auth.users to exclude the QA domain); no client grant, client_executable_callable / A unchanged",
+  "MOCK-SAFETY-1 (migration 160, owner GO 2026-12-06): max total raised by exactly 5, B-service by 4 (fn_mock_section_counts, fn_mock_build_state, fn_mock_build, fn_mock_publish — service_role only) and B-trigger by 1 (fn_mock_tests_publish_guard — no EXECUTE grant at all); all search_path public, pg_temp; client_executable_callable / A / anon_or_public unchanged (no client grant; verified live read-only 2026-12-07). fn_qf_guard_mock_question_version was replaced in place (same class, same search_path) — no change"
  ],
  "max": {
-  "total": 130,
+  "total": 135,
   "client_executable_callable": 62,
   "anon_or_public": 10,
   "A": 62,
   "C": 0,
-  "B-trigger": 17,
-  "B-service": 38,
+  "B-trigger": 18,
+  "B-service": 42,
   "B-internal": 1
  },
  "public_ok": [
@@ -970,6 +971,36 @@
    "client": [],
    "search_path": "public, pg_temp",
    "reason": "ADMIN-QA-EXCLUDE (152): admin user counts with the QA domain excluded; counts only; service_role only (admin users directory, server-only)"
+  },
+  "fn_mock_section_counts(p_exam_id uuid, p_subject_ids uuid[])": {
+   "class": "B-service",
+   "client": [],
+   "search_path": "public, pg_temp",
+   "reason": "MOCK-SAFETY-1 (migration 160, owner GO 2026-12-06): per-subject question counts for the mock builder (in bank / eligible); counts only, STABLE; service_role only"
+  },
+  "fn_mock_build_state(p_mock_test_id uuid)": {
+   "class": "B-service",
+   "client": [],
+   "search_path": "public, pg_temp",
+   "reason": "MOCK-SAFETY-1 (migration 160, owner GO 2026-12-06): the read-only build state of one mock (plan vs sections); service_role only"
+  },
+  "fn_mock_build(p_mock_test_id uuid, p_plan jsonb)": {
+   "class": "B-service",
+   "client": [],
+   "search_path": "public, pg_temp",
+   "reason": "MOCK-SAFETY-1 (migration 160, owner GO 2026-12-06): the ONLY mock builder — row lock on the mock, all-or-nothing section / question fill; service_role only"
+  },
+  "fn_mock_publish(p_mock_test_id uuid, p_plan jsonb, p_actor_id uuid, p_actor_email text)": {
+   "class": "B-service",
+   "client": [],
+   "search_path": "public, pg_temp",
+   "reason": "MOCK-SAFETY-1 (migration 160, owner GO 2026-12-06): build + publish + audit row in one transaction; service_role only"
+  },
+  "fn_mock_tests_publish_guard()": {
+   "class": "B-trigger",
+   "client": [],
+   "search_path": "public, pg_temp",
+   "reason": "MOCK-SAFETY-1 (migration 160, owner GO 2026-12-06): BEFORE trigger on mock_tests (trg_mock_tests_publish_guard) — blocks publishing a mock that is not fully built; no EXECUTE for any role (not callable)"
   }
  }
 }

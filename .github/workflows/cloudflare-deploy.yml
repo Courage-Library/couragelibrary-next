@@ -1,18 +1,22 @@
-# CF-MIGRATE-1 — deploy to Cloudflare Workers behind the DEPLOY-GATE-1 gates. PREPARED, NOT SWITCHED ON: manual dispatch
-# only. Switching on (at cutover, owner "go") = add `push: branches: [main]` and retire the Vercel deploy-smoke /
-# post-promotion workflows. Same order as DEPLOY-GATE-1:
-#   commit is on main → CI of exactly that commit green (scope / offline / server-checks) → build → upload a NEW worker
-#   VERSION (not serving traffic; its own preview URL) → anonymous smoke of that preview URL incl. /api/health == sha →
-#   promote the version to 100% → wait until couragelibrary.in serves the sha → anonymous post-promotion smoke.
-# Any failure before the promotion leaves production on the previous version. Rollback: `wrangler rollback` (or the
-# dashboard: Workers › courage-library › Deployments). The repository is PUBLIC: every gate through run-quiet (summary
-# lines only), log-scanned, no artifacts; the preview URL is logged as host only.
-# Secrets: CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID (environment cf-deploy; permissions in docs/ops/CF_MIGRATE_1.md).
+# CF-MIGRATE-1 + RELEASE-1 — THE production deploy (Cloudflare Workers), on every push to main (DEPLOY-GATE-1 order):
+#   the commit is on main → CI of exactly that commit green (scope / offline / server-checks) → build → fill the cache →
+#   upload a NEW worker VERSION (not serving traffic; its own preview URL) → anonymous smoke of that preview URL incl.
+#   /api/health == sha → remember the version now serving → promote the new version to 100% → wait until
+#   couragelibrary.in serves the sha → anonymous post-promotion smoke. A failure AFTER the promotion rolls production back
+#   to the remembered version (wrangler rollback); a failure before it leaves production untouched.
+# Manual dispatch (a sha on main) = redeploy that commit through the same gates. The Vercel deploy-smoke / post-promotion
+# workflows are retired (RELEASE-1). The repository is PUBLIC: every gate through run-quiet (summary lines only),
+# log-scanned, no artifacts; the preview URL is masked and logged as host only; wrangler output goes to files only.
+# Secrets (environment cf-deploy, main only): CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID (permissions in
+# docs/ops/CF_MIGRATE_1.md) and the five public build values. NEXT_PUBLIC_GOOGLE_CLIENT_ID / NEXT_PUBLIC_TURNSTILE_SITE_KEY
+# are read at RUNTIME (lib/auth/captcha.ts, lib/auth/google-flag.ts), so the upload passes them as worker vars too.
 # App secrets are NOT here — they live in the worker (wrangler secret put) and survive every version upload.
 
 name: cloudflare-deploy
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       sha:
@@ -35,14 +39,14 @@ env:
 jobs:
   deploy:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     environment: cf-deploy
     permissions:
       contents: read
       actions: read
       checks: read
     env:
-      PAYLOAD_SHA: ${{ inputs.sha }}
+      PAYLOAD_SHA: ${{ inputs.sha || github.sha }}
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
@@ -52,6 +56,14 @@ jobs:
     steps:
       - name: Validate the input (40-hex sha)
         run: printf '%s' "$PAYLOAD_SHA" | grep -Eq '^[0-9a-f]{40}$' || { echo "FAIL  not a 40-hex sha"; exit 1; }
+      - name: The public build values are all present (names only)
+        run: |
+          miss=""
+          for n in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY NEXT_PUBLIC_SUPABASE_ANON_KEY NEXT_PUBLIC_GOOGLE_CLIENT_ID NEXT_PUBLIC_TURNSTILE_SITE_KEY; do
+            [ -n "${!n}" ] || miss="$miss $n"
+          done
+          if [ -n "$miss" ]; then echo "FAIL  missing in environment cf-deploy:$miss"; exit 1; fi
+          echo "PASS  five public build values present"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (node24)
         with:
           persist-credentials: false
@@ -89,7 +101,9 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           npx wrangler versions upload --tag "${PAYLOAD_SHA::7}" --message "deploy ${PAYLOAD_SHA::7}" \
-            --var "VERCEL_GIT_COMMIT_SHA:$PAYLOAD_SHA" --var "VERCEL_ENV:production" > "$RUNNER_TEMP/upload.log" 2>&1 || { echo "FAIL  version upload"; exit 1; }
+            --var "VERCEL_GIT_COMMIT_SHA:$PAYLOAD_SHA" --var "VERCEL_ENV:production" \
+            --var "NEXT_PUBLIC_GOOGLE_CLIENT_ID:$NEXT_PUBLIC_GOOGLE_CLIENT_ID" --var "NEXT_PUBLIC_TURNSTILE_SITE_KEY:$NEXT_PUBLIC_TURNSTILE_SITE_KEY" \
+            > "$RUNNER_TEMP/upload.log" 2>&1 || { echo "FAIL  version upload"; exit 1; }
           id=$(grep -oE 'Worker Version ID: [0-9a-f-]{36}' "$RUNNER_TEMP/upload.log" | awk '{print $4}')
           url=$(grep -oE 'https://[a-z0-9-]+-courage-library\.[a-z0-9-]+\.workers\.dev' "$RUNNER_TEMP/upload.log" | head -1)
           [ -n "$id" ] && [ -n "$url" ] || { echo "FAIL  no version id / preview URL in the upload output"; exit 1; }
@@ -100,7 +114,19 @@ jobs:
         env:
           DEPLOY_URL: ${{ steps.upload.outputs.url }}
         run: node scripts/ci/run-quiet.cjs --id CF-DEPLOY-SMOKE --timeout 600 -- node scripts/smoke/anonymous-smoke.cjs "$DEPLOY_URL" --expect-sha "$PAYLOAD_SHA"
+      - name: Remember the version serving production now (the rollback target)
+        id: previous
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx wrangler deployments status --json > "$RUNNER_TEMP/status.json" 2> "$RUNNER_TEMP/status.err" || { echo "FAIL  deployments status"; exit 1; }
+          prev=$(node -e "const j=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));const v=(j.versions||[]).find((x)=>x.percentage===100);process.stdout.write(v?v.version_id:'')" "$RUNNER_TEMP/status.json")
+          printf '%s' "$prev" | grep -Eq '^[0-9a-f-]{36}$' || { echo "FAIL  no single version at 100% (a split deployment) — not promoting"; exit 1; }
+          echo "id=$prev" >> "$GITHUB_OUTPUT"
+          echo "rollback target ${prev::8}"
       - name: Promote the version to 100%
+        id: promote
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -110,6 +136,16 @@ jobs:
         run: node scripts/ci/run-quiet.cjs --id POST-PROMOTION-WAIT --timeout 660 -- node scripts/smoke/wait-for-deploy.cjs "$PROD_BASE_URL" "${PAYLOAD_SHA::7}" 600
       - name: Anonymous post-promotion smoke of couragelibrary.in (summary only)
         run: node scripts/ci/run-quiet.cjs --id POST-PROMOTION-SMOKE -- node scripts/smoke/anonymous-smoke.cjs "$PROD_BASE_URL" --expect-sha "$PAYLOAD_SHA"
+      - name: Roll production back to the remembered version (only after a failed post-promotion step)
+        if: failure() && steps.promote.outcome == 'success'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PREV_ID: ${{ steps.previous.outputs.id }}
+        run: |
+          npx wrangler rollback "$PREV_ID" --yes --message "auto-rollback: ${PAYLOAD_SHA::7} failed after promotion" > "$RUNNER_TEMP/rollback.log" 2>&1 || { echo "FAIL  ROLLBACK to ${PREV_ID::8} — roll back by hand (wrangler rollback / dashboard)"; exit 1; }
+          echo "ROLLED BACK to ${PREV_ID::8} — ${PAYLOAD_SHA::7} is NOT live"
+          exit 1
       - name: Log scan of the captured outputs
         if: always()
         run: node scripts/ci/log-scan.cjs "$RUNNER_TEMP/ci-quiet"

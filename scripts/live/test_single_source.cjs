@@ -5,7 +5,8 @@
  *   --local=<port>  a throwaway LOCAL PostgreSQL (docs/database/LOCAL_PG_TEST.md); refuses any host but 127.0.0.1
  *   (default)       the project database — ONLY with the owner present
  *   --pre           153 is not applied yet: each block first runs the migration (the dry run)
- *   S-0a/b (project DB) the production master outlines are 147 rows / 512 lines, the same hash before AND after the run
+ *   S-0a/b (project DB) the production master outlines hold the B3 copy (MIGRATED_FROM_EXAM 147 rows / 512 lines, hash
+ *       pinned; other sources reported — DISPATCH-160-RED); the WHOLE table has the same hash before AND after the run
  *   S-1 schema: the guard trigger (BEFORE INSERT OR UPDATE OF metadata, row level) + its invoker function, search_path "",
  *       no client EXECUTE; the three re-created functions hash to the pinned 153 definitions; DEFINER / search_path /
  *       EXECUTE grants unchanged (create_draft: DEFINER, authenticated only; the other two: service_role only)
@@ -24,7 +25,8 @@
  *       (create_draft, repointed_draft); the v3 import (refused by the trigger when it carries outlines); the map import
  *       never writes 'outlines'. Any other / unclassified writer FAILS
  *   S-7 the lesson prompt's two sources still agree: for every node with a master outline, the master lines = the
- *       legacy unit reader's lines (PUBLISHED first, case-insensitive de-dup, ≤ 50) — 147 / 147
+ *       legacy unit reader's lines (PUBLISHED first, case-insensitive de-dup, ≤ 50) — 147 / 147 (production: over the B3
+ *       copy, source MIGRATED_FROM_EXAM; intake outlines have no legacy copy by design — DISPATCH-160-RED)
  *   S-8 rollback 153 (in the transaction): trigger + function gone; the three functions hash to the pre-153 definitions
  * Run: node scripts/live/test_single_source.cjs --local=54329 [--pre]   |   node scripts/live/test_single_source.cjs [--pre]
  */
@@ -43,7 +45,7 @@ const FILE = '20261203000153_single_source_outlines.sql';
 const SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations', FILE), 'utf8');
 const RB_FIRST = runFirst(153);
 const RB = body('153_rollback.sql');
-const B3_OUTLINES = { rows: 147, lines: 512 };
+const B3O = require('./_b3-outlines.cjs'); // DISPATCH-160-RED: only the B3 copy (MIGRATED_FROM_EXAM) is pinned
 const ACTOR = 'single-source-153@courage-library.test';
 const ADMIN_JWT = { role: 'authenticated', aal: 'aal2', email: ACTOR, app_metadata: { role: 'admin' } };
 const MUST_COVER_MAX = 50;
@@ -101,8 +103,7 @@ function client() {
     for (const [k, sig] of Object.entries(SIGS)) r[k] = (await one(`select md5(pg_get_functiondef($1::regprocedure)) m`, [sig])).m;
     return r;
   };
-  const totals = () => one(`select count(*)::int n_rows, coalesce(sum(cardinality(items)), 0)::int n_lines,
-      md5(coalesce(string_agg(node_id::text || ':' || array_to_string(items, '|') || ':' || source, ',' order by node_id), '')) h from public.taxonomy_node_outlines`);
+  const totals = () => one(B3O.B3_SQL); // whole table (rows / lines / h) + the B3 copy (b3_rows / b3_lines / b3_h)
 
   try {
     // ------------------------------------------------------------------ preflight
@@ -112,7 +113,7 @@ function client() {
     const cgl = await one(`select v.id from public.exam_syllabus_versions v join public.exams e on e.id = v.exam_id where e.slug = 'ssc-cgl' and v.status = 'PUBLISHED'`);
     if (!cgl) throw new Error('no ssc-cgl PUBLISHED version');
     const before = await totals();
-    if (!LOCAL) chk(`S-0a production master outlines before the run: ${before.n_rows} rows / ${before.n_lines} lines`, before.n_rows === B3_OUTLINES.rows && before.n_lines === B3_OUTLINES.lines, JSON.stringify(before));
+    if (!LOCAL) chk(`S-0a production master outlines before the run: ${B3O.describe(before)} (B3 pin ${B3O.B3.rows} / ${B3O.B3.lines} + hash; negative controls ok)`, B3O.b3Problems(before).length === 0 && B3O.selfTestOk(), B3O.b3Problems(before).join('; '));
 
     // ------------------------------------------------------------------ S-1 schema
     await block(async () => {
@@ -303,7 +304,9 @@ function client() {
 
     // ------------------------------------------------------------------ S-7 master = legacy reader
     await block(async () => {
-      const master = await q(`select node_id, items from public.taxonomy_node_outlines`);
+      // DISPATCH-160-RED: over the B3 copy only on production — intake outlines (EXAM_INTAKE) were written to the master
+      // directly and have no legacy unit copy by design
+      const master = await q(`select node_id, items from public.taxonomy_node_outlines${LOCAL ? '' : ` where source = '${B3O.B3.source}'`}`);
       const units = await q(`select m.canonical_node_id node, v.status, u.metadata->'outlines'->(m.canonical_node_id::text)->'items' items
           from public.exam_syllabus_canonical_mappings m join public.exam_syllabus_nodes u on u.id = m.syllabus_node_id
           join public.exam_syllabus_versions v on v.id = u.syllabus_version_id and v.status in ('PUBLISHED', 'DRAFT')
@@ -321,7 +324,7 @@ function client() {
         return out;
       };
       const same = master.filter((r) => JSON.stringify(legacy(r.node_id)) === JSON.stringify(r.items)).length;
-      const expect = LOCAL ? master.length : B3_OUTLINES.rows;
+      const expect = LOCAL ? master.length : B3O.B3.rows;
       chk(`S-7 the master outline = the legacy unit reader's lines for ${same} / ${expect} nodes (the reader switch stays byte-identical)`, master.length === expect && same === expect, `${same} / ${master.length}`);
     });
 
@@ -337,7 +340,7 @@ function client() {
     });
 
     const after = await totals();
-    if (!LOCAL) chk(`S-0b production master outlines after the run: ${after.n_rows} rows / ${after.n_lines} lines, the same hash`, after.n_rows === B3_OUTLINES.rows && after.n_lines === B3_OUTLINES.lines && after.h === before.h, JSON.stringify({ rows: after.n_rows, lines: after.n_lines }));
+    if (!LOCAL) chk(`S-0b production master outlines after the run: ${B3O.describe(after)} (whole table unchanged)`, B3O.b3Problems(after).length === 0 && B3O.sameWhole(after, before), B3O.b3Problems(after).join('; ') || 'whole table changed');
   } catch (e) {
     ok = false;
     console.log(`FAIL unexpected: ${e && e.message}`);

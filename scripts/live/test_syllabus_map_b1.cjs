@@ -19,7 +19,8 @@
  *       an anon INSERT (42501); discard → audited; discard of nothing → 0, no audit row
  *   D-6 unrelated data unchanged: hashes of the master tree, aliases, syllabus nodes (original columns), mappings and
  *       versions — before = after (with --pre: across the apply too)
- *   D-0 (B3, owner 2026-12-03; project DB only): the PRODUCTION master outlines are 147 rows / 512 lines (the B3 copy)
+ *   D-0 (B3, owner 2026-12-03; project DB only): the PRODUCTION master outlines hold the B3 copy — source MIGRATED_FROM_EXAM
+ *       147 rows / 512 lines, hash pinned (DISPATCH-160-RED: other sources reported, not pinned; scripts/live/_b3-outlines.cjs)
  *       before AND after this run; the topic fixture has no master outline, and the two subtopic fixtures' outlines are
  *       cleared at the start of the D-2 block (inside its rolled-back transaction; every active subtopic has one since B3)
  *   D-7 rollback 138 (in the transaction): first the later rollbacks its ROLLBACK-CHAIN header names (139), then 138:
@@ -37,7 +38,7 @@ const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.
 
 const PRE = process.argv.includes('--pre');
 /** SYLLABUS-MAP-1 B3 copy (2026-12-03): the production master outlines; update with any LATER approved outline import */
-const B3_OUTLINES = { rows: 147, lines: 512 };
+const B3O = require('./_b3-outlines.cjs'); // DISPATCH-160-RED: only the B3 copy (MIGRATED_FROM_EXAM) is pinned
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
 const FILE = '20261114000138_syllabus_map_b1.sql';
 const SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations', FILE), 'utf8');
@@ -95,9 +96,9 @@ function client() {
     if (!PRE && !led.n) throw new Error('138 is not applied (use --pre)');
     // D-0a (B3): the production master outlines before the run (project DB only; --local / --pre have no B3 rows)
     const PROD = !LOCAL && !PRE;
-    const outlineTotals = async () => (await q(`select count(*)::int rows, coalesce(sum(cardinality(items)), 0)::int lines from public.taxonomy_node_outlines`))[0];
+    const outlineTotals = async () => (await q(B3O.B3_SQL))[0];
     const totalsBefore = PROD ? await outlineTotals() : null;
-    if (PROD) chk(`D-0a production master outlines before the run: ${totalsBefore.rows} rows / ${totalsBefore.lines} lines (B3 copy: ${B3_OUTLINES.rows} / ${B3_OUTLINES.lines})`, totalsBefore.rows === B3_OUTLINES.rows && totalsBefore.lines === B3_OUTLINES.lines, JSON.stringify(totalsBefore));
+    if (PROD) chk(`D-0a production master outlines before the run: ${B3O.describe(totalsBefore)} (B3 pin ${B3O.B3.rows} / ${B3O.B3.lines} + hash; negative controls ok)`, B3O.b3Problems(totalsBefore).length === 0 && B3O.selfTestOk(), B3O.b3Problems(totalsBefore).join('; '));
     // B3 (2026-12-03): outline fixtures are nodes WITHOUT a master outline (the 147 migrated CGL subtopics have one)
     const NO_OUTLINE = PRE ? '' : ' and not exists (select 1 from public.taxonomy_node_outlines o where o.node_id = canonical_taxonomy_nodes.id)';
     const apply = async () => {
@@ -256,7 +257,7 @@ function client() {
     // D-0b (B3): every block rolled back — the production master outlines are exactly as before
     if (PROD) {
       const totalsAfter = await outlineTotals();
-      chk(`D-0b production master outlines after the run: ${totalsAfter.rows} rows / ${totalsAfter.lines} lines (unchanged)`, totalsAfter.rows === B3_OUTLINES.rows && totalsAfter.lines === B3_OUTLINES.lines && JSON.stringify(totalsAfter) === JSON.stringify(totalsBefore), JSON.stringify(totalsAfter));
+      chk(`D-0b production master outlines after the run: ${B3O.describe(totalsAfter)} (whole table unchanged)`, B3O.b3Problems(totalsAfter).length === 0 && B3O.sameWhole(totalsAfter, totalsBefore), B3O.b3Problems(totalsAfter).join('; ') || 'whole table changed');
     }
   } catch (e) {
     ok = false;

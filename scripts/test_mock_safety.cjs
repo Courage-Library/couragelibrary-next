@@ -27,6 +27,9 @@
  *       CA quiz template exempt); the publish audit only on a real status change
  *   D-6 migration 160: anon / authenticated revoked, service_role granted, for every new function
  *   D-7 the rollback restores the 087 guard (md5 pinned) and drops the trigger
+ *   D-8 DISPATCH-160-RED: the 5 SECURITY DEFINER functions of 160 are in scripts/secdef/allowlist.json — 4 B-service
+ *       (no client grant) + the publish-guard trigger as B-trigger (no grant), all search_path public, pg_temp; max total
+ *       135 / B-service 42 / B-trigger 18 with the MOCK-SAFETY-1 rule line; client counts unchanged
  *   G-1 registered in the CI offline list
  * Negative controls (the same checks on a broken copy — each must FAIL):
  *   N-1 storedNumber with `||` → S-1; the plan with the old `negative_mark || 0.5` → S-2
@@ -37,6 +40,7 @@
  *   N-6 `|| 0.5` reintroduced on a negative mark → S-5
  *   N-7 the builder with COALESCE(negative_mark, 0.5) → D-4
  *   N-8 a stray mock_questions insert in another service → P-7
+ *   N-9 allow-list: an entry missing / a client grant / wrong class / wrong search_path / max not raised / no rule line → D-8
  */
 const fs = require('fs');
 const path = require('path');
@@ -55,6 +59,7 @@ const F = {
   mig: 'supabase/migrations/20261206000160_mock_safety_1.sql',
   rb: 'docs/database/rollback/160_rollback.sql',
   ci: '.github/workflows/ci-gates.yml',
+  allow: 'scripts/secdef/allowlist.json',
 };
 const SRC = Object.fromEntries(Object.entries(F).map(([k, f]) => [k, read(f)]));
 
@@ -143,6 +148,35 @@ function d4(sql) {
   return { ok: /VALUES \(p_mock_test_id, v_ps\.subject_id, v_ps\.section_name, v_idx, v_req, v_ps\.marks_per_question, v_ps\.negative_mark\)/.test(b) && /SELECT p_mock_test_id, v_sec, e\.vid, v_q \+ e\.rn, v_ps\.marks_per_question, v_ps\.negative_mark/.test(b) && !/COALESCE\([^)]*negative_mark/i.test(b) };
 }
 const WRITER_OK = new Set(['services/current-affairs-daily-quiz.service.ts', 'services/adaptive/adaptive-session.service.ts']);
+const D8_FNS = {
+  'fn_mock_section_counts(p_exam_id uuid, p_subject_ids uuid[])': 'B-service',
+  'fn_mock_build_state(p_mock_test_id uuid)': 'B-service',
+  'fn_mock_build(p_mock_test_id uuid, p_plan jsonb)': 'B-service',
+  'fn_mock_publish(p_mock_test_id uuid, p_plan jsonb, p_actor_id uuid, p_actor_email text)': 'B-service',
+  'fn_mock_tests_publish_guard()': 'B-trigger',
+};
+function d8(allowText, mig) {
+  let a;
+  try { a = JSON.parse(allowText); } catch (e) { return { ok: false, detail: 'allow-list is not JSON' }; }
+  const bad = [];
+  for (const [sig, cls] of Object.entries(D8_FNS)) {
+    const e = a.functions[sig];
+    if (!e) { bad.push(`${sig} missing`); continue; }
+    if (e.class !== cls) bad.push(`${sig} class ${e.class} ≠ ${cls}`);
+    if (!Array.isArray(e.client) || e.client.length) bad.push(`${sig} has a client grant`);
+    if (e.search_path !== 'public, pg_temp') bad.push(`${sig} search_path ${e.search_path}`);
+    if (!/^MOCK-SAFETY-1 \(migration 160/.test(e.reason || '')) bad.push(`${sig} reason does not name MOCK-SAFETY-1 (migration 160)`);
+    const name = sig.slice(0, sig.indexOf('('));
+    const def = mig.slice(mig.indexOf(`CREATE FUNCTION public.${name}(`));
+    const head = def.slice(0, def.indexOf('AS $'));
+    if (!mig.includes('CREATE FUNCTION public.' + name + '(') || !head.includes('SECURITY DEFINER') || !head.includes("SET search_path TO 'public', 'pg_temp'")) bad.push(name + ': migration 160 does not create it SECURITY DEFINER with search_path public, pg_temp');
+  }
+  const want = { total: 135, 'B-service': 42, 'B-trigger': 18, client_executable_callable: 62, anon_or_public: 10, A: 62 };
+  for (const [k, v] of Object.entries(want)) if (a.max[k] !== v) bad.push(`max.${k} ${a.max[k]} ≠ ${v}`);
+  if (!a.rules.some((r) => /^MOCK-SAFETY-1 \(migration 160, owner GO 2026-12-06\): max total raised by exactly 5, B-service by 4 .*B-trigger by 1 /.test(r))) bad.push('the MOCK-SAFETY-1 rule line is missing');
+  return { ok: bad.length === 0, detail: bad.join('; ') };
+}
+
 function p7(tree) {
   const bad = [];
   for (const [f, s] of Object.entries(tree)) {
@@ -206,6 +240,7 @@ try {
     check('D-6 migration 160: every new function revoked from anon / authenticated, granted to service_role', miss.length === 0 && sd >= 4 && /SET search_path/.test(SRC.mig), miss.join(', '));
   }
   check('D-7 the rollback drops the trigger and restores the 087 guard (md5 5bcfd117… pinned)', /DROP TRIGGER IF EXISTS trg_mock_tests_publish_guard ON public\.mock_tests/.test(SRC.rb) && /5bcfd1173e29c212a729564c57f3efa5/.test(SRC.rb) && !/QF_EXAM_MISMATCH_IN_TEST/.test(SRC.rb.replace(/--.*$/gm, '')));
+  r = d8(SRC.allow, SRC.mig); check('D-8 the 5 SECURITY DEFINER functions of 160 allow-listed (4 B-service + 1 B-trigger, no client grant, public, pg_temp); max 135 / 42 / 18 + rule line', r.ok, r.detail);
   check('G-1 registered in the CI offline list', /q MOCK-SAFETY node scripts\/test_mock_safety\.cjs \|\| fail=1/.test(SRC.ci));
 
   // ---------- negative controls ----------
@@ -228,6 +263,17 @@ try {
   nc('N-6 `|| 0.5` reintroduced on a negative mark → S-5', s5({ ...TREE, [F.admin]: brk(SRC.admin, 'negativeMark: storedNumber(s.negative_mark, 0.5), // 0 stays 0', 'negativeMark: Number(s.negative_mark || 0.5),') }));
   nc('N-7 the builder with COALESCE(negative_mark, 0.5) → D-4', d4(brk(SRC.mig, 'v_req, v_ps.marks_per_question, v_ps.negative_mark)', 'v_req, v_ps.marks_per_question, COALESCE(NULLIF(v_ps.negative_mark, 0), 0.5))')));
   nc('N-8 a stray mock_questions insert in another service → P-7', p7({ ...TREE, 'services/stray.service.ts': 'await sb.from("mock_questions").insert(rows);' }));
+  {
+    const A = SRC.allow;
+    nc('N-9a allow-list entry missing → D-8', d8(JSON.stringify((() => { const j = JSON.parse(A); delete j.functions['fn_mock_build(p_mock_test_id uuid, p_plan jsonb)']; return j; })()), SRC.mig));
+    nc('N-9b allow-list entry with a client grant → D-8', d8(JSON.stringify((() => { const j = JSON.parse(A); j.functions['fn_mock_publish(p_mock_test_id uuid, p_plan jsonb, p_actor_id uuid, p_actor_email text)'].client = ['authenticated']; return j; })()), SRC.mig));
+    nc('N-9c the trigger function listed as B-service → D-8', d8(JSON.stringify((() => { const j = JSON.parse(A); j.functions['fn_mock_tests_publish_guard()'].class = 'B-service'; return j; })()), SRC.mig));
+    nc('N-9d an entry with search_path "" → D-8', d8(JSON.stringify((() => { const j = JSON.parse(A); j.functions['fn_mock_section_counts(p_exam_id uuid, p_subject_ids uuid[])'].search_path = '""'; return j; })()), SRC.mig));
+    nc('N-9e max total not raised (130) → D-8', d8(brk(A, '"total": 135', '"total": 130'), SRC.mig));
+    nc('N-9f B-trigger not raised (17) → D-8', d8(brk(A, '"B-trigger": 18', '"B-trigger": 17'), SRC.mig));
+    nc('N-9g the rule line removed → D-8', d8(brk(A, '"MOCK-SAFETY-1 (migration 160, owner GO 2026-12-06): max total raised by exactly 5', '"MOCK-SAFETY-1: max total raised by exactly 5'), SRC.mig));
+    nc('N-9h migration 160 with an unpinned search_path → D-8', d8(A, SRC.mig.split("SET search_path TO 'public', 'pg_temp'").join("SET search_path TO 'public'")));
+  }
 } catch (e) {
   check('MOCK-SAFETY ran', false, e.stack);
 }

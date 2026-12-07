@@ -7,7 +7,8 @@
  *   (default)       the project database — ONLY with the owner present
  *   --pre           154 is not applied yet: each block first runs the migration (the dry run)
  *   --variant=<f>   (--local --pre only) run a broken copy of the migration instead — the negative controls
- *   E-0  (project DB) master outlines 147 rows / 512 lines, the same hash before AND after; CGL maps 147 SUBTOPIC, 0 TOPIC
+ *   E-0  (project DB) master outlines: the B3 copy (MIGRATED_FROM_EXAM 147 rows / 512 lines, hash pinned; other sources
+ *        reported — DISPATCH-160-RED); the WHOLE table the same hash before AND after; CGL maps 147 SUBTOPIC, 0 TOPIC
  *   E-1  schema: position / session / item columns + checks; the two guard triggers; 6 new functions INVOKER, search_path "",
  *        service_role only (no anon / authenticated / PUBLIC); no SECURITY DEFINER added; the 3 re-created functions hash to
  *        the pinned 154 definitions and keep their security mode / grants
@@ -75,7 +76,7 @@ const LATER = [
   { file: '20261206000159_exam_question_link_2.sql', rollback: '159_rollback.sql' }, // EXAM-QUESTION-LINK-1: re-creates the read model
   { file: '20261204000155_test_content_public_count.sql', rollback: '155_rollback.sql' },
 ];
-const B3_OUTLINES = { rows: 147, lines: 512 };
+const B3O = require('./_b3-outlines.cjs'); // DISPATCH-160-RED: only the B3 copy (MIGRATED_FROM_EXAM) is pinned
 const CGL_MAPPINGS = { SUBTOPIC: 147, TOPIC: 0 };
 const ACTOR = 'exam-intake-e1@courage-library.test';
 const QA_EXAM = 'qa-syllabus-test';
@@ -155,8 +156,7 @@ function client() {
     for (const [k, sig] of Object.entries(SIGS)) r[k] = (await one(`select md5(pg_get_functiondef($1::regprocedure)) m`, [sig])).m;
     return r;
   };
-  const totals = () => one(`select count(*)::int n_rows, coalesce(sum(cardinality(items)), 0)::int n_lines,
-      md5(coalesce(string_agg(node_id::text || ':' || array_to_string(items, '|') || ':' || source, ',' order by node_id), '')) h from public.taxonomy_node_outlines`);
+  const totals = () => one(B3O.B3_SQL); // whole table (rows / lines / h) + the B3 copy (b3_rows / b3_lines / b3_h)
   const err = (r, code, re) => !r.ok && r.code === code && (!re || re.test(r.msg));
   const show = (r) => (r.ok ? 'ok' : `${r.code} ${r.msg.slice(0, 140)}`);
 
@@ -243,7 +243,7 @@ function client() {
     const cgl = await one(`select e.id from public.exams e join public.exam_syllabus_versions v on v.exam_id = e.id where e.slug = 'ssc-cgl' and v.status = 'PUBLISHED' limit 1`);
     if (!qa || !cgl) throw new Error('the QA exam or the SSC CGL PUBLISHED version is missing');
     const before = await totals();
-    if (!LOCAL) chk(`E-0a production master outlines before the run: ${before.n_rows} rows / ${before.n_lines} lines`, before.n_rows === B3_OUTLINES.rows && before.n_lines === B3_OUTLINES.lines, JSON.stringify(before));
+    if (!LOCAL) chk(`E-0a production master outlines before the run: ${B3O.describe(before)} (B3 pin ${B3O.B3.rows} / ${B3O.B3.lines} + hash; negative controls ok)`, B3O.b3Problems(before).length === 0 && B3O.selfTestOk(), B3O.b3Problems(before).join('; '));
     const cglMaps = Object.fromEntries((await q(`select m.canonical_node_type t, count(*)::int n from public.exam_syllabus_canonical_mappings m
         join public.exam_syllabus_nodes sn on sn.id = m.syllabus_node_id join public.exam_syllabus_versions v on v.id = sn.syllabus_version_id
         where v.exam_id = $1 and v.status = 'PUBLISHED' group by 1`, [cgl.id])).map((r) => [r.t, r.n]));
@@ -650,7 +650,7 @@ function client() {
     });
 
     const after = await totals();
-    if (!LOCAL) chk(`E-0c production master outlines after the run: ${after.n_rows} rows / ${after.n_lines} lines, same hash`, JSON.stringify(after) === JSON.stringify(before), JSON.stringify({ before, after }));
+    if (!LOCAL) chk(`E-0c production master outlines after the run: ${B3O.describe(after)} (whole table unchanged)`, B3O.b3Problems(after).length === 0 && B3O.sameWhole(after, before) && JSON.stringify(after) === JSON.stringify(before), B3O.b3Problems(after).join('; ') || 'whole table changed');
   } catch (e) {
     ok = false;
     console.log(`FAIL EXAM-INTAKE-E1-LIVE crashed — ${String(e && e.message).slice(0, 500)}`);

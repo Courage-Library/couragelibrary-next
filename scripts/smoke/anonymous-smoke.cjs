@@ -137,7 +137,9 @@ const get = async (p) => { for (let i = 1; i <= 3; i++) { try { return await fet
   // UX-2a: landing page content checks
   {
     const visible = html.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ');
-    check('LANDING-1 GET / contains the headline and the tagline', visible.includes('Score better') && visible.includes('Har attempt, behtar.'));
+    // LANDING-LOOP-1: "Har attempt, behtar." left the how-it-works heading; it stays as the footer signature, split over two
+    // spans (React adds a comment between them) — compare whitespace-normalised visible text
+    check('LANDING-1 GET / contains the headline and the tagline', visible.includes('Score better') && visible.replace(/\s+/g, ' ').includes('Har attempt, behtar.'));
     const bad = ['undefined', 'NaN', 'null'].filter((t) => new RegExp('\\b' + t + '\\b').test(visible));
     check('UX-2a GET / has no "undefined" / "NaN" / "null" text', bad.length === 0, bad.join(', '));
     let ld = [];

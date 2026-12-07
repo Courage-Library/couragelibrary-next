@@ -48,13 +48,10 @@ const nextConfig: NextConfig = {
   // project ref never appears in public HTML. Content-hash paths: immutable.
   rewrites: async () => {
     const base = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\/$/, "");
-    // SEO-1: browsers and crawlers ask for /favicon.ico and /apple-touch-icon.png at the root; both are served (200, no
-    // redirect) from the final logo suite (public/brand/courage-library-logo-suite)
-    const icons = [
-      { source: "/favicon.ico", destination: `${BRAND_SUITE}/favicon/favicon.ico` },
-      { source: "/apple-touch-icon.png", destination: `${BRAND_SUITE}/app/apple-touch-icon-180.png` },
-    ];
-    return base ? [{ source: "/media/logos/:path*", destination: `${base}/storage/v1/object/public/org-logos/:path*` }, ...icons] : icons;
+    // SEO-1 + RELEASE-1: /favicon.ico and /apple-touch-icon.png are plain files in public/ (byte-identical copies of the
+    // logo suite's favicon.ico / apple-touch-icon-180.png). NOT rewrites: on Cloudflare Workers (OpenNext) a rewrite to a
+    // public/ file is not served from the assets — both answered 404 after the cutover.
+    return base ? [{ source: "/media/logos/:path*", destination: `${base}/storage/v1/object/public/org-logos/:path*` }] : [];
   },
   // UX-2b: the former Premium hub is retired; plans live on /pricing ("Free during early access. Pro coming soon.")
   redirects: async () => [

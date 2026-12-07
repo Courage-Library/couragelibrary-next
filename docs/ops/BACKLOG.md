@@ -2,6 +2,27 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## CF-IMAGES-HEALTH (RELEASE-1 finding, 2026-12-07 — owner decision): the image pipeline is down on Cloudflare
+
+**Status:** found by the pipeline's own anonymous smoke against production (bd04198): `GET /api/health/image` →
+**503 `{ ok: false }`** (LOGO-P0). On Workers `loadSharp()` uses the Images binding (`lib/images/cf-sharp.ts`); that path
+fails, so **admin logo uploads, home-photo and brand-image uploads** most likely fail in production since the cutover
+(visitors are not affected: existing images are served from storage / assets). The probe swallows the error by design
+(public route), and a short tail showed nothing. Next: reproduce with `wrangler dev --remote` or a temporary log line on a
+preview version; check that the account has Cloudflare Images (transformations) enabled for the binding. **Release
+impact:** LOGO-P0 is one of the smoke checks of `cloudflare-deploy.yml` (preview + post-promotion) — while it is red,
+EVERY deploy stops before promotion. Owner: fix first, or ship with LOGO-P0 reported as a known gap.
+
+## CF-DEPLOY-SECRETS (RELEASE-1, 2026-12-07 — owner, before the first pipeline run)
+
+The environment `cf-deploy` has the Cloudflare token / account id and the Google / Turnstile public values, but NOT the
+three Supabase public build values (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
+`NEXT_PUBLIC_SUPABASE_ANON_KEY` — today only in `ci-public`). A job reads one environment, so add the same three values to
+`cf-deploy` (GitHub › Settings › Environments › cf-deploy › secrets). Without them the deploy fails at its second step
+("missing in environment cf-deploy: …") — before any build. Also: disconnect the Vercel project's Git integration (or
+pause the project) so pushes to main no longer build on Vercel (its deploy-smoke workflow is gone; Vercel would wait for
+a status that never comes).
+
 ## CF-404-REVALIDATE (owner, 2026-12-07 — not tonight): the background rebuild of `/404` fails on Cloudflare
 
 **Status:** logged. In the 30-minute production watch after the cutover (21:02–21:32 UTC, 2026-12-06), every ISR
@@ -13,6 +34,12 @@ responses were 404), but it wastes CPU and fills the error log. **Try:** the com
 Workers Paid is active** (the workers.dev address is production now and KV writes were at 50% of the Free daily limit).
 Test it as an **unpromoted version with a preview URL** (`wrangler versions upload`), confirm the `/404` rebuild returns
 200 in a tail, then promote in a normal release.
+**RELEASE-1 finding (2026-12-07): the flag is NOT a fix — it is already on.** The workerd binary (1.20261201) lists
+`handle_cross_request_promise_resolution` with default-on date 2024-10-14; `wrangler.jsonc` has compatibility_date
+2026-12-01, so the flag is active and the error text above is that flag's own behaviour. Adding it changes nothing (and
+`no_handle_…` would bring back the hang it prevents). Next: find which promise in the `/404` revalidation is created by
+the original request (OpenNext queue / DO handler, or our not-found page's data loader) — a code fix, not config.
+Still 6 × 500 on `/404` in the 15-minute watch after the EXPO-DAY deploy (05:15–05:30 UTC); no visitor impact.
 
 ## PROFILE-PUBLIC-SMOKE (owner, 2026-12-07): verify a public `/u/<username>` page
 
@@ -30,7 +57,17 @@ value in the source, so anyone with the code can forge a certificate. **Before c
 decide what happens to certificates already issued under the fallback (re-issue, or keep the fallback as a verify-only
 older key), and add a gate that fails when production runs on the fallback.
 
-## DISPATCH-160-RED (proposed fix, owner GO needed — not built, not pushed): the live dispatch after migration 160
+## DISPATCH-160-RED (built on release-1, 2026-12-07 — release pending; closes on a green live dispatch): the live dispatch after migration 160
+
+**Built (RELEASE-1, 2026-12-07):** verified live (read-only) first — all 5 functions `search_path=public, pg_temp`, no
+EXECUTE for anon / authenticated / PUBLIC; the 4 B-service ones service_role only; `fn_mock_tests_publish_guard` has no
+EXECUTE grant at all and is bound to `trg_mock_tests_publish_guard` on mock_tests. Allow-list entries + max 135 / 42 / 18
++ rule line; MOCK-SAFETY D-8 (+ 8 negative controls); ADMIN-QA-EXCLUDE AX-3 now "152 state + documented later raises";
+SECDEF-RATCHET 7/7 live (read-only). Outline pins: `scripts/live/_b3-outlines.cjs` (B3 copy MIGRATED_FROM_EXAM 147 / 512 +
+content hash pinned; other sources reported; whole table same before / after; self-test with the three negative
+controls) used by B1 D-0, B2 M-0, SINGLE-SOURCE S-0 / S-7 (B3 nodes only on production) and E1 E-0. Those four gates write
+inside rolled-back transactions, so they were NOT run locally (no DB writes before "release"); the shared query was run
+read-only on production: B3 147 / 512, hash pinned, EXAM_INTAKE 12 / 115.
 
 **Status:** logged 2026-12-07. Dispatch 47650304156 on f6531d4 (main, live) was red in two clusters; push run,
 deploy-smoke and post-promotion smoke were green. Both clusters are gate pins, not app or data faults.

@@ -7,7 +7,8 @@
  *   S1-2 metadata: no canonical / og:url unless the page names its own URL (the root layout names none); the title keeps
  *        the brand only while it fits 60; descriptions clamp to 160 at a word boundary; og:locale; icons = logo suite
  *   S1-3 icons + manifest: every icon file exists with its stated size; maskable icons; /favicon.ico and
- *        /apple-touch-icon.png are rewrites to existing files (200, no redirect); the Organization logo is square ≥ 112
+ *        /apple-touch-icon.png are plain files in public/, byte-identical to the logo suite's favicon.ico /
+ *        apple-touch-icon-180.png, and NOT rewrites (RELEASE-1: a rewrite to a public/ file 404s on Cloudflare Workers); the Organization logo is square ≥ 112
  *   S1-4 structured data: BreadcrumbList has `item` on every crumb but the last (unlinked middle crumbs dropped,
  *        positions 1..n); Organization keeps its documented keys with the suite logo; WebSite on "/" and "/hi" (no
  *        SearchAction); the FAQPage JSON-LD equals the visible FAQ items (same source, EN + HI)
@@ -113,7 +114,8 @@ function nextConfigWiring(cfg) {
   if (!cfg.includes('...PRIVATE_NOINDEX_SOURCES.map((source) => ({ source, headers: [{ key: "X-Robots-Tag", value: PRIVATE_NOINDEX_VALUE }] })),')) why.push('next.config: the noindex headers are not applied');
   if (!/PRIVATE_NOINDEX_VALUE = "noindex"/.test(read('lib/seo/private-routes.ts'))) why.push('the header value is not "noindex"');
   if (!cfg.includes('{ source: "/category/:slug", destination: "/exams/:slug", permanent: true },')) why.push('next.config: /category/<slug> is not a 308 to /exams/<slug>');
-  if (!cfg.includes('{ source: "/favicon.ico", destination: `${BRAND_SUITE}/favicon/favicon.ico` },') || !cfg.includes('{ source: "/apple-touch-icon.png", destination: `${BRAND_SUITE}/app/apple-touch-icon-180.png` },')) why.push('next.config: /favicon.ico + /apple-touch-icon.png not served from the logo suite');
+  // RELEASE-1: no rewrite / redirect for the root icons (a rewrite to a public/ file 404s on Cloudflare Workers)
+  if (/source: "\/(favicon\.ico|apple-touch-icon\.png)"/.test(cfg)) why.push('next.config: a rewrite / redirect for /favicon.ico or /apple-touch-icon.png (serve the plain public/ files)');
   return why;
 }
 
@@ -145,6 +147,19 @@ function checkMetadata(M, layoutSrc) {
 }
 
 // ---------------------------------------------------------------- S1-3 icons
+/** RELEASE-1: the root icons are plain public/ files, byte-identical to the logo suite (pure over a file reader) */
+const ROOT_ICONS = [['/favicon.ico', '/brand/courage-library-logo-suite/favicon/favicon.ico'], ['/apple-touch-icon.png', '/brand/courage-library-logo-suite/app/apple-touch-icon-180.png']];
+function rootIcons(pub, readBytes = (f) => (fs.existsSync(f) ? fs.readFileSync(f) : null)) {
+  const why = [];
+  for (const [root, suite] of ROOT_ICONS) {
+    const a = readBytes(pub(root));
+    const b = readBytes(pub(suite));
+    if (!a) why.push(`public${root} missing`);
+    else if (!b) why.push(`public${suite} missing`);
+    else if (!a.equals(b)) why.push(`public${root} differs from public${suite}`);
+  }
+  return why;
+}
 async function checkIcons(I, manifestSrc) {
   const sharp = require('sharp');
   const why = [];
@@ -161,7 +176,7 @@ async function checkIcons(I, manifestSrc) {
   if (!logo || logo.width !== logo.height || logo.width < 112) why.push('Organization logo not square ≥ 112');
   if (!I.MANIFEST_ICONS.some((i) => i.purpose === 'maskable' && i.sizes === '512x512') || !I.MANIFEST_ICONS.some((i) => i.purpose === 'any' && i.sizes === '512x512')) why.push('manifest needs any + maskable 512');
   if (!/icons: MANIFEST_ICONS\.map\(\(i\) => \(\{ \.\.\.i \}\)\),/.test(manifestSrc) || !/theme_color: BRAND_THEME_COLOR/.test(manifestSrc)) why.push('manifest not wired to MANIFEST_ICONS / brand colour');
-  if (!fs.existsSync(pub('/brand/courage-library-logo-suite/favicon/favicon.ico')) || !fs.existsSync(pub('/brand/courage-library-logo-suite/app/apple-touch-icon-180.png'))) why.push('root icon rewrite targets missing');
+  why.push(...rootIcons(pub));
   return why;
 }
 
@@ -303,7 +318,9 @@ function checkSitemapStatic(sm, cfg, privateSources) {
       ['an unclassified new private route', () => classify(PR.PRIVATE_NOINDEX_SOURCES, new Set([...PUBLIC_ROUTES].filter((r) => r !== '/pricing'))).why.concat(classify(PR.PRIVATE_NOINDEX_SOURCES.filter((s) => s !== '/wallet/:path*')).why)],
       ['noindex headers not applied', () => nextConfigWiring(mut(CFG, '...PRIVATE_NOINDEX_SOURCES.map((source) => ({ source, headers: [{ key: "X-Robots-Tag", value: PRIVATE_NOINDEX_VALUE }] })),', ''))],
       ['/category served as a duplicate again', () => nextConfigWiring(mut(CFG, '{ source: "/category/:slug", destination: "/exams/:slug", permanent: true },', ''))],
-      ['favicon back to a redirect', () => nextConfigWiring(mut(CFG, '{ source: "/favicon.ico", destination: `${BRAND_SUITE}/favicon/favicon.ico` },', '{ source: "/favicon.ico", destination: "/brand/icon/32" },'))],
+      ['favicon back to a rewrite (404 on Workers)', () => nextConfigWiring(mut(CFG, '    return base ? [{ source: "/media/logos/:path*"', '    const icons = [{ source: "/favicon.ico", destination: `${BRAND_SUITE}/favicon/favicon.ico` }];\n    return base ? [{ source: "/media/logos/:path*"'))],
+      ['the root favicon missing', () => rootIcons((u) => path.join(ROOT, 'public', u), (f) => (f === path.join(ROOT, 'public', '/favicon.ico') ? null : fs.readFileSync(f)))],
+      ['the root apple-touch-icon differs from the suite', () => rootIcons((u) => path.join(ROOT, 'public', u), (f) => (f === path.join(ROOT, 'public', '/apple-touch-icon.png') ? Buffer.from('x') : fs.readFileSync(f)))],
       // S1-2
       ['canonical defaults to the home page again', () => checkMetadata(loadTs('lib/seo/metadata.ts', mut(META_SRC, 'const url = canonicalUrl ? `${siteConfig.url}${canonicalUrl}` : null;', 'const url = canonicalUrl ? `${siteConfig.url}${canonicalUrl}` : siteConfig.url;'), STUBS), LAYOUT)],
       ['brand suffix always added', () => checkMetadata(loadTs('lib/seo/metadata.ts', mut(META_SRC, 'return withBrand.length <= SEO_TITLE_MAX ? withBrand : title;', 'return withBrand;'), STUBS), LAYOUT)],
