@@ -29,6 +29,8 @@
  *   G-13 RELEASE-1 staging (owner, 2026-12-07; no preview URL for a Worker with a Durable Object): the new version is
  *       staged at 0% next to the serving one; wait / smoke / image check reach it on couragelibrary.in through
  *       `Cloudflare-Workers-Version-Overrides` (fail closed: malformed id, override without --expect-sha); never to Supabase
+ *   G-14 RELEASE-1 (owner, 2026-12-07): a failed upload prints the last ≤ 40 lines of wrangler output through
+ *       scripts/ci/wrangler-tail.cjs (secrets + SAFE-NET mask() + Cloudflare masking), in the failure branch only
  *   G-12 CF-IMAGES-HEALTH (owner, 2026-12-07): /api/health/image is out of the promote-blocking smokes
  *       (--image-health-advisory, cloudflare-deploy only) and checked on preview + production by
  *       scripts/smoke/image-health.cjs: WARN + ::warning::, always exit 0, URL never printed; endpoint unchanged
@@ -379,6 +381,70 @@ function checkVersionOverride(smoke, wait) {
   return 'override header on every site request (smoke + wait), never to Supabase · malformed id / no --expect-sha refused';
 }
 
+/**
+ * G-14 RELEASE-1 (owner, 2026-12-07): a failed upload prints the last ≤ 40 lines of wrangler's output through
+ * scripts/ci/wrangler-tail.cjs (log-scan secrets + SAFE-NET mask() + Cloudflare masking) — ONLY in the step's failure
+ * branch. Run against a planted fake API token, account id, workers.dev host and URL: none may survive, the error text
+ * must. `src` is the wrangler-tail source (loaded in-process under its real path, so mutations can be tested).
+ */
+function loadTail(src) {
+  const Module = require('module');
+  const filename = path.join(ROOT, 'scripts/ci/wrangler-tail.cjs');
+  const m = new Module(filename, module);
+  m.filename = filename;
+  m.paths = Module._nodeModulePaths(path.dirname(filename));
+  m._compile(src, filename);
+  return m.exports;
+}
+function checkWranglerTail(cf, src) {
+  const code = cf.replace(/^\s*#[^\n]*$/gm, '');
+  const uses = code.split('\n').filter((l) => /wrangler-tail\.cjs/.test(l));
+  assert(uses.length === 1 && /> "\$RUNNER_TEMP\/upload\.log" 2>&1 \|\| \{ echo "FAIL  version upload"; node scripts\/ci\/wrangler-tail\.cjs "\$RUNNER_TEMP\/upload\.log" 40; exit 1; \}$/.test(uses[0]), `the masked wrangler tail is not exactly in the upload failure branch (${uses.length} use(s))`);
+  assert(!/(?:^|[\s;{|&(])(cat|tail|head|less|more)\s[^\n]*\$RUNNER_TEMP\/(upload|stage|promote|rollback|status|cache)\.(log|json|err)/m.test(code), 'a raw wrangler output file is printed');
+  const T = loadTail(src);
+  assert(T.MAX_LINES === 40, `MAX_LINES is ${T.MAX_LINES} (40)`);
+  const env = { CLOUDFLARE_ACCOUNT_ID: 'fedcba9876543210fedcba9876543210', CLOUDFLARE_API_TOKEN: 'PLANTEDfakeTOKEN_0123456789abcdefghijKLMN' };
+  const log = [
+    ...Array.from({ length: 60 }, (_, i) => `noise ${i}`),
+    `X [ERROR] A request to the Cloudflare API (/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/workers/scripts/courage-library/versions) failed.`,
+    '  Authentication error [code: 10000]',
+    `  Authorization: Bearer ${env.CLOUDFLARE_API_TOKEN}`,
+    '  https://planted-sub.workers.dev/check and planted-sub.workers.dev',
+    '  account 0a1b2c3d4e5f60718293a4b5c6d7e8f9 token QQQQrrrrSSSSttttUUUUvvvv9876',
+  ].join('\n');
+  const out = T.tail(log, env, 40);
+  const text = out.join('\n');
+  assert(out.length === 40, `${out.length} lines (≤ 40)`);
+  const leaks = [env.CLOUDFLARE_ACCOUNT_ID, env.CLOUDFLARE_API_TOKEN, 'planted-sub', 'workers.dev', '0a1b2c3d4e5f60718293a4b5c6d7e8f9', 'QQQQrrrrSSSSttttUUUUvvvv9876', 'https://'].filter((v) => text.includes(v));
+  assert(leaks.length === 0, `planted values not masked: ${leaks.length} (${leaks.map((v) => v.slice(0, 4) + '…').join(', ')})`);
+  assert(/Authentication error \[code: 10000\]/.test(text) && /A request to the Cloudflare API/.test(text), 'the error text itself was lost');
+  // each layer does its own job (not only "something masked it"): the known account id → [secret]; an unknown 32-hex
+  // id → [id]; an unknown token → [token]; a URL → [url]; a workers.dev host → [host]
+  assert(text.includes('/accounts/[secret]/'), 'the account id (CLOUDFLARE_ACCOUNT_ID) is not masked as a secret');
+  assert(text.includes('account [id] token [token]'), 'an unknown 32-hex id / token-like string is not masked by its own rule');
+  assert(text.includes('[url] and [host]'), 'a URL / a workers.dev host is not masked by its own rule');
+  // SAFE-NET: a JWT and a Supabase host are masked by mask()
+  const sn = T.tail('jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJlLXZhbHVl host abcdefghijkl.supabase.co', {}, 40).join('\n');
+  assert(!/eyJhbGci|supabase\.co/.test(sn) && sn.includes('[jwt]'), 'SAFE-NET mask() is not applied');
+  // the real script, end to end: exit 0, masked
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dg-wt-'));
+  try {
+    const f = path.join(tmp, 'upload.log');
+    fs.writeFileSync(f, log);
+    const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts/ci/wrangler-tail.cjs'), f, '40'], { encoding: 'utf8', timeout: 20000, env: { PATH: process.env.PATH, ...env } });
+    assert(r.status === 0 && !r.stdout.includes(env.CLOUDFLARE_API_TOKEN) && !r.stdout.includes(env.CLOUDFLARE_ACCOUNT_ID) && /Authentication error/.test(r.stdout), `wrangler-tail run: exit ${r.status}, masked ${!r.stdout.includes(env.CLOUDFLARE_API_TOKEN)}`);
+    {
+      // the CLI path of `src` (also a mutated one) must end with exit 0
+      assert(/\n {2}for \(const l of tail\(text, process\.env, n\)\) console\.log\(`  \| \$\{l\}`\);\n {2}process\.exit\(0\);/.test(src), 'the tail does not exit 0');
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  return 'only in the upload failure branch · ≤ 40 lines · planted token / account id / workers.dev host / URL masked · error text kept · SAFE-NET applied · exit 0';
+}
+const WT_REAL = read('scripts/ci/wrangler-tail.cjs');
+const WT = WT_REAL;
+
 test('G-1 every push to main runs ci-gates (no paths filter)', () => checkTrigger(SRC.wf));
 test('G-2 docs-only fast path: scope job; offline + server-checks always report', () => checkScope(SRC.wf));
 test('G-3 cloudflare-deploy.yml: push to main, cf-deploy, least privilege, validate → CI → build → upload → stage 0% → smoke (override) → promote → smoke', () => checkPipeline(SRC.cf, SRC.wf));
@@ -391,6 +457,7 @@ test('G-10 rollback to the remembered version after any failure once the version
 test('G-11 wrangler.jsonc: limits.cpu_ms ≥ 30000 (Workers Paid; EXPO HOTFIX)', () => checkCpuLimit(SRC.wr));
 const OV = { smoke: read('scripts/smoke/anonymous-smoke.cjs'), wait: read('scripts/smoke/wait-for-deploy.cjs') };
 test('G-13 version override: smoke + wait reach the 0% version through the header; fail closed', () => checkVersionOverride(OV.smoke, OV.wait));
+test('G-14 a failed upload prints ≤ 40 lines of wrangler output, masked (failure branch only)', () => checkWranglerTail(SRC.cf, WT));
 const IH = { smoke: read('scripts/smoke/anonymous-smoke.cjs'), script: read('scripts/smoke/image-health.cjs'), route: read('app/api/health/image/route.ts') };
 const ih = (o = {}) => () => checkImageHealth(o.cf ?? SRC.cf, o.flows ?? allWorkflows(), o.smoke ?? IH.smoke, o.script ?? IH.script, o.route ?? IH.route);
 test('G-12 CF-IMAGES-HEALTH: image health non-blocking on every deploy; LOGO-P0 still blocking elsewhere; endpoint unchanged', ih());
@@ -445,7 +512,17 @@ test('G-8 negative controls: each broken variant is caught', () => {
     ['Turnstile site key not passed at runtime', () => checkRuntimeValues(mut(C, ' --var "NEXT_PUBLIC_TURNSTILE_SITE_KEY:$NEXT_PUBLIC_TURNSTILE_SITE_KEY"', ''), F)],
     ['Google client id not passed at runtime', () => checkRuntimeValues(mut(C, '--var "NEXT_PUBLIC_GOOGLE_CLIENT_ID:$NEXT_PUBLIC_GOOGLE_CLIENT_ID" ', ''), F)],
     ['VERCEL_ENV production not set', () => checkRuntimeValues(mut(C, ' --var "VERCEL_ENV:production"', ''), F)],
-    ['upload output printed to the log', () => checkRuntimeValues(mut(C, '            > "$RUNNER_TEMP/upload.log" 2>&1 || { echo "FAIL  version upload"; exit 1; }', '            || { echo "FAIL  version upload"; exit 1; }'), F)],
+    ['upload output printed to the log', () => checkRuntimeValues(mut(C, '            > "$RUNNER_TEMP/upload.log" 2>&1 || { echo "FAIL  version upload"; node scripts/ci/wrangler-tail.cjs "$RUNNER_TEMP/upload.log" 40; exit 1; }', '            || { echo "FAIL  version upload"; exit 1; }'), F)],
+    // G-14 (owner 2026-12-07): the masked wrangler tail, on failure only
+    ['wrangler tail printed on success too', () => checkWranglerTail(mut(C, '          id=$(grep -oE', '          node scripts/ci/wrangler-tail.cjs "$RUNNER_TEMP/upload.log" 40\n          id=$(grep -oE'), WT)],
+    ['the raw upload log printed on failure', () => checkWranglerTail(mut(C, 'node scripts/ci/wrangler-tail.cjs "$RUNNER_TEMP/upload.log" 40; exit 1;', 'tail -40 "$RUNNER_TEMP/upload.log"; exit 1;'), WT)],
+    ['no wrangler output on an upload failure', () => checkWranglerTail(mut(C, ' node scripts/ci/wrangler-tail.cjs "$RUNNER_TEMP/upload.log" 40;', ''), WT)],
+    ['more than 40 lines', () => checkWranglerTail(mut(C, '"$RUNNER_TEMP/upload.log" 40;', '"$RUNNER_TEMP/upload.log" 400;'), mut(WT, 'const MAX_LINES = 40;', 'const MAX_LINES = 400;'))],
+    ['the account id not masked', () => checkWranglerTail(C, mut(mut(WT, "'CLOUDFLARE_ACCOUNT_ID', ", ''), "s = s.replace(/\\b[0-9a-f]{32}\\b/gi, '[id]');", ''))],
+    ['the API token not masked', () => checkWranglerTail(C, mut(mut(WT, "'CLOUDFLARE_API_TOKEN', ", ''), "s = s.replace(/[A-Za-z0-9_-]{24,}/g, '[token]');", ''))],
+    ['workers.dev host / URLs not masked', () => checkWranglerTail(C, mut(mut(WT, "s = s.replace(/\\bhttps?:\\/\\/\\S+/gi, '[url]');", ''), 'workers\\.dev|', ''))],
+    ['SAFE-NET mask() not applied', () => checkWranglerTail(C, mut(WT, '  s = mask(s);\n', ''))],
+    ['the tail exits non-zero (would hide the FAIL line order / exit code)', () => checkWranglerTail(C, mut(WT, "  for (const l of tail(text, process.env, n)) console.log(`  | ${l}`);\n  process.exit(0);", "  for (const l of tail(text, process.env, n)) console.log(`  | ${l}`);\n  process.exit(3);"))],
     ['upload version id not validated', () => checkRuntimeValues(mut(C, "          printf '%s' \"$id\" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo \"FAIL  no version id in the upload output\"; exit 1; }\n", ''), F)],
     ['a preview URL back', () => checkRuntimeValues(mut(C, '          echo "id=$id" >> "$GITHUB_OUTPUT"\n', '          echo "id=$id" >> "$GITHUB_OUTPUT"; echo "url=https://x-courage-library.y.workers.dev" >> "$GITHUB_OUTPUT"\n'), F)],
     ['stage output printed', () => checkRuntimeValues(mut(C, ' > "$RUNNER_TEMP/stage.log" 2>&1', ''), F)],
