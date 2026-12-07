@@ -10,7 +10,7 @@
  *   assertion (0 chunks / 0 tokens scanned = FAIL); --self-test proves offline that a planted ref is caught.
  *   PAY-1 B2b part 2: public question / mock pages render for anon through server-side reads; the CA article payload
  *   carries no question text; their canonicals stay self-canonical; anon cannot call fn_reserved_question_ids.
- * Usage: node scripts/smoke/anonymous-smoke.cjs <baseUrl> [--expect-redirects] [--expect-sha <sha>] [--image-health-advisory] | --self-test
+ * Usage: node scripts/smoke/anonymous-smoke.cjs <baseUrl> [--expect-redirects] [--expect-sha <sha>] [--version-override <version-id>] [--image-health-advisory] | --self-test
  */
 const path = require('path');
 const crypto = require('crypto');
@@ -44,7 +44,26 @@ if (EXPECT_SHA !== null && !/^[0-9a-f]{7}$/.test(EXPECT_SHA)) {
   console.log('FAIL  EXPECT-SHA --expect-sha needs a commit sha');
   process.exit(1);
 }
-const BYPASS_HEADERS = BYPASS ? { ['x-vercel-protection-bypass']: BYPASS_SECRET } : {};
+// RELEASE-1 (owner, 2026-12-07): --version-override <version-id> = smoke a Cloudflare Worker version that is deployed at
+// 0% next to the serving one (Cloudflare gives no preview URL to a Worker with a Durable Object). Every request to BASE
+// carries `Cloudflare-Workers-Version-Overrides: courage-library="<id>"` (never sent to Supabase). FAILS CLOSED: a bad
+// id, or no --expect-sha (the sha check is what proves the override reached that version), ends the smoke at once.
+const VERSION_OVERRIDE = (() => {
+  const i = process.argv.indexOf('--version-override');
+  return i > 0 ? String(process.argv[i + 1] || '') : null;
+})();
+if (VERSION_OVERRIDE !== null && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(VERSION_OVERRIDE)) {
+  console.log('FAIL  VERSION-OVERRIDE --version-override needs a Worker version id (uuid)');
+  process.exit(1);
+}
+if (VERSION_OVERRIDE !== null && EXPECT_SHA === null) {
+  console.log('FAIL  VERSION-OVERRIDE --version-override needs --expect-sha (proof that the override reached the version)');
+  process.exit(1);
+}
+const BYPASS_HEADERS = {
+  ...(BYPASS ? { ['x-vercel-protection-bypass']: BYPASS_SECRET } : {}),
+  ...(VERSION_OVERRIDE ? { 'Cloudflare-Workers-Version-Overrides': `courage-library="${VERSION_OVERRIDE}"` } : {}),
+};
 const env = readEnv();
 const refHash = crypto.createHash('sha256').update(assertProjectRef(refFromPublicUrl(env))).digest('hex');
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');

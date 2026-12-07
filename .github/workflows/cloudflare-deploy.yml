@@ -1,15 +1,19 @@
 # CF-MIGRATE-1 + RELEASE-1 — THE production deploy (Cloudflare Workers), on every push to main (DEPLOY-GATE-1 order):
 #   the commit is on main → CI of exactly that commit green (scope / offline / server-checks) → build → fill the cache →
-#   upload a NEW worker VERSION (not serving traffic; its own preview URL) → anonymous smoke of that preview URL incl.
-#   /api/health == sha → remember the version now serving → promote the new version to 100% → wait until
-#   couragelibrary.in serves the sha → anonymous post-promotion smoke. A failure AFTER the promotion rolls production back
-#   to the remembered version (wrangler rollback); a failure before it leaves production untouched.
+#   upload a NEW worker VERSION (not serving) → remember the version now serving → STAGE the new version at 0% next to it
+#   (no visitor traffic) → wait until it answers on couragelibrary.in through the `Cloudflare-Workers-Version-Overrides`
+#   header → anonymous smoke of it through that header incl. /api/health == sha → promote it to 100% → wait until
+#   couragelibrary.in serves the sha → anonymous post-promotion smoke. Any failure once the version is staged rolls
+#   production back to the remembered version at 100% (wrangler rollback); a failure before it leaves production untouched.
+#   Why staging, not a preview URL (owner, 2026-12-07): Cloudflare does not generate version (preview) URLs for a Worker
+#   that implements a Durable Object (ours: DOQueueHandler, the OpenNext revalidation queue); version overrides reach a
+#   version "even those set to serve 0% of traffic" (developers.cloudflare.com/workers/versions-and-deployments/version-overrides/).
 # CF-IMAGES-HEALTH (owner decision 2026-12-07): /api/health/image is NOT in the blocking smokes (--image-health-advisory);
-#   scripts/smoke/image-health.cjs checks it on the preview and on production after every deploy and prints a WARN +
-#   ::warning:: annotation when image processing is down — never blocks, never rolls back. The endpoint is unchanged.
+#   scripts/smoke/image-health.cjs checks it on the staged version and on production after every deploy and prints a
+#   WARN + ::warning:: annotation when image processing is down — never blocks, never rolls back. Endpoint unchanged.
 # Manual dispatch (a sha on main) = redeploy that commit through the same gates. The Vercel deploy-smoke / post-promotion
 # workflows are retired (RELEASE-1). The repository is PUBLIC: every gate through run-quiet (summary lines only),
-# log-scanned, no artifacts; the preview URL is masked and logged as host only; wrangler output goes to files only.
+# log-scanned, no artifacts; wrangler output goes to files only.
 # Secrets (environment cf-deploy, main only): CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID (permissions in
 # docs/ops/CF_MIGRATE_1.md) and the five public build values. NEXT_PUBLIC_GOOGLE_CLIENT_ID / NEXT_PUBLIC_TURNSTILE_SITE_KEY
 # are read at RUNTIME (lib/auth/captcha.ts, lib/auth/google-flag.ts), so the upload passes them as worker vars too.
@@ -108,19 +112,9 @@ jobs:
             --var "NEXT_PUBLIC_GOOGLE_CLIENT_ID:$NEXT_PUBLIC_GOOGLE_CLIENT_ID" --var "NEXT_PUBLIC_TURNSTILE_SITE_KEY:$NEXT_PUBLIC_TURNSTILE_SITE_KEY" \
             > "$RUNNER_TEMP/upload.log" 2>&1 || { echo "FAIL  version upload"; exit 1; }
           id=$(grep -oE 'Worker Version ID: [0-9a-f-]{36}' "$RUNNER_TEMP/upload.log" | awk '{print $4}')
-          url=$(grep -oE 'https://[a-z0-9-]+-courage-library\.[a-z0-9-]+\.workers\.dev' "$RUNNER_TEMP/upload.log" | head -1)
-          [ -n "$id" ] && [ -n "$url" ] || { echo "FAIL  no version id / preview URL in the upload output"; exit 1; }
-          echo "::add-mask::$url"
-          echo "id=$id" >> "$GITHUB_OUTPUT"; echo "url=$url" >> "$GITHUB_OUTPUT"
-          echo "version ${id::8} uploaded — preview host $(printf '%s' "$url" | sed -E 's#https://##; s#\..*##')"
-      - name: Anonymous smoke of the new version, before promotion (summary only)
-        env:
-          DEPLOY_URL: ${{ steps.upload.outputs.url }}
-        run: node scripts/ci/run-quiet.cjs --id CF-DEPLOY-SMOKE --timeout 600 -- node scripts/smoke/anonymous-smoke.cjs "$DEPLOY_URL" --expect-sha "$PAYLOAD_SHA" --image-health-advisory
-      - name: Image health of the new version (CF-IMAGES-HEALTH — a warning, never blocks)
-        env:
-          DEPLOY_URL: ${{ steps.upload.outputs.url }}
-        run: node scripts/smoke/image-health.cjs "$DEPLOY_URL" preview
+          printf '%s' "$id" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo "FAIL  no version id in the upload output"; exit 1; }
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "version ${id::8} uploaded (not serving)"
       - name: Remember the version serving production now (the rollback target)
         id: previous
         env:
@@ -132,6 +126,26 @@ jobs:
           printf '%s' "$prev" | grep -Eq '^[0-9a-f-]{36}$' || { echo "FAIL  no single version at 100% (a split deployment) — not promoting"; exit 1; }
           echo "id=$prev" >> "$GITHUB_OUTPUT"
           echo "rollback target ${prev::8}"
+      - name: Stage the new version at 0% next to the serving one (no visitor traffic)
+        id: stage
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VERSION_ID: ${{ steps.upload.outputs.id }}
+          PREV_ID: ${{ steps.previous.outputs.id }}
+        run: npx wrangler versions deploy "$PREV_ID@100%" "$VERSION_ID@0%" --yes --message "stage ${PAYLOAD_SHA::7} at 0%" > "$RUNNER_TEMP/stage.log" 2>&1 || { echo "FAIL  staging at 0%"; exit 1; }
+      - name: Wait until the staged version answers through the version override
+        env:
+          VERSION_ID: ${{ steps.upload.outputs.id }}
+        run: node scripts/ci/run-quiet.cjs --id STAGED-WAIT --timeout 660 -- node scripts/smoke/wait-for-deploy.cjs "$PROD_BASE_URL" "${PAYLOAD_SHA::7}" 600 --version-override "$VERSION_ID"
+      - name: Anonymous smoke of the staged version, before promotion (summary only)
+        env:
+          VERSION_ID: ${{ steps.upload.outputs.id }}
+        run: node scripts/ci/run-quiet.cjs --id CF-DEPLOY-SMOKE --timeout 600 -- node scripts/smoke/anonymous-smoke.cjs "$PROD_BASE_URL" --expect-sha "$PAYLOAD_SHA" --version-override "$VERSION_ID" --image-health-advisory
+      - name: Image health of the staged version (CF-IMAGES-HEALTH — a warning, never blocks)
+        env:
+          VERSION_ID: ${{ steps.upload.outputs.id }}
+        run: node scripts/smoke/image-health.cjs "$PROD_BASE_URL" staged "$VERSION_ID"
       - name: Promote the version to 100%
         id: promote
         env:
@@ -145,15 +159,15 @@ jobs:
         run: node scripts/ci/run-quiet.cjs --id POST-PROMOTION-SMOKE -- node scripts/smoke/anonymous-smoke.cjs "$PROD_BASE_URL" --expect-sha "$PAYLOAD_SHA" --image-health-advisory
       - name: Image health of couragelibrary.in (CF-IMAGES-HEALTH — a warning, never blocks or rolls back)
         run: node scripts/smoke/image-health.cjs "$PROD_BASE_URL" production
-      - name: Roll production back to the remembered version (only after a failed post-promotion step)
-        if: failure() && steps.promote.outcome == 'success'
+      - name: Roll production back to the remembered version (only after a failure once the version was staged)
+        if: failure() && steps.stage.outcome == 'success'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PREV_ID: ${{ steps.previous.outputs.id }}
         run: |
-          npx wrangler rollback "$PREV_ID" --yes --message "auto-rollback: ${PAYLOAD_SHA::7} failed after promotion" > "$RUNNER_TEMP/rollback.log" 2>&1 || { echo "FAIL  ROLLBACK to ${PREV_ID::8} — roll back by hand (wrangler rollback / dashboard)"; exit 1; }
-          echo "ROLLED BACK to ${PREV_ID::8} — ${PAYLOAD_SHA::7} is NOT live"
+          npx wrangler rollback "$PREV_ID" --yes --message "auto-rollback: ${PAYLOAD_SHA::7} failed after staging" > "$RUNNER_TEMP/rollback.log" 2>&1 || { echo "FAIL  ROLLBACK to ${PREV_ID::8} — roll back by hand (wrangler rollback / dashboard)"; exit 1; }
+          echo "ROLLED BACK to ${PREV_ID::8} (100%) — ${PAYLOAD_SHA::7} is NOT live"
           exit 1
       - name: Log scan of the captured outputs
         if: always()

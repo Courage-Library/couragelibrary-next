@@ -207,7 +207,7 @@ Cloudflare › My Profile › API Tokens › Create custom token, **Account reso
 
 No zone permission: custom domains are attached once at cutover, by hand. GitHub secrets: `CLOUDFLARE_API_TOKEN`,
 `CLOUDFLARE_ACCOUNT_ID` (environment `cf-deploy`, branch main only). Workflow: `.github/workflows/cloudflare-deploy.yml`
-(RELEASE-1, 2026-12-07: switched on — every push to main; preview smoke → promote → post-promotion smoke →
+(RELEASE-1, 2026-12-07: switched on — every push to main; 0 % staged smoke (version override) → promote → post-promotion smoke →
 automatic rollback on a post-promotion failure; Vercel deploy-smoke / post-promotion retired; see RELEASE_RUNBOOK). **Pipeline switch note:** `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and
 `NEXT_PUBLIC_GOOGLE_CLIENT_ID` are read at runtime (`lib/auth/captcha.ts`, `lib/auth/google-flag.ts`), so the deploy
 step must pass them as `--var NAME:value` at deploy time, not only as build env.

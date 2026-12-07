@@ -49,6 +49,20 @@ three Supabase public build values (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUP
 pause the project) so pushes to main no longer build on Vercel (its deploy-smoke workflow is gone; Vercel would wait for
 a status that never comes).
 
+## CF-DO-QUEUE (RELEASE-1, 2026-12-07 — owner: Option 2, later): remove the Durable Object revalidation queue
+
+**Why:** Cloudflare does not generate version (preview) URLs for a Worker that implements a Durable Object ("Version
+URLs are not generated for Workers that implement a Durable Object" — developers.cloudflare.com/workers/versions-and-
+deployments/version-urls/). Ours is `DOQueueHandler` (`open-next.config.ts` `queue: doQueue`; `wrangler.jsonc`
+`durable_objects` + migration v1). RELEASE-1 therefore stages each new version at 0 % and smokes it through the
+`Cloudflare-Workers-Version-Overrides` header (cloudflare-deploy.yml, DEPLOY-GATE-1 G-3 / G-13). **Linked to
+CF-404-REVALIDATE** (the background rebuild of `/404` fails on Cloudflare — the queue is what runs those rebuilds).
+**The task:** decide with the owner whether to switch OpenNext's queue away from `doQueue` (e.g. the memory queue or a
+Queues-based one) and delete the class with a `deleted_classes` migration; test revalidation (ISR, tags, `/404`)
+on a non-production worker first. If done, preview URLs work again — keep the 0 % staging anyway unless the owner
+decides otherwise. **Done when** the owner has decided, and (if removed) revalidation is verified and CF-404-REVALIDATE
+is re-checked.
+
 ## CF-404-REVALIDATE (owner, 2026-12-07 — not tonight): the background rebuild of `/404` fails on Cloudflare
 
 **Status:** logged. In the 30-minute production watch after the cutover (21:02–21:32 UTC, 2026-12-06), every ISR

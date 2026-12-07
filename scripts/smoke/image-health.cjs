@@ -6,10 +6,15 @@
  * ALWAYS exits 0: a down image pipeline must not block promotion or trigger a rollback (logo / photo / brand uploads
  * then show "Image processing unavailable" — lib/images/unavailable.ts — and nothing is saved). The base URL is never
  * printed (it may be a preview URL). Open work: docs/ops/BACKLOG.md CF-IMAGES-HEALTH.
- * Usage: node scripts/smoke/image-health.cjs <baseUrl> [label]
+ * RELEASE-1: [versionId] = check a Worker version deployed at 0% through the real domain (the
+ * `Cloudflare-Workers-Version-Overrides: courage-library="<id>"` header; a malformed id is not sent → WARN, still exit 0).
+ * Usage: node scripts/smoke/image-health.cjs <baseUrl> [label] [versionId]
  */
 const BASE = String(process.argv[2] || '').replace(/\/$/, '');
 const LABEL = String(process.argv[3] || 'deploy').replace(/[^a-z0-9 -]/gi, '').slice(0, 40) || 'deploy';
+const VERSION = String(process.argv[4] || '');
+const VERSION_OK = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(VERSION);
+const HEADERS = VERSION_OK ? { 'Cloudflare-Workers-Version-Overrides': `courage-library="${VERSION}"` } : {};
 
 function verdict(status, body) {
   const ok = status === 200 && body && body.ok === true && Object.keys(body).join() === 'ok';
@@ -22,11 +27,16 @@ async function main() {
     console.log('::warning title=CF-IMAGES-HEALTH::image health not checked (no base URL)');
     return;
   }
+  if (VERSION && !VERSION_OK) {
+    console.log(`WARN  CF-IMAGES-HEALTH (${LABEL}) the version id is malformed — image health not checked (not blocking)`);
+    console.log(`::warning title=CF-IMAGES-HEALTH (${LABEL})::image health not checked (malformed version id)`);
+    return;
+  }
   let status = 0;
   let body = null;
   for (let i = 1; i <= 3 && status !== 200; i++) {
     try {
-      const r = await fetch(BASE + '/api/health/image', { redirect: 'manual', signal: AbortSignal.timeout(20000) });
+      const r = await fetch(BASE + '/api/health/image', { redirect: 'manual', headers: HEADERS, signal: AbortSignal.timeout(20000) });
       status = r.status;
       body = await r.json().catch(() => null);
     } catch {

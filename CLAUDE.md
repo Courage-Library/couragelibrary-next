@@ -17,7 +17,7 @@ live in the runbooks: `docs/ops/RELEASE_RUNBOOK.md` (push, CI, deploy) and `docs
   line, or a second timeout of the same gate, means stop and report.
 - **SPEED-RULES-1: live dispatch only when it matters.** A full `live: true` dispatch runs only when a release touches
   the database or migrations, auth, payments, security or RLS. A UI-, text- or CSS-only release needs the offline list,
-  a green push run and a green `cloudflare-deploy` run (its preview smoke before promotion and its post-promotion
+  a green push run and a green `cloudflare-deploy` run (its staged (0 %) smoke before promotion and its post-promotion
   smoke), with no dispatch.
 - **SPEED-RULES-1: flaky gates.** A non-security gate that fails intermittently (it passes locally or on a rerun) does
   not block a release. Record it in `docs/ops/BACKLOG.md` with the run ids and fix it separately. Security,

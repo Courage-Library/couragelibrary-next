@@ -26,6 +26,9 @@
  *       token, or wrangler deploy / versions upload / versions deploy / rollback; nothing posts a commit status / check run
  *   G-10 rollback: the serving version is remembered BEFORE the promotion; the rollback step runs only after a failure
  *       once the promotion succeeded, targets exactly that version and keeps the job red
+ *   G-13 RELEASE-1 staging (owner, 2026-12-07; no preview URL for a Worker with a Durable Object): the new version is
+ *       staged at 0% next to the serving one; wait / smoke / image check reach it on couragelibrary.in through
+ *       `Cloudflare-Workers-Version-Overrides` (fail closed: malformed id, override without --expect-sha); never to Supabase
  *   G-12 CF-IMAGES-HEALTH (owner, 2026-12-07): /api/health/image is out of the promote-blocking smokes
  *       (--image-health-advisory, cloudflare-deploy only) and checked on preview + production by
  *       scripts/smoke/image-health.cjs: WARN + ::warning::, always exit 0, URL never printed; endpoint unchanged
@@ -136,17 +139,19 @@ function checkPipeline(cf, wf) {
     build: idx(steps, /npx opennextjs-cloudflare build/),
     cache: idx(steps, /npx opennextjs-cloudflare populateCache remote/),
     upload: idx(steps, /id: upload\n[\s\S]*npx wrangler versions upload /),
-    smoke: idx(steps, /--id CF-DEPLOY-SMOKE [^\n]*anonymous-smoke\.cjs "\$DEPLOY_URL" --expect-sha "\$PAYLOAD_SHA" --image-health-advisory$/m),
-    imgPreview: idx(steps, /\n {8}run: node scripts\/smoke\/image-health\.cjs "\$DEPLOY_URL" preview$/m),
     prev: idx(steps, /id: previous\n[\s\S]*npx wrangler deployments status --json/),
+    stage: idx(steps, /id: stage\n[\s\S]*\n {8}run: npx wrangler versions deploy "\$PREV_ID@100%" "\$VERSION_ID@0%" --yes /),
+    stagedWait: idx(steps, /--id STAGED-WAIT [^\n]*wait-for-deploy\.cjs "\$PROD_BASE_URL" "\$\{PAYLOAD_SHA::7\}" \d+ --version-override "\$VERSION_ID"$/m),
+    smoke: idx(steps, /--id CF-DEPLOY-SMOKE [^\n]*anonymous-smoke\.cjs "\$PROD_BASE_URL" --expect-sha "\$PAYLOAD_SHA" --version-override "\$VERSION_ID" --image-health-advisory$/m),
+    imgPreview: idx(steps, /\n {8}run: node scripts\/smoke\/image-health\.cjs "\$PROD_BASE_URL" staged "\$VERSION_ID"$/m),
     promote: idx(steps, /id: promote\n[\s\S]*npx wrangler versions deploy "\$VERSION_ID@100%"/),
-    wait: idx(steps, /wait-for-deploy\.cjs "\$PROD_BASE_URL" "\$\{PAYLOAD_SHA::7\}"/),
+    wait: idx(steps, /--id POST-PROMOTION-WAIT [^\n]*wait-for-deploy\.cjs "\$PROD_BASE_URL" "\$\{PAYLOAD_SHA::7\}" \d+$/m),
     post: idx(steps, /--id POST-PROMOTION-SMOKE -- node scripts\/smoke\/anonymous-smoke\.cjs "\$PROD_BASE_URL" --expect-sha "\$PAYLOAD_SHA" --image-health-advisory$/m),
     imgProd: idx(steps, /\n {8}run: node scripts\/smoke\/image-health\.cjs "\$PROD_BASE_URL" production$/m),
     rollback: idx(steps, /npx wrangler rollback "\$PREV_ID"/),
     scan: idx(steps, /- name: Log scan of the captured outputs\n {8}if: always\(\)\n {8}run: node scripts\/ci\/log-scan\.cjs/),
   };
-  const order = ['validate', 'pub', 'checkout', 'main', 'checks', 'sha', 'install', 'noenv', 'build', 'cache', 'upload', 'smoke', 'imgPreview', 'prev', 'promote', 'wait', 'post', 'imgProd', 'rollback', 'scan'];
+  const order = ['validate', 'pub', 'checkout', 'main', 'checks', 'sha', 'install', 'noenv', 'build', 'cache', 'upload', 'prev', 'stage', 'stagedWait', 'smoke', 'imgPreview', 'promote', 'wait', 'post', 'imgProd', 'rollback', 'scan'];
   const missing = order.filter((k) => at[k] < 0);
   assert(missing.length === 0, `steps missing / changed: ${missing.join(', ')}`);
   const broken = order.slice(1).filter((k, i) => at[k] <= at[order[i]]);
@@ -155,11 +160,16 @@ function checkPipeline(cf, wf) {
   // no step before the promotion-and-after part is conditional (a skipped gate would let the deploy through)
   const conds = steps.slice(0, at.rollback).filter((s) => /\n {8}if:/.test(s));
   assert(conds.length === 0, `a gate step can be skipped: ${conds.map((s) => (s.match(/- name: ([^\n]*)/) || [])[1]).join(' | ')}`);
+  // RELEASE-1 (owner, 2026-12-07): no preview URL for a Worker with a Durable Object — the new version is staged at 0%
+  // and the wait / smoke / image check reach exactly THAT version on couragelibrary.in through the override header
+  const UP = /\n {10}VERSION_ID: \$\{\{ steps\.upload\.outputs\.id \}\}\n/;
+  for (const k of ['stage', 'stagedWait', 'smoke', 'imgPreview']) assert(UP.test(steps[at[k]]), `${k}: VERSION_ID is not the uploaded version (steps.upload.outputs.id)`);
+  assert(/\n {10}PREV_ID: \$\{\{ steps\.previous\.outputs\.id \}\}\n/.test(steps[at.stage]), 'the stage does not keep the remembered version at 100%');
   const sm = steps[at.smoke];
-  assert(/DEPLOY_URL: \$\{\{ steps\.upload\.outputs\.url \}\}/.test(sm) && !/--bypass/.test(sm), 'the preview smoke does not use the uploaded version\'s URL (anonymously)');
+  assert(!/--bypass|workers\.dev|DEPLOY_URL/.test(sm), 'the staged smoke does not run anonymously against couragelibrary.in');
   assert(/VERSION_ID: \$\{\{ steps\.upload\.outputs\.id \}\}/.test(steps[at.promote]), 'the promotion does not promote the uploaded (and smoked) version');
   assert(!/wait-for-deploy\.cjs|prod_smoke|repository_dispatch/.test(wf.replace(/#[^\n]*/g, '')) && !job(wf, 'deploy-smoke') && !job(wf, 'prod-smoke'), 'ci-gates waits for production / has a smoke job / a dispatch trigger');
-  return 'push to main + dispatch · one job, cf-deploy, least privilege · validate → CI → build → cache → upload → preview smoke → remember → promote → wait → smoke';
+  return 'push to main + dispatch · one job, cf-deploy, least privilege · validate → CI → build → cache → upload → remember → stage 0% → wait (override) → smoke (override) → promote → wait → smoke';
 }
 
 /** G-4: the first two steps' own scripts, with GitHub's bash flags */
@@ -196,15 +206,17 @@ function checkRuntimeValues(cf, files) {
   for (const v of ['"VERCEL_GIT_COMMIT_SHA:$PAYLOAD_SHA"', '"VERCEL_ENV:production"', '"NEXT_PUBLIC_GOOGLE_CLIENT_ID:$NEXT_PUBLIC_GOOGLE_CLIENT_ID"', '"NEXT_PUBLIC_TURNSTILE_SITE_KEY:$NEXT_PUBLIC_TURNSTILE_SITE_KEY"']) {
     assert(up.includes(`--var ${v}`), `the upload does not pass --var ${v}`);
   }
-  assert(/\n {12}> "\$RUNNER_TEMP\/upload\.log" 2>&1/.test(up) && /echo "::add-mask::\$url"/.test(up), 'the upload output is not captured to a file / the preview URL is not masked');
+  assert(/\n {12}> "\$RUNNER_TEMP\/upload\.log" 2>&1/.test(up), 'the upload output is not captured to a file');
+  assert(/printf '%s' "\$id" \| grep -Eq '\^\[0-9a-f\]\{8\}-\[0-9a-f\]\{4\}-\[0-9a-f\]\{4\}-\[0-9a-f\]\{4\}-\[0-9a-f\]\{12\}\$' \|\| \{ echo "FAIL[^\n]*"; exit 1; \}/.test(up), 'the uploaded version id is not validated (uuid) before use');
   const code = cf.replace(/^\s*#[^\n]*$/gm, '');
   for (const cmd of ['populateCache remote', 'versions deploy', 'deployments status --json', 'wrangler rollback']) {
-    const line = code.split('\n').find((l) => l.includes(cmd)) || '';
-    assert(/> "\$RUNNER_TEMP\/[a-z]+\.(log|json)"/.test(line), `${cmd}: output not captured into a file`);
+    const lines = code.split('\n').filter((l) => l.includes(cmd));
+    assert(lines.length > 0 && lines.every((line) => /> "\$RUNNER_TEMP\/[a-z]+\.(log|json)"/.test(line)), `${cmd}: output not captured into a file`);
   }
+  assert(!/workers\.dev|add-mask::\$url|outputs\.url/.test(code), 'a preview URL is back (none exists for a Worker with a Durable Object)');
   assert(!/echo[^\n]*\$\{?NEXT_PUBLIC_|echo[^\n]*\$\{?CLOUDFLARE_/.test(code), 'a public value / Cloudflare secret is echoed');
   for (const [f, text] of Object.entries(files)) assert(!/VERCEL_AUTOMATION_BYPASS_SECRET|x-vercel-protection-bypass/i.test(text.replace(/^\s*#[^\n]*$/gm, '')), `${f} still uses the Vercel bypass`);
-  return 'VERCEL_ENV + sha + Google client id + Turnstile site key as --var · outputs into files · preview URL masked · no bypass';
+  return 'VERCEL_ENV + sha + Google client id + Turnstile site key as --var · version id validated · every wrangler output into a file · no preview URL · no bypass';
 }
 
 /** G-6: Vercel retired */
@@ -254,16 +266,17 @@ function checkOnlyDeployer(files) {
 function checkRollback(cf) {
   const steps = stepList(cf.slice(cf.indexOf('\njobs:\n')));
   const iPrev = idx(steps, /id: previous\n/);
+  const iStage = idx(steps, /id: stage\n/);
   const iPromote = idx(steps, /id: promote\n/);
   const iRb = idx(steps, /npx wrangler rollback /);
-  assert(iPrev >= 0 && iPromote > iPrev && iRb > iPromote, `the serving version is not remembered before the promotion / no rollback after it (${iPrev},${iPromote},${iRb})`);
+  assert(iPrev >= 0 && iStage > iPrev && iPromote > iStage && iRb > iPromote, `the serving version is not remembered before the stage / promotion, or no rollback after it (${iPrev},${iStage},${iPromote},${iRb})`);
   const prev = steps[iPrev];
   assert(/\.find\(\(x\)=>x\.percentage===100\)/.test(prev) && /grep -Eq '\^\[0-9a-f-\]\{36\}\$' \|\| \{ echo "FAIL[^\n]*; exit 1; \}/.test(prev) && /echo "id=\$prev" >> "\$GITHUB_OUTPUT"/.test(prev), 'the remembered version is not the single 100% version (validated)');
   const rb = steps[iRb];
-  assert(/\n {8}if: failure\(\) && steps\.promote\.outcome == 'success'\n/.test(rb), "the rollback does not run exactly on failure() after a successful promotion");
+  assert(/\n {8}if: failure\(\) && steps\.stage\.outcome == 'success'\n/.test(rb), "the rollback does not run exactly on failure() once the version was staged (stage success)");
   assert(/PREV_ID: \$\{\{ steps\.previous\.outputs\.id \}\}/.test(rb) && /npx wrangler rollback "\$PREV_ID" --yes/.test(rb), 'the rollback does not target the remembered version');
   assert(/\n {10}exit 1\n?$/.test(rb.replace(/\n+$/, '\n')) || /\n {10}exit 1$/.test(rb.replace(/\n+$/, '')), 'the rollback step does not keep the job red (exit 1)');
-  return 'remembered (single 100% version) before promote · rollback only after a failed post-promotion step · to that version · job stays red';
+  return 'remembered (single 100% version) before stage + promote · rollback on any failure once staged · to that version · job stays red';
 }
 
 /** G-11: the CPU limit in wrangler.jsonc (JSONC: // comments stripped outside strings, then JSON.parse) */
@@ -310,8 +323,9 @@ function checkCpuLimit(wr) {
  */
 function checkImageHealth(cf, flows, smoke, script, route) {
   const steps = stepList(cf.slice(cf.indexOf('\njobs:\n')));
-  const pre = steps.find((s) => /image-health\.cjs "\$DEPLOY_URL" preview/.test(s)) || '';
-  assert(/DEPLOY_URL: \$\{\{ steps\.upload\.outputs\.url \}\}/.test(pre), 'the preview image-health step does not check the uploaded version\'s URL');
+  const pre = steps.find((s) => /image-health\.cjs "\$PROD_BASE_URL" staged "\$VERSION_ID"$/m.test(s)) || '';
+  assert(/\n {10}VERSION_ID: \$\{\{ steps\.upload\.outputs\.id \}\}\n/.test(pre), 'the staged image-health step does not check the uploaded version (override)');
+  assert(/const HEADERS = VERSION_OK \? \{ 'Cloudflare-Workers-Version-Overrides': `courage-library="\$\{VERSION\}"` \} : \{\};/.test(script) && /headers: HEADERS/.test(script), 'image-health does not send the version override header');
   assert(steps.some((s) => /\n {8}run: node scripts\/smoke\/image-health\.cjs "\$PROD_BASE_URL" production$/m.test(s)), 'no image-health check of production after the promotion');
   const flagged = Object.entries(flows).flatMap(([f, t]) => [...t.replace(/#[^\n]*/g, '').matchAll(/anonymous-smoke\.cjs[^\n]*--image-health-advisory/g)].map(() => f));
   assert(flagged.length === 2 && flagged.every((f) => f === 'cloudflare-deploy.yml'), `--image-health-advisory must be on exactly the two cloudflare-deploy smokes (found: ${flagged.join(', ') || 'none'})`);
@@ -336,19 +350,47 @@ function checkImageHealth(cf, flows, smoke, script, route) {
     delete require.cache[tmp];
     fs.rmSync(tmp, { force: true });
   }
-  return 'preview + production checked by image-health.cjs (WARN + ::warning::, exit 0, URL never printed) · flag only on the 2 deploy smokes · LOGO-P0 still blocking without it · endpoint unchanged';
+  return 'staged (override) + production checked by image-health.cjs (WARN + ::warning::, exit 0, URL never printed) · flag only on the 2 deploy smokes · LOGO-P0 still blocking without it · endpoint unchanged';
+}
+
+/**
+ * G-13 RELEASE-1 version override (owner, 2026-12-07): anonymous-smoke and wait-for-deploy send
+ * `Cloudflare-Workers-Version-Overrides: courage-library="<id>"` on every request to the site (never to Supabase); the
+ * smoke refuses a malformed id and an override without --expect-sha (the sha check proves the override took effect).
+ */
+function checkVersionOverride(smoke, wait) {
+  assert(/\.\.\.\(VERSION_OVERRIDE \? \{ 'Cloudflare-Workers-Version-Overrides': `courage-library="\$\{VERSION_OVERRIDE\}"` \} : \{\}\),/.test(smoke), 'the smoke does not build the override header');
+  const viaBase = [...smoke.matchAll(/fetch\(BASE \+ p, \{[^}]*headers: BYPASS_HEADERS/g)].length;
+  assert(viaBase === 1 && /checkLegalPages\(BASE, \{ headers: BYPASS_HEADERS \}\)/.test(smoke), 'a request to the site goes out without the override header');
+  assert(!/sbUrl[^\n]*BYPASS_HEADERS|anonKey[^\n]*BYPASS_HEADERS/.test(smoke), 'the override / bypass header is sent to Supabase');
+  assert(/if \(VERSION_OVERRIDE !== null && EXPECT_SHA === null\) \{\n {2}console\.log\('FAIL [^\n]*\n {2}process\.exit\(1\);/.test(smoke), 'the smoke accepts an override without --expect-sha');
+  assert(/if \(VERSION_OVERRIDE !== null && !\/\^\[0-9a-f\]\{8\}-[^\n]*\.test\(VERSION_OVERRIDE\)\) \{\n {2}console\.log\('FAIL [^\n]*\n {2}process\.exit\(1\);/.test(smoke), 'the smoke accepts a malformed version id');
+  assert(/const headers = OVERRIDE \? \{ 'Cloudflare-Workers-Version-Overrides': `courage-library="\$\{OVERRIDE\}"` \} : \{\};/.test(wait) && /fetch\(`\$\{base\}\/api\/health`, \{ cache: 'no-store', headers \}\)/.test(wait), 'wait-for-deploy does not send the override header');
+  // run both scripts offline: argument errors fail closed before any request
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dg-ovr-'));
+  try {
+    const w = path.join(tmp, 'wait.cjs');
+    fs.writeFileSync(w, wait);
+    const bad = spawnSync(process.execPath, [w, 'http://127.0.0.1:9', 'abcdef1', '1', '--version-override', 'not-a-uuid'], { encoding: 'utf8', timeout: 20000 });
+    assert(bad.status === 1 && /FAIL/.test(bad.stdout), `wait-for-deploy with a malformed version id: exit ${bad.status}`);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  return 'override header on every site request (smoke + wait), never to Supabase · malformed id / no --expect-sha refused';
 }
 
 test('G-1 every push to main runs ci-gates (no paths filter)', () => checkTrigger(SRC.wf));
 test('G-2 docs-only fast path: scope job; offline + server-checks always report', () => checkScope(SRC.wf));
-test('G-3 cloudflare-deploy.yml: push to main, cf-deploy, least privilege, validate → CI → build → upload → smoke → promote → smoke', () => checkPipeline(SRC.cf, SRC.wf));
+test('G-3 cloudflare-deploy.yml: push to main, cf-deploy, least privilege, validate → CI → build → upload → stage 0% → smoke (override) → promote → smoke', () => checkPipeline(SRC.cf, SRC.wf));
 test('G-4 sha + public-value checks (bash): bad sha / a missing value fail first; no value printed', () => checkInputSteps(SRC.cf));
-test('G-5 runtime values at upload (--var), outputs into files, preview URL masked, no Vercel bypass', () => checkRuntimeValues(SRC.cf, allWorkflows()));
+test('G-5 runtime values at upload (--var), version id validated, outputs into files, no preview URL, no Vercel bypass', () => checkRuntimeValues(SRC.cf, allWorkflows()));
 test('G-6 Vercel deploy-smoke / post-promotion retired', () => checkVercelRetired(allWorkflows(), SRC.wf));
 test('G-7 pre-promotion / change-scope / log-scan self-tests', () => checkSelfTests());
 test('G-9 only cloudflare-deploy.yml can change production; nothing posts a status', () => checkOnlyDeployer(allWorkflows()));
-test('G-10 rollback to the remembered version after a failed post-promotion step', () => checkRollback(SRC.cf));
+test('G-10 rollback to the remembered version after any failure once the version is staged', () => checkRollback(SRC.cf));
 test('G-11 wrangler.jsonc: limits.cpu_ms ≥ 30000 (Workers Paid; EXPO HOTFIX)', () => checkCpuLimit(SRC.wr));
+const OV = { smoke: read('scripts/smoke/anonymous-smoke.cjs'), wait: read('scripts/smoke/wait-for-deploy.cjs') };
+test('G-13 version override: smoke + wait reach the 0% version through the header; fail closed', () => checkVersionOverride(OV.smoke, OV.wait));
 const IH = { smoke: read('scripts/smoke/anonymous-smoke.cjs'), script: read('scripts/smoke/image-health.cjs'), route: read('app/api/health/image/route.ts') };
 const ih = (o = {}) => () => checkImageHealth(o.cf ?? SRC.cf, o.flows ?? allWorkflows(), o.smoke ?? IH.smoke, o.script ?? IH.script, o.route ?? IH.route);
 test('G-12 CF-IMAGES-HEALTH: image health non-blocking on every deploy; LOGO-P0 still blocking elsewhere; endpoint unchanged', ih());
@@ -373,15 +415,24 @@ test('G-8 negative controls: each broken variant is caught', () => {
     ['no environment cf-deploy', cp(mut(C, '    environment: cf-deploy\n', ''))],
     ['permissions widened', cp(mut(C, '      contents: read\n      actions: read\n', '      contents: write\n      actions: read\n'))],
     ['a second job', cp(C + '  other:\n    runs-on: ubuntu-24.04\n')],
-    ['continue-on-error on the preview smoke', cp(mut(C, '      - name: Anonymous smoke of the new version, before promotion (summary only)\n', '      - name: Anonymous smoke of the new version, before promotion (summary only)\n        continue-on-error: true\n'))],
+    ['continue-on-error on the staged smoke', cp(mut(C, '      - name: Anonymous smoke of the staged version, before promotion (summary only)\n', '      - name: Anonymous smoke of the staged version, before promotion (summary only)\n        continue-on-error: true\n'))],
     ['sha interpolated into a script', cp(mut(C, 'run: git -c advice.detachedHead=false checkout --detach "$PAYLOAD_SHA"', 'run: git -c advice.detachedHead=false checkout --detach "${{ github.sha }}"'))],
     ['sha only from inputs (push would deploy nothing)', cp(mut(C, 'PAYLOAD_SHA: ${{ inputs.sha || github.sha }}', 'PAYLOAD_SHA: ${{ inputs.sha }}'))],
     ['no on-main check', cp(mut(C, 'git merge-base --is-ancestor "$PAYLOAD_SHA" origin/main', 'true'))],
     ['no CI-checks wait', cp(mut(C, '--wait-checks --sha "$PAYLOAD_SHA" --timeout 1500', '--self-test'))],
-    ['promotion before the preview smoke', cp(C.replace(/( {6}- name: Anonymous smoke of the new version[\s\S]*?)( {6}- name: Remember the version[\s\S]*?)( {6}- name: Promote the version to 100%[\s\S]*?)( {6}- name: Wait until)/, '$3$1$2$4'))],
-    ['preview smoke without --expect-sha', cp(mut(C, 'anonymous-smoke.cjs "$DEPLOY_URL" --expect-sha "$PAYLOAD_SHA"', 'anonymous-smoke.cjs "$DEPLOY_URL"'))],
-    ['preview smoke can be skipped', cp(mut(C, '      - name: Anonymous smoke of the new version, before promotion (summary only)\n', "      - name: Anonymous smoke of the new version, before promotion (summary only)\n        if: github.event_name == 'workflow_dispatch'\n"))],
-    ['promote another version than the smoked one', cp(mut(C, 'VERSION_ID: ${{ steps.upload.outputs.id }}', 'VERSION_ID: ${{ steps.previous.outputs.id }}'))],
+    ['promotion before the staged smoke', cp(C.replace(/( {6}- name: Anonymous smoke of the staged version[\s\S]*?)( {6}- name: Image health of the staged[\s\S]*?)( {6}- name: Promote the version to 100%[\s\S]*?)( {6}- name: Wait until couragelibrary)/, '$3$1$2$4'))],
+    ['staged smoke without --expect-sha', cp(mut(C, '"$PROD_BASE_URL" --expect-sha "$PAYLOAD_SHA" --version-override', '"$PROD_BASE_URL" --version-override'))],
+    ['staged smoke can be skipped', cp(mut(C, '      - name: Anonymous smoke of the staged version, before promotion (summary only)\n', "      - name: Anonymous smoke of the staged version, before promotion (summary only)\n        if: github.event_name == 'workflow_dispatch'\n"))],
+    ['promote another version than the smoked one', cp(mut(C, '          VERSION_ID: ${{ steps.upload.outputs.id }}\n        run: npx wrangler versions deploy "$VERSION_ID@100%"', '          VERSION_ID: ${{ steps.previous.outputs.id }}\n        run: npx wrangler versions deploy "$VERSION_ID@100%"'))],
+    // RELEASE-1 staging (owner 2026-12-07)
+    ['staged smoke WITHOUT the override header (would smoke the serving version)', cp(mut(C, ' --expect-sha "$PAYLOAD_SHA" --version-override "$VERSION_ID" --image-health-advisory', ' --expect-sha "$PAYLOAD_SHA" --image-health-advisory'))],
+    ['staged smoke overrides to another version', cp(mut(C, '          VERSION_ID: ${{ steps.upload.outputs.id }}\n        run: node scripts/ci/run-quiet.cjs --id CF-DEPLOY-SMOKE', '          VERSION_ID: ${{ steps.previous.outputs.id }}\n        run: node scripts/ci/run-quiet.cjs --id CF-DEPLOY-SMOKE'))],
+    ['no 0% stage (promote straight away)', cp(C.replace(/ {6}- name: Stage the new version at 0%[\s\S]*?(?= {6}- name: Wait until the staged)/, ''))],
+    ['staged with visitor traffic (10%)', cp(mut(C, '"$VERSION_ID@0%"', '"$VERSION_ID@10%"'))],
+    ['stage drops the serving version', cp(mut(C, 'npx wrangler versions deploy "$PREV_ID@100%" "$VERSION_ID@0%"', 'npx wrangler versions deploy "$VERSION_ID@0%"'))],
+    ['no wait for the staged version', cp(C.replace(/ {6}- name: Wait until the staged version[\s\S]*?(?= {6}- name: Anonymous smoke of the staged)/, ''))],
+    ['staged wait without the override', cp(mut(C, '"${PAYLOAD_SHA::7}" 600 --version-override "$VERSION_ID"', '"${PAYLOAD_SHA::7}" 600'))],
+    ['the staged smoke on a workers.dev URL', cp(mut(C, 'anonymous-smoke.cjs "$PROD_BASE_URL" --expect-sha "$PAYLOAD_SHA" --version-override', 'anonymous-smoke.cjs "$PROD_BASE_URL" --expect-sha "$PAYLOAD_SHA" --base https://x-courage-library.y.workers.dev --version-override'))],
     ['no post-promotion smoke', cp(mut(C, '--id POST-PROMOTION-SMOKE -- node scripts/smoke/anonymous-smoke.cjs "$PROD_BASE_URL" --expect-sha "$PAYLOAD_SHA"', '--id POST-PROMOTION-SMOKE -- true'))],
     ['wrangler deploy straight to production (no preview)', cp(mut(C, 'npx wrangler versions upload --tag', 'npx wrangler deploy --tag'))],
     ['ci-gates waits for production again', () => checkPipeline(C, W + '\n        run: node scripts/smoke/wait-for-deploy.cjs x\n')],
@@ -395,7 +446,9 @@ test('G-8 negative controls: each broken variant is caught', () => {
     ['Google client id not passed at runtime', () => checkRuntimeValues(mut(C, '--var "NEXT_PUBLIC_GOOGLE_CLIENT_ID:$NEXT_PUBLIC_GOOGLE_CLIENT_ID" ', ''), F)],
     ['VERCEL_ENV production not set', () => checkRuntimeValues(mut(C, ' --var "VERCEL_ENV:production"', ''), F)],
     ['upload output printed to the log', () => checkRuntimeValues(mut(C, '            > "$RUNNER_TEMP/upload.log" 2>&1 || { echo "FAIL  version upload"; exit 1; }', '            || { echo "FAIL  version upload"; exit 1; }'), F)],
-    ['preview URL not masked', () => checkRuntimeValues(mut(C, '          echo "::add-mask::$url"\n', ''), F)],
+    ['upload version id not validated', () => checkRuntimeValues(mut(C, "          printf '%s' \"$id\" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo \"FAIL  no version id in the upload output\"; exit 1; }\n", ''), F)],
+    ['a preview URL back', () => checkRuntimeValues(mut(C, '          echo "id=$id" >> "$GITHUB_OUTPUT"\n', '          echo "id=$id" >> "$GITHUB_OUTPUT"; echo "url=https://x-courage-library.y.workers.dev" >> "$GITHUB_OUTPUT"\n'), F)],
+    ['stage output printed', () => checkRuntimeValues(mut(C, ' > "$RUNNER_TEMP/stage.log" 2>&1', ''), F)],
     ['promotion output printed', () => checkRuntimeValues(mut(C, ' > "$RUNNER_TEMP/promote.log" 2>&1', ''), F)],
     ['a value echoed', () => checkRuntimeValues(C + '      - run: echo "$NEXT_PUBLIC_GOOGLE_CLIENT_ID"\n', F)],
     ['the Vercel bypass back in a workflow', () => checkRuntimeValues(C, { ...F, 'ci-gates.yml': W + '\n      VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}\n' })],
@@ -411,9 +464,11 @@ test('G-8 negative controls: each broken variant is caught', () => {
     ['statuses: write in the deploy', () => checkOnlyDeployer({ ...F, 'cloudflare-deploy.yml': mut(C, '      checks: read\n', '      checks: read\n      statuses: write\n') })],
     // G-10
     ['no rollback step', () => checkRollback(C.replace(/ {6}- name: Roll production back[\s\S]*?(?= {6}- name: Log scan)/, ''))],
-    ['rollback on every failure (also before the promotion)', () => checkRollback(mut(C, "if: failure() && steps.promote.outcome == 'success'", 'if: failure()'))],
+    ['rollback on every failure (also before the stage)', () => checkRollback(mut(C, "if: failure() && steps.stage.outcome == 'success'", 'if: failure()'))],
+    ['rollback only after the promotion (a failed staged smoke leaves the 0% version deployed)', () => checkRollback(mut(C, "if: failure() && steps.stage.outcome == 'success'", "if: failure() && steps.promote.outcome == 'success'"))],
+    ['version remembered after the stage', () => checkRollback(C.replace(/( {6}- name: Remember the version[\s\S]*?)( {6}- name: Stage the new version[\s\S]*?)( {6}- name: Wait until the staged)/, '$2$1$3'))],
     ['rollback to a fixed / other version', () => checkRollback(mut(C, 'PREV_ID: ${{ steps.previous.outputs.id }}', 'PREV_ID: ${{ steps.upload.outputs.id }}'))],
-    ['rollback turns the job green', () => checkRollback(mut(C, '          echo "ROLLED BACK to ${PREV_ID::8} — ${PAYLOAD_SHA::7} is NOT live"\n          exit 1\n', '          echo "ROLLED BACK to ${PREV_ID::8} — ${PAYLOAD_SHA::7} is NOT live"\n'))],
+    ['rollback turns the job green', () => checkRollback(mut(C, '          echo "ROLLED BACK to ${PREV_ID::8} (100%) — ${PAYLOAD_SHA::7} is NOT live"\n          exit 1\n', '          echo "ROLLED BACK to ${PREV_ID::8} (100%) — ${PAYLOAD_SHA::7} is NOT live"\n'))],
     ['previous version remembered after the promotion', () => checkRollback(C.replace(/( {6}- name: Remember the version[\s\S]*?)( {6}- name: Promote the version to 100%[\s\S]*?)( {6}- name: Wait until)/, '$2$1$3'))],
     // G-11
     ['CPU limit missing', () => checkCpuLimit(mut(SRC.wr, '  "limits": { "cpu_ms": 30000 },\n', ''))],
@@ -421,13 +476,21 @@ test('G-8 negative controls: each broken variant is caught', () => {
     ['CPU limit as a string', () => checkCpuLimit(mut(SRC.wr, '"cpu_ms": 30000', '"cpu_ms": "30000"'))],
     ['CPU limit only in a comment', () => checkCpuLimit(mut(SRC.wr, '  "limits": { "cpu_ms": 30000 },\n', '  // "limits": { "cpu_ms": 30000 },\n'))],
     // G-12 (CF-IMAGES-HEALTH)
-    ['image health back in the blocking preview smoke', cp(mut(C, '"$DEPLOY_URL" --expect-sha "$PAYLOAD_SHA" --image-health-advisory', '"$DEPLOY_URL" --expect-sha "$PAYLOAD_SHA"'))],
+    ['image health back in the blocking staged smoke', cp(mut(C, '--version-override "$VERSION_ID" --image-health-advisory', '--version-override "$VERSION_ID"'))],
     ['image health back in the blocking post-promotion smoke', cp(mut(C, '"$PROD_BASE_URL" --expect-sha "$PAYLOAD_SHA" --image-health-advisory', '"$PROD_BASE_URL" --expect-sha "$PAYLOAD_SHA"'))],
-    ['no image-health check of the preview', cp(C.replace(/ {6}- name: Image health of the new version[\s\S]*?(?= {6}- name: Remember)/, ''))],
+    ['no image-health check of the staged version', cp(C.replace(/ {6}- name: Image health of the staged version[\s\S]*?(?= {6}- name: Promote)/, ''))],
     ['no image-health check of production', cp(C.replace(/ {6}- name: Image health of couragelibrary\.in[\s\S]*?(?= {6}- name: Roll production back)/, ''))],
-    ['image-health step can be skipped', cp(mut(C, '      - name: Image health of the new version (CF-IMAGES-HEALTH — a warning, never blocks)\n', "      - name: Image health of the new version (CF-IMAGES-HEALTH — a warning, never blocks)\n        if: github.event_name == 'push'\n"))],
+    ['image-health step can be skipped', cp(mut(C, '      - name: Image health of the staged version (CF-IMAGES-HEALTH — a warning, never blocks)\n', "      - name: Image health of the staged version (CF-IMAGES-HEALTH — a warning, never blocks)\n        if: github.event_name == 'push'\n"))],
     ['image-health made non-blocking by continue-on-error', cp(mut(C, '      - name: Image health of couragelibrary.in (CF-IMAGES-HEALTH — a warning, never blocks or rolls back)\n', '      - name: Image health of couragelibrary.in (CF-IMAGES-HEALTH — a warning, never blocks or rolls back)\n        continue-on-error: true\n'))],
-    ['preview image health checks production instead', ih({ cf: mut(C, 'run: node scripts/smoke/image-health.cjs "$DEPLOY_URL" preview', 'run: node scripts/smoke/image-health.cjs "$PROD_BASE_URL" preview') })],
+    ['staged image health without the version (checks the serving one)', ih({ cf: mut(C, 'image-health.cjs "$PROD_BASE_URL" staged "$VERSION_ID"', 'image-health.cjs "$PROD_BASE_URL" staged') })],
+    ['image-health drops the override header', ih({ script: mut(IH.script, 'headers: HEADERS, ', '') })],
+    // G-13
+    ['the smoke never sends the override header', () => checkVersionOverride(mut(OV.smoke, "  ...(VERSION_OVERRIDE ? { 'Cloudflare-Workers-Version-Overrides': `courage-library=\"${VERSION_OVERRIDE}\"` } : {}),\n", ''), OV.wait)],
+    ['the smoke accepts an override without --expect-sha', () => checkVersionOverride(mut(OV.smoke, 'if (VERSION_OVERRIDE !== null && EXPECT_SHA === null) {', 'if (false) {'), OV.wait)],
+    ['the smoke accepts any version id', () => checkVersionOverride(mut(OV.smoke, '.test(VERSION_OVERRIDE)) {', '.test(VERSION_OVERRIDE) && false) {'), OV.wait)],
+    ['the smoke sends the header to Supabase', () => checkVersionOverride(mut(OV.smoke, "headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` } }).catch(() => null);", "headers: { ...BYPASS_HEADERS, apikey: anonKey, Authorization: `Bearer ${anonKey}` } }).catch(() => null);"), OV.wait)],
+    ['wait-for-deploy ignores the override', () => checkVersionOverride(OV.smoke, mut(OV.wait, "{ cache: 'no-store', headers }", "{ cache: 'no-store' }"))],
+    ['wait-for-deploy accepts a malformed id', () => checkVersionOverride(OV.smoke, mut(OV.wait, "if (OVERRIDE !== null && !/", "if (false && !/"))],
     ['ANON-SMOKE-LOCAL made advisory too', ih({ flows: { ...F, 'ci-gates.yml': mut(W, '-- node scripts/smoke/anonymous-smoke.cjs $B"', '-- node scripts/smoke/anonymous-smoke.cjs $B --image-health-advisory"') } })],
     ['the smoke drops LOGO-P0 entirely', ih({ smoke: mut(IH.smoke, "    check('LOGO-P0 GET /api/health/image", "    void ('LOGO-P0 GET /api/health/image") })],
     ['the smoke skips LOGO-P0 whatever the flag', ih({ smoke: mut(IH.smoke, "const IMAGE_HEALTH_ADVISORY = process.argv.includes('--image-health-advisory');", "const IMAGE_HEALTH_ADVISORY = true || process.argv.includes('--image-health-advisory');") })],

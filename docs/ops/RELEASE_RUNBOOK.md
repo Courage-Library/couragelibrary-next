@@ -75,7 +75,7 @@ skipped it because its name contains "LIVE".
   - The release touches the database or migrations, auth, payments, security or RLS → run **one** `workflow_dispatch`
     with `live: true` on `main`, after the push run. Retry it once only for a network drop.
   - A UI-, text- or CSS-only release → no dispatch. The offline list, a green push run and a green `cloudflare-deploy`
-    run (preview smoke + post-promotion smoke) are enough.
+    run (staged 0 % smoke + post-promotion smoke) are enough.
   - If in doubt (a change reaches a server action, an API route, a database read or a guard), treat it as touching
     the database or security and run the dispatch.
   - **PINNED-GATES-1 (owner, 2026-12-06): before any migration's live dispatch**, search the live gates for pinned
@@ -129,18 +129,26 @@ only). Vercel's deploy-smoke / post-promotion workflows are retired. Gate: `scri
 
 1. **Push to main.** `ci-gates` runs `scope`, `offline`, `server-checks` (every push, no paths filter; a docs-only push
    skips the heavy steps and still reports green within about a minute). At the same time `cloudflare-deploy` starts.
-2. **cloudflare-deploy, in order — any failure before step 6 leaves production untouched:**
+2. **cloudflare-deploy, in order — any failure before step 5 leaves production untouched:**
    1. the sha is 40-hex; the five public build values are present in `cf-deploy` (names only);
    2. the sha is on main; `scope`, `offline` and `server-checks` of exactly that sha all succeeded (waits ≤ 25 min);
    3. checkout of that sha → `npm ci` → no `.env*` file → `opennextjs-cloudflare build` → `populateCache remote`;
    4. **upload a new version** (`wrangler versions upload`, NOT serving traffic) with `VERCEL_ENV=production`, the sha and
       the two runtime public values (`NEXT_PUBLIC_GOOGLE_CLIENT_ID`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`) as `--var`;
-   5. **anonymous smoke of that version's preview URL**, incl. `/api/health` = the sha (URL masked, host only);
-   6. remember the version serving 100 % now → **promote** the new version to 100 %;
+      remember the version serving 100 % now (the rollback target);
+   5. **stage** the new version at **0 %** next to it (`versions deploy <serving>@100% <new>@0%`: no visitor traffic) →
+      wait until couragelibrary.in answers with the sha **through the version override header**
+      (`Cloudflare-Workers-Version-Overrides: courage-library="<new id>"`) → **anonymous smoke of the staged version**
+      through that header, incl. `/api/health` = the sha;
+   6. **promote** the new version to 100 %;
    7. wait until couragelibrary.in serves the sha → **anonymous post-promotion smoke** of couragelibrary.in;
-   8. a failure in 7 → **automatic rollback** to the remembered version (`wrangler rollback`); the run stays red.
+   8. a failure in 5–7 → **automatic rollback** to the remembered version at 100 % (`wrangler rollback`); the run stays red.
+   **Why staging, not a preview URL (owner, 2026-12-07):** Cloudflare does not generate version (preview) URLs for a
+   Worker that implements a Durable Object (ours: `DOQueueHandler`, the OpenNext revalidation queue). Version overrides
+   reach a version in the current deployment "even those set to serve 0% of traffic" (Cloudflare docs, version overrides).
+   Durable Objects keep the version their percentages assign (the 0 % version gets no DO traffic) until the promotion.
    **CF-IMAGES-HEALTH (owner, 2026-12-07):** `/api/health/image` is not part of the blocking smokes in 5 and 7
-   (`--image-health-advisory`); `scripts/smoke/image-health.cjs` checks it on the preview and on production every deploy
+   (`--image-health-advisory`); `scripts/smoke/image-health.cjs` checks it on the staged version and on production every deploy
    and prints a `WARN  CF-IMAGES-HEALTH` line plus a run-summary warning when image processing is down. It never blocks
    or rolls back. A warning means admin image uploads show "Image processing unavailable" (backlog CF-IMAGES-HEALTH).
    Deploys queue (one at a time, never cancelled); a newer push waiting replaces an older waiting one (it contains it).
