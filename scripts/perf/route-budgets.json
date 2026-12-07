@@ -23,14 +23,16 @@
    "recorded": "2026-11-03 (COURSE-UX-1 subject page)"
   },
   "/learn/[...path]": {
-   "max": 110,
+   "max": 112,
    "baseline": 107,
-   "recorded": "2026-10-28 (CA-6 lesson / exam-topic pages)"
+   "recorded": "2026-10-28 (CA-6 lesson / exam-topic pages)",
+   "raised": "2026-12-07 owner: 110 → 112 — RELEASE-1: shared client JS +~1 kB (111 kB); trim tracked as PERF-LEARN-TRIM (back to 110)"
   },
   "/hi/learn/[...path]": {
-   "max": 110,
+   "max": 112,
    "baseline": 107,
-   "recorded": "2026-10-28 (CA-6 lesson / exam-topic pages)"
+   "recorded": "2026-10-28 (CA-6 lesson / exam-topic pages)",
+   "raised": "2026-12-07 owner: 110 → 112 — RELEASE-1: shared client JS +~1 kB (111 kB); trim tracked as PERF-LEARN-TRIM (back to 110)"
   },
   "/exams/[slug]/[moduleSlug]/[...rest]": {
    "max": 110,

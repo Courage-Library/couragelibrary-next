@@ -29,6 +29,16 @@ check that the account has Cloudflare Images (transformations) enabled for the b
 **Done when** `/api/health/image` is 200 on production and a real logo upload works (owner checks the signed-in view).
 Then decide with the owner whether LOGO-P0 goes back into the blocking smokes (remove `--image-health-advisory`).
 
+## PERF-LEARN-TRIM (RELEASE-1, 2026-12-07 — owner): learn routes back to 110 kB First Load JS
+
+**Finding:** the RELEASE-1 push run 47798569893 failed server-checks on BRAND2-PROBE P-07: `/learn/[...path]` and
+`/hi/learn/[...path]` build to **111 kB > budget 110 kB** (main f6531d4 passed at ≤ 110). The shared client JS of the
+learn routes grew by ~1 kB with RELEASE-1. To ship RELEASE-1 the owner raised **only those two budgets to 112 kB**
+(`scripts/perf/route-budgets.json`, field `raised`; BRAND2 O-07 and CA6-SEO name them as the only ≤ 112 exceptions).
+**The task:** find which RELEASE-1 change added the ~1 kB (landing-loop-1 vs cf-migrate-1: build each tip and compare
+the route table / the shared chunks), trim it, then set both budgets back to 110 kB and remove the two exceptions from
+O-07 and CA6-SEO. **Done when** both routes are ≤ 110 kB in CI and the budget file has no `raised` entries.
+
 ## CF-DEPLOY-SECRETS (RELEASE-1, 2026-12-07 — owner, before the first pipeline run)
 
 The environment `cf-deploy` has the Cloudflare token / account id and the Google / Turnstile public values, but NOT the

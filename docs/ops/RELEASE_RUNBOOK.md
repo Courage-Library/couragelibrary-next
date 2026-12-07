@@ -47,6 +47,12 @@ The per-release checklists (`RELEASE_HOME_1.md`, …) add their own steps; these
    4. `AUTH1_BLACKHOLE=hang`: AUTH1-RESILIENCE-HANG (`--resilience=hang`)
    Copy the exact commands from the workflow's server-checks step; report any local-only difference (e.g. a BRAND2 P-07
    route budget that differs from CI) instead of ignoring it.
+   **Never call a failure "local-only" without proof (owner rule, 2026-12-07):** before you call a local gate failure
+   local-only, look up the same gate in the last CI run of main (`gh run list --workflow ci-gates.yml --branch main`,
+   then that run's log). It is local-only only if CI passed it **on the same code**: compare the numbers (e.g. the P-07
+   kB value), not just PASS/FAIL. If the branch changes what the gate measures, treat the failure as real until the
+   push run says otherwise. **Why:** RELEASE-1 — BRAND2 P-07 (learn routes 111 kB > 110) was reported as a local Windows
+   difference; the push run 47798569893 failed on it in CI too and the deploy could not start (PERF-LEARN-TRIM).
    **Why:** AUTH-UX-1 push run 45261736991 failed server-checks (AUTH1-2B1 P-02, BRAND2 P-04 / P-05 still pinned the
    old auth markup); the offline list cannot see these probes. The deploy gate held production, but a release was lost.
 5b. **Live page gates locally (owner rule, 2026-12-02):** Before asking to push a page/markup change, also run the live

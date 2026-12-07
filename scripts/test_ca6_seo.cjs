@@ -114,7 +114,9 @@ test('S-01 source rules: no full text on exam-topic pages, /articles redirect, p
   const ml = read('services/learning/master-lesson.service.ts');
   assert(/body: locked \? null : version, teaser: locked \? lessonTeaser\(version\) : null/.test(ml) && /\.eq\("is_published", true\)/.test(ml) && /\.eq\("review_status", "PUBLISHED"\)/.test(ml) && /tags: \[LEARN_CACHE_TAG\]/.test(ml), 'published-only cached data; locked body stripped');
   const b = JSON.parse(read('scripts/perf/route-budgets.json')).routes;
-  assert(['/learn/[...path]', '/hi/learn/[...path]', '/exams/[slug]/[moduleSlug]/[...rest]'].every((r) => b[r] && b[r].max <= 110), 'lesson routes budgeted');
+  // RELEASE-1 (owner 2026-12-07): the two learn routes at ≤ 112 until PERF-LEARN-TRIM sets them back to 110
+  const CAP = { '/learn/[...path]': 112, '/hi/learn/[...path]': 112 };
+  assert(['/learn/[...path]', '/hi/learn/[...path]', '/exams/[slug]/[moduleSlug]/[...rest]'].every((r) => b[r] && b[r].max <= (CAP[r] ?? 110)), 'lesson routes budgeted');
   return 'ok';
 });
 

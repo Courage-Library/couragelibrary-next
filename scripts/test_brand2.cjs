@@ -133,7 +133,8 @@ async function offline() {
     assert(RB.selfTest(), 'route-budget self-test');
     const rows = Object.entries(b.routes);
     // SYLLABUS-UI-1 (owner 2026-11-12): the one named exception — the exam hub (syllabus browser) at ≤ 125 kB
-    const CAP = { '/exams/[slug]': 125 };
+    // RELEASE-1 (owner 2026-12-07): the two learn routes at ≤ 112 until PERF-LEARN-TRIM sets them back to 110
+    const CAP = { '/exams/[slug]': 125, '/learn/[...path]': 112, '/hi/learn/[...path]': 112 };
     assert(b.routes['/articles/[slug]'] && rows.every(([k, r]) => r.max <= (CAP[k] ?? 110) && typeof r.baseline === 'number' && r.baseline <= r.max && r.recorded), JSON.stringify(b.routes));
     return rows.map(([k, r]) => `${k} ${r.baseline}/${r.max}`).join(' · ');
   });
