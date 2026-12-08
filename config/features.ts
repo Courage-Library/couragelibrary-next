@@ -7,7 +7,12 @@
  *
  * Parsing: an explicit value enables a feature only when it is exactly "true"; any other
  * explicit value disables it. When the variable is unset, the documented default applies.
+ *
+ * LIVE-CERT-KEY-GUARD: LIVE_TESTS additionally requires a valid LIVE_CERTIFICATE_SIGNING_KEY_V1 (config/live-cert-key.ts);
+ * without it the flag reads as off and one masked console.error names the reason (never the value).
  */
+
+import { LIVE_CERT_KEY_MIN_LENGTH, readLiveCertSigningKey } from './live-cert-key';
 
 export type FeatureKey = 'ADAPTIVE' | 'LIVE_TESTS' | 'PSYCHOMETRICS' | 'BATTLES' | 'COURSES';
 
@@ -37,10 +42,23 @@ export const FEATURE_LABELS: Record<FeatureKey, string> = {
   COURSES: 'Courses',
 };
 
+let liveCertKeyRefusalLogged = false;
+
 export function isFeatureEnabled(key: FeatureKey): boolean {
   const raw = process.env[FEATURE_ENV[key]];
-  if (raw === undefined || raw === '') return FEATURE_DEFAULTS[key];
-  return raw === 'true';
+  const on = raw === undefined || raw === '' ? FEATURE_DEFAULTS[key] : raw === 'true';
+  if (on && key === 'LIVE_TESTS') {
+    // LIVE-CERT-KEY-GUARD: live tests issue signed certificates — refused without a real signing key (no fallback).
+    const k = readLiveCertSigningKey('v1');
+    if (!k.ok) {
+      if (!liveCertKeyRefusalLogged) {
+        liveCertKeyRefusalLogged = true;
+        console.error(`[LIVE-CERT-KEY-GUARD] FEATURE_LIVE_TESTS=true refused: ${k.envName ?? 'signing key'} ${k.reason} (need >= ${LIVE_CERT_KEY_MIN_LENGTH} chars, not the retired constant)`);
+      }
+      return false;
+    }
+  }
+  return on;
 }
 
 export function getFeatureFlags(): Record<FeatureKey, boolean> {

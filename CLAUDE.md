@@ -28,6 +28,8 @@ live in the runbooks: `docs/ops/RELEASE_RUNBOOK.md` (push, CI, deploy) and `docs
 - **SPEED-RULES-1: parallel work in worktrees.** Each chat works in its own folder, a `git worktree` (e.g.
   `git worktree add ../cl-<topic> -b <branch>`). Never run two chats in one folder.
 - **During a CI live run, leave the database alone:** no smoke, dry-run, backup or apply until the run has finished.
+- **Live DB gates never run in parallel** (owner, 2026-12-08): live gates, including `--pre`, run one at a time; only
+  offline work and builds may run in parallel.
 - **GIT-SAFETY:** never `git stash`, `git reset --hard`, `git checkout -- <path>` or `git clean` on a dirty tree. Commit
   work in progress to a local branch instead.
 

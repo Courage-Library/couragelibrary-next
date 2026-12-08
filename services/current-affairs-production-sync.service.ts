@@ -127,23 +127,21 @@ export class CurrentAffairsProductionSyncService {
       dbStatus = 'UNREACHABLE';
     }
 
-    // 2. Ingestion Gateway Check
-    const hasIngestionSecret = !!(
-      process.env.CURRENT_AFFAIRS_INGESTION_KEY ||
-      process.env.INGESTION_SERVICE_SECRET ||
-      process.env.SUPABASE_SERVICE_ROLE_KEY ||
-      process.env.POSTGRES_URL_NON_POOLING ||
-      process.env.DATABASE_URL
-    );
-    const ingestionGateway = hasIngestionSecret ? 'AVAILABLE' : 'UNAVAILABLE';
+    // 2. Ingestion Gateway Check — CA-INGEST-KEY-STATUS (2026-12-08): the machine import route
+    // (app/api/admin/current-affairs/import/route.ts) accepts a Bearer token only against
+    // CURRENT_AFFAIRS_INGESTION_KEY || INGESTION_SERVICE_SECRET, so the gateway is AVAILABLE only when one of those is
+    // set. A service-role key or DB URL does not make it available: without the ingestion key it reports KEY_MISSING
+    // (machine imports get 401; signed-in admin imports still work → DEGRADED, a warning).
+    const hasIngestionKey = !!(process.env.CURRENT_AFFAIRS_INGESTION_KEY || process.env.INGESTION_SERVICE_SECRET);
+    const ingestionGateway: ProductionSyncHealthStatus['ingestionGateway'] = hasIngestionKey ? 'AVAILABLE' : 'KEY_MISSING';
 
     // 3. Validation Engine Check
     const validationEngine = 'OPERATIONAL';
 
     let overallStatus: 'HEALTHY' | 'DEGRADED' | 'UNHEALTHY' = 'HEALTHY';
-    if (dbStatus === 'UNREACHABLE' || ingestionGateway === 'UNAVAILABLE' || !envInfo.isIdentified) {
+    if (dbStatus === 'UNREACHABLE' || !envInfo.isIdentified) {
       overallStatus = 'UNHEALTHY';
-    } else if (dbStatus === 'DEGRADED') {
+    } else if (dbStatus === 'DEGRADED' || ingestionGateway === 'KEY_MISSING') {
       overallStatus = 'DEGRADED';
     }
 

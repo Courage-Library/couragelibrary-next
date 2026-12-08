@@ -117,6 +117,9 @@ skipped it because its name contains "LIVE".
     dispatches. Gate: `scripts/test_ci_live_queue.cjs` (LIVE-QUEUE-1, offline list).
   - Still true: during a live run, leave the database alone (no smoke, dry-run, backup or apply) — a dispatch started
     while another live run runs simply waits its turn.
+- **Live DB gates never run in parallel** (owner, 2026-12-08): live gates, including `--pre`, run one at a time; only
+  offline work and builds may run in parallel. This applies to local runs as well (one chat, one live gate at a time;
+  never two worktrees running live gates together).
 - **Flaky gates (SPEED-RULES-1, owner rule 2026-11-14):**
   - A **non-security** gate that fails intermittently, and passes locally or on a rerun, does **not** block the release.
     Record it in `docs/ops/BACKLOG.md` with the gate, the failing check and the run ids, and fix it in a separate phase.
@@ -191,5 +194,5 @@ Secrets go on the Worker with `npx wrangler secret put <NAME>` (owner, never pri
 | Name | Kind | Needed before | Read by |
 |---|---|---|---|
 | `CURRENT_AFFAIRS_INGESTION_KEY` | secret | the next current-affairs sync | `app/api/admin/current-affairs/import/route.ts:14` — the machine Bearer token; falls back to `INGESTION_SERVICE_SECRET` when unset. With neither set, every machine import is refused (401) |
-| `LIVE_CERTIFICATE_SIGNING_KEY_V1` | secret | `FEATURE_LIVE_TESTS=true` | `services/live-test-certificate.service.ts:27`. **No guard yet**: the flag turns on without it and the code falls back to a constant in the source (BACKLOG LIVE-CERT-SIGNING-KEY) |
+| `LIVE_CERTIFICATE_SIGNING_KEY_V1` | secret | `FEATURE_LIVE_TESTS=true` | `config/live-cert-key.ts` (read by `config/features.ts` and `services/live-test-certificate.service.ts`). **Guarded (LIVE-CERT-KEY-GUARD, 2026-12-08):** missing, shorter than 32 chars or equal to the retired repo constant → `FEATURE_LIVE_TESTS=true` reads as off (one masked `console.error`), and signing throws `LIVE_CERT_KEY_*` — no fallback key or version. The DB-side signer is still open (BACKLOG LIVE-CERT-SIGNING-KEY) |
 | `ZEPTOMAIL_API_URL` | plain var (in `wrangler.jsonc`) | — (set: `https://cpaas.zoho.in/v1.1/email`) | `lib/email/zeptomail.ts` — only `https://<Zoho API host>/v1.1/email` on the allow-list is accepted; any other value sends nothing (`FAILED BAD_ENDPOINT_<reason>`). Gate ZEPTOMAIL-ENDPOINT. `EMAIL_APP_ENABLED` stays off |
