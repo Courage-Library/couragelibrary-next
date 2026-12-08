@@ -19,6 +19,8 @@ import { EXAM_PAGE, NOT_PUBLISHED } from "@/content/exam-page";
 import { formatNumber } from "@/lib/format";
 import { PATTERN_ANCHOR, type CycleInfo, type ExamCta, type GlanceTable, type GuideGroup, type MockListItem, type MockStatus } from "@/lib/exams/exam-page";
 import { AddExamButton } from "./add-exam-button";
+import { MockMediumFilter } from "./mock-medium-filter";
+import { mediaInList, type MediumFilter } from "@/lib/mocks/medium";
 
 const C = EXAM_PAGE;
 
@@ -148,8 +150,35 @@ function StatusBadge({ s }: { s: MockStatus }) {
   return <Badge tone="neutral">{C.mocks.notStarted}</Badge>;
 }
 
-/** statuses null = signed out (no per-user status is claimed). */
-export function ExamMocks({ mocks, statuses }: { mocks: MockListItem[]; statuses: Map<string, MockStatus> | null }) {
+/**
+ * statuses null = signed out (no per-user status is claimed). MOCK-MEDIUM (163): a medium mock carries its label; when the
+ * list holds both an English- and a Hindi-medium mock a filter is offered, preselected with `medium` (Q3; "all" when absent).
+ */
+export function ExamMocks({ mocks, statuses, medium }: { mocks: MockListItem[]; statuses: Map<string, MockStatus> | null; medium?: MediumFilter }) {
+  const card = (m: MockListItem) => {
+    const s = statuses?.get(m.id) ?? null;
+    const shape = m.questions !== null && m.minutes !== null ? C.mocks.shape(formatNumber(m.questions), formatNumber(m.minutes)) : null;
+    return (
+      <Card variant="interactive" className="min-h-12 w-full" data-mock-card="">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone={m.isFree ? "free" : "pro"}>{m.isFree ? C.mocks.free : C.mocks.pro}</Badge>
+          {m.testType === "full_length" && <Badge tone="neutral">{C.mocks.fullLength}</Badge>}
+          {m.testType === "sectional" && <Badge tone="neutral">{C.mocks.sectional}</Badge>}
+          {m.medium && <Badge tone="neutral">{C.mocks.medium[m.medium]}</Badge>}
+        </div>
+        <CardTitle as="h3">
+          <CardLink href={s?.href ?? `/mock-tests/${m.id}`}>{m.title}</CardLink>
+        </CardTitle>
+        {shape && <CardDescription>{shape}</CardDescription>}
+        {s && (
+          <div className="mt-auto">
+            <StatusBadge s={s} />
+          </div>
+        )}
+      </Card>
+    );
+  };
+  const filtered = mediaInList(mocks).length === 2;
   return (
     <HomeSection id="mocks" title={C.mocks.title} sunken>
       {mocks.length === 0 ? (
@@ -157,32 +186,17 @@ export function ExamMocks({ mocks, statuses }: { mocks: MockListItem[]; statuses
       ) : (
         <>
           {statuses === null && <p className="text-body-sm text-fg-secondary">{C.mocks.signInForStatus}</p>}
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {mocks.map((m) => {
-              const s = statuses?.get(m.id) ?? null;
-              const shape = m.questions !== null && m.minutes !== null ? C.mocks.shape(formatNumber(m.questions), formatNumber(m.minutes)) : null;
-              return (
+          {filtered ? (
+            <MockMediumFilter initial={medium ?? "all"} labels={C.mocks.medium} cards={mocks.map((m) => ({ key: m.id, medium: m.medium ?? null, node: card(m) }))} />
+          ) : (
+            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {mocks.map((m) => (
                 <li key={m.id} className="flex">
-                  <Card variant="interactive" className="min-h-12 w-full" data-mock-card="">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge tone={m.isFree ? "free" : "pro"}>{m.isFree ? C.mocks.free : C.mocks.pro}</Badge>
-                      {m.testType === "full_length" && <Badge tone="neutral">{C.mocks.fullLength}</Badge>}
-                      {m.testType === "sectional" && <Badge tone="neutral">{C.mocks.sectional}</Badge>}
-                    </div>
-                    <CardTitle as="h3">
-                      <CardLink href={s?.href ?? `/mock-tests/${m.id}`}>{m.title}</CardLink>
-                    </CardTitle>
-                    {shape && <CardDescription>{shape}</CardDescription>}
-                    {s && (
-                      <div className="mt-auto">
-                        <StatusBadge s={s} />
-                      </div>
-                    )}
-                  </Card>
+                  {card(m)}
                 </li>
-              );
-            })}
-          </ul>
+              ))}
+            </ul>
+          )}
         </>
       )}
     </HomeSection>

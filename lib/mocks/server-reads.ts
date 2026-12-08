@@ -17,6 +17,22 @@ async function publishedStaticMocks(templateIds?: string[]) {
 }
 export type ListedMock = Omit<NonNullable<Awaited<ReturnType<typeof publishedStaticMocks>>["data"]>[number], "template_id">;
 
+/**
+ * MOCK-MEDIUM (163): the medium of mocks a page ALREADY lists (ids from the narrow public list, fn_public_exam_mocks) —
+ * the same visibility (published, non-dynamic), one column (a language code). Never widens what a page shows: an id that
+ * is not published / static returns no row. Never throws: a failed read → [] (every mock shown without a medium).
+ */
+export async function publishedMockMedia(ids: string[]): Promise<Array<{ id: string; medium: string | null }>> {
+  const want = [...new Set(ids.filter(Boolean))];
+  if (!want.length) return [];
+  try {
+    const { data, error } = await createAdminServerSupabaseClient().from("mock_tests").select("id, medium").in("id", want).eq("is_dynamic", false).eq("status", "published");
+    return error || !data ? [] : data.map((r) => ({ id: String(r.id), medium: r.medium ?? null }));
+  } catch {
+    return [];
+  }
+}
+
 /** Published, non-dynamic mocks grouped by template_id (the old `mock_templates(…, mock_tests(…))` embed). */
 export async function publishedStaticMocksByTemplate(templateIds: string[]): Promise<Map<string, ListedMock[]>> {
   const ids = [...new Set(templateIds.filter(Boolean))];

@@ -12,6 +12,7 @@ import { getSessionState } from "@/lib/auth/session-state";
 import { calculateRevisionDueState } from "@/services/mistake.service";
 import { AssessmentService } from "@/services/assessment.service";
 import { contentLanguage, mockStatuses, orderMocks, type ContentLanguage, type MockAttemptRow, type MockListItem, type MockStatus, type PatternChoiceRow } from "@/lib/exams/exam-page";
+import { latestAttemptMockId } from "@/lib/mocks/medium";
 
 /** Published mocks of the exam (day-window daily tests excluded), in the orderMocks order. Public data. */
 export const examMocks = cache(async (examId: string): Promise<MockListItem[]> => {
@@ -44,7 +45,7 @@ export const examMocks = cache(async (examId: string): Promise<MockListItem[]> =
 
 export type ExamPageUser =
   | { signedIn: false }
-  | { signedIn: true; following: boolean; statuses: Map<string, MockStatus>; drillsDue: boolean };
+  | { signedIn: true; following: boolean; statuses: Map<string, MockStatus>; drillsDue: boolean; latestMockId: string | null };
 
 /** The signed-in student's view of this exam: following?, per-mock status, any mistake drill due. */
 export const examPageUser = cache(async (examId: string): Promise<ExamPageUser> => {
@@ -91,6 +92,8 @@ export const examPageUser = cache(async (examId: string): Promise<ExamPageUser> 
       following: !goals.error && (goals.data?.length ?? 0) > 0,
       statuses: mockStatuses(mocks, rows),
       drillsDue,
+      // MOCK-MEDIUM (163, Q3): the mock of the latest attempt on this exam — its medium preselects the list's filter
+      latestMockId: latestAttemptMockId(rows),
     };
   } catch {
     return { signedIn: false };

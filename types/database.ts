@@ -4490,6 +4490,7 @@ export type Database = {
           is_dynamic: boolean
           is_free: boolean
           lifecycle_status: string
+          medium: string | null
           published_at: string | null
           scheduled_for: string | null
           series_id: string | null
@@ -4512,6 +4513,7 @@ export type Database = {
           is_dynamic?: boolean
           is_free?: boolean
           lifecycle_status?: string
+          medium?: string | null
           published_at?: string | null
           scheduled_for?: string | null
           series_id?: string | null
@@ -4533,6 +4535,7 @@ export type Database = {
           is_dynamic?: boolean
           is_free?: boolean
           lifecycle_status?: string
+          medium?: string | null
           published_at?: string | null
           scheduled_for?: string | null
           series_id?: string | null
@@ -10115,6 +10118,18 @@ export type Database = {
         Returns: Json
       }
       fn_mock_build_state: { Args: { p_mock_test_id: string }; Returns: Json }
+      fn_mock_eligible_counts: {
+        Args: { p_mock_test_id: string; p_subject_ids: string[] }
+        Returns: {
+          eligible: number
+          in_medium: number
+          subject_id: string
+        }[]
+      }
+      fn_mock_medium_fits: {
+        Args: { p_language: string; p_medium: string; p_subject_id: string }
+        Returns: boolean
+      }
       fn_mock_publish: {
         Args: {
           p_actor_email: string
@@ -10123,6 +10138,15 @@ export type Database = {
           p_plan: Json
         }
         Returns: Json
+      }
+      fn_mock_question_used_elsewhere: {
+        Args: {
+          p_exam_id: string
+          p_medium: string
+          p_mock_test_id: string
+          p_question_id: string
+        }
+        Returns: boolean
       }
       fn_mock_section_counts: {
         Args: { p_exam_id: string; p_subject_ids: string[] }

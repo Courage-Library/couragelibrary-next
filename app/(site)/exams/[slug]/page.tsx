@@ -19,6 +19,8 @@ import { getSignupAvailability } from "@/lib/auth/signup-availability";
 import { continueTarget, cycleInfo, glanceRows, guideGroups, preferModules, resolveExamCta, withChoiceGroups, type MockListItem } from "@/lib/exams/exam-page";
 import { examMocks, examPageUser, examPatternChoiceGroups, userContentLanguage } from "@/lib/exams/exam-page-server";
 import { categoryIntro } from "@/lib/exams/categories";
+import { publishedMockMedia } from "@/lib/mocks/server-reads";
+import { mediaInList, preselectMedium, withMedia } from "@/lib/mocks/medium";
 
 /**
  * F1 (#75): the exam home page — the one page a student uses to understand an exam and start. Order (mobile first):
@@ -93,8 +95,12 @@ async function HeaderCta({ examId, examSlug }: { examId: string; examSlug: strin
 }
 
 async function MocksWithStatus({ examId, mocks }: { examId: string; mocks: MockListItem[] }) {
-  const user = await examPageUser(examId);
-  return <ExamMocks mocks={mocks} statuses={user.signedIn ? user.statuses : null} />;
+  const [user, language] = await Promise.all([examPageUser(examId), userContentLanguage()]);
+  // MOCK-MEDIUM (163, Q3): the medium filter preselected with the latest attempt's medium on this exam, else the
+  // student's language preference; signed out → every mock
+  const latestMedium = user.signedIn && user.latestMockId ? (mocks.find((m) => m.id === user.latestMockId)?.medium ?? null) : null;
+  const medium = user.signedIn ? preselectMedium({ latestAttemptMedium: latestMedium, languagePreference: language, offered: mediaInList(mocks) }) : "all";
+  return <ExamMocks mocks={mocks} statuses={user.signedIn ? user.statuses : null} medium={medium} />;
 }
 
 export default async function ExamHomePage({ params }: Props) {
@@ -117,7 +123,8 @@ export default async function ExamHomePage({ params }: Props) {
   const totals = syllabus.state === "AVAILABLE" ? syllabus.totals : null;
   const [language, mocks, courseLive, caArticles, choiceRows] = await Promise.all([
     userContentLanguage(),
-    examMocks(exam.id),
+    // MOCK-MEDIUM (163): each listed mock's medium (the same published static mocks; a failed read → no medium)
+    examMocks(exam.id).then(async (list) => withMedia(list, await publishedMockMedia(list.map((m) => m.id)))),
     // LIVE-GREEN-1 3c: isCourseLive now THROWS on a read error; on the hub that only hides the course link, as before
     // (backlog READ-404-SWEEP: partial sections)
     totals && totals.servable_documents > 0 ? isCourseLive(exam.id).catch(() => false) : Promise.resolve(false),

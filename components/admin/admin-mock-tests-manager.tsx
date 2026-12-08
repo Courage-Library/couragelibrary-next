@@ -11,6 +11,26 @@ import { StudioDrawer } from "@/components/admin/studio/studio-drawer";
 import { StudioEmpty, StudioField, StudioPageHeader, StudioPanel, StudioStatStrip, studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
 import { StatusChip } from "@/components/admin/status-chip";
 import { Edit2, Power, Plus } from "lucide-react";
+import { MEDIA, MEDIUM_LABEL } from "@/lib/mocks/medium";
+
+/**
+ * MOCK-MEDIUM (163): the options of the medium field — the paper's language, content metadata of the mock (owner Step 0,
+ * 2026-12-09), not a UI-language switch (the admin UI stays English, #35). Optional: none = every language, as today; the
+ * database locks it once the mock is built (MEDIUM_LOCKED).
+ */
+function MediumOptions() {
+  return (
+    <>
+      <option value="">None — every language</option>
+      {MEDIA.map((m) => (
+        <option key={m} value={m}>
+          {MEDIUM_LABEL[m]}
+        </option>
+      ))}
+    </>
+  );
+}
+const MEDIUM_HINT = "A medium mock draws questions in that language only; a language-subject section draws regardless. It cannot change once the mock is built.";
 
 export interface MockTestItem {
   id: string;
@@ -28,6 +48,8 @@ export interface MockTestItem {
   patternId: string;
   patternName: string;
   sectionsCount: number;
+  /** MOCK-MEDIUM (163): the paper's language; null = no medium (every language) */
+  medium?: "en" | "hi" | null;
 }
 
 interface Props {
@@ -203,6 +225,7 @@ export function AdminMockTestsManager({ tests, categories, patterns, currentCate
                     </p>
                     <p className="mt-2 text-[13px] text-fg">
                       {mock.durationMinutes} min · {mock.totalQuestions} questions · {mock.totalMarks} marks
+                      {mock.medium ? ` · ${MEDIUM_LABEL[mock.medium]}` : ""}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
@@ -263,6 +286,12 @@ export function AdminMockTestsManager({ tests, categories, patterns, currentCate
           <StudioField label="Duration (minutes)" htmlFor="mt-new-duration">
             <input id="mt-new-duration" name="durationMinutes" type="number" defaultValue={60} className={studioControl} />
           </StudioField>
+          <StudioField label="Medium (optional)" htmlFor="mt-new-medium">
+            <select id="mt-new-medium" name="medium" defaultValue={""} className={studioControl} data-mock-medium-field="">
+              <MediumOptions />
+            </select>
+            <span className="mt-1 block text-[12px] text-ink-500">{MEDIUM_HINT}</span>
+          </StudioField>
           {/* MOCK-SAFETY-1: questions and marks come from the pattern's sections; a new mock is a draft */}
           <p data-mock-totals-note className="text-[12px] text-ink-500">
             Questions and marks come from the pattern&apos;s sections. The mock is created as a draft; publish it when every section has enough published questions.
@@ -292,6 +321,12 @@ export function AdminMockTestsManager({ tests, categories, patterns, currentCate
             <StudioField label="Duration (minutes)" htmlFor="mt-edit-duration">
               <input id="mt-edit-duration" name="durationMinutes" type="number" defaultValue={editingMock.durationMinutes} className={studioControl} />
             </StudioField>
+            <StudioField label="Medium (optional)" htmlFor="mt-edit-medium">
+            <select id="mt-edit-medium" name="medium" defaultValue={editingMock.medium ?? ""} className={studioControl} data-mock-medium-field="">
+              <MediumOptions />
+            </select>
+            <span className="mt-1 block text-[12px] text-ink-500">{MEDIUM_HINT}</span>
+          </StudioField>
             <p className="text-[12px] text-ink-500">
               {editingMock.totalQuestions} questions · {editingMock.totalMarks} marks (from the sections)
             </p>

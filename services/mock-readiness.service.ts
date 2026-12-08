@@ -1,6 +1,7 @@
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { planMockSections, planPayload, planTotals, shortFromDbError, shortMessage, unequalGroups, type MockPlanItem, type PatternSectionRow, type SectionReadiness } from "@/lib/mocks/mock-plan";
 import { resolveChoice, type ChoiceResult, type ChoiceSection } from "@/lib/mocks/choice";
+import { mediumErrorMessage, parseMedium } from "@/lib/mocks/medium";
 
 /**
  * MOCK-SAFETY-1 (owner, 2026-12-06) — the ONE "mock is buildable" check and the ONE publish path.
@@ -13,6 +14,9 @@ import { resolveChoice, type ChoiceResult, type ChoiceSection } from "@/lib/mock
  * Mock creation (admin form, bulk import) only ever writes DRAFTS.
  * SECTION-CHOICE-GROUP (migration 161): the plan, the readiness and the build state are group-aware (lib/mocks/mock-plan.ts,
  * lib/mocks/choice.ts); choiceSections / checkChoice give the start its "choose one" sections from the BUILT mock.
+ * MOCK-MEDIUM (migration 163): an unbuilt mock's readiness counts with fn_mock_eligible_counts — the mock's OWN pool (its
+ * medium; a LANGUAGE section any language; never a question already in another mock of the exam + medium, Q7), the same
+ * counter fn_mock_build checks with. sectionCounts (the exam-wide admin cards) is unchanged.
  */
 
 export type MockReadiness = {
@@ -51,11 +55,22 @@ export class MockReadinessService {
     return out;
   }
 
+  /** MOCK-MEDIUM (163): per section subject, the mock's own eligible pool — in its medium (inMedium) and also unused (eligible) */
+  static async mockCounts(mockTestId: string, subjectIds: string[], sb: Sb = createAdminServerSupabaseClient()): Promise<Map<string, { inMedium: number; eligible: number }>> {
+    const out = new Map<string, { inMedium: number; eligible: number }>();
+    const ids = [...new Set(subjectIds.filter(Boolean))];
+    if (!mockTestId || ids.length === 0) return out;
+    const { data, error } = await sb.rpc("fn_mock_eligible_counts", { p_mock_test_id: mockTestId, p_subject_ids: ids });
+    if (error) throw new Error("MOCK_ELIGIBLE_COUNTS_READ_FAILED");
+    for (const r of (data as Array<{ subject_id: string; in_medium: number; eligible: number }>) || []) out.set(r.subject_id, { inMedium: Number(r.in_medium) || 0, eligible: Number(r.eligible) || 0 });
+    return out;
+  }
+
   /** the mock's plan (template + its own pattern's sections) and its exam (the pattern's cycle exam) */
   static async planFor(mockTestId: string, sb: Sb = createAdminServerSupabaseClient()): Promise<{ mock: any; plan: MockPlanItem[]; examId: string | null }> {
     const { data: mock, error } = await sb
       .from("mock_tests")
-      .select("id, slug, status, is_dynamic, template_id, mock_templates(id, pattern_id, test_type, description)")
+      .select("id, slug, status, is_dynamic, medium, template_id, mock_templates(id, pattern_id, test_type, description)")
       .eq("id", mockTestId)
       .maybeSingle();
     if (error) throw new Error("MOCK_READ_FAILED");
@@ -87,13 +102,18 @@ export class MockReadinessService {
     }
     if (!mock) return { ...base, built: false, complete: false, buildable: false, sections: [], message: "Mock test not found." };
     if (!examId || plan.length === 0) return { ...base, built: false, complete: false, buildable: false, sections: [], message: "This mock's pattern has no sections (or no exam)." };
-    const counts = await MockReadinessService.sectionCounts(examId, plan.map((p) => p.subjectId), sb);
+    // MOCK-MEDIUM (163): the mock's own pool (medium + no reuse), the counter the builder checks with
+    const [bank, counts] = await Promise.all([
+      MockReadinessService.sectionCounts(examId, plan.map((p) => p.subjectId), sb),
+      MockReadinessService.mockCounts(mockTestId, plan.map((p) => p.subjectId), sb),
+    ]);
+    const medium = parseMedium((mock as any).medium);
     const sections = plan.map((p) => {
-      const c = counts.get(p.subjectId) ?? { inBank: 0, eligible: 0 };
-      return { name: p.sectionName, required: p.required, eligible: c.eligible, inBank: c.inBank, short: Math.max(0, p.required - c.eligible), group: p.choiceGroup };
+      const c = counts.get(p.subjectId) ?? { inMedium: 0, eligible: 0 };
+      return { name: p.sectionName, required: p.required, eligible: c.eligible, inMedium: c.inMedium, inBank: bank.get(p.subjectId)?.inBank ?? 0, short: Math.max(0, p.required - c.eligible), group: p.choiceGroup };
     });
     const unequal = unequalGroups(plan);
-    const message = unequal.length > 0 ? `The alternatives of ${unequal.join(", ")} differ in questions, marks or negative mark; make them equal in Mock Tests › Sections.` : shortMessage(sections);
+    const message = unequal.length > 0 ? `The alternatives of ${unequal.join(", ")} differ in questions, marks or negative mark; make them equal in Mock Tests › Sections.` : shortMessage(sections, medium);
     return { ...base, built: false, complete: false, buildable: message === null, sections, message };
   }
 
@@ -107,7 +127,7 @@ export class MockReadinessService {
       p_actor_email: actor.email ?? "",
     });
     if (error) {
-      return { ok: false, message: shortFromDbError(error.message) ?? (/MOCK_GROUP_UNEQUAL/.test(error.message || "") ? "The alternatives of a choice group differ in questions, marks or negative mark; make them equal in Mock Tests › Sections." : /MOCK_BUILD_PARTIAL/.test(error.message || "") ? "This mock was built incomplete; it cannot be published." : /no section|no exam/.test(error.message || "") ? "This mock's pattern has no sections (or no exam)." : "The mock could not be published.") };
+      return { ok: false, message: shortFromDbError(error.message) ?? mediumErrorMessage(error.message) ?? (/MOCK_GROUP_UNEQUAL/.test(error.message || "") ? "The alternatives of a choice group differ in questions, marks or negative mark; make them equal in Mock Tests › Sections." : /MOCK_BUILD_PARTIAL/.test(error.message || "") ? "This mock was built incomplete; it cannot be published." : /no section|no exam/.test(error.message || "") ? "This mock's pattern has no sections (or no exam)." : "The mock could not be published.") };
     }
     return { ok: true, state: (data?.state as string | undefined) ?? "BUILT" };
   }

@@ -8,8 +8,9 @@
  *   publishQaSyllabus(q, examId, topicIds, tag, { tier, draft })
  *                                              → a PUBLISHED (or, with draft: true, a DRAFT) syllabus version of the QA exam
  *                                                 mapping exactly those topics (one SECTION → one UNIT per topic, MANUALLY_MAPPED)
- *   publishQaQuestion(q, topicId, actorId, tag, { examId }?) → a QA question PUBLISHED through the official path (import draft →
- *                                                 IN_REVIEW → APPROVED with the review checklist → fn_publish_question_version)
+ *   publishQaQuestion(q, topicId, actorId, tag, { examId, language }?) → a QA question PUBLISHED through the official path (import
+ *                                                 draft → IN_REVIEW → APPROVED with the review checklist → fn_publish_question_version);
+ *                                                 language 'en' (default) or 'hi' (MOCK-MEDIUM: a Hindi-medium fixture)
  *   readModelCountingAllExams(q)                → EXAM-QUESTION-LINK-1 negative control: re-creates fn_exam_syllabus_read_model
  *                                                 WITHOUT the 159 exam filter (it then counts every exam's questions)
  *   qaExamLogo(q, examId)                       → EXAM-LOGO-1 (126): the QA exam gets a logo OVERRIDE (a launch needs a
@@ -51,7 +52,7 @@ async function publishQaSyllabus(q, examId, topicIds, tag = 'qa-fixture', { tier
 }
 
 const REVIEW_CHECKLIST = JSON.stringify({ correct_key_verified: true, explanation_correct: true, no_ambiguity: true, topic_correct: true, difficulty_sensible: true, provenance_verified: true });
-async function publishQaQuestion(q, topicId, actorId, tag, { examId = null } = {}) {
+async function publishQaQuestion(q, topicId, actorId, tag, { examId = null, language = 'en' } = {}) {
   // EXAM-QUESTION-LINK-1 (158): every question belongs to ONE exam — a QA fixture question belongs to the internal QA exam
   // (allowed for QA_FIXTURE topics only). Before 158 is applied the old import takes no exam (schema-aware, both work).
   const [{ has }] = await q(`select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'questions' and column_name = 'exam_id') has`);
@@ -61,7 +62,7 @@ async function publishQaQuestion(q, topicId, actorId, tag, { examId = null } = {
   const [{ r }] = await q(`select public.fn_import_question_drafts($1::jsonb, $2::uuid) r`, [JSON.stringify({
     origin: 'AI_EXTERNAL', contract_version: 'CL-QUESTION-AUTHOR-v1.0', context_hash: 'f'.repeat(64), target_topic_id: topicId,
     ...(qaExam ? { target_exam_id: qaExam.id } : {}),
-    items: [{ client_ref: 'qa1', stem: `${tag} QA fixture question stem for the live gate`, difficulty: 'medium', language: 'en',
+    items: [{ client_ref: 'qa1', stem: `${tag} QA fixture question stem for the live gate`, difficulty: 'medium', language,
       options: [{ key: 'A', text: 'alpha' }, { key: 'B', text: 'beta' }, { key: 'C', text: 'gamma' }, { key: 'D', text: 'delta' }],
       correct_key: 'B', explanation_md: 'Option B is correct by the fixture rule; option A is the trap.', source_type: 'ORIGINAL',
       authoring_metadata: { clientRef: 'qa1', sourceType: 'ORIGINAL', distractorRationale: { A: 'trap' } } }],

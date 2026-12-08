@@ -50,7 +50,8 @@
     }
   },
   "Hindi.csv": {
-    "subject": null,
-    "_note": "the SSC GD Hindi-language paper: the canonical taxonomy has no Hindi subject, so every row is UNMAPPED_SUBJECT"
+    "subject": "Hindi",
+    "_note": "MOCK-MEDIUM Q6 (2026-12-09): the SSC GD Hindi-language paper → the canonical root subject \"Hindi\" (subject_type LANGUAGE, created by the owner through the exam screen). Its 12 topics live only in the database (no migration / seed in the repo names them), so NO topic is mapped yet — exact names only, never guessed. Every row stays UNMAPPED_TOPIC until the owner adds the exact topic slugs here, checked against the database. The CSV's topic labels: One Word Substitution, Fill in the Blanks, Error Spotting, Synonyms, Antonyms, Idioms & Phrases, Comprehension, Spelling, Sentence Rearrangement, Classification, History (and 11 repeated header rows).",
+    "topics": {}
   }
 }

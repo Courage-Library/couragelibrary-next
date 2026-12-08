@@ -63,6 +63,8 @@ export const EXAM_PAGE = {
     sectional: "Sectional",
     empty: "No mock tests are published for this exam yet.",
     signInForStatus: "Sign in to see your progress on each test.",
+    // MOCK-MEDIUM (163): the medium filter (offered when the list has both an English- and a Hindi-medium mock)
+    medium: { legend: "Show mocks in", all: "All", en: "English medium", hi: "Hindi medium" },
   },
   syllabus: {
     title: "Syllabus",

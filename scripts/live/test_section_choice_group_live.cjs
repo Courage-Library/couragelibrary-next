@@ -26,6 +26,8 @@
  *   SC-9b DELETE of a GROUPED section of a pattern with a published mock → CHOICE_GROUP_LOCKED (the row stays); a normal
  *         section of that pattern, and a grouped section of a pattern without a published mock → deleted as before
  *   SC-10 PINNED-GATES-1: the live fn_mock_build still holds the strings MOCK-SAFETY-LIVE's MN-5 / MN-6 replace
+ * MOCK-MEDIUM (163, Q7): a new mock of the exam never reuses another mock's questions, so every fresh build (SC-2 / SC-1 and
+ * their negative controls) first publishes one fresh question per section subject it needs (A + B; A + B + C).
  * Negative controls (each in a savepoint, undone; each must make its check FAIL):
  *   NC-1 the writable clause removed → SC-5 FAILS        NC-2 the lock trigger function a no-op → SC-6 FAILS
  *   NC-3 the builder summing every member → SC-1 FAILS   NC-4 the build state ignoring groups (160 body) → SC-2 FAILS
@@ -203,6 +205,9 @@ function client() {
       // ---------- SC-2 H empty → built, H listed empty, complete, publishable
       await publishQaQuestion(q, TB, admin, 'SCG B1');
       const sc2 = async () => {
+        // Q7 (163): fresh questions for N and E (H stays empty: C has none yet)
+        await publishQaQuestion(q, TA, admin, `SCG A-fresh-${sp + 1}`);
+        await publishQaQuestion(q, TB, admin, `SCG B-fresh-${sp + 1}`);
         const m = await mkMock(`scg-qa-m1-${++sp}`);
         const p = await inSp(() => publish(m));
         const s = await secsOf(m);
@@ -222,6 +227,10 @@ function client() {
       // ---------- SC-1 both full → one member counted, group copied
       await publishQaQuestion(q, TC, admin, 'SCG C1');
       const sc1 = async () => {
+        // Q7 (163): fresh questions for N, E and H
+        await publishQaQuestion(q, TA, admin, `SCG A-fresh-${sp + 1}`);
+        await publishQaQuestion(q, TB, admin, `SCG B-fresh-${sp + 1}`);
+        await publishQaQuestion(q, TC, admin, `SCG C-fresh-${sp + 1}`);
         const m = await mkMock(`scg-qa-m2-${++sp}`);
         const b = await inSp(() => publish(m));
         const s = await secsOf(m);

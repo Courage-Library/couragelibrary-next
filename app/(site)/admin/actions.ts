@@ -12,6 +12,7 @@ import { parsePatternForm } from "@/lib/admin/pattern-form";
 import { AdminService, getIstTomorrowDateStr } from "@/services/admin.service";
 import { MockReadinessService } from "@/services/mock-readiness.service";
 import { planMockSections, planTotals, storedNumber, type PatternSectionRow } from "@/lib/mocks/mock-plan";
+import { mediumErrorMessage, parseMedium } from "@/lib/mocks/medium";
 import { BulkImportEngine, BulkImportPayload, BulkImportResult } from "@/lib/admin/bulk-importer";
 import { QuestionCsvImporterService } from "@/services/question-factory/question-csv-importer.service";
 import { AdminQuestionFactoryService } from "@/services/question-factory/admin-question-factory.service";
@@ -1093,6 +1094,8 @@ export async function createMockTestAction(prevState: AdminActionResult | null, 
   const title = (formData.get("title") as string || "").trim();
   const slug = (formData.get("slug") as string || title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")).trim();
   const durationMinutes = Number(formData.get("durationMinutes") || 60);
+  // MOCK-MEDIUM (163): optional — en / hi, or none (every language, as before); fn_mock_build draws in it at publish
+  const medium = parseMedium(formData.get("medium"));
 
   if (!title || !slug) return { error: "Title and Slug are required." };
   // MOCK-SAFETY-1: the form's pattern is the mock's pattern — never silently replaced by another template's, and no
@@ -1155,6 +1158,7 @@ export async function createMockTestAction(prevState: AdminActionResult | null, 
     duration_minutes: durationMinutes,
     total_marks: totals.marks,
     total_questions: totals.questions,
+    medium,
     status: "draft",
   });
 
@@ -1173,6 +1177,9 @@ export async function updateMockTestAction(prevState: AdminActionResult | null, 
   const title = (formData.get("title") as string || "").trim();
   const slug = (formData.get("slug") as string || "").trim();
   const durationMinutes = Number(formData.get("durationMinutes") || 60);
+  // MOCK-MEDIUM (163): sent only by the edit form's medium field; the database refuses a change once built (MEDIUM_LOCKED)
+  const mediumSent = formData.has("medium");
+  const medium = parseMedium(formData.get("medium"));
 
   if (!id || !title) return { error: "Mock Test ID and Title are required." };
 
@@ -1183,9 +1190,11 @@ export async function updateMockTestAction(prevState: AdminActionResult | null, 
     title,
     slug: slug || undefined,
     duration_minutes: durationMinutes,
+    ...(mediumSent ? { medium } : {}),
     updated_at: new Date().toISOString(),
   }).eq("id", id);
 
+  if (error && mediumErrorMessage(error.message)) return actionFailure("VALIDATION", mediumErrorMessage(error.message)!);
   if (error) return dbFailure("updateMockTestAction", error);
 
   revalidatePath("/admin/mock-tests");

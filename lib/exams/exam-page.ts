@@ -45,6 +45,8 @@ export type MockListItem = {
   minutes: number | null;
   totalMarks: number | null;
   isFree: boolean;
+  /** MOCK-MEDIUM (163): the paper's language; null / absent = no medium (shown under every filter) */
+  medium?: "en" | "hi" | null;
 };
 /**
  * UX-IMP-1 (owner): the mock list order — free first, then by type (full-length → sectional → other), then by title

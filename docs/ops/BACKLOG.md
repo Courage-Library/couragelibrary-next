@@ -694,13 +694,25 @@ Mock Tests › Sections, syllabus exam screen + public exam table show "English 
 Gates: SECTION-CHOICE-GROUP (offline), SECTION-CHOICE-GROUP-LIVE (db shard). **Release order:** apply 161 → regenerate
 types (`npm run db:types`, compare with the hand edit) → push (TYPES1-CLOSE X-1 reads the new columns live).
 
-## MOCK-MEDIUM: the paper's language (English / Hindi) — BLOCKER for any SSC GD mock (Step 0 pending)
+## MOCK-MEDIUM: the paper's language (English / Hindi) — BUILT locally 2026-12-09 (migration 163 NOT applied)
 
-**Status:** logged 2026-12-06 (owner). **Blocker for any GD mock, not backlog.** Do not build now.
+**Status:** Step 0 accepted 2026-12-09 (owner: Q1 A one mock per medium; Q2 A LANGUAGE subjects exempt; Q3 A preselect =
+the latest attempt's medium on the exam, else `language_preference`; Q4 A ranking per mock; Q5 A English Comprehension
+draws regardless; Q6 A Hindi.csv flow; Q7 A no question reused across mocks). Built on branch `mock-medium` (worktree),
+committed locally. Migration `20261209000163_mock_medium.sql` + `docs/database/rollback/163_rollback.sql`: `mock_tests.medium`
+(en / hi / NULL), INVOKER rules `fn_mock_medium_fits` / `fn_mock_question_used_elsewhere`, the mock's own counter
+`fn_mock_eligible_counts`, fn_mock_build (161 + 3 edits) and the 160 guard (+ MOCK_MEDIUM_MISMATCH) replaced in place,
+MEDIUM_LOCKED trigger; no new SECURITY DEFINER. App: admin medium field (optional, default none), readiness on the mock's
+own pool, exam page medium filter (Q3), instructions label. Hindi.csv mapped to subject "Hindi" (topics by exact name only —
+none mapped yet: the 12 topic names are only in the DB); `content-import-1.cjs --draft-only` (not run).
+Gates: MOCK-MEDIUM (offline), MOCK-MEDIUM-LIVE (db shard; NOT run yet). **Release order:** backup + TLS → dry-run 163 →
+MOCK-MEDIUM-LIVE `--pre` → apply 163 → MOCK-MEDIUM-LIVE, MOCK-SAFETY-LIVE, SECTION-CHOICE-GROUP-LIVE, EXAM-INTAKE-E2-LIVE →
+regenerate types (compare with the hand edit) → push; a live dispatch (DB change).
+**Follow-ups:** the /mock-tests dashboard has no medium filter (exam page only); the exam page reads the medium with the
+admin client (narrow: published static ids already listed) — a narrow public DEFINER read would follow the PAY-1 B2b
+convention; Q7 excludes dynamic (per-student) mocks and also applies to the NULL group (new CGL mocks never reuse).
 
 **Decided (owner, #92, 2026-12-06):** separate questions per language — no question carries en + hi versions.
-**Step 0 (pending):** how mocks filter by the student's medium. Language-subject sections (English, Hindi) are exempt
-(they are drawn as they are, whatever the medium).
 
 **What:** an SSC GD paper is taken in one medium (English or Hindi) for the non-language sections. The bank records a
 question's language (read-only, 2026-12-06: 424 questions `hi`, 258 `en` on GD), but a mock has no medium and nothing

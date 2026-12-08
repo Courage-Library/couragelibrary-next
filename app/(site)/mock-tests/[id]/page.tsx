@@ -10,6 +10,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { ShieldAlert, CheckCircle2, ArrowLeft, Eye } from "lucide-react";
 import { StartTestActionButton } from "@/components/assessment/start-test-action-button";
 import { startMockWithChoiceAction } from "./actions";
+import { MEDIUM_LABEL } from "@/lib/mocks/medium";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -105,6 +106,12 @@ export default async function MockTestInstructionsPage({ params, searchParams }:
                 {data.exam.category}
               </Badge>
               <span className="text-xs text-slate-500 font-semibold">{data.exam.title}</span>
+              {/* MOCK-MEDIUM (163): the paper's language, as a label */}
+              {data.test.medium && (
+                <Badge variant="outline" className="text-xs" data-mock-medium={data.test.medium}>
+                  {MEDIUM_LABEL[data.test.medium]}
+                </Badge>
+              )}
             </div>
             <h1 className="text-h2 font-bold text-fg">{data.test.title}</h1>
             <CardDescription className="text-xs text-slate-500">

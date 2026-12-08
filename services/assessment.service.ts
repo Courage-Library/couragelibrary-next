@@ -229,6 +229,8 @@ export interface MockTestInstructionsData {
     totalQuestions: number;
     totalMarks: number;
     isFree: boolean;
+    /** MOCK-MEDIUM (163): the paper's language ("en" / "hi"), or null (no medium) */
+    medium: "en" | "hi" | null;
   };
   exam: {
     title: string;
@@ -1110,7 +1112,7 @@ export class AssessmentService {
     const { data: auth } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
     const uid = auth?.user?.id ?? null;
     const ad = createAdminServerSupabaseClient();
-    const testRes = await ad.from("mock_tests").select("id, title, slug, duration_minutes, total_questions, total_marks, is_free, status, is_dynamic, created_for_user_id, mock_templates(exams(title, category))").eq("id", testId).maybeSingle();
+    const testRes = await ad.from("mock_tests").select("id, title, slug, duration_minutes, total_questions, total_marks, is_free, status, is_dynamic, created_for_user_id, medium, mock_templates(exams(title, category))").eq("id", testId).maybeSingle();
     const t = testRes.data;
     if (!t) return null;
     const visible = (t.is_dynamic === false && t.status === "published") || (t.is_dynamic === true && !!uid && t.created_for_user_id === uid);
@@ -1133,6 +1135,7 @@ export class AssessmentService {
         totalQuestions: t.total_questions,
         totalMarks: Number(t.total_marks),
         isFree: (await accessMany("MOCK_TEST", [String(t.id)])).get(String(t.id))?.tier === "FREE", // PAY-1 B3: the policy
+        medium: t.medium === "en" || t.medium === "hi" ? t.medium : null, // MOCK-MEDIUM (163)
       },
       exam: {
         title: t.mock_templates?.exams?.title || "National Exam",

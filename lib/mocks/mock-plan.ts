@@ -12,6 +12,11 @@
  * SECTION-CHOICE-GROUP (migration 161): a plan item carries its choice group when the plan holds >= 2 members of it
  * (one member alone is a normal section — fn_mock_build applies the same rule); totals count ONE member per group;
  * the plan is short only when a normal section is short or NO member of a group has enough questions.
+ * MOCK-MEDIUM (migration 163): the medium is the mock's own (mock_tests.medium, read by fn_mock_build itself); the plan
+ * passes it to the short sentence only ("has 5 published in Hindi medium"). A section's eligible count is the mock's own
+ * (fn_mock_eligible_counts: in the medium, not in another mock of the exam + medium — Q7); inMedium counts before the
+ * no-reuse rule, so the sentence can say why a section is short.
+ * No import: several offline gates load this file on its own (lib/mocks/medium.ts holds the same labels).
  */
 
 export type PatternSectionRow = {
@@ -121,7 +126,7 @@ export function planPayload(plan: MockPlanItem[]): Array<{ pattern_section_id: s
   return plan.map((s) => ({ pattern_section_id: s.patternSectionId, required: s.required }));
 }
 
-export type SectionReadiness = { name: string; required: number; eligible: number; inBank: number; short: number; group?: string | null };
+export type SectionReadiness = { name: string; required: number; eligible: number; inBank: number; short: number; group?: string | null; inMedium?: number };
 
 /**
  * SECTION-CHOICE-GROUP: the sections that make a plan short — a normal section without enough eligible questions, or
@@ -134,11 +139,17 @@ export function shortSections(sections: SectionReadiness[]): SectionReadiness[] 
   });
 }
 
-/** "Short of questions: English needs 20, has 0 published." — null when nothing is short */
-export function shortMessage(sections: SectionReadiness[]): string | null {
+/**
+ * "Short of questions: English needs 20, has 0 published." — null when nothing is short. MOCK-MEDIUM: with a medium,
+ * "… has 3 published in Hindi medium"; when questions exist but are already in another mock of the exam (Q7, never
+ * reused), the sentence says so.
+ */
+export function shortMessage(sections: SectionReadiness[], medium: "en" | "hi" | null = null): string | null {
   const short = shortSections(sections);
   if (short.length === 0) return null;
-  return `Short of questions: ${short.map((s) => `${s.name} needs ${s.required}, has ${s.eligible} published`).join("; ")}.`;
+  const where = medium ? ` in ${medium === "hi" ? "Hindi" : "English"} medium` : "";
+  const reused = short.some((s) => typeof s.inMedium === "number" && s.inMedium > s.eligible);
+  return `Short of questions: ${short.map((s) => `${s.name} needs ${s.required}, has ${s.eligible} published${where}`).join("; ")}.${reused ? " Questions already in another mock of this exam are not reused." : ""}`;
 }
 
 /** the database's MOCK_SHORT error ("MOCK_SHORT: [{section, required, eligible}]") as the same sentence */

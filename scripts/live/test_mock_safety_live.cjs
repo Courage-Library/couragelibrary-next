@@ -29,7 +29,8 @@
  *   MN-2 the eligible count without the exam filter → ML-1 FAILS (another exam's questions counted)
  *   MN-3 the backstop removed (087 guard body) → ML-8 FAILS (the other exam's question is accepted)
  *   MN-4 the publish guard trigger disabled → ML-3 FAILS (an unbuilt mock is published)
- *   MN-5 the builder with the old 0 → 0.5 fallback → ML-5 FAILS
+ *   MN-5 the builder with the old 0 → 0.5 fallback → ML-5 FAILS (MOCK-MEDIUM 163, Q7: its second mock of the QA exam
+ *        never reuses the first mock's questions, so MN-5 first publishes 2 fresh A + 1 fresh B questions — undone)
  *   MN-6 the builder without its row lock (FOR UPDATE) → the lock check FAILS
  * Run: node scripts/live/test_mock_safety_live.cjs [--pre] | --local=<port> [--pre]
  *   --pre   160 is not applied yet: the transaction first runs the migration
@@ -236,6 +237,10 @@ const FNS = ['public.fn_mock_section_counts(uuid,uuid[])', 'public.fn_mock_build
       chk('ML-5 negative mark: S1 section + questions 0 (never 0.5); S2 0.25', negOk(secs4, qs4), JSON.stringify({ secs4, qs4 }));
       const mn5 = await inSp(async () => {
         await redefine('public.fn_mock_build(uuid,jsonb)', [['v_ps.marks_per_question, v_ps.negative_mark)\n        RETURNING id INTO v_sec;', 'v_ps.marks_per_question, COALESCE(NULLIF(v_ps.negative_mark, 0), 0.5))\n        RETURNING id INTO v_sec;'], ['v_q + e.rn, v_ps.marks_per_question, v_ps.negative_mark', 'v_q + e.rn, v_ps.marks_per_question, COALESCE(NULLIF(v_ps.negative_mark, 0), 0.5)']]);
+        // MOCK-MEDIUM (163, Q7): a second mock of the exam draws only questions no other mock holds — fresh ones (undone)
+        await publishQaQuestion(q, TA, admin, 'MOCK-SAFETY A3');
+        await publishQaQuestion(q, TA, admin, 'MOCK-SAFETY A4');
+        await publishQaQuestion(q, TB, admin, 'MOCK-SAFETY B2');
         const m = await mkMock('mock-safety-qa-mock-mn5');
         await q(`select public.fn_mock_build($1, $2::jsonb)`, [m, PLAN]);
         return negOk(await q(`select section_order o, negative_mark::text neg from mock_sections where mock_test_id = $1 order by section_order`, [m]), await mockQs(m));

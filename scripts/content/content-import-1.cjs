@@ -15,6 +15,9 @@
  *   (default) DRY-RUN — reads only (gate lookups), writes nothing; proves it with before / after row counts
  *   --what-if-inactive-exam   DRY-RUN only: shows the result if gate 4 accepted the (inactive) SSC GD exam
  *   --commit                  imports the rows that passed a fresh dry-run, then moves the clean ones to IN_REVIEW
+ *   --draft-only              (with --commit; MOCK-MEDIUM Q6, owner 2026-12-09) imports the same rows but SKIPS the IN_REVIEW
+ *                             move: every imported row stays DRAFT (for the Hindi.csv flow — the owner reviews them first).
+ *                             Without --commit it is refused (a dry-run writes nothing anyway).
  * Output: counts on stdout; the per-row report (stems included) goes to --out, which must be OUTSIDE the repo.
  * Run: node scripts/content/content-import-1.cjs --exam=ssc-gd-constable --src="D:/Courage Library/csv" --out="E:/CourageLibrary-Backups/content-import-1"
  * EXAM-QUESTION-LINK-1: --exam is REQUIRED (the exam the questions are written for; every CSV row carries it).
@@ -33,12 +36,14 @@ const SRC = arg('src');
 const OUT = path.resolve(arg('out') || 'E:/CourageLibrary-Backups/content-import-1');
 const COMMIT = flag('commit');
 const WHAT_IF = flag('what-if-inactive-exam');
+const DRAFT_ONLY = flag('draft-only');
 if (!SRC) throw new Error('--src=<folder with the 5 CSVs> is required');
 // EXAM-QUESTION-LINK-1 (decision #91): every question belongs to exactly ONE exam — the target exam is required
 const TARGET_EXAM = arg('exam');
 if (!TARGET_EXAM) throw new Error('--exam=<exam slug> is required: every question belongs to exactly one exam (e.g. --exam=ssc-gd-constable)');
 if (OUT.startsWith(ROOT + path.sep)) throw new Error('--out must be outside the repository (the report contains question text)');
 if (COMMIT && WHAT_IF) throw new Error('--what-if-inactive-exam is a dry-run simulation; it can never be combined with --commit');
+if (DRAFT_ONLY && !COMMIT) throw new Error('--draft-only only changes --commit (rows stay DRAFT); a dry-run writes nothing');
 
 // ---------- TS services (same loader as the offline gates) ----------
 const origResolve = Module._resolveFilename;
@@ -212,7 +217,7 @@ async function counts(pg) {
   if (COMMIT) {
     const pass = candidates.filter((r) => !r.skip);
     const res = await QuestionCsvImporterService.run({ rows: pass.map(toCsvRow), mode: 'commit', actorId: actor.id, supabase: sb, rowMetadata: pass.map(importInfo) });
-    committed = { imported: 0, inReview: 0, draftFlagged: 0, failed: 0, batches: res.batchIds.length };
+    committed = { imported: 0, inReview: 0, draftFlagged: 0, draftOnly: 0, failed: 0, batches: res.batchIds.length };
     // one audit row per import batch (the same action the factory service writes for an import)
     for (const batchId of res.batchIds) {
       const n = res.rows.filter((x) => x.status === 'IMPORTED').length;
@@ -224,6 +229,8 @@ async function counts(pg) {
       committed.imported++;
       r.versionId = x.versionId;
       if (r.flags.length) { r.final = 'DRAFT'; committed.draftFlagged++; continue; }
+      // --draft-only (MOCK-MEDIUM Q6): no IN_REVIEW move — the row stays DRAFT (no transition, no transition audit row)
+      if (DRAFT_ONLY) { r.final = 'DRAFT'; committed.draftOnly++; continue; }
       const { data, error } = await sb.rpc('fn_transition_question_version', { p_version_id: x.versionId, p_to: 'IN_REVIEW', p_actor: actor.id, p_notes: 'CONTENT-IMPORT-1: passed the automated gates', p_checklist: null });
       if (error || !data?.success) { r.final = 'DRAFT'; r.flags.push('TRANSITION_FAILED'); committed.draftFlagged++; continue; }
       await sb.from('admin_audit_logs').insert({ actor_id: actor.id, actor_email: actor.email, action_type: 'QF_TRANSITION_IN_REVIEW', target_entity: 'question_version', target_id: x.versionId, old_value: { lifecycle_status: 'DRAFT' }, new_value: { lifecycle_status: 'IN_REVIEW', source: 'CONTENT-IMPORT-1' }, reason: null });
@@ -238,11 +245,11 @@ async function counts(pg) {
   const perFile = Object.fromEntries(FILES.map((f) => [f, tally(rows.filter((r) => r.file === f), 'skip')]));
   const flagged = rows.filter((r) => !r.skip && r.flags.length);
   const summary = {
-    mode: COMMIT ? 'COMMIT' : WHAT_IF ? 'DRY-RUN (what-if: gate 4 accepts the inactive SSC GD exam)' : 'DRY-RUN',
+    mode: COMMIT ? (DRAFT_ONLY ? 'COMMIT (draft-only: rows stay DRAFT)' : 'COMMIT') : WHAT_IF ? 'DRY-RUN (what-if: gate 4 accepts the inactive SSC GD exam)' : 'DRY-RUN',
     sourceRows: rows.length,
     skippedByReason: tally(rows.filter((r) => r.skip), 'skip'),
     wouldImport: rows.filter((r) => !r.skip).length,
-    wouldGoInReview: rows.filter((r) => !r.skip && !r.flags.length).length,
+    wouldGoInReview: DRAFT_ONLY ? 0 : rows.filter((r) => !r.skip && !r.flags.length).length,
     wouldStayDraftFlagged: flagged.length,
     flags: flagged.flatMap((r) => r.flags).reduce((m, f) => ((m[f] = (m[f] || 0) + 1), m), {}),
     bySubjectLanguage: rows.filter((r) => !r.skip).reduce((m, r) => ((m[`${r.subject} / ${r.language}`] = (m[`${r.subject} / ${r.language}`] || 0) + 1), m), {}),

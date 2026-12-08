@@ -1643,7 +1643,7 @@ export class AdminService {
     // exam / pattern details still through the session (their own RLS unchanged), attached in the old embed shape.
     const { data: mockRows } = await createAdminServerSupabaseClient()
       .from("mock_tests")
-      .select("id, title, slug, duration_minutes, total_questions, total_marks, status, created_at, template_id")
+      .select("id, title, slug, duration_minutes, total_questions, total_marks, status, created_at, template_id, medium")
       .eq("is_dynamic", false)
       .eq("status", "published")
       .order("created_at", { ascending: false });
@@ -1676,6 +1676,7 @@ export class AdminService {
         patternId: pattern.id || "",
         patternName: pattern.name || "Standard Pattern",
         sectionsCount: 1,
+        medium: m.medium === "en" || m.medium === "hi" ? (m.medium as "en" | "hi") : null, // MOCK-MEDIUM (163)
       };
     });
 
