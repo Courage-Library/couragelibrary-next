@@ -4352,6 +4352,7 @@ export type Database = {
       }
       mock_sections: {
         Row: {
+          choice_group: string | null
           created_at: string
           duration_minutes: number | null
           id: string
@@ -4366,6 +4367,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          choice_group?: string | null
           created_at?: string
           duration_minutes?: number | null
           id?: string
@@ -4379,6 +4381,7 @@ export type Database = {
           subject_id_node_type?: never
         }
         Update: {
+          choice_group?: string | null
           created_at?: string
           duration_minutes?: number | null
           id?: string
@@ -7546,6 +7549,7 @@ export type Database = {
       test_attempts: {
         Row: {
           access_tier: string | null
+          chosen_section_ids: string[] | null
           client_ip: string | null
           created_at: string
           id: string
@@ -7563,6 +7567,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           access_tier?: string | null
+          chosen_section_ids?: string[] | null
           client_ip?: string | null
           created_at?: string
           id?: string
@@ -7579,6 +7584,7 @@ export type Database = {
         }
         Update: {
           access_tier?: string | null
+          chosen_section_ids?: string[] | null
           client_ip?: string | null
           created_at?: string
           id?: string
@@ -10141,6 +10147,15 @@ export type Database = {
       fn_outline_lines_valid: { Args: { p_items: string[] }; Returns: boolean }
       fn_override_mistake_cognitive_type: {
         Args: { p_user_override_type_id: string; p_vault_id: string }
+        Returns: Json
+      }
+      fn_pattern_section_set_choice_group: {
+        Args: {
+          p_actor_email: string
+          p_actor_id: string
+          p_choice_group: string
+          p_section_id: string
+        }
         Returns: Json
       }
       fn_payment_job_lease: {

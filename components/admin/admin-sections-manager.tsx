@@ -183,6 +183,12 @@ export function AdminSectionsManager({ sections, patterns, categories, subjects,
                         {sec.questionCount} questions required · {sec.marksPerQuestion} marks each · {totalMarks} marks in total
                         {sec.negativeMark > 0 ? ` · −${sec.negativeMark} per wrong answer` : ""}
                       </p>
+                      {sec.choiceGroup ? (
+                        <p data-section-choice-group={sec.choiceGroup} className="mt-1 text-[13px] text-fg-secondary">
+                          Choice group “{sec.choiceGroup}”: the candidate takes one of{" "}
+                          {sections.filter((x) => x.patternId === sec.patternId && x.choiceGroup === sec.choiceGroup).map((x) => x.name).join(" or ")}
+                        </p>
+                      ) : null}
                       <p data-section-counts className={`mt-1 text-[13px] font-semibold ${ok ? "text-success-700" : "text-warning-800"}`}>
                         {sec.questionsInBank || 0} in the bank · {sec.questionsPublished || 0} published
                         {ok ? "" : ` — ${sec.questionCount - (sec.questionsPublished || 0)} short`}
@@ -279,6 +285,12 @@ export function AdminSectionsManager({ sections, patterns, categories, subjects,
           <StudioField label="Negative mark per wrong answer" htmlFor="sc-new-negative">
             <input id="sc-new-negative" name="negativeMark" type="number" step="0.01" defaultValue={0.5} className={studioControl} />
           </StudioField>
+          <StudioField label="Choice group (optional)" htmlFor="sc-new-group">
+            <input id="sc-new-group" name="choiceGroup" type="text" maxLength={40} placeholder="e.g. language" aria-describedby="sc-group-hint" className={studioControl} />
+          </StudioField>
+          <p id="sc-group-hint" className="-mt-2 text-[12px] text-fg-secondary">
+            Sections of one pattern with the same key are alternatives: the candidate takes ONE (e.g. two alternative language sections). Give them equal questions and marks. Locked once a mock of the pattern is published.
+          </p>
           <div className="flex justify-end gap-2 border-t border-line pt-3">
             <button type="button" className={studioQuietAction} onClick={() => setAddOpen(false)}>
               Cancel
@@ -313,6 +325,12 @@ export function AdminSectionsManager({ sections, patterns, categories, subjects,
             <StudioField label="Negative mark per wrong answer" htmlFor="sc-edit-negative">
               <input id="sc-edit-negative" name="negativeMark" type="number" step="0.01" defaultValue={editingSection.negativeMark} className={studioControl} />
             </StudioField>
+            <StudioField label="Choice group (optional)" htmlFor="sc-edit-group">
+              <input id="sc-edit-group" name="choiceGroup" type="text" maxLength={40} defaultValue={editingSection.choiceGroup ?? ""} placeholder="e.g. language" aria-describedby="sc-edit-group-hint" className={studioControl} />
+            </StudioField>
+            <p id="sc-edit-group-hint" className="-mt-2 text-[13px] text-fg-secondary">
+              Sections of this pattern with the same key are alternatives: the candidate takes ONE. Empty = a normal section. Refused once a mock of the pattern is published.
+            </p>
             <div className="flex justify-end gap-2 border-t border-line pt-3">
               <button type="button" className={studioQuietAction} onClick={() => setEditingSection(null)}>
                 Cancel

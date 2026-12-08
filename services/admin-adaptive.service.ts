@@ -1,5 +1,6 @@
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import type { Json } from "@/types/database";
+import { refuseChoiceGroups } from "@/lib/mocks/choice-guard";
 import { AdaptiveAnalyticsService } from "./adaptive/adaptive-analytics.service";
 import type {
   AdaptiveAnalyticsFilters,
@@ -651,6 +652,10 @@ export class AdminAdaptiveService {
     if (config.target_duration_minutes <= 0) throw new Error("target_duration_minutes must be > 0.");
 
     const supabase = this.getClient();
+
+    // SECTION-CHOICE-GROUP: adaptive tests do not support "choose one" sections yet → a pattern with groups is refused
+    const unsupported = await refuseChoiceGroups("adaptive test", { patternId: config.pattern_id ?? null });
+    if (unsupported) throw new Error(unsupported.message);
 
     let oldData: Json | null = null;
     if (config.id) {

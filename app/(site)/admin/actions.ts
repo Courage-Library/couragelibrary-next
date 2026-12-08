@@ -386,6 +386,8 @@ export async function createSectionAction(
   if (!name) return { error: "Section name is required." };
   if (!questionCount || questionCount < 1) return { error: "Question count must be at least 1." };
   if (!marksPerQuestion || marksPerQuestion <= 0) return { error: "Marks per question must be > 0." };
+  const choiceGroup = sectionChoiceGroup(formData);
+  if (choiceGroup === false) return { error: CHOICE_GROUP_HINT };
 
   const supabaseRaw = createAdminServerSupabaseClient();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -425,7 +427,7 @@ export async function createSectionAction(
 
   const nextOrder = (orderData?.[0]?.section_order || 0) + 1;
 
-  const { error: insErr } = await supabase.from("pattern_sections").insert({
+  const { data: inserted, error: insErr } = await supabase.from("pattern_sections").insert({
     pattern_id: patternId,
     subject_id: subject.id,
     section_name: name,
@@ -433,9 +435,14 @@ export async function createSectionAction(
     marks_per_question: marksPerQuestion,
     negative_mark: negativeMark,
     section_order: nextOrder,
-  });
+  }).select("id").single();
 
-  if (insErr) return dbFailure("createSectionAction", insErr);
+  if (insErr || !inserted) return dbFailure("createSectionAction", insErr);
+  // SECTION-CHOICE-GROUP: the group is set through the audited setter (refused on a pattern with a published mock)
+  if (choiceGroup) {
+    const set = await setSectionChoiceGroup(inserted.id, choiceGroup, authCheck);
+    if (set) return { error: `"${name}" was added without its choice group: ${set}` };
+  }
 
   revalidatePath("/admin/mock-tests/sections");
   revalidatePath("/admin/mock-tests/patterns");
@@ -458,6 +465,8 @@ export async function updateSectionAction(
 
   if (!id || !name) return { error: "Section ID and Name are required." };
   if (name.length > 120) return { error: "Section name: at most 120 characters." };
+  const choiceGroup = sectionChoiceGroup(formData);
+  if (choiceGroup === false) return { error: CHOICE_GROUP_HINT };
 
   const supabaseRaw = createAdminServerSupabaseClient();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -465,10 +474,16 @@ export async function updateSectionAction(
 
   // OFFICIAL-SECTION-NAMES-1: the name is the exam's OFFICIAL section name (what students see); the master subject
   // link (subject_id) is never changed here, so lessons and questions stay shared. One name per pattern.
-  const { data: current } = await supabase.from("pattern_sections").select("pattern_id").eq("id", id).maybeSingle();
+  const { data: current } = await supabase.from("pattern_sections").select("pattern_id, choice_group").eq("id", id).maybeSingle();
   if (!current) return { error: "Section not found. Reload the page." };
   const { data: clash } = await supabase.from("pattern_sections").select("id").eq("pattern_id", current.pattern_id).ilike("section_name", name).neq("id", id).limit(1);
   if (clash && clash.length > 0) return { error: `"${name}" already exists in this pattern.` };
+  // SECTION-CHOICE-GROUP: a changed group first, through the audited setter — refused (nothing saved) on a pattern
+  // that has a published mock (CHOICE_GROUP_LOCKED, enforced by the database)
+  if ((current.choice_group ?? null) !== choiceGroup) {
+    const set = await setSectionChoiceGroup(id, choiceGroup, authCheck);
+    if (set) return { error: set };
+  }
 
   const { error } = await supabase.from("pattern_sections").update({
     section_name: name,
@@ -489,6 +504,29 @@ export async function updateSectionAction(
   return { success: true, message: `Section "${name}" updated successfully.` };
 }
 
+/** SECTION-CHOICE-GROUP: the form's "Choice group" — null when empty, false when not a valid key */
+const CHOICE_GROUP_HINT = "Choice group: lower-case letters, digits or _ (starting with a letter, at most 40), e.g. language — or leave it empty.";
+function sectionChoiceGroup(formData: FormData): string | null | false {
+  const raw = String(formData.get("choiceGroup") ?? "").trim().toLowerCase();
+  if (!raw) return null;
+  return /^[a-z][a-z0-9_]{0,39}$/.test(raw) ? raw : false;
+}
+
+/** the audited setter (migration 161): null on success, else the message to show */
+async function setSectionChoiceGroup(sectionId: string, choiceGroup: string | null, actor: { userId?: string | null; userEmail?: string | null }): Promise<string | null> {
+  const { error } = await createAdminServerSupabaseClient().rpc("fn_pattern_section_set_choice_group", {
+    p_section_id: sectionId,
+    p_choice_group: choiceGroup ?? "",
+    p_actor_id: actor.userId ?? null,
+    p_actor_email: actor.userEmail ?? "",
+  } as never);
+  if (!error) return null;
+  if (/CHOICE_GROUP_LOCKED/.test(error.message || "")) return "This pattern has a published mock: its choice groups cannot change. Unpublish its mocks first.";
+  if (/CHOICE_GROUP: a group key/.test(error.message || "")) return CHOICE_GROUP_HINT;
+  dbFailure("setSectionChoiceGroup", error);
+  return "The choice group could not be saved. Please try again.";
+}
+
 /**
  * Server Action: Safely Delete Section without deleting questions
  */
@@ -501,6 +539,8 @@ export async function deleteSectionAction(sectionId: string): Promise<AdminActio
   const supabase = supabaseRaw;
 
   const { error } = await supabase.from("pattern_sections").delete().eq("id", sectionId);
+  // SECTION-CHOICE-GROUP (161): a grouped section of a pattern with a published mock is not deleted
+  if (error && /CHOICE_GROUP_LOCKED/.test(error.message || "")) return actionFailure("VALIDATION", "This pattern has a published mock: a section of a choice group cannot be deleted. Unpublish its mocks first.");
   if (error) return dbFailure("deleteSectionAction", error);
 
   revalidatePath("/admin/mock-tests/sections");

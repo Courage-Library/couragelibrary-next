@@ -21,6 +21,7 @@ import {
 import { AdaptiveEngineService } from "./adaptive-engine.service";
 import { AdaptiveStateService } from "./adaptive-state.service";
 import { canAccess } from "@/lib/access/policy";
+import { refuseChoiceGroups } from "@/lib/mocks/choice-guard";
 import { AssessmentService } from "@/services/assessment.service";
 import { calculateExamDuration } from "@/lib/assessment/timing";
 
@@ -172,6 +173,10 @@ export class AdaptiveSessionService {
       );
     }
 
+    // SECTION-CHOICE-GROUP: adaptive tests do not support "choose one" sections yet → refused, new or resumed (fail closed)
+    const unsupportedConfig = await refuseChoiceGroups("adaptive test", { patternId: targetConfig.pattern_id, mockTestId: detection.mockTestId });
+    if (unsupportedConfig) throw new AdaptiveEngineError(unsupportedConfig.code, unsupportedConfig.message);
+
     // Concurrency Lock: serialize simultaneous start requests for the same user and config
     const lockKey = `${userId}__adaptive__${targetConfig.id}`;
     while (this.attemptCreationLocks.has(lockKey)) {
@@ -290,6 +295,9 @@ export class AdaptiveSessionService {
       if (!containerMockTestId) {
         throw new AdaptiveEngineError("INTERNAL_ADAPTIVE_ERROR", "Could not associate adaptive attempt with test container.");
       }
+      // SECTION-CHOICE-GROUP: the container mock must not have "choose one" sections (fail closed)
+      const unsupportedContainer = await refuseChoiceGroups("adaptive test", { mockTestId: containerMockTestId });
+      if (unsupportedContainer) throw new AdaptiveEngineError(unsupportedContainer.code, unsupportedContainer.message);
       if (!(await canAccess("MOCK_TEST", containerMockTestId))) {
         throw new AdaptiveEngineError("PREMIUM_ACCESS_DENIED", "This adaptive mock is part of Pro.");
       }

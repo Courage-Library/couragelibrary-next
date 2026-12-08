@@ -9,6 +9,9 @@
  * MOCK-SECTION-PATTERN: only sections of the template's OWN pattern are ever considered.
  * Pure (no I/O): the "mock is buildable" check, the admin totals and fn_mock_build (migration 160, which re-checks
  * the plan) all start from this plan.
+ * SECTION-CHOICE-GROUP (migration 161): a plan item carries its choice group when the plan holds >= 2 members of it
+ * (one member alone is a normal section — fn_mock_build applies the same rule); totals count ONE member per group;
+ * the plan is short only when a normal section is short or NO member of a group has enough questions.
  */
 
 export type PatternSectionRow = {
@@ -20,6 +23,8 @@ export type PatternSectionRow = {
   marks_per_question: number | string | null;
   negative_mark: number | string | null;
   section_order: number;
+  /** 157: sections of one pattern with the same group are alternatives (the candidate takes one) */
+  choice_group?: string | null;
 };
 
 export type MockTemplateLike = { pattern_id: string | null; test_type: string | null; description: string | null };
@@ -31,6 +36,8 @@ export type MockPlanItem = {
   required: number;
   marksPerQuestion: number;
   negativeMark: number;
+  /** SECTION-CHOICE-GROUP: the group when the plan holds >= 2 of its members, else null (a normal section) */
+  choiceGroup: string | null;
 };
 
 /** a number as stored (0 stays 0); only a missing value takes the default */
@@ -69,6 +76,8 @@ export function planMockSections(tpl: MockTemplateLike | null, mockSlug: string,
   } else {
     target = all;
   }
+  const members = new Map<string, number>();
+  for (const ps of target) if (ps.choice_group) members.set(ps.choice_group, (members.get(ps.choice_group) ?? 0) + 1);
   return target.map((ps) => ({
     patternSectionId: ps.id,
     subjectId: ps.subject_id,
@@ -76,15 +85,35 @@ export function planMockSections(tpl: MockTemplateLike | null, mockSlug: string,
     required: meta.questionCount && target.length === 1 ? Number(meta.questionCount) : ps.num_questions || 25,
     marksPerQuestion: storedNumber(ps.marks_per_question, 2),
     negativeMark: storedNumber(ps.negative_mark, 0),
+    choiceGroup: ps.choice_group && (members.get(ps.choice_group) ?? 0) >= 2 ? ps.choice_group : null,
   }));
 }
 
-/** totals come from the sections, never from typed values */
+/** totals come from the sections, never from typed values — every normal section + ONE member per choice group */
 export function planTotals(plan: MockPlanItem[]): { questions: number; marks: number } {
+  const seen = new Set<string>();
+  const counted = plan.filter((s) => {
+    if (!s.choiceGroup) return true;
+    if (seen.has(s.choiceGroup)) return false;
+    seen.add(s.choiceGroup);
+    return true;
+  });
   return {
-    questions: plan.reduce((a, s) => a + s.required, 0),
-    marks: Math.round(plan.reduce((a, s) => a + s.required * s.marksPerQuestion, 0) * 100) / 100,
+    questions: counted.reduce((a, s) => a + s.required, 0),
+    marks: Math.round(counted.reduce((a, s) => a + s.required * s.marksPerQuestion, 0) * 100) / 100,
   };
+}
+
+/** fn_mock_build refuses a group whose members differ (questions / marks / negative mark): the same check, for the admin */
+export function unequalGroups(plan: MockPlanItem[]): string[] {
+  const sig = new Map<string, Set<string>>();
+  for (const s of plan) {
+    if (!s.choiceGroup) continue;
+    const set = sig.get(s.choiceGroup) ?? new Set<string>();
+    set.add(`${s.required}|${s.marksPerQuestion}|${s.negativeMark}`);
+    sig.set(s.choiceGroup, set);
+  }
+  return [...sig.entries()].filter(([, v]) => v.size > 1).map(([k]) => k);
 }
 
 /** fn_mock_build's plan argument */
@@ -92,11 +121,22 @@ export function planPayload(plan: MockPlanItem[]): Array<{ pattern_section_id: s
   return plan.map((s) => ({ pattern_section_id: s.patternSectionId, required: s.required }));
 }
 
-export type SectionReadiness = { name: string; required: number; eligible: number; inBank: number; short: number };
+export type SectionReadiness = { name: string; required: number; eligible: number; inBank: number; short: number; group?: string | null };
+
+/**
+ * SECTION-CHOICE-GROUP: the sections that make a plan short — a normal section without enough eligible questions, or
+ * EVERY member of a group where no member has enough (one full alternative is enough; an empty one is "not available yet")
+ */
+export function shortSections(sections: SectionReadiness[]): SectionReadiness[] {
+  return sections.filter((s) => {
+    if (!s.group) return s.eligible < s.required;
+    return !sections.some((m) => m.group === s.group && m.eligible >= m.required);
+  });
+}
 
 /** "Short of questions: English needs 20, has 0 published." — null when nothing is short */
 export function shortMessage(sections: SectionReadiness[]): string | null {
-  const short = sections.filter((s) => s.eligible < s.required);
+  const short = shortSections(sections);
   if (short.length === 0) return null;
   return `Short of questions: ${short.map((s) => `${s.name} needs ${s.required}, has ${s.eligible} published`).join("; ")}.`;
 }

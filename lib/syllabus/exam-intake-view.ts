@@ -6,7 +6,11 @@
  *   - close matches are decided ONE AT A TIME (an alias changes the master for every exam): bulk + Undo only for
  *     "reuse all exact matches" and "approve all new subtopics"
  *   - a Hindi-language subject needs Hindi names first (TAXONOMY-HINDI-1)
+ *   - SECTION-CHOICE-GROUP: sections of one choice group are alternatives (SSC GD: English or Hindi) — the row shows the
+ *     group, and the pattern sums count ONE member per group (countedTotals, the pattern intake's rule)
  */
+import { countedTotals } from "@/lib/patterns/pattern-intake-contract";
+import { choiceLabel } from "@/lib/mocks/choice";
 
 export type SubjectStatus = "NOT_ADDED" | "IN_REVIEW" | "READY_TO_ADD" | "ADDED" | "NEEDS_HINDI";
 
@@ -21,6 +25,8 @@ export interface SubjectInput {
   openReview: { sessionId: string; undecided: number; outlineOpen: number } | null;
   /** counts of the paste shown in Reused / New to master (the open review, else the last added one) */
   counts: { reused: number; newToMaster: number } | null;
+  /** SECTION-CHOICE-GROUP: "English or Hindi" when the section is one of a group's alternatives */
+  choiceLabel?: string | null;
 }
 
 export interface SubjectRow extends SubjectInput {
@@ -40,6 +46,18 @@ export function subjectRow(s: SubjectInput): SubjectRow {
   if (s.needsHindi && !s.inDraft) return { ...s, status: "NEEDS_HINDI", actions: [], label: "Needs Hindi names first" };
   if (s.inDraft) return { ...s, status: "ADDED", actions: s.needsHindi ? ["VIEW"] : ["VIEW", "UPDATE"], label: "Added" };
   return { ...s, status: "NOT_ADDED", actions: ["ADD"], label: "Not added" };
+}
+
+export type PatternSectionSum = { name: string; questions: number | null; marksPerQuestion: number | null; choiceGroup: string | null };
+
+/** the pattern's sums: every normal section + ONE member per choice group (SSC GD: 80 questions / 160 marks) */
+export function patternSums(sections: PatternSectionSum[]): { questions: number; marks: number } {
+  return countedTotals(sections.map((s) => ({ questions: s.questions ?? 0, marksPerQuestion: s.marksPerQuestion ?? 0, choiceGroup: s.choiceGroup })));
+}
+
+/** per section: "English or Hindi" for a group member (the group's members in order), else null */
+export function sectionChoiceLabels(sections: PatternSectionSum[]): (string | null)[] {
+  return sections.map((s) => (s.choiceGroup ? choiceLabel(sections.filter((x) => x.choiceGroup === s.choiceGroup).map((x) => x.name)) : null));
 }
 
 export interface PublishReadiness {

@@ -9,9 +9,11 @@ import { Button } from "@/components/ui/legacy/button";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { ShieldAlert, CheckCircle2, ArrowLeft, Eye } from "lucide-react";
 import { StartTestActionButton } from "@/components/assessment/start-test-action-button";
+import { startMockWithChoiceAction } from "./actions";
 
 interface Props {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<{ choice?: string }>;
 }
 
 interface AttemptRow {
@@ -22,8 +24,9 @@ interface AttemptRow {
   test_results?: Array<{ id?: string; total_score?: number | null; score?: number | null }> | { id?: string; total_score?: number | null; score?: number | null } | null;
 }
 
-export default async function MockTestInstructionsPage({ params }: Props) {
+export default async function MockTestInstructionsPage({ params, searchParams }: Props) {
   const { id } = await params;
+  const choiceRefused = (await searchParams)?.choice === "refused";
   const [data, supabase] = await Promise.all([
     AssessmentService.getMockTestInstructions(id),
     createServerSupabaseClient(),
@@ -78,6 +81,12 @@ export default async function MockTestInstructionsPage({ params }: Props) {
 
   const isCompleted = userAttempt ? ["submitted", "completed", "evaluated"].includes(userAttempt.status) : false;
   const isInProgress = userAttempt ? userAttempt.status === "in_progress" : false;
+  // SECTION-CHOICE-GROUP: "choose one" groups are asked at EVERY start (the last choice preselected); a resume keeps the
+  // attempt's own choice
+  const groups = data.choice.groups;
+  const askChoice = groups.length > 0 && !isCompleted && !isInProgress && data.availability.startable;
+  const groupLabel = new Map(groups.map((g) => [g.key, g.label]));
+  const unavailable = new Set(groups.flatMap((g) => g.members.filter((m) => !m.available).map((m) => m.id)));
 
   return (
     <div className="py-10 bg-slate-50/50 min-h-[calc(100vh-4rem)]">
@@ -128,8 +137,15 @@ export default async function MockTestInstructionsPage({ params }: Props) {
                 </h4>
                 <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden text-xs">
                   {data.sections.map((sec) => (
-                    <div key={sec.id} className="p-3.5 bg-white flex items-center justify-between">
-                      <span className="font-bold text-slate-800">{sec.name}</span>
+                    <div key={sec.id} className="p-3.5 bg-white flex items-center justify-between" data-choice-group={sec.choiceGroup ?? undefined}>
+                      <span className="font-bold text-slate-800">
+                        {sec.name}
+                        {sec.choiceGroup ? (
+                          <span className="ml-2 font-medium text-slate-600">
+                            (choose one: {groupLabel.get(sec.choiceGroup)}){unavailable.has(sec.id) ? " · not available yet" : ""}
+                          </span>
+                        ) : null}
+                      </span>
                       <div className="flex items-center gap-4 text-slate-600">
                         <span>{sec.numQuestions} Qs</span>
                         <span className="text-emerald-700 font-semibold">+{sec.marksPerQuestion}</span>
@@ -165,6 +181,34 @@ export default async function MockTestInstructionsPage({ params }: Props) {
                 </li>
               </ul>
             </div>
+
+            {askChoice && (
+              <form id="mock-choice-form" action={startMockWithChoiceAction} className="space-y-3" data-mock-choice="">
+                <input type="hidden" name="testId" value={data.test.id} />
+                <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider font-mono">Choose your sections</h4>
+                {choiceRefused && (
+                  <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">
+                    Choose one available section of each group, then start again.
+                  </p>
+                )}
+                {groups.map((g) => (
+                  <fieldset key={g.key} className="rounded-xl border border-slate-200 p-3.5">
+                    <legend className="px-1 text-[13px] font-bold text-slate-800">{g.label}: you take one</legend>
+                    <div className="mt-1 flex flex-col gap-2">
+                      {g.members.map((m) => (
+                        <label key={m.id} className={`flex min-h-11 items-center gap-2 text-[13px] ${m.available ? "text-slate-800" : "text-slate-400"}`}>
+                          <input type="radio" name={`choice:${g.key}`} value={m.id} required disabled={!m.available} defaultChecked={data.choice.preselected[g.key] === m.id} />
+                          <span>
+                            {m.name}
+                            {m.available ? "" : " (not available yet)"}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                ))}
+              </form>
+            )}
           </CardContent>
 
           <CardFooter className="flex items-center justify-between pt-6 border-t border-slate-100">
@@ -193,6 +237,10 @@ export default async function MockTestInstructionsPage({ params }: Props) {
               <p role="status" data-mock-unavailable className="max-w-sm text-right text-[13px] font-medium text-slate-600">
                 {data.availability.message || "This mock test is not available right now."}
               </p>
+            ) : askChoice ? (
+              <Button type="submit" form="mock-choice-form" variant="default" size="lg" className="px-8 shadow-sm font-bold text-sm bg-primary-700 hover:bg-primary-800 text-white">
+                I Agree &amp; Start Test
+              </Button>
             ) : (
               <StartTestActionButton
                 testId={data.test.id}

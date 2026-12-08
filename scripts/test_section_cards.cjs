@@ -29,6 +29,7 @@ const F = {
   readiness: 'services/mock-readiness.service.ts',
   plan: 'lib/mocks/mock-plan.ts',
   helper: 'lib/admin/admin-exam-options.ts',
+  choice: 'lib/mocks/choice.ts',
   ui: 'components/admin/admin-sections-manager.tsx',
   ci: '.github/workflows/ci-gates.yml',
 };
@@ -57,6 +58,7 @@ function loadWith(rel, text, stubs) {
 }
 const plan = loadWith(F.plan, SRC.plan, {});
 const helper = loadWith(F.helper, SRC.helper, {});
+const choice = loadWith(F.choice, SRC.choice, {});
 
 // ---------- fixtures: SSC CGL (2 sections) and SSC GD (2 sections) ----------
 const EX = { cgl: { id: 'e-cgl', title: 'SSC CGL', slug: 'ssc-cgl' }, gd: { id: 'e-gd', title: 'SSC GD Constable', slug: 'ssc-gd-constable' } };
@@ -104,7 +106,7 @@ async function sections(svcText, readinessText, opts = {}) {
   const calls = [];
   const client = fakeClient(opts, calls);
   const sbStub = { createServerSupabaseClient: async () => client, createAdminServerSupabaseClient: () => client };
-  const readiness = loadWith(F.readiness, readinessText, { '@/lib/supabase/server': sbStub, '@/lib/mocks/mock-plan': plan });
+  const readiness = loadWith(F.readiness, readinessText, { '@/lib/supabase/server': sbStub, '@/lib/mocks/mock-plan': plan, '@/lib/mocks/choice': choice });
   const svc = loadWith(F.service, svcText, {
     '@/lib/ops/write-failure': { errorCode: () => 'X', reportWriteFailure: () => {} },
     '@/lib/qa/fixtures': { QA_RUN_SLUG_LIKE: 'qa-%' },

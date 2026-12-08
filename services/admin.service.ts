@@ -100,6 +100,8 @@ export interface AdminSectionItem {
   totalMarks: number;
   negativeMark: number;
   isActive: boolean;
+  /** SECTION-CHOICE-GROUP: sections of a pattern with the same group are alternatives (the candidate takes one) */
+  choiceGroup: string | null;
 }
 
 export interface DailyMockDayConfig {
@@ -518,6 +520,7 @@ export class AdminService {
         created_at,
         pattern_id,
         subject_id,
+        choice_group,
         exam_patterns (
           id,
           name,
@@ -598,6 +601,7 @@ export class AdminService {
         marksPerQuestion: mpq,
         totalMarks: Number((reqCount * mpq).toFixed(2)),
         negativeMark: storedNumber(ps.negative_mark, 0), // MOCK-SAFETY-1: 0 stays 0
+        choiceGroup: ps.choice_group ?? null,
         isActive: true,
       };
     });
@@ -644,6 +648,7 @@ export class AdminService {
           totalMarks: 50,
           negativeMark: 0.5,
           isActive: s.is_active,
+          choiceGroup: null,
         };
       });
     }

@@ -11,7 +11,7 @@ import { accessMany } from "@/lib/access/policy";
 import { getSessionState } from "@/lib/auth/session-state";
 import { calculateRevisionDueState } from "@/services/mistake.service";
 import { AssessmentService } from "@/services/assessment.service";
-import { contentLanguage, mockStatuses, orderMocks, type ContentLanguage, type MockAttemptRow, type MockListItem, type MockStatus } from "@/lib/exams/exam-page";
+import { contentLanguage, mockStatuses, orderMocks, type ContentLanguage, type MockAttemptRow, type MockListItem, type MockStatus, type PatternChoiceRow } from "@/lib/exams/exam-page";
 
 /** Published mocks of the exam (day-window daily tests excluded), in the orderMocks order. Public data. */
 export const examMocks = cache(async (examId: string): Promise<MockListItem[]> => {
@@ -94,6 +94,27 @@ export const examPageUser = cache(async (examId: string): Promise<ExamPageUser> 
     };
   } catch {
     return { signedIn: false };
+  }
+});
+
+/** SECTION-CHOICE-GROUP: the choice groups of the patterns' sections (public pattern data, the visitor's session client).
+ *  Read apart from the candidate read model, whose reader stays byte-identical (EXAM-INTAKE-E2 L-1a). Never throws: a
+ *  failed read → [] (every section shown as a normal one, as before). */
+export const examPatternChoiceGroups = cache(async (patternIds: string[]): Promise<PatternChoiceRow[]> => {
+  if (patternIds.length === 0) return [];
+  try {
+    const supabase = await createServerSupabaseClient();
+    const { data, error } = await supabase
+      .from("pattern_sections")
+      .select("pattern_id, section_order, choice_group")
+      .in("pattern_id", patternIds)
+      .not("choice_group", "is", null);
+    if (error || !data) return [];
+    return data
+      .filter((r) => typeof r.choice_group === "string" && r.choice_group !== "" && num(r.section_order) !== null)
+      .map((r) => ({ patternId: String(r.pattern_id), order: Number(r.section_order), choiceGroup: r.choice_group as string }));
+  } catch {
+    return [];
   }
 });
 

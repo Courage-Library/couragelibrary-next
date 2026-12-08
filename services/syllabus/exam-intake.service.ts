@@ -24,7 +24,7 @@ import { QA_RUN_SLUG_LIKE } from "@/lib/qa/fixtures";
 import { matchIntake, type MatchCandidate } from "@/lib/syllabus/tree-matcher";
 import { mapIntakeDbError } from "@/services/syllabus/intake.service";
 import { checkSubjectPaste, isHindiLanguageSubject, needsHindiNames, tierSlugOf, type SubjectPasteError, type SubjectPasteItem } from "@/lib/syllabus/exam-intake-contract";
-import { subjectRow, type SubjectRow, type ReviewItemInput } from "@/lib/syllabus/exam-intake-view";
+import { patternSums, sectionChoiceLabels, subjectRow, type SubjectRow, type ReviewItemInput } from "@/lib/syllabus/exam-intake-view";
 
 export type ExamIntakeResult<T> = { success: true; data: T } | { success: false; code: string; error: string; errors?: SubjectPasteError[] };
 
@@ -64,7 +64,7 @@ export interface PatternView extends PatternOption {
   durationMinutes: number | null;
   negativeMarkingType: string | null;
   negativeMarkValue: number | null;
-  sections: { order: number; name: string; questions: number | null; marks: number | null; subjectId: string; subjectName: string; subjectSlug: string | null }[];
+  sections: { order: number; name: string; questions: number | null; marks: number | null; marksPerQuestion: number | null; choiceGroup: string | null; subjectId: string; subjectName: string; subjectSlug: string | null }[];
 }
 
 export interface ExamScreen {
@@ -142,7 +142,7 @@ async function loadPatterns(db: AppSupabaseClient, examId: string) {
 }
 
 async function patternView(db: AppSupabaseClient, o: PatternOption & { raw: Record<string, unknown> }): Promise<PatternView | null> {
-  const secs = await db.from("pattern_sections").select("section_order, section_name, num_questions, marks_per_question, subject_id").eq("pattern_id", o.id).order("section_order");
+  const secs = await db.from("pattern_sections").select("section_order, section_name, num_questions, marks_per_question, subject_id, choice_group").eq("pattern_id", o.id).order("section_order");
   if (secs.error) return null;
   const sids = [...new Set((secs.data || []).map((s) => s.subject_id))];
   const subs = sids.length ? await db.from("canonical_taxonomy_nodes").select("id, name, slug").in("id", sids) : { data: [], error: null };
@@ -159,7 +159,7 @@ async function patternView(db: AppSupabaseClient, o: PatternOption & { raw: Reco
     sections: (secs.data || []).map((s) => {
       const q = num(s.num_questions);
       const mpq = num(s.marks_per_question);
-      return { order: s.section_order, name: s.section_name, questions: q, marks: q !== null && mpq !== null ? Math.round(q * mpq * 100) / 100 : null, subjectId: s.subject_id, subjectName: sub.get(s.subject_id)?.name ?? s.section_name, subjectSlug: sub.get(s.subject_id)?.slug ?? null };
+      return { order: s.section_order, name: s.section_name, questions: q, marks: q !== null && mpq !== null ? Math.round(q * mpq * 100) / 100 : null, marksPerQuestion: mpq, choiceGroup: s.choice_group ?? null, subjectId: s.subject_id, subjectName: sub.get(s.subject_id)?.name ?? s.section_name, subjectSlug: sub.get(s.subject_id)?.slug ?? null };
     }),
   };
 }
@@ -261,7 +261,8 @@ export class ExamIntakeService {
     }
     const blocked = await hindiBlocked(c.db, pattern.sections.map((s) => ({ id: s.subjectId, name: s.subjectName, slug: s.subjectSlug })));
     const subjects: SubjectRow[] = [];
-    for (const s of pattern.sections) {
+    const choiceLabels = sectionChoiceLabels(pattern.sections);
+    for (const [i, s] of pattern.sections.entries()) {
       const ses = sessionsBySubject.get(s.subjectId);
       const sumId = ses?.open?.id ?? ses?.last?.id ?? null;
       const sum = sumId ? await c.db.rpc("fn_syllabus_exam_intake_summary", { p_session_id: sumId }) : null;
@@ -275,11 +276,12 @@ export class ExamIntakeService {
           inDraft: sectionsBySubject.has(s.subjectId),
           openReview: ses?.open ? { sessionId: ses.open.id, undecided: num(sm.undecided) ?? 0, outlineOpen: num(sm.shared_outline_open) ?? 0 } : null,
           counts: sumId ? { reused: num(sm.reused) ?? 0, newToMaster: num(sm.new_to_master) ?? 0 } : null,
+          choiceLabel: choiceLabels[i],
         }),
       );
     }
-    const qSum = pattern.sections.reduce((a, s) => a + (s.questions ?? 0), 0);
-    const mSum = Math.round(pattern.sections.reduce((a, s) => a + (s.marks ?? 0), 0) * 100) / 100;
+    // SECTION-CHOICE-GROUP: ONE member per choice group counts (SSC GD: English or Hindi → 80 questions / 160 marks)
+    const { questions: qSum, marks: mSum } = patternSums(pattern.sections);
     screen.selected = {
       pattern,
       stages: stageList,

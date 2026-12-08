@@ -22,6 +22,7 @@ import { isPracticeEnabled } from "@/lib/practice/flag";
 import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
 import { MockReadinessService } from "@/services/mock-readiness.service";
 import { storedNumber } from "@/lib/mocks/mock-plan";
+import { choiceGroups, filterTaken, preselectChoice, renumberTaken, takenSectionIds, type ChoiceGroup } from "@/lib/mocks/choice";
 import { identityOf, resolvePublicIdentities } from "@/lib/profile/public-identity";
 
 /** TYPES-1 B1: PostgREST returns a one-to-one embed (e.g. test_attempts → test_results) as an object or null. */
@@ -239,7 +240,12 @@ export interface MockTestInstructionsData {
     numQuestions: number;
     marksPerQuestion: number;
     negativeMark: number;
+    /** SECTION-CHOICE-GROUP: the section's "choose one" group (null = a normal section) */
+    choiceGroup: string | null;
   }>;
+  /** SECTION-CHOICE-GROUP: the groups the student chooses from at every start (empty = no choice) and the radios to
+   *  preselect (their last choice on this exam) */
+  choice: { groups: ChoiceGroup[]; preselected: Record<string, string> };
   existingAttemptId?: string;
 }
 
@@ -1109,9 +1115,11 @@ export class AssessmentService {
     if (!t) return null;
     const visible = (t.is_dynamic === false && t.status === "published") || (t.is_dynamic === true && !!uid && t.created_for_user_id === uid);
     if (!visible) return null;
-    const sectionsRes = await ad.from("mock_sections").select("id, section_name, num_questions, marks_per_question, negative_mark, section_order").eq("mock_test_id", testId).order("section_order");
+    const sectionsRes = await ad.from("mock_sections").select("id, section_name, num_questions, marks_per_question, negative_mark, section_order, choice_group, subject_id").eq("mock_test_id", testId).order("section_order");
 
     const sections = sectionsRes.data || [];
+    // SECTION-CHOICE-GROUP: the "choose one" groups of the BUILT mock (an empty alternative: "not available yet")
+    const choice = await AssessmentService.instructionsChoice(String(t.id), sections, uid);
     // MOCK-SAFETY-1: the Start button only when a start would succeed (published + fully built); else a clear message
     const availability = await MockReadinessService.isStartable(String(t.id), ad).catch(() => ({ ok: false, message: "This mock test is not available right now." }));
 
@@ -1136,14 +1144,59 @@ export class AssessmentService {
         numQuestions: s.num_questions,
         marksPerQuestion: Number(s.marks_per_question),
         negativeMark: Number(s.negative_mark),
+        choiceGroup: s.choice_group ?? null,
       })),
+      choice,
     };
+  }
+
+  /**
+   * SECTION-CHOICE-GROUP: the instructions page's groups (members available when fully built) and the radios to
+   * preselect: the subject the student chose on their latest earlier attempt of the same exam.
+   */
+  private static async instructionsChoice(
+    mockTestId: string,
+    sections: Array<{ id: string; section_name: string; num_questions: number; choice_group: string | null; subject_id: string }>,
+    uid: string | null
+  ): Promise<{ groups: ChoiceGroup[]; preselected: Record<string, string> }> {
+    if (!sections.some((s) => s.choice_group)) return { groups: [], preselected: {} };
+    // server reads (service role): the mock's built sections, and the signed-in student's OWN earlier choices
+    const ad = createAdminServerSupabaseClient();
+    const state = await MockReadinessService.buildState(mockTestId, ad).catch(() => null);
+    const builtById = new Map((state?.sections ?? []).map((x) => [String(x.id ?? ""), Number(x.built) || 0]));
+    const groups = choiceGroups(sections.map((s) => ({ id: s.id, name: s.section_name, choiceGroup: s.choice_group, required: s.num_questions, built: builtById.get(s.id) ?? 0, subjectId: s.subject_id })));
+    if (!uid) return { groups, preselected: {} };
+    const { data: mine } = await ad.from("mock_tests").select("mock_templates(exam_id)").eq("id", mockTestId).maybeSingle();
+    const examId = (mine as { mock_templates?: { exam_id?: string } | null } | null)?.mock_templates?.exam_id ?? null;
+    const { data: past } = await ad
+      .from("test_attempts")
+      .select("chosen_section_ids, mock_tests(mock_templates(exam_id))")
+      .eq("user_id", uid)
+      .not("chosen_section_ids", "is", null)
+      .order("started_at", { ascending: false })
+      .limit(20);
+    const ids: string[] = [];
+    for (const a of (past ?? []) as unknown as Array<{ chosen_section_ids: string[] | null; mock_tests?: { mock_templates?: { exam_id?: string } | null } | null }>) {
+      if (examId && a.mock_tests?.mock_templates?.exam_id !== examId) continue;
+      ids.push(...(a.chosen_section_ids ?? []));
+    }
+    if (ids.length === 0) return { groups, preselected: {} };
+    const { data: secs } = await ad.from("mock_sections").select("id, subject_id").in("id", [...new Set(ids)]);
+    const subjectOf = new Map((secs ?? []).map((x) => [x.id, x.subject_id]));
+    const subjects = ids.map((id) => subjectOf.get(id)).filter((x): x is string => Boolean(x)); // newest attempt first
+    return { groups, preselected: preselectChoice(groups, subjects) };
+  }
+
+  /** SECTION-CHOICE-GROUP: the mock has "choose one" sections (a start needs the student's choice) */
+  static async mockHasChoiceGroups(mockTestId: string): Promise<boolean> {
+    const { data } = await createAdminServerSupabaseClient().from("mock_sections").select("id").eq("mock_test_id", mockTestId).not("choice_group", "is", null).limit(1);
+    return (data ?? []).length > 0;
   }
 
   /**
    * Initializes or resumes a test attempt, loading sanitized questions with ZERO answer key leakage.
    */
-  static async startOrResumeAttempt(testId: string, overrideUserId?: string): Promise<ActiveAttemptSession | null> {
+  static async startOrResumeAttempt(testId: string, overrideUserId?: string, opts?: { choice?: Record<string, string> | null }): Promise<ActiveAttemptSession | null> {
     let resolvedUserId = overrideUserId;
     if (!resolvedUserId) {
       try {
@@ -1251,6 +1304,11 @@ export class AssessmentService {
         // MOCK-SAFETY-1: a NEW attempt only on a published, fully built mock (a start never builds; no attempt row
         // is created for a draft or an incomplete mock)
         if (!(await MockReadinessService.isStartable(targetMockTestId, adminSb)).ok) return null;
+        // SECTION-CHOICE-GROUP: a mock with "choose one" sections starts only with the student's valid choice (one
+        // available member per group, from the instructions page); a resume above ignores any new choice. The database
+        // re-checks it at the insert (trg_test_attempts_choice_check) and never lets it change (CHOICE_LOCKED).
+        const choice = await MockReadinessService.checkChoice(targetMockTestId, opts?.choice ?? null, adminSb);
+        if (!choice.ok) return null;
         // PAY-1 B3 (owner decision 1, 2026-11-15): canAccess is the ONLY gate — the old is_free=false branch (own Pro
         // check + per-exam quotas, PremiumEntitlementService.authorizeAndStartAttempt) is dropped; every allowed mock
         // starts the same way.
@@ -1264,6 +1322,7 @@ export class AssessmentService {
                 user_id: resolvedUserId,
                 status: "in_progress",
                 started_at: new Date().toISOString(),
+                chosen_section_ids: choice.chosenIds,
               } as any)
               .select("id, started_at")
               .single();
@@ -1342,10 +1401,10 @@ export class AssessmentService {
     // Fetch test details, sections, and questions with options
     const [testRes, sectionsRes, questionsRes, answersRes, positionRes] = await Promise.all([
       adminSb.from("mock_tests").select("id, title, duration_minutes").eq("id", targetMockTestId).single(),
-      adminSb.from("mock_sections").select("id, section_name, section_order").eq("mock_test_id", targetMockTestId).order("section_order"),
+      adminSb.from("mock_sections").select("id, section_name, section_order, choice_group").eq("mock_test_id", targetMockTestId).order("section_order"),
       adminSb.from("mock_questions").select("id, question_order, mock_section_id, marks, negative_mark, question_versions(id, question_id, question_text, question_image_url, options_type, question_options(id, option_key, option_text, option_image_url, order_index))").eq("mock_test_id", targetMockTestId).order("question_order"),
       adminSb.from("attempt_answers").select("mock_question_id, selected_option_key, is_marked_for_review, time_spent_seconds").eq("attempt_id", attempt.id),
-      adminSb.from("test_attempts").select("last_question_order, visited_orders").eq("id", attempt.id).maybeSingle(),
+      adminSb.from("test_attempts").select("last_question_order, visited_orders, chosen_section_ids").eq("id", attempt.id).maybeSingle(),
     ]);
 
     const testData = testRes.data;
@@ -1361,14 +1420,16 @@ export class AssessmentService {
       });
     });
 
-    const sectionsData = sectionsRes.data || [];
+    // SECTION-CHOICE-GROUP: the player gets the TAKEN sections only (normal + the chosen member), numbered 1..N
+    const taken = takenSectionIds((sectionsRes.data || []).map((s) => ({ id: s.id, choiceGroup: s.choice_group ?? null })), positionRes.data?.chosen_section_ids ?? null);
+    const sectionsData = filterTaken(sectionsRes.data || [], (s) => s.id, taken);
     const sectionsMap = new Map<string, string>();
     sectionsData.forEach((s) => {
       sectionsMap.set(s.id, s.section_name);
     });
 
-    const rawQuestions = questionsRes.data || [];
-    const questions: ActiveTestQuestion[] = rawQuestions.map((mq) => {
+    const rawQuestions = filterTaken(questionsRes.data || [], (mq) => mq.mock_section_id, taken);
+    const questions: ActiveTestQuestion[] = renumberTaken(rawQuestions.map((mq) => {
       const qv = mq.question_versions;
       const opts = (qv?.question_options || [])
         .sort((a: any, b: any) => (a.order_index || 0) - (b.order_index || 0))
@@ -1395,7 +1456,7 @@ export class AssessmentService {
         options: opts,
         savedAnswer: savedAnswersMap.get(mq.id),
       };
-    });
+    }), taken);
 
     // Calculate server-authoritative remaining time
     const startTimeMs = new Date(attempt.started_at).getTime();
@@ -1570,7 +1631,7 @@ export class AssessmentService {
     const adminSb = createAdminServerSupabaseClient();
     const { data: attemptData } = await adminSb
       .from("test_attempts")
-      .select("id, mock_test_id, user_id, started_at, status")
+      .select("id, mock_test_id, user_id, started_at, status, chosen_section_ids")
       .eq("id", attemptId)
       .eq("user_id", userId)
       .maybeSingle();
@@ -1600,7 +1661,7 @@ export class AssessmentService {
     // Fetch test, sections, questions with answer keys, options, and student answers
     const [testRes, sectionsRes, questionsRes, answersRes] = await Promise.all([
       adminSb.from("mock_tests").select("id, total_questions, total_marks, duration_minutes, mock_templates(id, title, test_type)").eq("id", attempt.mock_test_id).single(),
-      adminSb.from("mock_sections").select("id, marks_per_question, negative_mark").eq("mock_test_id", attempt.mock_test_id),
+      adminSb.from("mock_sections").select("id, marks_per_question, negative_mark, choice_group").eq("mock_test_id", attempt.mock_test_id),
       adminSb.from("mock_questions").select("id, mock_section_id, question_version_id, marks, negative_mark, question_versions(id, question_id, question_answers(correct_option_key), question_options(id, option_key))").eq("mock_test_id", attempt.mock_test_id),
       adminSb.from("attempt_answers").select("id, mock_question_id, selected_option_key, time_spent_seconds").eq("attempt_id", attemptId),
     ]);
@@ -1620,7 +1681,11 @@ export class AssessmentService {
     let attemptedCount = 0;
     let totalTimeSpent = 0;
 
-    const sectionsList = sectionsRes.data || [];
+    // SECTION-CHOICE-GROUP: only the TAKEN sections are scored (normal + the chosen member): score, max score, section
+    // results and the Mistake Vault never see an alternative the student did not take; the mock's totals already count
+    // one member per group (fn_mock_build)
+    const taken = takenSectionIds((sectionsRes.data || []).map((s) => ({ id: s.id, choiceGroup: s.choice_group ?? null })), attempt.chosen_section_ids ?? null);
+    const sectionsList = filterTaken(sectionsRes.data || [], (s) => s.id, taken);
     const sectionMetrics = new Map<string, { total: number; attempted: number; correct: number; incorrect: number; score: number; maxScore: number; time: number }>();
     sectionsList.forEach((s) => {
       sectionMetrics.set(s.id, { total: 0, attempted: 0, correct: 0, incorrect: 0, score: 0, maxScore: 0, time: 0 });
@@ -1635,7 +1700,7 @@ export class AssessmentService {
       responseTimeSeconds?: number;
       cognitiveTypeId?: string;
     }> = [];
-    const questionsList = questionsRes.data || [];
+    const questionsList = filterTaken(questionsRes.data || [], (mq) => mq.mock_section_id, taken);
     // QB-KEY-1: a question without a valid answer key is excluded from score AND max score — never marked
     // incorrect, never negatively marked, never sent to the Mistake Vault — and logged as a data error (no PII).
     let excludedCount = 0;
@@ -1896,7 +1961,7 @@ export class AssessmentService {
     // Fetch section results, questions with answers & topics, user answers, and standing across same mock test
     const [sectionsRes, questionsRes, answersRes, allTestResultsRes] = await Promise.all([
       adminSb.from("section_results").select("*, mock_sections(id, section_name, duration_minutes)").eq("test_result_id", r.id),
-      adminSb.from("mock_questions").select("id, question_order, mock_section_id, marks, negative_mark, mock_sections(id, section_name), question_versions(id, question_id, question_text, question_image_url, options_type, question_options(id, option_key, option_text, option_image_url, order_index), question_answers(correct_option_key, explanation_md), questions(canonical_topic_id, topics:canonical_taxonomy_nodes!questions_canonical_topic_id_node_fkey(name, slug)))").eq("mock_test_id", mt.id).order("question_order"),
+      adminSb.from("mock_questions").select("id, question_order, mock_section_id, marks, negative_mark, mock_sections(id, section_name, choice_group), question_versions(id, question_id, question_text, question_image_url, options_type, question_options(id, option_key, option_text, option_image_url, order_index), question_answers(correct_option_key, explanation_md), questions(canonical_topic_id, topics:canonical_taxonomy_nodes!questions_canonical_topic_id_node_fkey(name, slug)))").eq("mock_test_id", mt.id).order("question_order"),
       adminSb.from("attempt_answers").select("mock_question_id, selected_option_key, is_marked_for_review, is_correct, evaluated_marks, time_spent_seconds").eq("attempt_id", resolvedAttemptId),
       // F4 cohort: every scored result of this mock (only submitted attempts have a test_results row)
       adminSb.from("test_results").select("user_id, total_score, created_at").eq("mock_test_id", mt.id).order("created_at", { ascending: true }),
@@ -1924,7 +1989,13 @@ export class AssessmentService {
       durationMinutes: sr.mock_sections?.duration_minutes ?? null,
     }));
 
-    const rawQuestions = questionsRes.data || [];
+    // SECTION-CHOICE-GROUP: the review shows ONLY the taken sections (the chosen member, never the other alternative),
+    // numbered 1..N as in the player. The choice is read through the SESSION client (the viewer's own attempt, proven above).
+    const { data: choiceRow } = await sb.from("test_attempts").select("chosen_section_ids").eq("id", resolvedAttemptId).eq("user_id", viewerId).maybeSingle();
+    const allQuestions = questionsRes.data || [];
+    const sectionRows = [...new Map(allQuestions.filter((mq) => mq.mock_sections?.id).map((mq) => [mq.mock_sections!.id, { id: mq.mock_sections!.id, choiceGroup: mq.mock_sections!.choice_group ?? null }])).values()];
+    const takenSecs = takenSectionIds(sectionRows, (choiceRow as { chosen_section_ids?: string[] | null } | null)?.chosen_section_ids ?? null);
+    const rawQuestions = renumberTaken(filterTaken(allQuestions, (mq) => mq.mock_section_id, takenSecs).map((mq) => ({ ...mq, questionOrder: mq.question_order })), takenSecs).map((mq) => ({ ...mq, question_order: mq.questionOrder }));
 
     // GAP2-2a: batch learning resolution by topic id (LearningResolverService via ContentService)
     const topicKeys: string[] = [];

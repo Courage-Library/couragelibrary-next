@@ -2,6 +2,22 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## CHOICE-GROUP-LIVE-ADAPTIVE (SECTION-CHOICE-GROUP, 2026-12-08): group support for live tests / adaptive
+
+Migration 161 gives mocks "choose one" sections (SSC GD: English OR Hindi), honoured by the normal mock runtime only.
+Live tests (`live_test_events` → `freezeLiveInstance` → the live runner, `fn_evaluate_live_test_event`) and adaptive
+tests (`adaptive_test_configs` → `startOrResumeAdaptiveAttempt`) do not read `choice_group`: they would serve and score
+every alternative. Until they support groups, every entry point refuses a mock or pattern that has a choice group —
+`CHOICE_GROUP_UNSUPPORTED`, through the one helper `refuseChoiceGroups` (lib/mocks/choice-guard.ts, admin reads; the rule
+in lib/mocks/choice.ts): createLiveEvent,
+freezeLiveInstance, the live runner start, the adaptive start (config pattern + container mock) and the adaptive config
+save; a read error refuses too. The database backstop: an attempt insert on a grouped mock without a choice is refused
+(CHOICE_REQUIRED). Gate: SECTION-CHOICE-GROUP C-1..C-3 (N-14..N-17). **The task (when live tests or adaptive are
+switched on and a grouped exam needs them):** the live paper freeze, runner, scoring / ranking and the adaptive selection
+take the student's choice like the mock runtime (chosen_section_ids), then the refusal is removed with its gate checks.
+**Done when** a grouped mock runs as a live test and as an adaptive test with only the chosen member served and scored,
+each with a live gate and a negative control.
+
 ## WORKTREE-NPM-CI (owner, 2026-12-08 — backlog, not in the ADMIN-SHELL release): worktrees get a real `npm ci`
 
 Worktrees (`E:\cl-release-1`, `E:\cl-admin-shell`) were set up with `node_modules` as a directory **junction** to
@@ -602,6 +618,15 @@ draws questions only for the chosen section; gated with negative controls.
 per group are full; an empty alternative shows "not available yet" and cannot be chosen. (2) One ranking across a
 group's alternatives. (3) Build at publish time (all-or-nothing, one transaction with a lock); a start never builds.
 **Next after MOCK-SAFETY-1 closes.**
+**Built 2026-12-08 (branch section-choice-group, NOT applied, NOT released):** migration 161 (mock_sections.choice_group
+copied by fn_mock_build for a group the plan holds >= 2 members of; equal members or MOCK_GROUP_UNEQUAL; an empty
+alternative listed empty; totals = normal + one member; build state group-aware; test_attempts.chosen_section_ids set once
+at insert, CHOICE_LOCKED after; fn_attempt_answer_writable refuses answers outside the taken sections; a pattern's groups
+locked once a mock is published; audited setter). App: choice asked at every start (last choice preselected), player /
+scoring / review / Mistake Vault on the taken sections only (lib/mocks/choice.ts), one ranking per mock, admin field in
+Mock Tests › Sections, syllabus exam screen + public exam table show "English or Hindi", exam-intake sums 80 / 160.
+Gates: SECTION-CHOICE-GROUP (offline), SECTION-CHOICE-GROUP-LIVE (db shard). **Release order:** apply 161 → regenerate
+types (`npm run db:types`, compare with the hand edit) → push (TYPES1-CLOSE X-1 reads the new columns live).
 
 ## MOCK-MEDIUM: the paper's language (English / Hindi) — BLOCKER for any SSC GD mock (Step 0 pending)
 
