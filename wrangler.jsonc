@@ -32,7 +32,10 @@
     "MEMORY_LOCK_ENABLED": "true",
     "SUPPORT_TICKETS_ENABLED": "true",
     "PAYMENTS_ENABLED": "false",
-    "PRO_ENABLED": "false"
+    "PRO_ENABLED": "false",
+    // ZEPTOMAIL-ENDPOINT (2026-12-08): the send-mail API URL — not a secret (the token is a `wrangler secret`). Only
+    // https://<Zoho API host>/v1.1/email is accepted (lib/email/zeptomail.ts); any other value → no e-mail is sent.
+    "ZEPTOMAIL_API_URL": "https://cpaas.zoho.in/v1.1/email"
   },
   // keep plain vars set in the dashboard (flags copied from Vercel) — a deploy must not wipe them
   "keep_vars": true,

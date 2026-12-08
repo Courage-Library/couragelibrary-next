@@ -183,3 +183,13 @@ The "Back soon" worker: `npx wrangler deploy -c ops/fallback/wrangler.jsonc` (do
 Check production **anonymously only**: never sign in to prod. The owner checks the signed-in and staff views.
 The post-promotion smoke must be green for the commit (Actions → cloudflare-deploy). Read the run's warnings too: a
 CF-IMAGES-HEALTH warning is reported to the owner, not a reason to roll back.
+
+## Worker secrets and vars still to set (2026-12-08)
+
+Secrets go on the Worker with `npx wrangler secret put <NAME>` (owner, never printed, never in `wrangler.jsonc`).
+
+| Name | Kind | Needed before | Read by |
+|---|---|---|---|
+| `CURRENT_AFFAIRS_INGESTION_KEY` | secret | the next current-affairs sync | `app/api/admin/current-affairs/import/route.ts:14` — the machine Bearer token; falls back to `INGESTION_SERVICE_SECRET` when unset. With neither set, every machine import is refused (401) |
+| `LIVE_CERTIFICATE_SIGNING_KEY_V1` | secret | `FEATURE_LIVE_TESTS=true` | `services/live-test-certificate.service.ts:27`. **No guard yet**: the flag turns on without it and the code falls back to a constant in the source (BACKLOG LIVE-CERT-SIGNING-KEY) |
+| `ZEPTOMAIL_API_URL` | plain var (in `wrangler.jsonc`) | — (set: `https://cpaas.zoho.in/v1.1/email`) | `lib/email/zeptomail.ts` — only `https://<Zoho API host>/v1.1/email` on the allow-list is accepted; any other value sends nothing (`FAILED BAD_ENDPOINT_<reason>`). Gate ZEPTOMAIL-ENDPOINT. `EMAIL_APP_ENABLED` stays off |

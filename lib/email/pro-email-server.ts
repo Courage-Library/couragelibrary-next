@@ -105,6 +105,7 @@ function emailDeps(): EmailDeps {
     enabled: emailEnabled(),
     transport: createZeptoMail({
       token: process.env.ZEPTOMAIL_TOKEN ?? "",
+      apiUrl: process.env.ZEPTOMAIL_API_URL, // ZEPTOMAIL-ENDPOINT: allow-listed in zeptomail.ts; a bad value → no send
       identity: { from: EMAIL_FROM, fromName: EMAIL_FROM_NAME, replyTo: SUPPORT_EMAIL },
       fetch: (url, init) => fetch(url, { ...init, cache: "no-store" }),
     }),

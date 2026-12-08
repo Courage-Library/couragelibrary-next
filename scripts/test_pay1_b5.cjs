@@ -134,7 +134,7 @@ async function checkZepto(Z) {
   const out = await mail.send({ to: 'student@example.com', subject: 'S', html: '<p>h</p>', text: 't' });
   assert(out.kind === 'SENT' && out.ref === 'req-123', `2xx → SENT with the request id (${JSON.stringify(out)})`);
   const call = f.calls[0];
-  assert(call.url === 'https://api.zeptomail.in/v1.1/email' && call.init.method === 'POST', 'not the India endpoint / POST');
+  assert(call.url === 'https://cpaas.zoho.in/v1.1/email' && call.init.method === 'POST', 'not the India endpoint (default, ZEPTOMAIL-ENDPOINT) / POST');
   assert(call.init.headers.Authorization === TOKEN, 'auth header');
   assert(call.init.signal, 'no timeout signal');
   const body = JSON.parse(call.init.body);

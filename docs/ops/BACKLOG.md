@@ -132,6 +132,29 @@ value in the source, so anyone with the code can forge a certificate. **Before c
 decide what happens to certificates already issued under the fallback (re-issue, or keep the fallback as a verify-only
 older key), and add a gate that fails when production runs on the fallback.
 
+**Code check (ZEPTOMAIL-ENDPOINT chat, 2026-12-08, read only — no guard exists):**
+- `config/features.ts:40-44` `isFeatureEnabled("LIVE_TESTS")` reads only `FEATURE_LIVE_TESTS`; nothing checks the
+  signing key, so the flag turns on without it.
+- `services/live-test-certificate.service.ts:26-28` `SIGNING_KEYS.v1 = process.env.LIVE_CERTIFICATE_SIGNING_KEY_V1 ||
+  "COURAGE_LIVE_CERT_SIGNING_KEY_V1"` — silent fallback to the constant; `generateSignature` (:57-65) also falls back
+  to `v1` for an unknown key version. `generateSignature` has no caller in app code.
+- The real signing path is the DB function `fn_generate_live_test_certificates` (called at :70-73), designed in
+  migration 049 with the same constant **hard-coded in SQL** (`supabase/migrations/20260909000049_…sql:301`,
+  `hmac(v_payload_hash, 'COURAGE_LIVE_CERT_SIGNING_KEY_V1', 'sha256')`). 049 is `SUPERSEDED_NOT_APPLIED`
+  (migration 064 ledger line 89), so the new migration that brings live tests back must not take the key from the
+  source either.
+**Open item:** before `FEATURE_LIVE_TESTS=true`: refuse to sign (and the flag refuses to turn on) when the key is
+unset or equals the constant; the signing key reaches the DB function from a secret, not SQL text; a gate with negative
+controls.
+
+## CA-INGESTION-KEY (2026-12-08): put the current-affairs ingestion key on the Worker before the next CA sync
+
+**Status:** logged. `app/api/admin/current-affairs/import/route.ts:14` reads `CURRENT_AFFAIRS_INGESTION_KEY`, else
+`INGESTION_SERVICE_SECRET`; with neither on the Worker every machine import is refused (401). **Before the next CA
+sync:** `npx wrangler secret put CURRENT_AFFAIRS_INGESTION_KEY` (the same value the sync sender uses). Note:
+`services/current-affairs-production-sync.service.ts:131-137` reports the ingestion gateway "AVAILABLE" when only the
+service-role key or a DB URL is set — that health line can be green while imports are refused.
+
 ## DISPATCH-160-RED (built on release-1, 2026-12-07 — release pending; closes on a green live dispatch): the live dispatch after migration 160
 
 **Built (RELEASE-1, 2026-12-07):** verified live (read-only) first — all 5 functions `search_path=public, pg_temp`, no
