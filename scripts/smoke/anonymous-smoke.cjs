@@ -69,7 +69,19 @@ const refHash = crypto.createHash('sha256').update(assertProjectRef(refFromPubli
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 let fails = 0;
 const check = (name, ok, info) => { if (!ok) fails++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? ' — ' + info : ''}`); };
-const get = async (p) => { for (let i = 1; i <= 3; i++) { try { return await fetch(BASE + p, { redirect: 'manual', headers: BYPASS_HEADERS }); } catch (e) { if (i === 3) throw e; } } };
+// RELEASE-1 (owner, 2026-12-07): with --version-override EVERY response from the site must carry x-cl-version = the
+// expected sha (worker.ts + the deploy-time _headers rule) — the override is not sticky per request, so a response from
+// the serving version would otherwise be tested as if it were the staged one. A missing / other value is a FAIL.
+const versionSeen = { checked: 0, bad: [] };
+const assertVersion = (p, r) => {
+  if (!VERSION_OVERRIDE || !r) return r;
+  versionSeen.checked++;
+  const v = String(r.headers.get('x-cl-version') || '').toLowerCase();
+  if (v !== EXPECT_SHA && versionSeen.bad.length < 5) versionSeen.bad.push(`${p.split('?')[0].slice(0, 60)} → ${v || '(missing)'}`);
+  else if (v !== EXPECT_SHA) versionSeen.bad.push('…');
+  return r;
+};
+const get = async (p) => { for (let i = 1; i <= 3; i++) { try { return assertVersion(p, await fetch(BASE + p, { redirect: 'manual', headers: BYPASS_HEADERS })); } catch (e) { if (i === 3) throw e; } } };
 
 (async () => {
   // DEPLOY-GATE-1: with --bypass the protection must actually let the smoke in (never a redirect to the Vercel login),
@@ -91,7 +103,7 @@ const get = async (p) => { for (let i = 1; i <= 3; i++) { try { return await fet
   // LEGAL-LINK-1 (owner 2026-11-23): every public footer links all five compliance pages (counts only in the log)
   // each page's COMPLETE final HTML (redirects followed, ≤ 30 s × 3 attempts); a fetch failure is reported as such
   {
-    const res = await checkLegalPages(BASE, { headers: BYPASS_HEADERS });
+    const res = await checkLegalPages(BASE, { headers: BYPASS_HEADERS, onResponse: (u, r) => assertVersion(new URL(u).pathname, r) });
     const fetchFailed = res.filter((r) => r.kind === 'fetch-failed');
     const missing = res.filter((r) => r.kind === 'missing');
     if (fetchFailed.length) check(`LEGAL-LINK-1 fetch failed — links NOT checked for ${fetchFailed.map((r) => r.page).join(' ')}`, false, fetchFailed.map(describeLegal).join(' | '));
@@ -302,6 +314,13 @@ const get = async (p) => { for (let i = 1; i <= 3; i++) { try { return await fet
     for (let i = 1; i <= 3 && !rq; i++) rq = await fetch(`${sbUrl}/rest/v1/rpc/fn_reserved_question_ids`, { method: 'POST', headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}`, 'Content-Type': 'application/json' }, body: '{}' }).catch(() => null);
     const qb = rq ? await rq.json().catch(() => ({})) : {};
     check('PAY-1 anon POST /rest/v1/rpc/fn_reserved_question_ids → permission denied (42501)', rq && (rq.status === 401 || rq.status === 403) && qb.code === '42501', rq ? `${rq.status} ${qb.code || ''}` : 'no response');
+  }
+  // RELEASE-1: the staged version must still answer at the END (sha), and every request on the way must have reached it
+  if (VERSION_OVERRIDE) {
+    const h2 = await get('/api/health');
+    const b2 = h2.status === 200 ? await h2.json().catch(() => ({})) : {};
+    check('DEPLOY-GATE-1 the staged version still serves this commit at the end (/api/health version)', String(b2.version || '').toLowerCase() === EXPECT_SHA, `${b2.version || '(none)'} vs ${EXPECT_SHA}`);
+    check('DEPLOY-GATE-1 every response came from the staged version (x-cl-version on every request)', versionSeen.checked >= 20 && versionSeen.bad.length === 0, `${versionSeen.checked} responses checked${versionSeen.bad.length ? ' · other / missing: ' + versionSeen.bad.join(', ') : ''}`);
   }
   console.log(fails ? `\nSMOKE: ${fails} failed` : '\nSMOKE: all passed');
   process.exit(fails ? 1 : 0);

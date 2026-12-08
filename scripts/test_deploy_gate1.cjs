@@ -29,6 +29,9 @@
  *   G-13 RELEASE-1 staging (owner, 2026-12-07; no preview URL for a Worker with a Durable Object): the new version is
  *       staged at 0% next to the serving one; wait / smoke / image check reach it on couragelibrary.in through
  *       `Cloudflare-Workers-Version-Overrides` (fail closed: malformed id, override without --expect-sha); never to Supabase
+ *   G-15 RELEASE-1 per-request proof (owner, 2026-12-07): x-cl-version = the deploy sha on every response (worker.ts,
+ *       static assets via _headers); STAGED-WAIT 4 consecutive matches; the staged smoke checks every request + sha at
+ *       start and end
  *   G-14 RELEASE-1 (owner, 2026-12-07): a failed upload prints the last ≤ 40 lines of wrangler output through
  *       scripts/ci/wrangler-tail.cjs (secrets + SAFE-NET mask() + Cloudflare masking), in the failure branch only
  *   G-12 CF-IMAGES-HEALTH (owner, 2026-12-07): /api/health/image is out of the promote-blocking smokes
@@ -139,6 +142,7 @@ function checkPipeline(cf, wf) {
     install: idx(steps, /run: timeout \d+ npm ci /),
     noenv: idx(steps, /- name: No \.env file in the tree/),
     build: idx(steps, /npx opennextjs-cloudflare build/),
+    assetHeader: idx(steps, /\n {8}run: node scripts\/ci\/asset-version-header\.cjs "\$PAYLOAD_SHA"$/m),
     cache: idx(steps, /npx opennextjs-cloudflare populateCache remote/),
     upload: idx(steps, /id: upload\n[\s\S]*npx wrangler versions upload /),
     prev: idx(steps, /id: previous\n[\s\S]*npx wrangler deployments status --json/),
@@ -153,7 +157,7 @@ function checkPipeline(cf, wf) {
     rollback: idx(steps, /npx wrangler rollback "\$PREV_ID"/),
     scan: idx(steps, /- name: Log scan of the captured outputs\n {8}if: always\(\)\n {8}run: node scripts\/ci\/log-scan\.cjs/),
   };
-  const order = ['validate', 'pub', 'checkout', 'main', 'checks', 'sha', 'install', 'noenv', 'build', 'cache', 'upload', 'prev', 'stage', 'stagedWait', 'smoke', 'imgPreview', 'promote', 'wait', 'post', 'imgProd', 'rollback', 'scan'];
+  const order = ['validate', 'pub', 'checkout', 'main', 'checks', 'sha', 'install', 'noenv', 'build', 'assetHeader', 'cache', 'upload', 'prev', 'stage', 'stagedWait', 'smoke', 'imgPreview', 'promote', 'wait', 'post', 'imgProd', 'rollback', 'scan'];
   const missing = order.filter((k) => at[k] < 0);
   assert(missing.length === 0, `steps missing / changed: ${missing.join(', ')}`);
   const broken = order.slice(1).filter((k, i) => at[k] <= at[order[i]]);
@@ -363,7 +367,7 @@ function checkImageHealth(cf, flows, smoke, script, route) {
 function checkVersionOverride(smoke, wait) {
   assert(/\.\.\.\(VERSION_OVERRIDE \? \{ 'Cloudflare-Workers-Version-Overrides': `courage-library="\$\{VERSION_OVERRIDE\}"` \} : \{\}\),/.test(smoke), 'the smoke does not build the override header');
   const viaBase = [...smoke.matchAll(/fetch\(BASE \+ p, \{[^}]*headers: BYPASS_HEADERS/g)].length;
-  assert(viaBase === 1 && /checkLegalPages\(BASE, \{ headers: BYPASS_HEADERS \}\)/.test(smoke), 'a request to the site goes out without the override header');
+  assert(viaBase === 1 && /checkLegalPages\(BASE, \{ headers: BYPASS_HEADERS[ ,}]/.test(smoke), 'a request to the site goes out without the override header');
   assert(!/sbUrl[^\n]*BYPASS_HEADERS|anonKey[^\n]*BYPASS_HEADERS/.test(smoke), 'the override / bypass header is sent to Supabase');
   assert(/if \(VERSION_OVERRIDE !== null && EXPECT_SHA === null\) \{\n {2}console\.log\('FAIL [^\n]*\n {2}process\.exit\(1\);/.test(smoke), 'the smoke accepts an override without --expect-sha');
   assert(/if \(VERSION_OVERRIDE !== null && !\/\^\[0-9a-f\]\{8\}-[^\n]*\.test\(VERSION_OVERRIDE\)\) \{\n {2}console\.log\('FAIL [^\n]*\n {2}process\.exit\(1\);/.test(smoke), 'the smoke accepts a malformed version id');
@@ -445,6 +449,62 @@ function checkWranglerTail(cf, src) {
 const WT_REAL = read('scripts/ci/wrangler-tail.cjs');
 const WT = WT_REAL;
 
+/**
+ * G-15 RELEASE-1 per-request proof (owner, 2026-12-07): every response of the Worker carries x-cl-version = the deploy
+ * sha (worker.ts → lib/deploy/version-header.ts; static assets via the deploy-time _headers rule); STAGED-WAIT needs 4
+ * consecutive matches 15 s apart (body + header); the staged smoke asserts the header on EVERY request (legal pages
+ * included) and the sha at start AND end. `x` = { worker, vh, asset, smoke, legal, wait } sources (mutable for controls).
+ */
+function loadTs(rel, src) {
+  const ts = require(path.join(ROOT, 'node_modules/typescript'));
+  const Module = require('module');
+  const filename = path.join(ROOT, rel);
+  const out = ts.transpileModule(src, { fileName: filename, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+  const m = new Module(filename, module);
+  m.filename = filename;
+  m.paths = Module._nodeModulePaths(path.dirname(filename));
+  const origRes = Module._resolveFilename;
+  Module._resolveFilename = function (req, parent, ...rest) {
+    if (req === './version') return path.join(ROOT, 'lib/deploy/version.ts');
+    return origRes.call(this, req, parent, ...rest);
+  };
+  const origTs = require.extensions['.ts'];
+  require.extensions['.ts'] = (mod, fn) => mod._compile(ts.transpileModule(fs.readFileSync(fn, 'utf8'), { fileName: fn, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, fn);
+  try {
+    m._compile(out, filename);
+  } finally {
+    Module._resolveFilename = origRes;
+    if (origTs) require.extensions['.ts'] = origTs;
+    else delete require.extensions['.ts'];
+  }
+  return m.exports;
+}
+function checkVersionProof(cf, x) {
+  // the Worker: every fetch response wrapped; the helper sets the header from the deploy sha
+  assert(/import \{ withVersionHeader \} from "\.\/lib\/deploy\/version-header";/.test(x.worker) && /\n {2}async fetch\(request: Request, env: Env, ctx: Ctx\): Promise<Response> \{\n {4}return withVersionHeader\(await handler\.fetch\(request, env, ctx\), env\.VERCEL_GIT_COMMIT_SHA\);\n {2}\},/.test(x.worker) && !/fetch: handler\.fetch/.test(x.worker), 'worker.ts does not wrap EVERY fetch response with withVersionHeader(…, env.VERCEL_GIT_COMMIT_SHA)');
+  assert(/scheduled\(event[^\n]*\n[\s\S]*handler\.fetch\(req, env, ctx\)/.test(x.worker) && /export \{ DOQueueHandler \} from "\.\/\.open-next\/worker\.js";/.test(x.worker), 'worker.ts lost the cron handler / the DOQueueHandler export');
+  const VH = loadTs('lib/deploy/version-header.ts', x.vh);
+  const sha = 'abcdef0123456789abcdef0123456789abcdef01';
+  const r1 = VH.withVersionHeader(new Response('ok', { status: 302, headers: { location: '/auth/login', 'x-robots-tag': 'noindex' } }), sha);
+  assert(VH.VERSION_HEADER === 'x-cl-version' && r1.headers.get('x-cl-version') === 'abcdef0' && r1.status === 302 && r1.headers.get('location') === '/auth/login' && r1.headers.get('x-robots-tag') === 'noindex', `withVersionHeader: ${r1.status} ${r1.headers.get('x-cl-version')}`);
+  // static assets: the deploy-time _headers rule, after the build and before the upload (order: G-3)
+  assert(/\n {8}run: node scripts\/ci\/asset-version-header\.cjs "\$PAYLOAD_SHA"$/m.test(cf), 'the static assets are not marked with the deploy sha');
+  const A = loadTail.call(null, x.asset); // plain CJS loader (same as wrangler-tail)
+  assert(A.selfTest() === true && A.rule(sha) === '# RELEASE-1 x-cl-version\n/*\n  x-cl-version: abcdef0\n', 'asset-version-header: wrong _headers rule / self-test fails');
+  // STAGED-WAIT: 4 consecutive matches, body + header, 15 s apart, a mismatch resets
+  assert(/\nconst REQUIRED = OVERRIDE \? 4 : 1;/.test(x.wait) && /const match = last === want && \(!OVERRIDE \|\| hv === want\);/.test(x.wait) && /streak = match \? streak \+ 1 : 0;/.test(x.wait) && /if \(streak >= REQUIRED\)/.test(x.wait) && /await sleep\(15000\);/.test(x.wait), 'STAGED-WAIT does not require 4 consecutive matching responses (body + x-cl-version), 15 s apart');
+  // the staged smoke: header on EVERY request (get + legal pages), sha at start and end, ≥ 20 responses checked
+  assert(/const get = async \(p\) => \{ for \(let i = 1; i <= 3; i\+\+\) \{ try \{ return assertVersion\(p, await fetch\(BASE \+ p, /.test(x.smoke), 'the smoke\'s get() does not check x-cl-version on every response');
+  assert(/checkLegalPages\(BASE, \{ headers: BYPASS_HEADERS, onResponse: \(u, r\) => assertVersion\(new URL\(u\)\.pathname, r\) \}\)/.test(x.smoke) && /if \(onResponse\) onResponse\(url, r\);/.test(x.legal), 'the legal-page requests skip the x-cl-version check');
+  assert(/const assertVersion = \(p, r\) => \{\n {2}if \(!VERSION_OVERRIDE \|\| !r\) return r;\n {2}versionSeen\.checked\+\+;\n {2}const v = String\(r\.headers\.get\('x-cl-version'\) \|\| ''\)\.toLowerCase\(\);\n {2}if \(v !== EXPECT_SHA/.test(x.smoke), 'assertVersion does not compare x-cl-version with the expected sha (a missing header must fail)');
+  assert(/check\('DEPLOY-GATE-1 the staged version still serves this commit at the end \(\/api\/health version\)', String\(b2\.version \|\| ''\)\.toLowerCase\(\) === EXPECT_SHA/.test(x.smoke), 'no sha check at the END of the staged smoke');
+  assert(/check\('DEPLOY-GATE-1 every response came from the staged version \(x-cl-version on every request\)', versionSeen\.checked >= 20 && versionSeen\.bad\.length === 0/.test(x.smoke), 'the per-request result is not a check (≥ 20 responses, 0 other / missing)');
+  assert(/check\('DEPLOY-GATE-1 the deployment serves exactly this commit \(\/api\/health version\)'/.test(x.smoke), 'no sha check at the START of the smoke');
+  return 'worker.ts wraps every response (x-cl-version = deploy sha) · static assets via _headers · wait: 4 consecutive (body + header) · smoke: header on every request incl. legal pages, sha at start + end';
+}
+const VP = { worker: read('worker.ts'), vh: read('lib/deploy/version-header.ts'), asset: read('scripts/ci/asset-version-header.cjs'), smoke: read('scripts/smoke/anonymous-smoke.cjs'), legal: read('scripts/smoke/_legal-links.cjs'), wait: read('scripts/smoke/wait-for-deploy.cjs') };
+const vp = (o) => () => checkVersionProof(o.cf ?? SRC.cf, { ...VP, ...o });
+
 test('G-1 every push to main runs ci-gates (no paths filter)', () => checkTrigger(SRC.wf));
 test('G-2 docs-only fast path: scope job; offline + server-checks always report', () => checkScope(SRC.wf));
 test('G-3 cloudflare-deploy.yml: push to main, cf-deploy, least privilege, validate → CI → build → upload → stage 0% → smoke (override) → promote → smoke', () => checkPipeline(SRC.cf, SRC.wf));
@@ -458,6 +518,7 @@ test('G-11 wrangler.jsonc: limits.cpu_ms ≥ 30000 (Workers Paid; EXPO HOTFIX)',
 const OV = { smoke: read('scripts/smoke/anonymous-smoke.cjs'), wait: read('scripts/smoke/wait-for-deploy.cjs') };
 test('G-13 version override: smoke + wait reach the 0% version through the header; fail closed', () => checkVersionOverride(OV.smoke, OV.wait));
 test('G-14 a failed upload prints ≤ 40 lines of wrangler output, masked (failure branch only)', () => checkWranglerTail(SRC.cf, WT));
+test('G-15 per-request proof: x-cl-version on every response; stable STAGED-WAIT; smoke checks every request + sha at start and end', vp({}));
 const IH = { smoke: read('scripts/smoke/anonymous-smoke.cjs'), script: read('scripts/smoke/image-health.cjs'), route: read('app/api/health/image/route.ts') };
 const ih = (o = {}) => () => checkImageHealth(o.cf ?? SRC.cf, o.flows ?? allWorkflows(), o.smoke ?? IH.smoke, o.script ?? IH.script, o.route ?? IH.route);
 test('G-12 CF-IMAGES-HEALTH: image health non-blocking on every deploy; LOGO-P0 still blocking elsewhere; endpoint unchanged', ih());
@@ -576,6 +637,20 @@ test('G-8 negative controls: each broken variant is caught', () => {
     ['image-health prints the URL', ih({ script: mut(IH.script, 'console.log(v.line);', 'console.log(v.line, BASE);') })],
     ['image-health accepts { ok: false }', ih({ script: mut(IH.script, 'body && body.ok === true &&', 'body &&') })],
     ['the endpoint weakened (always 200)', ih({ route: mut(IH.route, 'status: ok ? 200 : 503', 'status: 200') })],
+    // G-15 (owner 2026-12-07)
+    ['STAGED-WAIT accepts a single match', vp({ wait: mut(VP.wait, 'const REQUIRED = OVERRIDE ? 4 : 1;', 'const REQUIRED = 1;') })],
+    ['STAGED-WAIT ignores the x-cl-version header', vp({ wait: mut(VP.wait, 'const match = last === want && (!OVERRIDE || hv === want);', 'const match = last === want;') })],
+    ['STAGED-WAIT does not reset on a mismatch', vp({ wait: mut(VP.wait, 'streak = match ? streak + 1 : 0;', 'streak = match ? streak + 1 : streak;') })],
+    ['the smoke skips the per-request header check', vp({ smoke: mut(VP.smoke, 'try { return assertVersion(p, await fetch(BASE + p, { redirect: \'manual\', headers: BYPASS_HEADERS })); }', 'try { return await fetch(BASE + p, { redirect: \'manual\', headers: BYPASS_HEADERS }); }') })],
+    ['the smoke accepts a missing header', vp({ smoke: mut(VP.smoke, "  if (!VERSION_OVERRIDE || !r) return r;\n", "  if (!VERSION_OVERRIDE || !r || !r.headers.get('x-cl-version')) return r;\n") })],
+    ['legal pages skip the header check', vp({ smoke: mut(VP.smoke, ', onResponse: (u, r) => assertVersion(new URL(u).pathname, r) }', ' }') })],
+    ['fetchFull never reports responses', vp({ legal: mut(VP.legal, '      if (onResponse) onResponse(url, r);\n', '') })],
+    ['no sha check at the end', vp({ smoke: mut(VP.smoke, "check('DEPLOY-GATE-1 the staged version still serves this commit at the end (/api/health version)'", "void ('DEPLOY-GATE-1 the staged version still serves this commit at the end (/api/health version)'") })],
+    ['per-request result never fails', vp({ smoke: mut(VP.smoke, 'versionSeen.checked >= 20 && versionSeen.bad.length === 0', 'versionSeen.checked >= 0') })],
+    ['missing header: worker.ts serves handler.fetch unwrapped', vp({ worker: mut(VP.worker, '    return withVersionHeader(await handler.fetch(request, env, ctx), env.VERCEL_GIT_COMMIT_SHA);', '    return handler.fetch(request, env, ctx);') })],
+    ['missing header: the helper never sets it', vp({ vh: mut(VP.vh, '  out.headers.set(VERSION_HEADER, deployedVersion(sha));\n', '') })],
+    ['static assets not marked', vp({ cf: C.replace(/ {6}- name: Mark the static assets with the deploy sha[^\n]*\n {8}run: [^\n]*\n/, '') })],
+    ['assets marked after the upload', cp(C.replace(/( {6}- name: Mark the static assets with the deploy sha[^\n]*\n {8}run: [^\n]*\n)([\s\S]*?)( {6}- name: Remember the version)/, '$2$1$3'))],
     ['a split deployment accepted as the rollback target', () => checkRollback(mut(C, ".find((x)=>x.percentage===100)", '[0]'))],
   ];
   const missed = [];

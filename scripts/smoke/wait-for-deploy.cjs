@@ -4,6 +4,8 @@
  * RELEASE-1: --version-override <version-id> sends `Cloudflare-Workers-Version-Overrides: courage-library="<id>"`, so it
  * waits until a version deployed at 0% answers through the real domain (a location ignores the override until its
  * deployment includes that version). A malformed id fails at once.
+ * With an override the answer must be STABLE (owner, 2026-12-07): 4 consecutive matching responses, 15 s apart, each
+ * with body version == sha AND header x-cl-version == sha; one mismatch resets the count.
  *
  * Usage: node scripts/smoke/wait-for-deploy.cjs <baseUrl> <sha> [timeoutSeconds=900] [--version-override <version-id>]
  * Exit 0 when the version matches, 1 on timeout.
@@ -19,16 +21,21 @@ const base = BASE_ARG.replace(/\/$/, '');
 const want = SHA_ARG.slice(0, 7).toLowerCase();
 const deadline = Date.now() + Number(TIMEOUT_ARG || 900) * 1000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const REQUIRED = OVERRIDE ? 4 : 1; // consecutive matches
 
 (async () => {
   let last = null;
+  let streak = 0;
   while (Date.now() < deadline) {
     try {
       const r = await fetch(`${base}/api/health`, { cache: 'no-store', headers });
       const j = await r.json().catch(() => ({}));
       last = j.version || '(none)';
-      if (last === want) { console.log(`deployed: ${want} (${r.status})${OVERRIDE ? ' via version override' : ''}`); process.exit(0); }
-    } catch { last = '(unreachable)'; }
+      const hv = String(r.headers.get('x-cl-version') || '').toLowerCase();
+      const match = last === want && (!OVERRIDE || hv === want);
+      streak = match ? streak + 1 : 0;
+      if (streak >= REQUIRED) { console.log(`deployed: ${want} (${r.status})${OVERRIDE ? ` via version override, ${REQUIRED} consecutive matches` : ''}`); process.exit(0); }
+    } catch { last = '(unreachable)'; streak = 0; }
     await sleep(15000);
   }
   console.log(`timeout: wanted ${want}, last seen ${last}`);

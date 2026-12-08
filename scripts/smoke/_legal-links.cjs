@@ -22,11 +22,13 @@ function missingLegalLinks(html) {
  * attempt, up to `attempts` tries (the smoke's own retry policy: 3). Never throws.
  * → { ok: true, status, body } | { ok: false, error } (network error / timeout / non-200 / empty body)
  */
-async function fetchFull(url, { headers = {}, attempts = 3, timeoutMs = 30000 } = {}) {
+// RELEASE-1: onResponse(url, response) sees every response (the staged smoke asserts x-cl-version on each)
+async function fetchFull(url, { headers = {}, attempts = 3, timeoutMs = 30000, onResponse = null } = {}) {
   let last = '';
   for (let i = 1; i <= attempts; i++) {
     try {
       const r = await fetch(url, { redirect: 'follow', headers, signal: AbortSignal.timeout(timeoutMs) });
+      if (onResponse) onResponse(url, r);
       const body = await r.text();
       if (r.status !== 200) return { ok: false, error: `HTTP ${r.status}` };
       if (!/<\/html>/i.test(body)) {

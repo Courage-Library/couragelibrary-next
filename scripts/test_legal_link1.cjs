@@ -93,7 +93,7 @@ function checkWired(s) {
 }
 
 function checkSmoke(s) {
-  assert(/require\('\.\/_legal-links\.cjs'\)/.test(s.smoke) && /await checkLegalPages\(BASE, \{ headers: BYPASS_HEADERS \}\)/.test(s.smoke), 'the anonymous smoke does not check the footers with the helper (full HTML, bypass headers)');
+  assert(/require\('\.\/_legal-links\.cjs'\)/.test(s.smoke) && /await checkLegalPages\(BASE, \{ headers: BYPASS_HEADERS[ ,}]/.test(s.smoke), 'the anonymous smoke does not check the footers with the helper (full HTML, bypass headers)');
   assert(/LEGAL-LINK-1 fetch failed — links NOT checked/.test(s.smoke) && /fetchFailed\.length === 0 && missing\.length === 0/.test(s.smoke), 'a fetch failure is not reported as such / does not fail the check');
   const { LEGAL_PAGES, LEGAL_PATHS } = require(path.join(ROOT, 'scripts/smoke/_legal-links.cjs'));
   assert(JSON.stringify(LEGAL_PAGES) === JSON.stringify(['/', '/hi', '/exams', '/about']) && JSON.stringify([...LEGAL_PATHS].sort()) === JSON.stringify([...FIVE].sort()), 'the smoke pages / paths are not / /hi /exams /about × the five');
@@ -134,7 +134,7 @@ test('L-5 negative controls: each broken variant is caught', () => {
     ['landing grows its own footer again', () => checkWired(mut('landing', '<PublicFooter', '<footer className="lp-ft"></footer>\n      <PublicFooter'))],
     ['landing without PublicFooter', () => checkWired(mut('landing', '<PublicFooter', '<Nothing'))],
     ['public shell without PublicFooter', () => checkWired(mut('publicShell', '<PublicFooter', '<Nothing'))],
-    ['smoke without the footer check', () => checkSmoke(mut('smoke', 'await checkLegalPages(BASE, { headers: BYPASS_HEADERS })', '[]'))],
+    ['smoke without the footer check', () => checkSmoke(mut('smoke', 'await checkLegalPages(BASE, { headers: BYPASS_HEADERS, onResponse: (u, r) => assertVersion(new URL(u).pathname, r) })', '[]'))],
     ['smoke ignores fetch failures', () => checkSmoke(mut('smoke', 'fetchFailed.length === 0 && missing.length === 0', 'missing.length === 0'))],
   ];
   const missed = [];

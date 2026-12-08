@@ -96,6 +96,8 @@ jobs:
         run: if ls -a | grep -E '^\.env($|\.)' | grep -v '^\.env\.example$'; then echo "FAIL  an .env file is present"; exit 1; fi
       - name: Build (OpenNext for Cloudflare)
         run: timeout 1200 npx opennextjs-cloudflare build > "$RUNNER_TEMP/build.log" 2>&1 || { tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
+      - name: Mark the static assets with the deploy sha (x-cl-version via _headers)
+        run: node scripts/ci/asset-version-header.cjs "$PAYLOAD_SHA"
       - name: Fill the remote cache (prerendered pages → KV, tags → D1) for this build
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
