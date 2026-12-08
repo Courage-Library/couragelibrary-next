@@ -10976,6 +10976,10 @@ export type Database = {
         }
         Returns: string
       }
+      fn_taxonomy_alias_name_conflict: {
+        Args: { p_exclude_node: string; p_normalized: string }
+        Returns: string
+      }
       fn_taxonomy_audit: {
         Args: {
           p_action: string
