@@ -17,6 +17,10 @@ export const LIVE_CERT_KEY_MIN_LENGTH = 32;
 /** Values that were once committed to the repository as a signing key. Refused — never used to sign. */
 const RETIRED_KEYS: readonly string[] = ['COURAGE_LIVE_CERT_SIGNING_KEY_V1'];
 
+/** Test-only keys (any value starting "test-only" / "test_only" / "testonly", any case) are refused as well: the
+ *  gates generate a random key per run instead (scripts/test_live_cert_key_guard.cjs K-06). */
+const TEST_ONLY_KEY_RX = /^test[-_ ]?only/i;
+
 export type LiveCertKeyReason = 'MISSING' | 'TOO_SHORT' | 'RETIRED_CONSTANT' | 'UNKNOWN_VERSION';
 
 export type LiveCertKeyResult =
@@ -30,6 +34,7 @@ export function readLiveCertSigningKey(version: string = 'v1'): LiveCertKeyResul
   const raw = process.env[envName];
   if (raw === undefined || raw.trim() === '') return { ok: false, reason: 'MISSING', envName };
   if (RETIRED_KEYS.includes(raw.trim())) return { ok: false, reason: 'RETIRED_CONSTANT', envName };
+  if (TEST_ONLY_KEY_RX.test(raw.trim())) return { ok: false, reason: 'RETIRED_CONSTANT', envName };
   if (raw.trim().length < LIVE_CERT_KEY_MIN_LENGTH) return { ok: false, reason: 'TOO_SHORT', envName };
   return { ok: true, key: raw };
 }

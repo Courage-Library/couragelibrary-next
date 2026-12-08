@@ -30,6 +30,28 @@ helper script is added, it refuses an existing `node_modules` link (negative con
 FAIL). **Done when** a fresh worktree passes `node scripts/ci/run-offline-local.cjs` N/N, SHARP-TRACE included, with no
 manual steps beyond the documented ones.
 
+## DRIFT1C-NAV (2026-12-08): three nav checks of the DRIFT-1c suite fail on main
+
+`node scripts/test_drift1c_features.cjs` reports 43/46 on origin/main 0ac76f0 (checked in a clean worktree, before
+LIVE-CERT-KEY-GUARD): `NAV battles link gated in the UX-1b shell`, `NAV dashboard battle card gated` and
+`NAV admin sidebar hides /admin/adaptive and /admin/live-tests when off`. They read nav markup that has moved since the
+suite was written; they are not about the flags or the signing key. The suite is **not** in the offline list, so CI does
+not see it. **To do:** re-point the three checks at the current nav sources (same rule: a flag that is off hides the link
+/ card), then decide whether the suite joins the offline list.
+
+## LIVE-CERT-049 (2026-12-08): the DB-side certificate signer and certificates signed with the old constant
+
+Migration `20260909000049_phase5e2_certificates_and_verification_rpc.sql` (line ~301) signs in SQL with the repo
+constant (`hmac(v_payload_hash, '<old constant>', 'sha256')`). The ledger (migration 064) lists 049 as
+SUPERSEDED_NOT_APPLIED, so production has no such function today — but the migration that brings live tests back must
+**not** reuse that text. **To do when live tests return:** (1) the DB signer takes the key from a server-side secret
+(e.g. passed by the server from LIVE_CERTIFICATE_SIGNING_KEY_V1, or a Vault secret), never from SQL text; a gate fails
+on any literal key in a migration; (2) inventory any certificate rows signed with the old constant (expected 0 — live
+tests never ran in production; verify read-only) and, if any exist, mark them as `key_version = 'v0-retired'`, re-sign
+with the new key or revoke, and make verification refuse v0; (3) document key rotation (v2) before the flag turns on.
+App side is already guarded (LIVE-CERT-KEY-GUARD: missing / short / retired / test-only key → FEATURE_LIVE_TESTS off,
+signing throws).
+
 ## LOGO-UX1-E2E-FLAKE (SPEED-RULES-1, 2026-12-08): the gate threw in CLEANUP once (db shard)
 
 Dispatch run 48047851904, **attempt 4** (db shard): `LOGO-UX1-E2E` threw in CLEANUP — 7 lines passed, the failing line

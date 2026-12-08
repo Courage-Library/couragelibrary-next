@@ -403,7 +403,7 @@ const FLAGS = ['FEATURE_ADAPTIVE', 'FEATURE_LIVE_TESTS', 'FEATURE_PSYCHOMETRICS'
 const setFlags = (on) => {
   FLAGS.forEach((k) => (on ? (process.env[k] = 'true') : delete process.env[k]));
   // LIVE-CERT-KEY-GUARD: LIVE_TESTS is on only with a valid signing key (test-only value)
-  if (on) process.env.LIVE_CERTIFICATE_SIGNING_KEY_V1 = 'test-only-live-cert-signing-key-0000000000';
+  if (on) process.env.LIVE_CERTIFICATE_SIGNING_KEY_V1 = require('crypto').randomBytes(24).toString('hex'); // random per run (test-only constants are refused)
   else delete process.env.LIVE_CERTIFICATE_SIGNING_KEY_V1;
 };
 

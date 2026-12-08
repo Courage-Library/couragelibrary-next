@@ -48,6 +48,9 @@ const KEY_ENV = 'LIVE_CERTIFICATE_SIGNING_KEY_V1';
 const FLAG_ENV = 'FEATURE_LIVE_TESTS';
 // the retired value, built at run time so this file does not carry it as one literal
 const RETIRED = ['COURAGE', 'LIVE', 'CERT', 'SIGNING', 'KEY', 'V1'].join('_');
+// the test-only constant the gates once used (refused), and another test-only key that only the prefix rule catches
+const TEST_CONST = ['test', 'only', 'live', 'cert', 'signing', 'key', '0000000000'].join('-');
+const TEST_OTHER = ['TEST', 'ONLY', 'another', 'signing', 'key', '1234567890abcdef'].join('_');
 const GOOD = 'k'.repeat(16) + crypto.createHash('sha256').update('live-cert-key-guard-test').digest('hex').slice(0, 24); // 40 chars, test only
 const SHORT = 'x'.repeat(31);
 
@@ -120,6 +123,8 @@ function checkFlag(mods) {
     [{ [FLAG_ENV]: 'true', [KEY_ENV]: '   ' }, false, 'flag on + key whitespace'],
     [{ [FLAG_ENV]: 'true', [KEY_ENV]: RETIRED }, false, 'flag on + key = retired constant'],
     [{ [FLAG_ENV]: 'true', [KEY_ENV]: ` ${RETIRED} ` }, false, 'flag on + key = retired constant padded'],
+    [{ [FLAG_ENV]: 'true', [KEY_ENV]: TEST_CONST }, false, 'flag on + key = the test-only constant'],
+    [{ [FLAG_ENV]: 'true', [KEY_ENV]: TEST_OTHER }, false, 'flag on + key = another test-only key'],
     [{ [FLAG_ENV]: 'true', [KEY_ENV]: SHORT }, false, 'flag on + 31-char key'],
     [{ [FLAG_ENV]: 'true', [KEY_ENV]: GOOD }, true, 'flag on + good key'],
     [{ [FLAG_ENV]: undefined, [KEY_ENV]: GOOD }, false, 'flag unset + good key'],
@@ -279,6 +284,7 @@ function checkSign(mods) {
       ['constant fallback re-added in the service', { service: mut(SRC.service, 'const secret = signingKeyOrThrow(keyVersion);', `const secret = process.env.${KEY_ENV} || "${RETIRED}";`) }, 'sign'],
       ['unknown-version fallback re-added in the service', { service: mut(SRC.service, 'const secret = signingKeyOrThrow(keyVersion);', 'const secret = signingKeyOrThrow(keyVersion === "v1" ? keyVersion : "v1");') }, 'sign'],
       ['unknown-version fallback re-added in the key module', { key: mut(SRC.key, "const envName = Object.prototype.hasOwnProperty.call(LIVE_CERT_KEY_ENV, version) ? LIVE_CERT_KEY_ENV[version] : null;", "const envName = LIVE_CERT_KEY_ENV[version] || LIVE_CERT_KEY_ENV.v1;") }, 'sign'],
+      ['test-only key refusal removed', { key: mut(SRC.key, "  if (TEST_ONLY_KEY_RX.test(raw.trim())) return { ok: false, reason: 'RETIRED_CONSTANT', envName };\n", '') }, 'flag'],
       ['flag refusal turned into a warning only', { features: mut(SRC.features, '      return false;\n    }\n  }\n  return on;', '    }\n  }\n  return on;') }, 'flag'],
     ];
     const caught = [];
@@ -290,6 +296,21 @@ function checkSign(mods) {
     }
     assert(missed.length === 0, `mutants NOT caught: ${missed.join('; ')}`);
     return `${caught.length}/${MUTANTS.length} mutants caught`;
+  });
+
+  await test('K-06 no gate sets the signing key to a fixed value (each run generates a random key; test-only constants are refused)', () => {
+    const dir = path.join(ROOT, 'scripts');
+    const files = [];
+    const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) { if (e.name !== 'node_modules') walk(p); } else if (/\.(c?js|mjs|ts)$/.test(e.name)) files.push(p); } };
+    walk(dir);
+    const bad = [];
+    for (const f of files) {
+      if (path.resolve(f) === path.resolve(__filename)) continue;
+      const s = fs.readFileSync(f, 'utf8');
+      if (/LIVE_CERTIFICATE_SIGNING_KEY_V1\s*=\s*['"`]/.test(s)) bad.push(path.relative(ROOT, f).replace(/\\/g, '/'));
+    }
+    assert(bad.length === 0, `fixed key literal in: ${bad.join(', ')}`);
+    return `${files.length} script files scanned`;
   });
 
   console.log(`\nLIVE-CERT-KEY-GUARD: ${passed} passed, ${failed} failed`);

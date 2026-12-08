@@ -87,7 +87,7 @@ const params = (obj) => ({ params: Promise.resolve(obj), searchParams: Promise.r
   });
   await test('FLAG-2 only exactly "true" enables; any other explicit value disables', async () => {
     // LIVE-CERT-KEY-GUARD: LIVE_TESTS also needs a valid signing key (test-only value; scripts/test_live_cert_key_guard.cjs)
-    process.env.LIVE_CERTIFICATE_SIGNING_KEY_V1 = 'test-only-live-cert-signing-key-0000000000';
+    process.env.LIVE_CERTIFICATE_SIGNING_KEY_V1 = require('crypto').randomBytes(24).toString('hex'); // random per run (test-only constants are refused)
     for (const [v, want] of [['true', true], ['TRUE', false], ['1', false], ['yes', false], ['false', false], [' true', false]]) {
       process.env.FEATURE_LIVE_TESTS = v;
       assert(F.isFeatureEnabled('LIVE_TESTS') === want, `FEATURE_LIVE_TESTS=${JSON.stringify(v)}`);

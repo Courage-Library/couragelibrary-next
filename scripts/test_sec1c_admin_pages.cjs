@@ -302,7 +302,7 @@ function firstGuardViolation(body) {
   // Feature flags ON so the quarantine gate cannot be what stops the request.
   process.env.FEATURE_ADAPTIVE = 'true';
   process.env.FEATURE_LIVE_TESTS = 'true';
-  process.env.LIVE_CERTIFICATE_SIGNING_KEY_V1 = 'test-only-live-cert-signing-key-0000000000'; // LIVE-CERT-KEY-GUARD: test-only key so LIVE_TESTS really is on
+  process.env.LIVE_CERTIFICATE_SIGNING_KEY_V1 = require('crypto').randomBytes(24).toString('hex'); // LIVE-CERT-KEY-GUARD: a random per-run key so LIVE_TESTS really is on (test-only constants are refused)
   for (const [label, user, expect] of [['anonymous', USERS.anon, 'REDIRECT'], ['student', USERS.student, 'NOT_FOUND'], ['user_metadata admin', USERS.userMetaAdmin, 'NOT_FOUND']]) {
     await test(`P-${label}: every admin page → ${expect} before any service/DB call (flags ON)`, async () => {
       const bad = [];
