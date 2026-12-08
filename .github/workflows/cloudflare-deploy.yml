@@ -72,6 +72,7 @@ jobs:
           if [ -n "$miss" ]; then echo "FAIL  missing in environment cf-deploy:$miss"; exit 1; fi
           echo "PASS  five public build values present"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (node24)
+        id: checkout
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -98,6 +99,10 @@ jobs:
         run: timeout 1200 npx opennextjs-cloudflare build > "$RUNNER_TEMP/build.log" 2>&1 || { tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
       - name: Mark the static assets with the deploy sha (x-cl-version via _headers)
         run: node scripts/ci/asset-version-header.cjs "$PAYLOAD_SHA"
+      # CF-STARTUP-CPU (owner, 2026-12-08): profiled locally from a dry-run bundle (no credentials, nothing uploaded);
+      # numbers only; WARN over 500 ms or if the check cannot run — never blocks (the script always exits 0)
+      - name: Startup budget (CF-STARTUP-CPU — a warning, never blocks)
+        run: node scripts/ci/startup-budget.cjs --budget-ms 500
       - name: Fill the remote cache (prerendered pages → KV, tags → D1) for this build
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -171,6 +176,8 @@ jobs:
           npx wrangler rollback "$PREV_ID" --yes --message "auto-rollback: ${PAYLOAD_SHA::7} failed after staging" > "$RUNNER_TEMP/rollback.log" 2>&1 || { echo "FAIL  ROLLBACK to ${PREV_ID::8} — roll back by hand (wrangler rollback / dashboard)"; exit 1; }
           echo "ROLLED BACK to ${PREV_ID::8} (100%) — ${PAYLOAD_SHA::7} is NOT live"
           exit 1
+      # after every run that got as far as the checkout (pass or fail); a run that stopped before it has no scanner
+      # and no captured outputs — `always()` alone crashed there (RELEASE-1 log-scan fix)
       - name: Log scan of the captured outputs
-        if: always()
+        if: always() && steps.checkout.outcome == 'success'
         run: node scripts/ci/log-scan.cjs "$RUNNER_TEMP/ci-quiet"

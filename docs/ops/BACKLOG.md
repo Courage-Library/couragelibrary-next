@@ -2,6 +2,17 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## FLAKY-RELEASE1-LIVE (SPEED-RULES-1, 2026-12-08): three non-security live gates failed once, green on the rerun
+
+Live dispatch 47969043741 on c2d9b81 (RELEASE-1), attempt 1 red → attempt 2 (failed jobs only) green for:
+- `SMOKE-STUDENT-MISTAKE-1` (live-journeys) — failing `/mistakes/[id]` (qa-student mistake detail)
+- `SMOKE-ADMIN-PAGES-3` (live-gates pages) — failing `/admin/questions` ("Question bank" heading)
+- `LESSON-PERF-B3-LIVE` (live-gates dbfree) — `L-x the gate ran to the end` (the gate threw)
+All three ran against the CI build on localhost:3100 and passed on the rerun → flaky, not blocking (SPEED-RULES-1).
+The CI log keeps summaries only, so the first-attempt messages are not known. **The task:** reproduce or make each
+gate's failure message reach the summary (masked), then fix the cause. **Done when** each passes 3 consecutive live
+runs, or the cause is fixed with a negative control.
+
 ## CF-STARTUP-CPU — HIGH PRIORITY (RELEASE-1, 2026-12-08 — owner): worker startup is at Cloudflare's CPU limit
 
 **Why:** cloudflare-deploy run 47965565077 (c2d9b81) failed at the version upload with

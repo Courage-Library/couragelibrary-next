@@ -47,6 +47,9 @@ const RB = fs.readFileSync(path.join(ROOT, 'docs/database/rollback/138_rollback.
 // its migration is not applied, e.g. a --pre run). 139 put a CHECK on fn_outline_lines_valid (CI dispatch 43579487271).
 const { runFirst, body } = require(path.join(ROOT, 'scripts/db/rollback-chain.cjs'));
 const RB_FIRST = runFirst(138);
+// ROLLBACK-DATA-GUARDS: 154's rollback (in 138's chain) refuses while real intake data exists — cleared in the same
+// rolled-back transaction first (scripts/live/_rollback-prep.cjs; D-0b proves the whole outline table is unchanged after)
+const { clear154Guarded } = require(path.join(ROOT, 'scripts/live/_rollback-prep.cjs'));
 const ACTOR = 'syllabus-map-b1@courage-library.test';
 const FNS = ['fn_outline_lines_valid', 'fn_taxonomy_outline_set', 'fn_selection_stages_save_draft', 'fn_selection_stages_publish', 'fn_selection_stages_discard_draft'];
 
@@ -247,6 +250,7 @@ function client() {
       const cols = async () => (await q(`select string_agg(attname, ',' order by attnum) c from pg_attribute where attrelid = 'public.exam_syllabus_nodes'::regclass and attnum > 0 and not attisdropped`))[0].c;
       const before = PRE ? await cols() : null;
       await apply();
+      await clear154Guarded(q); // what 154's rollback guards on (real intake data) — this transaction is rolled back
       for (const f of RB_FIRST) await c.query(body(f)); // the rollback chain: later rollbacks first, in the same transaction
       await c.query(RB);
       const [left] = await q(`select (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = any($1))::int fns,

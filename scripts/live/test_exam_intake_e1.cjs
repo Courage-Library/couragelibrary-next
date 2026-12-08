@@ -71,6 +71,9 @@ const FILE = '20261204000154_exam_intake_e1.sql';
 const SQL = fs.readFileSync(VARIANT || path.join(ROOT, 'supabase/migrations', FILE), 'utf8');
 const RB_FIRST = runFirst(154);
 const RB = body('154_rollback.sql');
+// ROLLBACK-DATA-GUARDS: 154's rollback refuses while real intake data exists (the owner's GD entry, 5 Dec) — cleared in
+// the same rolled-back block first (scripts/live/_rollback-prep.cjs; E-0c proves the whole outline table is unchanged after)
+const { clear154Guarded } = require(path.join(ROOT, 'scripts/live/_rollback-prep.cjs'));
 /** later migrations that re-create fn_exam_course_outline / fn_exam_syllabus_read_model / fn_taxonomy_outline_set (newest first) */
 const LATER = [
   { file: '20261206000159_exam_question_link_2.sql', rollback: '159_rollback.sql' }, // EXAM-QUESTION-LINK-1: re-creates the read model
@@ -552,6 +555,7 @@ function client() {
         return { en: md5(en), hi: md5(hi), list: md5(lessonsOf(en)), n: lessonsOf(en).length, nHi: lessonsOf(hi).length, rms, cglRm: md5(cglRm), cglRmRaw: cglRm };
       };
       await c.query('SAVEPOINT rb');
+      await clear154Guarded(q); // before BOTH snapshots: they differ only by 154, not by the cleared intake data
       await rollbackLater(); // 154 alone: a later migration (155) has its own gate
       const after = await snap();
       for (const f of RB_FIRST) await c.query(body(f));
@@ -633,8 +637,7 @@ function client() {
       let refused = null;
       try { for (const f of RB_FIRST) await c.query(body(f)); await c.query(RB); } catch (e) { refused = e; }
       await c.query('ROLLBACK TO SAVEPOINT rb1');
-      await q(`delete from public.syllabus_intake_items where session_id in (select id from public.syllabus_intake_sessions where contract_version = 4)`);
-      await q(`delete from public.syllabus_intake_sessions where contract_version = 4`);
+      await clear154Guarded(q); // the gate's own paste AND any real intake data (pastes, EXAM_INTAKE outlines, positions)
       for (const f of RB_FIRST) await c.query(body(f));
       await c.query(RB);
       const m = await fnMd5();

@@ -86,12 +86,121 @@ function check() {
       problems.push(e.message);
     }
   }
+  const guards = dataGuardsWithControls();
+  problems.push(...guards.problems);
   for (const p of problems) console.log(`  FAIL  ${p}`);
+  console.log(`ROLLBACK-DATA-GUARDS: ${guards.summary}`);
   const raw = (f) => (read(f).split(/\r?\n/).find((l) => l.startsWith('-- ROLLBACK-CHAIN:')) || '').replace('-- ROLLBACK-CHAIN: run first: ', '');
   const chains = all.filter((f) => /^\d{3}_/.test(raw(f)));
   const allLater = all.filter((f) => raw(f).startsWith('ALL-LATER'));
   console.log(`ROLLBACK-CHAIN: ${all.length} rollback files, ${problems.length} problem(s); proven chains: ${chains.map((f) => `${f} ← ${raw(f)}`).join('; ') || 'none'}; ALL-LATER: ${allLater.join(', ') || 'none'}`);
   return problems.length === 0;
+}
+
+/**
+ * ROLLBACK-DATA-GUARDS (RELEASE-1 live dispatch 47969043741, 2026-12-08): a live gate that proves rollback N runs the
+ * LATER rollbacks of N's chain first (runFirst(N)). Some rollbacks refuse while real data exists (RAISE EXCEPTION
+ * 'ROLLBACK_<n>: …'); once production held such data (154: the owner's GD intake), SYLLABUS-MAP-B1-LIVE and
+ * EXAM-INTAKE-E1-LIVE crashed. Rule: for every live gate that calls runFirst(N), every guarded rollback in that chain
+ * (and N itself) has a prep helper in scripts/live/_rollback-prep.cjs that covers each of its guard conditions and
+ * refuses outside a transaction, and each rolled-back block that runs the chain calls that helper before the block's
+ * LAST chain run (an earlier run may prove the refusal on purpose — E-13).
+ */
+function checkDataGuards(o = {}) {
+  const LIVE = path.join(ROOT, 'scripts/live');
+  const PREP = 'scripts/live/_rollback-prep.cjs';
+  const readRb = o.readRb || read;
+  const prepSrc = o.prepSrc ?? fs.readFileSync(path.join(ROOT, PREP), 'utf8');
+  const gates = o.gates || Object.fromEntries(fs.readdirSync(LIVE).filter((f) => /^test_.*\.cjs$/.test(f)).map((f) => [f, fs.readFileSync(path.join(LIVE, f), 'utf8')]));
+  const problems = [];
+  // the registry, read from the helper's SOURCE (so a mutated helper is judged as written)
+  const reg = {};
+  for (const m of prepSrc.matchAll(/'(\d{3}_rollback\.sql)': \{\s*fn: '([A-Za-z0-9_]+)',\s*conditions: \[([^\]]*)\]/g)) {
+    reg[m[1]] = { fn: m[2], conditions: [...m[3].matchAll(/"([^"]+)"|'([^']+)'/g)].map((x) => x[1] || x[2]) };
+  }
+  if (!/now\(\) < statement_timestamp\(\)/.test(prepSrc) || !/refuses outside an open transaction/.test(prepSrc)) problems.push(`${PREP}: the helper does not refuse outside an open transaction`);
+  const guardedBy = (f) => [...readRb(f).matchAll(/IF ([^\n]*?)\bTHEN\s*\n\s*RAISE EXCEPTION 'ROLLBACK_\d+/g)].map((m) => m[1]);
+  const isGuarded = (f) => /RAISE EXCEPTION 'ROLLBACK_\d+/.test(readRb(f));
+  const chainOf = (n) => {
+    const seen = new Set();
+    const visit = (f) => { for (const g of parseChain(readRb(f), f)) if (!seen.has(g)) (seen.add(g), visit(g)); };
+    visit(`${String(n).padStart(3, '0')}_rollback.sql`);
+    return [...seen];
+  };
+  for (const [f, rb] of Object.entries(reg)) {
+    const guardSql = readRb(f);
+    for (const cond of rb.conditions) {
+      if (!guardSql.includes(cond)) problems.push(`${PREP}: ${f} has no guard "${cond}" (registry out of date)`);
+      // inside an actual DELETE / UPDATE statement of the helper (the registry and comments do not count)
+      const stmts = [...prepSrc.matchAll(/`[^`]*\b(?:delete from|update)\b[^`]*`/gi)].map((m) => m[0].toLowerCase().replace(/\s+/g, ' '));
+      if (!stmts.some((s) => s.includes(cond.toLowerCase()))) problems.push(`${PREP}: ${rb.fn} does not clear "${cond}" (no DELETE / UPDATE with it)`);
+    }
+    const plain = guardedBy(f).length;
+    if (plain && plain !== rb.conditions.length) problems.push(`${PREP}: ${f} has ${plain} guard(s), the registry lists ${rb.conditions.length}`);
+  }
+  let exposures = 0;
+  for (const [gate, src] of Object.entries(gates)) {
+    for (const m of src.matchAll(/runFirst\((\d+)\)/g)) {
+      const n = Number(m[1]);
+      const own = `${String(n).padStart(3, '0')}_rollback.sql`;
+      const guarded = [...chainOf(n), own].filter(isGuarded);
+      if (!guarded.length) continue;
+      // each rolled-back block (split at withLiveTransaction( / await block( ) that runs the chain
+      const blocks = src.split(/(?=withLiveTransaction\(|await block\()/);
+      for (const f of guarded) {
+        exposures++;
+        const r = reg[f];
+        if (!r) {
+          problems.push(`${gate}: its chain (runFirst(${n})) runs ${f}, which refuses on real data — no prep helper in ${PREP}`);
+          continue;
+        }
+        const req = new RegExp(`const \\{[^}]*\\b${r.fn}\\b[^}]*\\} = require\\([^)]*_rollback-prep\\.cjs'\\)\\)`);
+        if (!req.test(src)) problems.push(`${gate}: does not load ${r.fn} from ${PREP}`);
+        for (const b of blocks) {
+          const last = b.lastIndexOf('for (const f of RB_FIRST)');
+          if (last < 0) continue;
+          const call = b.lastIndexOf(`await ${r.fn}(`, last);
+          if (call < 0) problems.push(`${gate}: a block runs the chain (${f}) without calling ${r.fn} first`);
+        }
+      }
+    }
+  }
+  return { problems, summary: `${Object.keys(reg).length} prep helper(s) (${Object.entries(reg).map(([f, r]) => `${f}: ${r.fn}, ${r.conditions.length} guards`).join('; ')}); ${exposures} guarded rollback(s) in live-gate chains, all cleared first` };
+}
+
+/** the data-guard rule plus its negative controls (each broken variant must be caught) */
+function dataGuardsWithControls() {
+  const real = checkDataGuards();
+  if (real.problems.length) return real;
+  const LIVE = path.join(ROOT, 'scripts/live');
+  const gates = Object.fromEntries(fs.readdirSync(LIVE).filter((f) => /^test_.*\.cjs$/.test(f)).map((f) => [f, fs.readFileSync(path.join(LIVE, f), 'utf8')]));
+  const prepSrc = fs.readFileSync(path.join(ROOT, 'scripts/live/_rollback-prep.cjs'), 'utf8');
+  const mut = (s, a, b) => {
+    if (!s.includes(a)) throw new Error(`mutation anchor missing: ${a.slice(0, 60)}`);
+    return s.replace(a, b);
+  };
+  const B1 = 'test_syllabus_map_b1.cjs';
+  const E1 = 'test_exam_intake_e1.cjs';
+  const cases = [
+    ['B1 D-7 runs the chain without clearing', () => ({ gates: { ...gates, [B1]: mut(gates[B1], '      await clear154Guarded(q); // what 154', '      // what 154') } })],
+    ['E1 E-12 clears AFTER the chain', () => ({ gates: { ...gates, [E1]: mut(mut(gates[E1], "      await clear154Guarded(q); // before BOTH snapshots", '      // before BOTH snapshots'), '      await c.query(RB);\n      const pre = await snap();', '      await c.query(RB);\n      await clear154Guarded(q);\n      const pre = await snap();') } })],
+    ['E1 E-13 clears only the pastes again', () => ({ gates: { ...gates, [E1]: mut(gates[E1], '      await clear154Guarded(q); // the gate\'s own paste', '      await q(`delete from public.syllabus_intake_sessions where contract_version = 4`); // the gate\'s own paste') } })],
+    ['B1 never loads the helper', () => ({ gates: { ...gates, [B1]: mut(gates[B1], "const { clear154Guarded } = require(path.join(ROOT, 'scripts/live/_rollback-prep.cjs'));", 'const clear154Guarded = async () => {};') } })],
+    ['the helper skips EXAM_INTAKE outlines', () => ({ prepSrc: mut(prepSrc, "delete from public.taxonomy_node_outlines where source = 'EXAM_INTAKE'", 'select 1 from public.taxonomy_node_outlines') })],
+    ['the helper runs outside a transaction', () => ({ prepSrc: mut(prepSrc, "throw new Error('clear154Guarded refuses outside an open transaction (it must be rolled back)')", 'void 0') })],
+    ['a new guard in 139 (in B1\'s chain) with no helper', () => ({ readRb: (f) => (f === '139_rollback.sql' ? read(f) + "\nDO $x$ BEGIN IF EXISTS (SELECT 1) THEN\n    RAISE EXCEPTION 'ROLLBACK_139: data'; END IF; END $x$;\n" : read(f)) })],
+    ['a 4th guard in 154 the helper does not know', () => ({ readRb: (f) => (f === '154_rollback.sql' ? read(f).replace('DO $rb$', "DO $g$ BEGIN IF EXISTS (SELECT 1 FROM public.exams WHERE slug = 'x') THEN\n        RAISE EXCEPTION 'ROLLBACK_154: x'; END IF; END $g$;\nDO $rb$") : read(f)) })],
+  ];
+  const missed = [];
+  for (const [name, make] of cases) {
+    try {
+      if (checkDataGuards(make()).problems.length === 0) missed.push(name);
+    } catch (e) {
+      missed.push(`${name} (${e.message})`);
+    }
+  }
+  const problems = missed.length ? [`ROLLBACK-DATA-GUARDS negative controls not caught: ${missed.join(' | ')}`] : [];
+  return { problems, summary: `${real.summary}; ${cases.length - missed.length}/${cases.length} negative controls caught` };
 }
 
 /** the header with its ROLLBACK-CHAIN line set (replaced, or inserted after the first comment block line 2) */

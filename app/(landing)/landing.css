@@ -1058,13 +1058,18 @@
   color: var(--color-cl-white);
 }
 .lp-loop__c--last .lp-loop__ic,
-.lp-loop__c--last .lp-loop__num,
-.lp-loop__again {
+.lp-loop__c--last .lp-loop__num {
   background: color-mix(in srgb, var(--color-cl-white) 16%, transparent);
   color: var(--color-cl-white);
 }
+/* an outline pill: its text sits on cl-blue (4.99:1); a 16 % white fill put it at 3.80:1 — LANDING-LOOP-1 LL-7 */
+.lp-loop__again {
+  border: 1px solid transparent;
+  border-color: color-mix(in srgb, var(--color-cl-white) 55%, transparent);
+  color: var(--color-cl-white);
+}
 .lp-loop__c--last .lp-loop__d {
-  color: color-mix(in srgb, var(--color-cl-white) 88%, transparent);
+  color: var(--color-cl-white); /* 88 % white was 4.23:1 on cl-blue (UX2A L-13); solid white 4.99:1 — LANDING-LOOP-1 LL-7 */
 }
 .lp-loop__again {
   display: inline-flex;

@@ -193,6 +193,63 @@ function checkColours(o = {}) {
   return `${colours.length} colour declarations, all cl-* tokens; step 6 cl-blue`;
 }
 
+// ------------------------------------------------------------------ LL-7
+// RELEASE-1 live dispatch 47969043741: UX2A L-13 (axe, 360 px) found serious color-contrast on
+// `.lp-loop__c--last .lp-loop__d` — white 88 % on cl-blue = 4.23:1. Every text colour on the filled step-6 card must
+// reach WCAG AA 4.5:1 (all loop text is < 18.66 px bold / < 24 px) against what it actually sits on.
+const GLOBALS = 'app/globals.css';
+function tokenHex(globals, name) {
+  const m = new RegExp(`--color-cl-${name}:\\s*(#[0-9a-fA-F]{6})\\b`).exec(globals);
+  assert(m, `token --color-cl-${name} has no #rrggbb value in ${GLOBALS}`);
+  return [1, 3, 5].map((i) => parseInt(m[1].slice(i, i + 2), 16));
+}
+/** a loop colour value over an opaque base → opaque rgb (tokens and color-mix(…, transparent) only — LL-2 enforces that) */
+function paint(value, base, globals) {
+  const v = /^var\(--color-cl-([a-z0-9-]+)\)$/.exec(value);
+  if (v) return tokenHex(globals, v[1]);
+  const m = /^color-mix\(in srgb, var\(--color-cl-([a-z0-9-]+)\) (\d+)%, transparent\)$/.exec(value);
+  assert(m, `unsupported colour value: ${value}`);
+  const a = Number(m[2]) / 100;
+  return tokenHex(globals, m[1]).map((c, i) => Math.round(c * a + base[i] * (1 - a)));
+}
+function contrast(fg, bg) {
+  const lum = (c) => {
+    const [r, g, b] = c.map((x) => {
+      x /= 255;
+      return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [hi, lo] = [lum(fg), lum(bg)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+function checkContrast(o = {}) {
+  const globals = o.globals ?? read(GLOBALS);
+  const p = parts(o);
+  const worst = [];
+  for (const [view, rs] of [['desktop', p.desktop], ['phone', [...p.desktop, ...p.phone]]]) {
+    const card = resolve(rs, (s) => s === '.lp-loop__c--last');
+    const cardBg = paint(card.background, [255, 255, 255], globals);
+    const cardFg = card.color;
+    assert(cardFg, `${view}: step 6 has no text colour`);
+    const inner = [...new Set(rs.map((r) => r.sel).filter((s) => /^\.lp-loop__c--last \./.test(s) || s === '.lp-loop__again'))];
+    for (const sel of ['(card text)', ...inner]) {
+      // the step number is aria-hidden decoration (LL-1 enforces that) — no contrast requirement; the icon box is
+      // non-text content (WCAG 1.4.11: 3:1); everything else is text (1.4.3: 4.5:1)
+      if (sel === '.lp-loop__c--last .lp-loop__num') continue;
+      const min = sel === '.lp-loop__c--last .lp-loop__ic' ? 3 : 4.5;
+      const d = sel === '(card text)' ? {} : resolve(rs, (s) => s === sel);
+      const bg = d.background ? paint(d.background, cardBg, globals) : cardBg;
+      const fgVal = d.color ?? cardFg;
+      const r = contrast(paint(fgVal, bg, globals), bg);
+      worst.push([r, `${view} ${sel}`]);
+      assert(r >= min, `${view}: ${sel} ${fgVal} on step 6 is ${r.toFixed(2)}:1 (< ${min}:1 WCAG AA)`);
+    }
+  }
+  worst.sort((a, b) => a[0] - b[0]);
+  return `${worst.length} colours meet AA (text 4.5:1, icon 3:1); lowest ${worst[0][0].toFixed(2)}:1 (${worst[0][1]})`;
+}
+
 // ------------------------------------------------------------------ LL-3
 function placement(rs) {
   const grid = resolve(rs, (s) => s === '.lp-loop');
@@ -255,6 +312,7 @@ function checkHonest(o = {}) {
   await test('LL-3 desktop: 3 columns, 1 2 3 / 6 5 4, tabs right right down left left up', () => checkDesktop());
   await test('LL-4 phone ≤ 700 px: one column, tabs down on 1–5, none on 6', () => checkPhone());
   await test('LL-5 honest copy; the old strip is gone', () => checkHonest());
+  await test('LL-7 step 6 text contrast ≥ 4.5:1 (WCAG AA) on desktop and phone', () => checkContrast());
 
   await test('LL-6 negative controls: each broken variant is caught', () => {
     const CSS = read(CSS_FILE);
@@ -286,6 +344,11 @@ function checkHonest(o = {}) {
       ['a promise in the copy', () => checkHonest({ [EN]: mut(ENS, '"Track your score, attempt by attempt"', '"Score better, attempt by attempt"') })],
       ['a Hindi promise', () => checkHonest({ [HI]: mut(HIS, '"हर प्रयास में अपना स्कोर देखें"', '"हर प्रयास में बेहतर स्कोर"') })],
       ['old strip styles kept', () => checkHonest({ css: CSS + '\n.lp-how {\n  display: grid;\n}\n' })],
+      ['step 6 description back at 88 % white (the L-13 failure)', () => checkContrast({ css: mut(CSS, '.lp-loop__c--last .lp-loop__d {\n  color: var(--color-cl-white);', '.lp-loop__c--last .lp-loop__d {\n  color: color-mix(in srgb, var(--color-cl-white) 88%, transparent);') })],
+      ['step 6 text slate on blue', () => checkContrast({ css: mut(CSS, '.lp-loop__c--last {\n  background: var(--color-cl-blue);\n  border-color: var(--color-cl-blue);\n  color: var(--color-cl-white);', '.lp-loop__c--last {\n  background: var(--color-cl-blue);\n  border-color: var(--color-cl-blue);\n  color: var(--color-cl-slate);') })],
+      ['phone-only dim description', () => checkContrast({ css: mut(CSS, '@container (max-width: 700px) {', '@container (max-width: 700px) {\n  .lp-loop__c--last .lp-loop__d {\n    color: color-mix(in srgb, var(--color-cl-white) 80%, transparent);\n  }') })],
+      ['the "again" pill filled 16 % white again', () => checkContrast({ css: mut(CSS, '.lp-loop__again {\n  border: 1px solid transparent;', '.lp-loop__again {\n  background: color-mix(in srgb, var(--color-cl-white) 16%, transparent);\n  border: 1px solid transparent;') })],
+      ['a lighter blue token',() => checkContrast({ globals: read(GLOBALS).replace(/--color-cl-blue:\s*#[0-9a-fA-F]{6}/, '--color-cl-blue: #8a98ff') })],
     ];
     const missed = [];
     for (const [name, fn] of cases) {

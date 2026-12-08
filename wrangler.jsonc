@@ -11,6 +11,9 @@
   "placement": { "mode": "smart" },
   // EXPO HOTFIX (owner, 2026-12-07): Workers Paid — explicit CPU limit per request (Free-plan-sized limits gave 503s)
   "limits": { "cpu_ms": 30000 },
+  // CF-STARTUP-CPU (owner, 2026-12-08): the upload was refused once for startup CPU (10021, run 47965565077). Minifying
+  // cut the measured startup ~26 % locally (27.8 → 20.9 MiB script). Function names stay (keep_names default true).
+  "minify": true,
   // the test address (<name>.<account>.workers.dev) and per-version preview URLs (the pre-promotion smoke)
   // Production flags (owner-confirmed 2026-12-07, CF-MIGRATE-1 cutover; evidence table in docs/ops/CF_MIGRATE_1.md §2b).
   // Payments stay OFF for the Workers Free-plan period: re-enabled only after the $5 plan is active AND a payment smoke passes.

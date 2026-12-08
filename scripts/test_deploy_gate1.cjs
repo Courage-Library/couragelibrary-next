@@ -135,7 +135,7 @@ function checkPipeline(cf, wf) {
   const at = {
     validate: idx(steps, /- name: Validate the input \(40-hex sha\)\n {8}run: printf '%s' "\$PAYLOAD_SHA" \| grep -Eq '\^\[0-9a-f\]\{40\}\$' \|\| \{ echo "FAIL[^\n]*"; exit 1; \}/),
     pub: idx(steps, /- name: The public build values are all present/),
-    checkout: idx(steps, /uses: actions\/checkout@[0-9a-f]{40}[\s\S]*persist-credentials: false[\s\S]*fetch-depth: 0/),
+    checkout: idx(steps, /uses: actions\/checkout@[0-9a-f]{40}[^\n]*\n {8}id: checkout\n[\s\S]*persist-credentials: false[\s\S]*fetch-depth: 0/),
     main: idx(steps, /git merge-base --is-ancestor "\$PAYLOAD_SHA" origin\/main; then echo "PASS[^\n]*; else echo "FAIL[^\n]*; exit 1; fi/),
     checks: idx(steps, /GITHUB_TOKEN: \$\{\{ github\.token \}\}\n\s+run: node scripts\/ci\/run-quiet\.cjs --id CI-CHECKS --timeout \d+ -- node scripts\/ci\/pre-promotion\.cjs --wait-checks --sha "\$PAYLOAD_SHA" --timeout 1500/),
     sha: idx(steps, /run: git -c advice\.detachedHead=false checkout --detach "\$PAYLOAD_SHA"/),
@@ -155,7 +155,8 @@ function checkPipeline(cf, wf) {
     post: idx(steps, /--id POST-PROMOTION-SMOKE -- node scripts\/smoke\/anonymous-smoke\.cjs "\$PROD_BASE_URL" --expect-sha "\$PAYLOAD_SHA" --image-health-advisory$/m),
     imgProd: idx(steps, /\n {8}run: node scripts\/smoke\/image-health\.cjs "\$PROD_BASE_URL" production$/m),
     rollback: idx(steps, /npx wrangler rollback "\$PREV_ID"/),
-    scan: idx(steps, /- name: Log scan of the captured outputs\n {8}if: always\(\)\n {8}run: node scripts\/ci\/log-scan\.cjs/),
+    // the log scan runs after EVERY checked-out run (pass or fail) and never before the checkout (RELEASE-1 log-scan fix)
+    scan: idx(steps, /- name: Log scan of the captured outputs\n {8}if: always\(\) && steps\.checkout\.outcome == 'success'\n {8}run: node scripts\/ci\/log-scan\.cjs/),
   };
   const order = ['validate', 'pub', 'checkout', 'main', 'checks', 'sha', 'install', 'noenv', 'build', 'assetHeader', 'cache', 'upload', 'prev', 'stage', 'stagedWait', 'smoke', 'imgPreview', 'promote', 'wait', 'post', 'imgProd', 'rollback', 'scan'];
   const missing = order.filter((k) => at[k] < 0);
@@ -502,6 +503,37 @@ function checkVersionProof(cf, x) {
   assert(/check\('DEPLOY-GATE-1 the deployment serves exactly this commit \(\/api\/health version\)'/.test(x.smoke), 'no sha check at the START of the smoke');
   return 'worker.ts wraps every response (x-cl-version = deploy sha) · static assets via _headers · wait: 4 consecutive (body + header) · smoke: header on every request incl. legal pages, sha at start + end';
 }
+/**
+ * G-16 CF-STARTUP-CPU (owner, 2026-12-08): wrangler.jsonc minifies the worker; the deploy profiles startup on the runner
+ * after the build and BEFORE the upload, warn-only (the script always exits 0, numbers only, never wrangler's output),
+ * with no credentials and no `if:` (it runs on every deploy).
+ */
+function checkStartupBudget(cf, src, wr) {
+  const code = wr.replace(/^\s*\/\/[^\n]*$/gm, '');
+  assert(/"minify":\s*true\s*,/.test(code), 'wrangler.jsonc does not minify the worker ("minify": true)');
+  const steps = cf.split(/\n(?= {6}- )/);
+  const at = (re) => steps.findIndex((s) => re.test(s));
+  const sb = at(/- name: Startup budget \(CF-STARTUP-CPU — a warning, never blocks\)\n {8}run: node scripts\/ci\/startup-budget\.cjs --budget-ms 500$/);
+  const marked = at(/run: node scripts\/ci\/asset-version-header\.cjs/);
+  const upload = at(/id: upload\n/);
+  assert(sb > 0, 'no startup-budget step (exactly: node scripts/ci/startup-budget.cjs --budget-ms 500)');
+  assert(marked >= 0 && upload > 0 && marked < sb && sb < upload, 'the startup budget does not run between the build and the upload');
+  assert(!/\n {8}(if|continue-on-error|env):/.test(steps[sb]), 'the startup-budget step is conditional, tolerated by continue-on-error, or given an env (no credentials)');
+  assert((cf.match(/startup-budget\.cjs/g) || []).length === 1, 'startup-budget.cjs is used more than once');
+  const m = loadTail(src);
+  const quiet = console.log;
+  let ok;
+  const seen = [];
+  console.log = (...a) => seen.push(a.join(' '));
+  try {
+    ok = m.selfTest();
+  } finally {
+    console.log = quiet;
+  }
+  assert(ok === true, `startup-budget self-test failed: ${seen.filter((l) => /FAIL/.test(l)).join(' | ').slice(0, 300)}`);
+  return '"minify": true · runner profile after the build, before the upload · warn-only, numbers only, no credentials';
+}
+const SB = { src: read('scripts/ci/startup-budget.cjs') };
 const VP = { worker: read('worker.ts'), vh: read('lib/deploy/version-header.ts'), asset: read('scripts/ci/asset-version-header.cjs'), smoke: read('scripts/smoke/anonymous-smoke.cjs'), legal: read('scripts/smoke/_legal-links.cjs'), wait: read('scripts/smoke/wait-for-deploy.cjs') };
 const vp = (o) => () => checkVersionProof(o.cf ?? SRC.cf, { ...VP, ...o });
 
@@ -522,6 +554,7 @@ test('G-15 per-request proof: x-cl-version on every response; stable STAGED-WAIT
 const IH = { smoke: read('scripts/smoke/anonymous-smoke.cjs'), script: read('scripts/smoke/image-health.cjs'), route: read('app/api/health/image/route.ts') };
 const ih = (o = {}) => () => checkImageHealth(o.cf ?? SRC.cf, o.flows ?? allWorkflows(), o.smoke ?? IH.smoke, o.script ?? IH.script, o.route ?? IH.route);
 test('G-12 CF-IMAGES-HEALTH: image health non-blocking on every deploy; LOGO-P0 still blocking elsewhere; endpoint unchanged', ih());
+test('G-16 CF-STARTUP-CPU: minified worker; startup budget before the upload, warn-only, numbers only', () => checkStartupBudget(SRC.cf, SB.src, SRC.wr));
 
 test('G-8 negative controls: each broken variant is caught', () => {
   const mut = (s, a, b) => {
@@ -600,8 +633,12 @@ test('G-8 negative controls: each broken variant is caught', () => {
     ['another workflow has the Cloudflare token', () => checkOnlyDeployer({ ...F, 'extra.yml': 'env:\n  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}\n' })],
     ['a workflow posts a commit status', () => checkOnlyDeployer({ ...F, 'extra.yml': 'jobs:\n  x:\n    steps:\n      - run: gh api repos/x/y/statuses/$SHA -f state=success\n' })],
     ['statuses: write in the deploy', () => checkOnlyDeployer({ ...F, 'cloudflare-deploy.yml': mut(C, '      checks: read\n', '      checks: read\n      statuses: write\n') })],
+    // G-3 log-scan fix: the scan must run after every checked-out run, and only then
+    ['log scan back to a bare always() (crashes before the checkout)', cp(mut(C, "if: always() && steps.checkout.outcome == 'success'\n        run: node scripts/ci/log-scan.cjs", 'if: always()\n        run: node scripts/ci/log-scan.cjs'))],
+    ['log scan only on success (a failed run is never scanned)', cp(mut(C, "if: always() && steps.checkout.outcome == 'success'\n        run: node scripts/ci/log-scan.cjs", "if: success() && steps.checkout.outcome == 'success'\n        run: node scripts/ci/log-scan.cjs"))],
+    ['checkout step without its id (the scan condition never holds)', cp(mut(C, ' # v7.0.1 (node24)\n        id: checkout\n', ' # v7.0.1 (node24)\n'))],
     // G-10
-    ['no rollback step', () => checkRollback(C.replace(/ {6}- name: Roll production back[\s\S]*?(?= {6}- name: Log scan)/, ''))],
+    ['no rollback step',() => checkRollback(C.replace(/ {6}- name: Roll production back[\s\S]*?(?= {6}- name: Log scan)/, ''))],
     ['rollback on every failure (also before the stage)', () => checkRollback(mut(C, "if: failure() && steps.stage.outcome == 'success'", 'if: failure()'))],
     ['rollback only after the promotion (a failed staged smoke leaves the 0% version deployed)', () => checkRollback(mut(C, "if: failure() && steps.stage.outcome == 'success'", "if: failure() && steps.promote.outcome == 'success'"))],
     ['version remembered after the stage', () => checkRollback(C.replace(/( {6}- name: Remember the version[\s\S]*?)( {6}- name: Stage the new version[\s\S]*?)( {6}- name: Wait until the staged)/, '$2$1$3'))],
@@ -637,8 +674,18 @@ test('G-8 negative controls: each broken variant is caught', () => {
     ['image-health prints the URL', ih({ script: mut(IH.script, 'console.log(v.line);', 'console.log(v.line, BASE);') })],
     ['image-health accepts { ok: false }', ih({ script: mut(IH.script, 'body && body.ok === true &&', 'body &&') })],
     ['the endpoint weakened (always 200)', ih({ route: mut(IH.route, 'status: ok ? 200 : 503', 'status: 200') })],
+    // G-16 CF-STARTUP-CPU (owner 2026-12-08)
+    ['minify off', () => checkStartupBudget(C, SB.src, mut(SRC.wr, '"minify": true,', '"minify": false,'))],
+    ['minify only in a comment', () => checkStartupBudget(C, SB.src, mut(SRC.wr, '  "minify": true,', '  // "minify": true,'))],
+    ['no startup-budget step', () => checkStartupBudget(C.replace(/ {6}# CF-STARTUP-CPU \(owner, 2026-12-08\)[\s\S]*?(?= {6}- name: Fill the remote cache)/, ''), SB.src, SRC.wr)],
+    ['startup budget after the upload (the upload is already refused)', () => checkStartupBudget(C.replace(/( {6}- name: Startup budget[^\n]*\n[^\n]*\n)([\s\S]*?)( {6}- name: Remember the version)/, '$2$1$3'), SB.src, SRC.wr)],
+    ['startup budget with the Cloudflare credentials', () => checkStartupBudget(mut(C, '        run: node scripts/ci/startup-budget.cjs --budget-ms 500', '        env:\n          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}\n        run: node scripts/ci/startup-budget.cjs --budget-ms 500'), SB.src, SRC.wr)],
+    ['startup budget blocks the deploy when over budget', () => checkStartupBudget(C, mut(SB.src, '  for (const l of report(r.status, r.out, budgetMs)) console.log(l);\n  return 0;', '  for (const l of report(r.status, r.out, budgetMs)) console.log(l);\n  return parse(r.out).activeMs > budgetMs ? 1 : 0;'), SRC.wr)],
+    ['startup budget prints wrangler output', () => checkStartupBudget(C, mut(SB.src, '  for (const l of report(r.status, r.out, budgetMs)) console.log(l);', '  console.log(r.out);\n  for (const l of report(r.status, r.out, budgetMs)) console.log(l);'), SRC.wr)],
+    ['a failed startup check passes silently', () => checkStartupBudget(C, mut(SB.src, "  if (status !== 0 || n.activeMs === null) {\n    return [`WARN ", "  if (status !== 0 || n.activeMs === null) {\n    return [];\n    return [`WARN "), SRC.wr)],
+    ['no WARN over budget', () => checkStartupBudget(C, mut(SB.src, '  if (n.activeMs > budgetMs) lines.push(', '  if (false) lines.push('), SRC.wr)],
     // G-15 (owner 2026-12-07)
-    ['STAGED-WAIT accepts a single match', vp({ wait: mut(VP.wait, 'const REQUIRED = OVERRIDE ? 4 : 1;', 'const REQUIRED = 1;') })],
+    ['STAGED-WAIT accepts a single match',vp({ wait: mut(VP.wait, 'const REQUIRED = OVERRIDE ? 4 : 1;', 'const REQUIRED = 1;') })],
     ['STAGED-WAIT ignores the x-cl-version header', vp({ wait: mut(VP.wait, 'const match = last === want && (!OVERRIDE || hv === want);', 'const match = last === want;') })],
     ['STAGED-WAIT does not reset on a mismatch', vp({ wait: mut(VP.wait, 'streak = match ? streak + 1 : 0;', 'streak = match ? streak + 1 : streak;') })],
     ['the smoke skips the per-request header check', vp({ smoke: mut(VP.smoke, 'try { return assertVersion(p, await fetch(BASE + p, { redirect: \'manual\', headers: BYPASS_HEADERS })); }', 'try { return await fetch(BASE + p, { redirect: \'manual\', headers: BYPASS_HEADERS }); }') })],
