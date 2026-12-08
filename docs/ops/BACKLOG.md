@@ -2,6 +2,18 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## CF-STARTUP-CPU — HIGH PRIORITY (RELEASE-1, 2026-12-08 — owner): worker startup is at Cloudflare's CPU limit
+
+**Why:** cloudflare-deploy run 47965565077 (c2d9b81) failed at the version upload with
+`Script startup exceeded CPU time limit. [code: 10021]` ("Your Worker failed validation because it exceeded startup
+limits"); nothing was staged, production unchanged. The earlier upload failure on 241ab98 (no error text printed then —
+the masked wrangler tail came in eefaff2) went through on the next run, so startup is most likely sitting right at the
+limit and crossing it on some uploads. **Rule (owner):** a second 10021 on the same release is a blocker — no further
+deploy until startup is fixed. **The task:** build OpenNext locally (no upload), profile with `wrangler check startup`,
+list what runs at module load (largest imports, top-level work), and propose the smallest changes to bring startup to
+**≤ 50 % of the limit**; report to the owner before changing anything. **Done when** the measured startup is ≤ 50 % of
+the limit and a gate keeps it there.
+
 ## CF-IMAGES-HEALTH — FIRST TASK AFTER RELEASE-1 (owner, 2026-12-07): the image pipeline is down on Cloudflare
 
 **Priority:** the first task after RELEASE-1 ships — nothing else starts before it (owner).
