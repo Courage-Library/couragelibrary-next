@@ -350,6 +350,16 @@ function client() {
       const s7 = await secsOf(m7);
       const t7 = await one(`select total_questions tq, total_marks::text tm from mock_tests where id = $1`, [m7]);
       const S7 = Object.fromEntries(s7.map((x) => [x.n, x]));
+      // the LANGUAGE member's expected question, computed independently with NO language filter: the oldest published,
+      // servable question of subject L in this exam that no other mock of this exam + medium holds (Q7)
+      const exp7 = await one(`with x as (select cy.exam_id e from mock_tests m join mock_templates mt on mt.id = m.template_id join exam_patterns p on p.id = mt.pattern_id join exam_cycles cy on cy.id = p.exam_cycle_id where m.id = $1)
+        select q.id::text id, v.language l from questions q join canonical_taxonomy_nodes t on t.id = q.canonical_topic_id
+          join question_versions v on v.question_id = q.id and v.is_current and v.lifecycle_status = 'PUBLISHED'
+         where q.exam_id = (select e from x) and t.root_subject_id = $2 and q.status = 'published' and public.fn_qf_version_is_servable(v.id)
+           and not public.fn_mock_question_used_elsewhere($1, (select e from x), 'hi', q.id)
+         order by q.created_at, q.id limit 1`, [m7, L]).catch((e) => ({ id: null, l: null, err: e.code || e.message }));
+      const langsL = (await q(`select distinct v.language l from questions q join canonical_taxonomy_nodes t on t.id = q.canonical_topic_id
+          join question_versions v on v.question_id = q.id and v.is_current and v.lifecycle_status = 'PUBLISHED' where t.root_subject_id = $1 and q.status = 'published'`, [L])).map((r) => r.l).sort().join();
       const none7 = await inSp(() => q(`insert into test_attempts (user_id, mock_test_id, status, started_at, chosen_section_ids) values ($1, $2, 'in_progress', now(), null)`, [student, m7]), { undo: true });
       let r7 = { ok: false, detail: { build: b7.msg, s7 } };
       if (b7.ok && S7['MM Group G1'] && S7['MM Group G2']) {
@@ -360,12 +370,12 @@ function client() {
         const a1 = await as(...STUDENT, ANSWER, [att, await mqOf(S7['MM Group G1'].id)]);
         const a2 = await as(...STUDENT, ANSWER, [att, await mqOf(S7['MM Group G2'].id)]);
         r7 = {
-          ok: s7.map((x) => x.g).join() === ',lang,lang' && s7.every((x) => x.b === 1) && S7['MM Group N'].langs[0] === 'hi' && S7['MM Group G1'].langs[0] === 'hi' && S7['MM Group G2'].langs[0] === 'en'
+          ok: s7.map((x) => x.g).join() === ',lang,lang' && s7.every((x) => x.b === 1) && S7['MM Group N'].langs[0] === 'hi' && S7['MM Group G1'].langs[0] === 'hi' && S7['MM Group G2'].qids[0] === exp7.id && langsL === 'en,hi'
             && t7.tq === 2 && Number(t7.tm) === 4 && aN.ok && aN.v === 1 && a1.ok && a1.v === 1 && !a2.ok && a2.code === '42501' && !none7.ok && /CHOICE_REQUIRED/.test(none7.msg),
-          detail: { s7, t7, n: aN.code || aN.v, g1: a1.code || a1.v, g2: a2.code || a2.v, none: none7.msg || 'accepted' },
+          detail: { exp7, langsL, s7, t7, n: aN.code || aN.v, g1: a1.code || a1.v, g2: a2.code || a2.v, none: none7.msg || 'accepted' },
         };
       }
-      chk('MM-7 choice groups on a Hindi mock: built (G1 / G2 grouped, Hindi in N / G1, the LANGUAGE member any language), totals 2 / 4; G1 chosen → answers in N + G1 written, G2 → 42501; no choice → CHOICE_REQUIRED', r7.ok, JSON.stringify(r7.detail));
+      chk('MM-7 choice groups on a Hindi mock: built (G1 / G2 grouped, Hindi in N / G1; the LANGUAGE member = the oldest eligible L question of ANY language, computed without a language filter, with both en + hi in the pool), totals 2 / 4; G1 chosen → answers in N + G1 written, G2 → 42501; no choice → CHOICE_REQUIRED', r7.ok, JSON.stringify(r7.detail));
 
       // ---------- MM-8 Q7 no reuse (per exam + medium)
       const P8 = await mkPattern('MM QA pattern reuse', [{ subject: B, name: 'MM Reuse B' }]);

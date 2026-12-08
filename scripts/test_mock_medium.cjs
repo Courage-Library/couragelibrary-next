@@ -47,7 +47,7 @@
  *   A-5 exam page: the listed mocks get their medium (published static only, never throws); preselect per Q3 (signed out →
  *       "all"); the filter only when both media are listed; exam-page-server takes latestMockId with no admin client
  *   A-6 types/database.ts: mock_tests.medium (Row / Insert / Update) + the 3 callable functions
- *   A-7 Hindi.csv: subject "Hindi", topics only by exact name (none guessed: the map is empty); --draft-only skips the
+ *   A-7 Hindi.csv: subject "Hindi", topics only by exact name (every mapped label = one of the 12 Hindi topic names, pinned); --draft-only skips the
  *       IN_REVIEW move and is refused without --commit
  *   G-1 registered: MOCK-MEDIUM in the CI offline list; MOCK-MEDIUM-LIVE in the db shard, caps and the canonical list;
  *       the live gate requires safe-net first, one rolled-back transaction, --pre, MM-0..MM-8 + NC-1..NC-5
@@ -312,11 +312,19 @@ function a5(home, page, reads, server, filter) {
   const filterOk = /^"use client";/.test(filter) && /matchesMedium\(/.test(filter) && /aria-pressed=/.test(filter);
   return { ok: readOk && pageOk && serverOk && homeOk && filterOk, detail: JSON.stringify({ readOk, pageOk, serverOk, homeOk, filterOk }) };
 }
+// the Hindi subject's 12 topics (name -> slug), read-only from the database 2026-12-09; a mapped label must be one of these names EXACTLY
+const HINDI_TOPICS = {
+  'Upsarg and Pratyay': 'upsarg-and-pratyay', Samas: 'samas', Sandhi: 'sandhi',
+  'Sentence Structure and Transformation': 'sentence-structure-and-transformation', 'Word Classification': 'word-classification',
+  'Hindi Grammar': 'hindi-grammar', 'Fill in the Blanks': 'fill-in-the-blanks', 'Sentence Correction': 'sentence-correction',
+  Spelling: 'spelling', 'Idioms and Proverbs': 'idioms-and-proverbs', Vocabulary: 'vocabulary', 'Reading Comprehension': 'reading-comprehension',
+};
 function a7(mapText, importer) {
   let map;
   try { map = JSON.parse(mapText); } catch { map = null; }
   const h = map && (map['Hindi.csv'] || (map.files && map.files['Hindi.csv']));
-  const mapOk = Boolean(h) && h.subject === 'Hindi' && h.topics && typeof h.topics === 'object' && Object.keys(h.topics).length === 0;
+  const mapOk = Boolean(h) && h.subject === 'Hindi' && h.topics && typeof h.topics === 'object'
+    && Object.entries(h.topics).every(([label, slug]) => Object.prototype.hasOwnProperty.call(HINDI_TOPICS, label) && HINDI_TOPICS[label] === slug);
   const skip = importer.indexOf("if (DRAFT_ONLY) { r.final = 'DRAFT'; committed.draftOnly++; continue; }");
   const move = importer.indexOf("p_to: 'IN_REVIEW'");
   const importOk = /const DRAFT_ONLY = flag\('draft-only'\);/.test(importer) && /if \(DRAFT_ONLY && !COMMIT\) throw new Error\(/.test(importer) && skip > 0 && move > skip

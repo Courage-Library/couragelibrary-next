@@ -67,7 +67,7 @@ const { createDbGateLookups } = require(path.join(ROOT, 'services/question-facto
 
 const MAP = JSON.parse(fs.readFileSync(path.join(__dirname, 'content-import-1.topic-map.json'), 'utf8'));
 const FILES = ['English.csv', 'GA.csv', 'QA.csv', 'Reasoning.csv', 'Hindi.csv'];
-const EXAM_SLUG = 'ssc-gd';
+const EXAM_SLUG = 'ssc-gd-constable'; // PYQ provenance exam (the exam's slug since EXAM-INTAKE; 'ssc-gd' no longer resolves → every row failed gate 4)
 const PYQ_YEAR = 2025;
 const MIN_EXPLANATION = 40;
 const THIRD_PARTY = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|in|net|org)\b|adda ?247|testbook|oliveboard|gradeup|byju|unacademy|examstocks|safalta|careerpower|career power|mahendra|kiran|rojgar|telegram|youtube|whatsapp|©|copyright)/i;

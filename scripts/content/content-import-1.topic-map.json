@@ -51,7 +51,10 @@
   },
   "Hindi.csv": {
     "subject": "Hindi",
-    "_note": "MOCK-MEDIUM Q6 (2026-12-09): the SSC GD Hindi-language paper → the canonical root subject \"Hindi\" (subject_type LANGUAGE, created by the owner through the exam screen). Its 12 topics live only in the database (no migration / seed in the repo names them), so NO topic is mapped yet — exact names only, never guessed. Every row stays UNMAPPED_TOPIC until the owner adds the exact topic slugs here, checked against the database. The CSV's topic labels: One Word Substitution, Fill in the Blanks, Error Spotting, Synonyms, Antonyms, Idioms & Phrases, Comprehension, Spelling, Sentence Rearrangement, Classification, History (and 11 repeated header rows).",
-    "topics": {}
+    "_note": "MOCK-MEDIUM Q6 (2026-12-09): the SSC GD Hindi-language paper -> the canonical root subject \"Hindi\" (LANGUAGE). Topics mapped by EXACT name only, checked read-only against the database (12 topics): \"Fill in the Blanks\" and \"Spelling\". The other CSV labels (One Word Substitution, Error Spotting, Synonyms, Antonyms, Idioms & Phrases, Comprehension, Sentence Rearrangement, Classification, History) have no topic of exactly that name and stay UNMAPPED_TOPIC until the owner rules.",
+    "topics": {
+      "Fill in the Blanks": "fill-in-the-blanks",
+      "Spelling": "spelling"
+    }
   }
 }
