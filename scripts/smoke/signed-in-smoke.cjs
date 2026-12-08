@@ -50,6 +50,73 @@ const check = (name, ok, info) => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? ' — ' + info : ''}`);
   if (!ok && !ALL) throw new FailFast(name); // CI-SPEED-1 fail-fast: stop at the first failing check
 };
+/**
+ * ADMIN-SHELL-NESTED (owner, 2026-12-08): the admin workspace must never render inside the student shell. /admin shares
+ * the app/(site) layout with the student pages and a shared layout is not re-rendered on client navigation, so "Admin
+ * studio" in the student menu must be a FULL page load (lib/nav/student-nav.ts MenuLink.document). Counted in the page:
+ * no [data-student-shell]; one admin shell; exactly one visible sidebar and one visible header outside #admin-content,
+ * and they are the admin ones.
+ */
+function readShell() {
+  const vis = (e) => {
+    const r = e.getBoundingClientRect();
+    const cs = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none';
+  };
+  const outside = (sel) => [...document.querySelectorAll(sel)].filter((e) => vis(e) && !e.closest('#admin-content'));
+  return {
+    student: document.querySelectorAll('[data-student-shell]').length,
+    admin: document.querySelectorAll('[data-admin-shell]').length,
+    sidebars: outside('aside').length,
+    adminSidebar: outside('[data-admin-sidebar]').length,
+    headers: outside('header').length,
+    adminHeader: outside('[data-admin-header]').length,
+  };
+}
+const adminAlone = (c) => c.student === 0 && c.admin === 1 && c.sidebars === 1 && c.adminSidebar === 1 && c.headers === 1 && c.adminHeader === 1;
+
+async function adminShellChecks(page) {
+  // 1) hard load of /admin (the page was just opened with page.goto)
+  const hard = await page.evaluate(readShell);
+  check('ADMIN-SHELL hard load /admin: the admin shell alone (no student shell; one sidebar, one header)', adminAlone(hard), JSON.stringify(hard));
+
+  // 2) soft path: a student page, the avatar menu, "Admin studio" — must be a full page load into the admin shell alone
+  await page.goto(BASE + '/dashboard', { waitUntil: 'load', timeout: PAGE_MS });
+  await page.locator('[data-student-shell]').first().waitFor({ state: 'attached', timeout: PAGE_MS });
+  await page.evaluate(() => { window.__clSameDocument = 1; }); // survives a client navigation, gone after a full load
+  await page.locator('[data-account-toggle]').first().click();
+  const item = page.locator('[data-account-item="admin"]').first();
+  await item.waitFor({ state: 'visible', timeout: PAGE_MS });
+  await item.click();
+  await page.waitForURL((u) => new URL(u).pathname === '/admin', { timeout: PAGE_MS });
+  await page.locator('[data-admin-shell]').first().waitFor({ state: 'attached', timeout: PAGE_MS });
+  await page.waitForTimeout(500);
+  const fullLoad = await page.evaluate(() => window.__clSameDocument === undefined);
+  const soft = await page.evaluate(readShell);
+  check('ADMIN-SHELL "Admin studio" from the student menu: a full page load; the admin shell alone (no student shell; one sidebar, one header)', fullLoad && adminAlone(soft), JSON.stringify({ fullLoad, ...soft }));
+
+  // 3) negative control at runtime: a CLIENT navigation /dashboard → /admin (Next's router, when the page exposes it)
+  //    must produce the nested shell and the detector above must see it — proves the check can fail
+  await page.goto(BASE + '/dashboard', { waitUntil: 'load', timeout: PAGE_MS });
+  await page.locator('[data-student-shell]').first().waitFor({ state: 'attached', timeout: PAGE_MS });
+  const pushed = await page.evaluate(() => {
+    const r = window.next && window.next.router;
+    if (!r || typeof r.push !== 'function') return false;
+    r.push('/admin');
+    return true;
+  });
+  if (!pushed) {
+    vacuous++;
+    console.log('VACUOUS  ADMIN-SHELL negative control: the page exposes no client router (window.next.router) — the soft-navigation detector was not proven at runtime this run');
+  } else {
+    await page.waitForURL((u) => new URL(u).pathname === '/admin', { timeout: PAGE_MS });
+    await page.locator('[data-admin-shell]').first().waitFor({ state: 'attached', timeout: PAGE_MS });
+    await page.waitForTimeout(500);
+    const nested = await page.evaluate(readShell);
+    check('ADMIN-SHELL negative control: a client navigation into /admin IS detected as nested (the detector can fail)', !adminAlone(nested) && nested.student === 1, JSON.stringify(nested));
+  }
+}
+
 const isNotFound = async (page) => /NEXT_HTTP_ERROR_FALLBACK;404|This page could not be found/.test(await page.content());
 
 /** Runs in the page: reads the mistake detail without relying on ids or exact markup. */
@@ -238,6 +305,7 @@ if (process.env.SMOKE_NEGATIVE_CONTROL === '1') REQUIRED['/admin/questions'] = [
       const r = await go(p);
       check(`${p} → 200 and renders`, r && r.status() === 200 && !(await isNotFound(page)), String(r && r.status()));
     }
+    if (CHECK === 'admin-home') await adminShellChecks(page);
   }
   await browser.close();
   const vac = vacuous ? ` (${vacuous} VACUOUS WARN)` : '';

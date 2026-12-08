@@ -2,7 +2,7 @@ import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { logoutAction } from "@/app/(site)/auth/actions";
 import type { NavLabels } from "@/content/nav/labels";
-import { accountLinks, activeStudentKey, bottomItems, initials, studentItems, studentTitle, STUDENT_HOME, type AccountView, type StudentFlags, type StudentItem } from "@/lib/nav/student-nav";
+import { accountLinks, activeStudentKey, bottomItems, initials, studentItems, studentTitle, STUDENT_HOME, type AccountView, type MenuLink, type StudentFlags, type StudentItem } from "@/lib/nav/student-nav";
 import { ChevronLeft, CircleHelp, Languages, LogOut } from "lucide-react";
 import { BrandIcon } from "@/components/icons/brand-icon";
 import { Icon } from "@/components/icons/icon";
@@ -64,6 +64,23 @@ function BarItem({ it, current }: { it: StudentItem; current: boolean }) {
     <Link className="cl-ss__tab" href={it.href} aria-current={current ? "page" : undefined} data-student-key={it.key}>
       <BrandIcon name={it.icon} size={22} active="current" />
       <span>{it.label}</span>
+    </Link>
+  );
+}
+
+/** An avatar-menu link. `document` items (Admin studio) are a plain <a>: a full page load, never a client navigation —
+ *  the admin workspace must not render inside this shell (ADMIN-SHELL-NESTED, lib/nav/student-nav.ts MenuLink). */
+function MenuItem({ l }: { l: MenuLink }) {
+  if (l.document) {
+    return (
+      <a className="cl-ss__mi" href={l.href} data-account-item={l.key} data-full-load="">
+        {l.label}
+      </a>
+    );
+  }
+  return (
+    <Link className="cl-ss__mi" href={l.href} data-account-item={l.key}>
+      {l.label}
     </Link>
   );
 }
@@ -144,16 +161,12 @@ export function StudentShell({ t, account, flags, paywall, pathname, lessonCoins
               <ul className="cl-ss__links">
                 {sheetOnly.map((l) => (
                   <li key={l.key} className="cl-ss__sheet-only">
-                    <Link className="cl-ss__mi" href={l.href} data-account-item={l.key}>
-                      {l.label}
-                    </Link>
+                    <MenuItem l={l} />
                   </li>
                 ))}
                 {links.map((l) => (
                   <li key={l.key}>
-                    <Link className="cl-ss__mi" href={l.href} data-account-item={l.key}>
-                      {l.label}
-                    </Link>
+                    <MenuItem l={l} />
                   </li>
                 ))}
               </ul>

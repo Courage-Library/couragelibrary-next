@@ -69,6 +69,13 @@ export interface MenuLink {
   key: "results" | "mistakeVault" | "profile" | "studyPreferences" | "help" | "billing" | "admin";
   href: string;
   label: string;
+  /**
+   * ADMIN-SHELL-NESTED (owner, 2026-12-08): a FULL page load (a plain <a>), never a client-side navigation. /admin lives
+   * under the same app/(site) layout as the student pages, and a shared layout is not re-rendered on client navigation:
+   * AppShell picks the shell from the request path, so a soft /dashboard → /admin keeps the STUDENT shell and nests the
+   * admin workspace inside it (since NAV-1 Stage B, 2026-11-22). A full load renders AppShell for /admin (no student shell).
+   */
+  document?: true;
 }
 
 /**
@@ -84,7 +91,7 @@ export function accountLinks(t: NavLabels, a: AccountView, f: StudentFlags, stud
   if (a.studyPreferences) out.push({ key: "studyPreferences", href: "/onboarding", label: studyPreferencesLabel });
   out.push({ key: "help", href: "/help", label: t.help });
   if (f.payments) out.push({ key: "billing", href: "/billing", label: t.billing });
-  if (a.isStaff) out.push({ key: "admin", href: "/admin", label: t.adminStudio });
+  if (a.isStaff) out.push({ key: "admin", href: "/admin", label: t.adminStudio, document: true });
   return out;
 }
 

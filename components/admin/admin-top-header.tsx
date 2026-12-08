@@ -14,7 +14,7 @@ export function AdminTopHeader({ nav, role, firstName, searchPlaceholder }: { na
   const pathname = usePathname() || "/admin";
   const { title, group } = pageContext(pathname, nav);
   return (
-    <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-2 lg:px-6">
+    <header data-admin-header="" className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-2 lg:px-6">
       <p className="min-w-0 text-body-sm text-fg-secondary" data-admin-location="">
         {group && <span>{group} / </span>}
         <span className="font-semibold text-fg">{title}</span>
