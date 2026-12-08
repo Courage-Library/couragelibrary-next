@@ -397,6 +397,7 @@ export type AdaptiveErrorCode =
   | "INVALID_ANSWER_PAYLOAD"
   | "PREMIUM_ACCESS_DENIED"
   | "QUOTA_EXHAUSTED"
+  | "CHOICE_GROUP_UNSUPPORTED"
   | "INTERNAL_ADAPTIVE_ERROR";
 
 export class AdaptiveEngineError extends Error {

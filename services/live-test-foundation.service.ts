@@ -11,6 +11,7 @@ import {
 } from "@/types/live-test";
 import crypto from "crypto";
 import { quarantinedClient } from "@/lib/supabase/quarantine";
+import { refuseChoiceGroups } from "@/lib/mocks/choice-guard";
 
 // TYPES-1:C-LIVE-TEST-FOUNDATION — QUARANTINED (LIVE_TESTS flag off; known-broken against the live schema). The Supabase client is
 // obtained through lib/supabase/quarantine.ts (registered in docs/reports/types/TYPES1_ESCAPES.json).
@@ -63,7 +64,7 @@ export class LiveTestFoundationService {
   static async createLiveEvent(
     dto: CreateLiveEventDTO,
     actorId: string
-  ): Promise<{ success: boolean; data?: LiveTestEvent; error?: string }> {
+  ): Promise<{ success: boolean; data?: LiveTestEvent; error?: string; code?: string }> {
     const adminSb = quarantinedClient(createAdminServerSupabaseClient(), QUARANTINE_TAG);
 
     // 1. Validate dates
@@ -78,6 +79,10 @@ export class LiveTestFoundationService {
     if (evStart >= evEnd) {
       return { success: false, error: "Event start must be before event end." };
     }
+
+    // SECTION-CHOICE-GROUP: live tests do not support "choose one" sections yet → refused (fail closed)
+    const unsupported = await refuseChoiceGroups("live test", { mockTestId: dto.mock_test_id });
+    if (unsupported) return { success: false, code: unsupported.code, error: unsupported.message };
 
     const initialStatus: LiveEventStatus = "DRAFT";
 
@@ -190,11 +195,15 @@ export class LiveTestFoundationService {
   static async freezeLiveInstance(
     eventId: string,
     actorId: string
-  ): Promise<{ success: boolean; instance?: LiveTestInstance; error?: string }> {
+  ): Promise<{ success: boolean; instance?: LiveTestInstance; error?: string; code?: string }> {
     const adminSb = quarantinedClient(createAdminServerSupabaseClient(), QUARANTINE_TAG);
 
     const event = await this.getLiveEvent(eventId);
     if (!event) return { success: false, error: "Event not found" };
+
+    // SECTION-CHOICE-GROUP: never freeze a paper of a mock with "choose one" sections (fail closed)
+    const unsupported = await refuseChoiceGroups("live test", { mockTestId: event.mock_test_id });
+    if (unsupported) return { success: false, code: unsupported.code, error: unsupported.message };
 
     // Fetch mock test structure
     const { data: testData } = await adminSb

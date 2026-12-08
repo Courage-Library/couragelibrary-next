@@ -13,8 +13,12 @@
 --      (CHOICE_REQUIRED / CHOICE_INVALID). Any later change → CHOICE_LOCKED (every role, service_role included).
 --   4. fn_attempt_answer_writable (146 body + one condition): an answer is writable only for a question of a normal
 --      section or of the CHOSEN member. RLS policies unchanged.
---   5. pattern_sections: a choice group is not set / changed on a pattern that has a PUBLISHED mock
---      (CHOICE_GROUP_LOCKED); fn_pattern_section_set_choice_group = the admin's audited edit (PATTERN_SECTION_CHOICE_GROUP).
+--   5. pattern_sections: a choice group is not set / changed on a pattern that has a PUBLISHED mock, and a GROUPED
+--      section of such a pattern is not deleted (CHOICE_GROUP_LOCKED; a normal section stays deletable as before);
+--      fn_pattern_section_set_choice_group = the admin's audited edit (PATTERN_SECTION_CHOICE_GROUP).
+--   Live tests and adaptive tests do not support groups yet: the app refuses them (CHOICE_GROUP_UNSUPPORTED,
+--   lib/mocks/choice-guard.ts refuseChoiceGroups); no database function builds a live / adaptive paper from a pattern, and an
+--   attempt insert on a grouped mock without a choice is refused here (CHOICE_REQUIRED).
 -- SECURITY DEFINER: none added. fn_mock_build_state, fn_mock_build and fn_attempt_answer_writable are replaced IN PLACE
 -- (same signature, class, search_path and grants). The 3 new functions are INVOKER (search_path ''); the setter is
 -- service_role only, the two attempt triggers and the pattern guard have no EXECUTE grant.
@@ -299,6 +303,15 @@ CREATE FUNCTION public.fn_pattern_sections_choice_group_guard()
  SET search_path TO ''
 AS $function$
 BEGIN
+    -- a GROUPED section of a pattern with a published mock is not deleted (its group would change under the mock)
+    IF TG_OP = 'DELETE' THEN
+        IF OLD.choice_group IS NOT NULL
+           AND EXISTS (SELECT 1 FROM public.mock_templates t JOIN public.mock_tests m ON m.template_id = t.id
+                        WHERE t.pattern_id = OLD.pattern_id AND m.status = 'published') THEN
+            RAISE EXCEPTION 'CHOICE_GROUP_LOCKED: this pattern has a published mock; a section of a choice group cannot be deleted' USING ERRCODE = 'P0001';
+        END IF;
+        RETURN OLD;
+    END IF;
     IF (TG_OP = 'INSERT' AND NEW.choice_group IS NOT NULL)
        OR (TG_OP = 'UPDATE' AND NEW.choice_group IS DISTINCT FROM OLD.choice_group) THEN
         IF EXISTS (SELECT 1 FROM public.mock_templates t JOIN public.mock_tests m ON m.template_id = t.id
@@ -311,7 +324,7 @@ END;
 $function$;
 
 CREATE TRIGGER trg_pattern_sections_choice_group_guard
-    BEFORE INSERT OR UPDATE ON public.pattern_sections
+    BEFORE INSERT OR UPDATE OR DELETE ON public.pattern_sections
     FOR EACH ROW EXECUTE FUNCTION public.fn_pattern_sections_choice_group_guard();
 
 -- the admin's edit (Mock Tests › Sections): one row, the group set or cleared, an audit row in the same transaction
@@ -378,6 +391,7 @@ BEGIN
         RAISE EXCEPTION 'SECTION_CHOICE_GROUP_161_PROOF: a replaced function changed class or grants';
     END IF;
     IF (SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgname IN ('trg_test_attempts_choice_check', 'trg_test_attempts_choice_lock', 'trg_pattern_sections_choice_group_guard')) <> 3
+       OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE NOT tgisinternal AND tgname = 'trg_pattern_sections_choice_group_guard' AND (tgtype::int & 8) <> 0)
        OR position('chosen_section_ids' IN (SELECT prosrc FROM pg_proc WHERE oid = 'public.fn_attempt_answer_writable(uuid,uuid)'::regprocedure)) = 0 THEN
         RAISE EXCEPTION 'SECTION_CHOICE_GROUP_161_PROOF: a trigger / the writable condition is not in place';
     END IF;

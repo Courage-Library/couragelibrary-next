@@ -1,6 +1,6 @@
--- 161 rollback (SECTION-CHOICE-GROUP) — drops the two attempt triggers, the pattern guard, the setter and their
--- functions; restores fn_mock_build / fn_mock_build_state (the 160 definitions) and fn_attempt_answer_writable (the 146
--- definition) byte-exactly (pg_get_functiondef text; md5 217f171367bb1ac7df7c7953071f7789 / e85453365c7fe4081395917163f45304 /
+-- 161 rollback (SECTION-CHOICE-GROUP) — drops the two attempt triggers, the pattern guard (INSERT / UPDATE / DELETE:
+-- the group edit lock and the grouped-section delete lock), the setter and their functions; restores fn_mock_build /
+-- fn_mock_build_state (the 160 definitions) and fn_attempt_answer_writable (the 146 definition) byte-exactly (pg_get_functiondef text; md5 217f171367bb1ac7df7c7953071f7789 / e85453365c7fe4081395917163f45304 /
 -- e421a820cddd35c019c952a77ace35b5 = 161's preflight pins); then drops test_attempts.chosen_section_ids and
 -- mock_sections.choice_group.
 -- REFUSED (nothing changes) while a grouped mock section or an attempt with a choice exists: the 160 runtime would serve

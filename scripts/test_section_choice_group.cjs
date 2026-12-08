@@ -47,11 +47,27 @@
  *   A-8 the readiness: planFor selects choice_group; short / unequal group-aware; publish maps MOCK_GROUP_UNEQUAL
  *   A-9 types/database.ts: the two columns + the setter
  *   G-1 registered in the CI offline list; SECTION-CHOICE-GROUP-LIVE in the db shard + caps + the canonical list
+ * B-add-1 (delete lock, static):
+ *   D-13 the pattern guard refuses DELETE of a GROUPED section of a pattern with a published mock (CHOICE_GROUP_LOCKED,
+ *        RETURN OLD otherwise); the trigger fires on INSERT OR UPDATE OR DELETE; the proof checks the DELETE event; the
+ *        admin delete action maps the error; SECTION-CHOICE-GROUP-LIVE holds SC-9b + NC-6 and NC-6's anchor is in 161
+ * B-add-2 (live tests / adaptive fail closed):
+ *   C-1 choiceGroupsUnsupported (pure): any grouped row → CHOICE_GROUP_UNSUPPORTED naming the feature; none → null
+ *   C-2 refuseChoiceGroups (lib/mocks/choice-guard.ts, server-only, reads with the ADMIN client — the adaptive start runs
+ *       with the student's session, which cannot read mock_tests; admin client faked here): grouped built sections / the
+ *       mock's template pattern grouped / an explicit grouped pattern → refused; nothing grouped → null; a read error or
+ *       a throw → refused (fail closed)
+ *   C-3 every live / adaptive entry calls it BEFORE it acts: createLiveEvent (before the insert), freezeLiveInstance
+ *       (before the paper read), the live runner start (before the attempt insert and the paper read), the adaptive start
+ *       (config + pattern before the lock; the container mock before the attempt insert), the adaptive config save
+ *       (before the payload is written); AdaptiveErrorCode has CHOICE_GROUP_UNSUPPORTED; BACKLOG records the follow-up
  * Negative controls (each must FAIL its check): N-1 planTotals summing every member → P-1; N-2 takenSectionIds ignoring
  *   the choice → T-1; N-3 patternSums summing every section → E-1; N-4 the writable clause removed → D-8; N-5 the builder
  *   counting every member → D-5; N-6 the lock trigger removed → D-7; N-7 the start without checkChoice → A-1; N-8 the
  *   scoring without the filter → A-3; N-9 a MOCK-SAFETY-LIVE anchor changed → D-10; N-10 the build state ignoring
- *   groups → D-6; N-11 the pattern guard removed → D-9
+ *   groups → D-6; N-11 the pattern guard removed → D-9; N-12 the delete branch a no-op → D-13; N-13 the trigger without
+ *   DELETE → D-13; N-14 choiceGroupsUnsupported always null → C-1; N-15 refuseChoiceGroups ignoring a read error → C-2;
+ *   N-16 the live runner start without the check → C-3; N-17 the adaptive container check removed → C-3
  */
 const fs = require('fs');
 const path = require('path');
@@ -101,6 +117,7 @@ const loadText = (rel, text) => {
 
 const F = {
   choice: 'lib/mocks/choice.ts',
+  guard: 'lib/mocks/choice-guard.ts',
   plan: 'lib/mocks/mock-plan.ts',
   view: 'lib/syllabus/exam-intake-view.ts',
   examPage: 'lib/exams/exam-page.ts',
@@ -126,6 +143,13 @@ const F = {
   ciScripts: 'scripts/ci/test_ci_scripts.cjs',
   allow: 'scripts/secdef/allowlist.json',
   mockSafetyLive: 'scripts/live/test_mock_safety_live.cjs',
+  live: 'scripts/live/test_section_choice_group_live.cjs',
+  liveFoundation: 'services/live-test-foundation.service.ts',
+  liveRunner: 'services/live-test-runner.service.ts',
+  adaptiveSession: 'services/adaptive/adaptive-session.service.ts',
+  adaptiveTypes: 'services/adaptive/adaptive-types.ts',
+  adminAdaptive: 'services/admin-adaptive.service.ts',
+  backlog: 'docs/ops/BACKLOG.md',
 };
 const SRC = Object.fromEntries(Object.entries(F).map(([k, f]) => [k, read(f)]));
 
@@ -217,7 +241,7 @@ function d9(sql) {
   const g = sql.slice(sql.indexOf('CREATE FUNCTION public.fn_pattern_sections_choice_group_guard()'), sql.indexOf('CREATE FUNCTION public.fn_pattern_section_set_choice_group('));
   const s = sql.slice(sql.indexOf('CREATE FUNCTION public.fn_pattern_section_set_choice_group('), sql.indexOf('DO $proof$'));
   const guard = /\(TG_OP = 'INSERT' AND NEW\.choice_group IS NOT NULL\)\s+OR \(TG_OP = 'UPDATE' AND NEW\.choice_group IS DISTINCT FROM OLD\.choice_group\)/.test(g) && /m\.status = 'published'/.test(g) && /CHOICE_GROUP_LOCKED/.test(g)
-    && /CREATE TRIGGER trg_pattern_sections_choice_group_guard\s+BEFORE INSERT OR UPDATE ON public\.pattern_sections\s+FOR EACH ROW EXECUTE FUNCTION public\.fn_pattern_sections_choice_group_guard\(\);/.test(sql);
+    && /CREATE TRIGGER trg_pattern_sections_choice_group_guard\s+BEFORE INSERT OR UPDATE OR DELETE ON public\.pattern_sections\s+FOR EACH ROW EXECUTE FUNCTION public\.fn_pattern_sections_choice_group_guard\(\);/.test(sql);
   const setter = /UPDATE public\.pattern_sections SET choice_group = v_new/.test(s) && /'PATTERN_SECTION_CHOICE_GROUP'/.test(s) && /INSERT INTO public\.admin_audit_logs/.test(s)
     && sql.includes('REVOKE ALL ON FUNCTION public.fn_pattern_section_set_choice_group(uuid, text, uuid, text) FROM PUBLIC, anon, authenticated;')
     && sql.includes('GRANT EXECUTE ON FUNCTION public.fn_pattern_section_set_choice_group(uuid, text, uuid, text) TO service_role;');
@@ -228,6 +252,124 @@ function d9(sql) {
   const noMedium = !/\blanguage\b\s*=|q\.language|medium/i.test(builder(sql));
   return { ok: guard && setter && noMedium && noNewDefiner, detail: JSON.stringify({ guard, setter, noNewDefiner, noMedium }) };
 }
+// B-add-1: a grouped section of a pattern with a published mock is not deleted
+const DELETE_RAISE = "RAISE EXCEPTION 'CHOICE_GROUP_LOCKED: this pattern has a published mock; a section of a choice group cannot be deleted'";
+function d13(sql, act, live) {
+  const g = sql.slice(sql.indexOf('CREATE FUNCTION public.fn_pattern_sections_choice_group_guard()'), sql.indexOf('CREATE FUNCTION public.fn_pattern_section_set_choice_group('));
+  const del = g.slice(g.indexOf("IF TG_OP = 'DELETE' THEN"), g.indexOf("IF (TG_OP = 'INSERT'"));
+  const branch = g.indexOf("IF TG_OP = 'DELETE' THEN") > 0 && g.indexOf("IF TG_OP = 'DELETE' THEN") < g.indexOf("IF (TG_OP = 'INSERT'")
+    && /IF OLD\.choice_group IS NOT NULL\s+AND EXISTS \(SELECT 1 FROM public\.mock_templates t JOIN public\.mock_tests m ON m\.template_id = t\.id\s+WHERE t\.pattern_id = OLD\.pattern_id AND m\.status = 'published'\) THEN/.test(del)
+    && del.includes(`${DELETE_RAISE} USING ERRCODE = 'P0001';`) && /END IF;\s+RETURN OLD;\s+END IF;/.test(del) && !/RETURN NEW/.test(del);
+  const trg = /CREATE TRIGGER trg_pattern_sections_choice_group_guard\s+BEFORE INSERT OR UPDATE OR DELETE ON public\.pattern_sections/.test(sql);
+  const proof = sql.slice(sql.indexOf('DO $proof$')).includes("tgname = 'trg_pattern_sections_choice_group_guard' AND (tgtype::int & 8) <> 0");
+  const da = act.slice(act.indexOf('export async function deleteSectionAction('), act.indexOf('export async function deleteSectionAction(') + 1200);
+  const action = /if \(error && \/CHOICE_GROUP_LOCKED\/\.test\(error\.message \|\| ""\)\) return actionFailure\("VALIDATION", /.test(da);
+  const liveOk = /chk\('SC-9b DELETE of a grouped section/.test(live) && /chk\('NC-6 the delete guard a no-op → SC-9b FAILS'/.test(live)
+    && live.includes(`[["${DELETE_RAISE}", "${DELETE_RAISE.replace('RAISE EXCEPTION', 'RAISE NOTICE')}"]]`)
+    && /const del = \(id\) => inSp\(\(\) => c\.query\(`delete from pattern_sections where id = \$1`/.test(live);
+  return { ok: branch && trg && proof && action && liveOk, detail: JSON.stringify({ branch, trg, proof, action, liveOk }) };
+}
+// B-add-2: live tests / adaptive refuse a mock / pattern with choice groups (fail closed)
+function c1(choiceText) {
+  const C = loadText(F.choice, choiceText);
+  const none = C.choiceGroupsUnsupported('live test', [{ choice_group: null }, {}]);
+  const empty = C.choiceGroupsUnsupported('adaptive test', null);
+  const live = C.choiceGroupsUnsupported('live test', [{ choice_group: null }, { choice_group: 'language' }]);
+  const adap = C.choiceGroupsUnsupported('adaptive test', [{ choice_group: 'language' }]);
+  return {
+    ok: none === null && empty === null && C.CHOICE_GROUP_UNSUPPORTED === 'CHOICE_GROUP_UNSUPPORTED' && Boolean(live) && live.code === 'CHOICE_GROUP_UNSUPPORTED' && /^CHOICE_GROUP_UNSUPPORTED: /.test(live.message) && /a live test does not support/.test(live.message)
+      && Boolean(adap) && adap.code === 'CHOICE_GROUP_UNSUPPORTED' && /adaptive test does not support/.test(adap.message),
+    detail: JSON.stringify({ none, empty, live, adap }),
+  };
+}
+function fakeDb(tables, { errorOn = null, throwOn = null } = {}) {
+  return {
+    from(table) {
+      return {
+        select(cols) {
+          return {
+            eq(col, val) {
+              if (throwOn === table) throw new Error('network');
+              if (errorOn === table) return Promise.resolve({ data: null, error: { message: 'boom' } });
+              const rows = (tables[table] || []).filter((r) => r[col] === val).map((r) => Object.fromEntries(cols.split(',').map((x) => [x.trim(), r[x.trim()]])));
+              return Promise.resolve({ data: rows, error: null });
+            },
+          };
+        },
+      };
+    },
+  };
+}
+const SERVER_TS = path.join(ROOT, 'lib/supabase/server.ts');
+async function c2(guardText) {
+  let fake = null;
+  const stub = new Module(SERVER_TS);
+  stub.loaded = true;
+  stub.exports = { createAdminServerSupabaseClient: () => fake };
+  const prev = require.cache[SERVER_TS];
+  require.cache[SERVER_TS] = stub;
+  let C;
+  try { C = loadText(F.guard, guardText); } finally { if (prev) require.cache[SERVER_TS] = prev; else delete require.cache[SERVER_TS]; }
+  const base = {
+    mock_sections: [{ mock_test_id: 'm-plain', choice_group: null }, { mock_test_id: 'm-built', choice_group: null }, { mock_test_id: 'm-built', choice_group: 'language' }],
+    mock_tests: [{ id: 'm-plain', template_id: 't-plain' }, { id: 'm-built', template_id: 't-plain' }, { id: 'm-draft', template_id: 't-grouped' }, { id: 'm-dyn', template_id: null }],
+    mock_templates: [{ id: 't-plain', pattern_id: 'p-plain' }, { id: 't-grouped', pattern_id: 'p-grouped' }],
+    pattern_sections: [{ pattern_id: 'p-plain', choice_group: null }, { pattern_id: 'p-grouped', choice_group: null }, { pattern_id: 'p-grouped', choice_group: 'language' }],
+  };
+  const run = (target, opts) => { fake = fakeDb(base, opts); return C.refuseChoiceGroups('live test', target); };
+  const r = {
+    built: await run({ mockTestId: 'm-built' }),
+    draftPattern: await run({ mockTestId: 'm-draft' }),
+    pattern: await run({ patternId: 'p-grouped' }),
+    plain: await run({ mockTestId: 'm-plain' }),
+    plainPattern: await run({ patternId: 'p-plain', mockTestId: 'm-dyn' }),
+    nothing: await run({}),
+    errSections: await run({ mockTestId: 'm-plain' }, { errorOn: 'mock_sections' }),
+    errTests: await run({ mockTestId: 'm-plain' }, { errorOn: 'mock_tests' }),
+    errTemplates: await run({ mockTestId: 'm-plain' }, { errorOn: 'mock_templates' }),
+    errPattern: await run({ patternId: 'p-plain' }, { errorOn: 'pattern_sections' }),
+    thrown: await run({ mockTestId: 'm-plain' }, { throwOn: 'mock_tests' }),
+  };
+  const refused = (x) => Boolean(x) && x.code === 'CHOICE_GROUP_UNSUPPORTED';
+  const ok = ['built', 'draftPattern', 'pattern', 'errSections', 'errTests', 'errTemplates', 'errPattern', 'thrown'].every((k) => refused(r[k])) && r.plain === null && r.plainPattern === null && r.nothing === null
+    && /could not check/.test(r.errSections.message);
+  const admin = /^import "server-only";/.test(guardText) && /\n    const sb = createAdminServerSupabaseClient\(\);\n/.test(guardText)
+    && /export async function refuseChoiceGroups\(feature: ChoiceUnsupportedFeature, target: /.test(guardText) && (guardText.match(/\.from\(/g) || []).length === 4
+    && (guardText.match(/sb\.from\(/g) || []).length === 4;
+  return { ok: ok && admin, detail: JSON.stringify({ admin, r: Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v ? v.code : null])) }) };
+}
+/** the check is called in a method, its refusal acted on right after, BEFORE every given anchor */
+function callsBefore(src, from, to, call, act, anchors) {
+  const i = src.indexOf(from);
+  const m = i < 0 ? '' : src.slice(i, src.indexOf(to, i + from.length));
+  const at = m.indexOf(call);
+  const acted = at >= 0 && m.slice(at + call.length, at + call.length + 300).trimStart().startsWith(act);
+  const before = anchors.every((a) => m.indexOf(a) > at);
+  return at > 0 && acted && before;
+}
+function c3(S) {
+  const paths = {
+    createLiveEvent: callsBefore(S.liveFoundation, 'static async createLiveEvent(', 'static async getLiveEvent(', 'const unsupported = await refuseChoiceGroups("live test", { mockTestId: dto.mock_test_id });',
+      'if (unsupported) return { success: false, code: unsupported.code, error: unsupported.message };', ['.from("live_test_events")\n      .insert(']),
+    freezeLiveInstance: callsBefore(S.liveFoundation, 'static async freezeLiveInstance(', 'static async recordAuditLog(', 'const unsupported = await refuseChoiceGroups("live test", { mockTestId: event.mock_test_id });',
+      'if (unsupported) return { success: false, code: unsupported.code, error: unsupported.message };', ['.from("mock_sections")', '.from("live_test_instances")']),
+    liveRunnerStart: callsBefore(S.liveRunner, 'static async startOrResumeLiveAttempt(', 'static async saveLiveAnswer(', 'const unsupported = await refuseChoiceGroups("live test", { mockTestId: event.mock_test_id });',
+      'if (unsupported) return { success: false, code: unsupported.code, error: unsupported.message };', ['const { data: newAttempt, error: attemptCreateErr } = await adminSb', '.from("mock_sections")', 'freezeLiveInstance(']),
+    adaptiveStartConfig: callsBefore(S.adaptiveSession, 'public static async startOrResumeAdaptiveAttempt(', 'public static async getAdaptiveSession(',
+      'const unsupportedConfig = await refuseChoiceGroups("adaptive test", { patternId: targetConfig.pattern_id, mockTestId: detection.mockTestId });',
+      'if (unsupportedConfig) throw new AdaptiveEngineError(unsupportedConfig.code, unsupportedConfig.message);', ['const lockKey', 'return await this.buildAdaptiveSession(']),
+    adaptiveStartContainer: callsBefore(S.adaptiveSession, 'public static async startOrResumeAdaptiveAttempt(', 'public static async getAdaptiveSession(',
+      'const unsupportedContainer = await refuseChoiceGroups("adaptive test", { mockTestId: containerMockTestId });',
+      'if (unsupportedContainer) throw new AdaptiveEngineError(unsupportedContainer.code, unsupportedContainer.message);', ['.from("test_attempts")\n        .insert(', 'AdaptiveEngineService.initializeAdaptiveAttempt(']),
+    adaptiveConfigSave: callsBefore(S.adminAdaptive, 'static async saveAdaptiveConfig(', 'static async getItemCalibrations(', 'const unsupported = await refuseChoiceGroups("adaptive test", { patternId: config.pattern_id ?? null });',
+      'if (unsupported) throw new Error(unsupported.message);', ['const payload = {']),
+  };
+  const imports = [S.liveFoundation, S.liveRunner, S.adaptiveSession, S.adminAdaptive].every((x) => x.includes('import { refuseChoiceGroups } from "@/lib/mocks/choice-guard";'));
+  const code = /\| "CHOICE_GROUP_UNSUPPORTED"/.test(S.adaptiveTypes.slice(S.adaptiveTypes.indexOf('export type AdaptiveErrorCode'), S.adaptiveTypes.indexOf('export class AdaptiveEngineError')));
+  const backlog = /group support for live tests \/ adaptive/i.test(S.backlog) && /CHOICE_GROUP_UNSUPPORTED/.test(S.backlog);
+  return { ok: Object.values(paths).every(Boolean) && imports && code && backlog, detail: JSON.stringify({ paths, imports, code, backlog }) };
+}
+
 // the exact strings MOCK-SAFETY-LIVE's MN-5 / MN-6 replace in the LIVE fn_mock_build (PINNED-GATES-1)
 const ANCHORS = ['v_ps.marks_per_question, v_ps.negative_mark)\n        RETURNING id INTO v_sec;', 'v_q + e.rn, v_ps.marks_per_question, v_ps.negative_mark', '       FOR UPDATE OF m;'];
 function d10(sql, live) {
@@ -249,6 +391,7 @@ function defs() {
   return { build: fromCreate(SRC.m160, 'fn_mock_build'), state: fromCreate(SRC.m160, 'fn_mock_build_state'), writable: w };
 }
 
+(async () => {
 try {
   const C = require(path.join(ROOT, F.choice));
   const P = require(path.join(ROOT, F.plan));
@@ -360,6 +503,11 @@ try {
     check('D-12 the allow-list records 161: no new SECURITY DEFINER, max total 135 unchanged, the 3 replaced entries kept', Boolean(ok));
   }
 
+  r = d13(M, SRC.actions, SRC.live); check('D-13 DELETE of a grouped section of a pattern with a published mock → CHOICE_GROUP_LOCKED (else RETURN OLD); trigger on DELETE; proof; admin message; live SC-9b + NC-6', r.ok, r.detail);
+  r = c1(SRC.choice); check('C-1 choiceGroupsUnsupported: a grouped row → CHOICE_GROUP_UNSUPPORTED naming the feature; none → null', r.ok, r.detail);
+  r = await c2(SRC.guard); check('C-2 refuseChoiceGroups: grouped built sections / template pattern / explicit pattern → refused; none → null; a read error or a throw → refused (fail closed)', r.ok, r.detail);
+  r = c3(SRC); check('C-3 every live / adaptive entry refuses before it acts (createLiveEvent, freezeLiveInstance, live start, adaptive start x2, adaptive config save); error code; BACKLOG', r.ok, r.detail);
+
   // ---------------------------------------------------------------- app
   const A = SRC.assessment;
   const a1 = (src) => {
@@ -431,10 +579,16 @@ try {
     ['N-9 a MOCK-SAFETY-LIVE anchor changed in the builder → D-10', () => d10(brk(SRC.mig, '       FOR UPDATE OF m;', '       FOR UPDATE;'), SRC.mockSafetyLive).ok],
     ['N-10 the build state ignoring groups → D-6', () => d6(brk(SRC.mig, "AND NOT EXISTS (SELECT 1 FROM secs WHERE choice_group IS NULL AND built <> num_questions)", 'AND NOT EXISTS (SELECT 1 FROM secs WHERE built <> num_questions OR num_questions < 1)')).ok],
     ['N-11 the pattern guard trigger removed → D-9', () => d9(brk(SRC.mig, 'CREATE TRIGGER trg_pattern_sections_choice_group_guard', '-- (removed)')).ok],
+    ['N-12 the delete branch a no-op (RAISE → NOTICE) → D-13', () => d13(brk(SRC.mig, DELETE_RAISE, DELETE_RAISE.replace('RAISE EXCEPTION', 'RAISE NOTICE')), SRC.actions, SRC.live).ok],
+    ['N-13 the trigger without DELETE → D-13', () => d13(brk(SRC.mig, 'BEFORE INSERT OR UPDATE OR DELETE ON public.pattern_sections', 'BEFORE INSERT OR UPDATE ON public.pattern_sections'), SRC.actions, SRC.live).ok],
+    ['N-14 choiceGroupsUnsupported always null → C-1', () => c1(brk(SRC.choice, '  if (!(rows ?? []).some((r) => Boolean(r?.choice_group))) return null;', '  return null;')).ok],
+    ['N-15 refuseChoiceGroups ignoring a read error (fail open) → C-2', async () => (await c2(brk(SRC.guard, '      if (ms.error) return choiceGroupsUnreadable(feature);\n', ''))).ok],
+    ['N-16 the live runner start without the check → C-3', () => c3({ ...SRC, liveRunner: brk(SRC.liveRunner, '    if (unsupported) return { success: false, code: unsupported.code, error: unsupported.message };\n', '') }).ok],
+    ['N-17 the adaptive container check removed → C-3', () => c3({ ...SRC, adaptiveSession: brk(SRC.adaptiveSession, '      const unsupportedContainer = await refuseChoiceGroups("adaptive test", { mockTestId: containerMockTestId });\n', '') }).ok],
   ];
   for (const [name, run] of neg) {
     let res;
-    try { res = run(); } catch (e) { res = `error: ${e.message}`; }
+    try { res = await run(); } catch (e) { res = `error: ${e.message}`; }
     check(`${name} FAILS`, res === false, `the check still passed (${res})`);
   }
 } catch (e) {
@@ -443,3 +597,4 @@ try {
 
 console.log(`\nSECTION-CHOICE-GROUP: ${failed === 0 ? `${passed}/${passed} passed` : `${failed} FAILED of ${passed + failed}`}`);
 process.exit(failed === 0 ? 0 : 1);
+})();

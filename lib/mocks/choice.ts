@@ -123,3 +123,33 @@ export function preselectChoice(groups: ChoiceGroup[], lastChosenSubjectIds: str
   }
   return out;
 }
+
+// ---------------------------------------------------------------- live tests / adaptive: fail closed (B-add-2)
+/**
+ * Live tests (live_test_events → live_test_instances → the live runner) and adaptive tests (adaptive_test_configs →
+ * adaptive_attempt_states) do NOT understand choice groups yet: they would serve / score every alternative. Until they
+ * do (docs/ops/BACKLOG.md "group support for live tests / adaptive"), every entry point of those paths REFUSES a mock
+ * or a pattern that has a choice group — CHOICE_GROUP_UNSUPPORTED — through refuseChoiceGroups (lib/mocks/choice-guard.ts,
+ * server-only: it reads with the admin client) on top of this pure rule. A read error refuses too (fail closed). The
+ * database is the backstop: an attempt insert on a grouped mock without a choice is refused (CHOICE_REQUIRED, 161).
+ */
+export const CHOICE_GROUP_UNSUPPORTED = "CHOICE_GROUP_UNSUPPORTED" as const;
+export type ChoiceUnsupportedFeature = "live test" | "adaptive test";
+export type ChoiceUnsupported = { code: typeof CHOICE_GROUP_UNSUPPORTED; message: string };
+
+/** pure: the refusal when the sections could not be read (fail closed) */
+export function choiceGroupsUnreadable(feature: ChoiceUnsupportedFeature): ChoiceUnsupported {
+  return {
+    code: CHOICE_GROUP_UNSUPPORTED,
+    message: `CHOICE_GROUP_UNSUPPORTED: the ${feature} could not check the mock's sections for "choose one" groups, so it was refused. Please try again.`,
+  };
+}
+
+/** pure: a refusal when any row (mock_sections / pattern_sections) carries a choice group; else null */
+export function choiceGroupsUnsupported(feature: ChoiceUnsupportedFeature, rows: ReadonlyArray<{ choice_group?: string | null } | null | undefined> | null | undefined): ChoiceUnsupported | null {
+  if (!(rows ?? []).some((r) => Boolean(r?.choice_group))) return null;
+  return {
+    code: CHOICE_GROUP_UNSUPPORTED,
+    message: `CHOICE_GROUP_UNSUPPORTED: this mock has "choose one" sections (for example English or Hindi), which a ${feature} does not support yet. Use a mock without choice groups.`,
+  };
+}

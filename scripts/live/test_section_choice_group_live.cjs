@@ -23,11 +23,13 @@
  *         replaced functions keep SECURITY DEFINER + grants; the 4 new ones INVOKER
  *   SC-9  a pattern with a PUBLISHED mock: the setter / a direct UPDATE / a grouped INSERT → CHOICE_GROUP_LOCKED; a
  *         pattern without one: the setter writes the group + one PATTERN_SECTION_CHOICE_GROUP audit row
+ *   SC-9b DELETE of a GROUPED section of a pattern with a published mock → CHOICE_GROUP_LOCKED (the row stays); a normal
+ *         section of that pattern, and a grouped section of a pattern without a published mock → deleted as before
  *   SC-10 PINNED-GATES-1: the live fn_mock_build still holds the strings MOCK-SAFETY-LIVE's MN-5 / MN-6 replace
  * Negative controls (each in a savepoint, undone; each must make its check FAIL):
  *   NC-1 the writable clause removed → SC-5 FAILS        NC-2 the lock trigger function a no-op → SC-6 FAILS
  *   NC-3 the builder summing every member → SC-1 FAILS   NC-4 the build state ignoring groups (160 body) → SC-2 FAILS
- *   NC-5 the pattern guard a no-op → SC-9 FAILS
+ *   NC-5 the pattern guard a no-op → SC-9 FAILS          NC-6 the delete guard a no-op → SC-9b FAILS
  * Run: node scripts/live/test_section_choice_group_live.cjs [--pre] | --local=<port> [--pre]
  *   --pre   161 is not applied yet: the transaction first runs the migration
  */
@@ -337,6 +339,29 @@ function client() {
         return (await sc9()).ok;
       }, { undo: true });
       chk('NC-5 the pattern guard a no-op → SC-9 FAILS', nc5.ok && nc5.v === false, JSON.stringify(nc5));
+
+      // ---------- SC-9b a grouped section of a pattern with a published mock cannot be deleted
+      const sc9b = async () => {
+        const del = (id) => inSp(() => c.query(`delete from pattern_sections where id = $1`, [id]).then((r) => r.rowCount), { undo: true });
+        const grouped = await del(E);
+        const stays = (await one(`select count(*)::int n from pattern_sections where id = $1`, [E])).n;
+        const normal = await del(N);
+        // a pattern without a published mock (own cycle: one pattern per cycle and tier), its grouped section deletable
+        const cycle3 = (await one(`insert into exam_cycles (exam_id, cycle_year) values ($1, 2096) returning id::text id`, [qa])).id;
+        const p3 = await mkPattern('SCG QA pattern unpublished', cycle3);
+        const free = await sec(p3, B, 'SCG Free grouped', 1, 'lang');
+        const freeDel = await del(free);
+        const locked = !grouped.ok && /CHOICE_GROUP_LOCKED/.test(grouped.msg);
+        return { ok: locked && stays === 1 && normal.ok && normal.v === 1 && freeDel.ok && freeDel.v === 1, detail: { grouped: grouped.msg || `deleted ${grouped.v}`, stays, normal: normal.msg || normal.v, free: freeDel.msg || freeDel.v } };
+      };
+      const r9b = await inSp(sc9b, { undo: true });
+      chk('SC-9b DELETE of a grouped section of a pattern with a published mock → CHOICE_GROUP_LOCKED; a normal section / a grouped section of an unpublished pattern → deleted as before',
+        r9b.ok && r9b.v.ok, JSON.stringify(r9b.v ? r9b.v.detail : r9b.msg));
+      const nc6 = await inSp(async () => {
+        await redefine('public.fn_pattern_sections_choice_group_guard()', [["RAISE EXCEPTION 'CHOICE_GROUP_LOCKED: this pattern has a published mock; a section of a choice group cannot be deleted'", "RAISE NOTICE 'CHOICE_GROUP_LOCKED: this pattern has a published mock; a section of a choice group cannot be deleted'"]]);
+        return (await sc9b()).ok;
+      }, { undo: true });
+      chk('NC-6 the delete guard a no-op → SC-9b FAILS', nc6.ok && nc6.v === false, JSON.stringify(nc6));
     });
   } catch (e) {
     chk('SECTION-CHOICE-GROUP-LIVE ran', false, `${e.code || ''} ${e.message}`);

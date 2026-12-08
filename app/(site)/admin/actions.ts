@@ -539,6 +539,8 @@ export async function deleteSectionAction(sectionId: string): Promise<AdminActio
   const supabase = supabaseRaw;
 
   const { error } = await supabase.from("pattern_sections").delete().eq("id", sectionId);
+  // SECTION-CHOICE-GROUP (161): a grouped section of a pattern with a published mock is not deleted
+  if (error && /CHOICE_GROUP_LOCKED/.test(error.message || "")) return actionFailure("VALIDATION", "This pattern has a published mock: a section of a choice group cannot be deleted. Unpublish its mocks first.");
   if (error) return dbFailure("deleteSectionAction", error);
 
   revalidatePath("/admin/mock-tests/sections");
