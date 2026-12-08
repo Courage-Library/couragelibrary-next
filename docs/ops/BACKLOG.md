@@ -2,6 +2,18 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## WORKTREE-NPM-CI (owner, 2026-12-08 — backlog, not in the ADMIN-SHELL release): worktrees get a real `npm ci`
+
+Worktrees (`E:\cl-release-1`, `E:\cl-admin-shell`) were set up with `node_modules` as a directory **junction** to
+another checkout's `node_modules` instead of their own install. Next's output file tracer leaves out files that
+resolve outside the project root, so `SHARP-TRACE` fails locally in every junctioned worktree (cl-admin-shell,
+2026-12-08) while it is green in CI (runs 47986105416, 48013939063). Every local offline run therefore has a false red.
+**The task:** the worktree setup (RELEASE_RUNBOOK "Parallel work" and any helper script) runs `npm ci` inside the new
+worktree. No junctions and no symlinks. No `.env.local` copy either: DB tools read the main checkout's file. If a
+helper script is added, it refuses an existing `node_modules` link (negative control: a junction in place gives a
+FAIL). **Done when** a fresh worktree passes `node scripts/ci/run-offline-local.cjs` N/N, SHARP-TRACE included, with no
+manual steps beyond the documented ones.
+
 ## FLAKY-RELEASE1-LIVE (SPEED-RULES-1, 2026-12-08): three non-security live gates failed once, green on the rerun
 
 Live dispatch 47969043741 on c2d9b81 (RELEASE-1), attempt 1 red → attempt 2 (failed jobs only) green for:
