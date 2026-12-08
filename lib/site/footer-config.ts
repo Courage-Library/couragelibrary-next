@@ -10,13 +10,23 @@ import { siteConfig } from "@/config/site";
  *                 started" section heading carries id="started"; verified in the gate)
  *   social        from siteConfig.links (the same source as the JSON-LD sameAs), so the icons and the structured data
  *                 can never disagree; only https URLs count
+ *   listings      FOOTER-LISTINGS-1 (owner, 9 Dec 2026): the "Find us on" spot — directories / profiles where Courage
+ *                 Library is listed (NOT the social networks above: those are the icons). One entry per line, in the
+ *                 shown order; adding one (e.g. Product Hunt) is a one-line change. Absolute https URLs only.
  */
 export type SocialKey = "youtube" | "instagram" | "telegram" | "twitter" | "linkedin" | "facebook" | "whatsapp";
+
+export interface FooterListing {
+  key: string;
+  label: string;
+  href: string;
+}
 
 export interface FooterConfig {
   contactEmail: string | null;
   libraryPath: string | null;
   social: Partial<Record<SocialKey, string>>;
+  listings: readonly FooterListing[];
 }
 
 /** FOOTER-1b (owner): YouTube · Instagram · Facebook · X · LinkedIn (then the not-configured ones) */
@@ -44,10 +54,16 @@ export const FOOTER_CONFIG: FooterConfig = {
     facebook: siteConfig.links.facebook,
     whatsapp: siteConfig.links.whatsapp,
   },
+  listings: [
+    { key: "auraplusplus", label: "Aura++", href: "https://auraplusplus.com/projects/courage-library" },
+    { key: "buymeacoffee", label: "Buy Me a Coffee", href: "https://buymeacoffee.com/couragelibrary" },
+    { key: "github", label: "GitHub", href: "https://github.com/Courage-Library" },
+  ],
 };
 
 const EMAIL_RX = /^[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}$/i;
 const PLACEHOLDER_RX = /example\.|\[|\]|placeholder|your-|xxx/i;
+const HTTPS_RX = /^https:\/\/[^\s]+$/;
 
 /** a configured, real-looking public address — else null (hidden) */
 export function footerEmail(c: FooterConfig = FOOTER_CONFIG): string | null {
@@ -60,6 +76,15 @@ export function footerSocials(c: FooterConfig = FOOTER_CONFIG): Array<{ key: Soc
   return SOCIAL_ORDER.flatMap((key) => {
     const v = (c.social[key] ?? "").trim();
     return /^https:\/\/[^\s]+$/.test(v) && !PLACEHOLDER_RX.test(v) ? [{ key, href: v, label: SOCIAL_LABEL[key] }] : [];
+  });
+}
+
+/** FOOTER-LISTINGS-1: the configured listings, in order — absolute https URLs and a label only, never a placeholder */
+export function footerListings(c: FooterConfig = FOOTER_CONFIG): readonly FooterListing[] {
+  return (c.listings ?? []).flatMap((l) => {
+    const href = (l.href ?? "").trim();
+    const label = (l.label ?? "").trim();
+    return label && HTTPS_RX.test(href) && !PLACEHOLDER_RX.test(href) ? [{ key: l.key, label, href }] : [];
   });
 }
 

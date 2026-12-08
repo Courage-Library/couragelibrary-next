@@ -114,7 +114,6 @@ export async function AppShell({ children }: { children: ReactNode }) {
       // FOOTER-1 (owner, R-6 follow-up): the band never waits on a read — on a per-request page the sign-up state is not
       // known without one, so the band shows the safe default "Explore exams" (the header still streams its own start)
       band={bandAllowed(pathname) ? { open: false, authHint: false } : null}
-      langSwitch={null}
       paymentsEnabled={isPaymentsEnabled()}
     />
   );

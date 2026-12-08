@@ -46,6 +46,9 @@ export interface FooterCopy {
   socialNav: string;
   socialOn: (network: string) => string;
   opensNewTab: string;
+  /** FOOTER-LISTINGS-1: the "Find us on" spot (label + its nav's aria-label) */
+  findUsOn: string;
+  listingsNav: string;
   /** student slim line */
   refunds: string;
   studentNav: string;
@@ -92,6 +95,8 @@ export const FOOTER_EN: FooterCopy = {
   socialNav: "Courage Library on social media",
   socialOn: (n) => `Courage Library on ${n}`,
   opensNewTab: "(opens in a new tab)",
+  findUsOn: "Find us on",
+  listingsNav: "Courage Library listings",
   refunds: "Refunds",
   studentNav: "Help and legal",
 };
@@ -136,6 +141,8 @@ export const FOOTER_HI: FooterCopy = {
   socialNav: "सोशल मीडिया पर Courage Library",
   socialOn: (n) => `${n} पर Courage Library`,
   opensNewTab: "(नए टैब में खुलता है)",
+  findUsOn: "यहाँ भी मिलें",
+  listingsNav: "Courage Library की लिस्टिंग",
   refunds: "रिफ़ंड",
   studentNav: "मदद और नियम",
 };

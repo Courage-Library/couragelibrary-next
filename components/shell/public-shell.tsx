@@ -41,7 +41,7 @@ export async function PublicShell({ children }: { children: ReactNode }) {
         {children}
       </main>
       {/* FOOTER-1: THE public footer; the band hides for a signed-in visitor by the pre-paint data-auth hint (cached page) */}
-      <PublicFooter t={FOOTER_EN} categories={categories} band={{ open: signup, authHint: true }} langSwitch={null} paymentsEnabled={isPaymentsEnabled()} />
+      <PublicFooter t={FOOTER_EN} categories={categories} band={{ open: signup, authHint: true }} paymentsEnabled={isPaymentsEnabled()} />
       {/* NAV-1 Stage B (owner: navigation by session): the cached pages are visitor pages — a signed-in visitor sees
           "Go to dashboard" in THE visitor header (pre-paint hint); no student bar is built here */}
     </>

@@ -2,10 +2,9 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { ChevronRight, Mail, ShoppingBag } from "lucide-react";
 import type { FooterCopy } from "@/content/footer";
-import type { NavLabels } from "@/content/nav/labels";
-import { LangSwitch } from "@/components/nav/visitor-header";
 import { SocialIcon } from "@/components/footer/social-icon";
-import { footerEmail, footerLibraryPath, footerSocials } from "@/lib/site/footer-config";
+import { FooterListings } from "@/components/footer/footer-listings";
+import { footerEmail, footerLibraryPath, footerListings, footerSocials } from "@/lib/site/footer-config";
 import { FOOTER_ROUTES, footerColumns, trustLine, type FooterCategory, type FooterColumn, type FooterIcon } from "@/lib/site/footer-links";
 import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
 import { isCoinsEnabled } from "@/lib/coins/flag";
@@ -21,12 +20,13 @@ import type { NavFeatures } from "@/lib/nav/visitor-nav";
  *   2 brand block (logo lockup, tagline, contact e-mail ONLY when configured) · 3 library line (configured path only)
  *   4 four columns in <nav aria-label="Footer"> — only live routes are links; not-ready items muted, never links
  *   5 trust line (Razorpay only while payments are on) + the not-affiliated line · 6 configured socials only
- *   7 EN | हिंदी only on / and /hi (THE header switch)
+ *   7 FOOTER-LISTINGS-1 (owner, 9 Dec 2026): no language switch in the footer (the header switch is THE switch); after
+ *     the socials a small "Find us on" spot rotates the configured listings (components/footer/footer-listings.tsx —
+ *     the footer's only client code; every link is in the server HTML)
  * LANDING-2 footer v2 (docs/design/LANDING_V2_SPEC.md §3): white, more space above; the coins card ONLY while coins are
  * on (hidden this release); Exams by category with Live / Soon tags; Prepare = the header's features behind the SAME
- * flags; Company + Featured; a Legal column; the decorative signature line "Har attempt, behtar." (aria-hidden); the
- * same globe language menu as the header (opens upward here).
- * No JavaScript needed: real <a> links, CSS layout (app/footer.css). cl-* tokens only; no emoji (SVG line icons).
+ * flags; Company + Featured; a Legal column; the decorative signature line "Har attempt, behtar." (aria-hidden).
+ * Real <a> links, CSS layout (app/footer.css); JavaScript only rotates the listings spot. cl-* tokens only; no emoji (SVG line icons).
  */
 const MARK = "/brand/courage-library-logo-suite/svg/mark.svg";
 const LOGO = "/brand/courage-library-logo-suite/svg/logo-horizontal.svg";
@@ -42,16 +42,15 @@ export interface PublicFooterProps {
    * is hidden by CSS only (the pre-paint data-auth hint) — authHint.
    */
   band: { open: boolean; authHint: boolean } | null;
-  /** THE header switch labels — only on / and /hi */
-  langSwitch: NavLabels | null;
   paymentsEnabled: boolean;
   year?: number;
 }
 
-export function PublicFooter({ t, categories, band, langSwitch, paymentsEnabled, year = new Date().getFullYear() }: PublicFooterProps) {
+export function PublicFooter({ t, categories, band, paymentsEnabled, year = new Date().getFullYear() }: PublicFooterProps) {
   const email = footerEmail();
   const library = footerLibraryPath();
   const socials = footerSocials();
+  const listings = footerListings();
   // the SAME flags the visitor header reads (server-side, env only — no DB / auth read)
   const features: NavFeatures = { memoryLock: isMemoryLockEnabled(), store: isCoinsEnabled() };
   return (
@@ -127,7 +126,7 @@ export function PublicFooter({ t, categories, band, langSwitch, paymentsEnabled,
                 ))}
               </ul>
             )}
-            {langSwitch && <LangSwitch t={langSwitch} className="cl-vh__lang cl-ft__lang" />}
+            {listings.length > 0 && <FooterListings label={t.findUsOn} navLabel={t.listingsNav} listings={listings} />}
             <div className="cl-ft__legal">
               <p data-footer-trust="">{trustLine(t, year, paymentsEnabled)}</p>
               <p className="cl-ft__aff" data-not-affiliated="">

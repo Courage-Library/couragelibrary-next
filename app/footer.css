@@ -248,19 +248,68 @@ a.cl-ft__a:hover,
 .cl-ft__soc-a:hover {
   color: var(--color-cl-charcoal);
 }
-.cl-ft__lang {
-  background: var(--color-cl-white);
+/*
+ * FOOTER-LISTINGS-1 — the "Find us on" spot (components/footer/footer-listings.tsx). The links share one grid cell, so
+ * the spot is as wide as the longest label and never jumps; the visible one ([data-on]) fades + slides in. The hidden
+ * ones stay real links (in the HTML, the accessibility tree and the tab order); focusing one shows it.
+ */
+.cl-ft__lst {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  color: var(--color-cl-slate);
 }
-/* the footer's language menu opens upward (it sits at the bottom of the page) */
-.cl-ft__lang .cl-lang__menu {
-  top: auto;
-  bottom: calc(100% + 8px);
-  left: 0;
-  right: auto;
+.cl-ft__lst-ul {
+  display: inline-grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
-/* BRAND-2 P-01 (same rule as the header switch): an English page downloads no Devanagari font for the one Hindi word */
-.cl-ft:not([lang="hi"]) .cl-vh__lang a[lang="hi"] {
-  font-family: system-ui, sans-serif;
+.cl-ft__lst-li {
+  grid-area: 1 / 1;
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition:
+    opacity 300ms ease,
+    transform 300ms ease;
+}
+.cl-ft__lst-li[data-on],
+.cl-ft__lst-li:focus-within {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.cl-ft__lst-a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-cl-charcoal);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.cl-ft__lst-a:hover {
+  text-decoration: underline;
+}
+/* reduced motion: no rotation — the whole list, inline, " · " between (the dot is not read out) */
+@media (prefers-reduced-motion: reduce) {
+  .cl-ft__lst-ul {
+    display: inline-flex;
+    flex-wrap: wrap;
+  }
+  .cl-ft__lst-li {
+    grid-area: auto;
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+    transition: none;
+  }
+  .cl-ft__lst-li + .cl-ft__lst-li::before {
+    content: "\00b7";
+    content: "\00b7" / "";
+    padding: 0 6px;
+  }
 }
 .cl-ft__legal {
   margin-left: auto;
@@ -321,6 +370,9 @@ a.cl-ft__a:hover,
   .cl-ft__soc-a {
     width: 48px;
     height: 48px;
+  }
+  .cl-ft__lst-a {
+    min-height: 48px;
   }
   .cl-ft__bot {
     flex-direction: column;

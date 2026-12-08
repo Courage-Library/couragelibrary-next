@@ -619,13 +619,12 @@ export function LandingPageV1({
         <Promises t={t} />
         <Faq t={t} />
       </main>
-      {/* FOOTER-1: THE public footer (no sign-up band here — the landing ends with its own final CTA); the language switch
-          and Hindi copy on /hi only */}
+      {/* FOOTER-1: THE public footer (no sign-up band here — the landing ends with its own final CTA); Hindi copy on /hi
+          only. FOOTER-LISTINGS-1: no language switch in the footer — the header switch is THE switch */}
       <PublicFooter
         t={footerCopy(t.lang)}
         categories={navCategories(navLabels(t.lang), { categories: live, liveShortNames: detail.shortNames, moreComing: detail.moreComing })}
         band={null}
-        langSwitch={navLabels(t.lang)}
         paymentsEnabled={data.paymentsOn}
       />
     </div>

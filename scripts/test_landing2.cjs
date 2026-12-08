@@ -15,7 +15,8 @@
  *        a link (header menu, footer, landing)
  *   L2-4 the language menu: native <details> with a labelled summary (48 px), two REAL links (/ hreflang en, /hi hreflang
  *        hi) with aria-current on the current one and a tick; Esc closes + focus returns + outside click closes (the one
- *        enhancer); the footer copy opens upward; the landing metadata keeps hreflang en / hi / x-default
+ *        enhancer); FOOTER-LISTINGS-1 (owner, 9 Dec 2026): the header only — no language menu in the footer (and no
+ *        footer menu CSS left); the landing metadata keeps hreflang en / hi / x-default
  *   L2-5 /featured: typed entries; every card links out https-only with target _blank + rel "noopener noreferrer"; dates
  *        are the owner's (6 September 2026 / 14 October 2026); a malformed date is hidden and an http URL is dropped; no
  *        iframe / script / third-party image on the page
@@ -190,7 +191,7 @@ function renderFooter({ categories, env = FLAGS_OFF, lang = 'en', overrides = {}
     const L = loadTs('content/nav/labels.ts', undefined, overrides);
     const t = lang === 'hi' ? L.NAV_HI : L.NAV_EN;
     const cats = categories ?? VN.navCategories(t, { categories: LIVE, liveShortNames: { ssc: ['CGL'] }, moreComing: {} });
-    return renderToStaticMarkup(h(F.PublicFooter, { t: copy.footerCopy(lang), categories: cats, band: null, langSwitch: t, paymentsEnabled: false, year: 2026 }));
+    return renderToStaticMarkup(h(F.PublicFooter, { t: copy.footerCopy(lang), categories: cats, band: null, paymentsEnabled: false, year: 2026 }));
   });
 }
 
@@ -289,15 +290,18 @@ function checkLanguageMenu(o = {}) {
     assert(cur === (lang === 'en' ? 0 : 1) && links.filter((l) => /aria-current/.test(l)).length === 1, `${lang}: aria-current on the current language only`);
     assert(count(m, /class="cl-lang__tick"/g) === 1, `${lang}: one tick on the current language`);
   }
-  // both menus (header + footer) on the landing
-  assert(count(en, /data-lang-switch=""/g) >= 2 && /<details class="cl-lang cl-vh__lang cl-ft__lang" data-lang-switch="" data-dd="">/.test(en.slice(en.indexOf('<footer'))), 'the language menu must be in the header and the footer of "/"');
+  // FOOTER-LISTINGS-1: the header menu only — none in the footer of "/" or "/hi"
+  for (const [lang, html] of [['en', en], ['hi', hi]]) {
+    const foot = html.slice(html.indexOf('<footer'));
+    assert(html.indexOf('<footer') > 0 && count(html.slice(0, html.indexOf('<footer')), /data-lang-switch=""/g) >= 1 && !/data-lang-switch|cl-lang__/.test(foot), `${lang}: the language menu must be in the header only (not the footer)`);
+  }
   const enh = read('components/nav/visitor-nav-enhancer.tsx');
   assert(/details\[data-dd\]\[open\]/.test(enh) && /"Escape"/.test(enh) && /\.focus\(\)/.test(enh) && /pointerdown/.test(enh), 'the enhancer must close on Esc (focus back to the summary) and on an outside click');
   const nav = read('app/nav.css');
   assert(/\.cl-lang__menu a \{[\s\S]*?min-height: 48px;/.test(nav) && /\.cl-lang__btn \{[\s\S]*?min-height: 48px;/.test(nav), 'language button / items under 48 px');
-  assert(/\.cl-ft__lang \.cl-lang__menu \{\s*top: auto;\s*bottom: calc\(100% \+ 8px\);/.test(read('app/footer.css')), 'the footer menu must open upward');
+  assert(!/cl-ft__lang|\.cl-vh__lang|cl-lang__/.test(read('app/footer.css')), 'footer language-menu CSS is left in app/footer.css');
   assert(/languages: \{ en: abs\("\/"\), hi: abs\("\/hi"\), "x-default": abs\("\/"\) \}/.test(read('lib/landing/landing-page-data.ts')), 'hreflang alternates');
-  return 'header + footer menus · two real links · aria-current + tick · Esc / outside close · 48 px · upward in the footer · hreflang';
+  return 'header menu only (none in the footer) · two real links · aria-current + tick · Esc / outside close · 48 px · hreflang';
 }
 
 function checkFeatured(o = {}) {
@@ -383,7 +387,7 @@ function checkBudgets(o = {}) {
   await test('L2-1 no placeholder ships; library photos real (with alt) or none', () => checkPlaceholders());
   await test('L2-2 every number on "/" traces to a live read or is absent (D1: no aspirants count)', () => checkNumbers());
   await test('L2-3 only live routes are links; Memory Lock / Store / coins only behind their flags', () => checkLinks());
-  await test('L2-4 language menu: a11y, real links, Esc / outside close, upward in the footer, hreflang', () => checkLanguageMenu());
+  await test('L2-4 language menu: a11y, real links, Esc / outside close, header only (none in the footer), hreflang', () => checkLanguageMenu());
   await test('L2-5 /featured: safe external links, owner dates, no embeds', () => checkFeatured());
   await test('L2-6 one h1 per page', () => checkOneH1());
   await test('L2-7 footer Exams column data-driven (Live / Soon / All exams)', () => checkFooterExams());
@@ -408,7 +412,7 @@ function checkBudgets(o = {}) {
       ['a link to a missing route', () => checkLinks(mut('content/feature-pages.ts', 'appHref: "/mistakes",', 'appHref: "/mistake-vault",'))],
       ['a not-live category linked on the landing', () => checkLinks(mut(P, '<li key={c.key} className="lp-srow" data-category={c.slug} data-live="false">', '<li key={c.key} className="lp-srow" data-category={c.slug} data-live="false"><a href={`/exams/${c.slug}`}>x</a>'))],
       ['the language menu without aria-current', () => checkLanguageMenu(mut('components/nav/visitor-header.tsx', 'aria-current={t.lang === "hi" ? "page" : undefined}', ''))],
-      ['the footer without the language menu', () => checkLanguageMenu(mut('components/footer/public-footer.tsx', '{langSwitch && <LangSwitch t={langSwitch} className="cl-vh__lang cl-ft__lang" />}', ''))],
+      ['the language menu back in the footer', () => checkLanguageMenu(mut('components/footer/public-footer.tsx', '{listings.length > 0 && <FooterListings', '<details className="cl-lang cl-vh__lang" data-lang-switch="" data-dd="" />\n            {listings.length > 0 && <FooterListings'))],
       ['a featured link without noopener', () => checkFeatured(mut('app/(public)/featured/page.tsx', 'target="_blank"\n                  rel="noopener noreferrer"', 'target="_blank"\n                  rel="noreferrer"'))],
       ['the client island reads data itself', () => checkTry(mut('components/landing-v1/try-question.tsx', 'import Link from "next/link";', 'import Link from "next/link";\nconst r = () => fetch("/api/x");'))],
       ['an http featured URL', () => checkFeatured(mut('content/featured.ts', 'return u.protocol === "https:" ? u.toString() : null;', 'return u.toString();'))],

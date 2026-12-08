@@ -8,7 +8,7 @@ Visual reference: `docs/design/footer-v1-reference.html` (desktop + phone, 10 nu
 | Structure | **Different by page type**: full footer on public pages · slim line on student pages · none inside a live exam |
 | Columns | **4**: Exams · Prepare · Company · Help & legal |
 | Library | **One small line** linking to an existing library page (hidden if none exists) |
-| Bottom strip | Social icons · EN/हिंदी switch (/ and /hi only) · MSME + Razorpay trust line · contact email |
+| Bottom strip | Social icons · "Find us on" listings (FOOTER-LISTINGS-1) · MSME + Razorpay trust line · contact email. ~~EN/हिंदी switch~~ removed from the footer 9 Dec 2026 — the header switch is THE switch |
 
 ## 1. Rules
 - **One shared component per version** (PublicFooter, StudentFooter). Replace every existing footer; no two versions of the same footer.
@@ -28,7 +28,14 @@ Visual reference: `docs/design/footer-v1-reference.html` (desktop + phone, 10 nu
    - Help & legal: Help centre · Privacy Policy · Terms of Use · Refund Policy (only those that exist)
 5. **Trust line**: "© {current year} Courage Library · Registered MSME (Udyam) · Secure payments by Razorpay" — plain text, no logos/badges.
 6. **Social icons**: only configured accounts; 44 px targets; aria-label "Courage Library on YouTube" etc.; `target="_blank" rel="noopener noreferrer"`.
-7. **EN | हिंदी** switch only on / and /hi (same component/behaviour as the header switch). On /hi all footer copy is Hindi.
+7. ~~**EN | हिंदी** switch only on / and /hi~~ — **removed (FOOTER-LISTINGS-1, owner, 9 Dec 2026)**: the footer has no language switch on any page; the header switch (/ and /hi) is THE switch and is unchanged. On /hi all footer copy is still Hindi.
+7a. **"Find us on" listings (FOOTER-LISTINGS-1, owner, 9 Dec 2026)** — in the bottom strip, right after the social icons (where the switch was):
+   - Source: `footerListings()` in `lib/site/footer-config.ts` (one typed list `{ key, label, href }`, in shown order; adding one, e.g. Product Hunt, is one line). Absolute `https://` URLs with a label only; anything else is dropped. Initial list: Aura++ · Buy Me a Coffee · GitHub. Social networks already shown as icons are never repeated here. Empty list → nothing renders.
+   - Copy: label "Find us on" / "यहाँ भी मिलें"; `<nav aria-label>` "Courage Library listings" / "Courage Library की लिस्टिंग".
+   - Links: plain text (no logos, images or external assets), `target="_blank" rel="noopener"` — **never `nofollow`, no `noreferrer`** (the Aura++ listing verification reads the link and the referrer). **Every listing link is in the server HTML at all times**; only visibility changes.
+   - Motion: one listing visible at a time, fade + small slide to the next every **2.5 s**; pauses on hover and on keyboard focus. `prefers-reduced-motion: reduce` → no motion: the whole list inline, separated by " · ".
+   - Accessibility: one list of real links — nothing aria-hidden, no aria-live (the rotation is never announced); every link stays in the tab order and focusing one shows it. Wraps cleanly at 360 px.
+   - The footer's only client code: `components/footer/footer-listings.tsx`. Student footer: none.
 Layout desktop: brand block 1.4fr + 4 columns; bottom strip 64 px. Background cl-cloud, top border cl-line.
 8. **Phone (< 900 px)**: brand block, then 2 × 2 column grid (all links visible, no accordions), then social + trust line stacked. Link rows ≥ 44 px.
 

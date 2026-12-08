@@ -15,8 +15,10 @@
  *   F-4 sign-up band: never on / and /hi or auth pages; "Start free" → /auth/signup when sign-up is open, "Explore
  *       exams" → /exams when closed; hidden for a signed-in visitor (cached pages: the data-auth hint; per-request pages:
  *       a student never gets the public footer)
- *   F-5 language: the EN | हिंदी switch only on / and /hi (THE header switch); Hindi copy only on /hi (same keys)
- *   F-6 links: external links rel="noopener noreferrer" + target _blank + aria-label; no emoji in any render
+ *   F-5 language: FOOTER-LISTINGS-1 (owner, 9 Dec 2026) — no language switch in the footer (EN or HI, any call site);
+ *       THE header switch stays on / and /hi; Hindi copy only on /hi (same keys)
+ *   F-6 links: external social links rel="noopener noreferrer" + target _blank + aria-label (the listings: F-14); no
+ *       emoji in any render
  *   F-7 payment-gateway compliance (owner decision 6): the public footer ALWAYS links Privacy, Terms, Refund, Shipping
  *       and Contact (whatever the category data, language or band)
  *   F-8 trust line: "© year Courage Library · Registered MSME (Udyam)" always; Razorpay only while payments are on; the
@@ -28,6 +30,10 @@
  *       YouTube · Instagram · Facebook · X · LinkedIn; aria-label "Courage Library on <Platform>" (X: "X (Twitter)");
  *       target _blank + rel noopener noreferrer; monochrome SVG (currentColor, no colour literal); the JSON-LD sameAs is
  *       exactly these five
+ *   F-14 FOOTER-LISTINGS-1 "Find us on": footerListings() = exactly Aura++ · Buy Me a Coffee · GitHub (https only, no
+ *       social network repeated); every listing <a> is in the server HTML (EN + HI) with target _blank + rel "noopener"
+ *       (never nofollow), plain text; <nav aria-label> from the copy (EN + HI keys); right after the socials; none when
+ *       the list is empty; 2.5 s rotation pausing on hover / focus; a reduced-motion static list; student footer untouched
  * Run: node scripts/test_footer1.cjs
  */
 const fs = require('fs');
@@ -121,14 +127,12 @@ const CATS = [
 function renderPublic(o = {}, overrides = {}) {
   const { PublicFooter } = loadTs(PF, overrides);
   const { FOOTER_EN, FOOTER_HI } = loadTs(COPY, overrides);
-  const { navLabels } = loadTs('content/nav/labels.ts', overrides);
   const lang = o.lang ?? 'en';
   return renderToStaticMarkup(
     React.createElement(PublicFooter, {
       t: lang === 'hi' ? FOOTER_HI : FOOTER_EN,
       categories: o.categories ?? CATS,
       band: o.band === undefined ? { open: true, authHint: false } : o.band,
-      langSwitch: o.langSwitch ? navLabels(lang) : null,
       paymentsEnabled: o.payments ?? false,
       year: 2026,
     }),
@@ -227,7 +231,8 @@ function checkConfigured(overrides = {}) {
   assert(/href="mailto:team@fixture-domain\.test"/.test(html), 'a configured e-mail is not rendered');
   const socials = [...html.matchAll(/<a\b[^>]*class="cl-ft__soc-a"[^>]*>/g)].map((m) => m[0]);
   assert(socials.length === 5, `configured socials ${socials.length}`);
-  for (const a of html.match(/<a\b[^>]*href="https?:[^"]*"[^>]*>/g) || []) {
+  // the listings (F-14) carry rel="noopener" without noreferrer and a visible text label instead of an aria-label
+  for (const a of (html.match(/<a\b[^>]*href="https?:[^"]*"[^>]*>/g) || []).filter((x) => !/data-footer-listing=/.test(x))) {
     assert(/target="_blank"/.test(a) && /rel="noopener noreferrer"/.test(a) && /aria-label="[^"]+"/.test(a), `external link without target / rel / aria-label: ${a.slice(0, 160)}`);
   }
   assert(/aria-label="Courage Library on YouTube"/.test(html), 'social aria-label');
@@ -245,7 +250,7 @@ function checkSocials(overrides = {}, src = SRC) {
   const want = OFFICIAL.map(([, label, url]) => [url, `Courage Library on ${label}`]);
   assert(JSON.stringify(got) === JSON.stringify(want), `socials (order / href / aria-label) differ:\n got ${JSON.stringify(got)}\n want ${JSON.stringify(want)}`);
   assert(as.every((a) => /target="_blank"/.test(a) && /rel="noopener noreferrer"/.test(a)), 'a social link without target _blank / rel noopener noreferrer');
-  const hi = renderPublic({ lang: 'hi', band: null, langSwitch: true }, overrides);
+  const hi = renderPublic({ lang: 'hi', band: null }, overrides);
   assert((hi.match(/class="cl-ft__soc-a"/g) || []).length === 5 && /aria-label="YouTube पर Courage Library"/.test(hi), '/hi socials');
   // monochrome: every icon draws with currentColor, no colour literal, no gradient / image
   const icon = code(src.icon);
@@ -288,7 +293,7 @@ function checkUnsetHides(overrides = {}) {
 }
 
 function checkRoutes(overrides = {}) {
-  const html = renderPublic({ langSwitch: true }, overrides) + renderPublic({ lang: 'hi', langSwitch: true, band: null }, overrides) + renderStudent(overrides);
+  const html = renderPublic({}, overrides) + renderPublic({ lang: 'hi', band: null }, overrides) + renderStudent(overrides);
   const bad = [...new Set(hrefs(html).filter((h) => h.startsWith('/') && !resolves(h)))];
   assert(bad.length === 0, `footer links to missing routes: ${bad.join(', ')}`);
   // muted items are text
@@ -341,18 +346,91 @@ function checkNoBlockingBand(src = SRC) {
   return 'value only · no Suspense · no reads in the footer · per-request default "Explore exams"';
 }
 
-function checkLang(overrides = {}) {
+function checkLang(overrides = {}, src = SRC) {
   const L = loadTs(LINKS, overrides);
   assert(L.footerLangFor('/hi') === 'hi' && L.footerLangFor('/') === 'en' && L.footerLangFor('/hi/learn/x') === 'en', 'Hindi only on /hi');
-  assert(/langSwitch=\{navLabels\(t\.lang\)\}/.test(code(SRC.landing)) && /langSwitch=\{null\}/.test(code(SRC.app)) && /langSwitch=\{null\}/.test(code(SRC.pub)), 'the switch is not only on the landing (/ and /hi)');
-  const hi = renderPublic({ lang: 'hi', langSwitch: true, band: null }, overrides);
-  assert(/data-lang-switch=""/.test(hi) && /hrefLang="hi"|hreflang="hi"/i.test(hi), 'THE header switch is not in the /hi footer');
+  // FOOTER-LISTINGS-1: no switch in the footer — no prop, no import, no render (EN or HI), no footer switch CSS
+  const pf = code(overrides[PF] ?? SRC.pf);
+  assert(!/langSwitch|LangSwitch|visitor-header/.test(pf), 'PublicFooter still takes / imports the language switch');
+  for (const [n, s] of [['landing', src.landing], ['app shell', src.app], ['public shell', src.pub]]) {
+    const calls = code(s).match(/<PublicFooter\b[\s\S]*?\/>/g) || [];
+    assert(calls.length >= 1 && calls.every((c) => !/langSwitch/.test(c)), `${n}: PublicFooter still gets a langSwitch prop`);
+  }
+  assert(!/cl-ft__lang|\.cl-vh__lang/.test(code(src.css)), 'footer language-switch CSS left in app/footer.css');
+  const hi = renderPublic({ lang: 'hi', band: null }, overrides);
+  const en = renderPublic({ band: null }, overrides);
+  for (const [n, h] of [['en', en], ['hi', hi]]) assert(!/data-lang-switch|cl-lang__|hrefLang="(en|hi)"|hreflang="(en|hi)"/i.test(h), `${n}: the footer renders a language switch`);
+  // THE header switch is untouched: still on the landing (/ and /hi) only
+  const vh = read('components/nav/visitor-header.tsx');
+  assert((vh.match(/\{langSwitch && <LangSwitch t=\{t\} className="cl-vh__lang cl-vh__lang--(bar|menu)" \/>\}/g) || []).length === 2 && /<VisitorHeader[\s\S]*?\n\s+langSwitch\n/.test(src.landing) && /langSwitch=\{false\}/.test(src.pub) && /langSwitch=\{false\}/.test(src.app), 'THE header switch changed (bar + menu on the landing only)');
   for (const s of ['परीक्षाएँ', 'तैयारी', 'कंपनी', 'नियम', 'फ़ीचर्ड', 'लाइव', 'प्राइवेसी पॉलिसी', 'पंजीकृत MSME (उद्यम)', 'जल्द']) assert(hi.includes(s), `/hi footer misses "${s}"`);
   const { FOOTER_EN, FOOTER_HI } = loadTs(COPY, overrides);
   const keys = (o) => Object.keys(o).sort().join(',');
   assert(keys(FOOTER_EN) === keys(FOOTER_HI) && Object.entries(FOOTER_HI).every(([, v]) => typeof v === 'function' || String(v).length > 0), 'EN / HI keys differ or a Hindi string is empty');
-  assert(!/data-lang-switch/.test(renderPublic({}, overrides)), 'switch rendered without langSwitch');
-  return 'switch on / and /hi · Hindi copy on /hi';
+  return 'no footer switch (EN / HI, any call site) · THE header switch unchanged · Hindi copy on /hi';
+}
+
+/** F-14 FOOTER-LISTINGS-1: the "Find us on" spot */
+const LST = 'components/footer/footer-listings.tsx';
+const LISTINGS = [
+  ['auraplusplus', 'Aura++', 'https://auraplusplus.com/projects/courage-library'],
+  ['buymeacoffee', 'Buy Me a Coffee', 'https://buymeacoffee.com/couragelibrary'],
+  ['github', 'GitHub', 'https://github.com/Courage-Library'],
+];
+const SOCIAL_HOST = /youtube\.com|youtu\.be|instagram\.com|facebook\.com|fb\.com|(^|\.)x\.com|twitter\.com|linkedin\.com|t\.me|telegram|whatsapp|wa\.me/i;
+function checkListings(overrides = {}, css = SRC.css) {
+  const cfg = loadTs(CFG, overrides);
+  const site = loadTs('config/site.ts', overrides).siteConfig;
+  const got = cfg.footerListings().map((l) => [l.key, l.label, l.href]);
+  assert(JSON.stringify(got) === JSON.stringify(LISTINGS), `footerListings() is not exactly Aura++ · Buy Me a Coffee · GitHub:\n got ${JSON.stringify(got)}`);
+  const socialUrls = Object.values(site.links).filter(Boolean);
+  assert(got.every(([, , u]) => !SOCIAL_HOST.test(new URL(u).hostname) && !socialUrls.includes(u)), 'a social network is repeated in the listings');
+  // validation: only absolute https URLs with a label
+  const bad = [['a', 'A', 'http://listing.test/'], ['b', 'B', '//listing.test/'], ['c', 'C', '/relative'], ['d', '', 'https://listing.test/'], ['e', 'E', 'javascript:alert(1)'], ['f', 'F', 'https://example.com/x'], ['g', 'G', 'https://listing.test/a b']];
+  const kept = cfg.footerListings({ ...cfg.FOOTER_CONFIG, listings: [...bad.map(([key, label, href]) => ({ key, label, href })), { key: 'ok', label: 'Ok', href: 'https://listing.test/ok' }] });
+  assert(kept.length === 1 && kept[0].key === 'ok', `a non-https / placeholder / unlabelled listing is accepted: ${kept.map((l) => l.key).join(',')}`);
+  // copy: same keys EN + HI
+  const { FOOTER_EN, FOOTER_HI } = loadTs(COPY, overrides);
+  assert(FOOTER_EN.findUsOn === 'Find us on' && FOOTER_HI.findUsOn === 'यहाँ भी मिलें' && FOOTER_EN.listingsNav && FOOTER_HI.listingsNav && FOOTER_EN.listingsNav !== FOOTER_HI.listingsNav, 'findUsOn / listingsNav copy (EN "Find us on", HI "यहाँ भी मिलें")');
+  // the server HTML holds EVERY listing link, EN and HI
+  for (const [lang, t] of [['en', FOOTER_EN], ['hi', FOOTER_HI]]) {
+    const html = renderPublic({ lang, band: null }, overrides);
+    assert(!/nofollow/i.test(html), `${lang}: nofollow in the footer`);
+    const nav = (html.match(/<nav aria-label="([^"]*)" class="cl-ft__lst" data-footer-listings="">([\s\S]*?)<\/nav>/) || []);
+    assert(nav[1] === t.listingsNav && nav[2].includes(`>${t.findUsOn}<`), `${lang}: no <nav aria-label="${t.listingsNav}"> with "${t.findUsOn}"`);
+    const as = [...nav[2].matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)];
+    assert(as.length === LISTINGS.length, `${lang}: ${as.length} listing links in the HTML (want all ${LISTINGS.length})`);
+    as.forEach(([, attrs, text], i) => {
+      const [, label, href] = LISTINGS[i];
+      assert(attrs.includes(`href="${href}"`) && /target="_blank"/.test(attrs) && /rel="noopener"/.test(attrs) && text === label, `${lang}: listing ${i + 1} is not <a href="${href}" target="_blank" rel="noopener">${label}</a>: ${attrs} ${text}`);
+    });
+    assert(!/aria-hidden|aria-live|<img|<svg|\shidden[\s>=]/.test(nav[2]), `${lang}: a listing is hidden from assistive tech, announced live, or not plain text`);
+    assert((nav[2].match(/data-on=""/g) || []).length === 1, `${lang}: not exactly one visible listing at first paint`);
+    const soc = html.indexOf('data-footer-social');
+    const lst = html.indexOf('data-footer-listings');
+    const trust = html.indexOf('data-footer-trust');
+    assert(soc > 0 && soc < lst && lst < trust, `${lang}: the listings are not right after the social icons`);
+  }
+  // empty → nothing
+  const cfgSrc = overrides[CFG] ?? SRC.cfg;
+  const emptyCfg = cfgSrc.replace(/ {2}listings: \[\n[\s\S]*?\n {2}\],/, '  listings: [],');
+  assert(emptyCfg !== cfgSrc, 'listings block anchor missing');
+  const empty = renderPublic({}, { ...overrides, [CFG]: emptyCfg });
+  assert(!/data-footer-listings|cl-ft__lst|Find us on/.test(empty), 'no listings, but the listings nav renders');
+  // the component directly with an empty list renders nothing either
+  const { FooterListings } = loadTs(LST, overrides);
+  assert(renderToStaticMarkup(React.createElement(FooterListings, { label: 'x', navLabel: 'y', listings: [] })) === '', 'FooterListings renders with no listings');
+  // rotation: 2.5 s, pauses on hover and focus, never for reduced motion
+  const comp = code(overrides[LST] ?? read(LST));
+  assert(/^"use client";/.test((overrides[LST] ?? read(LST)).trim()) && /LISTINGS_ROTATE_MS = 2500;/.test(comp) && /setInterval\(/.test(comp) && /onMouseEnter=/.test(comp) && /onMouseLeave=/.test(comp) && /onFocus=/.test(comp) && /onBlur=/.test(comp) && /matchMedia\("\(prefers-reduced-motion: reduce\)"\)/.test(comp) && /const paused = hover \|\| focus \|\| reduced/.test(comp), 'rotation is not 2.5 s, or it does not pause on hover / focus / reduced motion');
+  // reduced motion (CSS): no animation — the whole list inline with " · "
+  const rm = (code(css).match(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/) || [])[1] || '';
+  assert(/\.cl-ft__lst-li \{[^}]*opacity: 1;[^}]*transform: none;[^}]*transition: none;/.test(rm) && /\.cl-ft__lst-li \+ \.cl-ft__lst-li::before \{\s*content: "\\00b7";/.test(rm) && /\.cl-ft__lst-ul \{[^}]*display: inline-flex;/.test(rm), 'no reduced-motion static list (no animation, " · " separators)');
+  assert(/\.cl-ft__lst-li \{[^}]*grid-area: 1 \/ 1;[^}]*opacity: 0;/.test(code(css)) && /\.cl-ft__lst-li\[data-on\],\s*\.cl-ft__lst-li:focus-within \{[^}]*opacity: 1;/.test(code(css)), 'the rotating stack (one visible, a focused link shown) is missing');
+  // the student footer is untouched
+  const sf = renderStudent(overrides);
+  assert(!/data-footer-listings|cl-ft__lst|data-lang-switch/.test(sf) && !/footer-listings|footerListings/.test(SRC.sf), 'the student footer shows the listings or a switch');
+  return '3 listings in order · https only · every link in the HTML (EN + HI) · _blank + noopener, no nofollow · nav label · after the socials · empty → none · 2.5 s, pause hover / focus · reduced-motion static list · student untouched';
 }
 
 const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{26FF}\u{2700}-\u{2712}\u{2714}\u{2716}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/u;
@@ -366,7 +444,7 @@ function checkCompliance(overrides = {}) {
   const variants = [
     renderPublic({}, overrides),
     renderPublic({ categories: [] }, overrides),
-    renderPublic({ lang: 'hi', band: null, langSwitch: true }, overrides),
+    renderPublic({ lang: 'hi', band: null }, overrides),
     renderPublic({ band: null, payments: true }, overrides),
   ];
   for (const v of variants) {
@@ -415,9 +493,10 @@ function checkStudent(overrides = {}, css = SRC.css) {
   await test('F-13 an empty / unset value still hides its element (social icon, social list, mailto, sameAs entry)', () => checkUnsetHides());
   await test('F-3 only real routes are links; not-ready items muted / left out', () => checkRoutes());
   await test('F-4 sign-up band rules', () => checkBand());
-  await test('F-5 language switch on / and /hi only; Hindi copy on /hi', () => checkLang());
+  await test('F-5 no language switch in the footer (THE header switch unchanged); Hindi copy on /hi', () => checkLang());
+  await test('F-14 FOOTER-LISTINGS-1 "Find us on": 3 listings, all in the HTML, noopener (no nofollow), rotation + reduced motion, empty → none', () => checkListings());
   await test('F-6 no emoji in any footer render', () =>
-    checkEmoji([['public', renderPublic()], ['hi', renderPublic({ lang: 'hi', langSwitch: true, band: null })], ['student', renderStudent()], ['payments', renderPublic({ payments: true })]]));
+    checkEmoji([['public', renderPublic()], ['hi', renderPublic({ lang: 'hi', band: null })], ['student', renderStudent()], ['payments', renderPublic({ payments: true })]]));
   await test('F-7 payment-gateway compliance links always present', () => checkCompliance());
   await test('F-8 trust line + not-affiliated line', () => checkTrust());
   await test('F-11 the band never waits on a DB / auth / settings read (value only; per-request default "Explore exams")', () => checkNoBlockingBand());
@@ -430,7 +509,7 @@ function checkStudent(overrides = {}, css = SRC.css) {
     };
     const muts = [
       ['a footer inside a live exam', () => checkGroups({ ...SRC, app: mut(SRC.app, '      <main id="main-content" tabIndex={-1} className="min-h-dvh flex-1 outline-none" data-exam-focus="">\n        {content}\n      </main>', '      <main id="main-content" tabIndex={-1} className="min-h-dvh flex-1 outline-none" data-exam-focus="">\n        {content}\n      </main>\n      <StudentFooter />') })],
-      ['students get the public footer', () => checkGroups({ ...SRC, app: mut(SRC.app, 'const footer = <StudentFooter />;', 'const footer = <PublicFooter t={FOOTER_EN} categories={[]} band={null} langSwitch={null} paymentsEnabled={false} />;') })],
+      ['students get the public footer', () => checkGroups({ ...SRC, app: mut(SRC.app, 'const footer = <StudentFooter />;', 'const footer = <PublicFooter t={FOOTER_EN} categories={[]} band={null} paymentsEnabled={false} />;') })],
       ['the landing keeps an inline footer', () => checkGroups({ ...SRC, landing: SRC.landing + '\nfunction Footer() { return <footer className="lp-ft" />; }\n' })],
       ['placeholder contact text', () => checkConfig({ [PF]: mut(SRC.pf, '{email && (', '{true && (').replace('{email}\n', '{email ?? "[contact email]"}\n') })],
       ['the address read from the shell copy', () => checkConfig({ [CFG]: mut(SRC.cfg, `contactEmail: "${APPROVED_EMAIL}",`, 'contactEmail: SHELL_COPY.supportEmail,') })],
@@ -466,6 +545,23 @@ function checkStudent(overrides = {}, css = SRC.css) {
       ['student phone rows under 48 px', () => checkStudent({}, mut(SRC.css, '  .cl-sf__a {\n    min-height: 48px;', '  .cl-sf__a {\n    min-height: 30px;'))],
       ['public phone rows under 48 px', () => checkStudent({}, mut(SRC.css, '  .cl-ft__lib,\n  .cl-ft__mail {\n    min-height: 48px;', '  .cl-ft__lib,\n  .cl-ft__mail {\n    min-height: 36px;'))],
       ['a colour literal in the footer CSS', () => checkStudent({}, mut(SRC.css, '  background: var(--color-cl-cloud);', '  background: #f5f6fa;'))],
+      // FOOTER-LISTINGS-1
+      ['the language switch back in the footer (render)', () => checkLang({ [PF]: mut(SRC.pf, '{listings.length > 0 && <FooterListings', '<details className="cl-lang" data-lang-switch="" />\n            {listings.length > 0 && <FooterListings') })],
+      ['the langSwitch prop back on a call site', () => checkLang({}, { ...SRC, landing: mut(SRC.landing, '        band={null}\n', '        band={null}\n        langSwitch={navLabels(t.lang)}\n') })],
+      ['footer switch CSS left', () => checkLang({}, { ...SRC, css: SRC.css + '\n.cl-ft__lang {\n  background: var(--color-cl-white);\n}\n' })],
+      ['THE header switch removed from the landing', () => checkLang({}, { ...SRC, landing: mut(SRC.landing, '      langSwitch\n', '') })],
+      ['a listing link with nofollow', () => checkListings({ [LST]: mut(read(LST), 'rel="noopener"', 'rel="noopener nofollow"') })],
+      ['a listing link with noreferrer (Aura++ verification)', () => checkListings({ [LST]: mut(read(LST), 'rel="noopener"', 'rel="noopener noreferrer"') })],
+      ['only the visible listing in the HTML', () => checkListings({ [LST]: mut(read(LST), '{listings.map((l, i) => (', '{listings.filter((_, i) => i === active).map((l, i) => (') })],
+      ['the hidden listings aria-hidden', () => checkListings({ [LST]: mut(read(LST), 'data-on={i === active % count ? "" : undefined}', 'data-on={i === active % count ? "" : undefined} aria-hidden={i === active % count ? undefined : true}') })],
+      ['an http listing accepted', () => checkListings({ [CFG]: mut(SRC.cfg, 'label && HTTPS_RX.test(href) && ', 'label && ') })],
+      ['a social network repeated in the listings', () => checkListings({ [CFG]: mut(SRC.cfg, '    { key: "github", label: "GitHub", href: "https://github.com/Courage-Library" },\n', '    { key: "github", label: "GitHub", href: "https://github.com/Courage-Library" },\n    { key: "youtube", label: "YouTube", href: "https://www.youtube.com/@CourageLibraryMock" },\n') })],
+      ['listings out of order', () => checkListings({ [CFG]: mut(SRC.cfg, '    { key: "github", label: "GitHub", href: "https://github.com/Courage-Library" },\n', '').replace('  listings: [\n', '  listings: [\n    { key: "github", label: "GitHub", href: "https://github.com/Courage-Library" },\n') })],
+      ['the listings nav with no listings', () => checkListings({ [PF]: mut(SRC.pf, '{listings.length > 0 && <FooterListings', '{<FooterListings'), [LST]: mut(read(LST), '  if (count === 0) return null;\n', '') })],
+      ['the listings before the socials', () => checkListings({ [PF]: mut(SRC.pf, '            {listings.length > 0 && <FooterListings label={t.findUsOn} navLabel={t.listingsNav} listings={listings} />}\n', '').replace('            {socials.length > 0 && (', '            {listings.length > 0 && <FooterListings label={t.findUsOn} navLabel={t.listingsNav} listings={listings} />}\n            {socials.length > 0 && (') })],
+      ['no reduced-motion static list', () => checkListings({}, mut(SRC.css, '@media (prefers-reduced-motion: reduce) {\n  .cl-ft__lst-ul', '@media print {\n  .cl-ft__lst-ul'))],
+      ['the rotation never pauses on hover', () => checkListings({ [LST]: mut(read(LST), '        onMouseEnter={() => setHover(true)}\n', '') })],
+      ['a Hindi "Find us on" missing', () => checkListings({ [COPY]: mut(SRC.copy, 'findUsOn: "यहाँ भी मिलें",', 'findUsOn: "",') })],
     ];
     const missed = [];
     for (const [name, run] of muts) {

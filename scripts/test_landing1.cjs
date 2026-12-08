@@ -228,9 +228,10 @@ function checkHeaderFooter(pageSrc, vh = VH_SRC) {
   assert(vh.includes('className={`${out}cl-vh__auth`}') && vh.includes('className="auth-in cl-vh__auth"') && vh.includes('const out = auth === "hint" ? "auth-out " : "";'), 'L5: the data-auth link sets');
   assert(/<details className="cl-vh__drawer" data-nav-drawer="">/.test(vh), 'phone menu = native <details> (works without JS)');
   assert(!/"use client"/.test(vh), 'the visitor header is a server component (its one client helper is a separate file)');
-  // FOOTER-1 (owner spec, re-pointed): the landing renders THE public footer — the language switch here only, no sign-up
-  // band (the landing ends with its own final CTA), Hindi copy on /hi; no landing-only footer CSS left
-  assert(/<PublicFooter\s+t=\{footerCopy\(t\.lang\)\}[\s\S]*?band=\{null\}\s+langSwitch=\{navLabels\(t\.lang\)\}/.test(pageSrc) && !/\.lp-ft\b/.test(CSS) && !/<footer\b/.test(pageSrc), 'THE public footer (switch, no band) replaces the landing footer');
+  // FOOTER-1 (owner spec, re-pointed): the landing renders THE public footer — no sign-up band (the landing ends with its
+  // own final CTA), Hindi copy on /hi; no landing-only footer CSS left. FOOTER-LISTINGS-1 (owner, 9 Dec 2026): no
+  // language switch in the footer — the header switch is THE switch
+  assert(/<PublicFooter\s+t=\{footerCopy\(t\.lang\)\}[\s\S]*?band=\{null\}\s+paymentsEnabled=/.test(pageSrc) && !/<PublicFooter[^>]*langSwitch/.test(pageSrc) && !/\.lp-ft\b/.test(CSS) && !/<footer\b/.test(pageSrc), 'THE public footer (no switch, no band) replaces the landing footer');
   assert(!/"use client"/.test(pageSrc), 'the landing page is a server component (no client JS)');
 }
 
