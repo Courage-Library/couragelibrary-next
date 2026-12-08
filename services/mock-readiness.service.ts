@@ -1,5 +1,6 @@
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
-import { planMockSections, planPayload, planTotals, shortFromDbError, shortMessage, type MockPlanItem, type PatternSectionRow, type SectionReadiness } from "@/lib/mocks/mock-plan";
+import { planMockSections, planPayload, planTotals, shortFromDbError, shortMessage, unequalGroups, type MockPlanItem, type PatternSectionRow, type SectionReadiness } from "@/lib/mocks/mock-plan";
+import { resolveChoice, type ChoiceResult, type ChoiceSection } from "@/lib/mocks/choice";
 
 /**
  * MOCK-SAFETY-1 (owner, 2026-12-06) — the ONE "mock is buildable" check and the ONE publish path.
@@ -10,6 +11,8 @@ import { planMockSections, planPayload, planTotals, shortFromDbError, shortMessa
  *   - start / the instructions page use isStartable (published + complete); a start never builds
  * Callers: the admin publish toggle, the daily mock day / program save and toggle, the instructions page and the start.
  * Mock creation (admin form, bulk import) only ever writes DRAFTS.
+ * SECTION-CHOICE-GROUP (migration 161): the plan, the readiness and the build state are group-aware (lib/mocks/mock-plan.ts,
+ * lib/mocks/choice.ts); choiceSections / checkChoice give the start its "choose one" sections from the BUILT mock.
  */
 
 export type MockReadiness = {
@@ -26,7 +29,7 @@ export type MockReadiness = {
 
 export type MockActor = { id: string | null; email: string | null };
 
-type BuildState = { built: boolean; complete: boolean; questions: number; sections: Array<{ name: string; required: number; built: number }> };
+type BuildState = { built: boolean; complete: boolean; questions: number; sections: Array<{ id?: string; name: string; required: number; built: number; group?: string | null }> };
 
 type Sb = any;
 
@@ -62,7 +65,7 @@ export class MockReadinessService {
     if (!patternId) return { mock, plan: [], examId: null };
     const [secRes, patRes] = await Promise.all([
       sb.from("pattern_sections")
-        .select("id, pattern_id, subject_id, section_name, num_questions, marks_per_question, negative_mark, section_order")
+        .select("id, pattern_id, subject_id, section_name, num_questions, marks_per_question, negative_mark, section_order, choice_group")
         .eq("pattern_id", patternId)
         .order("section_order", { ascending: true }),
       sb.from("exam_patterns").select("id, exam_cycles(exam_id)").eq("id", patternId).maybeSingle(),
@@ -79,7 +82,7 @@ export class MockReadinessService {
     const { mock, plan, examId } = await MockReadinessService.planFor(mockTestId, sb);
     const base = { mockTestId, status: mock?.status ?? null, isDynamic: !!mock?.is_dynamic, plan };
     if (state.built) {
-      const sections = state.sections.map((s) => ({ name: s.name, required: s.required, eligible: s.built, inBank: s.built, short: Math.max(0, s.required - s.built) }));
+      const sections = state.sections.map((s) => ({ name: s.name, required: s.required, eligible: s.built, inBank: s.built, short: Math.max(0, s.required - s.built), group: s.group ?? null }));
       return { ...base, built: true, complete: state.complete, buildable: state.complete, sections, message: state.complete ? null : "This mock was built incomplete; it cannot be published." };
     }
     if (!mock) return { ...base, built: false, complete: false, buildable: false, sections: [], message: "Mock test not found." };
@@ -87,9 +90,10 @@ export class MockReadinessService {
     const counts = await MockReadinessService.sectionCounts(examId, plan.map((p) => p.subjectId), sb);
     const sections = plan.map((p) => {
       const c = counts.get(p.subjectId) ?? { inBank: 0, eligible: 0 };
-      return { name: p.sectionName, required: p.required, eligible: c.eligible, inBank: c.inBank, short: Math.max(0, p.required - c.eligible) };
+      return { name: p.sectionName, required: p.required, eligible: c.eligible, inBank: c.inBank, short: Math.max(0, p.required - c.eligible), group: p.choiceGroup };
     });
-    const message = shortMessage(sections);
+    const unequal = unequalGroups(plan);
+    const message = unequal.length > 0 ? `The alternatives of ${unequal.join(", ")} differ in questions, marks or negative mark; make them equal in Mock Tests › Sections.` : shortMessage(sections);
     return { ...base, built: false, complete: false, buildable: message === null, sections, message };
   }
 
@@ -103,7 +107,7 @@ export class MockReadinessService {
       p_actor_email: actor.email ?? "",
     });
     if (error) {
-      return { ok: false, message: shortFromDbError(error.message) ?? (/MOCK_BUILD_PARTIAL/.test(error.message || "") ? "This mock was built incomplete; it cannot be published." : /no section|no exam/.test(error.message || "") ? "This mock's pattern has no sections (or no exam)." : "The mock could not be published.") };
+      return { ok: false, message: shortFromDbError(error.message) ?? (/MOCK_GROUP_UNEQUAL/.test(error.message || "") ? "The alternatives of a choice group differ in questions, marks or negative mark; make them equal in Mock Tests › Sections." : /MOCK_BUILD_PARTIAL/.test(error.message || "") ? "This mock was built incomplete; it cannot be published." : /no section|no exam/.test(error.message || "") ? "This mock's pattern has no sections (or no exam)." : "The mock could not be published.") };
     }
     return { ok: true, state: (data?.state as string | undefined) ?? "BUILT" };
   }
@@ -122,6 +126,17 @@ export class MockReadinessService {
     const state = await MockReadinessService.buildState(mockTestId, sb);
     if (!state.complete) return { ok: false, message: "This mock test is not ready yet — its questions are still being prepared. Please check back later." };
     return { ok: true, message: null };
+  }
+
+  /** SECTION-CHOICE-GROUP: the BUILT mock's sections as the choice rule reads them (id, group, required, built) */
+  static async choiceSections(mockTestId: string, sb: Sb = createAdminServerSupabaseClient()): Promise<ChoiceSection[]> {
+    const state = await MockReadinessService.buildState(mockTestId, sb);
+    return state.sections.map((s) => ({ id: String(s.id ?? ""), name: s.name, choiceGroup: s.group ?? null, required: Number(s.required) || 0, built: Number(s.built) || 0 }));
+  }
+
+  /** the start's choice check (the database re-checks it at the insert: trg_test_attempts_choice_check) */
+  static async checkChoice(mockTestId: string, picked: Record<string, string> | null | undefined, sb: Sb = createAdminServerSupabaseClient()): Promise<ChoiceResult> {
+    return resolveChoice(await MockReadinessService.choiceSections(mockTestId, sb), picked);
   }
 
   /** totals for a NEW draft (questions, marks) from its plan — never typed values */

@@ -602,6 +602,15 @@ draws questions only for the chosen section; gated with negative controls.
 per group are full; an empty alternative shows "not available yet" and cannot be chosen. (2) One ranking across a
 group's alternatives. (3) Build at publish time (all-or-nothing, one transaction with a lock); a start never builds.
 **Next after MOCK-SAFETY-1 closes.**
+**Built 2026-12-08 (branch section-choice-group, NOT applied, NOT released):** migration 161 (mock_sections.choice_group
+copied by fn_mock_build for a group the plan holds >= 2 members of; equal members or MOCK_GROUP_UNEQUAL; an empty
+alternative listed empty; totals = normal + one member; build state group-aware; test_attempts.chosen_section_ids set once
+at insert, CHOICE_LOCKED after; fn_attempt_answer_writable refuses answers outside the taken sections; a pattern's groups
+locked once a mock is published; audited setter). App: choice asked at every start (last choice preselected), player /
+scoring / review / Mistake Vault on the taken sections only (lib/mocks/choice.ts), one ranking per mock, admin field in
+Mock Tests › Sections, syllabus exam screen + public exam table show "English or Hindi", exam-intake sums 80 / 160.
+Gates: SECTION-CHOICE-GROUP (offline), SECTION-CHOICE-GROUP-LIVE (db shard). **Release order:** apply 161 → regenerate
+types (`npm run db:types`, compare with the hand edit) → push (TYPES1-CLOSE X-1 reads the new columns live).
 
 ## MOCK-MEDIUM: the paper's language (English / Hindi) — BLOCKER for any SSC GD mock (Step 0 pending)
 

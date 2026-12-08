@@ -589,6 +589,8 @@ export interface CandidateExamPatternSection {
   questionCount: number | null;
   marksPerQuestion: number | null;
   negativeMark: number | null;
+  /** SECTION-CHOICE-GROUP: alternatives share a group (the candidate takes one); null = a normal section */
+  choiceGroup?: string | null;
 }
 
 export interface CandidateExamPattern {

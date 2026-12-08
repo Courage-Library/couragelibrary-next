@@ -124,6 +124,10 @@ export default async function MockTestTakePage({ params }: Props) {
       }
     }
 
+    // SECTION-CHOICE-GROUP: a mock with "choose one" sections is never started from here without the student's choice
+    // (startOrResumeAttempt creates no attempt without one) — back to its instructions page, where the choice is asked
+    if (await AssessmentService.mockHasChoiceGroups(id)) redirect(`/mock-tests/${id}`);
+
     redirect("/mock-tests");
   }
 

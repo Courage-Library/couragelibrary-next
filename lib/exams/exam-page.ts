@@ -113,6 +113,34 @@ export type GlanceTable = { stages: string[]; rows: Array<{ fact: string; values
 
 const n = (v: number | null) => (v === null ? NOT_PUBLISHED : formatNumber(v));
 
+/** SECTION-CHOICE-GROUP: one pattern section's group, read apart from the candidate read model (EXAM-INTAKE-E2 L-1a) */
+export type PatternChoiceRow = { patternId: string; order: number; choiceGroup: string };
+
+/** SECTION-CHOICE-GROUP: the patterns with each section's choice group set from `rows` (matched by pattern id + order);
+ *  no row → the section stays a normal one. Pure; the input is not changed. */
+export function withChoiceGroups(patterns: CandidateExamPattern[], rows: PatternChoiceRow[]): CandidateExamPattern[] {
+  if (rows.length === 0) return patterns;
+  const key = (p: string, o: number) => `${p}:${o}`;
+  const map = new Map(rows.map((r) => [key(r.patternId, r.order), r.choiceGroup]));
+  return patterns.map((p) => ({ ...p, sections: p.sections.map((s) => ({ ...s, choiceGroup: map.get(key(p.id, s.order)) ?? null })) }));
+}
+
+/** SECTION-CHOICE-GROUP: "General Knowledge, Maths, English or Hindi" — a group's alternatives joined with "or" */
+export function sectionNames(sections: CandidateExamPattern["sections"]): string {
+  const parts: string[] = [];
+  const done = new Set<string>();
+  for (const s of sections) {
+    if (!s.choiceGroup) {
+      parts.push(s.name);
+      continue;
+    }
+    if (done.has(s.choiceGroup)) continue;
+    done.add(s.choiceGroup);
+    parts.push(sections.filter((x) => x.choiceGroup === s.choiceGroup).map((x) => x.name).join(" or "));
+  }
+  return parts.join(", ");
+}
+
 /** One column per published stage; a missing value is NOT_PUBLISHED. No stage published → one column, all NOT_PUBLISHED. */
 export function glanceRows(patterns: CandidateExamPattern[]): GlanceTable {
   const g = C.glance;
@@ -124,7 +152,7 @@ export function glanceRows(patterns: CandidateExamPattern[]): GlanceTable {
     stages: col((p) => p.tierName || p.name || NOT_PUBLISHED),
     published: true,
     rows: [
-      { fact: g.sections, values: col((p) => (p.sections.length > 0 ? p.sections.map((s) => s.name).join(", ") : NOT_PUBLISHED)) },
+      { fact: g.sections, values: col((p) => (p.sections.length > 0 ? sectionNames(p.sections) : NOT_PUBLISHED)) },
       { fact: g.questions, values: col((p) => n(p.totalQuestions)) },
       { fact: g.marks, values: col((p) => n(p.totalMarks)) },
       { fact: g.time, values: col((p) => (p.durationMinutes === null ? NOT_PUBLISHED : g.minutes(formatNumber(p.durationMinutes)))) },

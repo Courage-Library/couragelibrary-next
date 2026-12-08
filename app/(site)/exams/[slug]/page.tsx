@@ -16,8 +16,8 @@ import { CategoryPage } from "@/components/exams/category-page";
 import { loadPublicCategory } from "@/lib/exams/category-data";
 import { COMING_SOON_EXAMS, COMING_SOON_HUB } from "@/content/public-pages";
 import { getSignupAvailability } from "@/lib/auth/signup-availability";
-import { continueTarget, cycleInfo, glanceRows, guideGroups, preferModules, resolveExamCta, type MockListItem } from "@/lib/exams/exam-page";
-import { examMocks, examPageUser, userContentLanguage } from "@/lib/exams/exam-page-server";
+import { continueTarget, cycleInfo, glanceRows, guideGroups, preferModules, resolveExamCta, withChoiceGroups, type MockListItem } from "@/lib/exams/exam-page";
+import { examMocks, examPageUser, examPatternChoiceGroups, userContentLanguage } from "@/lib/exams/exam-page-server";
 import { categoryIntro } from "@/lib/exams/categories";
 
 /**
@@ -115,7 +115,7 @@ export default async function ExamHomePage({ params }: Props) {
   // #82: guides follow the student's content language where a Hindi version is published; the UI stays English
   // UX-IMP-1: language, mocks and the course check in ONE parallel step (they were a chain of round trips)
   const totals = syllabus.state === "AVAILABLE" ? syllabus.totals : null;
-  const [language, mocks, courseLive, caArticles] = await Promise.all([
+  const [language, mocks, courseLive, caArticles, choiceRows] = await Promise.all([
     userContentLanguage(),
     examMocks(exam.id),
     // LIVE-GREEN-1 3c: isCourseLive now THROWS on a read error; on the hub that only hides the course link, as before
@@ -123,6 +123,8 @@ export default async function ExamHomePage({ params }: Props) {
     totals && totals.servable_documents > 0 ? isCourseLive(exam.id).catch(() => false) : Promise.resolve(false),
     // TEST-CONTENT-PUBLIC-COUNT: the Current Affairs row is a live feed only with a published article
     createServerSupabaseClient().then(publishedCurrentAffairsCount, () => 0),
+    // SECTION-CHOICE-GROUP: the glance table joins a group's alternatives with "or" (never throws: [] on a failed read)
+    examPatternChoiceGroups(structuredFacts.patterns.map((p) => p.id)),
   ]);
   let modules = data.publishedModules;
   if (language === "hi") {
@@ -141,7 +143,7 @@ export default async function ExamHomePage({ params }: Props) {
         </Suspense>
       </ExamHomeHeader>
 
-      <ExamGlance examTitle={exam.title} table={glanceRows(structuredFacts.patterns)} />
+      <ExamGlance examTitle={exam.title} table={glanceRows(withChoiceGroups(structuredFacts.patterns, choiceRows))} />
 
       <ExamCycle info={cycleInfo(activeCycle)} />
 

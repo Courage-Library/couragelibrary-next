@@ -196,6 +196,11 @@ function SubjectTable({ examId, patternId, rows, draftId, blocked }: { examId: s
               <td className="px-4 py-3">
                 <b className="font-semibold">{s.name}</b>
                 {s.questions !== null && <div className="text-fg-secondary">{s.questions} questions</div>}
+                {s.choiceLabel ? (
+                  <div className="text-fg-secondary" data-subject-choice="">
+                    Choose one: {s.choiceLabel}
+                  </div>
+                ) : null}
               </td>
               <td className="px-4 py-3">
                 <Chip tone={s.status === "ADDED" ? "green" : s.status === "NOT_ADDED" || s.status === "NEEDS_HINDI" ? "muted" : "amber"}>{s.label}</Chip>
