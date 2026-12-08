@@ -286,6 +286,10 @@
       "measured": 15,
       "cap": 240
     },
+    "SYLLABUS-ALIAS-GUARD-LIVE": {
+      "measured": 10,
+      "cap": 180
+    },
     "FEEDBACK-1-LIVE": {
       "measured": 10,
       "cap": 180
