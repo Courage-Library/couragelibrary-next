@@ -30,6 +30,18 @@ helper script is added, it refuses an existing `node_modules` link (negative con
 FAIL). **Done when** a fresh worktree passes `node scripts/ci/run-offline-local.cjs` N/N, SHARP-TRACE included, with no
 manual steps beyond the documented ones.
 
+## LOGO-UX1-E2E-FLAKE (SPEED-RULES-1, 2026-12-08): the gate threw in CLEANUP once (db shard)
+
+Dispatch run 48047851904, **attempt 4** (db shard): `LOGO-UX1-E2E` threw in CLEANUP — 7 lines passed, the failing line
+was `[CLEANUP]` (the thrown message did not reach the summary). It passed attempts 1-3 on the same SHA 0ac76f0.
+Read-only check afterwards: 0 fixture orgs, 0 orphan org-logo objects, the QA exam override clear, the SSC logo row
+untouched — the cleanup's effect was complete; only the report threw. Non-security → SPEED-RULES-1 (not blocking);
+OPS-LEAN-1 closed by the owner 2026-12-08. **Fix (small-fixes-zepto, 2026-12-08):** `scripts/e2e/logo-ux1.cjs` prints
+the thrown error's code and a masked message (hosts, e-mail addresses, UUIDs masked; ≤ 200 chars) for every throw, and
+each CLEANUP part (fixture body, QA exam override, SSC read, browser close) is caught on its own as
+`FAIL  CLEANUP <part> (threw) — code … · …` (still a failure; no check relaxed, no retry added; step names unchanged).
+**Watch** the next live runs; when it throws again the line names the part and the error code — fix that cause then.
+
 ## FLAKY-RELEASE1-LIVE (SPEED-RULES-1, 2026-12-08): three non-security live gates failed once, green on the rerun
 
 Live dispatch 47969043741 on c2d9b81 (RELEASE-1), attempt 1 red → attempt 2 (failed jobs only) green for:
@@ -147,6 +159,38 @@ value in the source, so anyone with the code can forge a certificate. **Before c
 (CNTS / recognition):** generate a real random key, put it with `wrangler secret put LIVE_CERTIFICATE_SIGNING_KEY_V1`,
 decide what happens to certificates already issued under the fallback (re-issue, or keep the fallback as a verify-only
 older key), and add a gate that fails when production runs on the fallback.
+
+**Code check (ZEPTOMAIL-ENDPOINT chat, 2026-12-08, read only — no guard exists):**
+- `config/features.ts:40-44` `isFeatureEnabled("LIVE_TESTS")` reads only `FEATURE_LIVE_TESTS`; nothing checks the
+  signing key, so the flag turns on without it.
+- `services/live-test-certificate.service.ts:26-28` `SIGNING_KEYS.v1 = process.env.LIVE_CERTIFICATE_SIGNING_KEY_V1 ||
+  "COURAGE_LIVE_CERT_SIGNING_KEY_V1"` — silent fallback to the constant; `generateSignature` (:57-65) also falls back
+  to `v1` for an unknown key version. `generateSignature` has no caller in app code.
+- The real signing path is the DB function `fn_generate_live_test_certificates` (called at :70-73), designed in
+  migration 049 with the same constant **hard-coded in SQL** (`supabase/migrations/20260909000049_…sql:301`,
+  `hmac(v_payload_hash, 'COURAGE_LIVE_CERT_SIGNING_KEY_V1', 'sha256')`). 049 is `SUPERSEDED_NOT_APPLIED`
+  (migration 064 ledger line 89), so the new migration that brings live tests back must not take the key from the
+  source either.
+**Open item:** before `FEATURE_LIVE_TESTS=true`: refuse to sign (and the flag refuses to turn on) when the key is
+unset or equals the constant; the signing key reaches the DB function from a secret, not SQL text; a gate with negative
+controls.
+**App side DONE (LIVE-CERT-KEY-GUARD, small-fixes-zepto, 2026-12-08 — release pending):** `config/live-cert-key.ts`
+reads the key per call; missing / blank, < 32 chars or equal to the retired constant → `isFeatureEnabled("LIVE_TESTS")`
+returns false with one masked `console.error` (env name + reason, never the value); `generateSignature` throws
+`LIVE_CERT_KEY_MISSING` / `_TOO_SHORT` / `_RETIRED` / `_UNKNOWN_VERSION` — no fallback key, no fallback version. Gate
+LIVE-CERT-KEY-GUARD (offline, 8 negative controls). **Still open:** the DB function's key (the migration that brings
+live tests back must take it from a secret) and what happens to certificates issued under the old constant.
+
+## CA-INGESTION-KEY (2026-12-08): put the current-affairs ingestion key on the Worker before the next CA sync
+
+**Status:** logged. `app/api/admin/current-affairs/import/route.ts:14` reads `CURRENT_AFFAIRS_INGESTION_KEY`, else
+`INGESTION_SERVICE_SECRET`; with neither on the Worker every machine import is refused (401). **Before the next CA
+sync:** `npx wrangler secret put CURRENT_AFFAIRS_INGESTION_KEY` (the same value the sync sender uses). Note:
+`services/current-affairs-production-sync.service.ts:131-137` reports the ingestion gateway "AVAILABLE" when only the
+service-role key or a DB URL is set — that health line can be green while imports are refused. **Health line FIXED
+(CA-INGEST-KEY-STATUS, small-fixes-zepto, 2026-12-08 — release pending):** with neither key set it reports
+`ingestionGateway: "KEY_MISSING"` and overall `DEGRADED` (a warning); AVAILABLE only with one of the two route keys.
+Still open: the Worker secret itself.
 
 ## DISPATCH-160-RED (built on release-1, 2026-12-07 — release pending; closes on a green live dispatch): the live dispatch after migration 160
 

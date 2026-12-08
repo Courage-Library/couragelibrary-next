@@ -17,15 +17,29 @@ import {
 import crypto from "crypto";
 import { quarantinedClient } from "@/lib/supabase/quarantine";
 import { identityOf, resolvePublicIdentities } from "@/lib/profile/public-identity";
+import { LIVE_CERT_KEY_ERROR_CODE, readLiveCertSigningKey, type LiveCertKeyReason } from "@/config/live-cert-key";
 
 // TYPES-1:C-LIVE-TEST-CERTIFICATE — QUARANTINED (LIVE_TESTS flag off; known-broken against the live schema). The Supabase client is
 // obtained through lib/supabase/quarantine.ts (registered in docs/reports/types/TYPES1_ESCAPES.json).
 const QUARANTINE_TAG = "TYPES-1:C-LIVE-TEST-CERTIFICATE" as const;
 
 
-const SIGNING_KEYS: Record<string, string> = {
-  v1: process.env.LIVE_CERTIFICATE_SIGNING_KEY_V1 || "COURAGE_LIVE_CERT_SIGNING_KEY_V1",
-};
+// LIVE-CERT-KEY-GUARD: the signing key is read per call from config/live-cert-key.ts — no fallback key, no fallback
+// version. A missing / short / retired key or an unknown version throws (code LIVE_CERT_KEY_*); the value is never logged.
+export class LiveCertKeyError extends Error {
+  public readonly code: string;
+  constructor(reason: LiveCertKeyReason, envName: string | null) {
+    super(`${LIVE_CERT_KEY_ERROR_CODE[reason]}: ${envName ?? "signing key version"} ${reason} — refusing to sign`);
+    this.name = "LiveCertKeyError";
+    this.code = LIVE_CERT_KEY_ERROR_CODE[reason];
+  }
+}
+
+function signingKeyOrThrow(keyVersion: string): string {
+  const k = readLiveCertSigningKey(keyVersion);
+  if (!k.ok) throw new LiveCertKeyError(k.reason, k.envName);
+  return k.key;
+}
 
 export class LiveTestCertificateService {
   /**
@@ -53,12 +67,13 @@ export class LiveTestCertificateService {
 
   /**
    * Generates HMAC-SHA256 digital signature over the canonical payload hash.
+   * Throws LiveCertKeyError (LIVE_CERT_KEY_MISSING / _TOO_SHORT / _RETIRED / _UNKNOWN_VERSION) — never signs with a fallback.
    */
   public static generateSignature(
     payload: string,
     keyVersion: string = "v1"
   ): { canonicalHash: string; signature: string } {
-    const secret = SIGNING_KEYS[keyVersion] || SIGNING_KEYS["v1"];
+    const secret = signingKeyOrThrow(keyVersion);
     const canonicalHash = crypto.createHash("sha256").update(payload, "utf8").digest("hex");
     const signature = crypto.createHmac("sha256", secret).update(canonicalHash, "utf8").digest("hex");
     return { canonicalHash, signature };

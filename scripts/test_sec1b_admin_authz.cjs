@@ -400,7 +400,12 @@ function loadEntries() {
 
 const matrix = { counts: {}, rows: [] };
 const FLAGS = ['FEATURE_ADAPTIVE', 'FEATURE_LIVE_TESTS', 'FEATURE_PSYCHOMETRICS', 'FEATURE_BATTLES', 'FEATURE_COURSES']; // GAP2-2b: + COURSES
-const setFlags = (on) => FLAGS.forEach((k) => (on ? (process.env[k] = 'true') : delete process.env[k]));
+const setFlags = (on) => {
+  FLAGS.forEach((k) => (on ? (process.env[k] = 'true') : delete process.env[k]));
+  // LIVE-CERT-KEY-GUARD: LIVE_TESTS is on only with a valid signing key (test-only value)
+  if (on) process.env.LIVE_CERTIFICATE_SIGNING_KEY_V1 = 'test-only-live-cert-signing-key-0000000000';
+  else delete process.env.LIVE_CERTIFICATE_SIGNING_KEY_V1;
+};
 
 // Quarantined (feature-gated) actions keep the DRIFT-1c order: gate first, canonical guard right after.
 async function part2q(entries) {

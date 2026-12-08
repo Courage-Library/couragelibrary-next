@@ -133,6 +133,9 @@ jobs:
           q ADMIN-SHELL-1 node scripts/test_admin_shell1.cjs || fail=1
           q OPS-LEAN-1-CI node scripts/test_ops_lean1_ci.cjs || fail=1
           q BACKUP-INCREMENTAL node scripts/test_backup_incremental.cjs || fail=1
+          q ZEPTOMAIL-ENDPOINT node scripts/test_zeptomail_endpoint.cjs || fail=1
+          q LIVE-CERT-KEY-GUARD node scripts/test_live_cert_key_guard.cjs || fail=1
+          q CA-INGEST-KEY-STATUS node scripts/test_ca_ingest_key_status.cjs || fail=1
           q OPS-LEAN-1-ADMIN-READS node scripts/test_ops_lean1_admin_reads.cjs || fail=1
           q EXAM-UX-1 node scripts/test_exam_ux1.cjs || fail=1
           q RESULT-SEC-1 node scripts/test_result_sec1.cjs || fail=1

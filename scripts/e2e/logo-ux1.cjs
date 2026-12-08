@@ -24,6 +24,10 @@
  *   L-9  axe 0 serious / critical on the page and with the drawer open; layout shift on load < 0.1
  * LOGO-UX1-FLAKE (owner, 2026-12-04): a throw is reported as `FAIL  <phase> (threw) — <message>` (the phase = the check
  *   being worked on), never the unnamed "suite"; the waits in L-1b (Add body save) and L-10 (Advanced) are explicit.
+ * LOGO-UX1-E2E-FLAKE (2026-12-08): every throw prints the error's code and a masked message (hosts, e-mail addresses
+ *   and UUIDs replaced; ≤ 200 chars). Each CLEANUP part (fixture-body removal, QA-exam override, SSC read, browser close)
+ *   is caught on its own and reported as `FAIL  CLEANUP <part> (threw) — code … · …` (it still fails the run), so one
+ *   failing part neither hides the reason nor skips the rest of the cleanup. No check was relaxed and no retry added.
  * --dry-run (the first run, non-writing): L-2, L-3 and the preview of L-1 only — no action is ever sent.
  * Screenshots (no personal data) go to E2E_SCREENS_DIR when set, never into the repo.
  * Usage: node scripts/e2e/logo-ux1.cjs [--dry-run]
@@ -47,6 +51,22 @@ let failed = 0;
 /** LOGO-UX1-FLAKE: the check being worked on — named in the fail line when something throws */
 let phase = 'setup';
 const step = (n, ok, info = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${info ? ' — ' + info : ''}`); };
+/** LOGO-UX1-E2E-FLAKE: no data in the output — hosts, e-mail addresses and UUIDs are masked */
+const maskText = (t) => String(t)
+  .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[email]')
+  .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[uuid]')
+  .replace(/\b(?:https?|wss?|postgres(?:ql)?):\/\/[^\s/'"`]+/gi, (m) => `${m.split(':')[0]}://[host]`)
+  .replace(/\b[a-z0-9.-]+\.supabase\.(?:co|com|in)\b/gi, '[host]');
+/** the thrown value's code + masked message (≤ 200 chars) */
+const errInfo = (e) => {
+  const code = (e && (e.code || e.status || e.name)) || 'no-code';
+  const msg = e && e.message ? e.message : e;
+  return `code ${maskText(code).slice(0, 60)} · ${maskText(msg).slice(0, 200)}`;
+};
+/** a CLEANUP part that throws is reported (and fails the run) without skipping the parts after it */
+const cleanupPart = async (part, fn) => {
+  try { await fn(); } catch (e) { failed++; console.log(`FAIL  CLEANUP ${part} (threw) — ${errInfo(e)}`); }
+};
 
 const png = (w, h, noise = false) => {
   if (!noise) return sharp({ create: { width: w, height: h, channels: 4, background: { r: 29, g: 78, b: 216, alpha: 1 } } }).png().toBuffer();
@@ -78,7 +98,11 @@ async function main() {
     payload095: await pngOfSize(0.95 * 1024 * 1024),
   };
   console.log(`  fixtures: original ${(files.original15.length / 1048576).toFixed(2)} MB, payloads ${(files.payload15.length / 1048576).toFixed(2)} / ${(files.payload095.length / 1048576).toFixed(2)} MB`);
-  const ssc = async () => (await admin.from('conducting_orgs').select('logo_path, logo_alt, logo_updated_at').eq('slug', 'ssc').maybeSingle()).data;
+  const ssc = async () => {
+    const r = await admin.from('conducting_orgs').select('logo_path, logo_alt, logo_updated_at').eq('slug', 'ssc').maybeSingle();
+    if (r.error) console.log(`  WARN  SSC logo row read: ${errInfo(r.error)}`);
+    return r.data;
+  };
   const sscBefore = await ssc();
   let orgId = null;
   try {
@@ -305,41 +329,48 @@ async function main() {
   } finally {
     phase = 'CLEANUP';
     // the fixture body + its stored files go, whatever happened; never another body
-    const { data: rows } = await admin.from('conducting_orgs').select('id, slug').like('slug', `qa-logo-fixture-${RUN}%`);
-    for (const r of rows || []) {
-      for (let i = 1; i <= 3; i++) {
-        try {
-          const { data: objs } = await admin.storage.from('org-logos').list(`orgs/${r.id}`);
-          if (objs && objs.length) await admin.storage.from('org-logos').remove(objs.map((o) => `orgs/${r.id}/${o.name}`));
-          const d = await admin.from('conducting_orgs').delete().eq('id', r.id);
-          if (d.error) throw new Error(d.error.code || d.error.message);
-          const still = (await admin.from('conducting_orgs').select('id').eq('id', r.id)).data || [];
-          if (!still.length) break;
-          throw new Error('row still present');
-        } catch (e) {
-          console.log(`  WARN  cleanup attempt ${i}: ${String(e.message).slice(0, 120)}`);
-          await new Promise((ok) => setTimeout(ok, 2000));
+    await cleanupPart('fixture body', async () => {
+      const { data: rows, error: rowsErr } = await admin.from('conducting_orgs').select('id, slug').like('slug', `qa-logo-fixture-${RUN}%`);
+      if (rowsErr) console.log(`  WARN  fixture body lookup: ${errInfo(rowsErr)}`);
+      for (const r of rows || []) {
+        for (let i = 1; i <= 3; i++) {
+          try {
+            const { data: objs } = await admin.storage.from('org-logos').list(`orgs/${r.id}`);
+            if (objs && objs.length) await admin.storage.from('org-logos').remove(objs.map((o) => `orgs/${r.id}/${o.name}`));
+            const d = await admin.from('conducting_orgs').delete().eq('id', r.id);
+            if (d.error) throw new Error(d.error.code || d.error.message);
+            const still = (await admin.from('conducting_orgs').select('id').eq('id', r.id)).data || [];
+            if (!still.length) break;
+            throw new Error('row still present');
+          } catch (e) {
+            console.log(`  WARN  cleanup attempt ${i}: ${errInfo(e)}`);
+            await new Promise((ok) => setTimeout(ok, 2000));
+          }
         }
       }
-    }
-    const left = (await admin.from('conducting_orgs').select('id').like('slug', `qa-logo-fixture-${RUN}%`)).data || [];
-    step(`CLEANUP fixture body removed (${(rows || []).length} found)`, left.length === 0);
+      const left = (await admin.from('conducting_orgs').select('id').like('slug', `qa-logo-fixture-${RUN}%`)).data || [];
+      step(`CLEANUP fixture body removed (${(rows || []).length} found)`, left.length === 0);
+    });
     // the QA exam's override (L-10) never outlives the run
-    const { data: qa } = await admin.from('exams').select('id, logo_override_path').eq('slug', 'qa-syllabus-test').maybeSingle();
-    if (qa && qa.logo_override_path) {
-      await admin.from('exams').update({ logo_override_sha256: null, logo_override_alt: null }).eq('id', qa.id);
-      console.log('  WARN  cleared the QA exam override left by a failed L-10');
-    }
-    if (qa) {
-      const { data: objs } = await admin.storage.from('org-logos').list(`exams/${qa.id}`);
-      if (objs && objs.length) await admin.storage.from('org-logos').remove(objs.map((o) => `exams/${qa.id}/${o.name}`));
-    }
-    const sscAfter = await ssc();
-    step("CLEANUP the owner's SSC logo row untouched", JSON.stringify(sscAfter) === JSON.stringify(sscBefore));
-    await browser.close();
+    await cleanupPart('QA exam override', async () => {
+      const { data: qa } = await admin.from('exams').select('id, logo_override_path').eq('slug', 'qa-syllabus-test').maybeSingle();
+      if (qa && qa.logo_override_path) {
+        await admin.from('exams').update({ logo_override_sha256: null, logo_override_alt: null }).eq('id', qa.id);
+        console.log('  WARN  cleared the QA exam override left by a failed L-10');
+      }
+      if (qa) {
+        const { data: objs } = await admin.storage.from('org-logos').list(`exams/${qa.id}`);
+        if (objs && objs.length) await admin.storage.from('org-logos').remove(objs.map((o) => `exams/${qa.id}/${o.name}`));
+      }
+    });
+    await cleanupPart('SSC logo row', async () => {
+      const sscAfter = await ssc();
+      step("CLEANUP the owner's SSC logo row untouched", JSON.stringify(sscAfter) === JSON.stringify(sscBefore));
+    });
+    await cleanupPart('browser close', () => browser.close());
   }
 }
 
 main()
-  .catch((e) => { failed++; console.log(`FAIL  ${phase} (threw) — ${String(e && e.message ? e.message : e).replace(/[a-z0-9.-]+\.supabase\.(co|com)/gi, '[host]').slice(0, 300)}`); })
+  .catch((e) => { failed++; console.log(`FAIL  ${phase} (threw) — ${errInfo(e)}`); })
   .finally(() => { console.log(`\nLOGO-UX-1 E2E${DRY ? ' (dry run)' : ''}: ${failed ? `${failed} FAILED` : 'all passed'}`); process.exit(failed ? 1 : 0); });

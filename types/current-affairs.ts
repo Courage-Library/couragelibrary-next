@@ -515,7 +515,8 @@ export interface ProductionSyncMetrics {
 export interface ProductionSyncHealthStatus {
   status: 'HEALTHY' | 'DEGRADED' | 'UNHEALTHY';
   database: 'CONNECTED' | 'UNREACHABLE' | 'DEGRADED';
-  ingestionGateway: 'AVAILABLE' | 'UNAVAILABLE';
+  /** KEY_MISSING: neither CURRENT_AFFAIRS_INGESTION_KEY nor INGESTION_SERVICE_SECRET is set — machine imports get 401 (warning). */
+  ingestionGateway: 'AVAILABLE' | 'UNAVAILABLE' | 'KEY_MISSING';
   validationEngine: 'OPERATIONAL' | 'FAILED';
   targetEnvironment: string;
   timestamp: string;

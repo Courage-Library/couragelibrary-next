@@ -507,6 +507,7 @@ async function offline() {
   // feature-gated pages (notFound when a flag is off) are exercised with every flag on
   const { FEATURE_ENV } = require(path.join(ROOT, 'config/features.ts'));
   for (const k of Object.values(FEATURE_ENV)) process.env[k] = 'true';
+  process.env.LIVE_CERTIFICATE_SIGNING_KEY_V1 = 'test-only-live-cert-signing-key-0000000000'; // LIVE-CERT-KEY-GUARD: LIVE_TESTS needs a valid key (test-only value)
   const SU = require(path.join(ROOT, 'components/auth/session-unavailable.tsx'));
   const PAGES = [
     ['app/(site)/dashboard/page.tsx', {}],

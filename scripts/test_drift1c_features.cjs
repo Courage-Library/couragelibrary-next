@@ -86,11 +86,14 @@ const params = (obj) => ({ params: Promise.resolve(obj), searchParams: Promise.r
     assert(Object.values(f).every((v) => v === false), JSON.stringify(f));
   });
   await test('FLAG-2 only exactly "true" enables; any other explicit value disables', async () => {
+    // LIVE-CERT-KEY-GUARD: LIVE_TESTS also needs a valid signing key (test-only value; scripts/test_live_cert_key_guard.cjs)
+    process.env.LIVE_CERTIFICATE_SIGNING_KEY_V1 = 'test-only-live-cert-signing-key-0000000000';
     for (const [v, want] of [['true', true], ['TRUE', false], ['1', false], ['yes', false], ['false', false], [' true', false]]) {
       process.env.FEATURE_LIVE_TESTS = v;
       assert(F.isFeatureEnabled('LIVE_TESTS') === want, `FEATURE_LIVE_TESTS=${JSON.stringify(v)}`);
     }
     delete process.env.FEATURE_LIVE_TESTS;
+    delete process.env.LIVE_CERTIFICATE_SIGNING_KEY_V1;
   });
   await test('FLAG-3 server-only: no NEXT_PUBLIC_ flag and no client module imports config/features', async () => {
     assert(!/NEXT_PUBLIC_/.test(read('config/features.ts').replace(/\/\*[\s\S]*?\*\//, '')), 'NEXT_PUBLIC_ in flags');
