@@ -462,6 +462,9 @@ gate passed 7/7 run locally against production right after, and in the next disp
 back migration 156 (DROP TABLE) inside its transaction; a lock or statement timeout while the db shard runs in parallel
 is the likely cause (not proven). To do: print the error class and first stack line on the "ran" failure (CI-FLAKE-1
 token) so the next occurrence names its cause; then decide whether FB-7 needs a lock_timeout retry.
+**2nd occurrence 2026-12-08:** dispatch 48016457934 (621c7ad, ADMIN-SHELL release, security shard). Same signature:
+passed 6 lines, then 1 fail line, exit 1, after 39 s. Every other gate in all shards was green. The release touched nav
+markup only, not the feedback path.
 
 ## PRACTICE-LESSON-EXAM-SCOPE: lesson practice uses the student's target exam (do not build yet)
 
