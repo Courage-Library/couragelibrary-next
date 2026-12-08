@@ -22,6 +22,10 @@
  *   "DIAG <CHECK-ID> key=value [key=value …]" (≤ 8 pairs; keys [a-z]+, values [A-Za-z0-9/_.-]{1,40} — no ":" so no
  *   URL / host:port, no spaces, no quotes). On a failure only, at most 8 such lines are echoed as "<ID> diag: …"; every
  *   line is run through the log scan first and dropped on any finding. A passing gate never echoes anything.
+ * - OPS-LEAN-1 (owner, 2026-12-08): on a FAILING gate, each FAIL line that carries a PostgreSQL error code adds
+ *   " · sqlstate [<check ID>=<CODE>]" — the 5-character SQLSTATE ONLY (class 00–5Z / F0 / HV / P0 / XX + 3 [0-9A-Z]),
+ *   taken from the FAIL line's detail when it is the whole detail, a quoted value, or "sqlstate=<CODE>"; never message
+ *   text or data; at most 4 pairs; each pair log-scanned (any finding drops it). A passing gate prints none.
  * - exit code = the gate's (1 if the scan fails, 124 on timeout)
  */
 const fs = require('fs');
@@ -41,6 +45,35 @@ function summarize(text) {
   }))];
   const totals = [...text.matchAll(/(\d+)\/(\d+) passed/g)].pop();
   return { passLines, failLines: failLines.length, warns, ids, totals: totals ? `${totals[1]}/${totals[2]}` : null };
+}
+
+// OPS-LEAN-1: a PostgreSQL SQLSTATE (5 chars; the class = 2 digits 00-59, or F0 / HV / P0 / XX)
+const SQLSTATE_RX = /^(?:[0-5][0-9A-Z]|F0|HV|P0|XX)[0-9A-Z]{3}$/;
+/**
+ * OPS-LEAN-1 (pure): "<check ID>=<SQLSTATE>" pairs of a FAILED gate's FAIL lines. Only the code comes out: the detail
+ * (after " — ") must BE the code, or hold it as a quoted value ("55P03" / '55P03') or as sqlstate=<CODE>. Unnamed
+ * checks get "unnamed". At most 4 pairs, deduplicated, each log-scanned.
+ */
+function sqlstatePairs(text, exit, secrets = []) {
+  if (exit === 0) return [];
+  const out = [];
+  for (const l of String(text || '').split(/\r?\n/)) {
+    if (!/^\s*FAIL\s/.test(l)) continue;
+    const rest = l.replace(/^\s*FAIL\s+/, '');
+    const tok = rest.split(/\s+/)[0] || '';
+    const id = /^[A-Z][A-Za-z0-9]*(-[A-Za-z0-9]+)*$/.test(tok) ? tok : 'unnamed';
+    const dash = rest.indexOf(' — ');
+    if (dash < 0) continue;
+    const detail = rest.slice(dash + 3).trim();
+    const cands = [detail, ...[...detail.matchAll(/(["'])([0-9A-Z]{5})\1/g)].map((m) => m[2]), ...[...detail.matchAll(/\bsqlstate=([0-9A-Z]{5})\b/g)].map((m) => m[1])];
+    for (const c of cands) {
+      if (!SQLSTATE_RX.test(c)) continue;
+      const pair = `${id}=${c}`;
+      if (!out.includes(pair) && scanLine(pair, secrets).length === 0) out.push(pair);
+    }
+    if (out.length >= 4) break;
+  }
+  return out.slice(0, 4);
 }
 
 const SAFE_TOKEN = /^(MISSING_ENV:[A-Z][A-Z0-9_]{1,40}(,[A-Z][A-Z0-9_]{1,40}){0,2}|TLS_CA_MISSING|REF_LOCK|TARGET_REF_MISMATCH|CRASH:[A-Z][A-Za-z]{0,40}(\/[A-Z][A-Z0-9_]{1,40})?(@[A-Za-z0-9_./()[\]-]{1,120})?|CRASH:UNKNOWN|CRASH:REDACTED)$/;
@@ -214,7 +247,25 @@ function selfTest() {
     const got = diagLines(text, exit, ['FAKE_SECRET_VALUE_0123456789']);
     if (JSON.stringify(got) !== JSON.stringify(want)) { ok = false; console.log(`run-quiet self-test FAIL (diag): want ${JSON.stringify(want)} got ${JSON.stringify(got)}`); }
   }
-  console.log(`run-quiet self-test: ${ok ? 'OK' : 'FAIL'} — ${cases.length + msgCases.length + routeCases.length + diagCases.length + 1} cases`);
+  // OPS-LEAN-1: only the 5-char SQLSTATE of a FAILED gate's FAIL lines comes out — never message text or data
+  const sqlCases = [
+    ['  FAIL FEEDBACK-1-LIVE ran — 55P03', 1, ['FEEDBACK-1-LIVE=55P03']],
+    ['FAIL FB-7 rollback 156 — {"refused":"55P03","gone":false}', 1, ['FB-7=55P03']],
+    ["FAIL FB-3 x — code 'P0001' then sqlstate=42501", 1, ['FB-3=P0001', 'FB-3=42501']],
+    ['FAIL FEEDBACK-1-LIVE ran — 55P03', 0, []], // a passing gate prints none
+    ['PASS FB-1 x — 55P03', 1, []], // PASS lines are never read
+    ['FAIL FB-7 x — lock timeout on relation users 55P03 after 3000 ms', 1, []], // free text: an unquoted code inside a message is not taken
+    ['FAIL FB-7 x — {"n":12345,"refused":"ABCDE"}', 1, []], // unquoted number; a quoted non-SQLSTATE (class AB)
+    ['FAIL FB-7 x — {"v":"12345"}', 1, ['FB-7=12345']], // a quoted 5-digit value of a valid class is taken (code-shaped only)
+    ['FAIL FB-7 x — relation "users" does not exist', 1, []], // message text never comes out
+    ['FAIL lowercase x — 55P03', 1, ['unnamed=55P03']],
+    [['A', 'B', 'C', 'D', 'E'].map((x, i) => `FAIL ${x} — "0000${i}"`).join('\n'), 1, ['A=00000', 'B=00001', 'C=00002', 'D=00003']], // at most 4
+  ];
+  for (const [text, exit, want] of sqlCases) {
+    const got = sqlstatePairs(text, exit, ['FAKE_SECRET_VALUE_0123456789']);
+    if (JSON.stringify(got) !== JSON.stringify(want)) { ok = false; console.log(`run-quiet self-test FAIL (sqlstate): want ${JSON.stringify(want)} got ${JSON.stringify(got)}`); }
+  }
+  console.log(`run-quiet self-test: ${ok ? 'OK' : 'FAIL'} — ${cases.length + msgCases.length + routeCases.length + diagCases.length + sqlCases.length + 1} cases`);
   return ok;
 }
 
@@ -275,7 +326,8 @@ function main() {
     const exit = timedOut ? 124 : code === null ? 1 : code;
     const status = exit === 0 ? 'PASS' : 'FAIL';
     const diag = timedOut ? null : crashToken(text, exit, s, secretValues(process.env));
-    console.log(`${ID} ${status} exit ${exit}${timedOut ? ' (timeout)' : ''} — passed ${s.totals || `${s.passLines} line(s)`} · fail-lines ${s.failLines} · warns ${s.warns}${s.ids.length ? ` · failing [${s.ids.join(', ')}]` : ''}${diag ? ` · diag ${diag}` : ''}`);
+    const sqlstates = sqlstatePairs(text, exit, secretValues(process.env));
+    console.log(`${ID} ${status} exit ${exit}${timedOut ? ' (timeout)' : ''} — passed ${s.totals || `${s.passLines} line(s)`} · fail-lines ${s.failLines} · warns ${s.warns}${s.ids.length ? ` · failing [${s.ids.join(', ')}]` : ''}${sqlstates.length ? ` · sqlstate [${sqlstates.join(', ')}]` : ''}${diag ? ` · diag ${diag}` : ''}`);
     for (const l of diagLines(text, exit, secretValues(process.env))) console.log(`${ID} diag: ${l.slice(5)}`);
     if (CRASH_MESSAGE && diag) {
       const msg = crashMessage(text, exit, s, secretValues(process.env));
@@ -300,4 +352,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { summarize, crashToken, crashMessage, crashRoute, sanitizeLog, selfTest, SAFE_TOKEN, DIAG_RX, diagLines };
+module.exports = { summarize, sqlstatePairs, SQLSTATE_RX, crashToken, crashMessage, crashRoute, sanitizeLog, selfTest, SAFE_TOKEN, DIAG_RX, diagLines };

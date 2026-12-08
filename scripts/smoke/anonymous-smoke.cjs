@@ -10,7 +10,7 @@
  *   assertion (0 chunks / 0 tokens scanned = FAIL); --self-test proves offline that a planted ref is caught.
  *   PAY-1 B2b part 2: public question / mock pages render for anon through server-side reads; the CA article payload
  *   carries no question text; their canonicals stay self-canonical; anon cannot call fn_reserved_question_ids.
- * Usage: node scripts/smoke/anonymous-smoke.cjs <baseUrl> [--expect-redirects] [--expect-sha <sha>] [--version-override <version-id>] [--image-health-advisory] | --self-test
+ * Usage: node scripts/smoke/anonymous-smoke.cjs <baseUrl> [--expect-redirects] [--expect-sha <sha>] [--version-override <version-id>] [--image-health-advisory] [--expect-google] | --self-test
  */
 const path = require('path');
 const crypto = require('crypto');
@@ -26,6 +26,10 @@ const BASE = (process.argv[2] || 'http://localhost:3100').replace(/\/$/, '');
 const EXPECT_REDIRECTS = process.argv.includes('--expect-redirects');
 // CF-IMAGES-HEALTH: --image-health-advisory = leave /api/health/image to scripts/smoke/image-health.cjs (non-blocking)
 const IMAGE_HEALTH_ADVISORY = process.argv.includes('--image-health-advisory');
+// OPS-LEAN-1 C2 (owner, 2026-12-08): --expect-google = /auth/login's page data must carry a NON-null Google config
+// (presence only — the client id / nonce hash are never read out). The production deploy smokes pass it.
+const EXPECT_GOOGLE = process.argv.includes('--expect-google');
+const { googleConfigPresent } = require('./_google-config.cjs');
 // DEPLOY-GATE-1: --bypass = smoke a PROTECTED Vercel deployment URL before it is promoted, with Vercel's automation
 // bypass header (value from the VERCEL_AUTOMATION_BYPASS_SECRET env / GitHub secret). FAILS CLOSED: a missing or empty
 // secret ends the smoke at once (no skip, no unprotected fallback). The header and its value are never printed; the
@@ -314,6 +318,12 @@ const get = async (p) => { for (let i = 1; i <= 3; i++) { try { return assertVer
     for (let i = 1; i <= 3 && !rq; i++) rq = await fetch(`${sbUrl}/rest/v1/rpc/fn_reserved_question_ids`, { method: 'POST', headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}`, 'Content-Type': 'application/json' }, body: '{}' }).catch(() => null);
     const qb = rq ? await rq.json().catch(() => ({})) : {};
     check('PAY-1 anon POST /rest/v1/rpc/fn_reserved_question_ids → permission denied (42501)', rq && (rq.status === 401 || rq.status === 403) && qb.code === '42501', rq ? `${rq.status} ${qb.code || ''}` : 'no response');
+  }
+  // OPS-LEAN-1 C2: the Google button's config reaches the sign-in page (counts only in the log, never the value)
+  if (EXPECT_GOOGLE) {
+    const r = await get('/auth/login');
+    const g = r.status === 200 ? googleConfigPresent(await r.text()) : { present: false, objects: 0, nulls: 0 };
+    check('GOOGLE-CONFIG /auth/login page data carries a non-null Google sign-in config (presence only)', r.status === 200 && g.present, `${r.status} · config objects ${g.objects} · null ${g.nulls}`);
   }
   // RELEASE-1: the staged version must still answer at the END (sha), and every request on the way must have reached it
   if (VERSION_OVERRIDE) {

@@ -1,5 +1,15 @@
 # AUTH-READINESS-1: sign-up and sign-in readiness for the couragelibrary.in cutover
 
+> **STALE — Google sections (OPS-LEAN-1, 2026-12-08).** This report was written on Vercel. On Cloudflare (since
+> RELEASE-1) the live `/auth/login` and `/auth/signup` render **no** Google button: the page data carries
+> `google: null` because the `cf-deploy` secret `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is set but does not have the web
+> client id shape that `lib/auth/google-flag.ts` requires (checked anonymously; the value was never read). Rows 4a,
+> section 5 "Google yes" and the B5 assumption that the button already works do not hold. Fix: the owner re-enters the
+> secret (exactly the web client id, ending `.apps.googleusercontent.com`) and redeploys. Guards since OPS-LEAN-1: the
+> deploy fails on a malformed id while `AUTH_GOOGLE_ENABLED=true` (`scripts/ci/google-client-id-check.cjs`, PASS / FAIL
+> only), and both deploy smokes require a non-null Google config on `/auth/login` (`--expect-google`). B5 (JavaScript
+> origin + consent screen "In production") still applies.
+
 **Status: OPEN.** Seven blocking items: the owner's dashboard checks and decisions in sections 2 and 3, and the
 owner's DNS changes. No code change is needed for any of them.
 
@@ -158,7 +168,7 @@ account migration) and `docs/ops/EMAIL_DNS_FIX_1_PROPOSAL.md`.
 - **Production pages (anonymous, `c77acb6`):**
   - `/auth/signup`: sign-up form yes, 18+ checkbox no, Turnstile yes, Google no (the Google button is on the login
     page only, by design);
-  - `/auth/login`: Turnstile yes, Google yes;
+  - `/auth/login`: Turnstile yes, Google yes; **(stale on Cloudflare — see the note at the top)**
   - `/auth/forgot-password`: Turnstile yes;
   - `/privacy` 200, `/terms` 200.
 - **Domains:** `couragelibrary.in` → 307 → www; `www.couragelibrary.in/` 200 (legacy site); `www…/auth/login` 404.

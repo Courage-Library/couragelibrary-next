@@ -102,16 +102,8 @@
       "measured": 112,
       "cap": 450
     },
-    "SMOKE-ADMIN-PAGES-1": {
+    "SMOKE-ADMIN-PAGES": {
       "measured": 93,
-      "cap": 240
-    },
-    "SMOKE-ADMIN-PAGES-2": {
-      "measured": 88,
-      "cap": 240
-    },
-    "SMOKE-ADMIN-PAGES-3": {
-      "measured": 92,
       "cap": 240
     },
     "SMOKE-STAFF-CONTENT": {

@@ -74,6 +74,19 @@ skipped it because its name contains "LIVE".
 - **When a live dispatch is needed (SPEED-RULES-1, owner rule 2026-11-14):**
   - The release touches the database or migrations, auth, payments, security or RLS → run **one** `workflow_dispatch`
     with `live: true` on `main`, after the push run. Retry it once only for a network drop.
+  - **OPS-LEAN-1 (owner, 2026-12-08 — Supabase egress): one live dispatch per release.** When it is red, rerun ONLY its
+    failed jobs: `gh run rerun <run-id> --failed --repo Courage-Library/couragelibrary-next` — never a new full dispatch
+    (a full live run re-reads the whole QA data set on 5 runners). The time-cap and SPEED-RULES-1 flake rules still
+    decide what a red job means.
+  - **OPS-LEAN-1: the nightly skips an unchanged main.** `scripts/ci/nightly-skip.cjs` (in the `live-queue` job) skips
+    the nightly live jobs when main's SHA equals the most recent nightly that RAN its live jobs and was fully green
+    (live-journeys, live-serial, every live-gates shard). It logs `NIGHTLY-SKIP … (run <id>, <sha>)`. A skipped nightly
+    is never a reference itself, a dispatch never skips, and any doubt (API error, no reference) runs the suite. The
+    nightly alert treats a skipped run as neither green nor red.
+  - **OPS-LEAN-1: FEEDBACK-1-LIVE runs alone** in the `live-serial` job, after live-gates and live-journeys (its FB-7
+    DROP needs an exclusive lock on `auth.users`, which the parallel shards' QA-user writers hold). Never put it back
+    into a parallel shard (gate OPS-LEAN-1-CI).
+  - **OPS-LEAN-1: backups only before a DB write** (never before a smoke or a diagnosis).
   - A UI-, text- or CSS-only release → no dispatch. The offline list, a green push run and a green `cloudflare-deploy`
     run (staged 0 % smoke + post-promotion smoke) are enough.
   - If in doubt (a change reaches a server action, an API route, a database read or a guard), treat it as touching

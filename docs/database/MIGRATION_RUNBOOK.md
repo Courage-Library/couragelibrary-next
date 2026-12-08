@@ -46,6 +46,14 @@ backup  →  pre-check (dry-run)  →  apply via runner  →  verify  →  ledge
 node scripts/db/backup.cjs pre-<change-name> --resilient
 ```
 
+**OPS-LEAN-1 (owner, 2026-12-08 — Supabase egress): a backup is taken only before a DB write**, never before a smoke,
+a diagnosis or a read-only session. **Backups are incremental** (`scripts/db/backup-chain.cjs`, gate BACKUP-INCREMENTAL):
+a table whose server-side rows + md5, previous manifest entry and stored file all match the previous verified backup is
+copied from it instead of downloaded. Any mismatch (a tampered hash, an altered file, a broken seal) downloads that table in
+full. Every 7th backup is full, and `--full` forces one. Every file, copied or downloaded, is still verified against the
+live server ("verified 100%" is unchanged). Each backup folder is self-contained. `node scripts/db/backup-chain.cjs --verify
+<dir>` rebuilds every table from the chain offline and checks the hashes.
+
 Backup before a migration is **mandatory** (architect ruling, 2026-10-17). It is made **resilient** rather than retried as one big dump. One dropped connection kills a monolithic `pg_dump`, and it leaves an orphaned session "idle in transaction" holding every table lock (QB-KEY-1: 4 failed dumps, 2 orphans terminated).
 
 **How it works** (`scripts/db/backup-resilient.cjs`):

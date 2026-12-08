@@ -275,7 +275,7 @@ test('C-15 every job has timeout-minutes (CI-FIX-1: offline 15 · server-checks 
   return names.map((n) => `${n} ${got[n]}`).join(' · ');
 });
 
-test('C-17 CI-LIVE-SPLIT-1: the nightly live gates run in 2 parallel jobs and NOTHING is skipped', () => {
+test('C-17 CI-LIVE-SPLIT-1: the nightly live gates run in 2 parallel jobs (+ OPS-LEAN-1 live-serial after them) and NOTHING is skipped', () => {
   const w = fs.readFileSync(path.join(ROOT, '.github/workflows/ci-gates.yml'), 'utf8').replace(/\r\n/g, '\n');
   const job = (n) => {
     const i = w.indexOf(`\n  ${n}:\n`);
@@ -287,12 +287,16 @@ test('C-17 CI-LIVE-SPLIT-1: the nightly live gates run in 2 parallel jobs and NO
   assert(!/\n {2}live:\n/.test(w), 'the single live job still exists');
   const A = job('live-journeys');
   const B = job('live-gates');
+  // OPS-LEAN-1 (owner 2026-12-08): FEEDBACK-1-LIVE runs alone in live-serial, after both parallel jobs
+  const S = job('live-serial');
   // CI-LIVE-GATES-1: a gate line may carry run-quiet's --keep-log <dir> between its ID and "--"
   const ids = (b) => [...b.matchAll(/"\$Q ([A-Z0-9-]+)(?: --keep-log \S+)? -- /g)].map((m) => m[1]);
   // the canonical nightly list (38 gates as before the split, + CA1-TAXONOMY-LIVE, CA2-INTAKE-LIVE, CA3-LESSONS-LIVE, CA4-LESSONS-LIVE, LESSON-PROMPT-2-LIVE, CA5-COURSES-LIVE, LESSON-PERF, CA6-SEO-LIVE, CA7-LIVE, LAUNCH-MODE-1-LIVE, SYLIMPORT1-SCOPE-CONTROLS) — each in exactly one job; the QA-session probe in both
-  const CANON = ['QA-SESSION-PROBE', 'SECDEF-RATCHET', 'RLS', 'QF1-DB', 'QBKEY1', 'SECDEF-S2-1', 'TYPES1-CLOSE', 'GAP2-4A', 'READERS', 'SYLIMPORT1', 'SYLIMPORT1-SCOPE-CONTROLS', 'CLEANUP-1', 'JOURNEY', 'LINEAGE', 'DRILL1', 'STUDENT-DRILL', 'CLEANUP-2', 'FIXTURE', 'SMOKE-STUDENT-MISTAKE-1', 'SMOKE-STUDENT-MISTAKE-2', 'SMOKE-STUDENT-MISTAKE-3', 'VAULT-HEALTH', 'F9-PRICING', 'ADMIN-D1-D2', 'CA1-TAXONOMY-LIVE', 'CA2-INTAKE-LIVE', 'CA3-LESSONS-LIVE', 'CA4-LESSONS-LIVE', 'LESSON-PROMPT-2-LIVE', 'CA5-COURSES-LIVE', 'LESSON-PERF', 'CA6-SEO-LIVE', 'CA7-LIVE', 'LAUNCH-MODE-1-LIVE', 'CATEGORY-ROUTE-LIVE', 'SMOKE-ADMIN-PAGES-1', 'SMOKE-ADMIN-PAGES-2', 'SMOKE-ADMIN-PAGES-3', 'SMOKE-STUDENT-PAGES', 'SMOKE-STAFF-CONTENT', 'SMOKE-ADMIN-HOME', 'FLAGS-LIVE', 'UX2A-LIVE', 'LANDING1-PAGES', 'UX2B-LIVE', 'AUTH1-2B1-LIVE', 'CA-ROUTES', 'SEC1B-LIVE', 'SEC1C-LIVE', 'SEC1D-LIVE', 'ANON-SMOKE-LOCAL', 'INTAKE-ASSIST-1-LIVE', 'PUBLISH-IMPACT-LIVE', 'PUBLISH-CONFIRM-LIVE', 'EXAM-LOGO-1-LIVE', 'LOGO-UX1-E2E', 'EXAM-NOTE-PROMPT-1-LIVE', 'EXAM-CATEGORIES-LIVE', 'SITE-MEDIA-LIVE', 'SITE-GALLERY-LIVE', 'SITE-MEDIA-NO-EMAIL-LIVE', 'USERNAME-1-LIVE', 'COURSE-UX-1-LIVE', 'SYLLABUS-MAP-B1-LIVE', 'SYLLABUS-MAP-B2-LIVE', 'SYLLABUS-MAP-B3-READER-LIVE', 'SINGLE-SOURCE-LIVE', 'EXAM-INTAKE-E1-LIVE', 'EXAM-INTAKE-E2-LIVE', 'TEST-CONTENT-155-LIVE', 'ADMIN-QA-EXCLUDE-LIVE', 'PATTERN-INTAKE-P1-LIVE', 'MOCK-SAFETY-LIVE', 'PAY1-B1-LIVE', 'PAY1-B2A-LIVE', 'PAY1-B2B-LIVE', 'PAY1-PUBLIC-READS-LIVE', 'PAY1-REVOKE-LIVE', 'PAY1-B3-LIVE', 'LESSON-PERF-B3-LIVE', 'PAY1-B4-LIVE', 'PAY1-B5-LIVE', 'PAY1-B6-LIVE', 'FEEDBACK-1-LIVE'];
+  const CANON = ['QA-SESSION-PROBE', 'SECDEF-RATCHET', 'RLS', 'QF1-DB', 'QBKEY1', 'SECDEF-S2-1', 'TYPES1-CLOSE', 'GAP2-4A', 'READERS', 'SYLIMPORT1', 'SYLIMPORT1-SCOPE-CONTROLS', 'CLEANUP-1', 'JOURNEY', 'LINEAGE', 'DRILL1', 'STUDENT-DRILL', 'CLEANUP-2', 'FIXTURE', 'SMOKE-STUDENT-MISTAKE-1', 'SMOKE-STUDENT-MISTAKE-2', 'SMOKE-STUDENT-MISTAKE-3', 'VAULT-HEALTH', 'F9-PRICING', 'ADMIN-D1-D2', 'CA1-TAXONOMY-LIVE', 'CA2-INTAKE-LIVE', 'CA3-LESSONS-LIVE', 'CA4-LESSONS-LIVE', 'LESSON-PROMPT-2-LIVE', 'CA5-COURSES-LIVE', 'LESSON-PERF', 'CA6-SEO-LIVE', 'CA7-LIVE', 'LAUNCH-MODE-1-LIVE', 'CATEGORY-ROUTE-LIVE', 'SMOKE-ADMIN-PAGES', 'SMOKE-STUDENT-PAGES', 'SMOKE-STAFF-CONTENT', 'SMOKE-ADMIN-HOME', 'FLAGS-LIVE', 'UX2A-LIVE', 'LANDING1-PAGES', 'UX2B-LIVE', 'AUTH1-2B1-LIVE', 'CA-ROUTES', 'SEC1B-LIVE', 'SEC1C-LIVE', 'SEC1D-LIVE', 'ANON-SMOKE-LOCAL', 'INTAKE-ASSIST-1-LIVE', 'PUBLISH-IMPACT-LIVE', 'PUBLISH-CONFIRM-LIVE', 'EXAM-LOGO-1-LIVE', 'LOGO-UX1-E2E', 'EXAM-NOTE-PROMPT-1-LIVE', 'EXAM-CATEGORIES-LIVE', 'SITE-MEDIA-LIVE', 'SITE-GALLERY-LIVE', 'SITE-MEDIA-NO-EMAIL-LIVE', 'USERNAME-1-LIVE', 'COURSE-UX-1-LIVE', 'SYLLABUS-MAP-B1-LIVE', 'SYLLABUS-MAP-B2-LIVE', 'SYLLABUS-MAP-B3-READER-LIVE', 'SINGLE-SOURCE-LIVE', 'EXAM-INTAKE-E1-LIVE', 'EXAM-INTAKE-E2-LIVE', 'TEST-CONTENT-155-LIVE', 'ADMIN-QA-EXCLUDE-LIVE', 'PATTERN-INTAKE-P1-LIVE', 'MOCK-SAFETY-LIVE', 'PAY1-B1-LIVE', 'PAY1-B2A-LIVE', 'PAY1-B2B-LIVE', 'PAY1-PUBLIC-READS-LIVE', 'PAY1-REVOKE-LIVE', 'PAY1-B3-LIVE', 'LESSON-PERF-B3-LIVE', 'PAY1-B4-LIVE', 'PAY1-B5-LIVE', 'PAY1-B6-LIVE', 'FEEDBACK-1-LIVE'];
   const a = ids(A), b = ids(B);
-  const all = [...a, ...b].filter((x) => x !== 'QA-SESSION-PROBE');
+  const serial = [...S.matchAll(/\$Q ([A-Z0-9-]+) -- /g)].map((m) => m[1]);
+  assert(JSON.stringify(serial) === '["FEEDBACK-1-LIVE"]', `live-serial runs exactly FEEDBACK-1-LIVE (got ${serial})`);
+  const all = [...a, ...b, ...serial].filter((x) => x !== 'QA-SESSION-PROBE');
   assert(a[0] === 'QA-SESSION-PROBE' && b[0] === 'QA-SESSION-PROBE', 'each job starts with the QA-session probe');
   assert(new Set(all).size === all.length, `a gate runs twice: ${all.filter((x, i) => all.indexOf(x) !== i)}`);
   const missing = CANON.filter((x) => x !== 'QA-SESSION-PROBE' && !all.includes(x));
@@ -304,12 +308,13 @@ test('C-17 CI-LIVE-SPLIT-1: the nightly live gates run in 2 parallel jobs and NO
   assert(/CLEANUP-FINAL/.test(A) && /FIXTURE-FINAL/.test(A) && !/CLEANUP-FINAL|FIXTURE-FINAL/.test(B), 'final cleanup / fixture only in live-journeys');
   for (const [n, j] of [['live-journeys', A], ['live-gates', B]]) {
     // LIVE-QUEUE-1 (re-pointed, rule kept): both live jobs also wait for the live-queue job (first in, first out)
-    assert(/needs: \[offline, live-queue\]/.test(j) && /if: github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.live\)/.test(j), `${n}: same trigger (nightly / dispatch live=true) behind the live queue`);
+    // OPS-LEAN-1 B1: + the nightly skip (needs.live-queue.outputs.skip — set only for an unchanged green nightly SHA)
+    assert(/needs: \[offline, live-queue\]/.test(j) && /if: \(github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.live\)\) && needs\.live-queue\.outputs\.skip != 'true'\n/.test(j), `${n}: same trigger (nightly / dispatch live=true) behind the live queue`);
     assert(/environment: ci-live/.test(j) && /E2E_KEEP_USER: '1'/.test(j) && /QA_SESSION_CACHE_DIR: \$\{\{ runner\.temp \}\}\/qa-session/.test(j), `${n}: same secrets environment + QA session rules`);
     assert(/DB-SESSIONS-PRE/.test(j) && /DB-SESSIONS-POST/.test(j) && /log-scan\.cjs/.test(j), `${n}: orphan-session checks + log scan`);
     assert(!/needs: live/.test(j), `${n}: the jobs run in parallel`);
   }
-  return `live-journeys ${a.length} · live-gates ${b.length} (= ${CANON.length} + the probe)`;
+  return `live-journeys ${a.length} · live-gates ${b.length} · live-serial ${serial.length} (= ${CANON.length} + the probe)`;
 });
 
 test('C-16 no QA password sign-in in any script (decision #74: CAPTCHA-safe QA sessions); only the negative login-page tests submit the form, with fixed dummy passwords', () => {
@@ -392,8 +397,9 @@ test('C-19 CI-SPEED-1: shard isolation (every shared-group writer in the db shar
   const caps = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/ci/live-gate-caps.json'), 'utf8')).gates;
   const live = w.slice(w.indexOf('\n  live-journeys:\n')); // live-journeys + live-gates run to the end of the file
   const qDefs = live.match(/Q='[^']*'/g) || [];
-  assert(qDefs.length === 5 && qDefs.every((q) => q === "Q='node scripts/ci/run-quiet.cjs --caps scripts/ci/live-gate-caps.json --id'"), `Q definitions: ${qDefs.join(' | ')}`);
-  const ids = [...new Set([...live.matchAll(/"\$Q ([A-Z0-9-]+)(?: --keep-log \S+)? -- /g)].map((m) => m[1]))];
+  // OPS-LEAN-1: + 1 for live-serial
+  assert(qDefs.length === 6 && qDefs.every((q) => q === "Q='node scripts/ci/run-quiet.cjs --caps scripts/ci/live-gate-caps.json --id'"), `Q definitions: ${qDefs.join(' | ')}`);
+  const ids = [...new Set([...live.matchAll(/"?\$Q ([A-Z0-9-]+)(?: --keep-log \S+)? -- /g)].map((m) => m[1]))];
   const noCap = ids.filter((id) => !caps[id] || !(caps[id].cap >= 120 && caps[id].cap <= 900));
   assert(ids.length >= 45 && noCap.length === 0, `gates without a valid cap: ${noCap.join(', ')} (${ids.length} gates)`);
   // negative control: run-quiet refuses a gate without a cap (fail closed, before running anything)

@@ -364,6 +364,11 @@ export class AdminExamKnowledgeService {
 
   /**
    * 4. Get Drafts List
+   *
+   * OPS-LEAN-1 B4: the list never selects the whole `structured_payload` (it can be large and
+   * was fetched for every draft row). Only the two JSON paths the list shows are selected
+   * (`->` keeps the JSON type, so the mapped values are identical). The full payload is loaded
+   * per draft by getDocumentDetail, behind the same guardAdminAction check in the action.
    */
   static async getDraftsList(
     filters?: { examId?: string; reviewStatus?: ExamDocReviewStatus },
@@ -382,7 +387,8 @@ export class AdminExamKnowledgeService {
         review_status,
         is_published,
         source_spec_hash,
-        structured_payload,
+        sp_context_hash:structured_payload->contextHash,
+        sp_metadata_title:structured_payload->metadata->title,
         created_at,
         updated_at,
         reviewed_at,
@@ -434,12 +440,12 @@ export class AdminExamKnowledgeService {
       updatedAt: v.updated_at,
       reviewedAt: v.reviewed_at,
       reviewFeedback: v.review_feedback,
-      contextHash: v.structured_payload?.contextHash || '',
+      contextHash: v.sp_context_hash || '',
       specHash: v.source_spec_hash,
       document: {
         id: v.exam_knowledge_documents?.id,
         moduleKey: v.exam_knowledge_documents?.module_key,
-        title: v.structured_payload?.metadata?.title || `${v.exam_knowledge_documents?.module_key} - ${v.exam_knowledge_documents?.exams?.title || ''}`,
+        title: v.sp_metadata_title || `${v.exam_knowledge_documents?.module_key} - ${v.exam_knowledge_documents?.exams?.title || ''}`,
         slug: v.exam_knowledge_documents?.canonical_slug,
         canonicalSlug: v.exam_knowledge_documents?.canonical_slug,
         examName: v.exam_knowledge_documents?.exams?.title || 'Unknown Exam',

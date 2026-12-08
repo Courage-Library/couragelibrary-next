@@ -131,6 +131,9 @@ jobs:
           q SEO-1 node scripts/test_seo1.cjs || fail=1
           q NAV-1 node scripts/test_nav1.cjs || fail=1
           q ADMIN-SHELL-1 node scripts/test_admin_shell1.cjs || fail=1
+          q OPS-LEAN-1-CI node scripts/test_ops_lean1_ci.cjs || fail=1
+          q BACKUP-INCREMENTAL node scripts/test_backup_incremental.cjs || fail=1
+          q OPS-LEAN-1-ADMIN-READS node scripts/test_ops_lean1_admin_reads.cjs || fail=1
           q EXAM-UX-1 node scripts/test_exam_ux1.cjs || fail=1
           q RESULT-SEC-1 node scripts/test_result_sec1.cjs || fail=1
           q RESULT-UX-1 node scripts/test_result_ux1.cjs || fail=1
@@ -358,6 +361,9 @@ jobs:
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    # OPS-LEAN-1 B1: skip=true only for a nightly whose SHA equals the last nightly that ran AND was green
+    outputs:
+      skip: ${{ steps.nightly-skip.outputs.skip }}
     permissions:
       contents: read
       actions: read
@@ -372,13 +378,20 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci/live-queue.cjs
+      # OPS-LEAN-1 B1 (owner, 2026-12-08 — Supabase egress): a nightly on the SAME SHA as the last nightly that ran and
+      # was fully green is skipped (logged with that run id + SHA). Dispatches always run; any doubt → run.
+      - name: Nightly skip when main is unchanged since the last green nightly (logged; dispatches never skip)
+        id: nightly-skip
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci/nightly-skip.cjs
 
   # ------------------------------------------------------------------ (b) live gates — environment ci-live (main only)
   live-journeys:
     # CI-LIVE-SPLIT-1 (architect 2026-10-27): student journeys + student-data smokes (the only job that writes QA student data; it runs the final cleanup / fixture). Parallel with live-gates: own runner, server and QA session cache; same secrets.
     needs: [offline, live-queue]
     # CI-LEAN-1 (decision #73): nightly schedule or a manual dispatch with live=true — never on push
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)
+    if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)) && needs.live-queue.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     # CI-FIX-1: hard limit (green runs ~30 min); the always-run cleanup steps still execute after a timeout
     timeout-minutes: 45
@@ -500,7 +513,7 @@ jobs:
     # Timeouts: measured job time (dispatch 40919071379) × ~1.5; no check removed or relaxed.
     needs: [offline, live-queue]
     # CI-LEAN-1 (decision #73): nightly schedule or a manual dispatch with live=true — never on push
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)
+    if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)) && needs.live-queue.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -659,9 +672,9 @@ jobs:
             "$Q SEC1C-LIVE -- node scripts/test_sec1c_admin_pages.cjs --live $B" \
             "$Q SEC1D-LIVE -- node scripts/test_sec1d_redirects.cjs --live $B" \
             "$Q PAY1-PUBLIC-READS-LIVE -- node scripts/live/test_pay1_public_reads.cjs" \
-            "$Q PAY1-REVOKE-LIVE -- node scripts/live/test_pay1_revoke.cjs --quiet" \
-            "$Q FEEDBACK-1-LIVE -- node scripts/live/test_feedback1.cjs"
-      - name: Live gates — shard pages (page checks + smokes, #56 admin smoke 3x; summary lines only)
+            "$Q PAY1-REVOKE-LIVE -- node scripts/live/test_pay1_revoke.cjs --quiet"
+      # OPS-LEAN-1 B3 (owner, 2026-12-08 — Supabase egress): the admin smoke runs ONCE (was 3x, #56), same checks
+      - name: Live gates — shard pages (page checks + smokes, admin smoke 1x; summary lines only)
         if: matrix.shard == 'pages'
         env:
           # CI-LEAN-1: one QA session per identity per job (0600 files, runner temp, never printed) + safe failure IDs
@@ -673,9 +686,7 @@ jobs:
           node scripts/live/with-server.cjs --port=3100 --log="$RUNNER_TEMP/server/server.log" -- \
             "$Q QA-SESSION-PROBE -- node scripts/live/qa-session.cjs --probe" \
             "$Q CATEGORY-ROUTE-LIVE -- node scripts/live/test_category_route.cjs $B --server-log $RUNNER_TEMP/server/server.log" \
-            "$Q SMOKE-ADMIN-PAGES-1 -- node scripts/smoke/signed-in-smoke.cjs admin-pages $B" \
-            "$Q SMOKE-ADMIN-PAGES-2 -- node scripts/smoke/signed-in-smoke.cjs admin-pages $B" \
-            "$Q SMOKE-ADMIN-PAGES-3 -- node scripts/smoke/signed-in-smoke.cjs admin-pages $B" \
+            "$Q SMOKE-ADMIN-PAGES -- node scripts/smoke/signed-in-smoke.cjs admin-pages $B" \
             "$Q SMOKE-STAFF-CONTENT -- node scripts/smoke/signed-in-smoke.cjs staff-content $B" \
             "$Q SMOKE-ADMIN-HOME -- node scripts/smoke/signed-in-smoke.cjs admin-home $B" \
             "$Q UX2A-LIVE --keep-log $RUNNER_TEMP/gate-logs -- node scripts/test_ux2a_landing.cjs $B" \
@@ -703,13 +714,65 @@ jobs:
         if: always()
         run: node scripts/ci/log-scan.cjs "$RUNNER_TEMP/ci-quiet"
 
+  # ------------------------------------------------------------------ OPS-LEAN-1: serial DB-only gates (after every parallel live job)
+  # FEEDBACK-1-LIVE (owner, 2026-12-08): its FB-7 drops visitor_feedback, whose foreign key points at auth.users — that DROP
+  # needs an ACCESS EXCLUSIVE lock on auth.users, which the parallel shards' QA-user writers hold inside their transactions
+  # (lock_timeout 3 s → 55P03; dispatches 47630500382, 48016457934). So it runs ALONE here, after live-gates and
+  # live-journeys have finished: no build, no server, same assertions, same lock_timeout. Runs even when a parallel job
+  # failed (its own result is still needed), never when the run was cancelled or the live queue did not let it start.
+  # Gate pin: OPS-LEAN-1-CI (never in a parallel shard; negative controls).
+  live-serial:
+    needs: [live-queue, live-journeys, live-gates]
+    if: ${{ !cancelled() && needs.live-queue.result == 'success' && needs.live-queue.outputs.skip != 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: ci-live
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      POSTGRES_URL_NON_POOLING: ${{ secrets.POSTGRES_URL_NON_POOLING }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (node24)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 (node24)
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Install (lockfile only)
+        run: npm ci --no-audit --no-fund --loglevel=error
+      - name: Mask values derived from secrets
+        run: node scripts/ci/mask-derived.cjs
+      - name: CA certificate for verified TLS (from secret, mode 0600, runner temp)
+        env:
+          PROD_CA_PEM: ${{ secrets.PROD_CA_PEM }}
+        run: |
+          umask 077
+          printf '%s\n' "$PROD_CA_PEM" > "$RUNNER_TEMP/prod-ca.pem"
+          echo "PROD_CA_PATH=$RUNNER_TEMP/prod-ca.pem" >> "$GITHUB_ENV"
+      - name: Guard — TLS verification is never disabled
+        run: test -z "${NODE_TLS_REJECT_UNAUTHORIZED:-}"
+      - name: Pre-flight — no open own DB sessions
+        run: |
+          mkdir -p "$RUNNER_TEMP/ci-quiet"
+          node scripts/ci/run-quiet.cjs --id DB-SESSIONS-PRE -- node scripts/ci/db-sessions.cjs --fail-on-own-open
+      - name: Serial DB gates — alone, after the parallel live jobs (summary lines only)
+        run: |
+          Q='node scripts/ci/run-quiet.cjs --caps scripts/ci/live-gate-caps.json --id'
+          $Q FEEDBACK-1-LIVE -- node scripts/live/test_feedback1.cjs
+      - name: Orphan-session check (always; never terminates)
+        if: always()
+        run: node scripts/ci/run-quiet.cjs --id DB-SESSIONS-POST -- node scripts/ci/db-sessions.cjs --fail-on-own-open
+      - name: Log scan of the captured outputs (always)
+        if: always()
+        run: node scripts/ci/log-scan.cjs "$RUNNER_TEMP/ci-quiet"
+
   # LIVE-GREEN-1 / NIGHTLY-ALERT-1 (owner, 2026-11-24): a red NIGHTLY live run must reach the owner. Nightly only —
   # manual dispatches and pushes never touch the issue. One open issue "Nightly live run red" (label nightly-red):
   # red → open it (assigned to vars.NIGHTLY_ALERT_ASSIGNEE; empty → unassigned, and the issue says so) or comment;
   # green → close it. PUBLIC repo: the text is the run link, the commit and the filtered gate summary lines only
   # (scripts/ci/nightly-alert.cjs; offline gate NIGHTLY-ALERT). GITHUB_TOKEN only; no secret.
   nightly-alert:
-    needs: [scope, offline, server-checks, live-queue, live-journeys, live-gates]
+    needs: [scope, offline, server-checks, live-queue, live-journeys, live-gates, live-serial]
     if: always() && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 5

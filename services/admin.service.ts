@@ -246,6 +246,9 @@ export interface AdminQuestionsPageData {
   kpis: AdminQuestionSummaryKPIs;
 }
 
+/** OPS-LEAN-1 B5: question ids per `.in()` read of versions for questions without a current version (URL length). */
+const NO_CURRENT_ID_CHUNK = 150;
+
 export class AdminService {
   /**
    * Check if current user is admin/staff
@@ -1388,14 +1391,11 @@ export class AdminService {
             ),
             question_versions (
               id,
-              version_number,
               question_text,
               difficulty,
               language,
               options_type,
               question_image_url,
-              is_current,
-              created_at,
               question_options (
                 id,
                 option_key,
@@ -1415,6 +1415,12 @@ export class AdminService {
               source_type
             )
           `)
+          // OPS-LEAN-1 B5: only the CURRENT version is embedded - is_current - at most one per question by
+          // uq_question_versions_one_current - never every superseded version with its options and answers - and only
+          // the version columns the page maps. A filter on the embed and not !inner: a question without a current
+          // version stays in the list and is handled below. Keep this comment free of brackets and commas: the
+          // ROW-LIMIT-FIX scan reads the chain as text.
+          .eq("question_versions.is_current", true)
           .order("created_at", { ascending: false })
           .order("id", { ascending: true })
           .range(from, to)),
@@ -1450,6 +1456,49 @@ export class AdminService {
 
     const subjectById = new Map((subjectsRes.data || []).map((sn) => [sn.id, sn]));
     const examTitleById = new Map((examsRes.data || []).map((e) => [e.id, { title: e.title, slug: e.slug }]));
+
+    // OPS-LEAN-1 B5: a question with NO current version (a draft that was never published) shows what the page showed
+    // before: its versions in version order, the first one displayed. Read only for those questions (chunked id lists,
+    // paged); a failed or cut-short read throws like the main read.
+    const noCurrentIds = questionsRes.filter((q) => !q.question_versions?.length).map((q) => q.id);
+    const versionsWithoutCurrent = new Map<string, (typeof questionsRes)[number]["question_versions"]>();
+    for (let i = 0; i < noCurrentIds.length; i += NO_CURRENT_ID_CHUNK) {
+      const ids = noCurrentIds.slice(i, i + NO_CURRENT_ID_CHUNK);
+      const rows = await readAllRows("admin question bank (versions of questions without a current version)", (from, to) => sb
+        .from("question_versions")
+        .select(`
+          question_id,
+          id,
+          question_text,
+          difficulty,
+          language,
+          options_type,
+          question_image_url,
+          question_options (
+            id,
+            option_key,
+            option_text,
+            option_image_url,
+            order_index
+          ),
+          question_answers (
+            correct_option_key,
+            explanation_md
+          )
+        `)
+        .in("question_id", ids)
+        .order("question_id", { ascending: true })
+        .order("version_number", { ascending: true })
+        .range(from, to));
+      for (const { question_id, ...v } of rows) {
+        const list = versionsWithoutCurrent.get(question_id) ?? [];
+        list.push(v);
+        versionsWithoutCurrent.set(question_id, list);
+      }
+    }
+    for (const q of questionsRes) {
+      if (!q.question_versions?.length) q.question_versions = versionsWithoutCurrent.get(q.id) ?? [];
+    }
 
     // 2. Map Question Items
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

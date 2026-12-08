@@ -24,11 +24,19 @@
  *               (md5 of the rows in the same order, computed by the server at the end). A table that drifted meanwhile is
  *               re-dumped from zero (at most 3 passes). The backup is valid ONLY if the manifest verifies 100%.
  *
+ *   5. incremental (BACKUP-INCREMENTAL, scripts/db/backup-chain.cjs): before the data step the server computes rows + md5
+ *               per table (one read-only pass, ~100 bytes per table). A table whose hash, rows, previous manifest entry
+ *               AND stored file all agree with the previous verified backup is COPIED from it (not downloaded); any
+ *               mismatch, a broken previous backup, --full, or 6 incremental links since the last full backup → a full
+ *               download. Step 4 then verifies EVERY file (copied or downloaded) against the live server, unchanged.
+ *               Each backup directory stays self-contained (carriedFrom records the provenance); the manifest is sealed.
+ *
  * Output: BACKUP_DIR/<label>-<stamp>-resilient/ (outside the repo). scripts/db/apply-migration.cjs accepts a verified
  * resilient backup younger than 60 minutes. Restore: docs/database/MIGRATION_RUNBOOK.md ("BACKUP-RESILIENT-1").
  * Verified TLS only (dbTarget / PROD_CA_PATH); prints no secrets, hosts or connection strings; every wait bounded.
  *
- * Usage: node scripts/db/backup.cjs <label> --resilient     (or: node scripts/db/backup-resilient.cjs <label>)
+ * Usage: node scripts/db/backup.cjs <label> --resilient [--full]  (or: node scripts/db/backup-resilient.cjs <label> [--full])
+ *        node scripts/db/backup-chain.cjs --verify <backup-dir>   (offline: rebuild every table from the chain, check hashes)
  *        node scripts/db/backup-resilient.cjs --restore-test <backup-dir>   (one small table into a temp schema, rolled back)
  * LOCAL test mode (docs/database/LOCAL_PG_TEST.md; never the project database):
  *        node scripts/db/backup-resilient.cjs <label> --local=<port> --out=<dir> [--bin=<pg bin>] [--batch-bytes=N]
@@ -44,10 +52,12 @@ const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 const { Client } = require('pg');
 const { ROOT, dbTarget, redactor } = require('./_db-env.cjs');
+const chain = require('./backup-chain.cjs'); // BACKUP-INCREMENTAL: carry unchanged tables from the previous verified backup (no DB access)
 
 const ARGS = process.argv.slice(2);
 const arg = (k) => (ARGS.find((a) => a.startsWith(`--${k}=`)) || '').slice(k.length + 3) || null;
 const LOCAL = arg('local');
+const FULL = ARGS.includes('--full'); // BACKUP-INCREMENTAL: download every table (no carry)
 
 /** The project database (verified TLS), or — with --local — a throwaway PostgreSQL on 127.0.0.1 only. */
 function resolveTarget() {
@@ -289,7 +299,7 @@ async function backup(label) {
   fs.mkdirSync(dir, { recursive: true });
   const logLines = [];
   const log = (m) => { logLines.push(m); console.log(m); try { fs.appendFileSync(path.join(dir, 'backup.log'), m + '\n'); } catch { /* final log written in finish() */ } };
-  const manifest = { method: 'BACKUP-RESILIENT-1', version: 'BACKUP-RESILIENCE-1', label, stamp, schemas: SCHEMAS, local: !!target.local, schema: null, tables: [], orphansReported: [], verified: false };
+  const manifest = { method: 'BACKUP-RESILIENT-1', version: 'BACKUP-RESILIENCE-1', label, stamp, schemas: SCHEMAS, local: !!target.local, schema: null, tables: [], orphansReported: [], verified: false, incremental: { mode: 'full', reason: 'not planned', base: null, chainLength: 0, carried: 0, downloaded: 0 } };
   if (target.local && (TEST.delayMs || TEST.drops.size)) log(`LOCAL TEST hooks: delay ${TEST.delayMs} ms per batch; drops ${[...TEST.drops].map(([t, b]) => `${t}@${b}`).join(', ') || 'none'}`);
 
   // 1. schema-only dump. pg_dump RESETS statement / lock / idle-in-transaction / transaction timeouts to 0 itself (proved
@@ -366,7 +376,7 @@ async function backup(label) {
       try {
         const t0 = Date.now();
         const st = await dumpTablePass(tb, file, log);
-        Object.assign(entry, { file: path.basename(file), rows: st.rows, batches: st.batches, resumes: (entry.resumes || 0) + st.resumes, ms: Date.now() - t0, sha256: sha256File(file), contentMd5: fileContentMd5(file), bytes: fs.statSync(file).size, error: null });
+        Object.assign(entry, { carriedFrom: null, file: path.basename(file), rows: st.rows, batches: st.batches, resumes: (entry.resumes || 0) + st.resumes, ms: Date.now() - t0, sha256: sha256File(file), contentMd5: fileContentMd5(file), bytes: fs.statSync(file).size, error: null });
         return true;
       } catch (e) {
         entry.error = errCode(e);
@@ -378,7 +388,25 @@ async function backup(label) {
     return false;
   };
   for (const tb of tables) entries.set(`${tb.s}.${tb.t}`, { schema: tb.s, table: tb.t, key: tb.key ? tb.key.map((k) => k.col) : null, attempts: 0 });
-  const queue = [...tables];
+
+  // 2a. BACKUP-INCREMENTAL: carry the tables whose server hash matches the previous verified backup (scripts/db/backup-chain.cjs).
+  //     The server hash is read ONCE (no retry): if it cannot be read, every table is downloaded. Step 3 checks every file.
+  const prev = FULL ? null : chain.findPrevious(dir0, { local: !!target.local, schemas: SCHEMAS, exclude: dir });
+  let server = null;
+  if (prev && prev.manifest && chain.chainLength(prev.manifest) < chain.MAX_INCREMENTAL_LINKS) {
+    try { server = await liveCheck(tables); } catch (e) { log(`incremental: server hashes unavailable (${errCode(e)}) — full download`); }
+  }
+  const plan = chain.planBackup({ prev, keys: tables.map((tb) => `${tb.s}.${tb.t}`), server, full: FULL });
+  const carried = new Set();
+  for (const [k, c] of plan.carry) {
+    const fields = chain.carryInto(plan.base, c, dir);
+    if (fields) { Object.assign(entries.get(k), fields); carried.add(k); } else log(`  ${k}: copy from ${plan.base} did not match — downloading in full`);
+  }
+  manifest.incremental = { mode: plan.mode, reason: plan.reason, base: plan.base, chainLength: plan.chainLength, maxLinks: chain.MAX_INCREMENTAL_LINKS, carried: carried.size, downloaded: tables.length - carried.size };
+  log(plan.mode === 'full'
+    ? `incremental: FULL backup (${plan.reason})`
+    : `incremental: link ${plan.chainLength}/${chain.MAX_INCREMENTAL_LINKS} on ${plan.base} — ${carried.size} table(s) carried unchanged, ${tables.length - carried.size} downloaded`);
+  const queue = tables.filter((tb) => !carried.has(`${tb.s}.${tb.t}`));
   let done = 0;
   const worker = async () => {
     while (queue.length && !manifest.failed) {
@@ -434,11 +462,19 @@ function finish(dir, manifest, logLines, verified) {
     batches: manifest.tables.reduce((a, e) => a + (e.batches || 0), 0),
     resumes: manifest.tables.reduce((a, e) => a + (e.resumes || 0), 0),
     orphansReported: manifest.orphansReported.length,
+    bytesDownloaded: manifest.tables.reduce((a, e) => a + (e.carriedFrom ? 0 : e.bytes || 0), 0) + (manifest.schema ? manifest.schema.bytes : 0),
+    carried: manifest.tables.filter((e) => e.carriedFrom).length,
   };
+  if (manifest.incremental) {
+    manifest.incremental.carried = manifest.summary.carried; // after any re-dump of a carried table in step 3
+    manifest.incremental.downloaded = manifest.tables.length - manifest.summary.carried;
+  }
+  manifest.seal = chain.sealOf(manifest); // BACKUP-INCREMENTAL: any later edit of the manifest breaks the chain (→ full backup)
   fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 1));
   fs.writeFileSync(path.join(dir, 'backup.log'), logLines.join('\n') + '\n');
   if (verified) {
-    console.log(`BACKUP OK (resilient): ${path.basename(dir)} — ${manifest.summary.tables} tables, ${manifest.summary.rows} rows, ${manifest.summary.batches} batches, ${manifest.summary.resumes} resume(s), re-dumps ${manifest.summary.retries}, own orphans found (never terminated) ${manifest.summary.orphansReported}; manifest verified 100%`);
+    const inc = manifest.incremental;
+    console.log(`BACKUP OK (resilient): ${path.basename(dir)} — ${inc.mode}${inc.mode === 'incremental' ? ` link ${inc.chainLength}/${chain.MAX_INCREMENTAL_LINKS}` : ''} (${manifest.summary.carried} carried, ${manifest.summary.bytesDownloaded} bytes downloaded); ${manifest.summary.tables} tables, ${manifest.summary.rows} rows, ${manifest.summary.batches} batches, ${manifest.summary.resumes} resume(s), re-dumps ${manifest.summary.retries}, own orphans found (never terminated) ${manifest.summary.orphansReported}; manifest verified 100%`);
   } else {
     console.log(`BACKUP FAILED (resilient): ${manifest.failed ? `stopped at ${manifest.failed}` : `manifest did not verify (${(manifest.problems || []).length} problem(s): ${(manifest.problems || []).slice(0, 5).join('; ')})`}`);
   }
@@ -451,7 +487,9 @@ async function restoreTest(dir) {
   if (!manifest.verified) throw new Error('manifest not verified');
   const pick = manifest.tables.filter((e) => e.schema === 'public' && e.rows > 0 && e.rows <= 50).sort((a, b) => a.rows - b.rows)[0];
   if (!pick) throw new Error('no small public table in the manifest');
-  const lines = fs.readFileSync(path.join(dir, pick.file), 'utf8').split('\n').filter(Boolean); // raw JSON text: no numeric precision loss
+  const src = chain.resolveTableFile(dir, pick); // BACKUP-INCREMENTAL: a carried table resolves through the chain (sha256-checked)
+  if (src.error) throw new Error(`public.${pick.table}: ${src.error}`);
+  const lines = fs.readFileSync(src.file, 'utf8').split('\n').filter(Boolean); // raw JSON text: no numeric precision loss
   return withClient(async (c) => {
     await safeBegin(c);
     try {
@@ -503,7 +541,7 @@ async function probeSessionLimits() {
 }
 
 if (require.main === module || process.argv.includes('--resilient')) {
-  const args = ARGS.filter((a) => a !== '--resilient' && !a.startsWith('--local=') && !a.startsWith('--out=') && !a.startsWith('--bin=') && !a.startsWith('--db=') && !a.startsWith('--batch-'));
+  const args = ARGS.filter((a) => a !== '--resilient' && a !== '--full' && !a.startsWith('--local=') && !a.startsWith('--out=') && !a.startsWith('--bin=') && !a.startsWith('--db=') && !a.startsWith('--batch-'));
   const ri = args.indexOf('--restore-test');
   const run = args.includes('--probe-session-limits')
     ? probeSessionLimits().then((ok) => process.exit(ok ? 0 : 1))

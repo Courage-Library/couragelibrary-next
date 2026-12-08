@@ -18,6 +18,12 @@
  *       backup FAILS before any data,
  *       printing the pid and a pid-specific terminate statement; the tool terminates nothing (the session is still
  *       there when the check runs and is released by the test hook afterwards)
+ *   R-8 BACKUP-INCREMENTAL (scripts/db/backup-chain.cjs): (a) a backup right after a verified one → incremental, every
+ *       table carried (only the schema + hashes travel), verified 100%; (b) one row of bk_synth_wide changed → that
+ *       table downloaded, the rest carried, verified; (c) that incremental backup restored into a second local database
+ *       → every table IDENTICAL; (d) backup-chain.cjs --verify rebuilds every table from the chain; (e) --full → nothing
+ *       carried; (f) NEGATIVE CONTROL: the stored file of the base backup altered (manifest left as it was) → that table
+ *       downloaded in full, never carried
  * Run: node scripts/db/test-backup-resilience.cjs --port=54329 --out=<dir outside the repo> [--scratch=<dir>]
  */
 require('./safe-net.cjs'); // SAFE-NET (the local server only; masks output all the same)
@@ -108,7 +114,7 @@ function brokenCopy(name, from, to) {
 
     // R-3 slow link + drops mid-table
     const drops = 'public.bk_synth_composite:5,public.bk_synth_wide:3,public.canonical_taxonomy_nodes:1';
-    const slow = runBackup(TOOL, 'r3-slow-drops', { BACKUP_TEST_DELAY_MS: '2000', BACKUP_TEST_DROP: drops }, ['--batch-bytes=10000']);
+    const slow = runBackup(TOOL, 'r3-slow-drops', { BACKUP_TEST_DELAY_MS: '2000', BACKUP_TEST_DROP: drops }, ['--batch-bytes=10000', '--full']); // --full: every table really downloaded (BACKUP-INCREMENTAL would carry them)
     const m = slow.manifest;
     const comp = m && table(m, 'public.bk_synth_composite');
     const wide = m && table(m, 'public.bk_synth_wide');
@@ -135,11 +141,31 @@ function brokenCopy(name, from, to) {
     ];
     for (const [name, from, to] of neg) {
       const f = brokenCopy(name, from, to);
-      const r = runBackup(f, `r5-${name.replace(/_/g, '-')}`, { BACKUP_TEST_DROP: 'public.bk_synth_composite:5' }, ['--batch-bytes=10000']);
+      const r = runBackup(f, `r5-${name.replace(/_/g, '-')}`, { BACKUP_TEST_DROP: 'public.bk_synth_composite:5' }, ['--batch-bytes=10000', '--full']);
       const bad = r.manifest && table(r.manifest, 'public.bk_synth_composite');
       chk(`R-5 ${name}: the broken resume → the manifest does NOT verify`, r.status !== 0 && r.manifest && r.manifest.verified === false && /bk_synth_composite/.test((r.manifest.problems || []).join(' ') + (r.manifest.failed || '')),
         JSON.stringify({ status: r.status, verified: r.manifest && r.manifest.verified, problems: r.manifest && r.manifest.problems, rows: bad && bad.rows }));
     }
+
+    // R-8 BACKUP-INCREMENTAL on the same local server
+    const inc1 = runBackup(TOOL, 'r8a-incremental');
+    const i1 = inc1.manifest && inc1.manifest.incremental;
+    chk('R-8a unchanged database → incremental, every table carried, verified 100%', inc1.status === 0 && inc1.manifest.verified && i1 && i1.mode === 'incremental' && i1.downloaded === 0 && i1.carried === inc1.manifest.tables.length, JSON.stringify(i1));
+    await c.query(`UPDATE public.bk_synth_wide SET body = body || 'x' WHERE n = 7`);
+    const inc2 = runBackup(TOOL, 'r8b-one-change');
+    const i2 = inc2.manifest && inc2.manifest.incremental;
+    const w2 = inc2.manifest && table(inc2.manifest, 'public.bk_synth_wide');
+    chk('R-8b one row changed → that table downloaded, the rest carried, verified 100%', inc2.status === 0 && inc2.manifest.verified && i2.mode === 'incremental' && i2.downloaded === 1 && w2 && !w2.carriedFrom && i2.chainLength === 2, JSON.stringify(i2));
+    const rc2 = spawnSync(process.execPath, [path.join(ROOT, 'scripts/db/local-pg.cjs'), 'restore-check', `--backup=${inc2.dir}`, '--into=restore_check', `--port=${PORT}`], { encoding: 'utf8', timeout: 600000 });
+    chk('R-8c the incremental backup restored into a second local database → every table IDENTICAL', rc2.status === 0 && /IDENTICAL/.test(rc2.stdout), (rc2.stdout || rc2.stderr).trim());
+    const vc = spawnSync(process.execPath, [path.join(ROOT, 'scripts/db/backup-chain.cjs'), '--verify', inc2.dir], { encoding: 'utf8', timeout: 600000 });
+    chk('R-8d backup-chain --verify rebuilds every table from the chain', vc.status === 0 && /OK$/m.test(vc.stdout.trim()), vc.stdout.trim());
+    const full = runBackup(TOOL, 'r8e-full', {}, ['--full']);
+    chk('R-8e --full → nothing carried, verified 100%', full.status === 0 && full.manifest.verified && full.manifest.incremental.mode === 'full' && full.manifest.incremental.carried === 0, JSON.stringify(full.manifest && full.manifest.incremental));
+    fs.appendFileSync(path.join(full.dir, 'public.bk_synth_composite.ndjson'), ' '); // the base's stored file altered; its manifest untouched
+    const inc3 = runBackup(TOOL, 'r8f-tampered-base');
+    const c3 = inc3.manifest && table(inc3.manifest, 'public.bk_synth_composite');
+    chk('R-8f NEGATIVE CONTROL: base file altered → that table downloaded in full (not carried), verified 100%', inc3.status === 0 && inc3.manifest.verified && c3 && !c3.carriedFrom && inc3.manifest.incremental.downloaded === 1, JSON.stringify(inc3.manifest && inc3.manifest.incremental));
   } catch (e) {
     ok = false;
     console.log(`FAIL — ${String(e && e.message ? e.message : e).slice(0, 400)}`);

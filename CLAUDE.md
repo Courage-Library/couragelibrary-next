@@ -19,6 +19,9 @@ live in the runbooks: `docs/ops/RELEASE_RUNBOOK.md` (push, CI, deploy) and `docs
   the database or migrations, auth, payments, security or RLS. A UI-, text- or CSS-only release needs the offline list,
   a green push run and a green `cloudflare-deploy` run (its staged (0 %) smoke before promotion and its post-promotion
   smoke), with no dispatch.
+- **OPS-LEAN-1: one live dispatch per release.** When it is red, rerun ONLY its failed jobs
+  (`gh run rerun <id> --failed`) — never a new full dispatch. The nightly live run is skipped when main's SHA equals the
+  last nightly that ran and was green (logged with that run id); a skipped nightly never counts as green for another SHA.
 - **SPEED-RULES-1: flaky gates.** A non-security gate that fails intermittently (it passes locally or on a rerun) does
   not block a release. Record it in `docs/ops/BACKLOG.md` with the run ids and fix it separately. Security,
   data-integrity, payment and auth gates always block.
@@ -32,7 +35,8 @@ live in the runbooks: `docs/ops/RELEASE_RUNBOOK.md` (push, CI, deploy) and `docs
 
 - **Before any DB write:**
   1. Take a backup: `node scripts/db/backup.cjs pre-<change> --resilient` (the owner is on a mobile hotspot, so always
-     use the resilient mode). It must verify 100%.
+     use the resilient mode). It must verify 100%. **OPS-LEAN-1: a backup only before a DB write** — never before a smoke,
+     a diagnosis or a read-only session (Supabase egress).
   2. Run **one** TLS check against GitHub, Vercel and Supabase. It must show the public roots (no
      `SELF_SIGNED_CERT_IN_CHAIN`). If interception appears, stop before the write and report.
 - Migrations follow backup → dry-run → apply via `scripts/db/apply-migration.cjs` → verify → ledger. Never edit an

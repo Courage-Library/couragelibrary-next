@@ -148,11 +148,11 @@ function checkPipeline(cf, wf) {
     prev: idx(steps, /id: previous\n[\s\S]*npx wrangler deployments status --json/),
     stage: idx(steps, /id: stage\n[\s\S]*\n {8}run: npx wrangler versions deploy "\$PREV_ID@100%" "\$VERSION_ID@0%" --yes /),
     stagedWait: idx(steps, /--id STAGED-WAIT [^\n]*wait-for-deploy\.cjs "\$PROD_BASE_URL" "\$\{PAYLOAD_SHA::7\}" \d+ --version-override "\$VERSION_ID"$/m),
-    smoke: idx(steps, /--id CF-DEPLOY-SMOKE [^\n]*anonymous-smoke\.cjs "\$PROD_BASE_URL" --expect-sha "\$PAYLOAD_SHA" --version-override "\$VERSION_ID" --image-health-advisory$/m),
+    smoke: idx(steps, /--id CF-DEPLOY-SMOKE [^\n]*anonymous-smoke\.cjs "\$PROD_BASE_URL" --expect-sha "\$PAYLOAD_SHA" --version-override "\$VERSION_ID" --image-health-advisory --expect-google$/m), // OPS-LEAN-1 C2
     imgPreview: idx(steps, /\n {8}run: node scripts\/smoke\/image-health\.cjs "\$PROD_BASE_URL" staged "\$VERSION_ID"$/m),
     promote: idx(steps, /id: promote\n[\s\S]*npx wrangler versions deploy "\$VERSION_ID@100%"/),
     wait: idx(steps, /--id POST-PROMOTION-WAIT [^\n]*wait-for-deploy\.cjs "\$PROD_BASE_URL" "\$\{PAYLOAD_SHA::7\}" \d+$/m),
-    post: idx(steps, /--id POST-PROMOTION-SMOKE -- node scripts\/smoke\/anonymous-smoke\.cjs "\$PROD_BASE_URL" --expect-sha "\$PAYLOAD_SHA" --image-health-advisory$/m),
+    post: idx(steps, /--id POST-PROMOTION-SMOKE -- node scripts\/smoke\/anonymous-smoke\.cjs "\$PROD_BASE_URL" --expect-sha "\$PAYLOAD_SHA" --image-health-advisory --expect-google$/m), // OPS-LEAN-1 C2
     imgProd: idx(steps, /\n {8}run: node scripts\/smoke\/image-health\.cjs "\$PROD_BASE_URL" production$/m),
     rollback: idx(steps, /npx wrangler rollback "\$PREV_ID"/),
     // the log scan runs after EVERY checked-out run (pass or fail) and never before the checkout (RELEASE-1 log-scan fix)

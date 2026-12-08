@@ -93,6 +93,11 @@ jobs:
         run: timeout 600 npm ci --no-audit --no-fund --loglevel=error
       - name: Mask values derived from secrets
         run: node scripts/ci/mask-derived.cjs
+      # OPS-LEAN-1 C1 (owner, 2026-12-08): the Google button stayed hidden because the client id had the wrong shape. The
+      # worker's own rule (lib/auth/google-flag.ts) checks it here, against AUTH_GOOGLE_ENABLED in wrangler.jsonc: flag on +
+      # bad shape → FAIL before build / upload (production untouched). PASS / FAIL only — the value is never printed.
+      - name: Google client id has the web client id shape when Google sign-in is on (PASS / FAIL only)
+        run: node scripts/ci/google-client-id-check.cjs
       - name: No .env file in the tree (OpenNext would embed it in the worker)
         run: if ls -a | grep -E '^\.env($|\.)' | grep -v '^\.env\.example$'; then echo "FAIL  an .env file is present"; exit 1; fi
       - name: Build (OpenNext for Cloudflare)
@@ -148,7 +153,7 @@ jobs:
       - name: Anonymous smoke of the staged version, before promotion (summary only)
         env:
           VERSION_ID: ${{ steps.upload.outputs.id }}
-        run: node scripts/ci/run-quiet.cjs --id CF-DEPLOY-SMOKE --timeout 600 -- node scripts/smoke/anonymous-smoke.cjs "$PROD_BASE_URL" --expect-sha "$PAYLOAD_SHA" --version-override "$VERSION_ID" --image-health-advisory
+        run: node scripts/ci/run-quiet.cjs --id CF-DEPLOY-SMOKE --timeout 600 -- node scripts/smoke/anonymous-smoke.cjs "$PROD_BASE_URL" --expect-sha "$PAYLOAD_SHA" --version-override "$VERSION_ID" --image-health-advisory --expect-google
       - name: Image health of the staged version (CF-IMAGES-HEALTH — a warning, never blocks)
         env:
           VERSION_ID: ${{ steps.upload.outputs.id }}
@@ -163,7 +168,7 @@ jobs:
       - name: Wait until couragelibrary.in serves the commit
         run: node scripts/ci/run-quiet.cjs --id POST-PROMOTION-WAIT --timeout 660 -- node scripts/smoke/wait-for-deploy.cjs "$PROD_BASE_URL" "${PAYLOAD_SHA::7}" 600
       - name: Anonymous post-promotion smoke of couragelibrary.in (summary only)
-        run: node scripts/ci/run-quiet.cjs --id POST-PROMOTION-SMOKE -- node scripts/smoke/anonymous-smoke.cjs "$PROD_BASE_URL" --expect-sha "$PAYLOAD_SHA" --image-health-advisory
+        run: node scripts/ci/run-quiet.cjs --id POST-PROMOTION-SMOKE -- node scripts/smoke/anonymous-smoke.cjs "$PROD_BASE_URL" --expect-sha "$PAYLOAD_SHA" --image-health-advisory --expect-google
       - name: Image health of couragelibrary.in (CF-IMAGES-HEALTH — a warning, never blocks or rolls back)
         run: node scripts/smoke/image-health.cjs "$PROD_BASE_URL" production
       - name: Roll production back to the remembered version (only after a failure once the version was staged)
