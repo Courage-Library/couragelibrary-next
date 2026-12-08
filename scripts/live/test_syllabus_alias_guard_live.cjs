@@ -224,7 +224,7 @@ function client() {
         const t3alias = await hasAlias(F.T1, NM.T3);
         chk('AG-7 115 rules unchanged: own name → refused; a sibling\'s alias → refused P0001 (115 scope rule); a sibling topic\'s name → refused; merge T3 → T1 succeeds and T3\'s name becomes T1\'s alias',
           !own.ok && /own name/.test(own.msg) && !sib.ok && sibSub.ok && sibAlias.ok && !sibAliasClash.ok && sibAliasClash.code === 'P0001' && merge.ok && t3alias === 1,
-          JSON.stringify({ own, sib, sibSub: sibSub.ok || sibSub, sibAlias, sibAliasClash, merge: merge.ok || merge, t3alias }));
+          JSON.stringify({ merge: merge.ok || merge, t3alias, own, sib, sibSub: sibSub.ok || sibSub, sibAlias, sibAliasClash }));
       }
 
       // ---------- AG-6 the pre-check catches a colliding alias (trigger disabled inside a savepoint, undone)
