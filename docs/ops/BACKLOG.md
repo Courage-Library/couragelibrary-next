@@ -2,6 +2,16 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## MOCK-SECTIONAL-NO-REUSE (owner, 2026-12-09): no-reuse for sectional mocks when each section has 100+ published questions
+
+MOCK-SECTIONAL-NO-REUSE — no-reuse for sectional mocks when each section has 100+ published questions (owner 2026-12-09;
+Q7 currently applies to full mock series only, sectional and daily mocks keep reuse). Today the MOCK-MEDIUM Q7 rule
+(migration 163, `fn_mock_question_used_elsewhere` / `fn_mock_in_full_series`) counts only full-series mocks.
+**The task (when every section of an exam + medium has 100+ published questions):** extend the no-reuse rule to the
+exam's sectional mocks, with an offline gate and a live gate (negative control: a sectional mock reusing a question is
+refused once the threshold is met; below it, reuse stays allowed). **Done when** sectional mocks of an exam that meets the
+threshold never share a question, and daily mocks keep reuse.
+
 ## CHOICE-GROUP-LIVE-ADAPTIVE (SECTION-CHOICE-GROUP, 2026-12-08): group support for live tests / adaptive
 
 Migration 161 gives mocks "choose one" sections (SSC GD: English OR Hindi), honoured by the normal mock runtime only.

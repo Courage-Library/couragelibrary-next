@@ -37,6 +37,10 @@
  *   LATER: a later APPLIED migration that re-creates one of the 3 functions (155 TEST-CONTENT-PUBLIC-COUNT) is rolled back
  *        first, inside the same savepoint, wherever this gate pins or compares 154's own state (E-1d, E-12) — 154 is
  *        tested alone; the later migration has its own gate
+ *   QA-EXAM-GUARD (owner 2026-12-09): every syllabus write (versions, nodes, mappings) targets qa-syllabus-test;
+ *        assertQaExam (scripts/live/_qa-exam-guard.cjs) runs before the first write and inside openDraft / publishMapped.
+ *        SSC CGL is only READ (E-0b, E-12). Until 2026-12-09 E-12 / E-13's clear154Guarded nulled every mapping position,
+ *        which crashed on SSC GD v2 (PUBLISHED 2026-12-08) with SYLLABUS_IMMUTABLE; the helper now refuses a real exam.
  * Run: node scripts/live/test_exam_intake_e1.cjs --local=54329 [--pre]   |   node scripts/live/test_exam_intake_e1.cjs [--pre]
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
@@ -74,6 +78,8 @@ const RB = body('154_rollback.sql');
 // ROLLBACK-DATA-GUARDS: 154's rollback refuses while real intake data exists (the owner's GD entry, 5 Dec) — cleared in
 // the same rolled-back block first (scripts/live/_rollback-prep.cjs; E-0c proves the whole outline table is unchanged after)
 const { clear154Guarded } = require(path.join(ROOT, 'scripts/live/_rollback-prep.cjs'));
+// QA-EXAM-GUARD: every syllabus write of this gate targets the QA exam, checked at run time before the first write
+const { assertQaExam } = require(path.join(ROOT, 'scripts/live/_qa-exam-guard.cjs'));
 /** later migrations that re-create fn_exam_course_outline / fn_exam_syllabus_read_model / fn_taxonomy_outline_set (newest first) */
 const LATER = [
   { file: '20261206000159_exam_question_link_2.sql', rollback: '159_rollback.sql' }, // EXAM-QUESTION-LINK-1: re-creates the read model
@@ -192,7 +198,7 @@ function client() {
   ];
   const payload = (extra = {}) => ({ contract_version: 4, based_on: 'E1 smoke notice (QA fixture)', ...extra });
   const papers = [{ name: 'E1 Smoke Paper I', questions: 100, marks: 200, duration_minutes: 60, negative_marking: '0.5 per wrong answer' }, { name: 'E1 Smoke Paper II', questions: 50 }];
-  const openDraft = async (exam) => svcR(`select public.fn_syllabus_exam_draft_open($1, null, $2, $3::jsonb, null, $4) r`, [exam, TIER, JSON.stringify(papers), ACTOR]);
+  const openDraft = async (exam) => (await assertQaExam(c, exam), svcR(`select public.fn_syllabus_exam_draft_open($1, null, $2, $3::jsonb, null, $4) r`, [exam, TIER, JSON.stringify(papers), ACTOR]));
   const paperIds = async (v) => (await q(`select id from public.exam_syllabus_nodes where syllabus_version_id = $1 and node_kind = 'PAPER' order by display_order`, [v])).map((r) => r.id);
   const create = (v, paper, subj, items, pl = payload()) => svc(`select public.fn_syllabus_exam_intake_create($1, $2, $3, $4::jsonb, $5::jsonb, null, $6) r`, [v, paper, subj, JSON.stringify(pl), JSON.stringify(items), ACTOR]);
   const items = async (sid) => q(`select id, item_key, level, decision, decision_node_id, matched_node_id, outline, outline_action from public.syllabus_intake_items where session_id = $1 order by item_key`, [sid]);
@@ -220,6 +226,7 @@ function client() {
       from public.exam_syllabus_nodes n where n.syllabus_version_id = $1 order by n.node_kind, n.display_order`, [v]);
   /** a PUBLISHED QA version: one SECTION, one UNIT per entry; each entry maps [node, position|null] pairs */
   const publishMapped = async (exam, units, tag) => {
+    await assertQaExam(c, exam); // QA-EXAM-GUARD
     const [v] = await q(`insert into public.exam_syllabus_versions (exam_id, version_tag, version_number, status, tier)
         values ($1, $2, (select coalesce(max(version_number), 0) + 1 from public.exam_syllabus_versions where exam_id = $1), 'DRAFT', $3) returning id`, [exam, tag, tag]);
     const [sec] = await q(`select public.fn_syllabus__insert_node($1, null, 'SECTION', 'E1 fixture section', null, 1, null, null, null, null, true) id`, [v.id]);
@@ -245,6 +252,7 @@ function client() {
     const qa = await one(`select id from public.exams where slug = $1`, [QA_EXAM]);
     const cgl = await one(`select e.id from public.exams e join public.exam_syllabus_versions v on v.exam_id = e.id where e.slug = 'ssc-cgl' and v.status = 'PUBLISHED' limit 1`);
     if (!qa || !cgl) throw new Error('the QA exam or the SSC CGL PUBLISHED version is missing');
+    await assertQaExam(c, qa.id); // QA-EXAM-GUARD: before any write to an exam's syllabus data (SSC CGL is read only)
     const before = await totals();
     if (!LOCAL) chk(`E-0a production master outlines before the run: ${B3O.describe(before)} (B3 pin ${B3O.B3.rows} / ${B3O.B3.lines} + hash; negative controls ok)`, B3O.b3Problems(before).length === 0 && B3O.selfTestOk(), B3O.b3Problems(before).join('; '));
     const cglMaps = Object.fromEntries((await q(`select m.canonical_node_type t, count(*)::int n from public.exam_syllabus_canonical_mappings m

@@ -12,8 +12,9 @@
  *       line, a duplicate line (any case), an untrimmed line, a newline, a SUBJECT node, an internal topic, no actor;
  *       a direct INSERT of 31 lines → 23514 (the table enforces it too); a wrong node_type → 23503
  *   D-3 clients: anon / authenticated cannot read or write outlines (42501) nor call any 138 function (42501)
- *   D-4 choice_group: a DRAFT version's SECTION accepts "language"; a UNIT / a bad slug → 23514
- *   D-5 selection stages: save draft (5 GD stages) → anon sees 0 (draft hidden); publish → anon sees 5; a new draft
+ *   D-4 choice_group: a DRAFT version's SECTION accepts "language"; a UNIT / a bad slug → 23514 (QA-EXAM-GUARD: on a DRAFT
+ *       version the gate builds on the QA exam inside the rolled-back block — never a real exam's draft)
+ *   D-5 selection stages (on the QA exam qa-syllabus-test since QA-EXAM-GUARD, owner 2026-12-09): save draft (5 GD-shaped stages) → anon sees 0 (draft hidden); publish → anon sees 5; a new draft
  *       (3) → anon still sees the 5; publish → the 5 ARCHIVED, anon sees 3; refused: unknown key / 21 stages (22023),
  *       a paper on a PET stage / a bad kind (23514), another exam's cycle (22023), publish without a draft (P0002),
  *       an anon INSERT (42501); discard → audited; discard of nothing → 0, no audit row
@@ -25,6 +26,10 @@
  *       cleared at the start of the D-2 block (inside its rolled-back transaction; every active subtopic has one since B3)
  *   D-7 rollback 138 (in the transaction): first the later rollbacks its ROLLBACK-CHAIN header names (139), then 138:
  *       every 138 object gone; exam_syllabus_nodes has its original columns
+ * QA-EXAM-GUARD (owner 2026-12-09): this gate writes syllabus data (versions, nodes, selection stages) ONLY on the QA exam
+ *   qa-syllabus-test; assertQaExam (scripts/live/_qa-exam-guard.cjs) runs before the first write. Until 2026-12-09 D-5 wrote
+ *   SSC GD's (ssc-gd-constable) selection stages and D-4 a real exam's DRAFT section; D-7's clear154Guarded nulled every
+ *   mapping position, which crashed on GD v2 (PUBLISHED 2026-12-08) with SYLLABUS_IMMUTABLE.
  * Run: node scripts/live/test_syllabus_map_b1.cjs --local=54329 --pre      (local)
  *      node scripts/live/test_syllabus_map_b1.cjs [--pre]                  (project DB, owner present)
  */
@@ -50,6 +55,8 @@ const RB_FIRST = runFirst(138);
 // ROLLBACK-DATA-GUARDS: 154's rollback (in 138's chain) refuses while real intake data exists — cleared in the same
 // rolled-back transaction first (scripts/live/_rollback-prep.cjs; D-0b proves the whole outline table is unchanged after)
 const { clear154Guarded } = require(path.join(ROOT, 'scripts/live/_rollback-prep.cjs'));
+// QA-EXAM-GUARD: every syllabus write of this gate targets the QA exam, checked at run time before the first write
+const { assertQaExam, QA_EXAM } = require(path.join(ROOT, 'scripts/live/_qa-exam-guard.cjs'));
 const ACTOR = 'syllabus-map-b1@courage-library.test';
 const FNS = ['fn_outline_lines_valid', 'fn_taxonomy_outline_set', 'fn_selection_stages_save_draft', 'fn_selection_stages_publish', 'fn_selection_stages_discard_draft'];
 
@@ -119,11 +126,12 @@ function client() {
     const [subtopic, subtopic2] = await q(`select id from public.canonical_taxonomy_nodes where node_type = 'SUBTOPIC' and is_active and not is_internal order by hierarchy_path limit 2`); // B3: every active subtopic has a master outline now — the D-2 block clears these two first
     const [subject] = await q(`select id from public.canonical_taxonomy_nodes where node_type = 'SUBJECT' and is_active limit 1`);
     const [internal] = await q(`select id from public.canonical_taxonomy_nodes where node_type = 'TOPIC' and is_internal limit 1`);
-    const [gd] = await q(`select id from public.exams where slug = 'ssc-gd-constable'`);
-    const [otherCycle] = await q(`select ec.id from public.exam_cycles ec join public.exams e on e.id = ec.exam_id where e.slug <> 'ssc-gd-constable' limit 1`);
-    const [draftSection] = await q(`select n.id from public.exam_syllabus_nodes n join public.exam_syllabus_versions v on v.id = n.syllabus_version_id where v.status = 'DRAFT' and n.node_kind = 'SECTION' limit 1`);
-    const [draftUnit] = await q(`select n.id from public.exam_syllabus_nodes n join public.exam_syllabus_versions v on v.id = n.syllabus_version_id where v.status = 'DRAFT' and n.node_kind = 'UNIT' limit 1`);
-    if (!topic || !subtopic || !subtopic2 || !subject || !gd) throw new Error('fixtures missing (a topic, two subtopics, a subject, ssc-gd-constable)');
+    // QA-EXAM-GUARD: the exam whose selection stages / syllabus draft this gate writes is the QA exam (never a real one)
+    const [qa] = await q(`select id from public.exams where slug = $1`, [QA_EXAM]);
+    // a cycle of ANOTHER exam: only passed to a call that must refuse it (D-5b), never written
+    const [otherCycle] = qa ? await q(`select ec.id from public.exam_cycles ec where ec.exam_id <> $1 limit 1`, [qa.id]) : [];
+    if (!topic || !subtopic || !subtopic2 || !subject || !qa) throw new Error(`fixtures missing (a topic, two subtopics, a subject, the QA exam ${QA_EXAM})`);
+    await assertQaExam(c, qa.id); // before any write to an exam's syllabus data
 
     // D-1 + D-6 (apply inside) ---------------------------------------------------------------------------
     await withLiveTransaction(c, async () => {
@@ -187,7 +195,7 @@ function client() {
         client3[`${role} read`] = await as(role, () => errCode(`select * from public.taxonomy_node_outlines`));
         client3[`${role} write`] = await as(role, () => errCode(`insert into public.taxonomy_node_outlines (node_id, node_type, items, source, updated_by_email) values ($1, 'TOPIC', '{A}', 'OWNER', 'x@y.z')`, [topic.id]));
         client3[`${role} outline call`] = await as(role, () => errCode(`select public.fn_taxonomy_outline_set($1, $2::text[], 'OWNER', null, 'a@b.c')`, [topic.id, ['A']]));
-        client3[`${role} stages call`] = await as(role, () => errCode(`select public.fn_selection_stages_publish($1, null, null, 'a@b.c')`, [gd.id]));
+        client3[`${role} stages call`] = await as(role, () => errCode(`select public.fn_selection_stages_publish($1, null, null, 'a@b.c')`, [qa.id]));
       }
       chk('D-3 anon / authenticated: no outline read / write, no 138 function (42501)', Object.values(client3).every((x) => x === '42501'), JSON.stringify(client3));
     });
@@ -195,6 +203,12 @@ function client() {
     // D-4 choice_group -----------------------------------------------------------------------------------
     await withLiveTransaction(c, async () => {
       await apply();
+      // QA-EXAM-GUARD: a DRAFT version with one SECTION and one UNIT on the QA exam, built inside this rolled-back block
+      await assertQaExam(c, qa.id);
+      const [dv] = await q(`insert into public.exam_syllabus_versions (exam_id, version_tag, version_number, status)
+          values ($1, 'b1-d4-qa-draft', (select coalesce(max(version_number), 0) + 1 from public.exam_syllabus_versions where exam_id = $1), 'DRAFT') returning id`, [qa.id]);
+      const [draftSection] = await q(`select public.fn_syllabus__insert_node($1, null, 'SECTION', 'B1 QA section', null, 1, null, null, null, null, true) id`, [dv.id]);
+      const [draftUnit] = await q(`select public.fn_syllabus__insert_node($1, $2, 'UNIT', 'B1 QA unit', null, 1, null, null, null, null, true) id`, [dv.id, draftSection.id]);
       if (!draftSection) chk('D-4 choice_group on a DRAFT SECTION — SKIPPED (no draft section in this database)', true);
       else {
         const okSet = await errCode(`update public.exam_syllabus_nodes set choice_group = 'language' where id = $1`, [draftSection.id]);
@@ -207,6 +221,7 @@ function client() {
     // D-5 selection stages ------------------------------------------------------------------------------
     await withLiveTransaction(c, async () => {
       await apply();
+      await assertQaExam(c, qa.id); // QA-EXAM-GUARD: the stages below are written on the QA exam only
       const five = [
         { stage: 'CBT', name: 'Computer Based Examination', nature: 'MERIT', paper: 'Computer Based Examination' },
         { stage: 'PET', name: 'Physical Efficiency Test', nature: 'QUALIFYING', details: { male: '5 km in 24 minutes' } },
@@ -214,9 +229,9 @@ function client() {
         { stage: 'MEDICAL', name: 'Detailed Medical Examination', nature: 'QUALIFYING' },
         { stage: 'DV', name: 'Document Verification', nature: 'QUALIFYING' },
       ];
-      const save = (stages, cycle = null) => q(`select public.fn_selection_stages_save_draft($1, $2, $3::jsonb, 'https://ssc.gov.in/notice', '2026-11-01', null, $4) r`, [gd.id, cycle, JSON.stringify(stages), ACTOR]).then((r) => r[0].r);
-      const publish = () => q(`select public.fn_selection_stages_publish($1, null, null, $2) r`, [gd.id, ACTOR]).then((r) => r[0].r);
-      const anonSees = () => as('anon', () => q(`select count(*)::int n from public.exam_selection_stages where exam_id = $1`, [gd.id]).then((r) => r[0].n));
+      const save = (stages, cycle = null) => q(`select public.fn_selection_stages_save_draft($1, $2, $3::jsonb, 'https://ssc.gov.in/notice', '2026-11-01', null, $4) r`, [qa.id, cycle, JSON.stringify(stages), ACTOR]).then((r) => r[0].r);
+      const publish = () => q(`select public.fn_selection_stages_publish($1, null, null, $2) r`, [qa.id, ACTOR]).then((r) => r[0].r);
+      const anonSees = () => as('anon', () => q(`select count(*)::int n from public.exam_selection_stages where exam_id = $1`, [qa.id]).then((r) => r[0].n));
       const s1 = await as('service_role', () => save(five));
       const seeDraft = await anonSees();
       const p1 = await as('service_role', publish);
@@ -225,23 +240,23 @@ function client() {
       const seeStill = await anonSees();
       const p2 = await as('service_role', publish);
       const seeNew = await anonSees();
-      const [arch] = await q(`select count(*)::int n from public.exam_selection_stages where exam_id = $1 and status = 'ARCHIVED'`, [gd.id]);
+      const [arch] = await q(`select count(*)::int n from public.exam_selection_stages where exam_id = $1 and status = 'ARCHIVED'`, [qa.id]);
       chk('D-5a draft hidden from candidates; publish shows it; a newer draft never leaks; republish archives the old set',
         s1.stages === 5 && seeDraft === 0 && p1.published === 5 && seePub === 5 && s2.stages === 3 && seeStill === 5 && p2.published === 3 && p2.archived === 5 && seeNew === 3 && arch.n === 5,
         JSON.stringify({ s1, seeDraft, p1, seePub, s2, seeStill, p2, seeNew, arch }));
       const e = {};
-      e['unknown key'] = await as('service_role', () => errCode(`select public.fn_selection_stages_save_draft($1, null, $2::jsonb, null, null, null, $3)`, [gd.id, JSON.stringify([{ stage: 'PET', name: 'PET', nature: 'QUALIFYING', colour: 'red' }]), ACTOR]));
-      e['21 stages'] = await as('service_role', () => errCode(`select public.fn_selection_stages_save_draft($1, null, $2::jsonb, null, null, null, $3)`, [gd.id, JSON.stringify(Array.from({ length: 21 }, () => ({ stage: 'OTHER', name: 'Stage', nature: 'QUALIFYING' }))), ACTOR]));
-      e['paper on PET'] = await as('service_role', () => errCode(`select public.fn_selection_stages_save_draft($1, null, $2::jsonb, null, null, null, $3)`, [gd.id, JSON.stringify([{ stage: 'PET', name: 'PET', nature: 'QUALIFYING', paper: 'CBT' }]), ACTOR]));
-      e['bad kind'] = await as('service_role', () => errCode(`select public.fn_selection_stages_save_draft($1, null, $2::jsonb, null, null, null, $3)`, [gd.id, JSON.stringify([{ stage: 'RUN', name: 'Run', nature: 'QUALIFYING' }]), ACTOR]));
-      if (otherCycle) e['another exam cycle'] = await as('service_role', () => errCode(`select public.fn_selection_stages_save_draft($1, $2, $3::jsonb, null, null, null, $4)`, [gd.id, otherCycle.id, JSON.stringify(five), ACTOR]));
-      e['publish without draft'] = await as('service_role', () => errCode(`select public.fn_selection_stages_publish($1, null, null, $2)`, [gd.id, ACTOR]));
-      e['anon insert'] = await as('anon', () => errCode(`insert into public.exam_selection_stages (exam_id, position, stage_kind, name, nature, created_by_email) values ($1, 1, 'PET', 'PET', 'QUALIFYING', 'x@y.z')`, [gd.id]));
+      e['unknown key'] = await as('service_role', () => errCode(`select public.fn_selection_stages_save_draft($1, null, $2::jsonb, null, null, null, $3)`, [qa.id, JSON.stringify([{ stage: 'PET', name: 'PET', nature: 'QUALIFYING', colour: 'red' }]), ACTOR]));
+      e['21 stages'] = await as('service_role', () => errCode(`select public.fn_selection_stages_save_draft($1, null, $2::jsonb, null, null, null, $3)`, [qa.id, JSON.stringify(Array.from({ length: 21 }, () => ({ stage: 'OTHER', name: 'Stage', nature: 'QUALIFYING' }))), ACTOR]));
+      e['paper on PET'] = await as('service_role', () => errCode(`select public.fn_selection_stages_save_draft($1, null, $2::jsonb, null, null, null, $3)`, [qa.id, JSON.stringify([{ stage: 'PET', name: 'PET', nature: 'QUALIFYING', paper: 'CBT' }]), ACTOR]));
+      e['bad kind'] = await as('service_role', () => errCode(`select public.fn_selection_stages_save_draft($1, null, $2::jsonb, null, null, null, $3)`, [qa.id, JSON.stringify([{ stage: 'RUN', name: 'Run', nature: 'QUALIFYING' }]), ACTOR]));
+      if (otherCycle) e['another exam cycle'] = await as('service_role', () => errCode(`select public.fn_selection_stages_save_draft($1, $2, $3::jsonb, null, null, null, $4)`, [qa.id, otherCycle.id, JSON.stringify(five), ACTOR]));
+      e['publish without draft'] = await as('service_role', () => errCode(`select public.fn_selection_stages_publish($1, null, null, $2)`, [qa.id, ACTOR]));
+      e['anon insert'] = await as('anon', () => errCode(`insert into public.exam_selection_stages (exam_id, position, stage_kind, name, nature, created_by_email) values ($1, 1, 'PET', 'PET', 'QUALIFYING', 'x@y.z')`, [qa.id]));
       const want = { 'unknown key': '22023', '21 stages': '22023', 'paper on PET': '23514', 'bad kind': '23514', 'another exam cycle': '22023', 'publish without draft': 'P0002', 'anon insert': '42501' };
       chk(`D-5b refused: ${Object.keys(e).join(', ')}`, Object.entries(e).every(([k, v]) => v === want[k]), JSON.stringify(e));
       await as('service_role', () => save(five));
-      const d1 = await as('service_role', () => q(`select public.fn_selection_stages_discard_draft($1, null, null, $2) r`, [gd.id, ACTOR]).then((r) => r[0].r));
-      const d2 = await as('service_role', () => q(`select public.fn_selection_stages_discard_draft($1, null, null, $2) r`, [gd.id, ACTOR]).then((r) => r[0].r));
+      const d1 = await as('service_role', () => q(`select public.fn_selection_stages_discard_draft($1, null, null, $2) r`, [qa.id, ACTOR]).then((r) => r[0].r));
+      const d2 = await as('service_role', () => q(`select public.fn_selection_stages_discard_draft($1, null, null, $2) r`, [qa.id, ACTOR]).then((r) => r[0].r));
       chk('D-5c discard → audited; discard of nothing → 0, no audit row', d1.discarded === 5 && d2.discarded === 0 && (await audits('SELECTION_STAGES_DISCARD_DRAFT')) === 1, JSON.stringify({ d1, d2 }));
     });
 
