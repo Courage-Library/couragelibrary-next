@@ -57,6 +57,10 @@ const SIGS = {
 /** md5(pg_get_functiondef) before 153 (the live definitions 153 was written against) and after it */
 const PRE_MD5 = { create_draft: '54f2e4ebc19d149607aeba4d4b211b62', repointed: '099157546861b157a22792b1f8438d56', merge: 'd3b0e4989e399f863198acb32cae5ab6' };
 const POST_MD5 = { create_draft: '128de1733646be5158b20af17a074412', repointed: 'bc6a551bc249ea1395c58f234fa0a9a5', merge: 'f22cc0cb3c06f711e91553edd2316a1e' };
+/** PINNED-GATES-1 (165, TAXONOMY-MERGE-FK-CLASSIFIED): the merge since 165 = the 153 definition + the explicit FK
+ *  classification (TAXONOMY-MERGE-FK-CLASSIFIED T-2 proves it adds nothing else); either definition passes S-1b */
+const MERGE_165_MD5 = 'f448b047cb58b0073324109115cb3a93';
+const postOk = (m) => m.create_draft === POST_MD5.create_draft && m.repointed === POST_MD5.repointed && [POST_MD5.merge, MERGE_165_MD5].includes(m.merge);
 const GUARD_MSG = /SYLLABUS_OUTLINE_SINGLE_SOURCE: lesson outlines live once on the master node/;
 
 let ok = true;
@@ -126,7 +130,7 @@ function client() {
         g && /BEFORE INSERT OR UPDATE OF metadata ON public\.exam_syllabus_nodes FOR EACH ROW EXECUTE FUNCTION (public\.)?fn_guard_exam_syllabus_nodes_no_outlines\(\)/.test(g.d)
         && g.prosecdef === false && JSON.stringify(g.proconfig) === JSON.stringify(['search_path=""']) && !g.anon_x && !g.auth_x && g.public_x === 0, JSON.stringify(g));
       const m = await md5s();
-      chk('S-1b the three re-created functions hash to the pinned 153 definitions', JSON.stringify(m) === JSON.stringify(POST_MD5), JSON.stringify(m));
+      chk('S-1b the three re-created functions hash to the pinned 153 definitions (the merge: 153, or 165 after TAXONOMY-MERGE-FK-CLASSIFIED)', postOk(m), JSON.stringify(m));
       const a = await q(`select p.oid::regprocedure::text sig, p.prosecdef, p.proconfig,
           has_function_privilege('anon', p.oid, 'EXECUTE') anon_x, has_function_privilege('authenticated', p.oid, 'EXECUTE') auth_x, has_function_privilege('service_role', p.oid, 'EXECUTE') svc_x
           from pg_proc p where p.oid in (${Object.values(SIGS).map((s) => `'${s}'::regprocedure`).join(', ')}) order by 1`);

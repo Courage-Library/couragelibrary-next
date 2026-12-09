@@ -27,6 +27,26 @@ with the repo's schema + non-personal rows, or a schema-only build from the migr
 `--local` on every push that touches supabase/migrations, docs/database/rollback or these gates, and D-7L, E-12a, E-12b
 (with a lesson fixture that reproduces the "Number System" case), E-13L, FB-7L and P-7L pass there.
 
+## TAXONOMY-MERGE-164 (incident, 2026-12-09): every taxonomy merge failed after migration 164 — fix 165 built, NOT applied
+
+TAXONOMY-MERGE-164 — 164 (QUESTION-SUBTOPIC-MAP, applied) added question_subtopic_suggestions with two foreign keys into
+canonical_taxonomy_nodes and, on purpose, service_role SELECT + INSERT only (QSM-3). fn_taxonomy_merge_nodes (153, SECURITY
+INVOKER, called as service_role) re-pointed EVERY foreign key into the tree that was not in its NOT IN list, so since the
+164 apply every merge fails with `permission denied for table question_subtopic_suggestions` (42501). Broken live gates:
+CA1-TAXONOMY F-1 / F-2 / F-4, CA2-INTAKE C-2, SINGLE-SOURCE S-5a / c / d, SYLLABUS-ALIAS-GUARD AG-7.
+**Why no gate caught it:** the merge was catalogue-driven (implicit: "everything not excluded is re-pointed"), so a NEW
+table changed its behaviour without touching its code; no gate tied "a new FK into the tree" to the merge, 164's gates did
+not grep for fn_taxonomy_merge_nodes (it is not in 164's SQL), and the merge's own gates only run on a live dispatch after
+the apply. **Fix (owner: forward fix, 2026-12-09):** migration 165 (`20261209000165_merge_skip_subtopic_suggestions.sql`,
+rollback `165_rollback.sql`) — the merge lists every FK column explicitly as UPDATE (39) or SKIP (11, reason per line;
+both 164 columns SKIP, service_role keeps no UPDATE) and fails closed (`TAXONOMY_RULE: merge blocked: <table>.<column>
+references taxonomy nodes but is not classified UPDATE/SKIP in fn_taxonomy_merge_nodes`) before any lock or write. A
+pending suggestion on a merged (inactive) source is refused at approval by the 164 fit rule (SUBTOPIC_NOT_IN_TOPIC).
+Gates: TAXONOMY-MERGE-FK-CLASSIFIED (offline: every FK in the migrations must be classified in the 165 function) and
+TAXONOMY-MERGE-FK-CLASSIFIED-LIVE (pg_constraint vs pg_get_functiondef; dummy FK table → refused), QUESTION-SUBTOPIC-MAP-LIVE
+QSM-7 / NC-7. **Done when** 165 is applied (backup + TLS → `--pre` runs → apply) and the live gates above, CA1-TAXONOMY,
+CA2-INTAKE, SINGLE-SOURCE and SYLLABUS-ALIAS-GUARD pass on the project database.
+
 ## LIVE-REAL-ROW-WRITES (owner, 2026-12-09): live gates that still change REAL rows inside their rolled-back transaction
 
 LIVE-REAL-ROW-WRITES — the LIVE-WRITE-SCOPE sweep (2026-12-09) found writes that are not database-wide in the
@@ -43,6 +63,9 @@ pinned to a real id the gate looks up, so a NEW one fails offline but these stay
   SUBJECT / TOPIC), test_suite_scope_controls.cjs C-3 (a real node outside the touch-set and the fixture subject),
   test_ca3_lessons.cjs (a real LEGACY_MDX version, refusal probes), test_pay1_b6.cjs A-2 (the access policy of an existing
   mock), test_pay1_b2a.cjs (series_id of the oldest real mock), test_single_source.cjs S-3 (a DRAFT created on SSC CGL — a real exam — and its units).
+**Owner decision 2026-12-09:** "convert the 8 gate writes on real rows to QA fixtures (they lock production rows even when
+rolled back)" — the 8 pinned writes above (CA1-TAXONOMY, CA7, LESSON-PROMPT-2, SCOPE-CONTROLS C-3, CA3-LESSONS, PAY1-B6 A-2,
+PAY1-B2A, SINGLE-SOURCE S-3).
 **Done when** each of these works on rows the gate creates (a QA exam / QA category / QA plan / QA settings row where the
 function under test can be pointed at one), or proves a refusal instead, or is moved to its `--local` mode; and Q-6 has no
 OPEN exception left.
@@ -63,7 +86,9 @@ Dispatch 48254829448 (main 71ab19ad): attempt 1's db shard took 50 min; the reru
 (0 FAIL lines) and log-scan OK at 09:36:21, then hit `timeout-minutes: 52` during post-job cleanup (09:36:25) → the job
 shows "cancelled". The shard has no headroom left (B1 / E1 / MOCK-MEDIUM / QUESTION-SUBTOPIC-MAP gates added). **The task:**
 split the db shard (e.g. db-a / db-b by measured gate time from live-gate-caps.json) — never raise the timeout, never drop
-a gate. **Done when** every live shard finishes with ≥ 15 % headroom under its cap on two consecutive dispatches.
+a gate. **Owner decision 2026-12-09:** "split the db shard in CI-LEAN-2". Note: TAXONOMY-MERGE-FK-CLASSIFIED-LIVE (165) joined
+the db shard on 2026-12-09 (cap 180 s), so the shard has even less headroom until CI-LEAN-2.
+**Done when** every live shard finishes with ≥ 15 % headroom under its cap on two consecutive dispatches.
 
 ## MOCK-SECTIONAL-NO-REUSE (owner, 2026-12-09): no-reuse for sectional mocks when each section has 100+ published questions
 

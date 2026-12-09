@@ -25,14 +25,21 @@
  *   QSM-5  flag off (exams.require_subtopic_on_publish = false for GD, in an undone savepoint) → the GD question without a
  *          subtopic publishes
  *   QSM-6  cleanup: after the rolled-back transaction no fixture node / audit row of this run is left (read-only check)
+ *   QSM-7  (165, TAXONOMY-MERGE-164) a merge of QA subtopic M1 (a pending suggestion of a QA question points at it; another
+ *          QA question has it set) into QA subtopic M2 as service_role SUCCEEDS (no 42501): M1 inactive + merged into M2;
+ *          the question that had M1 now has M2 (UPDATE); the suggestion still points at M1, pending (SKIP); approving it
+ *          through fn_question_subtopic_apply is refused (SUBTOPIC_NOT_IN_TOPIC, 23514) and changes nothing (no subtopic,
+ *          no audit row, still pending). Needs 165 (applied, or --pre165)
  * Negative controls (each in a savepoint, undone; each must make its check FAIL):
  *   NC-1 the audit row of a set written with another action type → QSM-1 FAILS
  *   NC-2 the rule accepts any subtopic (fn_question_subtopic_fits: OR true) → QSM-2 FAILS
  *   NC-3 an AFTER INSERT trigger that applies every new suggestion → QSM-3 FAILS
  *   NC-4 the publish guard a NOTICE (QF_SUBTOPIC_REQUIRED not raised) → QSM-4 FAILS
  *   NC-5 the flag left ON → QSM-5 FAILS
+ *   NC-7 the merge reverted to the 153 definition (165's rollback text) → QSM-7 FAILS (the merge hits 42501)
  * Run: node scripts/live/test_question_subtopic_map_live.cjs [--pre] | --local=<port> [--pre]
- *   --pre   164 is not applied yet: the transaction first runs the migration
+ *   --pre      164 is not applied yet: the transaction first runs the migration
+ *   --pre165   165 is not applied yet: the transaction runs 165 first (after 164), so QSM-7 / NC-7 can run before the apply
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
 const fs = require('fs');
@@ -44,9 +51,15 @@ const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.
 const { qaTopic } = require(path.join(ROOT, 'scripts/live/_qa-course.cjs'));
 
 const PRE = process.argv.includes('--pre');
+const PRE165 = process.argv.includes('--pre165');
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
 const SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261209000164_question_subtopic_map.sql'), 'utf8');
 const RB = fs.readFileSync(path.join(ROOT, 'docs/database/rollback/164_rollback.sql'), 'utf8');
+const SQL165 = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261209000165_merge_skip_subtopic_suggestions.sql'), 'utf8').replace(/\r\n/g, '\n');
+const RB165 = fs.readFileSync(path.join(ROOT, 'docs/database/rollback/165_rollback.sql'), 'utf8').replace(/\r\n/g, '\n');
+/** the 153 merge, byte-exactly (165's rollback) — NC-7 puts it back inside an undone savepoint */
+const MERGE_153 = RB165.slice(RB165.indexOf('CREATE OR REPLACE FUNCTION public.fn_taxonomy_merge_nodes('), RB165.indexOf('$function$;', RB165.indexOf('AS $function$')) + '$function$;'.length);
+const MERGE = 'public.fn_taxonomy_merge_nodes(uuid,uuid,uuid,text,text)';
 const PIN = (SQL.match(/'public\.fn_publish_question_version\(uuid,uuid\)'::regprocedure\)\) <> '([0-9a-f]{32})'/) || [])[1];
 const APPLY = 'public.fn_question_subtopic_apply(jsonb,uuid,text)';
 const FITS = 'public.fn_question_subtopic_fits(uuid,uuid)';
@@ -173,6 +186,8 @@ function client() {
       const S2 = await sub(T, `${RUN}-s2`, `QSM S2 ${RUN}`);
       const SOFF = await sub(T, `${RUN}-soff`, `QSM inactive ${RUN}`, false);
       const X1 = await sub(T2, `${RUN}-x1`, `QSM X1 ${RUN}`);
+      const M1 = await sub(T, `${RUN}-m1`, `QSM M1 ${RUN}`);
+      const M2 = await sub(T, `${RUN}-m2`, `QSM M2 ${RUN}`);
       let k = 0;
       /** a question up to APPROVED (not published) through the official import + review path */
       const approved = async (examId, topicId) => {
@@ -318,6 +333,48 @@ function client() {
       chk('QSM-5 flag off (undone) → a GD question without a subtopic publishes', r5.ok && r5.v.ok, JSON.stringify(r5.v?.detail ?? r5.msg));
       const nc5 = await inSp(async () => (await qsm5(false)).ok, { undo: true });
       chk('NC-5 the flag left on → QSM-5 FAILS', nc5.ok && nc5.v === false, JSON.stringify(nc5));
+
+      // ---------- QSM-7 (165) a merge skips the suggestions; a suggestion on the merged source is refused at approval
+      const has165 = async () => (await one(`select position('is not classified UPDATE/SKIP in fn_taxonomy_merge_nodes' in prosrc) > 0 p from pg_proc where oid = $1::regprocedure`, [MERGE])).p;
+      if (PRE165) {
+        if (await has165()) throw Object.assign(new Error('--pre165 but the merge is already the 165 definition (165 applied?) — run without --pre165'), { code: 'PRE_BUT_PRESENT' });
+        const a165 = await inSp(() => c.query(SQL165));
+        if (!a165.ok) throw Object.assign(new Error(`--pre165: 165 does not apply: ${a165.code} ${a165.msg}`), { code: a165.code });
+      }
+      if (!(await has165())) {
+        chk('QSM-7 a merge of a subtopic with a pending suggestion succeeds (165)', false, 'fn_taxonomy_merge_nodes is not the 165 definition (165 not applied) — run with --pre165');
+        chk('NC-7 the 153 merge → QSM-7 FAILS', false, 'not run (165 not applied)');
+      } else {
+        const qsm7 = async () => {
+          const a = await approved(gd, T);
+          const sid = await suggest(a.qid, M1);
+          const b = await approved(gd, T);
+          const setB = await apply([{ question_id: b.qid, action: 'change', subtopic_id: M1 }]);
+          const m = await as(...SVC, `select public.fn_taxonomy_merge_nodes($1, $2, $3, $4, 'QSM-7 merge of QA fixture subtopics') r`, [M1, M2, admin, 'qa-admin@courage-library.test']);
+          const src = await one(`select is_active, metadata->>'merged_into' mi from canonical_taxonomy_nodes where id = $1`, [M1]);
+          const sug = await one(`select subtopic_id::text s, status from question_subtopic_suggestions where id = $1`, [sid]);
+          const subB = await subOf(b.qid);
+          const before = await audits([a.qid], 'QUESTION_SUBTOPIC_SET');
+          const appr = await apply([{ question_id: a.qid, action: 'approve', suggestion_id: sid }]);
+          const after = await audits([a.qid], 'QUESTION_SUBTOPIC_SET');
+          const subA = await subOf(a.qid);
+          const sug2 = await one(`select subtopic_id::text s, status from question_subtopic_suggestions where id = $1`, [sid]);
+          return {
+            ok: setB.ok && m.ok && src.is_active === false && src.mi === M2 && subB === M2 && sug.s === M1 && sug.status === 'pending'
+              && !appr.ok && appr.code === '23514' && /SUBTOPIC_NOT_IN_TOPIC/.test(appr.msg) && subA === null && after === before && sug2.s === M1 && sug2.status === 'pending',
+            detail: { setB: setB.msg ?? setB.v, m: m.ok ? m.v.rows[0].r : `${m.code} ${m.msg}`, src, subB, sug, appr: appr.ok ? appr.v : `${appr.code} ${appr.msg}`, before, after, subA, sug2 },
+          };
+        };
+        const r7 = await inSp(qsm7, { undo: true });
+        chk('QSM-7 (165) merging QA subtopic M1 (a pending suggestion points at it) into M2 as service_role succeeds (no 42501): M1 inactive + merged into M2, a question on M1 re-pointed to M2, the suggestion still on M1 and pending; approving it → SUBTOPIC_NOT_IN_TOPIC (23514), nothing changed',
+          r7.ok && r7.v.ok, JSON.stringify(r7.v?.detail ?? r7.msg));
+        const nc7 = await inSp(async () => {
+          await c.query(MERGE_153);
+          return qsm7();
+        }, { undo: true });
+        chk('NC-7 the merge reverted to the 153 definition → QSM-7 FAILS (the merge hits 42501)',
+          nc7.ok && nc7.v.ok === false && /^42501 /.test(String(nc7.v.detail.m)), JSON.stringify(nc7.v?.detail ?? nc7.msg));
+      }
     });
   } catch (e) {
     chk('QUESTION-SUBTOPIC-MAP-LIVE ran', false, `${e.code || ''} ${e.message}`);

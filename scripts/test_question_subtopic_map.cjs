@@ -46,7 +46,7 @@
  *   A-6 types/database.ts: exams.require_subtopic_on_publish (Row / Insert / Update), the table, the 2 callable functions
  *   G-1 registered: QUESTION-SUBTOPIC-MAP in the CI offline list; QUESTION-SUBTOPIC-MAP-LIVE in the db shard, caps and the
  *       canonical list; EXAM-INTAKE-E2-LIVE L-0a OWN lists 164; the live gate requires safe-net first, one rolled-back
- *       transaction, --pre, QSM-0..QSM-6 + NC-1..NC-5 and its negative-control anchors exist in 164
+ *       transaction, --pre, QSM-0..QSM-7 + NC-1..NC-5, NC-7 (165) and its negative-control anchors exist in 164
  * Negative controls (each must FAIL its check): N-1 the publish guard removed → S-2; N-2 a changed md5 pin → S-1; N-3 the
  *   apply without the fit rule → S-3; N-4 the apply without the SET audit row → S-3; N-5 UPDATE granted to service_role →
  *   S-4; N-6 a policy for authenticated → S-4; N-7 the insert guard accepting a non-pending row → S-5; N-8 the rule
@@ -381,7 +381,7 @@ try {
     const db = ci.slice(ci.indexOf("if: matrix.shard == 'db'"), ci.indexOf("if: matrix.shard == 'dbfree'"));
     const L = SRC.live;
     const live = L.indexOf("require('../db/safe-net.cjs')") >= 0 && L.indexOf("require('../db/safe-net.cjs')") < L.indexOf("require('pg')") && /withLiveTransaction\(c, async/.test(L) && /process\.argv\.includes\('--pre'\)/.test(L)
-      && ['QSM-0 ', 'QSM-0b ', 'QSM-1 ', 'QSM-2 ', 'QSM-3 ', 'QSM-4 ', 'QSM-5 ', 'QSM-6 ', 'NC-1 ', 'NC-2 ', 'NC-3 ', 'NC-4 ', 'NC-5 '].every((id) => L.includes(`'${id}`))
+      && ['QSM-0 ', 'QSM-0b ', 'QSM-1 ', 'QSM-2 ', 'QSM-3 ', 'QSM-4 ', 'QSM-5 ', 'QSM-6 ', 'QSM-7 ', 'NC-1 ', 'NC-2 ', 'NC-3 ', 'NC-4 ', 'NC-5 ', 'NC-7 '].every((id) => L.includes(`'${id}`))
       && !/\bCOMMIT\b/.test(L);
     const anchors = SRC.mig.includes("VALUES ('QUESTION_SUBTOPIC_SET',") && SRC.mig.includes('           AND s.is_active);') && SRC.mig.includes("RAISE EXCEPTION 'QF_SUBTOPIC_REQUIRED");
     const own = /\/000164_question_subtopic_map\\\.sql\$\//.test(SRC.e2);
@@ -391,7 +391,7 @@ try {
       detail: JSON.stringify({ live, anchors, own }),
     };
   };
-  r = g1(); check('G-1 registered: offline list; QUESTION-SUBTOPIC-MAP-LIVE in the db shard, caps, canonical list; E2 OWN lists 164; the live gate safe-net first, rolled back, --pre, QSM-0..6 + NC-1..5, anchors in 164', r.ok, r.detail);
+  r = g1(); check('G-1 registered: offline list; QUESTION-SUBTOPIC-MAP-LIVE in the db shard, caps, canonical list; E2 OWN lists 164; the live gate safe-net first, rolled back, --pre, QSM-0..7 + NC-1..5, NC-7, anchors in 164', r.ok, r.detail);
 
   // ---------------------------------------------------------------- negative controls
   const neg = [
