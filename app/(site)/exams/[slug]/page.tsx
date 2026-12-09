@@ -19,8 +19,7 @@ import { getSignupAvailability } from "@/lib/auth/signup-availability";
 import { continueTarget, cycleInfo, glanceRows, guideGroups, preferModules, resolveExamCta, withChoiceGroups, type MockListItem } from "@/lib/exams/exam-page";
 import { examMocks, examPageUser, examPatternChoiceGroups, userContentLanguage } from "@/lib/exams/exam-page-server";
 import { categoryIntro } from "@/lib/exams/categories";
-import { publishedMockMedia } from "@/lib/mocks/server-reads";
-import { mediaInList, preselectMedium, withMedia } from "@/lib/mocks/medium";
+import { mediaInList, preselectMedium } from "@/lib/mocks/medium";
 
 /**
  * F1 (#75): the exam home page — the one page a student uses to understand an exam and start. Order (mobile first):
@@ -123,8 +122,9 @@ export default async function ExamHomePage({ params }: Props) {
   const totals = syllabus.state === "AVAILABLE" ? syllabus.totals : null;
   const [language, mocks, courseLive, caArticles, choiceRows] = await Promise.all([
     userContentLanguage(),
-    // MOCK-MEDIUM (163): each listed mock's medium (the same published static mocks; a failed read → no medium)
-    examMocks(exam.id).then(async (list) => withMedia(list, await publishedMockMedia(list.map((m) => m.id)))),
+    // MOCK-MEDIUM (163): each listed mock carries its medium from the public list itself (fn_public_exam_mocks, the
+    // visitor's session client — no service-role read on this public page)
+    examMocks(exam.id),
     // LIVE-GREEN-1 3c: isCourseLive now THROWS on a read error; on the hub that only hides the course link, as before
     // (backlog READ-404-SWEEP: partial sections)
     totals && totals.servable_documents > 0 ? isCourseLive(exam.id).catch(() => false) : Promise.resolve(false),

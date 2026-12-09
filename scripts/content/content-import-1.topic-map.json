@@ -1,5 +1,5 @@
 {
-  "_rule": "CONTENT-IMPORT-1: legacy CSV topic name -> canonical TOPIC slug, EXACT name matches within the file's subject only (architect: unmapped = flagged, never guessed). A topic missing here is UNMAPPED and skipped. Reviewed list; edit only with a ruling.",
+  "_rule": "CONTENT-IMPORT-1: legacy CSV topic name -> canonical TOPIC slug, EXACT name matches within the file's subject only (architect: unmapped = flagged, never guessed). A topic missing here is UNMAPPED and skipped. A value may also be {\"topic\": <topic slug>, \"subtopic\": <subtopic slug>} (owner ruling): the subtopic is resolved by exact slug / name UNDER that topic only; not found there = the row is rejected (SUBTOPIC_NOT_IN_TOPIC), a malformed entry = UNMAPPED_SUBTOPIC, never guessed. \"skip\" lists labels the owner ruled out (kept UNMAPPED; the dry-run lists their row numbers only). Reviewed list; edit only with a ruling.",
   "English.csv": {
     "subject": "English Comprehension",
     "topics": {
@@ -51,10 +51,42 @@
   },
   "Hindi.csv": {
     "subject": "Hindi",
-    "_note": "MOCK-MEDIUM Q6 (2026-12-09): the SSC GD Hindi-language paper -> the canonical root subject \"Hindi\" (LANGUAGE). Topics mapped by EXACT name only, checked read-only against the database (12 topics): \"Fill in the Blanks\" and \"Spelling\". The other CSV labels (One Word Substitution, Error Spotting, Synonyms, Antonyms, Idioms & Phrases, Comprehension, Sentence Rearrangement, Classification, History) have no topic of exactly that name and stay UNMAPPED_TOPIC until the owner rules.",
+    "_note": "MOCK-MEDIUM Q6 (2026-12-09): the SSC GD Hindi-language paper -> the canonical root subject \"Hindi\" (LANGUAGE). Owner ruling 2026-12-09 (explicit, nothing guessed): CSV label -> Topic > Subtopic: Comprehension -> Reading Comprehension > Passage Understanding; Synonyms -> Vocabulary > Synonyms; Antonyms -> Vocabulary > Antonyms; One Word Substitution -> Vocabulary > One Word Substitution; Idioms & Phrases -> Idioms and Proverbs > Idioms; Error Spotting -> Sentence Correction > Grammatical Sentence Correction; Sentence Rearrangement -> Sentence Structure and Transformation > Sentence Rearrangement; Fill in the Blanks and Spelling -> the topic of that exact name (no subtopic). Classification and History: skipped (UNMAPPED). Every topic / subtopic checked read-only against canonical_taxonomy_nodes (active, exactly once under its topic in the Hindi subject).",
     "topics": {
+      "Comprehension": {
+        "topic": "reading-comprehension",
+        "subtopic": "passage-understanding"
+      },
+      "Synonyms": {
+        "topic": "vocabulary",
+        "subtopic": "synonyms"
+      },
+      "Antonyms": {
+        "topic": "vocabulary",
+        "subtopic": "antonyms"
+      },
+      "One Word Substitution": {
+        "topic": "vocabulary",
+        "subtopic": "one-word-substitution"
+      },
+      "Idioms & Phrases": {
+        "topic": "idioms-and-proverbs",
+        "subtopic": "idioms"
+      },
+      "Error Spotting": {
+        "topic": "sentence-correction",
+        "subtopic": "grammatical-sentence-correction"
+      },
+      "Sentence Rearrangement": {
+        "topic": "sentence-structure-and-transformation",
+        "subtopic": "sentence-rearrangement"
+      },
       "Fill in the Blanks": "fill-in-the-blanks",
       "Spelling": "spelling"
+    },
+    "skip": {
+      "Classification": "owner ruling 2026-12-09: skipped (no Hindi-language topic) — UNMAPPED",
+      "History": "owner ruling 2026-12-09: skipped (not a Hindi-language topic) — UNMAPPED"
     }
   }
 }

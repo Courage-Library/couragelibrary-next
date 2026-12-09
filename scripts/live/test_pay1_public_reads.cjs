@@ -26,8 +26,9 @@ const PRE = process.argv.includes('--pre');
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
 const SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261116000145_pay1_b2b_public_reads.sql'), 'utf8');
 const FNS = ['fn_public_exam_mocks(uuid)', 'fn_public_mock_counts()', 'fn_public_hindi_question_count()', 'fn_public_mock_shape(uuid)', 'fn_public_ca_daily_mock_id(date)'];
+// MOCK-MEDIUM (163): fn_public_exam_mocks also returns medium (the paper's language code en / hi / null — a listing figure)
 const OUT_OK = new Set(['id', 'title', 'duration_minutes', 'total_questions', 'total_marks', 'is_free', 'test_type', 'exam_id', 'published_mocks',
-  'fn_public_hindi_question_count', 'fn_public_ca_daily_mock_id']);
+  'fn_public_hindi_question_count', 'fn_public_ca_daily_mock_id', 'medium']);
 
 let ok = true;
 const chk = (n, cond, info) => {

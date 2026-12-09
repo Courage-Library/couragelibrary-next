@@ -10,7 +10,9 @@
  *        staff drafts but cannot publish / archive; admin can; validation-blocked publish returns the report
  *   E-04 English only (decision #35, clarified by #85): no UI-language / medium switch, no Hindi UI labels,
  *        lang="hi" only on content inputs (data-content-field) or content displays (data-content-display);
- *        E-04b self-tests both sides
+ *        E-04b self-tests both sides. ONE documented exemption (PAPER_MEDIUM_EXEMPTION, owner decision MOCK-MEDIUM
+ *        2026-12-09): the mock's paper-medium <select> in components/admin/admin-mock-tests-manager.tsx only;
+ *        E-04c self-tests that the same literal in another file / another field of that file still fails
  *   E-08 GAP2-4c "Suggest topics": the pure helper ranks exact / contained / similar topic names, ignores
  *        unrelated ones, is deterministic and bounded; the editor only pre-fills checkboxes (no action / RPC call,
  *        no auto-mapping) and the helper imports nothing (no DB, no network)
@@ -98,6 +100,31 @@ function englishOnlyViolations(src) {
     if (allowed) violations.splice(violations.indexOf('Hindi / bilingual UI label (text)'), 1);
   }
   return { violations, contentInputs: contentIds.size };
+}
+
+/**
+ * PAPER_MEDIUM_EXEMPTION — owner decision (MOCK-MEDIUM, Step 0 approved 2026-12-09; E-04 ruling 2026-12-09): a mock's
+ * MEDIUM is the language of its QUESTION PAPER (content metadata of the mock: which questions the builder draws), NOT the
+ * admin UI's language. #35 / #85 (the admin UI never switches its own language; its copy stays English) are unchanged.
+ * Exempt — and nothing else: in components/admin/admin-mock-tests-manager.tsx ONLY, a <select> carrying name="medium"
+ * AND data-mock-medium-field="" whose options are EXACTLY the three literals below (in this order). The exempt element is
+ * blanked before the English-only check; every other Hindi literal in that file, the same literal in any other file, any
+ * other field, or an extra option is still a violation. The file must hold exactly `count` such selects (create + edit).
+ */
+const PAPER_MEDIUM_EXEMPTION = {
+  file: 'components/admin/admin-mock-tests-manager.tsx',
+  count: 2,
+  select: /<select\b(?=[^>]*\sname="medium"[\s/>])(?=[^>]*\sdata-mock-medium-field="")[^>]*>\s*<option value="">None — every language<\/option>\s*<option value="en">English medium<\/option>\s*<option value="hi">Hindi medium<\/option>\s*<\/select>/g,
+};
+/** the source with the exempt paper-medium selects blanked — only for the pinned file; any other file is returned as is */
+function paperMediumExempt(file, src) {
+  if (file !== PAPER_MEDIUM_EXEMPTION.file) return { src, exempted: 0 };
+  let exempted = 0;
+  const out = src.replace(PAPER_MEDIUM_EXEMPTION.select, () => {
+    exempted++;
+    return '<select name="medium" data-mock-medium-field="" />';
+  });
+  return { src: out, exempted };
 }
 
 let passed = 0;
@@ -298,13 +325,18 @@ function makeHarness() {
     assert(files.length >= 30, `admin UI files scanned ${files.length} (min 30)`); // GATE-HYGIENE-1
     const bad = [];
     let contentInputs = 0;
+    let exempted = 0;
     for (const f of files) {
-      const r = englishOnlyViolations(read(f));
+      const x = paperMediumExempt(f, read(f).replace(/\r\n/g, '\n'));
+      exempted += x.exempted;
+      const r = englishOnlyViolations(x.src);
       contentInputs += r.contentInputs;
       r.violations.forEach((v) => bad.push(`${f}: ${v}`));
     }
+    // the exemption is pinned: exactly the create + edit paper-medium selects of the one file (no more, no fewer)
+    if (exempted !== PAPER_MEDIUM_EXEMPTION.count) bad.push(`PAPER_MEDIUM_EXEMPTION: ${exempted} exempt select(s) in ${PAPER_MEDIUM_EXEMPTION.file}, pinned ${PAPER_MEDIUM_EXEMPTION.count}`);
     assert(bad.length === 0, bad.join('\n        '));
-    return `${files.length} admin UI files; ${contentInputs} Hindi content input(s)`;
+    return `${files.length} admin UI files; ${contentInputs} Hindi content input(s); ${exempted} paper-medium select(s) exempt (owner decision)`;
   });
 
   await test('E-04b self-test: the #85 checker fails every forbidden form and passes only marked Hindi content inputs / displays', async () => {
@@ -339,6 +371,31 @@ function makeHarness() {
     }
     assert(wrong.length === 0, wrong.join('\n        '));
     return `${Object.keys(fail).length} forbidden forms fail · ${Object.keys(pass).length} allowed forms pass`;
+  });
+
+  await test('E-04c self-test: the paper-medium exemption is pinned to ONE file + ONE field — the same literal elsewhere still fails', async () => {
+    const F = PAPER_MEDIUM_EXEMPTION.file;
+    const OPTS = '<option value="">None — every language</option>\n<option value="en">English medium</option>\n<option value="hi">Hindi medium</option>';
+    const field = (attrs) => `<StudioField label="Medium (optional)" htmlFor="m"><select id="m" ${attrs} className={c}>\n${OPTS}\n</select></StudioField>`;
+    const EXEMPT = field('name="medium" data-mock-medium-field=""');
+    const run = (file, src) => englishOnlyViolations(paperMediumExempt(file, src).src).violations;
+    const fail = {
+      'the same select in ANOTHER admin file': ['components/admin/admin-other-manager.tsx', EXEMPT],
+      'the same select in a file with a similar path': ['components/admin/admin-mock-tests-manager.tsx.bak', EXEMPT],
+      'another field of the same file (name="language", marker kept)': [F, field('name="language" data-mock-medium-field=""')],
+      'the medium select without the marker': [F, field('name="medium"')],
+      'the marker on a select of another name': [F, field('name="medium_ui" data-mock-medium-field=""')],
+      'an extra option (both) in the exempt select': [F, EXEMPT.replace('</select>', '<option value="both">Both</option>\n</select>')],
+      'a Hindi UI label elsewhere in the same file': [F, `${EXEMPT}\n<h2>Hindi medium</h2>`],
+      'a UI-language switch elsewhere in the same file': [F, `${EXEMPT}\n<select name="ui_lang"><option value="hi">Hindi</option></select>`],
+    };
+    const wrong = [];
+    for (const [k, [file, src]] of Object.entries(fail)) if (run(file, src).length === 0) wrong.push(`should FAIL: ${k}`);
+    const ok = run(F, EXEMPT);
+    if (ok.length) wrong.push(`should PASS: the exempt paper-medium select in ${F} — ${ok.join('; ')}`);
+    if (paperMediumExempt(F, `${EXEMPT}\n${EXEMPT}`).exempted !== 2) wrong.push('the exempt select count');
+    assert(wrong.length === 0, wrong.join('\n        '));
+    return `${Object.keys(fail).length} non-exempt forms fail · the pinned select passes`;
   });
 
   await test('E-08 Suggest topics: pure ranked helper; UI only pre-fills checkboxes (no auto-mapping)', async () => {

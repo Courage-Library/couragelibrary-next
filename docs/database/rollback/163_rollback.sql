@@ -1,7 +1,10 @@
 -- 163 rollback (MOCK-MEDIUM) — drops the medium lock trigger and its function; restores fn_mock_build (the 161
 -- definition) and fn_qf_guard_mock_question_version (the 160 definition) byte-exactly (pg_get_functiondef text; md5
 -- 1649f2e2e050eede8e5559dec709fb09 / 4d385a081f96cfd8f20143a67ed43ea2 = 163's preflight pins); then drops the counter
--- fn_mock_eligible_counts and the two rules (fn_mock_medium_fits, fn_mock_question_used_elsewhere) and mock_tests.medium.
+-- fn_mock_eligible_counts, the two rules (fn_mock_medium_fits, fn_mock_question_used_elsewhere), the full-series test
+-- (fn_mock_in_full_series) and mock_tests.medium. fn_public_exam_mocks is restored to its 145 definition (DROP + CREATE:
+-- the result columns change back; the 145 body byte-exactly, md5(prosrc) = 163's preflight pin; the 145 grants) BEFORE the
+-- column is dropped.
 -- REFUSED (nothing changes) while a mock has a medium: the 161 builder / 160 guard would serve every language in it.
 -- Clear those mocks' medium (only possible before they are built) or delete / unpublish them first (owner decision).
 -- Note: after the rollback a new medium-NULL mock may again draw questions another mock of its exam already holds (Q7 off).
@@ -203,8 +206,28 @@ END;
 $function$
 ;
 
+DROP FUNCTION public.fn_public_exam_mocks(uuid);
+CREATE FUNCTION public.fn_public_exam_mocks(p_exam_id uuid)
+RETURNS TABLE (id uuid, title text, duration_minutes integer, total_questions integer, total_marks numeric, is_free boolean, test_type text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+AS $$
+    SELECT m.id, m.title::text, m.duration_minutes::integer, m.total_questions::integer, m.total_marks::numeric, m.is_free, t.test_type::text
+      FROM public.mock_tests m
+      JOIN public.mock_templates t ON t.id = m.template_id
+     WHERE t.exam_id = p_exam_id
+       AND t.is_active = true
+       AND m.status = 'published'
+       AND m.is_dynamic = false
+       AND m.slug NOT LIKE 'qa-fixture-run-%'
+     ORDER BY m.title ASC
+     LIMIT 60;
+$$;
+REVOKE ALL ON FUNCTION public.fn_public_exam_mocks(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.fn_public_exam_mocks(uuid) TO anon, authenticated, service_role;
+
 DROP FUNCTION IF EXISTS public.fn_mock_eligible_counts(uuid, uuid[]);
 DROP FUNCTION IF EXISTS public.fn_mock_question_used_elsewhere(uuid, uuid, text, uuid);
+DROP FUNCTION IF EXISTS public.fn_mock_in_full_series(uuid);
 DROP FUNCTION IF EXISTS public.fn_mock_medium_fits(text, uuid, text);
 ALTER TABLE public.mock_tests DROP COLUMN medium;
 
@@ -216,6 +239,11 @@ BEGIN
        OR to_regprocedure('public.fn_mock_medium_fits(text,uuid,text)') IS NOT NULL
        OR to_regprocedure('public.fn_mock_question_used_elsewhere(uuid,uuid,text,uuid)') IS NOT NULL
        OR to_regprocedure('public.fn_mock_tests_medium_lock()') IS NOT NULL
+       OR to_regprocedure('public.fn_mock_in_full_series(uuid)') IS NOT NULL
+       OR md5((SELECT prosrc FROM pg_proc WHERE oid = 'public.fn_public_exam_mocks(uuid)'::regprocedure)) <> '6783cd15a16172ef0a516716ae1076d7'
+       OR pg_get_function_result('public.fn_public_exam_mocks(uuid)'::regprocedure) <> 'TABLE(id uuid, title text, duration_minutes integer, total_questions integer, total_marks numeric, is_free boolean, test_type text)'
+       OR NOT (SELECT prosecdef FROM pg_proc WHERE oid = 'public.fn_public_exam_mocks(uuid)'::regprocedure)
+       OR NOT has_function_privilege('anon', 'public.fn_public_exam_mocks(uuid)', 'EXECUTE')
        OR EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'mock_tests' AND column_name = 'medium') THEN
         RAISE EXCEPTION 'MOCK_MEDIUM_163_ROLLBACK_PROOF: the 161 / 160 definitions are not restored byte-exactly / a 163 object remains';
     END IF;

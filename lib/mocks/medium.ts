@@ -58,12 +58,6 @@ export function latestAttemptMockId(attempts: ReadonlyArray<{ id: string; mockTe
   return best ? best.mockTestId : null;
 }
 
-/** the mocks with their medium merged in (rows from the server read; a mock without a row keeps no medium) */
-export function withMedia<T extends { id: string }>(mocks: readonly T[], rows: ReadonlyArray<{ id: string; medium: string | null }>): Array<T & { medium: Medium | null }> {
-  const by = new Map(rows.map((r) => [r.id, parseMedium(r.medium)]));
-  return mocks.map((m) => ({ ...m, medium: by.get(m.id) ?? null }));
-}
-
 /** the admin's MEDIUM_LOCKED / MOCK_MEDIUM_MISMATCH errors as a sentence (null when the error is neither) */
 export function mediumErrorMessage(message: string | null | undefined): string | null {
   const m = message || "";

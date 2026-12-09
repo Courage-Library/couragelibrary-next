@@ -10,6 +10,13 @@
 --   3. fn_mock_question_used_elsewhere(mock, exam, medium, question) — the ONE no-reuse rule (Q7): a question already in
 --      ANOTHER static mock of the same exam and the same medium (NULL medium = its own group) is not drawn again. Dynamic
 --      (per-student generated) mocks are not catalogue mocks and do not count.
+--      Q7 SCOPE (owner, 2026-12-09): the rule covers the FULL mock series only, BOTH ways — fn_mock_in_full_series(mock):
+--      a static mock whose template is full_length and that is not a Daily Mock (the weekly program of
+--      AdminService.saveAdminDailyMockDay: template slug <exam>-daily-<day>, mock slug <exam>-daily-<day>-mock, built by
+--      this same fn_mock_build through MockReadinessService.publish) nor the platform current-affairs quiz
+--      (ca-daily-quiz-template; written directly, never through this builder). (a) a mock outside the full series being
+--      built is never restricted (the Daily Mock keeps its pre-163 behaviour: it may reuse questions a full mock holds);
+--      (b) a mock outside the full series never makes a question "used" for a full mock.
 --   4. fn_mock_eligible_counts(mock, subjects[]) — per subject: eligible in the medium (in_medium) and eligible AND unused
 --      (eligible). The builder's short check and the admin readiness use it, so "short" is honest per medium / reuse.
 --      fn_mock_section_counts (160: the exam-wide bank / published cards) is unchanged.
@@ -20,11 +27,17 @@
 --      every insert into mock_questions of a mock with a medium refuses a version of another language in a section that
 --      is not a LANGUAGE-subject section (MOCK_MEDIUM_MISMATCH).
 --   7. trg_mock_tests_medium_lock: the medium cannot change once the mock has any section or question (MEDIUM_LOCKED).
+--   8. fn_public_exam_mocks (PAY-1 145, the exam page's public mock list, SECURITY DEFINER, anon + authenticated) returns
+--      the mock's medium as its LAST column, so the public exam page reads it through the visitor's session client (no
+--      service-role read on a public page). A function's result columns cannot change with CREATE OR REPLACE: DROP +
+--      CREATE in this transaction, the 145 body byte-exactly + the one column, the same class, search_path and grants.
 -- SECURITY DEFINER: none added. fn_mock_build (B-service) and fn_qf_guard_mock_question_version (B-trigger) are
--- replaced IN PLACE (same signature, class, search_path and grants). The 4 new functions are INVOKER (search_path '');
--- the counter and the two rules → service_role only; the lock trigger function no EXECUTE grant.
--- Behaviour change for medium-NULL exams (e.g. SSC CGL): a NEW mock no longer draws questions already in another static
--- mock of the exam (Q7, the NULL group). Existing mocks keep their build exactly (never rebuilt).
+-- replaced IN PLACE (same signature, class, search_path and grants); fn_public_exam_mocks (A, 145) is re-created with the
+-- same signature, class, search_path and grants (one more result column). The 5 new functions are INVOKER (search_path
+-- ''); the counter, the two rules and the full-series test → service_role only; the lock trigger function no EXECUTE grant.
+-- Behaviour change for medium-NULL exams (e.g. SSC CGL): a NEW full-series mock no longer draws questions already in
+-- another full-series mock of the exam (Q7, the NULL group). Daily Mocks and sectional mocks build as before. Existing
+-- mocks keep their build exactly (never rebuilt).
 -- Rollback: docs/database/rollback/163_rollback.sql. No BEGIN / COMMIT (the runner owns the transaction).
 -- Gates: MOCK-MEDIUM (offline), MOCK-MEDIUM-LIVE.
 -- =====================================================================================================================
@@ -43,6 +56,10 @@ BEGIN
     IF md5(pg_get_functiondef('public.fn_mock_build(uuid,jsonb)'::regprocedure)) <> '1649f2e2e050eede8e5559dec709fb09'
        OR md5(pg_get_functiondef('public.fn_qf_guard_mock_question_version()'::regprocedure)) <> '4d385a081f96cfd8f20143a67ed43ea2' THEN
         RAISE EXCEPTION 'MOCK_MEDIUM_163_PREFLIGHT: fn_mock_build / fn_qf_guard_mock_question_version is not the definition 163 was written against (161 / 160)';
+    END IF;
+    IF md5((SELECT prosrc FROM pg_proc WHERE oid = 'public.fn_public_exam_mocks(uuid)'::regprocedure)) <> '6783cd15a16172ef0a516716ae1076d7'
+       OR pg_get_function_result('public.fn_public_exam_mocks(uuid)'::regprocedure) <> 'TABLE(id uuid, title text, duration_minutes integer, total_questions integer, total_marks numeric, is_free boolean, test_type text)' THEN
+        RAISE EXCEPTION 'MOCK_MEDIUM_163_PREFLIGHT: fn_public_exam_mocks is not the 145 definition 163 was written against';
     END IF;
 END
 $pre$;
@@ -66,6 +83,27 @@ AS $function$
         OR EXISTS (SELECT 1 FROM public.canonical_taxonomy_nodes r WHERE r.id = p_subject_id AND r.subject_type = 'LANGUAGE');
 $function$;
 
+-- ------------------------------------------------------------------ 3a. the scope of the no-reuse rule: the FULL mock series
+CREATE FUNCTION public.fn_mock_in_full_series(p_mock_test_id uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+    -- Q7 scope (owner 2026-12-09): a static mock of a full-length template that is not a Daily Mock (weekly program:
+    -- template <exam>-daily-<day>, mock <exam>-daily-<day>-mock) and not the platform current-affairs quiz
+    SELECT EXISTS (
+        SELECT 1
+          FROM public.mock_tests m
+          JOIN public.mock_templates t ON t.id = m.template_id
+         WHERE m.id = p_mock_test_id
+           AND m.is_dynamic IS NOT TRUE
+           AND t.test_type = 'full_length'
+           AND t.slug NOT LIKE '%-daily-%' AND t.slug NOT LIKE '%-daily'
+           AND m.slug NOT LIKE '%-daily-%' AND m.slug NOT LIKE '%-daily'
+           AND t.slug <> 'ca-daily-quiz-template');
+$function$;
+
 -- ------------------------------------------------------------------ 3. the one no-reuse rule (Q7)
 CREATE FUNCTION public.fn_mock_question_used_elsewhere(p_mock_test_id uuid, p_exam_id uuid, p_medium text, p_question_id uuid)
  RETURNS boolean
@@ -74,8 +112,9 @@ CREATE FUNCTION public.fn_mock_question_used_elsewhere(p_mock_test_id uuid, p_ex
  SET search_path TO ''
 AS $function$
     -- any version of the question in ANOTHER static mock whose exam (its pattern's, else its template's) and medium
-    -- (NULL = its own group) are the same
-    SELECT EXISTS (
+    -- (NULL = its own group) are the same; FULL SERIES ONLY, both ways (fn_mock_in_full_series): a mock outside the full
+    -- series is never restricted, and a mock outside it never makes a question "used"
+    SELECT public.fn_mock_in_full_series(p_mock_test_id) AND EXISTS (
         SELECT 1
           FROM public.mock_questions mq
           JOIN public.question_versions ov ON ov.id = mq.question_version_id
@@ -87,7 +126,8 @@ AS $function$
            AND om.id <> p_mock_test_id
            AND om.is_dynamic IS NOT TRUE
            AND om.medium IS NOT DISTINCT FROM p_medium
-           AND COALESCE(oc.exam_id, ot.exam_id) = p_exam_id);
+           AND COALESCE(oc.exam_id, ot.exam_id) = p_exam_id
+           AND public.fn_mock_in_full_series(om.id));
 $function$;
 
 -- ------------------------------------------------------------------ 4. the counter of ONE mock (medium + no reuse)
@@ -339,21 +379,44 @@ CREATE TRIGGER trg_mock_tests_medium_lock
     BEFORE UPDATE OF medium ON public.mock_tests
     FOR EACH ROW EXECUTE FUNCTION public.fn_mock_tests_medium_lock();
 
+-- ------------------------------------------------------------------ 8. the public exam-page list carries the medium (PAY-1 path)
+-- the 145 definition byte-exactly + one LAST result column (m.medium); the result type changes → DROP + CREATE (one transaction)
+DROP FUNCTION public.fn_public_exam_mocks(uuid);
+CREATE FUNCTION public.fn_public_exam_mocks(p_exam_id uuid)
+RETURNS TABLE (id uuid, title text, duration_minutes integer, total_questions integer, total_marks numeric, is_free boolean, test_type text, medium text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''
+AS $$
+    SELECT m.id, m.title::text, m.duration_minutes::integer, m.total_questions::integer, m.total_marks::numeric, m.is_free, t.test_type::text, m.medium::text
+      FROM public.mock_tests m
+      JOIN public.mock_templates t ON t.id = m.template_id
+     WHERE t.exam_id = p_exam_id
+       AND t.is_active = true
+       AND m.status = 'published'
+       AND m.is_dynamic = false
+       AND m.slug NOT LIKE 'qa-fixture-run-%'
+     ORDER BY m.title ASC
+     LIMIT 60;
+$$;
+REVOKE ALL ON FUNCTION public.fn_public_exam_mocks(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.fn_public_exam_mocks(uuid) TO anon, authenticated, service_role;
+
 -- ------------------------------------------------------------------ grants: the counter + rules service_role only; trigger no EXECUTE
 REVOKE ALL ON FUNCTION public.fn_mock_medium_fits(text, uuid, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.fn_mock_question_used_elsewhere(uuid, uuid, text, uuid) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.fn_mock_in_full_series(uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.fn_mock_eligible_counts(uuid, uuid[]) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.fn_mock_tests_medium_lock() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_mock_medium_fits(text, uuid, text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_mock_question_used_elsewhere(uuid, uuid, text, uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_mock_in_full_series(uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.fn_mock_eligible_counts(uuid, uuid[]) TO service_role;
 
 DO $proof$
 DECLARE
     f text;
 BEGIN
-    -- the 4 new functions are INVOKER, no client grant; the counter and the two rules execute for service_role
-    FOREACH f IN ARRAY ARRAY['public.fn_mock_medium_fits(text,uuid,text)', 'public.fn_mock_question_used_elsewhere(uuid,uuid,text,uuid)', 'public.fn_mock_eligible_counts(uuid,uuid[])', 'public.fn_mock_tests_medium_lock()'] LOOP
+    -- the 5 new functions are INVOKER, no client grant; the counter, the two rules and the full-series test execute for service_role
+    FOREACH f IN ARRAY ARRAY['public.fn_mock_medium_fits(text,uuid,text)', 'public.fn_mock_question_used_elsewhere(uuid,uuid,text,uuid)', 'public.fn_mock_eligible_counts(uuid,uuid[])', 'public.fn_mock_tests_medium_lock()', 'public.fn_mock_in_full_series(uuid)'] LOOP
         IF (SELECT prosecdef FROM pg_proc WHERE oid = f::regprocedure)
            OR has_function_privilege('anon', f, 'EXECUTE') OR has_function_privilege('authenticated', f, 'EXECUTE') THEN
             RAISE EXCEPTION 'MOCK_MEDIUM_163_PROOF: % — INVOKER / no client grant not as specified', f;
@@ -361,7 +424,8 @@ BEGIN
     END LOOP;
     IF NOT has_function_privilege('service_role', 'public.fn_mock_eligible_counts(uuid,uuid[])', 'EXECUTE')
        OR NOT has_function_privilege('service_role', 'public.fn_mock_medium_fits(text,uuid,text)', 'EXECUTE')
-       OR NOT has_function_privilege('service_role', 'public.fn_mock_question_used_elsewhere(uuid,uuid,text,uuid)', 'EXECUTE') THEN
+       OR NOT has_function_privilege('service_role', 'public.fn_mock_question_used_elsewhere(uuid,uuid,text,uuid)', 'EXECUTE')
+       OR NOT has_function_privilege('service_role', 'public.fn_mock_in_full_series(uuid)', 'EXECUTE') THEN
         RAISE EXCEPTION 'MOCK_MEDIUM_163_PROOF: the counter / the rules are not executable by service_role';
     END IF;
     -- the 2 replaced functions keep their class and grants
@@ -377,8 +441,20 @@ BEGIN
        OR position('MOCK_MEDIUM_MISMATCH' IN (SELECT prosrc FROM pg_proc WHERE oid = 'public.fn_qf_guard_mock_question_version()'::regprocedure)) = 0
        OR position('QF_EXAM_MISMATCH_IN_TEST' IN (SELECT prosrc FROM pg_proc WHERE oid = 'public.fn_qf_guard_mock_question_version()'::regprocedure)) = 0
        OR position('fn_mock_medium_fits' IN (SELECT prosrc FROM pg_proc WHERE oid = 'public.fn_mock_build(uuid,jsonb)'::regprocedure)) = 0
-       OR position('fn_mock_question_used_elsewhere' IN (SELECT prosrc FROM pg_proc WHERE oid = 'public.fn_mock_build(uuid,jsonb)'::regprocedure)) = 0 THEN
+       OR position('fn_mock_question_used_elsewhere' IN (SELECT prosrc FROM pg_proc WHERE oid = 'public.fn_mock_build(uuid,jsonb)'::regprocedure)) = 0
+       OR position('public.fn_mock_in_full_series(p_mock_test_id) AND EXISTS' IN (SELECT prosrc FROM pg_proc WHERE oid = 'public.fn_mock_question_used_elsewhere(uuid,uuid,text,uuid)'::regprocedure)) = 0
+       OR position('AND public.fn_mock_in_full_series(om.id)' IN (SELECT prosrc FROM pg_proc WHERE oid = 'public.fn_mock_question_used_elsewhere(uuid,uuid,text,uuid)'::regprocedure)) = 0 THEN
         RAISE EXCEPTION 'MOCK_MEDIUM_163_PROOF: the lock trigger / the guard / the builder rules are not in place';
+    END IF;
+    -- the public exam-page list: still DEFINER, search_path '', anon + authenticated + service_role EXECUTE, not PUBLIC; medium last
+    IF NOT (SELECT prosecdef FROM pg_proc WHERE oid = 'public.fn_public_exam_mocks(uuid)'::regprocedure)
+       OR (SELECT proconfig FROM pg_proc WHERE oid = 'public.fn_public_exam_mocks(uuid)'::regprocedure) IS DISTINCT FROM ARRAY['search_path=""']
+       OR NOT has_function_privilege('anon', 'public.fn_public_exam_mocks(uuid)', 'EXECUTE')
+       OR NOT has_function_privilege('authenticated', 'public.fn_public_exam_mocks(uuid)', 'EXECUTE')
+       OR NOT has_function_privilege('service_role', 'public.fn_public_exam_mocks(uuid)', 'EXECUTE')
+       OR EXISTS (SELECT 1 FROM pg_proc p, aclexplode(p.proacl) a WHERE p.oid = 'public.fn_public_exam_mocks(uuid)'::regprocedure AND a.grantee = 0)
+       OR pg_get_function_result('public.fn_public_exam_mocks(uuid)'::regprocedure) <> 'TABLE(id uuid, title text, duration_minutes integer, total_questions integer, total_marks numeric, is_free boolean, test_type text, medium text)' THEN
+        RAISE EXCEPTION 'MOCK_MEDIUM_163_PROOF: fn_public_exam_mocks lost its class / grants or does not end with medium';
     END IF;
     -- nothing existing changes: no mock has a medium; every published static mock is still complete
     IF EXISTS (SELECT 1 FROM public.mock_tests WHERE medium IS NOT NULL)

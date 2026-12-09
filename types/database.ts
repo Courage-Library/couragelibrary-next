@@ -10126,6 +10126,10 @@ export type Database = {
           subject_id: string
         }[]
       }
+      fn_mock_in_full_series: {
+        Args: { p_mock_test_id: string }
+        Returns: boolean
+      }
       fn_mock_medium_fits: {
         Args: { p_language: string; p_medium: string; p_subject_id: string }
         Returns: boolean
@@ -10244,6 +10248,7 @@ export type Database = {
           duration_minutes: number
           id: string
           is_free: boolean
+          medium: string
           test_type: string
           title: string
           total_marks: number

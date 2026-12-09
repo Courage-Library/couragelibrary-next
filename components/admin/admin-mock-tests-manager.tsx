@@ -11,25 +11,15 @@ import { StudioDrawer } from "@/components/admin/studio/studio-drawer";
 import { StudioEmpty, StudioField, StudioPageHeader, StudioPanel, StudioStatStrip, studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
 import { StatusChip } from "@/components/admin/status-chip";
 import { Edit2, Power, Plus } from "lucide-react";
-import { MEDIA, MEDIUM_LABEL } from "@/lib/mocks/medium";
+import { MEDIUM_LABEL } from "@/lib/mocks/medium";
 
 /**
- * MOCK-MEDIUM (163): the options of the medium field — the paper's language, content metadata of the mock (owner Step 0,
- * 2026-12-09), not a UI-language switch (the admin UI stays English, #35). Optional: none = every language, as today; the
- * database locks it once the mock is built (MEDIUM_LOCKED).
+ * MOCK-MEDIUM (163): the medium field = the language of the mock's QUESTION PAPER (content metadata of the mock; owner
+ * Step 0, 2026-12-09), not a UI-language switch — the admin UI stays English (#35 / #85). Optional: none = every language,
+ * as today; the database locks it once the mock is built (MEDIUM_LOCKED). Its literal options are the ONE exemption of
+ * E-04 (scripts/test_gap2_4b_editor.cjs PAPER_MEDIUM_EXEMPTION): only the <select name="medium" data-mock-medium-field>
+ * of this file, only these three options.
  */
-function MediumOptions() {
-  return (
-    <>
-      <option value="">None — every language</option>
-      {MEDIA.map((m) => (
-        <option key={m} value={m}>
-          {MEDIUM_LABEL[m]}
-        </option>
-      ))}
-    </>
-  );
-}
 const MEDIUM_HINT = "A medium mock draws questions in that language only; a language-subject section draws regardless. It cannot change once the mock is built.";
 
 export interface MockTestItem {
@@ -288,7 +278,9 @@ export function AdminMockTestsManager({ tests, categories, patterns, currentCate
           </StudioField>
           <StudioField label="Medium (optional)" htmlFor="mt-new-medium">
             <select id="mt-new-medium" name="medium" defaultValue={""} className={studioControl} data-mock-medium-field="">
-              <MediumOptions />
+              <option value="">None — every language</option>
+              <option value="en">English medium</option>
+              <option value="hi">Hindi medium</option>
             </select>
             <span className="mt-1 block text-[12px] text-ink-500">{MEDIUM_HINT}</span>
           </StudioField>
@@ -323,7 +315,9 @@ export function AdminMockTestsManager({ tests, categories, patterns, currentCate
             </StudioField>
             <StudioField label="Medium (optional)" htmlFor="mt-edit-medium">
             <select id="mt-edit-medium" name="medium" defaultValue={editingMock.medium ?? ""} className={studioControl} data-mock-medium-field="">
-              <MediumOptions />
+              <option value="">None — every language</option>
+              <option value="en">English medium</option>
+              <option value="hi">Hindi medium</option>
             </select>
             <span className="mt-1 block text-[12px] text-ink-500">{MEDIUM_HINT}</span>
           </StudioField>

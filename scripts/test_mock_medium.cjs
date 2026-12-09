@@ -11,14 +11,18 @@
  *   P-3 preselectMedium (Q3): the latest attempt's medium when the list offers it; else the preference (en / hi; hinglish →
  *       none); else "all"; a list offering < 2 media → "all"
  *   P-4 latestAttemptMockId: the latest start (ties: the greater id), attempts without a start ignored
- *   P-5 withMedia merges the read rows (unknown / bad value → null); mediumErrorMessage maps MEDIUM_LOCKED / MOCK_MEDIUM_MISMATCH
+ *   P-5 mediumErrorMessage maps MEDIUM_LOCKED / MOCK_MEDIUM_MISMATCH (only); withMedia is gone (the public list carries medium)
  *   P-6 shortMessage: without a medium byte-identical to before; with one "… published in Hindi medium"; the no-reuse note
  *       only when questions exist in the medium but are already in another mock
  * Migration 163 (static):
  *   S-1 mock_tests.medium text CHECK (medium IN ('en','hi')), nullable (no default)
  *   S-2 fn_mock_medium_fits = NULL medium OR the version's language OR a LANGUAGE root subject; INVOKER, STABLE, search_path ''
  *   S-3 fn_mock_question_used_elsewhere: the question in ANOTHER static mock of the same exam (pattern's, else template's)
- *       and the same medium (NULL its own group)
+ *       and the same medium (NULL its own group); Q7 SCOPE (owner 2026-12-09): FULL series only, both ways — the mock being
+ *       built must be in the full series (else nothing is "used") and the other mock must be in it (a Daily Mock's
+ *       questions never count)
+ *   S-3b fn_mock_in_full_series: static, template test_type full_length, not a Daily Mock (template / mock slug
+ *       %-daily-% / %-daily), not ca-daily-quiz-template; INVOKER, STABLE, search_path ''
  *   S-4 fn_mock_eligible_counts: the mock's own exam + medium; in_medium before / eligible after the no-reuse rule
  *   S-5 fn_mock_build = the 161 builder + exactly 3 edits (medium read; the check uses the mock's counter; the pick has the
  *       medium rule and the no-reuse rule) — derived byte-exactly; nothing written before MOCK_SHORT (161 kept)
@@ -33,6 +37,10 @@
  *   S-11 the migration's proof: INVOKER / grants, DEFINER kept, the trigger, the rules in the builder / guard, no mock with
  *        a medium, every published static mock complete
  *   S-12 the allow-list records 163: NO new SECURITY DEFINER, max total 135, the 2 replaced entries kept, no new entry
+ *   S-14 fn_public_exam_mocks (PAY-1 145 public list) in 163 = the 145 definition byte-exactly + medium as the LAST result
+ *        column (DROP + CREATE), same LANGUAGE line (STABLE SECURITY DEFINER search_path ''), PUBLIC revoked, anon +
+ *        authenticated + service_role EXECUTE; the preflight pins md5(prosrc) of the 145 body (computed here) and the 145
+ *        result type; the rollback restores the 145 text and grants before the column drop
  *   S-13 PINNED-GATES-1: the strings MOCK-SAFETY-LIVE / SECTION-CHOICE-GROUP-LIVE replace in fn_mock_build are in the 163
  *        builder; MOCK-MEDIUM-LIVE's negative-control anchors are in 163; EXAM-INTAKE-E2-LIVE L-0a OWN lists 163; the
  *        existing live gates that build a 2nd mock of the QA exam publish fresh questions (Q7)
@@ -41,23 +49,32 @@
  *       builder's own counter — and shortMessage(sections, medium); publish maps the medium errors; sectionCounts unchanged
  *   A-2 admin actions: create writes medium (parseMedium); update writes it only when the form sends it; MEDIUM_LOCKED →
  *       a VALIDATION sentence
- *   A-3 admin form: the medium select (none + MEDIA, labels from lib/mocks/medium.ts) in the create and edit forms; the list shows the label; the admin
+ *   A-3 admin form: the medium select with three LITERAL options (none / English medium / Hindi medium — the E-04
+ *       PAPER_MEDIUM_EXEMPTION, no constants workaround) in the create and edit forms; the list shows the label; the admin
  *       service reads medium
  *   A-4 instructions page: the medium label (assessment service reads medium)
- *   A-5 exam page: the listed mocks get their medium (published static only, never throws); preselect per Q3 (signed out →
- *       "all"); the filter only when both media are listed; exam-page-server takes latestMockId with no admin client
+ *   A-5 exam page: the listed mocks carry their medium from the PUBLIC list (fn_public_exam_mocks through the session
+ *       client in exam-page-server, parseMedium); the page / exam-page-server import no admin / service-role client and no
+ *       server-reads (publishedMockMedia is gone); preselect per Q3 (signed out → "all"); the filter only when both media
+ *       are listed
  *   A-6 types/database.ts: mock_tests.medium (Row / Insert / Update) + the 3 callable functions
- *   A-7 Hindi.csv: subject "Hindi", topics only by exact name (every mapped label = one of the 12 Hindi topic names, pinned); --draft-only skips the
- *       IN_REVIEW move and is refused without --commit
+ *   A-7 Hindi.csv: subject "Hindi"; the FULL owner mapping pinned (HINDI_MAP: 9 labels → topic › subtopic, 7 with a
+ *       subtopic, 2 topic only; Classification / History in "skip", never mapped); every topic one of the 12 Hindi topics;
+ *       the importer sends the subtopic (resolved under the topic only), rejects SUBTOPIC_NOT_IN_TOPIC / UNMAPPED_SUBTOPIC,
+ *       lists UNMAPPED_TOPIC rows by row number only; --draft-only skips the IN_REVIEW move and is refused without --commit
  *   G-1 registered: MOCK-MEDIUM in the CI offline list; MOCK-MEDIUM-LIVE in the db shard, caps and the canonical list;
- *       the live gate requires safe-net first, one rolled-back transaction, --pre, MM-0..MM-8 + NC-1..NC-5
+ *       the live gate requires safe-net first, one rolled-back transaction, --pre, MM-0..MM-10 + NC-1..NC-7
  * Negative controls (each must FAIL its check): N-1 the medium clause removed → S-2; N-2 the LANGUAGE exemption removed →
  *   S-2; N-3 the self-exclusion removed → S-3; N-4 the builder without the medium rule → S-5; N-5 the guard raise a
  *   NOTICE → S-6; N-6 the lock a NOTICE → S-7; N-7 the rollback refusal removed → S-10; N-8 the preselect ignoring the
  *   latest attempt → P-3; N-9 matchesMedium hiding no-medium mocks → P-2; N-10 the create without medium → A-2; N-11 the
  *   readiness with the exam-wide counts → A-1; N-12 --draft-only not skipping → A-7; N-13 a guessed Hindi topic → A-7;
  *   N-14 a changed preflight md5 pin → S-9; N-15 a MOCK-SAFETY-LIVE anchor changed in the builder → S-13; N-16 the counter
- *   without the no-reuse rule → S-4; N-17 the exam page filter on one medium only → A-5
+ *   without the no-reuse rule → S-4; N-17 the exam page filter on one medium only → A-5; N-18 the full-series scope
+ *   removed for the mock being built → S-3; N-19 the full-series scope removed for the other mock → S-3; N-20 the Daily
+ *   Mock exclusion removed from fn_mock_in_full_series → S-3b; N-21 the exam page back on the service-role read → A-5;
+ *   N-22 medium not the last column of the public list → S-14; N-23 a changed 145 prosrc pin → S-14; N-24 a Hindi
+ *   subtopic changed → A-7; N-25 Classification mapped → A-7; N-26 the importer not sending the subtopic → A-7
  */
 const fs = require('fs');
 const path = require('path');
@@ -111,10 +128,13 @@ const F = {
   types: 'types/database.ts',
   topicMap: 'scripts/content/content-import-1.topic-map.json',
   importer: 'scripts/content/content-import-1.cjs',
+  resolver: 'services/question-factory/question-taxonomy-resolver.ts',
+  csvImporter: 'services/question-factory/question-csv-importer.service.ts',
   mig: 'supabase/migrations/20261209000163_mock_medium.sql',
   rb: 'docs/database/rollback/163_rollback.sql',
   m161: 'supabase/migrations/20261208000161_section_choice_group.sql',
   m160: 'supabase/migrations/20261206000160_mock_safety_1.sql',
+  m145: 'supabase/migrations/20261116000145_pay1_b2b_public_reads.sql',
   allow: 'scripts/secdef/allowlist.json',
   ci: '.github/workflows/ci-gates.yml',
   caps: 'scripts/ci/live-gate-caps.json',
@@ -198,10 +218,46 @@ function s2(mig) {
 }
 function s3(mig) {
   const b = fnBody(mig, 'fn_mock_question_used_elsewhere');
-  const lines = ['WHERE ov.question_id = p_question_id\n', '           AND om.id <> p_mock_test_id\n', '           AND om.is_dynamic IS NOT TRUE\n',
-    '           AND om.medium IS NOT DISTINCT FROM p_medium\n', '           AND COALESCE(oc.exam_id, ot.exam_id) = p_exam_id);\n'];
+  const lines = ['    SELECT public.fn_mock_in_full_series(p_mock_test_id) AND EXISTS (\n', 'WHERE ov.question_id = p_question_id\n', '           AND om.id <> p_mock_test_id\n', '           AND om.is_dynamic IS NOT TRUE\n',
+    '           AND om.medium IS NOT DISTINCT FROM p_medium\n', '           AND COALESCE(oc.exam_id, ot.exam_id) = p_exam_id\n', '           AND public.fn_mock_in_full_series(om.id));\n'];
   const joins = /JOIN public\.question_versions ov ON ov\.id = mq\.question_version_id/.test(b) && /LEFT JOIN public\.exam_patterns op ON op\.id = ot\.pattern_id/.test(b) && /LEFT JOIN public\.exam_cycles oc ON oc\.id = op\.exam_cycle_id/.test(b);
   return { ok: lines.every((l) => b.includes(l)) && joins && /STABLE\n SET search_path TO ''/.test(b) && !/SECURITY DEFINER/.test(b), detail: JSON.stringify(lines.map((l) => b.includes(l))) };
+}
+function s3b(mig) {
+  const b = fnBody(mig, 'fn_mock_in_full_series');
+  const want = "fn_mock_in_full_series(p_mock_test_id uuid)\n RETURNS boolean\n LANGUAGE sql\n STABLE\n SET search_path TO ''\nAS $function$\n";
+  const where = ['         WHERE m.id = p_mock_test_id\n', '           AND m.is_dynamic IS NOT TRUE\n', "           AND t.test_type = 'full_length'\n",
+    "           AND t.slug NOT LIKE '%-daily-%' AND t.slug NOT LIKE '%-daily'\n", "           AND m.slug NOT LIKE '%-daily-%' AND m.slug NOT LIKE '%-daily'\n",
+    "           AND t.slug <> 'ca-daily-quiz-template');\n"];
+  const ok = b.includes(want) && /SELECT EXISTS \(\n\s+SELECT 1\n\s+FROM public\.mock_tests m\n\s+JOIN public\.mock_templates t ON t\.id = m\.template_id\n/.test(b) && where.every((l) => b.includes(l)) && !/SECURITY DEFINER/.test(b);
+  return { ok, detail: JSON.stringify(where.map((l) => b.includes(l))) };
+}
+const LIST_HEAD = 'CREATE OR REPLACE FUNCTION public.fn_public_exam_mocks(p_exam_id uuid)';
+const LIST_RESULT_145 = 'TABLE(id uuid, title text, duration_minutes integer, total_questions integer, total_marks numeric, is_free boolean, test_type text)';
+/** the 145 public list (file text, CREATE OR REPLACE … $$;) and its body (prosrc = the text between AS $$ and $$) */
+const list145 = (m145 = SRC.m145) => {
+  const i = m145.indexOf(LIST_HEAD);
+  const def = m145.slice(i, m145.indexOf('$$;', i) + 3);
+  return { def, body: def.slice(def.indexOf('AS $$') + 5, def.lastIndexOf('$$')) };
+};
+function s14(mig, rb = SRC.rb) {
+  const o = list145();
+  const want = o.def.replace('CREATE OR REPLACE FUNCTION', 'CREATE FUNCTION')
+    .replace('is_free boolean, test_type text)', 'is_free boolean, test_type text, medium text)')
+    .replace('m.is_free, t.test_type::text\n', 'm.is_free, t.test_type::text, m.medium::text\n');
+  const block = `DROP FUNCTION public.fn_public_exam_mocks(uuid);\n${want}\nREVOKE ALL ON FUNCTION public.fn_public_exam_mocks(uuid) FROM PUBLIC;\nGRANT EXECUTE ON FUNCTION public.fn_public_exam_mocks(uuid) TO anon, authenticated, service_role;\n`;
+  const defined = mig.includes(block) && (mig.match(/FUNCTION public\.fn_public_exam_mocks\(p_exam_id uuid\)/g) || []).length === 1;
+  const last = /RETURNS TABLE \([^)]*, medium text\)\nLANGUAGE sql STABLE SECURITY DEFINER SET search_path = ''\n/.test(mig) && /t\.test_type::text, m\.medium::text\n\s+FROM public\.mock_tests m/.test(mig);
+  const pre = mig.slice(0, mig.indexOf('$pre$;'));
+  const pin = pre.includes(`md5((SELECT prosrc FROM pg_proc WHERE oid = 'public.fn_public_exam_mocks(uuid)'::regprocedure)) <> '${md5(o.body)}'`)
+    && pre.includes(`pg_get_function_result('public.fn_public_exam_mocks(uuid)'::regprocedure) <> '${LIST_RESULT_145}'`);
+  const proof = mig.slice(mig.indexOf('DO $proof$'));
+  const proved = proof.includes(`pg_get_function_result('public.fn_public_exam_mocks(uuid)'::regprocedure) <> '${LIST_RESULT_145.replace(')', ', medium text)')}'`)
+    && /has_function_privilege\('anon', 'public\.fn_public_exam_mocks\(uuid\)', 'EXECUTE'\)/.test(proof) && /prosecdef FROM pg_proc WHERE oid = 'public\.fn_public_exam_mocks\(uuid\)'/.test(proof);
+  const rbDef = o.def.replace('CREATE OR REPLACE FUNCTION', 'CREATE FUNCTION');
+  const restored = rb.includes(`DROP FUNCTION public.fn_public_exam_mocks(uuid);\n${rbDef}\nREVOKE ALL ON FUNCTION public.fn_public_exam_mocks(uuid) FROM PUBLIC;\nGRANT EXECUTE ON FUNCTION public.fn_public_exam_mocks(uuid) TO anon, authenticated, service_role;\n`)
+    && rb.indexOf(rbDef) < rb.indexOf('DROP COLUMN medium') && rb.includes(`<> '${md5(o.body)}'`);
+  return { ok: defined && last && pin && proved && restored, detail: JSON.stringify({ defined, last, pin, proved, restored }) };
 }
 function s4(mig) {
   const b = fnBody(mig, 'fn_mock_eligible_counts');
@@ -239,7 +295,9 @@ function s10(rb) {
   const bodies = rb.includes(`${b};\n`) && rb.includes(`${g};\n`);
   const pins = proof.includes(`<> '${md5(b)}'`) && proof.includes(`<> '${md5(g)}'`);
   const drops = ['DROP TRIGGER IF EXISTS trg_mock_tests_medium_lock ON public.mock_tests;', 'DROP FUNCTION IF EXISTS public.fn_mock_tests_medium_lock();', 'DROP FUNCTION IF EXISTS public.fn_mock_eligible_counts(uuid, uuid[]);',
-    'DROP FUNCTION IF EXISTS public.fn_mock_question_used_elsewhere(uuid, uuid, text, uuid);', 'DROP FUNCTION IF EXISTS public.fn_mock_medium_fits(text, uuid, text);', 'ALTER TABLE public.mock_tests DROP COLUMN medium;'].every((x) => rb.includes(x));
+    'DROP FUNCTION IF EXISTS public.fn_mock_question_used_elsewhere(uuid, uuid, text, uuid);', 'DROP FUNCTION IF EXISTS public.fn_mock_in_full_series(uuid);', 'DROP FUNCTION IF EXISTS public.fn_mock_medium_fits(text, uuid, text);', 'ALTER TABLE public.mock_tests DROP COLUMN medium;'].every((x) => rb.includes(x))
+    && rb.indexOf('DROP FUNCTION IF EXISTS public.fn_mock_question_used_elsewhere(') < rb.indexOf('DROP FUNCTION IF EXISTS public.fn_mock_in_full_series(')
+    && /to_regprocedure\('public\.fn_mock_in_full_series\(uuid\)'\) IS NOT NULL/.test(rb.slice(rb.indexOf('DO $proof$')));
   const order = rb.indexOf('$pre$;') < rb.indexOf('DROP TRIGGER') && rb.indexOf(b) < rb.indexOf('DROP FUNCTION IF EXISTS public.fn_mock_eligible_counts') && rb.indexOf(g) < rb.indexOf('DROP COLUMN medium');
   return { ok: refuse && bodies && pins && drops && order && /ROLLBACK-CHAIN: run first: none/.test(rb) && !/^\s*(BEGIN|COMMIT);/m.test(rb), detail: JSON.stringify({ refuse, bodies, pins, drops, order }) };
 }
@@ -248,7 +306,9 @@ function s13(mig) {
   const b = fnDef(mig, BUILD_HEAD) || '';
   const anchors = MOCK_SAFETY_ANCHORS.every((a) => b.includes(a));
   const liveAnchors = ['        OR p_language = p_medium\n', "        OR EXISTS (SELECT 1 FROM public.canonical_taxonomy_nodes r WHERE r.id = p_subject_id AND r.subject_type = 'LANGUAGE');",
-    "RAISE EXCEPTION 'MOCK_MEDIUM_MISMATCH", "RAISE EXCEPTION 'MEDIUM_LOCKED", '           AND om.id <> p_mock_test_id\n'].every((a) => mig.includes(a));
+    "RAISE EXCEPTION 'MOCK_MEDIUM_MISMATCH", "RAISE EXCEPTION 'MEDIUM_LOCKED", '           AND om.id <> p_mock_test_id\n',
+    // NC-6 / NC-7 (MOCK-MEDIUM-LIVE) redefine these exact lines
+    '    SELECT public.fn_mock_in_full_series(p_mock_test_id) AND EXISTS (', '           AND public.fn_mock_in_full_series(om.id));', "       AND m.status = 'published'\n"].every((a) => mig.includes(a));
   const e2 = /\/000163_mock_medium\\\.sql\$\//.test(SRC.e2);
   const ms = SRC.mockSafetyLive.slice(SRC.mockSafetyLive.indexOf("// MOCK-MEDIUM (163, Q7)"));
   const freshMs = /publishQaQuestion\(q, TA, admin, 'MOCK-SAFETY A3'\);\n\s+await publishQaQuestion\(q, TA, admin, 'MOCK-SAFETY A4'\);\n\s+await publishQaQuestion\(q, TB, admin, 'MOCK-SAFETY B2'\);/.test(ms);
@@ -301,13 +361,16 @@ function a2(actions) {
   return { ok };
 }
 function a5(home, page, reads, server, filter) {
-  const readOk = /export async function publishedMockMedia\(ids: string\[\]\)/.test(reads)
-    && /\.from\("mock_tests"\)\.select\("id, medium"\)\.in\("id", want\)\.eq\("is_dynamic", false\)\.eq\("status", "published"\);/.test(reads)
-    && /\} catch \{\n\s+return \[\];/.test(reads.slice(reads.indexOf('publishedMockMedia')));
-  const pageOk = /examMocks\(exam\.id\)\.then\(async \(list\) => withMedia\(list, await publishedMockMedia\(list\.map\(\(m\) => m\.id\)\)\)\)/.test(page)
+  // MOCK-MEDIUM item 3 (owner): the medium comes from the PAY-1 public list (fn_public_exam_mocks) through the session
+  // client — no service-role / admin read on the public exam page
+  const readOk = !/publishedMockMedia|\.select\("id, medium"\)/.test(reads)
+    && /const \{ data, error \} = await supabase\.rpc\("fn_public_exam_mocks", \{ p_exam_id: examId \}\);/.test(server) && /const supabase = await createServerSupabaseClient\(\);/.test(server)
+    && /medium: parseMedium\(m\.medium\),/.test(server);
+  const noAdmin = (t) => !/createAdminServerSupabaseClient|SUPABASE_SERVICE_ROLE|service_role|@\/lib\/mocks\/server-reads|publishedMockMedia|withMedia/.test(t);
+  const pageOk = noAdmin(page) && /\n\s+examMocks\(exam\.id\),\n/.test(page)
     && /const medium = user\.signedIn \? preselectMedium\(\{ latestAttemptMedium: latestMedium, languagePreference: language, offered: mediaInList\(mocks\) \}\) : "all";/.test(page)
     && /mocks\.find\(\(m\) => m\.id === user\.latestMockId\)\?\.medium/.test(page) && /<ExamMocks mocks=\{mocks\} statuses=\{user\.signedIn \? user\.statuses : null\} medium=\{medium\} \/>/.test(page);
-  const serverOk = /latestMockId: latestAttemptMockId\(rows\)/.test(server) && !/createAdminServerSupabaseClient/.test(server);
+  const serverOk = /latestMockId: latestAttemptMockId\(rows\)/.test(server) && noAdmin(server);
   const homeOk = /const filtered = mediaInList\(mocks\)\.length === 2;/.test(home) && /<MockMediumFilter initial=\{medium \?\? "all"\}/.test(home) && /\{m\.medium && <Badge tone="neutral">\{C\.mocks\.medium\[m\.medium\]\}<\/Badge>\}/.test(home);
   const filterOk = /^"use client";/.test(filter) && /matchesMedium\(/.test(filter) && /aria-pressed=/.test(filter);
   return { ok: readOk && pageOk && serverOk && homeOk && filterOk, detail: JSON.stringify({ readOk, pageOk, serverOk, homeOk, filterOk }) };
@@ -319,17 +382,48 @@ const HINDI_TOPICS = {
   'Hindi Grammar': 'hindi-grammar', 'Fill in the Blanks': 'fill-in-the-blanks', 'Sentence Correction': 'sentence-correction',
   Spelling: 'spelling', 'Idioms and Proverbs': 'idioms-and-proverbs', Vocabulary: 'vocabulary', 'Reading Comprehension': 'reading-comprehension',
 };
+// the owner's Hindi.csv mapping (2026-12-09), pinned in full: CSV label → [topic name, subtopic name | null, topic slug,
+// subtopic slug | null]; the subtopics were checked read-only (active, exactly once under their topic in the Hindi subject)
+const HINDI_MAP = {
+  Comprehension: ['Reading Comprehension', 'Passage Understanding', 'reading-comprehension', 'passage-understanding'],
+  Synonyms: ['Vocabulary', 'Synonyms', 'vocabulary', 'synonyms'],
+  Antonyms: ['Vocabulary', 'Antonyms', 'vocabulary', 'antonyms'],
+  'One Word Substitution': ['Vocabulary', 'One Word Substitution', 'vocabulary', 'one-word-substitution'],
+  'Idioms & Phrases': ['Idioms and Proverbs', 'Idioms', 'idioms-and-proverbs', 'idioms'],
+  'Error Spotting': ['Sentence Correction', 'Grammatical Sentence Correction', 'sentence-correction', 'grammatical-sentence-correction'],
+  'Sentence Rearrangement': ['Sentence Structure and Transformation', 'Sentence Rearrangement', 'sentence-structure-and-transformation', 'sentence-rearrangement'],
+  'Fill in the Blanks': ['Fill in the Blanks', null, 'fill-in-the-blanks', null],
+  Spelling: ['Spelling', null, 'spelling', null],
+};
+const HINDI_SKIP = ['Classification', 'History'];
 function a7(mapText, importer) {
   let map;
   try { map = JSON.parse(mapText); } catch { map = null; }
   const h = map && (map['Hindi.csv'] || (map.files && map.files['Hindi.csv']));
-  const mapOk = Boolean(h) && h.subject === 'Hindi' && h.topics && typeof h.topics === 'object'
-    && Object.entries(h.topics).every(([label, slug]) => Object.prototype.hasOwnProperty.call(HINDI_TOPICS, label) && HINDI_TOPICS[label] === slug);
+  const sameKeys = (o, keys) => Boolean(o) && typeof o === 'object' && Object.keys(o).sort().join('|') === [...keys].sort().join('|');
+  const entryOk = ([label, v]) => {
+    const pin = HINDI_MAP[label];
+    if (!pin || HINDI_TOPICS[pin[0]] !== pin[2]) return false; // the topic is one of the 12 Hindi topics, by exact name → slug
+    if (pin[1] === null) return v === pin[2];
+    return sameKeys(v, ['topic', 'subtopic']) && v.topic === pin[2] && v.subtopic === pin[3];
+  };
+  const mapOk = Boolean(h) && h.subject === 'Hindi' && sameKeys(h.topics, Object.keys(HINDI_MAP)) && Object.entries(h.topics).every(entryOk)
+    && sameKeys(h.skip, HINDI_SKIP) && !HINDI_SKIP.some((l) => Object.prototype.hasOwnProperty.call(h.topics, l));
+  const sub = /\n\s+\.\.\.\(r\.subtopicSlug \? \{ subtopic: r\.subtopicSlug \} : \{\}\),/.test(importer)
+    && /r\.subtopicSlug = target\.subtopic;/.test(importer)
+    && /else if \(typeof map\.topics\[r\.topicLabel\] !== 'string' && !mapTarget\(map\.topics\[r\.topicLabel\]\)\) r\.skip = 'UNMAPPED_SUBTOPIC';/.test(importer)
+    && /return topic && subtopic \? \{ topic, subtopic \} : null;/.test(importer)
+    && /r\.skip = \/Subtopic '\[\^'\]\*' not found under topic\/\.test\(e\) \|\| \/QF_SUBTOPIC_INVALID\|does not belong to the target topic\/\.test\(e\) \? 'SUBTOPIC_NOT_IN_TOPIC'/.test(importer)
+    && /unmappedTopicRows: unmappedTopicRows\(rows\),/.test(importer) && /e\.rows\.push\(r\.line\);/.test(importer)
+    && !/rows\.push\(r\.(stem|explanation)/.test(importer);
+  const resolver = SRC.resolver;
+  const underTopic = /\.from\('subtopics'\)\n\s+\.select\('id, name, slug, is_active'\)\n\s+\.eq\('topic_id', topicId\)/.test(resolver) && /not found under topic/.test(resolver)
+    && /subtopic: firstOf\(r, \['subtopic', 'subtopic_slug'\]\),/.test(SRC.csvImporter);
   const skip = importer.indexOf("if (DRAFT_ONLY) { r.final = 'DRAFT'; committed.draftOnly++; continue; }");
   const move = importer.indexOf("p_to: 'IN_REVIEW'");
   const importOk = /const DRAFT_ONLY = flag\('draft-only'\);/.test(importer) && /if \(DRAFT_ONLY && !COMMIT\) throw new Error\(/.test(importer) && skip > 0 && move > skip
     && /wouldGoInReview: DRAFT_ONLY \? 0 :/.test(importer);
-  return { ok: mapOk && importOk, detail: JSON.stringify({ mapOk, importOk, skip, move }) };
+  return { ok: mapOk && sub && underTopic && importOk, detail: JSON.stringify({ mapOk, sub, underTopic, importOk, skip, move }) };
 }
 
 (async () => {
@@ -352,12 +446,8 @@ try {
     ]);
     check('P-4 latestAttemptMockId: the latest start, ties → the greater id, no start ignored; none → null', got === 'm3' && M.latestAttemptMockId([]) === null && M.latestAttemptMockId([{ id: 'x', mockTestId: 'm', startedAt: null }]) === null, got);
   }
-  {
-    const w = M.withMedia([{ id: 'a' }, { id: 'b' }, { id: 'c' }], [{ id: 'a', medium: 'hi' }, { id: 'b', medium: 'xx' }]);
-    check('P-5 withMedia merges (unknown / bad → null); mediumErrorMessage maps MEDIUM_LOCKED / MOCK_MEDIUM_MISMATCH only',
-      w.map((x) => x.medium).join() === 'hi,,' && w[0].id === 'a' && /cannot change once the mock is built/.test(M.mediumErrorMessage('ERROR: MEDIUM_LOCKED: x')) && /another language/.test(M.mediumErrorMessage('MOCK_MEDIUM_MISMATCH: v')) && M.mediumErrorMessage('MOCK_SHORT: []') === null,
-      JSON.stringify(w));
-  }
+  check('P-5 mediumErrorMessage maps MEDIUM_LOCKED / MOCK_MEDIUM_MISMATCH only; withMedia is gone (the public list carries medium)',
+    typeof M.withMedia === 'undefined' && /cannot change once the mock is built/.test(M.mediumErrorMessage('ERROR: MEDIUM_LOCKED: x')) && /another language/.test(M.mediumErrorMessage('MOCK_MEDIUM_MISMATCH: v')) && M.mediumErrorMessage('MOCK_SHORT: []') === null);
   {
     const secs = [{ name: 'Reasoning', required: 20, eligible: 3, inBank: 30, short: 17 }, { name: 'GK', required: 5, eligible: 9, inBank: 9, short: 0 }];
     const plain = P.shortMessage(secs);
@@ -376,21 +466,27 @@ try {
   check('S-1 mock_tests.medium text CHECK (en / hi), nullable, no default', MIG.includes("ALTER TABLE public.mock_tests\n    ADD COLUMN medium text CONSTRAINT chk_mock_tests_medium CHECK (medium IN ('en', 'hi'));") && !/medium text[^;]*(DEFAULT|NOT NULL)/.test(MIG));
   r = s2(MIG); check('S-2 fn_mock_medium_fits = NULL medium OR the language OR a LANGUAGE root; INVOKER STABLE search_path \'\'', r.ok, r.detail);
   r = s3(MIG); check('S-3 fn_mock_question_used_elsewhere: another static mock, same exam (pattern / template), same medium (NULL its own group)', r.ok, r.detail);
+  r = s3b(MIG); check('S-3b fn_mock_in_full_series: static, full_length template, not a Daily Mock (template / mock slug -daily-), not the CA quiz; INVOKER STABLE search_path \'\'', r.ok, r.detail);
   r = s4(MIG); check('S-4 fn_mock_eligible_counts: the mock\'s exam + medium; in_medium before / eligible after the no-reuse rule', r.ok);
   r = s5(MIG); check('S-5 fn_mock_build = the 161 builder + exactly the 3 edits (byte-exact); MOCK_SHORT before the first insert', r.ok, r.detail);
   r = s6(MIG); check('S-6 the guard = the 160 guard + the MOCK_MEDIUM_MISMATCH block (LANGUAGE section exempt), byte-exact', r.ok, r.detail);
   r = s7(MIG); check('S-7 the lock: BEFORE UPDATE OF medium; sections / questions exist → MEDIUM_LOCKED; INVOKER', r.ok);
   {
-    const sigs = ['fn_mock_medium_fits(text, uuid, text)', 'fn_mock_question_used_elsewhere(uuid, uuid, text, uuid)', 'fn_mock_eligible_counts(uuid, uuid[])', 'fn_mock_tests_medium_lock()'];
+    const sigs = ['fn_mock_medium_fits(text, uuid, text)', 'fn_mock_question_used_elsewhere(uuid, uuid, text, uuid)', 'fn_mock_eligible_counts(uuid, uuid[])', 'fn_mock_in_full_series(uuid)', 'fn_mock_tests_medium_lock()'];
     const revoke = sigs.every((s) => MIG.includes(`REVOKE ALL ON FUNCTION public.${s} FROM PUBLIC, anon, authenticated;`));
-    const grant = sigs.slice(0, 3).every((s) => MIG.includes(`GRANT EXECUTE ON FUNCTION public.${s} TO service_role;`)) && !MIG.includes('GRANT EXECUTE ON FUNCTION public.fn_mock_tests_medium_lock');
-    const definers = (MIG.match(/SECURITY DEFINER/g) || []).length;
+    const grant = sigs.slice(0, 4).every((s) => MIG.includes(`GRANT EXECUTE ON FUNCTION public.${s} TO service_role;`)) && !MIG.includes('GRANT EXECUTE ON FUNCTION public.fn_mock_tests_medium_lock');
+    // code only (comments mention SECURITY DEFINER): the 2 replaced functions + the re-created public list, nothing else
+    const code = MIG.split('\n').filter((l) => !/^\s*--/.test(l)).join('\n');
+    const definers = (code.match(/SECURITY DEFINER/g) || []).length;
     const replacedDefiners = (fnDef(MIG, BUILD_HEAD).match(/SECURITY DEFINER/g) || []).length + (fnDef(MIG, GUARD_HEAD).match(/SECURITY DEFINER/g) || []).length;
-    const noClient = !/GRANT [^;]*TO (anon|authenticated|PUBLIC)/i.test(MIG) && !/ALTER FUNCTION/.test(MIG);
-    check('S-8 grants: the 4 new functions INVOKER + REVOKEd from PUBLIC / anon / authenticated; counter + rules service_role; no client grant',
-      revoke && grant && noClient && replacedDefiners === 2 && MIG.split('SECURITY DEFINER').length - 1 === definers && !/BEGIN;|COMMIT;/.test(MIG),
-      JSON.stringify({ revoke, grant, noClient, replacedDefiners, definers }));
+    // the ONE client grant is the re-created PAY-1 public list (its 145 grant, unchanged)
+    const clientGrants = (MIG.match(/GRANT [^;]*TO [^;]*(anon|authenticated|PUBLIC)[^;]*;/gi) || []);
+    const noClient = clientGrants.length === 1 && clientGrants[0] === 'GRANT EXECUTE ON FUNCTION public.fn_public_exam_mocks(uuid) TO anon, authenticated, service_role;' && !/ALTER FUNCTION/.test(MIG);
+    check('S-8 grants: the 5 new functions INVOKER + REVOKEd from PUBLIC / anon / authenticated; counter + rules + full-series test service_role; the only client grant = the public list\'s 145 grant; DEFINER only on the 2 replaced + the public list',
+      revoke && grant && noClient && replacedDefiners === 2 && definers === 3 && !/BEGIN;|COMMIT;/.test(MIG),
+      JSON.stringify({ revoke, grant, noClient, clientGrants, replacedDefiners, definers }));
   }
+  r = s14(MIG); check('S-14 fn_public_exam_mocks = the 145 definition + medium LAST (DROP + CREATE, same class / grants); preflight pins the 145 prosrc md5 + result type; rollback restores 145 before the column drop', r.ok, r.detail);
   r = s9(MIG); check('S-9 preflight: 161 + 162 APPLIED, column absent, md5 pins = the 161 builder / 160 guard (computed here)', r.ok, r.detail);
   r = s10(SRC.rb); check('S-10 rollback: refuses while a mock has a medium; restores 161 / 160 byte-exactly; proof md5s; drops after the restore', r.ok, r.detail);
   {
@@ -398,16 +494,19 @@ try {
     const ok = /prosecdef FROM pg_proc WHERE oid = f::regprocedure\)\n\s+OR has_function_privilege\('anon', f, 'EXECUTE'\) OR has_function_privilege\('authenticated', f, 'EXECUTE'\)/.test(p)
       && /tgname = 'trg_mock_tests_medium_lock'/.test(p) && /position\('MOCK_MEDIUM_MISMATCH' IN/.test(p) && /position\('QF_EXAM_MISMATCH_IN_TEST' IN/.test(p)
       && /position\('fn_mock_medium_fits' IN/.test(p) && /position\('fn_mock_question_used_elsewhere' IN/.test(p)
+      && p.includes("position('public.fn_mock_in_full_series(p_mock_test_id) AND EXISTS' IN") && p.includes("position('AND public.fn_mock_in_full_series(om.id)' IN")
+      && p.includes("'public.fn_mock_in_full_series(uuid)'] LOOP") && p.includes("has_function_privilege('service_role', 'public.fn_mock_in_full_series(uuid)', 'EXECUTE')")
       && /EXISTS \(SELECT 1 FROM public\.mock_tests WHERE medium IS NOT NULL\)/.test(p) && /m\.status = 'published' AND NOT m\.is_dynamic AND NOT \(public\.fn_mock_build_state\(m\.id\) ->> 'complete'\)::boolean/.test(p);
     check('S-11 the proof: INVOKER / grants, DEFINER kept, trigger, rules in builder + guard, no medium, every published static mock complete', ok);
   }
   {
     let a;
     try { a = JSON.parse(SRC.allow); } catch { a = null; }
-    const ok = a && a.rules.some((x) => /^MOCK-MEDIUM \(migration 163/.test(x) && /NO new SECURITY DEFINER/.test(x)) && a.max.total === 135
-      && ['fn_mock_build(p_mock_test_id uuid, p_plan jsonb)', 'fn_qf_guard_mock_question_version()'].every((k) => a.functions[k])
-      && !Object.keys(a.functions).some((k) => /medium|eligible_counts|used_elsewhere/.test(k));
-    check('S-12 the allow-list records 163: NO new SECURITY DEFINER, max total 135, the 2 replaced entries kept', Boolean(ok));
+    const ok = a && a.rules.some((x) => /^MOCK-MEDIUM \(migration 163/.test(x) && /NO new SECURITY DEFINER/.test(x) && /fn_mock_in_full_series/.test(x) && /fn_public_exam_mocks \(A, migration 145\) is re-created/.test(x)) && a.max.total === 135
+      && ['fn_mock_build(p_mock_test_id uuid, p_plan jsonb)', 'fn_qf_guard_mock_question_version()', 'fn_public_exam_mocks(p_exam_id uuid)'].every((k) => a.functions[k])
+      && /145/.test(a.functions['fn_public_exam_mocks(p_exam_id uuid)'].reason) && /MOCK-MEDIUM \(migration 163\): \+ medium/.test(a.functions['fn_public_exam_mocks(p_exam_id uuid)'].reason)
+      && !Object.keys(a.functions).some((k) => /medium|eligible_counts|used_elsewhere|full_series/.test(k));
+    check('S-12 the allow-list records 163: NO new SECURITY DEFINER, max total 135, the 2 replaced entries + the re-created public list kept', Boolean(ok));
   }
   r = s13(MIG); check('S-13 PINNED-GATES-1: MOCK-SAFETY-LIVE anchors in the 163 builder; MOCK-MEDIUM-LIVE NC anchors in 163; E2 OWN lists 163; fresh questions for 2nd mocks (Q7)', r.ok, r.detail);
 
@@ -415,31 +514,34 @@ try {
   r = a1(SRC.readiness); check('A-1 readiness: the mock\'s own counter (fn_mock_eligible_counts) + shortMessage(sections, medium); publish maps the medium errors', r.ok);
   r = a2(SRC.actions); check('A-2 admin actions: create writes medium; update only when sent; MEDIUM_LOCKED → VALIDATION sentence', r.ok);
   check('A-3 admin form: medium select (none / en / hi) in create + edit; the list label; the admin service reads medium',
-    /<option value="">None — every language<\/option>\n\s+\{MEDIA\.map\(\(m\) => \(\n\s+<option key=\{m\} value=\{m\}>\n\s+\{MEDIUM_LABEL\[m\]\}/.test(SRC.form)
-      && /<select id="mt-new-medium" name="medium" defaultValue=\{""\} className=\{studioControl\} data-mock-medium-field="">\n\s+<MediumOptions \/>/.test(SRC.form)
-      && /<select id="mt-edit-medium" name="medium" defaultValue=\{editingMock\.medium \?\? ""\} className=\{studioControl\} data-mock-medium-field="">\n\s+<MediumOptions \/>/.test(SRC.form)
+    /<select id="mt-new-medium" name="medium" defaultValue=\{""\} className=\{studioControl\} data-mock-medium-field="">\n\s+<option value="">None — every language<\/option>\n\s+<option value="en">English medium<\/option>\n\s+<option value="hi">Hindi medium<\/option>\n\s+<\/select>/.test(SRC.form)
+      && /<select id="mt-edit-medium" name="medium" defaultValue=\{editingMock\.medium \?\? ""\} className=\{studioControl\} data-mock-medium-field="">\n\s+<option value="">None — every language<\/option>\n\s+<option value="en">English medium<\/option>\n\s+<option value="hi">Hindi medium<\/option>\n\s+<\/select>/.test(SRC.form)
+      && !/MediumOptions|\bMEDIA\b/.test(SRC.form)
       && /\{mock\.medium \? ` · \$\{MEDIUM_LABEL\[mock\.medium\]\}` : ""\}/.test(SRC.form)
       && /select\("id, title, slug, duration_minutes, total_questions, total_marks, status, created_at, template_id, medium"\)/.test(SRC.adminSvc));
   check('A-4 instructions page: the medium label; the assessment service reads medium',
     /created_for_user_id, medium, mock_templates/.test(SRC.assessment) && /medium: t\.medium === "en" \|\| t\.medium === "hi" \? t\.medium : null/.test(SRC.assessment)
       && /\{data\.test\.medium && \(\n\s+<Badge variant="outline" className="text-xs" data-mock-medium=\{data\.test\.medium\}>\n\s+\{MEDIUM_LABEL\[data\.test\.medium\]\}/.test(SRC.instr));
-  r = a5(SRC.home, SRC.examPage, SRC.reads, SRC.examServer, read(F.filter)); check('A-5 exam page: media read (published static, never throws); Q3 preselect (signed out "all"); filter only with both media; no admin client in exam-page-server', r.ok, r.detail);
+  r = a5(SRC.home, SRC.examPage, SRC.reads, SRC.examServer, read(F.filter)); check('A-5 exam page: medium from the PUBLIC list (fn_public_exam_mocks, session client); no admin / service-role read in the page or exam-page-server; Q3 preselect (signed out "all"); filter only with both media', r.ok, r.detail);
   {
     const mt = SRC.types.slice(SRC.types.indexOf('      mock_tests: {'), SRC.types.indexOf('Relationships', SRC.types.indexOf('      mock_tests: {')));
     check('A-6 types/database.ts: mock_tests.medium (Row / Insert / Update) + the 3 callable functions',
       (mt.match(/\n\s+medium\??: string \| null/g) || []).length === 3 && /fn_mock_eligible_counts: \{\n\s+Args: \{ p_mock_test_id: string; p_subject_ids: string\[\] \}/.test(SRC.types)
         && /fn_mock_medium_fits: \{/.test(SRC.types) && /fn_mock_question_used_elsewhere: \{/.test(SRC.types) && !/fn_mock_tests_medium_lock/.test(SRC.types)
+        && /fn_mock_in_full_series: \{\n\s+Args: \{ p_mock_test_id: string \}\n\s+Returns: boolean/.test(SRC.types)
+        && /fn_public_exam_mocks: \{\n\s+Args: \{ p_exam_id: string \}\n\s+Returns: \{\n\s+duration_minutes: number\n\s+id: string\n\s+is_free: boolean\n\s+medium: string\n/.test(SRC.types)
         && /medium\?: "en" \| "hi" \| null;/.test(SRC.examTypes) && /medium: \{ legend: "Show mocks in", all: "All", en: "English medium", hi: "Hindi medium" \}/.test(SRC.content));
   }
-  r = a7(SRC.topicMap, SRC.importer); check('A-7 Hindi.csv: subject "Hindi", no guessed topic (exact names only); --draft-only skips IN_REVIEW, refused without --commit', r.ok, r.detail);
+  r = a7(SRC.topicMap, SRC.importer); check('A-7 Hindi.csv: the owner mapping pinned in full (9 labels → topic › subtopic; Classification / History skipped); subtopic sent + resolved under the topic only (SUBTOPIC_NOT_IN_TOPIC / UNMAPPED_SUBTOPIC); unmapped rows by row number only; --draft-only keeps DRAFT', r.ok, r.detail);
   {
     const caps = JSON.parse(SRC.caps);
     const db = SRC.ci.slice(SRC.ci.indexOf("if: matrix.shard == 'db'"), SRC.ci.indexOf("if: matrix.shard == 'dbfree'"));
     const L = SRC.live;
     const live = L.indexOf("require('../db/safe-net.cjs')") > 0 && L.indexOf("require('../db/safe-net.cjs')") < L.indexOf("require('pg')") && /withLiveTransaction\(c, async/.test(L) && /process\.argv\.includes\('--pre'\)/.test(L)
-      && ['MM-0 ', 'MM-0b ', 'MM-1 ', 'MM-2 ', 'MM-3 ', 'MM-4 ', 'MM-4b ', 'MM-5 ', 'MM-6 ', 'MM-7 ', 'MM-8 ', 'NC-1 ', 'NC-2 ', 'NC-3 ', 'NC-4 ', 'NC-5 '].every((id) => L.includes(`'${id}`) || L.includes(`\`${id}`))
+      && ['MM-0 ', 'MM-0b ', 'MM-1 ', 'MM-2 ', 'MM-3 ', 'MM-4 ', 'MM-4b ', 'MM-5 ', 'MM-6 ', 'MM-7 ', 'MM-8 ', 'MM-9 ', 'MM-10 ', 'NC-1 ', 'NC-2 ', 'NC-3 ', 'NC-4 ', 'NC-5 ', 'NC-6 ', 'NC-7 '].every((id) => L.includes(`'${id}`) || L.includes(`\`${id}`))
+      && /-daily-monday`/.test(L) && /-daily-monday-mock`/.test(L) && /fn_public_exam_mocks\(\$1\)/.test(L) && /SET LOCAL ROLE \$\{role\}/.test(L)
       && !/COMMIT/.test(L.replace(/withLiveTransaction/g, ''));
-    check('G-1 registered: MOCK-MEDIUM offline; MOCK-MEDIUM-LIVE in the db shard, caps, canonical list; the live gate safe-net first, one rolled-back transaction, MM-0..MM-8 + NC-1..NC-5',
+    check('G-1 registered: MOCK-MEDIUM offline; MOCK-MEDIUM-LIVE in the db shard, caps, canonical list; the live gate safe-net first, one rolled-back transaction, MM-0..MM-10 + NC-1..NC-7',
       /q MOCK-MEDIUM node scripts\/test_mock_medium\.cjs \|\| fail=1/.test(SRC.ci) && /"\$Q MOCK-MEDIUM-LIVE -- node scripts\/live\/test_mock_medium_live\.cjs"/.test(db)
         && caps.gates && caps.gates['MOCK-MEDIUM-LIVE'] && /'MOCK-MEDIUM-LIVE'/.test(SRC.ciScripts) && live, JSON.stringify({ live }));
   }
@@ -467,6 +569,23 @@ try {
     ['N-15 a MOCK-SAFETY-LIVE anchor changed in the builder → S-13', () => s13(brk(SRC.mig, '       FOR UPDATE OF m;', '       FOR UPDATE;')).ok],
     ['N-16 the counter without the no-reuse rule → S-4', () => s4(brk(SRC.mig, 'FROM pool WHERE pool.sid = s.sid AND pool.unused)', 'FROM pool WHERE pool.sid = s.sid)')).ok],
     ['N-17 the exam page filter on one medium only → A-5', () => a5(brk(SRC.home, 'const filtered = mediaInList(mocks).length === 2;', 'const filtered = mediaInList(mocks).length >= 1;'), SRC.examPage, SRC.reads, SRC.examServer, read(F.filter)).ok],
+    ['N-18 the full-series scope removed for the mock being built → S-3', () => s3(brk(SRC.mig, '    SELECT public.fn_mock_in_full_series(p_mock_test_id) AND EXISTS (\n', '    SELECT EXISTS (\n')).ok],
+    ['N-19 the full-series scope removed for the other mock → S-3', () => s3(brk(SRC.mig, '           AND COALESCE(oc.exam_id, ot.exam_id) = p_exam_id\n           AND public.fn_mock_in_full_series(om.id));\n', '           AND COALESCE(oc.exam_id, ot.exam_id) = p_exam_id);\n')).ok],
+    ['N-20 the Daily Mock exclusion removed from fn_mock_in_full_series → S-3b', () => s3b(brk(SRC.mig, "           AND t.slug NOT LIKE '%-daily-%' AND t.slug NOT LIKE '%-daily'\n", '')).ok],
+    ['N-21 the exam page back on the service-role medium read → A-5', () => a5(SRC.home, brk(SRC.examPage, '\n    examMocks(exam.id),\n', '\n    examMocks(exam.id).then(async (list) => withMedia(list, await publishedMockMedia(list.map((m) => m.id)))),\n'), SRC.reads, SRC.examServer, read(F.filter)).ok],
+    ['N-22 medium not the last column of the public list → S-14', () => s14(brk(SRC.mig, 'is_free boolean, test_type text, medium text)', 'is_free boolean, medium text, test_type text)')).ok],
+    ['N-23 a changed 145 prosrc pin in the preflight → S-14', () => s14(brk(SRC.mig, `<> '${md5(list145().body)}'`, "<> '00000000000000000000000000000000'")).ok],
+    ['N-24 a Hindi subtopic changed (Idioms → Proverbs) → A-7', () => {
+      const m = JSON.parse(SRC.topicMap);
+      m['Hindi.csv'].topics['Idioms & Phrases'] = { topic: 'idioms-and-proverbs', subtopic: 'proverbs' };
+      return a7(JSON.stringify(m), SRC.importer).ok;
+    }],
+    ['N-25 Classification mapped (a guessed topic) → A-7', () => {
+      const m = JSON.parse(SRC.topicMap);
+      m['Hindi.csv'].topics.Classification = 'word-classification';
+      return a7(JSON.stringify(m), SRC.importer).ok;
+    }],
+    ['N-26 the importer not sending the subtopic → A-7', () => a7(SRC.topicMap, brk(SRC.importer, '  ...(r.subtopicSlug ? { subtopic: r.subtopicSlug } : {}),', '')).ok],
   ];
   for (const [name, run] of neg) {
     let res;

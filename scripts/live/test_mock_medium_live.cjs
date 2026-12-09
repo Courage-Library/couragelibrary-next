@@ -31,12 +31,24 @@
  *   MM-8  Q7 no reuse: a second English mock of the exam gets no question of the first; a third, needing one more than
  *         the unused pool, is MOCK_SHORT (never reuses), nothing written; the rule is per exam + medium: the same question
  *         is not "used" for a NULL-medium mock of the exam nor for a mock of another exam
+ *   MM-9  Q7 scope = the FULL series only, both ways (owner 2026-12-09): a Daily Mock (weekly program: template
+ *         <exam>-daily-<day> of test_type full_length — the strictest case — and mock <exam>-daily-<day>-mock) builds from
+ *         the exam's whole pool: it needs every eligible question of its subject (one of them already in a full mock of
+ *         the same exam + medium) and BUILDS, holding that question (reuse allowed, as before 163); its questions are not
+ *         "used" for a full mock (a later full mock's eligible = pool − the full mock's one); a full mock needing the whole
+ *         pool is MOCK_SHORT (full-series no-reuse holds); fn_mock_in_full_series = true for the full mock, false for the
+ *         daily one
+ *   MM-10 the public exam-page read (fn_public_exam_mocks, PAY-1): anon reads the medium of a published static mock of the
+ *         exam (the last column); a draft mock of the exam is never listed; anon still cannot read mock_tests directly
+ *         (42501)
  * Negative controls (each in a savepoint, undone; each must make its check FAIL):
  *   NC-1 the medium filter removed (fn_mock_medium_fits: OR true) → MM-1 FAILS
  *   NC-2 the guard clause a no-op (MOCK_MEDIUM_MISMATCH → NOTICE) → MM-2 FAILS
  *   NC-3 the LANGUAGE exemption removed → MM-3 FAILS
  *   NC-4 the lock a no-op (MEDIUM_LOCKED → NOTICE) → MM-5 FAILS
  *   NC-5 the no-reuse exclusion removed (fn_mock_question_used_elsewhere: AND false) → MM-8 FAILS
+ *   NC-6 the full-series scope removed from fn_mock_question_used_elsewhere (both sides → true) → MM-9 FAILS
+ *   NC-7 the published filter removed from fn_public_exam_mocks → MM-10 FAILS
  * Run: node scripts/live/test_mock_medium_live.cjs [--pre] | --local=<port> [--pre]
  *   --pre   163 is not applied yet: the transaction first runs the migration
  */
@@ -60,7 +72,12 @@ const BUILD_161 = (() => {
   return RB.slice(i, RB.indexOf('$function$\n;', i) + '$function$\n'.length);
 })();
 const PIN = (fn) => (SQL.match(new RegExp(`'public\\.${fn}\\([^']*'::regprocedure\\)\\) <> '([0-9a-f]{32})'`)) || [])[1];
-const NEW_FNS = ['public.fn_mock_medium_fits(text,uuid,text)', 'public.fn_mock_question_used_elsewhere(uuid,uuid,text,uuid)', 'public.fn_mock_eligible_counts(uuid,uuid[])', 'public.fn_mock_tests_medium_lock()'];
+const NEW_FNS = ['public.fn_mock_medium_fits(text,uuid,text)', 'public.fn_mock_question_used_elsewhere(uuid,uuid,text,uuid)', 'public.fn_mock_eligible_counts(uuid,uuid[])', 'public.fn_mock_tests_medium_lock()', 'public.fn_mock_in_full_series(uuid)'];
+// the new functions service_role executes (all but the lock trigger function)
+const SERVICE_FNS = NEW_FNS.filter((f) => f !== 'public.fn_mock_tests_medium_lock()');
+const PUBLIC_LIST = 'public.fn_public_exam_mocks(uuid)';
+// the full series (Q7 scope), written out independently of fn_mock_in_full_series: m = the mock, t = its template
+const FULL_SERIES_SQL = (m, t) => `(${m}.is_dynamic is not true and ${t}.test_type = 'full_length' and ${t}.slug not like '%-daily-%' and ${t}.slug not like '%-daily' and ${m}.slug not like '%-daily-%' and ${m}.slug not like '%-daily' and ${t}.slug <> 'ca-daily-quiz-template')`;
 
 let ok = true;
 let n = 0;
@@ -104,6 +121,21 @@ function client() {
     await c.query(`select set_config('request.jwt.claims', '', true)`);
     return r.rowCount;
   });
+  /** as a role (anon), the rows + column names; undone with the savepoint on an error, reset on success */
+  const asRows = async (role, claims, s, p) => {
+    let fields = [];
+    const r = await inSp(async () => {
+      await c.query(`SET LOCAL ROLE ${role}`);
+      await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)]);
+      const x = await c.query(s, p);
+      await c.query('RESET ROLE');
+      await c.query(`select set_config('request.jwt.claims', '', true)`);
+      fields = x.fields.map((f) => f.name);
+      return x.rows;
+    });
+    return { ...r, fields };
+  };
+  const substrRand = () => crypto.randomBytes(4).toString('hex');
   const redefine = async (sig, edits) => {
     let d = (await one(`select pg_get_functiondef($1::regprocedure) d`, [sig])).d;
     for (const [a, b] of edits) {
@@ -133,7 +165,7 @@ function client() {
 
       // ---------- MM-0 (--pre): apply, then the rollback restores byte-exactly (undone)
       if (PRE) {
-        const pins = { build: await md5def('public.fn_mock_build(uuid,jsonb)'), guard: await md5def('public.fn_qf_guard_mock_question_version()') };
+        const pins = { build: await md5def('public.fn_mock_build(uuid,jsonb)'), guard: await md5def('public.fn_qf_guard_mock_question_version()'), list: await md5def(PUBLIC_LIST) };
         const applied = await inSp(() => c.query(SQL));
         if (!applied.ok) {
           chk('MM-0 the migration applies (preflight md5 pins = the live definitions)', false, `${applied.code} ${applied.msg} · live md5 ${JSON.stringify(pins)} · pinned ${JSON.stringify({ build: PIN('fn_mock_build'), guard: PIN('fn_qf_guard_mock_question_version') })}`);
@@ -143,15 +175,16 @@ function client() {
           await c.query(RB);
           const left = (await one(`select (select count(*)::int from information_schema.columns where table_schema = 'public' and table_name = 'mock_tests' and column_name = 'medium')
               + (select count(*)::int from unnest($1::text[]) f where to_regprocedure(f) is not null) n`, [NEW_FNS])).n;
-          return { build: await md5def('public.fn_mock_build(uuid,jsonb)'), guard: await md5def('public.fn_qf_guard_mock_question_version()'), left };
+          const anonList = (await one(`select has_function_privilege('anon', $1, 'EXECUTE') a`, [PUBLIC_LIST])).a;
+          return { build: await md5def('public.fn_mock_build(uuid,jsonb)'), guard: await md5def('public.fn_qf_guard_mock_question_version()'), list: await md5def(PUBLIC_LIST), anonList, left };
         }, { undo: true });
-        chk('MM-0 (--pre) the migration applies; the rollback restores the 161 / 160 definitions byte-exactly and drops the 4 functions + the column',
-          rb.ok && rb.v.build === pins.build && rb.v.guard === pins.guard && rb.v.left === 0, JSON.stringify({ pins, rb }));
+        chk('MM-0 (--pre) the migration applies; the rollback restores the 161 / 160 definitions and the 145 fn_public_exam_mocks byte-exactly (anon EXECUTE kept) and drops the 5 functions + the column',
+          rb.ok && rb.v.build === pins.build && rb.v.guard === pins.guard && rb.v.list === pins.list && rb.v.anonList === true && rb.v.left === 0, JSON.stringify({ pins, rb }));
       }
 
       // ---------- MM-0b grants / SECURITY DEFINER
       const g = await q(`select f, (select prosecdef from pg_proc where oid = f::regprocedure) d, has_function_privilege('anon', f, 'EXECUTE') a, has_function_privilege('authenticated', f, 'EXECUTE') u, has_function_privilege('service_role', f, 'EXECUTE') s
-          from unnest($1::text[]) f`, [[...NEW_FNS, 'public.fn_mock_build(uuid,jsonb)', 'public.fn_qf_guard_mock_question_version()']]);
+          from unnest($1::text[]) f`, [[...NEW_FNS, 'public.fn_mock_build(uuid,jsonb)', 'public.fn_qf_guard_mock_question_version()', PUBLIC_LIST]]);
       const G = Object.fromEntries(g.map((r) => [r.f, r]));
       const trg = (await one(`select count(*)::int n from pg_trigger where not tgisinternal and tgname = 'trg_mock_tests_medium_lock' and tgrelid = 'public.mock_tests'::regclass and (tgtype::int & 16) <> 0`)).n;
 
@@ -162,8 +195,9 @@ function client() {
       const student = (await one(`insert into auth.users (id, email, aud, role) values (gen_random_uuid(), 'mm-live-student-' || substr(md5(random()::text), 1, 8) || '@courage-library.test', 'authenticated', 'authenticated') returning id::text id`)).id;
       const STUDENT = ['authenticated', { sub: student, role: 'authenticated' }];
       const asAuth = await as(...STUDENT, `select * from public.fn_mock_eligible_counts(gen_random_uuid(), '{}'::uuid[])`, []);
-      chk('MM-0b grants: the 4 new functions INVOKER, no anon / authenticated EXECUTE (authenticated → 42501); counter + rules service_role; builder / guard keep DEFINER; lock trigger on UPDATE OF medium',
-        NEW_FNS.every((f) => G[f].d === false && !G[f].a && !G[f].u) && NEW_FNS.slice(0, 3).every((f) => G[f].s)
+      chk('MM-0b grants: the 5 new functions INVOKER, no anon / authenticated EXECUTE (authenticated → 42501); counter + rules + full-series test service_role; builder / guard keep DEFINER; fn_public_exam_mocks DEFINER + anon / authenticated; lock trigger on UPDATE OF medium',
+        NEW_FNS.every((f) => G[f].d === false && !G[f].a && !G[f].u) && SERVICE_FNS.every((f) => G[f].s)
+          && G[PUBLIC_LIST].d && G[PUBLIC_LIST].a && G[PUBLIC_LIST].u && G[PUBLIC_LIST].s
           && G['public.fn_mock_build(uuid,jsonb)'].d && !G['public.fn_mock_build(uuid,jsonb)'].u && G['public.fn_mock_build(uuid,jsonb)'].s
           && G['public.fn_qf_guard_mock_question_version()'].d && !G['public.fn_qf_guard_mock_question_version()'].u
           && trg === 1 && !asAuth.ok && asAuth.code === '42501', JSON.stringify({ g, trg, asAuth: asAuth.code }));
@@ -195,7 +229,7 @@ function client() {
               values ($1, $2, $3, 1, 2, 0.5, $4, $5) returning id::text id`, [pattern, s.subject, s.name, i + 1, s.group ?? null])).id);
         }
         const tpl = (await one(`insert into mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type) values ($1, $2, $3, $4, $5, 'full_length') returning id::text id`, [qa, cycle, pattern, `${name} template`, `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-template`])).id;
-        return { pattern, ids, tpl };
+        return { cycle, pattern, ids, tpl };
       };
       let mocks = 0;
       const mkMock = async (tpl, medium) => (await one(`insert into mock_tests (template_id, title, slug, duration_minutes, total_questions, total_marks, status, medium) values ($1, $2, $2, 30, 0, 0, 'draft', $3) returning id::text id`, [tpl, `mm-qa-mock-${++mocks}`, medium])).id;
@@ -320,7 +354,9 @@ function client() {
           count(distinct q.id) filter (where not exists (
               select 1 from mock_questions mq join question_versions ov on ov.id = mq.question_version_id join mock_tests om on om.id = mq.mock_test_id
                 join mock_templates ot on ot.id = om.template_id left join exam_patterns op on op.id = ot.pattern_id left join exam_cycles oc on oc.id = op.exam_cycle_id
-               where ov.question_id = q.id and om.id <> $1 and om.is_dynamic is not true and om.medium is not distinct from $2::text and coalesce(oc.exam_id, ot.exam_id) = $3))::int eligible
+               where ov.question_id = q.id and om.id <> $1 and om.is_dynamic is not true and om.medium is not distinct from $2::text and coalesce(oc.exam_id, ot.exam_id) = $3
+                 and ${FULL_SERIES_SQL('om', 'ot')})
+            or not exists (select 1 from mock_tests sm join mock_templates st on st.id = sm.template_id where sm.id = $1 and ${FULL_SERIES_SQL('sm', 'st')}))::int eligible
           from questions q join canonical_taxonomy_nodes t on t.id = q.canonical_topic_id
           join question_versions v on v.question_id = q.id and v.is_current and v.lifecycle_status = 'PUBLISHED'
          where q.exam_id = $3 and t.root_subject_id = $4 and q.status = 'published' and public.fn_qf_version_is_servable(v.id)
@@ -410,6 +446,82 @@ function client() {
         return (await mm8()).ok;
       }, { undo: true });
       chk('NC-5 the no-reuse exclusion removed → MM-8 FAILS', nc5.ok && nc5.v === false, JSON.stringify(nc5));
+
+      // ---------- MM-9 Q7 scope: the FULL series only, both ways — the Daily Mock reuses, and is never counted as "used"
+      const P9 = await mkPattern('MM QA pattern weekday', [{ subject: B, name: 'MM Weekday B' }]);
+      let dailies = 0;
+      // a Daily Mock day as AdminService.saveAdminDailyMockDay writes it (template <exam>-daily-<day>, mock <…>-mock), on
+      // a full_length template (a "full_mock" day — the case a test_type filter alone would get wrong)
+      const mkDaily = async (medium) => {
+        const tag = `mm-qa-${++dailies}-${substrRand()}`;
+        const tpl = (await one(`insert into mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type) values ($1, $2, $3, $4, $5, 'full_length') returning id::text id`,
+          [qa, P9.cycle, P9.pattern, `MM QA Daily ${dailies}`, `${tag}-daily-monday`])).id;
+        return (await one(`insert into mock_tests (template_id, title, slug, duration_minutes, total_questions, total_marks, status, medium) values ($1, $2, $3, 30, 0, 0, 'draft', $4) returning id::text id`,
+          [tpl, `MM QA Daily ${dailies} Mock`, `${tag}-daily-monday-mock`, medium])).id;
+      };
+      const mm9 = async () => {
+        await pub(TB, 'en');
+        await pub(TB, 'en');
+        // a full NULL-medium mock takes one question (the oldest of the NULL group's unused pool)
+        const full = await mkMock(P9.tpl, null);
+        const bf = await build(full, plan(P9.ids));
+        const fq = (await secsOf(full))[0]?.qids ?? [];
+        // the whole eligible pool of subject B in the exam (every language, NO reuse filter) — the daily needs all of it
+        const pool = (await indep(full, null, B, false)).in_medium;
+        const daily = await mkDaily(null);
+        const series = (await one(`select public.fn_mock_in_full_series($1) f, public.fn_mock_in_full_series($2) d`, [full, daily]));
+        const bd = await build(daily, plan(P9.ids, pool));
+        const dq = (await secsOf(daily))[0]?.qids ?? [];
+        // the other way: the daily's questions are not "used" for a full mock; only the full mock's one is
+        const full2 = await mkMock(P9.tpl, null);
+        const c2 = (await counter(full2, [B]))[B];
+        const onlyDaily = dq.find((x) => !fq.includes(x)) ?? null;
+        const used = await one(`select public.fn_mock_question_used_elsewhere($1, $2, null, $3) fq, public.fn_mock_question_used_elsewhere($1, $2, null, $4) dq,
+            public.fn_mock_question_used_elsewhere($5, $2, null, $3) daily_side`, [full2, qa, fq[0] ?? null, onlyDaily, daily]);
+        const b2 = await build(full2, plan(P9.ids, pool));
+        const w2 = (await one(`select count(*)::int n from mock_sections where mock_test_id = $1`, [full2])).n;
+        return {
+          ok: bf.ok && fq.length === 1 && series.f === true && series.d === false && bd.ok && dq.length === pool && dq.includes(fq[0]) && pool >= 2
+            && c2.eligible === pool - 1 && used.fq === true && used.dq === false && used.daily_side === false
+            && !b2.ok && /MOCK_SHORT/.test(b2.msg) && w2 === 0,
+          detail: { full: bf.msg || 'ok', fq, pool, series, daily: bd.msg || 'BUILT', dq: dq.length, holdsFullQ: dq.includes(fq[0]), c2, used, full2: b2.msg || 'BUILT', w2 },
+        };
+      };
+      const r9 = await mm9();
+      chk('MM-9 Q7 full series only: a Daily Mock (full_length daily template) builds from the whole pool incl. a question of a full mock (reuse allowed); its questions are not "used" for a full mock; a full mock needing the whole pool → MOCK_SHORT; fn_mock_in_full_series full / daily = true / false', r9.ok, JSON.stringify(r9.detail));
+      const nc6 = await inSp(async () => {
+        await redefine('public.fn_mock_question_used_elsewhere(uuid,uuid,text,uuid)', [
+          ['    SELECT public.fn_mock_in_full_series(p_mock_test_id) AND EXISTS (', '    SELECT true AND EXISTS ('],
+          ['           AND public.fn_mock_in_full_series(om.id));', '           AND true);'],
+        ]);
+        return (await mm9()).ok;
+      }, { undo: true });
+      chk('NC-6 the full-series scope removed from the no-reuse rule → MM-9 FAILS', nc6.ok && nc6.v === false, JSON.stringify(nc6));
+
+      // ---------- MM-10 the public exam-page read carries the medium (PAY-1 path; anon, no service role)
+      const P10 = await mkPattern('MM QA pattern public', [{ subject: A, name: 'MM Public A' }]);
+      const mm10 = async () => {
+        await pub(TA, 'hi');
+        const pubM = await mkMock(P10.tpl, 'hi');
+        const bp = await build(pubM, plan(P10.ids));
+        const up = await inSp(() => q(`update mock_tests set status = 'published', published_at = now() where id = $1`, [pubM]));
+        const draftM = await mkMock(P10.tpl, 'en');
+        const list = await asRows('anon', { role: 'anon' }, `select id::text id, medium from public.fn_public_exam_mocks($1)`, [qa]);
+        const direct = await asRows('anon', { role: 'anon' }, `select medium from public.mock_tests limit 1`, []);
+        const row = list.ok ? list.v.find((r) => r.id === pubM) : null;
+        const lastCol = list.ok ? list.fields[list.fields.length - 1] : null;
+        return {
+          ok: bp.ok && up.ok && list.ok && Boolean(row) && row.medium === 'hi' && lastCol === 'medium' && !list.v.some((r) => r.id === draftM) && !direct.ok && direct.code === '42501',
+          detail: { build: bp.msg || 'ok', publish: up.msg || 'ok', list: list.ok ? `${list.v.length} row(s), last column ${lastCol}` : list.code, medium: row ? row.medium : 'not listed', draftListed: list.ok ? list.v.some((r) => r.id === draftM) : null, direct: direct.code || 'readable' },
+        };
+      };
+      const r10 = await mm10();
+      chk('MM-10 anon reads a published static mock\'s medium through fn_public_exam_mocks (last column); a draft mock is never listed; mock_tests itself stays unreadable for anon (42501)', r10.ok, JSON.stringify(r10.detail));
+      const nc7 = await inSp(async () => {
+        await redefine(PUBLIC_LIST, [["       AND m.status = 'published'\n", '']]);
+        return (await mm10()).ok;
+      }, { undo: true });
+      chk('NC-7 the published filter removed from fn_public_exam_mocks → MM-10 FAILS', nc7.ok && nc7.v === false, JSON.stringify(nc7));
 
       // ---------- MM-4b the mocks that existed before the run
       const changed = [];

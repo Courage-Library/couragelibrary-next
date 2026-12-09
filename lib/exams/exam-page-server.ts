@@ -12,13 +12,14 @@ import { getSessionState } from "@/lib/auth/session-state";
 import { calculateRevisionDueState } from "@/services/mistake.service";
 import { AssessmentService } from "@/services/assessment.service";
 import { contentLanguage, mockStatuses, orderMocks, type ContentLanguage, type MockAttemptRow, type MockListItem, type MockStatus, type PatternChoiceRow } from "@/lib/exams/exam-page";
-import { latestAttemptMockId } from "@/lib/mocks/medium";
+import { latestAttemptMockId, parseMedium } from "@/lib/mocks/medium";
 
 /** Published mocks of the exam (day-window daily tests excluded), in the orderMocks order. Public data. */
 export const examMocks = cache(async (examId: string): Promise<MockListItem[]> => {
   try {
     // PAY-1 B2b (145): clients lose direct reads of mock_tests — the narrow public read (published, non-dynamic, active
-    // template, no QA fixtures, ≤ 60 by title; ids / titles / figures only), through the visitor's session client
+    // template, no QA fixtures, ≤ 60 by title; ids / titles / figures only), through the visitor's session client.
+    // MOCK-MEDIUM (163): the same public read returns each mock's medium (its last column) — no service-role read
     const supabase = await createServerSupabaseClient();
     const { data, error } = await supabase.rpc("fn_public_exam_mocks", { p_exam_id: examId });
     if (error || !data) return [];
@@ -34,6 +35,7 @@ export const examMocks = cache(async (examId: string): Promise<MockListItem[]> =
           minutes: num(m.duration_minutes),
           totalMarks: num(m.total_marks),
           isFree: tiers.get(m.id)?.tier === "FREE",
+          medium: parseMedium(m.medium),
         };
       })
       .filter((m) => m.testType !== "daily_sectional");

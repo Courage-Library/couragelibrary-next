@@ -6,6 +6,12 @@
  *   - explanations: the legacy Courage Library ones, or skipped + reported (the import function requires ≥ 40 chars)
  *   - hash de-dup: exact stem + options inside the source; the bank checksum via gate 5 (a re-run imports 0 rows)
  *   - taxonomy: scripts/content/content-import-1.topic-map.json, EXACT names only; unmapped = skipped + reported
+ *     MOCK-MEDIUM (owner ruling 2026-12-09): a map value may be { topic, subtopic } — the row's subtopic_id is set on import,
+ *     resolved by exact slug / name UNDER that topic only (QuestionTaxonomyResolver.resolveByReferences → target
+ *     subtopicId → fn_import_question_drafts, which re-checks subtopic ∈ topic: QF_SUBTOPIC_INVALID). A subtopic that does
+ *     not exist under the topic rejects the row (SUBTOPIC_NOT_IN_TOPIC); a malformed entry (no topic / subtopic slug) is
+ *     UNMAPPED_SUBTOPIC — never guessed. Labels in the map's "skip" stay UNMAPPED_TOPIC; the dry-run lists every
+ *     UNMAPPED_TOPIC row by label with ROW NUMBERS ONLY (never question text) in summary.unmappedTopicRows.
  *   - EN / HI: language from the script (the CSV label is unreliable); a row is a language version of ONE question;
  *     translation-pair candidates are flagged, never guessed
  *   - NEEDS_FIGURE: flagged, image URLs are dropped and NEVER fetched (legacy storage is out of bounds)
@@ -95,6 +101,18 @@ const devanagari = (s) => {
 };
 const norm = (s) => String(s).normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 
+/**
+ * A map value → { topic, subtopic }: a string = the topic slug only (subtopic null); an object needs BOTH a non-empty
+ * topic and subtopic slug (else null → UNMAPPED_SUBTOPIC). Nothing is inferred from the label.
+ */
+function mapTarget(v) {
+  if (typeof v === 'string') return v.trim() ? { topic: v.trim(), subtopic: null } : null;
+  if (!v || typeof v !== 'object') return null;
+  const topic = typeof v.topic === 'string' ? v.topic.trim() : '';
+  const subtopic = typeof v.subtopic === 'string' ? v.subtopic.trim() : '';
+  return topic && subtopic ? { topic, subtopic } : null;
+}
+
 // ---------- normalize + classify (offline) ----------
 function normalizeAll() {
   const out = [];
@@ -123,11 +141,14 @@ function normalizeAll() {
       else if (!['A', 'B', 'C', 'D'].includes(r.key)) r.skip = 'SHIFTED_OR_INVALID_KEY';
       else if (!map || !map.subject) r.skip = 'UNMAPPED_SUBJECT';
       else if (!map.topics[r.topicLabel]) r.skip = 'UNMAPPED_TOPIC';
+      else if (typeof map.topics[r.topicLabel] !== 'string' && !mapTarget(map.topics[r.topicLabel])) r.skip = 'UNMAPPED_SUBTOPIC';
       else if ([r.stem, r.explanation, ...Object.values(r.options)].some((t) => THIRD_PARTY.test(t))) r.skip = 'THIRD_PARTY_MARKER';
       else if (r.explanation.length < MIN_EXPLANATION) r.skip = 'EXPLANATION_MISSING_OR_SHORT';
       if (!r.skip) {
         r.subject = map.subject;
-        r.topicSlug = map.topics[r.topicLabel];
+        const target = mapTarget(map.topics[r.topicLabel]);
+        r.topicSlug = target.topic;
+        r.subtopicSlug = target.subtopic; // null = topic only
         if (get('question_image') || FIGURE_WORDS.test(r.stem)) r.flags.push('NEEDS_FIGURE');
       }
       out.push(r);
@@ -150,6 +171,18 @@ function normalizeAll() {
   return out;
 }
 
+/** { file: { label: { ruled: bool, rows: [line numbers] } } } for the UNMAPPED_TOPIC rows — labels + numbers only */
+function unmappedTopicRows(rows) {
+  const out = {};
+  for (const r of rows.filter((x) => x.skip === 'UNMAPPED_TOPIC')) {
+    const ruled = Boolean(MAP[r.file] && MAP[r.file].skip && Object.prototype.hasOwnProperty.call(MAP[r.file].skip, r.topicLabel));
+    const f = (out[r.file] = out[r.file] || {});
+    const e = (f[r.topicLabel || '(blank)'] = f[r.topicLabel || '(blank)'] || { ruled, rows: [] });
+    e.rows.push(r.line);
+  }
+  return out;
+}
+
 const toCsvRow = (r) => ({
   question_text: r.stem,
   options: JSON.stringify(r.options),
@@ -159,12 +192,13 @@ const toCsvRow = (r) => ({
   language: r.language,
   subject: r.subject,
   topic: r.topicSlug,
+  ...(r.subtopicSlug ? { subtopic: r.subtopicSlug } : {}), // resolved UNDER the topic only; not found → rejected
   exam: TARGET_EXAM, // EXAM-QUESTION-LINK-1: the ONE exam of every imported question
   pyq_year: String(PYQ_YEAR),
   pyq_source: EXAM_SLUG,
   pyq_reference: `SSC GD Constable ${PYQ_YEAR} (date / shift not recorded in the source)`,
 });
-const importInfo = (r) => ({ source: 'CONTENT-IMPORT-1', sourceRef: r.ref, legacyTopic: r.topicLabel, flags: r.flags, explanationSource: 'legacy Courage Library (to verify in review)' });
+const importInfo = (r) => ({ source: 'CONTENT-IMPORT-1', sourceRef: r.ref, legacyTopic: r.topicLabel, ...(r.subtopicSlug ? { mappedSubtopic: r.subtopicSlug } : {}), flags: r.flags, explanationSource: 'legacy Courage Library (to verify in review)' });
 
 /** Row counts, in a READ ONLY transaction under LIVE-LOCK-SAFETY (lock 3 s, statement 60 s, idle-in-transaction 30 s). */
 async function counts(pg) {
@@ -205,7 +239,8 @@ async function counts(pg) {
     r.gateWarnings = res.warnings;
     if (res.status === 'REJECTED') {
       const e = res.errors.join(' ');
-      r.skip = /Duplicate option text/.test(e) ? 'OPTION_TEXT_DUPLICATE'
+      r.skip = /Subtopic '[^']*' not found under topic/.test(e) || /QF_SUBTOPIC_INVALID|does not belong to the target topic/.test(e) ? 'SUBTOPIC_NOT_IN_TOPIC'
+        : /Duplicate option text/.test(e) ? 'OPTION_TEXT_DUPLICATE'
         : /(?:exact|near)[- ]duplicate.*?of batch item/i.test(e) ? 'DUPLICATE_IN_IMPORT_BATCH'
         : /duplicat/i.test(e) ? 'DUPLICATE_IN_BANK'
         : /examSlug/.test(e) ? 'GATE4_PYQ_EXAM_NOT_RESOLVED' : 'GATE_REJECTED';
@@ -225,7 +260,7 @@ async function counts(pg) {
     }
     for (const [i, r] of pass.entries()) {
       const x = res.rows[i];
-      if (x.status !== 'IMPORTED') { r.skip = 'COMMIT_REJECTED'; r.gateErrors = x.errors; committed.failed++; continue; }
+      if (x.status !== 'IMPORTED') { r.skip = /QF_SUBTOPIC_INVALID|not found under topic/.test(x.errors.join(' ')) ? 'SUBTOPIC_NOT_IN_TOPIC' : 'COMMIT_REJECTED'; r.gateErrors = x.errors; committed.failed++; continue; }
       committed.imported++;
       r.versionId = x.versionId;
       if (r.flags.length) { r.final = 'DRAFT'; committed.draftFlagged++; continue; }
@@ -252,6 +287,10 @@ async function counts(pg) {
     wouldGoInReview: DRAFT_ONLY ? 0 : rows.filter((r) => !r.skip && !r.flags.length).length,
     wouldStayDraftFlagged: flagged.length,
     flags: flagged.flatMap((r) => r.flags).reduce((m, f) => ((m[f] = (m[f] || 0) + 1), m), {}),
+    // the subtopic set on import, per file / label (counts only)
+    bySubtopic: rows.filter((r) => !r.skip && r.subtopicSlug).reduce((m, r) => ((m[`${r.file} / ${r.topicLabel} → ${r.topicSlug} › ${r.subtopicSlug}`] = (m[`${r.file} / ${r.topicLabel} → ${r.topicSlug} › ${r.subtopicSlug}`] || 0) + 1), m), {}),
+    // every UNMAPPED_TOPIC row by file + CSV label: ROW NUMBERS ONLY (never question text); ruled = in the map's "skip"
+    unmappedTopicRows: unmappedTopicRows(rows),
     bySubjectLanguage: rows.filter((r) => !r.skip).reduce((m, r) => ((m[`${r.subject} / ${r.language}`] = (m[`${r.subject} / ${r.language}`] || 0) + 1), m), {}),
     perFile,
     committed,
