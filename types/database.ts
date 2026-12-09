@@ -3371,6 +3371,7 @@ export type Database = {
           logo_override_path: string | null
           logo_override_sha256: string | null
           org_id: string
+          require_subtopic_on_publish: boolean
           slug: string
           title: string
           updated_at: string
@@ -3387,6 +3388,7 @@ export type Database = {
           logo_override_path?: never
           logo_override_sha256?: string | null
           org_id: string
+          require_subtopic_on_publish?: boolean
           slug: string
           title: string
           updated_at?: string
@@ -3402,6 +3404,7 @@ export type Database = {
           logo_override_path?: never
           logo_override_sha256?: string | null
           org_id?: string
+          require_subtopic_on_publish?: boolean
           slug?: string
           title?: string
           updated_at?: string
@@ -5551,6 +5554,68 @@ export type Database = {
             columns: ["question_id"]
             isOneToOne: false
             referencedRelation: "questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      question_subtopic_suggestions: {
+        Row: {
+          applied_subtopic_id: string | null
+          created_at: string
+          evidence: NonNullable<Json>
+          id: string
+          question_id: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          source: string
+          status: string
+          subtopic_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          applied_subtopic_id?: string | null
+          created_at?: string
+          evidence?: NonNullable<Json>
+          id?: string
+          question_id: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          source: string
+          status?: string
+          subtopic_id: string
+        }
+        Update: {
+          applied_subtopic_id?: string | null
+          created_at?: string
+          evidence?: NonNullable<Json>
+          id?: string
+          question_id?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          source?: string
+          status?: string
+          subtopic_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "question_subtopic_suggestions_applied_subtopic_id_fkey"
+            columns: ["applied_subtopic_id"]
+            isOneToOne: false
+            referencedRelation: "canonical_taxonomy_nodes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "question_subtopic_suggestions_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: false
+            referencedRelation: "questions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "question_subtopic_suggestions_subtopic_id_fkey"
+            columns: ["subtopic_id"]
+            isOneToOne: false
+            referencedRelation: "canonical_taxonomy_nodes"
             referencedColumns: ["id"]
           },
         ]
@@ -10323,6 +10388,14 @@ export type Database = {
         Returns: string
       }
       fn_question_stem_checksum: { Args: { p_stem: string }; Returns: string }
+      fn_question_subtopic_apply: {
+        Args: { p_actor_email: string; p_actor_id: string; p_items: Json }
+        Returns: Json
+      }
+      fn_question_subtopic_fits: {
+        Args: { p_question_id: string; p_subtopic_id: string }
+        Returns: boolean
+      }
       fn_recompute_mistake_profile: {
         Args: { p_question_id: string; p_user_id: string }
         Returns: Json

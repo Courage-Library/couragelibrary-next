@@ -111,6 +111,7 @@ export const ADMIN_NAV: NavGroup[] = [
           { label: "Bank", href: "/admin/questions", access: "staff" },
           { label: "Drafts", href: "/admin/questions/drafts", access: "staff" },
           { label: "Review", href: "/admin/questions/review", access: "staff" },
+          { label: "Subtopics", href: "/admin/questions/subtopics", access: "staff" },
         ],
         actions: [{ label: "Import questions", href: "/admin/questions/import", access: "staff", inPage: true }],
       },

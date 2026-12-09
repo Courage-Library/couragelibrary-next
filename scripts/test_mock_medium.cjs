@@ -502,7 +502,9 @@ try {
   {
     let a;
     try { a = JSON.parse(SRC.allow); } catch { a = null; }
-    const ok = a && a.rules.some((x) => /^MOCK-MEDIUM \(migration 163/.test(x) && /NO new SECURITY DEFINER/.test(x) && /fn_mock_in_full_series/.test(x) && /fn_public_exam_mocks \(A, migration 145\) is re-created/.test(x)) && a.max.total === 135
+    const ok = a && a.rules.some((x) => /^MOCK-MEDIUM \(migration 163/.test(x) && /NO new SECURITY DEFINER/.test(x) && /fn_mock_in_full_series/.test(x) && /fn_public_exam_mocks \(A, migration 145\) is re-created/.test(x))
+      // 135 after 163 + the LATER reviewed raises, each with its rule line (QUESTION-SUBTOPIC-MAP 164: +1)
+      && a.max.total === 135 + (a.rules.some((x) => /^QUESTION-SUBTOPIC-MAP \(migration 164, owner Step 0 decisions 2026-12-09\): max total raised by exactly 1 and B-service by 1 for fn_question_subtopic_apply /.test(x)) ? 1 : 0)
       && ['fn_mock_build(p_mock_test_id uuid, p_plan jsonb)', 'fn_qf_guard_mock_question_version()', 'fn_public_exam_mocks(p_exam_id uuid)'].every((k) => a.functions[k])
       && /145/.test(a.functions['fn_public_exam_mocks(p_exam_id uuid)'].reason) && /MOCK-MEDIUM \(migration 163\): \+ medium/.test(a.functions['fn_public_exam_mocks(p_exam_id uuid)'].reason)
       && !Object.keys(a.functions).some((k) => /medium|eligible_counts|used_elsewhere|full_series/.test(k));

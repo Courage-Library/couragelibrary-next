@@ -35,16 +35,17 @@
   "ADMIN-QA-EXCLUDE (migration 152, owner decision (a), 2026-12-03): max total raised by exactly 1 and B-service by 1 for fn_admin_user_counts — a NEW reviewed service-role-only function (counts only; reads auth.users to exclude the QA domain); no client grant, client_executable_callable / A unchanged",
   "MOCK-SAFETY-1 (migration 160, owner GO 2026-12-06): max total raised by exactly 5, B-service by 4 (fn_mock_section_counts, fn_mock_build_state, fn_mock_build, fn_mock_publish — service_role only) and B-trigger by 1 (fn_mock_tests_publish_guard — no EXECUTE grant at all); all search_path public, pg_temp; client_executable_callable / A / anon_or_public unchanged (no client grant; verified live read-only 2026-12-07). fn_qf_guard_mock_question_version was replaced in place (same class, same search_path) — no change",
   "SECTION-CHOICE-GROUP (migration 161, owner Step 0 accepted 2026-12-06): NO new SECURITY DEFINER function — fn_mock_build_state, fn_mock_build (B-service, public, pg_temp) and fn_attempt_answer_writable (A, search_path '', authenticated) are replaced IN PLACE (same signature, class, search_path and grants); the 4 new functions (fn_test_attempts_choice_check, fn_test_attempts_choice_lock, fn_pattern_sections_choice_group_guard, fn_pattern_section_set_choice_group) are SECURITY INVOKER — every max unchanged",
-  "MOCK-MEDIUM (migration 163, owner Step 0 approved 2026-12-09): NO new SECURITY DEFINER function — fn_mock_build (B-service, public, pg_temp) and fn_qf_guard_mock_question_version (B-trigger, public, pg_temp) are replaced IN PLACE (same signature, class, search_path and grants); fn_public_exam_mocks (A, migration 145) is re-created (DROP + CREATE, one more result column: medium) with the same signature, class, search_path and anon / authenticated grants (still SECDEF_PUBLIC_OK); the 5 new functions (fn_mock_medium_fits, fn_mock_question_used_elsewhere, fn_mock_eligible_counts, fn_mock_in_full_series — service_role only; fn_mock_tests_medium_lock — no EXECUTE grant) are SECURITY INVOKER, search_path '' — every max unchanged"
+  "MOCK-MEDIUM (migration 163, owner Step 0 approved 2026-12-09): NO new SECURITY DEFINER function — fn_mock_build (B-service, public, pg_temp) and fn_qf_guard_mock_question_version (B-trigger, public, pg_temp) are replaced IN PLACE (same signature, class, search_path and grants); fn_public_exam_mocks (A, migration 145) is re-created (DROP + CREATE, one more result column: medium) with the same signature, class, search_path and anon / authenticated grants (still SECDEF_PUBLIC_OK); the 5 new functions (fn_mock_medium_fits, fn_mock_question_used_elsewhere, fn_mock_eligible_counts, fn_mock_in_full_series — service_role only; fn_mock_tests_medium_lock — no EXECUTE grant) are SECURITY INVOKER, search_path '' — every max unchanged",
+  "QUESTION-SUBTOPIC-MAP (migration 164, owner Step 0 decisions 2026-12-09): max total raised by exactly 1 and B-service by 1 for fn_question_subtopic_apply — a NEW reviewed service-role-only function (the ONE audited writer of questions.subtopic_id: every subtopic must belong to the question's topic, one admin_audit_logs row per question), search_path \"\"; no client grant, client_executable_callable / A / anon_or_public unchanged. fn_publish_question_version (B-service, public, pg_temp) is replaced IN PLACE (same signature, class, search_path and grants; + QF_SUBTOPIC_REQUIRED); fn_question_subtopic_fits and fn_question_subtopic_suggestions_guard are SECURITY INVOKER (not listed)"
  ],
  "max": {
-  "total": 135,
+  "total": 136,
   "client_executable_callable": 62,
   "anon_or_public": 10,
   "A": 62,
   "C": 0,
   "B-trigger": 18,
-  "B-service": 42,
+  "B-service": 43,
   "B-internal": 1
  },
  "public_ok": [
@@ -1003,6 +1004,12 @@
    "client": [],
    "search_path": "public, pg_temp",
    "reason": "MOCK-SAFETY-1 (migration 160, owner GO 2026-12-06): BEFORE trigger on mock_tests (trg_mock_tests_publish_guard) — blocks publishing a mock that is not fully built; no EXECUTE for any role (not callable)"
+  },
+  "fn_question_subtopic_apply(p_items jsonb, p_actor_id uuid, p_actor_email text)": {
+   "class": "B-service",
+   "client": [],
+   "search_path": "\"\"",
+   "reason": "QUESTION-SUBTOPIC-MAP (migration 164, owner Step 0 decisions 2026-12-09): approve / change / skip subtopic suggestions — writes questions.subtopic_id only for an active subtopic of the question's topic (SUBTOPIC_NOT_IN_TOPIC), one admin_audit_logs row per question; service_role only (server action after guardAdminAction allowStaff)"
   }
  }
 }

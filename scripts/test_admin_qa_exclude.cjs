@@ -84,7 +84,9 @@ function checkAllowlist(s = SRC) {
   // the max as left by 152 (PAY-1 B6 baseline + exactly 1 total / B-service), plus each LATER reviewed raise — every one
   // needs its own rule line (DISPATCH-160-RED: a fixed 130 broke on migration 160's reviewed entries)
   const want = { total: 130, client_executable_callable: 62, anon_or_public: 10, A: 62, 'B-service': 38 };
-  const LATER = [[/^MOCK-SAFETY-1 \(migration 160, owner GO 2026-12-06\): max total raised by exactly 5, B-service by 4 /, { total: 5, 'B-service': 4 }]];
+  const LATER = [[/^MOCK-SAFETY-1 \(migration 160, owner GO 2026-12-06\): max total raised by exactly 5, B-service by 4 /, { total: 5, 'B-service': 4 }],
+    // QUESTION-SUBTOPIC-MAP (164): fn_question_subtopic_apply, a reviewed service-role-only writer
+    [/^QUESTION-SUBTOPIC-MAP \(migration 164, owner Step 0 decisions 2026-12-09\): max total raised by exactly 1 and B-service by 1 for fn_question_subtopic_apply /, { total: 1, 'B-service': 1 }]];
   for (const [re, d] of LATER) {
     assert(a.rules.some((r) => re.test(r)), `a later raise's rule line is missing: ${re.source.slice(1, 40)}`);
     for (const [k, n] of Object.entries(d)) want[k] += n;
@@ -126,9 +128,9 @@ test('AX-5 negative controls: each broken variant is caught', () => {
     ['extra DDL', () => checkMigration({ ...SRC, mig: SRC.mig + '\nALTER TABLE public.user_profiles ADD COLUMN x int;\n' })],
     ['rollback drops something else too', () => checkRollback({ ...SRC, rb: SRC.rb + 'DROP TABLE public.user_profiles;\n' })],
     ['rollback without chain line', () => checkRollback(mut('rb', '-- ROLLBACK-CHAIN: run first: none\n', ''))],
-    ['allow-list max raised by one more', () => checkAllowlist(mut('allow', '"total": 135', '"total": 136'))],
+    ['allow-list max raised by one more', () => checkAllowlist(mut('allow', '"total": 136', '"total": 137'))],
     ['a later raise without its rule line', () => checkAllowlist(mut('allow', '"MOCK-SAFETY-1 (migration 160, owner GO 2026-12-06): max total raised', '"MOCK-SAFETY-1 (migration 160): max total raised'))],
-    ['B-service raised beyond the documented raise', () => checkAllowlist(mut('allow', '"B-service": 42', '"B-service": 43'))],
+    ['B-service raised beyond the documented raise', () => checkAllowlist(mut('allow', '"B-service": 43', '"B-service": 44'))],
     ['allow-list entry with a client grant', () => checkAllowlist(mut('allow', '"client": [],\n   "search_path": "public, pg_temp",\n   "reason": "ADMIN-QA-EXCLUDE (152)', '"client": ["authenticated"],\n   "search_path": "public, pg_temp",\n   "reason": "ADMIN-QA-EXCLUDE (152)'))],
     ['live gate not wired', () => checkWiring(mut('wf', '"$Q ADMIN-QA-EXCLUDE-LIVE -- node scripts/live/test_admin_qa_exclude.cjs"', '"$Q X -- node x.cjs"'))],
   ];
