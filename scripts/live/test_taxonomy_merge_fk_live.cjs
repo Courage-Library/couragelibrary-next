@@ -122,7 +122,7 @@ function client() {
   const dummyTable = () => c.query(`create table public.${DUMMY} (id uuid primary key default gen_random_uuid(), node_id uuid references public.canonical_taxonomy_nodes (id))`);
   const nodeState = async (id) => one(`select is_active, metadata->>'merged_into' merged_into,
       (select count(*)::int from public.admin_audit_logs where action_type = 'TAXONOMY_NODE_MERGE' and target_id = $1::text) audits
-      from public.canonical_taxonomy_nodes where id = $1`, [id]);
+      from public.canonical_taxonomy_nodes where id = $1::uuid`, [id]);
 
   try {
     await withLiveTransaction(c, async () => {
