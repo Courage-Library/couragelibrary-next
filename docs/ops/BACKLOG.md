@@ -47,6 +47,24 @@ pinned to a real id the gate looks up, so a NEW one fails offline but these stay
 function under test can be pointed at one), or proves a refusal instead, or is moved to its `--local` mode; and Q-6 has no
 OPEN exception left.
 
+## MM-NC1-ORDER (MOCK-MEDIUM release, 2026-12-09): MOCK-MEDIUM-LIVE NC-1 depended on uuid order — FIXED in the next release
+
+Dispatch 48254829448 (main 71ab19ad), db shard: MOCK-MEDIUM-LIVE failed only NC-1 (18 lines passed); it had passed locally
+twice. Cause: the gate creates every fixture question in ONE transaction, so `now()` gives them the same `created_at`
+and `fn_mock_build`'s "oldest first" (`created_at, id`) falls back to the random uuid; NC-1 (medium filter removed → MM-1
+must fail) caught the mutation only when a Hindi uuid sorted first. Not a product defect: real questions are created in
+separate transactions. **Fix (QUESTION-SUBTOPIC-MAP release):** each fixture question gets its own increasing
+`created_at` (`clock_timestamp()`, pinned by id), so "an older Hindi question exists" holds by construction. **Done when**
+MOCK-MEDIUM-LIVE passes NC-1 deterministically (local runs + the next dispatch).
+
+## DB-SHARD-TIME-CAP (MOCK-MEDIUM release, 2026-12-09): the live-gates db shard runs at its 52-minute job cap
+
+Dispatch 48254829448 (main 71ab19ad): attempt 1's db shard took 50 min; the rerun (attempt 2) ran ALL 38 db gates green
+(0 FAIL lines) and log-scan OK at 09:36:21, then hit `timeout-minutes: 52` during post-job cleanup (09:36:25) → the job
+shows "cancelled". The shard has no headroom left (B1 / E1 / MOCK-MEDIUM / QUESTION-SUBTOPIC-MAP gates added). **The task:**
+split the db shard (e.g. db-a / db-b by measured gate time from live-gate-caps.json) — never raise the timeout, never drop
+a gate. **Done when** every live shard finishes with ≥ 15 % headroom under its cap on two consecutive dispatches.
+
 ## MOCK-SECTIONAL-NO-REUSE (owner, 2026-12-09): no-reuse for sectional mocks when each section has 100+ published questions
 
 MOCK-SECTIONAL-NO-REUSE — no-reuse for sectional mocks when each section has 100+ published questions (owner 2026-12-09;

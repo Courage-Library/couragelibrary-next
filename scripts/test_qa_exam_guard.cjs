@@ -262,6 +262,8 @@ const EXCEPTIONS = [
   { file: 'scripts/live/test_pay1_b5.cjs', sql: "where event_key = 'receipt:b5gate-0007' and status = 'FAILED'", why: 'safe: the gate\'s own event key (inserted in the block)' },
   { file: 'scripts/live/test_pay1_b5.cjs', sql: "event_key like 'receipt:b5gate%'", why: 'safe: limited to the gate\'s own event keys' },
   { file: 'scripts/live/test_pay1_b2a.cjs', sql: 'update public.access_settings set paywall_enabled = false', why: 'safe: a role probe in a list (as(role, …, errCode(s)) expects 42501)' },
+  { file: 'scripts/live/test_question_subtopic_map_live.cjs', sql: "has_table_privilege('authenticated', c.oid, 'SELECT, INSERT, UPDATE, DELETE')", why: 'safe: a READ — a SELECT of has_table_privilege(…) whose privilege-name text (UPDATE, DELETE, TRUNCATE) the scanner reads as a write; it writes nothing' },
+  { file: 'scripts/live/test_question_subtopic_map_live.cjs', sql: 'create function pg_temp.qsm_nc_autoapply()', why: 'safe: NC-3 mutant — a pg_temp trigger body whose UPDATE is pinned to new.question_id of a suggestion row the gate inserts for its own QA fixture question, inside an undone savepoint' },
   { file: 'scripts/live/test_site_gallery.cjs', sql: 'delete from public.site_gallery where position = 6', why: 'fixture position (the table holds only the gate\'s rows at that point) — depends on the open wipe below' },
   // unsafe, OPEN (LIVE-REAL-ROW-WRITES in docs/ops/BACKLOG.md): real rows inside a rolled-back transaction
   { file: 'scripts/live/test_site_gallery.cjs', sql: 'delete from public.site_gallery', exact: true, why: 'OPEN LIVE-REAL-ROW-WRITES: empties the real gallery (rolled back)' },

@@ -215,7 +215,15 @@ function client() {
       const TB = await qaTopic(q, nonLang[1].topic, 'mm-qa-b', 'MM QA topic B');
       const TL = await qaTopic(q, lang.topic, 'mm-qa-l', 'MM QA topic L');
       let fresh = 0;
-      const pub = async (topic, language) => publishQaQuestion(q, topic, admin, `MM ${language} ${++fresh}`, { language });
+      // MM-NC1-ORDER (dispatch 48254829448): every fixture question is created in ONE transaction, so now() gave them all the
+      // same created_at and the builder's "oldest first" (created_at, id) fell back to the random uuid — NC-1 then caught the
+      // removed medium filter only when a Hindi uuid sorted first. Each fixture question now gets its own, increasing
+      // created_at (clock_timestamp), so "an OLDER Hindi question exists" is true by construction (fixture row, pinned by id).
+      const pub = async (topic, language) => {
+        const qid = await publishQaQuestion(q, topic, admin, `MM ${language} ${++fresh}`, { language });
+        await q(`update public.questions set created_at = clock_timestamp() where id = $1`, [qid]);
+        return qid;
+      };
       const vOf = async (qid) => (await one(`select id::text v from question_versions where question_id = $1 and is_current`, [qid])).v;
 
       let year = 2080;
