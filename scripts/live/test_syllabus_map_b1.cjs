@@ -24,12 +24,19 @@
  *       147 rows / 512 lines, hash pinned (DISPATCH-160-RED: other sources reported, not pinned; scripts/live/_b3-outlines.cjs)
  *       before AND after this run; the topic fixture has no master outline, and the two subtopic fixtures' outlines are
  *       cleared at the start of the D-2 block (inside its rolled-back transaction; every active subtopic has one since B3)
- *   D-7 rollback 138 (in the transaction): first the later rollbacks its ROLLBACK-CHAIN header names (139), then 138:
- *       every 138 object gone; exam_syllabus_nodes has its original columns
+ *   D-7 (owner decision 2026-12-09) rollback 138 REFUSES with no write — READ ONLY transaction, nothing cleared: its chain
+ *       (154, 139, then 138) stops at rollback 154 (P0001 ROLLBACK_154) while a PUBLISHED version holds mapping positions
+ *       (precondition, counted; none → FAIL "PRECONDITION NOT MET", never a vacuous pass), and 154's position guard on its
+ *       own (its 2 earlier data guards cut from a copy) refuses with "mappings with a position exist"; every 138 object is
+ *       still there afterwards (scripts/live/_rollback-154-refusal.cjs)
+ *   NC-D7 the position guard removed from rollback 154 (a mutated copy, READ ONLY) → D-7 FAILS
+ *   D-7L LOCAL ONLY (--local; ROLLBACK-154-LOCAL-PROOF in docs/ops/BACKLOG.md): clear154Guarded (refuses on anything but a
+ *       throwaway local PostgreSQL), then the later rollbacks its ROLLBACK-CHAIN header names (154, 139), then 138: every
+ *       138 object gone; exam_syllabus_nodes has its original columns
  * QA-EXAM-GUARD (owner 2026-12-09): this gate writes syllabus data (versions, nodes, selection stages) ONLY on the QA exam
  *   qa-syllabus-test; assertQaExam (scripts/live/_qa-exam-guard.cjs) runs before the first write. Until 2026-12-09 D-5 wrote
  *   SSC GD's (ssc-gd-constable) selection stages and D-4 a real exam's DRAFT section; D-7's clear154Guarded nulled every
- *   mapping position, which crashed on GD v2 (PUBLISHED 2026-12-08) with SYLLABUS_IMMUTABLE.
+ *   mapping position, which crashed on GD v2 (PUBLISHED 2026-12-08) with SYLLABUS_IMMUTABLE (the helper is now LOCAL-ONLY).
  * Run: node scripts/live/test_syllabus_map_b1.cjs --local=54329 --pre      (local)
  *      node scripts/live/test_syllabus_map_b1.cjs [--pre]                  (project DB, owner present)
  */
@@ -52,9 +59,10 @@ const RB = fs.readFileSync(path.join(ROOT, 'docs/database/rollback/138_rollback.
 // its migration is not applied, e.g. a --pre run). 139 put a CHECK on fn_outline_lines_valid (CI dispatch 43579487271).
 const { runFirst, body } = require(path.join(ROOT, 'scripts/db/rollback-chain.cjs'));
 const RB_FIRST = runFirst(138);
-// ROLLBACK-DATA-GUARDS: 154's rollback (in 138's chain) refuses while real intake data exists — cleared in the same
-// rolled-back transaction first (scripts/live/_rollback-prep.cjs; D-0b proves the whole outline table is unchanged after)
+// ROLLBACK-DATA-GUARDS / LIVE-WRITE-SCOPE (owner 2026-12-09): 154's rollback (in 138's chain) must REFUSE on the project
+// database (D-7, READ ONLY, nothing cleared); its guarded data is cleared only for the LOCAL full proof (D-7L)
 const { clear154Guarded } = require(path.join(ROOT, 'scripts/live/_rollback-prep.cjs'));
+const R154 = require(path.join(ROOT, 'scripts/live/_rollback-154-refusal.cjs'));
 // QA-EXAM-GUARD: every syllabus write of this gate targets the QA exam, checked at run time before the first write
 const { assertQaExam, QA_EXAM } = require(path.join(ROOT, 'scripts/live/_qa-exam-guard.cjs'));
 const ACTOR = 'syllabus-map-b1@courage-library.test';
@@ -260,18 +268,45 @@ function client() {
       chk('D-5c discard → audited; discard of nothing → 0, no audit row', d1.discarded === 5 && d2.discarded === 0 && (await audits('SELECTION_STAGES_DISCARD_DRAFT')) === 1, JSON.stringify({ d1, d2 }));
     });
 
-    // D-7 rollback ----------------------------------------------------------------------------------------
-    await withLiveTransaction(c, async () => {
-      const cols = async () => (await q(`select string_agg(attname, ',' order by attnum) c from pg_attribute where attrelid = 'public.exam_syllabus_nodes'::regclass and attnum > 0 and not attisdropped`))[0].c;
+    // D-7 rollback 138 REFUSES (project DB: no write) ---------------------------------------------------------
+    // owner decision 2026-12-09: 138's chain runs rollback 154 first, which must REFUSE while a PUBLISHED version holds
+    // mapping positions (SSC GD v2) — nothing cleared, READ ONLY transaction (a rollback that got past its guards fails
+    // with 25006 at its first DROP). The full rollback 138 runs on --local only (D-7L below).
+    const RB154 = body('154_rollback.sql');
+    const chain138 = (rb154) => [...RB_FIRST.map((f) => (f === '154_rollback.sql' ? rb154 : body(f))), RB];
+    const MUT154 = R154.withoutPositionGuard(RB154); // the negative control: the position guard removed (a mutated copy)
+    const cols = async () => (await q(`select string_agg(attname, ',' order by attnum) c from pg_attribute where attrelid = 'public.exam_syllabus_nodes'::regclass and attnum > 0 and not attisdropped`))[0].c;
+    const objs138 = async () => (await q(`select (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = any($1))::int fns,
+        (to_regclass('public.taxonomy_node_outlines') is not null and to_regclass('public.exam_selection_stages') is not null) tables_there`, [FNS]))[0];
+    if (PRE) {
+      chk('D-7 rollback 138 REFUSES with no write: its chain stops at rollback 154 while a PUBLISHED version holds mapping positions', false,
+        'PRECONDITION NOT MET: --pre (138 / 154 not applied) — no PUBLISHED version holds a position; the refusal is unproven (not passed vacuously)');
+    } else {
+      await withLiveTransaction(c, async () => {
+        const before = { ...(await objs138()), cols: await cols() };
+        const r = await R154.refusal154(c, { chain: chain138(RB154), rb154: RB154 });
+        const after = { ...(await objs138()), cols: await cols() };
+        chk(`D-7 rollback 138 REFUSES with no write (READ ONLY transaction, nothing cleared): its chain (${RB_FIRST.join(' → ')} → 138_rollback.sql) stops at rollback 154 (P0001 ROLLBACK_154) while ${R154.describe(r)}, and 154's position guard on its own refuses with "mappings with a position exist"; every 138 object is still there (${FNS.length} functions, both tables, exam_syllabus_nodes.choice_group)`,
+          r.ok && before.fns === FNS.length && before.tables_there && before.cols.split(',').includes('choice_group') && JSON.stringify(after) === JSON.stringify(before),
+          JSON.stringify({ why: r.why, pre: r.pre, full: r.full, stage: r.stage, before: { fns: before.fns, tables: before.tables_there }, same: JSON.stringify(after) === JSON.stringify(before) }));
+        const nc = await R154.refusal154(c, { chain: chain138(MUT154), rb154: MUT154 });
+        chk('NC-D7 the position guard removed from rollback 154 (a mutated copy, READ ONLY transaction) → D-7 FAILS', nc.precondition === true && nc.ok === false,
+          JSON.stringify({ why: nc.why, full: nc.full, stage: nc.stage }));
+      }, { readOnly: true });
+    }
+
+    // D-7L (LOCAL ONLY; ROLLBACK-154-LOCAL-PROOF in docs/ops/BACKLOG.md) — the full rollback 138 ----------------------
+    if (!LOCAL) console.log('INFO D-7L: the full rollback-138 proof (154 guarded data cleared first) runs only on a throwaway local PostgreSQL (--local=<port>; ROLLBACK-154-LOCAL-PROOF)');
+    if (LOCAL) await withLiveTransaction(c, async () => {
       const before = PRE ? await cols() : null;
       await apply();
-      await clear154Guarded(q); // what 154's rollback guards on (real intake data) — this transaction is rolled back
+      await clear154Guarded(q); // what 154's rollback guards on (the local copy's intake data) — LOCAL ONLY; this transaction is rolled back
       for (const f of RB_FIRST) await c.query(body(f)); // the rollback chain: later rollbacks first, in the same transaction
       await c.query(RB);
       const [left] = await q(`select (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = any($1))::int fns,
                                      (to_regclass('public.taxonomy_node_outlines') is null and to_regclass('public.exam_selection_stages') is null) tables_gone`, [FNS]);
       const after = await cols();
-      chk('D-7 rollback 138: every 138 object gone; exam_syllabus_nodes back to its original columns', left.fns === 0 && left.tables_gone && !after.split(',').includes('choice_group') && (!PRE || before === after), JSON.stringify({ left, before, after }));
+      chk('D-7L (local) rollback 138 (154\'s guarded data cleared first): every 138 object gone; exam_syllabus_nodes back to its original columns', left.fns === 0 && left.tables_gone && !after.split(',').includes('choice_group') && (!PRE || before === after), JSON.stringify({ left, before, after }));
     });
     // D-0b (B3): every block rolled back — the production master outlines are exactly as before
     if (PROD) {

@@ -90,7 +90,7 @@ check('L-1b', 'run-quiet negative controls: free text / PASS lines / passing gat
 });
 
 // ---------------------------------------------------------------- L-2
-const FEEDBACK_BLOB = '1ed8f7f4eaf325b2df93d7244f01539a673ab767'; // git blob of scripts/live/test_feedback1.cjs at 621c7ad
+const FEEDBACK_BLOB = '10e3b7c6d7d685e35d8adced558fe59dfb0594da'; // git blob of scripts/live/test_feedback1.cjs (was 1ed8f7f4… at 621c7ad; LIVE-WRITE-SCOPE 2026-12-09: FB-7 refuses only on the project database, its drop path FB-7L local-only)
 const gitBlob = (buf) => crypto.createHash('sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex');
 function serialProblems(w, safety, feedbackBuf) {
   const p = [];

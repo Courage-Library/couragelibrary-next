@@ -2,6 +2,51 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## ROLLBACK-154-LOCAL-PROOF (owner, 2026-12-09): the full rollback-154 proof runs only on a manual local PostgreSQL, not in CI
+
+ROLLBACK-154-LOCAL-PROOF — since LIVE-WRITE-SCOPE (owner 2026-12-09) the project database only proves that rollback 154
+REFUSES while a PUBLISHED version holds mapping positions (SYLLABUS-MAP-B1-LIVE D-7, EXAM-INTAKE-E1-LIVE E-12 / E-13, READ
+ONLY, nothing cleared, negative controls NC-D7 / NC-E12 / NC-E13). The full proof — guarded data cleared (positions, subject
+pastes, EXAM_INTAKE outlines) → the rollback runs → the expected schema state — moved to the gates' `--local=<port>` mode
+on the throwaway local PostgreSQL (docs/database/LOCAL_PG_TEST.md; `clear154Guarded` and `assertLocalThrowaway` refuse
+anything else). The repo's local harness (scripts/db/local-pg.cjs, R-8 in scripts/db/test-backup-resilience.cjs) runs
+**only by hand on the owner's PC**: it needs the EDB binaries in C:\pg17-local and a verified resilient backup, and it is in
+neither the CI offline list nor a CI job. **Not proven anywhere automatically:**
+- B1 D-7L: rollback 138 (chain 154 → 139 → 138) removes every 138 object; exam_syllabus_nodes back to its original columns.
+- E1 E-12a: SSC CGL course outline (en + hi) and lesson list identical with 154 and without it.
+- E1 E-12b: the read-model delta. The local copy has no lessons (non-personal tables only), so it checks "identical"; the
+  project-database variant (EXACTLY one leaf: "Number System" servable lessons 1 → 0) is now **proven nowhere**.
+- E1 E-12c (reported only) and E-13L: the 3 functions hash back to the pre-154 definitions; every 154 object gone.
+- The same pattern, same reason: FEEDBACK-1-LIVE FB-7L (rollback 156 drops the table once no row is left) and
+  PATTERN-INTAKE-P1-LIVE P-7L (rollback 157 after every choice group / PATTERN template is cleared).
+Manual run today: `node scripts/db/local-pg.cjs up --dir=<dir>`, then `node scripts/live/test_syllabus_map_b1.cjs --local=54329`,
+`node scripts/live/test_exam_intake_e1.cjs --local=54329`, `node scripts/live/test_feedback1.cjs --local=54329`,
+`node scripts/live/test_pattern_intake_p1.cjs --local=54329` (one at a time), then `local-pg.cjs down`.
+**Done when** a CI job (or the offline list) starts a throwaway PostgreSQL 17 (e.g. a `services: postgres:17` container
+with the repo's schema + non-personal rows, or a schema-only build from the migrations), runs those four gates with
+`--local` on every push that touches supabase/migrations, docs/database/rollback or these gates, and D-7L, E-12a, E-12b
+(with a lesson fixture that reproduces the "Number System" case), E-13L, FB-7L and P-7L pass there.
+
+## LIVE-REAL-ROW-WRITES (owner, 2026-12-09): live gates that still change REAL rows inside their rolled-back transaction
+
+LIVE-REAL-ROW-WRITES — the LIVE-WRITE-SCOPE sweep (2026-12-09) found writes that are not database-wide in the
+clear154Guarded sense but still change real (non-fixture) rows on the project database, each inside a transaction that is
+always rolled back. They are reviewed exceptions in QA-EXAM-GUARD Q-6 (scripts/test_qa_exam_guard.cjs, marked OPEN) or
+pinned to a real id the gate looks up, so a NEW one fails offline but these stay until fixed:
+- wide (Q-6 OPEN): `delete from public.site_gallery` (SITE-GALLERY-LIVE), `delete from public.site_media` (SITE-MEDIA-LIVE),
+  both in SITE-MEDIA-NO-EMAIL — each empties the real table to test from empty; `update public.app_settings set
+  founding_limit = 1` and `update public.pro_plan_versions … 'PRO_3M' and version = 1` (F9-PRICING); `update
+  public.exam_categories … where slug = 'banking'` (EXAM-CATEGORIES C-2); `update public.reward_policies … 'LESSON_COMPLETED'`
+  (COURSE-UX1, a negative control).
+- pinned to a real row the gate selects: test_ca1_taxonomy.cjs (3 real questions re-pointed to a fixture topic),
+  test_ca7.cjs (is_internal on the real parent topic of a fixture), test_lesson_prompt_2.cjs (subject_type on the first real
+  SUBJECT / TOPIC), test_suite_scope_controls.cjs C-3 (a real node outside the touch-set and the fixture subject),
+  test_ca3_lessons.cjs (a real LEGACY_MDX version, refusal probes), test_pay1_b6.cjs A-2 (the access policy of an existing
+  mock), test_pay1_b2a.cjs (series_id of the oldest real mock), test_single_source.cjs S-3 (a DRAFT created on SSC CGL — a real exam — and its units).
+**Done when** each of these works on rows the gate creates (a QA exam / QA category / QA plan / QA settings row where the
+function under test can be pointed at one), or proves a refusal instead, or is moved to its `--local` mode; and Q-6 has no
+OPEN exception left.
+
 ## MOCK-SECTIONAL-NO-REUSE (owner, 2026-12-09): no-reuse for sectional mocks when each section has 100+ published questions
 
 MOCK-SECTIONAL-NO-REUSE — no-reuse for sectional mocks when each section has 100+ published questions (owner 2026-12-09;

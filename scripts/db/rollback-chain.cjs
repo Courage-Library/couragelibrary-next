@@ -105,6 +105,9 @@ function check() {
  * (and N itself) has a prep helper in scripts/live/_rollback-prep.cjs that covers each of its guard conditions and
  * refuses outside a transaction, and each rolled-back block that runs the chain calls that helper before the block's
  * LAST chain run (an earlier run may prove the refusal on purpose — E-13).
+ * LIVE-WRITE-SCOPE (owner decision 2026-12-09): the helper clears REAL rows, so it is LOCAL-ONLY — it calls
+ * assertLocalThrowaway before its first write — and a block that proves rollback 154's REFUSAL on the project database
+ * (refusal154, scripts/live/_rollback-154-refusal.cjs) runs in a READ ONLY transaction.
  */
 function checkDataGuards(o = {}) {
   const LIVE = path.join(ROOT, 'scripts/live');
@@ -119,6 +122,13 @@ function checkDataGuards(o = {}) {
     reg[m[1]] = { fn: m[2], conditions: [...m[3].matchAll(/"([^"]+)"|'([^']+)'/g)].map((x) => x[1] || x[2]) };
   }
   if (!/now\(\) < statement_timestamp\(\)/.test(prepSrc) || !/refuses outside an open transaction/.test(prepSrc)) problems.push(`${PREP}: the helper does not refuse outside an open transaction`);
+  // LIVE-WRITE-SCOPE: each helper that writes asks assertLocalThrowaway(q, …) before its first DELETE / UPDATE
+  for (const m of prepSrc.matchAll(/async function ([A-Za-z0-9_]+)\(q\) \{([\s\S]*?)\n\}/g)) {
+    const firstWrite = m[2].search(/\b(?:delete from|update public)\b/i);
+    if (firstWrite < 0) continue;
+    const guard = m[2].indexOf('await assertLocalThrowaway(q');
+    if (guard < 0 || guard > firstWrite) problems.push(`${PREP}: ${m[1]} writes before (or without) await assertLocalThrowaway(q, …) — it must be LOCAL-ONLY`);
+  }
   const guardedBy = (f) => [...readRb(f).matchAll(/IF ([^\n]*?)\bTHEN\s*\n\s*RAISE EXCEPTION 'ROLLBACK_\d+/g)].map((m) => m[1]);
   const isGuarded = (f) => /RAISE EXCEPTION 'ROLLBACK_\d+/.test(readRb(f));
   const chainOf = (n) => {
@@ -157,6 +167,7 @@ function checkDataGuards(o = {}) {
         const req = new RegExp(`const \\{[^}]*\\b${r.fn}\\b[^}]*\\} = require\\([^)]*_rollback-prep\\.cjs'\\)\\)`);
         if (!req.test(src)) problems.push(`${gate}: does not load ${r.fn} from ${PREP}`);
         for (const b of blocks) {
+          if (/refusal154\(/.test(b) && !/\}, \{ readOnly: true \}\);/.test(b)) problems.push(`${gate}: a block proves rollback 154's refusal (refusal154) outside a READ ONLY transaction`);
           const last = b.lastIndexOf('for (const f of RB_FIRST)');
           if (last < 0) continue;
           const call = b.lastIndexOf(`await ${r.fn}(`, last);
@@ -165,7 +176,7 @@ function checkDataGuards(o = {}) {
       }
     }
   }
-  return { problems, summary: `${Object.keys(reg).length} prep helper(s) (${Object.entries(reg).map(([f, r]) => `${f}: ${r.fn}, ${r.conditions.length} guards`).join('; ')}); ${exposures} guarded rollback(s) in live-gate chains, all cleared first` };
+  return { problems, summary: `${Object.keys(reg).length} prep helper(s) (${Object.entries(reg).map(([f, r]) => `${f}: ${r.fn}, ${r.conditions.length} guards`).join('; ')}); ${exposures} guarded rollback(s) in live-gate chains, each cleared first by its LOCAL-ONLY helper; refusal proofs READ ONLY` };
 }
 
 /** the data-guard rule plus its negative controls (each broken variant must be caught) */
@@ -188,6 +199,10 @@ function dataGuardsWithControls() {
     ['B1 never loads the helper', () => ({ gates: { ...gates, [B1]: mut(gates[B1], "const { clear154Guarded } = require(path.join(ROOT, 'scripts/live/_rollback-prep.cjs'));", 'const clear154Guarded = async () => {};') } })],
     ['the helper skips EXAM_INTAKE outlines', () => ({ prepSrc: mut(prepSrc, "delete from public.taxonomy_node_outlines where source = 'EXAM_INTAKE'", 'select 1 from public.taxonomy_node_outlines') })],
     ['the helper runs outside a transaction', () => ({ prepSrc: mut(prepSrc, "throw new Error('clear154Guarded refuses outside an open transaction (it must be rolled back)')", 'void 0') })],
+    ['the helper is no longer LOCAL-ONLY', () => ({ prepSrc: mut(prepSrc, "  await assertLocalThrowaway(q, 'clear154Guarded');", '') })],
+    ['the helper asks the local guard only AFTER its writes', () => ({ prepSrc: mut(mut(prepSrc, "  await assertLocalThrowaway(q, 'clear154Guarded');", ''), '  return { items, sessions, outlines, positions };', "  await assertLocalThrowaway(q, 'clear154Guarded');\n  return { items, sessions, outlines, positions };") })],
+    ['B1 D-7 proves the refusal in a READ WRITE transaction', () => ({ gates: { ...gates, [B1]: mut(gates[B1], '      }, { readOnly: true });\n    }\n\n    // D-7L', '      });\n    }\n\n    // D-7L') } })],
+    ['E1 E-12 proves the refusal in a READ WRITE transaction', () => ({ gates: { ...gates, [E1]: mut(gates[E1], '      }, { readOnly: true });\n\n      await withLiveTransaction(c, async () => {\n        const fb = await fnMd5();', '      });\n\n      await withLiveTransaction(c, async () => {\n        const fb = await fnMd5();') } })],
     ['a new guard in 139 (in B1\'s chain) with no helper', () => ({ readRb: (f) => (f === '139_rollback.sql' ? read(f) + "\nDO $x$ BEGIN IF EXISTS (SELECT 1) THEN\n    RAISE EXCEPTION 'ROLLBACK_139: data'; END IF; END $x$;\n" : read(f)) })],
     ['a 4th guard in 154 the helper does not know', () => ({ readRb: (f) => (f === '154_rollback.sql' ? read(f).replace('DO $rb$', "DO $g$ BEGIN IF EXISTS (SELECT 1 FROM public.exams WHERE slug = 'x') THEN\n        RAISE EXCEPTION 'ROLLBACK_154: x'; END IF; END $g$;\nDO $rb$") : read(f)) })],
   ];

@@ -29,18 +29,29 @@
  *   E-11 explicit-only course rule: a mapped topic brings ONLY itself + its CONCEPT children (no subtopics); mapped
  *        subtopics follow the exam's position order; read model counts the same set; every exam: course ⊆ mapped ∪ CONCEPT
  *        children
- *   E-12 SSC CGL: course outline (en + hi) and lesson list IDENTICAL with 154 and without it; the exam read model differs in
- *        EXACTLY one leaf (owner decision (c)): "Number System" (unmapped TOPIC) servable lessons 1 → 0, its only lesson test
- *        content (slug reported); local: identical. The per-topic read-model delta of every exam is REPORTED
- *   E-13 rollback 154 (in the transaction): refused while subject pastes exist; otherwise the 3 functions hash back to the
- *        pre-154 definitions and every new object is gone
+ *   E-12 (owner decision 2026-12-09) rollback 154 REFUSES with no write — READ ONLY transaction, nothing cleared — while a
+ *        PUBLISHED version holds mapping positions (precondition, counted; none → FAIL "PRECONDITION NOT MET", never a vacuous
+ *        pass): the rollback stops with ROLLBACK_154 (P0001) and its position guard on its own (the 2 earlier data guards cut
+ *        from a copy) with "mappings with a position exist"; SSC CGL course outline (en + hi), lesson list and read model
+ *        identical before / after the refused rollback (scripts/live/_rollback-154-refusal.cjs)
+ *   E-13 the same refusal; afterwards every 154 object (8 functions, 6 columns, 2 triggers, the EXAM_INTAKE source) is still
+ *        there and the 3 re-created functions hash as before
+ *   NC-E12 / NC-E13 the position guard removed from rollback 154 (a mutated copy, READ ONLY) → E-12 / E-13 FAIL
+ *   E-13a rollback 154 refused while the gate's own QA subject paste exists (nothing cleared)
+ *   LOCAL ONLY (--local; ROLLBACK-154-LOCAL-PROOF in docs/ops/BACKLOG.md) — the full rollback, after clear154Guarded (which
+ *        refuses on anything but a throwaway local PostgreSQL):
+ *   E-12a SSC CGL: course outline (en + hi) and lesson list IDENTICAL with 154 and without it
+ *   E-12b the exam read model: local copy (no lessons) identical; on a copy WITH lessons EXACTLY one leaf differs (owner
+ *        decision (c)): "Number System" (unmapped TOPIC) servable lessons 1 → 0, its only lesson test content
+ *   E-12c the per-topic read-model delta of every exam is REPORTED
+ *   E-13L the 3 functions hash back to the pre-154 definitions and every new object is gone
  *   LATER: a later APPLIED migration that re-creates one of the 3 functions (155 TEST-CONTENT-PUBLIC-COUNT) is rolled back
  *        first, inside the same savepoint, wherever this gate pins or compares 154's own state (E-1d, E-12) — 154 is
  *        tested alone; the later migration has its own gate
  *   QA-EXAM-GUARD (owner 2026-12-09): every syllabus write (versions, nodes, mappings) targets qa-syllabus-test;
  *        assertQaExam (scripts/live/_qa-exam-guard.cjs) runs before the first write and inside openDraft / publishMapped.
  *        SSC CGL is only READ (E-0b, E-12). Until 2026-12-09 E-12 / E-13's clear154Guarded nulled every mapping position,
- *        which crashed on SSC GD v2 (PUBLISHED 2026-12-08) with SYLLABUS_IMMUTABLE; the helper now refuses a real exam.
+ *        which crashed on SSC GD v2 (PUBLISHED 2026-12-08) with SYLLABUS_IMMUTABLE; the helper is now LOCAL-ONLY.
  * Run: node scripts/live/test_exam_intake_e1.cjs --local=54329 [--pre]   |   node scripts/live/test_exam_intake_e1.cjs [--pre]
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
@@ -75,9 +86,10 @@ const FILE = '20261204000154_exam_intake_e1.sql';
 const SQL = fs.readFileSync(VARIANT || path.join(ROOT, 'supabase/migrations', FILE), 'utf8');
 const RB_FIRST = runFirst(154);
 const RB = body('154_rollback.sql');
-// ROLLBACK-DATA-GUARDS: 154's rollback refuses while real intake data exists (the owner's GD entry, 5 Dec) — cleared in
-// the same rolled-back block first (scripts/live/_rollback-prep.cjs; E-0c proves the whole outline table is unchanged after)
+// ROLLBACK-DATA-GUARDS / LIVE-WRITE-SCOPE (owner 2026-12-09): on the project database rollback 154 must REFUSE (E-12 / E-13,
+// READ ONLY, nothing cleared); its guarded data is cleared only for the LOCAL full proof (clear154Guarded refuses elsewhere)
 const { clear154Guarded } = require(path.join(ROOT, 'scripts/live/_rollback-prep.cjs'));
+const R154 = require(path.join(ROOT, 'scripts/live/_rollback-154-refusal.cjs'));
 // QA-EXAM-GUARD: every syllabus write of this gate targets the QA exam, checked at run time before the first write
 const { assertQaExam } = require(path.join(ROOT, 'scripts/live/_qa-exam-guard.cjs'));
 /** later migrations that re-create fn_exam_course_outline / fn_exam_syllabus_read_model / fn_taxonomy_outline_set (newest first) */
@@ -549,8 +561,71 @@ function client() {
       chk(`E-11d every exam with a PUBLISHED syllabus (${exams.length}): course lessons ⊆ mapped nodes ∪ their CONCEPT children (en + hi)`, viol.length === 0, JSON.stringify(viol.slice(0, 10)));
     });
 
-    // ------------------------------------------------------------------ E-12 SSC CGL before / after + read-model delta (reported)
+    // ------------------------------------------------------------------ E-12 / E-13 rollback 154 REFUSES (project DB: no write)
+    // owner decision 2026-12-09: on the project database nothing is cleared — rollback 154 must REFUSE while a PUBLISHED
+    // version holds mapping positions (SSC GD v2). READ ONLY transaction: a rollback that got past its guards would fail
+    // with 25006 at its first DROP, so even a broken guard writes nothing. The full rollback runs on --local only (below).
+    const chain154 = (rb) => [...RB_FIRST.map((f) => body(f)), rb]; // 154's chain: nothing runs first
+    const MUT154 = R154.withoutPositionGuard(RB); // the negative control: the position guard removed (a mutated copy)
+    const objs154 = () => one(`select (select count(*)::int from pg_proc where oid = any(array[${[...NEW_FNS, ...GUARDS].map((s) => `to_regprocedure('${s}')`).join(', ')}]::oid[])) fns,
+        (select count(*)::int from information_schema.columns where table_schema = 'public' and ((table_name = 'exam_syllabus_canonical_mappings' and column_name = 'position')
+          or (table_name = 'syllabus_intake_sessions' and column_name in ('subject_node_id', 'target_version_id', 'target_paper_node_id'))
+          or (table_name = 'syllabus_intake_items' and column_name in ('outline', 'outline_action')))) cols,
+        (select count(*)::int from pg_trigger where tgname in ('trg_guard_exam_intake_items', 'trg_guard_exam_intake_sessions')) trg,
+        (select pg_get_constraintdef(oid) from pg_constraint where conname = 'taxonomy_node_outlines_source_check') src`);
+    const noPre = 'PRECONDITION NOT MET: --pre applies 154 inside a read-write block; no PUBLISHED version holds a position there — the refusal is unproven (not passed vacuously)';
+    const refusalInfo = (r) => ({ why: r.why, pre: r.pre, full: r.full, stage: r.stage });
+    if (PRE) {
+      chk('E-12 rollback 154 REFUSES with no write while a PUBLISHED version holds mapping positions', false, noPre);
+      chk('E-13 rollback 154 REFUSES with no write while a PUBLISHED version holds mapping positions; every 154 object stays', false, noPre);
+    } else {
+      await withLiveTransaction(c, async () => {
+        const cglSnap = async () => {
+          const en = (await q(`select public.fn_exam_course_outline($1, null, 'en') r`, [cgl.id]))[0].r;
+          const hi = (await q(`select public.fn_exam_course_outline($1, null, 'hi') r`, [cgl.id]))[0].r;
+          const rm = (await q(`select public.fn_exam_syllabus_read_model($1, null) r`, [cgl.id]))[0].r;
+          return { en: md5(en), hi: md5(hi), list: md5(lessonsOf(en)), n: lessonsOf(en).length, rm: md5(rm) };
+        };
+        const b = await cglSnap();
+        const r = await R154.refusal154(c, { chain: chain154(RB), rb154: RB });
+        const a = await cglSnap();
+        chk(`E-12 rollback 154 REFUSES with no write (READ ONLY transaction, nothing cleared) while ${R154.describe(r)}: the rollback stops with ROLLBACK_154 (P0001) and its position guard on its own with "mappings with a position exist"; SSC CGL course outline (en + hi), lesson list (${b.n} lessons) and read model identical before and after the refused rollback`,
+          r.ok && JSON.stringify(a) === JSON.stringify(b), JSON.stringify({ refusal: refusalInfo(r), before: b, after: a }));
+        const nc = await R154.refusal154(c, { chain: chain154(MUT154), rb154: MUT154 });
+        chk('NC-E12 the position guard removed from rollback 154 (a mutated copy, READ ONLY transaction) → E-12 FAILS', nc.precondition === true && nc.ok === false, JSON.stringify(refusalInfo(nc)));
+      }, { readOnly: true });
+
+      await withLiveTransaction(c, async () => {
+        const fb = await fnMd5();
+        const ob = await objs154();
+        const r = await R154.refusal154(c, { chain: chain154(RB), rb154: RB });
+        const fa = await fnMd5();
+        const oa = await objs154();
+        const all = (o) => o.fns === NEW_FNS.length + GUARDS.length && o.cols === 6 && o.trg === 2 && /EXAM_INTAKE/.test(o.src);
+        chk(`E-13 rollback 154 REFUSES with no write (READ ONLY transaction, nothing cleared) while ${R154.describe(r)}; afterwards every 154 object is still there (${NEW_FNS.length + GUARDS.length} functions, 6 columns, 2 triggers, the EXAM_INTAKE source) and the 3 re-created functions hash as before`,
+          r.ok && all(ob) && JSON.stringify(oa) === JSON.stringify(ob) && JSON.stringify(fa) === JSON.stringify(fb), JSON.stringify({ refusal: refusalInfo(r), before: ob, after: oa, fb, fa }));
+        const nc = await R154.refusal154(c, { chain: chain154(MUT154), rb154: MUT154 });
+        chk('NC-E13 the position guard removed from rollback 154 (a mutated copy, READ ONLY transaction) → E-13 FAILS', nc.precondition === true && nc.ok === false, JSON.stringify(refusalInfo(nc)));
+      }, { readOnly: true });
+    }
+
+    // ------------------------------------------------------------------ E-13a refused while the gate's own subject paste exists
     await block(async () => {
+      const t = await subjectTree('R');
+      const draft = await openDraft(qa.id);
+      const [P1] = await paperIds(draft.version_id);
+      const made = await create(draft.version_id, P1, t.S, pasteItems(t, 'R'));
+      const r = await R154.attempt(c, chain154(RB)); // nothing cleared; the savepoint is rolled back
+      chk('E-13a rollback 154 refused (P0001) while a subject paste exists — the gate\'s own QA paste on qa-syllabus-test; nothing cleared',
+        made.ok && r.refused && r.code === 'P0001' && /^ROLLBACK_154: subject pastes \(contract 4\) exist/.test(r.msg), JSON.stringify({ made: show(made), r }));
+    });
+
+    // ------------------------------------------------------------------ LOCAL ONLY: the full rollback-154 proof
+    // ROLLBACK-154-LOCAL-PROOF (docs/ops/BACKLOG.md): positions cleared → rollback runs → schema state. clear154Guarded
+    // refuses on anything but a throwaway local PostgreSQL (scripts/live/_local-throwaway.cjs).
+    if (!LOCAL) console.log('INFO E-12a / E-12b / E-12c / E-13L: the full rollback-154 proof runs only on a throwaway local PostgreSQL (--local=<port>; ROLLBACK-154-LOCAL-PROOF)');
+    // E-12a / E-12b / E-12c (local): SSC CGL before / after + read-model delta (reported)
+    if (LOCAL) await block(async () => {
       const snap = async () => {
         const en = (await q(`select public.fn_exam_course_outline($1, null, 'en') r`, [cgl.id]))[0].r;
         const hi = (await q(`select public.fn_exam_course_outline($1, null, 'hi') r`, [cgl.id]))[0].r;
@@ -635,29 +710,19 @@ function client() {
       console.log(`INFO E-12c read model servable lessons per topic (every exam with a PUBLISHED syllabus), 154 vs without: ${delta.length ? delta.length + ' topic(s) change — ' + delta.slice(0, 20).join('; ') : 'no change'}`);
     });
 
-    // ------------------------------------------------------------------ E-13 rollback 154 (in the transaction)
-    await block(async () => {
+    // E-13L (local): the full rollback 154
+    if (LOCAL) await block(async () => {
       const t = await subjectTree('R');
       const draft = await openDraft(qa.id);
       const [P1] = await paperIds(draft.version_id);
       await create(draft.version_id, P1, t.S, pasteItems(t, 'R'));
-      await c.query('SAVEPOINT rb1');
-      let refused = null;
-      try { for (const f of RB_FIRST) await c.query(body(f)); await c.query(RB); } catch (e) { refused = e; }
-      await c.query('ROLLBACK TO SAVEPOINT rb1');
-      await clear154Guarded(q); // the gate's own paste AND any real intake data (pastes, EXAM_INTAKE outlines, positions)
+      await clear154Guarded(q); // the gate's own paste AND the local copy's intake data (pastes, EXAM_INTAKE outlines, positions) — LOCAL ONLY
       for (const f of RB_FIRST) await c.query(body(f));
       await c.query(RB);
       const m = await fnMd5();
-      const left = await one(`select (select count(*)::int from pg_proc where oid = any(array[${[...NEW_FNS, ...GUARDS].map((s) => `to_regprocedure('${s}')`).join(', ')}]::oid[])) fns,
-          (select count(*)::int from information_schema.columns where table_schema = 'public' and ((table_name = 'exam_syllabus_canonical_mappings' and column_name = 'position')
-            or (table_name = 'syllabus_intake_sessions' and column_name in ('subject_node_id', 'target_version_id', 'target_paper_node_id'))
-            or (table_name = 'syllabus_intake_items' and column_name in ('outline', 'outline_action')))) cols,
-          (select count(*)::int from pg_trigger where tgname in ('trg_guard_exam_intake_items', 'trg_guard_exam_intake_sessions')) trg,
-          (select pg_get_constraintdef(oid) from pg_constraint where conname = 'taxonomy_node_outlines_source_check') src`);
-      chk('E-13 rollback 154: refused while a subject paste exists; without one, the 3 functions hash back to the pre-154 definitions and every new function / column / trigger / EXAM_INTAKE source is gone',
-        refused && /154_ROLLBACK|subject paste|contract 4|refuse/i.test(String(refused.message)) && JSON.stringify(m) === JSON.stringify(PRE_MD5)
-        && left.fns === 0 && left.cols === 0 && left.trg === 0 && !/EXAM_INTAKE/.test(left.src), JSON.stringify({ refused: refused && refused.message, m, left }));
+      const left = await objs154();
+      chk('E-13L (local) rollback 154 with its guarded data cleared: the 3 functions hash back to the pre-154 definitions and every new function / column / trigger / EXAM_INTAKE source is gone',
+        JSON.stringify(m) === JSON.stringify(PRE_MD5) && left.fns === 0 && left.cols === 0 && left.trg === 0 && !/EXAM_INTAKE/.test(left.src), JSON.stringify({ m, left }));
     });
 
     const after = await totals();

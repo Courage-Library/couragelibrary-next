@@ -22,8 +22,10 @@
  *       another exam; a non-SUBJECT / inactive / unknown subject; the column CHECK (23514)
  *   P-5 atomicity: a bad second stage, or a bad selection stage after good stages → nothing written
  *   P-6 TS ↔ SQL agreement: on the same answers, checkPatternPaste and the function accept / refuse alike
- *   P-7 rollback 157 (in the transaction): refused while a choice group or a PATTERN template row exists; otherwise the 2
- *       re-created functions hash back to the pre-157 definitions and the function + column are gone
+ *   P-7 rollback 157 (in the transaction): refused while a choice group exists, refused while a PATTERN template row
+ *       exists (the gate's own QA rows) — nothing cleared (LIVE-WRITE-SCOPE, owner 2026-12-09)
+ *   P-7L LOCAL ONLY: the same refusals, then every choice group and PATTERN template cleared (assertLocalThrowaway first):
+ *       the 2 re-created functions hash back to the pre-157 definitions and the function + column are gone
  * Run: node scripts/live/test_pattern_intake_p1.cjs --local=54329 [--pre]   |   node scripts/live/test_pattern_intake_p1.cjs [--pre]
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
@@ -36,6 +38,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const { Client } = require('pg');
 const { pgClient } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+const { assertLocalThrowaway } = require(path.join(ROOT, 'scripts/live/_local-throwaway.cjs'));
 const { runFirst, body } = require(path.join(ROOT, 'scripts/db/rollback-chain.cjs'));
 
 const origResolve = Module._resolveFilename;
@@ -388,10 +391,22 @@ const rawPayload = (inp, subs) => ({
         return e ? String(e.message) : null;
       };
       const refusedGroups = await tryRb();
-      await q(`update public.pattern_sections set choice_group = null where choice_group is not null`);
+      // LIVE-WRITE-SCOPE (owner 2026-12-09): no database-wide write on the project database. 157's rollback checks the
+      // PATTERN templates FIRST, so the template refusal needs no choice group cleared. Until 2026-12-09 every exam's
+      // choice groups (SSC GD's included) were nulled and every PATTERN template deleted here, inside the rolled-back block.
       await svc(`select public.fn_prompt_template_save_draft('PATTERN', $1, 'P1 smoke', null, $2) r`, [PATTERN_TEMPLATE_V1, ACTOR]);
       const refusedTemplate = await tryRb();
-      await q(`delete from public.prompt_templates where template_type = 'PATTERN'`);
+      if (!LOCAL) {
+        chk('P-7 rollback 157 (in the transaction): refused while a choice group exists (the gate\'s own QA sections), refused while a PATTERN template row exists (the gate\'s own draft); nothing cleared',
+          /157_ROLLBACK: sections with a choice_group exist/.test(refusedGroups || '') && /157_ROLLBACK: PATTERN template rows exist/.test(refusedTemplate || ''),
+          JSON.stringify({ refusedGroups, refusedTemplate }));
+        console.log('INFO P-7L: the full rollback 157 (every choice group and PATTERN template cleared first) runs only on a throwaway local PostgreSQL (--local=<port>; ROLLBACK-154-LOCAL-PROOF)');
+        return;
+      }
+      // P-7L (LOCAL ONLY): every choice group and PATTERN template cleared, then the full rollback
+      await assertLocalThrowaway(q, 'P-7L');
+      await q(`update public.pattern_sections set choice_group = null where choice_group is not null`); // LOCAL ONLY
+      await q(`delete from public.prompt_templates where template_type = 'PATTERN'`); // LOCAL ONLY
       for (const x of RB_FIRST) await c.query(body(x));
       await c.query(RB);
       const m = await fnMd5();
@@ -399,7 +414,7 @@ const rawPayload = (inp, subs) => ({
           (select count(*)::int from information_schema.columns where table_schema = 'public' and table_name = 'pattern_sections' and column_name = 'choice_group') col,
           (select pg_get_constraintdef(oid) from pg_constraint where conname = 'prompt_templates_template_type_check') tc`, [FN]);
       const kept = (await patternsOf(f.cyc)).length;
-      chk('P-7 rollback 157: refused while a choice group exists, refused while a PATTERN template row exists; otherwise the 2 functions hash back to the pre-157 definitions, the function + column are gone, the CHECK has no PATTERN; created patterns stay ordinary rows',
+      chk('P-7L (local) rollback 157: refused while a choice group exists, refused while a PATTERN template row exists; otherwise the 2 functions hash back to the pre-157 definitions, the function + column are gone, the CHECK has no PATTERN; created patterns stay ordinary rows',
         /157_ROLLBACK: sections with a choice_group exist/.test(refusedGroups || '') && /157_ROLLBACK: PATTERN template rows exist/.test(refusedTemplate || '')
           && JSON.stringify(m) === JSON.stringify(PRE_MD5) && left.fn === null && left.col === 0 && !/PATTERN/.test(left.tc) && kept === 2,
         JSON.stringify({ refusedGroups, refusedTemplate, m, left, kept }));

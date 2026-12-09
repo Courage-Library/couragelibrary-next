@@ -15,7 +15,10 @@
  *   FB-5 every CHECK holds (service_role): bad source / ref / role / rating / liked / would_use / comment (empty,
  *        blank, 501 chars) / device_hash / ip_hash → 23514 each; a 500-char comment and liked NULL pass
  *   FB-6 service_role UPDATE and DELETE → 42501 (no grant)
- *   FB-7 rollback 156 (in the transaction): refuses while rows exist; with none, the table is gone
+ *   FB-7 rollback 156 (in the transaction): refuses (P0001) while rows exist (the gate's own rows); nothing cleared
+ *   FB-7L LOCAL ONLY (LIVE-WRITE-SCOPE, owner 2026-12-09): every row deleted (assertLocalThrowaway first), then the
+ *        rollback drops the table. Until 2026-12-09 FB-7 deleted every real feedback row on the project database too
+ *        (inside the rolled-back transaction)
  * Run: node scripts/live/test_feedback1.cjs [--pre] | --local=<port> [--pre]
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
@@ -25,6 +28,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const { Client } = require('pg');
 const { pgClient } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+const { assertLocalThrowaway } = require(path.join(ROOT, 'scripts/live/_local-throwaway.cjs'));
 
 const PRE = process.argv.includes('--pre');
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
@@ -169,7 +173,8 @@ function client() {
       const del = await as('service_role', SVC, `delete from public.visitor_feedback`);
       chk('FB-6 service_role UPDATE and DELETE → 42501 (no grant)', upd.code === '42501' && del.code === '42501', JSON.stringify({ upd: upd.code, del: del.code }));
 
-      // ---------- FB-7 rollback 156
+      // ---------- FB-7 rollback 156 (LIVE-WRITE-SCOPE, owner 2026-12-09: nothing cleared on the project database)
+      const rows = await one(`select count(*)::int n, count(*) filter (where source = $1 and device_hash = $2 and ip_hash = $3)::int own from public.visitor_feedback`, [VALID.source, VALID.device_hash, VALID.ip_hash]);
       await c.query('SAVEPOINT rb_rows');
       let refused = null;
       try {
@@ -178,10 +183,16 @@ function client() {
         refused = e.code || 'ERR';
       }
       await c.query('ROLLBACK TO SAVEPOINT rb_rows');
-      await c.query('delete from public.visitor_feedback'); // the owner, inside the rolled-back transaction
-      await c.query(ROLLBACK);
-      const gone = await one(`select to_regclass('public.visitor_feedback') is null g`);
-      chk('FB-7 rollback 156 (in the transaction): refuses while rows exist (P0001); with none, the table is gone', refused === 'P0001' && gone.g === true, JSON.stringify({ refused, gone: gone.g }));
+      chk(`FB-7 rollback 156 (in the transaction): refuses (P0001) while rows exist — ${rows.own} of the gate's own rows (inserted in this block) among ${rows.n}; nothing cleared`,
+        refused === 'P0001' && rows.own > 0 && rows.n >= rows.own, JSON.stringify({ refused, rows }));
+      // FB-7L (LOCAL ONLY): with no row, the table is gone — deleting every row runs only on a throwaway local copy
+      if (LOCAL) {
+        await assertLocalThrowaway(q, 'FB-7L');
+        await c.query('delete from public.visitor_feedback'); // LOCAL ONLY, inside the rolled-back transaction
+        await c.query(ROLLBACK);
+        const gone = await one(`select to_regclass('public.visitor_feedback') is null g`);
+        chk('FB-7L (local) rollback 156 with no row: the table is gone', gone.g === true, JSON.stringify({ gone: gone.g }));
+      } else console.log('INFO FB-7L: the drop path of rollback 156 (every row deleted first) runs only on a throwaway local PostgreSQL (--local=<port>; ROLLBACK-154-LOCAL-PROOF)');
     });
   } catch (e) {
     chk('FEEDBACK-1-LIVE ran', false, e.code || e.message);
