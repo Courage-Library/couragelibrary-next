@@ -83,7 +83,7 @@ function checkWired(s) {
     for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
       const rel = `${dir}/${e.name}`;
       if (e.isDirectory()) walk(rel);
-      else if (/\.tsx$/.test(e.name) && /<footer\b/.test(fs.readFileSync(path.join(ROOT, rel), 'utf8')) && !['components/footer/public-footer.tsx', 'components/footer/student-footer.tsx'].includes(rel)) others.push(rel);
+      else if (/\.tsx$/.test(e.name) && /<footer\b/.test(fs.readFileSync(path.join(ROOT, rel), 'utf8')) && !['components/footer/public-footer.tsx', 'components/footer/student-footer.tsx', /* SIGNIN-REDESIGN-1 (re-pointed, rule kept): the small footer of the four auth pages only (rules: SIGNIN-REDESIGN-1 S-4) */ 'components/footer/auth-footer.tsx'].includes(rel)) others.push(rel);
     }
   };
   walk('components');

@@ -4,7 +4,8 @@
  *   F-1 page groups: the landing, the cached public shell and the per-request visitor pages render THE PublicFooter;
  *       signed-in student pages THE StudentFooter; a live attempt (exam focus) and admin no footer; no other <footer>
  *       in app / components; the old navy SiteFooter and the landing's inline footer are gone; each footer renders ONE
- *       <footer> landmark
+ *       <footer> landmark. SIGNIN-REDESIGN-1 (re-pointed, rule kept): the four auth pages get THE small auth footer
+ *       (components/footer/auth-footer.tsx) instead — its own rules are held by SIGNIN-REDESIGN-1 S-4
  *   F-2 config: FOOTER-1b (owner, 23 Nov 2026) — the e-mail is exactly the owner-approved public address, set in
  *       lib/site/footer-config.ts only (never read from the account / shell copy: no supportEmail / SHELL_COPY in footer
  *       code) and rendered as ONE mailto; never a placeholder ("[contact", "example.com", href="#"); a placeholder value in
@@ -90,6 +91,7 @@ function loadTs(rel, overrides = {}) {
 
 const PF = 'components/footer/public-footer.tsx';
 const SF = 'components/footer/student-footer.tsx';
+const AF = 'components/footer/auth-footer.tsx'; // SIGNIN-REDESIGN-1: the four auth pages only
 const CFG = 'lib/site/footer-config.ts';
 const LINKS = 'lib/site/footer-links.ts';
 const COPY = 'content/footer.ts';
@@ -170,7 +172,8 @@ function checkGroups(src) {
   const focus = app.slice(app.indexOf('if (isExamFocus(pathname)) {'), app.indexOf('const footer ='));
   assert(focus.length > 20 && !/footer|Footer/.test(focus.replace(/data-exam-focus/g, '')), 'exam focus renders a footer');
   assert(/const footer = <StudentFooter \/>;/.test(app) && /footer=\{footer\}/.test(app), 'students do not get THE student footer');
-  assert(/const visitorFooter = pathname\.startsWith\("\/admin"\) \? null : \(\s*<PublicFooter/.test(app) && /<\/main>\s*\{visitorFooter\}/.test(app), 'visitors do not get THE public footer (or admin gets one)');
+  // SIGNIN-REDESIGN-1 (re-pointed, rule kept): every visitor page but the four auth pages (isAuthFooterPage) gets THE public footer
+  assert(/const visitorFooter = pathname\.startsWith\("\/admin"\) \? null : (?:isAuthFooterPage\(pathname\) \? \(\s*<AuthFooter \/>\s*\) : )?\(\s*<PublicFooter/.test(app) && /<\/main>\s*\{visitorFooter\}/.test(app), 'visitors do not get THE public footer (or admin gets one)');
   assert(/<PublicFooter t=\{FOOTER_EN\} categories=\{categories\}/.test(code(src.pub)), 'the cached public shell does not render THE public footer');
   assert(/<PublicFooter\s+t=\{footerCopy\(t\.lang\)\}/.test(code(src.landing)) && !/<footer\b|function Footer\(/.test(code(src.landing)), 'the landing keeps its own footer');
   assert(!fs.existsSync(path.join(ROOT, 'components/shell/site-footer.tsx')) && !/SiteFooter/.test(app + code(src.pub)), 'the old navy SiteFooter is still there');
@@ -191,11 +194,11 @@ function checkGroups(src) {
       else if (/\.tsx$/.test(e.name)) files.push(p);
     }
   })(path.join(ROOT, 'components'));
-  const others = files.filter((f) => /<footer\b/.test(code(fs.readFileSync(f, 'utf8')))).map((f) => path.relative(ROOT, f).split(path.sep).join('/')).filter((f) => ![PF, SF].includes(f));
+  const others = files.filter((f) => /<footer\b/.test(code(fs.readFileSync(f, 'utf8')))).map((f) => path.relative(ROOT, f).split(path.sep).join('/')).filter((f) => ![PF, SF, AF].includes(f));
   assert(others.length === 0, `other <footer> elements: ${others.join(', ')}`);
   const pf = renderPublic();
   const sf = renderStudent();
-  assert((pf.match(/<footer\b/g) || []).length === 1 && (sf.match(/<footer\b/g) || []).length === 1, 'a footer renders more than one <footer> landmark');
+  assert((pf.match(/<footer\b/g) || []).length === 1 && (sf.match(/<footer\b/g) || []).length === 1 && (code(read(AF)).match(/<footer\b/g) || []).length === 1, 'a footer renders more than one <footer> landmark');
   assert(/<nav aria-label="Footer"/.test(pf) && /<nav aria-label="Help and legal"/.test(sf), 'footer navs lack their distinct labels');
   return `${files.length} files · one <footer> each · exam focus + admin none`;
 }

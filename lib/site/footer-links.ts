@@ -111,6 +111,13 @@ export function bandAllowed(pathname: string): boolean {
   return !(p === "/auth" || p.startsWith("/auth/"));
 }
 
+/** SIGNIN-REDESIGN-1: the four auth pages that get THE small auth footer instead of THE public footer (query ignored) */
+export const AUTH_FOOTER_PAGES: readonly string[] = ["/auth/login", "/auth/signup", "/auth/forgot-password", "/auth/update-password"];
+export function isAuthFooterPage(pathname: string): boolean {
+  const p = (pathname.split(/[?#]/)[0] || "/").replace(/(.)\/+$/, "$1");
+  return AUTH_FOOTER_PAGES.includes(p);
+}
+
 /** Hindi footer copy only on /hi (owner decision 4: /hi/learn/* keeps the English footer) */
 export function footerLangFor(pathname: string): "en" | "hi" {
   return (pathname.split(/[?#]/)[0] || "/") === "/hi" ? "hi" : "en";

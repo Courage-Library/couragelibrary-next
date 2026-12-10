@@ -19,7 +19,8 @@ import type { ShellAccount } from "./shell-types";
 import { PublicFooter } from "@/components/footer/public-footer";
 import { StudentFooter } from "@/components/footer/student-footer";
 import { FOOTER_EN } from "@/content/footer";
-import { bandAllowed } from "@/lib/site/footer-links";
+import { bandAllowed, isAuthFooterPage } from "@/lib/site/footer-links";
+import { AuthFooter } from "@/components/footer/auth-footer";
 import { isOnboardingEnabled } from "@/lib/onboarding/flag";
 import { isProfilesEnabled } from "@/lib/profile/flag";
 import { getSignupAvailability } from "@/lib/auth/signup-availability";
@@ -107,7 +108,10 @@ export async function AppShell({ children }: { children: ReactNode }) {
   // FOOTER-1: a signed-in student gets THE student slim line; a visitor gets THE public footer (only its Exams column
   // streams, bounded ≤ 800 ms — the shell never waits; the band never reads anything); admin has no footer (its own layout)
   const footer = <StudentFooter />;
-  const visitorFooter = pathname.startsWith("/admin") ? null : (
+  // SIGNIN-REDESIGN-1: the four auth pages get THE small auth footer (© · Privacy · Terms · Help) instead
+  const visitorFooter = pathname.startsWith("/admin") ? null : isAuthFooterPage(pathname) ? (
+    <AuthFooter />
+  ) : (
     <PublicFooter
       t={FOOTER_EN}
       categories={loadNavLive().then((live) => navCategories(navLabels("en"), live))}
