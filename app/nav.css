@@ -87,15 +87,12 @@ html.lite .cl-vh {
   flex: 1;
 }
 
-/* desktop links — LANDING-2 header v2: one centred pill (Cloud, hairline), the active item a white raised chip */
+/* desktop links — HEADER-CLEAN-1 (owner-approved): no shared box, the items sit on the header background; states by
+   text colour only (scripts/test_header_clean1.cjs): muted slate → charcoal on hover → cl-blue-text + 600 when current */
 .cl-vh__nav {
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--color-cl-line);
-  border-radius: 999px;
-  background: var(--color-cl-cloud);
+  gap: 4px;
   font-size: 14.5px;
 }
 @media (min-width: 1200px) {
@@ -115,8 +112,8 @@ html.lite .cl-vh {
   align-items: center;
   gap: 4px;
   min-height: 48px;
-  padding: 0 14px;
-  border-radius: 999px;
+  padding: 0 12px;
+  border-radius: 8px;
   color: var(--color-cl-slate);
   font-weight: 500;
   white-space: nowrap;
@@ -130,10 +127,8 @@ html.lite .cl-vh {
   color: var(--color-cl-charcoal);
 }
 .cl-vh__link[aria-current="page"] {
-  color: var(--color-cl-charcoal);
+  color: var(--color-cl-blue-text);
   font-weight: 600;
-  background: var(--color-cl-white);
-  box-shadow: var(--cl-shadow-chip);
 }
 /* "More ▾": below ~1200 px the folded links hide and the More menu shows them */
 .cl-vh__more {
@@ -371,6 +366,23 @@ a.cl-vh__cat:hover {
   stroke: var(--color-cl-slate);
   stroke-width: 1.75;
   stroke-linecap: round;
+}
+/* HEADER-CLEAN-1: the bar's language button is plain (no circle / border): globe + code + chevron in muted slate;
+   hover charcoal on a light Cloud background. The phone drawer's copy keeps the outlined button. */
+.cl-vh__lang--bar .cl-lang__btn {
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--color-cl-slate);
+  background: transparent;
+}
+.cl-vh__lang--bar .cl-lang__btn:hover,
+.cl-vh__lang--bar[open] .cl-lang__btn {
+  color: var(--color-cl-charcoal);
+  background: var(--color-cl-cloud);
+}
+.cl-vh__lang--bar .cl-lang__globe {
+  stroke: currentColor;
 }
 .cl-lang[open] .cl-vh__chev {
   transform: rotate(180deg);
@@ -615,6 +627,7 @@ html[data-nav-drawer-open] {
 /* motion */
 @media (prefers-reduced-motion: no-preference) {
   .cl-vh__link,
+  .cl-lang__btn,
   .cl-vh__pill,
   .cl-vh__cat,
   .cl-vh__chev {

@@ -130,6 +130,7 @@ jobs:
           q SITEMAP-CA-1 node scripts/test_sitemap_ca1.cjs || fail=1
           q SEO-1 node scripts/test_seo1.cjs || fail=1
           q NAV-1 node scripts/test_nav1.cjs || fail=1
+          q HEADER-CLEAN-1 node scripts/test_header_clean1.cjs || fail=1
           q ADMIN-SHELL-1 node scripts/test_admin_shell1.cjs || fail=1
           q OPS-LEAN-1-CI node scripts/test_ops_lean1_ci.cjs || fail=1
           q BACKUP-INCREMENTAL node scripts/test_backup_incremental.cjs || fail=1
