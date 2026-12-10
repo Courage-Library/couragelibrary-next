@@ -28,6 +28,11 @@ live in the runbooks: `docs/ops/RELEASE_RUNBOOK.md` (push, CI, deploy) and `docs
 - **SPEED-RULES-1: parallel work in worktrees.** Each chat works in its own folder, a `git worktree` (e.g.
   `git worktree add ../cl-<topic> -b <branch>`). Never run two chats in one folder.
 - **During a CI live run, leave the database alone:** no smoke, dry-run, backup or apply until the run has finished.
+- **CI-DB-WAIT (owner, 2026-12-10): check CI before ANY database action.** Before every backup, dry run, live gate
+  (including `--pre`), migration or fixture script, run `gh run list --workflow ci-gates.yml --status in_progress` (and
+  `--status queued`). If a ci-gates run (push, dispatch or nightly) is running or queued, wait until it has finished,
+  then check again. Why: a pre-166 backup was taken at 09:17:51 UTC inside nightly 48511463277's live window; that
+  nightly failed F9-PRICING and FLAGS-LIVE FL-1 (42P01) at 09:21–09:24.
 - **Live DB gates never run in parallel** (owner, 2026-12-08): live gates, including `--pre`, run one at a time; only
   offline work and builds may run in parallel.
 - **GIT-SAFETY:** never `git stash`, `git reset --hard`, `git checkout -- <path>` or `git clean` on a dirty tree. Commit
