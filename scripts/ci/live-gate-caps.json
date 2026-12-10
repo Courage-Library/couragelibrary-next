@@ -311,7 +311,8 @@
       "cap": 180
     },
     "SEC-HARDEN-167-LIVE": {
-      "measured": 15,
+      "measured": 140,
+      "measured_run": 48611713453,
       "cap": 240
     },
     "TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE": {
