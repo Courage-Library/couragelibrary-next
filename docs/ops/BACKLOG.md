@@ -2120,3 +2120,14 @@ mistakes", only then. Gate: RESULT-UX-1 R-9 (today: "Re-attempt shown" is a nega
   the admin "footer logo" upload no longer changes any page (same as BRAND-LOGO-UPLOAD-NAV-1 for the headers).
 - **Links the old footer had that the owner's columns do not:** CNTS, Pricing, Practice / Mistake drills. Add them to
   a column only if the owner wants them back.
+
+## NIGHTLY-2026-12-10 — two reds on main ac7c02e9 that do not reproduce (run 48511463277)
+
+- **security shard:** FLAGS-LIVE FL-1 failed with `42P01`. Main's gate, run alone at 10:12 UTC, passed 5/5. The Memory Lock
+  add inside it also works in a rolled-back transaction. The gate contains no name-based catalog lookup, so the cause is
+  unknown.
+- **live-journeys:** F9-PRICING crashed after 2 s with 0 summary lines (`CRASH:UNKNOWN`, error text withheld in CI).
+  Main's gate, run alone, passed.
+- SIGNIN-REDESIGN-1 (ac7c02e9) changed no database or gate file.
+- **Both are security or payment gates, so they block under SPEED-RULES-1.** If either fails again in the next dispatch,
+  stop and investigate. Do not classify it as flaky.
