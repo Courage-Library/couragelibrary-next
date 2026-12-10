@@ -83,6 +83,11 @@ export const LANDING_EN: LandingCopy = {
     faq: { q: "Is it available in Hindi?", a: "This website is available in Hindi today; use the हिंदी button at the top. Hindi lessons and questions are being added." },
     promise: { title: "Hindi on the way", text: "The site is in Hindi today. Hindi lessons and questions are being added." },
   },
+  // OG-IMAGE-1 (owner, 2026-12-10): "mock tests" in the hero only while the public mock count is > 0
+  noMocks: {
+    sub: "Free lessons, practice and a Mistake Vault for government exams, in Hindi and English. After every attempt you see which topics cost you marks, and what to do next.",
+    hindiPendingSub: "Free lessons, practice and a Mistake Vault for government exams. After every attempt you see which topics cost you marks, and what to do next.",
+  },
   currentAffairsPending: {
     planItem: "Daily current affairs",
     faq: { q: "Is it really free?", a: "Yes. Lessons, daily practice, free daily mocks and your result with weak topics are free. Pro is optional." },

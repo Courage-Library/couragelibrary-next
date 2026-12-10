@@ -61,6 +61,14 @@ export function examShortName(title: string, categoryName: string): string {
   return c && t.toLowerCase().startsWith(`${c.toLowerCase()} `) && t.length > c.length + 1 ? t.slice(c.length + 1).trim() : t;
 }
 
+/** OG-IMAGE-1 (owner): the hero sub names mock tests only while ≥ 1 public mock exists (the LANDING-MOCKS-CLAIM fact,
+ *  E4: fn_public_mock_counts for a live exam; unknown = none — resolveLandingCopy's one mocksLive); the Hindi wording
+ *  follows hindiLive */
+export function heroSub(base: LandingCopy, hindiLive: boolean, mocksLive: boolean): string {
+  if (mocksLive) return hindiLive ? base.hero.sub : base.hindiPending.sub;
+  return hindiLive ? base.noMocks.sub : base.noMocks.hindiPendingSub;
+}
+
 export function resolveLandingCopy(base: LandingCopy, f: LandingFacts, examsHref = "/exams", signUpHref = "/auth/signup"): ResolvedLanding {
   // LIVE-GREEN-1 3b (owner): no current-affairs claim on "/" while none is published (unknown = none)
   const caLive = f.currentAffairsLive === true;
@@ -79,7 +87,7 @@ export function resolveLandingCopy(base: LandingCopy, f: LandingFacts, examsHref
   const t: LandingCopy = {
     ...base,
     plans: { ...base.plans, free: { ...base.plans.free, list: freeList } },
-    hero: { ...base.hero, badge: f.hindiLive ? base.hero.badge : base.hindiPending.badge, sub: f.hindiLive ? base.hero.sub : base.hindiPending.sub },
+    hero: { ...base.hero, badge: f.hindiLive ? base.hero.badge : base.hindiPending.badge, sub: heroSub(base, f.hindiLive, mocksLive) },
     faq: { ...base.faq, items: faq },
     promises: { ...base.promises, items: promises },
   };

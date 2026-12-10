@@ -72,6 +72,9 @@ export interface LandingCopy {
   /** owner round 3: the Hindi-claim lines while NO Hindi content is published (the hero / FAQ 3 / promise 4 lines in
    *  this file are the Hindi-live versions) */
   hindiPending: { badge: string; sub: string; faq: { q: string; a: string }; promise: { title: string; text: string } };
+  /** OG-IMAGE-1 (owner, 2026-12-10): the hero sub while the PUBLIC mock count is 0 (or unknown) — no mock-test wording.
+   *  `sub` = with published Hindi content (as hero.sub), `hindiPendingSub` = without it (as hindiPending.sub) */
+  noMocks: { sub: string; hindiPendingSub: string };
   /** LIVE-GREEN-1 3b (owner): while NO current-affairs article is published, the Free list drops `planItem` and the FAQ
    *  item with question `faq.q` uses this answer (no current-affairs claim on "/") */
   currentAffairsPending: { planItem: string; faq: { q: string; a: string } };

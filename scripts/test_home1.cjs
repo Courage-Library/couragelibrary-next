@@ -445,8 +445,14 @@ const PRICE = /₹(?!0(?![\d.,]))|\bRs\.?\s?\d|\bINR\b|\/month|per month|\bprice
     const { resolveLandingCopy } = require(path.join(ROOT, 'lib/landing/landing-copy.ts'));
     const HINDI_CLAIM = /Hindi (&|and) English|in Hindi and English|Learn in the language you think in|Can I study in Hindi|हिंदी और English में|जिस भाषा में सोचते हैं|क्या हिंदी में पढ़ाई हो सकती है/;
     for (const base of [LANDING_EN, LANDING_HI]) {
-      const off = resolveLandingCopy(base, { liveExamNames: ['SSC CGL'], hindiLive: false, signupOpen: true }).t;
-      const on = resolveLandingCopy(base, { liveExamNames: ['SSC CGL'], hindiLive: true, signupOpen: true }).t;
+      // OG-IMAGE-1 (re-pointed, rule kept): the hero sub also follows the public mock count (scripts/test_og_image1.cjs
+      // O-7) — this Hindi-claim check runs with mocks live (the lines it always pinned) and again with none
+      const off = resolveLandingCopy(base, { liveExamNames: ['SSC CGL'], hindiLive: false, signupOpen: true, mocksLive: true }).t;
+      const on = resolveLandingCopy(base, { liveExamNames: ['SSC CGL'], hindiLive: true, signupOpen: true, mocksLive: true }).t;
+      const off0 = resolveLandingCopy(base, { liveExamNames: ['SSC CGL'], hindiLive: false, signupOpen: true, mocksLive: false }).t;
+      const on0 = resolveLandingCopy(base, { liveExamNames: ['SSC CGL'], hindiLive: true, signupOpen: true, mocksLive: false }).t;
+      assert(off0.hero.sub === base.noMocks.hindiPendingSub && !HINDI_CLAIM.test(off0.hero.sub), `${base.lang}: no mocks + no Hindi content → the pending no-mock line, no Hindi claim`);
+      assert(on0.hero.sub === base.noMocks.sub && HINDI_CLAIM.test(on0.hero.sub), `${base.lang}: no mocks + Hindi content → the Hindi-live no-mock line`);
       const shown = (t) => JSON.stringify([t.hero.badge, t.hero.sub, t.faq.items[2], t.promises.items[3]]);
       assert(!HINDI_CLAIM.test(shown(off)), `${base.lang}: a Hindi claim without published Hindi content: ${shown(off).slice(0, 200)}`);
       assert(off.hero.badge === base.hindiPending.badge && off.hero.sub === base.hindiPending.sub && off.faq.items[2].q === base.hindiPending.faq.q && off.promises.items[3].title === base.hindiPending.promise.title, `${base.lang}: the pending lines`);

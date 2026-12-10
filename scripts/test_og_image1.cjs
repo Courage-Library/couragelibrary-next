@@ -15,8 +15,9 @@
  *       "Example" (it is sample data)
  *   O-5 page-specific images unchanged: exam / category pages keep their own ogCard route; an article's own image wins
  *   O-6 negative controls: each broken variant is caught
- *   O-7 home meta (owner, 2026-12-10): the EN <title> / meta description of "/" and the /hi meta (also its share
- *       text) keep "free" / मुफ़्त and carry no mock-test wording (with negative controls)
+ *   O-7 home meta + hero (owner, 2026-12-10): the EN <title> / meta description of "/" and the /hi meta (also its share
+ *       text) keep "free" / मुफ़्त and carry no mock-test wording; the hero sub of "/" and "/hi" names mock tests only
+ *       while the PUBLIC mock count (the LANDING-MOCKS-CLAIM fact, E4: fn_public_mock_counts; failed read = none) is > 0 (with negative controls)
  * Probe (--probe; CI server-checks mode 1, a LOCAL production build, BASE_URL from with-server.cjs):
  *   P-1 GET /opengraph-image and /twitter-image → 200 image/png 1200 × 630
  *   P-2 GET / → og:image (→ /opengraph-image, 1200 × 630, image/png), og:title, og:description, twitter:card / image /
@@ -111,6 +112,30 @@ function checkHomeMeta(en, hi) {
   assert(/\bfree\b/i.test(en.title) && /\bfree\b/i.test(en.description), 'EN meta keeps "free" (owner)');
   assert(hi.title.includes('मुफ़्त') && hi.description.includes('मुफ़्त'), 'HI meta keeps मुफ़्त (owner)');
 }
+/** O-7: the hero sub of "/" and "/hi" for every (mock count × Hindi live) case, through the real resolveLandingCopy */
+function checkHeroSub(C, en, hi) {
+  const FACTS = { liveExamNames: ['SSC CGL'], signupOpen: true, currentAffairsLive: true };
+  for (const [label, base, freeRe] of [['EN', en, /\bfree\b/i], ['HI', hi, /मुफ़्त/]]) {
+    for (const hindiLive of [true, false]) {
+      for (const mocksLive of [false, undefined, 'yes', 1, true]) {
+        const sub = C.resolveLandingCopy(base, { ...FACTS, hindiLive, mocksLive }).t.hero.sub;
+        const live = mocksLive === true;
+        const tag = `${label} hindiLive=${hindiLive} mocksLive=${String(mocksLive)}`;
+        assert(freeRe.test(sub), `${tag}: the hero sub must keep ${label === 'EN' ? '"free"' : 'मुफ़्त'}: ${sub}`);
+        if (live) assert(MOCK_WORDING.test(sub) && sub === (hindiLive ? base.hero.sub : base.hindiPending.sub), `${tag}: the mock line is allowed and expected: ${sub}`);
+        else assert(!MOCK_WORDING.test(sub) && sub === (hindiLive ? base.noMocks.sub : base.noMocks.hindiPendingSub), `${tag}: no mock wording without public mocks: ${sub}`);
+      }
+    }
+  }
+}
+/** O-7: the fact comes from the public RPC (anon; LANDING-MOCKS-CLAIM E4), fails closed to false and reaches the facts */
+function checkMockSource(src) {
+  assert(src.includes('timed(sb.rpc("fn_public_mock_counts")),'), 'the public mock count read (fn_public_mock_counts) is missing');
+  assert(src.includes('mocksLive: mocksLiveFor(mocks, exams.data.map((e) => e.id)),') && src.includes('if (!res || res.error || !Array.isArray(res.data)) return false;') && src.includes('live.has('), 'only live exams count; a failed read = false');
+  assert(src.includes('currentAffairsLive: false, mocksLive: false }));'), 'a failed cached read must give mocksLive: false');
+  assert(src.includes('mocksLive: live.mocksLive === true } };'), 'loadLandingFacts must pass mocksLive');
+  assert(!/createAdminServerSupabaseClient|service_role/i.test(src.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')), 'public reads only');
+}
 function metaContent(html, key) {
   const re = new RegExp(`<meta\\s+(?:property|name)="${key.replace(/[.:]/g, (c) => `\\${c}`)}"\\s+content="([^"]*)"`, 'g');
   return [...html.matchAll(re)].map((m) => m[1].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'"));
@@ -146,7 +171,8 @@ const STUBS = {
 };
 function loadTs(rel, extra = {}) {
   const file = path.join(ROOT, rel);
-  const js = ts.transpileModule(read(rel), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
+  // a string under the file's own path = a mutated source (negative controls)
+  const js = ts.transpileModule(typeof extra[rel] === 'string' ? extra[rel] : read(rel), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const m = new Module(file, module);
   m.filename = file;
   m.paths = Module._nodeModulePaths(path.dirname(file));
@@ -257,8 +283,28 @@ async function offline() {
     caught('HI description with mock tests', () => checkHomeMeta(LANDING_EN.meta, { ...LANDING_HI.meta, description: 'सरकारी परीक्षाओं के लिए मुफ़्त lessons, practice और mock tests। हर गलत जवाब revision बनता है, हर दिन।' }));
     caught('HI with मॉक टेस्ट', () => checkHomeMeta(LANDING_EN.meta, { ...LANDING_HI.meta, title: 'Courage Library — मुफ़्त मॉक टेस्ट' }));
     caught('HI title without मुफ़्त', () => checkHomeMeta(LANDING_EN.meta, { ...LANDING_HI.meta, title: 'Courage Library — सरकारी परीक्षाओं की तैयारी' }));
+
+    // hero sub (owner): mock-test wording only while the PUBLIC mock count > 0 (0 / unknown → none); "free" always
+    const COPY = read('lib/landing/landing-copy.ts');
+    const DATA = read('lib/landing/landing-page-data.ts');
+    checkHeroSub(loadTs('lib/landing/landing-copy.ts'), LANDING_EN, LANDING_HI);
+    checkMockSource(DATA);
+    const copyWith = (from, to) => {
+      assert(COPY.includes(from), `mutation anchor missing: ${from}`);
+      return loadTs('lib/landing/landing-copy.ts', { 'lib/landing/landing-copy.ts': COPY.replace(from, to) });
+    };
+    const L0 = loadTs('lib/landing/landing-copy.ts');
+    caught('hero ignores the count (always the mock line)', () => checkHeroSub(copyWith('if (mocksLive) return', 'if (true) return'), LANDING_EN, LANDING_HI));
+    caught('hero never names mocks (count > 0 → no mock line)', () => checkHeroSub(copyWith('if (mocksLive) return', 'if (false) return'), LANDING_EN, LANDING_HI));
+    caught('unknown fact treated as live', () => checkHeroSub(copyWith('const mocksLive = f.mocksLive === true;', 'const mocksLive = f.mocksLive !== false;'), LANDING_EN, LANDING_HI));
+    caught('EN no-mock line says "mock tests"', () => checkHeroSub(L0, { ...LANDING_EN, noMocks: { ...LANDING_EN.noMocks, hindiPendingSub: 'Free lessons, practice and mock tests for government exams.' } }, LANDING_HI));
+    caught('HI no-mock line says मॉक टेस्ट', () => checkHeroSub(L0, LANDING_EN, { ...LANDING_HI, noMocks: { ...LANDING_HI.noMocks, sub: 'मुफ़्त lessons, practice और मॉक टेस्ट।' } }));
+    caught('EN no-mock line without "free"', () => checkHeroSub(L0, { ...LANDING_EN, noMocks: { ...LANDING_EN.noMocks, sub: 'Lessons, practice and a Mistake Vault for government exams.' } }, LANDING_HI));
+    caught('the count read removed', () => checkMockSource(DATA.replace('timed(sb.rpc("fn_public_mock_counts")),', '')));
+    caught('a failed read counted as mocks', () => checkMockSource(DATA.replace('currentAffairsLive: false, mocksLive: false }));', 'currentAffairsLive: false, mocksLive: true }));')));
+    caught('the fact not passed to the facts', () => checkMockSource(DATA.replace(', mocksLive: live.mocksLive === true } };', ' } };')));
     assert(bad.length === 0, `not caught: ${bad.join('; ')}`);
-    return `"${LANDING_EN.meta.title}" · 5 variants caught`;
+    return `"${LANDING_EN.meta.title}" · hero sub follows the public mock count · 14 variants caught`;
   });
 
   await test('O-5 page-specific images unchanged: exam / category cards and an article\'s own image', () => {

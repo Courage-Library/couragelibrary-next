@@ -82,6 +82,11 @@ export const LANDING_HI: LandingCopy = {
     faq: { q: "क्या यह हिंदी में उपलब्ध है?", a: "यह वेबसाइट आज से हिंदी में उपलब्ध है; ऊपर दिए हिंदी बटन से बदलें। हिंदी lessons और सवाल जोड़े जा रहे हैं।" },
     promise: { title: "हिंदी जल्द आ रही है", text: "वेबसाइट आज हिंदी में है। हिंदी lessons और सवाल जोड़े जा रहे हैं।" },
   },
+  // OG-IMAGE-1 (owner, 2026-12-10): मॉक / mock tests वाली पंक्ति तभी, जब public mock count > 0 हो
+  noMocks: {
+    sub: "सरकारी परीक्षाओं के लिए मुफ़्त lessons, practice और Mistake Vault, हिंदी और English में। हर attempt के बाद देखें कि किन टॉपिक में नंबर कटे, और आगे क्या करना है।",
+    hindiPendingSub: "सरकारी परीक्षाओं के लिए मुफ़्त lessons, practice और Mistake Vault। हर attempt के बाद देखें कि किन टॉपिक में नंबर कटे, और आगे क्या करना है।",
+  },
   currentAffairsPending: {
     planItem: "रोज़ करेंट अफेयर्स",
     faq: { q: "क्या यह सच में मुफ़्त है?", a: "हाँ। Lessons, रोज़ की practice, रोज़ के मुफ़्त mocks और कमज़ोर टॉपिक के साथ आपका result मुफ़्त हैं। Pro वैकल्पिक है।" },
