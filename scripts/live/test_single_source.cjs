@@ -13,10 +13,16 @@
  *   S-2 the guard: adding outlines to a DRAFT unit (UPDATE) or inserting a unit with outlines → 22023 with the
  *       single-source message; another metadata change passes. S-2d (--pre / --local): a unit that already carries
  *       outlines may keep them unchanged or drop them, never change them
- *   S-3 W2 fn_syllabus_create_draft from the CGL PUBLISHED version (as an admin JWT): every copied unit's metadata =
- *       the source's minus 'outlines' (0 copies keep outlines); the same mappings; the PUBLISHED version untouched
- *   S-4 W3 fn_syllabus__repointed_draft (service_role) on the CGL PUBLISHED version: the copy has no outlines, the rest
- *       of each unit's metadata equal; the re-pointed mapping follows the target
+ *   S-3 W2 fn_syllabus_create_draft from a PUBLISHED version (as an admin JWT): every copied unit's metadata = the
+ *       source's minus 'outlines' (0 copies keep outlines); the same mappings; the PUBLISHED version untouched
+ *   S-4 W3 fn_syllabus__repointed_draft (service_role) on a PUBLISHED version: the copy has no outlines, the rest of each
+ *       unit's metadata equal; the re-pointed mapping follows the target
+ *   LIVE-REAL-ROW-WRITES (owner 2026-12-10): S-2 / S-2d / S-3 / S-4 no longer open DRAFTs on SSC CGL (a real exam). The
+ *       source is the gate's OWN PUBLISHED version of the QA exam (assertQaExam) over its own QA_FIXTURE topic +
+ *       subtopics, every unit with non-outline metadata. Its units carry outlines only where they can be written: --pre
+ *       (before 153's guard exists) and --local (guard disabled on the throwaway copy only). On the project database
+ *       after apply the guard refuses any new outline, so there S-3 proves the copy without an outline-bearing source;
+ *       that create_draft strips outlines is then proven by S-1b (the pinned 153 definition) + S-6 (COPY_STRIPS).
  *   S-5 merge (QA fixtures): source-only outline → MOVED to the target (audited SET + CLEAR by the merge actor, the row's
  *       own source kept); two different outlines → P0001 naming both nodes + how to resolve, nothing changed; resolved
  *       (same lines) → SAME_KEPT; no outline → null, no outline audit. S-5r (project DB): two real CGL subtopics with
@@ -46,6 +52,8 @@ const SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations', FILE), 'utf8'
 const RB_FIRST = runFirst(153);
 const RB = body('153_rollback.sql');
 const B3O = require('./_b3-outlines.cjs'); // DISPATCH-160-RED: only the B3 copy (MIGRATED_FROM_EXAM) is pinned
+const { assertQaExam, QA_EXAM } = require(path.join(ROOT, 'scripts/live/_qa-exam-guard.cjs'));
+const { publishQaSyllabus } = require(path.join(ROOT, 'scripts/live/_qa-course.cjs'));
 const ACTOR = 'single-source-153@courage-library.test';
 const ADMIN_JWT = { role: 'authenticated', aal: 'aal2', email: ACTOR, app_metadata: { role: 'admin' } };
 const MUST_COVER_MAX = 50;
@@ -108,14 +116,38 @@ function client() {
     return r;
   };
   const totals = () => one(B3O.B3_SQL); // whole table (rows / lines / h) + the B3 copy (b3_rows / b3_lines / b3_h)
+  /**
+   * LIVE-REAL-ROW-WRITES: the gate's own PUBLISHED QA-exam source (inside the caller's rolled-back transaction): a QA_FIXTURE
+   * SUBJECT → TOPIC → SUBTOPICs A / B; one SECTION with two UNITs mapping the TOPIC and SUBTOPIC A, each with non-outline
+   * metadata, and — with outlines: true — outline lines (only possible before 153's guard exists, or with it disabled on --local)
+   */
+  const qaSource = async ({ outlines = false, tag = 'ss153-qa-source' } = {}) => {
+    const exam = await one(`select id from public.exams where slug = $1`, [QA_EXAM]);
+    if (!exam) throw new Error(`the QA exam (${QA_EXAM}) is missing`);
+    await assertQaExam(q, exam.id);
+    const node = async (parent, type, name, slug) => (await one(`insert into public.canonical_taxonomy_nodes (parent_id, node_type, name, slug, is_internal, metadata)
+        values ($1, $2, $3, $4, true, '{"source":"QA_FIXTURE"}') returning id`, [parent, type, name, slug])).id;
+    const S = await node(null, 'SUBJECT', `SS153 QA Copy (${tag})`, `${tag}-subject`);
+    const T = await node(S, 'TOPIC', 'SS153 QA Copy Topic', `${tag}-topic`);
+    const A = await node(T, 'SUBTOPIC', 'SS153 QA Copy Sub A', `${tag}-sub-a`);
+    const B = await node(T, 'SUBTOPIC', 'SS153 QA Copy Sub B', `${tag}-sub-b`);
+    const vid = await publishQaSyllabus(q, exam.id, [T, A], tag, { draft: true });
+    await q(`update public.exam_syllabus_nodes set metadata = metadata || '{"avg_questions": 3, "marks": 2}'::jsonb where syllabus_version_id = $1 and node_kind = 'UNIT'`, [vid]);
+    if (outlines) {
+      if (LOCAL && !PRE) await c.query('ALTER TABLE public.exam_syllabus_nodes DISABLE TRIGGER trg_guard_exam_syllabus_nodes_no_outlines'); // LOCAL only (a throwaway copy)
+      await q(`update public.exam_syllabus_nodes u set metadata = u.metadata || jsonb_build_object('outlines', jsonb_build_object(m.canonical_node_id::text, jsonb_build_object('items', jsonb_build_array('QA line one', 'QA line two'))))
+          from public.exam_syllabus_canonical_mappings m where m.syllabus_node_id = u.id and u.syllabus_version_id = $1`, [vid]);
+      if (LOCAL && !PRE) await c.query('ALTER TABLE public.exam_syllabus_nodes ENABLE TRIGGER trg_guard_exam_syllabus_nodes_no_outlines');
+    }
+    await q(`update public.exam_syllabus_versions set status = 'PUBLISHED', is_active = true, published_at = now() where id = $1`, [vid]);
+    return { examId: exam.id, id: vid, topic: T, subA: A, subB: B };
+  };
 
   try {
     // ------------------------------------------------------------------ preflight
     const [led] = await q(`select count(*)::int n from public.schema_migration_ledger where filename = $1 and status = 'APPLIED'`, [FILE]);
     if (PRE && led.n > 0) throw new Error(`--pre refused: ${FILE} is already APPLIED`);
     if (!PRE && led.n === 0) throw new Error(`${FILE} is not applied (use --pre for the dry run)`);
-    const cgl = await one(`select v.id from public.exam_syllabus_versions v join public.exams e on e.id = v.exam_id where e.slug = 'ssc-cgl' and v.status = 'PUBLISHED'`);
-    if (!cgl) throw new Error('no ssc-cgl PUBLISHED version');
     const before = await totals();
     if (!LOCAL) chk(`S-0a production master outlines before the run: ${B3O.describe(before)} (B3 pin ${B3O.B3.rows} / ${B3O.B3.lines} + hash; negative controls ok)`, B3O.b3Problems(before).length === 0 && B3O.selfTestOk(), B3O.b3Problems(before).join('; '));
 
@@ -144,27 +176,37 @@ function client() {
     });
 
     // ------------------------------------------------------------------ S-2 + S-3 the guard and W2 (create_draft)
-    await block(async () => {
-      const src = await q(`select id, metadata from public.exam_syllabus_nodes where syllabus_version_id = $1`, [cgl.id]);
+    // LIVE-REAL-ROW-WRITES: on the gate's own PUBLISHED QA-exam source (was: SSC CGL's PUBLISHED version). Not block():
+    // with --pre the source (with outlines) is built BEFORE the migration runs in the same transaction.
+    await withLiveTransaction(c, async () => {
+      const withOutlines = PRE || !!LOCAL;
+      const qs = await qaSource({ outlines: withOutlines });
+      if (PRE) await c.query(SQL);
+      const src = await q(`select id, metadata from public.exam_syllabus_nodes where syllabus_version_id = $1`, [qs.id]);
       const srcOutlines = src.filter((u) => u.metadata && u.metadata.outlines).length;
-      const srcMaps = await one(`select count(*)::int n from public.exam_syllabus_canonical_mappings m join public.exam_syllabus_nodes n on n.id = m.syllabus_node_id where n.syllabus_version_id = $1`, [cgl.id]);
-      const srcHash = await one(`select md5(string_agg(id::text || metadata::text, ',' order by id)) h from public.exam_syllabus_nodes where syllabus_version_id = $1`, [cgl.id]);
+      const srcMaps = await one(`select count(*)::int n from public.exam_syllabus_canonical_mappings m join public.exam_syllabus_nodes n on n.id = m.syllabus_node_id where n.syllabus_version_id = $1`, [qs.id]);
+      const srcHash = await one(`select md5(string_agg(id::text || metadata::text, ',' order by id)) h from public.exam_syllabus_nodes where syllabus_version_id = $1`, [qs.id]);
       // a LOCAL copy holds no auth users: stub the reviewers the copied mappings point at (rolled back with the block)
       if (LOCAL) await q(`insert into auth.users (id) select distinct m.reviewed_by from public.exam_syllabus_canonical_mappings m where m.reviewed_by is not null on conflict do nothing`);
-      const d = await run(`select public.fn_syllabus_create_draft(e.id, null, $1, 'single-source-153') r from public.exams e where e.slug = 'ssc-cgl'`, [cgl.id], 'authenticated', ADMIN_JWT);
+      await assertQaExam(q, qs.examId);
+      const d = await run(`select public.fn_syllabus_create_draft($2, null, $1, 'single-source-153') r`, [qs.id, qs.examId], 'authenticated', ADMIN_JWT);
       const vid = d.ok ? d.rows[0].r.version_id : null;
       const copy = vid ? await q(`select n.id, n.raw_title, n.node_kind, n.metadata, n.display_order, n.node_depth from public.exam_syllabus_nodes n where n.syllabus_version_id = $1`, [vid]) : [];
       const key = (u) => `${u.node_kind}|${u.raw_title}|${u.display_order}|${u.node_depth}`;
-      const srcFull = await q(`select n.raw_title, n.node_kind, n.metadata, n.display_order, n.node_depth from public.exam_syllabus_nodes n where n.syllabus_version_id = $1`, [cgl.id]);
+      const srcFull = await q(`select n.raw_title, n.node_kind, n.metadata, n.display_order, n.node_depth from public.exam_syllabus_nodes n where n.syllabus_version_id = $1`, [qs.id]);
       const strip = (m) => { const x = { ...(m || {}) }; delete x.outlines; return JSON.stringify(Object.keys(x).sort().reduce((o, k) => ((o[k] = x[k]), o), {})); };
       const byKey = new Map(copy.map((u) => [key(u), u]));
       const mism = srcFull.filter((u) => !byKey.has(key(u)) || strip(byKey.get(key(u)).metadata) !== strip(u.metadata));
       const kept = copy.filter((u) => u.metadata && Object.prototype.hasOwnProperty.call(u.metadata, 'outlines')).length;
       const maps = vid ? await one(`select count(*)::int n from public.exam_syllabus_canonical_mappings m join public.exam_syllabus_nodes n on n.id = m.syllabus_node_id where n.syllabus_version_id = $1`, [vid]) : { n: -1 };
-      const srcAfter = await one(`select md5(string_agg(id::text || metadata::text, ',' order by id)) h from public.exam_syllabus_nodes where syllabus_version_id = $1`, [cgl.id]);
-      chk(`S-3 W2 create_draft from CGL PUBLISHED (${src.length} units, ${srcOutlines} with outlines): every copy = source metadata minus 'outlines' (${copy.length} copied, 0 keep outlines), ${srcMaps.n} mappings copied; the PUBLISHED version untouched`,
-        d.ok && srcOutlines > 0 && copy.length === src.length && mism.length === 0 && kept === 0 && maps.n === srcMaps.n && srcAfter.h === srcHash.h,
-        JSON.stringify({ d: d.ok ? 'ok' : d.msg, copy: copy.length, mism: mism.length, kept, maps: maps.n }));
+      const srcAfter = await one(`select md5(string_agg(id::text || metadata::text, ',' order by id)) h from public.exam_syllabus_nodes where syllabus_version_id = $1`, [qs.id]);
+      // the fixture exactly: 1 SECTION + 2 UNITs, both units with the non-outline keys (+ outlines where they can be written), 2 mappings
+      const srcUnits = src.filter((u) => u.metadata && u.metadata.avg_questions === 3 && u.metadata.marks === 2).length;
+      const copyUnits = copy.filter((u) => u.node_kind === 'UNIT' && u.metadata && u.metadata.avg_questions === 3 && u.metadata.marks === 2).length;
+      chk(`S-3 W2 create_draft from the QA exam's own PUBLISHED version (${src.length} nodes, ${srcOutlines} units with outlines${withOutlines ? '' : ' — none can be written after 153 on the project database; S-1b + S-6 prove the strip'}): every copy = source metadata minus 'outlines' (${copy.length} copied, 0 keep outlines), ${srcMaps.n} mappings copied; the PUBLISHED version untouched`,
+        d.ok && src.length === 3 && srcUnits === 2 && copyUnits === 2 && srcOutlines === (withOutlines ? 2 : 0) && copy.length === src.length && mism.length === 0 && kept === 0
+        && srcMaps.n === 2 && maps.n === srcMaps.n && srcAfter.h === srcHash.h,
+        JSON.stringify({ d: d.ok ? 'ok' : d.msg, src: src.length, srcUnits, copyUnits, srcOutlines, copy: copy.length, mism: mism.length, kept, maps: maps.n }));
 
       // S-2 the guard on the new DRAFT's units
       const unit = copy.find((u) => u.node_kind === 'UNIT');
@@ -184,7 +226,10 @@ function client() {
     if (PRE || LOCAL) {
       await withLiveTransaction(c, async () => {
         if (!PRE) await c.query('ALTER TABLE public.exam_syllabus_nodes DISABLE TRIGGER trg_guard_exam_syllabus_nodes_no_outlines'); // LOCAL only (a throwaway copy)
-        const d = await run(`select public.fn_syllabus_create_draft(e.id, null, null, 'single-source-153-d') r from public.exams e where e.slug = 'ssc-cgl'`, [], 'authenticated', ADMIN_JWT);
+        // LIVE-REAL-ROW-WRITES: the DRAFT is on the QA exam (was: SSC CGL)
+        const qaEx = await one(`select id from public.exams where slug = $1`, [QA_EXAM]);
+        await assertQaExam(q, qaEx && qaEx.id);
+        const d = await run(`select public.fn_syllabus_create_draft($1, null, null, 'single-source-153-d') r`, [qaEx.id], 'authenticated', ADMIN_JWT);
         const vid = d.ok ? d.rows[0].r.version_id : null;
         const u = vid ? await one(`select public.fn_syllabus__insert_node($1, null, 'PAPER', 'SS153 Paper', 'ss153-paper', 1, null, null, null, null, true) id`, [vid]) : null;
         if (u) await q(`update public.exam_syllabus_nodes set metadata = '{"outlines": {"n": {"items": ["a", "b"]}}, "marks": 1}'::jsonb where id = $1`, [u.id]);
@@ -199,17 +244,20 @@ function client() {
     } else console.log('INFO  S-2d (a unit that already has outlines) runs with --pre or --local only (it needs a row written before the guard)');
 
     // ------------------------------------------------------------------ S-4 W3 (repointed_draft)
+    // LIVE-REAL-ROW-WRITES: on the gate's own PUBLISHED QA-exam source (was: SSC CGL's); SUBTOPIC A → its sibling B
     await block(async () => {
-      const pair = await one(`select m.canonical_node_id src, (select n2.id from public.canonical_taxonomy_nodes n2 where n2.parent_id = n.parent_id and n2.id <> n.id and n2.node_type = n.node_type and n2.is_active order by n2.id limit 1) tgt
-          from public.exam_syllabus_canonical_mappings m join public.exam_syllabus_nodes u on u.id = m.syllabus_node_id join public.canonical_taxonomy_nodes n on n.id = m.canonical_node_id
-          where u.syllabus_version_id = $1 and n.node_type = 'SUBTOPIC' and u.metadata ? 'outlines' order by m.canonical_node_id limit 1`, [cgl.id]);
+      const qs = await qaSource({ tag: 'ss153-qa-repoint' });
+      await assertQaExam(q, qs.examId);
+      const pair = { src: qs.subA, tgt: qs.subB };
       if (LOCAL) await q(`insert into auth.users (id) select distinct m.reviewed_by from public.exam_syllabus_canonical_mappings m where m.reviewed_by is not null on conflict do nothing`);
-      const r = pair && pair.tgt ? await svc(`select public.fn_syllabus__repointed_draft($1, $2, $3, null) id`, [cgl.id, pair.src, pair.tgt]) : { ok: false, msg: 'no fixture pair' };
+      const r = pair && pair.tgt ? await svc(`select public.fn_syllabus__repointed_draft($1, $2, $3, null) id`, [qs.id, pair.src, pair.tgt]) : { ok: false, msg: 'no fixture pair' };
       const vid = r.ok ? r.rows[0].id : null;
       const copy = vid ? await q(`select metadata from public.exam_syllabus_nodes where syllabus_version_id = $1`, [vid]) : [];
       const kept = copy.filter((u) => u.metadata && Object.prototype.hasOwnProperty.call(u.metadata, 'outlines')).length;
       const m = vid ? await one(`select count(*) filter (where m.canonical_node_id = $2)::int src, count(*) filter (where m.canonical_node_id = $3)::int tgt from public.exam_syllabus_canonical_mappings m join public.exam_syllabus_nodes n on n.id = m.syllabus_node_id where n.syllabus_version_id = $1`, [vid, pair.src, pair.tgt]) : {};
-      chk(`S-4 W3 repointed_draft on CGL PUBLISHED: a DRAFT of ${copy.length} units, 0 keep outlines; the mapping follows the target`, r.ok && copy.length > 0 && kept === 0 && m.src === 0 && m.tgt >= 1, JSON.stringify({ r: r.ok || r.msg, kept, m }));
+      const other = copy.filter((u) => u.metadata && u.metadata.avg_questions === 3 && u.metadata.marks === 2).length;
+      chk(`S-4 W3 repointed_draft on the QA exam's own PUBLISHED version: a DRAFT of ${copy.length} nodes, 0 keep outlines, both units keep their other metadata; the mapping follows the target`,
+        r.ok && copy.length === 3 && other === 2 && kept === 0 && m.src === 0 && m.tgt === 1, JSON.stringify({ r: r.ok || r.msg, copy: copy.length, other, kept, m }));
     });
 
     // ------------------------------------------------------------------ S-5 merge

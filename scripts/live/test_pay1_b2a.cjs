@@ -25,6 +25,10 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const { Client } = require('pg');
 const { pgClient } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+// LIVE-REAL-ROW-WRITES (owner 2026-12-10): the owner deletes every mock — the free mock (A-1 / A-4 / A-5) and the series
+// mock (A-8) are QA fixture mocks on the QA exam, built inside this rolled-back transaction (scripts/live/_qa-mock.cjs)
+const { qaFixtureMock } = require(path.join(ROOT, 'scripts/live/_qa-mock.cjs'));
+const { assertQaExam } = require(path.join(ROOT, 'scripts/live/_qa-exam-guard.cjs'));
 
 const PRE = process.argv.includes('--pre');
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
@@ -76,6 +80,10 @@ function client() {
   const allowed = (role, sub, kind, key) => as(role, sub, async () => (await one(`select public.fn_access_allowed($1, $2) a`, [kind, key])).a);
   try {
     await withLiveTransaction(c, async () => {
+      // LIVE-REAL-ROW-WRITES: the QA fixture mocks come FIRST, so a --pre run of 141 seeds the free one like any free mock
+      // of the day; with 141 + 143 applied, 143's trg_mock_tests_default_access writes its explicit FREE row
+      const fxFree = await qaFixtureMock(q, 'PAY1-B2A', { isFree: true, slugSuffix: 'free' });
+      const fxSeries = await qaFixtureMock(q, 'PAY1-B2A', { isFree: false, slugSuffix: 'series' });
       // --pre: 141 only if it is not there yet (re-running it would re-grant the client read 142 removes), then 142
       if (PRE) {
         if (!(await one(`select to_regclass('public.access_policies') is not null e`)).e) await c.query(SQL);
@@ -89,7 +97,7 @@ function client() {
         ids[k] = r && r.id;
       }
       if (!ids.student) throw new Error('qa-student missing');
-      const freeMock = await one(`select id::text id from public.mock_tests where is_free = true order by created_at limit 1`);
+      const freeMock = { id: fxFree.mockId }; // LIVE-REAL-ROW-WRITES: the QA fixture free mock, never "the oldest free mock"
       const proMockKey = RANDOM_UUID; // no row → MOCK_TEST default
 
       // A-1 — the seed as it stands: 141's D1 defaults; once 147 is applied (owner decision 9, 2026-11-15) MISTAKE_VAULT is
@@ -102,9 +110,12 @@ function client() {
             ('FEATURE','FLASHCARDS','FREE'),('MOCK_TEST','*','PRO'),('MOCK_SERIES','*','PRO'),('LESSON','*','FREE'),('COURSE','*','FREE'),('TOPIC','*','FREE')))::int defaults,
           (select count(*) from public.mock_tests where is_free)::int free_mocks,
           count(*) filter (where item_kind = 'MOCK_TEST' and item_key <> '*' and tier = 'FREE' and item_key in (select id::text from public.mock_tests where is_free))::int free_rows,
-          (select paywall_enabled from public.access_settings where id) switch_on
-        from public.access_policies`);
-      chk(`A-1 seed: ${want} defaults (D1${b3 ? ' + B3 decision 9' : ''}) + an explicit FREE row per free mock; switch off`, seed.defaults === want && seed.free_rows === seed.free_mocks && seed.switch_on === false, JSON.stringify(seed));
+          (select paywall_enabled from public.access_settings where id) switch_on,
+          count(*) filter (where item_kind = 'MOCK_TEST' and item_key = $1 and tier = 'FREE')::int fixture_row
+        from public.access_policies`, [fxFree.mockId]);
+      // LIVE-REAL-ROW-WRITES: never vacuous (0 === 0) — at least the QA fixture free mock is counted, with its own FREE row
+      chk(`A-1 seed: ${want} defaults (D1${b3 ? ' + B3 decision 9' : ''}) + an explicit FREE row per free mock (≥ 1: the QA fixture free mock); switch off`,
+        seed.defaults === want && seed.free_mocks >= 1 && seed.fixture_row === 1 && seed.free_rows === seed.free_mocks && seed.switch_on === false, JSON.stringify(seed));
 
       // A-2 switch off
       const off = [];
@@ -174,13 +185,15 @@ function client() {
       chk('A-7 student / staff / anon cannot change or read the policy (42501); anon cannot call fn_has_pro_self', denials.length === 0 && anonSelf === '42501', `${denials.join(' | ')} | anonSelf ${anonSelf}`);
 
       // A-8 series inheritance (a temporary series, rolled back)
-      const mock = await one(`select id from public.mock_tests order by created_at limit 1`);
+      // LIVE-REAL-ROW-WRITES: the QA fixture mock + a series on the QA exam (never the oldest real mock / the first exam)
+      const mock = { id: fxSeries.mockId };
+      await assertQaExam(q, fxSeries.examId);
       let inh = 'no mock';
       if (mock) {
         await c.query('SAVEPOINT ts');
         let s = null;
         try {
-          s = await one(`insert into public.test_series (exam_id, title, series_type, is_active) values ((select id from public.exams order by created_at limit 1), 'B2a gate series', 'FULL_LENGTH', true) returning id`);
+          s = await one(`insert into public.test_series (exam_id, title, series_type, is_active) values ($1, 'B2a gate series', 'FULL_LENGTH', true) returning id`, [fxSeries.examId]);
           await c.query('RELEASE SAVEPOINT ts');
         } catch {
           await c.query('ROLLBACK TO SAVEPOINT ts');
@@ -195,8 +208,7 @@ function client() {
           inh = viaSeries.t === 'FREE' && own.t === 'PRO' ? 'ok' : JSON.stringify({ viaSeries: viaSeries.t, own: own.t });
         } else inh = 'could not create a test series (schema differs)';
       }
-      if (inh === 'no mock' && LOCAL) console.log('SKIP A-8 a mock inherits its series tier — this local copy has no mock_tests rows (runs on the project database)');
-      else chk('A-8 a mock inherits its series tier; its own row wins', inh === 'ok', inh);
+      chk('A-8 a mock inherits its series tier; its own row wins (a QA fixture mock + series)', inh === 'ok', inh);
 
       // A-9 (142)
       const readS = await as('authenticated', ids.student, () => errCode(`select paywall_enabled from public.access_settings`));

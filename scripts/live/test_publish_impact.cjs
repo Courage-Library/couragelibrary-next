@@ -110,6 +110,13 @@ const chk = (n, cond, info) => { if (!cond) ok = false; console.log(`${cond ? 'P
                      (select count(*)::int from public.user_lesson_progress p where p.node_id in (select id from sub)) pr`, [t.id]);
           if (r.l !== t.publishedLessons || r.qn !== t.publishedQuestions || r.pr !== t.progressRows) bad.push(`${t.name}: ${JSON.stringify(r)} vs ${JSON.stringify(t)}`);
         }
+        // LIVE-REAL-ROW-WRITES (owner 2026-12-10): the counts are the fixture's, pinned exactly (never 0 = 0 once the owner
+        // empties the question bank): tQ 1 QA question, tL ≥ 1 published lesson, tP 1 progress row; tE empty
+        const want = { [tQ]: { publishedQuestions: 1 }, [tP]: { progressRows: 1 }, [tE]: { publishedLessons: 0, publishedQuestions: 0, progressRows: 0 } };
+        for (const t of impact.topicsRemoved) {
+          for (const [k, v] of Object.entries(want[t.id] || {})) if (t[k] !== v) bad.push(`${t.name}: ${k} ${t[k]} (fixture ${v})`);
+          if (t.id === tL && !(t.publishedLessons >= 1)) bad.push(`${t.name}: publishedLessons ${t.publishedLessons} (fixture ≥ 1)`);
+        }
         const sameSet = JSON.stringify(impact.topicsRemoved.map((t) => t.id).sort()) === JSON.stringify([...d.removed].sort());
         chk(`I-4 ${d.tag}: exactly the expected topics are removed, their lessons / questions / progress match SQL (${impact.topicsRemoved.map((t) => t.name).join(', ') || 'none removed'})`,
           sameSet && bad.length === 0, bad.join(' | ') || JSON.stringify(impact.topicsRemoved));

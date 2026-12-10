@@ -23,6 +23,9 @@ const ROOT = path.resolve(__dirname, '../..');
 const { Client } = require('pg');
 const { dbTarget } = require(path.join(ROOT, 'scripts/db/_db-env.cjs'));
 const qaHelpers = require('./qa-session.cjs');
+// LIVE-REAL-ROW-WRITES (owner 2026-12-10): the owner deletes every question / mock / attempt — FL-1 and FL-4 build their
+// own QA fixture question / mock on the QA exam INSIDE their rolled-back transaction (scripts/live/_qa-mock.cjs)
+const { qaBankQuestions, qaFixtureMockWithQuestions } = require('./_qa-mock.cjs');
 const { assertQaEmail } = qaHelpers;
 // LOCAL-SIGNIN-GUARD (owner, 2026-12-01): a QA sign-in (FL-5 PostgREST session, FL-6 page cookies) happens ONLY in CI
 // (CI=true). A local run SKIPS those checks and can never sign in to production; the wrappers refuse as a second line.
@@ -77,6 +80,8 @@ const assert = (c, m) => {
   const q = async (s, p) => (await pg.query(s, p)).rows;
   const [u] = await q(`select id from auth.users where email = $1`, [EMAIL]);
   assert(u, 'QA student missing');
+  const [admin] = await q(`select id from auth.users where email = 'qa-admin@courage-library.test'`);
+  assert(admin, 'QA admin missing (the fixture questions are published by the QA admin)');
 
   /** run fn as the QA student's role inside a transaction that is ALWAYS rolled back */
   const rolledBack = async (fn) => {
@@ -97,16 +102,16 @@ const assert = (c, m) => {
   try {
     await test('FL-1 Memory Lock: add → due → answered via the RPC → rescheduled (rolled back)', () =>
       rolledBack(async ({ asStudent, asOwner }) => {
+        // LIVE-REAL-ROW-WRITES: one QA fixture question PUBLISHED through the official path (bank topic, QA exam); the same
+        // servable / not-in-the-vault conditions as before, scoped to exactly that question (never "the oldest real one")
+        const [fx] = await qaBankQuestions(q, admin.id, 1, 'FLAGS-LIVE FL-1');
         const [v] = await q(
           `select v.id vid, v.question_id qid, a.correct_option_key k from question_versions v join questions qq on qq.id = v.question_id join question_answers a on a.question_version_id = v.id
-            where qq.status = 'published' and v.is_current and v.lifecycle_status = 'PUBLISHED' and public.fn_qf_version_is_servable(v.id)
-              and not exists (select 1 from user_mistake_vault m where m.user_id = $1 and m.question_id = v.question_id)
-              -- GATE-SCOPE-SWEEP (2026-10-29): deterministic — the oldest servable version (the K-9-protected pre-087 set
-              -- first), never "any row" (an owner question of another shape could be picked)
-            order by v.created_at, v.id limit 1`,
-          [u.id],
+            where v.id = $2 and qq.status = 'published' and v.is_current and v.lifecycle_status = 'PUBLISHED' and public.fn_qf_version_is_servable(v.id)
+              and not exists (select 1 from user_mistake_vault m where m.user_id = $1 and m.question_id = v.question_id)`,
+          [u.id, fx.versionId],
         );
-        assert(v, 'no servable question outside the QA vault');
+        assert(v, 'the QA fixture question is not servable or already in the QA vault');
         await asStudent();
         assert((await rpc(`select public.fn_memory_lock_add($1) r`, [v.qid])).code === 'ADDED', 'add');
         const [due] = await q(`select ml_state, ml_due_at <= now() due from user_mistake_vault where user_id = $1 and question_id = $2`, [u.id, v.qid]);
@@ -153,7 +158,10 @@ const assert = (c, m) => {
 
     await test('FL-4 proctor: recorded once on the student\'s attempt; log not readable (rolled back)', () =>
       rolledBack(async ({ asStudent, asOwner }) => {
-        const [m] = await q(`select id from mock_tests where status = 'published' and duration_minutes > 0 limit 1`);
+        // LIVE-REAL-ROW-WRITES: a PUBLISHED QA fixture mock (duration 30 > 0, one bank question) instead of "any published mock"
+        const fm = await qaFixtureMockWithQuestions(q, 'FLAGS-LIVE', admin.id, { count: 1, publish: true, duration: 30 });
+        const [m] = await q(`select id from mock_tests where id = $1 and status = 'published' and duration_minutes > 0`, [fm.mockId]);
+        assert(m, 'the QA fixture mock is not published with a duration');
         const [a] = await q(`insert into test_attempts (user_id, mock_test_id, status, started_at) values ($1, $2, 'in_progress', now()) returning id`, [u.id, m.id]);
         await asStudent();
         assert((await rpc(`select public.fn_record_proctor_event($1, 'tab_hidden', 1) r`, [a.id])).code === 'RECORDED', 'recorded');

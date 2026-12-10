@@ -21,6 +21,11 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const { Client } = require('pg');
 const { pgClient } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+// LIVE-REAL-ROW-WRITES (owner 2026-12-10): the owner deletes every question — B3-B's FREE arena needs ≥ 3 servable
+// published questions in the global pool (147 fn_find_or_create_battle_room: status 'published' + a current servable
+// version, no exam / topic filter), so the gate publishes 3 QA bank questions inside this rolled-back transaction, and
+// the PRO-room join uses the gate's own new room (never a real room)
+const { qaBankQuestions } = require(path.join(ROOT, 'scripts/live/_qa-mock.cjs'));
 
 const PRE = process.argv.includes('--pre');
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
@@ -169,21 +174,23 @@ function client() {
         okG, JSON.stringify(g));
 
       // ---------- B3-B battles
+      // LIVE-REAL-ROW-WRITES: 3 QA bank questions (published through the official path) fill the global pool's minimum
+      const admin = await one(`select id::text id from auth.users where email = 'qa-admin@courage-library.test'`);
+      if (admin) await qaBankQuestions(q, admin.id, 3, 'PAY1-B3 B3-B');
+      else if (!LOCAL) throw new Error('qa-admin missing (publishes the B3-B fixture questions)');
       const arena = await as(...STUDENT, `select public.fn_find_or_create_battle_room(null::uuid, false, 'PRO') r`);
       const free = await as(...STUDENT, `select public.fn_find_or_create_battle_room(null::uuid, true, 'FREE') r`);
       let joinPro = { code: 'SKIP' };
-      const room = await one(`select id::text id, room_code from public.quiz_battle_rooms limit 1`);
+      // the gate's OWN new room (WAITING), set PRO — the tier check comes before the participant checks in 147's join
+      const room = free.rows[0]?.r?.room_id ? await one(`select id::text id, room_code from public.quiz_battle_rooms where id = $1 and created_by_user_id = $2`, [free.rows[0].r.room_id, sid]) : null;
       if (room) {
         await q(`update public.quiz_battle_rooms set access_tier = 'PRO', status = 'WAITING' where id = $1`, [room.id]);
         joinPro = await as(...STUDENT, `select public.fn_join_battle_by_code($1) r`, [room.room_code]);
-      } else if (free.rows[0]?.r?.room_code) {
-        await q(`update public.quiz_battle_rooms set access_tier = 'PRO' where room_code = $1`, [free.rows[0].r.room_code]);
-        joinPro = await as(...STUDENT, `select public.fn_join_battle_by_code($1) r`, [free.rows[0].r.room_code]);
       }
       const refused = (r) => r.code === null && r.rows[0]?.r?.success === false && /not available/.test(r.rows[0].r.error || '');
-      // a FREE arena opens on the project DB; the local copy has no questions, so there it only must NOT be refused by
-      // the PRO rule ("not available")
-      const freeOk = free.code === null && (free.rows[0]?.r?.success !== false || (!!LOCAL && !/not available/.test(free.rows[0]?.r?.error || '')));
+      // a FREE arena opens on the project DB (the 3 fixture questions guarantee the pool); a local copy without the QA
+      // admin has no questions, so there it only must NOT be refused by the PRO rule ("not available")
+      const freeOk = free.code === null && (free.rows[0]?.r?.success === true || (!!LOCAL && !admin && !/not available/.test(free.rows[0]?.r?.error || '')));
       chk('B3-B battles: a PRO arena / a PRO room → refused ("not available"); a FREE private arena still opens',
         refused(arena) && (joinPro.code === 'SKIP' ? !!LOCAL : refused(joinPro)) && freeOk,
         JSON.stringify({ arena: arena.code || arena.rows[0]?.r, join: joinPro.code || joinPro.rows?.[0]?.r, free: free.code || free.rows[0]?.r?.success }));

@@ -21,6 +21,10 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const { Client } = require('pg');
 const { pgClient } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+// LIVE-REAL-ROW-WRITES (owner 2026-12-10): the owner deletes every question and mock — the base mock is a PUBLISHED QA
+// fixture mock of an ACTIVE fixture template on the QA exam (public inside this rolled-back transaction only), and the
+// Hindi count gets a Hindi QA bank question (scripts/live/_qa-mock.cjs)
+const { qaBankQuestions, qaFixtureMockWithQuestions } = require(path.join(ROOT, 'scripts/live/_qa-mock.cjs'));
 
 const PRE = process.argv.includes('--pre');
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
@@ -81,11 +85,28 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
       chk('P-C the five: SECURITY DEFINER, STABLE, search_path "", EXECUTE anon + authenticated, not PUBLIC', bad.length === 0 && cat.length === FNS.length, `bad: ${bad.join(', ')}; found ${cat.length}`);
 
       // fixtures: an exam with a published static mock (the copy below) + a draft and a dynamic copy of it
-      const base = await one(`select m.id::text id, t.exam_id::text exam from public.mock_tests m join public.mock_templates t on t.id = m.template_id
-             where t.is_active and m.status = 'published' and not m.is_dynamic and m.slug not like 'qa-fixture-run-%' order by m.created_at limit 1`);
+      // LIVE-REAL-ROW-WRITES: the base is a QA fixture mock (1 bank question, published, template ACTIVE so the public
+      // reads list it) + one Hindi bank question; re-read with the old filters, scoped to the fixture mock
+      const admin = await one(`select id::text id from auth.users where email = 'qa-admin@courage-library.test'`);
+      let base = null;
+      let fixtureErr = admin ? null : 'qa-admin missing';
+      if (admin) {
+        await c.query('SAVEPOINT qafx');
+        try {
+          const fx = await qaFixtureMockWithQuestions(q, 'PAY1-PUBLIC-READS', admin.id, { count: 1, publish: true, templateActive: true, slugSuffix: 'base' });
+          await qaBankQuestions(q, admin.id, 1, 'PAY1-PUBLIC-READS hindi', { language: 'hi' });
+          await c.query('RELEASE SAVEPOINT qafx');
+          base = await one(`select m.id::text id, t.exam_id::text exam from public.mock_tests m join public.mock_templates t on t.id = m.template_id
+                 where m.id = $1 and t.is_active and m.status = 'published' and not m.is_dynamic and m.slug not like 'qa-fixture-run-%'`, [fx.mockId]);
+          if (!base) fixtureErr = 'the QA fixture mock is not a published static mock of an active template';
+        } catch (e) {
+          await c.query('ROLLBACK TO SAVEPOINT qafx');
+          fixtureErr = `QA fixtures: ${String(e.code || e.message || e).slice(0, 160)}`;
+        }
+      }
       if (!base) {
-        if (LOCAL) console.log('SKIP P-A / P-E / P-D — the local copy has no mock rows (non-personal tables only); they run in the project --pre proof');
-        else chk('P-A / P-E / P-D need a published static mock of an active template', false, 'none in this database');
+        if (LOCAL) console.log(`SKIP P-A / P-E / P-D — no QA fixture mock in this local copy (${fixtureErr}); they run in the project --pre proof`);
+        else chk('P-A / P-E / P-D need a published static mock of an active template (QA fixture)', false, fixtureErr);
       } else {
         // MOCK-SAFETY-1 (160): a mock is never INSERTED as published, and a static mock is published only when fully
         // built → every copy is inserted as a DRAFT; a copy that must be published gets the base's sections + questions
@@ -138,14 +159,18 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
               where qv.language = 'hi' and qv.lifecycle_status = 'PUBLISHED' and qv.is_current and qq.status = 'published'`);
         const examIds = calls.exam.rows.map((r) => r.id).sort();
         const cnt = calls.counts.rows.map((r) => ({ e: r.exam_id, n: r.published_mocks })).sort((a, b) => (a.e < b.e ? -1 : 1));
-        chk('P-E each result equals the read with the stated filters (exam list, counts, Hindi count)',
-          same(examIds, direct.map((r) => r.id).sort()) && same(cnt, dCounts) && calls.hindi.rows[0].fn_public_hindi_question_count === dHindi.n,
-          JSON.stringify({ exam: [examIds.length, direct.length], counts: [cnt.length, dCounts.length], hindi: [calls.hindi.rows[0]?.fn_public_hindi_question_count, dHindi.n] }));
+        // LIVE-REAL-ROW-WRITES: never vacuous — the fixture exam lists ≥ 2 mocks (base + published copy), the counts hold
+        // the fixture exam, and the Hindi count holds ≥ 1 (the Hindi bank question)
+        const fixtureCount = (dCounts.find((r) => r.e === base.exam) || {}).n || 0;
+        chk('P-E each result equals the read with the stated filters (exam list, counts, Hindi count; none empty)',
+          same(examIds, direct.map((r) => r.id).sort()) && same(cnt, dCounts) && calls.hindi.rows[0].fn_public_hindi_question_count === dHindi.n
+            && direct.length >= 2 && fixtureCount >= 2 && dHindi.n >= 1,
+          JSON.stringify({ exam: [examIds.length, direct.length], counts: [cnt.length, dCounts.length, fixtureCount], hindi: [calls.hindi.rows[0]?.fn_public_hindi_question_count, dHindi.n] }));
 
         // ---------- P-D draft / dynamic never listed; the published copy is
         const shapeOf = async (id) => (await asAnon(`select * from public.fn_public_mock_shape($1)`, [id])).rows.length;
         chk('P-D a draft or dynamic mock never appears (list + shape); the published static copy and the dated CA mock do',
-          !examIds.includes(draft) && !examIds.includes(dyn) && (await shapeOf(draft)) === 0 && (await shapeOf(dyn)) === 0 && calls.shape.rows.length === 1 && calls.caId.rows[0].fn_public_ca_daily_mock_id === ca,
+          !examIds.includes(draft) && !examIds.includes(dyn) && examIds.includes(pub) && (await shapeOf(draft)) === 0 && (await shapeOf(dyn)) === 0 && calls.shape.rows.length === 1 && calls.caId.rows[0].fn_public_ca_daily_mock_id === ca,
           JSON.stringify({ draftListed: examIds.includes(draft), dynListed: examIds.includes(dyn), pubShape: calls.shape.rows.length, ca: calls.caId.rows[0]?.fn_public_ca_daily_mock_id === ca }));
       }
 

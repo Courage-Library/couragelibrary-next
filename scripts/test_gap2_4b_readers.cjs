@@ -220,18 +220,19 @@ const RETIRED_TABLES = ['exam_syllabi', 'exam_topics', 'exam_unit_mappings', 'ta
       exams: Object.fromEntries((await q(`SELECT slug, id, is_active FROM public.exams WHERE slug IN ('ssc-cgl','qa-syllabus-test')`)).map((r) => [r.slug, r])),
       // GAP2-4c: the legacy SSC GD topics now live in schema retired (owner connection only)
       gdTopics: (await q(`SELECT DISTINCT t.name FROM retired.exam_topics et JOIN public.canonical_taxonomy_nodes t ON t.id = et.topic_id`)).map((r) => r.name),
-      topics: await q(`SELECT t.id::text id, t.name FROM public.canonical_taxonomy_nodes t
-                         WHERE t.node_type = 'TOPIC' AND t.is_active
-                         ORDER BY (SELECT count(*) FROM public.questions x WHERE x.canonical_topic_id = t.id AND x.status = 'published') DESC, t.name LIMIT 2`),
+      // LIVE-REAL-ROW-WRITES (owner 2026-12-10): no real topic any more (was: the top-2 topics by published questions —
+      // the owner deletes every question). R-05 builds two QA_FIXTURE topics under the QA lesson topic's subject instead.
+      qaLesson: await one(`SELECT u.topic_id::text topic_id FROM public.learning_documents d JOIN public.learning_units u ON u.id = d.learning_unit_id
+                            WHERE d.canonical_slug = 'qa-number-system-concept-lesson'`),
     }));
     assert(fx.ids['qa-staff@courage-library.test'] && fx.ids['qa-admin@courage-library.test'], 'QA staff / admin identities missing');
     assert(fx.exams['ssc-cgl'] && fx.exams['qa-syllabus-test'], 'ssc-cgl or the QA test exam (migration 081) missing');
     assert(fx.exams['qa-syllabus-test'].is_active === false, 'the QA test exam must stay inactive');
-    assert(fx.topics.length === 2, 'need two active TOPICs');
+    assert(fx.qaLesson, 'the QA lesson topic (qa-number-system-concept-lesson) is missing');
     // GATE-HYGIENE-1: R-04 / R-07 legacy-topic leak checks iterate gdTopics — an empty set would pass vacuously
     assert(fx.gdTopics.length >= 1, 'no legacy SSC GD topic names resolved from retired.exam_topics');
-    fx.topic = fx.topics[0];
-    fx.topic2 = fx.topics[1];
+    fx.topic = null; // R-05's QA fixture topics (R-06 reads the coverage snapshot R-05 took inside its transaction)
+    fx.topic2 = null;
     CLAIMS = {
       staff: { sub: fx.ids['qa-staff@courage-library.test'], role: 'authenticated', email: 'qa-staff@courage-library.test', app_metadata: { role: 'staff' } },
       admin: { sub: fx.ids['qa-admin@courage-library.test'], role: 'authenticated', email: 'qa-admin@courage-library.test', app_metadata: { role: 'admin' } },
@@ -266,16 +267,22 @@ const RETIRED_TABLES = ['exam_syllabi', 'exam_topics', 'exam_unit_mappings', 'ta
     await test('R-05 published TEST version (QA exam, rolled back) → AVAILABLE tree: tier, expected range only when known, live counts', async () =>
       tx('READ WRITE', async () => {
         const exam = fx.exams['qa-syllabus-test'].id;
+        // LIVE-REAL-ROW-WRITES: the two mapped topics are the transaction's own QA_FIXTURE topics (rolled back)
+        const fixtureTopic = async (k, name) => ({ id: String(await qaTopic(q, fx.qaLesson.topic_id, `gap2-4b-fixture-topic-${k}`, name)), name });
+        fx.topic = await fixtureTopic(1, 'GAP2-4b fixture topic one');
+        fx.topic2 = await fixtureTopic(2, 'GAP2-4b fixture topic two');
         const d = await rpc('staff', 'fn_syllabus_create_draft', [exam, null, null, null]);
         const sec = (await rpc('staff', 'fn_syllabus_upsert_node', [d.version_id, { kind: 'SECTION', title: 'GAP2-4b Section', weightage_tier: 'HIGH_YIELD' }])).node_id;
         const u1 = (await rpc('staff', 'fn_syllabus_upsert_node', [d.version_id, { kind: 'UNIT', title: 'GAP2-4b Unit known', parent_id: sec, weightage_tier: 'CORE', expected_questions_min: 3, expected_questions_max: 5 }])).node_id;
         const u2 = (await rpc('staff', 'fn_syllabus_upsert_node', [d.version_id, { kind: 'UNIT', title: 'GAP2-4b Unit unknown', parent_id: sec }])).node_id;
         await rpc('staff', 'fn_syllabus_set_unit_mappings', [u1, [fx.topic.id], null]);
         // EXAM-QUESTION-LINK-1 (159): the unknown unit also maps a QA fixture topic (rolled back) with one question
-        // PUBLISHED on the QA exam (official path) → a compared count > 0; fx.topic keeps its real questions, which belong
-        // to other exams (negative control below)
+        // PUBLISHED on the QA exam (official path) → a compared count > 0. LIVE-REAL-ROW-WRITES: the other-exam question of
+        // the negative control is the gate's own too (was: fx.topic's real questions) — one QA fixture question PUBLISHED on
+        // SSC CGL on the fixture topic fx.topic (a QA_FIXTURE topic may hold any exam's question, 158): own ≠ all by construction
         const QT = await qaTopic(q, fx.topic.id, 'gap2-4b-qa-topic', 'GAP2-4b QA topic');
         await publishQaQuestion(q, QT, CLAIMS.admin.sub, 'GAP2-4b');
+        await publishQaQuestion(q, fx.topic.id, CLAIMS.admin.sub, 'GAP2-4b other-exam', { examId: fx.exams['ssc-cgl'].id });
         await rpc('staff', 'fn_syllabus_set_unit_mappings', [u2, [fx.topic2.id, QT], null]);
         const pubRes = await rpc('admin', 'fn_syllabus_publish', [d.version_id]);
         assert(pubRes && pubRes.success === true, `publish refused: ${JSON.stringify(pubRes).slice(0, 600)}`);
@@ -291,6 +298,8 @@ const RETIRED_TABLES = ['exam_syllabi', 'exam_topics', 'exam_unit_mappings', 'ta
         if (indep.qt !== 1 || rmQ(QT) !== 1) bad.push(`compared count must be > 0: QA topic rm q${rmQ(QT)} vs ${indep.qt}`);
         if (rmQ(fx.topic.id) !== indep.qn) bad.push(`${fx.topic.name}: rm q${rmQ(fx.topic.id)} vs own ${indep.qn}`);
         if (indep.all <= indep.qn) bad.push(`negative control void: ${fx.topic.name} has no published question of another exam`);
+        // the fixture exactly: fx.topic holds 0 QA-exam questions and the 1 SSC CGL fixture question
+        if (indep.qn !== 0 || indep.all !== 1) bad.push(`fixture question counts on ${fx.topic.name}: own ${indep.qn} (want 0), all ${indep.all} (want 1)`);
         if (!html.includes('1 practice question')) bad.push('QA topic count "1 practice question" not rendered');
         for (const s of ['GAP2-4b Section', 'GAP2-4b Unit known', 'GAP2-4b Unit unknown', fx.topic.name, 'High yield', 'Core', '3–5 questions expected']) if (!html.includes(s)) bad.push(`missing "${s}"`);
         const expectQ = indep.qn > 0 ? `${indep.qn.toLocaleString('en-IN')} practice question` : 'Questions coming soon';

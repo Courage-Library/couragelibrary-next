@@ -18,18 +18,26 @@
  *   K-2/3/4/8  publish attempts via the publish RPC AND direct SQL (QF flag, commit-time check): 3 options, 5 options,
  *        no key, two keys, key not in options → all blocked; valid → allowed
  *   K-5  fn_transition_question_version → APPROVED with a full checklist is refused for a keyless version
- *   K-6  existing data: 111 published versions servable; superseding / archiving not blocked
+ *   K-6  every published version of a live question is servable (QA fixture versions in scope); archiving a QA
+ *        fixture question is not blocked (superseding: K-1)
  *   K-7  live grants: the 4 new functions owner-only; the 7 replaced functions keep their ACLs; P-9 shape
- *   K-9  the pre-087 question_versions / question_options / question_answers (the 113 versions created up to
- *        2026-10-12T11:24:49Z) byte-identical to the baseline; later, separately gated content is out of scope
- *   K-9b every PUBLISHED version is answer-immutable (a tested trigger: key / option / answer / stem changes refused,
- *        even with the lifecycle flag; trigger functions hash-pinned) and has a valid key
- *   K-10 the 8 fixtures archived with 8 audit rows; not served by practice (service_role with student claims — the
- *        practice RPC is not client-callable since SECDEF-S2-2 / 090), battles' pool, drills (predicate) or mock assembly (guard)
+ *   K-9  published / pre-existing (SUPERSEDED) versions are immutable, proven on QA fixture versions: 7 edit attempts
+ *        per version refused (QF_IMMUTABLE_VERSION, even with the lifecycle flag) and the versions / options / answers
+ *        hash identical before and after; a DRAFT control edit is allowed (owner E3 replaces the real-row baseline)
+ *   K-9b the published-immutable trigger functions hash-pinned and enabled; every PUBLISHED version has a valid key
+ *        (QA fixture versions in scope)
+ *   K-10 an ARCHIVED question (a QA fixture, archived through the admin action's path with its audit row) is never
+ *        served: practice (service_role with student claims — the practice RPC is not client-callable since
+ *        SECDEF-S2-2 / 090), battles' pool, drills (predicate) and mock assembly (guard, on a QA fixture mock: an
+ *        archived and a keyless version refused, a published one allowed as the control)
  *   K-14 decision #54 invoker safety: as qa-student (role authenticated + JWT claims): the helpers are not callable
- *        directly (42501) and, since 090, neither is the practice RPC (42501); practice (manual + 5 modes, run as
- *        service_role with qa-student's claims; 2 with a pre-existing 42703), drill generate, battle room and the assembled
- *        mocks serve only valid-key published questions and do not error (each probe rolled back)
+ *        directly (42501) and, since 090, neither is the practice RPC (42501); practice (manual + bookmarked + 4 modes,
+ *        run as service_role with qa-student's claims; 2 with a pre-existing 42703), drill generate, battle room and the
+ *        assembled mocks serve only valid-key published questions and do not error — all on QA fixture questions / a
+ *        QA fixture mock built in ONE rolled-back transaction (each probe in its own savepoint)
+ * LIVE-REAL-ROW-WRITES (owner 2026-12-10, CONTENT-PURGE-1): no live check reads or writes a real question, version,
+ * option, answer, mock, attempt or vault row any more — every one builds its own QA fixture rows (scripts/live/_qa-mock.cjs:
+ * the permanent QA_FIXTURE topic of migration 166 on the QA exam; gate key QBKEY1) inside its rolled-back transaction.
  *
  * Run: node scripts/test_qb_key1.cjs [--offline]
  */
@@ -55,19 +63,20 @@ const M87 = 'supabase/migrations/20261017000087_qb_key1_question_validity_guard.
 const M88 = 'supabase/migrations/20261017000088_qb_key1_retire_ca4_fixtures.sql';
 const RB87 = 'docs/database/rollback/087_rollback.sql';
 const RB88 = 'docs/database/rollback/088_rollback.sql';
+// the 8 CA-4 fixture ids retired by 088: K-7s (static, offline) still proves 088 lists exactly these. Live, they are only
+// TOLERATED by K-9b (an invalid key on one of them, archived, is the known pre-087 state until CONTENT-PURGE-1 deletes them);
+// no live check needs them to exist any more (K-10 / K-14 build their own archived QA fixture).
 const FIXTURES = ['c6cbfdbf-def4-45a5-9ef6-4d0a24ab61cc', '234486ee-4485-49fe-8e7d-e2cab11b250b', '597c1c98-9a54-4662-95d1-430b18b8dc61', '1fdd3747-a113-4f63-8cef-49aa63ce1c32',
   'd00219c2-13be-47c7-8584-bf00bc187fd4', '3735364e-5993-4378-9d89-3b3347fe3bfe', '78bd0707-d8eb-4ef7-8c80-ef707df6e1cd', '94b30583-2969-493a-80bd-85e179fe1ab4'];
+// the 087 precondition's keyless version (static K-7s); live only as an argument of a call that must be refused (42501)
 const BAD_VERSION = 'bc0b7703-22a0-4234-933e-9db0029e59b8';
-// pre-087 baseline (QB-KEY-1 Stage 2 report §5): content tables must stay byte-identical
-// GATE-SCOPE-SWEEP (2026-10-29): question_versions is hashed over its IMMUTABLE columns (id, question_id, version_number,
-// question_text, options_type, language, difficulty, content_checksum, question_image_url, created_at, published_at) —
-// the owner revising a pre-087 question legitimately flips that version's lifecycle_status / is_current (SUPERSEDED).
-// Re-baselined read-only the same day: the full-row hash was still the recorded 'b2bb76546c3b' (data proven unchanged),
-// and the immutable-column hash of that same set is '56049b3694c7'. Options / answers stay full-row (immutable children).
-const BASELINE = { question_versions: '56049b3694c7', question_options: 'ac7af53d81e7', question_answers: '06afec0c4af2' };
-// the baseline set: every version created up to the last pre-087 row (2026-10-12); 113 versions
-const BASELINE_BEFORE = '2026-10-12T11:24:49Z'; // strictly before (the last baseline row is 11:24:48.123xxx; the next version is from 2026-10-27)
-const BASELINE_VERSIONS = 113;
+// RETIRED (owner E3, 2026-12-10): real-row baseline — K-9 compared the 113 pre-087 question_versions (created before
+// 2026-10-12T11:24:49Z; immutable-column hash 56049b3694c7) and their question_options (ac7af53d81e7) / question_answers
+// (06afec0c4af2) with a recorded hash. CONTENT-PURGE-1 deletes every question, so that baseline can only fail (0 of 113)
+// or prove nothing. The RULE it protected — a published / pre-existing version can never change — is proven instead on
+// QA fixture versions (K-9: every edit refused, the rows hash identical before and after). Same rule, no real rows.
+// QA fixture questions (LIVE-REAL-ROW-WRITES): the stem tag of every question this gate imports (unique per gate)
+const TAG = 'QBKEY1-LRW';
 // K-9b: the published-immutable trigger functions (063, never redefined) — md5(pg_get_functiondef) prefixes
 const IMMUTABLE_FN_HASH = { child: 'bf756826dfd4', version: '68ce8e657c53' };
 
@@ -292,6 +301,11 @@ function supaMock(results) {
   c.on('error', () => {});
   await c.connect();
   const q = async (s, p) => (await c.query(s, p)).rows;
+  // LIVE-REAL-ROW-WRITES: QA fixture questions / mocks (scripts/live/_qa-mock.cjs). The helper caches a gate's cycle /
+  // pattern / template per q FUNCTION, so every rolled-back transaction that builds a mock gets a FRESH q (txq()):
+  // a cached row from an earlier, rolled-back transaction would no longer exist.
+  const { qaBankTopic, qaBankQuestions, qaFixtureMockWithQuestions } = require('./live/_qa-mock.cjs');
+  const txq = () => async (s, p) => (await c.query(s, p)).rows;
   const ro = async (fn) => { await safeBegin(c, { readOnly: true }); try { return await fn(); } finally { await c.query('ROLLBACK'); } };
   const QID = '11111111-1111-4111-8111-00000000b087';
   const V1 = '22222222-2222-4222-8222-00000000b087';
@@ -301,7 +315,8 @@ function supaMock(results) {
   let qaExam = null; // EXAM-QUESTION-LINK-1 (158): the fixture question's ONE exam (the QA exam) once questions.exam_id exists
   try {
     ({ topic, admin, qaExam } = await ro(async () => ({
-      topic: (await q(`SELECT canonical_topic_id FROM public.questions WHERE status = 'published' AND id <> ALL($1) LIMIT 1`, [FIXTURES]))[0].canonical_topic_id,
+      // LIVE-REAL-ROW-WRITES: the permanent QA fixture topic (166), never the topic of a real question
+      topic: await qaBankTopic(q),
       admin: (await q(`SELECT id FROM auth.users WHERE email = 'qa-admin@courage-library.test'`))[0].id,
       qaExam: (await q(`SELECT exists (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'questions' AND column_name = 'exam_id') has`))[0].has
         ? (await q(`SELECT id FROM public.exams WHERE slug = 'qa-syllabus-test'`))[0].id : null,
@@ -309,7 +324,7 @@ function supaMock(results) {
     /** the fixture question row (with the QA exam after 158) */
     const insertQuestion = () => (qaExam
       ? { sql: `INSERT INTO public.questions (id, canonical_topic_id, status, exam_id) VALUES ($1, $2, 'draft', $3)`, params: [QID, topic, qaExam] }
-      : insertQuestion());
+      : { sql: `INSERT INTO public.questions (id, canonical_topic_id, status) VALUES ($1, $2, 'draft')`, params: [QID, topic] });
     /** runs fn inside one transaction that is always rolled back; savepoint per probe */
     const rolledBack = async (fn) => {
       await safeBegin(c);
@@ -329,6 +344,23 @@ function supaMock(results) {
     const approve = (vid) => [`SELECT set_config('app.qf_lifecycle_write', 'on', true)`, { sql: `UPDATE public.question_versions SET lifecycle_status = 'APPROVED' WHERE id = $1`, params: [vid] }, `SELECT set_config('app.qf_lifecycle_write', 'off', true)`];
     const publishRpc = (vid) => [{ sql: `SELECT public.fn_publish_question_version($1, $2)`, params: [vid, admin] }];
     const publishSql = (vid) => [`SELECT set_config('app.qf_lifecycle_write', 'on', true)`, { sql: `UPDATE public.question_versions SET lifecycle_status = 'PUBLISHED', is_current = true, published_at = now() WHERE id = $1`, params: [vid] }];
+    /** archives a QA fixture question the way the admin action does (toggleQuestionStatusAction, offline K-13): the
+     *  service-role client updates questions.status and writes the QUESTION_ARCHIVE audit row. Inside the caller's
+     *  rolled-back transaction. Returns the audit rows for that question (exactly the one just written). */
+    const archiveViaAdminAction = async (questionId) => {
+      await c.query('SAVEPOINT arch');
+      await c.query('SET LOCAL ROLE service_role');
+      const u = await c.query(`UPDATE public.questions SET status = 'archived' WHERE id = $1 AND status = 'published'`, [questionId]);
+      await c.query(`INSERT INTO public.admin_audit_logs (actor_id, actor_email, action_type, target_entity, target_id, old_value, new_value, reason)
+          VALUES ($1, 'qa-admin@courage-library.test', 'QUESTION_ARCHIVE', 'question', $2, '{"status":"published"}'::jsonb, '{"status":"archived"}'::jsonb, NULL)`, [admin, questionId]);
+      await c.query('RESET ROLE');
+      await c.query('RELEASE SAVEPOINT arch');
+      assert(u.rowCount === 1, `archive: ${u.rowCount} question row(s) updated (want 1)`);
+      return q(`SELECT actor_id::text actor, old_value->>'status' was, new_value->>'status' now FROM public.admin_audit_logs
+          WHERE action_type = 'QUESTION_ARCHIVE' AND target_entity = 'question' AND target_id = $1`, [questionId]);
+    };
+    /** one mock_questions row into a QA fixture mock's section */
+    const mockInsert = (mock, vid, order) => ({ sql: `INSERT INTO public.mock_questions (mock_test_id, mock_section_id, question_version_id, question_order, marks, negative_mark) VALUES ($1, $2, $3, $4, 1, 0)`, params: [mock.mockId, mock.sections[0].id, vid, order] });
 
     await test('K-1 valid 4-option version publishes through fn_publish_question_version; v2 supersedes v1', async () => rolledBack(async () => {
       let e = await attempt([...draft(V1, 1, ['A', 'B', 'C', 'D'], ['B']), ...approve(V1), ...publishRpc(V1)]);
@@ -383,14 +415,22 @@ function supaMock(results) {
 
     // GATE-SCOPE-SWEEP (2026-10-29): no pinned totals — the owner publishes questions. The invariant: every PUBLISHED version
     // of a question that is not archived is servable (the 1 non-servable at 087 time = the archived CA-4 fixture)
-    await test('K-6 existing data: every published version of a live question is servable; archiving / superseding not blocked', async () => rolledBack(async () => {
+    // LIVE-REAL-ROW-WRITES: 2 QA fixture questions published through the official path are in scope (never vacuous), and
+    // the archive probe archives a QA fixture question — never a real one (was: s.n > 0 over real rows + "any published
+    // real question" archived)
+    await test('K-6 every published version of a live question is servable (fixtures in scope); archiving a fixture not blocked', async () => rolledBack(async () => {
+      const fx = await qaBankQuestions(q, admin, 2, `${TAG} K-6`);
       const s = (await q(`SELECT count(*) FILTER (WHERE public.fn_qf_version_is_servable(v.id))::int ok, count(*)::int n,
-          count(*) FILTER (WHERE NOT public.fn_qf_version_is_servable(v.id) AND q.status <> 'archived')::int bad
-        FROM public.question_versions v JOIN public.questions q ON q.id = v.question_id WHERE v.lifecycle_status = 'PUBLISHED'`))[0];
-      assert(s.n > 0 && s.bad === 0, `servable ${s.ok}/${s.n}; ${s.bad} non-servable on a live question`);
-      const e = await attempt([{ sql: `UPDATE public.questions SET status = 'archived' WHERE id = (SELECT q.id FROM public.questions q WHERE q.status = 'published' AND q.id <> ALL($1) LIMIT 1)`, params: [FIXTURES] }]);
-      assert(!e, `archiving a valid question: ${e && e.message}`);
-      return `${s.ok}/${s.n} servable; every non-servable one is an archived question`;
+          count(*) FILTER (WHERE NOT public.fn_qf_version_is_servable(v.id) AND q.status <> 'archived')::int bad,
+          count(*) FILTER (WHERE v.id = ANY($1::uuid[]) AND public.fn_qf_version_is_servable(v.id) AND q.status = 'published')::int fx
+        FROM public.question_versions v JOIN public.questions q ON q.id = v.question_id WHERE v.lifecycle_status = 'PUBLISHED'`, [fx.map((x) => x.versionId)]))[0];
+      assert(s.fx === fx.length, `${s.fx} of ${fx.length} QA fixture versions in scope as published + servable`);
+      assert(s.bad === 0, `servable ${s.ok}/${s.n}; ${s.bad} non-servable on a live question`);
+      const e = await attempt([{ sql: `UPDATE public.questions SET status = 'archived' WHERE id = $1 AND status = 'published'`, params: [fx[0].questionId] }]);
+      assert(!e, `archiving a valid QA fixture question: ${e && e.message}`);
+      const st = (await q(`SELECT status FROM public.questions WHERE id = $1`, [fx[0].questionId]))[0].status;
+      assert(st === 'archived', `fixture question status after archive: ${st}`);
+      return `${s.ok}/${s.n} servable (${s.fx} fixtures); every non-servable one is an archived question; fixture archived`;
     }));
 
     await test('K-7 live grants: new functions owner-only; replaced functions keep their ACLs (P-9 shape)', async () => ro(async () => {
@@ -419,214 +459,273 @@ function supaMock(results) {
       return '4 owner-only; 7 ACLs unchanged; deferred';
     }));
 
-    // CONTENT-IMPORT-1 (2026-10-27): the baseline is the SET of versions that existed at 087 (the 113 created before
-    // BASELINE_BEFORE), not "the whole table forever". Those rows (+ their options / answers) must stay byte-identical; a
-    // new, separately-gated version is out of K-9's scope. Proven: the pre-import set hashes to the recorded baseline.
-    await test('K-9 the pre-087 question_versions (immutable columns) / options / answers (113 versions) are identical to the baseline', async () => ro(async () => {
-      const SET = `SELECT id FROM public.question_versions WHERE created_at < '${BASELINE_BEFORE}'`;
-      const n = (await q(`SELECT count(*)::int n FROM public.question_versions WHERE created_at < '${BASELINE_BEFORE}'`))[0].n;
-      const h = (await q(`SELECT left(md5(coalesce(string_agg(r::text, '|' ORDER BY r::text), '')), 12) v FROM (SELECT row(x.id, x.question_id, x.version_number,
-          x.question_text, x.options_type, x.language, x.difficulty, x.content_checksum, x.question_image_url, x.created_at, x.published_at) r
-          FROM public.question_versions x WHERE x.id IN (${SET})) t`))[0].v;
-      const o = (await q(`SELECT left(md5(coalesce(string_agg(x::text, '|' ORDER BY x::text), '')), 12) v FROM public.question_options x WHERE x.question_version_id IN (${SET})`))[0].v;
-      const a = (await q(`SELECT left(md5(coalesce(string_agg(x::text, '|' ORDER BY x::text), '')), 12) v FROM public.question_answers x WHERE x.question_version_id IN (${SET})`))[0].v;
-      assert(n === BASELINE_VERSIONS, `${n} baseline versions (want ${BASELINE_VERSIONS})`);
-      assert(h === BASELINE.question_versions && o === BASELINE.question_options && a === BASELINE.question_answers, `versions ${h} options ${o} answers ${a} vs ${JSON.stringify(BASELINE)}`);
-      return `identical (${n} versions)`;
+    // RETIRED (owner E3, 2026-12-10): real-row baseline — the old K-9 hashed the 113 pre-087 versions (+ options /
+    // answers) against a recorded baseline and K-9b probed edits on the oldest / newest REAL published version.
+    // CONTENT-PURGE-1 deletes them all. The SAME RULE — a published or pre-existing (superseded) version can never change:
+    // every edit attempt is refused and nothing changes — is proven here on QA fixture versions built through the
+    // official path (import → IN_REVIEW → APPROVED → publish; a revision published over one of them makes its v1
+    // SUPERSEDED). A DRAFT control edit is ALLOWED, so "refused" is a real signal. All in one rolled-back transaction.
+    const ITEM = (stem) => ({ client_ref: 'k9rev', stem, difficulty: 'medium', language: 'en',
+      options: [{ key: 'A', text: 'alpha' }, { key: 'B', text: 'beta' }, { key: 'C', text: 'gamma' }, { key: 'D', text: 'delta' }],
+      correct_key: 'C', explanation_md: 'Option C is correct by the fixture rule; option A is the trap.', source_type: 'ORIGINAL',
+      authoring_metadata: { clientRef: 'k9rev', sourceType: 'ORIGINAL', distractorRationale: { A: 'trap' } } });
+    const REVIEW = JSON.stringify({ correct_key_verified: true, explanation_correct: true, no_ambiguity: true, topic_correct: true, difficulty_sensible: true, provenance_verified: true });
+    /** md5 of the versions (every column that must never change for a published / superseded version) + their options /
+     *  answers (full rows), and the row counts */
+    const snapshot = async (ids) => (await q(`SELECT
+        (SELECT md5(coalesce(string_agg(r::text, '|' ORDER BY r::text), '')) FROM (SELECT row(x.id, x.question_id, x.version_number, x.question_text,
+            x.options_type, x.language, x.difficulty, x.content_checksum, x.question_image_url, x.created_at, x.published_at, x.lifecycle_status, x.is_current) r
+          FROM public.question_versions x WHERE x.id = ANY($1::uuid[])) t) v,
+        (SELECT md5(coalesce(string_agg(x::text, '|' ORDER BY x::text), '')) FROM public.question_options x WHERE x.question_version_id = ANY($1::uuid[])) o,
+        (SELECT md5(coalesce(string_agg(x::text, '|' ORDER BY x::text), '')) FROM public.question_answers x WHERE x.question_version_id = ANY($1::uuid[])) a,
+        (SELECT count(*)::int FROM public.question_versions WHERE id = ANY($1::uuid[])) nv,
+        (SELECT count(*)::int FROM public.question_options WHERE question_version_id = ANY($1::uuid[])) no,
+        (SELECT count(*)::int FROM public.question_answers WHERE question_version_id = ANY($1::uuid[])) na`, [ids]))[0];
+    /** the 7 edits K-9 tries on one version (its own option keys; never a hard-coded key that could touch 0 rows) */
+    const editTries = async (vid) => {
+      const k = (await q(`SELECT correct_option_key k FROM public.question_answers WHERE question_version_id = $1`, [vid]))[0];
+      const keys = (await q(`SELECT option_key k FROM public.question_options WHERE question_version_id = $1 ORDER BY option_key`, [vid])).map((r) => r.k);
+      assert(k && keys.length >= 2 && keys.includes(k.k), `probe version has ${keys.length} option(s) / key ${k && k.k} not among them`);
+      const other = keys.find((x) => x !== k.k);
+      return {
+        'change the key': [{ sql: `UPDATE public.question_answers SET correct_option_key = $2 WHERE question_version_id = $1`, params: [vid, other] }],
+        'change the key with the lifecycle flag on': [`SELECT set_config('app.qf_lifecycle_write', 'on', true)`, { sql: `UPDATE public.question_answers SET correct_option_key = $2 WHERE question_version_id = $1`, params: [vid, other] }],
+        'edit the explanation': [{ sql: `UPDATE public.question_answers SET explanation_md = explanation_md || ' x' WHERE question_version_id = $1`, params: [vid] }],
+        'delete the answer': [{ sql: `DELETE FROM public.question_answers WHERE question_version_id = $1`, params: [vid] }],
+        'edit an option': [{ sql: `UPDATE public.question_options SET option_text = option_text || ' x' WHERE question_version_id = $1 AND option_key = $2`, params: [vid, keys[0]] }],
+        'delete an option': [{ sql: `DELETE FROM public.question_options WHERE question_version_id = $1 AND option_key = $2`, params: [vid, keys[keys.length - 1]] }],
+        'edit the stem': [{ sql: `UPDATE public.question_versions SET question_text = question_text || ' x' WHERE id = $1`, params: [vid] }],
+      };
+    };
+    await test('K-9 published / superseded versions are immutable (QA fixtures): 7 edits × 3 versions refused, rows hash identical; DRAFT control allowed', async () => rolledBack(async () => {
+      const fx = await qaBankQuestions(q, admin, 2, `${TAG} K-9`);
+      // a published revision over fixture 1: its v1 becomes SUPERSEDED (the "pre-existing version" case)
+      const rev = (await q(`SELECT public.fn_create_question_revision($1, $2, $3::jsonb) r`, [fx[0].questionId, admin, JSON.stringify(ITEM(`${TAG} K-9 revision stem for the live gate`))]))[0].r;
+      await q(`SELECT public.fn_transition_question_version($1, 'IN_REVIEW', $2, NULL, NULL)`, [rev.version_id, admin]);
+      await q(`SELECT public.fn_transition_question_version($1, 'APPROVED', $2, NULL, $3::jsonb)`, [rev.version_id, admin, REVIEW]);
+      await q(`SELECT public.fn_publish_question_version($1, $2)`, [rev.version_id, admin]);
+      const probe = [fx[0].versionId, rev.version_id, fx[1].versionId];
+      const states = (await q(`SELECT id::text id, lifecycle_status s FROM public.question_versions WHERE id = ANY($1::uuid[])`, [probe])).reduce((m, r) => ({ ...m, [r.id]: r.s }), {});
+      assert(states[fx[0].versionId] === 'SUPERSEDED' && states[rev.version_id] === 'PUBLISHED' && states[fx[1].versionId] === 'PUBLISHED', `fixture states ${JSON.stringify(Object.values(states))} (want SUPERSEDED, PUBLISHED, PUBLISHED)`);
+      // control: the same kind of edit on a DRAFT version is ALLOWED (so "refused" below is a real signal)
+      assert((await attempt([...draft(V1, 1, ['A', 'B', 'C', 'D'], ['B']), { sql: `UPDATE public.question_answers SET explanation_md = explanation_md || ' x' WHERE question_version_id = $1`, params: [V1] }])) === null,
+        'control: a DRAFT edit was refused (the probe cannot tell refused from allowed)');
+      const before = await snapshot(probe);
+      assert(before.nv === 3 && before.no === 12 && before.na === 3, `fixture rows ${JSON.stringify({ nv: before.nv, no: before.no, na: before.na })} (want 3 / 12 / 3)`);
+      const refused = (e) => e && /QF_IMMUTABLE_VERSION/.test(e.message);
+      let n = 0;
+      for (const vid of probe) {
+        for (const [name, steps] of Object.entries(await editTries(vid))) {
+          const e = await attempt(steps);
+          assert(refused(e), `${name} on a ${states[vid]} version was ${e ? `refused with another error (${String(e.message).slice(0, 60)})` : 'ALLOWED'}`);
+          n++;
+        }
+      }
+      const after = await snapshot(probe);
+      assert(JSON.stringify(after) === JSON.stringify(before), 'a fixture version / option / answer changed although every edit was refused');
+      return `${n} edits refused on 1 SUPERSEDED + 2 PUBLISHED fixture versions; rows identical; DRAFT control allowed`;
     }));
 
-    // K-9b (architect, 2026-10-27, with the K-9 scope ratification): new content is protected too. Every PUBLISHED
-    // version's answer is immutable through a TESTED published-immutable trigger: changing the key, editing / deleting
-    // an option or the answer, or editing the stem is refused (even with the lifecycle-write flag on); the triggers are
-    // enabled and their function bodies equal the recorded hashes (a silent weakening fails); every PUBLISHED version
-    // has a valid key. All attempts run in one rolled-back transaction.
-    await test('K-9b every PUBLISHED version is answer-immutable (tested trigger) and has a valid key', async () => rolledBack(async () => {
+    // K-9b (architect, 2026-10-27): the published-immutable triggers are enabled and their function bodies equal the
+    // recorded hashes (a silent weakening fails); every PUBLISHED version has a valid key — QA fixture versions in scope
+    // (never vacuous). Tolerated: the 8 archived CA-4 fixtures (088) while they still exist (CONTENT-PURGE-1 deletes them).
+    await test('K-9b immutable triggers hash-pinned + enabled; every PUBLISHED version has a valid key (fixtures in scope)', async () => rolledBack(async () => {
       const fns = Object.fromEntries((await q(`SELECT p.proname, left(md5(pg_get_functiondef(p.oid)), 12) h FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname IN ('fn_qf_enforce_question_child_integrity', 'fn_qf_enforce_question_version_integrity')`)).map((r) => [r.proname, r.h]));
       assert(fns.fn_qf_enforce_question_child_integrity === IMMUTABLE_FN_HASH.child && fns.fn_qf_enforce_question_version_integrity === IMMUTABLE_FN_HASH.version, `trigger functions changed: ${JSON.stringify(fns)}`);
       const trg = await q(`SELECT tgname, tgenabled FROM pg_trigger WHERE tgname IN ('trg_qf_question_answers_integrity', 'trg_qf_question_options_integrity', 'trg_qf_question_version_integrity')`);
       assert(trg.length === 3 && trg.every((t) => t.tgenabled === 'O'), `triggers: ${JSON.stringify(trg)}`);
-      // every PUBLISHED version without a valid key must be one of the 8 known archived fixtures (088, never served — K-10)
+      const fx = await qaBankQuestions(q, admin, 2, `${TAG} K-9b`);
+      const scope = (await q(`SELECT count(*)::int n, count(*) FILTER (WHERE v.id = ANY($1::uuid[]) AND public.fn_qf_version_key_problem(v.id) IS NULL)::int fx
+          FROM public.question_versions v WHERE v.lifecycle_status = 'PUBLISHED'`, [fx.map((x) => x.versionId)]))[0];
+      assert(scope.fx === fx.length, `${scope.fx} of ${fx.length} QA fixture versions in scope with a valid key`);
       const bad = await q(`SELECT v.question_id::text qid, q.status FROM public.question_versions v JOIN public.questions q ON q.id = v.question_id WHERE v.lifecycle_status = 'PUBLISHED' AND public.fn_qf_version_key_problem(v.id) IS NOT NULL`);
       const unexpected = bad.filter((b) => !(b.status === 'archived' && FIXTURES.includes(b.qid)));
-      assert(unexpected.length === 0, `${unexpected.length} PUBLISHED version(s) without a valid key outside the archived fixtures`);
-      // probe: the oldest and the newest PUBLISHED version (the baseline end and the newest content)
-      const sample = await q(`(SELECT v.id, a.correct_option_key k FROM public.question_versions v JOIN public.question_answers a ON a.question_version_id = v.id WHERE v.lifecycle_status = 'PUBLISHED' ORDER BY v.created_at ASC LIMIT 1)
-        UNION ALL (SELECT v.id, a.correct_option_key k FROM public.question_versions v JOIN public.question_answers a ON a.question_version_id = v.id WHERE v.lifecycle_status = 'PUBLISHED' ORDER BY v.created_at DESC LIMIT 1)`);
-      assert(sample.length === 2, 'no PUBLISHED versions to probe');
-      const refused = (e) => e && /QF_IMMUTABLE_VERSION/.test(e.message);
-      // control: the same kind of edit on a DRAFT version is ALLOWED (so "refused" below is a real signal), rolled back
-      const d = (await q(`SELECT v.id FROM public.question_versions v JOIN public.question_answers a ON a.question_version_id = v.id WHERE v.lifecycle_status = 'DRAFT' LIMIT 1`))[0];
-      if (d) assert((await attempt([{ sql: `UPDATE public.question_answers SET explanation_md = explanation_md || ' x' WHERE question_version_id = $1`, params: [d.id] }])) === null, 'control: a DRAFT edit was refused (the probe cannot tell refused from allowed)');
-      for (const v of sample) {
-        // GATE-SCOPE-SWEEP (2026-10-29): the probe uses the version's OWN option keys (owner questions may have 2–5 options
-        // or other keys; a hard-coded 'D' would touch 0 rows and read as "ALLOWED")
-        const keys = (await q(`SELECT option_key k FROM public.question_options WHERE question_version_id = $1 ORDER BY option_key`, [v.id])).map((r) => r.k);
-        assert(keys.length >= 2 && keys.includes(v.k), `probe version has ${keys.length} option(s) / key ${v.k} not among them`);
-        const other = keys.find((x) => x !== v.k);
-        const firstKey = keys[0];
-        const lastKey = keys[keys.length - 1];
-        const tries = {
-          'change the key': [{ sql: `UPDATE public.question_answers SET correct_option_key = $2 WHERE question_version_id = $1`, params: [v.id, other] }],
-          'change the key with the lifecycle flag on': [`SELECT set_config('app.qf_lifecycle_write', 'on', true)`, { sql: `UPDATE public.question_answers SET correct_option_key = $2 WHERE question_version_id = $1`, params: [v.id, other] }],
-          'edit the explanation': [{ sql: `UPDATE public.question_answers SET explanation_md = explanation_md || ' x' WHERE question_version_id = $1`, params: [v.id] }],
-          'delete the answer': [{ sql: `DELETE FROM public.question_answers WHERE question_version_id = $1`, params: [v.id] }],
-          'edit an option': [{ sql: `UPDATE public.question_options SET option_text = option_text || ' x' WHERE question_version_id = $1 AND option_key = $2`, params: [v.id, firstKey] }],
-          'delete an option': [{ sql: `DELETE FROM public.question_options WHERE question_version_id = $1 AND option_key = $2`, params: [v.id, lastKey] }],
-          'edit the stem': [{ sql: `UPDATE public.question_versions SET question_text = question_text || ' x' WHERE id = $1`, params: [v.id] }],
-        };
-        for (const [name, steps] of Object.entries(tries)) {
-          const e = await attempt(steps);
-          assert(refused(e), `${name} on a PUBLISHED version was ${e ? `refused with another error (${String(e.message).slice(0, 60)})` : 'ALLOWED'}`);
-        }
-      }
-      return `2 versions × 7 changes refused; triggers + function hashes unchanged; invalid keys only in the ${bad.length} archived fixture(s)`;
+      assert(unexpected.length === 0, `${unexpected.length} PUBLISHED version(s) without a valid key outside the archived CA-4 fixtures`);
+      return `${scope.n} PUBLISHED versions (${scope.fx} fixtures) checked; triggers + function hashes unchanged; ${bad.length} tolerated archived CA-4 fixture(s)`;
     }));
 
-    await test('K-10 the 8 fixtures archived + 8 audit rows; not served by practice, battles, drills or mock assembly', async () => rolledBack(async () => {
-      const st = (await q(`SELECT count(*) FILTER (WHERE status = 'archived')::int archived FROM public.questions WHERE id = ANY($1)`, [FIXTURES]))[0];
-      assert(st.archived === 8, `${st.archived} archived`);
-      const audit = (await q(`SELECT count(*)::int n FROM public.admin_audit_logs WHERE action_type = 'QUESTION_ARCHIVE' AND reason = 'QB-KEY-1: CA-4 test fixture retired' AND target_id = ANY($1::text[])`, [FIXTURES]))[0].n;
-      assert(audit === 8, `${audit} audit rows`);
-      // practice: manual selection of exactly the fixtures → nothing served. SECDEF-S2-2 (090): the RPC is no longer
+    // K-10 (owner E3, 2026-12-10): was the 8 hard-coded archived CA-4 ids + their 8 migration audit rows, and mock inserts
+    // into "the first real mock_questions row" (with no mock rows the INSERT … SELECT inserted nothing and "passed"). Now:
+    // a QA fixture question is archived through the admin action's path (its audit row written by that archive) and a QA
+    // fixture mock (gate QBKEY1) takes the inserts, so every refusal is a real one — and a published fixture version is
+    // ALLOWED into the same mock first (the control).
+    await test('K-10 an archived QA fixture (audited archive) is never served: practice, battles, drills, mock assembly (fixture mock)', async () => rolledBack(async () => {
+      const qx = txq();
+      const mock = await qaFixtureMockWithQuestions(qx, 'QBKEY1', admin, { count: 1, slugSuffix: 'k10' });
+      const [arch] = await qaBankQuestions(q, admin, 1, `${TAG} K-10 archived`);
+      // control: the same question, still published, IS accepted by the mock guard (undone again)
+      await c.query('SAVEPOINT ctl');
+      const ctl = await attempt([mockInsert(mock, arch.versionId, 995)]);
+      await c.query('ROLLBACK TO SAVEPOINT ctl');
+      assert(!ctl, `control: a published fixture version into the fixture mock: ${ctl && ctl.message}`);
+      const audit = await archiveViaAdminAction(arch.questionId);
+      const st = (await q(`SELECT status FROM public.questions WHERE id = $1`, [arch.questionId]))[0].status;
+      assert(st === 'archived', `fixture status ${st}`);
+      assert(audit.length === 1 && audit[0].actor === admin && audit[0].was === 'published' && audit[0].now === 'archived', `audit rows for the archive: ${JSON.stringify(audit.map((a) => ({ was: a.was, now: a.now, byQaAdmin: a.actor === admin })))}`);
+      // practice: manual selection of exactly the archived fixture → nothing served. SECDEF-S2-2 (090): the RPC is no longer
       // client-callable (authenticated → 42501), so the selection is exercised as service_role with the same claims
       await c.query('SAVEPOINT pr');
       await c.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: '00000000-0000-4000-8000-0000000000a1', role: 'service_role', app_metadata: {} })]);
       await c.query('SET LOCAL ROLE service_role');
-      const pr = (await q(`SELECT public.fn_generate_custom_practice_session('qb-key1', 'MANUAL_SELECTION', NULL, 10, $1::uuid[]) r`, [FIXTURES]))[0].r;
+      const pr = (await q(`SELECT public.fn_generate_custom_practice_session('qb-key1', 'MANUAL_SELECTION', NULL, 10, $1::uuid[]) r`, [[arch.questionId]]))[0].r;
       await c.query('ROLLBACK TO SAVEPOINT pr');
-      assert(!pr.success || !(pr.question_version_ids || []).length, `practice served fixtures: ${JSON.stringify(pr).slice(0, 200)}`);
+      assert(!pr.success || !(pr.question_version_ids || []).length, `practice served the archived fixture: ${JSON.stringify(pr).slice(0, 200)}`);
       // battles' pool predicate (both overloads use it) and drills' predicate
-      const pool = (await q(`SELECT count(*)::int n FROM public.questions WHERE id = ANY($1) AND status = 'published'
-          AND EXISTS (SELECT 1 FROM public.question_versions sv WHERE sv.question_id = questions.id AND sv.is_current AND public.fn_qf_version_is_servable(sv.id))`, [FIXTURES]))[0].n;
-      assert(pool === 0, `${pool} fixtures in the battle pool`);
+      const pool = (await q(`SELECT count(*)::int n FROM public.questions WHERE id = $1 AND status = 'published'
+          AND EXISTS (SELECT 1 FROM public.question_versions sv WHERE sv.question_id = questions.id AND sv.is_current AND public.fn_qf_version_is_servable(sv.id))`, [arch.questionId]))[0].n;
+      assert(pool === 0, `the archived fixture is in the battle pool (${pool})`);
       const drillDef = (await q(`SELECT prosrc FROM pg_proc WHERE oid = 'public.fn_generate_mistake_drill(uuid[],uuid,text)'::regprocedure`))[0].prosrc;
       assert(/q\.status = 'published'/.test(drillDef) && /fn_qf_version_is_servable\(qv\.id\)/.test(drillDef), 'drill predicate');
-      // mock assembly: the keyless version and an archived valid-key fixture are both refused
-      const e1 = await attempt([{ sql: `INSERT INTO public.mock_questions (mock_test_id, mock_section_id, question_version_id, question_order, marks, negative_mark) SELECT mq.mock_test_id, mq.mock_section_id, $1, 997, 1, 0 FROM public.mock_questions mq LIMIT 1`, params: [BAD_VERSION] }]);
-      assert(e1 && /QF_INVALID_KEY_IN_TEST|QF_ARCHIVED_QUESTION_IN_TEST/.test(e1.message), `keyless into a mock: ${e1 ? e1.message : 'ALLOWED'}`);
-      const e2 = await attempt([{ sql: `INSERT INTO public.mock_questions (mock_test_id, mock_section_id, question_version_id, question_order, marks, negative_mark) SELECT mq.mock_test_id, mq.mock_section_id, v.id, 996, 1, 0 FROM public.mock_questions mq, public.question_versions v WHERE v.question_id = $1 LIMIT 1`, params: [FIXTURES[0]] }]);
+      // mock assembly: the archived fixture is refused …
+      const e2 = await attempt([mockInsert(mock, arch.versionId, 996)]);
       assert(e2 && /QF_ARCHIVED_QUESTION_IN_TEST/.test(e2.message), `archived fixture into a mock: ${e2 ? e2.message : 'ALLOWED'}`);
-      return '8 archived, 8 audit rows; practice 0, battle pool 0, drill predicate, mock guard ×2';
+      // … and so is a keyless version that is current + PUBLISHED (direct SQL with the flag: the commit-time check of K-2
+      // has not run yet, so only the mock guard stands between it and the mock)
+      const e1 = await attempt([...draft(V1, 1, ['A', 'B', 'C', 'D'], []), ...publishSql(V1), mockInsert(mock, V1, 997)]);
+      assert(e1 && /QF_INVALID_KEY_IN_TEST/.test(e1.message), `keyless into a mock: ${e1 ? e1.message : 'ALLOWED'}`);
+      return 'archived + 1 audit row; practice 0, battle pool 0, drill predicate, mock guard ×2 (control allowed)';
     }));
 
     // decision #54: the 4 helpers are SECURITY INVOKER with no client EXECUTE. Every client-role path reaches them only
     // through a SECURITY DEFINER caller, so they run as the owner and see all options / answers. Proven here as
-    // qa-student (role authenticated + JWT claims, i.e. what PostgREST does), each probe in a rolled-back transaction.
+    // qa-student (role authenticated + JWT claims, i.e. what PostgREST does).
+    // LIVE-REAL-ROW-WRITES (owner 2026-12-10): K-14 no longer reads "up to 5 servable real questions", the 8 CA-4 ids,
+    // real mocks or real questions for its vault rows. ONE rolled-back transaction builds the QA fixtures — 5 valid
+    // published questions, 1 published-then-archived question (its audited archive), a QA fixture mock with 3 questions —
+    // and every probe runs in its own savepoint on top of them (each probe still undone; the fixtures never commit).
     await test('K-14 #54 invoker safety: client-role paths as qa-student serve only valid-key questions and do not error', async () => {
       const student = (await ro(() => q(`SELECT id FROM auth.users WHERE email = 'qa-student@courage-library.test'`)))[0];
       assert(student, 'qa-student not found');
-      const valid = (await ro(() => q(`SELECT q.id FROM public.questions q JOIN public.question_versions v ON v.question_id = q.id AND v.is_current
-          WHERE q.status = 'published' AND public.fn_qf_version_is_servable(v.id) AND q.id <> ALL($1) ORDER BY q.id LIMIT 5`, [FIXTURES]))).map((r) => r.id);
-      assert(valid.length >= 1, 'no servable published question to probe with'); // GATE-HYGIENE-1
-      /** runs `call` as qa-student, then checks the served versions / questions as the owner; always rolled back */
-      const asStudent = (call, served) => rolledBack(async () => {
-        await c.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: student.id, role: 'authenticated' })]);
-        await c.query('SET LOCAL ROLE authenticated');
-        const out = (await c.query(call.sql, call.params || [])).rows[0].r;
-        await c.query('RESET ROLE');
-        return served ? { out, ...(await served(out)) } : { out };
+      return rolledBack(async () => {
+        const fxValid = await qaBankQuestions(q, admin, 5, `${TAG} K-14`);
+        const valid = fxValid.map((x) => x.questionId);
+        const [fxArch] = await qaBankQuestions(q, admin, 1, `${TAG} K-14 archived`);
+        assert((await archiveViaAdminAction(fxArch.questionId)).length === 1, 'the archived K-14 fixture has no audit row');
+        const retired = [fxArch.questionId]; // the archived fixture: must never be served (was: the 8 CA-4 ids)
+        const fxMock = await qaFixtureMockWithQuestions(txq(), 'QBKEY1', admin, { count: 3, slugSuffix: 'k14' });
+        /** one probe, undone (savepoint) — role / claims / rows of the probe never leak into the next one */
+        const sp = async (fn) => { await c.query('SAVEPOINT k14'); try { return await fn(); } finally { await c.query('ROLLBACK TO SAVEPOINT k14'); } };
+        /** runs `call` as qa-student, then checks the served versions / questions as the owner; always undone */
+        const asStudent = (call, served) => sp(async () => {
+          await c.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: student.id, role: 'authenticated' })]);
+          await c.query('SET LOCAL ROLE authenticated');
+          const out = (await c.query(call.sql, call.params || [])).rows[0].r;
+          await c.query('RESET ROLE');
+          return served ? { out, ...(await served(out)) } : { out };
+        });
+        // CI-DIAG-K14: each check also names its offenders — short question / version id (first 8 hex, masked) + the reason
+        // (fixture / status / not servable); never question text, options or answers
+        const checkVersions = async (ids) => (await q(`SELECT count(*)::int n, count(*) FILTER (WHERE NOT public.fn_qf_version_is_servable(v.id) OR q.status <> 'published' OR q.id = ANY($2))::int bad,
+            (array_agg(left(q.id::text, 8) || '/v' || left(v.id::text, 8) || ' ' || CASE WHEN q.id = ANY($2) THEN 'fixture' WHEN q.status <> 'published' THEN 'status=' || q.status ELSE 'version not servable' END)
+              FILTER (WHERE NOT public.fn_qf_version_is_servable(v.id) OR q.status <> 'published' OR q.id = ANY($2)))[1:10] offenders
+            FROM unnest($1::uuid[]) x(id) JOIN public.question_versions v ON v.id = x.id JOIN public.questions q ON q.id = v.question_id`, [ids, retired]))[0];
+        const checkQuestions = async (ids) => (await q(`WITH x AS (SELECT q.id, q.status, q.id = ANY($2) fixture, EXISTS (SELECT 1 FROM public.question_versions v
+            WHERE v.question_id = q.id AND v.is_current AND public.fn_qf_version_is_servable(v.id)) servable FROM unnest($1::uuid[]) u(id) JOIN public.questions q ON q.id = u.id)
+            SELECT count(*)::int n, count(*) FILTER (WHERE status <> 'published' OR fixture OR NOT servable)::int bad,
+            (array_agg(left(id::text, 8) || ' ' || CASE WHEN fixture THEN 'fixture' WHEN status <> 'published' THEN 'status=' || status ELSE 'no servable current version' END)
+              FILTER (WHERE status <> 'published' OR fixture OR NOT servable))[1:10] offenders FROM x`, [ids, retired]))[0];
+        /** a probe result without the long id arrays: success / error / code, counts, offenders (masked) */
+        const brief = (x) => {
+          const o = x && x.out ? x.out : {};
+          return JSON.stringify({ success: o.success, error: o.error, code: o.code, served: Array.isArray(o.question_version_ids) ? o.question_version_ids.length : undefined, n: x && x.n, bad: x && x.bad, offenders: x && x.offenders });
+        };
+        const out = [];
+        // the helpers themselves are not callable by a client role (42501) — the definer path is the only way in
+        const denied = await sp(async () => {
+          await c.query('SET LOCAL ROLE authenticated');
+          try { await c.query('SELECT public.fn_qf_version_is_servable($1)', [BAD_VERSION]); return 'ALLOWED'; } catch (e) { return e.code; }
+        });
+        assert(denied === '42501', `direct helper call as authenticated: ${denied}`);
+        out.push('helper direct 42501');
+        // practice (SECDEF-S2-2, 090): the practice RPC is no longer client-callable — qa-student → 42501. The selection
+        // logic (DEFINER RPC → INVOKER helper) is still exercised, as service_role with qa-student's claims.
+        const practiceDenied = await sp(async () => {
+          await c.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: student.id, role: 'authenticated' })]);
+          await c.query('SET LOCAL ROLE authenticated');
+          try { await c.query(`SELECT public.fn_generate_custom_practice_session('QB-KEY-1 K-14', 'PYQ', '{}'::uuid[], 20, NULL)`); return 'ALLOWED'; } catch (e) { return e.code; }
+        });
+        assert(practiceDenied === '42501', `practice RPC as qa-student: ${practiceDenied} (want 42501 since 090)`);
+        out.push('practice as qa-student 42501');
+        const asPracticeService = (call, served) => sp(async () => {
+          await c.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: student.id, role: 'service_role' })]);
+          await c.query('SET LOCAL ROLE service_role');
+          const out = (await c.query(call.sql, call.params || [])).rows[0].r;
+          await c.query('RESET ROLE');
+          return served ? { out, ...(await served(out)) } : { out };
+        });
+        // practice: manual selection of the 5 valid fixtures + the archived fixture → exactly the 5 valid ones are served.
+        // p_topic_ids is '{}', not NULL: the RPC stores to_jsonb(p_topic_ids) in a NOT NULL column (pre-existing, unchanged by 087)
+        const pr = await asPracticeService({ sql: `SELECT public.fn_generate_custom_practice_session('QB-KEY-1 K-14', 'MANUAL_SELECTION', '{}'::uuid[], 20, $1::uuid[]) r`, params: [[...valid, ...retired]] },
+          async (r) => (r && r.success ? checkVersions(r.question_version_ids) : {}));
+        assert(pr.out && pr.out.success && pr.n === valid.length && pr.bad === 0, `practice MANUAL_SELECTION (${valid.length} valid + ${retired.length} archived fixture asked): ${brief(pr)}`);
+        out.push(`practice ${pr.n}/${valid.length} valid, 0 archived`);
+        // practice BOOKMARKED, non-vacuous: qa-student bookmarks 2 valid fixtures + the archived one; scoped to the QA
+        // fixture topic, both valid bookmarked versions are served and the archived one never is (the bookmarks live in
+        // the outer, rolled-back transaction)
+        const bmRows = await q(`INSERT INTO public.user_question_bookmarks (user_id, question_id, question_version_id)
+            SELECT $1, x.question_id, x.version_id FROM unnest($2::uuid[], $3::uuid[]) x(question_id, version_id)
+            ON CONFLICT DO NOTHING RETURNING id`, [student.id, [fxValid[0].questionId, fxValid[1].questionId, fxArch.questionId], [fxValid[0].versionId, fxValid[1].versionId, fxArch.versionId]]);
+        assert(bmRows.length === 3, `${bmRows.length} of 3 fixture bookmarks written for qa-student`);
+        const bm2 = await asPracticeService({ sql: `SELECT public.fn_generate_custom_practice_session('QB-KEY-1 K-14', 'BOOKMARKED', ARRAY[$1::uuid], 20, NULL) r`, params: [topic] },
+          async (r) => (r && r.success ? { ...(await checkVersions(r.question_version_ids)), ids: r.question_version_ids } : {}));
+        const bmWant = [fxValid[0].versionId, fxValid[1].versionId];
+        assert(bm2.out && bm2.out.success && bm2.bad === 0 && bmWant.every((v) => (bm2.ids || []).includes(v)) && !(bm2.ids || []).includes(fxArch.versionId),
+          `practice BOOKMARKED (2 valid + 1 archived fixture bookmarked): ${brief(bm2)}`);
+        out.push(`BOOKMARKED ${bm2.n} (2 fixture bookmarks served, archived excluded)`);
+        // practice: WEAK_TOPICS / FORGOTTEN_TOPICS fail with 42703 (columns confidence_level / last_evaluated_at do not exist).
+        // Pre-existing and identical with 087 rolled back (QB-KEY-1 report §2a, backlog PRACTICE-RPC-DRIFT); asserted here
+        // to stay exactly that — never a permission error, which would mean the invoker helper broke the path.
+        for (const [mode, col] of [['WEAK_TOPICS', 'confidence_level'], ['FORGOTTEN_TOPICS', 'last_evaluated_at']]) {
+          const err = await asPracticeService({ sql: `SELECT public.fn_generate_custom_practice_session('QB-KEY-1 K-14', $1, '{}'::uuid[], 20, NULL) r`, params: [mode] }).then(() => null, (e) => e);
+          assert(err && err.code === '42703' && err.message.includes(col), `practice ${mode}: ${err ? err.code + ' ' + err.message.slice(0, 80) : 'no error (drift fixed? update K-14)'}`);
+          out.push(`${mode} pre-existing 42703`);
+        }
+        // practice: the other modes must not error (a "no qualifying questions" business result is not an error)
+        for (const mode of ['PYQ', 'WRONG_QUESTIONS']) {
+          const m = await asPracticeService({ sql: `SELECT public.fn_generate_custom_practice_session('QB-KEY-1 K-14', $1, '{}'::uuid[], 20, NULL) r`, params: [mode] },
+            async (r) => (r && r.success ? checkVersions(r.question_version_ids) : { n: 0, bad: 0 }));
+          assert(m.out && (m.out.success || /No qualifying/.test(m.out.error || '')) && m.bad === 0, `practice ${mode}: ${brief(m)}`);
+          if (!m.out.success) console.log(`  WARN  VACUOUS (0 items): K-14 practice ${mode} selected no question for qa-student`); // GATE-HYGIENE-1
+          out.push(`${mode} ${m.out.success ? m.n : 'VACUOUS'}`);
+        }
+        // drill (QBKEY1-K14-OWN-ROWS, owner 2026-12-02): K-14 creates ITS OWN vault rows for qa-student — now on QA fixture
+        // questions (new, so qa-student has no vault row for them: the unique key (user_id, question_id)): 3 valid fixtures +
+        // the archived fixture. The drill must serve EXACTLY the valid ones (never the archived one) — never VACUOUS.
+        const d = await sp(async () => {
+          const validIds = (await c.query(`INSERT INTO public.user_mistake_vault (user_id, question_id) SELECT $1, unnest($2::uuid[]) RETURNING id`, [student.id, valid.slice(0, 3)])).rows.map((r) => r.id);
+          const fixtureIds = (await c.query(`INSERT INTO public.user_mistake_vault (user_id, question_id) VALUES ($1, $2) RETURNING id`, [student.id, fxArch.questionId])).rows.map((r) => r.id);
+          await c.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: student.id, role: 'authenticated' })]);
+          await c.query('SET LOCAL ROLE authenticated');
+          const o = (await c.query(`SELECT public.fn_generate_mistake_drill($1::uuid[], NULL, NULL) r`, [[...validIds, ...fixtureIds]])).rows[0].r;
+          await c.query('RESET ROLE');
+          const served = o && o.success ? o.questions.map((x) => x.vault_id) : [];
+          return { out: o, own: validIds.length, fixtureRows: fixtureIds.length, fixtureServed: served.some((v) => fixtureIds.includes(v)), allOwn: served.every((v) => validIds.includes(v)), ...(o && o.success ? await checkVersions(o.questions.map((x) => x.question_version_id)) : {}) };
+        });
+        assert(d.own === 3 && d.fixtureRows === 1, `K-14 drill: own rows ${d.own} valid + ${d.fixtureRows} archived fixture (want 3 + 1) — never vacuous`);
+        assert(d.out && d.out.success && d.bad === 0 && d.n === d.own && d.out.total_questions === d.own && !d.fixtureServed && d.allOwn, `drill on its own rows (${d.own} valid + 1 archived fixture): ${brief(d)} fixtureServed=${d.fixtureServed} allOwn=${d.allOwn}`);
+        out.push(`drill ${d.n}/${d.own} own valid served, archived excluded`);
+        // battle (feature flag off in the app; the RPC is still granted to authenticated): room questions all valid.
+        // Topic room on the QA fixture topic (≥ 3 valid fixtures there, the archived one never drawn) + the global pool as
+        // before (the fixtures guarantee ≥ 3 servable questions in it)
+        const bt = await asStudent({ sql: `SELECT public.fn_find_or_create_battle_room($1, true, 'FREE') r`, params: [topic] },
+          async (r) => (r && r.success ? checkQuestions((await q(`SELECT question_ids FROM public.quiz_battle_rooms WHERE id = $1`, [r.room_id]))[0].question_ids) : {}));
+        assert(bt.out && bt.out.success && bt.n >= 3 && bt.bad === 0, `battle on the QA fixture topic (want ≥ 3 valid): ${brief(bt)}`);
+        const b = await asStudent({ sql: `SELECT public.fn_find_or_create_battle_room(NULL, false, 'FREE') r` },
+          async (r) => (r && r.success ? checkQuestions((await q(`SELECT question_ids FROM public.quiz_battle_rooms WHERE id = $1`, [r.room_id]))[0].question_ids) : {}));
+        assert(b.out && b.out.success && b.n >= 3 && b.bad === 0, `battle global (want ≥ 3 valid): ${brief(b)}`);
+        out.push(`battle topic ${bt.n} + global ${b.n} valid`);
+        // mock start serves the mock's assembled questions: every assembled question is valid (the start itself: E2E
+        // journey); the QA fixture mock's 3 questions are in scope (never vacuous)
+        const mk = await q(`SELECT count(*)::int n, count(*) FILTER (WHERE mq.mock_test_id = $1)::int fx,
+            count(*) FILTER (WHERE NOT public.fn_qf_version_is_servable(mq.question_version_id) OR q.status <> 'published')::int bad,
+            (array_agg(left(q.id::text, 8) || '/v' || left(v.id::text, 8) || ' ' || CASE WHEN q.status <> 'published' THEN 'status=' || q.status ELSE 'version not servable' END)
+              FILTER (WHERE NOT public.fn_qf_version_is_servable(mq.question_version_id) OR q.status <> 'published'))[1:10] offenders
+            FROM public.mock_questions mq JOIN public.question_versions v ON v.id = mq.question_version_id JOIN public.questions q ON q.id = v.question_id`, [fxMock.mockId]);
+        assert(mk[0].fx === 3, `${mk[0].fx} of 3 QA fixture mock questions in scope`); // GATE-HYGIENE-1
+        assert(mk[0].bad === 0, `mock questions not servable: ${mk[0].bad} of ${mk[0].n} — ${JSON.stringify(mk[0].offenders)}`);
+        out.push(`mocks ${mk[0].n} assembled (${mk[0].fx} fixture), 0 invalid`);
+        return out.join('; ');
       });
-      // CI-DIAG-K14: each check also names its offenders — short question / version id (first 8 hex, masked) + the reason
-      // (fixture / status / not servable); never question text, options or answers
-      const checkVersions = async (ids) => (await q(`SELECT count(*)::int n, count(*) FILTER (WHERE NOT public.fn_qf_version_is_servable(v.id) OR q.status <> 'published' OR q.id = ANY($2))::int bad,
-          (array_agg(left(q.id::text, 8) || '/v' || left(v.id::text, 8) || ' ' || CASE WHEN q.id = ANY($2) THEN 'fixture' WHEN q.status <> 'published' THEN 'status=' || q.status ELSE 'version not servable' END)
-            FILTER (WHERE NOT public.fn_qf_version_is_servable(v.id) OR q.status <> 'published' OR q.id = ANY($2)))[1:10] offenders
-          FROM unnest($1::uuid[]) x(id) JOIN public.question_versions v ON v.id = x.id JOIN public.questions q ON q.id = v.question_id`, [ids, FIXTURES]))[0];
-      const checkQuestions = async (ids) => (await q(`WITH x AS (SELECT q.id, q.status, q.id = ANY($2) fixture, EXISTS (SELECT 1 FROM public.question_versions v
-          WHERE v.question_id = q.id AND v.is_current AND public.fn_qf_version_is_servable(v.id)) servable FROM unnest($1::uuid[]) u(id) JOIN public.questions q ON q.id = u.id)
-          SELECT count(*)::int n, count(*) FILTER (WHERE status <> 'published' OR fixture OR NOT servable)::int bad,
-          (array_agg(left(id::text, 8) || ' ' || CASE WHEN fixture THEN 'fixture' WHEN status <> 'published' THEN 'status=' || status ELSE 'no servable current version' END)
-            FILTER (WHERE status <> 'published' OR fixture OR NOT servable))[1:10] offenders FROM x`, [ids, FIXTURES]))[0];
-      /** a probe result without the long id arrays: success / error / code, counts, offenders (masked) */
-      const brief = (x) => {
-        const o = x && x.out ? x.out : {};
-        return JSON.stringify({ success: o.success, error: o.error, code: o.code, served: Array.isArray(o.question_version_ids) ? o.question_version_ids.length : undefined, n: x && x.n, bad: x && x.bad, offenders: x && x.offenders });
-      };
-      const out = [];
-      // the helpers themselves are not callable by a client role (42501) — the definer path is the only way in
-      const denied = await rolledBack(async () => {
-        await c.query('SET LOCAL ROLE authenticated');
-        try { await c.query('SELECT public.fn_qf_version_is_servable($1)', [BAD_VERSION]); return 'ALLOWED'; } catch (e) { return e.code; }
-      });
-      assert(denied === '42501', `direct helper call as authenticated: ${denied}`);
-      out.push('helper direct 42501');
-      // practice (SECDEF-S2-2, 090): the practice RPC is no longer client-callable — qa-student → 42501. The selection
-      // logic (DEFINER RPC → INVOKER helper) is still exercised, as service_role with qa-student's claims.
-      const practiceDenied = await rolledBack(async () => {
-        await c.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: student.id, role: 'authenticated' })]);
-        await c.query('SET LOCAL ROLE authenticated');
-        try { await c.query(`SELECT public.fn_generate_custom_practice_session('QB-KEY-1 K-14', 'PYQ', '{}'::uuid[], 20, NULL)`); return 'ALLOWED'; } catch (e) { return e.code; }
-      });
-      assert(practiceDenied === '42501', `practice RPC as qa-student: ${practiceDenied} (want 42501 since 090)`);
-      out.push('practice as qa-student 42501');
-      const asPracticeService = (call, served) => rolledBack(async () => {
-        await c.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: student.id, role: 'service_role' })]);
-        await c.query('SET LOCAL ROLE service_role');
-        const out = (await c.query(call.sql, call.params || [])).rows[0].r;
-        await c.query('RESET ROLE');
-        return served ? { out, ...(await served(out)) } : { out };
-      });
-      // practice: manual selection of 5 valid questions + all 8 fixtures → only the 5 valid ones are served.
-      // p_topic_ids is '{}', not NULL: the RPC stores to_jsonb(p_topic_ids) in a NOT NULL column (pre-existing, unchanged by 087)
-      const pr = await asPracticeService({ sql: `SELECT public.fn_generate_custom_practice_session('QB-KEY-1 K-14', 'MANUAL_SELECTION', '{}'::uuid[], 20, $1::uuid[]) r`, params: [[...valid, ...FIXTURES]] },
-        async (r) => (r && r.success ? checkVersions(r.question_version_ids) : {}));
-      assert(pr.out && pr.out.success && pr.n === valid.length && pr.bad === 0, `practice MANUAL_SELECTION (${valid.length} valid + ${FIXTURES.length} fixtures asked): ${brief(pr)}`);
-      out.push(`practice ${pr.n}/${valid.length} valid, 0 fixtures`);
-      // practice: WEAK_TOPICS / FORGOTTEN_TOPICS fail with 42703 (columns confidence_level / last_evaluated_at do not exist).
-      // Pre-existing and identical with 087 rolled back (QB-KEY-1 report §2a, backlog PRACTICE-RPC-DRIFT); asserted here
-      // to stay exactly that — never a permission error, which would mean the invoker helper broke the path.
-      for (const [mode, col] of [['WEAK_TOPICS', 'confidence_level'], ['FORGOTTEN_TOPICS', 'last_evaluated_at']]) {
-        const err = await asPracticeService({ sql: `SELECT public.fn_generate_custom_practice_session('QB-KEY-1 K-14', $1, '{}'::uuid[], 20, NULL) r`, params: [mode] }).then(() => null, (e) => e);
-        assert(err && err.code === '42703' && err.message.includes(col), `practice ${mode}: ${err ? err.code + ' ' + err.message.slice(0, 80) : 'no error (drift fixed? update K-14)'}`);
-        out.push(`${mode} pre-existing 42703`);
-      }
-      // practice: the other modes must not error (a "no qualifying questions" business result is not an error)
-      for (const mode of ['BOOKMARKED', 'PYQ', 'WRONG_QUESTIONS']) {
-        const m = await asPracticeService({ sql: `SELECT public.fn_generate_custom_practice_session('QB-KEY-1 K-14', $1, '{}'::uuid[], 20, NULL) r`, params: [mode] },
-          async (r) => (r && r.success ? checkVersions(r.question_version_ids) : { n: 0, bad: 0 }));
-        assert(m.out && (m.out.success || /No qualifying/.test(m.out.error || '')) && m.bad === 0, `practice ${mode}: ${brief(m)}`);
-        if (!m.out.success) console.log(`  WARN  VACUOUS (0 items): K-14 practice ${mode} selected no question for qa-student`); // GATE-HYGIENE-1
-        out.push(`${mode} ${m.out.success ? m.n : 'VACUOUS'}`);
-      }
-      // drill (QBKEY1-K14-OWN-ROWS, owner 2026-12-02): K-14 creates ITS OWN vault rows for qa-student inside the drill's
-      // rolled-back transaction — it never reads or locks rows another job may touch (2026-11-26 the shared rows raced
-      // with live-journeys CLEANUP-1 → FORBIDDEN; 2026-12-02 FOR SHARE on them hit "lock timeout"). The rows: up to 3 servable
-      // published questions qa-student has NO vault row for (the unique key (user_id, question_id)) + ONE archived fixture.
-      // The drill must serve EXACTLY the valid ones (never the fixture) — never VACUOUS: no own rows = a hard failure.
-      const d = await rolledBack(async () => {
-        const picked = (await c.query(`SELECT q.id FROM public.questions q
-             JOIN public.question_versions v ON v.question_id = q.id AND v.is_current AND v.lifecycle_status = 'PUBLISHED'
-            WHERE q.status = 'published' AND public.fn_qf_version_is_servable(v.id) AND q.id <> ALL($2)
-              AND NOT EXISTS (SELECT 1 FROM public.user_mistake_vault m WHERE m.user_id = $1 AND m.question_id = q.id)
-            ORDER BY q.id DESC LIMIT 3`, [student.id, FIXTURES])).rows.map((r) => r.id);
-        const fixture = (await c.query(`SELECT q.id FROM public.questions q WHERE q.id = ANY($2)
-              AND NOT EXISTS (SELECT 1 FROM public.user_mistake_vault m WHERE m.user_id = $1 AND m.question_id = q.id) ORDER BY q.id LIMIT 1`, [student.id, FIXTURES])).rows.map((r) => r.id);
-        const validIds = (await c.query(`INSERT INTO public.user_mistake_vault (user_id, question_id) SELECT $1, unnest($2::uuid[]) RETURNING id`, [student.id, picked])).rows.map((r) => r.id);
-        const fixtureIds = fixture.length ? (await c.query(`INSERT INTO public.user_mistake_vault (user_id, question_id) VALUES ($1, $2) RETURNING id`, [student.id, fixture[0]])).rows.map((r) => r.id) : [];
-        await c.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: student.id, role: 'authenticated' })]);
-        await c.query('SET LOCAL ROLE authenticated');
-        const out = (await c.query(`SELECT public.fn_generate_mistake_drill($1::uuid[], NULL, NULL) r`, [[...validIds, ...fixtureIds]])).rows[0].r;
-        await c.query('RESET ROLE');
-        const served = out && out.success ? out.questions.map((x) => x.vault_id) : [];
-        return { out, own: validIds.length, fixtureRows: fixtureIds.length, fixtureServed: served.some((v) => fixtureIds.includes(v)), allOwn: served.every((v) => validIds.includes(v)), ...(out && out.success ? await checkVersions(out.questions.map((x) => x.question_version_id)) : {}) };
-      });
-      assert(d.own >= 1 && d.fixtureRows === 1, `K-14 drill: own rows ${d.own} valid + ${d.fixtureRows} fixture (want ≥ 1 + 1) — never vacuous`);
-      assert(d.out && d.out.success && d.bad === 0 && d.n === d.own && d.out.total_questions === d.own && !d.fixtureServed && d.allOwn, `drill on its own rows (${d.own} valid + 1 fixture): ${brief(d)} fixtureServed=${d.fixtureServed} allOwn=${d.allOwn}`);
-      out.push(`drill ${d.n}/${d.own} own valid served, fixture excluded`);
-      // battle (feature flag off in the app; the RPC is still granted to authenticated): room questions all valid
-      const b = await asStudent({ sql: `SELECT public.fn_find_or_create_battle_room(NULL, false, 'FREE') r` },
-        async (r) => (r && r.success ? checkQuestions((await q(`SELECT question_ids FROM public.quiz_battle_rooms WHERE id = $1`, [r.room_id]))[0].question_ids) : {}));
-      assert(b.out && b.out.success && b.n >= 3 && b.bad === 0, `battle (want ≥ 3 valid): ${brief(b)}`);
-      out.push(`battle ${b.n} valid`);
-      // mock start serves the mock's assembled questions: every assembled question is valid (the start itself: E2E journey)
-      const mk = await ro(() => q(`SELECT count(*)::int n, count(*) FILTER (WHERE NOT public.fn_qf_version_is_servable(mq.question_version_id) OR q.status <> 'published')::int bad,
-          (array_agg(left(q.id::text, 8) || '/v' || left(v.id::text, 8) || ' ' || CASE WHEN q.status <> 'published' THEN 'status=' || q.status ELSE 'version not servable' END)
-            FILTER (WHERE NOT public.fn_qf_version_is_servable(mq.question_version_id) OR q.status <> 'published'))[1:10] offenders
-          FROM public.mock_questions mq JOIN public.question_versions v ON v.id = mq.question_version_id JOIN public.questions q ON q.id = v.question_id`));
-      assert(mk[0].n >= 1, 'no assembled mock question to check'); // GATE-HYGIENE-1
-      assert(mk[0].bad === 0, `mock questions not servable: ${mk[0].bad} of ${mk[0].n} — ${JSON.stringify(mk[0].offenders)}`);
-      out.push(`mocks ${mk[0].n} assembled, 0 invalid`);
-      return out.join('; ');
     });
   } finally {
     await c.end().catch(() => {});

@@ -115,11 +115,18 @@ const CORE = ['fn_syllabus__assert_role', 'fn_syllabus__audit', 'fn_syllabus__sl
     await c.query('RESET ROLE');
     return r.r;
   };
+  /** the 4 QA_FIXTURE topics of the CURRENT transaction (set by tx(), rolled back with it) */
+  let T1, T2, T3, T4;
   const tx = async (fn) => {
     await safeBegin(c);
     try {
+      // LIVE-REAL-ROW-WRITES: the transaction's own topics (owner role, before any role switch)
+      const own = [];
+      for (const k of [1, 2, 3, 4]) own.push(await qaTopic(q, qaLesson.topic_id, `gap2-4a-fixture-topic-${k}`, `GAP2-4a fixture topic ${k}`));
+      [T1, T2, T3, T4] = own;
       return await fn();
     } finally {
+      [T1, T2, T3, T4] = [];
       await c.query('ROLLBACK');
     }
   };
@@ -128,18 +135,21 @@ const CORE = ['fn_syllabus__assert_role', 'fn_syllabus__audit', 'fn_syllabus__sl
   await safeBegin(c, { readOnly: true });
   const ids = Object.fromEntries((await q(`SELECT email, id FROM auth.users WHERE email IN ('qa-staff@courage-library.test','qa-admin@courage-library.test')`)).map((r) => [r.email, r.id]));
   const exams = Object.fromEntries((await q(`SELECT slug, id FROM public.exams WHERE slug IN ('ssc-gd','ssc-cgl',$1)`, [QA])).map((r) => [r.slug, r.id]));
-  const topics = await q(`SELECT t.id, t.name, (SELECT count(*)::int FROM public.questions x WHERE x.canonical_topic_id = t.id AND x.status = 'published') AS qn
-                            FROM public.canonical_taxonomy_nodes t WHERE t.node_type = 'TOPIC' AND t.is_active ORDER BY qn DESC, t.name LIMIT 4`);
+  // LIVE-REAL-ROW-WRITES (owner 2026-12-10): no real topic any more (was: the 4 topics with the most published questions —
+  // the owner deletes every question, and G-05 / G-06 deactivated two of them inside the rolled-back transaction). Every
+  // tx() builds 4 QA_FIXTURE topics under the QA lesson topic's subject (_qa-course qaTopic) and the suite works on those.
+  const qaLesson = await one(`SELECT u.topic_id FROM public.learning_documents d JOIN public.learning_units u ON u.id = d.learning_unit_id
+                               WHERE d.canonical_slug = 'qa-number-system-concept-lesson'`);
   const subject = await one(`SELECT id FROM public.canonical_taxonomy_nodes WHERE node_type = 'SUBJECT' AND is_active LIMIT 1`);
   await c.query('ROLLBACK');
   assert(ids['qa-staff@courage-library.test'] && ids['qa-admin@courage-library.test'], 'QA staff / admin identities missing');
+  assert(qaLesson && exams[QA] && exams['ssc-cgl'], 'the QA lesson topic / QA exam / SSC CGL exam missing');
   const CLAIMS = {
     student: { sub: '00000000-0000-4000-8000-0000000000d4', role: 'authenticated', app_metadata: {} },
     staff: { sub: ids['qa-staff@courage-library.test'], role: 'authenticated', email: 'qa-staff@courage-library.test', app_metadata: { role: 'staff' } },
     admin: { sub: ids['qa-admin@courage-library.test'], role: 'authenticated', email: 'qa-admin@courage-library.test', app_metadata: { role: 'admin' } },
     ghostAdmin: { sub: '00000000-0000-4000-8000-0000000000e5', role: 'authenticated', app_metadata: { role: 'admin' } },
   };
-  const [T1, T2, T3, T4] = topics.map((t) => t.id);
 
   /** a small valid draft (SECTION → 2 UNITs) for the given exam; returns ids */
   const buildValidDraft = async (examSlug, who = 'staff') => {
@@ -209,7 +219,7 @@ const CORE = ['fn_syllabus__assert_role', 'fn_syllabus__audit', 'fn_syllabus__sl
     assert(multi.length === 0, `more than one PUBLISHED version: ${multi.map(([k, n]) => `${k.split('/')[0]}×${n}`)}`);
 
     // the shape contract, on the suite's own fixture
-    assert(new Set([T1, T2, T3, T4].filter(Boolean)).size === 4, 'four distinct active topics are needed for the fixture');
+    assert(new Set([T1, T2, T3, T4].filter(Boolean)).size === 4, 'four distinct QA fixture topics are needed for the fixture');
     const spec = fixtureSpec();
     const f1 = await buildFromSpec(spec);
     if (opts.afterBuild) await opts.afterBuild(f1);
@@ -560,9 +570,13 @@ const CORE = ['fn_syllabus__assert_role', 'fn_syllabus__audit', 'fn_syllabus__sl
         const d = await buildValidDraft(QA);
         // EXAM-QUESTION-LINK-1 (159): the read model counts the exam's OWN questions. Unit two maps a QA fixture topic
         // (rolled back) with one question PUBLISHED on the QA exam through the official path, so the compared count is
-        // > 0 (never 0 = 0); T1 / T2 keep their real questions, which belong to other exams (negative control below)
+        // > 0 (never 0 = 0). LIVE-REAL-ROW-WRITES: the other-exam questions of the negative control are the gate's own
+        // too (was: the real questions of the 4 busiest topics) — one QA fixture question PUBLISHED on SSC CGL on each of
+        // the fixture topics T1 and T2 (a QA_FIXTURE topic may hold any exam's question, 158), so own ≠ all by construction
         const QT = await qaTopic(q, T1, 'gap2-4a-qa-topic', 'GAP2-4a QA topic');
         await publishQaQuestion(q, QT, CLAIMS.admin.sub, 'GAP2-4a');
+        await publishQaQuestion(q, T1, CLAIMS.admin.sub, 'GAP2-4a other-exam T1', { examId: exams['ssc-cgl'] });
+        await publishQaQuestion(q, T2, CLAIMS.admin.sub, 'GAP2-4a other-exam T2', { examId: exams['ssc-cgl'] });
         await rpc('staff', 'fn_syllabus_set_unit_mappings', [d.u2, [QT], null]);
         await rpc('admin', 'fn_syllabus_publish', [d.version]);
         // fixtures (rolled back): one SERVABLE document on T1 and one approved-but-unpublished document (not servable)
@@ -608,6 +622,9 @@ const CORE = ['fn_syllabus__assert_role', 'fn_syllabus__audit', 'fn_syllabus__sl
         const sumAll = TOPICS.reduce((a, id) => a + indep[id].qn_all, 0);
         if (indep[QT].qn !== 1 || sumQ < 1) bad.push(`compared question count must be > 0 (the QA question on the QA exam): q${sumQ}`);
         if (sumAll <= sumQ) bad.push(`negative control void: the mapped topics hold no published question of another exam (all ${sumAll}, own ${sumQ})`);
+        // the fixture exactly: 1 own question (QT), 1 SSC CGL question on each of T1 / T2, nothing else on these topics
+        if (sumQ !== 1 || sumAll !== 3 || indep[T1].qn !== 0 || indep[T1].qn_all !== 1 || indep[T2].qn !== 0 || indep[T2].qn_all !== 1)
+          bad.push(`fixture question counts: own ${sumQ} (want 1), all ${sumAll} (want 3), T1 ${indep[T1].qn}/${indep[T1].qn_all}, T2 ${indep[T2].qn}/${indep[T2].qn_all}`);
         if (sec.counts.topics !== 3 || sec.counts.published_questions !== sumQ || sec.counts.servable_documents !== sumD) bad.push(`section subtree counts ${JSON.stringify(sec.counts)} vs q${sumQ} d${sumD}`);
         if (rm.totals.topics !== 3 || rm.totals.published_questions !== sumQ || rm.totals.nodes !== 3) bad.push(`totals ${JSON.stringify(rm.totals)}`);
         if (sec.kind !== 'SECTION' || sec.depth !== 1 || unit1.depth !== 2 || unit1.parent_id !== d.sec) bad.push('tree shape');

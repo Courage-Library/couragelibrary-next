@@ -25,6 +25,10 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const { Client } = require('pg');
 const { pgClient } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+// LIVE-REAL-ROW-WRITES (owner 2026-12-10): the owner deletes every question and mock — B-D / B-F / B-N / B-R use a
+// PUBLISHED QA fixture mock with one bank question, B-T a new QA fixture free mock, all on the QA exam and inside this
+// rolled-back transaction (scripts/live/_qa-mock.cjs)
+const { qaFixtureMock, qaFixtureMockWithQuestions } = require(path.join(ROOT, 'scripts/live/_qa-mock.cjs'));
 
 const PRE = process.argv.includes('--pre');
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
@@ -107,12 +111,20 @@ function client() {
       }
 
       // ---------- questions (D / F / N)
-      const mq = await one(`select mq.mock_test_id::text mock, qv.id::text vid, qv.question_id::text qid
-            from public.mock_questions mq join public.question_versions qv on qv.id = mq.question_version_id
-            join public.questions qn on qn.id = qv.question_id
-           where qv.is_current and qv.lifecycle_status = 'PUBLISHED' and qn.status = 'published' and public.fn_qf_version_is_servable(qv.id) limit 1`);
+      // LIVE-REAL-ROW-WRITES: a PUBLISHED QA fixture mock holding one bank question (published through the official path);
+      // the same servable-question conditions as before, scoped to exactly that mock (never "any real mock question")
+      const admin = await one(`select id::text id from auth.users where email = 'qa-admin@courage-library.test'`);
+      let mq = null;
+      if (admin) {
+        const fx = await qaFixtureMockWithQuestions(q, 'PAY1-B2B', admin.id, { count: 1, publish: true, slugSuffix: 'reserved' });
+        mq = await one(`select mq.mock_test_id::text mock, qv.id::text vid, qv.question_id::text qid
+              from public.mock_questions mq join public.question_versions qv on qv.id = mq.question_version_id
+              join public.questions qn on qn.id = qv.question_id join public.mock_tests m on m.id = mq.mock_test_id
+             where mq.mock_test_id = $1 and m.status = 'published' and qv.is_current and qv.lifecycle_status = 'PUBLISHED' and qn.status = 'published'
+               and public.fn_qf_version_is_servable(qv.id)`, [fx.mockId]);
+      }
       if (!mq) {
-        (LOCAL ? skip : (n, w) => chk(n, false, w))('B-D / B-F / B-N question paths', 'no servable question assigned to a mock in this database');
+        (LOCAL ? skip : (n, w) => chk(n, false, w))('B-D / B-F / B-N question paths', admin ? 'the QA fixture mock question is not servable' : 'qa-admin missing (publishes the QA fixture question)');
       } else {
         // N first: the mock FREE, no open attempt → not blocked (the guard is not blanket)
         await setTier('MOCK_TEST', mq.mock, 'FREE');
@@ -138,8 +150,10 @@ function client() {
           const others = await one(`select count(*)::int n from public.mock_questions mq2 join public.question_versions qv2 on qv2.id = mq2.question_version_id
                 where qv2.question_id = $1::uuid and mq2.mock_test_id <> $2::uuid and public.fn_access_tier('MOCK_TEST', mq2.mock_test_id::text) = 'PRO'`, [mq.qid, mq.mock]);
           await setTier('MOCK_TEST', mq.mock, 'PRO');
-          chk('B-R reserved list: the question is listed while its mock is PRO, not once FREE (unless another PRO mock holds it)',
-            inPro.ok === true && inFree.ok === (others.n > 0), JSON.stringify({ pro: inPro.ok, free: inFree.ok, otherPro: others.n }));
+          // LIVE-REAL-ROW-WRITES: the fixture question sits in the fixture mock only → no other PRO mock may hold it, and
+          // it MUST drop off the list once FREE (the old "unless another PRO mock holds it" escape cannot apply)
+          chk('B-R reserved list: the question is listed while its mock is PRO, not once FREE (no other PRO mock holds the fixture question)',
+            inPro.ok === true && others.n === 0 && inFree.ok === false, JSON.stringify({ pro: inPro.ok, free: inFree.ok, otherPro: others.n }));
           const rAnon = await as('anon', null, () => errCode(`select public.fn_reserved_question_ids()`));
           const rStu = await as('authenticated', sid, () => errCode(`select public.fn_reserved_question_ids()`));
           chk('B-R anon and the free student cannot list the reserved questions (42501)', rAnon.code === '42501' && rStu.code === '42501', JSON.stringify({ anon: rAnon.code, student: rStu.code }));
@@ -163,12 +177,20 @@ function client() {
       chk('B-E path E control: lesson bodies (document_versions.blocks) refused for the student (42501)', e.code === '42501', e.code);
 
       // ---------- trigger
-      const copy = await errCode(`insert into public.mock_tests
-          select (jsonb_populate_record(null::public.mock_tests, to_jsonb(m) || jsonb_build_object('id', gen_random_uuid(), 'slug', m.slug || '-b2b-gate', 'is_free', true, 'status', 'draft'))).* -- MOCK-SAFETY-1 (160): never inserted as published
-            from public.mock_tests m order by m.created_at limit 1 returning id::text id`);
-      if (copy.code || !copy.rows[0]) (LOCAL ? skip : (n, w) => chk(n, false, w))('B-T trigger', copy.code ? `copy insert failed (${copy.code})` : 'no mock to copy');
+      // LIVE-REAL-ROW-WRITES: a NEW QA fixture free mock (a draft, MOCK-SAFETY-1) instead of a copy of the oldest real mock
+      await c.query('SAVEPOINT bt');
+      let fresh = null;
+      let freshErr = null;
+      try {
+        fresh = await qaFixtureMock(q, 'PAY1-B2B', { isFree: true, slugSuffix: 'trigger' });
+        await c.query('RELEASE SAVEPOINT bt');
+      } catch (e) {
+        freshErr = e.code || String(e.message || e).slice(0, 80);
+        await c.query('ROLLBACK TO SAVEPOINT bt');
+      }
+      if (!fresh) chk('B-T trigger', false, `fixture free mock insert failed (${freshErr})`);
       else {
-        const row = await one(`select tier from public.access_policies where item_kind = 'MOCK_TEST' and item_key = $1`, [copy.rows[0].id]);
+        const row = await one(`select tier from public.access_policies where item_kind = 'MOCK_TEST' and item_key = $1`, [fresh.mockId]);
         chk('B-T a new free mock gets an explicit FREE policy row (trigger)', row && row.tier === 'FREE', JSON.stringify(row));
       }
     });

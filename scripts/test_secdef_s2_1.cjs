@@ -21,6 +21,9 @@ const fs = require('fs');
 const path = require('path');
 const { Client } = require('pg');
 const { ROOT, dbTarget, readEnv } = require('./db/_db-env.cjs');
+// LIVE-REAL-ROW-WRITES (owner 2026-12-10): the owner deletes every question — the room fixture's 3 questions are QA bank
+// questions published inside each test's rolled-back transaction (scripts/live/_qa-mock.cjs), never real ones
+const { qaBankQuestions } = require('./live/_qa-mock.cjs');
 
 let passed = 0;
 let failed = 0;
@@ -55,8 +58,9 @@ const ROOM = '33333333-3333-4333-8333-0000000000b1';
   };
   /** an EXPIRED 1v1 room (skips the final-round check) with qa-student and qa-admin as participants; status optional */
   const fixture = async (status = 'EXPIRED') => {
-    const qids = (await q(`SELECT id FROM public.questions WHERE status = 'published' ORDER BY id LIMIT 3`)).map((r) => r.id);
-    assert(qids.length === 3, 'need 3 published questions for the room fixture');
+    const bank = await qaBankQuestions(q, ADMIN, 3, 'SECDEF-S2-1 room');
+    const qids = (await q(`SELECT id FROM public.questions WHERE status = 'published' AND id = ANY($1::uuid[]) ORDER BY id`, [bank.map((b) => b.questionId)])).map((r) => r.id);
+    assert(qids.length === 3, 'need 3 published QA fixture questions for the room fixture');
     // total_rounds must be 3 … 20 (check constraint); EXPIRED skips the "final round complete" check
     await q(`INSERT INTO public.quiz_battle_rooms (id, room_code, battle_type, created_by_user_id, is_private, max_participants, total_rounds, time_per_question_seconds, question_ids, status, current_round, access_tier)
              VALUES ($1, 'S21T01', '1v1', $2, true, 2, 3, 15, $3::uuid[], $4, 1, 'FREE')`, [ROOM, STUDENT, qids, status]);

@@ -159,16 +159,16 @@ than the single 52-min job, which no longer fit.
 
 | Group | Objects | Gates |
 |---|---|---|
-| SYL-QA-EXAM | advisory `exam_syllabus:<qa-syllabus-test>` (create_draft / publish / import_draft / intake_import / map_import / exam_intake_import), the one-PUBLISHED-per-exam index, the QA exam's `exam_syllabus_versions` / `exam_syllabus_canonical_mappings` | RLS, GAP2-4A, READERS, SYLIMPORT1, CA1, CA2, CA4, INTAKE-ASSIST-1, PUBLISH-CONFIRM, SYLLABUS-MAP-B1, SYLLABUS-MAP-B2, EXAM-INTAKE-E1, TEST-CONTENT-155 |
+| SYL-QA-EXAM | advisory `exam_syllabus:<qa-syllabus-test>` (create_draft / publish / import_draft / intake_import / map_import / exam_intake_import), the one-PUBLISHED-per-exam index, the QA exam's `exam_syllabus_versions` / `exam_syllabus_canonical_mappings` | RLS, GAP2-4A, READERS, SYLIMPORT1, CA1, CA2, CA4, INTAKE-ASSIST-1, PUBLISH-CONFIRM, SYLLABUS-MAP-B1, SYLLABUS-MAP-B2, SINGLE-SOURCE (LIVE-REAL-ROW-WRITES: its drafts moved from SSC CGL to the QA exam), EXAM-INTAKE-E1, TEST-CONTENT-155 |
 | ESN-TABLE | `exam_syllabus_nodes` (any exam): SYLIMPORT1 I-9 `CREATE TRIGGER` (SHARE ROW EXCLUSIVE) blocks every insert | SYLIMPORT1 + RLS, GAP2-4A, READERS, CA1, CA2, CA4, INTAKE-ASSIST-1, PUBLISH-CONFIRM, SYLLABUS-MAP-B1, SYLLABUS-MAP-B2, SINGLE-SOURCE, EXAM-INTAKE-E1, TEST-CONTENT-155 |
-| TAX-ROOT | advisory `taxonomy-scope:root`: a root SUBJECT inserted (`trg_guard_master_tree`) | SYLIMPORT1-SCOPE-CONTROLS, CA1, CA2, INTAKE-ASSIST-1, SINGLE-SOURCE, EXAM-INTAKE-E1, TEST-CONTENT-155, SYLLABUS-ALIAS-GUARD, PATTERN-INTAKE-P1 |
+| TAX-ROOT | advisory `taxonomy-scope:root`: a root SUBJECT inserted (`trg_guard_master_tree`) | SYLIMPORT1-SCOPE-CONTROLS, CA1, CA2, LESSON-PROMPT-2 (LIVE-REAL-ROW-WRITES: C-1's own QA_FIXTURE subject), INTAKE-ASSIST-1, SINGLE-SOURCE, EXAM-INTAKE-E1, TEST-CONTENT-155, SYLLABUS-ALIAS-GUARD, PATTERN-INTAKE-P1 |
 | TAX-SUBJECT | advisory `taxonomy-scope:<existing subject>`: TOPICs under a real / QA subject (`_qa-course` qaTopic, the run-fixture parent, the first subjects by name), `fn_taxonomy_merge_nodes` | GAP2-4A, READERS, SYLIMPORT1, CA4, CA7, QUESTION-SUBTOPIC-MAP, TAXONOMY-MERGE-FK-CLASSIFIED |
 | LESSON-QA | the QA lesson `qa-number-system-concept-lesson` and QA node lessons (`node_lesson:<node>`, `learning_documents` / `document_versions`), `prompt_templates` LESSON | GAP2-4A, READERS, CA4, LESSON-PROMPT-2, CA5, CA7, TEST-CONTENT-155 |
 | LAUNCH-QA | the QA exam's `exam_course_launches` (`exam_course_launch:<qa exam>`) | CA7, LAUNCH-MODE-1 |
 | PROGRESS-QA | the QA student's `user_lesson_progress` / `lesson_reading_sessions` / quick-check rows | CA5, PUBLISH-IMPACT, PUBLISH-CONFIRM, COURSE-UX-1 |
 | PATTERN-QA | the QA exam's `exam_cycles` / `exam_patterns` / `pattern_sections` / `exam_selection_stages` / `mock_templates` / `mock_tests` | PATTERN-INTAKE-P1, SYLLABUS-MAP-B1, MOCK-SAFETY, SECTION-CHOICE-GROUP, MOCK-MEDIUM |
 | EXAM-ROW | the `exams` row of qa-syllabus-test (logo override, slug rename, the e2e override COMMITTED by LOGO-UX1-E2E) + `conducting_orgs` fixture bodies | GAP2-4A, READERS, EXAM-CATEGORIES, EXAM-LOGO-1, LOGO-UX1-E2E |
-| QUESTIONS-QA | questions / question versions on the QA exam and QA topics | GAP2-4A, READERS, CA1, MOCK-SAFETY, MOCK-MEDIUM, QUESTION-SUBTOPIC-MAP |
+| QUESTIONS-QA | questions / question versions on the QA exam and QA topics, and QA_FIXTURE-topic questions on SSC CGL (MOCK-SAFETY; the GAP2-4A / READERS negative controls) | GAP2-4A, READERS, CA1, MOCK-SAFETY, MOCK-MEDIUM, QUESTION-SUBTOPIC-MAP |
 | QA-USERS | `user_profiles` / `auth.users` of the QA users | RLS, ADMIN-QA-EXCLUDE |
 | PROMPT-EXAM_NOTE | `prompt_templates` EXAM_NOTE | EXAM-NOTE-PROMPT-1 |
 | (read only) | no write | QA-SESSION-PROBE, SYLLABUS-MAP-B3-READER (master outlines), EXAM-INTAKE-E2 (catalog + the published CGL read model) |

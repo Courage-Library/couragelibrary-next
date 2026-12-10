@@ -10,6 +10,10 @@
  *   The only exception is IMP-3 (parallel duplicate), which must commit one import to
  *   prove the race guard; it deletes exactly the rows it created (DRAFTs) afterwards.
  * - Verifies baseline counts are identical before and after the run.
+ * - LIVE-REAL-ROW-WRITES (owner 2026-12-10, CONTENT-PURGE-1): no check depends on a real question, mock or answer.
+ *   Probe questions are QA fixtures (the permanent QA_FIXTURE topic of migration 166, on the QA exam); BF-1..3, SEL-1
+ *   and RLS-API build their own fixture rows (questions, a QA fixture mock: gate key QF1-DB) inside rolled-back
+ *   transactions so every "none violates" / "not readable" check has rows in scope. Nothing new is committed.
  *
  * Usage: node scripts/test_qf1_db.cjs
  */
@@ -19,6 +23,8 @@ const { safeBegin } = require('./db/live-safety.cjs'); // LIVE-LOCK-SWEEP: the o
 const fs = require('fs');
 const path = require('path');
 const { Client } = require('pg');
+const { qaBankTopic, qaBankQuestions, qaFixtureMockWithQuestions } = require('./live/_qa-mock.cjs');
+const { QA_EXAM, assertQaExam } = require('./live/_qa-exam-guard.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 // CI-1 Stage 2: the shared helper (.env.local locally; process.env on CI when CI=true and the file is absent)
@@ -148,16 +154,21 @@ async function leftovers(c, actor, since) {
     }
   };
 
+  // LIVE-REAL-ROW-WRITES (owner 2026-12-10, CONTENT-PURGE-1): every probe question is a QA fixture — imported under the
+  // permanent QA_FIXTURE topic (migration 166) on the QA exam (qa-syllabus-test; 158 lets an internal exam take QA_FIXTURE
+  // questions only). Was: "the first active topic" + "the first active non-internal exam" — a REAL exam (and IMP-3 commits
+  // its probe there; an exam with require_subtopic_on_publish (164) would also refuse PUB-1). Fixture mocks: gate key QF1-DB.
+  const q = async (s, p) => (await c.query(s, p)).rows;
+  const txq = () => async (s, p) => (await c.query(s, p)).rows; // a FRESH q per transaction: _qa-mock caches per q function
   const fixture = async () => {
-    const t = await c.query(`SELECT id FROM public.topics WHERE is_active ORDER BY id LIMIT 1`);
+    const topicId = await qaBankTopic(q);
     // GATE-SCOPE-SWEEP: the QA admin, never "the first account" (a real person's account)
     const u = await c.query(`SELECT id FROM auth.users WHERE email = 'qa-admin@courage-library.test'`);
-    // EXAM-QUESTION-LINK-1 (158): every probe question belongs to ONE exam — an active, non-internal exam (works before
-    // and after 158: the old import accepts an active exam, the new one requires an exam)
-    const e = await c.query(`SELECT e.id FROM public.exams e LEFT JOIN public.exam_categories ec ON ec.id = e.category_id WHERE e.is_active AND NOT coalesce(ec.is_internal, false) ORDER BY e.id LIMIT 1`);
+    const e = await c.query(`SELECT id FROM public.exams WHERE slug = $1`, [QA_EXAM]);
     const col = await c.query(`SELECT exists (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'questions' AND column_name = 'exam_id') has`);
-    assert(t.rows[0] && u.rows[0] && e.rows[0], 'need an active topic, the QA admin and an active exam');
-    return { topicId: t.rows[0].id, actor: u.rows[0].id, examId: e.rows[0].id, examColumn: col.rows[0].has };
+    assert(u.rows[0] && e.rows[0], 'need the QA admin and the QA exam');
+    await assertQaExam(q, e.rows[0].id);
+    return { topicId, actor: u.rows[0].id, examId: e.rows[0].id, examColumn: col.rows[0].has };
   };
   const tag = `QF1DBTEST-${Date.now()}`;
   const mkItem = (n, stem) => ({
@@ -187,23 +198,54 @@ async function leftovers(c, actor, since) {
   const before = await leftovers(c, suiteActor, suiteStart);
 
   // ---------------- Backfill ----------------
-  await test('BF-1 no NULL checksum; one authoring row per version', async () => {
-    const r = (await c.query(`SELECT (SELECT count(*) FROM public.question_versions WHERE content_checksum IS NULL)::int nullck,
-      (SELECT count(*) FROM public.question_versions qv WHERE NOT EXISTS (SELECT 1 FROM public.question_version_authoring a WHERE a.version_id = qv.id))::int missing,
-      (SELECT count(*) FROM public.question_versions)::int qv, (SELECT count(*) FROM public.question_version_authoring)::int auth`)).rows[0];
-    assert(r.nullck === 0 && r.missing === 0 && r.qv === r.auth, JSON.stringify(r));
-  });
-  await test('BF-2 legacy lifecycle rule (published_at OR question published ⇔ PUBLISHED)', async () => {
-    const r = await c.query(`SELECT count(*)::int n FROM public.question_versions qv JOIN public.questions q ON q.id = qv.question_id
-      JOIN public.question_version_authoring a ON a.version_id = qv.id
-      WHERE a.origin = 'LEGACY_UNKNOWN' AND ((qv.published_at IS NOT NULL OR q.status = 'published') <> (qv.lifecycle_status = 'PUBLISHED'))`);
-    assert(r.rows[0].n === 0, `${r.rows[0].n} mismatched`);
-  });
-  await test('BF-3 mock_questions reference only PUBLISHED/SUPERSEDED versions', async () => {
-    const r = await c.query(`SELECT count(*)::int n FROM public.mock_questions mq JOIN public.question_versions qv ON qv.id = mq.question_version_id
-      WHERE qv.lifecycle_status NOT IN ('PUBLISHED','SUPERSEDED')`);
-    assert(r.rows[0].n === 0, `${r.rows[0].n} rows`);
-  });
+  // LIVE-REAL-ROW-WRITES: BF-1..3 still assert 0 violations over ALL rows, but each now runs in a rolled-back transaction
+  // with QA fixture rows of its own kind in scope (asserted), so "every X has Y" is never proven over 0 rows after the purge.
+  await test('BF-1 no NULL checksum; one authoring row per version (fixture versions in scope)', () =>
+    rolledBack(async () => {
+      const f = await fixture();
+      const pub = await qaBankQuestions(q, f.actor, 1, `${tag} BF-1`);
+      const dr = await importBatch(c, f, [mkItem(31)]);
+      const mine = [pub[0].versionId, dr.items[0].version_id];
+      const r = (await c.query(`SELECT (SELECT count(*) FROM public.question_versions WHERE content_checksum IS NULL)::int nullck,
+        (SELECT count(*) FROM public.question_versions qv WHERE NOT EXISTS (SELECT 1 FROM public.question_version_authoring a WHERE a.version_id = qv.id))::int missing,
+        (SELECT count(*) FROM public.question_versions)::int qv, (SELECT count(*) FROM public.question_version_authoring)::int auth,
+        (SELECT count(*) FROM public.question_versions qv WHERE qv.id = ANY($1::uuid[]) AND qv.content_checksum IS NOT NULL
+           AND EXISTS (SELECT 1 FROM public.question_version_authoring a WHERE a.version_id = qv.id))::int fx`, [mine])).rows[0];
+      assert(r.fx === 2, `${r.fx} of 2 fixture versions (1 PUBLISHED, 1 DRAFT) in scope with a checksum + an authoring row`);
+      assert(r.nullck === 0 && r.missing === 0 && r.qv === r.auth, JSON.stringify(r));
+    }));
+  await test('BF-2 legacy lifecycle rule (published_at OR question published ⇔ PUBLISHED; LEGACY_UNKNOWN fixtures in scope)', () =>
+    rolledBack(async () => {
+      const f = await fixture();
+      // two QA fixture versions carry a LEGACY_UNKNOWN authoring row (a DRAFT's authoring row may be replaced; the
+      // transition function itself writes LEGACY_UNKNOWN for a version without one): one is then published through the
+      // official path, one stays DRAFT — both sides of the ⇔ are in scope
+      const leg = await importBatch(c, f, [mkItem(41), mkItem(42)]);
+      for (const it of leg.items) {
+        await c.query(`DELETE FROM public.question_version_authoring WHERE version_id = $1`, [it.version_id]);
+        await c.query(`INSERT INTO public.question_version_authoring (version_id, origin) VALUES ($1, 'LEGACY_UNKNOWN')`, [it.version_id]);
+      }
+      await reviewAndPublish(f, leg.items[0].version_id);
+      const scope = (await c.query(`SELECT qv.lifecycle_status s, qv.published_at IS NOT NULL pub_at, q.status FROM public.question_versions qv
+          JOIN public.questions q ON q.id = qv.question_id JOIN public.question_version_authoring a ON a.version_id = qv.id
+          WHERE a.origin = 'LEGACY_UNKNOWN' AND qv.id = ANY($1::uuid[]) ORDER BY qv.lifecycle_status DESC`, [leg.items.map((i) => i.version_id)])).rows;
+      assert(scope.length === 2 && scope[0].s === 'PUBLISHED' && scope[0].pub_at && scope[0].status === 'published' && scope[1].s === 'DRAFT' && !scope[1].pub_at && scope[1].status === 'draft',
+        `LEGACY_UNKNOWN fixtures in scope: ${JSON.stringify(scope)} (want PUBLISHED + DRAFT)`);
+      const r = await c.query(`SELECT count(*)::int n FROM public.question_versions qv JOIN public.questions q ON q.id = qv.question_id
+        JOIN public.question_version_authoring a ON a.version_id = qv.id
+        WHERE a.origin = 'LEGACY_UNKNOWN' AND ((qv.published_at IS NOT NULL OR q.status = 'published') <> (qv.lifecycle_status = 'PUBLISHED'))`);
+      assert(r.rows[0].n === 0, `${r.rows[0].n} mismatched`);
+    }));
+  await test('BF-3 mock_questions reference only PUBLISHED/SUPERSEDED versions (a QA fixture mock in scope)', () =>
+    rolledBack(async () => {
+      const f = await fixture();
+      const mock = await qaFixtureMockWithQuestions(txq(), 'QF1-DB', f.actor, { count: 2, slugSuffix: 'bf3' });
+      const r = (await c.query(`SELECT count(*) FILTER (WHERE qv.lifecycle_status NOT IN ('PUBLISHED','SUPERSEDED'))::int n,
+          count(*) FILTER (WHERE mq.mock_test_id = $1)::int fx
+        FROM public.mock_questions mq JOIN public.question_versions qv ON qv.id = mq.question_version_id`, [mock.mockId])).rows[0];
+      assert(r.fx === 2, `${r.fx} of 2 fixture mock questions in scope`);
+      assert(r.n === 0, `${r.n} rows`);
+    }));
 
   // ---------------- Import ----------------
   await test('IMP-1 import 3 → 3 DRAFT, is_current=false, questions.status=draft, authoring rows', () =>
@@ -327,9 +369,16 @@ async function leftovers(c, actor, since) {
       const f = await fixture();
       const d = await importBatch(c, f, [mkItem(1)]);
       const draftV = d.items[0].version_id;
-      const mq = (await c.query(`SELECT mock_test_id, mock_section_id FROM public.mock_questions LIMIT 1`)).rows[0];
-      assert(mq, 'need an existing mock_questions row to test the guard');
-      await expectError(`INSERT INTO public.mock_questions (mock_test_id, mock_section_id, question_version_id, question_order) VALUES ($1, $2, $3, 99999)`, [mq.mock_test_id, mq.mock_section_id, draftV], 'QF_UNPUBLISHED_VERSION_IN_TEST');
+      // LIVE-REAL-ROW-WRITES: a QA fixture mock (gate QF1-DB) with one published fixture question takes the insert — was
+      // "the first real mock_questions row"; 3 published fixture questions on the same topic make the probes below non-vacuous
+      const mock = await qaFixtureMockWithQuestions(txq(), 'QF1-DB', f.actor, { count: 1, slugSuffix: 'sel1' });
+      const pub = await qaBankQuestions(q, f.actor, 3, `${tag} SEL-1`);
+      const pubVs = pub.map((x) => x.versionId);
+      // control: a published fixture version IS accepted into the same mock section (undone), so the refusal below is real
+      await c.query('SAVEPOINT ctl');
+      await c.query(`INSERT INTO public.mock_questions (mock_test_id, mock_section_id, question_version_id, question_order) VALUES ($1, $2, $3, 99998)`, [mock.mockId, mock.sections[0].id, pubVs[0]]);
+      await c.query('ROLLBACK TO SAVEPOINT ctl');
+      await expectError(`INSERT INTO public.mock_questions (mock_test_id, mock_section_id, question_version_id, question_order) VALUES ($1, $2, $3, 99999)`, [mock.mockId, mock.sections[0].id, draftV], 'QF_UNPUBLISHED_VERSION_IN_TEST');
       // SECDEF-S2-2 (090): the practice generator is no longer client-callable — an authenticated caller gets 42501
       await c.query('SAVEPOINT p0');
       await c.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: f.actor, role: 'authenticated' })]);
@@ -346,22 +395,21 @@ async function leftovers(c, actor, since) {
       await c.query('ROLLBACK TO SAVEPOINT p');
       const ids = (res && res.question_version_ids) || [];
       assert(!ids.includes(draftV), 'draft selected into practice session');
-      if (ids.length > 0) {
-        const nonPub = (await c.query(`SELECT count(*)::int n FROM public.question_versions WHERE id = ANY($1::uuid[]) AND NOT (lifecycle_status = 'PUBLISHED' AND is_current)`, [ids])).rows[0].n;
-        assert(nonPub === 0, `${nonPub} non-published selected`);
-      }
-      // GATE-HYGIENE-1: the topic probe can legitimately select nothing; a manual selection of the draft's question plus
-      // published questions must select ≥ 1 version and never the draft (non-vacuous proof)
-      const pubQs = (await c.query(`SELECT q.id FROM public.questions q JOIN public.question_versions v ON v.question_id = q.id AND v.is_current AND v.lifecycle_status = 'PUBLISHED' WHERE q.status = 'published' LIMIT 3`)).rows.map((r) => r.id);
-      assert(pubQs.length >= 1, 'no published question to probe with');
+      // GATE-HYGIENE-1 / LIVE-REAL-ROW-WRITES: the topic is the QA fixture topic, which holds the 3 published fixtures of
+      // this transaction — the topic probe must select ≥ 1 version now (was: may select nothing → WARN VACUOUS)
+      assert(ids.length >= 1, `topic probe selected nothing although ${pubVs.length} published fixture questions are on the topic: ${JSON.stringify(res).slice(0, 160)}`);
+      const nonPub = (await c.query(`SELECT count(*)::int n FROM public.question_versions WHERE id = ANY($1::uuid[]) AND NOT (lifecycle_status = 'PUBLISHED' AND is_current)`, [ids])).rows[0].n;
+      assert(nonPub === 0, `${nonPub} non-published selected`);
+      // a manual selection of the draft's question plus the 3 published fixture questions selects exactly those 3
+      // versions, never the draft (was: "any 3 real published questions")
+      const pubQs = pub.map((x) => x.questionId);
       await c.query('SAVEPOINT p2');
       await c.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: f.actor, role: 'service_role' })]);
       await c.query('SET LOCAL ROLE service_role');
       const man = (await c.query(`SELECT public.fn_generate_custom_practice_session('qf1-probe', 'MANUAL_SELECTION', '{}'::uuid[], 100, $1::uuid[]) AS r`, [[d.items[0].question_id, ...pubQs]])).rows[0].r;
       await c.query('ROLLBACK TO SAVEPOINT p2');
       const manIds = (man && man.question_version_ids) || [];
-      assert(manIds.length >= 1 && !manIds.includes(draftV), `manual selection: ${manIds.length} selected, draft ${manIds.includes(draftV) ? 'SELECTED' : 'excluded'}`);
-      if (!ids.length) lines.push('  WARN  VACUOUS (0 items): SEL-1 topic probe selected nothing (the manual probe above is the non-vacuous proof)');
+      assert(manIds.length === pubVs.length && pubVs.every((v) => manIds.includes(v)) && !manIds.includes(draftV), `manual selection: ${manIds.length} selected (want the ${pubVs.length} published fixtures), draft ${manIds.includes(draftV) ? 'SELECTED' : 'excluded'}`);
     }));
 
   // ---------------- RLS (SQL role simulation with real draft rows) ----------------
@@ -437,12 +485,44 @@ async function leftovers(c, actor, since) {
       if (typeof globalThis.WebSocket === 'undefined') globalThis.WebSocket = class DummyWebSocket {};
       const { createClient } = require('@supabase/supabase-js');
       const anon = createClient(apiUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
-      // GATE-HYGIENE-1: each "not readable" probe is only meaningful if such rows exist — count them as the owner first
+      // GATE-HYGIENE-1: each "not readable" probe is only meaningful if such rows exist. LIVE-REAL-ROW-WRITES: after
+      // CONTENT-PURGE-1 there may be no COMMITTED question rows at all, and the REST API sees committed rows only — this
+      // suite commits nothing for it (the owner's rule: fixtures live in rolled-back transactions). So the non-vacuous
+      // proof is the rolled-back fixture probe below: one QA fixture draft (version + options + answer + authoring row +
+      // import batch) exists, the owner sees each, and the anon role — the role PostgREST switches to for this key, same
+      // grants, same RLS — reads none of them. The REST probes keep proving the API path itself (42501 / nothing returned).
       const exist = (await c.query(`SELECT (SELECT count(*)::int FROM public.question_versions WHERE lifecycle_status NOT IN ('PUBLISHED', 'SUPERSEDED')) drafts,
           (SELECT count(*)::int FROM public.question_answers) answers, (SELECT count(*)::int FROM public.question_version_authoring) authoring,
           (SELECT count(*)::int FROM public.question_import_batches) batches`)).rows[0];
-      for (const [k, n] of Object.entries(exist)) if (n === 0) lines.push(`  WARN  VACUOUS (0 items): RLS-API ${k} — no such rows exist, so "not readable by anon" proves nothing for it`);
-      assert(exist.answers >= 1, 'no question_answers rows: the answers-hidden probe would be vacuous');
+      const fx = await rolledBack(async () => {
+        const f = await fixture();
+        const d = await importBatch(c, f, [mkItem(61)]);
+        const v = d.items[0].version_id;
+        const own = (await c.query(`SELECT (SELECT count(*)::int FROM public.question_versions WHERE id = $1 AND lifecycle_status = 'DRAFT') drafts,
+            (SELECT count(*)::int FROM public.question_options WHERE question_version_id = $1) options,
+            (SELECT count(*)::int FROM public.question_answers WHERE question_version_id = $1) answers,
+            (SELECT count(*)::int FROM public.question_version_authoring WHERE version_id = $1) authoring,
+            (SELECT count(*)::int FROM public.question_import_batches WHERE id = $2) batches`, [v, d.batch_id])).rows[0];
+        assert(own.drafts === 1 && own.options === 4 && own.answers === 1 && own.authoring === 1 && own.batches === 1, `fixture rows as the owner: ${JSON.stringify(own)} (want 1 / 4 / 1 / 1 / 1)`);
+        const probes = {
+          drafts: [`SELECT count(*)::int n FROM public.question_versions WHERE id = $1`, [v]],
+          options: [`SELECT count(*)::int n FROM public.question_options WHERE question_version_id = $1`, [v]],
+          answers: [`SELECT count(*)::int n FROM public.question_answers WHERE question_version_id = $1`, [v]],
+          authoring: [`SELECT count(*)::int n FROM public.question_version_authoring WHERE version_id = $1`, [v]],
+          batches: [`SELECT count(*)::int n FROM public.question_import_batches WHERE id = $1`, [d.batch_id]],
+        };
+        const seen = [];
+        for (const [k, [sql, params]] of Object.entries(probes)) {
+          await c.query('SAVEPOINT anonclaims');
+          await c.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ role: 'anon' })]);
+          const hidden = await unreadable('anon', sql, params);
+          await c.query('ROLLBACK TO SAVEPOINT anonclaims');
+          if (!hidden) seen.push(k);
+        }
+        assert(seen.length === 0, `anon (PostgREST role) reads fixture ${seen.join(', ')}`);
+        return Object.keys(probes).length;
+      });
+      for (const [k, n] of Object.entries(exist)) if (n === 0) lines.push(`  INFO  RLS-API ${k}: 0 committed rows — the REST probe returns nothing either way; the rolled-back fixture probe (${fx} kinds, anon role) is the proof`);
       // PAY-1 B2b (146, owner GO 2026-11-15, D2): the anon API reads NO question / mock content directly (draft or
       // published) — refused outright (42501); content reaches visitors only through the server / the 145 public reads
       for (const t of ['question_versions', 'question_options', 'mock_questions', 'mock_tests']) {

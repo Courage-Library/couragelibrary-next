@@ -85,7 +85,8 @@ const CAPS_PINNED = {
 const CONFLICT_MAP = {
   'SYL-QA-EXAM': {
     objects: 'advisory exam_syllabus:<qa-syllabus-test> (fn_syllabus_create_draft / publish / import_draft / intake_import / map_import / exam_intake_import), the one-PUBLISHED-per-exam index, exam_syllabus_versions / exam_syllabus_canonical_mappings rows of the QA exam',
-    gates: ['RLS', 'GAP2-4A', 'READERS', 'SYLIMPORT1', 'CA1-TAXONOMY-LIVE', 'CA2-INTAKE-LIVE', 'CA4-LESSONS-LIVE', 'INTAKE-ASSIST-1-LIVE', 'PUBLISH-CONFIRM-LIVE', 'SYLLABUS-MAP-B1-LIVE', 'SYLLABUS-MAP-B2-LIVE', 'EXAM-INTAKE-E1-LIVE', 'TEST-CONTENT-155-LIVE'],
+    // LIVE-REAL-ROW-WRITES (2026-12-10): SINGLE-SOURCE-LIVE S-2 / S-3 / S-4 now open their DRAFTs on the QA exam (was SSC CGL)
+    gates: ['RLS', 'GAP2-4A', 'READERS', 'SYLIMPORT1', 'CA1-TAXONOMY-LIVE', 'CA2-INTAKE-LIVE', 'CA4-LESSONS-LIVE', 'INTAKE-ASSIST-1-LIVE', 'PUBLISH-CONFIRM-LIVE', 'SYLLABUS-MAP-B1-LIVE', 'SYLLABUS-MAP-B2-LIVE', 'SINGLE-SOURCE-LIVE', 'EXAM-INTAKE-E1-LIVE', 'TEST-CONTENT-155-LIVE'],
   },
   'ESN-TABLE': {
     objects: 'exam_syllabus_nodes (any exam): SYLIMPORT1 I-9 runs CREATE TRIGGER on it (SHARE ROW EXCLUSIVE) — every insert into the table waits',
@@ -93,7 +94,8 @@ const CONFLICT_MAP = {
   },
   'TAX-ROOT': {
     objects: 'advisory taxonomy-scope:root — a root SUBJECT inserted into canonical_taxonomy_nodes (trg_guard_master_tree → fn_taxonomy_lock_scope(NULL)), held to the end of the transaction',
-    gates: ['SYLIMPORT1-SCOPE-CONTROLS', 'CA1-TAXONOMY-LIVE', 'CA2-INTAKE-LIVE', 'INTAKE-ASSIST-1-LIVE', 'SINGLE-SOURCE-LIVE', 'EXAM-INTAKE-E1-LIVE', 'TEST-CONTENT-155-LIVE', 'SYLLABUS-ALIAS-GUARD-LIVE', 'PATTERN-INTAKE-P1-LIVE'],
+    // LIVE-REAL-ROW-WRITES (2026-12-10): LESSON-PROMPT-2-LIVE C-1 now inserts its own QA_FIXTURE SUBJECT (was: the first real one)
+    gates: ['SYLIMPORT1-SCOPE-CONTROLS', 'CA1-TAXONOMY-LIVE', 'CA2-INTAKE-LIVE', 'LESSON-PROMPT-2-LIVE', 'INTAKE-ASSIST-1-LIVE', 'SINGLE-SOURCE-LIVE', 'EXAM-INTAKE-E1-LIVE', 'TEST-CONTENT-155-LIVE', 'SYLLABUS-ALIAS-GUARD-LIVE', 'PATTERN-INTAKE-P1-LIVE'],
   },
   'TAX-SUBJECT': {
     objects: 'advisory taxonomy-scope:<existing subject> — TOPIC rows inserted under a real / QA subject (the QA lesson topic\'s subject via _qa-course qaTopic, the run-fixture parent, the first subjects by name / display order) + fn_taxonomy_merge_nodes',
@@ -120,7 +122,7 @@ const CONFLICT_MAP = {
     gates: ['GAP2-4A', 'READERS', 'EXAM-CATEGORIES-LIVE', 'EXAM-LOGO-1-LIVE', 'LOGO-UX1-E2E'],
   },
   'QUESTIONS-QA': {
-    objects: 'questions / question versions on the QA exam and QA topics (fn_import_question_drafts, fn_publish_question_version, fn_transition_question_version)',
+    objects: 'questions / question versions on the QA exam and QA topics, and QA_FIXTURE-topic questions on SSC CGL (MOCK-SAFETY; GAP2-4A / READERS negative controls) (fn_import_question_drafts, fn_publish_question_version, fn_transition_question_version)',
     gates: ['GAP2-4A', 'READERS', 'CA1-TAXONOMY-LIVE', 'MOCK-SAFETY-LIVE', 'MOCK-MEDIUM-LIVE', 'QUESTION-SUBTOPIC-MAP-LIVE'],
   },
   'QA-USERS': {

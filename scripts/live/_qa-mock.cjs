@@ -80,6 +80,8 @@ async function qaFixtureMock(q, gate, { testType = 'full_length', isFree = false
   const perQ = cache.get(q) || {};
   cache.set(q, perQ);
   let base = perQ[gate];
+  // a cached base from an earlier (rolled-back) transaction on the same q is gone: re-check before re-use
+  if (base && !(await q(`select 1 from public.mock_templates where id = $1`, [base.templateId])).length) base = null;
   if (!base) {
     const [ex] = await q(`select id::text id from public.exams where slug = $1`, [QA_EXAM]);
     if (!ex) throw new Error(`qaFixtureMock: the QA exam (${QA_EXAM}) is missing`);

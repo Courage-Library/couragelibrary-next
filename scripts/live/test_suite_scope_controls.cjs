@@ -10,6 +10,9 @@
  *   C-3 a different actor edits nodes during the run, a subject included (+ audit rows)     → HOLDS
  *   C-4 a suite actor writes a syllabus audit row on a non-QA exam                         → FAILS
  *   C-5 a different actor creates a syllabus version on a non-QA exam (an intake)          → HOLDS
+ * LIVE-REAL-ROW-WRITES (owner 2026-12-10): C-1 / C-3's node edits are pinned to the controls' own nodes — the id AND
+ * metadata.source = QA_FIXTURE — and each must change exactly one row, else the run fails (never a real node). The
+ * non-QA exam of C-4 / C-5 is only named in an audit row the controls insert; no exam row is written.
  * Run: node scripts/live/test_suite_scope_controls.cjs
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
@@ -60,6 +63,11 @@ const TOUCH_KEYS = ['percentage', 'average', 'ratio-proportion', 'synonyms'];
     };
     const audit = (actorId, email, type, entity, targetId, newValue = null) =>
       q(`INSERT INTO public.admin_audit_logs (actor_id, actor_email, action_type, target_entity, target_id, old_value, new_value, reason) VALUES ($1, $2, $3, $4, $5, NULL, $6, 'SYLIMPORT1-SCOPE control')`, [actorId, email, type, entity, targetId, newValue]);
+    /** LIVE-REAL-ROW-WRITES: an edit of ONE of the controls' own QA_FIXTURE nodes, or a throw (never a real node) */
+    const editOwn = async (sql, id) => {
+      const r = await q(sql, [id]);
+      if (r.length !== 1) throw new Error(`node ${id} is not one of the controls' QA_FIXTURE nodes (${r.length} row(s)) — refusing to write a real row`);
+    };
     const caseRun = async (name, expectHold, fn) => {
       await c.query('SAVEPOINT sc');
       await fn();
@@ -71,7 +79,7 @@ const TOUCH_KEYS = ['percentage', 'average', 'ratio-proportion', 'synonyms'];
 
     await caseRun('C-0 no change', true, async () => {});
     const p1 = await caseRun('C-1 a suite actor edits a touch-set node (+ its audit row)', false, async () => {
-      await q(`UPDATE public.canonical_taxonomy_nodes SET name = name || ' (x)' WHERE id = $1`, [touchIds[0]]);
+      await editOwn(`UPDATE public.canonical_taxonomy_nodes SET name = name || ' (x)' WHERE id = $1 AND metadata ->> 'source' = 'QA_FIXTURE' RETURNING id`, touchIds[0]);
       await audit(ids['qa-staff'], 'qa-staff@courage-library.test', 'TAXONOMY_NODE_RENAME', 'canonical_taxonomy_node', touchIds[0]);
     });
     line(p1.some((x) => /touch-set changed/.test(x)) && p1.some((x) => /taxonomy audit row/.test(x)), 'C-1 is caught by BOTH checks', JSON.stringify(p1));
@@ -79,8 +87,8 @@ const TOUCH_KEYS = ['percentage', 'average', 'ratio-proportion', 'synonyms'];
       await audit(ids['qa-admin'], 'qa-admin@courage-library.test', 'TAXONOMY_NODE_DETAILS', 'canonical_taxonomy_node', outside.id);
     });
     await caseRun('C-3 a different actor edits nodes during the run (a subject included)', true, async () => {
-      await q(`UPDATE public.canonical_taxonomy_nodes SET name = name || ' (owner edit)' WHERE id = $1`, [outside.id]);
-      await q(`UPDATE public.canonical_taxonomy_nodes SET subject_type = CASE WHEN subject_type = 'APTITUDE' THEN 'REASONING' ELSE 'APTITUDE' END WHERE id = $1`, [subject.id]);
+      await editOwn(`UPDATE public.canonical_taxonomy_nodes SET name = name || ' (owner edit)' WHERE id = $1 AND metadata ->> 'source' = 'QA_FIXTURE' RETURNING id`, outside.id);
+      await editOwn(`UPDATE public.canonical_taxonomy_nodes SET subject_type = CASE WHEN subject_type = 'APTITUDE' THEN 'REASONING' ELSE 'APTITUDE' END WHERE id = $1 AND metadata ->> 'source' = 'QA_FIXTURE' RETURNING id`, subject.id);
       await audit(null, 'owner-control@courage-library.test', 'TAXONOMY_NODE_DETAILS', 'canonical_taxonomy_node', subject.id);
       await audit(null, 'owner-control@courage-library.test', 'TAXONOMY_NODE_DETAILS', 'canonical_taxonomy_node', outside.id);
     });

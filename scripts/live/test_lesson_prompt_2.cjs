@@ -7,6 +7,9 @@
  * Chunks: A the SQL template checker = lib/prompts/template.ts (v1, v2, sections, "one of" groups); every stored template
  * still passes · B LESSON v2 (the owner text, verbatim) saved as a DRAFT → activated → ACTIVE with the pinned hash, v1
  * RETIRED, audited, the same through the real RPCs an admin uses · C subject type REASONING (SUBJECT only) · Z nothing left.
+ * LIVE-REAL-ROW-WRITES (owner 2026-12-10): chunk C writes only its OWN rows — an INTERNAL QA_FIXTURE SUBJECT (subject_type
+ * APTITUDE) with one QA_FIXTURE TOPIC under it, created in the chunk's rolled-back transaction (was: the first real
+ * SUBJECT / TOPIC). Every probe is pinned to the id AND metadata.source = QA_FIXTURE.
  * Run: node scripts/live/test_lesson_prompt_2.cjs [--pre]
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
@@ -117,13 +120,19 @@ const ACTOR = 'lp2-smoke@courage-library.test';
     // ---------------- C: subject type REASONING
     await chunk(async () => {
       await migrate();
-      const [subj] = await q(`select id from public.canonical_taxonomy_nodes where node_type = 'SUBJECT' order by display_order limit 1`);
-      const [topic] = await q(`select id from public.canonical_taxonomy_nodes where node_type = 'TOPIC' limit 1`);
-      const okSubj = await svc(`update public.canonical_taxonomy_nodes set subject_type = 'REASONING' where id = $1`, [subj.id]);
-      const badTopic = await svc(`update public.canonical_taxonomy_nodes set subject_type = 'REASONING' where id = $1`, [topic.id]);
-      const badType = await svc(`update public.canonical_taxonomy_nodes set subject_type = 'MATHS' where id = $1`, [subj.id]);
-      chk('C-1 subject type REASONING is accepted on a SUBJECT; refused on a TOPIC and an unknown type stays refused (23514)',
-        okSubj.ok && !badTopic.ok && badTopic.code === '23514' && !badType.ok && badType.code === '23514', JSON.stringify({ okSubj, badTopic: badTopic.code, badType: badType.code }));
+      // the chunk's own nodes (rolled back): a root SUBJECT takes the advisory taxonomy-scope:root lock (CI-LEAN-2 TAX-ROOT)
+      const [subj] = await q(`insert into public.canonical_taxonomy_nodes (parent_id, node_type, name, slug, is_internal, subject_type, metadata)
+          values (null, 'SUBJECT', 'LP2 QA Subject', 'lp2-qa-subject', true, 'APTITUDE', '{"source":"QA_FIXTURE"}') returning id`);
+      const [topic] = await q(`insert into public.canonical_taxonomy_nodes (parent_id, node_type, name, slug, is_internal, metadata)
+          values ($1, 'TOPIC', 'LP2 QA Topic', 'lp2-qa-topic', true, '{"source":"QA_FIXTURE"}') returning id`, [subj.id]);
+      const OWN = `metadata ->> 'source' = 'QA_FIXTURE'`;
+      const okSubj = await svc(`update public.canonical_taxonomy_nodes set subject_type = 'REASONING' where id = $1 and ${OWN} returning subject_type`, [subj.id]);
+      const badTopic = await svc(`update public.canonical_taxonomy_nodes set subject_type = 'REASONING' where id = $1 and ${OWN} returning id`, [topic.id]);
+      const badType = await svc(`update public.canonical_taxonomy_nodes set subject_type = 'MATHS' where id = $1 and ${OWN} returning id`, [subj.id]);
+      const [after] = await q(`select (select subject_type from public.canonical_taxonomy_nodes where id = $1) s, (select subject_type from public.canonical_taxonomy_nodes where id = $2) t`, [subj.id, topic.id]);
+      chk('C-1 subject type REASONING is accepted on a SUBJECT (the chunk\'s QA_FIXTURE subject: exactly 1 row, now REASONING); refused on a TOPIC and an unknown type stays refused (23514)',
+        okSubj.ok && okSubj.rows.length === 1 && okSubj.rows[0].subject_type === 'REASONING' && after.s === 'REASONING' && after.t === null
+        && !badTopic.ok && badTopic.code === '23514' && !badType.ok && badType.code === '23514', JSON.stringify({ okSubj, badTopic: badTopic.code, badType: badType.code, after }));
     });
 
     const [z] = await q(`select (select count(*)::int from public.admin_audit_logs where actor_email = $1) audit,

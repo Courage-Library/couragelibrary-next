@@ -12,6 +12,9 @@
  * GATE-SCOPE-SWEEP (2026-10-29): every chunk builds its OWN fixtures (scripts/live/_qa-course.cjs, rolled back): a QA topic
  *   (+ a subtopic) with published node lessons, the QA exam's published syllabus over that topic, an INTERNAL QA topic for
  *   the refusal — never real SSC CGL, real lessons or real catch-all topics; launch / live counts are over the QA course only.
+ * LIVE-REAL-ROW-WRITES (owner 2026-12-10): chunk A's is_internal flips land only on the chunk's own QA_FIXTURE nodes (the
+ *   SUBTOPIC and its parent TOPIC, both created by fixture()): each UPDATE is pinned to the id AND metadata.source =
+ *   QA_FIXTURE, and must change exactly one row, else the chunk fails (never a real topic, not even rolled back).
  * Run: node scripts/live/test_ca7.cjs [--pre]
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
@@ -102,20 +105,25 @@ const ACTOR = 'ca7-smoke@courage-library.test';
       return { id: subDoc, node_id: sub.id, node_type: 'SUBTOPIC', parent_id: topic };
     };
     const servableHas = async (docId) => (await q(`select count(*)::int n from public.fn_servable_node_lessons() where document_id = $1`, [docId]))[0].n === 1;
+    // LIVE-REAL-ROW-WRITES: flips is_internal on ONE of the chunk's own QA_FIXTURE nodes, or throws (no real row is ever written)
+    const setInternal = async (id, v) => {
+      const r = await q(`update public.canonical_taxonomy_nodes set is_internal = $2 where id = $1 and metadata ->> 'source' = 'QA_FIXTURE' returning id`, [id, v]);
+      if (r.length !== 1) throw new Error(`CA7 A: node ${id} is not one of the chunk's QA_FIXTURE nodes (${r.length} row(s)) — refusing to write a real row`);
+    };
 
     // ---------------- A: flags
     await chunk(async () => {
       await migrate();
       const lesson = await fixture(true); // a SUBTOPIC lesson: its own flag and its parent's are both checked
       const before = await servableHas(lesson.id);
-      await q(`update public.canonical_taxonomy_nodes set is_internal = true where id = $1`, [lesson.node_id]);
+      await setInternal(lesson.node_id, true);
       const ownInternal = await servableHas(lesson.id);
-      await q(`update public.canonical_taxonomy_nodes set is_internal = false where id = $1`, [lesson.node_id]);
+      await setInternal(lesson.node_id, false);
       let parentInternal = null;
       if (lesson.node_type !== 'TOPIC' && lesson.parent_id) {
-        await q(`update public.canonical_taxonomy_nodes set is_internal = true where id = $1`, [lesson.parent_id]);
+        await setInternal(lesson.parent_id, true); // the chunk's own QA_FIXTURE TOPIC (fixture()), never a real parent
         parentInternal = await servableHas(lesson.id);
-        await q(`update public.canonical_taxonomy_nodes set is_internal = false where id = $1`, [lesson.parent_id]);
+        await setInternal(lesson.parent_id, false);
       }
       const anonFlag = await as('anon', ANON, `select is_test_content from public.learning_documents where id = $1`, [lesson.id]);
       const [stored] = await q(`select is_test_content from public.learning_documents where id = $1`, [lesson.id]);

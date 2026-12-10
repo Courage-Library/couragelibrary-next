@@ -27,6 +27,10 @@ const { Client } = require('pg');
 const { pgClient } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
 const F = require(path.join(ROOT, 'scripts/fixtures/pay1_146_statements.cjs'));
+// LIVE-REAL-ROW-WRITES (owner 2026-12-10): the owner deletes every question and mock — the replay's question (someQ),
+// the published static mock (2 questions in 2 sections), the draft mock and "another mock's question" are QA fixtures
+// on the QA exam, built inside this rolled-back transaction (scripts/live/_qa-mock.cjs)
+const { qaBankQuestions, qaFixtureMock, qaFixtureMockWithQuestions } = require(path.join(ROOT, 'scripts/live/_qa-mock.cjs'));
 
 const PRE = process.argv.includes('--pre');
 const QUIET = process.argv.includes('--quiet');
@@ -101,7 +105,26 @@ let BASELINE = new Map();
       const STAFF = ['authenticated', { sub: aid, role: 'authenticated', app_metadata: { role: 'admin' }, aal: 'aal2' }];
       const ANON = ['anon', { role: 'anon' }];
       CTX.exam = await one(`select e.id::text exam, c.id::text cycle from public.exams e join public.exam_cycles c on c.exam_id = e.id limit 1`);
-      CTX.someQ = await one(`select qv.id::text vid, qv.question_id::text qid from public.question_versions qv limit 1`);
+      // LIVE-REAL-ROW-WRITES: every content fixture is built HERE, before the BASELINE replay, so the baseline and the
+      // checked replay use the same rows (as the owner role: 146 / its rollback do not touch the owner)
+      let qaFx = null;
+      await c.query('SAVEPOINT qafx');
+      try {
+        const [solo] = await qaBankQuestions(q, aid, 1, 'PAY1-REVOKE someQ'); // a bank question in no mock (bookmark / report)
+        const pub = await qaFixtureMockWithQuestions(q, 'PAY1-REVOKE', aid, { count: 2, sections: 2, publish: true, slugSuffix: 'pub' });
+        const otherM = await qaFixtureMockWithQuestions(q, 'PAY1-REVOKE', aid, { count: 1, slugSuffix: 'other' });
+        const draftM = await qaFixtureMock(q, 'PAY1-REVOKE', { slugSuffix: 'draft' });
+        // the draft mock gets a copy of one of the published mock's sections (the R-J "draft sections not readable" check)
+        await q(`insert into public.mock_sections (mock_test_id, section_name, section_order, num_questions, subject_id)
+            select $2::uuid, s.section_name, s.section_order, s.num_questions, s.subject_id from public.mock_sections s where s.id = $1`, [pub.sections[0].id, draftM.mockId]);
+        qaFx = { solo, pub, otherM, draftM };
+        await c.query('RELEASE SAVEPOINT qafx');
+      } catch (e) {
+        await c.query('ROLLBACK TO SAVEPOINT qafx');
+        if (!LOCAL) throw new Error(`QA fixtures: ${String(e.code || e.message || e).slice(0, 160)}`);
+        console.log(`  note: QA fixtures unavailable in this local copy (${e.code || 'error'}) — synthetic content rows instead`);
+      }
+      CTX.someQ = qaFx ? { vid: qaFx.solo.versionId, qid: qaFx.solo.questionId } : null;
       // BASELINE: the replay WITHOUT 146. --pre: before the apply. --local: 146 rolled back inside a savepoint. VERIFY
       // mode on the live database (CI / nightly / after an apply): NO DDL at all (a rolled-back DROP / CREATE POLICY or
       // GRANT still holds its lock until the transaction ends — it blocked parallel gates (CA1, run 43711413328) and would
@@ -148,19 +171,16 @@ let BASELINE = new Map();
 
       // ---------- fixtures: a published static mock with ≥ 2 questions + a draft mock + another mock's question
       let fx = null;
-      const real = await one(`select m.id::text mock, (array_agg(mq.id::text order by mq.question_order))[1:2] mqs
+      // LIVE-REAL-ROW-WRITES: the same shape as before (a published static mock with ≥ 2 questions and sections, another
+      // mock's question, a draft mock with a section), now the QA fixtures built above — re-read with the old filters
+      const real = qaFx && await one(`select m.id::text mock, (array_agg(mq.id::text order by mq.question_order))[1:2] mqs, count(distinct mq.mock_section_id)::int secs
             from public.mock_tests m join public.mock_questions mq on mq.mock_test_id = m.id
-           where m.status = 'published' and not m.is_dynamic and exists (select 1 from public.mock_sections s where s.mock_test_id = m.id)
-           group by m.id having count(*) >= 2 order by m.id limit 1`);
-      const otherMq = real && await one(`select mq.id::text id from public.mock_questions mq where mq.mock_test_id <> $1::uuid limit 1`, [real.mock]);
-      let draftMock = null;
-      if (real && otherMq) {
-        // a DRAFT copy of the real mock with a copy of one of its sections (rolled back with everything else)
-        draftMock = await one(`insert into public.mock_tests select (jsonb_populate_record(null::public.mock_tests, to_jsonb(m) || jsonb_build_object('id', gen_random_uuid(), 'slug', m.slug || '-revoke-gate-draft', 'status', 'draft'))).* from public.mock_tests m where m.id = $1 returning id::text id`, [real.mock]);
-        await q(`insert into public.mock_sections (id, mock_test_id, section_name, num_questions, subject_id) select gen_random_uuid(), $2::uuid, s.section_name, s.num_questions, s.subject_id from public.mock_sections s where s.mock_test_id = $1 limit 1`, [real.mock, draftMock.id]);
-      }
-      if (real && otherMq && draftMock) fx = { mock: real.mock, mq1: real.mqs[0], mq2: real.mqs[1], otherMq: otherMq.id, draft: draftMock.id };
-      else if (LOCAL) {
+           where m.id = $1 and m.status = 'published' and not m.is_dynamic and exists (select 1 from public.mock_sections s where s.mock_test_id = m.id)
+           group by m.id having count(*) >= 2`, [qaFx.pub.mockId]);
+      const otherMq = real && await one(`select mq.id::text id from public.mock_questions mq where mq.mock_test_id = $1::uuid and $1::uuid <> $2::uuid`, [qaFx.otherM.mockId, real.mock]);
+      const draftMock = real && await one(`select m.id::text id from public.mock_tests m where m.id = $1 and m.status = 'draft' and exists (select 1 from public.mock_sections s where s.mock_test_id = m.id)`, [qaFx.draftM.mockId]);
+      if (real && real.secs >= 2 && otherMq && draftMock) fx = { mock: real.mock, mq1: real.mqs[0], mq2: real.mqs[1], otherMq: otherMq.id, draft: draftMock.id };
+      else if (LOCAL && !qaFx) {
         // synthetic content rows (FK checks off ONLY while the fixture is written; the replay runs normally)
         await c.query(`SET LOCAL session_replication_role = replica`);
         const g = await one(`select gen_random_uuid()::text tpl, gen_random_uuid()::text subj, gen_random_uuid()::text topic`);

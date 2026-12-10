@@ -10,6 +10,12 @@
  * Chunks: A structure / grants / bodies never client-readable · B the SQL validator = lib/lessons/blocks.ts (vectors +
  * a converted v1 lesson) · C lifecycle: draft → publish → current per language, frozen when published · D the MDX path
  * retired (118; with --pre118 the migration runs inside the chunk) · Z nothing left.
+ * LIVE-REAL-ROW-WRITES (owner 2026-12-10): chunk D no longer probes a REAL legacy version (a refused UPDATE still row-locks
+ * a production row). 118 refuses every new LEGACY_MDX row, so the gate cannot create one in public.document_versions;
+ * instead D-1 runs the probes on its OWN legacy rows in a session temp table (no taxonomy node, no shared object: this gate
+ * runs in the parallel security shard) that fires the SAME trigger function public.fn_guard_retired_mdx_versions(), and D-0
+ * proves from the catalog that public.document_versions fires exactly that function (BEFORE INSERT OR UPDATE, FOR EACH
+ * ROW, enabled) and learning_documents its pointer guard. The pointer probe runs on the gate's own fixture document.
  * Run: node scripts/live/test_ca3_lessons.cjs [--pre]
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
@@ -210,14 +216,47 @@ const LEGACY_HASH = `select count(*)::int n, left(md5(coalesce(string_agg(id::te
       await chunk(async () => {
         await migrate();
         if (PRE118) await c.query(MIGRATION_118);
-        const [legacy] = await q(`select v.id, v.document_id from public.document_versions v where v.content_format = 'LEGACY_MDX' order by v.id limit 1`);
         const hex = 'b'.repeat(64);
         const ins = await svc(`insert into public.document_versions (document_id, version_number, schema_version, compiler_version, component_contract_version,
             source_spec_storage_key, source_spec_hash, compiled_artifact_storage_key, compiled_artifact_hash, author_type, review_status, is_published)
             values ($1, 99, '1', '1', '1', 'x/spec', $2, 'x/mdx', $2, 'HUMAN', 'DRAFT', false)`, [doc.id, hex]);
-        const edit = legacy ? await svc(`update public.document_versions set review_status = 'APPROVED' where id = $1`, [legacy.id]) : { ok: false, msg: 'no legacy row' };
-        const promote = legacy ? await svc(`update public.document_versions set is_current = true where id = $1`, [legacy.id]) : { ok: false, msg: 'no legacy row' };
-        const ptr = legacy ? await svc(`update public.learning_documents set current_published_version_id = $1 where id = $2`, [legacy.id, legacy.document_id]) : { ok: false, msg: 'no legacy row' };
+        // D-0 the catalog: the real tables fire the guard functions the probes below exercise
+        const trg = await q(`select t.tgname, pg_get_triggerdef(t.oid) d, t.tgenabled::text e from pg_trigger t
+            where (t.tgrelid = 'public.document_versions'::regclass and t.tgname = 'trg_guard_retired_mdx_versions')
+               or (t.tgrelid = 'public.learning_documents'::regclass and t.tgname = 'trg_guard_document_pointer_blocks')`);
+        const tv = trg.find((t) => t.tgname === 'trg_guard_retired_mdx_versions');
+        const tp = trg.find((t) => t.tgname === 'trg_guard_document_pointer_blocks');
+        chk('D-0 the catalog: public.document_versions fires fn_guard_retired_mdx_versions BEFORE INSERT OR UPDATE FOR EACH ROW and learning_documents fires fn_guard_document_pointer_blocks BEFORE INSERT OR UPDATE OF current_published_version_id FOR EACH ROW, both enabled',
+          trg.length === 2 && tv && tv.e === 'O' && /BEFORE INSERT OR UPDATE ON public\.document_versions FOR EACH ROW EXECUTE FUNCTION (public\.)?fn_guard_retired_mdx_versions\(\)/.test(tv.d)
+          && tp && tp.e === 'O' && /BEFORE INSERT OR UPDATE OF current_published_version_id ON public\.learning_documents FOR EACH ROW EXECUTE FUNCTION (public\.)?fn_guard_document_pointer_blocks\(\)/.test(tp.d),
+          JSON.stringify(trg));
+        // the gate's OWN legacy rows: a session temp table shaped like document_versions (rolled back / dropped with the
+        // transaction), rows written BEFORE the same guard function is attached to it
+        const own = async (sql, p) => {
+          await c.query('savepoint o');
+          try { const r = (await c.query(sql, p)).rows; await c.query('release savepoint o'); return { ok: true, rows: r }; }
+          catch (e) { await c.query('rollback to savepoint o'); return { ok: false, code: e.code, msg: String(e.message).slice(0, 200) }; }
+        };
+        await q(`create temp table ca3_legacy_probe on commit drop as select * from public.document_versions where false`);
+        const mkRow = async (format, current) => (await q(`insert into pg_temp.ca3_legacy_probe (id, document_id, version_number, content_format, review_status, is_published, is_current,
+            source_spec_storage_key, source_spec_hash, compiled_artifact_storage_key, compiled_artifact_hash)
+            values (gen_random_uuid(), $1, 98, $2, 'PUBLISHED', true, $3, 'x/spec', $4, 'x/mdx', $4) returning id`, [doc.id, format, current, hex]))[0].id;
+        const L1 = await mkRow('LEGACY_MDX', false);
+        const L2 = await mkRow('LEGACY_MDX', true);
+        const B1 = await mkRow('BLOCKS', false);
+        await q('create trigger ca3_legacy_probe_guard before insert or update on pg_temp.ca3_legacy_probe for each row execute function public.fn_guard_retired_mdx_versions()');
+        const insTemp = await own(`insert into pg_temp.ca3_legacy_probe (id, document_id, version_number, content_format) values (gen_random_uuid(), $1, 97, 'LEGACY_MDX')`, [doc.id]);
+        const edit = await own(`update pg_temp.ca3_legacy_probe set review_status = 'APPROVED' where id = $1`, [L1]);
+        const promote = await own(`update pg_temp.ca3_legacy_probe set is_current = true where id = $1`, [L1]);
+        const demote = await own(`update pg_temp.ca3_legacy_probe set is_current = false where id = $1`, [L2]);
+        const blocksEdit = await own(`update pg_temp.ca3_legacy_probe set review_status = 'APPROVED' where id = $1`, [B1]);
+        // the pointer guard on the gate's OWN document: a real legacy version is only READ by the guard (refused before any
+        // FK check); with none left, the gate's own legacy row (not a BLOCKS version of public.document_versions either)
+        const [realLegacy] = await q(`select v.id from public.document_versions v where v.content_format = 'LEGACY_MDX' order by v.id limit 1`);
+        const [ptrDoc] = await q(`insert into public.learning_documents (learning_unit_id, canonical_slug, document_type, status, access_level) values ($1, 'ca3-smoke-legacy-pointer', 'CONCEPT_LESSON', 'DRAFT', 'FREE') returning id`, [doc.learning_unit_id]);
+        const ptr = await svc(`update public.learning_documents set current_published_version_id = $1 where id = $2`, [realLegacy ? realLegacy.id : L1, ptrDoc.id]);
+        chk(`D-1a the legacy guard on the gate's own rows (same function): a new legacy row, editing / re-promoting a legacy version → MDX_PATH_RETIRED; demoting a current legacy version and editing a BLOCKS version pass; the gate's document pointed at a ${realLegacy ? 'legacy' : 'non-BLOCKS'} version → MDX_PATH_RETIRED`,
+          !insTemp.ok && /MDX_PATH_RETIRED/.test(insTemp.msg) && demote.ok && blocksEdit.ok, JSON.stringify({ insTemp, demote, blocksEdit }));
         const d = await svc(`select public.fn_lesson_save_draft($1, 'en', $2::jsonb, $3::jsonb, 'HUMAN', null, $4) r`, [doc.id, JSON.stringify(lesson.meta), JSON.stringify(lesson.blocks), ACTOR_EMAIL]);
         const pub = d.ok ? await svc(`select public.fn_lesson_publish($1, null, $2)`, [d.rows[0].r.version_id, ACTOR_EMAIL]) : d;
         const [cnt] = await q(`select count(*) filter (where is_current and content_format = 'LEGACY_MDX')::int legacy_current,
