@@ -113,7 +113,7 @@ const assert = (c, m) => {
         );
         assert(v, 'the QA fixture question is not servable or already in the QA vault');
         // SECURITY-HARDENING 167 (owner decisions 1 + 2): Memory Lock takes only a student-visible question the student has
-        // ANSWERED — a QA bank question (internal topic, inactive QA exam) the QA student never saw is refused, nothing
+        // ENCOUNTERED — a QA bank question (QA fixture topic, inactive QA exam) the QA student never saw is refused, nothing
         // written. The add → due → answer → reschedule flow is proven on a qualifying question by SEC-HARDEN-167-LIVE ML-*.
         const [h] = await q(`select to_regprocedure('public.fn_question_student_visible(uuid)') is not null ok`);
         if (h.ok) {

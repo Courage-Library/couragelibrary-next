@@ -109,11 +109,12 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
       const [pol] = await q(`select count(*)::int n from pg_policies where schemaname = 'storage' and tablename = 'objects' and (coalesce(qual, '') || coalesce(with_check, '')) like '%org-logos%'`);
       const fns = await q(`select p.oid::regprocedure::text s, p.prosecdef d, has_function_privilege('anon', p.oid, 'EXECUTE') a, has_function_privilege('authenticated', p.oid, 'EXECUTE') u, has_function_privilege('service_role', p.oid, 'EXECUTE') v
           from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('fn_logo_set', 'fn_logo_remove', 'fn_exam_course_launch_set')`);
-      const [sd] = await q(`select count(*)::int n from pg_proc where pronamespace = 'public'::regnamespace and prosecdef`);
+      // SECURITY-HARDENING 167: max.total less the allow-list entries whose migration is pending (pending_migration, not live yet)
+      const [sd] = await q(`select count(*)::int n, array_agg(proname || '(' || pg_get_function_identity_arguments(oid) || ')') sigs from pg_proc where pronamespace = 'public'::regnamespace and prosecdef`);
       const [src] = await q(`select prosrc from pg_proc where oid = 'public.fn_exam_course_launch_set(uuid, uuid, text, jsonb, uuid, text)'::regprocedure`);
       chk('A-1 catalog: logo columns (both paths GENERATED from the content hash); bucket org-logos public / 1 MB / webp only, NO storage policy; logo + launch functions INVOKER, service_role only; the launch requires a logo; SECURITY DEFINER count unchanged (116)',
         cols.length === 7 && gen === 'conducting_orgs.logo_path,exams.logo_override_path' && b && b.public === true && Number(b.file_size_limit) === 1048576 && b.m === '{image/webp}' && pol.n === 0
-        && fns.length === 3 && fns.every((f) => !f.d && !f.a && !f.u && f.v) && /logo_override_sha256 IS NOT NULL OR o\.logo_sha256 IS NOT NULL/.test(src.prosrc) && sd.n === require(path.join(ROOT, 'scripts/secdef/allowlist.json')).max.total,
+        && fns.length === 3 && fns.every((f) => !f.d && !f.a && !f.u && f.v) && /logo_override_sha256 IS NOT NULL OR o\.logo_sha256 IS NOT NULL/.test(src.prosrc) && sd.n === ((a, sigs) => a.max.total - Object.entries(a.functions).filter(([s, b]) => b.pending_migration && !sigs.includes(s)).length)(require(path.join(ROOT, 'scripts/secdef/allowlist.json')), sd.sigs || []),
         JSON.stringify({ cols: cols.length, gen, b, pol, fns, sd: sd.n }));
     });
 

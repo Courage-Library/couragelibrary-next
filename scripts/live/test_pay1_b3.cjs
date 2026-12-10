@@ -190,8 +190,8 @@ function client() {
       const refused = (r) => r.code === null && r.rows[0]?.r?.success === false && /not available/.test(r.rows[0].r.error || '');
       // a FREE arena opens on the project DB (the 3 fixture questions guarantee the pool); a local copy without the QA
       // admin has no questions, so there it only must NOT be refused by the PRO rule ("not available")
-      // SECURITY-HARDENING 167: the pools draw only student-visible questions (active exam, non-internal topic) — the QA bank
-      // questions (internal topic, inactive QA exam) never qualify, so with 167 the FREE arena must only NOT be refused by
+      // SECURITY-HARDENING 167: the pools draw only student-visible questions (active exam, not a QA fixture topic) — the QA
+      // bank questions (QA fixture topic, inactive QA exam) never qualify, so with 167 the FREE arena must only NOT be refused by
       // the PRO rule; the 167 pools are proven by SEC-HARDEN-167-LIVE BT-*
       const has167 = (await one(`select to_regprocedure('public.fn_question_student_visible(uuid)') is not null ok`)).ok === true;
       const freeOk = free.code === null && (free.rows[0]?.r?.success === true || ((has167 || (!!LOCAL && !admin)) && !/not available/.test(free.rows[0]?.r?.error || '')));

@@ -56,9 +56,10 @@ const TABLES = [
   'exam_knowledge_documents', 'exam_doc_versions', 'exam_posts', 'exam_sources', 'exam_claims', 'exam_claim_sources',
 ];
 // public read policies that must stay exactly as they were (name → USING expression), captured before 076
-// SECURITY-HARDENING 167 (owner decision 5): once 167 is APPLIED the taxonomy public read also hides INTERNAL nodes
+// SECURITY-HARDENING 167 (owner decision 5, narrowed by owner answer 1): once 167 is APPLIED the taxonomy public read also
+// hides QA FIXTURE nodes (is_qa_fixture; internal General Topics nodes stay readable)
 // (P-1 reads the ledger and swaps in PUBLIC_READ_167 below; before 167 the old rule must hold exactly)
-const PUBLIC_READ_167 = { canonical_taxonomy_nodes: ['Public candidates can view active canonical taxonomy nodes', '((is_active = true) AND (is_internal = false))'] };
+const PUBLIC_READ_167 = { canonical_taxonomy_nodes: ['Public candidates can view active canonical taxonomy nodes', '((is_active = true) AND (is_qa_fixture = false))'] };
 const PUBLIC_READ = {
   canonical_taxonomy_nodes: ['Public candidates can view active canonical taxonomy nodes', '(is_active = true)'],
   exam_syllabus_versions: ['Public candidates can view published exam syllabus versions', "((status = 'PUBLISHED'::text) AND (is_active = true))"],

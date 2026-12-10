@@ -4,13 +4,18 @@
 -- Restores, byte-exactly from the earlier migration text (md5(prosrc) = 167's preflight pins):
 --   fn_find_or_create_battle_room (3-arg) / fn_memory_lock_add / fn_memory_lock_answer  ← 147
 --   fn_check_practice_answer ← 143 · fn_public_hindi_question_count ← 145 · fn_mock_test_published ← 146
--- CREATE OR REPLACE keeps each ACL, class and search_path. Then drops the three 167 helpers (nothing references them
--- any more), re-grants anon SELECT on questions / question_sources / exam_question_mappings, restores the two read
--- policies ("(is_active = true)") and drops "topics: admin/staff read", and REMOVES app_metadata.qa_fixture_access from
--- every user that carries it (only the 3 QA identities did; 167's preflight refused any other) + ONE audit row
--- QA_FIXTURE_ACCESS_REVOKE. WARNING: with the 167 app code deployed, /memory-lock/session calls
--- fn_memory_lock_servable_ids — after this rollback it fails closed (an empty session) until the app is rolled back too;
--- QA journeys lose fixture-mock access (the app refuses fixture mocks without the flag).
+--   fn_qf_enforce_question_version_integrity / _question_child_integrity / _authoring_integrity ← 063 (the QA-fixture
+--   purge exemption removed: every delete of an IN_REVIEW / APPROVED / PUBLISHED / SUPERSEDED row is refused again)
+-- CREATE OR REPLACE keeps each ACL, class and search_path. Then drops the purge function and the four 167 helpers
+-- (nothing references them any more), re-grants anon SELECT on questions / question_sources / exam_question_mappings,
+-- restores the two read policies ("(is_active = true)") and drops "topics: admin/staff read" (they referenced the
+-- column), drops the flag guard trigger + function, the check and the column canonical_taxonomy_nodes.is_qa_fixture,
+-- and REMOVES app_metadata.qa_fixture_access from every user that carries it (only the 3 QA identities did; 167's
+-- preflight refused any other) + ONE audit row QA_FIXTURE_ACCESS_REVOKE. A QA fixture purge already done is NOT undone
+-- (its rows are gone; its QA_FIXTURE_PURGE audit rows stay). WARNING: with the 167 app code deployed,
+-- /memory-lock/session calls fn_memory_lock_servable_ids — after this rollback it fails closed (an empty session) until
+-- the app is rolled back too; QA journeys lose fixture-mock access (the app refuses fixture mocks without the flag) and
+-- their delete falls back to archiving (scripts/e2e/_e2e-fixture-mock.cjs: no purge function → archive only).
 -- Run through scripts/db/apply-migration.cjs (no BEGIN / COMMIT here).
 -- =====================================================================================================================
 
@@ -413,9 +418,160 @@ AS $$
     SELECT EXISTS (SELECT 1 FROM public.mock_tests mt WHERE mt.id = p_mock_test_id AND mt.status = 'published');
 $$;
 
+CREATE OR REPLACE FUNCTION public.fn_qf_enforce_question_version_integrity()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_qf_write BOOLEAN := COALESCE(current_setting('app.qf_lifecycle_write', true), '') = 'on';
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.lifecycle_status <> 'DRAFT' AND NOT v_qf_write THEN
+            RAISE EXCEPTION 'QF_LIFECYCLE_VIOLATION: new question versions must start as DRAFT';
+        END IF;
+        RETURN NEW;
+    END IF;
+
+    IF TG_OP = 'DELETE' THEN
+        IF OLD.lifecycle_status IN ('IN_REVIEW', 'APPROVED', 'PUBLISHED', 'SUPERSEDED') THEN
+            RAISE EXCEPTION 'QF_IMMUTABLE_VERSION: % version % cannot be deleted', OLD.lifecycle_status, OLD.id;
+        END IF;
+        RETURN OLD;
+    END IF;
+
+    -- UPDATE
+    IF NEW.lifecycle_status IS DISTINCT FROM OLD.lifecycle_status AND NOT v_qf_write THEN
+        RAISE EXCEPTION 'QF_LIFECYCLE_VIOLATION: lifecycle_status may only change through Question Factory functions';
+    END IF;
+
+    IF OLD.lifecycle_status NOT IN ('DRAFT', 'CHANGES_REQUESTED') THEN
+        IF NEW.question_id IS DISTINCT FROM OLD.question_id
+           OR NEW.version_number IS DISTINCT FROM OLD.version_number
+           OR NEW.question_text IS DISTINCT FROM OLD.question_text
+           OR NEW.difficulty IS DISTINCT FROM OLD.difficulty
+           OR NEW.language IS DISTINCT FROM OLD.language
+           OR NEW.options_type IS DISTINCT FROM OLD.options_type
+           OR NEW.question_image_url IS DISTINCT FROM OLD.question_image_url
+           OR NEW.content_checksum IS DISTINCT FROM OLD.content_checksum THEN
+            RAISE EXCEPTION 'QF_IMMUTABLE_VERSION: content of % version % is frozen', OLD.lifecycle_status, OLD.id;
+        END IF;
+    END IF;
+
+    IF OLD.lifecycle_status IN ('PUBLISHED', 'SUPERSEDED') THEN
+        IF NEW.published_at IS DISTINCT FROM OLD.published_at THEN
+            RAISE EXCEPTION 'QF_IMMUTABLE_VERSION: % version % is frozen', OLD.lifecycle_status, OLD.id;
+        END IF;
+        IF NEW.is_current IS DISTINCT FROM OLD.is_current AND NOT v_qf_write THEN
+            RAISE EXCEPTION 'QF_IMMUTABLE_VERSION: is_current of % version % changes only via fn_publish_question_version', OLD.lifecycle_status, OLD.id;
+        END IF;
+        IF NEW.lifecycle_status IS DISTINCT FROM OLD.lifecycle_status
+           AND NOT (OLD.lifecycle_status = 'PUBLISHED' AND NEW.lifecycle_status = 'SUPERSEDED') THEN
+            RAISE EXCEPTION 'QF_IMMUTABLE_VERSION: % -> % is not allowed', OLD.lifecycle_status, NEW.lifecycle_status;
+        END IF;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.fn_qf_enforce_question_child_integrity()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_old_state TEXT;
+    v_new_state TEXT;
+BEGIN
+    IF TG_OP IN ('UPDATE', 'DELETE') THEN
+        SELECT lifecycle_status INTO v_old_state FROM public.question_versions WHERE id = OLD.question_version_id;
+    END IF;
+    IF TG_OP IN ('UPDATE', 'INSERT') THEN
+        SELECT lifecycle_status INTO v_new_state FROM public.question_versions WHERE id = NEW.question_version_id;
+    END IF;
+
+    IF TG_OP = 'DELETE' THEN
+        IF v_old_state IN ('IN_REVIEW', 'APPROVED', 'PUBLISHED', 'SUPERSEDED') THEN
+            RAISE EXCEPTION 'QF_IMMUTABLE_VERSION: % rows of a % version cannot be deleted', TG_TABLE_NAME, v_old_state;
+        END IF;
+        RETURN OLD;
+    END IF;
+
+    IF (v_old_state IS NOT NULL AND v_old_state NOT IN ('DRAFT', 'CHANGES_REQUESTED'))
+       OR (v_new_state IS NOT NULL AND v_new_state NOT IN ('DRAFT', 'CHANGES_REQUESTED')) THEN
+        RAISE EXCEPTION 'QF_IMMUTABLE_VERSION: % rows of a % version are frozen', TG_TABLE_NAME, COALESCE(v_new_state, v_old_state);
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.fn_qf_enforce_authoring_integrity()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_state TEXT;
+    v_qf_write BOOLEAN := COALESCE(current_setting('app.qf_lifecycle_write', true), '') = 'on';
+    v_fk_nulling_only BOOLEAN;
+BEGIN
+    SELECT lifecycle_status INTO v_state FROM public.question_versions WHERE id = OLD.version_id;
+
+    IF TG_OP = 'DELETE' THEN
+        IF v_state IN ('IN_REVIEW', 'APPROVED', 'PUBLISHED', 'SUPERSEDED') THEN
+            RAISE EXCEPTION 'QF_IMMUTABLE_VERSION: authoring record of a % version cannot be deleted', v_state;
+        END IF;
+        RETURN OLD;
+    END IF;
+
+    v_fk_nulling_only :=
+        NEW.version_id = OLD.version_id
+        AND NEW.origin IS NOT DISTINCT FROM OLD.origin
+        AND NEW.contract_version IS NOT DISTINCT FROM OLD.contract_version
+        AND NEW.context_hash IS NOT DISTINCT FROM OLD.context_hash
+        AND NEW.authoring_metadata IS NOT DISTINCT FROM OLD.authoring_metadata
+        AND NEW.reviewed_at IS NOT DISTINCT FROM OLD.reviewed_at
+        AND NEW.review_notes IS NOT DISTINCT FROM OLD.review_notes
+        AND NEW.created_at IS NOT DISTINCT FROM OLD.created_at
+        AND (NEW.created_by IS NOT DISTINCT FROM OLD.created_by OR NEW.created_by IS NULL)
+        AND (NEW.reviewed_by IS NOT DISTINCT FROM OLD.reviewed_by OR NEW.reviewed_by IS NULL)
+        AND (NEW.import_batch_id IS NOT DISTINCT FROM OLD.import_batch_id OR NEW.import_batch_id IS NULL);
+    IF v_fk_nulling_only THEN
+        RETURN NEW;
+    END IF;
+
+    IF v_state IN ('PUBLISHED', 'SUPERSEDED') THEN
+        RAISE EXCEPTION 'QF_IMMUTABLE_VERSION: authoring/review record of % version % is frozen', v_state, OLD.version_id;
+    END IF;
+    IF NOT v_qf_write AND (
+        NEW.reviewed_by IS DISTINCT FROM OLD.reviewed_by
+        OR NEW.reviewed_at IS DISTINCT FROM OLD.reviewed_at
+        OR NEW.review_notes IS DISTINCT FROM OLD.review_notes
+    ) THEN
+        RAISE EXCEPTION 'QF_LIFECYCLE_VIOLATION: review fields change only through Question Factory functions';
+    END IF;
+    IF NEW.version_id IS DISTINCT FROM OLD.version_id
+       OR NEW.origin IS DISTINCT FROM OLD.origin
+       OR NEW.contract_version IS DISTINCT FROM OLD.contract_version
+       OR NEW.context_hash IS DISTINCT FROM OLD.context_hash
+       OR NEW.import_batch_id IS DISTINCT FROM OLD.import_batch_id
+       OR NEW.created_by IS DISTINCT FROM OLD.created_by
+       OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+        RAISE EXCEPTION 'QF_IMMUTABLE_VERSION: provenance of version % is immutable', OLD.version_id;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP FUNCTION public.fn_qa_fixture_purge_questions(uuid[], text);
 DROP FUNCTION public.fn_memory_lock_servable_ids(uuid, uuid[]);
 DROP FUNCTION public.fn_question_encountered(uuid, uuid);
 DROP FUNCTION public.fn_question_student_visible(uuid);
+DROP FUNCTION public.fn_qa_fixture_question_purgeable(uuid);
 
 GRANT SELECT ON public.questions TO anon;
 GRANT SELECT ON public.question_sources TO anon;
@@ -430,6 +586,11 @@ CREATE POLICY "Public candidates can view active canonical taxonomy nodes"
     ON public.canonical_taxonomy_nodes
     FOR SELECT
     USING (is_active = true);
+
+DROP TRIGGER trg_guard_taxonomy_qa_fixture_flag ON public.canonical_taxonomy_nodes;
+DROP FUNCTION public.fn_guard_taxonomy_qa_fixture_flag();
+ALTER TABLE public.canonical_taxonomy_nodes DROP CONSTRAINT canonical_taxonomy_nodes_qa_fixture_internal_check;
+ALTER TABLE public.canonical_taxonomy_nodes DROP COLUMN is_qa_fixture;
 
 DO $qa_flag_off$
 DECLARE
@@ -454,7 +615,16 @@ BEGIN
        OR md5((SELECT prosrc FROM pg_proc WHERE oid = 'public.fn_mock_test_published(uuid)'::regprocedure)) <> '6dd6065a44053dec97dd1615b0270558' THEN
         RAISE EXCEPTION 'SEC_HARDEN_167_ROLLBACK_PROOF: a function is not its earlier definition';
     END IF;
+    IF md5((SELECT prosrc FROM pg_proc WHERE oid = 'public.fn_qf_enforce_question_version_integrity()'::regprocedure)) <> 'f67b64b9b12a1ebef1410e7e0d280369'
+       OR md5((SELECT prosrc FROM pg_proc WHERE oid = 'public.fn_qf_enforce_question_child_integrity()'::regprocedure)) <> '6ffbb2ddc3a782b1cc61dee2bcf5f76f'
+       OR md5((SELECT prosrc FROM pg_proc WHERE oid = 'public.fn_qf_enforce_authoring_integrity()'::regprocedure)) <> 'c869ac54251ed759296e590c0675e87e' THEN
+        RAISE EXCEPTION 'SEC_HARDEN_167_ROLLBACK_PROOF: a delete-guard trigger function is not its 063 definition';
+    END IF;
     IF to_regprocedure('public.fn_question_student_visible(uuid)') IS NOT NULL
+       OR to_regprocedure('public.fn_qa_fixture_purge_questions(uuid[],text)') IS NOT NULL
+       OR to_regprocedure('public.fn_qa_fixture_question_purgeable(uuid)') IS NOT NULL
+       OR to_regprocedure('public.fn_guard_taxonomy_qa_fixture_flag()') IS NOT NULL
+       OR EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'canonical_taxonomy_nodes' AND column_name = 'is_qa_fixture')
        OR NOT has_table_privilege('anon', 'public.questions', 'SELECT')
        OR NOT has_table_privilege('anon', 'public.question_sources', 'SELECT')
        OR NOT has_table_privilege('anon', 'public.exam_question_mappings', 'SELECT')
@@ -462,7 +632,7 @@ BEGIN
        OR (SELECT qual FROM pg_policies WHERE schemaname = 'public' AND tablename = 'topics' AND policyname = 'Public read topics') IS DISTINCT FROM '(is_active = true)'
        OR EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'topics' AND policyname = 'topics: admin/staff read')
        OR EXISTS (SELECT 1 FROM auth.users WHERE raw_app_meta_data ? 'qa_fixture_access') THEN
-        RAISE EXCEPTION 'SEC_HARDEN_167_ROLLBACK_PROOF: helpers / grants / policies / flag not restored';
+        RAISE EXCEPTION 'SEC_HARDEN_167_ROLLBACK_PROOF: helpers / purge function / column / grants / policies / flag not restored';
     END IF;
 END
 $proof$;

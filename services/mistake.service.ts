@@ -985,8 +985,8 @@ export class MistakeService {
         weakTopics: [],
       };
     }
-    // SECURITY-HARDENING 167: an internal topic (a "General Topics" catch-all) is hidden from the session read; its name is
-    // filled from the server for exactly this student's own rows (lib/taxonomy/hidden-node-names.server.ts)
+    // SECURITY-HARDENING 167: a QA fixture topic (is_qa_fixture) is hidden from the session read; its name is filled
+    // from the server for exactly this student's own rows (lib/taxonomy/hidden-node-names.server.ts)
     await fillHiddenTopics(records, (r) => r.topic_id);
 
     let unresolvedCount = 0;
@@ -1149,8 +1149,8 @@ export class MistakeService {
     if (error || !data) {
       return { items: [], totalCount: 0, page, pageSize, totalPages: 0 };
     }
-    // SECURITY-HARDENING 167: an internal topic (a "General Topics" catch-all) is hidden from the session read; its name is
-    // filled from the server for exactly this student's own rows (lib/taxonomy/hidden-node-names.server.ts)
+    // SECURITY-HARDENING 167: a QA fixture topic (is_qa_fixture) is hidden from the session read; its name is filled
+    // from the server for exactly this student's own rows (lib/taxonomy/hidden-node-names.server.ts)
     await fillHiddenTopics(data, (r) => r.topic_id);
 
     // MISTAKE-VERSION-1: the text of the version the student ANSWERED (else the current one — never an arbitrary [0])
@@ -1289,8 +1289,8 @@ export class MistakeService {
       .maybeSingle();
 
     if (!vaultRow) return null;
-    // SECURITY-HARDENING 167: an internal topic (a "General Topics" catch-all) is hidden from the session read; its name is
-    // filled from the server for exactly this student's own rows (lib/taxonomy/hidden-node-names.server.ts)
+    // SECURITY-HARDENING 167: a QA fixture topic (is_qa_fixture) is hidden from the session read; its name is filled
+    // from the server for exactly this student's own rows (lib/taxonomy/hidden-node-names.server.ts)
     await fillHiddenTopics([vaultRow], (r) => r.topic_id);
     const v = vaultRow as any;
 
@@ -1852,8 +1852,8 @@ export class MistakeService {
     ]);
 
     const vaultRows = await attachQuestionTexts(vaultRes.data || []);
-    // SECURITY-HARDENING 167: an internal topic (a "General Topics" catch-all) is hidden from the session read; its name is
-    // filled from the server for exactly this student's own rows (lib/taxonomy/hidden-node-names.server.ts)
+    // SECURITY-HARDENING 167: a QA fixture topic (is_qa_fixture) is hidden from the session read; its name is filled
+    // from the server for exactly this student's own rows (lib/taxonomy/hidden-node-names.server.ts)
     await fillHiddenTopics(vaultRows, (r) => r.topic_id);
     const drillRows = drillsRes.data || [];
 

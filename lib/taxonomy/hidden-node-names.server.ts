@@ -1,12 +1,13 @@
 import "server-only";
 
 /**
- * SECURITY-HARDENING 167 (owner decision 5, 2026-12-10): anon and signed-in students no longer read INTERNAL taxonomy
- * nodes (canonical_taxonomy_nodes / topics policies: AND is_internal = false). Internal "<Subject> General Topics"
- * catch-alls still hold mapped questions, so a student's OWN rows (Mistake Vault, Memory Lock) can point at one, and
- * the student must still see its NAME. This is the narrow path: the server reads, with the service role, only the
- * id / name / slug / subject of exactly the node ids found in the student's own rows (already read under RLS), and
- * fills the embeds the policy now leaves empty. Nothing else of an internal node is exposed.
+ * SECURITY-HARDENING 167 (owner decision 5, narrowed by owner answer 1, 2026-12-10): anon and signed-in students no
+ * longer read QA FIXTURE taxonomy nodes (canonical_taxonomy_nodes / topics policies: is_qa_fixture = false). Internal
+ * "<Subject> General Topics" catch-alls stay readable. A QA identity's OWN rows (Mistake Vault, Memory Lock — the
+ * live-journeys fixture mock) can point at the QA fixture bank topic, and must still show its NAME. This is the narrow
+ * path: the server reads, with the service role, only the id / name / slug / subject of exactly the node ids found in
+ * the student's own rows (already read under RLS), and fills the embeds the policy now leaves empty. Nothing else of a
+ * hidden node is exposed.
  */
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 
@@ -29,7 +30,7 @@ export async function nodesByIds(ids: Iterable<string | null | undefined>): Prom
 
 /**
  * Fills `row[embedKey]` (default "topics") where the session read returned no node although the row has a topic id
- * (the node is internal and now hidden by the policy). Mutates and returns the same rows.
+ * (the node is a QA fixture and hidden by the policy). Mutates and returns the same rows.
  */
 export async function fillHiddenTopics<R extends object>(rows: R[], topicIdOf: (row: R) => string | null | undefined, embedKey = "topics"): Promise<R[]> {
   const missing = rows.filter((r) => {

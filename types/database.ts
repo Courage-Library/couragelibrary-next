@@ -598,6 +598,7 @@ export type Database = {
           id: string
           is_active: boolean
           is_internal: boolean
+          is_qa_fixture: boolean
           legacy_subject_id: string | null
           legacy_subject_id_node_type: string | null
           legacy_subtopic_id: string | null
@@ -624,6 +625,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           is_internal?: boolean
+          is_qa_fixture?: boolean
           legacy_subject_id?: string | null
           legacy_subject_id_node_type?: never
           legacy_subtopic_id?: string | null
@@ -649,6 +651,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           is_internal?: boolean
+          is_qa_fixture?: boolean
           legacy_subject_id?: string | null
           legacy_subject_id_node_type?: never
           legacy_subtopic_id?: string | null
@@ -10366,6 +10369,14 @@ export type Database = {
       fn_publish_question_version: {
         Args: { p_actor: string; p_version_id: string }
         Returns: Json
+      }
+      fn_qa_fixture_purge_questions: {
+        Args: { p_question_ids: string[]; p_reason: string }
+        Returns: Json
+      }
+      fn_qa_fixture_question_purgeable: {
+        Args: { p_question_id: string }
+        Returns: boolean
       }
       fn_qf_assert_item_shape: {
         Args: { p_item: Json; p_label: string }

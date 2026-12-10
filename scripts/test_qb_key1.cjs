@@ -77,8 +77,12 @@ const BAD_VERSION = 'bc0b7703-22a0-4234-933e-9db0029e59b8';
 // QA fixture versions (K-9: every edit refused, the rows hash identical before and after). Same rule, no real rows.
 // QA fixture questions (LIVE-REAL-ROW-WRITES): the stem tag of every question this gate imports (unique per gate)
 const TAG = 'QBKEY1-LRW';
-// K-9b: the published-immutable trigger functions (063, never redefined) — md5(pg_get_functiondef) prefixes
-const IMMUTABLE_FN_HASH = { child: 'bf756826dfd4', version: '68ce8e657c53' };
+// K-9b: the published-immutable trigger functions — md5(pg_get_functiondef) prefixes. 063 definitions until migration 167
+// (SECURITY-HARDENING, owner answer 3) is applied; 167 re-creates them with ONE anchored DELETE exemption (setting
+// app.qa_fixture_purge = 'on' AND fn_qa_fixture_question_purgeable re-checks the row's question) — its rollback restores
+// the 063 text byte-exactly. Which pair applies: the purge function's presence (167 creates both in one transaction).
+const IMMUTABLE_FN_HASH_063 = { child: 'bf756826dfd4', version: '68ce8e657c53' };
+const IMMUTABLE_FN_HASH_167 = { child: '653f8d43bf6d', version: 'd0ed49f682fd' };
 
 // ---------------------------------------------------------------- TS loader with stubs
 function loadTs(rel, stubs = {}) {
@@ -532,7 +536,9 @@ function supaMock(results) {
     // (never vacuous). Tolerated: the 8 archived CA-4 fixtures (088) while they still exist (CONTENT-PURGE-1 deletes them).
     await test('K-9b immutable triggers hash-pinned + enabled; every PUBLISHED version has a valid key (fixtures in scope)', async () => rolledBack(async () => {
       const fns = Object.fromEntries((await q(`SELECT p.proname, left(md5(pg_get_functiondef(p.oid)), 12) h FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname IN ('fn_qf_enforce_question_child_integrity', 'fn_qf_enforce_question_version_integrity')`)).map((r) => [r.proname, r.h]));
-      assert(fns.fn_qf_enforce_question_child_integrity === IMMUTABLE_FN_HASH.child && fns.fn_qf_enforce_question_version_integrity === IMMUTABLE_FN_HASH.version, `trigger functions changed: ${JSON.stringify(fns)}`);
+      const purge167 = (await q(`SELECT to_regprocedure('public.fn_qa_fixture_purge_questions(uuid[], text)') IS NOT NULL ok`))[0].ok === true;
+      const IMMUTABLE_FN_HASH = purge167 ? IMMUTABLE_FN_HASH_167 : IMMUTABLE_FN_HASH_063;
+      assert(fns.fn_qf_enforce_question_child_integrity === IMMUTABLE_FN_HASH.child && fns.fn_qf_enforce_question_version_integrity === IMMUTABLE_FN_HASH.version, `trigger functions changed (${purge167 ? '167' : '063'} pins): ${JSON.stringify(fns)}`);
       const trg = await q(`SELECT tgname, tgenabled FROM pg_trigger WHERE tgname IN ('trg_qf_question_answers_integrity', 'trg_qf_question_options_integrity', 'trg_qf_question_version_integrity')`);
       assert(trg.length === 3 && trg.every((t) => t.tgenabled === 'O'), `triggers: ${JSON.stringify(trg)}`);
       const fx = await qaBankQuestions(q, admin, 2, `${TAG} K-9b`);
@@ -712,12 +718,13 @@ function supaMock(results) {
         // before (the fixtures guarantee ≥ 3 servable questions in it)
         const bt = await asStudent({ sql: `SELECT public.fn_find_or_create_battle_room($1, true, 'FREE') r`, params: [topic] },
           async (r) => (r && r.success ? checkQuestions((await q(`SELECT question_ids FROM public.quiz_battle_rooms WHERE id = $1`, [r.room_id]))[0].question_ids) : {}));
-        // SECURITY-HARDENING 167 (owner decision 1): the QA bank topic is INTERNAL — a room on it is refused before any
-        // question is drawn, and the global pool holds only student-visible questions (active exam, non-internal topic), so
+        // SECURITY-HARDENING 167 (owner answer 1): the QA bank topic is a QA fixture (is_qa_fixture) — a room on it is refused
+        // before any question is drawn, and the global pool holds only student-visible questions (active exam, not a QA
+        // fixture topic), so
         // the QA fixtures are never in it; with 167 a global room may find too few real questions (never an invalid one).
         // SEC-HARDEN-167-LIVE BT-* proves the 167 pools on a visible fixture topic.
         const has167 = (await q(`SELECT to_regprocedure('public.fn_question_student_visible(uuid)') IS NOT NULL ok`))[0].ok === true;
-        if (has167) assert(bt.out && bt.out.success === false && bt.out.error === 'This battle topic is not available', `167: battle on the internal QA fixture topic must be refused: ${brief(bt)}`);
+        if (has167) assert(bt.out && bt.out.success === false && bt.out.error === 'This battle topic is not available', `167: battle on the QA fixture topic (is_qa_fixture) must be refused: ${brief(bt)}`);
         else assert(bt.out && bt.out.success && bt.n >= 3 && bt.bad === 0, `battle on the QA fixture topic (want ≥ 3 valid): ${brief(bt)}`);
         const b = await asStudent({ sql: `SELECT public.fn_find_or_create_battle_room(NULL, false, 'FREE') r` },
           async (r) => (r && r.success ? checkQuestions((await q(`SELECT question_ids FROM public.quiz_battle_rooms WHERE id = $1`, [r.room_id]))[0].question_ids) : {}));

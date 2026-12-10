@@ -12,6 +12,9 @@
  *        a max above the live count (an undocumented raise, or a drop without lowering max) FAILS: "lower max in the
  *        allow-list". SR-5n negative controls: count above max → FAIL; max above count → FAIL; the current state → PASS
  * Reductions (revoked grants, dropped functions) pass and are listed as NOTE so the baseline can be tightened.
+ * PENDING (SECURITY-HARDENING 167): an allow-list entry with pending_migration (a reviewed function whose migration is
+ *   not applied yet) that is NOT live is subtracted from max (total, its class, and its client categories) and is not a
+ *   "dropped" NOTE; once live it counts like any other entry. SR-5p: the subtraction is exact (negative controls).
  * Run: node scripts/test_secdef_ratchet.cjs
  */
 require('./db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
@@ -31,6 +34,20 @@ const base = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/secdef/allowlis
 
 // SR-5 (SECDEF-RATCHET-EXACT): every category's live count must EQUAL its max. Above → a new / widened function without
 // review; below → slack (an undocumented raise, or a drop / revoke whose max was not lowered). Pure, so SR-5n can test it.
+// PENDING: max minus every pending_migration entry that is not live yet (its class, total and client categories)
+function effectiveMax(max, functions, liveSigs) {
+  const out = { ...max };
+  const pending = Object.entries(functions).filter(([sig, b]) => b.pending_migration && !liveSigs.has(sig));
+  for (const [, b] of pending) {
+    out.total -= 1;
+    if (b.class in out && b.class !== 'A' && b.class !== 'C') out[b.class] -= 1;
+    if (b.client.length && (b.class === 'A' || b.class === 'C')) out[b.class] -= 1;
+    if (b.client.length && b.class !== 'B-trigger') out.client_executable_callable -= 1;
+    if (b.client.includes('anon') || b.client.includes('PUBLIC')) out.anon_or_public -= 1;
+  }
+  return { max: out, pending: pending.map(([sig, b]) => `${sig} (${b.pending_migration})`) };
+}
+
 function sr5Problems(counts, max) {
   const over = Object.entries(counts).filter(([k, n]) => n > max[k]).map(([k, n]) => `${k} ${n} > max ${max[k]}`);
   const under = Object.entries(counts).filter(([k, n]) => n < max[k]).map(([k, n]) => `${k} ${n} < max ${max[k]} — lower max in the allow-list`);
@@ -69,7 +86,9 @@ function sr5Problems(counts, max) {
 
   await test('SR-1 no new SECURITY DEFINER function outside the reviewed allow-list', async () => {
     const unknown = live.filter((f) => !base.functions[f.sig]).map((f) => f.sig);
-    const gone = Object.keys(base.functions).filter((s) => !live.some((f) => f.sig === s));
+    const gone = Object.keys(base.functions).filter((s) => !base.functions[s].pending_migration && !live.some((f) => f.sig === s));
+    const pend = Object.keys(base.functions).filter((s) => base.functions[s].pending_migration && !live.some((f) => f.sig === s));
+    if (pend.length) notes.push(`pending (migration not applied yet; subtracted from max): ${pend.join(', ')}`);
     if (gone.length) notes.push(`dropped / renamed (remove from the allow-list, lower max): ${gone.join(', ')}`);
     assert(unknown.length === 0, `new SECURITY DEFINER function(s) — review against #54 and add to scripts/secdef/allowlist.json: ${unknown.join(', ')}`);
     return `${live.length} listed`;
@@ -119,9 +138,10 @@ function sr5Problems(counts, max) {
       'B-internal': live.filter((f) => cls(f) === 'B-internal').length,
     };
     sr5Counts = counts;
-    const problems = sr5Problems(counts, base.max);
+    const eff = effectiveMax(base.max, base.functions, new Set(live.map((f) => f.sig)));
+    const problems = sr5Problems(counts, eff.max);
     assert(problems.length === 0, problems.join(', '));
-    return Object.entries(counts).map(([k, n]) => `${k} ${n}/${base.max[k]}`).join(', ');
+    return Object.entries(counts).map(([k, n]) => `${k} ${n}/${eff.max[k]}`).join(', ') + (eff.pending.length ? ` (max less ${eff.pending.length} pending: ${eff.pending.join(', ')})` : '');
   });
 
   await test('SR-5n negative controls: count above max → FAIL; max above count (undocumented +1) → FAIL; current → PASS', async () => {
@@ -135,6 +155,22 @@ function sr5Problems(counts, max) {
     assert(slack.length === 1 && /lower max in the allow-list/.test(slack[0]), `undocumented +1 on max total not caught: ${slack.join(', ')}`);
     assert(slackSvc.length === 1 && /lower max in the allow-list/.test(slackSvc[0]), `undocumented +1 on max B-service not caught: ${slackSvc.join(', ')}`);
     return 'above max FAIL · max total +1 FAIL · max B-service +1 FAIL · current PASS';
+  });
+
+  await test('SR-5p PENDING: a not-live pending entry is subtracted exactly; a live one is not; a pending entry without the max raise FAILS', async () => {
+    const fns = { 'x()': { class: 'B-service', client: [], pending_migration: 'm.sql' }, 'y()': { class: 'B-service', client: [] } };
+    const max = { total: 2, client_executable_callable: 0, anon_or_public: 0, A: 0, C: 0, 'B-trigger': 0, 'B-service': 2, 'B-internal': 0 };
+    const before = effectiveMax(max, fns, new Set(['y()']));
+    const after = effectiveMax(max, fns, new Set(['x()', 'y()']));
+    assert(before.max.total === 1 && before.max['B-service'] === 1 && before.pending.length === 1, JSON.stringify(before));
+    assert(after.max.total === 2 && after.max['B-service'] === 2 && after.pending.length === 0, JSON.stringify(after));
+    const liveBefore = { total: 1, client_executable_callable: 0, anon_or_public: 0, A: 0, C: 0, 'B-trigger': 0, 'B-service': 1, 'B-internal': 0 };
+    assert(sr5Problems(liveBefore, before.max).length === 0, 'pending subtraction not exact');
+    const noRaise = effectiveMax({ ...max, total: 1, 'B-service': 1 }, fns, new Set(['y()']));
+    assert(sr5Problems(liveBefore, noRaise.max).length === 2, 'a pending entry without its max raise must FAIL (live count above the effective max)');
+    const pendingLive = Object.entries(base.functions).filter(([s, b]) => b.pending_migration && live.some((f) => f.sig === s)).map(([s]) => s);
+    if (pendingLive.length) notes.push(`pending_migration on LIVE function(s) — the migration is applied, remove the marker: ${pendingLive.join(', ')}`);
+    return 'subtraction exact before / none after the apply · missing raise FAIL';
   });
 
   for (const n of notes) console.log(`  NOTE  ${n}`);

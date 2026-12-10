@@ -11,7 +11,8 @@
  *   F-3 QA-fixture proofs (pure): fixtureMockProblem / fixtureQuestionProblem / usersProblem accept the fixture and refuse
  *       every non-fixture shape
  *   F-4 deleteRunRows / sweepRuns / createRunRows on a stub q: bottom-up delete order, questions ARCHIVED (no question
- *       delete — QF_IMMUTABLE_VERSION), the purge function used when present, ONE QA_FIXTURE_SWEEP audit row; refusals
+ *       delete — QF_IMMUTABLE_VERSION); with the purge function (167) present: archived FIRST, then purged inside a
+ *       SAVEPOINT (a refused purge rolls back to it and keeps the archive); ONE QA_FIXTURE_SWEEP audit row; refusals
  *       (active template, non-QA user, foreign question, leftover on create, malformed sweep tag) write NOTHING
  *   F-5 LIVE-WRITE-SCOPE: every write string of the new scripts is pinned to bound ids (scripts/lib/write-scope-scan.cjs)
  *   F-6 consumers: _e2e-env mockIdSource has no real-slug default (CI needs E2E_MOCK_ID); ensure-student-fixture reads
@@ -146,7 +147,7 @@ test('F-3 fixtureMockProblem / fixtureQuestionProblem / usersProblem: accept the
 });
 
 // ------------------------------------------------------------------ F-4 stub q
-function stub({ mock = goodMock, qs = [{ id: 'aaaaaaaa-0000-4000-8000-000000000001', topic: 'T', exam: 'E', versions: 1, tagged: 1, other_mocks: 0 }], users = [{ email: 'qa-student@courage-library.test' }], purgeFn = false, doomed = [], leftover = { mocks: 0, templates: 0 } } = {}) {
+function stub({ mock = goodMock, qs = [{ id: 'aaaaaaaa-0000-4000-8000-000000000001', topic: 'T', exam: 'E', versions: 1, tagged: 1, other_mocks: 0 }], users = [{ email: 'qa-student@courage-library.test' }], purgeFn = false, purgeRefuses = false, doomed = [], leftover = { mocks: 0, templates: 0 } } = {}) {
   const log = [];
   const q = async (sql, params = []) => {
     const s = sql.replace(/\s+/g, ' ').trim();
@@ -166,7 +167,10 @@ function stub({ mock = goodMock, qs = [{ id: 'aaaaaaaa-0000-4000-8000-0000000000
     if (/^select count\(\*\)::int c from public\.mock_templates where pattern_id/.test(s)) return [{ c: 0 }];
     if (/exam_cycle_id = \$1::uuid\) \+/.test(s)) return [{ c: 0 }];
     if (/to_regprocedure/.test(s)) return [{ fn: purgeFn }];
-    if (/fn_qa_fixture_purge_questions/.test(s)) return [{ r: { purged: params[0].length } }];
+    if (/fn_qa_fixture_purge_questions/.test(s)) {
+      if (purgeRefuses) throw new Error('QA_FIXTURE_PURGE_REFUSED: a question is still referenced');
+      return [{ r: { purged: params[0].length } }];
+    }
     if (/^update public\.questions set status = 'archived'/.test(s)) return params[0].map((id) => ({ id }));
     if (/^select m\.slug from public\.mock_tests m where m\.slug like/.test(s)) return doomed;
     if (/^select \(select count\(\*\)::int from public\.mock_tests where slug like/.test(s)) return [leftover];
@@ -186,7 +190,15 @@ test('F-4 deleteRunRows / sweepRuns / createRunRows (stub): bottom-up order, que
   assert(r.found && r.archived === 1 && r.purged === 0 && r.mock_tests === 1, JSON.stringify(r));
   const b = stub({ purgeFn: true });
   const rb = await FX.deleteRunRows(b.q, TAG);
-  assert(rb.purged === 1 && rb.archived === 0 && !b.log.some((s) => /^update public\.questions/.test(s)), 'the purge function is not used when present');
+  const iUpd = b.log.findIndex((s) => /^update public\.questions set status = 'archived'/.test(s));
+  const iSp = b.log.indexOf('SAVEPOINT qa_fixture_purge');
+  const iPurge = b.log.findIndex((s) => /fn_qa_fixture_purge_questions\(\$1/.test(s));
+  assert(rb.purged === 1 && rb.archived === 1 && iUpd >= 0 && iUpd < iSp && iSp < iPurge && b.log.includes('RELEASE SAVEPOINT qa_fixture_purge'),
+    `with the purge function: archive first, then purge in a savepoint (${JSON.stringify(rb)} · upd ${iUpd} sp ${iSp} purge ${iPurge})`);
+  const pr = stub({ purgeFn: true, purgeRefuses: true });
+  const rr = await FX.deleteRunRows(pr.q, TAG);
+  assert(rr.archived === 1 && rr.purged === 0 && rr.purgeRefused === true && pr.log.includes('ROLLBACK TO SAVEPOINT qa_fixture_purge') && !pr.log.includes('RELEASE SAVEPOINT qa_fixture_purge'),
+    `a refused purge must roll back to the savepoint and keep the archive (${JSON.stringify(rr)})`);
   const gone = stub({ mock: null });
   assert((await FX.deleteRunRows(gone.q, TAG)).found === false && gone.writes().length === 0, 'a gone run must be a no-op');
   const refusals = [

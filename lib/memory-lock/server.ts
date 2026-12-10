@@ -29,7 +29,7 @@ export async function loadMemoryLock(supabase: AppSupabaseClient, userId: string
   const topicIds = [...new Set(items.map((r) => r.topic_id).filter((t): t is string => Boolean(t)))];
   const { data: topics } = topicIds.length ? await supabase.from("canonical_taxonomy_nodes").select("id, name").in("id", topicIds) : { data: [] as Array<{ id: string; name: string }> };
   const names = new Map((topics ?? []).map((t) => [t.id, t.name]));
-  // SECURITY-HARDENING 167: an internal topic is hidden from the session read — its name comes from the server, for
+  // SECURITY-HARDENING 167: a QA fixture topic is hidden from the session read — its name comes from the server, for
   // exactly the student's own vault topics
   const hidden = topicIds.filter((id) => !names.has(id));
   if (hidden.length) for (const [id, n] of await nodesByIds(hidden)) names.set(id, n.name);
@@ -49,9 +49,9 @@ export async function loadMemoryLock(supabase: AppSupabaseClient, userId: string
 }
 
 /**
- * SECURITY-HARDENING 167 (owner decisions 1 + 2): the ids of a Memory Lock queue whose text may be served — a
- * student-visible question (its exam active, its topic not internal) that this user has ENCOUNTERED (an own practice
- * answer or an answer in an own mock attempt). fn_memory_lock_servable_ids (migration 167, INVOKER, service_role only)
+ * SECURITY-HARDENING 167 (owner decisions 1 + 2, answers 1 + 2): the ids of a Memory Lock queue whose text may be
+ * served — a student-visible question (its exam active, its topic not a QA fixture) that this user has ENCOUNTERED (an
+ * own practice answer, or the question is in a mock of an own SUBMITTED attempt — answered or skipped). fn_memory_lock_servable_ids (migration 167, INVOKER, service_role only)
  * holds the rule the answer RPC applies; userId is the server session's own user. Order kept. Fails CLOSED (an error →
  * nothing served): the page then shows "nothing due" instead of text the RPC would refuse to check.
  */

@@ -646,8 +646,8 @@ export class MistakeLongitudinalIntelligenceService {
       .eq("user_id", userId);
 
     const vaultRecords = (vaultData || []) as any[];
-    // SECURITY-HARDENING 167: an internal topic (a "General Topics" catch-all) is hidden from the session read; its name is
-    // filled from the server for exactly this student's own rows (lib/taxonomy/hidden-node-names.server.ts)
+    // SECURITY-HARDENING 167: a QA fixture topic (is_qa_fixture) is hidden from the session read; its name is filled
+    // from the server for exactly this student's own rows (lib/taxonomy/hidden-node-names.server.ts)
     await fillHiddenTopics(vaultRecords, (r) => r.topic_id);
 
     // 2. Fetch mistake occurrences (Query 2)

@@ -38,8 +38,10 @@
  *   sanctioned delete path exists, and this script never disables a trigger. The questions are therefore ARCHIVED
  *   (questions.status = 'archived', the path migration 088 used for the CA-4 fixtures; trg_qf_question_publication_guard
  *   only guards a change TO 'published') — invisible to practice / mocks / counts, kept on the internal bank topic.
- *   When a QA-fixture purge function exists (proposed migration: public.fn_qa_fixture_purge_questions(uuid[], text)),
- *   it is used instead (purgeOrArchiveQuestions).
+ *   Once migration 167 is applied, public.fn_qa_fixture_purge_questions(uuid[], text) exists: the questions are archived
+ *   FIRST, then purged (purgeOrArchiveQuestions) — the function deletes only archived, unreferenced questions of the QA
+ *   exam on a QA fixture topic (is_qa_fixture). The purge runs in a SAVEPOINT: a refusal (e.g. a reference the run did
+ *   not create) rolls back to it and the questions stay archived; the run's other deletes are kept.
  *
  * Every SQL write is pinned to bound ids (LIVE-WRITE-SCOPE, scripts/lib/write-scope-scan.cjs). SAFE-NET: output masked.
  * CLI: node scripts/e2e/_e2e-fixture-mock.cjs create | delete [--run <tag>] | sweep [--older-than 120] [--dry-run]
@@ -130,17 +132,23 @@ async function qaContext(q) {
   return { qaExamId: ex.id, bankTopic: await qaBankTopic(q) };
 }
 
-/** archive (or, once the proposed QA-fixture purge function exists, purge) the run's fixture questions */
+/** archive the run's fixture questions, then (migration 167 applied) purge them; a refused purge keeps the archive */
 async function purgeOrArchiveQuestions(q, ids, reason) {
   if (!ids.length) return { archived: 0, purged: 0 };
-  const [{ fn }] = await q(`select to_regprocedure($1) is not null fn`, [PURGE_FN]);
-  if (fn) {
-    const [{ r }] = await q(`select public.fn_qa_fixture_purge_questions($1::uuid[], $2) r`, [ids, reason]);
-    return { archived: 0, purged: Number((r && r.purged) || 0) };
-  }
   const n = (await q(`update public.questions set status = 'archived', updated_at = now()
       where id = any($1::uuid[]) and status <> 'archived' returning id`, [ids])).length;
-  return { archived: n, purged: 0 };
+  const [{ fn }] = await q(`select to_regprocedure($1) is not null fn`, [PURGE_FN]);
+  if (!fn) return { archived: n, purged: 0 };
+  await q('SAVEPOINT qa_fixture_purge');
+  try {
+    const [{ r }] = await q(`select public.fn_qa_fixture_purge_questions($1::uuid[], $2) r`, [ids, reason]);
+    await q('RELEASE SAVEPOINT qa_fixture_purge');
+    return { archived: n, purged: Number((r && r.purged) || 0) };
+  } catch (e) {
+    await q('ROLLBACK TO SAVEPOINT qa_fixture_purge');
+    console.log(`WARN  QA fixture purge refused — the questions stay archived (${String(e.message).slice(0, 160)})`);
+    return { archived: n, purged: 0, purgeRefused: true };
+  }
 }
 
 /**
