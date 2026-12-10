@@ -184,4 +184,23 @@ than the single 52-min job, which no longer fit.
 - D-7: 11 negative controls;
 - D-8 reports the component size and fails if a parallel split ever becomes possible.
 
-**Open.** Two consecutive dispatches with both shards ≥ 15 % under their cap close DB-SHARD-TIME-CAP.
+**Measured (first dispatch after release).** Dispatch 48484241036 on main e74a4c20 (2026-12-10) was green on the first
+attempt, with no reruns.
+
+| Job | Real job time | Timeout | Headroom |
+|---|---|---|---|
+| live-gates (db, 45) | 31 min | 45 | 31 % |
+| live-gates (dbtail, 45) | 25 min | 45 | 44 % |
+| live-gates (security, 27) | 20 min | 27 | 26 % |
+| live-gates (dbfree, 10) | 8 min | 10 | 20 % |
+| live-gates (pages, 20) | 8 min | 20 | 60 % |
+
+- db matched its ≈ 30.9 min estimate.
+- dbtail came in about 6.5 min under its ≈ 31.5 min estimate, because two gates now have real CI times instead of their
+  pinned caps: QUESTION-SUBTOPIC-MAP-LIVE (14/14) and TAXONOMY-MERGE-FK-CLASSIFIED-LIVE (8/8). LOGO-UX1-E2E also
+  passed.
+- `MEASURED` in the gate still holds the pinned caps for those two gates. Replace them with measured seconds after the
+  second dispatch.
+
+**Open.** DB-SHARD-TIME-CAP closes after two consecutive dispatches with both shards ≥ 15 % under their cap. One of the
+two is done (48484241036).

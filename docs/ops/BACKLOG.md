@@ -98,7 +98,16 @@ the db shard on 2026-12-09 (cap 180 s), so the shard has even less headroom unti
 - Pinned times, the conflict map and the order are in gate CI-LEAN-2-DB-SHARDS (offline list) and in
   `docs/ops/CI_SPEED_1.md` "CI-LEAN-2".
 - Wall-clock of a live run ≈ 63 min.
-- Still open: the done-when above (two dispatches with ≥ 15 % headroom). A parallel split needs CI-SPEED-1 phase 2.
+- **Released 2026-12-10** (main e74a4c20, version bb24e070).
+- **Dispatch 1 of 2:** 48484241036, green on the first attempt with no reruns.
+  - db took 31 min of 45 (31 % headroom).
+  - dbtail took 25 min of 45 (44 % headroom).
+  - A live run now takes about 56 min of wall-clock, not the ≈ 63 min estimated.
+- **Still open:**
+  - One more dispatch with ≥ 15 % headroom on both shards. That closes this entry.
+  - Then put the measured seconds for QUESTION-SUBTOPIC-MAP-LIVE and TAXONOMY-MERGE-FK-CLASSIFIED-LIVE into `MEASURED`,
+    in place of their caps.
+  - A parallel split needs CI-SPEED-1 phase 2.
 
 ## MOCK-SECTIONAL-NO-REUSE (owner, 2026-12-09): no-reuse for sectional mocks when each section has 100+ published questions
 
