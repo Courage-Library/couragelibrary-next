@@ -647,7 +647,12 @@ const CASES = [
       const seen = (rows) => rows.filter((r) => run.has(r.id)).length;
       assert(seen(without.data) === 4, `negative control: the unfiltered matcher query should return this run's 4 QA topics, got ${seen(without.data)}`);
       assert(seen(withEx.data) === 0, `the filtered matcher query returns ${seen(withEx.data)} QA run topic(s)`);
-      assert(withEx.data.length === without.data.length - 4, 'the filter dropped a real node');
+      // every node the filter drops is a QA fixture node (this run's 4 + committed ones such as 166's permanent bank topic
+      // qa-fixture-run-permanent-bank); a dropped node without the qa-fixture-run- slug is a real node
+      const kept = new Set(withEx.data.map((r) => r.id));
+      const dropped = without.data.filter((r) => !kept.has(r.id));
+      const realDropped = dropped.filter((r) => !String(r.slug || '').startsWith('qa-fixture-run-'));
+      assert(realDropped.length === 0 && dropped.length >= 4, `the filter dropped a real node (${realDropped.length}) or too few (${dropped.length})`);
       const qaNode = without.data.find((r) => r.id === scope.touchIds[0]);
       const subject = without.data.find((r) => r.id === qaNode.parent_id);
       const items = [
