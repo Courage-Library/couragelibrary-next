@@ -172,6 +172,7 @@ jobs:
           q BRAND-ICONS-1 node scripts/test_brand_icons1.cjs || fail=1
           q AUTH-UX-1 node scripts/test_auth_ux1.cjs || fail=1
           q SIGNIN-REDESIGN-1 node scripts/test_signin_redesign1.cjs || fail=1
+          q OG-IMAGE-1 node scripts/test_og_image1.cjs || fail=1
           q AUTH1-2B1-OFFLINE node scripts/test_auth1_2b1.cjs || fail=1
           q AUTH1-2B2-OFFLINE node scripts/test_auth1_2b2.cjs || fail=1
           q TYPES1-OFFLINE node scripts/test_types1.cjs --offline || fail=1
@@ -351,7 +352,8 @@ jobs:
           BUILD_LOG="$RUNNER_TEMP/ci-quiet/SC-BUILD.log" AUTH1_BLACKHOLE=refuse $WS --log="$RUNNER_TEMP/server/off.log" -- \
             "$Q AUTH1-2B2-PROBE-OFF -- node scripts/test_auth1_2b2.cjs --probe" \
             "$Q AUTH1-2B1-PROBE-OFF -- node scripts/test_auth1_2b1.cjs --probe" \
-            "$Q BRAND2-PROBE -- node scripts/test_brand2.cjs --probe" || fail=1
+            "$Q BRAND2-PROBE -- node scripts/test_brand2.cjs --probe" \
+            "$Q OG-IMAGE-1-PROBE -- node scripts/test_og_image1.cjs --probe" || fail=1
           # 2) flags ON with test keys (Supabase refused): widget on the 3 pages; nonce mint / reuse / GET-only
           AUTH1_BLACKHOLE=refuse AUTH_CAPTCHA_ENABLED=true NEXT_PUBLIC_TURNSTILE_SITE_KEY="$CI_TURNSTILE_TEST_SITE_KEY" \
             AUTH_GOOGLE_ENABLED=true NEXT_PUBLIC_GOOGLE_CLIENT_ID="$CI_GOOGLE_TEST_CLIENT_ID" \

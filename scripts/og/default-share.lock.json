@@ -1,0 +1,15 @@
+{
+  "png": "public/og/default-share.png",
+  "width": 1200,
+  "height": 630,
+  "bytes": 77948,
+  "pngSha256": "43fcbbd3d049c1f0f70313937ca5041af7a19c0a57f30b0001d7837b04584018",
+  "inputs": [
+    "content/share.ts",
+    "scripts/og/render-default-share.cjs",
+    "app/fonts/poppins-700-latin.woff2",
+    "app/fonts/inter-latin.woff2",
+    "public/images/logo.png"
+  ],
+  "inputsSha256": "4ed2db6d61eb3e718aa0dcfee07109b3a2278ac796b783c0165fd1588d8ffa22"
+}

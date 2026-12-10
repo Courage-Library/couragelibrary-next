@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { siteConfig } from "@/config/site";
 import { SITE_ICONS } from "@/lib/seo/brand-icons";
+import { DEFAULT_SHARE } from "@/content/share";
 import type { SeoMetadataProps } from "@/types/seo";
 
 /** SEO-1: a result title keeps the brand suffix only while the whole title fits (search results cut near 60). */
@@ -36,6 +37,8 @@ export function constructMetadata({
 }: SeoMetadataProps = {}): Metadata {
   const fullTitle = seoTitle(title);
   const desc = seoDescription(description);
+  // OG-IMAGE-1: a page without its own title shares the default share title (content/share.ts) with the default image
+  const shareTitle = title ? fullTitle : DEFAULT_SHARE.title;
 
   // SEO-1: a canonical (and og:url) only for a page that names its own URL. The root layout calls this without one;
   // before SEO-1 that default ("/") was inherited by every page that set none — sign-in, dashboard, test pages… all
@@ -64,7 +67,7 @@ export function constructMetadata({
     icons: { icon: SITE_ICONS.icon.map((i) => ({ ...i })), shortcut: SITE_ICONS.shortcut, apple: { ...SITE_ICONS.apple } },
     ...(url ? { alternates: { canonical: url } } : {}),
     openGraph: {
-      title: fullTitle,
+      title: shareTitle,
       description: desc,
       ...(url ? { url } : {}),
       siteName: siteConfig.name,
@@ -74,7 +77,8 @@ export function constructMetadata({
           url: fullOgImage,
           width: 1200,
           height: 630,
-          alt: fullTitle,
+          alt: ogImage === siteConfig.ogImage ? DEFAULT_SHARE.imageAlt : fullTitle,
+          ...(ogImage === siteConfig.ogImage ? { type: "image/png" } : {}),
         },
       ],
       type: ogType,
@@ -83,7 +87,7 @@ export function constructMetadata({
     },
     twitter: {
       card: "summary_large_image",
-      title: fullTitle,
+      title: shareTitle,
       description: desc,
       images: [fullOgImage],
     },

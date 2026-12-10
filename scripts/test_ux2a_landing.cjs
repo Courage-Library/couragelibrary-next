@@ -357,8 +357,10 @@ const UX2B_ROUTES = ['/legal'];
     return `${found.length} segment loading UIs: ${found.map((f) => f.replace(/^app\//, '/').replace(/\/loading\.tsx$/, '')).join(', ')}`;
   });
 
-  await test('L-16 site default description is the #47 text; no exam-count claims in page metadata', async () => {
-    const WANT = 'Courage Library helps you prepare for Indian government exams with free mock tests, answer analysis and a Mistake Vault that turns every wrong answer into revision. Learn Smarter. Prepare Independently.';
+  // OG-IMAGE-1 (owner, 2026-12-10): re-pointed, rule kept — the ONE site default description is now the default share
+  // description (no "Free", no "mock tests"; scripts/test_og_image1.cjs); still one literal used by metadata / JSON-LD / manifest
+  await test('L-16 site default description is the OG-IMAGE-1 text (was #47); no exam-count claims in page metadata', async () => {
+    const WANT = 'Government exam preparation: lessons, practice and a Mistake Vault that turns every wrong answer into revision.';
     const site = loadTs('config/site.ts', STUBS).siteConfig;
     assert(site.description === WANT, `siteConfig.description: ${site.description}`);
     assert(/description = siteConfig\.description/.test(read('lib/seo/metadata.ts')), 'metadata default must use siteConfig.description');
@@ -482,9 +484,10 @@ const UX2B_ROUTES = ['/legal'];
     assert(visible.includes('Learn Smarter. Prepare Independently.'), 'brand line');
     assert((html.match(/<h1[\s>]/g) || []).length === 1, 'exactly one h1');
     assert(/<header[\s>]/.test(html) && /<main id="main-content"/.test(html) && /<footer[\s>]/.test(html), 'landmarks');
-    // LIVE-GREEN-1 3b: the OG title is the landing's own title (content/landing-page/en.ts meta.title), exactly
-    const ogWant = (read('content/landing-page/en.ts').match(/meta: \{\s*title: "([^"]+)"/) || [])[1];
-    assert(ogWant, 'content/landing-page/en.ts: meta.title not found');
+    // LIVE-GREEN-1 3b → OG-IMAGE-1 (re-pointed, rule kept): the OG title is exact — now the default share title
+    // (content/share.ts DEFAULT_SHARE.title) that goes with the default share image
+    const ogWant = (read('content/share.ts').match(/^\s*title: "([^"]+)"/m) || [])[1];
+    assert(ogWant, 'content/share.ts: DEFAULT_SHARE.title not found');
     const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
     assert(/<link rel="canonical" href="[^"]+"/.test(html) && html.includes(`<meta property="og:title" content="${esc(ogWant)}"`) && /<meta property="og:description"/.test(html), `canonical / OG (want og:title "${ogWant}")`);
     const ld = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));

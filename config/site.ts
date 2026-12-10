@@ -60,9 +60,10 @@ export const CANONICAL_HOST_PATTERN = String.raw`(www\.)?couragelibrary\.in`;
 export const siteConfig: SiteConfig = {
   name: "Courage Library",
   tagline: "Learn Smarter. Prepare Independently.",
-  // Decision #47 (UX-2a.1): the site default description; honest, no exam counts.
+  // Decision #47 (UX-2a.1): the site default description; honest, no exam counts. OG-IMAGE-1 (owner, 2026-12-10): the
+  // default share description too (og:description / twitter:description) — no "Free", no "mock tests".
   description:
-    "Courage Library helps you prepare for Indian government exams with free mock tests, answer analysis and a Mistake Vault that turns every wrong answer into revision. Learn Smarter. Prepare Independently.",
+    "Government exam preparation: lessons, practice and a Mistake Vault that turns every wrong answer into revision.",
   url: CANONICAL_SITE_URL, // SEO-HYGIENE-1: never the deployment URL
   ogImage: "/opengraph-image", // HOME-1: the branded 1200 × 630 share image (app/opengraph-image.tsx)
   // The official social accounts — ONE source for the JSON-LD sameAs and the footer icons (lib/site/footer-config.ts).

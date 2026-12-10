@@ -9,6 +9,7 @@ import { courseFromOutline } from "@/lib/learning/course-view";
 import { COMING_SOON_EXAMS } from "@/content/public-pages";
 import { constructMetadata } from "@/lib/seo/metadata";
 import { siteConfig } from "@/config/site";
+import { DEFAULT_SHARE } from "@/content/share";
 import type { LandingCopy } from "@/content/landing-page/types";
 import type { CategoryState } from "@/components/landing-v1/landing-page";
 
@@ -197,6 +198,8 @@ export function landingMetadata(t: LandingCopy): Metadata {
   const path = t.lang === "hi" ? "/hi" : "/";
   const base = constructMetadata({ description: t.meta.description, canonicalUrl: t.lang === "hi" ? "/hi" : "" });
   const abs = (p: string) => `${siteConfig.url}${p === "/" ? "" : p}`;
+  // OG-IMAGE-1: the English home shares the default share text (it goes with the default image); /hi keeps its own
+  const share = t.lang === "hi" ? t.meta : { title: DEFAULT_SHARE.title, description: siteConfig.description };
   return {
     ...base,
     title: { absolute: t.meta.title },
@@ -204,8 +207,8 @@ export function landingMetadata(t: LandingCopy): Metadata {
       canonical: abs(path),
       languages: { en: abs("/"), hi: abs("/hi"), "x-default": abs("/") },
     },
-    openGraph: { ...base.openGraph, title: t.meta.title, description: t.meta.description, url: abs(path), locale: t.lang === "hi" ? "hi_IN" : "en_IN" },
-    twitter: { ...base.twitter, title: t.meta.title, description: t.meta.description },
+    openGraph: { ...base.openGraph, title: share.title, description: share.description, url: abs(path), locale: t.lang === "hi" ? "hi_IN" : "en_IN" },
+    twitter: { ...base.twitter, title: share.title, description: share.description },
   };
 }
 

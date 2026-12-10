@@ -138,6 +138,10 @@ function checkMetadata(M, layoutSrc) {
   if (M.seoDescription('Short and fine.') !== 'Short and fine.') why.push('a short description changed');
   const def = M.constructMetadata({ canonicalUrl: '/x' });
   if (def.description.length > 160) why.push(`default description over 160 (${def.description.length})`);
+  // OG-IMAGE-1 (re-pointed, rule kept): the default description is short now (112), so a long page description proves
+  // constructMetadata clamps (it was the 207-character default that did)
+  const longDesc = M.constructMetadata({ canonicalUrl: '/x', description: srcText }).description;
+  if (longDesc.length > 160 || !longDesc.endsWith('…')) why.push(`a page description over 160 is not clamped (${longDesc.length})`);
   if (page.twitter.description !== page.description || page.openGraph.description !== page.description) why.push('og / twitter description differ from the meta description');
   if (page.openGraph.locale !== 'en_IN') why.push('og:locale');
   const icons = page.icons || {};
