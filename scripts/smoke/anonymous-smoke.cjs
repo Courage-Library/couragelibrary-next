@@ -170,7 +170,11 @@ const get = async (p) => { for (let i = 1; i <= 3; i++) { try { return assertVer
     check('GET / HTML + JS chunks contain no project ref (sha-compared, never printed)', scan.hits.length === 0, scan.hits.length ? `found in ${scan.hits.length} source(s): ${scan.hits.join(', ')}` : `1 document + ${chunks} chunk(s) scanned`);
   }
   // LANDING-1 (2026-11-21): the new landing page — its H1 replaces the old tagline; /hi is the Hindi landing page
-  check('GET / has the LANDING-1 headline + links', html.includes('Find your weak topics. Fix them.') && html.includes('href="/exams"') && html.includes('href="/auth/login"') && html.includes('href="/hi"'));
+  // OG-IMAGE-1 (re-pointed, rule kept): the headline is read from the H1's VISIBLE text (it renders as
+  // "<b>Find your weak topics.</b> Fix them."); the raw-HTML match only passed through the old <title>, which changed
+  // (cloudflare-deploy 48563666775: staged smoke FAIL, auto-rolled back, production untouched)
+  const h1Text = ((html.match(/<h1[\s>][\s\S]*?<\/h1>/) || [''])[0]).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  check('GET / has the LANDING-1 headline + links', h1Text.includes('Find your weak topics. Fix them.') && html.includes('href="/exams"') && html.includes('href="/auth/login"') && html.includes('href="/hi"'), h1Text ? '' : 'no <h1>');
   // UX-2a: landing page content checks
   {
     const visible = html.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ');
