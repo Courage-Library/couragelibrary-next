@@ -3,7 +3,10 @@
  * VAULT-HEALTH (SILENT-FAIL-1, architect 2026-10-26) — READ ONLY. Every wrong answer of the last N submitted attempts
  * (since migration 110 restored mistake recording, 2026-10-26 05:26 UTC) must have a user_mistake_vault row for that
  * user + question. Catches a silently failing mistake-recording path (the 095 regression went unnoticed for ~15 h).
- *   VH-1 recent submitted attempts with wrong answers: every wrong answer has its vault row (counts only — no ids / PII)
+ *   VH-1 recent submitted attempts with wrong answers: every wrong answer has its vault row (counts only — no ids / PII).
+ *        E2E-FIXTURE-MOCK (owner E2, 2026-12-10): never vacuous — once the owner deletes every attempt, "0 missing of 0"
+ *        proved nothing. VH-1 now FAILS unless ≥ 1 recent submitted attempt with ≥ 1 wrong answer was checked (in CI the
+ *        live-journeys FIXTURE step has just submitted one on the run's QA fixture mock, 2 wrong). Rule unchanged.
  *   VH-2 the recording path is reachable: service_role holds EXECUTE on the Memory Lock trigger helpers (110)
  *   VH-3 COINS-FREEZE: no REWARDED gamification event and no coin_ledger CREDIT since 112 (the nightly completes a mock)
  * LIVE-LOCK-SAFETY: one READ ONLY transaction with lock / statement / idle timeouts (scripts/db/live-safety.cjs).
@@ -47,8 +50,8 @@ const result = (ok, name, info) => {
                 count(*)::int wrong_answers,
                 count(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM public.user_mistake_vault v WHERE v.user_id = w.user_id AND v.question_id = w.question_id))::int missing
            FROM wrong w`, [N, SINCE])).rows;
-      result(r.missing === 0, 'VH-1 every wrong answer of the recent submitted attempts has its Memory Lock / vault row',
-        `${r.attempts} attempt(s) checked, ${r.attempts_with_wrong} with wrong answers, ${r.wrong_answers} wrong answer(s), ${r.missing} missing`);
+      result(r.missing === 0 && r.attempts_with_wrong >= 1, 'VH-1 every wrong answer of the recent submitted attempts has its Memory Lock / vault row (≥ 1 attempt with a wrong answer checked — never vacuous)',
+        `${r.attempts} attempt(s) checked, ${r.attempts_with_wrong} with wrong answers, ${r.wrong_answers} wrong answer(s), ${r.missing} missing${r.attempts_with_wrong >= 1 ? '' : ' — VACUOUS: nothing was checked (run the FIXTURE step first)'}`);
       const [g] = (await c.query(`SELECT has_function_privilege('service_role','public.fn_ml_ist_today()','EXECUTE') a,
                                          has_function_privilege('service_role','public.fn_ml_day_start(date)','EXECUTE') b`)).rows;
       result(g.a && g.b, 'VH-2 service_role can run the vault trigger helpers (110)', JSON.stringify(g));

@@ -7,7 +7,7 @@
  * Env:
  *   E2E_BASE_URL       app under test (default http://localhost:3100; must be a local dev host)
  *   E2E_STUDENT_EMAIL  temp student (default qa-student-e2e@example.test; must end in .test)
- *   E2E_MOCK_ID        mock test id, or E2E_MOCK_SLUG (default ssc-cgl-daily-monday-mock)
+ *   E2E_MOCK_ID        the run's QA fixture mock (_e2e-fixture-mock.cjs create; required in CI); E2E_MOCK_SLUG for a manual local run only
  *   E2E_SCREENS_DIR    optional directory for screenshots (none taken when unset)
  *   E2E_OUT_DIR        directory for JSON results (default OS temp dir)
  *   E2E_PG_PORT        Postgres port (default 6543, the Supavisor transaction pooler)
@@ -96,13 +96,30 @@ function assertQaJourneyEnv() {
   if (env('E2E_KEEP_USER') !== '1') throw new Error('E2E_KEEP_USER=1 required with a permanent QA identity (data-only cleanup) — refused before any account was created');
 }
 
+/**
+ * E2E-FIXTURE-MOCK (owner E2, 2026-12-10): the journey's mock is the run's committed QA fixture mock
+ * (scripts/e2e/_e2e-fixture-mock.cjs create → E2E_MOCK_ID). There is NO real-mock default any more (the owner deletes
+ * every real mock): in CI E2E_MOCK_ID is required; outside CI a manual local run may name a mock with E2E_MOCK_SLUG.
+ * Anything else fails loudly before the journey starts. `get` is injectable for the offline gate.
+ */
+function mockIdSource(get = env) {
+  const id = get('E2E_MOCK_ID');
+  if (id) {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error('E2E_MOCK_ID is not a uuid');
+    return { id };
+  }
+  if (get('CI') || get('GITHUB_ACTIONS')) throw new Error('E2E_MOCK_ID is unset: CI must run scripts/e2e/_e2e-fixture-mock.cjs create first (no real-mock default)');
+  const slug = get('E2E_MOCK_SLUG');
+  if (!slug) throw new Error('E2E_MOCK_ID is unset: run scripts/e2e/_e2e-fixture-mock.cjs create (or, for a manual local run, set E2E_MOCK_SLUG)');
+  return { slug };
+}
+
 async function resolveMockId() {
-  const id = env('E2E_MOCK_ID');
-  if (id) return id;
-  const slug = env('E2E_MOCK_SLUG') || 'ssc-cgl-daily-monday-mock';
-  const { data, error } = await admin.from('mock_tests').select('id').eq('slug', slug).maybeSingle();
+  const src = mockIdSource();
+  if (src.id) return src.id;
+  const { data, error } = await admin.from('mock_tests').select('id').eq('slug', src.slug).maybeSingle();
   if (error) throw error;
-  if (!data) throw new Error(`mock test not found for slug ${slug}`);
+  if (!data) throw new Error(`mock test not found for slug ${src.slug}`);
   return data.id;
 }
 
@@ -115,4 +132,4 @@ function stepRecorder() {
   return { results, step };
 }
 
-module.exports = { BASE, EMAIL, OUT_DIR, SCREENS_DIR, pgConfig, admin, userClient, findUser, ensureStudent, assertQaJourneyEnv, resolveMockId, stepRecorder };
+module.exports = { BASE, EMAIL, OUT_DIR, SCREENS_DIR, pgConfig, admin, userClient, findUser, ensureStudent, assertQaJourneyEnv, mockIdSource, resolveMockId, stepRecorder };

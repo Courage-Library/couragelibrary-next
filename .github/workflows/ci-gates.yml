@@ -277,6 +277,7 @@ jobs:
           q ROLLBACK-CHAIN node scripts/db/rollback-chain.cjs --check || fail=1
           q KILL-LEFTOVER-SELFTEST node scripts/ci/kill-leftover-server.cjs --self-test || fail=1
           q CI-LEAN-2-DB-SHARDS node scripts/ci/test_ci_lean2_db_shards.cjs || fail=1
+          q E2E-FIXTURE-MOCK node scripts/ci/test_e2e_fixture_mock.cjs || fail=1
           exit $fail
       - name: Log scan of the captured outputs
         if: always() && needs.scope.outputs.code == 'true'
@@ -465,6 +466,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/server" "$RUNNER_TEMP/ci-quiet"
           node scripts/ci/run-quiet.cjs --id NET-PROBE -- node scripts/diag/net-probe.cjs --n=3
           node scripts/ci/run-quiet.cjs --id DB-SESSIONS-PRE -- node scripts/ci/db-sessions.cjs --fail-on-own-open
+      # E2E-FIXTURE-MOCK (owner decision E2, 2026-12-10; CONTENT-PURGE-1 deletes every real mock): the journeys run on ONE
+      # committed QA fixture mock per run, on the inactive QA exam under an inactive template (scripts/e2e/_e2e-fixture-mock.cjs).
+      # Order (gate E2E-FIXTURE-MOCK pins it): SWEEP leftovers > 2 h FIRST → CREATE (E2E_MOCK_ID → $GITHUB_ENV) → the
+      # INVISIBLE check right after the QA-session probe → the journeys → CLEANUP-FINAL → DELETE (always).
+      - name: QA fixture mock — sweep runs older than 2 h (first; committed, one QA_FIXTURE_SWEEP audit row)
+        run: node scripts/ci/run-quiet.cjs --id E2E-FIXTURE-SWEEP -- node scripts/e2e/_e2e-fixture-mock.cjs sweep --older-than 120
+      - name: QA fixture mock — create this run's (committed; E2E_MOCK_ID + E2E_FIXTURE_RUN to $GITHUB_ENV)
+        run: node scripts/ci/run-quiet.cjs --id E2E-FIXTURE-CREATE -- node scripts/e2e/_e2e-fixture-mock.cjs create
       - name: Live journeys + student smokes (one server, documented GATE ORDER; #56 smokes 3x; summary lines only)
         env:
           # CI-LEAN-1: one QA session per identity per job (0600 files, runner temp, never printed) + safe failure IDs
@@ -475,6 +484,7 @@ jobs:
           B='http://localhost:3100'
           node scripts/live/with-server.cjs --port=3100 --log="$RUNNER_TEMP/server/server.log" -- \
             "$Q QA-SESSION-PROBE -- node scripts/live/qa-session.cjs --probe" \
+            "$Q E2E-FIXTURE-INVISIBLE -- node scripts/e2e/assert-fixture-mock-invisible.cjs $B" \
             "$Q QF1-DB -- node scripts/test_qf1_db.cjs" \
             "$Q CLEANUP-1 -- node scripts/e2e/cleanup-student.cjs" \
             "$Q JOURNEY -- node scripts/e2e/student-journey.cjs" \
@@ -492,17 +502,20 @@ jobs:
             "$Q PAY1-B5-LIVE -- node scripts/live/test_pay1_b5.cjs" \
             "$Q PAY1-B6-LIVE -- node scripts/live/test_pay1_b6.cjs" \
             "$Q SMOKE-STUDENT-PAGES -- node scripts/smoke/signed-in-smoke.cjs student-pages $B"
-      - name: Cleanup — QA data back to the kept smoke fixture (always)
+      # E2E-FIXTURE-MOCK: no kept smoke fixture any more (the final fixture rebuild is retired) — its attempt would sit on this run's
+      # fixture mock, which is deleted below; every run rebuilds it in its own FIXTURE step
+      - name: Cleanup — QA student data (always)
         if: always()
         env:
           QA_SESSION_CACHE_DIR: ${{ runner.temp }}/qa-session
           QA_SESSION_DIAG: '1'
         run: |
           node scripts/ci/run-quiet.cjs --id CLEANUP-FINAL -- node scripts/e2e/cleanup-student.cjs || true
-          # CI-FIX-1: a cancelled / timed-out live step can leave its server on :3100 (run #13) — stop ONLY ours first
+          # CI-FIX-1: a cancelled / timed-out live step can leave its server on :3100 (run #13) — stop ONLY ours
           node scripts/ci/kill-leftover-server.cjs --port=3100 || true
-          node scripts/live/with-server.cjs --port=3100 --log="$RUNNER_TEMP/server/server-cleanup.log" -- \
-            "node scripts/ci/run-quiet.cjs --id FIXTURE-FINAL -- node scripts/e2e/ensure-student-fixture.cjs http://localhost:3100" || true
+      - name: QA fixture mock — delete this run's rows (always; after CLEANUP-FINAL; a failure fails the job)
+        if: always()
+        run: node scripts/ci/run-quiet.cjs --id E2E-FIXTURE-DELETE -- node scripts/e2e/_e2e-fixture-mock.cjs delete
       - name: Orphan-session check (always; never terminates)
         if: always()
         run: node scripts/ci/run-quiet.cjs --id DB-SESSIONS-POST -- node scripts/ci/db-sessions.cjs --fail-on-own-open

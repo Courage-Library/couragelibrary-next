@@ -2,8 +2,10 @@
  * SMOKE-FIXTURE-1 — make sure the permanent qa-student has the data the `student-mistake` smoke needs:
  * one COMPLETED mock attempt with at least one wrong answer and at least one open Mistake Vault row.
  *
- * Idempotent: when the fixture already exists it does nothing. Otherwise it completes ONE published, free,
- * non-dynamic SSC CGL mock through the normal app (browser on the LOCAL production build): sign in → start →
+ * Idempotent: when the fixture already exists it does nothing. Otherwise it completes the run's committed QA fixture
+ * mock (E2E-FIXTURE-MOCK, owner E2 2026-12-10: E2E_MOCK_ID from scripts/e2e/_e2e-fixture-mock.cjs create — published,
+ * FREE, non-dynamic, on the inactive QA exam; the owner deletes every real mock, so there is no real-mock fallback;
+ * --mock-slug=<slug> only for a manual run outside CI) through the normal app (browser on the LOCAL production build): sign in → start →
  * answer Q1–Q2 wrong and Q3–Q5 right (deterministic) → submit. No direct table writes (decision #42): every write
  * is made by the app's own paths. The answer key is read server-side (read-only, verified TLS) only to choose
  * which option to click — the same approach as scripts/e2e/student-journey.cjs.
@@ -18,7 +20,8 @@
  *   - refuses if qa-student has an in-progress attempt (it never edits rows to clear one);
  *   - every wait is bounded; prints no secrets or hosts.
  *
- * Usage: node scripts/e2e/ensure-student-fixture.cjs [http://localhost:3100] [--mock-slug=<slug>]
+ * Usage: E2E_MOCK_ID=<fixture mock id> node scripts/e2e/ensure-student-fixture.cjs [http://localhost:3100]
+ *        (manual, outside CI: … [--mock-slug=<slug>])
  * Exit 0 = fixture present (already or now); 1 = could not create it (details printed).
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
@@ -31,6 +34,13 @@ const { dbTarget } = require('../db/_db-env.cjs');
 const BASE = (process.argv.slice(2).find((a) => /^https?:/.test(a)) || process.env.BASE_URL || 'http://localhost:3100').replace(/\/$/, '');
 if (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(BASE).hostname)) { console.error('refused: local build only'); process.exit(2); }
 const SLUG_ARG = (process.argv.find((a) => a.startsWith('--mock-slug=')) || '').split('=')[1] || null;
+// E2E-FIXTURE-MOCK: the run's fixture mock (required in CI — no real-mock default); --mock-slug only for a manual local run
+const MOCK_ID = process.env.E2E_MOCK_ID || null;
+if (!MOCK_ID && (process.env.CI || process.env.GITHUB_ACTIONS || !SLUG_ARG)) {
+  console.error('refused: E2E_MOCK_ID is unset (run scripts/e2e/_e2e-fixture-mock.cjs create first; --mock-slug=<slug> only outside CI)');
+  process.exit(2);
+}
+const FIXTURE_PREFIX = 'qa-fixture-run-e2e-journey-';
 const EMAIL = 'qa-student@courage-library.test';
 
 // QB-KEY-1: the 8 retired CA-4 fixture questions (docs/reports/qb/QB_KEY1_STAGE1_REPORT.md §1.1) — never in the fixture mock
@@ -74,10 +84,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (before.completed_with_wrong >= 1 && before.open_vault >= 1) { console.log('FIXTURE PRESENT — nothing to do'); process.exit(0); }
   if (before.in_progress > 0) { console.error('qa-student has an in-progress attempt — refusing (finish or clean it with cleanup-student first)'); process.exit(1); }
 
-  // choose the mock: published, free, non-dynamic, SSC CGL; no CA-4 fixture question; every version has a valid key
+  // the mock: the run's QA fixture mock (E2E_MOCK_ID) — published, non-dynamic, FREE policy, inactive template on the QA
+  // exam, slug qa-fixture-run-e2e-journey-<run>; no CA-4 fixture question; every version has a valid key
   const mock = await readOnly(async (q) => {
     const rows = await q(`
-      SELECT mt.id, mt.slug,
+      SELECT mt.id, mt.slug, tp.is_active template_active, e.slug exam_slug,
+             (SELECT ap.tier FROM public.access_policies ap WHERE ap.item_kind = 'MOCK_TEST' AND ap.item_key = mt.id::text) tier,
              count(mq.id)::int n_q,
              count(*) FILTER (WHERE left(v.question_id::text, 8) = ANY($1))::int ca4,
              count(*) FILTER (WHERE (SELECT count(*) FROM public.question_options o WHERE o.question_version_id = v.id) <> 4
@@ -87,14 +99,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         JOIN public.exams e ON e.id = tp.exam_id
         JOIN public.mock_questions mq ON mq.mock_test_id = mt.id
         JOIN public.question_versions v ON v.id = mq.question_version_id
-       WHERE mt.status = 'published' AND mt.is_free AND NOT mt.is_dynamic AND e.slug = 'ssc-cgl'
-       GROUP BY mt.id, mt.slug`, [CA4_FIXTURE_QUESTION_PREFIXES]);
-    const ok = rows.filter((r) => r.ca4 === 0 && r.invalid === 0 && r.n_q >= WRONG + RIGHT);
-    const pick = (SLUG_ARG && ok.find((r) => r.slug === SLUG_ARG)) || ok.find((r) => r.slug === 'ssc-cgl-daily-monday-mock') || ok.sort((a, b) => a.slug.localeCompare(b.slug))[0];
-    return pick || null;
+       WHERE mt.status = 'published' AND NOT mt.is_dynamic AND (mt.id::text = $2 OR ($2 IS NULL AND mt.slug = $3))
+       GROUP BY mt.id, mt.slug, tp.is_active, e.slug`, [CA4_FIXTURE_QUESTION_PREFIXES, MOCK_ID, SLUG_ARG]);
+    const r = rows[0];
+    if (!r) return { problem: 'mock not found (published, non-dynamic)' };
+    // CI: only the run's hidden QA fixture mock (a manual --mock-slug run outside CI is the owner's choice)
+    if (MOCK_ID && !(r.slug.startsWith(FIXTURE_PREFIX) && r.template_active === false && r.exam_slug === 'qa-syllabus-test')) return { problem: 'E2E_MOCK_ID is not a hidden QA fixture mock (qa-fixture-run-e2e-journey-*, inactive template, QA exam)' };
+    if (r.tier !== 'FREE') return { problem: `the mock's access tier is ${r.tier || 'unset (PRO default)'}, not FREE` };
+    if (!(r.ca4 === 0 && r.invalid === 0 && r.n_q >= WRONG + RIGHT)) return { problem: `not eligible (${r.n_q} questions, CA-4 fixtures ${r.ca4}, invalid keys ${r.invalid})` };
+    return r;
   });
-  if (!mock) { console.error('no eligible mock (published, free, SSC CGL, no CA-4 fixture question, all keys valid)'); process.exit(1); }
-  console.log(`mock: ${mock.slug} (${mock.n_q} questions, CA-4 fixtures 0, invalid keys 0)`);
+  if (mock.problem) { console.error(`no eligible mock: ${mock.problem}`); process.exit(1); }
+  console.log(`mock: ${mock.slug} (${mock.n_q} questions, FREE, CA-4 fixtures 0, invalid keys 0)`);
 
   const key = await readOnly((q) => q(`
     SELECT mq.question_order, a.correct_option_key correct,

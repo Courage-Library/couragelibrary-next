@@ -6,6 +6,10 @@
       "measured": 6,
       "cap": 120
     },
+    "E2E-FIXTURE-INVISIBLE": {
+      "measured": 90,
+      "cap": 300
+    },
     "CATEGORY-ROUTE-LIVE": {
       "measured": 20,
       "cap": 120

@@ -22,6 +22,10 @@
  *   E refund after the period ended → recorded, nothing moved; a double charge refunded → unapplied, linked to its
  *     DOUBLE_CHARGE approval, Pro untouched
  *   Z nothing persisted
+ * LIVE-REAL-ROW-WRITES (owner 2026-12-10, CONTENT-PURGE-1): A-2 and B-4 no longer pick "a real mock" (and no longer
+ *   SKIP — a SKIP line counted as passed): each builds its own QA fixture mocks on the inactive QA exam
+ *   (scripts/live/_qa-mock.cjs qaFixtureMock, gate key PAY1-B6, cycle year 2063) inside its chunk's rolled-back
+ *   transaction — A-2 one mock, B-4 three. Only --local (a throwaway copy without the QA exam) still skips them.
  * Run: node scripts/live/test_pay1_b6.cjs [--pre] [--local=<port>]
  */
 require('../db/safe-net.cjs'); // SAFE-NET
@@ -31,6 +35,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const { Client } = require('pg');
 const { dbTarget, redactor } = require(path.join(ROOT, 'scripts/db/_db-env.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+const { qaFixtureMock } = require(path.join(ROOT, 'scripts/live/_qa-mock.cjs'));
 
 const PRE = process.argv.includes('--pre');
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
@@ -133,8 +138,11 @@ const DAY = 86400e3;
       }
       chk('A-1 test_attempts.access_tier + its trigger; approvals: RLS on, no policy; old refund signature gone; refund DEFINER, eligibility / approve / trigger INVOKER; anon + student: 42501 on all four',
         s.col === 'text' && s.trg && s.rls && s.pol === 0 && s.old_gone && s.r_def === true && s.e_def === false && s.a_def === false && s.t_def === false && denied.length === 0, JSON.stringify({ s, denied }));
-      const [m] = await q(`select m.id from public.mock_tests m where not exists (select 1 from public.test_attempts a where a.user_id = $1 and a.mock_test_id = m.id) limit 1`, [stu.id]);
-      if (!m) { skip('A-2 the attempt tier trigger', 'no mock tests in this database'); return; }
+      // LIVE-REAL-ROW-WRITES: its own QA fixture mock (rolled back with the chunk); a fresh q per chunk, because
+      // _qa-mock.cjs caches the gate's cycle / pattern / template per q and every chunk rolls those rows back
+      if (LOCAL) { skip('A-2 the attempt tier trigger', 'a local copy has no QA exam — it runs on the project database'); return; }
+      const cq = (s, p) => q(s, p);
+      const m = { id: (await qaFixtureMock(cq, 'PAY1-B6', { slugSuffix: 'a2' })).mockId };
       await q(`insert into public.access_policies (item_kind, item_key, tier) values ('MOCK_TEST', $1, 'PRO') on conflict (item_kind, item_key) do update set tier = 'PRO'`, [m.id]);
       const [a] = await q(`insert into public.test_attempts (user_id, mock_test_id, status) values ($1, $2, 'in_progress') returning id, access_tier`, [stu.id, m.id]);
       await q(`update public.access_policies set tier = 'FREE' where item_kind = 'MOCK_TEST' and item_key = $1`, [m.id]);
@@ -166,8 +174,10 @@ const DAY = 86400e3;
       });
       await chunk(async () => {
         const A = await paid('MOCKA', 1);
-        const ms = await q(`select m.id from public.mock_tests m where not exists (select 1 from public.test_attempts a where a.user_id = $1 and a.mock_test_id = m.id) limit 3`, [stu.id]);
-        if (ms.length < 3) { skip('B-4 Pro mocks', 'fewer than 3 mock tests without a QA-student attempt'); return; }
+        // LIVE-REAL-ROW-WRITES: three own QA fixture mocks (rolled back with the chunk; fresh q — see A-2)
+        const cq = (s, p) => q(s, p);
+        const ms = [];
+        for (const sfx of ['b4-1', 'b4-2', 'b4-3']) ms.push({ id: (await qaFixtureMock(cq, 'PAY1-B6', { slugSuffix: sfx })).mockId });
         for (const m of ms) await q(`insert into public.access_policies (item_kind, item_key, tier) values ('MOCK_TEST', $1, 'PRO') on conflict (item_kind, item_key) do update set tier = 'PRO'`, [m.id]);
         const sub = async (id) => q(`insert into public.test_attempts (user_id, mock_test_id, status, submitted_at) values ($1, $2, 'submitted', now()) returning id`, [stu.id, id]);
         await sub(ms[0].id);
