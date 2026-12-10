@@ -80,7 +80,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const { Client } = require('pg');
 const { pgClient } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
-const { qaTopic, publishQaQuestion } = require(path.join(ROOT, 'scripts/live/_qa-course.cjs'));
+const { qaTopic, publishQaQuestion, publishQaQuestions } = require(path.join(ROOT, 'scripts/live/_qa-course.cjs'));
 const { CYCLE_YEARS, qaBankTopic, qaBankQuestions, qaFixtureMockWithQuestions } = require(path.join(ROOT, 'scripts/live/_qa-mock.cjs'));
 
 const GATE = 'SEC-HARDEN-167';
@@ -156,14 +156,23 @@ function client() {
     }
   };
   /** run SQL as a role with JWT claims; the rows (or { ok:false, code }) — role + claims reset either way */
-  const as = async (role, claims, s, p) => inSp(async () => {
-    await c.query(`SET LOCAL ROLE ${role}`);
-    await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)]);
-    const r = await c.query(s, p);
-    await c.query('RESET ROLE');
-    await c.query(`select set_config('request.jwt.claims', '', true)`);
-    return r.rows;
-  });
+  // GATE-SPEED (owner A, 2026-12-10): 3 round trips instead of 7 (CI pays ~0.25 s per trip) — the savepoint, role and
+  // claims go in ONE simple-protocol statement, the reset + release in another; same isolation: its own savepoint, rolled
+  // back on error (which also undoes SET LOCAL ROLE / the local claims), role + claims reset before the release
+  const ROLES = new Set(['anon', 'authenticated', 'service_role']);
+  const as = async (role, claims, s, p) => {
+    if (!ROLES.has(role)) throw new Error(`as(): unknown role ${role}`);
+    const name = `s${++sp}`;
+    await c.query(`SAVEPOINT ${name}; SET LOCAL ROLE ${role}; SELECT set_config('request.jwt.claims', ${c.escapeLiteral(JSON.stringify(claims))}, true)`);
+    try {
+      const r = await c.query(s, p);
+      await c.query(`RESET ROLE; SELECT set_config('request.jwt.claims', '', true); RELEASE SAVEPOINT ${name}`);
+      return { ok: true, v: r.rows };
+    } catch (e) {
+      await c.query(`ROLLBACK TO SAVEPOINT ${name}`);
+      return { ok: false, code: e.code, msg: String(e.message) };
+    }
+  };
   const ANON = ['anon', { role: 'anon' }];
   const SERVICE = ['service_role', { role: 'service_role' }];
   const redefine = async (sig, edits) => {
@@ -274,11 +283,14 @@ function client() {
         const qid = String(await publishQaQuestion(q, topic, admin, `SH167 ${label} ${tag}`, opts));
         return { qid, vid: await vOf(qid) };
       };
-      const V = [await pub(T, 'V1', { examId: activeExam }), await pub(T, 'V2', { examId: activeExam }), await pub(T, 'V3', { examId: activeExam })];
-      const I = [await pub(T, 'I1'), await pub(T, 'I2'), await pub(T, 'I3')]; // the inactive QA exam
-      const GQ = [await pub(Gt, 'G1', { examId: activeExam }), await pub(Gt, 'G2', { examId: activeExam }), await pub(Gt, 'G3', { examId: activeExam })];
-      const FQ = [await pub(F, 'F1', { examId: activeExam }), await pub(F, 'F2', { examId: activeExam }), await pub(F, 'F3', { examId: activeExam })];
-      const S = [await pub(T, 'S1', { examId: activeExam }), await pub(T, 'S2', { examId: activeExam }), await pub(T, 'S3', { examId: activeExam }), await pub(T, 'S4', { examId: activeExam })];
+      // GATE-SPEED: one import batch per (topic, exam) — the same questions as 17 single publishes
+      const pubs = (topic, labels, opts = {}) => publishQaQuestions(q, topic, admin, labels.map((l) => `SH167 ${l} ${tag}`), opts);
+      const TV = await pubs(T, ['V1', 'V2', 'V3', 'S1', 'S2', 'S3', 'S4'], { examId: activeExam });
+      const V = TV.slice(0, 3);
+      const S = TV.slice(3);
+      const I = await pubs(T, ['I1', 'I2', 'I3']); // the inactive QA exam
+      const GQ = await pubs(Gt, ['G1', 'G2', 'G3'], { examId: activeExam });
+      const FQ = await pubs(F, ['F1', 'F2', 'F3'], { examId: activeExam });
       const [B] = (await qaBankQuestions(q, admin, 1, `SH167 B ${tag}`)).map((x) => ({ qid: x.questionId, vid: x.versionId }));
       // draft FREE mocks on the ACTIVE exam copy (own cycle: the mock-question guard wants the mock's exam) for the attempt rules
       const subj = (await one(`select root_subject_id::text s from canonical_taxonomy_nodes where id = $1`, [T])).s;
@@ -504,15 +516,19 @@ function client() {
 
       // ---------- RD-2 only QA fixture nodes hidden
       const rd2 = async () => {
-        const seen = async (role, tbl, id) => {
-          const r = await as(role[0], role[1], `select count(*)::int n from public.${tbl} where id = $1`, [id]);
-          return r.ok ? r.v[0].n : -1;
+        // GATE-SPEED: one read per role and table for the 4 ids (was one per id) — the same per-id counts
+        const IDS = [['bank', bank], ['F', F], ['T', T], ['G', Gt]];
+        const seenAll = async (role, tbl) => {
+          const r = await as(role[0], role[1], `select x.id::text id, (select count(*)::int from public.${tbl} t where t.id = x.id) n from unnest($1::uuid[]) x(id)`, [IDS.map(([, id]) => id)]);
+          return r.ok ? Object.fromEntries(r.v.map((row) => [row.id, row.n])) : {};
         };
-        const topicRow = async (id) => (await one(`select count(*)::int n from public.topics where id = $1 and is_active`, [id])).n;
+        const topicRows = Object.fromEntries((await q(`select x.id::text id, (select count(*)::int from public.topics t where t.id = x.id and t.is_active) n from unnest($1::uuid[]) x(id)`, [IDS.map(([, id]) => id)])).map((r) => [r.id, r.n]));
+        const [nA, nS, tA, tS] = [await seenAll(ANON, 'canonical_taxonomy_nodes'), await seenAll(STUDENT, 'canonical_taxonomy_nodes'), await seenAll(ANON, 'topics'), await seenAll(STUDENT, 'topics')];
+        const val = (m, id) => (id in m ? m[id] : -1);
         const out = {};
-        for (const [k, id] of [['bank', bank], ['F', F], ['T', T], ['G', Gt]]) {
-          out[`node_${k}`] = [await seen(ANON, 'canonical_taxonomy_nodes', id), await seen(STUDENT, 'canonical_taxonomy_nodes', id)];
-          out[`topic_${k}`] = (await topicRow(id)) ? [await seen(ANON, 'topics', id), await seen(STUDENT, 'topics', id)] : null;
+        for (const [k, id] of IDS) {
+          out[`node_${k}`] = [val(nA, id), val(nS, id)];
+          out[`topic_${k}`] = topicRows[id] ? [val(tA, id), val(tS, id)] : null;
         }
         const quals = Object.fromEntries((await q(`select tablename || ':' || policyname k, qual from pg_policies where schemaname = 'public' and policyname in ($1, 'Public read topics', 'topics: admin/staff read')`, [NODE_POLICY])).map((r) => [r.k, r.qual]));
         out.qualNode = quals[`canonical_taxonomy_nodes:${NODE_POLICY}`];

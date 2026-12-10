@@ -52,6 +52,12 @@ async function publishQaSyllabus(q, examId, topicIds, tag = 'qa-fixture', { tier
 }
 
 const REVIEW_CHECKLIST = JSON.stringify({ correct_key_verified: true, explanation_correct: true, no_ambiguity: true, topic_correct: true, difficulty_sensible: true, provenance_verified: true });
+/** the one QA fixture question shape (publishQaQuestion and the batched publishQaQuestions share it) */
+const qaQuestionItem = (ref, tag, language) => ({ client_ref: ref, stem: `${tag} QA fixture question stem for the live gate`, difficulty: 'medium', language,
+  options: [{ key: 'A', text: 'alpha' }, { key: 'B', text: 'beta' }, { key: 'C', text: 'gamma' }, { key: 'D', text: 'delta' }],
+  correct_key: 'B', explanation_md: 'Option B is correct by the fixture rule; option A is the trap.', source_type: 'ORIGINAL',
+  authoring_metadata: { clientRef: ref, sourceType: 'ORIGINAL', distractorRationale: { A: 'trap' } } });
+
 async function publishQaQuestion(q, topicId, actorId, tag, { examId = null, language = 'en' } = {}) {
   // EXAM-QUESTION-LINK-1 (158): every question belongs to ONE exam — a QA fixture question belongs to the internal QA exam
   // (allowed for QA_FIXTURE topics only). Before 158 is applied the old import takes no exam (schema-aware, both work).
@@ -62,16 +68,33 @@ async function publishQaQuestion(q, topicId, actorId, tag, { examId = null, lang
   const [{ r }] = await q(`select public.fn_import_question_drafts($1::jsonb, $2::uuid) r`, [JSON.stringify({
     origin: 'AI_EXTERNAL', contract_version: 'CL-QUESTION-AUTHOR-v1.0', context_hash: 'f'.repeat(64), target_topic_id: topicId,
     ...(qaExam ? { target_exam_id: qaExam.id } : {}),
-    items: [{ client_ref: 'qa1', stem: `${tag} QA fixture question stem for the live gate`, difficulty: 'medium', language,
-      options: [{ key: 'A', text: 'alpha' }, { key: 'B', text: 'beta' }, { key: 'C', text: 'gamma' }, { key: 'D', text: 'delta' }],
-      correct_key: 'B', explanation_md: 'Option B is correct by the fixture rule; option A is the trap.', source_type: 'ORIGINAL',
-      authoring_metadata: { clientRef: 'qa1', sourceType: 'ORIGINAL', distractorRationale: { A: 'trap' } } }],
+    items: [qaQuestionItem('qa1', tag, language)],
   }), actorId]);
   const v = r.items[0].version_id;
   await q(`select public.fn_transition_question_version($1, 'IN_REVIEW', $2, null, null)`, [v, actorId]);
   await q(`select public.fn_transition_question_version($1, 'APPROVED', $2, null, $3::jsonb)`, [v, actorId, REVIEW_CHECKLIST]);
   await q(`select public.fn_publish_question_version($1, $2)`, [v, actorId]);
   return r.items[0].question_id;
+}
+
+/** GATE-SPEED (2026-12-10): publishQaQuestion for up to 25 questions on ONE topic + exam in 5 round trips (was 5 each):
+ *  the same item shape, ONE import batch, then each review stage for all versions in one statement (the same functions,
+ *  actor and checklist). Returns [{ qid, vid }] in the order of tags. Exam required (158 applied). */
+async function publishQaQuestions(q, topicId, actorId, tags, { examId = null, language = 'en' } = {}) {
+  if (!tags.length || tags.length > 25) throw new Error(`publishQaQuestions: ${tags.length} tags (1-25)`);
+  const exam = examId || (await q(`select id::text id from public.exams where slug = 'qa-syllabus-test'`))[0]?.id;
+  if (!exam) throw new Error('publishQaQuestions: the QA exam (qa-syllabus-test) is missing');
+  const [{ r }] = await q(`select public.fn_import_question_drafts($1::jsonb, $2::uuid) r`, [JSON.stringify({
+    origin: 'AI_EXTERNAL', contract_version: 'CL-QUESTION-AUTHOR-v1.0', context_hash: 'f'.repeat(64), target_topic_id: topicId,
+    target_exam_id: exam, items: tags.map((t, i) => qaQuestionItem(`qa${i + 1}`, t, language)),
+  }), actorId]);
+  const byRef = Object.fromEntries(r.items.map((x) => [x.client_ref, x]));
+  const out = tags.map((_, i) => ({ qid: String(byRef[`qa${i + 1}`].question_id), vid: String(byRef[`qa${i + 1}`].version_id) }));
+  const vids = out.map((x) => x.vid);
+  await q(`select count(public.fn_transition_question_version(v, 'IN_REVIEW', $2, null, null)) from unnest($1::uuid[]) v`, [vids, actorId]);
+  await q(`select count(public.fn_transition_question_version(v, 'APPROVED', $2, null, $3::jsonb)) from unnest($1::uuid[]) v`, [vids, actorId, REVIEW_CHECKLIST]);
+  await q(`select count(public.fn_publish_question_version(v, $2)) from unnest($1::uuid[]) v`, [vids, actorId]);
+  return out;
 }
 
 /** EXAM-QUESTION-LINK-1 (159) negative control — inside the caller's rolled-back transaction, owner role: the read model
@@ -88,4 +111,4 @@ async function qaExamLogo(q, examId) {
   await q(`update public.exams set logo_override_sha256 = repeat('a', 64), logo_override_alt = 'QA fixture exam logo' where id = $1`, [examId]);
 }
 
-module.exports = { qaTopic, publishNodeLesson, publishQaSyllabus, publishQaQuestion, readModelCountingAllExams, qaExamLogo };
+module.exports = { qaTopic, publishNodeLesson, publishQaSyllabus, publishQaQuestion, publishQaQuestions, readModelCountingAllExams, qaExamLogo };
