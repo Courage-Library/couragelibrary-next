@@ -134,7 +134,8 @@ async function offline() {
     const rows = Object.entries(b.routes);
     // SYLLABUS-UI-1 (owner 2026-11-12): the one named exception — the exam hub (syllabus browser) at ≤ 125 kB
     // RELEASE-1 (owner 2026-12-07): the two learn routes at ≤ 112 until PERF-LEARN-TRIM sets them back to 110
-    const CAP = { '/exams/[slug]': 125, '/learn/[...path]': 112, '/hi/learn/[...path]': 112 };
+    // SIGNIN-REDESIGN-1 (owner 2026-12-10): the four auth pages at ≤ 125 kB (rotating brand panel)
+    const CAP = { '/exams/[slug]': 125, '/learn/[...path]': 112, '/hi/learn/[...path]': 112, '/auth/login': 125, '/auth/signup': 125, '/auth/forgot-password': 125, '/auth/update-password': 125 };
     assert(b.routes['/articles/[slug]'] && rows.every(([k, r]) => r.max <= (CAP[k] ?? 110) && typeof r.baseline === 'number' && r.baseline <= r.max && r.recorded), JSON.stringify(b.routes));
     return rows.map(([k, r]) => `${k} ${r.baseline}/${r.max}`).join(' · ');
   });
