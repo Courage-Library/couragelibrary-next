@@ -653,7 +653,7 @@ BEGIN
         RAISE EXCEPTION 'SEC_HARDEN_167_PROOF: a replaced function is not the 167 definition';
     END IF;
     -- 6. the flag on exactly the 3 QA identities, one audit row in this transaction
-    IF (SELECT count(*) FROM auth.users WHERE raw_app_meta_data -> 'qa_fixture_access' = 'true'::jsonb) <> 4
+    IF (SELECT count(*) FROM auth.users WHERE raw_app_meta_data -> 'qa_fixture_access' = 'true'::jsonb) <> 3
        OR EXISTS (SELECT 1 FROM auth.users WHERE raw_app_meta_data ? 'qa_fixture_access' AND NOT (lower(email) = ANY (ARRAY['qa-student@courage-library.test', 'qa-staff@courage-library.test', 'qa-admin@courage-library.test'])))
        OR (SELECT count(*) FROM public.admin_audit_logs WHERE action_type = 'QA_FIXTURE_ACCESS_GRANT' AND created_at = now()) <> 1 THEN
         RAISE EXCEPTION 'SEC_HARDEN_167_PROOF: the QA fixture access flag is not on exactly the 3 QA identities (with one audit row)';

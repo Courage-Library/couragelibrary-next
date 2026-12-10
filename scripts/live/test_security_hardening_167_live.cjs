@@ -199,7 +199,10 @@ function client() {
           where i.indrelid = 'public.exams'::regclass and i.indisunique and a.attname <> 'id' and format_type(a.atttypid, a.atttypmod) in ('text', 'character varying')`)).map((r) => r.c);
       const copy = { ...qaExamRow, id: crypto.randomUUID(), is_active: true };
       for (const col of new Set(['slug', 'title', ...uniqText])) if (typeof copy[col] === 'string') copy[col] = `${copy[col]}-sh167-${tag}`;
-      const activeExam = (await one(`insert into public.exams select * from jsonb_populate_record(null::public.exams, $1::jsonb) returning id::text id`, [JSON.stringify(copy)])).id;
+      // explicit columns: exams has GENERATED columns (e.g. logo_override_path), which take no inserted value
+      const cols = (await q(`select quote_ident(attname) c from pg_attribute where attrelid = 'public.exams'::regclass and attnum > 0
+          and not attisdropped and attgenerated = '' order by attnum`)).map((r) => r.c).join(', ');
+      const activeExam = (await one(`insert into public.exams (${cols}) select ${cols} from jsonb_populate_record(null::public.exams, $1::jsonb) returning id::text id`, [JSON.stringify(copy)])).id;
       const host = await one(`select t.id::text id from canonical_taxonomy_nodes t join canonical_taxonomy_nodes r on r.id = t.root_subject_id
           where t.node_type = 'TOPIC' and t.is_active and not t.is_internal and not r.is_internal order by t.name limit 1`);
       if (!host) throw new Error('a non-internal active TOPIC under a non-internal subject is needed');
@@ -321,8 +324,11 @@ function client() {
           refused.push(!r.ok && r.code === '42501');
         }
         const authQ = (await one(`select has_table_privilege('authenticated', 'public.questions', 'SELECT') a`)).a;
-        const leaks = await q(`select tablename, policyname from pg_policies where schemaname = 'public' and roles && array['anon', 'public']::name[]
-            and coalesce(qual, '') ~ '\\mquestions\\M' and has_table_privilege('anon', format('public.%I', tablename), 'SELECT')`);
+        // by oid: a name-based has_table_privilege may be evaluated before the schema filter (42P01 on another schema's name)
+        const leaks = await q(`select c.relname tablename, p.polname policyname from pg_policy p join pg_class c on c.oid = p.polrelid
+            where c.relnamespace = 'public'::regnamespace
+              and (p.polroles @> array[0::oid] or p.polroles @> array['anon'::regrole::oid])
+              and coalesce(pg_get_expr(p.polqual, p.polrelid), '') ~ '\\mquestions\\M' and has_table_privilege('anon', c.oid, 'SELECT')`);
         return { refused, authQ, leaks: leaks.length, pass: refused.every(Boolean) && authQ === true && leaks.length === 0 };
       };
       const d1 = await rd1();
