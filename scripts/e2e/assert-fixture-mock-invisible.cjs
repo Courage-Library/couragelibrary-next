@@ -113,8 +113,10 @@ if (require.main === module) {
         const counted = await q(neutralizedBody(await defOf('public.fn_public_mock_counts()')));
         const inList = listed.some((r) => String(r.id) === fx.id);
         const qaRow = counted.find((r) => String(r.exam_id) === fx.exam_id);
+        // the bare SELECT body names its count column "count" (published_mocks is only the RETURNS TABLE name) → by position
+        const qaCount = qaRow ? Number(Object.values(qaRow)[1]) : 0;
         check('NC-1 negative control: with the active-template + qa-fixture-run- filters neutralized, fn_public_exam_mocks lists the mock and fn_public_mock_counts counts the QA exam',
-          inList && !!qaRow && qaRow.published_mocks >= 1, `listed ${inList}, QA exam counted ${qaRow ? qaRow.published_mocks : 0}`);
+          inList && qaCount >= 1, `listed ${inList}, QA exam counted ${qaCount}`);
       } catch (e) {
         check('NC-1 negative control: the filters were found and neutralized', false, red(String(e.message)).slice(0, 200));
       }

@@ -2131,3 +2131,9 @@ mistakes", only then. Gate: RESULT-UX-1 R-9 (today: "Re-attempt shown" is a nega
 - SIGNIN-REDESIGN-1 (ac7c02e9) changed no database or gate file.
 - **Both are security or payment gates, so they block under SPEED-RULES-1.** If either fails again in the next dispatch,
   stop and investigate. Do not classify it as flaky.
+
+## TYPES1-CLOSE-WINDOWS — X-1 cannot run on Windows (local only)
+
+`scripts/test_types1_close.cjs` X-1 passes all 977 file paths to `types1-select-audit.cjs` on one command line. Windows
+caps a command line at 32,767 characters, so spawnSync fails with ENAMETOOLONG and X-1 reports "select audit did not run
+fully". It passes on CI's Linux runners (dispatch 48484241036). Fix: pass the file list through stdin or a temp file.
