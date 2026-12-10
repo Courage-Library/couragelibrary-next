@@ -197,6 +197,7 @@ function supaMock(results) {
     const stubs = {
       '@/lib/supabase/server': { createAdminServerSupabaseClient: () => mock, createServerSupabaseClient: async () => mock },
       'next/cache': { revalidatePath() {} },
+      'server-only': {}, // SECURITY-HARDENING 167: assessment.service imports lib/qa/fixture-mock-access (server-only)
       '@/services/mistake.service': { MistakeService: { recordExamMistakes: async (x) => { vault.push(...x.mistakes); return { success: true }; } } },
       '@/services/gamification.service': { GamificationService: new Proxy({}, { get: () => async (x) => { awards.push(x); return { success: true }; } }) },
       '@/services/premium-entitlement.service': { PremiumEntitlementService: new Proxy({}, { get: () => async () => ({}) }) },
@@ -581,7 +582,9 @@ function supaMock(results) {
       assert(e2 && /QF_ARCHIVED_QUESTION_IN_TEST/.test(e2.message), `archived fixture into a mock: ${e2 ? e2.message : 'ALLOWED'}`);
       // … and so is a keyless version that is current + PUBLISHED (direct SQL with the flag: the commit-time check of K-2
       // has not run yet, so only the mock guard stands between it and the mock)
-      const e1 = await attempt([...draft(V1, 1, ['A', 'B', 'C', 'D'], []), ...publishSql(V1), mockInsert(mock, V1, 997)]);
+      // attempt() ends with SET CONSTRAINTS ALL IMMEDIATE, which stays in force for the transaction (the control above ran
+      // one) → restore the deferred commit-time check first, else the publish itself fails and the guard is never reached
+      const e1 = await attempt([`SET CONSTRAINTS ALL DEFERRED`, ...draft(V1, 1, ['A', 'B', 'C', 'D'], []), ...publishSql(V1), mockInsert(mock, V1, 997)]);
       assert(e1 && /QF_INVALID_KEY_IN_TEST/.test(e1.message), `keyless into a mock: ${e1 ? e1.message : 'ALLOWED'}`);
       return 'archived + 1 audit row; practice 0, battle pool 0, drill predicate, mock guard ×2 (control allowed)';
     }));

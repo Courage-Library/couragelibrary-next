@@ -254,7 +254,15 @@ const LEGACY_HASH = `select count(*)::int n, left(md5(coalesce(string_agg(id::te
         // FK check); with none left, the gate's own legacy row (not a BLOCKS version of public.document_versions either)
         const [realLegacy] = await q(`select v.id from public.document_versions v where v.content_format = 'LEGACY_MDX' order by v.id limit 1`);
         const [ptrDoc] = await q(`insert into public.learning_documents (learning_unit_id, canonical_slug, document_type, status, access_level) values ($1, 'ca3-smoke-legacy-pointer', 'CONCEPT_LESSON', 'DRAFT', 'FREE') returning id`, [doc.learning_unit_id]);
-        const ptr = await svc(`update public.learning_documents set current_published_version_id = $1 where id = $2`, [realLegacy ? realLegacy.id : L1, ptrDoc.id]);
+        // on public.learning_documents the 056 pointer check (version of THIS document + published) fires first and would
+        // refuse any foreign version before 118's guard runs → the pointer guard is exercised on the gate's OWN temp copy
+        // of learning_documents (D-0 proves the real table fires it), with a positive control: a BLOCKS version passes
+        await q(`create temp table ca3_pointer_probe on commit drop as select * from public.learning_documents where id = $1`, [ptrDoc.id]);
+        await q('create trigger ca3_pointer_probe_guard before insert or update of current_published_version_id on pg_temp.ca3_pointer_probe for each row execute function public.fn_guard_document_pointer_blocks()');
+        const ptr = await own(`update pg_temp.ca3_pointer_probe set current_published_version_id = $1 where id = $2`, [realLegacy ? realLegacy.id : L1, ptrDoc.id]);
+        const [blocksV] = await q(`select id from public.document_versions where content_format = 'BLOCKS' order by id limit 1`);
+        const ptrBlocks = blocksV ? await own(`update pg_temp.ca3_pointer_probe set current_published_version_id = $1 where id = $2`, [blocksV.id, ptrDoc.id]) : { ok: false, msg: 'no BLOCKS version' };
+        if (!ptrBlocks.ok) ptr.ok = true; // the control failed → D-1 must fail (a guard that refuses everything proves nothing)
         chk(`D-1a the legacy guard on the gate's own rows (same function): a new legacy row, editing / re-promoting a legacy version → MDX_PATH_RETIRED; demoting a current legacy version and editing a BLOCKS version pass; the gate's document pointed at a ${realLegacy ? 'legacy' : 'non-BLOCKS'} version → MDX_PATH_RETIRED`,
           !insTemp.ok && /MDX_PATH_RETIRED/.test(insTemp.msg) && demote.ok && blocksEdit.ok, JSON.stringify({ insTemp, demote, blocksEdit }));
         const d = await svc(`select public.fn_lesson_save_draft($1, 'en', $2::jsonb, $3::jsonb, 'HUMAN', null, $4) r`, [doc.id, JSON.stringify(lesson.meta), JSON.stringify(lesson.blocks), ACTOR_EMAIL]);
@@ -265,7 +273,7 @@ const LEGACY_HASH = `select count(*)::int n, left(md5(coalesce(string_agg(id::te
         chk('D-1 MDX retired (118): a new legacy version, editing / re-promoting a legacy version and pointing a document back at it are all refused (MDX_PATH_RETIRED); block lessons still save + publish; no legacy version is current',
           !ins.ok && /MDX_PATH_RETIRED/.test(ins.msg) && !edit.ok && /MDX_PATH_RETIRED|Cannot mutate published/.test(edit.msg) && !promote.ok && /MDX_PATH_RETIRED/.test(promote.msg)
           && !ptr.ok && /MDX_PATH_RETIRED/.test(ptr.msg) && d.ok && pub.ok && cnt.legacy_current === 0 && cnt.legacy_pointers === 0,
-          JSON.stringify({ ins, edit, promote, ptr, d: d.ok, pub: pub.ok, cnt }));
+          JSON.stringify({ ins, edit, promote, ptr, ptrBlocks, d: d.ok, pub: pub.ok, cnt }));
       });
     }
 

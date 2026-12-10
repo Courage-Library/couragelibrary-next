@@ -95,6 +95,9 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
         try {
           const fx = await qaFixtureMockWithQuestions(q, 'PAY1-PUBLIC-READS', admin.id, { count: 1, publish: true, templateActive: true, slugSuffix: 'base' });
           await qaBankQuestions(q, admin.id, 1, 'PAY1-PUBLIC-READS hindi', { language: 'hi' });
+          // the public reads exclude 'qa-fixture-run-%' by design → inside this rolled-back transaction the base takes a
+          // non-fixture slug so it is a mock the public reads must list (the copies below derive their slugs from it)
+          await q(`update public.mock_tests set slug = 'pr-gate-base-' || substr(md5(random()::text), 1, 8) where id = $1`, [fx.mockId]);
           await c.query('RELEASE SAVEPOINT qafx');
           base = await one(`select m.id::text id, t.exam_id::text exam from public.mock_tests m join public.mock_templates t on t.id = m.template_id
                  where m.id = $1 and t.is_active and m.status = 'published' and not m.is_dynamic and m.slug not like 'qa-fixture-run-%'`, [fx.mockId]);
