@@ -57,8 +57,11 @@ const DECIDE = `update public.discussion_moderation_flags set status = $2, resol
     };
 
     await withLiveTransaction(c, async () => {
-      const [qn] = await q(`select id from public.questions limit 1`);
-      const [t] = await q(`insert into public.discussion_threads (context_type, question_id, author_id, title) values ('QUESTION', $1, $2, 'D-1 live check thread') returning id`, [qn.id, ids.student]);
+      // LIVE-REAL-ROW-WRITES (owner 2026-12-10): the moderated thread hangs off the permanent QA lesson fixture
+      // (qa-number-system-concept-lesson), never a real question — moderation is what D-1 / D-2 test, not the context
+      const [qaDoc] = await q(`select id from public.learning_documents where canonical_slug = 'qa-number-system-concept-lesson'`);
+      if (!qaDoc) throw new Error('QA lesson fixture (qa-number-system-concept-lesson) missing');
+      const [t] = await q(`insert into public.discussion_threads (context_type, learning_document_id, author_id, title) values ('LESSON', $1, $2, 'D-1 live check thread') returning id`, [qaDoc.id, ids.student]);
       const [m] = await q(`insert into public.discussion_messages (thread_id, author_id, content_markdown) values ($1, $2, 'D-1 live check message') returning id`, [t.id, ids.student]);
       const [fm] = await q(`insert into public.discussion_moderation_flags (target_type, target_id, reported_by_user_id, reason) values ('MESSAGE', $1, $2, 'SPAM') returning id`, [m.id, ids.staff]);
       const [ft] = await q(`insert into public.discussion_moderation_flags (target_type, target_id, reported_by_user_id, reason) values ('THREAD', $1, $2, 'OTHER') returning id`, [t.id, ids.staff]);

@@ -19,6 +19,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const { Client } = require('pg');
 const { dbTarget, redactor } = require(path.join(ROOT, 'scripts/db/_db-env.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+const { publishQaQuestion } = require(path.join(ROOT, 'scripts/live/_qa-course.cjs'));
 
 const PRE = process.argv.includes('--pre');
 const FILE = '20261027000115_ca1_master_tree.sql';
@@ -73,6 +74,18 @@ const ZERO = '00000000-0000-0000-0000-000000000000';
       return r.ok ? { ok: true, ...r.rows[0] } : r;
     };
     const node = async (id) => (await q(`select * from public.canonical_taxonomy_nodes where id = $1`, [id]))[0];
+    // LIVE-REAL-ROW-WRITES (owner 2026-12-10): n QA fixture questions — the QA exam, a QA_FIXTURE topic under the chunk's
+    // own CA1 subject (the only topic an internal exam takes), published through the official path. Never a real question.
+    const fixtureQuestions = async (n, tag, subjectId) => {
+      const [admin] = await q(`select id from auth.users where email = 'qa-admin@courage-library.test'`);
+      if (!admin) throw new Error('QA admin user missing');
+      const slug = `${tag.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-qa-fixture`;
+      const [fx] = await q(`insert into public.canonical_taxonomy_nodes (parent_id, node_type, name, slug, metadata)
+          values ($1, 'TOPIC', $2, $3, '{"source":"QA_FIXTURE"}') returning id`, [subjectId, `${tag} QA fixture topic`, slug]);
+      const out = [];
+      for (let i = 1; i <= n; i++) out.push(await publishQaQuestion(q, fx.id, admin.id, `${tag} ${i}`));
+      return out;
+    };
     const addAlias = async (nodeId, alias, lang = 'en') => {
       const r = await svc(`select public.fn_taxonomy_add_alias($1, $2, $3, 'OWNER', $4, $5) id`, [nodeId, alias, lang, ...ACTOR]);
       return r.ok ? { ok: true, id: r.rows[0].id } : r;
@@ -265,8 +278,11 @@ const ZERO = '00000000-0000-0000-0000-000000000000';
       // fixture: a topic + one QA-student vault row with the subject stored beside it
       const VT = await mk(S.id, 'TOPIC', 'CA1 QA Vault Topic', 'ca1-qa-vault-topic');
       const [stu] = await q(`select id from auth.users where email = 'qa-student@courage-library.test'`);
-      await q(`insert into public.user_mistake_vault (user_id, question_id, topic_id, subject_id)
-          select $1, x.id, $2, $3 from public.questions x where not exists (select 1 from public.user_mistake_vault u where u.user_id = $1 and u.question_id = x.id) order by x.id limit 1`, [stu.id, VT.id, S.id]);
+      // LIVE-REAL-ROW-WRITES: the vault row points at a QA fixture question, never a real one
+      const [vq] = await fixtureQuestions(1, 'CA1 vault', S.id);
+      const [vrow] = await q(`insert into public.user_mistake_vault (user_id, question_id, topic_id, subject_id)
+          values ($1, $2, $3, $4) returning id`, [stu.id, vq, VT.id, S.id]);
+      if (!vrow) throw new Error('CA1 fixture: vault row not created');
       const real = { id: VT.id, s: S.id };
       const [otherSubj] = await q(`select id from public.canonical_taxonomy_nodes where node_type = 'SUBJECT' and id <> $1 and coalesce(metadata->>'source','') <> 'CA1_SMOKE' order by id limit 1`, [real.s]);
       const blocked = await svc(`select public.fn_taxonomy_move_node($1, $2, $3, $4)`, [real.id, otherSubj.id, ...ACTOR]);
@@ -286,7 +302,8 @@ const ZERO = '00000000-0000-0000-0000-000000000000';
       const AS = await mk(A.id, 'SUBTOPIC', 'Alpha Sub', 'a-sub');
       const aA = await addAlias(A.id, 'Alpha');
       const aB = await addAlias(B.id, 'Bee');
-      const qs = await q(`select id from public.questions where canonical_topic_id is not null order by id limit 3`);
+      // LIVE-REAL-ROW-WRITES: 3 QA fixture questions are re-pointed to A — never real questions
+      const qs = (await fixtureQuestions(3, 'CA1 merge', S.id)).map((id) => ({ id }));
       await q(`update public.questions set canonical_topic_id = $1 where id = any($2::uuid[])`, [A.id, qs.map((r) => r.id)]);
       const m = await svc(`select public.fn_taxonomy_merge_nodes($1, $2, $3, $4, 'CA-1 smoke merge') r`, [A.id, B.id, ...ACTOR]);
       const res = m.ok ? m.rows[0].r : null;
