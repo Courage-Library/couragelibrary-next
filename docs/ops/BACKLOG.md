@@ -70,6 +70,33 @@ PAY1-B2A, SINGLE-SOURCE S-3).
 function under test can be pointed at one), or proves a refusal instead, or is moved to its `--local` mode; and Q-6 has no
 OPEN exception left.
 
+**Status (2026-12-10, before CONTENT-PURGE-1).**
+- **Converted, on branch `live-real-rows`:** the 8 pinned writes above, plus every gate that read real questions or mocks.
+  They now use QA fixtures: bank questions under the permanent topic from migration 166, and fixture mocks from
+  `scripts/live/_qa-mock.cjs`.
+- **Retired real-row baselines (owner E3):**
+  - QBKEY1 K-9: the 113 pre-087 versions and their hashes (versions 56049b3694c7, options ac7af53d81e7, answers
+    06afec0c4af2).
+  - QBKEY1 K-10: the 8 hard-coded CA-4 ids and their audit rows (still listed offline in K-7s).
+  - QBKEY1 K-9b, K-6 and K-14: the probes that used real rows.
+  - QF1-DB: `exist.answers >= 1`, plus SEL-1's real mock and real questions.
+  - MOCK-SAFETY ML-13: the real SSC GD bank.
+  - **Transitional:** QBKEY1 K-9b still tolerates the 8 CA-4 ids. Remove that after CONTENT-PURGE-1.
+- **Still open (owner 2026-12-10, not part of this release):**
+  - **SINGLE-SOURCE S-3, outline half (local proof):**
+    - On the project database, 153's guard refuses new outlines on `exam_syllabus_nodes`. So the gate's own fixture source
+      carries no outline there, and S-3 proves only the copy.
+    - The "outlines are never copied" half runs in `--pre` and `--local` only. S-1b (153 md5 pin) and S-6 (COPY_STRIPS)
+      still cover the stripping.
+    - **Done when** S-3's full proof runs in a throwaway local Postgres (R-8 style) in CI, or 153 gets a QA-exam fixture
+      path.
+  - **GAP2-4A G-11 / G-13:** they delete, re-seed, publish and archive the real SSC GD seed while it is a DRAFT (rolled
+    back). Today GD v2 is PUBLISHED, so the branch does not run. Convert it to the QA exam.
+  - **SINGLE-SOURCE S-5r:** a refused `fn_taxonomy_merge_nodes` on two real CGL subtopics. S-5b covers the same refusal
+    on fixtures; drop S-5r or move it to fixtures.
+  - **The 8 Q-6 OPEN exceptions:** `site_gallery` and `site_media` (SITE-GALLERY-LIVE, SITE-MEDIA-LIVE,
+    SITE-MEDIA-NO-EMAIL), F9-PRICING ×2, EXAM-CATEGORIES C-2, COURSE-UX1.
+
 ## MM-NC1-ORDER (MOCK-MEDIUM release, 2026-12-09): MOCK-MEDIUM-LIVE NC-1 depended on uuid order — FIXED in the next release
 
 Dispatch 48254829448 (main 71ab19ad), db shard: MOCK-MEDIUM-LIVE failed only NC-1 (18 lines passed); it had passed locally
