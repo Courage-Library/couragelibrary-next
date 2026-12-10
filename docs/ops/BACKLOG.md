@@ -27,6 +27,18 @@ with the repo's schema + non-personal rows, or a schema-only build from the migr
 `--local` on every push that touches supabase/migrations, docs/database/rollback or these gates, and D-7L, E-12a, E-12b
 (with a lesson fixture that reproduces the "Number System" case), E-13L, FB-7L and P-7L pass there.
 
+## TAXONOMY-MOVE-QA-FIXTURE (migration 168, 2026-12-10): moves into / out of a QA fixture topic are not refused
+
+TAXONOMY-MOVE-QA-FIXTURE — 168 (TAXONOMY-MERGE-QA-FIXTURE-GUARD, owner decision 2026-12-10) refuses only MERGES into or
+out of a QA fixture (canonical_taxonomy_nodes.is_qa_fixture, 167). fn_taxonomy_move_node (116, unchanged) can still move
+a real SUBTOPIC under the QA fixture topic (or a subtopic of it under a real topic). It re-points no question
+(questions.canonical_topic_id stays), so no question becomes hidden or visible, but the tree then mixes a real subtopic
+into the hidden fixture topic (questions.subtopic_id under a different topic than canonical_topic_id). Also open: the
+admin taxonomy page shows its generic "could not be saved" for the 168 refusal (mapTaxonomyDbError in
+services/taxonomy/taxonomy.service.ts has no TAXONOMY_MERGE_QA_FIXTURE case). **Owner condition:** decide whether moves
+get the same refusal (a migration replacing fn_taxonomy_move_node with an anchored first-statement check, as 168) and
+whether the admin page names the refusal.
+
 ## TAXONOMY-MERGE-164 (incident, 2026-12-09): every taxonomy merge failed after migration 164 — fix 165 built, NOT applied
 
 TAXONOMY-MERGE-164 — 164 (QUESTION-SUBTOPIC-MAP, applied) added question_subtopic_suggestions with two foreign keys into

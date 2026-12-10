@@ -42,6 +42,9 @@ const RB = fs.readFileSync(path.join(ROOT, 'docs/database/rollback/165_rollback.
 const PRE_PIN = (SQL.match(/'public\.fn_taxonomy_merge_nodes\(uuid,uuid,uuid,text,text\)'::regprocedure\)\) <> '([0-9a-f]{32})'/) || [])[1];
 /** md5(pg_get_functiondef) of the 165 merge (computed offline from the migration; TAXONOMY-MERGE-FK-CLASSIFIED T-6 re-derives it) */
 const POST_MD5 = 'f448b047cb58b0073324109115cb3a93';
+/** PINNED-GATES-1 (168, TAXONOMY-MERGE-QA-FIXTURE-GUARD): the merge since 168 = the 165 definition + the QA fixture refusal
+ *  first (TAXONOMY-MERGE-QA-FIXTURE-GUARD T-2 proves it adds nothing else); either definition passes TMF-1 */
+const MERGE_168_MD5 = 'a04d167e945a44ac40686d92dfeef2b9';
 const MERGE = 'public.fn_taxonomy_merge_nodes(uuid,uuid,uuid,text,text)';
 const RB_153 = RB.slice(RB.indexOf('CREATE OR REPLACE FUNCTION public.fn_taxonomy_merge_nodes('), RB.indexOf('$function$;', RB.indexOf('AS $function$')) + '$function$;'.length);
 const NOT_CLASSIFIED_RAISE = "RAISE EXCEPTION 'TAXONOMY_RULE: merge blocked: % references taxonomy nodes but is not classified UPDATE/SKIP in fn_taxonomy_merge_nodes', v_ref.fk_key;";
@@ -154,8 +157,8 @@ function client() {
           has_function_privilege('anon', p.oid, 'EXECUTE') a, has_function_privilege('authenticated', p.oid, 'EXECUTE') u,
           has_function_privilege('service_role', p.oid, 'EXECUTE') s
           from pg_proc p where p.oid = $1::regprocedure`, [MERGE]);
-      chk(`TMF-1 the merge is the 165 definition (md5 ${POST_MD5}), INVOKER, search_path public, pg_temp, EXECUTE service_role only`,
-        g.m === POST_MD5 && g.d === false && JSON.stringify(g.cfg) === JSON.stringify(['search_path=public, pg_temp']) && !g.a && !g.u && g.s, JSON.stringify(g));
+      chk(`TMF-1 the merge is the 165 definition (md5 ${POST_MD5}; or 168 ${MERGE_168_MD5}, PINNED-GATES-1), INVOKER, search_path public, pg_temp, EXECUTE service_role only`,
+        [POST_MD5, MERGE_168_MD5].includes(g.m) && g.d === false && JSON.stringify(g.cfg) === JSON.stringify(['search_path=public, pg_temp']) && !g.a && !g.u && g.s, JSON.stringify(g));
 
       // ---------- TMF-2 every live FK into the tree is classified
       const t2 = await classifiedProblems();
