@@ -381,15 +381,26 @@ function checkLiveGreen3b(c, R, pageSrc, data, footerSrc = read('content/footer.
   // (b)
   for (const base of [c.en, c.hi]) {
     const body = (t) => JSON.stringify([t.hero, t.numbers, t.tryQ, t.exams, t.pain, t.how, t.plans, t.library, t.promises, t.faq, t.final]);
-    const off = R.resolveLandingCopy(base, { liveExamNames: [], hindiLive: false, signupOpen: true, currentAffairsLive: false }).t;
-    const unknown = R.resolveLandingCopy(base, { liveExamNames: [], hindiLive: false, signupOpen: true }).t;
-    const on = R.resolveLandingCopy(base, { liveExamNames: [], hindiLive: false, signupOpen: true, currentAffairsLive: true }).t;
+    // mocksLive: true isolates the current-affairs rule (LANDING-MOCKS-CLAIM is checked on its own just below)
+    const off = R.resolveLandingCopy(base, { liveExamNames: [], hindiLive: false, signupOpen: true, currentAffairsLive: false, mocksLive: true }).t;
+    const unknown = R.resolveLandingCopy(base, { liveExamNames: [], hindiLive: false, signupOpen: true, mocksLive: true }).t;
+    const on = R.resolveLandingCopy(base, { liveExamNames: [], hindiLive: false, signupOpen: true, currentAffairsLive: true, mocksLive: true }).t;
     assert(!CA_CLAIM.test(body(off)) && !CA_CLAIM.test(body(unknown)), `${base.lang}: a current-affairs claim while none is published (or unknown)`);
     assert(on.plans.free.list.includes(base.currentAffairsPending.planItem) && CA_CLAIM.test(body(on)), `${base.lang}: the current-affairs lines are missing once articles are published`);
     assert(off.plans.free.list.length === base.plans.free.list.length - 1, `${base.lang}: the Free list must drop exactly the current-affairs item`);
+    // (b2) LANDING-MOCKS-CLAIM (owner E4, 2026-12-10): no "Free mock tests…" claim while no public mock exists (unknown = none)
+    const item = base.mocksPending && base.mocksPending.planItem;
+    assert(typeof item === 'string' && base.plans.free.list.includes(item), `${base.lang}: mocksPending.planItem is not an item of the Free list`);
+    const mOff = R.resolveLandingCopy(base, { liveExamNames: [], hindiLive: false, signupOpen: true, currentAffairsLive: true, mocksLive: false }).t;
+    const mUnknown = R.resolveLandingCopy(base, { liveExamNames: [], hindiLive: false, signupOpen: true, currentAffairsLive: true }).t;
+    const mOn = R.resolveLandingCopy(base, { liveExamNames: [], hindiLive: false, signupOpen: true, currentAffairsLive: true, mocksLive: true }).t;
+    assert(!mOff.plans.free.list.includes(item) && !mUnknown.plans.free.list.includes(item), `${base.lang}: a mock-test claim while no public mock exists (or unknown)`);
+    assert(mOff.plans.free.list.length === base.plans.free.list.length - 1 && mOn.plans.free.list.includes(item), `${base.lang}: the Free list must drop exactly the mock-test item, and keep it once mocks are public`);
   }
   assert(/timed\(sb\.from\("current_affairs_articles"\)\.select\("id", \{ count: "exact", head: true \}\)\.eq\("status", "PUBLISHED"\)\)/.test(data), 'the published current-affairs count is not part of the bounded landing read');
-  assert(/const currentAffairsLive = !!ca && !ca\.error && typeof ca\.count === "number" && ca\.count > 0;/.test(data) && /currentAffairsLive: false \}\)\);/.test(data) && /currentAffairsLive: live\.currentAffairsLive === true/.test(data), 'the current-affairs condition does not fail closed');
+  assert(/const currentAffairsLive = !!ca && !ca\.error && typeof ca\.count === "number" && ca\.count > 0;/.test(data) && /currentAffairsLive: false, mocksLive: false \}\)\);/.test(data) && /currentAffairsLive: live\.currentAffairsLive === true/.test(data), 'the current-affairs condition does not fail closed');
+  assert(/timed\(sb\.rpc\("fn_public_mock_counts"\)\)/.test(data) && /mocksLive: mocksLiveFor\(mocks, /.test(data) && /mocksLive: live\.mocksLive === true/.test(data)
+    && /if \(!res \|\| res\.error \|\| !Array\.isArray\(res\.data\)\) return false;/.test(data), 'the public mock count is not part of the bounded landing read, or does not fail closed');
   // (c)
   const bands = [...footerSrc.matchAll(/bandText: "([^"]+)"/g)].map((m) => m[1]);
   assert(bands.length === 2 && bands.every((b) => !/daily|डेली|रोज़|current affairs|अफेयर्स/i.test(b)), `the footer band makes a daily-mock / current-affairs claim: ${bands.join(' | ')}`);
@@ -502,7 +513,11 @@ function checkHiFont(hi = HI_ROUTE, root = ROOT_LAYOUT, lcssIn = null) {
       ['current affairs always claimed', () => checkLiveGreen3b(c, loadTs('lib/landing/landing-copy.ts', mut(LANDING_COPY_SRC, 'const caLive = f.currentAffairsLive === true;', 'const caLive = true;')), PAGE_SRC, DATA)],
       ['the FAQ keeps its current-affairs answer', () => checkLiveGreen3b(c, loadTs('lib/landing/landing-copy.ts', mut(LANDING_COPY_SRC, '    if (!caLive && item.q === base.currentAffairsPending.faq.q) return { ...base.currentAffairsPending.faq };\n', '')), PAGE_SRC, DATA)],
       ['unknown treated as published', () => checkLiveGreen3b(c, loadTs('lib/landing/landing-copy.ts', mut(LANDING_COPY_SRC, 'const caLive = f.currentAffairsLive === true;', 'const caLive = f.currentAffairsLive !== false;')), PAGE_SRC, DATA)],
-      ['the count fails open', () => checkLiveGreen3b(c, R, PAGE_SRC, mut(DATA, 'currentAffairsLive: false }));', 'currentAffairsLive: true }));'))],
+      ['the count fails open', () => checkLiveGreen3b(c, R, PAGE_SRC, mut(DATA, 'currentAffairsLive: false, mocksLive: false }));', 'currentAffairsLive: true, mocksLive: false }));'))],
+      ['the mock count fails open (fallback)', () => checkLiveGreen3b(c, R, PAGE_SRC, mut(DATA, 'currentAffairsLive: false, mocksLive: false }));', 'currentAffairsLive: false, mocksLive: true }));'))],
+      ['the mock count fails open (error)', () => checkLiveGreen3b(c, R, PAGE_SRC, mut(DATA, 'if (!res || res.error || !Array.isArray(res.data)) return false;', 'if (!res || res.error || !Array.isArray(res.data)) return true;'))],
+      ['mock tests always claimed', () => checkLiveGreen3b(c, loadTs('lib/landing/landing-copy.ts', mut(LANDING_COPY_SRC, 'const mocksLive = f.mocksLive === true;', 'const mocksLive = true;')), PAGE_SRC, DATA)],
+      ['unknown mocks treated as public', () => checkLiveGreen3b(c, loadTs('lib/landing/landing-copy.ts', mut(LANDING_COPY_SRC, 'const mocksLive = f.mocksLive === true;', 'const mocksLive = f.mocksLive !== false;')), PAGE_SRC, DATA)],
       ['the band claims a daily mock again', () => checkLiveGreen3b(c, R, PAGE_SRC, DATA, mut(read('content/footer.ts'), 'bandText: "Timed mock tests, topic practice and a Mistake Vault."', 'bandText: "Free daily mock, current affairs and practice."'))],
       ['the twin back to swap (the shift)', () => checkHiFont(HI_ROUTE, mut(ROOT_LAYOUT, '  display: "optional",\n  variable: "--font-devanagari-optional",', '  display: "swap",\n  variable: "--font-devanagari-optional",'))],
       ['/hi wrapper without the mapping', () => checkHiFont(mut(HI_ROUTE, '<div style={HI_FONT} data-hi-font="optional">', '<div data-hi-font="optional">'))],

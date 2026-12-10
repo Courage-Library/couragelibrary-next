@@ -133,7 +133,7 @@ function rules(H, src, all) {
   rule('D-5a only admin pages / admin.service / the admin forms use the draft-exam helper', outside.length === 0, outside.join(', '));
   const pub = [
     ['sitemap', /\.from\("exams"\)\s*\n\s*\.select\("id, slug, updated_at, category_id"\)\s*\n\s*\.eq\("is_active", true\)/],
-    ['landing', /sb\.from\("exams"\)\.select\("slug, title, category_id"\)\.eq\("is_active", true\)/],
+    ['landing', /sb\.from\("exams"\)\.select\("id, slug, title, category_id"\)\.eq\("is_active", true\)/],
     ['course', /admin\.from\("exams"\)\.select\("id, slug, title"\)\.eq\("slug", examSlug\)\.eq\("is_active", true\)/],
     ['examTopic', /admin\.from\("exams"\)\.select\("id, slug, title, is_active"\)\.eq\("slug", examSlug\)\.eq\("is_active", true\)/],
     ['og', /sb\.from\("exams"\)\.select\("title"\)\.eq\("slug", slug\)\.eq\("is_active", true\)/],
