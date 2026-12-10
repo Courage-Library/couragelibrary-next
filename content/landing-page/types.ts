@@ -75,6 +75,9 @@ export interface LandingCopy {
   /** LIVE-GREEN-1 3b (owner): while NO current-affairs article is published, the Free list drops `planItem` and the FAQ
    *  item with question `faq.q` uses this answer (no current-affairs claim on "/") */
   currentAffairsPending: { planItem: string; faq: { q: string; a: string } };
+  /** LANDING-MOCKS-CLAIM (owner E4, 2026-12-10): while NO public mock is published (fn_public_mock_counts = 0 for the live
+   *  exams), the Free list drops `planItem` (no "Free mock tests…" claim on "/") */
+  mocksPending: { planItem: string };
   /** LANDING-1.1: a LIVE category's subtitle is built from its live exams ("CGL live · more coming"), never a fixed list */
   /** LANDING-2 §2.5: the star card (first live exam) + "Coming next" (categories without a live exam) */
   exams: {

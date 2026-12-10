@@ -19,6 +19,8 @@ export interface LandingFacts {
   signupOpen: boolean;
   /** LIVE-GREEN-1 3b (owner): ≥ 1 PUBLISHED current-affairs article (a failed read = false: the claim fails closed) */
   currentAffairsLive?: boolean;
+  /** LANDING-MOCKS-CLAIM (owner E4): ≥ 1 public mock (fn_public_mock_counts) for a live exam (a failed read = false) */
+  mocksLive?: boolean;
 }
 
 export interface StartAction {
@@ -69,7 +71,11 @@ export function resolveLandingCopy(base: LandingCopy, f: LandingFacts, examsHref
     return item;
   });
   const promises = base.promises.items.map((p, i) => (i === 3 && !f.hindiLive ? { ...base.hindiPending.promise } : p));
-  const freeList = caLive ? base.plans.free.list : base.plans.free.list.filter((l) => l !== base.currentAffairsPending.planItem);
+  // LANDING-MOCKS-CLAIM (owner E4): no "Free mock tests…" claim while no public mock exists (unknown = none)
+  const mocksLive = f.mocksLive === true;
+  const freeList = base.plans.free.list
+    .filter((l) => caLive || l !== base.currentAffairsPending.planItem)
+    .filter((l) => mocksLive || l !== base.mocksPending.planItem);
   const t: LandingCopy = {
     ...base,
     plans: { ...base.plans, free: { ...base.plans.free, list: freeList } },

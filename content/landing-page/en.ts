@@ -86,6 +86,7 @@ export const LANDING_EN: LandingCopy = {
     planItem: "Daily current affairs",
     faq: { q: "Is it really free?", a: "Yes. Lessons, daily practice, free daily mocks and your result with weak topics are free. Pro is optional." },
   },
+  mocksPending: { planItem: "Free mock tests in the exam pattern" },
   exams: {
     h2: "Choose",
     h2b: "your exam",

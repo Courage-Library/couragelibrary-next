@@ -85,6 +85,7 @@ export const LANDING_HI: LandingCopy = {
     planItem: "रोज़ करेंट अफेयर्स",
     faq: { q: "क्या यह सच में मुफ़्त है?", a: "हाँ। Lessons, रोज़ की practice, रोज़ के मुफ़्त mocks और कमज़ोर टॉपिक के साथ आपका result मुफ़्त हैं। Pro वैकल्पिक है।" },
   },
+  mocksPending: { planItem: "Exam pattern में मुफ़्त mock tests" },
   exams: {
     h2: "अपनी परीक्षा",
     h2b: "चुनें",

@@ -37,16 +37,21 @@ export interface LandingLiveData {
   /** LIVE-GREEN-1 3b (owner): ≥ 1 PUBLISHED current-affairs article — the same count query as lib/landing/landing-data.ts
    *  (bounded by the same timeout); a failed count = false (the claim fails closed), never a failed page */
   currentAffairsLive: boolean;
+  /** LANDING-MOCKS-CLAIM (owner E4): ≥ 1 public mock of a live exam (fn_public_mock_counts: published, static, active
+   *  template, no QA fixture) — a failed read = false (the "Free mock tests…" claim fails closed) */
+  mocksLive: boolean;
 }
 
 async function readOnce(): Promise<LandingLiveData | null> {
   const sb = createPublicServerSupabaseClient();
   const timed = <T>(p: PromiseLike<T>): Promise<T | null> =>
     Promise.race([Promise.resolve(p), new Promise<null>((r) => setTimeout(() => r(null), 8000))]).catch(() => null);
-  const [cats, exams, ca] = await Promise.all([
+  const [cats, exams, ca, mocks] = await Promise.all([
     timed(sb.from("exam_categories").select("id, slug, name, is_active, is_internal")),
-    timed(sb.from("exams").select("slug, title, category_id").eq("is_active", true).order("title")),
+    timed(sb.from("exams").select("id, slug, title, category_id").eq("is_active", true).order("title")),
     timed(sb.from("current_affairs_articles").select("id", { count: "exact", head: true }).eq("status", "PUBLISHED")),
+    // LANDING-MOCKS-CLAIM (owner E4): the narrow public mock count (145; numbers only, no QA fixtures)
+    timed(sb.rpc("fn_public_mock_counts")),
   ]);
   const currentAffairsLive = !!ca && !ca.error && typeof ca.count === "number" && ca.count > 0;
   if (!cats || cats.error || !cats.data || !exams || exams.error || !exams.data) return null;
@@ -69,7 +74,16 @@ async function readOnce(): Promise<LandingLiveData | null> {
     liveExamSlugs: exams.data.map((e) => e.slug).filter((x): x is string => typeof x === "string"),
     liveExamNames: exams.data.map((e) => e.title).filter((x): x is string => typeof x === "string" && x.trim().length > 0),
     currentAffairsLive,
+    mocksLive: mocksLiveFor(mocks, exams.data.map((e) => e.id)),
   };
+}
+
+/** LANDING-MOCKS-CLAIM: ≥ 1 published public mock of a live exam; an error, a timeout or malformed rows → false */
+function mocksLiveFor(res: { data: unknown; error: unknown } | null, liveExamIds: unknown[]): boolean {
+  if (!res || res.error || !Array.isArray(res.data)) return false;
+  const live = new Set(liveExamIds.filter((x): x is string => typeof x === "string"));
+  return res.data.some((r) => !!r && typeof r === "object" && live.has((r as { exam_id?: unknown }).exam_id as string)
+    && typeof (r as { published_mocks?: unknown }).published_mocks === "number" && ((r as { published_mocks: number }).published_mocks > 0));
 }
 
 const readLandingLiveCached = unstable_cache(
@@ -78,12 +92,12 @@ const readLandingLiveCached = unstable_cache(
     if (!r) throw new Error("landing read failed"); // not cached
     return r;
   },
-  ["landing-v1-live", "v3"], // LIVE-GREEN-1 3b: + currentAffairsLive
+  ["landing-v1-live", "v4"], // LIVE-GREEN-1 3b: + currentAffairsLive; LANDING-MOCKS-CLAIM: + mocksLive
   { tags: ["categories"], revalidate: 300 },
 );
 
 export function loadLandingLiveData(): Promise<LandingLiveData> {
-  return readLandingLiveCached().catch(() => ({ categories: {}, liveExamSlugs: [], liveExamNames: [], liveShortNames: {}, moreComing: {}, currentAffairsLive: false }));
+  return readLandingLiveCached().catch(() => ({ categories: {}, liveExamSlugs: [], liveExamNames: [], liveShortNames: {}, moreComing: {}, currentAffairsLive: false, mocksLive: false }));
 }
 
 /** Everything the landing page shows that depends on data: categories, chips, live exam names, Hindi, sign-up. */
@@ -94,7 +108,7 @@ export async function loadLandingFacts(): Promise<{ live: LandingLiveData; facts
     getSignupAvailability().catch(() => "unknown" as const),
   ]);
   const hindiLive = hindiClaimLive(hindi); // HINDI-CLAIM-1: ≥ HINDI_CLAIM_MIN_LESSONS published Hindi lessons; questions alone never
-  return { live, facts: { liveExamNames: live.liveExamNames, hindiLive, signupOpen: signup !== "closed", currentAffairsLive: live.currentAffairsLive === true } };
+  return { live, facts: { liveExamNames: live.liveExamNames, hindiLive, signupOpen: signup !== "closed", currentAffairsLive: live.currentAffairsLive === true, mocksLive: live.mocksLive === true } };
 }
 
 /**

@@ -296,19 +296,29 @@ const FNS = ['public.fn_mock_section_counts(uuid,uuid[])', 'public.fn_mock_build
 
       // ---------- ML-12 the mocks that existed before the run
       const changed = [];
-      for (const m of existing) {
+      // VACUOUS-GUARD (owner 2026-12-10): after CONTENT-PURGE-1 no mock exists before the run, so the gate's own PUBLISHED
+      // fixture mocks join the set (fingerprinted now, then the same never-rebuilt / unchanged rule) — ML-12 fails on 0 checked
+      const own = await q(`select id::text id, slug from mock_tests where slug like 'mock-safety-qa-%' and status = 'published' order by slug`);
+      for (const m of own) before[m.id] = md5(await mockQs(m.id));
+      const checked = [...existing, ...own];
+      for (const m of checked) {
         const r = await inSp(() => q(`select public.fn_mock_build($1, '[{"pattern_section_id":"00000000-0000-0000-0000-000000000000","required":1}]'::jsonb) r`, [m.id]), { undo: true });
         if (r.ok && r.v[0].r.state !== 'ALREADY_BUILT') changed.push(`${m.slug}: ${r.v[0].r.state}`);
         if (md5(await mockQs(m.id)) !== before[m.id]) changed.push(`${m.slug}: questions changed`);
       }
       const incomplete = (await q(`select slug from mock_tests m where m.status = 'published' and not m.is_dynamic and not (public.fn_mock_build_state(m.id) ->> 'complete')::boolean`)).map((r) => r.slug);
-      chk(`ML-12 the ${existing.length} mock(s) that existed: questions unchanged, never rebuilt; every published static mock complete`, changed.length === 0 && incomplete.length === 0, JSON.stringify({ changed, incomplete }));
+      chk(`ML-12 the ${existing.length} mock(s) that existed + the gate's ${own.length} published fixture mock(s): questions unchanged, never rebuilt; every published static mock complete`,
+        checked.length > 0 && own.length > 0 && changed.length === 0 && incomplete.length === 0, JSON.stringify({ checked: checked.length, changed, incomplete }));
 
-      // ---------- ML-13 SECTION-CARDS on SSC GD (read-only data)
-      const gd = await q(`select ps.section_name, ps.subject_id::text s, cy.exam_id::text e from pattern_sections ps join exam_patterns p on p.id = ps.pattern_id and p.is_active
-          join exam_cycles cy on cy.id = p.exam_cycle_id join exams x on x.id = cy.exam_id and x.slug = 'ssc-gd-constable' order by ps.section_order`);
+      // ---------- ML-13 SECTION-CARDS on the gate's OWN QA pattern
+      // RETIRED (owner E3, 2026-12-10): the real-row baseline "SSC GD's active pattern, bank > 0" — CONTENT-PURGE-1 empties
+      // every exam's bank. The same rule (fn_mock_section_counts' bank and eligible = an independent count per section) is
+      // proven on the fixture pattern above: published, DRAFT and another exam's question on its subjects, so the bank
+      // (all of this exam's questions) is larger than the eligible count (published + servable) by construction.
+      const gd = await q(`select ps.section_name, ps.subject_id::text s, $2::text e from pattern_sections ps where ps.pattern_id = $1 order by ps.section_order`, [pattern, qa]);
       const bad13 = [];
       let bank13 = 0;
+      let pub13 = 0;
       if (gd.length) {
         const got = Object.fromEntries((await q(`select subject_id::text s, in_bank, eligible from public.fn_mock_section_counts($1, $2::uuid[])`, [gd[0].e, gd.map((r) => r.s)])).map((r) => [r.s, r]));
         for (const r of gd) {
@@ -318,11 +328,12 @@ const FNS = ['public.fn_mock_section_counts(uuid,uuid[])', 'public.fn_mock_build
                  join question_versions v on v.question_id = q.id and v.is_current and v.lifecycle_status = 'PUBLISHED'
                 where q.exam_id = $1 and t.root_subject_id = $2 and q.status = 'published' and public.fn_qf_version_is_servable(v.id)) pub`, [r.e, r.s]);
           bank13 += iq.bank;
+          pub13 += iq.pub;
           if (!got[r.s] || got[r.s].in_bank !== iq.bank || got[r.s].eligible !== iq.pub) bad13.push(`${r.section_name}: ${JSON.stringify(got[r.s])} vs bank ${iq.bank} / published ${iq.pub}`);
         }
       }
-      if (LOCAL && gd.length === 0) console.log('SKIP ML-13 (local: this LOCAL-PG copy has no active SSC GD pattern)');
-      else chk(`ML-13 SECTION-CARDS: SSC GD's ${gd.length} section(s) — bank and published = an independent count; the bank holds ${bank13} (> 0)`, gd.length > 0 && bank13 > 0 && bad13.length === 0, bad13.join(' | ') || `sections ${gd.length}, bank ${bank13}`);
+      chk(`ML-13 SECTION-CARDS: the QA pattern's ${gd.length} section(s) — bank and published = an independent count; bank ${bank13} > published ${pub13} > 0 (a DRAFT is in the bank, not eligible)`,
+        gd.length > 0 && pub13 > 0 && bank13 > pub13 && bad13.length === 0, bad13.join(' | ') || `sections ${gd.length}, bank ${bank13}, published ${pub13}`);
     });
   } catch (e) {
     chk('MOCK-SAFETY-LIVE ran', false, `${e.code || ''} ${e.message}`);

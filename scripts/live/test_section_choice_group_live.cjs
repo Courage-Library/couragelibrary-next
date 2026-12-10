@@ -43,6 +43,7 @@ const { Client } = require('pg');
 const { pgClient } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
 const { qaTopic, publishQaQuestion } = require(path.join(ROOT, 'scripts/live/_qa-course.cjs'));
+const { qaFixtureMockWithQuestions } = require(path.join(ROOT, 'scripts/live/_qa-mock.cjs'));
 
 const PRE = process.argv.includes('--pre');
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
@@ -148,7 +149,13 @@ function client() {
       // ---------- SC-7 the existing mocks against the 160 build state
       await c.query(STATE_160.replace('CREATE FUNCTION public.fn_mock_build_state(', 'CREATE FUNCTION pg_temp.scg_state_160('));
       const diff = [];
-      for (const m of existing) {
+      // VACUOUS-GUARD (owner 2026-12-10): after CONTENT-PURGE-1 no mock exists before the run — one UNGROUPED, built,
+      // published fixture mock (2 sections, bank questions, rolled back) joins the set; SC-7 fails on 0 checked
+      await c.query('savepoint scg_sc7'); // the fixture is undone right after SC-7: later checks count this exam's bank
+      const sc7Admin = (await one(`select id::text id from auth.users where email = 'qa-admin@courage-library.test'`))?.id;
+      const sc7 = sc7Admin ? await qaFixtureMockWithQuestions(q, 'SCG-SC7', sc7Admin, { count: 2, sections: 2, publish: true }) : null;
+      const sc7Set = sc7 ? [...existing, { id: sc7.mockId, slug: sc7.slug }] : existing;
+      for (const m of sc7Set) {
         const a = (await one(`select public.fn_mock_build_state($1) s`, [m.id])).s;
         const b = (await one(`select pg_temp.scg_state_160($1) s`, [m.id])).s;
         const strip = (s) => JSON.stringify({ built: s.built, complete: s.complete, questions: s.questions, sections: (s.sections || []).map((x) => [x.name, x.required, x.built]) });
@@ -156,8 +163,9 @@ function client() {
       }
       const grouped = (await one(`select (select count(*)::int from mock_sections where choice_group is not null) s, (select count(*)::int from test_attempts where chosen_section_ids is not null) a`));
       const incomplete = (await q(`select slug from mock_tests m where m.status = 'published' and not m.is_dynamic and not (public.fn_mock_build_state(m.id) ->> 'complete')::boolean`)).map((r) => r.slug);
-      chk(`SC-7 the ${existing.length} existing mock(s): build state = the 160 definition's; none grouped, no attempt with a choice; every published static mock complete`,
-        diff.length === 0 && grouped.s === 0 && grouped.a === 0 && incomplete.length === 0, JSON.stringify({ diff, grouped, incomplete }));
+      chk(`SC-7 the ${existing.length} existing mock(s) + 1 ungrouped fixture mock: build state = the 160 definition's; none grouped, no attempt with a choice; every published static mock complete`,
+        !!sc7 && sc7Set.length > 0 && diff.length === 0 && grouped.s === 0 && grouped.a === 0 && incomplete.length === 0, JSON.stringify({ checked: sc7Set.length, diff, grouped, incomplete }));
+      await c.query('rollback to savepoint scg_sc7');
 
       // ---------- SC-10 the MOCK-SAFETY-LIVE anchors
       const liveDef = (await one(`select pg_get_functiondef('public.fn_mock_build(uuid,jsonb)'::regprocedure) d`)).d;

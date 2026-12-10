@@ -533,13 +533,19 @@ function client() {
 
       // ---------- MM-4b the mocks that existed before the run
       const changed = [];
-      for (const m of existing) {
+      // VACUOUS-GUARD (owner 2026-12-10): after CONTENT-PURGE-1 no mock exists before the run — the gate's own PUBLISHED
+      // fixture mocks join the set (fingerprinted now, same never-rebuilt / unchanged rule); MM-4b fails on 0 checked
+      const own = await q(`select id::text id, slug from mock_tests where slug like 'mm-qa-mock-%' and status = 'published' order by slug`);
+      for (const m of own) before[m.id] = md5(await mockQs(m.id));
+      const checked = [...existing, ...own];
+      for (const m of checked) {
         const r = await inSp(() => q(`select public.fn_mock_build($1, '[{"pattern_section_id":"00000000-0000-0000-0000-000000000000","required":1}]'::jsonb) r`, [m.id]), { undo: true });
         if (r.ok && r.v[0].r.state !== 'ALREADY_BUILT') changed.push(`${m.slug}: ${r.v[0].r.state}`);
         if (md5(await mockQs(m.id)) !== before[m.id]) changed.push(`${m.slug}: questions changed`);
       }
       const incomplete = (await q(`select slug from mock_tests m where m.status = 'published' and not m.is_dynamic and not (public.fn_mock_build_state(m.id) ->> 'complete')::boolean`)).map((r) => r.slug);
-      chk(`MM-4b the ${existing.length} mock(s) that existed: questions unchanged, never rebuilt; every published static mock complete`, changed.length === 0 && incomplete.length === 0, JSON.stringify({ changed, incomplete }));
+      chk(`MM-4b the ${existing.length} mock(s) that existed + the gate's ${own.length} published fixture mock(s): questions unchanged, never rebuilt; every published static mock complete`,
+        checked.length > 0 && own.length > 0 && changed.length === 0 && incomplete.length === 0, JSON.stringify({ checked: checked.length, changed, incomplete }));
     });
   } catch (e) {
     chk('MOCK-MEDIUM-LIVE ran', false, `${e.code || ''} ${e.message}`);
