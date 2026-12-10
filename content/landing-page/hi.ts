@@ -8,9 +8,10 @@ import type { LandingCopy } from "./types";
 export const LANDING_HI: LandingCopy = {
   lang: "hi",
   meta: {
-    title: "Courage Library — अपने कमज़ोर टॉपिक पहचानें। उन्हें सुधारें।",
+    // OG-IMAGE-1 (owner, 2026-12-10): मुफ़्त stays, no mock-test wording (same meaning as the English meta)
+    title: "Courage Library — सरकारी परीक्षाओं की मुफ़्त तैयारी",
     // no Hindi-content claim here (owner round 3; metadata is static)
-    description: "सरकारी परीक्षाओं के लिए मुफ़्त lessons, practice और mock tests। शुरुआत SSC से, और परीक्षाएँ जल्द आ रही हैं।",
+    description: "सरकारी परीक्षाओं की मुफ़्त तैयारी: lessons, practice और Mistake Vault, जो हर गलत जवाब को revision में बदल देता है।",
   },
   skip: "मुख्य सामग्री पर जाएँ",
   nav: { exams: "परीक्षाएँ", currentAffairs: "करेंट अफेयर्स", mockTests: "मॉक टेस्ट", label: "मुख्य" },

@@ -15,6 +15,8 @@
  *       "Example" (it is sample data)
  *   O-5 page-specific images unchanged: exam / category pages keep their own ogCard route; an article's own image wins
  *   O-6 negative controls: each broken variant is caught
+ *   O-7 home meta (owner, 2026-12-10): the EN <title> / meta description of "/" and the /hi meta (also its share
+ *       text) keep "free" / मुफ़्त and carry no mock-test wording (with negative controls)
  * Probe (--probe; CI server-checks mode 1, a LOCAL production build, BASE_URL from with-server.cjs):
  *   P-1 GET /opengraph-image and /twitter-image → 200 image/png 1200 × 630
  *   P-2 GET / → og:image (→ /opengraph-image, 1200 × 630, image/png), og:title, og:description, twitter:card / image /
@@ -98,6 +100,16 @@ function checkShareCopy(share, description) {
   for (const s of cardStrings(share.card)) checkWords('card', s);
   assert(/\bExample\b/.test(share.card.resultLabel), 'the card must say "Example" (sample data)');
   assert(/\bexample\b/i.test(share.imageAlt), 'the image alt must say the card is an example');
+}
+/** O-7: the home page's own <title> / meta description (EN) and the /hi meta (= /hi share text) */
+const MOCK_WORDING = /\bmock[\s-]*tests?\b|मॉक\s*टेस्ट/i;
+function checkHomeMeta(en, hi) {
+  for (const [label, m] of [['EN', en], ['HI', hi]]) {
+    assert(m.title.length <= 70 && m.description.length >= 50 && m.description.length <= 160, `${label} meta lengths (title ≤ 70, description 50–160)`);
+    for (const k of ['title', 'description']) assert(!MOCK_WORDING.test(m[k]), `${label} meta ${k} has mock-test wording: ${m[k]}`);
+  }
+  assert(/\bfree\b/i.test(en.title) && /\bfree\b/i.test(en.description), 'EN meta keeps "free" (owner)');
+  assert(hi.title.includes('मुफ़्त') && hi.description.includes('मुफ़्त'), 'HI meta keeps मुफ़्त (owner)');
 }
 function metaContent(html, key) {
   const re = new RegExp(`<meta\\s+(?:property|name)="${key.replace(/[.:]/g, (c) => `\\${c}`)}"\\s+content="([^"]*)"`, 'g');
@@ -230,6 +242,23 @@ async function offline() {
     checkShareCopy(S, site.description);
     assert(S.card.headline.join(' ') === 'Know exactly where you lose marks' && S.card.score === '124 / 200' && S.card.rows.length === 4 && S.card.rows.filter((r) => r.weak).length === 1, 'the approved card copy');
     return `${cardStrings(S.card).length} card strings`;
+  });
+
+  await test('O-7 home meta (owner, 2026-12-10): EN / HI <title> + meta description keep "free" / मुफ़्त, no mock-test wording; /hi share = its meta', () => {
+    const { LANDING_EN } = loadTs('content/landing-page/en.ts');
+    const { LANDING_HI } = loadTs('content/landing-page/hi.ts');
+    checkHomeMeta(LANDING_EN.meta, LANDING_HI.meta);
+    const bad = [];
+    const caught = (name, fn) => {
+      if (!throws(fn)) bad.push(name);
+    };
+    caught('EN title with "mock tests"', () => checkHomeMeta({ ...LANDING_EN.meta, title: 'Courage Library — Free mock tests' }, LANDING_HI.meta));
+    caught('EN description without "free"', () => checkHomeMeta({ ...LANDING_EN.meta, description: 'Government exam preparation: lessons and practice for every exam you are preparing for, step by step.' }, LANDING_HI.meta));
+    caught('HI description with mock tests', () => checkHomeMeta(LANDING_EN.meta, { ...LANDING_HI.meta, description: 'सरकारी परीक्षाओं के लिए मुफ़्त lessons, practice और mock tests। हर गलत जवाब revision बनता है, हर दिन।' }));
+    caught('HI with मॉक टेस्ट', () => checkHomeMeta(LANDING_EN.meta, { ...LANDING_HI.meta, title: 'Courage Library — मुफ़्त मॉक टेस्ट' }));
+    caught('HI title without मुफ़्त', () => checkHomeMeta(LANDING_EN.meta, { ...LANDING_HI.meta, title: 'Courage Library — सरकारी परीक्षाओं की तैयारी' }));
+    assert(bad.length === 0, `not caught: ${bad.join('; ')}`);
+    return `"${LANDING_EN.meta.title}" · 5 variants caught`;
   });
 
   await test('O-5 page-specific images unchanged: exam / category cards and an article\'s own image', () => {
