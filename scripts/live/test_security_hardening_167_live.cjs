@@ -22,7 +22,7 @@
  *   HI-1  fn_public_hindi_question_count (as anon): +1 for a Hindi V, +0 for a Hindi B
  *   MP-1  fn_mock_test_published: a published fixture mock with an ACTIVE template and a qa-fixture-run- slug → false;
  *         slug renamed → true; template inactive → false
- *   QF-1  the QA flag: app_metadata.qa_fixture_access = true on exactly the 4 QA identities; an audit row
+ *   QF-1  the QA flag: app_metadata.qa_fixture_access = true on exactly the 3 QA identities; an audit row
  *         QA_FIXTURE_ACCESS_GRANT exists
  *   RD-1  anon: SELECT on questions / question_sources / exam_question_mappings → 42501; authenticated keeps questions;
  *         no anon-applicable policy on an anon-readable table references public.questions
@@ -310,8 +310,8 @@ function client() {
       // ---------- QF-1 QA flag
       const flagged = await q(`select lower(email) e from auth.users where raw_app_meta_data -> 'qa_fixture_access' = 'true'::jsonb order by 1`);
       const audit = (await one(`select count(*)::int n from public.admin_audit_logs where action_type = 'QA_FIXTURE_ACCESS_GRANT'`)).n;
-      chk('QF-1 app_metadata.qa_fixture_access = true on exactly the 4 QA identities; a QA_FIXTURE_ACCESS_GRANT audit row exists',
-        flagged.length === 4 && flagged.every((r) => /^qa-(student|staff|admin|flags)@courage-library\.test$/.test(r.e)) && audit >= 1, `flagged ${flagged.length}, audit ${audit}`);
+      chk('QF-1 app_metadata.qa_fixture_access = true on exactly the 3 QA identities; a QA_FIXTURE_ACCESS_GRANT audit row exists',
+        flagged.length === 3 && flagged.every((r) => /^qa-(student|staff|admin)@courage-library\.test$/.test(r.e)) && audit >= 1, `flagged ${flagged.length}, audit ${audit}`);
 
       // ---------- RD-1 anon reads of questions
       const rd1 = async () => {

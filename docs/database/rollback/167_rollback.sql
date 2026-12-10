@@ -7,7 +7,7 @@
 -- CREATE OR REPLACE keeps each ACL, class and search_path. Then drops the three 167 helpers (nothing references them
 -- any more), re-grants anon SELECT on questions / question_sources / exam_question_mappings, restores the two read
 -- policies ("(is_active = true)") and drops "topics: admin/staff read", and REMOVES app_metadata.qa_fixture_access from
--- every user that carries it (only the 4 QA identities did; 167's preflight refused any other) + ONE audit row
+-- every user that carries it (only the 3 QA identities did; 167's preflight refused any other) + ONE audit row
 -- QA_FIXTURE_ACCESS_REVOKE. WARNING: with the 167 app code deployed, /memory-lock/session calls
 -- fn_memory_lock_servable_ids — after this rollback it fails closed (an empty session) until the app is rolled back too;
 -- QA journeys lose fixture-mock access (the app refuses fixture mocks without the flag).

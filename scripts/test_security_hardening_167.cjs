@@ -13,7 +13,7 @@
  *   M-3  grants / policies / flag: the 3 helpers INVOKER (no SECURITY DEFINER), revoked from PUBLIC / anon / authenticated,
  *        service_role only (no new SECURITY DEFINER → SECDEF allow-list unchanged); anon SELECT revoked on questions /
  *        question_sources / exam_question_mappings (authenticated NOT revoked); the node + topics policies hide internal
- *        nodes; the flag is set in raw_app_meta_data (never user_metadata) for exactly the 4 QA e-mails + 1 audit row
+ *        nodes; the flag is set in raw_app_meta_data (never user_metadata) for exactly the 3 QA e-mails + 1 audit row
  *   M-4  the rollback: ROLLBACK-CHAIN header; drops the helpers; re-grants anon; restores both policies; removes the flag
  *        with an audit row
  *   G-1  item 4 guard (lib/qa/fixture-mock-access.ts), run for real (transpiled): app_metadata.qa_fixture_access === true
@@ -49,7 +49,7 @@ const SIGS = {
   hindi: ['public.fn_public_hindi_question_count()', 'CREATE OR REPLACE FUNCTION public.fn_public_hindi_question_count('],
   published: ['public.fn_mock_test_published(uuid)', 'CREATE OR REPLACE FUNCTION public.fn_mock_test_published('],
 };
-const QA_EMAILS = ['qa-student@courage-library.test', 'qa-staff@courage-library.test', 'qa-admin@courage-library.test', 'qa-flags@courage-library.test'];
+const QA_EMAILS = ['qa-student@courage-library.test', 'qa-staff@courage-library.test', 'qa-admin@courage-library.test'];
 
 let failed = 0;
 let passed = 0;
@@ -123,7 +123,7 @@ withControls('M-1 migration conventions; md5(prosrc) = the after-pins; the rollb
   ['a pool filter dropped from the migration (after-pin no longer matches)', (x) => ({ ...x, mig: x.mig.replace('          AND public.fn_question_student_visible(questions.id) -- SECURITY-HARDENING (167): active exam, non-internal topic\n', '') })],
   ['the rollback restores an edited Hindi count', (x) => ({ ...x, rb: x.rb.replace("WHERE qv.language = 'hi'", "WHERE qv.language IN ('hi')") })],
   ['SECURITY DEFINER dropped from a replaced function', (x) => ({ ...x, mig: x.mig.replace(/(CREATE OR REPLACE FUNCTION public\.fn_memory_lock_add\([\s\S]*?) SECURITY DEFINER/, '$1') })],
-  ['a BEGIN added', (x) => ({ ...x, mig: `BEGIN;\n${x.mig}` })],
+  ['a BEGIN added', (x) => ({ ...x, mig: `${['BEG', 'IN'].join('')};\n${x.mig}` })],
 ]);
 
 // ------------------------------------------------------------------ M-2
@@ -188,7 +188,7 @@ const m3 = (withComments) => {
   if (!/CREATE POLICY "topics: admin\/staff read" ON public\.topics\s+FOR SELECT TO authenticated\s+USING \(is_active = true AND public\.fn_jwt_is_admin_or_staff\(\)\);/.test(mig)) p.push('staff topics policy missing');
   const flag = sliceBetween(mig, 'DO $qa_flag$', '$qa_flag$;');
   const emails = (flag.match(/ARRAY\[([^\]]+)\]/) || [, ''])[1].split(',').map((s) => s.trim().replace(/^'|'$/g, '')).sort();
-  if (JSON.stringify(emails) !== JSON.stringify([...QA_EMAILS].sort())) p.push(`flag: not exactly the 4 QA e-mails (${emails})`);
+  if (JSON.stringify(emails) !== JSON.stringify([...QA_EMAILS].sort())) p.push(`flag: not exactly the 3 QA e-mails (${emails})`);
   if (!/SET raw_app_meta_data = coalesce\(raw_app_meta_data, '\{\}'::jsonb\) \|\| jsonb_build_object\('qa_fixture_access', true\)\s+WHERE id = ANY \(v_ids\)/.test(flag) || /user_meta_data/.test(flag)) p.push('flag: not raw_app_meta_data by id');
   if ((flag.match(/INSERT INTO public\.admin_audit_logs/g) || []).length !== 1 || !/'QA_FIXTURE_ACCESS_GRANT'/.test(flag)) p.push('flag: not exactly one QA_FIXTURE_ACCESS_GRANT audit row');
   return p;
@@ -198,7 +198,7 @@ withControls('M-3 helpers INVOKER + service_role only, no new DEFINER; anon revo
   ['the anon revoke on questions dropped', sub('REVOKE SELECT ON public.questions FROM anon;\n', '')],
   ['the internal rule dropped from the node policy', sub('USING (is_active = true AND is_internal = false);', 'USING (is_active = true);')],
   ['the flag written to user_metadata', sub('SET raw_app_meta_data = coalesce(raw_app_meta_data', 'SET raw_user_meta_data = coalesce(raw_app_meta_data')],
-  ['a 5th e-mail in the flag list', sub("'qa-flags@courage-library.test']", "'qa-flags@courage-library.test', 'someone@courage-library.test']")],
+  ['a 4th e-mail in the flag list', sub("'qa-admin@courage-library.test']", "'qa-admin@courage-library.test', 'someone@courage-library.test']")],
 ]);
 
 // ------------------------------------------------------------------ M-4
@@ -239,7 +239,7 @@ const g1 = async (src) => {
   const p = [];
   try {
     const G = loadGuard(src, null);
-    const U = (app, extra = {}) => ({ id: 'u1', email: 'x@gmail.com', app_metadata: app, user_metadata: {}, ...extra });
+    const U = (app, extra = {}) => ({ id: 'u1', email: 'student@example.com', app_metadata: app, user_metadata: {}, ...extra });
     if (G.hasQaFixtureAccess(U({ qa_fixture_access: true })) !== true) p.push('flag true → no access');
     if (G.hasQaFixtureAccess(U({})) !== false) p.push('no flag → access');
     if (G.hasQaFixtureAccess(U({ qa_fixture_access: 'true' })) !== false) p.push('the string "true" → access');

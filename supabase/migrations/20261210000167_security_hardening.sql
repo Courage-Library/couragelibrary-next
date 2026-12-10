@@ -28,7 +28,7 @@
 --      also requires the mock's template is_active AND the mock slug NOT LIKE 'qa-fixture-run-%' (decision 3). Effect:
 --      direct client reads of a fixture / inactive-template mock's sections return no rows (the app reads sections with
 --      the service role and is unaffected).
---   6. QA fixture access flag (decision 4): auth.users.raw_app_meta_data.qa_fixture_access = true for the 4 permanent QA
+--   6. QA fixture access flag (decision 4): auth.users.raw_app_meta_data.qa_fixture_access = true for the 3 permanent QA
 --      identities (docs/testing/QA_IDENTITIES.md; scripts/live/qa-session.cjs QA_IDENTITIES), selected by id from
 --      auth.users by e-mail inside this migration, + ONE admin_audit_logs row QA_FIXTURE_ACCESS_GRANT (ids only). Only
 --      the service role / migrations can write app_metadata. The app (lib/qa/fixture-mock-access.ts) reads it from
@@ -85,9 +85,9 @@ BEGIN
        OR EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'topics' AND policyname = 'topics: admin/staff read') THEN
         RAISE EXCEPTION 'SEC_HARDEN_167_PREFLIGHT: the canonical_taxonomy_nodes / topics read policies are not the state 167 was written against';
     END IF;
-    SELECT count(*) INTO v_n FROM auth.users WHERE lower(email) = ANY (ARRAY['qa-student@courage-library.test', 'qa-staff@courage-library.test', 'qa-admin@courage-library.test', 'qa-flags@courage-library.test']);
-    IF v_n <> 4 THEN
-        RAISE EXCEPTION 'SEC_HARDEN_167_PREFLIGHT: expected the 4 permanent QA identities, found %', v_n;
+    SELECT count(*) INTO v_n FROM auth.users WHERE lower(email) = ANY (ARRAY['qa-student@courage-library.test', 'qa-staff@courage-library.test', 'qa-admin@courage-library.test']);
+    IF v_n <> 3 THEN
+        RAISE EXCEPTION 'SEC_HARDEN_167_PREFLIGHT: expected the 3 permanent QA identities, found %', v_n;
     END IF;
     IF EXISTS (SELECT 1 FROM auth.users WHERE raw_app_meta_data ? 'qa_fixture_access') THEN
         RAISE EXCEPTION 'SEC_HARDEN_167_PREFLIGHT: a user already carries app_metadata.qa_fixture_access (the rollback would not be exact)';
@@ -588,7 +588,7 @@ DO $qa_flag$
 DECLARE
     v_ids uuid[];
 BEGIN
-    SELECT array_agg(id ORDER BY id) INTO v_ids FROM auth.users WHERE lower(email) = ANY (ARRAY['qa-student@courage-library.test', 'qa-staff@courage-library.test', 'qa-admin@courage-library.test', 'qa-flags@courage-library.test']);
+    SELECT array_agg(id ORDER BY id) INTO v_ids FROM auth.users WHERE lower(email) = ANY (ARRAY['qa-student@courage-library.test', 'qa-staff@courage-library.test', 'qa-admin@courage-library.test']);
     UPDATE auth.users
        SET raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || jsonb_build_object('qa_fixture_access', true)
      WHERE id = ANY (v_ids);
@@ -652,11 +652,11 @@ BEGIN
        OR md5((SELECT prosrc FROM pg_proc WHERE oid = 'public.fn_mock_test_published(uuid)'::regprocedure)) <> '24d5fc3fc9b15c842402c63bfcd27002' THEN
         RAISE EXCEPTION 'SEC_HARDEN_167_PROOF: a replaced function is not the 167 definition';
     END IF;
-    -- 6. the flag on exactly the 4 QA identities, one audit row in this transaction
+    -- 6. the flag on exactly the 3 QA identities, one audit row in this transaction
     IF (SELECT count(*) FROM auth.users WHERE raw_app_meta_data -> 'qa_fixture_access' = 'true'::jsonb) <> 4
-       OR EXISTS (SELECT 1 FROM auth.users WHERE raw_app_meta_data ? 'qa_fixture_access' AND NOT (lower(email) = ANY (ARRAY['qa-student@courage-library.test', 'qa-staff@courage-library.test', 'qa-admin@courage-library.test', 'qa-flags@courage-library.test'])))
+       OR EXISTS (SELECT 1 FROM auth.users WHERE raw_app_meta_data ? 'qa_fixture_access' AND NOT (lower(email) = ANY (ARRAY['qa-student@courage-library.test', 'qa-staff@courage-library.test', 'qa-admin@courage-library.test'])))
        OR (SELECT count(*) FROM public.admin_audit_logs WHERE action_type = 'QA_FIXTURE_ACCESS_GRANT' AND created_at = now()) <> 1 THEN
-        RAISE EXCEPTION 'SEC_HARDEN_167_PROOF: the QA fixture access flag is not on exactly the 4 QA identities (with one audit row)';
+        RAISE EXCEPTION 'SEC_HARDEN_167_PROOF: the QA fixture access flag is not on exactly the 3 QA identities (with one audit row)';
     END IF;
     -- 7. anon: no SELECT (table or column) on the three tables; authenticated keeps questions; the policies hide internal nodes
     IF has_any_column_privilege('anon', 'public.questions', 'SELECT')
