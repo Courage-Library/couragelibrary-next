@@ -231,6 +231,16 @@ The CI log keeps summaries only, so the first-attempt messages are not known. **
 gate's failure message reach the summary (masked), then fix the cause. **Done when** each passes 3 consecutive live
 runs, or the cause is fixed with a negative control.
 
+## WORKER-STARTUP-CPU (GATE-SPEED release, 2026-12-10 — owner): 10021 again — CF-STARTUP-CPU is still open
+
+**What:** cloudflare-deploy run 48606512865 (4a15f483) failed at "Upload a new version (not serving traffic)" with
+`Script startup exceeded CPU time limit. [code: 10021]`; nothing staged, production stayed on 07706eb (200). The commit
+changed only `scripts/live/*` — the Worker bundle was identical to 07706eb, which uploaded fine at 15:24 UTC — so startup
+is still sitting at the limit and crossing it on some uploads (the CF-STARTUP-CPU diagnosis below). The owner approved ONE
+rerun of the failed job (attempt 2); a second 10021 means stop and investigate. **The task** is CF-STARTUP-CPU's: profile
+startup (`wrangler check startup`, the startup-profile .cpuprofile wrangler writes on failure), list the module-load work,
+propose the smallest changes to reach ≤ 50 % of the limit, report before changing anything; a gate keeps it there.
+
 ## CF-STARTUP-CPU — HIGH PRIORITY (RELEASE-1, 2026-12-08 — owner): worker startup is at Cloudflare's CPU limit
 
 **Why:** cloudflare-deploy run 47965565077 (c2d9b81) failed at the version upload with
