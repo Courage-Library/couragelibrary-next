@@ -216,9 +216,9 @@ function client() {
         const m = await merge(A, B);
         const st = await one(`select n.is_active, n.metadata->>'merged_into' merged_into,
             (select count(*)::int from public.admin_audit_logs l where l.action_type = 'TAXONOMY_NODE_MERGE' and l.target_id = $1::text) audits,
-            (select parent_id::text from public.canonical_taxonomy_nodes where id = $3::uuid) sa_parent,
-            (select canonical_topic_id::text from public.questions where id = $4::uuid) qa_topic
-            from public.canonical_taxonomy_nodes n where n.id = $1::uuid`, [A, B, SA, QA]);
+            (select parent_id::text from public.canonical_taxonomy_nodes where id = $2::uuid) sa_parent,
+            (select canonical_topic_id::text from public.questions where id = $3::uuid) qa_topic
+            from public.canonical_taxonomy_nodes n where n.id = $1::uuid`, [A, SA, QA]); // B is compared in JS (an unused $n has no type)
         return { pass: m.ok && st.is_active === false && st.merged_into === B && st.audits === 1 && st.sa_parent === B && st.qa_topic === B,
           detail: { m: m.ok ? m.v.rows[0].r : `${m.code} ${m.msg}`, st } };
       }, { undo: true });
