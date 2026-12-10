@@ -369,7 +369,8 @@ function client() {
           };
         }, { undo: true });
         const { setT, clearF } = staffProbe.ok ? staffProbe.v : { setT: staffProbe, clearF: staffProbe };
-        const probe = String(await qaTopic(q, host.id, `sh167-real-shaped-${tag}-${crypto.randomBytes(3).toString('hex')}`, `SH167 real-shaped topic ${tag}`));
+        const rnd = crypto.randomBytes(3).toString("hex"); // unique name too: NC-11 replays fg1 (TAXONOMY_RULE: equal names)
+        const probe = String(await qaTopic(q, host.id, `sh167-real-shaped-${tag}-${rnd}`, `SH167 real-shaped topic ${tag} ${rnd}`));
         const ownerNoSlug = await inSp(() => q(`update public.canonical_taxonomy_nodes set is_internal = true, is_qa_fixture = true where id = $1`, [probe]));
         const ownerNotInternal = await inSp(() => q(`update public.canonical_taxonomy_nodes set is_qa_fixture = true where id = $1`, [T]));
         const after = Object.fromEntries((await q(`select id::text id, is_qa_fixture f from canonical_taxonomy_nodes where id = any($1::uuid[])`, [[T, F, probe]])).map((r) => [r.id, r.f]));
