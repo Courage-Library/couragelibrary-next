@@ -48,6 +48,10 @@ live in the runbooks: `docs/ops/RELEASE_RUNBOOK.md` (push, CI, deploy) and `docs
 - **Never connect to the legacy Supabase project** (`couragelibrary`). The tools target only the project in
   `NEXT_PUBLIC_SUPABASE_URL`.
 
+## Content
+
+- **No content import, bulk edit or content delete without the owner explicitly asking for it. Build the system only.**
+
 ## Secrets, output and personal data
 
 - **Never print secrets:** no keys, tokens, passwords, connection strings, hosts or project refs.
