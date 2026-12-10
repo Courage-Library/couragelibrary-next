@@ -709,10 +709,17 @@ function supaMock(results) {
         // before (the fixtures guarantee ≥ 3 servable questions in it)
         const bt = await asStudent({ sql: `SELECT public.fn_find_or_create_battle_room($1, true, 'FREE') r`, params: [topic] },
           async (r) => (r && r.success ? checkQuestions((await q(`SELECT question_ids FROM public.quiz_battle_rooms WHERE id = $1`, [r.room_id]))[0].question_ids) : {}));
-        assert(bt.out && bt.out.success && bt.n >= 3 && bt.bad === 0, `battle on the QA fixture topic (want ≥ 3 valid): ${brief(bt)}`);
+        // SECURITY-HARDENING 167 (owner decision 1): the QA bank topic is INTERNAL — a room on it is refused before any
+        // question is drawn, and the global pool holds only student-visible questions (active exam, non-internal topic), so
+        // the QA fixtures are never in it; with 167 a global room may find too few real questions (never an invalid one).
+        // SEC-HARDEN-167-LIVE BT-* proves the 167 pools on a visible fixture topic.
+        const has167 = (await q(`SELECT to_regprocedure('public.fn_question_student_visible(uuid)') IS NOT NULL ok`))[0].ok === true;
+        if (has167) assert(bt.out && bt.out.success === false && bt.out.error === 'This battle topic is not available', `167: battle on the internal QA fixture topic must be refused: ${brief(bt)}`);
+        else assert(bt.out && bt.out.success && bt.n >= 3 && bt.bad === 0, `battle on the QA fixture topic (want ≥ 3 valid): ${brief(bt)}`);
         const b = await asStudent({ sql: `SELECT public.fn_find_or_create_battle_room(NULL, false, 'FREE') r` },
           async (r) => (r && r.success ? checkQuestions((await q(`SELECT question_ids FROM public.quiz_battle_rooms WHERE id = $1`, [r.room_id]))[0].question_ids) : {}));
-        assert(b.out && b.out.success && b.n >= 3 && b.bad === 0, `battle global (want ≥ 3 valid): ${brief(b)}`);
+        if (has167) assert(b.out && ((b.out.success && b.n >= 3 && b.bad === 0) || b.out.error === 'Insufficient active questions available in global pool'), `167: battle global (all valid, or too few visible questions): ${brief(b)}`);
+        else assert(b.out && b.out.success && b.n >= 3 && b.bad === 0, `battle global (want ≥ 3 valid): ${brief(b)}`);
         out.push(`battle topic ${bt.n} + global ${b.n} valid`);
         // mock start serves the mock's assembled questions: every assembled question is valid (the start itself: E2E
         // journey); the QA fixture mock's 3 questions are in scope (never vacuous)

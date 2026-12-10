@@ -24,6 +24,7 @@ import { MockReadinessService } from "@/services/mock-readiness.service";
 import { storedNumber } from "@/lib/mocks/mock-plan";
 import { choiceGroups, filterTaken, preselectChoice, renumberTaken, takenSectionIds, type ChoiceGroup } from "@/lib/mocks/choice";
 import { identityOf, resolvePublicIdentities } from "@/lib/profile/public-identity";
+import { fixtureMockRefused, hasQaFixtureAccess, isFixtureMock } from "@/lib/qa/fixture-mock-access";
 
 /** TYPES-1 B1: PostgREST returns a one-to-one embed (e.g. test_attempts → test_results) as an object or null. */
 function oneToOne<T>(v: T | T[] | null | undefined): T | null {
@@ -1112,11 +1113,14 @@ export class AssessmentService {
     const { data: auth } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
     const uid = auth?.user?.id ?? null;
     const ad = createAdminServerSupabaseClient();
-    const testRes = await ad.from("mock_tests").select("id, title, slug, duration_minutes, total_questions, total_marks, is_free, status, is_dynamic, created_for_user_id, medium, mock_templates(exams(title, category))").eq("id", testId).maybeSingle();
+    const testRes = await ad.from("mock_tests").select("id, title, slug, duration_minutes, total_questions, total_marks, is_free, status, is_dynamic, created_for_user_id, medium, mock_templates(is_active, exams(title, category))").eq("id", testId).maybeSingle();
     const t = testRes.data;
     if (!t) return null;
     const visible = (t.is_dynamic === false && t.status === "published") || (t.is_dynamic === true && !!uid && t.created_for_user_id === uid);
     if (!visible) return null;
+    // SECURITY-HARDENING 167 (owner decision 4): a QA fixture mock (inactive template or qa-fixture-run- slug) only for a
+    // viewer whose SERVER-SIDE flag app_metadata.qa_fixture_access is true (getUser above; never an e-mail domain)
+    if (isFixtureMock({ slug: t.slug, templateActive: t.mock_templates?.is_active }) && !hasQaFixtureAccess(auth?.user)) return null;
     const sectionsRes = await ad.from("mock_sections").select("id, section_name, num_questions, marks_per_question, negative_mark, section_order, choice_group, subject_id").eq("mock_test_id", testId).order("section_order");
 
     const sections = sectionsRes.data || [];
@@ -1237,13 +1241,16 @@ export class AssessmentService {
     // 2. If attempt not directly resolved, fetch mock test details to determine daily vs full type
     const { data: mockTestData } = await adminSb
       .from("mock_tests")
-      .select("id, title, slug, duration_minutes, is_free, template_id, mock_templates(id, title, test_type, slug)")
+      .select("id, title, slug, duration_minutes, is_free, template_id, mock_templates(id, title, test_type, slug, is_active)")
       .eq("id", targetMockTestId)
       .maybeSingle();
 
     if (!mockTestData) return null;
 
     const tpl = mockTestData.mock_templates as any;
+    // SECURITY-HARDENING 167 (owner decision 4): no start / resume of a QA fixture mock (inactive template or
+    // qa-fixture-run- slug) unless the signed-in user carries the server-side flag app_metadata.qa_fixture_access
+    if (await fixtureMockRefused({ slug: mockTestData.slug, templateActive: tpl?.is_active }, resolvedUserId)) return null;
     const isDaily =
       tpl?.test_type === "daily" ||
       tpl?.test_type === "daily_sectional" ||
@@ -2370,8 +2377,10 @@ export class AssessmentService {
    */
   static async getTestLeaderboard(testId: string, currentUserId?: string | null, viewerOptedIn: boolean | null = null): Promise<TestLeaderboardData | null> {
     const adminSb = createAdminServerSupabaseClient();
-    const { data: testData } = await adminSb.from("mock_tests").select("id, title, duration_minutes, total_questions, total_marks").eq("id", testId).maybeSingle();
+    const { data: testData } = await adminSb.from("mock_tests").select("id, title, slug, duration_minutes, total_questions, total_marks, mock_templates(is_active)").eq("id", testId).maybeSingle();
     if (!testData) return null;
+    // SECURITY-HARDENING 167 (owner decision 4): no leaderboard of a QA fixture mock without the server-side QA flag
+    if (await fixtureMockRefused({ slug: testData.slug, templateActive: testData.mock_templates?.is_active }, currentUserId ?? null)) return null;
     const test = {
       id: testData.id,
       title: testData.title,

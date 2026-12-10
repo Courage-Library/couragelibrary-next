@@ -190,7 +190,11 @@ function client() {
       const refused = (r) => r.code === null && r.rows[0]?.r?.success === false && /not available/.test(r.rows[0].r.error || '');
       // a FREE arena opens on the project DB (the 3 fixture questions guarantee the pool); a local copy without the QA
       // admin has no questions, so there it only must NOT be refused by the PRO rule ("not available")
-      const freeOk = free.code === null && (free.rows[0]?.r?.success === true || (!!LOCAL && !admin && !/not available/.test(free.rows[0]?.r?.error || '')));
+      // SECURITY-HARDENING 167: the pools draw only student-visible questions (active exam, non-internal topic) — the QA bank
+      // questions (internal topic, inactive QA exam) never qualify, so with 167 the FREE arena must only NOT be refused by
+      // the PRO rule; the 167 pools are proven by SEC-HARDEN-167-LIVE BT-*
+      const has167 = (await one(`select to_regprocedure('public.fn_question_student_visible(uuid)') is not null ok`)).ok === true;
+      const freeOk = free.code === null && (free.rows[0]?.r?.success === true || ((has167 || (!!LOCAL && !admin)) && !/not available/.test(free.rows[0]?.r?.error || '')));
       chk('B3-B battles: a PRO arena / a PRO room → refused ("not available"); a FREE private arena still opens',
         refused(arena) && (joinPro.code === 'SKIP' ? !!LOCAL : refused(joinPro)) && freeOk,
         JSON.stringify({ arena: arena.code || arena.rows[0]?.r, join: joinPro.code || joinPro.rows?.[0]?.r, free: free.code || free.rows[0]?.r?.success }));

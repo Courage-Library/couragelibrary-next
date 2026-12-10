@@ -112,6 +112,18 @@ const assert = (c, m) => {
           [u.id, fx.versionId],
         );
         assert(v, 'the QA fixture question is not servable or already in the QA vault');
+        // SECURITY-HARDENING 167 (owner decisions 1 + 2): Memory Lock takes only a student-visible question the student has
+        // ANSWERED — a QA bank question (internal topic, inactive QA exam) the QA student never saw is refused, nothing
+        // written. The add → due → answer → reschedule flow is proven on a qualifying question by SEC-HARDEN-167-LIVE ML-*.
+        const [h] = await q(`select to_regprocedure('public.fn_question_student_visible(uuid)') is not null ok`);
+        if (h.ok) {
+          await asStudent();
+          const ref = await rpc(`select public.fn_memory_lock_add($1) r`, [v.qid]);
+          await asOwner();
+          const [none] = await q(`select count(*)::int n from user_mistake_vault where user_id = $1 and question_id = $2`, [u.id, v.qid]);
+          assert(ref.success === false && ref.code === 'NOT_FOUND' && none.n === 0, `167: unseen fixture question → ${JSON.stringify(ref).slice(0, 120)}, vault rows ${none.n}`);
+          return '167: an unseen QA fixture question is refused (NOT_FOUND), nothing written';
+        }
         await asStudent();
         assert((await rpc(`select public.fn_memory_lock_add($1) r`, [v.qid])).code === 'ADDED', 'add');
         const [due] = await q(`select ml_state, ml_due_at <= now() due from user_mistake_vault where user_id = $1 and question_id = $2`, [u.id, v.qid]);

@@ -41,7 +41,7 @@ const OLD_DB_ORDER = ['QA-SESSION-PROBE', 'RLS', 'GAP2-4A', 'READERS', 'SYLIMPOR
   'EXAM-CATEGORIES-LIVE', 'COURSE-UX-1-LIVE', 'SYLLABUS-MAP-B1-LIVE', 'SYLLABUS-MAP-B2-LIVE', 'SYLLABUS-MAP-B3-READER-LIVE',
   'SINGLE-SOURCE-LIVE', 'EXAM-INTAKE-E1-LIVE', 'EXAM-INTAKE-E2-LIVE', 'TEST-CONTENT-155-LIVE', 'ADMIN-QA-EXCLUDE-LIVE',
   'PATTERN-INTAKE-P1-LIVE', 'MOCK-SAFETY-LIVE', 'SECTION-CHOICE-GROUP-LIVE', 'SYLLABUS-ALIAS-GUARD-LIVE', 'MOCK-MEDIUM-LIVE',
-  'QUESTION-SUBTOPIC-MAP-LIVE', 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE', 'LOGO-UX1-E2E'];
+  'QUESTION-SUBTOPIC-MAP-LIVE', 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE', 'SEC-HARDEN-167-LIVE', 'LOGO-UX1-E2E'];
 const DB_GROUP_SHARDS = ['db', 'dbtail'];
 const PROBE = 'QA-SESSION-PROBE';
 
@@ -49,6 +49,7 @@ const PROBE = 'QA-SESSION-PROBE';
 // 148163655989, its "PASS  NN s" summary) and dispatch 48337563627 (job 148469099987, from the gate start times).
 // QUESTION-SUBTOPIC-MAP-LIVE: still running after 84 s when 148469099987 was cancelled → its cap (240) is pinned;
 // TAXONOMY-MERGE-FK-CLASSIFIED-LIVE: never measured in CI (joined 2026-12-09) → its cap (180) is pinned.
+// SEC-HARDEN-167-LIVE: never measured in CI (joined 2026-12-10, migration 167) → its cap (240) is pinned.
 const MEASURED = {
   'QA-SESSION-PROBE': 4, RLS: 183, 'GAP2-4A': 282, READERS: 43, SYLIMPORT1: 88, 'SYLIMPORT1-SCOPE-CONTROLS': 16,
   'CA1-TAXONOMY-LIVE': 199, 'CA2-INTAKE-LIVE': 107, 'CA4-LESSONS-LIVE': 141, 'LESSON-PROMPT-2-LIVE': 29,
@@ -58,7 +59,7 @@ const MEASURED = {
   'SINGLE-SOURCE-LIVE': 55, 'EXAM-INTAKE-E1-LIVE': 220, 'EXAM-INTAKE-E2-LIVE': 56, 'TEST-CONTENT-155-LIVE': 47,
   'ADMIN-QA-EXCLUDE-LIVE': 11, 'PATTERN-INTAKE-P1-LIVE': 106, 'MOCK-SAFETY-LIVE': 56, 'SECTION-CHOICE-GROUP-LIVE': 85,
   'SYLLABUS-ALIAS-GUARD-LIVE': 46, 'MOCK-MEDIUM-LIVE': 161, 'QUESTION-SUBTOPIC-MAP-LIVE': 240,
-  'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE': 180, 'LOGO-UX1-E2E': 79,
+  'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE': 180, 'SEC-HARDEN-167-LIVE': 240, 'LOGO-UX1-E2E': 79,
 };
 // set-up before the first gate (checkout, install, build, server start: 128 s in job 148469099987) + teardown, rounded up
 const JOB_OVERHEAD_S = 150;
@@ -75,7 +76,7 @@ const CAPS_PINNED = {
   'SYLLABUS-MAP-B3-READER-LIVE': 240, 'SINGLE-SOURCE-LIVE': 240, 'EXAM-INTAKE-E1-LIVE': 240, 'EXAM-INTAKE-E2-LIVE': 240,
   'TEST-CONTENT-155-LIVE': 240, 'ADMIN-QA-EXCLUDE-LIVE': 180, 'PATTERN-INTAKE-P1-LIVE': 240, 'MOCK-SAFETY-LIVE': 240,
   'SECTION-CHOICE-GROUP-LIVE': 240, 'SYLLABUS-ALIAS-GUARD-LIVE': 180, 'MOCK-MEDIUM-LIVE': 240,
-  'QUESTION-SUBTOPIC-MAP-LIVE': 240, 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE': 180, 'LOGO-UX1-E2E': 240,
+  'QUESTION-SUBTOPIC-MAP-LIVE': 240, 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE': 180, 'SEC-HARDEN-167-LIVE': 240, 'LOGO-UX1-E2E': 240,
 };
 
 // The conflict map: object groups (what is written / locked, inside each gate's ONE rolled-back transaction with
@@ -99,7 +100,8 @@ const CONFLICT_MAP = {
   },
   'TAX-SUBJECT': {
     objects: 'advisory taxonomy-scope:<existing subject> — TOPIC rows inserted under a real / QA subject (the QA lesson topic\'s subject via _qa-course qaTopic, the run-fixture parent, the first subjects by name / display order) + fn_taxonomy_merge_nodes',
-    gates: ['GAP2-4A', 'READERS', 'SYLIMPORT1', 'CA4-LESSONS-LIVE', 'CA7-LIVE', 'QUESTION-SUBTOPIC-MAP-LIVE', 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE'],
+    // SEC-HARDEN-167-LIVE: its QA_FIXTURE topic T under the first non-internal subject (qaTopic)
+    gates: ['GAP2-4A', 'READERS', 'SYLIMPORT1', 'CA4-LESSONS-LIVE', 'CA7-LIVE', 'QUESTION-SUBTOPIC-MAP-LIVE', 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE', 'SEC-HARDEN-167-LIVE'],
   },
   'LESSON-QA': {
     objects: 'the QA lesson qa-number-system-concept-lesson and QA node lessons (advisory node_lesson:<node>; learning_documents / document_versions), prompt_templates type LESSON (advisory prompt_template:LESSON, version key)',
@@ -115,7 +117,8 @@ const CONFLICT_MAP = {
   },
   'PATTERN-QA': {
     objects: 'exam_cycles / exam_patterns / pattern_sections / exam_selection_stages / mock_templates / mock_tests of the QA exam',
-    gates: ['PATTERN-INTAKE-P1-LIVE', 'SYLLABUS-MAP-B1-LIVE', 'MOCK-SAFETY-LIVE', 'SECTION-CHOICE-GROUP-LIVE', 'MOCK-MEDIUM-LIVE'],
+    // SEC-HARDEN-167-LIVE: a QA fixture template / mock on the QA exam (qaFixtureMock, cycle year 2054)
+    gates: ['PATTERN-INTAKE-P1-LIVE', 'SYLLABUS-MAP-B1-LIVE', 'MOCK-SAFETY-LIVE', 'SECTION-CHOICE-GROUP-LIVE', 'MOCK-MEDIUM-LIVE', 'SEC-HARDEN-167-LIVE'],
   },
   'EXAM-ROW': {
     objects: 'the exams row of qa-syllabus-test (logo override via _qa-course, slug rename, the e2e logo override COMMITTED by LOGO-UX1-E2E) + conducting_orgs fixture bodies (committed by LOGO-UX1-E2E; EXAM-LOGO-1 hashes every exam and counts fixture bodies)',
@@ -123,7 +126,8 @@ const CONFLICT_MAP = {
   },
   'QUESTIONS-QA': {
     objects: 'questions / question versions on the QA exam and QA topics, and QA_FIXTURE-topic questions on SSC CGL (MOCK-SAFETY; GAP2-4A / READERS negative controls) (fn_import_question_drafts, fn_publish_question_version, fn_transition_question_version)',
-    gates: ['GAP2-4A', 'READERS', 'CA1-TAXONOMY-LIVE', 'MOCK-SAFETY-LIVE', 'MOCK-MEDIUM-LIVE', 'QUESTION-SUBTOPIC-MAP-LIVE'],
+    // SEC-HARDEN-167-LIVE: QA questions on the QA exam / the 166 bank topic / its topic T, and on its own active copy of the QA exam
+    gates: ['GAP2-4A', 'READERS', 'CA1-TAXONOMY-LIVE', 'MOCK-SAFETY-LIVE', 'MOCK-MEDIUM-LIVE', 'QUESTION-SUBTOPIC-MAP-LIVE', 'SEC-HARDEN-167-LIVE'],
   },
   'QA-USERS': {
     objects: 'user_profiles / auth.users rows of the QA users',

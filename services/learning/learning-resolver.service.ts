@@ -338,8 +338,8 @@ export class LearningResolverService {
   /** questionId → questions.canonical_topic_id → documents. */
   static async resolveForQuestion(questionId: string): Promise<ResolvedLearningDocument[]> {
     if (!questionId) return [];
-    const supabase = await createServerSupabaseClient();
-    const { data } = await supabase.from('questions').select('canonical_topic_id').eq('id', questionId).maybeSingle();
+    // SECURITY-HARDENING 167: anon has no SELECT on public.questions — the topic of a question is read on the server
+    const { data } = await createAdminServerSupabaseClient().from('questions').select('canonical_topic_id').eq('id', questionId).maybeSingle();
     const topicId = data?.canonical_topic_id as string | undefined;
     return topicId ? this.resolveForTopic(topicId) : [];
   }

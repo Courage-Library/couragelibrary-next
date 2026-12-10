@@ -250,8 +250,13 @@ let BASELINE = new Map();
         const secOf = async (who, m) => as(...who, `select count(*)::int n from public.mock_sections where mock_test_id = $1`, [m]);
         const svc = (await one(`select count(*)::int n from public.mock_sections where mock_test_id = $1`, [fx.mock])).n;
         const sA = await secOf(ANON, fx.mock); const sS = await secOf(STUDENT, fx.mock); const dA = await secOf(ANON, fx.draft); const dS = await secOf(STUDENT, fx.draft);
-        chk('R-J mock sections: a published mock\'s sections readable by anon + student (all of them); a draft mock\'s not',
-          sA.code === null && sS.code === null && sA.rows[0].n === svc && sS.rows[0].n === svc && svc > 0 && dA.rows[0]?.n === 0 && dS.rows[0]?.n === 0,
+        // SECURITY-HARDENING 167 (owner decision 3): fn_mock_test_published also requires an ACTIVE template and a slug
+        // outside qa-fixture-run- — this QA fixture mock's sections are then readable by nobody but the service role (the
+        // app reads sections as the service role); SEC-HARDEN-167-LIVE MP-1 proves both sides
+        const has167 = (await one(`select to_regprocedure('public.fn_question_student_visible(uuid)') is not null ok`)).ok === true;
+        const seen = has167 ? 0 : svc;
+        chk(`R-J mock sections: a published mock\'s sections readable by anon + student (${has167 ? 'none: a QA fixture mock after 167' : 'all of them'}); a draft mock\'s not`,
+          sA.code === null && sS.code === null && sA.rows[0].n === seen && sS.rows[0].n === seen && svc > 0 && dA.rows[0]?.n === 0 && dS.rows[0]?.n === 0,
           JSON.stringify({ svc, anon: sA.code || sA.rows[0]?.n, student: sS.code || sS.rows[0]?.n, draftAnon: dA.code || dA.rows[0]?.n, draftStudent: dS.code || dS.rows[0]?.n }));
 
       }

@@ -1,4 +1,5 @@
 import { createServerSupabaseClient, createAdminServerSupabaseClient } from "@/lib/supabase/server";
+import { fillHiddenTopics } from "@/lib/taxonomy/hidden-node-names.server";
 import { errorCode, reportWriteFailure } from "@/lib/ops/write-failure";
 import { LearningResolverService, type ResolvedLearningDocument, type LearningDocumentType } from "@/services/learning/learning-resolver.service";
 import { toPublicDrillQuestions } from "@/services/mistakes/drill-payload";
@@ -984,6 +985,9 @@ export class MistakeService {
         weakTopics: [],
       };
     }
+    // SECURITY-HARDENING 167: an internal topic (a "General Topics" catch-all) is hidden from the session read; its name is
+    // filled from the server for exactly this student's own rows (lib/taxonomy/hidden-node-names.server.ts)
+    await fillHiddenTopics(records, (r) => r.topic_id);
 
     let unresolvedCount = 0;
     let revisitingCount = 0;
@@ -1145,6 +1149,9 @@ export class MistakeService {
     if (error || !data) {
       return { items: [], totalCount: 0, page, pageSize, totalPages: 0 };
     }
+    // SECURITY-HARDENING 167: an internal topic (a "General Topics" catch-all) is hidden from the session read; its name is
+    // filled from the server for exactly this student's own rows (lib/taxonomy/hidden-node-names.server.ts)
+    await fillHiddenTopics(data, (r) => r.topic_id);
 
     // MISTAKE-VERSION-1: the text of the version the student ANSWERED (else the current one — never an arbitrary [0])
     const answeredText = await this.answeredTextsByVault(supabase, data.map((r) => r.id));
@@ -1282,6 +1289,9 @@ export class MistakeService {
       .maybeSingle();
 
     if (!vaultRow) return null;
+    // SECURITY-HARDENING 167: an internal topic (a "General Topics" catch-all) is hidden from the session read; its name is
+    // filled from the server for exactly this student's own rows (lib/taxonomy/hidden-node-names.server.ts)
+    await fillHiddenTopics([vaultRow], (r) => r.topic_id);
     const v = vaultRow as any;
 
     // TYPES-1 B1 (Class B): students cannot read question_answers (RLS; E2E-07), so the question + answer embed
@@ -1842,6 +1852,9 @@ export class MistakeService {
     ]);
 
     const vaultRows = await attachQuestionTexts(vaultRes.data || []);
+    // SECURITY-HARDENING 167: an internal topic (a "General Topics" catch-all) is hidden from the session read; its name is
+    // filled from the server for exactly this student's own rows (lib/taxonomy/hidden-node-names.server.ts)
+    await fillHiddenTopics(vaultRows, (r) => r.topic_id);
     const drillRows = drillsRes.data || [];
 
     if (vaultRows.length === 0) {
@@ -2072,8 +2085,8 @@ export class MistakeService {
     let targetTopicId = params.topicId || null;
 
     if (!targetTopicId && params.questionId) {
-      const supabase = await createServerSupabaseClient();
-      const { data: qData } = await supabase
+      // SECURITY-HARDENING 167: the topic of a question is read on the server (anon has no SELECT on public.questions)
+      const { data: qData } = await createAdminServerSupabaseClient()
         .from("questions")
         .select("canonical_topic_id")
         .eq("id", params.questionId)

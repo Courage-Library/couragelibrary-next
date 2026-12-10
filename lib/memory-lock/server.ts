@@ -5,6 +5,8 @@ import "server-only";
  * lives on the canonical item store public.user_mistake_vault (migration 095); nothing here writes.
  */
 import type { AppSupabaseClient } from "@/lib/supabase/types";
+import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
+import { nodesByIds } from "@/lib/taxonomy/hidden-node-names.server";
 import { buildQueue, istDay, lockMeter, queueCap, upcoming7, type MlState, type QueueGroup } from "./scheduler";
 
 export type MemoryLockOverview = {
@@ -27,6 +29,10 @@ export async function loadMemoryLock(supabase: AppSupabaseClient, userId: string
   const topicIds = [...new Set(items.map((r) => r.topic_id).filter((t): t is string => Boolean(t)))];
   const { data: topics } = topicIds.length ? await supabase.from("canonical_taxonomy_nodes").select("id, name").in("id", topicIds) : { data: [] as Array<{ id: string; name: string }> };
   const names = new Map((topics ?? []).map((t) => [t.id, t.name]));
+  // SECURITY-HARDENING 167: an internal topic is hidden from the session read — its name comes from the server, for
+  // exactly the student's own vault topics
+  const hidden = topicIds.filter((id) => !names.has(id));
+  if (hidden.length) for (const [id, n] of await nodesByIds(hidden)) names.set(id, n.name);
   const cap = queueCap(onboarding?.daily_minutes ?? null);
   const queue = buildQueue(
     items.map((r) => ({ questionId: r.question_id, topicId: r.topic_id, topicName: r.topic_id ? names.get(r.topic_id) ?? null : null, dueOn: istDay(r.ml_due_at), lapses: r.ml_lapses })),
@@ -40,4 +46,19 @@ export async function loadMemoryLock(supabase: AppSupabaseClient, userId: string
     meter: lockMeter(items.map((r) => r.ml_state as MlState)),
     upcoming: upcoming7(items.map((r) => istDay(r.ml_due_at)), today),
   };
+}
+
+/**
+ * SECURITY-HARDENING 167 (owner decisions 1 + 2): the ids of a Memory Lock queue whose text may be served — a
+ * student-visible question (its exam active, its topic not internal) that this user has ENCOUNTERED (an own practice
+ * answer or an answer in an own mock attempt). fn_memory_lock_servable_ids (migration 167, INVOKER, service_role only)
+ * holds the rule the answer RPC applies; userId is the server session's own user. Order kept. Fails CLOSED (an error →
+ * nothing served): the page then shows "nothing due" instead of text the RPC would refuse to check.
+ */
+export async function memoryLockServableIds(userId: string, ids: string[]): Promise<string[]> {
+  if (!userId || ids.length === 0) return [];
+  const { data, error } = await createAdminServerSupabaseClient().rpc("fn_memory_lock_servable_ids", { p_uid: userId, p_question_ids: ids });
+  if (error || !Array.isArray(data)) return [];
+  const ok = new Set(data.map(String));
+  return ids.filter((id) => ok.has(id));
 }

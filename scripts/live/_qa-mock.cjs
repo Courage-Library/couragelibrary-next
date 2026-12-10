@@ -50,6 +50,7 @@ const CYCLE_YEARS = Object.freeze({
   'MOCK-SAFETY-ML13': 2051,
   'VAULT-HEALTH': 2052,
   'SCG-SC7': 2053,
+  'SEC-HARDEN-167': 2054,
 });
 
 async function qaBankTopic(q) {

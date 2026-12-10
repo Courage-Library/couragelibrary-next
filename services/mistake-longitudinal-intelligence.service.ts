@@ -17,6 +17,7 @@
 
 import { SupabaseClient } from "@supabase/supabase-js";
 import { Database } from "@/types/database";
+import { fillHiddenTopics } from "@/lib/taxonomy/hidden-node-names.server";
 import {
   LongitudinalWindowType,
   LongitudinalWindowConfig,
@@ -645,6 +646,9 @@ export class MistakeLongitudinalIntelligenceService {
       .eq("user_id", userId);
 
     const vaultRecords = (vaultData || []) as any[];
+    // SECURITY-HARDENING 167: an internal topic (a "General Topics" catch-all) is hidden from the session read; its name is
+    // filled from the server for exactly this student's own rows (lib/taxonomy/hidden-node-names.server.ts)
+    await fillHiddenTopics(vaultRecords, (r) => r.topic_id);
 
     // 2. Fetch mistake occurrences (Query 2)
     let occQuery = supabase

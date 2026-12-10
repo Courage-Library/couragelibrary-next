@@ -56,6 +56,9 @@ const TABLES = [
   'exam_knowledge_documents', 'exam_doc_versions', 'exam_posts', 'exam_sources', 'exam_claims', 'exam_claim_sources',
 ];
 // public read policies that must stay exactly as they were (name → USING expression), captured before 076
+// SECURITY-HARDENING 167 (owner decision 5): once 167 is APPLIED the taxonomy public read also hides INTERNAL nodes
+// (P-1 reads the ledger and swaps in PUBLIC_READ_167 below; before 167 the old rule must hold exactly)
+const PUBLIC_READ_167 = { canonical_taxonomy_nodes: ['Public candidates can view active canonical taxonomy nodes', '((is_active = true) AND (is_internal = false))'] };
 const PUBLIC_READ = {
   canonical_taxonomy_nodes: ['Public candidates can view active canonical taxonomy nodes', '(is_active = true)'],
   exam_syllabus_versions: ['Public candidates can view published exam syllabus versions', "((status = 'PUBLISHED'::text) AND (is_active = true))"],
@@ -205,6 +208,7 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
       const { rows } = await q(`SELECT tablename t, policyname, cmd, roles::text roles, coalesce(qual,'') qual, coalesce(with_check,'') wc
                                 FROM pg_policies WHERE schemaname='public' AND tablename = ANY($1)`, [TABLES]);
       const bad = [];
+      const applied167 = (await q(`SELECT EXISTS (SELECT 1 FROM public.schema_migration_ledger WHERE filename = '20261210000167_security_hardening.sql' AND status = 'APPLIED') a`)).rows[0].a === true;
       for (const t of TABLES) {
         const ps = rows.filter((r) => r.t === t);
         if (ps.some((p) => p.cmd === 'ALL')) bad.push(`${t}: FOR ALL policy present`);
@@ -218,7 +222,7 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
           if (p.cmd === 'SELECT' && authn && !gated(p.qual)) bad.push(`${t}: authenticated SELECT not gated "${p.policyname}"`);
         }
         for (const cmd of ['SELECT', 'INSERT', 'UPDATE', 'DELETE']) if (!ps.some((p) => p.cmd === cmd && /authenticated/.test(p.roles))) bad.push(`${t}: no admin/staff ${cmd} policy`);
-        const pub = PUBLIC_READ[t];
+        const pub = (applied167 && PUBLIC_READ_167[t]) || PUBLIC_READ[t];
         if (pub && !ps.some((p) => p.policyname === pub[0] && p.cmd === 'SELECT' && /\{public\}/.test(p.roles) && p.qual === pub[1])) bad.push(`${t}: public read policy changed or missing`);
       }
       assert(bad.length === 0, bad.join('\n        '));

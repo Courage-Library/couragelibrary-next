@@ -107,8 +107,27 @@ function chainOp(src, k, kind) {
   return m ? m[1] : 'select';
 }
 
+/** The call chain text that starts at k (to the first ';' / ',' at depth 0): its select string shows embedded reads. */
+function chainText(src, k) {
+  let depth = 0;
+  let j = k;
+  for (; j < src.length; j++) {
+    const ch = src[j];
+    if (ch === '(' || ch === '[' || ch === '{') depth++;
+    else if (ch === ')' || ch === ']' || ch === '}') { depth--; if (depth < 0) break; }
+    else if ((ch === ';' || ch === ',') && depth === 0) break;
+  }
+  return src.slice(k, j);
+}
+
 function scan(root) {
-  const files = [...new Set(SCOPE.flatMap((s) => walk(root, s)))].sort();
+  return scanPaths(root, SCOPE);
+}
+
+/** The same scan over any list of files / directories (SEC-HARDEN-167 scans app / lib / services / components); each
+ *  statement also carries `chain`, the call chain text (for embedded-resource reads in its select string). */
+function scanPaths(root, paths) {
+  const files = [...new Set(paths.flatMap((s) => walk(root, s)))].sort();
   const out = [];
   for (const rel of files) {
     const src = fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
@@ -117,7 +136,7 @@ function scan(root) {
     for (const m of code.matchAll(/\.(from|rpc)\(\s*["'`]([\w]+)["'`]/g)) {
       if (m[1] === 'from' && /\.storage\s*$/.test(code.slice(Math.max(0, m.index - 20), m.index))) continue; // storage buckets
       const r = receiver(code, m.index);
-      out.push({ file: rel, line: code.slice(0, m.index).split('\n').length, kind: m[1], name: m[2], op: chainOp(code, m.index, m[1]), client: r.client, via: r.via });
+      out.push({ file: rel, line: code.slice(0, m.index).split('\n').length, kind: m[1], name: m[2], op: chainOp(code, m.index, m[1]), client: r.client, via: r.via, chain: chainText(code, m.index) });
     }
   }
   return out;
@@ -188,7 +207,7 @@ function crossCheck(root, statements = scan(root)) {
   return problems;
 }
 
-module.exports = { SCOPE, REVOKED, IMPLEMENTED, PARAM_RESOLUTION, scan, clientSide, stepFor, roleOf, crossCheck };
+module.exports = { SCOPE, REVOKED, IMPLEMENTED, PARAM_RESOLUTION, scan, scanPaths, clientSide, stepFor, roleOf, crossCheck };
 
 if (require.main === module) {
   const all = scan(path.resolve(__dirname, '..', '..'));

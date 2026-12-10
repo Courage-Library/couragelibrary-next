@@ -430,7 +430,8 @@ async function leftovers(c, actor, since) {
         // content reaches them only through the server
         assert(await unreadable(role, `SELECT count(*)::int n FROM public.question_versions WHERE id = $1`, [v]), `${role} reads question_versions (DRAFT)`);
         assert(await unreadable(role, `SELECT count(*)::int n FROM public.question_options WHERE question_version_id = $1`, [v]), `${role} reads question_options (DRAFT)`);
-        assert((await asRole(role, `SELECT count(*)::int n FROM public.exam_question_mappings WHERE question_id = $1`, [q])).rows[0].n === 0, `${role} sees draft mapping`);
+        // SECURITY-HARDENING 167: anon has no SELECT on exam_question_mappings any more (42501) — unreadable either way
+        assert(await unreadable(role, `SELECT count(*)::int n FROM public.exam_question_mappings WHERE question_id = $1`, [q]), `${role} sees draft mapping`);
         assert(await unreadable(role, `SELECT count(*)::int n FROM public.question_answers`), `${role} reads answers`);
         await c.query('SAVEPOINT a');
         let denied = false;
@@ -448,7 +449,10 @@ async function leftovers(c, actor, since) {
       // PAY-1 B2b (146): published content is not directly readable either (served by the server only)
       assert(await denied('anon', `SELECT count(*)::int n FROM public.question_versions WHERE id = $1`, [v]), 'anon reads a PUBLISHED version directly');
       assert(await denied('anon', `SELECT count(*)::int n FROM public.question_options WHERE question_version_id = $1`, [v]), 'anon reads PUBLISHED options directly');
-      assert((await asRole('anon', `SELECT count(*)::int n FROM public.exam_question_mappings WHERE question_id = $1`, [q])).rows[0].n === mapsAfterPublish, `published mapping rows visible to anon ≠ ${mapsAfterPublish}`);
+      // SECURITY-HARDENING 167: with no mapping row (158) anon must not see one — 0 rows, or 42501 once 167 revoked its SELECT
+      assert(mapsAfterPublish === 0
+        ? await unreadable('anon', `SELECT count(*)::int n FROM public.exam_question_mappings WHERE question_id = $1`, [q])
+        : (await asRole('anon', `SELECT count(*)::int n FROM public.exam_question_mappings WHERE question_id = $1`, [q])).rows[0].n === mapsAfterPublish, `published mapping rows visible to anon ≠ ${mapsAfterPublish}`);
       assert(await unreadable('anon', `SELECT count(*)::int n FROM public.question_answers WHERE question_version_id = $1`, [v]), 'anon reads answer of published');
     }));
   await test('A1-DB question_versions exposes no authoring/review columns', async () => {

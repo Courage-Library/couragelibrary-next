@@ -11,7 +11,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getSessionState } from "@/lib/auth/session-state";
 import { userContentLanguage } from "@/lib/exams/exam-page-server";
 import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
-import { loadMemoryLock } from "@/lib/memory-lock/server";
+import { loadMemoryLock, memoryLockServableIds } from "@/lib/memory-lock/server";
 import { loadPracticeQuestions, topicArticles } from "@/lib/practice/server";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +29,8 @@ export default async function MemoryLockSessionPage() {
   if (session.state !== "user") redirect("/auth/login?next=%2Fmemory-lock%2Fsession");
 
   const ml = await loadMemoryLock(supabase, session.user.id);
-  const ids = ml.groups.flatMap((g) => g.items.map((i) => i.questionId));
+  // SECURITY-HARDENING 167: text only for questions the answer RPC would check (student-visible + encountered)
+  const ids = await memoryLockServableIds(session.user.id, ml.groups.flatMap((g) => g.items.map((i) => i.questionId)));
   const language = await userContentLanguage();
   const questions = await loadPracticeQuestions(supabase, ids, language);
   const topicNames: Record<string, string> = {};

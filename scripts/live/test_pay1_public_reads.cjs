@@ -155,8 +155,11 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
               where t.exam_id = $1 and t.is_active and m.status = 'published' and not m.is_dynamic and m.slug not like 'qa-fixture-run-%' order by m.title limit 60`, [base.exam]);
         const dCounts = await q(`select t.exam_id::text e, count(*)::int n from public.mock_tests m join public.mock_templates t on t.id = m.template_id
               where t.is_active and m.status = 'published' and not m.is_dynamic and m.slug not like 'qa-fixture-run-%' group by 1 order by 1`);
+        // SECURITY-HARDENING 167: the Hindi count also requires a student-visible question (active exam, non-internal topic);
+        // the QA Hindi bank question (internal topic, inactive QA exam) is then NOT counted — SEC-HARDEN-167-LIVE HI-* proves both sides
+        const has167 = (await one(`select to_regprocedure('public.fn_question_student_visible(uuid)') is not null ok`)).ok === true;
         const dHindi = await one(`select count(*)::int n from public.question_versions qv join public.questions qq on qq.id = qv.question_id
-              where qv.language = 'hi' and qv.lifecycle_status = 'PUBLISHED' and qv.is_current and qq.status = 'published'`);
+              where qv.language = 'hi' and qv.lifecycle_status = 'PUBLISHED' and qv.is_current and qq.status = 'published'${has167 ? ' and public.fn_question_student_visible(qq.id)' : ''}`);
         const examIds = calls.exam.rows.map((r) => r.id).sort();
         const cnt = calls.counts.rows.map((r) => ({ e: r.exam_id, n: r.published_mocks })).sort((a, b) => (a.e < b.e ? -1 : 1));
         // LIVE-REAL-ROW-WRITES: never vacuous — the fixture exam lists ≥ 2 mocks (base + published copy), the counts hold
@@ -164,7 +167,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
         const fixtureCount = (dCounts.find((r) => r.e === base.exam) || {}).n || 0;
         chk('P-E each result equals the read with the stated filters (exam list, counts, Hindi count; none empty)',
           same(examIds, direct.map((r) => r.id).sort()) && same(cnt, dCounts) && calls.hindi.rows[0].fn_public_hindi_question_count === dHindi.n
-            && direct.length >= 2 && fixtureCount >= 2 && dHindi.n >= 1,
+            && direct.length >= 2 && fixtureCount >= 2 && (has167 || dHindi.n >= 1),
           JSON.stringify({ exam: [examIds.length, direct.length], counts: [cnt.length, dCounts.length, fixtureCount], hindi: [calls.hindi.rows[0]?.fn_public_hindi_question_count, dHindi.n] }));
 
         // ---------- P-D draft / dynamic never listed; the published copy is

@@ -138,7 +138,7 @@ what a parallel split needs.
 | Shard | Job | Gates (in order) | Pinned gate time | Expected job | Timeout |
 |---|---|---|---|---|---|
 | db | live-gates (matrix, parallel with dbfree / security / pages) | QA-SESSION-PROBE, RLS, GAP2-4A, READERS, SYLIMPORT1, SYLIMPORT1-SCOPE-CONTROLS, CA1-TAXONOMY-LIVE, CA2-INTAKE-LIVE, CA4-LESSONS-LIVE, LESSON-PROMPT-2-LIVE, EXAM-NOTE-PROMPT-1-LIVE, CA5-COURSES-LIVE, CA7-LIVE, LAUNCH-MODE-1-LIVE, INTAKE-ASSIST-1-LIVE, PUBLISH-IMPACT-LIVE, PUBLISH-CONFIRM-LIVE, EXAM-LOGO-1-LIVE, EXAM-CATEGORIES-LIVE | 1703 s = 28.4 min | ≈ 30.9 min | 45 |
-| dbtail | live-gates-tail (needs live-gates: starts after db has finished) | QA-SESSION-PROBE, COURSE-UX-1-LIVE, SYLLABUS-MAP-B1-LIVE, SYLLABUS-MAP-B2-LIVE, SYLLABUS-MAP-B3-READER-LIVE, SINGLE-SOURCE-LIVE, EXAM-INTAKE-E1-LIVE, EXAM-INTAKE-E2-LIVE, TEST-CONTENT-155-LIVE, ADMIN-QA-EXCLUDE-LIVE, PATTERN-INTAKE-P1-LIVE, MOCK-SAFETY-LIVE, SECTION-CHOICE-GROUP-LIVE, SYLLABUS-ALIAS-GUARD-LIVE, MOCK-MEDIUM-LIVE, QUESTION-SUBTOPIC-MAP-LIVE, TAXONOMY-MERGE-FK-CLASSIFIED-LIVE, LOGO-UX1-E2E | 1741 s = 29.0 min | ≈ 31.5 min | 45 |
+| dbtail | live-gates-tail (needs live-gates: starts after db has finished) | QA-SESSION-PROBE, COURSE-UX-1-LIVE, SYLLABUS-MAP-B1-LIVE, SYLLABUS-MAP-B2-LIVE, SYLLABUS-MAP-B3-READER-LIVE, SINGLE-SOURCE-LIVE, EXAM-INTAKE-E1-LIVE, EXAM-INTAKE-E2-LIVE, TEST-CONTENT-155-LIVE, ADMIN-QA-EXCLUDE-LIVE, PATTERN-INTAKE-P1-LIVE, MOCK-SAFETY-LIVE, SECTION-CHOICE-GROUP-LIVE, SYLLABUS-ALIAS-GUARD-LIVE, MOCK-MEDIUM-LIVE, QUESTION-SUBTOPIC-MAP-LIVE, TAXONOMY-MERGE-FK-CLASSIFIED-LIVE, SEC-HARDEN-167-LIVE, LOGO-UX1-E2E | 1981 s = 33.0 min | ≈ 35.5 min | 45 |
 
 "Expected job" adds 150 s of set-up and teardown (128 s measured before the first gate). That leaves at least 30 %
 headroom under 45 min. Each shard keeps its own build, NET-PROBE, DB-SESSIONS-PRE / POST, QA-session probe and log scan.
@@ -162,13 +162,13 @@ than the single 52-min job, which no longer fit.
 | SYL-QA-EXAM | advisory `exam_syllabus:<qa-syllabus-test>` (create_draft / publish / import_draft / intake_import / map_import / exam_intake_import), the one-PUBLISHED-per-exam index, the QA exam's `exam_syllabus_versions` / `exam_syllabus_canonical_mappings` | RLS, GAP2-4A, READERS, SYLIMPORT1, CA1, CA2, CA4, INTAKE-ASSIST-1, PUBLISH-CONFIRM, SYLLABUS-MAP-B1, SYLLABUS-MAP-B2, SINGLE-SOURCE (LIVE-REAL-ROW-WRITES: its drafts moved from SSC CGL to the QA exam), EXAM-INTAKE-E1, TEST-CONTENT-155 |
 | ESN-TABLE | `exam_syllabus_nodes` (any exam): SYLIMPORT1 I-9 `CREATE TRIGGER` (SHARE ROW EXCLUSIVE) blocks every insert | SYLIMPORT1 + RLS, GAP2-4A, READERS, CA1, CA2, CA4, INTAKE-ASSIST-1, PUBLISH-CONFIRM, SYLLABUS-MAP-B1, SYLLABUS-MAP-B2, SINGLE-SOURCE, EXAM-INTAKE-E1, TEST-CONTENT-155 |
 | TAX-ROOT | advisory `taxonomy-scope:root`: a root SUBJECT inserted (`trg_guard_master_tree`) | SYLIMPORT1-SCOPE-CONTROLS, CA1, CA2, LESSON-PROMPT-2 (LIVE-REAL-ROW-WRITES: C-1's own QA_FIXTURE subject), INTAKE-ASSIST-1, SINGLE-SOURCE, EXAM-INTAKE-E1, TEST-CONTENT-155, SYLLABUS-ALIAS-GUARD, PATTERN-INTAKE-P1 |
-| TAX-SUBJECT | advisory `taxonomy-scope:<existing subject>`: TOPICs under a real / QA subject (`_qa-course` qaTopic, the run-fixture parent, the first subjects by name), `fn_taxonomy_merge_nodes` | GAP2-4A, READERS, SYLIMPORT1, CA4, CA7, QUESTION-SUBTOPIC-MAP, TAXONOMY-MERGE-FK-CLASSIFIED |
+| TAX-SUBJECT | advisory `taxonomy-scope:<existing subject>`: TOPICs under a real / QA subject (`_qa-course` qaTopic, the run-fixture parent, the first subjects by name), `fn_taxonomy_merge_nodes` | GAP2-4A, READERS, SYLIMPORT1, CA4, CA7, QUESTION-SUBTOPIC-MAP, TAXONOMY-MERGE-FK-CLASSIFIED, SEC-HARDEN-167 |
 | LESSON-QA | the QA lesson `qa-number-system-concept-lesson` and QA node lessons (`node_lesson:<node>`, `learning_documents` / `document_versions`), `prompt_templates` LESSON | GAP2-4A, READERS, CA4, LESSON-PROMPT-2, CA5, CA7, TEST-CONTENT-155 |
 | LAUNCH-QA | the QA exam's `exam_course_launches` (`exam_course_launch:<qa exam>`) | CA7, LAUNCH-MODE-1 |
 | PROGRESS-QA | the QA student's `user_lesson_progress` / `lesson_reading_sessions` / quick-check rows | CA5, PUBLISH-IMPACT, PUBLISH-CONFIRM, COURSE-UX-1 |
-| PATTERN-QA | the QA exam's `exam_cycles` / `exam_patterns` / `pattern_sections` / `exam_selection_stages` / `mock_templates` / `mock_tests` | PATTERN-INTAKE-P1, SYLLABUS-MAP-B1, MOCK-SAFETY, SECTION-CHOICE-GROUP, MOCK-MEDIUM |
+| PATTERN-QA | the QA exam's `exam_cycles` / `exam_patterns` / `pattern_sections` / `exam_selection_stages` / `mock_templates` / `mock_tests` | PATTERN-INTAKE-P1, SYLLABUS-MAP-B1, MOCK-SAFETY, SECTION-CHOICE-GROUP, MOCK-MEDIUM, SEC-HARDEN-167 |
 | EXAM-ROW | the `exams` row of qa-syllabus-test (logo override, slug rename, the e2e override COMMITTED by LOGO-UX1-E2E) + `conducting_orgs` fixture bodies | GAP2-4A, READERS, EXAM-CATEGORIES, EXAM-LOGO-1, LOGO-UX1-E2E |
-| QUESTIONS-QA | questions / question versions on the QA exam and QA topics, and QA_FIXTURE-topic questions on SSC CGL (MOCK-SAFETY; the GAP2-4A / READERS negative controls) | GAP2-4A, READERS, CA1, MOCK-SAFETY, MOCK-MEDIUM, QUESTION-SUBTOPIC-MAP |
+| QUESTIONS-QA | questions / question versions on the QA exam and QA topics, and QA_FIXTURE-topic questions on SSC CGL (MOCK-SAFETY; the GAP2-4A / READERS negative controls) | GAP2-4A, READERS, CA1, MOCK-SAFETY, MOCK-MEDIUM, QUESTION-SUBTOPIC-MAP, SEC-HARDEN-167 |
 | QA-USERS | `user_profiles` / `auth.users` of the QA users | RLS, ADMIN-QA-EXCLUDE |
 | PROMPT-EXAM_NOTE | `prompt_templates` EXAM_NOTE | EXAM-NOTE-PROMPT-1 |
 | (read only) | no write | QA-SESSION-PROBE, SYLLABUS-MAP-B3-READER (master outlines), EXAM-INTAKE-E2 (catalog + the published CGL read model) |
@@ -204,3 +204,14 @@ attempt, with no reruns.
 
 **Open.** DB-SHARD-TIME-CAP closes after two consecutive dispatches with both shards ≥ 15 % under their cap. One of the
 two is done (48484241036).
+
+### SEC-HARDEN-167-LIVE joins dbtail (2026-12-10, migration 167)
+
+SEC-HARDEN-167-LIVE (`scripts/live/test_security_hardening_167_live.cjs`) runs in dbtail after
+TAXONOMY-MERGE-FK-CLASSIFIED-LIVE and before LOGO-UX1-E2E (OLD_DB_ORDER keeps that position). It has never run in CI,
+so its cap (240 s) is pinned as its time; dbtail grows from 1741 s to 1981 s (33.0 min of gates, ≈ 35.5 min per job,
+inside the 45-min timeout with 15 % headroom). Conflict groups: TAX-SUBJECT (its QA_FIXTURE topic via qaTopic),
+PATTERN-QA (a QA fixture mock on the QA exam, cycle year 2054) and QUESTIONS-QA (QA questions on the QA exam, the 166
+bank topic and its own active copy of the QA exam). It acts as a synthetic student, so it holds no advisory lock of the
+permanent QA student. `--pre` (before 167 is applied) also updates the 4 QA `auth.users` rows inside its rolled-back
+transaction — run it locally only, never beside RLS / ADMIN-QA-EXCLUDE-LIVE (QA-USERS).

@@ -10175,6 +10175,10 @@ export type Database = {
         }
         Returns: Json
       }
+      fn_memory_lock_servable_ids: {
+        Args: { p_question_ids: string[]; p_uid: string }
+        Returns: string[]
+      }
       fn_ml_day_start: { Args: { p_day: string }; Returns: string }
       fn_ml_ist_today: { Args: Record<PropertyKey, never>; Returns: string }
       fn_ml_next_step: { Args: { p_interval: number }; Returns: number }
@@ -10387,7 +10391,15 @@ export type Database = {
         Args: { p_version_id: string }
         Returns: string
       }
+      fn_question_encountered: {
+        Args: { p_question_id: string; p_uid: string }
+        Returns: boolean
+      }
       fn_question_stem_checksum: { Args: { p_stem: string }; Returns: string }
+      fn_question_student_visible: {
+        Args: { p_question_id: string }
+        Returns: boolean
+      }
       fn_question_subtopic_apply: {
         Args: { p_actor_email: string; p_actor_id: string; p_items: Json }
         Returns: Json
