@@ -396,7 +396,8 @@ const m8 = ({ allow, ratchet, live }) => {
   try { a = JSON.parse(allow); } catch { return ['allow-list does not parse']; }
   const e = a.functions[PURGE_SIG];
   if (!e || e.class !== 'B-service' || !Array.isArray(e.client) || e.client.length !== 0 || e.search_path !== '""') p.push('purge entry: B-service, client [], search_path ""');
-  if (!e || e.pending_migration !== '20261210000167_security_hardening.sql') p.push('purge entry without pending_migration = the 167 file (remove only after the apply)');
+  // 167 applied 2026-12-10: the marker is gone (the ratchet's pending-subtraction code stays for the next new function)
+  if (!e || e.pending_migration !== undefined) p.push('purge entry still carries pending_migration although 167 is applied');
   if (!a.rules.some((r) => RULE_167.test(r))) p.push('the 167 rule line is missing');
   if (a.max.total !== 137 || a.max['B-service'] !== 44 || a.max.client_executable_callable !== 62 || a.max.A !== 62 || a.max.anon_or_public !== 10 || a.max['B-trigger'] !== 18) p.push(`max ${JSON.stringify(a.max)} ≠ 137 / B-service 44 (others unchanged)`);
   if (Object.keys(a.functions).some((k) => /fn_question_student_visible|fn_question_encountered|fn_memory_lock_servable_ids|fn_qa_fixture_question_purgeable|fn_guard_taxonomy_qa_fixture_flag/.test(k))) p.push('an INVOKER helper is listed as SECURITY DEFINER');
@@ -411,7 +412,7 @@ const M8_IN = {
   live: { 'scripts/live/test_exam_logo1.cjs': read('scripts/live/test_exam_logo1.cjs'), 'scripts/live/test_publish_confirm.cjs': read('scripts/live/test_publish_confirm.cjs') },
 };
 withControls('M-8 SECDEF: the purge function allow-listed (B-service, no client, "", pending 167), rule line, max 137 / 44; the ratchet + live totals subtract a pending entry', m8, M8_IN, [
-  ['pending_migration dropped', { ...M8_IN, allow: M8_IN.allow.replace('"pending_migration": "20261210000167_security_hardening.sql",', '') }],
+  ['pending_migration back on the applied purge entry', { ...M8_IN, allow: M8_IN.allow.replace('"search_path": "\\"\\"",\n   "reason": "SECURITY-HARDENING (migration 167, owner answers', '"search_path": "\\"\\"",\n   "pending_migration": "20261210000167_security_hardening.sql",\n   "reason": "SECURITY-HARDENING (migration 167, owner answers') }],
   ['max not raised', { ...M8_IN, allow: M8_IN.allow.replace('"total": 137', '"total": 136') }],
   ['a client grant on the purge', { ...M8_IN, allow: JSON.stringify((() => { const j = JSON.parse(M8_IN.allow); j.functions[PURGE_SIG].client = ['authenticated']; return j; })()) }],
   ['the ratchet ignores pending', { ...M8_IN, ratchet: M8_IN.ratchet.replace('sr5Problems(counts, eff.max)', 'sr5Problems(counts, base.max)') }],

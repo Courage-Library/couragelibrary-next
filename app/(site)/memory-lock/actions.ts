@@ -40,7 +40,7 @@ export async function checkMemoryLockAnswerAction(input: { versionId: string; se
   if (r.success !== true) {
     const code = String(r.code);
     // PAY-1 B3: PRO_REQUIRED = the MEMORY_LOCK feature is Pro (the central check, inside the RPC)
-    // SECURITY-HARDENING 167: NOT_ENCOUNTERED = a question this student never practised nor met in a submitted mock (no key / explanation)
+    // SECURITY-HARDENING 167: NOT_ENCOUNTERED = a question this student never practiced nor met in a submitted mock (no key / explanation)
     return { ok: false, code: (["RATE_LIMITED", "NOT_FOUND", "NOT_SIGNED_IN", "NOT_IN_MEMORY_LOCK", "NOT_ENCOUNTERED", "PRO_REQUIRED"] as const).find((c) => c === code) ?? "FAILED" };
   }
   const correctKey = KEYS.find((k) => k === r.correct_option_key);

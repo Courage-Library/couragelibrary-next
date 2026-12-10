@@ -31,7 +31,7 @@ export const MEMORY_LOCK = {
     RATE_LIMITED: "You have added many questions today. Try again tomorrow.",
     NOT_SIGNED_IN: "Sign in to use Memory Lock.",
     NOT_FOUND: "This question cannot be added.",
-    NOT_ENCOUNTERED: "Practise this question or finish a mock that has it, then add it to Memory Lock.", // SECURITY-HARDENING 167
+    NOT_ENCOUNTERED: "Practice this question or finish a mock that has it, then add it to Memory Lock.", // SECURITY-HARDENING 167
     PRO_REQUIRED: "Memory Lock is part of Pro.", // PAY-1 B3: the MEMORY_LOCK feature
     FAILED: "Could not add this question. Please try again.",
   } as Record<string, string>,
