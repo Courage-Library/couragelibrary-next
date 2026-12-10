@@ -100,8 +100,9 @@ function checkAllowlist(s = SRC) {
 function checkWiring(s = SRC) {
   const off = s.wf.match(/^\s*q ADMIN-QA-EXCLUDE node scripts\/test_admin_qa_exclude\.cjs \|\| fail=1$/m);
   assert(off, 'ADMIN-QA-EXCLUDE is not in the CI offline list');
-  const dbShard = (s.wf.match(/if: matrix\.shard == 'db'[\s\S]*?(?=\n      - name: )/) || [])[0] || '';
-  assert(/"\$Q ADMIN-QA-EXCLUDE-LIVE -- node scripts\/live\/test_admin_qa_exclude\.cjs"/.test(dbShard), 'ADMIN-QA-EXCLUDE-LIVE is not in the live db shard');
+  // CI-LEAN-2: the db object group runs as two sequential shards (db, then dbtail) — the gate sits in one of them
+  const dbShard = [...s.wf.matchAll(/if: matrix\.shard == 'db(?:tail)?'[\s\S]*?(?=\n      - name: )/g)].map((m) => m[0]).join('\n');
+  assert(/"\$Q ADMIN-QA-EXCLUDE-LIVE -- node scripts\/live\/test_admin_qa_exclude\.cjs"/.test(dbShard), 'ADMIN-QA-EXCLUDE-LIVE is not in a live db shard (db / dbtail)');
   const cap = JSON.parse(s.caps);
   const entry = (cap.gates || cap)['ADMIN-QA-EXCLUDE-LIVE'];
   assert(entry && Number.isInteger(entry.cap) && entry.cap > 0, 'no time cap for ADMIN-QA-EXCLUDE-LIVE');

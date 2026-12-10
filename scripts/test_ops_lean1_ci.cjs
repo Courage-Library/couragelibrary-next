@@ -94,7 +94,7 @@ const FEEDBACK_BLOB = '10e3b7c6d7d685e35d8adced558fe59dfb0594da'; // git blob of
 const gitBlob = (buf) => crypto.createHash('sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex');
 function serialProblems(w, safety, feedbackBuf) {
   const p = [];
-  for (const j of ['live-journeys', 'live-gates']) {
+  for (const j of ['live-journeys', 'live-gates', 'live-gates-tail']) {
     const b = job(w, j);
     if (!b) p.push(`${j} missing`);
     else if (/FEEDBACK-1-LIVE/.test(b)) p.push(`FEEDBACK-1-LIVE is in the parallel job ${j}`);
@@ -103,7 +103,8 @@ function serialProblems(w, safety, feedbackBuf) {
   if (!s) return [...p, 'live-serial job missing'];
   const gates = [...s.matchAll(/\$Q ([A-Z0-9-]+) -- node (\S+)/g)].map((m) => `${m[1]} ${m[2]}`);
   if (JSON.stringify(gates) !== '["FEEDBACK-1-LIVE scripts/live/test_feedback1.cjs"]') p.push(`live-serial gates: ${JSON.stringify(gates)}`);
-  if (!/\n {4}needs: \[live-queue, live-journeys, live-gates\]\n/.test(s)) p.push('live-serial must need live-queue, live-journeys AND live-gates (it runs after both parallel jobs)');
+  // CI-LEAN-2: + live-gates-tail (the db object group's second shard)
+  if (!/\n {4}needs: \[live-queue, live-journeys, live-gates, live-gates-tail\]\n/.test(s)) p.push('live-serial must need live-queue, live-journeys, live-gates AND live-gates-tail (it runs after every live job)');
   if (!/if: \$\{\{ !cancelled\(\) && needs\.live-queue\.result == 'success' && needs\.live-queue\.outputs\.skip != 'true' && \(github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.live\)\) \}\}\n/.test(s)) p.push('live-serial trigger changed');
   if (/with-server|npm run build|opennext|QA_[A-Z]+_PASSWORD|SUPABASE_SERVICE_ROLE_KEY/.test(s)) p.push('live-serial must be DB-only: no server, no build, no QA passwords / service key');
   if (!/DB-SESSIONS-PRE/.test(s) || !/DB-SESSIONS-POST/.test(s) || !/log-scan\.cjs/.test(s) || !/environment: ci-live/.test(s)) p.push('live-serial: orphan-session checks + log scan + ci-live environment');
@@ -121,13 +122,14 @@ check('L-2', 'FEEDBACK-1-LIVE runs ALONE in live-serial after live-gates + live-
   const SEC = '            "$Q PAY1-REVOKE-LIVE -- node scripts/live/test_pay1_revoke.cjs --quiet"\n';
   control('back in the security shard', serialProblems(mut(W, SEC, '            "$Q PAY1-REVOKE-LIVE -- node scripts/live/test_pay1_revoke.cjs --quiet" \\\n            "$Q FEEDBACK-1-LIVE -- node scripts/live/test_feedback1.cjs"\n'), safety, fb));
   control('in live-journeys', serialProblems(mut(W, '            "$Q VAULT-HEALTH -- node scripts/live/test_vault_health.cjs" \\\n', '            "$Q VAULT-HEALTH -- node scripts/live/test_vault_health.cjs" \\\n            "$Q FEEDBACK-1-LIVE -- node scripts/live/test_feedback1.cjs" \\\n'), safety, fb));
-  control('live-serial no longer waits for live-gates', serialProblems(mut(W, 'needs: [live-queue, live-journeys, live-gates]', 'needs: [live-queue, live-journeys]'), safety, fb));
+  control('live-serial no longer waits for live-gates', serialProblems(mut(W, 'needs: [live-queue, live-journeys, live-gates, live-gates-tail]', 'needs: [live-queue, live-journeys, live-gates-tail]'), safety, fb));
+  control('live-serial no longer waits for live-gates-tail', serialProblems(mut(W, 'needs: [live-queue, live-journeys, live-gates, live-gates-tail]', 'needs: [live-queue, live-journeys, live-gates]'), safety, fb));
   control('live-serial with a server', serialProblems(mut(W, "          $Q FEEDBACK-1-LIVE -- node scripts/live/test_feedback1.cjs\n", "          node scripts/live/with-server.cjs --port=3100 -- \"$Q FEEDBACK-1-LIVE -- node scripts/live/test_feedback1.cjs\"\n"), safety, fb));
   control('lock_timeout raised', serialProblems(W, mut(safety, "const LOCK_TIMEOUT = '3s';", "const LOCK_TIMEOUT = '10s';"), fb));
   control('a FEEDBACK assertion changed', serialProblems(W, safety, Buffer.from(fb.toString('utf8').replace("refused === 'P0001'", "refused !== null"))));
-  control('nightly alert blind to live-serial', serialProblems(mut(W, ', live-gates, live-serial]', ', live-gates]'), safety, fb));
+  control('nightly alert blind to live-serial', serialProblems(mut(W, ', live-gates-tail, live-serial]', ', live-gates-tail]'), safety, fb));
   control('live-serial runs after a cancel', serialProblems(mut(W, '!cancelled() && needs.live-queue', 'always() && needs.live-queue'), safety, fb));
-  return '8 negative controls caught';
+  return '9 negative controls caught';
 });
 
 // ---------------------------------------------------------------- L-3
@@ -139,7 +141,7 @@ const jobs = (over = {}) => [
   { name: 'live-queue', conclusion: 'success' },
   { name: 'live-journeys', conclusion: over.journeys || 'success' },
   ...(over.noSerial ? [] : [{ name: 'live-serial', conclusion: over.serial || 'success' }]),
-  ...['db, 52', 'dbfree, 10', 'security, 27', 'pages, 20'].slice(0, over.shards || 4).map((x) => ({ name: `live-gates (${x})`, conclusion: over.shard || 'success' })),
+  ...['db, 45', 'dbfree, 10', 'security, 27', 'pages, 20', 'dbtail, 45'].slice(0, over.shards || 5).map((x) => ({ name: `live-gates (${x})`, conclusion: over.shard || 'success' })),
 ];
 const SKIPPED = [{ name: 'live-queue', conclusion: 'success' }, { name: 'live-journeys', conclusion: 'skipped' }, { name: 'live-serial', conclusion: 'skipped' }, { name: 'live-gates', conclusion: 'skipped' }];
 const SKIP_CASES = [
@@ -151,6 +153,8 @@ const SKIP_CASES = [
   ['skipped nightlies are passed over to the last green run on this SHA', { event: 'schedule', sha: SHA, nightlies: [{ id: 3, head_sha: SHA, jobs: SKIPPED }, { id: 2, head_sha: SHA, jobs: jobs() }] }, true],
   ['a run without live-serial (before OPS-LEAN-1) is not green', { event: 'schedule', sha: SHA, nightlies: [{ id: 1, head_sha: SHA, jobs: jobs({ noSerial: true }) }] }, false],
   ['only 3 shards is not green', { event: 'schedule', sha: SHA, nightlies: [{ id: 1, head_sha: SHA, jobs: jobs({ shards: 3 }) }] }, false],
+  // CI-LEAN-2: the db object group's second shard (job live-gates-tail, shown as "live-gates (dbtail, 45)") must be green too
+  ['4 shards (no dbtail) is not green', { event: 'schedule', sha: SHA, nightlies: [{ id: 1, head_sha: SHA, jobs: jobs({ shards: 4 }) }] }, false],
   ['a cancelled journey job is not green', { event: 'schedule', sha: SHA, nightlies: [{ id: 1, head_sha: SHA, jobs: jobs({ journeys: 'cancelled' }) }] }, false],
   ['no reference at all', { event: 'schedule', sha: SHA, nightlies: [] }, false],
   ['an invalid SHA', { event: 'schedule', sha: 'main', nightlies: [{ id: 1, head_sha: 'main', jobs: jobs() }] }, false],
@@ -182,7 +186,7 @@ async function asyncChecks() {
   if (!/^NIGHTLY-RUN /.test(logs[0] || '')) p.push('the API error was not logged as a run');
   const q = job(W, 'live-queue') || '';
   if (!/outputs:\n {6}skip: \$\{\{ steps\.nightly-skip\.outputs\.skip \}\}\n/.test(q) || !/id: nightly-skip\n[\s\S]*?run: node scripts\/ci\/nightly-skip\.cjs\n/.test(q)) p.push('live-queue does not run nightly-skip / expose its output');
-  for (const j of ['live-journeys', 'live-gates', 'live-serial']) if (!/needs\.live-queue\.outputs\.skip != 'true'/.test(job(W, j) || '')) p.push(`${j} ignores the skip`);
+  for (const j of ['live-journeys', 'live-gates', 'live-gates-tail', 'live-serial']) if (!/needs\.live-queue\.outputs\.skip != 'true'/.test(job(W, j) || '')) p.push(`${j} ignores the skip`);
   const { verdict } = require(path.join(ROOT, 'scripts/ci/nightly-alert.cjs'));
   const skippedNeeds = { scope: { result: 'success' }, offline: { result: 'success' }, 'server-checks': { result: 'success' }, 'live-queue': { result: 'success' }, 'live-journeys': { result: 'skipped' }, 'live-gates': { result: 'skipped' }, 'live-serial': { result: 'skipped' } };
   if (verdict(skippedNeeds) === 'green') p.push('the nightly alert calls a skipped nightly green');

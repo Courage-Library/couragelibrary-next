@@ -378,7 +378,9 @@ try {
   }
   const g1 = (ci = SRC.ci) => {
     const caps = JSON.parse(SRC.caps);
-    const db = ci.slice(ci.indexOf("if: matrix.shard == 'db'"), ci.indexOf("if: matrix.shard == 'dbfree'"));
+    const db = ci.slice(ci.indexOf("if: matrix.shard == 'db'"), ci.indexOf("if: matrix.shard == 'dbfree'"))
+      // CI-LEAN-2: the db object group runs as two sequential shards — db (live-gates) then dbtail (live-gates-tail)
+      + ci.slice(ci.indexOf("if: matrix.shard == 'dbtail'"), ci.indexOf('\n      - name: Orphan-session check', ci.indexOf("if: matrix.shard == 'dbtail'")));
     const L = SRC.live;
     const live = L.indexOf("require('../db/safe-net.cjs')") >= 0 && L.indexOf("require('../db/safe-net.cjs')") < L.indexOf("require('pg')") && /withLiveTransaction\(c, async/.test(L) && /process\.argv\.includes\('--pre'\)/.test(L)
       && ['QSM-0 ', 'QSM-0b ', 'QSM-1 ', 'QSM-2 ', 'QSM-3 ', 'QSM-4 ', 'QSM-5 ', 'QSM-6 ', 'QSM-7 ', 'NC-1 ', 'NC-2 ', 'NC-3 ', 'NC-4 ', 'NC-5 ', 'NC-7 '].every((id) => L.includes(`'${id}`))

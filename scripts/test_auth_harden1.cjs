@@ -412,8 +412,9 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
   await test('H-12 TOTP secrets: only from GitHub secrets in the two live jobs; in log-scan; never logged', () => {
     const wf = read('.github/workflows/ci-gates.yml');
     for (const k of ['QA_ADMIN_TOTP_SECRET', 'QA_STAFF_TOTP_SECRET']) {
+    // CI-LEAN-2: three live jobs now carry it — live-journeys, live-gates and live-gates-tail (the db group's second shard)
       const lines = wf.split('\n').filter((l) => l.includes(k));
-      assert(lines.length === 2 && lines.every((l) => l.trim() === `${k}: \${{ secrets.${k} }}`), `${k}: ${lines.length} line(s), each must be "${k}: \${{ secrets.${k} }}"`);
+      assert(lines.length === 3 && lines.every((l) => l.trim() === `${k}: \${{ secrets.${k} }}`), `${k}: ${lines.length} line(s), each must be "${k}: \${{ secrets.${k} }}"`);
       assert(new RegExp(`'${k}'`).test(read('scripts/ci/log-scan.cjs')), `${k} not in log-scan SECRET_ENV`);
     }
     const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
@@ -433,7 +434,7 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
     const wf = read('.github/workflows/ci-gates.yml');
     assert(/\n {6}admin_mfa:\n {8}description: [^\n]+\n {8}type: boolean\n {8}default: false/.test(wf), 'input admin_mfa (boolean, default false)');
     const lines = wf.split('\n').filter((l) => /^\s+ADMIN_MFA_REQUIRED: /.test(l));
-    assert(lines.length === 2 && lines.every((l) => l.trim() === "ADMIN_MFA_REQUIRED: ${{ github.event_name == 'workflow_dispatch' && inputs.admin_mfa && 'true' || 'false' }}"), `${lines.length} line(s)`);
+    assert(lines.length === 3 && lines.every((l) => l.trim() === "ADMIN_MFA_REQUIRED: ${{ github.event_name == 'workflow_dispatch' && inputs.admin_mfa && 'true' || 'false' }}"), `${lines.length} line(s)`);
     return 'dispatch-only, default off';
   });
 

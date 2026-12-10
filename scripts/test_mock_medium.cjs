@@ -537,7 +537,9 @@ try {
   r = a7(SRC.topicMap, SRC.importer); check('A-7 Hindi.csv: the owner mapping pinned in full (9 labels → topic › subtopic; Classification / History skipped); subtopic sent + resolved under the topic only (SUBTOPIC_NOT_IN_TOPIC / UNMAPPED_SUBTOPIC); unmapped rows by row number only; --draft-only keeps DRAFT', r.ok, r.detail);
   {
     const caps = JSON.parse(SRC.caps);
-    const db = SRC.ci.slice(SRC.ci.indexOf("if: matrix.shard == 'db'"), SRC.ci.indexOf("if: matrix.shard == 'dbfree'"));
+    const db = SRC.ci.slice(SRC.ci.indexOf("if: matrix.shard == 'db'"), SRC.ci.indexOf("if: matrix.shard == 'dbfree'"))
+      // CI-LEAN-2: the db object group runs as two sequential shards — db (live-gates) then dbtail (live-gates-tail)
+      + SRC.ci.slice(SRC.ci.indexOf("if: matrix.shard == 'dbtail'"), SRC.ci.indexOf('\n      - name: Orphan-session check', SRC.ci.indexOf("if: matrix.shard == 'dbtail'")));
     const L = SRC.live;
     const live = L.indexOf("require('../db/safe-net.cjs')") > 0 && L.indexOf("require('../db/safe-net.cjs')") < L.indexOf("require('pg')") && /withLiveTransaction\(c, async/.test(L) && /process\.argv\.includes\('--pre'\)/.test(L)
       && ['MM-0 ', 'MM-0b ', 'MM-1 ', 'MM-2 ', 'MM-3 ', 'MM-4 ', 'MM-4b ', 'MM-5 ', 'MM-6 ', 'MM-7 ', 'MM-8 ', 'MM-9 ', 'MM-10 ', 'NC-1 ', 'NC-2 ', 'NC-3 ', 'NC-4 ', 'NC-5 ', 'NC-6 ', 'NC-7 '].every((id) => L.includes(`'${id}`) || L.includes(`\`${id}`))

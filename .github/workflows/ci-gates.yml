@@ -274,6 +274,7 @@ jobs:
           q MIGRATION-RUNNER-SELFTEST node scripts/db/apply-migration.cjs --self-test || fail=1
           q ROLLBACK-CHAIN node scripts/db/rollback-chain.cjs --check || fail=1
           q KILL-LEFTOVER-SELFTEST node scripts/ci/kill-leftover-server.cjs --self-test || fail=1
+          q CI-LEAN-2-DB-SHARDS node scripts/ci/test_ci_lean2_db_shards.cjs || fail=1
           exit $fail
       - name: Log scan of the captured outputs
         if: always() && needs.scope.outputs.code == 'true'
@@ -519,6 +520,15 @@ jobs:
     #   dbfree   — CI-DB-SHARD-BUDGET (owner 2026-11-15): DB gates that write NONE of the db shard's object group and never
     #              touch the shared QA exam row (qa-syllabus-test), moved out of the db shard so it stays <= 70% of its cap
     #              (C-19 proves both); measured run 43703568734: db ~35.4 min of 52, dbfree ~6.5 min of 10
+    # CI-LEAN-2 (owner 2026-12-10, DB-SHARD-TIME-CAP): the db shard's 36 gates had grown to ~57 min (dispatches 48254829448
+    #   and 48337563627 hit the 52-min cap). Its gates share ONE object group (the QA exam's syllabus lock + publish index,
+    #   taxonomy-scope:root / :<subject> advisory locks, SYLIMPORT1's DDL on exam_syllabus_nodes, the QA lesson / LESSON
+    #   prompt / QA launch / QA pattern + mock rows / QA student progress / QA exam row): the conflict-connected part (32
+    #   gates) alone is ~53.6 min, so NO split into two PARALLEL shards of <= 35 min exists without running conflicting gates side by
+    #   side (docs/ops/CI_SPEED_1.md "CI-LEAN-2"). The list is therefore cut in TWO SEQUENTIAL shards, order unchanged:
+    #   db (first 18 gates, ~28.4 min pinned) here, then dbtail (the other 17, ~29.0 min) in the job live-gates-tail,
+    #   which starts only after this job has finished. Gate CI-LEAN-2-DB-SHARDS pins the layout, measured times, the
+    #   conflict map and the order (scripts/ci/test_ci_lean2_db_shards.cjs).
     # Timeouts: measured job time (dispatch 40919071379) × ~1.5; no check removed or relaxed.
     needs: [offline, live-queue]
     # CI-LEAN-1 (decision #73): nightly schedule or a manual dispatch with live=true — never on push
@@ -529,7 +539,7 @@ jobs:
       matrix:
         include:
           - shard: db
-            timeout: 52
+            timeout: 45
           - shard: dbfree
             timeout: 10
           - shard: security
@@ -596,6 +606,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/server" "$RUNNER_TEMP/ci-quiet"
           node scripts/ci/run-quiet.cjs --id NET-PROBE -- node scripts/diag/net-probe.cjs --n=3
           node scripts/ci/run-quiet.cjs --id DB-SESSIONS-PRE -- node scripts/ci/db-sessions.cjs --fail-on-own-open
+      # CI-LEAN-2: the FIRST half of the db object group's list (the second half runs in live-gates-tail, after this job)
       - name: Live gates — shard db (syllabus / taxonomy / lesson / course writers, serialized; summary lines only)
         if: matrix.shard == 'db'
         env:
@@ -624,24 +635,7 @@ jobs:
             "$Q PUBLISH-IMPACT-LIVE -- node scripts/live/test_publish_impact.cjs" \
             "$Q PUBLISH-CONFIRM-LIVE -- node scripts/live/test_publish_confirm.cjs" \
             "$Q EXAM-LOGO-1-LIVE -- node scripts/live/test_exam_logo1.cjs" \
-            "$Q EXAM-CATEGORIES-LIVE -- node scripts/live/test_exam_categories.cjs" \
-            "$Q COURSE-UX-1-LIVE -- node scripts/live/test_course_ux1.cjs" \
-            "$Q SYLLABUS-MAP-B1-LIVE -- node scripts/live/test_syllabus_map_b1.cjs" \
-            "$Q SYLLABUS-MAP-B2-LIVE -- node scripts/live/test_syllabus_map_b2.cjs" \
-            "$Q SYLLABUS-MAP-B3-READER-LIVE -- node scripts/live/test_syllabus_map_b3_reader.cjs" \
-            "$Q SINGLE-SOURCE-LIVE -- node scripts/live/test_single_source.cjs" \
-            "$Q EXAM-INTAKE-E1-LIVE -- node scripts/live/test_exam_intake_e1.cjs" \
-            "$Q EXAM-INTAKE-E2-LIVE -- node scripts/live/test_exam_intake_e2.cjs" \
-            "$Q TEST-CONTENT-155-LIVE -- node scripts/live/test_test_content_155.cjs" \
-            "$Q ADMIN-QA-EXCLUDE-LIVE -- node scripts/live/test_admin_qa_exclude.cjs" \
-            "$Q PATTERN-INTAKE-P1-LIVE -- node scripts/live/test_pattern_intake_p1.cjs" \
-            "$Q MOCK-SAFETY-LIVE -- node scripts/live/test_mock_safety_live.cjs" \
-            "$Q SECTION-CHOICE-GROUP-LIVE -- node scripts/live/test_section_choice_group_live.cjs" \
-            "$Q SYLLABUS-ALIAS-GUARD-LIVE -- node scripts/live/test_syllabus_alias_guard_live.cjs" \
-            "$Q MOCK-MEDIUM-LIVE -- node scripts/live/test_mock_medium_live.cjs" \
-            "$Q QUESTION-SUBTOPIC-MAP-LIVE -- node scripts/live/test_question_subtopic_map_live.cjs" \
-            "$Q TAXONOMY-MERGE-FK-CLASSIFIED-LIVE -- node scripts/live/test_taxonomy_merge_fk_live.cjs" \
-            "$Q LOGO-UX1-E2E -- node scripts/e2e/logo-ux1.cjs"
+            "$Q EXAM-CATEGORIES-LIVE -- node scripts/live/test_exam_categories.cjs"
       - name: Live gates — shard dbfree (DB gates outside the db shard's object group, row-disjoint; summary lines only)
         if: matrix.shard == 'dbfree'
         env:
@@ -728,15 +722,128 @@ jobs:
         if: always()
         run: node scripts/ci/log-scan.cjs "$RUNNER_TEMP/ci-quiet"
 
+  # ------------------------------------------------------------------ CI-LEAN-2: the db shard's second half (sequential)
+  # The db object group (see live-gates) is cut in two SEQUENTIAL shards: db (live-gates matrix) and dbtail (here). This job
+  # waits for the whole live-gates job, so dbtail NEVER overlaps db — the two halves share the QA exam's syllabus lock,
+  # the taxonomy-scope locks, the QA lesson / prompt / launch / pattern / progress rows (conflict map:
+  # scripts/ci/test_ci_lean2_db_shards.cjs, docs/ops/CI_SPEED_1.md "CI-LEAN-2"). Same runner set-up, pre-flight,
+  # QA-session probe, orphan-session check and log scan as every live-gates shard; it runs even when a parallel shard
+  # failed (its own gates still report), never after a cancel or when the live queue / nightly skip stopped the run.
+  # The display name keeps the "live-gates (<shard>, <timeout>)" form so the nightly skip counts it as a shard.
+  live-gates-tail:
+    name: live-gates (${{ matrix.shard }}, ${{ matrix.timeout }})
+    needs: [offline, live-queue, live-gates]
+    if: ${{ !cancelled() && needs.offline.result == 'success' && needs.live-queue.result == 'success' && needs.live-queue.outputs.skip != 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)) }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: dbtail
+            timeout: 45
+    timeout-minutes: ${{ matrix.timeout }}
+    environment: ci-live
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      POSTGRES_URL_NON_POOLING: ${{ secrets.POSTGRES_URL_NON_POOLING }}
+      QA_STUDENT_PASSWORD: ${{ secrets.QA_STUDENT_PASSWORD }}
+      QA_FLAGS_PASSWORD: ${{ secrets.QA_FLAGS_PASSWORD }}
+      QA_STAFF_PASSWORD: ${{ secrets.QA_STAFF_PASSWORD }}
+      QA_ADMIN_PASSWORD: ${{ secrets.QA_ADMIN_PASSWORD }}
+      # AUTH-HARDEN-1: the QA admin / staff TOTP secrets (GitHub secrets only; scripts/live/qa-session.cjs mints AAL2)
+      QA_ADMIN_TOTP_SECRET: ${{ secrets.QA_ADMIN_TOTP_SECRET }}
+      QA_STAFF_TOTP_SECRET: ${{ secrets.QA_STAFF_TOTP_SECRET }}
+      ADMIN_MFA_REQUIRED: ${{ github.event_name == 'workflow_dispatch' && inputs.admin_mfa && 'true' || 'false' }}
+      E2E_STUDENT_EMAIL: qa-student@courage-library.test
+      E2E_STUDENT_PASSWORD_KEY: QA_STUDENT_PASSWORD
+      E2E_KEEP_USER: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (node24)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 (node24)
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Install (lockfile only)
+        run: npm ci --no-audit --no-fund --loglevel=error
+      - name: Mask values derived from secrets
+        run: node scripts/ci/mask-derived.cjs
+      - name: CA certificate for verified TLS (from secret, mode 0600, runner temp)
+        env:
+          PROD_CA_PEM: ${{ secrets.PROD_CA_PEM }}
+        run: |
+          umask 077
+          printf '%s\n' "$PROD_CA_PEM" > "$RUNNER_TEMP/prod-ca.pem"
+          echo "PROD_CA_PATH=$RUNNER_TEMP/prod-ca.pem" >> "$GITHUB_ENV"
+      - name: Guard — TLS verification is never disabled
+        run: test -z "${NODE_TLS_REJECT_UNAUTHORIZED:-}"
+      - name: Production build (summary only)
+        # CI-FLAKE-1: full stacks; on a failure the crashed route, node / next / cpus / memory (min free while building)
+        # and a sanitized copy of the log for the failure-only artifact below
+        env:
+          NODE_OPTIONS: --stack-trace-limit=100
+        run: node scripts/ci/run-quiet.cjs --id BUILD --timeout 1200 --crash-message --build-diag --keep-log "$RUNNER_TEMP/build-diag" -- npm run build
+      - name: CI-FLAKE-1 — sanitized build log (failure only; scanned lines redacted, no env)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (node24)
+        with:
+          name: build-log-${{ github.job }}-${{ matrix.shard }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/build-diag/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Pre-flight — network probe + no open own DB sessions
+        run: |
+          mkdir -p "$RUNNER_TEMP/server" "$RUNNER_TEMP/ci-quiet"
+          node scripts/ci/run-quiet.cjs --id NET-PROBE -- node scripts/diag/net-probe.cjs --n=3
+          node scripts/ci/run-quiet.cjs --id DB-SESSIONS-PRE -- node scripts/ci/db-sessions.cjs --fail-on-own-open
+      # CI-LEAN-2: the SECOND half of the db object group's list, in the same order as before the cut
+      - name: Live gates — shard dbtail (db object group, second half, after shard db; serialized; summary lines only)
+        if: matrix.shard == 'dbtail'
+        env:
+          # CI-LEAN-1: one QA session per identity per job (0600 files, runner temp, never printed) + safe failure IDs
+          QA_SESSION_CACHE_DIR: ${{ runner.temp }}/qa-session
+          QA_SESSION_DIAG: '1'
+        run: |
+          Q='node scripts/ci/run-quiet.cjs --caps scripts/ci/live-gate-caps.json --id'
+          node scripts/live/with-server.cjs --port=3100 --log="$RUNNER_TEMP/server/server.log" -- \
+            "$Q QA-SESSION-PROBE -- node scripts/live/qa-session.cjs --probe" \
+            "$Q COURSE-UX-1-LIVE -- node scripts/live/test_course_ux1.cjs" \
+            "$Q SYLLABUS-MAP-B1-LIVE -- node scripts/live/test_syllabus_map_b1.cjs" \
+            "$Q SYLLABUS-MAP-B2-LIVE -- node scripts/live/test_syllabus_map_b2.cjs" \
+            "$Q SYLLABUS-MAP-B3-READER-LIVE -- node scripts/live/test_syllabus_map_b3_reader.cjs" \
+            "$Q SINGLE-SOURCE-LIVE -- node scripts/live/test_single_source.cjs" \
+            "$Q EXAM-INTAKE-E1-LIVE -- node scripts/live/test_exam_intake_e1.cjs" \
+            "$Q EXAM-INTAKE-E2-LIVE -- node scripts/live/test_exam_intake_e2.cjs" \
+            "$Q TEST-CONTENT-155-LIVE -- node scripts/live/test_test_content_155.cjs" \
+            "$Q ADMIN-QA-EXCLUDE-LIVE -- node scripts/live/test_admin_qa_exclude.cjs" \
+            "$Q PATTERN-INTAKE-P1-LIVE -- node scripts/live/test_pattern_intake_p1.cjs" \
+            "$Q MOCK-SAFETY-LIVE -- node scripts/live/test_mock_safety_live.cjs" \
+            "$Q SECTION-CHOICE-GROUP-LIVE -- node scripts/live/test_section_choice_group_live.cjs" \
+            "$Q SYLLABUS-ALIAS-GUARD-LIVE -- node scripts/live/test_syllabus_alias_guard_live.cjs" \
+            "$Q MOCK-MEDIUM-LIVE -- node scripts/live/test_mock_medium_live.cjs" \
+            "$Q QUESTION-SUBTOPIC-MAP-LIVE -- node scripts/live/test_question_subtopic_map_live.cjs" \
+            "$Q TAXONOMY-MERGE-FK-CLASSIFIED-LIVE -- node scripts/live/test_taxonomy_merge_fk_live.cjs" \
+            "$Q LOGO-UX1-E2E -- node scripts/e2e/logo-ux1.cjs"
+      - name: Orphan-session check (always; never terminates)
+        if: always()
+        run: node scripts/ci/run-quiet.cjs --id DB-SESSIONS-POST -- node scripts/ci/db-sessions.cjs --fail-on-own-open
+      - name: Log scan of the captured outputs (always)
+        if: always()
+        run: node scripts/ci/log-scan.cjs "$RUNNER_TEMP/ci-quiet"
+
   # ------------------------------------------------------------------ OPS-LEAN-1: serial DB-only gates (after every parallel live job)
   # FEEDBACK-1-LIVE (owner, 2026-12-08): its FB-7 drops visitor_feedback, whose foreign key points at auth.users — that DROP
   # needs an ACCESS EXCLUSIVE lock on auth.users, which the parallel shards' QA-user writers hold inside their transactions
-  # (lock_timeout 3 s → 55P03; dispatches 47630500382, 48016457934). So it runs ALONE here, after live-gates and
+  # (lock_timeout 3 s → 55P03; dispatches 47630500382, 48016457934). So it runs ALONE here, after live-gates (+ CI-LEAN-2: live-gates-tail) and
   # live-journeys have finished: no build, no server, same assertions, same lock_timeout. Runs even when a parallel job
   # failed (its own result is still needed), never when the run was cancelled or the live queue did not let it start.
   # Gate pin: OPS-LEAN-1-CI (never in a parallel shard; negative controls).
   live-serial:
-    needs: [live-queue, live-journeys, live-gates]
+    needs: [live-queue, live-journeys, live-gates, live-gates-tail]
     if: ${{ !cancelled() && needs.live-queue.result == 'success' && needs.live-queue.outputs.skip != 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -786,7 +893,7 @@ jobs:
   # green → close it. PUBLIC repo: the text is the run link, the commit and the filtered gate summary lines only
   # (scripts/ci/nightly-alert.cjs; offline gate NIGHTLY-ALERT). GITHUB_TOKEN only; no secret.
   nightly-alert:
-    needs: [scope, offline, server-checks, live-queue, live-journeys, live-gates, live-serial]
+    needs: [scope, offline, server-checks, live-queue, live-journeys, live-gates, live-gates-tail, live-serial]
     if: always() && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 5

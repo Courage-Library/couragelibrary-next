@@ -4,7 +4,7 @@
  * the last nightly that really ran AND was green. Strict rules:
  *   - only the nightly schedule can skip; a manual dispatch (a release's live run) always runs
  *   - the reference is the most recent nightly that RAN its live jobs (an earlier skipped nightly is passed over, never
- *     used as the reference); it must be fully green: live-journeys, live-serial and every live-gates shard (≥ 4) =
+ *     used as the reference); it must be fully green: live-journeys, live-serial and every live-gates shard (≥ 5; CI-LEAN-2: + dbtail) =
  *     success, none skipped. A red / cancelled / partial last nightly → run
  *   - skip only when that nightly's head SHA equals this run's SHA (a skipped nightly never stands for another SHA)
  *   - any doubt (API error, no reference within the last 30 nightlies, missing data) → RUN (fail safe: never skip blind)
@@ -22,7 +22,7 @@ function classify(jobs) {
   const shards = live.filter((j) => /^live-gates /.test(j.name));
   const need = ['live-journeys', 'live-serial'];
   const green = need.every((n) => live.some((j) => j.name === n && j.conclusion === 'success'))
-    && shards.length >= 4 && shards.every((j) => j.conclusion === 'success')
+    && shards.length >= 5 && shards.every((j) => j.conclusion === 'success')
     && live.every((j) => j.conclusion === 'success');
   return green ? 'green' : 'red';
 }

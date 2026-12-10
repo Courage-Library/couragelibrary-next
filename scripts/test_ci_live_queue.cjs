@@ -86,7 +86,10 @@ function checkWiring(wf = WF) {
   }
   // OPS-LEAN-1 A2: live-serial (FEEDBACK-1-LIVE alone) waits for the queue and both parallel live jobs
   const s = stripComments(jobBlock(wf, 'live-serial') || '');
-  assert(/\n {4}needs: \[live-queue, live-journeys, live-gates\]\n/.test(s) && /needs\.live-queue\.result == 'success'/.test(s), 'live-serial: must wait for live-queue (success) and both parallel live jobs');
+  assert(/\n {4}needs: \[live-queue, live-journeys, live-gates, live-gates-tail\]\n/.test(s) && /needs\.live-queue\.result == 'success'/.test(s), 'live-serial: must wait for live-queue (success) and every live job');
+  // CI-LEAN-2: live-gates-tail (the db object group's second shard) also waits for the queue (success) + the nightly skip
+  const t = stripComments(jobBlock(wf, 'live-gates-tail') || '');
+  assert(/\n {4}needs: \[offline, live-queue, live-gates\]\n/.test(t) && /needs\.live-queue\.result == 'success' && needs\.live-queue\.outputs\.skip != 'true'/.test(t), 'live-gates-tail: must need [offline, live-queue, live-gates], queue success + nightly skip');
   const a = stripComments(jobBlock(wf, 'nightly-alert') || '');
   assert(/\n {4}needs: \[[^\]]*\blive-queue\b[^\]]*\]\n/.test(a), 'nightly-alert must wait for live-queue (a queue timeout is a red nightly)');
   return 'live jobs behind the queue · nightly alert waits for it';
@@ -161,7 +164,7 @@ async function checkLoop(src = QSRC) {
       ['the queue job on every push', () => checkQueueJob(mw("  live-queue:\n    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)", '  live-queue:\n    if: always()'))],
       ['a queue timeout below the cap', () => checkQueueJob(mw('    timeout-minutes: 180\n', '    timeout-minutes: 60\n'))], // OPS-LEAN-1: outputs now sit between the timeout and permissions
       ['live-gates not behind the queue', () => checkWiring(mw("    needs: [offline, live-queue]\n    # CI-LEAN-1 (decision #73): nightly schedule or a manual dispatch with live=true — never on push\n    if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)) && needs.live-queue.outputs.skip != 'true'\n    runs-on: ubuntu-24.04\n    strategy:", "    needs: offline\n    # CI-LEAN-1 (decision #73): nightly schedule or a manual dispatch with live=true — never on push\n    if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)) && needs.live-queue.outputs.skip != 'true'\n    runs-on: ubuntu-24.04\n    strategy:"))],
-      ['the nightly alert not waiting for the queue', () => checkWiring(mw('needs: [scope, offline, server-checks, live-queue, live-journeys, live-gates, live-serial]', 'needs: [scope, offline, server-checks, live-journeys, live-gates, live-serial]'))],
+      ['the nightly alert not waiting for the queue', () => checkWiring(mw('needs: [scope, offline, server-checks, live-queue, live-journeys, live-gates, live-gates-tail, live-serial]', 'needs: [scope, offline, server-checks, live-journeys, live-gates, live-gates-tail, live-serial]'))],
       ['newer runs block too (no FIFO)', () => checkDecision(mq(' && Number(r.run_number) < Number(me.run_number)', ''))],
       ['pushes block too', () => checkDecision(mq('LIVE_EVENTS.has(r.event) && ', ''))],
       ['going blind after API errors', () => checkLoop(mq("        log('LIVE-QUEUE FAIL the Actions API keeps failing — not starting blind (no overlap)');\n        return 1;", "        log('LIVE-QUEUE GO anyway');\n        return 0;"))],

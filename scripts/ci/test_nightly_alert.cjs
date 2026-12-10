@@ -265,7 +265,8 @@ function checkWorkflow(wf) {
   const code = '\n' + j.replace(/ *#[^\n]*/g, '');
   // LIVE-QUEUE-1 (re-pointed, rule kept): every job, the live queue included (a queue timeout makes the nightly red)
   // OPS-LEAN-1 A2: + live-serial (FEEDBACK-1-LIVE alone, after the parallel live jobs)
-  assert(/\n {4}needs: \[scope, offline, server-checks, live-queue, live-journeys, live-gates, live-serial\]\n/.test(code), 'the job does not wait for every job');
+  // CI-LEAN-2: + live-gates-tail (the db object group's second shard, after live-gates)
+  assert(/\n {4}needs: \[scope, offline, server-checks, live-queue, live-journeys, live-gates, live-gates-tail, live-serial\]\n/.test(code), 'the job does not wait for every job');
   assert(/\n {4}if: always\(\) && github\.event_name == 'schedule'\n/.test(code), 'the job is not nightly-only (always() + schedule)');
   assert(/\n {4}permissions:\n {6}issues: write\n {6}actions: read\n {4}[a-z]/.test(code), 'job permissions are not exactly issues: write + actions: read');
   assert(!/secrets\./.test(code), 'the job reads a secret');

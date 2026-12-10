@@ -112,3 +112,76 @@ The db shard is the floor: about 25 min of serialized gate time. To reach ≤ 25
 3. Profile GAP2-4A (≈ 5 min) and RLS (≈ 3 min): many sequential round trips.
 
 With 1 and 2 done, the db shard can be split into syllabus / taxonomy and lesson / course shards of about 13 and 12 min.
+
+## CI-LEAN-2 — the db shard cut in two sequential shards (owner, 2026-12-10)
+
+**Problem (BACKLOG DB-SHARD-TIME-CAP).** The db shard had grown to 36 gates. On dispatches 48254829448 and 48337563627 it
+hit its 52-minute cap. Pinned gate time: about 57 min.
+
+**Measured per-gate seconds.** The larger of two jobs that hit the cap: 148163655989 (its `PASS  NN s` summary) and
+148469099987 (gate start times). Two gates have no complete CI measurement, so their caps are pinned:
+QUESTION-SUBTOPIC-MAP-LIVE (still running after 84 s when the job was cancelled) at 240 s, and
+TAXONOMY-MERGE-FK-CLASSIFIED-LIVE (added 2026-12-09) at 180 s. The numbers live in
+`scripts/ci/test_ci_lean2_db_shards.cjs` (`MEASURED`). `live-gate-caps.json` is unchanged.
+
+**Why the two shards are not parallel.** Every live write runs in ONE rolled-back transaction per gate with
+`lock_timeout = 3 s`, so it holds its locks until the gate ends. Two gates that take the same lock, or write the same
+rows, must never run at the same time. The conflict map below links 32 of the 36 gates into one connected component of
+about 53.6 min. All of a component must run in shards that never overlap, so **no split into two parallel shards of
+≤ 35 min exists** without putting conflicting gates side by side. The only gates outside the component are the
+QA-session probe, EXAM-NOTE-PROMPT-1-LIVE, SYLLABUS-MAP-B3-READER-LIVE and EXAM-INTAKE-E2-LIVE (about 3.7 min together).
+Phase 2 above (own exam per gate, I-9 without DDL, fixture subjects under a per-gate parent instead of the root) is still
+what a parallel split needs.
+
+**The layout.** The old list is cut in two halves that run one after the other. The order is exactly the old one.
+
+| Shard | Job | Gates (in order) | Pinned gate time | Expected job | Timeout |
+|---|---|---|---|---|---|
+| db | live-gates (matrix, parallel with dbfree / security / pages) | QA-SESSION-PROBE, RLS, GAP2-4A, READERS, SYLIMPORT1, SYLIMPORT1-SCOPE-CONTROLS, CA1-TAXONOMY-LIVE, CA2-INTAKE-LIVE, CA4-LESSONS-LIVE, LESSON-PROMPT-2-LIVE, EXAM-NOTE-PROMPT-1-LIVE, CA5-COURSES-LIVE, CA7-LIVE, LAUNCH-MODE-1-LIVE, INTAKE-ASSIST-1-LIVE, PUBLISH-IMPACT-LIVE, PUBLISH-CONFIRM-LIVE, EXAM-LOGO-1-LIVE, EXAM-CATEGORIES-LIVE | 1703 s = 28.4 min | ≈ 30.9 min | 45 |
+| dbtail | live-gates-tail (needs live-gates: starts after db has finished) | QA-SESSION-PROBE, COURSE-UX-1-LIVE, SYLLABUS-MAP-B1-LIVE, SYLLABUS-MAP-B2-LIVE, SYLLABUS-MAP-B3-READER-LIVE, SINGLE-SOURCE-LIVE, EXAM-INTAKE-E1-LIVE, EXAM-INTAKE-E2-LIVE, TEST-CONTENT-155-LIVE, ADMIN-QA-EXCLUDE-LIVE, PATTERN-INTAKE-P1-LIVE, MOCK-SAFETY-LIVE, SECTION-CHOICE-GROUP-LIVE, SYLLABUS-ALIAS-GUARD-LIVE, MOCK-MEDIUM-LIVE, QUESTION-SUBTOPIC-MAP-LIVE, TAXONOMY-MERGE-FK-CLASSIFIED-LIVE, LOGO-UX1-E2E | 1741 s = 29.0 min | ≈ 31.5 min | 45 |
+
+"Expected job" adds 150 s of set-up and teardown (128 s measured before the first gate). That leaves at least 30 %
+headroom under 45 min. Each shard keeps its own build, NET-PROBE, DB-SESSIONS-PRE / POST, QA-session probe and log scan.
+live-serial (FEEDBACK-1-LIVE) and the nightly alert also wait for live-gates-tail. The tail job is named
+`live-gates (dbtail, 45)`, so the nightly skip counts it; it now needs ≥ 5 green shards.
+
+**Cost.** The live run's wall-clock is about db + dbtail ≈ 63 min (two sequential jobs of about 31 min). That is more
+than the single 52-min job, which no longer fit.
+
+**Order constraints kept.**
+- The old db list's relative order is unchanged (db, then dbtail, in exactly the old order).
+- Every shard starts with QA-SESSION-PROBE.
+- FEEDBACK-1-LIVE runs alone after every live job (live-serial needs live-journeys, live-gates and live-gates-tail).
+- Every live job stays behind the live queue and the nightly skip.
+- Group writers stay out of dbfree / security / pages (C-19, with db and dbtail both allowed).
+
+### Conflict map (object group → gates that write or lock it)
+
+| Group | Objects | Gates |
+|---|---|---|
+| SYL-QA-EXAM | advisory `exam_syllabus:<qa-syllabus-test>` (create_draft / publish / import_draft / intake_import / map_import / exam_intake_import), the one-PUBLISHED-per-exam index, the QA exam's `exam_syllabus_versions` / `exam_syllabus_canonical_mappings` | RLS, GAP2-4A, READERS, SYLIMPORT1, CA1, CA2, CA4, INTAKE-ASSIST-1, PUBLISH-CONFIRM, SYLLABUS-MAP-B1, SYLLABUS-MAP-B2, EXAM-INTAKE-E1, TEST-CONTENT-155 |
+| ESN-TABLE | `exam_syllabus_nodes` (any exam): SYLIMPORT1 I-9 `CREATE TRIGGER` (SHARE ROW EXCLUSIVE) blocks every insert | SYLIMPORT1 + RLS, GAP2-4A, READERS, CA1, CA2, CA4, INTAKE-ASSIST-1, PUBLISH-CONFIRM, SYLLABUS-MAP-B1, SYLLABUS-MAP-B2, SINGLE-SOURCE, EXAM-INTAKE-E1, TEST-CONTENT-155 |
+| TAX-ROOT | advisory `taxonomy-scope:root`: a root SUBJECT inserted (`trg_guard_master_tree`) | SYLIMPORT1-SCOPE-CONTROLS, CA1, CA2, INTAKE-ASSIST-1, SINGLE-SOURCE, EXAM-INTAKE-E1, TEST-CONTENT-155, SYLLABUS-ALIAS-GUARD, PATTERN-INTAKE-P1 |
+| TAX-SUBJECT | advisory `taxonomy-scope:<existing subject>`: TOPICs under a real / QA subject (`_qa-course` qaTopic, the run-fixture parent, the first subjects by name), `fn_taxonomy_merge_nodes` | GAP2-4A, READERS, SYLIMPORT1, CA4, CA7, QUESTION-SUBTOPIC-MAP, TAXONOMY-MERGE-FK-CLASSIFIED |
+| LESSON-QA | the QA lesson `qa-number-system-concept-lesson` and QA node lessons (`node_lesson:<node>`, `learning_documents` / `document_versions`), `prompt_templates` LESSON | GAP2-4A, READERS, CA4, LESSON-PROMPT-2, CA5, CA7, TEST-CONTENT-155 |
+| LAUNCH-QA | the QA exam's `exam_course_launches` (`exam_course_launch:<qa exam>`) | CA7, LAUNCH-MODE-1 |
+| PROGRESS-QA | the QA student's `user_lesson_progress` / `lesson_reading_sessions` / quick-check rows | CA5, PUBLISH-IMPACT, PUBLISH-CONFIRM, COURSE-UX-1 |
+| PATTERN-QA | the QA exam's `exam_cycles` / `exam_patterns` / `pattern_sections` / `exam_selection_stages` / `mock_templates` / `mock_tests` | PATTERN-INTAKE-P1, SYLLABUS-MAP-B1, MOCK-SAFETY, SECTION-CHOICE-GROUP, MOCK-MEDIUM |
+| EXAM-ROW | the `exams` row of qa-syllabus-test (logo override, slug rename, the e2e override COMMITTED by LOGO-UX1-E2E) + `conducting_orgs` fixture bodies | GAP2-4A, READERS, EXAM-CATEGORIES, EXAM-LOGO-1, LOGO-UX1-E2E |
+| QUESTIONS-QA | questions / question versions on the QA exam and QA topics | GAP2-4A, READERS, CA1, MOCK-SAFETY, MOCK-MEDIUM, QUESTION-SUBTOPIC-MAP |
+| QA-USERS | `user_profiles` / `auth.users` of the QA users | RLS, ADMIN-QA-EXCLUDE |
+| PROMPT-EXAM_NOTE | `prompt_templates` EXAM_NOTE | EXAM-NOTE-PROMPT-1 |
+| (read only) | no write | QA-SESSION-PROBE, SYLLABUS-MAP-B3-READER (master outlines), EXAM-INTAKE-E2 (catalog + the published CGL read model) |
+
+**Gate.** `CI-LEAN-2-DB-SHARDS` (`scripts/ci/test_ci_lean2_db_shards.cjs`, offline list) pins all of the above:
+- D-1 coverage: each gate once, none dropped or duplicated, the probe first;
+- D-2 order: db then dbtail replays the old list exactly; live-serial waits for every live job;
+- D-3 conflicts: no group in two shards that can run at the same time (same matrix job, or no `needs` path between the
+  jobs);
+- D-4 budget: ≤ 35 min of pinned gate time per shard, ≥ 15 % headroom, timeouts ≤ 52, caps unchanged;
+- D-5 sequential: one with-server list per shard, nothing in the background, dbtail after the db job;
+- D-6 set-up steps in each shard;
+- D-7: 11 negative controls;
+- D-8 reports the component size and fails if a parallel split ever becomes possible.
+
+**Open.** Two consecutive dispatches with both shards ≥ 15 % under their cap close DB-SHARD-TIME-CAP.

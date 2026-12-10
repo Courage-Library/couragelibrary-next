@@ -32,6 +32,11 @@
  *   G-15 RELEASE-1 per-request proof (owner, 2026-12-07): x-cl-version = the deploy sha on every response (worker.ts,
  *       static assets via _headers); STAGED-WAIT 4 consecutive matches; the staged smoke checks every request + sha at
  *       start and end
+ *   G-17 CI-LEAN-2 POST-PROMOTION-WAIT (owner, 2026-12-10; run 48332239020 failed DEPLOY-GATE-1 2 s after the promotion
+ *       on ONE matching answer → auto-rollback): after the promotion and directly BEFORE the post-promotion SHA check, a
+ *       wait equivalent to STAGED-WAIT — 4 consecutive /api/health answers (body version AND x-cl-version = the payload
+ *       sha), 15 s apart, a mismatch resets — with a BOUNDED deadline (60..900 s, run-quiet cap above it, never
+ *       conditional); a bad / unbounded timeout fails at once; never visible → the step fails → the rollback runs
  *   G-14 RELEASE-1 (owner, 2026-12-07): a failed upload prints the last ≤ 40 lines of wrangler output through
  *       scripts/ci/wrangler-tail.cjs (secrets + SAFE-NET mask() + Cloudflare masking), in the failure branch only
  *   G-12 CF-IMAGES-HEALTH (owner, 2026-12-07): /api/health/image is out of the promote-blocking smokes
@@ -378,8 +383,9 @@ function checkVersionOverride(smoke, wait) {
   try {
     const w = path.join(tmp, 'wait.cjs');
     fs.writeFileSync(w, wait);
-    const bad = spawnSync(process.execPath, [w, 'http://127.0.0.1:9', 'abcdef1', '1', '--version-override', 'not-a-uuid'], { encoding: 'utf8', timeout: 20000 });
-    assert(bad.status === 1 && /FAIL/.test(bad.stdout), `wait-for-deploy with a malformed version id: exit ${bad.status}`);
+    // CI-LEAN-2: a VALID timeout (60) so only the malformed id can make it fail (the timeout is checked on its own, G-17)
+    const bad = spawnSync(process.execPath, [w, 'http://127.0.0.1:9', 'abcdef1', '60', '--version-override', 'not-a-uuid'], { encoding: 'utf8', timeout: 8000 });
+    assert(bad.status === 1 && /FAIL {2}--version-override/.test(bad.stdout), `wait-for-deploy with a malformed version id: exit ${bad.status}`);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -492,8 +498,8 @@ function checkVersionProof(cf, x) {
   assert(/\n {8}run: node scripts\/ci\/asset-version-header\.cjs "\$PAYLOAD_SHA"$/m.test(cf), 'the static assets are not marked with the deploy sha');
   const A = loadTail.call(null, x.asset); // plain CJS loader (same as wrangler-tail)
   assert(A.selfTest() === true && A.rule(sha) === '# RELEASE-1 x-cl-version\n/*\n  x-cl-version: abcdef0\n', 'asset-version-header: wrong _headers rule / self-test fails');
-  // STAGED-WAIT: 4 consecutive matches, body + header, 15 s apart, a mismatch resets
-  assert(/\nconst REQUIRED = OVERRIDE \? 4 : 1;/.test(x.wait) && /const match = last === want && \(!OVERRIDE \|\| hv === want\);/.test(x.wait) && /streak = match \? streak \+ 1 : 0;/.test(x.wait) && /if \(streak >= REQUIRED\)/.test(x.wait) && /await sleep\(15000\);/.test(x.wait), 'STAGED-WAIT does not require 4 consecutive matching responses (body + x-cl-version), 15 s apart');
+  // STAGED-WAIT: 4 consecutive matches, body + header, 15 s apart, a mismatch resets (CI-LEAN-2: with or without the override)
+  assert(/\nconst REQUIRED = 4;/.test(x.wait) && /const match = last === want && hv === want;/.test(x.wait) && /streak = match \? streak \+ 1 : 0;/.test(x.wait) && /if \(streak >= REQUIRED\)/.test(x.wait) && /await sleep\(15000\);/.test(x.wait), 'STAGED-WAIT does not require 4 consecutive matching responses (body + x-cl-version), 15 s apart');
   // the staged smoke: header on EVERY request (get + legal pages), sha at start and end, ≥ 20 responses checked
   assert(/const get = async \(p\) => \{ for \(let i = 1; i <= 3; i\+\+\) \{ try \{ return assertVersion\(p, await fetch\(BASE \+ p, /.test(x.smoke), 'the smoke\'s get() does not check x-cl-version on every response');
   assert(/checkLegalPages\(BASE, \{ headers: BYPASS_HEADERS, onResponse: \(u, r\) => assertVersion\(new URL\(u\)\.pathname, r\) \}\)/.test(x.smoke) && /if \(onResponse\) onResponse\(url, r\);/.test(x.legal), 'the legal-page requests skip the x-cl-version check');
@@ -503,6 +509,45 @@ function checkVersionProof(cf, x) {
   assert(/check\('DEPLOY-GATE-1 the deployment serves exactly this commit \(\/api\/health version\)'/.test(x.smoke), 'no sha check at the START of the smoke');
   return 'worker.ts wraps every response (x-cl-version = deploy sha) · static assets via _headers · wait: 4 consecutive (body + header) · smoke: header on every request incl. legal pages, sha at start + end';
 }
+/**
+ * G-17 CI-LEAN-2 POST-PROMOTION-WAIT: a STAGED-WAIT-equivalent, bounded wait between the promotion and the post-promotion
+ * SHA check (see the header). `cf` = cloudflare-deploy.yml, `wait` = scripts/smoke/wait-for-deploy.cjs (both mutable).
+ */
+function checkPostPromotionWait(cf, wait) {
+  const jobsBlock = cf.slice(cf.indexOf('\njobs:\n'));
+  const steps = stepList(jobsBlock);
+  const promote = idx(steps, /id: promote\n/);
+  const waitAt = idx(steps, /--id POST-PROMOTION-WAIT /);
+  const post = idx(steps, /--id POST-PROMOTION-SMOKE -- node scripts\/smoke\/anonymous-smoke\.cjs "\$PROD_BASE_URL" --expect-sha "\$PAYLOAD_SHA"/);
+  assert(promote > 0 && post > promote, 'no promotion / post-promotion SHA check');
+  assert(waitAt > 0, 'no POST-PROMOTION-WAIT step');
+  assert(promote < waitAt && waitAt === post - 1, `the wait must sit between the promotion and the SHA check, directly before it (promote ${promote}, wait ${waitAt}, check ${post})`);
+  const w = steps[waitAt];
+  assert(!/\n {8}(if|continue-on-error|timeout-minutes):/.test(w), 'the wait is conditional / tolerated (continue-on-error)');
+  const m = w.match(/\n {8}run: node scripts\/ci\/run-quiet\.cjs --id POST-PROMOTION-WAIT --timeout (\d+) -- node scripts\/smoke\/wait-for-deploy\.cjs "\$PROD_BASE_URL" "\$\{PAYLOAD_SHA::7\}" (\d+)$/m);
+  assert(m, 'the wait is not run-quiet --timeout N -- wait-for-deploy.cjs "$PROD_BASE_URL" "${PAYLOAD_SHA::7}" T (the payload sha, a deadline)');
+  const [capS, waitS] = [Number(m[1]), Number(m[2])];
+  assert(waitS >= 60 && waitS <= 900 && capS > waitS && capS <= waitS + 120, `unbounded / unsound deadline: wait ${waitS} s, run-quiet cap ${capS} s (want 60..900 s, cap just above it)`);
+  // the script: the same stable rule as STAGED-WAIT, without the override too; a bounded loop
+  assert(/\nconst REQUIRED = 4;/.test(wait) && /const match = last === want && hv === want;/.test(wait) && /streak = match \? streak \+ 1 : 0;/.test(wait) && /if \(streak >= REQUIRED\)/.test(wait) && /await sleep\(15000\);/.test(wait),
+    'the wait is not STAGED-WAIT-equivalent (4 consecutive matches, body + x-cl-version, 15 s apart, a mismatch resets)');
+  assert(/\n {2}while \(Date\.now\(\) < deadline\) \{/.test(wait) && /\nconst deadline = Date\.now\(\) \+ TIMEOUT_S \* 1000;/.test(wait) && /console\.log\(`timeout: wanted \$\{want\}, last seen \$\{last\}`\);\n {2}process\.exit\(1\);/.test(wait),
+    'the wait loop is not bounded by its deadline (or a timeout does not fail)');
+  // run it offline: an unbounded / malformed timeout fails at once, before any request (port 9 = discard, never reached)
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dg-ppw-'));
+  try {
+    const f = path.join(tmp, 'wait.cjs');
+    fs.writeFileSync(f, wait);
+    for (const t of ['0', '59', '901', '100000', 'Infinity', 'abc', '1.5']) {
+      const r = spawnSync(process.execPath, [f, 'http://127.0.0.1:9', 'abcdef1', t], { encoding: 'utf8', timeout: 10000 });
+      assert(r.status === 1 && /FAIL {2}timeoutSeconds must be an integer 60\.\.900/.test(r.stdout), `timeout "${t}" accepted (exit ${r.status}) — the wait could be unbounded`);
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  return `promote → wait (4 stable matches, body + header, ≤ ${waitS} s, cap ${capS} s) → SHA check · 7 bad timeouts refused`;
+}
+
 /**
  * G-16 CF-STARTUP-CPU (owner, 2026-12-08): wrangler.jsonc minifies the worker; the deploy profiles startup on the runner
  * after the build and BEFORE the upload, warn-only (the script always exits 0, numbers only, never wrangler's output),
@@ -555,6 +600,8 @@ const IH = { smoke: read('scripts/smoke/anonymous-smoke.cjs'), script: read('scr
 const ih = (o = {}) => () => checkImageHealth(o.cf ?? SRC.cf, o.flows ?? allWorkflows(), o.smoke ?? IH.smoke, o.script ?? IH.script, o.route ?? IH.route);
 test('G-12 CF-IMAGES-HEALTH: image health non-blocking on every deploy; LOGO-P0 still blocking elsewhere; endpoint unchanged', ih());
 test('G-16 CF-STARTUP-CPU: minified worker; startup budget before the upload, warn-only, numbers only', () => checkStartupBudget(SRC.cf, SB.src, SRC.wr));
+const PPW = { wait: read('scripts/smoke/wait-for-deploy.cjs') };
+test('G-17 CI-LEAN-2: a STAGED-WAIT-equivalent, bounded POST-PROMOTION-WAIT right before the post-promotion SHA check', () => checkPostPromotionWait(SRC.cf, PPW.wait));
 
 test('G-8 negative controls: each broken variant is caught', () => {
   const mut = (s, a, b) => {
@@ -685,8 +732,8 @@ test('G-8 negative controls: each broken variant is caught', () => {
     ['a failed startup check passes silently', () => checkStartupBudget(C, mut(SB.src, "  if (status !== 0 || n.activeMs === null) {\n    return [`WARN ", "  if (status !== 0 || n.activeMs === null) {\n    return [];\n    return [`WARN "), SRC.wr)],
     ['no WARN over budget', () => checkStartupBudget(C, mut(SB.src, '  if (n.activeMs > budgetMs) lines.push(', '  if (false) lines.push('), SRC.wr)],
     // G-15 (owner 2026-12-07)
-    ['STAGED-WAIT accepts a single match',vp({ wait: mut(VP.wait, 'const REQUIRED = OVERRIDE ? 4 : 1;', 'const REQUIRED = 1;') })],
-    ['STAGED-WAIT ignores the x-cl-version header', vp({ wait: mut(VP.wait, 'const match = last === want && (!OVERRIDE || hv === want);', 'const match = last === want;') })],
+    ['STAGED-WAIT accepts a single match',vp({ wait: mut(VP.wait, 'const REQUIRED = 4;', 'const REQUIRED = 1;') })],
+    ['STAGED-WAIT ignores the x-cl-version header', vp({ wait: mut(VP.wait, 'const match = last === want && hv === want;', 'const match = last === want;') })],
     ['STAGED-WAIT does not reset on a mismatch', vp({ wait: mut(VP.wait, 'streak = match ? streak + 1 : 0;', 'streak = match ? streak + 1 : streak;') })],
     ['the smoke skips the per-request header check', vp({ smoke: mut(VP.smoke, 'try { return assertVersion(p, await fetch(BASE + p, { redirect: \'manual\', headers: BYPASS_HEADERS })); }', 'try { return await fetch(BASE + p, { redirect: \'manual\', headers: BYPASS_HEADERS }); }') })],
     ['the smoke accepts a missing header', vp({ smoke: mut(VP.smoke, "  if (!VERSION_OVERRIDE || !r) return r;\n", "  if (!VERSION_OVERRIDE || !r || !r.headers.get('x-cl-version')) return r;\n") })],
@@ -699,6 +746,15 @@ test('G-8 negative controls: each broken variant is caught', () => {
     ['static assets not marked', vp({ cf: C.replace(/ {6}- name: Mark the static assets with the deploy sha[^\n]*\n {8}run: [^\n]*\n/, '') })],
     ['assets marked after the upload', cp(C.replace(/( {6}- name: Mark the static assets with the deploy sha[^\n]*\n {8}run: [^\n]*\n)([\s\S]*?)( {6}- name: Remember the version)/, '$2$1$3'))],
     ['a split deployment accepted as the rollback target', () => checkRollback(mut(C, ".find((x)=>x.percentage===100)", '[0]'))],
+    // G-17 CI-LEAN-2 POST-PROMOTION-WAIT (owner 2026-12-10)
+    ['post-promotion wait removed', () => checkPostPromotionWait(C.replace(/( {6}# CI-LEAN-2 \(run 48332239020\)[\s\S]*?- name: Wait until couragelibrary\.in serves the commit stably[^\n]*\n {8}run: [^\n]*\n)( {6}- name: Anonymous post-promotion smoke[^\n]*\n {8}run: [^\n]*\n)/, '$2'), PPW.wait)],
+    ['post-promotion wait placed after the SHA check', () => checkPostPromotionWait(C.replace(/( {6}# CI-LEAN-2 \(run 48332239020\)[\s\S]*?- name: Wait until couragelibrary\.in serves the commit stably[^\n]*\n {8}run: [^\n]*\n)( {6}- name: Anonymous post-promotion smoke[^\n]*\n {8}run: [^\n]*\n)/, '$2$1'), PPW.wait)],
+    ['post-promotion wait unbounded (huge deadline, no run-quiet cap)', () => checkPostPromotionWait(mut(C, '--id POST-PROMOTION-WAIT --timeout 660 -- node scripts/smoke/wait-for-deploy.cjs "$PROD_BASE_URL" "${PAYLOAD_SHA::7}" 600', '--id POST-PROMOTION-WAIT -- node scripts/smoke/wait-for-deploy.cjs "$PROD_BASE_URL" "${PAYLOAD_SHA::7}" 100000'), PPW.wait)],
+    ['post-promotion wait unbounded (the loop ignores the deadline)', () => checkPostPromotionWait(C, mut(PPW.wait, '  while (Date.now() < deadline) {', '  while (true) {'))],
+    ['post-promotion wait unbounded (any timeout accepted)', () => checkPostPromotionWait(C, mut(PPW.wait, "if (!Number.isInteger(TIMEOUT_S) || TIMEOUT_S < 60 || TIMEOUT_S > MAX_WAIT_S) {", 'if (false) {'))],
+    ['post-promotion wait accepts a single match (no override → 1)', () => checkPostPromotionWait(C, mut(PPW.wait, 'const REQUIRED = 4;', 'const REQUIRED = OVERRIDE ? 4 : 1;'))],
+    ['post-promotion wait ignores x-cl-version (no override)', () => checkPostPromotionWait(C, mut(PPW.wait, 'const match = last === want && hv === want;', 'const match = last === want && (!OVERRIDE || hv === want);'))],
+    ['post-promotion wait made skippable', () => checkPostPromotionWait(mut(C, '        run: node scripts/ci/run-quiet.cjs --id POST-PROMOTION-WAIT', "        continue-on-error: true\n        run: node scripts/ci/run-quiet.cjs --id POST-PROMOTION-WAIT"), PPW.wait)],
   ];
   const missed = [];
   for (const [name, run] of muts) {

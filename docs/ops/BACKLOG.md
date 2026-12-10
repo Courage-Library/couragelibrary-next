@@ -89,6 +89,16 @@ split the db shard (e.g. db-a / db-b by measured gate time from live-gate-caps.j
 a gate. **Owner decision 2026-12-09:** "split the db shard in CI-LEAN-2". Note: TAXONOMY-MERGE-FK-CLASSIFIED-LIVE (165) joined
 the db shard on 2026-12-09 (cap 180 s), so the shard has even less headroom until CI-LEAN-2.
 **Done when** every live shard finishes with ≥ 15 % headroom under its cap on two consecutive dispatches.
+**Status: done by CI-LEAN-2 (2026-12-10, local branch `ci-lean-2`), pending a dispatch to prove it.**
+- A conflict-free PARALLEL split of ≤ 35 min per shard does not exist. 32 of the 36 gates share one object group
+  (≈ 53.6 min).
+- So the list is cut in two SEQUENTIAL shards, in the same order:
+  - db: 18 gates, 28.4 min pinned, timeout 45;
+  - dbtail: 17 gates, 29.0 min pinned, timeout 45. It runs in the new job `live-gates-tail`, which needs `live-gates`.
+- Pinned times, the conflict map and the order are in gate CI-LEAN-2-DB-SHARDS (offline list) and in
+  `docs/ops/CI_SPEED_1.md` "CI-LEAN-2".
+- Wall-clock of a live run ≈ 63 min.
+- Still open: the done-when above (two dispatches with ≥ 15 % headroom). A parallel split needs CI-SPEED-1 phase 2.
 
 ## MOCK-SECTIONAL-NO-REUSE (owner, 2026-12-09): no-reuse for sectional mocks when each section has 100+ published questions
 

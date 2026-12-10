@@ -562,7 +562,9 @@ try {
   }
   {
     const caps = JSON.parse(SRC.caps);
-    const db = SRC.ci.slice(SRC.ci.indexOf("if: matrix.shard == 'db'"), SRC.ci.indexOf("if: matrix.shard == 'dbfree'"));
+    const db = SRC.ci.slice(SRC.ci.indexOf("if: matrix.shard == 'db'"), SRC.ci.indexOf("if: matrix.shard == 'dbfree'"))
+      // CI-LEAN-2: the db object group runs as two sequential shards — db (live-gates) then dbtail (live-gates-tail)
+      + SRC.ci.slice(SRC.ci.indexOf("if: matrix.shard == 'dbtail'"), SRC.ci.indexOf('\n      - name: Orphan-session check', SRC.ci.indexOf("if: matrix.shard == 'dbtail'")));
     check('G-1 registered: SECTION-CHOICE-GROUP in the CI offline list; SECTION-CHOICE-GROUP-LIVE in the db shard, caps and the canonical list',
       /q SECTION-CHOICE-GROUP node scripts\/test_section_choice_group\.cjs \|\| fail=1/.test(SRC.ci) && /"\$Q SECTION-CHOICE-GROUP-LIVE -- node scripts\/live\/test_section_choice_group_live\.cjs"/.test(db)
         && caps.gates && caps.gates['SECTION-CHOICE-GROUP-LIVE'] && /'SECTION-CHOICE-GROUP-LIVE'/.test(SRC.ciScripts));

@@ -125,14 +125,15 @@ test('C-10 workflow is public-safe: no artifact upload except the failure-only s
   // CI-LIVE-GATES-1 amendment (owner 2026-11-13): + ONE more of the same kind — the sanitized UX2A-LIVE log, failure only,
   // pages shard only, from $RUNNER_TEMP/gate-logs, written only by run-quiet --keep-log on that one gate
   const uploads = [...w.matchAll(/- name: ([^\n]*)\n((?: {8}[^\n]*\n)+)/g)].filter((m) => /upload-artifact/.test(m[2]));
-  assert(uploads.length === 4, `artifact uploads: ${uploads.length} (expected the 3 failure-only build logs + the failure-only UX2A-LIVE gate log)`);
+  // CI-LEAN-2: + the build log of live-gates-tail (the db object group's second shard) — the same failure-only kind
+  assert(uploads.length === 5, `artifact uploads: ${uploads.length} (expected the 4 failure-only build logs + the failure-only UX2A-LIVE gate log)`);
   const sameKind = (body, ifLine, dir) => new RegExp(`^ {8}if: ${ifLine}$`, 'm').test(body) && /^ {8}uses: actions\/upload-artifact@[0-9a-f]{40} /m.test(body)
     && new RegExp(`^ {10}path: \\$\\{\\{ runner\\.temp \\}\\}/${dir}/$`, 'm').test(body) && /^ {10}retention-days: [1-7]$/m.test(body) && !/\n {10}path: [^\n]*\n {12}/.test(body);
   const build = uploads.filter(([, , body]) => sameKind(body, 'failure\\(\\)', 'build-diag'));
   // CI-DIAG-L13-K14 (owner 2026-11-13): the gate-log upload covers the pages AND security shards (QBKEY1 joins UX2A-LIVE)
   const gate = uploads.filter(([, , body]) => sameKind(body, "failure\\(\\) && \\(matrix\\.shard == 'pages' \\|\\| matrix\\.shard == 'security'\\)", 'gate-logs'));
-  assert(build.length === 3 && gate.length === 1, `an artifact upload that is not a failure-only sanitized log (build-diag ×3, gate-logs ×1): build ${build.length}, gate ${gate.length}\n${uploads.map((u) => u[2]).join('\n')}`);
-  assert((w.match(/--keep-log "\$RUNNER_TEMP\/build-diag"/g) || []).length === 3, 'the build-diag folder is written only by run-quiet --keep-log (the sanitizer)');
+  assert(build.length === 4 && gate.length === 1, `an artifact upload that is not a failure-only sanitized log (build-diag ×4, gate-logs ×1): build ${build.length}, gate ${gate.length}\n${uploads.map((u) => u[2]).join('\n')}`);
+  assert((w.match(/--keep-log "\$RUNNER_TEMP\/build-diag"/g) || []).length === 4, 'the build-diag folder is written only by run-quiet --keep-log (the sanitizer)');
   const gateKeeps = [...w.matchAll(/"\$Q ([A-Z0-9-]+) --keep-log \$RUNNER_TEMP\/gate-logs -- /g)].map((m) => m[1]);
   assert(JSON.stringify(gateKeeps) === '["QBKEY1","UX2A-LIVE"]' && (w.match(/gate-logs/g) || []).length === 4, `the gate-logs folder is written only by run-quiet --keep-log on QBKEY1 and UX2A-LIVE (got ${JSON.stringify(gateKeeps)})`);
   assert(!/\btee\b/.test(w), 'tee present');
@@ -248,7 +249,7 @@ test('C-14 run-quiet passes a wrapped gate\'s "--self-test" to the gate (it must
   return 'gate executed with its flag';
 });
 
-test('C-15 every job has timeout-minutes (CI-FIX-1: offline 15 · server-checks 20 · live-journeys 45 · scope 5; CI-SPEED-1 + CI-DB-SHARD-BUDGET: live-gates per shard db 52 · dbfree 10 · security 27 · pages 20)', () => {
+test('C-15 every job has timeout-minutes (CI-FIX-1: offline 15 · server-checks 20 · live-journeys 45 · scope 5; CI-SPEED-1 + CI-DB-SHARD-BUDGET + CI-LEAN-2: live-gates per shard db 45 · dbfree 10 · security 27 · pages 20; live-gates-tail dbtail 45)', () => {
   const w = fs.readFileSync(path.join(ROOT, '.github/workflows/ci-gates.yml'), 'utf8');
   const jobsAt = w.indexOf('\njobs:\n');
   assert(jobsAt > 0, 'no jobs block');
@@ -256,7 +257,9 @@ test('C-15 every job has timeout-minutes (CI-FIX-1: offline 15 · server-checks 
   // CI-SPEED-1 (architect 2026-10-29): the interim 60 is gone — live-gates runs as 3 shards, each with a limit of ~1.5 x
   // its measured job time (dispatch 40919071379: the db shard's gates sum to ~25 min, security ~12, pages ~7, + ~2 build)
   // CI-DB-SHARD-BUDGET (owner 2026-11-15): db ≈ 35.4 min of 52, dbfree ≈ 6.5 min of 10 (run 43703568734; each ≤ 70%)
-  const want = { offline: 15, 'server-checks': 20, 'live-journeys': 45, 'live-gates': 'db 52 · dbfree 10 · security 27 · pages 20', scope: 5 };
+  // CI-LEAN-2 (owner 2026-12-10): the db shard (52, at its cap) is cut in two SEQUENTIAL shards, db + dbtail, each
+  // ≈ 31 min of job (28.4 / 29.0 min pinned gate time) → 45 each (≥ 15 % headroom; never above the old 52)
+  const want = { offline: 15, 'server-checks': 20, 'live-journeys': 45, 'live-gates': 'db 45 · dbfree 10 · security 27 · pages 20', 'live-gates-tail': 'dbtail 45', scope: 5 };
   const got = {};
   for (const b of blocks) {
     const name = b.match(/^ {2}([a-z][\w-]*):/)[1];
@@ -286,7 +289,8 @@ test('C-17 CI-LIVE-SPLIT-1: the nightly live gates run in 2 parallel jobs (+ OPS
   };
   assert(!/\n {2}live:\n/.test(w), 'the single live job still exists');
   const A = job('live-journeys');
-  const B = job('live-gates');
+  // CI-LEAN-2: the db object group's second shard runs in live-gates-tail (after live-gates) — counted with live-gates
+  const B = job('live-gates') + job('live-gates-tail');
   // OPS-LEAN-1 (owner 2026-12-08): FEEDBACK-1-LIVE runs alone in live-serial, after both parallel jobs
   const S = job('live-serial');
   // CI-LIVE-GATES-1: a gate line may carry run-quiet's --keep-log <dir> between its ID and "--"
@@ -297,7 +301,7 @@ test('C-17 CI-LIVE-SPLIT-1: the nightly live gates run in 2 parallel jobs (+ OPS
   const serial = [...S.matchAll(/\$Q ([A-Z0-9-]+) -- /g)].map((m) => m[1]);
   assert(JSON.stringify(serial) === '["FEEDBACK-1-LIVE"]', `live-serial runs exactly FEEDBACK-1-LIVE (got ${serial})`);
   const all = [...a, ...b, ...serial].filter((x) => x !== 'QA-SESSION-PROBE');
-  assert(a[0] === 'QA-SESSION-PROBE' && b[0] === 'QA-SESSION-PROBE', 'each job starts with the QA-session probe');
+  assert(a[0] === 'QA-SESSION-PROBE' && b[0] === 'QA-SESSION-PROBE' && ids(job('live-gates-tail'))[0] === 'QA-SESSION-PROBE', 'each job starts with the QA-session probe');
   assert(new Set(all).size === all.length, `a gate runs twice: ${all.filter((x, i) => all.indexOf(x) !== i)}`);
   const missing = CANON.filter((x) => x !== 'QA-SESSION-PROBE' && !all.includes(x));
   const extra = all.filter((x) => !CANON.includes(x));
@@ -314,7 +318,7 @@ test('C-17 CI-LIVE-SPLIT-1: the nightly live gates run in 2 parallel jobs (+ OPS
     assert(/DB-SESSIONS-PRE/.test(j) && /DB-SESSIONS-POST/.test(j) && /log-scan\.cjs/.test(j), `${n}: orphan-session checks + log scan`);
     assert(!/needs: live/.test(j), `${n}: the jobs run in parallel`);
   }
-  return `live-journeys ${a.length} · live-gates ${b.length} · live-serial ${serial.length} (= ${CANON.length} + the probe)`;
+  return `live-journeys ${a.length} · live-gates + live-gates-tail ${b.length} · live-serial ${serial.length} (= ${CANON.length} + the probe)`;
 });
 
 test('C-16 no QA password sign-in in any script (decision #74: CAPTCHA-safe QA sessions); only the negative login-page tests submit the form, with fixed dummy passwords', () => {
@@ -364,9 +368,11 @@ const shardsOf = (w) => {
 const isolationProblems = (w) => {
   const sh = shardsOf(w);
   const bad = [];
-  if (JSON.stringify(Object.keys(sh).sort()) !== JSON.stringify(['db', 'dbfree', 'pages', 'security'])) bad.push(`shards ${Object.keys(sh)}`);
+  if (JSON.stringify(Object.keys(sh).sort()) !== JSON.stringify(['db', 'dbfree', 'dbtail', 'pages', 'security'])) bad.push(`shards ${Object.keys(sh)}`);
   for (const [name, gates] of Object.entries(sh)) {
-    if (name === 'db') continue;
+    // CI-LEAN-2: db and dbtail are the db object group's two SEQUENTIAL shards (dbtail's job needs live-gates; gate
+    // CI-LEAN-2-DB-SHARDS proves they never overlap) — both may hold the group's writers
+    if (name === 'db' || name === 'dbtail') continue;
     for (const g of gates) {
       if (g.id === 'QA-SESSION-PROBE') continue;
       const src = fs.readFileSync(path.join(ROOT, g.file), 'utf8');
@@ -388,17 +394,19 @@ test('C-19 CI-SPEED-1: shard isolation (every shared-group writer in the db shar
   const moved = w.replace('"$Q SYLIMPORT1 -- node scripts/test_syl_import1.cjs" \\\n', '').replace('"$Q QBKEY1 --keep-log $RUNNER_TEMP/gate-logs -- node scripts/test_qb_key1.cjs"', '"$Q QBKEY1 --keep-log $RUNNER_TEMP/gate-logs -- node scripts/test_qb_key1.cjs" \\\n            "$Q SYLIMPORT1 -- node scripts/test_syl_import1.cjs"');
   assert(moved !== w && isolationProblems(moved).bad.some((x) => /SYLIMPORT1 \(security\)/.test(x)), 'negative control: a syllabus writer outside the db shard was NOT caught');
   // negative control (CI-DB-SHARD-BUDGET): EXAM-CATEGORIES-LIVE (it renames the QA exam inside its tx) moved into dbfree
-  const EC = '"$Q EXAM-CATEGORIES-LIVE -- node scripts/live/test_exam_categories.cjs" \\\n';
+  // CI-LEAN-2: EXAM-CATEGORIES-LIVE is now the db shard's LAST line — the anchor takes the continuation before it
+  const EC = ' \\\n            "$Q EXAM-CATEGORIES-LIVE -- node scripts/live/test_exam_categories.cjs"\n';
   // anchored on the dbfree shard's LAST gate line (no trailing backslash)
   const LAST = '"$Q PAY1-B3-LIVE -- node scripts/live/test_pay1_b3.cjs"\n';
-  const movedQa = w.replace(EC, '').replace(LAST, '"$Q PAY1-B3-LIVE -- node scripts/live/test_pay1_b3.cjs" \\\n            "$Q EXAM-CATEGORIES-LIVE -- node scripts/live/test_exam_categories.cjs"\n');
+  const movedQa = w.replace(EC, '\n').replace(LAST, '"$Q PAY1-B3-LIVE -- node scripts/live/test_pay1_b3.cjs" \\\n            "$Q EXAM-CATEGORIES-LIVE -- node scripts/live/test_exam_categories.cjs"\n');
   assert(movedQa !== w && w.includes(EC) && w.includes(LAST) && isolationProblems(movedQa).bad.some((x) => /EXAM-CATEGORIES-LIVE \(dbfree\)/.test(x)), 'negative control: a QA-exam-row gate moved into dbfree was NOT caught');
   // (b) per-suite caps: both live jobs run every gate through --caps, and every gate id has a cap (120..900 s)
   const caps = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/ci/live-gate-caps.json'), 'utf8')).gates;
   const live = w.slice(w.indexOf('\n  live-journeys:\n')); // live-journeys + live-gates run to the end of the file
   const qDefs = live.match(/Q='[^']*'/g) || [];
   // OPS-LEAN-1: + 1 for live-serial
-  assert(qDefs.length === 6 && qDefs.every((q) => q === "Q='node scripts/ci/run-quiet.cjs --caps scripts/ci/live-gate-caps.json --id'"), `Q definitions: ${qDefs.join(' | ')}`);
+  // CI-LEAN-2: + 1 for live-gates-tail
+  assert(qDefs.length === 7 && qDefs.every((q) => q === "Q='node scripts/ci/run-quiet.cjs --caps scripts/ci/live-gate-caps.json --id'"), `Q definitions: ${qDefs.join(' | ')}`);
   const ids = [...new Set([...live.matchAll(/"?\$Q ([A-Z0-9-]+)(?: --keep-log \S+)? -- /g)].map((m) => m[1]))];
   const noCap = ids.filter((id) => !caps[id] || !(caps[id].cap >= 120 && caps[id].cap <= 900));
   assert(ids.length >= 45 && noCap.length === 0, `gates without a valid cap: ${noCap.join(', ')} (${ids.length} gates)`);
@@ -413,7 +421,7 @@ test('C-19 CI-SPEED-1: shard isolation (every shared-group writer in the db shar
   const PAGE_GATES = ['scripts/smoke/signed-in-smoke.cjs', 'scripts/test_sec1c_admin_pages.cjs', 'scripts/test_sec1d_redirects.cjs', 'scripts/test_ux2a_landing.cjs', 'scripts/test_ux2b_public.cjs', 'scripts/test_brand2.cjs'];
   const long = PAGE_GATES.filter((f) => /(?:timeout:\s*|AbortSignal\.timeout\(|setDefault(?:Navigation)?Timeout\()(?:3[0-9]{4}[1-9]|3[1-9]\d{3}|[4-9]\d{4}|\d{6,})/.test(fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/30000/g, '')));
   assert(long.length === 0, `page waits above 30 s in ${long.join(', ')}`);
-  return `db ${sh.db.length} · dbfree ${sh.dbfree.length} · security ${sh.security.length} · pages ${sh.pages.length} gates; ${ids.length} capped gates; isolation + uncapped-gate negative controls caught`;
+  return `db ${sh.db.length} · dbtail ${sh.dbtail.length} · dbfree ${sh.dbfree.length} · security ${sh.security.length} · pages ${sh.pages.length} gates; ${ids.length} capped gates; isolation + uncapped-gate negative controls caught`;
 });
 
 test('C-20 gate lists are well-formed: every with-server line is ONE quoted gate (no literal \\n, no bare word, none orphaned); negative controls', () => {

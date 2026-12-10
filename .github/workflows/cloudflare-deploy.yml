@@ -165,7 +165,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           VERSION_ID: ${{ steps.upload.outputs.id }}
         run: npx wrangler versions deploy "$VERSION_ID@100%" --yes --message "promote ${PAYLOAD_SHA::7}" > "$RUNNER_TEMP/promote.log" 2>&1 || { echo "FAIL  promotion"; exit 1; }
-      - name: Wait until couragelibrary.in serves the commit
+      # CI-LEAN-2 (run 48332239020): ONE matching /api/health answer 2 s after the promotion let the SHA check start while
+      # other requests still reached the old version → DEPLOY-GATE-1 failed → auto-rollback. The wait is now the same as
+      # STAGED-WAIT: 4 consecutive answers 15 s apart, body version AND x-cl-version = the payload sha, bounded at 600 s
+      # (run-quiet 660 s). Never visible in time → this step fails → the rollback below runs. The smoke is unchanged.
+      - name: Wait until couragelibrary.in serves the commit stably (POST-PROMOTION-WAIT, 4 consecutive matches, ≤ 600 s)
         run: node scripts/ci/run-quiet.cjs --id POST-PROMOTION-WAIT --timeout 660 -- node scripts/smoke/wait-for-deploy.cjs "$PROD_BASE_URL" "${PAYLOAD_SHA::7}" 600
       - name: Anonymous post-promotion smoke of couragelibrary.in (summary only)
         run: node scripts/ci/run-quiet.cjs --id POST-PROMOTION-SMOKE -- node scripts/smoke/anonymous-smoke.cjs "$PROD_BASE_URL" --expect-sha "$PAYLOAD_SHA" --image-health-advisory --expect-google
