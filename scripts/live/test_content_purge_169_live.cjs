@@ -7,16 +7,20 @@
  *
  * --pre (one READ ONLY transaction; the owner reviews this output before the apply):
  *   P-0 168 applied; 169 not in the ledger; no CONTENT_PURGE "169 …" audit row
- *   P-1 the live counts = the pins IN THE MIGRATION FILE (single source: c_pins / c_audit_min are parsed from it),
- *       computed exactly as 169 computes them (QA split included) — a difference means the pins must be re-reviewed
+ *   P-1 the live counts vs the pins IN THE MIGRATION FILE (single source: c_pins / c_audit_min are parsed from it),
+ *       computed exactly as 169 computes them (QA split included): EXACT for purged / zero tables, templates, QA
+ *       counts; >= for the protected tables (REVIEW CHANGE 2) — a difference means the pins must be re-reviewed
  *   P-2 exactly the 4 named question delete guards exist + are enabled, and they are the ONLY delete triggers on the
  *       purged tables (a new delete trigger would need its own review)
  *   P-3 RLS is on for all 21 touched tables
  *   P-4 catalog-driven: every table with an FK into a purged table is itself purged or pinned at 0 (a table added
  *       after the review would otherwise be cascaded / SET NULL silently)
+ *   P-5 REVIEW FIX 1, catalog-driven (any schema, any ON DELETE rule): no row of a table 169 does not purge references
+ *       a purged table (prints each such FK with its rule, rows and referencing rows)
  * --post:
  *   Q-1 169 APPLIED once in the ledger; exactly ONE CONTENT_PURGE "169 …" row; its before counts = the file's pins,
- *       its deleted counts = the pins of the purged tables, its protected after counts = its before counts
+ *       its before counts match the pins (protected >= pin), its deleted counts = the pins of the purged tables, its
+ *       protected after counts = its before counts
  *   Q-2 no REAL row left in any purged table (QA fixtures — created by later CI runs — are not counted)
  *   Q-3 the real templates: as many as pinned, all inactive
  *   Q-4 the 4 guards enabled ('O'); every trigger on the touched tables enabled; RLS on all 21
@@ -26,7 +30,9 @@
  *       /dashboard; as qa-admin: /admin/questions (empty state when no question exists at that moment)
  * Negative controls (--post, offline on fabricated inputs; each must make its check FAIL): NC-1 a purged table with a
  *   real row → Q-2 fails; NC-2 an audit row whose protected after ≠ before → Q-1 fails; NC-3 a page body with the error
- *   boundary → Q-5 fails; NC-4 a referencing table outside the reviewed lists → P-4 fails.
+ *   boundary → Q-5 fails; NC-4 a referencing table outside the reviewed lists → P-4 fails; NC-5 a certificate row on a
+ *   purged attempt → P-5 fails; NC-6 a protected table below its pin / a zero table above it → P-1 fails, a protected
+ *   table above its pin passes.
  * SAFE-NET: counts, names and HTTP statuses only — never row data, ids of people, hosts or keys.
  */
 'use strict';
@@ -119,13 +125,17 @@ const REAL_ROWS = `${SPLIT}
     'qa_attempts', (select count(*) from public.test_attempts) - (select count(*) from ra)) j`;
 
 // ---------------------------------------------------------------- pure checks (also used by the negative controls)
+/** pin comparison (REVIEW CHANGE 2): protected tables >= pin, everything else exact; returns the keys that differ */
+const pinDiff = (live) => Object.keys(PINS).filter((k) => (PROTECTED.includes(k) ? !(Number(live[k]) >= Number(PINS[k])) : Number(live[k]) !== Number(PINS[k])));
+/** REVIEW FIX 1: FK columns outside the purge that hold references into a purged table */
+const liveReferences = (refRows) => refRows.filter((r) => Number(r.refs) > 0);
 const realLeft = (real) => PURGED.filter((t) => Number(real[t]) !== 0);
 const auditConsistent = (row) => {
   const before = row?.old_value?.counts || {};
   const after = row?.new_value?.counts || {};
   const deleted = row?.new_value?.deleted || {};
   const bad = [];
-  for (const [k, v] of Object.entries(PINS)) if (Number(before[k]) !== Number(v)) bad.push(`before.${k}`);
+  for (const k of pinDiff(before)) bad.push(`before.${k}`);
   for (const t of PURGED) if (Number(deleted[t]) !== Number(PINS[t])) bad.push(`deleted.${t}`);
   for (const t of PROTECTED) if (Number(after[t]) !== Number(before[t])) bad.push(`protected.${t}`);
   return bad;
@@ -158,10 +168,10 @@ async function pre(c) {
     live.mock_templates = Number((await one(`select count(*) n from public.mock_templates`)).n);
     live.mock_templates_active = Number((await one(`select count(*) n from public.mock_templates where is_active`)).n);
     for (const k of ['qa_questions', 'qa_mocks', 'qa_templates', 'qa_attempts']) live[k] = Number(real[k]);
-    const diff = Object.keys(PINS).filter((k) => Number(live[k]) !== Number(PINS[k]));
+    const diff = pinDiff(live);
     const audit = Number((await one(`select count(*) n from public.admin_audit_logs`)).n);
     const realEqTotal = PURGED.every((t) => Number(real[t]) === live[t]);
-    chk(`P-1 live counts = the ${Object.keys(PINS).length} pins in ${MIGRATION} (QA split included); every row of a purged table is real; admin_audit_logs ${audit} >= ${AUDIT_MIN}`,
+    chk(`P-1 live counts match the ${Object.keys(PINS).length} pins (protected >=) in ${MIGRATION} (QA split included); every row of a purged table is real; admin_audit_logs ${audit} >= ${AUDIT_MIN}`,
       diff.length === 0 && audit >= AUDIT_MIN && realEqTotal, `differs: ${diff.map((k) => `${k} live ${live[k]} pin ${PINS[k]}`).join(', ')}${realEqTotal ? '' : ' · a purged table holds a QA fixture row'}`);
 
     const trg = (await c.query(`select c.relname t, t.tgname g, t.tgenabled::text e from pg_trigger t join pg_class c on c.oid = t.tgrelid
@@ -178,6 +188,25 @@ async function pre(c) {
         join pg_class pl on pl.oid = con.confrelid where con.contype = 'f' and cl.relnamespace = 'public'::regnamespace and pl.relnamespace = 'public'::regnamespace`)).rows;
     const extra = unreviewedReferrers(fks);
     chk('P-4 every table with an FK into a purged table is purged or pinned at 0 (catalog-driven)', extra.length === 0, `not reviewed: ${extra.join(', ')}`);
+
+    // P-5 (REVIEW FIX 1): every FK into a purged table from a table 169 does not purge — any schema, any rule. P-1 has
+    // shown every row of a purged table is real, so ANY non-NULL reference is a reference to a purged row.
+    const ext = (await c.query(`select cn.nspname ns, cl.relname child, pl.relname parent, con.conname, cardinality(con.conkey) ncols,
+        (select a.attname from pg_attribute a where a.attrelid = con.conrelid and a.attnum = con.conkey[1]) col,
+        case con.confdeltype when 'c' then 'CASCADE' when 'n' then 'SET NULL' when 'd' then 'SET DEFAULT' when 'r' then 'RESTRICT' else 'NO ACTION' end rule
+      from pg_constraint con join pg_class cl on cl.oid = con.conrelid join pg_namespace cn on cn.oid = cl.relnamespace
+      join pg_class pl on pl.oid = con.confrelid
+      where con.contype = 'f' and pl.relnamespace = 'public'::regnamespace and pl.relname = any($1)
+        and not (cn.nspname = 'public' and cl.relname = any($1)) order by 1, 2, 4`, [PURGED])).rows;
+    const refRows = [];
+    for (const f of ext) {
+      const r = await one(`select count(*) n, count(*) filter (where "${f.col}" is not null) refs from "${f.ns}"."${f.child}"`);
+      refRows.push({ ...f, n: Number(r.n), refs: Number(r.refs) });
+      console.log(`     ${f.ns}.${f.child}.${f.col} → ${f.parent} [${f.rule}] rows ${r.n}, referencing ${r.refs}`);
+    }
+    const bad = liveReferences(refRows);
+    chk(`P-5 no row outside the purge references a purged table (${ext.length} FK column(s), any schema; multi-column: ${ext.filter((f) => f.ncols !== 1).length})`,
+      bad.length === 0 && ext.every((f) => f.ncols === 1), bad.map((r) => `${r.ns}.${r.child}.${r.col} ${r.refs}`).join(', '));
   }, { readOnly: true });
 }
 
@@ -261,6 +290,12 @@ function negativeControls() {
     auditConsistent({ old_value: { counts: before }, new_value: { counts: after, deleted } }).includes('protected.coin_ledger'));
   chk('NC-3 a page body with the error boundary → Q-5 FAILS', !pageOk(200, '<h1>Something went wrong</h1>'));
   chk('NC-4 a referencing table outside the reviewed lists → P-4 FAILS', unreviewedReferrers([{ child: 'new_question_table', parent: 'questions' }]).length === 1);
+  chk('NC-5 a live_test_certificates row on a purged attempt → P-5 FAILS',
+    liveReferences([{ ns: 'public', child: 'live_test_certificates', col: 'attempt_id', refs: 1 }]).length === 1);
+  const at = (k, d) => ({ ...PINS, [k]: Number(PINS[k]) + d });
+  chk('NC-6 protected below its pin / zero table above its pin → P-1 FAILS; protected above its pin passes',
+    pinDiff(at('user_profiles', -1)).includes('user_profiles') && pinDiff(at('study_plan_items', 1)).includes('study_plan_items')
+      && pinDiff(at('questions', 1)).includes('questions') && pinDiff(at('user_profiles', 3)).length === 0);
 }
 
 (async () => {

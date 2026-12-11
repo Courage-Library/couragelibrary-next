@@ -13,7 +13,10 @@
 --   ids accepted), user_profiles, learning_documents, the taxonomy, topics, exams, Current Affairs, audit history.
 -- Steps (ONE transaction, owned by scripts/db/apply-migration.cjs: no BEGIN / COMMIT here):
 --   1. preflight: 168 applied; 169 never ran (no CONTENT_PURGE row "169 …"); live counts = the pins below
---      (ANY difference → RAISE, nothing deleted); the 4 delete guards present + enabled; RLS / policy fingerprint and
+--      (purged / zero tables, templates, QA counts EXACT; protected tables >= their pin — REVIEW CHANGE 2; ANY
+--      difference → RAISE, nothing deleted); every FK INTO a purged table FROM a table 169 does not purge (live
+--      catalog, any schema, whatever its ON DELETE rule) has NO row referencing a purged row (REVIEW FIX 1 — a count
+--      cannot see a SET NULL / CASCADE), its rows + NULLs recorded; the 4 delete guards present + enabled; RLS / policy fingerprint and
 --      the guard functions' md5 recorded for the proof
 --   2. deletes bottom-up in FK-safe order; ONLY the 4 question delete guards are disabled BY NAME around the question
 --      deletes (ADDENDUM 2 — never DISABLE TRIGGER ALL / USER: that would switch off FK enforcement) and enabled again
@@ -21,7 +24,8 @@
 --   3. templates inactive; the audit row
 --   4. postflight (else RAISE → the whole transaction rolls back): purged tables 0 (real rows), templates all
 --      inactive, the 4 guards enabled ('O'), their functions unchanged, RLS / policies unchanged, QA fixture counts
---      unchanged, every protected table EXACTLY its preflight count (admin_audit_logs = preflight + 1)
+--      unchanged, every protected table EXACTLY its preflight count (admin_audit_logs = preflight + 1), every
+--      referencing column outside the purge has EXACTLY its preflight rows and NULLs (nothing nulled / cascaded)
 -- Rollback: docs/database/rollback/169_rollback.md — SQL cannot restore deleted rows; the restore is the pre-169
 --   resilient backup. 169_rollback.sql REFUSES.
 -- Gates: CONTENT-PURGE-169 (offline, scripts/test_content_purge_169.cjs); CONTENT-PURGE-169-LIVE
@@ -32,7 +36,9 @@
 
 DO $purge$
 DECLARE
-    -- the pins: live read-only counts 2026-12-11 (owner-reviewed at the apply; ANY difference → RAISE, nothing deleted)
+    -- the pins: live read-only counts 2026-12-11 (owner-reviewed at the apply). EXACT for the purged / zero tables,
+    -- the templates and the QA counts; a protected table must be >= its pin (it may grow before the apply) and then
+    -- EXACTLY its preflight count afterwards. Any other difference → RAISE, nothing deleted.
     c_pins CONSTANT jsonb := '{
         "questions": 979, "question_versions": 979, "question_options": 3912, "question_answers": 978,
         "question_version_authoring": 979, "question_sources": 866, "question_subtopic_suggestions": 236,
@@ -60,7 +66,7 @@ DECLARE
     c_zero CONSTANT text[] := ARRAY['current_affairs_articles', 'current_affairs_question_mappings', 'exam_question_mappings',
         'discussion_threads', 'spaced_repetition_schedules', 'quiz_battle_round_answers', 'quiz_battle_rooms',
         'custom_practice_sessions', 'study_plan_items', 'batch_curriculum_assignments', 'user_diagnostic_results', 'user_mistake_drills'];
-    -- protected: EXACTLY the preflight count afterwards
+    -- protected: live >= the pin in the preflight; EXACTLY the preflight count afterwards
     c_protected CONSTANT text[] := ARRAY['user_profiles', 'learning_documents', 'canonical_taxonomy_nodes', 'topics', 'exams',
         'exam_cycles', 'exam_patterns', 'coin_ledger', 'gamification_events', 'streak_activity_logs', 'user_streaks', 'search_indexes'];
     -- the 4 question delete guards (063 QF immutability), disabled / enabled BY NAME only
@@ -101,6 +107,13 @@ DECLARE
     v_qa_post    jsonb;
     v_deleted    jsonb := '{}'::jsonb;
     v_g          text[];
+    v_fk         record;
+    v_ids        uuid[];
+    v_ref        bigint;
+    v_nulls      bigint;
+    v_rows       bigint;
+    v_ref_pre    jsonb := '{}'::jsonb;   -- schema.table.column → [rows, NULLs] of every FK column into a purged table
+    v_ref_post   jsonb := '{}'::jsonb;
 BEGIN
     -- ================================================================================================ 1. preflight
     IF NOT EXISTS (SELECT 1 FROM public.schema_migration_ledger WHERE filename = '20261210000168_taxonomy_merge_qa_fixture_guard.sql' AND status = 'APPLIED') THEN
@@ -144,9 +157,14 @@ BEGIN
     END LOOP;
     v_live := v_live || jsonb_build_object('mock_templates', (SELECT count(*) FROM public.mock_templates),
                                            'mock_templates_active', (SELECT count(*) FROM public.mock_templates WHERE is_active)) || v_qa_pre;
-    IF v_live <> c_pins THEN
-        RAISE EXCEPTION 'CONTENT_PURGE_169_PREFLIGHT: the live counts differ from the pins — nothing deleted. live %', v_live;
+    IF (v_live - c_protected) <> (c_pins - c_protected) THEN
+        RAISE EXCEPTION 'CONTENT_PURGE_169_PREFLIGHT: the live counts differ from the pins — nothing deleted. live %', v_live - c_protected;
     END IF;
+    FOREACH v_t IN ARRAY c_protected LOOP
+        IF (v_live ->> v_t)::bigint < (c_pins ->> v_t)::bigint THEN
+            RAISE EXCEPTION 'CONTENT_PURGE_169_PREFLIGHT: protected % has % row(s) < the pinned % — nothing deleted', v_t, v_live ->> v_t, c_pins ->> v_t;
+        END IF;
+    END LOOP;
     SELECT count(*) INTO v_audit_pre FROM public.admin_audit_logs;
     IF v_audit_pre < c_audit_min THEN
         RAISE EXCEPTION 'CONTENT_PURGE_169_PREFLIGHT: admin_audit_logs % < the pinned % — nothing deleted', v_audit_pre, c_audit_min;
@@ -156,6 +174,40 @@ BEGIN
        OR EXISTS (SELECT 1 FROM public.attempt_answers aa WHERE (aa.attempt_id = ANY (v_a)) <> (aa.question_version_id = ANY (v_v))) THEN
         RAISE EXCEPTION 'CONTENT_PURGE_169_PREFLIGHT: a real mock / attempt uses a QA fixture question or the reverse — nothing deleted';
     END IF;
+
+    -- REVIEW FIX 1: references INTO the purged tables from tables 169 does not purge (live catalog, any schema). Known
+    -- SET NULL ones: current_affairs_articles.daily_quiz_mock_id, custom_practice_sessions.test_attempt_id,
+    -- quiz_battle_round_answers.selected_option_id; live_test_reward_settlements / live_test_certificates /
+    -- live_test_achievement_awards.attempt_id (048-050: SUPERSEDED_NOT_APPLIED, tables absent — covered here if they
+    -- ever exist). Parents with an id list: only references to purged ids count; other parents: ANY reference counts.
+    FOR v_fk IN
+        SELECT cn.nspname AS ns, cl.relname AS child, pl.relname AS parent, con.conname, cardinality(con.conkey) AS ncols,
+               (SELECT a.attname FROM pg_catalog.pg_attribute a WHERE a.attrelid = con.conrelid AND a.attnum = con.conkey[1]) AS col
+          FROM pg_catalog.pg_constraint con
+          JOIN pg_catalog.pg_class cl ON cl.oid = con.conrelid JOIN pg_catalog.pg_namespace cn ON cn.oid = cl.relnamespace
+          JOIN pg_catalog.pg_class pl ON pl.oid = con.confrelid
+         WHERE con.contype = 'f' AND pl.relnamespace = 'public'::regnamespace AND pl.relname = ANY (c_purged)
+           AND NOT (cn.nspname = 'public' AND cl.relname = ANY (c_purged))
+         ORDER BY 1, 2, 4
+    LOOP
+        IF v_fk.ncols <> 1 THEN
+            RAISE EXCEPTION 'CONTENT_PURGE_169_PREFLIGHT: multi-column FK %.% (%) into % is not reviewed — nothing deleted', v_fk.ns, v_fk.child, v_fk.conname, v_fk.parent;
+        END IF;
+        v_ids := CASE v_fk.parent WHEN 'questions' THEN v_q WHEN 'question_versions' THEN v_v WHEN 'mock_tests' THEN v_m
+                                  WHEN 'test_attempts' THEN v_a WHEN 'test_results' THEN v_r WHEN 'user_mistake_vault' THEN v_mv END;
+        IF v_ids IS NULL THEN
+            EXECUTE format('SELECT count(*) FILTER (WHERE %I IS NOT NULL), count(*) FILTER (WHERE %I IS NULL), count(*) FROM %I.%I',
+                           v_fk.col, v_fk.col, v_fk.ns, v_fk.child) INTO v_ref, v_nulls, v_rows;
+        ELSE
+            EXECUTE format('SELECT count(*) FILTER (WHERE %I::text = ANY ($1)), count(*) FILTER (WHERE %I IS NULL), count(*) FROM %I.%I',
+                           v_fk.col, v_fk.col, v_fk.ns, v_fk.child) INTO v_ref, v_nulls, v_rows USING v_ids::text[];
+        END IF;
+        IF v_ref > 0 THEN
+            RAISE EXCEPTION 'CONTENT_PURGE_169_PREFLIGHT: %.%.% (FK % → %) has % row(s) referencing purged rows — nothing deleted',
+                v_fk.ns, v_fk.child, v_fk.col, v_fk.conname, v_fk.parent, v_ref;
+        END IF;
+        v_ref_pre := v_ref_pre || jsonb_build_object(v_fk.ns || '.' || v_fk.child || '.' || v_fk.col, jsonb_build_array(v_rows, v_nulls));
+    END LOOP;
 
     SELECT v_live INTO v_before;
     FOREACH v_t IN ARRAY c_protected LOOP
@@ -307,6 +359,23 @@ BEGIN
     END LOOP;
     IF v_prot_post <> v_prot_pre THEN
         RAISE EXCEPTION 'CONTENT_PURGE_169_PROOF: a protected table changed % → %', v_prot_pre, v_prot_post;
+    END IF;
+    -- REVIEW FIX 1: every referencing column outside the purge: same rows, same NULLs (nothing nulled, nothing cascaded)
+    FOR v_fk IN
+        SELECT cn.nspname AS ns, cl.relname AS child, pl.relname AS parent, con.conname, cardinality(con.conkey) AS ncols,
+               (SELECT a.attname FROM pg_catalog.pg_attribute a WHERE a.attrelid = con.conrelid AND a.attnum = con.conkey[1]) AS col
+          FROM pg_catalog.pg_constraint con
+          JOIN pg_catalog.pg_class cl ON cl.oid = con.conrelid JOIN pg_catalog.pg_namespace cn ON cn.oid = cl.relnamespace
+          JOIN pg_catalog.pg_class pl ON pl.oid = con.confrelid
+         WHERE con.contype = 'f' AND pl.relnamespace = 'public'::regnamespace AND pl.relname = ANY (c_purged)
+           AND NOT (cn.nspname = 'public' AND cl.relname = ANY (c_purged))
+         ORDER BY 1, 2, 4
+    LOOP
+        EXECUTE format('SELECT count(*) FILTER (WHERE %I IS NULL), count(*) FROM %I.%I', v_fk.col, v_fk.ns, v_fk.child) INTO v_nulls, v_rows;
+        v_ref_post := v_ref_post || jsonb_build_object(v_fk.ns || '.' || v_fk.child || '.' || v_fk.col, jsonb_build_array(v_rows, v_nulls));
+    END LOOP;
+    IF v_ref_post <> v_ref_pre THEN
+        RAISE EXCEPTION 'CONTENT_PURGE_169_PROOF: a referencing column outside the purge was nulled / cascaded % → %', v_ref_pre, v_ref_post;
     END IF;
     IF (SELECT count(*) FROM public.admin_audit_logs) <> v_audit_pre + 1
        OR (SELECT count(*) FROM public.admin_audit_logs WHERE action_type = 'CONTENT_PURGE' AND reason LIKE '169 %') <> 1 THEN

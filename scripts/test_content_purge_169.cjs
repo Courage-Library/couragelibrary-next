@@ -4,8 +4,9 @@
  * The database half is scripts/live/test_content_purge_169_live.cjs (--pre before the apply, --post after).
  *
  *   T-1 one transaction: ONE top-level statement (a DO block), no BEGIN / COMMIT / ROLLBACK / SAVEPOINT outside it
- *   T-2 preflight first: 168 applied, 169 never ran, live counts = the pins (RAISE … nothing deleted) — all before the
- *       first DELETE; the pins cover every purged / zero / protected table + the templates + the 4 QA counts
+ *   T-2 preflight first: 168 applied, 169 never ran, live counts vs the pins (RAISE … nothing deleted) — all before the
+ *       first DELETE; EXACT for everything but the protected tables, which must be >= their pin (REVIEW CHANGE 2); the
+ *       pins cover every purged / zero / protected table + the templates + the 4 QA counts
  *   T-3 named triggers only: exactly the 4 question delete guards disabled BY NAME, each enabled again after the last
  *       question delete and before the postflight; never DISABLE TRIGGER ALL / USER; no session_replication_role
  *   T-4 no DROP / TRUNCATE / CREATE / GRANT / REVOKE / ROW LEVEL SECURITY / POLICY / ALTER other than the 8 trigger lines
@@ -17,6 +18,10 @@
  *       the 4 guards 'O', trigger states unchanged, guard functions unchanged, RLS / policies unchanged — all RAISE
  *   T-10 the protected list holds the owner's tables; the rollback .sql refuses with its ROLLBACK-CHAIN line; the
  *        rollback .md names the pre-169 backup restore; the live gate reads the pins from the migration (single source)
+ *   T-11 REVIEW FIX 1: before the first DELETE, every FK into a purged table from a table 169 does not purge (live
+ *        catalog, ANY schema, ANY ON DELETE rule) is scanned; a referencing row RAISEs (nothing deleted); rows + NULLs
+ *        per column recorded; the postflight rescans and RAISEs on any change (nothing nulled / cascaded); the live
+ *        gate has the same check (P-5) and the >= pin rule
  * Negative controls: each breaks a copy of the source and must make its check FAIL.
  * Run: node scripts/test_content_purge_169.cjs
  */
@@ -94,7 +99,9 @@ function t2(mig) {
   if (firstDelete < 0) p.push('no DELETE');
   if (!pre.includes("filename = '20261210000168_taxonomy_merge_qa_fixture_guard.sql' AND status = 'APPLIED'")) p.push('168 check missing before the deletes');
   if (!/action_type = 'CONTENT_PURGE' AND reason LIKE '169 %'\) THEN\s*RAISE EXCEPTION 'CONTENT_PURGE_169_PREFLIGHT: 169 already ran/.test(pre)) p.push('double-run guard missing');
-  if (!/IF v_live <> c_pins THEN\s*RAISE EXCEPTION 'CONTENT_PURGE_169_PREFLIGHT: the live counts differ from the pins — nothing deleted/.test(pre)) p.push('pin comparison missing before the deletes');
+  if (!/IF \(v_live - c_protected\) <> \(c_pins - c_protected\) THEN\s*RAISE EXCEPTION 'CONTENT_PURGE_169_PREFLIGHT: the live counts differ from the pins — nothing deleted/.test(pre)) p.push('exact pin comparison (all but protected) missing before the deletes');
+  if (!/FOREACH v_t IN ARRAY c_protected LOOP\s*IF \(v_live ->> v_t\)::bigint < \(c_pins ->> v_t\)::bigint THEN\s*RAISE EXCEPTION 'CONTENT_PURGE_169_PREFLIGHT: protected % has % row\(s\) < the pinned % — nothing deleted/.test(pre)) p.push('protected >= pin check missing before the deletes');
+  if ((pre.match(/c_protected/g) || []).length < 3 || /v_live - c_protected - |c_pins - c_protected - /.test(pre)) p.push('only the protected tables may leave the exact comparison');
   if (!/IF v_audit_pre < c_audit_min THEN\s*RAISE EXCEPTION/.test(pre)) p.push('audit minimum missing');
   const m = mig.match(/c_pins CONSTANT jsonb := '(\{[\s\S]*?\})'::jsonb;/);
   let pins = {};
@@ -213,6 +220,26 @@ function t10(mig, rbSql, rbMd, live, ci) {
   return p;
 }
 
+function t11(mig, live) {
+  const p = [];
+  const b = body(mig);
+  const firstDelete = b.search(/\bDELETE FROM\b/);
+  const pre = b.slice(0, firstDelete);
+  const post = b.indexOf(POST_MARK) < 0 ? '' : b.slice(b.indexOf(POST_MARK));
+  const scan = /WHERE con\.contype = 'f' AND pl\.relnamespace = 'public'::regnamespace AND pl\.relname = ANY \(c_purged\)\s*AND NOT \(cn\.nspname = 'public' AND cl\.relname = ANY \(c_purged\)\)\s*ORDER BY 1, 2, 4/;
+  if (!scan.test(pre)) p.push('preflight FK scan (any schema, every non-purged referrer) missing');
+  if (!scan.test(post)) p.push('postflight FK rescan missing');
+  if (/confdeltype/.test(b)) p.push('the scan filters by ON DELETE rule (every rule must be covered)');
+  if (!/IF v_ref > 0 THEN\s*RAISE EXCEPTION 'CONTENT_PURGE_169_PREFLIGHT: %\.%\.% \(FK % → %\) has % row\(s\) referencing purged rows — nothing deleted'/.test(pre)) p.push('referencing-row RAISE missing');
+  if (!/IF v_fk\.ncols <> 1 THEN\s*RAISE EXCEPTION/.test(pre)) p.push('multi-column FK RAISE missing');
+  if (!/v_ref_pre := v_ref_pre \|\| jsonb_build_object\(v_fk\.ns \|\| '\.' \|\| v_fk\.child \|\| '\.' \|\| v_fk\.col, jsonb_build_array\(v_rows, v_nulls\)\);/.test(pre)) p.push('rows + NULLs not recorded');
+  if (!/IF v_ref_post <> v_ref_pre THEN\s*RAISE EXCEPTION 'CONTENT_PURGE_169_PROOF: a referencing column outside the purge was nulled \/ cascaded/.test(post)) p.push('postflight NULL / row proof missing');
+  if (!/WHEN 'test_attempts' THEN v_a/.test(pre)) p.push('attempt references not matched on the purged attempt ids');
+  if (!/const pinDiff = \(live\) => Object\.keys\(PINS\)\.filter\(\(k\) => \(PROTECTED\.includes\(k\) \? !\(Number\(live\[k\]\) >= Number\(PINS\[k\]\)\)/.test(live)) p.push('live gate: >= pin rule for protected');
+  if (!/chk\(`P-5 no row outside the purge references a purged table/.test(live) || /confdeltype = /.test(live)) p.push('live gate: P-5');
+  return p;
+}
+
 // ---------------------------------------------------------------- run
 let ok = true;
 let n = 0;
@@ -232,6 +259,7 @@ ck('T-6 templates: one UPDATE (is_active = false), never deleted; no other UPDAT
 ck('T-7 QA fixtures excluded from the question / template / mock split; split cleanliness RAISE', t7(mig));
 ck('T-8 ONE CONTENT_PURGE audit insert, counts only', t8(mig));
 ck('T-9 postflight RAISEs: purged 0, zero 0, templates, QA, protected, audit + 1, guards O, triggers, guard fns, RLS, fresh recount', t9(mig));
+ck('T-11 FIX 1: every FK into a purged table from outside the purge scanned (any schema / rule); referencing row → RAISE; NULLs + rows proven unchanged; live P-5', t11(mig, live));
 ck('T-10 protected list; rollback .sql refuses; rollback .md restore; live gate pins single-source; in the CI offline list', t10(mig, rbSql, rbMd, live, ci));
 
 // negative controls: each must make its check FAIL
@@ -241,7 +269,9 @@ const brk = (s, a, b) => {
 };
 const NC = [
   ['N-1 a COMMIT after the block → T-1', () => t1(mig + '\nCOMMIT;\n')],
-  ['N-2 the pin comparison removed → T-2', () => t2(brk(mig, 'IF v_live <> c_pins THEN', 'IF false THEN'))],
+  ['N-2 the pin comparison removed → T-2', () => t2(brk(mig, 'IF (v_live - c_protected) <> (c_pins - c_protected) THEN', 'IF false THEN'))],
+  ['N-2b protected pins compared loosely (≠ instead of <) → T-2', () => t2(brk(mig, 'IF (v_live ->> v_t)::bigint < (c_pins ->> v_t)::bigint THEN', 'IF (v_live ->> v_t)::bigint < 0 THEN'))],
+  ['N-2c zero tables moved out of the exact comparison → T-2', () => t2(brk(mig, 'IF (v_live - c_protected) <> (c_pins - c_protected) THEN', 'IF (v_live - c_protected - c_zero) <> (c_pins - c_protected - c_zero) THEN'))],
   ['N-3 a pinned-zero table pinned 1 → T-2', () => t2(brk(mig, '"study_plan_items": 0', '"study_plan_items": 1'))],
   ['N-4 DISABLE TRIGGER ALL → T-3', () => t3(brk(mig, 'ALTER TABLE public.question_versions DISABLE TRIGGER trg_qf_question_version_integrity;', 'ALTER TABLE public.question_versions DISABLE TRIGGER ALL;'))],
   ['N-5 one ENABLE removed → T-3', () => t3(brk(mig, '    ALTER TABLE public.question_answers ENABLE TRIGGER trg_qf_question_answers_integrity;\n', ''))],
@@ -261,6 +291,11 @@ const NC = [
   ['N-15 the guard re-enable proof removed → T-9', () => t9(brk(mig, "RAISE EXCEPTION 'CONTENT_PURGE_169_PROOF: delete guard %.% is not enabled again', v_g[1], v_g[2];", 'NULL;'))],
   ['N-16 coin_ledger dropped from the protected list → T-10', () => t10(brk(mig, "'exam_patterns', 'coin_ledger', 'gamification_events'", "'exam_patterns', 'gamification_events'"), rbSql, rbMd, live, ci)],
   ['N-17 the rollback .sql deletes instead of refusing → T-10', () => t10(mig, rbSql + '\nDELETE FROM public.questions;\n', rbMd, live, ci)],
+  ['N-19 the referencing-row RAISE removed → T-11', () => t11(brk(mig, '        IF v_ref > 0 THEN', '        IF false THEN'), live)],
+  ['N-20 the scan limited to SET NULL FKs → T-11', () => t11(mig.split("AND pl.relname = ANY (c_purged)\n").join("AND pl.relname = ANY (c_purged) AND con.confdeltype = 'n'\n"), live)],
+  ['N-21 the scan limited to the public schema → T-11', () => t11(mig.split("AND NOT (cn.nspname = 'public' AND cl.relname = ANY (c_purged))").join("AND cn.nspname = 'public' AND NOT cl.relname = ANY (c_purged)"), live)],
+  ['N-22 the postflight NULL proof removed → T-11', () => t11(brk(mig, '    IF v_ref_post <> v_ref_pre THEN', '    IF false THEN'), live)],
+  ['N-23 the live gate compares protected pins exactly → T-11', () => t11(mig, brk(live, '(PROTECTED.includes(k) ? !(Number(live[k]) >= Number(PINS[k]))', '(false ? 0'))],
   ['N-18 not in the CI offline list → T-10', () => t10(mig, rbSql, rbMd, live, brk(ci, 'q CONTENT-PURGE-169 node scripts/test_content_purge_169.cjs || fail=1', ''))],
 ];
 for (const [name, fn] of NC) {
