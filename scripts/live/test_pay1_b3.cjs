@@ -10,7 +10,17 @@
  *   B3-F flashcards as the free student: a PRO curated deck's card 4+ → hidden with the paywall ON and FLASHCARDS = PRO;
  *        visible with the switch OFF or FLASHCARDS = FREE (the central check decides, both in the policy and in
  *        fn_submit_flashcard_review)
- *   B3-B battles: asking for a PRO arena → refused ("not available"); joining a PRO room → refused; FREE unaffected
+ *   B3-B battles (owner decision 2026-12-11, option 2 strict — NO question / content writes; 169 left the student-visible
+ *        pool empty). Check order (147 / 167 fn_find_or_create_battle_room): auth → arena tier → topic → matchmaking →
+ *        pool → room. There is NO per-user PRO entitlement for battles: a PRO arena is refused for EVERY user (147, owner
+ *        decision 6). Asserts:
+ *          a) free student, PRO arena → the tier refusal "This battle arena is not available" — never the pool code
+ *          b) free student, FREE private arena → passes auth + tier and REACHES the pool: with < 3 student-visible
+ *             questions the pool code "Insufficient active questions available in global pool", else success
+ *          c) anon → auth refusal ("Authentication required" or 42501)
+ *          d) free student joins a PRO room (the gate's OWN room row, rolled back) → "This battle room is not available"
+ *        negative controls (fabricated results): tier check removed → (a) FAILS; anon let through → (c) FAILS; FREE arena
+ *        refused by the tier → (b) FAILS; PRO room joinable → (d) FAILS
  * Run: node scripts/live/test_pay1_b3.cjs [--pre]                 (project DB; --pre applies 147 in the transaction)
  *      node scripts/live/test_pay1_b3.cjs --local=54329 [--pre]   (local copy)
  */
@@ -21,11 +31,30 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const { Client } = require('pg');
 const { pgClient } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
-// LIVE-REAL-ROW-WRITES (owner 2026-12-10): the owner deletes every question — B3-B's FREE arena needs ≥ 3 servable
-// published questions in the global pool (147 fn_find_or_create_battle_room: status 'published' + a current servable
-// version, no exam / topic filter), so the gate publishes 3 QA bank questions inside this rolled-back transaction, and
-// the PRO-room join uses the gate's own new room (never a real room)
-const { qaBankQuestions } = require(path.join(ROOT, 'scripts/live/_qa-mock.cjs'));
+// B3-B writes NO question (owner 2026-12-11): the FREE arena is asserted to REACH the pool (pool-empty code while the
+// student-visible pool is empty); the PRO-room join uses the gate's own room row, never a real room
+
+const B3B = {
+  TIER_ARENA: /^This battle arena is not available$/,
+  TIER_ROOM: /^This battle room is not available$/,
+  POOL: /^Insufficient active questions available in global pool$/,
+  AUTH: /^Authentication required$/,
+};
+const errOf = (r) => (r && r.code === null ? r.rows[0]?.r?.error || '' : '');
+const okOf = (r) => !!(r && r.code === null && r.rows[0]?.r?.success === true);
+/** B3-B (pure: the live check and its negative controls): problems, [] = pass */
+function b3bProblems({ arena, free, anon, join, pool }) {
+  const p = [];
+  if (!(arena?.code === null && arena.rows[0]?.r?.success === false && B3B.TIER_ARENA.test(errOf(arena)) && !B3B.POOL.test(errOf(arena))))
+    p.push(`a) PRO arena not refused by the tier check: ${arena?.code || errOf(arena) || JSON.stringify(arena?.rows?.[0]?.r)}`);
+  if (pool < 3 ? !(free?.code === null && free.rows[0]?.r?.success === false && B3B.POOL.test(errOf(free))) : !okOf(free))
+    p.push(`b) FREE arena (pool ${pool}) did not reach the pool: ${free?.code || errOf(free) || JSON.stringify(free?.rows?.[0]?.r)}`);
+  if (!(anon?.code === '42501' || (anon?.code === null && anon.rows[0]?.r?.success === false && B3B.AUTH.test(errOf(anon)))))
+    p.push(`c) anon not refused by auth: ${anon?.code || errOf(anon) || 'success'}`);
+  if (!(join?.code === null && join.rows[0]?.r?.success === false && B3B.TIER_ROOM.test(errOf(join))))
+    p.push(`d) PRO room join not refused by the tier check: ${join?.code || errOf(join) || 'joined'}`);
+  return p;
+}
 
 const PRE = process.argv.includes('--pre');
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
@@ -173,31 +202,34 @@ function client() {
       chk('B3-G Memory Lock (add / answer) and drills (generate / submit) as the free student: PRO_REQUIRED with the switch ON and the feature PRO; not with the feature FREE or the switch OFF',
         okG, JSON.stringify(g));
 
-      // ---------- B3-B battles
-      // LIVE-REAL-ROW-WRITES: 3 QA bank questions (published through the official path) fill the global pool's minimum
-      const admin = await one(`select id::text id from auth.users where email = 'qa-admin@courage-library.test'`);
-      if (admin) await qaBankQuestions(q, admin.id, 3, 'PAY1-B3 B3-B');
-      else if (!LOCAL) throw new Error('qa-admin missing (publishes the B3-B fixture questions)');
-      const arena = await as(...STUDENT, `select public.fn_find_or_create_battle_room(null::uuid, false, 'PRO') r`);
-      const free = await as(...STUDENT, `select public.fn_find_or_create_battle_room(null::uuid, true, 'FREE') r`);
-      let joinPro = { code: 'SKIP' };
-      // the gate's OWN new room (WAITING), set PRO — the tier check comes before the participant checks in 147's join
-      const room = free.rows[0]?.r?.room_id ? await one(`select id::text id, room_code from public.quiz_battle_rooms where id = $1 and created_by_user_id = $2`, [free.rows[0].r.room_id, sid]) : null;
-      if (room) {
-        await q(`update public.quiz_battle_rooms set access_tier = 'PRO', status = 'WAITING' where id = $1`, [room.id]);
-        joinPro = await as(...STUDENT, `select public.fn_join_battle_by_code($1) r`, [room.room_code]);
-      }
-      const refused = (r) => r.code === null && r.rows[0]?.r?.success === false && /not available/.test(r.rows[0].r.error || '');
-      // a FREE arena opens on the project DB (the 3 fixture questions guarantee the pool); a local copy without the QA
-      // admin has no questions, so there it only must NOT be refused by the PRO rule ("not available")
-      // SECURITY-HARDENING 167: the pools draw only student-visible questions (active exam, not a QA fixture topic) — the QA
-      // bank questions (QA fixture topic, inactive QA exam) never qualify, so with 167 the FREE arena must only NOT be refused by
-      // the PRO rule; the 167 pools are proven by SEC-HARDEN-167-LIVE BT-*
+      // ---------- B3-B battles (option 2 strict: no question writes; see the header)
+      // the student-visible global pool, counted exactly as 167's fn_find_or_create_battle_room selects it
       const has167 = (await one(`select to_regprocedure('public.fn_question_student_visible(uuid)') is not null ok`)).ok === true;
-      const freeOk = free.code === null && (free.rows[0]?.r?.success === true || ((has167 || (!!LOCAL && !admin)) && !/not available/.test(free.rows[0]?.r?.error || '')));
-      chk('B3-B battles: a PRO arena / a PRO room → refused ("not available"); a FREE private arena still opens',
-        refused(arena) && (joinPro.code === 'SKIP' ? !!LOCAL : refused(joinPro)) && freeOk,
-        JSON.stringify({ arena: arena.code || arena.rows[0]?.r, join: joinPro.code || joinPro.rows?.[0]?.r, free: free.code || free.rows[0]?.r?.success }));
+      const pool = Number((await one(`select count(*) n from public.questions q where q.status = 'published'
+          and exists (select 1 from public.question_versions sv where sv.question_id = q.id and sv.is_current and public.fn_qf_version_is_servable(sv.id))
+          ${has167 ? 'and public.fn_question_student_visible(q.id)' : ''}`)).n);
+      const arena = await as(...STUDENT, `select public.fn_find_or_create_battle_room(null::uuid, true, 'PRO') r`);
+      const free = await as(...STUDENT, `select public.fn_find_or_create_battle_room(null::uuid, true, 'FREE') r`);
+      const anon = await as(...ANON, `select public.fn_find_or_create_battle_room(null::uuid, true, 'FREE') r`);
+      // the gate's OWN PRO room (no questions: question_ids empty; rolled back with everything else)
+      const own = await one(`insert into public.quiz_battle_rooms (room_code, created_by_user_id, is_private, access_tier, question_ids, status)
+          values (upper(substr(md5(random()::text), 1, 6)), $1, true, 'PRO', '{}'::uuid[], 'WAITING') returning room_code`, [sid]);
+      const join = await as(...STUDENT, `select public.fn_join_battle_by_code($1) r`, [own.room_code]);
+      const probs = b3bProblems({ arena, free, anon, join, pool });
+      chk(`B3-B battles (no question writes; pool ${pool}): a) PRO arena → tier refusal, not the pool code; b) FREE arena reaches the pool; c) anon → auth refusal; d) PRO room join → tier refusal`,
+        probs.length === 0, probs.join(' · '));
+      // negative controls on fabricated results — each must make b3bProblems FAIL
+      const R = (o) => ({ code: null, rows: [{ r: o }] });
+      const good = { arena: R({ success: false, error: 'This battle arena is not available' }), free: R({ success: false, error: 'Insufficient active questions available in global pool' }),
+        anon: R({ success: false, error: 'Authentication required' }), join: R({ success: false, error: 'This battle room is not available' }), pool: 0 };
+      const nc = [
+        ['NC-B0 the reference results pass', b3bProblems(good).length === 0],
+        ['NC-B1 tier check removed: the PRO arena reaches the pool → (a) FAILS', b3bProblems({ ...good, arena: R({ success: false, error: 'Insufficient active questions available in global pool' }) }).some((x) => x.startsWith('a)'))],
+        ['NC-B2 anon let through to the pool → (c) FAILS', b3bProblems({ ...good, anon: R({ success: false, error: 'Insufficient active questions available in global pool' }) }).some((x) => x.startsWith('c)'))],
+        ['NC-B3 FREE arena refused by the tier → (b) FAILS', b3bProblems({ ...good, free: R({ success: false, error: 'This battle arena is not available' }) }).some((x) => x.startsWith('b)'))],
+        ['NC-B4 PRO room joinable → (d) FAILS', b3bProblems({ ...good, join: R({ success: true }) }).some((x) => x.startsWith('d)'))],
+      ];
+      for (const [n, pass] of nc) chk(n, pass, 'the check did NOT fail');
     });
   } catch (e) {
     ok = false;
