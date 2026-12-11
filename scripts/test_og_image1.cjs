@@ -204,6 +204,7 @@ const routeStubs = (readAsset) => ({ '@/lib/og/og-card': OG_CARD_STUB, ...(readA
 async function offline() {
   const S = loadTs('content/share.ts').DEFAULT_SHARE;
   const site = loadTs('config/site.ts').siteConfig;
+  const OGV = loadTs('lib/seo/og-version.ts'); // ICONS-1: OG-IMAGE-CACHE-BUST version
   const png = fs.readFileSync(path.join(ROOT, PNG_REL));
 
   await test('O-1 asset: public/og/default-share.png — PNG 1200 × 630, < 300 kB, PNG + render inputs match the lock', () => {
@@ -247,8 +248,8 @@ async function offline() {
       assert(md.openGraph.title === want.title && md.openGraph.description === want.description, `${label}: og title / description ${JSON.stringify([md.openGraph.title, md.openGraph.description])}`);
       assert(md.twitter.title === want.title && md.twitter.description === want.description && md.twitter.card === 'summary_large_image', `${label}: twitter`);
       const img = md.openGraph.images[0];
-      assert(img.url === `${site.url}/opengraph-image` && img.width === W && img.height === H && img.alt === S.imageAlt && img.type === 'image/png', `${label}: og image ${JSON.stringify(img)}`);
-      assert(JSON.stringify(md.twitter.images) === JSON.stringify([`${site.url}/opengraph-image`]), `${label}: twitter image`);
+      assert(img.url === `${site.url}/opengraph-image?v=${OGV.OG_VERSION}` && img.width === W && img.height === H && img.alt === S.imageAlt && img.type === 'image/png', `${label}: og image ${JSON.stringify(img)}`);
+      assert(JSON.stringify(md.twitter.images) === JSON.stringify([`${site.url}/opengraph-image?v=${OGV.OG_VERSION}`]), `${label}: twitter image`);
     };
     chk(def, 'default');
     assert(site.ogImage === '/opengraph-image', 'siteConfig.ogImage');
@@ -317,7 +318,7 @@ async function offline() {
     const own = M.constructMetadata({ title: 'A', ogImage: 'https://img.example/a.jpg' });
     assert(own.openGraph.images[0].url === 'https://img.example/a.jpg' && own.openGraph.images[0].alt === 'A | Courage Library', 'own image + own alt win');
     const cat = M.constructMetadata({ title: 'SSC', ogImage: '/exams/ssc/opengraph-image' });
-    assert(cat.openGraph.images[0].url.endsWith('/exams/ssc/opengraph-image'), 'category image');
+    assert(cat.openGraph.images[0].url.endsWith(`/exams/ssc/opengraph-image?v=${OGV.OG_VERSION}`), 'category image (ICONS-1: ?v= cache-bust)');
     return 'exams, categories, articles';
   });
 

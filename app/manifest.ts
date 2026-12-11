@@ -13,7 +13,7 @@ export default function manifest(): MetadataRoute.Manifest {
     display: "standalone",
     background_color: BRAND_BACKGROUND_COLOR,
     theme_color: BRAND_THEME_COLOR,
-    // SEO-1: the final logo suite, static files (any + maskable) — lib/seo/brand-icons.ts
+    // ICONS-1: generated white icons, static files (any 192 + 512, maskable 512) — lib/seo/brand-icons.ts
     icons: MANIFEST_ICONS.map((i) => ({ ...i })),
   };
 }

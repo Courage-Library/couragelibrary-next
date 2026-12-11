@@ -145,14 +145,15 @@ function checkMetadata(M, layoutSrc) {
   if (page.twitter.description !== page.description || page.openGraph.description !== page.description) why.push('og / twitter description differ from the meta description');
   if (page.openGraph.locale !== 'en_IN') why.push('og:locale');
   const icons = page.icons || {};
-  if (!Array.isArray(icons.icon) || !icons.icon.every((i) => i.url.startsWith('/brand/courage-library-logo-suite/')) || !String(icons.apple && icons.apple.url).startsWith('/brand/courage-library-logo-suite/')) why.push('icons not from the logo suite');
+  // ICONS-1: the generated white-tile icons (public/icons, plus the root /favicon.ico copy) — never the transparent suite files
+  if (!Array.isArray(icons.icon) || !icons.icon.every((i) => i.url.startsWith('/icons/') || i.url === '/favicon.ico') || !String(icons.apple && icons.apple.url).startsWith('/icons/')) why.push('icons not the generated public/icons set');
   if (!/export const metadata: Metadata = constructMetadata\(\);/.test(layoutSrc)) why.push('the root layout must call constructMetadata() without a page URL');
   return why;
 }
 
 // ---------------------------------------------------------------- S1-3 icons
 /** RELEASE-1: the root icons are plain public/ files, byte-identical to the logo suite (pure over a file reader) */
-const ROOT_ICONS = [['/favicon.ico', '/brand/courage-library-logo-suite/favicon/favicon.ico'], ['/apple-touch-icon.png', '/brand/courage-library-logo-suite/app/apple-touch-icon-180.png']];
+const ROOT_ICONS = [['/favicon.ico', '/icons/favicon.ico'], ['/apple-touch-icon.png', '/icons/apple-touch-icon-180.png']]; // ICONS-1: copies of the generated set
 function rootIcons(pub, readBytes = (f) => (fs.existsSync(f) ? fs.readFileSync(f) : null)) {
   const why = [];
   for (const [root, suite] of ROOT_ICONS) {
@@ -168,7 +169,7 @@ async function checkIcons(I, manifestSrc) {
   const sharp = require('sharp');
   const why = [];
   const pub = (u) => path.join(ROOT, 'public', u);
-  const files = [...I.SITE_ICONS.icon.map((i) => [i.url, i.sizes]), [I.SITE_ICONS.apple.url, I.SITE_ICONS.apple.sizes], [I.SITE_ICONS.shortcut, null], ...I.MANIFEST_ICONS.map((i) => [i.src, i.sizes]), [I.ORGANIZATION_LOGO_PATH, null]];
+  const files = [...I.SITE_ICONS.icon.map((i) => [i.url, i.sizes]), [I.SITE_ICONS.apple.url, I.SITE_ICONS.apple.sizes], ...I.MANIFEST_ICONS.map((i) => [i.src, i.sizes]), [I.ORGANIZATION_LOGO_PATH, null]];
   for (const [u, sizes] of files) {
     if (!fs.existsSync(pub(u))) { why.push(`missing file public${u}`); continue; }
     if (sizes && /^\d+x\d+$/.test(sizes) && /\.png$/.test(u)) {
@@ -294,7 +295,7 @@ function checkSitemapStatic(sm, cfg, privateSources) {
     const why = checkMetadata(M, LAYOUT);
     assert(why.length === 0, why.join('; '));
   });
-  await test('S1-3 icons + manifest from the logo suite: files exist with their sizes, any + maskable, square Organization logo', async () => {
+  await test('S1-3 icons + manifest (ICONS-1 generated set): files exist with their sizes, any + maskable, square Organization logo', async () => {
     const why = await checkIcons(I, MANIFEST);
     assert(why.length === 0, why.join('; '));
   });

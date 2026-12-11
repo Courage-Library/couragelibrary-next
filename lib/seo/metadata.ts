@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { siteConfig } from "@/config/site";
 import { SITE_ICONS } from "@/lib/seo/brand-icons";
+import { versionedOgImage } from "@/lib/seo/og-version";
 import { DEFAULT_SHARE } from "@/content/share";
 import type { SeoMetadataProps } from "@/types/seo";
 
@@ -44,7 +45,8 @@ export function constructMetadata({
   // before SEO-1 that default ("/") was inherited by every page that set none — sign-in, dashboard, test pages… all
   // claimed to be a copy of the home page.
   const url = canonicalUrl ? `${siteConfig.url}${canonicalUrl}` : null;
-  const fullOgImage = ogImage.startsWith("http") ? ogImage : `${siteConfig.url}${ogImage}`;
+  // OG-IMAGE-CACHE-BUST: our own share images carry ?v=OG_VERSION (lib/seo/og-version.ts) — bump it when one changes
+  const fullOgImage = versionedOgImage(ogImage.startsWith("http") ? ogImage : `${siteConfig.url}${ogImage}`, siteConfig.url);
 
   return {
     title: fullTitle,
@@ -63,8 +65,8 @@ export function constructMetadata({
     authors: [{ name: "Courage Library Team", url: siteConfig.url }],
     creator: "Courage Library",
     metadataBase: new URL(siteConfig.url),
-    // SEO-1: the final logo suite, static files (lib/seo/brand-icons.ts)
-    icons: { icon: SITE_ICONS.icon.map((i) => ({ ...i })), shortcut: SITE_ICONS.shortcut, apple: { ...SITE_ICONS.apple } },
+    // ICONS-1: generated white-tile icons, static files (lib/seo/brand-icons.ts)
+    icons: { icon: SITE_ICONS.icon.map((i) => ({ ...i })), apple: { ...SITE_ICONS.apple } },
     ...(url ? { alternates: { canonical: url } } : {}),
     openGraph: {
       title: shareTitle,
