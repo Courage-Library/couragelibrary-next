@@ -149,7 +149,28 @@ const unreviewedReferrers = (fkRows) => {
 async function fetchPage(route, cookies) {
   const headers = cookies ? { cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; ') } : {};
   const r = await fetch(`${BASE}${route}`, { headers, redirect: 'manual' });
-  return { status: r.status, body: r.status < 300 ? await r.text() : '' };
+  // Q5-DIAG: the redirect target as a PATH only (never a host, query values or cookies)
+  let to = '';
+  try { to = r.headers.get('location') ? new URL(r.headers.get('location'), BASE).pathname : ''; } catch { to = '?'; }
+  return { status: r.status, body: r.status < 300 ? await r.text() : '', to };
+}
+
+// Q5-DIAG (owner 2026-12-11): SAFE failure detail for the Q-5 page checks — route, HTTP status, redirect path, which
+// assertion failed, the matched error marker / the expected empty-state marker, and the QA-fixture marker NAMES seen in the
+// page (to tell a race from a leak). Never cookies, tokens, e-mails or page HTML. It does NOT decide pass / fail: the
+// checks keep their own expressions unchanged; this only explains a failure (printed by chk on FAIL only).
+const QA_MARKERS = [['qa-fixture-run slug', /qa-fixture-run-/], ['QA_FIXTURE source', /QA_FIXTURE/], ['qa-syllabus-* exam slug', /qa-syllabus-[a-z]/],
+  ['QA exam name', /QA Syllabus Test|QA Fixture/i], ['qa mock slug', /\b(mm-qa-mock|mock-safety-qa|qa-mock)-/]];
+function pageDiag(route, x, { need200 = false, empty = null } = {}) {
+  const why = [];
+  if (x.status >= 500) why.push('5xx');
+  if (need200 && x.status !== 200) why.push(`status ${x.status} (200 expected)`);
+  const eb = (x.body || '').match(ERROR_BOUNDARY);
+  if (eb) why.push('error boundary');
+  const emptyMissing = !!empty && x.status === 200 && !empty.test(x.body || '');
+  if (emptyMissing) why.push('empty-state marker missing');
+  return { r: route, s: x.status, ...(x.to ? { to: x.to } : {}), why, ...(eb ? { matched: eb[0] } : {}),
+    ...(emptyMissing ? { expected: String(empty.source) } : {}), qa: QA_MARKERS.filter(([, rx]) => rx.test(x.body || '')).map(([n]) => n) };
 }
 
 async function pre(c) {
@@ -249,13 +270,14 @@ async function post(c) {
   for (const r of anon) {
     try {
       const x = await fetchPage(r);
-      anonRes.push({ r, s: x.status, ok: pageOk(x.status, x.body) });
+      anonRes.push({ ...pageDiag(r, x), ok: pageOk(x.status, x.body) });
     } catch (e) {
       anonRes.push({ r, s: `ERR ${e.code || e.message}`, ok: false });
     }
   }
-  chk(`Q-5a anonymous pages: no 5xx, no error boundary (${anon.length}, incl. a /learn page from the sitemap)`, anonRes.every((x) => x.ok) && anon.some((r) => r.startsWith('/learn/')),
-    JSON.stringify(anonRes));
+  const hasLearn = anon.some((r) => r.startsWith('/learn/'));
+  chk(`Q-5a anonymous pages: no 5xx, no error boundary (${anon.length}, incl. a /learn page from the sitemap)`, anonRes.every((x) => x.ok) && hasLearn,
+    JSON.stringify({ failing: anonRes.filter((x) => !x.ok), ...(hasLearn ? {} : { why: 'no /learn page in the sitemap' }), qaSeen: anonRes.filter((x) => x.qa.length).map((x) => ({ r: x.r, qa: x.qa })) }));
 
   if (!CI_SIGNIN) {
     skip('Q-5b signed-in student pages', 'LOCAL-SIGNIN-GUARD: QA sign-in only in CI (CI=true)');
@@ -268,10 +290,10 @@ async function post(c) {
   for (const [r, empty] of [['/mock-tests', /No daily mocks scheduled today|No other mock tests yet/], ['/mistakes', null], ['/memory-lock', null], ['/wallet', null],
     ['/settings/profile', null], ['/dashboard', null]]) {
     const x = await fetchPage(r, student);
-    sres.push({ r, s: x.status, ok: x.status === 200 && pageOk(x.status, x.body) && (!empty || empty.test(x.body)) });
+    sres.push({ ...pageDiag(r, x, { need200: true, empty }), ok: x.status === 200 && pageOk(x.status, x.body) && (!empty || empty.test(x.body)) });
   }
   chk('Q-5b qa-student: /mock-tests (empty state), /mistakes, /memory-lock, /wallet (coin + streak history of deleted mocks), /settings/profile, /dashboard → 200, no error boundary',
-    sres.every((x) => x.ok), JSON.stringify(sres));
+    sres.every((x) => x.ok), JSON.stringify({ failing: sres.filter((x) => !x.ok), qaSeen: sres.filter((x) => x.qa.length).map((x) => ({ r: x.r, qa: x.qa })) }));
   const admin = await qa.qaCookies('qa-admin@courage-library.test', BASE);
   const a = await fetchPage('/admin/questions', admin);
   const wantEmpty = totalQuestions === 0; // QA fixture questions of a parallel CI run would fill the list
@@ -289,6 +311,13 @@ function negativeControls() {
   chk('NC-2 an audit row whose protected after ≠ before → Q-1 FAILS',
     auditConsistent({ old_value: { counts: before }, new_value: { counts: after, deleted } }).includes('protected.coin_ledger'));
   chk('NC-3 a page body with the error boundary → Q-5 FAILS', !pageOk(200, '<h1>Something went wrong</h1>'));
+  // Q5-DIAG: the detail names the failed assertion + marker, and carries no page HTML / cookie
+  const d1 = pageDiag('/mock-tests', { status: 200, body: '<div>secret-html <h1>Something went wrong</h1> qa-fixture-run-x</div>' }, { need200: true, empty: /No other mock tests yet/ });
+  const d2 = pageDiag('/wallet', { status: 307, body: '', to: '/auth/login' }, { need200: true });
+  const j = JSON.stringify([d1, d2]);
+  chk('NC-7 Q5-DIAG: an error-boundary page → "error boundary" + the matched marker + "empty-state marker missing" + the QA marker name; a redirect → status + path; no HTML in the detail',
+    d1.why.includes('error boundary') && d1.matched === 'Something went wrong' && d1.why.includes('empty-state marker missing') && d1.qa.includes('qa-fixture-run slug')
+      && d2.why.includes('status 307 (200 expected)') && d2.to === '/auth/login' && !/secret-html|<div|<h1/.test(j));
   chk('NC-4 a referencing table outside the reviewed lists → P-4 FAILS', unreviewedReferrers([{ child: 'new_question_table', parent: 'questions' }]).length === 1);
   chk('NC-5 a live_test_certificates row on a purged attempt → P-5 FAILS',
     liveReferences([{ ns: 'public', child: 'live_test_certificates', col: 'attempt_id', refs: 1 }]).length === 1);

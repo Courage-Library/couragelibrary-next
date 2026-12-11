@@ -131,11 +131,12 @@ test('C-10 workflow is public-safe: no artifact upload except the failure-only s
     && new RegExp(`^ {10}path: \\$\\{\\{ runner\\.temp \\}\\}/${dir}/$`, 'm').test(body) && /^ {10}retention-days: [1-7]$/m.test(body) && !/\n {10}path: [^\n]*\n {12}/.test(body);
   const build = uploads.filter(([, , body]) => sameKind(body, 'failure\\(\\)', 'build-diag'));
   // CI-DIAG-L13-K14 (owner 2026-11-13): the gate-log upload covers the pages AND security shards (QBKEY1 joins UX2A-LIVE)
-  const gate = uploads.filter(([, , body]) => sameKind(body, "failure\\(\\) && \\(matrix\\.shard == 'pages' \\|\\| matrix\\.shard == 'security'\\)", 'gate-logs'));
+  // Q5-DIAG (owner 2026-12-11): dbfree joins (CONTENT-PURGE-169-LIVE's sanitized Q-5 detail, failure only)
+  const gate = uploads.filter(([, , body]) => sameKind(body, "failure\\(\\) && \\(matrix\\.shard == 'pages' \\|\\| matrix\\.shard == 'security' \\|\\| matrix\\.shard == 'dbfree'\\)", 'gate-logs'));
   assert(build.length === 4 && gate.length === 1, `an artifact upload that is not a failure-only sanitized log (build-diag ×4, gate-logs ×1): build ${build.length}, gate ${gate.length}\n${uploads.map((u) => u[2]).join('\n')}`);
   assert((w.match(/--keep-log "\$RUNNER_TEMP\/build-diag"/g) || []).length === 4, 'the build-diag folder is written only by run-quiet --keep-log (the sanitizer)');
   const gateKeeps = [...w.matchAll(/"\$Q ([A-Z0-9-]+) --keep-log \$RUNNER_TEMP\/gate-logs -- /g)].map((m) => m[1]);
-  assert(JSON.stringify(gateKeeps) === '["QBKEY1","UX2A-LIVE"]' && (w.match(/gate-logs/g) || []).length === 4, `the gate-logs folder is written only by run-quiet --keep-log on QBKEY1 and UX2A-LIVE (got ${JSON.stringify(gateKeeps)})`);
+  assert(JSON.stringify(gateKeeps) === '["CONTENT-PURGE-169-LIVE","QBKEY1","UX2A-LIVE"]' && (w.match(/gate-logs/g) || []).length === 5, `the gate-logs folder is written only by run-quiet --keep-log on CONTENT-PURGE-169-LIVE, QBKEY1 and UX2A-LIVE (got ${JSON.stringify(gateKeeps)})`);
   assert(!/\btee\b/.test(w), 'tee present');
   assert(/CI_QUIET: '1'/.test(w), 'CI_QUIET not set');
   const gateLines = w.split('\n').filter((l) => /node scripts\/(test_|smoke\/|e2e\/|diag\/net-probe|ci\/db-sessions)/.test(l) && !/^\s*#/.test(l));
@@ -401,8 +402,8 @@ test('C-19 CI-SPEED-1: shard isolation (every shared-group writer in the db shar
   // CI-LEAN-2: EXAM-CATEGORIES-LIVE is now the db shard's LAST line — the anchor takes the continuation before it
   const EC = ' \\\n            "$Q EXAM-CATEGORIES-LIVE -- node scripts/live/test_exam_categories.cjs"\n';
   // anchored on the dbfree shard's LAST gate line (no trailing backslash)
-  const LAST = '"$Q CONTENT-PURGE-169-LIVE -- node scripts/live/test_content_purge_169_live.cjs --post http://localhost:3100"\n';
-  const movedQa = w.replace(EC, '\n').replace(LAST, '"$Q CONTENT-PURGE-169-LIVE -- node scripts/live/test_content_purge_169_live.cjs --post http://localhost:3100" \\\n            "$Q EXAM-CATEGORIES-LIVE -- node scripts/live/test_exam_categories.cjs"\n');
+  const LAST = '"$Q CONTENT-PURGE-169-LIVE --keep-log $RUNNER_TEMP/gate-logs -- node scripts/live/test_content_purge_169_live.cjs --post http://localhost:3100"\n';
+  const movedQa = w.replace(EC, '\n').replace(LAST, '"$Q CONTENT-PURGE-169-LIVE --keep-log $RUNNER_TEMP/gate-logs -- node scripts/live/test_content_purge_169_live.cjs --post http://localhost:3100" \\\n            "$Q EXAM-CATEGORIES-LIVE -- node scripts/live/test_exam_categories.cjs"\n');
   assert(movedQa !== w && w.includes(EC) && w.includes(LAST) && isolationProblems(movedQa).bad.some((x) => /EXAM-CATEGORIES-LIVE \(dbfree\)/.test(x)), 'negative control: a QA-exam-row gate moved into dbfree was NOT caught');
   // (b) per-suite caps: both live jobs run every gate through --caps, and every gate id has a cap (120..900 s)
   const caps = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/ci/live-gate-caps.json'), 'utf8')).gates;

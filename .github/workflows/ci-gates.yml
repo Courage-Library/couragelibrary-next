@@ -677,7 +677,7 @@ jobs:
             "$Q PAY1-B2B-LIVE -- node scripts/live/test_pay1_b2b.cjs" \
             "$Q LESSON-PERF-B3-LIVE -- node scripts/live/test_lesson_perf_b3.cjs http://localhost:3100" \
             "$Q PAY1-B3-LIVE -- node scripts/live/test_pay1_b3.cjs" \
-            "$Q CONTENT-PURGE-169-LIVE -- node scripts/live/test_content_purge_169_live.cjs --post http://localhost:3100"
+            "$Q CONTENT-PURGE-169-LIVE --keep-log $RUNNER_TEMP/gate-logs -- node scripts/live/test_content_purge_169_live.cjs --post http://localhost:3100"
       - name: Live gates — shard security (catalog / authz / row-disjoint DB gates; summary lines only)
         if: matrix.shard == 'security'
         env:
@@ -730,8 +730,10 @@ jobs:
       # SANITIZED log on a failure (log-scan flagged lines and env-looking lines redacted; same as CI-FLAKE-1 build logs).
       # CI-DIAG-L13-K14: the same for QBKEY1 (security shard; K-14 first failed in dispatch #207) — K-14 names offending
       # questions by masked id + reason only, never content
-      - name: CI-LIVE-GATES-1 — sanitized UX2A-LIVE / QBKEY1 log (failure only; scanned lines redacted, no env)
-        if: failure() && (matrix.shard == 'pages' || matrix.shard == 'security')
+      # Q5-DIAG (owner 2026-12-11): the same for CONTENT-PURGE-169-LIVE (dbfree; Q-5a / Q-5b failed in CI only, dispatch
+      # 48796135643) — route, status, redirect path, failed assertion, marker names only, never HTML / cookies / e-mails
+      - name: CI-LIVE-GATES-1 — sanitized UX2A-LIVE / QBKEY1 / CONTENT-PURGE-169-LIVE log (failure only; scanned lines redacted, no env)
+        if: failure() && (matrix.shard == 'pages' || matrix.shard == 'security' || matrix.shard == 'dbfree')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (node24)
         with:
           name: gate-logs-${{ github.job }}-${{ matrix.shard }}-${{ github.run_attempt }}
