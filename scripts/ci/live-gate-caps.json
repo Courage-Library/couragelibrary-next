@@ -319,6 +319,10 @@
       "measured": 15,
       "cap": 240
     },
+    "CONTENT-PURGE-169-LIVE": {
+      "measured": 6,
+      "cap": 180
+    },
     "FEEDBACK-1-LIVE": {
       "measured": 10,
       "cap": 180

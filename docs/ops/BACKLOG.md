@@ -231,6 +231,16 @@ The CI log keeps summaries only, so the first-attempt messages are not known. **
 gate's failure message reach the summary (masked), then fix the cause. **Done when** each passes 3 consecutive live
 runs, or the cause is fixed with a negative control.
 
+## BACKUP-SEAL-CHECK (169 release, 2026-12-11 — owner): pre-168 backup manifest seal "missing or broken"
+
+**What:** `scripts/db/backup.cjs pre-169-content-purge --resilient` (2026-12-11 13:07 UTC) reported for the previous
+backup `pre-168-merge-guard-2026-12-10T19-15-32-resilient`: "manifest seal missing or broken", so it took a FULL backup
+instead of an incremental one. The new backup (pre-169-content-purge-2026-12-11T13-07-17-resilient) verified 100 %;
+local-pg `up` restored from the pre-168 backup without a seal complaint the same day. **The task (no action yet):**
+find out why the pre-168 seal is missing or broken (written at all? changed after writing? sealed by an older tool
+version?), check every backup still kept for a valid seal, and make the backup tool or a gate report a broken seal on
+the backup it has just written — a restore must never depend on an unsealed manifest.
+
 ## WORKER-STARTUP-CPU (GATE-SPEED release, 2026-12-10 — owner): 10021 again — CF-STARTUP-CPU is still open
 
 **What:** cloudflare-deploy run 48606512865 (4a15f483) failed at "Upload a new version (not serving traffic)" with

@@ -367,7 +367,7 @@ check('D-7', 'negative controls: each broken layout FAILS', () => {
   let overBudget = WF;
   for (const l of TAILHEAD) overBudget = mut(overBudget, l, '');
   overBudget = mut(overBudget, DBLAST, `${DBLAST.replace(/\n$/, ' \\\n')}${TAILHEAD.join('').replace(/ \\\n$/, '\n')}`);
-  const DBFREE_LAST = '            "$Q PAY1-B3-LIVE -- node scripts/live/test_pay1_b3.cjs"\n';
+  const DBFREE_LAST = '            "$Q CONTENT-PURGE-169-LIVE -- node scripts/live/test_content_purge_169_live.cjs --post http://localhost:3100"\n';
   const cases = [
     ['a gate dropped (MOCK-MEDIUM-LIVE)', 'coverage', mut(WF, MM, '')],
     ['a gate duplicated (CA1-TAXONOMY-LIVE also in dbtail)', 'coverage', mut(WF, MM, MM + L('CA1-TAXONOMY-LIVE', 'scripts/live/test_ca1_taxonomy.cjs'))],
