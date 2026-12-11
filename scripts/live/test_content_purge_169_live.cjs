@@ -1,0 +1,286 @@
+#!/usr/bin/env node
+/**
+ * CONTENT-PURGE-169-LIVE — migration 169 CONTENT-PURGE-FULL (owner decision #104 D1–D4 + #104 ADDENDUM 2026-12-11).
+ *
+ *   node scripts/live/test_content_purge_169_live.cjs --pre            before the apply: READ ONLY, nothing written
+ *   node scripts/live/test_content_purge_169_live.cjs --post [<base>]  after the apply: the proof + the pages
+ *
+ * --pre (one READ ONLY transaction; the owner reviews this output before the apply):
+ *   P-0 168 applied; 169 not in the ledger; no CONTENT_PURGE "169 …" audit row
+ *   P-1 the live counts = the pins IN THE MIGRATION FILE (single source: c_pins / c_audit_min are parsed from it),
+ *       computed exactly as 169 computes them (QA split included) — a difference means the pins must be re-reviewed
+ *   P-2 exactly the 4 named question delete guards exist + are enabled, and they are the ONLY delete triggers on the
+ *       purged tables (a new delete trigger would need its own review)
+ *   P-3 RLS is on for all 21 touched tables
+ *   P-4 catalog-driven: every table with an FK into a purged table is itself purged or pinned at 0 (a table added
+ *       after the review would otherwise be cascaded / SET NULL silently)
+ * --post:
+ *   Q-1 169 APPLIED once in the ledger; exactly ONE CONTENT_PURGE "169 …" row; its before counts = the file's pins,
+ *       its deleted counts = the pins of the purged tables, its protected after counts = its before counts
+ *   Q-2 no REAL row left in any purged table (QA fixtures — created by later CI runs — are not counted)
+ *   Q-3 the real templates: as many as pinned, all inactive
+ *   Q-4 the 4 guards enabled ('O'); every trigger on the touched tables enabled; RLS on all 21
+ *   Q-5 pages, no 5xx and no error boundary: anonymous /current-affairs, /exams/ssc-cgl, /mock-tests, a /learn page
+ *       from the sitemap; signed in (CI only — LOCAL-SIGNIN-GUARD) as qa-student: /mock-tests (empty state), /mistakes,
+ *       /memory-lock, /wallet (coin + streak history with MOCK_TEST source ids of deleted mocks), /settings/profile,
+ *       /dashboard; as qa-admin: /admin/questions (empty state when no question exists at that moment)
+ * Negative controls (--post, offline on fabricated inputs; each must make its check FAIL): NC-1 a purged table with a
+ *   real row → Q-2 fails; NC-2 an audit row whose protected after ≠ before → Q-1 fails; NC-3 a page body with the error
+ *   boundary → Q-5 fails; NC-4 a referencing table outside the reviewed lists → P-4 fails.
+ * SAFE-NET: counts, names and HTTP statuses only — never row data, ids of people, hosts or keys.
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const ROOT = path.resolve(__dirname, '..', '..');
+const { pgClient, mask } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
+// LIVE-LOCK-SWEEP: the one shared transaction helper (timeouts + rollback); READ ONLY here — this gate never writes
+const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+
+const MIGRATION = '20261211000169_content_purge_full.sql';
+const SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations', MIGRATION), 'utf8').replace(/\r\n/g, '\n');
+const PRE = process.argv.includes('--pre');
+const POST = process.argv.includes('--post');
+const BASE = (process.argv.slice(2).find((a) => /^https?:/.test(a)) || 'http://localhost:3100').replace(/\/$/, '');
+const CI_SIGNIN = process.env.CI === 'true';
+
+/** the migration's own constants (single source) */
+const PINS = JSON.parse(SQL.match(/c_pins CONSTANT jsonb := '(\{[\s\S]*?\})'::jsonb;/)[1]);
+const AUDIT_MIN = Number(SQL.match(/c_audit_min CONSTANT bigint := (\d+);/)[1]);
+const list = (name) => [...SQL.match(new RegExp(`${name} CONSTANT text\\[\\] := ARRAY\\[([^\\]]+)\\]`))[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
+const PURGED = list('c_purged');
+const ZERO = list('c_zero');
+const PROTECTED = list('c_protected');
+const RLS_TABLES = list('c_rls_tables');
+const GUARDS = [
+  ['question_options', 'trg_qf_question_options_integrity'],
+  ['question_answers', 'trg_qf_question_answers_integrity'],
+  ['question_version_authoring', 'trg_qf_question_version_authoring_integrity'],
+  ['question_versions', 'trg_qf_question_version_integrity'],
+];
+const ERROR_BOUNDARY = /Something went wrong|Application error: a (client|server)-side exception/i;
+
+let ok = true;
+let n = 0;
+let skipped = 0;
+const chk = (name, cond, info) => {
+  n++;
+  if (!cond) ok = false;
+  console.log(`${cond ? 'PASS' : 'FAIL'} ${name}${cond ? '' : ' — ' + mask(String(info ?? '')).slice(0, 600)}`);
+};
+const skip = (name, why) => {
+  skipped++;
+  console.log(`SKIP ${name} — ${why}`);
+};
+
+/** the real / QA split, exactly as 169 draws it (169 deletes the real side only) */
+const SPLIT = `
+  with rq as (select q.id from public.questions q left join public.exams e on e.id = q.exam_id
+                left join public.canonical_taxonomy_nodes n on n.id = q.canonical_topic_id
+               where not (coalesce(n.is_qa_fixture, false) or coalesce(n.metadata->>'source', '') like 'QA_FIXTURE%' or coalesce(e.slug, '') like 'qa-%')),
+       rv as (select v.id from public.question_versions v where v.question_id in (select id from rq)),
+       rt as (select t.id from public.mock_templates t join public.exams e on e.id = t.exam_id
+               where t.slug not like 'qa-fixture-run-%' and e.slug not like 'qa-%'),
+       rm as (select m.id from public.mock_tests m left join public.mock_templates t on t.id = m.template_id left join public.exams e on e.id = t.exam_id
+               where m.slug not like 'qa-fixture-run-%' and coalesce(t.slug, '') not like 'qa-fixture-run-%' and coalesce(e.slug, '') not like 'qa-%'),
+       ra as (select a.id from public.test_attempts a where a.mock_test_id in (select id from rm)),
+       rr as (select r.id from public.test_results r where r.attempt_id in (select id from ra) or r.mock_test_id in (select id from rm)),
+       rmv as (select x.id from public.user_mistake_vault x where x.question_id in (select id from rq))`;
+/** real rows per purged table (what 169 deletes, or what is left of it afterwards) */
+const REAL_ROWS = `${SPLIT}
+  select jsonb_build_object(
+    'questions', (select count(*) from rq),
+    'question_versions', (select count(*) from rv),
+    'question_options', (select count(*) from public.question_options where question_version_id in (select id from rv)),
+    'question_answers', (select count(*) from public.question_answers where question_version_id in (select id from rv)),
+    'question_version_authoring', (select count(*) from public.question_version_authoring where version_id in (select id from rv)),
+    'question_sources', (select count(*) from public.question_sources where question_id in (select id from rq)),
+    'question_subtopic_suggestions', (select count(*) from public.question_subtopic_suggestions where question_id in (select id from rq)),
+    'mock_tests', (select count(*) from rm),
+    'mock_sections', (select count(*) from public.mock_sections where mock_test_id in (select id from rm)),
+    'mock_questions', (select count(*) from public.mock_questions where mock_test_id in (select id from rm)),
+    'test_attempts', (select count(*) from ra),
+    'attempt_answers', (select count(*) from public.attempt_answers where attempt_id in (select id from ra)),
+    'attempt_proctor_events', (select count(*) from public.attempt_proctor_events where attempt_id in (select id from ra)),
+    'test_results', (select count(*) from rr),
+    'section_results', (select count(*) from public.section_results where test_result_id in (select id from rr)),
+    'user_mistake_vault', (select count(*) from rmv),
+    'user_mistake_occurrences', (select count(*) from public.user_mistake_occurrences o where o.vault_id in (select id from rmv)
+                                   or o.question_id in (select id from rq) or o.question_version_id in (select id from rv)),
+    'user_question_bookmarks', (select count(*) from public.user_question_bookmarks b where b.question_id in (select id from rq) or b.question_version_id in (select id from rv)),
+    'practice_answers', (select count(*) from public.practice_answers p where p.question_id in (select id from rq) or p.question_version_id in (select id from rv)),
+    'question_errata_reports', (select count(*) from public.question_errata_reports r where r.question_id in (select id from rq) or r.question_version_id in (select id from rv)),
+    'real_templates', (select count(*) from rt),
+    'real_templates_active', (select count(*) from public.mock_templates where is_active and id in (select id from rt)),
+    'qa_questions', (select count(*) from public.questions) - (select count(*) from rq),
+    'qa_mocks', (select count(*) from public.mock_tests) - (select count(*) from rm),
+    'qa_templates', (select count(*) from public.mock_templates) - (select count(*) from rt),
+    'qa_attempts', (select count(*) from public.test_attempts) - (select count(*) from ra)) j`;
+
+// ---------------------------------------------------------------- pure checks (also used by the negative controls)
+const realLeft = (real) => PURGED.filter((t) => Number(real[t]) !== 0);
+const auditConsistent = (row) => {
+  const before = row?.old_value?.counts || {};
+  const after = row?.new_value?.counts || {};
+  const deleted = row?.new_value?.deleted || {};
+  const bad = [];
+  for (const [k, v] of Object.entries(PINS)) if (Number(before[k]) !== Number(v)) bad.push(`before.${k}`);
+  for (const t of PURGED) if (Number(deleted[t]) !== Number(PINS[t])) bad.push(`deleted.${t}`);
+  for (const t of PROTECTED) if (Number(after[t]) !== Number(before[t])) bad.push(`protected.${t}`);
+  return bad;
+};
+const pageOk = (status, body) => status < 500 && !ERROR_BOUNDARY.test(body || '');
+const unreviewedReferrers = (fkRows) => {
+  const known = new Set([...PURGED, ...ZERO]);
+  return [...new Set(fkRows.filter((f) => PURGED.includes(f.parent) && !known.has(f.child)).map((f) => f.child))];
+};
+
+async function fetchPage(route, cookies) {
+  const headers = cookies ? { cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; ') } : {};
+  const r = await fetch(`${BASE}${route}`, { headers, redirect: 'manual' });
+  return { status: r.status, body: r.status < 300 ? await r.text() : '' };
+}
+
+async function pre(c) {
+  const one = async (s, p) => (await c.query(s, p)).rows[0];
+  await withLiveTransaction(c, async () => {
+    const led = await one(`select
+        exists (select 1 from public.schema_migration_ledger where filename = '20261210000168_taxonomy_merge_qa_fixture_guard.sql' and status = 'APPLIED') a168,
+        exists (select 1 from public.schema_migration_ledger where filename = $1) a169,
+        exists (select 1 from public.admin_audit_logs where action_type = 'CONTENT_PURGE' and reason like '169 %') ran`, [MIGRATION]);
+    chk('P-0 168 applied; 169 not in the ledger; no CONTENT_PURGE "169" audit row', led.a168 && !led.a169 && !led.ran, JSON.stringify(led));
+
+    const real = (await one(REAL_ROWS)).j;
+    const live = {};
+    for (const t of [...ZERO, ...PROTECTED]) live[t] = Number((await one(`select count(*) n from public.${t}`)).n);
+    for (const t of PURGED) live[t] = Number((await one(`select count(*) n from public.${t}`)).n);
+    live.mock_templates = Number((await one(`select count(*) n from public.mock_templates`)).n);
+    live.mock_templates_active = Number((await one(`select count(*) n from public.mock_templates where is_active`)).n);
+    for (const k of ['qa_questions', 'qa_mocks', 'qa_templates', 'qa_attempts']) live[k] = Number(real[k]);
+    const diff = Object.keys(PINS).filter((k) => Number(live[k]) !== Number(PINS[k]));
+    const audit = Number((await one(`select count(*) n from public.admin_audit_logs`)).n);
+    const realEqTotal = PURGED.every((t) => Number(real[t]) === live[t]);
+    chk(`P-1 live counts = the ${Object.keys(PINS).length} pins in ${MIGRATION} (QA split included); every row of a purged table is real; admin_audit_logs ${audit} >= ${AUDIT_MIN}`,
+      diff.length === 0 && audit >= AUDIT_MIN && realEqTotal, `differs: ${diff.map((k) => `${k} live ${live[k]} pin ${PINS[k]}`).join(', ')}${realEqTotal ? '' : ' · a purged table holds a QA fixture row'}`);
+
+    const trg = (await c.query(`select c.relname t, t.tgname g, t.tgenabled::text e from pg_trigger t join pg_class c on c.oid = t.tgrelid
+        where not t.tgisinternal and c.relnamespace = 'public'::regnamespace and c.relname = any($1) and (t.tgtype & 8) = 8`, [PURGED])).rows;
+    const want = GUARDS.map(([t, g]) => `${t}.${g}`).sort();
+    const have = trg.map((x) => `${x.t}.${x.g}`).sort();
+    chk('P-2 the delete triggers on the purged tables are exactly the 4 named question guards, all enabled',
+      JSON.stringify(want) === JSON.stringify(have) && trg.every((x) => x.e === 'O'), JSON.stringify(trg));
+
+    const rls = (await c.query(`select relname, relrowsecurity r from pg_class where relnamespace = 'public'::regnamespace and relname = any($1)`, [RLS_TABLES])).rows;
+    chk(`P-3 RLS on for all ${RLS_TABLES.length} touched tables`, rls.length === RLS_TABLES.length && rls.every((x) => x.r), JSON.stringify(rls.filter((x) => !x.r)));
+
+    const fks = (await c.query(`select cl.relname child, pl.relname parent from pg_constraint con join pg_class cl on cl.oid = con.conrelid
+        join pg_class pl on pl.oid = con.confrelid where con.contype = 'f' and cl.relnamespace = 'public'::regnamespace and pl.relnamespace = 'public'::regnamespace`)).rows;
+    const extra = unreviewedReferrers(fks);
+    chk('P-4 every table with an FK into a purged table is purged or pinned at 0 (catalog-driven)', extra.length === 0, `not reviewed: ${extra.join(', ')}`);
+  }, { readOnly: true });
+}
+
+async function post(c) {
+  const one = async (s, p) => (await c.query(s, p)).rows[0];
+  let totalQuestions = -1;
+  await withLiveTransaction(c, async () => {
+    const led = await one(`select count(*) filter (where status = 'APPLIED')::int a, count(*)::int n from public.schema_migration_ledger where filename = $1`, [MIGRATION]);
+    const rows = (await c.query(`select old_value, new_value from public.admin_audit_logs where action_type = 'CONTENT_PURGE' and reason like '169 %'`)).rows;
+    const bad = rows.length === 1 ? auditConsistent(rows[0]) : ['rows'];
+    chk('Q-1 169 APPLIED once; ONE CONTENT_PURGE "169" row: before = the pins, deleted = the pinned purge counts, protected after = before',
+      led.a === 1 && led.n === 1 && rows.length === 1 && bad.length === 0, `ledger ${JSON.stringify(led)} · audit rows ${rows.length} · ${bad.join(', ')}`);
+
+    const real = (await one(REAL_ROWS)).j;
+    totalQuestions = Number(real.questions) + Number(real.qa_questions);
+    const left = realLeft(real);
+    chk('Q-2 no real row left in any of the 20 purged tables (QA fixtures not counted)', left.length === 0, left.map((t) => `${t} ${real[t]}`).join(', '));
+    chk(`Q-3 the real templates: ${PINS.mock_templates} (pinned), none active`,
+      Number(real.real_templates) === Number(PINS.mock_templates) && Number(real.real_templates_active) === 0, `${real.real_templates} / active ${real.real_templates_active}`);
+
+    const g = (await c.query(`select c.relname t, t.tgname g, t.tgenabled::text e from pg_trigger t join pg_class c on c.oid = t.tgrelid
+        where c.relnamespace = 'public'::regnamespace and c.relname = any($1)`, [RLS_TABLES])).rows;
+    const guardsOn = GUARDS.every(([t, n2]) => g.some((x) => x.t === t && x.g === n2 && x.e === 'O'));
+    const rls = (await c.query(`select relname, relrowsecurity r from pg_class where relnamespace = 'public'::regnamespace and relname = any($1)`, [RLS_TABLES])).rows;
+    chk('Q-4 the 4 guards enabled; every trigger on the touched tables enabled; RLS on for all touched tables',
+      guardsOn && g.every((x) => x.e === 'O') && rls.length === RLS_TABLES.length && rls.every((x) => x.r),
+      JSON.stringify({ off: g.filter((x) => x.e !== 'O').map((x) => `${x.t}.${x.g}`), rlsOff: rls.filter((x) => !x.r).map((x) => x.relname) }));
+  }, { readOnly: true });
+
+  // ---------- Q-5 pages
+  const anon = ['/current-affairs', '/exams/ssc-cgl', '/mock-tests'];
+  try {
+    const sm = await fetchPage('/sitemap.xml');
+    const learn = (sm.body.match(/<loc>[^<]*?(\/learn\/[^<]+)<\/loc>/) || [])[1];
+    if (learn) anon.push(learn.replace(/&amp;/g, '&'));
+  } catch {
+    /* the sitemap is optional for this check */
+  }
+  const anonRes = [];
+  for (const r of anon) {
+    try {
+      const x = await fetchPage(r);
+      anonRes.push({ r, s: x.status, ok: pageOk(x.status, x.body) });
+    } catch (e) {
+      anonRes.push({ r, s: `ERR ${e.code || e.message}`, ok: false });
+    }
+  }
+  chk(`Q-5a anonymous pages: no 5xx, no error boundary (${anon.length}, incl. a /learn page from the sitemap)`, anonRes.every((x) => x.ok) && anon.some((r) => r.startsWith('/learn/')),
+    JSON.stringify(anonRes));
+
+  if (!CI_SIGNIN) {
+    skip('Q-5b signed-in student pages', 'LOCAL-SIGNIN-GUARD: QA sign-in only in CI (CI=true)');
+    skip('Q-5c admin questions list', 'LOCAL-SIGNIN-GUARD: QA sign-in only in CI (CI=true)');
+    return;
+  }
+  const qa = require('./qa-session.cjs');
+  const student = await qa.qaCookies('qa-student@courage-library.test', BASE);
+  const sres = [];
+  for (const [r, empty] of [['/mock-tests', /No daily mocks scheduled today|No other mock tests yet/], ['/mistakes', null], ['/memory-lock', null], ['/wallet', null],
+    ['/settings/profile', null], ['/dashboard', null]]) {
+    const x = await fetchPage(r, student);
+    sres.push({ r, s: x.status, ok: x.status === 200 && pageOk(x.status, x.body) && (!empty || empty.test(x.body)) });
+  }
+  chk('Q-5b qa-student: /mock-tests (empty state), /mistakes, /memory-lock, /wallet (coin + streak history of deleted mocks), /settings/profile, /dashboard → 200, no error boundary',
+    sres.every((x) => x.ok), JSON.stringify(sres));
+  const admin = await qa.qaCookies('qa-admin@courage-library.test', BASE);
+  const a = await fetchPage('/admin/questions', admin);
+  const wantEmpty = totalQuestions === 0; // QA fixture questions of a parallel CI run would fill the list
+  chk('Q-5c qa-admin /admin/questions → 200, no error boundary; "No questions found" when no question exists',
+    a.status === 200 && pageOk(a.status, a.body) && (!wantEmpty || /No questions found|No questions match your filters/.test(a.body)),
+    `status ${a.status}`);
+}
+
+function negativeControls() {
+  const real = Object.fromEntries(PURGED.map((t) => [t, 0]));
+  chk('NC-1 a purged table with one real row → Q-2 FAILS', realLeft({ ...real, practice_answers: 1 }).length === 1);
+  const before = { ...PINS };
+  const after = { ...PINS, coin_ledger: Number(PINS.coin_ledger) - 1 };
+  const deleted = Object.fromEntries(PURGED.map((t) => [t, PINS[t]]));
+  chk('NC-2 an audit row whose protected after ≠ before → Q-1 FAILS',
+    auditConsistent({ old_value: { counts: before }, new_value: { counts: after, deleted } }).includes('protected.coin_ledger'));
+  chk('NC-3 a page body with the error boundary → Q-5 FAILS', !pageOk(200, '<h1>Something went wrong</h1>'));
+  chk('NC-4 a referencing table outside the reviewed lists → P-4 FAILS', unreviewedReferrers([{ child: 'new_question_table', parent: 'questions' }]).length === 1);
+}
+
+(async () => {
+  if (PRE === POST) {
+    console.log('usage: --pre (before the apply, read only) | --post [<base url>] (after the apply)');
+    process.exit(2);
+  }
+  const c = pgClient();
+  await c.connect();
+  try {
+    if (PRE) await pre(c);
+    else {
+      await post(c);
+      negativeControls();
+    }
+  } catch (e) {
+    chk('CONTENT-PURGE-169-LIVE ran', false, `${e.code || ''} ${e.message}`);
+  } finally {
+    await c.end().catch(() => {});
+  }
+  console.log(`\nCONTENT-PURGE-169-LIVE: ${ok ? `${n}/${n} passed` : 'FAILURES'}${skipped ? ` (${skipped} skipped)` : ''} (${PRE ? '--pre' : '--post'})`);
+  process.exit(ok ? 0 : 1);
+})();
