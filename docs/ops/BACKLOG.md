@@ -80,7 +80,7 @@ its pin. Security / payment gates stay blocking while they are fixed. Next step 
 Read-only count 2026-12-13 (after CI-DB-WAIT): `public.test_attempts` holds 0 rows (CONTENT-PURGE-1), 0 with a NULL
 `access_tier`, 0 created after 151 without one. No app path can create one: `mock_test_id` is NOT NULL (002), 151's trigger
 sets `fn_access_tier(…)` on insert (never NULL — PRO when no policy) and keeps it on update. The only way to a NULL tier is
-migration 170's QA-only switch (`app.qa_fixture_null_tier`, PAY1-B6-LIVE B-4 — draft `docs/database/drafts/170_draft_…`).
+migration 170's QA-only switch (`app.qa_fixture_null_tier`, PAY1-B6-LIVE B-4 — `supabase/migrations/20261213000170_qa_fixture_null_tier.sql`).
 To close (owner decision): replace the switch with a NOT NULL constraint on `access_tier`, drop B-4's tier-less case and
 `fn_pro_refund_eligibility`'s TIER_AT_CHECK_TIME fallback (151) with it. Not blocking.
 

@@ -1,5 +1,5 @@
 -- =====================================================================================================================
--- Rollback for 170 QA-FIXTURE-NULL-TIER (DRAFT; becomes docs/database/rollback/170_rollback.sql at release).
+-- Rollback for 170 QA-FIXTURE-NULL-TIER (supabase/migrations/20261213000170_qa_fixture_null_tier.sql).
 -- ROLLBACK-CHAIN: run first: none
 -- Restores fn_test_attempt_access_tier to the 151 body byte-exactly (QA-NULL-TIER-170 R-1 compares it with 151). No data
 -- change. WARNING: after this rollback PAY1-B6-LIVE B-4 cannot build its tier-less attempt without DDL — it FAILS

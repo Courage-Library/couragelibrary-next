@@ -1,7 +1,7 @@
 -- =====================================================================================================================
--- 170 QA-FIXTURE-NULL-TIER — DRAFT, NOT APPLIED (owner decision 2026-12-13, CI-SPEED-1 option 1).
--- At release: owner "go" → backup + TLS → CI-DB-WAIT → move to supabase/migrations/<ts>_170_qa_fixture_null_tier.sql →
--- dry-run → apply (scripts/db/apply-migration.cjs) → verify → ledger → one live dispatch. Never while another lane releases.
+-- 170 QA-FIXTURE-NULL-TIER (owner decision 2026-12-13, CI-SPEED-1 option 1; owner "go" for the release 2026-12-13).
+-- Release: backup + TLS → CI-DB-WAIT → dry-run → apply (scripts/db/apply-migration.cjs) → verify → ledger → live dispatches.
+-- Never edit after it is applied.
 --
 -- Why: PAY1-B6-LIVE B-4 needs one attempt WITHOUT a recorded tier (an attempt from before 151). It made one with
 -- `ALTER TABLE public.test_attempts DISABLE TRIGGER …` — an ACCESS EXCLUSIVE lock on the production table that blocked
@@ -20,7 +20,7 @@
 --   recorded exactly as in 151. UPDATE: unchanged (the recorded tier is never rewritten).
 -- Unchanged: the signature, SECURITY INVOKER, search_path '', the trigger, the grants (CREATE OR REPLACE keeps the ACL;
 -- the REVOKE below repeats 151's). SECURITY DEFINER: none added (scripts/secdef/allowlist.json untouched). Types: none.
--- Rollback: docs/database/drafts/170_draft_rollback.sql (the 151 body byte-exactly). No BEGIN / COMMIT (the runner owns
+-- Rollback: docs/database/rollback/170_rollback.sql (the 151 body byte-exactly). No BEGIN / COMMIT (the runner owns
 -- the transaction). Gates: QA-NULL-TIER-170 (offline, scripts/test_qa_null_tier_170.cjs); PAY1-B6-LIVE B-4 + N-1..N-3
 -- (--pre170 before the apply). Follow-up: BACKLOG TIER-NOT-NULL.
 -- =====================================================================================================================

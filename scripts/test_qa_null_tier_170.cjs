@@ -21,8 +21,9 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
-const DRAFT = 'docs/database/drafts/170_draft_qa_fixture_null_tier.sql';
-const RB = 'docs/database/drafts/170_draft_rollback.sql';
+// released 2026-12-13 (owner "go"): the draft moved into supabase/migrations, the rollback into docs/database/rollback
+const DRAFT = 'supabase/migrations/20261213000170_qa_fixture_null_tier.sql';
+const RB = 'docs/database/rollback/170_rollback.sql';
 const M151 = 'supabase/migrations/20261119000151_pay1_b6_refunds.sql';
 const LIVE = 'scripts/live/test_pay1_b6.cjs';
 const SWITCH = 'app.qa_fixture_null_tier';
@@ -112,7 +113,7 @@ const L = read(LIVE);
 test('R-1 draft 170: the trigger leaves the tier NULL only when the switch is on AND the mock is a QA fixture; else 151 exactly', () => {
   checkDraft(D);
   const placed = fs.readdirSync(path.join(ROOT, 'supabase/migrations')).filter((f) => /170.*qa_fixture_null_tier/.test(f));
-  assert(placed.length === 0, `still a draft until the release: ${placed}`);
+  assert(placed.length === 1 && !fs.existsSync(path.join(ROOT, 'docs/database/drafts/170_draft_qa_fixture_null_tier.sql')), `exactly one 170 in supabase/migrations, no draft left: ${placed}`);
   return 'nested IF, QA exam + fixture prefix, INVOKER, 151 line kept';
 });
 test('R-2 rollback draft: chain line; the 151 body byte-exactly', () => checkRollback(R, S151) && 'equal to 151');
