@@ -2,6 +2,21 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## PICKER-TAG-PROP (ADMIN-UX-4 release, 2026-12-13 — owner): the coverage page hides the picker's status tag with CSS
+
+/admin/coverage hides the shared exam picker's Live / Draft tag (the exam's status, not the course's) with a CSS rule on
+its wrapper (`[&_[data-exam-tag]]:hidden` in `components/admin/lessons/coverage-matrix.tsx`; gate ADMIN-UX-4-COVERAGE
+C-11). The no-JS fallback `<select>` still reads "· Live" in its option text, which CSS cannot hide. To close: give the
+shared picker a hide-tag option (comes with ADMIN-UX-5 / #137), use it on the coverage page, drop the CSS rule and
+update C-11. Not blocking.
+
+## PILL-TABS-48 (ADMIN-UX-4 release, 2026-12-13 — owner): pill tabs are 44 px; coverage raises them to 48 per page
+
+The shared pill-tab component (`components/admin/pill-tabs.tsx`, `min-h-11`, §17 "≥ 44 px") is raised to 48 px on
+/admin/coverage only, by a wrapper rule (`[&_[data-pill-tab]]:min-h-12` in `components/admin/coverage/coverage-table.tsx`;
+gate ADMIN-UX-4-COVERAGE C-08). To close: raise the shared component to 48 px site-wide (`min-h-12`; update the
+ADMIN-UX-2-FIX F-09 pin and §17) and remove the per-page override — one lane, as it is a shared file. Not blocking.
+
 ## PAY1-B6-CI-DETAIL (ADMIN-UX-3 release, 2026-12-12 — owner): PAY1-B6-LIVE's CI log does not name the failing check
 
 Dispatch 48973985966 (main 9f07f240), live-journeys: `PAY1-B6-LIVE FAIL exit 1 — passed 5 line(s) · fail-lines 1 ·
