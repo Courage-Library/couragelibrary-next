@@ -11,6 +11,8 @@ import { formatDateShort } from "@/lib/format";
 import { archiveSyllabusVersionAction } from "@/app/(site)/admin/syllabus/actions";
 import type { SyllabusVersionCounts } from "@/lib/syllabus/version-counts";
 import type { SyllabusVersionRow } from "@/types/syllabus";
+import { SyllabusSetupSteps } from "@/components/admin/syllabus/setup-steps";
+import type { SyllabusSetup } from "@/lib/syllabus/setup";
 import { Disclosure, SOURCE_LABEL, btnIcon, btnPrimary, btnSecondary, card, cycleTierLabel, menuItem, versionLabel } from "@/components/admin/syllabus/syllabus-ui";
 
 /**
@@ -30,6 +32,7 @@ export function SyllabusVersionList({
   counts,
   isAdmin,
   loadError,
+  setup = null,
 }: {
   exam: { id: string; slug: string; title: string };
   cycles: Array<{ id: string; cycle_year: number }>;
@@ -40,6 +43,8 @@ export function SyllabusVersionList({
   counts: Record<string, SyllabusVersionCounts | null>;
   isAdmin: boolean;
   loadError: boolean;
+  /** ADMIN-UX-2 fixes: the two set-up steps for an exam with no syllabus (null = the pattern check could not be read) */
+  setup?: SyllabusSetup | null;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -221,7 +226,9 @@ export function SyllabusVersionList({
         );
       })}
 
-      {versions.length === 0 && !loadError ? (
+      {versions.length === 0 && !loadError && setup ? (
+        <SyllabusSetupSteps examTitle={exam.title} setup={setup} />
+      ) : versions.length === 0 && !loadError ? (
         <div className={`${card} flex flex-col gap-1 border-dashed p-6`} data-empty-state="">
           <h2 className="font-heading text-h3 font-semibold text-cl-charcoal">No syllabus for {exam.title} yet</h2>
           <p className="text-body-sm text-cl-slate">Students see no syllabus for this exam. Start one with New draft.</p>

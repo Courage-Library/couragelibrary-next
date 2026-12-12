@@ -64,10 +64,15 @@ const routesOf = (nav) => [...new Set(nav.flatMap((g) => g.items.flatMap((it) =>
     const bad1 = [];
     for (const r of routesOf(adminNav)) {
       const v = await visit(admin.page, r);
-      const bar = r === '/admin' || (await admin.page.locator('[data-section-bar]').count()) === 1;
-      if (v.status !== 200 || v.at !== r || !bar) bad1.push(`${r} → ${v.status} at ${v.at}${bar ? '' : ' (no section bar)'}`);
+      // ADMIN-UX-2 fixes (decision 134): the path is in the top bar (one breadcrumb per page); the section bar shows only
+      // for a section with tabs or page actions
+      const bar =
+        (r === '/admin' || (await admin.page.locator('[data-section-bar]').count()) <= 1) &&
+        (await admin.page.locator('[data-admin-location][aria-label="Breadcrumb"]').count()) === 1 &&
+        (await admin.page.locator('#admin-content nav[aria-label="Breadcrumb"]').count()) === 0;
+      if (v.status !== 200 || v.at !== r || !bar) bad1.push(`${r} → ${v.status} at ${v.at}${bar ? '' : ' (section bar / breadcrumb)'}`);
     }
-    chk(`L-1 admin: ${routesOf(adminNav).length} nav routes load at their own address with the section bar`, bad1.length === 0, bad1.join('; '));
+    chk(`L-1 admin: ${routesOf(adminNav).length} nav routes load at their own address with one breadcrumb (top bar)`, bad1.length === 0, bad1.join('; '));
     const bad2 = [];
     for (const r of ADMIN_REDIRECTS) {
       const res = await admin.ctx.request.get(BASE + r.from, { maxRedirects: 0 });

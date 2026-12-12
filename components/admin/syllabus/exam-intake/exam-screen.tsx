@@ -30,7 +30,7 @@ export function ExamScreenView({ screen, loadError }: { screen: ExamScreen | nul
 
   return (
     <div className="flex flex-col gap-6 font-sans text-fg" data-exam-screen="">
-      <Crumb exam={screen.exam.title} />
+      <Crumb exam={screen.exam} />
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-[28px] font-bold leading-tight">
@@ -165,14 +165,12 @@ export function ExamScreenView({ screen, loadError }: { screen: ExamScreen | nul
   );
 }
 
-function Crumb({ exam }: { exam?: string }) {
+/** ADMIN-UX-2 fixes (decision 134): the path is in the top bar; this back link only adds the exam (its syllabus page) */
+function Crumb({ exam }: { exam?: { id: string; title: string } }) {
   return (
-    <nav aria-label="Breadcrumb" className="text-body-sm text-fg-secondary">
-      <Link className={crumbLink} href="/admin/syllabus">
-        Syllabus
-      </Link>
-      {exam ? ` › ${exam}` : ""}
-    </nav>
+    <Link className={`${crumbLink} inline-flex min-h-12 w-fit items-center text-body-sm font-semibold`} href={exam ? `/admin/syllabus?exam=${exam.id}` : "/admin/syllabus"} data-back-link="">
+      ← {exam ? `${exam.title} syllabus` : "Syllabus"}
+    </Link>
   );
 }
 

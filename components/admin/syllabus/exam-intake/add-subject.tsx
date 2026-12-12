@@ -39,11 +39,9 @@ export function AddSubjectView({ screen, prompt, loadError }: { screen: AddScree
   if (!screen) {
     return (
       <div className="flex flex-col gap-4 font-sans text-fg">
-        <nav aria-label="Breadcrumb" className="text-body-sm text-fg-secondary">
-          <Link className={crumbLink} href="/admin/syllabus">
-            Syllabus
-          </Link>
-        </nav>
+        <Link className={`${crumbLink} inline-flex min-h-12 w-fit items-center text-body-sm font-semibold`} href="/admin/syllabus" data-back-link="">
+          ← Syllabus
+        </Link>
         <p role="alert" className="text-body text-danger-700">{loadError ?? "Could not load the subject."}</p>
       </div>
     );
@@ -84,17 +82,10 @@ export function AddSubjectView({ screen, prompt, loadError }: { screen: AddScree
   const short = screen.exam.title.replace(/\s+(Constable|Examination|Exam)$/i, "");
   return (
     <div className="flex flex-col gap-6 font-sans text-fg" data-add-subject="">
-      <nav aria-label="Breadcrumb" className="text-body-sm text-fg-secondary">
-        <Link className={crumbLink} href="/admin/syllabus">
-          Syllabus
-        </Link>
-        {" › "}
-        <Link className={crumbLink} href={examHref}>
-          {screen.exam.title}
-        </Link>
-        {" › "}
-        {screen.inDraft ? "Update a subject" : "Add a subject"}
-      </nav>
+      {/* ADMIN-UX-2 fixes (decision 134): the path is in the top bar; the back link carries the exam */}
+      <Link className={`${crumbLink} inline-flex min-h-12 w-fit items-center text-body-sm font-semibold`} href={examHref} data-back-link="">
+        ← {screen.exam.title}
+      </Link>
       <header>
         <h1 className="text-[28px] font-bold leading-tight">
           {screen.subject.name} <span className="font-light text-fg-secondary">for {short}</span>

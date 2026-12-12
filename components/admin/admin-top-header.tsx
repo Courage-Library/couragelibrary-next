@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ExternalLink } from "lucide-react";
-import { pageContext, type AdminRole, type NavGroup } from "@/lib/admin/nav";
+import { breadcrumbs, pageContext, type AdminRole, type NavGroup } from "@/lib/admin/nav";
 import { AdminSearch } from "@/components/admin/admin-search";
 
 /**
@@ -12,13 +12,40 @@ import { AdminSearch } from "@/components/admin/admin-search";
  */
 export function AdminTopHeader({ nav, role, firstName, searchPlaceholder }: { nav: NavGroup[]; role: AdminRole; firstName: string | null; searchPlaceholder: string }) {
   const pathname = usePathname() || "/admin";
-  const { title, group } = pageContext(pathname, nav);
+  const { title } = pageContext(pathname, nav);
+  // ADMIN-UX-2 fixes (decision 134): the ONE path of the page — every part links back, the last is the current page
+  const crumbs = breadcrumbs(pathname, nav);
   return (
     <header data-admin-header="" className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-2 lg:px-6">
-      <p className="min-w-0 text-body-sm text-fg-secondary" data-admin-location="">
-        {group && <span>{group} / </span>}
-        <span className="font-semibold text-fg">{title}</span>
-      </p>
+      <nav aria-label="Breadcrumb" className="min-w-0" data-admin-location="">
+        <ol className="flex flex-wrap items-center gap-1 text-body-sm text-fg-secondary">
+          {crumbs.length === 0 ? (
+            <li>
+              <span aria-current="page" className="font-semibold text-fg">
+                {title}
+              </span>
+            </li>
+          ) : (
+            crumbs.map((c, i) => {
+              const last = i === crumbs.length - 1;
+              return (
+                <li key={`${c.label}-${i}`} className="flex items-center gap-1">
+                  {i > 0 && <span aria-hidden="true">/</span>}
+                  {last || !c.href ? (
+                    <span aria-current={last ? "page" : undefined} className={last ? "font-semibold text-fg" : undefined}>
+                      {c.label}
+                    </span>
+                  ) : (
+                    <Link href={c.href} className="focus-ring inline-flex min-h-9 items-center rounded-badge text-fg-secondary hover:text-fg hover:underline">
+                      {c.label}
+                    </Link>
+                  )}
+                </li>
+              );
+            })
+          )}
+        </ol>
+      </nav>
       <div className="order-last w-full sm:order-none sm:w-auto sm:flex-1">
         <AdminSearch placeholder={searchPlaceholder} nav={nav} />
       </div>

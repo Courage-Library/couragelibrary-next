@@ -254,12 +254,16 @@ export function pageContext(pathname: string, nav: NavGroup[] = ADMIN_NAV): { ti
   return { title: a.tab && a.item.tabs && a.tab !== a.item.tabs[0] ? a.tab.label : a.item.label, group: a.group.label };
 }
 
-/** Breadcrumbs derived from the nav: Group › Section › Tab (the last one is the current page). */
+/**
+ * The path for a pathname, derived from the nav: Group / Section / Tab (the last one is the current page).
+ * ADMIN-UX-2 fixes (decision 134, D1): the group links to its first page this role can open (the nav is role-filtered);
+ * a group and section with the same label ("Exams / Exams") are shown once, as the section.
+ */
 export function breadcrumbs(pathname: string, nav: NavGroup[]): Array<{ label: string; href: string | null }> {
   const a = activeSection(pathname, nav);
   if (!a) return [];
   const out: Array<{ label: string; href: string | null }> = [];
-  if (a.group.label) out.push({ label: a.group.label, href: null });
+  if (a.group.label && a.group.label !== a.item.label) out.push({ label: a.group.label, href: a.group.items[0]?.href ?? null });
   out.push({ label: a.item.label, href: a.item.href });
   if (a.tab && a.item.tabs && a.tab !== a.item.tabs[0]) out.push({ label: a.tab.label, href: a.tab.href });
   return out;

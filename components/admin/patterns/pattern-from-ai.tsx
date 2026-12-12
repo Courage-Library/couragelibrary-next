@@ -271,17 +271,11 @@ export function PatternFromAiView({ screen, loadError, examId }: { screen: Patte
   };
 
   const backHref = sel ? `/admin/mock-tests/patterns?category=${sel.exam.id}` : "/admin/mock-tests/patterns";
+  // ADMIN-UX-2 fixes (decision 134): the path is in the top bar; the back link keeps the exam filter
   const crumbs = (
-    <nav aria-label="Breadcrumb" className="text-body-sm text-fg-secondary">
-      <Link className={crumbLink} href="/admin/mock-tests">
-        Mock Tests
-      </Link>
-      {" › "}
-      <Link className={crumbLink} href={backHref}>
-        Patterns
-      </Link>
-      {" › "}Pattern from AI
-    </nav>
+    <Link className={`${crumbLink} inline-flex min-h-12 w-fit items-center text-body-sm font-semibold`} href={backHref} data-back-link="">
+      ← Patterns
+    </Link>
   );
 
   if (!screen) {

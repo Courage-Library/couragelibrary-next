@@ -83,7 +83,8 @@ function loader(stubs = {}, overrides = {}) {
 const PAGE = 'app/(site)/admin/syllabus/page.tsx';
 const LIST = 'components/admin/syllabus/version-list.tsx';
 const MENU = 'components/admin/syllabus/new-draft-menu.tsx';
-const PICKER = 'components/admin/syllabus/exam-picker.tsx';
+// ADMIN-UX-2 fixes (decision 134): the reusable picker replaced components/admin/syllabus/exam-picker.tsx
+const PICKER = 'components/admin/exam-picker/exam-picker.tsx';
 const UI = 'components/admin/syllabus/syllabus-ui.tsx';
 const COUNTS = 'lib/syllabus/version-counts.ts';
 const ACTIONS = 'app/(site)/admin/syllabus/actions.ts';
@@ -144,17 +145,19 @@ const NAV_FILE = 'lib/admin/nav.ts';
   // ---------------------------------------------------------------- U-03
   await test('U-03 exam change updates the page (JS: on change; no JS: GET form); no "Show versions"', () => {
     const rule = (p, page) => {
-      assert(/<form method="get" action="\/admin\/syllabus"/.test(p) && /name="exam"/.test(p) && /<label htmlFor="syllabus-exam"/.test(p) && /id="syllabus-exam"/.test(p), 'GET form + labelled select');
-      assert(/onChange=\{\(e\) => \{[\s\S]{0,120}router\.push\(`\/admin\/syllabus\?exam=\$\{encodeURIComponent\(id\)\}`\)/.test(p), 'the select navigates on change');
-      assert(/<noscript>\s*<button type="submit"/.test(p), 'no-JS submit');
+      // no JS (and before hydration): the GET form with a labelled native select + a submit button
+      assert(/if \(!enhanced\) \{[\s\S]{0,200}<form method="get" action=\{action\}/.test(p) && /name=\{param\}/.test(p) && /<label htmlFor=\{`\$\{uid\}-select`\}/.test(p) && /id=\{`\$\{uid\}-select`\}/.test(p), 'GET form + labelled select');
+      assert(/<button type="submit"[^>]*>\s*Show\s*<\/button>/.test(p), 'no-JS submit');
+      // with JS: picking an exam navigates at once (an admin path only)
+      assert(/const href: AdminPath = `\$\{action\}\?\$\{param\}=\$\{encodeURIComponent\(id\)\}`;/.test(p) && /router\.push\(href\)/.test(p) && /action="\/admin\/syllabus"/.test(page), 'picking navigates to ?exam=');
       assert(!/Show versions/.test(p + page), '"Show versions" is gone');
       assert(/<ExamPicker /.test(page) && /<NewDraftMenu\s+key=\{selected\.id\}/.test(page) && /<SyllabusVersionList\s+key=\{selected\.id\}/.test(page), 'the client parts reset per exam');
     };
     const p = read(PICKER);
     const page = read(PAGE);
     rule(p, page);
-    fires(() => rule(p.replace(/onChange=\{\(e\) => \{[\s\S]*?\}\}/, ''), page), 'no onChange');
-    fires(() => rule(p.replace(/<noscript>[\s\S]*?<\/noscript>/, ''), page), 'no no-JS fallback');
+    fires(() => rule(p.replace('router.push(href)', 'void href'), page), 'no navigation');
+    fires(() => rule(p.replace(/<button type="submit"[^>]*>\s*Show\s*<\/button>/, ''), page), 'no no-JS submit');
     return 'ok';
   });
 
@@ -168,7 +171,7 @@ const NAV_FILE = 'lib/admin/nav.ts';
     const menu = read(MENU);
     const uiRule = (l, m) => {
       assert(/const moreMenu = \(v: SyllabusVersionRow\) =>\s*isAdmin \?/.test(l) && /\{isAdmin && v\.status !== "ARCHIVED" && \(/.test(l), 'Archive only for admins');
-      assert(/\{isAdmin && \(\s*<>\s*<Link href=\{`\/admin\/syllabus\/exams\/\$\{exam\.id\}`\}/.test(m) && /Add subjects from pattern \(exam by exam\)/.test(m), '"exam by exam" only for admins (as the old box), first in the menu');
+      assert(/\{isAdmin && \(\s*<>\s*\{setup && !setup\.hasPattern \?[\s\S]{0,2400}<Link href=\{`\/admin\/syllabus\/exams\/\$\{exam\.id\}`\}/.test(m) && /Add subjects from pattern<\/span>/.test(m), '"exam by exam" only for admins (as the old box), first in the menu');
       const first = m.indexOf('Add subjects from pattern');
       assert(first > 0 && first < m.indexOf('Copy of published') && m.indexOf('Copy of published') < m.indexOf('Empty draft') && m.indexOf('Empty draft') < m.indexOf('Import JSON') && m.indexOf('Import JSON') < m.indexOf('Cycle for the new draft'), 'menu order');
     };
@@ -279,7 +282,7 @@ const NAV_FILE = 'lib/admin/nav.ts';
     assert(/bg-cl-blue text-cl-white hover:bg-cl-blue-hover/.test(ui) && /border-cl-line bg-cl-white text-cl-charcoal/.test(ui) && /h-12/.test(ui) && /rounded-control/.test(ui) && /focus-ring/.test(ui), 'v3 buttons: Space Blue primary, 12 px corners, 48 px, focus ring');
     assert(/const card = "rounded-card border border-cl-line bg-cl-white";/.test(ui), '16 px cards');
     assert(/Live — students see this/.test(read(LIST)) && /data-draft-card=""/.test(read(LIST)) && /Continue/.test(read(LIST)) && /Older versions \(\{older\.length\}\)/.test(read(LIST)) && /<details/.test(read(LIST)), 'cards + collapsible older versions');
-    for (const id of ['syllabus-exam', 'new-draft-cycle']) assert(new RegExp(`htmlFor="${id}"`).test(all) && new RegExp(`id="${id}"`).test(all), `${id} is labelled`);
+    for (const id of ['new-draft-cycle']) assert(new RegExp(`htmlFor="${id}"`).test(all) && new RegExp(`id="${id}"`).test(all), `${id} is labelled`);
     assert(/ariaLabel=\{`More actions for version \$\{v\.version_number\}`\}/.test(read(LIST)), 'the ⋯ button has a label');
     // 390 px: the table scrolls inside its card; "relative" keeps its sr-only labels from widening the page
     assert(/<div className="relative overflow-x-auto">\s*<table/.test(read(LIST)), 'table scroller contains its sr-only labels');

@@ -1243,3 +1243,50 @@
 .cl-af a:hover {
   color: var(--color-cl-charcoal);
 }
+
+/* ---------------------------------------------------------------------------------------------------------------------
+   SCROLLBARS (owner decision 135, option B — LOCKED): thin and soft, site-wide (admin + student). LOOK ONLY: no rule here
+   changes overflow or how anything scrolls (the exam engine included). In the base layer, so a component that hides
+   its own bar (utility classes) still wins. Chrome / Edge use scrollbar-width + scrollbar-color (they then ignore the
+   ::-webkit-scrollbar rules: no hover shade there — accepted); Safari uses the ::-webkit-scrollbar rules.
+   Windows high contrast (forced colours) keeps the system scrollbar: nothing applies there.
+   --------------------------------------------------------------------------------------------------------------------- */
+@layer base {
+  :root {
+    --scrollbar-thumb: #c9cdd6;
+    --scrollbar-thumb-hover: #8c93a3;
+    --scrollbar-surface: var(--color-surface);
+  }
+  /* the dark admin sidebar (and its phone drawer): white at 28% on navy */
+  .studio-sidebar {
+    --scrollbar-thumb: rgba(255, 255, 255, 0.28);
+    --scrollbar-thumb-hover: rgba(255, 255, 255, 0.28);
+    --scrollbar-surface: var(--color-ink-900);
+  }
+  @media not (forced-colors: active) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar-thumb) transparent;
+    }
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border-radius: 99px;
+      border: 2px solid var(--scrollbar-surface);
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: var(--scrollbar-thumb-hover);
+    }
+    ::-webkit-scrollbar-button {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+  }
+}

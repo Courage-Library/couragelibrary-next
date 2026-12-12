@@ -196,13 +196,19 @@ test('N-7 inPage actions are rendered by their page (negative control: an inPage
 test('N-8 breadcrumbs, tabs, Ctrl-K entries come from the nav', () => {
   const a = NAV.activeSection('/admin/exams/knowledge', N);
   assert(a && a.item.label === 'Exams' && a.tab.label === 'Knowledge', 'active section');
-  assert(JSON.stringify(NAV.breadcrumbs('/admin/exams/knowledge', N)) === JSON.stringify([{ label: 'Exams', href: null }, { label: 'Exams', href: '/admin/exams' }, { label: 'Knowledge', href: '/admin/exams/knowledge' }]), 'breadcrumbs');
+  // ADMIN-UX-2 fixes (decision 134, D1): every part links; a group with the section's own label is shown once
+  assert(JSON.stringify(NAV.breadcrumbs('/admin/exams/knowledge', N)) === JSON.stringify([{ label: 'Exams', href: '/admin/exams' }, { label: 'Knowledge', href: '/admin/exams/knowledge' }]), 'breadcrumbs');
+  const sy = NAV.breadcrumbs('/admin/syllabus', N);
+  assert(sy.length === 2 && sy.every((c) => typeof c.href === 'string' && c.href.startsWith('/admin')) && sy[1].label === 'Syllabus', `group links to its first page: ${JSON.stringify(sy)}`);
   assert(NAV.activeHref('/admin/questions/review', N) === '/admin/questions' && NAV.activeHref('/admin/lessons/123', N) === '/admin/lessons', 'sidebar active on a tab / a record');
   const e = NAV.searchEntries(N);
   // ADMIN-UX-2 (decision #134): no "Intakes" tab and no "Syllabus import (being rebuilt)" action any more
   assert(e.some((x) => x.kind === 'action') && !e.some((x) => /being rebuilt|Intakes/.test(x.label)) && e.some((x) => x.kind === 'page' && x.label === 'Questions › Review'), 'search entries');
+  // the path is in the top bar only; the section bar keeps the tabs and page actions
   const bar = read('components/admin/admin-section-bar.tsx');
-  assert(/aria-label="Breadcrumb"/.test(bar) && /aria-current=\{on \? "page" : undefined\}/.test(bar) && /filter\(\(x\) => !x\.inPage\)/.test(bar), 'section bar');
+  assert(!/aria-label="Breadcrumb"/.test(bar) && !/breadcrumbs\(/.test(bar) && /aria-current=\{on \? "page" : undefined\}/.test(bar) && /filter\(\(x\) => !x\.inPage\)/.test(bar), 'section bar');
+  const top = read('components/admin/admin-top-header.tsx');
+  assert(/<nav aria-label="Breadcrumb"/.test(top) && /const crumbs = breadcrumbs\(pathname, nav\);/.test(top) && /aria-current=\{last \? "page" : undefined\}/.test(top), 'top bar path');
   assert(/<AdminSectionBar nav=\{nav\} \/>/.test(read('app/(site)/admin/layout.tsx')), 'the layout renders it with the role-filtered nav');
   return 'ok';
 });

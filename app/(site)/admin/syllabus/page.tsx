@@ -3,7 +3,9 @@ import Link from "next/link";
 import { requireAdminPage } from "@/lib/auth/require-admin";
 import { createAdminServerSupabaseClient, createServerSupabaseClient } from "@/lib/supabase/server";
 import { loadLiveVersionCounts, type SyllabusVersionCounts } from "@/lib/syllabus/version-counts";
-import { ExamPicker } from "@/components/admin/syllabus/exam-picker";
+import { ExamPicker } from "@/components/admin/exam-picker/exam-picker";
+import type { PickerExam } from "@/lib/admin/exam-picker-core";
+import { buildSyllabusSetup, type SyllabusSetup } from "@/lib/syllabus/setup";
 import { NewDraftMenu } from "@/components/admin/syllabus/new-draft-menu";
 import { SyllabusVersionList } from "@/components/admin/syllabus/version-list";
 import type { SyllabusVersionRow } from "@/types/syllabus";
@@ -32,9 +34,23 @@ export default async function AdminSyllabusPage({ searchParams }: { searchParams
   // the caller's session (admin / staff RLS read policy).
   const admin = createAdminServerSupabaseClient();
 
-  const { data: exams } = await admin.from("exams").select("id, slug, title, is_active").order("title");
-  const examList = exams ?? [];
-  const selected = examList.find((e) => e.id === exam) ?? (UUID_RE.test(exam ?? "") ? null : examList.find((e) => e.is_active) ?? examList[0] ?? null);
+  const [{ data: exams }, { data: categories }] = await Promise.all([
+    admin.from("exams").select("id, slug, title, is_active, category_id").order("title"),
+    admin.from("exam_categories").select("id, name, display_order, is_internal"),
+  ]);
+  // ADMIN-UX-2 fixes (decision 134): internal (QA) exams are left out of the picker — the /admin/exams rule (the exam's
+  // category is_internal). A direct ?exam= link to one still opens it (D3); it is just never offered in the list.
+  const catOf = new Map((categories ?? []).map((c) => [c.id, c]));
+  const isInternal = (e: { category_id: string | null }) => Boolean(e.category_id && catOf.get(e.category_id)?.is_internal);
+  const allExams = exams ?? [];
+  const examList = allExams.filter((e) => !isInternal(e));
+  const selected =
+    allExams.find((e) => e.id === exam) ?? (UUID_RE.test(exam ?? "") ? null : (examList.find((e) => e.is_active) ?? examList[0] ?? null));
+  const toPicker = (e: (typeof allExams)[number]): PickerExam => {
+    const c = e.category_id ? catOf.get(e.category_id) : undefined;
+    return { id: e.id, title: e.title, isActive: e.is_active, categoryId: c ? c.id : null, categoryName: c?.name ?? null, categoryOrder: c?.display_order ?? 0 };
+  };
+  const pickerExams = [...examList, ...(selected && isInternal(selected) ? [selected] : [])].map(toPicker);
   const isAdmin = ctx.role === "admin";
 
   let versions: SyllabusVersionRow[] = [];
@@ -42,6 +58,7 @@ export default async function AdminSyllabusPage({ searchParams }: { searchParams
   const publishers: Record<string, { name: string; at: string }> = {};
   const counts: Record<string, SyllabusVersionCounts | null> = {};
   let loadError = false;
+  let setup: SyllabusSetup | null = null;
   if (selected) {
     const [vRes, cRes] = await Promise.all([
       supabase
@@ -54,6 +71,19 @@ export default async function AdminSyllabusPage({ searchParams }: { searchParams
     loadError = Boolean(vRes.error || cRes.error);
     versions = (vRes.data ?? []) as SyllabusVersionRow[];
     cycles = cRes.data ?? [];
+    // ADMIN-UX-2 fixes: does the exam have a pattern? (read-only; the exam-by-exam screen's own rule: any exam_patterns row
+    // in one of the exam's cycles). Unreadable → no steps (the plain empty text instead).
+    const pRes = cycles.length
+      ? await admin.from("exam_patterns").select("exam_cycle_id").in("exam_cycle_id", cycles.map((c) => c.id))
+      : { data: [] as Array<{ exam_cycle_id: string }>, error: null };
+    if (!pRes.error)
+      setup = buildSyllabusSetup({
+        examId: selected.id,
+        examSlug: selected.slug,
+        cycles,
+        patternCycleIds: new Set((pRes.data ?? []).map((p) => p.exam_cycle_id)),
+        isAdmin,
+      });
     const publishedIds = versions.filter((v) => v.published_at).map((v) => v.id);
     const liveVersions = versions.filter((v) => v.status === "PUBLISHED" && v.is_active);
     const loadPublishers = async () => {
@@ -84,7 +114,7 @@ export default async function AdminSyllabusPage({ searchParams }: { searchParams
           <h1 className="text-h1 font-semibold text-cl-charcoal">Syllabus</h1>
           <p className="mt-1 text-body-sm text-cl-slate">One published syllabus per exam. Drafts are edited, then published.</p>
         </div>
-        <ExamPicker exams={examList.map((e) => ({ id: e.id, title: e.title, isActive: e.is_active }))} selectedId={selected?.id ?? ""} />
+        <ExamPicker exams={pickerExams} selectedId={selected?.id ?? ""} action="/admin/syllabus" />
         {selected && (
           <NewDraftMenu
             key={selected.id}
@@ -92,6 +122,7 @@ export default async function AdminSyllabusPage({ searchParams }: { searchParams
             cycles={cycles}
             versions={versions}
             isAdmin={isAdmin}
+            setup={setup}
           />
         )}
       </header>
@@ -108,6 +139,7 @@ export default async function AdminSyllabusPage({ searchParams }: { searchParams
           counts={counts}
           isAdmin={isAdmin}
           loadError={loadError}
+          setup={setup}
         />
       )}
       <p className="text-body-sm text-cl-slate" data-taxonomy-footer="">

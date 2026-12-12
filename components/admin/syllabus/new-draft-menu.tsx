@@ -10,6 +10,7 @@ import { createSyllabusDraftAction } from "@/app/(site)/admin/syllabus/actions";
 import { SyllabusImportDraft } from "@/components/admin/syllabus/import-draft";
 import { Disclosure, btnPrimary, menuItem } from "@/components/admin/syllabus/syllabus-ui";
 import type { SyllabusVersionRow } from "@/types/syllabus";
+import type { SyllabusSetup } from "@/lib/syllabus/setup";
 
 /**
  * ADMIN-UX-2 (owner decision 134): the page's one primary button. Its choices, in order:
@@ -24,11 +25,14 @@ export function NewDraftMenu({
   cycles,
   versions,
   isAdmin,
+  setup = null,
 }: {
   exam: { id: string; slug: string; title: string };
   cycles: Array<{ id: string; cycle_year: number }>;
   versions: SyllabusVersionRow[];
   isAdmin: boolean;
+  /** ADMIN-UX-2 fixes: without a pattern "Add subjects from pattern" is shown disabled, with a way to create one */
+  setup?: SyllabusSetup | null;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -75,13 +79,39 @@ export function NewDraftMenu({
           <div className="flex flex-col gap-0.5">
             {isAdmin && (
               <>
-                <Link href={`/admin/syllabus/exams/${exam.id}`} className={menuItem} data-exam-intake-entry="" onClick={close}>
-                  <Layers aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-cl-slate" />
-                  <span>
-                    <span className="block font-medium">Add subjects from pattern (exam by exam)</span>
-                    <span className="block text-caption text-cl-slate">Build {exam.title} one subject at a time</span>
-                  </span>
-                </Link>
+                {setup && !setup.hasPattern ? (
+                  // ADMIN-UX-2 fixes (decision 134): not a dead link — say what is missing and offer the way to it
+                  <div className={`${menuItem} cursor-default hover:bg-transparent`} aria-disabled="true" data-exam-intake-entry="" data-disabled="">
+                    <Layers aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-cl-fog" />
+                    <span>
+                      <span className="block font-medium text-cl-slate">Add subjects from pattern</span>
+                      <span className="block text-caption text-cl-slate">
+                        Needs a pattern first
+                        {(setup.createPatternHref ?? setup.addCycleHref) && (
+                          <>
+                            {" · "}
+                            <Link
+                              href={(setup.createPatternHref ?? setup.addCycleHref)!}
+                              onClick={close}
+                              className="focus-ring rounded-badge font-semibold text-cl-blue-text underline underline-offset-2"
+                              data-menu-create-pattern=""
+                            >
+                              {setup.createPatternHref ? "Create pattern" : "Add a cycle first"}
+                            </Link>
+                          </>
+                        )}
+                      </span>
+                    </span>
+                  </div>
+                ) : (
+                  <Link href={`/admin/syllabus/exams/${exam.id}`} className={menuItem} data-exam-intake-entry="" onClick={close}>
+                    <Layers aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-cl-slate" />
+                    <span>
+                      <span className="block font-medium">Add subjects from pattern</span>
+                      <span className="block text-caption text-cl-slate">Build {exam.title} one subject at a time</span>
+                    </span>
+                  </Link>
+                )}
                 <hr className="my-1 border-cl-line" />
               </>
             )}

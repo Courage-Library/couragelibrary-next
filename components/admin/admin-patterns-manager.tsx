@@ -26,6 +26,10 @@ interface Props {
   categories: AdminCategoryItem[];
   cycles?: PatternCycleOption[];
   currentCategory?: string;
+  /** ADMIN-UX-2 fixes: open "New pattern" at once, with this exam / cycle chosen (ids checked by the page) */
+  prefill?: { examId: string | null; cycleId: string | null } | null;
+  /** a server-checked relative /admin/ path to go back to after a successful create */
+  returnTo?: string | null;
 }
 
 const PAGE_SIZE = 8;
@@ -36,11 +40,11 @@ type StatusFilter = "ALL" | "ACTIVE" | "INACTIVE";
  * in the Studio drawer, edit in the same drawer, a stat strip that filters (aria-pressed), labelled filters, rows with
  * named icon actions and v3 status chips, honest empty states, labelled pagination.
  */
-export function AdminPatternsManager({ patterns, categories, cycles = [], currentCategory }: Props) {
+export function AdminPatternsManager({ patterns, categories, cycles = [], currentCategory, prefill = null, returnTo = null }: Props) {
   const router = useRouter();
   const [createState, createAction, isCreating] = useActionState(createPatternAction, null);
   const [editState, editAction, isEditing] = useActionState(updatePatternAction, null);
-  const [addOpen, setAddOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(Boolean(prefill));
   const [editingPattern, setEditingPattern] = useState<AdminPatternItem | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState(currentCategory || "ALL");
@@ -51,8 +55,11 @@ export function AdminPatternsManager({ patterns, categories, cycles = [], curren
 
   // a successful save closes its drawer
   useEffect(() => {
-    if (createState?.message && !createState?.error) setAddOpen(false);
-  }, [createState]);
+    if (createState?.message && !createState?.error) {
+      setAddOpen(false);
+      if (returnTo) router.push(returnTo);
+    }
+  }, [createState, returnTo, router]);
   useEffect(() => {
     if (editState?.message && !editState?.error) setEditingPattern(null);
   }, [editState]);
@@ -62,7 +69,7 @@ export function AdminPatternsManager({ patterns, categories, cycles = [], curren
     return categories.find((c) => c.slug === currentCategory || c.id === currentCategory) ?? null;
   }, [categories, currentCategory]);
   // EXAM-INTAKE-1 E2: the new pattern's exam drives its cycle choice (a pattern belongs to one cycle + tier)
-  const [newExamId, setNewExamId] = useState(activeCategoryObj ? activeCategoryObj.id : categories[0]?.id || "");
+  const [newExamId, setNewExamId] = useState(prefill?.examId || (activeCategoryObj ? activeCategoryObj.id : categories[0]?.id || ""));
   const newExamCycles = useMemo(() => cycles.filter((c) => c.examId === newExamId), [cycles, newExamId]);
   // PATTERN-INTAKE-1 P0: the new pattern's fields start EMPTY (no other exam's values); "Copy from" offers only this
   // exam's own existing patterns. Changing the exam clears the fields.
@@ -294,7 +301,7 @@ export function AdminPatternsManager({ patterns, categories, cycles = [], curren
           </StudioField>
           {newExamCycles.length > 0 ? (
             <StudioField label="Cycle" htmlFor="pt-new-cycle">
-              <select key={newExamId} id="pt-new-cycle" name="cycleId" defaultValue={newExamCycles[0].id} className={studioControl} required data-pattern-cycle="">
+              <select key={newExamId} id="pt-new-cycle" name="cycleId" defaultValue={newExamCycles.find((c) => c.id === prefill?.cycleId)?.id ?? newExamCycles[0].id} className={studioControl} required data-pattern-cycle="">
                 {newExamCycles.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.year}

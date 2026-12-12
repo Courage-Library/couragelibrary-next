@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/components/ui/cn";
-import { activeSection, breadcrumbs, type NavGroup } from "@/lib/admin/nav";
+import { activeSection, type NavGroup } from "@/lib/admin/nav";
 
 /**
- * ADMIN-IA-1 phase B: above every admin page — breadcrumbs (Group › Section › Tab) and, for a section with several
- * pages, its route tabs + its page actions (verbs: Syllabus import, New lesson, Import questions). Everything comes from
+ * ADMIN-IA-1 phase B: above every admin page — for a section with several pages, its route tabs + its page actions
+ * (ADMIN-UX-2 fixes, decision 134: the path lives in the top bar only — no second breadcrumb line here) (verbs: Syllabus import, New lesson, Import questions). Everything comes from
  * the role-filtered nav the layout passes (lib/admin/nav.ts), so a tab or action the role cannot open is never shown;
  * the pages still guard themselves. Client side because the admin layout persists across navigations.
  */
@@ -15,32 +15,11 @@ export function AdminSectionBar({ nav }: { nav: NavGroup[] }) {
   const pathname = usePathname() || "/admin";
   const a = activeSection(pathname, nav);
   if (!a || a.item.href === "/admin") return null;
-  const crumbs = breadcrumbs(pathname, nav);
   const tabs = a.item.tabs ?? [];
   const actions = (a.item.actions ?? []).filter((x) => !x.inPage);
+  if (tabs.length <= 1 && actions.length === 0) return null;
   return (
     <div className="mb-5 flex flex-col gap-3" data-section-bar="">
-      <nav aria-label="Breadcrumb">
-        <ol className="flex flex-wrap items-center gap-1.5 text-[13px] text-fg-secondary">
-          {crumbs.map((c, i) => {
-            const last = i === crumbs.length - 1;
-            return (
-              <li key={`${c.label}-${i}`} className="flex items-center gap-1.5">
-                {i > 0 && <span aria-hidden="true">›</span>}
-                {c.href && !last ? (
-                  <Link href={c.href} className="focus-ring rounded-badge text-link hover:underline">
-                    {c.label}
-                  </Link>
-                ) : (
-                  <span aria-current={last ? "page" : undefined} className={cn(last && "font-semibold text-fg")}>
-                    {c.label}
-                  </span>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-      </nav>
       {(tabs.length > 1 || actions.length > 0) && (
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line">
           {tabs.length > 1 ? (

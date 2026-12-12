@@ -3,13 +3,14 @@ import { AdminService } from "@/services/admin.service";
 import { AdminPatternsManager, type PatternCycleOption } from "@/components/admin/admin-patterns-manager";
 import { requireAdminPage } from "@/lib/auth/require-admin";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
+import { safeAdminReturnTo } from "@/lib/admin/return-to";
 
 export const dynamic = "force-dynamic";
 
 export const revalidate = 0;
 
 interface Props {
-  searchParams: Promise<{ category?: string }>;
+  searchParams: Promise<{ category?: string; new?: string; exam?: string; cycle?: string; returnTo?: string }>;
 }
 
 export default async function AdminPatternsPage({ searchParams }: Props) {
@@ -25,6 +26,12 @@ export default async function AdminPatternsPage({ searchParams }: Props) {
     admin.from("exam_cycles").select("id, exam_id, cycle_year, status").order("cycle_year", { ascending: false }),
   ]);
   const cycles: PatternCycleOption[] = (cyclesRes.data ?? []).map((c) => ({ id: c.id, examId: c.exam_id, year: c.cycle_year, status: c.status }));
+  // ADMIN-UX-2 fixes (decision 134): "Create pattern" from the syllabus page opens New pattern with the exam and cycle
+  // filled in, and comes back after a save. Only known ids are used; returnTo is checked here, on the server.
+  const prefillExam = categories.find((c) => c.id === params.exam)?.id ?? null;
+  const prefillCycle = prefillExam ? (cycles.find((c) => c.id === params.cycle && c.examId === prefillExam)?.id ?? null) : null;
+  const prefill = params.new === "1" ? { examId: prefillExam, cycleId: prefillCycle } : null;
+  const returnTo = safeAdminReturnTo(params.returnTo);
 
   return (
     <AdminPatternsManager
@@ -32,6 +39,8 @@ export default async function AdminPatternsPage({ searchParams }: Props) {
       categories={categories}
       cycles={cycles}
       currentCategory={categoryFilter}
+      prefill={prefill}
+      returnTo={returnTo}
     />
   );
 }

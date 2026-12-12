@@ -1,12 +1,11 @@
 "use client";
 
 import React, { useMemo, useState, useTransition } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { actionErrorMessage } from "@/lib/actions/action-result";
 import type { SubtopicMapScreen, TopicGroup, PendingSuggestion, QuestionBrief } from "@/services/questions/subtopic-map.service";
 import { applySubtopicsAction, storeSubtopicAiAction, subtopicAiPromptAction, suggestSubtopicKeywordsAction } from "@/app/(site)/admin/questions/subtopics/actions";
-import { Chip, btn, btnPrimary, card, crumbLink } from "@/components/admin/syllabus/exam-intake/ui";
+import { Chip, btn, btnPrimary, card } from "@/components/admin/syllabus/exam-intake/ui";
 
 /**
  * QUESTION-SUBTOPIC-MAP (migration 164): the review screen. Grouped by topic; pending suggestions (keyword, single
@@ -322,12 +321,6 @@ export function SubtopicMapReview({ screen, loadError }: { screen: SubtopicMapSc
   return (
     <div className="flex flex-col gap-5" data-admin-subtopics="">
       <div>
-        <p className="text-body-sm">
-          <Link className={crumbLink} href="/admin/questions">
-            Questions
-          </Link>{" "}
-          › Subtopics
-        </p>
         <h1 className="text-xl font-semibold">Question subtopics</h1>
         <p className="text-body-sm text-fg-secondary">
           {screen.exams.length
