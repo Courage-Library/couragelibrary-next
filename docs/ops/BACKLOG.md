@@ -48,6 +48,33 @@ close: a guarded delete action (admin only) that refuses while the category has 
 internal category, sits behind a confirm naming the category, and a gate with a negative control for each rule. Then add
 Delete to the ⋯ menu.
 
+## LIVE-GATE-NO-DDL (CI-SPEED-1, 2026-12-13 — owner): live gates that run DDL against public.* on the project database
+
+DDL inside a live gate's rolled-back transaction still locks the real object (ALTER TABLE / DISABLE TRIGGER = ACCESS
+EXCLUSIVE on a production table until the rollback; CREATE OR REPLACE FUNCTION replaces a live function for that
+transaction). Owner rule: none. Gate LIVE-ISOLATION-1 I-5 fails on any NEW one; these 12 are pinned (shrink-only, max 12)
+— each pin goes when its gate is fixed (B-4 of PAY1-B6-LIVE was the 13th, fixed with migration 170):
+
+| Gate (shard) | DDL | file:line |
+|---|---|---|
+| MOCK-SAFETY-LIVE (dbtail) | ALTER TABLE mock_tests DISABLE TRIGGER trg_mock_tests_publish_guard | scripts/live/test_mock_safety_live.cjs:209 |
+| SINGLE-SOURCE-LIVE (dbtail) | ALTER TABLE exam_syllabus_nodes DISABLE / ENABLE TRIGGER | scripts/live/test_single_source.cjs:230, 239 |
+| SYLLABUS-ALIAS-GUARD-LIVE (dbtail) | ALTER TABLE taxonomy_node_aliases DISABLE / ENABLE TRIGGER | scripts/live/test_syllabus_alias_guard_live.cjs:233, 235 |
+| SYLIMPORT1 (db) | CREATE FUNCTION + CREATE TRIGGER on exam_syllabus_nodes | scripts/test_syl_import1.cjs:514, 516 |
+| RLS (db) | CREATE TABLE / ALTER TABLE / CREATE POLICY on public.zz_* fixtures | scripts/test_sec_hotfix4_rls.cjs:351–438 (10 lines) |
+| QUESTION-SUBTOPIC-MAP-LIVE (dbtail) | CREATE TRIGGER on question_subtopic_suggestions; CREATE OR REPLACE the 153 merge | scripts/live/test_question_subtopic_map_live.cjs:298, 61 (run at 372) |
+| TAXONOMY-MERGE-FK-CLASSIFIED-LIVE (dbtail) | CREATE OR REPLACE the 153 merge; create table public.<dummy> | scripts/live/test_taxonomy_merge_fk_live.cjs:49 (run at 195), 125 |
+| TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE (db) | CREATE OR REPLACE the merge without its guard (NC-1..3) | scripts/live/test_taxonomy_merge_qa_fixture_guard_live.cjs:56 (run at 236–239) |
+| SEC-HARDEN-167-LIVE (dbtail) | CREATE OR REPLACE fn_mock_test_published (NC-4); DROP / CREATE POLICY on canonical_taxonomy_nodes | scripts/live/test_security_hardening_167_live.cjs:120 (run at 631), 637, 638 |
+| MOCK-MEDIUM-LIVE (dbtail) | CREATE OR REPLACE the 161 fn_mock_build | scripts/live/test_mock_medium_live.cjs:71 (run at 330) |
+| SECTION-CHOICE-GROUP-LIVE (dbtail) | CREATE OR REPLACE fn_mock_build_state (160) | scripts/live/test_section_choice_group_live.cjs:55 (run at 230) |
+| PAY1-PUBLIC-READS-LIVE (security) | CREATE FUNCTION public.fn_public_leak_gate (P-N) | scripts/live/test_pay1_public_reads.cjs:184 |
+
+Not counted: `scripts/live/_rollback-prep.cjs` (its DDL refuses anything but a throwaway local PostgreSQL —
+assertLocalThrowaway), `--local` / `--pre` branches, pg_temp objects. To close each: move the negative control to the
+local PostgreSQL proof (LOCAL_PG_TEST.md) or a pg_temp copy, or a narrow QA-only path as 170 did; keep the assertion; drop
+its pin. Security / payment gates stay blocking while they are fixed. Next step after CI-SPEED-1 (owner).
+
 ## TIER-NOT-NULL (CI-SPEED-1, 2026-12-13 — owner decides later): make test_attempts.access_tier NOT NULL
 
 Read-only count 2026-12-13 (after CI-DB-WAIT): `public.test_attempts` holds 0 rows (CONTENT-PURGE-1), 0 with a NULL
@@ -84,6 +111,13 @@ for every failure (run-quiet already passes DIAG lines through), with a negative
 gate → a red PAY1-B6 still blocks; this only makes the next failure readable.
 
 ## PAY1-B6-QA-ISOLATION (ADMIN-UX-3 release, 2026-12-12 — owner): suspected collision on the QA exam in a parallel run
+
+**Explained 2026-12-13 (CI-SPEED-1):** not the QA exam rows — a TABLE lock. B-4 ran `alter table public.test_attempts
+disable trigger …` (scripts/live/test_pay1_b6.cjs:189 before the fix; ACCESS EXCLUSIVE, lock_timeout 3 s) while
+PAY1-REVOKE-LIVE (security shard) held its 125-s transaction with `test_attempts` writes (test_pay1_revoke.cjs:209 / 225 /
+242). In 13 of the last 14 live runs REVOKE started 1.5–5 min AFTER B6; in 48973985966 it started 21 s BEFORE and B6
+failed at B-4 after 5 passed lines. **Fix (local, not released):** draft migration 170 (QA-only switch) + B-4 without DDL +
+LIVE-ISOLATION-1 (no new DDL in a live gate). Closes when 170 is applied and two live dispatches are green.
 
 Same failure as PAY1-B6-CI-DETAIL. PAY1-B6 passed 16/16 in the 10 earlier live runs (incl. nightly 48965342704 on
 0da4402c, three hours earlier) and 16/16 locally on 9f07f240, alone, on the same database right after the dispatch. The
@@ -325,6 +359,10 @@ App side is already guarded (LIVE-CERT-KEY-GUARD: missing / short / retired / te
 signing throws).
 
 ## LOGO-UX1-E2E-FLAKE (SPEED-RULES-1, 2026-12-08): the gate threw in CLEANUP once (db shard)
+
+**Not a parallel-shard collision (CI-SPEED-1, 2026-12-13):** in both 2026-12-12 failures (48973985966 13:27:39–13:29:03,
+49004796734 18:37:17–18:38:35) it ran as dbtail's last gate after every other live job had finished — nothing ran beside it.
+Stays open as below (owner: separate item).
 
 Dispatch run 48047851904, **attempt 4** (db shard): `LOGO-UX1-E2E` threw in CLEANUP — 7 lines passed, the failing line
 was `[CLEANUP]` (the thrown message did not reach the summary). It passed attempts 1-3 on the same SHA 0ac76f0.
