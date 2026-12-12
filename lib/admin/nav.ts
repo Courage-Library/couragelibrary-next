@@ -77,6 +77,7 @@ export const ADMIN_NAV: NavGroup[] = [
         tabs: [
           { label: "Exams", href: "/admin/exams", access: "staff" },
           { label: "Categories", href: "/admin/exams/categories", access: "staff" },
+          { label: "Conducting bodies", href: "/admin/exams/bodies", access: "staff" }, // ADMIN-UX-3
           { label: "Knowledge", href: "/admin/exams/knowledge", access: "staff" },
           { label: "Cycles", href: "/admin/exams/cycles", access: "staff" },
           { label: "Notes", href: "/admin/exams/notes", access: "admin" },

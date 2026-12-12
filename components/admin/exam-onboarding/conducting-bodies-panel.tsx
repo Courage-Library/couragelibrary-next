@@ -50,14 +50,15 @@ function Panel({ orgs, canEdit, usage }: { orgs: ConductingOrgItem[]; canEdit: b
   };
 
   return (
-    <section id="conducting-bodies" aria-labelledby="conducting-bodies-title" className="mt-8" data-conducting-bodies="">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="conducting-bodies-title" className="text-base font-semibold text-fg">
+    <section id="conducting-bodies" aria-labelledby="conducting-bodies-title" className="pb-10" data-conducting-bodies="">
+      {/* ADMIN-UX-3: its own tab (/admin/exams/bodies) — the page title is this heading */}
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <h1 id="conducting-bodies-title" className="text-h1 font-semibold text-cl-charcoal">
           Conducting bodies
-        </h2>
-        <p className="text-[13px] text-fg-secondary">{missing ? `${missing} without a logo` : "Every body has its logo"}</p>
+        </h1>
+        <p className="text-body-sm text-cl-slate">{missing ? `${missing} without a logo` : "Every body has its logo"}</p>
       </div>
-      <p className="mt-1 text-[13px] text-fg-secondary">
+      <p className="mt-1 text-body-sm text-cl-slate">
         Every exam shows its conducting body&apos;s official logo before the exam&apos;s name.{canEdit ? " Open a body to add, replace or remove its logo." : " Only admins can change logos."}
       </p>
       <ul className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Conducting bodies">
@@ -66,16 +67,16 @@ function Panel({ orgs, canEdit, usage }: { orgs: ConductingOrgItem[]; canEdit: b
             <>
               <ExamLogoBadge logo={logo} name={org.name} size="tile" />
               <span className="min-w-0 flex-1 text-left">
-                <span className="block text-[14px] font-semibold text-fg">{org.name}</span>
-                <span className="mt-0.5 block text-[12px] text-fg-secondary">
+                <span className="block text-body-sm font-semibold text-fg">{org.name}</span>
+                <span className="mt-0.5 block text-caption text-fg-secondary">
                   Used by {use.count} exam{use.count === 1 ? "" : "s"}
                 </span>
                 {logo ? (
-                  <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-success-200 bg-success-50 px-2 py-0.5 text-[11px] font-semibold text-success-800" data-logo-ok="">
+                  <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-success-200 bg-success-50 px-2 py-0.5 text-caption font-semibold text-success-800" data-logo-ok="">
                     <CheckCircle2 aria-hidden="true" className="size-3.5" /> Logo added
                   </span>
                 ) : (
-                  <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-danger-200 bg-danger-50 px-2 py-0.5 text-[11px] font-semibold text-danger-800" data-logo-missing="">
+                  <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-danger-200 bg-danger-50 px-2 py-0.5 text-caption font-semibold text-danger-800" data-logo-missing="">
                     <CircleAlert aria-hidden="true" className="size-3.5" /> Logo missing
                   </span>
                 )}
@@ -103,7 +104,7 @@ function Panel({ orgs, canEdit, usage }: { orgs: ConductingOrgItem[]; canEdit: b
           <li>
             <button
               type="button"
-              className="focus-ring flex h-full min-h-[96px] w-full items-center justify-center gap-2 rounded-card border-2 border-dashed border-line bg-white p-4 text-[14px] font-semibold text-link hover:border-primary-300 hover:bg-primary-50/40"
+              className="focus-ring flex h-full min-h-[96px] w-full items-center justify-center gap-2 rounded-card border-2 border-dashed border-line bg-white p-4 text-body-sm font-semibold text-link hover:border-primary-300 hover:bg-primary-50/40"
               onClick={() => setDrawer({ mode: { kind: "NEW_BODY" }, org: null })}
               data-add-body=""
             >

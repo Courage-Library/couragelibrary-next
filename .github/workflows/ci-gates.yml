@@ -241,6 +241,7 @@ jobs:
           q NAV-IA-1 node scripts/test_nav_ia1.cjs || fail=1
           q ADMIN-UX-2 node scripts/test_admin_ux2_syllabus.cjs || fail=1
           q ADMIN-UX-2-S2 node scripts/test_admin_ux2_syllabus_version.cjs || fail=1
+          q ADMIN-UX3-EXAMS node scripts/test_admin_ux3_exams.cjs || fail=1
           q LESSON-NODE-ID-1 node scripts/test_lesson_node_id1.cjs || fail=1
           q IST-TIME node scripts/test_ist_time.cjs || fail=1
           q LESSON-QUALITY-1 node scripts/test_lesson_quality1.cjs || fail=1

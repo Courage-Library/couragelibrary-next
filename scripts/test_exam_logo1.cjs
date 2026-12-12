@@ -208,14 +208,15 @@ const img = (w, h, fmt, opts = {}) => {
     const soonList = /comingSoon: \[([\s\S]*?)\]/.exec(read('content/landing.ts'));
     assert(soonList && (soonList[1].match(/slug:/g) || []).length === (soonList[1].match(/body: "[^"]+"/g) || []).length, 'a coming-soon exam without its conducting body');
     const view = read('components/admin/exam-onboarding/exam-management-view.tsx');
-    assert(/<ExamLogoBadge/.test(view) && /Logo missing/.test(view) && /<ConductingBodiesPanel orgs=\{conductingOrgs\} canEdit=\{canEditLogos\} usage=\{bodyUsage\} \/>/.test(view), 'admin list');
+    // ADMIN-UX-3: the list keeps the logo + "Logo missing"; the bodies grid moved to its own tab (/admin/exams/bodies)
+    assert(/<ExamLogoBadge/.test(view) && /Logo missing/.test(view) && /<ConductingBodiesPanel orgs=\{visibleBodies\(orgs, viewer\.userEmail\)\} canEdit=\{viewer\.role === "admin"\} usage=\{usage\} \/>/.test(read('app/(site)/admin/exams/bodies/page.tsx')), 'admin list');
     assert(/examsWithoutLogo/.test(read('lib/admin/today.ts')) && /Exams without a logo/.test(read('app/(site)/admin/page.tsx')), 'Today');
     // LOGO-UX-1: the one logo editor (drawer) is the only file input for logos
     for (const f of ['components/admin/logos/logo-drawer.tsx']) {
       const s = read(f);
       const accepts = [...s.matchAll(/accept=\{([A-Z_]+)\}/g)].map((m) => m[1]);
       assert(accepts.length === 1 && accepts[0] === 'LOGO_ACCEPT' && /export const LOGO_ACCEPT = "image\/png,image\/jpeg,image\/webp";/.test(read('lib/logos/logo-upload-guard.ts')), `${f}: accept list ${accepts}`);
-      assert(!/type="file"/.test(read('components/admin/exam-onboarding/conducting-bodies-panel.tsx') + read('components/admin/exam-onboarding/exam-logo-override.tsx')), 'a second logo file input');
+      assert(!/type="file"/.test(read('components/admin/exam-onboarding/conducting-bodies-panel.tsx') + read('components/admin/exam-onboarding/exam-logo-override.tsx') + read('components/admin/exam-onboarding/exam-row-menu.tsx')), 'a second logo file input');
     }
     assert(!/svg/i.test(read('lib/logos/logo-image.ts').replace(/(\/\*[\s\S]*?\*\/|\/\/.*$)/gm, '').replace(/"Upload a PNG, JPG or WebP image \(SVG and other files are not accepted\)\."/g, '')), 'the processor must not handle SVG');
   });
@@ -265,7 +266,7 @@ const img = (w, h, fmt, opts = {}) => {
     // negative control: an unwrapped call (the LOGO-P0 code) is detected
     assert(unguarded('const r = await uploadOrgLogoAction(fd);').join() === 'uploadOrgLogoAction', 'negative control: an unwrapped call was not detected');
     // no other client component calls a logo action directly
-    const clientFiles = ['components/admin/exam-onboarding/conducting-bodies-panel.tsx', 'components/admin/exam-onboarding/exam-logo-override.tsx', 'components/admin/exam-onboarding/exam-management-view.tsx'];
+    const clientFiles = ['components/admin/exam-onboarding/conducting-bodies-panel.tsx', 'components/admin/exam-onboarding/exam-logo-override.tsx', 'components/admin/exam-onboarding/exam-management-view.tsx', 'components/admin/exam-onboarding/exam-row-menu.tsx', 'components/admin/exam-onboarding/add-exam-dialog.tsx'];
     for (const f of clientFiles) assert(![...read(f).matchAll(LOGO_ACTIONS)].length, `${f} calls a logo action outside the drawer`);
     assert(/if \(file\.size > 1024 \* 1024\) return \{ success: false, error: "The image must be at most 1 MB\." \};/.test(read('app/(site)/admin/actions.ts')), 'bulk-import image action: 1 MB cap');
     assert(/if \(file\.size > 1024 \* 1024\) \{/.test(read('app/(site)/admin/rewards/actions.ts')) && !/10 \* 1024 \* 1024/.test(read('app/(site)/admin/rewards/actions.ts')), 'reward image action: 1 MB cap');
@@ -300,7 +301,7 @@ const img = (w, h, fmt, opts = {}) => {
     before('app/(site)/exams/[slug]/course/page.tsx', /<ExamBrandLogo slug=\{course\.exam\.slug\} \/>\s*<h1/);
     before('app/(site)/exams/[slug]/[moduleSlug]/[...rest]/page.tsx', /<ExamBrandLogo slug=\{slug\} \/>\s*<h1/);
     for (const f of ['app/(public)/exams/page.tsx', 'components/exams/category-page.tsx']) before(f, /<ExamLogoBadge logo=\{(exam|e)\.logo\} name=\{(exam|e)\.bodyName \|\| (exam|e)\.title\} size="sm" \/>\s*<CardTitle/);
-    before('components/admin/exam-onboarding/exam-management-view.tsx', /size="xs"\s*\/>\s*<h3 className="min-w-0/);
+    before('components/admin/exam-onboarding/exam-management-view.tsx', /size="xs" \/>\s*<div className="min-w-0">\s*<Link href=\{manageHref\(exam\)\}/); // ADMIN-UX-3 table row
     assert(/xs: 28, sm: 32, md: 48/.test(read('lib/logos/exam-logo.ts')), 'sizes');
     assert(/size = "md"/.test(read('components/exams/exam-brand-logo.tsx')) && /<ExamLogoBadge logo=\{brand\.logo\} name=\{brand\.bodyName\}/.test(read('components/exams/exam-brand-logo.tsx')), 'brand logo: fallback tile in the same place');
   });

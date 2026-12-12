@@ -4,30 +4,35 @@ import { ExamManagementView } from "@/components/admin/exam-onboarding/exam-mana
 import { requireAdminPage } from "@/lib/auth/require-admin";
 import { listCategoryOptions } from "@/lib/exams/category-admin";
 import { visibleBodies } from "@/lib/qa/fixtures";
+import { loadAdminExamsList } from "@/lib/admin/exams-list";
+import { applyExamFilters, categoryChoices, parseExamFilters, type ExamListRow } from "@/lib/admin/exams-list-core";
 
 export const dynamic = "force-dynamic";
 
 export const revalidate = 0;
 
-export default async function AdminExamsPage() {
+/**
+ * ADMIN-UX-3: the exams list. Guard first (staff + admin, unchanged); then the server-only read model; the URL
+ * (?status, ?q, ?category, ?internal=1) filters on the server, so it works without JavaScript and internal (QA) exams
+ * reach the browser only when "Show internal (QA)" is ticked.
+ */
+export default async function AdminExamsPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const viewer = await requireAdminPage({ allowStaff: true, path: "/admin/exams" });
-  const [data, orgs] = await Promise.all([
-    ExamOnboardingService.getAdminExamsOverview().catch(() => ({
-      exams: [],
-      totalExams: 0,
-      publishedExams: 0,
-      draftExams: 0,
-    })),
+  const filters = parseExamFilters(await searchParams);
+  const [all, orgs, categoryOptions] = await Promise.all([
+    loadAdminExamsList().catch(() => null as ExamListRow[] | null),
     ExamOnboardingService.getConductingOrgs().catch(() => []),
+    listCategoryOptions().catch(() => []),
   ]);
-  const categoryOptions = await listCategoryOptions().catch(() => []);
+  const { rows, counts } = applyExamFilters(all ?? [], filters);
 
   return (
     <ExamManagementView
-      initialExams={data.exams}
-      totalExams={data.totalExams}
-      publishedExams={data.publishedExams}
-      draftExams={data.draftExams}
+      rows={rows}
+      counts={counts}
+      filters={filters}
+      categories={categoryChoices(all ?? [], filters.internal)}
+      loadFailed={all === null}
       conductingOrgs={visibleBodies(orgs, viewer.userEmail)}
       canEditLogos={viewer.role === "admin"}
       categoryOptions={categoryOptions}

@@ -164,7 +164,8 @@ async function main() {
     const boundary = () => page.locator('text=This page could not be loaded').count();
 
     phase = 'L-9a';
-    await page.goto(`${BASE}/admin/exams`, { waitUntil: 'load', timeout: 180000 });
+    // ADMIN-UX-3: the bodies grid is its own tab (Exams › Conducting bodies)
+    await page.goto(`${BASE}/admin/exams/bodies`, { waitUntil: 'load', timeout: 180000 });
     await page.locator('[data-conducting-bodies]').scrollIntoViewIfNeeded();
     await shot('01-bodies-grid');
     await page.waitForTimeout(2000);
@@ -249,12 +250,12 @@ async function main() {
     phase = 'L-6';
     await card.locator('button').click();
     await drawer().waitFor();
-    await page.route(`${BASE}/admin/exams`, (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 413, contentType: 'text/plain', body: 'Body exceeded 1 MB limit' }) : route.continue()));
+    await page.route(`${BASE}/admin/exams/bodies`, (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 413, contentType: 'text/plain', body: 'Body exceeded 1 MB limit' }) : route.continue()));
     await setFile(files.logo, 'logo.png', 'image/png');
     await drawer().locator('[data-logo-prepared]').waitFor();
     await drawer().locator('[data-logo-save]').click();
     const err6 = await drawer().locator('[data-logo-error]').textContent({ timeout: 30000 });
-    await page.unroute(`${BASE}/admin/exams`);
+    await page.unroute(`${BASE}/admin/exams/bodies`);
     const r6 = (await admin.from('conducting_orgs').select('logo_path').eq('id', orgId).single()).data;
     step('L-6 the upload POST answered 413 → inline "nothing was changed"; drawer + page intact; no error boundary; row unchanged', /nothing was changed/.test(err6 || '') && (await boundary()) === 0 && (await drawer().count()) === 1 && r6.logo_path === r4.logo_path, err6);
     await shot('05-forced-413-inline');
@@ -287,11 +288,15 @@ async function main() {
 
     // ---- L-10 exam-level override on the internal QA exam only (LOGO-UX1-FLAKE: every wait / click explicit)
     phase = 'L-10';
-    const qaCard = page.locator('[data-exam-card="qa-syllabus-test"]');
-    // the L-7 toast (fixed, bottom right) can sit over the card: let it auto-dismiss, then centre the card
-    await toast().waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
+    // ADMIN-UX-3: the QA exam is internal → listed only with ?internal=1; its logo flow sits in the row's ⋯ menu
+    await page.goto(`${BASE}/admin/exams?internal=1`, { waitUntil: 'load', timeout: 180000 });
+    const qaCard = page.locator('[data-exam-row="qa-syllabus-test"]');
     await qaCard.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-    await qaCard.locator('[data-exam-logo-advanced]').click({ timeout: 30000 });
+    const openAdvanced = async () => {
+      await qaCard.locator('[data-exam-menu]').click({ timeout: 30000 });
+      await qaCard.locator('[data-exam-logo-advanced]').click({ timeout: 30000 });
+    };
+    await openAdvanced();
     await drawer().waitFor({ timeout: 30000 });
     const advTitle = await drawer().locator('h2').textContent({ timeout: 15000 });
     await dropFile(files.logo, 'exam-logo.png', 'image/png');
@@ -304,7 +309,7 @@ async function main() {
     const q1 = (await admin.from('exams').select('logo_override_path').eq('slug', 'qa-syllabus-test').single()).data;
     await qaCard.locator('[data-exam-logo]').first().waitFor({ timeout: 30000 }).catch(() => {});
     const rowShows = await qaCard.locator('[data-exam-logo]').count();
-    await qaCard.locator('[data-exam-logo-advanced]').click({ timeout: 30000 });
+    await openAdvanced();
     await drawer().waitFor({ timeout: 30000 });
     await drawer().getByRole('button', { name: "Use the body's logo" }).click({ timeout: 30000 });
     await drawer().locator('[data-logo-remove-confirm]').click({ timeout: 30000 });
@@ -318,12 +323,18 @@ async function main() {
     const sctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await qaBrowserLogin(sctx, 'qa-staff@courage-library.test', BASE);
     const sp = await sctx.newPage();
-    await sp.goto(`${BASE}/admin/exams`, { waitUntil: 'load', timeout: 180000 });
+    await sp.goto(`${BASE}/admin/exams/bodies`, { waitUntil: 'load', timeout: 180000 });
     const panel = sp.locator('[data-conducting-bodies]');
     await panel.waitFor();
     const staffButtons = await panel.locator('button').count();
     const staffCards = await panel.locator('li[data-org]').count();
-    step('L-8 staff: cards shown read-only (no card buttons, no "Add body"); no "Advanced" logo controls', staffCards > 0 && staffButtons === 0 && (await sp.locator('[data-exam-logo-advanced]').count()) === 0, `${staffCards} cards, ${staffButtons} buttons`);
+    // ADMIN-UX-3: the staff ⋯ menu has no logo item
+    await sp.goto(`${BASE}/admin/exams?internal=1`, { waitUntil: 'load', timeout: 180000 });
+    const staffRow = sp.locator('[data-exam-row="qa-syllabus-test"]');
+    await staffRow.locator('[data-exam-menu]').click({ timeout: 30000 });
+    await staffRow.locator('[data-exam-guides]').waitFor({ timeout: 30000 });
+    const staffAdvanced = await sp.locator('[data-exam-logo-advanced]').count();
+    step('L-8 staff: cards shown read-only (no card buttons, no "Add body"); no "Advanced" logo controls in the ⋯ menu', staffCards > 0 && staffButtons === 0 && staffAdvanced === 0, `${staffCards} cards, ${staffButtons} buttons, ${staffAdvanced} logo items`);
     if (SHOTS) await sp.screenshot({ path: path.join(SHOTS, '07-staff-read-only.png') });
     await sctx.close();
   } finally {
