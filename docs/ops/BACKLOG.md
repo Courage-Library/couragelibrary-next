@@ -2,6 +2,21 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## SMOKE-MISTAKES-DATA (ADMIN-UX-3 release, 2026-12-12 — owner): the student smoke's /mistakes check depends on leftover data
+
+SMOKE-MISTAKES-DATA — student smoke's /mistakes detail-link check assumes the QA student already has a recorded mistake
+(database state). After the 169 purge and the nightly's fixture cleanup there may be none. Fix later: the smoke should
+either create its own mistake via a QA fixture attempt or accept the proper empty state ("no mistakes yet") as a pass —
+never depend on leftover data. Seen: `scripts/smoke/signed-in-smoke.cjs student-pages --all` on e65079da after nightly
+48965342704 — every other student check passed; /mistakes rendered its "Mistakes" heading without a detail link (twice).
+
+## ADMIN-STALE-GATES (ADMIN-UX-3 release, 2026-12-12 — owner): admin exam gates outside CI that are already stale on main
+
+Not in the CI offline list and already out of date before ADMIN-UX-3 (left untouched): `scripts/test_draft_readiness_publish_flow.cjs`
+(expects "Readiness & Publish" / `&step=6` on the list), `scripts/test_exam_cleanup_and_management.cjs` (reads the old
+`app/admin/...` paths), `scripts/test_controlled_exam_deletion.cjs`, `scripts/test_phase3j_exam_onboarding.cjs`,
+`scripts/test_types1_b6.cjs`. To close: re-point them at the current files or retire them. Not blocking.
+
 ## GAP2-4B-LIVE-UNPROVEN (ADMIN-UX-2 Screen 2 release, 2026-12-12 — owner): rewritten GAP2-4b `--live` steps never ran
 
 GAP2-4B-LIVE-UNPROVEN — ADMIN-UX-2 Screen 2 rewrote the browser steps of `scripts/test_gap2_4b_editor.cjs --live` (E-05
