@@ -40,6 +40,18 @@ rewrite still fails C-0.
 next live dispatch 49050448743 (db691906: CATEGORY-ROUTE-LIVE 10/10) with no change to the category route, middleware or
 gate. Non-security → not blocking; fix as above.
 
+## KNOWLEDGE-APPROVE-FROM-STATE — HIGH PRIORITY, next small lane after ADMIN-UX-6 (ADMIN-UX-6, 2026-12-13 — owner): approve accepts any from-status
+
+`AdminExamKnowledgeService.updateDocVersionReviewStatus` (services/exam-knowledge/admin-exam-knowledge.service.ts) sets
+the new review status without checking the current one, so a direct call could move a DRAFT, an already APPROVED or a
+PUBLISHED version to APPROVED. The admin UI only offers Approve on IN_REVIEW, and since ADMIN-UX-6 the action refuses an
+approval unless all 10 review points are checked (server-side) and writes the EXAM_KNOWLEDGE_APPROVE audit row, but the
+from-status is still not enforced (ADMIN-UX-6 kept the service byte-identical, owner option A). To close: approve
+accepts only IN_REVIEW → APPROVED (refuse every other from-status with a clear error, ideally as a conditional update
+`.eq('review_status', 'IN_REVIEW')` so two reviewers cannot race), update the service pin in ADMIN-UX-6 K-08 and the
+action pin in ADMIN-UX-5 P-04, and a gate with a negative control per refused from-status. Security-relevant: one live
+dispatch after the push.
+
 ## CATEGORY-DELETE (ADMIN-UX-5, 2026-12-13 — owner D3): no way to delete an exam category
 
 The Categories ⋯ menu (Exams › Categories) offers only the existing actions: Edit name and address, and View on student

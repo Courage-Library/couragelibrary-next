@@ -437,14 +437,37 @@ export class ExamKnowledgeDiffService {
     const diffs: ExamDocDiffItem[] = [];
 
     const normUrl = (u: string) => (u || '').trim().toLowerCase();
+    const normTitle = (t: string) => (t || '').trim().toLowerCase();
     const matchedB = new Set<number>();
+
+    // ADMIN-UX-6 (bug: "compare v1 with v1 reports changes"): the old match was the FIRST B whose URL or title equalled A's,
+    // never skipping a B already matched, and an empty URL matched every other empty URL. Two sources on the same portal
+    // (or two without a URL) therefore matched the same B: one showed as "changed", the other's B as "added" — even when a
+    // version was compared with itself. Now each B is matched at most once, in three passes: exact identity (URL + title),
+    // then the same non-empty URL, then the same non-empty title.
+    const pairOf = new Map<number, number>();
+    const passes: Array<(a: any, b: any) => boolean> = [
+      (a, b) => normUrl(a.url || a.sourceUrl) === normUrl(b.url || b.sourceUrl) && normTitle(a.title) === normTitle(b.title),
+      (a, b) => normUrl(a.url || a.sourceUrl) !== '' && normUrl(a.url || a.sourceUrl) === normUrl(b.url || b.sourceUrl),
+      (a, b) => normTitle(a.title) !== '' && normTitle(a.title) === normTitle(b.title),
+    ];
+    for (const same of passes) {
+      srcsA.forEach((srcA, idxA) => {
+        if (pairOf.has(idxA)) return;
+        const idxB = srcsB.findIndex((s, i) => !matchedB.has(i) && same(srcA, s));
+        if (idxB !== -1) {
+          pairOf.set(idxA, idxB);
+          matchedB.add(idxB);
+        }
+      });
+    }
 
     srcsA.forEach((srcA, idxA) => {
       const urlA = (srcA.url || srcA.sourceUrl || '').trim();
       const titleA = (srcA.title || '').trim();
       const authA = (srcA.issuingAuthority || srcA.authorityName || '').trim();
 
-      const idxB = srcsB.findIndex((s) => normUrl(s.url || s.sourceUrl) === normUrl(urlA) || (s.title && s.title.trim().toLowerCase() === titleA.toLowerCase()));
+      const idxB = pairOf.has(idxA) ? (pairOf.get(idxA) as number) : -1;
 
       if (idxB === -1) {
         diffs.push({
@@ -460,7 +483,6 @@ export class ExamKnowledgeDiffService {
           description: `Official Source "${titleA}" was removed.`,
         });
       } else {
-        matchedB.add(idxB);
         const srcB = srcsB[idxB];
         const urlB = (srcB.url || srcB.sourceUrl || '').trim();
         const titleB = (srcB.title || '').trim();

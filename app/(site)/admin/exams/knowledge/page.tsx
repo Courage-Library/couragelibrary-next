@@ -1,48 +1,17 @@
-import React from "react";
-import { AdminExamKnowledgeService } from "@/services/exam-knowledge/admin-exam-knowledge.service";
-import { ExamKnowledgeStudioView } from "@/components/admin/exam-knowledge/exam-knowledge-studio-view";
+import { redirect } from "next/navigation";
 import { requireAdminPage } from "@/lib/auth/require-admin";
-import { loadPickerMeta } from "@/lib/admin/exam-picker-list";
-import { toPickerExams } from "@/lib/admin/exam-picker-core";
+import { legacyKnowledgeTarget } from "@/lib/admin/knowledge-view";
 
 export const dynamic = "force-dynamic";
 
-export const revalidate = 0;
-
-interface PageProps {
-  searchParams?: Promise<{ examId?: string; cycleId?: string; tab?: string; versionId?: string; mode?: string }>;
-}
-
-export default async function AdminExamKnowledgePage({ searchParams }: PageProps) {
+/**
+ * ADMIN-UX-6 (owner decision 139): Knowledge moved to its own sidebar item, /admin/knowledge. This old address keeps
+ * every link working (onboarding, the exams list, the add-exam dialog, bookmarks): the guard runs FIRST (same options as
+ * before), then the old query — including ?tab= deep links, ?versionId, ?mode=EDIT and ?moduleKey — is mapped to the new
+ * page by legacyKnowledgeTarget (only clean ids / module keys are carried over).
+ */
+export default async function LegacyExamKnowledgePage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdminPage({ allowStaff: true, path: "/admin/exams/knowledge" });
   const params = searchParams ? await searchParams : {};
-  const [kpis, examsData] = await Promise.all([
-    AdminExamKnowledgeService.getDashboardKPIs().catch(() => ({
-      totalExams: 0,
-      activeExams: 0,
-      activeCycles: 0,
-      totalDocuments: 0,
-      draftsAwaitingReview: 0,
-      publishedDocuments: 0,
-      unverifiedSources: 0,
-      claimsRequiringReview: 0,
-    })),
-    AdminExamKnowledgeService.getExamsAndCycles().catch(() => ({ exams: [] })),
-  ]);
-  // ADMIN-UX-5 (decision 137): the shared exam picker's list — the same exams, grouped by category, internal (QA) hidden
-  const meta = await loadPickerMeta();
-  const pickerExams = toPickerExams((examsData.exams || []).map((e) => ({ id: e.id, title: e.name, isActive: e.is_active, slug: e.slug })), meta, params?.examId ?? null);
-
-  return (
-    <ExamKnowledgeStudioView
-      initialKpis={kpis}
-      initialExams={examsData.exams || []}
-      pickerExams={pickerExams}
-      initialSelectedExamId={params?.examId}
-      initialSelectedCycleId={params?.cycleId}
-      initialTab={params?.tab as any}
-      initialVersionId={params?.versionId}
-      initialAuthoringMode={params?.mode as any}
-    />
-  );
+  redirect(legacyKnowledgeTarget(params));
 }

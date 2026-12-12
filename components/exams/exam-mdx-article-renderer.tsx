@@ -12,6 +12,7 @@ import {
   ChevronUp,
 } from "lucide-react";
 import { sanitizeAiCitationArtifacts } from "@/services/ai/ai-citation-sanitizer";
+import { isSafeUrl } from "@/lib/content/safe-url";
 
 interface ExamMdxArticleRendererProps {
   content: string;
@@ -32,19 +33,9 @@ export type BlockType =
   | { type: "code"; lang: string; code: string }
   | { type: "p"; text: string };
 
-const SAFE_PROTOCOLS = ["https:", "http:", "mailto:"];
-
-export function isSafeUrl(url: string): boolean {
-  if (!url || typeof url !== "string") return false;
-  const trimmed = url.trim();
-  if (trimmed.startsWith("/") || trimmed.startsWith("#")) return true;
-  try {
-    const parsed = new URL(trimmed);
-    return SAFE_PROTOCOLS.includes(parsed.protocol);
-  } catch {
-    return false;
-  }
-}
+// ADMIN-UX-6: the one URL rule lives in lib/content/safe-url.ts (re-exported, so existing imports are unchanged).
+// It now also refuses "//host", "/\host" and values with control characters or inner whitespace.
+export { isSafeUrl };
 
 /**
  * Safely parse inline markdown formatting (bold, italic, code, links, bare URLs)

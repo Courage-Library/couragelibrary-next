@@ -232,7 +232,7 @@ const ROWS = [
       const tabs = /label: "Exams", href: "\/admin\/exams", icon: "exams", access: "staff",\s*tabs: \[([\s\S]*?)\]/.exec(nav);
       assert(tabs, 'Exams item');
       const labels = [...tabs[1].matchAll(/label: "([^"]+)", href: "([^"]+)", access: "(\w+)"/g)].map((m) => `${m[1]}|${m[2]}|${m[3]}`);
-      assert(JSON.stringify(labels) === JSON.stringify(['Exams|/admin/exams|staff', 'Categories|/admin/exams/categories|staff', 'Conducting bodies|/admin/exams/bodies|staff', 'Knowledge|/admin/exams/knowledge|staff', 'Cycles|/admin/exams/cycles|staff', 'Notes|/admin/exams/notes|admin']), `tabs ${labels}`);
+      assert(JSON.stringify(labels) === JSON.stringify(['Exams|/admin/exams|staff', 'Categories|/admin/exams/categories|staff', 'Conducting bodies|/admin/exams/bodies|staff', /* ADMIN-UX-6: Knowledge is its own sidebar item now */ 'Cycles|/admin/exams/cycles|staff', 'Notes|/admin/exams/notes|admin']), `tabs ${labels}`);
       assert(/<ConductingBodiesPanel orgs=\{visibleBodies\(orgs, viewer\.userEmail\)\}/.test(bodies) && /loadBodyUsage\(\)/.test(bodies), 'bodies page: same panel, QA logo fixtures only for QA identities');
       assert(!/ConductingBodiesPanel|#conducting-bodies/.test(code(view)) && !/#conducting-bodies/.test(add) && /href="\/admin\/exams\/bodies"/.test(add), 'list has no bodies grid; add-exam links to the tab');
       assert(!/\/admin\/exams\/bodies/.test(read('lib/admin/nav.ts').slice(read('lib/admin/nav.ts').indexOf('export const ADMIN_ONLY_ROUTES'))), 'not admin-only (staff read-only, as before)');

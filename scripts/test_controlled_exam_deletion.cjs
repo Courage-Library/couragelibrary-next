@@ -447,8 +447,11 @@ async function runTests() {
   });
 
   await test('D38', 'Exam Knowledge Studio route remains functional', async () => {
+    // ADMIN-UX-6: the old address is a guarded redirect to /admin/knowledge (Modules · Write · Queue)
     const fileContent = fs.readFileSync(path.join(__dirname, '../app/(site)/admin/exams/knowledge/page.tsx'), 'utf-8');
-    assert(fileContent.includes('ExamKnowledgeStudioView'), 'Must render ExamKnowledgeStudioView');
+    assert(fileContent.includes('redirect(legacyKnowledgeTarget(params))'), 'Old route must redirect to the new Knowledge page');
+    const modules = fs.readFileSync(path.join(__dirname, '../app/(site)/admin/knowledge/page.tsx'), 'utf-8');
+    assert(modules.includes('<KnowledgeModules'), 'New Knowledge page must render the Modules screen');
   });
 
   await test('D39', 'Published candidate exam hub (/exams/ssc-cgl) remains accessible', async () => {

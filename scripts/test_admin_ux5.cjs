@@ -188,11 +188,13 @@ const CONTRACT = [
     nc: ['param="exam"', 'param="examId"'], value: '?exam=<exam id>',
   },
   {
-    id: 'knowledge (2)', route: '/admin/exams/knowledge', file: 'components/admin/exam-knowledge/exam-knowledge-studio-view.tsx',
-    picker: /<ExamPicker exams=\{pickerExams\} selectedId=\{selectedExamId\} onChange=\{\(v\) => \{ setSelectedExamId\(v\); setSelectedCycleId\(""\); \}\} \/>[\s\S]*<ExamPicker exams=\{pickerExams\} selectedId=\{selectedExamId\} onChange=\{\(v\) => \{ setSelectedExamId\(v\); setSelectedCycleId\(""\); \}\} \/>/,
-    same: [['components/admin/exam-knowledge/exam-knowledge-studio-view.tsx', /examId: selectedExamId,/], ['app/(site)/admin/exams/knowledge/page.tsx', /initialSelectedExamId=\{params\?\.examId\}/]],
-    gone: [/value=\{selectedExamId\} onChange=\{\(e\) =>/, /Target Examination<\/label>/],
-    nc: ['<ExamPicker exams={pickerExams} selectedId={selectedExamId}', '<ExamPicker valueKey="slug" exams={pickerExams} selectedId={selectedExamId}'], value: 'state: exam id',
+    // ADMIN-UX-6 (owner decision 139) rebuilt Knowledge: the two in-page pickers became one navigate picker per screen
+    // (Modules, Write) — the same value (an exam id), now carried in the URL (?examId=<exam id>, the old deep-link param)
+    id: 'knowledge', route: '/admin/knowledge', file: 'components/admin/knowledge/knowledge-modules.tsx',
+    picker: /<ExamPicker exams=\{pickerExams\} selectedId=\{examId\} action="\/admin\/knowledge" param="examId" \/>/,
+    same: [['app/(site)/admin/knowledge/page.tsx', /loadKnowledgeExams\(params\.examId \?\? null\)/], ['lib/admin/knowledge-data.ts', /const wanted = cleanId\(selectedId\);/]],
+    gone: [/Target Examination<\/label>/],
+    nc: ['action="/admin/knowledge" param="examId" />', 'action="/admin/knowledge" param="exam" />'], value: '?examId=<exam id>',
   },
   {
     id: 'live tests', route: '/admin/live-tests', file: 'components/admin/live-tests/admin-live-tests-manager.tsx',
@@ -287,7 +289,9 @@ const PINS = {
   'app/(site)/admin/actions.ts': 'ecad1222225e810c',
   'app/(site)/admin/mock-tests/patterns/from-ai/actions.ts': '654c5593cec33cae',
   'app/(site)/admin/live-tests/actions.ts': '294c503c1a7ab343',
-  'actions/admin-exam-knowledge.actions.ts': '880c0cb6b2a915c7',
+  // ADMIN-UX-6 option A (owner-approved): approve checks 10/10 server-side + writes the EXAM_KNOWLEDGE_APPROVE audit row;
+  // the service is untouched (its own pin lives in test_admin_ux6_knowledge.cjs K-08)
+  'actions/admin-exam-knowledge.actions.ts': '258f0997885158fa',
 };
 test('P-04 the server actions behind the rolled-out forms are byte-identical (pinned at admin-ux-4) and read the same fields', () => {
   const rule = (get) => {
@@ -303,7 +307,7 @@ test('P-04 the server actions behind the rolled-out forms are byte-identical (pi
 // ================================================================ P-05
 const ROLLED_PAGES = [
   'app/(site)/admin/exams/notes/page.tsx',
-  'app/(site)/admin/exams/knowledge/page.tsx',
+  'lib/admin/knowledge-data.ts', // ADMIN-UX-6: the Knowledge pages share this loader (guard first in each page)
   'app/(site)/admin/live-tests/page.tsx',
   'app/(site)/admin/mock-tests/patterns/from-ai/page.tsx',
   'app/(site)/admin/mock-tests/patterns/page.tsx',

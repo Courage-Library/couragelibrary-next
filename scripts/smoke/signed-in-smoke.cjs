@@ -179,7 +179,9 @@ const REQUIRED = {
   '/admin/questions/import': ['"Bulk import" heading (Studio, phase 3 batch 2)', H(/^Bulk import$/)],
   '/admin/master-tree': ['"Master tree" heading (CA-1)', H(/Master tree/)],
   '/admin/exams': ['"Exams" heading (UX-IMP-1 plain label)', H(/^Exams$/)],
-  '/admin/exams/knowledge': ['"Exam Knowledge Studio" heading', H(/Exam Knowledge Studio/)],
+  // ADMIN-UX-6 (decision 139): the old address redirects (guard first) to /admin/knowledge — Modules, heading "Knowledge"
+  '/admin/exams/knowledge': ['"Knowledge" heading (after the redirect)', H(/^Knowledge$/)],
+  '/admin/knowledge/queue': ['"Queue" heading (Knowledge)', H(/^Queue$/)],
   '/admin/system/design': ['"Design system" heading', H(/^Design system$/)],
   '/admin/syllabus': ['"Syllabus" heading', H(/^Syllabus$/)],
   // CA-4 + SYLLABUS-PROMPT-2
@@ -292,7 +294,7 @@ if (process.env.SMOKE_NEGATIVE_CONTROL === '1') REQUIRED['/admin/questions'] = [
     });
     check('/exams/ssc-cgl syllabus section matches the read model', sy.ok, sy.detail);
   } else if (CHECK === 'admin-pages') {
-    const ADMIN = ['/admin', '/admin/questions', '/admin/mock-tests/sections', '/admin/payments', '/admin/access', '/admin/support/flags', '/admin/institutes', '/admin/mock-tests', '/admin/questions/import', '/admin/master-tree', '/admin/exams', '/admin/exams/knowledge', '/admin/system/design', '/admin/syllabus', '/admin/lessons', '/admin/lessons/new', '/admin/prompts', '/admin/syllabus/intake', '/admin/mock-tests/patterns', '/admin/exams/cycles', '/admin/mock-tests/programs'];
+    const ADMIN = ['/admin', '/admin/questions', '/admin/mock-tests/sections', '/admin/payments', '/admin/access', '/admin/support/flags', '/admin/institutes', '/admin/mock-tests', '/admin/questions/import', '/admin/master-tree', '/admin/exams', '/admin/exams/knowledge', '/admin/knowledge/queue', '/admin/system/design', '/admin/syllabus', '/admin/lessons', '/admin/lessons/new', '/admin/prompts', '/admin/syllabus/intake', '/admin/mock-tests/patterns', '/admin/exams/cycles', '/admin/mock-tests/programs'];
     for (const p of ADMIN) {
       const r = await go(p);
       const html = await page.content();

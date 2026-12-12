@@ -14,6 +14,8 @@ import { revalidatePath } from 'next/cache';
 import { AdminService } from '@/services/admin.service';
 import { AdminExamKnowledgeService } from '@/services/exam-knowledge/admin-exam-knowledge.service';
 import { revalidatePublicPages } from "@/lib/cache/revalidate-public";
+import { createAdminServerSupabaseClient } from '@/lib/supabase/server';
+import { isCompleteChecklist } from '@/lib/admin/knowledge-view';
 import {
   ExamDocReviewStatus,
   ExamSourceVerificationStatus,
@@ -129,14 +131,54 @@ export async function compareDocVersionsAction(params: {
   }
 }
 
+/**
+ * ADMIN-UX-6 (owner decision 139, option A): approval carries the reviewer's 10-point checklist. The ACTION (not the
+ * service, which the live gates call directly) refuses APPROVED unless all 10 known points are present, and after a
+ * successful approval writes one admin_audit_logs row EXAM_KNOWLEDGE_APPROVE: reviewer (id + e-mail from the session,
+ * never from the client), time (the row's created_at), the 10 point ids and whether "Mark all 10 as checked…" was used
+ * (bulkConfirmed — only true when the reviewer ticked "I have checked all 10 points myself"). Status changes, the
+ * service call and the guard are unchanged.
+ */
+async function recordKnowledgeApproval(
+  actor: { userId: string; userEmail: string },
+  versionId: string,
+  checklist: { checkedIds: string[]; bulkConfirmed: boolean },
+): Promise<boolean> {
+  try {
+    const supabase = createAdminServerSupabaseClient();
+    const { error } = await supabase.from('admin_audit_logs').insert({
+      actor_id: /^[0-9a-f-]{36}$/i.test(actor.userId) ? actor.userId : null,
+      actor_email: actor.userEmail,
+      action_type: 'EXAM_KNOWLEDGE_APPROVE',
+      target_entity: 'exam_doc_versions',
+      target_id: versionId,
+      old_value: null,
+      new_value: { checklist: [...checklist.checkedIds], checklistComplete: true, bulkConfirmed: checklist.bulkConfirmed === true },
+      reason: null,
+    });
+    if (error) console.warn(`[exam-knowledge] approval audit insert failed: ${error.code || 'unknown'}`);
+    return !error;
+  } catch {
+    console.warn('[exam-knowledge] approval audit insert failed');
+    return false;
+  }
+}
+
 export async function updateDocVersionReviewStatusAction(params: {
   versionId: string;
   newStatus: ExamDocReviewStatus;
   feedback?: string;
+  /** ADMIN-UX-6: required for APPROVED — the 10 checked point ids and whether the bulk confirm was used */
+  checklist?: { checkedIds: string[]; bulkConfirmed?: boolean };
 }) {
   const __auth7 = await guardAdminAction({ allowStaff: true });
   if (!__auth7.ok) return __auth7;
-  const { userId } = __auth7;
+  const { userId, userEmail } = __auth7;
+
+  const isApproval = params.newStatus === 'APPROVED';
+  if (isApproval && !isCompleteChecklist(params.checklist?.checkedIds)) {
+    return { success: false, error: 'All 10 review points must be checked before approving.' };
+  }
 
   try {
     const res = await AdminExamKnowledgeService.updateDocVersionReviewStatus({
@@ -145,6 +187,12 @@ export async function updateDocVersionReviewStatusAction(params: {
       feedback: params.feedback,
       userId: userId || undefined,
     });
+    if (res.success && isApproval && params.checklist) {
+      await recordKnowledgeApproval({ userId, userEmail }, params.versionId, {
+        checkedIds: params.checklist.checkedIds,
+        bulkConfirmed: params.checklist.bulkConfirmed === true,
+      });
+    }
     return sanitizeActionResult("updateDocVersionReviewStatusAction", await (res));
   } catch (err: any) {
     return toActionFailure("updateDocVersionReviewStatusAction", err);
@@ -175,7 +223,7 @@ export async function requestChangesExamDocVersionAction(params: {
     });
     if (res.success) {
       try {
-        revalidatePath('/admin/exams/knowledge');
+        revalidatePath('/admin/knowledge', 'layout');
       } catch {
         // Cache revalidation failure should not block response
       }
@@ -213,7 +261,7 @@ export async function publishExamDocVersionAction(versionId: string) {
       try {
         revalidatePath('/exams');
         revalidatePublicPages(); // PERF-HOME-1: the cached public pages show this
-        revalidatePath('/admin/exams/knowledge');
+        revalidatePath('/admin/knowledge', 'layout');
         if (res.examSlug) {
           revalidatePath(`/exams/${res.examSlug}`);
           if (res.moduleSlug) {
@@ -311,7 +359,7 @@ export async function discardDraftVersionAction(versionId: string) {
     const res = await AdminExamKnowledgeService.discardDraftVersion(versionId);
     if (res.success) {
       try {
-        revalidatePath('/admin/exams/knowledge');
+        revalidatePath('/admin/knowledge', 'layout');
       } catch {
         // Cache revalidation error should not block response
       }

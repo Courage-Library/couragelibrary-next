@@ -23,7 +23,7 @@ const BASE = (process.env.BASE_URL || 'http://localhost:3100').replace(/\/$/, ''
 if (!/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(BASE)) throw new Error('BASE_URL must be a local dev host');
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) || `--${k}=${d}`).slice(k.length + 3);
 // a short page, long lists, a long tree, the intake list (sticky guide), a page with a drawer
-const ROUTES = arg('routes', '/admin,/admin/syllabus,/admin/syllabus/intake,/admin/master-tree,/admin/questions,/admin/lessons,/admin/exams/knowledge').split(',');
+const ROUTES = arg('routes', '/admin,/admin/syllabus,/admin/syllabus/intake,/admin/master-tree,/admin/questions,/admin/lessons,/admin/knowledge').split(',');
 const SIZES = [[1440, 900], [1024, 768], [390, 844]];
 const DIAGNOSE = process.argv.includes('--diagnose');
 

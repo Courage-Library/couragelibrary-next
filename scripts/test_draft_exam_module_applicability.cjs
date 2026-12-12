@@ -186,13 +186,15 @@ async function runTests() {
   });
 
   await test('A07', 'Author button enabled for applicable Draft module in UI', () => {
-    const viewCode = fs.readFileSync(path.join(__dirname, '../components/admin/exam-knowledge/exam-knowledge-studio-view.tsx'), 'utf-8');
-    assert(viewCode.includes('disabled={mod.applicability !== "APPLICABLE"}'), 'Button enabled when applicability === APPLICABLE');
+    // ADMIN-UX-6: a module is writable only when the registry says APPLICABLE (Write page), and disabled otherwise
+    const viewCode = fs.readFileSync(path.join(__dirname, '../app/(site)/admin/knowledge/write/page.tsx'), 'utf-8') + fs.readFileSync(path.join(__dirname, '../components/admin/knowledge/knowledge-write.tsx'), 'utf-8');
+    assert(viewCode.includes('writable: m.applicability === "APPLICABLE"') && viewCode.includes('disabled={!m.writable}'), 'Writable only when applicability === APPLICABLE');
   });
 
   await test('A08', 'NOT_APPLICABLE remains non-authorable in UI logic', () => {
-    const viewCode = fs.readFileSync(path.join(__dirname, '../components/admin/exam-knowledge/exam-knowledge-studio-view.tsx'), 'utf-8');
-    assert(viewCode.includes('disabled={mod.applicability !== "APPLICABLE"}'));
+    // ADMIN-UX-6: a module is writable only when the registry says APPLICABLE (Write page), and disabled otherwise
+    const viewCode = fs.readFileSync(path.join(__dirname, '../app/(site)/admin/knowledge/write/page.tsx'), 'utf-8') + fs.readFileSync(path.join(__dirname, '../components/admin/knowledge/knowledge-write.tsx'), 'utf-8');
+    assert(viewCode.includes('writable: m.applicability === "APPLICABLE"') && viewCode.includes('disabled={!m.writable}'));
   });
 
   await test('A09', 'REQUIRES_CYCLE remains non-authorable until cycle selected', async () => {

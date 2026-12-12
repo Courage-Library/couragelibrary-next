@@ -20,7 +20,9 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const REG = 'services/exam-knowledge/exam-module-registry.ts';
 const BUILDER = 'services/exam-knowledge/exam-knowledge-prompt-builder.service.ts';
 const VALIDATOR = 'services/exam-knowledge/exam-knowledge-validator.service.ts';
-const STUDIO = 'components/admin/exam-knowledge/exam-knowledge-studio-view.tsx';
+// ADMIN-UX-6: the admin Knowledge UI is now components/admin/knowledge/*.tsx (the old studio file is gone) — S-3 reads all of it
+const STUDIO = 'components/admin/knowledge';
+const readStudio = () => fs.readdirSync(path.join(ROOT, STUDIO)).filter((n) => /\.tsx?$/.test(n)).sort().map((n) => read(`${STUDIO}/${n}`)).join('\n');
 const TYPES = 'types/exam-knowledge.ts';
 const EXPECTED_KEYS = ['EXAM_OVERVIEW', 'IMPORTANT_DATES', 'ELIGIBILITY', 'AGE_LIMIT', 'QUALIFICATION', 'PHYSICAL_STANDARDS', 'APPLICATION_PROCESS', 'SELECTION_PROCESS', 'EXAM_PATTERN', 'SYLLABUS', 'SYLLABUS_OVERVIEW', 'POSTS', 'SALARY', 'POST_PREFERENCE_SALARY', 'CAREER', 'VACANCIES', 'CUTOFF', 'CUTOFF_TRENDS', 'ADMIT_CARD', 'RESULT', 'PREPARATION', 'PREPARATION_STRATEGY', 'FAQ', 'NOTIFICATIONS'];
 
@@ -33,7 +35,7 @@ function loadRegistry(src) {
 }
 
 function check(over = {}) {
-  const get = (f) => (f in over ? over[f] : read(f));
+  const get = (f) => (f in over ? over[f] : f === STUDIO ? readStudio() : read(f));
   const fails = [];
   const fail = (x) => fails.push(x);
   let R;
@@ -81,6 +83,7 @@ if (process.argv.includes('--self-test')) {
     ['a keyword owned twice', { [REG]: reg.replace("scopeKeywords: ['admit card', 'exam day'],", "scopeKeywords: ['admit card', 'exam day', 'age limit'],") }, /S-2 keyword "age limit"/],
     ['a prompt without the scope block', { [BUILDER]: read(BUILDER).replace('<MODULE_SCOPE>', '<MODULE_NOTES>') }, /S-3 the prompt has no module scope block/],
     ['scope overlap that blocks', { [VALIDATOR]: read(VALIDATOR).replace('warnings.push(...scopeOverlapWarnings(', 'errors.push(...scopeOverlapWarnings(') }, /S-4 Gate 5/],
+    ['a literal contract version in the admin Knowledge UI', { [STUDIO]: readStudio() + "\nconst V = 'CL-EXAM-AUTHOR-v1.1';" }, /S-3 the admin studio still has a literal contract version/],
     ['an overlapping heading not flagged', { [REG]: reg.replace("scopeKeywords: ['age limit', 'age relaxation', 'upper age'],", 'scopeKeywords: [],') }, /S-4 scope warnings wrong/],
   ];
   let bad = 0;

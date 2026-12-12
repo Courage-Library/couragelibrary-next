@@ -21,6 +21,7 @@ import { PATTERN_ANCHOR, type CycleInfo, type ExamCta, type GlanceTable, type Gu
 import { AddExamButton } from "./add-exam-button";
 import { MockMediumFilter } from "./mock-medium-filter";
 import { mediaInList, type MediumFilter } from "@/lib/mocks/medium";
+import { isSafeUrl } from "@/lib/content/safe-url";
 
 const C = EXAM_PAGE;
 
@@ -264,9 +265,10 @@ export function ExamGuides({ groups, sources }: { groups: GuideGroup[]; sources:
         <section aria-label={C.guides.sources} className="flex flex-col gap-2">
           <h3 className="text-h3 font-semibold text-fg">{C.guides.sources}</h3>
           <ul className="flex flex-col gap-1">
-            {sources.map((s) => (
+            {/* ADMIN-UX-6: source URLs come from imported knowledge — only links isSafeUrl accepts are listed */}
+            {sources.filter((s) => isSafeUrl(s.sourceUrl)).map((s) => (
               <li key={s.id}>
-                <a href={s.sourceUrl} target="_blank" rel="noopener noreferrer" className="focus-ring inline-flex min-h-12 items-center gap-2 text-body text-primary-700 underline-offset-4 hover:underline">
+                <a href={s.sourceUrl.trim()} target="_blank" rel="noopener noreferrer" className="focus-ring inline-flex min-h-12 items-center gap-2 text-body text-primary-700 underline-offset-4 hover:underline">
                   <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
                   <span>
                     {s.title}

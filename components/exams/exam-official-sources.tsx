@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/legacy/card";
 import { Badge } from "@/components/ui/legacy/badge";
 import { ExternalLink, ShieldCheck } from "lucide-react";
 import { CandidateOfficialSource } from "@/types/exam-knowledge";
+import { isSafeUrl } from "@/lib/content/safe-url";
 
 interface ExamOfficialSourcesProps {
   sources: CandidateOfficialSource[];
@@ -37,9 +38,10 @@ export function ExamOfficialSources({ sources }: ExamOfficialSourcesProps) {
                 {src.publishedDate && ` • ${src.publishedDate}`}
               </p>
             </div>
-            {src.sourceUrl && (
+            {/* ADMIN-UX-6: linked only when isSafeUrl accepts the imported URL */}
+            {isSafeUrl(src.sourceUrl) && (
               <a
-                href={src.sourceUrl}
+                href={src.sourceUrl.trim()}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="p-2 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-500 hover:text-blue-700 transition-colors shrink-0 mt-0.5"

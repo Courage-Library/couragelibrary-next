@@ -452,9 +452,10 @@ async function runAllTests() {
   });
 
   runTest('H10', 'Zero external AI API network calls in Studio or hardening suite (100% offline)', () => {
-    const studioPath = path.join(__dirname, '..', 'components', 'admin', 'exam-knowledge', 'exam-knowledge-studio-view.tsx');
+    // ADMIN-UX-6: the admin Knowledge UI is components/admin/knowledge/*.tsx
+    const uiDir = path.join(__dirname, '..', 'components', 'admin', 'knowledge');
     const servicePath = path.join(__dirname, '..', 'services', 'exam-knowledge', 'admin-exam-knowledge.service.ts');
-    const studioContent = fs.readFileSync(studioPath, 'utf8');
+    const studioContent = fs.readdirSync(uiDir).filter((n) => n.endsWith('.tsx')).map((n) => fs.readFileSync(path.join(uiDir, n), 'utf8')).join('\n');
     const serviceContent = fs.readFileSync(servicePath, 'utf8');
 
     assert.strictEqual(studioContent.includes('openai.com'), false);

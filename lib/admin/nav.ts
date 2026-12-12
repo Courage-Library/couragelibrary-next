@@ -78,7 +78,6 @@ export const ADMIN_NAV: NavGroup[] = [
           { label: "Exams", href: "/admin/exams", access: "staff" },
           { label: "Categories", href: "/admin/exams/categories", access: "staff" },
           { label: "Conducting bodies", href: "/admin/exams/bodies", access: "staff" }, // ADMIN-UX-3
-          { label: "Knowledge", href: "/admin/exams/knowledge", access: "staff" },
           { label: "Cycles", href: "/admin/exams/cycles", access: "staff" },
           { label: "Notes", href: "/admin/exams/notes", access: "admin" },
         ],
@@ -87,6 +86,9 @@ export const ADMIN_NAV: NavGroup[] = [
       // /admin/syllabus/map stay reachable by URL only (still admin-only: ADMIN_ONLY_ROUTES + their page guards); the
       // exam-by-exam flow is the first item of the page's own "New draft" menu.
       { label: "Syllabus", href: "/admin/syllabus", icon: "syllabus", access: "staff" },
+      // ADMIN-UX-6 (owner decision 139): Knowledge is its own item (was a tab of Exams); its Modules · Write · Queue are
+      // in-page route tabs (the page renders them), the old /admin/exams/knowledge redirects here (page-level, guard first)
+      { label: "Knowledge", href: "/admin/knowledge", icon: "library", access: "staff" },
       { label: "Coverage & launch", href: "/admin/coverage", icon: "learning", access: "admin" },
     ],
   },

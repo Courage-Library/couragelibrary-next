@@ -194,10 +194,14 @@ test('N-7 inPage actions are rendered by their page (negative control: an inPage
   return 'ok';
 });
 test('N-8 breadcrumbs, tabs, Ctrl-K entries come from the nav', () => {
-  const a = NAV.activeSection('/admin/exams/knowledge', N);
-  assert(a && a.item.label === 'Exams' && a.tab.label === 'Knowledge', 'active section');
+  // ADMIN-UX-6 (owner decision 139): Knowledge is its own item under Exams (no longer a tab of Exams) — same intent:
+  // the active section, the tab and the breadcrumbs come from the nav
+  const a = NAV.activeSection('/admin/knowledge/queue', N);
+  assert(a && a.item.label === 'Knowledge' && a.item.href === '/admin/knowledge', 'active section');
+  const ex = NAV.activeSection('/admin/exams/cycles', N);
+  assert(ex && ex.item.label === 'Exams' && ex.tab && ex.tab.label === 'Cycles', 'active tab of a section');
   // ADMIN-UX-2 fixes (decision 134, D1): every part links; a group with the section's own label is shown once
-  assert(JSON.stringify(NAV.breadcrumbs('/admin/exams/knowledge', N)) === JSON.stringify([{ label: 'Exams', href: '/admin/exams' }, { label: 'Knowledge', href: '/admin/exams/knowledge' }]), 'breadcrumbs');
+  assert(JSON.stringify(NAV.breadcrumbs('/admin/knowledge', N)) === JSON.stringify([{ label: 'Exams', href: '/admin/exams' }, { label: 'Knowledge', href: '/admin/knowledge' }]), 'breadcrumbs');
   const sy = NAV.breadcrumbs('/admin/syllabus', N);
   assert(sy.length === 2 && sy.every((c) => typeof c.href === 'string' && c.href.startsWith('/admin')) && sy[1].label === 'Syllabus', `group links to its first page: ${JSON.stringify(sy)}`);
   assert(NAV.activeHref('/admin/questions/review', N) === '/admin/questions' && NAV.activeHref('/admin/lessons/123', N) === '/admin/lessons', 'sidebar active on a tab / a record');

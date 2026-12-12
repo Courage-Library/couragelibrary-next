@@ -10,6 +10,7 @@ import { formatDateShort } from "@/lib/format";
 import { CandidatePublishedModule } from "@/types/exam-knowledge";
 import { ExamFaqAccordion } from "./exam-faq-accordion";
 import { ExamMdxArticleRenderer } from "./exam-mdx-article-renderer";
+import { isSafeUrl } from "@/lib/content/safe-url";
 
 interface ExamModuleReaderViewProps {
   examSlug: string;
@@ -109,9 +110,10 @@ export function ExamModuleReaderView({
                       <span className="font-bold text-slate-800 block leading-snug break-words">{src.title}</span>
                       <span className="text-slate-500 text-[11px] block break-words">{src.issuingAuthority}</span>
                     </div>
-                    {src.sourceUrl && (
+                    {/* ADMIN-UX-6: a source URL comes from the AI-imported payload — linked only when isSafeUrl accepts it */}
+                    {isSafeUrl(src.sourceUrl) && (
                       <a
-                        href={src.sourceUrl}
+                        href={src.sourceUrl.trim()}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-blue-600 shadow-2xs shrink-0 transition-colors mt-0.5"

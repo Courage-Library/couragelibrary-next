@@ -227,8 +227,11 @@ async function runTests() {
 
   // --- E14 & E15: Existing Exam Knowledge and Hub flows ---
   await test('E14', 'Exam Knowledge Studio route (/admin/exam-knowledge) remains intact and accessible', async () => {
+    // ADMIN-UX-6: the old address is a guarded redirect to /admin/knowledge (Modules · Write · Queue)
     const fileContent = fs.readFileSync(path.join(__dirname, '../app/(site)/admin/exams/knowledge/page.tsx'), 'utf-8');
-    assert(fileContent.includes('ExamKnowledgeStudioView'), 'Must render ExamKnowledgeStudioView');
+    assert(fileContent.includes('redirect(legacyKnowledgeTarget(params))'), 'Old route must redirect to the new Knowledge page');
+    const modules = fs.readFileSync(path.join(__dirname, '../app/(site)/admin/knowledge/page.tsx'), 'utf-8');
+    assert(modules.includes('<KnowledgeModules'), 'New Knowledge page must render the Modules screen');
   });
 
   await test('E15', 'Published exam candidate hub routes (/exams/[slug]) remain functional', async () => {

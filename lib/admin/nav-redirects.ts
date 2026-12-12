@@ -20,7 +20,7 @@ export const ADMIN_REDIRECTS: ReadonlyArray<{ from: string; to: string }> = [
   // EXAMS
   { from: "/admin/lessons/coverage", to: "/admin/coverage" },
   { from: "/admin/lessons/notes", to: "/admin/exams/notes" },
-  { from: "/admin/exam-knowledge", to: "/admin/exams/knowledge" },
+  { from: "/admin/exam-knowledge", to: "/admin/knowledge" }, // ADMIN-UX-6
   { from: "/admin/schedules", to: "/admin/exams/cycles" },
   // ADMIN-UX-5 (D2): the 7-day daily program left Exams › Cycles for Tests › Test programs
   { from: "/admin/exams/cycles/daily-program", to: "/admin/mock-tests/programs" },
