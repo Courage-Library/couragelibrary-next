@@ -128,7 +128,8 @@ check('L-2', 'FEEDBACK-1-LIVE runs ALONE in live-serial after live-gates + live-
   control('lock_timeout raised', serialProblems(W, mut(safety, "const LOCK_TIMEOUT = '3s';", "const LOCK_TIMEOUT = '10s';"), fb));
   control('a FEEDBACK assertion changed', serialProblems(W, safety, Buffer.from(fb.toString('utf8').replace("refused === 'P0001'", "refused !== null"))));
   control('nightly alert blind to live-serial', serialProblems(mut(W, ', live-gates-tail, live-serial]', ', live-gates-tail]'), safety, fb));
-  control('live-serial runs after a cancel', serialProblems(mut(W, '!cancelled() && needs.live-queue', 'always() && needs.live-queue'), safety, fb));
+  // CI-SPEED-1 A: dbtail's if: now starts the same way — anchor on live-serial's own needs line
+  control('live-serial runs after a cancel', serialProblems(mut(W, 'needs: [live-queue, live-journeys, live-gates, live-gates-tail]\n    if: ${{ !cancelled() && needs.live-queue', 'needs: [live-queue, live-journeys, live-gates, live-gates-tail]\n    if: ${{ always() && needs.live-queue'), safety, fb));
   return '9 negative controls caught';
 });
 
