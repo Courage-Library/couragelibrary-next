@@ -199,7 +199,8 @@ test('N-8 breadcrumbs, tabs, Ctrl-K entries come from the nav', () => {
   assert(JSON.stringify(NAV.breadcrumbs('/admin/exams/knowledge', N)) === JSON.stringify([{ label: 'Exams', href: null }, { label: 'Exams', href: '/admin/exams' }, { label: 'Knowledge', href: '/admin/exams/knowledge' }]), 'breadcrumbs');
   assert(NAV.activeHref('/admin/questions/review', N) === '/admin/questions' && NAV.activeHref('/admin/lessons/123', N) === '/admin/lessons', 'sidebar active on a tab / a record');
   const e = NAV.searchEntries(N);
-  assert(e.some((x) => x.kind === 'action' && x.label === 'Syllabus import (being rebuilt)') && e.some((x) => x.kind === 'page' && x.label === 'Questions › Review'), 'search entries');
+  // ADMIN-UX-2 (decision #134): no "Intakes" tab and no "Syllabus import (being rebuilt)" action any more
+  assert(e.some((x) => x.kind === 'action') && !e.some((x) => /being rebuilt|Intakes/.test(x.label)) && e.some((x) => x.kind === 'page' && x.label === 'Questions › Review'), 'search entries');
   const bar = read('components/admin/admin-section-bar.tsx');
   assert(/aria-label="Breadcrumb"/.test(bar) && /aria-current=\{on \? "page" : undefined\}/.test(bar) && /filter\(\(x\) => !x\.inPage\)/.test(bar), 'section bar');
   assert(/<AdminSectionBar nav=\{nav\} \/>/.test(read('app/(site)/admin/layout.tsx')), 'the layout renders it with the role-filtered nav');

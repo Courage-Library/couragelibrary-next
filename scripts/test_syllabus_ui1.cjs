@@ -134,9 +134,14 @@ test('E-01 editor: one primary (Publish, header); secondary saves; quiet danger 
 
 test('V-01 versions: Advanced JSON import + intake pointer, clear cycle note, display names (no e-mail), tier', () => {
   const v = read('components/admin/syllabus/version-list.tsx');
-  assert(/<details[^>]*data-advanced-import="">\s*<summary[^>]*>Advanced: import a syllabus JSON \(contract v1\)<\/summary>/.test(v) && /data-intake-rebuilt=""/.test(v) && /\{INTAKE_REBUILT_TEXT\}/.test(v) && !/href="\/admin\/syllabus\/intake"/.test(v) && !/the main path/.test(v), 'advanced import + the "being rebuilt" note (EXAM-INTAKE-1 Step 0: no intake link)');
-  assert(/data-cycle-note=""/.test(v) && /is published for/.test(v) && !/No published version for this cycle yet/.test(v), 'cycle note');
-  assert(/by \{pub\.name\}/.test(v) && !/pub\.email/.test(v) && /\{v\.tier \?\? "all tiers"\}/.test(v), 'display name + tier');
+  const m = read('components/admin/syllabus/new-draft-menu.tsx');
+  const u = read('components/admin/syllabus/syllabus-ui.tsx');
+  // ADMIN-UX-2 (decision #134): the contract-v1 import is the "Import JSON" choice of New draft (the same
+  // SyllabusImportDraft); the "being rebuilt" sentence is gone and nothing links the old intake
+  assert(/data-advanced-import=""/.test(m) && /Import JSON</.test(m) && /Advanced · syllabus contract v1/.test(m) && /<SyllabusImportDraft exam=\{exam\} cycles=\{cycles\} versions=\{versions\} \/>/.test(m), 'Import JSON (contract v1) in New draft');
+  for (const [f, s] of [['version-list', v], ['new-draft-menu', m]]) assert(!/INTAKE_REBUILT_TEXT|data-intake-rebuilt|being rebuilt/.test(s) && !/\/admin\/syllabus\/intake/.test(s) && !/the main path/.test(s), `${f}: no "being rebuilt" note, no intake link`);
+  assert(/data-cycle-note=""/.test(m) && /is published for/.test(m) && !/No published version for this cycle yet/.test(m), 'cycle note');
+  assert(/by <b[^>]*>\{pub\.name\}<\/b>/.test(v) && /by \{pub\.name\}/.test(v) && !/pub\.email/.test(v) && /if \(!tier\) return "all tiers";/.test(u) && /cycleTierLabel\(v, cycles\)/.test(v), 'display name + tier');
   const p = read('app/(site)/admin/syllabus/page.tsx');
   assert(/from\("user_profiles"\)\.select\("id, full_name"\)/.test(p) && !/actor_email/.test(p), 'names from user_profiles; the e-mail is not even read');
   return 'ok';

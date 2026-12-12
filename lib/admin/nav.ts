@@ -2,7 +2,7 @@
  * ADMIN-IA-1 phase B (owner rulings 2026-10-29; docs/ux/ADMIN_IA_1_PROPOSAL.md): the ONLY source of the admin sidebar,
  * the per-section tab bars, the page actions, the breadcrumbs and the Ctrl-K "Go to" entries (pure: no React, no env —
  * the gates load it).
- *   - the sidebar holds NOUNS only, grouped by workflow (≤ 7 groups, ≤ 6 items each); actions (Syllabus import, New lesson,
+ *   - the sidebar holds NOUNS only, grouped by workflow (≤ 7 groups, ≤ 6 items each); actions (New lesson,
  *     Import questions) are page buttons (`actions`), never sidebar items
  *   - a section's sub-pages are route TABS (`tabs`): each tab is its own page with its OWN guard, so a merged page never
  *     widens access — `access` mirrors that page's requireAdminPage ("staff" = allowStaff: true, "admin" = admin only;
@@ -82,14 +82,10 @@ export const ADMIN_NAV: NavGroup[] = [
           { label: "Notes", href: "/admin/exams/notes", access: "admin" },
         ],
       },
-      {
-        label: "Syllabus", href: "/admin/syllabus", icon: "syllabus", access: "staff",
-        tabs: [
-          { label: "Versions", href: "/admin/syllabus", access: "staff" },
-          { label: "Intakes", href: "/admin/syllabus/intake", access: "admin" },
-        ],
-        actions: [{ label: "Syllabus import (being rebuilt)", href: "/admin/syllabus/intake", access: "admin" }], // EXAM-INTAKE-1 Step 0
-      },
+      // ADMIN-UX-2 (owner decision 134): one page, no tabs and no section action. The old intake (/admin/syllabus/intake) and
+      // /admin/syllabus/map stay reachable by URL only (still admin-only: ADMIN_ONLY_ROUTES + their page guards); the
+      // exam-by-exam flow is the first item of the page's own "New draft" menu.
+      { label: "Syllabus", href: "/admin/syllabus", icon: "syllabus", access: "staff" },
       { label: "Coverage & launch", href: "/admin/coverage", icon: "learning", access: "admin" },
     ],
   },

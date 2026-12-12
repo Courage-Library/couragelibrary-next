@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAdminPage } from "@/lib/auth/require-admin";
 import { createAdminServerSupabaseClient, createServerSupabaseClient } from "@/lib/supabase/server";
+import { loadLiveVersionCounts, type SyllabusVersionCounts } from "@/lib/syllabus/version-counts";
+import { ExamPicker } from "@/components/admin/syllabus/exam-picker";
+import { NewDraftMenu } from "@/components/admin/syllabus/new-draft-menu";
 import { SyllabusVersionList } from "@/components/admin/syllabus/version-list";
 import type { SyllabusVersionRow } from "@/types/syllabus";
 
@@ -14,7 +17,12 @@ export const metadata: Metadata = {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** GAP2-4b: exam picker + syllabus versions per exam (admin and staff; publish / archive are admin-only). */
+/**
+ * GAP2-4b: syllabus versions per exam (admin and staff; publish / archive are admin-only).
+ * ADMIN-UX-2 (owner decision 134): the exam picker updates the page on change (GET form fallback without JS); "New draft"
+ * holds every way to start a draft; the draft in progress and the live version(s) are cards; the live counts are read
+ * here, server-side (lib/syllabus/version-counts). Every action still authorizes itself on the server.
+ */
 export default async function AdminSyllabusPage({ searchParams }: { searchParams: Promise<{ exam?: string }> }) {
   const ctx = await requireAdminPage({ allowStaff: true, path: "/admin/syllabus" });
   const { exam } = await searchParams;
@@ -27,10 +35,12 @@ export default async function AdminSyllabusPage({ searchParams }: { searchParams
   const { data: exams } = await admin.from("exams").select("id, slug, title, is_active").order("title");
   const examList = exams ?? [];
   const selected = examList.find((e) => e.id === exam) ?? (UUID_RE.test(exam ?? "") ? null : examList.find((e) => e.is_active) ?? examList[0] ?? null);
+  const isAdmin = ctx.role === "admin";
 
   let versions: SyllabusVersionRow[] = [];
   let cycles: Array<{ id: string; cycle_year: number }> = [];
   const publishers: Record<string, { name: string; at: string }> = {};
+  const counts: Record<string, SyllabusVersionCounts | null> = {};
   let loadError = false;
   if (selected) {
     const [vRes, cRes] = await Promise.all([
@@ -45,7 +55,9 @@ export default async function AdminSyllabusPage({ searchParams }: { searchParams
     versions = (vRes.data ?? []) as SyllabusVersionRow[];
     cycles = cRes.data ?? [];
     const publishedIds = versions.filter((v) => v.published_at).map((v) => v.id);
-    if (publishedIds.length) {
+    const liveVersions = versions.filter((v) => v.status === "PUBLISHED" && v.is_active);
+    const loadPublishers = async () => {
+      if (!publishedIds.length) return;
       // Who published: the SYLLABUS_PUBLISH audit rows (service role, after the page guard). SYLLABUS-UI-1: shown as
       // the publisher's display name (user_profiles.full_name), never the e-mail; unknown → "an admin".
       const { data: audits } = await admin
@@ -57,65 +69,53 @@ export default async function AdminSyllabusPage({ searchParams }: { searchParams
       const { data: profiles } = actorIds.length ? await admin.from("user_profiles").select("id, full_name").in("id", actorIds) : { data: [] };
       const nameOf = new Map((profiles ?? []).map((p) => [p.id, String(p.full_name ?? "").trim()]));
       for (const a of audits ?? []) if (a.target_id) publishers[a.target_id] = { name: (a.actor_id && nameOf.get(a.actor_id)) || "an admin", at: a.created_at };
-    }
+    };
+    // ADMIN-UX-2: the tiles count exactly the card's version (read model, else the exact-version fallback)
+    const [, liveCounts] = await Promise.all([loadPublishers(), Promise.all(liveVersions.map((v) => loadLiveVersionCounts(supabase, v)))]);
+    liveVersions.forEach((v, i) => {
+      counts[v.id] = liveCounts[i] ?? null;
+    });
   }
 
   return (
-    <div className="flex flex-col gap-6 font-sans text-fg">
-      <header className="flex flex-col gap-2">
-        <h1 className="text-h1 font-bold">Syllabus</h1>
-        <p className="max-w-prose text-body text-fg-secondary">
-          Each exam has one published syllabus at a time. Staff build drafts; an admin publishes them. Published and archived
-          versions are read-only.
-        </p>
+    <div className="flex flex-col gap-6 font-sans text-cl-charcoal">
+      <header className="flex flex-wrap items-end gap-4" data-syllabus-header="">
+        <div className="min-w-0 flex-1 basis-72">
+          <h1 className="text-h1 font-semibold text-cl-charcoal">Syllabus</h1>
+          <p className="mt-1 text-body-sm text-cl-slate">One published syllabus per exam. Drafts are edited, then published.</p>
+        </div>
+        <ExamPicker exams={examList.map((e) => ({ id: e.id, title: e.title, isActive: e.is_active }))} selectedId={selected?.id ?? ""} />
+        {selected && (
+          <NewDraftMenu
+            key={selected.id}
+            exam={{ id: selected.id, slug: selected.slug, title: selected.title }}
+            cycles={cycles}
+            versions={versions}
+            isAdmin={isAdmin}
+          />
+        )}
       </header>
 
-      <form method="get" className="flex flex-wrap items-end gap-3 rounded-card border border-line bg-surface p-4">
-        <div className="flex min-w-64 flex-col gap-1.5">
-          <label htmlFor="syllabus-exam" className="text-body-sm font-medium text-fg">
-            Exam
-          </label>
-          <select
-            id="syllabus-exam"
-            name="exam"
-            defaultValue={selected?.id ?? ""}
-            className="focus-ring h-11 rounded-control border border-line-control bg-surface px-3 text-body text-fg"
-          >
-            {examList.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.title}
-                {e.is_active ? "" : " (inactive)"}
-              </option>
-            ))}
-          </select>
-        </div>
-        <button type="submit" className="focus-ring h-11 rounded-control border border-line-control bg-surface px-4 text-body font-medium text-fg hover:bg-ink-50">
-          Show versions
-        </button>
-      </form>
-
-      {selected && ctx.role === "admin" && (
-        <p className="rounded-card border border-line bg-surface p-4 text-body-sm" data-exam-intake-entry="">
-          <b className="font-semibold">Exam by exam:</b> add {selected.title}&apos;s syllabus one subject at a time, from its pattern.{" "}
-          <Link href={`/admin/syllabus/exams/${selected.id}`} className="focus-ring rounded-badge font-semibold text-link underline underline-offset-2">
-            Open {selected.title}
-          </Link>
-        </p>
-      )}
       {!selected ? (
-        <p className="text-body text-fg-secondary">No exams found.</p>
+        <p className="text-body text-cl-slate">No exams found.</p>
       ) : (
         <SyllabusVersionList
+          key={selected.id}
           exam={{ id: selected.id, slug: selected.slug, title: selected.title }}
           cycles={cycles}
           versions={versions}
           publishers={publishers}
-          isAdmin={ctx.role === "admin"}
+          counts={counts}
+          isAdmin={isAdmin}
           loadError={loadError}
         />
       )}
-      <p className="text-body-sm text-fg-secondary">
-        Canonical topics are managed in <Link href="/admin/master-tree" className="focus-ring rounded-badge text-link underline underline-offset-2">Taxonomy</Link>.
+      <p className="text-body-sm text-cl-slate" data-taxonomy-footer="">
+        Topic names are managed in{" "}
+        <Link href="/admin/master-tree" className="focus-ring rounded-badge font-medium text-cl-blue-text underline underline-offset-2">
+          Taxonomy
+        </Link>
+        .
       </p>
     </div>
   );
