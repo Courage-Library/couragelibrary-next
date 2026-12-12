@@ -2169,3 +2169,20 @@ mistakes", only then. Gate: RESULT-UX-1 R-9 (today: "Re-attempt shown" is a nega
 `scripts/test_types1_close.cjs` X-1 passes all 977 file paths to `types1-select-audit.cjs` on one command line. Windows
 caps a command line at 32,767 characters, so spawnSync fails with ENAMETOOLONG and X-1 reports "select audit did not run
 fully". It passes on CI's Linux runners (dispatch 48484241036). Fix: pass the file list through stdin or a temp file.
+
+## CI-FLAG-PARITY (169 Q-5b, 2026-12-12 — owner): CI server feature flags ≠ production
+
+**What:** production sets `MEMORY_LOCK_ENABLED` and `PROFILES_ENABLED` to `"true"` (`wrangler.jsonc` vars); the CI
+`next start` (with-server in the live jobs) sets neither, so `/memory-lock` and `/settings/profile` return their
+`notFound()` 404 in CI (dispatch 48831150245, CONTENT-PURGE-169-LIVE Q-5b). CI therefore never tests those pages as
+production runs them. CONTENT-PURGE-169-LIVE Q-5b now reads the same flags from the server env (on → 200, off → 404).
+**The task (no action yet):** decide how the CI server's flags should follow production (one source for both, or a
+gate that compares them), so the flag-gated pages are tested in their production state.
+
+## QA-NON-FIXTURE-STUDENT (169 Q-5b, 2026-12-12 — owner): no CI account proves a normal student never sees QA fixtures
+
+**What:** the only signed-in student in CI is the QA student, who is meant to see the QA fixture exam (dispatch
+48831150245: "QA exam name" on /mock-tests and /mistakes). Anonymous pages are checked (no QA marker), but no gate
+signs in as a normal, non-QA student, so nothing proves a real student's pages never show a QA fixture mock or question.
+**The task (no action yet):** a CI-only non-fixture student account (CAPTCHA-safe session like the QA ones) and a gate
+that checks its student pages for the QA fixture markers.

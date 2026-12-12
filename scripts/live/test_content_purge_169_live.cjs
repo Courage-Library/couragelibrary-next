@@ -141,18 +141,25 @@ const auditConsistent = (row) => {
   return bad;
 };
 const pageOk = (status, body) => status < 500 && !ERROR_BOUNDARY.test(body || '');
+// Q5-FLAG (owner 2026-12-12): a flag-gated student page is judged by the SAME flag the page reads, taken from the env of
+// the server the gate targets (with-server starts next start and the gate with the same process.env): flag on → 200 + no
+// error boundary; flag off → 404 (the page's notFound()) + no error boundary; anything else FAILS.
+const FLAG_PAGES = { '/memory-lock': 'MEMORY_LOCK_ENABLED', '/settings/profile': 'PROFILES_ENABLED' };
+const flagOn = (route, env = process.env) => env[FLAG_PAGES[route]] === 'true';
+const flagPageOk = (on, status, body) => status === (on ? 200 : 404) && !ERROR_BOUNDARY.test(body || '');
 const unreviewedReferrers = (fkRows) => {
   const known = new Set([...PURGED, ...ZERO]);
   return [...new Set(fkRows.filter((f) => PURGED.includes(f.parent) && !known.has(f.child)).map((f) => f.child))];
 };
 
-async function fetchPage(route, cookies) {
+async function fetchPage(route, cookies, { bodyOn404 = false } = {}) {
   const headers = cookies ? { cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; ') } : {};
   const r = await fetch(`${BASE}${route}`, { headers, redirect: 'manual' });
   // Q5-DIAG: the redirect target as a PATH only (never a host, query values or cookies)
   let to = '';
   try { to = r.headers.get('location') ? new URL(r.headers.get('location'), BASE).pathname : ''; } catch { to = '?'; }
-  return { status: r.status, body: r.status < 300 ? await r.text() : '', to };
+  // Q5-FLAG: a flag-gated page's 404 body is read too (its "no error boundary" check needs it); other routes unchanged
+  return { status: r.status, body: r.status < 300 || (bodyOn404 && r.status === 404) ? await r.text() : '', to };
 }
 
 // Q5-DIAG (owner 2026-12-11): SAFE failure detail for the Q-5 page checks — route, HTTP status, redirect path, which
@@ -161,10 +168,11 @@ async function fetchPage(route, cookies) {
 // checks keep their own expressions unchanged; this only explains a failure (printed by chk on FAIL only).
 const QA_MARKERS = [['qa-fixture-run slug', /qa-fixture-run-/], ['QA_FIXTURE source', /QA_FIXTURE/], ['qa-syllabus-* exam slug', /qa-syllabus-[a-z]/],
   ['QA exam name', /QA Syllabus Test|QA Fixture/i], ['qa mock slug', /\b(mm-qa-mock|mock-safety-qa|qa-mock)-/]];
-function pageDiag(route, x, { need200 = false, empty = null } = {}) {
+function pageDiag(route, x, { need200 = false, empty = null, want = null } = {}) {
   const why = [];
   if (x.status >= 500) why.push('5xx');
-  if (need200 && x.status !== 200) why.push(`status ${x.status} (200 expected)`);
+  const exp = want || (need200 ? 200 : null);
+  if (exp && x.status !== exp) why.push(`status ${x.status} (${exp} expected)`);
   const eb = (x.body || '').match(ERROR_BOUNDARY);
   if (eb) why.push('error boundary');
   const emptyMissing = !!empty && x.status === 200 && !empty.test(x.body || '');
@@ -289,10 +297,16 @@ async function post(c) {
   const sres = [];
   for (const [r, empty] of [['/mock-tests', /No daily mocks scheduled today|No other mock tests yet/], ['/mistakes', null], ['/memory-lock', null], ['/wallet', null],
     ['/settings/profile', null], ['/dashboard', null]]) {
+    if (FLAG_PAGES[r]) {
+      const on = flagOn(r);
+      const x = await fetchPage(r, student, { bodyOn404: true });
+      sres.push({ ...pageDiag(r, x, { want: on ? 200 : 404 }), flag: `${FLAG_PAGES[r]}=${on ? 'on' : 'off'}`, ok: flagPageOk(on, x.status, x.body) });
+      continue;
+    }
     const x = await fetchPage(r, student);
     sres.push({ ...pageDiag(r, x, { need200: true, empty }), ok: x.status === 200 && pageOk(x.status, x.body) && (!empty || empty.test(x.body)) });
   }
-  chk('Q-5b qa-student: /mock-tests (empty state), /mistakes, /memory-lock, /wallet (coin + streak history of deleted mocks), /settings/profile, /dashboard → 200, no error boundary',
+  chk('Q-5b qa-student: /mock-tests (empty state), /mistakes, /wallet (coin + streak history of deleted mocks), /dashboard → 200; /memory-lock, /settings/profile → 200 if their flag is on, 404 if off; no error boundary',
     sres.every((x) => x.ok), JSON.stringify({ failing: sres.filter((x) => !x.ok), qaSeen: sres.filter((x) => x.qa.length).map((x) => ({ r: x.r, qa: x.qa })) }));
   const admin = await qa.qaCookies('qa-admin@courage-library.test', BASE);
   const a = await fetchPage('/admin/questions', admin);
@@ -318,6 +332,14 @@ function negativeControls() {
   chk('NC-7 Q5-DIAG: an error-boundary page → "error boundary" + the matched marker + "empty-state marker missing" + the QA marker name; a redirect → status + path; no HTML in the detail',
     d1.why.includes('error boundary') && d1.matched === 'Something went wrong' && d1.why.includes('empty-state marker missing') && d1.qa.includes('qa-fixture-run slug')
       && d2.why.includes('status 307 (200 expected)') && d2.to === '/auth/login' && !/secret-html|<div|<h1/.test(j));
+  // Q5-FLAG negative controls
+  const eb = '<h1>Something went wrong</h1>';
+  chk('NC-8 Q5-FLAG: flag on + 404 → FAIL; flag off + 200 → FAIL; 500 either way → FAIL; an error boundary either way → FAIL; on + 200 / off + 404 pass; the flag is read from the env',
+    !flagPageOk(true, 404, '') && !flagPageOk(false, 200, '<p>ok</p>') && !flagPageOk(true, 500, '') && !flagPageOk(false, 500, '')
+      && !flagPageOk(true, 200, eb) && !flagPageOk(false, 404, eb) && flagPageOk(true, 200, '<p>ok</p>') && flagPageOk(false, 404, '<p>404</p>')
+      && flagOn('/memory-lock', { MEMORY_LOCK_ENABLED: 'true' }) && !flagOn('/memory-lock', {}) && flagOn('/settings/profile', { PROFILES_ENABLED: 'true' })
+      && !flagOn('/settings/profile', { PROFILES_ENABLED: '1' })
+      && pageDiag('/memory-lock', { status: 404, body: '' }, { want: 200 }).why.includes('status 404 (200 expected)'));
   chk('NC-4 a referencing table outside the reviewed lists → P-4 FAILS', unreviewedReferrers([{ child: 'new_question_table', parent: 'questions' }]).length === 1);
   chk('NC-5 a live_test_certificates row on a purged attempt → P-5 FAILS',
     liveReferences([{ ns: 'public', child: 'live_test_certificates', col: 'attempt_id', refs: 1 }]).length === 1);

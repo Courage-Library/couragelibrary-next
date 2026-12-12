@@ -141,7 +141,7 @@ const jobs = (over = {}) => [
   { name: 'live-queue', conclusion: 'success' },
   { name: 'live-journeys', conclusion: over.journeys || 'success' },
   ...(over.noSerial ? [] : [{ name: 'live-serial', conclusion: over.serial || 'success' }]),
-  ...['db, 45', 'dbfree, 10', 'security, 27', 'pages, 20', 'dbtail, 45'].slice(0, over.shards || 5).map((x) => ({ name: `live-gates (${x})`, conclusion: over.shard || 'success' })),
+  ...['db, 45', 'dbfree, 15', 'security, 27', 'pages, 20', 'dbtail, 45'].slice(0, over.shards || 5).map((x) => ({ name: `live-gates (${x})`, conclusion: over.shard || 'success' })),
 ];
 const SKIPPED = [{ name: 'live-queue', conclusion: 'success' }, { name: 'live-journeys', conclusion: 'skipped' }, { name: 'live-serial', conclusion: 'skipped' }, { name: 'live-gates', conclusion: 'skipped' }];
 const SKIP_CASES = [

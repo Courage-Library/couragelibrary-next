@@ -561,8 +561,10 @@ jobs:
         include:
           - shard: db
             timeout: 45
+          # Q5-TIMEOUT (owner 2026-12-12): 10 → 15 — CONTENT-PURGE-169-LIVE joined; dispatch 48831150245 ran 10 min 05 s
+          # (build ~2 min + gates ~7.2 min) and hit the 10-minute limit
           - shard: dbfree
-            timeout: 10
+            timeout: 15
           - shard: security
             timeout: 27
           - shard: pages
