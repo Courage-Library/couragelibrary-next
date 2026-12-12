@@ -2,6 +2,25 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## PAY1-B6-CI-DETAIL (ADMIN-UX-3 release, 2026-12-12 — owner): PAY1-B6-LIVE's CI log does not name the failing check
+
+Dispatch 48973985966 (main 9f07f240), live-journeys: `PAY1-B6-LIVE FAIL exit 1 — passed 5 line(s) · fail-lines 1 ·
+failing [PAY1-B6]`. run-quiet keeps summary lines only, so the failing check id (A-1 … Z-1) and its error never reached the
+log. To close: the gate prints a masked `DIAG PAY1-B6 check=<id> code=<sqlstate|no-code> msg=<≤200 chars, masked>` line
+for every failure (run-quiet already passes DIAG lines through), with a negative control in the offline list. Payment
+gate → a red PAY1-B6 still blocks; this only makes the next failure readable.
+
+## PAY1-B6-QA-ISOLATION (ADMIN-UX-3 release, 2026-12-12 — owner): suspected collision on the QA exam in a parallel run
+
+Same failure as PAY1-B6-CI-DETAIL. PAY1-B6 passed 16/16 in the 10 earlier live runs (incl. nightly 48965342704 on
+0da4402c, three hours earlier) and 16/16 locally on 9f07f240, alone, on the same database right after the dispatch. The
+CI failure came after 5 passed lines, i.e. at or right after B-4, which builds three QA fixture mocks on the inactive QA
+exam (`_qa-mock.cjs` qaFixtureMock, cycle year 2063) inside its rolled-back transaction — while the parallel shards'
+gates also write to the QA exam. **Suspected, not proven** (no failing-check detail). To close: once PAY1-B6-CI-DETAIL
+shows the check and error, either give PAY1-B6 its own QA exam / cycle key that no other gate uses, or take a
+transaction-level advisory lock on the QA exam shared by every gate that writes to it; then prove it with a forced
+parallel run. Payment gate → blocks when red.
+
 ## SMOKE-MISTAKES-DATA (ADMIN-UX-3 release, 2026-12-12 — owner): the student smoke's /mistakes check depends on leftover data
 
 SMOKE-MISTAKES-DATA — student smoke's /mistakes detail-link check assumes the QA student already has a recorded mistake
@@ -243,6 +262,16 @@ the thrown error's code and a masked message (hosts, e-mail addresses, UUIDs mas
 each CLEANUP part (fixture body, QA exam override, SSC read, browser close) is caught on its own as
 `FAIL  CLEANUP <part> (threw) — code … · …` (still a failure; no check relaxed, no retry added; step names unchanged).
 **Watch** the next live runs; when it throws again the line names the part and the error code — fix that cause then.
+
+**Again 2026-12-12 (ADMIN-UX-3 release, dispatch 48973985966 on 9f07f240, dbtail shard):** `passed 14 line(s) ·
+fail-lines 1 · failing [CLEANUP]`. 14 = all 13 functional steps (incl. L-9a / L-6 / L-10 / L-8, which ADMIN-UX-3 re-pointed
+to /admin/exams/bodies and the row ⋯ menu) + one of the two CLEANUP checks; the other CLEANUP line failed. ADMIN-UX-3 did
+not touch the cleanup code. Read-only check right after: 0 `qa-logo-fixture-*` bodies, the QA exam override path / alt /
+sha all null, 0 objects under the QA exam's storage folder, 0 orphan `orgs/` folders, 0 `exams/` folders for missing exams,
+the SSC row unchanged since 2026-10-31 — nothing left behind, so the failing line was a read, not a leftover. Likely: the SSC
+read (`ssc()` returns null on a read error → before ≠ after) or the fixture lookup returned an error once. **Gap:** run-quiet
+drops the FAIL line, so the part is not in the log. To close: print the failing CLEANUP line (or a DIAG line) through
+run-quiet, and treat a read error in `ssc()` as a retry, not a mismatch. Non-security → SPEED-RULES-1 (not blocking).
 
 ## FLAKY-RELEASE1-LIVE (SPEED-RULES-1, 2026-12-08): three non-security live gates failed once, green on the rerun
 
