@@ -52,7 +52,7 @@ const F = {
   mocksPage: 'app/(site)/admin/mock-tests/page.tsx',
   importPage: 'app/(site)/admin/questions/import/page.tsx',
   patternsUi: 'components/admin/admin-patterns-manager.tsx',
-  schedulesUi: 'components/admin/admin-schedules-manager.tsx',
+  schedulesUi: 'components/admin/cycles/recruitment-cycles.tsx', // ADMIN-UX-5: Exams › Cycles (was admin-schedules-manager.tsx)
   actions: 'app/(site)/admin/actions.ts',
   sitemap: 'app/sitemap.ts',
   landing: 'lib/landing/landing-page-data.ts',

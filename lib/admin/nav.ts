@@ -128,6 +128,11 @@ export const ADMIN_NAV: NavGroup[] = [
           { label: "Sections", href: "/admin/mock-tests/sections", access: "staff" },
         ],
       },
+      {
+        // ADMIN-UX-5 (D1): the daily program moved here from Exams › Cycles; "Daily program" is the first tab
+        label: "Test programs", href: "/admin/mock-tests/programs", icon: "mocks", access: "staff",
+        tabs: [{ label: "Daily program", href: "/admin/mock-tests/programs", access: "staff" }],
+      },
     ],
   },
   {

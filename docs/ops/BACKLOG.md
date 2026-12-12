@@ -2,6 +2,14 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## CATEGORY-DELETE (ADMIN-UX-5, 2026-12-13 — owner D3): no way to delete an exam category
+
+The Categories ⋯ menu (Exams › Categories) offers only the existing actions: Edit name and address, and View on student
+site ↗ (Live only). There is no category delete server action today, so ADMIN-UX-5 shipped no Delete item (owner D3). To
+close: a guarded delete action (admin only) that refuses while the category has any exam (0 exams only), never touches an
+internal category, sits behind a confirm naming the category, and a gate with a negative control for each rule. Then add
+Delete to the ⋯ menu.
+
 ## PICKER-TAG-PROP (ADMIN-UX-4 release, 2026-12-13 — owner): the coverage page hides the picker's status tag with CSS
 
 /admin/coverage hides the shared exam picker's Live / Draft tag (the exam's status, not the course's) with a CSS rule on
@@ -9,6 +17,9 @@ its wrapper (`[&_[data-exam-tag]]:hidden` in `components/admin/lessons/coverage-
 C-11). The no-JS fallback `<select>` still reads "· Live" in its option text, which CSS cannot hide. To close: give the
 shared picker a hide-tag option (comes with ADMIN-UX-5 / #137), use it on the coverage page, drop the CSS rule and
 update C-11. Not blocking.
+
+**CLOSED by ADMIN-UX-5 (2026-12-13):** the shared picker has hideTag; /admin/coverage uses it (no-JS fallback options
+too), the CSS rule is gone, and ADMIN-UX-4-COVERAGE C-11 checks hideTag (gate ADMIN-UX-5 P-01 covers the option).
 
 ## PILL-TABS-48 (ADMIN-UX-4 release, 2026-12-13 — owner): pill tabs are 44 px; coverage raises them to 48 per page
 

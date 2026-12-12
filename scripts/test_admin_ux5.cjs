@@ -17,6 +17,17 @@
  *        page passes its own list through it; the meta reader is server-only, read only, guard first, paged (ROW-LIMIT)
  *   P-06 page guards unchanged: requireAdminPage is the first awaited call of every page touched, same options
  *   P-07 scope: the question-entry lane's files (/admin/questions/**) and the old intake wizard do not use the picker
+ * Part (b) — screens (approved mockup sections 1–3):
+ *   P-08 Categories: green only for Live, ↑ / ↓ disabled at the ends with "Move X up / down" names, ⋯ menu without Delete
+ *        (D3), exam counts link to the Exams tab filtered by the category, internal card footer
+ *   P-09 Cycles: title, picker + Add cycle, timeline of the existing dates (IST), "Students see" from the student logic,
+ *        past cycles folded, no daily program and no "moved to" note
+ *   P-10 the cycle side panel submits the existing fields to the same actions (edit keeps the exam window dates)
+ *   P-11 Test programs: picker with its tag hidden, one program status, summary strip, 7-row table, no per-day "Live",
+ *        launch ONLY through the confirm
+ *   P-12 Test programs keep the same actions, form fields and data (?exam=<id>, old ?category=<slug>)
+ *   P-13 route / nav / redirect / guard / SEC1C
+ *   P-14 48 px targets, text ≥ 12 px, focus rings, India time on the new screens
  *   G-1  registered in the CI offline list
  * Run: node scripts/test_admin_ux5.cjs
  */
@@ -225,18 +236,26 @@ const CONTRACT = [
 ];
 CONTRACT.push(
   {
-    id: 'cycles exam', route: '/admin/exams/cycles', file: 'components/admin/admin-schedules-manager.tsx',
-    picker: /<ExamPicker exams=\{pickerExams\} valueKey="slug" selectedId=\{activeCategoryObj\?\.slug \?\? ""\} onChange=\{handleCategoryChange\} \/>/,
-    same: [['components/admin/admin-schedules-manager.tsx', /router\.push\(`\/admin\/exams\/cycles\?category=\$\{cat\}`\);/], ['app/(site)/admin/exams/cycles/page.tsx', /const categoryFilter = params\.category;/]],
+    // part (b): Exams › Cycles is now components/admin/cycles/recruitment-cycles.tsx — same URL, same field
+    id: 'cycles exam', route: '/admin/exams/cycles', file: 'components/admin/cycles/recruitment-cycles.tsx',
+    picker: /<ExamPicker exams=\{pickerExams\} valueKey="slug" selectedId=\{exam\?\.slug \?\? ""\} onChange=\{chooseExam\} \/>/,
+    same: [['components/admin/cycles/recruitment-cycles.tsx', /router\.push\(`\/admin\/exams\/cycles\?category=\$\{slug\}`\)/], ['app/(site)/admin/exams/cycles/page.tsx', /const categoryFilter = params\.category;/]],
     gone: [/id="sched-exam"/],
-    nc: ['valueKey="slug" selectedId={activeCategoryObj?.slug ?? ""}', 'selectedId={activeCategoryObj?.id ?? ""}'], value: '?category=<exam slug>',
+    nc: ['valueKey="slug" selectedId={exam?.slug ?? ""}', 'selectedId={exam?.id ?? ""}'], value: '?category=<exam slug>',
   },
   {
-    id: 'new cycle', route: '/admin/exams/cycles', file: 'components/admin/admin-schedules-manager.tsx',
-    picker: /<ExamPicker exams=\{pickerExams\} name="categoryId" selectedId=\{activeCategoryObj \? activeCategoryObj\.id : pickerExams\[0\]\?\.id \|\| ""\} \/>/,
+    id: 'new cycle', route: '/admin/exams/cycles', file: 'components/admin/cycles/recruitment-cycles.tsx',
+    picker: /<ExamPicker exams=\{pickerExams\} name="categoryId" selectedId=\{exam\?\.id \?\? pickerExams\[0\]\?\.id \?\? ""\} \/>/,
     action: ['createScheduleAction', /const categoryId = formData\.get\("categoryId"\) as string;/],
     gone: [/Target Exam Category/],
-    nc: ['name="categoryId" selectedId={activeCategoryObj ?', 'name="exam" selectedId={activeCategoryObj ?'], value: 'categoryId = exam id',
+    nc: ['name="categoryId" selectedId={exam?.id ??', 'name="exam" selectedId={exam?.id ??'], value: 'categoryId = exam id',
+  },
+  {
+    id: 'test programs exam', route: '/admin/mock-tests/programs', file: 'components/admin/test-programs/daily-program.tsx',
+    picker: /<ExamPicker exams=\{pickerExams\} selectedId=\{examId\} action="\/admin\/mock-tests\/programs" param="exam" hideTag \/>/,
+    same: [['app/(site)/admin/mock-tests/programs/page.tsx', /const wanted = params\.exam \|\| params\.category \|\| "";/]],
+    gone: [/id="sched-exam"/],
+    nc: ['selectedId={examId} action="/admin/mock-tests/programs"', 'selectedId={examId} valueKey="slug" action="/admin/mock-tests/programs"'], value: '?exam=<exam id> (the old ?category=<slug> still read)',
   },
 );
 
@@ -287,6 +306,7 @@ const ROLLED_PAGES = [
   'app/(site)/admin/mock-tests/patterns/page.tsx',
   'app/(site)/admin/mock-tests/page.tsx',
   'app/(site)/admin/exams/cycles/page.tsx',
+  'app/(site)/admin/mock-tests/programs/page.tsx',
 ];
 test('P-05 internal (QA) exams hidden: toPickerExams drops them (keeps the selected one); every page uses it; the meta reader is read-only, guarded, paged', () => {
   const pure = (coreSrc) => {
@@ -340,6 +360,7 @@ const GUARDS = {
   'app/(site)/admin/mock-tests/patterns/page.tsx': 'await requireAdminPage({ allowStaff: true, path: "/admin/mock-tests/patterns" });',
   'app/(site)/admin/mock-tests/page.tsx': 'await requireAdminPage({ allowStaff: true, path: "/admin/mock-tests" });',
   'app/(site)/admin/exams/cycles/page.tsx': 'await requireAdminPage({ allowStaff: true, path: "/admin/exams/cycles" });',
+  'app/(site)/admin/mock-tests/programs/page.tsx': 'await requireAdminPage({ allowStaff: true, path: "/admin/mock-tests/programs" });',
   'app/(site)/admin/coverage/page.tsx': null,
 };
 const firstAwait = (src) => {
@@ -377,6 +398,211 @@ test('P-07 scope: /admin/questions/** (the W1-B question-entry lane) and the old
   rule(read);
   fires(() => rule((f) => (f === OUT_OF_SCOPE[0] ? `${read(f)}\n// ADMIN-UX-5\n` : read(f))), 'a question-lane file changed');
   return `${OUT_OF_SCOPE.length} files`;
+});
+
+// ================================================================ part (b) — screens (approved mockup sections 1–3)
+const CYC = 'components/admin/cycles/recruitment-cycles.tsx';
+const CYC_VIEW = 'lib/admin/cycles-view.ts';
+const PROG = 'components/admin/test-programs/daily-program.tsx';
+const PROG_PAGE = 'app/(site)/admin/mock-tests/programs/page.tsx';
+const CATS = 'components/admin/exam-onboarding/categories-panel.tsx';
+const CAT_MENU = 'components/admin/exam-onboarding/category-menu.tsx';
+const noop = async () => null;
+const B_STUBS = {
+  ...STUBS,
+  '@/app/(site)/admin/actions': {
+    createScheduleAction: noop, updateScheduleAction: noop, saveDailyMockProgramAction: noop, updateDailyMockProgramAction: noop,
+    deactivateDailyMockProgramAction: noop, toggleDailyMockDayAction: noop,
+  },
+  '@/app/(site)/admin/exams/logo-actions': { saveCategoryAction: noop },
+  '@/components/admin/logos/logo-drawer': { LogoDrawer: () => null },
+  '@/components/exams/category-icon': { CategoryIcon: ({ category }) => h('span', { 'data-icon': category.iconKey }) },
+};
+const renderB = (rel, name, props, overrides = {}) => renderToStaticMarkup(h(loader(B_STUBS, overrides)(rel)[name], props));
+
+// ---- Categories (section 1)
+const cat = (o) => ({ id: o.slug, slug: o.slug, name: o.name, shortDesc: '', displayOrder: o.order, isActive: o.isActive ?? true, isInternal: o.isInternal ?? false, iconKey: o.iconKey ?? 'ssc', icon: null, activeExams: o.active ?? 0, totalExams: o.total ?? 0 });
+const CAT_ROWS = [
+  cat({ slug: 'ssc', name: 'SSC', order: 1, active: 3, total: 4 }),
+  cat({ slug: 'defence', name: 'Defence', order: 2, iconKey: 'defence', active: 0, total: 2 }),
+  cat({ slug: 'banking', name: 'Banking', order: 3, active: 1, total: 1 }),
+  cat({ slug: 'qa', name: 'Internal QA', order: 9, isInternal: true, total: 1 }),
+];
+test('P-08 Categories: green only for Live; ↑ disabled on the first, ↓ on the last; named arrows; ⋯ menu has no Delete; exam counts link to the filtered Exams tab', () => {
+  const rule = (src, menuSrc) => {
+    const html = renderB(CATS, 'CategoriesPanel', { categories: CAT_ROWS, canEdit: true }, { [CATS]: src, [CAT_MENU]: menuSrc });
+    const card = (slug) => (html.match(new RegExp(`<li[^>]*data-category="${slug}"[\\s\\S]*?</li>`)) || [''])[0];
+    const green = (s) => /success-/.test((s.match(/<span[^>]*data-category-pill="[^"]*"[^>]*>/) || [''])[0]);
+    assert(/data-category-status="live"/.test(card('ssc')) && green(card('ssc')), 'SSC (live) is green');
+    for (const s of ['defence', 'qa']) assert(!green(card(s)), `${s}: a non-live status is green`);
+    assert(/Coming soon/.test(card('defence')) && /Never shown on the student site/.test(card('qa')), 'Coming soon / internal footer');
+    const btn = (c, k) => (c.match(new RegExp(`<button[^>]*data-category-${k}=""[^>]*>`)) || [''])[0];
+    assert(/disabled=""/.test(btn(card('ssc'), 'up')) && !/disabled=""/.test(btn(card('ssc'), 'down')), 'first card: ↑ disabled, ↓ enabled');
+    assert(/disabled=""/.test(btn(card('banking'), 'down')) && !/disabled=""/.test(btn(card('banking'), 'up')), 'last card: ↓ disabled, ↑ enabled');
+    assert(/aria-label="Move SSC up"/.test(html) && /aria-label="Move Banking down"/.test(html), 'arrows named "Move X up/down"');
+    assert(!btn(card('qa'), 'up') && !/data-category-menu/.test(card('qa')), 'internal: no arrows, no menu');
+    assert(/href="\/admin\/exams\?category=ssc"/.test(card('ssc')) && /href="\/admin\/exams\?category=qa&amp;internal=1"/.test(card('qa')), 'N total exams → the Exams tab filtered by the category');
+    assert(!/Built-in icon/.test(html) && /data-category-icon-kind/.test(html), 'built-in icon is small text, not a pill');
+    assert(!/delete|Delete/.test(code(menuSrc)), 'the ⋯ menu has a Delete (D3: none)');
+    assert(/View on student site/.test(menuSrc) && /\{live && \(/.test(menuSrc), 'View on student site only when live');
+  };
+  const src = read(CATS);
+  const menu = read(CAT_MENU);
+  rule(src, menu);
+  fires(() => rule(swap(src, '<span className={tone === "ok" ? pillLive : pillDraft}', '<span className={pillLive}'), menu), 'every status green');
+  fires(() => rule(swap(src, 'disabled={first}', 'disabled={false}'), menu), '↑ enabled on the first card');
+  fires(() => rule(swap(src, 'disabled={last}', 'disabled={false}'), menu), '↓ enabled on the last card');
+  fires(() => rule(src, swap(menu, 'data-category-view=""', 'data-category-view="" aria-describedby="Delete"')), 'a Delete item');
+  return 'statuses, arrows, menu, links';
+});
+
+// ---- Cycles (section 2)
+const CY = (o) => ({ id: o.id, cycleYear: o.year, status: o.status ?? 'ACTIVE', notificationDate: o.n ?? null, applicationStartDate: o.as ?? null, applicationEndDate: o.ae ?? null, examWindowStart: o.es ?? null, examWindowEnd: o.ee ?? null });
+const CYCLES = [
+  CY({ id: 'c26', year: 2026, n: '2026-06-01', as: '2026-06-10', ae: '2026-07-04', es: '2027-01-10', ee: '2027-02-20' }),
+  CY({ id: 'c25', year: 2025, status: 'completed', n: '2025-06-01', es: '2025-09-01', ee: '2025-09-20' }),
+];
+test('P-09 Cycles: "Recruitment cycles", picker + Add cycle, timeline of the existing dates, "Students see" from the student logic, past folded, no daily program', () => {
+  const props = { exam: { id: 'e1', title: 'SSC CGL', slug: 'ssc-cgl', isActive: true }, pickerExams: EXAMS, cycles: CYCLES, todayIst: '2026-12-13' };
+  const rule = (src, viewSrc) => {
+    const html = renderB(CYC, 'RecruitmentCycles', props, { [CYC]: src, [CYC_VIEW]: viewSrc });
+    assert(/>Recruitment cycles</.test(html) && /data-cycle-add=""/.test(html), 'title + Add cycle');
+    assert(/data-cycles-header-picker=""[\s\S]*?data-exam-picker=""/.test(html), 'the shared exam picker in the header');
+    const cur = (html.match(/<article[^>]*data-cycle="c26"[\s\S]*?<\/article>/) || [''])[0];
+    for (const l of ['Notification', 'Apply opens', 'Apply closes', 'Exam window']) assert(cur.includes(`>${l}<`), `timeline step ${l}`);
+    assert(/10 Jan 2027 – 20 Feb 2027/.test(cur) && /4 Jul 2026/.test(cur), 'India dates');
+    assert(/Students see: <\/span>“Cycle 2026 · Active · Next: exam starts on 10 Jan 2027”/.test(cur), `students see: ${(cur.match(/Students see:[^<]*<\/span>[^<]*/) || [''])[0]}`);
+    assert(/<details[^>]*data-cycles-past=""[\s\S]*data-cycle="c25"/.test(html) && !/<details[^>]*open/.test(html), 'past cycles folded');
+    assert(!/admit|Admit card|Result date|Official notice/i.test(html), 'no new cycle fields (later lane)');
+    const c = code(src);
+    assert(!/daily|Daily|DailyMock|Daily program|moved to/i.test(c), 'no daily program (and no "moved to" note) on Cycles');
+    assert(!/Target Exam Category/.test(c), 'the label is "Exam"');
+  };
+  const src = read(CYC);
+  const view = read(CYC_VIEW);
+  rule(src, view);
+  fires(() => rule(swap(src, '            Recruitment cycles\n', '            Schedules\n'), view), 'old title');
+  fires(() => rule(swap(src, '<details className="group', '<details open className="group'), view), 'past cycles unfolded');
+  fires(() => rule(src.replace('</section>\n  );\n}', '<p>Daily program moved to Tests</p></section>\n  );\n}'), view), 'a "moved to" note');
+  fires(() => rule(src, swap(view, 'byYear.find((c) => ["ACTIVE", "UPCOMING"].includes(c.status)) || byYear[0]', 'byYear[byYear.length - 1]')), 'students-see uses another cycle');
+  // the student logic it mirrors: exam-knowledge-candidate.service.ts' cycle choice and the student page's cycleInfo()
+  const svc = read('services/exam-knowledge/exam-knowledge-candidate.service.ts');
+  assert(/cyclesData\.find\(\(c\) => \['ACTIVE', 'UPCOMING'\]\.includes\(c\.status\)\) \|\|\s*cyclesData\[0\]/.test(svc), 'the student cycle choice changed — re-mirror studentCycle()');
+  assert(/import \{ cycleInfo \} from "@\/lib\/exams\/exam-page";/.test(view), 'Students see uses the student page function');
+  return 'header, timeline, students see, past folded';
+});
+
+test('P-10 Cycle side panel: the existing form fields for both actions (edit keeps the exam window), "Exam" label', () => {
+  const rule = (src) => {
+    const c = code(src);
+    for (const n of ['cycleYear', 'status', 'notificationDate', 'applicationStartDate', 'applicationEndDate', 'examWindowStart', 'examWindowEnd']) assert(new RegExp(`name="${n}"`).test(c), `field ${n}`);
+    assert(/<input type="hidden" name="id" value=\{panel\.cycle\.id\} \/>/.test(c), 'edit sends id');
+    assert(/action=\{panel\.mode === "add" \? createAction : editAction\}/.test(c) && /useActionState\(createScheduleAction, null\)/.test(c) && /useActionState\(updateScheduleAction, null\)/.test(c), 'same actions');
+    assert(/<StudioDrawer\b/.test(c), 'side panel');
+    const a = read(ACTIONS);
+    for (const n of ['examWindowStart', 'examWindowEnd', 'notificationDate', 'cycleYear']) assert(new RegExp(`formData\\.get\\("${n}"\\)`).test(actionBody(a, 'updateScheduleAction')), `updateScheduleAction reads ${n}`);
+  };
+  const src = read(CYC);
+  rule(src);
+  fires(() => rule(swap(src, 'name="examWindowEnd"', 'name="examEnd"')), 'a renamed field');
+  fires(() => rule(swap(src, '<input type="hidden" name="id" value={panel.cycle.id} />', '')), 'edit without id');
+  return '7 fields, 2 actions';
+});
+
+// ---- Test programs (section 3)
+const DAY = (dow, label, o = {}) => ({ templateId: o.t ?? null, dayOfWeek: dow, dayLabel: label, testType: o.type ?? 'daily_sectional', patternId: 'p1', patternName: 'Tier 1', activeSectionId: 's1', activeSectionName: 'Reasoning', questionCount: 25, durationMinutes: 15, totalMarks: 50, negativeMark: 0.5, language: 'english', isActive: o.on ?? true });
+const WEEK = [['monday', 'Monday'], ['tuesday', 'Tuesday'], ['wednesday', 'Wednesday'], ['thursday', 'Thursday'], ['friday', 'Friday'], ['saturday', 'Saturday', { on: false }], ['sunday', 'Sunday', { type: 'full_mock' }]].map(([d, l, o]) => DAY(d, l, o));
+const PROGRAM = (o = {}) => ({
+  program: { categoryId: 'e1', categoryName: 'SSC CGL', categorySlug: 'ssc-cgl', launchDate: '2026-12-20', launchTime: '09:00', defaultLanguage: 'english', isActive: false, isLaunched: false, status: 'NOT_LAUNCHED', days: WEEK, totalWeeklyQuestions: 0, totalWeeklyMarks: 0, activeDaysCount: 6, ...o },
+  availablePatterns: [{ id: 'p1', name: 'Tier 1', durationMinutes: 60, totalQuestions: 100, totalMarks: 200, negativeMarkValue: 0.5, sections: [{ id: 's1', name: 'Reasoning', questionCount: 25, marksPerQuestion: 2, negativeMark: 0.5 }] }],
+  categories: [],
+});
+test('P-11 Test programs: picker (tag hidden), one program status, summary strip, 7-row table, no per-day "Live" before launch, launch only through the confirm', () => {
+  const rule = (src) => {
+    const html = renderB(PROG, 'DailyProgram', { data: PROGRAM(), pickerExams: EXAMS }, { [PROG]: src });
+    assert(/data-programs-picker=""[\s\S]*?data-exam-picker=""/.test(html) && !/· Live<\/option>|· Draft<\/option>/.test(html), 'the shared picker with its tag hidden');
+    assert(/data-program-pill="not_launched"[^>]*>Not launched</.test(html), 'one program status');
+    const strip = (html.match(/<dl[^>]*data-program-summary=""[\s\S]*?<\/dl>/) || [''])[0];
+    for (const t of ['Active days', '6 of 7', 'Questions a week', '150', 'Starts', '20 Dec 2026, 09:00 IST', 'Medium', 'English']) assert(strip.includes(t), `summary: ${t}`);
+    assert((html.match(/<tr[^>]*data-day="/g) || []).length === 7, '7 day rows');
+    const tbody = (html.match(/<tbody>[\s\S]*?<\/tbody>/) || [''])[0];
+    assert(!/>Live</.test(tbody), 'a day shows "Live" while the program is not launched');
+    assert((tbody.match(/role="switch"/g) || []).length === 7 && (tbody.match(/data-day-edit="/g) || []).length === 7, 'On/Off + Edit per day');
+    const c = code(src);
+    assert(/<button type="button" className=\{btnPrimary\} onClick=\{\(\) => setConfirmLaunch\(true\)\}[^>]*data-program-launch=""/.test(c), '"Launch program…" opens the confirm');
+    assert((c.match(/\blaunchAction\b/g) || []).length === 2 && /<form action=\{launchAction\}[^>]*data-launch-confirm=""/.test(c), 'the launch action is used ONLY by the confirm form');
+    assert(/<Dialog\s+open=\{confirmLaunch\}/.test(c), 'the confirm is a dialog');
+  };
+  const src = read(PROG);
+  rule(src);
+  fires(() => rule(swap(src, 'onClick={() => setConfirmLaunch(true)}', 'onClick={() => launchAction(new FormData())}')), 'launch without the confirm');
+  fires(() => rule(swap(src, 'action="/admin/mock-tests/programs" param="exam" hideTag />', 'action="/admin/mock-tests/programs" param="exam" />')), 'tag shown');
+  fires(() => rule(swap(src, '{d.isActive ? "On" : "Off"}', '{d.isActive ? "Live" : "Off"}')), 'per-day Live');
+  fires(() => rule(swap(src, '["Medium", "English"],', '["Medium", "Both"],')), 'summary medium');
+  return 'picker, status, strip, table, confirm';
+});
+
+test('P-12 Test programs keep the same actions, fields and data: launch / update / stop / day toggle', () => {
+  const rule = (src, pageSrc) => {
+    const c = code(src);
+    for (const a of ['saveDailyMockProgramAction', 'updateDailyMockProgramAction', 'deactivateDailyMockProgramAction']) assert(new RegExp(`useActionState\\(${a}, null\\)`).test(c), `${a}`);
+    assert(/toggleDailyMockDayAction\(d\.templateId!, d\.isActive\)/.test(c), 'day toggle: the same action and arguments');
+    for (const n of ['categoryId', 'launchDate', 'launchTime', 'defaultLanguage', 'daysJson']) assert(new RegExp(`<input type="hidden" name="${n}" value=`).test(c), `program field ${n}`);
+    assert(/name="confirmationText" value=\{stopText\}/.test(c) && /stopText !== "DEACTIVATE"/.test(c), 'stop keeps the typed DEACTIVATE');
+    assert(/AdminService\.getAdminDailyMockProgram\(filter\)/.test(code(pageSrc)) && /params\.exam \|\| params\.category/.test(pageSrc), 'same data; ?exam=<id> and the old ?category=<slug>');
+    const a = read(ACTIONS);
+    for (const n of ['saveDailyMockProgramAction', 'updateDailyMockProgramAction']) for (const f of ['categoryId', 'launchDate', 'launchTime', 'defaultLanguage', 'daysJson']) assert(new RegExp(`formData\\.get\\("${f}"\\)`).test(actionBody(a, n)), `${n} reads ${f}`);
+  };
+  const src = read(PROG);
+  const page = read(PROG_PAGE);
+  rule(src, page);
+  fires(() => rule(swap(src, '<input type="hidden" name="daysJson"', '<input type="hidden" name="days"'), page), 'a renamed field');
+  fires(() => rule(src, swap(page, 'params.exam || params.category', 'params.exam')), 'old ?category= dropped');
+  return '3 form actions + toggle';
+});
+
+test('P-13 route, nav, redirect and security: Test programs below Mock tests (staff), guard first, SEC1C lists it, old daily-program URL redirects', () => {
+  const rule = (get) => {
+    const nav = get('lib/admin/nav.ts');
+    const mt = nav.indexOf('label: "Mock tests", href: "/admin/mock-tests"');
+    const tp = nav.indexOf('label: "Test programs", href: "/admin/mock-tests/programs", icon: "mocks", access: "staff"');
+    assert(mt > 0 && tp > mt && nav.slice(mt, tp).split('label: "').length - 1 === 4, 'Test programs is the item directly below Mock tests');
+    assert(/\{ from: "\/admin\/exams\/cycles\/daily-program", to: "\/admin\/mock-tests\/programs" \}/.test(get('lib/admin/nav-redirects.ts')), 'redirect');
+    assert(firstAwait(get(PROG_PAGE)) === 'await requireAdminPage({ allowStaff: true, path: "/admin/mock-tests/programs" });', 'guard first');
+    assert(/mock-tests\/programs/.test(get('scripts/test_sec1c_admin_pages.cjs')), 'SEC1C page list');
+    assert(/\/admin\/mock-tests\/programs\?category=\$\{pattern\.categorySlug\}/.test(get('components/admin/admin-patterns-manager.tsx')), 'Patterns links the new page');
+    assert(!exists('app/(site)/admin/exams/cycles/daily-program/page.tsx'), 'no page at the old address (the redirect owns it)');
+  };
+  rule(read);
+  fires(() => rule((f) => (f === 'lib/admin/nav-redirects.ts' ? read(f).replace('"/admin/exams/cycles/daily-program"', '"/admin/exams/daily-program"') : read(f))), 'redirect gone');
+  fires(() => rule((f) => (f === PROG_PAGE ? read(f).replace('allowStaff: true, path: "/admin/mock-tests/programs"', 'path: "/admin/mock-tests/programs"') : read(f))), 'guard changed');
+  fires(() => rule((f) => (f === 'lib/admin/nav.ts' ? read(f).replace('access: "staff",\n        tabs: [{ label: "Daily program"', 'access: "admin",\n        tabs: [{ label: "Daily program"') : read(f))), 'nav access changed');
+  return 'nav, redirect, guard, SEC1C';
+});
+
+const NEW_SCREENS = [CATS, CAT_MENU, CYC, PROG];
+test('P-14 touch, text, focus, India time on the new screens: buttons ≥ 48 px, no text under 12 px, focus rings, IST', () => {
+  const rule = (get) => {
+    for (const f of NEW_SCREENS) {
+      const c = code(get(f));
+      const small = c.match(/text-\[(\d+(?:\.\d+)?)px\]/g) || [];
+      for (const s of small) assert(Number(s.match(/\d+(?:\.\d+)?/)[0]) >= 12, `${f}: ${s} under 12 px`);
+      assert(!/\btext-(xs|\[1[01]px\]|\[11\.5px\])\b/.test(c), `${f}: text-xs / 11 px`);
+      for (const m of c.matchAll(/<(button|summary)\b((?:=>|[^>])*)>/g)) { // "=>" of an inline handler is not the tag end
+        const cls = m[2];
+        const ok = /btn(Primary|Secondary|Icon)\b|menuItem|min-h-12|\bh-12\b/.test(cls);
+        assert(ok, `${f}: a ${m[1]} under 48 px (${cls.slice(0, 90)})`);
+        assert(/focus-ring|btn(Primary|Secondary|Icon)|menuItem|studioQuietAction/.test(cls), `${f}: a ${m[1]} without a focus ring`); // studioQuietAction carries focus-ring
+      }
+    }
+    const p = code(get(PROG));
+    assert(/IST/.test(p) && /getIstCurrentDateTime|getIstTomorrowDateStr/.test(p), 'test programs: India time');
+    assert(/Asia\/Kolkata/.test(get('lib/format/index.ts')) && /formatDateShort/.test(get(CYC_VIEW)), 'cycle dates: India time');
+  };
+  rule(read);
+  fires(() => rule((f) => (f === CYC ? read(f).replace('<span className="block text-[14px] font-semibold text-fg">{s.label}', '<span className="block text-[11px] font-semibold text-fg">{s.label}') : read(f))), 'text under 12 px');
+  fires(() => rule((f) => (f === PROG ? read(f).replace('className={cn("focus-ring inline-flex min-h-12 min-w-16', 'className={cn("inline-flex min-h-9 min-w-16') : read(f))), 'a small target without focus');
+  return `${NEW_SCREENS.length} files`;
 });
 
 // ================================================================ G-1

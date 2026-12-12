@@ -254,8 +254,9 @@ export function AdminPatternsManager({ patterns, categories, pickerExams, cycles
                   <Link href={`/admin/mock-tests?pattern=${pattern.id}&category=${pattern.categorySlug}`} className={studioQuietAction}>
                     Mock tests
                   </Link>
-                  <Link href={`/admin/exams/cycles?category=${pattern.categorySlug}`} className={studioQuietAction}>
-                    Schedules
+                  {/* ADMIN-UX-5 (D2): the daily program moved to Tests › Test programs (same ?category=<exam slug>) */}
+                  <Link href={`/admin/mock-tests/programs?category=${pattern.categorySlug}`} className={studioQuietAction}>
+                    Daily program
                   </Link>
                   <Link href="/admin/questions/import" className={studioQuietAction}>
                     Bulk import

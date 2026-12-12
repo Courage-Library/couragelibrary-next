@@ -22,6 +22,8 @@ export const ADMIN_REDIRECTS: ReadonlyArray<{ from: string; to: string }> = [
   { from: "/admin/lessons/notes", to: "/admin/exams/notes" },
   { from: "/admin/exam-knowledge", to: "/admin/exams/knowledge" },
   { from: "/admin/schedules", to: "/admin/exams/cycles" },
+  // ADMIN-UX-5 (D2): the 7-day daily program left Exams › Cycles for Tests › Test programs
+  { from: "/admin/exams/cycles/daily-program", to: "/admin/mock-tests/programs" },
   { from: "/admin/categories", to: "/admin/exams" },
   // CONTENT › Master tree
   { from: "/admin/taxonomy", to: "/admin/master-tree" },

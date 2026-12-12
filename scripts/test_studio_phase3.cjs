@@ -124,7 +124,10 @@ const B2 = {
   patterns: read('components/admin/admin-patterns-manager.tsx'),
   sections: read('components/admin/admin-sections-manager.tsx'),
   mocks: read('components/admin/admin-mock-tests-manager.tsx'),
-  schedules: read('components/admin/admin-schedules-manager.tsx'),
+  // ADMIN-UX-5: the old Schedules page (cycles + daily program tabs) became two pages — Exams › Cycles and
+  // Tests › Test programs (the tabs are now the admin nav's own tabs)
+  cycles: read('components/admin/cycles/recruitment-cycles.tsx'),
+  programs: read('components/admin/test-programs/daily-program.tsx'),
   bulk: read('components/admin/admin-bulk-import-studio.tsx'),
 };
 // ADMIN-IA-1 (2026-10-29): Categories folded into Exams and the orphan Mock test setup overview retired (their old
@@ -139,13 +142,18 @@ test('B2-01 Studio header; ONE primary on the list pages; Schedules / Bulk impor
     assert(n === 1, `${k}: ${n} primary actions`);
     assert(!/AdminBreadcrumbs|components\/ui\/legacy\/(card|button|badge|alert)/.test(src), `${k}: legacy breadcrumbs / cards / buttons / badges remain`);
   }
-  for (const k of ['schedules', 'bulk']) {
+  for (const k of ['cycles', 'programs']) {
+    const src = code(B2[k]);
+    assert(!/AdminBreadcrumbs|components\/ui\/legacy\//.test(src) && !/role="tablist"/.test(src), `${k}: legacy parts or an in-page tab bar`);
+    assert((src.match(/className=\{btnPrimary\}/g) || []).length >= 1 && !/<button\b[^>]*bg-primary-700/.test(src), `${k}: the one Design System v2 primary`);
+  }
+  for (const k of ['bulk']) {
     const src = code(B2[k]);
     assert(/<StudioPageHeader\b/.test(src) && !/AdminBreadcrumbs/.test(src), `${k}: Studio header`);
     const header = src.slice(src.indexOf('<StudioPageHeader'), src.indexOf('/>', src.indexOf('actions={')) + 2);
     assert(!/studioPrimaryAction|bg-primary-700/.test(header), `${k}: a solid primary in the header`);
   }
-  return 'mock tests, patterns, sections · schedules, bulk import';
+  return 'mock tests, patterns, sections · cycles, test programs, bulk import';
 });
 
 test('B2-02 list + drawer: create and edit open in StudioDrawer; no fixed overlay modal on the 3 list pages', () => {
@@ -171,7 +179,15 @@ test('B2-03 every input / select / textarea on the 3 list pages is labelled', ()
   }
   // ADMIN-UX-5 (decision 137): the schedules exam choice is the shared exam picker (its own visible label + labelled
   // button and combobox — gate ADMIN-UX-2-FIX F-04), no longer the #sched-exam select
-  assert(/<ExamPicker [^>]*onChange=\{handleCategoryChange\}/.test(B2.schedules) && !/id="sched-exam"/.test(B2.schedules), 'schedules: the exam choice is the shared picker');
+  assert(/<ExamPicker [^>]*onChange=\{chooseExam\}/.test(B2.cycles) && !/id="sched-exam"/.test(B2.cycles), 'cycles: the exam choice is the shared picker');
+  assert(/<ExamPicker [^>]*action="\/admin\/mock-tests\/programs" param="exam" hideTag \/>/.test(B2.programs), 'test programs: the exam choice is the shared picker');
+  // ADMIN-UX-5: the cycle / day / start fields are wrapped in their <label> (implicit labels)
+  for (const k of ['cycles', 'programs']) {
+    const src = code(B2[k]);
+    const controls = [...src.matchAll(/<(input|select|textarea)\b([^>]*)>/g)].filter((m) => !/type="hidden"/.test(m[2])).length;
+    const labels = (src.match(/<label\b/g) || []).length + (src.match(/<legend\b/g) || []).length;
+    assert(controls > 0 && labels >= controls - 1, `${k}: ${controls} controls, ${labels} labels`);
+  }
   for (const [k, id] of [['bulk', 'bi-category'], ['bulk', 'bi-section']]) assert(B2[k].includes(`id="${id}"`) && B2[k].includes(`htmlFor="${id}"`), `${k}: #${id} labelled`);
   return `${n} controls`;
 });
@@ -183,7 +199,7 @@ test('B2-04 icon-only buttons are named (aria-label); pagination labelled', () =
     assert(!/title="(Edit|Delete|Toggle|Deactivate|Activate)/.test(src), `${k}: a button named only by title`);
   }
   for (const k of ['patterns', 'sections']) assert(/aria-label="Previous page"/.test(B2[k]) && /aria-label="Next page"/.test(B2[k]) && /aria-label=\{`Page \$\{n\}`\}/.test(B2[k]), `${k}: labelled pagination`);
-  assert(/aria-label="Dismiss the notification"/.test(B2.schedules), 'schedules: the toast close button');
+  assert(/aria-label=\{`Edit \$\{d\.dayLabel\}`\}/.test(B2.programs) && /aria-label=\{`Edit \$\{exam\.title\} \$\{cycle\.cycleYear\}`\}/.test(B2.cycles), 'cycles / test programs: the edit buttons are named');
   return 'ok';
 });
 
@@ -197,8 +213,10 @@ test('B2-05 v3 status chips ("Inactive", not "Draft"); stat strips filter with c
   return 'ok';
 });
 
-test('B2-06 Schedules + Bulk import: tablist / tab / tabpanel, arrow keys, underline', () => {
-  for (const [k, prefix, n] of [['schedules', 'sched', 2], ['bulk', 'bi', 3]]) {
+test('B2-06 Bulk import: tablist / tab / tabpanel, arrow keys, underline; Test programs tabs are nav tabs', () => {
+  // ADMIN-UX-5: Schedules' two in-page tabs are gone — Cycles is an Exams tab, Daily program a Test programs nav tab
+  assert(/label: "Test programs", href: "\/admin\/mock-tests\/programs"[\s\S]{0,200}tabs: \[\{ label: "Daily program", href: "\/admin\/mock-tests\/programs"/.test(read('lib/admin/nav.ts')), 'nav: Test programs › Daily program');
+  for (const [k, prefix, n] of [['bulk', 'bi', 3]]) {
     const src = B2[k];
     assert(/role="tablist"/.test(src) && /role="tab"/.test(src) && /aria-selected=\{activeTab === key\}/.test(src) && /tabIndex=\{activeTab === key \? 0 : -1\}/.test(src), `${k}: tab roles`);
     assert(/e\.key !== "ArrowRight" && e\.key !== "ArrowLeft"/.test(src), `${k}: arrow keys`);

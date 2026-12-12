@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 
 /**
  * Courage Studio drawer (phase 3): the "detail / edit" side panel of the list + drawer template. A native modal
- * <dialog> (focus trapped, Esc closes, background inert), labelled by its title, ≥ 44 px close button, scrolls on its
+ * <dialog> (focus trapped, Esc closes, background inert), labelled by its title, 48 px close button (ADMIN-UX-5), scrolls on its
  * own. Opening / closing is controlled by the parent (`open` + `onClose`).
  */
 export function StudioDrawer({ open, onClose, title, subtitle, children, footer, wide = false }: { open: boolean; onClose: () => void; title: string; subtitle?: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode; wide?: boolean }) {
@@ -37,7 +37,7 @@ export function StudioDrawer({ open, onClose, title, subtitle, children, footer,
               </h2>
               {subtitle && <div className="mt-0.5 text-[13px] text-fg-secondary">{subtitle}</div>}
             </div>
-            <button type="button" onClick={onClose} aria-label={`Close ${title}`} className="focus-ring inline-flex size-11 shrink-0 items-center justify-center rounded-control text-fg-secondary hover:bg-ink-50">
+            <button type="button" onClick={onClose} aria-label={`Close ${title}`} className="focus-ring inline-flex size-12 shrink-0 items-center justify-center rounded-control text-fg-secondary hover:bg-ink-50">
               <X aria-hidden="true" className="size-5" />
             </button>
           </div>

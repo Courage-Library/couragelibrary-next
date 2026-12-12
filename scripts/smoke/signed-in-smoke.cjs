@@ -193,6 +193,7 @@ const REQUIRED = {
   '/current-affairs': ['an h1', (pg) => pg.locator('h1').first()],
   '/admin/mock-tests/patterns': ['a heading (Studio)', (pg) => pg.getByRole('heading').first()],
   '/admin/exams/cycles': ['a heading (Studio)', (pg) => pg.getByRole('heading').first()],
+  '/admin/mock-tests/programs': ['a heading (Studio)', (pg) => pg.getByRole('heading').first()], // ADMIN-UX-5: Tests › Test programs
 };
 if (process.env.SMOKE_NEGATIVE_CONTROL === '1') REQUIRED['/admin/questions'] = ['NEGATIVE CONTROL: an impossible heading', H(/^CI-SPEED-1 negative control — never rendered$/)];
 
@@ -291,7 +292,7 @@ if (process.env.SMOKE_NEGATIVE_CONTROL === '1') REQUIRED['/admin/questions'] = [
     });
     check('/exams/ssc-cgl syllabus section matches the read model', sy.ok, sy.detail);
   } else if (CHECK === 'admin-pages') {
-    const ADMIN = ['/admin', '/admin/questions', '/admin/mock-tests/sections', '/admin/payments', '/admin/access', '/admin/support/flags', '/admin/institutes', '/admin/mock-tests', '/admin/questions/import', '/admin/master-tree', '/admin/exams', '/admin/exams/knowledge', '/admin/system/design', '/admin/syllabus', '/admin/lessons', '/admin/lessons/new', '/admin/prompts', '/admin/syllabus/intake', '/admin/mock-tests/patterns', '/admin/exams/cycles'];
+    const ADMIN = ['/admin', '/admin/questions', '/admin/mock-tests/sections', '/admin/payments', '/admin/access', '/admin/support/flags', '/admin/institutes', '/admin/mock-tests', '/admin/questions/import', '/admin/master-tree', '/admin/exams', '/admin/exams/knowledge', '/admin/system/design', '/admin/syllabus', '/admin/lessons', '/admin/lessons/new', '/admin/prompts', '/admin/syllabus/intake', '/admin/mock-tests/patterns', '/admin/exams/cycles', '/admin/mock-tests/programs'];
     for (const p of ADMIN) {
       const r = await go(p);
       const html = await page.content();

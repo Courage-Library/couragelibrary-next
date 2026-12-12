@@ -334,7 +334,7 @@ export function ExamPicker(props: ExamPickerProps) {
                       inputRef.current?.focus();
                     }}
                     className={cn(
-                      "focus-ring inline-flex min-h-12 items-center rounded-full border px-3.5 text-body-sm font-medium",
+                      "focus-ring inline-flex min-h-12 min-w-12 items-center justify-center rounded-full border px-3.5 text-body-sm font-medium", // ADMIN-UX-5: "All" was 47 px wide
                       on ? "border-cl-blue-line bg-cl-blue-tint text-cl-blue-text" : "border-cl-line bg-cl-white text-cl-charcoal hover:bg-cl-cloud",
                     )}
                   >

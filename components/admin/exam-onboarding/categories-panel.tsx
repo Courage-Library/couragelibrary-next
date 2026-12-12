@@ -1,12 +1,16 @@
 "use client";
 
 import React, { useId, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Plus } from "lucide-react";
 import { StudioDrawer } from "@/components/admin/studio/studio-drawer";
-import { studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
+import { studioControl, studioQuietAction } from "@/components/admin/studio/studio-page";
 import { CategoryIcon } from "@/components/exams/category-icon";
 import { LogoDrawer } from "@/components/admin/logos/logo-drawer";
+import { CategoryMenu } from "@/components/admin/exam-onboarding/category-menu";
+import { btnIcon, btnPrimary, btnSecondary, pillDraft, pillLive } from "@/components/admin/exam-onboarding/exams-ui";
+import { cn } from "@/components/ui/cn";
 import { ToastProvider, useToast } from "@/components/ui/toast";
 import { saveCategoryAction } from "@/app/(site)/admin/exams/logo-actions";
 import { bodySlug } from "@/lib/logos/logo-upload-guard";
@@ -16,6 +20,10 @@ import type { AdminCategory } from "@/lib/exams/category-admin";
  * HOME-1: exam categories (the home tiles and /exams/<category>). Card grid like Conducting bodies: icon (64 px), name,
  * address, exam counts, status. Admins open a card to edit it (one primary "Save category"), change its icon (the
  * LogoDrawer, same safe pipeline) and move it up / down; the internal category is shown but locked. Staff: read-only.
+ * ADMIN-UX-5 (approved mockup section 1): green only for Live; position numbers; ↑ off on the first card, ↓ off on the
+ * last; the icon kind as small text; the internal card top-aligned with "Never shown on the student site"; a ⋯ menu with
+ * the existing actions only (Edit name and address, View on student site ↗ — no Delete: none exists, CATEGORY-DELETE);
+ * the exam count opens the Exams tab filtered by the category.
  * Every action call is wrapped (a failure is an inline message, never the error boundary — LOGO-P0b).
  */
 type Draft = { id: string | null; name: string; slug: string; slugTouched: boolean; shortDesc: string; displayOrder: number; isActive: boolean };
@@ -79,14 +87,39 @@ function Panel({ categories, canEdit }: { categories: AdminCategory[]; canEdit: 
     router.refresh();
   };
 
+  // ADMIN-UX-5 (approved mockup section 1): the card's status — green ONLY for Live (shown, with an active exam);
+  // Coming soon, Hidden and Internal are neutral
+  const statusOf = (c: AdminCategory): "live" | "soon" | "hidden" | "internal" =>
+    c.isInternal ? "internal" : !c.isActive ? "hidden" : c.activeExams > 0 ? "live" : "soon";
+  const STATUS_LABEL = { live: "Live", soon: "Coming soon", hidden: "Hidden", internal: "Internal" } as const;
+  // the Exams tab filtered by this category (?category=<id>; internal exams are listed only with ?internal=1)
+  const examsHref = (c: AdminCategory) => `/admin/exams?category=${c.id}${c.isInternal ? "&internal=1" : ""}`;
+
   return (
     <section aria-labelledby="categories-title" data-categories-panel="">
-      <h2 id="categories-title" className="text-base font-semibold text-fg">
-        Exam categories
-      </h2>
-      <p className="mt-1 text-[13px] text-fg-secondary">
-        The home page shows these as tiles; each opens /exams/&lt;address&gt; with its exams. A category without an active exam shows &quot;Coming soon&quot;.
-        {canEdit ? "" : " Only admins can change categories."}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id="categories-title" className="text-base font-semibold text-fg">
+            Exam categories
+          </h2>
+          <p className="mt-1 text-[13px] text-fg-secondary">
+            Shown as tiles on the home page in this order. A category with no active exam shows &quot;Coming soon&quot;.
+            {canEdit ? "" : " Only admins can change categories."}
+          </p>
+        </div>
+        {canEdit && (
+          <button type="button" className={btnSecondary} onClick={() => open(null)} data-add-category="">
+            <Plus aria-hidden="true" className="size-4" /> Add category
+          </button>
+        )}
+      </div>
+      <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-fg-secondary" data-category-legend="">
+        <span>
+          <Chip tone="ok">Live</Chip> students can take exams
+        </span>
+        <span>
+          <Chip tone="neutral">Coming soon</Chip> visible, no active exam
+        </span>
       </p>
       {moveMsg && (
         <p role="alert" className="mt-3 rounded-card border border-danger-200 bg-danger-50 px-3 py-2 text-[13px] text-danger-800">
@@ -94,65 +127,69 @@ function Panel({ categories, canEdit }: { categories: AdminCategory[]; canEdit: 
         </p>
       )}
       <ul className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Exam categories">
-        {categories.map((c, idx) => {
+        {categories.map((c) => {
           const pos = editable.findIndex((x) => x.id === c.id);
-          const inner = (
-            <>
-              <CategoryIcon category={c} px={64} />
-              <span className="min-w-0 flex-1 text-left">
-                <span className="block text-[15px] font-semibold text-fg">{c.name}</span>
-                <span className="block font-mono text-[12px] text-fg-secondary">/exams/{c.slug}</span>
-                <span className="mt-0.5 block text-[13px] text-fg-secondary">
-                  {c.activeExams} active · {c.totalExams} total exam{c.totalExams === 1 ? "" : "s"}
-                </span>
-                <span className="mt-1.5 flex flex-wrap gap-1.5">
-                  {c.isInternal ? (
-                    <Chip tone="neutral">Internal (never public)</Chip>
-                  ) : c.isActive ? (
-                    <Chip tone="ok">{c.activeExams > 0 ? "Live" : "Coming soon"}</Chip>
-                  ) : (
-                    <Chip tone="neutral">Hidden</Chip>
-                  )}
-                  <Chip tone="neutral">{c.icon ? "Uploaded icon" : "Built-in icon"}</Chip>
-                </span>
-              </span>
-            </>
-          );
+          const status = statusOf(c);
+          const first = pos <= 0;
+          const last = pos < 0 || pos >= editable.length - 1;
           return (
-            <li key={c.id} className="flex flex-col rounded-card border border-line bg-white" data-category={c.slug}>
-              {canEdit && !c.isInternal ? (
-                <button type="button" className="focus-ring flex flex-1 items-center gap-3 rounded-t-card p-4 text-left hover:bg-primary-50/40" onClick={() => open(c)} aria-label={`Edit ${c.name}`}>
-                  {inner}
-                </button>
-              ) : (
-                <div className="flex flex-1 items-center gap-3 p-4">{inner}</div>
-              )}
-              {canEdit && !c.isInternal && (
-                <div className="flex items-center gap-1 border-t border-line px-2 py-1">
-                  <button type="button" className={studioQuietAction} onClick={() => setIconFor(c)} data-category-icon-edit="">
-                    {c.icon ? "Change icon" : "Upload icon"}
-                  </button>
-                  <span className="ml-auto flex">
-                    <button type="button" className={`${studioQuietAction} min-w-12 justify-center`} aria-label={`Move ${c.name} up`} disabled={pos <= 0} onClick={() => move(c, -1)}>
-                      <ArrowUp aria-hidden="true" className="size-4" />
-                    </button>
-                    <button type="button" className={`${studioQuietAction} min-w-12 justify-center`} aria-label={`Move ${c.name} down`} disabled={pos < 0 || pos >= editable.length - 1} onClick={() => move(c, 1)}>
-                      <ArrowDown aria-hidden="true" className="size-4" />
-                    </button>
-                  </span>
+            <li key={c.id} className={`flex flex-col rounded-card border border-line ${c.isInternal ? "bg-ink-50/60" : "bg-white"}`} data-category={c.slug} data-category-status={status}>
+              <div className="flex flex-1 items-start gap-3.5 p-4" data-category-body="">
+                <CategoryIcon category={c} px={52} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    {pos >= 0 && (
+                      <span className="rounded-badge bg-ink-50 px-1.5 text-[12px] font-semibold text-fg-secondary" data-category-pos={pos + 1}>
+                        <span className="sr-only">Position </span>
+                        {pos + 1}
+                      </span>
+                    )}
+                    <h3 className="min-w-0 flex-1 truncate text-[16px] font-semibold text-fg">{c.name}</h3>
+                    {!c.isInternal && <CategoryMenu name={c.name} slug={c.slug} live={status === "live"} onEdit={canEdit ? () => open(c) : null} />}
+                  </div>
+                  <p className="font-mono text-[12px] text-fg-secondary">/exams/{c.slug}</p>
+                  <p className="text-[13px] text-fg-secondary">
+                    {c.activeExams} active ·{" "}
+                    <Link href={examsHref(c)} className="focus-ring inline-flex min-h-12 items-center rounded-badge font-semibold text-link underline-offset-2 hover:underline" data-category-exams="">
+                      {c.totalExams} total exam{c.totalExams === 1 ? "" : "s"}
+                      <span aria-hidden="true">&nbsp;↗</span>
+                      <span className="sr-only"> (the Exams tab, filtered by {c.name})</span>
+                    </Link>
+                  </p>
+                  <Chip tone={status === "live" ? "ok" : "neutral"}>{STATUS_LABEL[status]}</Chip>
                 </div>
-              )}
-              <span className="sr-only">{idx + 1}</span>
+              </div>
+              <div className="flex min-h-12 items-center gap-1 border-t border-line px-2" data-category-footer="">
+                {c.isInternal ? (
+                  <span className="px-2 text-[12px] text-fg-secondary">Never shown on the student site</span>
+                ) : (
+                  <>
+                    {canEdit ? (
+                      <button type="button" className={cn(studioQuietAction, "min-h-12")} onClick={() => setIconFor(c)} data-category-icon-edit="">
+                        {c.icon ? "Change icon" : "Upload icon"}
+                      </button>
+                    ) : null}
+                    <span className={`text-[12px] text-fg-secondary ${canEdit ? "" : "px-2"}`} data-category-icon-kind={c.icon ? "upload" : "built-in"}>
+                      {canEdit ? "· " : ""}
+                      {c.icon ? "uploaded" : "built-in"}
+                      {canEdit ? "" : " icon"}
+                    </span>
+                    {canEdit && (
+                      <span className="ml-auto flex gap-1">
+                        <button type="button" className={cn(btnIcon, "disabled:border-cl-line disabled:text-cl-fog")} aria-label={`Move ${c.name} up`} disabled={first} onClick={() => move(c, -1)} data-category-up="">
+                          <ArrowUp aria-hidden="true" className="size-4" />
+                        </button>
+                        <button type="button" className={cn(btnIcon, "disabled:border-cl-line disabled:text-cl-fog")} aria-label={`Move ${c.name} down`} disabled={last} onClick={() => move(c, 1)} data-category-down="">
+                          <ArrowDown aria-hidden="true" className="size-4" />
+                        </button>
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
             </li>
           );
         })}
-        {canEdit && (
-          <li>
-            <button type="button" className="focus-ring flex h-full min-h-[120px] w-full items-center justify-center gap-2 rounded-card border-2 border-dashed border-line bg-white p-4 text-[14px] font-semibold text-link hover:border-primary-300 hover:bg-primary-50/40" onClick={() => open(null)} data-add-category="">
-              <Plus aria-hidden="true" className="size-4" /> Add category
-            </button>
-          </li>
-        )}
       </ul>
 
       {canEdit && draft && (
@@ -163,10 +200,10 @@ function Panel({ categories, canEdit }: { categories: AdminCategory[]; canEdit: 
           subtitle="Shown on the home page and at /exams/<address>."
           footer={
             <>
-              <button type="button" className={studioQuietAction} onClick={() => setDraft(null)} disabled={busy}>
+              <button type="button" className={btnSecondary} onClick={() => setDraft(null)} disabled={busy}>
                 Cancel
               </button>
-              <button type="button" className={studioPrimaryAction} onClick={save} disabled={busy || draft.name.trim().length < 2 || !slugOf(draft)} data-category-save="">
+              <button type="button" className={btnPrimary} onClick={save} disabled={busy || draft.name.trim().length < 2 || !slugOf(draft)} data-category-save="">
                 {busy ? "Saving…" : "Save category"}
               </button>
             </>
@@ -175,22 +212,22 @@ function Panel({ categories, canEdit }: { categories: AdminCategory[]; canEdit: 
           <div className="grid gap-4" data-category-drawer="">
             <label className="text-[13px] font-semibold text-fg" htmlFor={`${uid}-name`}>
               Name
-              <input id={`${uid}-name`} value={draft.name} maxLength={60} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className={`${studioControl} mt-1`} placeholder="Railway" />
+              <input id={`${uid}-name`} value={draft.name} maxLength={60} onChange={(e) => setDraft({ ...draft, name: e.target.value })} className={`${studioControl} mt-1 min-h-12`} placeholder="Railway" />
             </label>
             <label className="text-[13px] font-semibold text-fg" htmlFor={`${uid}-slug`}>
               Address
               <span className="mt-1 flex items-center gap-1 font-mono text-[13px] font-normal text-fg-secondary">
                 /exams/
-                <input id={`${uid}-slug`} value={slugOf(draft)} maxLength={40} onChange={(e) => setDraft({ ...draft, slug: e.target.value.toLowerCase(), slugTouched: true })} className={`${studioControl} font-mono`} />
+                <input id={`${uid}-slug`} value={slugOf(draft)} maxLength={40} onChange={(e) => setDraft({ ...draft, slug: e.target.value.toLowerCase(), slugTouched: true })} className={`${studioControl} min-h-12 font-mono`} />
               </span>
             </label>
             <label className="text-[13px] font-semibold text-fg" htmlFor={`${uid}-desc`}>
               One line (optional)
-              <input id={`${uid}-desc`} value={draft.shortDesc} maxLength={140} onChange={(e) => setDraft({ ...draft, shortDesc: e.target.value })} className={`${studioControl} mt-1`} placeholder="Railway recruitment exams: NTPC, Group D, ALP and more." />
+              <input id={`${uid}-desc`} value={draft.shortDesc} maxLength={140} onChange={(e) => setDraft({ ...draft, shortDesc: e.target.value })} className={`${studioControl} mt-1 min-h-12`} placeholder="Railway recruitment exams: NTPC, Group D, ALP and more." />
             </label>
             <label className="text-[13px] font-semibold text-fg" htmlFor={`${uid}-order`}>
               Order on the home page
-              <input id={`${uid}-order`} type="number" min={0} max={999} value={draft.displayOrder} onChange={(e) => setDraft({ ...draft, displayOrder: Number(e.target.value) || 0 })} className={`${studioControl} mt-1 w-28`} />
+              <input id={`${uid}-order`} type="number" min={0} max={999} value={draft.displayOrder} onChange={(e) => setDraft({ ...draft, displayOrder: Number(e.target.value) || 0 })} className={`${studioControl} mt-1 min-h-12 w-28`} />
             </label>
             <label className="flex min-h-12 items-center gap-2 text-[14px] font-semibold text-fg">
               <input type="checkbox" checked={draft.isActive} onChange={(e) => setDraft({ ...draft, isActive: e.target.checked })} className="size-5" />
@@ -224,9 +261,10 @@ function Panel({ categories, canEdit }: { categories: AdminCategory[]; canEdit: 
   );
 }
 
+/** ADMIN-UX-5: the shared Design System v2 pills — green ONLY for Live, every other status neutral */
 function Chip({ tone, children }: { tone: "ok" | "neutral"; children: React.ReactNode }) {
   return (
-    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[14px] font-semibold ${tone === "ok" ? "border-success-200 bg-success-50 text-success-800" : "border-line bg-ink-50 text-fg-secondary"}`}>
+    <span className={tone === "ok" ? pillLive : pillDraft} data-category-pill={tone}>
       {children}
     </span>
   );
