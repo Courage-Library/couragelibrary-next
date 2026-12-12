@@ -49,6 +49,10 @@ async function readExams(db: Db): Promise<ExamRow[]> {
   return r.data as ExamRow[];
 }
 
+async function readCategories(db: Db) {
+  return db.from("exam_categories").select("id, name, display_order, is_internal");
+}
+
 /** exam id → value, or null when the read failed */
 type ById<T> = Map<string, T> | null;
 
@@ -111,7 +115,8 @@ const val = <T,>(m: ById<T>, id: string, missing: T): T | null => (m === null ? 
 /** Every exam (internal ones included, flagged) as list rows. The page filters and sorts them (exams-list-core). */
 export async function loadAdminExamsList(): Promise<ExamListRow[]> {
   const db = createAdminServerSupabaseClient();
-  const [exams, cats] = await Promise.all([readExams(db), db.from("exam_categories").select("id, name, display_order, is_internal")]);
+  // Both reads are async functions, so a throw in either becomes a rejection Promise.all handles (no orphaned promise). SEC1C-LIVE
+  const [exams, cats] = await Promise.all([readExams(db), readCategories(db)]);
   if (cats.error) throw new AdminExamsReadError();
   if (!exams.length) return [];
   const ids = exams.map((e) => e.id);
