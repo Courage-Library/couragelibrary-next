@@ -416,7 +416,10 @@ jobs:
   # ------------------------------------------------------------------ (b) live gates — environment ci-live (main only)
   live-journeys:
     # CI-LIVE-SPLIT-1 (architect 2026-10-27): student journeys + student-data smokes (the only job that writes QA student data; it runs the final cleanup / fixture). Parallel with live-gates: own runner, server and QA session cache; same secrets.
-    needs: [offline, live-queue]
+    # CI-SPEED-1 A (owner 2026-12-13): no longer waits for `offline` (~3.5 min saved). offline still runs in the same run
+    # and must pass: a red offline makes the run red, and the deploy (cloudflare-deploy.yml) still waits for the push
+    # run's scope + offline + server-checks of the commit (DEPLOY-GATE-1, unchanged).
+    needs: [live-queue]
     # CI-LEAN-1 (decision #73): nightly schedule or a manual dispatch with live=true — never on push
     if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)) && needs.live-queue.outputs.skip != 'true'
     runs-on: ubuntu-24.04
@@ -559,7 +562,7 @@ jobs:
     #   which starts only after this job has finished. Gate CI-LEAN-2-DB-SHARDS pins the layout, measured times, the
     #   conflict map and the order (scripts/ci/test_ci_lean2_db_shards.cjs).
     # Timeouts: measured job time (dispatch 40919071379) × ~1.5; no check removed or relaxed.
-    needs: [offline, live-queue]
+    needs: [live-queue]
     # CI-LEAN-1 (decision #73): nightly schedule or a manual dispatch with live=true — never on push
     if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)) && needs.live-queue.outputs.skip != 'true'
     runs-on: ubuntu-24.04
@@ -770,8 +773,8 @@ jobs:
     # CI-SPEED-1 commit 0 (owner 2026-12-13): + live-journeys — MOCK-SAFETY-LIVE (dbtail) disables a trigger on mock_tests
     # (LIVE-GATE-NO-DDL) while journeys writes mocks; dbtail now starts only after journeys (no time cost: journeys ~18 min
     # ends before db ~32 min). The if: below keeps !cancelled(), so a red journeys run never skips dbtail.
-    needs: [offline, live-queue, live-gates, live-journeys]
-    if: ${{ !cancelled() && needs.offline.result == 'success' && needs.live-queue.result == 'success' && needs.live-queue.outputs.skip != 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)) }}
+    needs: [live-queue, live-gates, live-journeys]
+    if: ${{ !cancelled() && needs.live-queue.result == 'success' && needs.live-queue.outputs.skip != 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)) }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false

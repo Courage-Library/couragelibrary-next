@@ -319,7 +319,8 @@ test('C-17 CI-LIVE-SPLIT-1: the nightly live gates run in 2 parallel jobs (+ OPS
   for (const [n, j] of [['live-journeys', A], ['live-gates', B]]) {
     // LIVE-QUEUE-1 (re-pointed, rule kept): both live jobs also wait for the live-queue job (first in, first out)
     // OPS-LEAN-1 B1: + the nightly skip (needs.live-queue.outputs.skip — set only for an unchanged green nightly SHA)
-    assert(/needs: \[offline, live-queue\]/.test(j) && /if: \(github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.live\)\) && needs\.live-queue\.outputs\.skip != 'true'\n/.test(j), `${n}: same trigger (nightly / dispatch live=true) behind the live queue`);
+    // CI-SPEED-1 A (owner 2026-12-13): behind the live queue only — offline runs in parallel (LIVE-QUEUE-1 LQ-3 keeps it in every run)
+    assert(/needs: \[live-queue\]/.test(j) && /if: \(github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.live\)\) && needs\.live-queue\.outputs\.skip != 'true'\n/.test(j), `${n}: same trigger (nightly / dispatch live=true) behind the live queue`);
     assert(/environment: ci-live/.test(j) && /E2E_KEEP_USER: '1'/.test(j) && /QA_SESSION_CACHE_DIR: \$\{\{ runner\.temp \}\}\/qa-session/.test(j), `${n}: same secrets environment + QA session rules`);
     assert(/DB-SESSIONS-PRE/.test(j) && /DB-SESSIONS-POST/.test(j) && /log-scan\.cjs/.test(j), `${n}: orphan-session checks + log scan`);
     assert(!/needs: live/.test(j), `${n}: the jobs run in parallel`);

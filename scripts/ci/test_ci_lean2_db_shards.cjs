@@ -371,7 +371,7 @@ check('D-7', 'negative controls: each broken layout FAILS', () => {
   const cases = [
     ['a gate dropped (MOCK-MEDIUM-LIVE)', 'coverage', mut(WF, MM, '')],
     ['a gate duplicated (CA1-TAXONOMY-LIVE also in dbtail)', 'coverage', mut(WF, MM, MM + L('CA1-TAXONOMY-LIVE', 'scripts/live/test_ca1_taxonomy.cjs'))],
-    ['conflicting gates in parallel shards (dbtail no longer waits for live-gates)', 'conflicts', mut(WF, '    needs: [offline, live-queue, live-gates, live-journeys]\n', '    needs: [offline, live-queue, live-journeys]\n')],
+    ['conflicting gates in parallel shards (dbtail no longer waits for live-gates)', 'conflicts', mut(WF, '    needs: [live-queue, live-gates, live-journeys]\n', '    needs: [live-queue, live-journeys]\n')],
     ['a conflicting gate moved into the parallel dbfree shard (SYLLABUS-ALIAS-GUARD-LIVE)', 'conflicts', mut(mut(WF, AG, ''), DBFREE_LAST, `${DBFREE_LAST.replace(/\n$/, ' \\\n')}${AG.replace(/ \\\n$/, '\n')}`)],
     ['a shard over budget (5 tail gates moved to the end of db)', 'budget', overBudget],
     ['an order constraint broken (SYLIMPORT1-SCOPE-CONTROLS before SYLIMPORT1)', 'order', mut(WF, SY + SC, SC + SY)],

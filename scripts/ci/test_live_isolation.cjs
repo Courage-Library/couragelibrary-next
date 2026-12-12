@@ -313,7 +313,7 @@ test('I-7 negative controls: each broken layout / fact FAILS', () => {
   const SEC_LAST = '"$Q PAY1-REVOKE-LIVE -- node scripts/live/test_pay1_revoke.cjs --quiet"';
   const EC = ' \\\n            "$Q EXAM-CATEGORIES-LIVE -- node scripts/live/test_exam_categories.cjs"\n';
   const DBFREE_LAST = '"$Q CONTENT-PURGE-169-LIVE --keep-log $RUNNER_TEMP/gate-logs -- node scripts/live/test_content_purge_169_live.cjs --post http://localhost:3100"\n';
-  const NEEDS = '    needs: [offline, live-queue, live-gates, live-journeys]\n';
+  const NEEDS = '    needs: [live-queue, live-gates, live-journeys]\n';
   const B6 = 'scripts/live/test_pay1_b6.cjs';
   const cases = [
     ['an unlisted writer (PAY1-REVOKE-LIVE dropped from WRITERS)', 'I-2', () => { const w = { ...WRITERS }; delete w['PAY1-REVOKE-LIVE']; return analyse(WF, { ...FACTS, WRITERS: w }); }],
@@ -327,8 +327,8 @@ test('I-7 negative controls: each broken layout / fact FAILS', () => {
     ['a pin for a gate outside the baseline (the list grows)', 'I-5', () => analyse(WF, { ...FACTS, DDL_PINNED: { ...DDL_PINNED, 'PAY1-B6-LIVE': 1 } })],
     ['the baseline grows past its maximum', 'I-5', () => analyse(WF, { ...FACTS, DDL_BASELINE: [...DDL_BASELINE, 'PAY1-B6-LIVE'] })],
     ['a stale pin (the DDL is gone, the pin stays)', 'I-5', () => analyse(WF, { ...FACTS, DDL_PINNED: { ...DDL_PINNED, 'CA-ROUTES': 1 }, DDL_BASELINE: [...DDL_BASELINE.slice(0, -1), 'CA-ROUTES'] })],
-    ['dbtail no longer waits for journeys', 'I-6', () => analyse(mut(WF, NEEDS, '    needs: [offline, live-queue, live-gates]\n'))],
-    ['dbtail lost !cancelled()', 'I-6', () => analyse(mut(WF, "    if: ${{ !cancelled() && needs.offline.result == 'success' && needs.live-queue.result == 'success' && needs.live-queue.outputs.skip != 'true'", "    if: ${{ needs.offline.result == 'success' && needs.live-queue.result == 'success' && needs.live-queue.outputs.skip != 'true'"))],
+    ['dbtail no longer waits for journeys', 'I-6', () => analyse(mut(WF, NEEDS, '    needs: [live-queue, live-gates]\n'))],
+    ['dbtail lost !cancelled()', 'I-6', () => analyse(mut(WF, `${NEEDS}    if: \${{ !cancelled() && `, `${NEEDS}    if: \${{ `))],
   ];
   const missed = cases.map(([l, pre, fn]) => probe(l, pre, fn)).filter(Boolean);
   assert(missed.length === 0, `not caught: ${missed.join('; ')}`);
