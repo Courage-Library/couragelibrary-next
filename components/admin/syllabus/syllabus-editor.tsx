@@ -24,7 +24,7 @@ import {
 } from "@/app/(site)/admin/syllabus/actions";
 import { setTaxonomyContentSourceAction } from "@/app/(site)/admin/taxonomy/actions";
 import { SOURCE_LABEL, Disclosure, btnIcon, btnPrimary, btnSecondary, card, menuItem, tierLabel } from "@/components/admin/syllabus/syllabus-ui";
-import { ChecksCard, PriorityPill, StatusPill, SummaryStrip, linkBtn } from "@/components/admin/syllabus/version-parts";
+import { ChecksCard, PriorityPill, StatusPill, SummaryStrip } from "@/components/admin/syllabus/version-parts";
 import { CA_CONTENT_SOURCE, confirmPhrase, groupWarnings, needsTypedConfirm, type PublishImpact, type TopicRollup } from "@/lib/syllabus/editor-assist";
 import {
   buildChecks,
@@ -33,6 +33,7 @@ import {
   buildUnitViews,
   formatChecked,
   formatDay,
+  formatSaved,
   formatTotal,
   type QuestionCounts,
   type Row,
@@ -71,14 +72,17 @@ type Props = {
   taxLite: TaxLite;
   questionCounts: QuestionCounts;
   checkedAt: string;
+  /** ADMIN-UX-2 · Screen 2b: the draft meta line ("Copied from Version N · last saved …") */
+  copiedFrom: number | null;
+  lastSavedAt: string | null;
 };
 
 type Result = { ok: true; state?: SyllabusEditorState | null } | { ok: false; message: string };
 const sortNodes = (a: SyllabusEditorNode, b: SyllabusEditorNode) => a.display_order - b.display_order || a.title.localeCompare(b.title);
 const intOrNull = (s: string) => (s.trim() === "" ? null : Number(s));
 const kindWord = (k: SyllabusNodeKind) => k.charAt(0) + k.slice(1).toLowerCase();
-const fold = "rounded-control border border-cl-line";
-const foldSummary = "focus-ring flex min-h-12 cursor-pointer items-center rounded-control px-3 text-body-sm font-semibold text-cl-charcoal";
+const fold = "border-t border-cl-line first:border-t-0";
+const foldSummary = "focus-ring flex min-h-12 cursor-pointer items-center rounded-badge text-body-sm font-semibold text-cl-charcoal";
 
 /**
  * GAP2-4b editor / read-only view, redesigned for ADMIN-UX-2 · Screen 2 (owner decision 134; approved mockups
@@ -103,6 +107,8 @@ export function SyllabusEditor({
   taxLite,
   questionCounts,
   checkedAt: initialCheckedAt,
+  copiedFrom,
+  lastSavedAt: initialLastSavedAt,
 }: Props) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -121,6 +127,8 @@ export function SyllabusEditor({
   useEffect(() => setReport(initialReport), [initialReport]);
   const [checkedAt, setCheckedAt] = useState(initialCheckedAt);
   useEffect(() => setCheckedAt(initialCheckedAt), [initialCheckedAt]);
+  const [lastSavedAt, setLastSavedAt] = useState(initialLastSavedAt);
+  useEffect(() => setLastSavedAt(initialLastSavedAt), [initialLastSavedAt]);
   const [confirm, setConfirm] = useState<null | "delete" | "publish">(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [caLinked, setCaLinked] = useState(() => new Set(initialCaLinked));
@@ -175,6 +183,7 @@ export function SyllabusEditor({
         }
       }
       setMessage({ tone: "success", text: success });
+      setLastSavedAt(new Date().toISOString());
       after?.(r.state ?? null);
       // background sync outside the transition: a slow or failed refresh can never leave the editor pending
       setTimeout(() => router.refresh(), 0);
@@ -514,7 +523,6 @@ export function SyllabusEditor({
   };
 
   // ---------------------------------------------------------------- side panel
-  const view = selected?.kind === "UNIT" ? (views.get(selected.id) ?? null) : null;
   const plural = (label: string) => (label === "1" ? "1 question per paper" : `${label} questions per paper`);
   const weightText = (n: SyllabusEditorNode) =>
     n.mappings.some((m) => m.weight !== null)
@@ -592,56 +600,64 @@ export function SyllabusEditor({
     );
   };
 
+  // ADMIN-UX-2 · Screen 2b (approved draft mockup): Details (open) → Topics (open) → Position (folded) → Current Affairs
+  // link (admin, folded) → Delete …; the same actions and validation as before
   const editPanel = (n: SyllabusEditorNode) => (
-    <>
-      <section aria-labelledby="edit-details" className="flex flex-col gap-3" data-edit-details="">
-        <h4 id="edit-details" className="text-caption font-semibold uppercase tracking-wide text-cl-slate">
-          Details
-        </h4>
-        <Field id="node-title" label="Title" required>
-          <Input className="h-12" value={form.title} maxLength={200} onChange={(e) => setForm({ ...form, title: e.target.value })} />
-        </Field>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-          <Field id="node-tier" label="Priority">
-            <Select className="h-12"
-              value={form.tier}
-              onChange={(e) => setForm({ ...form, tier: e.target.value })}
-              options={[{ value: "", label: "Not set" }, ...Object.entries(WEIGHTAGE_TIER_LABEL).map(([value, label]) => ({ value, label }))]}
-            />
+    <div className="flex flex-col">
+      <details open className={fold} data-edit-details="">
+        <summary className={foldSummary}>Details</summary>
+        <div className="flex flex-col gap-3 pb-4">
+          <Field id="node-title" label="Title" required>
+            <Input className="h-12" value={form.title} maxLength={200} onChange={(e) => setForm({ ...form, title: e.target.value })} />
           </Field>
-          <Field id="node-kind" label="Kind" help="Only units carry topics.">
-            <Select className="h-12"
-              value={form.kind}
-              onChange={(e) => setForm({ ...form, kind: e.target.value as SyllabusNodeKind })}
-              options={[
-                { value: "PAPER", label: "Paper" },
-                { value: "SECTION", label: "Section" },
-                { value: "UNIT", label: "Unit" },
-              ]}
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <Field id="node-kind" label="Kind">
+              <Select
+                className="h-12"
+                value={form.kind}
+                onChange={(e) => setForm({ ...form, kind: e.target.value as SyllabusNodeKind })}
+                options={[
+                  { value: "PAPER", label: "Paper" },
+                  { value: "SECTION", label: "Section" },
+                  { value: "UNIT", label: "Unit" },
+                ]}
+              />
+            </Field>
+            <Field id="node-tier" label="Priority">
+              <Select
+                className="h-12"
+                value={form.tier}
+                onChange={(e) => setForm({ ...form, tier: e.target.value })}
+                options={[{ value: "", label: "Not set" }, ...Object.entries(WEIGHTAGE_TIER_LABEL).map(([value, label]) => ({ value, label }))]}
+              />
+            </Field>
+            <Field id="node-min" label="Expected Q min">
+              <Input className="h-12" inputMode="numeric" placeholder="Unknown" value={form.min} onChange={(e) => setForm({ ...form, min: e.target.value })} />
+            </Field>
+            <Field id="node-max" label="Expected Q max">
+              <Input className="h-12" inputMode="numeric" placeholder="Unknown" value={form.max} onChange={(e) => setForm({ ...form, max: e.target.value })} />
+            </Field>
+          </div>
+          {rangeError && (
+            <p role="alert" className="text-body-sm font-medium text-danger-700" data-range-error="">
+              {rangeError}
+            </p>
+          )}
+          <Field id="node-description" label="Description">
+            <Textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           </Field>
-          <Field id="node-min" label="Expected questions (min)" help="Leave empty if unknown." error={rangeError ?? undefined}>
-            <Input className="h-12" inputMode="numeric" value={form.min} onChange={(e) => setForm({ ...form, min: e.target.value })} />
-          </Field>
-          <Field id="node-max" label="Expected questions (max)" help="Leave empty if unknown.">
-            <Input className="h-12" inputMode="numeric" value={form.max} onChange={(e) => setForm({ ...form, max: e.target.value })} />
-          </Field>
-        </div>
-        <Field id="node-description" label="Description (optional)">
-          <Textarea rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-        </Field>
-        <Switch
-          label="Mandatory"
-          description="Off for optional parts of the syllabus."
-          checked={form.mandatory}
-          onChange={(e) => setForm({ ...form, mandatory: e.target.checked })}
-        />
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" className="h-12" onClick={saveDetails} loading={pending} disabled={Boolean(rangeError) || !form.title.trim()}>
+          <Checkbox
+            label="Mandatory"
+            description="Untick for optional parts of the syllabus."
+            checked={form.mandatory}
+            onChange={(e) => setForm({ ...form, mandatory: e.target.checked })}
+          />
+          {/* the panel's main action (approved draft mockup); Publish… stays the page's primary in the header */}
+          <Button className="h-12 w-full bg-cl-blue hover:bg-cl-blue-hover" onClick={saveDetails} loading={pending} disabled={Boolean(rangeError) || !form.title.trim()} data-save-details="">
             Save details
           </Button>
           {n.kind !== "UNIT" && (
-            <>
+            <div className="grid grid-cols-2 gap-2">
               <Button
                 variant="secondary"
                 className="h-12"
@@ -651,42 +667,39 @@ export function SyllabusEditor({
               >
                 Add unit inside
               </Button>
-              <Button variant="ghost" className="h-12" onClick={() => addNode("SECTION", n.id)} disabled={pending}>
+              <Button variant="secondary" className="h-12" onClick={() => addNode("SECTION", n.id)} disabled={pending}>
                 Add sub-section
               </Button>
-            </>
+            </div>
           )}
         </div>
-      </section>
+      </details>
 
       {n.kind === "UNIT" && (
-        <section aria-labelledby="edit-topics" className="flex flex-col gap-3 border-t border-cl-line pt-4" data-edit-topics="">
-          <h4 id="edit-topics" className="text-caption font-semibold uppercase tracking-wide text-cl-slate">
-            Topics
-          </h4>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-            <Field id="topic-search" label="Search topics">
-              <Input className="h-12" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name or subject" />
-            </Field>
-            <Field id="topic-subject" label="Subject">
-              <Select className="h-12"
-                value={subjectFilter}
-                onChange={(e) => setSubjectFilter(e.target.value)}
-                options={[{ value: "", label: "All subjects" }, ...subjects.map(([value, label]) => ({ value, label }))]}
-              />
-            </Field>
-          </div>
-          <div className="flex flex-col gap-2">
-            <div>
-              <Button
-                variant="secondary"
-                className="h-12"
-                onClick={() => setSuggestions(suggestTopics(n.title, topics))}
-                leadingIcon={<Lightbulb aria-hidden="true" className="size-4" />}
-              >
-                Suggest topics
-              </Button>
+        <details open className={fold} data-edit-topics="">
+          <summary className={foldSummary}>Topics ({n.mappings.length} linked)</summary>
+          <div className="flex flex-col gap-3 pb-4">
+            <div className="grid grid-cols-2 gap-3">
+              <Field id="topic-search" label="Search topics" hideLabel>
+                <Input className="h-12" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search topics" />
+              </Field>
+              <Field id="topic-subject" label="Subject" hideLabel>
+                <Select
+                  className="h-12"
+                  value={subjectFilter}
+                  onChange={(e) => setSubjectFilter(e.target.value)}
+                  options={[{ value: "", label: "All subjects" }, ...subjects.map(([value, label]) => ({ value, label }))]}
+                />
+              </Field>
             </div>
+            <Button
+              variant="secondary"
+              className="h-12 w-full"
+              onClick={() => setSuggestions(suggestTopics(n.title, topics))}
+              leadingIcon={<Lightbulb aria-hidden="true" className="size-4" />}
+            >
+              Suggest topics
+            </Button>
             {suggestions !== null &&
               (suggestions.length === 0 ? (
                 <p className="text-body-sm text-cl-slate" role="status">
@@ -709,63 +722,70 @@ export function SyllabusEditor({
                   ))}
                 </fieldset>
               ))}
-          </div>
-          <fieldset className="max-h-64 overflow-y-auto rounded-control border border-cl-line px-3">
-            <legend className="sr-only">Active topics</legend>
-            {filteredTopics.length === 0 ? (
-              <p className="py-3 text-body-sm text-cl-slate">No topics match.</p>
-            ) : (
-              filteredTopics.map((t) => (
-                <Checkbox
-                  key={t.id}
-                  label={t.name}
-                  description={t.subject_name ?? undefined}
-                  checked={picked.some((p) => p.topic_id === t.id)}
-                  onChange={(e) => setPicked((cur) => (e.target.checked ? [...cur, { topic_id: t.id, weight: "" }] : cur.filter((p) => p.topic_id !== t.id)))}
-                />
-              ))
-            )}
-          </fieldset>
-          <Switch
-            label="Use weights"
-            description="Optional share of this unit per topic; they must add up to 1."
-            checked={useWeights}
-            onChange={(e) => setUseWeights(e.target.checked)}
-          />
-          {picked.length > 0 && (
-            <ul aria-label="Selected topics" className="flex flex-col gap-2">
-              {picked.map((p, i) => (
-                <li key={p.topic_id} className="flex flex-wrap items-end gap-3">
-                  <span className="min-w-40 flex-1 text-body-sm font-medium">{topicById.get(p.topic_id)?.name ?? "Topic no longer active"}</span>
-                  {useWeights && (
-                    <Field id={`weight-${p.topic_id}`} label={`Weight for ${topicById.get(p.topic_id)?.name ?? "topic"}`} hideLabel className="w-28">
-                      <Input className="h-12"
+            <fieldset className="max-h-64 overflow-y-auto rounded-control border border-cl-line px-3">
+              <legend className="sr-only">Active topics</legend>
+              {filteredTopics.length === 0 ? (
+                <p className="py-3 text-body-sm text-cl-slate">No topics match.</p>
+              ) : (
+                // the unit's saved topics first (approved draft mockup), then the rest in their usual order
+                [...filteredTopics]
+                  .sort((a, b) => Number(n.mappings.some((m) => m.topic_id === b.id)) - Number(n.mappings.some((m) => m.topic_id === a.id)))
+                  .map((t) => {
+                    const p = picked.find((x) => x.topic_id === t.id);
+                    return (
+                      <Checkbox
+                        key={t.id}
+                        label={t.name}
+                        description={[t.subject_name, p && useWeights && p.weight ? `weight ${p.weight}` : null].filter(Boolean).join(" · ") || undefined}
+                        checked={Boolean(p)}
+                        onChange={(e) =>
+                          setPicked((cur) => (e.target.checked ? [...cur, { topic_id: t.id, weight: "" }] : cur.filter((x) => x.topic_id !== t.id)))
+                        }
+                      />
+                    );
+                  })
+              )}
+            </fieldset>
+            <Switch
+              label="Use weights"
+              description="Optional share of this unit per topic; they must add up to 1."
+              checked={useWeights}
+              onChange={(e) => setUseWeights(e.target.checked)}
+            />
+            {useWeights && picked.length > 0 && (
+              <ul aria-label="Weights of the ticked topics" className="flex flex-col gap-2">
+                {picked.map((p, i) => (
+                  <li key={p.topic_id} className="flex items-center gap-3">
+                    <span className="min-w-0 flex-1 text-body-sm font-medium">{topicById.get(p.topic_id)?.name ?? "Topic no longer active"}</span>
+                    <Field id={`weight-${p.topic_id}`} label={`Weight for ${topicById.get(p.topic_id)?.name ?? "topic"}`} hideLabel className="w-24">
+                      <Input
+                        className="h-12"
                         inputMode="decimal"
                         value={p.weight}
                         placeholder="0.5"
                         onChange={(e) => setPicked((cur) => cur.map((x, j) => (j === i ? { ...x, weight: e.target.value } : x)))}
                       />
                     </Field>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {useWeights && (
-            <p role="status" className={cn("text-body-sm font-medium", weightError ? "text-danger-700" : "text-cl-result-green-text")}>
-              {weightError ?? `Weights add up to ${weightSum.toFixed(2)}.`}
-            </p>
-          )}
-          <Button variant="secondary" onClick={saveMappings} loading={pending} disabled={Boolean(weightError)} className="h-12 w-fit">
-            Save topics ({picked.length})
-          </Button>
-        </section>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {useWeights && (
+              <p role="status" className={cn("text-body-sm font-medium", weightError ? "text-danger-700" : "text-cl-result-green-text")}>
+                {weightError ?? `Weights add up to ${weightSum.toFixed(2)}.`}
+              </p>
+            )}
+            <Button variant="secondary" onClick={saveMappings} loading={pending} disabled={Boolean(weightError)} className="h-12 w-full">
+              Save topics ({picked.length})
+            </Button>
+          </div>
+        </details>
       )}
 
       <details className={fold} data-edit-position="">
         <summary className={foldSummary}>Position</summary>
-        <div className="flex flex-col gap-3 px-3 pb-3">
-          <div className="flex flex-wrap gap-2">
+        <div className="flex flex-col gap-3 pb-4">
+          <div className="grid grid-cols-2 gap-2">
             <Button
               variant="secondary"
               className="h-12"
@@ -785,12 +805,17 @@ export function SyllabusEditor({
               Move down
             </Button>
           </div>
-          <Field id="node-parent" label="Move under">
-            <Select className="h-12" value={moveTarget} onChange={(e) => setMoveTarget(e.target.value)} options={[{ value: "__root", label: "Top level" }, ...parentOptions]} />
+          <Field id="node-parent" label="Move to">
+            <Select
+              className="h-12"
+              value={moveTarget}
+              onChange={(e) => setMoveTarget(e.target.value)}
+              options={[{ value: "__root", label: "Top level" }, ...parentOptions]}
+            />
           </Field>
           <Button
             variant="secondary"
-            className="h-12 w-fit"
+            className="h-12 w-full"
             disabled={pending || moveTarget === (n.parent_id ?? "__root")}
             onClick={() => run(() => moveSyllabusNodeAction(version.id, n.id, moveTarget === "__root" ? null : moveTarget, null) as Promise<Result>, "Moved.")}
             leadingIcon={<CornerDownRight aria-hidden="true" className="size-4" />}
@@ -803,7 +828,7 @@ export function SyllabusEditor({
       {n.kind === "UNIT" && isAdmin && unitTopicIds(n).length > 0 && (
         <details className={fold} data-ca-link="">
           <summary className={foldSummary}>Current Affairs link</summary>
-          <div className="flex flex-col gap-2 px-3 pb-3">
+          <div className="flex flex-col gap-2 pb-4">
             {unitTopicIds(n).map((t) => (
               <Switch
                 key={t}
@@ -818,17 +843,18 @@ export function SyllabusEditor({
         </details>
       )}
 
-      {/* the red action; the confirm dialog carries the solid one */}
+      {/* red outline at the bottom; the confirm dialog carries the solid danger button */}
       <Button
         variant="dangerQuiet"
-        className="h-12 w-fit"
+        className="mt-3 h-12 w-full border border-danger-200"
         onClick={() => askDelete(n.id)}
         disabled={pending}
         leadingIcon={<Trash2 aria-hidden="true" className="size-4" />}
+        data-delete-node=""
       >
         Delete {kindWord(n.kind).toLowerCase()}…
       </Button>
-    </>
+    </div>
   );
 
   // ---------------------------------------------------------------- render
@@ -849,19 +875,45 @@ export function SyllabusEditor({
             <p className="mt-1 text-body-sm text-cl-slate" data-version-meta="">
               {exam.title} · Cycle <b className="font-semibold text-cl-charcoal">{cycleYear ?? "all cycles"}</b> ·{" "}
               <b className="font-semibold text-cl-charcoal">{tierLabel(version.tier)}</b>
-              {when.day && (
+              {status === "DRAFT" ? (
                 <>
-                  {" "}
-                  · {when.word} <b className="font-semibold text-cl-charcoal">{when.day}</b>
-                  {when.word === "Published" && publishedBy && (
+                  {copiedFrom !== null ? (
                     <>
                       {" "}
-                      by <b className="font-semibold text-cl-charcoal">{publishedBy}</b>
+                      · Copied from <b className="font-semibold text-cl-charcoal">Version {copiedFrom}</b>
+                    </>
+                  ) : (
+                    when.day && (
+                      <>
+                        {" "}
+                        · Created <b className="font-semibold text-cl-charcoal">{when.day}</b>
+                      </>
+                    )
+                  )}
+                  {lastSavedAt && (
+                    <>
+                      {" "}
+                      · last saved <b className="font-semibold text-cl-charcoal">{formatSaved(lastSavedAt)}</b>
                     </>
                   )}
                 </>
-              )}{" "}
-              · Source <b className="font-semibold text-cl-charcoal">{SOURCE_LABEL[version.source_kind] ?? version.source_kind}</b>
+              ) : (
+                <>
+                  {when.day && (
+                    <>
+                      {" "}
+                      · {when.word} <b className="font-semibold text-cl-charcoal">{when.day}</b>
+                      {when.word === "Published" && publishedBy && (
+                        <>
+                          {" "}
+                          by <b className="font-semibold text-cl-charcoal">{publishedBy}</b>
+                        </>
+                      )}
+                    </>
+                  )}{" "}
+                  · Source <b className="font-semibold text-cl-charcoal">{SOURCE_LABEL[version.source_kind] ?? version.source_kind}</b>
+                </>
+              )}
             </p>
           </div>
           {/* the screen's ONE primary action: New draft from this (published) or Publish… (admin, draft) */}
@@ -908,11 +960,17 @@ export function SyllabusEditor({
       <SummaryStrip summary={summary} />
 
       {/* paper level: only when the version has several papers (or a draft can add one) */}
-      {(groups.length > 1 || !readOnly) && (
+      {(groups.length > 1 || (!readOnly && Boolean(group?.paper))) && (
         <div className="flex flex-wrap items-end gap-2" data-paper-bar="">
+          {groups.length <= 1 && group?.paper && <p className="flex min-h-12 items-center text-body-sm font-semibold text-cl-charcoal">{group.paper.title}</p>}
           {groups.length > 1 && (
             <Field id="paper-picker" label="Paper" className="min-w-56">
-              <Select className="h-12" value={group?.key ?? ""} onChange={(e) => selectPaper(e.target.value)} options={groups.map((g) => ({ value: g.key, label: g.title }))} />
+              <Select
+                className="h-12"
+                value={group?.key ?? ""}
+                onChange={(e) => selectPaper(e.target.value)}
+                options={groups.map((g) => ({ value: g.key, label: g.title }))}
+              />
             </Field>
           )}
           {!readOnly && group?.paper && (
@@ -957,92 +1015,109 @@ export function SyllabusEditor({
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
-        <section aria-label="Sections and units" className={cn(card, "flex min-w-0 flex-col self-start")}>
-          {/* section tabs */}
-          <div className="flex items-end gap-2 border-b border-cl-line px-2 pt-2">
-            <div className="flex min-w-0 flex-1 overflow-x-auto">
-              <div role="tablist" aria-label="Sections" className="flex gap-1" data-section-tabs="">
-                {(group?.tabs ?? []).map((t) => {
-                  const on = t.key === tab?.key;
-                  return (
-                    <button
-                      key={t.key}
-                      ref={(el) => {
-                        if (el) tabRefs.current.set(t.key, el);
-                        else tabRefs.current.delete(t.key);
-                      }}
-                      type="button"
-                      role="tab"
-                      id={`tab-${t.key}`}
-                      aria-selected={on}
-                      aria-controls="unit-table"
-                      tabIndex={on ? 0 : -1}
-                      onClick={() => selectTab(t.key)}
-                      onKeyDown={(e) => onTabKey(e, t.key)}
-                      className={cn(
-                        "focus-ring flex min-h-12 shrink-0 flex-col items-start justify-center whitespace-nowrap rounded-t-control border-b-2 px-3 py-1.5 text-left transition-colors duration-120 ease-standard",
-                        on ? "border-cl-blue text-cl-charcoal" : "border-transparent text-cl-slate hover:bg-cl-cloud",
-                      )}
+      {/* ADMIN-UX-2 · Screen 2 (both mockups): ONE card — section tabs on top, the unit table and the side panel below */}
+      <section aria-label="Sections and units" className={cn(card, "flex min-w-0 flex-col")} data-units-card="">
+        {/* section tabs */}
+        <div className="flex items-end gap-2 border-b border-cl-line px-2 pt-2">
+          <div className="relative flex min-w-0 flex-1 overflow-x-auto">
+            <div role="tablist" aria-label="Sections" className="flex gap-1" data-section-tabs="">
+              {(group?.tabs ?? []).map((t) => {
+                const on = t.key === tab?.key;
+                return (
+                  <button
+                    key={t.key}
+                    ref={(el) => {
+                      if (el) tabRefs.current.set(t.key, el);
+                      else tabRefs.current.delete(t.key);
+                    }}
+                    type="button"
+                    role="tab"
+                    id={`tab-${t.key}`}
+                    aria-selected={on}
+                    aria-controls="unit-table"
+                    tabIndex={on ? 0 : -1}
+                    onClick={() => selectTab(t.key)}
+                    onKeyDown={(e) => onTabKey(e, t.key)}
+                    className={cn(
+                      "focus-ring flex min-h-12 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-t-control border-b-2 px-3.5 text-body-sm font-medium transition-colors duration-120 ease-standard",
+                      on ? "border-cl-blue text-cl-blue-text" : "border-transparent text-cl-slate hover:bg-cl-cloud",
+                    )}
+                  >
+                    {t.title}
+                    <b
+                      className={cn("rounded-full px-2 py-px text-caption font-medium", on ? "bg-cl-blue-tint text-cl-blue-text" : "bg-cl-cloud text-cl-slate")}
+                      data-tab-meta=""
                     >
-                      <span className="text-body-sm font-semibold">{t.title}</span>
-                      <b className="text-caption font-semibold text-cl-slate" data-tab-meta="">
-                        {t.units} {t.units === 1 ? "unit" : "units"}
-                        {t.known ? ` · ${formatTotal(t.expected)} Q` : ""}
-                      </b>
-                    </button>
-                  );
-                })}
-              </div>
-              {!readOnly && (
-                <button
-                  type="button"
-                  onClick={() => addNode("SECTION", group?.paper?.id ?? null)}
-                  disabled={pending}
-                  className="focus-ring flex min-h-12 shrink-0 items-center gap-1 whitespace-nowrap rounded-t-control px-3 text-body-sm font-semibold text-cl-blue-text transition-colors duration-120 ease-standard hover:bg-cl-cloud"
-                  data-add-section=""
-                >
-                  <Plus aria-hidden="true" className="size-4" /> Add section
-                </button>
-              )}
+                      {t.units}
+                      <span className="sr-only"> {t.units === 1 ? "unit" : "units"}</span>
+                      {t.known ? ` · ${formatTotal(t.expected)} Q` : ""}
+                    </b>
+                  </button>
+                );
+              })}
             </div>
-            {!readOnly && tab?.section && (
-              <Disclosure
-                id="section-menu"
-                ariaLabel={`More for section ${tab.section.title}`}
-                button={<MoreHorizontal aria-hidden="true" className="size-5" />}
-                buttonClassName={cn(btnIcon, "mb-1")}
-                panelClassName="right-0 w-64"
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => addNode("SECTION", group?.paper?.id ?? null)}
+                disabled={pending}
+                className="focus-ring flex min-h-12 shrink-0 items-center gap-1 whitespace-nowrap rounded-t-control px-3 text-body-sm font-semibold text-cl-blue-text transition-colors duration-120 ease-standard hover:bg-cl-cloud"
+                data-add-section=""
               >
-                {(close) => {
-                  const s = tab.section as SyllabusEditorNode;
-                  const item = (label: string, fn: () => void, disabled = false, danger = false) => (
-                    <button
-                      type="button"
-                      className={cn(menuItem, danger && "text-danger-700")}
-                      disabled={disabled || pending}
-                      onClick={() => {
-                        close();
-                        fn();
-                      }}
-                    >
-                      {label}
-                    </button>
-                  );
-                  return (
-                    <div data-section-menu="">
-                      {item("Edit section details", () => guard(() => setSelectedId(s.id)))}
-                      {item("Move left", () => moveBy(s, -1), sibIndex(s) <= 0)}
-                      {item("Move right", () => moveBy(s, 1), sibIndex(s) >= sibCount(s) - 1)}
-                      {item("Add sub-section", () => addNode("SECTION", s.id))}
-                      {item("Delete section…", () => askDelete(s.id), false, true)}
-                    </div>
-                  );
-                }}
-              </Disclosure>
+                <Plus aria-hidden="true" className="size-4" /> Add section
+              </button>
+            )}
+            {!readOnly && groups.length <= 1 && !group?.paper && (
+              <button
+                type="button"
+                onClick={() => addNode("PAPER", null)}
+                disabled={pending}
+                className="focus-ring flex min-h-12 shrink-0 items-center gap-1 whitespace-nowrap rounded-t-control px-3 text-body-sm font-medium text-cl-slate transition-colors duration-120 ease-standard hover:bg-cl-cloud"
+                data-add-paper=""
+              >
+                <Plus aria-hidden="true" className="size-4" /> Add paper
+              </button>
             )}
           </div>
+          {!readOnly && tab?.section && (
+            <Disclosure
+              id="section-menu"
+              ariaLabel={`More for section ${tab.section.title}`}
+              button={<MoreHorizontal aria-hidden="true" className="size-5" />}
+              buttonClassName={cn(btnIcon, "mb-1")}
+              panelClassName="right-0 w-64"
+            >
+              {(close) => {
+                const s = tab.section as SyllabusEditorNode;
+                const item = (label: string, fn: () => void, disabled = false, danger = false) => (
+                  <button
+                    type="button"
+                    className={cn(menuItem, danger && "text-danger-700")}
+                    disabled={disabled || pending}
+                    onClick={() => {
+                      close();
+                      fn();
+                    }}
+                  >
+                    {label}
+                  </button>
+                );
+                return (
+                  <div data-section-menu="">
+                    {item("Edit section details", () => guard(() => setSelectedId(s.id)))}
+                    {item("Move left", () => moveBy(s, -1), sibIndex(s) <= 0)}
+                    {item("Move right", () => moveBy(s, 1), sibIndex(s) >= sibCount(s) - 1)}
+                    {item("Add sub-section", () => addNode("SECTION", s.id))}
+                    <hr className="my-1 border-cl-line" />
+                    {item("Delete section…", () => askDelete(s.id), false, true)}
+                  </div>
+                );
+              }}
+            </Disclosure>
+          )}
+        </div>
 
+        <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
           {/* unit table: scrolls inside its card, never the page */}
           <div className="relative overflow-x-auto" id="unit-table" role="tabpanel" aria-labelledby={tab ? `tab-${tab.key}` : undefined}>
             {!tab ? (
@@ -1101,7 +1176,11 @@ export function SyllabusEditor({
                             isSel && "bg-cl-blue-tint",
                           )}
                         >
-                          <td colSpan={7} className="px-3 py-2 text-caption font-semibold text-cl-slate" style={{ paddingLeft: `${12 + r.depth * 16}px` }}>
+                          <td
+                            colSpan={7}
+                            className="px-3 py-2 text-caption font-semibold uppercase tracking-wide text-cl-slate"
+                            style={{ paddingLeft: `${12 + r.depth * 16}px` }}
+                          >
                             {n.title}
                           </td>
                         </tr>
@@ -1193,43 +1272,39 @@ export function SyllabusEditor({
               </table>
             )}
           </div>
-        </section>
 
-        {/* side panel: sticky beside the table on desktop, below it on a phone */}
-        <aside aria-labelledby="panel-title" className={cn(card, "flex flex-col gap-4 self-start p-4 sm:p-5 lg:sticky lg:top-4")} data-side-panel="">
-          {!selected ? (
-            <>
-              <h2 id="panel-title" className="font-heading text-h3 font-semibold">
-                No unit selected
-              </h2>
-              <p className="text-body-sm text-cl-slate">Select a unit in the table to see its details.</p>
-            </>
-          ) : (
-            <>
-              <div>
-                <p className="text-caption font-semibold uppercase tracking-wide text-cl-slate">{kindWord(selected.kind)}</p>
-                <h2 id="panel-title" className="font-heading text-h3 font-semibold text-cl-charcoal">
-                  {selected.title}
+          {/* side panel: sticky beside the table on desktop, below it on a phone */}
+          <aside
+            aria-labelledby="panel-title"
+            className="flex min-w-0 flex-col gap-4 self-start border-t border-cl-line p-4 sm:p-5 lg:sticky lg:top-4 lg:border-l lg:border-t-0"
+            data-side-panel=""
+          >
+            {!selected ? (
+              <>
+                <h2 id="panel-title" className="font-heading text-h3 font-semibold">
+                  No unit selected
                 </h2>
-                <p className="text-body-sm text-cl-slate">
-                  {[sectionPath(selected), selected.kind === "PAPER" ? null : paperLabel].filter(Boolean).join(" · ")}
-                </p>
-              </div>
-              {readOnly ? (selected.kind === "UNIT" ? readPanel(selected) : null) : editPanel(selected)}
-              {!readOnly && view && view.topicIds.length > 0 && (
-                <div className="flex flex-wrap gap-2 border-t border-cl-line pt-4" data-unit-links="">
-                  <Link href={`/admin/questions?topic=${view.topicIds[0]}`} className={linkBtn}>
-                    Questions for this unit
-                  </Link>
-                  <Link href={`/admin/lessons/new?node=${view.topicIds[0]}`} className={linkBtn}>
-                    Add a lesson
-                  </Link>
+                <p className="text-body-sm text-cl-slate">Select a unit in the table to see its details.</p>
+              </>
+            ) : (
+              <>
+                <div>
+                  <p className="text-caption font-semibold uppercase tracking-wide text-cl-slate">
+                    {readOnly ? kindWord(selected.kind) : `Editing ${selected.kind.toLowerCase()}`}
+                  </p>
+                  <h2 id="panel-title" className="font-heading text-h3 font-semibold text-cl-charcoal">
+                    {selected.title}
+                  </h2>
+                  <p className="text-body-sm text-cl-slate">
+                    {[sectionPath(selected), selected.kind === "PAPER" ? null : paperLabel].filter(Boolean).join(" · ")}
+                  </p>
                 </div>
-              )}
-            </>
-          )}
-        </aside>
-      </div>
+                {readOnly ? (selected.kind === "UNIT" ? readPanel(selected) : null) : editPanel(selected)}
+              </>
+            )}
+          </aside>
+        </div>
+      </section>
 
       <ChecksCard
         key={report ? `${report.error_count}-${report.warning_count}` : "none"}

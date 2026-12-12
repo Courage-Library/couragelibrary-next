@@ -29,6 +29,7 @@ export function StatusPill({ version, status }: { version: Pick<SyllabusVersionR
       )}
     >
       {live && <span aria-hidden="true" className="size-2 rounded-full bg-cl-result-green-text" />}
+      {status === "DRAFT" && <span aria-hidden="true" className="size-2 rounded-full bg-warning-800" />}
       {label}
     </span>
   );

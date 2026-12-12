@@ -64,6 +64,11 @@ export function formatChecked(iso: string): string {
   return `Checked ${s}`;
 }
 
+/** "12 Dec, 14:05" (India time; hourCycle h23) — the draft's "last saved" */
+export function formatSaved(iso: string): string {
+  return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Kolkata" }).format(new Date(iso));
+}
+
 // ---------------------------------------------------------------- units
 
 export type LessonState = "YES" | "NO" | "CA" | null;

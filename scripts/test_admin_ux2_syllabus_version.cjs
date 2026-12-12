@@ -185,7 +185,7 @@ const EDIT_LABELS = ['Save details', 'Save topics', 'Suggest topics', 'Use weigh
   await test('V-02 drafts keep every existing edit action (render + source), tab ⋯ menu, Discard changes?', () => {
     const rule = (src) => {
       const html = render('DRAFT', { overrides: { [EDITOR]: src } });
-      for (const l of ['Save details', 'Save topics', 'Suggest topics', 'Use weights', 'Move up', 'Move down', 'Move under', 'Add section', 'Add unit', 'Add paper', 'Delete unit…', 'Publish…', 'Mandatory', 'Expected questions (min)', 'Expected questions (max)', 'Priority', 'Kind', 'Search topics', 'Current Affairs link', 'More for section Reasoning'])
+      for (const l of ['Save details', 'Save topics', 'Suggest topics', 'Use weights', 'Move up', 'Move down', 'Move to', 'Add section', 'Add unit', 'Add paper', 'Delete unit…', 'Publish…', 'Mandatory', 'Expected Q min', 'Expected Q max', 'Priority', 'Kind', 'Search topics', 'Current Affairs link', 'More for section Reasoning', 'Editing unit', 'Topics (1 linked)'])
         assert(html.includes(l), `draft: missing "${l}"`);
       for (const a of ['upsertSyllabusNodeAction(version.id', 'moveSyllabusNodeAction(version.id', 'deleteSyllabusNodeAction(version.id', 'setUnitMappingsAction(', 'publishSyllabusVersionAction(version.id', 'setTaxonomyContentSourceAction(topicId'])
         assert(src.includes(a), `draft: action not called: ${a}`);
@@ -194,12 +194,21 @@ const EDIT_LABELS = ['Save details', 'Save topics', 'Suggest topics', 'Use weigh
       assert(/title="Discard changes\?"/.test(src) && /const guard = \(go: \(\) => void\) => \{\s*if \(dirty\) setPendingNav/.test(src), 'no "Discard changes?" guard');
       assert(/onClick=\{\(\) => guard\(\(\) => setSelectedId\(n\.id\)\)\}/.test(src), 'row selection does not go through the guard');
       assert(/open=\{confirm === "delete"\}/.test(src) && (src.match(/deleteSyllabusNodeAction\(/g) || []).length === 1 && /askDelete\(n\.id\)/.test(src), 'delete only through its confirm');
+      // approved draft mockup: side panel order, tab ⋯ menu order, one card, "+ Add section" / "+ Add unit"
+      const at = (x) => html.indexOf(x);
+      const order = ['data-edit-details', 'Save details', 'data-edit-topics', 'Save topics', 'data-edit-position=""', 'data-ca-link=""', 'data-delete-node=""'].map(at);
+      assert(order.every((p, i) => p > 0 && (i === 0 || p > order[i - 1])), `side panel order: ${order.join(',')}`);
+      const menu = ['"Edit section details"', '"Move left"', '"Move right"', '"Add sub-section"', '<hr', '"Delete section…"'].map((x) => src.indexOf(x));
+      assert(menu.every((p, i) => p > 0 && (i === 0 || p > menu[i - 1])), `tab menu order: ${menu.join(',')}`);
+      assert(at('data-units-card') > 0 && at('data-units-card') < at('data-section-tabs') && at('data-section-tabs') < at('data-unit-table') && at('data-unit-table') < at('data-side-panel'), 'tabs, table and side panel in one card');
+      assert(at('data-add-section') > at('data-section-tabs') && at('data-add-unit') > at('data-unit-row') && at('data-add-unit') < at('data-side-panel'), '+ Add section after the tabs; + Add unit at the end of the table');
     };
     rule(editor);
     fires(() => rule(editor.replace(/Save topics \(/, 'Store topics (')), 'Save topics removed');
     const noGuard = editor.replace(/if \(dirty\) setPendingNav\(\(\) => go\);\s*else go\(\);/, 'go();');
     assert(noGuard !== editor, 'negative control could not be applied');
     fires(() => rule(noGuard), 'discard guard removed');
+    fires(() => rule(editor.replace('data-ca-link=""', 'data-ca-link-x=""')), 'Current Affairs fold missing');
     return 'every edit control rendered on a draft';
   });
 
@@ -241,6 +250,8 @@ const EDIT_LABELS = ['Save details', 'Save topics', 'Suggest topics', 'Use weigh
       assert(!staff.includes('data-publish=""') && staff.includes('Only an admin can publish') && !staff.includes('Current Affairs link'), 'staff: note, no Publish…, no Current Affairs link');
     };
     roles(editor);
+    const meta = render('DRAFT');
+    assert(!meta.includes('Source') && !meta.includes('data-read-only'), 'draft meta: no source, no read-only label');
     const leak = editor.replace(/:\s*isAdmin\s*\?\s*\(/, ': true ? (');
     assert(leak !== editor, 'negative control could not be applied');
     fires(() => roles(leak), 'Publish… shown to staff');
@@ -329,7 +340,7 @@ const EDIT_LABELS = ['Save details', 'Save topics', 'Suggest topics', 'Use weigh
     fires(() => rule({ [VIEW]: view.replace('const inBank = counts ? topicIds.reduce((a, t) => a + (counts.byTopic[t] ?? 0), 0) : null;', 'const inBank = counts ? topicIds.reduce((a, t) => a + (counts.byTopic[t] ?? 0), 0) : 0;') }), 'fallback shows 0');
     fires(() => rule({ [VIEW]: view.replace('if (papers.length <= 1) {', 'if (papers.length <= 0) {') }), 'one paper split');
     // the page: the picker only with several papers
-    assert(/\{\(groups\.length > 1 \|\| !readOnly\) && \(/.test(editor) && /\{groups\.length > 1 && \(\s*<Field id="paper-picker"/.test(editor), 'paper picker only with several papers');
+    assert(/groups\.length > 1 \|\| \(!readOnly && Boolean\(group\?\.paper\)\)/.test(editor) && /\{groups\.length > 1 && \(\s*<Field id="paper-picker"/.test(editor), 'paper picker only with several papers');
     const html = render('PUBLISHED');
     assert(!html.includes('paper-picker') && html.includes('Uncertain') && /data-in-bank="">5</.test(html), 'rendered: no picker, Uncertain tag, In bank 5');
     return 'units, fallback, summary, checks, layout';
@@ -343,6 +354,7 @@ const EDIT_LABELS = ['Save details', 'Save topics', 'Suggest topics', 'Use weigh
       assert(!/transition-all/.test(both), 'transition-all');
       assert(!/size="sm"/.test(src), 'a 44 px (sm) shared button');
       assert(/<div className="relative overflow-x-auto" id="unit-table"/.test(src) && /min-w-\[40rem\]/.test(src), 'table scrolls inside its card');
+      assert(/<div className="relative flex min-w-0 flex-1 overflow-x-auto">/.test(src) && /grid-cols-\[minmax\(0,1fr\)\] lg:grid-cols/.test(src), 'tab scroller contains its sr-only text; the card grid never grows past a phone screen');
       assert(/lg:sticky lg:top-4/.test(src) && /lg:grid-cols-\[minmax\(0,1fr\)_minmax\(0,22rem\)\]/.test(src), 'sticky side panel on desktop, below on a phone');
       assert(/data-unit-row=""[\s\S]{0,200}tabIndex=\{n\.id === rovingId \? 0 : -1\}/.test(src) && /"focus-ring cursor-pointer border-b/.test(src) && /role="tab"/.test(src), 'focusable rows + tabs with focus rings');
       assert(/e\.key === "Enter" \|\| e\.key === " "/.test(src) && /e\.key === "ArrowDown"/.test(src), 'Enter selects; arrows move');
@@ -351,6 +363,7 @@ const EDIT_LABELS = ['Save details', 'Save topics', 'Suggest topics', 'Use weigh
     };
     rule(editor, parts);
     fires(() => rule(editor.replace('<div className="relative overflow-x-auto" id="unit-table"', '<div id="unit-table"'), parts), 'table not scrolled inside');
+    fires(() => rule(editor.replace('<div className="relative flex min-w-0 flex-1 overflow-x-auto">', '<div className="flex min-w-0 flex-1 overflow-x-auto">'), parts), 'tab scroller without relative');
     fires(() => rule(editor + '\n// <Alert tone="info" title="Read-only version">', parts), 'read-only alert back');
     fires(() => rule(editor, parts.replace('min-h-12 items-center rounded-badge border px-3', 'min-h-12 items-center rounded-badge border px-3 text-[11px]')), '11 px text');
     return 'tokens, targets, layout';

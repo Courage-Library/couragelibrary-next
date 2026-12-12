@@ -122,10 +122,11 @@ function primariesOutsideDialogs(src) {
 test('E-01 editor (ADMIN-UX-2 · Screen 2): one primary per mode in the header; secondary saves; quiet danger Delete + confirm; checks with links (negative control)', () => {
   const e = read('components/admin/syllabus/syllabus-editor.tsx');
   const parts = read('components/admin/syllabus/version-parts.tsx');
-  // no solid shared <Button> outside the dialogs; the two header primaries are exclusive (published vs draft)
-  assert(primariesOutsideDialogs(e) === 0, `shared primaries outside dialogs: ${primariesOutsideDialogs(e)}`);
-  const mutated = e.replace('<Button variant="secondary" className="h-12" onClick={saveDetails}', '<Button className="h-12" onClick={saveDetails}');
-  assert(mutated !== e && primariesOutsideDialogs(mutated) === 1, 'negative control: a second primary must be counted');
+  // the header primaries are exclusive (published vs draft); in the draft side panel the ONE solid shared button is
+  // Save details (approved draft mockup, ADMIN-UX-2 · Screen 2b)
+  assert(primariesOutsideDialogs(e) === 1 && /<Button className="h-12 w-full[^"]*" onClick=\{saveDetails\}/.test(e), `shared primaries outside dialogs: ${primariesOutsideDialogs(e)}`);
+  const mutated = e.replace('<Button variant="secondary" onClick={saveMappings}', '<Button onClick={saveMappings}');
+  assert(mutated !== e && primariesOutsideDialogs(mutated) === 2, 'negative control: a second primary must be counted');
   const header = e.slice(e.indexOf('data-header-actions=""'), e.indexOf('</header>'));
   assert((e.match(/className=\{btnPrimary\}/g) || []).length === 2 && (header.match(/className=\{btnPrimary\}/g) || []).length === 2, 'the only primaries are the two header actions');
   assert(/readOnly\s*\?\s*\(?\s*status === "PUBLISHED" && \([\s\S]{0,200}onClick=\{newDraftFromThis\}[\s\S]*?: isAdmin[\s\S]{0,120}onClick=\{openPublish\}/.test(header), 'New draft from this (published) or Publish… (admin, draft) — never both');

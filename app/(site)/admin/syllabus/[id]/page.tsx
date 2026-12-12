@@ -34,7 +34,7 @@ export default async function AdminSyllabusVersionPage({ params }: { params: Pro
 
   const { data: version } = await supabase
     .from("exam_syllabus_versions")
-    .select("id, exam_id, exam_cycle_id, tier, version_number, version_tag, status, source_kind, is_active, created_at, published_at, archived_at, supersedes_version_id")
+    .select("id, exam_id, exam_cycle_id, tier, version_number, version_tag, status, source_kind, is_active, created_at, published_at, archived_at, supersedes_version_id, updated_at")
     .eq("id", versionId)
     .maybeSingle();
   if (!version) {
@@ -51,7 +51,7 @@ export default async function AdminSyllabusVersionPage({ params }: { params: Pro
   const v = version as SyllabusVersionRow;
 
   const admin = createAdminServerSupabaseClient();
-  const [examRes, editorState, taxRes, peerRes, cycleRes, auditRes] = await Promise.all([
+  const [examRes, editorState, taxRes, peerRes, cycleRes, auditRes, fromRes, savedRes] = await Promise.all([
     // inactive exams are invisible to the session client; read the title with the service role (after the guard)
     admin.from("exams").select("id, title, slug").eq("id", v.exam_id).maybeSingle(),
     loadSyllabusEditorState(supabase, v.id),
@@ -68,7 +68,15 @@ export default async function AdminSyllabusVersionPage({ params }: { params: Pro
     v.published_at
       ? admin.from("admin_audit_logs").select("actor_id, created_at").eq("action_type", "SYLLABUS_PUBLISH").eq("target_id", v.id).order("created_at", { ascending: false }).limit(1)
       : Promise.resolve({ data: [], error: null }),
+    // ADMIN-UX-2 · Screen 2b (draft meta line): "Copied from Version N" and the latest node save
+    v.supersedes_version_id ? supabase.from("exam_syllabus_versions").select("version_number").eq("id", v.supersedes_version_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
+    v.status === "DRAFT"
+      ? supabase.from("exam_syllabus_nodes").select("updated_at").eq("syllabus_version_id", v.id).order("updated_at", { ascending: false }).limit(1)
+      : Promise.resolve({ data: [], error: null }),
   ]);
+  const versionSavedAt = (version as { updated_at?: string | null }).updated_at ?? null;
+  const nodeSavedAt = (savedRes.data ?? [])[0]?.updated_at ?? null;
+  const lastSavedAt = [versionSavedAt, nodeSavedAt].filter((x): x is string => Boolean(x)).sort().pop() ?? null;
   const actorId = (auditRes.data ?? [])[0]?.actor_id ?? null;
   const { data: actor } = actorId ? await admin.from("user_profiles").select("full_name").eq("id", actorId).maybeSingle() : { data: null };
   const publishedBy = v.published_at ? String(actor?.full_name ?? "").trim() || "an admin" : null;
@@ -118,6 +126,8 @@ export default async function AdminSyllabusVersionPage({ params }: { params: Pro
       taxLite={taxLite}
       questionCounts={questionCounts}
       checkedAt={new Date().toISOString()}
+      copiedFrom={fromRes.data?.version_number ?? null}
+      lastSavedAt={v.status === "DRAFT" ? lastSavedAt : null}
       nodes={nodes}
       topics={topics}
       initialReport={report}
