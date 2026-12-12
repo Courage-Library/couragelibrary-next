@@ -79,7 +79,9 @@ test('B3-02 the launch screen: no mode radio / FREE_N warning / "Change access";
   const ui = read('components/admin/lessons/coverage-matrix.tsx');
   assert(!/name="access-mode"|data-free-n-warning|FREE_N|Change access|MODE_LABEL/.test(ui), 'the FREE_N UI is gone');
   assert(/setCourseLaunchAction\(view\.exam\.id, confirm\)/.test(ui) && /href="\/admin\/access"/.test(ui), 'launch / pause only; Free & Pro decides lesson access');
-  assert((ui.match(/className=\{studioPrimaryAction\}/g) || []).length === 1 && !/window\.(confirm|alert|prompt)\(/.test(ui), 'one primary; no browser dialogs');
+  // ADMIN-UX-4 (13 Dec 2026): one primary on the page — "Launch course" while the course is not live (pause is in the
+  // ⋯ menu behind its confirm); the confirm's own primary is inside the launch dialog
+  assert((ui.match(/className=\{btnPrimary\}/g) || []).length === 2 && /\{view\?\.state === "OK" && !live && \(\s*<button type="button" className=\{btnPrimary\}/.test(ui) && !/window\.(confirm|alert|prompt)\(/.test(ui), 'one primary; no browser dialogs');
 });
 test('B3-03 lesson access: only the central check (FREE_N / env switch / own entitlement read retired)', () => {
   b3LessonAccess();

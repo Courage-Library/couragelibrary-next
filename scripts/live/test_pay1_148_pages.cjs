@@ -41,11 +41,14 @@ const chk = (n, cond, info) => {
     }
     const cov = await visit('/admin/coverage');
     chk('P-3 /admin/coverage → 200, renders', cov.status === 200 && !cov.boundary, String(cov.status));
-    const href = await page.locator('nav[aria-label="Exams"] a').first().getAttribute('href').catch(() => null);
-    if (!href) chk('P-4 /admin/coverage?exam=… (an exam link exists)', false, 'no exam link');
+    // ADMIN-UX-4 (13 Dec 2026): the exam chips became the shared exam picker (a popover once hydrated); the page root
+    // names the exam it shows — open that one by its ?exam= link
+    const examId = await page.locator('[data-admin-coverage][data-coverage-exam]').first().getAttribute('data-coverage-exam').catch(() => null);
+    const href = examId ? `/admin/coverage?exam=${examId}` : null;
+    if (!href) chk('P-4 /admin/coverage?exam=… (the page names its exam)', false, 'no data-coverage-exam');
     else {
       const one = await visit(href);
-      const primaries = await page.getByRole('button', { name: /^(Launch course|Pause course)$/ }).count();
+      const primaries = await page.locator('[data-course-launch]').count();
       chk('P-4 the launch screen for one exam → 200, renders; no access-mode control; at most one launch / pause primary',
         one.status === 200 && !one.boundary && !/name="access-mode"|FREE_N|Change access/.test(one.html) && primaries <= 1, `${one.status} primaries ${primaries}`);
     }

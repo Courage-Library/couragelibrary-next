@@ -94,7 +94,9 @@ test('LA-01 per-exam launch: gating only inside a LIVE course (stand-in gone); c
   const svc = read('services/learning/coverage.service.ts');
   assert(/const c = await ctx\(true\);\s*if \(!c\) return fail\("UNAUTHORIZED", "Only an admin can launch or pause a course\."\);/.test(svc) && /p_coverage: \{ \.\.\.coverageSnapshot\(view\.data\.coverage\), cycle_year: view\.data\.cycleYear \}/.test(svc), 'the snapshot is recomputed on the server at the click');
   const ui = read('components/admin/lessons/coverage-matrix.tsx');
-  assert(/role="alertdialog"/.test(ui) && /Confirm launch/.test(ui) && /Confirm pause/.test(ui) && !/window\.confirm|alert\(/.test(ui), 'launch / pause behind an in-page confirmation');
+  // ADMIN-UX-4 (13 Dec 2026): the confirms are the shared modal <Dialog> (native dialog, focus trapped); the action runs
+  // only from their two confirm buttons — the full rule set is test_admin_ux4_coverage.cjs C-02 / C-03
+  assert(/open=\{confirm === "LIVE"\}/.test(ui) && /open=\{confirm === "PAUSED"\}/.test(ui) && (ui.match(/onClick=\{apply\}/g) || []).length === 2 && !/window\.confirm|alert\(/.test(ui), 'launch / pause behind an in-page confirmation');
   return 'ok';
 });
 

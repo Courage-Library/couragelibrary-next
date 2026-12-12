@@ -243,6 +243,7 @@ jobs:
           q ADMIN-UX-2-S2 node scripts/test_admin_ux2_syllabus_version.cjs || fail=1
           q ADMIN-UX3-EXAMS node scripts/test_admin_ux3_exams.cjs || fail=1
           q ADMIN-UX-2-FIX node scripts/test_admin_ux2_fixes.cjs || fail=1
+          q ADMIN-UX-4-COVERAGE node scripts/test_admin_ux4_coverage.cjs || fail=1
           q LESSON-NODE-ID-1 node scripts/test_lesson_node_id1.cjs || fail=1
           q IST-TIME node scripts/test_ist_time.cjs || fail=1
           q LESSON-QUALITY-1 node scripts/test_lesson_quality1.cjs || fail=1
