@@ -26,7 +26,17 @@
  *   SKIP — a SKIP line counted as passed): each builds its own QA fixture mocks on the inactive QA exam
  *   (scripts/live/_qa-mock.cjs qaFixtureMock, gate key PAY1-B6, cycle year 2063) inside its chunk's rolled-back
  *   transaction — A-2 one mock, B-4 three. Only --local (a throwaway copy without the QA exam) still skips them.
- * Run: node scripts/live/test_pay1_b6.cjs [--pre] [--local=<port>]
+ *   CI-SPEED-1 (owner 2026-12-13): B-4 builds its tier-less attempt with NO DDL (it used ALTER TABLE … DISABLE TRIGGER,
+ *   an ACCESS EXCLUSIVE lock on production test_attempts): migration 170 QA-FIXTURE-NULL-TIER records no tier only while
+ *   app.qa_fixture_null_tier = 'on' (SET LOCAL, one insert) AND the mock is a QA fixture (QA exam + qa-fixture-run-
+ *   template). Without 170, B-4 and N-1..N-2 FAIL (never a fallback to DDL). Negative controls of 170:
+ *     N-1  the switch on + a mock of another exam → tier recorded
+ *     N-1b the switch on + a QA-exam mock whose template is not a fixture template → tier recorded
+ *     N-2  a QA fixture mock with the switch off → tier recorded
+ *     N-3  no app path can set the switch: no anon / authenticated function in public / graphql_public names or SETs it
+ *          (every set_config there takes a fixed other name); PostgREST refuses set_config as an RPC (anon key)
+ *   Check count: 16 → 20 (B-4 unchanged + N-1, N-1b, N-2, N-3).
+ * Run: node scripts/live/test_pay1_b6.cjs [--pre] [--pre170] [--local=<port>]
  */
 require('../db/safe-net.cjs'); // SAFE-NET
 const fs = require('fs');
@@ -38,6 +48,12 @@ const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.
 const { qaFixtureMock } = require(path.join(ROOT, 'scripts/live/_qa-mock.cjs'));
 
 const PRE = process.argv.includes('--pre');
+// CI-SPEED-1 / migration 170 QA-FIXTURE-NULL-TIER: --pre170 runs the 170 draft (or its migration file once it is
+// moved) inside each chunk's rolled-back transaction — the local proof before the apply, like --pre for 151
+const PRE170 = process.argv.includes('--pre170');
+const M170 = ['supabase/migrations', 'docs/database/drafts'].map((d) => path.join(ROOT, d))
+  .flatMap((d) => (fs.existsSync(d) ? fs.readdirSync(d).filter((f) => /^(\d{14}_)?170_(draft_)?qa_fixture_null_tier\.sql$/.test(f)).map((f) => path.join(d, f)) : []))[0];
+const M170_SQL = PRE170 ? fs.readFileSync(M170, 'utf8') : null;
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
 if (LOCAL && !/^\d{4,5}$/.test(LOCAL)) throw new Error('--local=<port>');
 const PG = () => (LOCAL ? { host: '127.0.0.1', port: Number(LOCAL), user: 'postgres', database: 'postgres' } : dbTarget().pg);
@@ -86,6 +102,7 @@ const DAY = 86400e3;
           c = new Client(PG()); c.on('error', () => {}); await c.connect();
           await withLiveTransaction(c, async () => {
             if (PRE) await c.query(MIGRATION_SQL);
+            if (PRE170) await c.query(M170_SQL);
             if (MONEY) await q(`update public.user_profiles set adult_confirmed_at = coalesce(adult_confirmed_at, now()) where id = $1`, [stu.id]);
             await fn();
           });
@@ -115,6 +132,18 @@ const DAY = 86400e3;
     const [prior] = await q(`select count(*)::int n from public.payment_transactions t join public.payment_orders o on o.id = t.order_id
                               where o.user_id = $1 and o.order_type = 'PRO_PLAN' and o.gateway_mode = 'live' and t.captured_at is not null`, [stu.id]);
     const FIRST = prior.n === 0;
+    // migration 170 (QA-FIXTURE-NULL-TIER): applied = the trigger body reads the switch; --pre170 runs the draft per chunk
+    const [t170] = await q(`select position('app.qa_fixture_null_tier' in prosrc) > 0 applied from pg_proc where oid = 'public.fn_test_attempt_access_tier()'::regprocedure`);
+    if (PRE170 && t170.applied) throw new Error('--pre170 refused: 170 is already applied');
+    if (PRE170 && !M170) throw new Error('--pre170: the 170 draft / migration file is missing');
+    const Q170 = PRE170 || t170.applied;
+    // one submitted attempt with the switch on for THIS insert only (SET LOCAL inside the chunk's rolled-back transaction)
+    const nullTierSub = async (mockId) => {
+      await q(`set local app.qa_fixture_null_tier = 'on'`);
+      const [r] = await q(`insert into public.test_attempts (user_id, mock_test_id, status, submitted_at) values ($1, $2, 'submitted', now()) returning id, access_tier`, [stu.id, mockId]);
+      await q(`set local app.qa_fixture_null_tier = 'off'`);
+      return r;
+    };
 
     // ---------------- A: shape + grants + the tier trigger
     await chunk(async () => {
@@ -151,6 +180,41 @@ const DAY = 86400e3;
       chk('A-2 a new attempt records its mock\'s tier at start (PRO); a later tier change or a direct update does not rewrite it', a.access_tier === 'PRO' && after.access_tier === 'PRO', JSON.stringify({ a, after }));
     });
 
+    // ---------------- N-3: no app path can set the switch (migration 170 condition 1)
+    await chunk(async () => {
+      // (a) every function an app role can execute (anon / authenticated) in the schemas PostgREST exposes: none names the
+      //     switch, none sets it through proconfig, and each set_config call in them takes a FIXED name other than it
+      const fns = await q(`select p.oid::regprocedure::text sig, p.prosrc src, coalesce(array_to_string(p.proconfig, ','), '') cfg
+          from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+         where n.nspname in ('public', 'graphql_public')
+           and (has_function_privilege('anon', p.oid, 'EXECUTE') or has_function_privilege('authenticated', p.oid, 'EXECUTE'))`);
+      const bad = [];
+      for (const f of fns) {
+        if (/qa_fixture_null_tier/.test(f.src) || /qa_fixture_null_tier/.test(f.cfg)) bad.push(`${f.sig}: names the switch`);
+        for (const m of f.src.matchAll(/set_config\s*\(\s*([^,]*),/gi)) if (!/^'app\.[a-z_]+'$/.test(m[1].trim()) || /qa_fixture_null_tier/.test(m[1])) bad.push(`${f.sig}: set_config(${m[1].trim().slice(0, 40)})`);
+        if (/\bexecute\b[^;]*\b(set_config|set\s+(local\s+)?app\.)/i.test(f.src)) bad.push(`${f.sig}: dynamic SET of an app.* setting`);
+      }
+      // (b) PostgREST: set_config (pg_catalog) is not callable as an RPC, as anon or with the publishable key
+      let rest = 'SKIP (--local: no API)';
+      if (!LOCAL) {
+        const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+        const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+        if (!url || !key) throw new Error('N-3 needs the API URL and the publishable key (env)');
+        const codes = [];
+        for (const name of ['set_config', 'pg_catalog.set_config']) {
+          const r = await fetch(`${url.replace(/\/$/, '')}/rest/v1/rpc/${name}`, { method: 'POST', headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+            body: JSON.stringify({ setting_name: 'app.qa_fixture_null_tier', new_value: 'on', is_local: false }) });
+          const b = await r.json().catch(() => ({}));
+          codes.push(`${r.status}/${b.code || '-'}`);
+          if (r.ok) bad.push(`rpc ${name} answered ${r.status}`);
+        }
+        rest = codes.join(' ');
+      }
+      chk('N-3 no app path can set app.qa_fixture_null_tier: no anon / authenticated function names or SETs it (every set_config takes a fixed other name); PostgREST refuses set_config as an RPC',
+        fns.length > 0 && bad.length === 0, JSON.stringify({ functions: fns.length, bad: bad.slice(0, 5), rest }));
+      if (!LOCAL) console.log(`DIAG N-3 ${fns.length} app-executable functions scanned · PostgREST set_config: ${rest}`);
+    });
+
     if (!MONEY) {
       skip('B..E money chunks', 'no Pro plans in this database (a local copy) — they run on the project database (--pre / after apply)');
       flush();
@@ -185,14 +249,46 @@ const DAY = 86400e3;
         await sub(ms[1].id);
         const e2 = await elig(A.orderId);
         // an attempt from before 151 (no recorded tier) → the current tier is used, and the answer says so
-        const [old] = await sub(ms[2].id);
-        await q(`alter table public.test_attempts disable trigger trg_test_attempts_access_tier`);
-        await q(`update public.test_attempts set access_tier = null where id = $1`, [old.id]);
-        await q(`alter table public.test_attempts enable trigger trg_test_attempts_access_tier`);
-        const e3 = await elig(A.orderId);
+        // CI-SPEED-1 (owner 2026-12-13): NO DDL — migration 170 lets the trigger record no tier for a QA fixture mock while
+        // app.qa_fixture_null_tier is 'on' (SET LOCAL: this transaction only, switched off right after the one insert).
+        // Never falls back to ALTER TABLE: without 170 B-4 FAILS.
+        const old = Q170 ? await nullTierSub(ms[2].id) : null;
+        const e3 = old ? await elig(A.orderId) : null;
         chk('B-4 D5: 1 submitted PRO mock since the payment → still allowed; 2 → MORE_THAN_1_PRO_MOCK; an attempt with no recorded tier counts by the current tier and adds TIER_AT_CHECK_TIME',
-          e1.pro_mocks_submitted === 1 && !e1.reasons.includes('MORE_THAN_1_PRO_MOCK') && e2.pro_mocks_submitted === 2 && e2.reasons.includes('MORE_THAN_1_PRO_MOCK')
-          && e3.pro_mocks_submitted === 3 && e3.pro_mocks_tier_at_check_time === 1 && e3.notes.includes('TIER_AT_CHECK_TIME'), JSON.stringify({ e1, e2, e3 }));
+          !!old && old.access_tier === null && e1.pro_mocks_submitted === 1 && !e1.reasons.includes('MORE_THAN_1_PRO_MOCK') && e2.pro_mocks_submitted === 2 && e2.reasons.includes('MORE_THAN_1_PRO_MOCK')
+          && e3.pro_mocks_submitted === 3 && e3.pro_mocks_tier_at_check_time === 1 && e3.notes.includes('TIER_AT_CHECK_TIME'),
+          Q170 ? JSON.stringify({ old, e1, e2, e3 }) : 'migration 170 (QA-FIXTURE-NULL-TIER) is not applied — run with --pre170 before the apply');
+        // N-1 / N-1b / N-2 (negative controls of 170): the tier IS recorded whenever either condition is missing
+        if (Q170) {
+          // N-1 the switch on + a mock that is NOT on the QA exam (any other exam; own cycle / pattern / template / mock in
+          // this rolled-back transaction; its template slug carries the fixture prefix, so only the exam differs)
+          const [ex] = await q(`select id::text id from public.exams where slug <> 'qa-syllabus-test' order by slug limit 1`);
+          const [cy] = await q(`insert into public.exam_cycles (exam_id, cycle_year) values ($1, 2063) returning id::text id`, [ex.id]);
+          const [pt] = await q(`insert into public.exam_patterns (exam_cycle_id, name, duration_minutes, total_questions, total_marks) values ($1, 'PAY1-B6 N-1 pattern', 30, 1, 2) returning id::text id`, [cy.id]);
+          const [tp] = await q(`insert into public.mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type, is_free, is_active)
+              values ($1, $2, $3, 'PAY1-B6 N-1 template', 'qa-fixture-run-pay1-b6-nonqa-template', 'full_length', false, false) returning id::text id`, [ex.id, cy.id, pt.id]);
+          const [rm] = await q(`insert into public.mock_tests (template_id, title, slug, duration_minutes, total_questions, total_marks, is_free, status)
+              values ($1, 'PAY1-B6 N-1 mock', 'qa-fixture-run-pay1-b6-nonqa', 30, 0, 0, false, 'draft') returning id::text id`, [tp.id]);
+          await q(`insert into public.access_policies (item_kind, item_key, tier) values ('MOCK_TEST', $1, 'PRO')`, [rm.id]);
+          const n1 = await nullTierSub(rm.id);
+          chk('N-1 the switch on + a mock of another exam (not the QA exam) → its tier is recorded (PRO)', n1.access_tier === 'PRO', JSON.stringify(n1));
+          // N-1b the switch on + a mock on the QA exam whose template is NOT a QA fixture template (no qa-fixture-run- prefix)
+          const fx = await qaFixtureMock(cq, 'PAY1-B6', { slugSuffix: 'b4-n1b' });
+          await q(`update public.mock_templates set slug = 'pay1-b6-n1b-not-a-fixture-template' where id = $1`, [fx.templateId]);
+          const n1b = await nullTierSub(fx.mockId);
+          chk('N-1b the switch on + a QA-exam mock whose template is not a QA fixture template → its tier is recorded (PRO)', n1b.access_tier === 'PRO', JSON.stringify(n1b));
+          await q(`update public.mock_templates set slug = 'qa-fixture-run-pay1-b6-template' where id = $1`, [fx.templateId]);
+          // N-2 a QA fixture mock + the switch OFF (nullTierSub set it back to 'off' after its one insert) → its tier is recorded
+          const n2m = (await qaFixtureMock(cq, 'PAY1-B6', { slugSuffix: 'b4-n2' })).mockId;
+          await q(`insert into public.access_policies (item_kind, item_key, tier) values ('MOCK_TEST', $1, 'PRO')`, [n2m]);
+          const [n2] = await q(`insert into public.test_attempts (user_id, mock_test_id, status, submitted_at) values ($1, $2, 'submitted', now()) returning id, access_tier`, [stu.id, n2m]);
+          const [sw] = await q(`select current_setting('app.qa_fixture_null_tier', true) v`);
+          chk('N-2 a QA fixture mock with the switch off → its tier is recorded (PRO)', n2.access_tier === 'PRO' && sw.v !== 'on', JSON.stringify({ n2, switch: sw.v }));
+        } else {
+          chk('N-1 the switch on + a mock of another exam → tier recorded', false, 'migration 170 is not applied');
+          chk('N-1b the switch on + a non-fixture QA template → tier recorded', false, 'migration 170 is not applied');
+          chk('N-2 a QA fixture mock with the switch off → tier recorded', false, 'migration 170 is not applied');
+        }
       });
 
       // ---------------- C: approvals, once per user, modes, replays

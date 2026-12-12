@@ -48,6 +48,15 @@ close: a guarded delete action (admin only) that refuses while the category has 
 internal category, sits behind a confirm naming the category, and a gate with a negative control for each rule. Then add
 Delete to the ⋯ menu.
 
+## TIER-NOT-NULL (CI-SPEED-1, 2026-12-13 — owner decides later): make test_attempts.access_tier NOT NULL
+
+Read-only count 2026-12-13 (after CI-DB-WAIT): `public.test_attempts` holds 0 rows (CONTENT-PURGE-1), 0 with a NULL
+`access_tier`, 0 created after 151 without one. No app path can create one: `mock_test_id` is NOT NULL (002), 151's trigger
+sets `fn_access_tier(…)` on insert (never NULL — PRO when no policy) and keeps it on update. The only way to a NULL tier is
+migration 170's QA-only switch (`app.qa_fixture_null_tier`, PAY1-B6-LIVE B-4 — draft `docs/database/drafts/170_draft_…`).
+To close (owner decision): replace the switch with a NOT NULL constraint on `access_tier`, drop B-4's tier-less case and
+`fn_pro_refund_eligibility`'s TIER_AT_CHECK_TIME fallback (151) with it. Not blocking.
+
 ## PICKER-TAG-PROP (ADMIN-UX-4 release, 2026-12-13 — owner): the coverage page hides the picker's status tag with CSS
 
 /admin/coverage hides the shared exam picker's Live / Draft tag (the exam's status, not the course's) with a CSS rule on
