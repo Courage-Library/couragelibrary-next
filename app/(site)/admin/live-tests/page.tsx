@@ -4,6 +4,8 @@ import React from "react";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { AdminLiveTestsManager } from "@/components/admin/live-tests/admin-live-tests-manager";
 import { requireAdminPage } from "@/lib/auth/require-admin";
+import { loadPickerMeta } from "@/lib/admin/exam-picker-list";
+import { toPickerExams } from "@/lib/admin/exam-picker-core";
 import { quarantinedClient } from "@/lib/supabase/quarantine";
 
 // TYPES-1:C-ADMIN-LIVE-TESTS-PAGE — QUARANTINED (LIVE_TESTS flag off; known-broken against the live schema). The Supabase client is
@@ -40,11 +42,14 @@ export default async function AdminLiveTestsPage() {
     .select("id, title, duration_minutes")
     .order("title", { ascending: true });
 
+  // ADMIN-UX-5 (decision 137): the shared exam picker's list — the same exams, grouped by category, internal (QA) hidden
+  const pickerExams = toPickerExams(exams || [], await loadPickerMeta());
+
   return (
     <div className="container mx-auto px-4 py-8">
       <AdminLiveTestsManager
         initialEvents={events || []}
-        exams={exams || []}
+        exams={pickerExams}
         mockTests={mockTests || []}
       />
     </div>

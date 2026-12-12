@@ -4,6 +4,8 @@ import { AdminPatternsManager, type PatternCycleOption } from "@/components/admi
 import { requireAdminPage } from "@/lib/auth/require-admin";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { safeAdminReturnTo } from "@/lib/admin/return-to";
+import { loadPickerMeta } from "@/lib/admin/exam-picker-list";
+import { toPickerExams } from "@/lib/admin/exam-picker-core";
 
 export const dynamic = "force-dynamic";
 
@@ -32,11 +34,17 @@ export default async function AdminPatternsPage({ searchParams }: Props) {
   const prefillCycle = prefillExam ? (cycles.find((c) => c.id === params.cycle && c.examId === prefillExam)?.id ?? null) : null;
   const prefill = params.new === "1" ? { examId: prefillExam, cycleId: prefillCycle } : null;
   const returnTo = safeAdminReturnTo(params.returnTo);
+  // ADMIN-UX-5 (decision 137): the shared exam picker's list — the same exams, grouped by category, internal (QA) hidden
+  const pickerExams = toPickerExams(categories.map((c) => ({ id: c.id, title: c.title, isActive: c.isActive, slug: c.slug })), await loadPickerMeta(), [
+    prefillExam,
+    categories.find((c) => c.slug === categoryFilter || c.id === categoryFilter)?.id,
+  ]);
 
   return (
     <AdminPatternsManager
       patterns={patterns}
       categories={categories}
+      pickerExams={pickerExams}
       cycles={cycles}
       currentCategory={categoryFilter}
       prefill={prefill}

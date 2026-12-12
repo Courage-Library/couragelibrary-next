@@ -12,6 +12,8 @@ import { StudioEmpty, StudioField, StudioPageHeader, StudioPanel, StudioStatStri
 import { StatusChip } from "@/components/admin/status-chip";
 import { Edit2, Power, Plus } from "lucide-react";
 import { MEDIUM_LABEL } from "@/lib/mocks/medium";
+import { ExamPicker } from "@/components/admin/exam-picker/exam-picker";
+import type { PickerExam } from "@/lib/admin/exam-picker-core";
 
 /**
  * MOCK-MEDIUM (163): the medium field = the language of the mock's QUESTION PAPER (content metadata of the mock; owner
@@ -45,6 +47,8 @@ export interface MockTestItem {
 interface Props {
   tests: MockTestItem[];
   categories: AdminCategoryItem[];
+  /** ADMIN-UX-5 (decision 137): the shared picker's list — the same exams as `categories`, grouped; internal (QA) hidden */
+  pickerExams: PickerExam[];
   patterns: AdminPatternItem[];
   currentCategory?: string;
   currentPattern?: string;
@@ -58,7 +62,7 @@ type PublishFilter = "ALL" | "PUBLISHED" | "DRAFT";
  * (aria-pressed), labelled filters (search, category, pattern — the pattern filter had no control before), rows with
  * named icon actions and v3 status chips, honest empty states. A failed publish toggle is shown (it used to be silent).
  */
-export function AdminMockTestsManager({ tests, categories, patterns, currentCategory, currentPattern }: Props) {
+export function AdminMockTestsManager({ tests, categories, pickerExams, patterns, currentCategory, currentPattern }: Props) {
   const router = useRouter();
   const [showBulkImport, setShowBulkImport] = useState(false);
   const activeCategoryObj = useMemo(() => (!currentCategory || currentCategory === "ALL" ? null : categories.find((c) => c.slug === currentCategory || c.id === currentCategory) ?? null), [categories, currentCategory]);
@@ -67,7 +71,7 @@ export function AdminMockTestsManager({ tests, categories, patterns, currentCate
   const [editState, editAction, isEditing] = useActionState(updateMockTestAction, null);
   const [addOpen, setAddOpen] = useState(false);
   const [editingMock, setEditingMock] = useState<MockTestItem | null>(null);
-  const [formCategoryId, setFormCategoryId] = useState(activeCategoryObj ? activeCategoryObj.id : categories[0]?.id || "");
+  const [formCategoryId, setFormCategoryId] = useState(activeCategoryObj ? activeCategoryObj.id : pickerExams[0]?.id || categories[0]?.id || "");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState(currentCategory || "ALL");
   const [selectedPattern, setSelectedPattern] = useState(currentPattern || "ALL");
@@ -166,16 +170,16 @@ export function AdminMockTestsManager({ tests, categories, patterns, currentCate
           <StudioField label="Search" htmlFor="mt-search">
             <input id="mt-search" type="search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Title, exam or pattern" className={studioControl} />
           </StudioField>
-          <StudioField label="Exam category" htmlFor="mt-category">
-            <select id="mt-category" value={selectedCategory} onChange={(e) => handleCategoryChange(e.target.value)} className={studioControl}>
-              <option value="ALL">All categories</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.slug}>
-                  {c.title}
-                </option>
-              ))}
-            </select>
-          </StudioField>
+          {/* ADMIN-UX-5 (decision 137): the shared exam picker — the same handler and URL (?category=<exam slug>, ALL = none) */}
+          <div data-mock-filter-picker="">
+            <ExamPicker
+              exams={pickerExams}
+              valueKey="slug"
+              allowAll={{ value: "ALL", label: "All exams" }}
+              selectedId={selectedCategory === "ALL" ? "ALL" : (activeCategoryObj?.slug ?? selectedCategory)}
+              onChange={handleCategoryChange}
+            />
+          </div>
           <StudioField label="Pattern" htmlFor="mt-pattern">
             <select id="mt-pattern" value={selectedPattern} onChange={(e) => setSelectedPattern(e.target.value)} className={studioControl}>
               <option value="ALL">All patterns</option>
@@ -248,15 +252,10 @@ export function AdminMockTestsManager({ tests, categories, patterns, currentCate
       <StudioDrawer open={addOpen} onClose={() => setAddOpen(false)} title="New mock test" subtitle="A new paper starts as a draft.">
         {createState?.error && <div className="mb-3">{feedback("error", actionErrorMessage(createState))}</div>}
         <form action={createAction} className="space-y-4">
-          <StudioField label="Exam category" htmlFor="mt-new-category">
-            <select id="mt-new-category" name="categoryId" value={formCategoryId} onChange={(e) => setFormCategoryId(e.target.value)} className={studioControl} required>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.title}
-                </option>
-              ))}
-            </select>
-          </StudioField>
+          {/* ADMIN-UX-5 (decision 137): the shared exam picker — the same field (categoryId = the exam id) for createMockTestAction */}
+          <div data-mock-new-picker="">
+            <ExamPicker exams={pickerExams} name="categoryId" selectedId={formCategoryId} onChange={setFormCategoryId} />
+          </div>
           <StudioField label="Pattern" htmlFor="mt-new-pattern">
             <select id="mt-new-pattern" name="patternId" defaultValue={availablePatternsForForm[0]?.id || ""} className={studioControl} required>
               {availablePatternsForForm.map((p) => (

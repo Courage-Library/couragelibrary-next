@@ -9,6 +9,42 @@ export interface PickerExam {
   categoryId: string | null;
   categoryName: string | null;
   categoryOrder: number;
+  /** the exam's address (ADMIN-UX-5): pages whose control submitted the slug keep submitting the slug */
+  slug?: string;
+}
+
+/** ADMIN-UX-5 (decision 137): the value a page's control submits — the exam id (default) or its slug. */
+export type PickerValueKey = "id" | "slug";
+export const pickerValue = (e: PickerExam, key: PickerValueKey): string => (key === "slug" ? (e.slug ?? "") : e.id);
+
+/** The exam ↔ category facts the picker groups by (read by lib/admin/exam-picker-list.ts after the page guard). */
+export interface PickerMeta {
+  slug: string;
+  isActive: boolean;
+  categoryId: string | null;
+  categoryName: string | null;
+  categoryOrder: number;
+  isInternal: boolean;
+}
+
+/**
+ * ADMIN-UX-5: a page's own exam list → the picker list. The page decides WHICH exams may be chosen (its list is
+ * unchanged); this only adds the category for grouping and drops internal (QA) exams — except the one already selected
+ * (a direct link to it still shows it, the ADMIN-UX-2 D3 rule). An exam the meta does not know keeps no category.
+ */
+export function toPickerExams(
+  rows: ReadonlyArray<{ id: string; title: string; isActive?: boolean; slug?: string | null }>,
+  meta: ReadonlyMap<string, PickerMeta>,
+  keep: string | null | ReadonlyArray<string | null | undefined> = null,
+): PickerExam[] {
+  const kept = new Set((Array.isArray(keep) ? keep : [keep]).filter((k): k is string => typeof k === "string" && k.length > 0));
+  const out: PickerExam[] = [];
+  for (const r of rows) {
+    const m = meta.get(r.id);
+    if (m?.isInternal && !kept.has(r.id)) continue;
+    out.push({ id: r.id, title: r.title, isActive: r.isActive ?? m?.isActive ?? false, slug: r.slug ?? m?.slug, categoryId: m?.categoryId ?? null, categoryName: m?.categoryName ?? null, categoryOrder: m?.categoryOrder ?? 0 });
+  }
+  return out;
 }
 
 export interface PickerGroup {

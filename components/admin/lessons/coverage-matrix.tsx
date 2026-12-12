@@ -80,10 +80,10 @@ export function CoverageMatrix({
         </div>
         {exam && (
           <div className="flex min-w-0 flex-wrap items-end gap-2.5 lg:shrink-0 lg:flex-nowrap" data-coverage-header-actions="">
-            {/* owner, 13 Dec 2026: the picker's Live / Draft tag is the EXAM's status — hidden on this page only (CSS, the shared
-                picker is unchanged) so a paused course never shows "Live" beside "Course paused"; the pill is the course state */}
-            <div className="min-w-0 max-w-full [&_[data-exam-tag]]:hidden" data-coverage-picker="">
-              <ExamPicker exams={pickerList} selectedId={exam.id} action="/admin/coverage" />
+            {/* owner, 13 Dec 2026: the picker's Live / Draft tag is the EXAM's status — hidden on this page (ADMIN-UX-5: the shared
+                picker's hideTag option, which replaced the CSS rule) so a paused course never shows "Live" beside "Course paused" */}
+            <div className="min-w-0 max-w-full" data-coverage-picker="">
+              <ExamPicker exams={pickerList} selectedId={exam.id} action="/admin/coverage" hideTag />
             </div>
             <span
               className={cn(

@@ -396,18 +396,20 @@ const outsideDialogs = (html) => html.replace(/<dialog[\s\S]*?<\/dialog>/g, '');
     return 'fixture-only';
   });
 
-  await test('C-11 the picker status tag is hidden on /admin/coverage only (the shared picker unchanged)', () => {
+  // ADMIN-UX-5 (decision 137): the CSS rule became the shared picker's hideTag option (same intent, stricter: the tag is
+  // not drawn at all here, and the picker still draws it by default everywhere else)
+  await test('C-11 the picker status tag is hidden on /admin/coverage (hideTag); the shared picker draws it by default', () => {
     const PICK = 'components/admin/exam-picker/exam-picker.tsx';
     const rule = (m, p) => {
-      assert(/<div className="min-w-0 max-w-full \[&_\[data-exam-tag\]\]:hidden" data-coverage-picker="">\s*<ExamPicker /.test(m), 'the coverage picker wrapper hides [data-exam-tag]');
-      assert(/data-exam-tag=\{live \? "live" : "draft"\}/.test(p) && /\{selected && <StatusTag live=\{selected\.isActive\} \/>\}/.test(p), 'the shared picker still draws its tag (not changed for this page)');
+      assert(/<div className="min-w-0 max-w-full" data-coverage-picker="">\s*<ExamPicker exams=\{pickerList\} selectedId=\{exam\.id\} action="\/admin\/coverage" hideTag \/>/.test(m), 'the coverage picker passes hideTag');
+      assert(/data-exam-tag=\{live \? "live" : "draft"\}/.test(p) && /hideTag = false/.test(p) && /\{!hideTag && selected && <StatusTag live=\{selected\.isActive\} \/>\}/.test(p) && /\{!hideTag && <StatusTag live=\{e\.isActive\} \/>\}/.test(p), 'the shared picker draws its tag unless hideTag');
       assert(!/exam-picker/.test(read('components/admin/coverage/coverage-table.tsx')), 'no second picker');
     };
     const m = read(MATRIX);
     const p = read(PICK);
     rule(m, p);
-    fires(() => rule(swap(m, ' [&_[data-exam-tag]]:hidden', ''), p), 'tag shown');
-    fires(() => rule(m, swap(p, '{selected && <StatusTag live={selected.isActive} />}', '')), 'shared picker changed');
+    fires(() => rule(swap(m, ' hideTag />', ' />'), p), 'tag shown');
+    fires(() => rule(m, swap(p, 'hideTag = false', 'hideTag = true')), 'tag hidden by default everywhere');
     // render (the hydrated picker is client-only; the server render is the no-JS form): the wrapper is there
     assert(/data-coverage-picker=""/.test(render('PAUSED')), 'render: the wrapper');
     return 'CSS only';

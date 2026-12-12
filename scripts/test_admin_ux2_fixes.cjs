@@ -202,7 +202,7 @@ const ids = (list) => list.map((e) => e.id).join(',');
   // ---------------------------------------------------------------- F-04
   await test('F-04 picker: combobox/listbox ARIA, keys, Recent try/catch, admin path only; no-JS fallback renders', () => {
     const rule = (src) => {
-      for (const re of [/role="combobox"/, /aria-controls=\{listId\}/, /aria-activedescendant=\{active \? optionId\(active\) : undefined\}/, /role="listbox"/, /role="option"/, /aria-selected=\{e\.id === selectedId\}/, /aria-expanded=\{open\}/, /aria-live="polite"/, /aria-pressed=\{on\}/])
+      for (const re of [/role="combobox"/, /aria-controls=\{listId\}/, /aria-activedescendant=\{active \? optionId\(active\) : undefined\}/, /role="listbox"/, /role="option"/, /aria-selected=\{isSelected\}/, /const isSelected = !isAll && valueOf\(e\) === value;/, /aria-expanded=\{open\}/, /aria-live="polite"/, /aria-pressed=\{on\}/])
         assert(re.test(src), `ARIA: ${re}`);
       for (const k of ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter', 'Escape']) assert(new RegExp(`e\\.key === "${k}"`).test(src), `key ${k}`);
       assert(/try \{\s*setRecent\(cleanRecent\(JSON\.parse\(window\.localStorage\.getItem\(RECENT_KEY\)/.test(src) && /try \{\s*const next = pushRecent\(recent, id\);\s*window\.localStorage\.setItem/.test(src), 'storage read and write inside try/catch');

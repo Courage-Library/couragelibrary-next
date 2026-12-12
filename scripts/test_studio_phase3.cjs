@@ -169,7 +169,10 @@ test('B2-03 every input / select / textarea on the 3 list pages is labelled', ()
       n++;
     }
   }
-  for (const [k, id] of [['schedules', 'sched-exam'], ['bulk', 'bi-category'], ['bulk', 'bi-section']]) assert(B2[k].includes(`id="${id}"`) && B2[k].includes(`htmlFor="${id}"`), `${k}: #${id} labelled`);
+  // ADMIN-UX-5 (decision 137): the schedules exam choice is the shared exam picker (its own visible label + labelled
+  // button and combobox — gate ADMIN-UX-2-FIX F-04), no longer the #sched-exam select
+  assert(/<ExamPicker [^>]*onChange=\{handleCategoryChange\}/.test(B2.schedules) && !/id="sched-exam"/.test(B2.schedules), 'schedules: the exam choice is the shared picker');
+  for (const [k, id] of [['bulk', 'bi-category'], ['bulk', 'bi-section']]) assert(B2[k].includes(`id="${id}"`) && B2[k].includes(`htmlFor="${id}"`), `${k}: #${id} labelled`);
   return `${n} controls`;
 });
 

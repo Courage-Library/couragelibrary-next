@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useCallback, useMemo, useState, useTransition } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { StudioEmpty, StudioField, StudioPageHeader, StudioPanel, studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
 import { CheckButton, CheckProblems, CheckRegion, usePasteCheck } from "@/components/admin/studio/paste-check";
 import { EXAM_NOTE_CONTRACT, examNoteExample, parseExamNotePaste } from "@/lib/lessons/exam-note";
+import { ExamPicker } from "@/components/admin/exam-picker/exam-picker";
+import type { PickerExam } from "@/lib/admin/exam-picker-core";
 import { examNotePromptAction, publishExamNoteAction, saveExamNoteDraftAction } from "@/app/(site)/admin/lessons/actions";
 
 interface NoteRow {
@@ -33,7 +34,7 @@ export function ExamNotesEditor({
   notes,
   loadError,
 }: {
-  exams: { id: string; title: string }[];
+  exams: PickerExam[];
   examId: string | null;
   nodes: { id: string; name: string; nodeType: string }[];
   notes: NoteRow[];
@@ -159,13 +160,10 @@ export function ExamNotesEditor({
           {message.text}
         </p>
       )}
-      <nav aria-label="Exams" className="flex flex-wrap gap-2">
-        {exams.map((e) => (
-          <Link key={e.id} href={`/admin/exams/notes?exam=${e.id}`} aria-current={e.id === examId ? "page" : undefined} className={`inline-flex min-h-10 items-center rounded-control border px-3 text-[13px] font-semibold ${e.id === examId ? "border-primary-700 bg-primary-50 text-primary-800" : "border-line text-fg hover:bg-ink-50"}`}>
-            {e.title}
-          </Link>
-        ))}
-      </nav>
+      {/* ADMIN-UX-5 (decision 137): the shared exam picker — same URL as the old chip links (?exam=<exam id>) */}
+      <div data-notes-picker="">
+        <ExamPicker exams={exams} selectedId={examId ?? ""} action="/admin/exams/notes" param="exam" />
+      </div>
       {!nodes.length ? (
         <StudioEmpty title="No mapped nodes" body="This exam has no published syllabus mapped to the master tree yet." action="Coverage and launch" href="/admin/coverage" />
       ) : (

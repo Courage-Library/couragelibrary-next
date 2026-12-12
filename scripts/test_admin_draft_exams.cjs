@@ -115,8 +115,11 @@ function rules(H, src, all) {
   rule('D-2d patterns / sections / cycles resolve their exam by exam_id', /resolveExam\(p\.exam_cycles\?\.exams, p\.exam_cycles\?\.exam_id, examById\)/.test(svc) && /resolveExam\(pat\.exam_cycles\?\.exams, pat\.exam_cycles\?\.exam_id, examById\)/.test(svc) && /resolveExam\(c\.exams, c\.exam_id, examById\)/.test(svc));
 
   // D-3
-  rule('D-3a the pattern form says "Exam", never "Exam category"', !/label="Exam category"/.test(src.patternsUi) && (src.patternsUi.match(/<StudioField label="Exam" htmlFor="pt-(new-)?category">/g) || []).length === 2);
-  rule('D-3b exam selects use examOptionLabel (patterns 2, cycles 2)', (src.patternsUi.match(/\{examOptionLabel\(c\)\}/g) || []).length === 2 && (src.schedulesUi.match(/\{examOptionLabel\(c\)\}/g) || []).length === 2);
+  // ADMIN-UX-5 (decision 137): the exam choices are the shared picker — its default label is "Exam" and it tags every
+  // exam Live / Draft (examOptionLabel's "(Draft)" marker became the picker's Draft tag; never hidden on these forms)
+  const pickers = (s) => s.match(/<ExamPicker[\s\S]*?\/>/g) || [];
+  rule('D-3a the pattern form says "Exam", never "Exam category"', !/label="Exam category"/.test(src.patternsUi) && !/Exam category/.test(src.patternsUi) && pickers(src.patternsUi).length === 2 && pickers(src.patternsUi).every((p) => !/label=/.test(p)));
+  rule('D-3b exam choices mark drafts (shared picker, tag shown: patterns 2, cycles 2)', pickers(src.patternsUi).length === 2 && pickers(src.schedulesUi).length === 2 && [...pickers(src.patternsUi), ...pickers(src.schedulesUi)].every((p) => !/hideTag/.test(p)) && !/<select[^>]*name="categoryId"/.test(src.patternsUi + src.schedulesUi));
 
   // D-4
   const fn = (src.actions.match(/async function adminFormExam\([\s\S]*?\n\}\n/) || [''])[0];
@@ -162,7 +165,8 @@ const mut = (text, a, b) => {
 const NEG = [
   ['N-1 the patterns page without drafts', { patternsPage: mut(SRC.patternsPage, 'getAdminCategories({ includeDrafts: true })', 'getAdminCategories()') }],
   ['N-2 the internal (QA) exam not excluded', { helper: mut(SRC.helper, ' && !(d.category_id && internal.has(d.category_id))', '') }],
-  ['N-3 the old label "Exam category"', { patternsUi: mut(SRC.patternsUi, '<StudioField label="Exam" htmlFor="pt-new-category">', '<StudioField label="Exam category" htmlFor="pt-new-category">') }],
+  ['N-3 the old label "Exam category"', { patternsUi: mut(SRC.patternsUi, '<ExamPicker exams={pickerExams} name="categoryId"', '<ExamPicker label="Exam category" exams={pickerExams} name="categoryId"') }],
+  ['N-3b the cycle form hides the Draft tag', { schedulesUi: mut(SRC.schedulesUi, '<ExamPicker exams={pickerExams} name="categoryId"', '<ExamPicker hideTag exams={pickerExams} name="categoryId"') }],
   ['N-4 the server refusing draft exams', { actions: mut(SRC.actions, '.from("exams").select("id").eq("id", examId).maybeSingle()', '.from("exams").select("id").eq("id", examId).eq("is_active", true).maybeSingle()') }],
   ['N-5 the sitemap without is_active', { sitemap: mut(SRC.sitemap, '.select("id, slug, updated_at, category_id")\n        .eq("is_active", true)', '.select("id, slug, updated_at, category_id")') }],
   ['N-6 draft exams in the Mock Tests page', { mocksPage: mut(SRC.mocksPage, 'AdminService.getAdminCategories(),', 'AdminService.getAdminCategories({ includeDrafts: true }),') }],

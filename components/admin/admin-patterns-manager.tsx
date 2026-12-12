@@ -1,7 +1,8 @@
 "use client";
 
 import { actionErrorMessage } from "@/lib/actions/action-result";
-import { examOptionLabel } from "@/lib/admin/admin-exam-options";
+import { ExamPicker } from "@/components/admin/exam-picker/exam-picker";
+import type { PickerExam } from "@/lib/admin/exam-picker-core";
 import { copySourcesFor } from "@/lib/admin/pattern-form";
 import React, { useState, useMemo, useActionState, useTransition, useEffect } from "react";
 import Link from "next/link";
@@ -24,6 +25,8 @@ export interface PatternCycleOption {
 interface Props {
   patterns: AdminPatternItem[];
   categories: AdminCategoryItem[];
+  /** ADMIN-UX-5 (decision 137): the shared picker's list — the same exams as `categories`, grouped; internal (QA) hidden */
+  pickerExams: PickerExam[];
   cycles?: PatternCycleOption[];
   currentCategory?: string;
   /** ADMIN-UX-2 fixes: open "New pattern" at once, with this exam / cycle chosen (ids checked by the page) */
@@ -40,7 +43,7 @@ type StatusFilter = "ALL" | "ACTIVE" | "INACTIVE";
  * in the Studio drawer, edit in the same drawer, a stat strip that filters (aria-pressed), labelled filters, rows with
  * named icon actions and v3 status chips, honest empty states, labelled pagination.
  */
-export function AdminPatternsManager({ patterns, categories, cycles = [], currentCategory, prefill = null, returnTo = null }: Props) {
+export function AdminPatternsManager({ patterns, categories, pickerExams, cycles = [], currentCategory, prefill = null, returnTo = null }: Props) {
   const router = useRouter();
   const [createState, createAction, isCreating] = useActionState(createPatternAction, null);
   const [editState, editAction, isEditing] = useActionState(updatePatternAction, null);
@@ -69,7 +72,7 @@ export function AdminPatternsManager({ patterns, categories, cycles = [], curren
     return categories.find((c) => c.slug === currentCategory || c.id === currentCategory) ?? null;
   }, [categories, currentCategory]);
   // EXAM-INTAKE-1 E2: the new pattern's exam drives its cycle choice (a pattern belongs to one cycle + tier)
-  const [newExamId, setNewExamId] = useState(prefill?.examId || (activeCategoryObj ? activeCategoryObj.id : categories[0]?.id || ""));
+  const [newExamId, setNewExamId] = useState(prefill?.examId || (activeCategoryObj ? activeCategoryObj.id : pickerExams[0]?.id || categories[0]?.id || ""));
   const newExamCycles = useMemo(() => cycles.filter((c) => c.examId === newExamId), [cycles, newExamId]);
   // PATTERN-INTAKE-1 P0: the new pattern's fields start EMPTY (no other exam's values); "Copy from" offers only this
   // exam's own existing patterns. Changing the exam clears the fields.
@@ -191,16 +194,16 @@ export function AdminPatternsManager({ patterns, categories, cycles = [], curren
               className={studioControl}
             />
           </StudioField>
-          <StudioField label="Exam" htmlFor="pt-category">
-            <select id="pt-category" value={selectedCategory} onChange={(e) => handleCategoryChange(e.target.value)} className={studioControl}>
-              <option value="ALL">All exams</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.slug}>
-                  {examOptionLabel(c)}
-                </option>
-              ))}
-            </select>
-          </StudioField>
+          {/* ADMIN-UX-5 (decision 137): the shared exam picker — the same handler and URL (?category=<exam slug>, ALL = none) */}
+          <div data-patterns-filter-picker="">
+            <ExamPicker
+              exams={pickerExams}
+              valueKey="slug"
+              allowAll={{ value: "ALL", label: "All exams" }}
+              selectedId={selectedCategory === "ALL" ? "ALL" : (activeCategoryObj?.slug ?? selectedCategory)}
+              onChange={handleCategoryChange}
+            />
+          </div>
         </div>
         <p className="mt-3 text-[13px] text-fg-secondary" aria-live="polite">
           {totalItems === 0 ? "No patterns match." : `Showing ${startIndex + 1}–${Math.min(startIndex + PAGE_SIZE, totalItems)} of ${totalItems} pattern${totalItems === 1 ? "" : "s"}.`}
@@ -290,15 +293,10 @@ export function AdminPatternsManager({ patterns, categories, cycles = [], curren
       <StudioDrawer open={addOpen} onClose={() => setAddOpen(false)} title="New pattern" subtitle="Active patterns are available when you create mock tests.">
         {createState?.error && <div className="mb-3">{feedback("error", actionErrorMessage(createState))}</div>}
         <form action={createAction} className="space-y-4">
-          <StudioField label="Exam" htmlFor="pt-new-category">
-            <select id="pt-new-category" name="categoryId" value={newExamId} onChange={(e) => chooseNewExam(e.target.value)} className={studioControl} required>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {examOptionLabel(c)}
-                </option>
-              ))}
-            </select>
-          </StudioField>
+          {/* ADMIN-UX-5 (decision 137): the shared exam picker — the same field (categoryId = the exam id) for createPatternAction */}
+          <div data-pattern-new-picker="">
+            <ExamPicker exams={pickerExams} name="categoryId" selectedId={newExamId} onChange={chooseNewExam} />
+          </div>
           {newExamCycles.length > 0 ? (
             <StudioField label="Cycle" htmlFor="pt-new-cycle">
               <select key={newExamId} id="pt-new-cycle" name="cycleId" defaultValue={newExamCycles.find((c) => c.id === prefill?.cycleId)?.id ?? newExamCycles[0].id} className={studioControl} required data-pattern-cycle="">

@@ -130,7 +130,8 @@ function rules(src) {
   rule('G-5a live check with checkPatternPaste on the screen\'s exam / cycle / subjects / tiers', /checkPatternPaste\(x\.data, \{ examSlug: sel\.exam\.slug, cycleYear: sel\.cycle\.year, subjects: sel\.subjects, existingTiers: sel\.existingTiers \}\)/.test(view));
   rule('G-5b the review + Create render only for a passing check', /\{check\?\.ok && \(\n\s+<>\n\s+<Review value=\{check\.value\} \/>/.test(view));
   rule('G-5c Create needs the "I checked every number" box and says inactive', /disabled=\{!confirmed \|\| pending\} onClick=\{submit\} data-pattern-create=""/.test(view) && /I checked every number above against the official notification\./.test(view) && /\(inactive\)/.test(view) && /setConfirmed\(false\);/.test(view));
-  rule('G-5d draft exams marked "(Draft)"; uncertain → "Check"; choose-one groups shown; unknown subject → Master tree', /\{e\.isActive \? "" : " \(Draft\)"\}/.test(view) && /<Chip tone="amber">Check/.test(view) && /Choose one: \{s\.choiceGroup\}/.test(view) && /href="\/admin\/master-tree"/.test(view));
+  // ADMIN-UX-5 (decision 137): the exam choice is the shared picker, which tags drafts "Draft" (tag never hidden here)
+  rule('G-5d draft exams marked Draft (shared picker, tag shown); uncertain → "Check"; choose-one groups shown; unknown subject → Master tree', /<ExamPicker\s+exams=\{pickerExams\}\s+selectedId=\{chosenExam\}/.test(view) && !/<ExamPicker[^>]*hideTag/.test(view) && /<Chip tone="amber">Check/.test(view) && /Choose one: \{s\.choiceGroup\}/.test(view) && /href="\/admin\/master-tree"/.test(view));
   rule('G-5e no dangerouslySetInnerHTML; a client component', !/dangerouslySetInnerHTML/.test(view) && /^"use client";/.test(src.view));
 
   // G-6

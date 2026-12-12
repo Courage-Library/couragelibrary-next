@@ -146,10 +146,11 @@ const NAV_FILE = 'lib/admin/nav.ts';
   await test('U-03 exam change updates the page (JS: on change; no JS: GET form); no "Show versions"', () => {
     const rule = (p, page) => {
       // no JS (and before hydration): the GET form with a labelled native select + a submit button
-      assert(/if \(!enhanced\) \{[\s\S]{0,200}<form method="get" action=\{action\}/.test(p) && /name=\{param\}/.test(p) && /<label htmlFor=\{`\$\{uid\}-select`\}/.test(p) && /id=\{`\$\{uid\}-select`\}/.test(p), 'GET form + labelled select');
+      // ADMIN-UX-5 (decision 137): the picker has modes; in navigate mode (this page) the no-JS fallback is still the GET form
+      assert(/if \(!enhanced\) \{[\s\S]{0,1600}if \(mode === "navigate"\) \{\s*return \(\s*<form method="get" action=\{action\}/.test(p) && /name=\{param\}/.test(p) && /<label htmlFor=\{`\$\{uid\}-select`\}/.test(p) && /id=\{`\$\{uid\}-select`\}/.test(p), 'GET form + labelled select');
       assert(/<button type="submit"[^>]*>\s*Show\s*<\/button>/.test(p), 'no-JS submit');
       // with JS: picking an exam navigates at once (an admin path only)
-      assert(/const href: AdminPath = `\$\{action\}\?\$\{param\}=\$\{encodeURIComponent\(id\)\}`;/.test(p) && /router\.push\(href\)/.test(p) && /action="\/admin\/syllabus"/.test(page), 'picking navigates to ?exam=');
+      assert(/const href: AdminPath = `\$\{action\}\?\$\{param\}=\$\{encodeURIComponent\(o\.value\)\}`;/.test(p) && /router\.push\(href\)/.test(p) && /action="\/admin\/syllabus"/.test(page), 'picking navigates to ?exam=');
       assert(!/Show versions/.test(p + page), '"Show versions" is gone');
       assert(/<ExamPicker /.test(page) && /<NewDraftMenu\s+key=\{selected\.id\}/.test(page) && /<SyllabusVersionList\s+key=\{selected\.id\}/.test(page), 'the client parts reset per exam');
     };

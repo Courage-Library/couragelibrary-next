@@ -9,6 +9,8 @@ import { checkPatternPaste, type CheckedPattern, type PatternIssue } from "@/lib
 import type { PatternIntakeScreen, PatternIntakeCreated } from "@/services/patterns/pattern-intake.service";
 import { createPatternFromAiAction } from "@/app/(site)/admin/mock-tests/patterns/from-ai/actions";
 import { Chip, btn, btnPrimary, card, crumbLink } from "@/components/admin/syllabus/exam-intake/ui";
+import { ExamPicker } from "@/components/admin/exam-picker/exam-picker";
+import type { PickerExam } from "@/lib/admin/exam-picker-core";
 
 /**
  * PATTERN-INTAKE-1 P2: "Pattern from AI". 1 choose the exam + cycle → 2 copy the prompt → 3 paste and check (live; the
@@ -237,7 +239,7 @@ function Review({ value }: { value: CheckedPattern }) {
   );
 }
 
-export function PatternFromAiView({ screen, loadError, examId }: { screen: PatternIntakeScreen | null; loadError: string | null; examId: string }) {
+export function PatternFromAiView({ screen, loadError, examId, pickerExams = [] }: { screen: PatternIntakeScreen | null; loadError: string | null; examId: string; pickerExams?: PickerExam[] }) {
   const router = useRouter();
   const sel = screen?.selected ?? null;
   const [chosenExam, setChosenExam] = useState(sel?.exam.id ?? examId ?? "");
@@ -343,26 +345,17 @@ export function PatternFromAiView({ screen, loadError, examId }: { screen: Patte
         }}
         data-pattern-choose=""
       >
-        <label className="flex flex-1 flex-col gap-1 text-body-sm font-semibold">
-          Exam
-          <select
-            className="focus-ring min-h-11 rounded-input border border-line-control bg-surface px-3 font-normal"
-            value={chosenExam}
-            onChange={(e) => {
-              setChosenExam(e.target.value);
+        {/* ADMIN-UX-5 (decision 137): the shared exam picker — the same state (chosenExam, an exam id → ?exam=<id>) */}
+        <div className="flex flex-1 flex-col" data-pattern-picker="">
+          <ExamPicker
+            exams={pickerExams}
+            selectedId={chosenExam}
+            onChange={(v) => {
+              setChosenExam(v);
               setChosenCycle("");
             }}
-            required
-          >
-            <option value="">Choose the exam</option>
-            {screen.exams.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.title}
-                {e.isActive ? "" : " (Draft)"}
-              </option>
-            ))}
-          </select>
-        </label>
+          />
+        </div>
         <label className="flex flex-col gap-1 text-body-sm font-semibold sm:w-48">
           Cycle
           <select

@@ -2,6 +2,8 @@
 
 import { actionErrorMessage } from "@/lib/actions/action-result";
 import React, { useState, useEffect } from "react";
+import { ExamPicker } from "@/components/admin/exam-picker/exam-picker";
+import type { PickerExam } from "@/lib/admin/exam-picker-core";
 import {
   LayoutDashboard,
   GraduationCap,
@@ -97,6 +99,8 @@ interface Props {
     conducting_org?: { name: string; code: string; official_portal_url?: string };
     cycles: Array<{ id: string; year: number; is_active: boolean; notification_date?: string }>;
   }>;
+  /** ADMIN-UX-5 (decision 137): the shared picker's list (the same exams, grouped; internal / QA hidden) */
+  pickerExams: PickerExam[];
   initialSelectedExamId?: string;
   initialSelectedCycleId?: string;
   initialTab?: StudioTab;
@@ -109,6 +113,7 @@ type StudioTab = "DASHBOARD" | "EXAMS" | "AUTHORING" | "DRAFTS" | "REVIEW" | "PR
 export function ExamKnowledgeStudioView({
   initialKpis,
   initialExams,
+  pickerExams,
   initialSelectedExamId,
   initialSelectedCycleId,
   initialTab,
@@ -119,7 +124,7 @@ export function ExamKnowledgeStudioView({
     ? initialExams.find((e) => e.id === initialSelectedExamId)
     : null;
 
-  const defaultExamId = initialExamMatch ? initialExamMatch.id : initialExams[0]?.id || "";
+  const defaultExamId = initialExamMatch ? initialExamMatch.id : pickerExams[0]?.id || initialExams[0]?.id || "";
   const defaultCycleId = initialSelectedCycleId || (initialExamMatch?.cycles?.[0]?.id || "");
 
   const [activeTab, setActiveTab] = useState<StudioTab>(
@@ -961,15 +966,9 @@ export function ExamKnowledgeStudioView({
         <div className="space-y-6">
           <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-xs flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3">
-              <div>
-                <label className="block text-[10px] font-mono font-bold uppercase text-slate-500 mb-1">Target Examination</label>
-                <select value={selectedExamId} onChange={(e) => { setSelectedExamId(e.target.value); setSelectedCycleId(""); }} className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900">
-                  {exams.map((ex) => (
-                    <option key={ex.id} value={ex.id}>
-                      {ex.name} ({ex.conducting_org?.code || "GOV"}) — {ex.is_active ? "PUBLISHED" : "DRAFT"}
-                    </option>
-                  ))}
-                </select>
+              {/* ADMIN-UX-5 (decision 137): the shared exam picker — the same state (selectedExamId, an exam id) */}
+              <div data-knowledge-picker="exams">
+                <ExamPicker exams={pickerExams} selectedId={selectedExamId} onChange={(v) => { setSelectedExamId(v); setSelectedCycleId(""); }} />
               </div>
               <div>
                 <label className="block text-[10px] font-mono font-bold uppercase text-slate-500 mb-1">Examination Cycle</label>
@@ -1708,15 +1707,8 @@ export function ExamKnowledgeStudioView({
                   <Badge variant="indigo" className="text-[10px] font-mono">{EXAM_PROMPT_CONTRACT_VERSION}</Badge>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-[10px] font-mono font-bold uppercase text-slate-500 mb-1">Target Exam</label>
-                    <select value={selectedExamId} onChange={(e) => { setSelectedExamId(e.target.value); setSelectedCycleId(""); }} className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-900">
-                      {exams.map((ex) => (
-                        <option key={ex.id} value={ex.id}>
-                          {ex.name} ({ex.conducting_org?.code || "GOV"}) — {ex.is_active ? "PUBLISHED" : "DRAFT"}
-                        </option>
-                      ))}
-                    </select>
+                  <div data-knowledge-picker="authoring">
+                    <ExamPicker exams={pickerExams} selectedId={selectedExamId} onChange={(v) => { setSelectedExamId(v); setSelectedCycleId(""); }} />
                   </div>
                   <div>
                     <label className="block text-[10px] font-mono font-bold uppercase text-slate-500 mb-1">Target Cycle</label>

@@ -85,7 +85,7 @@ function rules(H, src) {
   for (const f of ['tier', 'questions', 'marks', 'duration', 'negative']) {
     rule(`F-3b pt-new-${f} is required and starts from the blank state`, new RegExp(`id="pt-new-${f}"[^>]*value=\\{newFields\\.[a-zA-Z]+\\}[^>]*required`).test(src.form));
   }
-  rule('F-3c the fields start blank and the exam change clears them', /const BLANK = \{ tierName: "", totalQuestions: "", totalMarks: "", durationMinutes: "", negativeMarkValue: "" \};/.test(src.form) && /setNewExamId\(id\);\n\s+setNewFields\(BLANK\);/.test(src.form) && /onChange=\{\(e\) => chooseNewExam\(e\.target\.value\)\}/.test(src.form));
+  rule('F-3c the fields start blank and the exam change clears them', /const BLANK = \{ tierName: "", totalQuestions: "", totalMarks: "", durationMinutes: "", negativeMarkValue: "" \};/.test(src.form) && /setNewExamId\(id\);\n\s+setNewFields\(BLANK\);/.test(src.form) && /<ExamPicker exams=\{pickerExams\} name="categoryId" selectedId=\{newExamId\} onChange=\{chooseNewExam\} \/>/.test(src.form)); // ADMIN-UX-5: the shared picker calls chooseNewExam
   rule('F-3d the Active box is unticked by default', /<input id="pt-new-active" type="checkbox" name="isActive" className="size-4" \/>/.test(src.form));
   rule('F-3e Copy from lists this exam only', /const copySources = useMemo\(\(\) => copySourcesFor\(patterns, newExamId\), \[patterns, newExamId\]\);/.test(src.form) && /copySources\.map\(/.test(src.form));
 
