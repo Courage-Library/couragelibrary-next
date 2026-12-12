@@ -2,6 +2,15 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## GAP2-4B-LIVE-UNPROVEN (ADMIN-UX-2 Screen 2 release, 2026-12-12 — owner): rewritten GAP2-4b `--live` steps never ran
+
+GAP2-4B-LIVE-UNPROVEN — ADMIN-UX-2 Screen 2 rewrote the browser steps of `scripts/test_gap2_4b_editor.cjs --live` (E-05
+draft editor: role tab, Add section / Add unit, row focus + Enter, `[data-in-bank]`, Run checks, staff has no Publish;
+E-06: Publish…, `[data-live-card]`, the version ⋯ menu, Archive version). The offline mode passes 7/7, but the live mode
+writes to the QA exam and is not part of the CI live job, so the new selectors were never run. No live dispatch was needed
+for the release (UI only; SPEED-RULES-1). To close: run the gate once in `--live` mode (live gates one at a time,
+CI-DB-WAIT first) and fix any selector that fails. Not security, data-integrity, payment or auth → not blocking.
+
 ## ROLLBACK-154-LOCAL-PROOF (owner, 2026-12-09): the full rollback-154 proof runs only on a manual local PostgreSQL, not in CI
 
 ROLLBACK-154-LOCAL-PROOF — since LIVE-WRITE-SCOPE (owner 2026-12-09) the project database only proves that rollback 154
