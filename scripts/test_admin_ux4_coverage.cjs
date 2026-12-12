@@ -20,6 +20,10 @@
  *        upsert, one RPC: fn_servable_node_lessons), every row read paged (ROW-LIMIT); the page guard first
  *   C-10 the screenshot fixture (app/(coverage-fixture)) exists only in fixture builds: .fixture.tsx files only, a 404
  *        unless EXAM_UX_FIXTURE=1 and never on production, and no server read (no Supabase client, no service import)
+ *   C-11 the exam picker's Live / Draft tag is hidden on this page only (owner, 13 Dec 2026): a CSS rule on the page's
+ *        wrapper, the shared picker unchanged (it still draws the tag, data-exam-tag, everywhere else)
+ *   C-12 prod-smoke (scripts/smoke/anonymous-smoke.cjs) checks, anonymously, that /dev/coverage-fixture is a 404 on
+ *        production
  * Run: node scripts/test_admin_ux4_coverage.cjs
  */
 const fs = require('fs');
@@ -335,6 +339,7 @@ const outsideDialogs = (html) => html.replace(/<dialog[\s\S]*?<\/dialog>/g, '');
       assert(targets.length >= 3, 'the table has its buttons and links');
       for (const el of targets) assert(/min-h-12/.test(el) && /focus-ring/.test(el), `48 px target with a focus ring: ${el.replace(/\s+/g, ' ').slice(0, 90)}`);
       assert(/className=\{cn\(field, "w-full pl-9"\)\}/.test(t), 'search: the 48 px field');
+      assert(/\[&_\[data-pill-tab\]\]:min-h-12" data-coverage-tabs=""/.test(t), 'section tabs raised to 48 px on this page (the shared pills are ≥ 44 px)');
       assert(/className=\{btnIcon\}/.test(menu) && /className=\{btnPrimary\}/.test(m), '⋯ and buttons: the 48 px button classes');
       assert(/overflow-x-auto/.test(t) && /min-w-0/.test(t), 'the table scrolls in its own box (no page sideways scroll on a phone)');
       assert(/sm:min-w-\[34rem\]/.test(t) && !/"w-full min-w-\[/.test(t) && /className="hidden px-4 py-2 align-middle sm:table-cell"/.test(t) && /<div className="mt-1 sm:hidden">\s*<Priority /.test(t), 'phone: priority under the name; Topic · English · Hindi fit without a sideways scroll');
@@ -346,6 +351,7 @@ const outsideDialogs = (html) => html.replace(/<dialog[\s\S]*?<\/dialog>/g, '');
     fires(() => rule(t.replace('border-cl-line bg-cl-white text-cl-slate hover:bg-cl-cloud', 'border-danger-200 bg-danger-50 text-danger-800'), m, menu), 'Missing chip red');
     fires(() => rule(t.replace('"focus-ring inline-flex min-h-12 items-center whitespace-nowrap rounded-control border border-cl-blue-line', '"focus-ring inline-flex min-h-8 items-center whitespace-nowrap rounded-control border border-cl-blue-line'), m, menu), 'Build lesson under 48 px');
     fires(() => rule(t + '<span className="text-[11px]">x</span>', m, menu), '11 px text');
+    fires(() => rule(swap(t, ' [&_[data-pill-tab]]:min-h-12', ''), m, menu), 'tabs left at 44 px');
     fires(() => rule(t.replace('<PillTabs', '<OldTabs'), m, menu), 'not the pill tabs');
     fires(() => rule(t.replace('className="relative overflow-x-auto"', 'className="relative"'), m, menu), 'table not in its own scroller');
     fires(() => rule(swap(t, 'sm:min-w-[34rem]', 'min-w-[34rem]'), m, menu), 'phone table wider than the screen');
@@ -388,6 +394,35 @@ const outsideDialogs = (html) => html.replace(/<dialog[\s\S]*?<\/dialog>/g, '');
     fires(() => rule(p + '\nimport { createAdminServerSupabaseClient } from "@/lib/supabase/server";', exists), 'a server read');
     fires(() => rule(p, (rel) => rel.endsWith('layout.tsx') || exists(rel)), 'a plain layout.tsx');
     return 'fixture-only';
+  });
+
+  await test('C-11 the picker status tag is hidden on /admin/coverage only (the shared picker unchanged)', () => {
+    const PICK = 'components/admin/exam-picker/exam-picker.tsx';
+    const rule = (m, p) => {
+      assert(/<div className="min-w-0 max-w-full \[&_\[data-exam-tag\]\]:hidden" data-coverage-picker="">\s*<ExamPicker /.test(m), 'the coverage picker wrapper hides [data-exam-tag]');
+      assert(/data-exam-tag=\{live \? "live" : "draft"\}/.test(p) && /\{selected && <StatusTag live=\{selected\.isActive\} \/>\}/.test(p), 'the shared picker still draws its tag (not changed for this page)');
+      assert(!/exam-picker/.test(read('components/admin/coverage/coverage-table.tsx')), 'no second picker');
+    };
+    const m = read(MATRIX);
+    const p = read(PICK);
+    rule(m, p);
+    fires(() => rule(swap(m, ' [&_[data-exam-tag]]:hidden', ''), p), 'tag shown');
+    fires(() => rule(m, swap(p, '{selected && <StatusTag live={selected.isActive} />}', '')), 'shared picker changed');
+    // render (the hydrated picker is client-only; the server render is the no-JS form): the wrapper is there
+    assert(/data-coverage-picker=""/.test(render('PAUSED')), 'render: the wrapper');
+    return 'CSS only';
+  });
+
+  await test('C-12 prod-smoke: anonymous /dev/coverage-fixture → 404', () => {
+    const rule = (sm) => {
+      assert(/const fx = await get\('\/dev\/coverage-fixture'\);/.test(sm) && /check\('anon \/dev\/coverage-fixture → 404 \(fixture builds only\)', fx\.status === 404 && !\/data-coverage-fixture\|data-admin-coverage\/\.test\(fxBody\)/.test(sm), 'the smoke check');
+      assert(!/BYPASS|cookie/i.test((sm.match(/const fx = await get[\s\S]*?\n  \}/) || [''])[0]), 'anonymous: the shared get(), no session');
+    };
+    const sm = read('scripts/smoke/anonymous-smoke.cjs');
+    rule(sm);
+    fires(() => rule(swap(sm, 'fx.status === 404 &&', 'fx.status < 500 &&')), 'any status accepted');
+    fires(() => rule(swap(sm, "const fx = await get('/dev/coverage-fixture');", "const fx = { status: 404, text: async () => '' };")), 'check not run');
+    return 'in anonymous-smoke';
   });
 
   console.log(`\nADMIN-UX-4 coverage offline: ${passed} passed, ${failed} failed`);

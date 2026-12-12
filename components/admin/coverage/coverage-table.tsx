@@ -63,7 +63,9 @@ export function CoverageTable({ tabs, sectionsFailed }: { tabs: SectionTab[]; se
           The syllabus sections could not be read, so every topic is listed in one table.
         </p>
       )}
-      <div className="min-w-0 rounded-t-card border border-b-0 border-cl-line bg-cl-white p-1 dark:bg-cl-charcoal" data-coverage-tabs="">
+      {/* owner, 13 Dec 2026: every target on this page is 48 px (Design System v2) — the shared pills (≥ 44 px, §17) are raised
+          to 48 here only, by a wrapper rule; the shared component is unchanged */}
+      <div className="min-w-0 rounded-t-card border border-b-0 border-cl-line bg-cl-white p-1 dark:bg-cl-charcoal [&_[data-pill-tab]]:min-h-12" data-coverage-tabs="">
         <PillTabs
           label="Syllabus sections"
           idPrefix="coverage-section"

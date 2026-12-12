@@ -79,13 +79,15 @@ export function CoverageMatrix({
           <p className="mt-1 text-body-sm text-cl-slate">How much of each exam&apos;s syllabus has a published lesson, and whether students see its course.</p>
         </div>
         {exam && (
-          <div className="flex min-w-0 flex-wrap items-center gap-2.5" data-coverage-header-actions="">
-            <div className="min-w-0 max-w-full">
+          <div className="flex min-w-0 flex-wrap items-end gap-2.5 lg:shrink-0 lg:flex-nowrap" data-coverage-header-actions="">
+            {/* owner, 13 Dec 2026: the picker's Live / Draft tag is the EXAM's status — hidden on this page only (CSS, the shared
+                picker is unchanged) so a paused course never shows "Live" beside "Course paused"; the pill is the course state */}
+            <div className="min-w-0 max-w-full [&_[data-exam-tag]]:hidden" data-coverage-picker="">
               <ExamPicker exams={pickerList} selectedId={exam.id} action="/admin/coverage" />
             </div>
             <span
               className={cn(
-                "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-caption font-semibold",
+                "mb-3 inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-caption font-semibold",
                 live ? "border-success-200 bg-success-50 text-success-800" : "border-cl-line bg-cl-cloud text-cl-slate",
               )}
               data-course-status={live ? "live" : exam.launch ? "paused" : "none"}

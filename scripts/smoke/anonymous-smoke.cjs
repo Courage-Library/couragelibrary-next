@@ -204,6 +204,13 @@ const get = async (p) => { for (let i = 1; i <= 3; i++) { try { return assertVer
   }
   const adm = await get('/admin');
   check('anon /admin → 307 /auth/login', adm.status === 307 && /\/auth\/login/.test(adm.headers.get('location') || ''), `${adm.status} ${(adm.headers.get('location') || '').replace(/^https?:\/\/[^/]+/, '')}`);
+  // ADMIN-UX-4 (owner, 13 Dec 2026): the coverage screenshot fixture exists only in EXAM_UX_FIXTURE=1 builds — production
+  // answers 404 to an anonymous request, and never the fixture markup
+  {
+    const fx = await get('/dev/coverage-fixture');
+    const fxBody = await fx.text().catch(() => '');
+    check('anon /dev/coverage-fixture → 404 (fixture builds only)', fx.status === 404 && !/data-coverage-fixture|data-admin-coverage/.test(fxBody), String(fx.status));
+  }
   for (const [p, next] of [['/achievements', '/achievements'], ['/certificates', '/certificates'], ['/live-tests/some-event/result', '/live-tests/some-event/result'], ['/performance?exam=ssc-cgl', '/performance?exam=ssc-cgl']]) {
     const r = await get(p);
     const body = r.status === 200 ? await r.text() : '';
