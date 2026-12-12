@@ -33,8 +33,8 @@ let ok = true; const chk = (n, cond, info) => { if (!cond) ok = false; console.l
     for (const [k, e] of [['admin', 'qa-admin@courage-library.test'], ['staff', 'qa-staff@courage-library.test'], ['student', 'qa-student@courage-library.test']]) ids[k] = (await q(`select id from auth.users where email=$1`, [e]))[0].id;
     const lit = (o) => `'${JSON.stringify(o).replace(/'/g, "''")}'`;
     const as = async (role, cl, sql, p) => {
-      await c.query('savepoint s'); await c.query(`set local role ${role}`); await c.query(`select set_config('request.jwt.claims', ${lit(cl)}, true)`);
-      try { const r = (await c.query(sql, p)).rows; await c.query('reset role'); await c.query('release savepoint s'); return { ok: true, rows: r }; }
+      await c.query(`savepoint s; set local role ${role}; select set_config('request.jwt.claims', ${lit(cl)}, true)`); // CI-SPEED-1 B: one trip (same 3 statements)
+      try { const r = (await c.query(sql, p)).rows; await c.query('reset role; release savepoint s'); return { ok: true, rows: r }; }
       catch (e) { await c.query('rollback to savepoint s'); return { ok: false, code: e.code, msg: e.message.slice(0, 120) }; }
     };
     const SVC = { role: 'service_role' };

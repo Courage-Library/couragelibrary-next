@@ -32,7 +32,7 @@
 
 const path = require('path');
 const { assertQaExam, QA_EXAM } = require(path.join(__dirname, '_qa-exam-guard.cjs'));
-const { publishQaQuestion } = require(path.join(__dirname, '_qa-course.cjs'));
+const { publishQaQuestions } = require(path.join(__dirname, '_qa-course.cjs'));
 
 const BANK_SLUG = 'qa-fixture-run-permanent-bank';
 const CYCLE_YEARS = Object.freeze({
@@ -63,11 +63,14 @@ async function qaBankTopic(q) {
 async function qaBankQuestions(q, admin, n, tag, { language = 'en', examId = null } = {}) {
   if (!admin) throw new Error('qaBankQuestions: no actor');
   const topic = await qaBankTopic(q);
+  // CI-SPEED-1 B (owner 2026-12-13): ONE batched official publish per 25 questions (publishQaQuestions: one import, then
+  // each review stage for all versions in one statement — the same functions, actor, checklist, item shape and stems
+  // `${tag} ${i}`) instead of publishQaQuestion + a version read per question: 5 round trips per batch, was 7 per question.
   const out = [];
-  for (let i = 1; i <= n; i++) {
-    const questionId = await publishQaQuestion(q, topic, admin, `${tag} ${i}`, { language, examId });
-    const [v] = await q(`select id::text id from public.question_versions where question_id = $1 and is_current`, [questionId]);
-    out.push({ questionId: String(questionId), versionId: v.id });
+  for (let from = 1; from <= n; from += 25) {
+    const tags = [];
+    for (let i = from; i <= Math.min(n, from + 24); i++) tags.push(`${tag} ${i}`);
+    for (const x of await publishQaQuestions(q, topic, admin, tags, { language, examId })) out.push({ questionId: String(x.qid), versionId: String(x.vid) });
   }
   return out;
 }

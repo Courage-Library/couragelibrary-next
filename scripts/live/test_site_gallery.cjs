@@ -61,8 +61,10 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
       for (let attempt = 1; ; attempt++) {
         pending = [];
         try {
-          await c.end().catch(() => {});
-          c = new Client(target.pg); c.on('error', () => {}); await c.connect();
+          // CI-SPEED-1 B (owner 2026-12-13): reuse the gate's connection (no new TLS handshake per chunk); DISCARD ALL
+          // gives the chunk the clean session a new connection had. A drop (or a dead connection) → a fresh one, as before.
+          if (attempt > 1) { await c.end().catch(() => {}); c = new Client(target.pg); c.on('error', () => {}); await c.connect(); }
+          else await c.query('discard all');
           await withLiveTransaction(c, async () => { if (PRE) await c.query(MIGRATION_SQL); await q(`delete from public.site_gallery`); await fn(); });
           flush();
           return;

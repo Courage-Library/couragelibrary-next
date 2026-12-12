@@ -92,8 +92,8 @@ const PAYLOAD = (slug) => ({
     const ADMIN = { sub: adm.id, role: 'authenticated', app_metadata: { role: 'admin' } };
     const lit = (o) => `'${JSON.stringify(o).replace(/'/g, "''")}'`;
     const as = async (role, cl, sql, p) => {
-      await c.query('savepoint s'); await c.query(`set local role ${role}`); await c.query(`select set_config('request.jwt.claims', ${lit(cl)}, true)`);
-      try { const r = (await c.query(sql, p)).rows; await c.query('reset role'); await c.query('release savepoint s'); return { ok: true, rows: r }; }
+      await c.query(`savepoint s; set local role ${role}; select set_config('request.jwt.claims', ${lit(cl)}, true)`); // CI-SPEED-1 B: one trip (same 3 statements)
+      try { const r = (await c.query(sql, p)).rows; await c.query('reset role; release savepoint s'); return { ok: true, rows: r }; }
       catch (e) { await c.query('rollback to savepoint s'); return { ok: false, code: e.code, msg: String(e.message).slice(0, 240) }; }
     };
     const svc = (sql, p) => as('service_role', { role: 'service_role' }, sql, p);
@@ -101,8 +101,10 @@ const PAYLOAD = (slug) => ({
       for (let attempt = 1; ; attempt++) {
         pending = [];
         try {
-          await c.end().catch(() => {});
-          c = new Client(target.pg); c.on('error', () => {}); await c.connect();
+          // CI-SPEED-1 B (owner 2026-12-13): reuse the gate's connection (no new TLS handshake per chunk); DISCARD ALL
+          // gives the chunk the clean session a new connection had. A drop (or a dead connection) → a fresh one, as before.
+          if (attempt > 1) { await c.end().catch(() => {}); c = new Client(target.pg); c.on('error', () => {}); await c.connect(); }
+          else await c.query('discard all');
           await withLiveTransaction(c, async () => { await fn(); });
           flush();
           return;

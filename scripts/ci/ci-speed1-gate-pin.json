@@ -1,0 +1,627 @@
+{
+ "_doc": "CI-SPEED-1 (owner 2026-12-13): the gate list and the per-gate passed counts BEFORE CI-SPEED-1 — workflow at a9d30b6b, live dispatch 49024785999 (green). After the push one live dispatch must show the same live gates with the same passed counts (scripts/ci/compare-gate-counts.cjs), except the owner-approved changes in expected_changes. Never edit a count to make a run match.",
+ "before_commit": "a9d30b6b",
+ "before_run": "49024785999",
+ "expected_changes": {
+  "PAY1-B6-LIVE": {
+   "passed": 20,
+   "why": "owner 2026-12-13: B-4 without DDL + negative controls N-1, N-1b, N-2, N-3 (16 → 20)"
+  }
+ },
+ "offline_added": [
+  "QA-NULL-TIER-170",
+  "LIVE-ISOLATION-1",
+  "CI-SPEED-1-B"
+ ],
+ "offline_before": [
+  "CI-SUPPORT",
+  "NO-PERSONAL-DATA",
+  "NO-LOCAL-ONLY",
+  "NO-RUNTIME-DB",
+  "DESIGN-RATCHET",
+  "BRAND1",
+  "BRAND2",
+  "UX1B-SHELL",
+  "QF1-OFFLINE",
+  "SEC1B",
+  "SEC1C",
+  "SEC1D",
+  "QBKEY1-OFFLINE",
+  "DRILL1-OFFLINE",
+  "SYLIMPORT1-OFFLINE",
+  "QA-FIXTURE-EXCLUSION",
+  "EXAM-NOTE-PROMPT-1",
+  "HOME-1",
+  "LANDING-1",
+  "LEGACY-REDIRECTS",
+  "CATEGORY-CACHE-1",
+  "EXAM-READ-404",
+  "PUBLIC-READ-404",
+  "PUBLIC-STATS",
+  "LANDING-2",
+  "LANDING-LOOP",
+  "SITEMAP-CA-1",
+  "SEO-1",
+  "ICONS-1",
+  "NAV-1",
+  "HEADER-CLEAN-1",
+  "ADMIN-SHELL-1",
+  "OPS-LEAN-1-CI",
+  "BACKUP-INCREMENTAL",
+  "ZEPTOMAIL-ENDPOINT",
+  "LIVE-CERT-KEY-GUARD",
+  "CA-INGEST-KEY-STATUS",
+  "OPS-LEAN-1-ADMIN-READS",
+  "EXAM-UX-1",
+  "RESULT-SEC-1",
+  "RESULT-UX-1",
+  "FOOTER-1",
+  "PERF-HOME-1-WIRING",
+  "PERF-HOME-1-WIRING-SELFTEST",
+  "PUBLIC-IDENTITY",
+  "PUBLIC-IDENTITY-SELFTEST",
+  "SAFE-NET",
+  "SAFE-NET-SELFTEST",
+  "USERNAME-1",
+  "USERNAME-1-SELFTEST",
+  "UX-IMP-1",
+  "UX-IMP-1-SELFTEST",
+  "GUIDE-SCOPE-1",
+  "GUIDE-SCOPE-1-SELFTEST",
+  "COURSE-UX-1",
+  "COURSE-UX-1-SELFTEST",
+  "COURSE-POLISH-1",
+  "COURSE-POLISH-1-SELFTEST",
+  "READERS-OFFLINE",
+  "EDITOR",
+  "UX2A-OFFLINE",
+  "UX2B-OFFLINE",
+  "AUTH1-OFFLINE",
+  "AUTH1-R6-DIAG-SELFTEST",
+  "RUN-QUIET-SELFTEST",
+  "DEPLOY-GATE-1",
+  "NIGHTLY-ALERT",
+  "LIVE-QUEUE-1",
+  "LEGAL-LINK-1",
+  "BRAND-ICONS-1",
+  "AUTH-UX-1",
+  "SIGNIN-REDESIGN-1",
+  "OG-IMAGE-1",
+  "AUTH1-2B1-OFFLINE",
+  "AUTH1-2B2-OFFLINE",
+  "TYPES1-OFFLINE",
+  "REFSCAN-SELFTEST",
+  "NPD-SELFTEST",
+  "LOCAL-ONLY-SELFTEST",
+  "QA-SESSION-UNIT",
+  "QA-FLAGS-IDENTITY",
+  "ADMIN-QA-EXCLUDE",
+  "QA-IDENTITY-GUARD",
+  "ONBOARDING-F0",
+  "UXFIX1",
+  "F1-EXAM-PAGE",
+  "F2-PRACTICE",
+  "EXAM-FINALIZE1",
+  "F3-PLAYER",
+  "F4-RESULT",
+  "PROCTOR-LOG1",
+  "LEADERBOARD-GATE1",
+  "F6-LEARN",
+  "F7-CA",
+  "F11-SUPPORT",
+  "MEMORY-LOCK-F5",
+  "F8-PROFILE",
+  "F11-TICKETS",
+  "FLAGS-LIVE-STATIC",
+  "ADMIN-MFA",
+  "ADMIN-MFA-UX-1",
+  "AUTH-HARDEN-1",
+  "PLAYER-RESUME",
+  "Q7-REPORT-LINK",
+  "AGE-18",
+  "SILENT-FAIL-1",
+  "COINS-FREEZE",
+  "F9B-PAYMENTS",
+  "PAY1-B1",
+  "PAY1-B2A",
+  "PAY1-B2B",
+  "PAY1-B3",
+  "PAY1-148",
+  "PAY1-B4",
+  "PAY1-B5",
+  "PAY1-B6",
+  "PAY1-B7",
+  "ADMIN-D1-D2",
+  "ADMIN-UX1B",
+  "STUDIO-P2",
+  "MISTAKE-VERSION-1",
+  "STUDIO-P3",
+  "CA1-TAXONOMY",
+  "GAP2-1B-OFFLINE",
+  "CA2-INTAKE",
+  "LIVE-LOCK-SWEEP",
+  "CA3-LESSONS",
+  "CA4-LESSONS",
+  "CA5-COURSES",
+  "CA6-SEO",
+  "GEN-CHECK-1",
+  "SESSION-RACE-1",
+  "CA7",
+  "LAUNCH-MODE-1",
+  "INTAKE-ASSIST-1",
+  "SYLLABUS-UI-1",
+  "SYLLABUS-BROWSE-1",
+  "NAV-IA-1",
+  "ADMIN-UX-2",
+  "ADMIN-UX-2-S2",
+  "ADMIN-UX3-EXAMS",
+  "ADMIN-UX-2-FIX",
+  "ADMIN-UX-4-COVERAGE",
+  "LESSON-NODE-ID-1",
+  "IST-TIME",
+  "LESSON-QUALITY-1",
+  "SEO-TOPIC-CANON-1",
+  "LEGAL-PAGES-1",
+  "SYLLABUS-MAP-B1",
+  "BACKUP-RESILIENCE-1",
+  "SYLLABUS-MAP-B2",
+  "SYLLABUS-V3-CLOSE",
+  "SINGLE-SOURCE",
+  "EXAM-INTAKE-E1",
+  "EXAM-INTAKE-E2",
+  "TEST-CONTENT-155",
+  "ROW-LIMIT-FIX",
+  "HINDI-EMPTY-SUBJECT",
+  "ADMIN-DRAFT-EXAMS",
+  "PATTERN-FORM",
+  "PATTERN-INTAKE-P1",
+  "PATTERN-INTAKE-P2",
+  "OFFICIAL-SECTION-NAMES",
+  "CLEANUP-RETRY",
+  "PATTERN-INACTIVE-LIST",
+  "MOCK-SECTION-PATTERN",
+  "EXAM-QUESTION-LINK",
+  "MOCK-SAFETY",
+  "SECTION-CARDS",
+  "SECTION-CHOICE-GROUP",
+  "EXAM-LOGO-1",
+  "CF-IMAGES-HEALTH",
+  "EXPO-2",
+  "FEEDBACK-1",
+  "SYLLABUS-ALIAS-GUARD",
+  "MOCK-MEDIUM",
+  "QA-EXAM-GUARD",
+  "QUESTION-SUBTOPIC-MAP",
+  "TAXONOMY-MERGE-FK-CLASSIFIED",
+  "SEC-HARDEN-167",
+  "TAXONOMY-MERGE-QA-FIXTURE-GUARD",
+  "CONTENT-PURGE-169",
+  "MIGRATION-RUNNER-SELFTEST",
+  "ROLLBACK-CHAIN",
+  "KILL-LEFTOVER-SELFTEST",
+  "CI-LEAN-2-DB-SHARDS",
+  "E2E-FIXTURE-MOCK"
+ ],
+ "live": {
+  "AUTH1-2B2-PROBE-OFF": {
+   "job": "server-checks",
+   "passed": 1
+  },
+  "AUTH1-2B1-PROBE-OFF": {
+   "job": "server-checks",
+   "passed": 2
+  },
+  "BRAND2-PROBE": {
+   "job": "server-checks",
+   "passed": 15
+  },
+  "OG-IMAGE-1-PROBE": {
+   "job": "server-checks",
+   "passed": 2
+  },
+  "AUTH1-2B2-PROBE-ON": {
+   "job": "server-checks",
+   "passed": 1
+  },
+  "AUTH1-2B1-PROBE-ON": {
+   "job": "server-checks",
+   "passed": 2
+  },
+  "AUTH1-RESILIENCE-REFUSE": {
+   "job": "server-checks",
+   "passed": 8
+  },
+  "AUTH1-RESILIENCE-HANG": {
+   "job": "server-checks",
+   "passed": 8
+  },
+  "NET-PROBE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 0
+  },
+  "DB-SESSIONS-PRE": {
+   "job": "live-serial",
+   "passed": 0
+  },
+  "E2E-FIXTURE-SWEEP": {
+   "job": "live-journeys",
+   "passed": 1
+  },
+  "E2E-FIXTURE-CREATE": {
+   "job": "live-journeys",
+   "passed": 1
+  },
+  "QA-SESSION-PROBE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 2
+  },
+  "E2E-FIXTURE-INVISIBLE": {
+   "job": "live-journeys",
+   "passed": 13
+  },
+  "QF1-DB": {
+   "job": "live-journeys",
+   "passed": 15
+  },
+  "CLEANUP-1": {
+   "job": "live-journeys",
+   "passed": 0
+  },
+  "JOURNEY": {
+   "job": "live-journeys",
+   "passed": 13
+  },
+  "LINEAGE": {
+   "job": "live-journeys",
+   "passed": 6
+  },
+  "DRILL1": {
+   "job": "live-journeys",
+   "passed": 11
+  },
+  "STUDENT-DRILL": {
+   "job": "live-journeys",
+   "passed": 4
+  },
+  "CLEANUP-2": {
+   "job": "live-journeys",
+   "passed": 0
+  },
+  "FIXTURE": {
+   "job": "live-journeys",
+   "passed": 0
+  },
+  "SMOKE-STUDENT-MISTAKE-1": {
+   "job": "live-journeys",
+   "passed": 17
+  },
+  "SMOKE-STUDENT-MISTAKE-2": {
+   "job": "live-journeys",
+   "passed": 17
+  },
+  "SMOKE-STUDENT-MISTAKE-3": {
+   "job": "live-journeys",
+   "passed": 17
+  },
+  "VAULT-HEALTH": {
+   "job": "live-journeys",
+   "passed": 3
+  },
+  "F9-PRICING": {
+   "job": "live-journeys",
+   "passed": 27
+  },
+  "PAY1-B4-LIVE": {
+   "job": "live-journeys",
+   "passed": 8
+  },
+  "PAY1-B5-LIVE": {
+   "job": "live-journeys",
+   "passed": 8
+  },
+  "PAY1-B6-LIVE": {
+   "job": "live-journeys",
+   "passed": 16
+  },
+  "SMOKE-STUDENT-PAGES": {
+   "job": "live-journeys",
+   "passed": 50
+  },
+  "CLEANUP-FINAL": {
+   "job": "live-journeys",
+   "passed": 0
+  },
+  "E2E-FIXTURE-DELETE": {
+   "job": "live-journeys",
+   "passed": 1
+  },
+  "DB-SESSIONS-POST": {
+   "job": "live-serial",
+   "passed": 0
+  },
+  "RLS": {
+   "job": "live-gates (db, 45)",
+   "passed": 12
+  },
+  "GAP2-4A": {
+   "job": "live-gates (db, 45)",
+   "passed": 13
+  },
+  "READERS": {
+   "job": "live-gates (db, 45)",
+   "passed": 8
+  },
+  "SYLIMPORT1": {
+   "job": "live-gates (db, 45)",
+   "passed": 48
+  },
+  "SYLIMPORT1-SCOPE-CONTROLS": {
+   "job": "live-gates (db, 45)",
+   "passed": 7
+  },
+  "CA1-TAXONOMY-LIVE": {
+   "job": "live-gates (db, 45)",
+   "passed": 24
+  },
+  "CA2-INTAKE-LIVE": {
+   "job": "live-gates (db, 45)",
+   "passed": 13
+  },
+  "CA4-LESSONS-LIVE": {
+   "job": "live-gates (db, 45)",
+   "passed": 17
+  },
+  "LESSON-PROMPT-2-LIVE": {
+   "job": "live-gates (db, 45)",
+   "passed": 4
+  },
+  "EXAM-NOTE-PROMPT-1-LIVE": {
+   "job": "live-gates (db, 45)",
+   "passed": 6
+  },
+  "CA5-COURSES-LIVE": {
+   "job": "live-gates (db, 45)",
+   "passed": 10
+  },
+  "CA7-LIVE": {
+   "job": "live-gates (db, 45)",
+   "passed": 5
+  },
+  "LAUNCH-MODE-1-LIVE": {
+   "job": "live-gates (db, 45)",
+   "passed": 3
+  },
+  "INTAKE-ASSIST-1-LIVE": {
+   "job": "live-gates (db, 45)",
+   "passed": 19
+  },
+  "PUBLISH-IMPACT-LIVE": {
+   "job": "live-gates (db, 45)",
+   "passed": 10
+  },
+  "PUBLISH-CONFIRM-LIVE": {
+   "job": "live-gates (db, 45)",
+   "passed": 9
+  },
+  "EXAM-LOGO-1-LIVE": {
+   "job": "live-gates (db, 45)",
+   "passed": 9
+  },
+  "TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE": {
+   "job": "live-gates (db, 45)",
+   "passed": 8
+  },
+  "EXAM-CATEGORIES-LIVE": {
+   "job": "live-gates (db, 45)",
+   "passed": 5
+  },
+  "SITE-MEDIA-LIVE": {
+   "job": "live-gates (dbfree, 15)",
+   "passed": 3
+  },
+  "SITE-GALLERY-LIVE": {
+   "job": "live-gates (dbfree, 15)",
+   "passed": 4
+  },
+  "SITE-MEDIA-NO-EMAIL-LIVE": {
+   "job": "live-gates (dbfree, 15)",
+   "passed": 4
+  },
+  "USERNAME-1-LIVE": {
+   "job": "live-gates (dbfree, 15)",
+   "passed": 5
+  },
+  "PAY1-B1-LIVE": {
+   "job": "live-gates (dbfree, 15)",
+   "passed": 4
+  },
+  "PAY1-B2A-LIVE": {
+   "job": "live-gates (dbfree, 15)",
+   "passed": 9
+  },
+  "PAY1-B2B-LIVE": {
+   "job": "live-gates (dbfree, 15)",
+   "passed": 10
+  },
+  "LESSON-PERF-B3-LIVE": {
+   "job": "live-gates (dbfree, 15)",
+   "passed": 5
+  },
+  "PAY1-B3-LIVE": {
+   "job": "live-gates (dbfree, 15)",
+   "passed": 11
+  },
+  "CONTENT-PURGE-169-LIVE": {
+   "job": "live-gates (dbfree, 15)",
+   "passed": 15
+  },
+  "SECDEF-RATCHET": {
+   "job": "live-gates (security, 27)",
+   "passed": 8
+  },
+  "QBKEY1": {
+   "job": "live-gates (security, 27)",
+   "passed": 14
+  },
+  "SECDEF-S2-1": {
+   "job": "live-gates (security, 27)",
+   "passed": 7
+  },
+  "TYPES1-CLOSE": {
+   "job": "live-gates (security, 27)",
+   "passed": 3
+  },
+  "ADMIN-D1-D2": {
+   "job": "live-gates (security, 27)",
+   "passed": 5
+  },
+  "CA3-LESSONS-LIVE": {
+   "job": "live-gates (security, 27)",
+   "passed": 13
+  },
+  "LESSON-PERF": {
+   "job": "live-gates (security, 27)",
+   "passed": 1
+  },
+  "CA6-SEO-LIVE": {
+   "job": "live-gates (security, 27)",
+   "passed": 8
+  },
+  "FLAGS-LIVE": {
+   "job": "live-gates (security, 27)",
+   "passed": 5
+  },
+  "CA-ROUTES": {
+   "job": "live-gates (security, 27)",
+   "passed": 6
+  },
+  "SEC1B-LIVE": {
+   "job": "live-gates (security, 27)",
+   "passed": 32
+  },
+  "SEC1C-LIVE": {
+   "job": "live-gates (security, 27)",
+   "passed": 29
+  },
+  "SEC1D-LIVE": {
+   "job": "live-gates (security, 27)",
+   "passed": 19
+  },
+  "PAY1-PUBLIC-READS-LIVE": {
+   "job": "live-gates (security, 27)",
+   "passed": 6
+  },
+  "PAY1-REVOKE-LIVE": {
+   "job": "live-gates (security, 27)",
+   "passed": 8
+  },
+  "CATEGORY-ROUTE-LIVE": {
+   "job": "live-gates (pages, 20)",
+   "passed": 10
+  },
+  "SMOKE-ADMIN-PAGES": {
+   "job": "live-gates (pages, 20)",
+   "passed": 63
+  },
+  "SMOKE-STAFF-CONTENT": {
+   "job": "live-gates (pages, 20)",
+   "passed": 9
+  },
+  "SMOKE-ADMIN-HOME": {
+   "job": "live-gates (pages, 20)",
+   "passed": 9
+  },
+  "UX2A-LIVE": {
+   "job": "live-gates (pages, 20)",
+   "passed": 17
+  },
+  "LANDING1-PAGES": {
+   "job": "live-gates (pages, 20)",
+   "passed": 45
+  },
+  "UX2B-LIVE": {
+   "job": "live-gates (pages, 20)",
+   "passed": 5
+  },
+  "AUTH1-2B1-LIVE": {
+   "job": "live-gates (pages, 20)",
+   "passed": 2
+  },
+  "ANON-SMOKE-LOCAL": {
+   "job": "live-gates (pages, 20)",
+   "passed": 51
+  },
+  "COURSE-UX-1-LIVE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 9
+  },
+  "SYLLABUS-MAP-B1-LIVE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 18
+  },
+  "SYLLABUS-MAP-B2-LIVE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 32
+  },
+  "SYLLABUS-MAP-B3-READER-LIVE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 10
+  },
+  "SINGLE-SOURCE-LIVE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 16
+  },
+  "EXAM-INTAKE-E1-LIVE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 34
+  },
+  "EXAM-INTAKE-E2-LIVE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 18
+  },
+  "TEST-CONTENT-155-LIVE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 10
+  },
+  "ADMIN-QA-EXCLUDE-LIVE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 4
+  },
+  "PATTERN-INTAKE-P1-LIVE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 11
+  },
+  "MOCK-SAFETY-LIVE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 20
+  },
+  "SECTION-CHOICE-GROUP-LIVE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 18
+  },
+  "SYLLABUS-ALIAS-GUARD-LIVE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 13
+  },
+  "MOCK-MEDIUM-LIVE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 19
+  },
+  "QUESTION-SUBTOPIC-MAP-LIVE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 14
+  },
+  "TAXONOMY-MERGE-FK-CLASSIFIED-LIVE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 8
+  },
+  "SEC-HARDEN-167-LIVE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 32
+  },
+  "LOGO-UX1-E2E": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 15
+  }
+ }
+}

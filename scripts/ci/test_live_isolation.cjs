@@ -53,14 +53,14 @@ const WRITERS = {
   'CLEANUP-2': { key: 'the QA student\'s committed attempts', evidence: ['scripts/e2e/cleanup-student.cjs:97'], note: 'as CLEANUP-1' },
   'CLEANUP-FINAL': { key: 'the QA student\'s committed attempts', evidence: ['scripts/e2e/cleanup-student.cjs:97'], note: 'as CLEANUP-1' },
   JOURNEY: { key: 'the E2E fixture mock (cycle 2050)', evidence: ['scripts/e2e/student-journey.cjs:122'], note: 'committed: the QA student\'s attempt on the E2E fixture mock only' },
-  'PAY1-B6-LIVE': { key: 'cycle 2063 PAY1-B6', evidence: ['scripts/live/test_pay1_b6.cjs:143'], note: RB + 'no DDL since CI-SPEED-1 (migration 170 switch)' },
+  'PAY1-B6-LIVE': { key: 'cycle 2063 PAY1-B6', evidence: ['scripts/live/test_pay1_b6.cjs:145'], note: RB + 'no DDL since CI-SPEED-1 (migration 170 switch)' },
   // live-gates / dbfree
   'PAY1-B2A-LIVE': { key: 'cycle 2061 PAY1-B2A', evidence: ['scripts/live/test_pay1_b2a.cjs:202'], note: RB },
   'PAY1-B2B-LIVE': { key: 'cycle 2062 PAY1-B2B', evidence: ['scripts/live/test_pay1_b2b.cjs:163'], note: RB },
   // live-gates / security
   QBKEY1: { key: 'cycle 2067 QBKEY1', evidence: ['scripts/test_qb_key1.cjs:331'], note: RB + 'own question ids' },
-  'SECDEF-S2-1': { key: "bank tag 'SECDEF-S2-1 room'", evidence: ['scripts/live/_qa-mock.cjs:90'], note: RB + 'bank questions only (the import lock is topic + checksum; the tag is in every stem)' },
-  'CA3-LESSONS-LIVE': { key: 'the QA lesson document', evidence: ['scripts/live/test_ca3_lessons.cjs:193'], note: RB + 'no other live gate writes it (C-19 exception)' },
+  'SECDEF-S2-1': { key: "bank tag 'SECDEF-S2-1 room'", evidence: ['scripts/live/_qa-mock.cjs:93'], note: RB + 'bank questions only (the import lock is topic + checksum; the tag is in every stem)' },
+  'CA3-LESSONS-LIVE': { key: 'the QA lesson document', evidence: ['scripts/live/test_ca3_lessons.cjs:195'], note: RB + 'no other live gate writes it (C-19 exception)' },
   'FLAGS-LIVE': { key: 'cycle 2060 FLAGS-LIVE', evidence: ['scripts/live/test_flags_live.cjs:177'], note: RB },
   'PAY1-PUBLIC-READS-LIVE': { key: 'cycle 2065 PAY1-PUBLIC-READS', evidence: ['scripts/live/test_pay1_public_reads.cjs:100'], note: RB },
   'PAY1-REVOKE-LIVE': { key: 'cycle 2064 PAY1-REVOKE', evidence: ['scripts/live/test_pay1_revoke.cjs:118'], note: RB + 'its attempts are on its own mocks (per-mock lock keys)' },
