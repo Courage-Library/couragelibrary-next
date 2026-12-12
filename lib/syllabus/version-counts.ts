@@ -101,3 +101,32 @@ export async function loadLiveVersionCounts(
     return null;
   }
 }
+
+/**
+ * ADMIN-UX-2 · Screen 2 ("In bank", owner decision D4): published questions per canonical topic and per subtopic, for the
+ * topics a version maps. The SAME definition as the checks' TOPIC_NO_PUBLISHED_QUESTIONS (questions.canonical_topic_id,
+ * status 'published', any exam), so a count of 0 and the "no questions" check always agree. Read-only, session client.
+ * Any failed or cut-short read → null (the page falls back to the checks' has / has-not), never a partial number.
+ */
+export async function loadTopicQuestionCounts(
+  supabase: AppSupabaseClient,
+  topicIds: string[],
+): Promise<{ byTopic: Record<string, number>; bySubtopic: Record<string, number> } | null> {
+  const byTopic: Record<string, number> = {};
+  const bySubtopic: Record<string, number> = {};
+  try {
+    for (const ids of chunks([...new Set(topicIds)])) {
+      const rows = await pageAll((from, to) =>
+        supabase.from("questions").select("id, canonical_topic_id, subtopic_id").eq("status", "published").in("canonical_topic_id", ids).order("id").range(from, to),
+      );
+      if (rows.error || rows.truncated) return null;
+      for (const q of rows.data) {
+        byTopic[q.canonical_topic_id] = (byTopic[q.canonical_topic_id] ?? 0) + 1;
+        if (q.subtopic_id) bySubtopic[q.subtopic_id] = (bySubtopic[q.subtopic_id] ?? 0) + 1;
+      }
+    }
+    return { byTopic, bySubtopic };
+  } catch {
+    return null;
+  }
+}

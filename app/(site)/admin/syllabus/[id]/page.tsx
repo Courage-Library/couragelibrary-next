@@ -8,6 +8,8 @@ import { loadSyllabusEditorState } from "@/lib/syllabus/editor-state";
 import { SyllabusEditor } from "@/components/admin/syllabus/syllabus-editor";
 import { CA_CONTENT_SOURCE, type TopicRollup } from "@/lib/syllabus/editor-assist";
 import { computePublishImpact } from "@/lib/syllabus/publish-impact";
+import { loadTopicQuestionCounts } from "@/lib/syllabus/version-counts";
+import type { TaxLite } from "@/lib/syllabus/version-view";
 import type { SyllabusEditorNode, SyllabusTopicOption, SyllabusValidationReport, SyllabusVersionRow } from "@/types/syllabus";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +21,11 @@ export const metadata: Metadata = {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** GAP2-4b: draft editor (DRAFT) or read-only view (PUBLISHED / ARCHIVED). All writes go through server actions → RPCs. */
+/**
+ * GAP2-4b: draft editor (DRAFT) or read-only view (PUBLISHED / ARCHIVED). All writes go through server actions → RPCs.
+ * ADMIN-UX-2 · Screen 2 (owner decision 134): the same reads plus, read-only and after the guard, the cycle year, the
+ * publisher's display name, and published questions per topic / subtopic ("In bank", the checks' definition).
+ */
 export default async function AdminSyllabusVersionPage({ params }: { params: Promise<{ id: string }> }) {
   const ctx = await requireAdminPage({ allowStaff: true, path: "/admin/syllabus" });
   const { id: versionId } = await params;
@@ -44,9 +50,10 @@ export default async function AdminSyllabusVersionPage({ params }: { params: Pro
   }
   const v = version as SyllabusVersionRow;
 
-  const [examRes, editorState, taxRes, peerRes] = await Promise.all([
+  const admin = createAdminServerSupabaseClient();
+  const [examRes, editorState, taxRes, peerRes, cycleRes, auditRes] = await Promise.all([
     // inactive exams are invisible to the session client; read the title with the service role (after the guard)
-    createAdminServerSupabaseClient().from("exams").select("id, title, slug").eq("id", v.exam_id).maybeSingle(),
+    admin.from("exams").select("id, title, slug").eq("id", v.exam_id).maybeSingle(),
     loadSyllabusEditorState(supabase, v.id),
     // CA-2: a unit may map a TOPIC, SUBTOPIC or CONCEPT (shown as "Topic › Subtopic › Concept")
     supabase.from("canonical_taxonomy_nodes").select("id, name, slug, node_type, root_subject_id, parent_id, display_order, metadata").not("slug", "like", QA_RUN_SLUG_LIKE).in("node_type", ["SUBJECT", "TOPIC", "SUBTOPIC", "CONCEPT"]).eq("is_active", true),
@@ -56,7 +63,15 @@ export default async function AdminSyllabusVersionPage({ params }: { params: Pro
       .eq("exam_id", v.exam_id)
       .eq("status", "PUBLISHED")
       .eq("is_active", true),
+    v.exam_cycle_id ? admin.from("exam_cycles").select("cycle_year").eq("id", v.exam_cycle_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
+    // who published: the SYLLABUS_PUBLISH audit row (service role, after the guard); shown as a display name, never an e-mail
+    v.published_at
+      ? admin.from("admin_audit_logs").select("actor_id, created_at").eq("action_type", "SYLLABUS_PUBLISH").eq("target_id", v.id).order("created_at", { ascending: false }).limit(1)
+      : Promise.resolve({ data: [], error: null }),
   ]);
+  const actorId = (auditRes.data ?? [])[0]?.actor_id ?? null;
+  const { data: actor } = actorId ? await admin.from("user_profiles").select("full_name").eq("id", actorId).maybeSingle() : { data: null };
+  const publishedBy = v.published_at ? String(actor?.full_name ?? "").trim() || "an admin" : null;
 
   const nodes: SyllabusEditorNode[] = editorState?.nodes ?? [];
 
@@ -80,6 +95,10 @@ export default async function AdminSyllabusVersionPage({ params }: { params: Pro
     return cur?.node_type === "TOPIC" ? cur.id : id;
   };
   const rollup: TopicRollup = Object.fromEntries(tax.filter((t) => t.node_type !== "SUBJECT").map((t) => [t.id, { topicId: topicOf(t.id), level: t.node_type }]));
+  // ADMIN-UX-2 · Screen 2: a compact master-tree index (subtopic lists) + "In bank" counts for the version's topics
+  const taxLite: TaxLite = Object.fromEntries(tax.filter((t) => t.node_type !== "SUBJECT").map((t) => [t.id, { name: t.name, parent: t.parent_id, level: t.node_type }]));
+  const versionTopicIds = [...new Set(nodes.flatMap((n) => n.mappings.map((m) => rollup[m.topic_id]?.topicId ?? m.topic_id)))];
+  const questionCounts = versionTopicIds.length ? await loadTopicQuestionCounts(supabase, versionTopicIds) : { byTopic: {}, bySubtopic: {} };
   const caLinked = tax
     .filter((t) => t.node_type === "TOPIC" && t.metadata && typeof t.metadata === "object" && !Array.isArray(t.metadata) && (t.metadata as Record<string, unknown>).content_source === CA_CONTENT_SOURCE)
     .map((t) => t.id);
@@ -94,6 +113,11 @@ export default async function AdminSyllabusVersionPage({ params }: { params: Pro
     <SyllabusEditor
       version={v}
       exam={{ id: v.exam_id, title: examRes.data?.title ?? "Exam" }}
+      cycleYear={cycleRes.data?.cycle_year ?? null}
+      publishedBy={publishedBy}
+      taxLite={taxLite}
+      questionCounts={questionCounts}
+      checkedAt={new Date().toISOString()}
       nodes={nodes}
       topics={topics}
       initialReport={report}

@@ -119,16 +119,21 @@ function primariesOutsideDialogs(src) {
   return (body.match(/<Button(?![^>]*variant=)[^>]*>/g) || []).length;
 }
 
-test('E-01 editor: one primary (Publish, header); secondary saves; quiet danger Delete + confirm; grouped warnings with links (negative control)', () => {
+test('E-01 editor (ADMIN-UX-2 · Screen 2): one primary per mode in the header; secondary saves; quiet danger Delete + confirm; checks with links (negative control)', () => {
   const e = read('components/admin/syllabus/syllabus-editor.tsx');
-  assert(primariesOutsideDialogs(e) === 1 && /data-header-actions=""[\s\S]{0,400}<Button onClick=\{openPublish\}/.test(e), `primaries outside dialogs: ${primariesOutsideDialogs(e)}`);
-  const mutated = e.replace('<Button variant="secondary" onClick={saveDetails}', '<Button onClick={saveDetails}');
-  assert(primariesOutsideDialogs(mutated) === 2, 'negative control: a second primary must be counted');
-  assert(/variant="dangerQuiet" onClick=\{\(\) => setConfirm\("delete"\)\}/.test(e) && /open=\{confirm === "delete"\}/.test(e), 'quiet danger Delete with a confirm');
-  assert(/data-warnings-structure=""/.test(e) && /data-warnings-gaps=""/.test(e) && /<details className="rounded-control border border-line px-3 py-2" data-warnings-gaps="">/.test(e), 'structure open, gaps collapsed');
-  for (const x of ['Go to unit', '/admin/lessons/new?node=${g.topicId}', '/admin/questions?topic=${g.topicId}', '/admin/coverage?exam=${exam.id}', 'id="gap-filter"', 'id="gap-search"', 'Linked to Current Affairs']) assert(e.includes(x), `editor: ${x}`);
+  const parts = read('components/admin/syllabus/version-parts.tsx');
+  // no solid shared <Button> outside the dialogs; the two header primaries are exclusive (published vs draft)
+  assert(primariesOutsideDialogs(e) === 0, `shared primaries outside dialogs: ${primariesOutsideDialogs(e)}`);
+  const mutated = e.replace('<Button variant="secondary" className="h-12" onClick={saveDetails}', '<Button className="h-12" onClick={saveDetails}');
+  assert(mutated !== e && primariesOutsideDialogs(mutated) === 1, 'negative control: a second primary must be counted');
+  const header = e.slice(e.indexOf('data-header-actions=""'), e.indexOf('</header>'));
+  assert((e.match(/className=\{btnPrimary\}/g) || []).length === 2 && (header.match(/className=\{btnPrimary\}/g) || []).length === 2, 'the only primaries are the two header actions');
+  assert(/readOnly\s*\?\s*\(?\s*status === "PUBLISHED" && \([\s\S]{0,200}onClick=\{newDraftFromThis\}[\s\S]*?: isAdmin[\s\S]{0,120}onClick=\{openPublish\}/.test(header), 'New draft from this (published) or Publish… (admin, draft) — never both');
+  assert(/variant="dangerQuiet"[^>]*onClick=\{\(\) => askDelete\(n\.id\)\}/.test(e) && /open=\{confirm === "delete"\}/.test(e), 'quiet danger Delete with a confirm');
+  for (const x of ['/admin/lessons/new?node=${', '/admin/questions?topic=${', 'coverageHref={`/admin/coverage?exam=${exam.id}`}']) assert(e.includes(x), `editor: ${x}`);
+  for (const x of ['Go to unit', 'Linked to Current Affairs', 'data-check-chip', 'Show ${items.length - PAGE} more']) assert(parts.includes(x), `checks card: ${x}`);
   assert(/data-publish-impact=""/.test(e) && /disabled=\{!impact \|\| !typedOk\}/.test(e) && /Also archive version/.test(e), 'publish dialog shows the impact; confirm waits for it (and the typed phrase)');
-  assert(/data-unit-meta=""/.test(e) && /data-section-sum=""/.test(e), 'tree: unit meta + section sums');
+  assert(/data-unit-table=""/.test(e) && !/KIND_TONE|<Badge/.test(e), 'unit table; no PAPER / SECTION / UNIT chips');
   return 'ok';
 });
 

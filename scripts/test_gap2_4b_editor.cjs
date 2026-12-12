@@ -421,7 +421,8 @@ function makeHarness() {
     assert(ids('').length === 0 && ids('Percentage', { limit: 1 }).length === 1, 'empty title / limit');
     assert(JSON.stringify(suggestTopics('Percentage', topics)) === JSON.stringify(suggestTopics('Percentage', topics)), 'deterministic');
     const ui = read('components/admin/syllabus/syllabus-editor.tsx');
-    assert(/setSuggestions\(suggestTopics\(selected\.title, topics\)\)/.test(ui), 'editor does not use the helper');
+    // ADMIN-UX-2 · Screen 2: the call lives in the side panel, where the selected node is `n`
+    assert(/setSuggestions\(suggestTopics\((?:selected|n)\.title, topics\)\)/.test(ui), 'editor does not use the helper');
     const block = ui.slice(ui.indexOf('{suggestions !== null'), ui.indexOf('Active topics</legend>'));
     assert(/checked=\{picked\.some/.test(block) && !/Action\(|setUnitMappings|run\(/.test(block), 'suggestions must only toggle the pending selection');
     return '8 ranking cases; UI pre-fill only';
@@ -478,10 +479,12 @@ async function live() {
   const waitMsg = async (page, rx) => page.locator('[role=status], [role=alert]').filter({ hasText: rx }).first().waitFor({ timeout: 120000 });
   let versionUrl = null;
   try {
-    await test('E-05 qa-staff: draft → section + unit → map topic → validate; publish disabled for staff; keyboard tree; labelled controls', async () => {
+    await test('E-05 qa-staff: draft → section + unit → map topic → run checks; no publish for staff; keyboard rows; labelled controls', async () => {
       const page = await signIn('qa-staff@courage-library.test', 'QA_STAFF_PASSWORD');
       await page.goto(`${BASE}/admin/syllabus?exam=${qaExam.id}`, { waitUntil: 'networkidle', timeout: 120000 });
-      await page.getByRole('button', { name: 'New empty draft' }).click();
+      // ADMIN-UX-2: "Empty draft" sits in the New draft menu (screen 1)
+      await page.getByRole('button', { name: /^New draft/ }).click();
+      await page.getByRole('button', { name: /Empty draft/ }).click();
       // client-side router.push (no load event): poll the URL; on timeout report what the page says
       const isEditor = () => /\/admin\/syllabus\/[0-9a-f-]{36}$/.test(page.url());
       for (let t = 0; t < 120 && !isEditor(); t++) await page.waitForTimeout(1000);
@@ -490,33 +493,23 @@ async function live() {
       await page.waitForLoadState('networkidle');
       await page.getByRole('button', { name: 'Add section' }).click();
       await waitMsg(page, /Section added/);
-      await page.getByRole('treeitem').first().waitFor({ timeout: 120000 }); // the success message precedes the refreshed tree
-      await page.getByRole('treeitem').first().click();
+      // ADMIN-UX-2 · Screen 2: sections are tabs; the new section opens in the side panel
+      await page.getByRole('tab').first().waitFor({ timeout: 120000 }); // the success message precedes the refreshed tabs
       await page.getByLabel('Title').fill('QA Section');
       await page.getByRole('button', { name: 'Save details' }).click();
       await waitMsg(page, /Details saved/);
-      await page.getByRole('button', { name: 'Add unit inside' }).click();
+      await page.getByRole('button', { name: 'Add unit', exact: true }).click();
       await waitMsg(page, /Unit added/);
-      await page.getByRole('treeitem', { level: 2 }).first().waitFor({ timeout: 120000 });
-      // keyboard: focus the section item, ArrowDown → the unit, Enter selects it
-      const items = page.getByRole('treeitem');
-      await items.first().focus();
-      await page.keyboard.press('ArrowDown');
-      const focused = await page.evaluate(() => document.activeElement && document.activeElement.getAttribute('aria-level'));
-      assert(focused === '2', `ArrowDown did not reach the unit (aria-level ${focused})`);
+      const rows = page.locator('[data-unit-row]');
+      await rows.first().waitFor({ timeout: 120000 });
+      // keyboard: the unit rows are focusable; Enter selects one (its details open in the side panel)
+      await rows.first().focus();
       await page.keyboard.press('Enter');
+      assert((await rows.first().getAttribute('aria-selected')) === 'true', 'Enter did not select the unit row');
       await page.getByLabel('Title').fill(suggestTopic.name);
       await page.getByRole('button', { name: 'Save details' }).click();
       await waitMsg(page, /Details saved/);
-      // ArrowLeft moves to the parent; ArrowLeft again collapses it
-      await page.getByRole('treeitem', { level: 2 }).first().focus();
-      await page.keyboard.press('ArrowLeft');
-      const lvl = await page.evaluate(() => document.activeElement && document.activeElement.getAttribute('aria-level'));
-      assert(lvl === '1', 'ArrowLeft did not move to the parent');
-      await page.keyboard.press('ArrowLeft');
-      assert((await page.getByRole('treeitem', { level: 1 }).first().getAttribute('aria-expanded')) === 'false', 'ArrowLeft did not collapse');
-      await page.keyboard.press('ArrowRight');
-      await page.getByRole('treeitem', { level: 2 }).first().click();
+      await rows.first().click();
       // GAP2-4c: "Suggest topics" lists the matching topic unticked and maps nothing by itself
       await page.getByRole('button', { name: 'Suggest topics' }).click();
       const sug = page.locator('fieldset', { has: page.locator('legend', { hasText: 'Suggested topics' }) });
@@ -534,16 +527,15 @@ async function live() {
       assert(await page.getByRole('button', { name: 'Save topics (1)' }).isVisible(), 'selected topic not counted');
       await page.getByRole('button', { name: /^Save topics/ }).click();
       await waitMsg(page, /Topics saved/);
-      await page.getByRole('treeitem', { level: 2 }).filter({ hasText: '1 topic' }).waitFor({ timeout: 120000 });
-      await page.getByRole('button', { name: 'Validate now' }).click();
+      await page.locator('[data-in-bank]').first().waitFor({ timeout: 120000 });
+      await page.getByRole('button', { name: 'Run checks' }).click();
       await waitMsg(page, /No errors/);
-      // staff cannot publish
-      const pub = page.getByRole('button', { name: 'Publish', exact: true });
-      assert(await pub.isDisabled(), 'Publish enabled for staff');
+      // staff cannot publish: no Publish button, an explanation instead
+      assert((await page.getByRole('button', { name: /^Publish/ }).count()) === 0, 'Publish shown to staff');
       assert(await page.getByText('Only an admin can publish').isVisible(), 'no staff explanation');
       // every visible form control is labelled
       const unnamed = await page.evaluate(() =>
-        [...document.querySelectorAll('main input, main select, main textarea, main button, [role=treeitem]')]
+        [...document.querySelectorAll('main input, main select, main textarea, main button, [role=tab], [data-unit-row]')]
           .filter((el) => el.getClientRects().length && !el.closest('[hidden]'))
           .filter((el) => {
             const id = el.id;
@@ -561,7 +553,7 @@ async function live() {
       assert(versionUrl, 'no draft from E-05');
       const page = await signIn('qa-admin@courage-library.test', 'QA_ADMIN_PASSWORD');
       await page.goto(versionUrl, { waitUntil: 'networkidle', timeout: 120000 });
-      await page.getByRole('button', { name: 'Publish', exact: true }).click();
+      await page.getByRole('button', { name: 'Publish…', exact: true }).click();
       const dlg = page.getByRole('dialog', { name: /^Publish version/ });
       await dlg.waitFor();
       assert(/No version is published|will be archived/.test(await dlg.textContent()), 'confirm dialog does not say what will be archived');
@@ -570,9 +562,11 @@ async function live() {
       const rm = await readModel();
       assert(rm.state === 'AVAILABLE' && rm.nodes.length === 2 && rm.nodes.some((n) => n.title === suggestTopic.name && n.topics.length === 1), `read model: ${JSON.stringify(rm).slice(0, 200)}`);
       await page.goto(`${BASE}/admin/syllabus?exam=${qaExam.id}`, { waitUntil: 'networkidle', timeout: 120000 });
-      assert(await page.getByText('Published (live)').first().isVisible(), 'versions list does not show the live version');
+      // ADMIN-UX-2 (screen 1): the live card says "Live"; Archive sits in its ⋯ menu behind a confirm
+      assert(await page.locator('[data-live-card]').first().isVisible(), 'versions list does not show the live version');
+      await page.getByRole('button', { name: /^More actions for version/ }).first().click();
       await page.getByRole('button', { name: /^Archive version/ }).first().click();
-      await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: /^Archive version/ }).click();
       await waitMsg(page, /archived/);
       const after = await readModel();
       assert(after.state === 'NO_SYLLABUS', `after archive: ${after.state}`);
