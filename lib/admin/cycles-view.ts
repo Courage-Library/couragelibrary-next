@@ -3,17 +3,11 @@
  * the gate loads it directly. It shows the EXISTING cycle date fields only (notification, application start / end,
  * exam window start / end) — admit card, result, official notice and posts are a later lane with a migration.
  *
- * "Students see" is what the student exam page shows, computed the same way:
- *   - the cycle students get is the one services/exam-knowledge/exam-knowledge-candidate.service.ts picks (cycles by year,
- *     newest first; the first whose status is ACTIVE or UPCOMING, else the newest) — mirrored in studentCycle();
- *   - its line is cycleInfo() from lib/exams/exam-page.ts (the student page's own function) and EXAM_PAGE copy;
- *   - an exam that is not live has no student page content (the service answers INACTIVE).
+ * studentCycle() mirrors the cycle the student exam page picks; the "Students see" TEXT is built on the server by
+ * lib/admin/cycles-students.ts (it uses the student page's own modules, which never enter the admin client bundle).
  * Dates are India dates (stored as IST calendar days); "done" means the date is today or earlier in India.
  */
-import { cycleInfo } from "@/lib/exams/exam-page";
-import { EXAM_PAGE } from "@/content/exam-page";
 import { formatDateShort } from "@/lib/format";
-import type { ExamKnowledgeCandidateView } from "@/types/exam-knowledge";
 
 export interface CycleRow {
   id: string;
@@ -77,24 +71,3 @@ export function cycleTimeline(c: CycleRow, todayIst: string): TimelineStep[] {
 /** Any of the five existing date fields empty. */
 export const datesIncomplete = (c: CycleRow): boolean =>
   [c.notificationDate, c.applicationStartDate, c.applicationEndDate, c.examWindowStart, c.examWindowEnd].some((v) => !dayOf(v));
-
-/** The "Students see: …" text of one cycle of an exam. */
-export function studentsSee(cycles: CycleRow[], c: CycleRow, examLive: boolean, now: Date = new Date()): string {
-  if (!examLive) return "Nothing yet: this exam is not live";
-  const shown = studentCycle(cycles);
-  if (!shown || shown.id !== c.id) return shown ? `Not shown: students see cycle ${shown.cycleYear}` : "Nothing";
-  const info = cycleInfo(
-    {
-      cycleYear: c.cycleYear,
-      status: c.status,
-      notificationDate: c.notificationDate,
-      applicationStartDate: c.applicationStartDate,
-      applicationEndDate: c.applicationEndDate,
-      examStartDate: c.examWindowStart,
-      examEndDate: c.examWindowEnd,
-    } as unknown as ExamKnowledgeCandidateView["activeCycle"],
-    now,
-  );
-  if (!info) return "Nothing";
-  return `“${info.status} · ${info.next ?? EXAM_PAGE.cycle.noDates}”`;
-}

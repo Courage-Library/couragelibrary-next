@@ -28,6 +28,7 @@
  *   P-12 Test programs keep the same actions, form fields and data (?exam=<id>, old ?category=<slug>)
  *   P-13 route / nav / redirect / guard / SEC1C
  *   P-14 48 px targets, text ≥ 12 px, focus rings, India time on the new screens
+ *   P-15 bundle boundary: the new admin client code imports no student-site module (keeps /exams/[slug] in budget)
  *   G-1  registered in the CI offline list
  * Run: node scripts/test_admin_ux5.cjs
  */
@@ -403,6 +404,7 @@ test('P-07 scope: /admin/questions/** (the W1-B question-entry lane) and the old
 // ================================================================ part (b) — screens (approved mockup sections 1–3)
 const CYC = 'components/admin/cycles/recruitment-cycles.tsx';
 const CYC_VIEW = 'lib/admin/cycles-view.ts';
+const CYC_STUDENTS = 'lib/admin/cycles-students.ts';
 const PROG = 'components/admin/test-programs/daily-program.tsx';
 const PROG_PAGE = 'app/(site)/admin/mock-tests/programs/page.tsx';
 const CATS = 'components/admin/exam-onboarding/categories-panel.tsx';
@@ -463,8 +465,12 @@ const CYCLES = [
   CY({ id: 'c25', year: 2025, status: 'completed', n: '2025-06-01', es: '2025-09-01', ee: '2025-09-20' }),
 ];
 test('P-09 Cycles: "Recruitment cycles", picker + Add cycle, timeline of the existing dates, "Students see" from the student logic, past folded, no daily program', () => {
-  const props = { exam: { id: 'e1', title: 'SSC CGL', slug: 'ssc-cgl', isActive: true }, pickerExams: EXAMS, cycles: CYCLES, todayIst: '2026-12-13' };
+  // "Students see" is built on the server (CYC_STUDENTS, the student page's own cycleInfo) and passed as a prop; a fixed
+  // "now" (13 Dec 2026, IST) keeps the expected "Next: …" line stable over time
+  const NOW = new Date('2026-12-13T06:30:00Z');
   const rule = (src, viewSrc) => {
+    const see = loader({ ...B_STUBS, 'server-only': {} }, { [CYC_VIEW]: viewSrc })(CYC_STUDENTS).studentsSeeById(CYCLES, true, NOW);
+    const props = { exam: { id: 'e1', title: 'SSC CGL', slug: 'ssc-cgl', isActive: true }, pickerExams: EXAMS, cycles: CYCLES, studentsSee: see, todayIst: '2026-12-13' };
     const html = renderB(CYC, 'RecruitmentCycles', props, { [CYC]: src, [CYC_VIEW]: viewSrc });
     assert(/>Recruitment cycles</.test(html) && /data-cycle-add=""/.test(html), 'title + Add cycle');
     assert(/data-cycles-header-picker=""[\s\S]*?data-exam-picker=""/.test(html), 'the shared exam picker in the header');
@@ -488,8 +494,26 @@ test('P-09 Cycles: "Recruitment cycles", picker + Add cycle, timeline of the exi
   // the student logic it mirrors: exam-knowledge-candidate.service.ts' cycle choice and the student page's cycleInfo()
   const svc = read('services/exam-knowledge/exam-knowledge-candidate.service.ts');
   assert(/cyclesData\.find\(\(c\) => \['ACTIVE', 'UPCOMING'\]\.includes\(c\.status\)\) \|\|\s*cyclesData\[0\]/.test(svc), 'the student cycle choice changed — re-mirror studentCycle()');
-  assert(/import \{ cycleInfo \} from "@\/lib\/exams\/exam-page";/.test(view), 'Students see uses the student page function');
+  const students = read(CYC_STUDENTS);
+  assert(/^import "server-only";/.test(students) && /import \{ cycleInfo \} from "@\/lib\/exams\/exam-page";/.test(students), 'Students see uses the student page function, server-only');
+  assert(/studentsSee=\{exam \? studentsSeeById\(cycles, exam\.isActive\) : \{\}\}/.test(read('app/(site)/admin/exams/cycles/page.tsx')), 'the page computes Students see on the server');
   return 'header, timeline, students see, past folded';
+});
+
+// the admin client screens never import the student site's modules: doing so regrouped webpack's chunks and grew the
+// student /exams/[slug] first load past its BRAND2 P-07 budget (found by the release build, 13 Dec 2026)
+const CLIENT_SCREENS = [CYC, CYC_VIEW, PROG, 'components/admin/exam-picker/exam-picker.tsx', 'lib/admin/exam-picker-core.ts', 'components/admin/exam-onboarding/category-menu.tsx'];
+test('P-15 bundle boundary: the new admin client code imports no student-site module (lib/exams, content, the student page)', () => {
+  const rule = (get) => {
+    for (const f of CLIENT_SCREENS) {
+      const imports = [...get(f).matchAll(/^import [^;]* from "([^"]+)";/gm)].map((m) => m[1]);
+      const bad = imports.filter((p) => /^@\/(lib\/exams|content\/|app\/\(site\)\/exams)/.test(p));
+      assert(bad.length === 0, `${f} imports ${bad.join(', ')}`);
+    }
+  };
+  rule(read);
+  fires(() => rule((f) => (f === CYC_VIEW ? read(f).replace('import { formatDateShort } from "@/lib/format";', 'import { formatDateShort } from "@/lib/format";\nimport { cycleInfo } from "@/lib/exams/exam-page";') : read(f))), 'a student module in the client view');
+  return `${CLIENT_SCREENS.length} files`;
 });
 
 test('P-10 Cycle side panel: the existing form fields for both actions (edit keeps the exam window), "Exam" label', () => {

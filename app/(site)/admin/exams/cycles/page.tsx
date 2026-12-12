@@ -5,6 +5,7 @@ import { requireAdminPage } from "@/lib/auth/require-admin";
 import { loadPickerMeta } from "@/lib/admin/exam-picker-list";
 import { toPickerExams } from "@/lib/admin/exam-picker-core";
 import { getIstCurrentDateTime } from "@/lib/utils";
+import { studentsSeeById } from "@/lib/admin/cycles-students";
 
 export const dynamic = "force-dynamic";
 
@@ -56,6 +57,7 @@ export default async function AdminSchedulesPage({ searchParams }: Props) {
       exam={exam ? { id: exam.id, title: exam.title, slug: exam.slug, isActive: exam.isActive } : null}
       pickerExams={pickerExams}
       cycles={cycles}
+      studentsSee={exam ? studentsSeeById(cycles, exam.isActive) : {}}
       todayIst={getIstCurrentDateTime().istDateStr}
     />
   );

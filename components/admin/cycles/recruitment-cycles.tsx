@@ -10,7 +10,7 @@ import type { PickerExam } from "@/lib/admin/exam-picker-core";
 import { StudioDrawer } from "@/components/admin/studio/studio-drawer";
 import { btnPrimary, btnSecondary, field, pillDraft, pillLive } from "@/components/admin/exam-onboarding/exams-ui";
 import { cn } from "@/components/ui/cn";
-import { cycleTimeline, datesIncomplete, dayOf, splitCycles, studentCycle, studentsSee, type CycleRow } from "@/lib/admin/cycles-view";
+import { cycleTimeline, datesIncomplete, dayOf, splitCycles, studentCycle, type CycleRow } from "@/lib/admin/cycles-view";
 
 /**
  * ADMIN-UX-5 (approved mockup section 2): Exams › Cycles — recruitment cycles only (the 7-day daily program moved to
@@ -38,11 +38,14 @@ export function RecruitmentCycles({
   exam,
   pickerExams,
   cycles,
+  studentsSee,
   todayIst,
 }: {
   exam: CyclesExam | null;
   pickerExams: PickerExam[];
   cycles: CycleRow[];
+  /** cycle id → "Students see" text, computed on the server (lib/admin/cycles-students.ts) */
+  studentsSee: Record<string, string>;
   todayIst: string;
 }) {
   const router = useRouter();
@@ -115,7 +118,7 @@ export function RecruitmentCycles({
           <ul className="space-y-3" aria-label={`Cycles of ${exam.title}`}>
             {current.map((c) => (
               <li key={c.id}>
-                <CycleCard exam={exam} cycle={c} cycles={cycles} todayIst={todayIst} isShown={shown?.id === c.id} onEdit={() => setPanel({ mode: "edit", cycle: c })} />
+                <CycleCard exam={exam} cycle={c} see={studentsSee[c.id] ?? ""} todayIst={todayIst} isShown={shown?.id === c.id} onEdit={() => setPanel({ mode: "edit", cycle: c })} />
               </li>
             ))}
           </ul>
@@ -131,7 +134,7 @@ export function RecruitmentCycles({
               <ul className="space-y-3 border-t border-line p-3">
                 {past.map((c) => (
                   <li key={c.id}>
-                    <CycleCard exam={exam} cycle={c} cycles={cycles} todayIst={todayIst} isShown={shown?.id === c.id} onEdit={() => setPanel({ mode: "edit", cycle: c })} />
+                    <CycleCard exam={exam} cycle={c} see={studentsSee[c.id] ?? ""} todayIst={todayIst} isShown={shown?.id === c.id} onEdit={() => setPanel({ mode: "edit", cycle: c })} />
                   </li>
                 ))}
               </ul>
@@ -182,7 +185,7 @@ export function RecruitmentCycles({
   );
 }
 
-function CycleCard({ exam, cycle, cycles, todayIst, isShown, onEdit }: { exam: CyclesExam; cycle: CycleRow; cycles: CycleRow[]; todayIst: string; isShown: boolean; onEdit: () => void }) {
+function CycleCard({ exam, cycle, see, todayIst, isShown, onEdit }: { exam: CyclesExam; cycle: CycleRow; see: string; todayIst: string; isShown: boolean; onEdit: () => void }) {
   const steps = cycleTimeline(cycle, todayIst);
   const status = String(cycle.status || "").toLowerCase();
   return (
@@ -216,7 +219,7 @@ function CycleCard({ exam, cycle, cycles, todayIst, isShown, onEdit }: { exam: C
       </ol>
       <p className="mt-4 border-t border-line pt-3 text-[14px] text-fg" data-students-see="">
         <span className="text-fg-secondary">Students see: </span>
-        {studentsSee(cycles, cycle, exam.isActive)}
+        {see}
       </p>
     </article>
   );
