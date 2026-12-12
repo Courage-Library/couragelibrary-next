@@ -40,6 +40,15 @@ rewrite still fails C-0.
 next live dispatch 49050448743 (db691906: CATEGORY-ROUTE-LIVE 10/10) with no change to the category route, middleware or
 gate. Non-security → not blocking; fix as above.
 
+## STUDENT-READER-A11Y (ADMIN-UX-6 screenshots, 2026-12-13 — owner): exam guide reader has 32 px source links and 11 px text
+
+The student exam guide reader (`components/exams/exam-module-reader-view.tsx`, also the admin Knowledge "Student
+preview") renders each official source's open-link as a 32 × 32 px icon button (line ~119, `p-2` around a 16 px icon) and
+the issuing authority at 11 px (`text-[11px]`, line ~111). Both are below the rules: touch targets ≥ 48 px, student
+text ≥ 12 px (caption). Found by the ADMIN-UX-6 fixture layout check (desktop + phone, "5-document-published"). To close:
+48 px link targets (or the whole source card as one link), authority text at text-caption, a gate with a negative
+control for each, and a student-page screenshot pair. Student UI: its own lane. Not blocking.
+
 ## KNOWLEDGE-APPROVE-FROM-STATE — HIGH PRIORITY, next small lane after ADMIN-UX-6 (ADMIN-UX-6, 2026-12-13 — owner): approve accepts any from-status
 
 `AdminExamKnowledgeService.updateDocVersionReviewStatus` (services/exam-knowledge/admin-exam-knowledge.service.ts) sets
