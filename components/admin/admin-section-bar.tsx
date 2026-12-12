@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { cn } from "@/components/ui/cn";
+import { PillRouteTabs } from "@/components/admin/pill-tabs";
 import { activeSection, type NavGroup } from "@/lib/admin/nav";
 
 /**
  * ADMIN-IA-1 phase B: above every admin page — for a section with several pages, its route tabs + its page actions
+ * (pill tabs, decision 136 / DESIGN_SYSTEM §17: components/admin/pill-tabs.tsx)
  * (ADMIN-UX-2 fixes, decision 134: the path lives in the top bar only — no second breadcrumb line here) (verbs: Syllabus import, New lesson, Import questions). Everything comes from
  * the role-filtered nav the layout passes (lib/admin/nav.ts), so a tab or action the role cannot open is never shown;
  * the pages still guard themselves. Client side because the admin layout persists across navigations.
@@ -21,34 +22,14 @@ export function AdminSectionBar({ nav }: { nav: NavGroup[] }) {
   return (
     <div className="mb-5 flex flex-col gap-3" data-section-bar="">
       {(tabs.length > 1 || actions.length > 0) && (
-        <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           {tabs.length > 1 ? (
-            <nav aria-label={`${a.item.label} pages`} data-section-tabs="">
-              <ul className="-mb-px flex flex-wrap gap-1">
-                {tabs.map((t) => {
-                  const on = a.tab?.href === t.href;
-                  return (
-                    <li key={t.href}>
-                      <Link
-                        href={t.href}
-                        aria-current={on ? "page" : undefined}
-                        className={cn(
-                          "focus-ring inline-flex min-h-10 items-center rounded-t-control border-b-2 px-3 text-[14px] font-semibold",
-                          on ? "border-primary-700 text-primary-800" : "border-transparent text-fg-secondary hover:border-line hover:text-fg",
-                        )}
-                      >
-                        {t.label}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </nav>
+            <PillRouteTabs label={`${a.item.label} pages`} tabs={tabs} current={a.tab?.href ?? null} data-section-tabs="" />
           ) : (
             <span />
           )}
           {actions.length > 0 && (
-            <div className="mb-2 flex flex-wrap gap-2" data-section-actions="">
+            <div className="flex flex-wrap gap-2" data-section-actions="">
               {actions.map((x) => (
                 <Link
                   key={x.href + x.label}

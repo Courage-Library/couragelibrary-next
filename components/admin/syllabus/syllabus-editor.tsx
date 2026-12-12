@@ -8,6 +8,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/components/ui/cn";
+import { PillTabs } from "@/components/admin/pill-tabs";
 import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
@@ -371,16 +372,6 @@ export function SyllabusEditor({
     else if (e.key === "Enter" || e.key === " ") guard(() => setSelectedId(id));
     else handled = false;
     if (handled) e.preventDefault();
-  };
-  const tabRefs = useRef(new Map<string, HTMLButtonElement>());
-  const onTabKey = (e: KeyboardEvent<HTMLButtonElement>, key: string) => {
-    const list = group?.tabs ?? [];
-    const i = list.findIndex((t) => t.key === key);
-    const j = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? list.length - 1 : -2;
-    if (j === -2 || !list[j]) return;
-    e.preventDefault();
-    selectTab(list[j].key);
-    tabRefs.current.get(list[j].key)?.focus();
   };
   const rovingId = navRows.some((r) => r.node.id === selectedId) ? selectedId : (navRows[0]?.node.id ?? null);
 
@@ -1018,50 +1009,33 @@ export function SyllabusEditor({
       {/* ADMIN-UX-2 · Screen 2 (both mockups): ONE card — section tabs on top, the unit table and the side panel below */}
       <section aria-label="Sections and units" className={cn(card, "flex min-w-0 flex-col")} data-units-card="">
         {/* section tabs */}
-        <div className="flex items-end gap-2 border-b border-cl-line px-2 pt-2">
+        <div className="flex items-center gap-2 border-b border-cl-line p-2">
           <div className="relative flex min-w-0 flex-1 overflow-x-auto">
-            <div role="tablist" aria-label="Sections" className="flex gap-1" data-section-tabs="">
-              {(group?.tabs ?? []).map((t) => {
-                const on = t.key === tab?.key;
-                return (
-                  <button
-                    key={t.key}
-                    ref={(el) => {
-                      if (el) tabRefs.current.set(t.key, el);
-                      else tabRefs.current.delete(t.key);
-                    }}
-                    type="button"
-                    role="tab"
-                    id={`tab-${t.key}`}
-                    aria-selected={on}
-                    aria-controls="unit-table"
-                    tabIndex={on ? 0 : -1}
-                    onClick={() => selectTab(t.key)}
-                    onKeyDown={(e) => onTabKey(e, t.key)}
-                    className={cn(
-                      "focus-ring flex min-h-12 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-t-control border-b-2 px-3.5 text-body-sm font-medium transition-colors duration-120 ease-standard",
-                      on ? "border-cl-blue text-cl-blue-text" : "border-transparent text-cl-slate hover:bg-cl-cloud",
-                    )}
-                  >
-                    {t.title}
-                    <b
-                      className={cn("rounded-full px-2 py-px text-caption font-medium", on ? "bg-cl-blue-tint text-cl-blue-text" : "bg-cl-cloud text-cl-slate")}
-                      data-tab-meta=""
-                    >
-                      {t.units}
-                      <span className="sr-only"> {t.units === 1 ? "unit" : "units"}</span>
-                      {t.known ? ` · ${formatTotal(t.expected)} Q` : ""}
-                    </b>
-                  </button>
-                );
-              })}
-            </div>
+            <PillTabs
+              label="Sections"
+              tabs={(group?.tabs ?? []).map((t) => ({
+                key: t.key,
+                label: t.title,
+                count: (
+                  <span data-tab-meta="">
+                    {t.units}
+                    <span className="sr-only"> {t.units === 1 ? "unit" : "units"}</span>
+                    {t.known ? ` · ${formatTotal(t.expected)} Q` : ""}
+                  </span>
+                ),
+              }))}
+              selected={tab?.key ?? null}
+              onSelect={selectTab}
+              controls="unit-table"
+              scroll={false}
+              data-section-tabs=""
+            />
             {!readOnly && (
               <button
                 type="button"
                 onClick={() => addNode("SECTION", group?.paper?.id ?? null)}
                 disabled={pending}
-                className="focus-ring flex min-h-12 shrink-0 items-center gap-1 whitespace-nowrap rounded-t-control px-3 text-body-sm font-semibold text-cl-blue-text transition-colors duration-120 ease-standard hover:bg-cl-cloud"
+                className="focus-ring flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-[10px] px-3 text-body-sm font-semibold text-cl-blue-text transition-colors duration-120 ease-standard hover:bg-cl-cloud"
                 data-add-section=""
               >
                 <Plus aria-hidden="true" className="size-4" /> Add section
@@ -1072,7 +1046,7 @@ export function SyllabusEditor({
                 type="button"
                 onClick={() => addNode("PAPER", null)}
                 disabled={pending}
-                className="focus-ring flex min-h-12 shrink-0 items-center gap-1 whitespace-nowrap rounded-t-control px-3 text-body-sm font-medium text-cl-slate transition-colors duration-120 ease-standard hover:bg-cl-cloud"
+                className="focus-ring flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-[10px] px-3 text-body-sm font-medium text-cl-slate transition-colors duration-120 ease-standard hover:bg-cl-cloud"
                 data-add-paper=""
               >
                 <Plus aria-hidden="true" className="size-4" /> Add paper
@@ -1084,7 +1058,7 @@ export function SyllabusEditor({
               id="section-menu"
               ariaLabel={`More for section ${tab.section.title}`}
               button={<MoreHorizontal aria-hidden="true" className="size-5" />}
-              buttonClassName={cn(btnIcon, "mb-1")}
+              buttonClassName={btnIcon}
               panelClassName="right-0 w-64"
             >
               {(close) => {

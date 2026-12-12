@@ -161,6 +161,7 @@ const EDIT_LABELS = ['Save details', 'Save topics', 'Suggest topics', 'Use weigh
 (async () => {
   const editor = read(EDITOR);
   const parts = read(PARTS);
+  const PILLS = read('components/admin/pill-tabs.tsx');
   const view = read(VIEW);
 
   // ---------------------------------------------------------------- V-01
@@ -356,7 +357,7 @@ const EDIT_LABELS = ['Save details', 'Save topics', 'Suggest topics', 'Use weigh
       assert(/<div className="relative overflow-x-auto" id="unit-table"/.test(src) && /min-w-\[40rem\]/.test(src), 'table scrolls inside its card');
       assert(/<div className="relative flex min-w-0 flex-1 overflow-x-auto">/.test(src) && /grid-cols-\[minmax\(0,1fr\)\] lg:grid-cols/.test(src), 'tab scroller contains its sr-only text; the card grid never grows past a phone screen');
       assert(/lg:sticky lg:top-4/.test(src) && /lg:grid-cols-\[minmax\(0,1fr\)_minmax\(0,22rem\)\]/.test(src), 'sticky side panel on desktop, below on a phone');
-      assert(/data-unit-row=""[\s\S]{0,200}tabIndex=\{n\.id === rovingId \? 0 : -1\}/.test(src) && /"focus-ring cursor-pointer border-b/.test(src) && /role="tab"/.test(src), 'focusable rows + tabs with focus rings');
+      assert(/data-unit-row=""[\s\S]{0,200}tabIndex=\{n\.id === rovingId \? 0 : -1\}/.test(src) && /"focus-ring cursor-pointer border-b/.test(src) && /<PillTabs\s[\s\S]{0,900}onSelect=\{selectTab\}[\s\S]{0,120}data-section-tabs=""/.test(src) && /role="tab"/.test(PILLS) && /"focus-ring inline-flex min-h-11/.test(PILLS), 'focusable rows + tabs with focus rings (section tabs = the shared pill tabs, decision 136)');
       assert(/e\.key === "Enter" \|\| e\.key === " "/.test(src) && /e\.key === "ArrowDown"/.test(src), 'Enter selects; arrows move');
       for (const gone of ['Read-only version', 'Tag {version.version_tag}', 'Arrow keys move through the tree', 'KIND_TONE', 'Validate now'])
         assert(!src.includes(gone), `still there: ${gone}`);

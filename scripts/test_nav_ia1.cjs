@@ -205,8 +205,10 @@ test('N-8 breadcrumbs, tabs, Ctrl-K entries come from the nav', () => {
   // ADMIN-UX-2 (decision #134): no "Intakes" tab and no "Syllabus import (being rebuilt)" action any more
   assert(e.some((x) => x.kind === 'action') && !e.some((x) => /being rebuilt|Intakes/.test(x.label)) && e.some((x) => x.kind === 'page' && x.label === 'Questions › Review'), 'search entries');
   // the path is in the top bar only; the section bar keeps the tabs and page actions
+  // decision 136: the route tabs are the shared pill tabs (links with aria-current)
   const bar = read('components/admin/admin-section-bar.tsx');
-  assert(!/aria-label="Breadcrumb"/.test(bar) && !/breadcrumbs\(/.test(bar) && /aria-current=\{on \? "page" : undefined\}/.test(bar) && /filter\(\(x\) => !x\.inPage\)/.test(bar), 'section bar');
+  const pills = read('components/admin/pill-tabs.tsx');
+  assert(!/aria-label="Breadcrumb"/.test(bar) && !/breadcrumbs\(/.test(bar) && /<PillRouteTabs /.test(bar) && /aria-current=\{on \? "page" : undefined\}/.test(pills) && /filter\(\(x\) => !x\.inPage\)/.test(bar), 'section bar');
   const top = read('components/admin/admin-top-header.tsx');
   assert(/<nav aria-label="Breadcrumb"/.test(top) && /const crumbs = breadcrumbs\(pathname, nav\);/.test(top) && /aria-current=\{last \? "page" : undefined\}/.test(top), 'top bar path');
   assert(/<AdminSectionBar nav=\{nav\} \/>/.test(read('app/(site)/admin/layout.tsx')), 'the layout renders it with the role-filtered nav');

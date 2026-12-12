@@ -446,6 +446,9 @@
   --color-cl-blue-line: #c9cfff;
   --color-cl-blue-soft: #8c98ff;
   --color-cl-blue-light: #8fa0ff;
+  /* Pill tabs, dark (decision 136, DESIGN_SYSTEM §17): active background; inactive text (≥ 4.5:1, gated) */
+  --color-cl-tab-dark-tint: #262b4d;
+  --color-cl-tab-dark-slate: #a9aebb;
   --color-cl-charcoal: #18191b;
   --color-cl-charcoal-2: #25262a;
   --color-cl-charcoal-3: #2e3034;

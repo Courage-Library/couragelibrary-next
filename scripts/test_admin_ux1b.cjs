@@ -178,7 +178,9 @@ test('AB-09 a11y (static): current page, expandable groups, combobox, focus, tar
   const bar = code(read('components/admin/admin-section-bar.tsx'));
   // ADMIN-UX-2 fixes (decision 134): the breadcrumb moved to the top bar (one path per page)
   const top = code(read('components/admin/admin-top-header.tsx'));
-  assert(/aria-current=\{on \? "page" : undefined\}/.test(bar) && /<nav aria-label="Breadcrumb"/.test(top) && /min-h-10/.test(bar) && !/<div[^>]*onClick/.test(bar), 'section bar semantics');
+  // decision 136: route tabs are the shared pill tabs (links, aria-current, ≥ 44 px)
+  const pills = code(read('components/admin/pill-tabs.tsx'));
+  assert(/<PillRouteTabs /.test(bar) && /aria-current=\{on \? "page" : undefined\}/.test(pills) && /min-h-11/.test(pills) && /<nav aria-label="Breadcrumb"/.test(top) && /min-h-10/.test(bar) && !/<div[^>]*onClick/.test(bar), 'section bar semantics');
   assert(/<dialog/.test(s) && /showModal\(\)/.test(s) && /aria-label="Open admin menu"/.test(s), 'phone drawer is a modal dialog');
   assert(!/min-h-[5-8]\b|\bh-6\b|\bh-7\b|text-\[1[01]px\]|text-\[9px\]/.test(s + read('components/admin/admin-top-header.tsx') + read('components/admin/admin-search.tsx')), 'no tiny targets / text');
   const c = read('components/admin/admin-search.tsx');

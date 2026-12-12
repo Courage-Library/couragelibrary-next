@@ -18,6 +18,10 @@
  *        server (patterns page) before New pattern uses it; anything else is ignored
  *   F-08 scrollbars (decision 135): the thin / soft rules + tokens exist, the dark sidebar thumb, nothing under forced
  *        colours, and no overflow / scroll rule changed (globals.css overflow declarations pinned; the block has none)
+ *   F-09 pill tabs (decision 136, DESIGN_SYSTEM §17): one shared component — no underline; active tint + blue text,
+ *        weight 600; 12 px count; 10 px radius; 8 / 14 px padding; ≥ 44 px; the row scrolls in its own box; route tabs
+ *        stay links with aria-current; in-page tabs are ARIA tabs (roving tabindex, arrows wrap, Home / End); light and
+ *        dark pairs ≥ 4.5:1 from the tokens; used by the section bar and the syllabus version page
  * Run: node scripts/test_admin_ux2_fixes.cjs
  */
 const fs = require('fs');
@@ -344,6 +348,68 @@ const ids = (list) => list.map((e) => e.id).join(',');
     fires(() => rule(css.replace('--scrollbar-thumb: rgba(255, 255, 255, 0.28);', '--scrollbar-thumb: #c9cdd6;')), 'sidebar thumb not light on navy');
     const player = read('app/(site)/mock-tests/[id]/take/player-client.tsx');
     assert(/\[scrollbar-width:thin\]/.test(player), 'the exam player keeps its own scrollbar utility');
+  });
+
+  await test('F-09 pill tabs (decision 136): no underline, tint + blue, 12 px count, 10 px radius, ≥ 44 px, ARIA tabs, ≥ 4.5:1 light + dark', () => {
+    const PILLS = 'components/admin/pill-tabs.tsx';
+    const EDITOR = 'components/admin/syllabus/syllabus-editor.tsx';
+    const lum = (hex) => {
+      const c = hex.replace('#', '').match(/../g).map((x) => parseInt(x, 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    };
+    const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+    const rule = (src, css, bar, editor) => {
+      const cls = (src.match(/export function pillTabClass[\s\S]*?\n\}/) || [''])[0];
+      assert(cls, 'pillTabClass');
+      assert(!/border-b|underline|decoration-/.test(cls), 'no underline');
+      assert(/rounded-\[10px\]/.test(cls) && /px-3\.5 py-2/.test(cls) && /min-h-11/.test(cls) && /text-body-sm/.test(cls), '10 px radius, 8 / 14 px padding, ≥ 44 px, 14 px text');
+      assert(/\? "bg-cl-blue-tint font-semibold text-cl-blue-text dark:bg-cl-tab-dark-tint dark:text-cl-blue-light"/.test(cls), 'active: tint + blue text, 600 (+ dark)');
+      assert(/: "font-medium text-cl-slate hover:bg-cl-cloud[^"]*dark:text-cl-tab-dark-slate/.test(cls) && !/: "[^"]*\bbg-(?!cl-cloud|cl-charcoal-2)/.test(cls.split(': "')[1] || ''), 'inactive: slate, no background, cloud on hover (+ dark)');
+      assert(/export function PillCount[\s\S]{0,160}text-caption/.test(src) && /--text-caption: 0\.75rem;/.test(css), 'count 12 px');
+      assert(/export const pillRowClass = "[^"]*overflow-x-auto/.test(src) && /className=\{pillRowClass\}/.test(src), 'the row scrolls inside its own box');
+      // route tabs: links with aria-current, no tab roles
+      const route = src.slice(src.indexOf('export function PillRouteTabs'), src.indexOf('export interface PillTab '));
+      assert(/<Link href=\{t\.href\} aria-current=\{on \? "page" : undefined\}/.test(route) && !/role="tab/.test(route), 'route tabs: links + aria-current');
+      // in-page tabs: ARIA tabs
+      const inpage = src.slice(Math.max(0, src.indexOf('export function PillTabs')));
+      for (const re of [/role="tablist"/, /role="tab"/, /aria-selected=\{on\}/, /aria-controls=\{controls\}/, /tabIndex=\{t\.key === focusable \? 0 : -1\}/, /e\.key === "ArrowRight" \? \(i \+ 1\) % n/, /e\.key === "ArrowLeft" \? \(i - 1 \+ n\) % n/, /e\.key === "Home" \? 0/, /e\.key === "End" \? n - 1/, /\.focus\(\)/])
+        assert(re.test(inpage), `ARIA tabs: ${re}`);
+      // contrast from the tokens (light + dark)
+      const tok = (n) => (css.match(new RegExp(`--color-${n}: (#[0-9a-f]{6});`, 'i')) || [])[1];
+      for (const [fg, bg] of [['cl-blue-text', 'cl-blue-tint'], ['cl-slate', 'cl-white'], ['cl-slate', 'cl-cloud'], ['cl-blue-light', 'cl-tab-dark-tint'], ['cl-tab-dark-slate', 'cl-charcoal'], ['cl-tab-dark-slate', 'cl-charcoal-2']]) {
+        assert(tok(fg) && tok(bg), `token ${fg} / ${bg}`);
+        const r = ratio(tok(fg), tok(bg));
+        assert(r >= 4.5, `${fg} on ${bg}: ${r.toFixed(2)}:1 < 4.5`);
+      }
+      // users
+      assert(/<PillRouteTabs /.test(bar) && !/border-b-2/.test(bar), 'the section bar uses the route pills');
+      assert(/<PillTabs\s[\s\S]{0,900}data-section-tabs=""/.test(editor) && !/rounded-t-control border-b-2/.test(editor), 'the version page section tabs use the pills');
+    };
+    const src = read(PILLS);
+    const css = read(CSS);
+    const bar = read(BAR);
+    const editor = read(EDITOR);
+    rule(src, css, bar, editor);
+    // render: one selected tab, the only one in the tab order
+    const P = loader(STUBS)(PILLS);
+    const html = renderToStaticMarkup(h(P.PillTabs, { label: 'Sections', tabs: [{ key: 'a', label: 'A', count: '1/52' }, { key: 'b', label: 'B' }, { key: 'c', label: 'C' }], selected: 'b', onSelect: () => {}, controls: 'p' }));
+    assert((html.match(/aria-selected="true"/g) || []).length === 1 && (html.match(/tabindex="0"/g) || []).length === 1 && /id="tab-b"[^>]*tabindex="0"|tabindex="0"[^>]*id="tab-b"/.test(html), 'render: one selected tab in the tab order');
+    assert(/data-pill-count="">1\/52</.test(html), 'render: the count beside the name');
+    const routes = renderToStaticMarkup(h(P.PillRouteTabs, { label: 'Mock tests pages', tabs: [{ href: '/admin/mock-tests', label: 'Tests' }, { href: '/admin/mock-tests/patterns', label: 'Patterns' }], current: '/admin/mock-tests/patterns' }));
+    assert((routes.match(/aria-current="page"/g) || []).length === 1 && !/role="tab/.test(routes), 'render: route tabs are links, one current');
+    // negative controls
+    fires(() => rule(src.replace('"focus-ring inline-flex min-h-11', '"focus-ring inline-flex min-h-11 border-b-2'), css, bar, editor), 'an underline back');
+    fires(() => rule(src.replace('rounded-[10px]', 'rounded-full'), css, bar, editor), 'not 10 px radius');
+    fires(() => rule(src.replace('min-h-11', 'min-h-9'), css, bar, editor), 'under 44 px');
+    fires(() => rule(src.replace('bg-cl-blue-tint font-semibold text-cl-blue-text', 'bg-cl-blue-tint font-semibold text-cl-blue'), css, bar, editor), 'active text not the readable blue');
+    fires(() => rule(src.replace('<span className="text-caption', '<span className="text-body-sm'), css, bar, editor), 'count not 12 px');
+    fires(() => rule(src.replace('export const pillRowClass = "flex min-w-0 max-w-full gap-1.5 overflow-x-auto', 'export const pillRowClass = "flex min-w-0 max-w-full gap-1.5 flex-wrap'), css, bar, editor), 'row does not scroll');
+    fires(() => rule(src.replace('e.key === "Home" ? 0', 'e.key === "PageUp" ? 0'), css, bar, editor), 'no Home key');
+    fires(() => rule(src.replace('<Link href={t.href} aria-current={on ? "page" : undefined}', '<Link href={t.href} role="tab" aria-current={on ? "page" : undefined}'), css, bar, editor), 'route tabs given tab roles');
+    fires(() => rule(src, css.replace('--color-cl-tab-dark-tint: #262b4d;', '--color-cl-tab-dark-tint: #4a5290;'), bar, editor), 'dark active pair under 4.5:1');
+    fires(() => rule(src, css.replace('--color-cl-tab-dark-slate: #a9aebb;', '--color-cl-tab-dark-slate: #5b6070;'), bar, editor), 'dark inactive text under 4.5:1');
+    fires(() => rule(src, css, bar.replace('<PillRouteTabs ', '<OldTabs '), editor), 'section bar not on the pills');
+    fires(() => rule(src, css, bar, editor.replace('<PillTabs', '<OldTabs')), 'version page not on the pills');
   });
 
   console.log(`\nADMIN-UX-2 fixes offline: ${passed} passed, ${failed} failed`);
