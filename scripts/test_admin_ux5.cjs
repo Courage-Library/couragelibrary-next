@@ -29,7 +29,7 @@
  *   P-13 route / nav / redirect / guard / SEC1C
  *   P-14 48 px targets, text ≥ 12 px, focus rings, India time on the new screens
  *   P-15 bundle boundary: the new admin client code imports no student-site module (keeps /exams/[slug] in budget)
- *   P-16 loadPickerMeta never throws and leaves no unhandled rejection (a throwing client → empty map; live dispatch
+ *   P-16 loadPickerMeta never throws, leaves no unhandled rejection and logs every failure server-side (live dispatch
  *        49039910776 SEC1C-LIVE crashed on CRASH:TypeError@lib/admin/exam-picker-list.ts before this)
  *   G-1  registered in the CI offline list
  * Run: node scripts/test_admin_ux5.cjs
@@ -632,7 +632,7 @@ test('P-14 touch, text, focus, India time on the new screens: buttons ≥ 48 px,
 });
 
 // ================================================================ P-16
-test('P-16 loadPickerMeta never throws, leaves no unhandled rejection, still groups real rows', async () => {
+test('P-16 loadPickerMeta never throws, leaves no unhandled rejection, logs every failure, still groups real rows', async () => {
   // SEC1C-style client: every call returns a promise, so .select() on it is a sync TypeError.
   const recorder = () => new Proxy(function () {}, { get: (_t, p) => (p === 'then' ? undefined : recorder()), apply: () => Promise.resolve({ data: null, error: null }) });
   const q = (rows) => { const b = { select: () => b, order: () => b, range: async () => ({ data: rows, error: null }), then: (r) => r({ data: rows, error: null }) }; return b; };
@@ -640,30 +640,41 @@ test('P-16 loadPickerMeta never throws, leaves no unhandled rejection, still gro
   const run = async (src, client) => {
     const stubs = { 'server-only': {}, '@/lib/auth/require-admin': { guardAdminAction: async () => ({ ok: true, isAdmin: true, role: 'admin', userId: 'u' }) }, '@/lib/supabase/server': { createAdminServerSupabaseClient: () => client } };
     let unhandled = 0;
+    const logs = [];
     const on = () => { unhandled++; };
     process.on('unhandledRejection', on);
+    const ce = console.error;
+    console.error = (...a) => { logs.push(a.join(' ')); };
     let out;
-    try { out = { map: await loader(stubs, { [META]: src })(META).loadPickerMeta() }; } catch (e) { out = { threw: e.constructor.name }; }
+    try { out = { map: await loader(stubs, { [META]: src })(META).loadPickerMeta() }; } catch (e) { out = { threw: e.constructor.name }; } finally { console.error = ce; }
     await new Promise((r) => setTimeout(r, 30));
     process.off('unhandledRejection', on);
-    return { ...out, unhandled };
+    return { ...out, unhandled, logs };
   };
   const rule = async (src) => {
     const bad = await run(src, recorder());
     assert(!bad.threw && bad.map instanceof Map && bad.map.size === 0 && bad.unhandled === 0, `throwing client: ${JSON.stringify({ threw: bad.threw, size: bad.map && bad.map.size, unhandled: bad.unhandled })}`);
+    assert(bad.logs.length === 1 && /^\[loadPickerMeta\] picker data unavailable/.test(bad.logs[0]), 'throwing client: no server log ' + JSON.stringify(bad.logs));
+    const dbErr = { from: () => { const b = { select: () => b, order: () => b, range: async () => ({ data: null, error: { message: 'permission denied for table exams' } }), then: (r) => r({ data: [], error: null }) }; return b; } };
+    const de = await run(src, dbErr);
+    assert(de.map && de.map.size === 0 && de.logs.length === 1 && /permission denied for table exams/.test(de.logs[0]), 'returned DB error: not logged ' + JSON.stringify(de.logs));
     const ok = await run(src, good);
     const m = ok.map && ok.map.get('e1');
     assert(m && m.slug === 'ssc-cgl' && m.categoryName === 'SSC' && m.categoryOrder === 2 && m.isInternal === false, 'real rows: ' + JSON.stringify(m));
+    assert(ok.logs.length === 0, 'success logged an error');
   };
   const src = read(META);
   await rule(src);
   // negative control: the pre-fix shape (no try, a sync query in Promise.all) must fail the rule
-  const broken = swap(swap(src, '  try {\n    const c = createAdminServerSupabaseClient();', '  {\n    const c = createAdminServerSupabaseClient();'), '  } catch {\n    return new Map();\n  }\n}', '  }\n}');
+  const broken = swap(swap(src, '  try {\n    const c = createAdminServerSupabaseClient();', '  {\n    const c = createAdminServerSupabaseClient();'), '  } catch (err) {\n    logPickerFailure(err);\n    return new Map();\n  }\n}', '  }\n}');
   const brokenSync = swap(broken, '(async () => c.from("exam_categories").select("id, name, display_order, is_internal"))()', 'c.from("exam_categories").select("id, name, display_order, is_internal")');
   let fired = false;
   try { await rule(brokenSync); } catch (e) { if (e && e.setup) throw e; fired = true; }
   assert(fired, 'negative control did not fire: pre-fix loadPickerMeta');
-  return 'throwing client → empty map, 0 unhandled; real rows grouped';
+  let firedLog = false;
+  try { await rule(swap(src, '      logPickerFailure(exams.error ?? categories.error ?? new Error("exams read truncated"));\n', '')); } catch (e) { if (e && e.setup) throw e; firedLog = true; }
+  assert(firedLog, 'negative control did not fire: a returned DB error without a log');
+  return 'throwing client / DB error → empty map + one server log, 0 unhandled; real rows grouped, no log';
 });
 
 // ================================================================ G-1

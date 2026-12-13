@@ -25,11 +25,21 @@ export async function loadPickerMeta(): Promise<Map<string, PickerMeta>> {
       pageAll<{ id: string; slug: string; is_active: boolean; category_id: string | null }>(async (from, to) => c.from("exams").select("id, slug, is_active, category_id").order("id").range(from, to)),
       (async () => c.from("exam_categories").select("id, name, display_order, is_internal"))(),
     ]);
-    if (exams.error || exams.truncated || categories.error) return new Map();
+    if (exams.error || exams.truncated || categories.error) {
+      logPickerFailure(exams.error ?? categories.error ?? new Error("exams read truncated"));
+      return new Map();
+    }
     return buildMeta(exams.data, categories.data ?? []);
-  } catch {
+  } catch (err) {
+    logPickerFailure(err);
     return new Map();
   }
+}
+
+/** Server log only, so an empty picker never hides a real database failure. The error message alone: no request data, no ids, no secrets. */
+function logPickerFailure(err: unknown): void {
+  const message = err && typeof (err as { message?: unknown }).message === "string" ? (err as { message: string }).message : "unknown error";
+  console.error(`[loadPickerMeta] picker data unavailable, showing the list ungrouped: ${message.slice(0, 200)}`);
 }
 
 function buildMeta(
