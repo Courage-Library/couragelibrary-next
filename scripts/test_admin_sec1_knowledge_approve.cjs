@@ -223,7 +223,6 @@ function loadService(over) {
   };
   const stubs = {
     '@/lib/supabase/server': { createAdminServerSupabaseClient: () => fake },
-    '@/lib/supabase/quarantine': { quarantinedClient: (c) => c },
   };
   const S = loader(stubs, over ? { [SVC]: over } : {})(SVC);
   return { S, calls, setReply: (r) => { reply = r; } };
@@ -261,7 +260,7 @@ test('S-04 service: bad ids / points / partial bulk refused before the database;
   await fires(() => rule(swap(src, "  if (!isUuid(p.versionId) || !isUuid(p.actorId) || !ids || typeof p.checked !== 'boolean') {", '  if (false) {')), 'unchecked save input');
   await fires(() => rule(swap(src, '  if (viaBulk && (!p.checked || ids.length !== CHECKLIST_IDS.length)) {', '  if (false) {')), 'partial bulk');
   await fires(() => rule(swap(src, "  if (error) return refusal(error, 'The guide could not be approved.');", "  if (error) return { success: false, error: error.message };")), 'raw message');
-  await fires(() => rule(swap(src, "  if (data?.approved !== true) return { success: false, error: 'The guide could not be approved.' };", '')), 'approved:false accepted');
+  await fires(() => rule(swap(src, "  if (field(data, 'approved') !== true) return { success: false, error: 'The guide could not be approved.' };", '')), 'approved:false accepted');
   return 'ok';
 });
 

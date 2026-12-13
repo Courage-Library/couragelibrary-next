@@ -289,15 +289,6 @@
       "kind": "@ts-expect-error ×2 (required owner_user_id on create; component item shape) — also app/admin/institutes/page.tsx",
       "owner": "Community (institutes)",
       "precondition": "Decide who owns an admin-created institute (owner_user_id is required) and where city lives (no column), then align AdminInstitutesManager's InstituteItem (verificationStatus, …) with institutes. Today creating an institute fails."
-    },
-    {
-      "id": "TYPES-1:C-KNOWLEDGE-APPROVE",
-      "file": "services/exam-knowledge/knowledge-approval.server.ts",
-      "class": "C",
-      "module": "exam-knowledge",
-      "kind": "quarantinedClient",
-      "owner": "ADMIN-SEC-1",
-      "precondition": "Apply migration NNN knowledge_approve_from_state (exam_doc_review_checks, fn_exam_doc_review_check_set, fn_exam_doc_approve), npm run db:types, switch services/exam-knowledge/knowledge-approval.server.ts to the typed admin client and remove this entry + its T-08 path"
     }
   ]
 }

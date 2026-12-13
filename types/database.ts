@@ -2580,6 +2580,39 @@ export type Database = {
           },
         ]
       }
+      exam_doc_review_checks: {
+        Row: {
+          checked_at: string
+          point_id: string
+          reviewer_id: string
+          version_id: string
+          via_bulk: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          checked_at?: string
+          point_id: string
+          reviewer_id: string
+          version_id: string
+          via_bulk?: boolean
+        }
+        Update: {
+          checked_at?: string
+          point_id?: string
+          reviewer_id?: string
+          version_id?: string
+          via_bulk?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "exam_doc_review_checks_version_id_fkey"
+            columns: ["version_id"]
+            isOneToOne: false
+            referencedRelation: "exam_doc_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       exam_doc_versions: {
         Row: {
           approved_by_user_id: string | null
@@ -9869,6 +9902,25 @@ export type Database = {
           p_exam_cycle_id?: string
           p_exam_id: string
           p_language?: string
+        }
+        Returns: Json
+      }
+      fn_exam_doc_approve: {
+        Args: {
+          p_actor_email: string
+          p_actor_id: string
+          p_document_id: string
+          p_version_id: string
+        }
+        Returns: Json
+      }
+      fn_exam_doc_review_check_set: {
+        Args: {
+          p_actor_id: string
+          p_checked: boolean
+          p_point_ids: string[]
+          p_version_id: string
+          p_via_bulk?: boolean
         }
         Returns: Json
       }

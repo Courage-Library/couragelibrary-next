@@ -5,12 +5,9 @@
  * database transaction (fn_exam_doc_approve) that reads the SAVED points of the acting reviewer, checks document,
  * IN_REVIEW status and "latest version", sets APPROVED and writes the EXAM_KNOWLEDGE_APPROVE audit row. The actor
  * always comes from the caller (the action passes the session user); both functions run with the service role only.
- *
- * TYPES-1:C-KNOWLEDGE-APPROVE — quarantined client until migration NNN (knowledge_approve_from_state) is applied and
- * types are regenerated; then this file switches to the typed admin client and the register entry is removed.
+ * Migration 171 (knowledge_approve_from_state); typed admin client (types/database.ts regenerated after 171).
  */
 import { createAdminServerSupabaseClient } from '@/lib/supabase/server';
-import { quarantinedClient, type QuarantinedClient } from '@/lib/supabase/quarantine';
 import { CHECKLIST_IDS } from '@/lib/admin/knowledge-view';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -43,8 +40,11 @@ const refusal = (err: unknown, fallback: string) => {
   return code ? { success: false as const, error: KNOWLEDGE_REFUSALS[code], code } : { success: false as const, error: fallback };
 };
 
-const client = (c?: unknown): QuarantinedClient =>
-  quarantinedClient(c ?? createAdminServerSupabaseClient(), 'TYPES-1:C-KNOWLEDGE-APPROVE');
+type AdminClient = ReturnType<typeof createAdminServerSupabaseClient>;
+const client = (c?: AdminClient): AdminClient => c ?? createAdminServerSupabaseClient();
+/** a field of the jsonb object the functions return */
+const field = (data: unknown, key: string): unknown =>
+  data && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, unknown>)[key] : undefined;
 
 /** only the known point ids, each once */
 export function cleanPointIds(ids: unknown): string[] | null {
@@ -60,7 +60,7 @@ export function cleanPointIds(ids: unknown): string[] | null {
 /** save (checked) or clear the actor's own points; viaBulk only for all 10 at once ("Mark all 10 as checked…") */
 export async function saveReviewChecks(
   p: { versionId: string; actorId: string; pointIds: unknown; checked: boolean; viaBulk: boolean },
-  supabase?: unknown,
+  supabase?: AdminClient,
 ): Promise<{ success: boolean; checked?: number; error?: string; code?: string }> {
   const ids = cleanPointIds(p.pointIds);
   if (!isUuid(p.versionId) || !isUuid(p.actorId) || !ids || typeof p.checked !== 'boolean') {
@@ -78,13 +78,13 @@ export async function saveReviewChecks(
     p_via_bulk: viaBulk,
   });
   if (error) return refusal(error, 'The checklist could not be saved.');
-  return { success: true, checked: Number(data?.checked ?? 0) };
+  return { success: true, checked: Number(field(data, 'checked') ?? 0) };
 }
 
 /** IN_REVIEW → APPROVED from the SAVED checklist, in one transaction with the audit row */
 export async function approveFromSavedState(
   p: { versionId: string; documentId: string; actorId: string; actorEmail: string },
-  supabase?: unknown,
+  supabase?: AdminClient,
 ): Promise<{ success: boolean; error?: string; code?: string; bulkConfirmed?: boolean }> {
   if (!isUuid(p.versionId) || !isUuid(p.documentId) || !isUuid(p.actorId)) {
     return { success: false, error: KNOWLEDGE_REFUSALS.KNOWLEDGE_APPROVE_BAD_INPUT, code: 'KNOWLEDGE_APPROVE_BAD_INPUT' };
@@ -96,14 +96,14 @@ export async function approveFromSavedState(
     p_actor_email: typeof p.actorEmail === 'string' ? p.actorEmail : '',
   });
   if (error) return refusal(error, 'The guide could not be approved.');
-  if (data?.approved !== true) return { success: false, error: 'The guide could not be approved.' };
-  return { success: true, bulkConfirmed: data.bulkConfirmed === true };
+  if (field(data, 'approved') !== true) return { success: false, error: 'The guide could not be approved.' };
+  return { success: true, bulkConfirmed: field(data, 'bulkConfirmed') === true };
 }
 
 /** the actor's saved points that still count (saved after the version's last change) — for showing the checklist */
 export async function loadSavedReviewChecks(
   p: { versionId: string; actorId: string; sinceIso: string },
-  supabase?: unknown,
+  supabase?: AdminClient,
 ): Promise<string[]> {
   if (!isUuid(p.versionId) || !isUuid(p.actorId)) return [];
   const { data, error } = await client(supabase)
@@ -113,5 +113,5 @@ export async function loadSavedReviewChecks(
     .eq('reviewer_id', p.actorId)
     .gte('checked_at', p.sinceIso);
   if (error || !Array.isArray(data)) return [];
-  return CHECKLIST_IDS.filter((id) => data.some((r: { point_id?: unknown }) => r.point_id === id));
+  return CHECKLIST_IDS.filter((id) => data.some((r) => r.point_id === id));
 }
