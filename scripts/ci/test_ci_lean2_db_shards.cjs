@@ -35,8 +35,10 @@ const WF = read('.github/workflows/ci-gates.yml');
 const CAPS = JSON.parse(read('scripts/ci/live-gate-caps.json')).gates;
 
 // The old db list (main d8d07a06, one shard), in its run order. The new layout must replay exactly this order.
+// QA-STUDENT-SHARED (owner 2026-12-13): LESSON-PERF-B3-LIVE joined from dbfree (it writes QA-student lesson progress;
+// group PROGRESS-QA), before CA5-COURSES-LIVE.
 const OLD_DB_ORDER = ['QA-SESSION-PROBE', 'RLS', 'GAP2-4A', 'READERS', 'SYLIMPORT1', 'SYLIMPORT1-SCOPE-CONTROLS', 'CA1-TAXONOMY-LIVE',
-  'CA2-INTAKE-LIVE', 'CA4-LESSONS-LIVE', 'LESSON-PROMPT-2-LIVE', 'EXAM-NOTE-PROMPT-1-LIVE', 'CA5-COURSES-LIVE', 'CA7-LIVE',
+  'CA2-INTAKE-LIVE', 'CA4-LESSONS-LIVE', 'LESSON-PROMPT-2-LIVE', 'EXAM-NOTE-PROMPT-1-LIVE', 'LESSON-PERF-B3-LIVE', 'CA5-COURSES-LIVE', 'CA7-LIVE',
   'LAUNCH-MODE-1-LIVE', 'INTAKE-ASSIST-1-LIVE', 'PUBLISH-IMPACT-LIVE', 'PUBLISH-CONFIRM-LIVE', 'EXAM-LOGO-1-LIVE', 'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE',
   'EXAM-CATEGORIES-LIVE', 'COURSE-UX-1-LIVE', 'SYLLABUS-MAP-B1-LIVE', 'SYLLABUS-MAP-B2-LIVE', 'SYLLABUS-MAP-B3-READER-LIVE',
   'SINGLE-SOURCE-LIVE', 'EXAM-INTAKE-E1-LIVE', 'EXAM-INTAKE-E2-LIVE', 'TEST-CONTENT-155-LIVE', 'ADMIN-QA-EXCLUDE-LIVE',
@@ -63,6 +65,8 @@ const MEASURED = {
   'SYLLABUS-ALIAS-GUARD-LIVE': 46, 'MOCK-MEDIUM-LIVE': 161, 'QUESTION-SUBTOPIC-MAP-LIVE': 240,
   'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE': 180, 'SEC-HARDEN-167-LIVE': 240, 'LOGO-UX1-E2E': 79,
   'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE': 240,
+  // QA-STUDENT-SHARED: measured in dbfree — 30 s (dispatch 49100136062), 34 s (dispatch 49088011771); the larger is pinned
+  'LESSON-PERF-B3-LIVE': 34,
 };
 // set-up before the first gate (checkout, install, build, server start: 128 s in job 148469099987) + teardown, rounded up
 const JOB_OVERHEAD_S = 150;
@@ -81,6 +85,7 @@ const CAPS_PINNED = {
   'SECTION-CHOICE-GROUP-LIVE': 240, 'SYLLABUS-ALIAS-GUARD-LIVE': 180, 'MOCK-MEDIUM-LIVE': 240,
   'QUESTION-SUBTOPIC-MAP-LIVE': 240, 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE': 180, 'SEC-HARDEN-167-LIVE': 240, 'LOGO-UX1-E2E': 240,
   'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE': 240,
+  'LESSON-PERF-B3-LIVE': 240,
 };
 
 // The conflict map: object groups (what is written / locked, inside each gate's ONE rolled-back transaction with
@@ -118,7 +123,8 @@ const CONFLICT_MAP = {
   },
   'PROGRESS-QA': {
     objects: 'user_lesson_progress / lesson_reading_sessions / lesson_quick_check_attempts of the QA student (key user_id + document_id)',
-    gates: ['CA5-COURSES-LIVE', 'PUBLISH-IMPACT-LIVE', 'PUBLISH-CONFIRM-LIVE', 'COURSE-UX-1-LIVE'],
+    // QA-STUDENT-SHARED (2026-12-13): LESSON-PERF-B3-LIVE L-2 opens the QA lesson signed in as the QA student → READING row
+    gates: ['CA5-COURSES-LIVE', 'PUBLISH-IMPACT-LIVE', 'PUBLISH-CONFIRM-LIVE', 'COURSE-UX-1-LIVE', 'LESSON-PERF-B3-LIVE'],
   },
   'PATTERN-QA': {
     objects: 'exam_cycles / exam_patterns / pattern_sections / exam_selection_stages / mock_templates / mock_tests of the QA exam',

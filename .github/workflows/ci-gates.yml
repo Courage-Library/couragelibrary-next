@@ -664,6 +664,7 @@ jobs:
             "$Q CA4-LESSONS-LIVE -- node scripts/live/test_ca4_lessons.cjs" \
             "$Q LESSON-PROMPT-2-LIVE -- node scripts/live/test_lesson_prompt_2.cjs" \
             "$Q EXAM-NOTE-PROMPT-1-LIVE -- node scripts/live/test_exam_note_prompt1.cjs" \
+            "$Q LESSON-PERF-B3-LIVE -- node scripts/live/test_lesson_perf_b3.cjs http://localhost:3100" \
             "$Q CA5-COURSES-LIVE -- node scripts/live/test_ca5_courses.cjs" \
             "$Q CA7-LIVE -- node scripts/live/test_ca7.cjs" \
             "$Q LAUNCH-MODE-1-LIVE -- node scripts/live/test_launch_mode1.cjs" \
@@ -690,7 +691,6 @@ jobs:
             "$Q PAY1-B1-LIVE -- node scripts/live/test_pay1_b1.cjs" \
             "$Q PAY1-B2A-LIVE -- node scripts/live/test_pay1_b2a.cjs" \
             "$Q PAY1-B2B-LIVE -- node scripts/live/test_pay1_b2b.cjs" \
-            "$Q LESSON-PERF-B3-LIVE -- node scripts/live/test_lesson_perf_b3.cjs http://localhost:3100" \
             "$Q PAY1-B3-LIVE -- node scripts/live/test_pay1_b3.cjs" \
             "$Q CONTENT-PURGE-169-LIVE --keep-log $RUNNER_TEMP/gate-logs -- node scripts/live/test_content_purge_169_live.cjs --post http://localhost:3100"
       - name: Live gates — shard security (catalog / authz / row-disjoint DB gates; summary lines only)

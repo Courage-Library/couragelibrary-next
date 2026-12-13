@@ -8,8 +8,8 @@
    "why": "owner 2026-12-13: B-4 without DDL + negative controls N-1, N-1b, N-2, N-3 (16 → 20)"
   },
   "SMOKE-ADMIN-PAGES": {
-   "passed": 67,
-   "why": "owner 2026-12-13 ADMIN-UX-6 release: one more admin page checked (/admin/knowledge/queue → 200, renders), 66 → 67; no check removed"
+   "passed": 69,
+   "why": "owner 2026-12-13 ADMIN-UX-6: one more admin page (/admin/knowledge/queue) = 3 more PASS lines (go(): required element + network pattern; the loop: → 200, renders): 21×3+3 = 66 → 22×3+3 = 69, as printed by live dispatch 49100136062 (b74ee06d); no check removed"
   }
  },
  "offline_added": [
@@ -450,7 +450,7 @@
    "passed": 10
   },
   "LESSON-PERF-B3-LIVE": {
-   "job": "live-gates (dbfree, 15)",
+   "job": "live-gates (db, 45)",
    "passed": 5
   },
   "PAY1-B3-LIVE": {
@@ -643,6 +643,13 @@
    "to": 66,
    "run": "49050448743",
    "why": "raised on main by ADMIN-UX-5 / SEC1C-STRICT (dabadb47..db691906) before CI-SPEED-1 landed; main's own green live dispatch 49050448743 (db691906) printed this count"
+  }
+ },
+ "shard_moves": {
+  "LESSON-PERF-B3-LIVE": {
+   "from": "live-gates (dbfree, 15)",
+   "to": "live-gates (db, 45)",
+   "why": "owner 2026-12-13 QA-STUDENT-SHARED: it writes QA-student lesson progress (L-2 signed-in open; QA-STUDENT-CLEAN now deletes it), so C-19 shard isolation puts it in the db shard, serialized with CA5-COURSES-LIVE / PUBLISH-CONFIRM-LIVE (live dispatch 49100136062). Passed count unchanged (5)."
   }
  }
 }

@@ -2,6 +2,36 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## QA-STUDENT-SHARED (ADMIN-UX-6 release, 2026-12-13 — owner): live gates share the QA student across parallel shards
+
+Live dispatch 49100136062 (b74ee06d): CA5-COURSES-LIVE C-2 and PUBLISH-CONFIRM-LIVE Z (db shard) failed on a QA-student
+progress row that LESSON-PERF-B3-LIVE (dbfree shard, in parallel) wrote at 10:55:12 (L-2 opens the QA lesson signed in;
+master-lesson-page records READING → user_lesson_progress + lesson_reading_sessions + one ARTICLE_VIEWED event). In every
+earlier run the live-journeys cleanup (cleanup-student.cjs: CLEANUP-2 / CLEANUP-FINAL) happened to delete it before CA5
+ran; this time journeys died at E2E-FIXTURE-CREATE (10:50) and its CLEANUP-FINAL ran before the write. Fixed for
+LESSON-PERF-B3 (QA-STUDENT-CLEAN: refuses to start on a pre-existing row, deletes its own rows in `finally`, L-4 asserts 0
+left) and moved into the db shard; C-2 / Z now print the leftover document prefixes. The hidden dependency remains for the others. QA-student progress
+writers / counters by shard (CI-SPEED-1 did not change these placements; db, dbfree, security, pages and live-journeys run in
+parallel, dbtail after db + journeys):
+- LESSON-PERF-B3-LIVE — writes through the lesson page; now cleans up after itself AND moved from dbfree to the db shard
+  (CI-SPEED-1 C-19 shard isolation flagged it once its writes were explicit), serialized with CA5 / PUBLISH-CONFIRM
+- db (sequential within the shard): CA5-COURSES-LIVE (writes, counts ALL own rows in C-2), CA7-LIVE (writes),
+  PUBLISH-IMPACT-LIVE (writes), PUBLISH-CONFIRM-LIVE (writes, counts ALL QA-student rows in Z)
+- dbtail: COURSE-UX-1-LIVE (writes and deletes, scoped to its own document)
+- live-journeys: CLEANUP-1 / CLEANUP-2 / CLEANUP-FINAL (delete ALL of the QA student's rows)
+**To close:** every live gate that writes QA-student rows deletes exactly its own in `finally` (or runs in a rolled-back
+transaction), and a gate cannot depend on another job's cleanup; or each parallel shard gets its own QA student. Keep C-2
+/ Z counting all rows (that is what caught this).
+
+## E2E-CREATE-DIAG (ADMIN-UX-6 release, 2026-12-13 — owner): E2E-FIXTURE-CREATE's rollback reason is not in the CI log
+
+Live dispatch 49100136062: `E2E-FIXTURE-CREATE FAIL … failing [E2E-FIXTURE-CREATE]` at 10:50:02, nothing else — run-quiet
+withholds the `FAIL E2E-FIXTURE-CREATE rolled back — <reason>` line and no artifact is kept. Read-only afterwards: 0
+qa-fixture-run-* mocks / templates, 0 QA-student attempts (the one transaction rolled back; nothing partial). The journeys
+then did not run and their cleanup ran too early (QA-STUDENT-SHARED). **To close:** print the create rollback reason as a
+DIAG line through run-quiet (sanitized: refusal kind / SQLSTATE / table name only, never values), with a negative control
+that a forced refusal shows its reason; then classify the next occurrence.
+
 ## SEC1C-INLINE-BUILDER (ADMIN-UX-5 release, 2026-12-13 — owner): query builders built inline inside Promise.all
 
 Live dispatch 49039910776 (c1473d8f): SEC1C-LIVE crashed (`CRASH:TypeError@lib/admin/exam-picker-list.ts`). In

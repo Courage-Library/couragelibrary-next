@@ -209,7 +209,9 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
     pending = [];
     const [z] = await q(`select count(*)::int n from public.exam_syllabus_versions where exam_id = $1 and status = 'PUBLISHED'`, [qa.id]);
     const [p] = await q(`select count(*)::int n from public.user_lesson_progress where user_id = $1`, [ids['qa-student']]);
-    chk('Z nothing left behind (no QA version published, no QA-student progress row)', z.n === 0 && p.n === 0, JSON.stringify({ z, p }));
+    // QA-STUDENT-SHARED (detail only, assertion unchanged): the 8-char prefix of each leftover QA-student progress document
+    const leftoverDocs = p.n ? (await q(`select document_id::text d from public.user_lesson_progress where user_id = $1`, [ids['qa-student']])).map((r) => r.d.slice(0, 8)) : [];
+    chk('Z nothing left behind (no QA version published, no QA-student progress row)', z.n === 0 && p.n === 0, JSON.stringify({ z, p, leftoverDocs }));
     flush();
   } catch (e) {
     ok = false;

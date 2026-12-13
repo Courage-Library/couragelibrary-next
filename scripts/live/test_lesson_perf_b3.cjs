@@ -15,7 +15,16 @@
  *   L-2 a write OUTSIDE the app (service role, no invalidation) sets it back to Free → the signed-in QA student sees FREE
  *       at once (live per-request check) while the anonymous page still shows the cached PRO (anonymous = cached)
  *   L-3 the admin clicks "Use the default" → the NEXT anonymous request shows FREE again
- *   L-4 cleanup: no LESSON row for the lesson is left (also on any failure)
+ *   L-4 cleanup: no LESSON row for the lesson is left (also on any failure); QA-STUDENT-CLEAN: the QA student has no
+ *       progress / reading-session / ARTICLE_VIEWED row for the lesson left either
+ *
+ * QA-STUDENT-CLEAN (owner 2026-12-13, live dispatch 49100136062): L-2 opens the lesson as the QA student, and a signed-in
+ * open records READING (components/learning/master-lesson-page.tsx → fn_lesson_progress_save: user_lesson_progress +
+ * lesson_reading_sessions + one ARTICLE_VIEWED event). Those rows used to stay until the live-journeys cleanup ran, and
+ * CA5-COURSES-LIVE C-2 / PUBLISH-CONFIRM-LIVE Z (db shard, in parallel) count every QA-student row. Now: the QA student
+ * must have NO such row for the lesson before the gate starts (else L-0 FAILS and nothing is written or deleted), and
+ * `finally` deletes exactly that student's rows for that lesson in the 3 tables (also on a throw); L-4 asserts 0 left.
+ * Negative controls (pure verdicts, folded into L-0 / L-4): a pre-existing row refuses the start; a leftover fails L-4.
  *
  * Usage: node scripts/live/test_lesson_perf_b3.cjs [http://localhost:3100]
  */
@@ -38,6 +47,49 @@ const chk = (n, cond, info) => {
   console.log(`${cond ? 'PASS' : 'FAIL'} ${n}${info ? ' — ' + String(info).slice(0, 400) : ''}`);
 };
 
+// QA-STUDENT-CLEAN: the QA student's rows for ONE lesson in the three tables a signed-in open writes ($1 user, $2 lesson)
+const STUDENT_ROWS_SQL = `select
+    (select count(*)::int from public.user_lesson_progress where user_id = $1 and document_id = $2) progress,
+    (select count(*)::int from public.lesson_reading_sessions where user_id = $1 and document_id = $2) sessions,
+    (select count(*)::int from public.learning_activity_events where user_id = $1 and event_type = 'ARTICLE_VIEWED' and metadata->>'document_id' = $2::text) events`;
+/** fail-closed: unread counts (null) are never "clean" */
+const anyStudentRows = (r) => !r || r.progress + r.sessions + r.events > 0;
+/** the gate refuses to start when the QA student already has a row for the lesson (it would not know which rows are its own) */
+const refuseStart = (rows) => anyStudentRows(rows);
+/** L-4: no LESSON row, paywall still off, no QA-student row for the lesson */
+const cleanAfter = (after) => !after.row && after.paywallOn === false && !anyStudentRows(after.studentRows);
+const Z0 = { progress: 0, sessions: 0, events: 0 };
+const CONTROLS = [
+  ['a pre-existing progress row refuses the start', refuseStart({ ...Z0, progress: 1 }) === true],
+  ['a pre-existing ARTICLE_VIEWED event refuses the start', refuseStart({ ...Z0, events: 1 }) === true],
+  ['unread counts refuse the start', refuseStart(null) === true],
+  ['no row → the start is allowed', refuseStart(Z0) === false],
+  ['a leftover reading session fails L-4', cleanAfter({ row: null, paywallOn: false, studentRows: { ...Z0, sessions: 1 } }) === false],
+  ['a leftover progress row fails L-4', cleanAfter({ row: null, paywallOn: false, studentRows: { ...Z0, progress: 1 } }) === false],
+  ['nothing left → L-4 passes', cleanAfter({ row: null, paywallOn: false, studentRows: Z0 }) === true],
+];
+const controlsOk = CONTROLS.every(([, ok]) => ok);
+const controlsInfo = () => `${CONTROLS.filter(([, ok]) => ok).length}/${CONTROLS.length} negative controls${controlsOk ? '' : ' — BROKEN: ' + CONTROLS.filter(([, ok]) => !ok).map(([n]) => n).join('; ')}`;
+const fmtRows = (r) => (r ? `progress ${r.progress}, reading sessions ${r.sessions}, ARTICLE_VIEWED ${r.events}` : 'unread');
+
+/** QA-STUDENT-CLEAN: delete exactly the QA student's rows for the lesson in the three tables (one committed transaction) */
+async function deleteStudentRows(studentId, lessonId) {
+  const c = pgClient();
+  await c.connect();
+  try {
+    await safeBegin(c);
+    await c.query('delete from public.user_lesson_progress where user_id = $1 and document_id = $2', [studentId, lessonId]);
+    await c.query('delete from public.lesson_reading_sessions where user_id = $1 and document_id = $2', [studentId, lessonId]);
+    await c.query(`delete from public.learning_activity_events where user_id = $1 and event_type = 'ARTICLE_VIEWED' and metadata->>'document_id' = $2::text`, [studentId, lessonId]);
+    await c.query('COMMIT');
+  } catch (e) {
+    await c.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    await c.end().catch(() => {});
+  }
+}
+
 async function readState() {
   const c = pgClient();
   await c.connect();
@@ -48,8 +100,10 @@ async function readState() {
         where d.document_type = 'NODE_LESSON' and d.status = 'PUBLISHED' and n.is_active and d.is_test_content order by d.updated_at desc limit 1`)).rows;
     const row = lesson ? (await c.query(`select tier from public.access_policies where item_kind = 'LESSON' and item_key = $1`, [lesson.id])).rows[0] : null;
     const def = (await c.query(`select tier from public.access_policies where item_kind = 'LESSON' and item_key = '*'`)).rows[0];
+    const [stu] = (await c.query('select id from auth.users where email = $1', [STUDENT])).rows;
+    const studentRows = lesson && stu ? (await c.query(STUDENT_ROWS_SQL, [stu.id, lesson.id])).rows[0] : null;
     await c.query('ROLLBACK');
-    return { paywallOn: sw ? sw.paywall_enabled === true : null, lesson, row: row || null, def: def ? def.tier : null };
+    return { paywallOn: sw ? sw.paywall_enabled === true : null, lesson, row: row || null, def: def ? def.tier : null, studentId: stu ? stu.id : null, studentRows };
   } finally {
     await c.end().catch(() => {});
   }
@@ -79,6 +133,13 @@ async function studentTier(route) {
     process.exit(s.paywallOn === true || s.row ? 1 : 0);
   }
   const id = s.lesson.id;
+  if (!s.studentId || refuseStart(s.studentRows) || !controlsOk) {
+    // QA-STUDENT-CLEAN: the QA student already has rows for this lesson (or the controls are broken) → refuse; delete NOTHING
+    chk('L-0 preconditions: the QA student has no progress / reading-session / ARTICLE_VIEWED row for the QA lesson', false,
+      `${s.studentId ? fmtRows(s.studentRows) : 'QA student missing'} — refusing to start, nothing written or deleted; ${controlsInfo()}`);
+    console.log('LESSON-PERF-B3 live: FAILURES');
+    process.exit(1);
+  }
   const route = `/learn/${s.lesson.hierarchy_path.split('.').join('/')}`;
   const admin = supabaseAdmin();
   const { chromium } = require('playwright');
@@ -86,7 +147,7 @@ async function studentTier(route) {
   try {
     const a0 = await anonTier(route);
     const a0b = await anonTier(route);
-    chk('L-0 preconditions: paywall OFF, QA test lesson without its own row, LESSON default FREE; anonymous page → FREE (twice)', a0.status === 200 && a0.tier === 'FREE' && a0b.tier === 'FREE', `${a0.status} ${a0.tier} / ${a0b.tier}`);
+    chk('L-0 preconditions: paywall OFF, QA test lesson without its own row, LESSON default FREE, no QA-student row for it; anonymous page → FREE (twice)', controlsOk && a0.status === 200 && a0.tier === 'FREE' && a0b.tier === 'FREE', `${controlsInfo()}; ${a0.status} ${a0.tier} / ${a0b.tier}`);
 
     // the admin page as the QA admin (MFA-elevated session cookies; no password, no captcha)
     const ctx = await browser.newContext();
@@ -132,8 +193,15 @@ async function studentTier(route) {
         if (i === 3) console.log('WARN cleanup could not reach the database — check access_policies for the QA lesson');
       }
     }
+    // QA-STUDENT-CLEAN: the QA student's rows for this lesson (L-2's signed-in open) — only this student, only this lesson
+    for (let i = 1; i <= 3; i++) {
+      try { await deleteStudentRows(s.studentId, id); break; } catch {
+        if (i === 3) console.log('WARN cleanup could not delete the QA-student rows for the QA lesson — L-4 reports what is left');
+      }
+    }
     const after = await readState();
-    chk('L-4 cleanup: no LESSON row left for the QA lesson; paywall still OFF', !after.row && after.paywallOn === false, `row ${after.row ? after.row.tier : 'none'}`);
+    chk('L-4 cleanup: no LESSON row left for the QA lesson; paywall still OFF; no QA-student progress / reading-session / ARTICLE_VIEWED row left for it',
+      controlsOk && cleanAfter(after), `row ${after.row ? after.row.tier : 'none'}; QA student: ${fmtRows(after.studentRows)}; ${controlsInfo()}`);
   }
   console.log(`LESSON-PERF-B3 live: ${ok ? 'ALL PASS' : 'FAILURES'}`);
   process.exit(ok ? 0 : 1);

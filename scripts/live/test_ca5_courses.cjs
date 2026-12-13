@@ -207,8 +207,10 @@ const EXISTING_HASH = `select
       const other = await as('authenticated', STAFF, `select count(*)::int n from public.user_lesson_progress where user_id = $1`, [ids.student]);
       const otherSave = await save(STAFF, docs.subA, 'READING');
       const [staffRow] = await q(`select user_id from public.user_lesson_progress where document_id = $1`, [docs.subA]);
+      // QA-STUDENT-SHARED (detail only, assertion unchanged): the 8-char prefix of every OTHER document the student has a row for
+      const otherDocs = (await q(`select document_id::text d from public.user_lesson_progress where user_id = $1 and document_id <> $2`, [ids.student, docs.topic])).map((r) => r.d.slice(0, 8));
       chk('C-2 own rows only: the student reads 1 own row; another user reads 0 of them; that user\'s save lands under THEIR id (never someone else\'s)',
-        own.ok && own.rows[0].n === 1 && other.ok && other.rows[0].n === 0 && otherSave.ok && staffRow && staffRow.user_id === ids.staff, JSON.stringify({ own, other, otherSave: otherSave.ok, staffRow }));
+        own.ok && own.rows[0].n === 1 && other.ok && other.rows[0].n === 0 && otherSave.ok && staffRow && staffRow.user_id === ids.staff, JSON.stringify({ own, other, otherSave: otherSave.ok, staffRow, leftoverDocs: otherDocs }));
       const notPublished = await save(STU, qa.doc_id === docs.topic ? ZERO : ZERO, 'READING');
       const badStatus = await save(STU, docs.topic, 'NOT_STARTED');
       const badBlock = await save(STU, docs.topic, 'READING', 'Bad Block!');
