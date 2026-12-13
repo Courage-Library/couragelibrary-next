@@ -502,7 +502,7 @@
   },
   "SEC1C-LIVE": {
    "job": "live-gates (security, 27)",
-   "passed": 29
+   "passed": 30
   },
   "SEC1D-LIVE": {
    "job": "live-gates (security, 27)",
@@ -522,7 +522,7 @@
   },
   "SMOKE-ADMIN-PAGES": {
    "job": "live-gates (pages, 20)",
-   "passed": 63
+   "passed": 66
   },
   "SMOKE-STAFF-CONTENT": {
    "job": "live-gates (pages, 20)",
@@ -625,5 +625,19 @@
    "passed": 15
   }
  },
- "offline_before_note": "ADMIN-UX-5 added on main (dabadb47..db691906) before the CI-SPEED-1 rebase"
+ "offline_before_note": "ADMIN-UX-5 added on main (dabadb47..db691906) before the CI-SPEED-1 rebase",
+ "main_count_changes": {
+  "SEC1C-LIVE": {
+   "from": 29,
+   "to": 30,
+   "run": "49050448743",
+   "why": "raised on main by ADMIN-UX-5 / SEC1C-STRICT (dabadb47..db691906) before CI-SPEED-1 landed; main's own green live dispatch 49050448743 (db691906) printed this count"
+  },
+  "SMOKE-ADMIN-PAGES": {
+   "from": 63,
+   "to": 66,
+   "run": "49050448743",
+   "why": "raised on main by ADMIN-UX-5 / SEC1C-STRICT (dabadb47..db691906) before CI-SPEED-1 landed; main's own green live dispatch 49050448743 (db691906) printed this count"
+  }
+ }
 }

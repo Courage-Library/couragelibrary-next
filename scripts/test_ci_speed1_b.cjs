@@ -15,6 +15,8 @@
  *   B-8 the gate list is pinned (scripts/ci/ci-speed1-gate-pin.json, before = a9d30b6b / run 49024785999): the workflow's live
  *       gates = the pinned 105, offline = the pinned 188 (187 + ADMIN-UX-5 from main) + the 3 CI-SPEED-1 gates; compare-gate-counts flags a lower count,
  *       a missing gate and a red gate
+ *   B-9 QF1-DB BF-3 diagnostic (owner 2026-12-13): runs only when BF-3 fails, BEFORE the two unchanged asserts; prints
+ *       R6-DIAG lines only (8-char ids, no question text / stem / body columns); each line matches run-quiet's DIAG_RX
  *   B-4 negative controls: the per-question loop back, a stage dropped, a wrong stem, no batch cut at 25 → each FAILS
  * Run: node scripts/test_ci_speed1_b.cjs
  */
@@ -168,6 +170,37 @@ function checkPath({ r, calls }, n, { examId = QA_EXAM, language = 'en' } = {}) 
     const red = { ...good, [id]: [{ ...good[id][0], status: 'FAIL', exit: 1 }] };
     assert(compare(drop, pin).problems.length && compare(gone, pin).problems.length && compare(red, pin).problems.length, 'compare: a lower count / missing / red gate must FAIL');
     return `live ${live.length}, offline ${off.length} (= ${pin.offline_before.length} + ${pin.offline_added.length}); 3/3 drifts caught`;
+  });
+  await test('B-9 QF1-DB BF-3 diagnostic: failure-only, asserts unchanged, safe DIAG lines', () => {
+    const QF = disk('scripts/test_qf1_db.cjs');
+    const { DIAG_RX } = require(path.join(ROOT, 'scripts/ci/run-quiet.cjs'));
+    const bf3Problems = (t) => {
+      const p = [];
+      const call = "      if (r.fx !== 2 || r.n !== 0) await bf3Diag(r, mock.mockId); // CI-SPEED-1 (owner 2026-12-13): diagnostic only\n      assert(r.fx === 2, `${r.fx} of 2 fixture mock questions in scope`);\n      assert(r.n === 0, `${r.n} rows`);";
+      if (!t.includes(call)) p.push('the failure-only call + the two unchanged asserts');
+      const body = (t.match(/const bf3Diag = async[\s\S]*?\n  };\n/) || [''])[0];
+      if (!body) p.push('bf3Diag missing');
+      if (/\b(stem|body|question_text|content|options|explanation)\b/i.test(body.replace(/lifecycle_status/g, ''))) p.push('reads question text columns');
+      // a SELECTED id (x.id::text, x.id AS, x.id,) other than left(…, 8); a join (x.id = …) selects nothing
+      const sel = body.replace(/left\(\w+\.id::text, 8\)/g, '');
+      if (/\b\w+\.id(::text|\s+AS\b|\s*,)/i.test(sel) || !/left\(m\.id::text, 8\) mock/.test(body)) p.push('ids not cut to 8 chars');
+      if (/console\.log/.test(body)) p.push('prints outside the gate lines');
+      return p;
+    };
+    const p = bf3Problems(QF);
+    assert(!p.length, p.join('; '));
+    const samples = ['DIAG BF-3 cond=n fx=2 fxwant=2 n=3 nwant=0', 'DIAG BF-3 row=1 mock=1a2b3c4d tpl=qa-fixture-run-e2e-journey-template status=DRAFT vat=20261213T061644Z mat=20261213T061644Z own=no', 'DIAG BF-3 rows=0', 'DIAG BF-3 diag=failed code=25P02'];
+    assert(samples.every((l) => DIAG_RX.test(l)), 'a DIAG sample does not match DIAG_RX');
+    const mutant = (a, b) => { if (QF.split(a).length < 2) throw new SetupError(`anchor missing: ${a.slice(0, 40)}`); return bf3Problems(QF.replace(a, b)).length > 0; };
+    const cases = [
+      ['an assert changed', () => mutant('assert(r.n === 0, `${r.n} rows`);', 'assert(r.n <= 1, `${r.n} rows`);')],
+      ['the diagnostic on every run', () => mutant('if (r.fx !== 2 || r.n !== 0) await bf3Diag', 'if (true) await bf3Diag')],
+      ['full ids printed', () => mutant('left(m.id::text, 8) mock', 'm.id::text mock')],
+      ['question text read', () => mutant('qv.lifecycle_status st,', 'qv.lifecycle_status st, qv.stem,')],
+    ];
+    const missed = cases.filter(([, fn]) => !fn()).map(([n]) => n);
+    assert(!missed.length, `not caught: ${missed.join(', ')}`);
+    return `failure-only, asserts unchanged, 4 DIAG forms valid; ${cases.length}/${cases.length} caught`;
   });
   console.log(`CI-SPEED-1-B — ${passed}/${passed + failed} passed`);
   for (const l of out) console.log(l);

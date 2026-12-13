@@ -106,6 +106,28 @@ async function leftovers(c, actor, since) {
   }
 
   // Wrap: run fn in a transaction that is always rolled back.
+  // CI-SPEED-1 (owner 2026-12-13): BF-3 failed once in CI (dispatch 49067528808) with no detail (run-quiet withholds it).
+  // On a BF-3 failure ONLY, print R6-DIAG lines (scripts/ci/run-quiet.cjs DIAG_RX: ≤ 8 lines, key=value, no ":"): which
+  // condition failed + its count, then up to 5 offending rows — mock id (8 chars), template slug (≤ 40 chars), version
+  // status, version / mock created_at (UTC, no ":"). No full ids, no question text, no secrets. Changes no assertion.
+  const diagTs = (d) => (d ? new Date(d).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z') : 'none');
+  const diagVal = (s) => String(s == null ? 'none' : s).replace(/[^A-Za-z0-9/_.-]/g, '_').slice(0, 40) || 'none';
+  const bf3Diag = async (r, mockId) => {
+    try {
+      const cond = r.fx !== 2 && r.n !== 0 ? 'both' : r.fx !== 2 ? 'fx' : 'n';
+      lines.push(`DIAG BF-3 cond=${cond} fx=${r.fx} fxwant=2 n=${r.n} nwant=0`);
+      const rows = (await c.query(`SELECT left(m.id::text, 8) mock, t.slug tslug, qv.lifecycle_status st, qv.created_at vat, m.created_at mat,
+          (mq.mock_test_id = $1) own
+        FROM public.mock_questions mq JOIN public.question_versions qv ON qv.id = mq.question_version_id
+        JOIN public.mock_tests m ON m.id = mq.mock_test_id LEFT JOIN public.mock_templates t ON t.id = m.template_id
+        WHERE qv.lifecycle_status NOT IN ('PUBLISHED','SUPERSEDED') OR (mq.mock_test_id = $1 AND $2)
+        ORDER BY qv.created_at DESC LIMIT 5`, [mockId, r.fx !== 2])).rows;
+      rows.forEach((x, i) => lines.push(`DIAG BF-3 row=${i + 1} mock=${diagVal(x.mock)} tpl=${diagVal(x.tslug)} status=${diagVal(x.st)} vat=${diagTs(x.vat)} mat=${diagTs(x.mat)} own=${x.own ? 'yes' : 'no'}`));
+      if (!rows.length) lines.push('DIAG BF-3 rows=0');
+    } catch (e) {
+      lines.push(`DIAG BF-3 diag=failed code=${diagVal(e && e.code)}`);
+    }
+  };
   const rolledBack = async (fn) => {
     await safeBegin(c);
     try {
@@ -243,6 +265,7 @@ async function leftovers(c, actor, since) {
       const r = (await c.query(`SELECT count(*) FILTER (WHERE qv.lifecycle_status NOT IN ('PUBLISHED','SUPERSEDED'))::int n,
           count(*) FILTER (WHERE mq.mock_test_id = $1)::int fx
         FROM public.mock_questions mq JOIN public.question_versions qv ON qv.id = mq.question_version_id`, [mock.mockId])).rows[0];
+      if (r.fx !== 2 || r.n !== 0) await bf3Diag(r, mock.mockId); // CI-SPEED-1 (owner 2026-12-13): diagnostic only
       assert(r.fx === 2, `${r.fx} of 2 fixture mock questions in scope`);
       assert(r.n === 0, `${r.n} rows`);
     }));
