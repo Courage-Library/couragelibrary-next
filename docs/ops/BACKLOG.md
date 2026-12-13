@@ -508,7 +508,7 @@ signing throws).
 
 ## LOGO-UX1-E2E-FLAKE (SPEED-RULES-1, 2026-12-08): the gate threw in CLEANUP once (db shard)
 
-**ROOT CAUSE FOUND + FIXED (STABILITY-1, 2026-12-14 — closes after one green live dispatch):** it never failed in
+**CLOSED (STABILITY-1, 2026-12-14 — live dispatch 49173790888 on bca8931d: LOGO-UX1-E2E PASS 15/15, all jobs green):** it never failed in
 CLEANUP. (1) **The label:** `finally` set `phase = 'CLEANUP'` before the outer `.catch` printed the throw, so every
 throw since bd2a19ac (2026-12-05) was reported as `failing [CLEANUP]`. The line counts fit only this: 14 passed = threw
 in **L-8** (48973985966, 49039910776), 13 passed = threw in **L-10** (49004796734, 49144057357); `warns 0` everywhere.
@@ -620,7 +620,8 @@ first deploy's WORKER-SIZE line. Negative control: a planted ~2.2 MiB import →
 `$HOME/w/.open-next`; S2 moved `.open-next` back and deleted `$HOME/w`, so wrangler could not resolve them. The local
 S2 test had bundled inside the short path, so it missed this. Reproduced locally (folder away → the same FAIL line) and
 fixed: copy `.open-next` back and keep `$HOME/w` until the job ends (→ PASS 20,478 KiB). DEPLOY-GATE-1 G-8 gained the
-"moved away" and "short-path folder deleted" variants.
+"moved away" and "short-path folder deleted" variants. **Deploy 49172033289 (bca8931d): `WORKER-SIZE 20624 KiB ≤ cap
+22528 KiB (headroom 1904 KiB, 8.5 %)`, startup 258 ms (info), smoke green, `/api/health` = bca8931** (was refused at 25,342 KiB).
 
 **Why:** cloudflare-deploy run 47965565077 (c2d9b81) failed at the version upload with
 `Script startup exceeded CPU time limit. [code: 10021]` ("Your Worker failed validation because it exceeded startup
