@@ -721,6 +721,7 @@ jobs:
             "$Q SEC1C-LIVE -- node scripts/test_sec1c_admin_pages.cjs --live $B" \
             "$Q SEC1D-LIVE -- node scripts/test_sec1d_redirects.cjs --live $B" \
             "$Q ADMIN-SEC-1-LIVE -- node scripts/live/test_admin_sec1_knowledge_approve.cjs" \
+            "$Q ADMIN-DATA-1-LIVE -- node scripts/live/test_admin_data_1.cjs" \
             "$Q PAY1-PUBLIC-READS-LIVE -- node scripts/live/test_pay1_public_reads.cjs" \
             "$Q PAY1-REVOKE-LIVE -- node scripts/live/test_pay1_revoke.cjs --quiet"
       # OPS-LEAN-1 B3 (owner, 2026-12-08 — Supabase egress): the admin smoke runs ONCE (was 3x, #56), same checks

@@ -1,9 +1,9 @@
 -- =====================================================================================================================
--- DRAFT rollback for ADMIN-DATA-1 (NNN_draft_admin_data_1.sql). Becomes docs/database/rollback/NNN_rollback.sql at release.
--- ROLLBACK-CHAIN: run first: every migration applied after NNN (none at draft time).
+-- Rollback for 172 ADMIN-DATA-1 (supabase/migrations/20261213000172_admin_data_1.sql).
+-- ROLLBACK-CHAIN: run first: none
 -- Drops fn_category_delete and the four exam_cycles columns with their CHECKs. Idempotent (IF EXISTS).
 -- DATA WARNING: values typed into admit card / result / official notice / number of posts are LOST. Take a backup first
--- (node scripts/db/backup.cjs pre-rollback-NNN --resilient). A category deleted through fn_category_delete is NOT restored
+-- (node scripts/db/backup.cjs pre-rollback-172 --resilient). A category deleted through fn_category_delete is NOT restored
 -- by this rollback: its full row is in admin_audit_logs (EXAM_CATEGORY_DELETE old_value) for a manual re-insert.
 -- Run through scripts/db/apply-migration.cjs (no BEGIN / COMMIT here).
 -- =====================================================================================================================

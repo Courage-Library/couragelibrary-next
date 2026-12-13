@@ -1,6 +1,7 @@
 -- =====================================================================================================================
--- DRAFT — NOT A MIGRATION YET. ADMIN-DATA-1 (#138). The number NNN is assigned at release; then this file moves to
--- supabase/migrations/<date>000NNN_admin_data_1.sql and the rollback to docs/database/rollback/NNN_rollback.sql.
+-- 172 ADMIN-DATA-1 (#138; owner "go" 2026-12-13, release train: after ADMIN-SEC-1's 171). Rollback:
+-- docs/database/rollback/172_rollback.sql. Release: backup (--resilient, verified) + TLS → CI-DB-WAIT → dry-run → apply
+-- (scripts/db/apply-migration.cjs) → verify → ledger → ADMIN-DATA-1-LIVE + test_exam_categories locally, one at a time.
 -- No BEGIN / COMMIT (the runner, scripts/db/apply-migration.cjs, owns the transaction). Idempotent: a second run is a
 -- no-op (IF NOT EXISTS / CREATE OR REPLACE / guarded constraint adds).
 --
@@ -28,9 +29,8 @@
 
 DO $pre$
 BEGIN
-    -- at release: point this at the migration applied just before this one
-    IF NOT EXISTS (SELECT 1 FROM public.schema_migration_ledger WHERE filename = '20261213000170_qa_fixture_null_tier.sql' AND status = 'APPLIED') THEN
-        RAISE EXCEPTION 'ADMIN_DATA_1_PREFLIGHT: 170 is not applied';
+    IF NOT EXISTS (SELECT 1 FROM public.schema_migration_ledger WHERE filename = '20261213000171_knowledge_approve_from_state.sql' AND status = 'APPLIED') THEN
+        RAISE EXCEPTION 'ADMIN_DATA_1_PREFLIGHT: 171 is not applied';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM public.exam_categories WHERE slug = 'internal' AND is_internal) THEN
         RAISE EXCEPTION 'ADMIN_DATA_1_PREFLIGHT: the internal category is missing';
