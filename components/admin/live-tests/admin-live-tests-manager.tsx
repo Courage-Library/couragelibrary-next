@@ -228,7 +228,7 @@ export function AdminLiveTestsManager({
 
                   <td className="py-3.5 px-4">
                     <span
-                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-badge text-[11px] font-bold ${
                         evt.status === "LIVE"
                           ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
                           : evt.status === "REGISTRATION_OPEN"

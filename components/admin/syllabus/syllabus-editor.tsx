@@ -1035,7 +1035,7 @@ export function SyllabusEditor({
                 type="button"
                 onClick={() => addNode("SECTION", group?.paper?.id ?? null)}
                 disabled={pending}
-                className="focus-ring flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-[10px] px-3 text-body-sm font-semibold text-cl-blue-text transition-colors duration-120 ease-standard hover:bg-cl-cloud"
+                className="focus-ring flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-[10px] px-3 text-body-sm font-semibold text-cl-blue-text transition-colors duration-120 ease-standard hover:bg-cl-cloud adm-btn-text"
                 data-add-section=""
               >
                 <Plus aria-hidden="true" className="size-4" /> Add section
@@ -1046,7 +1046,7 @@ export function SyllabusEditor({
                 type="button"
                 onClick={() => addNode("PAPER", null)}
                 disabled={pending}
-                className="focus-ring flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-[10px] px-3 text-body-sm font-medium text-cl-slate transition-colors duration-120 ease-standard hover:bg-cl-cloud"
+                className="focus-ring flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-[10px] px-3 text-body-sm font-medium text-cl-slate transition-colors duration-120 ease-standard hover:bg-cl-cloud adm-btn-text"
                 data-add-paper=""
               >
                 <Plus aria-hidden="true" className="size-4" /> Add paper
@@ -1234,7 +1234,7 @@ export function SyllabusEditor({
                           type="button"
                           onClick={() => addNode("UNIT", tab.addTo)}
                           disabled={pending}
-                          className="focus-ring flex min-h-12 w-full items-center gap-2 rounded-control px-2 text-body-sm font-semibold text-cl-blue-text transition-colors duration-120 ease-standard hover:bg-cl-cloud"
+                          className="focus-ring flex min-h-12 w-full items-center gap-2 rounded-control px-2 text-body-sm font-semibold text-cl-blue-text transition-colors duration-120 ease-standard hover:bg-cl-cloud adm-btn-text adm-btn-sm"
                           data-add-unit=""
                         >
                           <Plus aria-hidden="true" className="size-4" /> Add unit

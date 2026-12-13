@@ -140,11 +140,12 @@ export function CurrentAffairsEditorDrawer({
 
   const handleAddTakeaway = () => setKeyTakeaways([...keyTakeaways, '']);
   const handleRemoveTakeaway = (idx: number) =>
-    setKeyTakeaways(keyTakeaways.filter((_, i) => i !== idx));
+    // ADMIN-BUTTONS-1: every admin remove asks first (UI only)
+    window.confirm("Remove this takeaway?") && setKeyTakeaways(keyTakeaways.filter((_, i) => i !== idx));
 
   const handleAddFact = () => setImportantFacts([...importantFacts, '']);
   const handleRemoveFact = (idx: number) =>
-    setImportantFacts(importantFacts.filter((_, i) => i !== idx));
+    window.confirm("Remove this fact?") && setImportantFacts(importantFacts.filter((_, i) => i !== idx));
 
   const handleAddSource = () =>
     setSources([
@@ -158,7 +159,7 @@ export function CurrentAffairsEditorDrawer({
       },
     ]);
   const handleRemoveSource = (idx: number) =>
-    setSources(sources.filter((_, i) => i !== idx));
+    window.confirm("Remove this source?") && setSources(sources.filter((_, i) => i !== idx));
 
   const handleSave = async () => {
     setIsSaving(true);

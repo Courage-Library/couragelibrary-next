@@ -441,6 +441,8 @@
   --color-cl-blue: #475bff;
   --color-cl-blue-hover: #394eff;
   --color-cl-blue-text: #3a4beb;
+  /* Admin primary button pressed (ADMIN-BUTTONS-1; white text ≥ 4.5:1, gated) */
+  --color-cl-blue-pressed: #2f3ecc;
   --color-cl-blue-deep: #2a3587;
   --color-cl-blue-tint: #eef0ff;
   --color-cl-blue-line: #c9cfff;

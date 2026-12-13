@@ -13,7 +13,7 @@ import { WEIGHTAGE_TIER_LABEL, type SyllabusVersionRow, type SyllabusWeightageTi
  */
 
 export const linkBtn =
-  "focus-ring inline-flex min-h-12 items-center rounded-badge px-1 text-body-sm font-semibold text-cl-blue-text underline-offset-2 transition-colors duration-120 ease-standard hover:underline";
+  "adm-btn-text focus-ring inline-flex min-h-12 items-center rounded-badge px-1 text-body-sm font-semibold text-cl-blue-text underline-offset-2 transition-colors duration-120 ease-standard hover:underline";
 
 export function StatusPill({ version, status }: { version: Pick<SyllabusVersionRow, "is_active">; status: SyllabusVersionRow["status"] }) {
   const live = status === "PUBLISHED" && version.is_active;

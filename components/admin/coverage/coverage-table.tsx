@@ -63,9 +63,8 @@ export function CoverageTable({ tabs, sectionsFailed }: { tabs: SectionTab[]; se
           The syllabus sections could not be read, so every topic is listed in one table.
         </p>
       )}
-      {/* owner, 13 Dec 2026: every target on this page is 48 px (Design System v2) — the shared pills (≥ 44 px, §17) are raised
-          to 48 here only, by a wrapper rule; the shared component is unchanged */}
-      <div className="min-w-0 rounded-t-card border border-b-0 border-cl-line bg-cl-white p-1 dark:bg-cl-charcoal [&_[data-pill-tab]]:min-h-12" data-coverage-tabs="">
+      {/* every target on this page is 48 px: the shared pills are 48 px themselves (PILL-TABS-48), no per-page rule */}
+      <div className="min-w-0 rounded-t-card border border-b-0 border-cl-line bg-cl-white p-1 dark:bg-cl-charcoal" data-coverage-tabs="">
         <PillTabs
           label="Syllabus sections"
           idPrefix="coverage-section"
@@ -164,7 +163,7 @@ export function CoverageTable({ tabs, sectionsFailed }: { tabs: SectionTab[]; se
                       ) : (
                         <Link
                           href={`/admin/lessons/new?node=${r.nodeId}`}
-                          className="focus-ring inline-flex min-h-12 items-center whitespace-nowrap rounded-control border border-cl-blue-line px-3 font-semibold text-cl-blue-text transition-colors duration-120 ease-standard hover:bg-cl-blue-tint"
+                          className="focus-ring inline-flex min-h-12 items-center whitespace-nowrap rounded-control border border-cl-blue-line px-3 font-semibold text-cl-blue-text transition-colors duration-120 ease-standard hover:bg-cl-blue-tint adm-btn-secondary adm-btn-sm"
                           data-en="build"
                         >
                           Build lesson<span className="sr-only">: {r.name}</span>
@@ -194,7 +193,7 @@ export function CoverageTable({ tabs, sectionsFailed }: { tabs: SectionTab[]; se
             <button
               type="button"
               onClick={() => setLimit((n) => n + more)}
-              className="focus-ring inline-flex min-h-12 items-center rounded-control px-3 text-body-sm font-semibold text-cl-blue-text hover:bg-cl-blue-tint"
+              className="focus-ring inline-flex min-h-12 items-center rounded-control px-3 text-body-sm font-semibold text-cl-blue-text hover:bg-cl-blue-tint adm-btn-text"
               data-show-more=""
             >
               Show {more} more

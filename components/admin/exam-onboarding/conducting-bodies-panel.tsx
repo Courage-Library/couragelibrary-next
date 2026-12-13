@@ -72,11 +72,11 @@ function Panel({ orgs, canEdit, usage }: { orgs: ConductingOrgItem[]; canEdit: b
                   Used by {use.count} exam{use.count === 1 ? "" : "s"}
                 </span>
                 {logo ? (
-                  <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-success-200 bg-success-50 px-2 py-0.5 text-caption font-semibold text-success-800" data-logo-ok="">
+                  <span className="mt-1.5 inline-flex items-center gap-1 rounded-badge border border-success-200 bg-success-50 px-2 py-0.5 text-caption font-semibold text-success-800" data-logo-ok="">
                     <CheckCircle2 aria-hidden="true" className="size-3.5" /> Logo added
                   </span>
                 ) : (
-                  <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-danger-200 bg-danger-50 px-2 py-0.5 text-caption font-semibold text-danger-800" data-logo-missing="">
+                  <span className="mt-1.5 inline-flex items-center gap-1 rounded-badge border border-danger-200 bg-danger-50 px-2 py-0.5 text-caption font-semibold text-danger-800" data-logo-missing="">
                     <CircleAlert aria-hidden="true" className="size-3.5" /> Logo missing
                   </span>
                 )}

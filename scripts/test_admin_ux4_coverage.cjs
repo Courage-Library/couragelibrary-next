@@ -330,7 +330,8 @@ const outsideDialogs = (html) => html.replace(/<dialog[\s\S]*?<\/dialog>/g, '');
   });
 
   await test('C-08 Design System v2: pill tabs, no red / amber Missing, 48 px targets, ≥ 12 px text, focus rings', () => {
-    const rule = (t, m, menu) => {
+    const PILLS_SRC = read('components/admin/pill-tabs.tsx');
+    const rule = (t, m, menu, pills = PILLS_SRC) => {
       const all = t + m + menu;
       assert(/import \{ PillTabs \} from "@\/components\/admin\/pill-tabs";/.test(t) && /<PillTabs\s/.test(t) && /count: `\$\{t\.published\}\/\$\{t\.total\}`/.test(t), 'section tabs = the shared pill tabs, "published / total"');
       assert(!/danger|warning|amber|yellow|red-/.test(t), 'the table: no red / amber (Missing is never red)');
@@ -339,7 +340,8 @@ const outsideDialogs = (html) => html.replace(/<dialog[\s\S]*?<\/dialog>/g, '');
       assert(targets.length >= 3, 'the table has its buttons and links');
       for (const el of targets) assert(/min-h-12/.test(el) && /focus-ring/.test(el), `48 px target with a focus ring: ${el.replace(/\s+/g, ' ').slice(0, 90)}`);
       assert(/className=\{cn\(field, "w-full pl-9"\)\}/.test(t), 'search: the 48 px field');
-      assert(/\[&_\[data-pill-tab\]\]:min-h-12" data-coverage-tabs=""/.test(t), 'section tabs raised to 48 px on this page (the shared pills are ≥ 44 px)');
+      // PILL-TABS-48 (ADMIN-BUTTONS-1): the shared pills are 48 px themselves; no per-page override any more
+      assert(/data-coverage-tabs=""/.test(t) && !/data-pill-tab\]\]:min-h/.test(t) && /"focus-ring inline-flex min-h-12 /.test(pills), 'section tabs 48 px from the shared pills, no per-page override');
       assert(/className=\{btnIcon\}/.test(menu) && /className=\{btnPrimary\}/.test(m), '⋯ and buttons: the 48 px button classes');
       assert(/overflow-x-auto/.test(t) && /min-w-0/.test(t), 'the table scrolls in its own box (no page sideways scroll on a phone)');
       assert(/sm:min-w-\[34rem\]/.test(t) && !/"w-full min-w-\[/.test(t) && /className="hidden px-4 py-2 align-middle sm:table-cell"/.test(t) && /<div className="mt-1 sm:hidden">\s*<Priority /.test(t), 'phone: priority under the name; Topic · English · Hindi fit without a sideways scroll');
@@ -351,7 +353,8 @@ const outsideDialogs = (html) => html.replace(/<dialog[\s\S]*?<\/dialog>/g, '');
     fires(() => rule(t.replace('border-cl-line bg-cl-white text-cl-slate hover:bg-cl-cloud', 'border-danger-200 bg-danger-50 text-danger-800'), m, menu), 'Missing chip red');
     fires(() => rule(t.replace('"focus-ring inline-flex min-h-12 items-center whitespace-nowrap rounded-control border border-cl-blue-line', '"focus-ring inline-flex min-h-8 items-center whitespace-nowrap rounded-control border border-cl-blue-line'), m, menu), 'Build lesson under 48 px');
     fires(() => rule(t + '<span className="text-[11px]">x</span>', m, menu), '11 px text');
-    fires(() => rule(swap(t, ' [&_[data-pill-tab]]:min-h-12', ''), m, menu), 'tabs left at 44 px');
+    fires(() => rule(swap(t, ' data-coverage-tabs=""', ' [&_[data-pill-tab]]:min-h-12 data-coverage-tabs=""'), m, menu), 'a per-page tab override back');
+    fires(() => rule(t, m, menu, PILLS_SRC.replace('"focus-ring inline-flex min-h-12 ', '"focus-ring inline-flex min-h-11 ')), 'shared pills back at 44 px');
     fires(() => rule(t.replace('<PillTabs', '<OldTabs'), m, menu), 'not the pill tabs');
     fires(() => rule(t.replace('className="relative overflow-x-auto"', 'className="relative"'), m, menu), 'table not in its own scroller');
     fires(() => rule(swap(t, 'sm:min-w-[34rem]', 'min-w-[34rem]'), m, menu), 'phone table wider than the screen');

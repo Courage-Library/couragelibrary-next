@@ -1,0 +1,117 @@
+/*
+ * ADMIN-BUTTONS-1: admin buttons ("C+") and admin status labels. Imported ONLY by app/(site)/admin/layout.tsx, so the
+ * student app and the exam engine never load it; their buttons keep the 12 px design-system look.
+ *
+ * Scope: inside the admin shell ([data-admin-shell]), never inside a student preview ([data-student-preview]: the
+ * admin screens that show a student component exactly as a student sees it). Spec: docs/ux/DESIGN_SYSTEM.md §18.
+ *
+ * Markers: the shared Button / ButtonLink / legacy Button set data-btn="primary|secondary|text|danger" (+ data-btn-size="sm",
+ * data-btn-icon); the admin class helpers carry adm-btn-primary|secondary|text|danger (+ adm-btn-sm, adm-btn-icon).
+ * The legacy Badge sets data-badge.
+ *
+ * These rules are deliberately OUTSIDE any cascade layer: unlayered declarations win over every Tailwind utility
+ * (including hover: / disabled: variants), so one rule restyles every marked button without touching page code.
+ */
+
+[data-admin-shell] :is([data-btn], [class*="adm-btn-"]):not([data-student-preview] *) {
+  border-radius: 9999px;
+  height: auto;
+  min-height: 48px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0;
+  box-shadow: none;
+  transform: none;
+  transition: background-color 120ms var(--ease-standard), color 120ms var(--ease-standard), border-color 120ms var(--ease-standard);
+}
+
+/* Small: 40 px, for table rows */
+[data-admin-shell] :is([data-btn-size="sm"], .adm-btn-sm):not([data-student-preview] *) {
+  min-height: 40px;
+}
+
+/* Icon-only: a circle */
+[data-admin-shell] :is([data-btn-icon], .adm-btn-icon):not([data-student-preview] *) {
+  width: 48px;
+  min-width: 48px;
+  padding-inline: 0;
+}
+[data-admin-shell] :is([data-btn-icon][data-btn-size="sm"], .adm-btn-icon.adm-btn-sm):not([data-student-preview] *) {
+  width: 40px;
+  min-width: 40px;
+}
+
+/* Primary: solid cl-blue, white text (4.99:1); hover cl-blue-text; pressed cl-blue-pressed. One per screen. */
+[data-admin-shell] :is([data-btn="primary"], .adm-btn-primary):not([data-student-preview] *) {
+  background-color: var(--color-cl-blue);
+  color: var(--color-cl-white);
+  border: 0;
+}
+[data-admin-shell] :is([data-btn="primary"], .adm-btn-primary):not([data-student-preview] *):hover {
+  background-color: var(--color-cl-blue-text);
+}
+[data-admin-shell] :is([data-btn="primary"], .adm-btn-primary):not([data-student-preview] *):active {
+  background-color: var(--color-cl-blue-pressed);
+}
+
+/* Secondary: white, 1 px line border, ink text */
+[data-admin-shell] :is([data-btn="secondary"], .adm-btn-secondary):not([data-student-preview] *) {
+  background-color: var(--color-cl-white);
+  color: var(--color-cl-charcoal);
+  border: 1px solid var(--color-cl-line);
+}
+[data-admin-shell] :is([data-btn="secondary"], .adm-btn-secondary):not([data-student-preview] *):hover {
+  background-color: var(--color-cl-cloud);
+}
+[data-admin-shell] :is([data-btn="secondary"], .adm-btn-secondary):not([data-student-preview] *):active {
+  background-color: var(--color-cl-fog);
+}
+
+/* Text-only blue */
+[data-admin-shell] :is([data-btn="text"], .adm-btn-text):not([data-student-preview] *) {
+  background-color: transparent;
+  color: var(--color-cl-blue-text);
+  border: 0;
+}
+[data-admin-shell] :is([data-btn="text"], .adm-btn-text):not([data-student-preview] *):hover {
+  background-color: var(--color-cl-blue-tint);
+}
+
+/* Delete: red text (always behind a confirm) */
+[data-admin-shell] :is([data-btn="danger"], .adm-btn-danger):not([data-student-preview] *) {
+  background-color: transparent;
+  color: var(--color-danger-700);
+  border: 0;
+}
+[data-admin-shell] :is([data-btn="danger"], .adm-btn-danger):not([data-student-preview] *):hover {
+  background-color: var(--color-danger-50);
+}
+
+/* Disabled: 45 %, no hover change; the reason is in text beside it (aria-describedby / title) */
+[data-admin-shell] :is([data-btn], [class*="adm-btn-"]):not([data-student-preview] *):is(:disabled, [aria-disabled="true"]) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+[data-admin-shell] :is([data-btn="primary"], .adm-btn-primary):not([data-student-preview] *):is(:disabled, [aria-disabled="true"]) {
+  background-color: var(--color-cl-blue);
+}
+[data-admin-shell] :is([data-btn="secondary"], .adm-btn-secondary):not([data-student-preview] *):is(:disabled, [aria-disabled="true"]) {
+  background-color: var(--color-cl-white);
+}
+[data-admin-shell] :is([data-btn="text"], [data-btn="danger"], .adm-btn-text, .adm-btn-danger):not([data-student-preview] *):is(:disabled, [aria-disabled="true"]) {
+  background-color: transparent;
+}
+
+/* Focus: 2 px ring, offset 2 */
+[data-admin-shell] :is([data-btn], [class*="adm-btn-"]):not([data-student-preview] *):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* Status labels: squared 6 px tags, never fully round */
+[data-admin-shell] [data-badge]:not([data-student-preview] *) {
+  border-radius: var(--radius-badge);
+}

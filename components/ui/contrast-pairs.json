@@ -100,6 +100,17 @@
     { "use": "Question / article text on the canvas (R13: ≥ 7:1)", "fg": "fg", "bg": "canvas", "kind": "reading" },
     { "use": "Body (slate-700) on white (R13 reading)", "fg": "fg-secondary", "bg": "surface", "kind": "reading" },
     { "use": "Subject swatch cyan on white", "fg": "subject-cyan", "bg": "surface", "kind": "nontext" },
-    { "use": "Cyan accent fill on white: decorative only (dots, gradient start), never text or the only signal", "fg": "accent-400", "bg": "surface", "kind": "decorative" }
+    { "use": "Cyan accent fill on white: decorative only (dots, gradient start), never text or the only signal", "fg": "accent-400", "bg": "surface", "kind": "decorative" },
+    { "use": "Admin primary button (ADMIN-BUTTONS-1)", "fg": "cl-white", "bg": "cl-blue", "kind": "text" },
+    { "use": "Admin primary button hover", "fg": "cl-white", "bg": "cl-blue-text", "kind": "text" },
+    { "use": "Admin primary button pressed", "fg": "cl-white", "bg": "cl-blue-pressed", "kind": "text" },
+    { "use": "Admin secondary button", "fg": "cl-charcoal", "bg": "cl-white", "kind": "text" },
+    { "use": "Admin secondary button hover", "fg": "cl-charcoal", "bg": "cl-cloud", "kind": "text" },
+    { "use": "Admin secondary button pressed", "fg": "cl-charcoal", "bg": "cl-fog", "kind": "text" },
+    { "use": "Admin text button", "fg": "cl-blue-text", "bg": "cl-white", "kind": "text" },
+    { "use": "Admin text button hover", "fg": "cl-blue-text", "bg": "cl-blue-tint", "kind": "text" },
+    { "use": "Admin delete button (red text)", "fg": "danger-700", "bg": "cl-white", "kind": "text" },
+    { "use": "Admin delete button hover", "fg": "danger-700", "bg": "danger-50", "kind": "text" },
+    { "use": "Admin button focus ring", "fg": "focus", "bg": "cl-white", "kind": "nontext" }
   ]
 }

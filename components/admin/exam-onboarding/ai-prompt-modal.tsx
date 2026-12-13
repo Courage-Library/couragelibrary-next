@@ -48,7 +48,7 @@ export function AiPromptModal({
               <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 {title}
                 {stepName && (
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-100/70 text-blue-700">
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-badge bg-blue-100/70 text-blue-700">
                     {stepName}
                   </span>
                 )}

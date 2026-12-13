@@ -87,7 +87,7 @@ export function CoverageMatrix({
             </div>
             <span
               className={cn(
-                "mb-3 inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-caption font-semibold",
+                "mb-3 inline-flex items-center gap-1.5 whitespace-nowrap rounded-badge border px-2.5 py-1 text-caption font-semibold",
                 live ? "border-success-200 bg-success-50 text-success-800" : "border-cl-line bg-cl-cloud text-cl-slate",
               )}
               data-course-status={live ? "live" : exam.launch ? "paused" : "none"}

@@ -33,7 +33,7 @@ export function Step5Knowledge({ examId, cycleId, modules, onContinue, onBack }:
         <Link
           href={`/admin/exams/knowledge?examId=${examId}${cycleId ? `&cycleId=${cycleId}` : ''}`}
           target="_blank"
-          className="bg-primary-700 hover:bg-primary-800 text-white text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-1.5 shadow-xs transition"
+          className="adm-btn-secondary bg-primary-700 hover:bg-primary-800 text-white text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-1.5 shadow-xs transition"
         >
           <ExternalLink className="w-3.5 h-3.5" /> Open Exam Knowledge Studio
         </Link>

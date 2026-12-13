@@ -560,7 +560,7 @@ export default function AdminEventCompetitionIntelligenceDeepDivePage() {
               </p>
             </div>
             <span
-              className={`px-3 py-1 rounded-full text-xs font-semibold ${
+              className={`px-3 py-1 rounded-badge text-xs font-semibold ${
                 intel.operationalHealth.isHealthy
                   ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                   : "bg-red-50 text-red-700 border border-red-200"

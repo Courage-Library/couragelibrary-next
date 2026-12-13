@@ -11,6 +11,8 @@ import { AdminSectionBar } from "@/components/admin/admin-section-bar";
 import { isAdminOnlyPath, visibleNav, type NavFlags } from "@/lib/admin/nav";
 import { PATHNAME_HEADER } from "@/lib/http/pathname-header";
 import { getAdminFirstName, getFocusQueueCount } from "@/lib/admin/today";
+// ADMIN-BUTTONS-1: admin pill buttons + squared status labels, scoped to [data-admin-shell]; only the admin loads it
+import "./admin-buttons.css";
 
 interface AdminLayoutProps {
   children: React.ReactNode;

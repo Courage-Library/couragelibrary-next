@@ -27,6 +27,17 @@ const SIZES: Record<ButtonSize, string> = {
 
 const ICON_ONLY: Record<ButtonSize, string> = { sm: "w-9 px-0", md: "w-11 px-0", lg: "w-13 px-0" };
 
+/**
+ * Admin marker (ADMIN-BUTTONS-1). These attributes style nothing here. Inside the admin shell the admin stylesheet
+ * (app/(site)/admin/admin-buttons.css) reads them and draws the admin pill (48 / 40 px, fully round). Student pages
+ * never load that stylesheet, so their buttons keep the 12 px look.
+ */
+const ADMIN_KIND: Record<ButtonVariant, string> = { primary: "primary", secondary: "secondary", ghost: "text", danger: "danger", dangerQuiet: "danger" };
+
+export function buttonMarker({ variant = "primary", size = "md", iconOnly = false }: { variant?: ButtonVariant; size?: ButtonSize; iconOnly?: boolean } = {}) {
+  return { "data-btn": ADMIN_KIND[variant], "data-btn-size": size === "sm" ? "sm" : undefined, "data-btn-icon": iconOnly ? "" : undefined };
+}
+
 export function buttonClasses({
   variant = "primary",
   size = "md",
@@ -90,6 +101,7 @@ export function Button({
       type={type}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
+      {...buttonMarker({ variant, size, iconOnly })}
       className={buttonClasses({ variant, size, iconOnly, fullWidth, className })}
       {...props}
     >
@@ -122,7 +134,7 @@ export function ButtonLink({
   ...props
 }: ButtonLinkProps) {
   return (
-    <Link className={buttonClasses({ variant, size, iconOnly, fullWidth, className })} {...props}>
+    <Link className={buttonClasses({ variant, size, iconOnly, fullWidth, className })} {...buttonMarker({ variant, size, iconOnly })} {...props}>
       {leadingIcon}
       {children}
       {trailingIcon}

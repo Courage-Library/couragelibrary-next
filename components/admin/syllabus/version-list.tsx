@@ -127,7 +127,7 @@ export function SyllabusVersionList({
           data-draft-card=""
         >
           <div className="min-w-0 flex-1 basis-64">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-cl-white px-2.5 py-0.5 text-caption font-semibold text-warning-800">
+            <span className="inline-flex items-center gap-1.5 rounded-badge bg-cl-white px-2.5 py-0.5 text-caption font-semibold text-warning-800">
               <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
               Draft — in progress
             </span>
@@ -163,7 +163,7 @@ export function SyllabusVersionList({
           <div key={v.id} className="flex flex-col gap-3" data-live-version={v.id}>
             <article aria-labelledby={`card-${v.id}`} className={`${card} flex flex-wrap items-center gap-4 p-5`} data-live-card="">
               <div className="min-w-0 flex-1 basis-64">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-cl-result-green-surface px-2.5 py-0.5 text-caption font-semibold text-cl-result-green-text">
+                <span className="inline-flex items-center gap-1.5 rounded-badge bg-cl-result-green-surface px-2.5 py-0.5 text-caption font-semibold text-cl-result-green-text">
                   <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
                   Live — students see this
                 </span>
@@ -274,7 +274,7 @@ export function SyllabusVersionList({
                       </th>
                       <td className="whitespace-nowrap px-5 py-3">
                         <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-caption font-semibold ${
+                          className={`inline-flex rounded-badge px-2.5 py-0.5 text-caption font-semibold ${
                             v.status === "DRAFT" ? "bg-warning-50 text-warning-800" : "bg-cl-cloud text-cl-slate"
                           }`}
                         >

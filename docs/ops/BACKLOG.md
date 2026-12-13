@@ -167,6 +167,7 @@ update C-11. Not blocking.
 
 **CLOSED by ADMIN-UX-5 (2026-12-13):** the shared picker has hideTag; /admin/coverage uses it (no-JS fallback options
 too), the CSS rule is gone, and ADMIN-UX-4-COVERAGE C-11 checks hideTag (gate ADMIN-UX-5 P-01 covers the option).
+Re-checked by ADMIN-BUTTONS-1 (2026-12-13): no CSS hide anywhere in the admin; gate ADMIN-BUTTONS-1 A-09 keeps it so.
 
 ## PILL-TABS-48 (ADMIN-UX-4 release, 2026-12-13 — owner): pill tabs are 44 px; coverage raises them to 48 per page
 
@@ -174,6 +175,20 @@ The shared pill-tab component (`components/admin/pill-tabs.tsx`, `min-h-11`, §1
 /admin/coverage only, by a wrapper rule (`[&_[data-pill-tab]]:min-h-12` in `components/admin/coverage/coverage-table.tsx`;
 gate ADMIN-UX-4-COVERAGE C-08). To close: raise the shared component to 48 px site-wide (`min-h-12`; update the
 ADMIN-UX-2-FIX F-09 pin and §17) and remove the per-page override — one lane, as it is a shared file. Not blocking.
+
+**CLOSED by ADMIN-BUTTONS-1 (2026-12-13):** `pillTabClass` is `min-h-12` for every admin pill tab, the coverage wrapper rule
+is gone, F-09 / ADMIN-UX-1B AB-09 / ADMIN-UX-2-S2 V-08 / ADMIN-UX-4 C-08 pin 48 px, and ADMIN-BUTTONS-1 A-08 refuses a per-page
+override. docs/ux/DESIGN_SYSTEM.md §17.
+
+## ADMIN-BUTTONS-2 (ADMIN-BUTTONS-1, 2026-12-13 — owner): hand-written admin buttons outside the five redesigned screens
+
+ADMIN-BUTTONS-1 gave every shared button (DS Button / ButtonLink, legacy Button, the admin class helpers) the admin C+
+look through the admin stylesheet, and converted the hand-written buttons on Exams, Syllabus, Coverage, Knowledge and
+Categories. Hand-written `<button>` / button-styled links elsewhere in the admin keep their own classes until they carry
+a marker (`adm-btn-primary|secondary|text|danger`, `adm-btn-sm` in table rows) or move to the shared Button.
+Not every hit is a button: tabs, filter chips, segmented controls, cards, menu rows and dialog close icons stay as they
+are. Files (raw elements found by the ADMIN-BUTTONS-1 scan, before sorting): `components/admin/adaptive/admin-adaptive-manager.tsx` (50), `components/admin/current-affairs/current-affairs-table.tsx` (18), `components/admin/rewards/rewards-studio-view.tsx` (15), `components/admin/adaptive/adaptive-analytics-view.tsx` (14), `components/admin/studio/focus-review.tsx` (11), `components/admin/admin-question-manager.tsx` (11), `components/admin/live-tests/admin-live-tests-manager.tsx` (10), `components/admin/current-affairs/current-affairs-editor-drawer.tsx` (9), `components/admin/admin-mfa-panel.tsx` (9), `components/admin/admin-bulk-import-studio.tsx` (9), `app/(site)/admin/live-tests/[id]/intelligence/event-intelligence-client.tsx` (8), `components/admin/current-affairs/current-affairs-review-workbench.tsx` (7), `components/admin/admin-sidebar.tsx` (7), `app/(site)/admin/master-tree/taxonomy-manager.tsx` (7), `components/admin/rewards/reward-editor-modal.tsx` (6), `components/admin/current-affairs/current-affairs-import-modal.tsx` (6), `components/admin/admin-patterns-manager.tsx` (6), `components/admin/current-affairs/current-affairs-quiz-modal.tsx` (5), `components/admin/admin-sections-manager.tsx` (5), `components/admin/premium/admin-premium-manager.tsx` (4), `components/admin/current-affairs/current-affairs-history-modal.tsx` (4), `components/admin/admin-users-manager.tsx` (4), `app/(site)/admin/live-tests/intelligence/macro-intelligence-client.tsx` (4), `components/admin/rewards/redemption-detail-modal.tsx` (3), `components/admin/current-affairs/current-affairs-prompt-modal.tsx` (3), `components/admin/current-affairs/current-affairs-preview-modal.tsx` (3), `app/(site)/admin/page.tsx` (3), `components/admin/test-programs/daily-program.tsx` (2), `components/admin/rewards/deactivate-modal.tsx` (2), `components/admin/refund-check.tsx` (2), `components/admin/current-affairs/current-affairs-diff-modal.tsx` (2), `components/admin/admin-question-reports-manager.tsx` (2), `components/admin/admin-mock-tests-manager.tsx` (2), `app/(site)/admin/lessons/page.tsx` (2), `components/admin/studio/studio-page.tsx` (1), `components/admin/studio/studio-drawer.tsx` (1), `components/admin/question-factory/review-queue-tab.tsx` (1), `components/admin/question-factory/question-factory-studio.tsx` (1), `components/admin/patterns/pattern-from-ai.tsx` (1), `components/admin/lessons/lesson-generator.tsx` (1), `components/admin/feedback-filter-bar.tsx` (1), `components/admin/bulk-import-modal.tsx` (1), `components/admin/admin-top-header.tsx` (1), `components/admin/admin-section-bar.tsx` (1), `components/admin/admin-search.tsx` (1).
+To close: convert per area (one lane per area, attribute / class changes only), screenshot each area. Not blocking.
 
 ## PAY1-B6-CI-DETAIL (ADMIN-UX-3 release, 2026-12-12 — owner): PAY1-B6-LIVE's CI log does not name the failing check
 

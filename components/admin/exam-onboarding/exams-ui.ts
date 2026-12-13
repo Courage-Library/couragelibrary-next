@@ -7,9 +7,9 @@ import { cn } from "@/components/ui/cn";
  */
 const BTN =
   "focus-ring inline-flex h-12 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control px-4 text-body-sm font-semibold transition-colors duration-120 ease-standard disabled:cursor-not-allowed";
-export const btnPrimary = cn(BTN, "bg-cl-blue text-cl-white hover:bg-cl-blue-hover disabled:bg-cl-fog disabled:text-cl-slate");
-export const btnSecondary = cn(BTN, "border border-cl-line bg-cl-white text-cl-charcoal hover:bg-cl-cloud disabled:text-cl-slate");
-export const btnIcon = cn(BTN, "w-12 border border-cl-line bg-cl-white px-0 text-cl-charcoal hover:bg-cl-cloud");
+export const btnPrimary = cn(BTN, "adm-btn-primary bg-cl-blue text-cl-white hover:bg-cl-blue-hover disabled:bg-cl-fog disabled:text-cl-slate");
+export const btnSecondary = cn(BTN, "adm-btn-secondary border border-cl-line bg-cl-white text-cl-charcoal hover:bg-cl-cloud disabled:text-cl-slate");
+export const btnIcon = cn(BTN, "adm-btn-secondary adm-btn-icon w-12 border border-cl-line bg-cl-white px-0 text-cl-charcoal hover:bg-cl-cloud");
 export const card = "rounded-card border border-cl-line bg-cl-white";
 export const field = "focus-ring h-12 rounded-control border border-cl-line bg-cl-white px-3 text-body-sm font-medium text-cl-charcoal";
 export const menuItem =

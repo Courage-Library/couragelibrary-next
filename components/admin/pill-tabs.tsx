@@ -7,7 +7,7 @@ import { cn } from "@/components/ui/cn";
 /**
  * Pill tabs — owner decision 136 (DESIGN_SYSTEM.md §17, LOCKED). Soft pills, never an underline:
  * inactive slate text, no background (hover: cloud); active cl-blue-tint background + blue text, weight 600; an optional
- * count beside the name in 12 px; 8 / 14 px padding, 10 px radius, ≥ 44 px; the row scrolls inside its container on a
+ * count beside the name in 12 px; 8 / 14 px padding, 10 px radius, 48 px tall (PILL-TABS-48); the row scrolls inside its container on a
  * phone (never the page). Dark (the inert dark: variant): tinted navy background + light blue text (≥ 4.5:1, gated).
  * Active text is cl-blue-text, the readable shade of cl-blue (cl-blue on the tint is 4.41:1, under 4.5).
  *
@@ -16,7 +16,7 @@ import { cn } from "@/components/ui/cn";
  */
 export function pillTabClass(on: boolean) {
   return cn(
-    "focus-ring inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-[10px] px-3.5 py-2 text-body-sm transition-colors duration-120 ease-standard",
+    "focus-ring inline-flex min-h-12 shrink-0 items-center gap-2 whitespace-nowrap rounded-[10px] px-3.5 py-2 text-body-sm transition-colors duration-120 ease-standard",
     on
       ? "bg-cl-blue-tint font-semibold text-cl-blue-text dark:bg-cl-tab-dark-tint dark:text-cl-blue-light"
       : "font-medium text-cl-slate hover:bg-cl-cloud hover:text-cl-charcoal dark:text-cl-tab-dark-slate dark:hover:bg-cl-charcoal-2 dark:hover:text-cl-white",

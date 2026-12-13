@@ -269,7 +269,7 @@ export function ExamOnboardingWizard({
           type="button"
           onClick={() => handleGenerateStepPrompt(currentStep)}
           disabled={isGeneratingStepPrompt}
-          className="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center gap-1.5 shadow-2xs transition-colors disabled:opacity-50"
+          className="adm-btn-secondary adm-btn-sm text-[11px] font-bold px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 flex items-center gap-1.5 shadow-2xs transition-colors disabled:opacity-50"
         >
           {isGeneratingStepPrompt ? (
             <>

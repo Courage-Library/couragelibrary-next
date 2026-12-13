@@ -19,7 +19,7 @@
  *   F-08 scrollbars (decision 135): the thin / soft rules + tokens exist, the dark sidebar thumb, nothing under forced
  *        colours, and no overflow / scroll rule changed (globals.css overflow declarations pinned; the block has none)
  *   F-09 pill tabs (decision 136, DESIGN_SYSTEM §17): one shared component — no underline; active tint + blue text,
- *        weight 600; 12 px count; 10 px radius; 8 / 14 px padding; ≥ 44 px; the row scrolls in its own box; route tabs
+ *        weight 600; 12 px count; 10 px radius; 8 / 14 px padding; 48 px (PILL-TABS-48); the row scrolls in its own box; route tabs
  *        stay links with aria-current; in-page tabs are ARIA tabs (roving tabindex, arrows wrap, Home / End); light and
  *        dark pairs ≥ 4.5:1 from the tokens; used by the section bar and the syllabus version page
  * Run: node scripts/test_admin_ux2_fixes.cjs
@@ -350,7 +350,7 @@ const ids = (list) => list.map((e) => e.id).join(',');
     assert(/\[scrollbar-width:thin\]/.test(player), 'the exam player keeps its own scrollbar utility');
   });
 
-  await test('F-09 pill tabs (decision 136): no underline, tint + blue, 12 px count, 10 px radius, ≥ 44 px, ARIA tabs, ≥ 4.5:1 light + dark', () => {
+  await test('F-09 pill tabs (decision 136): no underline, tint + blue, 12 px count, 10 px radius, 48 px, ARIA tabs, ≥ 4.5:1 light + dark', () => {
     const PILLS = 'components/admin/pill-tabs.tsx';
     const EDITOR = 'components/admin/syllabus/syllabus-editor.tsx';
     const lum = (hex) => {
@@ -362,7 +362,7 @@ const ids = (list) => list.map((e) => e.id).join(',');
       const cls = (src.match(/export function pillTabClass[\s\S]*?\n\}/) || [''])[0];
       assert(cls, 'pillTabClass');
       assert(!/border-b|underline|decoration-/.test(cls), 'no underline');
-      assert(/rounded-\[10px\]/.test(cls) && /px-3\.5 py-2/.test(cls) && /min-h-11/.test(cls) && /text-body-sm/.test(cls), '10 px radius, 8 / 14 px padding, ≥ 44 px, 14 px text');
+      assert(/rounded-\[10px\]/.test(cls) && /px-3\.5 py-2/.test(cls) && /min-h-12/.test(cls) && /text-body-sm/.test(cls), '10 px radius, 8 / 14 px padding, 48 px, 14 px text');
       assert(/\? "bg-cl-blue-tint font-semibold text-cl-blue-text dark:bg-cl-tab-dark-tint dark:text-cl-blue-light"/.test(cls), 'active: tint + blue text, 600 (+ dark)');
       assert(/: "font-medium text-cl-slate hover:bg-cl-cloud[^"]*dark:text-cl-tab-dark-slate/.test(cls) && !/: "[^"]*\bbg-(?!cl-cloud|cl-charcoal-2)/.test(cls.split(': "')[1] || ''), 'inactive: slate, no background, cloud on hover (+ dark)');
       assert(/export function PillCount[\s\S]{0,160}text-caption/.test(src) && /--text-caption: 0\.75rem;/.test(css), 'count 12 px');
@@ -398,9 +398,9 @@ const ids = (list) => list.map((e) => e.id).join(',');
     const routes = renderToStaticMarkup(h(P.PillRouteTabs, { label: 'Mock tests pages', tabs: [{ href: '/admin/mock-tests', label: 'Tests' }, { href: '/admin/mock-tests/patterns', label: 'Patterns' }], current: '/admin/mock-tests/patterns' }));
     assert((routes.match(/aria-current="page"/g) || []).length === 1 && !/role="tab/.test(routes), 'render: route tabs are links, one current');
     // negative controls
-    fires(() => rule(src.replace('"focus-ring inline-flex min-h-11', '"focus-ring inline-flex min-h-11 border-b-2'), css, bar, editor), 'an underline back');
+    fires(() => rule(src.replace('"focus-ring inline-flex min-h-12', '"focus-ring inline-flex min-h-12 border-b-2'), css, bar, editor), 'an underline back');
     fires(() => rule(src.replace('rounded-[10px]', 'rounded-full'), css, bar, editor), 'not 10 px radius');
-    fires(() => rule(src.replace('min-h-11', 'min-h-9'), css, bar, editor), 'under 44 px');
+    fires(() => rule(src.replace('min-h-12', 'min-h-11'), css, bar, editor), 'under 48 px (back to 44)');
     fires(() => rule(src.replace('bg-cl-blue-tint font-semibold text-cl-blue-text', 'bg-cl-blue-tint font-semibold text-cl-blue'), css, bar, editor), 'active text not the readable blue');
     fires(() => rule(src.replace('<span className="text-caption', '<span className="text-body-sm'), css, bar, editor), 'count not 12 px');
     fires(() => rule(src.replace('export const pillRowClass = "flex min-w-0 max-w-full gap-1.5 overflow-x-auto', 'export const pillRowClass = "flex min-w-0 max-w-full gap-1.5 flex-wrap'), css, bar, editor), 'row does not scroll');

@@ -38,9 +38,9 @@ export function cycleTierLabel(v: Pick<SyllabusVersionRow, "exam_cycle_id" | "ti
 }
 
 const BTN = "focus-ring inline-flex h-12 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control px-4 text-body-sm font-semibold transition-colors duration-120 ease-standard disabled:cursor-not-allowed";
-export const btnPrimary = cn(BTN, "bg-cl-blue text-cl-white hover:bg-cl-blue-hover disabled:bg-cl-fog disabled:text-cl-slate");
-export const btnSecondary = cn(BTN, "border border-cl-line bg-cl-white text-cl-charcoal hover:bg-cl-cloud disabled:text-cl-slate");
-export const btnIcon = cn(BTN, "w-12 border border-cl-line bg-cl-white px-0 text-cl-charcoal hover:bg-cl-cloud");
+export const btnPrimary = cn(BTN, "adm-btn-primary bg-cl-blue text-cl-white hover:bg-cl-blue-hover disabled:bg-cl-fog disabled:text-cl-slate");
+export const btnSecondary = cn(BTN, "adm-btn-secondary border border-cl-line bg-cl-white text-cl-charcoal hover:bg-cl-cloud disabled:text-cl-slate");
+export const btnIcon = cn(BTN, "adm-btn-secondary adm-btn-icon w-12 border border-cl-line bg-cl-white px-0 text-cl-charcoal hover:bg-cl-cloud");
 /** a row inside a menu panel: full width, 48 px tall at least */
 export const menuItem =
   "focus-ring flex min-h-12 w-full items-start gap-3 rounded-badge px-3 py-2.5 text-left text-body-sm text-cl-charcoal transition-colors duration-120 ease-standard hover:bg-cl-cloud disabled:cursor-not-allowed disabled:text-cl-slate disabled:hover:bg-transparent";

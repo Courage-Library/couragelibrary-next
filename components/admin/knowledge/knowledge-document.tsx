@@ -382,7 +382,7 @@ export function KnowledgeDocument({ detail, moduleName, moduleSlug, backHref, ba
 
         {tab === "preview" &&
           (candidate ? (
-            <div className={cn(card, "min-w-0 p-2 sm:p-4")} data-doc-preview="">
+            <div className={cn(card, "min-w-0 p-2 sm:p-4")} data-doc-preview="" data-student-preview="">
               <ExamModuleReaderView examSlug={d.exams?.slug || "exam"} examTitle={examName} moduleData={candidate} cycleYear={cycleYear ?? undefined} isPreview />
             </div>
           ) : (

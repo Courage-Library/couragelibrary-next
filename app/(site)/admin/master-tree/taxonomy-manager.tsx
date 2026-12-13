@@ -219,11 +219,11 @@ export function TaxonomyManager({ tree, aliases, loadError, lessonStatus }: Prop
               {!node.isActive && <span className="shrink-0 text-[12px] font-semibold text-danger-700">{node.mergedInto ? "Merged" : "Inactive"}</span>}
               {node.nodeType === "SUBJECT" &&
                 (node.subjectType ? (
-                  <span className="shrink-0 rounded-full border border-line bg-ink-50 px-2 py-0.5 text-[11px] font-semibold text-fg">{SUBJECT_TYPE_LABELS[node.subjectType]}</span>
+                  <span className="shrink-0 rounded-badge border border-line bg-ink-50 px-2 py-0.5 text-[11px] font-semibold text-fg">{SUBJECT_TYPE_LABELS[node.subjectType]}</span>
                 ) : (
-                  <span className="shrink-0 rounded-full border border-warning-200 bg-warning-50 px-2 py-0.5 text-[11px] font-semibold text-warning-800">Type not set</span>
+                  <span className="shrink-0 rounded-badge border border-warning-200 bg-warning-50 px-2 py-0.5 text-[11px] font-semibold text-warning-800">Type not set</span>
                 ))}
-              {node.isInternal && <span className="shrink-0 rounded-full border border-line bg-ink-50 px-2 py-0.5 text-[11px] font-semibold text-fg-secondary">Internal</span>}
+              {node.isInternal && <span className="shrink-0 rounded-badge border border-line bg-ink-50 px-2 py-0.5 text-[11px] font-semibold text-fg-secondary">Internal</span>}
               {node.nodeType !== "SUBJECT" && <LessonDot status={lessonStatus[node.id] ?? null} />}
             </button>
             <span className="hidden shrink-0 font-mono text-[12px] text-ink-500 md:inline">{node.slug}</span>
@@ -452,6 +452,8 @@ function NodeDrawer({
   const [stateCode, setStateCode] = useState(node.stateCode || "");
   const [aliasEn, setAliasEn] = useState("");
   const [aliasHi, setAliasHi] = useState("");
+  // ADMIN-BUTTONS-1: removing an alias asks first, in the page (this screen uses no browser dialogs)
+  const [removeAliasId, setRemoveAliasId] = useState<string | null>(null);
   const [moveTo, setMoveTo] = useState("");
   const [moveReason, setMoveReason] = useState("");
   const [moveConfirm, setMoveConfirm] = useState(false);
@@ -500,8 +502,8 @@ function NodeDrawer({
           <span className={`rounded border px-1.5 py-0.5 text-[11px] font-semibold ${LEVEL_STYLE[node.nodeType]}`}>{LEVEL_LABEL[node.nodeType]}</span>
           <span className="font-mono text-[12px]">{node.path}</span>
           {!node.isActive && <span className="font-semibold text-danger-700">{node.mergedInto ? `Merged into ${byId.get(node.mergedInto)?.name || "another node"}` : "Inactive"}</span>}
-          {node.isInternal && <span className="rounded-full border border-line bg-ink-50 px-2 py-0.5 text-[11px] font-semibold text-fg-secondary">Internal</span>}
-          {node.lessonAtTopic && <span className="rounded-full border border-line bg-ink-50 px-2 py-0.5 text-[11px] font-semibold text-fg-secondary">Lesson at topic URL</span>}
+          {node.isInternal && <span className="rounded-badge border border-line bg-ink-50 px-2 py-0.5 text-[11px] font-semibold text-fg-secondary">Internal</span>}
+          {node.lessonAtTopic && <span className="rounded-badge border border-line bg-ink-50 px-2 py-0.5 text-[11px] font-semibold text-fg-secondary">Lesson at topic URL</span>}
         </span>
       }
       footer={
@@ -595,15 +597,39 @@ function NodeDrawer({
                 <li key={a.id} className="inline-flex items-center gap-1 rounded-control border border-line bg-surface py-0.5 pl-2.5 pr-0.5 text-[13px]">
                   <span>{a.alias}</span>
                   <span className="text-[11px] uppercase text-ink-500">{a.language === "hi" ? "HI" : "EN"}</span>
-                  <button
-                    type="button"
-                    disabled={pending}
-                    aria-label={`Remove alias ${a.alias}`}
-                    onClick={() => run(() => removeTaxonomyAliasAction(a.id), `Alias "${a.alias}" removed.`)}
-                    className="focus-ring inline-flex size-10 items-center justify-center rounded-control text-fg-secondary hover:bg-ink-100"
-                  >
-                    ×
-                  </button>
+                  {removeAliasId === a.id ? (
+                    <span className="inline-flex items-center gap-1" data-alias-confirm="">
+                      <span className="pl-1 text-[13px] font-semibold text-fg">Remove?</span>
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => {
+                          setRemoveAliasId(null);
+                          run(() => removeTaxonomyAliasAction(a.id), `Alias "${a.alias}" removed.`);
+                        }}
+                        className="focus-ring inline-flex min-h-10 items-center rounded-control px-2 text-[13px] font-semibold text-danger-700 hover:bg-danger-50 adm-btn-danger adm-btn-sm"
+                      >
+                        Remove<span className="sr-only"> alias {a.alias}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRemoveAliasId(null)}
+                        className="focus-ring inline-flex min-h-10 items-center rounded-control px-2 text-[13px] font-semibold text-fg-secondary hover:bg-ink-100 adm-btn-text adm-btn-sm"
+                      >
+                        Keep
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={pending}
+                      aria-label={`Remove alias ${a.alias}`}
+                      onClick={() => setRemoveAliasId(a.id)}
+                      className="focus-ring inline-flex size-10 items-center justify-center rounded-control text-fg-secondary hover:bg-ink-100"
+                    >
+                      ×
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

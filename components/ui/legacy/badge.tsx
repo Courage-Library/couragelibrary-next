@@ -19,6 +19,7 @@ const badgeVariants = {
 export function Badge({ className, variant = "default", ...props }: BadgeProps) {
   return (
     <span
+      data-badge=""
       className={cn(
         "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold tracking-wide transition-colors",
         badgeVariants[variant],

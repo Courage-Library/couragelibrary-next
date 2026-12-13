@@ -23,7 +23,7 @@ export function KnowledgeTabs({ current, queueCount }: { current: keyof typeof K
   );
 }
 
-const PILL = "inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-caption font-semibold";
+const PILL = "inline-flex items-center whitespace-nowrap rounded-badge border px-2.5 py-0.5 text-caption font-semibold";
 export const CHIP_CLASS: Record<ChipKind, string> = {
   published: cn(PILL, "border-success-200 bg-success-50 text-success-800"),
   review: cn(PILL, "border-cl-blue-line bg-cl-blue-tint text-cl-blue-text"),
@@ -42,7 +42,7 @@ export function KnowledgePill({ kind, children }: { kind: ChipKind; children: Re
 }
 
 export const btnGhost =
-  "focus-ring inline-flex h-12 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control px-4 text-body-sm font-semibold text-cl-blue-text transition-colors duration-120 ease-standard hover:bg-cl-blue-tint disabled:cursor-not-allowed disabled:text-cl-slate";
+  "adm-btn-text focus-ring inline-flex h-12 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control px-4 text-body-sm font-semibold text-cl-blue-text transition-colors duration-120 ease-standard hover:bg-cl-blue-tint disabled:cursor-not-allowed disabled:text-cl-slate";
 
 export function StepBar({ stage }: { stage: DocStage }) {
   const steps = stepBar(stage);

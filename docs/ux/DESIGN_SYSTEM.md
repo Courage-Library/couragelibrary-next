@@ -416,3 +416,36 @@ The **States** column lists states beyond default, hover, focus-visible and disa
 | JS per route (gzip) | ≤ 120 KB public, ≤ 180 KB app, console ≤ 200 KB | |
 | Fonts | ≤ 2 files on English pages (Inter latin variable); Devanagari only where used | |
 | Images | `next/image`, AVIF/WebP, explicit sizes; OG images generated | |
+
+## 17. Admin pill tabs
+
+Shared component `components/admin/pill-tabs.tsx` (`PillRouteTabs` for links between pages, `PillTabs` for in-page ARIA tabs).
+Soft pills, never an underline: inactive slate text, no background (hover cloud); active `cl-blue-tint` background with
+`cl-blue-text`, weight 600; optional count in 12 px; 8 / 14 px padding; 10 px radius; **48 px tall** (`min-h-12`). The row
+scrolls sideways inside its own box on a phone. Pages never override the height. Gates: ADMIN-UX-2-FIX F-09,
+ADMIN-BUTTONS-1 A-08.
+
+## 18. Admin buttons and status labels (admin only)
+
+**Scope.** These rules apply only inside the admin shell (`[data-admin-shell]` in `app/(site)/admin/layout.tsx`) and never
+inside a student preview (`[data-student-preview]`). The student app and the exam engine keep the 12 px buttons of §5.
+The rules live in `app/(site)/admin/admin-buttons.css`, which only the admin layout imports. They are unlayered, so they
+win over the Tailwind utilities.
+
+**Markers.** The shared `Button` / `ButtonLink` and the legacy `Button` set `data-btn` (`primary` · `secondary` · `text` ·
+`danger`), `data-btn-size="sm"` and `data-btn-icon`. Admin class helpers and hand-written admin buttons carry
+`adm-btn-primary|secondary|text|danger` (plus `adm-btn-sm`, `adm-btn-icon`). The legacy `Badge` sets `data-badge`. Without a
+marker an element is not restyled.
+
+| Kind | Look |
+|---|---|
+| All | fully round (9999px); 48 px tall, 40 px for `sm` (table rows); icon-only = a circle; Inter 600 14 px / 20 px |
+| Primary (one per screen) | `cl-blue` #475BFF, white text (4.99:1); hover `cl-blue-text` #3A4BEB; pressed `cl-blue-pressed` #2F3ECC |
+| Secondary | white, 1 px `cl-line` border, `cl-charcoal` text; hover `cl-cloud`; pressed `cl-fog` |
+| Text | `cl-blue-text`, no background; hover `cl-blue-tint` |
+| Delete | `danger-700` text, no background; hover `danger-50`; always behind a confirm |
+| Disabled | 45 % opacity, `not-allowed`; the reason is in text next to it |
+| Focus | 2 px `focus` ring, offset 2 |
+
+**Status labels** (Published, Draft, In review, Live, Not started …) are squared 6 px tags (`rounded-badge`), never fully
+round. Contrast pairs are registered in `components/ui/contrast-pairs.json` ("Admin …"). Gate: `scripts/test_admin_buttons1.cjs`.

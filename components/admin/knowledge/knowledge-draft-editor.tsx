@@ -111,7 +111,7 @@ export function KnowledgeDraftEditor({ spec, onChange, defaultAuthority }: { spe
               <button type="button" className={btnIcon} onClick={() => move(i, 1)} disabled={i === sections.length - 1} aria-label={`Move section ${i + 1} down`}>
                 <ArrowDown aria-hidden="true" className="size-4" />
               </button>
-              <button type="button" className={cn(btnIcon, "text-danger-700")} onClick={() => setSections(sections.filter((_, j) => j !== i))} aria-label={`Remove section ${i + 1}`}>
+              <button type="button" className={cn(btnIcon, "adm-btn-danger text-danger-700")} onClick={() => window.confirm(`Remove section ${i + 1}?`) && setSections(sections.filter((_, j) => j !== i))} aria-label={`Remove section ${i + 1}`}>
                 <Trash2 aria-hidden="true" className="size-4" />
               </button>
             </div>
@@ -140,9 +140,9 @@ export function KnowledgeDraftEditor({ spec, onChange, defaultAuthority }: { spe
                   />
                   <button
                     type="button"
-                    className={cn(btnIcon, "text-danger-700")}
+                    className={cn(btnIcon, "adm-btn-danger text-danger-700")}
                     aria-label="Remove note"
-                    onClick={() => setSection(i, { calloutNotes: (s.calloutNotes || []).filter((_, k) => k !== ci) })}
+                    onClick={() => window.confirm("Remove this note?") && setSection(i, { calloutNotes: (s.calloutNotes || []).filter((_, k) => k !== ci) })}
                   >
                     <Trash2 aria-hidden="true" className="size-4" />
                   </button>
@@ -180,7 +180,7 @@ export function KnowledgeDraftEditor({ spec, onChange, defaultAuthority }: { spe
           <div key={i} className="flex min-w-0 flex-col gap-1.5 rounded-control border border-cl-line p-3">
             <div className="flex items-end gap-2">
               <input aria-label={`Question ${i + 1}`} className={cn(field, "min-w-0 flex-1")} value={f.question} onChange={(e) => setFaqs(faqs.map((x, j) => (j === i ? { ...x, question: e.target.value } : x)))} />
-              <button type="button" className={cn(btnIcon, "text-danger-700")} aria-label={`Remove question ${i + 1}`} onClick={() => setFaqs(faqs.filter((_, j) => j !== i))}>
+              <button type="button" className={cn(btnIcon, "adm-btn-danger text-danger-700")} aria-label={`Remove question ${i + 1}`} onClick={() => window.confirm(`Remove question ${i + 1}?`) && setFaqs(faqs.filter((_, j) => j !== i))}>
                 <Trash2 aria-hidden="true" className="size-4" />
               </button>
             </div>
@@ -208,7 +208,7 @@ export function KnowledgeDraftEditor({ spec, onChange, defaultAuthority }: { spe
             <div key={i} className="grid min-w-0 gap-2 rounded-control border border-cl-line p-3 sm:grid-cols-[1fr_1fr_auto]">
               <input aria-label={`Source ${i + 1} title`} placeholder="Title" className={field} value={s.title} onChange={(e) => setSources(sources.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} />
               <input aria-label={`Source ${i + 1} organisation`} placeholder="Organisation" className={field} value={s.issuingAuthority || ""} onChange={(e) => setSources(sources.map((x, j) => (j === i ? { ...x, issuingAuthority: e.target.value } : x)))} />
-              <button type="button" className={cn(btnIcon, "text-danger-700")} aria-label={`Remove source ${i + 1}`} onClick={() => setSources(sources.filter((_, j) => j !== i))}>
+              <button type="button" className={cn(btnIcon, "adm-btn-danger text-danger-700")} aria-label={`Remove source ${i + 1}`} onClick={() => window.confirm(`Remove source ${i + 1}?`) && setSources(sources.filter((_, j) => j !== i))}>
                 <Trash2 aria-hidden="true" className="size-4" />
               </button>
               <div className="flex min-w-0 flex-col gap-1 sm:col-span-3">

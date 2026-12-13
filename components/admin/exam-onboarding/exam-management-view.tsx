@@ -117,7 +117,7 @@ export function ExamManagementView({ rows, counts, filters, categories, conducti
                             </Link>
                             <div className="font-mono text-caption text-cl-slate">/exams/{exam.slug}</div>
                             {!exam.logoOverridePath && !exam.body.logoPath && (
-                              <span className="mt-1 inline-flex rounded-full border border-danger-200 bg-danger-50 px-2 py-0.5 text-caption font-semibold text-danger-800" data-logo-missing="">
+                              <span className="mt-1 inline-flex rounded-badge border border-danger-200 bg-danger-50 px-2 py-0.5 text-caption font-semibold text-danger-800" data-logo-missing="">
                                 Logo missing
                               </span>
                             )}

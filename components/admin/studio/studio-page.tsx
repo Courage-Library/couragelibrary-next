@@ -29,10 +29,10 @@ export function StudioPageHeader({ title, description, primary, actions, meta }:
 
 /** Quiet secondary action (text button / link) — never a second solid primary. */
 export const studioQuietAction =
-  "focus-ring inline-flex min-h-10 items-center gap-1.5 rounded-control px-3 text-[13px] font-semibold text-link hover:bg-primary-50";
+  "adm-btn-text focus-ring inline-flex min-h-10 items-center gap-1.5 rounded-control px-3 text-[13px] font-semibold text-link hover:bg-primary-50";
 /** The ONE primary action of a Studio page (solid blue-700, R4). */
 export const studioPrimaryAction =
-  "focus-ring inline-flex min-h-10 items-center gap-1.5 rounded-control bg-primary-700 px-4 text-[14px] font-semibold text-white hover:bg-primary-800 disabled:cursor-not-allowed disabled:opacity-50";
+  "adm-btn-primary focus-ring inline-flex min-h-10 items-center gap-1.5 rounded-control bg-primary-700 px-4 text-[14px] font-semibold text-white hover:bg-primary-800 disabled:cursor-not-allowed disabled:opacity-50";
 
 export interface StudioStat {
   key: string;

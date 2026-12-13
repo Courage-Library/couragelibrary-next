@@ -96,10 +96,10 @@ export default function AdminMacroCompetitionIntelligencePage() {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+            <span className="px-2.5 py-0.5 text-xs font-semibold rounded-badge bg-indigo-50 text-indigo-700 border border-indigo-200">
               Phase 5E.5 Admin Intelligence
             </span>
-            <span className="px-2.5 py-0.5 text-xs font-medium rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+            <span className="px-2.5 py-0.5 text-xs font-medium rounded-badge bg-slate-100 text-slate-600 border border-slate-200">
               Policy v1.0.0
             </span>
           </div>
@@ -166,7 +166,7 @@ export default function AdminMacroCompetitionIntelligencePage() {
               <span className="font-semibold">Operational Diagnostics:</span> {overview.anomaliesSummary.totalAnomaliesTriggered} event-level anomalies flagged by Policy V1.
             </div>
           </div>
-          <span className="text-xs bg-accent-100 text-accent-800 px-2.5 py-1 rounded-full border border-accent-300 font-medium">
+          <span className="text-xs bg-accent-100 text-accent-800 px-2.5 py-1 rounded-badge border border-accent-300 font-medium">
             {overview.anomaliesSummary.highDropoutEventsCount} High Dropout
           </span>
         </div>
@@ -326,7 +326,7 @@ export default function AdminMacroCompetitionIntelligencePage() {
             ) : (
               <div className="p-5 bg-slate-50 border border-slate-200 rounded-xl space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <span className="px-2.5 py-0.5 text-xs font-semibold rounded-badge bg-emerald-50 text-emerald-700 border border-emerald-200">
                     ✓ Valid Comparable Cohorts
                   </span>
                   <span className="text-xs text-slate-500">

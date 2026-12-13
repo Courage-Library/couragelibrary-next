@@ -209,19 +209,19 @@ export function CurrentAffairsQuizModal({ isOpen, onClose }: CurrentAffairsQuizM
                 <p className="text-xs text-slate-500 font-medium">Quiz Status</p>
                 <div className="mt-1">
                   {isPublished ? (
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800">
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-badge text-xs font-bold bg-blue-100 text-blue-800">
                       PUBLISHED
                     </span>
                   ) : isDraft ? (
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-purple-100 text-purple-800">
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-badge text-xs font-bold bg-purple-100 text-purple-800">
                       DRAFT READY
                     </span>
                   ) : isShortage ? (
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800">
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-badge text-xs font-bold bg-rose-100 text-rose-800">
                       SHORTAGE BLOCKED
                     </span>
                   ) : (
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-badge text-xs font-bold bg-emerald-100 text-emerald-800">
                       ELIGIBLE (10/10)
                     </span>
                   )}

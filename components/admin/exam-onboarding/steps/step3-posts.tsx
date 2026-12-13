@@ -149,15 +149,19 @@ export function Step3Posts({ examId, initialPosts, onSavePost, onDeletePost, onC
                     <td className="px-4 py-3 text-right space-x-2">
                       <button
                         onClick={() => openEditPost(p)}
-                        className="p-1 hover:text-blue-600 text-slate-400"
+                        className="adm-btn-text adm-btn-icon adm-btn-sm p-1 hover:text-blue-600 text-slate-400"
                         title="Edit Post"
                       >
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
                       {p.id && (
                         <button
-                          onClick={() => onDeletePost(p.id!)}
-                          className="p-1 hover:text-rose-600 text-slate-400"
+                          onClick={() => {
+                            // ADMIN-BUTTONS-1: every admin delete asks first (UI only; the server action is unchanged)
+                            if (window.confirm(`Delete the post "${p.postName}"?`)) void onDeletePost(p.id!);
+                          }}
+                          aria-label={`Delete post ${p.postName}`}
+                          className="adm-btn-danger adm-btn-icon adm-btn-sm p-1 hover:text-rose-600 text-slate-400"
                           title="Delete Post"
                         >
                           <Trash2 className="w-3.5 h-3.5" />

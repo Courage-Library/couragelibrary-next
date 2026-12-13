@@ -43,6 +43,8 @@ const transpile = (module, filename) => {
 };
 require.extensions['.ts'] = transpile;
 require.extensions['.tsx'] = transpile;
+// ADMIN-BUTTONS-1: the admin layout imports its stylesheet; styles play no part in authorization — load CSS as nothing
+require.extensions['.css'] = () => undefined;
 
 // ---------- mocks ----------
 const USERS = {

@@ -151,7 +151,7 @@ const SAMPLE_RESULT = {
 /** UX-1a design-system preview: every token and component state. Sample data only; no data fetching. */
 export function DesignSystemPreview() {
   return (
-    <div data-ds-preview="" className="flex flex-col gap-8 pb-16 font-sans text-fg">
+    <div data-ds-preview="" data-student-preview="" className="flex flex-col gap-8 pb-16 font-sans text-fg">
       <header className="flex flex-col gap-3">
         <Badge tone="info" className="w-fit">
           UX-1a preview · sample data only
