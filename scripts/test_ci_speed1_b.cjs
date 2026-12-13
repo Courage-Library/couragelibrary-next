@@ -13,7 +13,7 @@
  *   B-6 connection reuse in 21 DB gates: a chunk reuses the gate's connection after DISCARD ALL (the clean session a new
  *       connection had); a retry after a drop still opens a fresh connection; no per-chunk reconnect left
  *   B-8 the gate list is pinned (scripts/ci/ci-speed1-gate-pin.json, before = a9d30b6b / run 49024785999): the workflow's live
- *       gates = the pinned 105, offline = the pinned 187 + the 3 CI-SPEED-1 gates; compare-gate-counts flags a lower count,
+ *       gates = the pinned 105, offline = the pinned 188 (187 + ADMIN-UX-5 from main) + the 3 CI-SPEED-1 gates; compare-gate-counts flags a lower count,
  *       a missing gate and a red gate
  *   B-4 negative controls: the per-question loop back, a stage dropped, a wrong stem, no batch cut at 25 → each FAILS
  * Run: node scripts/test_ci_speed1_b.cjs
@@ -149,7 +149,7 @@ function checkPath({ r, calls }, n, { examId = QA_EXAM, language = 'en' } = {}) 
     assert(!missed.length, `not caught: ${missed.join(', ')}`);
     return `${cases.length}/${cases.length} caught`;
   });
-  await test('B-8 the gate list = the pin (live 105, offline 187 + 3); compare-gate-counts catches drift', () => {
+  await test('B-8 the gate list = the pin (live 105, offline 188 + 3); compare-gate-counts catches drift', () => {
     const pin = JSON.parse(disk('scripts/ci/ci-speed1-gate-pin.json'));
     const wf = disk('.github/workflows/ci-gates.yml');
     const live = [...new Set([...wf.matchAll(/(?:"\$Q|--id) ([A-Z0-9-]+)(?: --keep-log \S+)? -- node/g)].map((m) => m[1]))].sort();
