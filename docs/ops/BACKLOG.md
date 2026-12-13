@@ -55,6 +55,10 @@ Live dispatch 49079097204 (73bba292), attempt 1: `JOURNEY FAIL exit 124 (timeout
 13/13; the next dispatch 49088011771 passed 13/13. Before: 71–83 s in 49024785999 / 49050448743 / 49067528808. Not a
 security gate (SPEED-RULES-1). **To close:** find which of the 13 steps stalled (the gate prints no per-step timing under
 run-quiet), and give the stalled step its own bounded wait, or print a DIAG line on a timeout.
+**Also check (owner):** whether the CI-SPEED-1 A layout — the live jobs now start together with `offline` instead of
+after it — adds database load while the journeys run (more shards hitting the project database in the same minutes as
+JOURNEY). Compare JOURNEY's step timings and the database's active sessions / CPU across dispatches before and after
+3bbd3aad; if the overlap is the cause, stagger journeys or move JOURNEY earlier, without dropping a gate.
 
 ## QF1-BF3-ONCE (CI-SPEED-1 release, 2026-12-13): QF1-DB BF-3 failed once, not reproduced
 
