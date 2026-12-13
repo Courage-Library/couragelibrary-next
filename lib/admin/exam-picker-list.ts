@@ -17,15 +17,28 @@ import type { PickerMeta } from "@/lib/admin/exam-picker-core";
 export async function loadPickerMeta(): Promise<Map<string, PickerMeta>> {
   const auth = await guardAdminAction({ allowStaff: true });
   if (!auth.ok) return new Map();
-  const c = createAdminServerSupabaseClient();
-  const [exams, categories] = await Promise.all([
-    pageAll<{ id: string; slug: string; is_active: boolean; category_id: string | null }>((from, to) => c.from("exams").select("id, slug, is_active, category_id").order("id").range(from, to)),
-    c.from("exam_categories").select("id, name, display_order, is_internal"),
-  ]);
-  if (exams.error || exams.truncated || categories.error) return new Map();
-  const catOf = new Map((categories.data ?? []).map((x) => [x.id as string, x]));
+  // NEVER-THROW: any failure (a throwing client, a bad row) is the empty map. Both reads start as promises, so a sync
+  // throw while building one query cannot leave the other one's rejection unhandled (that crashed the SEC1C live gate).
+  try {
+    const c = createAdminServerSupabaseClient();
+    const [exams, categories] = await Promise.all([
+      pageAll<{ id: string; slug: string; is_active: boolean; category_id: string | null }>(async (from, to) => c.from("exams").select("id, slug, is_active, category_id").order("id").range(from, to)),
+      (async () => c.from("exam_categories").select("id, name, display_order, is_internal"))(),
+    ]);
+    if (exams.error || exams.truncated || categories.error) return new Map();
+    return buildMeta(exams.data, categories.data ?? []);
+  } catch {
+    return new Map();
+  }
+}
+
+function buildMeta(
+  exams: Array<{ id: string; slug: string; is_active: boolean; category_id: string | null }>,
+  categories: Array<{ id: unknown; name: unknown; display_order: unknown; is_internal: unknown }>,
+): Map<string, PickerMeta> {
+  const catOf = new Map(categories.map((x) => [x.id as string, x]));
   const out = new Map<string, PickerMeta>();
-  for (const e of exams.data) {
+  for (const e of exams) {
     const cat = e.category_id ? catOf.get(e.category_id) : undefined;
     out.set(e.id, {
       slug: e.slug,
