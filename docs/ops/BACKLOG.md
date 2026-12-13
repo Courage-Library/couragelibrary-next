@@ -36,6 +36,10 @@ with no hub cached (`failing [C-0]`); the previous dispatch 49024785999 passed. 
 backoff (≥ 1.5 s + 60 s + margin), or the gate triggers the read and waits for it, with a negative control that a broken
 rewrite still fails C-0.
 
+**Flaky under SPEED-RULES-1 (owner condition 3, 2026-12-13):** red in live dispatch 49039910776 (c1473d8f), green in the
+next live dispatch 49050448743 (db691906: CATEGORY-ROUTE-LIVE 10/10) with no change to the category route, middleware or
+gate. Non-security → not blocking; fix as above.
+
 ## CATEGORY-DELETE (ADMIN-UX-5, 2026-12-13 — owner D3): no way to delete an exam category
 
 The Categories ⋯ menu (Exams › Categories) offers only the existing actions: Edit name and address, and View on student
@@ -351,6 +355,8 @@ runs, or the cause is fixed with a negative control.
 **Again 2026-12-13 (ADMIN-UX-5 release, dispatch 49039910776 on c1473d8f, dbfree shard):** `LESSON-PERF-B3-LIVE`
 `passed 2 line(s) · fail-lines 1 · failing [L-x]` (the gate threw); green in the previous dispatch 49024785999.
 ADMIN-UX-5 changed no lesson, student-route or middleware code.
+**Flaky under SPEED-RULES-1 (owner condition 3):** green in the next live dispatch 49050448743 (db691906,
+LESSON-PERF-B3-LIVE 5 lines, 0 fail) with no lesson change in between — runs 49039910776 (red) / 49050448743 (green).
 
 ## BACKUP-SEAL-CHECK (169 release, 2026-12-11 — owner): pre-168 backup manifest seal "missing or broken"
 
