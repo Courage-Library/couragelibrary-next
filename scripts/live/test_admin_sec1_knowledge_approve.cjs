@@ -19,7 +19,7 @@
  *       version of another document (both ways) · checks older than the last change · unknown version
  *   L-5 positive (rolled back): IN_REVIEW → APPROVED, approved_by = reviewer, exactly ONE EXAM_KNOWLEDGE_APPROVE row with
  *       the 10 saved points in order, bulkConfirmed false; via "Mark all 10" → bulkConfirmed true; after rollback: nothing
- *   L-6 two reviewers at once: while one approval holds the row, a second one waits (lock_timeout) — never both
+ *   L-6 two reviewers at once: while one approval holds the row, a second one waits until safeBegin's lock_timeout (55P03) — never both
  *   L-7 cleanup: 0 fixture rows left
  *
  * Run: node scripts/live/test_admin_sec1_knowledge_approve.cjs [--pre]
@@ -311,7 +311,6 @@ const chk = (name, cond, info) => {
         try {
           const first = await SVC(`select public.fn_exam_doc_approve($1, $2, $3, 'qa-reviewer') r`, [A2, DA, ids.staff]);
           await safeBegin(c2);
-          await c2.query(`SET LOCAL lock_timeout = '1500ms'`);
           await c2.query('SET LOCAL ROLE service_role');
           try {
             await c2.query(`select public.fn_exam_doc_approve($1, $2, $3, 'qa-reviewer')`, [A2, DA, ids.admin]);
