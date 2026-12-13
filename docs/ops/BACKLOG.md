@@ -505,6 +505,15 @@ run-quiet, and treat a read error in `ssc()` as a retry, not a mismatch. Non-sec
 fail-lines 1 · failing [CLEANUP]` — the same shape as 48973985966 (also red in 49004796734 on 673be86c). ADMIN-UX-5 did not
 touch the logo code or the cleanup. Third red in five dispatches → the "watch" phase is over; schedule the fix above.
 
+**Again 2026-12-13 (ADMIN-DATA-1 release, the batch's final dispatch 49144057357 on a0792b70, dbtail):** `passed 13 line(s) ·
+fail-lines 1 · failing [CLEANUP]` (pin 15); every other dbtail gate and every other live job green. Also red the same way in dispatch
+49039910776. ADMIN-DATA-1 adds only `deleteCategoryAction` to logo-actions.ts (45 lines, none removed) and does not touch
+bodies, exam logos or this gate. Read-only check right after: 0 `qa-logo-fixture-*` bodies, the QA exam override clear,
+0 orphan `org-logos/orgs/*` objects — nothing left behind. Non-security → SPEED-RULES-1 (not blocking). **4th occurrence**
+(48973985966, 49004796734, 49039910776, 49144057357). The failed job rerun once (owner): **attempt 2 green**, LOGO-UX1-E2E
+15/15, the whole dispatch green → batch closed. **Fix lane scheduled next** (owner, 2026-12-14): make the failing CLEANUP part
+name itself in the summary, then fix that cause.
+
 ## FLAKY-RELEASE1-LIVE (SPEED-RULES-1, 2026-12-08): three non-security live gates failed once, green on the rerun
 
 Live dispatch 47969043741 on c2d9b81 (RELEASE-1), attempt 1 red → attempt 2 (failed jobs only) green for:
