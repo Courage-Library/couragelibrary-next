@@ -665,6 +665,9 @@ export interface ExamKnowledgeCandidateView {
     applicationEndDate: string | null;
     examStartDate: string | null;
     examEndDate: string | null;
+    /** ADMIN-DATA-1: admit card / result dates (optional: older builders do not set them) */
+    admitCardDate?: string | null;
+    resultDate?: string | null;
     totalVacancies: number | null;
     isTentative: boolean;
   } | null;

@@ -171,6 +171,11 @@ export interface AdminScheduleItem {
   applicationEndDate: string | null;
   examWindowStart: string | null;
   examWindowEnd: string | null;
+  /** ADMIN-DATA-1 */
+  admitCardDate: string | null;
+  resultDate: string | null;
+  officialNoticeUrl: string | null;
+  totalVacancies: number | null;
   status: string;
   patternsCount: number;
   mockTestsCount: number;
@@ -683,6 +688,10 @@ export class AdminService {
         application_end_date,
         exam_window_start,
         exam_window_end,
+        admit_card_date,
+        result_date,
+        official_notice_url,
+        total_vacancies,
         status,
         created_at,
         exam_id,
@@ -714,6 +723,10 @@ export class AdminService {
         applicationEndDate: c.application_end_date,
         examWindowStart: c.exam_window_start,
         examWindowEnd: c.exam_window_end,
+        admitCardDate: c.admit_card_date ?? null,
+        resultDate: c.result_date ?? null,
+        officialNoticeUrl: c.official_notice_url ?? null,
+        totalVacancies: typeof c.total_vacancies === "number" ? c.total_vacancies : null,
         status: c.status || "active",
         patternsCount: patterns.length,
         mockTestsCount: 1,

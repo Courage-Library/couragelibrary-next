@@ -247,6 +247,7 @@ jobs:
           q ADMIN-UX-2-FIX node scripts/test_admin_ux2_fixes.cjs || fail=1
           q ADMIN-UX-4-COVERAGE node scripts/test_admin_ux4_coverage.cjs || fail=1
           q ADMIN-UX-5 node scripts/test_admin_ux5.cjs || fail=1
+          q ADMIN-DATA-1 node scripts/test_admin_data_1.cjs || fail=1
           q ADMIN-UX-6 node scripts/test_admin_ux6_knowledge.cjs || fail=1
           q ADMIN-BUTTONS-1 node scripts/test_admin_buttons1.cjs || fail=1
           q ADMIN-SEC-1 node scripts/test_admin_sec1_knowledge_approve.cjs || fail=1

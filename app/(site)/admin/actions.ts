@@ -9,6 +9,7 @@ import { featureDisabledActionResult } from "@/lib/features/gates";
 import type { AppSupabaseClient } from "@/lib/supabase/types";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { parsePatternForm } from "@/lib/admin/pattern-form";
+import { checkCycleOrder, cycleDbMessage, readCycleForm, type CycleValues } from "@/lib/admin/cycle-input";
 import { AdminService, getIstTomorrowDateStr } from "@/services/admin.service";
 import { MockReadinessService } from "@/services/mock-readiness.service";
 import { planMockSections, planTotals, storedNumber, type PatternSectionRow } from "@/lib/mocks/mock-plan";
@@ -554,6 +555,36 @@ export async function deleteSectionAction(sectionId: string): Promise<AdminActio
 /* 4. SCHEDULE CRUD ACTIONS                                                  */
 /* ========================================================================= */
 
+/**
+ * ADMIN-DATA-1: recruitment cycles — admin + staff (owner answer 2), validated on the server (lib/admin/cycle-input.ts),
+ * written with their audit row in ONE transaction (fn_exam_cycle_save: EXAM_CYCLE_CREATE / EXAM_CYCLE_UPDATE, who and
+ * the changed columns). An update writes ONLY the fields the form sent (partial-form safety, every cycle field).
+ */
+const CYCLE_COLUMNS =
+  "cycle_year, status, notification_date, application_start_date, application_end_date, exam_window_start, exam_window_end, admit_card_date, result_date, official_notice_url, total_vacancies";
+
+async function saveCycle(
+  where: string,
+  auth: { userId: string; userEmail?: string | null },
+  id: string | null,
+  examId: string | null,
+  values: CycleValues,
+): Promise<AdminActionResult | null> {
+  const supabase = createAdminServerSupabaseClient();
+  const { error } = await supabase.rpc("fn_exam_cycle_save", {
+    p_id: id as string,
+    p_exam_id: examId as string,
+    p_values: values,
+    p_actor_id: auth.userId,
+    p_actor_email: auth.userEmail || "unknown-admin",
+  });
+  if (error) {
+    const plain = cycleDbMessage(error.message);
+    return plain ? { error: plain } : dbFailure(where, error);
+  }
+  return null;
+}
+
 export async function createScheduleAction(
   prevState: AdminActionResult | null,
   formData: FormData
@@ -562,39 +593,24 @@ export async function createScheduleAction(
   if (!authCheck.ok) return authCheck;
 
   const categoryId = formData.get("categoryId") as string;
-  const cycleYear = Number(formData.get("cycleYear") || 2026);
-  const notificationDate = (formData.get("notificationDate") as string || "").trim() || null;
-  const applicationStartDate = (formData.get("applicationStartDate") as string || "").trim() || null;
-  const applicationEndDate = (formData.get("applicationEndDate") as string || "").trim() || null;
-  const examWindowStart = (formData.get("examWindowStart") as string || "").trim() || null;
-  const examWindowEnd = (formData.get("examWindowEnd") as string || "").trim() || null;
-  const status = (formData.get("status") as string || "active").toLowerCase();
-
   if (!categoryId) return { error: "Category is required for schedule creation." };
 
-  const supabaseRaw = createAdminServerSupabaseClient();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const supabase = supabaseRaw;
+  const { values, errors } = readCycleForm((n) => formData.get(n), (n) => formData.has(n));
+  if (!("cycle_year" in values) && !errors.length) errors.push("Enter the cycle year.");
+  errors.push(...checkCycleOrder({}, values));
+  if (errors.length) return { error: errors.join(" ") };
 
+  const supabase = createAdminServerSupabaseClient();
   // ADMIN-DRAFT-EXAMS: the exam must exist; active OR draft
   const examCheck = await adminFormExam(supabase, categoryId, "createScheduleAction");
   if (examCheck) return examCheck;
 
-  const { error } = await supabase.from("exam_cycles").insert({
-    exam_id: categoryId,
-    cycle_year: cycleYear,
-    notification_date: notificationDate,
-    application_start_date: applicationStartDate,
-    application_end_date: applicationEndDate,
-    exam_window_start: examWindowStart,
-    exam_window_end: examWindowEnd,
-    status,
-  });
-
-  if (error) return dbFailure("createScheduleAction", error);
+  const failed = await saveCycle("createScheduleAction", authCheck, null, categoryId, { status: "active", ...values });
+  if (failed) return failed;
 
   revalidatePath("/admin/exams/cycles");
-  return { success: true, message: `Recruitment Schedule for ${cycleYear} created successfully.` };
+  revalidatePublicPages(); // the student exam page shows the cycle ("Next:" line, posts)
+  return { success: true, message: `Recruitment Schedule for ${values.cycle_year} created successfully.` };
 }
 
 export async function updateScheduleAction(
@@ -604,35 +620,24 @@ export async function updateScheduleAction(
   const authCheck = await guardAdminAction({ allowStaff: true });
   if (!authCheck.ok) return authCheck;
 
-  const id = formData.get("id") as string;
-  const cycleYear = Number(formData.get("cycleYear") || 2026);
-  const notificationDate = (formData.get("notificationDate") as string || "").trim() || null;
-  const applicationStartDate = (formData.get("applicationStartDate") as string || "").trim() || null;
-  const applicationEndDate = (formData.get("applicationEndDate") as string || "").trim() || null;
-  const examWindowStart = (formData.get("examWindowStart") as string || "").trim() || null;
-  const examWindowEnd = (formData.get("examWindowEnd") as string || "").trim() || null;
-  const status = (formData.get("status") as string || "active").toLowerCase();
+  const id = String(formData.get("id") || "");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return { error: "Schedule ID is required." };
 
-  if (!id) return { error: "Schedule ID is required." };
+  const { values, errors } = readCycleForm((n) => formData.get(n), (n) => formData.has(n));
+  if (errors.length) return { error: errors.join(" ") };
 
-  const supabaseRaw = createAdminServerSupabaseClient();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const supabase = supabaseRaw;
+  const supabase = createAdminServerSupabaseClient();
+  const { data: before, error: readErr } = await supabase.from("exam_cycles").select(CYCLE_COLUMNS).eq("id", id).maybeSingle();
+  if (readErr) return dbFailure("updateScheduleAction", readErr);
+  if (!before) return { error: "This cycle no longer exists. Reload the page." };
+  const order = checkCycleOrder(before as CycleValues, values);
+  if (order.length) return { error: order.join(" ") };
 
-  const { error } = await supabase.from("exam_cycles").update({
-    cycle_year: cycleYear,
-    notification_date: notificationDate,
-    application_start_date: applicationStartDate,
-    application_end_date: applicationEndDate,
-    exam_window_start: examWindowStart,
-    exam_window_end: examWindowEnd,
-    status,
-    updated_at: new Date().toISOString(),
-  }).eq("id", id);
-
-  if (error) return dbFailure("updateScheduleAction", error);
+  const failed = await saveCycle("updateScheduleAction", authCheck, id, null, values);
+  if (failed) return failed;
 
   revalidatePath("/admin/exams/cycles");
+  revalidatePublicPages();
   return { success: true, message: "Schedule updated successfully." };
 }
 
@@ -641,12 +646,9 @@ export async function toggleScheduleStatusAction(scheduleId: string, currentStat
   if (!authCheck.ok) return authCheck;
 
   const newStatus = currentStatus === "active" ? "archived" : "active";
-  const supabaseRaw = createAdminServerSupabaseClient();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const supabase = supabaseRaw;
-
-  const { error } = await supabase.from("exam_cycles").update({ status: newStatus }).eq("id", scheduleId);
-  if (error) return dbFailure("toggleScheduleStatusAction", error);
+  // ADMIN-DATA-1: the same audited save (status only)
+  const failed = await saveCycle("toggleScheduleStatusAction", authCheck, String(scheduleId || ""), null, { status: newStatus });
+  if (failed) return failed;
 
   revalidatePath("/admin/exams/cycles");
   return { success: true, message: `Schedule marked as ${newStatus}.` };

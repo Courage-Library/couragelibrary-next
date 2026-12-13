@@ -181,7 +181,9 @@ export function cycleInfo(cycle: ExamKnowledgeCandidateView["activeCycle"], now:
       [L.notification, cycle.notificationDate],
       [L.applicationStart, cycle.applicationStartDate],
       [L.applicationEnd, cycle.applicationEndDate],
+      [L.admitCard, cycle.admitCardDate ?? null], // ADMIN-DATA-1
       [L.examStart, cycle.examStartDate],
+      [L.result, cycle.resultDate ?? null], // ADMIN-DATA-1
     ] as Array<[string, string | null]>
   )
     .filter((d): d is [string, string] => typeof d[1] === "string" && !Number.isNaN(Date.parse(d[1])) && istDay(new Date(d[1])) >= today)

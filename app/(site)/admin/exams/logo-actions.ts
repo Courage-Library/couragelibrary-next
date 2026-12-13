@@ -163,6 +163,51 @@ export async function saveCategoryAction(input: { id: string | null; slug: strin
   return { success: true, id: (data as { id: string }).id };
 }
 
+/**
+ * ADMIN-DATA-1 (CATEGORY-DELETE, owner answers 2026-12-13): delete a category — ADMIN only (staff refused), only when
+ * nothing references it (0 exams; fn_category_delete counts every FK at call time), never the internal one, and only with
+ * the category's address typed back (the server compares it with the row, so a stale card cannot delete another one).
+ * The check, the delete and the EXAM_CATEGORY_DELETE audit row are ONE database transaction (fn_category_delete). The
+ * icon files are removed only AFTER that transaction committed; a failed file delete logs a warning and leaves an orphan
+ * file — it never blocks or undoes the delete.
+ */
+export async function deleteCategoryAction(input: { id: string; confirmSlug: string }): Promise<{ success: true; slug: string } | ActionFailure> {
+  const auth = await guardAdminAction(); // admin only (staff refused)
+  if (!auth.ok) return auth;
+  const id = String(input?.id || "");
+  const confirmSlug = String(input?.confirmSlug || "").trim().toLowerCase();
+  if (!UUID_RE.test(id)) return actionFailure("VALIDATION", "Choose a category.");
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(confirmSlug)) return actionFailure("VALIDATION", "Type the category's address to confirm.");
+  const db = createAdminServerSupabaseClient();
+  const { data, error } = await db.rpc("fn_category_delete", { p_id: id, p_confirm_slug: confirmSlug, p_actor_id: auth.userId, p_actor_email: auth.userEmail || "unknown-admin" });
+  if (error) {
+    const m = error.message || "";
+    const exams = /exams\.category_id"\s*:\s*(\d+)/.exec(m); // fn_category_delete: still used ({"exams.category_id": 9})
+    if (exams) {
+      const n = Number(exams[1]);
+      return actionFailure("VALIDATION", `This category still has ${n} exam${n === 1 ? "" : "s"}. Move ${n === 1 ? "it" : "them"} to another category first.`);
+    }
+    if (/is still used/.test(m)) return actionFailure("VALIDATION", "This category is still used. Move what uses it to another category first.");
+    if (/internal category/.test(m)) return actionFailure("VALIDATION", "The internal category cannot be deleted.");
+    if (/confirmation does not match/.test(m)) return actionFailure("VALIDATION", "The address you typed does not match this category.");
+    if (/category not found/.test(m)) return actionFailure("VALIDATION", "This category no longer exists. Reload the page.");
+    return actionFailure("DB_ERROR", "The category could not be deleted, so nothing was changed.");
+  }
+  const row = (data as { slug?: string; old_icon_path?: string | null } | null) ?? {};
+  if (row.old_icon_path) {
+    // after the commit: the row no longer points at these files; a failure only leaves an orphan
+    try {
+      const rm = await db.storage.from(LOGO_BUCKET).remove(withVariants(row.old_icon_path));
+      if (rm.error) console.warn("[deleteCategoryAction] category deleted; its icon files were left as orphans:", row.old_icon_path);
+    } catch {
+      console.warn("[deleteCategoryAction] category deleted; its icon files were left as orphans:", row.old_icon_path);
+    }
+  }
+  revalidateCategoryPages();
+  revalidatePath("/sitemap.xml");
+  return { success: true, slug: row.slug ?? confirmSlug };
+}
+
 function revalidateCategoryPages() {
   revalidatePath("/admin/exams/categories");
   revalidatePublicPages(); // PERF-HOME-1: the cached public pages show this

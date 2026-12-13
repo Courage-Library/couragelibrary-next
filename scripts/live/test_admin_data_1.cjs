@@ -1,0 +1,233 @@
+#!/usr/bin/env node
+/**
+ * ADMIN-DATA-1 (#138) — DB gate AS THE REAL ROLES. Everything runs in ONE transaction that is ALWAYS rolled back
+ * (withLiveTransaction): no category, cycle or audit row the gate makes ever persists. Prints counts / booleans only
+ * (SAFE-NET masks the rest). Never deletes a real category: the delete is proven on the gate's OWN fixture category.
+ *   --local=<port>  a throwaway LOCAL PostgreSQL (docs/database/LOCAL_PG_TEST.md); refuses any host but 127.0.0.1
+ *   (default)       the project database — ONLY with the owner present (after the owner's "go")
+ *   --pre           the migration is not applied yet: the transaction first runs it (the draft or the numbered file)
+ *   AD-1 catalogue: fn_category_delete + fn_exam_cycle_save exist, INVOKER, EXECUTE service_role only; the 4 columns and
+ *        the 4 CHECKs exist; anon can read the new columns (public read, status <> archived)
+ *   AD-2 anon and a signed-in student / admin JWT (authenticated) cannot execute either function (42501)
+ *   AD-3 category delete (service_role): a category with exams (ssc) is refused and names the count; internal is refused
+ *        (42501); a wrong typed address is refused; a fixture category referenced through a SCRATCH FK table (created in
+ *        the transaction, --local only: LIVE-GATE-NO-DDL) is refused — every FK counts; no actor is refused; the fixture at 0 references is deleted,
+ *        returns its icon path, and writes exactly one EXAM_CATEGORY_DELETE audit row with the old row
+ *   AD-4 cycle save (service_role, fixture cycle year 2100 on an existing exam): create audited (EXAM_CYCLE_CREATE);
+ *        result before the exam end, admit card after the exam start, negative posts, http / spaced link → 23514;
+ *        an https link is stored; a PARTIAL update (posts only) keeps every other field and audits ONLY the change;
+ *        a no-change save writes no audit row; an unknown key → 22023
+ *   AD-5 the rollback file (in the transaction, --local only: LIVE-GATE-NO-DDL): both functions and the 4 columns are gone
+ *   Z-1 after the transaction: categories / exams / cycles counts and the gate actor's audit rows are unchanged
+ * Run: node scripts/live/test_admin_data_1.cjs --local=54329 [--pre]   |   node scripts/live/test_admin_data_1.cjs [--pre]
+ */
+require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const ROOT = path.resolve(__dirname, '..', '..');
+const { Client } = require('pg');
+const { pgClient } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
+const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+
+const PRE = process.argv.includes('--pre');
+const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
+const MIG_DIR = path.join(ROOT, 'supabase/migrations');
+const NUMBERED = fs.readdirSync(MIG_DIR).find((f) => /_admin_data_1\.sql$/.test(f)) || null;
+const SQL = fs.readFileSync(NUMBERED ? path.join(MIG_DIR, NUMBERED) : path.join(ROOT, 'docs/database/drafts/NNN_draft_admin_data_1.sql'), 'utf8');
+const ROLLBACK = fs.readFileSync(
+  NUMBERED ? path.join(ROOT, `docs/database/rollback/${/^\d{8}000(\d{3})_/.exec(NUMBERED)[1]}_rollback.sql`) : path.join(ROOT, 'docs/database/drafts/NNN_draft_admin_data_1_rollback.sql'),
+  'utf8',
+);
+const ACTOR = 'admin-data-1-gate@courage-library.test';
+const FIX = 'qa-admin-data-1-fixture';
+
+let ok = true;
+let n = 0;
+const chk = (name, cond, info) => {
+  n++;
+  if (!cond) ok = false;
+  console.log(`${cond ? 'PASS' : 'FAIL'} ${name}${cond ? '' : ' — ' + String(info ?? '').slice(0, 400)}`);
+};
+function client() {
+  if (!LOCAL) return pgClient();
+  if (!/^\d{4,5}$/.test(LOCAL)) throw new Error('--local=<port>');
+  const c = new Client({ host: '127.0.0.1', port: Number(LOCAL), user: 'postgres', database: 'postgres' });
+  c.on('error', () => {});
+  return c;
+}
+
+(async () => {
+  const c = client();
+  await c.connect();
+  const q = async (s, p) => (await c.query(s, p)).rows;
+  const one = async (s, p) => (await q(s, p))[0];
+  let sp = 0;
+  const as = async (role, claims, s, p) => {
+    const name = `s${++sp}`;
+    await c.query(`SAVEPOINT ${name}`);
+    try {
+      await c.query(`SET LOCAL ROLE ${role}`);
+      await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)]);
+      const r = await c.query(s, p);
+      await c.query('RESET ROLE');
+      await c.query(`RELEASE SAVEPOINT ${name}`);
+      return { code: null, rows: r.rows, msg: '' };
+    } catch (e) {
+      await c.query(`ROLLBACK TO SAVEPOINT ${name}`);
+      await c.query('RESET ROLE');
+      return { code: e.code || 'ERR', rows: [], msg: String(e.message || '') };
+    }
+  };
+  const SVC = { role: 'service_role' };
+  const svc = (s, p) => as('service_role', SVC, s, p);
+  const baseline = async () =>
+    one(`select (select count(*) from public.exam_categories)::int cats, (select count(*) from public.exams)::int exams,
+                (select count(*) from public.exam_cycles)::int cycles,
+                (select count(*) from public.admin_audit_logs where actor_email = $1)::int audit`, [ACTOR]);
+  try {
+    const led = await one(`select count(*)::int n from public.schema_migration_ledger where filename like '%\\_admin\\_data\\_1.sql' and status = 'APPLIED'`);
+    if (PRE && led.n > 0) throw new Error('--pre refused: the ADMIN-DATA-1 migration is already APPLIED');
+    if (!PRE && led.n === 0) throw new Error('the ADMIN-DATA-1 migration is not applied (use --pre)');
+    const before = await baseline();
+
+    await withLiveTransaction(c, async () => {
+      if (PRE) await c.query(SQL);
+      const audit = async (type) => (await one(`select count(*)::int n from public.admin_audit_logs where actor_email = $1 and action_type = $2`, [ACTOR, type])).n;
+
+      // ---------- AD-1 catalogue
+      const fns = await q(`select p.proname, p.prosecdef d,
+            has_function_privilege('service_role', p.oid, 'EXECUTE') s, has_function_privilege('anon', p.oid, 'EXECUTE') a,
+            has_function_privilege('authenticated', p.oid, 'EXECUTE') u
+          from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
+         where ns.nspname = 'public' and p.proname in ('fn_category_delete', 'fn_exam_cycle_save') order by 1`);
+      chk('AD-1 both functions exist, INVOKER, EXECUTE service_role only',
+        fns.length === 2 && fns.every((f) => !f.d && f.s && !f.a && !f.u), JSON.stringify(fns));
+      const cols = await q(`select column_name c, data_type t from information_schema.columns where table_schema = 'public' and table_name = 'exam_cycles'
+         and column_name in ('admit_card_date', 'result_date', 'official_notice_url', 'total_vacancies') order by 1`);
+      chk('AD-1 the 4 columns (date, date, text, integer)', cols.map((x) => `${x.c}:${x.t}`).join() === 'admit_card_date:date,official_notice_url:text,result_date:date,total_vacancies:integer', JSON.stringify(cols));
+      const cons = await one(`select count(*)::int n from pg_constraint where conrelid = 'public.exam_cycles'::regclass and conname in
+         ('exam_cycles_total_vacancies_nonneg', 'exam_cycles_result_after_exam', 'exam_cycles_admit_card_before_exam', 'exam_cycles_notice_url_https')`);
+      chk('AD-1 the 4 CHECKs', cons.n === 4, cons.n);
+      const anonRead = await as('anon', { role: 'anon' }, `select admit_card_date, result_date, official_notice_url, total_vacancies from public.exam_cycles limit 1`);
+      chk('AD-1 anon can read the new public columns', anonRead.code === null, anonRead.code);
+
+      // ---------- AD-2 roles
+      const STUDENT = { sub: crypto.randomUUID(), role: 'authenticated', app_metadata: {} };
+      const ADMIN = { sub: crypto.randomUUID(), role: 'authenticated', aal: 'aal2', app_metadata: { role: 'admin' } };
+      for (const [label, role, claims] of [['anon', 'anon', { role: 'anon' }], ['student', 'authenticated', STUDENT], ['admin JWT', 'authenticated', ADMIN]]) {
+        const d = await as(role, claims, `select public.fn_category_delete(gen_random_uuid(), 'x', null, $1)`, [ACTOR]);
+        const s = await as(role, claims, `select public.fn_exam_cycle_save(null, gen_random_uuid(), '{}'::jsonb, null, $1)`, [ACTOR]);
+        chk(`AD-2 ${label} cannot execute fn_category_delete / fn_exam_cycle_save (42501)`, d.code === '42501' && s.code === '42501', `${d.code} / ${s.code}`);
+      }
+
+      // ---------- AD-3 category delete
+      const DEL = `select public.fn_category_delete($1, $2, null, $3) r`;
+      const ssc = await one(`select c.id, count(e.id)::int n from public.exam_categories c left join public.exams e on e.category_id = c.id where c.slug = 'ssc' group by c.id`);
+      if (ssc && ssc.n > 0) {
+        const r = await svc(DEL, [ssc.id, 'ssc', ACTOR]);
+        const still = await one(`select count(*)::int n from public.exam_categories where id = $1`, [ssc.id]);
+        chk('AD-3 a category with exams is refused and names the count; it stays', r.code === 'P0001' && r.msg.includes(`"exams.category_id": ${ssc.n}`) && still.n === 1, `${r.code} ${r.msg.slice(0, 160)}`);
+      } else chk('AD-3 a category with exams exists to test against (ssc)', false, 'ssc has no exams');
+      const internal = await one(`select id, slug from public.exam_categories where is_internal limit 1`);
+      const ri = await svc(DEL, [internal.id, internal.slug, ACTOR]);
+      chk('AD-3 the internal category is refused (42501)', ri.code === '42501', ri.code);
+
+      const mk = async (slug) => (await svc(`insert into public.exam_categories (slug, name, display_order, is_active) values ($1, 'QA admin data fixture', 999, false) returning id`, [slug])).rows[0].id;
+      const fx1 = await mk(`${FIX}-a`);
+      const wrong = await svc(DEL, [fx1, 'ssc', ACTOR]);
+      chk('AD-3 a wrong typed address is refused (22023)', wrong.code === '22023' && /confirmation does not match/.test(wrong.msg), wrong.code);
+      const noActor = await svc(`select public.fn_category_delete($1, $2, null, null)`, [fx1, `${FIX}-a`]);
+      chk('AD-3 no actor is refused (22023)', noActor.code === '22023', noActor.code);
+      // a scratch table with an FK to the category: every FK counts. DDL → LOCAL ONLY (owner rule LIVE-GATE-NO-DDL: no DDL
+      // against public.* on the project database; there the exams FK case above proves the reference check)
+      if (LOCAL) await c.query(`create table public.zz_admin_data_1_scratch (category_id uuid references public.exam_categories(id))`);
+      if (LOCAL) await c.query(`grant select on public.zz_admin_data_1_scratch to service_role`);
+      if (LOCAL) {
+        await c.query(`insert into public.zz_admin_data_1_scratch values ($1)`, [fx1]);
+        const scratch = await svc(DEL, [fx1, `${FIX}-a`, ACTOR]);
+        chk('AD-3 a reference through ANY foreign key (scratch table, local only) is refused', scratch.code === 'P0001' && /zz_admin_data_1_scratch\.category_id/.test(scratch.msg), `${scratch.code} ${scratch.msg.slice(0, 160)}`);
+        await c.query(`delete from public.zz_admin_data_1_scratch where category_id = $1`, [fx1]);
+      } else console.log('SKIP AD-3 scratch-FK reference (local only: LIVE-GATE-NO-DDL)');
+      const sha = crypto.createHash('sha256').update('admin-data-1').digest('hex');
+      await svc(`update public.exam_categories set icon_sha256 = $2, icon_alt = 'QA fixture icon' where id = $1`, [fx1, sha]);
+      const a0 = await audit('EXAM_CATEGORY_DELETE');
+      const okDel = await svc(DEL, [fx1, `${FIX}-a`, ACTOR]);
+      const gone = await one(`select count(*)::int n from public.exam_categories where id = $1`, [fx1]);
+      const row = await one(`select old_value, new_value, target_id from public.admin_audit_logs where actor_email = $1 and action_type = 'EXAM_CATEGORY_DELETE' order by created_at desc limit 1`, [ACTOR]);
+      const res = okDel.rows[0] && okDel.rows[0].r;
+      chk('AD-3 at 0 references the fixture is deleted', okDel.code === null && gone.n === 0, `${okDel.code} ${okDel.msg.slice(0, 160)}`);
+      chk('AD-3 it returns the icon path (files are removed after the commit)', res && res.old_icon_path === `categories/${fx1}/${sha}.webp`, JSON.stringify(res));
+      chk('AD-3 exactly one EXAM_CATEGORY_DELETE audit row with the old row', (await audit('EXAM_CATEGORY_DELETE')) === a0 + 1 && row && row.target_id === fx1 && row.old_value.slug === `${FIX}-a` && row.new_value === null, JSON.stringify(row && row.old_value));
+
+      // ---------- AD-4 cycle save
+      const exam = await one(`select e.id from public.exams e where not exists (select 1 from public.exam_cycles y where y.exam_id = e.id and y.cycle_year = 2100) order by e.slug limit 1`);
+      const SAVE = `select public.fn_exam_cycle_save($1, $2, $3::jsonb, null, $4) r`;
+      const c0 = await audit('EXAM_CYCLE_CREATE');
+      const created = await svc(SAVE, [null, exam.id, JSON.stringify({ cycle_year: 2100, status: 'upcoming', exam_window_start: '2100-03-01', exam_window_end: '2100-03-10', official_notice_url: 'https://ssc.gov.in/notice/2100.pdf' }), ACTOR]);
+      const cid = created.rows[0] && created.rows[0].r.id;
+      chk('AD-4 create works and is audited (EXAM_CYCLE_CREATE)', created.code === null && cid && (await audit('EXAM_CYCLE_CREATE')) === c0 + 1, `${created.code} ${created.msg.slice(0, 160)}`);
+      const upd = (vals) => svc(SAVE, [cid, null, JSON.stringify(vals), ACTOR]);
+      for (const [label, vals, con] of [
+        ['result before the exam end', { result_date: '2100-03-09' }, 'exam_cycles_result_after_exam'],
+        ['admit card after the exam start', { admit_card_date: '2100-03-02' }, 'exam_cycles_admit_card_before_exam'],
+        ['negative posts', { total_vacancies: -1 }, 'exam_cycles_total_vacancies_nonneg'],
+        ['an http link', { official_notice_url: 'http://ssc.gov.in/n.pdf' }, 'exam_cycles_notice_url_https'],
+        ['a link with a space', { official_notice_url: 'https://ssc.gov.in/a b.pdf' }, 'exam_cycles_notice_url_https'],
+        ['a javascript: link', { official_notice_url: 'javascript:alert(1)' }, 'exam_cycles_notice_url_https'],
+      ]) {
+        const r = await upd(vals);
+        chk(`AD-4 ${label} is refused by the DB (23514 ${con})`, r.code === '23514' && r.msg.includes(con), `${r.code} ${r.msg.slice(0, 120)}`);
+      }
+      const okEdges = await upd({ admit_card_date: '2100-03-01', result_date: '2100-03-10' });
+      chk('AD-4 admit card ON the exam start and result ON the exam end are fine', okEdges.code === null, okEdges.msg.slice(0, 120));
+      const u0 = await audit('EXAM_CYCLE_UPDATE');
+      const partial = await upd({ total_vacancies: 500 });
+      const after = await one(`select exam_window_start::text s, exam_window_end::text e, official_notice_url u, admit_card_date::text a, result_date::text r, total_vacancies v, status from public.exam_cycles where id = $1`, [cid]);
+      const last = await one(`select old_value, new_value from public.admin_audit_logs where actor_email = $1 and action_type = 'EXAM_CYCLE_UPDATE' and target_id = $2 and new_value ? 'total_vacancies' limit 1`, [ACTOR, cid]);
+      chk('AD-4 a partial update (posts only) keeps every other field',
+        partial.code === null && after.v === 500 && after.s === '2100-03-01' && after.e === '2100-03-10' && after.u === 'https://ssc.gov.in/notice/2100.pdf' && after.a === '2100-03-01' && after.r === '2100-03-10' && after.status === 'upcoming',
+        JSON.stringify(after));
+      chk('AD-4 its audit row holds ONLY the changed column', (await audit('EXAM_CYCLE_UPDATE')) === u0 + 1 && last && Object.keys(last.new_value).join() === 'total_vacancies' && last.new_value.total_vacancies === 500 && last.old_value.total_vacancies === null, JSON.stringify(last));
+      const u1 = await audit('EXAM_CYCLE_UPDATE');
+      const same = await upd({ total_vacancies: 500 });
+      chk('AD-4 a save with no change writes no audit row', same.code === null && same.rows[0].r.changed === false && (await audit('EXAM_CYCLE_UPDATE')) === u1, JSON.stringify(same.rows[0] && same.rows[0].r));
+      // every field set now; a one-field update for EACH field must leave all the others exactly as they were
+      await upd({ notification_date: '2099-06-01', application_start_date: '2099-06-10', application_end_date: '2099-07-01', total_vacancies: 499 });
+      const full = await one(`select count(*)::int n from public.exam_cycles where id = $1 and num_nulls(notification_date, application_start_date, application_end_date, exam_window_start, exam_window_end, admit_card_date, result_date, official_notice_url, total_vacancies) = 0`, [cid]);
+      if (full.n !== 1) chk('AD-4 setup: every field set before the one-field updates', false, 'a field is empty');
+      const FIELDS = { cycle_year: 2100, status: 'active', notification_date: '2099-06-02', application_start_date: '2099-06-11', application_end_date: '2099-07-02', exam_window_start: '2100-03-01', result_date: '2100-04-01', exam_window_end: '2100-03-11', admit_card_date: '2100-02-20', official_notice_url: 'https://ssc.gov.in/notice/2100-b.pdf', total_vacancies: 501 };
+      const ROW = `select cycle_year, status, notification_date::text, application_start_date::text, application_end_date::text, exam_window_start::text, exam_window_end::text, admit_card_date::text, result_date::text, official_notice_url, total_vacancies from public.exam_cycles where id = $1`;
+      const kept = [];
+      for (const [k, v] of Object.entries(FIELDS)) {
+        const pre = await one(ROW, [cid]);
+        const r = await upd({ [k]: v });
+        const post = await one(ROW, [cid]);
+        const others = Object.keys(pre).filter((x) => x !== k && String(pre[x]) !== String(post[x]));
+        if (r.code || others.length || String(post[k]) !== String(v)) kept.push(`${k}: ${r.code || ''} changed ${others.join('/') || '-'}`);
+      }
+      chk('AD-4 a one-field update keeps all 10 other fields (each of the 11 fields)', kept.length === 0, kept.join('; '));
+      const unknown = await upd({ exam_id: crypto.randomUUID() });
+      chk('AD-4 an unknown key is refused (22023)', unknown.code === '22023', unknown.code);
+
+      // ---------- AD-5 rollback file (inside this transaction) — DDL → LOCAL ONLY (LIVE-GATE-NO-DDL)
+      if (LOCAL) await c.query(ROLLBACK);
+      if (LOCAL) {
+        const left = await one(`select (select count(*) from pg_proc where proname in ('fn_category_delete', 'fn_exam_cycle_save'))::int f,
+              (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'exam_cycles'
+                 and column_name in ('admit_card_date', 'result_date', 'official_notice_url', 'total_vacancies'))::int c`);
+        chk('AD-5 the rollback removes both functions and the 4 columns (local only)', left.f === 0 && left.c === 0, JSON.stringify(left));
+      } else console.log('SKIP AD-5 rollback round trip (local only: LIVE-GATE-NO-DDL; proven on the local PostgreSQL)');
+    });
+
+    const afterTx = await baseline();
+    chk('Z-1 nothing persisted (categories / exams / cycles / gate audit rows unchanged)', JSON.stringify(before) === JSON.stringify(afterTx), `${JSON.stringify(before)} → ${JSON.stringify(afterTx)}`);
+  } catch (e) {
+    ok = false;
+    console.log(`FAIL ${String(e && e.message ? e.message : e).slice(0, 400)}`);
+  } finally {
+    await c.end().catch(() => {});
+  }
+  console.log(`\nADMIN-DATA-1-LIVE: ${ok ? `${n}/${n} passed` : 'FAILURES'}${PRE ? ' (--pre)' : ''}${LOCAL ? ' (local)' : ''}`);
+  process.exit(ok ? 0 : 1);
+})();

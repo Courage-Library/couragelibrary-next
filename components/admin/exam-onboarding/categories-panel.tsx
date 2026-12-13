@@ -12,7 +12,7 @@ import { CategoryMenu } from "@/components/admin/exam-onboarding/category-menu";
 import { btnIcon, btnPrimary, btnSecondary, pillDraft, pillLive } from "@/components/admin/exam-onboarding/exams-ui";
 import { cn } from "@/components/ui/cn";
 import { ToastProvider, useToast } from "@/components/ui/toast";
-import { saveCategoryAction } from "@/app/(site)/admin/exams/logo-actions";
+import { deleteCategoryAction, saveCategoryAction } from "@/app/(site)/admin/exams/logo-actions";
 import { bodySlug } from "@/lib/logos/logo-upload-guard";
 import type { AdminCategory } from "@/lib/exams/category-admin";
 
@@ -22,7 +22,8 @@ import type { AdminCategory } from "@/lib/exams/category-admin";
  * LogoDrawer, same safe pipeline) and move it up / down; the internal category is shown but locked. Staff: read-only.
  * ADMIN-UX-5 (approved mockup section 1): green only for Live; position numbers; ↑ off on the first card, ↓ off on the
  * last; the icon kind as small text; the internal card top-aligned with "Never shown on the student site"; a ⋯ menu with
- * the existing actions only (Edit name and address, View on student site ↗ — no Delete: none exists, CATEGORY-DELETE);
+ * Edit name and address, View on student site ↗ and (ADMIN-DATA-1) Delete category… — admins, 0 exams, never internal;
+ * the confirm names the category and its address, says the student page stops working, and needs the address typed;
  * the exam count opens the Exams tab filtered by the category.
  * Every action call is wrapped (a failure is an inline message, never the error boundary — LOGO-P0b).
  */
@@ -54,6 +55,10 @@ function Panel({ categories, canEdit }: { categories: AdminCategory[]; canEdit: 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [moveMsg, setMoveMsg] = useState<string | null>(null);
+  // ADMIN-DATA-1: the delete confirm (the typed address must equal the category address)
+  const [deleteFor, setDeleteFor] = useState<AdminCategory | null>(null);
+  const [typed, setTyped] = useState("");
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const editable = categories.filter((c) => !c.isInternal);
 
   const open = (c: AdminCategory | null) => {
@@ -72,6 +77,23 @@ function Panel({ categories, canEdit }: { categories: AdminCategory[]; canEdit: 
     if (!r.success) return setError(failText(r as { message?: string; error?: string }));
     setDraft(null);
     show({ tone: "success", title: draft.id ? "Category saved" : `${draft.name.trim()} added`, description: draft.id ? undefined : "Add its icon from its card, or keep the built-in one." });
+    router.refresh();
+  };
+
+  const askDelete = (c: AdminCategory) => {
+    setTyped("");
+    setDeleteError(null);
+    setDeleteFor(c);
+  };
+  const confirmDelete = async () => {
+    if (!deleteFor) return;
+    setBusy(true);
+    setDeleteError(null);
+    const r = await guarded(() => deleteCategoryAction({ id: deleteFor.id, confirmSlug: typed.trim().toLowerCase() }));
+    setBusy(false);
+    if (!r.success) return setDeleteError(failText(r as { message?: string; error?: string }));
+    show({ tone: "success", title: `${deleteFor.name} deleted`, description: `/exams/${deleteFor.slug} no longer works.` });
+    setDeleteFor(null);
     router.refresh();
   };
 
@@ -145,7 +167,15 @@ function Panel({ categories, canEdit }: { categories: AdminCategory[]; canEdit: 
                       </span>
                     )}
                     <h3 className="min-w-0 flex-1 truncate text-[16px] font-semibold text-fg">{c.name}</h3>
-                    {!c.isInternal && <CategoryMenu name={c.name} slug={c.slug} live={status === "live"} onEdit={canEdit ? () => open(c) : null} />}
+                    {!c.isInternal && (
+                      <CategoryMenu
+                        name={c.name}
+                        slug={c.slug}
+                        live={status === "live"}
+                        onEdit={canEdit ? () => open(c) : null}
+                        onDelete={canEdit && c.totalExams === 0 ? () => askDelete(c) : null}
+                      />
+                    )}
                   </div>
                   <p className="font-mono text-[12px] text-fg-secondary">/exams/{c.slug}</p>
                   <p className="text-[13px] text-fg-secondary">
@@ -236,6 +266,57 @@ function Panel({ categories, canEdit }: { categories: AdminCategory[]; canEdit: 
             {error && (
               <p role="alert" className="rounded-card border border-danger-200 bg-danger-50 px-3 py-2 text-[13px] text-danger-800" data-category-error="">
                 {error}
+              </p>
+            )}
+          </div>
+        </StudioDrawer>
+      )}
+
+      {canEdit && deleteFor && (
+        <StudioDrawer
+          open
+          onClose={() => setDeleteFor(null)}
+          title={`Delete ${deleteFor.name}?`}
+          subtitle="This cannot be undone."
+          footer={
+            <>
+              <button type="button" className={btnSecondary} onClick={() => setDeleteFor(null)} disabled={busy}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={cn(btnSecondary, "border-danger-200 text-danger-800 hover:bg-danger-50")}
+                onClick={confirmDelete}
+                disabled={busy || typed.trim().toLowerCase() !== deleteFor.slug}
+                data-category-delete-confirm=""
+              >
+                {busy ? "Deleting…" : "Delete category"}
+              </button>
+            </>
+          }
+        >
+          <div className="grid gap-4" data-category-delete-drawer="">
+            <div role="alert" className="rounded-card border border-danger-200 bg-danger-50 p-3 text-[13px] text-danger-800" data-category-delete-warning="">
+              <p className="font-semibold">
+                Delete the category “{deleteFor.name}” (/exams/{deleteFor.slug})?
+              </p>
+              <p className="mt-1">The student page /exams/{deleteFor.slug} will stop working. The category has no exams.</p>
+            </div>
+            <label className="text-[13px] font-semibold text-fg" htmlFor={`${uid}-delete`}>
+              Type the address <span className="font-mono">{deleteFor.slug}</span> to confirm
+              <input
+                id={`${uid}-delete`}
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                className={`${studioControl} mt-1 min-h-12 font-mono`}
+                data-category-delete-input=""
+              />
+            </label>
+            {deleteError && (
+              <p role="alert" className="rounded-card border border-danger-200 bg-danger-50 px-3 py-2 text-[13px] text-danger-800" data-category-delete-error="">
+                {deleteError}
               </p>
             )}
           </div>

@@ -1,18 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
-import { ExternalLink, MoreHorizontal, Pencil } from "lucide-react";
+import { ExternalLink, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { btnIcon, menuItem } from "@/components/admin/exam-onboarding/exams-ui";
+import { cn } from "@/components/ui/cn";
 
 /**
  * ADMIN-UX-5 (approved mockup section 1): the ⋯ menu of a category card — EXISTING actions only:
  *   - Edit name and address (admins; opens the existing drawer → saveCategoryAction)
  *   - View on student site ↗ (Live categories only: shown, with an active exam)
- * There is no Delete: no category delete action exists (owner D3, backlog CATEGORY-DELETE).
+ *   - Delete category… (ADMIN-DATA-1: admins only, and only when the category has 0 exams and is not internal; opens the
+ *     typed-address confirm → deleteCategoryAction, which repeats every check on the server)
  * Keyboard as the coverage ⋯ menu: Enter / Space / ↓ opens on the first item, ↑ / ↓ / Home / End move, Esc closes and
  * returns focus, Tab leaves. Renders nothing when it would be empty.
  */
-export function CategoryMenu({ name, slug, live, onEdit }: { name: string; slug: string; live: boolean; onEdit: (() => void) | null }) {
+export function CategoryMenu({ name, slug, live, onEdit, onDelete = null }: { name: string; slug: string; live: boolean; onEdit: (() => void) | null; onDelete?: (() => void) | null }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -56,7 +58,7 @@ export function CategoryMenu({ name, slug, live, onEdit }: { name: string; slug:
     };
   }, [open, close]);
 
-  if (!onEdit && !live) return null;
+  if (!onEdit && !live && !onDelete) return null;
 
   const onTriggerKey = (e: KeyboardEvent<HTMLButtonElement>) => {
     if (e.key === "ArrowDown" && !open) {
@@ -131,6 +133,21 @@ export function CategoryMenu({ name, slug, live, onEdit }: { name: string; slug:
                 <span className="sr-only"> (opens in a new tab)</span>
               </span>
             </a>
+          )}
+          {onDelete && (
+            <button
+              role="menuitem"
+              type="button"
+              className={cn(menuItem, "text-danger-800")}
+              onClick={() => {
+                close(false);
+                onDelete();
+              }}
+              data-category-delete=""
+            >
+              <Trash2 aria-hidden="true" className="size-4 shrink-0" />
+              <span>Delete category…</span>
+            </button>
           )}
         </div>
       )}

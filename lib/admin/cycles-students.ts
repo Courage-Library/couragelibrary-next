@@ -27,6 +27,8 @@ export function studentsSee(cycles: CycleRow[], c: CycleRow, examLive: boolean, 
       applicationEndDate: c.applicationEndDate,
       examStartDate: c.examWindowStart,
       examEndDate: c.examWindowEnd,
+      admitCardDate: c.admitCardDate, // ADMIN-DATA-1: the student line counts these too
+      resultDate: c.resultDate,
     } as unknown as ExamKnowledgeCandidateView["activeCycle"],
     now,
   );

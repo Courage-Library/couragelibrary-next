@@ -49,6 +49,10 @@ export default async function AdminSchedulesPage({ searchParams }: Props) {
           applicationEndDate: s.applicationEndDate,
           examWindowStart: s.examWindowStart,
           examWindowEnd: s.examWindowEnd,
+          admitCardDate: s.admitCardDate,
+          resultDate: s.resultDate,
+          officialNoticeUrl: s.officialNoticeUrl,
+          totalVacancies: s.totalVacancies,
         }))
     : [];
 

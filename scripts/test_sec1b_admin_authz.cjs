@@ -188,7 +188,7 @@ const ADMIN_ONLY = new Set([
   ...['createRewardAction', 'updateRewardAction', 'toggleRewardActiveAction', 'updateRedemptionStatusAction', 'uploadRewardImageAction'].map((n) => `app/(site)/admin/rewards/actions.ts#${n}`),
   ...['archiveExamAction', 'evaluateExamDeletionEligibilityAction', 'deleteExamDraftAction'].map((n) => `app/(site)/admin/exams/actions.ts#${n}`),
   // EXAM-LOGO-1: logos and conducting bodies are admin only (staff see them read-only)
-  ...['uploadOrgLogoAction', 'removeOrgLogoAction', 'uploadExamLogoOverrideAction', 'removeExamLogoOverrideAction', 'createConductingOrgAction', 'createConductingOrgWithLogoAction', 'uploadCategoryIconAction', 'removeCategoryIconAction', 'saveCategoryAction'].map((n) => `app/(site)/admin/exams/logo-actions.ts#${n}`),
+  ...['uploadOrgLogoAction', 'removeOrgLogoAction', 'uploadExamLogoOverrideAction', 'removeExamLogoOverrideAction', 'createConductingOrgAction', 'createConductingOrgWithLogoAction', 'uploadCategoryIconAction', 'removeCategoryIconAction', 'saveCategoryAction', 'deleteCategoryAction'].map((n) => `app/(site)/admin/exams/logo-actions.ts#${n}`),
   ...['addGalleryPhotoAction', 'updateGalleryPhotoAction', 'moveGalleryPhotoAction', 'removeGalleryPhotoAction'].map((n) => `app/(site)/admin/system/photo-actions.ts#${n}`), // HOME-1 (130): the library gallery
   ...['uploadBrandAssetAction', 'removeBrandAssetAction'].map((n) => `app/(site)/admin/system/brand-actions.ts#${n}`), // HOME-1 (131): brand settings
   // CA-1: Hindi name / subject type / state code, aliases, move and merge are structural writes too (admin only)

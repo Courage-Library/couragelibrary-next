@@ -18,11 +18,12 @@
  *   P-06 page guards unchanged: requireAdminPage is the first awaited call of every page touched, same options
  *   P-07 scope: the question-entry lane's files (/admin/questions/**) and the old intake wizard do not use the picker
  * Part (b) — screens (approved mockup sections 1–3):
- *   P-08 Categories: green only for Live, ↑ / ↓ disabled at the ends with "Move X up / down" names, ⋯ menu without Delete
- *        (D3), exam counts link to the Exams tab filtered by the category, internal card footer
- *   P-09 Cycles: title, picker + Add cycle, timeline of the existing dates (IST), "Students see" from the student logic,
+ *   P-08 Categories: green only for Live, ↑ / ↓ disabled at the ends with "Move X up / down" names, ⋯ menu Delete only
+ *        for admins on a category with 0 exams (ADMIN-DATA-1; the rules themselves: test_admin_data_1.cjs), exam counts link to the Exams tab filtered by the category, internal card footer
+ *   P-09 Cycles: title, picker + Add cycle, timeline of the dates incl. admit card + result (IST, ADMIN-DATA-1), "Students see" from the student logic,
  *        past cycles folded, no daily program and no "moved to" note
- *   P-10 the cycle side panel submits the existing fields to the same actions (edit keeps the exam window dates)
+ *   P-10 the cycle side panel submits the fields to the same actions (edit keeps the exam window dates; ADMIN-DATA-1: the
+ *        actions read every field through lib/admin/cycle-input.ts readCycleForm, only the fields the form sent)
  *   P-11 Test programs: picker with its tag hidden, one program status, summary strip, 7-row table, no per-day "Live",
  *        launch ONLY through the confirm
  *   P-12 Test programs keep the same actions, form fields and data (?exam=<id>, old ?category=<slug>)
@@ -286,7 +287,9 @@ rowsTest(CONTRACT, 'P-03 form / URL contract: same field name and value type at 
 
 // ================================================================ P-04
 const PINS = {
-  'app/(site)/admin/actions.ts': 'ecad1222225e810c',
+  // ADMIN-DATA-1 (owner answers 2026-12-13): the cycle actions validate on the server + write through the audited
+  // fn_exam_cycle_save (their rules: test_admin_data_1.cjs); nothing else in the file changed
+  'app/(site)/admin/actions.ts': '855c31bbbb14bf83',
   'app/(site)/admin/mock-tests/patterns/from-ai/actions.ts': '654c5593cec33cae',
   'app/(site)/admin/live-tests/actions.ts': '294c503c1a7ab343',
   // ADMIN-UX-6 option A (owner-approved): approve checks 10/10 server-side + writes the EXAM_KNOWLEDGE_APPROVE audit row;
@@ -452,7 +455,8 @@ test('P-08 Categories: green only for Live; ↑ disabled on the first, ↓ on th
     assert(!btn(card('qa'), 'up') && !/data-category-menu/.test(card('qa')), 'internal: no arrows, no menu');
     assert(/href="\/admin\/exams\?category=ssc"/.test(card('ssc')) && /href="\/admin\/exams\?category=qa&amp;internal=1"/.test(card('qa')), 'N total exams → the Exams tab filtered by the category');
     assert(!/Built-in icon/.test(html) && /data-category-icon-kind/.test(html), 'built-in icon is small text, not a pill');
-    assert(!/delete|Delete/.test(code(menuSrc)), 'the ⋯ menu has a Delete (D3: none)');
+    // ADMIN-DATA-1: Delete exists only when the panel passes onDelete — admins, 0 exams (internal cards have no menu)
+    assert(/\{onDelete && \(/.test(menuSrc) && /onDelete=\{canEdit && c\.totalExams === 0 \? \(\) => askDelete\(c\) : null\}/.test(src), 'Delete only for admins on a category with 0 exams');
     assert(/View on student site/.test(menuSrc) && /\{live && \(/.test(menuSrc), 'View on student site only when live');
   };
   const src = read(CATS);
@@ -461,7 +465,7 @@ test('P-08 Categories: green only for Live; ↑ disabled on the first, ↓ on th
   fires(() => rule(swap(src, '<span className={tone === "ok" ? pillLive : pillDraft}', '<span className={pillLive}'), menu), 'every status green');
   fires(() => rule(swap(src, 'disabled={first}', 'disabled={false}'), menu), '↑ enabled on the first card');
   fires(() => rule(swap(src, 'disabled={last}', 'disabled={false}'), menu), '↓ enabled on the last card');
-  fires(() => rule(src, swap(menu, 'data-category-view=""', 'data-category-view="" aria-describedby="Delete"')), 'a Delete item');
+  fires(() => rule(swap(src, 'canEdit && c.totalExams === 0 ?', 'canEdit ?'), menu), 'Delete offered on a category with exams');
   return 'statuses, arrows, menu, links';
 });
 
@@ -482,11 +486,11 @@ test('P-09 Cycles: "Recruitment cycles", picker + Add cycle, timeline of the exi
     assert(/>Recruitment cycles</.test(html) && /data-cycle-add=""/.test(html), 'title + Add cycle');
     assert(/data-cycles-header-picker=""[\s\S]*?data-exam-picker=""/.test(html), 'the shared exam picker in the header');
     const cur = (html.match(/<article[^>]*data-cycle="c26"[\s\S]*?<\/article>/) || [''])[0];
-    for (const l of ['Notification', 'Apply opens', 'Apply closes', 'Exam window']) assert(cur.includes(`>${l}<`), `timeline step ${l}`);
+    for (const l of ['Notification', 'Apply opens', 'Apply closes', 'Admit card', 'Exam window', 'Result']) assert(cur.includes(`>${l}<`), `timeline step ${l}`);
     assert(/10 Jan 2027 – 20 Feb 2027/.test(cur) && /4 Jul 2026/.test(cur), 'India dates');
     assert(/Students see: <\/span>“Cycle 2026 · Active · Next: exam starts on 10 Jan 2027”/.test(cur), `students see: ${(cur.match(/Students see:[^<]*<\/span>[^<]*/) || [''])[0]}`);
     assert(/<details[^>]*data-cycles-past=""[\s\S]*data-cycle="c25"/.test(html) && !/<details[^>]*open/.test(html), 'past cycles folded');
-    assert(!/admit|Admit card|Result date|Official notice/i.test(html), 'no new cycle fields (later lane)');
+    assert(/data-cycle-facts=""[\s\S]*?Number of posts: [\s\S]*?Not set/.test(cur), 'ADMIN-DATA-1: the facts line (posts) under the timeline');
     const c = code(src);
     assert(!/daily|Daily|DailyMock|Daily program|moved to/i.test(c), 'no daily program (and no "moved to" note) on Cycles');
     assert(!/Target Exam Category/.test(c), 'the label is "Exam"');
@@ -531,7 +535,10 @@ test('P-10 Cycle side panel: the existing form fields for both actions (edit kee
     assert(/action=\{panel\.mode === "add" \? createAction : editAction\}/.test(c) && /useActionState\(createScheduleAction, null\)/.test(c) && /useActionState\(updateScheduleAction, null\)/.test(c), 'same actions');
     assert(/<StudioDrawer\b/.test(c), 'side panel');
     const a = read(ACTIONS);
-    for (const n of ['examWindowStart', 'examWindowEnd', 'notificationDate', 'cycleYear']) assert(new RegExp(`formData\\.get\\("${n}"\\)`).test(actionBody(a, 'updateScheduleAction')), `updateScheduleAction reads ${n}`);
+    // ADMIN-DATA-1: both actions read every field through readCycleForm (only the fields the form sent)
+    for (const n of ['createScheduleAction', 'updateScheduleAction']) assert(/readCycleForm\(\(n\) => formData\.get\(n\), \(n\) => formData\.has\(n\)\)/.test(actionBody(a, n)), `${n} reads the form through readCycleForm`);
+    const input = read('lib/admin/cycle-input.ts');
+    for (const n of ['examWindowStart', 'examWindowEnd', 'notificationDate', 'cycleYear']) assert(new RegExp(`name: "${n}"`).test(input), `the actions read ${n}`);
   };
   const src = read(CYC);
   rule(src);

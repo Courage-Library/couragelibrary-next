@@ -10,7 +10,8 @@ import type { PickerExam } from "@/lib/admin/exam-picker-core";
 import { StudioDrawer } from "@/components/admin/studio/studio-drawer";
 import { btnPrimary, btnSecondary, field, pillDraft, pillLive } from "@/components/admin/exam-onboarding/exams-ui";
 import { cn } from "@/components/ui/cn";
-import { cycleTimeline, datesIncomplete, dayOf, splitCycles, studentCycle, type CycleRow } from "@/lib/admin/cycles-view";
+import { cycleFacts, cycleTimeline, datesIncomplete, dayOf, splitCycles, studentCycle, type CycleRow } from "@/lib/admin/cycles-view";
+import { NOTICE_URL_MAX, POSTS_MAX } from "@/lib/admin/cycle-input";
 
 /**
  * ADMIN-UX-5 (approved mockup section 2): Exams › Cycles — recruitment cycles only (the 7-day daily program moved to
@@ -27,11 +28,13 @@ export interface CyclesExam {
   isActive: boolean;
 }
 
+// ADMIN-DATA-1: exactly the values the database accepts (exam_cycles_status_check). "Scheduled" / "Cancelled" were
+// refused by the database, and an "upcoming" cycle opened in Edit fell back to "Active" and was saved as Active.
 const STATUS_OPTIONS: Array<[string, string]> = [
+  ["upcoming", "Upcoming"],
   ["active", "Active"],
-  ["scheduled", "Scheduled"],
   ["completed", "Completed"],
-  ["cancelled", "Cancelled"],
+  ["archived", "Archived"],
 ];
 
 export function RecruitmentCycles({
@@ -187,6 +190,7 @@ export function RecruitmentCycles({
 
 function CycleCard({ exam, cycle, see, todayIst, isShown, onEdit }: { exam: CyclesExam; cycle: CycleRow; see: string; todayIst: string; isShown: boolean; onEdit: () => void }) {
   const steps = cycleTimeline(cycle, todayIst);
+  const facts = cycleFacts(cycle);
   const status = String(cycle.status || "").toLowerCase();
   return (
     <article className="rounded-card border border-line bg-white p-4 sm:p-5" data-cycle={cycle.id} data-cycle-year={cycle.cycleYear}>
@@ -205,7 +209,7 @@ function CycleCard({ exam, cycle, see, todayIst, isShown, onEdit }: { exam: Cycl
           <Pencil aria-hidden="true" className="size-4" /> Edit
         </button>
       </div>
-      <ol className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Dates" data-cycle-timeline="">
+      <ol className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6" aria-label="Dates" data-cycle-timeline="">
         {steps.map((s) => (
           <li key={s.key} className="flex items-start gap-2" data-step={s.key} data-done={s.done || undefined}>
             <span aria-hidden="true" className={cn("mt-1 size-3.5 shrink-0 rounded-full border-2", s.done ? "border-primary-700 bg-primary-700" : "border-line bg-white")} />
@@ -217,7 +221,26 @@ function CycleCard({ exam, cycle, see, todayIst, isShown, onEdit }: { exam: Cycl
           </li>
         ))}
       </ol>
-      <p className="mt-4 border-t border-line pt-3 text-[14px] text-fg" data-students-see="">
+      <p className="mt-3 flex flex-wrap items-center gap-x-2 text-[14px] text-fg" data-cycle-facts="">
+        <span>
+          <span className="text-fg-secondary">Number of posts: </span>
+          <span className={facts.posts === "Not set" ? "text-ink-500" : "font-semibold"} data-cycle-posts="">
+            {facts.posts}
+          </span>
+        </span>
+        {facts.noticeHref && (
+          <>
+            <span aria-hidden="true" className="text-fg-secondary">
+              ·
+            </span>
+            <a href={facts.noticeHref} target="_blank" rel="noopener noreferrer" className="focus-ring inline-flex min-h-12 items-center rounded-badge font-semibold text-link underline-offset-2 hover:underline" data-cycle-notice-link="">
+              Official notice <span aria-hidden="true">&nbsp;↗</span>
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          </>
+        )}
+      </p>
+      <p className="mt-3 border-t border-line pt-3 text-[14px] text-fg" data-students-see="">
         <span className="text-fg-secondary">Students see: </span>
         {see}
       </p>
@@ -225,7 +248,11 @@ function CycleCard({ exam, cycle, see, todayIst, isShown, onEdit }: { exam: Cycl
   );
 }
 
-/** The existing cycle form fields (createScheduleAction / updateScheduleAction read exactly these names). */
+/**
+ * The cycle form fields (createScheduleAction / updateScheduleAction read exactly these names — lib/admin/cycle-input.ts
+ * CYCLE_FIELDS). ADMIN-DATA-1 adds admit card, result, official notice link and number of posts; the server repeats
+ * every rule (the browser checks here are only a help).
+ */
 function CycleFields({ cycle }: { cycle: CycleRow | null }) {
   const d = (v: string | null) => dayOf(v) ?? "";
   const ctl = cn(field, "w-full text-[14px]");
@@ -272,7 +299,47 @@ function CycleFields({ cycle }: { cycle: CycleRow | null }) {
           <input name="examWindowEnd" type="date" defaultValue={d(cycle?.examWindowEnd ?? null)} className={cn(ctl, "mt-1")} />
         </label>
       </div>
-      <p className="text-[13px] text-fg-secondary">Dates are India dates (IST).</p>
+      <div className="grid grid-cols-2 gap-3" data-cycle-new-dates="">
+        <label className={lbl}>
+          Admit card date
+          <input name="admitCardDate" type="date" defaultValue={d(cycle?.admitCardDate ?? null)} className={cn(ctl, "mt-1")} />
+        </label>
+        <label className={lbl}>
+          Result date
+          <input name="resultDate" type="date" defaultValue={d(cycle?.resultDate ?? null)} className={cn(ctl, "mt-1")} />
+        </label>
+      </div>
+      <label className={lbl}>
+        Official notice link
+        <input
+          name="officialNoticeUrl"
+          type="url"
+          inputMode="url"
+          maxLength={NOTICE_URL_MAX}
+          pattern="https://.+"
+          placeholder="https://"
+          defaultValue={cycle?.officialNoticeUrl ?? ""}
+          className={cn(ctl, "mt-1")}
+          aria-describedby="cycle-notice-hint"
+        />
+        <span id="cycle-notice-hint" className="mt-1 block text-[12px] font-normal text-fg-secondary">
+          Must start with https://
+        </span>
+      </label>
+      <label className={lbl}>
+        Number of posts
+        <input
+          name="totalVacancies"
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={POSTS_MAX}
+          step={1}
+          defaultValue={cycle?.totalVacancies ?? ""}
+          className={cn(ctl, "mt-1 w-40")}
+        />
+      </label>
+      <p className="text-[13px] text-fg-secondary">Dates are India dates (IST). The admit card comes on or before the exam start; the result on or after the exam end.</p>
     </>
   );
 }

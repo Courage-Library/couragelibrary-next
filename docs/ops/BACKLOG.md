@@ -106,13 +106,27 @@ To close: record who created / last edited each version (a column set server-sid
 and updateDraftPayload), then refuse approval when the reviewer is that person (in `fn_exam_doc_approve`, with a live
 negative control), and decide what happens when only one person reviews.
 
-## CATEGORY-DELETE (ADMIN-UX-5, 2026-12-13 — owner D3): no way to delete an exam category
+## CATEGORY-DELETE (ADMIN-UX-5, 2026-12-13 — owner D3): no way to delete an exam category — BUILT in ADMIN-DATA-1, closes at its release
 
 The Categories ⋯ menu (Exams › Categories) offers only the existing actions: Edit name and address, and View on student
 site ↗ (Live only). There is no category delete server action today, so ADMIN-UX-5 shipped no Delete item (owner D3). To
 close: a guarded delete action (admin only) that refuses while the category has any exam (0 exams only), never touches an
 internal category, sits behind a confirm naming the category, and a gate with a negative control for each rule. Then add
 Delete to the ⋯ menu.
+
+ADMIN-DATA-1 (branch admin-data-1): `deleteCategoryAction` (admin only) → `fn_category_delete` (one transaction: row lock,
+internal refused, typed address must match, every FK to exam_categories counted, delete, EXAM_CATEGORY_DELETE audit);
+icon files removed after the commit (a failure only warns); ⋯ menu "Delete category…" at 0 exams only; the confirm names
+the category and says /exams/<slug> stops working. Gates ADMIN-DATA-1 (offline) and ADMIN-DATA-1-LIVE. Remove this entry
+when the release is verified.
+
+## CYCLE-NOTICE-STUDENT (ADMIN-DATA-1, 2026-12-13 — owner answer 3): official notice link on the student page
+
+ADMIN-DATA-1 adds `exam_cycles.official_notice_url` (https only, isSafeUrl) and shows it in the admin Cycles card only. The
+student exam page shows only the "Next:" date line (admit card / result now counted) and the cycle snapshot's posts
+cell (total_vacancies). To close: show "Official notice ↗" (new tab, rel="noopener noreferrer", only when the link passes
+lib/admin/cycle-input.ts isNoticeUrl) in the student Exam cycle block; BRAND2 P-07 budget for /exams/[slug] stays green;
+phone + desktop screenshots before release.
 
 ## JOURNEY-TIMECAP (CI-SPEED-1 release, 2026-12-13): JOURNEY hit its time cap once with 0 FAIL lines
 

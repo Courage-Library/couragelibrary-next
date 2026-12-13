@@ -241,7 +241,10 @@ export class ExamKnowledgeCandidateService {
           // F1: the columns are exam_window_start / exam_window_end (the old *_date names never existed → always null)
           examStartDate: targetCycle.exam_window_start || targetCycle.exam_start_date || null,
           examEndDate: targetCycle.exam_window_end || targetCycle.exam_end_date || null,
-          totalVacancies: targetCycle.total_vacancies ? Number(targetCycle.total_vacancies) : null,
+          // ADMIN-DATA-1 (migration NNN): admit card / result dates and the number of posts (total_vacancies, >= 0)
+          admitCardDate: targetCycle.admit_card_date || null,
+          resultDate: targetCycle.result_date || null,
+          totalVacancies: typeof targetCycle.total_vacancies === 'number' && targetCycle.total_vacancies >= 0 ? targetCycle.total_vacancies : null,
           isTentative: !targetCycle.notification_date,
         }
       : null;

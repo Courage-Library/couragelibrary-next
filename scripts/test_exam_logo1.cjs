@@ -184,7 +184,7 @@ const img = (w, h, fmt, opts = {}) => {
   await test('E-3 logo actions: admin only, processed before stored, content-hash path, old file deleted only after the row switched; inline new body refused by the create action', async () => {
     const a = read('app/(site)/admin/exams/logo-actions.ts');
     const exported = [...a.matchAll(/export async function (\w+)\([^)]*\)[^\n]*\{\n\s*const auth = await guardAdminAction\(\);/g)].map((m) => m[1]);
-    assert(exported.length === 9 && (a.match(/^export async function /gm) || []).length === 9 && !/allowStaff/.test(a), `every exported logo action must call the admin-only guard first: ${exported}`); // HOME-1: + category icon upload / remove + category save
+    assert(exported.length === 10 && (a.match(/^export async function /gm) || []).length === 10 && !/allowStaff/.test(a), `every exported logo action must call the admin-only guard first: ${exported}`); // HOME-1: + category icon upload / remove + category save; ADMIN-DATA-1: + category delete
     // HOME-1: the original AND its sized copies are stored before the row switches; old files (+ copies) go only after
     // (HOME-1: the audited switch is rpcSet → fn_logo_set / fn_category_icon_set; the order is checked inside setLogo)
     const body = a.slice(a.indexOf('async function setLogo('));

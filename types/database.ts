@@ -2531,6 +2531,7 @@ export type Database = {
       }
       exam_cycles: {
         Row: {
+          admit_card_date: string | null
           application_end_date: string | null
           application_start_date: string | null
           created_at: string
@@ -2540,11 +2541,15 @@ export type Database = {
           exam_window_start: string | null
           id: string
           notification_date: string | null
+          official_notice_url: string | null
+          result_date: string | null
           status: string
+          total_vacancies: number | null
           updated_at: string
         }
         ComputedFields: never
         Insert: {
+          admit_card_date?: string | null
           application_end_date?: string | null
           application_start_date?: string | null
           created_at?: string
@@ -2554,10 +2559,14 @@ export type Database = {
           exam_window_start?: string | null
           id?: string
           notification_date?: string | null
+          official_notice_url?: string | null
+          result_date?: string | null
           status?: string
+          total_vacancies?: number | null
           updated_at?: string
         }
         Update: {
+          admit_card_date?: string | null
           application_end_date?: string | null
           application_start_date?: string | null
           created_at?: string
@@ -2567,7 +2576,10 @@ export type Database = {
           exam_window_start?: string | null
           id?: string
           notification_date?: string | null
+          official_notice_url?: string | null
+          result_date?: string | null
           status?: string
+          total_vacancies?: number | null
           updated_at?: string
         }
         Relationships: [
@@ -9750,6 +9762,15 @@ export type Database = {
         Args: { p_submission_id: string; p_user_id: string }
         Returns: boolean
       }
+      fn_category_delete: {
+        Args: {
+          p_actor_email: string
+          p_actor_id: string
+          p_confirm_slug: string
+          p_id: string
+        }
+        Returns: Json
+      }
       fn_category_icon_remove: {
         Args: { p_actor_email: string; p_actor_id: string; p_id: string }
         Returns: Json
@@ -9902,6 +9923,16 @@ export type Database = {
           p_exam_cycle_id?: string
           p_exam_id: string
           p_language?: string
+        }
+        Returns: Json
+      }
+      fn_exam_cycle_save: {
+        Args: {
+          p_actor_email: string
+          p_actor_id: string
+          p_exam_id: string
+          p_id: string
+          p_values: Json
         }
         Returns: Json
       }
