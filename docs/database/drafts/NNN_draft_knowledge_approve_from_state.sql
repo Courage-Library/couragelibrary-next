@@ -35,9 +35,10 @@ CREATE TABLE public.exam_doc_review_checks (
 );
 COMMENT ON TABLE public.exam_doc_review_checks IS 'KNOWLEDGE-APPROVE-FROM-STATE: the saved 10-point review checklist of an exam knowledge version, per reviewer. Written only by fn_exam_doc_review_check_set (service role); read by fn_exam_doc_approve. RLS on, no policies, no client grants.';
 
--- deny by default: RLS on, NO policy; no client grants (Supabase default privileges would grant them — revoke explicitly)
+-- deny by default: RLS on, NO policy; no client grants (Supabase default privileges grant ALL to anon / authenticated /
+-- service_role on a new table — revoke them all, then grant the service role exactly what the functions need)
 ALTER TABLE public.exam_doc_review_checks ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON public.exam_doc_review_checks FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON public.exam_doc_review_checks FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.exam_doc_review_checks TO service_role;
 
 -- ---------------------------------------------------------------------------------------------------------------------

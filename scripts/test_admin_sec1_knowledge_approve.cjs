@@ -123,7 +123,7 @@ test('S-01 table: RLS ENABLED, no policy, no grants to PUBLIC / anon / authentic
     assert(/CREATE TABLE public\.exam_doc_review_checks \(/.test(s), 'table missing');
     assert(/ALTER TABLE public\.exam_doc_review_checks ENABLE ROW LEVEL SECURITY;/.test(s), 'RLS not enabled');
     assert(!/CREATE POLICY[^;]*exam_doc_review_checks/i.test(s) && !/DISABLE ROW LEVEL SECURITY/i.test(s), 'a policy / RLS off');
-    assert(/REVOKE ALL ON public\.exam_doc_review_checks FROM PUBLIC, anon, authenticated;/.test(s), 'client privileges not revoked');
+    assert(/REVOKE ALL ON public\.exam_doc_review_checks FROM PUBLIC, anon, authenticated, service_role;/.test(s), 'client privileges not revoked');
     const grants = s.match(/GRANT [^;]* ON public\.exam_doc_review_checks TO [^;]*;/g) || [];
     assert(grants.length === 1 && /TO service_role;$/.test(grants[0]), `grants: ${JSON.stringify(grants)}`);
     assert(/point_id\s+text\s+NOT NULL CHECK \(point_id IN \('c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10'\)\)/.test(s), 'points not limited to c1..c10');
@@ -134,7 +134,7 @@ test('S-01 table: RLS ENABLED, no policy, no grants to PUBLIC / anon / authentic
   rule(src);
   await fires(() => rule(swap(src, 'ALTER TABLE public.exam_doc_review_checks ENABLE ROW LEVEL SECURITY;', '')), 'RLS removed');
   await fires(() => rule(src + '\nCREATE POLICY "x" ON public.exam_doc_review_checks FOR SELECT TO authenticated USING (true);'), 'policy added');
-  await fires(() => rule(swap(src, 'REVOKE ALL ON public.exam_doc_review_checks FROM PUBLIC, anon, authenticated;', 'REVOKE ALL ON public.exam_doc_review_checks FROM PUBLIC;')), 'authenticated keeps default grants');
+  await fires(() => rule(swap(src, 'REVOKE ALL ON public.exam_doc_review_checks FROM PUBLIC, anon, authenticated, service_role;', 'REVOKE ALL ON public.exam_doc_review_checks FROM PUBLIC, service_role;')), 'authenticated keeps default grants');
   await fires(() => rule(src + '\nGRANT SELECT ON public.exam_doc_review_checks TO authenticated;'), 'grant to authenticated');
   await fires(() => rule(swap(src, "'c9', 'c10'))", "'c9', 'c10', 'c11'))")), 'unknown point allowed');
   return `${MIG.startsWith('supabase') ? 'applied' : 'draft'} migration`;
