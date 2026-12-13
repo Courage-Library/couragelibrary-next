@@ -13,12 +13,13 @@ import { ExamModuleReaderView } from "@/components/exams/exam-module-reader-view
 import { actionErrorMessage } from "@/lib/actions/action-result";
 import { isSafeUrl } from "@/lib/content/safe-url";
 import {
+  approveExamDocVersionAction,
   compileExamDocVersionAction,
   createRevisionDraftAction,
   publishExamDocVersionAction,
   requestChangesExamDocVersionAction,
   submitDraftForReviewAction,
-  updateDocVersionReviewStatusAction,
+  saveKnowledgeReviewCheckAction,
   updateDraftPayloadAction,
   verifyExamSourceAction,
 } from "@/actions/admin-exam-knowledge.actions";
@@ -52,7 +53,7 @@ import { ReviewChecklist } from "./review-checklist";
  * NAME (never the module code), a step bar (Draft · Review · Approved · Preview built · Published), and ONLY the next
  * action as the one blue primary:
  *   Draft → "Submit for review" (+ Save; the draft editor)        submitDraftForReviewAction / updateDraftPayloadAction
- *   Review → "Approve" (+ Request changes)                        updateDocVersionReviewStatusAction(APPROVED + checklist)
+ *   Review → "Approve" (+ Request changes)                        approveExamDocVersionAction (saved checklist)   
  *                                                                 / requestChangesExamDocVersionAction
  *   Approved → "Build preview"                                    compileExamDocVersionAction (security scan unchanged)
  *   Preview built → "Publish…" — ALWAYS through its confirm       publishExamDocVersionAction (never automatic)
@@ -93,7 +94,7 @@ export interface DocumentDetail {
   versionHistory: ExamDocVersionHistoryItem[];
 }
 
-export function KnowledgeDocument({ detail, moduleName, moduleSlug, backHref, backLabel }: { detail: DocumentDetail; moduleName: string; moduleSlug: string | null; backHref: string; backLabel: string }) {
+export function KnowledgeDocument({ detail, savedChecks = [], moduleName, moduleSlug, backHref, backLabel }: { detail: DocumentDetail; savedChecks?: string[]; moduleName: string; moduleSlug: string | null; backHref: string; backLabel: string }) {
   const router = useRouter();
   const { version: v, document: d } = detail;
   const stage = docStage(v);
@@ -110,8 +111,7 @@ export function KnowledgeDocument({ detail, moduleName, moduleSlug, backHref, ba
   const editable = stage === "DRAFT" && !v.is_published;
 
   const [tab, setTab] = useState<Tab>(stage === "REVIEW" ? "checklist" : stage === "DRAFT" ? "content" : stage === "REJECTED" ? "content" : "preview");
-  const [checked, setChecked] = useState<Set<string>>(new Set());
-  const [bulk, setBulk] = useState(false);
+  const [checked, setChecked] = useState<Set<string>>(() => new Set(savedChecks));
   const [draft, setDraft] = useState<ExamKnowledgeDocumentSpec | null>(editable ? (JSON.parse(JSON.stringify(payload)) as ExamKnowledgeDocumentSpec) : null);
   const [dirty, setDirty] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -156,11 +156,37 @@ export function KnowledgeDocument({ detail, moduleName, moduleSlug, backHref, ba
       return res.success ? { ok: true, text: "Submitted for review." } : { ok: false, text: actionErrorMessage(res, "The draft could not be submitted.") };
     });
 
+  // ADMIN-SEC-1: every tick is saved on the server at once (the reviewer comes from the session); Approve sends only the
+  // ids — the server approves from the SAVED points. A failed save puts the boxes back and says so.
+  const saveChecks = (next: Set<string>, viaBulk: boolean) => {
+    const before = checked;
+    const added = CHECKLIST_ITEMS.map((i) => i.id).filter((id) => next.has(id) && (viaBulk || !before.has(id)));
+    const removed = CHECKLIST_ITEMS.map((i) => i.id).filter((id) => !next.has(id) && before.has(id));
+    setChecked(next);
+    start(async () => {
+      setMessage(null);
+      try {
+        for (const [pointIds, on] of [[added, true], [removed, false]] as const) {
+          if (!pointIds.length) continue;
+          const res = await saveKnowledgeReviewCheckAction({ versionId: v.id, pointIds: [...pointIds], checked: on, viaBulk: viaBulk && on });
+          if (!res.success) {
+            setChecked(before);
+            setMessage({ kind: "error", text: actionErrorMessage(res, "The checklist could not be saved.") });
+            return;
+          }
+        }
+      } catch {
+        setChecked(before);
+        setMessage({ kind: "error", text: "The checklist could not be saved." });
+      }
+    });
+  };
+
   const approve = () =>
     run(async () => {
       const ids = CHECKLIST_ITEMS.map((i) => i.id).filter((id) => checked.has(id));
       if (!isCompleteChecklist(ids)) return { ok: false, text: "Tick all 10 points first." };
-      const res = await updateDocVersionReviewStatusAction({ versionId: v.id, newStatus: "APPROVED", checklist: { checkedIds: ids, bulkConfirmed: bulk } });
+      const res = await approveExamDocVersionAction({ versionId: v.id, documentId: d.id });
       return res.success ? { ok: true, text: "Approved. Next: build the student preview." } : { ok: false, text: actionErrorMessage(res, "The guide could not be approved.") };
     });
 
@@ -336,10 +362,7 @@ export function KnowledgeDocument({ detail, moduleName, moduleSlug, backHref, ba
             {stage === "REVIEW" ? (
               <ReviewChecklist
                 checked={checked}
-                onChange={(next, viaBulk) => {
-                  setChecked(next);
-                  setBulk(viaBulk);
-                }}
+                onChange={(next, viaBulk) => saveChecks(next, viaBulk)}
                 readOnly={false}
               />
             ) : stage === "DRAFT" || stage === "REJECTED" ? (

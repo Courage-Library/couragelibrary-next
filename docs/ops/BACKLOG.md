@@ -91,6 +91,21 @@ accepts only IN_REVIEW → APPROVED (refuse every other from-status with a clear
 action pin in ADMIN-UX-5 P-04, and a gate with a negative control per refused from-status. Security-relevant: one live
 dispatch after the push.
 
+**Lane ADMIN-SEC-1 (2026-12-13, owner-approved Step 0; admin + staff may approve):** built locally on branch admin-sec-1 —
+draft migration `docs/database/drafts/NNN_draft_knowledge_approve_from_state.sql` (table `exam_doc_review_checks`, RLS on,
+no policies, no client grants; `fn_exam_doc_review_check_set` + `fn_exam_doc_approve`, INVOKER, service role only), the
+checklist saved per tick, Approve = one transaction from the reviewer's saved points (document, IN_REVIEW, latest version,
+audit row inside), gates ADMIN-SEC-1 (offline) + ADMIN-SEC-1-LIVE (security shard). Closes when the migration is applied
+and the lane is released (release train: no own live dispatch; the batch dispatch covers it).
+
+## REVIEWER-NOT-AUTHOR (ADMIN-SEC-1, 2026-12-13 — owner; later lane): a reviewer can approve their own guide
+
+ADMIN-SEC-1 makes Approve depend on the reviewer's own saved 10 points, and admin + staff may approve. Nothing stops the
+person who wrote or imported a version from approving it: `exam_doc_versions` has no author column (only `author_type`).
+To close: record who created / last edited each version (a column set server-side by createRevisionDraft, the importer
+and updateDraftPayload), then refuse approval when the reviewer is that person (in `fn_exam_doc_approve`, with a live
+negative control), and decide what happens when only one person reviews.
+
 ## CATEGORY-DELETE (ADMIN-UX-5, 2026-12-13 — owner D3): no way to delete an exam category
 
 The Categories ⋯ menu (Exams › Categories) offers only the existing actions: Edit name and address, and View on student

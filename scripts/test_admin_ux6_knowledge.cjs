@@ -15,7 +15,8 @@
  *   K-08 status transitions unchanged: the service is byte-identical; each action calls the same service method
  *   K-09 guards unchanged: every knowledge action starts with guardAdminAction({ allowStaff: true }); every Knowledge
  *        page (and the old redirect page) calls requireAdminPage first with allowStaff: true
- *   K-10 Approve needs 10/10 server-side + audit row EXAM_KNOWLEDGE_APPROVE (reviewer from the session, bulkConfirmed)
+ *   K-10 Approve decided on the server from SAVED state (ADMIN-SEC-1): the status action refuses APPROVED / PUBLISHED;
+ *        approve sends only the ids + the session reviewer (full checks: scripts/test_admin_sec1_knowledge_approve.cjs)
  *   K-11 "Mark all 10 as checked…" needs the "I have checked all 10 points myself" tick; Approve stays off until 10/10
  *   K-12 never auto-publish: publish only from its confirm; Write only imports drafts
  *   K-13 Queue delete only via ⋯ + confirm, drafts only; no bin button on rows
@@ -424,7 +425,7 @@ test('K-08 status transitions unchanged: the service is byte-identical; every ac
 });
 
 // ================================================================ K-09
-const KNOWLEDGE_ACTIONS = ['getAdminExamKnowledgeDashboardAction', 'getExamsAndCyclesAction', 'getExamWorkspaceAction', 'getDraftsListAction', 'getDocumentDetailAction', 'getDocumentVersionHistoryAction', 'compareDocVersionsAction', 'updateDocVersionReviewStatusAction', 'requestChangesExamDocVersionAction', 'compileExamDocVersionAction', 'publishExamDocVersionAction', 'createRevisionDraftAction', 'verifyExamSourceAction', 'verifyExamClaimAction', 'discardDraftVersionAction', 'updateDraftPayloadAction', 'submitDraftForReviewAction'];
+const KNOWLEDGE_ACTIONS = ['getAdminExamKnowledgeDashboardAction', 'getExamsAndCyclesAction', 'getExamWorkspaceAction', 'getDraftsListAction', 'getDocumentDetailAction', 'getDocumentVersionHistoryAction', 'compareDocVersionsAction', 'updateDocVersionReviewStatusAction', 'requestChangesExamDocVersionAction', 'compileExamDocVersionAction', 'publishExamDocVersionAction', 'createRevisionDraftAction', 'verifyExamSourceAction', 'verifyExamClaimAction', 'discardDraftVersionAction', 'updateDraftPayloadAction', 'submitDraftForReviewAction', 'saveKnowledgeReviewCheckAction', 'approveExamDocVersionAction'];
 test('K-09 guards unchanged: every action guards first (staff allowed); every Knowledge page calls requireAdminPage first', async () => {
   const actRule = (act) => {
     for (const n of KNOWLEDGE_ACTIONS) {
@@ -448,14 +449,17 @@ test('K-09 guards unchanged: every action guards first (staff allowed); every Kn
     }
   };
   pageRule(read);
-  await fires(() => pageRule((f) => (f === 'app/(site)/admin/knowledge/[id]/page.tsx' ? read(f).replace('  await requireAdminPage({ allowStaff: true, path: "/admin/knowledge" });\n  const id = cleanId((await params).id);', '  const id = cleanId((await params).id);\n  await requireAdminPage({ allowStaff: true, path: "/admin/knowledge" });') : read(f))), 'data before the guard');
+  await fires(() => pageRule((f) => (f === 'app/(site)/admin/knowledge/[id]/page.tsx' ? read(f).replace('  const ctx = await requireAdminPage({ allowStaff: true, path: "/admin/knowledge" });\n  const id = cleanId((await params).id);', '  const id = cleanId((await params).id);\n  const ctx = await requireAdminPage({ allowStaff: true, path: "/admin/knowledge" });') : read(f))), 'data before the guard');
   await fires(() => pageRule((f) => (f === 'app/(site)/admin/knowledge/queue/page.tsx' ? read(f).replace('requireAdminPage({ allowStaff: true, path: "/admin/knowledge/queue" })', 'requireAdminPage({ path: "/admin/knowledge/queue" })') : read(f))), 'guard options changed');
   return `${KNOWLEDGE_ACTIONS.length} actions + 2, ${Object.keys(PAGES).length} pages`;
 });
 
 // ================================================================ K-10
-async function runApprove(actSrc, params, guard = { ok: true, isAdmin: true, userId: '11111111-1111-4111-8111-111111111111', userEmail: 'reviewer@example.org', role: 'staff' }) {
-  const state = { calls: [], inserts: [] };
+// ADMIN-SEC-1: the approval rules themselves run in the database (fn_exam_doc_approve) and are proven by
+// scripts/test_admin_sec1_knowledge_approve.cjs (offline) and ADMIN-SEC-1-LIVE; here only the action contract.
+const SESSION = { ok: true, isAdmin: true, userId: '11111111-1111-4111-8111-111111111111', userEmail: 'reviewer@example.org', role: 'staff' };
+async function runAction(actSrc, name, params, guard = SESSION) {
+  const state = { calls: [], approve: [], save: [], inserts: [] };
   const stubs = {
     '@/lib/auth/require-admin': { guardAdminAction: async () => guard, toActionFailure: (_n, e) => ({ success: false, error: String(e && e.message) }), sanitizeActionResult: (_n, r) => r },
     'next/cache': { revalidatePath() {} },
@@ -464,48 +468,48 @@ async function runApprove(actSrc, params, guard = { ok: true, isAdmin: true, use
     '@/services/exam-knowledge/admin-exam-knowledge.service': {
       AdminExamKnowledgeService: new Proxy({}, { get: (_t, k) => async (...a) => { state.calls.push([k, a]); return { success: true }; } }),
     },
+    '@/services/exam-knowledge/knowledge-approval.server': {
+      approveFromSavedState: async (p) => { state.approve.push(p); return { success: true }; },
+      saveReviewChecks: async (p) => { state.save.push(p); return { success: true, checked: 1 }; },
+    },
     '@/lib/supabase/server': { createAdminServerSupabaseClient: () => ({ from: (t) => ({ insert: async (row) => { state.inserts.push({ t, row }); return { error: null }; } }) }) },
     '@/types/exam-knowledge': {},
   };
   const A = loader(stubs, { [ACTIONS]: actSrc })(ACTIONS);
-  const res = await A.updateDocVersionReviewStatusAction(params);
+  const res = await A[name](params);
   return { res, ...state };
 }
 const TEN = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9', 'c10'];
-test('K-10 Approve needs all 10 points server-side; approval writes EXAM_KNOWLEDGE_APPROVE (reviewer from the session, bulkConfirmed)', async () => {
+const VER1 = '22222222-2222-4222-8222-222222222222';
+const DOC1 = '33333333-3333-4333-8333-333333333333';
+test('K-10 Approve decided on the server from saved state: status action refuses APPROVED / PUBLISHED; approve sends only the ids + the session reviewer', async () => {
   const V = loadView();
   assert(V.isCompleteChecklist(TEN) && V.isCompleteChecklist([...TEN].reverse()), '10 known ids');
   for (const bad of [TEN.slice(0, 9), [...TEN.slice(0, 9), 'c9'], [...TEN, 'c11'], [...TEN.slice(0, 9), 'x'], 'c1', null, undefined, {}]) assert(!V.isCompleteChecklist(bad), `accepted ${JSON.stringify(bad)}`);
   const rule = async (src) => {
-    const nine = await runApprove(src, { versionId: 'v1', newStatus: 'APPROVED', checklist: { checkedIds: TEN.slice(0, 9), bulkConfirmed: true } });
-    assert(nine.res.success === false && nine.calls.length === 0 && nine.inserts.length === 0, '9/10 reached the service');
-    const none = await runApprove(src, { versionId: 'v1', newStatus: 'APPROVED' });
-    assert(none.res.success === false && none.calls.length === 0, 'no checklist reached the service');
-    const ok = await runApprove(src, { versionId: 'v1', newStatus: 'APPROVED', checklist: { checkedIds: TEN, bulkConfirmed: true } });
-    assert(ok.res.success === true && ok.calls.length === 1 && ok.calls[0][0] === 'updateDocVersionReviewStatus', 'approval did not reach the service');
-    assert(ok.calls[0][1][0].userId === '11111111-1111-4111-8111-111111111111', 'reviewer id not from the session');
-    const row = ok.inserts[0] && ok.inserts[0].row;
-    assert(ok.inserts.length === 1 && ok.inserts[0].t === 'admin_audit_logs' && row.action_type === 'EXAM_KNOWLEDGE_APPROVE' && row.target_id === 'v1' && row.actor_id === '11111111-1111-4111-8111-111111111111' && row.actor_email === 'reviewer@example.org', `audit row ${JSON.stringify(row)}`);
-    assert(row.new_value.bulkConfirmed === true && JSON.stringify(row.new_value.checklist) === JSON.stringify(TEN) && row.new_value.checklistComplete === true, 'audit row content');
-    const manual = await runApprove(src, { versionId: 'v1', newStatus: 'APPROVED', checklist: { checkedIds: TEN } });
-    assert(manual.inserts[0].row.new_value.bulkConfirmed === false, 'bulkConfirmed defaults to true');
-    const spoof = await runApprove(src, { versionId: 'v1', newStatus: 'APPROVED', checklist: { checkedIds: TEN, bulkConfirmed: 'yes' } });
-    assert(spoof.inserts[0].row.new_value.bulkConfirmed === false, 'a non-boolean bulkConfirmed counted as true');
-    const other = await runApprove(src, { versionId: 'v1', newStatus: 'IN_REVIEW' });
-    assert(other.res.success === true && other.calls.length === 1 && other.inserts.length === 0, 'other statuses changed');
-    const denied = await runApprove(src, { versionId: 'v1', newStatus: 'APPROVED', checklist: { checkedIds: TEN } }, { ok: false, success: false, error: 'FORBIDDEN' });
-    assert(denied.res.ok === false && denied.calls.length === 0 && denied.inserts.length === 0, 'guard bypassed');
+    for (const st of ['APPROVED', 'PUBLISHED']) {
+      const r = await runAction(src, 'updateDocVersionReviewStatusAction', { versionId: VER1, newStatus: st, checklist: { checkedIds: TEN, bulkConfirmed: true } });
+      assert(r.res.success === false && r.calls.length === 0 && r.approve.length === 0 && r.inserts.length === 0, `status action moved a version to ${st}`);
+    }
+    const other = await runAction(src, 'updateDocVersionReviewStatusAction', { versionId: VER1, newStatus: 'IN_REVIEW' });
+    assert(other.res.success === true && other.calls.length === 1 && other.calls[0][0] === 'updateDocVersionReviewStatus', 'other statuses changed');
+    const forged = { versionId: VER1, documentId: DOC1, checklist: { checkedIds: TEN, bulkConfirmed: true }, actorId: '99999999-9999-4999-8999-999999999999', actorEmail: 'x@example.org', bulkConfirmed: true };
+    const ok = await runAction(src, 'approveExamDocVersionAction', forged);
+    assert(ok.res.success === true && ok.approve.length === 1 && ok.calls.length === 0 && ok.inserts.length === 0, 'approve did not go through approveFromSavedState only');
+    assert(JSON.stringify(ok.approve[0]) === JSON.stringify({ versionId: VER1, documentId: DOC1, actorId: SESSION.userId, actorEmail: SESSION.userEmail }), `approve passed request values ${JSON.stringify(ok.approve[0])}`);
+    const denied = await runAction(src, 'approveExamDocVersionAction', forged, { ok: false, success: false, error: 'FORBIDDEN' });
+    assert(denied.res.ok === false && denied.approve.length === 0, 'guard bypassed');
   };
   const src = read(ACTIONS);
   await rule(src);
-  await fires(() => rule(swap(src, "  if (isApproval && !isCompleteChecklist(params.checklist?.checkedIds)) {\n    return { success: false, error: 'All 10 review points must be checked before approving.' };\n  }\n", '')), 'approve without 10/10');
-  await fires(() => rule(swap(src, "action_type: 'EXAM_KNOWLEDGE_APPROVE',", "action_type: 'EXAM_KNOWLEDGE_UPDATE',")), 'wrong audit action');
-  await fires(() => rule(swap(src, 'bulkConfirmed: params.checklist.bulkConfirmed === true,', 'bulkConfirmed: Boolean(params.checklist.bulkConfirmed),')), 'bulkConfirmed not strict');
-  return 'refuses 9/10 and none; audits reviewer + bulk';
+  await fires(() => rule(swap(src, "  if (params.newStatus === 'APPROVED' || params.newStatus === 'PUBLISHED') {", "  if (false) {")), 'status action approves');
+  await fires(() => rule(swap(src, '      actorId: userId,\n      actorEmail: userEmail,', '      actorId: (params as any).actorId,\n      actorEmail: userEmail,')), 'reviewer from the request');
+  await fires(() => rule(swap(src, '  const __auth18 = await guardAdminAction({ allowStaff: true });\n  if (!__auth18.ok) return __auth18;\n  const { userId, userEmail } = __auth18;', '  const { userId, userEmail } = { userId: "11111111-1111-4111-8111-111111111111", userEmail: "reviewer@example.org" };')), 'approve without guard');
+  return 'APPROVED / PUBLISHED refused on the status action; approve = ids + session reviewer';
 });
 
 // ================================================================ K-11
-test('K-11 "Mark all 10 as checked…" needs the confirm tick; Approve off until 10/10; approve sends the checklist', async () => {
+test('K-11 "Mark all 10 as checked…" needs the confirm tick; Approve off until 10/10; every tick saved on the server; approve sends only the ids', async () => {
   const V = loadView();
   assert(V.canBulkCheck(true) === true && V.canBulkCheck(false) === false && V.canBulkCheck('true') === false, 'canBulkCheck');
   const rule = (chk, doc) => {
@@ -516,11 +520,14 @@ test('K-11 "Mark all 10 as checked…" needs the confirm tick; Approve off until
     assert(/setTick\(false\);\s*setOpen\(true\);/.test(c), 'tick not reset when the confirm opens');
     const d = code(doc);
     assert(/disabled=\{pending \|\| checked\.size !== CHECKLIST_ITEMS\.length\}/.test(d), 'Approve not disabled until 10/10');
-    assert(/updateDocVersionReviewStatusAction\(\{ versionId: v\.id, newStatus: "APPROVED", checklist: \{ checkedIds: ids, bulkConfirmed: bulk \} \}\)/.test(d), 'approve does not send the checklist');
+    assert(/approveExamDocVersionAction\(\{ versionId: v\.id, documentId: d\.id \}\)/.test(d) && !/updateDocVersionReviewStatusAction/.test(d), 'approve does not send only the ids');
+    assert(/onChange=\{\(next, viaBulk\) => saveChecks\(next, viaBulk\)\}/.test(d) && /saveKnowledgeReviewCheckAction\(\{ versionId: v\.id, pointIds: \[\.\.\.pointIds\], checked: on, viaBulk: viaBulk && on \}\)/.test(d), 'ticks not saved on the server');
+    assert(/setChecked\(before\);/.test(d), 'a failed save does not put the boxes back');
   };
   rule(read(CHECK), read(DOC));
   await fires(() => rule(swap(read(CHECK), 'disabled={!canBulkCheck(tick)}', 'disabled={false}'), read(DOC)), 'bulk without tick');
   await fires(() => rule(read(CHECK), swap(read(DOC), 'disabled={pending || checked.size !== CHECKLIST_ITEMS.length}', 'disabled={pending}')), 'Approve always on');
+  await fires(() => rule(read(CHECK), swap(read(DOC), 'onChange={(next, viaBulk) => saveChecks(next, viaBulk)}', 'onChange={(next) => setChecked(next)}')), 'ticks only in the browser');
   // rendered: the 10 points are real checkboxes, and the bulk opener is a button
   const L = loader(STUBS);
   const { ReviewChecklist } = L(CHECK);

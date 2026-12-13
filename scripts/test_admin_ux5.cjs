@@ -291,7 +291,8 @@ const PINS = {
   'app/(site)/admin/live-tests/actions.ts': '294c503c1a7ab343',
   // ADMIN-UX-6 option A (owner-approved): approve checks 10/10 server-side + writes the EXAM_KNOWLEDGE_APPROVE audit row;
   // the service is untouched (its own pin lives in test_admin_ux6_knowledge.cjs K-08)
-  'actions/admin-exam-knowledge.actions.ts': '258f0997885158fa',
+  // ADMIN-SEC-1 (owner-approved): approve decided from SAVED state (fn_exam_doc_approve); checklist saved per point
+  'actions/admin-exam-knowledge.actions.ts': '752c0902f38bb8b2',
 };
 test('P-04 the server actions behind the rolled-out forms are byte-identical (pinned at admin-ux-4) and read the same fields', () => {
   const rule = (get) => {

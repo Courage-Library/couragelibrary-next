@@ -249,6 +249,7 @@ jobs:
           q ADMIN-UX-5 node scripts/test_admin_ux5.cjs || fail=1
           q ADMIN-UX-6 node scripts/test_admin_ux6_knowledge.cjs || fail=1
           q ADMIN-BUTTONS-1 node scripts/test_admin_buttons1.cjs || fail=1
+          q ADMIN-SEC-1 node scripts/test_admin_sec1_knowledge_approve.cjs || fail=1
           q LESSON-NODE-ID-1 node scripts/test_lesson_node_id1.cjs || fail=1
           q IST-TIME node scripts/test_ist_time.cjs || fail=1
           q LESSON-QUALITY-1 node scripts/test_lesson_quality1.cjs || fail=1
@@ -718,6 +719,7 @@ jobs:
             "$Q SEC1B-LIVE -- node scripts/test_sec1b_admin_authz.cjs --live" \
             "$Q SEC1C-LIVE -- node scripts/test_sec1c_admin_pages.cjs --live $B" \
             "$Q SEC1D-LIVE -- node scripts/test_sec1d_redirects.cjs --live $B" \
+            "$Q ADMIN-SEC-1-LIVE -- node scripts/live/test_admin_sec1_knowledge_approve.cjs" \
             "$Q PAY1-PUBLIC-READS-LIVE -- node scripts/live/test_pay1_public_reads.cjs" \
             "$Q PAY1-REVOKE-LIVE -- node scripts/live/test_pay1_revoke.cjs --quiet"
       # OPS-LEAN-1 B3 (owner, 2026-12-08 — Supabase egress): the admin smoke runs ONCE (was 3x, #56), same checks

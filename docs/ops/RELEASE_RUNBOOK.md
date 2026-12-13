@@ -78,6 +78,12 @@ skipped it because its name contains "LIVE".
     failed jobs: `gh run rerun <run-id> --failed --repo Courage-Library/couragelibrary-next` — never a new full dispatch
     (a full live run re-reads the whole QA data set on 5 runners). The time-cap and SPEED-RULES-1 flake rules still
     decide what a red job means.
+  - **Release train (per owner release train):** ADMIN-BUTTONS-1 → ADMIN-SEC-1 → ADMIN-DATA-1 release in this order. Each
+    lane: offline list, build, server-checks, the owner's "release", push run, deploy and prod-smoke — and **no live
+    dispatch of its own**. After the last lane is deployed, **one** live dispatch covers the whole batch. For these three
+    lanes this batch dispatch replaces the per-release and per-migration dispatch above. A migration in the train is still
+    applied before its lane's push (owner "go" → backup --resilient → TLS → CI-DB-WAIT → dry-run → apply → verify →
+    ledger), and its new and changed live gates run locally, one at a time, before the push.
   - **OPS-LEAN-1: the nightly skips an unchanged main.** `scripts/ci/nightly-skip.cjs` (in the `live-queue` job) skips
     the nightly live jobs when main's SHA equals the most recent nightly that RAN its live jobs and was fully green
     (live-journeys, live-serial, every live-gates shard). It logs `NIGHTLY-SKIP … (run <id>, <sha>)`. A skipped nightly
