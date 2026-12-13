@@ -579,6 +579,66 @@ function checkStartupBudget(cf, src, wr) {
   return '"minify": true · runner profile after the build, before the upload · warn-only, numbers only, no credentials';
 }
 const SB = { src: read('scripts/ci/startup-budget.cjs') };
+
+/**
+ * G-18 STABILITY-1 (owner, 2026-12-14): the worker stays small enough to start under Cloudflare's limit (10021).
+ * S1 the route client-reference manifests are factored (adapter patch applied after the install, before the build) and
+ * proved identical after the build; S2 the build runs at a short path ($HOME/w) and .open-next comes back; WORKER-SIZE is
+ * BLOCKING: a dry-run size check against the fixed cap after the build, before the cache fill and the upload — no if:,
+ * no env (no credentials), no continue-on-error. Both scripts' self-tests pass, and a planted module ~2 MiB over the cap
+ * makes the real run() exit 1.
+ */
+function loadAs(rel, src) {
+  const Module = require('module');
+  const filename = path.join(ROOT, rel);
+  const m = new Module(filename, module);
+  m.filename = filename;
+  m.paths = Module._nodeModulePaths(path.dirname(filename));
+  m._compile(src, filename);
+  return m.exports;
+}
+function checkWorkerSize(cf, wsbSrc, ormSrc) {
+  const steps = cf.split(/\n(?= {6}- )/);
+  const at = (re) => steps.findIndex((s) => re.test(s));
+  const install = at(/run: timeout \d+ npm ci /);
+  const apply = at(/\n {8}run: node scripts\/ci\/opennext-route-manifests\.cjs --apply$/m);
+  const build = at(/npx opennextjs-cloudflare build/);
+  const verify = at(/\n {8}run: node scripts\/ci\/opennext-route-manifests\.cjs --verify$/m);
+  const size = at(/- name: Worker size within the cap \(STABILITY-1 WORKER-SIZE — blocks\)\n {8}run: node scripts\/ci\/worker-size-budget\.cjs$/m);
+  const cache = at(/npx opennextjs-cloudflare populateCache remote/);
+  const upload = at(/id: upload\n/);
+  assert(apply > 0 && verify > 0 && size > 0, `missing step(s): ${[['S1 apply', apply], ['S1 verify', verify], ['WORKER-SIZE', size]].filter(([, i]) => i < 0).map(([n]) => n).join(', ')}`);
+  assert(install < apply && apply < build && build < verify && verify < size && size < cache && cache < upload, `order: install ${install} < apply ${apply} < build ${build} < verify ${verify} < size ${size} < cache ${cache} < upload ${upload}`);
+  for (const i of [apply, verify, size]) assert(!/\n {8}(if|continue-on-error|env):/.test(steps[i]), `a STABILITY-1 step is conditional, tolerated or given an env: ${(steps[i].match(/- name: ([^\n]*)/) || [])[1]}`);
+  const code = cf.replace(/^\s*#[^\n]*$/gm, '');
+  assert((code.match(/worker-size-budget\.cjs/g) || []).length === 1 && (code.match(/opennext-route-manifests\.cjs/g) || []).length === 2, 'a STABILITY-1 script is used more or less than expected');
+  const b = steps[build];
+  assert(/\n {10}B="\$HOME\/w"\n/.test(b) && /git archive HEAD \| tar -x -C "\$B"/.test(b) && /\( cd "\$B" && timeout \d+ npx opennextjs-cloudflare build \)/.test(b) && /rm -rf \.open-next && mv "\$B\/\.open-next" \.open-next/.test(b), 'the build does not run at the short path $HOME/w (S2) or .open-next is not brought back');
+  const quiet = console.log;
+  const seen = [];
+  console.log = (...a) => seen.push(a.join(' '));
+  let okW;
+  let okO;
+  let planted;
+  const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'g18-'));
+  try {
+    const W = loadAs('scripts/ci/worker-size-budget.cjs', wsbSrc);
+    const O = loadAs('scripts/ci/opennext-route-manifests.cjs', ormSrc);
+    okW = W.selfTest();
+    okO = O.selfTest();
+    // the real run(): a module the size of the cap + ~2 MiB must fail the step
+    const cap = JSON.parse(read('scripts/ci/worker-size-budget.json')).capKiB;
+    fs.writeFileSync(path.join(tmp, 'worker.js'), Buffer.alloc((cap + 2048) * 1024));
+    planted = W.run ? W.run(['node', 'x', '--dir', tmp]) : 'no run()';
+  } finally {
+    console.log = quiet;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  assert(okW === true && okO === true, `self-test failed: ${seen.filter((l) => /FAIL/.test(l)).join(' | ').slice(0, 300)}`);
+  assert(planted === 1, `a worker ~2 MiB over the cap did not fail WORKER-SIZE (run() returned ${planted})`);
+  return 'S1 apply → short-path build (S2) → S1 verify → WORKER-SIZE (blocking) → cache → upload · self-tests OK · planted +2 MiB fails';
+}
+const WS = { wsb: read('scripts/ci/worker-size-budget.cjs'), orm: read('scripts/ci/opennext-route-manifests.cjs') };
 const VP = { worker: read('worker.ts'), vh: read('lib/deploy/version-header.ts'), asset: read('scripts/ci/asset-version-header.cjs'), smoke: read('scripts/smoke/anonymous-smoke.cjs'), legal: read('scripts/smoke/_legal-links.cjs'), wait: read('scripts/smoke/wait-for-deploy.cjs') };
 const vp = (o) => () => checkVersionProof(o.cf ?? SRC.cf, { ...VP, ...o });
 
@@ -603,6 +663,7 @@ test('G-16 CF-STARTUP-CPU: minified worker; startup budget before the upload, wa
 const PPW = { wait: read('scripts/smoke/wait-for-deploy.cjs') };
 test('G-17 CI-LEAN-2: a STAGED-WAIT-equivalent, bounded POST-PROMOTION-WAIT right before the post-promotion SHA check', () => checkPostPromotionWait(SRC.cf, PPW.wait));
 
+test('G-18 STABILITY-1: route manifests factored + verified, short-path build, WORKER-SIZE blocks before the cache / upload', () => checkWorkerSize(SRC.cf, WS.wsb, WS.orm));
 test('G-8 negative controls: each broken variant is caught', () => {
   const mut = (s, a, b) => {
     if (!s.includes(a)) throw new Error(`mutation anchor missing: ${a.slice(0, 80)}`);
@@ -755,6 +816,20 @@ test('G-8 negative controls: each broken variant is caught', () => {
     ['post-promotion wait accepts a single match (no override → 1)', () => checkPostPromotionWait(C, mut(PPW.wait, 'const REQUIRED = 4;', 'const REQUIRED = OVERRIDE ? 4 : 1;'))],
     ['post-promotion wait ignores x-cl-version (no override)', () => checkPostPromotionWait(C, mut(PPW.wait, 'const match = last === want && hv === want;', 'const match = last === want && (!OVERRIDE || hv === want);'))],
     ['post-promotion wait made skippable', () => checkPostPromotionWait(mut(C, '        run: node scripts/ci/run-quiet.cjs --id POST-PROMOTION-WAIT', "        continue-on-error: true\n        run: node scripts/ci/run-quiet.cjs --id POST-PROMOTION-WAIT"), PPW.wait)],
+    // G-18 STABILITY-1 (owner 2026-12-14)
+    ['no WORKER-SIZE step', () => checkWorkerSize(C.replace(/ {6}# STABILITY-1 \(owner, 2026-12-14\): WORKER-SIZE[\s\S]*?run: node scripts\/ci\/worker-size-budget\.cjs\n/, ''), WS.wsb, WS.orm)],
+    ['WORKER-SIZE after the cache fill', () => checkWorkerSize(C.replace(/( {6}- name: Worker size within the cap[^\n]*\n {8}run: [^\n]*\n)([\s\S]*?- name: Fill the remote cache[\s\S]*?)( {6}- name: Upload a new version)/, '$2$1$3'), WS.wsb, WS.orm)],
+    ['WORKER-SIZE tolerated (continue-on-error)', () => checkWorkerSize(mut(C, '        run: node scripts/ci/worker-size-budget.cjs\n', '        continue-on-error: true\n        run: node scripts/ci/worker-size-budget.cjs\n'), WS.wsb, WS.orm)],
+    ['WORKER-SIZE with the Cloudflare credentials', () => checkWorkerSize(mut(C, '        run: node scripts/ci/worker-size-budget.cjs\n', '        env:\n          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}\n        run: node scripts/ci/worker-size-budget.cjs\n'), WS.wsb, WS.orm)],
+    ['WORKER-SIZE made warn-only (run always exits 0)', () => checkWorkerSize(C, mut(WS.wsb, '  return v.code;\n}', '  return 0;\n}'), WS.orm)],
+    ['WORKER-SIZE never fails over the cap', () => checkWorkerSize(C, mut(WS.wsb, '  if (room < 0) return', '  if (false) return'), WS.orm)],
+    ['a cap raise without the owner accepted', () => checkWorkerSize(C, mut(WS.wsb, "e.approvedBy !== 'owner'", 'false'), WS.orm)],
+    ['S1 patch never applied', () => checkWorkerSize(C.replace(/ {6}- name: Route client-reference manifests factored like page manifests[^\n]*\n {8}run: [^\n]*\n/, ''), WS.wsb, WS.orm)],
+    ['S1 patch applied after the build', () => checkWorkerSize(C.replace(/( {6}- name: Route client-reference manifests factored like page manifests[^\n]*\n {8}run: [^\n]*\n)([\s\S]*?)( {6}- name: Route manifests identical after factoring)/, '$2$1$3'), WS.wsb, WS.orm)],
+    ['S1 patch accepts any adapter version', () => checkWorkerSize(C, WS.wsb, mut(WS.orm, '  if (version !== ADAPTER_VERSION) return', '  if (false) return'))],
+    ['S1 verify removed', () => checkWorkerSize(C.replace(/ {6}- name: Route manifests identical after factoring[^\n]*\n {8}run: [^\n]*\n/, ''), WS.wsb, WS.orm)],
+    ['S2 build back at the checkout path', () => checkWorkerSize(mut(C, '( cd "$B" && timeout 1200 npx opennextjs-cloudflare build )', '( timeout 1200 npx opennextjs-cloudflare build )'), WS.wsb, WS.orm)],
+    ['S2 .open-next not brought back', () => checkWorkerSize(mut(C, 'rm -rf .open-next && mv "$B/.open-next" .open-next && ', ''), WS.wsb, WS.orm)],
   ];
   const missed = [];
   for (const [name, run] of muts) {

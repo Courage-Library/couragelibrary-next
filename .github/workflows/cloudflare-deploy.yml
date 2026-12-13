@@ -100,10 +100,33 @@ jobs:
         run: node scripts/ci/google-client-id-check.cjs
       - name: No .env file in the tree (OpenNext would embed it in the worker)
         run: if ls -a | grep -E '^\.env($|\.)' | grep -v '^\.env\.example$'; then echo "FAIL  an .env file is present"; exit 1; fi
-      - name: Build (OpenNext for Cloudflare)
-        run: timeout 1200 npx opennextjs-cloudflare build > "$RUNNER_TEMP/build.log" 2>&1 || { tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
+      # STABILITY-1 S1 (owner, 2026-12-14): the adapter factors page client-reference manifests but inlined the 67 route
+      # manifests verbatim (~3 MiB); this widens its one condition so route manifests get the same factoring (pinned to
+      # adapter 1.20.20; any other version / source → FAIL before the build). Same manifest objects, smaller script.
+      - name: Route client-reference manifests factored like page manifests (STABILITY-1 S1)
+        run: node scripts/ci/opennext-route-manifests.cjs --apply
+      # STABILITY-1 S2 (owner, 2026-12-14): Next writes the absolute build path into ~44,000 module keys of the worker; the
+      # runner checkout path (/home/runner/work/couragelibrary-next/couragelibrary-next) costs ~1.9 MiB over a short one.
+      # Build in a short-path copy of exactly this commit (tracked files + the installed node_modules), then bring
+      # .open-next back — every later step runs where it did before.
+      - name: Build (OpenNext for Cloudflare) at a short path (STABILITY-1 S2)
+        run: |
+          B="$HOME/w"
+          rm -rf "$B" && mkdir -p "$B" && git archive HEAD | tar -x -C "$B" && cp -a node_modules "$B/node_modules"
+          ( cd "$B" && timeout 1200 npx opennextjs-cloudflare build ) > "$RUNNER_TEMP/build.log" 2>&1 || { tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
+          rm -rf .open-next && mv "$B/.open-next" .open-next && rm -rf "$B"
+          echo "PASS  built at a short path"
+      - name: Route manifests identical after factoring (STABILITY-1 S1 — every manifest deep-equal)
+        run: node scripts/ci/opennext-route-manifests.cjs --verify
       - name: Mark the static assets with the deploy sha (x-cl-version via _headers)
         run: node scripts/ci/asset-version-header.cjs "$PAYLOAD_SHA"
+      # STABILITY-1 (owner, 2026-12-14): WORKER-SIZE — BLOCKING. Startup CPU grows with the script's size; the runner's
+      # startup timing (the next step, info only) does not predict Cloudflare's 10021 (367 ms on a refused upload). A
+      # dry-run bundle (no credentials, nothing uploaded) is measured against the FIXED cap in
+      # scripts/ci/worker-size-budget.json; over it → FAIL before the cache is filled (production untouched). Raising the
+      # cap is the owner's decision only.
+      - name: Worker size within the cap (STABILITY-1 WORKER-SIZE — blocks)
+        run: node scripts/ci/worker-size-budget.cjs
       # CF-STARTUP-CPU (owner, 2026-12-08): profiled locally from a dry-run bundle (no credentials, nothing uploaded);
       # numbers only; WARN over 500 ms or if the check cannot run — never blocks (the script always exits 0)
       - name: Startup budget (CF-STARTUP-CPU — a warning, never blocks)

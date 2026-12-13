@@ -1,0 +1,12 @@
+{
+  "_doc": "STABILITY-1 WORKER-SIZE cap (scripts/ci/worker-size-budget.cjs). KiB of the module files Cloudflare receives (wrangler deploy --dry-run; source maps excluded). Raising capKiB is the OWNER's decision only: append a history entry (date, capKiB, approvedBy \"owner\", reason) and set capKiB to it.",
+  "capKiB": 22528,
+  "history": [
+    {
+      "date": "2026-12-14",
+      "capKiB": 22528,
+      "approvedBy": "owner",
+      "reason": "STABILITY-1: fixed cap (owner direction: not current + x %). Uploads were refused (10021) at 24,697 KiB (4a15f483) and 25,342 KiB (255742b3) while the same sizes also passed, so ~24.7 MiB is already in Cloudflare's refusal band; 22 MiB keeps 2,169 KiB (8.8 %) below the smallest refused size and leaves room for the in-flight admin lanes."
+    }
+  ]
+}

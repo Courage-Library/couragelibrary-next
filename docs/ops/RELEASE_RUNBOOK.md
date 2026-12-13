@@ -154,7 +154,11 @@ only). Vercel's deploy-smoke / post-promotion workflows are retired. Gate: `scri
 2. **cloudflare-deploy, in order — any failure before step 5 leaves production untouched:**
    1. the sha is 40-hex; the five public build values are present in `cf-deploy` (names only);
    2. the sha is on main; `scope`, `offline` and `server-checks` of exactly that sha all succeeded (waits ≤ 25 min);
-   3. checkout of that sha → `npm ci` → no `.env*` file → `opennextjs-cloudflare build` → `populateCache remote`;
+   3. checkout of that sha → `npm ci` → no `.env*` file → route client-reference manifests factored (STABILITY-1 S1,
+      pinned to adapter 1.20.20) → `opennextjs-cloudflare build` at the short path `$HOME/w` (S2) → every manifest
+      proved identical → **WORKER-SIZE** (blocking: the script must stay under the fixed cap in
+      `scripts/ci/worker-size-budget.json`; over it → FAIL, production untouched; raising the cap = owner only) →
+      startup timing (info) → `populateCache remote`. A 10021 at the upload = report; one rerun only with owner approval;
    4. **upload a new version** (`wrangler versions upload`, NOT serving traffic) with `VERCEL_ENV=production`, the sha and
       the two runtime public values (`NEXT_PUBLIC_GOOGLE_CLIENT_ID`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`) as `--var`;
       remember the version serving 100 % now (the rollback target);

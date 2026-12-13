@@ -18,6 +18,21 @@ inside `Promise.all`, so the page's database work grows with the number of exams
 task:** one grouped count (a view or RPC returning `exam_id, count` of PUBLISHED questions), same numbers on the page;
 SEC1C-LIVE's inline-builder rule applies. Found while fixing LOGO-UX1-E2E-FLAKE (STABILITY-1).
 
+## STARTUP-L2-RETIRE-ROUTES (STABILITY-1, 2026-12-14 — owner: not now): retire route trees nobody uses
+
+**Why:** worker startup CPU grows with the script's size (STABILITY-1: ~15–20 ms per MiB of code compiled at
+startup). Route groups that are dormant still ship in the worker, e.g. `/battles`, `/community`, `/institutes`,
+`/flashcards`, `/descriptive`, `/live-tests` and their `/api/*` (each 0.1–0.4 MiB in the Step 0 bundle breakdown).
+**The task (product decision first):** the owner lists which of them are retired; each removed tree lowers the
+WORKER-SIZE number. No route is removed without that list.
+
+## STARTUP-L3-ADAPTER-1-21 (STABILITY-1, 2026-12-14 — owner: not now): @opennextjs/cloudflare 1.20.20 → 1.21.0
+
+**Why:** 1.21.0 is the next adapter release; it may change how manifests are inlined. STABILITY-1 S1
+(`scripts/ci/opennext-route-manifests.cjs`) is **pinned to 1.20.20** and fails the deploy on any other version, so an
+upgrade must re-check S1 (is the route-manifest factoring upstream now? drop the patch if so), re-run
+`--verify` (every manifest deep-equal) and compare WORKER-SIZE before / after. Dependency upgrade → owner approval.
+
 ## QA-STUDENT-SHARED (ADMIN-UX-6 release, 2026-12-13 — owner): live gates share the QA student across parallel shards
 
 Live dispatch 49100136062 (b74ee06d): CA5-COURSES-LIVE C-2 and PUBLISH-CONFIRM-LIVE Z (db shard) failed on a QA-student
@@ -585,6 +600,21 @@ startup (`wrangler check startup`, the startup-profile .cpuprofile wrangler writ
 propose the smallest changes to reach ≤ 50 % of the limit, report before changing anything; a gate keeps it there.
 
 ## CF-STARTUP-CPU — HIGH PRIORITY (RELEASE-1, 2026-12-08 — owner): worker startup is at Cloudflare's CPU limit
+
+**STABILITY-1 (2026-12-14) — diagnosis + first fixes (also covers WORKER-STARTUP-CPU below):** startup is ~all V8
+compiling the script (profile: 653 of 704 ms in the compile; module-scope JS ~30 ms; the wasm modules and the source map
+0 ms), spread evenly over the bundle at ~15–20 ms per MiB of code (data ~10 ms/MiB). The runner's startup timing does
+not predict 10021 (367 ms on a refused upload, under the 500 ms warn budget), so the guard is now on SIZE:
+**WORKER-SIZE** (blocking, `scripts/ci/worker-size-budget.cjs`, fixed cap in `worker-size-budget.json`, raises =
+owner only). Shipped fixes: S1 route client-reference manifests factored (`opennext-route-manifests.cjs`, every
+manifest proved deep-equal), S2 build at a short path. S3 (the admin/mfa page's own supabase-js, 227 KiB) skipped:
+removing it needs `ssr:false` (a behaviour change) for ~0.9 %. Not at ≤ 50 % yet: the split plan
+(`docs/ops/STABILITY_1_SPLIT_PLAN.md`) and STARTUP-L2 / STARTUP-L3 are the next steps (owner decision).
+**Measured (STABILITY-1, local, `wrangler check startup` ×5, same build path):** baseline 23,857 KiB, startup
+min / median 661 / 676 ms → S1 20,892 KiB, 557 / 568 ms (−12.4 % size, −16 % median) → S1 + S2 (short path) 20,478 KiB,
+559 / 586 ms (path data is cheap to compile; S2's size gain is larger on the runner: 32,171 path occurrences × 44 chars).
+Projected CI script ≈ 20.5 MiB (was 25,342 KiB) → headroom ≈ 2.0 MiB under the 22,528 KiB cap; the real number is the
+first deploy's WORKER-SIZE line. Negative control: a planted ~2.2 MiB import → `FAIL  WORKER-SIZE 23145 KiB > cap`.
 
 **Why:** cloudflare-deploy run 47965565077 (c2d9b81) failed at the version upload with
 `Script startup exceeded CPU time limit. [code: 10021]` ("Your Worker failed validation because it exceeded startup
