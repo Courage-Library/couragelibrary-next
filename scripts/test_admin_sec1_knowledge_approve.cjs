@@ -35,9 +35,7 @@ const sqlCode = (s) => s.replace(/--.*$/gm, '');
 const DRAFT_DIR = 'docs/database/drafts';
 const applied = fs.readdirSync(path.join(ROOT, 'supabase/migrations')).find((f) => /_knowledge_approve_from_state\.sql$/.test(f));
 const MIG = applied ? `supabase/migrations/${applied}` : `${DRAFT_DIR}/NNN_draft_knowledge_approve_from_state.sql`;
-const RB = fs.readdirSync(path.join(ROOT, DRAFT_DIR)).includes('NNN_draft_knowledge_approve_from_state_rollback.sql')
-  ? `${DRAFT_DIR}/NNN_draft_knowledge_approve_from_state_rollback.sql`
-  : (fs.readdirSync(path.join(ROOT, 'docs/database/rollback')).map((f) => `docs/database/rollback/${f}`).find((f) => /knowledge_approve_from_state/.test(f)) || '');
+const RB = applied ? 'docs/database/rollback/171_rollback.sql' : `${DRAFT_DIR}/NNN_draft_knowledge_approve_from_state_rollback.sql`;
 const SVC = 'services/exam-knowledge/knowledge-approval.server.ts';
 const ACTIONS = 'actions/admin-exam-knowledge.actions.ts';
 const DOC = 'components/admin/knowledge/knowledge-document.tsx';

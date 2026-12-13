@@ -1,8 +1,7 @@
 -- =====================================================================================================================
--- NNN KNOWLEDGE-APPROVE-FROM-STATE (lane ADMIN-SEC-1) — DRAFT, NOT APPLIED. The number is assigned at release.
--- At release (per owner release train): owner "go" → backup (--resilient, verified) + TLS → CI-DB-WAIT → move to
--- supabase/migrations/<ts>_<NNN>_knowledge_approve_from_state.sql → dry-run → apply (scripts/db/apply-migration.cjs) →
--- verify → ledger → ADMIN-SEC-1 live gate + changed live gates locally, one at a time.
+-- 171 KNOWLEDGE-APPROVE-FROM-STATE (lane ADMIN-SEC-1; owner "go" 2026-12-13, per owner release train).
+-- Release: backup (--resilient, verified) + TLS → CI-DB-WAIT → dry-run → apply (scripts/db/apply-migration.cjs, which
+-- owns the transaction: no BEGIN / COMMIT here) → verify → ledger → ADMIN-SEC-1-LIVE + changed live gates locally.
 --
 -- Why: Exam Knowledge "Approve" was decided from values the browser sent (a 10-id checklist + bulkConfirmed) and moved any
 -- non-published version (DRAFT, REJECTED, SUPERSEDED, an older revision, another document's version) to APPROVED; the
@@ -20,10 +19,8 @@
 --      EXAM_KNOWLEDGE_APPROVE (reviewer, the 10 saved points with their times, bulkConfirmed = any point via bulk) in the
 --      same transaction. Anything else raises KNOWLEDGE_APPROVE_<REASON> (P0001) and changes nothing.
 --   Both functions: SECURITY INVOKER, search_path '', EXECUTE for service_role only (no SECURITY DEFINER added).
--- No existing table, function, policy or grant changes. Rollback: NNN_draft_knowledge_approve_from_state_rollback.sql.
+-- No existing table, function, policy or grant changes. Rollback: docs/database/rollback/171_rollback.sql.
 -- =====================================================================================================================
-
-BEGIN;
 
 CREATE TABLE public.exam_doc_review_checks (
     version_id  uuid        NOT NULL REFERENCES public.exam_doc_versions (id) ON DELETE CASCADE,
@@ -152,4 +149,3 @@ COMMENT ON FUNCTION public.fn_exam_doc_approve(uuid, uuid, uuid, text) IS 'KNOWL
 REVOKE ALL ON FUNCTION public.fn_exam_doc_approve(uuid, uuid, uuid, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_exam_doc_approve(uuid, uuid, uuid, text) TO service_role;
 
-COMMIT;

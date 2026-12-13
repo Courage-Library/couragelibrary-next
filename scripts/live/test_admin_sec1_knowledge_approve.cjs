@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * ADMIN-SEC-1-LIVE — KNOWLEDGE-APPROVE-FROM-STATE on the project database (migration NNN knowledge_approve_from_state).
+ * ADMIN-SEC-1-LIVE — KNOWLEDGE-APPROVE-FROM-STATE on the project database (migration 171 knowledge_approve_from_state).
  * Prints codes / counts / booleans only (SAFE-NET masks the rest).
  *
  * Rows it COMMITS (fixtures, removed again): one QA document pair on the QA exam (qa-syllabus-test) with canonical_slug
@@ -23,7 +23,7 @@
  *   L-7 cleanup: 0 fixture rows left
  *
  * Run: node scripts/live/test_admin_sec1_knowledge_approve.cjs [--pre]
- *   --pre  NNN not applied yet: ONE transaction, always rolled back — applies the draft, runs L-1..L-5 (L-6 needs
+ *   --pre  171 not applied yet: ONE transaction, always rolled back — applies the draft, runs L-1..L-5 (L-6 needs
  *          committed rows: reported as SKIP, never as PASS); nothing is committed.
  */
 'use strict';
@@ -193,17 +193,17 @@ const chk = (name, cond, info) => {
     // ---------- L-1 catalogue
     const cat = await one(`select c.relrowsecurity rls,
           (select count(*)::int from pg_policies p where p.schemaname = 'public' and p.tablename = 'exam_doc_review_checks') policies,
-          (select array_agg(coalesce(r.rolname, 'PUBLIC') || ':' || a.privilege_type order by 1) from aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
+          (select array_agg((coalesce(r.rolname::text, 'PUBLIC') || ':' || a.privilege_type)::text order by coalesce(r.rolname::text, 'PUBLIC') || ':' || a.privilege_type)::text[] from aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
              left join pg_roles r on r.oid = a.grantee where a.grantee <> c.relowner) grants
         from pg_class c where c.oid = 'public.exam_doc_review_checks'::regclass`);
-    const fns = await q(`select p.proname, p.prosecdef, p.proconfig::text cfg,
-          (select array_agg(coalesce(r.rolname, 'PUBLIC') order by 1) from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+    const fns = await q(`select p.proname, p.prosecdef, coalesce(p.proconfig, array[]::text[]) = array['search_path=""']::text[] sp_empty,
+          (select array_agg(coalesce(r.rolname::text, 'PUBLIC') order by coalesce(r.rolname::text, 'PUBLIC'))::text[] from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
              left join pg_roles r on r.oid = a.grantee where a.grantee <> p.proowner and a.privilege_type = 'EXECUTE') exec
         from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('fn_exam_doc_approve', 'fn_exam_doc_review_check_set') order by 1`);
     const wantGrants = ['service_role:DELETE', 'service_role:INSERT', 'service_role:SELECT', 'service_role:UPDATE'];
     chk('L-1 catalogue: RLS ON, 0 policies, grants only service_role D/I/S/U; 2 functions INVOKER, search_path \'\', EXECUTE service_role only',
       cat.rls === true && cat.policies === 0 && JSON.stringify(cat.grants) === JSON.stringify(wantGrants) && fns.length === 2 &&
-        fns.every((f) => f.prosecdef === false && /search_path=""/.test(f.cfg || '') && JSON.stringify(f.exec) === JSON.stringify(['service_role'])),
+        fns.every((f) => f.prosecdef === false && f.sp_empty === true && JSON.stringify(f.exec) === JSON.stringify(['service_role'])),
       JSON.stringify({ rls: cat.rls, policies: cat.policies, grants: cat.grants, fns }));
 
     // ---------- L-2 client roles refused
