@@ -48,7 +48,7 @@ const WRITERS = {
   'E2E-FIXTURE-SWEEP': { key: 'cycle 2050 E2E-JOURNEY', evidence: ['scripts/e2e/_e2e-fixture-mock.cjs:138'], note: 'committed: deletes only its own qa-fixture-run-e2e-journey-* rows older than 120 min' },
   'E2E-FIXTURE-CREATE': { key: 'cycle 2050 E2E-JOURNEY', evidence: ['scripts/e2e/_e2e-fixture-mock.cjs:138'], note: 'committed: its own QA fixture mock (inactive template, own slug) for the journeys' },
   'E2E-FIXTURE-DELETE': { key: 'cycle 2050 E2E-JOURNEY', evidence: ['scripts/e2e/_e2e-fixture-mock.cjs:138'], note: 'committed: deletes its own fixture mock' },
-  'QF1-DB': { key: 'cycle 2068 QF1-DB', evidence: ['scripts/test_qf1_db.cjs:303'], note: RB + 'bank questions tagged per run' },
+  'QF1-DB': { key: 'cycle 2068 QF1-DB', evidence: ['scripts/test_qf1_db.cjs:326'], note: RB + 'bank questions tagged per run' },
   'CLEANUP-1': { key: 'the QA student\'s committed attempts', evidence: ['scripts/e2e/cleanup-student.cjs:97'], note: 'committed delete of the QA student\'s own rows; parallel gates\' attempts are uncommitted (invisible, never waited on)' },
   'CLEANUP-2': { key: 'the QA student\'s committed attempts', evidence: ['scripts/e2e/cleanup-student.cjs:97'], note: 'as CLEANUP-1' },
   'CLEANUP-FINAL': { key: 'the QA student\'s committed attempts', evidence: ['scripts/e2e/cleanup-student.cjs:97'], note: 'as CLEANUP-1' },
