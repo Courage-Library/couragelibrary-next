@@ -107,14 +107,16 @@ jobs:
         run: node scripts/ci/opennext-route-manifests.cjs --apply
       # STABILITY-1 S2 (owner, 2026-12-14): Next writes the absolute build path into ~44,000 module keys of the worker; the
       # runner checkout path (/home/runner/work/couragelibrary-next/couragelibrary-next) costs ~1.9 MiB over a short one.
-      # Build in a short-path copy of exactly this commit (tracked files + the installed node_modules), then bring
-      # .open-next back — every later step runs where it did before.
+      # Build in a short-path copy of exactly this commit (tracked files + the installed node_modules), then COPY
+      # .open-next back — every later step runs where it did before. $HOME/w must STAY until the job ends: OpenNext writes
+      # absolute imports into handler.mjs (resvg/yoga wasm, the og font) that point into $HOME/w/.open-next; moving it
+      # away made wrangler's bundle fail (deploy 49168959890, caught by WORKER-SIZE before any upload).
       - name: Build (OpenNext for Cloudflare) at a short path (STABILITY-1 S2)
         run: |
           B="$HOME/w"
           rm -rf "$B" && mkdir -p "$B" && git archive HEAD | tar -x -C "$B" && cp -a node_modules "$B/node_modules"
           ( cd "$B" && timeout 1200 npx opennextjs-cloudflare build ) > "$RUNNER_TEMP/build.log" 2>&1 || { tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
-          rm -rf .open-next && mv "$B/.open-next" .open-next && rm -rf "$B"
+          rm -rf .open-next && cp -a "$B/.open-next" .open-next
           echo "PASS  built at a short path"
       - name: Route manifests identical after factoring (STABILITY-1 S1 — every manifest deep-equal)
         run: node scripts/ci/opennext-route-manifests.cjs --verify

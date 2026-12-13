@@ -613,7 +613,7 @@ function checkWorkerSize(cf, wsbSrc, ormSrc) {
   const code = cf.replace(/^\s*#[^\n]*$/gm, '');
   assert((code.match(/worker-size-budget\.cjs/g) || []).length === 1 && (code.match(/opennext-route-manifests\.cjs/g) || []).length === 2, 'a STABILITY-1 script is used more or less than expected');
   const b = steps[build];
-  assert(/\n {10}B="\$HOME\/w"\n/.test(b) && /git archive HEAD \| tar -x -C "\$B"/.test(b) && /\( cd "\$B" && timeout \d+ npx opennextjs-cloudflare build \)/.test(b) && /rm -rf \.open-next && mv "\$B\/\.open-next" \.open-next/.test(b), 'the build does not run at the short path $HOME/w (S2) or .open-next is not brought back');
+  assert(/\n {10}B="\$HOME\/w"\n/.test(b) && /git archive HEAD \| tar -x -C "\$B"/.test(b) && /\( cd "\$B" && timeout \d+ npx opennextjs-cloudflare build \)/.test(b) && /rm -rf \.open-next && cp -a "\$B\/\.open-next" \.open-next/.test(b) && !/rm -rf "\$B"\s*(\n|$)/.test(b.split('built at a short path')[0].split('B="$HOME/w"').pop().split('\n').slice(2).join('\n')) && !/mv "\$B\/\.open-next"/.test(b), 'the build does not run at the short path $HOME/w (S2), .open-next is not copied back, or $HOME/w is deleted/moved (its absolute imports must resolve)');
   const quiet = console.log;
   const seen = [];
   console.log = (...a) => seen.push(a.join(' '));
@@ -829,7 +829,9 @@ test('G-8 negative controls: each broken variant is caught', () => {
     ['S1 patch accepts any adapter version', () => checkWorkerSize(C, WS.wsb, mut(WS.orm, '  if (version !== ADAPTER_VERSION) return', '  if (false) return'))],
     ['S1 verify removed', () => checkWorkerSize(C.replace(/ {6}- name: Route manifests identical after factoring[^\n]*\n {8}run: [^\n]*\n/, ''), WS.wsb, WS.orm)],
     ['S2 build back at the checkout path', () => checkWorkerSize(mut(C, '( cd "$B" && timeout 1200 npx opennextjs-cloudflare build )', '( timeout 1200 npx opennextjs-cloudflare build )'), WS.wsb, WS.orm)],
-    ['S2 .open-next not brought back', () => checkWorkerSize(mut(C, 'rm -rf .open-next && mv "$B/.open-next" .open-next && ', ''), WS.wsb, WS.orm)],
+    ['S2 .open-next not brought back', () => checkWorkerSize(mut(C, 'rm -rf .open-next && cp -a "$B/.open-next" .open-next', 'true'), WS.wsb, WS.orm)],
+    ['S2 .open-next moved away (absolute imports break)', () => checkWorkerSize(mut(C, 'cp -a "$B/.open-next" .open-next', 'mv "$B/.open-next" .open-next'), WS.wsb, WS.orm)],
+    ['S2 short-path dir deleted after the build', () => checkWorkerSize(mut(C, 'cp -a "$B/.open-next" .open-next', 'cp -a "$B/.open-next" .open-next && rm -rf "$B"'), WS.wsb, WS.orm)],
   ];
   const missed = [];
   for (const [name, run] of muts) {

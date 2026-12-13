@@ -615,6 +615,12 @@ min / median 661 / 676 ms → S1 20,892 KiB, 557 / 568 ms (−12.4 % size, −16
 559 / 586 ms (path data is cheap to compile; S2's size gain is larger on the runner: 32,171 path occurrences × 44 chars).
 Projected CI script ≈ 20.5 MiB (was 25,342 KiB) → headroom ≈ 2.0 MiB under the 22,528 KiB cap; the real number is the
 first deploy's WORKER-SIZE line. Negative control: a planted ~2.2 MiB import → `FAIL  WORKER-SIZE 23145 KiB > cap`.
+**First deploy 49168959890 (61cee265, 2026-12-14): FAIL `WORKER-SIZE the dry-run bundle failed`, production untouched
+(still a0792b7).** Cause: OpenNext writes absolute imports into handler.mjs (resvg / yoga wasm, the og font) pointing at
+`$HOME/w/.open-next`; S2 moved `.open-next` back and deleted `$HOME/w`, so wrangler could not resolve them. The local
+S2 test had bundled inside the short path, so it missed this. Reproduced locally (folder away → the same FAIL line) and
+fixed: copy `.open-next` back and keep `$HOME/w` until the job ends (→ PASS 20,478 KiB). DEPLOY-GATE-1 G-8 gained the
+"moved away" and "short-path folder deleted" variants.
 
 **Why:** cloudflare-deploy run 47965565077 (c2d9b81) failed at the version upload with
 `Script startup exceeded CPU time limit. [code: 10021]` ("Your Worker failed validation because it exceeded startup
