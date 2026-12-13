@@ -43,7 +43,7 @@ const fs = require('fs');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const { Client } = require('pg');
-const { dbTarget, redactor } = require(path.join(ROOT, 'scripts/db/_db-env.cjs'));
+const { dbTarget, redactor, readEnv } = require(path.join(ROOT, 'scripts/db/_db-env.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
 const { qaFixtureMock } = require(path.join(ROOT, 'scripts/live/_qa-mock.cjs'));
 
@@ -199,8 +199,9 @@ const DAY = 86400e3;
       // (b) PostgREST: set_config (pg_catalog) is not callable as an RPC, as anon or with the publishable key
       let rest = 'SKIP (--local: no API)';
       if (!LOCAL) {
-        const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-        const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+        const env = readEnv(); // the job environment on CI; .env.local locally (public values only)
+        const url = env('NEXT_PUBLIC_SUPABASE_URL');
+        const key = env('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY') || env('NEXT_PUBLIC_SUPABASE_ANON_KEY');
         if (!url || !key) throw new Error('N-3 needs the API URL and the publishable key (env)');
         const codes = [];
         for (const name of ['set_config', 'pg_catalog.set_config']) {
