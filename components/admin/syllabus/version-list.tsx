@@ -13,7 +13,7 @@ import type { SyllabusVersionCounts } from "@/lib/syllabus/version-counts";
 import type { SyllabusVersionRow } from "@/types/syllabus";
 import { SyllabusSetupSteps } from "@/components/admin/syllabus/setup-steps";
 import type { SyllabusSetup } from "@/lib/syllabus/setup";
-import { Disclosure, SOURCE_LABEL, btnIcon, btnPrimary, btnSecondary, card, cycleTierLabel, menuItem, versionLabel } from "@/components/admin/syllabus/syllabus-ui";
+import { Disclosure, SOURCE_LABEL, btnIcon, btnSecondary, card, cycleTierLabel, menuItem, versionLabel } from "@/components/admin/syllabus/syllabus-ui";
 
 /**
  * ADMIN-UX-2 (owner decision 134; mockup admin-syllabus-v2): one exam's syllabus at a glance.
@@ -147,7 +147,8 @@ export function SyllabusVersionList({
             </p>
           </div>
           <div className="flex gap-2">
-            <Link href={`/admin/syllabus/${draft.id}`} className={btnPrimary}>
+            {/* ADMIN-BUTTONS-1: one primary per screen — the header's New draft; Continue is secondary */}
+            <Link href={`/admin/syllabus/${draft.id}`} className={btnSecondary}>
               Continue
               <span className="sr-only"> version {draft.version_number}</span>
             </Link>

@@ -266,12 +266,15 @@ const ALL = [...walk('app'), ...walk('components'), ...walk('lib')];
       for (const [f, src] of files) {
         if (ALLOW.has(f)) continue;
         for (const m of src.matchAll(LABEL)) if (isLabel(m[0])) bad.push(`${f}: ${m[0].replace(/\s+/g, ' ').slice(0, 100)}`);
+        // label classes kept in a constant (const PILL = "… rounded-full …"); interactive chips carry focus-ring and are not labels
+        for (const m of src.matchAll(/const [A-Za-z_]+ =\s*"([^"]*\brounded-full\b[^"]*)"/g)) if (isLabel(m[1]) && !/focus-ring/.test(m[1])) bad.push(`${f}: ${m[0].slice(0, 100)}`);
       }
       assert(bad.length === 0, `round status labels:\n${bad.join('\n')}`);
     };
-    const files = ALL.filter((f) => isAdmin(f) && f.endsWith('.tsx')).map((f) => [f, read(f)]);
+    const files = ALL.filter((f) => isAdmin(f) && /\.tsx?$/.test(f)).map((f) => [f, read(f)]);
     rule(files);
     fires(() => rule([...files, ['components/admin/x.tsx', '<span className="inline-flex rounded-full border px-2 py-0.5 text-caption font-semibold">Draft</span>']]), 'a round Draft label');
+    fires(() => rule([...files, ['components/admin/w.ts', 'const PILL = "inline-flex items-center rounded-full border px-2.5 py-0.5 text-caption font-semibold";']]), 'a round label class constant');
     fires(() => rule([...files, ['components/admin/y.tsx', '<span className="rounded-full bg-ink-50 px-2.5 py-0.5 text-[11px]">Published</span>']]), 'a round Published label');
     const kp = read('components/admin/knowledge/knowledge-ui.tsx');
     assert(/const PILL = "inline-flex items-center whitespace-nowrap rounded-badge /.test(kp), 'Knowledge status labels: 6 px');

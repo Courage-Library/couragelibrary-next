@@ -15,10 +15,10 @@ export const field = "focus-ring h-12 rounded-control border border-cl-line bg-c
 export const menuItem =
   "focus-ring flex min-h-12 w-full items-center gap-3 rounded-badge px-3 py-2.5 text-left text-body-sm text-cl-charcoal transition-colors duration-120 ease-standard hover:bg-cl-cloud";
 
-const PILL = "inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-caption font-semibold";
+const PILL = "inline-flex items-center whitespace-nowrap rounded-badge border px-2.5 py-0.5 text-caption font-semibold";
 export const pillLive = cn(PILL, "border-success-200 bg-success-50 text-success-800");
 export const pillDraft = cn(PILL, "border-cl-line bg-cl-cloud text-cl-slate");
 
-const CHIP = "inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-caption font-semibold";
+const CHIP = "inline-flex items-center whitespace-nowrap rounded-badge px-2 py-0.5 text-caption font-semibold";
 export const chipOn = cn(CHIP, "bg-success-50 text-success-800");
 export const chipOff = cn(CHIP, "bg-cl-cloud text-cl-slate");
