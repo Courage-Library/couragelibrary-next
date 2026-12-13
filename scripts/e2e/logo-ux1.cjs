@@ -28,6 +28,23 @@
  *   and UUIDs replaced; ≤ 200 chars). Each CLEANUP part (fixture-body removal, QA-exam override, SSC read, browser close)
  *   is caught on its own and reported as `FAIL  CLEANUP <part> (threw) — code … · …` (it still fails the run), so one
  *   failing part neither hides the reason nor skips the rest of the cleanup. No check was relaxed and no retry added.
+ * STABILITY-1 (owner, 2026-12-14): the four "failing [CLEANUP]" reds (48973985966, 49004796734, 49039910776, 49144057357)
+ *   were throws in L-8 / L-10 reported under the wrong name: `finally` set phase = 'CLEANUP' BEFORE the outer .catch
+ *   printed it. The phase is now recorded when the throw happens (thrownPhase), so a throw in L-8 prints
+ *   `FAIL  L-8 (threw)`. L-8 / L-10 wait for the qa-syllabus-test row explicitly; when the exams page shows its own
+ *   load-failed state (data-exams-error) the fail line is `FAIL  <phase>-EXAMS-LIST-LOAD-FAILED`.
+ *   ROOT CAUSE (reproduced locally — 4 of 5 runs `L-8 (threw) — TimeoutError · locator.waitFor` on [data-exam-guides] —
+ *   and proved with an event trace): the row's ⋯ menu (exam-row-menu.tsx) closes on ANY scroll event (capture). The
+ *   qa-syllabus-test row sits below the fold of the shell's scroll container, so the click first scrolls it into view;
+ *   the browser dispatches that scroll event on the NEXT frame — after the click has opened the menu — and the menu
+ *   closes 1–2 ms after opening (aria-expanded true → false). Pre-scrolled and settled: the menu stays open 2/2; direct:
+ *   closes 2/2. Test-only race (a person cannot scroll and click in one frame), not a product bug. Both menu clicks
+ *   (L-10 admin, L-8 staff) now scroll the row into view and wait two animation frames (the pending scroll event is
+ *   dispatched) before clicking. (CLEANUP of the QA exam
+ *   override is unchanged: logo_override_path is a generated column, cleared by nulling the sha.) No check relaxed, no
+ *   retry added.
+ * Negative control (local only; refused on GitHub Actions): LOGO_UX1_FAULT=L-8 | L-10 throws at the start of that phase;
+ *   LOGO_UX1_FAULT=exams-list answers the L-10 exams page with its load-failed state (expect L-10-EXAMS-LIST-LOAD-FAILED).
  * --dry-run (the first run, non-writing): L-2, L-3 and the preview of L-1 only — no action is ever sent.
  * Screenshots (no personal data) go to E2E_SCREENS_DIR when set, never into the repo.
  * Usage: node scripts/e2e/logo-ux1.cjs [--dry-run]
@@ -50,6 +67,12 @@ const SLUG = `qa-logo-fixture-${RUN}`;
 let failed = 0;
 /** LOGO-UX1-FLAKE: the check being worked on — named in the fail line when something throws */
 let phase = 'setup';
+/** STABILITY-1: the phase a throw came from — recorded before `finally` moves phase to CLEANUP */
+let thrownPhase = null;
+/** STABILITY-1 negative control — test-only, never in CI */
+const FAULT = process.env.LOGO_UX1_FAULT || '';
+if (FAULT && process.env.GITHUB_ACTIONS === 'true') { console.log('FAIL  setup — LOGO_UX1_FAULT is local-only (refused on GitHub Actions)'); process.exit(1); }
+const faultAt = (p) => { if (FAULT === p) throw new Error(`negative control: injected throw in ${p}`); };
 const step = (n, ok, info = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${info ? ' — ' + info : ''}`); };
 /** LOGO-UX1-E2E-FLAKE: no data in the output — hosts, e-mail addresses and UUIDs are masked */
 const maskText = (t) => String(t)
@@ -162,6 +185,23 @@ async function main() {
       if (r) { await shot('fail-save'); throw new Error(`save did not succeed (${r}; boundary ${await boundary()})`); }
     };
     const boundary = () => page.locator('text=This page could not be loaded').count();
+    /** STABILITY-1: the qa-syllabus-test row on /admin/exams?internal=1, or a named failure when the list did not load */
+    const examRow = async (p) => {
+      const row = p.locator('[data-exam-row="qa-syllabus-test"]');
+      const which = await Promise.race([
+        row.waitFor({ timeout: 45000 }).then(() => 'row'),
+        p.locator('[data-exams-error]').waitFor({ timeout: 45000 }).then(() => 'load-failed'),
+      ]).catch(() => 'timeout');
+      if (which === 'load-failed') { phase = `${phase}-EXAMS-LIST-LOAD-FAILED`; throw new Error('the exams list failed to load (the page showed "The exams could not be loaded")'); }
+      if (which === 'timeout') throw new Error('the qa-syllabus-test row did not appear within 45 s');
+      return row;
+    };
+    /** STABILITY-1 root cause: the menu closes on any scroll — scroll it into view and let that scroll event fire first */
+    const clickMenu = async (loc) => {
+      await loc.scrollIntoViewIfNeeded({ timeout: 30000 });
+      await loc.page().evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+      await loc.click({ timeout: 30000 });
+    };
 
     phase = 'L-9a';
     // ADMIN-UX-3: the bodies grid is its own tab (Exams › Conducting bodies)
@@ -288,12 +328,14 @@ async function main() {
 
     // ---- L-10 exam-level override on the internal QA exam only (LOGO-UX1-FLAKE: every wait / click explicit)
     phase = 'L-10';
+    faultAt('L-10');
+    if (FAULT === 'exams-list') await page.route(/\/admin\/exams\?internal=1$/, (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><div role="alert" data-exams-error="">The exams could not be loaded. Reload the page to try again.</div>' }) : r.continue()));
     // ADMIN-UX-3: the QA exam is internal → listed only with ?internal=1; its logo flow sits in the row's ⋯ menu
     await page.goto(`${BASE}/admin/exams?internal=1`, { waitUntil: 'load', timeout: 180000 });
-    const qaCard = page.locator('[data-exam-row="qa-syllabus-test"]');
-    await qaCard.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const qaCard = await examRow(page);
+    await qaCard.evaluate((el) => el.scrollIntoView({ block: 'center' }), undefined, { timeout: 30000 });
     const openAdvanced = async () => {
-      await qaCard.locator('[data-exam-menu]').click({ timeout: 30000 });
+      await clickMenu(qaCard.locator('[data-exam-menu]'));
       await qaCard.locator('[data-exam-logo-advanced]').click({ timeout: 30000 });
     };
     await openAdvanced();
@@ -320,23 +362,28 @@ async function main() {
 
     // ---- L-8 staff read-only
     phase = 'L-8';
+    faultAt('L-8');
     const sctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await qaBrowserLogin(sctx, 'qa-staff@courage-library.test', BASE);
     const sp = await sctx.newPage();
     await sp.goto(`${BASE}/admin/exams/bodies`, { waitUntil: 'load', timeout: 180000 });
     const panel = sp.locator('[data-conducting-bodies]');
-    await panel.waitFor();
+    await panel.waitFor({ timeout: 45000 });
     const staffButtons = await panel.locator('button').count();
     const staffCards = await panel.locator('li[data-org]').count();
     // ADMIN-UX-3: the staff ⋯ menu has no logo item
     await sp.goto(`${BASE}/admin/exams?internal=1`, { waitUntil: 'load', timeout: 180000 });
-    const staffRow = sp.locator('[data-exam-row="qa-syllabus-test"]');
-    await staffRow.locator('[data-exam-menu]').click({ timeout: 30000 });
+    // STABILITY-1: explicit wait; a load-failed exams page is named (examRow takes the page it checks)
+    const staffRow = await examRow(sp);
+    await clickMenu(staffRow.locator('[data-exam-menu]'));
     await staffRow.locator('[data-exam-guides]').waitFor({ timeout: 30000 });
     const staffAdvanced = await sp.locator('[data-exam-logo-advanced]').count();
     step('L-8 staff: cards shown read-only (no card buttons, no "Add body"); no "Advanced" logo controls in the ⋯ menu', staffCards > 0 && staffButtons === 0 && staffAdvanced === 0, `${staffCards} cards, ${staffButtons} buttons, ${staffAdvanced} logo items`);
     if (SHOTS) await sp.screenshot({ path: path.join(SHOTS, '07-staff-read-only.png') });
     await sctx.close();
+  } catch (e) {
+    thrownPhase = phase;
+    throw e;
   } finally {
     phase = 'CLEANUP';
     // the fixture body + its stored files go, whatever happened; never another body
@@ -383,5 +430,5 @@ async function main() {
 }
 
 main()
-  .catch((e) => { failed++; console.log(`FAIL  ${phase} (threw) — ${errInfo(e)}`); })
+  .catch((e) => { failed++; console.log(`FAIL  ${thrownPhase || phase} (threw) — ${errInfo(e)}`); })
   .finally(() => { console.log(`\nLOGO-UX-1 E2E${DRY ? ' (dry run)' : ''}: ${failed ? `${failed} FAILED` : 'all passed'}`); process.exit(failed ? 1 : 0); });

@@ -2,6 +2,22 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## ADMIN-EXAMS-SILENT-FAIL (STABILITY-1, 2026-12-14 — owner): /admin/exams hides two failed reads
+
+**What:** `app/(site)/admin/exams/page.tsx` loads three things at once. The exams read already has an error state
+(`loadAdminExamsList().catch(() => null)` → "The exams could not be loaded. Reload the page to try again.",
+`data-exams-error`). The other two fall back **silently** to empty lists: `ExamOnboardingService.getConductingOrgs()
+.catch(() => [])` (the bodies list / logo controls) and `listCategoryOptions().catch(() => [])` (the category picker). A
+failed read then looks like "no bodies" / "no categories". **The task:** give those two reads a visible error state like
+the exams list (no behaviour change when the reads succeed). Found while fixing LOGO-UX1-E2E-FLAKE (STABILITY-1).
+
+## ADMIN-EXAMS-NPLUS1 (STABILITY-1, 2026-12-14 — owner): one question-count query per exam on /admin/exams
+
+**What:** `lib/admin/exams-list.ts` (`questions()`) runs `select("id", { count: "exact", head: true })` once per exam
+inside `Promise.all`, so the page's database work grows with the number of exams and is slowest under CI load. **The
+task:** one grouped count (a view or RPC returning `exam_id, count` of PUBLISHED questions), same numbers on the page;
+SEC1C-LIVE's inline-builder rule applies. Found while fixing LOGO-UX1-E2E-FLAKE (STABILITY-1).
+
 ## QA-STUDENT-SHARED (ADMIN-UX-6 release, 2026-12-13 — owner): live gates share the QA student across parallel shards
 
 Live dispatch 49100136062 (b74ee06d): CA5-COURSES-LIVE C-2 and PUBLISH-CONFIRM-LIVE Z (db shard) failed on a QA-student
@@ -476,6 +492,23 @@ App side is already guarded (LIVE-CERT-KEY-GUARD: missing / short / retired / te
 signing throws).
 
 ## LOGO-UX1-E2E-FLAKE (SPEED-RULES-1, 2026-12-08): the gate threw in CLEANUP once (db shard)
+
+**ROOT CAUSE FOUND + FIXED (STABILITY-1, 2026-12-14 — closes after one green live dispatch):** it never failed in
+CLEANUP. (1) **The label:** `finally` set `phase = 'CLEANUP'` before the outer `.catch` printed the throw, so every
+throw since bd2a19ac (2026-12-05) was reported as `failing [CLEANUP]`. The line counts fit only this: 14 passed = threw
+in **L-8** (48973985966, 49039910776), 13 passed = threw in **L-10** (49004796734, 49144057357); `warns 0` everywhere.
+Now `thrownPhase` is recorded before `finally`. (2) **The throw:** reproduced locally (4 of 5 runs red,
+`L-8 (threw) — TimeoutError · locator.waitFor` on the ⋯ menu's Guides item). Event trace: the row's ⋯ menu
+(`exam-row-menu.tsx`) closes on any scroll; the click first scrolls the row (below the fold of the shell's scroll
+container) into view, the browser dispatches that scroll event on the next frame, after the click opened the menu, and
+the menu closes 1–2 ms later. Pre-scrolled: stays open 2/2; direct: closes 2/2. A test-only race (a person can't
+scroll and click in one frame), not a product bug. Both menu clicks (L-10, L-8) now scroll into view and wait two
+animation frames first. Also: explicit 45 s row waits, and a load-failed exams page is named
+`<phase>-EXAMS-LIST-LOAD-FAILED`. No check relaxed, no retry. **Proof:** negative controls (local-only
+`LOGO_UX1_FAULT`) → `failing [L-8]` (passed 14) and `failing [L-10-EXAMS-LIST-LOAD-FAILED]` (passed 13); 5 local runs
+in a row **15/15 green** (before the fix: 1 of 5); read-only check after: 0 fixture bodies, QA exam override clear, 0
+objects in its folder, 0 orphan `orgs/` folders. (Step 0's "cleanup doesn't clear logo_override_path" was wrong: it's a
+generated column, cleared by nulling the sha.)
 
 **Not a parallel-shard collision (CI-SPEED-1, 2026-12-13):** in both 2026-12-12 failures (48973985966 13:27:39–13:29:03,
 49004796734 18:37:17–18:38:35) it ran as dbtail's last gate after every other live job had finished — nothing ran beside it.
