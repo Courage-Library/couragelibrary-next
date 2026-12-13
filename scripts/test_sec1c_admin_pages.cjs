@@ -119,6 +119,13 @@ async function test(name, fn) {
   }
 }
 const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
+// SEC1C-STRICT (ADMIN-UX-5, live dispatch 49039910776): every mock settles at once, so offline the microtask queue never
+// drained before process.exit and a stray rejection was never reported (only --live, with real I/O, crashed on it).
+// Parts 1–3 now record every unhandled rejection and let the event loop run after each page; R-01 turns any into a FAIL.
+const unhandledP123 = [];
+const onUnhandledP123 = (e) => { unhandledP123.push(String(e && e.message ? e.message : e).slice(0, 160)); };
+process.on('unhandledRejection', onUnhandledP123);
+const drainEventLoop = () => new Promise((r) => setImmediate(() => setTimeout(r, 0)));
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const walk = (dir, acc = []) => {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -292,8 +299,10 @@ function firstGuardViolation(body) {
     try {
       const mod = require(path.join(ROOT, p));
       await mod.default(params);
+      await drainEventLoop();
       return { outcome: 'RENDERED', calls: state.calls.slice() };
     } catch (e) {
+      await drainEventLoop();
       if (e instanceof RedirectSignal) return { outcome: 'REDIRECT', url: e.url, calls: state.calls.slice() };
       if (e instanceof NotFoundSignal) return { outcome: 'NOT_FOUND', calls: state.calls.slice() };
       return { outcome: 'ERROR ' + String(e.message).slice(0, 120), calls: state.calls.slice() };
@@ -346,6 +355,12 @@ function firstGuardViolation(body) {
       try { await L({ children: null }); out[k] = 'RENDERED'; } catch (e) { out[k] = e instanceof RedirectSignal ? 'REDIRECT' : e instanceof NotFoundSignal ? 'NOT_FOUND' : 'ERROR ' + e.message; }
     }
     assert(out.anon === 'REDIRECT' && out.student === 'NOT_FOUND' && out.staff === 'RENDERED' && out.admin === 'RENDERED', JSON.stringify(out));
+  });
+  await test('R-01 no unhandled promise rejection in Parts 1–3 (event loop drained after every page)', async () => {
+    await drainEventLoop();
+    await drainEventLoop();
+    process.off('unhandledRejection', onUnhandledP123);
+    assert(unhandledP123.length === 0, `${unhandledP123.length} unhandled rejection(s): ${unhandledP123.slice(0, 5).join(' | ')}`);
   });
   delete process.env.FEATURE_ADAPTIVE;
   delete process.env.FEATURE_LIVE_TESTS;

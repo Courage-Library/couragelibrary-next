@@ -2,6 +2,40 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## SEC1C-INLINE-BUILDER (ADMIN-UX-5 release, 2026-12-13 — owner): query builders built inline inside Promise.all
+
+Live dispatch 49039910776 (c1473d8f): SEC1C-LIVE crashed (`CRASH:TypeError@lib/admin/exam-picker-list.ts`). In
+`Promise.all([pageAll(…), c.from(…).select(…)])` the second builder threw synchronously, so the already-started pageAll
+rejection was never handled and Node exited. ADMIN-UX-5 fixed loadPickerMeta (both reads start as promises inside one try,
+every failure logged server-side) and SEC1C now records unhandled rejections in Parts 1–3 (R-01, event loop drained after
+every page). The owner counts **13 other** inline builders with the same shape; a heuristic scan (a Promise.all that holds a
+pageAll / readAllRows next to a bare `x.from(…)` builder) lists these 22 candidate blocks to review:
+lib/admin/exams-list.ts:119, :123 · lib/syllabus/version-counts.ts:80 · services/admin.service.ts:297, :408, :433, :512,
+:770, :1379 · services/canonical-curriculum-blueprint.service.ts:104, :186 · services/curriculum-coverage.service.ts:189 ·
+services/exam-knowledge/exam-knowledge-importer.service.ts:144 · services/learning/coverage-sections.service.ts:36 ·
+services/learning/exam-topic.service.ts:41, :94 · services/syllabus/exam-intake.service.ts:211, :231, :247, :395, :555 ·
+services/syllabus/map-intake.service.ts:115. Real Supabase builders do not throw synchronously, so production is not
+affected today; the risk is a crash (not a wrong answer) when a builder does throw. **To close:** each block starts every
+read as a promise (or the builders move out of the array), with one offline check that a throwing client leaves 0
+unhandled rejections (negative control on one block).
+
+## CATEGORY-HUB-CACHE (ADMIN-UX-5 release, 2026-12-13 — owner): production category hubs are not cached
+
+`curl -I https://couragelibrary.in/exams/ssc` (anonymous, 2026-12-13, c1473d8): `200`, `Cache-Control: private,
+no-cache, no-store, max-age=0, must-revalidate`. The middleware rewrite to the cached category route (s-maxage) is meant to
+serve /exams/<category>; on production the hub goes out uncached. CATEGORY-ROUTE-LIVE C-0 checks exactly this header on the
+CI build (localhost), not on production. **To close:** find why the Workers build serves the hub uncached (rewrite not taken,
+or the header overwritten), fix it, and add the header check to the anonymous prod smoke (advisory first).
+
+## CATEGORY-ROUTE-WARMUP (ADMIN-UX-5 release, 2026-12-13 — owner): C-0's 30 s window is shorter than one failed read
+
+lib/exams/category-slugs-edge.ts reads the category list with a 1.5 s timeout and does not retry a failed read for 60 s
+(BACKOFF). scripts/live/test_category_route.cjs C-0 waits only 30 s for a hub to be served by the cached route. One slow
+first read (cold server on the runner) therefore fails C-0 although the route works: live dispatch 49039910776 C-0 failed
+with no hub cached (`failing [C-0]`); the previous dispatch 49024785999 passed. **To close:** the gate's window covers one
+backoff (≥ 1.5 s + 60 s + margin), or the gate triggers the read and waits for it, with a negative control that a broken
+rewrite still fails C-0.
+
 ## CATEGORY-DELETE (ADMIN-UX-5, 2026-12-13 — owner D3): no way to delete an exam category
 
 The Categories ⋯ menu (Exams › Categories) offers only the existing actions: Edit name and address, and View on student
@@ -299,6 +333,10 @@ read (`ssc()` returns null on a read error → before ≠ after) or the fixture 
 drops the FAIL line, so the part is not in the log. To close: print the failing CLEANUP line (or a DIAG line) through
 run-quiet, and treat a read error in `ssc()` as a retry, not a mismatch. Non-security → SPEED-RULES-1 (not blocking).
 
+**Again 2026-12-13 (ADMIN-UX-5 release, dispatch 49039910776 on c1473d8f, dbtail shard):** `passed 14 line(s) ·
+fail-lines 1 · failing [CLEANUP]` — the same shape as 48973985966 (also red in 49004796734 on 673be86c). ADMIN-UX-5 did not
+touch the logo code or the cleanup. Third red in five dispatches → the "watch" phase is over; schedule the fix above.
+
 ## FLAKY-RELEASE1-LIVE (SPEED-RULES-1, 2026-12-08): three non-security live gates failed once, green on the rerun
 
 Live dispatch 47969043741 on c2d9b81 (RELEASE-1), attempt 1 red → attempt 2 (failed jobs only) green for:
@@ -309,6 +347,10 @@ All three ran against the CI build on localhost:3100 and passed on the rerun →
 The CI log keeps summaries only, so the first-attempt messages are not known. **The task:** reproduce or make each
 gate's failure message reach the summary (masked), then fix the cause. **Done when** each passes 3 consecutive live
 runs, or the cause is fixed with a negative control.
+
+**Again 2026-12-13 (ADMIN-UX-5 release, dispatch 49039910776 on c1473d8f, dbfree shard):** `LESSON-PERF-B3-LIVE`
+`passed 2 line(s) · fail-lines 1 · failing [L-x]` (the gate threw); green in the previous dispatch 49024785999.
+ADMIN-UX-5 changed no lesson, student-route or middleware code.
 
 ## BACKUP-SEAL-CHECK (169 release, 2026-12-11 — owner): pre-168 backup manifest seal "missing or broken"
 
