@@ -324,8 +324,8 @@
       "cap": 180
     },
     "ADMIN-SEC-1-LIVE": {
-      "measured": 20,
-      "cap": 180
+      "measured": 21,
+      "cap": 210
     },
     "FEEDBACK-1-LIVE": {
       "measured": 10,
