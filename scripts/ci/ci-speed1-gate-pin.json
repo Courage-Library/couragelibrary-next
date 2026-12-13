@@ -6,6 +6,10 @@
   "PAY1-B6-LIVE": {
    "passed": 20,
    "why": "owner 2026-12-13: B-4 without DDL + negative controls N-1, N-1b, N-2, N-3 (16 → 20)"
+  },
+  "SMOKE-ADMIN-PAGES": {
+   "passed": 67,
+   "why": "owner 2026-12-13 ADMIN-UX-6 release: one more admin page checked (/admin/knowledge/queue → 200, renders), 66 → 67; no check removed"
   }
  },
  "offline_added": [
@@ -201,7 +205,8 @@
   "KILL-LEFTOVER-SELFTEST",
   "CI-LEAN-2-DB-SHARDS",
   "E2E-FIXTURE-MOCK",
-  "ADMIN-UX-5"
+  "ADMIN-UX-5",
+  "ADMIN-UX-6"
  ],
  "live": {
   "AUTH1-2B2-PROBE-OFF": {
@@ -625,7 +630,7 @@
    "passed": 15
   }
  },
- "offline_before_note": "ADMIN-UX-5 added on main (dabadb47..db691906) before the CI-SPEED-1 rebase",
+ "offline_before_note": "ADMIN-UX-5 added on main (dabadb47..db691906) before the CI-SPEED-1 rebase; ADMIN-UX-6 (offline gate, owner decision 139) added on its rebase onto 73bba292",
  "main_count_changes": {
   "SEC1C-LIVE": {
    "from": 29,
