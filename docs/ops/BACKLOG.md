@@ -48,6 +48,24 @@ close: a guarded delete action (admin only) that refuses while the category has 
 internal category, sits behind a confirm naming the category, and a gate with a negative control for each rule. Then add
 Delete to the ⋯ menu.
 
+## JOURNEY-TIMECAP (CI-SPEED-1 release, 2026-12-13): JOURNEY hit its time cap once with 0 FAIL lines
+
+Live dispatch 49079097204 (73bba292), attempt 1: `JOURNEY FAIL exit 124 (timeout) — passed 10 line(s) · fail-lines 0`
+(live-journeys, 07:03:54Z). The one automatic retry under the time-cap rule (re-run of the failed job, attempt 2) passed
+13/13; the next dispatch 49088011771 passed 13/13. Before: 71–83 s in 49024785999 / 49050448743 / 49067528808. Not a
+security gate (SPEED-RULES-1). **To close:** find which of the 13 steps stalled (the gate prints no per-step timing under
+run-quiet), and give the stalled step its own bounded wait, or print a DIAG line on a timeout.
+
+## QF1-BF3-ONCE (CI-SPEED-1 release, 2026-12-13): QF1-DB BF-3 failed once, not reproduced
+
+Live dispatch 49067528808 (334b147c): `QF1-DB FAIL — passed 14/15 · failing [BF-3]` (mock_questions reference only
+PUBLISHED / SUPERSEDED versions). The first BF-3 failure in 12 dispatches. Not reproduced: QF1-DB 15/15 locally; the E2E
+fixture + BF-3's mock rebuilt in one rolled-back transaction gave n=0, fx=2; a read-only check found no bad rows; the
+batched publish has no window (publish completes before any mock_questions insert; the helpers never commit). BF-3 now
+prints DIAG lines on a failure (73bba292); it passed 15/15 in 49079097204 and 49088011771. **To close:** on the next
+BF-3 failure, read the DIAG lines (condition, count, template slug, status, created_at) and fix the source; if it does not
+recur in 10 dispatches, close it.
+
 ## LIVE-GATE-NO-DDL (CI-SPEED-1, 2026-12-13 — owner): live gates that run DDL against public.* on the project database
 
 DDL inside a live gate's rolled-back transaction still locks the real object (ALTER TABLE / DISABLE TRIGGER = ACCESS
