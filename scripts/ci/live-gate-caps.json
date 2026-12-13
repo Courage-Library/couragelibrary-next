@@ -327,6 +327,10 @@
       "measured": 21,
       "cap": 210
     },
+    "ADMIN-DATA-1-LIVE": {
+      "measured": 9,
+      "cap": 180
+    },
     "FEEDBACK-1-LIVE": {
       "measured": 10,
       "cap": 180
