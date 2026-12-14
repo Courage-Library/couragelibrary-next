@@ -207,7 +207,7 @@ const ADMIN = {
 };
 const NEEDS = [
   { key: 'tickets', label: 'Support tickets open', count: 3, href: '/admin/support?status=OPEN' },
-  { key: 'review', label: 'Questions waiting for review', count: 14, href: '/admin/questions/drafts?tab=review&status=IN_REVIEW' },
+  { key: 'review', label: 'Questions waiting for review', count: 14, href: '/admin/questions/review' },
 ];
 const READY = [{ examId: 'x', title: 'SSC CGL', live: true, questions: { published: 137, needed: 160, ready: false }, lessons: 3, guides: 5 }];
 const render = (props) => renderToStaticMarkup(React.createElement(V.DashboardView, { role: 'admin', period: 30, todayLabel: 'Monday, 14 Dec', needs: NEEDS, readiness: READY, admin: ADMIN, ...props }));
@@ -299,7 +299,7 @@ test('S-05 read-only: no server action, form, write or mutation on the Dashboard
   }
 });
 
-const cacheRules = (dash) => {
+const cacheRules = (dash, nav = read('lib/admin/nav.ts')) => {
   const d = code(dash);
   assert(/unstable_cache\(run, key, \{ revalidate: CACHE_SECONDS, tags: \[DASHBOARD_CACHE_TAG\] \}\)/.test(d) && /const CACHE_SECONDS = 300;/.test(d), 'unstable_cache, 5 min');
   assert(/cachedComplete\(\["admin-dashboard", "readiness", role === "admin" \? "admin" : "staff", "v1"\]/.test(d), 'readiness key: role group');
@@ -307,6 +307,9 @@ const cacheRules = (dash) => {
   assert(/if \(!r\.complete\) throw new DashboardPartial\(r\.value\);/.test(d) && /\.every\(\(v\) => v !== null\)/.test(d), 'a result with an unreadable tile is never cached');
   const needs = d.slice(d.indexOf('export async function getNeedsYou('), d.indexOf('async function examsWithoutLogo('));
   assert(needs.length > 200 && !/cachedComplete|unstable_cache/.test(needs) && /getFocusQueueCount\(\),/.test(needs), 'needs you: live, and "waiting review" IS the sidebar badge count');
+  // ... and it opens the same screen as the sidebar's Questions › Review entry (ADMIN-UX-11 moved it once already)
+  const reviewHref = (code(nav).match(/\{ label: "Review", href: "([^"]+)"/) || [])[1];
+  assert(reviewHref && needs.includes(`key: "review", label: "Questions waiting for review", count: review, href: "${reviewHref}" }`), `the review item does not open the sidebar's Review (${reviewHref})`);
   return true;
 };
 test('S-06 caching: readiness per role group, admin block per period (admin key only), partial results never cached; Needs you live = sidebar', () => cacheRules(read(DASH)) && undefined);
@@ -369,6 +372,7 @@ test('N-07 negative control: needs you cached / partial results cached → S-06 
   const d = read(DASH);
   assert(fails(() => cacheRules(d.replace('if (!r.complete) throw new DashboardPartial(r.value);', ''))), 'partial caching not caught');
   assert(fails(() => cacheRules(d.replace('    getFocusQueueCount(),\n', '    count("q", sb.from("question_versions").select("id", head)),\n'))), 'a second "waiting review" definition not caught');
+  assert(fails(() => cacheRules(d.replace('href: "/admin/questions/review" }', 'href: "/admin/questions/drafts?tab=review&status=IN_REVIEW" }'))), 'a review link that is not the sidebar Review not caught');
 });
 test('N-08 negative control: ₹ without refunds / Pro without the revocation rule → U-06 / U-07 values change', () => {
   const rows = [{ userId: 'b', amount: 299.5, refundAmount: 100.25, capturedAt: '2026-12-02T10:00:00Z' }];

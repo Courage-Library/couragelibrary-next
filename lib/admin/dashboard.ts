@@ -131,7 +131,7 @@ export async function getNeedsYou(input: { role: AdminRole; flags: NavFlags }): 
   const items: NeedItem[] = [];
   if (tickets !== undefined) items.push({ key: "tickets", label: "Support tickets open", count: tickets, href: "/admin/support?status=OPEN" });
   if (reports !== undefined) items.push({ key: "reports", label: "Question reports open", count: reports, href: "/admin/support/question-reports?status=OPEN" });
-  items.push({ key: "review", label: "Questions waiting for review", count: review, href: "/admin/questions/drafts?tab=review&status=IN_REVIEW" });
+  items.push({ key: "review", label: "Questions waiting for review", count: review, href: "/admin/questions/review" }); // the sidebar's Questions › Review (ADMIN-UX-11)
   items.push({ key: "flags", label: "Community flags waiting", count: flags, href: "/admin/support/flags" });
   items.push({ key: "ca", label: "Current-affairs drafts", count: ca, href: "/admin/current-affairs" });
   if (library !== undefined) items.push({ key: "library", label: "Library Pro ending in 7 days", count: library, href: "/admin/students/library-pro" });
