@@ -26,6 +26,8 @@
  *   N-09 plain words: no "contract", "EXAM_NOTE", "NODE", "template v1" on the screen (code samples in <pre> aside)
  *   N-10 the page: ?topic must be one of the exam's topics; the English note is the PUBLIC published read; the shared
  *        picker URL contract (?exam=) is unchanged
+ *   N-12 D4 crumb: in a topic's editor the page names the top bar's last part with the exam's title (ADMIN-UX-8's
+ *        AdminCrumbLabel); never on the list, never the topic name; the editor itself renders no path
  * Run: node scripts/test_admin_ux7_notes.cjs
  */
 const fs = require('fs');
@@ -369,6 +371,25 @@ const fnOf = (src, name) => (src.match(new RegExp(`^export async function ${name
     fires(() => rule(swap(src, 'topic && topics.some((t) => t.nodeId === topic) ? topic : null', 'topic ?? null')), 'unchecked ?topic');
     fires(() => rule(swap(src, 'english.language === "en"', 'english')), 'Hindi fallback taken as English');
     return 'page';
+  });
+
+  await test('N-12 D4 crumb: the editor names the top bar\'s last part with the exam (AdminCrumbLabel); not on the list; no in-page path', () => {
+    const rule = (src, editorHtml) => {
+      const c = code(src);
+      assert(/import \{ AdminCrumbLabel \} from "@\/components\/admin\/admin-crumb-label";/.test(c), 'ADMIN-UX-8\'s crumb label (no copy)');
+      assert((c.match(/<AdminCrumbLabel\b/g) || []).length === 1 && /\{crumbExam && <AdminCrumbLabel label=\{crumbExam\} \/>\}/.test(c), 'one crumb label, set from crumbExam');
+      assert(/const crumbExam = topicId \? \(list\.find\(\(e\) => e\.id === selectedId\)\?\.title \?\? null\) : null;/.test(c), 'the exam\'s title, only with a topic open (the list keeps Exams / Notes)');
+      assert(!/aria-label="Breadcrumb"|data-breadcrumb/i.test(editorHtml) && !/Exams \/ Notes/.test(visible(editorHtml)), 'the editor renders no path of its own');
+      assert(!/AdminCrumbLabel|crumb/i.test(code(read(EDITOR)).replace(/\/\/.*$/gm, '')), 'the client editor does not set the crumb');
+    };
+    const src = read(PAGE);
+    const html = editorEn();
+    rule(src, html);
+    fires(() => rule(swap(src, 'const crumbExam = topicId ? (list.find((e) => e.id === selectedId)?.title ?? null) : null;', 'const crumbExam = list.find((e) => e.id === selectedId)?.title ?? null;'), html), 'crumb on the list too');
+    fires(() => rule(swap(src, 'list.find((e) => e.id === selectedId)?.title ?? null', 'topics.find((t) => t.nodeId === topicId)?.name ?? null'), html), 'topic name instead of the exam');
+    fires(() => rule(swap(src, '{crumbExam && <AdminCrumbLabel label={crumbExam} />}', ''), html), 'no crumb label');
+    fires(() => rule(src, html.replace('<h1', '<nav aria-label="Breadcrumb"><ol><li>Exams</li></ol></nav><h1')), 'in-page path');
+    return 'exam name in the top bar';
   });
 
   await test('N-11 the screenshot fixture: fixture builds only, a 404 on production, no server read; prod-smoke checks the 404; the page never passes initialSaved', () => {

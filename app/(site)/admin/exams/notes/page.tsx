@@ -3,6 +3,7 @@ import { requireAdminPage } from "@/lib/auth/require-admin";
 import { CoverageService } from "@/services/learning/coverage.service";
 import { ExamNoteService, getPublishedExamNote } from "@/services/learning/exam-note.service";
 import { loadNoteExtras } from "@/services/learning/exam-notes-view.service";
+import { AdminCrumbLabel } from "@/components/admin/admin-crumb-label";
 import { ExamNotesEditor } from "@/components/admin/lessons/exam-notes-editor";
 import { loadPickerMeta } from "@/lib/admin/exam-picker-list";
 import { toPickerExams } from "@/lib/admin/exam-picker-core";
@@ -44,18 +45,24 @@ export default async function ExamNotesPage({ searchParams }: { searchParams: Pr
   const topicId = topic && topics.some((t) => t.nodeId === topic) ? topic : null;
   // the published English note of the open topic (public read: PUBLISHED only) — the HI prompt carries it
   const english = selectedId && topicId ? await getPublishedExamNote(selectedId, topicId, "en") : null;
+  // D4 (owner, ADMIN-UX-7 release): in a topic's editor the top bar's last part names the exam (ADMIN-UX-8's crumb
+  // label, rule 134: the path lives in the top bar only — no in-page path); the topic list keeps "Exams / Notes"
+  const crumbExam = topicId ? (list.find((e) => e.id === selectedId)?.title ?? null) : null;
   return (
-    <ExamNotesEditor
-      exams={pickerExams}
-      examId={selectedId}
-      topics={topics}
-      sections={x ? x.sections : []}
-      detailsFailed={Boolean(extras && !extras.success)}
-      notes={notes && notes.success ? notes.data : []}
-      topicId={topicId}
-      initialLang={lang === "hi" ? "hi" : "en"}
-      english={english && english.language === "en" ? { meta: english.meta, blocks: english.blocks } : null}
-      loadError={!exams.success ? exams.error : view && !view.success ? view.error : notes && !notes.success ? notes.error : null}
-    />
+    <>
+      {crumbExam && <AdminCrumbLabel label={crumbExam} />}
+      <ExamNotesEditor
+        exams={pickerExams}
+        examId={selectedId}
+        topics={topics}
+        sections={x ? x.sections : []}
+        detailsFailed={Boolean(extras && !extras.success)}
+        notes={notes && notes.success ? notes.data : []}
+        topicId={topicId}
+        initialLang={lang === "hi" ? "hi" : "en"}
+        english={english && english.language === "en" ? { meta: english.meta, blocks: english.blocks } : null}
+        loadError={!exams.success ? exams.error : view && !view.success ? view.error : notes && !notes.success ? notes.error : null}
+      />
+    </>
   );
 }
