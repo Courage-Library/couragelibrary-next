@@ -122,7 +122,7 @@ export function FixtureScreens({ screen, open, showTest }: { screen: FixtureScre
   }
   if (screen === "tickets") return <OpenFirst open={open}><SupportQueue tickets={TICKETS} waiting={WAITING} /></OpenFirst>;
   if (screen === "reports") return <OpenFirst open={open}><AdminQuestionReportsManager initialReports={REPORTS} waiting={WAITING} /></OpenFirst>;
-  return <OpenFirst open={open}><AdminCommunityManager flags={screen === "flags" ? FLAGS : []} waiting={WAITING} /></OpenFirst>;
+  return <OpenFirst open={open}><AdminCommunityManager flags={screen === "flags" ? FLAGS : []} waiting={screen === "flags" ? WAITING : { tickets: 0, reports: 0, flags: 0 }} /></OpenFirst>;
 }
 
 /** opens the first row's panel for the screenshot (a click, as a person would) */

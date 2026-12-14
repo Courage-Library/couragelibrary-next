@@ -367,7 +367,7 @@ const user = (n, email, extra = {}) => ({
       assert(F.parseFeedbackFilter({ show: 'x' }).ignored && F.parseFeedbackFilter({ view: 'other' }).ignored, 'unknown values ignored');
       assert(F.feedbackHref({ show: 'low', view: 'expo' }) === '/admin/feedback?view=expo&show=low', 'href');
       assert(!V.whenChips(NOW, false).some((c) => c.from === '2026-12-07' && c.to === '2026-12-07') && V.whenChips(NOW, true).some((c) => c.label === 'Mon 7 Dec (expo day)'), 'expo-day chip only for the Expo');
-      const csv = V.feedbackCsv(rows, { role: (x) => x, liked: (x) => x || '', use: (x) => x });
+      const csv = V.feedbackCsv(rows, { role: (x) => x, liked: (x) => x || '', wouldUse: (x) => x });
       assert(csv.split(/\r?\n/)[0] === 'Date (IST),Source,Came from,Role,Rating,Impressed most by,Would use,Comment' && csv.includes(`"'=cmd()"`) && !/ainexus-2026|hash/.test(csv), 'CSV columns, formula-safe, labels only');
     };
     const src = Object.fromEntries(files.map((f) => [f, read(f)]));

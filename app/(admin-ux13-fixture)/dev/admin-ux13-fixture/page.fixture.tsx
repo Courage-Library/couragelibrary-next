@@ -13,7 +13,8 @@ import { FIXTURE_SCREENS, NOW, type FixtureScreen } from "./constants.fixture";
  *     404 on a production deployment anyway (defence in depth)
  *   - no server read: every row is invented (fake ids, @example.com / test-domain e-mails); the buttons call the real
  *     actions, which refuse without an admin session (nothing can change)
- * ?screen= students (default) | library-pro | tickets | reports | flags | feedback | feedback-expo; ?open=1 opens the panel
+ * ?screen= students (default) | library-pro | tickets | reports | flags | inbox-empty | feedback | feedback-expo; ?open=1 opens the
+ *   panel; ?test=1 shows test accounts; ?staff=1 draws Feedback as staff see it (no CSV)
  */
 export const dynamic = "force-dynamic";
 

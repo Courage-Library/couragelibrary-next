@@ -13,7 +13,7 @@ import { cameFrom, feedbackCsv, istStamp, originLabel, type FeedbackRowLike } fr
  * (canDownload); the file is built from the rows on screen (no extra read).
  */
 const label = (list: ReadonlyArray<{ value: string; label: string }>, v: string | null) => (v ? (list.find((o) => o.value === v)?.label ?? v) : "Not chosen");
-const LABELS = { role: (v: string) => label(F.roles, v), liked: (v: string | null) => label(F.liked, v), use: (v: string) => label(F.use, v) };
+const LABELS = { role: (v: string) => label(F.roles, v), liked: (v: string | null) => label(F.liked, v), wouldUse: (v: string) => label(F.use, v) };
 
 export function FeedbackList({ rows, canDownload, fileName }: { rows: FeedbackRowLike[]; canDownload: boolean; fileName: string }) {
   const [open, setOpen] = useState<number | null>(null);
@@ -68,7 +68,7 @@ export function FeedbackList({ rows, canDownload, fileName }: { rows: FeedbackRo
                 ["Rating", `${r.rating} / 5`],
                 ["Role", LABELS.role(r.visitor_role)],
                 ["Impressed most by", LABELS.liked(r.liked)],
-                ["Would use it", LABELS.use(r.would_use)],
+                ["Would use it", LABELS.wouldUse(r.would_use)],
                 ["Source", originLabel(r.source)],
                 ["Came from", cameFrom(r.ref)],
               ]}

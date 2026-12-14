@@ -83,11 +83,11 @@ const CSV_COLUMNS = ["Date (IST)", "Source", "Came from", "Role", "Rating", "Imp
 const cell = (v: string) => (/[",\n\r]/.test(v) || /^[=+\-@]/.test(v) ? `"${(/^[=+\-@]/.test(v) ? "'" : "") + v.replace(/"/g, '""')}"` : v);
 
 /** the CSV of the rows on screen — the visitor's answers only (never a hash, id or user id); formula-safe cells */
-export function feedbackCsv(rows: readonly FeedbackRowLike[], label: { role: (v: string) => string; liked: (v: string | null) => string; use: (v: string) => string }): string {
+export function feedbackCsv(rows: readonly FeedbackRowLike[], label: { role: (v: string) => string; liked: (v: string | null) => string; wouldUse: (v: string) => string }): string {
   const lines = [CSV_COLUMNS.join(",")];
   for (const r of rows) {
     lines.push(
-      [istStamp(r.created_at), originLabel(r.source ?? EXPO_FEEDBACK_SOURCE), cameFrom(r.ref), label.role(r.visitor_role), String(r.rating), label.liked(r.liked), label.use(r.would_use), r.comment ?? ""]
+      [istStamp(r.created_at), originLabel(r.source ?? EXPO_FEEDBACK_SOURCE), cameFrom(r.ref), label.role(r.visitor_role), String(r.rating), label.liked(r.liked), label.wouldUse(r.would_use), r.comment ?? ""]
         .map((v) => cell(String(v)))
         .join(","),
     );
