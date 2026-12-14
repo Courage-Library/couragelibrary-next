@@ -211,6 +211,12 @@ const get = async (p) => { for (let i = 1; i <= 3; i++) { try { return assertVer
     const fxBody = await fx.text().catch(() => '');
     check('anon /dev/coverage-fixture → 404 (fixture builds only)', fx.status === 404 && !/data-coverage-fixture|data-admin-coverage/.test(fxBody), String(fx.status));
   }
+  // ADMIN-UX-7: the exam-notes screenshot fixture, the same rule
+  {
+    const fx = await get('/dev/notes-fixture');
+    const fxBody = await fx.text().catch(() => '');
+    check('anon /dev/notes-fixture → 404 (fixture builds only)', fx.status === 404 && !/data-notes-fixture|data-notes-list/.test(fxBody), String(fx.status));
+  }
   for (const [p, next] of [['/achievements', '/achievements'], ['/certificates', '/certificates'], ['/live-tests/some-event/result', '/live-tests/some-event/result'], ['/performance?exam=ssc-cgl', '/performance?exam=ssc-cgl']]) {
     const r = await get(p);
     const body = r.status === 200 ? await r.text() : '';

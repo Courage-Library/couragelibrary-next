@@ -148,10 +148,18 @@ test('EN-01 exam notes: paste contract (lesson validator, ≤ 40 blocks, toleran
   assert(/getPublishedExamNote\(d\.exam\.id, d\.node\.id, "en"\)/.test(page) && /<ExamNoteBlocks blocks=\{note\.blocks\} \/>/.test(page) && !/LessonBlocksRenderer/.test(page) && /\|\| hasNote;/.test(page), 'exam-topic page: the note (indexable), never the lesson body');
   assert(/const v = validateLesson\(row\.meta, row\.blocks\);\s*return v\.ok \?/.test(read('services/learning/exam-note.service.ts')), 'a stored note is re-validated before rendering');
   const ui = read('components/admin/lessons/exam-notes-editor.tsx');
-  assert((ui.match(/usePasteCheck\(onException\)/g) || []).length === 2 && /<CheckButton busy=\{en\.busy\}/.test(ui) && /<CheckButton busy=\{hi\.busy\}/.test(ui) && /<CheckRegion regionRef=\{en\.regionRef\}>/.test(ui) && /<CheckRegion regionRef=\{hi\.regionRef\}>/.test(ui),
+  // ADMIN-UX-7 (design #142): one "Check & save draft" button runs the same shared check (GEN-CHECK-1, busy state) for
+  // either paste field; only a passing note reaches the save action
+  assert((ui.match(/usePasteCheck\(onException\)/g) || []).length === 2 && /\(target === "en" \? en : hi\)\.run\(\(\) => \{/.test(ui) && /aria-busy=\{check\.busy \|\| pending\}/.test(ui) && /<CheckRegion regionRef=\{en\.regionRef\}>/.test(ui) && /<CheckRegion regionRef=\{hi\.regionRef\}>/.test(ui),
     'the shared check on both paste fields');
-  assert(!/[ऀ-ॿ]/.test(ui) && /id="note-paste-hi"\s+lang="hi"\s+data-content-field="exam-note-json"/.test(ui) && !/<option[^>]*value="hi"/.test(ui) && /\{enPublished \? \(/.test(ui),
-    '#85: no language switch; the HI paste is a separate marked content field, open once EN is published');
+  assert(/const r = parseExamNotePaste\(text\);[\s\S]{0,400}?if \(r\.ok\) save\(target, text,/.test(ui) && (ui.match(/saveExamNoteDraftAction\(/g) || []).length === 1,
+    'save only after a passing check (one save call site)');
+  // ADMIN-UX-7: English | Hindi pill tabs replace the "open once EN is published" panel; Hindi stays locked (refused,
+  // reason shown) until the English note is published — never a language switch on content
+  assert(!/[ऀ-ॿ]/.test(ui) && /id="note-paste-hi"\s+lang="hi"\s+data-content-field="exam-note-json"/.test(ui) && !/<option[^>]*value="hi"/.test(ui)
+    && /const enPublished = state\.en\.published;\s*const hindiLocked = !enPublished;/.test(ui) && /if \(k === "hi" && hindiLocked\) return;/.test(ui)
+    && /useState<NoteLang>\(initialLang === "hi" && !hindiLocked \? "hi" : "en"\)/.test(ui) && /\{hindiLocked && \(\s*<p[^>]*data-hindi-reason/.test(ui),
+    '#85: no language switch; the HI paste is a separate marked content field, locked until EN is published');
   const ids = [...ui.matchAll(/<(?:select|input|textarea)\s+id="([^"]+)"/g)].map((m) => m[1]);
   for (const id of ids) assert(ui.includes(`htmlFor="${id}"`), `label for #${id}`);
   return 'contract + screens';
