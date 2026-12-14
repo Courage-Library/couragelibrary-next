@@ -12,7 +12,7 @@ export const revalidate = 0;
 export const metadata: Metadata = { title: "Review questions" };
 
 /**
- * ADMIN-UX-11 (owner design #147) — Questions › REVIEW. The newest 500 drafts waiting for a decision (draft, in review,
+ * ADMIN-UX-11 (owner design 147) — Questions › REVIEW. The newest 500 drafts waiting for a decision (draft, in review,
  * changes requested, approved — the service's own default list) and the real in-review total (head count).
  * Same guard as before (staff + admin); every decision goes through the EXISTING guarded QF server actions, and the auto
  * checks are computed on the server (qfGetFocusItemAction). No answers leave this page in the list.

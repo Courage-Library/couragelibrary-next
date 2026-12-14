@@ -26,6 +26,9 @@
  *        a retry; Bank's bulk "Set subtopic" uses the same action (action "change", at most 500)
  *   U-12 D1 wording: "Import N as drafts" → Go to Review; no "Import to Database"; staff can prepare, only an admin imports
  *   U-13 keys A / R / J / K: never while typing, in a dialog or with a modifier
+ *   U-14 the screenshot fixture (app/(questions-fixture)) exists only in fixture builds: .fixture.tsx files only, a 404
+ *        unless EXAM_UX_FIXTURE=1 and never on production, no server read (no Supabase client, no service import); the
+ *        two preload props default to the real paths (Review reads through qfGetFocusItemAction)
  * Run: node scripts/test_admin_ux11.cjs
  */
 const fs = require('fs');
@@ -363,6 +366,17 @@ function ruleWording(bulk) {
   assert(!/Import to Database|relational|Ready to Import!/i.test(b), 'Bulk: old wording');
   assert(/Only an admin can import; staff can prepare and check\./.test(b), 'Bulk: the admin-only import is not stated');
 }
+const FIX_DIR = 'app/(questions-fixture)';
+function ruleFixture(files, review, generate) {
+  assert(files.length >= 3 && files.every((f) => /\.fixture\.tsx$/.test(f)), `fixture files: ${files.join(', ')}`);
+  const page = files.find((f) => /\/page\.fixture\.tsx$/.test(f));
+  const src = (f) => (f === page && files.srcPage !== undefined ? files.srcPage : read(f));
+  assert(page && /if \(process\.env\.VERCEL_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(src(page)), 'fixture page: not a 404 outside fixture builds / on production');
+  for (const f of files) assert(!/supabase|@\/services\/(?!admin\.service")|Service\.|createAdminServerSupabaseClient|from\("@\/lib\/supabase/.test(code(src(f)).replace(/import type [^;]+;/g, '')), `${f}: a server read`);
+  assert(/getItem = readItem,/.test(review) && /const readItem: GetItem = \(versionId\) => qfGetFocusItemAction\(versionId\)/.test(review), 'Review: the default read is not the guarded action');
+  assert(/useState<string \| null>\(initial\?\.prompt \?\? null\)/.test(generate) && /useState<QuestionImportResult \| null>\(initial\?\.result \?\? null\)/.test(generate), 'Generate: the preload does not default to empty');
+  assert(!/initial=|getItem=|initialOpenId=/.test(read('app/(site)/admin/questions/add/generate/page.tsx') + read(F.reviewPage)), 'a real page passes a fixture preload');
+}
 function ruleKeys(review) {
   const r = code(review);
   const keys = body(r, 'const onKey = (e: KeyboardEvent) =>');
@@ -448,6 +462,17 @@ function ruleKeys(review) {
   await test('U-13 keys A / R / J / K with typing, dialog and modifier guards', async () => {
     ruleKeys(SRC.review);
     await fires(() => ruleKeys(swap(SRC.review, 'if (typing || dialog) return;', '')), 'keys while typing');
+  });
+
+  await test('U-14 the screenshot fixture: fixture builds only, 404 on production, no server read; preloads default to the real paths', async () => {
+    const walk = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${d}/${e.name}`) : [`${d}/${e.name}`]));
+    const files = walk(FIX_DIR);
+    ruleFixture(files, SRC.review, SRC.generate);
+    const page = files.find((f) => /\/page\.fixture\.tsx$/.test(f));
+    await fires(() => ruleFixture(Object.assign([...files], { srcPage: read(page).replace('process.env.VERCEL_ENV === "production" || ', '') }), SRC.review, SRC.generate), 'production guard removed');
+    await fires(() => ruleFixture([...files, `${FIX_DIR}/dev/questions-fixture/extra.tsx`], SRC.review, SRC.generate), 'a non-fixture file');
+    await fires(() => ruleFixture(files, swap(SRC.review, 'getItem = readItem,', 'getItem = async () => ({ success: true }),'), SRC.generate), 'review default not the action');
+    return `${files.length} files`;
   });
 
   console.log(`\nADMIN-UX-11: ${passed}/${passed + failed} passed`);

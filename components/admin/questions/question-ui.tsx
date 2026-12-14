@@ -3,7 +3,7 @@ import Link from "next/link";
 import { cn } from "@/components/ui/cn";
 
 /**
- * ADMIN-UX-11 (owner design #147) — small shared pieces of Admin › Content › Questions: the square status tag, the
+ * ADMIN-UX-11 (owner design 147) — small shared pieces of Admin › Content › Questions: the square status tag, the
  * filter chip, the Add questions sub-tab bar and the plain-language stage names. Server-safe (no hooks).
  */
 
@@ -36,7 +36,7 @@ const TONE: Record<TagTone, string> = {
   violet: "border-accent-200 bg-accent-50 text-accent-800",
 };
 
-/** a SQUARE status tag (design #147: square corners, never a pill) */
+/** a SQUARE status tag (design 147: square corners, never a pill) */
 export function SquareTag({ tone, children, title }: { tone: TagTone; children: React.ReactNode; title?: string }) {
   return (
     <span title={title} className={cn("inline-flex shrink-0 items-center rounded-none border px-1.5 py-0.5 text-[12px] font-semibold leading-4", TONE[tone])} data-square-tag="">

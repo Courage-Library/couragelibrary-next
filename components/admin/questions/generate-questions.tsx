@@ -35,16 +35,26 @@ function stepNow(hasPrompt: boolean, copied: boolean, raw: string, result: Quest
   return 0;
 }
 
-export function GenerateQuestions({ taxonomy, pickerExams }: { taxonomy: FactoryTaxonomy; pickerExams: PickerExam[] }) {
-  const [examId, setExamId] = useState("");
-  const [subjectId, setSubjectId] = useState("");
-  const [topicId, setTopicId] = useState("");
+/** a starting state — only the screenshot fixture passes one (the real page starts empty) */
+export interface GenerateInitial {
+  examId?: string;
+  subjectId?: string;
+  topicId?: string;
+  prompt?: string | null;
+  raw?: string;
+  result?: QuestionImportResult | null;
+}
+
+export function GenerateQuestions({ taxonomy, pickerExams, initial }: { taxonomy: FactoryTaxonomy; pickerExams: PickerExam[]; initial?: GenerateInitial }) {
+  const [examId, setExamId] = useState(initial?.examId ?? "");
+  const [subjectId, setSubjectId] = useState(initial?.subjectId ?? "");
+  const [topicId, setTopicId] = useState(initial?.topicId ?? "");
   const [subtopicId, setSubtopicId] = useState("");
   const [mix, setMix] = useState({ easy: 3, medium: 5, hard: 2 });
-  const [prompt, setPrompt] = useState<string | null>(null);
+  const [prompt, setPrompt] = useState<string | null>(initial?.prompt ?? null);
   const [copied, setCopied] = useState(false);
-  const [raw, setRaw] = useState("");
-  const [result, setResult] = useState<QuestionImportResult | null>(null);
+  const [raw, setRaw] = useState(initial?.raw ?? "");
+  const [result, setResult] = useState<QuestionImportResult | null>(initial?.result ?? null);
   const [error, setError] = useState<string | null>(null);
   const [showPrompt, setShowPrompt] = useState(false);
   const [isPending, startTransition] = useTransition();

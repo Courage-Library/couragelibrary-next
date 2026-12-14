@@ -1,0 +1,23 @@
+import { notFound } from "next/navigation";
+import { QuestionsFixture, type FixtureScreen } from "./questions-fixture-client.fixture";
+
+/**
+ * ADMIN-UX-11 screenshot fixture: the REAL Questions screens (Bank + side panel, Add questions › Type / Generate / Bulk
+ * import, Review + panel) with made-up data, for the owner's screenshots — WITHOUT any sign-in, session or Supabase call.
+ * Safety:
+ *   - a route only in a build made with EXAM_UX_FIXTURE=1 (next.config pageExtensions) — never in a deployed build; and a
+ *     404 on a production deployment anyway (defence in depth)
+ *   - no server read: every row is invented (fake ids, no people); buttons that submit call the real server actions,
+ *     which refuse without an admin session (nothing can change)
+ * ?screen= bank (default) | panel | type | generate | bulk1 | bulk2 | bulk3 | review | review-panel
+ */
+export const dynamic = "force-dynamic";
+
+const SCREENS: FixtureScreen[] = ["bank", "panel", "type", "generate", "bulk1", "bulk2", "bulk3", "review", "review-panel"];
+
+export default async function QuestionsFixturePage({ searchParams }: { searchParams: Promise<{ screen?: string }> }) {
+  if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  const { screen } = await searchParams;
+  const s = SCREENS.find((x) => x === screen) ?? "bank";
+  return <QuestionsFixture screen={s} />;
+}

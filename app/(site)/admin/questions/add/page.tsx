@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 /**
- * ADMIN-UX-11 (owner design #147) — Questions › Add questions › TYPE A QUESTION. Admin + staff (the question bank's
+ * ADMIN-UX-11 (owner design 147) — Questions › Add questions › TYPE A QUESTION. Admin + staff (the question bank's
  * people, as before). Saves through the existing draft path; nothing is published here.
  */
 export default async function AddQuestionPage() {

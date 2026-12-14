@@ -27,7 +27,7 @@ import { Alert } from "@/components/ui/legacy/alert";
 import { PlusCircle, Search, RotateCcw, Edit2, Trash2, Upload, ChevronLeft, ChevronRight, Underline, SlidersHorizontal } from "lucide-react";
 
 /**
- * ADMIN-UX-11 (owner design #147) — Questions › BANK. One exam at a time (the shared exam picker; "All exams" too),
+ * ADMIN-UX-11 (owner design 147) — Questions › BANK. One exam at a time (the shared exam picker; "All exams" too),
  * four counts (Published, Drafts, Waiting for review, Without a subtopic), search + Section / Topic / Difficulty, "More
  * filters" (type, origin, batch — no language filter: English only, decisions #35 / #85), status chips, a table (stem on two lines + its path + ID, difficulty, a
  * square status tag + PYQ tag, updated), a side panel per row (student view, answer, explanation, details, mock tests;

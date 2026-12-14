@@ -6,7 +6,7 @@
  */
 export const ADMIN_REDIRECTS: ReadonlyArray<{ from: string; to: string }> = [
   // CONTENT › Questions (tabs + the import action)
-  // ADMIN-UX-11 (owner design #147): Drafts became Review (drafts waiting) + Add questions; Import became Add questions ›
+  // ADMIN-UX-11 (owner design 147): Drafts became Review (drafts waiting) + Add questions; Import became Add questions ›
   // Bulk import. Old addresses go straight to the new page (no redirect chains).
   { from: "/admin/questions/factory", to: "/admin/questions/review" },
   { from: "/admin/review/focus", to: "/admin/questions/review" },

@@ -26,7 +26,7 @@ import { QuestionRenderer } from "@/components/ui/domain/question-renderer";
 import { ORIGIN_LABEL, STAGE_LABEL, SquareTag, chipClass, stageTone } from "@/components/admin/questions/question-ui";
 
 /**
- * ADMIN-UX-11 (owner design #147; decisions D3, D4) — Questions › REVIEW. The drafts waiting (typed, generated and
+ * ADMIN-UX-11 (owner design 147; decisions D3, D4) — Questions › REVIEW. The drafts waiting (typed, generated and
  * imported), filtered by stage, topic and origin. A row opens a side panel: what the student sees, the answer, the
  * explanation, the server's auto checks; then the decision through the EXISTING guarded actions:
  *   · In review → Approve & next (ONE question at a time, the six-item checklist ticked by hand — nothing pre-ticked;
@@ -85,14 +85,30 @@ const fmtDate = (iso: string) => {
   return Number.isNaN(d.getTime()) ? "–" : d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 };
 
-export function ReviewQueue({ items: initialItems, inReviewTotal, loadError }: { items: QuestionReviewQueueItem[]; inReviewTotal: number | null; loadError: string | null }) {
+/** reads one question for the panel; the default is the existing guarded action (only the screenshot fixture passes another) */
+type GetItem = (versionId: string) => Promise<Res>;
+const readItem: GetItem = (versionId) => qfGetFocusItemAction(versionId) as Promise<Res>;
+
+export function ReviewQueue({
+  items: initialItems,
+  inReviewTotal,
+  loadError,
+  getItem = readItem,
+  initialOpenId = null,
+}: {
+  items: QuestionReviewQueueItem[];
+  inReviewTotal: number | null;
+  loadError: string | null;
+  getItem?: GetItem;
+  initialOpenId?: string | null;
+}) {
   const router = useRouter();
   const [items, setItems] = useState<QuestionReviewQueueItem[]>(initialItems);
   const [stage, setStage] = useState<Stage>("review");
   const [topic, setTopic] = useState("ALL");
   const [origin, setOrigin] = useState("ALL");
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialOpenId);
   const [announce, setAnnounce] = useState("");
   // bulk reject
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -290,6 +306,7 @@ export function ReviewQueue({ items: initialItems, inReviewTotal, loadError }: {
 
       <ReviewPanel
         versionId={openId}
+        getItem={getItem}
         onClose={() => setOpenId(null)}
         onMove={(dir) => openId && setOpenId(neighbour(openId, dir) ?? openId)}
         onDecided={(versionId, to, say) => {
@@ -352,11 +369,13 @@ export function ReviewQueue({ items: initialItems, inReviewTotal, loadError }: {
 /** the side panel: student view, answer, explanation, auto checks; the decision for the version's stage */
 function ReviewPanel({
   versionId,
+  getItem,
   onClose,
   onMove,
   onDecided,
 }: {
   versionId: string | null;
+  getItem: GetItem;
   onClose: () => void;
   onMove: (dir: 1 | -1) => void;
   onDecided: (versionId: string, to: string | null, say: string) => void;
@@ -383,7 +402,7 @@ function ReviewPanel({
     setEditNotes("");
     if (!versionId) return;
     let live = true;
-    qfGetFocusItemAction(versionId).then((res) => {
+    getItem(versionId).then((res) => {
       if (!live) return;
       const err = failedMessage(res as Res);
       if (err) setLoadError(err);
@@ -395,7 +414,7 @@ function ReviewPanel({
     return () => {
       live = false;
     };
-  }, [versionId]);
+  }, [versionId, getItem]);
 
   useEffect(() => {
     for (const [k, ref] of [["reject", rejectRef], ["publish", publishRef]] as const) {
