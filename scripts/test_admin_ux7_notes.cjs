@@ -13,7 +13,9 @@
  *   N-04 the list: the shared exam picker; English + Hindi progress; a pill tab per syllabus section with
  *        "published/total"; Missing (default) · Draft · Published · All + search; ONE table (Topic, Exp. Q, English,
  *        Hindi, one row button); high yield first; square 6 px status tags; no primary button
- *   N-05 the editor has NO in-page back link (rule #134: the path is in the top bar only) — no link at all on the screen
+ *   N-05 the editor has NO in-page back link or breadcrumb (rule 134: the path is in the top bar only); its ONE link is
+ *        the owner's quiet close icon (top right, aria-label "Close editor", 48 px, no text, not primary) → this exam's
+ *        topic list
  *   N-06 one primary per screen: Copy prompt before a paste; "Check & save draft" after one (disabled until then, the
  *        reason shown); a saved draft: "Publish…" (the confirm's own button is in the closed dialog)
  *   N-07 Hindi locked until English is published: the tab refuses, the reason is shown, ?lang=hi falls back to English,
@@ -252,10 +254,17 @@ const fnOf = (src, name) => (src.match(new RegExp(`^export async function ${name
 
   const editorEn = (o = {}, ov = {}) => render({ topicId: U(5), ...o }, ov);
 
-  await test('N-05 the editor: no in-page back link (no link on the screen); H1 = topic; meta exam · section › path · Exp. Q', () => {
+  await test('N-05 the editor: no back link / breadcrumb; one quiet close icon (×, "Close editor", 48 px) → this exam\'s list; H1 = topic; meta', () => {
     const rule = (html) => {
-      assert(count(outsideDialogs(html), /<a\s/g) === 0, 'no link on the editor screen (the path is in the top bar)');
-      assert(!/Back to|← /.test(visible(html)), 'no back text');
+      const links = [...outsideDialogs(html).matchAll(/<a\s[^>]*>[\s\S]*?<\/a>/g)].map((m) => m[0]);
+      assert(links.length === 1, `exactly one link on the editor screen (the close icon), found ${links.length}`);
+      const close = links[0];
+      assert(/aria-label="Close editor"/.test(close) && /data-close-editor=""/.test(close), 'the link is the close icon');
+      assert(new RegExp(`href="/admin/exams/notes\\?exam=${EXAM}"`).test(close), 'close → this exam\'s topic list (no topic)');
+      assert(/\bsize-12\b/.test(close) && /\badm-btn-icon\b/.test(close) && !/adm-btn-primary/.test(close), '48 px quiet icon button, not primary');
+      assert(!/<a\s[^>]*>[^<]*[A-Za-z][^<]*</.test(close.replace(/<svg[\s\S]*?<\/svg>/g, '')), 'no visible text in the close icon');
+      assert(html.indexOf('data-close-editor') < html.indexOf('data-note-lang'), 'top of the editor (header)');
+      assert(!/Back to|← |breadcrumb/i.test(visible(html)) && !/aria-label="Breadcrumb"/.test(html), 'no back text / breadcrumb');
       assert(/<h1[^>]*>Topic 5<\/h1>/.test(html), 'H1 = topic name');
       assert(/data-note-meta=""[^>]*>SSC CGL · General Awareness › Polity › Constitution<\/p>/.test(html), 'meta line');
       assert(!/data-notes-picker/.test(html), 'no picker in the editor');
@@ -263,6 +272,9 @@ const fnOf = (src, name) => (src.match(new RegExp(`^export async function ${name
     const html = editorEn();
     rule(html);
     fires(() => rule(editorEn({}, { [EDITOR]: swap(read(EDITOR), '<StepBar step={step} />', '<Link href="/admin/exams/notes">Back to notes</Link>\n        <StepBar step={step} />') })), 'back link added');
+    fires(() => rule(editorEn({}, { [EDITOR]: swap(read(EDITOR), 'href={notesHref(examId)}\n            aria-label="Close editor"', 'href="/admin/exams/notes"\n            aria-label="Close editor"') })), 'close icon loses the exam');
+    fires(() => rule(editorEn({}, { [EDITOR]: swap(read(EDITOR), 'inline-flex size-12 shrink-0 items-center justify-center rounded-full text-cl-slate', 'inline-flex size-8 shrink-0 items-center justify-center rounded-full text-cl-slate') })), 'close icon under 48 px');
+    fires(() => rule(editorEn({}, { [EDITOR]: swap(read(EDITOR), '<X aria-hidden="true" className="size-5" />', 'Back to the list') })), 'close icon turned into a text back link');
     assert(/data-note-meta=""[^>]*>SSC CGL · General Awareness › Polity › Constitution · Exp. Q 2–3</.test(render({ topicId: U(1) })), 'Exp. Q in the meta');
     return 'no back link';
   });

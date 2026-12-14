@@ -3,7 +3,7 @@
 import React, { useCallback, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Lock, Search } from "lucide-react";
+import { Check, Lock, Search, X } from "lucide-react";
 import { cn } from "@/components/ui/cn";
 import { Dialog } from "@/components/ui/dialog";
 import { PillTabs } from "@/components/admin/pill-tabs";
@@ -57,6 +57,7 @@ const PAGE_ROWS = 15;
 const NO_LINKS = { nodes: {}, images: {} };
 const LANG_NAME: Record<NoteLang, string> = { en: "English", hi: "Hindi" };
 
+const TH = "whitespace-nowrap px-3 py-3 text-caption font-medium uppercase tracking-wide text-cl-slate sm:px-4";
 const TAG = "inline-flex items-center whitespace-nowrap rounded-badge border px-2 py-0.5 text-caption font-semibold";
 const STATUS_TONE: Record<LangStatus, string> = {
   missing: "border-cl-line bg-cl-white text-cl-slate",
@@ -64,6 +65,11 @@ const STATUS_TONE: Record<LangStatus, string> = {
   published: "border-success-200 bg-success-50 text-success-800",
   "after-english": "border-dashed border-cl-line bg-cl-white text-cl-slate",
 };
+
+/** the row button's words, as plain text */
+function RowLabel({ label }: { label: "Write" | "Write Hindi" | "Open" }) {
+  return label === "Write Hindi" ? <>Write Hindi</> : label === "Write" ? <>Write</> : <>Open</>;
+}
 
 export function StatusTag({ status }: { status: LangStatus }) {
   return (
@@ -147,13 +153,13 @@ export function ExamNotesEditor({
   );
 }
 
-function ProgressBar({ language: lang, value }: { language: NoteLang; value: { published: number; drafts: number; total: number } }) {
+function ProgressBar({ language: lang, value, children }: { language: NoteLang; value: { published: number; drafts: number; total: number }; children: React.ReactNode }) {
   const pct = value.total ? Math.round((value.published / value.total) * 100) : 0;
   const draftPct = value.total ? Math.round((value.drafts / value.total) * 100) : 0;
   return (
     <div className={cn(card, "p-4")} data-notes-progress={lang}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-body-sm font-semibold text-cl-charcoal">{LANG_NAME[lang]}</p>
+        <p className="text-body-sm font-semibold text-cl-charcoal">{children}</p>
         <p className="text-body-sm text-cl-slate">
           <span className="font-semibold tabular-nums text-cl-charcoal">
             {value.published} of {value.total}
@@ -217,8 +223,12 @@ function NotesList({ examId, topics, sections, detailsFailed, notes }: { examId:
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2" data-notes-progress-row="">
-        <ProgressBar language="en" value={en} />
-        <ProgressBar language="hi" value={hi} />
+        <ProgressBar language="en" value={en}>
+          English
+        </ProgressBar>
+        <ProgressBar language="hi" value={hi}>
+          Hindi
+        </ProgressBar>
       </div>
       <section aria-label="Topics by syllabus section" className="min-w-0" data-notes-sections="">
         {detailsFailed && (
@@ -293,15 +303,21 @@ function NotesList({ examId, topics, sections, detailsFailed, notes }: { examId:
                 </caption>
                 <thead>
                   <tr className="border-b border-cl-line text-left">
-                    {["Topic", "Exp. Q", "English", "Hindi", ""].map((h, i) => (
-                      <th
-                        key={h || i}
-                        scope="col"
-                        className={cn("whitespace-nowrap px-3 py-3 text-caption font-medium uppercase tracking-wide text-cl-slate sm:px-4", h !== "Topic" && "hidden sm:table-cell", h === "Exp. Q" && "text-right")}
-                      >
-                        {h || <span className="sr-only">Action</span>}
-                      </th>
-                    ))}
+                    <th scope="col" className={TH}>
+                      Topic
+                    </th>
+                    <th scope="col" className={cn(TH, "hidden text-right sm:table-cell")}>
+                      Exp. Q
+                    </th>
+                    <th scope="col" className={cn(TH, "hidden sm:table-cell")}>
+                      English
+                    </th>
+                    <th scope="col" className={cn(TH, "hidden sm:table-cell")}>
+                      Hindi
+                    </th>
+                    <th scope="col" className={cn(TH, "hidden sm:table-cell")}>
+                      <span className="sr-only">Action</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -330,14 +346,14 @@ function NotesList({ examId, topics, sections, detailsFailed, notes }: { examId:
                           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 sm:hidden" data-notes-row-phone="">
                             <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-cl-slate">
                               <span className="inline-flex items-center gap-1.5">
-                                {LANG_NAME.en} <StatusTag status={n.en.status} />
+                                English <StatusTag status={n.en.status} />
                               </span>
                               <span className="inline-flex items-center gap-1.5">
-                                {LANG_NAME.hi} <StatusTag status={n.hi.status} />
+                                Hindi <StatusTag status={n.hi.status} />
                               </span>
                             </span>
                             <Link href={notesHref(examId, t.nodeId, act.lang)} className={cn(btnSecondary, "adm-btn-sm h-10")} data-row-action-phone={act.label}>
-                              {act.label}
+                              <RowLabel label={act.label} />
                               <span className="sr-only">: {t.name}</span>
                             </Link>
                           </div>
@@ -353,7 +369,7 @@ function NotesList({ examId, topics, sections, detailsFailed, notes }: { examId:
                         </td>
                         <td className="hidden px-3 py-3 text-right align-top sm:table-cell sm:px-4">
                           <Link href={notesHref(examId, t.nodeId, act.lang)} className={cn(btnSecondary, "adm-btn-sm h-10")} data-row-action={act.label}>
-                            {act.label}
+                            <RowLabel label={act.label} />
                             <span className="sr-only">: {t.name}</span>
                           </Link>
                         </td>
@@ -579,14 +595,26 @@ function TopicEditor({
 
   return (
     <>
-      <header className="flex flex-wrap items-start justify-between gap-3" data-studio-header="">
-        <div className="min-w-0">
+      <header className="flex items-start justify-between gap-3" data-studio-header="">
+        <div className="min-w-0 flex-1">
           <h1 className="text-[28px] font-bold leading-tight text-cl-charcoal">{topic.name}</h1>
           <p className="mt-1 text-body-sm text-cl-slate" data-note-meta="">
             {meta}
           </p>
         </div>
-        <StatusTag status={status} />
+        <div className="flex shrink-0 items-center gap-2">
+          <StatusTag status={status} />
+          {/* owner (ADMIN-UX-7 review): a quiet close icon back to this exam's topic list — not a breadcrumb or back link */}
+          <Link
+            href={notesHref(examId)}
+            aria-label="Close editor"
+            title="Close editor"
+            className="adm-btn-icon focus-ring inline-flex size-12 shrink-0 items-center justify-center rounded-full text-cl-slate transition-colors duration-120 ease-standard hover:bg-cl-cloud hover:text-cl-charcoal"
+            data-close-editor=""
+          >
+            <X aria-hidden="true" className="size-5" />
+          </Link>
+        </div>
       </header>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2" data-note-lang="">
@@ -603,10 +631,10 @@ function TopicEditor({
               label: hindiLocked ? (
                 <span className="inline-flex items-center gap-1.5 opacity-60" aria-disabled="true" data-hindi-locked="">
                   <Lock aria-hidden="true" className="size-3.5" />
-                  {LANG_NAME.hi}<span className="sr-only"> (locked)</span>
+                  Hindi<span className="sr-only"> (locked)</span>
                 </span>
               ) : (
-                "Hindi"
+                <>Hindi</>
               ),
             },
           ]}

@@ -12,7 +12,11 @@
  *        lang="hi" only on content inputs (data-content-field) or content displays (data-content-display);
  *        E-04b self-tests both sides. ONE documented exemption (PAPER_MEDIUM_EXEMPTION, owner decision MOCK-MEDIUM
  *        2026-12-09): the mock's paper-medium <select> in components/admin/admin-mock-tests-manager.tsx only;
- *        E-04c self-tests that the same literal in another file / another field of that file still fails
+ *        E-04c self-tests that the same literal in another file / another field of that file still fails.
+ *        A SECOND exemption (NOTES_LANGUAGE_EXEMPTION, owner approval ADMIN-UX-7 review, 14 Dec 2026): the exam-notes
+ *        editor's content-language words, exactly "Hindi" / "Write Hindi" as whole text nodes, in that one file only, with
+ *        a pinned count; E-04d self-tests that any other Hindi text, the same text in another file or one extra
+ *        occurrence still fails (Devanagari and lang= rules unchanged)
  *   E-08 GAP2-4c "Suggest topics": the pure helper ranks exact / contained / similar topic names, ignores
  *        unrelated ones, is deterministic and bounded; the editor only pre-fills checkboxes (no action / RPC call,
  *        no auto-mapping) and the helper imports nothing (no DB, no network)
@@ -123,6 +127,31 @@ function paperMediumExempt(file, src) {
   const out = src.replace(PAPER_MEDIUM_EXEMPTION.select, () => {
     exempted++;
     return '<select name="medium" data-mock-medium-field="" />';
+  });
+  return { src: out, exempted };
+}
+
+/**
+ * NOTES_LANGUAGE_EXEMPTION — owner approval (ADMIN-UX-7 review, 14 Dec 2026, approved design 142): the exam-notes editor
+ * edits ONE note in two content languages, so its English | Hindi tabs, progress cards, table column and "Write Hindi"
+ * row button name the CONTENT language of the note — not a UI-language switch. #35 / #85 are unchanged.
+ * Exempt — and nothing else: in components/admin/lessons/exam-notes-editor.tsx ONLY, a whole JSX text node that is
+ * exactly "Hindi" or "Write Hindi" (surrounding whitespace allowed), exactly `count` of them. Any other text with Hindi in
+ * it ("Hindi version", "Hindi medium" …), the same text in any other file, one more occurrence, Devanagari, or a lang=
+ * attribute is still checked as before. (The Coverage table's header constant is backlog E04-COVERAGE-CONSTANT.)
+ */
+const NOTES_LANGUAGE_EXEMPTION = {
+  file: 'components/admin/lessons/exam-notes-editor.tsx',
+  count: 6,
+  node: />(\s*)(?:Hindi|Write Hindi)(\s*)</g,
+};
+/** the source with the exempt text nodes blanked — only for the pinned file; any other file is returned as is */
+function notesLanguageExempt(file, src) {
+  if (file !== NOTES_LANGUAGE_EXEMPTION.file) return { src, exempted: 0 };
+  let exempted = 0;
+  const out = src.replace(NOTES_LANGUAGE_EXEMPTION.node, (_m, a, b) => {
+    exempted++;
+    return `>${a}${b}<`;
   });
   return { src: out, exempted };
 }
@@ -326,17 +355,22 @@ function makeHarness() {
     const bad = [];
     let contentInputs = 0;
     let exempted = 0;
+    let notesExempted = 0;
     for (const f of files) {
       const x = paperMediumExempt(f, read(f).replace(/\r\n/g, '\n'));
       exempted += x.exempted;
-      const r = englishOnlyViolations(x.src);
+      const y = notesLanguageExempt(f, x.src);
+      notesExempted += y.exempted;
+      const r = englishOnlyViolations(y.src);
       contentInputs += r.contentInputs;
       r.violations.forEach((v) => bad.push(`${f}: ${v}`));
     }
     // the exemption is pinned: exactly the create + edit paper-medium selects of the one file (no more, no fewer)
     if (exempted !== PAPER_MEDIUM_EXEMPTION.count) bad.push(`PAPER_MEDIUM_EXEMPTION: ${exempted} exempt select(s) in ${PAPER_MEDIUM_EXEMPTION.file}, pinned ${PAPER_MEDIUM_EXEMPTION.count}`);
+    // the notes exemption is pinned too: exactly the approved text nodes of the one file
+    if (notesExempted !== NOTES_LANGUAGE_EXEMPTION.count) bad.push(`NOTES_LANGUAGE_EXEMPTION: ${notesExempted} exempt text node(s) in ${NOTES_LANGUAGE_EXEMPTION.file}, pinned ${NOTES_LANGUAGE_EXEMPTION.count}`);
     assert(bad.length === 0, bad.join('\n        '));
-    return `${files.length} admin UI files; ${contentInputs} Hindi content input(s); ${exempted} paper-medium select(s) exempt (owner decision)`;
+    return `${files.length} admin UI files; ${contentInputs} Hindi content input(s); ${exempted} paper-medium select(s) + ${notesExempted} notes language label(s) exempt (owner decisions)`;
   });
 
   await test('E-04b self-test: the #85 checker fails every forbidden form and passes only marked Hindi content inputs / displays', async () => {
@@ -396,6 +430,33 @@ function makeHarness() {
     if (paperMediumExempt(F, `${EXEMPT}\n${EXEMPT}`).exempted !== 2) wrong.push('the exempt select count');
     assert(wrong.length === 0, wrong.join('\n        '));
     return `${Object.keys(fail).length} non-exempt forms fail · the pinned select passes`;
+  });
+
+  await test('E-04d self-test: the notes language exemption is exact-string, one file, pinned count — any other Hindi text still fails', async () => {
+    const F = NOTES_LANGUAGE_EXEMPTION.file;
+    const run = (file, src) => englishOnlyViolations(notesLanguageExempt(file, src).src).violations;
+    const ALLOWED = '<button role="tab">Hindi</button><Link href={h}>Write Hindi</Link><th>\n  Hindi\n</th>';
+    const DEV = String.fromCharCode(0x0939, 0x093f, 0x0902);
+    const fail = {
+      'the same text in ANOTHER admin file': ['components/admin/coverage/coverage-table.tsx', ALLOWED],
+      'the same text in a file with a similar path': ['components/admin/lessons/exam-notes-editor.tsx.bak', ALLOWED],
+      'other Hindi text in the file ("Hindi version")': [F, `${ALLOWED}<h2>Hindi version</h2>`],
+      'a medium label in the file ("Hindi medium")': [F, `${ALLOWED}<p>Hindi medium</p>`],
+      'Hindi inside a longer text node': [F, '<p>Write the Hindi note</p>'],
+      'a UI-language switch in the file': [F, `${ALLOWED}<select><option value="hi">Hindi</option></select>`],
+      'Devanagari in the file': [F, `${ALLOWED}<h2>{"${DEV}"}</h2>`],
+      'lang="hi" on a display element in the file': [F, `${ALLOWED}<span lang="hi">{t}</span>`],
+    };
+    const wrong = [];
+    for (const [k, [file, src]] of Object.entries(fail)) if (run(file, src).length === 0) wrong.push(`should FAIL: ${k}`);
+    const ok = run(F, ALLOWED);
+    if (ok.length) wrong.push(`should PASS: the approved notes labels in ${F} — ${ok.join('; ')}`);
+    // one extra occurrence breaks the pinned count (the E-04 scan compares it with NOTES_LANGUAGE_EXEMPTION.count)
+    const real = notesLanguageExempt(F, read(F).replace(/\r\n/g, '\n')).exempted;
+    if (real !== NOTES_LANGUAGE_EXEMPTION.count) wrong.push(`the real file holds ${real}, pinned ${NOTES_LANGUAGE_EXEMPTION.count}`);
+    if (notesLanguageExempt(F, `${read(F)}\n<p>Hindi</p>`).exempted === NOTES_LANGUAGE_EXEMPTION.count) wrong.push('one extra occurrence is not caught by the count');
+    assert(wrong.length === 0, wrong.join('\n        '));
+    return `${Object.keys(fail).length} non-exempt forms fail · the approved labels pass · count ${NOTES_LANGUAGE_EXEMPTION.count} pinned`;
   });
 
   await test('E-08 Suggest topics: pure ranked helper; UI only pre-fills checkboxes (no auto-mapping)', async () => {
