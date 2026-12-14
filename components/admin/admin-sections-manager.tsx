@@ -207,7 +207,7 @@ export function AdminSectionsManager({ sections, patterns, categories, subjects,
                     <Link href={questionUrl} className={studioQuietAction}>
                       Questions
                     </Link>
-                    <Link href="/admin/questions/import" className={studioQuietAction}>
+                    <Link href="/admin/questions/add/bulk" className={studioQuietAction}>
                       Bulk import
                     </Link>
                   </nav>

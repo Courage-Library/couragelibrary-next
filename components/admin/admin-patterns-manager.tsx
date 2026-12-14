@@ -258,7 +258,7 @@ export function AdminPatternsManager({ patterns, categories, pickerExams, cycles
                   <Link href={`/admin/mock-tests/programs?category=${pattern.categorySlug}`} className={studioQuietAction}>
                     Daily program
                   </Link>
-                  <Link href="/admin/questions/import" className={studioQuietAction}>
+                  <Link href="/admin/questions/add/bulk" className={studioQuietAction}>
                     Bulk import
                   </Link>
                 </nav>

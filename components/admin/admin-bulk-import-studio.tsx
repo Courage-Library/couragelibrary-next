@@ -1,41 +1,21 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
-import Link from "next/link";
 import {
   AdminCategoryItem,
   AdminSectionItem,
 } from "@/services/admin.service";
-import { StudioPageHeader, studioQuietAction } from "@/components/admin/studio/studio-page";
-import { Card } from "@/components/ui/legacy/card";
-import { Button } from "@/components/ui/legacy/button";
-import { Badge } from "@/components/ui/legacy/badge";
+import { StudioField, StudioPageHeader, StudioPanel, studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
+import { StudioDrawer } from "@/components/admin/studio/studio-drawer";
+import { QuestionRenderer } from "@/components/ui/domain/question-renderer";
+import { GoToReview, chipClass } from "@/components/admin/questions/question-ui";
 import {
   uploadBulkImportImageAction,
   importBulkQuestionsAction,
   BulkImportQuestionRecord,
 } from "@/app/(site)/admin/actions";
 import { parseCSV } from "@/lib/admin/csv-parser";
-import {
-  Wand2,
-  Image as ImageIcon,
-  Copy,
-  Check,
-  UploadCloud,
-  CheckCircle2,
-  XCircle,
-  AlertTriangle,
-  Eye,
-  Database,
-  ArrowLeft,
-  ArrowRight,
-  X,
-  Lightbulb,
-  Info,
-  Loader2,
-  Tag,
-  RotateCcw,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, X, RotateCcw } from "lucide-react";
 
 interface Props {
   categories: AdminCategoryItem[];
@@ -569,15 +549,6 @@ Paste your questions below this line:`;
     setIsUploading(false);
   }
 
-  function handleCopyAllUrls() {
-    const successfulUrls = uploadQueue
-      .filter((u) => u.status === "success" && u.url)
-      .map((u) => u.url);
-    if (successfulUrls.length === 0) return;
-    navigator.clipboard.writeText(successfulUrls.join("\n"));
-    alert(`${successfulUrls.length} URLs copied to clipboard!`);
-  }
-
   // ----------------------------------------------------
   // CSV VALIDATION LOGIC
   // ----------------------------------------------------
@@ -790,23 +761,94 @@ Paste your questions below this line:`;
     }
   }, [currentPreviewQuestion]);
 
+  // ----------------------------------------------------
+  // ADMIN-UX-11 (UI only): the prompt sits beside the choices and is rebuilt by the SAME function whenever a choice
+  // changes (the prompt text is unchanged); Ctrl V pastes an image into a name box, then the EXISTING upload path runs.
+  // ----------------------------------------------------
+  useEffect(() => {
+    handleGeneratePrompt();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCategory, selectedSection, difficulty, typeText, typeFigText, typeFigOpts, typeImgOpts, isPyq, pyqSource, pyqYear]);
+
+  const [pasted, setPasted] = useState<Array<{ id: string; file: File; preview: string; name: string }>>([]);
+  const [copiedLink, setCopiedLink] = useState<string | null>(null);
+  const [imageNotice, setImageNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (activeTab !== "images") return;
+    function onPaste(e: ClipboardEvent) {
+      const files = Array.from(e.clipboardData?.items ?? [])
+        .filter((it) => it.kind === "file" && it.type.startsWith("image/"))
+        .map((it) => it.getAsFile())
+        .filter((f): f is File => !!f);
+      if (files.length === 0) return;
+      e.preventDefault();
+      setPasted((prev) => [
+        ...prev,
+        ...files.map((f, i) => ({ id: `p_${Date.now()}_${i}`, file: f, preview: URL.createObjectURL(f), name: `q${prev.length + i + 1}_fig` })),
+      ]);
+    }
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [activeTab]);
+
+  /** a pasted image → a File carrying the typed name → the existing upload (handleFilesUpload → uploadBulkImportImageAction) */
+  function uploadPasted(id: string) {
+    const p = pasted.find((x) => x.id === id);
+    if (!p) return;
+    const name = p.name.trim().replace(/[^A-Za-z0-9_-]/g, "_");
+    if (!name) {
+      setImageNotice("Give the image a name first, e.g. q3_fig.");
+      return;
+    }
+    const ext = (p.file.type.split("/")[1] || "png").replace("jpeg", "jpg");
+    const file = new File([p.file], `${name}.${ext}`, { type: p.file.type });
+    URL.revokeObjectURL(p.preview);
+    setPasted((prev) => prev.filter((x) => x.id !== id));
+    setImageNotice(null);
+    handleFilesUpload([file]);
+  }
+
+  async function copyText(text: string, key: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedLink(key);
+      setTimeout(() => setCopiedLink((k) => (k === key ? null : k)), 1500);
+    } catch {
+      setImageNotice("Copying is blocked in this browser — select the link and copy it.");
+    }
+  }
+  const uploadedOk = uploadQueue.filter((u) => u.status === "success" && u.url);
+  /** "Copy all links": one "name: link" line per image, so the AI can match q3_fig to its question */
+  const allLinks = uploadedOk.map((u) => `${u.filename}: ${u.url}`).join("\n");
+
+  const imported = importLogs.length > 0 && !isImporting ? importLogs.reduce((n, l) => n + (Number((/: (\d+) questions saved as DRAFT/.exec(l.message) ?? [])[1]) || 0), 0) : 0;
+
   return (
-    <div className="space-y-4 w-full pb-8">
-      {/* Courage Studio phase 3 batch 2: the Studio header and real step tabs — tablist / tab / tabpanel, arrow keys,
-          underline style (the three solid-blue step buttons competed with the page's primary) */}
+    <div className="w-full space-y-4 pb-8" data-bulk-import="">
       <StudioPageHeader
         title="Bulk import"
-        description="Three steps: generate the AI prompt, upload figures and option images, then validate and import the CSV."
+        description="Prepare a CSV with any AI, add images, then check and import it. Imported questions are drafts until Review. Only an admin can import; staff can prepare and check."
         actions={
-          <Link href="/admin/questions" className={studioQuietAction}>
-            Question bank
-          </Link>
+          <details className="text-[13px]" data-bulk-columns="">
+            <summary className={studioQuietAction}>The 15 CSV columns</summary>
+            <ol className="mt-2 grid list-decimal grid-cols-1 gap-x-6 pl-5 font-mono text-[12.5px] text-fg-secondary sm:grid-cols-3">
+              {ALL_COLS.map((c) => (
+                <li key={c}>
+                  {c}
+                  {REQUIRED_COLS.includes(c) ? " *" : ""}
+                </li>
+              ))}
+            </ol>
+          </details>
         }
       />
+
+      {/* the step bar: real tabs — tablist / tab / tabpanel, arrow keys, underline (Courage Studio phase 3 batch 2) */}
       <div
         role="tablist"
         aria-label="Import steps"
-        className="flex gap-4 overflow-x-auto border-b border-line"
+        className="flex gap-6 overflow-x-auto border-b border-line"
         onKeyDown={(e) => {
           if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
           e.preventDefault();
@@ -817,9 +859,9 @@ Paste your questions below this line:`;
         }}
       >
         {([
-          ["prompt", "Step 1 · Prompt generator"],
-          ["images", "Step 2 · Image uploader"],
-          ["csv", "Step 3 · Validate and import CSV"],
+          ["prompt", "1 · Prompt"],
+          ["images", "2 · Images"],
+          ["csv", "3 · Check & import CSV"],
         ] as const).map(([key, label]) => (
           <button
             key={key}
@@ -830,381 +872,130 @@ Paste your questions below this line:`;
             aria-controls={`bi-panel-${key}`}
             tabIndex={activeTab === key ? 0 : -1}
             onClick={() => setActiveTab(key)}
-            className={`focus-ring -mb-px inline-flex min-h-10 shrink-0 items-center border-b-2 px-1 text-[14px] font-semibold ${activeTab === key ? "border-primary-700 text-primary-800" : "border-transparent text-fg-secondary hover:text-fg"}`}
+            className={`focus-ring -mb-px inline-flex min-h-11 shrink-0 items-center border-b-2 px-1 text-[14px] font-semibold ${activeTab === key ? "border-primary-700 text-primary-800" : "border-transparent text-fg-secondary hover:text-fg"}`}
           >
             {label}
           </button>
         ))}
       </div>
 
-      {/* ========================================================================= */}
-      {/* TAB 1: PROMPT GENERATOR                                                   */}
-      {/* ========================================================================= */}
+      {/* ============================== STEP 1 · PROMPT ============================== */}
       {activeTab === "prompt" && (
-        <div role="tabpanel" id="bi-panel-prompt" aria-labelledby="bi-tab-prompt" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Config Left Column */}
-          <Card className="lg:col-span-6 p-6 bg-white border-slate-200 space-y-5 shadow-xs">
-            <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
-              <span className="w-6 h-6 rounded-full bg-primary-700 text-white flex items-center justify-center text-xs font-mono">
-                1
-              </span>{" "}
-              Configure Your Question Set
-            </h2>
-
-            {/* Exam Name / Category Dropdown */}
-            <div className="space-y-1.5">
-              <label htmlFor="bi-category" className="text-xs font-bold text-slate-700">Exam Category</label>
-              <select
-                id="bi-category"
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-                className="w-full p-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:outline-hidden focus:border-indigo-500"
-              >
-                <option value="">— Select Category —</option>
+        <div role="tabpanel" id="bi-panel-prompt" aria-labelledby="bi-tab-prompt" className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
+          <StudioPanel className="space-y-4">
+            <h2 className="text-[15px] font-bold text-fg">Choose the batch</h2>
+            <StudioField label="Exam" htmlFor="bi-category">
+              <select id="bi-category" value={selectedCategory} onChange={(e) => setSelectedCategory(e.target.value)} className={studioControl}>
+                <option value="">Choose the exam…</option>
                 {categories.map((cat) => (
                   <option key={cat.id} value={cat.slug}>
-                    {cat.title} ({cat.category || "National"})
+                    {cat.title}
                   </option>
                 ))}
               </select>
-            </div>
+            </StudioField>
+            <StudioField label="Section" htmlFor="bi-section">
+              <select id="bi-section" value={selectedSection} disabled={!selectedCategory} onChange={(e) => setSelectedSection(e.target.value)} className={studioControl}>
+                <option value="">Choose the section…</option>
+                {sections.map((sec) => (
+                  <option key={sec.id} value={sec.slug || sec.name}>
+                    {sec.name}
+                  </option>
+                ))}
+              </select>
+            </StudioField>
 
-            {/* Section / Subject Dropdown */}
-            {selectedCategory && (
-              <div className="space-y-1.5">
-                <label htmlFor="bi-section" className="text-xs font-bold text-slate-700">Section / Subject</label>
-                <select
-                  id="bi-section"
-                  value={selectedSection}
-                  onChange={(e) => setSelectedSection(e.target.value)}
-                  className="w-full p-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:outline-hidden focus:border-indigo-500"
-                >
-                  <option value="">— Select Section —</option>
-                  {sections.map((sec) => (
-                    <option key={sec.id} value={sec.slug || sec.name}>
-                      {sec.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {/* Auto-filled UUIDs Card */}
-            {categoryUuid && sectionUuid && (
-              <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
-                <p className="text-[11px] font-bold text-emerald-800 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> UUIDs auto-resolved from selection
-                </p>
-                <div className="grid grid-cols-1 gap-2 font-mono text-[10px]">
-                  <div>
-                    <span className="text-emerald-700 font-bold block mb-0.5">category_id</span>
-                    <input
-                      readOnly
-                      value={categoryUuid}
-                      className="w-full p-1.5 rounded-lg border border-emerald-200 bg-white text-slate-600 select-all"
-                    />
-                  </div>
-                  <div>
-                    <span className="text-emerald-700 font-bold block mb-0.5">pattern_section_id</span>
-                    <input
-                      readOnly
-                      value={sectionUuid}
-                      className="w-full p-1.5 rounded-lg border border-emerald-200 bg-white text-slate-600 select-all"
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Difficulty Pills */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700">Difficulty Calibration</label>
+            <div role="radiogroup" aria-label="Difficulty" className="space-y-1">
+              <p className="text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">Difficulty</p>
               <div className="flex flex-wrap gap-2">
                 {(["easy", "medium", "hard", "mixed"] as const).map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    onClick={() => setDifficulty(d)}
-                    className={`px-3.5 py-1.5 rounded-xl border text-xs font-bold transition capitalize ${
-                      difficulty === d
-                        ? d === "easy"
-                          ? "border-emerald-500 bg-emerald-50 text-emerald-700"
-                          : d === "medium"
-                          ? "border-accent-500 bg-accent-50 text-accent-700"
-                          : d === "hard"
-                          ? "border-rose-500 bg-rose-50 text-rose-700"
-                          : "border-purple-500 bg-purple-50 text-purple-700"
-                        : "border-slate-200 text-slate-600 hover:bg-slate-50"
-                    }`}
-                  >
+                  <button key={d} type="button" role="radio" aria-checked={difficulty === d} onClick={() => setDifficulty(d)} className={`${chipClass(difficulty === d)} capitalize`}>
                     {d === "mixed" ? "Mixed (AI decides)" : d}
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* Question Types Checklist */}
-            <div className="space-y-2">
-              <label className="text-xs font-bold text-slate-700">Question Types in this batch</label>
-              <div className="space-y-1.5 text-xs text-slate-700 font-medium">
-                <label className="flex items-center gap-2.5 p-2 rounded-lg border border-slate-100 hover:bg-slate-50 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={typeText}
-                    onChange={(e) => setTypeText(e.target.checked)}
-                    className="accent-indigo-600"
-                  />
-                  <span>Text question + text options</span>
-                </label>
-                <label className="flex items-center gap-2.5 p-2 rounded-lg border border-slate-100 hover:bg-slate-50 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={typeFigText}
-                    onChange={(e) => setTypeFigText(e.target.checked)}
-                    className="accent-indigo-600"
-                  />
-                  <span>Text question + figure image + text options</span>
-                </label>
-                <label className="flex items-center gap-2.5 p-2 rounded-lg border border-slate-100 hover:bg-slate-50 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={typeFigOpts}
-                    onChange={(e) => setTypeFigOpts(e.target.checked)}
-                    className="accent-indigo-600"
-                  />
-                  <span>Figure image question + text options</span>
-                </label>
-                <label className="flex items-center gap-2.5 p-2 rounded-lg border border-slate-100 hover:bg-slate-50 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={typeImgOpts}
-                    onChange={(e) => setTypeImgOpts(e.target.checked)}
-                    className="accent-indigo-600"
-                  />
-                  <span>Figure image question + image options</span>
-                </label>
+            <div className="space-y-1">
+              <p className="text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">Question types</p>
+              <div className="flex flex-wrap gap-2">
+                {([
+                  ["Text only", typeText, setTypeText],
+                  ["Text + figure", typeFigText, setTypeFigText],
+                  ["Figure + text options", typeFigOpts, setTypeFigOpts],
+                  ["Image options", typeImgOpts, setTypeImgOpts],
+                ] as const).map(([label, on, set]) => (
+                  <button key={label} type="button" aria-pressed={on} onClick={() => set(!on)} className={chipClass(on)}>
+                    {label}
+                  </button>
+                ))}
               </div>
+              {(typeFigText || typeFigOpts || typeImgOpts) && (
+                <p className="text-[13px] text-warning-800" data-bulk-image-limit="">
+                  Rows with an image are not imported today (the checks refuse them). See step 2.
+                </p>
+              )}
             </div>
 
-            {/* PYQ Toggle */}
-            <div className="space-y-2">
-              <label className="text-xs font-bold text-slate-700">Is this a PYQ batch?</label>
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setIsPyq(true)}
-                  className={`px-4 py-1.5 rounded-xl border text-xs font-bold transition ${
-                    isPyq
-                      ? "border-indigo-600 bg-indigo-50 text-indigo-700"
-                      : "border-slate-200 text-slate-600 hover:bg-slate-50"
-                  }`}
-                >
-                  Yes
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsPyq(false)}
-                  className={`px-4 py-1.5 rounded-xl border text-xs font-bold transition ${
-                    !isPyq
-                      ? "border-indigo-600 bg-indigo-50 text-indigo-700"
-                      : "border-slate-200 text-slate-600 hover:bg-slate-50"
-                  }`}
-                >
-                  No
-                </button>
+            <div role="radiogroup" aria-label="Past paper batch" className="space-y-1">
+              <p className="text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">Past paper (PYQ)?</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" role="radio" aria-checked={!isPyq} onClick={() => setIsPyq(false)} className={chipClass(!isPyq)}>No</button>
+                <button type="button" role="radio" aria-checked={isPyq} onClick={() => setIsPyq(true)} className={chipClass(isPyq)}>Yes</button>
               </div>
-
               {isPyq && (
-                <div className="grid grid-cols-2 gap-3 pt-2">
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-bold text-slate-600">Source Exam</label>
-                    <input
-                      value={pyqSource}
-                      onChange={(e) => setPyqSource(e.target.value)}
-                      placeholder="e.g. SSC CGL Tier-1"
-                      className="w-full p-2 rounded-lg border border-accent-200 bg-accent-50 text-xs text-slate-800"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-bold text-slate-600">Year</label>
-                    <input
-                      value={pyqYear}
-                      onChange={(e) => setPyqYear(e.target.value)}
-                      placeholder="e.g. 2023"
-                      className="w-full p-2 rounded-lg border border-accent-200 bg-accent-50 text-xs text-slate-800"
-                    />
-                  </div>
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <StudioField label="Source exam" htmlFor="bi-pyq-source">
+                    <input id="bi-pyq-source" value={pyqSource} onChange={(e) => setPyqSource(e.target.value)} placeholder="e.g. SSC GD" className={studioControl} />
+                  </StudioField>
+                  <StudioField label="Year" htmlFor="bi-pyq-year">
+                    <input id="bi-pyq-year" type="number" inputMode="numeric" value={pyqYear} onChange={(e) => setPyqYear(e.target.value)} placeholder="e.g. 2024" className={studioControl} />
+                  </StudioField>
                 </div>
               )}
             </div>
 
-            {/* Language: English only (decision #35) */}
-            <p className="text-xs text-slate-600">
-              Questions are generated in <span className="font-bold">English</span>.
-            </p>
-
-            {/* Generate Prompt Button */}
-            <Button
-              onClick={handleGeneratePrompt}
-              className="w-full bg-primary-700 hover:bg-primary-800 text-white font-bold text-xs py-3 rounded-xl shadow-xs"
-            >
-              <Wand2 className="w-4 h-4 mr-2" /> Generate Prompt
-            </Button>
-          </Card>
-
-          {/* Generated Prompt Output Right Column */}
-          <Card className="lg:col-span-6 p-6 bg-white border-slate-200 space-y-4 shadow-xs flex flex-col justify-between">
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
-                  <span className="w-6 h-6 rounded-full bg-primary-700 text-white flex items-center justify-center text-xs font-mono">
-                    2
-                  </span>{" "}
-                  Copy Prompt → Give to AI
-                </h2>
-                {generatedPrompt && (
-                  <Button
-                    onClick={handleCopyPrompt}
-                    size="sm"
-                    variant="outline"
-                    className={`text-xs font-bold ${
-                      hasCopiedPrompt ? "bg-emerald-600 text-white border-emerald-600" : ""
-                    }`}
-                  >
-                    {hasCopiedPrompt ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 mr-1" /> Copied!
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5 mr-1" /> Copy Prompt
-                      </>
-                    )}
-                  </Button>
-                )}
-              </div>
-
-              {!generatedPrompt ? (
-                <div className="py-24 text-center text-fg-secondary space-y-2 border-2 border-dashed border-slate-200 rounded-2xl">
-                  <Wand2 aria-hidden="true" className="w-8 h-8 mx-auto text-slate-300" />
-                  <p className="text-xs font-medium">Select exam parameters and click Generate Prompt</p>
+            <details className="rounded-control border border-line p-3 text-[13px]" data-bulk-technical="">
+              <summary className="cursor-pointer font-semibold text-fg">Technical details</summary>
+              <dl className="mt-2 space-y-2">
+                <div>
+                  <dt className="text-fg-secondary">category_id (the exam)</dt>
+                  <dd className="break-all font-mono text-fg">{categoryUuid || "Choose an exam"}</dd>
                 </div>
-              ) : (
-                <div className="space-y-4">
-                  <textarea
-                    readOnly
-                    value={generatedPrompt}
-                    rows={15}
-                    className="w-full p-4 rounded-xl bg-slate-950 text-slate-200 font-mono text-[11px] leading-relaxed border border-slate-800 focus:outline-hidden resize-none"
-                  />
-
-                  <div className="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-100 text-xs text-indigo-900 space-y-1">
-                    <p className="font-bold flex items-center gap-1.5">
-                      <Lightbulb className="w-3.5 h-3.5 text-indigo-600" /> How to use with ChatGPT / Claude:
-                    </p>
-                    <ol className="list-decimal list-inside space-y-1 text-[11px] text-indigo-800">
-                      <li>Copy the generated prompt above.</li>
-                      <li>Paste it into ChatGPT or Claude, then paste your raw questions below it.</li>
-                      <li>AI outputs a valid RFC CSV — copy the CSV text.</li>
-                      <li>
-                        Switch to <strong>Step 3 · CSV Validator &amp; Import</strong> to preview and commit.
-                      </li>
-                    </ol>
-                  </div>
+                <div>
+                  <dt className="text-fg-secondary">pattern_section_id (the section)</dt>
+                  <dd className="break-all font-mono text-fg">{sectionUuid || "Choose a section"}</dd>
                 </div>
-              )}
+              </dl>
+              <p className="mt-2 text-fg-secondary">The prompt already puts these IDs in every row.</p>
+            </details>
+          </StudioPanel>
+
+          <StudioPanel className="flex min-w-0 flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-[15px] font-bold text-fg">The prompt</h2>
+              <button type="button" onClick={handleCopyPrompt} disabled={!generatedPrompt} className={studioQuietAction} data-copy-prompt="">
+                {hasCopiedPrompt ? "Copied ✓" : "Copy prompt"}
+              </button>
             </div>
-          </Card>
+            <p className="text-[13px] text-fg-secondary">Paste it into any AI chat, add your questions under the last line, and bring the CSV back to step 3.</p>
+            <textarea readOnly value={generatedPrompt} aria-label="The prompt" className={`${studioControl} min-h-[28rem] flex-1 py-2 font-mono text-[12px]`} />
+          </StudioPanel>
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* TAB 2: IMAGE UPLOADER                                                     */}
-      {/* ========================================================================= */}
+      {/* ============================== STEP 2 · IMAGES ============================== */}
       {activeTab === "images" && (
-        <div role="tabpanel" id="bi-panel-images" aria-labelledby="bi-tab-images" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Upload Drop Zone Left Column */}
-          <Card className="lg:col-span-6 p-6 bg-white border-slate-200 space-y-5 shadow-xs">
-            <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
-              <span className="w-6 h-6 rounded-full bg-primary-700 text-white flex items-center justify-center text-xs font-mono">
-                2
-              </span>{" "}
-              Upload Question / Option Images
-            </h2>
-
-            {/* Folder Switch */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700">Storage Destination</label>
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setUploadFolder("questions")}
-                  className={`flex-1 py-2 rounded-xl border text-xs font-bold transition ${
-                    uploadFolder === "questions"
-                      ? "border-indigo-600 bg-primary-700 text-white"
-                      : "border-slate-200 text-slate-600 hover:bg-slate-50"
-                  }`}
-                >
-                  Question Figures (/questions/)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUploadFolder("options")}
-                  className={`flex-1 py-2 rounded-xl border text-xs font-bold transition ${
-                    uploadFolder === "options"
-                      ? "border-indigo-600 bg-primary-700 text-white"
-                      : "border-slate-200 text-slate-600 hover:bg-slate-50"
-                  }`}
-                >
-                  Option Images (/options/)
-                </button>
-              </div>
+        <div role="tabpanel" id="bi-panel-images" aria-labelledby="bi-tab-images" className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
+          <StudioPanel className="space-y-4">
+            <h2 className="text-[15px] font-bold text-fg">Add images</h2>
+            <p role="note" className="rounded-control border border-warning-200 bg-warning-50 p-3 text-[13px] text-warning-900" data-bulk-image-limit="">
+              You can upload images and copy their links, but today&apos;s checks do not import a row that uses an image (a figure, image options or an image in the text): such rows are listed as not imported. Import text-only rows.
+            </p>
+            <div role="radiogroup" aria-label="Image kind" className="flex flex-wrap gap-2">
+              <button type="button" role="radio" aria-checked={uploadFolder === "questions"} onClick={() => setUploadFolder("questions")} className={chipClass(uploadFolder === "questions")}>Question figures</button>
+              <button type="button" role="radio" aria-checked={uploadFolder === "options"} onClick={() => setUploadFolder("options")} className={chipClass(uploadFolder === "options")}>Option images</button>
             </div>
-
-            {/* Naming Convention Box */}
-            <div className="p-4 rounded-xl bg-blue-50/70 border border-blue-200 space-y-3">
-              <p className="text-xs font-bold text-blue-900 flex items-center gap-1.5">
-                <Tag className="w-3.5 h-3.5 text-blue-600" /> File Naming Convention (Required for AI Mapping)
-              </p>
-              <p className="text-[11px] text-blue-800 leading-relaxed">
-                Rename your image files before uploading so that AI can automatically map each URL to the correct row
-                and option:
-              </p>
-
-              <div className="space-y-2 text-[11px]">
-                <div className="p-2 bg-white rounded-lg border border-blue-100 space-y-1">
-                  <span className="font-bold text-slate-700 block">Question Figures:</span>
-                  <div className="flex gap-2">
-                    <code className="bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded font-mono text-[10px]">
-                      q1_fig.png
-                    </code>
-                    <code className="bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded font-mono text-[10px]">
-                      q3_fig.png
-                    </code>
-                  </div>
-                </div>
-
-                <div className="p-2 bg-white rounded-lg border border-blue-100 space-y-1">
-                  <span className="font-bold text-slate-700 block">Option Images (A, B, C, D):</span>
-                  <div className="flex gap-2">
-                    <code className="bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded font-mono text-[10px]">
-                      q2_A.png
-                    </code>
-                    <code className="bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded font-mono text-[10px]">
-                      q2_B.png
-                    </code>
-                    <code className="bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded font-mono text-[10px]">
-                      q2_C.png
-                    </code>
-                    <code className="bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded font-mono text-[10px]">
-                      q2_D.png
-                    </code>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Drop Zone */}
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -1216,500 +1007,298 @@ Paste your questions below this line:`;
                 setIsDragOver(false);
                 if (e.dataTransfer.files) handleFilesUpload(e.dataTransfer.files);
               }}
-              onClick={() => document.getElementById("bulkImgInput")?.click()}
-              className={`border-2 border-dashed rounded-2xl p-8 text-center cursor-pointer transition ${
-                isDragOver
-                  ? "border-indigo-600 bg-indigo-50/50"
-                  : "border-slate-300 hover:border-indigo-400 bg-slate-50/50"
-              }`}
+              className={`rounded-card border-2 border-dashed p-5 text-center ${isDragOver ? "border-primary-700 bg-primary-50" : "border-line bg-ink-50"}`}
             >
-              <UploadCloud className="w-10 h-10 mx-auto text-indigo-500 mb-2" />
-              <p className="text-xs font-bold text-slate-800">Drop images here or click to select</p>
-              <p className="text-[11px] text-slate-400 mt-1">Supports PNG, JPG, WebP · Select multiple files</p>
-              <input
-                id="bulkImgInput"
-                type="file"
-                multiple
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => {
-                  if (e.target.files) handleFilesUpload(e.target.files);
-                  e.target.value = "";
-                }}
-              />
+              <p className="text-[14px] font-semibold text-fg">Press Ctrl V to paste an image</p>
+              <p className="mt-1 text-[13px] text-fg-secondary">or drop files here, or</p>
+              <label className={`${studioQuietAction} mt-1 cursor-pointer`}>
+                choose files
+                <input
+                  id="bulkImgInput"
+                  type="file"
+                  multiple
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  className="sr-only"
+                  onChange={(e) => {
+                    if (e.target.files) handleFilesUpload(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              <p className="mt-2 text-[12.5px] text-fg-secondary">PNG, JPG, WebP or GIF, at most 1 MB each.</p>
             </div>
-
-            {/* Progress Bar */}
             {isUploading && (
-              <div className="space-y-1.5">
-                <div className="flex justify-between text-xs font-bold text-slate-700">
-                  <span>Uploading files to Supabase Storage...</span>
-                  <span>{uploadPct}%</span>
-                </div>
-                <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-primary-700 transition-all duration-300"
-                    style={{ width: `${uploadPct}%` }}
-                  />
-                </div>
-              </div>
+              <p className="text-[13px] text-fg-secondary" aria-live="polite">Uploading… {uploadPct}%</p>
             )}
-          </Card>
 
-          {/* Uploaded URLs Table Right Column */}
-          <Card className="lg:col-span-6 p-6 bg-white border-slate-200 space-y-4 shadow-xs">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-black text-slate-900">Uploaded URLs ({uploadQueue.length})</h2>
-              {uploadQueue.length > 0 && (
-                <div className="flex gap-2">
-                  <Button
-                    onClick={handleCopyAllUrls}
-                    size="sm"
-                    variant="outline"
-                    className="text-xs font-bold"
-                  >
-                    <Copy className="w-3.5 h-3.5 mr-1" /> Copy All URLs
-                  </Button>
-                  <Button
-                    onClick={() => setUploadQueue([])}
-                    size="sm"
-                    variant="ghost"
-                    className="text-xs font-bold text-rose-600 hover:text-rose-700 hover:bg-rose-50"
-                  >
-                    Clear
-                  </Button>
-                </div>
-              )}
+            {pasted.length > 0 && (
+              <ul className="space-y-2" aria-label="Pasted images to name" data-bulk-pasted="">
+                {pasted.map((p) => (
+                  <li key={p.id} className="flex items-end gap-2 rounded-control border border-line p-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- a local preview of the pasted image */}
+                    <img src={p.preview} alt="Pasted image" className="size-14 shrink-0 rounded-control border border-line object-contain" />
+                    <StudioField label="Name" htmlFor={`bi-paste-${p.id}`} className="min-w-0 flex-1">
+                      <input
+                        id={`bi-paste-${p.id}`}
+                        value={p.name}
+                        placeholder="e.g. q3_fig"
+                        onChange={(e) => setPasted((prev) => prev.map((x) => (x.id === p.id ? { ...x, name: e.target.value } : x)))}
+                        className={studioControl}
+                      />
+                    </StudioField>
+                    <button type="button" onClick={() => uploadPasted(p.id)} className={studioQuietAction}>Upload</button>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${p.name || "pasted image"}`}
+                      onClick={() => {
+                        URL.revokeObjectURL(p.preview);
+                        setPasted((prev) => prev.filter((x) => x.id !== p.id));
+                      }}
+                      className="focus-ring inline-flex size-10 items-center justify-center rounded-control text-fg-secondary hover:bg-ink-50"
+                    >
+                      <X aria-hidden="true" className="size-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {imageNotice && <p role="alert" className="text-[13px] font-semibold text-danger-700">{imageNotice}</p>}
+          </StudioPanel>
+
+          <StudioPanel className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-[15px] font-bold text-fg">Uploaded ({uploadQueue.length})</h2>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => copyText(allLinks, "all")} disabled={uploadedOk.length === 0} className={studioQuietAction} data-copy-all-links="">
+                  {copiedLink === "all" ? "Copied ✓" : "Copy all links"}
+                </button>
+                <button type="button" onClick={() => setUploadQueue([])} disabled={uploadQueue.length === 0} className={studioQuietAction}>Clear list</button>
+              </div>
             </div>
-
             {uploadQueue.length === 0 ? (
-              <div className="py-20 text-center text-slate-400 space-y-2 border border-dashed border-slate-200 rounded-xl">
-                <ImageIcon className="w-8 h-8 mx-auto text-slate-300" />
-                <p className="text-xs font-medium">Uploaded image URLs will appear here</p>
-              </div>
+              <p className="text-[14px] text-fg-secondary">No images yet. Paste, drop or choose images on the left.</p>
             ) : (
-              <div className="space-y-4">
-                <div className="max-h-64 overflow-y-auto rounded-xl border border-slate-100 divide-y divide-slate-100">
-                  {uploadQueue.map((item) => (
-                    <div key={item.id} className="p-2.5 flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-2 truncate max-w-[280px]">
-                        {item.status === "uploading" ? (
-                          <Loader2 className="w-4 h-4 text-indigo-500 animate-spin shrink-0" />
-                        ) : item.status === "success" ? (
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                        ) : (
-                          <XCircle className="w-4 h-4 text-rose-500 shrink-0" />
-                        )}
-                        <span className="font-semibold text-slate-800 truncate">{item.filename}</span>
-                      </div>
-                      {item.url && (
-                        <button
-                          onClick={() => {
-                            navigator.clipboard.writeText(item.url);
-                            alert("URL copied!");
-                          }}
-                          className="text-[11px] font-bold text-indigo-600 hover:text-indigo-800 px-2 py-1 bg-indigo-50 rounded-md"
-                        >
-                          Copy
-                        </button>
-                      )}
+              <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2" data-bulk-uploaded="">
+                {uploadQueue.map((item) => (
+                  <li key={item.id} className="flex items-center gap-3 rounded-control border border-line p-2">
+                    {item.status === "success" && item.url ? (
+                      /* eslint-disable-next-line @next/next/no-img-element -- the uploaded image's thumbnail */
+                      <img src={item.url} alt={item.filename} className="size-14 shrink-0 rounded-control border border-line object-contain" />
+                    ) : (
+                      <span className="flex size-14 shrink-0 items-center justify-center rounded-control border border-line text-[12px] text-fg-secondary">
+                        {item.status === "uploading" ? "…" : "Failed"}
+                      </span>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-mono text-[13px] font-semibold text-fg">{item.filename}</p>
+                      <p className="text-[12.5px] text-fg-secondary">{item.status === "uploading" ? "Uploading…" : item.status === "failed" ? "Not uploaded — try again" : "Uploaded"}</p>
                     </div>
-                  ))}
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700">All URLs Formatted for AI Prompt</label>
-                  <textarea
-                    readOnly
-                    rows={6}
-                    value={uploadQueue
-                      .filter((u) => u.status === "success" && u.url)
-                      .map((u, i) => `${i + 1}. ${u.filename}\n   ${u.url}`)
-                      .join("\n\n")}
-                    className="w-full p-3 rounded-xl bg-slate-900 text-slate-200 font-mono text-[10px] border border-slate-800 resize-none"
-                  />
-                </div>
-              </div>
+                    {item.status === "success" && item.url && (
+                      <button type="button" onClick={() => copyText(item.url, item.id)} className={studioQuietAction}>
+                        {copiedLink === item.id ? "Copied ✓" : "Copy link"}
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
             )}
-          </Card>
+          </StudioPanel>
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* TAB 3: CSV VALIDATOR & IMPORT                                             */}
-      {/* ========================================================================= */}
+      {/* ============================== STEP 3 · CHECK & IMPORT CSV ============================== */}
       {activeTab === "csv" && (
-        <div role="tabpanel" id="bi-panel-csv" aria-labelledby="bi-tab-csv" className="space-y-6">
-          {/* CSV Input Card */}
-          <Card className="p-6 bg-white border-slate-200 space-y-4 shadow-xs">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-primary-700 text-white flex items-center justify-center text-xs font-mono">
-                  3
-                </span>{" "}
-                Paste CSV from AI
-              </h2>
-              <button
-                onClick={handleLoadSample}
-                className="text-xs font-bold text-indigo-600 hover:text-indigo-800 underline"
-              >
-                Load Sample CSV
-              </button>
+        <div role="tabpanel" id="bi-panel-csv" aria-labelledby="bi-tab-csv" className="space-y-4">
+          <StudioPanel className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-[15px] font-bold text-fg">Paste the CSV</h2>
+              <button type="button" onClick={handleLoadSample} className={studioQuietAction}>Load a sample</button>
             </div>
-
-            {/* Expected Columns Banner */}
-            <div className="p-3 bg-slate-950 rounded-xl text-[11px] font-mono text-emerald-400 leading-relaxed">
-              <span className="text-slate-400 block text-[10px] uppercase font-bold mb-1">Expected 15 Columns:</span>
-              question_text, options, options_type, correct_answer, difficulty, topic, explanation, category_id,
-              pattern_section_id, section_name, question_image, pyq_year, pyq_source, is_active, language
-            </div>
-
             <textarea
-              rows={8}
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
-              placeholder='question_text,options,options_type,correct_answer,difficulty,...&#10;"What is 2+2?","{""A"":""3"",""B"":""4"",""C"":""5"",""D"":""6""}",text,B,easy,...'
-              className="w-full p-3.5 rounded-xl border border-slate-200 font-mono text-xs text-slate-800 bg-slate-50/40 focus:outline-hidden focus:border-indigo-500 focus:bg-white"
+              aria-label="The CSV"
+              placeholder="Paste the AI's CSV here (the first line is the header row)."
+              className={`${studioControl} h-56 py-2 font-mono text-[12px]`}
             />
-
-            <div className="flex items-center gap-3">
-              <Button
-                onClick={handleValidateCsv}
-                className="bg-primary-700 hover:bg-primary-800 text-white font-bold text-xs px-6 py-2.5 rounded-xl shadow-xs"
-              >
-                <Check className="w-4 h-4 mr-1.5" /> Validate CSV
-              </Button>
-              <Button
-                onClick={handleResetCsv}
-                variant="outline"
-                className="text-xs font-bold border-slate-200 text-slate-600"
-              >
-                <RotateCcw className="w-3.5 h-3.5 mr-1" /> Reset
-              </Button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={handleValidateCsv} disabled={!csvText.trim()} className={studioQuietAction}>Check the CSV</button>
+              <button type="button" onClick={handleResetCsv} className={studioQuietAction}>
+                <RotateCcw aria-hidden="true" className="size-3.5" /> Start over
+              </button>
             </div>
-          </Card>
+          </StudioPanel>
 
-          {/* Validation Results Card */}
           {validationErrorsCount !== null && (
-            <Card className="p-6 bg-white border-slate-200 space-y-6 shadow-xs">
-              <div className="flex items-center justify-between flex-wrap gap-3">
-                <h3 className="text-sm font-black text-slate-900">Validation Results</h3>
-                <div className="flex gap-2">
-                  <Badge variant="indigo" className="text-xs font-bold">
-                    {parsedRows.length} Rows
-                  </Badge>
-                  <Badge
-                    variant={validationErrorsCount === 0 ? "success" : "error"}
-                    className="text-xs font-bold"
-                  >
-                    {validationErrorsCount} Errors
-                  </Badge>
-                  {validationWarningsCount > 0 && (
-                    <Badge variant="warning" className="text-xs font-bold">
-                      {validationWarningsCount} Warnings
-                    </Badge>
-                  )}
-                </div>
-              </div>
-
-              {/* Validation Messages List */}
-              <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                {validationMessages.map((msg, idx) => (
-                  <div
-                    key={idx}
-                    className={`p-2.5 rounded-xl text-xs flex items-center gap-2 ${
-                      msg.type === "ok"
-                        ? "bg-emerald-50 text-emerald-800 border border-emerald-100"
-                        : msg.type === "error"
-                        ? "bg-rose-50 text-rose-800 border border-rose-100"
-                        : "bg-accent-50 text-accent-800 border border-accent-100"
-                    }`}
-                  >
-                    {msg.type === "ok" ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    ) : msg.type === "error" ? (
-                      <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                    ) : (
-                      <AlertTriangle className="w-4 h-4 text-accent-700 shrink-0" />
-                    )}
-                    <span>{msg.text}</span>
-                  </div>
-                ))}
-              </div>
-
-              {/* Preview First 5 Rows Table */}
-              {parsedRows.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                    Preview — First 5 Rows
-                  </p>
-                  <div className="overflow-x-auto rounded-xl border border-slate-200">
-                    <table className="w-full text-left text-[11px] divide-y divide-slate-200">
-                      <thead className="bg-slate-50 font-bold text-slate-600">
-                        <tr>
-                          <th className="p-2.5">#</th>
-                          <th className="p-2.5">Statement</th>
-                          <th className="p-2.5">Options</th>
-                          <th className="p-2.5">Ans</th>
-                          <th className="p-2.5">Diff</th>
-                          <th className="p-2.5">Topic</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {parsedRows.slice(0, 5).map((row, idx) => (
-                          <tr key={idx} className="hover:bg-slate-50/50">
-                            <td className="p-2.5 font-mono text-slate-400">{idx + 1}</td>
-                            <td className="p-2.5 font-medium text-slate-800 max-w-xs truncate">
-                              {row.question_text}
-                            </td>
-                            <td className="p-2.5 font-mono text-[10px] text-slate-500 max-w-xs truncate">
-                              {row.options}
-                            </td>
-                            <td className="p-2.5 font-bold text-emerald-700">{row.correct_answer}</td>
-                            <td className="p-2.5 capitalize">{row.difficulty}</td>
-                            <td className="p-2.5">{row.topic}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-
-              {/* Ready to Import Actions */}
-              {validationErrorsCount === 0 && parsedRows.length > 0 && (
-                <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-col sm:flex-row items-center justify-between gap-4">
-                  <div>
-                    <h4 className="text-sm font-black text-emerald-900">Ready to Import!</h4>
-                    <p className="text-xs text-emerald-700 mt-0.5">
-                      {parsedRows.length} questions validated and ready for relational ingestion.
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <Button
+            <StudioPanel className="space-y-3" aria-live="polite">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-[15px] font-bold text-fg">
+                  {parsedRows.length} row{parsedRows.length === 1 ? "" : "s"} · {validationErrorsCount} problem{validationErrorsCount === 1 ? "" : "s"}
+                  {validationWarningsCount > 0 ? ` · ${validationWarningsCount} to look at` : ""}
+                </h2>
+                {validationErrorsCount === 0 && parsedRows.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
                       onClick={() => {
                         setExamPreviewIndex(0);
                         setIsExamPreviewOpen(true);
                       }}
-                      variant="outline"
-                      className="text-xs font-bold border-indigo-300 text-indigo-700 bg-white hover:bg-indigo-50"
+                      className={studioQuietAction}
                     >
-                      <Eye className="w-4 h-4 mr-1.5" /> Preview in Exam View
-                    </Button>
-
-                    <Button
-                      onClick={handleImportToDatabase}
-                      disabled={isImporting}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-6 py-2.5 rounded-xl shadow-xs"
-                    >
-                      {isImporting ? (
-                        <>
-                          <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> Ingesting...
-                        </>
-                      ) : (
-                        <>
-                          <Database className="w-4 h-4 mr-1.5" /> Import to Database
-                        </>
-                      )}
-                    </Button>
+                      Preview as student
+                    </button>
+                    <button type="button" onClick={handleImportToDatabase} disabled={isImporting} className={studioPrimaryAction}>
+                      {isImporting ? "Importing…" : `Import ${parsedRows.length} as drafts`}
+                    </button>
                   </div>
+                )}
+              </div>
+              <ul className="max-h-56 space-y-1 overflow-y-auto text-[14px]" data-bulk-messages="">
+                {validationMessages.map((msg, idx) => (
+                  <li key={idx} className={msg.type === "ok" ? "text-success-800" : msg.type === "error" ? "text-danger-700" : "text-warning-800"}>
+                    {msg.type === "ok" ? "✓ " : msg.type === "error" ? "✕ " : "! "}
+                    {plainMessage(msg.text)}
+                  </li>
+                ))}
+              </ul>
+              {parsedRows.length > 0 && (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[36rem] border-collapse text-left text-[13px]">
+                    <caption className="pb-1 text-left text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">First 5 rows</caption>
+                    <thead className="border-b border-line text-fg-secondary">
+                      <tr>
+                        <th scope="col" className="px-2 py-1.5">#</th>
+                        <th scope="col" className="px-2 py-1.5">Question</th>
+                        <th scope="col" className="px-2 py-1.5">Answer</th>
+                        <th scope="col" className="px-2 py-1.5">Difficulty</th>
+                        <th scope="col" className="px-2 py-1.5">Topic</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {parsedRows.slice(0, 5).map((row, idx) => (
+                        <tr key={idx} className="border-b border-line last:border-0">
+                          <td className="px-2 py-1.5 text-fg-secondary">{idx + 1}</td>
+                          <td className="max-w-xs truncate px-2 py-1.5 text-fg">{row.question_text}</td>
+                          <td className="px-2 py-1.5 font-semibold text-fg">{row.correct_answer}</td>
+                          <td className="px-2 py-1.5 capitalize">{row.difficulty}</td>
+                          <td className="px-2 py-1.5">{row.topic}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               )}
-            </Card>
+            </StudioPanel>
           )}
 
-          {/* Import Progress & Logs */}
           {isImporting && (
-            <Card className="p-6 bg-white border-slate-200 space-y-4 shadow-xs">
-              <div className="flex justify-between text-xs font-bold text-slate-800">
-                <span>Ingesting into Question Architecture...</span>
-                <span>
-                  {importProgress.done} / {importProgress.total} ({importProgress.pct}%)
-                </span>
+            <StudioPanel className="space-y-2" aria-live="polite">
+              <p className="text-[14px] font-semibold text-fg">
+                Importing… {importProgress.done} / {importProgress.total}
+              </p>
+              <div className="h-2 overflow-hidden rounded-none bg-ink-100" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={importProgress.pct} aria-label="Import progress">
+                <div className="h-full bg-primary-700" style={{ width: `${importProgress.pct}%` }} />
               </div>
-              <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-emerald-600 transition-all duration-300"
-                  style={{ width: `${importProgress.pct}%` }}
-                />
-              </div>
-            </Card>
+            </StudioPanel>
           )}
 
           {importLogs.length > 0 && (
-            <Card className="p-6 bg-white border-slate-200 space-y-3 shadow-xs">
-              <h4 className="text-xs font-black uppercase tracking-wider text-slate-600">Import Log</h4>
-              <div className="space-y-1.5 max-h-48 overflow-y-auto text-xs font-mono">
+            <StudioPanel className="space-y-2">
+              {!isImporting && imported > 0 && <GoToReview count={imported} what={imported === 1 ? "question imported and" : "questions imported and"} />}
+              <ul className="max-h-56 space-y-1 overflow-y-auto text-[14px]" data-bulk-log="">
                 {importLogs.map((log, idx) => (
-                  <div
-                    key={idx}
-                    className={`p-2 rounded-lg ${
-                      log.type === "ok" ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-800"
-                    }`}
-                  >
-                    {log.message}
-                  </div>
+                  <li key={idx} className={log.type === "ok" ? "text-success-800" : "text-danger-700"}>
+                    {plainMessage(log.message)}
+                  </li>
                 ))}
-              </div>
-            </Card>
+              </ul>
+            </StudioPanel>
           )}
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* EXAM VIEW PREVIEW MODAL (FULL FIDELITY EXAM ENGINE SIMULATOR)              */}
-      {/* ========================================================================= */}
-      {isExamPreviewOpen && currentPreviewQuestion && (
-        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-slate-50 w-full max-w-2xl rounded-2xl overflow-hidden shadow-2xl border border-slate-200 flex flex-col max-h-[90vh]">
-            {/* Modal Header */}
-            <div className="bg-gradient-to-r from-indigo-600 to-blue-600 text-white p-4 flex items-center justify-between">
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-widest opacity-80 block font-mono">
-                  Exam View Simulator
-                </span>
-                <h3 className="text-base font-black">
-                  Q{examPreviewIndex + 1} —{" "}
-                  {currentPreviewQuestion.section_name || currentPreviewQuestion.topic || "General"}
-                </h3>
-              </div>
-              <button
-                onClick={() => setIsExamPreviewOpen(false)}
-                className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/30 flex items-center justify-center text-white font-bold transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-6 overflow-y-auto space-y-4 flex-1">
-              <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-4">
-                {/* Meta Badges */}
-                <div className="flex items-center gap-2 flex-wrap text-[11px]">
-                  <Badge variant="indigo" className="capitalize font-bold">
-                    {currentPreviewQuestion.difficulty || "medium"}
-                  </Badge>
-                  <Badge variant="outline" className="font-bold">
-                    {String(currentPreviewQuestion.language ?? "english").toLowerCase() === "english" ? "English" : "Not English (English only)"}
-                  </Badge>
-                  {currentPreviewQuestion.topic && (
-                    <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
-                      {currentPreviewQuestion.topic}
-                    </Badge>
-                  )}
-                  {currentPreviewQuestion.pyq_year && (
-                    <Badge variant="warning" className="font-bold">
-                      PYQ {currentPreviewQuestion.pyq_year}{" "}
-                      {currentPreviewQuestion.pyq_source ? `· ${currentPreviewQuestion.pyq_source}` : ""}
-                    </Badge>
-                  )}
-                </div>
-
-                {/* Question Figure Image */}
-                {currentPreviewQuestion.question_image && (
-                  <div className="rounded-xl border border-slate-100 overflow-hidden max-h-56 flex items-center justify-center bg-slate-50">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={currentPreviewQuestion.question_image}
-                      alt="Question Figure"
-                      className="max-h-56 object-contain"
-                    />
-                  </div>
-                )}
-
-                {/* Question Text */}
-                <div className="text-base font-bold text-slate-900 leading-relaxed">
-                  {currentPreviewQuestion.question_text}
-                </div>
-
-                {/* Option Items */}
-                <div className="space-y-2.5 pt-2">
-                  {(["A", "B", "C", "D"] as const).map((key) => {
-                    const isCorrect = key === (currentPreviewQuestion.correct_answer || "").trim().toUpperCase();
-                    const val = previewOptions[key];
-                    const isImgOpt =
-                      (currentPreviewQuestion.options_type || "").toLowerCase() === "image" &&
-                      typeof val === "string" &&
-                      val.startsWith("http");
-
-                    return (
-                      <div
-                        key={key}
-                        className={`p-3 rounded-xl border-2 flex items-center justify-between text-xs font-semibold transition ${
-                          isCorrect
-                            ? "border-emerald-600 bg-emerald-50/60 text-emerald-900"
-                            : "border-slate-200 bg-white text-slate-700"
-                        }`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <span
-                            className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold font-mono ${
-                              isCorrect ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-600"
-                            }`}
-                          >
-                            {key}
-                          </span>
-                          {isImgOpt ? (
-                            /* eslint-disable-next-line @next/next/no-img-element */
-                            <img src={val} alt={`Option ${key}`} className="h-10 object-contain rounded-md" />
-                          ) : (
-                            <span>
-                              {typeof val === "object" && val !== null
-                                ? (val as { text?: string }).text || ""
-                                : String(val || "")}
-                            </span>
-                          )}
-                        </div>
-
-                        {isCorrect && <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Explanation Card */}
-                {currentPreviewQuestion.explanation && (
-                  <div className="p-3.5 rounded-xl bg-accent-50 border border-accent-200 text-xs text-accent-900 space-y-1">
-                    <p className="font-bold flex items-center gap-1">
-                      <Lightbulb className="w-3.5 h-3.5 text-accent-700" /> Explanation:
-                    </p>
-                    <p className="text-[11px] leading-relaxed text-accent-800">
-                      {currentPreviewQuestion.explanation}
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Modal Footer Navigation */}
-            <div className="p-4 bg-white border-t border-slate-200 flex items-center justify-between">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setExamPreviewIndex((prev) => Math.max(0, prev - 1))}
-                disabled={examPreviewIndex === 0}
-                className="text-xs font-bold"
-              >
-                <ArrowLeft className="w-3.5 h-3.5 mr-1" /> Previous
-              </Button>
-
-              <span className="text-xs font-mono font-bold text-slate-600">
-                {examPreviewIndex + 1} / {parsedRows.length}
-              </span>
-
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setExamPreviewIndex((prev) => Math.min(parsedRows.length - 1, prev + 1))}
-                disabled={examPreviewIndex === parsedRows.length - 1}
-                className="text-xs font-bold"
-              >
-                Next <ArrowRight className="w-3.5 h-3.5 ml-1" />
-              </Button>
-            </div>
+      {/* PREVIEW AS STUDENT (the parsed rows, one at a time; ← → keys) */}
+      <StudioDrawer
+        open={isExamPreviewOpen && !!currentPreviewQuestion}
+        onClose={() => setIsExamPreviewOpen(false)}
+        title={`Preview ${examPreviewIndex + 1} of ${parsedRows.length}`}
+        subtitle={currentPreviewQuestion ? [currentPreviewQuestion.section_name, currentPreviewQuestion.topic, currentPreviewQuestion.difficulty].filter(Boolean).join(" · ") : undefined}
+        wide
+        footer={
+          <div className="flex items-center justify-between">
+            <button type="button" onClick={() => setExamPreviewIndex((prev) => Math.max(0, prev - 1))} disabled={examPreviewIndex === 0} className={studioQuietAction}>
+              <ArrowLeft aria-hidden="true" className="size-4" /> Previous
+            </button>
+            <button type="button" onClick={() => setExamPreviewIndex((prev) => Math.min(parsedRows.length - 1, prev + 1))} disabled={examPreviewIndex === parsedRows.length - 1} className={studioQuietAction}>
+              Next <ArrowRight aria-hidden="true" className="size-4" />
+            </button>
           </div>
-        </div>
-      )}
+        }
+      >
+        {currentPreviewQuestion && (
+          <div className="space-y-4">
+            <QuestionRenderer
+              questionNumber={examPreviewIndex + 1}
+              totalQuestions={parsedRows.length}
+              questionText={currentPreviewQuestion.question_text || ""}
+              questionImageUrl={currentPreviewQuestion.question_image || null}
+              optionsType={(currentPreviewQuestion.options_type || "text").toLowerCase()}
+              options={(["A", "B", "C", "D"] as const).map((key) => {
+                const val = previewOptions[key];
+                const isImg = typeof val === "string" && /^https?:\/\//.test(val) && (currentPreviewQuestion.options_type || "").toLowerCase() === "image";
+                if (isImg) return { key, text: "", imageUrl: val };
+                if (val && typeof val === "object") return { key, text: String((val as { text?: string }).text ?? ""), imageUrl: (val as { image?: string }).image };
+                return { key, text: String(val ?? "") };
+              })}
+              selectedOption={null}
+              correctOption={(currentPreviewQuestion.correct_answer || "").trim().toUpperCase() || undefined}
+              mode="review"
+            />
+            {currentPreviewQuestion.explanation && (
+              <div>
+                <h3 className="text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">Explanation</h3>
+                <p className="whitespace-pre-wrap text-[14px] text-fg">{currentPreviewQuestion.explanation}</p>
+              </div>
+            )}
+          </div>
+        )}
+      </StudioDrawer>
     </div>
   );
+}
+
+/**
+ * ADMIN-UX-11: the importer's messages in plain words (display only — the checks and their messages are unchanged).
+ * Unknown messages are shown as they are.
+ */
+export function plainMessage(text: string): string {
+  const rules: Array<[RegExp, string | ((...m: string[]) => string)]> = [
+    [/^Row (\d+): question_text is empty$/, (_, n) => `Row ${n}: the question is empty.`],
+    [/^Row (\d+): options missing A\/B\/C\/D keys$/, (_, n) => `Row ${n}: the options need A, B, C and D.`],
+    [/^Row (\d+): options is not valid JSON — check double-quote escaping$/, (_, n) => `Row ${n}: the options could not be read — check the quotes ("" inside the cell).`],
+    [/^Row (\d+): correct_answer "(.*)" must be A, B, C, or D$/, (_, n, v) => `Row ${n}: the answer "${v}" must be A, B, C or D.`],
+    [/^Row (\d+): difficulty "(.*)" must be easy, medium, or hard$/, (_, n, v) => `Row ${n}: the difficulty "${v}" must be easy, medium or hard.`],
+    [/^Row (\d+): category_id doesn't look like a standard UUID$/, (_, n) => `Row ${n}: the exam ID looks wrong — copy the prompt again.`],
+    [/^Row (\d+): pattern_section_id doesn't look like a standard UUID$/, (_, n) => `Row ${n}: the section ID looks wrong — copy the prompt again.`],
+    [/^Missing required columns: (.*)$/, (_, c) => `These columns are missing: ${c}.`],
+    [/^All required columns found \((\d+) total columns\)$/, (_, c) => `All needed columns are there (${c} columns).`],
+    [/^Unknown columns \(will be ignored\): (.*)$/, (_, c) => `These columns are not used and will be ignored: ${c}.`],
+    [/^All (\d+) rows passed structural validation$/, (_, n) => `All ${n} rows look right.`],
+    [/^Rows (\d+)–(\d+): (\d+) questions saved as DRAFT for review ✓$/, (_, a, b, n) => `Rows ${a}–${b}: ${n} imported as drafts.`],
+    [/^Import Finished: (\d+) saved as DRAFT \(review & publish in Question Factory\), (\d+) rejected\.$/, (_, n, r) => `Done: ${n} imported as drafts, ${r} not imported.`],
+  ];
+  let out = text;
+  for (const [re, to] of rules) {
+    if (re.test(out)) {
+      out = typeof to === "string" ? out.replace(re, to) : out.replace(re, to as (...m: string[]) => string);
+      break;
+    }
+  }
+  // server check messages inside "Rows a–b: n rejected — Row k: …" lines
+  return out
+    .replace(/Image fields are not accepted in QF-1: [^.;]*\.?/g, "it uses an image, and rows with images are not imported yet.")
+    .replace(/(\w+): images are not accepted in QF-1\.?/g, "an image inside the text is not imported yet.")
+    .replace(/explanationMd must be at least (\d+) characters\.?/g, "the explanation needs at least $1 characters.")
+    .replace(/ rejected — /g, " not imported — ");
 }

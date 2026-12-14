@@ -107,12 +107,12 @@ export const ADMIN_NAV: NavGroup[] = [
       {
         label: "Questions", href: "/admin/questions", icon: "questions", access: "staff", badge: "inReview",
         tabs: [
+          // ADMIN-UX-11 (owner design #147): three tabs. Subtopics is not a tab — Bank's "No subtopic" view opens
+          // /admin/questions/subtopics (a real page); typing, AI generation and the bulk importer are Add questions' sub-tabs
           { label: "Bank", href: "/admin/questions", access: "staff" },
-          { label: "Drafts", href: "/admin/questions/drafts", access: "staff" },
+          { label: "Add questions", href: "/admin/questions/add", access: "staff" },
           { label: "Review", href: "/admin/questions/review", access: "staff" },
-          { label: "Subtopics", href: "/admin/questions/subtopics", access: "staff" },
         ],
-        actions: [{ label: "Import questions", href: "/admin/questions/import", access: "staff", inPage: true }],
       },
       { label: "Current affairs", href: "/admin/current-affairs", icon: "news", access: "staff" },
       { label: "Master tree", href: "/admin/master-tree", icon: "syllabus", access: "admin" },

@@ -6,9 +6,13 @@
  */
 export const ADMIN_REDIRECTS: ReadonlyArray<{ from: string; to: string }> = [
   // CONTENT › Questions (tabs + the import action)
-  { from: "/admin/questions/factory", to: "/admin/questions/drafts" },
+  // ADMIN-UX-11 (owner design #147): Drafts became Review (drafts waiting) + Add questions; Import became Add questions ›
+  // Bulk import. Old addresses go straight to the new page (no redirect chains).
+  { from: "/admin/questions/factory", to: "/admin/questions/review" },
   { from: "/admin/review/focus", to: "/admin/questions/review" },
-  { from: "/admin/bulk-import", to: "/admin/questions/import" },
+  { from: "/admin/bulk-import", to: "/admin/questions/add/bulk" },
+  { from: "/admin/questions/drafts", to: "/admin/questions/review" },
+  { from: "/admin/questions/import", to: "/admin/questions/add/bulk" },
   // STUDENTS › Reports & support
   { from: "/admin/question-reports", to: "/admin/support/question-reports" },
   { from: "/admin/reports", to: "/admin/support/question-reports" },

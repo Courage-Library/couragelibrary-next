@@ -3,41 +3,43 @@
 import { actionErrorMessage } from "@/lib/actions/action-result";
 import React, { useState, useMemo, useTransition, useRef, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AdminQuestionHierarchyItem,
   AdminQuestionTaxonomy,
   AdminQuestionSummaryKPIs,
 } from "@/services/admin.service";
 import {
-  createQuestionHierarchyAction,
   updateQuestionHierarchyAction,
   deleteQuestionAction,
   uploadBulkImportImageAction,
 } from "@/app/(site)/admin/actions";
+import { applySubtopicsAction } from "@/app/(site)/admin/questions/subtopics/actions";
+import type { ApplyItem } from "@/services/questions/subtopic-map.service";
+import type { PickerExam } from "@/lib/admin/exam-picker-core";
+import { ExamPicker } from "@/components/admin/exam-picker/exam-picker";
 import { StudioDrawer } from "@/components/admin/studio/studio-drawer";
-import { StudioField, StudioPageHeader, studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
-import { Card } from "@/components/ui/legacy/card";
+import { StudioField, StudioPageHeader, StudioPanel, StudioStatStrip, studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
+import { QuestionRenderer } from "@/components/ui/domain/question-renderer";
+import { ORIGIN_LABEL, STAGE_LABEL, SquareTag, chipClass, stageTone } from "@/components/admin/questions/question-ui";
 import { Button } from "@/components/ui/legacy/button";
 import { Alert } from "@/components/ui/legacy/alert";
-import {
-  HelpCircle,
-  PlusCircle,
-  FileUp,
-  Search,
-  RotateCcw,
-  Edit2,
-  Trash2,
-  Upload,
-  ChevronLeft,
-  ChevronRight,
-  Calendar,
-  Underline,
-} from "lucide-react";
+import { PlusCircle, Search, RotateCcw, Edit2, Trash2, Upload, ChevronLeft, ChevronRight, Underline, SlidersHorizontal } from "lucide-react";
 
+/**
+ * ADMIN-UX-11 (owner design #147) — Questions › BANK. One exam at a time (the shared exam picker; "All exams" too),
+ * four counts (Published, Drafts, Waiting for review, Without a subtopic), search + Section / Topic / Difficulty, "More
+ * filters" (type, language, origin, batch), status chips, a table (stem on two lines + its path + ID, difficulty, a
+ * square status tag + PYQ tag, updated), a side panel per row (student view, answer, explanation, details, mock tests;
+ * Edit) and a bulk "Set subtopic" on the selected rows through the EXISTING audited path (applySubtopicsAction →
+ * fn_question_subtopic_apply; it refuses a subtopic of another topic). Correct rate, attempts and history are not shown
+ * (owner D5: no server read exists). Every server path is unchanged; the edit form is the one this page always had.
+ */
 interface Props {
   questions: AdminQuestionHierarchyItem[];
   taxonomy: AdminQuestionTaxonomy;
   kpis: AdminQuestionSummaryKPIs;
+  pickerExams: PickerExam[];
   initialCategory?: string;
   initialPattern?: string;
   initialSection?: string;
@@ -47,45 +49,44 @@ interface Props {
 }
 
 const PAGE_SIZE = 20;
+/** the existing apply path takes at most 500 questions per call (APPLY_MAX) */
+const SUBTOPIC_BATCH_MAX = 500;
+
+type Chip = "all" | "published" | "draft" | "review" | "rejected" | "nosubtopic";
+const CHIPS: Array<{ key: Chip; label: string }> = [
+  { key: "all", label: "All" },
+  { key: "published", label: "Published" },
+  { key: "draft", label: "Draft" },
+  { key: "review", label: "In review" },
+  { key: "rejected", label: "Rejected" },
+  { key: "nosubtopic", label: "No subtopic" },
+];
+
+/** the Bank's view of a question's stage (archived questions count as neither published nor draft) */
+export function bankBucket(q: Pick<AdminQuestionHierarchyItem, "status" | "stage">): Exclude<Chip, "all" | "nosubtopic"> | "archived" {
+  if (q.status === "archived") return "archived";
+  if (q.stage === "REJECTED") return "rejected";
+  if (q.stage === "IN_REVIEW" || q.stage === "APPROVED") return "review";
+  if (q.status === "published" || q.stage === "PUBLISHED") return "published";
+  return "draft";
+}
+
+const fmtDate = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "–" : d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+};
 
 export function AdminQuestionManager({
   questions,
   taxonomy,
+  pickerExams,
   initialCategory,
-  initialPattern,
   initialSection,
+  initialTopic,
   initialQuestionId,
 }: Props) {
-  // ----------------------------------------------------
-  // Cascading Add Form State
-  // ----------------------------------------------------
-  const [formCategory, setFormCategory] = useState<string>(initialCategory || (taxonomy.exams[0]?.id || ""));
-  const [formPattern, setFormPattern] = useState<string>(initialPattern || "");
-  const [formSection, setFormSection] = useState<string>(initialSection || "");
-  const [optionsType, setOptionsType] = useState<"text" | "image" | "mixed">("text");
-
-  // Question Form Fields
-  // Courage Studio (phase 3 batch 1): the add form lives in a drawer
-  const [addOpen, setAddOpen] = useState(false);
-  const [statement, setStatement] = useState("");
-  const [questionImageUrl, setQuestionImageUrl] = useState("");
-  const [optAText, setOptAText] = useState("");
-  const [optAImg, setOptAImg] = useState("");
-  const [optBText, setOptBText] = useState("");
-  const [optBImg, setOptBImg] = useState("");
-  const [optCText, setOptCText] = useState("");
-  const [optCImg, setOptCImg] = useState("");
-  const [optDText, setOptDText] = useState("");
-  const [optDImg, setOptDImg] = useState("");
-  const [correctAnswer, setCorrectAnswer] = useState("A");
-  const [difficulty, setDifficulty] = useState("easy");
-  const [pyqSource, setPyqSource] = useState("");
-  const [pyqYear, setPyqYear] = useState("");
-  const [language, setLanguage] = useState("english");
-  const [explanation, setExplanation] = useState("");
-  const [isUploadingImg, setIsUploadingImg] = useState(false);
-
-  // Edit Modal State
+  const router = useRouter();
+  // Edit Modal State (the existing edit form — unchanged fields and action)
   const [editingQuestion, setEditingQuestion] = useState<AdminQuestionHierarchyItem | null>(null);
   const [editStatement, setEditStatement] = useState("");
   const [editImgUrl, setEditImgUrl] = useState("");
@@ -99,83 +100,55 @@ export function AdminQuestionManager({
   const [editPyqYear, setEditPyqYear] = useState("");
   const [editLanguage, setEditLanguage] = useState("english");
   const [editExplanation, setEditExplanation] = useState("");
-  const [editIsActive, setEditIsActive] = useState(true);
+  const [isUploadingImg, setIsUploadingImg] = useState(false);
 
-  // Search & Filter State
+  // the row side panel
+  const [panelQuestion, setPanelQuestion] = useState<AdminQuestionHierarchyItem | null>(null);
+
+  // Search & Filter State — the exam comes from ?category= (an id or a slug) like before
+  const initialExam = taxonomy.exams.find((e) => e.id === initialCategory || e.slug === initialCategory)?.id ?? "ALL";
+  const [examId, setExamId] = useState<string>(initialExam);
   const [searchQuery, setSearchQuery] = useState("");
-  const [filterCategory, setFilterCategory] = useState<string>("ALL");
-  const [filterPattern, setFilterPattern] = useState<string>("ALL");
-  const [filterSection, setFilterSection] = useState<string>("ALL");
+  const [filterSection, setFilterSection] = useState<string>(initialSection && taxonomy.subjects.some((s) => s.id === initialSection) ? initialSection : "ALL");
+  const [filterTopic, setFilterTopic] = useState<string>(initialTopic && taxonomy.topics.some((t) => t.id === initialTopic) ? initialTopic : "ALL");
   const [filterDifficulty, setFilterDifficulty] = useState<string>("ALL");
+  const [moreOpen, setMoreOpen] = useState(false);
   const [filterPyq, setFilterPyq] = useState<string>("ALL");
   const [filterLanguage, setFilterLanguage] = useState<string>("ALL");
+  const [filterOrigin, setFilterOrigin] = useState<string>("ALL");
+  const [filterBatch, setFilterBatch] = useState<string>("ALL");
+  const [chip, setChip] = useState<Chip>("all");
   const [currentPage, setCurrentPage] = useState(1);
+
+  // bulk "Set subtopic"
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkSubtopic, setBulkSubtopic] = useState("");
 
   // Feedback State
   const [actionFeedback, setActionFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const addTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const editTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
-  // ----------------------------------------------------
-  // Cascading Form Selectors
-  // ----------------------------------------------------
-  const availablePatternsForForm = useMemo(() => {
-    if (!formCategory) return taxonomy.patterns;
-    return taxonomy.patterns.filter((p) => !p.examId || p.examId === formCategory);
-  }, [formCategory, taxonomy.patterns]);
-
-  // Set default pattern when form category changes
-  const handleFormCategoryChange = (catId: string) => {
-    setFormCategory(catId);
-    const validPatterns = taxonomy.patterns.filter((p) => !p.examId || p.examId === catId);
-    setFormPattern(validPatterns[0]?.id || "");
-    setFormSection(taxonomy.subjects[0]?.id || "");
-  };
-
-  const handleFormPatternChange = (patId: string) => {
-    setFormPattern(patId);
-    setFormSection(taxonomy.subjects[0]?.id || "");
-  };
-
-  // ----------------------------------------------------
-  // Cascading Filter Selectors
-  // ----------------------------------------------------
-  const availablePatternsForFilter = useMemo(() => {
-    if (filterCategory === "ALL") return taxonomy.patterns;
-    return taxonomy.patterns.filter((p) => !p.examId || p.examId === filterCategory);
-  }, [filterCategory, taxonomy.patterns]);
-
-  const handleFilterCategoryChange = (catId: string) => {
-    setFilterCategory(catId);
-    setFilterPattern("ALL");
-    setFilterSection("ALL");
-    setCurrentPage(1);
-  };
-
-  const handleFilterPatternChange = (patId: string) => {
-    setFilterPattern(patId);
-    setFilterSection("ALL");
-    setCurrentPage(1);
-  };
-
+  const resetPage = () => setCurrentPage(1);
   const resetAllFilters = () => {
     setSearchQuery("");
-    setFilterCategory("ALL");
-    setFilterPattern("ALL");
     setFilterSection("ALL");
+    setFilterTopic("ALL");
     setFilterDifficulty("ALL");
     setFilterPyq("ALL");
     setFilterLanguage("ALL");
+    setFilterOrigin("ALL");
+    setFilterBatch("ALL");
+    setChip("all");
     setCurrentPage(1);
   };
 
   // ----------------------------------------------------
-  // Underline Formatter
+  // Underline Formatter (edit form)
   // ----------------------------------------------------
-  const applyUnderline = (isEdit: boolean) => {
-    const ta = isEdit ? editTextareaRef.current : addTextareaRef.current;
+  const applyUnderline = () => {
+    const ta = editTextareaRef.current;
     if (!ta) return;
     const start = ta.selectionStart;
     const end = ta.selectionEnd;
@@ -184,24 +157,18 @@ export function AdminQuestionManager({
       return;
     }
     const val = ta.value;
-    const selected = val.substring(start, end);
-    const wrapped = `[[u]]${selected}[[/u]]`;
-    const newVal = val.substring(0, start) + wrapped + val.substring(end);
-    if (isEdit) {
-      setEditStatement(newVal);
-    } else {
-      setStatement(newVal);
-    }
+    const wrapped = `[[u]]${val.substring(start, end)}[[/u]]`;
+    setEditStatement(val.substring(0, start) + wrapped + val.substring(end));
   };
 
   // ----------------------------------------------------
-  // Image Upload Handlers
+  // Image Upload Handler (edit form)
   // ----------------------------------------------------
-  const handleImageUpload = async (file: File, target: "question" | "A" | "B" | "C" | "D" | "editQ") => {
+  const handleImageUpload = async (file: File) => {
     setIsUploadingImg(true);
     const formData = new FormData();
     formData.append("file", file);
-    formData.append("folder", target === "question" || target === "editQ" ? "questions" : "options");
+    formData.append("folder", "questions");
 
     // LOGO-P0b audit: a thrown call (413 / network / server error) must not leave the spinner on forever
     if (file.size > 1024 * 1024) {
@@ -216,77 +183,14 @@ export function AdminQuestionManager({
       alert("Image upload failed: " + res.error);
       return;
     }
-
-    if (res.url) {
-      if (target === "question") setQuestionImageUrl(res.url);
-      else if (target === "editQ") setEditImgUrl(res.url);
-      else if (target === "A") setOptAImg(res.url);
-      else if (target === "B") setOptBImg(res.url);
-      else if (target === "C") setOptCImg(res.url);
-      else if (target === "D") setOptDImg(res.url);
-    }
-  };
-
-  // ----------------------------------------------------
-  // Create Question Submission
-  // ----------------------------------------------------
-  const handleCreateQuestion = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formCategory || !statement || !correctAnswer) {
-      setActionFeedback({ type: "error", text: "Please fill Category, Question Text, and Correct Answer." });
-      return;
-    }
-
-    const formData = new FormData();
-    formData.append("statement", statement);
-    formData.append("topicId", formSection || (taxonomy.topics[0]?.id || ""));
-    formData.append("examId", formCategory); // EXAM-QUESTION-LINK-1: the question's ONE exam (required)
-    formData.append("difficulty", difficulty);
-    formData.append("language", language);
-    formData.append("optionsType", optionsType);
-    if (questionImageUrl) formData.append("questionImageUrl", questionImageUrl);
-    formData.append("correctOptionKey", correctAnswer);
-    if (explanation) formData.append("explanation", explanation);
-    if (pyqSource) formData.append("pyqSource", pyqSource);
-    if (pyqYear) formData.append("pyqYear", pyqYear);
-
-    formData.append("optAText", optAText);
-    if (optAImg) formData.append("optAImg", optAImg);
-    formData.append("optBText", optBText);
-    if (optBImg) formData.append("optBImg", optBImg);
-    formData.append("optCText", optCText);
-    if (optCImg) formData.append("optCImg", optCImg);
-    formData.append("optDText", optDText);
-    if (optDImg) formData.append("optDImg", optDImg);
-
-    startTransition(async () => {
-      const res = await createQuestionHierarchyAction(null, formData);
-      if (res.error) {
-        setActionFeedback({ type: "error", text: actionErrorMessage(res) });
-      } else {
-        setActionFeedback({ type: "success", text: "Question added." });
-        setAddOpen(false);
-        setStatement("");
-        setQuestionImageUrl("");
-        setOptAText("");
-        setOptAImg("");
-        setOptBText("");
-        setOptBImg("");
-        setOptCText("");
-        setOptCImg("");
-        setOptDText("");
-        setOptDImg("");
-        setExplanation("");
-        setPyqSource("");
-        setPyqYear("");
-      }
-    });
+    if (res.url) setEditImgUrl(res.url);
   };
 
   // ----------------------------------------------------
   // Open Edit Modal
   // ----------------------------------------------------
   const openEditModal = (q: AdminQuestionHierarchyItem) => {
+    setPanelQuestion(null);
     setEditingQuestion(q);
     setEditStatement(q.statement || "");
     setEditImgUrl(q.imageUrl || "");
@@ -305,7 +209,6 @@ export function AdminQuestionManager({
     setEditPyqYear(q.pyqYear ? String(q.pyqYear) : "");
     setEditLanguage(q.language || "english");
     setEditExplanation(q.explanationMd || "");
-    setEditIsActive(q.status === "published");
   };
 
   // Q7: /admin/questions?question=<id> opens that question once (a question not in the list opens nothing)
@@ -345,59 +248,64 @@ export function AdminQuestionManager({
       if (res.error) {
         setActionFeedback({ type: "error", text: actionErrorMessage(res) });
       } else {
-        setActionFeedback({ type: "success", text: "✓ Question updated successfully!" });
+        setActionFeedback({ type: "success", text: res.message || "Question updated." });
         setEditingQuestion(null);
       }
     });
   };
 
+  const deleteQuestion = (q: AdminQuestionHierarchyItem) => {
+    if (confirm(`Are you sure you want to delete this question?`)) {
+      startTransition(async () => {
+        const res = await deleteQuestionAction(q.id);
+        if (res.error) setActionFeedback({ type: "error", text: actionErrorMessage(res) });
+        if (res.message) setActionFeedback({ type: "success", text: res.message });
+        setPanelQuestion(null);
+      });
+    }
+  };
+
   // ----------------------------------------------------
-  // Filter and Pagination Logic
+  // Scope (exam) → counts → filters → chips → page
   // ----------------------------------------------------
+  const inExam = useMemo(() => (examId === "ALL" ? questions : questions.filter((q) => q.categoryId === examId)), [questions, examId]);
+
+  const counts = useMemo(() => {
+    const c = { published: 0, draft: 0, review: 0, rejected: 0, nosubtopic: 0 };
+    for (const q of inExam) {
+      const b = bankBucket(q);
+      if (b !== "archived") c[b] += 1;
+      if (!q.subtopicId) c.nosubtopic += 1;
+    }
+    return c;
+  }, [inExam]);
+
+  const topicsForFilter = useMemo(
+    () => (filterSection === "ALL" ? taxonomy.topics : taxonomy.topics.filter((t) => t.subjectId === filterSection)),
+    [filterSection, taxonomy.topics],
+  );
+  const batches = useMemo(() => [...new Set(inExam.map((q) => q.batchId).filter((b): b is string => !!b))].sort(), [inExam]);
+
   const filteredQuestions = useMemo(() => {
-    return questions.filter((q) => {
-      if (searchQuery.trim()) {
-        const query = searchQuery.toLowerCase().trim();
-        const matchesStatement = q.statement.toLowerCase().includes(query);
-        const matchesTopic = q.topicName.toLowerCase().includes(query);
-        const matchesSection = q.sectionName.toLowerCase().includes(query);
-        const matchesCategory = q.categoryName.toLowerCase().includes(query);
-        const matchesPyq = q.pyqSource?.toLowerCase().includes(query) || String(q.pyqYear || "").includes(query);
-        if (!matchesStatement && !matchesTopic && !matchesSection && !matchesCategory && !matchesPyq) {
-          return false;
-        }
+    const query = searchQuery.toLowerCase().trim();
+    return inExam.filter((q) => {
+      if (query) {
+        const hay = [q.statement, q.topicName, q.sectionName, q.subtopicName ?? "", q.id, q.pyqSource ?? "", String(q.pyqYear ?? "")].join(" ").toLowerCase();
+        if (!hay.includes(query)) return false;
       }
-
-      if (filterCategory !== "ALL") {
-        const matchesCat = q.categoryId === filterCategory || q.categoryName.toLowerCase() === filterCategory.toLowerCase();
-        if (!matchesCat) return false;
-      }
-
-      if (filterPattern !== "ALL") {
-        const matchesPat = q.patternId === filterPattern || q.patternName.toLowerCase() === filterPattern.toLowerCase();
-        if (!matchesPat) return false;
-      }
-
-      if (filterSection !== "ALL") {
-        const matchesSec = q.sectionId === filterSection || q.sectionName.toLowerCase() === filterSection.toLowerCase();
-        if (!matchesSec) return false;
-      }
-
-      if (filterDifficulty !== "ALL" && q.difficulty.toLowerCase() !== filterDifficulty.toLowerCase()) {
-        return false;
-      }
-
-      if (filterPyq === "pyq" && !q.isPyq && !q.pyqYear) {
-        return false;
-      }
-
-      if (filterLanguage !== "ALL" && q.language.toLowerCase() !== filterLanguage.toLowerCase()) {
-        return false;
-      }
-
+      if (filterSection !== "ALL" && q.sectionId !== filterSection) return false;
+      if (filterTopic !== "ALL" && q.topicId !== filterTopic) return false;
+      if (filterDifficulty !== "ALL" && q.difficulty.toLowerCase() !== filterDifficulty) return false;
+      if (filterPyq === "pyq" && !q.isPyq && !q.pyqYear) return false;
+      if (filterPyq === "original" && (q.isPyq || q.pyqYear)) return false;
+      if (filterLanguage !== "ALL" && q.language.toLowerCase() !== filterLanguage) return false;
+      if (filterOrigin !== "ALL" && (q.origin ?? "LEGACY_UNKNOWN") !== filterOrigin) return false;
+      if (filterBatch !== "ALL" && q.batchId !== filterBatch) return false;
+      if (chip === "nosubtopic") return !q.subtopicId;
+      if (chip !== "all" && bankBucket(q) !== chip) return false;
       return true;
     });
-  }, [questions, searchQuery, filterCategory, filterPattern, filterSection, filterDifficulty, filterPyq, filterLanguage]);
+  }, [inExam, searchQuery, filterSection, filterTopic, filterDifficulty, filterPyq, filterLanguage, filterOrigin, filterBatch, chip]);
 
   const totalItems = filteredQuestions.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
@@ -405,791 +313,496 @@ export function AdminQuestionManager({
   const startIndex = (validPage - 1) * PAGE_SIZE;
   const paginatedQuestions = filteredQuestions.slice(startIndex, startIndex + PAGE_SIZE);
 
+  // ----------------------------------------------------
+  // Bulk "Set subtopic" (existing path: one topic at a time — the DB refuses a subtopic of another topic)
+  // ----------------------------------------------------
+  const selectedRows = useMemo(() => questions.filter((q) => selected.has(q.id)), [questions, selected]);
+  const selectedTopics = useMemo(() => [...new Set(selectedRows.map((q) => q.topicId ?? ""))], [selectedRows]);
+  const oneTopic = selectedTopics.length === 1 && selectedTopics[0] !== "" ? selectedTopics[0] : null;
+  const subtopicsOfTopic = useMemo(() => (oneTopic ? taxonomy.subtopics.filter((s) => s.topicId === oneTopic) : []), [oneTopic, taxonomy.subtopics]);
+  const pageIds = paginatedQuestions.map((q) => q.id);
+  const allOnPage = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
+
+  const toggle = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const togglePage = () =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (allOnPage) pageIds.forEach((id) => next.delete(id));
+      else pageIds.forEach((id) => next.add(id));
+      return next;
+    });
+
+  const setSubtopicForSelected = () => {
+    if (!oneTopic || !bulkSubtopic || selectedRows.length === 0) return;
+    if (selectedRows.length > SUBTOPIC_BATCH_MAX) {
+      setActionFeedback({ type: "error", text: `Select at most ${SUBTOPIC_BATCH_MAX} questions at a time.` });
+      return;
+    }
+    const items: ApplyItem[] = selectedRows.map((q) => ({ questionId: q.id, action: "change", subtopicId: bulkSubtopic }));
+    startTransition(async () => {
+      const res = await applySubtopicsAction(items);
+      if (!res.success) {
+        setActionFeedback({ type: "error", text: actionErrorMessage(res, "The subtopic could not be set. Nothing was changed.") });
+        return;
+      }
+      const d = (res as { data?: { set: number; skipped: number } }).data;
+      setActionFeedback({ type: "success", text: `Subtopic set on ${d?.set ?? selectedRows.length} question${(d?.set ?? selectedRows.length) === 1 ? "" : "s"}.` });
+      setSelected(new Set());
+      setBulkSubtopic("");
+      router.refresh();
+    });
+  };
+
+  const examTitle = examId === "ALL" ? "all exams" : taxonomy.exams.find((e) => e.id === examId)?.title ?? "this exam";
+  const pathOf = (q: AdminQuestionHierarchyItem) => [q.sectionName, q.topicName, q.subtopicName ?? "No subtopic"].join(" › ");
 
   return (
-    <div className="space-y-6 max-w-7xl pb-16">
+    <div className="max-w-7xl space-y-5 pb-16" data-questions-bank="">
       <StudioPageHeader
         title="Question bank"
-        description="Every question students can see, with its exam, difficulty and past-paper details. Questions are in English (decision #35)."
-        actions={
-          <Link href="/admin/questions/import" className={studioQuietAction}>
-            <FileUp aria-hidden="true" className="size-4" />
-            Import questions
-          </Link>
-        }
+        description="Every question, by exam: what students see, what is waiting for review and what still needs a subtopic."
         primary={
-          <button type="button" onClick={() => setAddOpen(true)} className={studioPrimaryAction}>
+          <Link href="/admin/questions/add" className={studioPrimaryAction}>
             <PlusCircle aria-hidden="true" className="size-4" />
-            Add question
-          </button>
+            Add questions
+          </Link>
         }
       />
 
-      {/* Feedback Alerts */}
       {actionFeedback && (
         <Alert variant={actionFeedback.type === "success" ? "success" : "error"}>
           {actionFeedback.text}
         </Alert>
       )}
 
-      {/* Courage Studio list + drawer: "Add question" opens the form in a drawer */}
-      <StudioDrawer open={addOpen} onClose={() => setAddOpen(false)} title="Add question" subtitle="Saved questions appear in the list.">
-        <div>
-
-            <form onSubmit={handleCreateQuestion} className="space-y-4">
-              {/* Category / Pattern / Section Cascading Dropdowns */}
-              <div>
-                <label htmlFor="qm-field-1" className="block text-xs font-bold text-slate-700 mb-1">
-                  Category <span className="text-danger-700">*</span>
-                </label>
-                <select id="qm-field-1"
-                  value={formCategory}
-                  onChange={(e) => handleFormCategoryChange(e.target.value)}
-                  className="w-full px-3 py-2.5 text-xs font-semibold rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:border-blue-500"
-                  required
-                >
-                  <option value="">— Select Category —</option>
-                  {taxonomy.exams.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="qm-field-2" className="block text-xs font-bold text-slate-700 mb-1">Exam Pattern</label>
-                <select id="qm-field-2"
-                  value={formPattern}
-                  onChange={(e) => handleFormPatternChange(e.target.value)}
-                  className="w-full px-3 py-2.5 text-xs font-semibold rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:border-blue-500"
-                >
-                  <option value="">— Select Pattern —</option>
-                  {availablePatternsForForm.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="qm-field-3" className="block text-xs font-bold text-slate-700 mb-1">Section</label>
-                <select id="qm-field-3"
-                  value={formSection}
-                  onChange={(e) => setFormSection(e.target.value)}
-                  className="w-full px-3 py-2.5 text-xs font-semibold rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:border-blue-500"
-                >
-                  <option value="">— Select Section —</option>
-                  {taxonomy.subjects.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Question Text with Underline Helper */}
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label htmlFor="qm-field-4" className="block text-xs font-bold text-slate-700">
-                    Question Text <span className="text-danger-700">*</span>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => applyUnderline(false)}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold border border-slate-200 rounded-md bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-blue-600 transition"
-                  >
-                    <Underline className="w-3 h-3" /> Underline Selection
-                  </button>
-                </div>
-                <textarea id="qm-field-4"
-                  ref={addTextareaRef}
-                  value={statement}
-                  onChange={(e) => setStatement(e.target.value)}
-                  placeholder="Enter question statement... (supports [[u]]underline[[/u]])"
-                  rows={3}
-                  className="w-full px-3 py-2.5 text-xs font-mono rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-hidden focus:border-blue-500 resize-none"
-                  required
-                />
-              </div>
-
-              {/* Question Figure Image (Optional) */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Question Figure <span className="text-slate-400 font-normal">(optional diagram)</span>
-                </label>
-                <div className="flex items-center gap-3">
-                  <label className="flex-1 flex items-center justify-center gap-2 p-3 rounded-xl border-2 border-dashed border-blue-200 bg-blue-50/50 hover:bg-blue-50 cursor-pointer text-xs font-semibold text-blue-700 transition">
-                    <Upload className="w-4 h-4" />
-                    <span>{questionImageUrl ? "✓ Figure Uploaded" : "Upload Diagram Image"}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) handleImageUpload(file, "question");
-                      }}
-                    />
-                  </label>
-                  {questionImageUrl && (
-                    <button
-                      type="button"
-                      onClick={() => setQuestionImageUrl("")}
-                      className="text-xs text-rose-500 hover:underline shrink-0"
-                    >
-                      ✕ Remove
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Options Type Selector */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Options Type</label>
-                <div className="grid grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setOptionsType("text")}
-                    className={`py-2 text-xs font-bold rounded-xl border transition ${
-                      optionsType === "text"
-                        ? "bg-blue-50 text-blue-700 border-blue-500"
-                        : "bg-white text-slate-600 border-slate-200"
-                    }`}
-                  >
-                    Text
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setOptionsType("image")}
-                    className={`py-2 text-xs font-bold rounded-xl border transition ${
-                      optionsType === "image"
-                        ? "bg-blue-50 text-blue-700 border-blue-500"
-                        : "bg-white text-slate-600 border-slate-200"
-                    }`}
-                  >
-                    Images
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setOptionsType("mixed")}
-                    className={`py-2 text-xs font-bold rounded-xl border transition ${
-                      optionsType === "mixed"
-                        ? "bg-blue-50 text-blue-700 border-blue-500"
-                        : "bg-white text-slate-600 border-slate-200"
-                    }`}
-                  >
-                    Mixed
-                  </button>
-                </div>
-              </div>
-
-              {/* Options A-D Container */}
-              <div className="space-y-3">
-                {[
-                  { key: "A", text: optAText, setText: setOptAText, img: optAImg, setImg: setOptAImg, color: "text-emerald-700" },
-                  { key: "B", text: optBText, setText: setOptBText, img: optBImg, setImg: setOptBImg, color: "text-blue-700" },
-                  { key: "C", text: optCText, setText: setOptCText, img: optCImg, setImg: setOptCImg, color: "text-purple-700" },
-                  { key: "D", text: optDText, setText: setOptDText, img: optDImg, setImg: setOptDImg, color: "text-accent-700" },
-                ].map((opt) => (
-                  <div key={opt.key} className="p-3 rounded-xl border border-slate-200 bg-white space-y-2">
-                    <label className={`block text-xs font-bold ${opt.color}`}>Option {opt.key}</label>
-                    {(optionsType === "text" || optionsType === "mixed") && (
-                      <input
-                        type="text"
-                        value={opt.text}
-                        onChange={(e) => opt.setText(e.target.value)}
-                        placeholder={`Option ${opt.key} text`}
-                        className="w-full px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white focus:outline-hidden focus:border-blue-500"
-                      />
-                    )}
-                    {(optionsType === "image" || optionsType === "mixed") && (
-                      <div className="flex items-center gap-2">
-                        <label className="flex-1 flex items-center justify-center gap-1.5 p-2 rounded-lg border border-dashed border-slate-200 bg-slate-50 hover:bg-blue-50 cursor-pointer text-xs font-medium text-slate-600">
-                          <Upload className="w-3.5 h-3.5" />
-                          <span>{opt.img ? `✓ Image for Option ${opt.key}` : `Upload Image ${opt.key}`}</span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (file) handleImageUpload(file, opt.key as "A" | "B" | "C" | "D");
-                            }}
-                          />
-                        </label>
-                        {opt.img && (
-                          <button
-                            type="button"
-                            onClick={() => opt.setImg("")}
-                            className="text-xs text-rose-500 hover:underline"
-                          >
-                            ✕
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-
-              {/* Correct Answer & Difficulty */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="qm-field-5" className="block text-xs font-bold text-slate-700 mb-1">
-                    Correct Answer <span className="text-danger-700">*</span>
-                  </label>
-                  <select id="qm-field-5"
-                    value={correctAnswer}
-                    onChange={(e) => setCorrectAnswer(e.target.value)}
-                    className="w-full px-3 py-2.5 text-xs font-semibold rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:border-blue-500"
-                    required
-                  >
-                    <option value="A">Option A</option>
-                    <option value="B">Option B</option>
-                    <option value="C">Option C</option>
-                    <option value="D">Option D</option>
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="qm-field-6" className="block text-xs font-bold text-slate-700 mb-1">Difficulty</label>
-                  <select id="qm-field-6"
-                    value={difficulty}
-                    onChange={(e) => setDifficulty(e.target.value)}
-                    className="w-full px-3 py-2.5 text-xs font-semibold rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:border-blue-500"
-                  >
-                    <option value="easy">Easy</option>
-                    <option value="medium">Medium</option>
-                    <option value="hard">Hard</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* PYQ Details */}
-              <div className="p-4 rounded-xl border border-accent-200 bg-accent-50/60 space-y-3">
-                <label className="block text-xs font-bold text-accent-900 flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-accent-700" />
-                  PYQ Details <span className="text-accent-700 font-normal">(optional)</span>
-                </label>
-                <div className="grid grid-cols-2 gap-3">
-                  <input
-                    type="text"
-                    value={pyqSource}
-                    onChange={(e) => setPyqSource(e.target.value)}
-                    placeholder="e.g. SSC CGL, Railway"
-                    aria-label="PYQ exam"
-                    className="w-full px-3 py-2 text-xs font-semibold rounded-lg border border-accent-200 bg-white focus:outline-hidden focus:border-accent-500"
-                  />
-                  <input
-                    type="number"
-                    value={pyqYear}
-                    onChange={(e) => setPyqYear(e.target.value)}
-                    placeholder="e.g. 2022"
-                    aria-label="PYQ year"
-                    min={1990}
-                    max={2030}
-                    className="w-full px-3 py-2 text-xs font-semibold rounded-lg border border-accent-200 bg-white focus:outline-hidden focus:border-accent-500"
-                  />
-                </div>
-              </div>
-
-              {/* Language Selector */}
-              <div>
-                <label htmlFor="qm-field-7" className="block text-xs font-bold text-slate-700 mb-1">Language</label>
-                <select id="qm-field-7"
-                  value={language}
-                  onChange={(e) => setLanguage(e.target.value)}
-                  className="w-full px-3 py-2.5 text-xs font-semibold rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:border-blue-500"
-                >
-                  <option value="english">English</option>
-                </select>
-              </div>
-
-              {/* Explanation */}
-              <div>
-                <label htmlFor="qm-field-8" className="block text-xs font-bold text-slate-700 mb-1">Explanation</label>
-                <textarea id="qm-field-8"
-                  value={explanation}
-                  onChange={(e) => setExplanation(e.target.value)}
-                  placeholder="Explain the solution..."
-                  rows={2}
-                  className="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:border-blue-500 resize-none"
-                />
-              </div>
-
-              {/* Submit Button */}
-              <Button
-                type="submit"
-                variant="default"
-                disabled={isPending || isUploadingImg}
-                className="w-full font-semibold bg-primary-700 hover:bg-primary-800 text-white shadow-2xs flex items-center justify-center gap-2 py-2.5 rounded-xl transition"
-              >
-                <PlusCircle className="w-4 h-4" />
-                {isPending ? "Saving Question..." : "Add Question"}
-              </Button>
-            </form>
-        </div>
-      </StudioDrawer>
-
-      <div className="flex flex-col gap-4">
-        {/* Question bank list & filters */}
-        <div className="space-y-4">
-          {/* Filters Bar */}
-          <Card className="p-4 bg-white border-slate-200/80 rounded-2xl shadow-2xs space-y-3">
-            <div className="relative w-full">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setCurrentPage(1);
-                }}
-                placeholder="Search question text, section, or PYQ..."
-                aria-label="Search questions"
-                className="w-full pl-9 pr-3 py-2 text-xs font-medium rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-hidden focus:border-blue-500"
-              />
-            </div>
-
-            {/* Filter Dropdowns Grid */}
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-              <StudioField label="Exam" htmlFor="qm-filterCategory">
-              <select
-                id="qm-filterCategory"
-                value={filterCategory}
-                onChange={(e) => handleFilterCategoryChange(e.target.value)}
-                className={studioControl}
-              >
-                <option value="ALL">All Categories</option>
-                {taxonomy.exams.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.title}
-                  </option>
-                ))}
-              </select>
-              </StudioField>
-
-              <StudioField label="Pattern" htmlFor="qm-filterPattern">
-              <select
-                id="qm-filterPattern"
-                value={filterPattern}
-                onChange={(e) => handleFilterPatternChange(e.target.value)}
-                className={studioControl}
-              >
-                <option value="ALL">All Patterns</option>
-                {availablePatternsForFilter.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-              </StudioField>
-
-              <StudioField label="Section" htmlFor="qm-filterSection">
-              <select
-                id="qm-filterSection"
-                value={filterSection}
-                onChange={(e) => {
-                  setFilterSection(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className={studioControl}
-              >
-                <option value="ALL">All Sections</option>
-                {taxonomy.subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-              </StudioField>
-
-              <StudioField label="Difficulty" htmlFor="qm-filterDifficulty">
-              <select
-                id="qm-filterDifficulty"
-                value={filterDifficulty}
-                onChange={(e) => {
-                  setFilterDifficulty(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className={studioControl}
-              >
-                <option value="ALL">All Difficulties</option>
-                <option value="easy">Easy</option>
-                <option value="medium">Medium</option>
-                <option value="hard">Hard</option>
-              </select>
-              </StudioField>
-
-              <StudioField label="Type" htmlFor="qm-filterPyq">
-              <select
-                id="qm-filterPyq"
-                value={filterPyq}
-                onChange={(e) => {
-                  setFilterPyq(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className={studioControl}
-              >
-                <option value="ALL">All Types</option>
-                <option value="pyq">PYQ Questions Only</option>
-              </select>
-              </StudioField>
-
-              <StudioField label="Language" htmlFor="qm-filterLanguage">
-              <select
-                id="qm-filterLanguage"
-                value={filterLanguage}
-                onChange={(e) => {
-                  setFilterLanguage(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className={studioControl}
-              >
-                <option value="ALL">All Languages</option>
-                <option value="english">English</option>
-              </select>
-              </StudioField>
-            </div>
-
-            {/* Results Count & Reset Filters */}
-            <div className="flex items-center justify-between pt-1 text-xs">
-              <span className="text-slate-500">
-                {totalItems === 0
-                  ? "No questions found"
-                  : `Showing ${startIndex + 1}–${Math.min(startIndex + PAGE_SIZE, totalItems)} of ${totalItems} questions`}
-              </span>
-              <button
-                type="button"
-                onClick={resetAllFilters}
-                className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:text-blue-700 transition"
-              >
-                <RotateCcw className="w-3 h-3" /> Reset filters
-              </button>
-            </div>
-          </Card>
-
-          {/* Question List Cards */}
-          {paginatedQuestions.length === 0 ? (
-            <Card className="p-12 text-center bg-white border-slate-200/80 rounded-2xl space-y-2">
-              <HelpCircle className="w-8 h-8 mx-auto text-slate-300" />
-              <p className="text-xs text-slate-500 font-medium">No questions match your filters.</p>
-              <Button variant="outline" size="sm" onClick={resetAllFilters} className="text-xs font-semibold">
-                Clear All Filters
-              </Button>
-            </Card>
-          ) : (
-            <div className="space-y-3">
-              {paginatedQuestions.map((q) => (
-                <Card
-                  key={q.id}
-                  className="p-4 bg-white border border-slate-200/80 hover:border-slate-300 rounded-2xl transition shadow-2xs space-y-2.5"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex-1">
-                      <p className="text-xs font-semibold text-slate-800 leading-snug line-clamp-2">
-                        {q.statement}
-                        {q.imageUrl && (
-                          /* eslint-disable-next-line @next/next/no-img-element */
-                          <img
-                            src={q.imageUrl}
-                            alt="Figure"
-                            className="h-7 w-10 object-contain rounded-md border border-slate-200 inline-block ml-1.5 align-middle"
-                          />
-                        )}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        onClick={() => openEditModal(q)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-2xs transition"
-                      >
-                        <Edit2 className="w-3 h-3" /> Edit
-                      </button>
-                      <button
-                        onClick={() => {
-                          if (confirm(`Are you sure you want to delete this question?`)) {
-                            startTransition(async () => {
-                              const res = await deleteQuestionAction(q.id);
-                              if (res.error) setActionFeedback({ type: "error", text: actionErrorMessage(res) });
-                              if (res.message) setActionFeedback({ type: "success", text: res.message });
-                            });
-                          }
-                        }}
-                        disabled={isPending}
-                        className="focus-ring inline-flex size-9 items-center justify-center rounded-control border border-danger-200 text-danger-700 hover:bg-danger-50"
-                        aria-label="Delete question"
-                        title="Delete question"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Badges Row matching legacy UI */}
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                    {q.categoryName && (
-                      <span className="bg-slate-100 border border-slate-200 text-slate-700 px-2 py-0.5 rounded-md font-semibold text-[11px]">
-                        {q.categoryName}
-                      </span>
-                    )}
-                    <span
-                      className={`px-2 py-0.5 rounded-md font-semibold text-[11px] border capitalize ${
-                        q.difficulty === "easy"
-                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                          : q.difficulty === "medium"
-                          ? "bg-accent-50 text-accent-700 border-accent-200"
-                          : "bg-rose-50 text-rose-700 border-rose-200"
-                      }`}
-                    >
-                      {q.difficulty}
-                    </span>
-                    {(q.pyqYear || q.pyqSource) && (
-                      <span className="bg-accent-50 border border-accent-200 text-accent-800 px-2 py-0.5 rounded-md font-semibold text-[11px]">
-                        PYQ {q.pyqSource ? `${q.pyqSource} · ` : ""}{q.pyqYear || ""}
-                      </span>
-                    )}
-                    {q.optionsType && q.optionsType !== "text" && (
-                      <span className="bg-indigo-50 border border-indigo-200 text-indigo-700 px-2 py-0.5 rounded-md font-semibold text-[11px]">
-                        {q.optionsType} options
-                      </span>
-                    )}
-                    {q.status !== "published" && (
-                      <span className="rounded-badge border border-ink-300 bg-ink-100 px-2 py-0.5 text-caption font-semibold text-ink-700">
-                        Inactive
-                      </span>
-                    )}
-                  </div>
-                </Card>
-              ))}
-            </div>
-          )}
-
-          {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="flex items-center justify-center gap-1.5 pt-4">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={validPage === 1}
-                aria-label="Previous page"
-                className="px-2.5 py-1 text-xs"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </Button>
-
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((pgNum) => (
-                <Button
-                  key={pgNum}
-                  variant={pgNum === validPage ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setCurrentPage(pgNum)}
-                  className={`text-xs px-3 py-1 font-bold ${
-                    pgNum === validPage ? "bg-primary-700 text-white" : "border-slate-200 text-slate-700"
-                  }`}
-                >
-                  {pgNum}
-                </Button>
-              ))}
-
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                disabled={validPage === totalPages}
-                aria-label="Next page"
-                className="px-2.5 py-1 text-xs"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </Button>
-            </div>
-          )}
-        </div>
+      <div className="max-w-md" data-bank-exam-picker="">
+        <ExamPicker
+          exams={pickerExams}
+          label="Exam"
+          allowAll={{ value: "ALL", label: "All exams" }}
+          selectedId={examId}
+          onChange={(v) => {
+            setExamId(v);
+            setSelected(new Set());
+            resetPage();
+          }}
+        />
       </div>
 
-      {/* EDIT QUESTION (Courage Studio drawer) */}
-      <StudioDrawer open={!!editingQuestion} onClose={() => setEditingQuestion(null)} title="Edit question">
-        {editingQuestion && (
-          <div>
-            <form onSubmit={handleSaveEdit} className="space-y-4">
-              {/* Question Text */}
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label htmlFor="qm-field-9" className="block text-xs font-bold text-slate-700">Question Text</label>
-                  <button
-                    type="button"
-                    onClick={() => applyUnderline(true)}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold border border-slate-200 rounded-md bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-blue-600 transition"
-                  >
-                    <Underline className="w-3 h-3" /> Underline
-                  </button>
-                </div>
-                <textarea id="qm-field-9"
-                  ref={editTextareaRef}
-                  value={editStatement}
-                  onChange={(e) => setEditStatement(e.target.value)}
-                  rows={3}
-                  className="w-full px-3 py-2 text-xs font-mono rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:border-blue-500 resize-none"
-                  required
-                />
-              </div>
+      <StudioStatStrip
+        label={`Questions of ${examTitle}`}
+        onSelect={(k) => {
+          setChip((cur) => (cur === k ? "all" : (k as Chip)));
+          resetPage();
+        }}
+        stats={[
+          { key: "published", label: "Published", value: counts.published, tone: "green", active: chip === "published" },
+          { key: "draft", label: "Drafts", value: counts.draft, tone: "orange", active: chip === "draft" },
+          { key: "review", label: "Waiting for review", value: counts.review, tone: "blue", active: chip === "review" },
+          { key: "nosubtopic", label: "Without a subtopic", value: counts.nosubtopic, tone: "muted", active: chip === "nosubtopic" },
+        ]}
+      />
 
-              {/* Question Figure */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Question Figure</label>
-                <div className="flex items-center gap-3">
-                  <label className="flex-1 flex items-center justify-center gap-2 p-2.5 rounded-xl border border-dashed border-slate-200 bg-slate-50 hover:bg-blue-50 cursor-pointer text-xs font-semibold text-slate-700 transition">
-                    <Upload className="w-4 h-4" />
-                    <span>{editImgUrl ? "✓ Replace Figure Image" : "Upload Figure"}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) handleImageUpload(file, "editQ");
-                      }}
-                    />
-                  </label>
-                  {editImgUrl && (
-                    <button
-                      type="button"
-                      onClick={() => setEditImgUrl("")}
-                      className="text-xs text-rose-500 hover:underline shrink-0"
-                    >
-                      ✕ Remove
-                    </button>
-                  )}
-                </div>
-              </div>
+      <StudioPanel className="space-y-3">
+        <div className="relative w-full">
+          <Search aria-hidden="true" className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-500" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              resetPage();
+            }}
+            placeholder="Search question text, topic or ID"
+            aria-label="Search questions"
+            className={`${studioControl} pl-9`}
+          />
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <StudioField label="Section" htmlFor="qb-section">
+            <select id="qb-section" value={filterSection} onChange={(e) => { setFilterSection(e.target.value); setFilterTopic("ALL"); resetPage(); }} className={studioControl}>
+              <option value="ALL">All sections</option>
+              {taxonomy.subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </StudioField>
+          <StudioField label="Topic" htmlFor="qb-topic">
+            <select id="qb-topic" value={filterTopic} onChange={(e) => { setFilterTopic(e.target.value); resetPage(); }} className={studioControl}>
+              <option value="ALL">All topics</option>
+              {topicsForFilter.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </StudioField>
+          <StudioField label="Difficulty" htmlFor="qb-difficulty">
+            <select id="qb-difficulty" value={filterDifficulty} onChange={(e) => { setFilterDifficulty(e.target.value); resetPage(); }} className={studioControl}>
+              <option value="ALL">All difficulties</option>
+              <option value="easy">Easy</option>
+              <option value="medium">Medium</option>
+              <option value="hard">Hard</option>
+            </select>
+          </StudioField>
+        </div>
 
-              {/* Options A-D */}
-              <div className="space-y-2">
-                <label htmlFor="qm-field-10" className="block text-xs font-bold text-slate-700">Options</label>
-                {[
-                  { key: "A", val: editOptAText, setVal: setEditOptAText, color: "bg-emerald-100 text-emerald-800" },
-                  { key: "B", val: editOptBText, setVal: setEditOptBText, color: "bg-blue-100 text-blue-800" },
-                  { key: "C", val: editOptCText, setVal: setEditOptCText, color: "bg-purple-100 text-purple-800" },
-                  { key: "D", val: editOptDText, setVal: setEditOptDText, color: "bg-accent-100 text-accent-800" },
-                ].map((opt) => (
-                  <div key={opt.key} className="flex items-center gap-2">
-                    <span className={`w-7 h-7 rounded-lg text-xs font-black flex items-center justify-center shrink-0 ${opt.color}`}>
-                      {opt.key}
-                    </span>
-                    <input id="qm-field-10"
-                      type="text"
-                      value={opt.val}
-                      onChange={(e) => opt.setVal(e.target.value)}
-                      className="flex-1 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-200 bg-white focus:outline-hidden focus:border-blue-500"
-                      required
-                    />
-                  </div>
-                ))}
-              </div>
-
-              {/* Correct Answer & Difficulty */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="qm-field-11" className="block text-xs font-bold text-slate-700 mb-1">Correct Answer</label>
-                  <select id="qm-field-11"
-                    value={editCorrectAnswer}
-                    onChange={(e) => setEditCorrectAnswer(e.target.value)}
-                    className="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:border-blue-500"
-                  >
-                    <option value="A">Option A</option>
-                    <option value="B">Option B</option>
-                    <option value="C">Option C</option>
-                    <option value="D">Option D</option>
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="qm-field-12" className="block text-xs font-bold text-slate-700 mb-1">Difficulty</label>
-                  <select id="qm-field-12"
-                    value={editDifficulty}
-                    onChange={(e) => setEditDifficulty(e.target.value)}
-                    className="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:border-blue-500"
-                  >
-                    <option value="easy">Easy</option>
-                    <option value="medium">Medium</option>
-                    <option value="hard">Hard</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* PYQ */}
-              <div className="p-3 rounded-xl border border-accent-200 bg-accent-50/60 space-y-2">
-                <label className="block text-xs font-bold text-accent-900">PYQ Details</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    value={editPyqSource}
-                    onChange={(e) => setEditPyqSource(e.target.value)}
-                    placeholder="e.g. SSC CGL"
-                    className="w-full px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-accent-200 bg-white"
-                  />
-                  <input
-                    type="number"
-                    value={editPyqYear}
-                    onChange={(e) => setEditPyqYear(e.target.value)}
-                    placeholder="e.g. 2022"
-                    aria-label="PYQ year"
-                    className="w-full px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-accent-200 bg-white"
-                  />
-                </div>
-              </div>
-
-              {/* Language */}
-              <div>
-                <label htmlFor="qm-field-13" className="block text-xs font-bold text-slate-700 mb-1">Language</label>
-                <select id="qm-field-13"
-                  value={editLanguage}
-                  onChange={(e) => setEditLanguage(e.target.value)}
-                  className="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:border-blue-500"
-                >
-                  <option value="english">English</option>
-                </select>
-              </div>
-
-              {/* Explanation */}
-              <div>
-                <label htmlFor="qm-field-14" className="block text-xs font-bold text-slate-700 mb-1">Explanation</label>
-                <textarea id="qm-field-14"
-                  value={editExplanation}
-                  onChange={(e) => setEditExplanation(e.target.value)}
-                  rows={2}
-                  className="w-full px-3 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white focus:outline-hidden focus:border-blue-500 resize-none"
-                />
-              </div>
-
-              {/* Active toggle */}
-              <div className="flex items-center gap-3 p-3 border border-slate-200 rounded-xl bg-slate-50">
-                <input
-                  type="checkbox"
-                  id="editIsActive"
-                  checked={editIsActive}
-                  onChange={(e) => setEditIsActive(e.target.checked)}
-                  className="w-4 h-4 accent-blue-600 rounded cursor-pointer"
-                />
-                <label htmlFor="editIsActive" className="text-xs font-semibold text-slate-700 cursor-pointer">
-                  Question is active (visible in exams)
-                </label>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-                <Button type="button" variant="outline" size="sm" onClick={() => setEditingQuestion(null)}>
-                  Cancel
-                </Button>
-                <Button type="submit" variant="default" size="sm" disabled={isPending} className="font-bold bg-primary-700 hover:bg-primary-800 text-white">
-                  {isPending ? "Saving..." : "Save Changes"}
-                </Button>
-              </div>
-            </form>
+        <button type="button" aria-expanded={moreOpen} aria-controls="qb-more" onClick={() => setMoreOpen((o) => !o)} className={studioQuietAction}>
+          <SlidersHorizontal aria-hidden="true" className="size-4" /> More filters
+        </button>
+        {moreOpen && (
+          <div id="qb-more" className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <StudioField label="Type" htmlFor="qb-type">
+              <select id="qb-type" value={filterPyq} onChange={(e) => { setFilterPyq(e.target.value); resetPage(); }} className={studioControl}>
+                <option value="ALL">All types</option>
+                <option value="pyq">Past paper (PYQ)</option>
+                <option value="original">Original</option>
+              </select>
+            </StudioField>
+            <StudioField label="Language" htmlFor="qb-language">
+              <select id="qb-language" value={filterLanguage} onChange={(e) => { setFilterLanguage(e.target.value); resetPage(); }} className={studioControl}>
+                <option value="ALL">All languages</option>
+                <option value="english">English</option>
+                <option value="hindi">Hindi</option>
+              </select>
+            </StudioField>
+            <StudioField label="Origin" htmlFor="qb-origin">
+              <select id="qb-origin" value={filterOrigin} onChange={(e) => { setFilterOrigin(e.target.value); resetPage(); }} className={studioControl}>
+                <option value="ALL">Any origin</option>
+                {Object.entries(ORIGIN_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </StudioField>
+            <StudioField label="Batch" htmlFor="qb-batch">
+              <select id="qb-batch" value={filterBatch} onChange={(e) => { setFilterBatch(e.target.value); resetPage(); }} className={studioControl}>
+                <option value="ALL">Any batch</option>
+                {batches.map((b) => <option key={b} value={b}>Batch {b.slice(0, 8)}</option>)}
+              </select>
+            </StudioField>
           </div>
         )}
+
+        <div role="group" aria-label="Show" className="flex flex-wrap gap-2" data-bank-chips="">
+          {CHIPS.map((c) => (
+            <button key={c.key} type="button" aria-pressed={chip === c.key} onClick={() => { setChip(c.key); resetPage(); }} className={chipClass(chip === c.key)}>
+              {c.label}
+            </button>
+          ))}
+        </div>
+
+        {chip === "nosubtopic" && (
+          <p className="text-[13px] text-fg-secondary" data-bank-subtopic-help="">
+            Pick questions below and use <b>Set subtopic</b>, or let keyword and AI suggestions do the work:{" "}
+            <Link href="/admin/questions/subtopics" className="focus-ring font-semibold text-link underline-offset-2 hover:underline">
+              Open subtopic suggestions →
+            </Link>
+          </p>
+        )}
+
+        <div className="flex items-center justify-between text-[13px]">
+          <span className="text-fg-secondary" aria-live="polite">
+            {totalItems === 0 ? "No questions found" : `Showing ${startIndex + 1}–${Math.min(startIndex + PAGE_SIZE, totalItems)} of ${totalItems} questions`}
+          </span>
+          <button type="button" onClick={resetAllFilters} className={studioQuietAction}>
+            <RotateCcw aria-hidden="true" className="size-3.5" /> Reset filters
+          </button>
+        </div>
+      </StudioPanel>
+
+      {selected.size > 0 && (
+        <div className="sticky top-2 z-10 flex flex-wrap items-end gap-3 rounded-card border border-primary-200 bg-primary-50 p-3" role="region" aria-label="Selected questions" data-bank-bulk="">
+          <p className="min-h-10 self-center text-[14px] font-semibold text-fg">{selected.size} selected</p>
+          {oneTopic ? (
+            subtopicsOfTopic.length > 0 ? (
+              <>
+                <StudioField label="Set subtopic" htmlFor="qb-bulk-subtopic" className="min-w-[14rem]">
+                  <select id="qb-bulk-subtopic" value={bulkSubtopic} onChange={(e) => setBulkSubtopic(e.target.value)} className={studioControl}>
+                    <option value="">Choose a subtopic…</option>
+                    {subtopicsOfTopic.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                </StudioField>
+                <button type="button" onClick={setSubtopicForSelected} disabled={!bulkSubtopic || isPending} className={`${studioQuietAction} border border-primary-700 bg-surface`}>
+                  Set subtopic on {selected.size}
+                </button>
+              </>
+            ) : (
+              <p className="self-center text-[13px] text-fg-secondary">This topic has no subtopics yet (add them in the syllabus).</p>
+            )
+          ) : (
+            <p className="self-center text-[13px] text-fg-secondary">To set a subtopic, select questions of one topic.</p>
+          )}
+          <button type="button" onClick={() => setSelected(new Set())} className={studioQuietAction}>Clear selection</button>
+        </div>
+      )}
+
+      {paginatedQuestions.length === 0 ? (
+        <StudioPanel className="space-y-2 text-center">
+          <p className="text-[15px] font-semibold text-fg">No questions match these filters.</p>
+          <button type="button" onClick={resetAllFilters} className={studioQuietAction}>Clear all filters</button>
+        </StudioPanel>
+      ) : (
+        <div className="overflow-x-auto rounded-card border border-line bg-surface">
+          <table className="w-full min-w-[44rem] border-collapse text-left text-[14px]" data-bank-table="">
+            <caption className="sr-only">Questions of {examTitle}</caption>
+            <thead className="border-b border-line bg-ink-50 text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">
+              <tr>
+                <th scope="col" className="w-12 px-3 py-2">
+                  <input type="checkbox" checked={allOnPage} onChange={togglePage} aria-label="Select all questions on this page" className="size-5" />
+                </th>
+                <th scope="col" className="px-3 py-2">Question</th>
+                <th scope="col" className="px-3 py-2">Difficulty</th>
+                <th scope="col" className="px-3 py-2">Status</th>
+                <th scope="col" className="px-3 py-2">Updated</th>
+              </tr>
+            </thead>
+            <tbody>
+              {paginatedQuestions.map((q) => {
+                const b = bankBucket(q);
+                return (
+                  <tr key={q.id} className="border-b border-line last:border-0 hover:bg-ink-50" data-bank-row="">
+                    <td className="px-3 py-2 align-top">
+                      <input type="checkbox" checked={selected.has(q.id)} onChange={() => toggle(q.id)} aria-label={`Select question ${q.id.slice(0, 8)}`} className="size-5" />
+                    </td>
+                    <td className="max-w-[36rem] px-3 py-2 align-top">
+                      <button type="button" onClick={() => setPanelQuestion(q)} className="focus-ring block w-full rounded-control text-left">
+                        <span className="line-clamp-2 font-semibold text-fg">{q.statement}</span>
+                        <span className="mt-0.5 block truncate text-[12.5px] text-fg-secondary">{pathOf(q)}</span>
+                        <span className="block font-mono text-[11.5px] text-ink-500">ID {q.id.slice(0, 8)}</span>
+                      </button>
+                    </td>
+                    <td className="px-3 py-2 align-top capitalize text-fg-secondary">{q.difficulty}</td>
+                    <td className="px-3 py-2 align-top">
+                      <div className="flex flex-wrap gap-1">
+                        <SquareTag tone={stageTone(q.stage, b === "archived")}>
+                          {b === "archived" ? "Archived" : b === "published" ? "Published" : STAGE_LABEL[q.stage ?? "DRAFT"] ?? "Draft"}
+                        </SquareTag>
+                        {(q.isPyq || q.pyqYear) && <SquareTag tone="muted" title={`${q.pyqSource ?? ""} ${q.pyqYear ?? ""}`.trim()}>PYQ</SquareTag>}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 align-top text-fg-secondary">{fmtDate(q.updatedAt)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {totalPages > 1 && (
+        <nav aria-label="Pages" className="flex items-center justify-center gap-2 pt-2">
+          <Button variant="outline" size="sm" onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={validPage === 1} aria-label="Previous page" className="min-h-10">
+            <ChevronLeft className="size-4" />
+          </Button>
+          <span className="text-[13px] text-fg-secondary">
+            Page {validPage} of {totalPages}
+          </span>
+          <Button variant="outline" size="sm" onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))} disabled={validPage === totalPages} aria-label="Next page" className="min-h-10">
+            <ChevronRight className="size-4" />
+          </Button>
+        </nav>
+      )}
+
+      {/* the row side panel: student view, answer, explanation, details, mock tests; Edit */}
+      <StudioDrawer
+        open={!!panelQuestion}
+        onClose={() => setPanelQuestion(null)}
+        title="Question"
+        subtitle={panelQuestion ? <span className="font-mono">ID {panelQuestion.id.slice(0, 8)}</span> : undefined}
+        wide
+        footer={
+          panelQuestion && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => deleteQuestion(panelQuestion)}
+                disabled={isPending}
+                className="focus-ring inline-flex min-h-10 items-center gap-1.5 rounded-control border border-danger-200 px-3 text-[13px] font-semibold text-danger-700 hover:bg-danger-50"
+                aria-label="Delete question"
+                title="Delete question"
+              >
+                <Trash2 aria-hidden="true" className="size-4" /> Delete
+              </button>
+              <button type="button" onClick={() => openEditModal(panelQuestion)} className={studioPrimaryAction}>
+                <Edit2 aria-hidden="true" className="size-4" /> Edit
+              </button>
+            </div>
+          )
+        }
+      >
+        {panelQuestion && <QuestionPanelBody q={panelQuestion} />}
       </StudioDrawer>
+
+      {/* EDIT QUESTION (Courage Studio drawer) — the form and action this page always used */}
+      <StudioDrawer open={!!editingQuestion} onClose={() => setEditingQuestion(null)} title="Edit question" subtitle="Saving creates or updates a draft; the published version stays live until the draft is reviewed.">
+        {editingQuestion && (
+          <form onSubmit={handleSaveEdit} className="space-y-4">
+            <div>
+              <div className="mb-1 flex items-center justify-between">
+                <label htmlFor="qm-edit-statement" className="block text-[13px] font-semibold text-fg">Question</label>
+                <button type="button" onClick={applyUnderline} className={studioQuietAction}>
+                  <Underline aria-hidden="true" className="size-3.5" /> Underline
+                </button>
+              </div>
+              <textarea id="qm-edit-statement" ref={editTextareaRef} value={editStatement} onChange={(e) => setEditStatement(e.target.value)} rows={4} className={`${studioControl} py-2 font-mono`} required />
+            </div>
+
+            <div>
+              <p className="mb-1 text-[13px] font-semibold text-fg">Figure</p>
+              <div className="flex items-center gap-3">
+                <label className="focus-within:ring-2 flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-2 rounded-control border border-dashed border-line bg-ink-50 p-2.5 text-[13px] font-semibold text-fg">
+                  <Upload aria-hidden="true" className="size-4" />
+                  <span>{isUploadingImg ? "Uploading…" : editImgUrl ? "Replace figure" : "Upload figure"}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) handleImageUpload(file);
+                    }}
+                  />
+                </label>
+                {editImgUrl && (
+                  <button type="button" onClick={() => setEditImgUrl("")} className={studioQuietAction}>
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <fieldset className="space-y-2">
+              <legend className="text-[13px] font-semibold text-fg">Options</legend>
+              {[
+                { key: "A", val: editOptAText, setVal: setEditOptAText },
+                { key: "B", val: editOptBText, setVal: setEditOptBText },
+                { key: "C", val: editOptCText, setVal: setEditOptCText },
+                { key: "D", val: editOptDText, setVal: setEditOptDText },
+              ].map((opt) => (
+                <div key={opt.key} className="flex items-center gap-2">
+                  <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-control border border-line text-[13px] font-bold text-fg-secondary">{opt.key}</span>
+                  <input type="text" aria-label={`Option ${opt.key}`} value={opt.val} onChange={(e) => opt.setVal(e.target.value)} className={studioControl} required />
+                </div>
+              ))}
+            </fieldset>
+
+            <div className="grid grid-cols-2 gap-3">
+              <StudioField label="Correct answer" htmlFor="qm-edit-correct">
+                <select id="qm-edit-correct" value={editCorrectAnswer} onChange={(e) => setEditCorrectAnswer(e.target.value)} className={studioControl}>
+                  <option value="">Choose…</option>
+                  <option value="A">Option A</option>
+                  <option value="B">Option B</option>
+                  <option value="C">Option C</option>
+                  <option value="D">Option D</option>
+                </select>
+              </StudioField>
+              <StudioField label="Difficulty" htmlFor="qm-edit-difficulty">
+                <select id="qm-edit-difficulty" value={editDifficulty} onChange={(e) => setEditDifficulty(e.target.value)} className={studioControl}>
+                  <option value="easy">Easy</option>
+                  <option value="medium">Medium</option>
+                  <option value="hard">Hard</option>
+                </select>
+              </StudioField>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <StudioField label="Past paper (exam)" htmlFor="qm-edit-pyq-source">
+                <input id="qm-edit-pyq-source" type="text" value={editPyqSource} onChange={(e) => setEditPyqSource(e.target.value)} placeholder="e.g. SSC CGL" className={studioControl} />
+              </StudioField>
+              <StudioField label="Past paper (year)" htmlFor="qm-edit-pyq-year">
+                <input id="qm-edit-pyq-year" type="number" value={editPyqYear} onChange={(e) => setEditPyqYear(e.target.value)} placeholder="e.g. 2022" aria-label="PYQ year" className={studioControl} />
+              </StudioField>
+            </div>
+
+            <StudioField label="Language" htmlFor="qm-edit-language">
+              <select id="qm-edit-language" value={editLanguage} onChange={(e) => setEditLanguage(e.target.value)} className={studioControl}>
+                <option value="english">English</option>
+              </select>
+            </StudioField>
+
+            <StudioField label="Explanation" htmlFor="qm-edit-explanation">
+              <textarea id="qm-edit-explanation" value={editExplanation} onChange={(e) => setEditExplanation(e.target.value)} rows={3} className={`${studioControl} py-2`} />
+            </StudioField>
+
+            <div className="flex justify-end gap-2 border-t border-line pt-3">
+              <button type="button" onClick={() => setEditingQuestion(null)} className={studioQuietAction}>
+                Cancel
+              </button>
+              <button type="submit" disabled={isPending} className={studioPrimaryAction}>
+                {isPending ? "Saving…" : "Save changes"}
+              </button>
+            </div>
+          </form>
+        )}
+      </StudioDrawer>
+    </div>
+  );
+}
+
+/** the side panel body: what the student sees, the answer, the explanation and the question's facts */
+function QuestionPanelBody({ q }: { q: AdminQuestionHierarchyItem }) {
+  const b = bankBucket(q);
+  const facts: Array<[string, React.ReactNode]> = [
+    ["Exam", q.categoryName],
+    ["Path", [q.sectionName, q.topicName, q.subtopicName ?? "No subtopic"].join(" › ")],
+    ["Status", <SquareTag key="s" tone={stageTone(q.stage, b === "archived")}>{b === "archived" ? "Archived" : b === "published" ? "Published" : STAGE_LABEL[q.stage ?? "DRAFT"] ?? "Draft"}</SquareTag>],
+    ["Difficulty", <span key="d" className="capitalize">{q.difficulty}</span>],
+    ["Language", q.language],
+    ["Past paper", q.isPyq || q.pyqYear ? `${q.pyqSource ?? ""} ${q.pyqYear ?? ""}`.trim() : "No (original)"],
+    ["Added by way of", ORIGIN_LABEL[q.origin ?? "LEGACY_UNKNOWN"] ?? "Older question"],
+    ["Batch", q.batchId ? q.batchId.slice(0, 8) : "–"],
+    ["Created", fmtDate(q.createdAt)],
+    ["Updated", fmtDate(q.updatedAt)],
+    ["Question ID", <span key="id" className="font-mono text-[12.5px]">{q.id}</span>],
+  ];
+  return (
+    <div className="space-y-5" data-bank-panel="">
+      <section aria-labelledby="qb-panel-student">
+        <h3 id="qb-panel-student" className="mb-2 text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">Student view</h3>
+        <div className="rounded-card border border-line p-3">
+          <QuestionRenderer
+            questionNumber={1}
+            questionText={q.statement}
+            questionImageUrl={q.imageUrl}
+            optionsType={q.optionsType}
+            options={q.options.map((o) => ({ key: o.key, text: o.text, imageUrl: o.imageUrl ?? undefined }))}
+            selectedOption={null}
+            correctOption={q.correctOptionKey ?? undefined}
+            mode="review"
+          />
+        </div>
+      </section>
+      <section aria-labelledby="qb-panel-answer">
+        <h3 id="qb-panel-answer" className="mb-1 text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">Answer</h3>
+        <p className="text-[15px] font-semibold text-fg">{q.correctOptionKey ? `Option ${q.correctOptionKey}` : "No valid answer key — choose one in Edit"}</p>
+      </section>
+      <section aria-labelledby="qb-panel-expl">
+        <h3 id="qb-panel-expl" className="mb-1 text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">Explanation</h3>
+        <p className="whitespace-pre-wrap text-[14px] text-fg">{q.explanationMd}</p>
+      </section>
+      <section aria-labelledby="qb-panel-facts">
+        <h3 id="qb-panel-facts" className="mb-1 text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">Details</h3>
+        <dl className="grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-4 gap-y-1.5 text-[14px]">
+          {facts.map(([k, v]) => (
+            <React.Fragment key={k}>
+              <dt className="text-fg-secondary">{k}</dt>
+              <dd className="min-w-0 break-words text-fg">{v}</dd>
+            </React.Fragment>
+          ))}
+        </dl>
+      </section>
+      <section aria-labelledby="qb-panel-mocks">
+        <h3 id="qb-panel-mocks" className="mb-1 text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">In mock tests</h3>
+        {q.mockTestAssociations.length === 0 ? (
+          <p className="text-[14px] text-fg-secondary">Not used in a mock test yet.</p>
+        ) : (
+          <ul className="space-y-1 text-[14px]">
+            {q.mockTestAssociations.map((m) => (
+              <li key={`${m.mockTestId}-${m.questionOrder}`}>
+                {m.mockTestTitle} <span className="text-fg-secondary">· question {m.questionOrder}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }

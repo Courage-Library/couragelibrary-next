@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 const FOCUS_HREF = "/admin/questions/review";
-const IMPORT_HREF = "/admin/questions/import";
+const IMPORT_HREF = "/admin/questions/add/bulk"; // ADMIN-UX-11: the bulk importer is Add questions › Bulk import
 const NA = "Not available";
 
 /**
@@ -47,7 +47,7 @@ export default async function AdminTodayPage() {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)]">
         <Mission m={d.mission} empty={queueEmpty} />
         <QueueCard id="question-drafts" title="Question drafts" value={d.drafts.inReview} status="in review" tone="blue"
-          line={d.drafts.approved === null ? null : `${d.drafts.approved} approved, waiting to publish`} href="/admin/questions/drafts?tab=review&status=IN_REVIEW" linkLabel="Open queue">
+          line={d.drafts.approved === null ? null : `${d.drafts.approved} approved, waiting to publish`} href="/admin/questions/review" linkLabel="Open queue">
           <Sparkline points={d.drafts.spark} label="Drafts created per day, last 14 days" />
         </QueueCard>
         {d.reports && (

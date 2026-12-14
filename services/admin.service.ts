@@ -193,6 +193,16 @@ export interface AdminQuestionHierarchyItem {
   status: "published" | "draft" | "archived";
   createdAt: string;
   updatedAt: string;
+  /**
+   * ADMIN-UX-11 (owner D5, read-only): the lifecycle stage of the version the Bank shows (the current version; for a
+   * question with no current version, its newest version), how it was added and its import batch. null = not read.
+   */
+  stage: string | null;
+  origin: string | null;
+  batchId: string | null;
+  /** ADMIN-UX-11 (D5): questions.subtopic_id and its name (null = no subtopic) */
+  subtopicId: string | null;
+  subtopicName: string | null;
   // Hierarchy
   categoryId: string | null;
   categoryName: string;
@@ -228,11 +238,18 @@ export interface AdminQuestionHierarchyItem {
 }
 
 export interface AdminQuestionTaxonomy {
-  exams: Array<{ id: string; title: string; slug: string; category: string }>;
+  /** requireSubtopic = exams.require_subtopic_on_publish (ADMIN-UX-11 D5, read-only) */
+  exams: Array<{
+    id: string; title: string; slug: string; category: string; requireSubtopic: boolean;
+    /** ADMIN-UX-11: the shared exam picker's facts (embedded in the same read) */
+    isActive: boolean; categoryId: string | null; categoryName: string | null; categoryOrder: number; isInternal: boolean;
+  }>;
   patterns: Array<{ id: string; examId: string | null; name: string; tierName: string }>;
   subjects: Array<{ id: string; name: string; slug: string }>;
   topics: Array<{ id: string; subjectId: string; name: string; slug: string }>;
   mockTests: Array<{ id: string; title: string; slug: string }>;
+  /** ADMIN-UX-11 (D5): active SUBTOPIC nodes under the topics (for "Set subtopic"); the one Bank read this lane adds */
+  subtopics: Array<{ id: string; topicId: string; name: string }>;
 }
 
 export interface AdminQuestionSummaryKPIs {
@@ -1388,7 +1405,7 @@ export class AdminService {
     const sb = supabase;
 
     // 1. Fetch Questions with full relational hierarchy
-    const [questionsRes, examsRes, patternsRes, subjectsRes, topicsRes, mockTestsRes, patternSectionsRes] =
+    const [questionsRes, examsRes, patternsRes, subjectsRes, topicsRes, mockTestsRes, patternSectionsRes, subtopicRows] =
       await Promise.all([
         // ROW-LIMIT-FIX: every question, in pages of 1,000 (Max rows = 1000); a failed or cut-short read throws
         // (the page shows its error state) — never a silently shorter question bank. Stable order: created_at, id.
@@ -1398,6 +1415,7 @@ export class AdminService {
             id,
             canonical_topic_id,
             exam_id,
+            subtopic_id,
             status,
             created_at,
             updated_at,
@@ -1407,6 +1425,10 @@ export class AdminService {
               slug,
               subject_id:root_subject_id
             ),
+            subtopic:canonical_taxonomy_nodes!questions_subtopic_id_node_fkey (
+              id,
+              name
+            ),
             question_versions (
               id,
               question_text,
@@ -1414,6 +1436,15 @@ export class AdminService {
               language,
               options_type,
               question_image_url,
+              lifecycle_status,
+              question_version_authoring (
+                origin,
+                import_batch_id
+              ),
+              mock_questions (
+                mock_test_id,
+                question_order
+              ),
               question_options (
                 id,
                 option_key,
@@ -1443,13 +1474,25 @@ export class AdminService {
           .order("id", { ascending: true })
           .range(from, to)),
 
-        sb.from("exams").select("id, title, slug, category").order("title"),
+        // ADMIN-UX-11 (D5): + require_subtopic_on_publish, is_active and the category (embedded: the shared exam picker's
+        // grouping without loadPickerMeta's two extra reads)
+        sb.from("exams").select("id, title, slug, category, is_active, require_subtopic_on_publish, exam_categories!exams_category_id_fkey(id, name, display_order, is_internal)").order("title"),
         sb.from("exam_patterns").select("id, exam_cycle_id, name, tier_name, exam_cycles(exam_id)").order("name"),
         // TYPES-1 B6 (Class B): canonical SUBJECT / TOPIC nodes (question topic ids are canonical node ids since GAP2-3)
         sb.from("canonical_taxonomy_nodes").select("id, name, slug").eq("node_type", "SUBJECT").not("slug", "like", QA_RUN_SLUG_LIKE).order("name"), // QA-FIXTURE-EXCLUSION
         sb.from("canonical_taxonomy_nodes").select("id, subject_id:root_subject_id, name, slug").eq("node_type", "TOPIC").not("slug", "like", QA_RUN_SLUG_LIKE).order("name"),
         sb.from("mock_tests").select("id, title, slug, template_id, duration_minutes, total_questions, total_marks, status, mock_templates(exams(title, slug), exam_patterns(name))").order("title"),
         sb.from("pattern_sections").select("id, section_name, pattern_id, subject_id, exam_patterns(id, name, exam_cycles(exams(id, title, slug)))"),
+        // ADMIN-UX-11 (owner D5): the ONE added read — active subtopics (for the Bank's "Set subtopic"), paged like the
+        // questions (a failed or cut-short read throws). Stable order: id.
+        readAllRows("admin question bank (subtopics)", (from, to) => sb
+          .from("canonical_taxonomy_nodes")
+          .select("id, parent_id, name")
+          .eq("node_type", "SUBTOPIC")
+          .eq("is_active", true)
+          .not("slug", "like", QA_RUN_SLUG_LIKE) // QA-FIXTURE-EXCLUSION
+          .order("id", { ascending: true })
+          .range(from, to)),
       ]);
 
     // Build Canonical Subject -> Pattern / Exam Hierarchy Map
@@ -1474,6 +1517,7 @@ export class AdminService {
 
     const subjectById = new Map((subjectsRes.data || []).map((sn) => [sn.id, sn]));
     const examTitleById = new Map((examsRes.data || []).map((e) => [e.id, { title: e.title, slug: e.slug }]));
+    const mockTitleById = new Map((mockTestsRes.data || []).map((m) => [m.id, m.title as string]));
 
     // OPS-LEAN-1 B5: a question with NO current version (a draft that was never published) shows what the page showed
     // before: its versions in version order, the first one displayed. Read only for those questions (chunked id lists,
@@ -1492,6 +1536,15 @@ export class AdminService {
           language,
           options_type,
           question_image_url,
+          lifecycle_status,
+          question_version_authoring (
+            origin,
+            import_batch_id
+          ),
+          mock_questions (
+            mock_test_id,
+            question_order
+          ),
           question_options (
             id,
             option_key,
@@ -1544,6 +1597,11 @@ export class AdminService {
       const isSectionUnassigned = !subject || !subject.name;
 
       const isPyq = Boolean(source?.year || source?.exam_name);
+      // ADMIN-UX-11 (D5): the stage is the shown current version's; with no current version, the NEWEST version's
+      // (the list is in version order; the first one stays the one displayed, as before)
+      const stageVersion = q.question_versions?.[q.question_versions.length - 1];
+      const authoringRaw = version.question_version_authoring;
+      const authoring = Array.isArray(authoringRaw) ? authoringRaw[0] : authoringRaw;
 
       return {
         id: q.id,
@@ -1581,7 +1639,18 @@ export class AdminService {
         })),
         correctOptionKey: validAnswerKey(answers),
         explanationMd: answers?.explanation_md || "No detailed explanation provided.",
-        mockTestAssociations: [],
+        // ADMIN-UX-11 (owner D5, read-only, embedded in the reads above — no per-row query)
+        stage: stageVersion?.lifecycle_status ?? null,
+        origin: authoring?.origin ?? null,
+        batchId: authoring?.import_batch_id ?? null,
+        subtopicId: q.subtopic_id ?? null,
+        subtopicName: q.subtopic_id ? (q.subtopic?.name ?? null) : null,
+        mockTestAssociations: (version.mock_questions || []).map((mq) => ({
+          mockTestId: mq.mock_test_id,
+          mockTestTitle: mockTitleById.get(mq.mock_test_id) ?? "Mock test",
+          sectionName: "",
+          questionOrder: mq.question_order,
+        })),
       };
     });
 
@@ -1589,7 +1658,14 @@ export class AdminService {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const taxonomy: AdminQuestionTaxonomy = {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      exams: (examsRes.data || []).map((e) => ({ id: e.id, title: e.title, slug: e.slug, category: e.category })),
+      exams: (examsRes.data || []).map((e) => {
+        const cat = Array.isArray(e.exam_categories) ? e.exam_categories[0] : e.exam_categories;
+        return {
+          id: e.id, title: e.title, slug: e.slug, category: e.category, requireSubtopic: e.require_subtopic_on_publish === true,
+          isActive: e.is_active === true, categoryId: cat?.id ?? null, categoryName: cat?.name ?? null,
+          categoryOrder: cat?.display_order ?? 0, isInternal: cat?.is_internal === true,
+        };
+      }),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       patterns: (patternsRes.data || []).map((p) => ({
         id: p.id,
@@ -1603,6 +1679,7 @@ export class AdminService {
       topics: (topicsRes.data || []).flatMap((t) => (t.subject_id ? [{ id: t.id, subjectId: t.subject_id, name: t.name, slug: t.slug }] : [])),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       mockTests: (mockTestsRes.data || []).map((m) => ({ id: m.id, title: m.title, slug: m.slug })),
+      subtopics: subtopicRows.flatMap((s) => (s.parent_id ? [{ id: s.id, topicId: s.parent_id, name: s.name }] : [])),
     };
 
     // 4. Calculate KPIs
