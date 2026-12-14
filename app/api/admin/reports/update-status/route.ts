@@ -1,6 +1,7 @@
 import { guardAdminRoute } from "@/lib/auth/require-admin";
 import { NextRequest, NextResponse } from "next/server";
 import { AdminService } from "@/services/admin.service";
+import { DISMISS_REASON_MIN, validDismissReason } from "@/lib/admin/support-inbox";
 
 export async function POST(req: NextRequest) {
   try {
@@ -13,6 +14,10 @@ export async function POST(req: NextRequest) {
 
     if (!reportId || !status) {
       return NextResponse.json({ success: false, error: "Missing required fields" }, { status: 400 });
+    }
+    // ADMIN-UX-13 (owner decision 4): Dismiss (REJECTED) needs a reason; every other status is unchanged
+    if (status === "REJECTED" && !validDismissReason(resolutionNotes)) {
+      return NextResponse.json({ success: false, error: `Give a reason of at least ${DISMISS_REASON_MIN} characters to dismiss a report.` }, { status: 400 });
     }
 
     const success = await AdminService.updateQuestionReportStatus(reportId, status, resolutionNotes);

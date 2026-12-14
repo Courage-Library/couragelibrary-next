@@ -1,120 +1,158 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { resolveCommunityFlagAction } from "@/app/(site)/admin/actions";
-import { Card } from "@/components/ui/legacy/card";
-import { Badge } from "@/components/ui/legacy/badge";
-import { Button } from "@/components/ui/legacy/button";
-import { MessageSquare, ShieldAlert, Check, X } from "lucide-react";
+import { InboxLayout } from "@/components/admin/inbox/inbox-layout";
+import { InlineConfirm } from "@/components/admin/inbox/inline-confirm";
+import { PanelSection } from "@/components/admin/inbox/ui";
+import { btnSecondary } from "@/components/admin/exam-onboarding/exams-ui";
+import { chipOf, FLAG_REASONS, type WaitingCounts } from "@/lib/admin/support-inbox";
+import { istStamp } from "@/lib/admin/students-view";
+import type { FlagInboxItem } from "@/lib/admin/support-inbox.server";
 
-interface ModerationFlagItem {
-  id: string;
-  targetType: string;
-  targetId: string;
-  reason: string;
-  details: string;
-  status: string;
-  createdAt: string;
+/**
+ * D-1 / ADMIN-UX-13 (#150): community flags in the shared inbox layout (Waiting = PENDING · Kept = RESOLVED_DISMISSED ·
+ * Hidden = RESOLVED_REMOVED). The panel shows the post in context (the discussion, the message it replied to, the flagged
+ * post), the reason and how many flags the post has; Keep / Hide post… / Open thread. The decision is the SAME
+ * resolveCommunityFlagAction (Keep = DISMISSED, Hide = RESOLVED: removes a message, locks a thread) — no rule change.
+ */
+const reasonLabel = (r: string) => FLAG_REASONS[r] ?? r;
+
+export function AdminCommunityManager({ flags, waiting, loadError = false }: { flags: FlagInboxItem[]; waiting: WaitingCounts; loadError?: boolean }) {
+  return (
+    <InboxLayout
+      kind="flags"
+      waiting={waiting}
+      items={flags}
+      idOf={(f) => f.id}
+      statusOf={(f) => f.status}
+      searchOf={(f) => [f.threadTitle, f.post?.text, f.post?.author, reasonLabel(f.reason), f.details]}
+      searchLabel="Search post, discussion or reason"
+      notice={
+        loadError ? (
+          <p role="alert" className="rounded-control border border-danger-200 bg-danger-50 px-4 py-3 text-body-sm font-medium text-danger-800">
+            The flags could not be loaded. Please reload the page.
+          </p>
+        ) : null
+      }
+      renderRow={(f) => (
+        <>
+          <span className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-cl-charcoal">{reasonLabel(f.reason)}</span>
+            <span className="text-caption text-cl-slate">
+              {f.flagCount > 1 ? `${f.flagCount} flags · ` : ""}
+              {istStamp(f.createdAt)}
+            </span>
+          </span>
+          <span className="text-body-sm text-cl-slate">
+            {f.targetType === "THREAD" ? "Discussion" : "Reply"} in “{f.threadTitle}”
+          </span>
+          {f.post && <span className="line-clamp-2 text-body-sm text-cl-charcoal">{f.post.text}</span>}
+        </>
+      )}
+      panelTitle={(f) => reasonLabel(f.reason)}
+      panelSubtitle={(f) => `${f.targetType === "THREAD" ? "Discussion" : "Reply"} · ${chipOf("flags", f.status)?.label ?? f.status}`}
+      renderPanel={(f) => <FlagPanel key={f.id} f={f} />}
+    />
+  );
 }
 
-interface Props {
-  flags: ModerationFlagItem[];
-}
-
-export function AdminCommunityManager({ flags }: Props) {
-  const [loadingId, setLoadingId] = useState<string | null>(null);
-  // D-1: the result is shown (it used to be ignored, so every failure was silent)
+function FlagPanel({ f }: { f: FlagInboxItem }) {
+  const router = useRouter();
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const waiting = f.status === "PENDING";
 
-  const handleResolve = async (flagId: string, status: "RESOLVED" | "DISMISSED") => {
-    setLoadingId(flagId);
+  const handleResolve = async (flagId: string, status: "RESOLVED" | "DISMISSED"): Promise<string | null> => {
     setNotice(null);
     const r = await resolveCommunityFlagAction(flagId, status);
     setNotice({ ok: r.success === true, text: r.message ?? (r.success ? "Done." : "The decision could not be saved.") });
-    setLoadingId(null);
+    if (r.success) router.refresh();
+    return r.success ? null : (r.message ?? "The decision could not be saved.");
   };
 
   return (
-    <div className="space-y-6 max-w-6xl">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-slate-900 flex items-center gap-2">
-            <MessageSquare className="w-6 h-6 text-indigo-600" /> Community Discussion Moderation
-          </h1>
-          <p className="text-xs text-slate-500 font-medium">
-            Review reported threads, messages, offensive content flags, and resolution decisions.
-          </p>
-        </div>
-        <Badge variant="indigo" className="text-xs">
-          {flags.length} Moderation Items Listed
-        </Badge>
-      </div>
-
-      {notice && (
-        <p role="status" className={notice.ok ? "text-sm font-medium text-success-700" : "text-sm font-medium text-danger-700"}>
-          {notice.text}
+    <div className="flex flex-col" data-flag-panel="">
+      <PanelSection title="Post in context" data-flag-context="">
+        <p className="text-body-sm text-cl-slate">
+          Discussion: <span className="font-semibold text-cl-charcoal">{f.threadTitle}</span>
+          {f.threadLocked ? " · locked" : ""}
         </p>
-      )}
-
-      <Card className="p-6 border-slate-200 bg-white">
-        {flags.length === 0 ? (
-          <div className="py-12 text-center space-y-3">
-            <ShieldAlert className="w-10 h-10 mx-auto text-emerald-500 opacity-60" />
-            <h3 className="text-base font-bold text-slate-700">No Pending Moderation Flags</h3>
-            <p className="text-xs text-slate-500 max-w-sm mx-auto">
-              All reported community threads and messages have been reviewed and resolved.
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-400 font-mono">
-                  <th className="pb-3">TARGET TYPE</th>
-                  <th className="pb-3">REASON</th>
-                  <th className="pb-3">DETAILS</th>
-                  <th className="pb-3">STATUS</th>
-                  <th className="pb-3 text-right">MODERATE</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {flags.map((f) => (
-                  <tr key={f.id} className="hover:bg-slate-50">
-                    <td className="py-3 font-mono font-bold text-slate-700">{f.targetType}</td>
-                    <td className="py-3 font-semibold text-slate-900">{f.reason}</td>
-                    <td className="py-3 text-slate-600 max-w-xs truncate">{f.details || "N/A"}</td>
-                    <td className="py-3">
-                      <Badge variant={f.status === "PENDING" ? "warning" : "success"} className="text-[10px]">
-                        {f.status}
-                      </Badge>
-                    </td>
-                    <td className="py-3 text-right flex items-center justify-end gap-2">
-                      <Button
-                        variant="default"
-                        size="sm"
-                        isLoading={loadingId === f.id}
-                        onClick={() => handleResolve(f.id, "RESOLVED")}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-[10px] py-0.5 px-2 font-bold"
-                      >
-                        <Check className="w-3 h-3 mr-1" /> Resolve
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        isLoading={loadingId === f.id}
-                        onClick={() => handleResolve(f.id, "DISMISSED")}
-                        className="text-[10px] py-0.5 px-2 font-bold text-slate-500"
-                      >
-                        <X className="w-3 h-3 mr-1" /> Dismiss
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {f.before && (
+          <div className="flex flex-col gap-1 opacity-80">
+            <span className="text-caption text-cl-slate">Replying to {f.before.author}</span>
+            <p className="line-clamp-4 whitespace-pre-wrap rounded-control bg-cl-cloud p-3 text-body-sm text-cl-charcoal">{f.before.text}</p>
           </div>
         )}
-      </Card>
+        {f.post ? (
+          <div className="flex flex-col gap-1">
+            <span className="text-caption text-cl-slate">
+              Flagged {f.targetType === "THREAD" ? "discussion" : "reply"} · {f.post.author}
+              {f.post.createdAt ? ` · ${istStamp(f.post.createdAt)}` : ""}
+              {f.post.removed ? " · removed" : ""}
+            </span>
+            <p className="whitespace-pre-wrap rounded-control border border-danger-200 bg-danger-50 p-3 text-body-sm text-cl-charcoal">{f.post.text}</p>
+          </div>
+        ) : (
+          <p className="text-body-sm text-cl-slate">The post is no longer there.</p>
+        )}
+      </PanelSection>
+
+      <PanelSection title="Flag" data-flag-reason="">
+        <dl className="flex flex-col gap-2 text-body-sm">
+          <div>
+            <dt className="text-cl-slate">Reason</dt>
+            <dd className="font-medium text-cl-charcoal">{reasonLabel(f.reason)}</dd>
+          </div>
+          {f.details && (
+            <div>
+              <dt className="text-cl-slate">What the student wrote</dt>
+              <dd className="whitespace-pre-wrap text-cl-charcoal">{f.details}</dd>
+            </div>
+          )}
+          <div>
+            <dt className="text-cl-slate">Flags on this post</dt>
+            <dd className="text-cl-charcoal" data-flag-count="">
+              {f.flagCount}
+            </dd>
+          </div>
+        </dl>
+      </PanelSection>
+
+      <PanelSection title="Decision" data-flag-actions="">
+        {waiting ? (
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={btnSecondary} onClick={() => void handleResolve(f.id, "DISMISSED")} data-flag-keep="">
+                Keep
+              </button>
+              {f.threadId && (
+                <Link href={`/community/${encodeURIComponent(f.threadId)}`} className={btnSecondary} target="_blank" rel="noopener" data-flag-open-thread="">
+                  Open thread
+                </Link>
+              )}
+            </div>
+            <InlineConfirm trigger="Hide post…" title={f.targetType === "THREAD" ? "Hide this discussion?" : "Hide this reply?"} confirmLabel="Hide post" tone="danger" onConfirm={() => handleResolve(f.id, "RESOLVED")} data-flag-hide="">
+              {f.targetType === "THREAD" ? "The discussion is locked: students can still read it but cannot reply." : "The reply is removed from the discussion."} Other flags on it stay as they are.
+            </InlineConfirm>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-body-sm text-cl-slate">{f.status === "RESOLVED_REMOVED" ? "This post was hidden." : "This post was kept."}</p>
+            {f.threadId && (
+              <Link href={`/community/${encodeURIComponent(f.threadId)}`} className={btnSecondary} target="_blank" rel="noopener" data-flag-open-thread="">
+                Open thread
+              </Link>
+            )}
+          </div>
+        )}
+        {notice && (
+          <p role="status" className={`text-body-sm ${notice.ok ? "text-cl-slate" : "text-danger-800"}`}>
+            {notice.text}
+          </p>
+        )}
+      </PanelSection>
     </div>
   );
 }

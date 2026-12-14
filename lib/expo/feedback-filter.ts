@@ -12,11 +12,21 @@ export const FEEDBACK_MIN_DAY = "2026-01-01";
 export const FEEDBACK_MAX_DAY = "2027-12-31";
 export const FEEDBACK_SOURCES = ["ainexus", "booth", "other"] as const;
 export type FeedbackSource = "all" | (typeof FEEDBACK_SOURCES)[number];
+/** ADMIN-UX-13 (#151): ?show= — with a comment / rating 1–2 (default all) */
+export const FEEDBACK_SHOWS = ["comment", "low"] as const;
+export type FeedbackShow = "all" | (typeof FEEDBACK_SHOWS)[number];
+/** ADMIN-UX-13 (#151): ?view= — one feedback source (default all). Only sources that exist: the Expo (visitor_feedback.source, migration 156) */
+export const FEEDBACK_VIEWS = { expo: "ainexus-2026" } as const;
+export type FeedbackView = "all" | keyof typeof FEEDBACK_VIEWS;
 
 export interface FeedbackFilter {
   from: string | null;
   to: string | null;
   source: FeedbackSource;
+  /** ADMIN-UX-13: absent = "all" */
+  show?: FeedbackShow;
+  /** ADMIN-UX-13: absent = "all" */
+  view?: FeedbackView;
   /** a param was present but not valid → it was ignored (the page says so) */
   ignored: boolean;
 }
@@ -62,7 +72,17 @@ export function parseFeedbackFilter(sp: Record<string, Param>): FeedbackFilter {
     if (typeof sp.src === "string" && (FEEDBACK_SOURCES as readonly string[]).includes(sp.src)) source = sp.src as FeedbackSource;
     else ignored = true;
   }
-  return { from, to, source, ignored };
+  let show: FeedbackShow = "all";
+  if (sp.show !== undefined) {
+    if (typeof sp.show === "string" && (FEEDBACK_SHOWS as readonly string[]).includes(sp.show)) show = sp.show as FeedbackShow;
+    else ignored = true;
+  }
+  let view: FeedbackView = "all";
+  if (sp.view !== undefined) {
+    if (typeof sp.view === "string" && Object.prototype.hasOwnProperty.call(FEEDBACK_VIEWS, sp.view)) view = sp.view as FeedbackView;
+    else ignored = true;
+  }
+  return { from, to, source, show, view, ignored };
 }
 
 /** UTC instant of 00:00 IST on that day */
@@ -79,13 +99,21 @@ export const istToday = (nowMs: number) => new Date(nowMs + IST_MS).toISOString(
 export const sourceOf = (ref: string | null): Exclude<FeedbackSource, "all"> => (ref === "ainexus" || ref === "booth" ? ref : "other");
 
 /** the same filter in code: the page summarises exactly the rows it lists */
-export function applyFeedbackFilter<R extends { created_at: string; ref: string | null }>(rows: readonly R[], f: FeedbackFilter): R[] {
+export function applyFeedbackFilter<R extends { created_at: string; ref: string | null; comment?: string | null; rating?: number; source?: string | null }>(rows: readonly R[], f: FeedbackFilter): R[] {
+  const show = f.show ?? "all";
+  const view = f.view ?? "all";
   const range = f.from && f.to ? istRange(f.from, f.to) : null;
   const lo = range ? Date.parse(range.gteIso) : -Infinity;
   const hi = range ? Date.parse(range.ltIso) : Infinity;
   return rows.filter((r) => {
     const t = Date.parse(r.created_at);
-    return t >= lo && t < hi && (f.source === "all" || sourceOf(r.ref) === f.source);
+    return (
+      t >= lo &&
+      t < hi &&
+      (f.source === "all" || sourceOf(r.ref) === f.source) &&
+      (show === "all" || (show === "comment" ? Boolean(r.comment && r.comment.trim()) : Number(r.rating) >= 1 && Number(r.rating) <= 2)) &&
+      (view === "all" || (r.source ?? FEEDBACK_VIEWS.expo) === FEEDBACK_VIEWS[view])
+    );
   });
 }
 
@@ -97,17 +125,21 @@ export const dayLabel = (day: string) =>
 export function showingLine(f: FeedbackFilter, n: number): string {
   const dates = f.from && f.to ? (f.from === f.to ? dayLabel(f.from) : `${dayLabel(f.from)} – ${dayLabel(f.to)}`) : "all dates";
   const src = f.source === "all" ? "" : ` · ${SOURCE_LABELS[f.source]}`;
-  return `Showing ${dates} · ${n} ${n === 1 ? "response" : "responses"}${src}`;
+  const show = f.show === "comment" ? " · with a comment" : f.show === "low" ? " · rating 1–2" : "";
+  const view = f.view === "expo" ? " · Expo" : "";
+  return `Showing ${dates} · ${n} ${n === 1 ? "response" : "responses"}${src}${view}${show}`;
 }
 
 /** a bookmarkable /admin/feedback address for a filter */
-export function feedbackHref(f: { from?: string | null; to?: string | null; source?: FeedbackSource }): string {
+export function feedbackHref(f: { from?: string | null; to?: string | null; source?: FeedbackSource; show?: FeedbackShow; view?: FeedbackView }): string {
   const q = new URLSearchParams();
   if (f.from && f.to) {
     q.set("from", f.from);
     q.set("to", f.to);
   }
   if (f.source && f.source !== "all") q.set("src", f.source);
+  if (f.view && f.view !== "all") q.set("view", f.view);
+  if (f.show && f.show !== "all") q.set("show", f.show);
   const s = q.toString();
   return s ? `/admin/feedback?${s}` : "/admin/feedback";
 }

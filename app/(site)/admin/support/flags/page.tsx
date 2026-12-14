@@ -1,17 +1,16 @@
 import React from "react";
-import { AdminService } from "@/services/admin.service";
 import { AdminCommunityManager } from "@/components/admin/admin-community-manager";
 import { requireAdminPage } from "@/lib/auth/require-admin";
+import { loadFlagInbox, loadWaitingCounts } from "@/lib/admin/support-inbox.server";
 
 export const dynamic = "force-dynamic";
 
 export const revalidate = 0;
 
+/** ADMIN-UX-13 (#150): community flags in the shared Reports & support inbox — each post in context (staff + admin, unchanged guard) */
 export default async function AdminCommunityPage() {
-  await requireAdminPage({ allowStaff: true, path: "/admin/support/flags" });
-  const flags = await AdminService.getAdminCommunityFlags();
+  const ctx = await requireAdminPage({ allowStaff: true, path: "/admin/support/flags" });
+  const [flags, waiting] = await Promise.all([loadFlagInbox(), loadWaitingCounts(ctx.role === "admin")]);
 
-  // TYPES-1:B-ADM-COMMUNITY (tracked, owner Community) — the manager component's item type (ModerationFlagItem expects fields discussion_moderation_flags does not have).
-  // @ts-expect-error TYPES-1:B-ADM-COMMUNITY — component/data shape mismatch (see above)
-  return <AdminCommunityManager flags={flags} />;
+  return <AdminCommunityManager flags={flags ?? []} loadError={flags === null} waiting={waiting} />;
 }

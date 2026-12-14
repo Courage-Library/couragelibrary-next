@@ -29,6 +29,8 @@ export function feedbackStore(): FeedbackStore {
 
 export interface FeedbackListRow {
   created_at: string;
+  /** ADMIN-UX-13: the feedback source (visitor_feedback.source, an allow-listed value — not personal data) */
+  source: string;
   visitor_role: string;
   rating: number;
   liked: string | null;
@@ -49,7 +51,7 @@ export async function listFeedback(
 ): Promise<FeedbackListRow[] | null> {
   let q = db()
     .from("visitor_feedback")
-    .select("created_at, visitor_role, rating, liked, would_use, comment, ref")
+    .select("created_at, source, visitor_role, rating, liked, would_use, comment, ref")
     .order("created_at", { ascending: false })
     .limit(FEEDBACK_ADMIN_LIMIT);
   if (range) q = q.gte("created_at", range.gteIso).lt("created_at", range.ltIso);
