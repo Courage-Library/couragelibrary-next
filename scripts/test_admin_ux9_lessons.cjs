@@ -119,7 +119,8 @@ const F = {
   signedSmoke: 'scripts/smoke/signed-in-smoke.cjs',
 };
 
-/** byte pins: main c34883e3 (unchanged by ADMIN-UX-9) — a change here is not a UI change */
+/** byte pins: main 6dc285b0 (unchanged by ADMIN-UX-9; studio-page.tsx re-pinned on the rebase: ADMIN-UX-11 added an
+ *  optional heading level, default h1 unchanged) — a change here is not a UI change */
 const PIN = {
   'app/(site)/admin/lessons/actions.ts': '8eea5679b4840ad0',
   'services/lessons/lesson-admin.service.ts': 'c7b01171fbd9cf62',
@@ -130,7 +131,7 @@ const PIN = {
   'components/admin/admin-top-header.tsx': 'f5277977eeaa5b51',
   'components/admin/admin-section-bar.tsx': '195dffcc70688203',
   'components/admin/pill-tabs.tsx': '6f07fdb456d96b11',
-  'components/admin/studio/studio-page.tsx': 'f493a698b7fe1ce4',
+  'components/admin/studio/studio-page.tsx': '4ca1b359073a6ed7',
   'services/learning/coverage.service.ts': 'b690b74b308194bf',
   'services/learning/exam-membership.service.ts': '554e8b4458f31d92',
   'app/(site)/admin/lessons/[id]/translate/page.tsx': '05ce3a1c7648a510',
