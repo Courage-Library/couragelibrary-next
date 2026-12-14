@@ -177,10 +177,16 @@ test('U-07 ₹ this IST month, net of refunds; previous month and QA excluded', 
   assert(C.formatRupees(12643) === '₹12,643', C.formatRupees(12643));
 });
 
-test('U-08 readiness: capped per section, best member of a choice group, live first then closest to launch', () => {
+test('U-08 readiness = ADMIN-UX-12 patternReadiness: capped per section, every choice-group member counts, live first then closest to launch', () => {
   const S = (subjectId, required, choiceGroup = null) => ({ subjectId, name: subjectId, required, choiceGroup });
   const q = C.readinessQuestions([S('q', 25), S('r', 25), S('e', 25, 'lang'), S('h', 25, 'lang')], new Map([['q', 80], ['r', 10], ['h', 25], ['e', 3]]));
-  assert(q.published === 60 && q.needed === 75 && q.ready === false, `capped ${JSON.stringify(q)}`);
+  assert(q.published === 63 && q.needed === 100 && q.ready === false, `capped ${JSON.stringify(q)}`);
+  // a choice group with one language filled is NOT ready (the publish check needs both) — same answer as the Patterns page
+  const one = C.readinessQuestions([S('e', 25, 'lang'), S('h', 25, 'lang')], new Map([['e', 25], ['h', 0]]));
+  const PR = require(path.join(ROOT, 'lib/admin/pattern-readiness.ts'));
+  const ux12 = PR.patternReadiness([{ questionCount: 25, questionsPublished: 25, questionsInBank: 0, choiceGroup: 'lang' }, { questionCount: 25, questionsPublished: 0, questionsInBank: 0, choiceGroup: 'lang' }]);
+  assert(one.ready === false && one.ready === ux12.ready && one.published === ux12.filled && one.needed === ux12.needed, `differs from UX-12: ${JSON.stringify(one)} vs ${JSON.stringify(ux12)}`);
+  assert(/import \{ patternReadiness \} from "\.\/pattern-readiness";/.test(code(read('lib/admin/dashboard-core.ts'))), 'core imports patternReadiness (no copy of the rule)');
   const ok = C.readinessQuestions([S('q', 25)], new Map([['q', 25]]));
   assert(ok.ready && ok.published === 25, 'exactly enough = ready');
   const rows = C.buildReadiness([

@@ -11,11 +11,12 @@
  *                     starts / expiries / revocations (an inactive grant without revoked_at counts at no time); mocks
  *                     and active students = this period vs the one before
  *   5 readiness       newest non-archived cycle → its first active tier; needed = the full-mock plan's sections (one
- *                     member per choice group); published is capped per section; live exams first, then drafts closest
+ *                     group member, ADMIN-UX-12's patternReadiness); published is capped per section; live exams first, then drafts closest
  *                     to launch
  * A value that cannot be read honestly is null → the tile says "Not available" (never a partial number).
  */
 import { isProEntitlement, type EntitlementLike } from "./students-core";
+import { patternReadiness } from "./pattern-readiness";
 
 export const PERIODS = [7, 30, 90] as const;
 export type PeriodDays = (typeof PERIODS)[number];
@@ -291,28 +292,15 @@ export interface ReadinessRow {
 }
 
 /**
- * Questions published vs needed for the first full mock. Each section counts at most its own requirement (a surplus in
- * one section never hides a gap in another); a choice group counts its best-covered member once.
+ * Questions published vs needed for the first full mock — ADMIN-UX-12's patternReadiness (the rule of the Patterns and
+ * Mock tests pages, no copy here): each section counts at most its own requirement (a surplus never hides a gap), and
+ * every member of a choice group must be filled, as fn_mock_publish requires before a mock can go live.
  */
 export function readinessQuestions(sections: ReadinessSection[], eligible: Map<string, number>): { published: number; needed: number; ready: boolean } {
-  let published = 0;
-  let needed = 0;
-  const groups = new Map<string, Array<{ have: number; need: number }>>();
-  for (const s of sections) {
-    const need = Math.max(0, s.required);
-    const have = Math.min(need, s.subjectId ? (eligible.get(s.subjectId) ?? 0) : 0);
-    if (s.choiceGroup) groups.set(s.choiceGroup, [...(groups.get(s.choiceGroup) ?? []), { have, need }]);
-    else {
-      published += have;
-      needed += need;
-    }
-  }
-  for (const members of groups.values()) {
-    const best = members.reduce((a, m) => (m.need - m.have < a.need - a.have || (m.need - m.have === a.need - a.have && m.need < a.need) ? m : a));
-    published += best.have;
-    needed += best.need;
-  }
-  return { published, needed, ready: needed > 0 && published >= needed };
+  const r = patternReadiness(
+    sections.map((s) => ({ questionCount: s.required, questionsPublished: s.subjectId ? (eligible.get(s.subjectId) ?? 0) : 0, questionsInBank: 0, choiceGroup: s.choiceGroup })),
+  );
+  return { published: r.filled, needed: r.needed, ready: r.ready };
 }
 
 /** live exams first, then drafts closest to launch (highest share of the needed questions), then by title */
