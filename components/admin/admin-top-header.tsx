@@ -2,37 +2,60 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ExternalLink } from "lucide-react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { ExternalLink, LogOut } from "lucide-react";
 import { breadcrumbs, pageContext, type AdminRole, type NavGroup } from "@/lib/admin/nav";
+import { crumbLabelFor, getCrumbLabelState, getServerCrumbLabelState, subscribeCrumbLabel, withCrumbLabel } from "@/lib/admin/crumb-label";
+import { clearRecent } from "@/lib/admin/search-ui";
+import { logoutAction } from "@/app/(site)/auth/actions";
 import { AdminSearch } from "@/components/admin/admin-search";
+import type { AdminSearchResponse } from "@/app/(site)/admin/search/actions";
 
 /**
- * ADMIN-UX-1 phase B header: where you are (group / page, from the same nav config), global search (Ctrl/Cmd+K), the
- * real role (no hard-coded "Super Admin", no e-mail, no decorative badges or dead bell), and a link to the student site.
+ * ADMIN-UX-8 (owner design 143) top bar, 64 px: the page's path on the left (every part links back, the last is the
+ * current page; a page may rename ONLY the last part via <AdminCrumbLabel>); on the right ONLY the round search button
+ * (Ctrl/Cmd+K) and the avatar button. The avatar menu holds the first name + the real role (from the session), "View
+ * student site" and Sign out (the existing sign-out action; it also clears Recent searches from this browser).
  */
-export function AdminTopHeader({ nav, role, firstName, searchPlaceholder }: { nav: NavGroup[]; role: AdminRole; firstName: string | null; searchPlaceholder: string }) {
+export function AdminTopHeader({
+  nav,
+  role,
+  firstName,
+  search,
+}: {
+  nav: NavGroup[];
+  role: AdminRole;
+  firstName: string | null;
+  /** unused since ADMIN-UX-8 (the panel words it from the role); kept so the layout is unchanged */
+  searchPlaceholder?: string;
+  /** the screenshot fixture only (made-up rows); the admin layout never passes it, so the real server search runs */
+  search?: (q: string) => Promise<AdminSearchResponse>;
+}) {
   const pathname = usePathname() || "/admin";
   const { title } = pageContext(pathname, nav);
+  // ADMIN-UX-8: a label the page set for THIS pathname only (never another page's)
+  const crumbLabel = crumbLabelFor(useSyncExternalStore(subscribeCrumbLabel, getCrumbLabelState, getServerCrumbLabelState), pathname);
   // ADMIN-UX-2 fixes (decision 134): the ONE path of the page — every part links back, the last is the current page
   const crumbs = breadcrumbs(pathname, nav);
+  const path = withCrumbLabel(crumbs, crumbLabel);
   return (
-    <header data-admin-header="" className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-2 lg:px-6">
-      <nav aria-label="Breadcrumb" className="min-w-0" data-admin-location="">
-        <ol className="flex flex-wrap items-center gap-1 text-body-sm text-fg-secondary">
-          {crumbs.length === 0 ? (
-            <li>
+    <header data-admin-header="" className="flex h-16 shrink-0 items-center gap-3 border-b border-line bg-surface px-4 lg:px-6">
+      <nav aria-label="Breadcrumb" className="min-w-0 flex-1" data-admin-location="">
+        <ol className="flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap text-body-sm text-fg-secondary">
+          {path.length === 0 ? (
+            <li className="min-w-0 truncate">
               <span aria-current="page" className="font-semibold text-fg">
-                {title}
+                {crumbLabel ?? title}
               </span>
             </li>
           ) : (
-            crumbs.map((c, i) => {
-              const last = i === crumbs.length - 1;
+            path.map((c, i) => {
+              const last = i === path.length - 1;
               return (
-                <li key={`${c.label}-${i}`} className="flex items-center gap-1">
+                <li key={`${c.label}-${i}`} className={`flex items-center gap-1 ${last ? "min-w-0" : "shrink-0"}`}>
                   {i > 0 && <span aria-hidden="true">/</span>}
                   {last || !c.href ? (
-                    <span aria-current={last ? "page" : undefined} className={last ? "font-semibold text-fg" : undefined}>
+                    <span aria-current={last ? "page" : undefined} className={last ? "truncate font-semibold text-fg" : undefined}>
                       {c.label}
                     </span>
                   ) : (
@@ -46,24 +69,108 @@ export function AdminTopHeader({ nav, role, firstName, searchPlaceholder }: { na
           )}
         </ol>
       </nav>
-      <div className="order-last w-full sm:order-none sm:w-auto sm:flex-1">
-        <AdminSearch placeholder={searchPlaceholder} nav={nav} />
-      </div>
-      <div className="ml-auto flex items-center gap-2">
-        <Link href="/" className="focus-ring inline-flex min-h-9 items-center gap-1 rounded-control px-2 text-[13px] font-semibold text-primary-700 hover:bg-primary-50">
-          Student site <ExternalLink aria-hidden="true" className="size-3.5" />
-        </Link>
-        <span className="rounded-badge border border-line bg-ink-50 px-2 py-0.5 text-[11.5px] font-semibold text-fg-secondary" data-admin-role={role}>
-          {role === "admin" ? "Admin" : "Staff"}
-        </span>
-        {/* STUDIO-P2-POLISH: first name + initial avatar (from the own profile; never the e-mail) */}
-        <span className="flex items-center gap-2" data-admin-person="">
-          {firstName && <span className="text-[14px] font-semibold text-fg">{firstName}</span>}
-          <span aria-hidden="true" className="brand-gradient flex size-9 items-center justify-center rounded-full text-[14px] font-bold text-white">
-            {(firstName ?? (role === "admin" ? "A" : "S")).charAt(0).toUpperCase()}
-          </span>
-        </span>
+      <div className="flex shrink-0 items-center gap-2" data-admin-bar-right="">
+        <AdminSearch nav={nav} role={role} search={search} />
+        <AccountMenu role={role} firstName={firstName} pathname={pathname} />
       </div>
     </header>
+  );
+}
+
+/** The avatar button + its menu (menu button pattern: ↑ ↓ Home End move, Esc closes and returns focus, Tab / outside click closes). */
+function AccountMenu({ role, firstName, pathname }: { role: AdminRole; firstName: string | null; pathname: string }) {
+  const [open, setOpen] = useState(false);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = `${useId()}-account-menu`;
+  const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+
+  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    items()[0]?.focus();
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!menuRef.current?.contains(t) && !btnRef.current?.contains(t)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [open]);
+
+  const closeToButton = () => {
+    setOpen(false);
+    btnRef.current?.focus();
+  };
+  const onMenuKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const list = items();
+    const i = list.indexOf(document.activeElement as HTMLElement);
+    const to = (n: number) => {
+      e.preventDefault();
+      list[(n + list.length) % list.length]?.focus();
+    };
+    if (e.key === "ArrowDown") to(i + 1);
+    else if (e.key === "ArrowUp") to(i - 1);
+    else if (e.key === "Home") to(0);
+    else if (e.key === "End") to(list.length - 1);
+    else if (e.key === "Escape") {
+      e.preventDefault();
+      closeToButton();
+    } else if (e.key === "Tab") setOpen(false);
+  };
+
+  // STUDIO-P2-POLISH: first name + initial avatar (from the own profile; never the address)
+  const initial = (firstName ?? (role === "admin" ? "A" : "S")).charAt(0).toUpperCase();
+  const itemClass = "focus-ring flex min-h-11 w-full items-center gap-2 rounded-control px-3 text-left text-body-sm font-medium text-fg hover:bg-ink-50 focus:bg-ink-50";
+  return (
+    <div className="relative" data-admin-person="">
+      <button
+        ref={btnRef}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        aria-label={firstName ? `Account menu, ${firstName}` : "Account menu"}
+        onClick={() => setOpen((o) => !o)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" && !open) {
+            e.preventDefault();
+            setOpen(true);
+          }
+        }}
+        data-admin-avatar=""
+        className="focus-ring brand-gradient flex size-10 items-center justify-center rounded-full text-[15px] font-bold text-white"
+      >
+        <span aria-hidden="true">{initial}</span>
+      </button>
+      {open && (
+        <div
+          ref={menuRef}
+          id={menuId}
+          role="menu"
+          aria-label="Account"
+          onKeyDown={onMenuKey}
+          data-admin-account-menu=""
+          className="absolute right-0 top-full z-50 mt-2 w-64 rounded-xl border border-line bg-surface p-1.5 shadow-e3"
+        >
+          <div role="none" className="flex items-center justify-between gap-2 px-3 pb-2 pt-1.5">
+            {firstName && <span className="min-w-0 truncate text-[14px] font-semibold text-fg">{firstName}</span>}
+            <span className="ml-auto shrink-0 rounded-badge border border-line bg-ink-50 px-2 py-0.5 text-caption font-semibold text-fg-secondary" data-admin-role={role} data-badge="">
+              {role === "admin" ? "Admin" : "Staff"}
+            </span>
+          </div>
+          <Link href="/" role="menuitem" tabIndex={-1} onClick={() => setOpen(false)} className={itemClass}>
+            View student site <ExternalLink aria-hidden="true" className="ml-auto size-4 text-fg-secondary" />
+          </Link>
+          <div role="separator" className="mx-1 my-1.5 border-t border-line" />
+          {/* the existing sign-out flow, unchanged (app/(site)/auth/actions.ts); Recent searches leave this browser first */}
+          <form action={logoutAction} onSubmit={() => clearRecent()} role="none">
+            <button type="submit" role="menuitem" tabIndex={-1} className={itemClass} data-sign-out="">
+              <LogOut aria-hidden="true" className="size-4 text-fg-secondary" />
+              Sign out
+            </button>
+          </form>
+        </div>
+      )}
+    </div>
   );
 }

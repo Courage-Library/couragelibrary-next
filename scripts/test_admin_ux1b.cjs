@@ -153,8 +153,11 @@ test('AB-06 admin home (ADMIN-UX-15 Dashboard, was Today v2): guard first, serve
   assert(!/write.?failure|nightly/i.test(p + v) && !/key: "(write|nightly)/.test(tc), 'Q5: no write-failure / nightly cards');
   // owner design #152: Today's mission card, its focus / import primary, the F shortcut and the queue cards are gone
   assert(!/data-today-|mission-gradient|FocusShortcut|IMPORT_HREF|Import questions|Start focus session|Start reviewing/.test(p + v), "Today's mission card / primary / queue cards are still on the admin home");
+  // ADMIN-UX-8 (design 143): the first name moved into the avatar menu, which lives in the header file — same rule, never weaker:
+  // the name is still shown (in the menu), the avatar still shows the initial, and the header + menu file has no e-mail
   const h = code(read('components/admin/admin-top-header.tsx'));
-  assert(/\{firstName && <span[^>]*>\{firstName\}<\/span>\}/.test(h) && !/email/i.test(h), 'header: first name + initial avatar, never the e-mail');
+  const menu = h.slice(h.indexOf('role="menu"'));
+  assert(h.includes('role="menu"') && /\{firstName && <span[^>]*>\{firstName\}<\/span>\}/.test(menu) && /data-admin-avatar=""[\s\S]*\{initial\}/.test(h) && !/email/i.test(h), 'header: first name (avatar menu) + initial avatar, never the e-mail');
 });
 
 test('AB-07 deep links accept only known values, after the guard', () => {

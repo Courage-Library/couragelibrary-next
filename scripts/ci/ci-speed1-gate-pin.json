@@ -213,7 +213,8 @@
   "ADMIN-DATA-1",
   "ADMIN-UX-13",
   "ADMIN-UX-12",
-  "ADMIN-UX-15"
+  "ADMIN-UX-15",
+  "ADMIN-UX-8"
  ],
  "live": {
   "AUTH1-2B2-PROBE-OFF": {
