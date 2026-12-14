@@ -165,8 +165,8 @@ const REQUIRED = {
   '/wallet': ['"Coins are paused for now" heading (COINS_ENABLED off)', H(/^Coins are paused for now$/)],
   'detail-h1': ['an h1', (pg) => pg.locator('h1').first()],
   '/exams/ssc-cgl': ['"SSC CGL" heading + syllabus section', (pg) => pg.locator('section#syllabus')],
-  // Courage Studio Today v2 (#84): the greeting h1
-  '/admin': ['Today v2 greeting heading ("Good morning, …")', (pg) => pg.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening), / }).first()],
+  // ADMIN-UX-15 (owner design 152): the read-only Dashboard replaced Today v2 — its h1 is "Dashboard"
+  '/admin': ['"Dashboard" heading (ADMIN-UX-15)', H(/^Dashboard$/)],
   // Courage Studio phase 3 batch 1: the Studio header title
   '/admin/questions': ['"Question bank" heading', H(/^Question bank$/)],
   // ADMIN-UX-12 (owner D4): the retired Sections address 308s straight to Patterns — the check lands on its heading

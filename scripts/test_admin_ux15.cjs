@@ -232,6 +232,10 @@ test('R-01 admin: KPIs (with change), ₹ this month, chart (finding heading, le
   for (const re of [/data-dashboard-role="admin"/, /data-dashboard-kpi="students"/, /data-dashboard-kpi="active"/, /data-dashboard-kpi="mocks"/, /data-dashboard-kpi="pro"/, /₹12,643<\/span> paid this month/, /\+86 new in 30 days/, /data-change="up"/, /data-change="flat"/, /data-change="down"/, /Active students rose by 21/, /New sign-ups \(bars\)/, /Show as a table/, /data-readiness-q="short"/, /23 short/, /Coverage &amp; launch/, /data-need="review"/, /Question approved — Asha/, /abc1234/, /4\.4 \/ 5 · 23 responses/, /aria-current="page"[^>]*>Last 30 days|>Last 30 days</])
     assert(re.test(h), `admin render misses ${re}`);
   assert(/text-cl-coral-text[^"]*" data-change="up"/.test(h) && /text-slate-600[^"]*" data-change="(flat|down)"/.test(h), 'positive change coral, flat / negative slate');
+  // the signed-in smoke (SMOKE-ADMIN-PAGES, live jobs) expects exactly this h1 at /admin — the two can never drift apart
+  const smokeAdmin = (src) => /'\/admin': \['"Dashboard" heading \(ADMIN-UX-15\)', H\(\/\^Dashboard\$\/\)\],/.test(src) && !/Good \(morning/.test(src);
+  assert(/<h1[^>]*>Dashboard<\/h1>/.test(h) && smokeAdmin(read('scripts/smoke/signed-in-smoke.cjs')), 'the signed-in smoke does not expect the Dashboard h1');
+  assert(!smokeAdmin(read('scripts/smoke/signed-in-smoke.cjs').replace('H(/^Dashboard$/)', 'H(/^Today$/)')), 'negative control: a stale smoke heading not caught');
   return `${h.length} chars`;
 });
 
