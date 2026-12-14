@@ -2,6 +2,16 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## STUDIODRAWER-RANDOM-ID (ADMIN-UX-13 release, 2026-12-14 — owner): the shared drawer's title id differs on server and client
+
+**What:** `components/admin/studio/studio-drawer.tsx:13` makes the title id with
+`useRef` + `Math.random()`, so the server HTML and the browser get different `aria-labelledby` /
+`id` values. React logs a hydration mismatch on every admin page that renders a drawer (seen on the ADMIN-UX-13
+fixture: Students, Library Pro, Reports & support), and the Next dev overlay shows "1 Issue". Labels still match on the
+client, so screen readers are not affected after hydration. **The task:** use React's `useId()` for the title id (no
+visual change); add a gate rule that the drawer has no `Math.random`. Pre-dates ADMIN-UX-13 (ADMIN-UX-5, b8c78a54);
+left out of that lane because the drawer is a shared component.
+
 ## ADMIN-EXAMS-SILENT-FAIL (STABILITY-1, 2026-12-14 — owner): /admin/exams hides two failed reads
 
 **What:** `app/(site)/admin/exams/page.tsx` loads three things at once. The exams read already has an error state
