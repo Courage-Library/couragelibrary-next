@@ -13,7 +13,7 @@ import { StudioDrawer } from "@/components/admin/studio/studio-drawer";
 import { StudioEmpty, StudioField, StudioPageHeader, StudioPanel, studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
 import { StatusChip } from "@/components/admin/status-chip";
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { patternPageHref, type PatternReadiness } from "@/lib/admin/pattern-readiness";
+import { CHOICE_GROUP_NOTE, patternPageHref, type PatternReadiness } from "@/lib/admin/pattern-readiness";
 import { ReadinessBar } from "@/components/admin/patterns/readiness-bar";
 import { RowMenu } from "@/components/admin/patterns/row-menu";
 import { InlineConfirm } from "@/components/admin/patterns/inline-confirm";
@@ -232,7 +232,7 @@ export function AdminPatternsManager({ patterns, readiness = {}, categories, pic
                     {pattern.sectionsCount} section{pattern.sectionsCount === 1 ? "" : "s"}
                   </p>
                   {r && r.sections > 0 ? (
-                    <ReadinessBar filled={r.filled} needed={r.needed} tone={r.tone} label={r.ready ? `Ready · ${r.filled} of ${r.needed}` : `${r.filled} of ${r.needed} published`} />
+                    <ReadinessBar filled={r.filled} needed={r.needed} tone={r.tone} label={r.ready ? `Ready · ${r.filled} of ${r.needed}` : `${r.filled} of ${r.needed} published`} note={r.hasChoiceGroup ? CHOICE_GROUP_NOTE : undefined} />
                   ) : (
                     <p className="text-[12px] font-semibold text-warning-800" data-readiness="short">
                       Add sections first

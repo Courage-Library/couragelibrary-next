@@ -14,7 +14,7 @@ import { MEDIUM_LABEL } from "@/lib/mocks/medium";
 import { ExamPicker } from "@/components/admin/exam-picker/exam-picker";
 import type { PickerExam } from "@/lib/admin/exam-picker-core";
 import type { PatternReadiness } from "@/lib/admin/pattern-readiness";
-import { addQuestionsHref, patternPageHref } from "@/lib/admin/pattern-readiness";
+import { addQuestionsHref, CHOICE_GROUP_NOTE, patternPageHref } from "@/lib/admin/pattern-readiness";
 import { ReadinessBar } from "@/components/admin/patterns/readiness-bar";
 import { InlineConfirm } from "@/components/admin/patterns/inline-confirm";
 import { cn } from "@/components/ui/cn";
@@ -169,7 +169,7 @@ export function AdminMockTestsManager({ tests, categories, pickerExams, patterns
   const filled = (mock: MockTestItem) => {
     if (mock.isPublished) return { filled: mock.totalQuestions, needed: mock.totalQuestions, tone: "ready" as const };
     const r = readiness[mock.patternId];
-    return r ? { filled: r.filled, needed: r.needed, tone: r.tone } : { filled: 0, needed: mock.totalQuestions, tone: "short" as const };
+    return r ? { filled: r.filled, needed: r.needed, tone: r.tone, note: r.hasChoiceGroup ? CHOICE_GROUP_NOTE : undefined } : { filled: 0, needed: mock.totalQuestions, tone: "short" as const };
   };
   // the empty state's patterns: the active patterns in the picker's scope
   const scopePatterns = patterns.filter((p) => selectedCategory === "ALL" || p.categoryId === selectedCategory || p.categorySlug.toLowerCase() === selectedCategory.toLowerCase());
@@ -322,7 +322,7 @@ export function AdminMockTestsManager({ tests, categories, pickerExams, patterns
                       </Link>
                     </td>
                     <td className="px-4 py-3 align-top max-md:col-span-2 max-md:p-0">
-                      <ReadinessBar filled={f.filled} needed={f.needed} tone={f.tone} label={`${f.filled} of ${f.needed}`} />
+                      <ReadinessBar filled={f.filled} needed={f.needed} tone={f.tone} label={`${f.filled} of ${f.needed}`} note={"note" in f ? f.note : undefined} />
                     </td>
                     <td className="px-4 py-3 align-top max-md:p-0">
                       <StatusChip status={mock.isPublished ? "PUBLISHED" : "DRAFT"} />

@@ -20,6 +20,7 @@
  *          server's one refusal); publishing still goes through toggleMockTestPublishAction (fn_mock_publish)
  *   U12-10 no in-page breadcrumbs (ADMIN-UX-2-FIX F-01); Pattern from AI has no back link
  *   U12-11 registered in the CI offline list
+ *   U12-12 a pattern with a choice group: a muted "Counts both language options" under its readiness bar (owner, screenshots)
  */
 const fs = require('fs');
 const path = require('path');
@@ -300,6 +301,33 @@ test('U12-10 no in-page breadcrumbs; Pattern from AI has no back link (the path 
   crumbRule(files);
   fires(() => crumbRule({ ...files, fromAi: S.fromAi + '\n<Link href="/admin/mock-tests/patterns" data-back-link="">← Patterns</Link>' }), 'back link back');
   return `${Object.keys(files).length} files`;
+});
+
+// ---------------------------------------------------------------- U12-12
+const noteRule = (lib, bar, screens) => {
+  const L = loadLib(lib);
+  assert(L.CHOICE_GROUP_NOTE === 'Counts both language options', `note text: ${L.CHOICE_GROUP_NOTE}`);
+  assert(!/hindi/i.test(L.CHOICE_GROUP_NOTE), 'the note names a language (E-04)');
+  const two = [{ questionCount: 20, questionsInBank: 30, questionsPublished: 20, choiceGroup: 'language' }, { questionCount: 20, questionsInBank: 9, questionsPublished: 9, choiceGroup: 'language' }, { questionCount: 20, questionsInBank: 20, questionsPublished: 20 }];
+  const p = L.patternReadiness(two);
+  assert(p.hasChoiceGroup === true && p.needed === 60 && p.filled === 49 && !p.ready, `choice-group pattern: ${JSON.stringify(p)} (both options count; publish rule unchanged)`);
+  assert(L.patternReadiness(two.slice(2)).hasChoiceGroup === false, 'a pattern without a choice group gets no note');
+  assert(/\{note \? \(\s*<span className="text-\[12px\] text-ink-500" data-readiness-note="">/.test(bar), 'the bar shows the note muted (text-ink-500), only when given');
+  for (const [k, re] of [
+    ['patterns', /note=\{r\.hasChoiceGroup \? CHOICE_GROUP_NOTE : undefined\}/],
+    ['patternUi', /note=\{overall\.hasChoiceGroup \? CHOICE_GROUP_NOTE : undefined\}/],
+    ['mocks', /note: r\.hasChoiceGroup \? CHOICE_GROUP_NOTE : undefined/],
+  ]) assert(re.test(screens[k]), `${k}: the pattern bar does not pass the choice-group note`);
+  assert(/if \(mock\.isPublished\) return \{ filled: mock\.totalQuestions, needed: mock\.totalQuestions, tone: "ready" as const \};/.test(screens.mocks), 'a published mock (the built paper) carries no note');
+};
+test('U12-12 a choice-group pattern: muted "Counts both language options" under its bar (publish rule unchanged)', () => {
+  const sc = { mocks: S.mocks, patterns: S.patterns, patternUi: S.patternUi };
+  noteRule(S.lib, S.bar, sc);
+  fires(() => noteRule(swap(S.lib, 'export const CHOICE_GROUP_NOTE = "Counts both language options";', 'export const CHOICE_GROUP_NOTE = "Counts English and Hindi";'), S.bar, sc), 'a language named');
+  fires(() => noteRule(swap(S.lib, 'const hasChoiceGroup = sections.some((s) => !!s.choiceGroup);', 'const hasChoiceGroup = false;'), S.bar, sc), 'note never shown');
+  fires(() => noteRule(S.lib, swap(S.bar, 'className="text-[12px] text-ink-500" data-readiness-note=""', 'className="text-[12px] text-warning-800" data-readiness-note=""'), sc), 'the note as a warning');
+  fires(() => noteRule(S.lib, S.bar, { ...sc, patterns: swap(S.patterns, ' note={r.hasChoiceGroup ? CHOICE_GROUP_NOTE : undefined}', '') }), 'Patterns row without the note');
+  return '3 screens';
 });
 
 // ---------------------------------------------------------------- U12-11

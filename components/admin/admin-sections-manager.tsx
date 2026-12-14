@@ -11,7 +11,7 @@ import { StudioField, StudioPageHeader, StudioPanel, studioControl, studioPrimar
 import { StatusChip } from "@/components/admin/status-chip";
 import { Plus } from "lucide-react";
 import { choiceLabel } from "@/lib/mocks/choice";
-import { addQuestionsHref, patternReadiness } from "@/lib/admin/pattern-readiness";
+import { addQuestionsHref, CHOICE_GROUP_NOTE, patternReadiness } from "@/lib/admin/pattern-readiness";
 import { ReadinessBar } from "@/components/admin/patterns/readiness-bar";
 import { RowMenu } from "@/components/admin/patterns/row-menu";
 import { InlineConfirm } from "@/components/admin/patterns/inline-confirm";
@@ -124,6 +124,7 @@ export function AdminPatternPage({ pattern, sections, subjects, mockCount }: Pro
               needed={overall.needed}
               tone={overall.tone}
               label={overall.ready ? `Ready for a mock test · ${overall.filled} of ${overall.needed}` : `${overall.filled} of ${overall.needed} questions published`}
+              note={overall.hasChoiceGroup ? CHOICE_GROUP_NOTE : undefined}
             />
           )}
         </div>

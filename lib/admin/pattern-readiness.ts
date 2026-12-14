@@ -14,6 +14,8 @@ export interface ReadinessSectionInput {
   questionCount: number;
   questionsPublished: number;
   questionsInBank: number;
+  /** SECTION-CHOICE-GROUP (161): members of one group are alternatives for the student, but each must be filled to publish */
+  choiceGroup?: string | null;
 }
 
 export type ReadinessTone = "ready" | "short";
@@ -36,7 +38,15 @@ export interface PatternReadiness {
   shortSections: number;
   ready: boolean;
   tone: ReadinessTone;
+  /** the pattern has a choice group (e.g. a language option): its needed count includes every option */
+  hasChoiceGroup: boolean;
 }
+
+/**
+ * Owner (ADMIN-UX-12 screenshots): the muted note under a pattern's readiness bar when it has a choice group — the build
+ * fills every option, so "needed" is more than the questions a student answers. Never names a language (E-04).
+ */
+export const CHOICE_GROUP_NOTE = "Counts both language options";
 
 const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 
@@ -56,7 +66,8 @@ export function patternReadiness(sections: ReadinessSectionInput[]): PatternRead
   const filled = rs.reduce((a, r) => a + r.filled, 0);
   const shortSections = rs.filter((r) => !r.ready).length;
   const ready = rs.length > 0 && shortSections === 0;
-  return { sections: rs.length, needed, filled, shortSections, ready, tone: ready ? "ready" : "short" };
+  const hasChoiceGroup = sections.some((s) => !!s.choiceGroup);
+  return { sections: rs.length, needed, filled, shortSections, ready, tone: ready ? "ready" : "short", hasChoiceGroup };
 }
 
 /** Sections grouped by pattern id (one pass; no per-pattern read). */

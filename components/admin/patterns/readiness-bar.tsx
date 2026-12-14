@@ -11,7 +11,7 @@ const TONE: Record<ReadinessTone, { bar: string; text: string }> = {
   short: { bar: "bg-warning-500", text: "text-warning-800" },
 };
 
-export function ReadinessBar({ filled, needed, tone, label, className }: { filled: number; needed: number; tone: ReadinessTone; label: string; className?: string }) {
+export function ReadinessBar({ filled, needed, tone, label, note, className }: { filled: number; needed: number; tone: ReadinessTone; label: string; note?: string; className?: string }) {
   const pct = readinessPercent(filled, needed);
   const t = TONE[tone];
   return (
@@ -27,6 +27,11 @@ export function ReadinessBar({ filled, needed, tone, label, className }: { fille
         <div className={cn("h-full rounded-badge", t.bar)} style={{ width: `${pct}%` }} />
       </div>
       <span className={cn("text-[12px] font-semibold tabular-nums", t.text)}>{label}</span>
+      {note ? (
+        <span className="text-[12px] text-ink-500" data-readiness-note="">
+          {note}
+        </span>
+      ) : null}
     </div>
   );
 }
