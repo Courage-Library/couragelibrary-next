@@ -145,42 +145,50 @@ test('SP-04 service: auto checks before the transition RPC; Q4 before the publis
   assert(/return this\.guard\(async \(ctx\) =>/.test(fi.slice(0, 400)), 'getFocusItem inside the service guard');
 });
 
-test('SP-05 focus review: guard first, ids only, existing guarded actions, Q3 confirmation', () => {
+// ADMIN-UX-11 (owner design #147, D3/D4): the full-screen focus review is retired; its rules move to Questions › Review
+// (app/(site)/admin/questions/review/page.tsx + components/admin/questions/review-queue.tsx), same meaning, never weaker:
+// approve sends the checklist the reviewer TICKED (six real checkboxes, nothing pre-ticked) instead of one
+// "I checked all 6" confirmation that sent all six as true.
+test('SP-05 review (was focus review): guard first, no answers in the list, existing guarded actions, the checklist', () => {
   const p = code(read('app/(site)/admin/questions/review/page.tsx'));
-  const body = p.slice(p.indexOf('export default async function FocusReviewPage('));
+  const body = p.slice(p.indexOf('export default async function QuestionsReviewPage('));
   assert(/await requireAdminPage\(\{ allowStaff: true, path: "\/admin\/questions\/review" \}\)/.test(body) && body.indexOf('await requireAdminPage') === body.indexOf('await '), 'guard first (staff + admin)');
-  assert(/listReviewQueue\(\{ lifecycleStatus: "IN_REVIEW", limit: 200 \}\)/.test(body) && /\.map\(\(q\) => q\.versionId\)/.test(body), 'IN_REVIEW queue; only version ids passed');
-  assert(/<FocusReview queue=\{ids\} total=\{total\} goal=\{settings\.dailyReviewGoal\} doneBefore=\{stats\?\.doneToday \?\? null\} \/>/.test(body) && /getFocusQueueCount\(\)/.test(body), 'props: ids + numbers only (total = the head count)');
-  const c = read('components/admin/studio/focus-review.tsx');
+  assert(/listReviewQueue\(\{ limit: 500 \}\)/.test(body) && /getFocusQueueCount\(\)/.test(body), 'the review list (newest 500) + the real in-review head count');
+  assert(/<ReviewQueue items=\{items\} inReviewTotal=\{inReviewTotal\} loadError=\{loadError\} \/>/.test(body), 'props: list items + numbers + an error text');
+  const types = read('types/question-factory.ts');
+  const item = types.slice(types.indexOf('export interface QuestionReviewQueueItem {'), types.indexOf('}', types.indexOf('export interface QuestionReviewQueueItem {')));
+  assert(item && !/correct|explanation|options|answer/i.test(item), 'a list item carries no answer key, options or explanation (those load one at a time through qfGetFocusItemAction)');
+  const c = read('components/admin/questions/review-queue.tsx');
   assert(/^"use client";/.test(c), 'client component');
-  const imports = [...c.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]);
-  assert(imports.every((m) => /^(next\/link|react|lucide-react|@\/components\/ui\/cn|@\/components\/admin\/question-factory\/review-queue-tab|@\/actions\/question-factory\.actions|@\/types\/question-factory|@\/lib\/question-factory\/auto-checks)$/.test(m)), `imports: ${imports.join(', ')}`);
+  const imports = [...c.matchAll(/^import [\s\S]*? from "([^"]+)";$/gm)].map((m) => m[1]);
+  assert(imports.length && imports.every((m) => /^(react|next\/navigation|@\/actions\/question-factory\.actions|@\/types\/question-factory|@\/lib\/question-factory\/auto-checks|@\/components\/admin\/studio\/studio-drawer|@\/components\/admin\/studio\/studio-page|@\/components\/ui\/domain\/question-renderer|@\/components\/admin\/questions\/question-ui)$/.test(m)), `imports: ${imports.join(', ')}`);
   assert(!/supabase|SERVICE_ROLE|services\//.test(c), 'no DB / service access from the client');
   const cc = code(c);
-  assert(/const ALL_CHECKED = Object\.fromEntries\(QF_REVIEW_CHECKLIST_ITEMS\.map/.test(cc) && /qfApproveAction\(id, ALL_CHECKED\)/.test(cc), 'approve sends the existing 6-item checklist');
-  assert(/const canApprove = !!item && confirmed && blocking\.length === 0 && !isPending;/.test(cc) && /if \(!item \|\| !currentId \|\| !canApprove\) return;/.test(cc) && /disabled=\{!canApprove\}/.test(cc), 'approve only after "I checked all 6" and no blocking failure');
-  assert(/I checked all 6/.test(cc) && /QF_REVIEW_CHECKLIST_ITEMS\.map\(\(i\) => \(\s*<li key=\{i\.id\}>\{i\.label\}<\/li>/.test(cc), 'one confirmation, the 6 items visible');
+  assert(/const ticked = Object\.fromEntries\(QF_REVIEW_CHECKLIST_ITEMS\.map\(\(i\) => \[i\.id, checklist\[i\.id\] === true\]\)\)/.test(cc) && /qfApproveAction\(id, ticked\)/.test(cc), 'approve sends the existing 6-item checklist, as ticked');
+  assert(/const canApprove = !!item && status === "IN_REVIEW" && allTicked && blocking\.length === 0 && !isPending;/.test(cc) && /if \(!versionId \|\| !canApprove\) return;/.test(cc) && /disabled=\{!canApprove\}/.test(cc), 'approve only after all 6 are ticked and no blocking failure');
+  assert(/QF_REVIEW_CHECKLIST_ITEMS\.map\(\(c\) => \(\s*<label key=\{c\.id\}[\s\S]{0,120}<input type="checkbox" checked=\{checklist\[c\.id\] === true\}/.test(cc) && !/ALL_CHECKED|defaultChecked/.test(cc), 'the 6 items visible, each a checkbox the reviewer ticks; nothing pre-ticked');
   assert(/Approve is blocked: \{blocking\.map\(\(b\) => b\.reason\)/.test(cc), 'blocking reason shown');
-  assert(/if \(!currentId \|\| !rejectReason\.trim\(\)\) return;/.test(cc) && /qfRejectAction\(id, rejectReason\.trim\(\)\)/.test(cc) && /disabled=\{!rejectReason\.trim\(\) \|\| isPending\}/.test(cc), 'reject needs a reason');
-  const iRc = cc.indexOf('qfRequestChangesAction(id'), iEd = cc.indexOf('qfEditDraftAction(id'), iSub = cc.indexOf('qfSubmitForReviewAction(id');
-  assert(iRc > 0 && iEd > iRc && iSub > iEd && /if \(!currentId \|\| !editNotes\.trim\(\)\) return;/.test(cc), 'edit = request changes (note) → edit → resubmit');
-  assert(/const next = q\.filter\(\(x\) => x !== id\);/.test(cc), 'a decided item leaves the queue; the next one auto-opens');
-  assert(/qfGetFocusItemAction\(currentId\)/.test(cc), 'checks come from the server');
-  return 'K = previous, J = next / skip (one key per action)';
+  assert(/if \(!versionId \|\| !rejectReason\.trim\(\)\) return;/.test(cc) && /qfRejectAction\(id, rejectReason\.trim\(\)\)/.test(cc) && /disabled=\{!rejectReason\.trim\(\) \|\| isPending\}/.test(cc), 'reject needs a reason');
+  const iRc = cc.indexOf('qfRequestChangesAction(id'), iEd = cc.indexOf('qfEditDraftAction(id', iRc), iSub = cc.indexOf('qfSubmitForReviewAction(id', iEd);
+  assert(iRc > 0 && iEd > iRc && iSub > iEd && /if \(!editNotes\.trim\(\)\) \{/.test(cc), 'edit in review = request changes (note) → edit → resubmit');
+  assert(/prev\.filter\(\(i\) => i\.versionId !== versionId\)/.test(cc) && /if \(to === null \|\| to === "APPROVED"\) setOpenId\(nextId\);/.test(cc), 'a decided item leaves the queue; the next one opens');
+  assert(/qfGetFocusItemAction\(versionId\)/.test(cc), 'checks come from the server');
+  return 'K = previous, J = next (one key per action)';
 });
 
-test('SP-06 focus a11y (static): keys, typing guard, dialogs, live region, focus, targets, motion', () => {
-  const c = code(read('components/admin/studio/focus-review.tsx'));
+test('SP-06 review a11y (static): keys, typing guard, dialogs, live region, focus, targets, motion', () => {
+  const c = code(read('components/admin/questions/review-queue.tsx'));
   assert(/const typing = !!t && \(t\.isContentEditable \|\| \/\^\(INPUT\|TEXTAREA\|SELECT\)\$\/\.test\(t\.tagName\)\);/.test(c) && /if \(typing \|\| dialog\) return;/.test(c), 'shortcuts never fire while typing or in a dialog');
   assert(/if \(e\.ctrlKey \|\| e\.metaKey \|\| e\.altKey\) return;/.test(c), 'no modifier hijack');
-  for (const k of ['"a"', '"r"', '"e"', '"j"', '"k"']) assert(c.includes(`k === ${k}`), `key ${k}`);
-  assert(/e\.key === "Escape"/.test(c) && /window\.location\.assign\("\/admin"\)/.test(c), 'Esc exits (after a dialog closes)');
-  assert((c.match(/<dialog\b/g) || []).length === 2 && /showModal\(\)/.test(c) && /aria-labelledby="reject-title"/.test(c) && /aria-labelledby="edit-title"/.test(c), 'native modal dialogs, labelled');
+  for (const k of ['"a"', '"r"', '"j"', '"k"']) assert(c.includes(`k === ${k}`), `key ${k}`);
+  assert(/<StudioDrawer\b/.test(c), 'Esc closes the panel (the drawer is a native modal dialog)');
+  assert((c.match(/<dialog\b/g) || []).length === 3 && /showModal\(\)/.test(c) && /aria-labelledby="rq-reject-title"/.test(c) && /aria-labelledby="rq-publish-title"/.test(c) && /aria-labelledby="rq-bulk-title"/.test(c), 'native modal dialogs, labelled');
   assert(/aria-live="polite"/.test(c) && /headingRef\.current\?\.focus\(\)/.test(c), 'announcements + focus moves to the new question');
-  assert((c.match(/focus-ring/g) || []).length >= 8 && !/outline-none(?![^"]*focus)/.test(c.replace(/id="focus-q"[^>]*outline-none/, '')), 'visible focus');
-  assert(!/min-h-(?:[0-9]|10)\b/.test(c) && /min-h-12/.test(c), 'targets ≥ 44 px');
+  const buttons = [...c.matchAll(/<button\b(?:=>|[^>])*>/g)].map((m) => m[0]); // (an arrow function inside a tag is not its end)
+  const unfocusable = buttons.filter((b) => !/focus-ring|className=\{(studioQuietAction|studioPrimaryAction|dangerAction|chipClass\()/.test(b));
+  assert(buttons.length >= 8 && unfocusable.length === 0 && !/outline-none/.test(c), `visible focus on every button (${unfocusable.length} without)`);
+  assert(!/min-h-(?:[0-9]|10)\b/.test(c) && /min-h-1[12]\b/.test(c) && /const dangerAction = "adm-btn-danger /.test(c), 'targets ≥ 44 px (the admin button system lifts studio actions to 48 px)');
   assert(!/\banimate-/.test(c) && !/(?<!motion-safe:)transition-/.test(c), 'motion only under motion-safe (prefers-reduced-motion respected)');
-  assert(/try \{\s*setLight\(window\.localStorage\.getItem\(SURROUND_KEY\) === "light"\);\s*\} catch/.test(c) && /try \{\s*window\.localStorage\.setItem\(SURROUND_KEY/.test(c) && /aria-pressed=\{light\}/.test(c), 'surround toggle remembered per browser (storage may fail)');
   const sc = code(read('components/admin/studio/focus-shortcut.tsx'));
   assert(/e\.ctrlKey \|\| e\.metaKey \|\| e\.altKey/.test(sc) && /INPUT\|TEXTAREA\|SELECT/.test(sc), 'F on Today: no modifiers, never while typing');
 });
@@ -198,7 +206,7 @@ const contrast = (a, b) => {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 };
 
-test('SP-07 colours: dark surround token, white card, mission text ≥ 4.5:1 at its worst point', () => {
+test('SP-07 colours: surround token kept, mission text ≥ 4.5:1 at its worst point', () => {
   const css = read('app/globals.css');
   const token = (name) => {
     let v = (css.match(new RegExp(`--color-${name}:\\s*([^;]+);`)) || [])[1];
@@ -207,8 +215,8 @@ test('SP-07 colours: dark surround token, white card, mission text ≥ 4.5:1 at 
   };
   const surround = token('focus-surround');
   assert(surround && surround.toLowerCase() === '#0a1230', `focus surround ${surround}`);
-  const c = read('components/admin/studio/focus-review.tsx');
-  assert(/onDark \? "bg-focus-surround text-fg-inverse" : "bg-ink-100 text-fg"/.test(c) && /rounded-panel bg-surface p-5 text-fg/.test(c), 'dark surround, white card');
+  // ADMIN-UX-11: the dark full-screen surround went with the focus review; Review is the standard light panel
+  assert(!fs.existsSync(path.join(ROOT, 'components/admin/studio/focus-review.tsx')) && !/focus-surround/.test(read('components/admin/questions/review-queue.tsx')), 'no dark surround left behind');
   // STUDIO-P2-POLISH: the concept gradient 115deg primary-700 0% → primary-500 45% → violet 100%, no navy scrim; white
   // text only in the left text column over a primary-700 tint. Worst point checked along the WHOLE gradient line.
   const blocks = [...css.matchAll(/\.mission-gradient \{[\s\S]*?\n {2,4}\}/g)].map((x) => x[0]);

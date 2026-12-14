@@ -142,7 +142,8 @@ function parseSelect(s) {
         if (s[i] !== ')') throw new Error(`select: unclosed embed ${tok}`);
         i++;
         const name = rest.split('!')[0].trim();
-        out.push({ alias: alias || name, name, inner: /!inner\b/.test(rest), children });
+        const hint = rest.split('!').slice(1).map((x) => x.trim()).find((x) => x && x !== 'inner') || null;
+        out.push({ alias: alias || name, name, hint, inner: /!inner\b/.test(rest), children });
       } else {
         const parts = rest.split('->').map((x) => x.trim());
         out.push({ alias: alias || parts[parts.length - 1], name: parts[0], path: parts.slice(1), children: null });
@@ -156,8 +157,9 @@ function parseSelect(s) {
 
 /** relations: parent table → embed (table) → { one: fk on parent } | { many: fk on child } */
 const REL_MAP = {
-  questions: { canonical_taxonomy_nodes: { one: 'canonical_topic_id' }, question_versions: { many: 'question_id' }, question_sources: { many: 'question_id' } },
-  question_versions: { question_options: { many: 'version_id' }, question_answers: { oneChild: 'version_id' } },
+  questions: { canonical_taxonomy_nodes: { one: 'canonical_topic_id' }, 'canonical_taxonomy_nodes!questions_subtopic_id_node_fkey': { one: 'subtopic_id' }, question_versions: { many: 'question_id' }, question_sources: { many: 'question_id' } },
+  question_versions: { question_options: { many: 'version_id' }, question_answers: { oneChild: 'version_id' }, question_version_authoring: { oneChild: 'version_id' }, mock_questions: { many: 'question_version_id' } },
+  exams: { exam_categories: { one: 'category_id' } },
   exam_doc_versions: { exam_knowledge_documents: { one: 'document_id' } },
   exam_knowledge_documents: { exams: { one: 'exam_id' }, exam_cycles: { one: 'exam_cycle_id' } },
   exam_patterns: { exam_cycles: { one: 'exam_cycle_id' } },
@@ -195,7 +197,8 @@ function makeFake(db, opts = {}) {
         out[f.alias] = f.path.length ? jsonPath(row[f.name], f.path) : row[f.name];
         continue;
       }
-      const rel = (REL_MAP[table] || {})[f.name];
+      // ADMIN-UX-11: a hinted embed (alias:table!fkey) resolves by its hint first (questions has two FKs to the nodes)
+      const rel = (f.hint && (REL_MAP[table] || {})[`${f.name}!${f.hint}`]) || (REL_MAP[table] || {})[f.name];
       if (!rel) throw new Error(`select: no relation ${table} → ${f.name}`);
       const key = prefix ? `${prefix}.${f.alias}` : f.alias;
       const filt = (r) => (embedEqs[key] || []).every(([c, v]) => r[c] === v);
@@ -278,9 +281,12 @@ function makeFake(db, opts = {}) {
 function b5Fixture() {
   const db = {
     exams: [
-      { id: 'ex-1', title: 'QA Exam One', slug: 'qa-exam-one', category: 'SSC' },
-      { id: 'ex-2', title: 'QA Exam Two', slug: 'qa-exam-two', category: 'BANK' },
+      { id: 'ex-1', title: 'QA Exam One', slug: 'qa-exam-one', category: 'SSC', is_active: true, require_subtopic_on_publish: true, category_id: 'cat-1' },
+      { id: 'ex-2', title: 'QA Exam Two', slug: 'qa-exam-two', category: 'BANK', is_active: false, require_subtopic_on_publish: false, category_id: null },
     ],
+    exam_categories: [{ id: 'cat-1', name: 'QA Category', display_order: 3, is_internal: false }],
+    question_version_authoring: [],
+    mock_questions: [],
     exam_cycles: [{ id: 'cy-1', exam_id: 'ex-1', cycle_year: 2026 }],
     exam_patterns: [{ id: 'pat-1', exam_cycle_id: 'cy-1', name: 'QA Pattern', tier_name: 'Tier 1' }],
     canonical_taxonomy_nodes: [
@@ -290,6 +296,11 @@ function b5Fixture() {
       { id: 'top-1', node_type: 'TOPIC', name: 'QA Algebra', slug: 'qa-algebra', root_subject_id: 'sub-1' },
       { id: 'top-2', node_type: 'TOPIC', name: 'General Topic', slug: 'qa-general', root_subject_id: 'sub-2' },
       { id: 'top-3', node_type: 'TOPIC', name: 'QA Orphan', slug: 'qa-orphan', root_subject_id: null },
+      // ADMIN-UX-11: subtopics (active under a topic · inactive · a QA run fixture · no parent)
+      { id: 'st-1', node_type: 'SUBTOPIC', name: 'QA Linear equations', slug: 'qa-linear', root_subject_id: 'sub-1', parent_id: 'top-1', is_active: true },
+      { id: 'st-2', node_type: 'SUBTOPIC', name: 'QA Old subtopic', slug: 'qa-old', root_subject_id: 'sub-1', parent_id: 'top-1', is_active: false },
+      { id: 'st-x', node_type: 'SUBTOPIC', name: 'Run subtopic', slug: 'qa-run-456', root_subject_id: 'sub-1', parent_id: 'top-1', is_active: true },
+      { id: 'st-3', node_type: 'SUBTOPIC', name: 'QA Loose', slug: 'qa-loose', root_subject_id: null, parent_id: null, is_active: true },
     ],
     pattern_sections: [{ id: 'ps-1', section_name: 'Quant', pattern_id: 'pat-1', subject_id: 'sub-1' }],
     mock_templates: [{ id: 'tpl-1', exam_id: 'ex-1', pattern_id: 'pat-1' }],
@@ -311,25 +322,27 @@ function b5Fixture() {
       language: o.language || (n % 2 ? 'en' : 'hi'),
       options_type: o.options_type === undefined ? 'text' : o.options_type,
       question_image_url: o.image || null,
-      lifecycle_status: cur ? 'PUBLISHED' : 'SUPERSEDED',
+      lifecycle_status: o.stage || (cur ? 'PUBLISHED' : 'SUPERSEDED'),
       created_at: `2026-11-0${(n % 9) + 1}T00:00:00Z`,
       content_checksum: 'x'.repeat(64),
     });
+    if (o.origin) db.question_version_authoring.push({ version_id: id, origin: o.origin, import_batch_id: o.batch || null });
+    if (o.mock) db.mock_questions.push({ id: `mq-${id}`, question_version_id: id, mock_test_id: o.mock, question_order: 7 });
     if (o.noOptions) return id;
     ['A', 'B', 'C', 'D'].forEach((k, i) => db.question_options.push({ id: `${id}-o${k}`, version_id: id, option_key: k, option_text: o.emptyOptText && i === 0 ? null : `Option ${k} of ${id}`, option_image_url: o.optImg && i === 1 ? `https://img.test/${id}-${k}.png` : null, order_index: i }));
     if (o.answer !== null) db.question_answers.push({ id: `${id}-ans`, version_id: id, correct_option_key: o.answer || ['A', 'B', 'C', 'D'][n % 4], explanation_md: o.noExpl ? null : `Explanation for ${id} `.repeat(6) });
     return id;
   };
-  const addQ = (id, i, o = {}) => db.questions.push({ id, canonical_topic_id: o.topic === undefined ? 'top-1' : o.topic, exam_id: o.exam === undefined ? 'ex-1' : o.exam, status: o.status || 'published', created_at: `2026-10-${String(10 + (i % 18)).padStart(2, '0')}T0${i % 10}:00:00Z`, updated_at: o.noUpdated ? null : '2026-11-20T00:00:00Z' });
+  const addQ = (id, i, o = {}) => db.questions.push({ id, canonical_topic_id: o.topic === undefined ? 'top-1' : o.topic, exam_id: o.exam === undefined ? 'ex-1' : o.exam, subtopic_id: o.subtopic || null, status: o.status || 'published', created_at: `2026-10-${String(10 + (i % 18)).padStart(2, '0')}T0${i % 10}:00:00Z`, updated_at: o.noUpdated ? null : '2026-11-20T00:00:00Z' });
   // published questions with several versions (current = latest), superseded versions are full rows
-  addQ('q-01', 1); [1, 2, 3].forEach((n) => addVersion('q-01', n, n === 3));
+  addQ('q-01', 1, { subtopic: 'st-1' }); [1, 2, 3].forEach((n) => addVersion('q-01', n, n === 3, n === 3 ? { origin: 'CSV_IMPORT', batch: 'batch-1', mock: 'mt-1' } : { origin: 'MANUAL' }));
   addQ('q-02', 2, { topic: 'top-2', exam: 'ex-2' }); addVersion('q-02', 1, true, { image: 'https://img.test/q2.png' });
   addQ('q-03', 3, { status: 'archived', noUpdated: true }); [1, 2].forEach((n) => addVersion('q-03', n, n === 2, { options_type: n === 2 ? 'image' : 'text', optImg: true }));
   addQ('q-04', 4, { topic: null, exam: null }); [1, 2, 3, 4].forEach((n) => addVersion('q-04', n, n === 2, { answer: n === 2 ? 'E' : undefined }));
   addQ('q-05', 5, { topic: 'top-3' }); addVersion('q-05', 1, true, { text: null, difficulty: null, options_type: null, answer: null, emptyOptText: true });
   addQ('q-06', 6); // no versions at all
   addQ('q-07', 7, { status: 'draft' }); addVersion('q-07', 1, false, { noExpl: true }); // never published: no current version
-  addQ('q-08', 8, { status: 'draft', exam: 'ex-2' }); [1, 2].forEach((n) => addVersion('q-08', n, false)); // two drafts, none current
+  addQ('q-08', 8, { status: 'draft', exam: 'ex-2' }); [1, 2].forEach((n) => addVersion('q-08', n, false, { stage: n === 1 ? 'REJECTED' : 'IN_REVIEW', origin: n === 1 ? 'MANUAL' : 'AI_EXTERNAL' })); // two drafts, none current
   addQ('q-09', 9); [1, 2].forEach((n) => addVersion('q-09', n, n === 1)); // current is v1, v2 is a newer draft
   db.question_sources.push({ id: 's-1', question_id: 'q-01', exam_name: 'QA PYQ', year: 2023, source_type: 'PYQ' });
   db.question_sources.push({ id: 's-2', question_id: 'q-03', exam_name: null, year: 2021, source_type: 'PYQ' });
@@ -488,6 +501,50 @@ async function frozenOldAdminQuestions(sb, validAnswerKey) {
   return { questions, taxonomy, kpis };
 }
 
+// ------------------------------------------------------------------ ADMIN-UX-11 (owner D5): read-only fields
+/** the page data in the OLD shape: the fields ADMIN-UX-11 added are taken out (they are checked by checkD5Fields);
+ *  mockTestAssociations was always [] before (the old page never read it) */
+const D5_Q_FIELDS = ['stage', 'origin', 'batchId', 'subtopicId', 'subtopicName'];
+const D5_EXAM_FIELDS = ['requireSubtopic', 'isActive', 'categoryId', 'categoryName', 'categoryOrder', 'isInternal'];
+function oldShape(out) {
+  const omit = (o, ks) => Object.fromEntries(Object.entries(o).filter(([k]) => !ks.includes(k)));
+  const { subtopics, ...taxonomy } = out.taxonomy; // eslint-disable-line no-unused-vars
+  return {
+    ...out,
+    questions: out.questions.map((q) => ({ ...omit(q, D5_Q_FIELDS), mockTestAssociations: [] })),
+    taxonomy: { ...taxonomy, exams: taxonomy.exams.map((e) => omit(e, D5_EXAM_FIELDS)) },
+  };
+}
+/** every D5 field, computed independently from the fixture rows */
+function checkD5Fields(now, db) {
+  let n = 0;
+  for (const q of now.questions) {
+    const row = db.questions.find((x) => x.id === q.id);
+    const vs = db.question_versions.filter((v) => v.question_id === q.id).sort((a, b) => a.version_number - b.version_number);
+    const cur = vs.find((v) => v.is_current);
+    const shown = cur || vs[0];
+    const stageV = cur || vs[vs.length - 1];
+    const auth = shown ? db.question_version_authoring.find((a) => a.version_id === shown.id) : null;
+    const sub = row.subtopic_id ? db.canonical_taxonomy_nodes.find((x) => x.id === row.subtopic_id) : null;
+    const mocks = shown ? db.mock_questions.filter((m) => m.question_version_id === shown.id).map((m) => ({ mockTestId: m.mock_test_id, mockTestTitle: db.mock_tests.find((t) => t.id === m.mock_test_id).title, sectionName: '', questionOrder: m.question_order })) : [];
+    const want = { stage: stageV ? stageV.lifecycle_status : null, origin: auth ? auth.origin : null, batchId: auth ? auth.import_batch_id : null, subtopicId: row.subtopic_id || null, subtopicName: sub ? sub.name : null, mockTestAssociations: mocks };
+    for (const [k, v] of Object.entries(want)) {
+      assert(util.isDeepStrictEqual(q[k], v), `${q.id}.${k}: ${JSON.stringify(q[k])} ≠ ${JSON.stringify(v)}`);
+      n++;
+    }
+  }
+  for (const e of now.taxonomy.exams) {
+    const row = db.exams.find((x) => x.id === e.id);
+    const cat = row.category_id ? db.exam_categories.find((c) => c.id === row.category_id) : null;
+    const want = { requireSubtopic: row.require_subtopic_on_publish === true, isActive: row.is_active === true, categoryId: cat ? cat.id : null, categoryName: cat ? cat.name : null, categoryOrder: cat ? cat.display_order : 0, isInternal: cat ? cat.is_internal === true : false };
+    for (const [k, v] of Object.entries(want)) assert(util.isDeepStrictEqual(e[k], v), `exam ${e.id}.${k}: ${JSON.stringify(e[k])} ≠ ${JSON.stringify(v)}`);
+  }
+  const subs = db.canonical_taxonomy_nodes.filter((x) => x.node_type === 'SUBTOPIC' && x.is_active === true && !/^qa-run-/.test(x.slug) && x.parent_id).sort((a, b) => (a.id < b.id ? -1 : 1)).map((x) => ({ id: x.id, topicId: x.parent_id, name: x.name }));
+  assert(util.isDeepStrictEqual(now.taxonomy.subtopics, subs), `taxonomy.subtopics ${JSON.stringify(now.taxonomy.subtopics)} ≠ ${JSON.stringify(subs)}`);
+  assert(now.questions.some((q) => q.subtopicName) && now.questions.some((q) => q.mockTestAssociations.length) && now.questions.some((q) => q.stage === 'IN_REVIEW'), 'fixture does not exercise the D5 fields');
+  return `${n} question values, ${now.taxonomy.exams.length} exams, ${subs.length} subtopic`;
+}
+
 // ------------------------------------------------------------------ FROZEN REFERENCE: the OLD drafts list (B4)
 // Frozen copy (OPS-LEAN-1, from admin-exam-knowledge.service.ts before the change): whole structured_payload per row.
 const FROZEN_OLD_DRAFTS_SELECT = `
@@ -639,8 +696,9 @@ const CHECKS = {
     const now = await AdminService.getAdminQuestionsWithHierarchy();
     const old = await frozenOldAdminQuestions(makeFake(b5Fixture()), validAnswerKey);
     const cmp = o.tweak ? o.tweak(now) : now;
-    assertDeepEqual(cmp, old, 'page data');
-    return `${now.questions.length} questions + taxonomy + KPIs deep-equal (kpis ${JSON.stringify(now.kpis)})`;
+    assertDeepEqual(oldShape(cmp), old, 'page data');
+    const n = checkD5Fields(now, b5Fixture());
+    return `${now.questions.length} questions + taxonomy + KPIs deep-equal (kpis ${JSON.stringify(now.kpis)}); ADMIN-UX-11 read-only fields match the fixture (${n})`;
   },
   async 'B5-2'(S) {
     const { AdminService } = loadTs(REL.svc, S.svc);
@@ -697,7 +755,7 @@ const CHECKS = {
     const old = await frozenOldAdminQuestions(makeFake(b5Fixture(), { versionOrder: 'ascending' }), validAnswerKey);
     const VERSION_FIELDS = new Set(['versionId', 'statement', 'difficulty', 'language', 'optionsType', 'imageUrl', 'options', 'correctOptionKey', 'explanationMd']);
     const changed = [];
-    now.questions.forEach((q, i) => {
+    oldShape(now).questions.forEach((q, i) => {
       const o = old.questions[i];
       assert(o.id === q.id, 'question order differs');
       const diff = Object.keys(q).filter((k) => !util.isDeepStrictEqual(q[k], o[k]));
@@ -732,6 +790,9 @@ test('N negative controls', async () => {
     ['N-6 drafts without a current version no longer read', 'B5-1', { ...SRC, svc: mut(SRC.svc, 'if (!q.question_versions?.length) q.question_versions = versionsWithoutCurrent.get(q.id) ?? [];', 'void versionsWithoutCurrent;') }],
     ['N-7 drafts list loses the metadata.title path', 'B4-2', { ...SRC, ek: mut(SRC.ek, '        sp_metadata_title:structured_payload->metadata->title,\n', '') }],
     ['N-8 single-draft loader stops selecting structured_payload', 'B4-4', { ...SRC, ek: mut(SRC.ek, ".from('exam_doc_versions')\n      .select(`\n        *,", ".from('exam_doc_versions')\n      .select(`\n        id, document_id,") }],
+    ['N-10 ADMIN-UX-11 stage read from the oldest version (no current version)', 'B5-1', { ...SRC, svc: mut(SRC.svc, 'const stageVersion = q.question_versions?.[q.question_versions.length - 1];', 'const stageVersion = q.question_versions?.[0];') }],
+    ['N-11 ADMIN-UX-11 subtopic name taken from the topic embed', 'B5-1', { ...SRC, svc: mut(SRC.svc, 'subtopicName: q.subtopic_id ? (q.subtopic?.name ?? null) : null,', 'subtopicName: q.subtopic_id ? (q.topics?.name ?? null) : null,') }],
+    ['N-12 ADMIN-UX-11 origin dropped', 'B5-1', { ...SRC, svc: mut(SRC.svc, 'origin: authoring?.origin ?? null,', 'origin: null,') }],
     ['N-9 question bank embed made !inner (questions would drop out)', 'B5-2', { ...SRC, svc: mut(SRC.svc, '            question_versions (\n              id,', '            question_versions!inner (\n              id,') }],
   ];
   assert(cases[5][2].act !== SRC.act, 'N-5 mutation anchor missing');

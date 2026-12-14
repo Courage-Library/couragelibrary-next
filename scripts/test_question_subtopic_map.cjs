@@ -42,7 +42,8 @@
  *       checkSubtopicAiPaste against the database's batch; keyword rows only for single / matched; paged reads
  *   A-4 the screen: evidence / AI reasons rendered as text (no dangerouslySetInnerHTML, no innerHTML), no Devanagari,
  *       content displays marked; every write through applySubtopicsAction
- *   A-5 the nav: Questions › Subtopics tab (staff)
+ *   A-5 the subtopic review page is reachable by staff: ADMIN-UX-11 (owner D6) — not a tab; the Bank's "No subtopic" view
+ *       links to /admin/questions/subtopics (a real page, staff guard first), which sits under the Questions nav item
  *   A-6 types/database.ts: exams.require_subtopic_on_publish (Row / Insert / Update), the table, the 2 callable functions
  *   G-1 registered: QUESTION-SUBTOPIC-MAP in the CI offline list; QUESTION-SUBTOPIC-MAP-LIVE in the db shard, caps and the
  *       canonical list; EXAM-INTAKE-E2-LIVE L-0a OWN lists 164; the live gate requires safe-net first, one rolled-back
@@ -369,7 +370,11 @@ try {
   r = a2(); check('A-2 the actions: "use server", each guarded first (admin + staff), no actor argument, sanitized', r.ok, r.detail);
   r = a3(); check('A-3 the service: the only subtopic write is the apply RPC with the signed-in actor; suggestions insert-only; AI paste through extractJson + the strict checker; keyword rows for single / matched only; paged reads', r.ok, r.detail);
   r = a4(); check('A-4 the screen: evidence as text (no innerHTML), no Devanagari, content displays marked, writes through applySubtopicsAction', r.ok, r.detail);
-  check('A-5 nav: Questions › Subtopics tab (staff)', /\{ label: "Subtopics", href: "\/admin\/questions\/subtopics", access: "staff" \}/.test(SRC.nav));
+  // ADMIN-UX-11 (owner D6): Subtopics is not a tab — the Bank's "No subtopic" view opens the same staff page
+  check('A-5 staff reach the subtopic review: Bank "No subtopic" → /admin/questions/subtopics (staff guard first), under Questions (staff)',
+    /<Link href="\/admin\/questions\/subtopics"/.test(read('components/admin/admin-question-manager.tsx'))
+      && /await requireAdminPage\(\{ allowStaff: true, path: "\/admin\/questions\/subtopics" \}\); \/\/ first/.test(read('app/(site)/admin/questions/subtopics/page.tsx'))
+      && /label: "Questions", href: "\/admin\/questions", icon: "questions", access: "staff"/.test(SRC.nav));
   {
     const ex = SRC.types.slice(SRC.types.indexOf('      exams: {'), SRC.types.indexOf('Relationships', SRC.types.indexOf('      exams: {')));
     check('A-6 types/database.ts: exams.require_subtopic_on_publish (Row / Insert / Update), the table, the 2 callable functions',

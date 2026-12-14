@@ -256,7 +256,8 @@ function supaMock(results) {
     assert(/correctOptionKey !== null && opt\.key === activeReport\.correctOptionKey/.test(read('components/admin/admin-question-reports-manager.tsx')) && /AnswerKeyUnavailableNotice/.test(read('components/admin/admin-question-reports-manager.tsx')), 'admin reports view');
     assert(/correctOptionKey !== null && opt\.key === mistake\.correctOptionKey/.test(read('app/(site)/mistakes/[id]/page.tsx')) && /AnswerKeyUnavailableNotice/.test(read('app/(site)/mistakes/[id]/page.tsx')), 'mistake view');
     assert(/setEditCorrectAnswer\(q\.correctOptionKey \?\? ""\)/.test(read('components/admin/admin-question-manager.tsx')), 'admin edit form default');
-    assert(/useState\(detail\.correctKey \?\? ""\)/.test(read('components/admin/question-factory/review-queue-tab.tsx')), 'review form default');
+    // ADMIN-UX-11: the draft editor moved from the old review queue tab to Questions › Review (same rule)
+    assert(/useState\(detail\.correctKey \?\? ""\)/.test(read('components/admin/questions/review-queue.tsx')), 'review form default');
     // render the mock review card
     const { renderToStaticMarkup } = require('react-dom/server');
     const stubs = {

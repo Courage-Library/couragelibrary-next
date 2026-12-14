@@ -395,19 +395,24 @@ test('P-06 page guards unchanged: requireAdminPage is the first awaited call of 
 });
 
 // ================================================================ P-07
-const OUT_OF_SCOPE = [
+// ADMIN-UX-11 (owner design #147): the question screens now belong to lane ADMIN-UX-11, which adopts the shared exam
+// picker on purpose (the brief: "shared exam picker"). For them the fence keeps its ADMIN-UX-5 meaning (this lane did
+// not touch them: no ADMIN-UX-5 marker); the old intake wizard keeps both checks. The Factory files are gone.
+const QUESTION_LANE = [
   'components/admin/admin-question-manager.tsx',
-  'components/admin/question-factory/generate-tab.tsx',
-  'components/admin/question-factory/review-queue-tab.tsx',
+  'components/admin/questions/generate-questions.tsx',
+  'components/admin/questions/review-queue.tsx',
+  'components/admin/questions/type-question-form.tsx',
   'components/admin/admin-bulk-import-studio.tsx',
-  'components/admin/syllabus/intake-wizard.tsx',
 ];
-test('P-07 scope: /admin/questions/** (the W1-B question-entry lane) and the old intake wizard are not touched by this lane', () => {
+const OUT_OF_SCOPE = [...QUESTION_LANE, 'components/admin/syllabus/intake-wizard.tsx'];
+test('P-07 scope: /admin/questions/** (now lane ADMIN-UX-11) and the old intake wizard are not touched by this lane', () => {
   const rule = (get) => {
-    for (const f of OUT_OF_SCOPE) assert(!/exam-picker|ADMIN-UX-5/.test(get(f)), `${f} belongs to another lane`);
+    for (const f of OUT_OF_SCOPE) assert(!(QUESTION_LANE.includes(f) ? /ADMIN-UX-5/ : /exam-picker|ADMIN-UX-5/).test(get(f)), `${f} belongs to another lane`);
   };
   rule(read);
   fires(() => rule((f) => (f === OUT_OF_SCOPE[0] ? `${read(f)}\n// ADMIN-UX-5\n` : read(f))), 'a question-lane file changed');
+  fires(() => rule((f) => (f === 'components/admin/syllabus/intake-wizard.tsx' ? `${read(f)}\nimport "@/components/admin/exam-picker/exam-picker";\n` : read(f))), 'the intake wizard took the picker');
   return `${OUT_OF_SCOPE.length} files`;
 });
 

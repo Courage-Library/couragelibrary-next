@@ -827,6 +827,7 @@ Paste your questions below this line:`;
   return (
     <div className="w-full space-y-4 pb-8" data-bulk-import="">
       <StudioPageHeader
+        level={2}
         title="Bulk import"
         description="Prepare a CSV with any AI, add images, then check and import it. Imported questions are drafts until Review. Only an admin can import; staff can prepare and check."
         actions={

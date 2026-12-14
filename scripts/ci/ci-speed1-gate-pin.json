@@ -207,6 +207,7 @@
   "E2E-FIXTURE-MOCK",
   "ADMIN-UX-5",
   "ADMIN-UX-6",
+  "ADMIN-UX-11",
   "ADMIN-BUTTONS-1",
   "ADMIN-SEC-1",
   "ADMIN-DATA-1"
@@ -641,7 +642,7 @@
    "passed": 28
   }
  },
- "offline_before_note": "ADMIN-UX-5 added on main (dabadb47..db691906) before the CI-SPEED-1 rebase; ADMIN-UX-6 (offline gate, owner decision 139) added on its rebase onto 73bba292; ADMIN-BUTTONS-1 (offline gate: admin buttons C+, squared admin status labels, pill tabs 48 px) added on main after CI-SPEED-1; ADMIN-SEC-1 (offline gate + ADMIN-SEC-1-LIVE in the security shard, 8 PASS lines: L-0..L-7) added by lane ADMIN-SEC-1 KNOWLEDGE-APPROVE-FROM-STATE, per owner release train; ADMIN-DATA-1 (offline gate + ADMIN-DATA-1-LIVE in the security shard) added by lane ADMIN-DATA-1 (#138) on its rebase onto a19ae9af",
+ "offline_before_note": "ADMIN-UX-5 added on main (dabadb47..db691906) before the CI-SPEED-1 rebase; ADMIN-UX-6 (offline gate, owner decision 139) added on its rebase onto 73bba292; ADMIN-BUTTONS-1 (offline gate: admin buttons C+, squared admin status labels, pill tabs 48 px) added on main after CI-SPEED-1; ADMIN-SEC-1 (offline gate + ADMIN-SEC-1-LIVE in the security shard, 8 PASS lines: L-0..L-7) added by lane ADMIN-SEC-1 KNOWLEDGE-APPROVE-FROM-STATE, per owner release train; ADMIN-DATA-1 (offline gate + ADMIN-DATA-1-LIVE in the security shard) added by lane ADMIN-DATA-1 (#138) on its rebase onto a19ae9af; ADMIN-UX-11 (offline gate only: the Questions redesign, owner design #147, decisions D1–D6) added by lane ADMIN-UX-11",
  "main_count_changes": {
   "SEC1C-LIVE": {
    "from": 29,

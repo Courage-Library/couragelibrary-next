@@ -46,7 +46,10 @@ const assert = (c, m) => {
 
 const FILES = {
   bank: 'components/admin/admin-question-manager.tsx',
-  factory: 'components/admin/question-factory/question-factory-studio.tsx',
+  // ADMIN-UX-11 (owner design #147): the Question Factory screen is retired — its tabs became Questions › Add questions
+  // (three sub-tab pages) and Questions › Review
+  review: 'components/admin/questions/review-queue.tsx',
+  addUi: 'components/admin/questions/question-ui.tsx',
   reportsPage: 'app/(site)/admin/support/question-reports/page.tsx',
   reports: 'components/admin/admin-question-reports-manager.tsx',
   caHeader: 'components/admin/current-affairs/current-affairs-header.tsx',
@@ -57,13 +60,20 @@ const FILES = {
 const S = Object.fromEntries(Object.entries(FILES).map(([k, f]) => [k, code(read(f))]));
 
 test('P3-01 Studio header with exactly ONE primary action per page', () => {
-  for (const [k, src] of [['bank', S.bank], ['factory', S.factory], ['ca', S.caHeader]]) {
+  // ADMIN-UX-11: one primary per VIEW — the Bank page has one ("Add questions"); its side panel and its edit drawer
+  // (each a modal view of its own) have at most one each. Review's list has none; its panel one per stage (the
+  // ADMIN-UX-11 gate U-03 checks the stages are exclusive).
+  const views = (src) => src.split('<StudioDrawer');
+  const nPrim = (src) => (src.match(/className=\{studioPrimaryAction\}/g) || []).length;
+  for (const [k, src] of [['bank', S.bank], ['review', S.review], ['ca', S.caHeader]]) {
     assert(/<StudioPageHeader\b/.test(src), `${k}: no StudioPageHeader`);
-    assert((src.match(/className=\{studioPrimaryAction\}/g) || []).length === 1, `${k}: ${(src.match(/className=\{studioPrimaryAction\}/g) || []).length} primary actions`);
+    const [page, ...drawers] = views(k === 'review' ? src.slice(0, src.indexOf('function ReviewPanel(')) : src);
+    assert(nPrim(page) === (k === 'review' ? 0 : 1), `${k}: ${nPrim(page)} primary actions on the page`);
+    drawers.forEach((d, i) => assert(nPrim(d) <= 1, `${k}: drawer ${i + 1} has ${nPrim(d)} primary actions`));
   }
   assert(/<StudioPageHeader\b/.test(S.reportsPage), 'reports page header');
   assert(!/bg-(emerald|purple|indigo)-50 hover:bg-/.test(S.caHeader), 'CA: no coloured pseudo-primary buttons');
-  return 'bank, factory, reports, current affairs';
+  return 'bank, review, reports, current affairs';
 });
 
 test('P3-02 D-5: each report count uses the same predicate as its filter', () => {
@@ -101,9 +111,11 @@ test('P3-05 icon-only buttons are named', () => {
 test('P3-06 list + drawer: add / edit / inspect open in the Studio drawer (native dialog)', () => {
   const d = code(read('components/admin/studio/studio-drawer.tsx'));
   assert(/<dialog/.test(d) && /showModal\(\)/.test(d) && /aria-labelledby=\{titleId\}/.test(d), 'native modal dialog, labelled');
-  assert(/<StudioDrawer open=\{addOpen\}/.test(S.bank) && /<StudioDrawer open=\{!!editingQuestion\}/.test(S.bank), 'bank: add + edit drawers');
+  // ADMIN-UX-11: adding is its own page (Questions › Add questions); the row opens the side panel, Edit the edit drawer
+  assert(/<StudioDrawer\s+open=\{!!panelQuestion\}/.test(S.bank) && /<StudioDrawer open=\{!!editingQuestion\}/.test(S.bank), 'bank: panel + edit drawers');
   assert(/<StudioDrawer\s+open=\{!!activeReport\}/.test(S.reports), 'reports: inspector drawer');
-  assert(/onClick=\{\(\) => setAddOpen\(true\)\}/.test(S.bank), 'bank: "Add question" opens the drawer');
+  assert(/<Link href="\/admin\/questions\/add" className=\{studioPrimaryAction\}>/.test(S.bank), 'bank: "Add questions" opens the Add questions page');
+  assert(/<StudioDrawer\b/.test(S.review) && /open=\{!!versionId\}/.test(S.review), 'review: the question opens in the Studio drawer');
 });
 
 test('P3-07 v3 status chips; unknown counts show "–", never 0', () => {
@@ -112,11 +124,17 @@ test('P3-07 v3 status chips; unknown counts show "–", never 0', () => {
   assert(/s\.value === null \? "–"/.test(code(read('components/admin/studio/studio-page.tsx'))), 'the strip renders "–" for null');
 });
 
-test('P3-08 factory tabs: tablist / tab / tabpanel, arrow keys, underline (no second solid primary)', () => {
-  const f = S.factory;
-  assert(/role="tablist"/.test(f) && /role="tab"/.test(f) && /role="tabpanel"/.test(f) && /aria-controls="qf-tabpanel"/.test(f), 'ARIA tabs');
-  assert(/e\.key !== "ArrowRight" && e\.key !== "ArrowLeft"/.test(f) && /tabIndex=\{active \? 0 : -1\}/.test(f), 'arrow keys + roving tabindex');
-  assert(!/bg-primary-700 text-white/.test(f), 'no solid-blue tab');
+// ADMIN-UX-11: the Factory's in-page tabs became Add questions' three sub-tab PAGES (a link and a reload keep the
+// place): links in a labelled nav, the current one aria-current="page" (the nav-tab pattern, like Test programs); no
+// solid-blue tab (no second primary). The bulk importer keeps its ARIA step tabs (B2-06).
+test('P3-08 Add questions sub-tabs: labelled nav of page links, aria-current, no solid-blue tab', () => {
+  const f = S.addUi;
+  const tabs = f.slice(f.indexOf('export function AddQuestionsTabs('), f.indexOf('export function AddQuestionsShell('));
+  assert(/<nav aria-label="Ways to add questions"/.test(tabs) && /ADD_TABS\.map\(/.test(tabs) && /<Link\b/.test(tabs), 'a labelled nav of links');
+  assert(/aria-current=\{t\.key === active \? "page" : undefined\}/.test(tabs), 'aria-current on the current sub-tab');
+  assert(!/bg-primary-700 text-white|studioPrimaryAction/.test(tabs) && !/studioPrimaryAction/.test(f.slice(f.indexOf('export function AddQuestionsShell('))), 'no solid-blue tab; the shell has no primary');
+  const hrefs = [...f.matchAll(/href: "(\/admin\/questions\/add[^"]*)"/g)].map((m) => m[1]);
+  assert(hrefs.join() === '/admin/questions/add,/admin/questions/add/generate,/admin/questions/add/bulk', `sub-tabs ${hrefs.join()}`);
 });
 
 // ---------------------------------------------------------------- batch 2

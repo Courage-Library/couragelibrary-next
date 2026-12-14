@@ -45,7 +45,7 @@ const F = {
   mocksPage: 'app/(site)/admin/mock-tests/page.tsx',
   patternsPage: 'app/(site)/admin/mock-tests/patterns/page.tsx',
   sectionsPage: 'app/(site)/admin/mock-tests/sections/page.tsx',
-  importPage: 'app/(site)/admin/questions/import/page.tsx',
+  importPage: 'app/(site)/admin/questions/add/bulk/page.tsx', // ADMIN-UX-11: the bulk importer page moved (import → add/bulk), same rules
   actions: 'app/(site)/admin/actions.ts',
   patternsUi: 'components/admin/admin-patterns-manager.tsx',
   errorPage: 'app/(site)/admin/error.tsx',

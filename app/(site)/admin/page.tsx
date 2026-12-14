@@ -140,7 +140,7 @@ function Mission({ m, empty }: { m: TodayV2["mission"]; empty: boolean }) {
             </Link>
           ) : (
             <Link href={FOCUS_HREF} className="focus-ring-on-dark inline-flex min-h-11 items-center gap-2 rounded-control bg-white px-5 text-[15px] font-semibold text-primary-700 hover:bg-primary-50" data-today-primary="">
-              Start focus session <kbd className="rounded border border-primary-200 px-1.5 text-[11.5px]">F</kbd>
+              Start reviewing <kbd className="rounded border border-primary-200 px-1.5 text-[11.5px]">F</kbd>
             </Link>
           )}
         </div>

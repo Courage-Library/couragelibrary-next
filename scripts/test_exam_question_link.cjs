@@ -137,15 +137,18 @@ const w2 = (src) => {
 };
 check('W-2 manual create: the exam picker value is sent and the action refuses without it', () => {
   w2(ACTIONS);
-  must(/formData\.append\("examId", formCategory\)/.test(read('components/admin/admin-question-manager.tsx')), 'the form sends the chosen exam');
+  // ADMIN-UX-11: manual create moved from the Bank's add drawer to Add questions › Type a question (same action)
+  const tq = read('components/admin/questions/type-question-form.tsx');
+  must(/formData\.append\("examId", examId\)/.test(tq) && /if \(!examId\) missing\.push\("the exam"\);/.test(tq) && /if \(!ready \|\| isPending\) return;/.test(tq), 'the form sends the chosen exam (and cannot save without one)');
   return true;
 });
 check('W-3 CSV / bulk: every row resolves its exam (none → refused); internal exams never offered; drafts allowed', () => {
   const r = read('services/question-factory/question-taxonomy-resolver.ts');
   must(/if \(!examRef\) return \{ target: null, error: 'Every question needs its exam/.test(r), 'a row without an exam is refused');
   must(/const exams = await this\.listTargetExams\(\);/.test(r) && /filter\(\(e: ExamRowWithCategory\) => !isInternalExamRow\(e\)\)/.test(r), 'rows resolve against non-internal exams only');
-  const gen = read('components/admin/question-factory/generate-tab.tsx');
-  must(/Choose the exam/.test(gen), 'AI import: the exam is chosen');
+  // ADMIN-UX-11: the AI flow moved from the Factory's Generate tab to Add questions › Generate with AI
+  const gen = read('components/admin/questions/generate-questions.tsx');
+  must(/Choose the exam/.test(gen) && /disabled=\{!topicId \|\| !examId \|\|/.test(gen), 'AI import: the exam is chosen (no prompt without one)');
   return true;
 });
 check('W-4 content-import-1.cjs refuses to start without --exam (run for real, no DB)', () => {

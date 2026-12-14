@@ -29,7 +29,7 @@ import { PlusCircle, Search, RotateCcw, Edit2, Trash2, Upload, ChevronLeft, Chev
 /**
  * ADMIN-UX-11 (owner design #147) — Questions › BANK. One exam at a time (the shared exam picker; "All exams" too),
  * four counts (Published, Drafts, Waiting for review, Without a subtopic), search + Section / Topic / Difficulty, "More
- * filters" (type, language, origin, batch), status chips, a table (stem on two lines + its path + ID, difficulty, a
+ * filters" (type, origin, batch — no language filter: English only, decisions #35 / #85), status chips, a table (stem on two lines + its path + ID, difficulty, a
  * square status tag + PYQ tag, updated), a side panel per row (student view, answer, explanation, details, mock tests;
  * Edit) and a bulk "Set subtopic" on the selected rows through the EXISTING audited path (applySubtopicsAction →
  * fn_question_subtopic_apply; it refuses a subtopic of another topic). Correct rate, attempts and history are not shown
@@ -114,7 +114,6 @@ export function AdminQuestionManager({
   const [filterDifficulty, setFilterDifficulty] = useState<string>("ALL");
   const [moreOpen, setMoreOpen] = useState(false);
   const [filterPyq, setFilterPyq] = useState<string>("ALL");
-  const [filterLanguage, setFilterLanguage] = useState<string>("ALL");
   const [filterOrigin, setFilterOrigin] = useState<string>("ALL");
   const [filterBatch, setFilterBatch] = useState<string>("ALL");
   const [chip, setChip] = useState<Chip>("all");
@@ -137,7 +136,6 @@ export function AdminQuestionManager({
     setFilterTopic("ALL");
     setFilterDifficulty("ALL");
     setFilterPyq("ALL");
-    setFilterLanguage("ALL");
     setFilterOrigin("ALL");
     setFilterBatch("ALL");
     setChip("all");
@@ -298,14 +296,13 @@ export function AdminQuestionManager({
       if (filterDifficulty !== "ALL" && q.difficulty.toLowerCase() !== filterDifficulty) return false;
       if (filterPyq === "pyq" && !q.isPyq && !q.pyqYear) return false;
       if (filterPyq === "original" && (q.isPyq || q.pyqYear)) return false;
-      if (filterLanguage !== "ALL" && q.language.toLowerCase() !== filterLanguage) return false;
       if (filterOrigin !== "ALL" && (q.origin ?? "LEGACY_UNKNOWN") !== filterOrigin) return false;
       if (filterBatch !== "ALL" && q.batchId !== filterBatch) return false;
       if (chip === "nosubtopic") return !q.subtopicId;
       if (chip !== "all" && bankBucket(q) !== chip) return false;
       return true;
     });
-  }, [inExam, searchQuery, filterSection, filterTopic, filterDifficulty, filterPyq, filterLanguage, filterOrigin, filterBatch, chip]);
+  }, [inExam, searchQuery, filterSection, filterTopic, filterDifficulty, filterPyq, filterOrigin, filterBatch, chip]);
 
   const totalItems = filteredQuestions.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
@@ -457,13 +454,6 @@ export function AdminQuestionManager({
                 <option value="ALL">All types</option>
                 <option value="pyq">Past paper (PYQ)</option>
                 <option value="original">Original</option>
-              </select>
-            </StudioField>
-            <StudioField label="Language" htmlFor="qb-language">
-              <select id="qb-language" value={filterLanguage} onChange={(e) => { setFilterLanguage(e.target.value); resetPage(); }} className={studioControl}>
-                <option value="ALL">All languages</option>
-                <option value="english">English</option>
-                <option value="hindi">Hindi</option>
               </select>
             </StudioField>
             <StudioField label="Origin" htmlFor="qb-origin">

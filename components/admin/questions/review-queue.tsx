@@ -40,6 +40,8 @@ type Res = { success?: boolean; ok?: boolean; error?: unknown; message?: unknown
 type FocusItem = { detail: QuestionVersionDetail; otherLanguageStem: string | null; checks: AutoCheck[] };
 type Stage = "review" | "draft" | "approved" | "all";
 export const BULK_REJECT_MAX = 50;
+/** ADMIN-BUTTONS-1 danger: red text, 48 px in the admin shell; always behind a confirm (the reason dialog) */
+const dangerAction = "adm-btn-danger focus-ring inline-flex min-h-11 items-center gap-1.5 rounded-control px-3 text-[14px] font-semibold text-danger-700 hover:bg-danger-50 disabled:cursor-not-allowed disabled:opacity-50";
 
 const STAGES: Array<{ key: Stage; label: string }> = [
   { key: "review", label: "Waiting for review" },
@@ -202,7 +204,7 @@ export function ReviewQueue({ items: initialItems, inReviewTotal, loadError }: {
       {selectedIds.length > 0 && (
         <div className="sticky top-2 z-10 flex flex-wrap items-center gap-3 rounded-card border border-danger-200 bg-danger-50 p-3" role="region" aria-label="Selected questions" data-review-bulk="">
           <p className="text-[14px] font-semibold text-fg">{selectedIds.length} selected</p>
-          <button type="button" onClick={() => { setBulkResult(null); setBulkOpen(true); }} className="focus-ring inline-flex min-h-10 items-center rounded-control border border-danger-200 bg-surface px-3 text-[13px] font-semibold text-danger-700 hover:bg-danger-50">
+          <button type="button" onClick={() => { setBulkResult(null); setBulkOpen(true); }} className={dangerAction}>
             Reject {Math.min(selectedIds.length, BULK_REJECT_MAX)}…
           </button>
           {selectedIds.length > BULK_REJECT_MAX && <p className="text-[13px] text-fg-secondary">At most {BULK_REJECT_MAX} per run; the first {BULK_REJECT_MAX} are rejected.</p>}
@@ -336,7 +338,7 @@ export function ReviewQueue({ items: initialItems, inReviewTotal, loadError }: {
             )}
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setBulkOpen(false)} className={studioQuietAction}>{bulkResult ? "Close" : "Cancel"}</button>
-              <button type="submit" disabled={!bulkReason.trim() || isBulkRunning || selectedIds.length === 0} className="focus-ring inline-flex min-h-10 items-center rounded-control bg-danger-700 px-4 text-[14px] font-semibold text-white hover:bg-danger-800 disabled:opacity-50">
+              <button type="submit" disabled={!bulkReason.trim() || isBulkRunning || selectedIds.length === 0} className={dangerAction}>
                 {isBulkRunning ? "Rejecting…" : "Reject"}
               </button>
             </div>
@@ -524,7 +526,7 @@ function ReviewPanel({
                 )}
                 {status === "IN_REVIEW" && (
                   <>
-                    <button type="button" onClick={() => setDialog("reject")} className="focus-ring inline-flex min-h-10 items-center rounded-control border border-danger-200 px-3 text-[13px] font-semibold text-danger-700 hover:bg-danger-50">
+                    <button type="button" onClick={() => setDialog("reject")} className={dangerAction}>
                       Reject… (R)
                     </button>
                     <button type="button" onClick={approve} disabled={!canApprove} className={studioPrimaryAction}>
@@ -600,7 +602,7 @@ function ReviewPanel({
             <fieldset className="space-y-1 rounded-card border border-line p-3" data-review-checklist="">
               <legend className="px-1 text-[13px] font-semibold text-fg">Before you approve, check each one</legend>
               {QF_REVIEW_CHECKLIST_ITEMS.map((c) => (
-                <label key={c.id} className="flex min-h-10 cursor-pointer items-center gap-2 text-[14px] text-fg">
+                <label key={c.id} className="flex min-h-11 cursor-pointer items-center gap-2 text-[14px] text-fg">
                   <input type="checkbox" checked={checklist[c.id] === true} onChange={(e) => setChecklist((prev) => ({ ...prev, [c.id]: e.target.checked }))} className="size-5 shrink-0" />
                   {c.label}
                 </label>
@@ -641,7 +643,7 @@ function ReviewPanel({
             </StudioField>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setDialog(null)} className={studioQuietAction}>Cancel</button>
-              <button type="submit" disabled={!rejectReason.trim() || isPending} className="focus-ring inline-flex min-h-10 items-center rounded-control bg-danger-700 px-4 text-[14px] font-semibold text-white hover:bg-danger-800 disabled:opacity-50">
+              <button type="submit" disabled={!rejectReason.trim() || isPending} className={dangerAction}>
                 Reject
               </button>
             </div>

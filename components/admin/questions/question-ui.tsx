@@ -61,10 +61,10 @@ export function stageTone(stage: string | null | undefined, archived = false): T
   }
 }
 
-/** a filter chip (aria-pressed); 40 px target */
+/** a filter chip (aria-pressed); 44 px target */
 export function chipClass(active: boolean) {
   return cn(
-    "focus-ring inline-flex min-h-10 items-center gap-1.5 rounded-control border px-3 text-[13px] font-semibold",
+    "focus-ring inline-flex min-h-11 items-center gap-1.5 rounded-control border px-3 text-[13px] font-semibold",
     active ? "border-primary-700 bg-primary-50 text-primary-800" : "border-line bg-surface text-fg-secondary hover:border-primary-200 hover:text-fg",
   );
 }

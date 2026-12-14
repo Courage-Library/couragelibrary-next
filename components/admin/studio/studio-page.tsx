@@ -7,12 +7,14 @@ import { cn } from "@/components/ui/cn";
  * description, ONE primary action (R4) + quiet secondary actions; a compact stat strip (label 11.5 px uppercase,
  * number 24 px) whose items can filter the list; panels with 18 px padding; honest empty states. Server-safe (no hooks).
  */
-export function StudioPageHeader({ title, description, primary, actions, meta }: { title: string; description?: string; primary?: React.ReactNode; actions?: React.ReactNode; meta?: React.ReactNode }) {
+/** level 2: a section inside a page that already has its h1 (ADMIN-UX-11: Add questions › Bulk import); default 1 */
+export function StudioPageHeader({ title, description, primary, actions, meta, level = 1 }: { title: string; description?: string; primary?: React.ReactNode; actions?: React.ReactNode; meta?: React.ReactNode; level?: 1 | 2 }) {
+  const Heading = level === 2 ? "h2" : "h1";
   return (
     <header className="flex flex-wrap items-start justify-between gap-3" data-studio-header="">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-[28px] font-bold leading-tight text-fg">{title}</h1>
+          <Heading className={level === 2 ? "text-[20px] font-bold leading-tight text-fg" : "text-[28px] font-bold leading-tight text-fg"}>{title}</Heading>
           {meta}
         </div>
         {description && <p className="mt-1 max-w-3xl text-[14px] text-fg-secondary">{description}</p>}

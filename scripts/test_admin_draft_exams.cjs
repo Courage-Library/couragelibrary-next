@@ -50,7 +50,7 @@ const F = {
   sectionsPage: 'app/(site)/admin/mock-tests/sections/page.tsx',
   cyclesPage: 'app/(site)/admin/exams/cycles/page.tsx',
   mocksPage: 'app/(site)/admin/mock-tests/page.tsx',
-  importPage: 'app/(site)/admin/questions/import/page.tsx',
+  importPage: 'app/(site)/admin/questions/add/bulk/page.tsx', // ADMIN-UX-11: the bulk importer page moved (import → add/bulk), same rules
   patternsUi: 'components/admin/admin-patterns-manager.tsx',
   schedulesUi: 'components/admin/cycles/recruitment-cycles.tsx', // ADMIN-UX-5: Exams › Cycles (was admin-schedules-manager.tsx)
   actions: 'app/(site)/admin/actions.ts',

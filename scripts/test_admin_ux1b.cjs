@@ -145,9 +145,9 @@ test('AB-06 Today v2: guard first, server-only read model, admin-only cards, no 
   assert(!noEmail('.select("action_type, actor_email")' + QA_FILTER) && !noEmail(QA_FILTER + '.or("actor_email.eq.x")'), 'negative control: reading actor_email beside the allowed filter was not caught');
   assert(/const NA = "Not available";/.test(p) && /value === null \? NA/.test(p) && /return null;\s*\}\s*return n \?\? 0;/.test(t), 'failed read → null → Not available');
   assert(!/write.?failure|nightly/i.test(p) && !/id: "(write|nightly)/.test(tc), 'Q5: no write-failure / nightly cards');
-  // R4: ONE primary rendered — "Start focus session" (F), or "Import questions" when the queue is empty (STUDIO-P2-POLISH)
+  // R4: ONE primary rendered — "Start reviewing" (F; ADMIN-UX-11: was "Start focus session", the focus screen is gone), or "Import questions" when the queue is empty (STUDIO-P2-POLISH)
   assert((p.match(/data-today-primary/g) || []).length === 2 && /\{empty \? \(\s*<Link href=\{IMPORT_HREF\}[^>]*data-today-primary=""[\s\S]*?\) : \(\s*<Link href=\{FOCUS_HREF\}[^>]*data-today-primary=""/.test(p), 'one primary action (R4): focus session, or import when the queue is empty');
-  assert(/const IMPORT_HREF = "\/admin\/questions\/import";/.test(p) && /\{!queueEmpty && <FocusShortcut href=\{FOCUS_HREF\} \/>\}/.test(p), 'empty queue: import link, no F shortcut into an empty session');
+  assert(/const IMPORT_HREF = "\/admin\/questions\/add\/bulk";/.test(p) /* ADMIN-UX-11: import → Add questions › Bulk import */ && /\{!queueEmpty && <FocusShortcut href=\{FOCUS_HREF\} \/>\}/.test(p), 'empty queue: import link, no F shortcut into an empty session');
   const h = code(read('components/admin/admin-top-header.tsx'));
   assert(/\{firstName && <span[^>]*>\{firstName\}<\/span>\}/.test(h) && !/email/i.test(h), 'header: first name + initial avatar, never the e-mail');
   assert(/<FocusShortcut href=\{FOCUS_HREF\} \/>/.test(p) && /const FOCUS_HREF = "\/admin\/questions\/review";/.test(p), 'F starts the focus session');
@@ -155,7 +155,11 @@ test('AB-06 Today v2: guard first, server-only read model, admin-only cards, no 
 });
 
 test('AB-07 deep links accept only known values, after the guard', () => {
-  for (const [file, marker] of [['app/(site)/admin/questions/drafts/page.tsx', 'LIFECYCLE.includes('], ['app/(site)/admin/current-affairs/page.tsx', 'CA_STATUSES.includes('], ['app/(site)/admin/support/question-reports/page.tsx', 'REPORT_STATUSES.includes('], ['app/(site)/admin/support/page.tsx', 'Object.keys(TICKET_STATUSES).includes(']]) {
+  // ADMIN-UX-11: the drafts page (its ?status= whitelist) is retired → Questions › Review, which reads NO URL parameter
+  // (nothing to whitelist: stricter than a whitelist). /admin/questions/drafts now redirects.
+  const rv = code(read('app/(site)/admin/questions/review/page.tsx'));
+  assert(!/searchParams|params\b/.test(rv) && !fs.existsSync(path.join(ROOT, 'app/(site)/admin/questions/drafts/page.tsx')), 'questions/review reads a URL parameter / the drafts page is back');
+  for (const [file, marker] of [['app/(site)/admin/current-affairs/page.tsx', 'CA_STATUSES.includes('], ['app/(site)/admin/support/question-reports/page.tsx', 'REPORT_STATUSES.includes('], ['app/(site)/admin/support/page.tsx', 'Object.keys(TICKET_STATUSES).includes(']]) {
     const s = code(read(file));
     assert(s.includes(marker), `${file}: whitelist`);
     const body = s.slice(s.indexOf('export default async function'));

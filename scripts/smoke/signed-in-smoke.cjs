@@ -176,7 +176,9 @@ const REQUIRED = {
   '/admin/institutes': ['"Partner Coaching Institutes CMS" heading', H(/Partner Coaching Institutes CMS/)],
   // ADMIN-IA-1: the "Mock test setup" overview and the Descriptive CMS are retired (their addresses redirect)
   '/admin/mock-tests': ['"Mock tests" heading (Studio)', H(/^Mock tests$/)],
-  '/admin/questions/import': ['"Bulk import" heading (Studio, phase 3 batch 2)', H(/^Bulk import$/)],
+  // ADMIN-UX-11: the importer moved to Questions › Add questions › Bulk import (/admin/questions/import redirects there);
+  // same check on the real page — "Bulk import" is now the h2 under the "Add questions" h1
+  '/admin/questions/add/bulk': ['"Bulk import" heading (Studio, phase 3 batch 2; ADMIN-UX-11 Add questions › Bulk import)', H(/^Bulk import$/)],
   '/admin/master-tree': ['"Master tree" heading (CA-1)', H(/Master tree/)],
   '/admin/exams': ['"Exams" heading (UX-IMP-1 plain label)', H(/^Exams$/)],
   // ADMIN-UX-6 (decision 139): the old address redirects (guard first) to /admin/knowledge — Modules, heading "Knowledge"
@@ -294,7 +296,7 @@ if (process.env.SMOKE_NEGATIVE_CONTROL === '1') REQUIRED['/admin/questions'] = [
     });
     check('/exams/ssc-cgl syllabus section matches the read model', sy.ok, sy.detail);
   } else if (CHECK === 'admin-pages') {
-    const ADMIN = ['/admin', '/admin/questions', '/admin/mock-tests/sections', '/admin/payments', '/admin/access', '/admin/support/flags', '/admin/institutes', '/admin/mock-tests', '/admin/questions/import', '/admin/master-tree', '/admin/exams', '/admin/exams/knowledge', '/admin/knowledge/queue', '/admin/system/design', '/admin/syllabus', '/admin/lessons', '/admin/lessons/new', '/admin/prompts', '/admin/syllabus/intake', '/admin/mock-tests/patterns', '/admin/exams/cycles', '/admin/mock-tests/programs'];
+    const ADMIN = ['/admin', '/admin/questions', '/admin/mock-tests/sections', '/admin/payments', '/admin/access', '/admin/support/flags', '/admin/institutes', '/admin/mock-tests', '/admin/questions/add/bulk', '/admin/master-tree', '/admin/exams', '/admin/exams/knowledge', '/admin/knowledge/queue', '/admin/system/design', '/admin/syllabus', '/admin/lessons', '/admin/lessons/new', '/admin/prompts', '/admin/syllabus/intake', '/admin/mock-tests/patterns', '/admin/exams/cycles', '/admin/mock-tests/programs'];
     for (const p of ADMIN) {
       const r = await go(p);
       const html = await page.content();
