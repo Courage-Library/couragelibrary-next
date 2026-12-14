@@ -228,7 +228,9 @@ test('SP-07 colours: surround token kept, mission text ≥ 4.5:1 at its worst po
   assert(!/accent-300/.test(blocks[0]) && /radial-gradient\(circle at 100% 0%, color-mix\(in srgb, var\(--color-accent-300\)/.test(blocks[1]), 'cyan glow top-right, only ≥ 640 px');
   const tint = (b) => [...b.matchAll(/var\(--color-primary-700\) (\d+)%, transparent\) (\d+)%/g)].map((x) => ({ a: Number(x[1]) / 100, at: Number(x[2]) }));
   const wide = tint(blocks[1]);
-  const col = Number((read('app/(site)/admin/page.tsx').match(/<div className="relative flex flex-1 flex-col sm:max-w-\[(\d+)%\]">/) || [])[1]);
+  // ADMIN-UX-15: the mission card left the admin home (owner design #152); the .mission-gradient CSS stays in the shared
+  // globals.css, so it is still checked against the text column it was approved with (sm:max-w-[70%])
+  const col = 70;
   assert(col > 0 && wide.length === 2 && wide[0].at === 0 && wide[1].at >= col, `tint (${JSON.stringify(wide)}) covers the whole text column (0–${col} %)`);
   const glow = Number((blocks[1].match(/var\(--color-accent-300\) 60%, transparent\) 0, transparent (\d+)%\)/) || [])[1]);
   assert(glow > 0 && glow <= 100 - col, `the glow (radius ${glow} %) stays right of the text column`);
@@ -278,12 +280,14 @@ test('SP-10 content health: explicit links only (mapping / past-paper source / m
   assert(JSON.stringify(g.cells['cgl:s1']) === '{"published":1,"inReview":0}' && JSON.stringify(g.cells['gd:s1']) === '{"published":0,"inReview":1}' && JSON.stringify(g.cells['gd:s2']) === '{"published":0,"inReview":0}', `topic overlap must not count: ${JSON.stringify(g.cells)}`);
   assert(JSON.stringify(g.subjects.map((x) => x.id)) === '["s1","s2"]', 'only subjects that have linked questions');
   assert(g.lowestExamId === 'gd' || g.lowestExamId === 'mts', `lowest ${g.lowestExamId}`);
-  const t = code(read('lib/admin/today.ts'));
+  // ADMIN-UX-15: content health left the admin home; its successor, Content readiness (lib/admin/dashboard.ts), counts a
+  // question for its own exam only (fn_mock_section_counts filters q.exam_id) and reads none of the old links
+  const t = code(read('lib/admin/dashboard.ts'));
   // EXAM-QUESTION-LINK-1: the ONE explicit link is the question's own exam (questions.exam_id); the old three-way link
   // (mapping / past-paper source / mock membership) is gone, and exam_question_mappings is no longer read
-  assert(/exam_id/.test(t) && !/from\("exam_question_mappings"\)/.test(t) && !/from\("question_sources"\)/.test(t) && !/from\("mock_questions"\)/.test(t), 'content health reads questions.exam_id only');
-  const p = code(read('app/(site)/admin/page.tsx'));
-  assert(/\{!e\.live && <span[^>]*>not live<\/span>\}/.test(p) && /\{c\.inReview > 0 && <span[^>]*>\+\{c\.inReview\} in review<\/span>\}/.test(p) && /cellClass\(c\.published, max\)/.test(p) && /\{e\.sharedTopics\} more share its topics/.test(p), 'not-live label; published count; "+N in review"; shared-topics hint');
+  assert(/rpc\("fn_mock_section_counts", \{ p_exam_id: e\.id/.test(t) && !/from\("exam_question_mappings"\)/.test(t) && !/from\("question_sources"\)/.test(t) && !/from\("mock_questions"\)/.test(t), 'dashboard readiness reads questions by their own exam only');
+  const v = code(read('app/(site)/admin/_dashboard/dashboard-view.tsx'));
+  assert(/r\.live \? "Live" : "Draft"/.test(v) && /No pattern yet/.test(v) && /data-readiness-q=\{q\.ready \? "ready" : "short"\}/.test(v) && /q\.ready \? "text-success-700" : "text-warning-700"/.test(v), 'live / draft label; "No pattern yet"; ready (green) / short (orange)');
 });
 
 test('SP-09 qfGetFocusItemAction: guard first, sanitized', () => {

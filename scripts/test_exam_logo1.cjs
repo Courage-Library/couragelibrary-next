@@ -210,7 +210,10 @@ const img = (w, h, fmt, opts = {}) => {
     const view = read('components/admin/exam-onboarding/exam-management-view.tsx');
     // ADMIN-UX-3: the list keeps the logo + "Logo missing"; the bodies grid moved to its own tab (/admin/exams/bodies)
     assert(/<ExamLogoBadge/.test(view) && /Logo missing/.test(view) && /<ConductingBodiesPanel orgs=\{visibleBodies\(orgs, viewer\.userEmail\)\} canEdit=\{viewer\.role === "admin"\} usage=\{usage\} \/>/.test(read('app/(site)/admin/exams/bodies/page.tsx')), 'admin list');
-    assert(/examsWithoutLogo/.test(read('lib/admin/today.ts')) && /Exams without a logo/.test(read('app/(site)/admin/page.tsx')), 'Today');
+    // ADMIN-UX-15 (owner decision 8): the reminder moved from Today's "Also" line into the Dashboard's Needs you — same
+    // query (no own / body logo, the internal QA exam excluded), shown whenever it is not 0
+    const dash = read('lib/admin/dashboard.ts');
+    assert(/async function examsWithoutLogo\(/.test(dash) && /\.neq\("slug", "qa-syllabus-test"\)/.test(dash) && /return !e\.logo_override_path && !org\?\.logo_path;/.test(dash) && /if \(logos !== 0\) items\.push\(\{ key: "logos", label: "Exams without a logo"/.test(dash) && /getNeedsYou/.test(read('app/(site)/admin/page.tsx')), 'Dashboard Needs you');
     // LOGO-UX-1: the one logo editor (drawer) is the only file input for logos
     for (const f of ['components/admin/logos/logo-drawer.tsx']) {
       const s = read(f);

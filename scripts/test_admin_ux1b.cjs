@@ -9,7 +9,7 @@
  *         or hard-coded role in the shell; sidebar scrolls (never clipped); header shows the real role
  *   AB-05 search: existing guard first; users only for admins, tickets only while support is on; LIKE wildcards escaped;
  *         results = id / label / detail / href only; the client imports only the action
- *   AB-06 Today v2 (Courage Studio #84): guard first; read model server-only + service role; admin-only cards only for admins; no actor e-mails;
+ *   AB-06 admin home — the Dashboard (ADMIN-UX-15; was Today v2, #84): guard first; read model server-only + service role; admin-only items / the admin block only for admins; no actor e-mails;
  *         failed reads show "Not available" (no invented values); no write-failure / nightly cards (Q5)
  *   AB-07 deep links: factory / CA / question reports / support accept only known values, after the guard
  *   AB-08 status chips: six kinds, text always shown; mapping of the existing statuses
@@ -125,33 +125,34 @@ test('AB-05 search: guard first; role rules per group; escaped LIKE; minimal fie
   assert(/^"use client";/.test(c) && !/createAdmin|users-directory"|SERVICE_ROLE/.test(c) && /adminSearchAction/.test(c), 'client imports only the action');
 });
 
-test('AB-06 Today v2: guard first, server-only read model, admin-only cards, no e-mails, honest failures', () => {
+test('AB-06 admin home (ADMIN-UX-15 Dashboard, was Today v2): guard first, server-only read model, admin-only items, no e-mails, honest failures', () => {
   const p = code(read('app/(site)/admin/page.tsx'));
-  const body = p.slice(p.indexOf('export default async function AdminTodayPage('));
-  assert(body.indexOf('await requireAdminPage({ allowStaff: true, path: "/admin" })') > 0 && body.indexOf('await requireAdminPage') === body.indexOf('await '), 'guard first');
-  const t = read('lib/admin/today.ts');
+  const body = p.slice(p.indexOf('export default async function AdminDashboardPage('));
+  assert(body.length > 100 && body.indexOf('await requireAdminPage({ allowStaff: true, path: "/admin" })') > 0 && body.indexOf('await requireAdminPage') === body.indexOf('await '), 'guard first');
+  const t = read('lib/admin/dashboard.ts');
   assert(/^import "server-only";/.test(t) && /createAdminServerSupabaseClient\(\)/.test(t), 'server-only, service role');
   const tc = code(t);
-  assert(/if \(isAdmin\) \{\s*const \{ data, error \} = await sb\.from\("question_errata_reports"\)/.test(tc), 'question reports: admin only');
-  assert(/if \(isAdmin\) \{\s*const nowIso[\s\S]{0,80}libraryEnding = await count\(/.test(tc), 'Library Pro: admin only');
-  assert(/if \(isAdmin\) \{\s*const \{ data, error \} = await sb\.from\("admin_audit_logs"\)\.select\("action_type, target_entity, created_at"\)/.test(tc), 'recent: admin only, no actor e-mail / values');
-  assert(/if \(input\.flags\.SUPPORT\) \{/.test(tc), 'tickets only while support is on');
-  // QA-FIXTURE-EXCLUSION (2026-10-31): the ONE allowed mention is a server-side WHERE filter on the recent-activity
-  // read that drops CI's QA identities' rows — actor_email is still never selected, read or shown
-  const QA_FILTER = '.not("actor_email", "like", QA_EMAIL_LIKE)';
-  assert(tc.split(QA_FILTER).length - 1 <= 1, 'the QA filter may appear once');
-  const noEmail = (src) => !/actor_email|old_value|new_value|\bemail\b/.test(src.split(QA_FILTER).join(''));
+  assert(/isAdmin \? count\("question_errata_reports", sb\.from\("question_errata_reports"\)/.test(tc), 'question reports: admin only');
+  assert(/isAdmin\s*\? count\(\s*"user_entitlements",\s*sb\.from\("user_entitlements"\)\.select\("id", head\)\.eq\("source", "LIBRARY"\)/.test(tc), 'Library Pro: admin only');
+  // the admin block (KPIs, ₹, chart, recent activity) is read only for an admin — staff never receive it
+  assert(/isAdmin \? getAdminBlock\(period\) : Promise\.resolve\(null\)/.test(p) && (p.match(/getAdminBlock\(/g) || []).length === 1, 'recent activity / admin block: admin only');
+  assert((tc.match(/recentActivity\(sb\)/g) || []).length === 1 && tc.indexOf('recentActivity(sb)') > tc.indexOf('async function adminUncached('), 'recent activity only inside the admin block');
+  assert(/await sb\s*\.from\("admin_audit_logs"\)\s*\.select\("action_type, actor_id, created_at"\)/.test(tc), 'recent: no actor e-mail / values selected');
+  assert(/input\.flags\.SUPPORT \? count\("support_tickets"/.test(tc), 'tickets only while support is on');
+  // QA-FIXTURE-EXCLUSION (2026-10-31) + ADMIN-UX-15: the ONLY allowed mentions are two server-side WHERE filters on the
+  // audit read (QA identities, gate actors) and the QA classification of an account (never stored, returned or shown)
+  const ALLOWED = ['.not("actor_email", "like", QA_EMAIL_LIKE)', '.not("actor_email", "like", "gate:%")', 'qa: isQaIdentity(u.email)'];
+  for (const a of ALLOWED) assert(tc.split(a).length - 1 === 1, `the allowed form appears exactly once: ${a}`);
+  const noEmail = (src) => !/actor_email|old_value|new_value|\bemail\b/.test(ALLOWED.reduce((s, a) => s.split(a).join(''), src));
   assert(noEmail(tc), 'no e-mails / values read');
-  assert(!noEmail('.select("action_type, actor_email")' + QA_FILTER) && !noEmail(QA_FILTER + '.or("actor_email.eq.x")'), 'negative control: reading actor_email beside the allowed filter was not caught');
-  assert(/const NA = "Not available";/.test(p) && /value === null \? NA/.test(p) && /return null;\s*\}\s*return n \?\? 0;/.test(t), 'failed read → null → Not available');
-  assert(!/write.?failure|nightly/i.test(p) && !/id: "(write|nightly)/.test(tc), 'Q5: no write-failure / nightly cards');
-  // R4: ONE primary rendered — "Start reviewing" (F; ADMIN-UX-11: was "Start focus session", the focus screen is gone), or "Import questions" when the queue is empty (STUDIO-P2-POLISH)
-  assert((p.match(/data-today-primary/g) || []).length === 2 && /\{empty \? \(\s*<Link href=\{IMPORT_HREF\}[^>]*data-today-primary=""[\s\S]*?\) : \(\s*<Link href=\{FOCUS_HREF\}[^>]*data-today-primary=""/.test(p), 'one primary action (R4): focus session, or import when the queue is empty');
-  assert(/const IMPORT_HREF = "\/admin\/questions\/add\/bulk";/.test(p) /* ADMIN-UX-11: import → Add questions › Bulk import */ && /\{!queueEmpty && <FocusShortcut href=\{FOCUS_HREF\} \/>\}/.test(p), 'empty queue: import link, no F shortcut into an empty session');
+  assert(!noEmail('.select("action_type, actor_email")' + ALLOWED[0]) && !noEmail(ALLOWED[0] + '.or("actor_email.eq.x")') && !noEmail(ALLOWED[2] + ', email: u.email'), 'negative control: reading an e-mail beside the allowed forms was not caught');
+  const v = code(read('app/(site)/admin/_dashboard/dashboard-view.tsx'));
+  assert(/export const NA = "Not available";/.test(read('app/(site)/admin/_dashboard/dashboard-view.tsx')) && /value === null \? NA/.test(v) && /return null;\s*\}\s*return n \?\? 0;/.test(t), 'failed read → null → Not available');
+  assert(!/write.?failure|nightly/i.test(p + v) && !/key: "(write|nightly)/.test(tc), 'Q5: no write-failure / nightly cards');
+  // owner design #152: Today's mission card, its focus / import primary, the F shortcut and the queue cards are gone
+  assert(!/data-today-|mission-gradient|FocusShortcut|IMPORT_HREF|Import questions|Start focus session|Start reviewing/.test(p + v), "Today's mission card / primary / queue cards are still on the admin home");
   const h = code(read('components/admin/admin-top-header.tsx'));
   assert(/\{firstName && <span[^>]*>\{firstName\}<\/span>\}/.test(h) && !/email/i.test(h), 'header: first name + initial avatar, never the e-mail');
-  assert(/<FocusShortcut href=\{FOCUS_HREF\} \/>/.test(p) && /const FOCUS_HREF = "\/admin\/questions\/review";/.test(p), 'F starts the focus session');
-  assert(/mission-gradient/.test(p) && /data-today-card=\{id\}/.test(p), 'mission card + queue cards');
 });
 
 test('AB-07 deep links accept only known values, after the guard', () => {

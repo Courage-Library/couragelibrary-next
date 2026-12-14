@@ -212,7 +212,9 @@ const READERS = {
   'services/adaptive/adaptive-selection.service.ts': [/\.eq\("questions\.exam_id", examId\)/],
   'services/adaptive/adaptive-remediation.service.ts': [/if \(vaultRow\.topic_id && remediationExamId\)/, /\.eq\("exam_id", remediationExamId\) \/\/ EXAM-QUESTION-LINK-1: the fallback/],
   'services/exam-onboarding/exam-readiness.service.ts': [/\.from\('questions'\)\s*\.select\('\*', \{ count: 'exact', head: true \}\)\s*\.eq\('exam_id', examId\)/],
-  'lib/admin/today.ts': [/questions!inner\(canonical_topic_id, status, exam_id\)/],
+  // ADMIN-UX-15: the admin home counts questions per exam for content readiness through fn_mock_section_counts (160 above:
+  // q.exam_id = p_exam_id) — a question counts for exactly its own exam, as Today's content health did
+  'lib/admin/dashboard.ts': [/sb\.rpc\("fn_mock_section_counts", \{ p_exam_id: e\.id, p_subject_ids: subjects \}\)/],
   'services/question-factory/admin-question-factory.service.ts': [/query = query\.eq\('questions\.exam_id', filters\.examId\)/],
   'services/learning/exam-topic.service.ts': [/\.eq\("status", "published"\)\.eq\("exam_id", exam\.id\)/],
 };
@@ -221,7 +223,7 @@ const r1 = (srcOf) => {
   must(/q\.exam_id = p_exam_id/.test(M159), '159: the syllabus read model counts by q.exam_id');
   return true;
 };
-check('R-1 readers filter by the exam: mock pool, practice, adaptive (+ remediation + fallback), readiness, content health, review queue, exam topic, read model', () => r1(read));
+check('R-1 readers filter by the exam: mock pool, practice, adaptive (+ remediation + fallback), readiness, dashboard readiness, review queue, exam topic, read model', () => r1(read));
 const MAP_RE = /from\(\s*["']exam_question_mappings["']\s*\)/;
 const r2 = (files, srcOf) => {
   const hits = files.filter((f) => MAP_RE.test(srcOf(f)));
@@ -275,7 +277,7 @@ check('N-3 negative control: practice without .in("exam_id") / adaptive without 
   return fails(() => r1(noPractice)) && fails(() => r1(noAdaptive));
 });
 check('N-4 negative control: a mappings reader → R-2 FAILS; an exam filter in Mistake Vault → R-4 FAILS', () => {
-  const withReader = (f) => (f === 'lib/admin/today.ts' ? `${read(f)}\nsb.from("exam_question_mappings").select("question_id");` : read(f));
+  const withReader = (f) => (f === 'lib/admin/dashboard.ts' ? `${read(f)}\nsb.from("exam_question_mappings").select("question_id");` : read(f));
   const withExam = (f) => (f === 'services/mistake.service.ts' ? `${read(f)}\n// .eq("exam_id", x)` : read(f));
   return fails(() => r2(APP_FILES, withReader)) && fails(() => r4(withExam));
 });

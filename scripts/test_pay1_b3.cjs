@@ -141,6 +141,7 @@ const B3_ALLOW = {
   'services/billing.service.ts': '/billing shows the Pro status (display only)',
   'app/(site)/billing/page.tsx': '/billing shows the Pro status (display only)',
   'lib/admin/today.ts': 'admin dashboard counts',
+  'lib/admin/dashboard.ts': 'ADMIN-UX-15 admin Dashboard counts (Pro members, Library Pro ending) — display only, no feature decision',
   'app/(site)/admin/students/library-pro/page.tsx': 'admin tooling: Library Pro grants',
   'services/admin-premium.service.ts': 'admin tooling: grant / revoke (the quota report went with 148)',
   // ADMIN-UX-13 (owner, 14 Dec 2026): Admin › Students DISPLAYS the plan — no Free / Pro decision, nothing is locked or

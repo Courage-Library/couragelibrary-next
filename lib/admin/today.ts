@@ -1,39 +1,14 @@
 import "server-only";
-import { QA_EMAIL_LIKE } from "@/lib/qa/fixtures";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { reportWriteFailure } from "@/lib/ops/write-failure";
-import { loadPublishedExamsForTopics } from "@/lib/syllabus/published-topic-exams";
-import type { AppSupabaseClient } from "@/lib/supabase/types";
-import { getAdminStudioSettings } from "./studio-settings";
-import { buildContentHealth, type HealthGrid, type HealthQuestion } from "./content-health-core";
-import { computeReviewStats, dailyCounts, groupRecent, REVIEW_ACTIONS, type ReviewStats } from "./review-stats-core";
-import type { AdminRole, NavFlags } from "./nav";
+import { computeReviewStats, REVIEW_ACTIONS, type ReviewStats } from "./review-stats-core";
 
 /**
- * Courage Studio — TODAY v2 read model (decision #84; READ ONLY, service role, called only from /admin after
- * requireAdminPage). Role-aware: a card exists only when the role can open its target page (admin-only pages → admin
- * cards). Every number is a real query; a failed read is null → "Not available" (R12). No e-mails, no values from the
- * audit log; the greeting uses the first name from the profile (or the role). Q5: no write-failure / nightly cards.
+ * Courage Studio shared admin helpers (the header name, audit wording, the Focus review badge, the reviewer's own stats).
+ * ADMIN-UX-15: the Today v2 read model that lived here was replaced by the Dashboard (lib/admin/dashboard.ts).
  */
-export interface TodayV2 {
-  greetingName: string;
-  needYou: number;
-  mission: { goal: number; stats: ReviewStats | null; queueSize: number | null };
-  drafts: { inReview: number | null; approved: number | null; spark: number[] | null };
-  reports: { open: number | null; overdue: number | null; oldestDays: number | null } | null;
-  ca: { inReview: number | null; drafts: number | null };
-  tickets: { open: number | null; late: number | null } | null;
-  flags: number | null;
-  libraryEnding: number | null;
-  /** EXAM-LOGO-1: exams (not the internal QA exam) that show neither their own nor their body's logo */
-  examsWithoutLogo: number | null;
-  health: HealthGrid | null;
-  /** consecutive identical actions grouped (max 5 groups); more = the count is a lower bound */
-  recent: Array<{ action: string; entity: string; at: string; count: number; more: boolean }> | null;
-}
 
 const DAY = 86400e3;
-const REPORT_OVERDUE_MS = 2 * DAY;
 
 function logRead(card: string, code: string | undefined) {
   reportWriteFailure({ fn: "AdminTodayV2", table: card, op: "select", code: code ?? null, ids: { card } });
@@ -47,147 +22,6 @@ async function count(card: string, q: CountQuery): Promise<number | null> {
     return null;
   }
   return n ?? 0;
-}
-
-export async function getTodayV2(input: { role: AdminRole; userId: string; flags: NavFlags }): Promise<TodayV2> {
-  const sb = createAdminServerSupabaseClient();
-  const isAdmin = input.role === "admin";
-  const head = { count: "exact" as const, head: true };
-  const since14 = new Date(Date.now() - 14 * DAY).toISOString();
-  const since60 = new Date(Date.now() - 60 * DAY).toISOString();
-
-  const [settings, profile, inReview, approved, created14, caInReview, caDrafts, flags, myReviews] = await Promise.all([
-    getAdminStudioSettings(),
-    sb.from("user_profiles").select("full_name").eq("id", input.userId).maybeSingle(),
-    count("question_versions", sb.from("question_versions").select("id", head).eq("lifecycle_status", "IN_REVIEW")),
-    count("question_versions", sb.from("question_versions").select("id", head).eq("lifecycle_status", "APPROVED")),
-    sb.from("question_versions").select("created_at").gte("created_at", since14).limit(5000),
-    count("current_affairs_articles", sb.from("current_affairs_articles").select("id", head).eq("status", "IN_REVIEW")),
-    count("current_affairs_articles", sb.from("current_affairs_articles").select("id", head).eq("status", "DRAFT")),
-    count("discussion_moderation_flags", sb.from("discussion_moderation_flags").select("id", head).eq("status", "PENDING")),
-    sb.from("admin_audit_logs").select("created_at").eq("actor_id", input.userId).in("action_type", [...REVIEW_ACTIONS]).gte("created_at", since60).limit(5000),
-  ]);
-  if (created14.error) logRead("question_versions.spark", created14.error.code);
-  if (myReviews.error) logRead("admin_audit_logs.reviews", myReviews.error.code);
-
-  const first = String(profile.data?.full_name ?? "").trim().split(/\s+/)[0] || "";
-  const stats = myReviews.error ? null : computeReviewStats((myReviews.data ?? []).map((r) => r.created_at), settings.dailyReviewGoal);
-
-  let reports: TodayV2["reports"] = null;
-  if (isAdmin) {
-    const { data, error } = await sb.from("question_errata_reports").select("created_at").in("status", ["OPEN", "UNDER_REVIEW"]).limit(5000);
-    if (error) logRead("question_errata_reports", error.code);
-    const ages = (data ?? []).map((r) => Date.now() - new Date(r.created_at).getTime());
-    reports = error
-      ? { open: null, overdue: null, oldestDays: null }
-      : { open: ages.length, overdue: ages.filter((a) => a > REPORT_OVERDUE_MS).length, oldestDays: ages.length ? Math.floor(Math.max(...ages) / DAY) : null };
-  }
-
-  let tickets: TodayV2["tickets"] = null;
-  if (input.flags.SUPPORT) {
-    const dayAgo = new Date(Date.now() - DAY).toISOString();
-    const [open, late] = await Promise.all([
-      count("support_tickets", sb.from("support_tickets").select("id", head).in("status", ["OPEN", "IN_PROGRESS"])),
-      count("support_tickets", sb.from("support_tickets").select("id", head).eq("status", "OPEN").lt("created_at", dayAgo)),
-    ]);
-    tickets = { open, late };
-  }
-
-  let libraryEnding: number | null = null;
-  if (isAdmin) {
-    const nowIso = new Date().toISOString();
-    libraryEnding = await count(
-      "user_entitlements",
-      sb.from("user_entitlements").select("id", head).eq("source", "LIBRARY").eq("is_active", true).is("revoked_at", null).gt("expires_at", nowIso).lte("expires_at", new Date(Date.now() + 7 * DAY).toISOString()),
-    );
-  }
-
-  // EXAM-LOGO-1: "Logo missing" — an exam needs its conducting body's logo (or its own override)
-  let examsWithoutLogo: number | null = null;
-  {
-    const { data, error } = await sb.from("exams").select("id, slug, logo_override_path, conducting_org:conducting_orgs(logo_path)").neq("slug", "qa-syllabus-test");
-    if (error) logRead("exams", error.code);
-    else
-      examsWithoutLogo = (data ?? []).filter((e) => {
-        const org = Array.isArray(e.conducting_org) ? e.conducting_org[0] : e.conducting_org;
-        return !e.logo_override_path && !org?.logo_path;
-      }).length;
-  }
-
-  let recent: TodayV2["recent"] = null;
-  if (isAdmin) {
-    // QA-FIXTURE-EXCLUSION: what CI's QA identities do while the owner works is not "recent activity"
-    const { data, error } = await sb.from("admin_audit_logs").select("action_type, target_entity, created_at").not("actor_email", "like", QA_EMAIL_LIKE).order("created_at", { ascending: false }).limit(60);
-    if (error) logRead("admin_audit_logs", error.code);
-    recent = error ? null : groupRecent((data ?? []).map((r) => ({ action: r.action_type, entity: r.target_entity, at: r.created_at })), 5, 60);
-  }
-
-  const health = await contentHealth(sb);
-  const needYou = [inReview, reports?.open ?? 0, caInReview, tickets?.open ?? 0, flags].reduce<number>((a, n) => a + (n ?? 0), 0);
-
-  return {
-    greetingName: first || (isAdmin ? "Admin" : "Staff"),
-    needYou,
-    mission: { goal: settings.dailyReviewGoal, stats, queueSize: inReview },
-    drafts: { inReview, approved, spark: created14.error ? null : dailyCounts((created14.data ?? []).map((r) => r.created_at)) },
-    reports,
-    ca: { inReview: caInReview, drafts: caDrafts },
-    tickets,
-    flags,
-    libraryEnding,
-    examsWithoutLogo,
-    health,
-    recent,
-  };
-}
-
-/** Content health (architect 2026-10-27): every exam with ≥ 1 question in any state × subject; published + in review. */
-async function contentHealth(sb: AppSupabaseClient): Promise<TodayV2["health"]> {
-  // EXAM-QUESTION-LINK-1 (decision #91): a question counts for exactly ONE exam — its own (questions.exam_id). The old
-  // explicit links (exam_question_mappings, the past-paper source title, mock membership) are gone.
-  const [vs, exams] = await Promise.all([
-    sb.from("question_versions").select("question_id, lifecycle_status, questions!inner(canonical_topic_id, status, exam_id)").not("lifecycle_status", "in", "(REJECTED,SUPERSEDED)").limit(20000),
-    sb.from("exams").select("id, title, is_active").order("title"),
-  ]);
-  const err = vs.error || exams.error;
-  if (err) {
-    logRead("content_health", err.code);
-    return null;
-  }
-  const byQ = new Map<string, HealthQuestion>();
-  const explicitExams = new Map<string, string[]>();
-  for (const v of vs.data ?? []) {
-    const q = (Array.isArray(v.questions) ? v.questions[0] : v.questions) as { canonical_topic_id: string | null; status: string; exam_id: string | null } | null;
-    if (q?.exam_id) explicitExams.set(v.question_id, [q.exam_id]);
-    const cur = byQ.get(v.question_id) ?? { id: v.question_id, topicId: q?.canonical_topic_id ?? null, published: q?.status === "published", inReview: false };
-    if (v.lifecycle_status === "IN_REVIEW") cur.inReview = true;
-    byQ.set(v.question_id, cur);
-  }
-  const questions = [...byQ.values()];
-  const topicIds = [...new Set(questions.map((q) => q.topicId).filter(Boolean))] as string[];
-  const [nodes, topicExamsRaw] = await Promise.all([
-    topicIds.length ? sb.from("canonical_taxonomy_nodes").select("id, root_subject_id").in("id", topicIds) : Promise.resolve({ data: [], error: null }),
-    loadPublishedExamsForTopics(sb, topicIds),
-  ]);
-  if (nodes.error || !topicExamsRaw) {
-    logRead("content_health.map", nodes.error?.code);
-    return null;
-  }
-  const subjectOfTopic = new Map((nodes.data ?? []).map((n: { id: string; root_subject_id: string | null }) => [n.id, n.root_subject_id]));
-  const subjectIds = [...new Set([...subjectOfTopic.values()].filter(Boolean))] as string[];
-  const subj = subjectIds.length ? await sb.from("canonical_taxonomy_nodes").select("id, name, display_order").in("id", subjectIds).order("display_order") : { data: [], error: null };
-  if (subj.error) {
-    logRead("content_health.subjects", subj.error.code);
-    return null;
-  }
-  return buildContentHealth({
-    questions,
-    subjectOfTopic,
-    topicExams: new Map([...topicExamsRaw.entries()].map(([t, list]) => [t, list.map((e) => e.examId)])),
-    explicitExams,
-    exams: (exams.data ?? []).map((e) => ({ id: e.id, title: e.title, isActive: e.is_active })),
-    subjects: (subj.data ?? []).map((s: { id: string; name: string }) => ({ id: s.id, name: s.name })),
-  });
 }
 
 /** The header's first name (own profile; null when unreadable — the header then shows the role only). Never throws. */
@@ -226,15 +60,6 @@ export function humanAction(code: string): string {
   if (ACTION_WORDS[code]) return ACTION_WORDS[code];
   const s = code.replace(/^QF_TRANSITION_/, "QUESTION_").replace(/_/g, " ").toLowerCase();
   return s.charAt(0).toUpperCase() + s.slice(1);
-}
-
-/** The icon tile kind for an action (import ↑ cyan · publish ● green · approve ✓ blue · reject ✕ soft red · other). */
-export function actionKind(code: string): "import" | "publish" | "approve" | "reject" | "other" {
-  if (/IMPORT|CREATE|UPSERT/.test(code)) return "import";
-  if (/PUBLISH/.test(code)) return "publish";
-  if (/APPROVED|MAPPINGS_SET|IN_REVIEW/.test(code)) return "approve";
-  if (/REJECT|ARCHIVE|DEACTIVATE/.test(code)) return "reject";
-  return "other";
 }
 
 /** The Focus review sidebar badge: questions waiting in review (null when unreadable → no badge). Runs in the admin

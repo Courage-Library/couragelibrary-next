@@ -57,11 +57,13 @@ const SURFACES = [
 const unfiltered = (src, re) => { const m = re.exec(src); return !m ? 'query not found' : FILTER.test(m[0]) ? null : 'no QA-run filter'; };
 
 (async () => {
-  await test('X-1 every admin listing of master-tree nodes filters QA run topics; Today drops QA audit rows; QA logo bodies hidden from the owner; negative control', async () => {
+  await test('X-1 every admin listing of master-tree nodes filters QA run topics; the Dashboard drops QA audit rows; QA logo bodies hidden from the owner; negative control', async () => {
     const bad = SURFACES.map(([n, f, re]) => [n, unfiltered(read(f), re)]).filter(([, p]) => p).map(([n, p]) => `${n}: ${p}`);
     assert(bad.length === 0, bad.join('; '));
     assert(/is_internal/.test(read('services/lessons/lesson-authoring.service.ts')) && /\.eq\("is_internal", false\)/.test(read('app/(site)/admin/syllabus/intake/page.tsx')), 'the INTERNAL rules (lesson picker, intake page) are gone');
-    assert(/from\("admin_audit_logs"\)\.select\("action_type, target_entity, created_at"\)\.not\("actor_email", "like", QA_EMAIL_LIKE\)/.test(read('lib/admin/today.ts')), "Today's recent activity keeps QA identities' rows");
+    // ADMIN-UX-15: the admin home's recent activity moved from Today (lib/admin/today.ts) to the Dashboard; the same WHERE
+    // filter sits directly on the audit read (and gate actors / rows without a person are dropped beside it)
+    assert(/from\("admin_audit_logs"\)\s*\.select\("action_type, actor_id, created_at"\)\s*\.not\("actor_email", "like", QA_EMAIL_LIKE\)\s*\.not\("actor_email", "like", "gate:%"\)\s*\.not\("actor_id", "is", null\)/.test(read('lib/admin/dashboard.ts')), "the Dashboard's recent admin activity keeps QA identities' rows");
     assert(/conductingOrgs=\{visibleBodies\(orgs, viewer\.userEmail\)\}/.test(read('app/(site)/admin/exams/page.tsx')), 'the bodies grid shows QA logo fixtures to everyone');
     assert(QA.QA_RUN_SLUG_LIKE === 'qa-fixture-run-%' && require(path.join(ROOT, 'scripts/live/_qa-run-fixture.cjs')).RUN_PREFIX === QA.QA_RUN_SLUG_PREFIX, 'the app marker and the fixture writer disagree');
     // negative control: the scanner flags a listing query without the filter
