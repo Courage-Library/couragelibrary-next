@@ -747,7 +747,7 @@ function QuestionPanelBody({ q }: { q: AdminQuestionHierarchyItem }) {
     ["Difficulty", <span key="d" className="capitalize">{q.difficulty}</span>],
     ["Language", q.language],
     ["Past paper", q.isPyq || q.pyqYear ? `${q.pyqSource ?? ""} ${q.pyqYear ?? ""}`.trim() : "No (original)"],
-    ["Added by way of", ORIGIN_LABEL[q.origin ?? "LEGACY_UNKNOWN"] ?? "Older question"],
+    ["How it was added", ORIGIN_LABEL[q.origin ?? "LEGACY_UNKNOWN"] ?? "Older question"],
     ["Batch", q.batchId ? q.batchId.slice(0, 8) : "–"],
     ["Created", fmtDate(q.createdAt)],
     ["Updated", fmtDate(q.updatedAt)],

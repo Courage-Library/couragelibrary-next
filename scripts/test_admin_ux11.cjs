@@ -1,0 +1,455 @@
+#!/usr/bin/env node
+/**
+ * ADMIN-UX-11 · Questions redesign (owner design #147; decisions D1–D6, 14 Dec 2026) — offline gate. No network, no DB.
+ * Each rule runs on the real source AND on a broken copy (negative control: the rule must fire).
+ *   U-01 three tabs: Bank · Add questions · Review; no Subtopics / Drafts tab, no "Start focus review", no Coverage tab;
+ *        the old Factory / Focus review screens are gone
+ *   U-02 no code words on the screens: CL-QUESTION-AUTHOR-v1.0, decision #35, Dry-run gates, "Commit N accepted as DRAFT"
+ *        (comments may name them; the contract stays in the server-built prompt)
+ *   U-03 one primary per view: Bank 1 · Type 1 · Generate 1 visible at a time · Bulk header none · Review footer one per
+ *        stage (the stages are exclusive)
+ *   U-04 reject needs a reason: the single reject (trimmed reason, disabled button, required field) and the bulk loop
+ *        (D3) — the REAL rejectSequentially: empty reason refused, > 50 refused, one call at a time, every failure listed
+ *   U-05 no bulk approve, nothing pre-ticked (D3): qfApproveAction called once, for one version, with the checklist the
+ *        reviewer ticked (starts {} and resets on every question); no "Approve N" / "Approve all"
+ *   U-06 publish (D4): "Approved — ready to publish" chip; qfPublishAction called once, only from the confirm dialog,
+ *        only for APPROVED; approve never publishes
+ *   U-07 mechanism unchanged (D1): importer / factory / subtopic actions and services byte-pinned to main c34883e3, and
+ *        the bulk studio's prompt, upload, validate and import functions byte-pinned to their main bodies
+ *   U-08 Bank loader (D5): +1 read at most vs main (8 → 9 .from(), the subtopics list); read-only (no insert / update /
+ *        delete / upsert / rpc); no correct rate, no history, no "added by" filter on the screens
+ *   U-09 image limit (D2): the REAL csvRowToItem + gate1Item / gate2Item still refuse every image form a row can carry;
+ *        the Bulk import text says so. If the checks ever accept images, this fails: change the text with them
+ *   U-10 addresses: the retired ones redirect (factory, review/focus, bulk-import, drafts, import); every tab and
+ *        sub-tab is a page with the staff guard; /admin/questions/subtopics stays a real page
+ *   U-11 D6: Save draft, THEN the existing applySubtopicsAction; a failure says "Draft saved — subtopic not set" with
+ *        a retry; Bank's bulk "Set subtopic" uses the same action (action "change", at most 500)
+ *   U-12 D1 wording: "Import N as drafts" → Go to Review; no "Import to Database"; staff can prepare, only an admin imports
+ *   U-13 keys A / R / J / K: never while typing, in a dialog or with a modifier
+ * Run: node scripts/test_admin_ux11.cjs
+ */
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const Module = require('module');
+const ts = require('typescript');
+
+const ROOT = path.resolve(__dirname, '..');
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
+const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
+/** code without comments (the rules look at what runs, not at the notes) */
+const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/(^|[^:"'`])\/\/.*$/gm, '$1');
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
+
+let passed = 0;
+let failed = 0;
+async function test(name, fn) {
+  try {
+    const note = await fn();
+    passed++;
+    console.log(`  PASS  ${name}${note ? ` — ${note}` : ''}`);
+  } catch (e) {
+    failed++;
+    console.log(`  FAIL  ${name}\n        ${e && e.message ? e.message : e}`);
+  }
+}
+const assert = (c, m) => {
+  if (!c) throw new Error(m);
+};
+const fires = async (rule, label) => {
+  let threw = false;
+  try {
+    await rule();
+  } catch (e) {
+    if (e && e.setup) throw e;
+    threw = true;
+  }
+  assert(threw, `negative control did not fire: ${label}`);
+};
+const swap = (src, a, b) => {
+  if (!src.includes(a)) throw Object.assign(new Error(`negative control setup: "${a.slice(0, 60)}" not in the source`), { setup: true });
+  return src.replace(a, b);
+};
+/** the balanced { … } body that follows `name(…)` */
+function body(src, name) {
+  const i = src.indexOf(name);
+  if (i < 0) return null;
+  const open = src.indexOf('{', src.indexOf(')', i));
+  let d = 0;
+  for (let k = open; k < src.length; k++) {
+    if (src[k] === '{') d++;
+    else if (src[k] === '}' && --d === 0) return src.slice(i, k + 1);
+  }
+  return null;
+}
+
+function loader(stubs = {}, overrides = {}) {
+  const cache = new Map();
+  const load = (rel) => {
+    if (cache.has(rel)) return cache.get(rel).exports;
+    const file = path.join(ROOT, rel);
+    const src = overrides[rel] ?? read(rel);
+    const js = ts.transpileModule(src, { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
+    const m = new Module(file, module);
+    cache.set(rel, m);
+    m.filename = file;
+    m.paths = Module._nodeModulePaths(path.dirname(file));
+    m.require = (id) => {
+      if (Object.prototype.hasOwnProperty.call(stubs, id)) return stubs[id];
+      let t = null;
+      if (id.startsWith('@/')) t = id.slice(2);
+      else if (id.startsWith('./') || id.startsWith('../')) t = path.relative(ROOT, path.resolve(path.dirname(file), id)).split(path.sep).join('/');
+      if (t !== null) {
+        const cand = [`${t}.ts`, `${t}.tsx`, `${t}/index.ts`].find((c) => fs.existsSync(path.join(ROOT, c)));
+        if (!cand) throw new Error(`unresolved ${id}`);
+        return load(cand);
+      }
+      return require(id);
+    };
+    m._compile(js, file);
+    return m.exports;
+  };
+  return load;
+}
+
+const F = {
+  nav: 'lib/admin/nav.ts',
+  redirects: 'lib/admin/nav-redirects.ts',
+  bank: 'components/admin/admin-question-manager.tsx',
+  bankPage: 'app/(site)/admin/questions/page.tsx',
+  type: 'components/admin/questions/type-question-form.tsx',
+  generate: 'components/admin/questions/generate-questions.tsx',
+  bulk: 'components/admin/admin-bulk-import-studio.tsx',
+  review: 'components/admin/questions/review-queue.tsx',
+  reviewPage: 'app/(site)/admin/questions/review/page.tsx',
+  ui: 'components/admin/questions/question-ui.tsx',
+  svc: 'services/admin.service.ts',
+};
+const SRC = Object.fromEntries(Object.entries(F).map(([k, v]) => [k, read(v)]));
+const SCREENS = ['bank', 'bankPage', 'type', 'generate', 'bulk', 'review', 'reviewPage', 'ui'];
+
+// ---------------------------------------------------------------------------------------------------------------- rules
+function ruleTabs(nav) {
+  const m = /label: "Questions", href: "\/admin\/questions"[^\n]*\n\s*tabs: \[([\s\S]*?)\n\s*\],/.exec(nav);
+  assert(m, 'nav: the Questions entry with tabs');
+  const tabs = [...code(m[1]).matchAll(/\{ label: "([^"]+)", href: "([^"]+)", access: "staff" \}/g)].map((x) => `${x[1]}=${x[2]}`);
+  assert(tabs.join(' | ') === 'Bank=/admin/questions | Add questions=/admin/questions/add | Review=/admin/questions/review', `nav tabs: ${tabs.join(' | ')}`);
+  assert(!/label: "(Subtopics|Drafts|Coverage|Import questions)"/.test(code(nav)), 'nav: a removed tab or action is back');
+}
+/** the bulk studio's screen text: without the pinned mechanism functions and plainMessage's own source patterns */
+function bulkScreen(bulk) {
+  let s = bulk;
+  for (const fn of Object.keys(PIN_BULK_FNS)) {
+    const b = body(s, fn);
+    if (b) s = s.replace(b, '');
+  }
+  const pm = body(s, 'export function plainMessage');
+  return pm ? s.replace(pm, '') : s;
+}
+function ruleCodeWords(srcs) {
+  const b = code(srcs.bulk);
+  assert(/\{plainMessage\(log\.message\)\}/.test(b) && /\{plainMessage\(msg\.text\)\}/.test(b) && !/\{(log\.message|msg\.text)\}/.test(b), 'bulk: a log / check message shown without plainMessage');
+  for (const [k, s] of Object.entries(srcs)) {
+    const c = code(k === 'bulk' ? bulkScreen(s) : s);
+    for (const re of [/CL-QUESTION-AUTHOR-v1\.0/, /decision #35/i, /Dry-run gates/i, /Commit \S+ accepted as DRAFT/i, /Start focus review/i, /Focus review/, /Question Factory/, />\s*Coverage\s*</]) {
+      assert(!re.test(c), `${k}: "${re.source}" on the screen`);
+    }
+  }
+}
+const primaries = (s) => (code(s).replace(/^import [\s\S]*?;$/gm, '').match(/\bstudioPrimaryAction\b/g) || []).length;
+function rulePrimary({ bank, type, generate, bulk, review }) {
+  // Bank: the one Link "Add questions"
+  // (the side panel's Edit and the edit drawer's Save are each the one primary of their own drawer)
+  const views = code(bank).split('<StudioDrawer');
+  assert(primaries(views[0]) === 1 && /<Link href="\/admin\/questions\/add" className=\{studioPrimaryAction\}>/.test(views[0]), `bank page: ${primaries(views[0])} primaries`);
+  views.slice(1).forEach((v, i) => assert(primaries(v) <= 1, `bank drawer ${i + 1}: ${primaries(v)} primaries`));
+  // Type: Save draft (Save & add another is quiet)
+  assert(primaries(type) === 1, `type: ${primaries(type)} primaries`);
+  // Generate: Copy prompt is primary only until a report exists; then "Save N as drafts" is
+  assert(/report \? studioQuietAction : studioPrimaryAction/.test(code(generate)) && primaries(generate) === 2, `generate: ${primaries(generate)} primaries / copy not conditional`);
+  // Bulk: none in the header; one (Import N as drafts)
+  const b = code(bulk);
+  const header = b.slice(b.indexOf('<StudioPageHeader'), b.indexOf('/>', b.indexOf('actions={')) + 2);
+  assert(!/studioPrimaryAction/.test(header) && primaries(bulk) === 1, `bulk: ${primaries(bulk)} primaries / one in the header`);
+  // Review footer: one primary per stage, and the stages are exclusive
+  const r = code(review);
+  const foot = r.slice(r.indexOf('footer={'), r.indexOf('      }\n    >', r.indexOf('footer={')));
+  const conds = [...foot.matchAll(/\{(\(?status === [^&]+?)&&\s*\(?\s*(?:<>)?[\s\S]*?(?=\{\(?status ===|$)/g)].filter((x) => /studioPrimaryAction/.test(x[0])).map((x) => [...x[1].matchAll(/status === "([A-Z_]+)"/g)].map((y) => y[1]));
+  const seen = new Set();
+  for (const set of conds) for (const st of set) {
+    assert(!seen.has(st), `review footer: two primaries for ${st}`);
+    seen.add(st);
+  }
+  assert(conds.length === 3 && conds.every((s) => (foot.match(/studioPrimaryAction/g) || []).length === 3), `review footer: ${conds.length} stage blocks with a primary`);
+}
+function ruleSingleReject(review) {
+  const r = code(review);
+  assert(/const reject = \(\) => \{\s+if \(!versionId \|\| !rejectReason\.trim\(\)\) return;/.test(r), 'reject runs without a reason');
+  assert(/qfRejectAction\(id, rejectReason\.trim\(\)\)/.test(r), 'reject sends an untrimmed reason');
+  assert(/<textarea id="rq-reject-reason"[^\n]*\brequired\b/.test(r) && /disabled=\{!rejectReason\.trim\(\) \|\| isPending\}/.test(r), 'reject: field not required / button not disabled');
+  assert(/<textarea id="rq-bulk-reason"[^\n]*\brequired\b/.test(r) && /disabled=\{!bulkReason\.trim\(\) \|\| isBulkRunning/.test(r), 'bulk reject: field not required / button not disabled');
+  assert((r.match(/qfRejectAction\(/g) || []).length === 2, 'qfRejectAction: one single call + one bulk loop call');
+}
+const UI_STUBS = {
+  'next/navigation': { useRouter: () => ({ refresh() {} }) },
+  '@/actions/question-factory.actions': {},
+  '@/components/admin/studio/studio-drawer': { StudioDrawer: () => null },
+  '@/components/admin/studio/studio-page': { StudioField: () => null, StudioPageHeader: () => null, StudioPanel: () => null, studioControl: '', studioPrimaryAction: '', studioQuietAction: '' },
+  '@/components/ui/domain/question-renderer': { QuestionRenderer: () => null },
+  '@/components/admin/questions/question-ui': { ORIGIN_LABEL: {}, STAGE_LABEL: {}, SquareTag: () => null, chipClass: () => '', stageTone: () => 'muted' },
+};
+async function ruleBulkLoop(reviewSrc) {
+  const { rejectSequentially, BULK_REJECT_MAX } = loader(UI_STUBS, { [F.review]: reviewSrc })(F.review);
+  assert(BULK_REJECT_MAX === 50, `max ${BULK_REJECT_MAX}`);
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const calls = [];
+  const fake = async (id, notes) => {
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    calls.push([id, notes]);
+    await new Promise((r) => setTimeout(r, 2));
+    inFlight--;
+    if (id === 'bad') return { success: false, message: 'Only questions in review can be rejected.' };
+    if (id === 'boom') throw new Error('network');
+    return { success: true };
+  };
+  let refused = false;
+  try {
+    await rejectSequentially(['a'], '   ', fake);
+  } catch {
+    refused = true;
+  }
+  assert(refused && calls.length === 0, 'an empty reason was not refused');
+  refused = false;
+  try {
+    await rejectSequentially(Array.from({ length: 51 }, (_, i) => `x${i}`), 'dup', fake);
+  } catch {
+    refused = true;
+  }
+  assert(refused && calls.length === 0, '51 questions were not refused');
+  const out = await rejectSequentially(['a', 'bad', 'b', 'boom', 'c'], '  Duplicate of an existing question  ', fake);
+  assert(maxInFlight === 1, `${maxInFlight} rejects at once (must be sequential)`);
+  assert(calls.length === 5 && calls.every(([, n]) => n === 'Duplicate of an existing question'), 'every item gets the one trimmed reason');
+  assert(out.rejected.join() === 'a,b,c' && out.failed.map((f) => f.id).join() === 'bad,boom' && out.failed.every((f) => f.message), `failures not listed: ${JSON.stringify(out)}`);
+}
+function ruleNoBulkApprove(review) {
+  const r = code(review);
+  assert((r.match(/qfApproveAction\(/g) || []).length === 1 && /run\(\(\) => qfApproveAction\(id, ticked\)/.test(r), 'qfApproveAction: not exactly one single call with the ticked list');
+  assert(/const ticked = Object\.fromEntries\(QF_REVIEW_CHECKLIST_ITEMS\.map\(\(i\) => \[i\.id, checklist\[i\.id\] === true\]\)\)/.test(r), 'the checklist sent is not the one ticked by hand');
+  assert(/useState<Partial<QuestionReviewChecklist>>\(\{\}\)/.test(r) && /setChecklist\(\{\}\);/.test(r), 'the checklist does not start empty / reset per question');
+  assert(!/ALL_CHECKED|\[i\.id, true\]|checked=\{true\}|defaultChecked/.test(r), 'a pre-ticked checklist');
+  assert(/const canApprove = !!item && status === "IN_REVIEW" && allTicked && blocking\.length === 0 && !isPending;/.test(r), 'approve not gated on the checklist and the blocking checks');
+  assert(!/Approve (all|\{|\d)|Approve selected|approveSelected|bulkApprove/i.test(r), 'a bulk approve');
+}
+function rulePublish(review) {
+  const r = code(review);
+  assert(/label: "Approved — ready to publish"/.test(r), 'no "Approved — ready to publish" chip');
+  assert((r.match(/qfPublishAction\(/g) || []).length === 1 && /if \(!versionId \|\| status !== "APPROVED"\) return;/.test(r), 'publish: not one call / not only for APPROVED');
+  assert((r.match(/\bpublish\(\);/g) || []).length === 1 && /setDialog\(null\);\s+publish\(\);/.test(r), 'publish runs outside its confirm dialog');
+  const approve = body(r, 'const approve = () =>');
+  assert(approve && !/publish/i.test(approve), 'approve publishes');
+}
+const PIN_FILES = {
+  'app/(site)/admin/actions.ts': '855c31bbbb14bf83',
+  'actions/question-factory.actions.ts': '7335747481c862ab',
+  'services/question-factory/question-csv-importer.service.ts': '51c4d50a97f52d67',
+  'services/question-factory/question-validation.service.ts': '8c9029d5e234990d',
+  'services/question-factory/admin-question-factory.service.ts': 'cf87796ea99f7f93',
+  'services/question-factory/question-factory-importer.service.ts': '5ede62f02cf59137',
+  'services/question-factory/question-prompt-builder.service.ts': '248587bff05da43f',
+  'lib/admin/bulk-importer.ts': 'a4fff78bd58c32b1',
+  'lib/admin/csv-parser.ts': '55eacbabdfff85e6',
+  'app/(site)/admin/questions/subtopics/actions.ts': '629cdaaa1bdfcd64',
+  'app/(site)/admin/questions/subtopics/page.tsx': '36a5f7d90dc36458',
+};
+const PIN_BULK_FNS = {
+  'function handleGeneratePrompt': '9d1a69b6b050efcc',
+  'function handleCopyPrompt': 'cedb24604fd8d628',
+  'async function handleFilesUpload': '21d066d0aada8626',
+  'function handleValidateCsv': 'c34e847a68eebd48',
+  'async function handleImportToDatabase': '20df203f2fc7dc00',
+};
+function ruleMechanism(files, bulk) {
+  for (const [f, want] of Object.entries(PIN_FILES)) assert(sha(files[f]) === want, `${f} changed (${sha(files[f])} ≠ main ${want})`);
+  for (const [fn, want] of Object.entries(PIN_BULK_FNS)) {
+    const b = body(bulk, fn);
+    assert(b && sha(b) === want, `bulk studio: ${fn} changed`);
+  }
+}
+function ruleLoader(svc, screens) {
+  const m = body(svc, 'static async getAdminQuestionsWithHierarchy');
+  assert(m, 'getAdminQuestionsWithHierarchy');
+  const reads = (m.match(/\.from\(/g) || []).length;
+  assert(reads <= 9, `Bank loader: ${reads} .from( reads (main 8; at most +1)`);
+  assert(!/\.(insert|update|delete|upsert|rpc)\(/.test(m), 'Bank loader writes');
+  for (const k of ['bank', 'review']) assert(!/correct rate|Correct %|History|added by/i.test(code(screens[k])), `${k}: correct rate / history / "added by" on the screen`);
+}
+const IMG = 'https://example.org/storage/v1/object/public/question-images/questions/1734_ab12cd.png';
+async function ruleImageLimit(bulk) {
+  const load = loader({ 'server-only': {} });
+  const { csvRowToItem } = load('services/question-factory/question-csv-importer.service.ts');
+  const { QuestionValidationService } = load('services/question-factory/question-validation.service.ts');
+  const base = {
+    question_text: 'Find the missing number in the figure.', options: JSON.stringify({ A: '12', B: '14', C: '16', D: '18' }), options_type: 'text',
+    correct_answer: 'B', difficulty: 'easy', topic: 'number-series', explanation: 'Each term adds 2 to the one before it, so the missing number is 14.',
+    category_id: '', pattern_section_id: '', section_name: 'Reasoning', question_image: '', pyq_year: '', pyq_source: '', is_active: 'true', language: 'english',
+  };
+  const run = (patch) => {
+    const item = csvRowToItem({ ...base, ...patch }, 1);
+    const g1 = { gate: 'G1', passed: true, errors: [], warnings: [] };
+    const g2 = { gate: 'G2', passed: true, errors: [], warnings: [] };
+    QuestionValidationService.gate1Item(item, g1, {});
+    try {
+      QuestionValidationService.gate2Item(item, g2);
+    } catch (e) {
+      g2.errors.push(String(e && e.message));
+    }
+    return [...g1.errors, ...g2.errors];
+  };
+  assert(run({}).length === 0, `control row refused: ${run({}).join('; ')}`);
+  const forms = {
+    'question_image column': { question_image: IMG },
+    'image options': { options_type: 'image', options: JSON.stringify({ A: IMG, B: IMG, C: IMG, D: IMG }) },
+    'an option image key': { options: JSON.stringify({ A: { text: '12', image: IMG }, B: '14', C: '16', D: '18' }) },
+    'a markdown image in the question': { question_text: `Find the missing number. ![fig](${IMG})` },
+    'a markdown image in the explanation': { explanation: `Each term adds 2 to the one before it, see ![fig](${IMG}) for the full series.` },
+  };
+  for (const [k, patch] of Object.entries(forms)) {
+    const errs = run(patch);
+    assert(errs.some((e) => /image/i.test(e)), `the checks now accept ${k}: change the Bulk import image text with them`);
+  }
+  const b = code(bulk);
+  assert(/data-bulk-image-limit/.test(b) && /do not import a row that uses an image/.test(b), 'the Bulk import image-limit text is missing');
+  return Object.keys(forms).length;
+}
+function ruleAddresses(redirects, has) {
+  const r = code(redirects);
+  for (const [from, to] of [
+    ['/admin/questions/factory', '/admin/questions/review'],
+    ['/admin/review/focus', '/admin/questions/review'],
+    ['/admin/bulk-import', '/admin/questions/add/bulk'],
+    ['/admin/questions/drafts', '/admin/questions/review'],
+    ['/admin/questions/import', '/admin/questions/add/bulk'],
+  ]) assert(r.includes(`{ from: "${from}", to: "${to}" }`), `redirect ${from} → ${to}`);
+  for (const gone of ['drafts', 'import', 'factory']) assert(!has(`app/(site)/admin/questions/${gone}/page.tsx`), `a retired page remains: ${gone}`);
+  for (const [p, guard] of [
+    ['app/(site)/admin/questions/page.tsx', null],
+    ['app/(site)/admin/questions/add/page.tsx', '/admin/questions/add'],
+    ['app/(site)/admin/questions/add/generate/page.tsx', '/admin/questions/add/generate'],
+    ['app/(site)/admin/questions/add/bulk/page.tsx', '/admin/questions/add/bulk'],
+    ['app/(site)/admin/questions/review/page.tsx', '/admin/questions/review'],
+    ['app/(site)/admin/questions/subtopics/page.tsx', null],
+  ]) {
+    assert(has(p), `${p} missing`);
+    if (guard) assert(read(p).includes(`requireAdminPage({ allowStaff: true, path: "${guard}" })`), `${p}: staff guard`);
+  }
+  for (const gone of ['components/admin/studio/focus-review.tsx', 'components/admin/question-factory/question-factory-studio.tsx', 'components/admin/question-factory/coverage-tab.tsx']) assert(!has(gone), `${gone} remains`);
+}
+function ruleSubtopic({ type, bank }) {
+  const t = code(type);
+  assert(/const res = await createQuestionHierarchyAction\(null, formData\);\s+if \(res\.error \|\| !res\.success\) \{[\s\S]{0,160}?return;\s+\}[\s\S]{0,80}?if \(step2 && !\(await setSubtopicOfNewDraft\(step2\)\)\) setSubtopicPending\(step2\);/.test(t), 'Type: the subtopic is not set after the draft is saved');
+  const step = body(t, 'const setSubtopicOfNewDraft = async');
+  assert(step && /applySubtopicsAction\(/.test(step) && (t.match(/applySubtopicsAction\(/g) || []).length === 1, 'Type: applySubtopicsAction outside the second step');
+  assert(/Draft saved — subtopic not set/.test(t) && /data-subtopic-not-set/.test(t), 'Type: no "Draft saved — subtopic not set" with a retry');
+  assert(/action: "change"/.test(t), 'Type: applySubtopicsAction without action "change"');
+  const b = code(bank);
+  assert(/applySubtopicsAction\(/.test(b) && /action: "change"/.test(b) && /500/.test(b), 'Bank: bulk Set subtopic is not the existing action (change, ≤ 500)');
+  assert(/\/admin\/questions\/subtopics/.test(b), 'Bank: the No subtopic view does not open the subtopic suggestions page');
+}
+function ruleWording(bulk) {
+  const b = code(bulk);
+  assert(/`Import \$\{parsedRows\.length\} as drafts`/.test(b) && /<GoToReview /.test(b), 'Bulk: no "Import N as drafts" → Go to Review');
+  assert(!/Import to Database|relational|Ready to Import!/i.test(b), 'Bulk: old wording');
+  assert(/Only an admin can import; staff can prepare and check\./.test(b), 'Bulk: the admin-only import is not stated');
+}
+function ruleKeys(review) {
+  const r = code(review);
+  const keys = body(r, 'const onKey = (e: KeyboardEvent) =>');
+  assert(keys, 'no key handler');
+  assert(/if \(e\.ctrlKey \|\| e\.metaKey \|\| e\.altKey\) return;/.test(keys) && /if \(typing \|\| dialog\) return;/.test(keys), 'keys fire with a modifier / while typing / in a dialog');
+  for (const k of ['a', 'r', 'j', 'k']) assert(new RegExp(`k === "${k}"`).test(keys), `key ${k.toUpperCase()}`);
+}
+
+// ---------------------------------------------------------------------------------------------------------------- tests
+(async () => {
+  console.log('ADMIN-UX-11 · Questions redesign — offline gate');
+  const screens = Object.fromEntries(SCREENS.map((k) => [k, SRC[k]]));
+
+  await test('U-01 three tabs; no Subtopics / Drafts / Coverage tab; old screens gone', async () => {
+    ruleTabs(SRC.nav);
+    await fires(() => ruleTabs(swap(SRC.nav, '{ label: "Review", href: "/admin/questions/review", access: "staff" },', '{ label: "Review", href: "/admin/questions/review", access: "staff" },\n          { label: "Subtopics", href: "/admin/questions/subtopics", access: "staff" },')), 'Subtopics tab back');
+    return 'Bank · Add questions · Review';
+  });
+  await test('U-02 no code words on the screens', async () => {
+    ruleCodeWords(screens);
+    await fires(() => ruleCodeWords({ ...screens, generate: swap(SRC.generate, '"use client";', '"use client";\nconst x = <p>CL-QUESTION-AUTHOR-v1.0</p>;') }), 'contract on screen');
+    await fires(() => ruleCodeWords({ ...screens, bulk: swap(SRC.bulk, 'Imported questions are drafts until Review.', 'Commit 12 accepted as DRAFT.') }), 'commit wording');
+    return `${SCREENS.length} files`;
+  });
+  await test('U-03 one primary per view', async () => {
+    rulePrimary(SRC);
+    await fires(() => rulePrimary({ ...SRC, bank: swap(SRC.bank, 'aria-label="Previous page"', 'aria-label="Previous page" className={studioPrimaryAction}') }), 'second primary on the Bank page');
+    await fires(() => rulePrimary({ ...SRC, type: SRC.type.replace(/className=\{studioQuietAction\}/, 'className={studioPrimaryAction}') }), 'second primary in Type');
+    await fires(() => rulePrimary({ ...SRC, bulk: swap(SRC.bulk, '<summary className={studioQuietAction}>The 15 CSV columns</summary>', '<summary className={studioPrimaryAction}>The 15 CSV columns</summary>') }), 'primary in the Bulk header');
+  });
+  await test('U-04 reject needs a reason (single + bulk ≤ 50, sequential, failures listed)', async () => {
+    ruleSingleReject(SRC.review);
+    await fires(() => ruleSingleReject(swap(SRC.review, 'if (!versionId || !rejectReason.trim()) return;', 'if (!versionId) return;')), 'reject without reason');
+    await ruleBulkLoop(SRC.review);
+    await fires(() => ruleBulkLoop(swap(SRC.review, 'if (!why) throw new Error("A reason is required.");', '')), 'bulk without reason');
+    await fires(() => ruleBulkLoop(swap(SRC.review, 'export const BULK_REJECT_MAX = 50;', 'export const BULK_REJECT_MAX = 500;')), 'bulk max 500');
+    await fires(() => ruleBulkLoop(swap(SRC.review, '    const res = await reject(ids[i], why)', '    const res = await Promise.resolve(reject(ids[i], why)); await Promise.all(ids.slice(i + 1).map((x) => reject(x, why)));\n    if (false) await reject(ids[i], why)')), 'parallel rejects');
+    await fires(() => ruleBulkLoop(swap(SRC.review, 'if (err) failed.push({ id: ids[i], message: err });', 'if (err) void 0;')), 'failures dropped');
+    return 'real rejectSequentially: empty, 51, concurrency 1, 2 failures listed';
+  });
+  await test('U-05 no bulk approve; nothing pre-ticked; approve gated', async () => {
+    ruleNoBulkApprove(SRC.review);
+    await fires(() => ruleNoBulkApprove(swap(SRC.review, 'useState<Partial<QuestionReviewChecklist>>({})', 'useState<Partial<QuestionReviewChecklist>>(Object.fromEntries(QF_REVIEW_CHECKLIST_ITEMS.map((i) => [i.id, true])))')), 'pre-ticked');
+    await fires(() => ruleNoBulkApprove(swap(SRC.review, 'Reject {Math.min(selectedIds.length, BULK_REJECT_MAX)}…', 'Approve {selectedIds.length}')), 'Approve N');
+    await fires(() => ruleNoBulkApprove(swap(SRC.review, 'allTicked && blocking.length === 0 && !isPending;', 'allTicked && !isPending;')), 'blocking checks ignored');
+  });
+  await test('U-06 publish: single, confirmed, only APPROVED; approve never publishes', async () => {
+    rulePublish(SRC.review);
+    await fires(() => rulePublish(swap(SRC.review, '() => onDecided(id, "APPROVED", "Approved. Next question.")', '() => { onDecided(id, "APPROVED", "Approved. Next question."); publish(); }')), 'auto-publish');
+    await fires(() => rulePublish(swap(SRC.review, 'if (!versionId || status !== "APPROVED") return;', 'if (!versionId) return;')), 'publish any stage');
+  });
+  await test('U-07 mechanism unchanged: actions / services / importer functions byte-pinned to main', async () => {
+    const files = Object.fromEntries(Object.keys(PIN_FILES).map((f) => [f, read(f)]));
+    ruleMechanism(files, SRC.bulk);
+    await fires(() => ruleMechanism({ ...files, 'lib/admin/csv-parser.ts': files['lib/admin/csv-parser.ts'] + '\n' }, SRC.bulk), 'parser touched');
+    await fires(() => ruleMechanism(files, swap(SRC.bulk, 'async function handleImportToDatabase() {', 'async function handleImportToDatabase() {\n    void 0;')), 'import fn touched');
+    return `${Object.keys(PIN_FILES).length} files + ${Object.keys(PIN_BULK_FNS).length} functions`;
+  });
+  await test('U-08 Bank loader: +1 read at most, read-only; no correct rate / history / added by', async () => {
+    ruleLoader(SRC.svc, screens);
+    await fires(() => ruleLoader(swap(SRC.svc, 'static async getAdminQuestionsWithHierarchy(): Promise<AdminQuestionsPageData> {', 'static async getAdminQuestionsWithHierarchy(): Promise<AdminQuestionsPageData> {\n    void sb.from("question_attempts");'), screens), '+2 reads');
+    await fires(() => ruleLoader(SRC.svc, { ...screens, review: swap(SRC.review, '<StudioField label="How it was added"', '<StudioField label="Added by"') }), 'added by filter');
+    return '9 .from( (main 8)';
+  });
+  await test('U-09 image limit (D2): the real checks refuse every image form; the text says so', async () => {
+    const n = await ruleImageLimit(SRC.bulk);
+    await fires(() => ruleImageLimit(swap(SRC.bulk, 'do not import a row that uses an image', 'import rows with images')), 'text removed');
+    return `${n} image forms refused by gate 1 / gate 2`;
+  });
+  await test('U-10 addresses: retired ones redirect; tabs are guarded pages; subtopics stays', async () => {
+    ruleAddresses(SRC.redirects, exists);
+    await fires(() => ruleAddresses(swap(SRC.redirects, '{ from: "/admin/questions/drafts", to: "/admin/questions/review" }', ''), exists), 'drafts redirect gone');
+    await fires(() => ruleAddresses(SRC.redirects, (p) => (p.endsWith('drafts/page.tsx') ? true : exists(p))), 'drafts page back');
+  });
+  await test('U-11 D6: draft first, then the existing subtopic action; failure + retry; Bank bulk Set subtopic', async () => {
+    ruleSubtopic(SRC);
+    await fires(() => ruleSubtopic({ ...SRC, type: SRC.type.replace(/Draft saved — subtopic not set/g, 'Saved') }), 'no failure message');
+  });
+  await test('U-12 D1 wording: Import N as drafts → Go to Review; admin-only import stated', async () => {
+    ruleWording(SRC.bulk);
+    await fires(() => ruleWording(swap(SRC.bulk, '`Import ${parsedRows.length} as drafts`', '"Import to Database"')), 'old button');
+  });
+  await test('U-13 keys A / R / J / K with typing, dialog and modifier guards', async () => {
+    ruleKeys(SRC.review);
+    await fires(() => ruleKeys(swap(SRC.review, 'if (typing || dialog) return;', '')), 'keys while typing');
+  });
+
+  console.log(`\nADMIN-UX-11: ${passed}/${passed + failed} passed`);
+  process.exit(failed ? 1 : 0);
+})();

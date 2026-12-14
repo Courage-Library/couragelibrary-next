@@ -189,9 +189,9 @@ export function ReviewQueue({ items: initialItems, inReviewTotal, loadError }: {
               {topics.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
           </StudioField>
-          <StudioField label="Added by way of" htmlFor="rq-origin">
+          <StudioField label="How it was added" htmlFor="rq-origin">
             <select id="rq-origin" value={origin} onChange={(e) => setOrigin(e.target.value)} className={studioControl}>
-              <option value="ALL">Any way</option>
+              <option value="ALL">Any</option>
               {Object.entries(ORIGIN_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </StudioField>
