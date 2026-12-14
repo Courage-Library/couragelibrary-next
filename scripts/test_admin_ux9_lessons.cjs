@@ -19,8 +19,10 @@
  *        (Check passes, the step and the main button ignore them) and nothing edits a lesson (#100)
  *   G-01 Legacy retired: no nav tab; /admin/lessons/legacy = admin guard FIRST, then redirect to /admin/lessons, no reads;
  *        old Content Studio addresses go straight to /admin/lessons; ADMIN_ONLY_ROUTES + the SEC-1C page count unchanged
- *   T-01 the top bar is untouched: header / section bar / pill tabs / studio template byte-identical to main; the path is
- *        "Content / Lessons" on the list and the editor (the lesson-name crumb waits for ADMIN-UX-8)
+ *   T-01 the top bar is untouched: header / section bar / pill tabs / studio template byte-identical to main; the URL path
+ *        is "Content / Lessons"; the lesson page names the LAST part with the lesson title through ADMIN-UX-8's
+ *        AdminCrumbLabel (owner, ADMIN-UX-9 release: "Content / ‹title›", same link); the list keeps "Content / Lessons";
+ *        no in-page path (decision 134)
  *   B-01 students unchanged: the lesson renderer, the lesson page and its service byte-identical to main; /learn budgets
  *   F-01 the screenshot fixture (app/(lessons-fixture)) exists only in fixture builds (.fixture.tsx, 404 unless
  *        EXAM_UX_FIXTURE=1, never on production, no server read); prod-smoke checks the 404 anonymously
@@ -119,8 +121,9 @@ const F = {
   signedSmoke: 'scripts/smoke/signed-in-smoke.cjs',
 };
 
-/** byte pins: main 6dc285b0 (unchanged by ADMIN-UX-9; studio-page.tsx re-pinned on the rebase: ADMIN-UX-11 added an
- *  optional heading level, default h1 unchanged) — a change here is not a UI change */
+/** byte pins: main ff00b3b3 (unchanged by ADMIN-UX-9; re-pinned on the rebases to main's bytes, same meaning: studio-page.tsx —
+ *  ADMIN-UX-11 added an optional heading level; admin-top-header.tsx / admin-section-bar.tsx — ADMIN-UX-8 / -16 top bar and
+ *  sidebar) — a change here is not a UI change */
 const PIN = {
   'app/(site)/admin/lessons/actions.ts': '8eea5679b4840ad0',
   'services/lessons/lesson-admin.service.ts': 'c7b01171fbd9cf62',
@@ -128,8 +131,8 @@ const PIN = {
   'components/learning/lesson-blocks-renderer.tsx': '442e87d4b2437aa2',
   'components/learning/master-lesson-page.tsx': '72c70192b17e7748',
   'services/learning/master-lesson.service.ts': '6ec740c301ff2154',
-  'components/admin/admin-top-header.tsx': 'f5277977eeaa5b51',
-  'components/admin/admin-section-bar.tsx': '195dffcc70688203',
+  'components/admin/admin-top-header.tsx': 'bd43d6c0019015ac',
+  'components/admin/admin-section-bar.tsx': '456bc3ff3b5f0209',
   'components/admin/pill-tabs.tsx': '6f07fdb456d96b11',
   'components/admin/studio/studio-page.tsx': '4ca1b359073a6ed7',
   'services/learning/coverage.service.ts': 'b690b74b308194bf',
@@ -463,7 +466,7 @@ const LIST = { rows: ROWS, subjects: [{ id: U(2), name: 'Quantitative Aptitude',
   });
 
   // ------------------------------------------------------------------------------------------------- T-01
-  await test('T-01 top bar untouched; the path is "Content / Lessons" on the list and the editor; no tabs there', async () => {
+  await test('T-01 top bar untouched; "Content / Lessons" on the list, "Content / ‹lesson title›" on a lesson (AdminCrumbLabel); no in-page path', async () => {
     for (const f of ['components/admin/admin-top-header.tsx', 'components/admin/admin-section-bar.tsx', 'components/admin/pill-tabs.tsx', 'components/admin/studio/studio-page.tsx']) assert(sha(read(f)) === PIN[f], `${f} changed`);
     const N = loader({})(F.nav);
     const nav = N.navForRole ? N.navForRole('admin', {}) : N.NAV ?? N.ADMIN_NAV;
@@ -475,6 +478,38 @@ const LIST = { rows: ROWS, subjects: [{ id: U(2), name: 'Quantitative Aptitude',
     const item = groups.flatMap((g) => g.items).find((i) => i.href === '/admin/lessons');
     assert(!(item.tabs && item.tabs.length > 1) && (item.actions || []).every((a) => a.inPage), 'the section bar draws nothing for Lessons (no tabs, in-page action only)');
     assert(!/breadcrumb|Breadcrumb|aria-label="Breadcrumb"/.test(read(F.editor) + read(F.list) + read(F.listPage)), 'no in-page breadcrumb (#134)');
+    // the crumb: the lesson page (executed) sets ADMIN-UX-8's label to the lesson title; the top bar's own helpers apply it
+    const CL = loader({})('lib/admin/crumb-label.ts');
+    const crumbRule = (pageSrc, listSrc, editorSrc) => {
+      const stubs = {
+        ...STUBS,
+        '@/lib/auth/require-admin': { requireAdminPage: async () => ({ userId: 'u' }) },
+        '@/services/lessons/lesson-admin.service': { LessonAdminService: { getEditor: async () => ({ success: true, data: editorData({}) }) } },
+        '@/services/lessons/lesson-overview.service': { LessonOverviewService: { editorContext: async () => ({ success: true, data: ctx }) } },
+        '@/components/admin/lessons/lesson-editor': { LessonEditor: () => h('div', { 'data-editor-stub': '' }) },
+        '@/components/admin/admin-crumb-label': { AdminCrumbLabel: ({ label }) => h('i', { 'data-crumb-label': label }) },
+      };
+      return (async () => {
+        const P = loader(stubs, { [F.editPage]: pageSrc })(F.editPage);
+        const html = renderToStaticMarkup(await P.default({ params: Promise.resolve({ id: U(1) }), searchParams: Promise.resolve({}) }));
+        const labels = [...html.matchAll(/data-crumb-label="([^"]*)"/g)].map((m) => m[1]);
+        assert(labels.length === 1 && labels[0] === 'Subject-Verb Agreement' && html.includes('data-editor-stub'), `lesson page: one crumb label = the lesson title (got ${JSON.stringify(labels)})`);
+        assert(/import \{ AdminCrumbLabel \} from "@\/components\/admin\/admin-crumb-label";/.test(pageSrc), "ADMIN-UX-8's crumb label (no copy)");
+        assert(!/AdminCrumbLabel|setCrumbLabel/.test(code(listSrc) + code(editorSrc)), 'the list page and the client editor set no crumb');
+        const at = `/admin/lessons/${U(1)}`;
+        CL.setCrumbLabel(at, labels[0]);
+        const st = CL.getCrumbLabelState();
+        const lesson = CL.withCrumbLabel(N.breadcrumbs(at, groups), CL.crumbLabelFor(st, at));
+        const list = CL.withCrumbLabel(N.breadcrumbs('/admin/lessons', groups), CL.crumbLabelFor(st, '/admin/lessons'));
+        CL.clearCrumbLabel(at);
+        assert(lesson.map((c) => c.label).join(' / ') === 'Content / Subject-Verb Agreement' && lesson[lesson.length - 1].href === '/admin/lessons', `lesson top bar: ${lesson.map((c) => `${c.label}(${c.href})`).join(' / ')}`);
+        assert(list.map((c) => c.label).join(' / ') === 'Content / Lessons', 'the list keeps Content / Lessons');
+      })();
+    };
+    await crumbRule(read(F.editPage), read(F.listPage), read(F.editor));
+    await fires(() => crumbRule(swap(read(F.editPage), '      {crumbTitle && <AdminCrumbLabel label={crumbTitle} />}\n', ''), read(F.listPage), read(F.editor)), 'no crumb label');
+    await fires(() => crumbRule(swap(read(F.editPage), 'const crumbTitle = r.success ? r.data.document.title : null;', 'const crumbTitle = r.success ? r.data.document.slug : null;'), read(F.listPage), read(F.editor)), 'the slug as the crumb');
+    await fires(() => crumbRule(read(F.editPage), swap(read(F.listPage), '      <LessonsHeader />', '      <AdminCrumbLabel label="All lessons" />\n      <LessonsHeader />'), read(F.editor)), 'a crumb on the list');
   });
 
   // ------------------------------------------------------------------------------------------------- B-01
