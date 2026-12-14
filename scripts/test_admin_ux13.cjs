@@ -404,7 +404,9 @@ const user = (n, email, extra = {}) => ({
       // nav.ts change). The lane that owns nav.ts re-pins it in its own change.
       // ADMIN-UX-12 (owner D3): dee25e37… → c6cc82a8… — the Mock tests tabs become "Mock tests" · "Patterns" (Sections tab
       // removed); no other nav.ts line changed.
-      'lib/admin/nav.ts': 'c6cc82a88e3f58b6',
+      // ADMIN-UX-16: c6cc82a8… → 9bbe65ca… (the lane that owns nav.ts: sidebar labels, icons, badges, Settings tabs; same meaning:
+      // this lane still does not change nav.ts, and any other edit to it still fails here).
+      'lib/admin/nav.ts': '9bbe65ca96c81f39',
     };
     const slice = (s, start, end) => {
       const i = s.indexOf(start);

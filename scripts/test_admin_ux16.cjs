@@ -11,7 +11,7 @@
  *   U16-04 renamed routes resolve: every nav / tab href has a page; Settings tabs = the OLD addresses (no new route, no
  *          /admin/settings page, its redirect unchanged); Test types + Feedback keep their URLs; the Patterns link
  *   U16-05 staff filtering unchanged: the routes staff can reach (flags all on / all off) equal the pinned list from
- *          origin/main c34883e3; none is admin-only; staff Settings = Security (MFA) only
+ *          origin/main 4ead5bde; none is admin-only; staff Settings = Security (MFA) only
  *   U16-06 logo: the real mark.svg, file unmodified (sha256 pinned), shown square (never stretched / recoloured)
  *   U16-07 counts: badges on Questions / Current affairs / Reports & support only; role-aware sources (staff never get
  *          admin-only report counts); cached 60 s by role + SUPPORT only; hidden when 0; never throws
@@ -204,9 +204,10 @@ test('U16-04 renamed routes resolve; Settings tabs are the old URLs; no new rout
 });
 
 // ---------------------------------------------------------------- U16-05 staff filtering unchanged
-// pinned from origin/main c34883e3 (lib/admin/nav.ts before ADMIN-UX-16): the routes a staff user can reach from the nav
-const STAFF_ALL_ON = ['/admin', '/admin/achievements', '/admin/current-affairs', '/admin/exams', '/admin/exams/bodies', '/admin/exams/categories', '/admin/exams/cycles', '/admin/feedback', '/admin/institutes', '/admin/knowledge', '/admin/live-tests', '/admin/mfa', '/admin/mock-tests', '/admin/mock-tests/patterns', '/admin/mock-tests/programs', '/admin/mock-tests/sections', '/admin/questions', '/admin/questions/drafts', '/admin/questions/import', '/admin/questions/review', '/admin/questions/subtopics', '/admin/support', '/admin/support/flags', '/admin/syllabus'];
-const STAFF_ALL_OFF = ['/admin', '/admin/current-affairs', '/admin/exams', '/admin/exams/bodies', '/admin/exams/categories', '/admin/exams/cycles', '/admin/feedback', '/admin/institutes', '/admin/knowledge', '/admin/mfa', '/admin/mock-tests', '/admin/mock-tests/patterns', '/admin/mock-tests/programs', '/admin/mock-tests/sections', '/admin/questions', '/admin/questions/drafts', '/admin/questions/import', '/admin/questions/review', '/admin/questions/subtopics', '/admin/support/flags', '/admin/syllabus'];
+// pinned from origin/main 4ead5bde (lib/admin/nav.ts before ADMIN-UX-16; re-pinned from c34883e3 on the rebase: ADMIN-UX-11 replaced
+// the Questions tabs drafts / import / subtopics with add): the routes a staff user can reach from the nav
+const STAFF_ALL_ON = ['/admin', '/admin/achievements', '/admin/current-affairs', '/admin/exams', '/admin/exams/bodies', '/admin/exams/categories', '/admin/exams/cycles', '/admin/feedback', '/admin/institutes', '/admin/knowledge', '/admin/live-tests', '/admin/mfa', '/admin/mock-tests', '/admin/mock-tests/patterns', '/admin/mock-tests/programs', '/admin/mock-tests/sections', '/admin/questions', '/admin/questions/add', '/admin/questions/review', '/admin/support', '/admin/support/flags', '/admin/syllabus'];
+const STAFF_ALL_OFF = ['/admin', '/admin/current-affairs', '/admin/exams', '/admin/exams/bodies', '/admin/exams/categories', '/admin/exams/cycles', '/admin/feedback', '/admin/institutes', '/admin/knowledge', '/admin/mfa', '/admin/mock-tests', '/admin/mock-tests/patterns', '/admin/mock-tests/programs', '/admin/mock-tests/sections', '/admin/questions', '/admin/questions/add', '/admin/questions/review', '/admin/support/flags', '/admin/syllabus'];
 function ruleStaff(get) {
   const N = loadSrc(get(NAV_F));
   for (const [flags, want] of [[ON, STAFF_ALL_ON], [OFF, STAFF_ALL_OFF]]) {
@@ -261,10 +262,25 @@ function ruleCounts(get) {
   const { supportSources } = loadSrc(fn[0].replace('export function', 'exports.supportSources = function').replace(/: AdminRole|: boolean|: Array<[^>]*>/g, '').replace(/ as const/g, ''));
   assert(JSON.stringify(supportSources('staff', true)) === '["tickets","flags"]' && JSON.stringify(supportSources('staff', false)) === '["flags"]', 'staff: tickets (when on) + flags, never admin-only reports');
   assert(JSON.stringify(supportSources('admin', true)) === '["reports","tickets","flags"]' && JSON.stringify(supportSources('admin', false)) === '["reports","flags"]', 'admin: reports + tickets (when on) + flags');
+  // one definition per number: the badge = ADMIN-UX-13's loadWaitingCounts (same statuses + role rules as the inbox pages)
+  assert(/import \{ loadWaitingCounts \} from "\.\/support-inbox\.server";/.test(src) && /loadWaitingCounts\(role === "admin"\)/.test(src), 'support badge = loadWaitingCounts(isAdmin)');
+  assert(!/support_tickets|question_errata_reports|discussion_moderation_flags/.test(src), 'no second copy of the waiting reads');
+  const wf = /export function supportWaitingFrom[\s\S]*?\n\}/.exec(src);
+  assert(wf, 'supportWaitingFrom');
+  const { supportWaitingFrom } = loadSrc(
+    fn[0].replace('export function supportSources', 'const supportSources = exports.supportSources = function').replace(/: AdminRole|: boolean|: Array<[^>]*>/g, '').replace(/ as const/g, '') + ';\n' +
+      wf[0].replace('export function', 'exports.supportWaitingFrom = function').replace(/w: \{[^}]*\}/, 'w').replace(/: AdminRole|: boolean|: number(?= \{)/g, '').replace(/ as number\[\]/g, '').replace(/\(n\) =>/g, '(n) =>').replace(/\(a, n\)/g, '(a, n)'),
+  );
+  const W = { tickets: 4, reports: 7, flags: 2 };
+  assert(supportWaitingFrom(W, 'admin', true) === 13 && supportWaitingFrom(W, 'admin', false) === 9 && supportWaitingFrom(W, 'staff', true) === 6 && supportWaitingFrom(W, 'staff', false) === 2, 'sum of this role\'s sources only');
+  assert(supportWaitingFrom({ ...W, reports: null }, 'staff', true) === 6, 'staff: reports null (not theirs) is fine');
+  let threw = 0;
+  for (const [w, r] of [[{ ...W, flags: null }, 'staff'], [{ ...W, reports: null }, 'admin'], [{ ...W, tickets: null }, 'admin']]) { try { supportWaitingFrom(w, r, true); } catch { threw++; } }
+  assert(threw === 3, 'a failed source of this role → throw (never an undercount, never cached)');
   assert(/^import "server-only";/.test(c), 'server only');
-  assert(/unstable_cache\(\(\) => readCounts\(role, support\), \["admin-sidebar-counts", "v1", role, support \? "support" : "no-support"\], \{\s*revalidate: SIDEBAR_COUNTS_TTL_S,\s*\}\)/.test(src) && /SIDEBAR_COUNTS_TTL_S = 60;/.test(src), 'cached 60 s by role + SUPPORT only');
+  assert(/unstable_cache\(\(\) => readCounts\(role, support\), \["admin-sidebar-counts", "v2", role, support \? "support" : "no-support"\], \{\s*revalidate: SIDEBAR_COUNTS_TTL_S,\s*\}\)/.test(src) && /SIDEBAR_COUNTS_TTL_S = 60;/.test(src), 'cached 60 s by role + SUPPORT only');
   assert(!/userId|user_id|email|auth\.|cookies\(|headers\(/.test(src), 'nothing user-specific in the read');
-  assert((src.match(/\.select\("id", head\)/g) || []).length === 5 && !/\.select\("(?!id")/.test(src) && /head: true/.test(src), 'count-only reads');
+  assert((src.match(/\.select\("id", head\)/g) || []).length === 2 && !/\.select\("(?!id")/.test(src) && /head: true/.test(src), 'count-only reads');
   assert(/try \{\s*return await unstable_cache[\s\S]*?\} catch \{\s*return \{\};\s*\}/.test(src) && /throw new Error\("SIDEBAR_COUNT_READ_FAILED"\)/.test(src), 'a failure is never cached; the caller gets {} (badges hidden)');
   const s = stripComments(get(SIDEBAR_F));
   assert(/function Count\([^)]*\) \{\s*if \(!n\) return null;/.test(s), 'hidden when 0 / unreadable');
@@ -273,11 +289,14 @@ function ruleCounts(get) {
   assert(l.indexOf('await requireAdminPage') < l.indexOf('getSidebarCounts(role, flags)') && !/getFocusQueueCount/.test(l), 'read after the guard; replaces getFocusQueueCount');
   return 'role-aware, cached, count-only';
 }
-test('U16-07 counts: role-aware, cached by role + flag, count-only, hidden at 0 (negative controls: staff see report counts, a user id in the key)', () => {
+test('U16-07 counts: role-aware, cached by role + flag, count-only, hidden at 0 = loadWaitingCounts (negative controls: staff see report counts, a user id in the key, a failed source as 0, a copied read)', () => {
   const info = ruleCounts(read);
   fires(() => ruleCounts(mut(COUNTS_F, '...(role === "admin" ? (["reports"] as const) : [])', '...(["reports"] as const)')), 'staff get admin-only report counts');
-  fires(() => ruleCounts(mut(COUNTS_F, '["admin-sidebar-counts", "v1", role,', '["admin-sidebar-counts", "v1", userId, role,')), 'user id in the cache key');
+  fires(() => ruleCounts(mut(COUNTS_F, '["admin-sidebar-counts", "v2", role,', '["admin-sidebar-counts", "v2", userId, role,')), 'user id in the cache key');
   fires(() => ruleCounts(mut(SIDEBAR_F, '  if (!n) return null;\n  const label', '  const label')), 'count shown at 0');
+  fires(() => ruleCounts(mut(COUNTS_F, 'if (parts.some((n) => n === null)) throw new Error("SIDEBAR_COUNT_READ_FAILED");', '')), 'a failed source counted as 0 (undercount)');
+  fires(() => ruleCounts(mut(COUNTS_F, 'loadWaitingCounts(role === "admin")', 'loadWaitingCounts(true)')), 'staff read admin-only reports');
+  fires(() => ruleCounts(mut(COUNTS_F, '    loadWaitingCounts(role === "admin"),', '    loadWaitingCounts(role === "admin"),\n    sb.from("support_tickets").select("id", head),')), 'a second copy of a waiting read');
   return info;
 });
 
