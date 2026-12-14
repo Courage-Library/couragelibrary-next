@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireAdminPage } from "@/lib/auth/require-admin";
 import { LessonAdminService } from "@/services/lessons/lesson-admin.service";
+import { LessonOverviewService } from "@/services/lessons/lesson-overview.service";
 import { LessonEditor } from "@/components/admin/lessons/lesson-editor";
 
 export const metadata: Metadata = { title: "Edit lesson", robots: { index: false, follow: false } };
@@ -12,7 +13,8 @@ export default async function AdminLessonEditPage({ params, searchParams }: { pa
   const { id } = await params;
   const { lang } = await searchParams;
   const language = lang === "hi" ? "hi" : "en";
-  const r = await LessonAdminService.getEditor(id, language);
+  // ADMIN-UX-9: the lesson (the unchanged reader) + its surroundings (topic path, exams, versions; read only)
+  const [r, ctx] = await Promise.all([LessonAdminService.getEditor(id, language), LessonOverviewService.editorContext(id, language)]);
   if (!r.success && r.code === "NOT_FOUND") notFound();
-  return <LessonEditor data={r.success ? r.data : null} loadError={r.success ? null : r.error} />;
+  return <LessonEditor data={r.success ? r.data : null} context={ctx.success ? ctx.data : null} loadError={r.success ? null : r.error} />;
 }

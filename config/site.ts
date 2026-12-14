@@ -93,7 +93,7 @@ export const siteConfig: SiteConfig = {
     },
     admin: {
       dashboard: "/admin",
-      content: "/admin/lessons/legacy",
+      content: "/admin/lessons",
       questions: "/admin/questions",
       exams: "/admin/exams",
     },

@@ -192,7 +192,8 @@ const REQUIRED = {
   '/admin/lessons/new': ['"Lesson prompt generator" heading', H(/^Lesson prompt generator$/)],
   '/admin/prompts': ['"Prompt templates" heading', H(/^Prompt templates$/)],
   '/admin/syllabus/intake': ['"Syllabus intake" heading', H(/^Syllabus intake$/)],
-  '/admin/lessons/legacy': ['"Legacy lessons (read only)" heading (ADMIN-IA-1)', H(/^Legacy lessons \(read only\)$/)],
+  // ADMIN-UX-9: the legacy tab is retired; the old address redirects (guard first) to the Lessons list
+  '/admin/lessons/legacy': ['"Lessons" heading (after the redirect, ADMIN-UX-9)', H(/^Lessons$/)],
   // PAY-1 B2b part 2: pages whose mock / question reads moved server-side (their 200 / no error boundary is the check)
   '/practice': ['an h1', (pg) => pg.locator('h1').first()],
   '/current-affairs': ['an h1', (pg) => pg.locator('h1').first()],

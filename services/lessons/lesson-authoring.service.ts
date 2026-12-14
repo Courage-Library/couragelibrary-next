@@ -43,9 +43,9 @@ async function ctx() {
   if (!auth.ok) return null;
   return { userId: auth.userId || null, userEmail: auth.userEmail || "unknown", supabase: createAdminServerSupabaseClient() };
 }
-type Ctx = NonNullable<Awaited<ReturnType<typeof ctx>>>;
+export type Ctx = NonNullable<Awaited<ReturnType<typeof ctx>>>;
 
-interface TreeNode {
+export interface TreeNode {
   id: string;
   parent_id: string | null;
   node_type: string;
@@ -55,7 +55,7 @@ interface TreeNode {
   display_order: number;
 }
 
-async function loadTree(c: Ctx): Promise<Map<string, TreeNode> | null> {
+export async function loadTree(c: Ctx): Promise<Map<string, TreeNode> | null> {
   const { data, error } = await c.supabase
     .from("canonical_taxonomy_nodes")
     .select("id, parent_id, node_type, name, subject_type, root_subject_id, display_order, is_internal")
@@ -71,7 +71,7 @@ async function loadTree(c: Ctx): Promise<Map<string, TreeNode> | null> {
   return new Map([...all.values()].filter((n) => !internal(n.id)).map((n) => [n.id, n as TreeNode]));
 }
 
-function pathOf(tree: Map<string, TreeNode>, id: string): string {
+export function pathOf(tree: Map<string, TreeNode>, id: string): string {
   const names: string[] = [];
   let cur = tree.get(id);
   for (let hop = 0; cur && hop < 8; hop++) {
@@ -109,7 +109,7 @@ function descendantsOf(tree: Map<string, TreeNode>, id: string): string[] {
  * mappings only — the node itself, or the parent of a CONCEPT — in the cycle each exam's course reads (the same rule as
  * fn_exam_course_outline and the public lesson pages). Before E2: the node, any ancestor or any descendant.
  */
-async function examCoverage(c: Ctx, tree: Map<string, TreeNode>, nodeId: string): Promise<LessonExamCoverage[]> {
+export async function examCoverage(c: Ctx, tree: Map<string, TreeNode>, nodeId: string): Promise<LessonExamCoverage[]> {
   const self = tree.get(nodeId);
   if (!self) return [];
   let member: Awaited<ReturnType<typeof explicitExamUnits>> = [];

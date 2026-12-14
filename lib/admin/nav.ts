@@ -109,10 +109,8 @@ export const ADMIN_NAV: NavGroup[] = [
     items: [
       {
         label: "Lessons", href: "/admin/lessons", icon: "learning", access: "admin",
-        tabs: [
-          { label: "Lessons", href: "/admin/lessons", access: "admin" },
-          { label: "Legacy (read only)", href: "/admin/lessons/legacy", access: "admin" },
-        ],
+        // ADMIN-UX-9 (owner, 14 Dec 2026): no route tabs — the "Legacy (read only)" tab is retired (it held only the
+        // archived QA unit); /admin/lessons/legacy stays an admin-only address that redirects here (guard first)
         actions: [{ label: "New lesson", href: "/admin/lessons/new", access: "admin", inPage: true }],
       },
       {

@@ -17,10 +17,11 @@ export const ADMIN_REDIRECTS: ReadonlyArray<{ from: string; to: string }> = [
   { from: "/admin/question-reports", to: "/admin/support/question-reports" },
   { from: "/admin/reports", to: "/admin/support/question-reports" },
   { from: "/admin/community", to: "/admin/support/flags" },
-  // CONTENT › Lessons (the generator is the "New lesson" action; the legacy studio is a read-only tab)
+  // CONTENT › Lessons (the generator is the "New lesson" action; ADMIN-UX-9: the legacy tab is retired, so the old
+  // Content Studio addresses go straight to the Lessons list — one hop)
   { from: "/admin/lessons/generate", to: "/admin/lessons/new" },
-  { from: "/admin/content", to: "/admin/lessons/legacy" },
-  { from: "/admin/content/topics", to: "/admin/lessons/legacy" },
+  { from: "/admin/content", to: "/admin/lessons" },
+  { from: "/admin/content/topics", to: "/admin/lessons" },
   // EXAMS
   { from: "/admin/lessons/coverage", to: "/admin/coverage" },
   { from: "/admin/lessons/notes", to: "/admin/exams/notes" },

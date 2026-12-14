@@ -28,6 +28,58 @@ export interface LessonEditorData {
   blocks: LessonBlock[] | null;
 }
 
+/**
+ * ADMIN-UX-9: one row of the Lessons list. Every field comes from ONE batched read (services/lessons/lesson-overview.service.ts),
+ * never a query per row. English = the document's own status + its current published version + an open English draft.
+ */
+export interface LessonListRow {
+  id: string;
+  title: string;
+  /** the master-tree path ("Subject › Topic › Subtopic"); null when the node is not in the active tree */
+  topicPath: string | null;
+  subjectId: string | null;
+  status: string;
+  /** the current published version number (null: never published) */
+  publishedVersion: number | null;
+  /** an open ENGLISH draft */
+  hasDraft: boolean;
+  hiState: "NONE" | "DRAFT" | "PUBLISHED" | "OUTDATED";
+  /** the exams whose published course lists this lesson's node (explicit mappings, the Coverage rule) */
+  usedBy: string[];
+  /** the newest change of the document or any of its versions */
+  updatedAt: string | null;
+  /** learning_documents.is_test_content (QA / test lessons: hidden unless "Show test lessons") */
+  isTest: boolean;
+}
+
+export interface LessonListSubject {
+  id: string;
+  name: string;
+  order: number;
+}
+
+export interface LessonListData {
+  rows: LessonListRow[];
+  subjects: LessonListSubject[];
+  /** topics in a published exam course with no servable lesson (the Coverage rule); null when the syllabus could not be read */
+  missing: { total: number; bySubject: Record<string, number> } | null;
+  /** false when the exam courses could not be read (Used by is then unknown, not empty) */
+  examsRead: boolean;
+  /** how many requests the batched read made (the gate and the report check: no per-row queries) */
+  reads: number;
+}
+
+/** ADMIN-UX-9: what the editor shows around the lesson (path, exams, versions); read-only. */
+export interface LessonEditorContext {
+  slug: string;
+  topicPath: string | null;
+  usedBy: string[];
+  /** the current published version of THIS language (null: not published yet) */
+  publishedVersionNumber: number | null;
+  /** the number the next publish gets: the open draft's, else the next free number of the document */
+  nextVersionNumber: number;
+  history: Array<{ versionNumber: number; state: "LIVE" | "EARLIER" | "DRAFT"; at: string | null }>;
+}
 
 /** CA-4: a master-tree node a lesson can belong to (active TOPIC / SUBTOPIC / CONCEPT). */
 export interface LessonNodeOption {
