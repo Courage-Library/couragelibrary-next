@@ -29,6 +29,8 @@
  *   U-14 the screenshot fixture (app/(questions-fixture)) exists only in fixture builds: .fixture.tsx files only, a 404
  *        unless EXAM_UX_FIXTURE=1 and never on production, no server read (no Supabase client, no service import); the
  *        two preload props default to the real paths (Review reads through qfGetFocusItemAction)
+ *   U-15 plain row errors: the REAL plainMessage turns the importer's and the checks' texts into plain words (no field
+ *        names, "QF-1", "DRAFT" or "Question Factory"); Bulk import and Generate show every message through it
  * Run: node scripts/test_admin_ux11.cjs
  */
 const fs = require('fs');
@@ -473,6 +475,33 @@ function ruleKeys(review) {
     await fires(() => ruleFixture([...files, `${FIX_DIR}/dev/questions-fixture/extra.tsx`], SRC.review, SRC.generate), 'a non-fixture file');
     await fires(() => ruleFixture(files, swap(SRC.review, 'getItem = readItem,', 'getItem = async () => ({ success: true }),'), SRC.generate), 'review default not the action');
     return `${files.length} files`;
+  });
+
+  await test('U-15 plain row errors (the real plainMessage); Bulk import and Generate show messages through it', async () => {
+    const PM = 'components/admin/questions/plain-message.ts';
+    const rule = async (pmSrc, gen) => {
+      const { plainMessage } = loader({}, { [PM]: pmSrc })(PM);
+      const samples = [
+        'Row 3: options is not valid JSON — check double-quote escaping',
+        'Row 7: correct_answer "E" must be A, B, C, or D',
+        'Missing required columns: options, explanation',
+        'explanationMd must be at least 40 characters.',
+        'Rows 1–20: 2 rejected — Row 4: Image fields are not accepted in QF-1: question_image_url.',
+        'Rows 21–40: 3 rejected — Row 2: stem: images are not accepted in QF-1.',
+        'Import Finished: 18 saved as DRAFT (review & publish in Question Factory), 2 rejected.',
+      ];
+      for (const t of samples) {
+        const out = plainMessage(t);
+        assert(!/explanationMd|correct_answer|question_image|JSON|rejected/i.test(out) && !/QF-1|DRAFT|Question Factory/.test(out) && /^[A-Z]/.test(out), `not plain: "${t}" → "${out}"`);
+      }
+      assert(plainMessage('Something new.') === 'Something new.', 'an unknown message must be shown as it is');
+      const g = code(gen);
+      assert((g.match(/plainMessage\((e|w)\)/g) || []).length === 3 && !/\{(e|w)\}<\/li>/.test(g), 'Generate shows a check message without plainMessage');
+    };
+    await rule(read(PM), SRC.generate);
+    await fires(() => rule(swap(read(PM), '"the explanation needs at least $1 characters."', '"explanationMd must be at least $1 characters."'), SRC.generate), 'a field name left');
+    await fires(() => rule(read(PM), swap(SRC.generate, '{it.errors.map((e, i) => <li key={i}>{plainMessage(e)}</li>)}', '{it.errors.map((e, i) => <li key={i}>{e}</li>)}')), 'Generate raw errors');
+    return '7 messages';
   });
 
   console.log(`\nADMIN-UX-11: ${passed}/${passed + failed} passed`);

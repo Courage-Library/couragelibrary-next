@@ -531,7 +531,7 @@ export function AdminQuestionManager({
         </StudioPanel>
       ) : (
         <div className="overflow-x-auto rounded-card border border-line bg-surface">
-          <table className="w-full min-w-[44rem] border-collapse text-left text-[14px]" data-bank-table="">
+          <table className="w-full border-collapse sm:min-w-[44rem] text-left text-[14px]" data-bank-table="">
             <caption className="sr-only">Questions of {examTitle}</caption>
             <thead className="border-b border-line bg-ink-50 text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">
               <tr>
@@ -539,9 +539,9 @@ export function AdminQuestionManager({
                   <input type="checkbox" checked={allOnPage} onChange={togglePage} aria-label="Select all questions on this page" className="size-5" />
                 </th>
                 <th scope="col" className="px-3 py-2">Question</th>
-                <th scope="col" className="px-3 py-2">Difficulty</th>
-                <th scope="col" className="px-3 py-2">Status</th>
-                <th scope="col" className="px-3 py-2">Updated</th>
+                <th scope="col" className="hidden px-3 py-2 sm:table-cell">Difficulty</th>
+                <th scope="col" className="hidden px-3 py-2 sm:table-cell">Status</th>
+                <th scope="col" className="hidden px-3 py-2 sm:table-cell">Updated</th>
               </tr>
             </thead>
             <tbody>
@@ -555,12 +555,19 @@ export function AdminQuestionManager({
                     <td className="max-w-[36rem] px-3 py-2 align-top">
                       <button type="button" onClick={() => setPanelQuestion(q)} className="focus-ring block w-full rounded-control text-left">
                         <span className="line-clamp-2 font-semibold text-fg">{q.statement}</span>
-                        <span className="mt-0.5 block truncate text-[12.5px] text-fg-secondary">{pathOf(q)}</span>
+                        <span className="mt-0.5 block text-[12.5px] text-fg-secondary sm:truncate">{pathOf(q)}</span>
                         <span className="block font-mono text-[11.5px] text-ink-500">ID {q.id.slice(0, 8)}</span>
+                        {/* phone: the status sits under the question (its column is hidden) */}
+                        <span className="mt-1 flex flex-wrap items-center gap-1 text-[12.5px] capitalize text-fg-secondary sm:hidden">
+                          <SquareTag tone={stageTone(q.stage, b === "archived")}>
+                            {b === "archived" ? "Archived" : b === "published" ? "Published" : STAGE_LABEL[q.stage ?? "DRAFT"] ?? "Draft"}
+                          </SquareTag>
+                          {q.difficulty}
+                        </span>
                       </button>
                     </td>
-                    <td className="px-3 py-2 align-top capitalize text-fg-secondary">{q.difficulty}</td>
-                    <td className="px-3 py-2 align-top">
+                    <td className="hidden px-3 py-2 align-top capitalize text-fg-secondary sm:table-cell">{q.difficulty}</td>
+                    <td className="hidden px-3 py-2 align-top sm:table-cell">
                       <div className="flex flex-wrap gap-1">
                         <SquareTag tone={stageTone(q.stage, b === "archived")}>
                           {b === "archived" ? "Archived" : b === "published" ? "Published" : STAGE_LABEL[q.stage ?? "DRAFT"] ?? "Draft"}
@@ -568,7 +575,7 @@ export function AdminQuestionManager({
                         {(q.isPyq || q.pyqYear) && <SquareTag tone="muted" title={`${q.pyqSource ?? ""} ${q.pyqYear ?? ""}`.trim()}>PYQ</SquareTag>}
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2 align-top text-fg-secondary">{fmtDate(q.updatedAt)}</td>
+                    <td className="hidden whitespace-nowrap px-3 py-2 align-top text-fg-secondary sm:table-cell">{fmtDate(q.updatedAt)}</td>
                   </tr>
                 );
               })}

@@ -235,7 +235,7 @@ export function ReviewQueue({
         </StudioPanel>
       ) : (
         <div className="overflow-x-auto rounded-card border border-line bg-surface">
-          <table className="w-full min-w-[42rem] border-collapse text-left text-[14px]" data-review-table="">
+          <table className="w-full border-collapse sm:min-w-[42rem] text-left text-[14px]" data-review-table="">
             <caption className="sr-only">Drafts to review</caption>
             <thead className="border-b border-line bg-ink-50 text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">
               <tr>
@@ -257,8 +257,8 @@ export function ReviewQueue({
                   />
                 </th>
                 <th scope="col" className="px-3 py-2">Question</th>
-                <th scope="col" className="px-3 py-2">Added</th>
-                <th scope="col" className="px-3 py-2">Status</th>
+                <th scope="col" className="hidden px-3 py-2 sm:table-cell">Added</th>
+                <th scope="col" className="hidden px-3 py-2 sm:table-cell">Status</th>
               </tr>
             </thead>
             <tbody>
@@ -288,13 +288,18 @@ export function ReviewQueue({
                       <span className="mt-0.5 block text-[12.5px] text-fg-secondary">
                         {i.topicName ?? "No topic"} · <span className="capitalize">{i.difficulty}</span>
                       </span>
+                      {/* phone: status and how it was added sit under the question (their columns are hidden) */}
+                      <span className="mt-1 flex flex-wrap items-center gap-1 text-[12.5px] text-fg-secondary sm:hidden">
+                        <SquareTag tone={stageTone(i.lifecycleStatus)}>{STAGE_LABEL[i.lifecycleStatus] ?? i.lifecycleStatus}</SquareTag>
+                        {ORIGIN_LABEL[i.origin] ?? "Older question"}
+                      </span>
                     </button>
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 align-top text-fg-secondary">
+                  <td className="hidden whitespace-nowrap px-3 py-2 align-top text-fg-secondary sm:table-cell">
                     {ORIGIN_LABEL[i.origin] ?? "Older question"}
                     <span className="block text-[12.5px]">{fmtDate(i.createdAt)}</span>
                   </td>
-                  <td className="px-3 py-2 align-top">
+                  <td className="hidden px-3 py-2 align-top sm:table-cell">
                     <SquareTag tone={stageTone(i.lifecycleStatus)}>{STAGE_LABEL[i.lifecycleStatus] ?? i.lifecycleStatus}</SquareTag>
                   </td>
                 </tr>

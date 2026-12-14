@@ -8,6 +8,7 @@ import type { PickerExam } from "@/lib/admin/exam-picker-core";
 import { ExamPicker } from "@/components/admin/exam-picker/exam-picker";
 import { StudioField, StudioPanel, studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
 import { GoToReview, SquareTag } from "@/components/admin/questions/question-ui";
+import { plainMessage } from "@/components/admin/questions/plain-message";
 import type { FactoryTaxonomy } from "@/components/admin/questions/taxonomy";
 import { cn } from "@/components/ui/cn";
 
@@ -216,7 +217,7 @@ export function GenerateQuestions({ taxonomy, pickerExams, initial }: { taxonomy
               </div>
               {report.errors.length > 0 && (
                 <ul className="space-y-0.5 text-[13px] text-danger-700">
-                  {report.errors.map((e, i) => <li key={i}>{e}</li>)}
+                  {report.errors.map((e, i) => <li key={i}>{plainMessage(e)}</li>)}
                 </ul>
               )}
               <ResultTable items={report.items} />
@@ -251,12 +252,12 @@ function ResultTable({ items }: { items: QuestionItemGateReport[] }) {
                   <span className="line-clamp-2 text-fg">{stem || <span className="text-fg-secondary">(not readable)</span>}</span>
                   {it.errors.length > 0 && (
                     <ul className="mt-1 space-y-0.5 text-[13px] text-danger-700">
-                      {it.errors.map((e, i) => <li key={i}>{e}</li>)}
+                      {it.errors.map((e, i) => <li key={i}>{plainMessage(e)}</li>)}
                     </ul>
                   )}
                   {it.warnings.length > 0 && (
                     <ul className="mt-1 space-y-0.5 text-[13px] text-warning-800">
-                      {it.warnings.map((w, i) => <li key={i}>{w}</li>)}
+                      {it.warnings.map((w, i) => <li key={i}>{plainMessage(w)}</li>)}
                     </ul>
                   )}
                   {it.nearDuplicates.length > 0 && (

@@ -1,0 +1,37 @@
+/**
+ * ADMIN-UX-11: the importer's and the five checks' messages in plain words (display only — the checks and their messages
+ * are unchanged). Used by Add questions › Bulk import and › Generate with AI.
+ * Unknown messages are shown as they are.
+ */
+export function plainMessage(text: string): string {
+  const rules: Array<[RegExp, string | ((...m: string[]) => string)]> = [
+    [/^Row (\d+): question_text is empty$/, (_, n) => `Row ${n}: the question is empty.`],
+    [/^Row (\d+): options missing A\/B\/C\/D keys$/, (_, n) => `Row ${n}: the options need A, B, C and D.`],
+    [/^Row (\d+): options is not valid JSON — check double-quote escaping$/, (_, n) => `Row ${n}: the options could not be read — check the quotes ("" inside the cell).`],
+    [/^Row (\d+): correct_answer "(.*)" must be A, B, C, or D$/, (_, n, v) => `Row ${n}: the answer "${v}" must be A, B, C or D.`],
+    [/^Row (\d+): difficulty "(.*)" must be easy, medium, or hard$/, (_, n, v) => `Row ${n}: the difficulty "${v}" must be easy, medium or hard.`],
+    [/^Row (\d+): category_id doesn't look like a standard UUID$/, (_, n) => `Row ${n}: the exam ID looks wrong — copy the prompt again.`],
+    [/^Row (\d+): pattern_section_id doesn't look like a standard UUID$/, (_, n) => `Row ${n}: the section ID looks wrong — copy the prompt again.`],
+    [/^Missing required columns: (.*)$/, (_, c) => `These columns are missing: ${c}.`],
+    [/^All required columns found \((\d+) total columns\)$/, (_, c) => `All needed columns are there (${c} columns).`],
+    [/^Unknown columns \(will be ignored\): (.*)$/, (_, c) => `These columns are not used and will be ignored: ${c}.`],
+    [/^All (\d+) rows passed structural validation$/, (_, n) => `All ${n} rows look right.`],
+    [/^Rows (\d+)–(\d+): (\d+) questions saved as DRAFT for review ✓$/, (_, a, b, n) => `Rows ${a}–${b}: ${n} imported as drafts.`],
+    [/^Import Finished: (\d+) saved as DRAFT \(review & publish in Question Factory\), (\d+) rejected\.$/, (_, n, r) => `Done: ${n} imported as drafts, ${r} not imported.`],
+  ];
+  let out = text;
+  for (const [re, to] of rules) {
+    if (re.test(out)) {
+      out = typeof to === "string" ? out.replace(re, to) : out.replace(re, to as (...m: string[]) => string);
+      break;
+    }
+  }
+  // server check messages inside "Rows a–b: n rejected — Row k: …" lines
+  const plain = out
+    .replace(/Image fields are not accepted in QF-1: [^.;]*\.?/g, "it uses an image, and rows with images are not imported yet.")
+    .replace(/(\w+): images are not accepted in QF-1\.?/g, "an image inside the text is not imported yet.")
+    .replace(/explanationMd must be at least (\d+) characters\.?/g, "the explanation needs at least $1 characters.")
+    .replace(/ rejected — /g, " not imported — ");
+  // a message that was only a check's text starts with a capital letter
+  return plain.charAt(0).toUpperCase() + plain.slice(1);
+}
