@@ -45,7 +45,7 @@ export function InlineConfirm({
 
   if (!open) {
     return (
-      <button type="button" className={triggerClass ?? btnSecondary} disabled={disabled} onClick={() => setOpen(true)} {...data}>
+      <button type="button" className={`${triggerClass ?? btnSecondary} self-start`} disabled={disabled} onClick={() => setOpen(true)} {...data}>
         {trigger}
       </button>
     );

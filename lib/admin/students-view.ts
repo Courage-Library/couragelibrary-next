@@ -87,6 +87,12 @@ export function relativeDay(iso: string | null | undefined, nowMs: number): stri
   return istDate(iso);
 }
 
+/** relativeDay inside a sentence ("Active today", "Active 3 days ago"); a date keeps its capital month ("Active 4 Nov 2026") */
+export function relativeDayInline(iso: string | null | undefined, nowMs: number): string {
+  const s = relativeDay(iso, nowMs);
+  return /\d{4}$/.test(s) ? s : s.toLowerCase();
+}
+
 /** today in India time, YYYY-MM-DD */
 export const istTodayDay = (nowMs: number) => new Date(nowMs + IST_MS).toISOString().slice(0, 10);
 

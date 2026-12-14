@@ -8,7 +8,7 @@ import { StudioDrawer } from "@/components/admin/studio/studio-drawer";
 import { field } from "@/components/admin/exam-onboarding/exams-ui";
 import { EmptyState, Initials, PlanTag, RoleTag, TestTag, panelCard } from "@/components/admin/inbox/ui";
 import { JOINED_OPTIONS, PLAN_OPTIONS, ROLE_OPTIONS, studentsHref, type StudentDirectoryView, type StudentQuery } from "@/lib/admin/students-core";
-import { istDate, relativeDay } from "@/lib/admin/students-view";
+import { istDate, relativeDay, relativeDayInline } from "@/lib/admin/students-view";
 import { getStudentDetailAction } from "@/app/(site)/admin/students/actions";
 import { StudentPanel, type DetailLoader } from "./student-panel";
 
@@ -149,7 +149,7 @@ export function StudentsBrowser({ view, nowMs, initialStudentId = null, load = g
                   <td className="col-span-2 flex flex-wrap gap-x-3 gap-y-1 pl-12 text-caption text-cl-slate md:hidden">
                     <RoleTag role={r.role} />
                     <span>Joined {istDate(r.joinedAt)}</span>
-                    <span>Active {relativeDay(r.lastActiveAt, nowMs).toLowerCase()}</span>
+                    <span>Active {relativeDayInline(r.lastActiveAt, nowMs)}</span>
                   </td>
                   <td className="hidden md:table-cell md:px-3 md:py-3">
                     <RoleTag role={r.role} />
