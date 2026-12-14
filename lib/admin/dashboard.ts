@@ -116,7 +116,7 @@ export async function getNeedsYou(input: { role: AdminRole; flags: NavFlags }): 
   const head = { count: "exact" as const, head: true };
   const nowIso = new Date().toISOString();
   const [waiting, review, ca, library, logos] = await Promise.all([
-    // ADMIN-UX-13 (#150): tickets / reports / flags — the SAME numbers as Reports & support (no second definition). It
+    // ADMIN-UX-13 (owner item 150): tickets / reports / flags — the SAME numbers as Reports & support (no second definition). It
     // returns null both for "not for this viewer" and "could not be read"; which rows show is decided below from the
     // role and the support switch, so a null on a shown row is "Not available", never 0. A throw → all null.
     loadWaitingCounts(isAdmin).catch(() => {
@@ -393,7 +393,7 @@ async function adminUncached(period: PeriodDays): Promise<DashboardAdmin> {
     rows<{ user_id: string; started_at: string; updated_at: string }>("user_lesson_progress", (f, t) =>
       sb.from("user_lesson_progress").select("user_id, document_id, language, started_at, updated_at").gte("updated_at", since).order("user_id").order("document_id").order("language").range(f, t),
     ),
-    rows<{ user_id: string; entitlement_type: string; is_active: boolean; starts_at: string | null; expires_at: string | null; revoked_at: string | null }>("user_entitlements", (f, t) =>
+    rows<{ user_id: string; entitlement_type: string; is_active: boolean; starts_at: string; expires_at: string | null; revoked_at: string | null }>("user_entitlements", (f, t) =>
       sb.from("user_entitlements").select("id, user_id, entitlement_type, is_active, starts_at, expires_at, revoked_at").in("entitlement_type", [...PRO_TYPES]).order("id").range(f, t),
     ),
     rows<{ amount: number; refund_amount: number | null; captured_at: string | null; payment_orders: { user_id: string | null } | Array<{ user_id: string | null }> | null }>("payment_transactions", (f, t) =>
