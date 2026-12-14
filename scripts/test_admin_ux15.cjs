@@ -200,7 +200,7 @@ const ADMIN = {
   mocks: { value: 342, change: C.change(342, 342) },
   pro: { value: 57, change: C.change(57, 59) },
   paidThisMonth: 12643,
-  chart: { dayKeys: b30.dayKeys, active: b30.dayKeys.map((_, i) => i % 7), signups: b30.dayKeys.map((_, i) => i % 3), finding: 'Active students rose by 21 on the previous 30 days, with 29 new sign-ups' },
+  chart: { dayKeys: b30.dayKeys, active: b30.dayKeys.map((_, i) => i % 7), signups: b30.dayKeys.map((_, i) => i % 3), finding: 'Active students rose by 21 compared with the previous 30 days, with 29 new sign-ups' },
   recent: [{ sentence: 'Question approved — Asha', at: NOW.toISOString() }],
   feedback: { average: 4.4, count: 23 },
   version: 'abc1234',

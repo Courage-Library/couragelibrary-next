@@ -51,7 +51,8 @@ export default async function DashboardFixturePage({ searchParams }: { searchPar
   const activeChange = change(118, 97);
   const admin: DashboardAdmin & { version: string } = {
     readAt: now.toISOString(),
-    students: { value: 1284, newInPeriod: 86, change: change(1284, 1198) },
+    // the KPI's "new" is the chart's sign-ups, as in the real read model
+    students: { value: 1284, newInPeriod: signups.reduce((a, n) => a + n, 0), change: change(1284, 1284 - signups.reduce((a, n) => a + n, 0)) },
     active: { value: 118, change: activeChange },
     mocks: { value: 342, change: change(342, 342) },
     pro: { value: 57, change: change(57, 59) },

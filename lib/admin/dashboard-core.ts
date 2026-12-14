@@ -202,7 +202,7 @@ export function chartFinding(activePerDay: number[], signupsPerDay: number[], ac
   const su = `${signups.toLocaleString("en-IN")} new sign-up${signups === 1 ? "" : "s"}`;
   if (!activeChange || activeChange.delta === 0) return `Active students held steady over the last ${days} days, with ${su}`;
   const n = Math.abs(activeChange.delta).toLocaleString("en-IN");
-  return `Active students ${activeChange.delta > 0 ? "rose" : "fell"} by ${n} on the previous ${days} days, with ${su}`;
+  return `Active students ${activeChange.delta > 0 ? "rose" : "fell"} by ${n} compared with the previous ${days} days, with ${su}`;
 }
 
 // ── Pro and money ─────────────────────────────────────────────────────────────────────────────────────────────────

@@ -225,8 +225,9 @@ function ChartBody({ chart }: { chart: NonNullable<DashboardAdmin["chart"]> }) {
             </span>
           </div>
           <div aria-hidden="true" className="relative mt-1 h-4 text-[11.5px] text-ink-500">
-            {xIdx.map((i, k) => (
-              <span key={i} className={cn("absolute", k === 0 ? "left-0" : k === 2 ? "right-0" : "-translate-x-1/2")} style={k === 1 ? { left: `${((i + 0.5) / days) * 100}%` } : undefined}>
+            {xIdx.map((i) => (
+              // every date sits under its own bar (the edge ones may hang a little into the card padding)
+              <span key={i} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${((i + 0.5) / days) * 100}%` }}>
                 {dayLabel(chart.dayKeys[i])}
               </span>
             ))}
