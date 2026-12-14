@@ -1,33 +1,61 @@
 import { requireAdminPage } from "@/lib/auth/require-admin";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
-import { Container } from "@/components/ui/layout";
-import { LibraryProPanel, type LibraryGrantRow } from "./library-pro-panel";
+import { loadStudentRows } from "@/lib/admin/students-directory";
+import type { LibraryGrantView, MemberMatch } from "@/lib/admin/students-view";
+import { LibraryProPanel } from "./library-pro-panel";
 
 export const dynamic = "force-dynamic";
 
-/** F9-B: Pro for library members, granted by an admin (no payment). Admin only; every grant / revoke is audited. */
-export default async function AdminProLibraryPage() {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * F9-B: Pro for library members, granted by an admin (no payment). Admin only; every grant / revoke is audited.
+ * ADMIN-UX-13 (#149 B): the grants list shows the member and who granted it (names from the same account scan as
+ * Students — one read, no per-grant lookups); ?member=<id> (from a Students panel) pre-fills the "Give Library Pro" panel.
+ */
+export default async function AdminProLibraryPage({ searchParams }: { searchParams: Promise<{ member?: string }> }) {
   await requireAdminPage({ path: "/admin/students/library-pro" });
-  const { data } = await createAdminServerSupabaseClient()
-    .from("user_entitlements")
-    .select("id, user_id, starts_at, expires_at, is_active, revoked_at")
-    .eq("source", "LIBRARY")
-    .order("created_at", { ascending: false })
-    .limit(200);
-  const grants: LibraryGrantRow[] = (data ?? []).map((g) => ({
-    id: g.id,
-    userId: g.user_id,
-    startsAt: g.starts_at,
-    expiresAt: g.expires_at,
-    active: g.is_active && !g.revoked_at && (!g.expires_at || new Date(g.expires_at).getTime() > Date.now()),
-  }));
+  const sp = await searchParams;
+  const now = Date.now();
+  const [{ data }, accounts] = await Promise.all([
+    createAdminServerSupabaseClient()
+      .from("user_entitlements")
+      .select("id, user_id, starts_at, expires_at, is_active, revoked_at, granted_by")
+      .eq("source", "LIBRARY")
+      .order("created_at", { ascending: false })
+      .limit(200),
+    loadStudentRows(now),
+  ]);
+  const byId = new Map((accounts?.rows ?? []).map((r) => [r.id, r]));
+  const grants: LibraryGrantView[] = (data ?? []).map((g) => {
+    const m = byId.get(g.user_id);
+    const by = g.granted_by ? byId.get(g.granted_by) : undefined;
+    return {
+      id: g.id,
+      memberId: g.user_id,
+      memberName: m?.name ?? "Unknown member",
+      memberEmail: m?.email ?? "",
+      memberInitials: m?.initials ?? "?",
+      startsAt: g.starts_at,
+      expiresAt: g.expires_at,
+      grantedBy: by?.name ?? (g.granted_by ? "An admin" : "—"),
+      active: g.is_active && !g.revoked_at && (!g.expires_at || new Date(g.expires_at).getTime() > now),
+    };
+  });
+  const pre = typeof sp.member === "string" && UUID.test(sp.member) ? byId.get(sp.member) : undefined;
+  const initialMember: MemberMatch | null = pre ? { id: pre.id, name: pre.name, email: pre.email, initials: pre.initials, plan: pre.plan, isTest: pre.isTest } : null;
   return (
-    <Container className="flex max-w-3xl flex-col gap-6 py-8">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-h1 font-bold text-fg">Library Pro</h1>
-        <p className="text-body text-fg-secondary">Give Pro to a library member for a fixed period. No payment is taken. Grants can be revoked; nothing is deleted.</p>
+    <div className="flex max-w-6xl flex-col gap-5 pb-12" data-library-pro-page="">
+      <header>
+        <h1 className="text-h1 font-semibold text-cl-charcoal">Library Pro</h1>
+        <p className="mt-1 text-body-sm text-cl-slate">Give Pro to a library member for a fixed time. No payment is taken. Ending a grant early keeps it in the list.</p>
       </header>
-      <LibraryProPanel grants={grants} />
-    </Container>
+      {!accounts && (
+        <p role="status" className="rounded-control border border-cl-line bg-cl-white px-4 py-3 text-body-sm text-cl-charcoal">
+          Member names could not be loaded right now; the grants are still listed.
+        </p>
+      )}
+      <LibraryProPanel grants={grants} nowMs={now} initialMember={initialMember} />
+    </div>
   );
 }
