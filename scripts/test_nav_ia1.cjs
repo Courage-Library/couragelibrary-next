@@ -185,7 +185,8 @@ test('N-6 no tab escapes its role guard (page guard = nav access = ADMIN_ONLY_RO
   const staff = NAV.visibleNav('staff', { ADAPTIVE: false, LIVE_TESTS: false, SUPPORT: true, PAYMENTS: true });
   const staffRoutes = staff.flatMap((g) => g.items.flatMap((it) => [it.href, ...(it.tabs ?? []).map((t) => t.href), ...(it.actions ?? []).map((a) => a.href)]));
   assert(staffRoutes.every((h) => !NAV.isAdminOnlyPath(h)), `staff can see an admin-only route: ${staffRoutes.filter((h) => NAV.isAdminOnlyPath(h))}`);
-  assert(item(staff, 'System').href === '/admin/mfa' && item(staff, 'Reports & support').tabs.length === 2, 'staff keeps MFA + tickets / flags');
+  // ADMIN-UX-16 (D1): MFA is the staff's only Settings tab
+  assert(item(staff, 'Settings').href === '/admin/mfa' && item(staff, 'Settings').tabs.length === 1 && item(staff, 'Reports & support').tabs.length === 2, 'staff keeps MFA + tickets / flags');
   return `${staffRoutes.length} staff routes, none admin-only`;
 });
 test('N-7 inPage actions are rendered by their page (negative control: an inPage action no page renders fires)', () => {

@@ -249,9 +249,10 @@ test('B2-05 v3 status chips ("Inactive", not "Draft"); stat strips filter with c
   return 'ok';
 });
 
-test('B2-06 Bulk import: tablist / tab / tabpanel, arrow keys, underline; Test programs tabs are nav tabs', () => {
+test('B2-06 Bulk import: tablist / tab / tabpanel, arrow keys, underline; Test types tabs are nav tabs', () => {
   // ADMIN-UX-5: Schedules' two in-page tabs are gone — Cycles is an Exams tab, Daily program a Test programs nav tab
-  assert(/label: "Test programs", href: "\/admin\/mock-tests\/programs"[\s\S]{0,200}tabs: \[\{ label: "Daily program", href: "\/admin\/mock-tests\/programs"/.test(read('lib/admin/nav.ts')), 'nav: Test programs › Daily program');
+  // ADMIN-UX-16 (D6): the item is "Test types" (was "Test programs"); its first tab is still the Daily program
+  assert(/label: "Test types", href: "\/admin\/mock-tests\/programs"[\s\S]{0,200}tabs: \[\{ label: "Daily program", href: "\/admin\/mock-tests\/programs"/.test(read('lib/admin/nav.ts')), 'nav: Test types › Daily program');
   for (const [k, prefix, n] of [['bulk', 'bi', 3]]) {
     const src = B2[k];
     assert(/role="tablist"/.test(src) && /role="tab"/.test(src) && /aria-selected=\{activeTab === key\}/.test(src) && /tabIndex=\{activeTab === key \? 0 : -1\}/.test(src), `${k}: tab roles`);

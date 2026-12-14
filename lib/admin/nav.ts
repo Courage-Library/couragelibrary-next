@@ -14,13 +14,21 @@
 export type AdminRole = "admin" | "staff";
 export type NavAccess = "staff" | "admin";
 export type NavFlag = "ADAPTIVE" | "LIVE_TESTS" | "SUPPORT" | "PAYMENTS";
+/**
+ * ADMIN-UX-16 (owner design #153): ONE icon per sidebar item, never shared (the ADMIN-UX-16 gate fails on a duplicate);
+ * components/admin/admin-sidebar.tsx maps each key to its Lucide icon.
+ */
 export type NavIcon =
-  | "today" | "drafts" | "reports" | "news" | "flag" | "questions" | "mocks" | "learning" | "syllabus" | "exams"
-  | "users" | "tickets" | "library" | "institutes" | "billing" | "premium" | "security" | "design" | "rewards"
-  | "coins" | "badge" | "live" | "adaptive" | "focus" | "settings" | "feedback";
+  | "dashboard" | "exams" | "syllabus" | "library" | "coverage" | "learning" | "questions" | "news" | "tree" | "mocks"
+  | "testTypes" | "users" | "reports" | "feedback" | "settings" | "institutes" | "rewards" | "coins" | "badge" | "live"
+  | "adaptive";
 
-/** live counts shown as a badge next to a link (computed by the layout on the server; never from the client) */
-export type NavBadge = "inReview";
+/**
+ * live counts shown as a badge next to a link (ADMIN-UX-16: lib/admin/sidebar-counts.ts, on the server after the
+ * guard; never from the client). Hidden when 0 or unreadable.
+ *   inReview = questions waiting review · caDrafts = current-affairs drafts · supportWaiting = reports & support waiting
+ */
+export type NavBadge = "inReview" | "caDrafts" | "supportWaiting";
 export type NavBadges = Partial<Record<NavBadge, number | null>>;
 
 /** A sub-page of a section (its own route + guard). */
@@ -59,6 +67,8 @@ export interface NavGroup {
   label: string | null;
   /** starts collapsed (dormant features) */
   collapsed?: boolean;
+  /** ADMIN-UX-16: "bottom" = pinned to the foot of the sidebar (Settings, Coming later), no group heading */
+  placement?: "bottom";
   items: NavItem[];
 }
 
@@ -66,7 +76,8 @@ export const ADMIN_NAV: NavGroup[] = [
   {
     id: "today",
     label: null,
-    items: [{ label: "Today", href: "/admin", icon: "today", access: "staff", match: "exact" }],
+    // ADMIN-UX-16: "Dashboard" (was "Today"), same route
+    items: [{ label: "Dashboard", href: "/admin", icon: "dashboard", access: "staff", match: "exact" }],
   },
   {
     id: "exams",
@@ -89,7 +100,7 @@ export const ADMIN_NAV: NavGroup[] = [
       // ADMIN-UX-6 (owner decision 139): Knowledge is its own item (was a tab of Exams); its Modules · Write · Queue are
       // in-page route tabs (the page renders them), the old /admin/exams/knowledge redirects here (page-level, guard first)
       { label: "Knowledge", href: "/admin/knowledge", icon: "library", access: "staff" },
-      { label: "Coverage & launch", href: "/admin/coverage", icon: "learning", access: "admin" },
+      { label: "Coverage & launch", href: "/admin/coverage", icon: "coverage", access: "admin" },
     ],
   },
   {
@@ -114,8 +125,8 @@ export const ADMIN_NAV: NavGroup[] = [
           { label: "Review", href: "/admin/questions/review", access: "staff" },
         ],
       },
-      { label: "Current affairs", href: "/admin/current-affairs", icon: "news", access: "staff" },
-      { label: "Master tree", href: "/admin/master-tree", icon: "syllabus", access: "admin" },
+      { label: "Current affairs", href: "/admin/current-affairs", icon: "news", access: "staff", badge: "caDrafts" },
+      { label: "Master tree", href: "/admin/master-tree", icon: "tree", access: "admin" },
     ],
   },
   {
@@ -131,8 +142,9 @@ export const ADMIN_NAV: NavGroup[] = [
         ],
       },
       {
-        // ADMIN-UX-5 (D1): the daily program moved here from Exams › Cycles; "Daily program" is the first tab
-        label: "Test programs", href: "/admin/mock-tests/programs", icon: "mocks", access: "staff",
+        // ADMIN-UX-5 (D1): the daily program moved here from Exams › Cycles; "Daily program" is the first tab.
+        // ADMIN-UX-16 (D6): the item is "Test types" (was "Test programs"), same URL
+        label: "Test types", href: "/admin/mock-tests/programs", icon: "testTypes", access: "staff",
         tabs: [{ label: "Daily program", href: "/admin/mock-tests/programs", access: "staff" }],
       },
     ],
@@ -149,46 +161,48 @@ export const ADMIN_NAV: NavGroup[] = [
         ],
       },
       {
-        label: "Reports & support", href: "/admin/support", icon: "reports", access: "staff",
+        label: "Reports & support", href: "/admin/support", icon: "reports", access: "staff", badge: "supportWaiting",
         tabs: [
           { label: "Tickets", href: "/admin/support", access: "staff", flag: "SUPPORT" },
           { label: "Question reports", href: "/admin/support/question-reports", access: "admin" },
           { label: "Community flags", href: "/admin/support/flags", access: "staff" },
         ],
       },
-      // FEEDBACK-1: the read-only /expo visitor feedback (its page guard: requireAdminPage allowStaff → staff + admin)
-      { label: "Expo feedback", href: "/admin/feedback", icon: "feedback", access: "staff" },
+      // FEEDBACK-1: the read-only /expo visitor feedback (its page guard: requireAdminPage allowStaff → staff + admin).
+      // ADMIN-UX-16: the nav label is "Feedback" (was "Expo feedback"); the page itself is ADMIN-UX-13's
+      { label: "Feedback", href: "/admin/feedback", icon: "feedback", access: "staff" },
     ],
   },
   {
+    // ADMIN-UX-16 (D1): ONE "Settings" item at the foot of the sidebar; its pages are pill tabs at their OLD addresses
+    // (no new route; /admin/settings keeps redirecting to /admin/system). Each tab keeps its page's own guard, so staff
+    // see Settings → Security (MFA) only; Plans & payments only while PAYMENTS is on.
     id: "settings",
-    label: "Settings",
+    label: null,
+    placement: "bottom",
     items: [
-      { label: "Prompt templates", href: "/admin/prompts", icon: "settings", access: "admin" },
-      // PAY-1 B2a: the admin-controlled access policy (Free vs Pro per item; paywall switch) — admin only
-      { label: "Free & Pro", href: "/admin/access", icon: "billing", access: "admin" },
       {
-        label: "Plans & payments", href: "/admin/payments", icon: "billing", access: "admin", flag: "PAYMENTS",
+        label: "Settings", href: "/admin/access", icon: "settings", access: "staff",
         tabs: [
-          { label: "Plans", href: "/admin/payments", access: "admin" },
-          { label: "Premium access", href: "/admin/payments/premium", access: "admin" },
-        ],
-      },
-      {
-        label: "System", href: "/admin/system", icon: "security", access: "staff",
-        tabs: [
-          { label: "Settings", href: "/admin/system", access: "admin" },
+          // PAY-1 B2a: the admin-controlled access policy (Free vs Pro per item; paywall switch) — admin only
+          { label: "Free & Pro", href: "/admin/access", access: "admin" },
+          { label: "Prompt templates", href: "/admin/prompts", access: "admin" },
+          { label: "System", href: "/admin/system", access: "admin" },
           // the MFA page keeps its own address: the admin-MFA redirect (lib/auth/mfa.ts ADMIN_MFA_PATH) points there
           { label: "Security (MFA)", href: "/admin/mfa", access: "staff" },
           { label: "Design system", href: "/admin/system/design", access: "admin" },
+          { label: "Plans & payments", href: "/admin/payments", access: "admin", flag: "PAYMENTS" },
+          { label: "Premium access", href: "/admin/payments/premium", access: "admin", flag: "PAYMENTS" },
         ],
       },
     ],
   },
   {
+    // ADMIN-UX-16 (D2): "Coming later", folded by default (open state remembered per browser); flag-off items hidden
     id: "dormant",
-    label: "Not live yet",
+    label: "Coming later",
     collapsed: true,
+    placement: "bottom",
     items: [
       { label: "Institutes", href: "/admin/institutes", icon: "institutes", access: "staff" },
       { label: "Rewards store", href: "/admin/rewards", icon: "rewards", access: "admin" },
@@ -281,7 +295,7 @@ export function searchEntries(nav: NavGroup[]): Array<{ label: string; hint: str
   const out: Array<{ label: string; hint: string; href: string; kind: "page" | "action" }> = [];
   for (const g of nav)
     for (const it of g.items) {
-      for (const t of it.tabs ?? [it]) out.push({ label: t === it || (it.tabs && t === it.tabs[0]) ? it.label : `${it.label} › ${t.label}`, hint: g.label ?? "Today", href: t.href, kind: "page" });
+      for (const t of it.tabs ?? [it]) out.push({ label: t === it || (it.tabs && t === it.tabs[0]) ? it.label : `${it.label} › ${t.label}`, hint: g.label ?? (it.label === "Settings" ? "Settings" : "Dashboard"), href: t.href, kind: "page" });
       for (const a of it.actions ?? []) out.push({ label: a.label, hint: it.label, href: a.href, kind: "action" });
     }
   return out;

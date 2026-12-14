@@ -1,5 +1,5 @@
 import React from "react";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { requireAdminPage } from "@/lib/auth/require-admin";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
@@ -10,7 +10,9 @@ import { AdminTopHeader } from "@/components/admin/admin-top-header";
 import { AdminSectionBar } from "@/components/admin/admin-section-bar";
 import { isAdminOnlyPath, visibleNav, type NavFlags } from "@/lib/admin/nav";
 import { PATHNAME_HEADER } from "@/lib/http/pathname-header";
-import { getAdminFirstName, getFocusQueueCount } from "@/lib/admin/today";
+import { getAdminFirstName } from "@/lib/admin/today";
+import { getSidebarCounts } from "@/lib/admin/sidebar-counts";
+import { readSidebarPrefs, SIDEBAR_PREFS_COOKIE } from "@/lib/admin/sidebar-prefs";
 // ADMIN-BUTTONS-1: admin pill buttons + squared status labels, scoped to [data-admin-shell]; only the admin loads it
 import "./admin-buttons.css";
 
@@ -31,8 +33,11 @@ export default async function AdminLayout({ children }: AdminLayoutProps) {
   // ADMIN-UX-1 phase B (Q1): role-aware links — only pages this role can open, only live features
   const flags: NavFlags = { ADAPTIVE: isFeatureEnabled("ADAPTIVE"), LIVE_TESTS: isFeatureEnabled("LIVE_TESTS"), SUPPORT: isSupportTicketsEnabled(), PAYMENTS: isPaymentsEnabled() };
   const nav = visibleNav(role, flags);
-  // Courage Studio: the Focus review badge (a count only; read after the guard, server side)
-  const [inReview, firstName] = await Promise.all([getFocusQueueCount(), getAdminFirstName(userId)]);
+  // ADMIN-UX-16 (D3/D4): the sidebar counts — one cached, role-aware summary (counts only; read after the guard, server
+  // side). D5: this browser's narrow / Coming-later choice comes from its own cookie, so the server renders the right
+  // width (no layout jump on load).
+  const [badges, firstName, cookieStore] = await Promise.all([getSidebarCounts(role, flags), getAdminFirstName(userId), cookies()]);
+  const prefs = readSidebarPrefs(cookieStore.get(SIDEBAR_PREFS_COOKIE)?.value);
   const searchPlaceholder = role === "admin" ? "Search questions, users, tickets…" : "Search questions and tickets…";
 
   return (
@@ -46,7 +51,7 @@ export default async function AdminLayout({ children }: AdminLayoutProps) {
       >
         Skip to admin content
       </a>
-      <AdminSidebar nav={nav} badges={{ inReview }} />
+      <AdminSidebar nav={nav} badges={badges} prefs={prefs} />
 
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <AdminTopHeader nav={nav} role={role} firstName={firstName} searchPlaceholder={searchPlaceholder} />

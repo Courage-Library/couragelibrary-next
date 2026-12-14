@@ -604,19 +604,21 @@ test('P-12 Test programs keep the same actions, fields and data: launch / update
   return '3 form actions + toggle';
 });
 
-test('P-13 route, nav, redirect and security: Test programs below Mock tests (staff), guard first, SEC1C lists it, old daily-program URL redirects', () => {
+test('P-13 route, nav, redirect and security: Test types (ADMIN-UX-16: was "Test programs") below Mock tests (staff), guard first, SEC1C lists it, old daily-program URL redirects', () => {
   const rule = (get) => {
     const nav = get('lib/admin/nav.ts');
     const mt = nav.indexOf('label: "Mock tests", href: "/admin/mock-tests"');
-    const tp = nav.indexOf('label: "Test programs", href: "/admin/mock-tests/programs", icon: "mocks", access: "staff"');
+    // ADMIN-UX-16 (D6): the item is "Test types" with its own icon (same URL, same staff access)
+    const tp = nav.indexOf('label: "Test types", href: "/admin/mock-tests/programs", icon: "testTypes", access: "staff"');
     // ADMIN-UX-12 (owner D3): Mock tests has 2 tabs now (Mock tests · Patterns; Sections moved into each pattern's page),
     // so the item + its tabs = 3 labels; any other item between them still fails
-    assert(mt > 0 && tp > mt && nav.slice(mt, tp).split('label: "').length - 1 === 3, 'Test programs is the item directly below Mock tests');
+    assert(mt > 0 && tp > mt && nav.slice(mt, tp).split('label: "').length - 1 === 3, 'Test types is the item directly below Mock tests');
+    assert(!/label: "Test programs"/.test(nav), 'no "Test programs" label left');
     assert(/\{ from: "\/admin\/exams\/cycles\/daily-program", to: "\/admin\/mock-tests\/programs" \}/.test(get('lib/admin/nav-redirects.ts')), 'redirect');
     assert(firstAwait(get(PROG_PAGE)) === 'await requireAdminPage({ allowStaff: true, path: "/admin/mock-tests/programs" });', 'guard first');
     assert(/mock-tests\/programs/.test(get('scripts/test_sec1c_admin_pages.cjs')), 'SEC1C page list');
-    // ADMIN-UX-12: the "Daily program" link moved from each Patterns row to the pattern's own page (same URL)
-    assert(/\/admin\/mock-tests\/programs\?category=\$\{pattern\.categorySlug\}/.test(get('components/admin/admin-sections-manager.tsx')), 'the pattern page links the new page');
+    // ADMIN-UX-12: the link moved from each Patterns row to the pattern's own page (same URL); ADMIN-UX-16 (D6): it reads "Test types"
+    assert(/\/admin\/mock-tests\/programs\?category=\$\{pattern\.categorySlug\}`\} className=\{studioQuietAction\}>\s*Test types\s*<\/Link>/.test(get('components/admin/admin-sections-manager.tsx')), 'the pattern page links the new page ("Test types")');
     assert(!exists('app/(site)/admin/exams/cycles/daily-program/page.tsx'), 'no page at the old address (the redirect owns it)');
   };
   rule(read);

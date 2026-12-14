@@ -73,27 +73,32 @@ test('AB-02 role-aware + flag-aware visibility', () => {
     assert(!staff.some((l) => l.href === h), `staff sees ${h}`);
   const items = (nav) => nav.flatMap((g) => g.items);
   const adminOff = NAV.visibleNav('admin', ALL_OFF);
-  assert(!items(adminOff).some((i) => i.label === 'Plans & payments'), 'Payments shown while PAYMENTS_ENABLED is off');
-  assert(items(NAV.visibleNav('admin', ALL_ON)).some((i) => i.label === 'Plans & payments'), 'Payments hidden while on');
+  // ADMIN-UX-16 (D1): Plans & payments + Premium access are Settings tabs, shown only while PAYMENTS is on
+  const payTabs = (nav) => items(nav).flatMap((i) => i.tabs ?? []).filter((t) => t.href === '/admin/payments' || t.href === '/admin/payments/premium');
+  assert(payTabs(adminOff).length === 0, 'Payments shown while PAYMENTS_ENABLED is off');
+  assert(payTabs(NAV.visibleNav('admin', ALL_ON)).length === 2 && payTabs(NAV.visibleNav('admin', ALL_ON)).every((t) => t.label === 'Plans & payments' || t.label === 'Premium access'), 'Payments hidden while on');
   for (const h of ['/admin/support', '/admin/adaptive', '/admin/live-tests', '/admin/achievements']) assert(!allLeaves(adminOff).some((l) => l.href === h), `${h} shown while its flag is off`);
   for (const g of [...adminOff, ...NAV.visibleNav('staff', ALL_OFF)]) assert(g.items.length > 0, `empty group ${g.id}`);
-  // ADMIN-IA-1 (owner rulings 2026-10-29): Today · EXAMS · CONTENT · TESTS · STUDENTS · SETTINGS · Not live yet
+  // ADMIN-IA-1 (owner rulings 2026-10-29) + ADMIN-UX-16 (#153): Dashboard · Exams · Content · Tests · Students · (foot) Settings · Coming later
   assert(JSON.stringify(NAV.ADMIN_NAV.map((g) => g.id)) === '["today","exams","content","tests","students","settings","dormant"]', 'IA groups');
   assert(JSON.stringify(NAV.ADMIN_NAV.find((g) => g.id === 'content').items.map((i) => i.label)) === '["Lessons","Questions","Current affairs","Master tree"]', 'CONTENT items');
   const q = items(NAV.ADMIN_NAV).find((i) => i.label === 'Questions');
   assert(q && q.access === 'staff' && q.badge === 'inReview' && q.tabs.some((t) => t.label === 'Review' && t.href === '/admin/questions/review' && t.access === 'staff'), 'Focus review: the Review tab of Questions (staff + admin), count badge on Questions');
   // an item whose first tab is admin-only links a staff user to the first tab they may open
-  const sys = items(NAV.visibleNav('staff', ALL_ON)).find((i) => i.label === 'System');
-  assert(sys && sys.href === '/admin/mfa' && sys.tabs.length === 1, 'staff: System = Security (MFA) only');
+  // (ADMIN-UX-16 D1: the one "Settings" item — staff see Security (MFA) only)
+  const sys = items(NAV.visibleNav('staff', ALL_ON)).find((i) => i.label === 'Settings');
+  assert(sys && sys.href === '/admin/mfa' && sys.tabs.length === 1 && sys.tabs[0].label === 'Security (MFA)', 'staff: Settings = Security (MFA) only');
+  assert(!items(NAV.visibleNav('staff', ALL_ON)).some((i) => i.label === 'System'), 'no separate System item');
   const sup = items(NAV.visibleNav('staff', ALL_OFF)).find((i) => i.label === 'Reports & support');
   assert(sup && sup.href === '/admin/support/flags', 'tickets off: Reports & support opens on Community flags');
   assert(!items(NAV.visibleNav('staff', ALL_ON)).some((i) => i.label === 'Students'), 'staff: no Students item (both tabs admin-only)');
   assert(NAV.ADMIN_NAV.find((g) => g.id === 'dormant').collapsed === true && NAV.ADMIN_NAV.find((g) => g.id === 'dormant').items.some((i) => i.label === 'Institutes'), 'dormant group collapsed, Institutes inside (Q-I)');
+  assert(NAV.ADMIN_NAV.find((g) => g.id === 'dormant').label === 'Coming later' && NAV.ADMIN_NAV.find((g) => g.id === 'dormant').placement === 'bottom', 'dormant group = "Coming later", at the foot');
 });
 
 test('AB-03 exactly one active link', () => {
   const nav = NAV.visibleNav('admin', ALL_ON);
-  const cases = [['/admin', '/admin'], ['/admin/questions/drafts', '/admin/questions'], ['/admin/questions', '/admin/questions'], ['/admin/syllabus/abc', '/admin/syllabus'], ['/admin/syllabus/intake/x', '/admin/syllabus'], ['/admin/lessons/legacy', '/admin/lessons'], ['/admin/mock-tests-management', null], ['/admin/mock-tests/patterns', '/admin/mock-tests'], ['/admin/live-tests/x/results', '/admin/live-tests'], ['/admin/questions/review', '/admin/questions'], ['/admin/system/design', '/admin/system'], ['/admin/mfa', '/admin/system']];
+  const cases = [['/admin', '/admin'], ['/admin/questions/drafts', '/admin/questions'], ['/admin/questions', '/admin/questions'], ['/admin/syllabus/abc', '/admin/syllabus'], ['/admin/syllabus/intake/x', '/admin/syllabus'], ['/admin/lessons/legacy', '/admin/lessons'], ['/admin/mock-tests-management', null], ['/admin/mock-tests/patterns', '/admin/mock-tests'], ['/admin/live-tests/x/results', '/admin/live-tests'], ['/admin/questions/review', '/admin/questions'], ['/admin/system/design', '/admin/access'], ['/admin/mfa', '/admin/access']];
   for (const [p, want] of cases) assert(NAV.activeHref(p, nav) === want, `${p} → ${NAV.activeHref(p, nav)} (want ${want})`);
   assert(NAV.pageContext('/admin/support/question-reports', nav).title === 'Question reports' && NAV.pageContext('/nowhere', nav).title === 'Admin', 'header title');
 });
@@ -107,7 +112,8 @@ test('AB-04 layout: guard unchanged + first, one <main>, skip link, never-glass,
   const h = code(read('components/admin/admin-top-header.tsx'));
   assert(!/Super Admin|Live Sync|PROD|userEmail|Bell/.test(h) && /role === "admin" \? "Admin" : "Staff"/.test(h), 'header: real role, no decoration');
   const s = code(read('components/admin/admin-sidebar.tsx'));
-  assert(!/overflow-hidden/.test(s) && (s.match(/overflow-y-auto/g) || []).length >= 3, 'sidebar scrolls, never clipped');
+  // ADMIN-UX-16: ONE <aside> (full or narrow) + the drawer — each is its own scroller, never clipped
+  assert(!/overflow-hidden/.test(s) && /<aside\s+data-admin-sidebar=""[^>]*className="[^"]*\boverflow-y-auto\b/.test(s) && /className="[^"]*\boverflow-y-auto\b[^"]*" data-admin-drawer-scroll=""/.test(s), 'sidebar scrolls, never clipped');
   assert(!/href="\/admin\/[a-z]/.test(s), 'sidebar has no hard-coded section links (nav.ts only; the brand links to Today)');
 });
 
@@ -195,7 +201,8 @@ test('AB-09 a11y (static): current page, expandable groups, combobox, focus, tar
   assert(!/min-h-[5-8]\b|\bh-6\b|\bh-7\b|text-\[1[01]px\]|text-\[9px\]/.test(s + read('components/admin/admin-top-header.tsx') + read('components/admin/admin-search.tsx')), 'no tiny targets / text');
   const c = read('components/admin/admin-search.tsx');
   assert(/role="combobox"/.test(c) && /role="listbox"/.test(c) && /role="option"/.test(c) && /aria-activedescendant/.test(c) && /aria-live="polite"/.test(c), 'combobox pattern');
-  assert(/focus-ring/.test(c) && /focus-ring-on-dark/.test(s), 'focus rings');
+  // ADMIN-UX-16: the white sidebar uses the design-system ring on every row (brand, links, Coming later, Collapse)
+  assert(/focus-ring/.test(c) && /const ROW = "cl-nav-row focus-ring /.test(s) && (s.match(/cn\(\s*ROW,/g) || []).length >= 3 && /className="cl-nav-row focus-ring /.test(s) && !/focus-ring-on-dark/.test(s), 'focus rings');
   assert(fs.existsSync(path.join(ROOT, 'app/(site)/admin/loading.tsx')) && fs.existsSync(path.join(ROOT, 'app/(site)/admin/error.tsx')), 'loading + error states');
 });
 
@@ -211,7 +218,7 @@ test('AB-10 SEC-1C L-04 (a): staff on an admin-only route → the site 404 from 
   const body = l.slice(l.indexOf('export default async function AdminLayout('));
   const iGuard = body.indexOf('await requireAdminPage');
   const iCheck = body.indexOf('if (role !== "admin" && isAdminOnlyPath((await headers()).get(PATHNAME_HEADER))) notFound();');
-  assert(iGuard >= 0 && iGuard === body.indexOf('await ') && iCheck > iGuard && iCheck < body.indexOf('getFocusQueueCount()') && iCheck < body.indexOf('return ('), 'layout: guard first, then the admin-only 404, then data / shell');
+  assert(iGuard >= 0 && iGuard === body.indexOf('await ') && iCheck > iGuard && iCheck < body.indexOf('getSidebarCounts(') && iCheck < body.indexOf('return ('), 'layout: guard first, then the admin-only 404, then data / shell');
   // middleware: always overwrites the header on the forwarded request; still no role decision (S-06)
   const m = code(read('lib/supabase/middleware.ts'));
   assert(/headers\.set\(PATHNAME_HEADER, request\.nextUrl\.pathname\);/.test(m) && (m.match(/forward\(\)/g) || []).length >= 2 && !/NextResponse\.next\(\{\s*request,?\s*\}\)/.test(m), 'header always overwritten on every forwarded request');

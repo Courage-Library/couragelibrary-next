@@ -2,137 +2,218 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentType, type FocusEvent, type MouseEvent, type ReactNode } from "react";
 import {
-  BarChart3, BookOpen, Building2, CalendarClock, ChevronDown, ClipboardCheck, Coins, CreditCard, FileQuestion, Flag,
-  GraduationCap, Library, LifeBuoy, ListTree, Menu, Newspaper, Palette, Radio, ShieldCheck, Sparkles, Star, Trophy, Users, X,
-  LayoutDashboard, Gift, Target, Settings, MessageSquare,
+  BookOpen, Building2, CalendarRange, ChevronDown, CircleHelp, ClipboardCheck, Coins, Gift, GraduationCap, Hourglass, Inbox,
+  LayoutDashboard, LibraryBig, Menu, MessageSquareHeart, Network, Newspaper, PanelLeftClose, PanelLeftOpen, Radio, Rocket,
+  ScrollText, Settings, Sparkles, Trophy, Users, X,
 } from "lucide-react";
 import { cn } from "@/components/ui/cn";
-import { activeHref, type NavBadges, type NavGroup, type NavIcon, type NavItem } from "@/lib/admin/nav";
+import { activeHref, type NavBadge, type NavBadges, type NavGroup, type NavIcon, type NavItem } from "@/lib/admin/nav";
+import { DEFAULT_SIDEBAR_PREFS, SIDEBAR_PREFS_COOKIE, SIDEBAR_PREFS_MAX_AGE_S, serializeSidebarPrefs, type SidebarPrefs } from "@/lib/admin/sidebar-prefs";
+import "./admin-sidebar.css";
 
 /**
- * ADMIN-UX-1 phase B sidebar, Courage Studio skin (decision #84: navy surface, subtle cyan / violet glow, brand tile,
- * Focus review count badge). Links come ONLY from lib/admin/nav.ts, already filtered for the role + flags on the server
- * (role-aware visibility is UI only — every page keeps its own guard).
- *   ≥ 1280 px: 248 px sidebar, scrolls on its own (never clipped at any height)
- *   768–1279 px: 64 px icon rail (labels for assistive tech + tooltip); "Menu" opens the full list
- *   < 768 px: a top bar "Menu" button opens the full list in a modal drawer (native <dialog>: focus trapped, Esc closes)
- * One aria-current="page" (longest-prefix match), real <button aria-expanded> for groups, visible focus everywhere.
+ * ADMIN-UX-16 (owner design #153) — the WHITE admin sidebar. Links come ONLY from lib/admin/nav.ts, already filtered for
+ * the role + flags on the server (visibility is UI only — every page keeps its own guard).
+ *   ≥ 768 px: ONE <aside data-admin-sidebar>: full (248 px, labels) or narrow (68 px icon rail: tooltip on hover / focus,
+ *             a dot where a count is > 0). This browser's choice ("Collapse") is a cookie the server reads (no jump);
+ *             with no choice: full from 1280 px, narrow below (admin-sidebar.css)
+ *   < 768 px: a top bar "Menu" button opens the same list in a white modal drawer (native <dialog>: focus trapped, Esc closes)
+ * Order: brand · Dashboard · Exams · Content · Tests · Students · (foot) Settings · Coming later (folded, muted) · Collapse.
+ * One aria-current="page" (longest-prefix match), a real <button aria-expanded> for Coming later, visible focus everywhere.
  */
-const ICONS: Record<NavIcon, ComponentType<{ className?: string; "aria-hidden"?: boolean }>> = {
-  today: LayoutDashboard, drafts: ClipboardCheck, reports: FileQuestion, news: Newspaper, flag: Flag, questions: FileQuestion,
-  mocks: CalendarClock, learning: BookOpen, syllabus: ListTree, exams: GraduationCap, users: Users, tickets: LifeBuoy,
-  library: Library, institutes: Building2, billing: CreditCard, premium: Star, security: ShieldCheck, design: Palette,
-  rewards: Gift, coins: Coins, badge: Trophy, live: Radio, adaptive: Sparkles, focus: Target, settings: Settings,
-  feedback: MessageSquare,
+const ICONS: Record<NavIcon, ComponentType<{ className?: string; "aria-hidden"?: boolean; strokeWidth?: number }>> = {
+  dashboard: LayoutDashboard, exams: GraduationCap, syllabus: ScrollText, library: LibraryBig, coverage: Rocket,
+  learning: BookOpen, questions: CircleHelp, news: Newspaper, tree: Network, mocks: ClipboardCheck, testTypes: CalendarRange,
+  users: Users, reports: Inbox, feedback: MessageSquareHeart, settings: Settings, institutes: Building2, rewards: Gift,
+  coins: Coins, badge: Trophy, live: Radio, adaptive: Sparkles,
 };
 
-/** A count badge (e.g. Focus review = questions in review). Text, not colour alone; hidden when 0 or unreadable. */
-function Badge({ n, rail }: { n: number | null | undefined; rail: boolean }) {
+/** what each count means, for assistive tech (the number alone is not enough) */
+const BADGE_TEXT: Record<NavBadge, string> = { inReview: "waiting review", caDrafts: "drafts", supportWaiting: "waiting" };
+
+const MARK = "/brand/courage-library-logo-suite/svg/mark.svg";
+const POPPINS_600 = { fontFamily: "var(--font-poppins-600), var(--font-poppins), var(--font-inter), sans-serif", fontWeight: 600 } as const;
+
+function savePrefs(p: SidebarPrefs) {
+  try {
+    const secure = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `${SIDEBAR_PREFS_COOKIE}=${serializeSidebarPrefs(p)}; Path=/admin; Max-Age=${SIDEBAR_PREFS_MAX_AGE_S}; SameSite=Lax${secure}`;
+  } catch {
+    /* storage blocked: the choice is simply not remembered */
+  }
+}
+
+/** A blue count (hidden when 0 or unreadable); in the narrow rail a dot instead. Text, not colour alone. */
+function Count({ n, kind }: { n: number | null | undefined; kind: NavBadge }) {
   if (!n) return null;
   const label = n > 99 ? "99+" : String(n);
-  return rail ? (
-    <span className="absolute right-1 top-1 min-w-4 rounded-full bg-accent-400 px-1 text-center text-[0.6875rem] font-bold leading-4 text-ink-950">
-      {label}
-      <span className="sr-only"> waiting</span>
-    </span>
-  ) : (
-    <span className="ml-auto rounded-full bg-accent-400 px-2 text-caption font-bold text-ink-950">
-      {label}
-      <span className="sr-only"> waiting</span>
-    </span>
+  return (
+    <>
+      <span
+        className="cl-nav-count ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-cl-blue-text px-1.5 text-[12px] font-semibold leading-none tabular-nums text-white"
+        data-nav-count={kind}
+      >
+        {label}
+        <span className="sr-only"> {BADGE_TEXT[kind]}</span>
+      </span>
+      <span aria-hidden="true" className="cl-nav-dot absolute right-3 top-2 size-2 rounded-full bg-cl-blue-text" data-nav-dot={kind} />
+    </>
   );
 }
 
-// ADMIN-IA-1: sidebar items are flat nouns; a section's sub-pages are tabs on the page (activeHref maps any tab to its item)
-function containsActive(item: NavItem, active: string | null): boolean {
-  return !!active && item.href === active;
+type TipFn = (el: HTMLElement | null, label: string) => void;
+const tipHandlers = (onTip: TipFn | undefined, label: string) =>
+  onTip
+    ? {
+        onMouseEnter: (e: MouseEvent<HTMLElement>) => onTip(e.currentTarget, label),
+        onMouseLeave: () => onTip(null, ""),
+        onFocus: (e: FocusEvent<HTMLElement>) => onTip(e.currentTarget, label),
+        onBlur: () => onTip(null, ""),
+      }
+    : {};
+
+const ROW = "cl-nav-row focus-ring relative flex h-10 w-full items-center gap-3 rounded-[10px] px-3 text-[14px] font-medium transition-colors duration-120";
+
+function Row({ item, on, badges, muted, onNavigate, onTip }: { item: NavItem; on: boolean; badges: NavBadges; muted?: boolean; onNavigate?: () => void; onTip?: TipFn }) {
+  const Icon = ICONS[item.icon];
+  return (
+    <li>
+      <Link
+        href={item.href}
+        aria-current={on ? "page" : undefined}
+        data-nav-item={item.label}
+        className={cn(
+          ROW,
+          muted ? "text-cl-slate hover:bg-cl-cloud hover:text-cl-charcoal" : "text-cl-charcoal hover:bg-cl-cloud",
+          on && "bg-cl-blue-tint font-semibold text-cl-blue-text shadow-[inset_3px_0_0_var(--color-cl-blue-text)] hover:bg-cl-blue-tint",
+        )}
+        onClick={onNavigate}
+        {...tipHandlers(onTip, item.label)}
+      >
+        <Icon aria-hidden={true} strokeWidth={1.75} className={cn("size-[18px] shrink-0", on ? "text-cl-blue-text" : "text-cl-slate")} />
+        <span className="cl-nav-text truncate">{item.label}</span>
+        {item.badge && <Count n={badges[item.badge]} kind={item.badge} />}
+      </Link>
+    </li>
+  );
 }
 
-function NavTree({ nav, active, rail, badges, onNavigate }: { nav: NavGroup[]; active: string | null; rail: boolean; badges: NavBadges; onNavigate?: () => void }) {
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
-
+function NavList({
+  nav,
+  active,
+  badges,
+  later,
+  onLater,
+  onNavigate,
+  onTip,
+  footer,
+}: {
+  nav: NavGroup[];
+  active: string | null;
+  badges: NavBadges;
+  later: boolean;
+  onLater: () => void;
+  onNavigate?: () => void;
+  onTip?: TipFn;
+  footer?: ReactNode;
+}) {
+  const top = nav.filter((g) => g.placement !== "bottom");
+  const bottom = nav.filter((g) => g.placement === "bottom");
   return (
-    <ul className="flex flex-col gap-1">
-      {nav.map((g) => {
-        const groupHasActive = g.items.some((it) => containsActive(it, active));
-        const groupOpen = !g.collapsed || groupHasActive || openGroups[g.id] === true;
-        return (
-          <li key={g.id} className={cn(g.label && "mt-3 first:mt-0")}>
-            {g.label &&
-              (rail ? (
-                <div className="mx-auto my-1 h-px w-8 bg-white/15" aria-hidden="true" />
-              ) : g.collapsed ? (
-                <button
-                  type="button"
-                  aria-expanded={groupOpen}
-                  onClick={() => setOpenGroups((o) => ({ ...o, [g.id]: !groupOpen }))}
-                  className="focus-ring-on-dark flex min-h-9 w-full items-center justify-between rounded-control px-3 text-caption font-semibold uppercase tracking-wide text-primary-200 hover:text-white"
-                >
-                  {g.label}
-                  <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform", groupOpen && "rotate-180")} />
-                </button>
-              ) : (
-                <p className="px-3 pb-1 text-caption font-semibold uppercase tracking-wide text-primary-200">{g.label}</p>
-              ))}
-            {(groupOpen || rail) && (
-              <ul className="flex flex-col gap-0.5" aria-label={g.label ?? undefined}>
-                {g.items.map((it) => {
-                  const Icon = ICONS[it.icon];
-                  const itemActive = containsActive(it, active);
-                  const on = itemActive;
-                  return (
-                    <li key={it.href + it.label}>
-                      <Link
-                        href={it.href}
-                        aria-current={on ? "page" : undefined}
-                        className={cn(
-                          "focus-ring-on-dark relative flex min-h-9 items-center gap-3 rounded-control px-3 py-[9px] text-[13.5px] font-medium text-primary-100 hover:bg-white/10 hover:text-white",
-                          rail && "justify-center px-0",
-                          on && "bg-white/15 font-semibold text-white shadow-[inset_3px_0_0_var(--color-primary-400)]",
-                        )}
-                        title={rail ? it.label : undefined}
-                        onClick={onNavigate}
-                      >
-                        <Icon aria-hidden={true} className="size-5 shrink-0" />
-                        <span className={cn(rail && "sr-only")}>{it.label}</span>
-                        {it.badge && <Badge n={badges[it.badge]} rail={rail} />}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
+    <>
+      <ul className="flex flex-col" data-nav-top="">
+        {top.map((g) => (
+          <li key={g.id} className={cn(g.label && "mt-2.5")} data-nav-group={g.id}>
+            {g.label && (
+              <>
+                <p className="cl-nav-heading px-3 pb-1 text-[12px] font-medium leading-4 text-cl-slate">{g.label}</p>
+                <div aria-hidden="true" className="cl-nav-divider mx-auto mb-1.5 h-px w-8 bg-cl-line" />
+              </>
             )}
+            <ul className="flex flex-col gap-0.5" aria-label={g.label ?? undefined}>
+              {g.items.map((it) => (
+                <Row key={it.href + it.label} item={it} on={it.href === active} badges={badges} onNavigate={onNavigate} onTip={onTip} />
+              ))}
+            </ul>
           </li>
-        );
-      })}
-    </ul>
+        ))}
+      </ul>
+      <ul className="mt-auto flex flex-col gap-0.5 border-t border-cl-line pt-2" data-nav-bottom="">
+        {bottom.map((g) => {
+          if (!g.collapsed)
+            return g.items.map((it) => <Row key={it.href + it.label} item={it} on={it.href === active} badges={badges} onNavigate={onNavigate} onTip={onTip} />);
+          // Coming later: folded unless this browser opened it (or the current page is inside it)
+          const open = later || g.items.some((it) => it.href === active);
+          return (
+            <li key={g.id} data-nav-group={g.id}>
+              <button
+                type="button"
+                aria-expanded={open}
+                onClick={onLater}
+                data-nav-later=""
+                className={cn(ROW, "text-cl-slate hover:bg-cl-cloud hover:text-cl-charcoal")}
+                {...tipHandlers(onTip, g.label ?? "")}
+              >
+                <Hourglass aria-hidden={true} strokeWidth={1.75} className="size-[18px] shrink-0" />
+                <span className="cl-nav-text">{g.label}</span>
+                <ChevronDown aria-hidden={true} className={cn("cl-nav-text ml-auto size-4 transition-transform", open && "rotate-180")} />
+              </button>
+              {open && (
+                <ul className="flex flex-col gap-0.5 pt-0.5" aria-label={g.label ?? undefined}>
+                  {g.items.map((it) => (
+                    <Row key={it.href + it.label} item={it} on={it.href === active} badges={badges} muted onNavigate={onNavigate} onTip={onTip} />
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+        {footer}
+      </ul>
+    </>
   );
 }
 
-/** Courage Studio brand tile: the gradient mark + "Courage Studio · Admin workspace" (links to Today). */
-function Brand({ rail }: { rail: boolean }) {
+/** The real logo mark (never recoloured or stretched: a square box at its own colours) + "Courage Library" + "Admin". */
+function Brand({ onNavigate }: { onNavigate?: () => void }) {
   return (
-    <Link href="/admin" className="focus-ring-on-dark mb-3 flex min-h-12 items-center gap-3 rounded-control px-2 text-white">
-      <span aria-hidden="true" className="brand-gradient flex size-9 shrink-0 items-center justify-center rounded-control">
-        <BarChart3 className="size-5 text-white" />
+    <Link href="/admin" onClick={onNavigate} className="cl-nav-row focus-ring flex h-12 min-w-0 items-center gap-2.5 rounded-[10px] px-2" data-admin-brand="">
+      {/* eslint-disable-next-line @next/next/no-img-element -- the static SVG mark from /public, square, at its own aspect ratio */}
+      <img src={MARK} alt="" width={30} height={30} decoding="async" className="size-[30px] shrink-0 object-contain" />
+      <span className="cl-nav-text flex min-w-0 flex-col leading-tight">
+        <span className="truncate text-[15px] text-cl-charcoal" style={POPPINS_600}>
+          Courage Library
+        </span>
+        <span className="text-[12px] font-medium text-cl-slate">Admin</span>
       </span>
-      <span className={cn("flex flex-col leading-tight", rail && "sr-only")}>
-        <span className="text-body font-bold">Courage Studio</span>
-        <span className="text-caption text-primary-200">Admin workspace</span>
-      </span>
+      <span className="sr-only"> — Dashboard</span>
     </Link>
   );
 }
 
-/** the navy sidebar surface with a subtle cyan (top) / violet (bottom) glow — decorative, behind the links */
-const SURFACE = "studio-sidebar bg-ink-900";
-
-export function AdminSidebar({ nav, badges = {} }: { nav: NavGroup[]; badges?: NavBadges }) {
-  const pathname = usePathname() || "/admin";
+export function AdminSidebar({
+  nav,
+  badges = {},
+  prefs = DEFAULT_SIDEBAR_PREFS,
+  pathname: pathnameOverride,
+}: {
+  nav: NavGroup[];
+  badges?: NavBadges;
+  /** this browser's choices, read from its cookie on the server (no layout jump) */
+  prefs?: SidebarPrefs;
+  /** test fixtures only: the page to mark as current (the app uses the real pathname) */
+  pathname?: string;
+}) {
+  const realPath = usePathname();
+  const pathname = pathnameOverride ?? (realPath || "/admin");
   const active = activeHref(pathname, nav);
+  const [width, setWidth] = useState(prefs.width);
+  const [later, setLater] = useState(prefs.later);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [tip, setTip] = useState<{ label: string; top: number; left: number } | null>(null);
+  const asideRef = useRef<HTMLElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -143,46 +224,90 @@ export function AdminSidebar({ nav, badges = {} }: { nav: NavGroup[]; badges?: N
   }, [drawerOpen]);
   useEffect(() => setDrawerOpen(false), [pathname]);
 
+  /** the rail is narrow when it renders under 120 px (a choice, or "auto" below 1280 px) */
+  const narrowNow = () => (asideRef.current?.offsetWidth ?? 248) < 120;
+
+  const toggleWidth = () => {
+    const next: SidebarPrefs = { width: narrowNow() ? "full" : "narrow", later };
+    setWidth(next.width);
+    setTip(null);
+    savePrefs(next);
+  };
+  const toggleLater = () => {
+    const next: SidebarPrefs = { width, later: !later };
+    setLater(next.later);
+    savePrefs(next);
+  };
+  // narrow rail only: a tooltip beside the icon (position: fixed, so the rail's own scrolling never clips it); visual
+  // only — every link keeps its label for assistive tech
+  const onTip = useCallback<TipFn>((el, label) => {
+    if (!el || !label || (asideRef.current?.offsetWidth ?? 248) >= 120) return setTip(null);
+    const r = el.getBoundingClientRect();
+    setTip({ label, top: r.top + r.height / 2, left: r.right + 8 });
+  }, []);
+
+  const collapse = (
+    <li>
+      <button type="button" onClick={toggleWidth} data-nav-collapse="" className={cn(ROW, "text-cl-slate hover:bg-cl-cloud hover:text-cl-charcoal")} {...tipHandlers(onTip, "Expand sidebar")}>
+        <span className="cl-nav-when-full contents">
+          <PanelLeftClose aria-hidden={true} strokeWidth={1.75} className="size-[18px] shrink-0" />
+          <span className="cl-nav-text">Collapse</span>
+        </span>
+        <span className="cl-nav-when-narrow">
+          <PanelLeftOpen aria-hidden={true} strokeWidth={1.75} className="size-[18px] shrink-0" />
+          <span className="sr-only">Expand sidebar</span>
+        </span>
+      </button>
+    </li>
+  );
+
   return (
     <>
-      {/* < 768 px: top bar with the menu button */}
-      <div className={cn(SURFACE, "flex min-h-14 items-center gap-2 px-3 md:hidden")}>
+      {/* < 768 px: a white top bar with the menu button */}
+      <div className="flex min-h-14 items-center gap-2 border-b border-cl-line bg-white px-3 md:hidden" data-admin-phone-bar="">
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
-          className="focus-ring-on-dark inline-flex size-11 items-center justify-center rounded-control text-white hover:bg-white/10"
+          className="focus-ring inline-flex size-11 items-center justify-center rounded-[10px] text-cl-charcoal hover:bg-cl-cloud"
           aria-label="Open admin menu"
+          aria-haspopup="dialog"
+          aria-expanded={drawerOpen}
         >
           <Menu aria-hidden="true" className="size-6" />
         </button>
-        <span className="text-body font-bold text-white">Courage Studio</span>
+        {/* eslint-disable-next-line @next/next/no-img-element -- the static SVG mark, square */}
+        <img src={MARK} alt="" width={26} height={26} decoding="async" className="size-[26px] shrink-0 object-contain" />
+        <span className="text-[15px] text-cl-charcoal" style={POPPINS_600}>
+          Courage Library
+        </span>
+        <span className="text-[12px] font-medium text-cl-slate">Admin</span>
       </div>
 
-      {/* 768–1279 px rail */}
-      <aside data-admin-sidebar="" aria-label="Admin navigation" className={cn(SURFACE, "hidden h-dvh w-16 shrink-0 flex-col overflow-y-auto px-2 py-3 md:flex xl:hidden")}>
-        <button
-          type="button"
-          onClick={() => setDrawerOpen(true)}
-          className="focus-ring-on-dark mb-2 inline-flex size-11 items-center justify-center self-center rounded-control text-white hover:bg-white/10"
-          aria-label="Show all admin links"
-          title="Show all admin links"
-        >
-          <Menu aria-hidden="true" className="size-5" />
-        </button>
-        <nav aria-label="Admin">
-          <NavTree nav={nav} active={active} rail badges={badges} />
+      {/* ≥ 768 px: the ONE sidebar (full or narrow) */}
+      <aside
+        data-admin-sidebar=""
+        ref={asideRef}
+        data-nav-width={width}
+        aria-label="Admin navigation"
+        className="hidden h-dvh shrink-0 flex-col overflow-y-auto border-r border-cl-line bg-white px-2.5 py-3 md:flex"
+      >
+        <Brand />
+        <nav aria-label="Admin" className="mt-2 flex min-h-0 flex-1 flex-col">
+          <NavList nav={nav} active={active} badges={badges} later={later} onLater={toggleLater} onTip={onTip} footer={collapse} />
         </nav>
+        {tip && (
+          <span
+            aria-hidden="true"
+            data-nav-tip=""
+            className="pointer-events-none fixed z-80 -translate-y-1/2 whitespace-nowrap rounded-[8px] bg-cl-charcoal px-2.5 py-1.5 text-[13px] font-medium text-white shadow-e2"
+            style={{ top: tip.top, left: tip.left }}
+          >
+            {tip.label}
+          </span>
+        )}
       </aside>
 
-      {/* ≥ 1280 px full sidebar */}
-      <aside data-admin-sidebar="" aria-label="Admin navigation" className={cn(SURFACE, "hidden h-dvh w-62 shrink-0 flex-col overflow-y-auto px-3 py-4 xl:flex")}>
-        <Brand rail={false} />
-        <nav aria-label="Admin">
-          <NavTree nav={nav} active={active} rail={false} badges={badges} />
-        </nav>
-      </aside>
-
-      {/* the drawer (phones + rail "Menu"): native modal dialog */}
+      {/* the phone drawer: native modal dialog, the same list (always with labels) */}
       <dialog
         ref={dialogRef}
         aria-label="Admin menu"
@@ -190,22 +315,23 @@ export function AdminSidebar({ nav, badges = {} }: { nav: NavGroup[]; badges?: N
         onClick={(e) => {
           if (e.target === e.currentTarget) setDrawerOpen(false);
         }}
-        className={cn(SURFACE, "m-0 h-dvh max-h-none w-72 max-w-[85vw] p-0 backdrop:bg-ink-950/50")}
+        className="m-0 h-dvh max-h-none w-72 max-w-[85vw] bg-white p-0 backdrop:bg-cl-charcoal/40"
+        data-admin-drawer=""
       >
-        <div className="flex h-full flex-col overflow-y-auto px-3 py-4">
-          <div className="mb-2 flex items-center justify-between">
-            <Brand rail={false} />
+        <div className="flex h-full flex-col overflow-y-auto px-2.5 py-3" data-admin-drawer-scroll="">
+          <div className="flex items-center justify-between gap-2">
+            <Brand onNavigate={() => setDrawerOpen(false)} />
             <button
               type="button"
               onClick={() => setDrawerOpen(false)}
-              className="focus-ring-on-dark inline-flex size-11 items-center justify-center rounded-control text-white hover:bg-white/10"
+              className="focus-ring inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] text-cl-charcoal hover:bg-cl-cloud"
               aria-label="Close admin menu"
             >
               <X aria-hidden="true" className="size-5" />
             </button>
           </div>
-          <nav aria-label="Admin (menu)">
-            <NavTree nav={nav} active={active} rail={false} badges={badges} onNavigate={() => setDrawerOpen(false)} />
+          <nav aria-label="Admin (menu)" className="mt-2 flex min-h-0 flex-1 flex-col">
+            <NavList nav={nav} active={active} badges={badges} later={later} onLater={toggleLater} onNavigate={() => setDrawerOpen(false)} />
           </nav>
         </div>
       </dialog>

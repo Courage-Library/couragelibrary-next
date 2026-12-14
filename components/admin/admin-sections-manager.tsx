@@ -226,9 +226,9 @@ export function AdminPatternPage({ pattern, sections, subjects, mockCount }: Pro
         <Link href={`/admin/mock-tests?pattern=${pattern.id}&category=${pattern.categorySlug}`} className={studioQuietAction}>
           Mock tests on this pattern · {mockCount}
         </Link>
-        {/* ADMIN-UX-5 (D2): the daily program lives in Tests › Test programs (same ?category=<exam slug>) */}
+        {/* ADMIN-UX-5 (D2): the daily program lives in Tests › Test types (same ?category=<exam slug>); ADMIN-UX-16 (D6): link text "Test types" */}
         <Link href={`/admin/mock-tests/programs?category=${pattern.categorySlug}`} className={studioQuietAction}>
-          Daily program
+          Test types
         </Link>
       </nav>
 

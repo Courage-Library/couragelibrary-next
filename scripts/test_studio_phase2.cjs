@@ -14,7 +14,7 @@
  *         visible focus; ≥ 44 px targets; motion only under motion-safe; surround remembered with try/catch storage
  *   SP-07 colours: dark surround = the focus-surround token, the card white; the mission card = the concept gradient
  *         (no navy scrim), cyan glow right of the text column, white small text ≥ 4.5:1 at the worst point
- *   SP-08 settings page: admin only, read only; Focus review sidebar badge = a count only, never breaks the layout
+ *   SP-08 settings page: admin only, read only; sidebar counts (ADMIN-UX-16: getSidebarCounts) = counts only, never break the layout
  *   SP-09 the new read action: guard first, sanitized (same pattern as every QF action)
  *   SP-10 content health: a question counts for an exam only via mapping / past-paper source / mock membership (topic
  *         overlap = a hint, never counted); rows = exams with ≥ 1 linked question (inactive = "not live"); published + in review
@@ -254,10 +254,14 @@ test('SP-08 settings page admin-only + read-only; sidebar badge is a count that 
   const t = code(read('lib/admin/today.ts'));
   const f = t.slice(t.indexOf('export async function getFocusQueueCount('));
   assert(/try \{[\s\S]*?\} catch \{[\s\S]*?return null;/.test(f.slice(0, 600)) && /head: true/.test(f.slice(0, 600)), 'count only (head), never throws');
+  // ADMIN-UX-16 (D4): the layout's counts come from ONE cached, role-aware read — counts only (head), never throws
+  const sc = code(read('lib/admin/sidebar-counts.ts'));
+  const gsc = sc.slice(sc.indexOf('export async function getSidebarCounts('));
+  assert(/^import "server-only";/.test(read('lib/admin/sidebar-counts.ts')) && /try \{[\s\S]*?unstable_cache\([\s\S]*?\} catch \{\s*return \{\};/.test(gsc) && (sc.match(/head: true/g) || []).length === 1 && !/select\("(?!id")/.test(sc), 'counts only (head), never throws');
   const l = code(read('app/(site)/admin/layout.tsx'));
-  assert(l.indexOf('await requireAdminPage') < l.indexOf('getFocusQueueCount()') && /await Promise\.all\(\[getFocusQueueCount\(\), getAdminFirstName\(userId\)\]\)/.test(l) && /<AdminSidebar nav=\{nav\} badges=\{\{ inReview \}\} \/>/.test(l), 'badge + first name read after the guard');
+  assert(l.indexOf('await requireAdminPage') < l.indexOf('getSidebarCounts(') && /await Promise\.all\(\[getSidebarCounts\(role, flags\), getAdminFirstName\(userId\), cookies\(\)\]\)/.test(l) && /<AdminSidebar nav=\{nav\} badges=\{badges\} prefs=\{prefs\} \/>/.test(l), 'badges + first name read after the guard');
   const s = read('components/admin/admin-sidebar.tsx');
-  assert(/Courage Studio/.test(s) && /Admin workspace/.test(s) && /studio-sidebar/.test(s) && /<span className="sr-only"> waiting<\/span>/.test(s), 'brand tile, glow, badge text for AT');
+  assert(/Courage Library/.test(s) && /"\/brand\/courage-library-logo-suite\/svg\/mark\.svg"/.test(s) && />Admin</.test(s) && /<span className="sr-only"> \{BADGE_TEXT\[kind\]\}<\/span>/.test(s) && /inReview: "waiting review", caDrafts: "drafts", supportWaiting: "waiting"/.test(s), 'brand (real mark), badge text for AT');
 });
 
 test('SP-10 content health: explicit links only (mapping / past-paper source / mock membership); topic overlap = hint only', () => {

@@ -321,7 +321,8 @@ test('S-01 admin only: nav + routes, page guards, actions guarded first, client 
   const nav = read('lib/admin/nav.ts');
   for (const r of ['/admin/prompts', '/admin/lessons/new', '/admin/lessons/[id]/translate']) assert(nav.includes(`  "${r}",`), `ADMIN_ONLY_ROUTES: ${r}`);
   // ADMIN-IA-1: the generator is the Lessons page's "New lesson" action (a verb, never a sidebar item); templates in Settings
-  assert(/\{ label: "New lesson", href: "\/admin\/lessons\/new", access: "admin", inPage: true \}/.test(nav) && /\{ label: "Prompt templates", href: "\/admin\/prompts", icon: "settings", access: "admin" \}/.test(nav), 'nav');
+  // (ADMIN-UX-16 D1: a Settings tab, still admin only)
+  assert(/\{ label: "New lesson", href: "\/admin\/lessons\/new", access: "admin", inPage: true \}/.test(nav) && /\{ label: "Prompt templates", href: "\/admin\/prompts", access: "admin" \}/.test(nav) && /label: "Settings", href: "\/admin\/access", icon: "settings", access: "staff",\s*tabs: \[[^\]]*\{ label: "Prompt templates", href: "\/admin\/prompts", access: "admin" \}/.test(nav), 'nav');
   for (const f of ['app/(site)/admin/prompts/page.tsx', 'app/(site)/admin/lessons/new/page.tsx', 'app/(site)/admin/lessons/[id]/translate/page.tsx']) {
     const s = read(f);
     assert(/await requireAdminPage\(\{ path: [^}]*\}\)/.test(s) && !/allowStaff/.test(s), `${f}: admin page guard`);

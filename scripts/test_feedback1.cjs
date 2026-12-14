@@ -29,7 +29,7 @@
  *       "today" switches at 00:00 IST
  *   F-15 the cards and the table come from the SAME filtered rows (date + source; "other" = any ref but ainexus / booth,
  *       incl. none); "Showing 05 Dec – 07 Dec · N responses"; the filter bar is links + one GET form (no action / write)
- *   F-16 nav: "Expo feedback" (/admin/feedback) in Students under "Reports & support", visible to admin AND staff,
+ *   F-16 nav: "Feedback" (ADMIN-UX-16: was "Expo feedback"; /admin/feedback) in Students under "Reports & support", visible to admin AND staff,
  *       access = the page guard (allowStaff), not an admin-only route
  *   N-1…N-5 negative controls (each must FAIL): honeypot ignored; no minimum time; no service-role check; device limit
  *       4; client user_id trusted
@@ -569,15 +569,15 @@ const GOOD = { visitor_role: 'STUDENT', rating: '4', liked: 'DESIGN', would_use:
     for (const role of ['admin', 'staff']) {
       const g = NAV.visibleNav(role, flags).find((x) => x.id === 'students');
       const labels = g ? g.items.map((i) => i.label) : [];
-      const i = labels.indexOf('Expo feedback');
-      if (i < 0) why.push(`${role}: no Expo feedback item`);
+      const i = labels.indexOf('Feedback');
+      if (i < 0) why.push(`${role}: no Feedback item`);
       else if (labels[i - 1] !== 'Reports & support' || g.items[i].href !== '/admin/feedback') why.push(`${role}: item not under Reports & support → /admin/feedback`);
     }
     const it = NAV.ADMIN_NAV.flatMap((g) => g.items).find((x) => x.href === '/admin/feedback');
     if (!it || it.access !== 'staff' || it.icon !== 'feedback') why.push('access / icon');
     if (NAV.isAdminOnlyPath('/admin/feedback')) why.push('/admin/feedback is admin-only');
     if (!/requireAdminPage\(\{ allowStaff: true, path: "\/admin\/feedback" \}\)/.test(read(F.admin))) why.push('page guard is not staff + admin');
-    if (!/feedback: MessageSquare/.test(read('components/admin/admin-sidebar.tsx'))) why.push('sidebar icon');
+    if (!/feedback: MessageSquareHeart,/.test(read('components/admin/admin-sidebar.tsx'))) why.push('sidebar icon');
     return why;
   };
   const FF = loadTs(F.filter);
@@ -609,7 +609,7 @@ const GOOD = { visitor_role: 'STUDENT', rating: '4', liked: 'DESIGN', would_use:
   });
   await safe('F-16', async () => {
     const why = navSuite(loadTs(F.nav));
-    check('F-16 nav: "Expo feedback" under "Reports & support", admin + staff (= the page guard), not admin-only', !why.length, why.join('; '));
+    check('F-16 nav: "Feedback" under "Reports & support", admin + staff (= the page guard), not admin-only', !why.length, why.join('; '));
   });
 
   // ---------------------------------------------------------------- negative controls
@@ -634,7 +634,7 @@ const GOOD = { visitor_role: 'STUDENT', rating: '4', liked: 'DESIGN', would_use:
     mustFail('N-7 reversed range accepted', filterSuite(mut('if (f && t && f <= t) {', 'if (f && t) {')));
     mustFail('N-8 cards from unfiltered rows', summarySuite(FF, read(F.admin).replace('applyFeedbackFilter(read, filter)', 'read')));
     const navSrc = read(F.nav);
-    const navAnchor = '{ label: "Expo feedback", href: "/admin/feedback", icon: "feedback", access: "staff" }';
+    const navAnchor = '{ label: "Feedback", href: "/admin/feedback", icon: "feedback", access: "staff" }';
     if (!navSrc.includes(navAnchor)) throw new Error('nav anchor missing');
     mustFail('N-9 nav item admin-only', navSuite(loadTs(F.nav, navSrc.replace(navAnchor, navAnchor.replace('"staff"', '"admin"')))));
     mustFail('N-10 end of day inclusive', istSuite(mut('return t >= lo && t < hi &&', 'return t >= lo && t <= hi &&')));

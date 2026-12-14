@@ -12,8 +12,9 @@ import { activeSection, type NavGroup } from "@/lib/admin/nav";
  * the role-filtered nav the layout passes (lib/admin/nav.ts), so a tab or action the role cannot open is never shown;
  * the pages still guard themselves. Client side because the admin layout persists across navigations.
  */
-export function AdminSectionBar({ nav }: { nav: NavGroup[] }) {
-  const pathname = usePathname() || "/admin";
+export function AdminSectionBar({ nav, pathname: pathnameOverride }: { nav: NavGroup[]; /** test fixtures only (ADMIN-UX-16) */ pathname?: string }) {
+  const realPath = usePathname();
+  const pathname = pathnameOverride ?? (realPath || "/admin");
   const a = activeSection(pathname, nav);
   if (!a || a.item.href === "/admin") return null;
   const tabs = a.item.tabs ?? [];
