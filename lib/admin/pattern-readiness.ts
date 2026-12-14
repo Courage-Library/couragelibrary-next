@@ -91,16 +91,16 @@ export function readinessPercent(filled: number, needed: number): number {
 }
 
 /**
- * ADMIN-UX-12 (owner D5): "Add questions" opens Questions with the exam and the section's subject chosen — the current
- * route (/admin/questions?category=<exam id>&pattern=<pattern id>&section=<subject id>; the Add form reads these).
- * Switch to ADMIN-UX-11's Add route when it is on main.
+ * ADMIN-UX-12 (owner D5, on its rebase onto ADMIN-UX-11): "Add questions" opens Questions › Add questions (ADMIN-UX-11's
+ * route) with the exam and the section chosen: /admin/questions/add?category=<exam id>&section=<subject id>&subject=<name>
+ * (the page resolves them on the server; the name is the fallback when the id is not in its subject list).
  */
-export function addQuestionsHref(examId: string, patternId: string, subjectId?: string | null): string {
+export function addQuestionsHref(examId: string, subjectId?: string | null, subjectName?: string | null): string {
   const parts: string[] = [];
   if (examId) parts.push(`category=${encodeURIComponent(examId)}`);
-  if (patternId) parts.push(`pattern=${encodeURIComponent(patternId)}`);
   if (subjectId) parts.push(`section=${encodeURIComponent(subjectId)}`);
-  return parts.length ? `/admin/questions?${parts.join("&")}` : "/admin/questions";
+  if (subjectName) parts.push(`subject=${encodeURIComponent(subjectName)}`);
+  return parts.length ? `/admin/questions/add?${parts.join("&")}` : "/admin/questions/add";
 }
 
 /** The pattern's own page (ADMIN-UX-12) */

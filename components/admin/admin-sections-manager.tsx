@@ -185,7 +185,7 @@ export function AdminPatternPage({ pattern, sections, subjects, mockCount }: Pro
                       </td>
                       <td className="px-4 py-3 align-top max-md:col-span-2 max-md:p-0">
                         <div className="flex items-center gap-1 md:justify-end">
-                          <Link href={addQuestionsHref(pattern.categoryId, pattern.id, sec.subjectId)} className={studioQuietAction} data-add-questions="">
+                          <Link href={addQuestionsHref(pattern.categoryId, sec.subjectId, sec.subjectName)} className={studioQuietAction} data-add-questions="">
                             Add questions
                           </Link>
                           <RowMenu

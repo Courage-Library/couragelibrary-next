@@ -11,7 +11,7 @@
  *   U12-04 readiness is never red: the bar has only green (ready) and orange (short); the rule = the build check's
  *          (PUBLISHED ≥ needed, never the bank); a pattern with no sections is never ready
  *   U12-05 risky steps are confirmed IN the page: no browser dialog in the three screens, the confirm is never a fixed overlay
- *   U12-06 "Add questions" carries the exam + the section's subject (D5: the current Questions route)
+ *   U12-06 "Add questions" opens ADMIN-UX-11's Add page (/admin/questions/add) on the exam + the section (D5, on the rebase)
  *   U12-07 D1: getAdminMockTests is admin-only (its callers are exactly the two guarded admin pages), lists drafts + updated_at
  *          + attempts in ONE query (embedded count; 2 queries in all with the templates read); the student mock list
  *          read keeps status = published
@@ -213,21 +213,31 @@ test('U12-05 delete / inactive / publish confirmed in the page (no dialog, no ov
 });
 
 // ---------------------------------------------------------------- U12-06
-const addRule = (lib, ui, mocks) => {
+const addRule = (lib, ui, mocks, addPage, form) => {
   const L = loadLib(lib);
-  const h = L.addQuestionsHref('e-1', 'p-1', 's-1');
-  assert(h === '/admin/questions?category=e-1&pattern=p-1&section=s-1', `href: ${h}`);
-  assert(L.addQuestionsHref('e 1', 'p-1', null) === '/admin/questions?category=e%201&pattern=p-1', 'encoding / no section');
-  assert(/href=\{addQuestionsHref\(pattern\.categoryId, pattern\.id, sec\.subjectId\)\}/.test(ui), 'the pattern page row passes the exam id + the section\'s subject');
-  assert(/addQuestionsHref\(r\.examId \|\| p\.categoryId, p\.id, r\.shortSubjectId\)/.test(mocks), 'the Mock tests empty state passes the exam + the short section');
-  // the Questions page reads ?category= as the exam ID for its Add form (never the slug)
-  assert(/initialCategory \|\| \(taxonomy\.exams\[0\]\?\.id/.test(read('components/admin/admin-question-manager.tsx')), 'Questions › Add form takes the exam id from ?category=');
+  const h = L.addQuestionsHref('e-1', 's-1', 'General Awareness');
+  assert(h === '/admin/questions/add?category=e-1&section=s-1&subject=General%20Awareness', `href: ${h}`);
+  assert(L.addQuestionsHref('e 1', null) === '/admin/questions/add?category=e%201', `encoding / no section: ${L.addQuestionsHref('e 1', null)}`);
+  assert(/href=\{addQuestionsHref\(pattern\.categoryId, sec\.subjectId, sec\.subjectName\)\}/.test(ui), 'the pattern page row passes the exam id + the section\'s subject');
+  assert(/addQuestionsHref\(r\.examId \|\| p\.categoryId, r\.shortSubjectId, r\.shortSubjectName\)/.test(mocks), 'the Mock tests empty state passes the exam + the short section');
+  // ADMIN-UX-11's Add page (guard first) resolves them on the server and the form STARTS on them
+  const g = addPage.indexOf('await requireAdminPage({ allowStaff: true, path: "/admin/questions/add" });');
+  assert(g > -1 && g < addPage.indexOf('await searchParams'), 'Add page: the guard runs before the parameters are read');
+  assert(/const initialExamId = taxonomy\.exams\.find\(\(e\) => e\.id === params\.category \|\| e\.slug === params\.category\)\?\.id \?\? "";/.test(addPage), 'Add page: ?category= → an exam of the list (else none)');
+  assert(/taxonomy\.subjects\.find\(\(s\) => s\.id === params\.section\)\?\.id \?\?/.test(addPage) && /norm\(s\.name\) === norm\(params\.subject as string\)/.test(addPage), 'Add page: ?section= (id) then ?subject= (name) → a section of the list');
+  assert(/initialExamId=\{initialExamId\} initialSubjectId=\{initialSubjectId\}/.test(addPage), 'Add page: passes both to the form');
+  assert(/const \[examId, setExamId\] = useState\(initialExamId\);/.test(form) && /const \[subjectId, setSubjectId\] = useState\(initialSubjectId\);/.test(form), 'the form starts on the exam + section');
 };
-test('U12-06 "Add questions" carries the exam + the section (D5: current Questions route)', () => {
-  addRule(S.lib, S.patternUi, S.mocks);
-  fires(() => addRule(S.lib, swap(S.patternUi, 'addQuestionsHref(pattern.categoryId, pattern.id, sec.subjectId)', 'addQuestionsHref(pattern.categoryId, pattern.id)'), S.mocks), 'section dropped');
-  fires(() => addRule(swap(S.lib, 'parts.push(`category=${encodeURIComponent(examId)}`)', 'parts.push(`exam=${encodeURIComponent(examId)}`)'), S.patternUi, S.mocks), 'exam param renamed');
-  fires(() => addRule(S.lib, swap(S.patternUi, 'addQuestionsHref(pattern.categoryId,', 'addQuestionsHref(pattern.categorySlug,'), S.mocks), 'the slug instead of the exam id');
+test('U12-06 "Add questions" opens ADMIN-UX-11\'s Add page on the exam + the section (D5)', () => {
+  const AP = read('app/(site)/admin/questions/add/page.tsx');
+  const TF = read('components/admin/questions/type-question-form.tsx');
+  addRule(S.lib, S.patternUi, S.mocks, AP, TF);
+  fires(() => addRule(S.lib, swap(S.patternUi, 'addQuestionsHref(pattern.categoryId, sec.subjectId, sec.subjectName)', 'addQuestionsHref(pattern.categoryId)'), S.mocks, AP, TF), 'section dropped');
+  fires(() => addRule(swap(S.lib, 'parts.push(`category=${encodeURIComponent(examId)}`)', 'parts.push(`exam=${encodeURIComponent(examId)}`)'), S.patternUi, S.mocks, AP, TF), 'exam param renamed');
+  fires(() => addRule(swap(S.lib, '`/admin/questions/add?${parts.join("&")}`', '`/admin/questions?${parts.join("&")}`'), S.patternUi, S.mocks, AP, TF), 'the old route');
+  fires(() => addRule(S.lib, swap(S.patternUi, 'addQuestionsHref(pattern.categoryId,', 'addQuestionsHref(pattern.categorySlug,'), S.mocks, AP, TF), 'the slug instead of the exam id');
+  fires(() => addRule(S.lib, S.patternUi, S.mocks, AP, swap(TF, 'useState(initialSubjectId)', 'useState("")')), 'the form ignores the section');
+  fires(() => addRule(S.lib, S.patternUi, S.mocks, swap(AP, 'initialExamId={initialExamId} initialSubjectId={initialSubjectId} ', ''), TF), 'the page does not pass them');
   return 'ok';
 });
 

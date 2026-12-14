@@ -44,7 +44,7 @@ export default async function AdminMockTestsPage({ searchParams }: Props) {
   const readiness: Record<string, MockPatternReadiness> = {};
   for (const [id, r] of readinessByPattern(sections)) {
     const short = sections.find((s) => s.patternId === id && !sectionReadiness(s).ready);
-    readiness[id] = { ...r, examId: short?.categoryId ?? "", shortSubjectId: short?.subjectId ?? null };
+    readiness[id] = { ...r, examId: short?.categoryId ?? "", shortSubjectId: short?.subjectId ?? null, shortSubjectName: short?.subjectName ?? null };
   }
 
   return (

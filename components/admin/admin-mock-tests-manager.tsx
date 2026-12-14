@@ -53,7 +53,7 @@ export interface MockTestItem {
 }
 
 /** ADMIN-UX-12: a pattern's readiness (computed on the server from getAdminSections) + where "Add questions" goes */
-export type MockPatternReadiness = PatternReadiness & { examId: string; shortSubjectId: string | null };
+export type MockPatternReadiness = PatternReadiness & { examId: string; shortSubjectId: string | null; shortSubjectName?: string | null };
 
 interface Props {
   tests: MockTestItem[];
@@ -272,7 +272,7 @@ export function AdminMockTestsManager({ tests, categories, pickerExams, patterns
                             Open the pattern
                           </Link>
                           {r && !r.ready && r.sections > 0 ? (
-                            <Link href={addQuestionsHref(r.examId || p.categoryId, p.id, r.shortSubjectId)} className={studioQuietAction}>
+                            <Link href={addQuestionsHref(r.examId || p.categoryId, r.shortSubjectId, r.shortSubjectName)} className={studioQuietAction}>
                               Add questions
                             </Link>
                           ) : null}

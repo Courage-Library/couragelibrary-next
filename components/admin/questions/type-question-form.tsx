@@ -41,9 +41,10 @@ export function matchNewDraft(items: QuestionReviewQueueItem[], statement: strin
   );
 }
 
-export function TypeQuestionForm({ taxonomy, pickerExams, requireSubtopicExamIds }: { taxonomy: FactoryTaxonomy; pickerExams: PickerExam[]; requireSubtopicExamIds: string[] }) {
-  const [examId, setExamId] = useState("");
-  const [subjectId, setSubjectId] = useState("");
+/** ADMIN-UX-12: initialExamId / initialSubjectId come from a pattern section's "Add questions" (resolved on the server) */
+export function TypeQuestionForm({ taxonomy, pickerExams, requireSubtopicExamIds, initialExamId = "", initialSubjectId = "" }: { taxonomy: FactoryTaxonomy; pickerExams: PickerExam[]; requireSubtopicExamIds: string[]; initialExamId?: string; initialSubjectId?: string }) {
+  const [examId, setExamId] = useState(initialExamId);
+  const [subjectId, setSubjectId] = useState(initialSubjectId);
   const [topicId, setTopicId] = useState("");
   const [subtopicId, setSubtopicId] = useState("");
   const [difficulty, setDifficulty] = useState<(typeof DIFFICULTIES)[number]>("medium");

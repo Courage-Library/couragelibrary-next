@@ -65,7 +65,7 @@ function mockReadiness(sections: AdminSectionItem[]) {
   const out: Record<string, MockPatternReadiness> = {};
   for (const [pid, r] of readinessByPattern(sections)) {
     const short = sections.find((s) => s.patternId === pid && !sectionReadiness(s).ready);
-    out[pid] = { ...r, examId: short?.categoryId ?? "", shortSubjectId: short?.subjectId ?? null };
+    out[pid] = { ...r, examId: short?.categoryId ?? "", shortSubjectId: short?.subjectId ?? null, shortSubjectName: short?.subjectName ?? null };
   }
   return out;
 }

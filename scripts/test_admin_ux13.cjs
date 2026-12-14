@@ -402,7 +402,9 @@ const user = (n, email, extra = {}) => ({
       // nav.ts is not this lane's (sidebar labels belong to ADMIN-UX-16): the pin is main's file at this lane's base. Re-pinned
       // 226edd31… → dee25e37… on the rebase onto 6dc285b0 (ADMIN-UX-11 changed the Questions tabs; this lane's diff has no
       // nav.ts change). The lane that owns nav.ts re-pins it in its own change.
-      'lib/admin/nav.ts': 'dee25e37983a4943',
+      // ADMIN-UX-12 (owner D3): dee25e37… → c6cc82a8… — the Mock tests tabs become "Mock tests" · "Patterns" (Sections tab
+      // removed); no other nav.ts line changed.
+      'lib/admin/nav.ts': 'c6cc82a88e3f58b6',
     };
     const slice = (s, start, end) => {
       const i = s.indexOf(start);
