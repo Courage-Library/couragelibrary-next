@@ -11,7 +11,7 @@
  *   U16-04 renamed routes resolve: every nav / tab href has a page; Settings tabs = the OLD addresses (no new route, no
  *          /admin/settings page, its redirect unchanged); Test types + Feedback keep their URLs; the Patterns link
  *   U16-05 staff filtering unchanged: the routes staff can reach (flags all on / all off) equal the pinned list from
- *          origin/main 4ead5bde; none is admin-only; staff Settings = Security (MFA) only
+ *          origin/main e378addc; none is admin-only; staff Settings = Security (MFA) only
  *   U16-06 logo: the real mark.svg, file unmodified (sha256 pinned), shown square (never stretched / recoloured)
  *   U16-07 counts: badges on Questions / Current affairs / Reports & support only; role-aware sources (staff never get
  *          admin-only report counts); cached 60 s by role + SUPPORT only; hidden when 0; never throws
@@ -188,7 +188,7 @@ function ruleRoutes(get) {
   assert(it('Dashboard').href === '/admin' && it('Test types').href === '/admin/mock-tests/programs' && it('Feedback').href === '/admin/feedback', 'renamed items keep their URLs');
   assert(JSON.stringify(it('Settings').tabs.map((t) => t.href)) === '["/admin/access","/admin/prompts","/admin/system","/admin/mfa","/admin/system/design","/admin/payments","/admin/payments/premium"]', 'Settings tabs = the old addresses');
   assert(!PAGES.has('/admin/settings') && /\{ from: "\/admin\/settings", to: "\/admin\/system" \}/.test(get('lib/admin/nav-redirects.ts')), 'no new /admin/settings page; its redirect unchanged');
-  assert(/\/admin\/mock-tests\/programs\?category=\$\{pattern\.categorySlug\}`\} className=\{studioQuietAction\}>\s*Test types\s*<\/Link>/.test(get('components/admin/admin-patterns-manager.tsx')), 'Patterns links "Test types"');
+  assert(/\/admin\/mock-tests\/programs\?category=\$\{pattern\.categorySlug\}`\} className=\{studioQuietAction\}>\s*Test types\s*<\/Link>/.test(get('components/admin/admin-sections-manager.tsx')), 'the pattern page links "Test types" (ADMIN-UX-12 moved the link from the Patterns rows)');
   const texts = ['app', 'components'].flatMap((d) => walk(d).concat([])).length; // pages only; link texts below
   const srcs = ['components/admin', 'app/(site)/admin'].flatMap((d) => fs.readdirSync(path.join(ROOT, d), { recursive: true }).filter((f) => /\.tsx$/.test(f)).map((f) => `${d}/${String(f).replace(/\\/g, '/')}`));
   const stale = srcs.filter((f) => />\s*Test programs\s*</.test(get(f)) || /"Test programs"/.test(stripComments(get(f))));
@@ -199,15 +199,15 @@ test('U16-04 renamed routes resolve; Settings tabs are the old URLs; no new rout
   const info = ruleRoutes(read);
   fires(() => ruleRoutes(mut(NAV_F, '{ label: "System", href: "/admin/system", access: "admin" }', '{ label: "System", href: "/admin/settings", access: "admin" }')), 'Settings tab at a new URL');
   fires(() => ruleRoutes(mut(NAV_F, 'label: "Test types", href: "/admin/mock-tests/programs"', 'label: "Test types", href: "/admin/test-types"')), 'renamed URL');
-  fires(() => ruleRoutes(mut('components/admin/admin-patterns-manager.tsx', '                    Test types\n', '                    Daily program\n')), 'Patterns link text not renamed');
+  fires(() => ruleRoutes(mut('components/admin/admin-sections-manager.tsx', '          Test types\n', '          Daily program\n')), 'pattern-page link text not renamed');
   return info;
 });
 
 // ---------------------------------------------------------------- U16-05 staff filtering unchanged
-// pinned from origin/main 4ead5bde (lib/admin/nav.ts before ADMIN-UX-16; re-pinned from c34883e3 on the rebase: ADMIN-UX-11 replaced
-// the Questions tabs drafts / import / subtopics with add): the routes a staff user can reach from the nav
-const STAFF_ALL_ON = ['/admin', '/admin/achievements', '/admin/current-affairs', '/admin/exams', '/admin/exams/bodies', '/admin/exams/categories', '/admin/exams/cycles', '/admin/feedback', '/admin/institutes', '/admin/knowledge', '/admin/live-tests', '/admin/mfa', '/admin/mock-tests', '/admin/mock-tests/patterns', '/admin/mock-tests/programs', '/admin/mock-tests/sections', '/admin/questions', '/admin/questions/add', '/admin/questions/review', '/admin/support', '/admin/support/flags', '/admin/syllabus'];
-const STAFF_ALL_OFF = ['/admin', '/admin/current-affairs', '/admin/exams', '/admin/exams/bodies', '/admin/exams/categories', '/admin/exams/cycles', '/admin/feedback', '/admin/institutes', '/admin/knowledge', '/admin/mfa', '/admin/mock-tests', '/admin/mock-tests/patterns', '/admin/mock-tests/programs', '/admin/mock-tests/sections', '/admin/questions', '/admin/questions/add', '/admin/questions/review', '/admin/support/flags', '/admin/syllabus'];
+// pinned from origin/main e378addc (lib/admin/nav.ts before ADMIN-UX-16). Re-pinned on rebases: c34883e3 → 4ead5bde (ADMIN-UX-11
+// replaced the Questions tabs drafts / import / subtopics with add) → e378addc (ADMIN-UX-12 removed the Sections tab): the routes a staff user can reach from the nav
+const STAFF_ALL_ON = ['/admin', '/admin/achievements', '/admin/current-affairs', '/admin/exams', '/admin/exams/bodies', '/admin/exams/categories', '/admin/exams/cycles', '/admin/feedback', '/admin/institutes', '/admin/knowledge', '/admin/live-tests', '/admin/mfa', '/admin/mock-tests', '/admin/mock-tests/patterns', '/admin/mock-tests/programs', '/admin/questions', '/admin/questions/add', '/admin/questions/review', '/admin/support', '/admin/support/flags', '/admin/syllabus'];
+const STAFF_ALL_OFF = ['/admin', '/admin/current-affairs', '/admin/exams', '/admin/exams/bodies', '/admin/exams/categories', '/admin/exams/cycles', '/admin/feedback', '/admin/institutes', '/admin/knowledge', '/admin/mfa', '/admin/mock-tests', '/admin/mock-tests/patterns', '/admin/mock-tests/programs', '/admin/questions', '/admin/questions/add', '/admin/questions/review', '/admin/support/flags', '/admin/syllabus'];
 function ruleStaff(get) {
   const N = loadSrc(get(NAV_F));
   for (const [flags, want] of [[ON, STAFF_ALL_ON], [OFF, STAFF_ALL_OFF]]) {
