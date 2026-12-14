@@ -934,7 +934,7 @@ Paste your questions below this line:`;
               </div>
               {(typeFigText || typeFigOpts || typeImgOpts) && (
                 <p className="text-[13px] text-warning-800" data-bulk-image-limit="">
-                  Rows with an image are not imported today (the checks refuse them). See step 2.
+                  Rows with an image are not imported today (the checks refuse them). A plain link in the text is imported as text only. See step 2.
                 </p>
               )}
             </div>
@@ -992,7 +992,7 @@ Paste your questions below this line:`;
           <StudioPanel className="space-y-4">
             <h2 className="text-[15px] font-bold text-fg">Add images</h2>
             <p role="note" className="rounded-control border border-warning-200 bg-warning-50 p-3 text-[13px] text-warning-900" data-bulk-image-limit="">
-              You can upload images and copy their links, but today&apos;s checks do not import a row that uses an image (a figure, image options or an image in the text): such rows are listed as not imported. Import text-only rows.
+              You can upload images and copy their links, but today&apos;s checks do not import a row that uses an image: the image column, image options, or an image written into the question, an option or the explanation. Such rows are listed as not imported. A plain link typed into the text is imported, but as text: students see the link, not the picture.
             </p>
             <div role="radiogroup" aria-label="Image kind" className="flex flex-wrap gap-2">
               <button type="button" role="radio" aria-checked={uploadFolder === "questions"} onClick={() => setUploadFolder("questions")} className={chipClass(uploadFolder === "questions")}>Question figures</button>

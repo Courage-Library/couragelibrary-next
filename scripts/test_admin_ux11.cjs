@@ -19,7 +19,8 @@
  *   U-08 Bank loader (D5): +1 read at most vs main (8 → 9 .from(), the subtopics list); read-only (no insert / update /
  *        delete / upsert / rpc); no correct rate, no history, no "added by" filter on the screens
  *   U-09 image limit (D2): the REAL csvRowToItem + gate1Item / gate2Item still refuse every image form a row can carry;
- *        the Bulk import text says so. If the checks ever accept images, this fails: change the text with them
+ *        the Bulk import text says so. A plain link in the question, an option or the explanation passes and is kept as
+ *        text, and the text says that too. If either ever changes, this fails: change the text with the checks
  *   U-10 addresses: the retired ones redirect (factory, review/focus, bulk-import, drafts, import); every tab and
  *        sub-tab is a page with the staff guard; /admin/questions/subtopics stays a real page
  *   U-11 D6: Save draft, THEN the existing applySubtopicsAction; a failure says "Draft saved — subtopic not set" with
@@ -319,13 +320,26 @@ async function ruleImageLimit(bulk) {
     'an option image key': { options: JSON.stringify({ A: { text: '12', image: IMG }, B: '14', C: '16', D: '18' }) },
     'a markdown image in the question': { question_text: `Find the missing number. ![fig](${IMG})` },
     'a markdown image in the explanation': { explanation: `Each term adds 2 to the one before it, see ![fig](${IMG}) for the full series.` },
+    'a markdown image in an option': { options: JSON.stringify({ A: `![12](${IMG})`, B: '14', C: '16', D: '18' }) },
   };
   for (const [k, patch] of Object.entries(forms)) {
     const errs = run(patch);
     assert(errs.some((e) => /image/i.test(e)), `the checks now accept ${k}: change the Bulk import image text with them`);
   }
+  // a plain link typed into the text passes and is kept verbatim (students see the address as text, not a picture)
+  const bare = {
+    question: [{ question_text: `Find the missing number. ${IMG}` }, (it) => it.stem],
+    option: [{ options: JSON.stringify({ A: `12 ${IMG}`, B: '14', C: '16', D: '18' }) }, (it) => it.options[0].text],
+    explanation: [{ explanation: `Each term adds 2 to the one before it, so it is 14. See ${IMG}` }, (it) => it.explanationMd],
+  };
+  for (const [k, [patch, pick]] of Object.entries(bare)) {
+    assert(run(patch).length === 0, `a plain link in the ${k} is now refused: change the Bulk import image text with it`);
+    const cleaned = QuestionValidationService.gate2Item(csvRowToItem({ ...base, ...patch }, 1), { gate: 'G2', passed: true, errors: [], warnings: [] });
+    assert(String(pick(cleaned)).includes(IMG), `a plain link in the ${k} is no longer kept as text: change the Bulk import image text with it`);
+  }
   const b = code(bulk);
   assert(/data-bulk-image-limit/.test(b) && /do not import a row that uses an image/.test(b), 'the Bulk import image-limit text is missing');
+  assert(/A plain link typed into the text is imported, but as text: students see the link, not the picture\./.test(b), 'the Bulk import text does not say what happens to a plain link');
   return Object.keys(forms).length;
 }
 function ruleAddresses(redirects, has) {
@@ -446,7 +460,8 @@ function ruleKeys(review) {
   await test('U-09 image limit (D2): the real checks refuse every image form; the text says so', async () => {
     const n = await ruleImageLimit(SRC.bulk);
     await fires(() => ruleImageLimit(swap(SRC.bulk, 'do not import a row that uses an image', 'import rows with images')), 'text removed');
-    return `${n} image forms refused by gate 1 / gate 2`;
+    await fires(() => ruleImageLimit(swap(SRC.bulk, 'students see the link, not the picture.', 'images are not supported.')), 'plain-link sentence removed');
+    return `${n} image forms refused by gate 1 / gate 2; plain links in question, option, explanation kept as text`;
   });
   await test('U-10 addresses: retired ones redirect; tabs are guarded pages; subtopics stays', async () => {
     ruleAddresses(SRC.redirects, exists);
