@@ -215,11 +215,16 @@ export function AdminSidebar({
   const [tip, setTip] = useState<{ label: string; top: number; left: number } | null>(null);
   const asideRef = useRef<HTMLElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const d = dialogRef.current;
     if (!d) return;
-    if (drawerOpen && !d.open) d.showModal();
+    // the modal's first focus is a real control (Close), never the drawer's scroll box
+    if (drawerOpen && !d.open) {
+      d.showModal();
+      closeRef.current?.focus();
+    }
     if (!drawerOpen && d.open) d.close();
   }, [drawerOpen]);
   useEffect(() => setDrawerOpen(false), [pathname]);
@@ -322,6 +327,7 @@ export function AdminSidebar({
           <div className="flex items-center justify-between gap-2">
             <Brand onNavigate={() => setDrawerOpen(false)} />
             <button
+              ref={closeRef}
               type="button"
               onClick={() => setDrawerOpen(false)}
               className="focus-ring inline-flex size-11 shrink-0 items-center justify-center rounded-[10px] text-cl-charcoal hover:bg-cl-cloud"

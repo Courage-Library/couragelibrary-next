@@ -7,9 +7,10 @@
 [data-admin-sidebar] {
   width: 248px;
 }
-[data-admin-sidebar] .cl-nav-dot,
-[data-admin-sidebar] .cl-nav-divider,
-[data-admin-sidebar] .cl-nav-when-narrow {
+/* full width (and the phone drawer, which is never narrow): no rail dots / dividers / "Expand" */
+.cl-nav-dot,
+.cl-nav-divider,
+.cl-nav-when-narrow {
   display: none;
 }
 
