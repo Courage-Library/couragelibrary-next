@@ -87,9 +87,10 @@ test('D2-03 /admin/users: guard first; service role never reaches the client; br
   const p = code(read('app/(site)/admin/students/page.tsx'));
   const body = p.slice(p.indexOf('export default async function AdminUsersPage('));
   assert(body.indexOf('await requireAdminPage({ path: "/admin/students" });') > 0 && body.indexOf('await requireAdminPage') < body.indexOf('await searchParams'), 'admin-only guard is the first await');
-  assert(/listDirectoryUsers\(/.test(p), 'uses the directory');
+  // ADMIN-UX-13 (owner decision 1): the Students page reads ONE bounded scan (lib/admin/students-directory.ts, server-only)
+  assert(/loadStudentDirectory\(/.test(p) && /^import "server-only";/m.test(read('lib/admin/students-directory.ts')), 'uses the directory');
   const m = read('components/admin/admin-users-manager.tsx');
-  assert(!/"use client"/.test(m) && !/users-directory"/.test(m) && !/createAdmin|SERVICE_ROLE/.test(m), 'manager: server component, no server module / key');
+  assert(!/"use client"/.test(m) && !/(users|students)-directory"|support-inbox\.server"/.test(m) && !/createAdmin|SERVICE_ROLE/.test(m), 'manager: server component, no server module / key');
   const offenders = [];
   const walk = (d) => {
     for (const f of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) {
@@ -97,7 +98,7 @@ test('D2-03 /admin/users: guard first; service role never reaches the client; br
       if (f.isDirectory()) { if (!/node_modules|\.next/.test(rel)) walk(rel); continue; }
       if (!/\.(ts|tsx)$/.test(f.name)) continue;
       const s = read(rel);
-      if (/"use client"/.test(s) && /lib\/admin\/users-directory"|createAdminServerSupabaseClient/.test(s)) offenders.push(rel);
+      if (/"use client"/.test(s) && /lib\/admin\/(users-directory|students-directory|support-inbox\.server)"|createAdminServerSupabaseClient/.test(s)) offenders.push(rel);
     }
   };
   ['app', 'components', 'lib'].forEach(walk);

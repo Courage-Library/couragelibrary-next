@@ -10,10 +10,10 @@ import { PanelSection } from "@/components/admin/inbox/ui";
 import { btnSecondary } from "@/components/admin/exam-onboarding/exams-ui";
 import { chipOf, FLAG_REASONS, type WaitingCounts } from "@/lib/admin/support-inbox";
 import { istStamp } from "@/lib/admin/students-view";
-import type { FlagInboxItem } from "@/lib/admin/support-inbox.server";
+import type { FlagInboxItem } from "@/lib/admin/support-inbox";
 
 /**
- * D-1 / ADMIN-UX-13 (#150): community flags in the shared inbox layout (Waiting = PENDING · Kept = RESOLVED_DISMISSED ·
+ * D-1 / ADMIN-UX-13 (item 150): community flags in the shared inbox layout (Waiting = PENDING · Kept = RESOLVED_DISMISSED ·
  * Hidden = RESOLVED_REMOVED). The panel shows the post in context (the discussion, the message it replied to, the flagged
  * post), the reason and how many flags the post has; Keep / Hide post… / Open thread. The decision is the SAME
  * resolveCommunityFlagAction (Keep = DISMISSED, Hide = RESOLVED: removes a message, locks a thread) — no rule change.

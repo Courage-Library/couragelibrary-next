@@ -1,5 +1,5 @@
 /**
- * ADMIN-UX-13 (#149): view types + formatters shared by the Students pages (server and client). Pure — no clients, no
+ * ADMIN-UX-13 (item 149): view types + formatters shared by the Students pages (server and client). Pure — no clients, no
  * env. Dates are India time.
  */
 export interface StudentDetail {
@@ -65,7 +65,7 @@ export function istDate(iso: string | null | undefined): string {
 
 /** "07 Dec 2026, 14:05" (India time, 24 h) */
 export function istStamp(iso: string): string {
-  return new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+  return new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 
 /** "Mon 7 Dec" for a YYYY-MM-DD day */

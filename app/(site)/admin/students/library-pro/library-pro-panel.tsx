@@ -11,7 +11,7 @@ import { grantLibraryProAction, revokeLibraryProAction } from "@/app/(site)/admi
 import { searchMembersAction } from "@/app/(site)/admin/students/actions";
 
 /**
- * ADMIN-UX-13 (#149 B): Library Pro — the grants list (member, from – to, granted by, Active / Ended, "End early…" with an
+ * ADMIN-UX-13 (item 149 B): Library Pro — the grants list (member, from – to, granted by, Active / Ended, "End early…" with an
  * in-page confirm) and the "Give Library Pro" panel (member search, 1 / 3 / 6 months / Custom, ONE confirm). The SAME
  * actions as before (grantLibraryProAction / revokeLibraryProAction, admin only, audited) — the grant rules are unchanged
  * (an end date between tomorrow and 400 days; no payment). No note field (owner decision 2).

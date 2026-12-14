@@ -2,34 +2,18 @@ import "server-only";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { reportWriteFailure } from "@/lib/ops/write-failure";
 import { isSupportTicketsEnabled } from "@/lib/support/tickets";
-import { WAITING_STATUSES, type WaitingCounts } from "./support-inbox";
+import { WAITING_STATUSES, type FlagInboxItem, type WaitingCounts } from "./support-inbox";
+
+export type { FlagInboxItem };
 
 /**
- * ADMIN-UX-13 (#150): the waiting counts of Reports & support (head counts, service role, server-only). Called by the
+ * ADMIN-UX-13 (item 150): the waiting counts of Reports & support (head counts, service role, server-only). Called by the
  * inbox pages after their guard. Question reports are admin-only, so a staff viewer gets reports: null (never the
  * number). ADMIN-UX-16 can use the same function for the sidebar badge / section tabs. A failed count is null ("—").
  */
-export interface FlagInboxItem {
-  id: string;
-  status: string;
-  reason: string;
-  details: string | null;
-  createdAt: string;
-  targetType: "THREAD" | "MESSAGE";
-  targetId: string;
-  /** flags on the same post (any status) */
-  flagCount: number;
-  threadId: string | null;
-  threadTitle: string;
-  threadLocked: boolean;
-  /** the flagged post (a message, or the thread's first message) */
-  post: { text: string; author: string; createdAt: string | null; removed: boolean } | null;
-  /** the message it replied to, when there is one */
-  before: { text: string; author: string } | null;
-}
 
 /**
- * ADMIN-UX-13 (#150): the community flags with each post in context — one read per table (flags, messages, threads,
+ * ADMIN-UX-13 (item 150): the community flags with each post in context — one read per table (flags, messages, threads,
  * first messages, author names), never one per flag. Service role, after the page guard (staff + admin, unchanged).
  * Read-only; the decision stays resolveCommunityFlagAction.
  */

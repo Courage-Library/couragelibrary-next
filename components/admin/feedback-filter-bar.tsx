@@ -6,7 +6,7 @@ import { activeWhen, FEEDBACK_ORIGINS, whenChips } from "@/lib/expo/feedback-vie
 /**
  * FEEDBACK-FILTER: the /admin/feedback filter bar — server-rendered links + ONE plain GET form (it only changes the URL:
  * no action, no server action, no write). Days are India time (lib/expo/feedback-filter.ts).
- * ADMIN-UX-13 (#151): three chip rows — Source (with counts; only sources that exist), When (Today / 7 / 30 days /
+ * ADMIN-UX-13 (item 151): three chip rows — Source (with counts; only sources that exist), When (Today / 7 / 30 days /
  * Custom, + the expo day when the Expo is chosen) and Show (All / With a comment / Rating 1–2, with counts).
  */
 export interface FeedbackChipCounts {

@@ -8,7 +8,7 @@ import { EXPO_FEEDBACK_COPY as F } from "@/content/expo/feedback-copy";
 import { cameFrom, feedbackCsv, istStamp, originLabel, type FeedbackRowLike } from "@/lib/expo/feedback-view";
 
 /**
- * ADMIN-UX-13 (#151): the Feedback list + side panel — READ-ONLY (no edit, no delete). Visitors are anonymous: the rows
+ * ADMIN-UX-13 (item 151): the Feedback list + side panel — READ-ONLY (no edit, no delete). Visitors are anonymous: the rows
  * carry the visitor's answers only. "Download CSV" is drawn only when the server says the viewer is an admin
  * (canDownload); the file is built from the rows on screen (no extra read).
  */

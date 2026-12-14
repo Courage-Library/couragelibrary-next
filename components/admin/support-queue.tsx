@@ -2,7 +2,7 @@
 
 /**
  * F11 admin: support queue — set status and reply (audited server action); the student's text is read-only.
- * ADMIN-UX-13 (#150): drawn in THE shared inbox layout (Open = OPEN + IN_PROGRESS · Answered = RESOLVED · Closed = CLOSED,
+ * ADMIN-UX-13 (item 150): drawn in THE shared inbox layout (Open = OPEN + IN_PROGRESS · Answered = RESOLVED · Closed = CLOSED,
  * a display mapping only). The panel: subject, student (name; e-mail + "Open in Students" only when the server sent them
  * — admins), the conversation (the student's message + the one staff reply the ticket stores), reply + status after
  * sending. ONLY the existing updateTicketAction; one reply per ticket, so sending replaces the previous reply.

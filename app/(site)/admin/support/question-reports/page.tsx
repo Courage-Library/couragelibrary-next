@@ -13,7 +13,7 @@ export const metadata = {
 /**
  * F2 (#79): "Report this question" review list — ADMIN ONLY (reports are never shown to other users; staff no longer
  * read them — /admin/reports redirects here). Data: question_errata_reports via the service-role AdminService.
- * ADMIN-UX-13 (#150): drawn in the shared Reports & support inbox layout.
+ * ADMIN-UX-13 (item 150): drawn in the shared Reports & support inbox layout.
  */
 const REPORT_STATUSES = ["OPEN", "UNDER_REVIEW", "VERIFIED", "RESOLVED", "REJECTED"];
 

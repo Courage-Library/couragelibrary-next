@@ -18,6 +18,12 @@
  *        user_profiles or shows a listUsers total; the users directory's cards come ONLY from fn_admin_user_counts
  *        (migration 152, the same SQL QA form as QF-3), null on error (never an unfiltered fallback), with the
  *        "N test accounts excluded" line; getAdminOverview has no user count. Negative controls in QF-6.
+ *        ADMIN-UX-13 (owner decision 1, 14 Dec 2026): Admin › Students takes its four counts from ONE source — the same
+ *        bounded account scan as its list, every row marked by isTestAccount (lib/admin/test-accounts.ts: the QA domain +
+ *        @example.test + @couragelibrary.internal), test rows never counted, null ("Not available") on a cap or a read
+ *        failure (never an unfiltered fallback), and the list's "N test accounts hidden" line. Same meaning; the
+ *        directory pins above stay (its fn_admin_user_counts read is unchanged); fn_admin_user_counts (152) and
+ *        isQaIdentity are unchanged.
  * Run: node scripts/test_qa_flags_identity.cjs
  */
 const fs = require('fs');
@@ -127,6 +133,10 @@ const ADMIN_DIRS = ['app/(site)/admin', 'app/api/admin', 'lib/admin', 'component
 const ADMIN_FILES = () => [...ADMIN_DIRS.flatMap((d) => walk(d)), ...fs.readdirSync(path.join(ROOT, 'services')).filter((f) => /^admin.*\.ts$/.test(f)).map((f) => `services/${f}`)].filter((f) => /\.tsx?$/.test(f));
 const DIR = 'lib/admin/users-directory.ts';
 const CARDS = 'components/admin/admin-users-manager.tsx';
+const CORE = 'lib/admin/students-core.ts';
+const SDIR = 'lib/admin/students-directory.ts';
+const TESTACC = 'lib/admin/test-accounts.ts';
+const BROWSER = 'components/admin/students/students-browser.tsx';
 const OVERVIEW = 'services/admin.service.ts';
 const MIG152 = 'supabase/migrations/20261203000152_admin_qa_exclude_user_counts.sql';
 function checkAdminCounts(over = {}, extra = []) {
@@ -148,14 +158,25 @@ function checkAdminCounts(over = {}, extra = []) {
   assert(!/totalAuthUsers|totalProfiles/.test(dir), 'the directory still returns an unfiltered total');
   const cards = get(CARDS);
   assert(!/totalAuthUsers|totalProfiles/.test(cards) && !/\{total\}/.test(cards.split('<form')[0]), 'the cards still show an unfiltered number');
-  assert(/counts\.authReal/.test(cards) && /counts\.profilesReal/.test(cards) && /test \$\{counts\.qaExcluded === 1 \? "account" : "accounts"\} excluded/.test(cards), 'the cards must show the real counts and "N test accounts excluded"');
+  // ADMIN-UX-13 (owner decision 1): the Students cards = studentCounts over the SAME scanned rows as the list; every row is
+  // marked by isTestAccount (the QA domain included) and test rows are never counted; null ("Not available") on a cap or a
+  // read failure; the list says how many test accounts it hides
+  const ta = get(TESTACC);
+  assert(/export const TEST_ACCOUNT_DOMAINS = \[[^\]]*"@courage-library\.test"[^\]]*\] as const;/.test(ta) && /e\.endsWith\(d\) && e\.length > d\.length/.test(ta), 'the test-account rule must cover the QA domain (address end)');
+  const core = get(CORE);
+  assert(/import \{ isTestAccount \} from "\.\/test-accounts";/.test(core) && /isTest: isTestAccount\(email\),/.test(core), 'the student rows must be marked by isTestAccount');
+  assert(/const real = rows\.filter\(\(r\) => !r\.isTest\);/.test(core) && /const students = real\.filter\(\(r\) => r\.role === "student"\);/.test(core) && /missingProfiles: real\.filter\(/.test(core), 'the counts must leave every test row out');
+  assert(/counts: capped \? null : studentCounts\(all, nowMs\),/.test(core), 'a capped scan must give null ("Not available"), never an undercount');
+  assert(/if \(!loaded\) \{\s*return \{ rows: \[\], total: 0, counts: null,/.test(get(SDIR)), 'a read failure must give null counts (no fallback)');
+  assert(/const c = view\.counts;/.test(cards) && ['students', 'joinedThisWeek', 'activeLast7Days', 'onPro'].every((k) => new RegExp(`value=\\{c \\? c\\.${k} : null\\}`).test(cards)) && !/view\.total/.test(cards), 'the cards must show the real counts only (Not available when null)');
+  assert(/\{view\.testHidden\} test \{view\.testHidden === 1 \? "account" : "accounts"\} hidden/.test(get(BROWSER)), 'the list must say "N test accounts hidden"');
   // 4. no user count in the overview
   const ov = (get(OVERVIEW).match(/static async getAdminOverview\(\)[\s\S]*?\n  \}\n/) || [])[0];
   assert(ov && !/totalUsers|user_profiles/.test(ov), 'getAdminOverview counts users again (or is missing)');
   // 5. migration 152: the same SQL QA form as QF-3, on both counts
   const mig = over[MIG152] ?? read(MIG152);
   assert((mig.match(/lower\(u\.email\) LIKE '%@courage-library\.test'/g) || []).length === 2 && !/LIKE '%@(?!courage-library\.test')/.test(mig), "fn_admin_user_counts must use the QF-3 SQL form (lower(email) LIKE '%@courage-library.test') for auth AND profiles");
-  return `${files.length} admin files: no direct user count; cards from fn_admin_user_counts only; overview has none`;
+  return `${files.length} admin files: no direct user count; Students cards from the isTestAccount rows (null on cap / failure); directory from fn_admin_user_counts; overview has none`;
 }
 
 function checkProvisioning(s = SRC) {
@@ -201,8 +222,12 @@ function checkProvisioning(s = SRC) {
       ['QF-7: another admin file shows a listUsers total', () => checkAdminCounts({}, [['lib/admin/x.ts', 'const { data } = await admin.auth.admin.listUsers(); const n = data.total;']])],
       ['QF-7: the directory falls back to an unfiltered count', () => checkAdminCounts({ [DIR]: amut(DIR, '    logRead("fn_admin_user_counts", error.code);\n    return null;', '    logRead("fn_admin_user_counts", error.code);\n    const { count } = await admin.from("user_profiles").select("id", { count: "exact", head: true });\n    return { authReal: count ?? 0, profilesReal: count ?? 0, qaExcluded: 0 };') })],
       ['QF-7: the cards take the QA-inclusive total', () => checkAdminCounts({ [DIR]: amut(DIR, 'authReal: row.auth_real,', 'authReal: row.auth_total,') })],
-      ['QF-7: the cards show the list total', () => checkAdminCounts({ [CARDS]: amut(CARDS, '{show(counts ? counts.authReal : null)}', '{total}') })],
-      ['QF-7: the excluded line removed', () => checkAdminCounts({ [CARDS]: amut(CARDS, 'excluded` :', '` :') })],
+      ['QF-7: the cards show the list total', () => checkAdminCounts({ [CARDS]: amut(CARDS, '<CountCard label="Students" value={c ? c.students : null} />', '<CountCard label="Students" value={view.total} />') })],
+      ['QF-7: the hidden line removed', () => checkAdminCounts({ [BROWSER]: amut(BROWSER, '{view.testHidden} test {view.testHidden === 1 ? "account" : "accounts"} hidden', '') })],
+      ['QF-7: the Students counts include test rows', () => checkAdminCounts({ [CORE]: amut(CORE, 'const real = rows.filter((r) => !r.isTest);', 'const real = rows;') })],
+      ['QF-7: a capped scan undercounts', () => checkAdminCounts({ [CORE]: amut(CORE, 'counts: capped ? null : studentCounts(all, nowMs),', 'counts: studentCounts(all, nowMs),') })],
+      ['QF-7: the QA domain dropped from the test-account rule', () => checkAdminCounts({ [TESTACC]: amut(TESTACC, '"@courage-library.test", ', '') })],
+      ['QF-7: a read failure falls back to zero counts', () => checkAdminCounts({ [SDIR]: amut(SDIR, 'return { rows: [], total: 0, counts: null,', 'return { rows: [], total: 0, counts: { students: 0, joinedThisWeek: 0, activeLast7Days: 0, onPro: 0, missingProfiles: 0 },') })],
       ['QF-7: the function uses another domain rule', () => checkAdminCounts({ [MIG152]: amut(MIG152, "LIKE '%@courage-library.test'))::integer AS qa\n        FROM public.user_profiles", "LIKE '%@example.test'))::integer AS qa\n        FROM public.user_profiles") })],
     ];
     const missed = [];

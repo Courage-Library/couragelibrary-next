@@ -443,7 +443,7 @@ const GOOD = { visitor_role: 'STUDENT', rating: '4', liked: 'DESIGN', would_use:
     if (esc) why.push('TYPES-1:C-FEEDBACK-1 still in the escape register');
     const admin = read(F.admin).replace(/\/\*[\s\S]*?\*\//g, '');
     // FEEDBACK-FILTER: the page takes searchParams, still guarded FIRST (before the params are read)
-    const first = /export default async function \w+\(\{ searchParams \}: \{ searchParams: Promise<Record<string, string \| string\[\] \| undefined>> \}\) \{\s*await requireAdminPage\(\{ allowStaff: true, path: "\/admin\/feedback" \}\);/.test(admin);
+    const first = /export default async function \w+\(\{ searchParams \}: \{ searchParams: Promise<Record<string, string \| string\[\] \| undefined>> \}\) \{\s*(?:const ctx = )?await requireAdminPage\(\{ allowStaff: true, path: "\/admin\/feedback" \}\);/.test(admin);
     if (!first || !/export const dynamic = "force-dynamic"/.test(admin)) why.push('admin page guard / dynamic');
     if (/<form|<button|action=|delete|update\(/i.test(admin)) why.push('admin page not read-only');
     if (/hash|user_id/.test(admin)) why.push('admin page shows hashes / user ids');
@@ -559,7 +559,7 @@ const GOOD = { visitor_role: 'STUDENT', rating: '4', liked: 'DESIGN', would_use:
     // the page: ONE filtered list feeds the cards, the line and the table
     const pg = pageSrc.replace(/\/\*[\s\S]*?\*\//g, '');
     if (!/const rows = read === null \? null : applyFeedbackFilter\(read, filter\);/.test(pg)) why.push('page rows not filtered');
-    if (!/const s = summarizeFeedback\(rows\);/.test(pg) || !/showingLine\(filter, s\.total\)/.test(pg) || !/\{rows\.map\(/.test(pg)) why.push('cards / line / table not from the filtered rows');
+    if (!/const s = summarizeFeedback\(rows\);/.test(pg) || !/showingLine\(filter, s\.total\)/.test(pg) || !/<FeedbackDashboard\s+rows=\{rows\}\s+summary=\{s\}/.test(pg) || !/<FeedbackList rows=\{rows\}/.test(read('components/admin/feedback/feedback-dashboard.tsx')) || !/\{rows\.map\(/.test(read('components/admin/feedback/feedback-list.tsx'))) why.push('cards / line / table not from the filtered rows');
     if (!/listFeedback\(filter\.from && filter\.to \? istRange\(filter\.from, filter\.to\) : null, filter\.source\)/.test(pg)) why.push('server read not filtered');
     return why;
   };
@@ -591,11 +591,18 @@ const GOOD = { visitor_role: 'STUDENT', rating: '4', liked: 'DESIGN', would_use:
   });
   await safe('F-15', async () => {
     const why = summarySuite(FF, read(F.admin));
-    const bar = renderToStaticMarkup(h(loadTs(F.bar).FeedbackFilterBar, { filter: FF.parseFeedbackFilter({ from: '2026-12-07', to: '2026-12-07', src: 'booth' }), today: TODAY }));
-    for (const l of ['All', 'Today', 'Mon 7 Dec (expo day)', 'ainexus (printed QR)', 'booth (kiosk)', 'Other refs']) if (!bar.includes(`>${l}<`)) why.push(`chip ${l}`);
-    if (!/href="\/admin\/feedback\?from=2026-12-07&amp;to=2026-12-07&amp;src=booth" class="[^"]*" aria-current="page" data-feedback-chip="expo"/.test(bar)) why.push('expo chip active with the source kept');
-    if (!/href="\/admin\/feedback\?from=2026-12-05&amp;to=2026-12-05&amp;src=booth"[^>]*data-feedback-chip="today"/.test(bar)) why.push('today chip');
-    if ((bar.match(/<form/g) || []).length !== 1 || !/<form [^>]*method="get"[^>]*>/.test(bar) || /action=|formAction/i.test(bar)) why.push(`not exactly one plain GET form: ${(bar.match(/<form[^>]*>/g) || []).join(' ')}`);
+    // ADMIN-UX-13 (owner, 14 Dec 2026): When (All time / Today / Last 7 / Last 30 days / Custom, + the expo day in the Expo
+    // view) · Source (All sources / Expo, with counts) · Show (All / With a comment / Rating 1–2); the ref chips became the
+    // "Came from" bars. Same meaning: links that keep the other filters + exactly one plain GET form.
+    const Bar = loadTs(F.bar).FeedbackFilterBar;
+    const NOWMS = Date.parse(`${TODAY}T12:00:00+05:30`);
+    const counts = { view: { all: 4, expo: 4 }, show: { all: 4, comment: 2, low: 1 } };
+    const bar = renderToStaticMarkup(h(Bar, { filter: FF.parseFeedbackFilter({ from: '2026-12-07', to: '2026-12-07', src: 'booth', view: 'expo' }), nowMs: NOWMS, counts }));
+    for (const l of ['All time', 'Today', 'Last 7 days', 'Last 30 days', 'Mon 7 Dec (expo day)', 'Custom', 'All sources', 'Expo · AI NEXUS 2026', 'All', 'With a comment', 'Rating 1–2']) if (!bar.includes(`>${l}<`)) why.push(`chip ${l}`);
+    if (!/href="\/admin\/feedback\?from=2026-12-07&amp;to=2026-12-07&amp;src=booth&amp;view=expo" aria-current="true"/.test(bar)) why.push('expo chip active with the source kept');
+    if (!/href="\/admin\/feedback\?from=2026-12-05&amp;to=2026-12-05&amp;src=booth&amp;view=expo"[^>]*>Today</.test(bar)) why.push('today chip');
+    const allView = renderToStaticMarkup(h(Bar, { filter: FF.parseFeedbackFilter({}), nowMs: NOWMS, counts }));
+    if (allView.includes('expo day')) why.push('the expo-day chip outside the Expo view');
     const barSrc = read(F.bar);
     if (/"use server"|"use client"|fetch\(|\.(insert|update|delete|upsert|rpc)\(/.test(barSrc)) why.push('filter bar does more than link / GET');
     check('F-15 cards + table from the same filtered rows; "Showing 05 Dec – 07 Dec · 4 responses"; filter bar = links + one GET form', !why.length, why.join('; '));

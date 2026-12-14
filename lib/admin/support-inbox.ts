@@ -1,5 +1,5 @@
 /**
- * ADMIN-UX-13 (#150): Reports & support — ONE inbox for Tickets · Question reports · Community flags. Pure (no clients,
+ * ADMIN-UX-13 (item 150): Reports & support — ONE inbox for Tickets · Question reports · Community flags. Pure (no clients,
  * no env; the offline gate ADMIN-UX-13 loads it): the status → chip mapping of each kind, "waiting", the dismiss-reason
  * rule and the search. Display mapping ONLY — the stored statuses and the actions are unchanged (owner decisions 3–4).
  */
@@ -104,4 +104,24 @@ export interface WaitingCounts {
   /** null for staff (question reports are admin-only) or when the count could not be read */
   reports: number | null;
   flags: number | null;
+}
+
+/** one community flag with its post in context (built by loadFlagInbox, lib/admin/support-inbox.server.ts) */
+export interface FlagInboxItem {
+  id: string;
+  status: string;
+  reason: string;
+  details: string | null;
+  createdAt: string;
+  targetType: "THREAD" | "MESSAGE";
+  targetId: string;
+  /** flags on the same post (any status) */
+  flagCount: number;
+  threadId: string | null;
+  threadTitle: string;
+  threadLocked: boolean;
+  /** the flagged post (a message, or the thread's first message) */
+  post: { text: string; author: string; createdAt: string | null; removed: boolean } | null;
+  /** the message it replied to, when there is one */
+  before: { text: string; author: string } | null;
 }

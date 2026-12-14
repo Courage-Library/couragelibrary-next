@@ -7,7 +7,7 @@ import { Facts, Initials, PanelSection, PlanTag, RoleTag, TestTag } from "@/comp
 import { istDate, relativeDay, type StudentDetail } from "@/lib/admin/students-view";
 
 /**
- * ADMIN-UX-13 (#149): the Students right panel — plan + "Give Library Pro…", read-only activity from existing data, open
+ * ADMIN-UX-13 (item 149): the Students right panel — plan + "Give Library Pro…", read-only activity from existing data, open
  * tickets, account basics and history. NO role change anywhere (owner scope). The detail is read on open through the
  * admin-only getStudentDetailAction (one student, no per-row reads).
  */

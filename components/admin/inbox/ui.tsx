@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/components/ui/cn";
 
 /**
- * ADMIN-UX-13 (#149 / #150 / #151): the small shared pieces of Students, Reports & support and Feedback — filter chips
+ * ADMIN-UX-13 (item 149 / item 150 / item 151): the small shared pieces of Students, Reports & support and Feedback — filter chips
  * (text + count, pressed state never colour alone), count cards ("Not available" instead of a guess), plan / role tags,
  * initials, blue bars (no amber — BRAND-1 B-08), the in-page confirm, and the empty state. Server-safe (no hooks).
  * Sentence case everywhere; targets ≥ 40 px (chips) / 48 px (buttons, fields).

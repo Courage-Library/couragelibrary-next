@@ -250,6 +250,7 @@ jobs:
           q ADMIN-DATA-1 node scripts/test_admin_data_1.cjs || fail=1
           q ADMIN-UX-6 node scripts/test_admin_ux6_knowledge.cjs || fail=1
           q ADMIN-UX-11 node scripts/test_admin_ux11.cjs || fail=1
+          q ADMIN-UX-13 node scripts/test_admin_ux13.cjs || fail=1
           q ADMIN-BUTTONS-1 node scripts/test_admin_buttons1.cjs || fail=1
           q ADMIN-SEC-1 node scripts/test_admin_sec1_knowledge_approve.cjs || fail=1
           q LESSON-NODE-ID-1 node scripts/test_lesson_node_id1.cjs || fail=1

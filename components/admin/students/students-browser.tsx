@@ -13,7 +13,7 @@ import { getStudentDetailAction } from "@/app/(site)/admin/students/actions";
 import { StudentPanel, type DetailLoader } from "./student-panel";
 
 /**
- * ADMIN-UX-13 (#149): the Students list — live search (name, e-mail, username), Plan / Role / Joined filters, "Show test
+ * ADMIN-UX-13 (item 149): the Students list — live search (name, e-mail, username), Plan / Role / Joined filters, "Show test
  * accounts" (off by default), the table (student, plan, role tag for Staff / Admin only, joined, last active) and the
  * right panel. The query lives in the URL (the server filters the same rows it counts); no Auth ID, no sync column.
  */

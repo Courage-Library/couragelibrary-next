@@ -20,6 +20,10 @@
  *         counts from the same list the filter uses
  *   B2-06 Schedules + Bulk import: real tablist / tab / tabpanel with arrow keys, underline style
  *   B2-07 R12: the question count is null on a failed read ("–"), never a made-up 0; failed toggles are shown
+ * ADMIN-UX-13 (owner, 14 Dec 2026): Question reports moved into the shared Reports & support inbox
+ *   (components/admin/inbox/inbox-layout.tsx, checked here as "inbox"): its one header, its status chips (counts and filter
+ *   from the SAME chip statuses), its row buttons and its StudioDrawer are now the P3-01 / 02 / 03 / 06 anchors. Same
+ *   meaning; the question bank, review and CA pins are ADMIN-UX-11's, unchanged here.
  * Run: node scripts/test_studio_phase3.cjs
  */
 const fs = require('fs');
@@ -52,6 +56,7 @@ const FILES = {
   addUi: 'components/admin/questions/question-ui.tsx',
   reportsPage: 'app/(site)/admin/support/question-reports/page.tsx',
   reports: 'components/admin/admin-question-reports-manager.tsx',
+  inbox: 'components/admin/inbox/inbox-layout.tsx',
   caHeader: 'components/admin/current-affairs/current-affairs-header.tsx',
   caStats: 'components/admin/current-affairs/current-affairs-stats-bar.tsx',
   caFilter: 'components/admin/current-affairs/current-affairs-filter-bar.tsx',
@@ -71,21 +76,24 @@ test('P3-01 Studio header with exactly ONE primary action per page', () => {
     assert(nPrim(page) === (k === 'review' ? 0 : 1), `${k}: ${nPrim(page)} primary actions on the page`);
     drawers.forEach((d, i) => assert(nPrim(d) <= 1, `${k}: drawer ${i + 1} has ${nPrim(d)} primary actions`));
   }
-  assert(/<StudioPageHeader\b/.test(S.reportsPage), 'reports page header');
+  // ADMIN-UX-13: the reports page draws the shared inbox; its ONE header has no primary action (decisions are in the panel)
+  assert(/<AdminQuestionReportsManager\b/.test(S.reportsPage) && /<InboxLayout\s+kind="reports"/.test(S.reports) && (S.inbox.match(/<h1\b/g) || []).length === 1 && !/studioPrimaryAction/.test(S.inbox), 'reports page header');
   assert(!/bg-(emerald|purple|indigo)-50 hover:bg-/.test(S.caHeader), 'CA: no coloured pseudo-primary buttons');
   return 'bank, review, reports, current affairs';
 });
 
 test('P3-02 D-5: each report count uses the same predicate as its filter', () => {
   const r = S.reports;
-  assert(/const countOf = \(key: string\) => \(key === "ALL" \? reports\.length : reports\.filter\(\(r\) => r\.status === key\)\.length\);/.test(r), 'count = r.status === key');
-  assert(/if \(selectedStatus !== "ALL" && r\.status !== selectedStatus\) return false;/.test(r), 'filter = r.status === key');
-  assert(/key: "VERIFIED"/.test(r) && /key: "RESOLVED"/.test(r) && !/"RESOLVED" \|\| r\.status === "VERIFIED"|VERIFIED"\s*\|\|/.test(r), 'Verified and Resolved counted separately');
+  // ADMIN-UX-13: counts and filter both use the chip's statuses (lib/admin/support-inbox.ts) on r.status
+  const inbox = code(read('lib/admin/support-inbox.ts'));
+  assert(/statusOf=\{\(r\) => r\.status\}/.test(r) && /out\[c\.key\] = statuses\.filter\(\(s\) => c\.statuses\.includes\(String\(s\)\)\)\.length;/.test(inbox) && /const counts = useMemo\(\(\) => chipCounts\(kind, items\.map\(statusOf\)\), \[kind, items, statusOf\]\);/.test(S.inbox), 'count = r.status === key');
+  assert(/const shown = items\.filter\(\(t\) => current\.statuses\.includes\(statusOf\(t\)\)/.test(S.inbox), 'filter = r.status === key');
+  assert(/\{ key: "verified", label: "Verified", statuses: \["VERIFIED"\] \}/.test(inbox) && /\{ key: "resolved", label: "Resolved", statuses: \["RESOLVED"\] \}/.test(inbox), 'Verified and Resolved counted separately');
 });
 
 test('P3-03 rows and counts are buttons; no clickable divs', () => {
   for (const [k, src] of Object.entries(S)) assert(!/<div[^>]*\sonClick=/.test(src.replace(/<dialog[\s\S]*?>/g, '')), `${k}: clickable <div>`);
-  assert(/<button type="button" onClick=\{\(\) => handleSelectReport\(r\)\}/.test(S.reports), 'report rows are buttons');
+  assert(/<button type="button" onClick=\{\(\) => setOpenId\(idOf\(t\)\)\}/.test(S.inbox) && /aria-pressed=\{on\}/.test(code(read('components/admin/inbox/ui.tsx'))), 'report rows are buttons');
   const strip = code(read('components/admin/studio/studio-page.tsx'));
   assert(/aria-pressed=\{!!s\.active\}/.test(strip), 'counts are aria-pressed toggles');
 });
@@ -113,7 +121,7 @@ test('P3-06 list + drawer: add / edit / inspect open in the Studio drawer (nativ
   assert(/<dialog/.test(d) && /showModal\(\)/.test(d) && /aria-labelledby=\{titleId\}/.test(d), 'native modal dialog, labelled');
   // ADMIN-UX-11: adding is its own page (Questions › Add questions); the row opens the side panel, Edit the edit drawer
   assert(/<StudioDrawer\s+open=\{!!panelQuestion\}/.test(S.bank) && /<StudioDrawer open=\{!!editingQuestion\}/.test(S.bank), 'bank: panel + edit drawers');
-  assert(/<StudioDrawer\s+open=\{!!activeReport\}/.test(S.reports), 'reports: inspector drawer');
+  assert(/<StudioDrawer\s+open=\{!!open\}/.test(S.inbox) && /renderPanel=\{/.test(S.reports), 'reports: inspector drawer');
   assert(/<Link href="\/admin\/questions\/add" className=\{studioPrimaryAction\}>/.test(S.bank), 'bank: "Add questions" opens the Add questions page');
   assert(/<StudioDrawer\b/.test(S.review) && /open=\{!!versionId\}/.test(S.review), 'review: the question opens in the Studio drawer');
 });

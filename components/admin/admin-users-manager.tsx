@@ -5,7 +5,7 @@ import { StudentsBrowser } from "@/components/admin/students/students-browser";
 import type { DetailLoader } from "@/components/admin/students/student-panel";
 
 /**
- * ADMIN-UX-13 (#149): Admin › Students. Server component: the H1, the four counts and the missing-profile warning; the
+ * ADMIN-UX-13 (item 149): Admin › Students. Server component: the H1, the four counts and the missing-profile warning; the
  * list + panel is the client StudentsBrowser (plain rows only). The counts and the list come from the SAME scanned rows
  * (lib/admin/students-core.ts) and leave out every test account (isTestAccount, lib/admin/test-accounts.ts); a count
  * that cannot be trusted shows "Not available", never an undercount. No Auth ID, no sync column, no role change.

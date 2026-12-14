@@ -14,7 +14,7 @@ import { istStamp } from "@/lib/admin/students-view";
 
 /**
  * F2 (#79) admin question reports — ADMIN ONLY (page + route guarded).
- * ADMIN-UX-13 (#150): the shared inbox layout (Open · Under review · Verified · Resolved · Dismissed = REJECTED). The panel
+ * ADMIN-UX-13 (item 150): the shared inbox layout (Open · Under review · Verified · Resolved · Dismissed = REJECTED). The panel
  * shows the question with its CURRENT key beside what the student said (issue, description, suggested fix), how many
  * students reported it, a note, and Edit question / Verify… / Dismiss… (a reason is required, here AND in the route).
  * The status change goes through the SAME route (POST /api/admin/reports/update-status); no coin or moderation rule changes.

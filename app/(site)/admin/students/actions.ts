@@ -10,7 +10,7 @@ import { loadStudentRows } from "@/lib/admin/students-directory";
 import type { MemberMatch, StudentDetail } from "@/lib/admin/students-view";
 
 /**
- * ADMIN-UX-13 (#149): READ-ONLY reads behind the Students panel and the Library Pro member search. ADMIN only (the
+ * ADMIN-UX-13 (item 149): READ-ONLY reads behind the Students panel and the Library Pro member search. ADMIN only (the
  * Students pages are admin-only); nothing here writes, and there is no role change anywhere (owner scope). Each read is
  * for ONE student (no per-row queries). Failures log an operation + Postgres code only and show "Not available".
  */

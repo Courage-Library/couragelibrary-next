@@ -12,10 +12,10 @@ export const FEEDBACK_MIN_DAY = "2026-01-01";
 export const FEEDBACK_MAX_DAY = "2027-12-31";
 export const FEEDBACK_SOURCES = ["ainexus", "booth", "other"] as const;
 export type FeedbackSource = "all" | (typeof FEEDBACK_SOURCES)[number];
-/** ADMIN-UX-13 (#151): ?show= — with a comment / rating 1–2 (default all) */
+/** ADMIN-UX-13 (item 151): ?show= — with a comment / rating 1–2 (default all) */
 export const FEEDBACK_SHOWS = ["comment", "low"] as const;
 export type FeedbackShow = "all" | (typeof FEEDBACK_SHOWS)[number];
-/** ADMIN-UX-13 (#151): ?view= — one feedback source (default all). Only sources that exist: the Expo (visitor_feedback.source, migration 156) */
+/** ADMIN-UX-13 (item 151): ?view= — one feedback source (default all). Only sources that exist: the Expo (visitor_feedback.source, migration 156) */
 export const FEEDBACK_VIEWS = { expo: "ainexus-2026" } as const;
 export type FeedbackView = "all" | keyof typeof FEEDBACK_VIEWS;
 
@@ -107,13 +107,9 @@ export function applyFeedbackFilter<R extends { created_at: string; ref: string 
   const hi = range ? Date.parse(range.ltIso) : Infinity;
   return rows.filter((r) => {
     const t = Date.parse(r.created_at);
-    return (
-      t >= lo &&
-      t < hi &&
-      (f.source === "all" || sourceOf(r.ref) === f.source) &&
-      (show === "all" || (show === "comment" ? Boolean(r.comment && r.comment.trim()) : Number(r.rating) >= 1 && Number(r.rating) <= 2)) &&
-      (view === "all" || (r.source ?? FEEDBACK_VIEWS.expo) === FEEDBACK_VIEWS[view])
-    );
+    const showOk = show === "all" || (show === "comment" ? Boolean(r.comment && r.comment.trim()) : Number(r.rating) >= 1 && Number(r.rating) <= 2);
+    const viewOk = view === "all" || (r.source ?? FEEDBACK_VIEWS.expo) === FEEDBACK_VIEWS[view];
+    return t >= lo && t < hi && (f.source === "all" || sourceOf(r.ref) === f.source) && showOk && viewOk;
   });
 }
 

@@ -1,5 +1,5 @@
 /**
- * ADMIN-UX-13 (#149): pure logic of Admin › Students — query parsing, rows, filters and the four counts. No clients, no
+ * ADMIN-UX-13 (item 149): pure logic of Admin › Students — query parsing, rows, filters and the four counts. No clients, no
  * env (the offline gate ADMIN-UX-13 loads it). The server wiring is lib/admin/students-directory.ts (server-only).
  *
  * ONE source for counts AND list (owner decision 1): both are computed from the SAME scanned rows, and a row is a test

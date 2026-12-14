@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * F11 (#79): staff support queue — status + reply only (the student's message is never edited).
- * ADMIN-UX-13 (#150): the shared inbox layout (Open · Answered · Closed). The student's NAME comes from the profiles
+ * ADMIN-UX-13 (item 150): the shared inbox layout (Open · Answered · Closed). The student's NAME comes from the profiles
  * (staff + admin); the e-mail and the link to the Students panel are added ONLY for an admin, decided here on the server.
  */
 export default async function AdminSupportPage({ searchParams }: { searchParams: Promise<{ status?: string; category?: string }> }) {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Q7 (decision #79 stands): question reports stay ADMIN-ONLY; the report detail gets an "Open question" link.
- *   QR-01 the report detail links to /admin/questions?question=<questionId> (encoded), only when a question id exists
+ *   QR-01 the report detail ("Edit question", ADMIN-UX-13) links to /admin/questions?question=<questionId> (encoded), only when a question id exists
  *   QR-02 the admin question page passes ?question= through and the manager opens that question's edit dialog once
  *   QR-03 access unchanged: the reports page and the status route stay admin-only (no allowStaff), and the reports are
  *         read with the service role only (the table grants no client role anything)
@@ -29,10 +29,11 @@ const assert = (c, m) => {
   if (!c) throw new Error(m || 'assertion failed');
 };
 
-test('QR-01 report detail → "Open question" link (only with a question id)', () => {
+test('QR-01 report detail → "Edit question" link (only with a question id)', () => {
   const M = code(read('components/admin/admin-question-reports-manager.tsx'));
   assert(/\{activeReport\.questionId && \(\s*<Link\s+href=\{`\/admin\/questions\?question=\$\{encodeURIComponent\(activeReport\.questionId\)\}`\}/.test(M), 'link to /admin/questions?question=<encoded id>, guarded by questionId');
-  assert(/>\s*Open question\s*<\/Link>/.test(M), 'visible label "Open question"');
+  // ADMIN-UX-13 (owner, 14 Dec 2026): the same link is labelled "Edit question" in the Reports & support panel
+  assert(/>\s*Edit question\s*<\/Link>/.test(M) && (M.match(/\/admin\/questions\?question=/g) || []).length === 1, 'visible label "Edit question" (one link)');
 });
 
 test('QR-02 ?question= opens that question once', () => {

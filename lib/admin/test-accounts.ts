@@ -1,5 +1,5 @@
 /**
- * ADMIN-UX-13 (#149, owner 2026-12-14): THE test-account rule of the admin side — one definition, used by the Students
+ * ADMIN-UX-13 (item 149, owner 2026-12-14): THE test-account rule of the admin side — one definition, used by the Students
  * counts AND the Students list (and by ADMIN-UX-15, which rebases on it). Pure: no clients, no env (the offline gate
  * loads it).
  *

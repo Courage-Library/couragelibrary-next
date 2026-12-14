@@ -9,7 +9,7 @@ import { ChipButton, EmptyState, chipRow, panelCard } from "@/components/admin/i
 import { chipCounts, CHIPS, type InboxKind, type WaitingCounts } from "@/lib/admin/support-inbox";
 
 /**
- * ADMIN-UX-13 (#150): THE inbox layout of Reports & support — the same frame for Tickets, Question reports and Community
+ * ADMIN-UX-13 (item 150): THE inbox layout of Reports & support — the same frame for Tickets, Question reports and Community
  * flags: H1 + waiting counts, status chips (with counts), search, the list, and the right panel (StudioDrawer).
  * Sentence case; no icon in the title, no counter boxes. Each kind passes its rows + how to draw a row and its panel.
  */

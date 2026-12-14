@@ -7,7 +7,7 @@ import type { FeedbackSummary } from "@/lib/expo/feedback-summary";
 import { byCameFrom, bySource, ratingCounts, type FeedbackRowLike } from "@/lib/expo/feedback-view";
 
 /**
- * ADMIN-UX-13 (#151): the Feedback page body — server-safe (no hooks), READ-ONLY. Everything is drawn from the rows the
+ * ADMIN-UX-13 (item 151): the Feedback page body — server-safe (no hooks), READ-ONLY. Everything is drawn from the rows the
  * page passes (the SAME filtered rows as the summary and the "Showing" line). All view: responses + average, ratings,
  * by source, the list. Expo view: by role, impressed most by, came from, the list. Rows with 0 are folded; numbers +
  * blue bars (no stars, no amber). "Download CSV" only when the server says the viewer is an admin.

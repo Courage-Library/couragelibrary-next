@@ -15,7 +15,7 @@ import {
 } from "./students-core";
 
 /**
- * ADMIN-UX-13 (#149): the Students directory — ONE bounded scan of the auth accounts (MAX_SCAN_PAGES × SCAN_PAGE_SIZE)
+ * ADMIN-UX-13 (item 149): the Students directory — ONE bounded scan of the auth accounts (MAX_SCAN_PAGES × SCAN_PAGE_SIZE)
  * plus the profiles and the active Pro entitlements, read in pages (PostgREST returns at most 1000 rows a request). The
  * counts AND the list are built from those same rows (students-core.ts). Server-only, service role, called only after
  * requireAdminPage / guardAdminAction (admin). Logs carry an operation name and a Postgres code only — never a row.

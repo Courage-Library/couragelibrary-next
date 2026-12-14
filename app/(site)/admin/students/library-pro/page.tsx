@@ -10,7 +10,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * F9-B: Pro for library members, granted by an admin (no payment). Admin only; every grant / revoke is audited.
- * ADMIN-UX-13 (#149 B): the grants list shows the member and who granted it (names from the same account scan as
+ * ADMIN-UX-13 (item 149 B): the grants list shows the member and who granted it (names from the same account scan as
  * Students — one read, no per-grant lookups); ?member=<id> (from a Students panel) pre-fills the "Give Library Pro" panel.
  */
 export default async function AdminProLibraryPage({ searchParams }: { searchParams: Promise<{ member?: string }> }) {
