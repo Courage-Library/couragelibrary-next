@@ -173,7 +173,9 @@ const REQUIRED = {
   '/admin/mock-tests/sections': ['"Patterns" heading (Sections retired → redirect, ADMIN-UX-12)', H(/^Patterns$/)],
   '/admin/access': ['"Free & Pro" heading', H(/Free & Pro/)], // PAY-1 B2a: the access policy page (admin only)
   '/admin/payments': ['"Payment orders" heading', H(/Payment orders/)], // PAY-1 B1: read-only order list (legacy plan CMS retired)
-  '/admin/support/flags': ['"Community Discussion Moderation" heading', H(/Community Discussion Moderation/)],
+  // ADMIN-UX-13 (item 150): flags live in the shared Reports & support inbox — its h1 (components/admin/inbox/inbox-layout.tsx);
+  // SMOKE-HEADING-SYNC keeps this expectation tied to the source
+  '/admin/support/flags': ['"Reports & support" heading (ADMIN-UX-13 inbox)', H(/Reports & support/)],
   '/admin/institutes': ['"Partner Coaching Institutes CMS" heading', H(/Partner Coaching Institutes CMS/)],
   // ADMIN-IA-1: the "Mock test setup" overview and the Descriptive CMS are retired (their addresses redirect)
   '/admin/mock-tests': ['"Mock tests" heading (Studio)', H(/^Mock tests$/)],
