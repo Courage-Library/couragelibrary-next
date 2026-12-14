@@ -69,18 +69,35 @@ function logRead(part: string, code?: string | null) {
 }
 
 type Count = PromiseLike<{ count: number | null; error: { code?: string } | null }>;
-async function count(part: string, q: Count): Promise<number | null> {
-  const { count: n, error } = await q;
-  if (error) {
-    logRead(part, error.code);
+/** a head count, or null when it failed — the query is BUILT inside (a thunk), so even a thrown client error is a null */
+async function count(part: string, q: () => Count): Promise<number | null> {
+  try {
+    const { count: n, error } = await q();
+    if (error) {
+      logRead(part, error.code);
+      return null;
+    }
+    return n ?? 0;
+  } catch {
+    logRead(part, "THREW");
     return null;
   }
-  return n ?? 0;
+}
+
+/** run a query builder inside an async function: a synchronous throw becomes a rejection the caller handles */
+async function run<T>(build: () => PromiseLike<T>): Promise<T> {
+  return await build();
 }
 
 /** every row of a paged read, or null when it failed or hit the bound */
 async function rows<T>(part: string, build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>, max = ROWS_MAX): Promise<T[] | null> {
-  const r = await pageAll<T>(build, max);
+  let r: Awaited<ReturnType<typeof pageAll<T>>>;
+  try {
+    r = await pageAll<T>(build, max);
+  } catch {
+    logRead(part, "THREW");
+    return null;
+  }
   if (r.error || r.truncated) {
     logRead(part, r.truncated ? "TRUNCATED" : ((r.error as { code?: string } | null)?.code ?? null));
     return null;
@@ -98,15 +115,15 @@ export async function getNeedsYou(input: { role: AdminRole; flags: NavFlags }): 
   const head = { count: "exact" as const, head: true };
   const nowIso = new Date().toISOString();
   const [tickets, reports, review, flags, ca, library, logos] = await Promise.all([
-    input.flags.SUPPORT ? count("support_tickets", sb.from("support_tickets").select("id", head).in("status", ["OPEN", "IN_PROGRESS"])) : Promise.resolve(undefined),
-    isAdmin ? count("question_errata_reports", sb.from("question_errata_reports").select("id", head).in("status", ["OPEN", "UNDER_REVIEW"])) : Promise.resolve(undefined),
+    input.flags.SUPPORT ? count("support_tickets", () => sb.from("support_tickets").select("id", head).in("status", ["OPEN", "IN_PROGRESS"])) : Promise.resolve(undefined),
+    isAdmin ? count("question_errata_reports", () => sb.from("question_errata_reports").select("id", head).in("status", ["OPEN", "UNDER_REVIEW"])) : Promise.resolve(undefined),
     getFocusQueueCount(),
-    count("discussion_moderation_flags", sb.from("discussion_moderation_flags").select("id", head).eq("status", "PENDING")),
-    count("current_affairs_articles", sb.from("current_affairs_articles").select("id", head).in("status", ["DRAFT", "IN_REVIEW"])),
+    count("discussion_moderation_flags", () => sb.from("discussion_moderation_flags").select("id", head).eq("status", "PENDING")),
+    count("current_affairs_articles", () => sb.from("current_affairs_articles").select("id", head).in("status", ["DRAFT", "IN_REVIEW"])),
     isAdmin
       ? count(
           "user_entitlements",
-          sb.from("user_entitlements").select("id", head).eq("source", "LIBRARY").eq("is_active", true).is("revoked_at", null).gt("expires_at", nowIso).lte("expires_at", new Date(Date.now() + 7 * DAY).toISOString()),
+          () => sb.from("user_entitlements").select("id", head).eq("source", "LIBRARY").eq("is_active", true).is("revoked_at", null).gt("expires_at", nowIso).lte("expires_at", new Date(Date.now() + 7 * DAY).toISOString()),
         )
       : Promise.resolve(undefined),
     examsWithoutLogo(sb),
@@ -125,7 +142,7 @@ export async function getNeedsYou(input: { role: AdminRole; flags: NavFlags }): 
 
 /** EXAM-LOGO-1: exams (not the internal QA exam) that show neither their own nor their body's logo — Today's query */
 async function examsWithoutLogo(sb: AppSupabaseClient): Promise<number | null> {
-  const { data, error } = await sb.from("exams").select("id, slug, logo_override_path, conducting_org:conducting_orgs(logo_path)").neq("slug", "qa-syllabus-test");
+  const { data, error } = await run(() => sb.from("exams").select("id, slug, logo_override_path, conducting_org:conducting_orgs(logo_path)").neq("slug", "qa-syllabus-test")).catch(() => ({ data: null, error: { code: "THREW" } }));
   if (error) {
     logRead("exams.logo", error.code);
     return null;
@@ -165,7 +182,10 @@ async function cachedComplete<T>(key: string[], compute: () => Promise<{ value: 
 
 export async function getReadiness(role: AdminRole): Promise<ReadinessRow[] | null> {
   return cachedComplete(["admin-dashboard", "readiness", role === "admin" ? "admin" : "staff", "v1"], async () => {
-    const value = await readinessUncached();
+    const value = await readinessUncached().catch(() => {
+      logRead("readiness", "THREW");
+      return null;
+    });
     return { value, complete: value !== null };
   });
 }
@@ -176,7 +196,7 @@ async function readinessUncached(): Promise<ReadinessRow[] | null> {
   const sb: Sb = createAdminServerSupabaseClient();
   const [exams, cats] = await Promise.all([
     rows<{ id: string; title: string; slug: string; is_active: boolean; category_id: string | null }>("exams", (f, t) => sb.from("exams").select("id, title, slug, is_active, category_id").order("id").range(f, t)),
-    sb.from("exam_categories").select("id, is_internal"),
+    run(() => sb.from("exam_categories").select("id, is_internal")),
   ]);
   if (!exams || cats.error) {
     if (cats.error) logRead("exam_categories", cats.error.code);
@@ -189,7 +209,7 @@ async function readinessUncached(): Promise<ReadinessRow[] | null> {
   const ids = list.map((e) => e.id);
 
   const [cycles, guides, lessons] = await Promise.all([
-    sb.from("exam_cycles").select("id, exam_id, cycle_year, status, exam_patterns(id, is_active, tier_name, created_at)").in("exam_id", ids).neq("status", "archived").order("cycle_year", { ascending: false }),
+    run(() => sb.from("exam_cycles").select("id, exam_id, cycle_year, status, exam_patterns(id, is_active, tier_name, created_at)").in("exam_id", ids).neq("status", "archived").order("cycle_year", { ascending: false })),
     rows<{ id: string; exam_id: string; module_key: string; status: string; current_published_version_id: string | null }>("exam_knowledge_documents", (f, t) =>
       sb.from("exam_knowledge_documents").select("id, exam_id, module_key, status, current_published_version_id").in("exam_id", ids).order("id").range(f, t),
     ),
@@ -359,7 +379,7 @@ async function adminUncached(period: PeriodDays): Promise<DashboardAdmin> {
   const weekAgo = istDay(now.getTime() - 6 * DAY);
 
   const [accounts, attempts, answers, sessions, progress, entitlements, payments, recent, feedback] = await Promise.all([
-    readAccounts(sb),
+    readAccounts(sb).catch(() => null),
     rows<{ user_id: string; started_at: string; submitted_at: string | null; status: string }>("test_attempts", (f, t) =>
       sb.from("test_attempts").select("id, user_id, started_at, submitted_at, status").gte("started_at", mockSince).order("id").range(f, t),
     ),
@@ -382,8 +402,8 @@ async function adminUncached(period: PeriodDays): Promise<DashboardAdmin> {
         .order("id")
         .range(f, t),
     ),
-    recentActivity(sb),
-    listFeedback(istRange(weekAgo, today)),
+    recentActivity(sb).catch(() => null),
+    listFeedback(istRange(weekAgo, today)).catch(() => null),
   ]);
 
   const students = accounts ? summarizeStudents(accounts, b) : null;
@@ -436,7 +456,7 @@ async function adminUncached(period: PeriodDays): Promise<DashboardAdmin> {
 
   return {
     readAt: now.toISOString(),
-    students: students ? { value: students.total, newInPeriod: students.newInPeriod, change: change(students.total, students.atStart) } : null,
+    students: students ? { value: students.realTotal, newInPeriod: students.newInPeriod, change: change(students.realTotal, students.atStart) } : null,
     active,
     mocks,
     pro,

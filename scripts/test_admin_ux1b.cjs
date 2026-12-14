@@ -132,8 +132,8 @@ test('AB-06 admin home (ADMIN-UX-15 Dashboard, was Today v2): guard first, serve
   const t = read('lib/admin/dashboard.ts');
   assert(/^import "server-only";/.test(t) && /createAdminServerSupabaseClient\(\)/.test(t), 'server-only, service role');
   const tc = code(t);
-  assert(/isAdmin \? count\("question_errata_reports", sb\.from\("question_errata_reports"\)/.test(tc), 'question reports: admin only');
-  assert(/isAdmin\s*\? count\(\s*"user_entitlements",\s*sb\.from\("user_entitlements"\)\.select\("id", head\)\.eq\("source", "LIBRARY"\)/.test(tc), 'Library Pro: admin only');
+  assert(/isAdmin \? count\("question_errata_reports", \(\) => sb\.from\("question_errata_reports"\)/.test(tc), 'question reports: admin only');
+  assert(/isAdmin\s*\? count\(\s*"user_entitlements",\s*\(\) => sb\.from\("user_entitlements"\)\.select\("id", head\)\.eq\("source", "LIBRARY"\)/.test(tc), 'Library Pro: admin only');
   // the admin block (KPIs, ₹, chart, recent activity) is read only for an admin — staff never receive it
   assert(/isAdmin \? getAdminBlock\(period\) : Promise\.resolve\(null\)/.test(p) && (p.match(/getAdminBlock\(/g) || []).length === 1, 'recent activity / admin block: admin only');
   assert((tc.match(/recentActivity\(sb\)/g) || []).length === 1 && tc.indexOf('recentActivity(sb)') > tc.indexOf('async function adminUncached('), 'recent activity only inside the admin block');

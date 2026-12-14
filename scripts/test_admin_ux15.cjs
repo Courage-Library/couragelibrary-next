@@ -113,7 +113,7 @@ const ACC = [
 ];
 test('U-03 students: QA identities and admin / staff never count; total, at start, new, per day', () => {
   const s = C.summarizeStudents(ACC, B7);
-  assert(s.total === 4 && s.atStart === 2 && s.newInPeriod === 2 && s.newPrevPeriod === 1, JSON.stringify({ ...s, excluded: [...s.excluded] }));
+  assert(s.realTotal === 4 && s.atStart === 2 && s.newInPeriod === 2 && s.newPrevPeriod === 1, JSON.stringify({ ...s, excluded: [...s.excluded] }));
   assert(s.excluded.has('qa') && s.excluded.has('staff') && s.excluded.size === 2, 'excluded set');
   assert(JSON.stringify(s.signupsPerDay) === '[1,0,0,0,0,0,1]', `per day ${s.signupsPerDay}`);
 });
@@ -352,7 +352,7 @@ test('N-02 negative control: a staff render with admin values → R-02 leak chec
 });
 test('N-03 negative control: QA not excluded → U-03 / S-02 FAIL', () => {
   const s = C.summarizeStudents(ACC.map((a) => ({ ...a, qa: false })), B7);
-  assert(s.total !== 4, 'QA counted but the total did not change');
+  assert(s.realTotal !== 4, 'QA counted but the total did not change');
   assert(fails(() => qaShared(read(DASH).replace('qa: isQaIdentity(u.email)', 'qa: false'))), 'QA classification removed but S-02 passed');
 });
 test('N-04 negative control: a removed Today item comes back → S-03 FAILS', () => {

@@ -98,7 +98,8 @@ export interface AccountRow {
 }
 
 export interface StudentsSummary {
-  total: number;
+  /** real students now (QA identities and admin / staff excluded) */
+  realTotal: number;
   /** total at the start of the current period (accounts created before it) */
   atStart: number;
   newInPeriod: number;
@@ -113,7 +114,7 @@ export function summarizeStudents(accounts: AccountRow[], b: PeriodBounds): Stud
   const excluded = new Set<string>();
   const index = new Map(b.dayKeys.map((k, i) => [k, i]));
   const signupsPerDay = b.dayKeys.map(() => 0);
-  let total = 0;
+  let realTotal = 0;
   let atStart = 0;
   let newPrevPeriod = 0;
   const startMs = b.start.getTime();
@@ -126,7 +127,7 @@ export function summarizeStudents(accounts: AccountRow[], b: PeriodBounds): Stud
     }
     const t = Date.parse(a.createdAt);
     if (!Number.isFinite(t) || t > endMs) continue;
-    total++;
+    realTotal++;
     if (t < startMs) {
       atStart++;
       if (t >= prevMs) newPrevPeriod++;
@@ -135,7 +136,7 @@ export function summarizeStudents(accounts: AccountRow[], b: PeriodBounds): Stud
       if (i !== undefined) signupsPerDay[i]++;
     }
   }
-  return { total, atStart, newInPeriod: total - atStart, newPrevPeriod, signupsPerDay, excluded };
+  return { realTotal, atStart, newInPeriod: realTotal - atStart, newPrevPeriod, signupsPerDay, excluded };
 }
 
 // ── activity ──────────────────────────────────────────────────────────────────────────────────────────────────────

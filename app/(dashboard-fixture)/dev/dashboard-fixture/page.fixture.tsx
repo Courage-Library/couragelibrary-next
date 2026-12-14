@@ -27,15 +27,15 @@ const READINESS: ReadinessRow[] = [
 function needs(role: "admin" | "staff", clear: boolean): NeedItem[] {
   const c = (n: number) => (clear ? 0 : n);
   const all: NeedItem[] = [
-    { key: "tickets", label: "Support tickets open", count: c(3), href: "/admin/support?status=OPEN" },
-    { key: "reports", label: "Question reports open", count: c(2), href: "/admin/support/question-reports?status=OPEN" },
-    { key: "review", label: "Questions waiting for review", count: c(14), href: "/admin/questions/drafts?tab=review&status=IN_REVIEW" },
-    { key: "flags", label: "Community flags waiting", count: c(0), href: "/admin/support/flags" },
-    { key: "ca", label: "Current-affairs drafts", count: c(5), href: "/admin/current-affairs" },
-    { key: "library", label: "Library Pro ending in 7 days", count: c(1), href: "/admin/students/library-pro" },
+    { key: "tickets", label: "Support tickets open", count: c(3), href: "#" },
+    { key: "reports", label: "Question reports open", count: c(2), href: "#" },
+    { key: "review", label: "Questions waiting for review", count: c(14), href: "#" },
+    { key: "flags", label: "Community flags waiting", count: c(0), href: "#" },
+    { key: "ca", label: "Current-affairs drafts", count: c(5), href: "#" },
+    { key: "library", label: "Library Pro ending in 7 days", count: c(1), href: "#" },
   ];
   const list = role === "admin" ? all : all.filter((i) => i.key !== "reports" && i.key !== "library");
-  return clear ? list : [...list, { key: "logos", label: "Exams without a logo", count: 2, href: "/admin/exams" }];
+  return clear ? list : [...list, { key: "logos", label: "Exams without a logo", count: 2, href: "#" }];
 }
 
 export default async function DashboardFixturePage({ searchParams }: { searchParams: Promise<{ role?: string; state?: string; period?: string }> }) {

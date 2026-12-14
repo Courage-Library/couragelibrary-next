@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 /**
- * ADMIN-UX-15 — the admin Dashboard (owner design #152; replaces Today). READ ONLY. Guard first; then, server side:
+ * ADMIN-UX-15 — the admin Dashboard (owner design 152; replaces Today). READ ONLY. Guard first; then, server side:
  *   every role   Needs you (live counts, role-aware) + Content readiness (cached 5 min)
  *   admin only   KPIs, chart, ₹ this month, recent admin activity, site — getAdminBlock is NEVER called for staff, so
  *                staff never receive those values (not in props, not in HTML)
