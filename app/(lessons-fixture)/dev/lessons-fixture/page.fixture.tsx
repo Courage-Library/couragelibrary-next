@@ -72,7 +72,7 @@ function listData(): LessonListData {
 }
 
 const META: LessonMeta = { title: "Subject-Verb Agreement", summary: "Match the verb to its subject: the rules SSC papers test most.", estimated_minutes: 8 };
-const BLOCKS = [
+const BLOCKS: LessonBlock[] = [
   { id: "intro", type: "heading", level: 2, text: "Subject-Verb Agreement" },
   { id: "p1", type: "paragraph", text: "A verb must agree with its subject in **number**: a singular subject takes a singular verb, a plural subject a plural verb." },
   { id: "rules", type: "heading", level: 2, text: "The rules that come up most" },
@@ -80,7 +80,7 @@ const BLOCKS = [
   { id: "t1", type: "table", caption: "Quick reference", headers: ["Subject", "Verb", "Note"], rows: [["The teacher and the student", "are", ""], ["Each of the boys", "has", ""], ["Neither the boys nor the girl", "was", ""]] },
   { id: "trap1", type: "trap", kind: "MISREAD_KEYWORD", text: "*One of the students are late* looks right but is wrong.", why: "The subject is *one*, so the verb is *is*." },
   { id: "qc1", type: "quick_check", prompt: "Choose the correct verb: *The quality of the mangoes ___ good.*", options: [ { id: "a", text: "is", correct: true, feedback: "The subject is *quality*." }, { id: "b", text: "are", correct: false, feedback: "*mangoes* is not the subject." } ] },
-] as unknown as LessonBlock[];
+];
 
 function editorData(view: string): { data: LessonEditorData; context: LessonEditorContext } {
   const hi = view === "hindi";
