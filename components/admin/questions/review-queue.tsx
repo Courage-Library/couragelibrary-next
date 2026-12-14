@@ -1,0 +1,751 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import {
+  qfApproveAction,
+  qfEditDraftAction,
+  qfGetFocusItemAction,
+  qfPublishAction,
+  qfRejectAction,
+  qfRequestChangesAction,
+  qfSubmitForReviewAction,
+} from "@/actions/question-factory.actions";
+import {
+  QF_REVIEW_CHECKLIST_ITEMS,
+  type QuestionAuthoringItem,
+  type QuestionOptionKey,
+  type QuestionReviewChecklist,
+  type QuestionReviewQueueItem,
+  type QuestionVersionDetail,
+} from "@/types/question-factory";
+import type { AutoCheck } from "@/lib/question-factory/auto-checks";
+import { StudioDrawer } from "@/components/admin/studio/studio-drawer";
+import { StudioField, StudioPageHeader, StudioPanel, studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
+import { QuestionRenderer } from "@/components/ui/domain/question-renderer";
+import { ORIGIN_LABEL, STAGE_LABEL, SquareTag, chipClass, stageTone } from "@/components/admin/questions/question-ui";
+
+/**
+ * ADMIN-UX-11 (owner design #147; decisions D3, D4) — Questions › REVIEW. The drafts waiting (typed, generated and
+ * imported), filtered by stage, topic and origin. A row opens a side panel: what the student sees, the answer, the
+ * explanation, the server's auto checks; then the decision through the EXISTING guarded actions:
+ *   · In review → Approve & next (ONE question at a time, the six-item checklist ticked by hand — nothing pre-ticked;
+ *     a blocking auto check stops it), Reject (a reason is required), Edit (a note → request changes → edit → resubmit);
+ *   · Draft → Send for review, Edit;
+ *   · Approved → Publish (single, after a confirmation; never automatic).
+ * Bulk: REJECT only (D3) — the existing single reject action in a sequential loop, at most 50 per run, one shared reason
+ * (required); every failure is listed. There is no bulk approve. Keys: A approve, R reject, J next, K previous.
+ */
+type Res = { success?: boolean; ok?: boolean; error?: unknown; message?: unknown; data?: unknown };
+type FocusItem = { detail: QuestionVersionDetail; otherLanguageStem: string | null; checks: AutoCheck[] };
+type Stage = "review" | "draft" | "approved" | "all";
+export const BULK_REJECT_MAX = 50;
+
+const STAGES: Array<{ key: Stage; label: string }> = [
+  { key: "review", label: "Waiting for review" },
+  { key: "draft", label: "Drafts" },
+  { key: "approved", label: "Approved — ready to publish" },
+  { key: "all", label: "All" },
+];
+const inStage = (s: Stage, lifecycle: string) =>
+  s === "all" ? true : s === "review" ? lifecycle === "IN_REVIEW" : s === "approved" ? lifecycle === "APPROVED" : lifecycle === "DRAFT" || lifecycle === "CHANGES_REQUESTED";
+
+export function failedMessage(res: Res | null | undefined): string | null {
+  if (res && res.success === true) return null;
+  const m = res && (typeof res.message === "string" ? res.message : typeof res.error === "string" ? res.error : null);
+  return m || "The action did not complete. Nothing was changed.";
+}
+
+/** the bulk reject loop (D3): sequential, at most 50, one shared reason — every failure is returned, nothing is skipped silently */
+export async function rejectSequentially(
+  ids: string[],
+  reason: string,
+  reject: (id: string, notes: string) => Promise<Res>,
+  onProgress?: (done: number) => void,
+): Promise<{ rejected: string[]; failed: Array<{ id: string; message: string }> }> {
+  const why = reason.trim();
+  if (!why) throw new Error("A reason is required.");
+  if (ids.length > BULK_REJECT_MAX) throw new Error(`At most ${BULK_REJECT_MAX} questions per run.`);
+  const rejected: string[] = [];
+  const failed: Array<{ id: string; message: string }> = [];
+  for (let i = 0; i < ids.length; i++) {
+    const res = await reject(ids[i], why).catch((e: unknown) => ({ success: false, message: e instanceof Error ? e.message : "The request failed." }) as Res);
+    const err = failedMessage(res);
+    if (err) failed.push({ id: ids[i], message: err });
+    else rejected.push(ids[i]);
+    onProgress?.(i + 1);
+  }
+  return { rejected, failed };
+}
+
+const fmtDate = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "–" : d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+};
+
+export function ReviewQueue({ items: initialItems, inReviewTotal, loadError }: { items: QuestionReviewQueueItem[]; inReviewTotal: number | null; loadError: string | null }) {
+  const router = useRouter();
+  const [items, setItems] = useState<QuestionReviewQueueItem[]>(initialItems);
+  const [stage, setStage] = useState<Stage>("review");
+  const [topic, setTopic] = useState("ALL");
+  const [origin, setOrigin] = useState("ALL");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [announce, setAnnounce] = useState("");
+  // bulk reject
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkReason, setBulkReason] = useState("");
+  const [bulkDone, setBulkDone] = useState(0);
+  const [bulkResult, setBulkResult] = useState<{ rejected: number; failed: Array<{ id: string; message: string }> } | null>(null);
+  const [isBulkRunning, setIsBulkRunning] = useState(false);
+  const bulkRef = useRef<HTMLDialogElement>(null);
+
+  const topics = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const i of items) if (i.topicId) m.set(i.topicId, i.topicName ?? "Topic");
+    return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [items]);
+  const counts = useMemo(() => {
+    const c: Record<Stage, number> = { review: 0, draft: 0, approved: 0, all: items.length };
+    for (const i of items) for (const s of ["review", "draft", "approved"] as const) if (inStage(s, i.lifecycleStatus)) c[s] += 1;
+    return c;
+  }, [items]);
+  const shown = useMemo(
+    () => items.filter((i) => inStage(stage, i.lifecycleStatus) && (topic === "ALL" || i.topicId === topic) && (origin === "ALL" || i.origin === origin)),
+    [items, stage, topic, origin],
+  );
+  const shownIds = shown.map((i) => i.versionId);
+  const rejectable = shown.filter((i) => i.lifecycleStatus === "IN_REVIEW");
+  const selectedIds = [...selected].filter((id) => items.some((i) => i.versionId === id && i.lifecycleStatus === "IN_REVIEW"));
+  const allRejectableSelected = rejectable.length > 0 && rejectable.every((i) => selected.has(i.versionId));
+
+  useEffect(() => {
+    const d = bulkRef.current;
+    if (!d) return;
+    if (bulkOpen && !d.open) d.showModal();
+    if (!bulkOpen && d.open) d.close();
+  }, [bulkOpen]);
+
+  /** a decision changed this version: show its new stage (or drop it when it left the queue) */
+  const applyChange = useCallback((versionId: string, to: string | null) => {
+    setItems((prev) => (to === null ? prev.filter((i) => i.versionId !== versionId) : prev.map((i) => (i.versionId === versionId ? { ...i, lifecycleStatus: to as QuestionReviewQueueItem["lifecycleStatus"] } : i))));
+    setSelected((prev) => {
+      const next = new Set(prev);
+      next.delete(versionId);
+      return next;
+    });
+  }, []);
+
+  /** the next row of the current list after `id` (or the one before it at the end) */
+  const neighbour = useCallback(
+    (id: string, dir: 1 | -1) => {
+      const at = shownIds.indexOf(id);
+      if (at < 0) return shownIds[0] ?? null;
+      return shownIds[at + dir] ?? null;
+    },
+    [shownIds],
+  );
+
+  const runBulkReject = async () => {
+    const ids = selectedIds.slice(0, BULK_REJECT_MAX);
+    if (!bulkReason.trim() || ids.length === 0 || isBulkRunning) return;
+    setIsBulkRunning(true);
+    setBulkDone(0);
+    setBulkResult(null);
+    const out = await rejectSequentially(ids, bulkReason, (id, notes) => qfRejectAction(id, notes) as Promise<Res>, setBulkDone);
+    for (const id of out.rejected) applyChange(id, null);
+    setBulkResult({ rejected: out.rejected.length, failed: out.failed });
+    setAnnounce(`${out.rejected.length} rejected${out.failed.length ? `, ${out.failed.length} not rejected` : ""}.`);
+    setIsBulkRunning(false);
+    if (out.failed.length === 0) {
+      setBulkOpen(false);
+      setBulkReason("");
+    }
+    router.refresh();
+  };
+
+  return (
+    <div className="max-w-7xl space-y-5 pb-16" data-questions-review="">
+      <StudioPageHeader
+        title="Review"
+        description="Drafts waiting for a decision: typed, generated with AI or imported. Open one to check it as a student would see it."
+        meta={inReviewTotal !== null && inReviewTotal > counts.review ? <SquareTag tone="muted">{inReviewTotal} in review in all; the newest 500 drafts are listed</SquareTag> : undefined}
+      />
+      {loadError && <p role="alert" className="text-[14px] font-semibold text-danger-700">{loadError}</p>}
+      <p className="sr-only" aria-live="polite">{announce}</p>
+
+      <StudioPanel className="space-y-3">
+        <div role="group" aria-label="Show" className="flex flex-wrap gap-2" data-review-chips="">
+          {STAGES.map((s) => (
+            <button key={s.key} type="button" aria-pressed={stage === s.key} onClick={() => { setStage(s.key); setSelected(new Set()); }} className={chipClass(stage === s.key)}>
+              {s.label} <span className="tabular-nums text-fg-secondary">{counts[s.key]}</span>
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:max-w-2xl">
+          <StudioField label="Topic" htmlFor="rq-topic">
+            <select id="rq-topic" value={topic} onChange={(e) => setTopic(e.target.value)} className={studioControl}>
+              <option value="ALL">All topics</option>
+              {topics.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </StudioField>
+          <StudioField label="Added by way of" htmlFor="rq-origin">
+            <select id="rq-origin" value={origin} onChange={(e) => setOrigin(e.target.value)} className={studioControl}>
+              <option value="ALL">Any way</option>
+              {Object.entries(ORIGIN_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </StudioField>
+        </div>
+        <p className="text-[13px] text-fg-secondary">Keys in the panel: A approve · R reject · J next · K previous.</p>
+      </StudioPanel>
+
+      {selectedIds.length > 0 && (
+        <div className="sticky top-2 z-10 flex flex-wrap items-center gap-3 rounded-card border border-danger-200 bg-danger-50 p-3" role="region" aria-label="Selected questions" data-review-bulk="">
+          <p className="text-[14px] font-semibold text-fg">{selectedIds.length} selected</p>
+          <button type="button" onClick={() => { setBulkResult(null); setBulkOpen(true); }} className="focus-ring inline-flex min-h-10 items-center rounded-control border border-danger-200 bg-surface px-3 text-[13px] font-semibold text-danger-700 hover:bg-danger-50">
+            Reject {Math.min(selectedIds.length, BULK_REJECT_MAX)}…
+          </button>
+          {selectedIds.length > BULK_REJECT_MAX && <p className="text-[13px] text-fg-secondary">At most {BULK_REJECT_MAX} per run; the first {BULK_REJECT_MAX} are rejected.</p>}
+          <button type="button" onClick={() => setSelected(new Set())} className={studioQuietAction}>Clear selection</button>
+        </div>
+      )}
+
+      {shown.length === 0 ? (
+        <StudioPanel className="text-center">
+          <p className="text-[15px] font-semibold text-fg">Nothing here.</p>
+          <p className="text-[13px] text-fg-secondary">{stage === "review" ? "No draft is waiting for review. Drafts appear here after Send for review." : "No question matches these filters."}</p>
+        </StudioPanel>
+      ) : (
+        <div className="overflow-x-auto rounded-card border border-line bg-surface">
+          <table className="w-full min-w-[42rem] border-collapse text-left text-[14px]" data-review-table="">
+            <caption className="sr-only">Drafts to review</caption>
+            <thead className="border-b border-line bg-ink-50 text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">
+              <tr>
+                <th scope="col" className="w-12 px-3 py-2">
+                  <input
+                    type="checkbox"
+                    disabled={rejectable.length === 0}
+                    checked={allRejectableSelected}
+                    onChange={() =>
+                      setSelected((prev) => {
+                        const next = new Set(prev);
+                        if (allRejectableSelected) rejectable.forEach((i) => next.delete(i.versionId));
+                        else rejectable.forEach((i) => next.add(i.versionId));
+                        return next;
+                      })
+                    }
+                    aria-label="Select every question waiting for review in this list"
+                    className="size-5"
+                  />
+                </th>
+                <th scope="col" className="px-3 py-2">Question</th>
+                <th scope="col" className="px-3 py-2">Added</th>
+                <th scope="col" className="px-3 py-2">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((i) => (
+                <tr key={i.versionId} className="border-b border-line last:border-0 hover:bg-ink-50" data-review-row="">
+                  <td className="px-3 py-2 align-top">
+                    {i.lifecycleStatus === "IN_REVIEW" && (
+                      <input
+                        type="checkbox"
+                        checked={selected.has(i.versionId)}
+                        onChange={() =>
+                          setSelected((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(i.versionId)) next.delete(i.versionId);
+                            else next.add(i.versionId);
+                            return next;
+                          })
+                        }
+                        aria-label={`Select question ${i.questionId.slice(0, 8)}`}
+                        className="size-5"
+                      />
+                    )}
+                  </td>
+                  <td className="max-w-[36rem] px-3 py-2 align-top">
+                    <button type="button" onClick={() => setOpenId(i.versionId)} className="focus-ring block w-full rounded-control text-left">
+                      <span className="line-clamp-2 font-semibold text-fg">{i.stemPreview}</span>
+                      <span className="mt-0.5 block text-[12.5px] text-fg-secondary">
+                        {i.topicName ?? "No topic"} · <span className="capitalize">{i.difficulty}</span>
+                      </span>
+                    </button>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2 align-top text-fg-secondary">
+                    {ORIGIN_LABEL[i.origin] ?? "Older question"}
+                    <span className="block text-[12.5px]">{fmtDate(i.createdAt)}</span>
+                  </td>
+                  <td className="px-3 py-2 align-top">
+                    <SquareTag tone={stageTone(i.lifecycleStatus)}>{STAGE_LABEL[i.lifecycleStatus] ?? i.lifecycleStatus}</SquareTag>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <ReviewPanel
+        versionId={openId}
+        onClose={() => setOpenId(null)}
+        onMove={(dir) => openId && setOpenId(neighbour(openId, dir) ?? openId)}
+        onDecided={(versionId, to, say) => {
+          const nextId = neighbour(versionId, 1) ?? neighbour(versionId, -1);
+          applyChange(versionId, to);
+          setAnnounce(say);
+          if (to === null || to === "APPROVED") setOpenId(nextId);
+          router.refresh();
+        }}
+      />
+
+      {/* bulk REJECT: one shared reason (required) */}
+      <dialog
+        ref={bulkRef}
+        aria-labelledby="rq-bulk-title"
+        onClose={() => setBulkOpen(false)}
+        className="w-[min(32rem,100vw)] rounded-card border border-line bg-surface p-0 text-fg backdrop:bg-ink-950/50"
+        data-review-bulk-dialog=""
+      >
+        {bulkOpen && (
+          <form
+            method="dialog"
+            className="space-y-3 p-5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void runBulkReject();
+            }}
+          >
+            <h2 id="rq-bulk-title" className="text-[18px] font-bold">Reject {Math.min(selectedIds.length, BULK_REJECT_MAX)} questions</h2>
+            <p className="text-[14px] text-fg-secondary">They are rejected one at a time with the same reason. A rejected draft does not come back to review.</p>
+            <StudioField label="Reason (required)" htmlFor="rq-bulk-reason">
+              <textarea id="rq-bulk-reason" value={bulkReason} onChange={(e) => setBulkReason(e.target.value)} rows={3} required className={`${studioControl} py-2`} />
+            </StudioField>
+            {isBulkRunning && <p className="text-[14px]" aria-live="polite">Rejecting… {bulkDone} of {Math.min(selectedIds.length, BULK_REJECT_MAX)}</p>}
+            {bulkResult && (
+              <div role="alert" className="space-y-1 text-[14px]">
+                <p className="font-semibold">{bulkResult.rejected} rejected · {bulkResult.failed.length} not rejected</p>
+                <ul className="max-h-40 space-y-0.5 overflow-y-auto text-danger-700">
+                  {bulkResult.failed.map((f) => (
+                    <li key={f.id}>
+                      {items.find((i) => i.versionId === f.id)?.stemPreview.slice(0, 60) ?? f.id.slice(0, 8)}: {f.message}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setBulkOpen(false)} className={studioQuietAction}>{bulkResult ? "Close" : "Cancel"}</button>
+              <button type="submit" disabled={!bulkReason.trim() || isBulkRunning || selectedIds.length === 0} className="focus-ring inline-flex min-h-10 items-center rounded-control bg-danger-700 px-4 text-[14px] font-semibold text-white hover:bg-danger-800 disabled:opacity-50">
+                {isBulkRunning ? "Rejecting…" : "Reject"}
+              </button>
+            </div>
+          </form>
+        )}
+      </dialog>
+    </div>
+  );
+}
+
+/** the side panel: student view, answer, explanation, auto checks; the decision for the version's stage */
+function ReviewPanel({
+  versionId,
+  onClose,
+  onMove,
+  onDecided,
+}: {
+  versionId: string | null;
+  onClose: () => void;
+  onMove: (dir: 1 | -1) => void;
+  onDecided: (versionId: string, to: string | null, say: string) => void;
+}) {
+  const [item, setItem] = useState<FocusItem | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [checklist, setChecklist] = useState<Partial<QuestionReviewChecklist>>({});
+  const [dialog, setDialog] = useState<null | "reject" | "publish" | "edit">(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+  const [isPending, startTransition] = useTransition();
+  const rejectRef = useRef<HTMLDialogElement>(null);
+  const publishRef = useRef<HTMLDialogElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    setItem(null);
+    setLoadError(null);
+    setActionError(null);
+    setChecklist({});
+    setDialog(null);
+    setRejectReason("");
+    setEditNotes("");
+    if (!versionId) return;
+    let live = true;
+    qfGetFocusItemAction(versionId).then((res) => {
+      if (!live) return;
+      const err = failedMessage(res as Res);
+      if (err) setLoadError(err);
+      else {
+        setItem((res as { data: FocusItem }).data);
+        headingRef.current?.focus();
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [versionId]);
+
+  useEffect(() => {
+    for (const [k, ref] of [["reject", rejectRef], ["publish", publishRef]] as const) {
+      const d = ref.current;
+      if (!d) continue;
+      if (dialog === k && !d.open) d.showModal();
+      if (dialog !== k && d.open) d.close();
+    }
+  }, [dialog]);
+
+  const status = item?.detail.lifecycleStatus ?? null;
+  const blocking = item ? item.checks.filter((c) => c.blocking && !c.ok) : [];
+  const allTicked = QF_REVIEW_CHECKLIST_ITEMS.every((i) => checklist[i.id] === true);
+  const canApprove = !!item && status === "IN_REVIEW" && allTicked && blocking.length === 0 && !isPending;
+
+  const run = (fn: () => Promise<Res>, then: () => void) => {
+    setActionError(null);
+    startTransition(async () => {
+      const err = failedMessage(await fn().catch(() => null));
+      if (err) setActionError(err);
+      else then();
+    });
+  };
+
+  const approve = () => {
+    if (!versionId || !canApprove) return;
+    const id = versionId;
+    const ticked = Object.fromEntries(QF_REVIEW_CHECKLIST_ITEMS.map((i) => [i.id, checklist[i.id] === true])) as QuestionReviewChecklist;
+    run(() => qfApproveAction(id, ticked) as Promise<Res>, () => onDecided(id, "APPROVED", "Approved. Next question."));
+  };
+  const reject = () => {
+    if (!versionId || !rejectReason.trim()) return;
+    const id = versionId;
+    run(() => qfRejectAction(id, rejectReason.trim()) as Promise<Res>, () => onDecided(id, null, "Rejected. Next question."));
+  };
+  const publish = () => {
+    if (!versionId || status !== "APPROVED") return;
+    const id = versionId;
+    run(() => qfPublishAction(id) as Promise<Res>, () => onDecided(id, null, "Published. Students can see it now."));
+  };
+  const sendForReview = () => {
+    if (!versionId) return;
+    const id = versionId;
+    run(() => qfSubmitForReviewAction(id) as Promise<Res>, () => onDecided(id, "IN_REVIEW", "Sent for review."));
+  };
+  /** edit: in review = a note → request changes → edit → resubmit (the focus review's path); a draft = edit only */
+  const saveEdit = (edited: QuestionAuthoringItem) => {
+    if (!versionId || !item) return;
+    const id = versionId;
+    if (status === "IN_REVIEW") {
+      if (!editNotes.trim()) {
+        setActionError("Write what you changed (a short note) before saving.");
+        return;
+      }
+      run(
+        async () => {
+          let res = (await qfRequestChangesAction(id, editNotes.trim())) as Res;
+          if (failedMessage(res)) return res;
+          res = (await qfEditDraftAction(id, edited)) as Res;
+          if (failedMessage(res)) return res;
+          return (await qfSubmitForReviewAction(id, "Edited in review")) as Res;
+        },
+        () => {
+          setDialog(null);
+          onDecided(id, "IN_REVIEW", "Edited and sent back to review.");
+          qfGetFocusItemAction(id).then((r) => !failedMessage(r as Res) && setItem((r as { data: FocusItem }).data));
+        },
+      );
+    } else {
+      run(
+        () => qfEditDraftAction(id, edited) as Promise<Res>,
+        () => {
+          setDialog(null);
+          onDecided(id, "DRAFT", "Draft saved.");
+          qfGetFocusItemAction(id).then((r) => !failedMessage(r as Res) && setItem((r as { data: FocusItem }).data));
+        },
+      );
+    }
+  };
+
+  // keys (only while the panel is open): never while typing, in a dialog or with a modifier
+  useEffect(() => {
+    if (!versionId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      const typing = !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+      if (typing || dialog) return;
+      const k = e.key.toLowerCase();
+      if (k === "a") {
+        e.preventDefault();
+        approve();
+      } else if (k === "r" && item && status === "IN_REVIEW") {
+        e.preventDefault();
+        setDialog("reject");
+      } else if (k === "j") {
+        e.preventDefault();
+        onMove(1);
+      } else if (k === "k") {
+        e.preventDefault();
+        onMove(-1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const d = item?.detail;
+  return (
+    <StudioDrawer
+      open={!!versionId}
+      onClose={onClose}
+      title="Review question"
+      subtitle={d ? `${d.topicName ?? "No topic"} · ${ORIGIN_LABEL[d.origin] ?? "Older question"}` : undefined}
+      wide
+      footer={
+        item && dialog !== "edit" ? (
+          <div className="space-y-2">
+            {actionError && <p role="alert" className="text-[14px] font-semibold text-danger-700">{actionError}</p>}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => onMove(-1)} className={studioQuietAction}>← Previous (K)</button>
+                <button type="button" onClick={() => onMove(1)} className={studioQuietAction}>Next (J) →</button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {(status === "IN_REVIEW" || status === "DRAFT" || status === "CHANGES_REQUESTED") && (
+                  <button type="button" onClick={() => setDialog("edit")} className={studioQuietAction}>Edit</button>
+                )}
+                {status === "IN_REVIEW" && (
+                  <>
+                    <button type="button" onClick={() => setDialog("reject")} className="focus-ring inline-flex min-h-10 items-center rounded-control border border-danger-200 px-3 text-[13px] font-semibold text-danger-700 hover:bg-danger-50">
+                      Reject… (R)
+                    </button>
+                    <button type="button" onClick={approve} disabled={!canApprove} className={studioPrimaryAction}>
+                      Approve &amp; next (A)
+                    </button>
+                  </>
+                )}
+                {(status === "DRAFT" || status === "CHANGES_REQUESTED") && (
+                  <button type="button" onClick={sendForReview} disabled={isPending} className={studioPrimaryAction}>Send for review</button>
+                )}
+                {status === "APPROVED" && (
+                  <button type="button" onClick={() => setDialog("publish")} disabled={isPending} className={studioPrimaryAction}>Publish…</button>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : undefined
+      }
+    >
+      {loadError && <p role="alert" className="text-[14px] font-semibold text-danger-700">{loadError}</p>}
+      {!item && !loadError && versionId && <p className="text-[14px] text-fg-secondary">Loading…</p>}
+      {d && item && dialog !== "edit" && (
+        <div className="space-y-5" data-review-panel="">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 ref={headingRef} tabIndex={-1} className="focus-ring text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">Student view</h3>
+            <SquareTag tone={stageTone(d.lifecycleStatus)}>{STAGE_LABEL[d.lifecycleStatus] ?? d.lifecycleStatus}</SquareTag>
+          </div>
+          <div className="rounded-card border border-line p-3">
+            <QuestionRenderer
+              questionNumber={1}
+              questionText={d.stem}
+              options={d.options.map((o) => ({ key: o.key, text: o.text }))}
+              selectedOption={null}
+              correctOption={d.correctKey ?? undefined}
+              mode="review"
+            />
+          </div>
+          <section>
+            <h3 className="mb-1 text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">Answer</h3>
+            <p className="text-[15px] font-semibold text-fg">{d.correctKey ? `Option ${d.correctKey}` : "No answer key"}</p>
+          </section>
+          <section>
+            <h3 className="mb-1 text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">Explanation</h3>
+            <p className="whitespace-pre-wrap text-[14px] text-fg">{d.explanationMd || "–"}</p>
+          </section>
+          {item.otherLanguageStem && (
+            <section>
+              <h3 className="mb-1 text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">Other language</h3>
+              <p className="whitespace-pre-wrap text-[14px] text-fg">{item.otherLanguageStem}</p>
+            </section>
+          )}
+          <section>
+            <h3 className="mb-1 text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">Automatic checks</h3>
+            <ul className="space-y-1 text-[14px]" data-review-checks="">
+              {item.checks.map((c) => (
+                <li key={c.id} className={c.ok ? "text-success-800" : c.blocking ? "text-danger-700" : "text-warning-800"}>
+                  {c.ok ? "✓" : "✕"} {c.label}
+                  {!c.ok && <span className="block pl-5 text-[13px]">{c.reason}</span>}
+                </li>
+              ))}
+            </ul>
+            {blocking.length > 0 && status === "IN_REVIEW" && (
+              <p className="mt-1 text-[14px] font-semibold text-danger-700">Approve is blocked: {blocking.map((b) => b.reason).join(" ")}</p>
+            )}
+          </section>
+          {d.reviewNotes && (
+            <section>
+              <h3 className="mb-1 text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">Reviewer notes</h3>
+              <p className="text-[14px] text-fg">{d.reviewNotes}</p>
+            </section>
+          )}
+          {status === "IN_REVIEW" && (
+            <fieldset className="space-y-1 rounded-card border border-line p-3" data-review-checklist="">
+              <legend className="px-1 text-[13px] font-semibold text-fg">Before you approve, check each one</legend>
+              {QF_REVIEW_CHECKLIST_ITEMS.map((c) => (
+                <label key={c.id} className="flex min-h-10 cursor-pointer items-center gap-2 text-[14px] text-fg">
+                  <input type="checkbox" checked={checklist[c.id] === true} onChange={(e) => setChecklist((prev) => ({ ...prev, [c.id]: e.target.checked }))} className="size-5 shrink-0" />
+                  {c.label}
+                </label>
+              ))}
+            </fieldset>
+          )}
+          {status === "APPROVED" && (
+            <p className="text-[14px] text-fg-secondary">Approved and waiting to be published. Publishing makes it visible to students.</p>
+          )}
+        </div>
+      )}
+
+      {d && dialog === "edit" && (
+        <div className="space-y-3">
+          {status === "IN_REVIEW" && (
+            <StudioField label="What did you change? (required)" htmlFor="rq-edit-notes">
+              <input id="rq-edit-notes" value={editNotes} onChange={(e) => setEditNotes(e.target.value)} className={studioControl} />
+            </StudioField>
+          )}
+          {actionError && <p role="alert" className="text-[14px] font-semibold text-danger-700">{actionError}</p>}
+          <DraftEditor detail={d} onCancel={() => setDialog(null)} onSave={saveEdit} isPending={isPending} />
+        </div>
+      )}
+
+      <dialog ref={rejectRef} aria-labelledby="rq-reject-title" onClose={() => setDialog((x) => (x === "reject" ? null : x))} className="w-[min(30rem,100vw)] rounded-card border border-line bg-surface p-0 text-fg backdrop:bg-ink-950/50">
+        {dialog === "reject" && (
+          <form
+            method="dialog"
+            className="space-y-3 p-5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              reject();
+            }}
+          >
+            <h2 id="rq-reject-title" className="text-[18px] font-bold">Reject this question</h2>
+            <StudioField label="Reason (required)" htmlFor="rq-reject-reason">
+              <textarea id="rq-reject-reason" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} rows={3} required className={`${studioControl} py-2`} />
+            </StudioField>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setDialog(null)} className={studioQuietAction}>Cancel</button>
+              <button type="submit" disabled={!rejectReason.trim() || isPending} className="focus-ring inline-flex min-h-10 items-center rounded-control bg-danger-700 px-4 text-[14px] font-semibold text-white hover:bg-danger-800 disabled:opacity-50">
+                Reject
+              </button>
+            </div>
+          </form>
+        )}
+      </dialog>
+
+      <dialog ref={publishRef} aria-labelledby="rq-publish-title" onClose={() => setDialog((x) => (x === "publish" ? null : x))} className="w-[min(30rem,100vw)] rounded-card border border-line bg-surface p-0 text-fg backdrop:bg-ink-950/50">
+        {dialog === "publish" && (
+          <div className="space-y-3 p-5">
+            <h2 id="rq-publish-title" className="text-[18px] font-bold">Publish this question?</h2>
+            <p className="text-[14px] text-fg-secondary">Students will see it in practice and new mock tests. If this replaces a published version, the old one is retired.</p>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setDialog(null)} className={studioQuietAction}>Cancel</button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDialog(null);
+                  publish();
+                }}
+                className={studioPrimaryAction}
+              >
+                Publish
+              </button>
+            </div>
+          </div>
+        )}
+      </dialog>
+    </StudioDrawer>
+  );
+}
+
+/** the draft editor (moved from the old review queue tab; the same item shape and the same edit action) */
+export function DraftEditor({
+  detail,
+  onCancel,
+  onSave,
+  isPending,
+}: {
+  detail: QuestionVersionDetail;
+  onCancel: () => void;
+  onSave: (item: QuestionAuthoringItem) => void;
+  isPending: boolean;
+}) {
+  const meta = (detail.authoringMetadata || {}) as Record<string, unknown>;
+  const [stem, setStem] = useState(detail.stem);
+  const [difficulty, setDifficulty] = useState(detail.difficulty);
+  const [options, setOptions] = useState(detail.options.map((o) => ({ ...o })));
+  // QB-KEY-1: no default key — a missing key stays empty and must be chosen explicitly
+  const [correctKey, setCorrectKey] = useState(detail.correctKey ?? "");
+  const [explanation, setExplanation] = useState(detail.explanationMd || "");
+
+  const save = () => {
+    const item: QuestionAuthoringItem = {
+      clientRef: String(meta.clientRef || "edit"),
+      stem,
+      language: detail.language === "hi" ? "hi" : "en",
+      difficulty: (["easy", "medium", "hard"].includes(difficulty) ? difficulty : "medium") as QuestionAuthoringItem["difficulty"],
+      options: options.map((o) => ({ key: o.key as QuestionOptionKey, text: o.text })),
+      correctKey: correctKey as QuestionOptionKey,
+      explanationMd: explanation,
+      sourceType: (["ORIGINAL", "PYQ", "ADAPTED"].includes(String(meta.sourceType)) ? meta.sourceType : "ORIGINAL") as QuestionAuthoringItem["sourceType"],
+    };
+    if (meta.distractorRationale) item.distractorRationale = meta.distractorRationale as QuestionAuthoringItem["distractorRationale"];
+    if (meta.cognitiveTrap) item.cognitiveTrap = String(meta.cognitiveTrap);
+    if (meta.pyq) item.pyq = meta.pyq as QuestionAuthoringItem["pyq"];
+    onSave(item);
+  };
+
+  return (
+    <div className="space-y-3" data-draft-editor="">
+      <p className="text-[13px] text-fg-secondary">Saving runs the checks again.</p>
+      <StudioField label="Question" htmlFor="de-stem">
+        <textarea id="de-stem" value={stem} onChange={(e) => setStem(e.target.value)} rows={4} className={`${studioControl} py-2`} />
+      </StudioField>
+      <fieldset className="space-y-2">
+        <legend className="text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">Options — mark the correct one</legend>
+        {options.map((o, idx) => (
+          <div key={o.key} className="flex items-center gap-2">
+            <input type="radio" name="de-correct" checked={correctKey === o.key} onChange={() => setCorrectKey(o.key)} aria-label={`Option ${o.key} is correct`} className="size-5 shrink-0" />
+            <span aria-hidden="true" className="w-4 text-[13px] font-bold text-fg-secondary">{o.key}</span>
+            <input
+              value={o.text}
+              aria-label={`Option ${o.key}`}
+              onChange={(e) => setOptions((prev) => prev.map((p, i) => (i === idx ? { ...p, text: e.target.value } : p)))}
+              className={studioControl}
+            />
+          </div>
+        ))}
+      </fieldset>
+      <StudioField label="Difficulty" htmlFor="de-difficulty">
+        <select id="de-difficulty" value={difficulty} onChange={(e) => setDifficulty(e.target.value)} className={studioControl}>
+          <option value="easy">Easy</option>
+          <option value="medium">Medium</option>
+          <option value="hard">Hard</option>
+        </select>
+      </StudioField>
+      <StudioField label="Explanation (at least 40 characters)" htmlFor="de-explanation">
+        <textarea id="de-explanation" value={explanation} onChange={(e) => setExplanation(e.target.value)} rows={4} className={`${studioControl} py-2`} />
+      </StudioField>
+      <div className="flex gap-2">
+        <button type="button" onClick={save} disabled={isPending} className={studioPrimaryAction}>{isPending ? "Saving…" : "Save"}</button>
+        <button type="button" onClick={onCancel} className={studioQuietAction}>Cancel</button>
+      </div>
+    </div>
+  );
+}
