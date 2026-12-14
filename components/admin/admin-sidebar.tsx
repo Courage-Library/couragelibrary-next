@@ -125,10 +125,10 @@ function NavList({
     <>
       <ul className="flex flex-col" data-nav-top="">
         {top.map((g) => (
-          <li key={g.id} className={cn(g.label && "mt-2.5")} data-nav-group={g.id}>
+          <li key={g.id} className={cn(g.label && "mt-2")} data-nav-group={g.id}>
             {g.label && (
               <>
-                <p className="cl-nav-heading px-3 pb-1 text-[12px] font-medium leading-4 text-cl-slate">{g.label}</p>
+                <p className="cl-nav-heading px-3 pb-0.5 text-[12px] font-medium leading-4 text-cl-slate">{g.label}</p>
                 <div aria-hidden="true" className="cl-nav-divider mx-auto mb-1.5 h-px w-8 bg-cl-line" />
               </>
             )}
@@ -140,7 +140,7 @@ function NavList({
           </li>
         ))}
       </ul>
-      <ul className="mt-auto flex flex-col gap-0.5 border-t border-cl-line pt-2" data-nav-bottom="">
+      <ul className="mt-auto flex flex-col gap-0.5 border-t border-cl-line pt-1.5" data-nav-bottom="">
         {bottom.map((g) => {
           if (!g.collapsed)
             return g.items.map((it) => <Row key={it.href + it.label} item={it} on={it.href === active} badges={badges} onNavigate={onNavigate} onTip={onTip} />);
@@ -179,7 +179,7 @@ function NavList({
 /** The real logo mark (never recoloured or stretched: a square box at its own colours) + "Courage Library" + "Admin". */
 function Brand({ onNavigate }: { onNavigate?: () => void }) {
   return (
-    <Link href="/admin" onClick={onNavigate} className="cl-nav-row focus-ring flex h-12 min-w-0 items-center gap-2.5 rounded-[10px] px-2" data-admin-brand="">
+    <Link href="/admin" onClick={onNavigate} className="cl-nav-row focus-ring flex h-11 min-w-0 shrink-0 items-center gap-2.5 rounded-[10px] px-2" data-admin-brand="">
       {/* eslint-disable-next-line @next/next/no-img-element -- the static SVG mark from /public, square, at its own aspect ratio */}
       <img src={MARK} alt="" width={30} height={30} decoding="async" className="size-[30px] shrink-0 object-contain" />
       <span className="cl-nav-text flex min-w-0 flex-col leading-tight">
@@ -289,10 +289,10 @@ export function AdminSidebar({
         ref={asideRef}
         data-nav-width={width}
         aria-label="Admin navigation"
-        className="hidden h-dvh shrink-0 flex-col overflow-y-auto border-r border-cl-line bg-white px-2.5 py-3 md:flex"
+        className="hidden h-dvh shrink-0 flex-col overflow-y-auto border-r border-cl-line bg-white px-2.5 py-2.5 md:flex"
       >
         <Brand />
-        <nav aria-label="Admin" className="mt-2 flex min-h-0 flex-1 flex-col">
+        <nav aria-label="Admin" className="mt-1 flex flex-1 flex-col">
           <NavList nav={nav} active={active} badges={badges} later={later} onLater={toggleLater} onTip={onTip} footer={collapse} />
         </nav>
         {tip && (
