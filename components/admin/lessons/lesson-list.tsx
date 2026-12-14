@@ -26,6 +26,9 @@ import {
   type TagTone,
 } from "@/lib/lessons/lesson-list-view";
 
+/** the two language column labels (table headers; on a phone, the labels of the tags under the name) */
+const LANG_COL = { en: "English", hi: "Hindi" } as const;
+
 /**
  * ADMIN-UX-9 (approved design, decision 145): the Lessons list — subject pill tabs (master tree, with counts), four counts
  * (Published · Drafts · Need Hindi · Topics without a lesson → Coverage), chips + search, and one table: Lesson (+ topic
@@ -185,8 +188,8 @@ export function LessonList({ data }: { data: LessonListData }) {
                   <tr className="border-b border-cl-line text-left">
                     {[
                       ["Lesson", ""],
-                      ["English", ""],
-                      ["Hindi", ""],
+                      [LANG_COL.en, "hidden sm:table-cell"],
+                      [LANG_COL.hi, "hidden sm:table-cell"],
                       ["Used by", "hidden lg:table-cell"],
                       ["Updated", "hidden md:table-cell"],
                     ].map(([h, cls]) => (
@@ -204,7 +207,7 @@ export function LessonList({ data }: { data: LessonListData }) {
                     const updated = formatIst(r.updatedAt);
                     return (
                       <tr key={r.id} className="border-b border-cl-line last:border-b-0" data-lesson-row={r.status.toLowerCase()} data-test-lesson={r.isTest ? "" : undefined}>
-                        <td className="min-w-[12rem] px-3 py-2 align-middle sm:px-4">
+                        <td className="px-3 py-2 align-middle sm:min-w-[12rem] sm:px-4">
                           <span className="font-semibold text-cl-charcoal" data-lesson-title="">
                             {r.title}
                           </span>
@@ -213,20 +216,29 @@ export function LessonList({ data }: { data: LessonListData }) {
                               {r.topicPath}
                             </span>
                           )}
+                          {/* phone: the two language tags sit under the name (the columns would push Open off screen) */}
+                          <span className="mt-1 flex flex-wrap items-center gap-1 sm:hidden" data-phone-tags="">
+                            <span className="text-caption text-cl-slate">{LANG_COL.en}</span>
+                            {englishTags(r).map((t) => (
+                              <SquareTag key={t.label} tag={t} />
+                            ))}
+                            <span className="ml-2 text-caption text-cl-slate">{LANG_COL.hi}</span>
+                            <SquareTag tag={hindiTag(r)} />
+                          </span>
                           {/* phone / tablet: Used by and Updated sit under the name */}
                           <span className="mt-0.5 block text-caption text-cl-slate lg:hidden">
                             {data.examsRead ? usedByLabel(r.usedBy) : null}
                             <span className="md:hidden">{updated ? `${data.examsRead ? " · " : ""}${updated}` : null}</span>
                           </span>
                         </td>
-                        <td className="px-3 py-2 align-middle sm:px-4">
+                        <td className="hidden px-3 py-2 align-middle sm:table-cell sm:px-4">
                           <span className="flex flex-wrap gap-1" data-col="english">
                             {englishTags(r).map((t) => (
                               <SquareTag key={t.label} tag={t} />
                             ))}
                           </span>
                         </td>
-                        <td className="px-3 py-2 align-middle sm:px-4" data-col="hindi">
+                        <td className="hidden px-3 py-2 align-middle sm:table-cell sm:px-4" data-col="hindi">
                           <SquareTag tag={hindiTag(r)} />
                         </td>
                         <td className="hidden px-4 py-2 align-middle text-cl-charcoal lg:table-cell" data-col="used-by" title={r.usedBy.join(", ") || undefined}>

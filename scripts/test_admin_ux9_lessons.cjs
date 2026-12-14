@@ -179,6 +179,7 @@ const LIST = { rows: ROWS, subjects: [{ id: U(2), name: 'Quantitative Aptitude',
     for (const r of visible) assert(!html.includes(`lesson-${r.id.slice(-2)}`), 'no slug-like ids');
     assert(html.includes('Published v2') && html.includes('data-tag="draft"') && html.includes('Outdated') && html.includes('Not started'), 'square tags');
     assert(html.includes('English › Grammar › Lesson 10') && html.includes('IST'), 'topic path + India time');
+    assert((html.match(/data-phone-tags=""/g) || []).length === visible.length && (html.match(/<td class="hidden [^"]*sm:table-cell[^"]*" data-col="hindi"/g) || []).length === visible.length, 'phone: the language tags sit under the name, the columns start at sm (Open stays on screen)');
   };
   await test('L-01 list rows: Lesson + path · English · Hindi · Used by · Updated · one Open; no slug / blocks / Node lesson / Translate', async () => {
     listRule(read(F.list));
@@ -189,6 +190,7 @@ const LIST = { rows: ROWS, subjects: [{ id: U(2), name: 'Quantitative Aptitude',
     await fires(() => listRule(swap(read(F.list), '{r.title}\n                          </span>', '{r.title} v1 blocks\n                          </span>')), '"blocks" in a row');
     await fires(() => listRule(swap(read(F.list), 'Open<span className="sr-only">', 'Open</a><a data-open="">Translate<span className="sr-only">')), 'a second link per row');
     await fires(() => listRule(swap(read(F.list), 'visibleRows(data.rows, showTest)', 'visibleRows(data.rows, true)')), 'test lessons shown by default');
+    await fires(() => listRule(swap(read(F.list), 'className="mt-1 flex flex-wrap items-center gap-1 sm:hidden" data-phone-tags=""', 'className="mt-1 flex flex-wrap items-center gap-1 sm:hidden"')), 'no language tags on a phone');
     return `${ROWS.filter((r) => !r.isTest).length} rows, 1 test row hidden`;
   });
 
@@ -415,6 +417,9 @@ const LIST = { rows: ROWS, subjects: [{ id: U(2), name: 'Quantitative Aptitude',
     assert(/data-warning="TITLE_REPEATED"/.test(html) && /data-warning="EMPTY_TABLE_COLUMN"/.test(html) && /does not stop saving or publishing/.test(html) && /data-main="check"/.test(html), 'shown, and the main button is unchanged');
     const s = code(read(F.editor));
     assert(/setChecked\(\{ json, ok: true, problems: \[\], warnings: lessonWarnings\(v\.meta, v\.blocks, json\) \}\);/.test(s), 'Check passes with warnings');
+    const previewRule = (src) => assert(!/setPreview\(null\)/.test(code(src)) && /setPreview\(\{ meta: v\.meta, blocks: v\.blocks \}\);/.test(code(src)), 'a failed Check keeps the last good preview');
+    previewRule(read(F.editor));
+    await fires(() => previewRule(swap(read(F.editor), '      return null; // the preview keeps', '      setPreview(null);\n      return null; // the preview keeps')), 'a failed Check blanks the preview');
     assert(!/warnings/.test(read(F.check).slice(read(F.check).indexOf('export function editorStep'), read(F.check).indexOf('export const MAIN_BUTTON'))), 'the step ignores warnings');
     const cv = code(read(F.check));
     assert(!/import\s+(?!type)[^;]*from\s+"@\/(services|app)|fetch\(|\.rpc\(|Action\(/.test(cv), 'the warnings read and write nothing');

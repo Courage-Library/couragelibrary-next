@@ -44,7 +44,7 @@ export function LessonEditor({ data, context, loadError }: { data: LessonEditorD
   const savedWarnings = useMemo(() => (saved ? lessonWarnings(saved.meta, saved.blocks, initial) : []), [saved, initial]);
   const [json, setJson] = useState(initial);
   const [checked, setChecked] = useState<Checked | null>(null);
-  const [preview, setPreview] = useState<Lesson | null>(saved);
+  const [preview, setPreview] = useState<Lesson | null>(saved); // the last version that passed Check (or the saved one)
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [confirm, setConfirm] = useState<null | "publish" | "discard">(null);
   const [pane, setPane] = useState<"edit" | "preview">("edit");
@@ -87,15 +87,13 @@ export function LessonEditor({ data, context, loadError }: { data: LessonEditorD
     } catch (err) {
       const line = jsonErrorLine(json, err instanceof Error ? err.message : "");
       setChecked({ json, ok: false, problems: [{ ...describeProblem({ path: "$", code: "JSON", message: "" }, json, null), line }], warnings: [] });
-      setPreview(null);
-      return null;
+      return null; // the preview keeps the last good version (marked "Changed since the last check")
     }
     const o = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as { meta?: unknown; blocks?: unknown }) : {};
     const v = validateLesson(o.meta, o.blocks);
     if (!v.ok) {
       setChecked({ json, ok: false, problems: v.errors.slice(0, 40).map((e) => describeProblem(e, json, o.blocks)), warnings: [] });
-      setPreview(null);
-      return null;
+      return null; // the preview keeps the last good version (marked "Changed since the last check")
     }
     setChecked({ json, ok: true, problems: [], warnings: lessonWarnings(v.meta, v.blocks, json) });
     setPreview({ meta: v.meta, blocks: v.blocks });
