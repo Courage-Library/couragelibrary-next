@@ -1,8 +1,8 @@
 /**
- * ADMIN-UX-9 (lesson editor, approved design #145) — pure helpers for the editor's check results. No React, no env.
+ * ADMIN-UX-9 (lesson editor, approved design, decision 145) — pure helpers for the editor's check results. No React, no env.
  *   - describeProblem: a validator error (lib/lessons/blocks.ts, unchanged) in plain words, pointing to a block and a line
  *   - lessonWarnings: the TWO non-blocking warnings — "the first heading repeats the title", "a table column is empty".
- *     They are advice only: they never stop Check, Save draft or Publish, and they never change the lesson (#100).
+ *     They are advice only: they never stop Check, Save draft or Publish, and they never change the lesson (decision 100).
  *   - editorStep: which step the editor is at, and so which ONE main button it shows
  */
 import type { BlockError, LessonBlock, LessonMeta } from "./blocks";

@@ -182,7 +182,8 @@ const LIST = { rows: ROWS, subjects: [{ id: U(2), name: 'Quantitative Aptitude',
   await test('L-01 list rows: Lesson + path · English · Hindi · Used by · Updated · one Open; no slug / blocks / Node lesson / Translate', async () => {
     listRule(read(F.list));
     const page = code(read(F.listPage));
-    assert(/<Link href="\/admin\/prompts" className=\{studioQuietAction\}>\s*Prompt templates/.test(page) && (page.match(/studioPrimaryAction/g) || []).length === 2 && /primary=\{\s*<Link href="\/admin\/lessons\/new" className=\{studioPrimaryAction\}>\s*New lesson/.test(page), 'header: Prompt templates text button + one primary New lesson');
+    const head = renderToStaticMarkup(h(load('components/admin/lessons/lessons-header.tsx').LessonsHeader));
+    assert(/<LessonsHeader \/>/.test(page) && (head.match(/adm-btn-primary/g) || []).length === 1 && /<a href="\/admin\/lessons\/new" class="adm-btn-primary[^"]*">New lesson<\/a>/.test(head) && /<a href="\/admin\/prompts" class="adm-btn-text[^"]*">Prompt templates<\/a>/.test(head), 'header: Prompt templates text button + one primary New lesson');
     assert(!/listDocuments|\.slug|currentFormat|Node lesson|Translate/.test(page), 'the page renders no old row parts');
     await fires(() => listRule(swap(read(F.list), '{r.title}\n                          </span>', '{r.title} v1 blocks\n                          </span>')), '"blocks" in a row');
     await fires(() => listRule(swap(read(F.list), 'Open<span className="sr-only">', 'Open</a><a data-open="">Translate<span className="sr-only">')), 'a second link per row');
@@ -351,7 +352,7 @@ const LIST = { rows: ROWS, subjects: [{ id: U(2), name: 'Quantitative Aptitude',
     const draft = renderEditor({ data: editorData({ source: 'DRAFT', versionId: U(10), versionNumber: 4 }), context: { ...ctx, history: [] }, loadError: null }, src);
     assert(primaries(draft) === 1 && /data-main="publish"[^>]*>Publish v4…</.test(draft) && /aria-current="step"[^>]*>Published v4</.test(draft), 'draft ready: one primary, Publish v4…');
     const none = renderEditor({ data: editorData({ language: 'hi', source: 'NONE', versionId: null, versionNumber: null, meta: null, blocks: null }), context: { ...ctx, publishedVersionNumber: null, history: [] }, loadError: null }, src);
-    assert(primaries(none) === 0 && none.includes('No Hindi yet') && none.includes(`href="/admin/lessons/${U(1)}/translate"`) && !none.includes('data-steps'), 'no Hindi yet: no primary, the translation screen link');
+    assert(primaries(none) === 0 && none.includes('No translation yet') && none.includes(`href="/admin/lessons/${U(1)}/translate"`) && !none.includes('data-steps'), 'no translation yet: no primary, the translation screen link');
     assert(/aria-current="page"[^>]*>Hindi</.test(none) && /href="\/admin\/lessons\/[0-9a-f-]+\?lang=hi"/.test(none), 'English | Hindi tabs (?lang=hi)');
     const err = renderEditor({ data: null, context: null, loadError: 'Could not load the lesson.' }, src);
     assert(primaries(err) === 0, 'load error: no primary');

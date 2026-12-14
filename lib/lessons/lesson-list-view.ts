@@ -1,5 +1,5 @@
 /**
- * ADMIN-UX-9 (Admin › Content › Lessons, approved design #145) — pure view logic for the Lessons list. No React, no env:
+ * ADMIN-UX-9 (Admin › Content › Lessons, approved design, decision 145) — pure view logic for the Lessons list. No React, no env:
  * the offline gate loads it directly.
  *   - subject pill tabs: "All" + every master-tree subject that has a lesson, in master order, with counts
  *   - four counts: Published · Drafts · Need Hindi · Topics without a lesson (the Coverage number, links there)

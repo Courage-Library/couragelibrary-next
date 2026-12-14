@@ -8,7 +8,7 @@ import { examCoverage, loadTree, pathOf, type Ctx } from "@/services/lessons/les
 import type { LessonEditorContext, LessonListData, LessonListRow, LessonListSubject } from "@/lib/lessons/admin-types";
 
 /**
- * ADMIN-UX-9 (Admin › Content › Lessons, approved design #145): the READS of the redesigned list and editor. Read only,
+ * ADMIN-UX-9 (Admin › Content › Lessons, approved design, decision 145): the READS of the redesigned list and editor. Read only,
  * admin only (the pages call requireAdminPage first; every function here checks the admin guard again), service-role
  * client after the guard — the same model as LessonAdminService. Nothing here writes; save / check / publish are
  * unchanged (LessonAdminService + app/(site)/admin/lessons/actions.ts).

@@ -15,7 +15,7 @@ import type { LessonEditorContext, LessonEditorData } from "@/lib/lessons/admin-
 import { publishLessonAction, saveLessonDraftAction } from "@/app/(site)/admin/lessons/actions";
 
 /**
- * CA-3 lesson editor; ADMIN-UX-9 (approved design #145). The lesson as JSON { meta, blocks } (LessonBlocksSpec v2) beside
+ * CA-3 lesson editor; ADMIN-UX-9 (approved design, decision 145). The lesson as JSON { meta, blocks } (LessonBlocksSpec v2) beside
  * the student preview, each scrolling on its own. ONE main button follows the step bar
  * (Published vN → Editing → Checked → Published vN+1): Check → Save draft → "Publish vN+1…" (one confirm);
  * "Discard changes" (with a confirm) only throws away unsaved edits. The rules are unchanged: Check = the same validator
@@ -185,7 +185,7 @@ export function LessonEditor({ data, context, loadError }: { data: LessonEditorD
               </button>
             )}
             {hi && !noTranslation && (
-              <Link href={`${base}/translate`} className={studioQuietAction}>
+              <Link href={`/admin/lessons/${id}/translate`} className={studioQuietAction}>
                 Translation screen
               </Link>
             )}
@@ -235,11 +235,11 @@ export function LessonEditor({ data, context, loadError }: { data: LessonEditorD
 
       {noTranslation ? (
         <section className="flex flex-col items-start gap-2 rounded-card border border-line bg-surface p-[18px]" data-no-translation="">
-          <h2 className="text-[17px] font-bold text-fg">No Hindi yet</h2>
+          <h2 className="text-[17px] font-bold text-fg">No translation yet</h2>
           <p className="max-w-2xl text-[14px] text-fg-secondary">
             The translation starts from the published English lesson: copy the prompt, paste the answer, check it, then publish it here.
           </p>
-          <Link href={`${base}/translate`} className={studioQuietAction} data-translate-link="">
+          <Link href={`/admin/lessons/${id}/translate`} className={studioQuietAction} data-translate-link="">
             Open the translation screen →
           </Link>
         </section>

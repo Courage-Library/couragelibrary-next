@@ -14,7 +14,7 @@
  *   M-01 the MDX path is retired: compileAndStoreVersion / compileVersion / publishVersion fail closed
  *   S-01 admin only: /admin/lessons routes, page guards, action guards; the client editor imports no server module
  *   U-01 editor: one primary at a time (the step's main button; ADMIN-UX-9), labelled controls, English-only (#85: no
- *        lang=, no Devanagari, "Hindi" only as the tab label and the "No Hindi yet" heading), no browser dialogs
+ *        lang=, no Devanagari, "Hindi" only as the language tab label), no browser dialogs
  *   K-01 KaTeX (architect ruling): an allowed formula renders server-side (KaTeX HTML, no katex-error); a disallowed
  *        command is rejected at validation and never reaches KaTeX; a malformed formula falls back to the reading;
  *        the options are trust:false / strict:"error" / throwOnError:false / maxSize / maxExpand
@@ -177,9 +177,9 @@ test('U-01 editor: one primary at a time, labelled controls, English-only (#85),
   const mb = s.slice(s.indexOf('const mainButton ='), s.indexOf('const noTranslation'));
   assert((mb.match(/studioPrimaryAction/g) || []).length === 3 && (mb.match(/\) : main === "save" \? \(|\) : \(/g) || []).length === 2, 'main button: one primary per branch of one ternary');
   for (const id of [...s.matchAll(/<(?:select|input|textarea) id="([^"]+)"/g)].map((m) => m[1])) assert(s.includes(`htmlFor="${id}"`), `no label for #${id}`);
-  // #85 English-only: no lang= attribute, no Devanagari, and the word "Hindi" ONLY in the two owner-approved places
-  // (ADMIN-UX-9 answers 4 + U-01): the language tab label and the "No Hindi yet" heading — each exactly once
-  const ALLOWED = ['{ href: `${base}?lang=hi`, label: "Hindi" }', '>No Hindi yet</h2>'];
+  // #85 English-only: no lang= attribute, no Devanagari, and the word "Hindi" ONLY as the language tab label (owner,
+  // ADMIN-UX-9 U-01), exactly once
+  const ALLOWED = ['{ href: `${base}?lang=hi`, label: "Hindi" }'];
   for (const a of ALLOWED) assert(s.split(a).length === 2, `#85: the allowed "${a}" must appear exactly once`);
   const rest = ALLOWED.reduce((t, a) => t.split(a).join(''), s);
   assert(!/\slang=/.test(s) && !/[\u0900-\u097F]/.test(s) && !/\bHindi\b/.test(rest) && !/window\.confirm|alert\(/.test(s), '#85 / dialogs');

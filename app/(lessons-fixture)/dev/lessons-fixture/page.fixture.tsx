@@ -1,8 +1,7 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LessonList } from "@/components/admin/lessons/lesson-list";
 import { LessonEditor } from "@/components/admin/lessons/lesson-editor";
-import { StudioPageHeader, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
+import { LessonsHeader } from "@/components/admin/lessons/lessons-header";
 import type { LessonEditorContext, LessonEditorData, LessonListData, LessonListRow } from "@/lib/lessons/admin-types";
 import type { LessonBlock, LessonMeta } from "@/lib/lessons/blocks";
 
@@ -124,20 +123,7 @@ export default async function LessonsFixturePage({ searchParams }: { searchParam
   }
   return (
     <div className="space-y-5">
-      <StudioPageHeader
-        title="Lessons"
-        description="One lesson per master-tree topic. Open a lesson to edit, check and publish it."
-        primary={
-          <Link href="/admin/lessons/new" className={studioPrimaryAction}>
-            New lesson
-          </Link>
-        }
-        actions={
-          <Link href="/admin/prompts" className={studioQuietAction}>
-            Prompt templates
-          </Link>
-        }
-      />
+      <LessonsHeader />
       <LessonList data={listData()} />
     </div>
   );

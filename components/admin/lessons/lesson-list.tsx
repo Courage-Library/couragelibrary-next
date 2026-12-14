@@ -27,7 +27,7 @@ import {
 } from "@/lib/lessons/lesson-list-view";
 
 /**
- * ADMIN-UX-9 (approved design #145): the Lessons list — subject pill tabs (master tree, with counts), four counts
+ * ADMIN-UX-9 (approved design, decision 145): the Lessons list — subject pill tabs (master tree, with counts), four counts
  * (Published · Drafts · Need Hindi · Topics without a lesson → Coverage), chips + search, and one table: Lesson (+ topic
  * path) · English · Hindi · Used by · Updated (IST) · Open. Test lessons only with "Show test lessons". Reads nothing
  * itself: the rows come from LessonOverviewService.list() (one batched read).
