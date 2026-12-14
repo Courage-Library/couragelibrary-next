@@ -297,7 +297,7 @@ function NotesList({ examId, topics, sections, detailsFailed, notes }: { examId:
                       <th
                         key={h || i}
                         scope="col"
-                        className={cn("whitespace-nowrap px-3 py-3 text-caption font-medium uppercase tracking-wide text-cl-slate sm:px-4", h === "Exp. Q" && "hidden text-right sm:table-cell")}
+                        className={cn("whitespace-nowrap px-3 py-3 text-caption font-medium uppercase tracking-wide text-cl-slate sm:px-4", h !== "Topic" && "hidden sm:table-cell", h === "Exp. Q" && "text-right")}
                       >
                         {h || <span className="sr-only">Action</span>}
                       </th>
@@ -326,17 +326,32 @@ function NotesList({ examId, topics, sections, detailsFailed, notes }: { examId:
                             </p>
                           )}
                           {exp !== "—" && <p className="mt-0.5 text-caption text-cl-slate sm:hidden">Exp. Q {exp}</p>}
+                          {/* phone: the two statuses and the row button under the topic (no sideways table) */}
+                          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 sm:hidden" data-notes-row-phone="">
+                            <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-cl-slate">
+                              <span className="inline-flex items-center gap-1.5">
+                                {LANG_NAME.en} <StatusTag status={n.en.status} />
+                              </span>
+                              <span className="inline-flex items-center gap-1.5">
+                                {LANG_NAME.hi} <StatusTag status={n.hi.status} />
+                              </span>
+                            </span>
+                            <Link href={notesHref(examId, t.nodeId, act.lang)} className={cn(btnSecondary, "adm-btn-sm h-10")} data-row-action-phone={act.label}>
+                              {act.label}
+                              <span className="sr-only">: {t.name}</span>
+                            </Link>
+                          </div>
                         </td>
                         <td className="hidden px-3 py-3 text-right align-top tabular-nums text-cl-charcoal sm:table-cell sm:px-4" data-notes-exp="">
                           {exp}
                         </td>
-                        <td className="px-3 py-3 align-top sm:px-4">
+                        <td className="hidden px-3 py-3 align-top sm:table-cell sm:px-4">
                           <StatusTag status={n.en.status} />
                         </td>
-                        <td className="px-3 py-3 align-top sm:px-4">
+                        <td className="hidden px-3 py-3 align-top sm:table-cell sm:px-4">
                           <StatusTag status={n.hi.status} />
                         </td>
-                        <td className="px-3 py-3 text-right align-top sm:px-4">
+                        <td className="hidden px-3 py-3 text-right align-top sm:table-cell sm:px-4">
                           <Link href={notesHref(examId, t.nodeId, act.lang)} className={cn(btnSecondary, "adm-btn-sm h-10")} data-row-action={act.label}>
                             {act.label}
                             <span className="sr-only">: {t.name}</span>

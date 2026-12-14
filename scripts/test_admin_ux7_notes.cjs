@@ -235,6 +235,8 @@ const fnOf = (src, name) => (src.match(new RegExp(`^export async function ${name
       const tier = (id) => TOPICS.find((t) => t.nodeId === id).weightageTier;
       assert(rows.length > 0 && tier(rows[0]) === 'HIGH_YIELD', 'high yield first');
       assert(count(html, /data-row-action="/g) === rows.length, 'one row button per row');
+      assert(count(html, /data-row-action-phone="/g) === rows.length && count(html, /data-notes-row-phone=""/g) === rows.length, 'phone: statuses + the row button under each topic');
+      assert(count(html, /<td class="hidden [^"]*sm:table-cell[^"]*"/g) === rows.length * 4, 'phone: Exp. Q, English, Hindi and button columns from sm only (no sideways table)');
       for (const m of html.matchAll(/<span class="([^"]*)" data-note-status=/g)) assert(/\brounded-badge\b/.test(m[1]) && !/rounded-full/.test(m[1]), 'status tags: square 6 px');
       assert(/data-high-yield=""/.test(html) && /data-notes-path=""[^>]*>Polity › Constitution</.test(html), 'High yield tag + path line');
       assert(primaries(html) === 0, `primary buttons on the list: ${primaries(html)}`);
@@ -242,6 +244,7 @@ const fnOf = (src, name) => (src.match(new RegExp(`^export async function ${name
     const html = render();
     rule(html);
     fires(() => rule(render({}, { [EDITOR]: swap(read(EDITOR), 'useState<NotesFilter>("missing")', 'useState<NotesFilter>("all")') })), 'All as default');
+    fires(() => rule(render({}, { [EDITOR]: swap(read(EDITOR), '<td className="hidden px-3 py-3 text-right align-top sm:table-cell sm:px-4">', '<td className="px-3 py-3 text-right align-top sm:px-4">') })), 'button column on phones');
     fires(() => rule(render({}, { [EDITOR]: swap(read(EDITOR), 'cn(TAG, STATUS_TONE[status])', 'cn(TAG, STATUS_TONE[status], "rounded-full")') })), 'round status tags');
     fires(() => rule(render({}, { [EDITOR]: swap(read(EDITOR), 'className={cn(btnSecondary, "adm-btn-sm h-10")} data-row-action', 'className={cn(btnPrimary, "adm-btn-sm h-10")} data-row-action') })), 'row buttons primary');
     return 'list';
