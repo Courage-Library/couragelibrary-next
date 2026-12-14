@@ -399,7 +399,10 @@ const user = (n, email, extra = {}) => ({
       'app/(site)/admin/pro-library/actions.ts': '4c6f43aa59687522',
       'app/(site)/help/tickets/actions.ts': 'af77ffdab93f2558',
       'lib/community/moderation.ts': '133603a7abbb81b0',
-      'lib/admin/nav.ts': '226edd3164441a0c',
+      // nav.ts is not this lane's (sidebar labels belong to ADMIN-UX-16): the pin is main's file at this lane's base. Re-pinned
+      // 226edd31… → dee25e37… on the rebase onto 6dc285b0 (ADMIN-UX-11 changed the Questions tabs; this lane's diff has no
+      // nav.ts change). The lane that owns nav.ts re-pins it in its own change.
+      'lib/admin/nav.ts': 'dee25e37983a4943',
     };
     const slice = (s, start, end) => {
       const i = s.indexOf(start);
