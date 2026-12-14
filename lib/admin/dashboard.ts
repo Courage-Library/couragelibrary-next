@@ -1,6 +1,7 @@
 import "server-only";
 import { unstable_cache } from "next/cache";
-import { isQaIdentity, QA_EMAIL_LIKE } from "@/lib/qa/fixtures";
+import { isTestAccount, TEST_ACCOUNT_DOMAINS } from "./test-accounts";
+import { loadWaitingCounts } from "./support-inbox.server";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { pageAll } from "@/lib/supabase/page-all";
 import { reportWriteFailure } from "@/lib/ops/write-failure";
@@ -29,7 +30,6 @@ import {
   type AccountRow,
   type ActivityRow,
   type Change,
-  type EntitlementRow,
   type NeedItem,
   type PaymentRow,
   type PeriodDays,
@@ -42,7 +42,8 @@ import type { AdminRole, NavFlags } from "./nav";
  * ADMIN-UX-15 — the admin Dashboard read model (READ ONLY, service role, called only from /admin AFTER
  * requireAdminPage). Three parts:
  *   needs you    LIVE head counts (never cached): "questions waiting review" is getFocusQueueCount() itself, so the number
- *                always equals the sidebar badge; the other counts use Today's sources and filters unchanged. Role-aware:
+ *                always equals the sidebar badge; tickets / reports / flags are ADMIN-UX-13's loadWaitingCounts (the
+ *                numbers of Reports & support); the rest use Today's sources and filters unchanged. Role-aware:
  *                an item exists only when the role can open its page (question reports, Library Pro = admin pages).
  *   readiness    cached 5 min under ["admin-dashboard", "readiness", <role group>] — the same for every period
  *   admin block  KPIs, chart, ₹, recent activity, feedback: computed and cached ONLY for an admin, under
@@ -50,7 +51,7 @@ import type { AdminRole, NavFlags } from "./nav";
  *                these values (not in props, not in HTML).
  * Honesty: every tile is null on a failed or cut-short read ("Not available"), never a partial number. A result with any
  * null tile is NOT cached (thrown past unstable_cache and returned as is), so a passing failure is not kept for 5 min.
- * QA identities (isQaIdentity — the shared QA definition) and admin / staff accounts never count as students.
+ * Test accounts (ADMIN-UX-13's isTestAccount — the one test-account rule) and admin / staff accounts never count as students.
  */
 
 const DAY = 86400e3;
@@ -114,11 +115,15 @@ export async function getNeedsYou(input: { role: AdminRole; flags: NavFlags }): 
   const isAdmin = input.role === "admin";
   const head = { count: "exact" as const, head: true };
   const nowIso = new Date().toISOString();
-  const [tickets, reports, review, flags, ca, library, logos] = await Promise.all([
-    input.flags.SUPPORT ? count("support_tickets", () => sb.from("support_tickets").select("id", head).in("status", ["OPEN", "IN_PROGRESS"])) : Promise.resolve(undefined),
-    isAdmin ? count("question_errata_reports", () => sb.from("question_errata_reports").select("id", head).in("status", ["OPEN", "UNDER_REVIEW"])) : Promise.resolve(undefined),
+  const [waiting, review, ca, library, logos] = await Promise.all([
+    // ADMIN-UX-13 (#150): tickets / reports / flags — the SAME numbers as Reports & support (no second definition). It
+    // returns null both for "not for this viewer" and "could not be read"; which rows show is decided below from the
+    // role and the support switch, so a null on a shown row is "Not available", never 0. A throw → all null.
+    loadWaitingCounts(isAdmin).catch(() => {
+      logRead("waiting_counts", "THREW");
+      return { tickets: null, reports: null, flags: null };
+    }),
     getFocusQueueCount(),
-    count("discussion_moderation_flags", () => sb.from("discussion_moderation_flags").select("id", head).eq("status", "PENDING")),
     count("current_affairs_articles", () => sb.from("current_affairs_articles").select("id", head).in("status", ["DRAFT", "IN_REVIEW"])),
     isAdmin
       ? count(
@@ -129,10 +134,10 @@ export async function getNeedsYou(input: { role: AdminRole; flags: NavFlags }): 
     examsWithoutLogo(sb),
   ]);
   const items: NeedItem[] = [];
-  if (tickets !== undefined) items.push({ key: "tickets", label: "Support tickets open", count: tickets, href: "/admin/support?status=OPEN" });
-  if (reports !== undefined) items.push({ key: "reports", label: "Question reports open", count: reports, href: "/admin/support/question-reports?status=OPEN" });
+  if (input.flags.SUPPORT) items.push({ key: "tickets", label: "Support tickets open", count: waiting.tickets, href: "/admin/support?status=OPEN" });
+  if (isAdmin) items.push({ key: "reports", label: "Question reports open", count: waiting.reports, href: "/admin/support/question-reports?status=OPEN" });
   items.push({ key: "review", label: "Questions waiting for review", count: review, href: "/admin/questions/review" }); // the sidebar's Questions › Review (ADMIN-UX-11)
-  items.push({ key: "flags", label: "Community flags waiting", count: flags, href: "/admin/support/flags" });
+  items.push({ key: "flags", label: "Community flags waiting", count: waiting.flags, href: "/admin/support/flags" });
   items.push({ key: "ca", label: "Current-affairs drafts", count: ca, href: "/admin/current-affairs" });
   if (library !== undefined) items.push({ key: "library", label: "Library Pro ending in 7 days", count: library, href: "/admin/students/library-pro" });
   // EXAM-LOGO-1 (owner decision 8): moved here from Today's "Also" line; shown only when it is not 0
@@ -360,7 +365,7 @@ async function readAccounts(sb: Sb): Promise<AccountRow[] | null> {
       return null;
     }
     const users = data?.users ?? [];
-    for (const u of users) out.push({ id: u.id, createdAt: u.created_at, qa: isQaIdentity(u.email), team: resolveRole(u) !== null });
+    for (const u of users) out.push({ id: u.id, createdAt: u.created_at, test: isTestAccount(u.email), team: resolveRole(u) !== null });
     if (users.length < USERS_PER_PAGE) return out;
   }
   logRead("auth.users", "TRUNCATED");
@@ -437,9 +442,8 @@ async function adminUncached(period: PeriodDays): Promise<DashboardAdmin> {
 
   let pro: DashboardAdmin["pro"] = null;
   if (excluded && entitlements) {
-    const list: EntitlementRow[] = entitlements.map((r) => ({ userId: r.user_id, type: r.entitlement_type, isActive: r.is_active, startsAt: r.starts_at, expiresAt: r.expires_at, revokedAt: r.revoked_at }));
-    const nowN = proMembersAt(list, excluded, now);
-    pro = { value: nowN, change: change(nowN, proMembersAt(list, excluded, b.start)) };
+    const nowN = proMembersAt(entitlements, excluded, now, now.getTime());
+    pro = { value: nowN, change: change(nowN, proMembersAt(entitlements, excluded, b.start, now.getTime())) };
   }
 
   let paidThisMonth: number | null = null;
@@ -469,17 +473,13 @@ async function adminUncached(period: PeriodDays): Promise<DashboardAdmin> {
 
 /**
  * The last RECENT_LIMIT audit events as plain sentences. Hidden (server-side WHERE, never selected or shown): QA
- * identities (QA_EMAIL_LIKE), gate actors ("gate:…") and rows without a person (actor_id null — scripts / system).
+ * test accounts (every domain of ADMIN-UX-13's TEST_ACCOUNT_DOMAINS), gate actors ("gate:…") and rows without a person
+ * (actor_id null — scripts / system).
  */
 async function recentActivity(sb: Sb): Promise<DashboardAdmin["recent"]> {
-  const { data, error } = await sb
-    .from("admin_audit_logs")
-    .select("action_type, actor_id, created_at")
-    .not("actor_email", "like", QA_EMAIL_LIKE)
-    .not("actor_email", "like", "gate:%")
-    .not("actor_id", "is", null)
-    .order("created_at", { ascending: false })
-    .limit(RECENT_LIMIT);
+  let q = sb.from("admin_audit_logs").select("action_type, actor_id, created_at");
+  for (const d of TEST_ACCOUNT_DOMAINS) q = q.not("actor_email", "like", `%${d}`);
+  const { data, error } = await q.not("actor_email", "like", "gate:%").not("actor_id", "is", null).order("created_at", { ascending: false }).limit(RECENT_LIMIT);
   if (error) {
     logRead("admin_audit_logs", error.code);
     return null;

@@ -61,9 +61,11 @@ const unfiltered = (src, re) => { const m = re.exec(src); return !m ? 'query not
     const bad = SURFACES.map(([n, f, re]) => [n, unfiltered(read(f), re)]).filter(([, p]) => p).map(([n, p]) => `${n}: ${p}`);
     assert(bad.length === 0, bad.join('; '));
     assert(/is_internal/.test(read('services/lessons/lesson-authoring.service.ts')) && /\.eq\("is_internal", false\)/.test(read('app/(site)/admin/syllabus/intake/page.tsx')), 'the INTERNAL rules (lesson picker, intake page) are gone');
-    // ADMIN-UX-15: the admin home's recent activity moved from Today (lib/admin/today.ts) to the Dashboard; the same WHERE
-    // filter sits directly on the audit read (and gate actors / rows without a person are dropped beside it)
-    assert(/from\("admin_audit_logs"\)\s*\.select\("action_type, actor_id, created_at"\)\s*\.not\("actor_email", "like", QA_EMAIL_LIKE\)\s*\.not\("actor_email", "like", "gate:%"\)\s*\.not\("actor_id", "is", null\)/.test(read('lib/admin/dashboard.ts')), "the Dashboard's recent admin activity keeps QA identities' rows");
+    // ADMIN-UX-15: the admin home's recent activity moved from Today (lib/admin/today.ts) to the Dashboard; the WHERE filter
+    // sits directly on the audit read, one per ADMIN-UX-13 test-account domain — a list that must contain the QA domain
+    // (so QA identities stay hidden: same meaning, wider) — and gate actors / rows without a person are dropped beside it
+    const dash = read('lib/admin/dashboard.ts');
+    assert(/let q = sb\.from\("admin_audit_logs"\)\.select\("action_type, actor_id, created_at"\);\s*for \(const d of TEST_ACCOUNT_DOMAINS\) q = q\.not\("actor_email", "like", `%\$\{d\}`\);\s*const \{ data, error \} = await q\.not\("actor_email", "like", "gate:%"\)\.not\("actor_id", "is", null\)/.test(dash) && /import \{ isTestAccount, TEST_ACCOUNT_DOMAINS \} from "\.\/test-accounts";/.test(dash) && read('lib/admin/test-accounts.ts').includes('"' + QA.QA_EMAIL_DOMAIN + '"'), "the Dashboard's recent admin activity keeps QA identities' rows");
     assert(/conductingOrgs=\{visibleBodies\(orgs, viewer\.userEmail\)\}/.test(read('app/(site)/admin/exams/page.tsx')), 'the bodies grid shows QA logo fixtures to everyone');
     assert(QA.QA_RUN_SLUG_LIKE === 'qa-fixture-run-%' && require(path.join(ROOT, 'scripts/live/_qa-run-fixture.cjs')).RUN_PREFIX === QA.QA_RUN_SLUG_PREFIX, 'the app marker and the fixture writer disagree');
     // negative control: the scanner flags a listing query without the filter

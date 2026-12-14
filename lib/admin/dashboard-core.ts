@@ -15,6 +15,7 @@
  *                     to launch
  * A value that cannot be read honestly is null → the tile says "Not available" (never a partial number).
  */
+import { isProEntitlement, type EntitlementLike } from "./students-core";
 
 export const PERIODS = [7, 30, 90] as const;
 export type PeriodDays = (typeof PERIODS)[number];
@@ -92,7 +93,8 @@ export interface AccountRow {
   id: string;
   createdAt: string;
   /** a QA identity (the shared QA definition) */
-  qa: boolean;
+  /** a test account by ADMIN-UX-13's isTestAccount (never stored, returned or shown) */
+  test: boolean;
   /** an admin or staff account */
   team: boolean;
 }
@@ -121,7 +123,7 @@ export function summarizeStudents(accounts: AccountRow[], b: PeriodBounds): Stud
   const prevMs = b.prevStart.getTime();
   const endMs = b.end.getTime();
   for (const a of accounts) {
-    if (a.qa || a.team) {
+    if (a.test || a.team) {
       excluded.add(a.id);
       continue;
     }
@@ -207,32 +209,22 @@ export function chartFinding(activePerDay: number[], signupsPerDay: number[], ac
 
 // ── Pro and money ─────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** the Pro entitlement types — the ones UX-13's isProEntitlement accepts (used only to narrow the read) */
 export const PRO_TYPES = ["PRO_SUBSCRIPTION", "PROMOTIONAL_PASS"] as const;
 
-export interface EntitlementRow {
-  userId: string;
-  type: string;
-  isActive: boolean;
-  startsAt: string | null;
-  expiresAt: string | null;
-  revokedAt: string | null;
-}
-
 /**
- * Distinct Pro members at instant t — fn_has_pro's rule (PRO_SUBSCRIPTION / PROMOTIONAL_PASS, started, not expired, not
- * revoked, active) rebuilt in time: a revoked grant counts until revoked_at; an inactive grant WITHOUT revoked_at has no
+ * Distinct Pro members at instant t, by ADMIN-UX-13's isProEntitlement (the one Pro rule of the admin side — no copy here).
+ * Now (t ≥ nowMs) is exactly that rule, so the number equals UX-13's. An earlier instant asks the same rule about the
+ * grant as it stood then: a revocation dated after t had not happened yet. An inactive grant without revoked_at has no
  * date, so it counts at no time (owner decision 4).
  */
-export function proMembersAt(rows: EntitlementRow[], excluded: Set<string>, t: Date): number {
+export function proMembersAt(rows: EntitlementLike[], excluded: Set<string>, t: Date, nowMs: number): number {
   const ms = t.getTime();
   const users = new Set<string>();
-  for (const r of rows) {
-    if (excluded.has(r.userId) || !(PRO_TYPES as readonly string[]).includes(r.type)) continue;
-    if (!r.isActive && !r.revokedAt) continue;
-    if (r.startsAt && Date.parse(r.startsAt) > ms) continue;
-    if (r.expiresAt && Date.parse(r.expiresAt) <= ms) continue;
-    if (r.revokedAt && Date.parse(r.revokedAt) <= ms) continue;
-    users.add(r.userId);
+  for (const e of rows) {
+    if (excluded.has(e.user_id)) continue;
+    const before = ms < nowMs && e.revoked_at !== null && Date.parse(e.revoked_at) > ms;
+    if (before ? isProEntitlement({ ...e, is_active: true, revoked_at: null }, ms) : isProEntitlement(e, ms)) users.add(e.user_id);
   }
   return users.size;
 }

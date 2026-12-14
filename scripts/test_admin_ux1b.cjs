@@ -132,16 +132,18 @@ test('AB-06 admin home (ADMIN-UX-15 Dashboard, was Today v2): guard first, serve
   const t = read('lib/admin/dashboard.ts');
   assert(/^import "server-only";/.test(t) && /createAdminServerSupabaseClient\(\)/.test(t), 'server-only, service role');
   const tc = code(t);
-  assert(/isAdmin \? count\("question_errata_reports", \(\) => sb\.from\("question_errata_reports"\)/.test(tc), 'question reports: admin only');
+  // ADMIN-UX-15 after ADMIN-UX-13: tickets / reports / flags come from UX-13's loadWaitingCounts(isAdmin) (reports: null for
+  // staff inside it), AND the reports row exists only for an admin — two locks, staff never get the number
+  assert(/loadWaitingCounts\(isAdmin\)/.test(tc) && /if \(isAdmin\) items\.push\(\{ key: "reports"/.test(tc), 'question reports: admin only');
   assert(/isAdmin\s*\? count\(\s*"user_entitlements",\s*\(\) => sb\.from\("user_entitlements"\)\.select\("id", head\)\.eq\("source", "LIBRARY"\)/.test(tc), 'Library Pro: admin only');
   // the admin block (KPIs, ₹, chart, recent activity) is read only for an admin — staff never receive it
   assert(/isAdmin \? getAdminBlock\(period\) : Promise\.resolve\(null\)/.test(p) && (p.match(/getAdminBlock\(/g) || []).length === 1, 'recent activity / admin block: admin only');
   assert((tc.match(/recentActivity\(sb\)/g) || []).length === 1 && tc.indexOf('recentActivity(sb)') > tc.indexOf('async function adminUncached('), 'recent activity only inside the admin block');
-  assert(/await sb\s*\.from\("admin_audit_logs"\)\s*\.select\("action_type, actor_id, created_at"\)/.test(tc), 'recent: no actor e-mail / values selected');
-  assert(/input\.flags\.SUPPORT \? count\("support_tickets"/.test(tc), 'tickets only while support is on');
-  // QA-FIXTURE-EXCLUSION (2026-10-31) + ADMIN-UX-15: the ONLY allowed mentions are two server-side WHERE filters on the
+  assert(/let q = sb\.from\("admin_audit_logs"\)\.select\("action_type, actor_id, created_at"\);/.test(tc), 'recent: no actor e-mail / values selected');
+  assert(/if \(input\.flags\.SUPPORT\) items\.push\(\{ key: "tickets"/.test(tc), 'tickets only while support is on');
+  // QA-FIXTURE-EXCLUSION (2026-10-31) + ADMIN-UX-15 (+ ADMIN-UX-13's test-account rule): the ONLY allowed mentions are two server-side WHERE filters on the
   // audit read (QA identities, gate actors) and the QA classification of an account (never stored, returned or shown)
-  const ALLOWED = ['.not("actor_email", "like", QA_EMAIL_LIKE)', '.not("actor_email", "like", "gate:%")', 'qa: isQaIdentity(u.email)'];
+  const ALLOWED = ['q = q.not("actor_email", "like", `%${d}`)', '.not("actor_email", "like", "gate:%")', 'test: isTestAccount(u.email)'];
   for (const a of ALLOWED) assert(tc.split(a).length - 1 === 1, `the allowed form appears exactly once: ${a}`);
   const noEmail = (src) => !/actor_email|old_value|new_value|\bemail\b/.test(ALLOWED.reduce((s, a) => s.split(a).join(''), src));
   assert(noEmail(tc), 'no e-mails / values read');

@@ -104,14 +104,14 @@ test('U-02 IST: today, the period (oldest → today), the previous period, the I
 
 const B7 = C.periodBounds(NOW, 7);
 const ACC = [
-  { id: 'old', createdAt: '2026-01-01T00:00:00Z', qa: false, team: false },
-  { id: 'prev', createdAt: '2026-12-03T10:00:00Z', qa: false, team: false },
-  { id: 'new1', createdAt: '2026-12-09T00:00:00Z', qa: false, team: false },
-  { id: 'new2', createdAt: '2026-12-14T19:00:00Z', qa: false, team: false }, // 15 Dec 00:30 IST
-  { id: 'qa', createdAt: '2026-12-10T00:00:00Z', qa: true, team: false },
-  { id: 'staff', createdAt: '2026-12-10T00:00:00Z', qa: false, team: true },
+  { id: 'old', createdAt: '2026-01-01T00:00:00Z', test: false, team: false },
+  { id: 'prev', createdAt: '2026-12-03T10:00:00Z', test: false, team: false },
+  { id: 'new1', createdAt: '2026-12-09T00:00:00Z', test: false, team: false },
+  { id: 'new2', createdAt: '2026-12-14T19:00:00Z', test: false, team: false }, // 15 Dec 00:30 IST
+  { id: 'qa', createdAt: '2026-12-10T00:00:00Z', test: true, team: false },
+  { id: 'staff', createdAt: '2026-12-10T00:00:00Z', test: false, team: true },
 ];
-test('U-03 students: QA identities and admin / staff never count; total, at start, new, per day', () => {
+test('U-03 students: test accounts (ADMIN-UX-13 isTestAccount, 3 domains) and admin / staff never count; total, at start, new, per day', () => {
   const s = C.summarizeStudents(ACC, B7);
   assert(s.realTotal === 4 && s.atStart === 2 && s.newInPeriod === 2 && s.newPrevPeriod === 1, JSON.stringify({ ...s, excluded: [...s.excluded] }));
   assert(s.excluded.has('qa') && s.excluded.has('staff') && s.excluded.size === 2, 'excluded set');
@@ -138,21 +138,28 @@ test('U-05 change: up / flat / down; text; unknown → null', () => {
   assert(/rose by 2/.test(C.chartFinding([1, 2], [0, 1], C.change(5, 3), 7)) && /No student activity/.test(C.chartFinding([0, 0], [0, 0], C.change(0, 0), 7)), 'finding');
 });
 
-test('U-06 Pro members rebuilt in time (fn_has_pro rule; inactive without revoked_at counts at no time)', () => {
+test('U-06 Pro members by ADMIN-UX-13 isProEntitlement: now = UX-13 count; earlier instants before a later revocation; undated inactive never', () => {
   const ex = new Set(['qa']);
-  const E = (userId, o) => ({ userId, type: 'PRO_SUBSCRIPTION', isActive: true, startsAt: '2026-01-01T00:00:00Z', expiresAt: null, revokedAt: null, ...o });
+  const E = (user_id, o) => ({ user_id, entitlement_type: 'PRO_SUBSCRIPTION', is_active: true, starts_at: '2026-01-01T00:00:00Z', expires_at: null, revoked_at: null, ...o });
   const rows = [
     E('a'),
-    E('a', { type: 'PROMOTIONAL_PASS' }), // same user twice → 1
-    E('b', { isActive: false, revokedAt: '2026-12-10T00:00:00Z' }), // revoked inside the period: counts at the start only
-    E('c', { isActive: false }), // no date → never
-    E('d', { startsAt: '2026-12-12T00:00:00Z' }), // started inside the period
-    E('e', { expiresAt: '2026-12-11T00:00:00Z' }), // expired inside the period
-    E('f', { type: 'COURSE' }), // not Pro
+    E('a', { entitlement_type: 'PROMOTIONAL_PASS' }), // same user twice → 1
+    E('b', { is_active: false, revoked_at: '2026-12-10T00:00:00Z' }), // revoked inside the period: counts at the start only
+    E('c', { is_active: false }), // no date → never
+    E('d', { starts_at: '2026-12-12T00:00:00Z' }), // started inside the period
+    E('e', { expires_at: '2026-12-11T00:00:00Z' }), // expired inside the period
+    E('f', { entitlement_type: 'COURSE' }), // not Pro
     E('qa'),
   ];
-  assert(C.proMembersAt(rows, ex, NOW) === 2, `now ${C.proMembersAt(rows, ex, NOW)}`);
-  assert(C.proMembersAt(rows, ex, B7.start) === 3, `at start ${C.proMembersAt(rows, ex, B7.start)}`);
+  const nowMs = NOW.getTime();
+  assert(C.proMembersAt(rows, ex, NOW, nowMs) === 2, `now ${C.proMembersAt(rows, ex, NOW, nowMs)}`);
+  assert(C.proMembersAt(rows, ex, B7.start, nowMs) === 3, `at start ${C.proMembersAt(rows, ex, B7.start, nowMs)}`);
+  // now is EXACTLY UX-13's rule (no second definition): the same rows through students-core give the same users
+  const SC = require(path.join(ROOT, 'lib/admin/students-core.ts'));
+  const ux13 = new Set(rows.filter((e) => !ex.has(e.user_id) && SC.isProEntitlement(e, nowMs)).map((e) => e.user_id)).size;
+  assert(ux13 === 2, `UX-13 count ${ux13} differs from the Dashboard's`);
+  const core = code(read('lib/admin/dashboard-core.ts'));
+  assert(/import \{ isProEntitlement, type EntitlementLike \} from "\.\/students-core";/.test(core) && !/is_active && !e\.revoked_at|PRO_SUBSCRIPTION" \|\|/.test(core), 'core imports isProEntitlement (no copy of the rule)');
 });
 
 test('U-07 ₹ this IST month, net of refunds; previous month and QA excluded', () => {
@@ -259,14 +266,14 @@ test('S-01 server side: guard first; the admin block (KPIs, ₹, chart, recent, 
 
 const qaShared = (dash) => {
   const d = code(dash);
-  assert(/import \{ isQaIdentity, QA_EMAIL_LIKE \} from "@\/lib\/qa\/fixtures";/.test(d), 'QA = the shared definition (lib/qa/fixtures)');
-  assert(/qa: isQaIdentity\(u\.email\), team: resolveRole\(u\) !== null/.test(d), 'accounts classified QA / team');
-  assert(/const excluded = students\?\.excluded \?\? null;/.test(d) && (d.match(/summarizeActivity\(events, excluded, b\)/g) || []).length === 1 && /proMembersAt\(list, excluded, now\)/.test(d) && /netPaidThisMonth\(list, excluded, now\)/.test(d) && /countInPeriods\(/.test(d), 'every student number uses the exclusion set');
+  assert(/import \{ isTestAccount, TEST_ACCOUNT_DOMAINS \} from "\.\/test-accounts";/.test(d) && !/isQaIdentity|QA_EMAIL_LIKE/.test(d), 'test accounts = ADMIN-UX-13 isTestAccount (lib/admin/test-accounts), not the narrower QA rule');
+  assert(/test: isTestAccount\(u\.email\), team: resolveRole\(u\) !== null/.test(d), 'accounts classified test / team');
+  assert(/const excluded = students\?\.excluded \?\? null;/.test(d) && (d.match(/summarizeActivity\(events, excluded, b\)/g) || []).length === 1 && /proMembersAt\(entitlements, excluded, now, now\.getTime\(\)\)/.test(d) && /netPaidThisMonth\(list, excluded, now\)/.test(d) && /countInPeriods\(/.test(d), 'every student number uses the exclusion set');
   assert(/if \(excluded && attempts\)/.test(d) && /if \(excluded && entitlements\)/.test(d) && /if \(excluded && payments\)/.test(d), 'no exclusion set (accounts unreadable) → those tiles "Not available"');
-  assert(/\.not\("actor_email", "like", QA_EMAIL_LIKE\)/.test(d), 'recent activity drops QA identities');
+  assert(/for \(const d of TEST_ACCOUNT_DOMAINS\) q = q\.not\("actor_email", "like", `%\$\{d\}`\);/.test(d), 'recent activity drops every test-account domain');
   return true;
 };
-test('S-02 QA excluded everywhere via the shared definition (isQaIdentity / QA_EMAIL_LIKE); admin / staff accounts too', () => qaShared(read(DASH)) && undefined);
+test('S-02 test accounts excluded everywhere via ADMIN-UX-13 (isTestAccount / TEST_ACCOUNT_DOMAINS); admin / staff accounts too', () => qaShared(read(DASH)) && undefined);
 
 const REMOVED = [/Today&apos;s mission|Today's mission/, /Your review queue is empty/, /review streak|Start your streak/, /Import questions/, /data-today-/, /mission-gradient/, /aria-label="Also"/, /Content health/, /FocusShortcut/, /Start focus session/, /Sparkline|OverdueBar|QueueCard/];
 const removedAbsent = (srcs) => {
@@ -307,6 +314,9 @@ const cacheRules = (dash, nav = read('lib/admin/nav.ts')) => {
   assert(/if \(!r\.complete\) throw new DashboardPartial\(r\.value\);/.test(d) && /\.every\(\(v\) => v !== null\)/.test(d), 'a result with an unreadable tile is never cached');
   const needs = d.slice(d.indexOf('export async function getNeedsYou('), d.indexOf('async function examsWithoutLogo('));
   assert(needs.length > 200 && !/cachedComplete|unstable_cache/.test(needs) && /getFocusQueueCount\(\),/.test(needs), 'needs you: live, and "waiting review" IS the sidebar badge count');
+  // tickets / reports / flags: ADMIN-UX-13's loadWaitingCounts (#150) — the numbers of Reports & support, never a second count
+  assert(/import \{ loadWaitingCounts \} from "\.\/support-inbox\.server";/.test(d) && /loadWaitingCounts\(isAdmin\)\.catch\(/.test(needs) && !/from\("(support_tickets|question_errata_reports|discussion_moderation_flags)"\)/.test(d), 'tickets / reports / flags are not UX-13 loadWaitingCounts');
+  assert(/if \(input\.flags\.SUPPORT\) items\.push\(\{ key: "tickets"[^}]*count: waiting\.tickets/.test(needs) && /if \(isAdmin\) items\.push\(\{ key: "reports"[^}]*count: waiting\.reports/.test(needs) && /count: waiting\.flags/.test(needs), 'rows decided by role / support switch, counts from UX-13');
   // ... and it opens the same screen as the sidebar's Questions › Review entry (ADMIN-UX-11 moved it once already)
   const reviewHref = (code(nav).match(/\{ label: "Review", href: "([^"]+)"/) || [])[1];
   assert(reviewHref && needs.includes(`key: "review", label: "Questions waiting for review", count: review, href: "${reviewHref}" }`), `the review item does not open the sidebar's Review (${reviewHref})`);
@@ -354,9 +364,10 @@ test('N-02 negative control: a staff render with admin values → R-02 leak chec
   assert(staffLeaks(leaky).length >= 2, 'a leak was not caught');
 });
 test('N-03 negative control: QA not excluded → U-03 / S-02 FAIL', () => {
-  const s = C.summarizeStudents(ACC.map((a) => ({ ...a, qa: false })), B7);
+  const s = C.summarizeStudents(ACC.map((a) => ({ ...a, test: false })), B7);
   assert(s.realTotal !== 4, 'QA counted but the total did not change');
-  assert(fails(() => qaShared(read(DASH).replace('qa: isQaIdentity(u.email)', 'qa: false'))), 'QA classification removed but S-02 passed');
+  assert(fails(() => qaShared(read(DASH).replace('test: isTestAccount(u.email)', 'test: false'))), 'test classification removed but S-02 passed');
+  assert(fails(() => qaShared(read(DASH).replace('test: isTestAccount(u.email)', 'test: isQaIdentity(u.email)'))), 'the narrower QA rule instead of isTestAccount not caught');
 });
 test('N-04 negative control: a removed Today item comes back → S-03 FAILS', () => {
   assert(fails(() => removedAbsent(['<a href="/admin/questions/import">Import questions</a>'])) && fails(() => removedAbsent(['<section data-today-card="x">'])), 'not caught');
@@ -372,13 +383,16 @@ test('N-07 negative control: needs you cached / partial results cached → S-06 
   const d = read(DASH);
   assert(fails(() => cacheRules(d.replace('if (!r.complete) throw new DashboardPartial(r.value);', ''))), 'partial caching not caught');
   assert(fails(() => cacheRules(d.replace('    getFocusQueueCount(),\n', '    count("q", sb.from("question_versions").select("id", head)),\n'))), 'a second "waiting review" definition not caught');
+  assert(fails(() => cacheRules(d.replace('count: waiting.flags,', 'count: await count("f", () => sb.from("discussion_moderation_flags").select("id", head)),'))), 'a second flag count not caught');
+  assert(fails(() => cacheRules(d.replace('if (isAdmin) items.push({ key: "reports"', 'if (waiting.reports !== null) items.push({ key: "reports"'))), 'reports row decided by the count (a failed read would hide it) not caught');
   assert(fails(() => cacheRules(d.replace('href: "/admin/questions/review" }', 'href: "/admin/questions/drafts?tab=review&status=IN_REVIEW" }'))), 'a review link that is not the sidebar Review not caught');
 });
 test('N-08 negative control: ₹ without refunds / Pro without the revocation rule → U-06 / U-07 values change', () => {
   const rows = [{ userId: 'b', amount: 299.5, refundAmount: 100.25, capturedAt: '2026-12-02T10:00:00Z' }];
   assert(C.netPaidThisMonth(rows, new Set(), NOW) !== 299.5, 'refund ignored');
-  const e = [{ userId: 'c', type: 'PRO_SUBSCRIPTION', isActive: false, startsAt: null, expiresAt: null, revokedAt: null }];
-  assert(C.proMembersAt(e, new Set(), NOW) === 0, 'an undated inactive grant counted');
+  const e = [{ user_id: 'c', entitlement_type: 'PRO_SUBSCRIPTION', is_active: false, starts_at: '2026-01-01T00:00:00Z', expires_at: null, revoked_at: null }];
+  assert(C.proMembersAt(e, new Set(), NOW, NOW.getTime()) === 0, 'an undated inactive grant counted');
+  assert(C.proMembersAt([{ ...e[0], is_active: true, revoked_at: '2026-12-01T00:00:00Z' }], new Set(), NOW, NOW.getTime()) === 0, 'a revoked grant counted now');
 });
 test('N-09 negative control: an uncapped readiness sum would hide a short section', () => {
   const S = (subjectId, required) => ({ subjectId, name: subjectId, required, choiceGroup: null });
