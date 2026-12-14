@@ -321,16 +321,37 @@ const ALL = [...walk('app'), ...walk('components'), ...walk('lib')];
       ['components/admin/current-affairs/current-affairs-editor-drawer.tsx', /window\.confirm\("Remove this takeaway\?"\) && setKeyTakeaways\(/, 'setKeyTakeaways(keyTakeaways.filter'],
       ['components/admin/current-affairs/current-affairs-editor-drawer.tsx', /window\.confirm\("Remove this fact\?"\) && setImportantFacts\(/, 'setImportantFacts(importantFacts.filter'],
       ['components/admin/current-affairs/current-affairs-editor-drawer.tsx', /window\.confirm\("Remove this source\?"\) && setSources\(/, 'setSources(sources.filter'],
+      // ADMIN-UX-12 (owner design #148): section and pattern deletes ask first IN the page (no browser dialog): the ⋯ menu
+      // only opens the step; the delete runs only from the step's confirm button
+      ['components/admin/admin-sections-manager.tsx', /onSelect: \(\) => setDeletingId\(sec\.id\)[\s\S]{0,1500}\{deletingId === sec\.id \? \([\s\S]{0,400}<InlineConfirm[\s\S]{0,200}question=\{`Delete section "\$\{sec\.name\}"\?`\}[\s\S]{0,300}onConfirm=\{\(\) => remove\(sec\)\}/, 'remove(sec)'],
+      ['components/admin/admin-patterns-manager.tsx', /onSelect: \(\) => setConfirming\(\{ id: pattern\.id, kind: "delete" \}\)[\s\S]{0,1500}c === "delete" \? \([\s\S]{0,200}<InlineConfirm[\s\S]{0,200}question=\{`Delete "\$\{pattern\.name\}"\?`\}[\s\S]{0,500}onConfirm=\{\(\) => remove\(pattern\)\}/, 'remove(pattern)'],
+    ];
+    // ADMIN-UX-12: the delete actions run ONLY inside their remove(), and remove() ONLY from the confirm button
+    const ONLY_FROM_CONFIRM = [
+      ['components/admin/admin-sections-manager.tsx', 'deleteSectionAction(', 'remove(sec)'],
+      ['components/admin/admin-patterns-manager.tsx', 'deletePatternAction(', 'remove(pattern)'],
     ];
     const rule = (get) => {
       for (const [f, re] of CASES) assert(re.test(get(f)), `${f}: no confirm before ${re.source.slice(0, 60)}`);
+      for (const [f, act, call] of ONLY_FROM_CONFIRM) {
+        const src = get(f);
+        const calls = src.split(`${act}`).length - 1;
+        const uses = src.split(call).length - 1;
+        assert(calls === 1 && uses === 1 && src.includes(`onConfirm={() => ${call}}`), `${f}: ${act} runs outside its confirm step (${calls} calls, ${uses} uses of ${call})`);
+        assert(!/\b(window\.)?confirm\(/.test(src), `${f}: a browser dialog is back`);
+      }
     };
     rule(read);
     fires(() => rule((f) => (f === CASES[0][0] ? read(f).replace(/if \(window\.confirm\([^)]*\)\) void onDeletePost/, 'void onDeletePost') : read(f))), 'post delete without confirm');
     fires(() => rule((f) => (f === CASES[1][0] ? read(f).replace('onClick={() => setRemoveAliasId(a.id)}', 'onClick={() => run(() => removeTaxonomyAliasAction(a.id), "")}') : read(f))), 'alias remove without the confirm step');
     // the existing admin deletes keep their confirm
     assert(/if \(confirm\(`Are you sure you want to delete this question\?`\)\)/.test(read('components/admin/admin-question-manager.tsx')), 'question delete keeps its confirm');
-    assert(/if \(!confirm\(`Delete section "\$\{sec\.name\}"\?/.test(read('components/admin/admin-sections-manager.tsx')), 'section delete keeps its confirm');
+    // ADMIN-UX-12: section + pattern deletes moved to the in-page confirm (CASES above); negative controls:
+    const secF = 'components/admin/admin-sections-manager.tsx';
+    const patF = 'components/admin/admin-patterns-manager.tsx';
+    fires(() => rule((f) => (f === secF ? read(f).replace('onSelect: () => setDeletingId(sec.id)', 'onSelect: () => remove(sec)') : read(f))), 'section delete straight from the menu');
+    fires(() => rule((f) => (f === patF ? read(f).replace('onSelect: () => setConfirming({ id: pattern.id, kind: "delete" })', 'onSelect: () => remove(pattern)') : read(f))), 'pattern delete straight from the menu');
+    fires(() => rule((f) => (f === secF ? read(f).replace('const remove = (sec: AdminSectionItem) => {', 'const remove = (sec: AdminSectionItem) => {\n    if (!confirm("Delete?")) return;') : read(f))), 'a browser dialog back on section delete');
     return `${CASES.length} confirms added`;
   });
 

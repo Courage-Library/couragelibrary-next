@@ -10,9 +10,13 @@ import { useRouter } from "next/navigation";
 import { AdminPatternItem, AdminCategoryItem } from "@/services/admin.service";
 import { createPatternAction, updatePatternAction, togglePatternStatusAction, deletePatternAction } from "@/app/(site)/admin/actions";
 import { StudioDrawer } from "@/components/admin/studio/studio-drawer";
-import { StudioEmpty, StudioField, StudioPageHeader, StudioPanel, StudioStatStrip, studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
+import { StudioEmpty, StudioField, StudioPageHeader, StudioPanel, studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
 import { StatusChip } from "@/components/admin/status-chip";
-import { Edit2, Power, Trash2, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { patternPageHref, type PatternReadiness } from "@/lib/admin/pattern-readiness";
+import { ReadinessBar } from "@/components/admin/patterns/readiness-bar";
+import { RowMenu } from "@/components/admin/patterns/row-menu";
+import { InlineConfirm } from "@/components/admin/patterns/inline-confirm";
 
 /** EXAM-INTAKE-1 E2: an exam cycle a new pattern can be attached to */
 export interface PatternCycleOption {
@@ -24,6 +28,8 @@ export interface PatternCycleOption {
 
 interface Props {
   patterns: AdminPatternItem[];
+  /** ADMIN-UX-12: pattern id → readiness (from getAdminSections, one read for the list); a pattern with no sections is absent */
+  readiness?: Record<string, PatternReadiness>;
   categories: AdminCategoryItem[];
   /** ADMIN-UX-5 (decision 137): the shared picker's list — the same exams as `categories`, grouped; internal (QA) hidden */
   pickerExams: PickerExam[];
@@ -36,14 +42,16 @@ interface Props {
 }
 
 const PAGE_SIZE = 8;
-type StatusFilter = "ALL" | "ACTIVE" | "INACTIVE";
 
 /**
- * Courage Studio phase 3 batch 2 — Patterns on the Studio template: ONE primary ("New pattern") opening the create form
- * in the Studio drawer, edit in the same drawer, a stat strip that filters (aria-pressed), labelled filters, rows with
- * named icon actions and v3 status chips, honest empty states, labelled pagination.
+ * ADMIN-UX-12 (owner design 148) — Patterns: "Pattern from AI" (secondary) + ONE primary ("New pattern"); the shared exam
+ * picker + search (no counter boxes, no Categories link). One row per pattern: name + cycle, its facts, sections count,
+ * a readiness bar (published / needed — orange while short, green when ready, never red), status, Open (the pattern's
+ * page, where its sections live) and a "⋯" menu: Edit / Make inactive… / Delete… — each risky step confirmed IN the
+ * page (no browser dialog). Delete is offered only where it is allowed today (no mock test on the pattern); the server
+ * still checks (deletePatternAction). Inactive patterns are listed too (PATTERN-INACTIVE-LIST).
  */
-export function AdminPatternsManager({ patterns, categories, pickerExams, cycles = [], currentCategory, prefill = null, returnTo = null }: Props) {
+export function AdminPatternsManager({ patterns, readiness = {}, categories, pickerExams, cycles = [], currentCategory, prefill = null, returnTo = null }: Props) {
   const router = useRouter();
   const [createState, createAction, isCreating] = useActionState(createPatternAction, null);
   const [editState, editAction, isEditing] = useActionState(updatePatternAction, null);
@@ -51,7 +59,8 @@ export function AdminPatternsManager({ patterns, categories, pickerExams, cycles
   const [editingPattern, setEditingPattern] = useState<AdminPatternItem | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState(currentCategory || "ALL");
-  const [status, setStatus] = useState<StatusFilter>("ALL");
+  // ADMIN-UX-12: the in-page confirm step of ONE row (make inactive / active, delete)
+  const [confirming, setConfirming] = useState<{ id: string; kind: "toggle" | "delete" } | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [actionFeedback, setActionFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -97,13 +106,12 @@ export function AdminPatternsManager({ patterns, categories, pickerExams, cycles
   );
   const filteredPatterns = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
+    // PATTERN-INACTIVE-LIST: active AND inactive patterns are listed (the status tag tells them apart)
     return inCategory.filter((p) => {
-      if (status === "ACTIVE" && !p.isActive) return false;
-      if (status === "INACTIVE" && p.isActive) return false;
       if (!q) return true;
       return p.name.toLowerCase().includes(q) || p.categoryName.toLowerCase().includes(q) || Boolean(p.tierName && p.tierName.toLowerCase().includes(q));
     });
-  }, [inCategory, status, searchQuery]);
+  }, [inCategory, searchQuery]);
 
   const totalItems = filteredPatterns.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
@@ -117,28 +125,25 @@ export function AdminPatternsManager({ patterns, categories, pickerExams, cycles
     router.push(cat === "ALL" ? "/admin/mock-tests/patterns" : `/admin/mock-tests/patterns?category=${cat}`);
   };
 
+  // ADMIN-UX-12: both run only from the row's in-page confirm step (no browser dialog)
   const toggle = (pattern: AdminPatternItem) => {
-    if (!confirm(`${pattern.isActive ? "Deactivate" : "Activate"} "${pattern.name}"?`)) return;
     startTransition(async () => {
       const res = await togglePatternStatusAction(pattern.id, pattern.isActive);
+      setConfirming(null);
       if (res.error) setActionFeedback({ type: "error", text: actionErrorMessage(res) });
       if (res.message) setActionFeedback({ type: "success", text: res.message });
     });
   };
   const remove = (pattern: AdminPatternItem) => {
-    const msg =
-      pattern.sectionsCount > 0
-        ? `"${pattern.name}" has ${pattern.sectionsCount} section(s). Deleting it removes those section blueprints. Delete it?`
-        : `Delete pattern "${pattern.name}"? This cannot be undone.`;
-    if (!confirm(msg)) return;
     startTransition(async () => {
       const res = await deletePatternAction(pattern.id);
+      setConfirming(null);
       if (res.error) setActionFeedback({ type: "error", text: actionErrorMessage(res) });
       if (res.message) setActionFeedback({ type: "success", text: res.message });
     });
   };
-
-  const counts = { ALL: inCategory.length, ACTIVE: inCategory.filter((p) => p.isActive).length, INACTIVE: inCategory.filter((p) => !p.isActive).length };
+  /** Delete is offered only where it is allowed today: no mock test on the pattern (deletePatternAction checks again) */
+  const canDelete = (pattern: AdminPatternItem) => pattern.mockTestsCount === 0;
   const feedback = (kind: "success" | "error", text: string) => (
     <p role={kind === "error" ? "alert" : "status"} className={`rounded-card border px-4 py-3 text-[13px] ${kind === "success" ? "border-success-200 bg-success-50 text-success-800" : "border-danger-200 bg-danger-50 text-danger-800"}`}>
       {text}
@@ -157,12 +162,9 @@ export function AdminPatternsManager({ patterns, categories, pickerExams, cycles
         }
         actions={
           <>
-          {/* PATTERN-INTAKE-1 P2: the AI-assisted way (creates the patterns INACTIVE after a review) */}
-          <Link href={currentCategory ? `/admin/mock-tests/patterns/from-ai?exam=${currentCategory}` : "/admin/mock-tests/patterns/from-ai"} className={studioQuietAction} data-pattern-from-ai-link="">
+          {/* PATTERN-INTAKE-1 P2: the AI-assisted way (creates the patterns INACTIVE after a review); ADMIN-UX-12: the secondary action */}
+          <Link href={currentCategory ? `/admin/mock-tests/patterns/from-ai?exam=${currentCategory}` : "/admin/mock-tests/patterns/from-ai"} className={`${studioQuietAction} border border-primary-700`} data-pattern-from-ai-link="">
             Pattern from AI
-          </Link>
-          <Link href="/admin/exams" className={studioQuietAction}>
-            Categories
           </Link>
           </>
         }
@@ -171,16 +173,6 @@ export function AdminPatternsManager({ patterns, categories, pickerExams, cycles
       {createState?.message && !createState?.error && feedback("success", createState.message)}
       {editState?.message && !editState?.error && feedback("success", editState.message)}
       {actionFeedback && feedback(actionFeedback.type, actionFeedback.text)}
-
-      <StudioStatStrip
-        label="Patterns by status"
-        onSelect={(k) => (setStatus(k as StatusFilter), setCurrentPage(1))}
-        stats={[
-          { key: "ALL", label: "All", value: counts.ALL, tone: "blue", active: status === "ALL" },
-          { key: "ACTIVE", label: "Active", value: counts.ACTIVE, tone: "green", active: status === "ACTIVE" },
-          { key: "INACTIVE", label: "Inactive", value: counts.INACTIVE, tone: "muted", active: status === "INACTIVE" },
-        ]}
-      />
 
       <StudioPanel>
         <div className="grid gap-3 md:grid-cols-[2fr_1fr]">
@@ -214,57 +206,80 @@ export function AdminPatternsManager({ patterns, categories, pickerExams, cycles
         patterns.length === 0 ? (
           <StudioEmpty title="No patterns yet" body="Create the first pattern for an exam category; sections and mock tests build on it." />
         ) : (
-          <StudioEmpty title="No patterns match" body="Change the search, the category or the status filter." />
+          <StudioEmpty title="No patterns match" body="Change the search or the exam." />
         )
       ) : (
-        <ul className="space-y-3" aria-label="Patterns">
-          {paginatedPatterns.map((pattern) => (
-            <li key={pattern.id}>
-              <StudioPanel>
-                <div className="flex flex-wrap items-start justify-between gap-3">
+        <ul className="divide-y divide-line rounded-card border border-line bg-surface" aria-label="Patterns">
+          {paginatedPatterns.map((pattern) => {
+            const r = readiness[pattern.id];
+            const c = confirming?.id === pattern.id ? confirming.kind : null;
+            return (
+              <li key={pattern.id} className="px-4 py-3" data-pattern-row="">
+                <div className="grid items-center gap-3 md:grid-cols-[minmax(0,2.2fr)_5.5rem_minmax(9rem,1.2fr)_6.5rem_auto]">
                   <div className="min-w-0">
-                    <p className="text-[12px] font-semibold text-fg-secondary">{pattern.categoryName}</p>
-                    <h2 className="text-[16px] font-bold text-fg">{pattern.name}</h2>
-                    {(pattern.tierName || pattern.cycleYear) && <p className="text-[13px] text-fg-secondary">{[pattern.tierName, pattern.cycleYear ? `${pattern.cycleYear} cycle` : null].filter(Boolean).join(" · ")}</p>}
-                    <p className="mt-2 text-[13px] text-fg">
+                    <Link href={patternPageHref(pattern.id)} className="text-[15px] font-bold text-fg hover:underline">
+                      {pattern.name}
+                    </Link>
+                    <p className="text-[12px] font-semibold text-fg-secondary">
+                      {[pattern.categoryName, pattern.tierName, pattern.cycleYear ? `${pattern.cycleYear} cycle` : null].filter(Boolean).join(" · ")}
+                    </p>
+                    <p className="mt-1 text-[12px] text-fg-secondary">
                       {pattern.totalQuestions} questions · {pattern.totalMarks} marks · {pattern.durationMinutes} min ·{" "}
-                      {pattern.negativeMarkValue > 0 ? `−${pattern.negativeMarkValue} per wrong answer` : "no negative marking"} · {pattern.sectionsCount} section{pattern.sectionsCount === 1 ? "" : "s"}
+                      {pattern.negativeMarkValue > 0 ? `−${pattern.negativeMarkValue} per wrong answer` : "no negative marking"}
                     </p>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1">
+                  <p className="text-[13px] text-fg">
+                    {pattern.sectionsCount} section{pattern.sectionsCount === 1 ? "" : "s"}
+                  </p>
+                  {r && r.sections > 0 ? (
+                    <ReadinessBar filled={r.filled} needed={r.needed} tone={r.tone} label={r.ready ? `Ready · ${r.filled} of ${r.needed}` : `${r.filled} of ${r.needed} published`} />
+                  ) : (
+                    <p className="text-[12px] font-semibold text-warning-800" data-readiness="short">
+                      Add sections first
+                    </p>
+                  )}
+                  <div>
                     <StatusChip status={pattern.isActive ? "ACTIVE" : "INACTIVE"} />
-                    <button type="button" onClick={() => setEditingPattern(pattern)} aria-label={`Edit ${pattern.name}`} className="focus-ring inline-flex size-10 items-center justify-center rounded-control text-fg-secondary hover:bg-ink-100">
-                      <Edit2 aria-hidden="true" className="size-4" />
-                    </button>
-                    <button type="button" onClick={() => toggle(pattern)} disabled={isPending} aria-label={`${pattern.isActive ? "Deactivate" : "Activate"} ${pattern.name}`} className="focus-ring inline-flex size-10 items-center justify-center rounded-control text-fg-secondary hover:bg-ink-100">
-                      <Power aria-hidden="true" className="size-4" />
-                    </button>
-                    <button type="button" onClick={() => remove(pattern)} disabled={isPending} aria-label={`Delete ${pattern.name}`} className="focus-ring inline-flex size-10 items-center justify-center rounded-control text-danger-700 hover:bg-danger-50">
-                      <Trash2 aria-hidden="true" className="size-4" />
-                    </button>
+                  </div>
+                  <div className="flex items-center gap-1 md:justify-end">
+                    <Link href={patternPageHref(pattern.id)} className={studioQuietAction} aria-label={`Open ${pattern.name}`}>
+                      Open
+                    </Link>
+                    <RowMenu
+                      label={`More actions for ${pattern.name}`}
+                      items={[
+                        { label: "Edit", onSelect: () => setEditingPattern(pattern) },
+                        { label: pattern.isActive ? "Make inactive…" : "Make active…", onSelect: () => setConfirming({ id: pattern.id, kind: "toggle" }) },
+                        ...(canDelete(pattern) ? [{ label: "Delete…", danger: true, onSelect: () => setConfirming({ id: pattern.id, kind: "delete" }) }] : []),
+                      ]}
+                    />
                   </div>
                 </div>
-                <nav aria-label={`${pattern.name}: related`} className="mt-3 flex flex-wrap gap-1 border-t border-line pt-2">
-                  <Link href={`/admin/mock-tests/sections?pattern=${pattern.id}&category=${pattern.categorySlug}`} className={studioQuietAction}>
-                    Sections
-                  </Link>
-                  <Link href={`/admin/questions?category=${pattern.categorySlug}&pattern=${pattern.id}`} className={studioQuietAction}>
-                    Questions
-                  </Link>
-                  <Link href={`/admin/mock-tests?pattern=${pattern.id}&category=${pattern.categorySlug}`} className={studioQuietAction}>
-                    Mock tests
-                  </Link>
-                  {/* ADMIN-UX-5 (D2): the daily program moved to Tests › Test programs (same ?category=<exam slug>) */}
-                  <Link href={`/admin/mock-tests/programs?category=${pattern.categorySlug}`} className={studioQuietAction}>
-                    Daily program
-                  </Link>
-                  <Link href="/admin/questions/add/bulk" className={studioQuietAction}>
-                    Bulk import
-                  </Link>
-                </nav>
-              </StudioPanel>
-            </li>
-          ))}
+                {c === "toggle" ? (
+                  <InlineConfirm
+                    className="mt-3"
+                    question={`Make "${pattern.name}" ${pattern.isActive ? "inactive" : "active"}?`}
+                    detail={pattern.isActive ? "New mock tests cannot use it, and students stop seeing its sections. Nothing is deleted." : "New mock tests can use it, and students see its sections."}
+                    confirmLabel={pattern.isActive ? "Make inactive" : "Make active"}
+                    busy={isPending}
+                    onConfirm={() => toggle(pattern)}
+                    onCancel={() => setConfirming(null)}
+                  />
+                ) : c === "delete" ? (
+                  <InlineConfirm
+                    className="mt-3"
+                    danger
+                    question={`Delete "${pattern.name}"?`}
+                    detail={pattern.sectionsCount > 0 ? `Its ${pattern.sectionsCount} section${pattern.sectionsCount === 1 ? "" : "s"} go with it. Questions stay in the bank. This cannot be undone.` : "This cannot be undone."}
+                    confirmLabel="Delete"
+                    busy={isPending}
+                    onConfirm={() => remove(pattern)}
+                    onCancel={() => setConfirming(null)}
+                  />
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       )}
 

@@ -12,6 +12,23 @@ client, so screen readers are not affected after hydration. **The task:** use Re
 visual change); add a gate rule that the drawer has no `Math.random`. Pre-dates ADMIN-UX-13 (ADMIN-UX-5, b8c78a54);
 left out of that lane because the drawer is a shared component.
 
+## MOCK-BULK-IMPORT-CLEANUP (ADMIN-UX-12, 2026-12-14 — owner: "not needed"): retire the mock-test bulk import code
+
+ADMIN-UX-12 hid the "Bulk import" entry point on Admin › Tests › Mock tests (owner design #148) and removed the
+"Bulk import" link from each Patterns row (the question importer stays reachable from Questions › Add questions › Bulk import). The
+code was NOT deleted. What is left for a cleanup lane (no other caller opens the mock-test import):
+
+- `components/admin/bulk-import-modal.tsx` — the modal; its `mock_tests` option (`<option value="mock_tests">`). The modal
+  itself STAYS: Admin › Institutes opens it (`defaultEntity="institutes"`). Remove only the mock option.
+- `lib/admin/bulk-importer.ts` — `BulkImportEngine.processImport`, the `case "mock_tests":` branch (finds / creates a
+  full-length template, inserts draft mocks by slug or updates title + duration; never publishes).
+- `app/(site)/admin/actions.ts` — `executeBulkImportAction` (shared with the other entities; keep it, drop the
+  `mock_tests` entity from what it accepts). NOTE: `actions.ts` is hash-pinned by ADMIN-UX-5 P-04 — re-pin in the same change.
+- Gates that mention the mock import: `scripts/test_gap2_2b_retirement.cjs` (modal options), `scripts/test_mock_safety.cjs`
+  (the importer never publishes / never types totals) — update with the cleanup.
+
+Owner condition: a later small lane, after ADMIN-UX-12 is released.
+
 ## ADMIN-EXAMS-SILENT-FAIL (STABILITY-1, 2026-12-14 — owner): /admin/exams hides two failed reads
 
 **What:** `app/(site)/admin/exams/page.tsx` loads three things at once. The exams read already has an error state

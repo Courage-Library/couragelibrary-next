@@ -177,7 +177,13 @@ function c4(uiText) {
       const checkShort = list.filter((s) => msg.includes(`${s.name} needs`)).map((s) => s.name).sort();
       check('C-5 the card and the build check call the same sections Short', JSON.stringify(cardShort) === JSON.stringify(checkShort) && cardShort.length === 3, `card ${cardShort} · check ${checkShort}`);
     }
-    check('C-6 the card text: "{bank} in the bank · {published} published — {short} short"', /\{sec\.questionsInBank \|\| 0\} in the bank · \{sec\.questionsPublished \|\| 0\} published/.test(SRC.ui) && /\{ok \? "" : ` — \$\{sec\.questionCount - \(sec\.questionsPublished \|\| 0\)\} short`\}/.test(SRC.ui) && /const ok = ready\(sec\);/.test(SRC.ui) && /data-section-counts/.test(SRC.ui));
+    // ADMIN-UX-12 (owner design #148): the pattern page's row says "{short} short · {bank} in bank" (orange) or
+    // "Ready · {bank} in bank" (green) + "{published} of {needed} published" — the same three numbers as the old card
+    check('C-6 the row text: "{short} short · {bank} in bank" / "Ready · {bank} in bank" + "{published} of {needed} published"',
+      /const short = sec\.questionCount - \(sec\.questionsPublished \|\| 0\);/.test(SRC.ui)
+      && /label=\{ok \? `Ready · \$\{sec\.questionsInBank \|\| 0\} in bank` : `\$\{short\} short · \$\{sec\.questionsInBank \|\| 0\} in bank`\}/.test(SRC.ui)
+      && /\{sec\.questionsPublished \|\| 0\} of \{sec\.questionCount\} published/.test(SRC.ui)
+      && /const ok = ready\(sec\);/.test(SRC.ui) && /data-section-counts/.test(SRC.ui));
     check('G-1 registered in the CI offline list', /q SECTION-CARDS node scripts\/test_section_cards\.cjs \|\| fail=1/.test(SRC.ci));
 
     const nc = (name, res) => check(`${name} (must fail)`, !res.ok, 'the broken copy still passed');

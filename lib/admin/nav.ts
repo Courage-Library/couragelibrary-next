@@ -124,10 +124,10 @@ export const ADMIN_NAV: NavGroup[] = [
     items: [
       {
         label: "Mock tests", href: "/admin/mock-tests", icon: "mocks", access: "staff",
+        // ADMIN-UX-12 (owner D3): two tabs; the sections live on each pattern's page (/admin/mock-tests/patterns/[id])
         tabs: [
-          { label: "Tests", href: "/admin/mock-tests", access: "staff" },
+          { label: "Mock tests", href: "/admin/mock-tests", access: "staff" },
           { label: "Patterns", href: "/admin/mock-tests/patterns", access: "staff" },
-          { label: "Sections", href: "/admin/mock-tests/sections", access: "staff" },
         ],
       },
       {

@@ -47,7 +47,8 @@ const F = {
   helper: 'lib/admin/admin-exam-options.ts',
   service: 'services/admin.service.ts',
   patternsPage: 'app/(site)/admin/mock-tests/patterns/page.tsx',
-  sectionsPage: 'app/(site)/admin/mock-tests/sections/page.tsx',
+  // ADMIN-UX-12 (owner D4): the Sections page is retired; a pattern's sections live on its own page
+  patternPage: 'app/(site)/admin/mock-tests/patterns/[id]/page.tsx',
   cyclesPage: 'app/(site)/admin/exams/cycles/page.tsx',
   mocksPage: 'app/(site)/admin/mock-tests/page.tsx',
   importPage: 'app/(site)/admin/questions/add/bulk/page.tsx', // ADMIN-UX-11: the bulk importer page moved (import → add/bulk), same rules
@@ -103,7 +104,10 @@ function rules(H, src, all) {
   rule('D-1d resolveExam: hidden embed → looked up by exam_id; a visible embed wins; unknown → {}', H.resolveExam(null, 'gd', byId).title === 'SSC GD Constable' && H.resolveExam({ id: 'x', title: 'X', slug: 'x' }, 'gd', byId).title === 'X' && Object.keys(H.resolveExam(null, 'zz', byId)).length === 0);
 
   // D-2
-  for (const p of ['patternsPage', 'sectionsPage', 'cyclesPage']) {
+  // ADMIN-UX-12: the pattern page (where the sections moved) reads with the draft-aware service reads (getAdminPatterns()
+  // and getAdminSections(id): every pattern of active AND draft exams, adminExamsById) after its guard, never narrowed
+  rule(`D-2a ${F.patternPage} reads draft exams' patterns + sections after requireAdminPage`, src.patternPage.indexOf('requireAdminPage(') > -1 && src.patternPage.indexOf('requireAdminPage(') < src.patternPage.indexOf('AdminService.getAdminPatterns()') && /AdminService\.getAdminSections\(id\)/.test(src.patternPage) && !/getAdminCategories\(\)|isActive/.test(src.patternPage));
+  for (const p of ['patternsPage', 'cyclesPage']) {
     const s = src[p];
     rule(`D-2a ${F[p]} lists drafts after requireAdminPage`, /AdminService\.getAdminCategories\(\{ includeDrafts: true \}\)/.test(s) && s.indexOf('requireAdminPage(') > -1 && s.indexOf('requireAdminPage(') < s.indexOf('getAdminCategories('));
   }

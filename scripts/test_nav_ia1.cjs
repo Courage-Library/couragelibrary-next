@@ -132,7 +132,9 @@ const rules = {
 const MUST_MOVE = ['/admin/questions/factory', '/admin/review/focus', '/admin/bulk-import', '/admin/question-reports', '/admin/reports', '/admin/community',
   '/admin/lessons/generate', '/admin/content', '/admin/content/topics', '/admin/lessons/coverage', '/admin/lessons/notes', '/admin/exam-knowledge',
   '/admin/schedules', '/admin/categories', '/admin/taxonomy', '/admin/patterns', '/admin/sections', '/admin/mock-tests-management', '/admin/users',
-  '/admin/pro-library', '/admin/billing', '/admin/premium', '/admin/settings', '/admin/design-system', '/admin/descriptive'];
+  '/admin/pro-library', '/admin/billing', '/admin/premium', '/admin/settings', '/admin/design-system', '/admin/descriptive',
+  // ADMIN-UX-12 (owner D4): the Sections tab retired — its address redirects straight to Patterns
+  '/admin/mock-tests/sections'];
 
 const N = NAV.ADMIN_NAV;
 const item = (n, label) => n.flatMap((g) => g.items).find((i) => i.label === label);

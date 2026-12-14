@@ -224,18 +224,28 @@ test('B2-04 icon-only buttons are named (aria-label); pagination labelled', () =
     for (const m of src.matchAll(/<button\b([^>]*)>\s*<(Edit2|Power|Trash2|ChevronLeft|ChevronRight)\b/g)) assert(/aria-label=/.test(m[1]), `${k}: an unnamed ${m[2]} button`);
     assert(!/title="(Edit|Delete|Toggle|Deactivate|Activate)/.test(src), `${k}: a button named only by title`);
   }
-  for (const k of ['patterns', 'sections']) assert(/aria-label="Previous page"/.test(B2[k]) && /aria-label="Next page"/.test(B2[k]) && /aria-label=\{`Page \$\{n\}`\}/.test(B2[k]), `${k}: labelled pagination`);
+  // ADMIN-UX-12: the sections live on ONE pattern's page (a short table, no pagination); Patterns keeps its pages
+  for (const k of ['patterns']) assert(/aria-label="Previous page"/.test(B2[k]) && /aria-label="Next page"/.test(B2[k]) && /aria-label=\{`Page \$\{n\}`\}/.test(B2[k]), `${k}: labelled pagination`);
+  // ADMIN-UX-12: the icon-only "⋯" row menus are named (RowMenu puts `label` on the button as aria-label)
+  for (const k of ['patterns', 'sections']) {
+    const menus = [...code(B2[k]).matchAll(/<RowMenu\b([\s\S]*?)\/>/g)];
+    assert(menus.length >= 1 && menus.every((m) => /\blabel=\{`More actions for \$\{/.test(m[1])), `${k}: an unnamed ⋯ menu`);
+  }
+  assert(/aria-label=\{label\}\s+aria-haspopup="menu"/.test(read('components/admin/patterns/row-menu.tsx')), 'RowMenu names its button');
   assert(/aria-label=\{`Edit \$\{d\.dayLabel\}`\}/.test(B2.programs) && /aria-label=\{`Edit \$\{exam\.title\} \$\{cycle\.cycleYear\}`\}/.test(B2.cycles), 'cycles / test programs: the edit buttons are named');
   return 'ok';
 });
 
 test('B2-05 v3 status chips ("Inactive", not "Draft"); stat strips filter with counts from the filtered list', () => {
   assert(/<StatusChip status=\{pattern\.isActive \? "ACTIVE" : "INACTIVE"\} \/>/.test(B2.patterns) && /<StatusChip status=\{mock\.isPublished \? "PUBLISHED" : "DRAFT"\} \/>/.test(B2.mocks), 'chips');
-  for (const k of LISTS) assert(/<StudioStatStrip\b[\s\S]{0,200}onSelect=/.test(B2[k]) && /active: \w+ === "ALL"/.test(B2[k]), `${k}: a filtering stat strip`);
-  // D-5 rule from batch 1: each count uses the same predicate as its filter
-  assert(/ACTIVE: inCategory\.filter\(\(p\) => p\.isActive\)\.length/.test(B2.patterns) && /if \(status === "ACTIVE" && !p\.isActive\) return false;/.test(B2.patterns), 'patterns: count = filter');
-  assert(/READY: inPattern\.filter\(ready\)\.length/.test(B2.sections) && /if \(bank === "READY" && !ready\(s\)\) return false;/.test(B2.sections), 'sections: count = filter');
+  // ADMIN-UX-12 (owner design #148): Patterns and the pattern page have NO counter boxes (removed); Mock tests filters
+  // with Published / Draft chips (pressed state + count). D-5 rule from batch 1 kept: each count uses its filter's rule.
+  for (const k of ['patterns', 'sections']) assert(!/<StudioStatStrip\b/.test(code(B2[k])), `${k}: counter boxes are back`);
+  assert(/aria-pressed=\{publish === c\.key\}/.test(B2.mocks) && /onClick=\{\(\) => setPublish\(c\.key\)\}/.test(B2.mocks) && /\{counts\[c\.key\]\}/.test(B2.mocks) && /\{ key: "ALL", label: "All" \}/.test(B2.mocks), 'mock tests: filtering chips with counts');
   assert(/PUBLISHED: scoped\.filter\(\(t\) => t\.isPublished\)\.length/.test(B2.mocks) && /if \(publish === "PUBLISHED" && !t\.isPublished\) return false;/.test(B2.mocks), 'mock tests: count = filter');
+  assert(/DRAFT: scoped\.filter\(\(t\) => !t\.isPublished\)\.length/.test(B2.mocks) && /if \(publish === "DRAFT" && t\.isPublished\) return false;/.test(B2.mocks), 'mock tests: draft count = filter');
+  // the pattern page's Ready / Short uses the build check's rule (PUBLISHED, never the bank) for its bar's colour
+  assert(/const ready = \(s: AdminSectionItem\) => \(s\.questionsPublished \|\| 0\) >= s\.questionCount;/.test(B2.sections) && /const ok = ready\(sec\);/.test(B2.sections) && /tone=\{ok \? "ready" : "short"\}/.test(B2.sections), 'sections: readiness = the build rule');
   return 'ok';
 });
 

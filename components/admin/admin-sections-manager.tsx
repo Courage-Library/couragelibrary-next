@@ -1,259 +1,240 @@
 "use client";
 
 import { actionErrorMessage } from "@/lib/actions/action-result";
-import React, { useState, useMemo, useActionState, useTransition, useEffect } from "react";
+import React, { useState, useActionState, useTransition, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AdminSectionItem, AdminPatternItem, AdminCategoryItem } from "@/services/admin.service";
+import { AdminSectionItem, AdminPatternItem } from "@/services/admin.service";
 import { createSectionAction, updateSectionAction, deleteSectionAction } from "@/app/(site)/admin/actions";
 import { StudioDrawer } from "@/components/admin/studio/studio-drawer";
-import { StudioEmpty, StudioField, StudioPageHeader, StudioPanel, StudioStatStrip, studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
-import { Edit2, Trash2, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { StudioField, StudioPageHeader, StudioPanel, studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
+import { StatusChip } from "@/components/admin/status-chip";
+import { Plus } from "lucide-react";
+import { choiceLabel } from "@/lib/mocks/choice";
+import { addQuestionsHref, patternReadiness } from "@/lib/admin/pattern-readiness";
+import { ReadinessBar } from "@/components/admin/patterns/readiness-bar";
+import { RowMenu } from "@/components/admin/patterns/row-menu";
+import { InlineConfirm } from "@/components/admin/patterns/inline-confirm";
 
 interface Props {
+  pattern: AdminPatternItem;
+  /** this pattern's sections, with their bank / published counts (getAdminSections) */
   sections: AdminSectionItem[];
-  patterns: AdminPatternItem[];
-  categories: AdminCategoryItem[];
   /** GAP2-1b: existing active SUBJECT nodes; sections never create taxonomy. */
   subjects: { id: string; name: string }[];
-  currentPattern?: string;
-  currentCategory?: string;
+  /** mock tests (draft + published) on this pattern */
+  mockCount: number;
 }
 
-const PAGE_SIZE = 10;
-type BankFilter = "ALL" | "READY" | "SHORT";
-
 /**
- * Courage Studio phase 3 batch 2 — Sections on the Studio template: ONE primary ("New section") opening the form in the
- * Studio drawer, edit in the same drawer, a stat strip that filters by question-bank readiness (aria-pressed, real
- * counts), labelled filters, rows with named icon actions, honest empty states, labelled pagination.
+ * ADMIN-UX-12 (owner design 148) — one pattern's page (/admin/mock-tests/patterns/[id]): the pattern's name (H1), its
+ * exam / stage / cycle, its facts, and its Sections table — section (+ master subject), questions, marks, a readiness
+ * bar ("N short · M in bank" orange while short, green when ready — never red), the "English or Hindi" choice tag,
+ * "Add questions" (Questions with the exam + the section's subject chosen) and a "⋯" menu (Edit / See questions /
+ * Delete…, the delete confirmed IN the page). ONE primary: "Add section". The section forms and server actions are the
+ * ones the retired Sections tab used (unchanged). The top-bar path stays the nav's (Tests / Mock tests / Patterns) until
+ * ADMIN-UX-8's page-provided last-crumb label is on main (owner D2): then "<Exam> · <Pattern>". No in-page breadcrumbs.
  */
-export function AdminSectionsManager({ sections, patterns, categories, subjects, currentPattern, currentCategory }: Props) {
+export function AdminPatternPage({ pattern, sections, subjects, mockCount }: Props) {
   const router = useRouter();
   const [createState, createAction, isCreating] = useActionState(createSectionAction, null);
   const [editState, editAction, isEditing] = useActionState(updateSectionAction, null);
   const [addOpen, setAddOpen] = useState(false);
   const [editingSection, setEditingSection] = useState<AdminSectionItem | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedPatternFilter, setSelectedPatternFilter] = useState(currentPattern || "ALL");
-  const [bank, setBank] = useState<BankFilter>("ALL");
-  const [currentPage, setCurrentPage] = useState(1);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [actionFeedback, setActionFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
-    if (createState?.message && !createState?.error) setAddOpen(false);
-  }, [createState]);
+    if (createState?.message && !createState?.error) {
+      setAddOpen(false);
+      router.refresh();
+    }
+  }, [createState, router]);
   useEffect(() => {
-    if (editState?.message && !editState?.error) setEditingSection(null);
-  }, [editState]);
-
-  const activePatternObj = useMemo(() => {
-    if (!currentPattern || currentPattern === "ALL") return null;
-    return patterns.find((p) => p.id === currentPattern || p.name.toLowerCase() === currentPattern.toLowerCase()) ?? null;
-  }, [patterns, currentPattern]);
-  const activeCategoryObj = useMemo(() => {
-    if (activePatternObj) return categories.find((c) => c.slug === activePatternObj.categorySlug || c.id === activePatternObj.categoryId) ?? null;
-    if (currentCategory && currentCategory !== "ALL") return categories.find((c) => c.slug === currentCategory || c.id === currentCategory) ?? null;
-    return null;
-  }, [categories, activePatternObj, currentCategory]);
+    if (editState?.message && !editState?.error) {
+      setEditingSection(null);
+      router.refresh();
+    }
+  }, [editState, router]);
 
   // MOCK-SAFETY-1 / SECTION-CARDS: "Enough" = PUBLISHED questions a mock can draw (the build check's rule), never the bank
   const ready = (s: AdminSectionItem) => (s.questionsPublished || 0) >= s.questionCount;
-  const inPattern = useMemo(
-    () => sections.filter((s) => selectedPatternFilter === "ALL" || s.patternId === selectedPatternFilter || (s.patternName && s.patternName.toLowerCase() === selectedPatternFilter.toLowerCase())),
-    [sections, selectedPatternFilter]
-  );
-  const filtered = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
-    return inPattern.filter((s) => {
-      if (bank === "READY" && !ready(s)) return false;
-      if (bank === "SHORT" && ready(s)) return false;
-      if (!q) return true;
-      return s.name.toLowerCase().includes(q) || Boolean(s.patternName && s.patternName.toLowerCase().includes(q)) || Boolean(s.categoryName && s.categoryName.toLowerCase().includes(q)) || s.slug.toLowerCase().includes(q);
-    });
-  }, [inPattern, bank, searchQuery]);
+  const overall = patternReadiness(sections);
 
-  const totalItems = filtered.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
-  const validPage = Math.min(currentPage, totalPages);
-  const startIndex = (validPage - 1) * PAGE_SIZE;
-  const paginatedSections = filtered.slice(startIndex, startIndex + PAGE_SIZE);
-
-  const handlePatternFilterChange = (pat: string) => {
-    setSelectedPatternFilter(pat);
-    setCurrentPage(1);
-    router.push(pat === "ALL" ? "/admin/mock-tests/sections" : `/admin/mock-tests/sections?pattern=${pat}`);
-  };
+  // ADMIN-UX-12: runs only from the row's in-page confirm step (no browser dialog)
   const remove = (sec: AdminSectionItem) => {
-    if (!confirm(`Delete section "${sec.name}"? This removes its blueprint rule.`)) return;
     startTransition(async () => {
       const res = await deleteSectionAction(sec.id);
+      setDeletingId(null);
       if (res.error) setActionFeedback({ type: "error", text: actionErrorMessage(res) });
-      if (res.message) setActionFeedback({ type: "success", text: res.message });
+      if (res.message) {
+        setActionFeedback({ type: "success", text: res.message });
+        router.refresh();
+      }
     });
   };
 
-  const counts = { ALL: inPattern.length, READY: inPattern.filter(ready).length, SHORT: inPattern.filter((s) => !ready(s)).length };
   const feedback = (kind: "success" | "error", text: string) => (
     <p role={kind === "error" ? "alert" : "status"} className={`rounded-card border px-4 py-3 text-[13px] ${kind === "success" ? "border-success-200 bg-success-50 text-success-800" : "border-danger-200 bg-danger-50 text-danger-800"}`}>
       {text}
     </p>
   );
-  const patternLabel = (p: AdminPatternItem) => `${p.categoryName || "National"} — ${p.name}`;
+  const facts = [
+    `${pattern.totalQuestions} questions`,
+    `${pattern.totalMarks} marks`,
+    `${pattern.durationMinutes} min`,
+    pattern.negativeMarkValue > 0 ? `−${pattern.negativeMarkValue} per wrong answer` : "No negative marking",
+    `${sections.length} section${sections.length === 1 ? "" : "s"}`,
+  ];
+  const seeQuestionsHref = (sec: AdminSectionItem) => `/admin/questions?section=${encodeURIComponent(sec.name)}${pattern.categorySlug ? `&category=${pattern.categorySlug}` : ""}&pattern=${pattern.id}`;
 
   return (
-    <div className="space-y-4 pb-8">
+    <div className="space-y-4 pb-8" data-pattern-page="">
       <StudioPageHeader
-        title="Sections"
-        description={`The sections of each pattern: required questions and marks per question.${activePatternObj ? ` Showing ${patternLabel(activePatternObj)}.` : ""}`}
+        title={pattern.name}
+        meta={<StatusChip status={pattern.isActive ? "ACTIVE" : "INACTIVE"} />}
+        description={[pattern.categoryName, pattern.tierName, pattern.cycleYear ? `${pattern.cycleYear} cycle` : null].filter(Boolean).join(" · ")}
         primary={
           <button type="button" className={studioPrimaryAction} onClick={() => setAddOpen(true)}>
-            <Plus aria-hidden="true" className="size-4" /> New section
+            <Plus aria-hidden="true" className="size-4" /> Add section
           </button>
         }
-        actions={
-          <Link href={activeCategoryObj ? `/admin/mock-tests/patterns?category=${activeCategoryObj.slug}` : "/admin/mock-tests/patterns"} className={studioQuietAction}>
-            Patterns
-          </Link>
-        }
       />
+
+      <ul className="flex flex-wrap gap-2" aria-label="Pattern facts" data-pattern-facts="">
+        {facts.map((f) => (
+          <li key={f} className="rounded-badge border border-line bg-surface px-2.5 py-1 text-[13px] font-semibold text-fg">
+            {f}
+          </li>
+        ))}
+      </ul>
 
       {createState?.message && !createState?.error && feedback("success", createState.message)}
       {editState?.message && !editState?.error && feedback("success", editState.message)}
       {actionFeedback && feedback(actionFeedback.type, actionFeedback.text)}
 
-      <StudioStatStrip
-        label="Sections by question-bank readiness"
-        onSelect={(k) => (setBank(k as BankFilter), setCurrentPage(1))}
-        stats={[
-          { key: "ALL", label: "All", value: counts.ALL, tone: "blue", active: bank === "ALL" },
-          { key: "READY", label: "Enough questions", value: counts.READY, tone: "green", active: bank === "READY" },
-          { key: "SHORT", label: "Short of questions", value: counts.SHORT, tone: "orange", active: bank === "SHORT" },
-        ]}
-      />
-
-      <StudioPanel>
-        <div className="grid gap-3 md:grid-cols-[2fr_1fr]">
-          <StudioField label="Search" htmlFor="sc-search">
-            <input id="sc-search" type="search" value={searchQuery} onChange={(e) => (setSearchQuery(e.target.value), setCurrentPage(1))} placeholder="Section, pattern or exam" className={studioControl} />
-          </StudioField>
-          <StudioField label="Pattern" htmlFor="sc-pattern">
-            <select id="sc-pattern" value={selectedPatternFilter} onChange={(e) => handlePatternFilterChange(e.target.value)} className={studioControl}>
-              <option value="ALL">All patterns</option>
-              {patterns.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {patternLabel(p)}
-                </option>
-              ))}
-            </select>
-          </StudioField>
+      <StudioPanel className="p-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+          <h2 className="text-[16px] font-bold text-fg">Sections</h2>
+          {sections.length > 0 && (
+            <ReadinessBar
+              className="w-full max-w-xs"
+              filled={overall.filled}
+              needed={overall.needed}
+              tone={overall.tone}
+              label={overall.ready ? `Ready for a mock test · ${overall.filled} of ${overall.needed}` : `${overall.filled} of ${overall.needed} questions published`}
+            />
+          )}
         </div>
-        <p className="mt-3 text-[13px] text-fg-secondary" aria-live="polite">
-          {totalItems === 0 ? "No sections match." : `Showing ${startIndex + 1}–${Math.min(startIndex + PAGE_SIZE, totalItems)} of ${totalItems} section${totalItems === 1 ? "" : "s"}.`}
-        </p>
+        {sections.length === 0 ? (
+          <p className="px-4 py-8 text-center text-[13px] text-fg-secondary" data-pattern-no-sections="">
+            No sections yet. Add the sections of this pattern: each one sets how many questions it needs and their marks.
+          </p>
+        ) : (
+          <table className="w-full text-left text-[13px] max-md:block" data-sections-table="">
+            <caption className="sr-only">Sections of {pattern.name}</caption>
+            <thead className="max-md:hidden">
+              <tr className="border-b border-line text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">
+                <th scope="col" className="px-4 py-3">Section</th>
+                <th scope="col" className="px-4 py-3 text-right">Questions</th>
+                <th scope="col" className="px-4 py-3">Marks</th>
+                <th scope="col" className="px-4 py-3">Readiness</th>
+                <th scope="col" className="px-4 py-3"><span className="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody className="max-md:block">
+              {sections.map((sec) => {
+                const ok = ready(sec);
+                const short = sec.questionCount - (sec.questionsPublished || 0);
+                const totalMarks = Number((sec.questionCount * sec.marksPerQuestion).toFixed(2));
+                const group = sec.choiceGroup ? sections.filter((x) => x.choiceGroup === sec.choiceGroup).map((x) => x.name) : [];
+                return (
+                  <React.Fragment key={sec.id}>
+                    <tr className="border-b border-line last:border-b-0 max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:gap-y-2 max-md:px-4 max-md:py-3" data-section-row="">
+                      <td className="px-4 py-3 align-top max-md:col-span-2 max-md:p-0">
+                        <span className="block font-semibold text-fg">{sec.name}</span>
+                        {sec.subjectName && sec.subjectName !== sec.name ? (
+                          <span className="block text-[12px] text-fg-secondary">Master subject: {sec.subjectName}</span>
+                        ) : null}
+                        {sec.choiceGroup ? (
+                          <span data-section-choice-group={sec.choiceGroup} className="mt-1 inline-flex rounded-badge border border-accent-200 bg-accent-50 px-2 py-0.5 text-[12px] font-semibold text-accent-800">
+                            {choiceLabel(group)}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-3 text-right align-top tabular-nums max-md:p-0 max-md:text-left">
+                        <span className="md:hidden">Questions </span>
+                        {sec.questionCount}
+                      </td>
+                      <td className="px-4 py-3 align-top text-fg max-md:p-0">
+                        {sec.marksPerQuestion} each · {totalMarks}
+                        {sec.negativeMark > 0 ? <span className="block text-[12px] text-fg-secondary">−{sec.negativeMark} wrong</span> : null}
+                      </td>
+                      <td className="px-4 py-3 align-top max-md:col-span-2 max-md:p-0" data-section-counts="">
+                        <ReadinessBar
+                          filled={Math.min(sec.questionsPublished || 0, sec.questionCount)}
+                          needed={sec.questionCount}
+                          tone={ok ? "ready" : "short"}
+                          label={ok ? `Ready · ${sec.questionsInBank || 0} in bank` : `${short} short · ${sec.questionsInBank || 0} in bank`}
+                        />
+                        <span className="mt-0.5 block text-[12px] text-fg-secondary">
+                          {sec.questionsPublished || 0} of {sec.questionCount} published
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 align-top max-md:col-span-2 max-md:p-0">
+                        <div className="flex items-center gap-1 md:justify-end">
+                          <Link href={addQuestionsHref(pattern.categoryId, pattern.id, sec.subjectId)} className={studioQuietAction} data-add-questions="">
+                            Add questions
+                          </Link>
+                          <RowMenu
+                            label={`More actions for ${sec.name}`}
+                            items={[
+                              { label: "Edit", onSelect: () => setEditingSection(sec) },
+                              { label: "See questions", onSelect: () => router.push(seeQuestionsHref(sec)) },
+                              { label: "Delete…", danger: true, onSelect: () => setDeletingId(sec.id) },
+                            ]}
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                    {deletingId === sec.id ? (
+                      <tr className="max-md:block">
+                        <td colSpan={5} className="px-4 pb-3 max-md:block">
+                          <InlineConfirm
+                            danger
+                            question={`Delete section "${sec.name}"?`}
+                            detail="This removes its rule from the pattern. Its questions stay in the bank."
+                            confirmLabel="Delete"
+                            busy={isPending}
+                            onConfirm={() => remove(sec)}
+                            onCancel={() => setDeletingId(null)}
+                          />
+                        </td>
+                      </tr>
+                    ) : null}
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
       </StudioPanel>
 
-      {paginatedSections.length === 0 ? (
-        sections.length === 0 ? (
-          <StudioEmpty title="No sections yet" body="Add the sections of a pattern: each one sets how many questions it needs and their marks." />
-        ) : (
-          <StudioEmpty title="No sections match" body="Change the search, the pattern or the readiness filter." />
-        )
-      ) : (
-        <ul className="space-y-3" aria-label="Sections">
-          {paginatedSections.map((sec) => {
-            const totalMarks = (sec.questionCount * sec.marksPerQuestion).toFixed(1);
-            const ok = ready(sec);
-            const questionUrl = `/admin/questions?section=${encodeURIComponent(sec.name)}${sec.categorySlug ? `&category=${sec.categorySlug}` : ""}${sec.patternId ? `&pattern=${sec.patternId}` : ""}`;
-            return (
-              <li key={sec.id}>
-                <StudioPanel>
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-[12px] font-semibold text-fg-secondary">
-                        {sec.categoryName ? `${sec.categoryName} — ` : ""}
-                        {sec.patternName || "Standard pattern"}
-                      </p>
-                      <h2 className="text-[16px] font-bold text-fg">{sec.name}</h2>
-                      {sec.subjectName && sec.subjectName !== sec.name ? (
-                        <p className="text-[13px] text-fg-secondary">Master subject: {sec.subjectName}</p>
-                      ) : null}
-                      <p className="mt-2 text-[13px] text-fg">
-                        {sec.questionCount} questions required · {sec.marksPerQuestion} marks each · {totalMarks} marks in total
-                        {sec.negativeMark > 0 ? ` · −${sec.negativeMark} per wrong answer` : ""}
-                      </p>
-                      {sec.choiceGroup ? (
-                        <p data-section-choice-group={sec.choiceGroup} className="mt-1 text-[13px] text-fg-secondary">
-                          Choice group “{sec.choiceGroup}”: the candidate takes one of{" "}
-                          {sections.filter((x) => x.patternId === sec.patternId && x.choiceGroup === sec.choiceGroup).map((x) => x.name).join(" or ")}
-                        </p>
-                      ) : null}
-                      <p data-section-counts className={`mt-1 text-[13px] font-semibold ${ok ? "text-success-700" : "text-warning-800"}`}>
-                        {sec.questionsInBank || 0} in the bank · {sec.questionsPublished || 0} published
-                        {ok ? "" : ` — ${sec.questionCount - (sec.questionsPublished || 0)} short`}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <button type="button" onClick={() => setEditingSection(sec)} aria-label={`Edit ${sec.name}`} className="focus-ring inline-flex size-10 items-center justify-center rounded-control text-fg-secondary hover:bg-ink-100">
-                        <Edit2 aria-hidden="true" className="size-4" />
-                      </button>
-                      <button type="button" onClick={() => remove(sec)} disabled={isPending} aria-label={`Delete ${sec.name}`} className="focus-ring inline-flex size-10 items-center justify-center rounded-control text-danger-700 hover:bg-danger-50">
-                        <Trash2 aria-hidden="true" className="size-4" />
-                      </button>
-                    </div>
-                  </div>
-                  <nav aria-label={`${sec.name}: related`} className="mt-3 flex flex-wrap gap-1 border-t border-line pt-2">
-                    <Link href={questionUrl} className={studioQuietAction}>
-                      Questions
-                    </Link>
-                    <Link href="/admin/questions/add/bulk" className={studioQuietAction}>
-                      Bulk import
-                    </Link>
-                  </nav>
-                </StudioPanel>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <nav aria-label={`${pattern.name}: related`} className="flex flex-wrap gap-1" data-pattern-links="">
+        <Link href={`/admin/mock-tests?pattern=${pattern.id}&category=${pattern.categorySlug}`} className={studioQuietAction}>
+          Mock tests on this pattern · {mockCount}
+        </Link>
+        {/* ADMIN-UX-5 (D2): the daily program lives in Tests › Test programs (same ?category=<exam slug>) */}
+        <Link href={`/admin/mock-tests/programs?category=${pattern.categorySlug}`} className={studioQuietAction}>
+          Daily program
+        </Link>
+      </nav>
 
-      {totalPages > 1 && (
-        <nav aria-label="Pages" className="flex items-center justify-center gap-1">
-          <button type="button" onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={validPage === 1} aria-label="Previous page" className="focus-ring inline-flex size-10 items-center justify-center rounded-control hover:bg-ink-100 disabled:opacity-40">
-            <ChevronLeft aria-hidden="true" className="size-4" />
-          </button>
-          {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
-            <button
-              key={n}
-              type="button"
-              onClick={() => setCurrentPage(n)}
-              aria-current={n === validPage ? "page" : undefined}
-              aria-label={`Page ${n}`}
-              className={`focus-ring inline-flex size-10 items-center justify-center rounded-control text-[13px] font-semibold ${n === validPage ? "border border-primary-700 bg-primary-50 text-primary-800" : "text-fg hover:bg-ink-100"}`}
-            >
-              {n}
-            </button>
-          ))}
-          <button type="button" onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))} disabled={validPage === totalPages} aria-label="Next page" className="focus-ring inline-flex size-10 items-center justify-center rounded-control hover:bg-ink-100 disabled:opacity-40">
-            <ChevronRight aria-hidden="true" className="size-4" />
-          </button>
-        </nav>
-      )}
-
-      <StudioDrawer open={addOpen} onClose={() => setAddOpen(false)} title="New section" subtitle="A section belongs to a pattern and an existing subject of the master tree.">
+      <StudioDrawer open={addOpen} onClose={() => setAddOpen(false)} title="Add section" subtitle={`A section of ${pattern.name}, linked to an existing subject of the master tree.`}>
         {createState?.error && <div className="mb-3">{feedback("error", actionErrorMessage(createState))}</div>}
         <form action={createAction} className="space-y-4">
-          <StudioField label="Pattern" htmlFor="sc-new-pattern">
-            <select id="sc-new-pattern" name="patternId" defaultValue={activePatternObj ? activePatternObj.id : patterns[0]?.id || ""} className={studioControl} required>
-              <option value="">Choose a pattern</option>
-              {patterns.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {patternLabel(p)}
-                </option>
-              ))}
-            </select>
-          </StudioField>
+          <input type="hidden" name="patternId" value={pattern.id} />
           <StudioField label="Subject" htmlFor="sc-new-subject">
             <select id="sc-new-subject" name="subjectId" defaultValue="" className={studioControl} required>
               <option value="">Choose a subject</option>

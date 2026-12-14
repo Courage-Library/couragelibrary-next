@@ -169,7 +169,8 @@ const REQUIRED = {
   '/admin': ['Today v2 greeting heading ("Good morning, …")', (pg) => pg.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening), / }).first()],
   // Courage Studio phase 3 batch 1: the Studio header title
   '/admin/questions': ['"Question bank" heading', H(/^Question bank$/)],
-  '/admin/mock-tests/sections': ['"Sections" heading (Studio, phase 3 batch 2)', H(/^Sections$/)],
+  // ADMIN-UX-12 (owner D4): the retired Sections address 308s straight to Patterns — the check lands on its heading
+  '/admin/mock-tests/sections': ['"Patterns" heading (Sections retired → redirect, ADMIN-UX-12)', H(/^Patterns$/)],
   '/admin/access': ['"Free & Pro" heading', H(/Free & Pro/)], // PAY-1 B2a: the access policy page (admin only)
   '/admin/payments': ['"Payment orders" heading', H(/Payment orders/)], // PAY-1 B1: read-only order list (legacy plan CMS retired)
   '/admin/support/flags': ['"Community Discussion Moderation" heading', H(/Community Discussion Moderation/)],

@@ -44,7 +44,8 @@ const F = {
   helper: 'lib/admin/admin-exam-options.ts',
   mocksPage: 'app/(site)/admin/mock-tests/page.tsx',
   patternsPage: 'app/(site)/admin/mock-tests/patterns/page.tsx',
-  sectionsPage: 'app/(site)/admin/mock-tests/sections/page.tsx',
+  // ADMIN-UX-12 (owner D4): the Sections page is retired; each pattern's page shows its sections
+  patternPage: 'app/(site)/admin/mock-tests/patterns/[id]/page.tsx',
   importPage: 'app/(site)/admin/questions/add/bulk/page.tsx', // ADMIN-UX-11: the bulk importer page moved (import → add/bulk), same rules
   actions: 'app/(site)/admin/actions.ts',
   patternsUi: 'components/admin/admin-patterns-manager.tsx',
@@ -174,7 +175,7 @@ async function sectionsKeepExam(svcText) {
   const ok = gd.length === 2 && gd.every((s) => s.categoryId === 'e-gd' && s.categoryName === 'SSC GD Constable' && s.patternName === 'Tier 1') && filtered.length === 2;
   return { ok, detail: JSON.stringify(gd.map((s) => [s.categoryName, s.patternName])) + ` filtered=${filtered.length}` };
 }
-const CALLERS = ['mocksPage', 'patternsPage', 'sectionsPage', 'importPage'];
+const CALLERS = ['mocksPage', 'patternsPage', 'patternPage', 'importPage']; // ADMIN-UX-12: the pattern page replaced Sections
 function guardFirst(text) {
   const g = text.indexOf('await requireAdminPage(');
   const c = text.search(/AdminService\.getAdmin(Patterns|Sections)\(/);
@@ -205,12 +206,15 @@ const fnBody = (name) => { const i = svc.indexOf(`static async ${name}(`); retur
   check('W-1a the callers are exactly the four admin pages', JSON.stringify(callers.sort()) === JSON.stringify(expected), callers.join(', '));
   for (const k of CALLERS) check(`W-1b ${F[k]} calls requireAdminPage before the read`, guardFirst(SRC[k]));
   check('W-2a Mock Tests (mock creation) offers ACTIVE patterns only', mocksActiveOnly(SRC.mocksPage));
-  check('W-2b Sections and Patterns pass every pattern (no active filter)', /patterns=\{patterns\}/.test(SRC.sectionsPage) && /patterns=\{patterns\}/.test(SRC.patternsPage));
+  // ADMIN-UX-12: the pattern page finds ITS pattern among every pattern (active or not) — no active filter
+  check('W-2b the pattern page and Patterns use every pattern (no active filter)', /const pattern = patterns\.find\(\(p\) => p\.id === id\);/.test(SRC.patternPage) && !/isActive/.test(SRC.patternPage) && /patterns=\{patterns\}/.test(SRC.patternsPage));
 
   const tBody = (() => { const a = SRC.actions; const i = a.indexOf('export async function togglePatternStatusAction('); return a.slice(i, a.indexOf('\n}\n', i)); })();
   check('W-3a toggle: guard first, service-role update of is_active', /const authCheck = await guardAdminAction\(\{ allowStaff: true \}\);\n\s+if \(!authCheck\.ok\) return authCheck;/.test(tBody) && /createAdminServerSupabaseClient\(\)/.test(tBody) && /\.from\("exam_patterns"\)\.update\(\{ is_active: !currentActive \}\)\.eq\("id", patternId\)/.test(tBody));
   check('W-3b toggle revalidates Patterns, Sections, exam pages and the "learn" tag', ['revalidatePath("/admin/mock-tests/patterns")', 'revalidatePath("/admin/mock-tests/sections")', 'revalidatePath("/exams/[slug]", "page")', 'revalidateTag("learn")'].every((s) => tBody.includes(s)));
-  check('W-3c the patterns UI has the toggle button and counts ALL / ACTIVE / INACTIVE from the list', /togglePatternStatusAction\(pattern\.id, pattern\.isActive\)/.test(SRC.patternsUi) && /INACTIVE: inCategory\.filter\(\(p\) => !p\.isActive\)\.length/.test(SRC.patternsUi));
+  // ADMIN-UX-12 (owner design #148): the counter boxes are gone; the list still shows inactive patterns (no filter drops
+  // them) with their status tag, and each row offers the toggle (Make inactive… / Make active…)
+  check('W-3c the patterns UI lists inactive patterns with their tag and has the toggle', /togglePatternStatusAction\(pattern\.id, pattern\.isActive\)/.test(SRC.patternsUi) && /<StatusChip status=\{pattern\.isActive \? "ACTIVE" : "INACTIVE"\} \/>/.test(SRC.patternsUi) && /label: pattern\.isActive \? "Make inactive…" : "Make active…"/.test(SRC.patternsUi) && !/isActive\) return false/.test(SRC.patternsUi));
   check('W-4 the admin error boundary shows an error with Retry', /This page could not be loaded/.test(SRC.errorPage) && /onClick=\{reset\}/.test(SRC.errorPage));
   check('G-1 registered in the CI offline list', /q PATTERN-INACTIVE-LIST node scripts\/test_pattern_inactive_list\.cjs \|\| fail=1/.test(SRC.ci));
 

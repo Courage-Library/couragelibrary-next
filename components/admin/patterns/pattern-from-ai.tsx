@@ -8,7 +8,7 @@ import { extractJson } from "@/lib/prompts/paste-extract";
 import { checkPatternPaste, type CheckedPattern, type PatternIssue } from "@/lib/patterns/pattern-intake-contract";
 import type { PatternIntakeScreen, PatternIntakeCreated } from "@/services/patterns/pattern-intake.service";
 import { createPatternFromAiAction } from "@/app/(site)/admin/mock-tests/patterns/from-ai/actions";
-import { Chip, btn, btnPrimary, card, crumbLink } from "@/components/admin/syllabus/exam-intake/ui";
+import { Chip, btn, btnPrimary, card } from "@/components/admin/syllabus/exam-intake/ui";
 import { ExamPicker } from "@/components/admin/exam-picker/exam-picker";
 import type { PickerExam } from "@/lib/admin/exam-picker-core";
 
@@ -273,17 +273,11 @@ export function PatternFromAiView({ screen, loadError, examId, pickerExams = [] 
   };
 
   const backHref = sel ? `/admin/mock-tests/patterns?category=${sel.exam.id}` : "/admin/mock-tests/patterns";
-  // ADMIN-UX-2 fixes (decision 134): the path is in the top bar; the back link keeps the exam filter
-  const crumbs = (
-    <Link className={`${crumbLink} inline-flex min-h-12 w-fit items-center text-body-sm font-semibold`} href={backHref} data-back-link="">
-      ← Patterns
-    </Link>
-  );
+  // ADMIN-UX-12 (owner design 148): no back link — the path is in the top bar (Tests / Mock tests / Patterns)
 
   if (!screen) {
     return (
       <div className="flex flex-col gap-4 font-sans text-fg" data-pattern-from-ai="">
-        {crumbs}
         <h1 className="text-[28px] font-bold leading-tight">Pattern from AI</h1>
         <p role="alert" className="text-body text-danger-700">{loadError ?? "Could not load the page."}</p>
         <Link className={btn} href="/admin/mock-tests/patterns/from-ai">
@@ -324,7 +318,6 @@ export function PatternFromAiView({ screen, loadError, examId, pickerExams = [] 
 
   return (
     <div className="flex flex-col gap-6 font-sans text-fg" data-pattern-from-ai="">
-      {crumbs}
       <header>
         <h1 className="text-[28px] font-bold leading-tight">
           Pattern from AI{sel ? <span className="font-light text-fg-secondary"> for {sel.exam.title} {sel.cycle.year}</span> : null}

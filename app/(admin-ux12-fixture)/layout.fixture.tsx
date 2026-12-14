@@ -1,0 +1,19 @@
+import type { Metadata } from "next";
+import "../(site)/admin/admin-buttons.css";
+
+/**
+ * ADMIN-UX-12 test fixture group — exists ONLY in a build made with EXAM_UX_FIXTURE=1 (next.config pageExtensions);
+ * never in a deployed build. The admin content area only (no sidebar, header or sign-in): the same padding, width and
+ * [data-admin-shell] scope as /admin (app/(site)/admin/layout.tsx).
+ */
+export const metadata: Metadata = { robots: { index: false, follow: false } };
+
+export default function AdminUx12FixtureLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <main id="main-content" tabIndex={-1} className="min-h-dvh bg-canvas text-fg outline-none" data-admin-ux12-fixture="">
+      <div data-admin-shell="" className="p-4 sm:p-6 xl:px-[30px] xl:py-6">
+        <div className="mx-auto w-full max-w-[1500px]">{children}</div>
+      </div>
+    </main>
+  );
+}

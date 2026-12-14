@@ -609,11 +609,14 @@ test('P-13 route, nav, redirect and security: Test programs below Mock tests (st
     const nav = get('lib/admin/nav.ts');
     const mt = nav.indexOf('label: "Mock tests", href: "/admin/mock-tests"');
     const tp = nav.indexOf('label: "Test programs", href: "/admin/mock-tests/programs", icon: "mocks", access: "staff"');
-    assert(mt > 0 && tp > mt && nav.slice(mt, tp).split('label: "').length - 1 === 4, 'Test programs is the item directly below Mock tests');
+    // ADMIN-UX-12 (owner D3): Mock tests has 2 tabs now (Mock tests · Patterns; Sections moved into each pattern's page),
+    // so the item + its tabs = 3 labels; any other item between them still fails
+    assert(mt > 0 && tp > mt && nav.slice(mt, tp).split('label: "').length - 1 === 3, 'Test programs is the item directly below Mock tests');
     assert(/\{ from: "\/admin\/exams\/cycles\/daily-program", to: "\/admin\/mock-tests\/programs" \}/.test(get('lib/admin/nav-redirects.ts')), 'redirect');
     assert(firstAwait(get(PROG_PAGE)) === 'await requireAdminPage({ allowStaff: true, path: "/admin/mock-tests/programs" });', 'guard first');
     assert(/mock-tests\/programs/.test(get('scripts/test_sec1c_admin_pages.cjs')), 'SEC1C page list');
-    assert(/\/admin\/mock-tests\/programs\?category=\$\{pattern\.categorySlug\}/.test(get('components/admin/admin-patterns-manager.tsx')), 'Patterns links the new page');
+    // ADMIN-UX-12: the "Daily program" link moved from each Patterns row to the pattern's own page (same URL)
+    assert(/\/admin\/mock-tests\/programs\?category=\$\{pattern\.categorySlug\}/.test(get('components/admin/admin-sections-manager.tsx')), 'the pattern page links the new page');
     assert(!exists('app/(site)/admin/exams/cycles/daily-program/page.tsx'), 'no page at the old address (the redirect owns it)');
   };
   rule(read);

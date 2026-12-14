@@ -33,7 +33,10 @@ export const ADMIN_REDIRECTS: ReadonlyArray<{ from: string; to: string }> = [
   { from: "/admin/taxonomy", to: "/admin/master-tree" },
   // TESTS › Mock tests
   { from: "/admin/patterns", to: "/admin/mock-tests/patterns" },
-  { from: "/admin/sections", to: "/admin/mock-tests/sections" },
+  // ADMIN-UX-12 (owner D4): the Sections tab is gone (sections live on each pattern's page); both old addresses go
+  // straight to Patterns (no chain)
+  { from: "/admin/sections", to: "/admin/mock-tests/patterns" },
+  { from: "/admin/mock-tests/sections", to: "/admin/mock-tests/patterns" },
   { from: "/admin/mock-tests-management", to: "/admin/mock-tests" },
   // STUDENTS › Students
   { from: "/admin/users", to: "/admin/students" },

@@ -1729,20 +1729,31 @@ export class AdminService {
   static async getAdminMockTests(patternFilter?: string, categoryFilter?: string) {
     const supabase = await createServerSupabaseClient();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    // PAY-1 B2b: mock_tests read on the server with the visibility the session had (published, static); the template /
-    // exam / pattern details still through the session (their own RLS unchanged), attached in the old embed shape.
-    const { data: mockRows } = await createAdminServerSupabaseClient()
+    // PAY-1 B2b: mock_tests read on the server; the template / exam / pattern details still through the session (their
+    // own RLS unchanged), attached in the old embed shape.
+    // ADMIN-UX-12 (owner D1): ADMIN ONLY — the one caller is app/(site)/admin/mock-tests/page.tsx, after requireAdminPage
+    // (gated: scripts/test_admin_ux12.cjs U12-D1). Static DRAFT mocks are listed too (a new draft used to vanish from the
+    // list, so it could never be published from it), with updated_at and the attempts count — counted INSIDE this one
+    // query (embedded test_attempts(count), no second query, no per-row read). Read only; publishing is unchanged
+    // (toggleMockTestPublishAction → fn_mock_publish). Student reads never use this function.
+    const { data: mockRows, error: mockErr } = await createAdminServerSupabaseClient()
       .from("mock_tests")
-      .select("id, title, slug, duration_minutes, total_questions, total_marks, status, created_at, template_id, medium")
+      .select("id, title, slug, duration_minutes, total_questions, total_marks, status, created_at, updated_at, template_id, medium, test_attempts(count)")
       .eq("is_dynamic", false)
-      .eq("status", "published")
+      .in("status", ["draft", "published"])
       .order("created_at", { ascending: false });
+    if (mockErr) throw new Error("ADMIN_MOCK_TESTS_READ_FAILED"); // a failed read is a visible error, never "no mock tests"
     const tplIds = [...new Set((mockRows || []).map((m) => m.template_id))];
     const tplRes = tplIds.length
       ? await supabase.from("mock_templates").select("id, exam_id, pattern_id, exams(id, title, slug), exam_patterns(id, name)").in("id", tplIds)
       : null;
     const tplById = new Map((tplRes?.data || []).map((t) => [t.id, t]));
-    const data = (mockRows || []).map(({ template_id, ...m }) => ({ ...m, mock_templates: tplById.get(template_id) ?? null }));
+    const data = (mockRows || []).map(({ template_id, test_attempts, ...m }) => ({
+      ...m,
+      // ADMIN-UX-12: the embedded count comes back as [{ count: n }]
+      attemptsCount: Number((test_attempts as unknown as Array<{ count: number }> | null)?.[0]?.count ?? 0),
+      mock_templates: tplById.get(template_id) ?? null,
+    }));
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let list = (data || []).map((m) => {
@@ -1760,6 +1771,8 @@ export class AdminService {
         isPublished: m.status === "published",
         status: m.status || "published",
         createdAt: m.created_at,
+        updatedAt: m.updated_at || m.created_at, // ADMIN-UX-12
+        attemptsCount: m.attemptsCount, // ADMIN-UX-12
         categoryId: exam.id || "",
         categoryName: exam.title || "Global Exam",
         categorySlug: exam.slug || "global",

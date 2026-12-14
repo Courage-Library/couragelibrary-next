@@ -521,7 +521,8 @@ try {
       && /<select id="mt-edit-medium" name="medium" defaultValue=\{editingMock\.medium \?\? ""\} className=\{studioControl\} data-mock-medium-field="">\n\s+<option value="">None — every language<\/option>\n\s+<option value="en">English medium<\/option>\n\s+<option value="hi">Hindi medium<\/option>\n\s+<\/select>/.test(SRC.form)
       && !/MediumOptions|\bMEDIA\b/.test(SRC.form)
       && /\{mock\.medium \? ` · \$\{MEDIUM_LABEL\[mock\.medium\]\}` : ""\}/.test(SRC.form)
-      && /select\("id, title, slug, duration_minutes, total_questions, total_marks, status, created_at, template_id, medium"\)/.test(SRC.adminSvc));
+      // ADMIN-UX-12 (owner D1): the admin list also reads updated_at + the attempts count (same query); medium still read
+      && /select\("id, title, slug, duration_minutes, total_questions, total_marks, status, created_at, updated_at, template_id, medium, test_attempts\(count\)"\)/.test(SRC.adminSvc));
   check('A-4 instructions page: the medium label; the assessment service reads medium',
     /created_for_user_id, medium, mock_templates/.test(SRC.assessment) && /medium: t\.medium === "en" \|\| t\.medium === "hi" \? t\.medium : null/.test(SRC.assessment)
       && /\{data\.test\.medium && \(\n\s+<Badge variant="outline" className="text-xs" data-mock-medium=\{data\.test\.medium\}>\n\s+\{MEDIUM_LABEL\[data\.test\.medium\]\}/.test(SRC.instr));
