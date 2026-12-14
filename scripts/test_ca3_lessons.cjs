@@ -13,7 +13,8 @@
  *        service role ONLY for an unlocked viewer; no HTML injection API anywhere in the renderer
  *   M-01 the MDX path is retired: compileAndStoreVersion / compileVersion / publishVersion fail closed
  *   S-01 admin only: /admin/lessons routes, page guards, action guards; the client editor imports no server module
- *   U-01 editor: one primary in the header, labelled controls, English-only (#85), no browser dialogs
+ *   U-01 editor: one primary at a time (the step's main button; ADMIN-UX-9), labelled controls, English-only (#85: no
+ *        lang=, no Devanagari, "Hindi" only as the tab label and the "No Hindi yet" heading), no browser dialogs
  *   K-01 KaTeX (architect ruling): an allowed formula renders server-side (KaTeX HTML, no katex-error); a disallowed
  *        command is rejected at validation and never reaches KaTeX; a malformed formula falls back to the reading;
  *        the options are trust:false / strict:"error" / throwOnError:false / maxSize / maxExpand
@@ -165,15 +166,27 @@ test('S-01 admin only: routes, page guards, action guards, client imports', () =
   assert(/^"use client";/.test(ed) && !/@\/services\/|@\/lib\/supabase/.test(ed), 'client editor imports a server module');
 });
 
-test('U-01 editor: one primary in the header, labelled controls, English-only (#85), no browser dialogs', () => {
+test('U-01 editor: one primary at a time, labelled controls, English-only (#85), no browser dialogs', () => {
   const s = read('components/admin/lessons/lesson-editor.tsx');
-  const i = s.indexOf('<StudioPageHeader', s.indexOf('return (\n    <div className="space-y-5">\n      <StudioPageHeader\n        title={`Edit lesson'));
+  // ADMIN-UX-9 (#145): the header's primary is the ONE main button of the step (Check / Save draft / Publish vN+1…),
+  // hidden while a confirm is open (the confirm holds the one primary then); never a primary written into the header itself
+  const i = s.indexOf('<StudioPageHeader\n        title={data.document.title}');
+  assert(i > 0, 'editor header not found');
   const header = s.slice(i, s.indexOf('/>', s.indexOf('actions=', i)));
-  assert((header.match(/studioPrimaryAction/g) || []).length === 1, 'one primary');
+  assert(/primary=\{noTranslation \|\| confirm \? undefined : mainButton\}/.test(header) && !/studioPrimaryAction/.test(header), 'one primary: the step main button, none while a confirm is open');
+  const mb = s.slice(s.indexOf('const mainButton ='), s.indexOf('const noTranslation'));
+  assert((mb.match(/studioPrimaryAction/g) || []).length === 3 && (mb.match(/\) : main === "save" \? \(|\) : \(/g) || []).length === 2, 'main button: one primary per branch of one ternary');
   for (const id of [...s.matchAll(/<(?:select|input|textarea) id="([^"]+)"/g)].map((m) => m[1])) assert(s.includes(`htmlFor="${id}"`), `no label for #${id}`);
-  assert(!/\slang=/.test(s) && !/[ऀ-ॿ]/.test(s) && !/\bHindi\b/.test(s) && !/window\.confirm|alert\(/.test(s), '#85 / dialogs');
+  // #85 English-only: no lang= attribute, no Devanagari, and the word "Hindi" ONLY in the two owner-approved places
+  // (ADMIN-UX-9 answers 4 + U-01): the language tab label and the "No Hindi yet" heading — each exactly once
+  const ALLOWED = ['{ href: `${base}?lang=hi`, label: "Hindi" }', '>No Hindi yet</h2>'];
+  for (const a of ALLOWED) assert(s.split(a).length === 2, `#85: the allowed "${a}" must appear exactly once`);
+  const rest = ALLOWED.reduce((t, a) => t.split(a).join(''), s);
+  assert(!/\slang=/.test(s) && !/[\u0900-\u097F]/.test(s) && !/\bHindi\b/.test(rest) && !/window\.confirm|alert\(/.test(s), '#85 / dialogs');
+  // negative control: one more "Hindi" anywhere else fires
+  const bad = s.replace('Student preview', 'Hindi preview');
+  assert(/\bHindi\b/.test(ALLOWED.reduce((t, a) => t.split(a).join(''), bad)), 'U-01 negative control did not fire');
 });
-
 test('K-01 KaTeX: allowed renders server-side; disallowed rejected at validation; malformed falls back to the reading', () => {
   const K = require(path.join(ROOT, 'lib/lessons/katex-render.ts'));
   const ok1 = K.renderLatex('\\frac{a}{b} \\times 100\\%', 'display');

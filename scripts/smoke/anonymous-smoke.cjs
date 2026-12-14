@@ -217,6 +217,12 @@ const get = async (p) => { for (let i = 1; i <= 3; i++) { try { return assertVer
     const fxBody = await fx.text().catch(() => '');
     check('anon /dev/notes-fixture → 404 (fixture builds only)', fx.status === 404 && !/data-notes-fixture|data-notes-list/.test(fxBody), String(fx.status));
   }
+  // ADMIN-UX-9 (owner, 14 Dec 2026): the lessons screenshot fixture, the same rule
+  {
+    const lx = await get('/dev/lessons-fixture');
+    const lxBody = await lx.text().catch(() => '');
+    check('anon /dev/lessons-fixture → 404 (fixture builds only)', lx.status === 404 && !/data-lessons-fixture|data-lesson-list|data-lesson-editor/.test(lxBody), String(lx.status));
+  }
   for (const [p, next] of [['/achievements', '/achievements'], ['/certificates', '/certificates'], ['/live-tests/some-event/result', '/live-tests/some-event/result'], ['/performance?exam=ssc-cgl', '/performance?exam=ssc-cgl']]) {
     const r = await get(p);
     const body = r.status === 200 ? await r.text() : '';
