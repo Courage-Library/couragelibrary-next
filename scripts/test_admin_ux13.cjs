@@ -406,7 +406,9 @@ const user = (n, email, extra = {}) => ({
       // removed); no other nav.ts line changed.
       // ADMIN-UX-16: c6cc82a8… → 9bbe65ca… (the lane that owns nav.ts: sidebar labels, icons, badges, Settings tabs; same meaning:
       // this lane still does not change nav.ts, and any other edit to it still fails here).
-      'lib/admin/nav.ts': '9bbe65ca96c81f39',
+      // ADMIN-UX-9: 9bbe65ca… → d0f412d5… (owner-approved: the Lessons item's Legacy tab removed; ADMIN_ONLY_ROUTES unchanged;
+      // same meaning: ADMIN-UX-13 still does not change nav.ts), on its rebase onto ff00b3b3.
+      'lib/admin/nav.ts': 'd0f412d5327d9a9e',
     };
     const slice = (s, start, end) => {
       const i = s.indexOf(start);
