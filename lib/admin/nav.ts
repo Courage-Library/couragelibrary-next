@@ -15,7 +15,7 @@ export type AdminRole = "admin" | "staff";
 export type NavAccess = "staff" | "admin";
 export type NavFlag = "ADAPTIVE" | "LIVE_TESTS" | "SUPPORT" | "PAYMENTS";
 /**
- * ADMIN-UX-16 (owner design #153): ONE icon per sidebar item, never shared (the ADMIN-UX-16 gate fails on a duplicate);
+ * ADMIN-UX-16 (owner design 153): ONE icon per sidebar item, never shared (the ADMIN-UX-16 gate fails on a duplicate);
  * components/admin/admin-sidebar.tsx maps each key to its Lucide icon.
  */
 export type NavIcon =

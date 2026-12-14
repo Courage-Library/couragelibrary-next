@@ -14,7 +14,7 @@ import { DEFAULT_SIDEBAR_PREFS, SIDEBAR_PREFS_COOKIE, SIDEBAR_PREFS_MAX_AGE_S, s
 import "./admin-sidebar.css";
 
 /**
- * ADMIN-UX-16 (owner design #153) — the WHITE admin sidebar. Links come ONLY from lib/admin/nav.ts, already filtered for
+ * ADMIN-UX-16 (owner design 153) — the WHITE admin sidebar. Links come ONLY from lib/admin/nav.ts, already filtered for
  * the role + flags on the server (visibility is UI only — every page keeps its own guard).
  *   ≥ 768 px: ONE <aside data-admin-sidebar>: full (248 px, labels) or narrow (68 px icon rail: tooltip on hover / focus,
  *             a dot where a count is > 0). This browser's choice ("Collapse") is a cookie the server reads (no jump);

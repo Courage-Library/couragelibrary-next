@@ -1,5 +1,5 @@
 /*
- * ADMIN-UX-16 (owner design #153): the white admin sidebar's two widths. Full = 248 px with labels; narrow = a 68 px icon
+ * ADMIN-UX-16 (owner design 153): the white admin sidebar's two widths. Full = 248 px with labels; narrow = a 68 px icon
  * rail (labels kept for assistive tech, a tooltip on hover / focus, a dot where a count is > 0).
  * data-nav-width on the <aside>: "full" | "narrow" (this browser's choice, from its cookie, rendered by the server) or
  * "auto" (no choice yet: narrow from 768 to 1279 px, full from 1280 px). Phones (< 768 px) use the drawer instead.
