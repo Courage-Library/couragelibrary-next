@@ -217,7 +217,8 @@
   "ADMIN-UX-15",
   "ADMIN-UX-8",
   "ADMIN-UX-16",
-  "ADMIN-UX-9"
+  "ADMIN-UX-9",
+  "ADMIN-UX-10"
  ],
  "live": {
   "AUTH1-2B2-PROBE-OFF": {
@@ -649,7 +650,7 @@
    "passed": 28
   }
  },
- "offline_before_note": "ADMIN-UX-5 added on main (dabadb47..db691906) before the CI-SPEED-1 rebase; ADMIN-UX-6 (offline gate, owner decision 139) added on its rebase onto 73bba292; ADMIN-BUTTONS-1 (offline gate: admin buttons C+, squared admin status labels, pill tabs 48 px) added on main after CI-SPEED-1; ADMIN-SEC-1 (offline gate + ADMIN-SEC-1-LIVE in the security shard, 8 PASS lines: L-0..L-7) added by lane ADMIN-SEC-1 KNOWLEDGE-APPROVE-FROM-STATE, per owner release train; ADMIN-DATA-1 (offline gate + ADMIN-DATA-1-LIVE in the security shard) added by lane ADMIN-DATA-1 (#138) on its rebase onto a19ae9af; ADMIN-UX-11 (offline gate only: the Questions redesign, owner design #147, decisions D1–D6) added by lane ADMIN-UX-11; ADMIN-UX-13 (offline gate: Students / Library Pro / Reports & support / Feedback, one test-account rule) added by lane ADMIN-UX-13 (#149-#151) on its rebase onto 6dc285b0; ADMIN-UX-12 (offline gate: Mock tests + Patterns redesign, owner design 148) added by lane ADMIN-UX-12 on its rebase onto 4ead5bde; ADMIN-UX-15 (offline gate: the read-only admin Dashboard, owner design #152) added by lane ADMIN-UX-15; ADMIN-UX-16 (offline gate: white admin sidebar, owner design 153) added by lane ADMIN-UX-16; ADMIN-UX-7-NOTES (offline gate only: the Exams › Notes redesign, owner design 142) added by lane ADMIN-UX-7 on its rebase onto 1ebc5958; ADMIN-UX-9 (offline gate: Lessons list + editor, approved design 145) added by lane ADMIN-UX-9 on its rebase onto ff00b3b3",
+ "offline_before_note": "ADMIN-UX-5 added on main (dabadb47..db691906) before the CI-SPEED-1 rebase; ADMIN-UX-6 (offline gate, owner decision 139) added on its rebase onto 73bba292; ADMIN-BUTTONS-1 (offline gate: admin buttons C+, squared admin status labels, pill tabs 48 px) added on main after CI-SPEED-1; ADMIN-SEC-1 (offline gate + ADMIN-SEC-1-LIVE in the security shard, 8 PASS lines: L-0..L-7) added by lane ADMIN-SEC-1 KNOWLEDGE-APPROVE-FROM-STATE, per owner release train; ADMIN-DATA-1 (offline gate + ADMIN-DATA-1-LIVE in the security shard) added by lane ADMIN-DATA-1 (#138) on its rebase onto a19ae9af; ADMIN-UX-11 (offline gate only: the Questions redesign, owner design #147, decisions D1–D6) added by lane ADMIN-UX-11; ADMIN-UX-13 (offline gate: Students / Library Pro / Reports & support / Feedback, one test-account rule) added by lane ADMIN-UX-13 (#149-#151) on its rebase onto 6dc285b0; ADMIN-UX-12 (offline gate: Mock tests + Patterns redesign, owner design 148) added by lane ADMIN-UX-12 on its rebase onto 4ead5bde; ADMIN-UX-15 (offline gate: the read-only admin Dashboard, owner design #152) added by lane ADMIN-UX-15; ADMIN-UX-16 (offline gate: white admin sidebar, owner design 153) added by lane ADMIN-UX-16; ADMIN-UX-7-NOTES (offline gate only: the Exams › Notes redesign, owner design 142) added by lane ADMIN-UX-7 on its rebase onto 1ebc5958; ADMIN-UX-9 (offline gate: Lessons list + editor, approved design 145) added by lane ADMIN-UX-9 on its rebase onto ff00b3b3; ADMIN-UX-10 (offline gate: Master tree redesign, owner design 146) added by lane ADMIN-UX-10 on its rebase onto a9fba4ec",
  "main_count_changes": {
   "SEC1C-LIVE": {
    "from": 29,

@@ -178,8 +178,13 @@ test('IN-01 INTERNAL nodes: out of the generator, /learn + exam-topic pages, ser
   const tm = read('app/(site)/admin/master-tree/taxonomy-manager.tsx');
   assert(/Confirm: mark internal/.test(tm) && /setInternalConfirm\(true\)/.test(tm), 'two-step toggle');
   assert(/node\.nodeType === "SUBJECT" &&[\s\S]{0,400}SUBJECT_TYPE_LABELS\[node\.subjectType\][\s\S]{0,300}Type not set/.test(tm) && /border-warning-200 bg-warning-50[^"]*text-warning-800">Type not set/.test(tm), 'subject-type chip / "Type not set" in warning orange');
-  assert(/function LessonDot[\s\S]{0,400}"Lesson published" : status === "DRAFT" \? "Lesson draft" : "No lesson"/.test(tm) && /<LessonDot status=\{lessonStatus\[node\.id\] \?\? null\} \/>/.test(tm), 'lesson dot with a text label (never colour alone)');
-  assert(/onClick=\{\(\) => setSelectedId\(node\.id\)\}/.test(tm) && /<select id="node-subject-type"/.test(tm), 'clicking the row name opens the drawer where the type is set');
+  // ADMIN-UX-10 (owner #146): the row keeps only a small published-lesson sign (with screen-reader text); the full lesson
+  // state — none / draft / published, a colour dot WITH a text label — moved to the node panel. Same meaning, never weaker.
+  assert(/const lessonText = lessonState === "PUBLISHED" \? "Published" : lessonState === "DRAFT" \? "Draft" : "No lesson";/.test(tm)
+    && /lessonState=\{lessonStatus\[panelNode\.id\] \?\? null\}/.test(tm)
+    && /data-panel-lesson=""[\s\S]{0,700}lessonState === "PUBLISHED" \? "bg-success-600" : lessonState === "DRAFT" \? "bg-warning-500"[\s\S]{0,200}\{lessonText\}/.test(tm)
+    && /bg-success-600" \/>\s*<span className="sr-only">Lesson published<\/span>/.test(tm), 'lesson state with a text label (never colour alone): panel none/draft/published + row sign with sr text');
+  assert(/onClick=\{\(\) => setSelectedId\(node\.id\)\}/.test(tm) && /<select id="node-subject-type"/.test(tm) && /onClick=\{onEdit\}[\s\S]{0,120}Edit names/.test(tm), 'clicking the row name selects it; its panel opens Edit names, where the type is set');
   return 'ok';
 });
 

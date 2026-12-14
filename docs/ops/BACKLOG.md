@@ -29,6 +29,14 @@ code was NOT deleted. What is left for a cleanup lane (no other caller opens the
 
 Owner condition: a later small lane, after ADMIN-UX-12 is released.
 
+## LEGACY-SCRIPTS-STALE (ADMIN-UX-10, 2026-12-14 — owner: note only, no change): two old test scripts fail and are in no CI list
+
+**What:** `scripts/test_types1_b6.cjs` passes 3/5 (its admin billing shape asserts no longer match the code) and
+`scripts/test_phase3a_academic_taxonomy.cjs` crashes while loading (it requires the old descriptive module). Neither is
+in `.github/workflows/ci-gates.yml` or any other workflow, and neither touches the Master tree change (found by a
+repo-wide grep for taxonomy gates during ADMIN-UX-10).
+**The task (no action yet):** the owner decides per script: retire it, or bring it up to date and add it to the offline list.
+
 ## ADMIN-EXAMS-SILENT-FAIL (STABILITY-1, 2026-12-14 — owner): /admin/exams hides two failed reads
 
 **What:** `app/(site)/admin/exams/page.tsx` loads three things at once. The exams read already has an error state

@@ -15,6 +15,7 @@ import {
   ALIAS_LANGUAGES,
   AliasLanguage,
 } from "@/services/taxonomy/taxonomy.service";
+import type { NodeHistoryEntry, NodeUsage } from "@/lib/taxonomy/node-panel";
 
 /* GAP2-1b: every taxonomy mutation goes through TaxonomyService (admin check + audit). */
 
@@ -132,6 +133,25 @@ export async function setTaxonomyNodeInternalAction(id: string, internal: boolea
   // the public lesson / exam-topic pages and the sitemap read the flag through the "learn" cache
   if (r.success) revalidateTag(LEARN_CACHE_TAG);
   return sanitizeActionResult("setTaxonomyNodeInternalAction", r);
+}
+
+/**
+ * ADMIN-UX-10: the selected node's panel data — READ ONLY, admin only (as the page, SEC-1C; staff refused). "usage" =
+ * questions + exams (≤ 3 queries, on selection only); "history" = the audit trail (1 query, when History is opened).
+ */
+export async function loadTaxonomyNodeInfoAction(
+  id: string,
+  part: "usage" | "history"
+): Promise<TaxonomyResult<{ usage: NodeUsage | null; history: NodeHistoryEntry[] | null }>> {
+  const __auth = await guardAdminAction() /* ADMIN-UX-10: admin only (no allowStaff) */;
+  if (!__auth.ok) return __auth;
+  if (typeof id !== "string" || !id || (part !== "usage" && part !== "history")) return { success: false, code: "VALIDATION", error: "Choose a node." };
+  if (part === "usage") {
+    const r = await TaxonomyService.nodeUsage(id);
+    return sanitizeActionResult("loadTaxonomyNodeInfoAction", r.success ? { success: true, data: { usage: r.data, history: null } } : r);
+  }
+  const r = await TaxonomyService.nodeHistory(id);
+  return sanitizeActionResult("loadTaxonomyNodeInfoAction", r.success ? { success: true, data: { usage: null, history: r.data } } : r);
 }
 
 /** SEO-TOPIC-CANON-1: a topic serves its subtopic's lesson at the topic URL, or stops — admin only; audited. */

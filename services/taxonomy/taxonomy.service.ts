@@ -22,6 +22,7 @@ import type { AppSupabaseClient } from '@/lib/supabase/types';
 import type { Json, TablesInsert } from '@/types/database';
 import { createAdminServerSupabaseClient } from '@/lib/supabase/server';
 import { isLessonAtTopic, withLessonAtTopic } from '@/lib/learn/topic-canon';
+import type { NodeHistoryEntry, NodeUsage, NodeUsageExam } from '@/lib/taxonomy/node-panel';
 
 import {
   ALIAS_LANGUAGES,
@@ -548,6 +549,53 @@ export class TaxonomyService {
     }
     const result = data as { repointed?: Record<string, number>; children_moved?: number };
     return { success: true, data: { repointed: result.repointed || {}, childrenMoved: Number(result.children_moved || 0) } };
+  }
+
+  /**
+   * ADMIN-UX-10: the selected node's usage — READ ONLY, admin only (as the page, SEC-1C), at most 3 queries for ONE node
+   * (the node's level; its question count; the exams that map it or an ancestor). Loaded on selection, never per row.
+   * Questions are counted only where the questions table has a column for the level: TOPIC (canonical_topic_id) and
+   * SUBTOPIC (subtopic_id). A subject or a concept returns questions = null — never an estimate.
+   */
+  static async nodeUsage(id: string): Promise<TaxonomyResult<NodeUsage>> {
+    const ctx = await this.requireAdmin();
+    if (!ctx) return fail('UNAUTHORIZED', 'Unauthorized.');
+    if (!id) return fail('VALIDATION', 'Choose a node.');
+    const { data: node, error: nErr } = await ctx.supabase.from('canonical_taxonomy_nodes').select('id, node_type').eq('id', id).maybeSingle();
+    if (nErr) return fail('DB_ERROR', 'Could not load the node.');
+    if (!node) return fail('NOT_FOUND', 'Node not found.');
+    const column = node.node_type === 'TOPIC' ? 'canonical_topic_id' : node.node_type === 'SUBTOPIC' ? 'subtopic_id' : null;
+    const [questions, usedBy] = await Promise.all([
+      column ? ctx.supabase.from('questions').select('id', { count: 'exact', head: true }).eq(column, id) : Promise.resolve(null),
+      ctx.supabase.rpc('fn_taxonomy_node_used_by', { p_node_id: id }),
+    ]);
+    if ((questions && questions.error) || usedBy.error) return fail('DB_ERROR', 'Could not load where this node is used.');
+    const exams: NodeUsageExam[] = (Array.isArray(usedBy.data) ? usedBy.data : []).map((raw) => {
+      const x = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+      return {
+        examTitle: String(x.exam_title ?? 'Exam'),
+        versionNumber: typeof x.version_number === 'number' ? x.version_number : null,
+        status: x.status === 'PUBLISHED' ? 'PUBLISHED' : 'DRAFT',
+        via: x.via === 'NODE' ? 'NODE' : 'ANCESTOR',
+      };
+    });
+    return { success: true, data: { nodeId: id, questions: questions ? questions.count ?? 0 : null, exams } };
+  }
+
+  /** ADMIN-UX-10: the node's audit trail (newest 25) — READ ONLY, admin only, one query. Reorders are logged on the parent. */
+  static async nodeHistory(id: string): Promise<TaxonomyResult<NodeHistoryEntry[]>> {
+    const ctx = await this.requireAdmin();
+    if (!ctx) return fail('UNAUTHORIZED', 'Unauthorized.');
+    if (!id) return fail('VALIDATION', 'Choose a node.');
+    const { data, error } = await ctx.supabase
+      .from('admin_audit_logs')
+      .select('id, action_type, actor_email, created_at, reason')
+      .eq('target_entity', 'canonical_taxonomy_node')
+      .eq('target_id', id)
+      .order('created_at', { ascending: false })
+      .limit(25);
+    if (error) return fail('DB_ERROR', 'Could not load the history.');
+    return { success: true, data: (data || []).map((r) => ({ id: r.id, action: r.action_type, actor: r.actor_email, at: r.created_at, reason: r.reason })) };
   }
 
   static deactivate(id: string) {

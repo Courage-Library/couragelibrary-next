@@ -223,6 +223,12 @@ const get = async (p) => { for (let i = 1; i <= 3; i++) { try { return assertVer
     const lxBody = await lx.text().catch(() => '');
     check('anon /dev/lessons-fixture → 404 (fixture builds only)', lx.status === 404 && !/data-lessons-fixture|data-lesson-list|data-lesson-editor/.test(lxBody), String(lx.status));
   }
+  // ADMIN-UX-10 (owner #146): the master-tree screenshot fixture — EXAM_UX_FIXTURE=1 builds only; production answers 404
+  {
+    const mt = await get('/dev/master-tree-fixture');
+    const mtBody = await mt.text().catch(() => '');
+    check('anon /dev/master-tree-fixture → 404 (fixture builds only)', mt.status === 404 && !/data-master-tree-fixture|data-master-tree=/.test(mtBody), String(mt.status));
+  }
   for (const [p, next] of [['/achievements', '/achievements'], ['/certificates', '/certificates'], ['/live-tests/some-event/result', '/live-tests/some-event/result'], ['/performance?exam=ssc-cgl', '/performance?exam=ssc-cgl']]) {
     const r = await get(p);
     const body = r.status === 200 ? await r.text() : '';

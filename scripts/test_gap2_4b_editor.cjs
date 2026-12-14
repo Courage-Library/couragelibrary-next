@@ -17,6 +17,9 @@
  *        editor's content-language words, exactly "Hindi" / "Write Hindi" as whole text nodes, in that one file only, with
  *        a pinned count; E-04d self-tests that any other Hindi text, the same text in another file or one extra
  *        occurrence still fails (Devanagari and lang= rules unchanged)
+ *        A THIRD allowance (MASTER_TREE_HINDI_NAME_TEXT, owner approval ADMIN-UX-10 2026-12-14): three exact
+ *        English screen strings naming the Hindi NAME field in app/(site)/admin/master-tree/taxonomy-manager.tsx only;
+ *        E-04e self-tests that any other "Hindi" text there, the same strings elsewhere, Devanagari and lang= still fail
  *   E-08 GAP2-4c "Suggest topics": the pure helper ranks exact / contained / similar topic names, ignores
  *        unrelated ones, is deterministic and bounded; the editor only pre-fills checkboxes (no action / RPC call,
  *        no auto-mapping) and the helper imports nothing (no DB, no network)
@@ -155,6 +158,44 @@ function notesLanguageExempt(file, src) {
   });
   return { src: out, exempted };
 }
+/**
+ * MASTER_TREE_HINDI_NAME_TEXT — owner approval (ADMIN-UX-10, 2026-12-14; Master tree design, decision 146): the Master tree's
+ * English copy names the Hindi NAME content field (canonical_taxonomy_nodes.name_hi) in exactly three screen strings — the
+ * node panel warning "No Hindi name yet", the tree filter label "No Hindi name" and the count tile label "Missing a Hindi
+ * name". This is not a UI-language or medium switch: #35 / #85 are unchanged. Allowed — and nothing else, each EXACTLY once,
+ * in app/(site)/admin/master-tree/taxonomy-manager.tsx ONLY: the first two as exact JSX text nodes; the third as the exact
+ * object-literal property `label: "Missing a Hindi name"` (the count tile's label, handed to the shared stat strip). In that
+ * file every other `label: "…"` property naming Hindi / Bilingual is a violation too (the generic checker does not read
+ * object literals). Any other "Hindi" / "Bilingual" text in that file, the same strings in any other file, Devanagari and
+ * every lang= / content-marker rule are still violations (E-04d self-tests them).
+ */
+const MASTER_TREE_HINDI_NAME_TEXT = {
+  file: 'app/(site)/admin/master-tree/taxonomy-manager.tsx',
+  texts: ['No Hindi name yet', 'No Hindi name'],
+  statLabel: 'Missing a Hindi name',
+};
+/** the source with the two allowed text nodes neutralised — only for the pinned file; any other file is returned as is */
+function masterTreeHindiNameExempt(file, src) {
+  if (file !== MASTER_TREE_HINDI_NAME_TEXT.file) return { src, exempted: [] };
+  const exempted = [];
+  const out = src.replace(/>(\s*)(No Hindi name yet|No Hindi name)(\s*)</g, (m, a, t, b) => {
+    exempted.push(t);
+    return `>${a}ALLOWED_NAME_FIELD_TEXT${b}<`;
+  });
+  let statLabels = 0;
+  const out2 = out.replace(/\blabel:\s*"Missing a Hindi name"/g, () => {
+    statLabels++;
+    exempted.push(MASTER_TREE_HINDI_NAME_TEXT.statLabel);
+    return 'label: "ALLOWED_NAME_FIELD_TEXT"';
+  });
+  // object-literal labels the generic checker cannot see: in the pinned file none may name Hindi / Bilingual
+  const extra = [...out2.matchAll(/\blabel:\s*["'`]([^"'`]*\b(?:Hindi|Bilingual)\b[^"'`]*)["'`]/g)].map((m) => m[1]);
+  return { src: out2, exempted, extraLabels: extra, statLabels };
+}
+const masterTreeExemptOk = (exempted) => {
+  const want = [...MASTER_TREE_HINDI_NAME_TEXT.texts, MASTER_TREE_HINDI_NAME_TEXT.statLabel];
+  return want.every((t) => exempted.filter((x) => x === t).length === 1) && exempted.length === want.length;
+};
 
 let passed = 0;
 let failed = 0;
@@ -356,11 +397,17 @@ function makeHarness() {
     let contentInputs = 0;
     let exempted = 0;
     let notesExempted = 0;
+    let masterTreeExempted = null;
     for (const f of files) {
       const x = paperMediumExempt(f, read(f).replace(/\r\n/g, '\n'));
       exempted += x.exempted;
-      const y = notesLanguageExempt(f, x.src);
-      notesExempted += y.exempted;
+      const yNotes = notesLanguageExempt(f, x.src);
+      notesExempted += yNotes.exempted;
+      const y = masterTreeHindiNameExempt(f, yNotes.src);
+      if (f === MASTER_TREE_HINDI_NAME_TEXT.file) {
+        masterTreeExempted = y.exempted;
+        y.extraLabels.forEach((l) => bad.push(`${f}: label "${l}" (object literal) names Hindi — only "${MASTER_TREE_HINDI_NAME_TEXT.statLabel}" is allowed`));
+      }
       const r = englishOnlyViolations(y.src);
       contentInputs += r.contentInputs;
       r.violations.forEach((v) => bad.push(`${f}: ${v}`));
@@ -369,8 +416,10 @@ function makeHarness() {
     if (exempted !== PAPER_MEDIUM_EXEMPTION.count) bad.push(`PAPER_MEDIUM_EXEMPTION: ${exempted} exempt select(s) in ${PAPER_MEDIUM_EXEMPTION.file}, pinned ${PAPER_MEDIUM_EXEMPTION.count}`);
     // the notes exemption is pinned too: exactly the approved text nodes of the one file
     if (notesExempted !== NOTES_LANGUAGE_EXEMPTION.count) bad.push(`NOTES_LANGUAGE_EXEMPTION: ${notesExempted} exempt text node(s) in ${NOTES_LANGUAGE_EXEMPTION.file}, pinned ${NOTES_LANGUAGE_EXEMPTION.count}`);
+    // ADMIN-UX-10: the three allowed Master tree strings, each exactly once (no more, no fewer)
+    if (!masterTreeExempted || !masterTreeExemptOk(masterTreeExempted)) bad.push(`MASTER_TREE_HINDI_NAME_TEXT: allowed text nodes ${JSON.stringify(masterTreeExempted)} in ${MASTER_TREE_HINDI_NAME_TEXT.file}, pinned ${JSON.stringify(MASTER_TREE_HINDI_NAME_TEXT.texts)} once each`);
     assert(bad.length === 0, bad.join('\n        '));
-    return `${files.length} admin UI files; ${contentInputs} Hindi content input(s); ${exempted} paper-medium select(s) + ${notesExempted} notes language label(s) exempt (owner decisions)`;
+    return `${files.length} admin UI files; ${contentInputs} Hindi content input(s); ${exempted} paper-medium select(s) + ${notesExempted} notes language label(s) exempt (owner decisions); ${masterTreeExempted ? masterTreeExempted.length : 0} Master tree name-field string(s) allowed (owner approval: 2 text nodes + 1 count tile label)`;
   });
 
   await test('E-04b self-test: the #85 checker fails every forbidden form and passes only marked Hindi content inputs / displays', async () => {
@@ -405,6 +454,38 @@ function makeHarness() {
     }
     assert(wrong.length === 0, wrong.join('\n        '));
     return `${Object.keys(fail).length} forbidden forms fail · ${Object.keys(pass).length} allowed forms pass`;
+  });
+
+  await test('E-04e self-test: the Master tree allowance is pinned to ONE file + THREE exact strings — any other Hindi text, the same strings elsewhere, Devanagari and lang= still fail', async () => {
+    const F = MASTER_TREE_HINDI_NAME_TEXT.file;
+    const real = read(F).replace(/\r\n/g, '\n');
+    const ok = (file, src) => {
+      const y = masterTreeHindiNameExempt(file, src);
+      return englishOnlyViolations(y.src).violations.length === 0 && (file !== F || (masterTreeExemptOk(y.exempted) && y.extraLabels.length === 0));
+    };
+    assert(ok(F, real), 'the real Master tree file passes with exactly the two allowed strings');
+    const DEV = String.fromCharCode(0x0939, 0x093f, 0x0902);
+    const anchor = '<h3 id="sec-counts"';
+    assert(real.includes(anchor), 'negative-control anchor');
+    const fails = {
+      'another new "Hindi" text in the same file': real.replace(anchor, '<p>Hindi version</p>\n' + anchor),
+      'an allowed string with extra words': real.replace(anchor, '<p>No Hindi name yet here</p>\n' + anchor),
+      'an allowed string a second time': real.replace(anchor, '<p>No Hindi name yet</p>\n' + anchor),
+      'Devanagari in the same file': real.replace(anchor, `<p>{"${DEV}"}</p>\n` + anchor),
+      'lang="hi" on a display element in the same file': real.replace(anchor, '<span lang="hi">{node.nameHi}</span>\n' + anchor),
+      'another object-literal label naming Hindi': real.replace('label: "Missing a Hindi name"', 'label: "Missing a Hindi name", x: { label: "Hindi medium" }'),
+      'the count tile label with extra words': real.replace('label: "Missing a Hindi name"', 'label: "Missing a Hindi name today"'),
+      'the count tile label a second time': real.replace('label: "Missing a Hindi name"', 'label: "Missing a Hindi name", y: { label: "Missing a Hindi name" }'),
+      'the count tile label as JSX text': real.replace(anchor, '<p>Missing a Hindi name</p>\n' + anchor),
+      'an allowed text node removed (back to a constant)': real.replace(/>(\s*)No Hindi name yet(\s*)</, '>$1{NO_HINDI_NAME_TEXT}$2<'),
+    };
+    const caught = Object.entries(fails).filter(([, src]) => !ok(F, src)).map(([k]) => k);
+    const others = ['components/admin/other.tsx', 'app/(site)/admin/lessons/page.tsx'];
+    const strings = ['<p>No Hindi name yet</p>', '<button>No Hindi name</button>', '<p>Missing a Hindi name</p>'];
+    const leaks = others.flatMap((f) => strings.filter((x) => ok(f, x)).map((x) => `${f}: ${x}`));
+    assert(caught.length === Object.keys(fails).length, `not caught: ${Object.keys(fails).filter((k) => !caught.includes(k)).join(', ')}`);
+    assert(leaks.length === 0, `the same strings pass in another file: ${leaks.join(', ')}`);
+    return `${caught.length} forbidden forms in the pinned file fail · the 3 strings fail in ${others.length} other files`;
   });
 
   await test('E-04c self-test: the paper-medium exemption is pinned to ONE file + ONE field — the same literal elsewhere still fails', async () => {

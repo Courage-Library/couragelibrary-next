@@ -212,6 +212,7 @@ const ADMIN_ONLY = new Set([
   'app/(site)/admin/taxonomy/actions.ts#setTaxonomyNodeInternalAction',
   'app/(site)/admin/taxonomy/actions.ts#setTaxonomyContentSourceAction', // SYLLABUS-UI-1: admin only
   'app/(site)/admin/taxonomy/actions.ts#setTaxonomyLessonAtTopicAction', // SEO-TOPIC-CANON-1: admin only
+  'app/(site)/admin/taxonomy/actions.ts#loadTaxonomyNodeInfoAction', // ADMIN-UX-10 (owner): admin only — a read, but the master tree page is admin only (SEC-1C); staff refused
   'app/(site)/admin/syllabus/map/actions.ts#createMapSessionAction', // SYLLABUS-MAP-1 B2: admin only (writes the master tree)
   'app/(site)/admin/syllabus/map/actions.ts#decideMapItemAction', // SYLLABUS-MAP-1 B2: admin only (writes the master tree)
   'app/(site)/admin/syllabus/map/actions.ts#setMapOutlineAction', // SYLLABUS-MAP-1 B2: admin only (writes the master tree)
