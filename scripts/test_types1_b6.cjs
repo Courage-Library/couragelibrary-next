@@ -82,10 +82,15 @@ const B6_FILES = ['app/(site)/admin/actions.ts', 'components/admin/exam-onboardi
 
   await test('B6-4 tracked admin-module drift registered (owner Community)', async () => {
     const reg = JSON.parse(read('docs/reports/types/TYPES1_ESCAPES.json')).escapes;
-    for (const id of ['TYPES-1:B-ADM-DESCRIPTIVE', 'TYPES-1:B-ADM-COMMUNITY', 'TYPES-1:B-ADM-INSTITUTES']) {
+    for (const id of ['TYPES-1:B-ADM-DESCRIPTIVE', 'TYPES-1:B-ADM-INSTITUTES']) {
       const e = reg.find((x) => x.id === id);
       assert(e && e.class === 'B' && /Community/.test(e.owner), `${id} not registered with owner Community`);
     }
+    // ADMIN-UX-13 (14 Dec 2026) CLOSED TYPES-1:B-ADM-COMMUNITY: the flags page builds its own typed items
+    // (FlagInboxItem, lib/admin/support-inbox.ts) from discussion_moderation_flags — no shape mismatch, no escape left.
+    // Closed means: not registered AND no tag / @ts-expect-error for it anywhere in the flags page or its manager.
+    assert(!reg.some((x) => x.id === 'TYPES-1:B-ADM-COMMUNITY'), 'TYPES-1:B-ADM-COMMUNITY is closed (ADMIN-UX-13) but still registered');
+    for (const f of ['app/(site)/admin/support/flags/page.tsx', 'components/admin/admin-community-manager.tsx']) assert(!/TYPES-1:B-ADM-COMMUNITY|@ts-expect-error/.test(read(f)), `${f}: the closed escape is back`);
   });
 
   if (OFFLINE) {

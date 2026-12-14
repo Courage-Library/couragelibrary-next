@@ -143,6 +143,10 @@ const B3_ALLOW = {
   'lib/admin/today.ts': 'admin dashboard counts',
   'app/(site)/admin/students/library-pro/page.tsx': 'admin tooling: Library Pro grants',
   'services/admin-premium.service.ts': 'admin tooling: grant / revoke (the quota report went with 148)',
+  // ADMIN-UX-13 (owner, 14 Dec 2026): Admin › Students DISPLAYS the plan — no Free / Pro decision, nothing is locked or
+  // unlocked; the rule is fn_has_pro's, mirrored in isProEntitlement and proven equal by ADMIN-UX-13 U-11
+  'lib/admin/students-directory.ts': 'admin tooling: Students plan tag + "On Pro" count (display only; ADMIN-UX-13 U-11 = fn_has_pro)',
+  'app/(site)/admin/students/actions.ts': 'admin tooling: the Students panel plan + Pro history (read-only display, admin only)',
 };
 const B3_RULE = /from\(['"]user_entitlements['"]\)|rpc\(['"]fn_has_pro['"]|PremiumEntitlementService\.(check|authorize)\w*\(|\.is_free\b|\bhasPro\b|isLessonLocked|lessonAccessLevel|getViewerAccess|getLessonAccessSettings/;
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/(^|[^:"'`])\/\/[^\n]*/g, (m, p) => p);

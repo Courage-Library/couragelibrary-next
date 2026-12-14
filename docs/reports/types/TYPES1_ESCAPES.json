@@ -273,15 +273,6 @@
       "precondition": "LOOP-1: map the readiness model — user_exam_readiness is per exam (exam_id, exam_cycle_id) with readiness_index, weighted_mastery_pct, syllabus_coverage_pct, mock_benchmark_pct, retention_freshness_pct; there is no overall_readiness_pct / predicted_score. Today the read errors (42703) and the dashboard readiness is always empty. Found by the B2 live select audit (B1 carry-over)."
     },
     {
-      "id": "TYPES-1:B-ADM-COMMUNITY",
-      "file": "app/(site)/admin/support/flags/page.tsx",
-      "class": "B",
-      "module": "admin community moderation",
-      "kind": "@ts-expect-error ×1 (component item shape). The resolve escape in app/admin/actions.ts was removed by D-1 (ADMIN-UX-1, 2026-10-26: resolve writes discussion_moderation_flags)",
-      "owner": "Community",
-      "precondition": "Map flag resolution to discussion_moderation_flags.status (PENDING | RESOLVED_REMOVED | RESOLVED_DISMISSED) + resolution_action + moderated_by/at, and align AdminCommunityManager's ModerationFlagItem with the list (now read from discussion_moderation_flags). Resolve FIXED by D-1; the item-shape alignment is D-3 (ADMIN-UX-1 phase C)."
-    },
-    {
       "id": "TYPES-1:B-ADM-INSTITUTES",
       "file": "app/(site)/admin/actions.ts",
       "class": "B",

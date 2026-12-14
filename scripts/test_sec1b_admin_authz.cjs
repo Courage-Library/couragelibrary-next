@@ -231,6 +231,9 @@ const ADMIN_ONLY = new Set([
   'app/(site)/admin/payments/actions.ts#recordRefundApprovalAction',
   'app/(site)/admin/pro-library/actions.ts#grantLibraryProAction',
   'app/(site)/admin/pro-library/actions.ts#revokeLibraryProAction',
+  // ADMIN-UX-13 (owner decision 5): the Students panel + member search return e-mails and activity — admin only
+  'app/(site)/admin/students/actions.ts#getStudentDetailAction',
+  'app/(site)/admin/students/actions.ts#searchMembersAction',
 ]);
 // Commit-only flips (preview / dry-run stay staff): checked separately in B-01.
 const COMMIT_ONLY = new Set(['app/(site)/admin/actions.ts#executeBulkImportAction', 'app/(site)/admin/actions.ts#importBulkQuestionsAction']);

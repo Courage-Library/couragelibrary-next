@@ -1,6 +1,7 @@
 import { requireAdminPage } from "@/lib/auth/require-admin";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { loadStudentRows } from "@/lib/admin/students-directory";
+import { isProEntitlement } from "@/lib/admin/students-core";
 import type { LibraryGrantView, MemberMatch } from "@/lib/admin/students-view";
 import { LibraryProPanel } from "./library-pro-panel";
 
@@ -20,7 +21,7 @@ export default async function AdminProLibraryPage({ searchParams }: { searchPara
   const [{ data }, accounts] = await Promise.all([
     createAdminServerSupabaseClient()
       .from("user_entitlements")
-      .select("id, user_id, starts_at, expires_at, is_active, revoked_at, granted_by")
+      .select("id, user_id, entitlement_type, starts_at, expires_at, is_active, revoked_at, granted_by")
       .eq("source", "LIBRARY")
       .order("created_at", { ascending: false })
       .limit(200),
@@ -39,7 +40,8 @@ export default async function AdminProLibraryPage({ searchParams }: { searchPara
       startsAt: g.starts_at,
       expiresAt: g.expires_at,
       grantedBy: by?.name ?? (g.granted_by ? "An admin" : "—"),
-      active: g.is_active && !g.revoked_at && (!g.expires_at || new Date(g.expires_at).getTime() > now),
+      // the ONE app-side Pro rule (= fn_has_pro; ADMIN-UX-13 U-11)
+      active: isProEntitlement(g, now),
     };
   });
   const pre = typeof sp.member === "string" && UUID.test(sp.member) ? byId.get(sp.member) : undefined;

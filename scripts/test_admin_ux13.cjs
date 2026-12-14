@@ -20,7 +20,9 @@
  *   U-09 rules NOT changed (byte pins): QA identity, test-payment guard, migrations 149 / 152 / 167, grant / revoke
  *        actions, the ticket action, community moderation, resolveCommunityFlagAction, updateQuestionReportStatus, nav.ts
  *   U-10 the screenshot fixture exists only in fixture builds (404 otherwise and on production), invented rows only, no
- *        server read
+ *        server read; U-10b runs it: 404 in 3 environments, every screen rendered with the DB clients trapped, 0 actions
+ *   U-11 isProEntitlement (exported, the ONE app-side Pro rule) = fn_has_pro (migration 114) clause by clause
+ *   U-12 no second copy of the Pro rule in app / lib / components / services (Library Pro uses isProEntitlement)
  * Run: node scripts/test_admin_ux13.cjs
  */
 const fs = require('fs');
@@ -124,6 +126,10 @@ const FB_FILTER = 'lib/expo/feedback-filter.ts';
 const FX_DIR = 'app/(admin-ux13-fixture)/dev/admin-ux13-fixture';
 
 const NOW = Date.parse('2026-12-14T10:00:00+05:30');
+// Synthetic addresses on REAL (non-test) domains, built at run time so the repo holds no literal mailbox
+// (NO-PERSONAL-DATA, owner-approved 14 Dec 2026): nobody owns them; they only prove a real domain is never a test account.
+const at = (local, domain) => `${local}@${domain}`;
+const GMAIL = 'gmail.com';
 const user = (n, email, extra = {}) => ({
   id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
   email,
@@ -144,7 +150,7 @@ const user = (n, email, extra = {}) => ({
       assert(JSON.stringify([...TEST_ACCOUNT_DOMAINS].sort()) === JSON.stringify(['@courage-library.test', '@couragelibrary.internal', '@example.test']), 'exactly the 3 domains');
       for (const e of ['qa-student@courage-library.test', 'Demo@Example.TEST', ' ops@couragelibrary.internal ']) assert(isTestAccount(e) === true, `test account not caught: ${e}`);
       // negative controls on the data: real accounts are never hidden
-      for (const e of ['priya.nair@gmail.com', 'someone@example.com', 'x@courage-library.test.in', 'x@example.testing', 'x@couragelibrary.in', '@example.test', '', null, undefined])
+      for (const e of [at('not-a-test-account-1', GMAIL), 'someone@example.com', at('x', 'courage-library.test.in'), at('x', 'example.testing'), at('x', 'couragelibrary.in'), '@example.test', '', null, undefined])
         assert(isTestAccount(e) === false, `a real / invalid account counted as test: ${String(e)}`);
     };
     const src = read(TEST_ACC);
@@ -161,19 +167,19 @@ const user = (n, email, extra = {}) => ({
       const L = loader({}, { [CORE]: coreSrc });
       const C = L(CORE);
       const users = [
-        user(1, 'real.one@gmail.com'),
+        user(1, at('not-a-test-account-1', GMAIL)),
         user(2, 'real.two@example.com', { last_sign_in_at: null }),
         user(3, 'qa@courage-library.test'),
         user(4, 'demo@example.test'),
         user(5, 'ops@couragelibrary.internal'),
-        user(6, 'staff.person@gmail.com', { app_metadata: { role: 'staff' } }),
+        user(6, at('not-a-test-account-2', GMAIL), { app_metadata: { role: 'staff' } }),
       ];
       const pro = new Set([users[0].id, users[2].id]);
       const rows = users.map((u) => C.toStudentRow(u, { id: u.id, full_name: u.user_metadata.full_name, username: null }, pro));
       const v = C.buildStudentDirectory(rows, C.parseStudentQuery({}), NOW, false);
       assert(v.counts && v.counts.students === 2 && v.counts.onPro === 1 && v.counts.joinedThisWeek === 2 && v.counts.activeLast7Days === 1, `counts ${JSON.stringify(v.counts)}`);
       assert(v.rows.length === 3 && v.testHidden === 3 && !v.rows.some((r) => r.isTest), 'list hides the 3 test accounts');
-      assert(v.rows.some((r) => r.email === 'real.one@gmail.com'), 'the real gmail account is shown');
+      assert(v.rows.some((r) => r.email === at('not-a-test-account-1', GMAIL)), 'the real gmail account is shown');
       const all = C.buildStudentDirectory(rows, C.parseStudentQuery({ test: '1' }), NOW, false);
       assert(all.rows.length === 6 && all.testHidden === 0, '"Show test accounts" shows them');
       assert(JSON.stringify(all.counts) === JSON.stringify(v.counts), 'the checkbox never changes the counts');
@@ -430,9 +436,123 @@ const user = (n, email, extra = {}) => ({
     rule(p, scr, exists);
     await fires(() => rule(swap(p, 'process.env.VERCEL_ENV === "production" || ', ''), scr, exists), 'no production 404');
     await fires(() => rule(p, scr + '\nimport { loadStudentRows } from "@/lib/admin/students-directory.server";', exists), 'a server read');
-    await fires(() => rule(p, scr + '\nconst e = "someone@gmail.com";', exists), 'a real e-mail');
+    await fires(() => rule(p, scr + `\nconst e = "${at('someone', GMAIL)}";`, exists), 'a real e-mail');
     await fires(() => rule(p, scr, (rel) => rel.endsWith('layout.tsx') || exists(rel)), 'a plain layout.tsx');
     return 'fixture-only';
+  });
+
+  // ── U-10b ────────────────────────────────────────────────────────────────────────────────────────────────────────
+  await test('U-10b the fixture, executed: 404 on production / outside fixture builds; its screens make no DB read', async () => {
+    const walk = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${d}/${e.name}`) : [`${d}/${e.name}`]));
+    const files = walk('app/(admin-ux13-fixture)');
+    assert(files.length >= 4 && files.every((f) => /\.fixture\.tsx?$/.test(f)), `fixture files: ${files.join(', ')}`);
+    // the real pages never pass a fixture loader; the defaults are the guarded actions
+    assert(!/\b(load|search)=/.test(read(STUDENTS_PAGE) + read('app/(site)/admin/students/library-pro/page.tsx')), 'a real page passes a fixture loader');
+    assert(/load = getStudentDetailAction as DetailLoader/.test(read(BROWSER)) && /search = searchMembersAction as MemberSearch,/.test(read(LIB_PRO)), 'the default loaders are not the guarded actions');
+    const NOTFOUND = new Error('NEXT_NOT_FOUND');
+    const calls = [];
+    const action = (name) => async (...a) => (calls.push(name), { ok: false, success: false, error: 'stub' });
+    const dbTrap = new Proxy({}, { get: () => { throw new Error('a DB client was loaded by the fixture'); } });
+    const stubs = {
+      'next/navigation': { notFound: () => { throw NOTFOUND; }, useRouter: () => ({ replace() {}, push() {}, refresh() {} }), usePathname: () => '/dev/admin-ux13-fixture', useSearchParams: () => new URLSearchParams() },
+      '@/app/(site)/admin/students/actions': { getStudentDetailAction: action('getStudentDetailAction'), searchMembersAction: action('searchMembersAction') },
+      '@/app/(site)/admin/pro-library/actions': { grantLibraryProAction: action('grant'), revokeLibraryProAction: action('revoke') },
+      '@/app/(site)/help/tickets/actions': { updateTicketAction: action('updateTicketAction') },
+      '@/app/(site)/admin/actions': { resolveCommunityFlagAction: action('resolveCommunityFlagAction') },
+      '@/lib/supabase/server': dbTrap, '@/lib/supabase/client': dbTrap, '@supabase/supabase-js': dbTrap, '@supabase/ssr': dbTrap, 'server-only': dbTrap,
+    };
+    const run = async (pageSrc, env, sp) => {
+      const saved = { v: process.env.VERCEL_ENV, f: process.env.EXAM_UX_FIXTURE };
+      Object.assign(process.env, env);
+      for (const k of Object.keys(env)) if (env[k] === undefined) delete process.env[k];
+      try {
+        const Page = loader(stubs, { [`${FX_DIR}/page.fixture.tsx`]: pageSrc })(`${FX_DIR}/page.fixture.tsx`).default;
+        return await Page({ searchParams: Promise.resolve(sp) });
+      } finally {
+        if (saved.v === undefined) delete process.env.VERCEL_ENV; else process.env.VERCEL_ENV = saved.v;
+        if (saved.f === undefined) delete process.env.EXAM_UX_FIXTURE; else process.env.EXAM_UX_FIXTURE = saved.f;
+      }
+    };
+    const rule = async (pageSrc) => {
+      for (const env of [{ VERCEL_ENV: 'production', EXAM_UX_FIXTURE: '1' }, { VERCEL_ENV: undefined, EXAM_UX_FIXTURE: undefined }, { VERCEL_ENV: 'preview', EXAM_UX_FIXTURE: '0' }]) {
+        let thrown = null;
+        try {
+          await run(pageSrc, env, {});
+        } catch (e) {
+          thrown = e;
+        }
+        assert(thrown === NOTFOUND, `not a 404 with ${JSON.stringify(env)}`);
+      }
+      const { renderToStaticMarkup } = require('react-dom/server');
+      for (const screen of ['students', 'library-pro', 'tickets', 'reports', 'flags', 'inbox-empty', 'feedback', 'feedback-expo']) {
+        const el = await run(pageSrc, { VERCEL_ENV: undefined, EXAM_UX_FIXTURE: '1' }, { screen, open: '1' });
+        const html = renderToStaticMarkup(el);
+        assert(html.length > 500, `${screen}: nothing rendered`);
+      }
+      assert(calls.length === 0, `the fixture called real actions while rendering: ${calls.join(', ')}`);
+    };
+    const p = read(`${FX_DIR}/page.fixture.tsx`);
+    await rule(p);
+    await fires(() => rule(swap(p, 'process.env.VERCEL_ENV === "production" || ', '')), 'no production 404');
+    await fires(() => rule(swap(p, 'import { notFound } from "next/navigation";', 'import { notFound } from "next/navigation";\nimport { createAdminServerSupabaseClient } from "@/lib/supabase/server";\nconst _db = createAdminServerSupabaseClient;')), 'a DB client in the fixture');
+    return `${files.length} fixture files; 3 environments → 404; 8 screens rendered, 0 actions, 0 DB clients`;
+  });
+
+  // ── U-11 ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+  await test('U-11 isProEntitlement = fn_has_pro clause by clause (the ONE app-side Pro rule, exported)', async () => {
+    const MIG = 'supabase/migrations/20261026000114_f9_pricing_functions.sql';
+    const defs = fs.readdirSync(path.join(ROOT, 'supabase/migrations')).filter((f) => f.endsWith('.sql') && /CREATE OR REPLACE FUNCTION public\.fn_has_pro\(/.test(read(`supabase/migrations/${f}`)));
+    assert(defs.length === 1 && defs[0] === path.basename(MIG), `fn_has_pro defined in ${defs.join(', ')} — re-check U-11 against the new definition`);
+    const sql = read(MIG).match(/CREATE OR REPLACE FUNCTION public\.fn_has_pro\([\s\S]*?\$\$;/)[0];
+    const CLAUSES = ["e.entitlement_type IN ('PRO_SUBSCRIPTION', 'PROMOTIONAL_PASS')", 'AND e.is_active AND e.revoked_at IS NULL', 'AND e.starts_at <= pg_catalog.now()', 'AND (e.expires_at IS NULL OR e.expires_at > pg_catalog.now()));'];
+    for (const c of CLAUSES) assert(sql.includes(c), `fn_has_pro clause changed: ${c}`);
+    const T = (o = {}) => ({ user_id: 'u', entitlement_type: 'PRO_SUBSCRIPTION', is_active: true, revoked_at: null, starts_at: new Date(NOW - 1000).toISOString(), expires_at: new Date(NOW + 1000).toISOString(), ...o });
+    const iso = (ms) => new Date(ms).toISOString();
+    // [entitlement, fn_has_pro's answer] — one row per SQL clause, both sides of each boundary
+    const CASES = [
+      [T(), true],
+      [T({ entitlement_type: 'PROMOTIONAL_PASS' }), true],
+      [T({ entitlement_type: 'FREE' }), false],
+      [T({ entitlement_type: 'COURSE' }), false],
+      [T({ is_active: false }), false],
+      [T({ revoked_at: iso(NOW - 5) }), false],
+      [T({ starts_at: iso(NOW) }), true],
+      [T({ starts_at: iso(NOW + 1) }), false],
+      [T({ expires_at: null }), true],
+      [T({ expires_at: iso(NOW) }), false],
+      [T({ expires_at: iso(NOW + 1) }), true],
+      [T({ expires_at: iso(NOW - 1) }), false],
+    ];
+    const rule = (coreSrc) => {
+      assert(/export function isProEntitlement\(e: EntitlementLike, nowMs: number\): boolean \{/.test(coreSrc), 'isProEntitlement is not exported');
+      const { isProEntitlement } = loader({}, { [CORE]: coreSrc })(CORE);
+      CASES.forEach(([e, want], i) => assert(isProEntitlement(e, NOW) === want, `case ${i + 1} ${JSON.stringify(e)} → ${!want}, fn_has_pro says ${want}`));
+    };
+    const src = read(CORE);
+    rule(src);
+    await fires(() => rule(swap(src, '    !e.revoked_at &&\n', '')), 'revoked ignored');
+    await fires(() => rule(swap(src, 'Date.parse(e.starts_at) <= nowMs', 'Date.parse(e.starts_at) < nowMs')), 'start boundary');
+    await fires(() => rule(swap(src, 'Date.parse(e.expires_at) > nowMs', 'Date.parse(e.expires_at) >= nowMs')), 'end boundary');
+    await fires(() => rule(swap(src, ' || e.entitlement_type === "PROMOTIONAL_PASS"', '')), 'promotional pass dropped');
+    assert(sha(sql) === '82ffcf9f4c33e7cb', `fn_has_pro body changed (sha ${sha(sql)})`);
+    return `${CASES.length} cases = fn_has_pro; 4 controls`;
+  });
+
+  // ── U-12 ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+  await test('U-12 no second copy of the Pro rule in the app (Library Pro uses isProEntitlement too)', async () => {
+    const walk = (d) => (fs.existsSync(path.join(ROOT, d)) ? fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${d}/${e.name}`) : /\.(ts|tsx)$/.test(e.name) ? [`${d}/${e.name}`] : [])) : []);
+    const SHAPE = /\bis_active\b[^\n;]*&&[^\n;]*\brevoked_at\b|\brevoked_at\b[^\n;]*&&[^\n;]*\bis_active\b|entitlement_type === "PROMOTIONAL_PASS"/;
+    const rule = (files) => {
+      const hits = files.filter(([f, s]) => f !== CORE && SHAPE.test(code(s))).map(([f]) => f);
+      assert(hits.length === 0, `a second Pro rule: ${hits.join(', ')}`);
+      const lp = files.find(([f]) => f === 'app/(site)/admin/students/library-pro/page.tsx')[1];
+      assert(/active: isProEntitlement\(g, now\),/.test(lp), 'Library Pro grants: Active is not isProEntitlement');
+    };
+    const files = ['app', 'lib', 'components', 'services'].flatMap(walk).map((f) => [f, read(f)]);
+    rule(files);
+    const LP = 'app/(site)/admin/students/library-pro/page.tsx';
+    await fires(() => rule(files.map(([f, s]) => [f, f === LP ? swap(s, 'active: isProEntitlement(g, now),', 'active: g.is_active && !g.revoked_at && (!g.expires_at || new Date(g.expires_at).getTime() > now),') : s])), 'the old Library Pro copy');
+    return `${files.length} files`;
   });
 
   console.log(`\nADMIN-UX-13: ${passed} passed, ${failed} failed`);
