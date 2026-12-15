@@ -2,6 +2,50 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## SMOKE-GOOGLE-CONFIG-1 — DONE on the lane, closes with its release (owner, 2026-12-15): GOOGLE-CONFIG flaked twice; image check blocking
+
+**Absorbs SMOKE-GOOGLE-CONFIG-DETAIL** (logged after the ADMIN-UX-15 release, 2026-12-14, on the unpushed local branch
+docs/smoke-google-config-detail): the staged-version smoke of deploy run 49297772505 (c868fc87, attempt 1) failed only
+`GOOGLE-CONFIG` and the deploy rolled back to b4622f3. The CI log showed the check name only — the status / object /
+null counts stayed in the quiet log, which the deploy does not keep — so nobody could tell whether the staged version
+served `"google": null`, no config object, or a non-200 page. The owner-approved rerun (attempt 2, no code change)
+passed (staged 54/54, post-promotion 52/52). The note asked for one failure line with the status and the counts, never
+the client id or any value, kept in the CI output, plus a negative control.
+
+**Second failure:** deploy run 49496216534 attempt 1 (1fed06c) — GOOGLE-CONFIG the only failing check of the
+POST-PROMOTION smoke (promoted 08:34:49, wait passed 08:35:53, failed 08:36:21 UTC) → auto-rollback to 68cbba3a;
+attempt 2 passed both smokes. Rule: a check that flakes twice gets a root-cause fix, not reruns.
+
+**Step 0 (read-only):**
+- The config path is deterministic for an anonymous request: env read per request (populated once per isolate before
+  the middleware runs), nonce minted by the middleware and forwarded, page `force-dynamic`, `private, no-store`.
+- Anonymous probe of production `/auth/login`: 60/60 → 200, config present (1 object, 0 null), nonce cookie set,
+  no CDN cache status, all on 1fed06c.
+- **Cause (leading, reproduced offline):** the check ran a regex over the raw HTML. Next.js 15 inlines the RSC payload
+  as one `self.__next_f.push([1,"…"])` script per Flight chunk (next/dist/server/app-render/use-flight-response.js),
+  and React cuts chunks at 2048-byte buffer edges mid-row (react-server-dom-webpack server, writeChunkAndReturn). The
+  browser joins them before parsing (next/dist/client/app-index.js), so students always had the config; a cut inside
+  `"google":{` made the smoke see objects 0 · null 0 (8 of 216 cut points in the synthetic repro, ≈ 0.4 % per response).
+  Both failures were the same single check of ~55, which argues against a random 5xx.
+
+**Fix (owner-approved plan, 2026-12-15):**
+- `scripts/smoke/_google-config.cjs` counts the config in the **joined** Flight stream (types 1 + 3, decoded once).
+  Strictness unchanged: 200, ≥ 1 non-null config, 0 null; an undecodable chunk or no Flight data fails closed. No retry.
+- On any GOOGLE-CONFIG failure the smoke prints ONE R6-DIAG-1 line, echoed by run-quiet in the CI log:
+  `DIAG GOOGLE-CONFIG phase=… status=… version=<7 hex> cache=<token> objects=… nulls=… raw=<o>/<n> segments=<n>/<bad>` —
+  never the client id, nonce hash or any header text. **Reading it:** raw 0/0 with joined 1/0 = a chunk cut (this
+  cause); a joined null or a non-200 = a real failure → stop and report (it would be a production bug).
+- **Image check blocking again** (owner decision; /api/health/image is 200 on staged and production since
+  CF-IMAGES-HEALTH): `--image-health-advisory` removed from both deploy smokes and refused by the smoke (FAIL + exit 1);
+  the two warning-only image-health steps and `scripts/smoke/image-health.cjs` deleted. A 503 on the staged version
+  stops the promotion; a 503 after it rolls back.
+- Gates: new offline gate SMOKE-GOOGLE-CONFIG-1 (`scripts/test_smoke_google_config1.cjs`, S-1..S-5, 23 negative
+  controls); DEPLOY-GATE-1 G-12 inverted (+ controls for the flag, the advisory steps and the script coming back);
+  OPS-LEAN-1-CI L-6 control re-anchored; CI-SPEED-1 pin +1 offline gate. CI/smoke only: no live dispatch.
+
+**Open after the release:** none planned. If the owner's Cloudflare log check (Workers Logs / Security Events for
+`/auth/login` at 2026-12-14 13:46–13:47 and 2026-12-15 08:36:00–08:36:21 UTC) shows a non-200 or a challenge, re-plan.
+
 ## STUDIODRAWER-RANDOM-ID (ADMIN-UX-13 release, 2026-12-14 — owner): the shared drawer's title id differs on server and client
 
 **What:** `components/admin/studio/studio-drawer.tsx:13` makes the title id with
@@ -694,6 +738,8 @@ error by design (public route), and a short tail showed nothing.
 check that the account has Cloudflare Images (transformations) enabled for the binding; fix `cf-sharp.ts` or the binding.
 **Done when** `/api/health/image` is 200 on production and a real logo upload works (owner checks the signed-in view).
 Then decide with the owner whether LOGO-P0 goes back into the blocking smokes (remove `--image-health-advisory`).
+**Decided 2026-12-15 (owner):** LOGO-P0 is blocking in both deploy smokes again — the flag and the warning-only steps
+are removed by SMOKE-GOOGLE-CONFIG-1 (entry at the top).
 
 ## PERF-LEARN-TRIM (RELEASE-1, 2026-12-07 — owner): learn routes back to 110 kB First Load JS
 

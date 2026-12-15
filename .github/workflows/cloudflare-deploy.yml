@@ -8,9 +8,10 @@
 #   Why staging, not a preview URL (owner, 2026-12-07): Cloudflare does not generate version (preview) URLs for a Worker
 #   that implements a Durable Object (ours: DOQueueHandler, the OpenNext revalidation queue); version overrides reach a
 #   version "even those set to serve 0% of traffic" (developers.cloudflare.com/workers/versions-and-deployments/version-overrides/).
-# CF-IMAGES-HEALTH (owner decision 2026-12-07): /api/health/image is NOT in the blocking smokes (--image-health-advisory);
-#   scripts/smoke/image-health.cjs checks it on the staged version and on production after every deploy and prints a
-#   WARN + ::warning:: annotation when image processing is down — never blocks, never rolls back. Endpoint unchanged.
+# SMOKE-GOOGLE-CONFIG-1 (owner, 2026-12-15): /api/health/image (LOGO-P0) is BLOCKING again in both smokes — the
+#   CF-IMAGES-HEALTH advisory flag and the separate warning-only image-health steps are gone; a 503 on the staged
+#   version stops the promotion, a 503 after it rolls production back. GOOGLE-CONFIG reads the joined RSC stream and
+#   prints one DIAG line (counts / status / version, never a value) on a failure.
 # Manual dispatch (a sha on main) = redeploy that commit through the same gates. The Vercel deploy-smoke / post-promotion
 # workflows are retired (RELEASE-1). The repository is PUBLIC: every gate through run-quiet (summary lines only),
 # log-scanned, no artifacts; wrangler output goes to files only.
@@ -178,11 +179,7 @@ jobs:
       - name: Anonymous smoke of the staged version, before promotion (summary only)
         env:
           VERSION_ID: ${{ steps.upload.outputs.id }}
-        run: node scripts/ci/run-quiet.cjs --id CF-DEPLOY-SMOKE --timeout 600 -- node scripts/smoke/anonymous-smoke.cjs "$PROD_BASE_URL" --expect-sha "$PAYLOAD_SHA" --version-override "$VERSION_ID" --image-health-advisory --expect-google
-      - name: Image health of the staged version (CF-IMAGES-HEALTH — a warning, never blocks)
-        env:
-          VERSION_ID: ${{ steps.upload.outputs.id }}
-        run: node scripts/smoke/image-health.cjs "$PROD_BASE_URL" staged "$VERSION_ID"
+        run: node scripts/ci/run-quiet.cjs --id CF-DEPLOY-SMOKE --timeout 600 -- node scripts/smoke/anonymous-smoke.cjs "$PROD_BASE_URL" --expect-sha "$PAYLOAD_SHA" --version-override "$VERSION_ID" --expect-google
       - name: Promote the version to 100%
         id: promote
         env:
@@ -197,9 +194,7 @@ jobs:
       - name: Wait until couragelibrary.in serves the commit stably (POST-PROMOTION-WAIT, 4 consecutive matches, ≤ 600 s)
         run: node scripts/ci/run-quiet.cjs --id POST-PROMOTION-WAIT --timeout 660 -- node scripts/smoke/wait-for-deploy.cjs "$PROD_BASE_URL" "${PAYLOAD_SHA::7}" 600
       - name: Anonymous post-promotion smoke of couragelibrary.in (summary only)
-        run: node scripts/ci/run-quiet.cjs --id POST-PROMOTION-SMOKE -- node scripts/smoke/anonymous-smoke.cjs "$PROD_BASE_URL" --expect-sha "$PAYLOAD_SHA" --image-health-advisory --expect-google
-      - name: Image health of couragelibrary.in (CF-IMAGES-HEALTH — a warning, never blocks or rolls back)
-        run: node scripts/smoke/image-health.cjs "$PROD_BASE_URL" production
+        run: node scripts/ci/run-quiet.cjs --id POST-PROMOTION-SMOKE -- node scripts/smoke/anonymous-smoke.cjs "$PROD_BASE_URL" --expect-sha "$PAYLOAD_SHA" --expect-google
       - name: Roll production back to the remembered version (only after a failure once the version was staged)
         if: failure() && steps.stage.outcome == 'success'
         env:

@@ -10,7 +10,10 @@
  *   assertion (0 chunks / 0 tokens scanned = FAIL); --self-test proves offline that a planted ref is caught.
  *   PAY-1 B2b part 2: public question / mock pages render for anon through server-side reads; the CA article payload
  *   carries no question text; their canonicals stay self-canonical; anon cannot call fn_reserved_question_ids.
- * Usage: node scripts/smoke/anonymous-smoke.cjs <baseUrl> [--expect-redirects] [--expect-sha <sha>] [--version-override <version-id>] [--image-health-advisory] [--expect-google] | --self-test
+ * SMOKE-GOOGLE-CONFIG-1 (owner, 2026-12-15): LOGO-P0 (/api/health/image) is blocking on EVERY run again — the
+ *   --image-health-advisory flag is gone and is refused if passed; GOOGLE-CONFIG reads the joined RSC stream and prints
+ *   one DIAG line (counts / status / version / fixed tokens, never a value) when it fails.
+ * Usage: node scripts/smoke/anonymous-smoke.cjs <baseUrl> [--expect-redirects] [--expect-sha <sha>] [--version-override <version-id>] [--expect-google] | --self-test
  */
 const path = require('path');
 const crypto = require('crypto');
@@ -24,12 +27,16 @@ const { readEnv } = require(path.join(ROOT, 'scripts/db/_db-env.cjs'));
 const { refFromPublicUrl, assertProjectRef } = require(path.join(ROOT, 'scripts/db/gen-types.cjs'));
 const BASE = (process.argv[2] || 'http://localhost:3100').replace(/\/$/, '');
 const EXPECT_REDIRECTS = process.argv.includes('--expect-redirects');
-// CF-IMAGES-HEALTH: --image-health-advisory = leave /api/health/image to scripts/smoke/image-health.cjs (non-blocking)
-const IMAGE_HEALTH_ADVISORY = process.argv.includes('--image-health-advisory');
+// SMOKE-GOOGLE-CONFIG-1 (owner, 2026-12-15): the image check blocks on every run (staged + production: a 503 → rollback).
+// The old advisory flag is REFUSED, so a workflow that passes it again fails at once instead of skipping LOGO-P0.
+if (process.argv.includes('--image-health-advisory')) {
+  console.log('FAIL  IMAGE-HEALTH-ADVISORY --image-health-advisory was removed (SMOKE-GOOGLE-CONFIG-1): /api/health/image is blocking on every run');
+  process.exit(1);
+}
 // OPS-LEAN-1 C2 (owner, 2026-12-08): --expect-google = /auth/login's page data must carry a NON-null Google config
 // (presence only — the client id / nonce hash are never read out). The production deploy smokes pass it.
 const EXPECT_GOOGLE = process.argv.includes('--expect-google');
-const { googleConfigPresent } = require('./_google-config.cjs');
+const { googleConfigPresent, googleDiagLine } = require('./_google-config.cjs');
 // DEPLOY-GATE-1: --bypass = smoke a PROTECTED Vercel deployment URL before it is promoted, with Vercel's automation
 // bypass header (value from the VERCEL_AUTOMATION_BYPASS_SECRET env / GitHub secret). FAILS CLOSED: a missing or empty
 // secret ends the smoke at once (no skip, no unprotected fallback). The header and its value are never printed; the
@@ -191,13 +198,9 @@ const get = async (p) => { for (let i = 1; i <= 3; i++) { try { return assertVer
   }
   const health = await get('/api/health');
   check('GET /api/health → 200', health.status === 200, String(health.status));
-  // LOGO-P0: the logo image pipeline (sharp, native) loads and encodes in THIS runtime — a boolean only.
-  // CF-IMAGES-HEALTH (owner decision 2026-12-07): with --image-health-advisory (the Cloudflare deploy only) this check
-  // is NOT part of this blocking smoke — scripts/smoke/image-health.cjs runs it on every deploy as a non-blocking
-  // warning. Without the flag (ANON-SMOKE-LOCAL, any manual run) it stays a blocking check, exactly as before.
-  if (IMAGE_HEALTH_ADVISORY) {
-    console.log('NOTE  LOGO-P0 /api/health/image is advisory on this run (CF-IMAGES-HEALTH) — checked by scripts/smoke/image-health.cjs, which warns without blocking');
-  } else {
+  // LOGO-P0: the logo image pipeline loads and encodes in THIS runtime — a boolean only. SMOKE-GOOGLE-CONFIG-1 (owner,
+  // 2026-12-15): blocking on every run again, the Cloudflare deploy's staged + post-promotion smokes included.
+  {
     const img = await get('/api/health/image');
     const imgBody = await img.json().catch(() => null);
     check('LOGO-P0 GET /api/health/image → 200 { ok: true } (sharp works in the deployed runtime)', img.status === 200 && imgBody && imgBody.ok === true && Object.keys(imgBody).join() === 'ok', String(img.status));
@@ -348,11 +351,16 @@ const get = async (p) => { for (let i = 1; i <= 3; i++) { try { return assertVer
     const qb = rq ? await rq.json().catch(() => ({})) : {};
     check('PAY-1 anon POST /rest/v1/rpc/fn_reserved_question_ids → permission denied (42501)', rq && (rq.status === 401 || rq.status === 403) && qb.code === '42501', rq ? `${rq.status} ${qb.code || ''}` : 'no response');
   }
-  // OPS-LEAN-1 C2: the Google button's config reaches the sign-in page (counts only in the log, never the value)
+  // OPS-LEAN-1 C2: the Google button's config reaches the sign-in page (counts only in the log, never the value).
+  // SMOKE-GOOGLE-CONFIG-1: counted in the JOINED RSC stream (what the browser parses); same rule (200, ≥ 1, 0 null);
+  // no retry. On a failure ONE DIAG line (run-quiet echoes it in the CI log): phase, status, served version, cache
+  // token, joined + raw counts, segments — never a value.
   if (EXPECT_GOOGLE) {
     const r = await get('/auth/login');
-    const g = r.status === 200 ? googleConfigPresent(await r.text()) : { present: false, objects: 0, nulls: 0 };
-    check('GOOGLE-CONFIG /auth/login page data carries a non-null Google sign-in config (presence only)', r.status === 200 && g.present, `${r.status} · config objects ${g.objects} · null ${g.nulls}`);
+    const g = r.status === 200 ? googleConfigPresent(await r.text()) : null;
+    const ok = r.status === 200 && g !== null && g.present;
+    check('GOOGLE-CONFIG /auth/login page data carries a non-null Google sign-in config (presence only)', ok, `${r.status} · config objects ${g ? g.objects : 0} · null ${g ? g.nulls : 0}`);
+    if (!ok) console.log(googleDiagLine({ phase: VERSION_OVERRIDE ? 'staged' : EXPECT_SHA ? 'production' : 'local', status: r.status, headers: r.headers, g }));
   }
   // RELEASE-1: the staged version must still answer at the END (sha), and every request on the way must have reached it
   if (VERSION_OVERRIDE) {

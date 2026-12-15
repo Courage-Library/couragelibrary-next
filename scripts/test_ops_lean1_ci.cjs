@@ -269,7 +269,7 @@ check('L-6', 'both deploy smokes require a non-null Google config on /auth/login
   const st = g.selfTest();
   assert(st.ok, 'google-config self-test');
   controls += 4; // the self-test's null / mixed / word-only / empty cases are negative controls
-  control('post-promotion smoke without the flag', smokeGoogleProblems(mut(D, '--image-health-advisory --expect-google\n', '--image-health-advisory\n'), W, smoke));
+  control('post-promotion smoke without the flag', smokeGoogleProblems(mut(D, '"$PAYLOAD_SHA" --expect-google\n', '"$PAYLOAD_SHA"\n'), W, smoke)); // SMOKE-GOOGLE-CONFIG-1: no advisory flag any more
   control('local smoke expects Google', smokeGoogleProblems(D, mut(W, 'anonymous-smoke.cjs $B"', 'anonymous-smoke.cjs $B --expect-google"'), smoke));
   control('smoke reads the client id', smokeGoogleProblems(D, W, mut(smoke, 'googleConfigPresent(await r.text())', 'googleConfigPresent(await r.text()); const clientId = 1')));
   return `${st.n} presence cases; 7 negative controls caught`;

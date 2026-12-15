@@ -173,10 +173,13 @@ only). Vercel's deploy-smoke / post-promotion workflows are retired. Gate: `scri
    Worker that implements a Durable Object (ours: `DOQueueHandler`, the OpenNext revalidation queue). Version overrides
    reach a version in the current deployment "even those set to serve 0% of traffic" (Cloudflare docs, version overrides).
    Durable Objects keep the version their percentages assign (the 0 % version gets no DO traffic) until the promotion.
-   **CF-IMAGES-HEALTH (owner, 2026-12-07):** `/api/health/image` is not part of the blocking smokes in 5 and 7
-   (`--image-health-advisory`); `scripts/smoke/image-health.cjs` checks it on the staged version and on production every deploy
-   and prints a `WARN  CF-IMAGES-HEALTH` line plus a run-summary warning when image processing is down. It never blocks
-   or rolls back. A warning means admin image uploads show "Image processing unavailable" (backlog CF-IMAGES-HEALTH).
+   **SMOKE-GOOGLE-CONFIG-1 (owner, 2026-12-15):** `/api/health/image` (LOGO-P0) is BLOCKING in the smokes of 5 and 7
+   again: a 503 on the staged version stops the promotion, a 503 after it rolls back. The CF-IMAGES-HEALTH advisory flag
+   and the warning-only `image-health.cjs` steps are removed (the smoke refuses the old flag). GOOGLE-CONFIG counts the
+   Google config in the JOINED RSC stream (what the browser parses; Next.js splits it across `self.__next_f` chunks) and,
+   when it fails, prints one `DIAG GOOGLE-CONFIG …` line in the CI log: phase, status, served version, cache token,
+   joined + raw counts, segments — never a value. Raw 0/0 with joined 1/0 would mean a chunk cut; a joined null or a
+   non-200 is a real failure: stop and report.
    Deploys queue (one at a time, never cancelled); a newer push waiting replaces an older waiting one (it contains it).
 3. **Redeploy a commit by hand:** Actions → cloudflare-deploy → Run workflow → the 40-hex sha (must be on main). Same
    gates.
