@@ -5,10 +5,14 @@
  * body + exam (never the real SSC body), built inside each chunk.
  *   --pre   126 is NOT applied: each chunk first runs the migration inside its own transaction (then rolls back)
  *   (none)  after apply: refuses unless 126 is APPLIED
- *   A catalog: logo columns (path GENERATED from the content hash), CHECKs, bucket org-logos public / 1 MB / webp only,
+ *   A catalog: logo columns (path GENERATED from the content hash), CHECKs, bucket org-logos public / 1 MB / webp + png
+ *     (owner, 2026-12-15: the brand square mark is a PNG),
  *     NO storage policy on it, fn_logo_set / fn_logo_remove INVOKER + service_role only, launch function INVOKER +
  *     service_role only, SECURITY DEFINER count = the reviewed allow-list total (116 at 126; later phases raise it by
  *     documented rules — USERNAME-1 +2)
+ *   A-1b the owner's bucket settings (CF-IMAGES-HEALTH, 2026-12-15) pinned so they cannot silently loosen — exact type
+ *     sets and size limits: store-rewards jpeg / png / webp, 5 MB (NO svg); question-images webp / png / jpeg / gif, 2 MB;
+ *     "Any" (no type list) or no size limit fails; negative controls (svg added, Any, bigger / no limit, an extra type)
  *   B set / replace: the path is orgs/<id>/<sha256>.webp; audit ORG_LOGO_UPLOAD then ORG_LOGO_REPLACE with the old path;
  *     a bad hash / blank alt refused; anon and an ADMIN-claims client cannot call it (42501) nor write the columns
  *   C DB CHECKs: an override hash without alt text (23514); a body hash without alt (23514); a non-hash (23514)
@@ -51,6 +55,23 @@ const EXISTING_HASH = `select md5(coalesce(string_agg(id::text || '|' || org_id:
 
 let ok = true;
 let pending = [];
+/** CF-IMAGES-HEALTH (owner, 2026-12-15): the bucket settings, exact — the type SET (order-free) and the size limit.
+ *  A missing type list ("Any") or size limit is a loosening and fails; SVG is never allowed. Read-only (storage.buckets). */
+const BUCKETS = {
+  'org-logos': { types: ['image/png', 'image/webp'], bytes: 1048576 },
+  'store-rewards': { types: ['image/jpeg', 'image/png', 'image/webp'], bytes: 5242880 },
+  'question-images': { types: ['image/gif', 'image/jpeg', 'image/png', 'image/webp'], bytes: 2097152 },
+};
+const bucketProblem = (id, row) => {
+  const want = BUCKETS[id];
+  if (!row) return `${id}: missing`;
+  if (!Array.isArray(row.types) || row.types.length === 0) return `${id}: any file type allowed`;
+  const types = [...row.types].sort();
+  if (types.includes('image/svg+xml')) return `${id}: SVG allowed`;
+  if (JSON.stringify(types) !== JSON.stringify(want.types)) return `${id}: types ${types.join(' ')}`;
+  if (row.file_size_limit == null || Number(row.file_size_limit) !== want.bytes) return `${id}: size limit ${row.file_size_limit}`;
+  return null;
+};
 const chk = (n, cond, info) => { pending.push({ cond, line: `${cond ? 'PASS' : 'FAIL'} ${n}${cond ? '' : ' — ' + (info ?? '')}` }); };
 const flush = () => { for (const r of pending) { if (!r.cond) ok = false; console.log(r.line); } pending = []; };
 const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EPIPE', 'ECONNREFUSED', 'EAI_AGAIN'].includes(e.code) || /Connection terminated|connection error|not queryable/i.test(String(e.message)));
@@ -107,17 +128,33 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
       const cols = await q(`select table_name t, column_name c, is_generated g from information_schema.columns where table_schema = 'public' and
           ((table_name = 'conducting_orgs' and column_name like 'logo%') or (table_name = 'exams' and column_name like 'logo%')) order by 1, 2`);
       const gen = cols.filter((x) => x.g === 'ALWAYS').map((x) => `${x.t}.${x.c}`).sort().join();
-      const [b] = await q(`select public, file_size_limit, allowed_mime_types::text m from storage.buckets where id = 'org-logos'`);
+      const [b] = await q(`select public, file_size_limit, allowed_mime_types types from storage.buckets where id = 'org-logos'`);
       const [pol] = await q(`select count(*)::int n from pg_policies where schemaname = 'storage' and tablename = 'objects' and (coalesce(qual, '') || coalesce(with_check, '')) like '%org-logos%'`);
       const fns = await q(`select p.oid::regprocedure::text s, p.prosecdef d, has_function_privilege('anon', p.oid, 'EXECUTE') a, has_function_privilege('authenticated', p.oid, 'EXECUTE') u, has_function_privilege('service_role', p.oid, 'EXECUTE') v
           from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('fn_logo_set', 'fn_logo_remove', 'fn_exam_course_launch_set')`);
       // SECURITY-HARDENING 167: max.total less the allow-list entries whose migration is pending (pending_migration, not live yet)
       const [sd] = await q(`select count(*)::int n, array_agg(proname || '(' || pg_get_function_identity_arguments(oid) || ')') sigs from pg_proc where pronamespace = 'public'::regnamespace and prosecdef`);
       const [src] = await q(`select prosrc from pg_proc where oid = 'public.fn_exam_course_launch_set(uuid, uuid, text, jsonb, uuid, text)'::regprocedure`);
-      chk('A-1 catalog: logo columns (both paths GENERATED from the content hash); bucket org-logos public / 1 MB / webp only, NO storage policy; logo + launch functions INVOKER, service_role only; the launch requires a logo; SECURITY DEFINER count unchanged (116)',
-        cols.length === 7 && gen === 'conducting_orgs.logo_path,exams.logo_override_path' && b && b.public === true && Number(b.file_size_limit) === 1048576 && b.m === '{image/webp}' && pol.n === 0
+      chk('A-1 catalog: logo columns (both paths GENERATED from the content hash); bucket org-logos public / 1 MB / webp + png, NO storage policy; logo + launch functions INVOKER, service_role only; the launch requires a logo; SECURITY DEFINER count unchanged (116)',
+        cols.length === 7 && gen === 'conducting_orgs.logo_path,exams.logo_override_path' && b && b.public === true && !bucketProblem('org-logos', b) && pol.n === 0
         && fns.length === 3 && fns.every((f) => !f.d && !f.a && !f.u && f.v) && /logo_override_sha256 IS NOT NULL OR o\.logo_sha256 IS NOT NULL/.test(src.prosrc) && sd.n === ((a, sigs) => a.max.total - Object.entries(a.functions).filter(([s, b]) => b.pending_migration && !sigs.includes(s)).length)(require(path.join(ROOT, 'scripts/secdef/allowlist.json')), sd.sigs || []),
         JSON.stringify({ cols: cols.length, gen, b, pol, fns, sd: sd.n }));
+      // A-1b: the other two buckets, exact; negative controls on copies of the real rows (nothing is changed)
+      const rows = Object.fromEntries((await q(`select id, file_size_limit, allowed_mime_types types from storage.buckets where id = any($1)`, [Object.keys(BUCKETS)])).map((x) => [x.id, x]));
+      const problems = Object.keys(BUCKETS).map((id) => bucketProblem(id, rows[id])).filter(Boolean);
+      const neg = (id, change) => bucketProblem(id, rows[id] && { ...rows[id], ...change(rows[id]) });
+      const negatives = [
+        ['store-rewards + SVG', neg('store-rewards', (x) => ({ types: [...(x.types || []), 'image/svg+xml'] }))],
+        ['org-logos + SVG', neg('org-logos', (x) => ({ types: [...(x.types || []), 'image/svg+xml'] }))],
+        ['question-images Any (no type list)', neg('question-images', () => ({ types: null }))],
+        ['store-rewards Any (empty list)', neg('store-rewards', () => ({ types: [] }))],
+        ['question-images 10 MB', neg('question-images', () => ({ file_size_limit: 10485760 }))],
+        ['store-rewards no size limit', neg('store-rewards', () => ({ file_size_limit: null }))],
+        ['question-images + image/heic', neg('question-images', (x) => ({ types: [...(x.types || []), 'image/heic'] }))],
+      ];
+      const missed = negatives.filter(([, prob]) => !prob).map(([n]) => n);
+      chk(`A-1b owner bucket settings exact: store-rewards jpeg/png/webp 5 MB (no SVG), question-images webp/png/jpeg/gif 2 MB, org-logos webp/png 1 MB; ${negatives.length} negative controls caught`,
+        problems.length === 0 && missed.length === 0, JSON.stringify({ problems, missed }));
     });
 
     // ---------------- B set / replace
