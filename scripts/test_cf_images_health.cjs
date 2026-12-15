@@ -33,6 +33,9 @@
  *        shim with a fake binding that refuses #RGBA / #RRGGBBAA; the old 8-digit variant is caught
  *   U-17 a failure logs only "[image] <pipeline>: processing failed, binding error <9xxx>" — never the message, a path,
  *        an address or a key; no other console call in the image modules
+ *   U-18 the screenshot fixture (app/(image-upload-fixture)): EXAM_UX_FIXTURE=1 builds only, 404 + refusing actions on
+ *        production, the real pipelines but no Supabase / storage; the three panels default to the real actions and no
+ *        real page replaces them (+ 5 negative controls)
  * Run: node scripts/test_cf_images_health.cjs
  */
 const fs = require('fs');
@@ -657,6 +660,50 @@ async function allUnavailable(mods, load) {
     for (const rel of ['lib/logos/logo-image.ts', 'lib/media/photo-image.ts', 'lib/brand/brand-image.ts', 'lib/images/content-image.ts', 'lib/images/cf-sharp.ts', 'lib/images/content-upload.ts', 'lib/images/clean.ts'])
       assert(!/console\.(log|error|info|debug)\(/.test(read(rel)) && !/console\.warn\(/.test(read(rel)), `${rel} logs on its own (only logImageError may)`);
     return `${got.length} lines, codes only (9432 / 9412); no message, path, address or key`;
+  });
+
+  /** the screenshot fixture: fixture builds only, 404 + refusing actions on production, stores nothing; real pages use the real actions */
+  const FIXDIR = 'app/(image-upload-fixture)';
+  const ruleFixture = (src) => {
+    const walk = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${d}/${e.name}`) : [`${d}/${e.name}`]));
+    const files = src.files || walk(FIXDIR);
+    assert(files.length && files.every((f) => /\.fixture\.tsx?$/.test(f)), `a non-fixture file in ${FIXDIR}: ${files.filter((f) => !/\.fixture\.tsx?$/.test(f)).join(', ')}`);
+    const page = src.page ?? read(`${FIXDIR}/dev/image-upload-fixture/page.fixture.tsx`);
+    const act = src.actions ?? read(`${FIXDIR}/dev/image-upload-fixture/actions.fixture.ts`);
+    assert(page.includes('if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();'), 'fixture page: production / fixture-build guard');
+    assert(act.includes('const off = () => process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1";') && (act.match(/if \(off\(\)\) return/g) || []).length === 3, 'fixture actions: each refuses outside a local fixture build');
+    assert(!/supabase|\.upload\(|storage\.from|createAdmin|\.rpc\(|fetch\(/i.test(act.replace(/\/\*\*[\s\S]*?\*\//g, '')), 'fixture actions reach Supabase / storage / the network');
+    const studio = src.studio ?? read('components/admin/admin-bulk-import-studio.tsx');
+    const brand = read('components/admin/settings/brand-panel.tsx');
+    const drawer = read('components/admin/logos/logo-drawer.tsx');
+    assert(studio.includes('uploadImage = uploadBulkImportImageAction }: Props)') && brand.includes('uploadAction = uploadBrandAssetAction }') && drawer.includes('uploadAction ? uploadAction(fd) : mode.kind === "ORG" ? uploadOrgLogoAction(fd)'), 'a panel does not default to the real action');
+    // no real page / component passes a replacement
+    const walkSrc = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walkSrc(`${d}/${e.name}`) : /\.tsx?$/.test(e.name) ? [`${d}/${e.name}`] : []));
+    const users = [...walkSrc('app'), ...walkSrc('components')].filter((f) => !f.startsWith(FIXDIR) && f !== 'components/admin/settings/brand-panel.tsx' && /\b(uploadImage|uploadAction)=\{/.test(read(f)));
+    assert(users.length === 0, `a real page replaces an upload action: ${users.join(', ')}`);
+  };
+  await test('U-18 screenshot fixture: fixture builds only, 404 / refusing actions on production, stores nothing; real pages keep the real actions', async () => {
+    ruleFixture({});
+    const page = read(`${FIXDIR}/dev/image-upload-fixture/page.fixture.tsx`);
+    const act = read(`${FIXDIR}/dev/image-upload-fixture/actions.fixture.ts`);
+    const muts = [
+      ['page production guard removed', { page: page.replace('process.env.VERCEL_ENV === "production" || ', '') }],
+      ['an action stores', { actions: act.replace('const r = await processLogo(Buffer.from(f.b));', 'const r = await processLogo(Buffer.from(f.b)); await db.storage.from("org-logos").upload("x", r);') }],
+      ['an action without its guard', { actions: act.replace('  if (off()) return OFF;\n  const f = await readFile(fd);\n  if (!f) return refuse("Choose an image file.");\n  const r = await processLogo', '  const f = await readFile(fd);\n  if (!f) return refuse("Choose an image file.");\n  const r = await processLogo') }],
+      ['a non-fixture file in the group', { files: [`${FIXDIR}/dev/image-upload-fixture/page.fixture.tsx`, `${FIXDIR}/dev/image-upload-fixture/extra.tsx`] }],
+      ['the studio defaults to another action', { studio: read('components/admin/admin-bulk-import-studio.tsx').replace('uploadImage = uploadBulkImportImageAction }: Props)', 'uploadImage = async () => ({ success: true }) }: Props)') }],
+    ];
+    for (const [n, m] of muts) if (m.actions !== undefined) assert(m.actions !== act, `mutation anchor missing: ${n}`);
+    const missed = muts.filter(([, m]) => {
+      try {
+        ruleFixture(m);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    assert(missed.length === 0, `not caught: ${missed.map(([n]) => n).join('; ')}`);
+    return `${muts.length}/${muts.length} broken variants caught`;
   });
   console.log(`\nCF-IMAGES-HEALTH upload messages: ${passed}/${passed + failed} passed`);
   process.exit(failed ? 1 : 0);

@@ -23,7 +23,9 @@ async function guarded<T>(call: () => Promise<T>): Promise<T | { success: false;
 }
 const failText = (r: { message?: string; error?: string }) => r.message || r.error || BRAND_MESSAGES.failed;
 
-function BrandSlot({ slot, current }: { slot: BrandKey; current: { src: string; alt: string } | null }) {
+type BrandUpload = (fd: FormData) => Promise<{ success: boolean; message?: string; error?: string }>;
+
+function BrandSlot({ slot, current, uploadAction }: { slot: BrandKey; current: { src: string; alt: string } | null; uploadAction: BrandUpload }) {
   const router = useRouter();
   const uid = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -50,7 +52,7 @@ function BrandSlot({ slot, current }: { slot: BrandKey; current: { src: string; 
     fd.set("file", file.blob);
     setBusy(true);
     setMsg(null);
-    const r = await guarded(() => uploadBrandAssetAction(fd));
+    const r = await guarded(() => uploadAction(fd));
     setBusy(false);
     if (!r.success) return setMsg({ ok: false, text: failText(r as { message?: string; error?: string }) });
     setFile(null);
@@ -120,7 +122,8 @@ function BrandSlot({ slot, current }: { slot: BrandKey; current: { src: string; 
   );
 }
 
-export function BrandPanel({ current }: { current: Partial<Record<BrandKey, { src: string; alt: string }>> }) {
+/** `uploadAction`: the CF-IMAGES-HEALTH screenshot fixture only; every real page uses the default, the real action */
+export function BrandPanel({ current, uploadAction = uploadBrandAssetAction }: { current: Partial<Record<BrandKey, { src: string; alt: string }>>; uploadAction?: BrandUpload }) {
   const uid = useId();
   return (
     <section aria-labelledby={`${uid}-title`} className="rounded-card border border-line bg-surface p-4" data-brand-panel="">
@@ -132,7 +135,7 @@ export function BrandPanel({ current }: { current: Partial<Record<BrandKey, { sr
       </p>
       <ul className="mt-3 flex flex-col gap-3">
         {BRAND_KEYS.map((k) => (
-          <BrandSlot key={k} slot={k} current={current[k] ?? null} />
+          <BrandSlot key={k} slot={k} current={current[k] ?? null} uploadAction={uploadAction} />
         ))}
       </ul>
     </section>

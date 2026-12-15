@@ -274,7 +274,7 @@ const PIN_FILES = {
 const PIN_BULK_FNS = {
   'function handleGeneratePrompt': '9d1a69b6b050efcc',
   'function handleCopyPrompt': 'cedb24604fd8d628',
-  'async function handleFilesUpload': 'f78266764d0e0860', // CF-IMAGES-HEALTH Part 1: browser shrink + server message, no folder
+  'async function handleFilesUpload': 'fe4fca9a79be25b0', // CF-IMAGES-HEALTH: browser shrink + server message, no folder; fixture-injectable action
   'function handleValidateCsv': 'c34e847a68eebd48',
   'async function handleImportToDatabase': '20df203f2fc7dc00',
 };

@@ -416,7 +416,9 @@ const PRICE = /₹(?!0(?![\d.,]))|\bRs\.?\s?\d|\bINR\b|\/month|per month|\bprice
     const order = ['processBrandImage(', 'storage.from(BUCKET).upload(', 'rpc("fn_site_media_set"', 'remove(filesOf(oldPath))'].map((x) => act.indexOf(x));
     assert(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])) && /revalidateTag\(BRAND_CACHE_TAG\)/.test(act), `order ${order}`);
     const panel = read('components/admin/settings/brand-panel.tsx');
-    assert(/await guarded\(\(\) => uploadBrandAssetAction\(fd\)\)/.test(panel) && /await guarded\(\(\) => removeBrandAssetAction\(\{ key: slot \}\)\)/.test(panel) && /sniffLogoFormat/.test(panel) && /accept=\{BRAND_ACCEPT\}/.test(panel), 'panel');
+    // CF-IMAGES-HEALTH: the upload goes through the injectable uploadAction, which defaults to the real action (fixture-only
+    // replacement; CF-IMAGES-HEALTH U-18 proves no real page replaces it)
+    assert(/await guarded\(\(\) => uploadAction\(fd\)\)/.test(panel) && /uploadAction = uploadBrandAssetAction \}/.test(panel) && /await guarded\(\(\) => removeBrandAssetAction\(\{ key: slot \}\)\)/.test(panel) && /sniffLogoFormat/.test(panel) && /accept=\{BRAND_ACCEPT\}/.test(panel), 'panel');
     assert(/createPublicServerSupabaseClient\(\)\.from\("site_media"\)/.test(read('lib/brand/brand-assets.ts')) && /readBrandAssets\(\)\.catch\(\(\) => null\)/.test(read('lib/brand/brand-assets.ts')), 'brand read: public client, cached, bounded, never rejects');
     return '2 + 4 copies; 5 refusals';
   });

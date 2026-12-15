@@ -41,6 +41,7 @@ export function LogoDrawer({
   previewExamTitle,
   canRemove,
   onDone,
+  uploadAction,
 }: {
   open: boolean;
   onClose: () => void;
@@ -49,6 +50,9 @@ export function LogoDrawer({
   previewExamTitle: string;
   canRemove: boolean;
   onDone: (d: LogoDrawerDone) => void;
+  /** CF-IMAGES-HEALTH screenshot fixture only: replaces the upload action of a body / exam / category logo. Unset on
+   *  every real page (the real actions below) */
+  uploadAction?: typeof uploadOrgLogoAction;
 }) {
   const uid = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -124,7 +128,7 @@ export function LogoDrawer({
       r = await guarded(() => createConductingOrgWithLogoAction(fd));
     } else {
       fd.set("id", mode.id);
-      r = await guarded(() => (mode.kind === "ORG" ? uploadOrgLogoAction(fd) : mode.kind === "CATEGORY" ? uploadCategoryIconAction(fd) : uploadExamLogoOverrideAction(fd)));
+      r = await guarded(() => (uploadAction ? uploadAction(fd) : mode.kind === "ORG" ? uploadOrgLogoAction(fd) : mode.kind === "CATEGORY" ? uploadCategoryIconAction(fd) : uploadExamLogoOverrideAction(fd)));
     }
     setBusy(null);
     if (!r.success) {

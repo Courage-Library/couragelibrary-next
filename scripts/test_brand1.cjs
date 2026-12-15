@@ -177,6 +177,12 @@ const ALLOW = new Set(['app/globals.css', 'config/brand.ts', 'lib/email/pro-temp
 const BRAND_ICON_DATA = 'lib/icons/brand-icon-data.ts';
 const BRAND_ICON_COLOURS = ['#1FC9E8', '#22E3F2', '#3FF0F7', '#475BFF', '#4B00E6', '#C9CDF2'];
 ALLOW.add(BRAND_ICON_DATA);
+// CF-IMAGES-HEALTH Part 2 (owner, 2026-12-15): the Cloudflare Images binding shim converts sharp's { r, g, b, alpha } to
+// the binding's CSS colour syntax (8-digit hex is refused with error 9432). No colour VALUE lives there: the file may hold
+// exactly ONE colour function — this exact rgba template — and no hex colour (checked below).
+const CF_SHIM = 'lib/images/cf-sharp.ts';
+const CF_SHIM_TEMPLATE = 'c ? `rgba(${channel(c.r)}, ${channel(c.g)}, ${channel(c.b)}, ${Math.max(0, Math.min(1, c.alpha ?? 1))})` : undefined;';
+ALLOW.add(CF_SHIM);
 
 test('B-03 no colour literals outside the token file, its mirror and the email templates (admin included)', () => {
   const files = [...['app', 'components', 'lib', 'config', 'services', 'types'].flatMap((d) => walk(path.join(ROOT, d))), path.join(ROOT, 'middleware.ts')];
@@ -193,6 +199,8 @@ test('B-03 no colour literals outside the token file, its mirror and the email t
   const bi = fs.readFileSync(path.join(ROOT, BRAND_ICON_DATA), 'utf8');
   const biColours = [...new Set((bi.match(/#[0-9A-Fa-f]{3,8}\b/g) || []).map((c) => c.toUpperCase()))].sort();
   assert(JSON.stringify(biColours) === JSON.stringify(BRAND_ICON_COLOURS) && !(bi.match(FN) || []).length, `${BRAND_ICON_DATA}: colours ${biColours.join(' ')} (only the six brand-icon master colours are allowed)`);
+  const shim = fs.readFileSync(path.join(ROOT, CF_SHIM), 'utf8');
+  assert((shim.match(FN) || []).length === 1 && shim.includes(CF_SHIM_TEMPLATE) && !(shim.match(HEX) || []).length, `${CF_SHIM}: only the one rgba template converting sharp's colour is allowed (no colour value, no hex)`);
   return `${files.length} files; allow-list: ${[...ALLOW].join(', ')}, docs/auth/email-templates/*.html`;
 });
 

@@ -22,6 +22,9 @@ import { ArrowLeft, ArrowRight, X, RotateCcw } from "lucide-react";
 interface Props {
   categories: AdminCategoryItem[];
   sections: AdminSectionItem[];
+  /** CF-IMAGES-HEALTH screenshot fixture only: replaces the image upload action. Default (every real page): the real
+   *  uploadBulkImportImageAction */
+  uploadImage?: typeof uploadBulkImportImageAction;
 }
 
 const REQUIRED_COLS = [
@@ -276,7 +279,7 @@ interface UploadedImageItem {
   message?: string;
 }
 
-export function AdminBulkImportStudio({ categories, sections }: Props) {
+export function AdminBulkImportStudio({ categories, sections, uploadImage = uploadBulkImportImageAction }: Props) {
   const [activeTab, setActiveTab] = useState<"prompt" | "images" | "csv">("prompt");
 
   // ----------------------------------------------------
@@ -528,7 +531,7 @@ Paste your questions below this line:`;
         } else {
           const formData = new FormData();
           formData.append("file", prepared.file);
-          const res = await uploadBulkImportImageAction(formData);
+          const res = await uploadImage(formData);
           if (res.success && res.url) settle({ url: res.url, status: "success", message: res.note ?? prepared.note });
           else settle({ status: "failed", message: res.message ?? res.error });
         }

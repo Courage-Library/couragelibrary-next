@@ -33,9 +33,9 @@ const CREATE_PNG = "iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAAACXBIWXMAAAPo
 const toStream = (b: Uint8Array) => new Blob([b as Uint8Array<ArrayBuffer>]).stream() as ReadableStream<Uint8Array>;
 const FORMATS: Record<string, string> = { "image/png": "png", "image/jpeg": "jpeg", "image/webp": "webp", "image/gif": "gif" };
 /**
- * sharp's { r, g, b, alpha } as rgba(r, g, b, a). CF-IMAGES-HEALTH Part 2 (root cause, diagnostic 2026-12-15): the binding
+ * sharp's { r, g, b, alpha } in the CSS rgba form (the only colour syntax here; BRAND1 B-03 pins it). CF-IMAGES-HEALTH Part 2 (root cause, diagnostic 2026-12-15): the binding
  * REJECTS an 8-digit (#RRGGBBAA) or 4-digit hex `background` with error 9432 — that broke every fit "pad" call (the logo
- * pipeline and its health probe). rgba(…), "transparent" and #RRGGBB work; rgba keeps the transparent letterbox.
+ * pipeline and its health probe). The rgba form, "transparent" and #RRGGBB work; rgba keeps the transparent letterbox.
  */
 const channel = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
 const cssColour = (c?: { r: number; g: number; b: number; alpha?: number }) =>
