@@ -260,6 +260,7 @@ jobs:
           q BULK-IMPORTER-2 node scripts/test_bulk_importer2.cjs || fail=1
           q SMOKE-GOOGLE-CONFIG-1 node scripts/test_smoke_google_config1.cjs || fail=1
           q ADMIN-CONSISTENCY-1 node scripts/test_admin_consistency1.cjs || fail=1
+          q EXAM-PUBLISH-ADMIN-ONLY node scripts/test_exam_publish_admin_only.cjs || fail=1
           q ADMIN-BUTTONS-1 node scripts/test_admin_buttons1.cjs || fail=1
           q ADMIN-UX-12 node scripts/test_admin_ux12.cjs || fail=1
           q ADMIN-SEC-1 node scripts/test_admin_sec1_knowledge_approve.cjs || fail=1

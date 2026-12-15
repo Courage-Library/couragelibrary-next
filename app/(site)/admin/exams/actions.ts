@@ -239,7 +239,7 @@ export async function publishExamAction(
   examId: string,
   cycleId?: string | null
 ): Promise<ExamActionResult> {
-  const auth = await guardAdminAction({ allowStaff: true });
+  const auth = await guardAdminAction() /* EXAM-PUBLISH-ADMIN-ONLY (owner, 15 Dec 2026): only an admin makes an exam live */;
   if (!auth.ok) return auth;
 
   try {
