@@ -257,6 +257,7 @@ jobs:
           q ADMIN-UX-9 node scripts/test_admin_ux9_lessons.cjs || fail=1
           q ADMIN-UX-10 node scripts/test_admin_ux10.cjs || fail=1
           q SMOKE-HEADING-SYNC node scripts/test_smoke_heading_sync.cjs || fail=1
+          q BULK-IMPORTER-2 node scripts/test_bulk_importer2.cjs || fail=1
           q ADMIN-BUTTONS-1 node scripts/test_admin_buttons1.cjs || fail=1
           q ADMIN-UX-12 node scripts/test_admin_ux12.cjs || fail=1
           q ADMIN-SEC-1 node scripts/test_admin_sec1_knowledge_approve.cjs || fail=1

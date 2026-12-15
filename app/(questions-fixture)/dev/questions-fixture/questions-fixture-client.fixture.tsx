@@ -8,12 +8,13 @@ import { GenerateQuestions } from "@/components/admin/questions/generate-questio
 import { ReviewQueue } from "@/components/admin/questions/review-queue";
 import { AdminBulkImportStudio } from "@/components/admin/admin-bulk-import-studio";
 import type { FactoryTaxonomy } from "@/components/admin/questions/taxonomy";
+import { classifyRow, toCsv, type RecentImport } from "@/lib/admin/bulk-check";
 import type { PickerExam } from "@/lib/admin/exam-picker-core";
 import type { AdminCategoryItem, AdminQuestionHierarchyItem, AdminQuestionSummaryKPIs, AdminQuestionTaxonomy, AdminSectionItem } from "@/services/admin.service";
 import type { QuestionGateId, QuestionGateReport, QuestionImportResult, QuestionItemGateReport, QuestionReviewQueueItem } from "@/types/question-factory";
 
 /** ADMIN-UX-11 screenshot fixture data — every id, title and question below is invented (no people, no real rows). */
-export type FixtureScreen = "bank" | "panel" | "type" | "generate" | "bulk1" | "bulk2" | "bulk3" | "review" | "review-panel";
+export type FixtureScreen = "bank" | "panel" | "type" | "generate" | "bulk1" | "bulk2" | "bulk3" | "bulk4" | "review" | "review-panel";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -214,6 +215,49 @@ const SECS: AdminSectionItem[] = SUBJECTS.map((s, i) => ({
   questionCount: 25, questionsInBank: 6, questionsPublished: 3, topicsCount: 2, marksPerQuestion: 2, totalMarks: 50, negativeMark: 0.5, isActive: true, choiceGroup: null,
 } as AdminSectionItem));
 
+// BULK-IMPORTER-2: a pasted CSV (6 invented rows), the server check's answers (the REAL classifier reading made-up
+// server messages), the section's topics / subtopics, and recent imports
+const BULK_ROWS: Array<[string, Record<string, string>, string, string, string, string]> = [
+  ["What is 25% of 480?", { A: "100", B: "120", C: "140", D: "160" }, "B", "easy", "Percentage", "25% of 480 = 480 ÷ 4 = 120."],
+  ["A shopkeeper buys an article for ₹400 and sells it for ₹460. What is his profit percentage?", { A: "12%", B: "14%", C: "15%", D: "16%" }, "C", "easy", "Profit and Loss", "Profit 60 on 400 = 15%."],
+  ["What is 35% of 240?", { A: "74", B: "84", C: "94", D: "64" }, "B", "easy", "Percentage", "0.35 × 240 = 84."],
+  ["A price rises by 20% and then falls by 20%. What is the net change?", { A: "4% increase", B: "No change", C: "4% decrease", D: "2% decrease" }, "C", "medium", "Percentage", "20 − 20 − 4 = −4: a 4% fall."],
+  ["A can finish a work in 12 days and B in 18 days. In how many days can they finish it together?", { A: "6.2", B: "7.2", C: "8", D: "9" }, "B", "medium", "Time and Work", ""],
+  ["An article marked at ₹800 is sold at a discount of 15%. What is the selling price?", { A: "₹680", B: "₹700", C: "₹720", D: "₹660" }, "A", "easy", "Profit and Loss", "15% of 800 is 120, so ₹680."],
+];
+const BULK_CSV = toCsv(
+  ["question_text", "options", "options_type", "correct_answer", "difficulty", "topic", "explanation", "category_id", "pattern_section_id", "section_name", "question_image", "pyq_year", "pyq_source", "is_active", "language"],
+  BULK_ROWS.map(([q, o, a, d, t, e]) => ({ question_text: q, options: JSON.stringify(o), options_type: "text", correct_answer: a, difficulty: d, topic: t, explanation: e, category_id: id(1), pattern_section_id: id(800), section_name: "Quantitative Aptitude", question_image: "", pyq_year: "", pyq_source: "", is_active: "true", language: "english" })),
+);
+const BULK_CHECKS = [
+  classifyRow(""),
+  classifyRow(""),
+  classifyRow("[GATE_5_ANTI_DUPLICATE] Exact duplicate of existing question version 0000c0de on this topic — already in exam: SSC CGL."),
+  classifyRow("", "[GATE_5_ANTI_DUPLICATE] Possible near-duplicate (0.74) of existing version 0000beef — reviewer must check."),
+  classifyRow("Topic 'Time and Work' not found — create it via curriculum/onboarding first."),
+  classifyRow(""),
+];
+const BULK_VOCAB = {
+  [id(11)]: {
+    topics: [
+      { id: id(21), name: "Percentage", slug: "percentage" },
+      { id: id(22), name: "Profit and Loss", slug: "profit-loss" },
+      { id: id(24), name: "Time & Work", slug: "time-work" },
+      { id: id(25), name: "Time, Speed & Distance", slug: "time-speed-distance" },
+    ],
+    subtopics: [
+      { id: id(31), topicId: id(21), name: "Successive percentage change", nameHi: null, aliases: ["successive change"], outline: ["rises then falls", "net change"] },
+      { id: id(32), topicId: id(21), name: "Percentage of a number", nameHi: null, aliases: ["percent of a number"], outline: ["% of"] },
+      { id: id(33), topicId: id(22), name: "Discount", nameHi: null, aliases: ["marked price"], outline: ["discount", "selling price"] },
+      { id: id(35), topicId: id(22), name: "Profit percentage", nameHi: null, aliases: ["profit percent"], outline: ["profit", "cost price"] },
+    ],
+  },
+};
+const BULK_RECENT: RecentImport[] = [
+  { key: "r1", at: "2026-12-15T06:12:00Z", examTitle: "SSC GD Constable", sectionName: "Reasoning", count: 40, approved: 36, batchIds: [id(711)], mine: true },
+  { key: "r2", at: "2026-12-14T09:40:00Z", examTitle: "SSC CGL", sectionName: "English", count: 25, approved: 25, batchIds: [id(712)], mine: false },
+];
+
 export function QuestionsFixture({ screen }: { screen: FixtureScreen }) {
   if (screen === "bank" || screen === "panel") {
     return <AdminQuestionManager questions={QUESTIONS} taxonomy={TAXONOMY} kpis={KPIS} pickerExams={PICKER} />;
@@ -236,11 +280,24 @@ export function QuestionsFixture({ screen }: { screen: FixtureScreen }) {
       </AddQuestionsShell>
     );
   }
-  if (screen === "bulk1" || screen === "bulk2" || screen === "bulk3") {
+  if (screen === "bulk1" || screen === "bulk2" || screen === "bulk3" || screen === "bulk4") {
+    // BULK-IMPORTER-2: the bulk importer is its own page (no Add questions shell); bulk1 Prompt · bulk2 Images ·
+    // bulk3 Check & import (a checked CSV) · bulk4 after the import. Every row and check is invented; no server call.
+    const checked = screen === "bulk3" || screen === "bulk4";
     return (
-      <AddQuestionsShell active="bulk">
-        <AdminBulkImportStudio categories={CATS} sections={SECS} />
-      </AddQuestionsShell>
+      <AdminBulkImportStudio
+        categories={CATS}
+        sections={SECS}
+        pickerExams={PICKER}
+        initialRecent={BULK_RECENT}
+        preload={{
+          tab: screen === "bulk1" ? "prompt" : screen === "bulk2" ? "images" : "csv",
+          examSlug: "ssc-cgl",
+          sectionId: id(800),
+          ...(checked ? { csv: BULK_CSV, checks: BULK_CHECKS, vocab: BULK_VOCAB } : {}),
+          ...(screen === "bulk4" ? { imported: { count: 4, batchIds: [id(701), id(702)] } } : {}),
+        }}
+      />
     );
   }
   return <ReviewQueue items={REVIEW} inReviewTotal={4} loadError={null} getItem={fixtureItem} initialOpenId={screen === "review-panel" ? REVIEW[0].versionId : null} />;

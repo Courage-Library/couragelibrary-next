@@ -4,6 +4,8 @@ import { requireAdminPage } from "@/lib/auth/require-admin";
 import { AdminQuestionFactoryService } from "@/services/question-factory/admin-question-factory.service";
 import { getFocusQueueCount } from "@/lib/admin/today";
 import { ReviewQueue } from "@/components/admin/questions/review-queue";
+import { parseBatchParam } from "@/lib/admin/bulk-check";
+import type { QuestionReviewQueueItem } from "@/types/question-factory";
 
 export const dynamic = "force-dynamic";
 
@@ -16,12 +18,26 @@ export const metadata: Metadata = { title: "Review questions" };
  * changes requested, approved — the service's own default list) and the real in-review total (head count).
  * Same guard as before (staff + admin); every decision goes through the EXISTING guarded QF server actions, and the auto
  * checks are computed on the server (qfGetFocusItemAction). No answers leave this page in the list.
+ * BULK-IMPORTER-2 (decision 157): "Review this batch" opens ?batch=… — the SAME read filtered by its existing batchId
+ * filter, once per batch of that import (read-only).
  */
-export default async function QuestionsReviewPage() {
+export default async function QuestionsReviewPage({ searchParams }: { searchParams: Promise<{ batch?: string | string[] }> }) {
   await requireAdminPage({ allowStaff: true, path: "/admin/questions/review" });
-  const [queue, inReviewTotal] = await Promise.all([AdminQuestionFactoryService.listReviewQueue({ limit: 500 }), getFocusQueueCount()]);
+  const batchIds = parseBatchParam((await searchParams).batch);
+  const [queue, inReviewTotal] = await Promise.all([
+    batchIds.length > 0 ? readBatches(batchIds) : AdminQuestionFactoryService.listReviewQueue({ limit: 500 }),
+    getFocusQueueCount(),
+  ]);
   const items = queue.success && queue.data ? queue.data : [];
   const loadError = queue.success ? null : "The review list could not be loaded. Reload the page to try again.";
 
-  return <ReviewQueue items={items} inReviewTotal={inReviewTotal} loadError={loadError} />;
+  return <ReviewQueue items={items} inReviewTotal={inReviewTotal} loadError={loadError} batch={batchIds.length > 0 ? { count: items.length } : null} />;
+}
+
+/** one import = several batches: the existing filtered read per batch, merged newest first */
+async function readBatches(ids: string[]): Promise<{ success: boolean; data?: QuestionReviewQueueItem[] }> {
+  const parts = await Promise.all(ids.map((batchId) => AdminQuestionFactoryService.listReviewQueue({ batchId, limit: 500 })));
+  if (parts.some((p) => !p.success)) return { success: false };
+  const data = parts.flatMap((p) => p.data ?? []).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  return { success: true, data };
 }

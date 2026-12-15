@@ -37,6 +37,12 @@ export interface NavTab {
   href: string;
   access: NavAccess;
   flag?: NavFlag;
+  /**
+   * BULK-IMPORTER-2 (decision 157): deeper pages under this tab that appear ONLY in the top-bar path (never as a tab, in
+   * the sidebar or in Ctrl-K), e.g. Content / Questions / Add questions / Bulk importer. Each is its own page with its own
+   * guard, at or under this tab's address.
+   */
+  pages?: ReadonlyArray<{ label: string; href: string }>;
 }
 
 /** A page button (a verb): shown in the section bar (or by the page itself) and in Ctrl-K, never in the sidebar. */
@@ -119,7 +125,8 @@ export const ADMIN_NAV: NavGroup[] = [
           // ADMIN-UX-11 (owner design 147): three tabs. Subtopics is not a tab — Bank's "No subtopic" view opens
           // /admin/questions/subtopics (a real page); typing, AI generation and the bulk importer are Add questions' sub-tabs
           { label: "Bank", href: "/admin/questions", access: "staff" },
-          { label: "Add questions", href: "/admin/questions/add", access: "staff" },
+          // BULK-IMPORTER-2 (decision 157): the bulk importer is its own page under Add questions (shown in the path only)
+          { label: "Add questions", href: "/admin/questions/add", access: "staff", pages: [{ label: "Bulk importer", href: "/admin/questions/add/bulk" }] },
           { label: "Review", href: "/admin/questions/review", access: "staff" },
         ],
       },
@@ -270,7 +277,14 @@ export function activeHref(pathname: string, nav: NavGroup[]): string | null {
 export function pageContext(pathname: string, nav: NavGroup[] = ADMIN_NAV): { title: string; group: string | null } {
   const a = activeSection(pathname, nav);
   if (!a) return { title: "Admin", group: null };
+  const sub = subPage(pathname, a.tab);
+  if (sub) return { title: sub.label, group: a.group.label };
   return { title: a.tab && a.item.tabs && a.tab !== a.item.tabs[0] ? a.tab.label : a.item.label, group: a.group.label };
+}
+
+/** BULK-IMPORTER-2: the deeper page of a tab (NavTab.pages) this pathname is on, if any. */
+function subPage(pathname: string, tab: NavTab | null): { label: string; href: string } | null {
+  return tab?.pages?.find((p) => hits(pathname, p.href)) ?? null;
 }
 
 /**
@@ -285,6 +299,8 @@ export function breadcrumbs(pathname: string, nav: NavGroup[]): Array<{ label: s
   if (a.group.label && a.group.label !== a.item.label) out.push({ label: a.group.label, href: a.group.items[0]?.href ?? null });
   out.push({ label: a.item.label, href: a.item.href });
   if (a.tab && a.item.tabs && a.tab !== a.item.tabs[0]) out.push({ label: a.tab.label, href: a.tab.href });
+  const sub = subPage(pathname, a.tab);
+  if (sub) out.push({ label: sub.label, href: sub.href });
   return out;
 }
 

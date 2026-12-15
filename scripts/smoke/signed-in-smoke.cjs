@@ -180,8 +180,8 @@ const REQUIRED = {
   // ADMIN-IA-1: the "Mock test setup" overview and the Descriptive CMS are retired (their addresses redirect)
   '/admin/mock-tests': ['"Mock tests" heading (Studio)', H(/^Mock tests$/)],
   // ADMIN-UX-11: the importer moved to Questions › Add questions › Bulk import (/admin/questions/import redirects there);
-  // same check on the real page — "Bulk import" is now the h2 under the "Add questions" h1
-  '/admin/questions/add/bulk': ['"Bulk import" heading (Studio, phase 3 batch 2; ADMIN-UX-11 Add questions › Bulk import)', H(/^Bulk import$/)],
+  // BULK-IMPORTER-2 (decision #157): it is its own page now — its h1 is "Bulk importer" (no Add questions h1 above it)
+  '/admin/questions/add/bulk': ['"Bulk importer" heading (BULK-IMPORTER-2: its own page)', H(/^Bulk importer$/)],
   '/admin/master-tree': ['"Master tree" heading (CA-1)', H(/Master tree/)],
   '/admin/exams': ['"Exams" heading (UX-IMP-1 plain label)', H(/^Exams$/)],
   // ADMIN-UX-6 (decision 139): the old address redirects (guard first) to /admin/knowledge — Modules, heading "Knowledge"

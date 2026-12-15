@@ -554,7 +554,17 @@ async function allUnavailable(mods, load) {
     for (const [f, want] of Object.entries(IMPORT_PIN.files)) assert(sha16(get(f)) === want, `${f} changed (${sha16(get(f))} ≠ main ${want})`);
     assert(sha16(actionsWithoutUpload(get('app/(site)/admin/actions.ts'))) === IMPORT_PIN.actionsWithoutUpload, 'app/(site)/admin/actions.ts changed outside the upload action');
     const studio = get('components/admin/admin-bulk-import-studio.tsx');
-    for (const [fn, want] of Object.entries(IMPORT_PIN.studioFns)) assert(sha16(body(studio, fn) || '') === want, `bulk studio: ${fn} changed`);
+    // BULK-IMPORTER-2 (owner #4 b, decision 157): handleImportToDatabase = main + exactly ONE line passing the confirmed
+    // subtopic, right after language; that line is stripped before the hash (any other change still fails, as in ADMIN-UX-11 U-07)
+    const SUBTOPIC_LINE = '\n        ...(r.confirmed_subtopic_id ? { subtopic: r.confirmed_subtopic_id } : {}),';
+    for (const [fn, want] of Object.entries(IMPORT_PIN.studioFns)) {
+      let b = body(studio, fn) || '';
+      if (fn === 'async function handleImportToDatabase') {
+        assert(b.split(SUBTOPIC_LINE).length === 2 && b.indexOf(SUBTOPIC_LINE) === b.indexOf('        language: r.language,') + '        language: r.language,'.length, 'bulk studio: not exactly one subtopic line right after language');
+        b = b.replace(SUBTOPIC_LINE, '');
+      }
+      assert(sha16(b) === want, `bulk studio: ${fn} changed`);
+    }
     const migs = fs.readdirSync(path.join(ROOT, 'supabase/migrations')).filter((f) => f.endsWith('.sql') && read(`supabase/migrations/${f}`).includes('fn_import_question_drafts'));
     const pinned = Object.keys(IMPORT_PIN.files).filter((f) => f.startsWith('supabase/')).map((f) => f.split('/').pop());
     assert(migs.length === pinned.length && migs.every((m) => pinned.includes(m)), `migrations touching fn_import_question_drafts: ${migs.join(', ')} (pinned: ${pinned.join(', ')})`);
@@ -565,6 +575,7 @@ async function allUnavailable(mods, load) {
       ['csv parser touched', (f) => (f === 'lib/admin/csv-parser.ts' ? read(f) + '\n' : read(f))],
       ['an actions.ts line outside the upload changed', (f) => (f === 'app/(site)/admin/actions.ts' ? read(f).replace('"use server";', '"use server"; ') : read(f))],
       ['studio import function touched', (f) => (f === 'components/admin/admin-bulk-import-studio.tsx' ? read(f).replace('async function handleImportToDatabase() {', 'async function handleImportToDatabase() {\n    void 0;') : read(f))],
+      ['a second field added next to the subtopic', (f) => (f === 'components/admin/admin-bulk-import-studio.tsx' ? read(f).replace('{ subtopic: r.confirmed_subtopic_id } : {}),', '{ subtopic: r.confirmed_subtopic_id } : {}),\n        topic: r.topic,') : read(f))],
     ];
     const missed = bad.filter(([, get]) => {
       try {

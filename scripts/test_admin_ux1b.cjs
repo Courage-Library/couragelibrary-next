@@ -170,7 +170,14 @@ test('AB-07 deep links accept only known values, after the guard', () => {
   // ADMIN-UX-11: the drafts page (its ?status= whitelist) is retired → Questions › Review, which reads NO URL parameter
   // (nothing to whitelist: stricter than a whitelist). /admin/questions/drafts now redirects.
   const rv = code(read('app/(site)/admin/questions/review/page.tsx'));
-  assert(!/searchParams|params\b/.test(rv) && !fs.existsSync(path.join(ROOT, 'app/(site)/admin/questions/drafts/page.tsx')), 'questions/review reads a URL parameter / the drafts page is back');
+  // BULK-IMPORTER-2 (decision 157): Review reads ONE parameter, ?batch=, AFTER the guard and only through parseBatchParam
+  // (well-formed ids only, at most 50; anything else is ignored) — a whitelist of form, like the deep links above
+  const rvBody = rv.slice(rv.indexOf('export default async function QuestionsReviewPage('));
+  const params = [...rv.matchAll(/\(await searchParams\)\.(\w+)/g)].map((m) => m[1]);
+  assert(params.join() === 'batch' && /const batchIds = parseBatchParam\(\(await searchParams\)\.batch\);/.test(rvBody) && rvBody.indexOf('await requireAdminPage(') < rvBody.indexOf('await searchParams') && !/params\b(?!\.)/.test(rv.replace(/searchParams/g, '')) && !fs.existsSync(path.join(ROOT, 'app/(site)/admin/questions/drafts/page.tsx')), 'questions/review reads a URL parameter other than batch / before the guard / unchecked; or the drafts page is back');
+  const { parseBatchParam } = require(path.join(ROOT, 'lib/admin/bulk-check.ts'));
+  const okId = '00000000-0000-4000-8000-000000000001';
+  assert(parseBatchParam(`${okId},../x,'; drop,${okId}`).join() === okId && parseBatchParam([...Array(51)].map((_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`).join(',')).length === 50, '?batch= accepts more than well-formed ids / more than 50');
   for (const [file, marker] of [['app/(site)/admin/current-affairs/page.tsx', 'CA_STATUSES.includes('], ['app/(site)/admin/support/question-reports/page.tsx', 'REPORT_STATUSES.includes('], ['app/(site)/admin/support/page.tsx', 'Object.keys(TICKET_STATUSES).includes(']]) {
     const s = code(read(file));
     assert(s.includes(marker), `${file}: whitelist`);

@@ -9,11 +9,11 @@ import { QuestionsFixture, type FixtureScreen } from "./questions-fixture-client
  *     404 on a production deployment anyway (defence in depth)
  *   - no server read: every row is invented (fake ids, no people); buttons that submit call the real server actions,
  *     which refuse without an admin session (nothing can change)
- * ?screen= bank (default) | panel | type | generate | bulk1 | bulk2 | bulk3 | review | review-panel
+ * ?screen= bank (default) | panel | type | generate | bulk1 | bulk2 | bulk3 | bulk4 | review | review-panel
  */
 export const dynamic = "force-dynamic";
 
-const SCREENS: FixtureScreen[] = ["bank", "panel", "type", "generate", "bulk1", "bulk2", "bulk3", "review", "review-panel"];
+const SCREENS: FixtureScreen[] = ["bank", "panel", "type", "generate", "bulk1", "bulk2", "bulk3", "bulk4", "review", "review-panel"];
 
 export default async function QuestionsFixturePage({ searchParams }: { searchParams: Promise<{ screen?: string }> }) {
   if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();

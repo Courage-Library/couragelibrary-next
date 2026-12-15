@@ -141,8 +141,10 @@ test('P3-08 Add questions sub-tabs: labelled nav of page links, aria-current, no
   assert(/<nav aria-label="Ways to add questions"/.test(tabs) && /ADD_TABS\.map\(/.test(tabs) && /<Link\b/.test(tabs), 'a labelled nav of links');
   assert(/aria-current=\{t\.key === active \? "page" : undefined\}/.test(tabs), 'aria-current on the current sub-tab');
   assert(!/bg-primary-700 text-white|studioPrimaryAction/.test(tabs) && !/studioPrimaryAction/.test(f.slice(f.indexOf('export function AddQuestionsShell('))), 'no solid-blue tab; the shell has no primary');
+  // BULK-IMPORTER-2 (decision #157): two sub-tabs; the bulk importer is its own page, opened by a quiet link in the same nav
   const hrefs = [...f.matchAll(/href: "(\/admin\/questions\/add[^"]*)"/g)].map((m) => m[1]);
-  assert(hrefs.join() === '/admin/questions/add,/admin/questions/add/generate,/admin/questions/add/bulk', `sub-tabs ${hrefs.join()}`);
+  assert(hrefs.join() === '/admin/questions/add,/admin/questions/add/generate', `sub-tabs ${hrefs.join()}`);
+  assert(/export const BULK_IMPORTER_HREF = "\/admin\/questions\/add\/bulk";/.test(f) && /<Link href=\{BULK_IMPORTER_HREF\} className=\{cn\(chipClass\(false\)/.test(tabs), 'the Bulk import link (quiet chip) in the sub-tab nav');
 });
 
 // ---------------------------------------------------------------- batch 2
@@ -214,7 +216,10 @@ test('B2-03 every input / select / textarea on the 3 list pages is labelled', ()
     const labels = (src.match(/<label\b/g) || []).length + (src.match(/<legend\b/g) || []).length;
     assert(controls > 0 && labels >= controls - 1, `${k}: ${controls} controls, ${labels} labels`);
   }
-  for (const [k, id] of [['bulk', 'bi-category'], ['bulk', 'bi-section']]) assert(B2[k].includes(`id="${id}"`) && B2[k].includes(`htmlFor="${id}"`), `${k}: #${id} labelled`);
+  // BULK-IMPORTER-2 (owner #7): the exam is the shared ExamPicker (labelled by its own "Exam" label: aria-labelledby);
+  // the section select keeps its <label for>
+  assert(/<ExamPicker\s+exams=\{pickerExams\}\s+label="Exam"/.test(B2.bulk) && !/id="bi-category"/.test(B2.bulk), 'bulk: the exam is the shared picker, labelled');
+  for (const [k, id] of [['bulk', 'bi-section']]) assert(B2[k].includes(`id="${id}"`) && B2[k].includes(`htmlFor="${id}"`), `${k}: #${id} labelled`);
   return `${n} controls`;
 });
 

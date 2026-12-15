@@ -408,7 +408,9 @@ const user = (n, email, extra = {}) => ({
       // this lane still does not change nav.ts, and any other edit to it still fails here).
       // ADMIN-UX-9: 9bbe65ca… → d0f412d5… (owner-approved: the Lessons item's Legacy tab removed; ADMIN_ONLY_ROUTES unchanged;
       // same meaning: ADMIN-UX-13 still does not change nav.ts), on its rebase onto ff00b3b3.
-      'lib/admin/nav.ts': 'd0f412d5327d9a9e',
+      // BULK-IMPORTER-2: d0f412d5… → 71c1f6f0… (owner #6: the Add questions tab gets a path-only sub-page, Bulk importer —
+      // NavTab.pages; ADMIN_ONLY_ROUTES and every other line unchanged; NAV-IA-1 N-8 proves the paths). Same meaning here.
+      'lib/admin/nav.ts': '71c1f6f0f45af5ab',
     };
     const slice = (s, start, end) => {
       const i = s.indexOf(start);

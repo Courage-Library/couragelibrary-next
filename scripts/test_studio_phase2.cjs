@@ -154,14 +154,16 @@ test('SP-05 review (was focus review): guard first, no answers in the list, exis
   const body = p.slice(p.indexOf('export default async function QuestionsReviewPage('));
   assert(/await requireAdminPage\(\{ allowStaff: true, path: "\/admin\/questions\/review" \}\)/.test(body) && body.indexOf('await requireAdminPage') === body.indexOf('await '), 'guard first (staff + admin)');
   assert(/listReviewQueue\(\{ limit: 500 \}\)/.test(body) && /getFocusQueueCount\(\)/.test(body), 'the review list (newest 500) + the real in-review head count');
-  assert(/<ReviewQueue items=\{items\} inReviewTotal=\{inReviewTotal\} loadError=\{loadError\} \/>/.test(body), 'props: list items + numbers + an error text');
+  // BULK-IMPORTER-2: + the one-import banner (a count only) when ?batch= filters the same read
+  assert(/<ReviewQueue items=\{items\} inReviewTotal=\{inReviewTotal\} loadError=\{loadError\} batch=\{batchIds\.length > 0 \? \{ count: items\.length \} : null\} \/>/.test(body), 'props: list items + numbers + an error text (+ the batch count)');
   const types = read('types/question-factory.ts');
   const item = types.slice(types.indexOf('export interface QuestionReviewQueueItem {'), types.indexOf('}', types.indexOf('export interface QuestionReviewQueueItem {')));
   assert(item && !/correct|explanation|options|answer/i.test(item), 'a list item carries no answer key, options or explanation (those load one at a time through qfGetFocusItemAction)');
   const c = read('components/admin/questions/review-queue.tsx');
   assert(/^"use client";/.test(c), 'client component');
+  // BULK-IMPORTER-2: next/link added (the banner's "Show all drafts" link); still no data module
   const imports = [...c.matchAll(/^import [\s\S]*? from "([^"]+)";$/gm)].map((m) => m[1]);
-  assert(imports.length && imports.every((m) => /^(react|next\/navigation|@\/actions\/question-factory\.actions|@\/types\/question-factory|@\/lib\/question-factory\/auto-checks|@\/components\/admin\/studio\/studio-drawer|@\/components\/admin\/studio\/studio-page|@\/components\/ui\/domain\/question-renderer|@\/components\/admin\/questions\/question-ui)$/.test(m)), `imports: ${imports.join(', ')}`);
+  assert(imports.length && imports.every((m) => /^(react|next\/link|next\/navigation|@\/actions\/question-factory\.actions|@\/types\/question-factory|@\/lib\/question-factory\/auto-checks|@\/components\/admin\/studio\/studio-drawer|@\/components\/admin\/studio\/studio-page|@\/components\/ui\/domain\/question-renderer|@\/components\/admin\/questions\/question-ui)$/.test(m)), `imports: ${imports.join(', ')}`);
   assert(!/supabase|SERVICE_ROLE|services\//.test(c), 'no DB / service access from the client');
   const cc = code(c);
   assert(/const ticked = Object\.fromEntries\(QF_REVIEW_CHECKLIST_ITEMS\.map\(\(i\) => \[i\.id, checklist\[i\.id\] === true\]\)\)/.test(cc) && /qfApproveAction\(id, ticked\)/.test(cc), 'approve sends the existing 6-item checklist, as ticked');

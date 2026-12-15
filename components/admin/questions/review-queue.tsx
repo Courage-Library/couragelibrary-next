@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   qfApproveAction,
@@ -95,16 +96,19 @@ export function ReviewQueue({
   loadError,
   getItem = readItem,
   initialOpenId = null,
+  batch = null,
 }: {
   items: QuestionReviewQueueItem[];
   inReviewTotal: number | null;
   loadError: string | null;
   getItem?: GetItem;
   initialOpenId?: string | null;
+  /** BULK-IMPORTER-2: the list is ONE bulk import (Review this batch); starts on "All" so its drafts show */
+  batch?: { count: number } | null;
 }) {
   const router = useRouter();
   const [items, setItems] = useState<QuestionReviewQueueItem[]>(initialItems);
-  const [stage, setStage] = useState<Stage>("review");
+  const [stage, setStage] = useState<Stage>(batch ? "all" : "review");
   const [topic, setTopic] = useState("ALL");
   const [origin, setOrigin] = useState("ALL");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -190,6 +194,16 @@ export function ReviewQueue({
         meta={inReviewTotal !== null && inReviewTotal > counts.review ? <SquareTag tone="muted">{inReviewTotal} in review in all; the newest 500 drafts are listed</SquareTag> : undefined}
       />
       {loadError && <p role="alert" className="text-[14px] font-semibold text-danger-700">{loadError}</p>}
+      {batch && (
+        <p role="status" className="flex flex-wrap items-center gap-2 rounded-control border border-primary-200 bg-primary-50 px-3 py-2 text-[14px] text-fg" data-review-batch-filter="">
+          <span>
+            Showing one bulk import: {batch.count} question{batch.count === 1 ? "" : "s"}. A draft edited in Review becomes a new version and leaves this view.
+          </span>
+          <Link href="/admin/questions/review" className="focus-ring font-semibold text-link underline-offset-2 hover:underline">
+            Show all drafts
+          </Link>
+        </p>
+      )}
       <p className="sr-only" aria-live="polite">{announce}</p>
 
       <StudioPanel className="space-y-3">

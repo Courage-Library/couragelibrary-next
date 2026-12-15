@@ -6,7 +6,8 @@
  *        the old Factory / Focus review screens are gone
  *   U-02 no code words on the screens: CL-QUESTION-AUTHOR-v1.0, decision #35, Dry-run gates, "Commit N accepted as DRAFT"
  *        (comments may name them; the contract stays in the server-built prompt)
- *   U-03 one primary per view: Bank 1 · Type 1 · Generate 1 visible at a time · Bulk header none · Review footer one per
+ *   U-03 one primary per view: Bank 1 · Type 1 · Generate 1 visible at a time · Bulk header none (BULK-IMPORTER-2: the
+ *        check view's "Import N as drafts" and the done view's "Review this batch", never both) · Review footer one per
  *        stage (the stages are exclusive)
  *   U-04 reject needs a reason: the single reject (trimmed reason, disabled button, required field) and the bulk loop
  *        (D3) — the REAL rejectSequentially: empty reason refused, > 50 refused, one call at a time, every failure listed
@@ -15,6 +16,8 @@
  *   U-06 publish (D4): "Approved — ready to publish" chip; qfPublishAction called once, only from the confirm dialog,
  *        only for APPROVED; approve never publishes
  *   U-07 mechanism unchanged (D1): importer / factory / subtopic actions and services byte-pinned to main c34883e3, and
+ *        (BULK-IMPORTER-2, owner #4 b) handleImportToDatabase = its main body + exactly ONE line passing the confirmed
+ *        subtopic (SUBTOPIC_LINE); every other function unchanged,
  *        the bulk studio's prompt, upload, validate and import functions byte-pinned to their main bodies
  *   U-08 Bank loader (D5): +1 read at most vs main (8 → 9 .from(), the subtopics list); read-only (no insert / update /
  *        delete / upsert / rpc); no correct rate, no history, no "added by" filter on the screens
@@ -25,7 +28,9 @@
  *        sub-tab is a page with the staff guard; /admin/questions/subtopics stays a real page
  *   U-11 D6: Save draft, THEN the existing applySubtopicsAction; a failure says "Draft saved — subtopic not set" with
  *        a retry; Bank's bulk "Set subtopic" uses the same action (action "change", at most 500)
- *   U-12 D1 wording: "Import N as drafts" → Go to Review; no "Import to Database"; staff can prepare, only an admin imports
+ *   U-12 D1 wording: "Import N as drafts" → Go to Review (BULK-IMPORTER-2: N = the rows the checks accept, the button
+ *        text from lib/admin/bulk-check importLabel; "Review this batch →" goes to Review filtered to the import); no
+ *        "Import to Database"; staff can prepare, only an admin imports
  *   U-13 keys A / R / J / K: never while typing, in a dialog or with a modifier
  *   U-14 the screenshot fixture (app/(questions-fixture)) exists only in fixture builds: .fixture.tsx files only, a 404
  *        unless EXAM_UX_FIXTURE=1 and never on production, no server read (no Supabase client, no service import); the
@@ -138,7 +143,7 @@ const SCREENS = ['bank', 'bankPage', 'type', 'generate', 'bulk', 'review', 'revi
 function ruleTabs(nav) {
   const m = /label: "Questions", href: "\/admin\/questions"[^\n]*\n\s*tabs: \[([\s\S]*?)\n\s*\],/.exec(nav);
   assert(m, 'nav: the Questions entry with tabs');
-  const tabs = [...code(m[1]).matchAll(/\{ label: "([^"]+)", href: "([^"]+)", access: "staff" \}/g)].map((x) => `${x[1]}=${x[2]}`);
+  const tabs = [...code(m[1]).matchAll(/\{ label: "([^"]+)", href: "([^"]+)", access: "staff"(?:, pages: \[[^\]]*\])? \}/g)].map((x) => `${x[1]}=${x[2]}`);
   assert(tabs.join(' | ') === 'Bank=/admin/questions | Add questions=/admin/questions/add | Review=/admin/questions/review', `nav tabs: ${tabs.join(' | ')}`);
   assert(!/label: "(Subtopics|Drafts|Coverage|Import questions)"/.test(code(nav)), 'nav: a removed tab or action is back');
 }
@@ -173,10 +178,13 @@ function rulePrimary({ bank, type, generate, bulk, review }) {
   assert(primaries(type) === 1, `type: ${primaries(type)} primaries`);
   // Generate: Copy prompt is primary only until a report exists; then "Save N as drafts" is
   assert(/report \? studioQuietAction : studioPrimaryAction/.test(code(generate)) && primaries(generate) === 2, `generate: ${primaries(generate)} primaries / copy not conditional`);
-  // Bulk: none in the header; one (Import N as drafts)
+  // Bulk: none in the header; one per view (BULK-IMPORTER-2): the done view's "Review this batch" inside the
+  // importFinished branch, the check view's "Import N as drafts" outside it — the two branches are exclusive
   const b = code(bulk);
   const header = b.slice(b.indexOf('<StudioPageHeader'), b.indexOf('/>', b.indexOf('actions={')) + 2);
-  assert(!/studioPrimaryAction/.test(header) && primaries(bulk) === 1, `bulk: ${primaries(bulk)} primaries / one in the header`);
+  const doneAt = b.indexOf('{importFinished ? (');
+  const doneView = doneAt >= 0 ? b.slice(doneAt, b.indexOf(') : csvOpen ||', doneAt)) : '';
+  assert(!/studioPrimaryAction/.test(header) && primaries(bulk) === 2 && primaries(doneView) === 1, `bulk: ${primaries(bulk)} primaries / ${primaries(doneView)} in the done view / one in the header`);
   // Review footer: one primary per stage, and the stages are exclusive
   const r = code(review);
   const foot = r.slice(r.indexOf('footer={'), r.indexOf('      }\n    >', r.indexOf('footer={')));
@@ -278,10 +286,16 @@ const PIN_BULK_FNS = {
   'function handleValidateCsv': 'c34e847a68eebd48',
   'async function handleImportToDatabase': '20df203f2fc7dc00',
 };
+/** BULK-IMPORTER-2 (owner #4 b): the ONE line added to handleImportToDatabase — the confirmed subtopic, nothing else */
+const SUBTOPIC_LINE = '\n        ...(r.confirmed_subtopic_id ? { subtopic: r.confirmed_subtopic_id } : {}),';
 function ruleMechanism(files, bulk) {
   for (const [f, want] of Object.entries(PIN_FILES)) assert(sha(files[f]) === want, `${f} changed (${sha(files[f])} ≠ main ${want})`);
   for (const [fn, want] of Object.entries(PIN_BULK_FNS)) {
-    const b = body(bulk, fn);
+    let b = body(bulk, fn);
+    if (b && fn === 'async function handleImportToDatabase') {
+      assert(b.split(SUBTOPIC_LINE).length === 2 && b.indexOf(SUBTOPIC_LINE) === b.indexOf('        language: r.language,') + '        language: r.language,'.length, 'bulk studio: the subtopic line is missing or not right after language');
+      b = b.replace(SUBTOPIC_LINE, '');
+    }
     assert(b && sha(b) === want, `bulk studio: ${fn} changed`);
   }
 }
@@ -380,7 +394,9 @@ function ruleSubtopic({ type, bank }) {
 }
 function ruleWording(bulk) {
   const b = code(bulk);
-  assert(/`Import \$\{parsedRows\.length\} as drafts`/.test(b) && /<GoToReview /.test(b), 'Bulk: no "Import N as drafts" → Go to Review');
+  const lib = code(read('lib/admin/bulk-check.ts'));
+  assert(/\{isImporting \? "Importing…" : importText\.button\}/.test(b) && /const importText = importLabel\(counts\);/.test(b) && /button: `Import \$\{c\.ready\} as drafts`/.test(lib), 'Bulk: no "Import N as drafts"');
+  assert(/Review this batch →/.test(b) && /reviewBatchHref\(batchIds\)/.test(b) && /return `\/admin\/questions\/review\?batch=/.test(lib), 'Bulk: no "Review this batch" → Review');
   assert(!/Import to Database|relational|Ready to Import!/i.test(b), 'Bulk: old wording');
   assert(/Only an admin can import; staff can prepare and check\./.test(b), 'Bulk: the admin-only import is not stated');
 }
@@ -416,14 +432,15 @@ function ruleKeys(review) {
   await test('U-02 no code words on the screens', async () => {
     ruleCodeWords(screens);
     await fires(() => ruleCodeWords({ ...screens, generate: swap(SRC.generate, '"use client";', '"use client";\nconst x = <p>CL-QUESTION-AUTHOR-v1.0</p>;') }), 'contract on screen');
-    await fires(() => ruleCodeWords({ ...screens, bulk: swap(SRC.bulk, 'Imported questions are drafts until Review.', 'Commit 12 accepted as DRAFT.') }), 'commit wording');
+    await fires(() => ruleCodeWords({ ...screens, bulk: swap(SRC.bulk, 'Only an admin can import; staff can prepare and check.', 'Commit 12 accepted as DRAFT.') }), 'commit wording');
     return `${SCREENS.length} files`;
   });
   await test('U-03 one primary per view', async () => {
     rulePrimary(SRC);
     await fires(() => rulePrimary({ ...SRC, bank: swap(SRC.bank, 'aria-label="Previous page"', 'aria-label="Previous page" className={studioPrimaryAction}') }), 'second primary on the Bank page');
     await fires(() => rulePrimary({ ...SRC, type: SRC.type.replace(/className=\{studioQuietAction\}/, 'className={studioPrimaryAction}') }), 'second primary in Type');
-    await fires(() => rulePrimary({ ...SRC, bulk: swap(SRC.bulk, '<summary className={studioQuietAction}>The 15 CSV columns</summary>', '<summary className={studioPrimaryAction}>The 15 CSV columns</summary>') }), 'primary in the Bulk header');
+    await fires(() => rulePrimary({ ...SRC, bulk: swap(SRC.bulk, 'className={studioQuietAction} data-bulk-change=""', 'className={studioPrimaryAction} data-bulk-change=""') }), 'primary in the Bulk header');
+    await fires(() => rulePrimary({ ...SRC, bulk: swap(SRC.bulk, '<button type="button" onClick={startOver} className={studioQuietAction}>\n                  Import more', '<button type="button" onClick={startOver} className={studioPrimaryAction}>\n                  Import more') }), 'second primary in the Bulk done view');
   });
   await test('U-04 reject needs a reason (single + bulk ≤ 50, sequential, failures listed)', async () => {
     ruleSingleReject(SRC.review);
@@ -451,6 +468,8 @@ function ruleKeys(review) {
     ruleMechanism(files, SRC.bulk);
     await fires(() => ruleMechanism({ ...files, 'lib/admin/csv-parser.ts': files['lib/admin/csv-parser.ts'] + '\n' }, SRC.bulk), 'parser touched');
     await fires(() => ruleMechanism(files, swap(SRC.bulk, 'async function handleImportToDatabase() {', 'async function handleImportToDatabase() {\n    void 0;')), 'import fn touched');
+    await fires(() => ruleMechanism(files, swap(SRC.bulk, SUBTOPIC_LINE, SUBTOPIC_LINE + '\n        subtopic_slug: r.topic,')), 'a second field added with the subtopic');
+    await fires(() => ruleMechanism(files, swap(SRC.bulk, SUBTOPIC_LINE, '')), 'the subtopic line removed (the re-pin is exact)');
     return `${Object.keys(PIN_FILES).length} files + ${Object.keys(PIN_BULK_FNS).length} functions`;
   });
   await test('U-08 Bank loader: +1 read at most, read-only; no correct rate / history / added by', async () => {
@@ -476,7 +495,8 @@ function ruleKeys(review) {
   });
   await test('U-12 D1 wording: Import N as drafts → Go to Review; admin-only import stated', async () => {
     ruleWording(SRC.bulk);
-    await fires(() => ruleWording(swap(SRC.bulk, '`Import ${parsedRows.length} as drafts`', '"Import to Database"')), 'old button');
+    await fires(() => ruleWording(swap(SRC.bulk, '{isImporting ? "Importing…" : importText.button}', '{isImporting ? "Importing…" : "Import to Database"}')), 'old button');
+    await fires(() => ruleWording(swap(SRC.bulk, 'Review this batch →', 'Done')), 'no way to Review');
   });
   await test('U-13 keys A / R / J / K with typing, dialog and modifier guards', async () => {
     ruleKeys(SRC.review);

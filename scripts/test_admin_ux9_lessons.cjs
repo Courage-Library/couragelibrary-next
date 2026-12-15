@@ -132,7 +132,9 @@ const PIN = {
   'components/learning/master-lesson-page.tsx': '72c70192b17e7748',
   'services/learning/master-lesson.service.ts': '6ec740c301ff2154',
   'components/admin/admin-top-header.tsx': 'bd43d6c0019015ac',
-  'components/admin/admin-section-bar.tsx': '456bc3ff3b5f0209',
+  // BULK-IMPORTER-2: 456bc3ff… → e45e50e6… — one line: no section tabs on a tab's path-only sub-page (the Bulk importer;
+  // decision 157); the Lessons top bar is unchanged (T-01 still checks it)
+  'components/admin/admin-section-bar.tsx': 'e45e50e63daf47a8',
   'components/admin/pill-tabs.tsx': '6f07fdb456d96b11',
   'components/admin/studio/studio-page.tsx': '4ca1b359073a6ed7',
   'services/learning/coverage.service.ts': 'b690b74b308194bf',

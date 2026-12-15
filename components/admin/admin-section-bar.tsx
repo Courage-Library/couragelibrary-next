@@ -17,6 +17,9 @@ export function AdminSectionBar({ nav, pathname: pathnameOverride }: { nav: NavG
   const pathname = pathnameOverride ?? (realPath || "/admin");
   const a = activeSection(pathname, nav);
   if (!a || a.item.href === "/admin") return null;
+  // BULK-IMPORTER-2 (decision 157): a tab's deeper page (NavTab.pages, e.g. the Bulk importer) is a full page of its own —
+  // no section tabs above it; the top-bar path leads back
+  if (a.tab?.pages?.some((p) => pathname === p.href || pathname.startsWith(p.href + "/"))) return null;
   const tabs = a.item.tabs ?? [];
   const actions = (a.item.actions ?? []).filter((x) => !x.inPage);
   if (tabs.length <= 1 && actions.length === 0) return null;

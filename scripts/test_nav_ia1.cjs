@@ -208,6 +208,16 @@ test('N-8 breadcrumbs, tabs, Ctrl-K entries come from the nav', () => {
   const sy = NAV.breadcrumbs('/admin/syllabus', N);
   assert(sy.length === 2 && sy.every((c) => typeof c.href === 'string' && c.href.startsWith('/admin')) && sy[1].label === 'Syllabus', `group links to its first page: ${JSON.stringify(sy)}`);
   assert(NAV.activeHref('/admin/questions/review', N) === '/admin/questions' && NAV.activeHref('/admin/lessons/123', N) === '/admin/lessons', 'sidebar active on a tab / a record');
+  // BULK-IMPORTER-2 (decision #157, owner #6): a tab's path-only sub-page adds ONE part — Content / Questions / Add questions /
+  // Bulk importer — and the header title; every other path is unchanged (Add questions itself stays 3 parts; no tab, sidebar
+  // or Ctrl-K entry for the sub-page). Negative control: the same nav without NavTab.pages gives the old 3 parts.
+  const bi = NAV.breadcrumbs('/admin/questions/add/bulk', N);
+  assert(JSON.stringify(bi.map((c) => c.label)) === JSON.stringify(['Content', 'Questions', 'Add questions', 'Bulk importer']) && bi[3].href === '/admin/questions/add/bulk' && bi[2].href === '/admin/questions/add', `bulk importer path: ${JSON.stringify(bi)}`);
+  assert(JSON.stringify(NAV.breadcrumbs('/admin/questions/add', N).map((c) => c.label)) === JSON.stringify(['Content', 'Questions', 'Add questions']) && NAV.breadcrumbs('/admin/questions/add/generate', N).length === 3, 'Add questions / Generate keep 3 parts');
+  assert(NAV.pageContext('/admin/questions/add/bulk', N).title === 'Bulk importer' && NAV.pageContext('/admin/questions/add', N).title === 'Add questions', 'header title of the sub-page');
+  assert(!NAV.searchEntries(N).some((x) => /Bulk importer/.test(x.label)) && NAV.activeHref('/admin/questions/add/bulk', N) === '/admin/questions', 'the sub-page is not a Ctrl-K entry; the sidebar stays on Questions');
+  const noPages = N.map((g) => ({ ...g, items: g.items.map((it) => ({ ...it, tabs: it.tabs && it.tabs.map(({ pages, ...t }) => t) })) }));
+  assert(NAV.breadcrumbs('/admin/questions/add/bulk', noPages).length === 3, 'negative control: without NavTab.pages the path has 3 parts');
   const e = NAV.searchEntries(N);
   // ADMIN-UX-2 (decision #134): no "Intakes" tab and no "Syllabus import (being rebuilt)" action any more
   assert(e.some((x) => x.kind === 'action') && !e.some((x) => /being rebuilt|Intakes/.test(x.label)) && e.some((x) => x.kind === 'page' && x.label === 'Questions › Review'), 'search entries');

@@ -69,17 +69,19 @@ export function chipClass(active: boolean) {
   );
 }
 
+// BULK-IMPORTER-2 (decision 157): Add questions keeps two ways (Type a question · Generate with AI); the bulk importer
+// is its OWN page (Content / Questions / Add questions / Bulk importer), opened by the "Bulk import" link beside them.
 export const ADD_TABS = [
   { key: "type", label: "Type a question", href: "/admin/questions/add" },
   { key: "generate", label: "Generate with AI", href: "/admin/questions/add/generate" },
-  { key: "bulk", label: "Bulk import", href: "/admin/questions/add/bulk" },
 ] as const;
 export type AddTabKey = (typeof ADD_TABS)[number]["key"];
+export const BULK_IMPORTER_HREF = "/admin/questions/add/bulk";
 
-/** Add questions › sub-tabs (real pages, so a link / reload keeps the place) */
+/** Add questions › sub-tabs (real pages, so a link / reload keeps the place) + the link to the bulk importer page */
 export function AddQuestionsTabs({ active }: { active: AddTabKey }) {
   return (
-    <nav aria-label="Ways to add questions" className="flex flex-wrap gap-2 border-b border-line pb-3" data-add-tabs="">
+    <nav aria-label="Ways to add questions" className="flex flex-wrap items-center gap-2 border-b border-line pb-3" data-add-tabs="">
       {ADD_TABS.map((t) => (
         <Link
           key={t.key}
@@ -90,6 +92,9 @@ export function AddQuestionsTabs({ active }: { active: AddTabKey }) {
           {t.label}
         </Link>
       ))}
+      <Link href={BULK_IMPORTER_HREF} className={cn(chipClass(false), "sm:ml-auto")} data-add-bulk-link="">
+        Bulk import →
+      </Link>
     </nav>
   );
 }
