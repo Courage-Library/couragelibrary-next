@@ -14,6 +14,7 @@ export type ImageFixtureScreen = "logo" | "brand" | "bulk";
 export function ImageUploadFixture({ screen, results }: { screen: ImageFixtureScreen; results: FixtureResult[] }) {
   const router = useRouter();
   const [saved, setSaved] = useState<string | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(true);
   const logo = results.find((r) => r.kind === "logo");
   const brand = results.find((r) => r.kind === "brand");
   return (
@@ -25,14 +26,15 @@ export function ImageUploadFixture({ screen, results }: { screen: ImageFixtureSc
         <>
           {saved && <p className="text-[14px] font-semibold text-success-700" role="status">{saved}</p>}
           <LogoDrawer
-            open
-            onClose={() => {}}
+            open={drawerOpen}
+            onClose={() => setDrawerOpen(false)}
             mode={{ kind: "ORG", id: "11111111-1111-4111-8111-111111111111", name: "Example Recruitment Board" }}
             current={logo ? { src: logo.dataUrl, alt: "Example Recruitment Board logo" } : null}
             previewExamTitle="Example Board Exam 2027"
             canRemove={false}
             onDone={() => {
               setSaved("Saved. The logo was processed by the server pipeline (fixture: not stored).");
+              setDrawerOpen(false);
               router.refresh();
             }}
             uploadAction={fixtureLogoUpload}
@@ -46,7 +48,7 @@ export function ImageUploadFixture({ screen, results }: { screen: ImageFixtureSc
           <h2 className="text-[15px] font-bold text-fg">What the server pipeline produced (would be stored)</h2>
           <ul className="mt-2 space-y-2 text-[13px] text-fg-secondary">
             {results.map((r) => (
-              <li key={r.kind}>
+              <li key={r.label}>
                 <span className="font-semibold text-fg">{r.label}</span> — {r.format.toUpperCase()} {r.width} × {r.height}, {(r.bytes / 1024).toFixed(1)} KB (sent {(r.inputBytes / 1024).toFixed(1)} KB
                 {r.inputHadMetadata ? ", which carried EXIF / GPS" : ""}) · metadata left: <strong className="text-fg">{r.outputMetadata}</strong> · path: <code>{r.storedAt}</code>
                 {r.note ? ` · ${r.note}` : ""}

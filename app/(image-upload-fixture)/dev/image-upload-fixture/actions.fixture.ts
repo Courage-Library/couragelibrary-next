@@ -31,9 +31,10 @@ async function readFile(fd: FormData) {
   const m = imageMetadata(b);
   return { b, hadMeta: m.exif || m.xmp || m.text };
 }
-function remember(r: Omit<FixtureResult, "format" | "width" | "height" | "bytes" | "dataUrl" | "outputMetadata">, out: Buffer, mime: string) {
+/** one entry per logo / brand image; one per file name for content images (a batch shows each file) */
+function remember(r: Omit<FixtureResult, "format" | "width" | "height" | "bytes" | "dataUrl" | "outputMetadata">, out: Buffer, mime: string, key: string = r.kind) {
   const d = imageDimensions(out);
-  fixtureResults.set(r.kind, { ...r, format: sniffImageType(out) ?? "?", width: d?.width ?? 0, height: d?.height ?? 0, bytes: out.length, outputMetadata: metaText(out), dataUrl: `data:${mime};base64,${out.toString("base64")}` });
+  fixtureResults.set(key, { ...r, format: sniffImageType(out) ?? "?", width: d?.width ?? 0, height: d?.height ?? 0, bytes: out.length, outputMetadata: metaText(out), dataUrl: `data:${mime};base64,${out.toString("base64")}` });
   revalidatePath("/dev/image-upload-fixture");
 }
 
@@ -65,7 +66,8 @@ export async function fixtureContentUpload(fd: FormData): Promise<{ success: boo
   if (!f) return { success: false, error: "Choose an image file." };
   const r = await processContentImage(f.b);
   if (!r.ok) return { success: false, error: r.message };
-  remember({ kind: "content", label: "Bulk importer image (question figure)", storedAt: `question-images/questions/${r.sha256.slice(0, 12)}….webp`, inputBytes: f.b.length, inputHadMetadata: f.hadMeta, ...(r.stillFromAnimatedGif ? { note: "Animated GIF saved as a still image" } : {}) }, r.webp, "image/webp");
   const file = fd.get("file");
-  return { success: true, url: fixtureResults.get("content")!.dataUrl, filename: file && typeof file !== "string" ? file.name : undefined, ...(r.stillFromAnimatedGif ? { note: "Animated GIF saved as a still image" } : {}) };
+  const name = file && typeof file !== "string" ? file.name : "image";
+  remember({ kind: "content", label: `Bulk importer image (${name})`, storedAt: `question-images/questions/${r.sha256.slice(0, 12)}….webp`, inputBytes: f.b.length, inputHadMetadata: f.hadMeta, ...(r.stillFromAnimatedGif ? { note: "Animated GIF saved as a still image" } : {}) }, r.webp, "image/webp", `content:${name}`);
+  return { success: true, url: fixtureResults.get(`content:${name}`)!.dataUrl, filename: name, ...(r.stillFromAnimatedGif ? { note: "Animated GIF saved as a still image" } : {}) };
 }

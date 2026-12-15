@@ -1019,7 +1019,7 @@ Paste your questions below this line:`;
                   }}
                 />
               </label>
-              <p className="mt-2 text-[12.5px] text-fg-secondary">PNG, JPG, WebP or GIF, at most 1 MB each.</p>
+              <p className="mt-2 text-[12.5px] text-fg-secondary">PNG, JPG, WebP or GIF. Images over 1 MB are shrunk before upload.</p>
             </div>
             {isUploading && (
               <p className="text-[13px] text-fg-secondary" aria-live="polite">Uploading… {uploadPct}%</p>
