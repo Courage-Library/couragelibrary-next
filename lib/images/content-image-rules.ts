@@ -12,6 +12,10 @@ export const CONTENT_IMAGE_SOURCE_MAX_BYTES = 20 * 1024 * 1024; // what the brow
 export const CONTENT_IMAGE_MAX_PIXELS = 25_000_000;
 export const CONTENT_IMAGE_MAX_WIDTH = 1600;
 export const CONTENT_IMAGE_QUALITY = 85;
+/** CF-IMAGES-HEALTH release (owner bucket limits 2026-12-15: question-images 2 MB, store-rewards 5 MB): the STORED WebP is at
+ *  most 1 MB — a tall, detailed image can re-encode bigger than its input, so lower qualities are tried, then it is refused */
+export const CONTENT_IMAGE_STORED_MAX_BYTES = 1024 * 1024;
+export const CONTENT_IMAGE_FALLBACK_QUALITIES = [70, 55, 40] as const;
 
 export const CONTENT_IMAGE_MESSAGES = {
   notImage: "Upload a PNG, JPG, WebP or GIF image (SVG and other files are not accepted).",
@@ -19,6 +23,7 @@ export const CONTENT_IMAGE_MESSAGES = {
   sourceTooLarge: (bytes: number) => `The file is ${(bytes / (1024 * 1024)).toFixed(1)} MB; the largest file that can be shrunk is 20 MB.`,
   tooManyPixels: (w: number, h: number) => `The image is ${w} × ${h} pixels; the limit is 25 megapixels.`,
   unreadable: "The image could not be read. Export it again as PNG or JPG and retry.",
+  tooDetailed: "The image is too detailed to store within 1 MB. Crop it or export it smaller and retry.",
   storeFailed: "The image could not be stored. Nothing was saved; try again.",
   animatedGif: "Animated GIF saved as a still image",
 } as const;

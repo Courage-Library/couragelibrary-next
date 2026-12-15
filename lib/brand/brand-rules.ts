@@ -9,6 +9,8 @@ export type BrandKey = (typeof BRAND_KEYS)[number];
 export const isBrandKey = (v: unknown): v is BrandKey => typeof v === "string" && (BRAND_KEYS as readonly string[]).includes(v);
 
 export const BRAND_UPLOAD_MAX_BYTES = 1024 * 1024;
+/** CF-IMAGES-HEALTH release: every stored brand file fits the org-logos bucket limit (1 MB, owner 2026-12-15) */
+export const BRAND_STORED_MAX_BYTES = 1024 * 1024;
 export const BRAND_ACCEPT = "image/png,image/jpeg,image/webp";
 export const ICON_SIZES = [32, 180, 192, 512] as const;
 export type IconSize = (typeof ICON_SIZES)[number];
@@ -31,6 +33,7 @@ export const BRAND_SLOTS: Record<BrandKey, { title: string; help: string }> = {
 export const BRAND_MESSAGES = {
   notImage: "Only PNG, JPG or WebP files can be used (SVG and other files are not accepted).",
   tooLarge: "The file is larger than 1 MB. Export it smaller and try again.",
+  tooDetailed: "The image is too detailed to store within 1 MB. Simplify it or export it smaller and try again.",
   logoShape: "Use a landscape logo between 2 : 1 and 8 : 1, at least 160 px wide and 40 px tall.",
   markShape: "Use a square image (same width and height), at least 512 × 512 px.",
   unreadable: "The image could not be read. Export it again as PNG and try again.",

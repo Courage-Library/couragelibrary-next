@@ -5,7 +5,15 @@ import { cleanImage } from "@/lib/images/clean";
 import { logImageError } from "@/lib/images/image-error";
 import { gifFirstFrame, gifFrameCount, imageDimensions, sniffImageType, type ImageType } from "@/lib/images/image-bytes";
 import { IMAGE_PROCESSING_UNAVAILABLE } from "@/lib/images/unavailable";
-import { CONTENT_IMAGE_MAX_BYTES, CONTENT_IMAGE_MAX_PIXELS, CONTENT_IMAGE_MAX_WIDTH, CONTENT_IMAGE_MESSAGES as M, CONTENT_IMAGE_QUALITY } from "@/lib/images/content-image-rules";
+import {
+  CONTENT_IMAGE_FALLBACK_QUALITIES,
+  CONTENT_IMAGE_MAX_BYTES,
+  CONTENT_IMAGE_MAX_PIXELS,
+  CONTENT_IMAGE_MAX_WIDTH,
+  CONTENT_IMAGE_MESSAGES as M,
+  CONTENT_IMAGE_QUALITY,
+  CONTENT_IMAGE_STORED_MAX_BYTES,
+} from "@/lib/images/content-image-rules";
 
 /**
  * CF-IMAGES-HEALTH Part 1 (owner, 2026-12-15): the ONLY way a question / option / reward image is stored. Same trust
@@ -51,11 +59,14 @@ export async function processContentImage(input: Uint8Array, load: typeof loadSh
     const meta = await sharp(buf, opts).metadata();
     // the decoder must agree with the bytes (a PNG header on another format is refused)
     if (meta.format !== fmt || !meta.width || !meta.height) return { ok: false, code: "NOT_AN_IMAGE", message: M.notImage };
-    const out = await sharp(buf, opts)
-      .rotate()
-      .resize({ width: CONTENT_IMAGE_MAX_WIDTH, withoutEnlargement: true })
-      .webp({ quality: CONTENT_IMAGE_QUALITY, effort: 4 })
-      .toBuffer({ resolveWithObject: true });
+    const encode = (quality: number) => sharp(buf, opts).rotate().resize({ width: CONTENT_IMAGE_MAX_WIDTH, withoutEnlargement: true }).webp({ quality, effort: 4 }).toBuffer({ resolveWithObject: true });
+    let out = await encode(CONTENT_IMAGE_QUALITY);
+    // the stored file fits the buckets (<= 1 MB): lower qualities for a detailed image, then a clear refusal
+    for (const q of CONTENT_IMAGE_FALLBACK_QUALITIES) {
+      if (out.data.length <= CONTENT_IMAGE_STORED_MAX_BYTES) break;
+      out = await encode(q);
+    }
+    if (out.data.length > CONTENT_IMAGE_STORED_MAX_BYTES) return { ok: false, code: "TOO_LARGE", message: M.tooDetailed };
     const webp = cleanImage(out.data);
     if (sniffImageType(webp) !== "webp") throw new Error("NOT_WEBP_OUTPUT");
     return { ok: true, webp, sha256: createHash("sha256").update(webp).digest("hex"), width: out.info.width, height: out.info.height, inFormat: fmt, stillFromAnimatedGif };

@@ -36,6 +36,8 @@
  *   U-18 the screenshot fixture (app/(image-upload-fixture)): EXAM_UX_FIXTURE=1 builds only, 404 + refusing actions on
  *        production, the real pipelines but no Supabase / storage; the three panels default to the real actions and no
  *        real page replaces them (+ 5 negative controls)
+ *   U-19 stored files fit the owner's bucket limits (question-images 2 MB, store-rewards 5 MB, org-logos 1 MB): content WebP
+ *        <= 1 MB (q85 → 70 → 55 → 40, then "too detailed"), proven on a tall detailed figure; brand mark <= 1 MB
  * Run: node scripts/test_cf_images_health.cjs
  */
 const fs = require('fs');
@@ -704,6 +706,30 @@ async function allUnavailable(mods, load) {
     });
     assert(missed.length === 0, `not caught: ${missed.map(([n]) => n).join('; ')}`);
     return `${muts.length}/${muts.length} broken variants caught`;
+  });
+
+  await test('U-19 stored files fit the owner\'s bucket limits (2026-12-15): content WebP <= 1 MB (lower qualities, then a clear refusal); brand mark <= 1 MB', async () => {
+    const R = require(path.join(ROOT, 'lib/images/content-image-rules.ts'));
+    assert(R.CONTENT_IMAGE_STORED_MAX_BYTES === 1024 * 1024 && JSON.stringify(R.CONTENT_IMAGE_FALLBACK_QUALITIES) === '[70,55,40]', 'content stored cap / fallback qualities');
+    // a tall, detailed figure: 835 KB in, re-encoded at q85 it was 2.3 MB (over question-images' 2 MB) before this rule
+    const rnd = (w, h, seed) => { const b = Buffer.alloc(w * h * 3); let x = seed; for (let i = 0; i < b.length; i++) { x = (x * 1103515245 + 12345) & 0x7fffffff; b[i] = x >> 23; } return b; };
+    const tall = await sharp(rnd(1600, 15000, 7), { raw: { width: 1600, height: 15000, channels: 3 } }).blur(2).jpeg({ quality: 20 }).toBuffer();
+    assert(tall.length <= 1024 * 1024, `fixture ${tall.length} B`);
+    const q85 = await sharp(tall).webp({ quality: 85, effort: 4 }).toBuffer();
+    const c = await CI.processContentImage(new Uint8Array(tall));
+    assert(c.ok ? c.webp.length <= 1024 * 1024 : c.code === 'TOO_LARGE' && c.message === R.CONTENT_IMAGE_MESSAGES.tooDetailed, `tall figure: ${c.ok ? c.webp.length + ' B stored' : c.code}`);
+    // a figure that cannot fit at any quality is refused with the message, never stored oversize (tiny cap via a mutated rule)
+    const src = read('lib/images/content-image-rules.ts');
+    assert(src.includes('export const CONTENT_IMAGE_STORED_MAX_BYTES = 1024 * 1024;'), 'rule anchor');
+    const cis = read('lib/images/content-image.ts');
+    assert(/for \(const q of CONTENT_IMAGE_FALLBACK_QUALITIES\) \{\n\s+if \(out\.data\.length <= CONTENT_IMAGE_STORED_MAX_BYTES\) break;\n\s+out = await encode\(q\);\n\s+\}\n\s+if \(out\.data\.length > CONTENT_IMAGE_STORED_MAX_BYTES\) return \{ ok: false, code: "TOO_LARGE", message: M\.tooDetailed \};/.test(cis), 'content pipeline: the fallback loop + refusal');
+    const tiny = loadFrom('lib/images/content-image.ts', cis.replace(/CONTENT_IMAGE_STORED_MAX_BYTES\) /g, '100) ').replace('out.data.length > CONTENT_IMAGE_STORED_MAX_BYTES', 'out.data.length > 100'));
+    const t = await tiny.processContentImage(new Uint8Array(await gpsJpeg(800, 600)));
+    assert(!t.ok && t.code === 'TOO_LARGE' && t.message === R.CONTENT_IMAGE_MESSAGES.tooDetailed, `over the cap at every quality: ${JSON.stringify(t).slice(0, 120)}`);
+    // the brand mark: <= 1 MB or refused
+    const BR = require(path.join(ROOT, 'lib/brand/brand-rules.ts'));
+    assert(BR.BRAND_STORED_MAX_BYTES === 1024 * 1024 && /if \(main\.length > BRAND_STORED_MAX_BYTES\) return \{ ok: false, message: BRAND_MESSAGES\.tooDetailed \};/.test(read('lib/brand/brand-image.ts')), 'brand mark: stored cap');
+    return `tall figure ${(tall.length / 1024) | 0} KB in → q85 would be ${(q85.length / 1024) | 0} KB → ${c.ok ? `stored ${(c.webp.length / 1024) | 0} KB` : 'refused (too detailed)'}; over-cap refusal proven; brand mark capped`;
   });
   console.log(`\nCF-IMAGES-HEALTH upload messages: ${passed}/${passed + failed} passed`);
   process.exit(failed ? 1 : 0);
