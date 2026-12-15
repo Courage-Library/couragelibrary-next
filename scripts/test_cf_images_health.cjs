@@ -12,6 +12,22 @@
  *   U-5 a working pipeline + a good file → ok (the probe adds nothing to the happy path)
  *   U-6 the three admin actions turn a thrown error into the same message, and the panels show the action's message
  *   U-7 negative controls: each pipeline with its probe branch removed is caught by U-2
+ * CF-IMAGES-HEALTH Part 1 (owner, 2026-12-15) — content uploads (question / option / reward) + metadata on EVERY stored
+ * image. Fixtures are made here with sharp (a GPS + XMP JPEG, an animated GIF built by hand); no binary files.
+ *   U-8  real PNG / JPEG / WebP / GIF → WebP ≤ 1600 px (shrink only), named by the hash of the stored bytes; animated
+ *        GIF → still + "Animated GIF saved as a still image" (real sharp and the binding shim over a fake binding)
+ *   U-9  refused by bytes / size / pixels BEFORE any decoder: HTML-as-png, SVG with a script, > 1 MB, 30 MP, empty,
+ *        corrupt; a valid header + junk is refused by the decoder
+ *   U-10 a GPS JPEG through content / photo / brand logo / brand mark / logo leaves no EXIF / GPS / XMP — with sharp, a
+ *        pipeline that KEEPS metadata (as the Images binding does) and the binding shim (cf-sharp over a fake binding)
+ *   U-11 stripImageMetadata: pixels + ICC unchanged, bad inputs refused; header dimensions = decoder dimensions
+ *   U-12 storage: fixed bucket + folder, <sha>.webp, upsert false; fake MIME both ways, a hostile name, HTML, > 1 MB;
+ *        refused files never reach storage; same-hash reuse; storage errors fail
+ *   U-13 the two upload actions: guard unchanged and first, the shared store, no folder / name / type / SVG / upsert
+ *        (+ 4 negative controls)
+ *   U-14 import mechanism byte-pinned to main a34109f8 (fn_import_question_drafts migrations, checks, columns, prompt,
+ *        importer, actions.ts outside the upload action, the studio's prompt / validate / import functions)
+ *   U-15 the panels show the server's message, shrink big files first, send no folder
  * Run: node scripts/test_cf_images_health.cjs
  */
 const fs = require('fs');
@@ -43,6 +59,32 @@ function loadFrom(rel, src) {
   return m.exports;
 }
 const sharp = require(path.join(ROOT, 'node_modules/sharp'));
+
+/** U-07 (test_admin_ux11.cjs) body(): from the name to the brace that closes the first { after the first ) — kept
+ *  byte-identical so the studio pins below are the same hashes as U-07's */
+function body(src, name) {
+  const i = src.indexOf(name);
+  if (i < 0) return null;
+  const open = src.indexOf('{', src.indexOf(')', i));
+  let d = 0;
+  for (let k = open; k < src.length; k++) {
+    if (src[k] === '{') d++;
+    else if (src[k] === '}' && --d === 0) return src.slice(i, k + 1);
+  }
+  return null;
+}
+/** a function's whole text: from the name to the brace closing the first "{" that ends a line (skips return types) */
+function fnBody(src, name) {
+  const i = src.indexOf(name);
+  if (i < 0) return null;
+  const open = src.indexOf('{\n', i);
+  let d = 0;
+  for (let k = open; k < src.length; k++) {
+    if (src[k] === '{') d++;
+    else if (src[k] === '}' && --d === 0) return src.slice(i, k + 1);
+  }
+  return null;
+}
 
 let passed = 0;
 let failed = 0;
@@ -195,6 +237,352 @@ async function allUnavailable(mods, load) {
     }
     assert(missed.length === 0, `not caught: ${missed.join('; ')}`);
     return `${muts.length}/${muts.length} broken variants caught`;
+  });
+
+  // ───────────── CF-IMAGES-HEALTH Part 1 (owner, 2026-12-15): content uploads + metadata on every stored image ─────────────
+  const BY = require(path.join(ROOT, 'lib/images/image-bytes.ts'));
+  const CI = require(path.join(ROOT, 'lib/images/content-image.ts'));
+  const CU = require(path.join(ROOT, 'lib/images/content-upload.ts'));
+  const { CONTENT_IMAGE_MESSAGES: CM } = require(path.join(ROOT, 'lib/images/content-image-rules.ts'));
+  const crypto = require('crypto');
+  const EXIF_GPS = { IFD0: { Copyright: 'GATEMARK', Make: 'GateCam' }, IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '28/1 36/1 0/1', GPSLongitudeRef: 'E', GPSLongitude: '77/1 12/1 0/1' } };
+  const XMP = '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/></x:xmpmeta>';
+  const solid = (w, h, bg = '#336699') => sharp({ create: { width: w, height: h, channels: 3, background: bg } });
+  /** a JPEG carrying EXIF with GPS + XMP — what a phone photo looks like */
+  const gpsJpeg = (w, h) => solid(w, h).jpeg().withExif(EXIF_GPS).withXmp(XMP).toBuffer();
+  /** independent of lib/images/image-bytes.ts: any EXIF / XMP / GPS / text left in a stored file? */
+  const leftovers = async (buf) => {
+    const m = await sharp(buf).metadata();
+    const s = buf.toString('latin1');
+    const found = [];
+    if (m.exif) found.push('EXIF');
+    if (m.xmp) found.push('XMP');
+    if (/GATEMARK|GateCam/.test(s)) found.push('EXIF strings');
+    if (/xmpmeta|XML:com\.adobe\.xmp/.test(s)) found.push('XMP strings');
+    if (m.comments && m.comments.length) found.push('text');
+    return found;
+  };
+  /** an animated GIF built by hand (2 frames: the frame block of a sharp GIF repeated) — independent of the code under test */
+  const animatedGif = async () => {
+    const g = await solid(64, 40, '#e76f51').gif().toBuffer();
+    const head = 13 + (g[10] & 0x80 ? 3 * (1 << ((g[10] & 0x07) + 1)) : 0);
+    const frames = g.subarray(head, g.length - 1);
+    return Buffer.concat([g.subarray(0, head), frames, frames, Buffer.from([0x3b])]);
+  };
+  /** the pipeline as the Cloudflare Images binding behaves (diagnostic 2026-12-15): works, but KEEPS EXIF in its output */
+  const KEEPS_METADATA = async () => {
+    const wrap = (s) => {
+      const tb = s.toBuffer.bind(s);
+      s.toBuffer = (o) => (s.withExif(EXIF_GPS), tb(o));
+      return s;
+    };
+    return (input, opts) => wrap(sharp(input, opts));
+  };
+  /** a fake Images binding for lib/images/cf-sharp.ts: real decoding, CF's fit names, EXIF kept, #RGBA / #RRGGBBAA → 9432 */
+  const fakeBinding = () => {
+    const read2 = async (s) => Buffer.from(await new Response(s).arrayBuffer());
+    const MIME = { png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml' };
+    const FIT = { pad: 'contain', cover: 'cover', 'scale-down': 'inside', contain: 'inside' };
+    const calls = [];
+    return {
+      calls,
+      async info(stream) {
+        const b = await read2(stream);
+        let m;
+        try {
+          m = await sharp(b).metadata();
+        } catch {
+          throw new Error('IMAGES_INFO_ERROR 9412: Bad request: not an image');
+        }
+        return { format: MIME[m.format], fileSize: b.length, width: m.width, height: m.height };
+      },
+      input(stream) {
+        const ts = [];
+        const api = {
+          transform(t) {
+            ts.push(t);
+            calls.push(t);
+            return api;
+          },
+          async output(o) {
+            for (const t of ts) if (t.background && /^#([0-9a-f]{4}|[0-9a-f]{8})$/i.test(t.background)) throw new Error('IMAGES_TRANSFORM_ERROR 9432: Bad request: invalid background');
+            let s = sharp(await read2(stream)).rotate();
+            for (const t of ts) if (t.width || t.height) s = s.resize(t.width || null, t.height || null, { fit: FIT[t.fit] || 'inside', withoutEnlargement: t.fit === 'scale-down', background: t.background || '#ffffff' });
+            s = o.format === 'image/webp' ? s.webp({ quality: o.quality || 85 }) : s.png();
+            const out = await s.withExif(EXIF_GPS).toBuffer();
+            return { response: () => new Response(out), image: () => new Response(out).body, contentType: () => o.format };
+          },
+        };
+        return api;
+      },
+    };
+  };
+  const { makeCfSharp } = require(path.join(ROOT, 'lib/images/cf-sharp.ts'));
+  const VIA_BINDING = async () => makeCfSharp(fakeBinding());
+  /** a loader that must never be reached (the guard refuses before any decoder) */
+  const NEVER = async () => {
+    throw new Error('the decoder was reached');
+  };
+
+  await test('U-8 content images: real PNG / JPEG / WebP / GIF stored as WebP ≤ 1600 px (shrink only), q85', async () => {
+    const cases = {
+      png: await solid(2400, 1200).png().toBuffer(),
+      jpeg: await gpsJpeg(1000, 700),
+      webp: await solid(800, 600).webp().toBuffer(),
+      gif: await solid(64, 40, '#e76f51').gif().toBuffer(),
+    };
+    const want = { png: [1600, 800], jpeg: [1000, 700], webp: [800, 600], gif: [64, 40] };
+    const out = [];
+    for (const [k, b] of Object.entries(cases)) {
+      for (const [lname, load] of [['sharp', WORKING], ['binding', VIA_BINDING]]) {
+        const r = await CI.processContentImage(b, load);
+        assert(r.ok, `${k} via ${lname}: ${JSON.stringify(r).slice(0, 160)}`);
+        const m = await sharp(r.webp).metadata();
+        assert(m.format === 'webp' && m.width === want[k][0] && m.height === want[k][1], `${k} via ${lname}: ${m.format} ${m.width}x${m.height} (want webp ${want[k].join('x')})`);
+        assert(r.sha256 === crypto.createHash('sha256').update(r.webp).digest('hex'), `${k}: the name is not the hash of the stored bytes`);
+        assert(r.stillFromAnimatedGif === false, `${k}: flagged as animated`);
+      }
+      out.push(`${k} ${want[k].join('x')}`);
+    }
+    const a = await CI.processContentImage(await animatedGif(), WORKING);
+    assert(a.ok && a.stillFromAnimatedGif === true && ((await sharp(a.webp).metadata()).pages ?? 1) === 1, `animated GIF: ${JSON.stringify(a).slice(0, 120)}`);
+    assert(CM.animatedGif === 'Animated GIF saved as a still image', 'the GIF note text');
+    return `${out.join(' · ')} · animated GIF → still + note (sharp and binding)`;
+  });
+
+  await test('U-9 refused by their bytes / size / pixels, BEFORE any decoder: HTML-as-png, SVG, > 1 MB, > 25 MP, corrupt', async () => {
+    const big = await solid(6000, 5000, '#ffffff').png().toBuffer(); // 30 MP, ~100 KB
+    assert(big.length < 1024 * 1024, 'the 30 MP fixture is not under 1 MB');
+    const cases = [
+      ['HTML named .png', Buffer.from('<!doctype html><html><body><script>alert(1)</script></body></html>'), 'NOT_AN_IMAGE', CM.notImage, NEVER],
+      ['SVG with a script', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><script>alert(1)</script></svg>'), 'NOT_AN_IMAGE', CM.notImage, NEVER],
+      ['> 1 MB', Buffer.concat([await solid(100, 100).png().toBuffer(), Buffer.alloc(1024 * 1024)]), 'TOO_LARGE', CM.tooLarge, NEVER],
+      ['30 MP (6000 × 5000)', big, 'TOO_MANY_PIXELS', CM.tooManyPixels(6000, 5000), NEVER],
+      ['empty', Buffer.alloc(0), 'EMPTY', CM.notImage, NEVER],
+      ['PNG signature + junk', CORRUPT, 'UNREADABLE', CM.unreadable, NEVER],
+      ['PNG signature + valid header + junk (decoder refuses)', Buffer.concat([(await solid(50, 50).png().toBuffer()).subarray(0, 33), Buffer.from('junk'.repeat(50))]), 'UNREADABLE', CM.unreadable, WORKING],
+    ];
+    for (const [name, buf, code, msg, load] of cases) {
+      const r = await CI.processContentImage(buf, load);
+      assert(r.ok === false && r.code === code && r.message === msg, `${name}: ${JSON.stringify(r).slice(0, 160)} (want ${code})`);
+    }
+    return `${cases.length} refused with their own message (the decoder never saw the first 6)`;
+  });
+
+  await test('U-10 metadata: a GPS JPEG through EVERY stored-image pipeline leaves no EXIF / GPS / XMP (sharp, a metadata-keeping pipeline, the binding shim)', async () => {
+    const report = [];
+    for (const [lname, load] of [['sharp', WORKING], ['keeps-metadata', KEEPS_METADATA], ['binding', VIA_BINDING]]) {
+      const outs = {};
+      const c = await CI.processContentImage(await gpsJpeg(2000, 1000), load);
+      assert(c.ok, `content via ${lname}: ${JSON.stringify(c).slice(0, 140)}`);
+      outs.content = [c.webp];
+      const p = await P.processHomePhoto(await gpsJpeg(1600, 900), load);
+      assert(p.ok, `photo via ${lname}: ${JSON.stringify(p).slice(0, 140)}`);
+      outs.photo = [p.main, ...Object.values(p.variants)];
+      const bl = await B.processBrandImage('brand_header_logo', await gpsJpeg(800, 200), load);
+      assert(bl.ok, `brand logo via ${lname}: ${JSON.stringify(bl).slice(0, 140)}`);
+      outs.brandLogo = bl.files.map((f) => f.buf);
+      const bm = await B.processBrandImage('brand_square_mark', await gpsJpeg(600, 600), load);
+      assert(bm.ok, `brand mark via ${lname}: ${JSON.stringify(bm).slice(0, 140)}`);
+      outs.brandMark = bm.files.map((f) => f.buf);
+      if (lname !== 'binding') {
+        // the logo's pad call is Part 2's fix on the binding; with sharp-shaped pipelines it runs here
+        const l = await LI.processLogo(await gpsJpeg(400, 400), load);
+        assert(l.ok, `logo via ${lname}: ${JSON.stringify(l).slice(0, 140)}`);
+        outs.logo = [l.webp, ...Object.values(l.variants)];
+      }
+      for (const [k, bufs] of Object.entries(outs))
+        for (const b of bufs) {
+          const left = await leftovers(b);
+          assert(left.length === 0, `${k} via ${lname} stored with ${left.join(' + ')}`);
+        }
+      report.push(`${lname}: ${Object.keys(outs).join(' / ')}`);
+    }
+    // the fixtures really carry what we remove (else this test proves nothing)
+    const src = await gpsJpeg(400, 400);
+    const kept = await (await KEEPS_METADATA())(await solid(64, 64).webp().toBuffer()).webp().toBuffer();
+    assert((await leftovers(src)).includes('EXIF') && (await leftovers(src)).includes('XMP') && (await leftovers(kept)).includes('EXIF'), 'the GPS fixture / the metadata-keeping pipeline carry no metadata');
+    return report.join(' · ');
+  });
+
+  await test('U-11 stripImageMetadata: EXIF / XMP / PNG text / eXIf / JPEG APP1 + COM removed, pixels and colour data unchanged', async () => {
+    const base = solid(320, 200);
+    const files = {
+      jpeg: await base.clone().jpeg().withExif(EXIF_GPS).withXmp(XMP).toBuffer(),
+      webp: await base.clone().webp().withExif(EXIF_GPS).withXmp(XMP).toBuffer(),
+      png: await base.clone().png().withExif(EXIF_GPS).withXmp(XMP).toBuffer(),
+      webpIcc: await base.clone().webp().withIccProfile('p3').withExif(EXIF_GPS).toBuffer(),
+    };
+    for (const [k, b] of Object.entries(files)) {
+      const s = Buffer.from(BY.stripImageMetadata(b));
+      const left = await leftovers(s);
+      assert(left.length === 0, `${k}: ${left.join(' + ')} left`);
+      assert((await sharp(b).raw().toBuffer()).equals(await sharp(s).raw().toBuffer()), `${k}: pixels changed`);
+      const md = BY.imageMetadata(s);
+      assert(!md.exif && !md.xmp && !md.text, `${k}: imageMetadata still reports ${JSON.stringify(md)}`);
+      if (k === 'webpIcc') assert((await sharp(s).metadata()).icc, 'the ICC colour profile was dropped');
+    }
+    let threw = 0;
+    for (const bad of [Buffer.from('<svg/>'), Buffer.from('GIF89a'), CORRUPT])
+      try {
+        BY.stripImageMetadata(bad);
+      } catch {
+        threw++;
+      }
+    assert(threw === 3, `${3 - threw} malformed / unsupported file(s) passed the stripper`);
+    // the header reader agrees with the decoder (PNG / JPEG / WebP lossy, lossless, extended / GIF)
+    const dimsCases = [await solid(123, 45).png().toBuffer(), await solid(123, 45).jpeg().toBuffer(), await solid(123, 45).webp().toBuffer(), await solid(123, 45).webp({ lossless: true }).toBuffer(), files.webpIcc, await solid(123, 45).gif().toBuffer()];
+    for (const b of dimsCases) {
+      const d = BY.imageDimensions(b);
+      const m = await sharp(b).metadata();
+      assert(d && d.width === m.width && d.height === m.height, `header ${JSON.stringify(d)} ≠ decoder ${m.width}x${m.height} (${m.format})`);
+    }
+    return `jpeg · webp · png · webp+ICC stripped; 3 bad inputs refused; header size = decoder size for ${dimsCases.length} formats`;
+  });
+
+  await test('U-12 storage: fixed bucket + folder, <sha>.webp, upsert false; the file name / browser type / any folder never reach the path', async () => {
+    const calls = [];
+    const db = {
+      storage: {
+        from: (bucket) => ({
+          upload: async (p, body, opts) => (calls.push({ bucket, path: p, opts, bytes: body.length }), { error: null }),
+          getPublicUrl: (p) => ({ data: { publicUrl: `https://storage.example.test/${bucket}/${p}` } }),
+        }),
+      },
+    };
+    const png1 = await solid(300, 200).png().toBuffer();
+    // fake MIME both ways + a hostile name: the bytes decide, the name is ignored
+    const evil = new File([png1], '../../../evil.svg', { type: 'image/svg+xml' });
+    const r1 = await CU.storeContentImage(evil, db, 'question', WORKING);
+    assert(r1.ok && /^questions\/[0-9a-f]{64}\.webp$/.test(r1.path), `question path ${JSON.stringify(r1)}`);
+    const r2 = await CU.storeContentImage(new File([png1], 'x.png', { type: 'application/octet-stream' }), db, 'reward', WORKING);
+    assert(r2.ok && /^rewards\/[0-9a-f]{64}\.webp$/.test(r2.path), `reward path ${JSON.stringify(r2)}`);
+    const html = await CU.storeContentImage(new File([Buffer.from('<html><script>1</script></html>')], 'a.png', { type: 'image/png' }), db, 'question', WORKING);
+    assert(html.ok === false && html.message === CM.notImage, `HTML with image/png type: ${JSON.stringify(html)}`);
+    const huge = await CU.storeContentImage(new File([Buffer.alloc(1024 * 1024 + 1)], 'a.png', { type: 'image/png' }), db, 'question', NEVER);
+    assert(huge.ok === false && huge.message === CM.tooLarge, `> 1 MB: ${JSON.stringify(huge)}`);
+    assert((await CU.storeContentImage('not a file', db, 'question', NEVER)).ok === false, 'a non-file accepted');
+    assert(calls.length === 2, `${calls.length} uploads (want 2: the refused files must never reach storage)`);
+    for (const c of calls) assert(c.opts.upsert === false && c.opts.contentType === 'image/webp', `upload options ${JSON.stringify(c.opts)}`);
+    assert(calls[0].bucket === 'question-images' && calls[1].bucket === 'store-rewards', `buckets ${calls.map((c) => c.bucket)}`);
+    // an existing object with the same name (= same bytes) is reused; any other storage error is a failure
+    const dupDb = { storage: { from: () => ({ upload: async () => ({ error: { message: 'The resource already exists' } }), getPublicUrl: (p) => ({ data: { publicUrl: p } }) }) } };
+    assert((await CU.storeContentImage(new File([png1], 'a.png'), dupDb, 'question', WORKING)).ok, 'same-hash re-upload refused');
+    const errDb = { storage: { from: () => ({ upload: async () => ({ error: { message: 'boom' } }), getPublicUrl: (p) => ({ data: { publicUrl: p } }) }) } };
+    const e = await CU.storeContentImage(new File([png1], 'a.png'), errDb, 'question', WORKING);
+    assert(e.ok === false && e.message === CM.storeFailed, `storage error: ${JSON.stringify(e)}`);
+    // an animated GIF says so
+    const g = await CU.storeContentImage(new File([await animatedGif()], 'a.gif', { type: 'image/gif' }), db, 'question', WORKING);
+    assert(g.ok && g.note === CM.animatedGif, `animated GIF note: ${JSON.stringify(g)}`);
+    return 'questions/<sha>.webp · rewards/<sha>.webp · fake MIME / hostile name / HTML / > 1 MB handled · same hash reused · errors fail · GIF note';
+  });
+
+  /** the two upload actions: guard first, the shared store, no folder / name / type / extension / upsert in the action */
+  const ruleActions = (bulkSrc, rewardSrc) => {
+    const bulkFn = fnBody(bulkSrc, 'export async function uploadBulkImportImageAction');
+    const rewardFn = fnBody(rewardSrc, 'export async function uploadRewardImageAction');
+    assert(bulkFn && rewardFn, 'upload action not found');
+    for (const [name, fn, guard, target] of [['bulk', bulkFn, 'await guardAdminAction({ allowStaff: true });', '"question"'], ['reward', rewardFn, 'await guardAdminAction() /* SEC-1B Q1: admin only */;', '"reward"']]) {
+      const g = fn.indexOf(guard);
+      const st = fn.indexOf('storeContentImage(');
+      assert(g > 0 && st > g && /if \(!\w+\.ok\) return \w+;/.test(fn.slice(g, st)), `${name}: the guard is not first`);
+      assert(fn.includes(`createAdminServerSupabaseClient(), ${target})`), `${name}: not the fixed ${target} target`);
+      for (const [bad, what] of [[/formData\.get\("folder"\)/, 'a folder from the form'], [/\.upload\(/, 'its own storage upload'], [/file\.type|\.type\b/, 'the browser type'], [/\.name\.split|\.split\("\."\)/, 'an extension from the name'], [/upsert:\s*true/, 'upsert'], [/svg/i, 'SVG']])
+        assert(!bad.test(fn), `${name}: uses ${what}`);
+    }
+  };
+  await test('U-13 the two upload actions: guard unchanged and first, the shared store, no folder / name / type / SVG / upsert', async () => {
+    const bulkSrc = read('app/(site)/admin/actions.ts');
+    const rewardSrc = read('app/(site)/admin/rewards/actions.ts');
+    ruleActions(bulkSrc, rewardSrc);
+    const mut = (s, a, b) => {
+      assert(s.includes(a), `mutation anchor missing: ${a.slice(0, 60)}`);
+      return s.replace(a, b);
+    };
+    const muts = [
+      ['bulk reads a folder', () => ruleActions(mut(bulkSrc, '  const file = formData.get("file");\n  const stored', '  const folder = formData.get("folder");\n  const file = formData.get("file");\n  const stored'), rewardSrc)],
+      ['reward allows SVG again', () => ruleActions(bulkSrc, mut(rewardSrc, '  const __auth4', '  const allowedTypes = ["image/svg+xml"];\n  const __auth4'))],
+      ['bulk guard removed', () => ruleActions(mut(bulkSrc, '  const authCheck = await guardAdminAction({ allowStaff: true });\n  if (!authCheck.ok) return authCheck;\n', ''), rewardSrc)],
+      ['reward stores to the question bucket', () => ruleActions(bulkSrc, mut(rewardSrc, 'createAdminServerSupabaseClient(), "reward")', 'createAdminServerSupabaseClient(), "question")'))],
+    ];
+    const missed = muts.filter(([, f]) => {
+      try {
+        f();
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    assert(missed.length === 0, `not caught: ${missed.map(([n]) => n).join('; ')}`);
+    return `bulk (admin + staff) · reward (admin) · ${muts.length}/${muts.length} broken variants caught`;
+  });
+
+  /** the import mechanism, byte-pinned to main a34109f8 (owner: fn_import_question_drafts, the 5 checks, 15 columns,
+   *  prompt unchanged; actions.ts compared WITHOUT the upload action + its two imports — the only lines this lane changes) */
+  const IMPORT_PIN = {
+    files: {
+      'actions/question-factory.actions.ts': '7335747481c862ab',
+      'services/question-factory/question-csv-importer.service.ts': '51c4d50a97f52d67',
+      'services/question-factory/question-validation.service.ts': '8c9029d5e234990d',
+      'services/question-factory/admin-question-factory.service.ts': 'cf87796ea99f7f93',
+      'services/question-factory/question-factory-importer.service.ts': '5ede62f02cf59137',
+      'services/question-factory/question-prompt-builder.service.ts': '248587bff05da43f',
+      'lib/admin/bulk-importer.ts': 'a4fff78bd58c32b1',
+      'lib/admin/csv-parser.ts': '55eacbabdfff85e6',
+      'supabase/migrations/20261012000063_qf1_question_factory_core.sql': '5d904c8e09112672',
+      'supabase/migrations/20261206000158_exam_question_link_1.sql': '049d508f75e7b98d',
+      'supabase/migrations/20261210000166_qa_fixture_topic.sql': '6b2bdca06ef36731',
+    },
+    actionsWithoutUpload: 'd39d7565f12f8dde',
+    studioFns: { 'function handleGeneratePrompt': '9d1a69b6b050efcc', 'function handleCopyPrompt': 'cedb24604fd8d628', 'function handleValidateCsv': 'c34e847a68eebd48', 'async function handleImportToDatabase': '20df203f2fc7dc00' },
+  };
+  const sha16 = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
+  const actionsWithoutUpload = (s) => {
+    const i = s.indexOf('/**\n * Server Action: Upload Question or Option Image');
+    const j = s.indexOf('\n}\n', s.indexOf('export async function uploadBulkImportImageAction')) + 3;
+    assert(i > 0 && j > i, 'upload action block not found in app/(site)/admin/actions.ts');
+    return (s.slice(0, i) + s.slice(j)).replace('import { storeContentImage } from "@/lib/images/content-upload";\n', '').replace('import { IMAGE_PROCESSING_UNAVAILABLE } from "@/lib/images/unavailable";\n', '');
+  };
+  const ruleImportPinned = (get) => {
+    for (const [f, want] of Object.entries(IMPORT_PIN.files)) assert(sha16(get(f)) === want, `${f} changed (${sha16(get(f))} ≠ main ${want})`);
+    assert(sha16(actionsWithoutUpload(get('app/(site)/admin/actions.ts'))) === IMPORT_PIN.actionsWithoutUpload, 'app/(site)/admin/actions.ts changed outside the upload action');
+    const studio = get('components/admin/admin-bulk-import-studio.tsx');
+    for (const [fn, want] of Object.entries(IMPORT_PIN.studioFns)) assert(sha16(body(studio, fn) || '') === want, `bulk studio: ${fn} changed`);
+    const migs = fs.readdirSync(path.join(ROOT, 'supabase/migrations')).filter((f) => f.endsWith('.sql') && read(`supabase/migrations/${f}`).includes('fn_import_question_drafts'));
+    const pinned = Object.keys(IMPORT_PIN.files).filter((f) => f.startsWith('supabase/')).map((f) => f.split('/').pop());
+    assert(migs.length === pinned.length && migs.every((m) => pinned.includes(m)), `migrations touching fn_import_question_drafts: ${migs.join(', ')} (pinned: ${pinned.join(', ')})`);
+  };
+  await test('U-14 import mechanism unchanged: fn_import_question_drafts migrations, checks, columns, prompt, importer byte-pinned to main', async () => {
+    ruleImportPinned(read);
+    const bad = [
+      ['csv parser touched', (f) => (f === 'lib/admin/csv-parser.ts' ? read(f) + '\n' : read(f))],
+      ['an actions.ts line outside the upload changed', (f) => (f === 'app/(site)/admin/actions.ts' ? read(f).replace('"use server";', '"use server"; ') : read(f))],
+      ['studio import function touched', (f) => (f === 'components/admin/admin-bulk-import-studio.tsx' ? read(f).replace('async function handleImportToDatabase() {', 'async function handleImportToDatabase() {\n    void 0;') : read(f))],
+    ];
+    const missed = bad.filter(([, get]) => {
+      try {
+        ruleImportPinned(get);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    assert(missed.length === 0, `not caught: ${missed.map(([n]) => n).join('; ')}`);
+    return `${Object.keys(IMPORT_PIN.files).length} files + actions.ts outside the upload + ${Object.keys(IMPORT_PIN.studioFns).length} studio functions; ${bad.length}/${bad.length} broken variants caught`;
+  });
+
+  await test('U-15 the panels: the server message is shown (never a bare "try again"), big files are shrunk first, no folder is sent', async () => {
+    const studio = read('components/admin/admin-bulk-import-studio.tsx');
+    const qm = read('components/admin/admin-question-manager.tsx');
+    const up = fnBody(studio, 'async function handleFilesUpload');
+    assert(up && up.includes('await prepareContentImage(file)') && up.includes('message: res.message ?? res.error') && up.includes('res.note ?? prepared.note'), 'studio: no preparation / message / note');
+    assert(!/append\("folder"/.test(up) && !/uploadFolder/.test(studio), 'studio still sends / keeps a folder');
+    assert(studio.includes('`Not uploaded — ${item.message || "try again"}`'), 'studio: the failure line does not show the reason');
+    const h = fnBody(qm, 'const handleImageUpload = async');
+    assert(h && h.includes('await prepareContentImage(file)') && !/append\("folder"/.test(h) && h.includes('(res.message ?? res.error)'), 'question editor: no preparation / sends a folder / hides the message');
+    const prep = read('lib/images/content-image-prepare.ts');
+    assert(prep.includes('if (!type) return { ok: false, message: M.notImage };') && prep.includes('if (file.size <= CONTENT_IMAGE_MAX_BYTES) return { ok: true, file };'), 'the preparation: sniff first, small files sent as they are');
+    return 'studio + question editor';
   });
   console.log(`\nCF-IMAGES-HEALTH upload messages: ${passed}/${passed + failed} passed`);
   process.exit(failed ? 1 : 0);

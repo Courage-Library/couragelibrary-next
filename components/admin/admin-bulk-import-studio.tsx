@@ -16,6 +16,7 @@ import {
   BulkImportQuestionRecord,
 } from "@/app/(site)/admin/actions";
 import { parseCSV } from "@/lib/admin/csv-parser";
+import { prepareContentImage } from "@/lib/images/content-image-prepare";
 import { ArrowLeft, ArrowRight, X, RotateCcw } from "lucide-react";
 
 interface Props {
@@ -271,6 +272,8 @@ interface UploadedImageItem {
   filename: string;
   url: string;
   status: "uploading" | "success" | "failed";
+  /** CF-IMAGES-HEALTH Part 1: why it failed (the server's or the preparation's own words), or a note on success */
+  message?: string;
 }
 
 export function AdminBulkImportStudio({ categories, sections }: Props) {
@@ -312,7 +315,6 @@ export function AdminBulkImportStudio({ categories, sections }: Props) {
   // ----------------------------------------------------
   // STEP 2: IMAGE UPLOADER STATE
   // ----------------------------------------------------
-  const [uploadFolder, setUploadFolder] = useState<"questions" | "options">("questions");
   const [uploadQueue, setUploadQueue] = useState<UploadedImageItem[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadPct, setUploadPct] = useState(0);
@@ -516,31 +518,22 @@ Paste your questions below this line:`;
       };
       setUploadQueue((prev) => [tempItem, ...prev]);
 
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("folder", uploadFolder);
-
+      // CF-IMAGES-HEALTH Part 1: shrink big files in the browser first (the server takes ≤ 1 MB); the server chooses the
+      // stored path (no folder from here) and its message is shown, never a bare "try again"
+      const settle = (patch: Partial<UploadedImageItem>) => setUploadQueue((prev) => prev.map((item) => (item.id === tempId ? { ...item, ...patch } : item)));
       try {
-        const res = await uploadBulkImportImageAction(formData);
-        if (res.success && res.url) {
-          setUploadQueue((prev) =>
-            prev.map((item) =>
-              item.id === tempId ? { ...item, url: res.url!, status: "success" } : item
-            )
-          );
+        const prepared = await prepareContentImage(file);
+        if (!prepared.ok) {
+          settle({ status: "failed", message: prepared.message });
         } else {
-          setUploadQueue((prev) =>
-            prev.map((item) =>
-              item.id === tempId ? { ...item, status: "failed" } : item
-            )
-          );
+          const formData = new FormData();
+          formData.append("file", prepared.file);
+          const res = await uploadBulkImportImageAction(formData);
+          if (res.success && res.url) settle({ url: res.url, status: "success", message: res.note ?? prepared.note });
+          else settle({ status: "failed", message: res.message ?? res.error });
         }
       } catch {
-        setUploadQueue((prev) =>
-          prev.map((item) =>
-            item.id === tempId ? { ...item, status: "failed" } : item
-          )
-        );
+        settle({ status: "failed", message: "the upload could not be completed. Nothing was saved; try again." });
       }
 
       done++;
@@ -994,10 +987,6 @@ Paste your questions below this line:`;
             <p role="note" className="rounded-control border border-warning-200 bg-warning-50 p-3 text-[13px] text-warning-900" data-bulk-image-limit="">
               You can upload images and copy their links, but today&apos;s checks do not import a row that uses an image: the image column, image options, or an image written into the question, an option or the explanation. Such rows are listed as not imported. A plain link typed into the text is imported, but as text: students see the link, not the picture.
             </p>
-            <div role="radiogroup" aria-label="Image kind" className="flex flex-wrap gap-2">
-              <button type="button" role="radio" aria-checked={uploadFolder === "questions"} onClick={() => setUploadFolder("questions")} className={chipClass(uploadFolder === "questions")}>Question figures</button>
-              <button type="button" role="radio" aria-checked={uploadFolder === "options"} onClick={() => setUploadFolder("options")} className={chipClass(uploadFolder === "options")}>Option images</button>
-            </div>
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -1093,7 +1082,7 @@ Paste your questions below this line:`;
                     )}
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-mono text-[13px] font-semibold text-fg">{item.filename}</p>
-                      <p className="text-[12.5px] text-fg-secondary">{item.status === "uploading" ? "Uploading…" : item.status === "failed" ? "Not uploaded — try again" : "Uploaded"}</p>
+                      <p className="text-[12.5px] text-fg-secondary">{item.status === "uploading" ? "Uploading…" : item.status === "failed" ? `Not uploaded — ${item.message || "try again"}` : item.message ? `Uploaded · ${item.message}` : "Uploaded"}</p>
                     </div>
                     {item.status === "success" && item.url && (
                       <button type="button" onClick={() => copyText(item.url, item.id)} className={studioQuietAction}>

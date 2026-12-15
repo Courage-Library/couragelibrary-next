@@ -25,6 +25,7 @@ import { ORIGIN_LABEL, STAGE_LABEL, SquareTag, chipClass, stageTone } from "@/co
 import { Button } from "@/components/ui/legacy/button";
 import { Alert } from "@/components/ui/legacy/alert";
 import { PlusCircle, Search, RotateCcw, Edit2, Trash2, Upload, ChevronLeft, ChevronRight, Underline, SlidersHorizontal } from "lucide-react";
+import { prepareContentImage } from "@/lib/images/content-image-prepare";
 
 /**
  * ADMIN-UX-11 (owner design 147) — Questions › BANK. One exam at a time (the shared exam picker; "All exams" too),
@@ -164,24 +165,28 @@ export function AdminQuestionManager({
   // ----------------------------------------------------
   const handleImageUpload = async (file: File) => {
     setIsUploadingImg(true);
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("folder", "questions");
-
-    // LOGO-P0b audit: a thrown call (413 / network / server error) must not leave the spinner on forever
-    if (file.size > 1024 * 1024) {
+    // CF-IMAGES-HEALTH Part 1: a file over 1 MB is shrunk in the browser first (PNG / JPEG / WebP / GIF only); the server
+    // re-checks the bytes and chooses the stored path itself (no folder is sent)
+    const prepared = await prepareContentImage(file).catch(() => ({ ok: false as const, message: "the image could not be prepared. Nothing was saved; try again." }));
+    if (!prepared.ok) {
       setIsUploadingImg(false);
-      alert(`Image upload failed: the file is ${(file.size / (1024 * 1024)).toFixed(1)} MB; the maximum is 1 MB.`);
+      alert("Image upload failed: " + prepared.message);
       return;
     }
+    const formData = new FormData();
+    formData.append("file", prepared.file);
+
+    // LOGO-P0b audit: a thrown call (413 / network / server error) must not leave the spinner on forever
     const res = await uploadBulkImportImageAction(formData).catch(() => ({ success: false, error: "the upload could not be completed. Nothing was saved; try again." }) as Awaited<ReturnType<typeof uploadBulkImportImageAction>>);
     setIsUploadingImg(false);
 
     if (res.error || !res.success) {
-      alert("Image upload failed: " + res.error);
+      alert("Image upload failed: " + (res.message ?? res.error));
       return;
     }
     if (res.url) setEditImgUrl(res.url);
+    const note = res.note ?? prepared.note;
+    if (note) alert(note);
   };
 
   // ----------------------------------------------------

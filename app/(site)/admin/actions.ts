@@ -8,6 +8,7 @@ import { reportWriteFailure, errorCode } from "@/lib/ops/write-failure";
 import { featureDisabledActionResult } from "@/lib/features/gates";
 import type { AppSupabaseClient } from "@/lib/supabase/types";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
+import { IMAGE_PROCESSING_UNAVAILABLE } from "@/lib/images/unavailable";
 import { parsePatternForm } from "@/lib/admin/pattern-form";
 import { checkCycleOrder, cycleDbMessage, readCycleForm, type CycleValues } from "@/lib/admin/cycle-input";
 import { AdminService, getIstTomorrowDateStr } from "@/services/admin.service";
@@ -68,46 +69,26 @@ export async function executeBulkImportAction(payload: BulkImportPayload): Promi
 
 /**
  * Server Action: Upload Question or Option Image to Supabase Storage
+ * CF-IMAGES-HEALTH Part 1 (owner, 2026-12-15): the bytes decide (PNG / JPEG / WebP / GIF, never SVG), ≤ 1 MB and
+ * ≤ 25 megapixels, re-encoded to WebP ≤ 1600 px wide with metadata removed, stored at questions/<sha256>.webp — the
+ * form's folder, file name and browser type never reach the path (lib/images/content-upload.ts). Admin or staff only.
  */
 export async function uploadBulkImportImageAction(
   formData: FormData
-): Promise<{ success: boolean; url?: string; filename?: string; error?: string }> {
+): Promise<{ success: boolean; url?: string; filename?: string; note?: string; error?: string; message?: string }> {
   const authCheck = await guardAdminAction({ allowStaff: true });
   if (!authCheck.ok) return authCheck;
 
-  const file = formData.get("file") as File;
-  const folder = ((formData.get("folder") as string) || "questions").toLowerCase();
-
-  if (!file || !(file instanceof File)) return { success: false, error: "No file provided." };
-  // LOGO-P0b: the Server Action body limit is now 2 MB for every action — this action keeps its own 1 MB image rule
-  if (file.size > 1024 * 1024) return { success: false, error: "The image must be at most 1 MB." };
-  if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type)) return { success: false, error: "Upload a PNG, JPG, WebP or GIF image." };
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const supabase = createAdminServerSupabaseClient();
-  const ext = file.name.split(".").pop() || "png";
-  const filename = `${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
-  const path = `${folder}/${filename}`;
-
-  const arrayBuffer = await file.arrayBuffer();
-  const buffer = Buffer.from(arrayBuffer);
-
-  const { error: uploadErr } = await supabase.storage
-    .from("question-images")
-    .upload(path, buffer, {
-      contentType: file.type,
-      upsert: false,
-    });
-
-  if (uploadErr) {
-    return dbFailure("uploadBulkImportImageAction", uploadErr);
-  }
-
-  const { data: urlData } = supabase.storage.from("question-images").getPublicUrl(path);
+  const file = formData.get("file");
+  // loaded on use: the image pipeline (server-only) stays out of every other action of this module
+  const { storeContentImage } = await import("@/lib/images/content-upload");
+  const stored = await storeContentImage(file, createAdminServerSupabaseClient(), "question").catch(() => ({ ok: false as const, message: IMAGE_PROCESSING_UNAVAILABLE }));
+  if (!stored.ok) return { success: false, error: stored.message };
   return {
     success: true,
-    url: urlData?.publicUrl,
-    filename: file.name,
+    url: stored.url,
+    filename: file instanceof File ? file.name : undefined,
+    ...(stored.note ? { note: stored.note } : {}),
   };
 }
 

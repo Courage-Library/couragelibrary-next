@@ -3,13 +3,15 @@ import { createHash } from "node:crypto";
 import type SharpFn from "sharp";
 import { sniffLogoFormat, type LogoFormat } from "@/lib/logos/logo-sniff";
 import { IMAGE_PROCESSING_UNAVAILABLE } from "@/lib/images/unavailable";
+import { cleanImage } from "@/lib/images/clean";
 
 /**
  * EXAM-LOGO-1: the ONLY way an image becomes a logo. Content-sniffed (never the extension or the browser's type),
  * PNG / JPEG / WebP only — NO SVG (script risk); HTML or SVG renamed to .png is refused by its bytes before sharp ever
  * parses it. At most 1 MB in, at least 256 × 256. Re-encoded server-side: EXIF orientation applied, padded to a
- * transparent square, 512 × 512 WebP, every metadata chunk dropped (sharp keeps none unless asked). The stored name is
- * the content hash of the OUTPUT, so a path always names exactly one image.
+ * transparent square, 512 × 512 WebP, every metadata chunk removed by cleanImage (CF-IMAGES-HEALTH Part 1: the
+ * Cloudflare Images binding keeps EXIF, so this never relies on the encoder). The stored name is the content hash of the
+ * OUTPUT, so a path always names exactly one image.
  * LOGO-P0 (2026-10-31): sharp (a native library) is loaded LAZILY, only when an image is processed — a missing or broken
  * native binary must never take down the page that imports this module; it becomes code UNAVAILABLE ("nothing was saved").
  */
@@ -31,7 +33,7 @@ export type LogoVariant = (typeof LOGO_VARIANTS)[number];
 /** the two sized copies of a processed 512 px logo */
 export async function logoVariants(sharp: typeof SharpFn, webp512: Buffer): Promise<Record<LogoVariant, Buffer>> {
   const out = {} as Record<LogoVariant, Buffer>;
-  for (const px of LOGO_VARIANTS) out[px] = await sharp(webp512).resize(px, px, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } }).webp({ quality: 85, effort: 4 }).toBuffer();
+  for (const px of LOGO_VARIANTS) out[px] = cleanImage(await sharp(webp512).resize(px, px, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } }).webp({ quality: 85, effort: 4 }).toBuffer());
   return out;
 }
 
@@ -87,11 +89,13 @@ export async function processLogo(input: Buffer, load: () => Promise<typeof Shar
     if (meta.format !== fmt || !meta.width || !meta.height) return { ok: false, code: "NOT_AN_IMAGE", message: "Upload a PNG, JPG or WebP image (SVG and other files are not accepted)." };
     const oriented = meta.orientation && meta.orientation >= 5 ? { w: meta.height, h: meta.width } : { w: meta.width, h: meta.height };
     if (oriented.w < LOGO_MIN_SIDE || oriented.h < LOGO_MIN_SIDE) return { ok: false, code: "TOO_SMALL", message: `The logo must be at least ${LOGO_MIN_SIDE} × ${LOGO_MIN_SIDE} pixels.` };
-    const webp = await sharp(input, { failOn: "error", limitInputPixels: LOGO_MAX_PIXELS })
-      .rotate()
-      .resize(LOGO_OUT_SIDE, LOGO_OUT_SIDE, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
-      .webp({ quality: 90, effort: 4 })
-      .toBuffer();
+    const webp = cleanImage(
+      await sharp(input, { failOn: "error", limitInputPixels: LOGO_MAX_PIXELS })
+        .rotate()
+        .resize(LOGO_OUT_SIDE, LOGO_OUT_SIDE, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
+        .webp({ quality: 90, effort: 4 })
+        .toBuffer(),
+    );
     return { ok: true, webp, sha256: createHash("sha256").update(webp).digest("hex"), inFormat: fmt, inWidth: oriented.w, inHeight: oriented.h, variants: await logoVariants(sharp, webp) };
   } catch {
     if (!(await imageProcessingUp(sharp))) return { ok: false, code: "UNAVAILABLE", message: LOGO_UNAVAILABLE };

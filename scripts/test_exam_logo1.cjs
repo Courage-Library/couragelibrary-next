@@ -271,8 +271,11 @@ const img = (w, h, fmt, opts = {}) => {
     // no other client component calls a logo action directly
     const clientFiles = ['components/admin/exam-onboarding/conducting-bodies-panel.tsx', 'components/admin/exam-onboarding/exam-logo-override.tsx', 'components/admin/exam-onboarding/exam-management-view.tsx', 'components/admin/exam-onboarding/exam-row-menu.tsx', 'components/admin/exam-onboarding/add-exam-dialog.tsx'];
     for (const f of clientFiles) assert(![...read(f).matchAll(LOGO_ACTIONS)].length, `${f} calls a logo action outside the drawer`);
-    assert(/if \(file\.size > 1024 \* 1024\) return \{ success: false, error: "The image must be at most 1 MB\." \};/.test(read('app/(site)/admin/actions.ts')), 'bulk-import image action: 1 MB cap');
-    assert(/if \(file\.size > 1024 \* 1024\) \{/.test(read('app/(site)/admin/rewards/actions.ts')) && !/10 \* 1024 \* 1024/.test(read('app/(site)/admin/rewards/actions.ts')), 'reward image action: 1 MB cap');
+    // CF-IMAGES-HEALTH Part 1: both content-image actions store through lib/images/content-upload.ts, which refuses > 1 MB
+    // before reading the file (CONTENT_IMAGE_MAX_BYTES = 1 MB); CF-IMAGES-HEALTH U-9 / U-12 prove it on real files
+    assert(/storeContentImage\(file, createAdminServerSupabaseClient\(\), "question"\)/.test(read('app/(site)/admin/actions.ts')), 'bulk-import image action: not the capped content store');
+    assert(/storeContentImage\(formData\.get\("file"\), createAdminServerSupabaseClient\(\), "reward"\)/.test(read('app/(site)/admin/rewards/actions.ts')) && !/10 \* 1024 \* 1024/.test(read('app/(site)/admin/rewards/actions.ts')), 'reward image action: not the capped content store');
+    assert(/if \(file\.size > CONTENT_IMAGE_MAX_BYTES\) return \{ ok: false, message: M\.tooLarge \}; \/\/ before reading it/.test(read('lib/images/content-upload.ts')) && /export const CONTENT_IMAGE_MAX_BYTES = 1024 \* 1024;/.test(read('lib/images/content-image-rules.ts')), 'content store: 1 MB cap before reading');
     const imp = read('components/admin/syllabus/import-draft.tsx');
     assert((imp.match(/\.catch\(\(\) => \(\{ ok: false as const, message: ACTION_FAILED \}\)\)/g) || []).length === 2, 'syllabus import-draft: both action calls catch');
     assert(/uploadBulkImportImageAction\(formData\)\.catch\(/.test(read('components/admin/admin-question-manager.tsx')), 'question manager: image upload catches');

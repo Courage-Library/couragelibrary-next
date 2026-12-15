@@ -1,10 +1,11 @@
 "use server";
 
 
-import { guardAdminAction, dbFailure, sanitizeActionResult } from "@/lib/auth/require-admin";
+import { guardAdminAction, sanitizeActionResult } from "@/lib/auth/require-admin";
 import { revalidatePath } from "next/cache";
 import { GamificationService, AdminRewardCatalogItem } from "@/services/gamification.service";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
+import { IMAGE_PROCESSING_UNAVAILABLE } from "@/lib/images/unavailable";
 
 /**
  * Server Action: Create new reward in catalog
@@ -109,6 +110,10 @@ export async function updateRedemptionStatusAction(
 
 /**
  * Server Action: Upload & Optimize Reward Product Image to Supabase Storage
+ * CF-IMAGES-HEALTH Part 1 (owner, 2026-12-15): NO SVG. The bytes decide (PNG / JPEG / WebP / GIF), ≤ 1 MB and
+ * ≤ 25 megapixels, re-encoded to WebP ≤ 1600 px wide with metadata removed, stored at rewards/<sha256>.webp with
+ * upsert: false — the file name, the browser type and the reward id never reach the path, and no other file is ever
+ * overwritten (lib/images/content-upload.ts). Admin only.
  */
 export async function uploadRewardImageAction(
   formData: FormData
@@ -116,53 +121,17 @@ export async function uploadRewardImageAction(
   const __auth4 = await guardAdminAction() /* SEC-1B Q1: admin only */;
   if (!__auth4.ok) return __auth4;
 
-  const file = formData.get("file") as File;
-  const rewardId = (formData.get("rewardId") as string) || "new";
-
-  if (!file) return { success: false, error: "No image file provided." };
-
-  const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/svg+xml"];
-  if (!allowedTypes.includes(file.type)) {
-    return { success: false, error: "Unsupported image format. Please upload a WebP, PNG, or JPEG image." };
-  }
-
-  // LOGO-P0b: 1 MB (the image is optimised in the browser first); the Server Action body limit is now 2 MB for every action
-  if (file.size > 1024 * 1024) {
-    return { success: false, error: "Image file exceeds the maximum allowed size (1 MB)." };
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const supabase = createAdminServerSupabaseClient();
-  const ext = file.name.split(".").pop() || (file.type === "image/webp" ? "webp" : "png");
-  const filename = `${rewardId}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const path = `rewards/${filename}`;
-
-  const arrayBuffer = await file.arrayBuffer();
-  const buffer = Buffer.from(arrayBuffer);
-
-  const { error: uploadErr } = await supabase.storage
-    .from("store-rewards")
-    .upload(path, buffer, {
-      contentType: file.type,
-      cacheControl: "public, max-age=31536000, immutable",
-      upsert: true,
-    });
-
-  if (uploadErr) {
-    console.error("[uploadRewardImageAction] Storage error:", uploadErr);
-    return dbFailure("uploadRewardImageAction", uploadErr);
-  }
-
-  const { data: urlData } = supabase.storage.from("store-rewards").getPublicUrl(path);
-  const publicUrl = urlData?.publicUrl;
+  const { storeContentImage } = await import("@/lib/images/content-upload"); // loaded on use (server-only pipeline)
+  const stored = await storeContentImage(formData.get("file"), createAdminServerSupabaseClient(), "reward").catch(() => ({ ok: false as const, message: IMAGE_PROCESSING_UNAVAILABLE }));
+  if (!stored.ok) return { success: false, error: stored.message };
 
   revalidatePath("/admin/rewards");
   revalidatePath("/store");
 
   return {
     success: true,
-    url: publicUrl,
-    size: file.size,
-    format: file.type,
+    url: stored.url,
+    size: stored.bytes,
+    format: "image/webp",
   };
 }

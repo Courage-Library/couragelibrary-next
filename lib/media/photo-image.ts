@@ -3,12 +3,13 @@ import { createHash } from "node:crypto";
 import { imageProcessingUp, loadSharp } from "@/lib/logos/logo-image";
 import { sniffLogoFormat } from "@/lib/logos/logo-sniff";
 import { IMAGE_PROCESSING_UNAVAILABLE } from "@/lib/images/unavailable";
+import { cleanImage } from "@/lib/images/clean";
 import { PHOTO_MESSAGES, PHOTO_MIN_WIDTH, PHOTO_UPLOAD_MAX_BYTES, PHOTO_WIDTHS, photoRatioProblem } from "@/lib/media/photo-rules";
 
 /**
  * HOME-1 (129): the ONLY way an image becomes the home page photo. Same trust rules as logos (lib/logos/logo-image.ts):
  * content-sniffed PNG / JPEG / WebP only (no SVG), ≤ 1 MB in (the browser resizes first), sharp loaded lazily, EXIF
- * orientation applied, every metadata chunk dropped, re-encoded. A photo keeps its aspect ratio (landscape-ish, see
+ * orientation applied, re-encoded, every metadata chunk removed by cleanImage (CF-IMAGES-HEALTH Part 1). A photo keeps its aspect ratio (landscape-ish, see
  * photoRatioProblem) and is stored at 1280 px wide plus 768 / 390 px copies (one per breakpoint); the name is the
  * content hash of the 1280 px output.
  */
@@ -36,7 +37,10 @@ export async function processHomePhoto(input: Buffer, load: typeof loadSharp = l
     if (w < PHOTO_MIN_WIDTH) return { ok: false, message: PHOTO_MESSAGES.tooNarrow(w) };
     const ratio = photoRatioProblem(w, h);
     if (ratio) return { ok: false, message: ratio };
-    const at = (width: number) => sharp(input, { failOn: "error", limitInputPixels: 25_000_000 }).rotate().resize({ width, withoutEnlargement: true }).webp({ quality: 80, effort: 4 }).toBuffer({ resolveWithObject: true });
+    const at = async (width: number) => {
+      const r = await sharp(input, { failOn: "error", limitInputPixels: 25_000_000 }).rotate().resize({ width, withoutEnlargement: true }).webp({ quality: 80, effort: 4 }).toBuffer({ resolveWithObject: true });
+      return { data: cleanImage(r.data), info: r.info };
+    };
     const main = await at(PHOTO_WIDTHS[0]);
     const [m768, m390] = await Promise.all([at(768), at(390)]);
     return {

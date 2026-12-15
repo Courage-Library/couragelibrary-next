@@ -289,7 +289,9 @@ rowsTest(CONTRACT, 'P-03 form / URL contract: same field name and value type at 
 const PINS = {
   // ADMIN-DATA-1 (owner answers 2026-12-13): the cycle actions validate on the server + write through the audited
   // fn_exam_cycle_save (their rules: test_admin_data_1.cjs); nothing else in the file changed
-  'app/(site)/admin/actions.ts': '855c31bbbb14bf83',
+  // CF-IMAGES-HEALTH Part 1 (owner, 2026-12-15): re-pinned — only uploadBulkImportImageAction changed (+ one import); the
+  // rest of actions.ts is byte-pinned to main a34109f8 by CF-IMAGES-HEALTH U-14
+  'app/(site)/admin/actions.ts': 'c4d1b02e4b192458',
   'app/(site)/admin/mock-tests/patterns/from-ai/actions.ts': '654c5593cec33cae',
   'app/(site)/admin/live-tests/actions.ts': '294c503c1a7ab343',
   // ADMIN-UX-6 option A (owner-approved): approve checks 10/10 server-side + writes the EXAM_KNOWLEDGE_APPROVE audit row;

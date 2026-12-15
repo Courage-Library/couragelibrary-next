@@ -257,7 +257,9 @@ function rulePublish(review) {
   assert(approve && !/publish/i.test(approve), 'approve publishes');
 }
 const PIN_FILES = {
-  'app/(site)/admin/actions.ts': '855c31bbbb14bf83',
+  // CF-IMAGES-HEALTH Part 1 (owner, 2026-12-15): re-pinned — only uploadBulkImportImageAction + its two imports changed;
+  // the rest of actions.ts and the import mechanism are byte-pinned to main a34109f8 by CF-IMAGES-HEALTH U-14
+  'app/(site)/admin/actions.ts': 'c4d1b02e4b192458',
   'actions/question-factory.actions.ts': '7335747481c862ab',
   'services/question-factory/question-csv-importer.service.ts': '51c4d50a97f52d67',
   'services/question-factory/question-validation.service.ts': '8c9029d5e234990d',
@@ -272,7 +274,7 @@ const PIN_FILES = {
 const PIN_BULK_FNS = {
   'function handleGeneratePrompt': '9d1a69b6b050efcc',
   'function handleCopyPrompt': 'cedb24604fd8d628',
-  'async function handleFilesUpload': '21d066d0aada8626',
+  'async function handleFilesUpload': 'f78266764d0e0860', // CF-IMAGES-HEALTH Part 1: browser shrink + server message, no folder
   'function handleValidateCsv': 'c34e847a68eebd48',
   'async function handleImportToDatabase': '20df203f2fc7dc00',
 };
