@@ -410,7 +410,9 @@ const user = (n, email, extra = {}) => ({
       // same meaning: ADMIN-UX-13 still does not change nav.ts), on its rebase onto ff00b3b3.
       // BULK-IMPORTER-2: d0f412d5… → 71c1f6f0… (owner #6: the Add questions tab gets a path-only sub-page, Bulk importer —
       // NavTab.pages; ADMIN_ONLY_ROUTES and every other line unchanged; NAV-IA-1 N-8 proves the paths). Same meaning here.
-      'lib/admin/nav.ts': '71c1f6f0f45af5ab',
+      // ADMIN-UX-17: 71c1f6f0… → 23e77bf4… (decision 160: the Exams tab gets a path-only sub-page, Exam — NavTab.pages; every
+      // other line unchanged; NAV-IA-1 N-8 proves the path). Same meaning here.
+      'lib/admin/nav.ts': '23e77bf465eeace6',
     };
     const slice = (s, start, end) => {
       const i = s.indexOf(start);

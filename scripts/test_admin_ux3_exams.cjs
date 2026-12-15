@@ -229,7 +229,7 @@ const ROWS = [
   // ---------------------------------------------------------------- X-04
   await test('X-04 Conducting bodies tab: nav (staff), same guard + QA-fixture rule, moved off the list', () => {
     const rule = (nav, bodies, view, add) => {
-      const tabs = /label: "Exams", href: "\/admin\/exams", icon: "exams", access: "staff",\s*tabs: \[([\s\S]*?)\]/.exec(nav);
+      const tabs = /label: "Exams", href: "\/admin\/exams", icon: "exams", access: "staff",\s*tabs: \[([\s\S]*?)\n\s*\],/.exec(nav); // ADMIN-UX-17: to the list's own end (a tab may hold a pages: […] list)
       assert(tabs, 'Exams item');
       const labels = [...tabs[1].matchAll(/label: "([^"]+)", href: "([^"]+)", access: "(\w+)"/g)].map((m) => `${m[1]}|${m[2]}|${m[3]}`);
       assert(JSON.stringify(labels) === JSON.stringify(['Exams|/admin/exams|staff', 'Categories|/admin/exams/categories|staff', 'Conducting bodies|/admin/exams/bodies|staff', /* ADMIN-UX-6: Knowledge is its own sidebar item now */ 'Cycles|/admin/exams/cycles|staff', 'Notes|/admin/exams/notes|admin']), `tabs ${labels}`);

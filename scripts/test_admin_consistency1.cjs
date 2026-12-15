@@ -20,7 +20,7 @@
  *        cl-blue border, number in normal ink, aria-pressed; the number on top, the label below; field label in the
  *        picker's sentence-case label style; no "uppercase" anywhere in the rendered HTML.
  *
- * RATCHET (owner answer 1 + the exam-wizard note): pages out of this lane keep their old markup for now, with per-file
+ * RATCHET (owner answer 1): pages out of this lane keep their old markup for now, with per-file
  * counts that may only go DOWN (each is fixed when its feature is built). A file not on the list must be clean.
  *
  * Run: node scripts/test_admin_consistency1.cjs
@@ -79,8 +79,8 @@ const H1_ALLOW = {
 };
 
 /**
- * RATCHET — out of this lane (owner answer 1: "Coming later" pages + Payments / Premium; and the exam wizard files,
- * "removed by ADMIN-UX-17"). Counts may only go down: { h1, upper, tiles }.
+ * RATCHET — out of this lane (owner answer 1: "Coming later" pages + Payments / Premium; the exam wizard
+ * files left the list when ADMIN-UX-17 removed them). Counts may only go down: { h1, upper, tiles }.
  */
 const RATCHET = {
   // "Coming later" — fixed when each feature is built
@@ -100,12 +100,6 @@ const RATCHET = {
   // Payments / Premium (flag PAYMENTS) — fixed when payments are built
   'components/admin/admin-billing-manager.tsx': { h1: 1, upper: 0, tiles: 0, note: 'Payments' },
   'components/admin/premium/admin-premium-manager.tsx': { h1: 1, upper: 12, tiles: 0, note: 'Premium' },
-  // the exam wizard (/admin/exams/onboarding) — removed by ADMIN-UX-17
-  'components/admin/exam-onboarding/exam-danger-zone.tsx': { h1: 0, upper: 5, tiles: 0, note: 'removed by ADMIN-UX-17' },
-  'components/admin/exam-onboarding/steps/step2-cycles.tsx': { h1: 0, upper: 1, tiles: 0, note: 'removed by ADMIN-UX-17' },
-  'components/admin/exam-onboarding/steps/step3-posts.tsx': { h1: 0, upper: 1, tiles: 0, note: 'removed by ADMIN-UX-17' },
-  'components/admin/exam-onboarding/steps/step5-knowledge.tsx': { h1: 0, upper: 1, tiles: 0, note: 'removed by ADMIN-UX-17' },
-  'components/admin/exam-onboarding/steps/step6-readiness.tsx': { h1: 0, upper: 1, tiles: 0, note: 'removed by ADMIN-UX-17' },
 };
 /** pages that need no StudioPageHeader (C-01b): redirect-only, or out of this lane (documented) */
 const PAGE_EXEMPT = {
@@ -114,7 +108,6 @@ const PAGE_EXEMPT = {
   '/admin/exams/knowledge': 'redirect only',
   '/admin/lessons/legacy': 'redirect only',
   '/admin/mfa': 'the shared auth screen (AuthHeading, student UI)',
-  '/admin/exams/onboarding': 'the exam wizard — removed by ADMIN-UX-17',
   '/admin/achievements': 'Coming later',
   '/admin/adaptive': 'Coming later',
   '/admin/gamification': 'Coming later',

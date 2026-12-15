@@ -92,7 +92,8 @@ export const ADMIN_NAV: NavGroup[] = [
       {
         label: "Exams", href: "/admin/exams", icon: "exams", access: "staff",
         tabs: [
-          { label: "Exams", href: "/admin/exams", access: "staff" },
+          // ADMIN-UX-17 (decision 160): one exam's page, in the top-bar path only (the page puts the exam's name there)
+          { label: "Exams", href: "/admin/exams", access: "staff", pages: [{ label: "Exam", href: "/admin/exams/onboarding" }] },
           { label: "Categories", href: "/admin/exams/categories", access: "staff" },
           { label: "Conducting bodies", href: "/admin/exams/bodies", access: "staff" }, // ADMIN-UX-3
           { label: "Cycles", href: "/admin/exams/cycles", access: "staff" },

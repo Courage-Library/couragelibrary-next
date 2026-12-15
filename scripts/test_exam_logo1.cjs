@@ -269,7 +269,9 @@ const img = (w, h, fmt, opts = {}) => {
     // negative control: an unwrapped call (the LOGO-P0 code) is detected
     assert(unguarded('const r = await uploadOrgLogoAction(fd);').join() === 'uploadOrgLogoAction', 'negative control: an unwrapped call was not detected');
     // no other client component calls a logo action directly
-    const clientFiles = ['components/admin/exam-onboarding/conducting-bodies-panel.tsx', 'components/admin/exam-onboarding/exam-logo-override.tsx', 'components/admin/exam-onboarding/exam-management-view.tsx', 'components/admin/exam-onboarding/exam-row-menu.tsx', 'components/admin/exam-onboarding/add-exam-dialog.tsx'];
+    const clientFiles = ['components/admin/exam-onboarding/conducting-bodies-panel.tsx', 'components/admin/exam-onboarding/exam-logo-override.tsx', 'components/admin/exam-onboarding/exam-management-view.tsx', 'components/admin/exam-onboarding/exam-row-menu.tsx', 'components/admin/exam-onboarding/add-exam-dialog.tsx',
+      // ADMIN-UX-17: the exam page opens the same drawer
+      'components/admin/exam-page/ai-prompt-button.tsx', 'components/admin/exam-page/exam-confirms.tsx', 'components/admin/exam-page/exam-page.tsx', 'components/admin/exam-page/parts.tsx', 'components/admin/exam-page/tab-cycle.tsx', 'components/admin/exam-page/tab-details.tsx', 'components/admin/exam-page/tab-guides.tsx', 'components/admin/exam-page/tab-overview.tsx', 'components/admin/exam-page/tab-posts.tsx', 'components/admin/exam-page/tab-syllabus.tsx'];
     for (const f of clientFiles) assert(![...read(f).matchAll(LOGO_ACTIONS)].length, `${f} calls a logo action outside the drawer`);
     // CF-IMAGES-HEALTH Part 1: both content-image actions store through lib/images/content-upload.ts, which refuses > 1 MB
     // before reading the file (CONTENT_IMAGE_MAX_BYTES = 1 MB); CF-IMAGES-HEALTH U-9 / U-12 prove it on real files

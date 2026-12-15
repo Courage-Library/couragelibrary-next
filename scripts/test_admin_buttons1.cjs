@@ -311,7 +311,8 @@ const ALL = [...walk('app'), ...walk('components'), ...walk('lib')];
 
   await test('A-10 admin deletes / removes ask first (window.confirm before the action)', () => {
     const CASES = [
-      ['components/admin/exam-onboarding/steps/step3-posts.tsx', /if \(window\.confirm\(`Delete the post "\$\{p\.postName\}"\?`\)\) void onDeletePost\(p\.id!\);/, 'onDeletePost(p.id!)'],
+      // ADMIN-UX-17: the wizard's post list is the exam page's Posts tab now; the same confirm line
+      ['components/admin/exam-page/tab-posts.tsx', /if \(window\.confirm\(`Delete the post "\$\{p\.postName\}"\?`\)\) void onDeletePost\(p\.id!\);/, 'onDeletePost(p.id!)'],
       // this screen allows no browser dialogs (CA1-TAXONOMY U-01): an in-page Remove? / Keep step instead
       ['app/(site)/admin/master-tree/taxonomy-manager.tsx', /\{removeAliasId === a\.id \? \([\s\S]{0,400}Remove\?[\s\S]{0,300}run\(\(\) => removeTaxonomyAliasAction\(a\.id\)[\s\S]{0,1500}onClick=\{\(\) => setRemoveAliasId\(a\.id\)\}/, 'removeTaxonomyAliasAction(a.id)'],
       ['components/admin/knowledge/knowledge-draft-editor.tsx', /window\.confirm\(`Remove section \$\{i \+ 1\}\?`\) && setSections\(/, 'setSections(sections.filter'],

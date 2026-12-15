@@ -218,6 +218,12 @@ test('N-8 breadcrumbs, tabs, Ctrl-K entries come from the nav', () => {
   assert(!NAV.searchEntries(N).some((x) => /Bulk importer/.test(x.label)) && NAV.activeHref('/admin/questions/add/bulk', N) === '/admin/questions', 'the sub-page is not a Ctrl-K entry; the sidebar stays on Questions');
   const noPages = N.map((g) => ({ ...g, items: g.items.map((it) => ({ ...it, tabs: it.tabs && it.tabs.map(({ pages, ...t }) => t) })) }));
   assert(NAV.breadcrumbs('/admin/questions/add/bulk', noPages).length === 3, 'negative control: without NavTab.pages the path has 3 parts');
+  // ADMIN-UX-17 (decision 160): one exam's page is a path-only sub-page of the Exams tab — Exams / Exam (the page puts the
+  // exam's name there); not a Ctrl-K entry; the sidebar stays on Exams. Same negative control.
+  const one = NAV.breadcrumbs('/admin/exams/onboarding', N);
+  assert(JSON.stringify(one.map((c) => c.label)) === JSON.stringify(['Exams', 'Exam']) && one[0].href === '/admin/exams', `exam page path: ${JSON.stringify(one)}`);
+  assert(!NAV.searchEntries(N).some((x) => x.href === '/admin/exams/onboarding') && NAV.activeHref('/admin/exams/onboarding', N) === '/admin/exams', 'the exam page: no Ctrl-K entry, sidebar on Exams');
+  assert(!NAV.breadcrumbs('/admin/exams/onboarding', noPages).some((c) => c.label === 'Exam'), 'negative control: without NavTab.pages there is no Exam part');
   const e = NAV.searchEntries(N);
   // ADMIN-UX-2 (decision #134): no "Intakes" tab and no "Syllabus import (being rebuilt)" action any more
   assert(e.some((x) => x.kind === 'action') && !e.some((x) => /being rebuilt|Intakes/.test(x.label)) && e.some((x) => x.kind === 'page' && x.label === 'Questions › Review'), 'search entries');

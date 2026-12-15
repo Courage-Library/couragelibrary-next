@@ -8,6 +8,7 @@
 import { createAdminServerSupabaseClient } from '@/lib/supabase/server';
 import { ExamModuleRegistry } from '@/services/exam-knowledge/exam-module-registry';
 import { ExamModuleKey } from '@/types/exam-knowledge';
+import { errorCode, reportWriteFailure } from '@/lib/ops/write-failure';
 
 export type ReadinessDimension =
   | 'IDENTITY'
@@ -56,6 +57,11 @@ export type OnboardingReadinessStatus =
   | 'PUBLISHED'
   | 'BLOCKED';
 
+/** ADMIN-UX-17: what the published-syllabus read answered; UNAVAILABLE = it could not be read (never "no syllabus"). */
+export type ReadinessSyllabusState = 'AVAILABLE' | 'NO_SYLLABUS' | 'UNAVAILABLE';
+/** ADMIN-UX-17: why it could not be read; null when it was read. */
+export type ReadinessSyllabusReason = 'READ_FAILED' | 'UNEXPECTED_ANSWER' | null;
+
 export interface ExamReadinessReport {
   status: OnboardingReadinessStatus;
   examId: string;
@@ -72,6 +78,9 @@ export interface ExamReadinessReport {
   completedChecks: ReadinessCheckItem[];
   dimensionBreakdown: Record<ReadinessDimension, DimensionSummary>;
   evaluatedAt: string;
+  /** ADMIN-UX-17 (read-only): lets the page tell "could not check" from "nothing published"; no check reads it */
+  syllabusState: ReadinessSyllabusState;
+  syllabusReason: ReadinessSyllabusReason;
 }
 
 export class ExamReadinessService {
@@ -152,6 +161,7 @@ export class ExamReadinessService {
 
     // 5. Canonical syllabus (GAP2-4b): the published read model for the exam / cycle (no legacy tables)
     let syllabusState: 'AVAILABLE' | 'NO_SYLLABUS' | 'UNAVAILABLE' = 'UNAVAILABLE';
+    let syllabusReadError: unknown = null; // ADMIN-UX-17: kept for the reason + the code in the log
     let syllabusTopics = 0;
     let syllabusUnits = 0;
     try {
@@ -165,9 +175,14 @@ export class ExamReadinessService {
         syllabusTopics = Number(model.totals?.topics ?? 0);
         syllabusUnits = (model.nodes ?? []).filter((n) => n.kind === 'UNIT').length;
       }
-    } catch (_) {
+      syllabusReadError = rmErr;
+    } catch (err) {
       syllabusState = 'UNAVAILABLE';
+      syllabusReadError = err;
     }
+    // ADMIN-UX-17: the failure was dropped before. Only the error code is logged (no message, no ids).
+    const syllabusReason: ReadinessSyllabusReason = syllabusState !== 'UNAVAILABLE' ? null : syllabusReadError ? 'READ_FAILED' : 'UNEXPECTED_ANSWER';
+    if (syllabusReason) reportWriteFailure({ fn: 'ExamReadinessService.evaluateReadiness', table: 'fn_exam_syllabus_read_model', op: 'rpc', code: errorCode(syllabusReadError) ?? syllabusReason });
 
     // 6. Fetch Sources
     let sources: any[] = [];
@@ -530,6 +545,8 @@ export class ExamReadinessService {
       completedChecks,
       dimensionBreakdown,
       evaluatedAt: new Date().toISOString(),
+      syllabusState,
+      syllabusReason,
     };
   }
 }

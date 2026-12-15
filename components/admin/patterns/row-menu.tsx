@@ -16,7 +16,7 @@ export interface RowMenuItem {
  * (aria-haspopup, aria-expanded), a menu positioned under it (absolute — never a fixed overlay), arrow keys, Escape
  * and a click outside close it and give focus back to the button.
  */
-export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] }) {
+export function RowMenu({ label, items, triggerClass }: { label: string; items: RowMenuItem[]; /** ADMIN-UX-17: the button look outside a table row */ triggerClass?: string }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -55,7 +55,7 @@ export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] 
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen((o) => !o)}
-        className="focus-ring inline-flex size-10 items-center justify-center rounded-control text-fg-secondary hover:bg-ink-100"
+        className={triggerClass ?? "focus-ring inline-flex size-10 items-center justify-center rounded-control text-fg-secondary hover:bg-ink-100"}
         data-row-menu=""
       >
         <MoreHorizontal aria-hidden="true" className="size-4" />
@@ -69,7 +69,7 @@ export function RowMenu({ label, items }: { label: string; items: RowMenuItem[] 
               role="menuitem"
               disabled={it.disabled}
               onClick={() => {
-                setOpen(false);
+                close(); // focus is back on the button, so a dialog opened from here returns to it
                 it.onSelect();
               }}
               className={cn(
