@@ -256,7 +256,7 @@ export function LogoDrawer({
         {busy === "preparing" && <ProgressBar label="Preparing the image…" indeterminate showValue={false} />}
 
         <section aria-label="Preview" className="rounded-card border border-line bg-white p-4" data-logo-preview="">
-          <p className="text-[12px] font-semibold uppercase tracking-wide text-fg-secondary">Preview</p>
+          <p className="text-[12px] font-semibold text-fg-secondary">Preview</p>
           {prepared && (
             <p className="mt-1 text-[12px] text-fg-secondary" data-logo-prepared="">
               Resized to 512 × 512, {formatSize(prepared.bytes)} (original {prepared.sourceWidth} × {prepared.sourceHeight}, {formatSize(prepared.sourceBytes)}).

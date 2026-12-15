@@ -369,6 +369,21 @@ export function AdminQuestionManager({
       <StudioPageHeader
         title="Question bank"
         description="Every question, by exam: what students see, what is waiting for review and what still needs a subtopic."
+        picker={
+          <div className="max-w-md" data-bank-exam-picker="">
+            <ExamPicker
+              exams={pickerExams}
+              label="Exam"
+              allowAll={{ value: "ALL", label: "All exams" }}
+              selectedId={examId}
+              onChange={(v) => {
+                setExamId(v);
+                setSelected(new Set());
+                resetPage();
+              }}
+            />
+          </div>
+        }
         primary={
           <Link href="/admin/questions/add" className={studioPrimaryAction}>
             <PlusCircle aria-hidden="true" className="size-4" />
@@ -383,19 +398,6 @@ export function AdminQuestionManager({
         </Alert>
       )}
 
-      <div className="max-w-md" data-bank-exam-picker="">
-        <ExamPicker
-          exams={pickerExams}
-          label="Exam"
-          allowAll={{ value: "ALL", label: "All exams" }}
-          selectedId={examId}
-          onChange={(v) => {
-            setExamId(v);
-            setSelected(new Set());
-            resetPage();
-          }}
-        />
-      </div>
 
       <StudioStatStrip
         label={`Questions of ${examTitle}`}
@@ -404,10 +406,10 @@ export function AdminQuestionManager({
           resetPage();
         }}
         stats={[
-          { key: "published", label: "Published", value: counts.published, tone: "green", active: chip === "published" },
-          { key: "draft", label: "Drafts", value: counts.draft, tone: "orange", active: chip === "draft" },
-          { key: "review", label: "Waiting for review", value: counts.review, tone: "blue", active: chip === "review" },
-          { key: "nosubtopic", label: "Without a subtopic", value: counts.nosubtopic, tone: "muted", active: chip === "nosubtopic" },
+          { key: "published", label: "Published", value: counts.published, active: chip === "published" },
+          { key: "draft", label: "Drafts", value: counts.draft, active: chip === "draft" },
+          { key: "review", label: "Waiting for review", value: counts.review, active: chip === "review" },
+          { key: "nosubtopic", label: "Without a subtopic", value: counts.nosubtopic, active: chip === "nosubtopic" },
         ]}
       />
 
@@ -538,7 +540,7 @@ export function AdminQuestionManager({
         <div className="overflow-x-auto rounded-card border border-line bg-surface">
           <table className="w-full border-collapse sm:min-w-[44rem] text-left text-[14px]" data-bank-table="">
             <caption className="sr-only">Questions of {examTitle}</caption>
-            <thead className="border-b border-line bg-ink-50 text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">
+            <thead className="border-b border-line bg-ink-50 text-caption font-medium text-cl-slate">
               <tr>
                 <th scope="col" className="w-12 px-3 py-2">
                   <input type="checkbox" checked={allOnPage} onChange={togglePage} aria-label="Select all questions on this page" className="size-5" />
@@ -758,7 +760,7 @@ function QuestionPanelBody({ q }: { q: AdminQuestionHierarchyItem }) {
   return (
     <div className="space-y-5" data-bank-panel="">
       <section aria-labelledby="qb-panel-student">
-        <h3 id="qb-panel-student" className="mb-2 text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">Student view</h3>
+        <h3 id="qb-panel-student" className="mb-2 text-body-sm font-semibold text-cl-charcoal">Student view</h3>
         <div className="rounded-card border border-line p-3">
           <QuestionRenderer
             questionNumber={1}
@@ -773,15 +775,15 @@ function QuestionPanelBody({ q }: { q: AdminQuestionHierarchyItem }) {
         </div>
       </section>
       <section aria-labelledby="qb-panel-answer">
-        <h3 id="qb-panel-answer" className="mb-1 text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">Answer</h3>
+        <h3 id="qb-panel-answer" className="mb-1 text-body-sm font-semibold text-cl-charcoal">Answer</h3>
         <p className="text-[15px] font-semibold text-fg">{q.correctOptionKey ? `Option ${q.correctOptionKey}` : "No valid answer key — choose one in Edit"}</p>
       </section>
       <section aria-labelledby="qb-panel-expl">
-        <h3 id="qb-panel-expl" className="mb-1 text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">Explanation</h3>
+        <h3 id="qb-panel-expl" className="mb-1 text-body-sm font-semibold text-cl-charcoal">Explanation</h3>
         <p className="whitespace-pre-wrap text-[14px] text-fg">{q.explanationMd}</p>
       </section>
       <section aria-labelledby="qb-panel-facts">
-        <h3 id="qb-panel-facts" className="mb-1 text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">Details</h3>
+        <h3 id="qb-panel-facts" className="mb-1 text-body-sm font-semibold text-cl-charcoal">Details</h3>
         <dl className="grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-4 gap-y-1.5 text-[14px]">
           {facts.map(([k, v]) => (
             <React.Fragment key={k}>
@@ -792,7 +794,7 @@ function QuestionPanelBody({ q }: { q: AdminQuestionHierarchyItem }) {
         </dl>
       </section>
       <section aria-labelledby="qb-panel-mocks">
-        <h3 id="qb-panel-mocks" className="mb-1 text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">In mock tests</h3>
+        <h3 id="qb-panel-mocks" className="mb-1 text-body-sm font-semibold text-cl-charcoal">In mock tests</h3>
         {q.mockTestAssociations.length === 0 ? (
           <p className="text-[14px] text-fg-secondary">Not used in a mock test yet.</p>
         ) : (

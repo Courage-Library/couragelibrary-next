@@ -15,7 +15,11 @@ import {
   studioPrimaryAction,
   studioQuietAction,
   type StudioStat,
+  tileClass,
+  tileLabelClass,
+  tileNumberClass,
 } from "@/components/admin/studio/studio-page";
+import { cn } from "@/components/ui/cn";
 import { normalizeTaxonomyName } from "@/lib/taxonomy/normalize";
 import {
   HISTORY_LABELS,
@@ -971,21 +975,21 @@ function NodePanel({
           </h3>
           <dl className="grid grid-cols-2 gap-2 text-[13px]">
             {hasQuestionColumn(node.nodeType) ? (
-              <div className="rounded-control border border-line px-3 py-2" data-count="questions">
-                <dt className="text-fg-secondary">Questions</dt>
-                <dd className="text-[18px] font-bold tabular-nums text-fg">{usage && usage.questions !== null ? usage.questions : "…"}</dd>
+              <div className={tileClass()} data-count="questions">
+                <dt className={cn(tileLabelClass, "order-2")}>Questions</dt>
+                <dd className={cn(tileNumberClass, "order-1")}>{usage && usage.questions !== null ? usage.questions.toLocaleString("en-IN") : "…"}</dd>
               </div>
             ) : (
-              <div className="rounded-control border border-line px-3 py-2" data-count="children">
-                <dt className="text-fg-secondary">Below it</dt>
-                <dd className="text-[13px] font-semibold text-fg">
+              <div className={tileClass()} data-count="children">
+                <dt className={cn(tileLabelClass, "order-2")}>Below it</dt>
+                <dd className="order-1 text-body-sm font-semibold text-cl-charcoal">
                   {node.nodeType === "SUBJECT" ? `${plural(kids.topics, "topic")} · ${plural(kids.subtopics, "subtopic")}` : plural(kids.concepts, "concept")}
                 </dd>
               </div>
             )}
-            <div className="rounded-control border border-line px-3 py-2" data-count="exams">
-              <dt className="text-fg-secondary">Exams</dt>
-              <dd className="text-[18px] font-bold tabular-nums text-fg">{usage ? usage.exams.length : "…"}</dd>
+            <div className={tileClass()} data-count="exams">
+              <dt className={cn(tileLabelClass, "order-2")}>Exams</dt>
+              <dd className={cn(tileNumberClass, "order-1")}>{usage ? usage.exams.length : "…"}</dd>
             </div>
           </dl>
           {usageError && !usage && (
@@ -1048,7 +1052,7 @@ function NodePanel({
               {aliases.map((a) => (
                 <li key={a.id} className="inline-flex items-center gap-1 rounded-control border border-line bg-surface py-0.5 pl-2.5 pr-0.5 text-[13px]">
                   <span>{a.alias}</span>
-                  <span className="text-[11px] uppercase text-ink-500">{a.language === "hi" ? "HI" : "EN"}</span>
+                  <span className="text-[11px] text-ink-500">{a.language === "hi" ? "HI" : "EN"}</span>
                   {removeAliasId === a.id ? (
                     <span className="inline-flex items-center gap-1" data-alias-confirm="">
                       <span className="pl-1 text-[13px] font-semibold text-fg">Remove?</span>
@@ -1342,7 +1346,7 @@ function EditNamesDrawer({
         )}
         {stateAllowed && (
           <StudioField label="State code (two letters)" htmlFor="node-state">
-            <input id="node-state" value={stateCode} onChange={(e) => setStateCode(e.target.value.toUpperCase())} maxLength={2} className={`${studioControl} font-mono uppercase`} />
+            <input id="node-state" value={stateCode} onChange={(e) => setStateCode(e.target.value.toUpperCase())} maxLength={2} className={`${studioControl}`} />
           </StudioField>
         )}
       </div>

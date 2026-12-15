@@ -214,11 +214,11 @@ export function CurrentAffairsQuizModal({ isOpen, onClose }: CurrentAffairsQuizM
                     </span>
                   ) : isDraft ? (
                     <span className="inline-flex items-center px-2.5 py-0.5 rounded-badge text-xs font-bold bg-purple-100 text-purple-800">
-                      DRAFT READY
+                      Draft ready
                     </span>
                   ) : isShortage ? (
                     <span className="inline-flex items-center px-2.5 py-0.5 rounded-badge text-xs font-bold bg-rose-100 text-rose-800">
-                      SHORTAGE BLOCKED
+                      Shortage blocked
                     </span>
                   ) : (
                     <span className="inline-flex items-center px-2.5 py-0.5 rounded-badge text-xs font-bold bg-emerald-100 text-emerald-800">

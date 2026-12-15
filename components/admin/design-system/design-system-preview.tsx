@@ -31,6 +31,7 @@ import { ResultSummary } from "@/components/ui/domain/result-summary";
 import { TestCard } from "@/components/ui/domain/test-card";
 import { SubjectNode, TopicNode } from "@/components/ui/domain/topic-node";
 import { ContrastTable, DialogDemos, LoadingButtonDemo, TagDemo, ToastDemo, TokenValue, StudyComfortDemo } from "./demos";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 
 // Every class below is written out in full so Tailwind generates it.
 const SCALES: Array<{ name: string; swatches: Array<[string, string]> }> = [
@@ -156,11 +157,10 @@ export function DesignSystemPreview() {
         <Badge tone="info" className="w-fit">
           UX-1a preview · sample data only
         </Badge>
-        <h1 className="text-h1 font-bold text-fg">Design system</h1>
-        <p className="max-w-prose text-body text-fg-secondary">
-          Tokens and components for every student page: clean, premium, light, trustworthy. Light only, English only, WCAG 2.2 AA,
-          mobile first. Check this page at 390, 768 and 1440 px.
-        </p>
+        <StudioPageHeader
+          title="Design system"
+          description="Tokens and components for every student page: clean, premium, light, trustworthy. Light only, English only, WCAG 2.2 AA, mobile first. Check this page at 390, 768 and 1440 px."
+        />
         <nav aria-label="Design system sections">
           <ul className="flex flex-wrap gap-2">
             {SECTIONS.map(([id, label]) => (

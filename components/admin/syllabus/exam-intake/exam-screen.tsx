@@ -9,6 +9,7 @@ import type { ExamScreen } from "@/services/syllabus/exam-intake.service";
 import type { SyllabusValidationReport } from "@/types/syllabus";
 import { publishSyllabusVersionAction, validateSyllabusVersionAction } from "@/app/(site)/admin/syllabus/actions";
 import { Chip, btn, btnGhost, btnPrimary, card, crumbLink } from "./ui";
+import { StudioPageHeader, studioLabel } from "@/components/admin/studio/studio-page";
 
 /**
  * EXAM-INTAKE-1 E2 screen 2 (mockup v4.1): one exam. The cycle + tier is an EXISTING pattern (Mock Tests › Patterns);
@@ -31,22 +32,23 @@ export function ExamScreenView({ screen, loadError }: { screen: ExamScreen | nul
   return (
     <div className="flex flex-col gap-6 font-sans text-fg" data-exam-screen="">
       <Crumb exam={screen.exam} />
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-[28px] font-bold leading-tight">
-            {screen.exam.title} {sel && <span className="font-light text-fg-secondary">{sel.pattern.cycleYear}</span>}
-          </h1>
-          <p className="mt-1 text-body-sm text-fg-secondary">
-            {sel?.published ? `Published · v${sel.published.versionNumber}. ` : ""}
-            {sel?.draft ? "Draft open. Students see nothing until you publish." : sel?.published ? "Students see the published version." : sel ? "Not started." : "Add a pattern first: the subjects come from it."}
-          </p>
-          {screen.patterns.length > 0 && (
-            <label className="mt-3 flex items-center gap-2 text-body-sm font-semibold" htmlFor="exam-pattern">
+      <StudioPageHeader
+        title={
+          <>
+            {screen.exam.title} {sel && <span className="font-light text-cl-slate">{sel.pattern.cycleYear}</span>}
+          </>
+        }
+        description={`${sel?.published ? `Published · v${sel.published.versionNumber}. ` : ""}${
+          sel?.draft ? "Draft open. Students see nothing until you publish." : sel?.published ? "Students see the published version." : sel ? "Not started." : "Add a pattern first: the subjects come from it."
+        }`}
+        picker={
+          screen.patterns.length > 0 && (
+            <label className={`flex flex-col gap-1 ${studioLabel}`} htmlFor="exam-pattern">
               Cycle and tier
               <select
                 id="exam-pattern"
                 data-exam-pattern-select=""
-                className="focus-ring h-11 rounded-control border border-line-control bg-surface px-3 text-body font-normal"
+                className="focus-ring h-11 rounded-control border border-line-control bg-surface px-3 text-body font-normal text-cl-charcoal"
                 value={sel?.pattern.id ?? ""}
                 onChange={(e) => router.push(`/admin/syllabus/exams/${screen.exam.id}?pattern=${e.target.value}`)}
               >
@@ -58,10 +60,10 @@ export function ExamScreenView({ screen, loadError }: { screen: ExamScreen | nul
                 ))}
               </select>
             </label>
-          )}
-        </div>
-        {sel && <PublishBox sel={sel} />}
-      </header>
+          )
+        }
+        actions={sel && <PublishBox sel={sel} />}
+      />
 
       {!sel ? (
         <section className={card} data-exam-no-pattern="">
@@ -180,7 +182,7 @@ function SubjectTable({ examId, patternId, rows, draftId, blocked }: { examId: s
     <div className="overflow-x-auto rounded-card border border-line" data-exam-subjects="">
       <table className="w-full min-w-[620px] border-collapse text-body-sm">
         <thead>
-          <tr className="bg-ink-50 text-left text-[12px] uppercase tracking-[.04em] text-fg-secondary">
+          <tr className="bg-ink-50 text-left text-[12px] text-fg-secondary">
             <th className="px-4 py-3 font-semibold">Subject</th>
             <th className="px-4 py-3 font-semibold">Status</th>
             <th className="px-4 py-3 font-semibold">Reused</th>

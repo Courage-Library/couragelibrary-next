@@ -14,7 +14,8 @@ import { importExamKnowledgeAction } from "@/actions/exam-knowledge-import.actio
 import { EXAM_PROMPT_CONTRACT_VERSION, type ExamFiveGateValidationResult, type ExamModuleKey } from "@/types/exam-knowledge";
 import { GATE_LABELS, docHref, writeHref } from "@/lib/admin/knowledge-view";
 import { CycleSelect } from "./cycle-select";
-import { KnowledgeHeader, KnowledgePill, KnowledgeTabs, Notice, btnGhost } from "./knowledge-ui";
+import { KnowledgePill, KnowledgeTabs, Notice, btnGhost } from "./knowledge-ui";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 
 /**
  * ADMIN-UX-6 · screen 2 "Write" — three steps: 1 Choose (exam picker, cycle, module) · 2 Copy the prompt · 3 Paste the
@@ -153,7 +154,7 @@ export function KnowledgeWrite({
   return (
     <div className="flex w-full min-w-0 flex-col gap-4 pb-10" data-knowledge-screen="write">
       <KnowledgeTabs current="write" queueCount={queueCount} />
-      <KnowledgeHeader title="Write a guide" lead="Three steps. The answer is checked and saved as a draft — nothing is published." />
+      <StudioPageHeader title="Write a guide" description="Three steps. The answer is checked and saved as a draft — nothing is published." />
 
       <div className="grid min-w-0 gap-3 lg:grid-cols-3">
         {/* 1 · Choose */}

@@ -25,6 +25,7 @@ import {
   type Tag,
   type TagTone,
 } from "@/lib/lessons/lesson-list-view";
+import { TileNumber, tileClass, tileLabelClass, tileNumberClass } from "@/components/admin/studio/studio-page";
 
 /** the two language column labels (table headers; on a phone, the labels of the tags under the name) */
 const LANG_COL = { en: "English", hi: "Hindi" } as const;
@@ -101,17 +102,20 @@ export function LessonList({ data }: { data: LessonListData }) {
       </div>
 
       <div id="lesson-subject-panel" role="tabpanel" aria-labelledby={`lesson-subject-${current}`} className="flex min-w-0 flex-col gap-4">
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-4" data-lesson-stats="">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4" data-lesson-stats="">
           {STATS.map((s) => {
+            // ADMIN-CONSISTENCY-1: the shared Syllabus tile — number on top, sentence-case label below
             const inner = (
               <>
-                <span className="text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">{s.label}</span>
-                <span className="text-[24px] font-extrabold leading-none tabular-nums text-fg">{s.value === null ? "–" : s.value}</span>
+                <span className={tileNumberClass}>
+                  <TileNumber value={s.value} />
+                </span>
+                <span className={tileLabelClass}>{s.label}</span>
               </>
             );
-            const cls = "flex min-h-16 min-w-0 flex-col items-start justify-between gap-1.5 rounded-card border border-line bg-surface px-3 py-2.5 text-left";
+            const cls = tileClass();
             return s.href ? (
-              <Link key={s.key} href={s.href} className={cn(cls, "focus-ring hover:border-primary-200")} data-stat={s.key}>
+              <Link key={s.key} href={s.href} className={cn(cls, "focus-ring hover:border-cl-blue-line")} data-stat={s.key}>
                 {inner}
                 <span className="text-caption font-semibold text-cl-blue-text">Coverage →</span>
               </Link>
@@ -193,7 +197,7 @@ export function LessonList({ data }: { data: LessonListData }) {
                       ["Used by", "hidden lg:table-cell"],
                       ["Updated", "hidden md:table-cell"],
                     ].map(([h, cls]) => (
-                      <th key={h} scope="col" className={cn("whitespace-nowrap px-3 py-3 text-caption font-medium uppercase tracking-wide text-cl-slate sm:px-4", cls)}>
+                      <th key={h} scope="col" className={cn("whitespace-nowrap px-3 py-3 text-caption font-medium text-cl-slate sm:px-4", cls)}>
                         {h}
                       </th>
                     ))}

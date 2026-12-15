@@ -505,7 +505,7 @@ test('P-09 Cycles: "Recruitment cycles", picker + Add cycle, timeline of the exi
   const src = read(CYC);
   const view = read(CYC_VIEW);
   rule(src, view);
-  fires(() => rule(swap(src, '            Recruitment cycles\n', '            Schedules\n'), view), 'old title');
+  fires(() => rule(swap(src, 'title="Recruitment cycles"', 'title="Schedules"'), view), 'old title');
   fires(() => rule(swap(src, '<details className="group', '<details open className="group'), view), 'past cycles unfolded');
   fires(() => rule(src.replace('</section>\n  );\n}', '<p>Daily program moved to Tests</p></section>\n  );\n}'), view), 'a "moved to" note');
   fires(() => rule(src, swap(view, 'byYear.find((c) => ["ACTIVE", "UPCOMING"].includes(c.status)) || byYear[0]', 'byYear[byYear.length - 1]')), 'students-see uses another cycle');

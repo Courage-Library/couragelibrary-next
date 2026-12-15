@@ -239,7 +239,7 @@ export function AdminSearch({
     );
   };
   const groupHead = (id: string, label: string) => (
-    <p id={id} className="px-3 pb-1 pt-2 text-caption font-semibold uppercase tracking-wide text-fg-secondary">
+    <p id={id} className="px-3 pb-1 pt-2 text-caption font-semibold text-fg-secondary">
       {label}
     </p>
   );

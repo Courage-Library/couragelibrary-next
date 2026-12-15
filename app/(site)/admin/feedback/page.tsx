@@ -3,6 +3,7 @@ import { FEEDBACK_ADMIN_LIMIT, listFeedback } from "@/lib/expo/feedback-store.se
 import { summarizeFeedback } from "@/lib/expo/feedback-summary";
 import { applyFeedbackFilter, istRange, parseFeedbackFilter, showingLine } from "@/lib/expo/feedback-filter";
 import { FeedbackDashboard } from "@/components/admin/feedback/feedback-dashboard";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 
 export const dynamic = "force-dynamic";
 
@@ -25,8 +26,7 @@ export default async function AdminFeedbackPage({ searchParams }: { searchParams
   if (rows === null || read === null) {
     return (
       <div className="flex flex-col gap-2">
-        <h1 className="text-h1 font-semibold text-cl-charcoal">Feedback</h1>
-        <p className="text-body text-cl-slate">Feedback could not be loaded right now. Try again in a minute.</p>
+        <StudioPageHeader title="Feedback" description="Feedback could not be loaded right now. Try again in a minute." />
       </div>
     );
   }

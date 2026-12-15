@@ -96,7 +96,7 @@ export function CurrentAffairsTable({
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
-            <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold text-[11px] uppercase tracking-wider">
+            <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold text-[11px]">
               <th className="py-3 px-4 min-w-[280px]">Headline &amp; Slug</th>
               <th className="py-3 px-3 min-w-[95px]">Event Date</th>
               <th className="py-3 px-3 min-w-[120px]">Category</th>

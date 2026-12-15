@@ -11,7 +11,8 @@ import type { PickerExam } from "@/lib/admin/exam-picker-core";
 import { actionErrorMessage } from "@/lib/actions/action-result";
 import { discardDraftVersionAction } from "@/actions/admin-exam-knowledge.actions";
 import { QUEUE_FILTERS, STAGE_CHIP, STAGE_LABEL, authorLabel, canDeleteDraft, docHref, docStage, istDateTime, queueKind, type QueueFilter } from "@/lib/admin/knowledge-view";
-import { KnowledgeHeader, KnowledgePill, KnowledgeTabs, Notice } from "./knowledge-ui";
+import { KnowledgePill, KnowledgeTabs, Notice } from "./knowledge-ui";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 import { QueueRowMenu } from "./queue-row-menu";
 
 /**
@@ -60,7 +61,7 @@ export function KnowledgeQueue({ items, pickerExams, examFilter }: { items: Queu
   return (
     <div className="flex w-full min-w-0 flex-col gap-4 pb-10" data-knowledge-screen="queue">
       <KnowledgeTabs current="queue" queueCount={items.length} />
-      <KnowledgeHeader title="Queue" lead="Everything not yet published, across all exams." />
+      <StudioPageHeader title="Queue" description="Everything not yet published, across all exams." />
       {message && <Notice kind={message.kind}>{message.text}</Notice>}
 
       <div className={cn(card, "min-w-0 overflow-hidden")}>
@@ -89,7 +90,7 @@ export function KnowledgeQueue({ items, pickerExams, examFilter }: { items: Queu
         <div className="md:overflow-x-auto">
           <table className="w-full border-collapse text-body-sm max-md:block md:min-w-[720px]" data-knowledge-queue="">
             <thead className="max-md:hidden">
-              <tr className="text-left text-caption uppercase tracking-wide text-cl-slate">
+              <tr className="text-left text-caption text-cl-slate">
                 <th className="px-4 py-2.5 font-medium">Guide</th>
                 <th className="px-4 py-2.5 font-medium">Version</th>
                 <th className="px-4 py-2.5 font-medium">Status</th>

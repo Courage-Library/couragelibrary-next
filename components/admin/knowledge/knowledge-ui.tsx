@@ -72,18 +72,6 @@ export function StepBar({ stage }: { stage: DocStage }) {
   );
 }
 
-export function KnowledgeHeader({ title, lead, children }: { title: string; lead?: string; children?: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-      <div className="min-w-0">
-        <h1 className="text-h1 font-semibold text-cl-charcoal">{title}</h1>
-        {lead && <p className="mt-1 text-body-sm text-cl-slate">{lead}</p>}
-      </div>
-      {children && <div className="flex min-w-0 flex-wrap items-end gap-2.5">{children}</div>}
-    </div>
-  );
-}
-
 export function Notice({ kind, children }: { kind: "ok" | "error"; children: React.ReactNode }) {
   return (
     <p

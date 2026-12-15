@@ -174,7 +174,7 @@ export function CurrentAffairsHistoryModal({
                         {getStatusBadge(ver.status)}
                         {article.publishedVersionId === ver.id && (
                           <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200">
-                            CURRENT PUBLISHED POINTER
+                            Current published pointer
                           </span>
                         )}
                       </div>

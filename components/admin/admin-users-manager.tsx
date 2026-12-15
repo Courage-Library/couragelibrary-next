@@ -3,6 +3,7 @@ import type { StudentDirectoryView } from "@/lib/admin/students-core";
 import { CountCard } from "@/components/admin/inbox/ui";
 import { StudentsBrowser } from "@/components/admin/students/students-browser";
 import type { DetailLoader } from "@/components/admin/students/student-panel";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 
 /**
  * ADMIN-UX-13 (item 149): Admin › Students. Server component: the H1, the four counts and the missing-profile warning; the
@@ -14,10 +15,7 @@ export function AdminUsersManager({ view, nowMs, initialStudentId = null, load }
   const c = view.counts;
   return (
     <div className="flex max-w-6xl flex-col gap-5 pb-12" data-students-page="">
-      <header>
-        <h1 className="text-h1 font-semibold text-cl-charcoal">Students</h1>
-        <p className="mt-1 text-body-sm text-cl-slate">Everyone who has signed up. Test accounts are left out of the counts.</p>
-      </header>
+      <StudioPageHeader title="Students" description="Everyone who has signed up. Test accounts are left out of the counts." />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-student-counts="">
         <CountCard label="Students" value={c ? c.students : null} />

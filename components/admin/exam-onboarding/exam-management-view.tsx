@@ -10,6 +10,7 @@ import { examsHref, type CategoryOption, type ExamListFilters, type ExamListRow,
 import { AddExamButton } from "./add-exam-dialog";
 import { ExamRowMenu } from "./exam-row-menu";
 import { ExamsFilterBar } from "./exams-filter-bar";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 import { btnSecondary, card, chipOff, chipOn, pillDraft, pillLive } from "./exams-ui";
 
 /**
@@ -63,13 +64,11 @@ export function ExamManagementView({ rows, counts, filters, categories, conducti
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-5 pb-10" data-admin-exams="">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="text-h1 font-semibold text-cl-charcoal">Exams</h1>
-          <p className="mt-1 text-body-sm text-cl-slate">Every exam, its setup progress, and where to manage it.</p>
-        </div>
-        <AddExamButton conductingOrgs={conductingOrgs} categoryOptions={categoryOptions} />
-      </div>
+      <StudioPageHeader
+        title="Exams"
+        description="Every exam, its setup progress, and where to manage it."
+        primary={<AddExamButton conductingOrgs={conductingOrgs} categoryOptions={categoryOptions} />}
+      />
 
       <ExamsFilterBar filters={filters} counts={counts} categories={categories} />
 
@@ -93,7 +92,7 @@ export function ExamManagementView({ rows, counts, filters, categories, conducti
               <thead>
                 <tr className="border-b border-cl-line text-left">
                   {["Exam", "Conducting body", "Category", "Cycle", "Setup", "Status"].map((h) => (
-                    <th key={h} scope="col" className="whitespace-nowrap px-3 py-3 text-caption font-medium uppercase tracking-wide text-cl-slate">
+                    <th key={h} scope="col" className="whitespace-nowrap px-3 py-3 text-caption font-medium text-cl-slate">
                       {h}
                     </th>
                   ))}

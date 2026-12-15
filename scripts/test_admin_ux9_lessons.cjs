@@ -123,7 +123,8 @@ const F = {
 
 /** byte pins: main ff00b3b3 (unchanged by ADMIN-UX-9; re-pinned on the rebases to main's bytes, same meaning: studio-page.tsx —
  *  ADMIN-UX-11 added an optional heading level; admin-top-header.tsx / admin-section-bar.tsx — ADMIN-UX-8 / -16 top bar and
- *  sidebar) — a change here is not a UI change */
+ *  sidebar; ADMIN-CONSISTENCY-1 (15 Dec): the shared Syllabus-pattern header / tile / field label, owner mockup #159) — a
+ *  change here is not a lessons-lane change */
 const PIN = {
   'app/(site)/admin/lessons/actions.ts': '8eea5679b4840ad0',
   'services/lessons/lesson-admin.service.ts': 'c7b01171fbd9cf62',
@@ -136,7 +137,7 @@ const PIN = {
   // decision 157); the Lessons top bar is unchanged (T-01 still checks it)
   'components/admin/admin-section-bar.tsx': 'e45e50e63daf47a8',
   'components/admin/pill-tabs.tsx': '6f07fdb456d96b11',
-  'components/admin/studio/studio-page.tsx': '4ca1b359073a6ed7',
+  'components/admin/studio/studio-page.tsx': '774b4e5b16bc5b50',
   'services/learning/coverage.service.ts': 'b690b74b308194bf',
   'services/learning/exam-membership.service.ts': '554e8b4458f31d92',
   'app/(site)/admin/lessons/[id]/translate/page.tsx': '05ce3a1c7648a510',

@@ -251,7 +251,7 @@ export function ReviewQueue({
         <div className="overflow-x-auto rounded-card border border-line bg-surface">
           <table className="w-full border-collapse sm:min-w-[42rem] text-left text-[14px]" data-review-table="">
             <caption className="sr-only">Drafts to review</caption>
-            <thead className="border-b border-line bg-ink-50 text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">
+            <thead className="border-b border-line bg-ink-50 text-caption font-medium text-cl-slate">
               <tr>
                 <th scope="col" className="w-12 px-3 py-2">
                   <input
@@ -589,7 +589,7 @@ function ReviewPanel({
       {d && item && dialog !== "edit" && (
         <div className="space-y-5" data-review-panel="">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 ref={headingRef} tabIndex={-1} className="focus-ring text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">Student view</h3>
+            <h3 ref={headingRef} tabIndex={-1} className="focus-ring text-body-sm font-semibold text-cl-charcoal">Student view</h3>
             <SquareTag tone={stageTone(d.lifecycleStatus)}>{STAGE_LABEL[d.lifecycleStatus] ?? d.lifecycleStatus}</SquareTag>
           </div>
           <div className="rounded-card border border-line p-3">
@@ -603,21 +603,21 @@ function ReviewPanel({
             />
           </div>
           <section>
-            <h3 className="mb-1 text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">Answer</h3>
+            <h3 className="mb-1 text-body-sm font-semibold text-cl-charcoal">Answer</h3>
             <p className="text-[15px] font-semibold text-fg">{d.correctKey ? `Option ${d.correctKey}` : "No answer key"}</p>
           </section>
           <section>
-            <h3 className="mb-1 text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">Explanation</h3>
+            <h3 className="mb-1 text-body-sm font-semibold text-cl-charcoal">Explanation</h3>
             <p className="whitespace-pre-wrap text-[14px] text-fg">{d.explanationMd || "–"}</p>
           </section>
           {item.otherLanguageStem && (
             <section>
-              <h3 className="mb-1 text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">Other language</h3>
+              <h3 className="mb-1 text-body-sm font-semibold text-cl-charcoal">Other language</h3>
               <p className="whitespace-pre-wrap text-[14px] text-fg">{item.otherLanguageStem}</p>
             </section>
           )}
           <section>
-            <h3 className="mb-1 text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">Automatic checks</h3>
+            <h3 className="mb-1 text-body-sm font-semibold text-cl-charcoal">Automatic checks</h3>
             <ul className="space-y-1 text-[14px]" data-review-checks="">
               {item.checks.map((c) => (
                 <li key={c.id} className={c.ok ? "text-success-800" : c.blocking ? "text-danger-700" : "text-warning-800"}>
@@ -632,7 +632,7 @@ function ReviewPanel({
           </section>
           {d.reviewNotes && (
             <section>
-              <h3 className="mb-1 text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">Reviewer notes</h3>
+              <h3 className="mb-1 text-body-sm font-semibold text-cl-charcoal">Reviewer notes</h3>
               <p className="text-[14px] text-fg">{d.reviewNotes}</p>
             </section>
           )}
@@ -758,7 +758,7 @@ export function DraftEditor({
         <textarea id="de-stem" value={stem} onChange={(e) => setStem(e.target.value)} rows={4} className={`${studioControl} py-2`} />
       </StudioField>
       <fieldset className="space-y-2">
-        <legend className="text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">Options — mark the correct one</legend>
+        <legend className="text-caption font-medium text-cl-slate">Options — mark the correct one</legend>
         {options.map((o, idx) => (
           <div key={o.key} className="flex items-center gap-2">
             <input type="radio" name="de-correct" checked={correctKey === o.key} onChange={() => setCorrectKey(o.key)} aria-label={`Option ${o.key} is correct`} className="size-5 shrink-0" />

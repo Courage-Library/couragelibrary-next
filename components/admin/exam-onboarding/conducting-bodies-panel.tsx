@@ -7,6 +7,7 @@ import { ExamLogoBadge } from "@/components/exams/exam-logo-badge";
 import { LogoDrawer, type LogoDrawerDone, type LogoDrawerMode } from "@/components/admin/logos/logo-drawer";
 import { ToastProvider, useToast } from "@/components/ui/toast";
 import { examLogo } from "@/lib/logos/exam-logo";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 import type { ConductingOrgItem } from "@/services/exam-onboarding/exam-onboarding.service";
 
 /**
@@ -52,15 +53,12 @@ function Panel({ orgs, canEdit, usage }: { orgs: ConductingOrgItem[]; canEdit: b
   return (
     <section id="conducting-bodies" aria-labelledby="conducting-bodies-title" className="pb-10" data-conducting-bodies="">
       {/* ADMIN-UX-3: its own tab (/admin/exams/bodies) — the page title is this heading */}
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <h1 id="conducting-bodies-title" className="text-h1 font-semibold text-cl-charcoal">
-          Conducting bodies
-        </h1>
-        <p className="text-body-sm text-cl-slate">{missing ? `${missing} without a logo` : "Every body has its logo"}</p>
-      </div>
-      <p className="mt-1 text-body-sm text-cl-slate">
-        Every exam shows its conducting body&apos;s official logo before the exam&apos;s name.{canEdit ? " Open a body to add, replace or remove its logo." : " Only admins can change logos."}
-      </p>
+      <StudioPageHeader
+        id="conducting-bodies-title"
+        title="Conducting bodies"
+        description={`Every exam shows its conducting body's official logo before the exam's name.${canEdit ? " Open a body to add, replace or remove its logo." : " Only admins can change logos."}`}
+        meta={<span className="text-body-sm text-cl-slate">{missing ? `· ${missing} without a logo` : "· Every body has its logo"}</span>}
+      />
       <ul className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="Conducting bodies">
         {cards.map(({ org, logo, use }) => {
           const inner = (

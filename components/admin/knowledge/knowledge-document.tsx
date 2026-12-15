@@ -47,6 +47,7 @@ import { KnowledgeDraftEditor } from "./knowledge-draft-editor";
 import { KnowledgeHistory } from "./knowledge-history";
 import { KnowledgePill, Notice, StepBar } from "./knowledge-ui";
 import { ReviewChecklist } from "./review-checklist";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 
 /**
  * ADMIN-UX-6 · screens 4–5 (approved design admin-knowledge-v2): one page per document version — header with the guide's
@@ -270,80 +271,82 @@ export function KnowledgeDocument({ detail, savedChecks = [], moduleName, module
         </Notice>
       )}
 
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-        <div className="min-w-0">
-          <h1 className="text-h2 font-semibold text-cl-charcoal" data-knowledge-title="">
-            {title}
-          </h1>
-          <p className="mt-1 text-body-sm text-cl-slate" data-knowledge-meta="">
-            {examName} · {cycleYear ? `${cycleYear} cycle` : "Exam-wide"} · v{v.version_number} · from {authorLabel(v.author_type)} ·{" "}
-            {stage === "PUBLISHED" && v.published_at ? `published ${istDay(v.published_at)}` : istDay(v.created_at)}
-          </p>
-          {slug && (
-            <p className="mt-0.5 text-caption text-cl-slate" data-knowledge-slug="">
-              Page address: {slug}
+      <StudioPageHeader
+        title={title}
+        description={
+          <>
+            <p data-knowledge-meta="">
+              {examName} · {cycleYear ? `${cycleYear} cycle` : "Exam-wide"} · v{v.version_number} · from {authorLabel(v.author_type)} ·{" "}
+              {stage === "PUBLISHED" && v.published_at ? `published ${istDay(v.published_at)}` : istDay(v.created_at)}
             </p>
-          )}
-        </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-2" data-knowledge-actions="">
-          <KnowledgePill kind={STAGE_CHIP[stage]}>{v.is_published && !isCurrentPublished ? "Replaced" : STAGE_LABEL[stage]}</KnowledgePill>
-          {primary === "SUBMIT" && (
-            <>
-              <button type="button" className={btnSecondary} onClick={save} disabled={pending || !dirty} data-doc-save="">
-                {pending ? "Saving…" : "Save"}
+            {slug && (
+              <p className="mt-0.5 text-caption text-cl-slate" data-knowledge-slug="">
+                Page address: {slug}
+              </p>
+            )}
+          </>
+        }
+        actions={
+          <div className="flex min-w-0 flex-wrap items-center gap-2" data-knowledge-actions="">
+            <KnowledgePill kind={STAGE_CHIP[stage]}>{v.is_published && !isCurrentPublished ? "Replaced" : STAGE_LABEL[stage]}</KnowledgePill>
+            {primary === "SUBMIT" && (
+              <>
+                <button type="button" className={btnSecondary} onClick={save} disabled={pending || !dirty} data-doc-save="">
+                  {pending ? "Saving…" : "Save"}
+                </button>
+                <button type="button" className={btnPrimary} onClick={submit} disabled={pending} data-doc-primary="SUBMIT">
+                  {ACTION_LABEL.SUBMIT}
+                </button>
+              </>
+            )}
+            {primary === "APPROVE" && (
+              <>
+                <button type="button" className={btnSecondary} onClick={() => setDialog("changes")} disabled={pending} data-doc-changes="">
+                  Request changes
+                </button>
+                <button
+                  type="button"
+                  className={btnPrimary}
+                  onClick={approve}
+                  disabled={pending || checked.size !== CHECKLIST_ITEMS.length}
+                  title={checked.size !== CHECKLIST_ITEMS.length ? "Tick all 10 checklist points first" : undefined}
+                  data-doc-primary="APPROVE"
+                >
+                  {ACTION_LABEL.APPROVE}
+                </button>
+              </>
+            )}
+            {primary === "BUILD_PREVIEW" && (
+              <button type="button" className={btnPrimary} onClick={build} disabled={pending} data-doc-primary="BUILD_PREVIEW">
+                {pending ? "Building…" : ACTION_LABEL.BUILD_PREVIEW}
               </button>
-              <button type="button" className={btnPrimary} onClick={submit} disabled={pending} data-doc-primary="SUBMIT">
-                {ACTION_LABEL.SUBMIT}
-              </button>
-            </>
-          )}
-          {primary === "APPROVE" && (
-            <>
-              <button type="button" className={btnSecondary} onClick={() => setDialog("changes")} disabled={pending} data-doc-changes="">
-                Request changes
-              </button>
-              <button
-                type="button"
-                className={btnPrimary}
-                onClick={approve}
-                disabled={pending || checked.size !== CHECKLIST_ITEMS.length}
-                title={checked.size !== CHECKLIST_ITEMS.length ? "Tick all 10 checklist points first" : undefined}
-                data-doc-primary="APPROVE"
-              >
-                {ACTION_LABEL.APPROVE}
-              </button>
-            </>
-          )}
-          {primary === "BUILD_PREVIEW" && (
-            <button type="button" className={btnPrimary} onClick={build} disabled={pending} data-doc-primary="BUILD_PREVIEW">
-              {pending ? "Building…" : ACTION_LABEL.BUILD_PREVIEW}
-            </button>
-          )}
-          {primary === "PUBLISH" && (
-            <>
-              <button type="button" className={btnSecondary} onClick={build} disabled={pending} data-doc-rebuild="">
-                Rebuild preview
-              </button>
-              <button type="button" className={btnPrimary} onClick={() => setDialog("publish")} disabled={pending} data-doc-primary="PUBLISH">
-                {ACTION_LABEL.PUBLISH}
-              </button>
-            </>
-          )}
-          {primary === "NEW_REVISION" && (
-            <>
-              {studentUrl && (
-                <a href={studentUrl} target="_blank" rel="noopener" className={btnSecondary} data-doc-student="">
-                  View on student site <ExternalLink aria-hidden="true" className="size-4" />
-                  <span className="sr-only"> (opens in a new tab)</span>
-                </a>
-              )}
-              <button type="button" className={btnPrimary} onClick={revise} disabled={pending} data-doc-primary="NEW_REVISION">
-                {ACTION_LABEL.NEW_REVISION}
-              </button>
-            </>
-          )}
-        </div>
-      </div>
+            )}
+            {primary === "PUBLISH" && (
+              <>
+                <button type="button" className={btnSecondary} onClick={build} disabled={pending} data-doc-rebuild="">
+                  Rebuild preview
+                </button>
+                <button type="button" className={btnPrimary} onClick={() => setDialog("publish")} disabled={pending} data-doc-primary="PUBLISH">
+                  {ACTION_LABEL.PUBLISH}
+                </button>
+              </>
+            )}
+            {primary === "NEW_REVISION" && (
+              <>
+                {studentUrl && (
+                  <a href={studentUrl} target="_blank" rel="noopener" className={btnSecondary} data-doc-student="">
+                    View on student site <ExternalLink aria-hidden="true" className="size-4" />
+                    <span className="sr-only"> (opens in a new tab)</span>
+                  </a>
+                )}
+                <button type="button" className={btnPrimary} onClick={revise} disabled={pending} data-doc-primary="NEW_REVISION">
+                  {ACTION_LABEL.NEW_REVISION}
+                </button>
+              </>
+            )}
+          </div>
+        }
+      />
 
       <StepBar stage={stage} />
       {message && <Notice kind={message.kind}>{message.text}</Notice>}

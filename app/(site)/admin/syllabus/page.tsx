@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requireAdminPage } from "@/lib/auth/require-admin";
 import { createAdminServerSupabaseClient, createServerSupabaseClient } from "@/lib/supabase/server";
 import { loadLiveVersionCounts, type SyllabusVersionCounts } from "@/lib/syllabus/version-counts";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 import { ExamPicker } from "@/components/admin/exam-picker/exam-picker";
 import type { PickerExam } from "@/lib/admin/exam-picker-core";
 import { buildSyllabusSetup, type SyllabusSetup } from "@/lib/syllabus/setup";
@@ -109,23 +110,23 @@ export default async function AdminSyllabusPage({ searchParams }: { searchParams
 
   return (
     <div className="flex flex-col gap-6 font-sans text-cl-charcoal">
-      <header className="flex flex-wrap items-end gap-4" data-syllabus-header="">
-        <div className="min-w-0 flex-1 basis-72">
-          <h1 className="text-h1 font-semibold text-cl-charcoal">Syllabus</h1>
-          <p className="mt-1 text-body-sm text-cl-slate">One published syllabus per exam. Drafts are edited, then published.</p>
-        </div>
-        <ExamPicker exams={pickerExams} selectedId={selected?.id ?? ""} action="/admin/syllabus" />
-        {selected && (
-          <NewDraftMenu
-            key={selected.id}
-            exam={{ id: selected.id, slug: selected.slug, title: selected.title }}
-            cycles={cycles}
-            versions={versions}
-            isAdmin={isAdmin}
-            setup={setup}
-          />
-        )}
-      </header>
+      <StudioPageHeader
+        title="Syllabus"
+        description="One published syllabus per exam. Drafts are edited, then published."
+        picker={<ExamPicker exams={pickerExams} selectedId={selected?.id ?? ""} action="/admin/syllabus" />}
+        primary={
+          selected && (
+            <NewDraftMenu
+              key={selected.id}
+              exam={{ id: selected.id, slug: selected.slug, title: selected.title }}
+              cycles={cycles}
+              versions={versions}
+              isAdmin={isAdmin}
+              setup={setup}
+            />
+          )
+        }
+      />
 
       {!selected ? (
         <p className="text-body text-cl-slate">No exams found.</p>

@@ -77,7 +77,7 @@ test('P3-01 Studio header with exactly ONE primary action per page', () => {
     drawers.forEach((d, i) => assert(nPrim(d) <= 1, `${k}: drawer ${i + 1} has ${nPrim(d)} primary actions`));
   }
   // ADMIN-UX-13: the reports page draws the shared inbox; its ONE header has no primary action (decisions are in the panel)
-  assert(/<AdminQuestionReportsManager\b/.test(S.reportsPage) && /<InboxLayout\s+kind="reports"/.test(S.reports) && (S.inbox.match(/<h1\b/g) || []).length === 1 && !/studioPrimaryAction/.test(S.inbox), 'reports page header');
+  assert(/<AdminQuestionReportsManager\b/.test(S.reportsPage) && /<InboxLayout\s+kind="reports"/.test(S.reports) && (S.inbox.match(/<StudioPageHeader\b/g) || []).length === 1 && !/<h1\b/.test(S.inbox) && !/studioPrimaryAction/.test(S.inbox), 'reports page header'); // ADMIN-CONSISTENCY-1: the ONE header is the shared StudioPageHeader
   assert(!/bg-(emerald|purple|indigo)-50 hover:bg-/.test(S.caHeader), 'CA: no coloured pseudo-primary buttons');
   return 'bank, review, reports, current affairs';
 });
@@ -129,7 +129,8 @@ test('P3-06 list + drawer: add / edit / inspect open in the Studio drawer (nativ
 test('P3-07 v3 status chips; unknown counts show "–", never 0', () => {
   assert(/<StatusChip status=\{r\.status\} \/>/.test(S.reports) && /<StatusChip status=\{status\} \/>/.test(S.caTable), 'StatusChip in reports + CA');
   assert(/const v = \(n: number \| undefined\) => \(isLoading \|\| !stats \? null : n \?\? 0\);/.test(S.caStats), 'CA counts null while loading / unknown');
-  assert(/s\.value === null \? "–"/.test(code(read('components/admin/studio/studio-page.tsx'))), 'the strip renders "–" for null');
+  // ADMIN-CONSISTENCY-1: the strip renders the shared TileNumber — a dash (aria-hidden) read as "not available" for null, never 0
+  { const sp = code(read('components/admin/studio/studio-page.tsx')); assert(/<TileNumber value=\{s\.value\} \/>/.test(sp) && /<span aria-hidden="true">—<\/span>\s*<span className="sr-only">not available<\/span>/.test(sp) && /if \(typeof value === "number"\) return/.test(sp), 'the strip renders "—" (not available) for null'); }
 });
 
 // ADMIN-UX-11: the Factory's in-page tabs became Add questions' three sub-tab PAGES (a link and a reload keep the

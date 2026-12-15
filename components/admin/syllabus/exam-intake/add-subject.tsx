@@ -16,6 +16,7 @@ import {
 import type { AddScreen } from "@/services/syllabus/exam-intake.service";
 import { createSubjectPasteAction } from "@/app/(site)/admin/syllabus/exams/actions";
 import { btn, btnPrimary, card, crumbLink } from "./ui";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 
 /**
  * EXAM-INTAKE-1 E2 screen 3 (mockup v4.1): one subject of one exam. The exam and subject are already chosen (from the
@@ -86,15 +87,14 @@ export function AddSubjectView({ screen, prompt, loadError }: { screen: AddScree
       <Link className={`${crumbLink} inline-flex min-h-12 w-fit items-center text-body-sm font-semibold`} href={examHref} data-back-link="">
         ← {screen.exam.title}
       </Link>
-      <header>
-        <h1 className="text-[28px] font-bold leading-tight">
-          {screen.subject.name} <span className="font-light text-fg-secondary">for {short}</span>
-        </h1>
-        <p className="mt-1 max-w-prose text-body-sm text-fg-secondary">
-          Copy the prompt into an AI assistant, then paste its answer here.
-          {screen.inDraft ? " This subject is already in the draft: adding the new answer replaces only this subject." : ""}
-        </p>
-      </header>
+      <StudioPageHeader
+        title={
+          <>
+            {screen.subject.name} <span className="font-light text-cl-slate">for {short}</span>
+          </>
+        }
+        description={`Copy the prompt into an AI assistant, then paste its answer here.${screen.inDraft ? " This subject is already in the draft: adding the new answer replaces only this subject." : ""}`}
+      />
 
       <ol className="flex list-none flex-wrap gap-2 p-0" aria-label="Progress">
         {["Copy the prompt", "Paste and check", "Review"].map((s, i) => {

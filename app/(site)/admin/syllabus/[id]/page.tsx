@@ -11,6 +11,7 @@ import { computePublishImpact } from "@/lib/syllabus/publish-impact";
 import { loadTopicQuestionCounts } from "@/lib/syllabus/version-counts";
 import type { TaxLite } from "@/lib/syllabus/version-view";
 import type { SyllabusEditorNode, SyllabusTopicOption, SyllabusValidationReport, SyllabusVersionRow } from "@/types/syllabus";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 
 export const dynamic = "force-dynamic";
 
@@ -40,8 +41,7 @@ export default async function AdminSyllabusVersionPage({ params }: { params: Pro
   if (!version) {
     return (
       <div className="flex flex-col gap-3 font-sans text-fg">
-        <h1 className="text-h1 font-bold">Syllabus version not found</h1>
-        <p className="text-body text-fg-secondary">It may have been deleted (only drafts can be deleted).</p>
+        <StudioPageHeader title="Syllabus version not found" description="It may have been deleted (only drafts can be deleted)." />
         <Link href="/admin/syllabus" className="focus-ring w-fit rounded-badge text-body-sm text-link underline underline-offset-2">
           Back to all syllabus versions
         </Link>

@@ -8,6 +8,7 @@ import { loadSavedReviewChecks } from "@/services/exam-knowledge/knowledge-appro
 import { KnowledgeDocument, type DocumentDetail } from "@/components/admin/knowledge/knowledge-document";
 import { KNOWLEDGE_ROUTES, cleanId, docStage, docTitle, modulesHref } from "@/lib/admin/knowledge-view";
 import type { ExamModuleKey } from "@/types/exam-knowledge";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 
 export const metadata: Metadata = { title: "Guide · Knowledge", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -26,8 +27,7 @@ export default async function KnowledgeDocumentPage({ params }: { params: Promis
     // e.g. a draft that was deleted from the Queue (as the syllabus version page does)
     return (
       <div className="flex flex-col gap-3" data-knowledge-screen="missing">
-        <h1 className="text-h1 font-semibold text-cl-charcoal">Guide not found</h1>
-        <p className="text-body-sm text-cl-slate">It may have been deleted (only drafts can be deleted).</p>
+        <StudioPageHeader title="Guide not found" description="It may have been deleted (only drafts can be deleted)." />
         <Link href={KNOWLEDGE_ROUTES.queue} className="focus-ring w-fit rounded-badge text-body-sm font-semibold text-cl-blue-text underline underline-offset-2">
           Back to the Queue
         </Link>

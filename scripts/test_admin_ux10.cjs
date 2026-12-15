@@ -190,7 +190,8 @@ const section = (html, marker) => {
       assert(labels.every((l) => stats.includes(l)) && !/Concepts|Inactive|Subjects/.test(stats) && !/rounded-full bg-/.test(stats), 'the 4 counts, no Concepts / Inactive tile, no coloured dots');
       assert(/\+?<\/svg> Subject<\/button><\/div>/.test(html.slice(html.indexOf('data-subject-tabs'))), 'a quiet "+ Subject" ends the tabs');
       // values: active topics + subtopics in the subject = Alpha, Beta, Legacy, Sub Alpha One = 4; published = 1 (Alpha); no Hindi = Sub Alpha One (Legacy is internal) = 1
-      assert(/Topics · subtopics<\/span><span[^>]*>4</.test(stats) && /Have a lesson<\/span><span[^>]*>1</.test(stats) && /Missing a Hindi name<\/span><span[^>]*>1</.test(stats), 'count values');
+      // ADMIN-CONSISTENCY-1: the shared tile puts the number on top, the label below
+      assert(/>4<\/span><span[^>]*>Topics · subtopics</.test(stats) && />1<\/span><span[^>]*>Have a lesson</.test(stats) && />1<\/span><span[^>]*>Missing a Hindi name</.test(stats), 'count values');
     };
     rule();
     await fires(() => rule(swap(ui, '<span className="ml-auto flex shrink-0 items-center gap-2 pl-2" data-row-signs="">', '<span>{node.slug}</span><span className="ml-auto flex shrink-0 items-center gap-2 pl-2" data-row-signs="">')), 'slug in a row');

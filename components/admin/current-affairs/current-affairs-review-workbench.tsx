@@ -192,7 +192,7 @@ export function CurrentAffairsReviewWorkbench({
             ) : (
               <>
                 <div className="space-y-1">
-                  <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded uppercase">
+                  <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
                     {article.category} • v{version.versionNumber}
                   </span>
                   <h1 className="text-lg font-bold text-slate-900 leading-snug">
@@ -231,7 +231,7 @@ export function CurrentAffairsReviewWorkbench({
 
                 {/* Sources */}
                 <div className="space-y-2">
-                  <span className="font-bold text-slate-800 text-[11px] block uppercase tracking-wider font-mono">
+                  <span className="font-bold text-slate-800 text-[11px] block">
                     Provenance Sources ({version.sources.length})
                   </span>
                   <div className="space-y-1.5">

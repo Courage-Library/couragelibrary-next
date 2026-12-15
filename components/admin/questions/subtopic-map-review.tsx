@@ -6,6 +6,7 @@ import { actionErrorMessage } from "@/lib/actions/action-result";
 import type { SubtopicMapScreen, TopicGroup, PendingSuggestion, QuestionBrief } from "@/services/questions/subtopic-map.service";
 import { applySubtopicsAction, storeSubtopicAiAction, subtopicAiPromptAction, suggestSubtopicKeywordsAction } from "@/app/(site)/admin/questions/subtopics/actions";
 import { Chip, btn, btnPrimary, card } from "@/components/admin/syllabus/exam-intake/ui";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 
 /**
  * QUESTION-SUBTOPIC-MAP (migration 164): the review screen. Grouped by topic; pending suggestions (keyword, single
@@ -300,7 +301,7 @@ export function SubtopicMapReview({ screen, loadError }: { screen: SubtopicMapSc
   if (!screen) {
     return (
       <div className="space-y-4">
-        <h1 className="text-xl font-semibold">Question subtopics</h1>
+        <StudioPageHeader title="Question subtopics" />
         <p role="alert" className="text-danger-700">{loadError || "The questions could not be loaded."}</p>
       </div>
     );
@@ -320,15 +321,14 @@ export function SubtopicMapReview({ screen, loadError }: { screen: SubtopicMapSc
 
   return (
     <div className="flex flex-col gap-5" data-admin-subtopics="">
-      <div>
-        <h1 className="text-xl font-semibold">Question subtopics</h1>
-        <p className="text-body-sm text-fg-secondary">
-          {screen.exams.length
+      <StudioPageHeader
+        title="Question subtopics"
+        description={`${
+          screen.exams.length
             ? `A question of ${screen.exams.map((e) => e.title).join(", ")} is published only with its subtopic.`
-            : "No exam requires a subtopic before publishing."}{" "}
-          {screen.totals.withSubtopic} of {screen.totals.questions} questions have a subtopic · {screen.totals.pending} suggestion(s) to review.
-        </p>
-      </div>
+            : "No exam requires a subtopic before publishing."
+        } ${screen.totals.withSubtopic} of ${screen.totals.questions} questions have a subtopic · ${screen.totals.pending} suggestion(s) to review.`}
+      />
 
       <section className={`${card} flex flex-wrap items-center justify-between gap-3`}>
         <p className="max-w-prose text-body-sm">

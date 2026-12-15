@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { cn } from "@/components/ui/cn";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 
 /**
  * ADMIN-UX-11 (owner design 147) — small shared pieces of Admin › Content › Questions: the square status tag, the
@@ -103,10 +104,7 @@ export function AddQuestionsTabs({ active }: { active: AddTabKey }) {
 export function AddQuestionsShell({ active, children }: { active: AddTabKey; children: React.ReactNode }) {
   return (
     <div className="max-w-7xl space-y-5 pb-16" data-add-questions="">
-      <header>
-        <h1 className="text-[28px] font-bold leading-tight text-fg">Add questions</h1>
-        <p className="mt-1 max-w-3xl text-[14px] text-fg-secondary">Type one, generate a set with AI, or import a CSV. Every new question is a draft until Review.</p>
-      </header>
+      <StudioPageHeader title="Add questions" description="Type one, generate a set with AI, or import a CSV. Every new question is a draft until Review." />
       <AddQuestionsTabs active={active} />
       {children}
     </div>

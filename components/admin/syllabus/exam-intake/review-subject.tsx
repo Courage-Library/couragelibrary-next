@@ -15,6 +15,8 @@ import {
   undoExamBulkAction,
 } from "@/app/(site)/admin/syllabus/exams/actions";
 import { Chip, btn, btnGhost, btnPrimary, crumbLink } from "./ui";
+import { StudioPageHeader, tileClass, tileLabelClass, tileNumberClass } from "@/components/admin/studio/studio-page";
+import { cn } from "@/components/ui/cn";
 
 /**
  * EXAM-INTAKE-1 E2 screen 4 (mockup v4.1): one subject paste. Counts first; "Used by" before any shared outline change;
@@ -74,17 +76,20 @@ export function ReviewSubjectView({ screen, loadError }: { screen: ReviewScreen 
       <Link className={`${crumbLink} inline-flex min-h-12 w-fit items-center text-body-sm font-semibold`} href={examHref} data-back-link="">
         ← {screen.exam.title}
       </Link>
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-[28px] font-bold leading-tight">
-            {screen.subject.name} <span className="font-light text-fg-secondary">for {short}</span>
-          </h1>
-          <p className="mt-1 max-w-prose text-body-sm text-fg-secondary">
-            {open ? "Decide the open items, then add this subject to the exam." : screen.session.status === "IMPORTED" ? "Added to the exam. Read-only." : "Discarded. Read-only."}
-          </p>
-          {screen.session.basedOn && <p className="mt-1 max-w-prose text-body-sm text-fg-secondary">Based on: {screen.session.basedOn}</p>}
-        </div>
-        {open && (
+      <StudioPageHeader
+        title={
+          <>
+            {screen.subject.name} <span className="font-light text-cl-slate">for {short}</span>
+          </>
+        }
+        description={
+          <>
+            <p>{open ? "Decide the open items, then add this subject to the exam." : screen.session.status === "IMPORTED" ? "Added to the exam. Read-only." : "Discarded. Read-only."}</p>
+            {screen.session.basedOn && <p className="mt-1">Based on: {screen.session.basedOn}</p>}
+          </>
+        }
+        actions={
+          open && (
           <div className="flex flex-wrap gap-2">
             <Link className={btn} href={examHref}>
               Save and leave
@@ -99,8 +104,9 @@ export function ReviewSubjectView({ screen, loadError }: { screen: ReviewScreen 
               {model.open > 0 ? `Add to exam · ${model.open} open` : "Add to exam"}
             </button>
           </div>
-        )}
-      </header>
+          )
+        }
+      />
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-review-stats="">
         <Stat n={model.counts.reused} label="already in the master, reused" />
@@ -192,9 +198,9 @@ export function ReviewSubjectView({ screen, loadError }: { screen: ReviewScreen 
 
 function Stat({ n, label, alert }: { n: number; label: string; alert?: boolean }) {
   return (
-    <div className="flex flex-col gap-0.5">
-      <span className={`text-[28px] font-semibold tabular-nums ${alert ? "text-danger-700" : ""}`}>{n}</span>
-      <span className="text-body-sm text-fg-secondary">{label}</span>
+    <div className={tileClass()}>
+      <span className={cn(tileNumberClass, alert && "text-danger-700")}>{n.toLocaleString("en-IN")}</span>
+      <span className={tileLabelClass}>{label}</span>
     </div>
   );
 }
@@ -238,7 +244,7 @@ function ItemCard({
         <div className="text-body-sm text-fg-secondary">
           {parentPath.length ? `${parentPath.join(" › ")} › ` : ""}
           <b className="font-semibold text-fg">{item.name}</b>
-          <span className="ml-2 text-[12px] uppercase tracking-[.04em]">{item.level === "TOPIC" ? "topic" : "subtopic"}</span>
+          <span className="ml-2 text-[12px]">{item.level === "TOPIC" ? "topic" : "subtopic"}</span>
         </div>
         <Chip tone={chip.tone}>{chip.text}</Chip>
       </div>

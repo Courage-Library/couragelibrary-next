@@ -4,6 +4,7 @@ import { isSupportTicketsEnabled, TICKET_CATEGORIES, TICKET_STATUSES } from "@/l
 import { loadWaitingCounts } from "@/lib/admin/support-inbox.server";
 import { loadStudentRows } from "@/lib/admin/students-directory";
 import { SupportQueue, type QueueTicket } from "@/components/admin/support-queue";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +19,7 @@ export default async function AdminSupportPage({ searchParams }: { searchParams:
   if (!isSupportTicketsEnabled()) {
     return (
       <div className="flex flex-col gap-2">
-        <h1 className="text-h1 font-semibold text-cl-charcoal">Reports &amp; support</h1>
-        <p className="text-body text-cl-slate">Support tickets are switched off (SUPPORT_TICKETS_ENABLED). Students email us meanwhile.</p>
+        <StudioPageHeader title="Reports & support" description="Support tickets are switched off (SUPPORT_TICKETS_ENABLED). Students email us meanwhile." />
       </div>
     );
   }

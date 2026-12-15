@@ -224,7 +224,7 @@ const user = (n, email, extra = {}) => ({
     await fires(() => rule(ui, act.replace('await guardAdminAction();', 'await guardAdminAction({ allowStaff: true });')), 'staff reads a student');
     await fires(() => rule(ui, act + '\nexport async function x(sb) { await sb.from("user_profiles").update({ role: "admin" }); }'), 'a write');
     const m = code(ui[MANAGER]);
-    assert(/>Students</.test(ui[MANAGER]) && ['Students', 'Joined this week', 'Active in last 7 days', 'On Pro'].every((l) => m.includes(`"${l}"`)), 'H1 + 4 counts');
+    assert(/<StudioPageHeader title="Students"/.test(ui[MANAGER]) && ['Students', 'Joined this week', 'Active in last 7 days', 'On Pro'].every((l) => m.includes(`"${l}"`)), 'H1 + 4 counts');
     return 'manager, browser, panel, 2 actions';
   });
 
@@ -260,7 +260,7 @@ const user = (n, email, extra = {}) => ({
       }
       const l = code(layout);
       assert(/chipCounts\(kind, items\.map\(statusOf\)\)/.test(l) && /<WaitingLine kind=\{kind\} waiting=\{waiting\} \/>/.test(l) && l.includes('"Nothing waiting"'), 'layout: chip counts, waiting line, empty state');
-      assert(/>Reports &amp; support<\/h1>/.test(layout), 'one H1');
+      assert((layout.match(/<StudioPageHeader title="Reports & support"/g) || []).length === 1 && !/<h1\b/.test(layout), 'one H1 (ADMIN-CONSISTENCY-1: the shared header)');
       const I = loader({}, { [INBOX]: inbox })(INBOX);
       const t = Object.fromEntries(I.CHIPS.tickets.map((c) => [c.label, [...c.statuses].join('+')]));
       assert(JSON.stringify(t) === JSON.stringify({ Open: 'OPEN+IN_PROGRESS', Answered: 'RESOLVED', Closed: 'CLOSED' }), `ticket tabs ${JSON.stringify(t)}`);
@@ -355,7 +355,7 @@ const user = (n, email, extra = {}) => ({
         assert(!/amber|yellow|★|☆|StarIcon|\bStar\b/.test(c), `${f}: amber / stars`);
         assert(!/device_hash|ip_hash|user_id|\.ref\b(?!\))/.test(c.replace(/sourceOf\(r\.ref\)|ref: string \| null|r\.ref\)/g, '')), `${f}: a hash / id`);
       }
-      assert(/>Feedback<\/h1>/.test(src[FB_DASH]) && !/Expo feedback/.test(code(src[FB_DASH]) + code(src[FB_PAGE])), 'heading "Feedback"');
+      assert(/<StudioPageHeader title="Feedback"/.test(src[FB_DASH]) && !/Expo feedback/.test(code(src[FB_DASH]) + code(src[FB_PAGE])), 'heading "Feedback"');
       const mig = read('supabase/migrations/20261204000156_visitor_feedback.sql').match(/source\s+text\s+NOT NULL CHECK \(source IN \(([^)]*)\)\)/);
       const allowed = mig[1].split(',').map((x) => x.trim().replace(/'/g, ''));
       const V = loader({}, { [FB_VIEW]: src[FB_VIEW] })(FB_VIEW);
@@ -381,7 +381,7 @@ const user = (n, email, extra = {}) => ({
     await fires(() => rule({ ...src, [FB_DASH]: src[FB_DASH] + '\nconst s = <span className="text-amber-500">★</span>;' }), 'amber stars');
     await fires(() => rule({ ...src, [FB_VIEW]: swap(src[FB_VIEW], '[{ key: "expo", label: "Expo · AI NEXUS 2026", dbSource: EXPO_FEEDBACK_SOURCE }]', '[{ key: "expo", label: "Expo · AI NEXUS 2026", dbSource: EXPO_FEEDBACK_SOURCE }, { key: "app", label: "In the app", dbSource: "app" }]') }), 'an invented source');
     await fires(() => rule({ ...src, [FB_LIST]: src[FB_LIST] + '\nexport async function del(sb) { await sb.from("visitor_feedback").delete(); }' }), 'a write');
-    await fires(() => rule({ ...src, [FB_DASH]: swap(src[FB_DASH], '>Feedback</h1>', '>Expo feedback</h1>') }), 'old heading');
+    await fires(() => rule({ ...src, [FB_DASH]: swap(src[FB_DASH], '<StudioPageHeader title="Feedback"', '<StudioPageHeader title="Expo feedback"') }), 'old heading');
     // FEEDBACK-FILTER: one GET form, links otherwise
     const bar = code(src[FB_BAR]);
     assert((bar.match(/<form /g) || []).length === 1 && /<form method="get"/.test(bar), 'one GET form');

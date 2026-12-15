@@ -4,6 +4,7 @@ import { loadStudentRows } from "@/lib/admin/students-directory";
 import { isProEntitlement } from "@/lib/admin/students-core";
 import type { LibraryGrantView, MemberMatch } from "@/lib/admin/students-view";
 import { LibraryProPanel } from "./library-pro-panel";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 
 export const dynamic = "force-dynamic";
 
@@ -48,10 +49,7 @@ export default async function AdminProLibraryPage({ searchParams }: { searchPara
   const initialMember: MemberMatch | null = pre ? { id: pre.id, name: pre.name, email: pre.email, initials: pre.initials, plan: pre.plan, isTest: pre.isTest } : null;
   return (
     <div className="flex max-w-6xl flex-col gap-5 pb-12" data-library-pro-page="">
-      <header>
-        <h1 className="text-h1 font-semibold text-cl-charcoal">Library Pro</h1>
-        <p className="mt-1 text-body-sm text-cl-slate">Give Pro to a library member for a fixed time. No payment is taken. Ending a grant early keeps it in the list.</p>
-      </header>
+      <StudioPageHeader title="Library Pro" description="Give Pro to a library member for a fixed time. No payment is taken. Ending a grant early keeps it in the list." />
       {!accounts && (
         <p role="status" className="rounded-control border border-cl-line bg-cl-white px-4 py-3 text-body-sm text-cl-charcoal">
           Member names could not be loaded right now; the grants are still listed.

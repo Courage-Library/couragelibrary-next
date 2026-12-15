@@ -179,6 +179,17 @@ export function AdminMockTestsManager({ tests, categories, pickerExams, patterns
       <StudioPageHeader
         title="Mock tests"
         description="Full-length papers built on a pattern. A new paper starts as a draft; publish it when every section has enough questions."
+        picker={
+          <div data-mock-filter-picker="">
+            <ExamPicker
+              exams={pickerExams}
+              valueKey="slug"
+              allowAll={{ value: "ALL", label: "All exams" }}
+              selectedId={selectedCategory === "ALL" ? "ALL" : (activeCategoryObj?.slug ?? selectedCategory)}
+              onChange={handleCategoryChange}
+            />
+          </div>
+        }
         primary={
           <button type="button" className={studioPrimaryAction} onClick={() => setAddOpen(true)}>
             <Plus aria-hidden="true" className="size-4" /> New mock test
@@ -191,17 +202,7 @@ export function AdminMockTestsManager({ tests, categories, pickerExams, patterns
       {actionFeedback && feedback(actionFeedback.type, actionFeedback.text)}
 
       <StudioPanel>
-        <div className="grid gap-3 md:grid-cols-[1fr_1fr]">
-          {/* ADMIN-UX-5 (decision 137): the shared exam picker — the same handler and URL (?category=<exam slug>, ALL = none) */}
-          <div data-mock-filter-picker="">
-            <ExamPicker
-              exams={pickerExams}
-              valueKey="slug"
-              allowAll={{ value: "ALL", label: "All exams" }}
-              selectedId={selectedCategory === "ALL" ? "ALL" : (activeCategoryObj?.slug ?? selectedCategory)}
-              onChange={handleCategoryChange}
-            />
-          </div>
+        <div className="grid max-w-md gap-3">
           <StudioField label="Search" htmlFor="mt-search">
             <input id="mt-search" type="search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Test, exam or pattern" className={studioControl} />
           </StudioField>
@@ -294,7 +295,7 @@ export function AdminMockTestsManager({ tests, categories, pickerExams, patterns
           <table className="w-full text-left text-[13px] max-md:block" data-mock-table="">
             <caption className="sr-only">Mock tests</caption>
             <thead className="max-md:hidden">
-              <tr className="border-b border-line text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">
+              <tr className="border-b border-line text-caption font-medium text-cl-slate">
                 <th scope="col" className="px-4 py-3">Test</th>
                 <th scope="col" className="px-4 py-3">Pattern</th>
                 <th scope="col" className="px-4 py-3">Questions filled</th>

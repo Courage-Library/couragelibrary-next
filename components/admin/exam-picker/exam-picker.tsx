@@ -367,7 +367,7 @@ export function ExamPicker(props: ExamPickerProps) {
             ) : (
               groups.map((g) => (
                 <div key={g.key} role="group" aria-labelledby={`${uid}-g-${g.key.replace(/[^A-Za-z0-9_-]/g, "_")}`} data-exam-picker-group={g.key === "__recent" ? "recent" : g.label}>
-                  <p id={`${uid}-g-${g.key.replace(/[^A-Za-z0-9_-]/g, "_")}`} className="px-2 pb-1 pt-2 text-caption font-semibold uppercase tracking-wide text-cl-slate">
+                  <p id={`${uid}-g-${g.key.replace(/[^A-Za-z0-9_-]/g, "_")}`} className="px-2 pb-1 pt-2 text-caption font-semibold text-cl-slate">
                     {g.label}
                   </p>
                   {g.exams.map((e) => {

@@ -12,6 +12,7 @@ import { btnPrimary, btnSecondary, field, pillDraft, pillLive } from "@/componen
 import { cn } from "@/components/ui/cn";
 import { cycleFacts, cycleTimeline, datesIncomplete, dayOf, splitCycles, studentCycle, type CycleRow } from "@/lib/admin/cycles-view";
 import { NOTICE_URL_MAX, POSTS_MAX } from "@/lib/admin/cycle-input";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 
 /**
  * ADMIN-UX-5 (approved mockup section 2): Exams › Cycles — recruitment cycles only (the 7-day daily program moved to
@@ -85,23 +86,22 @@ export function RecruitmentCycles({
 
   return (
     <section aria-labelledby="cycles-title" className="space-y-4" data-cycles-page="">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h2 id="cycles-title" className="text-[20px] font-semibold text-fg">
-            Recruitment cycles
-          </h2>
-          <p className="mt-1 text-[14px] text-fg-secondary">Notification, application and exam dates students see on each exam page.</p>
-        </div>
-        <div className="flex flex-wrap items-end gap-2">
-          {/* ADMIN-UX-5 (decision 137): the shared exam picker — the same handler and URL (?category=<exam slug>) */}
+      {/* ADMIN-UX-5 (decision 137): the shared exam picker — the same handler and URL (?category=<exam slug>) */}
+      <StudioPageHeader
+        id="cycles-title"
+        title="Recruitment cycles"
+        description="Notification, application and exam dates students see on each exam page."
+        picker={
           <div data-cycles-header-picker="">
             <ExamPicker exams={pickerExams} valueKey="slug" selectedId={exam?.slug ?? ""} onChange={chooseExam} />
           </div>
+        }
+        primary={
           <button type="button" className={btnPrimary} onClick={() => setPanel({ mode: "add" })} data-cycle-add="">
             <Plus aria-hidden="true" className="size-4" /> Add cycle
           </button>
-        </div>
-      </div>
+        }
+      />
 
       {notice && (
         <p role="status" className="rounded-card border border-success-200 bg-success-50 px-4 py-3 text-[14px] text-success-800" data-cycle-notice="">

@@ -37,6 +37,7 @@ import {
 import { ExamPicker } from "@/components/admin/exam-picker/exam-picker";
 import type { PickerExam } from "@/lib/admin/exam-picker-core";
 import { examNotePromptAction, publishExamNoteAction, saveExamNoteDraftAction } from "@/app/(site)/admin/lessons/actions";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 
 /**
  * ADMIN-UX-7 (approved design 142): Admin › Exams › Notes.
@@ -57,7 +58,7 @@ const PAGE_ROWS = 15;
 const NO_LINKS = { nodes: {}, images: {} };
 const LANG_NAME: Record<NoteLang, string> = { en: "English", hi: "Hindi" };
 
-const TH = "whitespace-nowrap px-3 py-3 text-caption font-medium uppercase tracking-wide text-cl-slate sm:px-4";
+const TH = "whitespace-nowrap px-3 py-3 text-caption font-medium text-cl-slate sm:px-4";
 const TAG = "inline-flex items-center whitespace-nowrap rounded-badge border px-2 py-0.5 text-caption font-semibold";
 const STATUS_TONE: Record<LangStatus, string> = {
   missing: "border-cl-line bg-cl-white text-cl-slate",
@@ -137,17 +138,18 @@ export function ExamNotesEditor({
 
   return (
     <div className="space-y-5" data-notes-list="">
-      <header data-studio-header="">
-        <h1 className="text-[28px] font-bold leading-tight text-cl-charcoal">Exam notes</h1>
-        <p className="mt-1 max-w-3xl text-body-sm text-cl-slate">
-          A short note per exam and topic: how the exam asks it, its weightage and the past-paper pattern. Students see it on the exam’s topic page.
-        </p>
-      </header>
+      {/* ADMIN-UX-5 (decision 137): the shared exam picker — same URL as the old chip links (?exam=<exam id>); ADMIN-CONSISTENCY-1: in
+          the header's picker slot, as on /admin/syllabus */}
+      <StudioPageHeader
+        title="Exam notes"
+        description="A short note per exam and topic: how the exam asks it, its weightage and the past-paper pattern. Students see it on the exam’s topic page."
+        picker={
+          <div data-notes-picker="">
+            <ExamPicker exams={exams} selectedId={examId ?? ""} action="/admin/exams/notes" param="exam" />
+          </div>
+        }
+      />
       {errorBox}
-      {/* ADMIN-UX-5 (decision 137): the shared exam picker — same URL as the old chip links (?exam=<exam id>) */}
-      <div data-notes-picker="">
-        <ExamPicker exams={exams} selectedId={examId ?? ""} action="/admin/exams/notes" param="exam" />
-      </div>
       {examId && <NotesList examId={examId} topics={topics} sections={sections} detailsFailed={detailsFailed} notes={notes} />}
     </div>
   );
@@ -595,13 +597,10 @@ function TopicEditor({
 
   return (
     <>
-      <header className="flex items-start justify-between gap-3" data-studio-header="">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-[28px] font-bold leading-tight text-cl-charcoal">{topic.name}</h1>
-          <p className="mt-1 text-body-sm text-cl-slate" data-note-meta="">
-            {meta}
-          </p>
-        </div>
+      <StudioPageHeader
+        title={topic.name}
+        description={<p data-note-meta="">{meta}</p>}
+        actions={
         <div className="flex shrink-0 items-center gap-2">
           <StatusTag status={status} />
           {/* owner (ADMIN-UX-7 review): a quiet close icon back to this exam's topic list — not a breadcrumb or back link */}
@@ -615,7 +614,8 @@ function TopicEditor({
             <X aria-hidden="true" className="size-5" />
           </Link>
         </div>
-      </header>
+        }
+      />
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2" data-note-lang="">
         <PillTabs
@@ -669,7 +669,7 @@ function TopicEditor({
                   {savedNow.notice && <p className="mt-0.5 text-cl-charcoal">{savedNow.notice}</p>}
                 </div>
                 <div data-student-preview="">
-                  <p className="mb-2 text-caption font-medium uppercase tracking-wide text-cl-slate">What students will see</p>
+                  <p className="mb-2 text-caption font-medium text-cl-slate">What students will see</p>
                   <div className="rounded-card border border-cl-line bg-cl-white p-4">
                     <h3 className="mb-2 text-[18px] font-bold text-cl-charcoal">{savedNow.meta.title}</h3>
                     <LessonBlocksRenderer blocks={savedNow.blocks} links={NO_LINKS} Math={PlainMath} preview />

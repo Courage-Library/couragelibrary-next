@@ -14,6 +14,7 @@ import { setCourseLaunchAction } from "@/app/(site)/admin/lessons/actions";
 import { type CoverageExam, type CoverageView } from "@/lib/learning/coverage";
 import { formatIst, groupBySection, missingHighYield, percentLabel, type CoverageSection } from "@/lib/learning/coverage-view";
 import type { PickerExam } from "@/lib/admin/exam-picker-core";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 
 /**
  * CA-7 coverage + launch, redesigned by ADMIN-UX-4 (approved design admin-coverage-v2, Design System v2, owner
@@ -73,18 +74,21 @@ export function CoverageMatrix({
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-5 pb-10" data-admin-coverage="" data-coverage-exam={exam?.id}>
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="min-w-0">
-          <h1 className="text-h1 font-semibold text-cl-charcoal">Coverage &amp; launch</h1>
-          <p className="mt-1 text-body-sm text-cl-slate">How much of each exam&apos;s syllabus has a published lesson, and whether students see its course.</p>
-        </div>
-        {exam && (
-          <div className="flex min-w-0 flex-wrap items-end gap-2.5 lg:shrink-0 lg:flex-nowrap" data-coverage-header-actions="">
-            {/* owner, 13 Dec 2026: the picker's Live / Draft tag is the EXAM's status — hidden on this page (ADMIN-UX-5: the shared
-                picker's hideTag option, which replaced the CSS rule) so a paused course never shows "Live" beside "Course paused" */}
+      <StudioPageHeader
+        title="Coverage & launch"
+        description="How much of each exam's syllabus has a published lesson, and whether students see its course."
+        picker={
+          exam && (
+            /* owner, 13 Dec 2026: the picker's Live / Draft tag is the EXAM's status — hidden on this page (ADMIN-UX-5: the shared
+                picker's hideTag option, which replaced the CSS rule) so a paused course never shows "Live" beside "Course paused" */
             <div className="min-w-0 max-w-full" data-coverage-picker="">
               <ExamPicker exams={pickerList} selectedId={exam.id} action="/admin/coverage" hideTag />
             </div>
+          )
+        }
+        actions={
+          exam && (
+          <div className="flex min-w-0 flex-wrap items-end gap-2.5 lg:shrink-0 lg:flex-nowrap" data-coverage-header-actions="">
             <span
               className={cn(
                 "mb-3 inline-flex items-center gap-1.5 whitespace-nowrap rounded-badge border px-2.5 py-1 text-caption font-semibold",
@@ -103,8 +107,9 @@ export function CoverageMatrix({
             )}
             <CourseMenu exam={exam} live={live} onPause={live ? () => setConfirm("PAUSED") : null} />
           </div>
-        )}
-      </div>
+          )
+        }
+      />
       {statusSince && (
         <p className="-mt-3 text-caption text-cl-slate" data-course-since="">
           {live ? "Live" : "Paused"} since {statusSince}

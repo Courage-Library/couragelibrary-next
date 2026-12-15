@@ -19,6 +19,7 @@ import { StudioDrawer } from "@/components/admin/studio/studio-drawer";
 import { Dialog } from "@/components/ui/dialog";
 import { btnIcon, btnPrimary, btnSecondary, field, pillDraft, pillLive } from "@/components/admin/exam-onboarding/exams-ui";
 import { cn } from "@/components/ui/cn";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 
 /**
  * ADMIN-UX-5 (approved mockup section 3): Tests › Test programs › Daily program — the 7-day daily mock program, moved
@@ -189,23 +190,22 @@ export function DailyProgram({ data, pickerExams }: { data: AdminCategoryDailyPr
 
   return (
     <section aria-labelledby="daily-program-title" className="space-y-4" data-daily-program="" data-program-status={status}>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 id="daily-program-title" className="text-[20px] font-semibold text-fg">
-              Daily program
-            </h2>
-            <span className={status === "live" ? pillLive : pillDraft} data-program-pill={status}>
-              {status === "not_launched" ? "Not launched" : status === "stopped" ? "Stopped" : activeDays.length < 7 ? `Live · ${activeDays.length} of 7 days` : "Live"}
-            </span>
+      {/* ADMIN-UX-5 (decision 137): the shared exam picker; its Live / Draft tag is hidden here (the program has its own status) */}
+      <StudioPageHeader
+        id="daily-program-title"
+        title="Daily program"
+        meta={
+          <span className={status === "live" ? pillLive : pillDraft} data-program-pill={status}>
+            {status === "not_launched" ? "Not launched" : status === "stopped" ? "Stopped" : activeDays.length < 7 ? `Live · ${activeDays.length} of 7 days` : "Live"}
+          </span>
+        }
+        description="One free mock a day, open 5:00 AM to 11:59 PM IST, one attempt each."
+        picker={
+          <div data-programs-picker="">
+            <ExamPicker exams={pickerExams} selectedId={examId} action="/admin/mock-tests/programs" param="exam" hideTag />
           </div>
-          <p className="mt-1 text-[14px] text-fg-secondary">One free mock a day, open 5:00 AM to 11:59 PM IST, one attempt each.</p>
-        </div>
-        {/* ADMIN-UX-5 (decision 137): the shared exam picker; its Live / Draft tag is hidden here (the program has its own status) */}
-        <div data-programs-picker="">
-          <ExamPicker exams={pickerExams} selectedId={examId} action="/admin/mock-tests/programs" param="exam" hideTag />
-        </div>
-      </div>
+        }
+      />
 
       {message && (
         <p role={message.kind === "error" ? "alert" : "status"} className={cn("rounded-card border px-4 py-3 text-[14px]", message.kind === "ok" ? "border-success-200 bg-success-50 text-success-800" : "border-danger-200 bg-danger-50 text-danger-800")} data-program-message={message.kind}>

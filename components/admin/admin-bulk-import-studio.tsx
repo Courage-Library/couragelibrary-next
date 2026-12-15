@@ -1165,7 +1165,7 @@ Paste your questions below this line:`;
             )}
 
             <div role="radiogroup" aria-label="Difficulty" className="space-y-1">
-              <p className="text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">Difficulty</p>
+              <p className="text-caption font-medium text-cl-slate">Difficulty</p>
               <div className="flex flex-wrap gap-2">
                 {(["easy", "medium", "hard", "mixed"] as const).map((d) => (
                   <button key={d} type="button" role="radio" aria-checked={difficulty === d} onClick={() => setDifficulty(d)} className={`${chipClass(difficulty === d)} capitalize`}>
@@ -1176,7 +1176,7 @@ Paste your questions below this line:`;
             </div>
 
             <div className="space-y-1">
-              <p className="text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">Question types</p>
+              <p className="text-caption font-medium text-cl-slate">Question types</p>
               <div className="flex flex-wrap gap-2">
                 {([
                   ["Text only", typeText, setTypeText],
@@ -1197,7 +1197,7 @@ Paste your questions below this line:`;
             </div>
 
             <div role="radiogroup" aria-label="Past paper batch" className="space-y-1">
-              <p className="text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">Past paper (PYQ)?</p>
+              <p className="text-caption font-medium text-cl-slate">Past paper (PYQ)?</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" role="radio" aria-checked={!isPyq} onClick={() => setIsPyq(false)} className={chipClass(!isPyq)}>No</button>
                 <button type="button" role="radio" aria-checked={isPyq} onClick={() => setIsPyq(true)} className={chipClass(isPyq)}>Yes</button>
@@ -1689,7 +1689,7 @@ Paste your questions below this line:`;
             />
             {currentPreviewQuestion.explanation && (
               <div>
-                <h3 className="text-[13px] font-semibold uppercase tracking-[.08em] text-ink-500">Explanation</h3>
+                <h3 className="text-body-sm font-semibold text-cl-charcoal">Explanation</h3>
                 <p className="whitespace-pre-wrap text-[14px] text-fg">{currentPreviewQuestion.explanation}</p>
               </div>
             )}

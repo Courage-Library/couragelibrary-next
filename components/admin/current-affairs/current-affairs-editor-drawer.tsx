@@ -287,7 +287,7 @@ export function CurrentAffairsEditorDrawer({
 
               {/* SECTION 1: IDENTITY */}
               <div className="space-y-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="font-bold text-slate-800 text-xs block uppercase tracking-wider font-mono">
+                <span className="font-bold text-slate-800 text-xs block">
                   1. Identity &amp; Master Event
                 </span>
 
@@ -369,7 +369,7 @@ export function CurrentAffairsEditorDrawer({
 
               {/* SECTION 2: CONTENT */}
               <div className="space-y-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="font-bold text-slate-800 text-xs block uppercase tracking-wider font-mono">
+                <span className="font-bold text-slate-800 text-xs block">
                   2. Educational Body &amp; Content
                 </span>
 
@@ -470,7 +470,7 @@ export function CurrentAffairsEditorDrawer({
               {/* SECTION 3: PROVENANCE */}
               <div className="space-y-3 p-4 rounded-xl bg-slate-50 border border-slate-200">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-800 text-xs block uppercase tracking-wider font-mono">
+                  <span className="font-bold text-slate-800 text-xs block">
                     3. Provenance &amp; Verification Sources
                   </span>
                   <button

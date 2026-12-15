@@ -77,7 +77,7 @@ export function CurrentAffairsPreviewModal({
 
         {/* Watermark Banner for Drafts */}
         {!isPublished && (
-          <div className="bg-primary-700 text-white font-bold text-center py-1.5 text-[11px] tracking-wider uppercase font-mono shadow-inner flex items-center justify-center gap-2">
+          <div className="bg-primary-700 text-white font-bold text-center py-1.5 text-[11px] shadow-inner flex items-center justify-center gap-2">
             <AlertTriangle className="w-3.5 h-3.5" />
             <span>DRAFT PREVIEW — NOT PUBLIC</span>
             <AlertTriangle className="w-3.5 h-3.5" />
@@ -145,7 +145,7 @@ export function CurrentAffairsPreviewModal({
               {/* Provenance Sources */}
               {version.sources && version.sources.length > 0 && (
                 <div className="space-y-2 pt-4 border-t border-slate-200">
-                  <h3 className="font-bold text-slate-800 text-xs uppercase tracking-wider font-mono">
+                  <h3 className="font-bold text-slate-800 text-xs">
                     Verification &amp; Provenance Sources
                   </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

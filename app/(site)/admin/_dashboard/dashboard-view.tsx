@@ -15,6 +15,7 @@ import {
 } from "@/lib/admin/dashboard-core";
 import type { DashboardAdmin } from "@/lib/admin/dashboard";
 import type { AdminRole } from "@/lib/admin/nav";
+import { StudioPageHeader, studioSectionTitle, tileClass, tileLabelClass, tileNoteClass, tileNumberClass } from "@/components/admin/studio/studio-page";
 
 /**
  * ADMIN-UX-15 — the admin Dashboard screen (server component, READ ONLY: links only, no forms, no actions). Rendered by
@@ -46,16 +47,16 @@ export function DashboardView({ role, period, todayLabel, needs, readiness, admi
   const isAdmin = role === "admin" && admin !== null;
   return (
     <div className="flex flex-col gap-4" data-dashboard="" data-dashboard-role={isAdmin ? "admin" : "staff"}>
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[28px] font-bold leading-tight text-fg">Dashboard</h1>
-          <p className="mt-1 text-[14px] text-fg-secondary">
+      <StudioPageHeader
+        title="Dashboard"
+        description={
+          <>
             {todayLabel} · times in IST
             {isAdmin && <> · updated {ist(admin.readAt, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}</>}
-          </p>
-        </div>
-        {isAdmin && <PeriodChips period={period} />}
-      </header>
+          </>
+        }
+        actions={isAdmin && <PeriodChips period={period} />}
+      />
 
       {isAdmin && (
         <>
@@ -69,8 +70,8 @@ export function DashboardView({ role, period, todayLabel, needs, readiness, admi
             <KpiCard id="pro" label="Pro members" value={admin.pro?.value ?? null}
               note={admin.pro ? <ChangeLine change={admin.pro.change} text={changeText(admin.pro.change, period)} /> : null}
               extra={
-                <p className="mt-auto pt-2 text-[13px] text-fg-secondary" data-dashboard-money="">
-                  {admin.paidThisMonth === null ? `Paid this month: ${NA.toLowerCase()}` : <><span className="font-semibold text-fg">{formatRupees(admin.paidThisMonth)}</span> paid this month</>}
+                <p className="pt-2 text-caption text-cl-slate" data-dashboard-money="">
+                  {admin.paidThisMonth === null ? `Paid this month: ${NA.toLowerCase()}` : <><span className="font-semibold text-cl-charcoal">{formatRupees(admin.paidThisMonth)}</span> paid this month</>}
                 </p>
               } />
           </section>
@@ -114,18 +115,21 @@ function PeriodChips({ period }: { period: PeriodDays }) {
 }
 
 const card = "rounded-card border border-line bg-surface p-[18px]";
-const cardTitle = "text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500";
+/** ADMIN-CONSISTENCY-1: a panel's title in sentence case (was the uppercase eyebrow) */
+const cardTitle = studioSectionTitle;
 
-/** note = the change line (only beside a number); extra = an independent line (₹ this month) shown whatever the value */
+/** note = the change line (only beside a number); extra = an independent line (₹ this month) shown whatever the value.
+ * ADMIN-CONSISTENCY-1 (owner answer 6): the shared Syllabus tile — the number on top, the sentence-case label (the card's
+ * h2, first in the reading order) below it, then the small secondary lines. */
 function KpiCard({ id, label, value, note, extra }: { id: string; label: string; value: number | null; note: React.ReactNode; extra?: React.ReactNode }) {
   return (
-    <section aria-labelledby={`kpi-${id}`} className={cn(card, "flex min-h-[132px] flex-col")} data-dashboard-kpi={id}>
-      <h2 id={`kpi-${id}`} className={cardTitle}>
+    <section aria-labelledby={`kpi-${id}`} className={cn(tileClass(), "min-h-[132px]")} data-dashboard-kpi={id}>
+      <h2 id={`kpi-${id}`} className={cn(tileLabelClass, "order-2 font-normal")}>
         {label}
       </h2>
-      <p className={cn("mt-2 font-extrabold leading-none tabular-nums", value === null ? "text-[15px] font-semibold text-fg-secondary" : "text-[33px] text-fg")}>{value === null ? NA : n(value)}</p>
-      {value !== null && note && <div className="mt-2">{note}</div>}
-      {extra}
+      <p className={cn("order-1", value === null ? "text-body font-semibold text-cl-slate" : tileNumberClass)}>{value === null ? NA : n(value)}</p>
+      {value !== null && note && <div className={cn(tileNoteClass, "order-3")}>{note}</div>}
+      {extra && <div className="order-4 mt-auto">{extra}</div>}
     </section>
   );
 }
@@ -337,7 +341,7 @@ function NeedsYou({ items }: { items: NeedItem[] }) {
           {items.map((i) => (
             <li key={i.key} data-need={i.key}>
               <Link href={i.href} className="focus-ring flex min-h-11 items-center gap-3 rounded-control py-2 text-[13.5px] hover:underline">
-                <span className={cn("w-10 shrink-0 text-right font-extrabold tabular-nums", i.count ? "text-fg" : "text-slate-500")}>{i.count === null ? "–" : n(i.count)}</span>
+                <span className={cn("w-10 shrink-0 text-right font-semibold tabular-nums", i.count ? "text-fg" : "text-slate-500")}>{i.count === null ? "–" : n(i.count)}</span>
                 <span className="min-w-0 flex-1 text-fg">
                   {i.label}
                   {i.count === null && <span className="text-fg-secondary"> · {NA.toLowerCase()}</span>}

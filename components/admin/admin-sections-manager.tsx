@@ -136,7 +136,7 @@ export function AdminPatternPage({ pattern, sections, subjects, mockCount }: Pro
           <table className="w-full text-left text-[13px] max-md:block" data-sections-table="">
             <caption className="sr-only">Sections of {pattern.name}</caption>
             <thead className="max-md:hidden">
-              <tr className="border-b border-line text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">
+              <tr className="border-b border-line text-caption font-medium text-cl-slate">
                 <th scope="col" className="px-4 py-3">Section</th>
                 <th scope="col" className="px-4 py-3 text-right">Questions</th>
                 <th scope="col" className="px-4 py-3">Marks</th>

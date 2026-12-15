@@ -6,6 +6,7 @@ import { Search } from "lucide-react";
 import { StudioDrawer } from "@/components/admin/studio/studio-drawer";
 import { field } from "@/components/admin/exam-onboarding/exams-ui";
 import { ChipButton, EmptyState, chipRow, panelCard } from "@/components/admin/inbox/ui";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 import { chipCounts, CHIPS, type InboxKind, type WaitingCounts } from "@/lib/admin/support-inbox";
 
 /**
@@ -77,10 +78,7 @@ export function InboxLayout<T>({
 
   return (
     <div className="flex flex-col gap-4" data-inbox={kind}>
-      <header className="flex flex-col gap-1">
-        <h1 className="text-h1 font-semibold text-cl-charcoal">Reports &amp; support</h1>
-        <WaitingLine kind={kind} waiting={waiting} />
-      </header>
+      <StudioPageHeader title="Reports & support" description={<WaitingLine kind={kind} waiting={waiting} />} />
       {notice}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className={chipRow} role="group" aria-label={`${KIND_LABEL[kind]} by status`} data-inbox-chips="">

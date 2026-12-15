@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "@/components/ui/cn";
+import { tileClass, tileLabelClass, tileNoteClass, tileNumberClass } from "@/components/admin/studio/studio-page";
 
 /**
  * ADMIN-UX-13 (item 149 / item 150 / item 151): the small shared pieces of Students, Reports & support and Feedback — filter chips
@@ -50,19 +51,20 @@ export function ChipButton({ on, label, count, onClick }: { on: boolean; label: 
 
 export const panelCard = "rounded-card border border-cl-line bg-cl-white";
 
-/** a count card: a number, or "Not available" — never an undercount */
+/** a count card: a number, or "Not available" — never an undercount. ADMIN-CONSISTENCY-1: the shared Syllabus tile
+ * (number on top, sentence-case label below, the hint as its small line). */
 export function CountCard({ label, value, hint }: { label: string; value: number | null; hint?: string }) {
   return (
-    <div className={cn(panelCard, "flex min-w-0 flex-col gap-1 p-4")} data-count-card="">
-      <span className="text-body-sm font-medium text-cl-slate">{label}</span>
+    <div className={tileClass()} data-count-card="">
       {value === null ? (
         <span className="text-body font-semibold text-cl-slate" data-count-na="">
           Not available
         </span>
       ) : (
-        <span className="text-[28px] font-bold leading-tight tabular-nums text-cl-charcoal">{value.toLocaleString("en-IN")}</span>
+        <span className={tileNumberClass}>{value.toLocaleString("en-IN")}</span>
       )}
-      {hint && <span className="text-caption text-cl-slate">{hint}</span>}
+      <span className={tileLabelClass}>{label}</span>
+      {hint && <span className={tileNoteClass}>{hint}</span>}
     </div>
   );
 }

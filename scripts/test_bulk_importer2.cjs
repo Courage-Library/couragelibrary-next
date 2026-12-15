@@ -397,7 +397,8 @@ function ruleLayout(studio) {
 // ------------------------------------------------------------------------------------------- B-10 images pinned
 // the Images step = main 78155566's bytes (CF-IMAGES-HEALTH owns the upload code; re-pinned on the rebase, same meaning)
 const IMAGES_PIN = '601ff29597013c6c';
-const DRAWER_PIN = '51983a4c3aa7e2c8';
+// ADMIN-CONSISTENCY-1 (15 Dec): re-pinned — the drawer's one change is the "Explanation" title, uppercase eyebrow → sentence case
+const DRAWER_PIN = '399d4fadeb72b046';
 function ruleImages(studio) {
   const a = studio.indexOf('      {/* ============================== STEP 2 · IMAGES');
   const b = studio.indexOf('      </div>\n\n      {/* ============================== STEP 3', a);

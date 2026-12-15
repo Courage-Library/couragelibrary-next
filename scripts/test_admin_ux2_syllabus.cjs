@@ -278,7 +278,8 @@ const NAV_FILE = 'lib/admin/nav.ts';
     fires(() => rule(all + '\n<button className="h-9" />'), 'small target');
     const page = read(PAGE);
     assert(/Topic names are managed in\{" "\}\s*<Link href="\/admin\/master-tree"[^>]*>\s*Taxonomy\s*<\/Link>/.test(page), 'Taxonomy footer');
-    assert(/<h1 className="[^"]*">Syllabus<\/h1>/.test(page) && /One published syllabus per exam\. Drafts are edited, then published\./.test(page), 'title + one-line description');
+    // ADMIN-CONSISTENCY-1: the title + line now come from the shared StudioPageHeader (the same look; picker in its slot)
+    assert(/<StudioPageHeader\s+title="Syllabus"\s+description="One published syllabus per exam\. Drafts are edited, then published\."\s+picker=\{<ExamPicker /.test(page), 'title + one-line description + picker (shared header)');
     const ui = read(UI);
     assert(/bg-cl-blue text-cl-white hover:bg-cl-blue-hover/.test(ui) && /border-cl-line bg-cl-white text-cl-charcoal/.test(ui) && /h-12/.test(ui) && /rounded-control/.test(ui) && /focus-ring/.test(ui), 'v3 buttons: Space Blue primary, 12 px corners, 48 px, focus ring');
     assert(/const card = "rounded-card border border-cl-line bg-cl-white";/.test(ui), '16 px cards');
@@ -290,7 +291,9 @@ const NAV_FILE = 'lib/admin/nav.ts';
     assert((read(LIST).match(/<Button variant="(?:secondary|danger)" className="h-12"/g) ?? []).length === 2, 'confirm dialog buttons are 48 px');
     // BRAND-1 B-08 (owner #84): no yellow / amber outside the exam timer — the draft card uses the warning scale
     assert(/data-draft-card=""/.test(read(LIST)) && /border-warning-200 bg-warning-50/.test(read(LIST)) && !/amber|yellow/.test(all), 'draft card: warning tokens, no amber / yellow');
-    for (const t of ['Subjects', 'Topics', 'Subtopics', 'Questions linked']) assert(read(LIST).includes(`["${t}", `), `tile ${t}`);
+    // ADMIN-CONSISTENCY-1: the four tiles now go through the shared CountTiles (same labels, same order)
+    for (const t of ['Subjects', 'Topics', 'Subtopics', 'Questions linked']) assert(read(LIST).includes(`label: "${t}", value: `), `tile ${t}`);
+    assert(/<CountTiles\b/.test(read(LIST)), 'tiles via the shared CountTiles');
     return 'ok';
   });
 

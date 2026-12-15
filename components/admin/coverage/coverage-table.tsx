@@ -135,7 +135,7 @@ export function CoverageTable({ tabs, sectionsFailed }: { tabs: SectionTab[]; se
                     <th
                       key={h}
                       scope="col"
-                      className={cn("whitespace-nowrap px-3 py-3 text-caption font-medium uppercase tracking-wide text-cl-slate sm:px-4", h === "Priority" && "hidden sm:table-cell")}
+                      className={cn("whitespace-nowrap px-3 py-3 text-caption font-medium text-cl-slate sm:px-4", h === "Priority" && "hidden sm:table-cell")}
                     >
                       {h}
                     </th>

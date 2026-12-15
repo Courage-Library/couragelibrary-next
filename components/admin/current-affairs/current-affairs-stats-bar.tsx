@@ -18,14 +18,14 @@ interface Props {
 export function CurrentAffairsStatsBar({ stats, isLoading, selectedStatus, onSelectStatus }: Props) {
   const v = (n: number | undefined) => (isLoading || !stats ? null : n ?? 0);
   const items: StudioStat[] = [
-    { key: 'ALL', label: 'All', value: v(stats?.total), tone: 'muted' },
-    { key: 'DRAFT', label: 'Drafts', value: v(stats?.draft), tone: 'teal' },
-    { key: 'IN_REVIEW', label: 'In review', value: v(stats?.inReview), tone: 'blue' },
-    { key: 'NEEDS_CHANGES', label: 'Needs changes', value: v(stats?.needsChanges), tone: 'orange' },
-    { key: 'APPROVED', label: 'Approved', value: v(stats?.approved), tone: 'green' },
-    { key: 'COMPILED', label: 'Compiled', value: v(stats?.compiled), tone: 'green' },
-    { key: 'PUBLISHED', label: 'Published', value: v(stats?.published), tone: 'green' },
-    { key: 'ARCHIVED', label: 'Archived', value: v(stats?.archived), tone: 'muted' },
+    { key: 'ALL', label: 'All', value: v(stats?.total) },
+    { key: 'DRAFT', label: 'Drafts', value: v(stats?.draft) },
+    { key: 'IN_REVIEW', label: 'In review', value: v(stats?.inReview) },
+    { key: 'NEEDS_CHANGES', label: 'Needs changes', value: v(stats?.needsChanges) },
+    { key: 'APPROVED', label: 'Approved', value: v(stats?.approved) },
+    { key: 'COMPILED', label: 'Compiled', value: v(stats?.compiled) },
+    { key: 'PUBLISHED', label: 'Published', value: v(stats?.published) },
+    { key: 'ARCHIVED', label: 'Archived', value: v(stats?.archived) },
   ].map((s) => ({ ...s, active: selectedStatus === s.key }) as StudioStat);
   return <StudioStatStrip label="Current affairs by status (select to filter)" stats={items} onSelect={onSelectStatus} />;
 }

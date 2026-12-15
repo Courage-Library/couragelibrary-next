@@ -6,6 +6,7 @@ import { LibraryGalleryPanel } from "@/components/admin/settings/library-gallery
 import { loadGallery } from "@/lib/media/site-media";
 import { BrandPanel } from "@/components/admin/settings/brand-panel";
 import { brandLogoFrom, squareMarkUrl } from "@/lib/brand/brand-rules";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 
 export const dynamic = "force-dynamic";
 
@@ -45,10 +46,10 @@ export default async function AdminSettingsPage() {
   ];
   return (
     <div className="flex max-w-3xl flex-col gap-4">
-      <header>
-        <h1 className="text-h1 font-bold text-fg">Settings</h1>
-        <p className="text-body text-fg-secondary">Courage Studio settings below are read only here (values are changed by the owner). The brand images and the library photos for the home page are managed here.</p>
-      </header>
+      <StudioPageHeader
+        title="Settings"
+        description="Courage Studio settings below are read only here (values are changed by the owner). The brand images and the library photos for the home page are managed here."
+      />
       {/* HOME-1 (131): brand assets (admin only, audited); fresh read (not the cached one) */}
       <BrandPanel current={await currentBrand()} />
       {/* HOME-1 (130): the library photos on the home page (admin only, audited) */}

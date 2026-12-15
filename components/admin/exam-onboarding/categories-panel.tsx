@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Plus } from "lucide-react";
 import { StudioDrawer } from "@/components/admin/studio/studio-drawer";
-import { studioControl, studioQuietAction } from "@/components/admin/studio/studio-page";
+import { studioControl, studioQuietAction, StudioPageHeader } from "@/components/admin/studio/studio-page";
 import { CategoryIcon } from "@/components/exams/category-icon";
 import { LogoDrawer } from "@/components/admin/logos/logo-drawer";
 import { CategoryMenu } from "@/components/admin/exam-onboarding/category-menu";
@@ -119,22 +119,18 @@ function Panel({ categories, canEdit }: { categories: AdminCategory[]; canEdit: 
 
   return (
     <section aria-labelledby="categories-title" data-categories-panel="">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 id="categories-title" className="text-base font-semibold text-fg">
-            Exam categories
-          </h2>
-          <p className="mt-1 text-[13px] text-fg-secondary">
-            Shown as tiles on the home page in this order. A category with no active exam shows &quot;Coming soon&quot;.
-            {canEdit ? "" : " Only admins can change categories."}
-          </p>
-        </div>
-        {canEdit && (
-          <button type="button" className={btnSecondary} onClick={() => open(null)} data-add-category="">
-            <Plus aria-hidden="true" className="size-4" /> Add category
-          </button>
-        )}
-      </div>
+      <StudioPageHeader
+        id="categories-title"
+        title="Exam categories"
+        description={`Shown as tiles on the home page in this order. A category with no active exam shows "Coming soon".${canEdit ? "" : " Only admins can change categories."}`}
+        actions={
+          canEdit && (
+            <button type="button" className={btnSecondary} onClick={() => open(null)} data-add-category="">
+              <Plus aria-hidden="true" className="size-4" /> Add category
+            </button>
+          )
+        }
+      />
       <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-fg-secondary" data-category-legend="">
         <span>
           <Chip tone="ok">Live</Chip> students can take exams

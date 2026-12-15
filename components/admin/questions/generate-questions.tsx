@@ -144,7 +144,7 @@ export function GenerateQuestions({ taxonomy, pickerExams, initial }: { taxonomy
             </select>
           </StudioField>
           <fieldset>
-            <legend className="mb-1 text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">How many of each difficulty</legend>
+            <legend className="mb-1 text-caption font-medium text-cl-slate">How many of each difficulty</legend>
             <div className="grid grid-cols-3 gap-2">
               {(["easy", "medium", "hard"] as const).map((k) => (
                 <StudioField key={k} label={k} htmlFor={`gq-mix-${k}`} className="min-w-0 capitalize">
@@ -234,7 +234,7 @@ function ResultTable({ items }: { items: QuestionItemGateReport[] }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[36rem] border-collapse text-left text-[14px]" data-generate-results="">
-        <thead className="border-b border-line text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">
+        <thead className="border-b border-line text-caption font-medium text-cl-slate">
           <tr>
             <th scope="col" className="px-2 py-1.5">#</th>
             <th scope="col" className="px-2 py-1.5">Question</th>

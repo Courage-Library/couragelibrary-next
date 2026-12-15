@@ -5,6 +5,7 @@ import { EXPO_FEEDBACK_COPY as F } from "@/content/expo/feedback-copy";
 import type { FeedbackFilter } from "@/lib/expo/feedback-filter";
 import type { FeedbackSummary } from "@/lib/expo/feedback-summary";
 import { byCameFrom, bySource, ratingCounts, type FeedbackRowLike } from "@/lib/expo/feedback-view";
+import { StudioPageHeader, tileClass, tileLabelClass, tileNumberClass } from "@/components/admin/studio/studio-page";
 
 /**
  * ADMIN-UX-13 (item 151): the Feedback page body — server-safe (no hooks), READ-ONLY. Everything is drawn from the rows the
@@ -46,10 +47,7 @@ export function FeedbackDashboard({
   const s = summary;
   return (
     <div className="flex max-w-6xl flex-col gap-5 pb-12" data-admin-feedback="">
-      <header>
-        <h1 className="text-h1 font-semibold text-cl-charcoal">Feedback</h1>
-        <p className="mt-1 text-body-sm text-cl-slate">What visitors told us. Read-only; visitors are anonymous; times are India time.{limitNote ? ` ${limitNote}` : ""}</p>
-      </header>
+      <StudioPageHeader title="Feedback" description={`What visitors told us. Read-only; visitors are anonymous; times are India time.${limitNote ? ` ${limitNote}` : ""}`} />
       <FeedbackFilterBar filter={filter} nowMs={nowMs} counts={counts} />
       <p className="text-body-sm font-medium text-cl-charcoal" data-feedback-showing="">
         {showing}
@@ -58,12 +56,12 @@ export function FeedbackDashboard({
 
       <div className="grid grid-cols-2 gap-3">
         <CountCard label="Responses" value={s.total} />
-        <div className={`${panelCard} flex flex-col gap-1 p-4`} data-count-card="">
-          <span className="text-body-sm font-medium text-cl-slate">Average rating</span>
-          <span className="text-[28px] font-bold leading-tight tabular-nums text-cl-charcoal" data-feedback-average="">
+        <div className={tileClass()} data-count-card="">
+          <span className={tileNumberClass} data-feedback-average="">
             {s.averageRating ?? "—"}
             <span className="ml-1 text-body font-medium text-cl-slate">/ 5</span>
           </span>
+          <span className={tileLabelClass}>Average rating</span>
         </div>
       </div>
 

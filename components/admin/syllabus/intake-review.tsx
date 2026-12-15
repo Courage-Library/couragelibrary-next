@@ -266,12 +266,12 @@ export function IntakeReview({ session, items, nodes, lastBatch, loadError }: Pr
   const current = steps.findIndex((s) => !s.done);
 
   const stats: StudioStat[] = [
-    { key: "EXACT", label: "Exact", value: decidable.filter((i) => i.matchStatus === "EXACT").length, tone: "green" },
-    { key: "ALIAS", label: "Alias", value: decidable.filter((i) => i.matchStatus === "ALIAS").length, tone: "green" },
-    { key: "CLOSE", label: "Close", value: decidable.filter((i) => i.matchStatus === "CLOSE").length, tone: "orange" },
-    { key: "NEW", label: "New", value: decidable.filter((i) => i.matchStatus === "NEW").length, tone: "blue" },
-    { key: "OPEN", label: "Undecided", value: open.length, tone: open.length ? "red" : "muted" },
-    { key: "UNCERTAIN", label: "Uncertain", value: items.filter((i) => i.uncertain).length, tone: "orange" },
+    { key: "EXACT", label: "Exact", value: decidable.filter((i) => i.matchStatus === "EXACT").length },
+    { key: "ALIAS", label: "Alias", value: decidable.filter((i) => i.matchStatus === "ALIAS").length },
+    { key: "CLOSE", label: "Close", value: decidable.filter((i) => i.matchStatus === "CLOSE").length },
+    { key: "NEW", label: "New", value: decidable.filter((i) => i.matchStatus === "NEW").length },
+    { key: "OPEN", label: "Undecided", value: open.length },
+    { key: "UNCERTAIN", label: "Uncertain", value: items.filter((i) => i.uncertain).length },
   ];
 
   // ---------------------------------------------------------------- the list

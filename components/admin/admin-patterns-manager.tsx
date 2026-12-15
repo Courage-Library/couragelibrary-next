@@ -155,6 +155,17 @@ export function AdminPatternsManager({ patterns, readiness = {}, categories, pic
       <StudioPageHeader
         title="Patterns"
         description="The structure of each exam stage: questions, marks, duration and negative marking. Sections, questions and mock tests hang off a pattern."
+        picker={
+          <div data-patterns-filter-picker="">
+            <ExamPicker
+              exams={pickerExams}
+              valueKey="slug"
+              allowAll={{ value: "ALL", label: "All exams" }}
+              selectedId={selectedCategory === "ALL" ? "ALL" : (activeCategoryObj?.slug ?? selectedCategory)}
+              onChange={handleCategoryChange}
+            />
+          </div>
+        }
         primary={
           <button type="button" className={studioPrimaryAction} onClick={() => setAddOpen(true)}>
             <Plus aria-hidden="true" className="size-4" /> New pattern
@@ -175,7 +186,7 @@ export function AdminPatternsManager({ patterns, readiness = {}, categories, pic
       {actionFeedback && feedback(actionFeedback.type, actionFeedback.text)}
 
       <StudioPanel>
-        <div className="grid gap-3 md:grid-cols-[2fr_1fr]">
+        <div className="grid max-w-md gap-3">
           <StudioField label="Search" htmlFor="pt-search">
             <input
               id="pt-search"
@@ -186,16 +197,6 @@ export function AdminPatternsManager({ patterns, readiness = {}, categories, pic
               className={studioControl}
             />
           </StudioField>
-          {/* ADMIN-UX-5 (decision 137): the shared exam picker — the same handler and URL (?category=<exam slug>, ALL = none) */}
-          <div data-patterns-filter-picker="">
-            <ExamPicker
-              exams={pickerExams}
-              valueKey="slug"
-              allowAll={{ value: "ALL", label: "All exams" }}
-              selectedId={selectedCategory === "ALL" ? "ALL" : (activeCategoryObj?.slug ?? selectedCategory)}
-              onChange={handleCategoryChange}
-            />
-          </div>
         </div>
         <p className="mt-3 text-[13px] text-fg-secondary" aria-live="polite">
           {totalItems === 0 ? "No patterns match." : `Showing ${startIndex + 1}–${Math.min(startIndex + PAGE_SIZE, totalItems)} of ${totalItems} pattern${totalItems === 1 ? "" : "s"}.`}

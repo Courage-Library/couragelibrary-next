@@ -74,7 +74,7 @@ export function CurrentAffairsDiffModal({
             <>
               {/* Headline Diff */}
               <div className="space-y-1.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="font-bold text-slate-700 text-[11px] block uppercase tracking-wider font-mono">
+                <span className="font-bold text-slate-700 text-[11px] block">
                   Headline
                 </span>
                 {diff.headlineChanged ? (
@@ -95,17 +95,17 @@ export function CurrentAffairsDiffModal({
 
               {/* Summary Diff */}
               <div className="space-y-1.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="font-bold text-slate-700 text-[11px] block uppercase tracking-wider font-mono">
+                <span className="font-bold text-slate-700 text-[11px] block">
                   Summary Body
                 </span>
                 {diff.summaryChanged ? (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div className="p-3 rounded-lg bg-rose-50/70 border border-rose-200 text-rose-950 space-y-1">
-                      <span className="text-[10px] font-bold text-rose-700 uppercase">v{v1Number} (Original)</span>
+                      <span className="text-[10px] font-bold text-rose-700">v{v1Number} (Original)</span>
                       <p className="whitespace-pre-wrap text-xs leading-relaxed">{diff.summary.from}</p>
                     </div>
                     <div className="p-3 rounded-lg bg-emerald-50/70 border border-emerald-200 text-emerald-950 space-y-1">
-                      <span className="text-[10px] font-bold text-emerald-700 uppercase">v{v2Number} (Updated)</span>
+                      <span className="text-[10px] font-bold text-emerald-700">v{v2Number} (Updated)</span>
                       <p className="whitespace-pre-wrap text-xs leading-relaxed">{diff.summary.to}</p>
                     </div>
                   </div>
@@ -118,7 +118,7 @@ export function CurrentAffairsDiffModal({
 
               {/* Key Takeaways Diff */}
               <div className="space-y-1.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="font-bold text-slate-700 text-[11px] block uppercase tracking-wider font-mono">
+                <span className="font-bold text-slate-700 text-[11px] block">
                   Key Takeaways Diff
                 </span>
                 <div className="space-y-1">
@@ -144,7 +144,7 @@ export function CurrentAffairsDiffModal({
 
               {/* Important Facts Diff */}
               <div className="space-y-1.5 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="font-bold text-slate-700 text-[11px] block uppercase tracking-wider font-mono">
+                <span className="font-bold text-slate-700 text-[11px] block">
                   Important Facts Diff
                 </span>
                 <div className="space-y-1">

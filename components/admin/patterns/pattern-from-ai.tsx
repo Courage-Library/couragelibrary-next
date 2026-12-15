@@ -11,6 +11,7 @@ import { createPatternFromAiAction } from "@/app/(site)/admin/mock-tests/pattern
 import { Chip, btn, btnPrimary, card } from "@/components/admin/syllabus/exam-intake/ui";
 import { ExamPicker } from "@/components/admin/exam-picker/exam-picker";
 import type { PickerExam } from "@/lib/admin/exam-picker-core";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 
 /**
  * PATTERN-INTAKE-1 P2: "Pattern from AI". 1 choose the exam + cycle → 2 copy the prompt → 3 paste and check (live; the
@@ -146,7 +147,7 @@ function Review({ value }: { value: CheckedPattern }) {
                 ["Negative marking", st.negativeType === "none" ? NEG_LABEL.none : `${NEG_LABEL[st.negativeType]} · ${fmt(st.negativeValue)}`],
               ].map(([k, v]) => (
                 <div key={k} className="rounded-card bg-ink-50 p-3">
-                  <dt className="text-[12px] font-semibold uppercase tracking-wide text-fg-secondary">{k}</dt>
+                  <dt className="text-[12px] font-semibold text-fg-secondary">{k}</dt>
                   <dd className="mt-0.5 text-[16px] font-semibold">{v}</dd>
                 </div>
               ))}
@@ -155,7 +156,7 @@ function Review({ value }: { value: CheckedPattern }) {
             {/* desktop: a table; phone: one card per section */}
             <div className="mt-4 hidden overflow-x-auto sm:block">
               <table className="w-full text-left text-body-sm">
-                <thead className="text-[12px] uppercase tracking-wide text-fg-secondary">
+                <thead className="text-[12px] text-fg-secondary">
                   <tr className="border-b border-line">
                     <th className="py-2 pr-3">#</th>
                     <th className="py-2 pr-3">Official section → master subject</th>
@@ -278,7 +279,7 @@ export function PatternFromAiView({ screen, loadError, examId, pickerExams = [] 
   if (!screen) {
     return (
       <div className="flex flex-col gap-4 font-sans text-fg" data-pattern-from-ai="">
-        <h1 className="text-[28px] font-bold leading-tight">Pattern from AI</h1>
+        <StudioPageHeader title="Pattern from AI" />
         <p role="alert" className="text-body text-danger-700">{loadError ?? "Could not load the page."}</p>
         <Link className={btn} href="/admin/mock-tests/patterns/from-ai">
           Choose the exam again
@@ -318,15 +319,10 @@ export function PatternFromAiView({ screen, loadError, examId, pickerExams = [] 
 
   return (
     <div className="flex flex-col gap-6 font-sans text-fg" data-pattern-from-ai="">
-      <header>
-        <h1 className="text-[28px] font-bold leading-tight">
-          Pattern from AI{sel ? <span className="font-light text-fg-secondary"> for {sel.exam.title} {sel.cycle.year}</span> : null}
-        </h1>
-        <p className="mt-1 max-w-prose text-body-sm text-fg-secondary">
-          An AI assistant reads the official notification and fills the pattern. You check every number; the patterns are created inactive, so nothing reaches
-          students until you activate them.
-        </p>
-      </header>
+      <StudioPageHeader
+        title={<>Pattern from AI{sel ? <span className="font-light text-cl-slate"> for {sel.exam.title} {sel.cycle.year}</span> : null}</>}
+        description="An AI assistant reads the official notification and fills the pattern. You check every number; the patterns are created inactive, so nothing reaches students until you activate them."
+      />
       <Steps current={step} />
 
       {/* 1 exam + cycle */}

@@ -8,7 +8,8 @@ import { btnSecondary, card } from "@/components/admin/exam-onboarding/exams-ui"
 import type { PickerExam } from "@/lib/admin/exam-picker-core";
 import { docHref, moduleCounts, writeHref, type ModuleRow, type ModuleRowKind } from "@/lib/admin/knowledge-view";
 import { CycleSelect } from "./cycle-select";
-import { KnowledgeHeader, KnowledgePill, KnowledgeTabs, btnGhost } from "./knowledge-ui";
+import { KnowledgePill, KnowledgeTabs, btnGhost } from "./knowledge-ui";
+import { CountTiles, StudioPageHeader } from "@/components/admin/studio/studio-page";
 
 /**
  * ADMIN-UX-6 · screen 1 "Modules" (approved design admin-knowledge-v2): per exam — 4 numbers (Published, In progress, Not
@@ -54,16 +55,18 @@ export function KnowledgeModules({
   return (
     <div className="flex w-full min-w-0 flex-col gap-4 pb-10" data-knowledge-screen="modules">
       <KnowledgeTabs current="modules" queueCount={queueCount} />
-      <KnowledgeHeader title="Knowledge" lead={`Exam guides students read: overview, eligibility, pattern, salary and more — ${n.all || 24} per exam.`}>
-        {examId && (
-          <>
+      <StudioPageHeader
+        title="Knowledge"
+        description={`Exam guides students read: overview, eligibility, pattern, salary and more — ${n.all || 24} per exam.`}
+        picker={
+          examId && (
             <div className="min-w-0 max-w-full" data-knowledge-picker="">
               <ExamPicker exams={pickerExams} selectedId={examId} action="/admin/knowledge" param="examId" />
             </div>
-            <CycleSelect screen="modules" examId={examId} cycles={cycles} selected={cycleId} />
-          </>
-        )}
-      </KnowledgeHeader>
+          )
+        }
+        actions={examId && <CycleSelect screen="modules" examId={examId} cycles={cycles} selected={cycleId} />}
+      />
 
       {loadError && (
         <p role="alert" className="rounded-control border border-danger-200 bg-danger-50 px-4 py-3 text-body-sm text-danger-800">
@@ -78,19 +81,17 @@ export function KnowledgeModules({
         </div>
       ) : (
         <>
-          <div className="grid min-w-0 grid-cols-2 gap-2.5 md:grid-cols-4" data-knowledge-strip="">
-            {[
-              { n: n.published, l: "Published" },
-              { n: n.progress, l: "In progress" },
-              { n: n.notStarted, l: "Not started" },
-              { n: n.needsCycle, l: cycleYear ? `Need a ${cycleYear} cycle` : "Need a cycle" },
-            ].map((s) => (
-              <div key={s.l} className={cn(card, "px-3.5 py-3")}>
-                <p className="font-heading text-h2 font-light tabular-nums text-cl-charcoal">{s.n}</p>
-                <p className="text-caption text-cl-slate">{s.l}</p>
-              </div>
-            ))}
-          </div>
+          <CountTiles
+            label="Guides by status"
+            className="min-w-0 md:grid-cols-4"
+            data-knowledge-strip=""
+            tiles={[
+              { key: "published", label: "Published", value: n.published },
+              { key: "progress", label: "In progress", value: n.progress },
+              { key: "notStarted", label: "Not started", value: n.notStarted },
+              { key: "needsCycle", label: cycleYear ? `Need a ${cycleYear} cycle` : "Need a cycle", value: n.needsCycle },
+            ]}
+          />
 
           <div className={cn(card, "min-w-0 overflow-hidden")}>
             <div className="flex flex-wrap gap-2 border-b border-cl-line px-4 py-3" role="group" aria-label="Filter modules" data-knowledge-filters="">
@@ -113,7 +114,7 @@ export function KnowledgeModules({
             <div className="md:overflow-x-auto">
               <table className="w-full border-collapse text-body-sm max-md:block md:min-w-[640px]" data-knowledge-modules="">
                 <thead className="max-md:hidden">
-                  <tr className="text-left text-caption uppercase tracking-wide text-cl-slate">
+                  <tr className="text-left text-caption text-cl-slate">
                     <th className="px-4 py-2.5 font-medium">Module</th>
                     <th className="px-4 py-2.5 font-medium">Applies to</th>
                     <th className="px-4 py-2.5 font-medium">Status</th>

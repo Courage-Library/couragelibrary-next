@@ -2,6 +2,7 @@ import { requireAdminPage } from "@/lib/auth/require-admin";
 import { Container } from "@/components/ui/layout";
 import { FEATURE_CODES, loadAccessPolicyForAdmin } from "@/lib/access/policy";
 import { AccessPolicyPanel } from "./access-policy-panel";
+import { StudioPageHeader } from "@/components/admin/studio/studio-page";
 
 export const dynamic = "force-dynamic";
 
@@ -14,13 +15,10 @@ export default async function AdminAccessPage() {
   const { rows, paywallEnabled, error } = await loadAccessPolicyForAdmin();
   return (
     <Container className="flex max-w-4xl flex-col gap-6 py-8">
-      <header className="flex flex-col gap-1">
-        <h1 className="text-h1 font-bold text-fg">Free &amp; Pro</h1>
-        <p className="text-body text-fg-secondary">
-          Choose what is Free and what needs Pro. An item without its own setting follows its default; anything unknown is Pro. Changes apply
-          straight away and are recorded.
-        </p>
-      </header>
+      <StudioPageHeader
+        title="Free & Pro"
+        description="Choose what is Free and what needs Pro. An item without its own setting follows its default; anything unknown is Pro. Changes apply straight away and are recorded."
+      />
       <AccessPolicyPanel rows={rows} paywallEnabled={paywallEnabled} loadError={error} features={FEATURE_CODES.map((f) => ({ code: f.code, label: f.label }))} />
     </Container>
   );

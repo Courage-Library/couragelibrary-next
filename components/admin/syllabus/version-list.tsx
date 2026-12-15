@@ -11,6 +11,7 @@ import { formatDateShort } from "@/lib/format";
 import { archiveSyllabusVersionAction } from "@/app/(site)/admin/syllabus/actions";
 import type { SyllabusVersionCounts } from "@/lib/syllabus/version-counts";
 import type { SyllabusVersionRow } from "@/types/syllabus";
+import { CountTiles, studioTableHead } from "@/components/admin/studio/studio-page";
 import { SyllabusSetupSteps } from "@/components/admin/syllabus/setup-steps";
 import type { SyllabusSetup } from "@/lib/syllabus/setup";
 import { Disclosure, SOURCE_LABEL, btnIcon, btnSecondary, card, cycleTierLabel, menuItem, versionLabel } from "@/components/admin/syllabus/syllabus-ui";
@@ -199,30 +200,16 @@ export function SyllabusVersionList({
                 {moreMenu(v)}
               </div>
             </article>
-            <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={`Version ${v.version_number} in numbers`} data-count-tiles="">
-              {(
-                [
-                  ["Subjects", c?.subjects],
-                  ["Topics", c?.topics],
-                  ["Subtopics", c?.subtopics],
-                  ["Questions linked", c?.questionsLinked],
-                ] as const
-              ).map(([label, n]) => (
-                <div key={label} className={`${card} flex flex-col-reverse gap-1 px-4 py-3.5`}>
-                  <dt className="text-body-sm text-cl-slate">{label}</dt>
-                  <dd className="font-heading text-h2 font-light tabular-nums text-cl-charcoal">
-                    {typeof n === "number" ? (
-                      n.toLocaleString("en-IN")
-                    ) : (
-                      <>
-                        <span aria-hidden="true">—</span>
-                        <span className="sr-only">not available</span>
-                      </>
-                    )}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            <CountTiles
+              label={`Version ${v.version_number} in numbers`}
+              data-count-tiles=""
+              tiles={[
+                { key: "subjects", label: "Subjects", value: c?.subjects },
+                { key: "topics", label: "Topics", value: c?.topics },
+                { key: "subtopics", label: "Subtopics", value: c?.subtopics },
+                { key: "linked", label: "Questions linked", value: c?.questionsLinked },
+              ]}
+            />
           </div>
         );
       })}
@@ -253,7 +240,7 @@ export function SyllabusVersionList({
           <div className="relative overflow-x-auto">
             <table className="w-full min-w-[40rem] text-left text-body-sm">
               <caption className="sr-only">Older syllabus versions of {exam.title}</caption>
-              <thead className="text-caption uppercase tracking-wide text-cl-slate">
+              <thead className={studioTableHead}>
                 <tr className="border-t border-cl-line">
                   <th scope="col" className="px-5 py-2.5 font-medium">Version</th>
                   <th scope="col" className="px-5 py-2.5 font-medium">Status</th>

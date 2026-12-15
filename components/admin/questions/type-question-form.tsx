@@ -167,7 +167,7 @@ export function TypeQuestionForm({ taxonomy, pickerExams, requireSubtopicExamIds
           </div>
 
           <div role="radiogroup" aria-label="Difficulty" className="flex flex-wrap items-center gap-2">
-            <span className="text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">Difficulty</span>
+            <span className="text-caption font-medium text-cl-slate">Difficulty</span>
             {DIFFICULTIES.map((d) => (
               <button key={d} type="button" role="radio" aria-checked={difficulty === d} onClick={() => setDifficulty(d)} className={`${chipClass(difficulty === d)} capitalize`}>
                 {d}
@@ -196,7 +196,7 @@ export function TypeQuestionForm({ taxonomy, pickerExams, requireSubtopicExamIds
             <textarea id="tq-statement" value={statement} onChange={(e) => setStatement(e.target.value)} rows={4} className={`${studioControl} py-2`} />
           </StudioField>
           <fieldset className="space-y-2">
-            <legend className="mb-1 text-[11.5px] font-semibold uppercase tracking-[.08em] text-ink-500">Options — mark the correct one</legend>
+            <legend className="mb-1 text-caption font-medium text-cl-slate">Options — mark the correct one</legend>
             {options.map((o, idx) => (
               <div key={o.key} className="flex items-center gap-2">
                 <input
