@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { imageProcessingUp, loadSharp } from "@/lib/logos/logo-image";
 import { cleanImage } from "@/lib/images/clean";
+import { logImageError } from "@/lib/images/image-error";
 import { gifFirstFrame, gifFrameCount, imageDimensions, sniffImageType, type ImageType } from "@/lib/images/image-bytes";
 import { IMAGE_PROCESSING_UNAVAILABLE } from "@/lib/images/unavailable";
 import { CONTENT_IMAGE_MAX_BYTES, CONTENT_IMAGE_MAX_PIXELS, CONTENT_IMAGE_MAX_WIDTH, CONTENT_IMAGE_MESSAGES as M, CONTENT_IMAGE_QUALITY } from "@/lib/images/content-image-rules";
@@ -58,7 +59,8 @@ export async function processContentImage(input: Uint8Array, load: typeof loadSh
     const webp = cleanImage(out.data);
     if (sniffImageType(webp) !== "webp") throw new Error("NOT_WEBP_OUTPUT");
     return { ok: true, webp, sha256: createHash("sha256").update(webp).digest("hex"), width: out.info.width, height: out.info.height, inFormat: fmt, stillFromAnimatedGif };
-  } catch {
+  } catch (e) {
+    logImageError("content", e); // CF-IMAGES-HEALTH Part 2: the masked binding code only
     if (!(await imageProcessingUp(sharp))) return { ok: false, code: "UNAVAILABLE", message: IMAGE_PROCESSING_UNAVAILABLE };
     return { ok: false, code: "UNREADABLE", message: M.unreadable };
   }

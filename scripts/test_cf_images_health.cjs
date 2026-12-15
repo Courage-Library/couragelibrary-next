@@ -28,6 +28,11 @@
  *   U-14 import mechanism byte-pinned to main a34109f8 (fn_import_question_drafts migrations, checks, columns, prompt,
  *        importer, actions.ts outside the upload action, the studio's prompt / validate / import functions)
  *   U-15 the panels show the server's message, shrink big files first, send no folder
+ * CF-IMAGES-HEALTH Part 2 — the binding fix (root cause: #RRGGBBAA background → binding error 9432):
+ *   U-16 the pad background is rgba(…); logo (512 × 512, transparent letterbox) + the health probe work over the binding
+ *        shim with a fake binding that refuses #RGBA / #RRGGBBAA; the old 8-digit variant is caught
+ *   U-17 a failure logs only "[image] <pipeline>: processing failed, binding error <9xxx>" — never the message, a path,
+ *        an address or a key; no other console call in the image modules
  * Run: node scripts/test_cf_images_health.cjs
  */
 const fs = require('fs');
@@ -212,7 +217,7 @@ async function allUnavailable(mods, load) {
       ['logo without the probe', () => ({ LI: loadFrom('lib/logos/logo-image.ts', strip(SRC.logo, 'logo-image')), P, B })],
       ['photo without the probe', () => ({ LI, P: loadFrom('lib/media/photo-image.ts', strip(SRC.photo, 'photo-image')), B })],
       ['brand without the probe', () => ({ LI, P, B: loadFrom('lib/brand/brand-image.ts', strip(SRC.brand, 'brand-image')) })],
-      ['brand processing outside the try (throws)', () => ({ LI, P, B: loadFrom('lib/brand/brand-image.ts', mutOf(SRC.brand, '  try {\n    return await encodeBrand(sharp, key, input);\n  } catch {', '  const r = await encodeBrand(sharp, key, input);\n  try {\n    return r;\n  } catch {')) })],
+      ['brand processing outside the try (throws)', () => ({ LI, P, B: loadFrom('lib/brand/brand-image.ts', mutOf(SRC.brand, '  try {\n    return await encodeBrand(sharp, key, input);\n  } catch (e) {', '  const r = await encodeBrand(sharp, key, input);\n  try {\n    return r;\n  } catch (e) {')) })],
       ['logo load failure says "could not be read"', () => ({ LI: loadFrom('lib/logos/logo-image.ts', mutOf(SRC.logo, '    sharp = await load();\n  } catch {\n    return { ok: false, code: "UNAVAILABLE", message: LOGO_UNAVAILABLE };', '    sharp = await load();\n  } catch {\n    return { ok: false, code: "UNREADABLE", message: "x" };')), P, B })],
     ];
     const missed = [];
@@ -385,12 +390,9 @@ async function allUnavailable(mods, load) {
       const bm = await B.processBrandImage('brand_square_mark', await gpsJpeg(600, 600), load);
       assert(bm.ok, `brand mark via ${lname}: ${JSON.stringify(bm).slice(0, 140)}`);
       outs.brandMark = bm.files.map((f) => f.buf);
-      if (lname !== 'binding') {
-        // the logo's pad call is Part 2's fix on the binding; with sharp-shaped pipelines it runs here
-        const l = await LI.processLogo(await gpsJpeg(400, 400), load);
-        assert(l.ok, `logo via ${lname}: ${JSON.stringify(l).slice(0, 140)}`);
-        outs.logo = [l.webp, ...Object.values(l.variants)];
-      }
+      const l = await LI.processLogo(await gpsJpeg(400, 400), load); // over the binding since Part 2 (rgba background)
+      assert(l.ok, `logo via ${lname}: ${JSON.stringify(l).slice(0, 140)}`);
+      outs.logo = [l.webp, ...Object.values(l.variants)];
       for (const [k, bufs] of Object.entries(outs))
         for (const b of bufs) {
           const left = await leftovers(b);
@@ -583,6 +585,78 @@ async function allUnavailable(mods, load) {
     const prep = read('lib/images/content-image-prepare.ts');
     assert(prep.includes('if (!type) return { ok: false, message: M.notImage };') && prep.includes('if (file.size <= CONTENT_IMAGE_MAX_BYTES) return { ok: true, file };'), 'the preparation: sniff first, small files sent as they are');
     return 'studio + question editor';
+  });
+
+  // ───────────── CF-IMAGES-HEALTH Part 2 (owner, 2026-12-15): the binding fix + the masked error code ─────────────
+  const IH = require(path.join(ROOT, 'lib/logos/image-health.ts'));
+  const HEX_ALPHA = /^#([0-9a-f]{4}|[0-9a-f]{8})$/i;
+  /** the logo pipeline + the health probe over a fake binding that answers #RRGGBBAA / #RGBA with 9432 (as the real one did) */
+  const viaBinding = async (cfMod) => {
+    const fb = fakeBinding();
+    const load = async () => cfMod.makeCfSharp(fb);
+    const logo = await LI.processLogo(await gpsJpeg(400, 300), load);
+    const health = await IH.imagePipelineWorks({ loadSharp: load, processLogo: (b) => LI.processLogo(b, load) });
+    return { fb, logo, health };
+  };
+  await test('U-16 root cause fixed: the pad background is rgba(…), never #RRGGBBAA (binding 9432) — logo + health probe work over the binding shim', async () => {
+    const { fb, logo, health } = await viaBinding({ makeCfSharp });
+    assert(logo.ok, `logo via the binding shim: ${JSON.stringify(logo).slice(0, 160)}`);
+    assert(health === true, 'the health probe (/api/health/image) is false over the binding shim');
+    const bgs = fb.calls.map((t) => t.background).filter(Boolean);
+    assert(bgs.length > 0 && bgs.every((b) => /^rgba\(\d{1,3}, \d{1,3}, \d{1,3}, (0|1|0?\.\d+)\)$/.test(b)), `backgrounds sent: ${[...new Set(bgs)].join(', ')}`);
+    // the letterbox stays transparent (what #00000000 meant)
+    const raw = await sharp(logo.webp).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    assert(raw.info.width === 512 && raw.info.height === 512 && raw.data[3] === 0, `512 × 512 with a transparent corner (got ${raw.info.width}x${raw.info.height}, alpha ${raw.data[3]})`);
+    // negative control: the old 8-digit hex colour → the fake binding refuses (9432) → logo + health fail
+    const cfSrc = read('lib/images/cf-sharp.ts');
+    const anchor = 'c ? `rgba(${channel(c.r)}, ${channel(c.g)}, ${channel(c.b)}, ${Math.max(0, Math.min(1, c.alpha ?? 1))})` : undefined;';
+    assert(cfSrc.includes(anchor), 'cssColour anchor missing');
+    const old = loadFrom('lib/images/cf-sharp.ts', cfSrc.replace(anchor, 'c ? "#" + [c.r, c.g, c.b, (c.alpha ?? 1) * 255].map((n) => Math.round(n).toString(16).padStart(2, "0")).join("") : undefined;'));
+    const warn = console.warn;
+    console.warn = () => {};
+    let bad;
+    try {
+      bad = await viaBinding(old);
+    } finally {
+      console.warn = warn;
+    }
+    assert(!bad.logo.ok && bad.health === false && bad.fb.calls.some((t) => HEX_ALPHA.test(t.background || '')), 'negative control: the 8-digit hex variant was not caught');
+    return `logo 512 × 512, transparent letterbox, health true; ${new Set(bgs).size} rgba background(s); old #RRGGBBAA variant caught`;
+  });
+
+  await test('U-17 a failure logs ONLY the masked binding code (9xxx): no message, path, name or secret; each pipeline with its label', async () => {
+    const IE = require(path.join(ROOT, 'lib/images/image-error.ts'));
+    const lines = [];
+    const warn = console.warn;
+    console.warn = (...a) => lines.push(a.map(String).join(' '));
+    const SECRET = 'IMAGES_TRANSFORM_ERROR 9432: Bad request at /tmp/u/qa-admin@courage-library.test/logo.png key=sb_secret_abcdefghijklmnop';
+    const leaky = async () => () => {
+      const c = {};
+      for (const op of ['rotate', 'resize', 'webp', 'png']) c[op] = () => c;
+      c.metadata = async () => ({ format: 'png', width: 2000, height: 1000 });
+      c.toBuffer = async () => {
+        throw new Error(SECRET);
+      };
+      return c;
+    };
+    try {
+      const big = await solid(2000, 1000).png().toBuffer();
+      await LI.processLogo(big, leaky);
+      await P.processHomePhoto(big, leaky);
+      await B.processBrandImage('brand_header_logo', await solid(800, 200).png().toBuffer(), leaky);
+      await CI.processContentImage(big, leaky);
+      await LI.processLogo(big, DOWN); // brokenSharp: "IMAGES binding: 9412 internal error (simulated)"
+    } finally {
+      console.warn = warn;
+    }
+    const want = ['logo: processing failed, binding error 9432', 'photo: processing failed, binding error 9432', 'brand: processing failed, binding error 9432', 'content: processing failed, binding error 9432', 'logo: processing failed, binding error 9412'].map((s) => `[image] ${s}`);
+    const got = lines.filter((l) => l.startsWith('[image]'));
+    assert(want.every((w) => got.includes(w)), `logged: ${got.join(' | ')}`);
+    assert(!lines.some((l) => /tmp|@|sb_secret|logo\.png|Bad request|IMAGES_TRANSFORM_ERROR/.test(l)), `something besides the code was logged: ${lines.join(' | ').slice(0, 200)}`);
+    assert(IE.imageErrorCode(new Error('no code here')) === 'none' && IE.imageErrorCode('9520 x') === '9520' && IE.imageErrorCode(null) === 'none', 'imageErrorCode');
+    for (const rel of ['lib/logos/logo-image.ts', 'lib/media/photo-image.ts', 'lib/brand/brand-image.ts', 'lib/images/content-image.ts', 'lib/images/cf-sharp.ts', 'lib/images/content-upload.ts', 'lib/images/clean.ts'])
+      assert(!/console\.(log|error|info|debug)\(/.test(read(rel)) && !/console\.warn\(/.test(read(rel)), `${rel} logs on its own (only logImageError may)`);
+    return `${got.length} lines, codes only (9432 / 9412); no message, path, address or key`;
   });
   console.log(`\nCF-IMAGES-HEALTH upload messages: ${passed}/${passed + failed} passed`);
   process.exit(failed ? 1 : 0);

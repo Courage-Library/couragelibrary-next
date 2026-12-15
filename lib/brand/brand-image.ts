@@ -3,6 +3,7 @@ import { createHash } from "crypto";
 import { imageProcessingUp, loadSharp, sniffLogoFormat } from "@/lib/logos/logo-image";
 import { IMAGE_PROCESSING_UNAVAILABLE } from "@/lib/images/unavailable";
 import { cleanImage } from "@/lib/images/clean";
+import { logImageError } from "@/lib/images/image-error";
 import { BRAND_MESSAGES, BRAND_UPLOAD_MAX_BYTES, type BrandKey } from "@/lib/brand/brand-rules";
 
 /**
@@ -28,7 +29,8 @@ export async function processBrandImage(key: BrandKey, input: Buffer, load: type
   }
   try {
     return await encodeBrand(sharp, key, input);
-  } catch {
+  } catch (e) {
+    logImageError("brand", e); // CF-IMAGES-HEALTH Part 2: the masked binding code only
     // CF-IMAGES-HEALTH: a down pipeline is "image processing unavailable"; only a working pipeline can call the file bad
     if (!(await imageProcessingUp(sharp))) return { ok: false, message: IMAGE_PROCESSING_UNAVAILABLE };
     return { ok: false, message: BRAND_MESSAGES.unreadable };

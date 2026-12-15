@@ -4,6 +4,7 @@ import { imageProcessingUp, loadSharp } from "@/lib/logos/logo-image";
 import { sniffLogoFormat } from "@/lib/logos/logo-sniff";
 import { IMAGE_PROCESSING_UNAVAILABLE } from "@/lib/images/unavailable";
 import { cleanImage } from "@/lib/images/clean";
+import { logImageError } from "@/lib/images/image-error";
 import { PHOTO_MESSAGES, PHOTO_MIN_WIDTH, PHOTO_UPLOAD_MAX_BYTES, PHOTO_WIDTHS, photoRatioProblem } from "@/lib/media/photo-rules";
 
 /**
@@ -51,7 +52,8 @@ export async function processHomePhoto(input: Buffer, load: typeof loadSharp = l
       height: main.info.height,
       variants: { 768: m768.data, 390: m390.data },
     };
-  } catch {
+  } catch (e) {
+    logImageError("photo", e); // CF-IMAGES-HEALTH Part 2: the masked binding code only
     // CF-IMAGES-HEALTH: a down pipeline is "image processing unavailable", never "export it again"
     if (!(await imageProcessingUp(sharp))) return { ok: false, message: IMAGE_PROCESSING_UNAVAILABLE };
     return { ok: false, message: PHOTO_MESSAGES.unreadable };

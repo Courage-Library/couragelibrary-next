@@ -4,6 +4,7 @@ import type SharpFn from "sharp";
 import { sniffLogoFormat, type LogoFormat } from "@/lib/logos/logo-sniff";
 import { IMAGE_PROCESSING_UNAVAILABLE } from "@/lib/images/unavailable";
 import { cleanImage } from "@/lib/images/clean";
+import { logImageError } from "@/lib/images/image-error";
 
 /**
  * EXAM-LOGO-1: the ONLY way an image becomes a logo. Content-sniffed (never the extension or the browser's type),
@@ -97,7 +98,8 @@ export async function processLogo(input: Buffer, load: () => Promise<typeof Shar
         .toBuffer(),
     );
     return { ok: true, webp, sha256: createHash("sha256").update(webp).digest("hex"), inFormat: fmt, inWidth: oriented.w, inHeight: oriented.h, variants: await logoVariants(sharp, webp) };
-  } catch {
+  } catch (e) {
+    logImageError("logo", e); // CF-IMAGES-HEALTH Part 2: the masked binding code only
     if (!(await imageProcessingUp(sharp))) return { ok: false, code: "UNAVAILABLE", message: LOGO_UNAVAILABLE };
     return { ok: false, code: "UNREADABLE", message: "The image could not be read. Export it again as PNG and retry." };
   }

@@ -32,9 +32,14 @@ const CREATE_PNG = "iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAAACXBIWXMAAAPo
 
 const toStream = (b: Uint8Array) => new Blob([b as Uint8Array<ArrayBuffer>]).stream() as ReadableStream<Uint8Array>;
 const FORMATS: Record<string, string> = { "image/png": "png", "image/jpeg": "jpeg", "image/webp": "webp", "image/gif": "gif" };
-const hex2 = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
-/** sharp's { r, g, b, alpha } as an 8-digit hex colour (the binding's `background` takes a CSS colour) */
-const cssColour = (c?: { r: number; g: number; b: number; alpha?: number }) => (c ? "#" + hex2(c.r) + hex2(c.g) + hex2(c.b) + hex2((c.alpha ?? 1) * 255) : undefined);
+/**
+ * sharp's { r, g, b, alpha } as rgba(r, g, b, a). CF-IMAGES-HEALTH Part 2 (root cause, diagnostic 2026-12-15): the binding
+ * REJECTS an 8-digit (#RRGGBBAA) or 4-digit hex `background` with error 9432 — that broke every fit "pad" call (the logo
+ * pipeline and its health probe). rgba(…), "transparent" and #RRGGBB work; rgba keeps the transparent letterbox.
+ */
+const channel = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
+const cssColour = (c?: { r: number; g: number; b: number; alpha?: number }) =>
+  c ? `rgba(${channel(c.r)}, ${channel(c.g)}, ${channel(c.b)}, ${Math.max(0, Math.min(1, c.alpha ?? 1))})` : undefined;
 
 export function makeCfSharp(images: ImagesBinding) {
   function sharp(input: Uint8Array | { create: unknown }, opts: { limitInputPixels?: number } = {}) {
