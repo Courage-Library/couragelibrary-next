@@ -14,7 +14,7 @@ import type { AdminCategoryItem, AdminQuestionHierarchyItem, AdminQuestionSummar
 import type { QuestionGateId, QuestionGateReport, QuestionImportResult, QuestionItemGateReport, QuestionReviewQueueItem } from "@/types/question-factory";
 
 /** ADMIN-UX-11 screenshot fixture data — every id, title and question below is invented (no people, no real rows). */
-export type FixtureScreen = "bank" | "panel" | "type" | "generate" | "bulk1" | "bulk2" | "bulk3" | "bulk4" | "bulk5" | "bulk6" | "bulk7" | "review" | "review-panel";
+export type FixtureScreen = "bank" | "panel" | "type" | "generate" | "bulk1" | "bulk2" | "bulk3" | "bulk4" | "bulk5" | "bulk6" | "bulk7" | "bulk8" | "bulk9" | "bulk10" | "review" | "review-panel";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -279,6 +279,49 @@ const fixtureUpload = (storage: string) => async (form: FormData) => {
   const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await f.arrayBuffer()))].map((b) => b.toString(16).padStart(2, "0")).join("");
   return { success: true, url: `${storage}/storage/v1/object/public/question-images/questions/${hash}.webp`, filename: f.name };
 };
+// IMPORTER-STEP3-LAYOUT: 39 invented synonym questions. bulk8 = every row without an explanation (the approved mockup's case);
+// bulk9 = 38 ready, 1 without an explanation; bulk10 = many different problems, duplicates, long texts and HTML in the cells
+const WORDS = `BRISK|Quick,Heavy,Dull,Late|A;CANDID|Secret,Frank,Proud,Weak|B;[[u]]implicit[[/u]]|Stated clearly,Hidden,Unspoken,Confusing|C;LUCID|Clear,Dark,Tall,Noisy|A;FRUGAL|Wasteful,Thrifty,Rich,Angry|B;VIVID|Pale,Bright,Slow,Empty|B;ARDUOUS|Easy,Short,Difficult,Cheap|C;SERENE|Calm,Loud,Rough,Quick|A;TRIVIAL|Grave,Minor,Costly,Rare|B;OBSTINATE|Gentle,Stubborn,Polite,Shy|B;[[u]]abate[[/u]]|Grow,Diminish,Break,Wait|B;NOVEL|Old,New,Common,Plain|B;PRUDENT|Careless,Wise,Rude,Idle|B;HOSTILE|Friendly,Unfriendly,Neutral,Kind|B;AMPLE|Scarce,Plenty,Small,Thin|B;CONCEAL|Hide,Show,Open,Send|A;[[u]]meticulous[[/u]]|Careless,Hasty,Thorough,Casual|C;ROBUST|Weak,Strong,Tiny,Old|B;WEARY|Fresh,Tired,Happy,Brave|B;ADEPT|Clumsy,New,Skilled,Lazy|C;FEEBLE|Weak,Firm,Loud,Sharp|A;ABUNDANT|Rare,Little,Plentiful,Dry|C;DILIGENT|Lazy,Hard-working,Slow,Vain|B;JOVIAL|Cheerful,Sad,Strict,Quiet|A;TIMID|Bold,Shy,Harsh,Busy|B;RIGID|Soft,Loose,Stiff,Wet|C;GENIAL|Cold,Friendly,Strange,Grim|B;[[u]]curtail[[/u]]|Extend,Shorten,Repeat,Join|B;VAGUE|Exact,Unclear,Deep,Plain|B;PLACID|Peaceful,Stormy,Bitter,Wild|A;SCANTY|Full,Large,Insufficient,Heavy|C;ZEAL|Boredom,Fear,Passion,Doubt|C;HUMBLE|Proud,Modest,Loud,Rich|B;DORMANT|Active,Awake,Inactive,Open|C;COMMEND|Blame,Praise,Order,Stop|B;FUTILE|Useful,Pointless,Strong,New|B;GLEAM|Fade,Shine,Fall,Break|B;HASTEN|Delay,Stop,Hold,Speed up|D;MERIT|Fault,Worth,Loss,Debt|B`.split(";").map((w) => {
+  const [word, options, answer] = w.split("|");
+  const [A, B, C, D] = options.split(",");
+  const stem = word.startsWith("[[u]]") ? `Choose the most appropriate synonym of the underlined word.\nThe change was ${word} in the report that the committee read.` : `Select the most appropriate synonym of the given word: ${word}`;
+  return { stem, options: { A, B, C, D }, answer };
+});
+const EN_FIELDS = ["question_text", "options", "options_type", "correct_answer", "difficulty", "topic", "explanation", "category_id", "pattern_section_id", "section_name", "question_image", "pyq_year", "pyq_source", "is_active", "language"];
+const EN_ROWS: Array<Record<string, string>> = WORDS.map((w, i) => ({ question_text: w.stem, options: JSON.stringify(w.options), options_type: "text", correct_answer: w.answer, difficulty: ["hard", "medium", "easy"][i % 3], topic: "Synonyms", explanation: "", category_id: id(1), pattern_section_id: id(802), section_name: "English Comprehension", question_image: "", pyq_year: "", pyq_source: "", is_active: "true", language: "english" }));
+const EXPLAINED = "An invented explanation that is long enough for the first check of the server.";
+const EN_SECTION = { ...SECS[0], id: id(802), name: "English Comprehension", slug: "english", subjectName: "English", subjectId: id(13) };
+const EN_VOCAB = {
+  [id(13)]: {
+    topics: [
+      { id: id(26), name: "Synonyms", slug: "synonyms" },
+      { id: id(27), name: "Antonyms", slug: "antonyms" },
+    ],
+    subtopics: [
+      { id: id(36), topicId: id(26), name: "Similar word meaning", nameHi: null, aliases: ["synonym of the given word"], outline: ["given word"] },
+      { id: id(37), topicId: id(26), name: "Contextual synonym", nameHi: null, aliases: ["synonym of the underlined word"], outline: ["underlined word"] },
+    ],
+  },
+};
+const G1 = "[GATE_1_SCHEMA] ";
+const NO_EXPLANATION = `${G1}explanationMd must be at least 40 characters.`;
+/** bulk10: row index → what is wrong in the cell and what the server says about it */
+const MIXED: Record<number, [Record<string, string>, string]> = {
+  0: [{ question_text: 'Which tag is wrong? <script>window.__pwned = 1</script>', options: JSON.stringify({ A: "<img src=x onerror='window.__pwned = 1'>", B: "<b>bold</b>", C: "[[u]]three[[/u]]", D: "4" }) }, "[GATE_2_SECURITY] stem: script/iframe/embedded markup is forbidden. [GATE_2_SECURITY] stem: raw HTML is not allowed."],
+  2: [{ explanation: "" }, NO_EXPLANATION],
+  3: [{ explanation: "Too short." }, NO_EXPLANATION],
+  5: [{ topic: "Word Power" }, "Topic 'Word Power' not found — create it via curriculum/onboarding first."],
+  6: [{}, "[GATE_5_ANTI_DUPLICATE] Exact duplicate of existing question version 0000c0de on this topic — already in exam: SSC CGL."],
+  7: [{ explanation: "", topic: "Word Power" }, "Topic 'Word Power' not found — create it via curriculum/onboarding first."],
+  8: [{ options: JSON.stringify({ A: "Same", B: "Same", C: "Other", D: "Last" }) }, `${G1}Duplicate option text in option 2.`],
+  9: [{ question_image: pic("5"), question_text: "How many triangles are there in the given figure?", options: JSON.stringify(ABCD((k) => pic({ A: "1", B: "2", C: "3", D: "4" }[k] ?? "1"))), options_type: "image" }, ""],
+  10: [{ question_text: `Read the passage and choose the best title. ${"The village market opened before sunrise and the traders arranged fruit, cloth and tools in long rows. ".repeat(4)}`, options: JSON.stringify({ A: "A day in the life of the village market and of all the traders who visit it", B: "Sunrise", C: "Tools and their many different uses in the long history of village farming", D: "Cloth" }) }, ""],
+};
+const EN_SETS: Partial<Record<FixtureScreen, { rows: Array<Record<string, string>>; errors: string[] }>> = {
+  bulk8: { rows: EN_ROWS, errors: EN_ROWS.map(() => NO_EXPLANATION) },
+  bulk9: { rows: EN_ROWS.map((r, i) => ({ ...r, explanation: i === 4 ? "" : EXPLAINED })), errors: EN_ROWS.map((_, i) => (i === 4 ? NO_EXPLANATION : "")) },
+  bulk10: { rows: EN_ROWS.slice(0, 14).map((r, i) => ({ ...r, explanation: EXPLAINED, ...(MIXED[i]?.[0] ?? {}) })), errors: EN_ROWS.slice(0, 14).map((_, i) => MIXED[i]?.[1] ?? "") },
+};
 const BULK_RECENT: RecentImport[] = [
   { key: "r1", at: "2026-12-15T06:12:00Z", examTitle: "SSC GD Constable", sectionName: "Reasoning", count: 40, approved: 36, batchIds: [id(711)], mine: true },
   { key: "r2", at: "2026-12-14T09:40:00Z", examTitle: "SSC CGL", sectionName: "English", count: 25, approved: 25, batchIds: [id(712)], mine: false },
@@ -337,6 +380,19 @@ export function QuestionsFixture({ screen, storage }: { screen: FixtureScreen; s
         initialRecent={BULK_RECENT}
         uploadImage={fixtureUpload(storage)}
         preload={{ tab: screen === "bulk5" ? "images" : "csv", examSlug: "ssc-cgl", sectionId: id(801), csv: SLOT_CSV, checks: SLOT_ROWS.map(() => classifyRow("")), vocab: {}, pictures: SLOT_PICTURES }}
+      />
+    );
+  }
+  const en = EN_SETS[screen];
+  if (en) {
+    return (
+      <AdminBulkImportStudio
+        categories={CATS}
+        sections={[...SECS, EN_SECTION]}
+        pickerExams={PICKER}
+        initialRecent={BULK_RECENT}
+        uploadImage={fixtureUpload(storage)}
+        preload={{ tab: "csv", examSlug: "ssc-cgl", sectionId: id(802), csv: toCsv(EN_FIELDS, en.rows), checks: en.errors.map((e) => classifyRow(e)), vocab: EN_VOCAB }}
       />
     );
   }

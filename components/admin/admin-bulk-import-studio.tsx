@@ -27,7 +27,6 @@ import {
   checksForSlice,
   closestTopics,
   countChecks,
-  explanationCheck,
   importLabel,
   markRepeats,
   matchTopic,
@@ -38,10 +37,12 @@ import {
   type RowCheck,
   type TopicRef,
 } from "@/lib/admin/bulk-check";
+import { groupProblems, importNote, rowProblems, type ProblemGroup, type RowFacts } from "@/lib/admin/check-groups";
 import { hasLeftoverMarker, sectionCode } from "@/lib/admin/image-markers";
+import { ImportBarNote, inlineAction, ProblemLinks, QuestionCell, UnderlineNote } from "@/components/admin/questions/bulk-check-view";
 import { BulkImageSlots, CodeText, RowPictures, useImageSlots } from "@/components/admin/questions/bulk-image-slots";
 import { buildModels, suggestFor, type SubtopicVocab } from "@/lib/questions/subtopic-suggest";
-import { ArrowLeft, ArrowRight, X, RotateCcw, Check } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronRight, X, RotateCcw, Check } from "lucide-react";
 
 interface Props {
   categories: AdminCategoryItem[];
@@ -105,12 +106,19 @@ const STATUS_TAG: Record<RowCheck["status"], { tone: "green" | "amber" | "red"; 
   ready: { tone: "green", label: "Ready" },
   inBank: { tone: "amber", label: "Already in bank · will be skipped" },
   repeat: { tone: "amber", label: "Repeated in this CSV · will be skipped" },
-  problem: { tone: "red", label: "To fix · will be skipped" },
+  // the problem's name follows it; the import bar says how many rows are skipped
+  problem: { tone: "red", label: "To fix" },
 };
 /** the row key a confirmed subtopic belongs to (a re-check keeps it while the question and topic are unchanged) */
 const rowKey = (r: Record<string, string>) => `${(r.question_text ?? "").trim()}\u0001${(r.topic ?? "").trim().toLowerCase()}`;
 /** a server reason without its gate code, in plain words */
 const reasonText = (m: string) => plainMessage(m.replace(/^\[GATE_\d_[A-Z_]+\] /, ""));
+/** the same inside the row it belongs to: without "Row n:", with its gate's number */
+const rowReason = (m: string) => {
+  const gate = /^\[GATE_(\d)_/.exec(m);
+  const text = reasonText(m).replace(/^Row \d+: /, "");
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}${gate ? ` (Gate ${gate[1]})` : ""}`;
+};
 
 // Full Exam Benchmark calibration dictionary matching legacy bulkImport.html
 const EXAM_BENCHMARKS: Record<string, { profile: string; easy: string; medium: string; hard: string }> = {
@@ -917,6 +925,10 @@ Paste your questions below this line:`;
   const [checkError, setCheckError] = useState<string | null>(null);
   const [csvOpen, setCsvOpen] = useState(!preload?.checks);
   const [filter, setFilter] = useState<CheckFilter>("all");
+  // IMPORTER-STEP3-LAYOUT, view only: one problem's rows, the open row, the folded lists
+  const [only, setOnly] = useState<string | null>(null);
+  const [openRow, setOpenRow] = useState<number | null>(null);
+  const [messagesOpen, setMessagesOpen] = useState(false);
   const [vocab, setVocab] = useState<Record<string, { topics: TopicRef[]; subtopics: SubtopicVocab[] } | null>>(preload?.vocab ?? {});
   const [confirmed, setConfirmed] = useState<Record<string, string>>({});
   const [recheckAfterPick, setRecheckAfterPick] = useState(false);
@@ -932,7 +944,8 @@ Paste your questions below this line:`;
     setCheckedText(csvText);
     setCheckRun((n) => n + 1);
     setCsvOpen(false);
-    setFilter("all");
+    showRows("all");
+    setOpenRow(null);
   }
 
   /** step 2 → step 3: check at once (a check of the same CSV and pictures is kept) */
@@ -1072,9 +1085,15 @@ Paste your questions below this line:`;
     [parsedRows, sections, vocab, checks, structural, models, confirmed, slots.issues],
   );
   const counts = useMemo(() => countChecks(rowsView.map((x) => x.check)), [rowsView]);
+  // the same problem on many rows is named once, in the import bar (lib/admin/check-groups.ts only names what the checks above found)
+  const facts = useMemo<RowFacts[]>(() => rowsView.map((x) => ({ index: x.i, status: x.check?.status ?? null, reasons: x.check?.reasons ?? [], marker: x.marker, explanation: x.r.explanation ?? "" })), [rowsView]);
+  const problemsOf = useMemo(() => new Map(facts.map((f) => [f.index, rowProblems(f)])), [facts]);
+  const groups = useMemo(() => groupProblems(facts), [facts]);
+  const csvErrors = validationMessages.filter((m) => m.type === "error" && !/^Row \d+: /.test(m.text)).map((m) => plainMessage(m.text));
+  const onlyGroup = groups.find((g) => g.key === only) ?? null;
   const shownRows = rowsView.filter((x) => filter === "all" || (filter === "problems" ? x.check?.status === "problem" : x.check?.status === "inBank" || x.check?.status === "repeat"));
+  const listedRows = onlyGroup ? shownRows.filter((x) => onlyGroup.rows.includes(x.i)) : shownRows;
   const spread = useMemo(() => answerSpread(parsedRows), [parsedRows]);
-  const expl = useMemo(() => explanationCheck(parsedRows), [parsedRows]);
   const nearDupWarnings = rowsView.filter((x) => x.check?.status === "ready" && x.check.warnings.some((w) => /near-duplicate/i.test(w))).length;
   const suggestable = rowsView.filter((x) => x.suggestion && !x.confirmedId);
   const csvFields = useMemo(() => parseCSV(csvText).fields, [csvText]);
@@ -1082,6 +1101,25 @@ Paste your questions below this line:`;
   const markerRows = rowsView.filter((x) => x.marker).length;
   const addedPictures = slots.states.filter((s) => s.url).length;
   const importText = importLabel(counts);
+  const barNote = importNote(counts, groups);
+  // under the two "blocked" sentences that are not about the server check: "4 rows have …", each with its link
+  const blockedNote = groups.length > 0 ? importNote({ ready: 0, skipped: counts.skipped }, groups) : null;
+  const seeLinks = blockedNote && <> ·<ProblemLinks note={blockedNote} onSee={showGroup} onMore={showRest} /></>;
+
+  function showRest() {
+    showRows(counts.problem > 0 ? "problems" : "duplicates");
+  }
+
+  function showRows(k: CheckFilter) {
+    setFilter(k);
+    setOnly(null);
+  }
+
+  /** "See them": the filter, and only this problem's rows */
+  function showGroup(g: ProblemGroup) {
+    setFilter(g.kind === "duplicate" ? "duplicates" : "problems");
+    setOnly(g.key);
+  }
 
   /** Pick: the row's topic in the CSV text (this browser only — never the master tree), then check again */
   function pickTopic(index: number, name: string) {
@@ -1525,130 +1563,136 @@ Paste your questions below this line:`;
               </details>
             </StudioPanel>
           ) : (
-            /* ---------- checked: every row, the chips, the import bar ---------- */
-            <>
-              <StudioPanel className="flex flex-none flex-wrap items-center justify-between gap-2 py-3" data-bulk-csv-bar="">
-                <p className="text-[14px] text-fg">
-                  <span className="font-semibold">CSV pasted</span> · {parsedRows.length} row{parsedRows.length === 1 ? "" : "s"} · {csvFields.length} columns{" "}
-                  {validationErrorsCount === 0 ? <span className="text-success-800">✓</span> : <span className="text-danger-700">· {validationErrorsCount} to fix</span>}
-                  {validationWarningsCount > 0 && <span className="text-warning-800"> · {validationWarningsCount} to look at</span>}
-                  {slots.states.length > 0 && <span> · {addedPictures} of {slots.states.length} pictures added</span>}
+            /* ---------- checked (IMPORTER-STEP3-LAYOUT): slim bars, the rows take the height that is left, the import bar ---------- */
+            <StudioPanel className="flex flex-col p-0 px-4 sm:px-5 lg:-mt-3 lg:min-h-0 lg:flex-1" data-bulk-check="">
+              <div className="-mx-4 flex flex-none flex-wrap items-center justify-between gap-x-4 border-b border-line px-4 py-0.5 text-[13.5px] text-fg sm:-mx-5 sm:px-5" data-bulk-csv-bar="">
+                <p className="flex flex-wrap items-center gap-x-1.5">
+                  <span className={`font-semibold ${validationErrorsCount === 0 ? "text-success-800" : "text-fg"}`}>{validationErrorsCount === 0 ? "✓ " : ""}CSV pasted</span>
+                  <span>· {parsedRows.length} row{parsedRows.length === 1 ? "" : "s"} · {csvFields.length} columns</span>
+                  {validationErrorsCount !== 0 && <span className="text-danger-700">· {validationErrorsCount} to fix</span>}
+                  {validationWarningsCount > 0 && <span className="text-warning-800">· {validationWarningsCount} to look at</span>}
+                  {slots.states.length > 0 && <span>· {addedPictures} of {slots.states.length} pictures added</span>}
+                  <span aria-hidden="true">·</span>
+                  <button type="button" aria-expanded={messagesOpen} aria-controls="bi-csv-checks" onClick={() => setMessagesOpen((v) => !v)} className={inlineAction}>
+                    CSV checks ({validationMessages.length}) <ChevronRight aria-hidden="true" className={`size-3.5 ${messagesOpen ? "rotate-90" : ""}`} />
+                  </button>
                 </p>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => setActiveTab("images")} className={studioQuietAction}>Edit CSV</button>
-                  <button type="button" onClick={startOver} className={studioQuietAction}>
+                <div className="flex flex-wrap items-center gap-x-4">
+                  <button type="button" onClick={() => setActiveTab("images")} className={inlineAction}>Edit CSV</button>
+                  <button type="button" onClick={startOver} className={inlineAction}>
                     <RotateCcw aria-hidden="true" className="size-3.5" /> Start over
                   </button>
                 </div>
-                <details className="w-full text-[13px]">
-                  <summary className="cursor-pointer font-semibold text-fg-secondary">CSV checks ({validationMessages.length})</summary>
-                  <ul className="mt-1 max-h-40 space-y-1 overflow-y-auto" data-bulk-messages="">
-                    {validationMessages.map((msg, idx) => (
-                      <li key={idx} className={msg.type === "ok" ? "text-success-800" : msg.type === "error" ? "text-danger-700" : "text-warning-800"}>
-                        {msg.type === "ok" ? "✓ " : msg.type === "error" ? "✕ " : "! "}
-                        {plainMessage(msg.text)}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              </StudioPanel>
+                <ul id="bi-csv-checks" hidden={!messagesOpen} className="max-h-40 w-full space-y-1 overflow-y-auto pb-1 text-[13px]" data-bulk-messages="">
+                  {validationMessages.map((msg, idx) => (
+                    <li key={idx} className={msg.type === "ok" ? "text-success-800" : msg.type === "error" ? "text-danger-700" : "text-warning-800"}>
+                      {msg.type === "ok" ? "✓ " : msg.type === "error" ? "✕ " : "! "}
+                      {plainMessage(msg.text)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
 
-              <StudioPanel className="flex flex-col gap-3 lg:min-h-0 lg:flex-1" data-bulk-check="">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="flex flex-wrap items-center gap-2 text-[14px]" aria-live="polite">
-                    <span className="text-[17px] font-bold text-fg">{parsedRows.length} rows</span>
-                    {isChecking ? (
-                      <span className="text-fg-secondary">Checking each row with the server…</span>
-                    ) : checked ? (
-                      <>
-                        <SquareTag tone="green">{counts.ready} ready</SquareTag>
-                        {counts.problem > 0 && <SquareTag tone="red">{counts.problem} to fix</SquareTag>}
-                        {counts.inBank > 0 && <SquareTag tone="amber">{counts.inBank} already in bank</SquareTag>}
-                        {counts.repeat > 0 && <SquareTag tone="amber">{counts.repeat} repeated</SquareTag>}
-                      </>
-                    ) : null}
-                  </p>
-                  <div role="group" aria-label="Show rows" className="flex flex-wrap gap-2" data-bulk-filter="">
-                    {([
-                      ["all", "All", rowsView.length],
-                      ["problems", "Problems", counts.problem],
-                      ["duplicates", "Duplicates", counts.inBank + counts.repeat],
-                    ] as const).map(([k, l, n]) => (
-                      <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)} className={chipClass(filter === k)}>
-                        {l} <span className="tabular-nums text-fg-secondary">{n}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <p className="flex flex-wrap gap-x-5 gap-y-1 text-[13px]" data-bulk-warnings="">
+              <div className="flex flex-none flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1 lg:py-0.5">
+                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]" aria-live="polite" data-bulk-warnings="">
+                  <span className="text-[16px] font-bold text-fg">{parsedRows.length} rows</span>
+                  {isChecking ? (
+                    <span className="text-fg-secondary">Checking each row with the server…</span>
+                  ) : checked ? (
+                    <>
+                      <SquareTag tone="green">{counts.ready} ready</SquareTag>
+                      {counts.problem > 0 && <SquareTag tone="red">{counts.problem} to fix</SquareTag>}
+                      {counts.inBank > 0 && <SquareTag tone="amber">{counts.inBank} already in bank</SquareTag>}
+                      {counts.repeat > 0 && <SquareTag tone="amber">{counts.repeat} repeated</SquareTag>}
+                    </>
+                  ) : null}
                   <span className={spread.warn ? "text-warning-800" : "text-fg-secondary"}>
-                    Answers spread: A {spread.counts.A} · B {spread.counts.B} · C {spread.counts.C} · D {spread.counts.D} {spread.warn ? "— uneven, worth a look" : "✓"}
+                    Answers A {spread.counts.A} · B {spread.counts.B} · C {spread.counts.C} · D {spread.counts.D} {spread.warn ? "— uneven, worth a look" : "✓"}
                   </span>
-                  <span className={expl.warn ? "text-warning-800" : "text-fg-secondary"}>
-                    Explanations: {expl.have} of {expl.total} {expl.warn ? "— some are missing" : "✓"}
-                  </span>
-                  {nearDupWarnings > 0 && <span className="text-warning-800">{nearDupWarnings} possible near-duplicate{nearDupWarnings === 1 ? "" : "s"}: they import, check them in Review</span>}
                   {suggestable.length > 0 && (
-                    <button type="button" onClick={applyAllSuggestions} className={`${studioQuietAction} min-h-0 px-1`} data-bulk-use-suggestions="">
-                      Use the {suggestable.length} suggested subtopic{suggestable.length === 1 ? "" : "s"}
+                    <span className="inline-flex items-center gap-x-1.5 text-fg-secondary">
+                      Subtopics: {suggestable.length} suggested
+                      <button type="button" onClick={applyAllSuggestions} className={inlineAction} data-bulk-use-suggestions="">
+                        Use all
+                      </button>
+                    </span>
+                  )}
+                  {nearDupWarnings > 0 && <span className="text-warning-800">{nearDupWarnings} possible near-duplicate{nearDupWarnings === 1 ? "" : "s"}: they import, check them in Review</span>}
+                </p>
+                <div role="group" aria-label="Show rows" className="flex flex-wrap items-center gap-2" data-bulk-filter="">
+                  {onlyGroup && (
+                    <button type="button" onClick={() => setOnly(null)} className={inlineAction} data-bulk-only="">
+                      <span className="max-w-[16rem] truncate">Only: {onlyGroup.what}</span>
+                      <X aria-hidden="true" className="size-3.5" />
+                      <span className="sr-only">, show them all</span>
                     </button>
                   )}
-                </p>
-                {checkError && <p role="alert" className="text-[14px] font-semibold text-danger-700">{checkError}</p>}
+                  {([
+                    ["all", "All", rowsView.length],
+                    ["problems", "Problems", counts.problem],
+                    ["duplicates", "Duplicates", counts.inBank + counts.repeat],
+                  ] as const).map(([k, l, n]) => (
+                    <button key={k} type="button" aria-pressed={filter === k} onClick={() => showRows(k)} className={`${chipClass(filter === k)} lg:min-h-9`}>
+                      {l} <span className="tabular-nums text-fg-secondary">{n}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {checkError && <p role="alert" className="flex-none pb-1 text-[14px] font-semibold text-danger-700">{checkError}</p>}
 
-                <div className="-mx-4 overflow-auto border-t border-line sm:-mx-5 lg:min-h-0 lg:flex-1" data-bulk-table="">
-                  {/* phone: every row is a card (same cells and controls, stacked); sm and up: the table */}
-                  <table className="w-full border-collapse text-left text-[13px] max-sm:block sm:min-w-[52rem]">
-                    <caption className="sr-only">Every row of the CSV with what the checks found</caption>
-                    <thead className="sticky top-0 z-10 border-b border-line bg-surface text-fg-secondary max-sm:sr-only">
-                      <tr>
-                        <th scope="col" className="px-3 py-2">#</th>
-                        <th scope="col" className="px-3 py-2">Question</th>
-                        <th scope="col" className="px-3 py-2">Answer</th>
-                        <th scope="col" className="hidden px-3 py-2 sm:table-cell">Difficulty</th>
-                        <th scope="col" className="px-3 py-2">Topic</th>
-                        <th scope="col" className="px-3 py-2">Subtopic</th>
-                        <th scope="col" className="px-3 py-2">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="max-sm:block">
-                      {shownRows.map((x) => {
-                        const st = x.check?.status;
-                        return (
-                          <tr key={x.i} className={`border-b border-line align-top last:border-0 max-sm:grid max-sm:grid-cols-[2rem_1fr_auto] max-sm:gap-x-2 max-sm:gap-y-3 max-sm:px-4 max-sm:py-3 ${st === "problem" ? "bg-danger-50/40" : st === "inBank" || st === "repeat" ? "bg-warning-50/40" : ""}`} data-bulk-row={st ?? "unchecked"}>
-                            <td className="px-3 py-2 tabular-nums text-fg-secondary max-sm:p-0">{x.i + 1}</td>
-                            <td className="max-w-[26rem] px-3 py-2 text-fg max-sm:p-0">
-                              <span className="line-clamp-2" title={x.r.question_text}>{x.r.question_text}</span>
+              <div className="-mx-4 overflow-auto border-t border-line sm:-mx-5 lg:min-h-0 lg:flex-1" data-bulk-table="">
+                {/* phone: a row is number, question, answer, with its status below; the other columns are in the open row */}
+                <table className="w-full border-collapse text-left text-[13px] max-md:block md:min-w-[52rem]">
+                  <caption className="sr-only">Every row of the CSV with what the checks found</caption>
+                  <thead className="sticky top-0 z-10 border-b border-line bg-surface text-[12.5px] leading-4 text-fg-secondary max-md:sr-only">
+                    <tr>
+                      <th scope="col" className="px-2 py-0.5 pl-4">#</th>
+                      <th scope="col" className="px-2 py-0.5">Question and options</th>
+                      <th scope="col" className="px-2 py-0.5">Answer</th>
+                      <th scope="col" className="px-2 py-0.5">Difficulty</th>
+                      <th scope="col" className="px-2 py-0.5">Topic</th>
+                      <th scope="col" className="px-2 py-0.5">Subtopic</th>
+                      <th scope="col" className="px-2 py-0.5">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="max-md:block">
+                    {listedRows.map((x) => {
+                      const open = openRow === x.i;
+                      const tags = [...new Set((problemsOf.get(x.i) ?? []).map((p) => p.tag))];
+                      const subName = x.subs.find((s) => s.id === x.confirmedId)?.name ?? null;
+                      const nearDup = x.check?.status === "ready" && x.check.warnings.some((w) => /near-duplicate/i.test(w));
+                      return (
+                        <React.Fragment key={x.i}>
+                          <tr
+                            onClick={(e) => {
+                              if ((e.target instanceof Element && e.target.closest("button, a, select, input, label")) || window.getSelection()?.toString()) return;
+                              setOpenRow(open ? null : x.i);
+                            }}
+                            className={`cursor-pointer align-top hover:bg-primary-50/40 max-md:grid max-md:grid-cols-[2.75rem_minmax(0,1fr)_auto] max-md:gap-x-2 max-md:gap-y-1.5 max-md:px-4 max-md:py-3 ${open ? "" : "border-b border-line"}`}
+                            data-bulk-row={x.check?.status ?? "unchecked"}
+                          >
+                            <td className="px-2 py-0.5 max-md:p-0">
+                              <button type="button" aria-expanded={open} aria-label={`Row ${x.i + 1}: ${open ? "hide" : "show"} the details`} onClick={() => setOpenRow(open ? null : x.i)} className="focus-ring inline-flex min-h-6 items-center gap-0.5 rounded-badge pr-1 tabular-nums text-fg-secondary max-md:min-h-11 max-md:items-start">
+                                <ChevronRight aria-hidden="true" className={`size-3.5 max-md:mt-0.5 ${open ? "rotate-90" : ""}`} />
+                                {x.i + 1}
+                              </button>
+                            </td>
+                            <td className="px-2 py-0.5 text-fg max-md:p-0 md:w-1/2">
+                              <QuestionCell row={x.r} open={open} />
                               <RowPictures row={x.r} states={slots.states.filter((s) => s.row === x.i)} />
                             </td>
-                            <td className="px-3 py-2 font-semibold text-fg max-sm:p-0"><span className="font-normal text-fg-secondary sm:hidden">Answer </span>{x.r.correct_answer}</td>
-                            <td className="hidden px-3 py-2 capitalize sm:table-cell">{x.r.difficulty}</td>
-                            <td className="px-3 py-2 max-sm:col-span-2 max-sm:col-start-2 max-sm:p-0">
-                              <span className="mb-1 block text-[12px] font-semibold text-fg-secondary sm:hidden">Topic</span>
+                            <td className="px-2 py-0.5 font-semibold leading-[17px] text-fg max-md:p-0"><span className="sr-only">Answer </span>{x.r.correct_answer}</td>
+                            <td className="px-2 py-0.5 capitalize leading-[17px] max-md:hidden">{x.r.difficulty}</td>
+                            <td className="px-2 py-0.5 leading-[17px] max-md:hidden">
                               {x.check?.topicFound === false ? (
-                                <div className="space-y-1">
-                                  <p className="font-semibold text-danger-700">✕ {x.r.topic || "No topic"} <span className="font-normal">· not found</span></p>
-                                  {x.topics ? (
-                                    <select aria-label={`Pick the topic for row ${x.i + 1}`} value="" onChange={(e) => pickTopic(x.i, e.target.value)} className={`${studioControl} h-10 py-1 text-[13px]`} data-bulk-pick="">
-                                      <option value="">Pick a topic…</option>
-                                      {closestTopics(x.r.topic ?? "", x.topics).length > 0 && (
-                                        <optgroup label="Closest">
-                                          {closestTopics(x.r.topic ?? "", x.topics).map((t) => (
-                                            <option key={`c-${t.id}`} value={t.name}>{t.name}</option>
-                                          ))}
-                                        </optgroup>
-                                      )}
-                                      <optgroup label={`All topics${x.sectionName ? ` in ${x.sectionName}` : ""}`}>
-                                        {x.topics.map((t) => (
-                                          <option key={t.id} value={t.name}>{t.name}</option>
-                                        ))}
-                                      </optgroup>
-                                    </select>
-                                  ) : (
-                                    <p className="text-[12.5px] text-fg-secondary">Loading the topics…</p>
+                                <>
+                                  <span className="block font-semibold text-danger-700">✕ {x.r.topic || "No topic"} <span className="font-normal">· not found</span></span>
+                                  {!open && (
+                                    <button type="button" onClick={() => setOpenRow(x.i)} className={inlineAction} aria-label={`Pick the topic for row ${x.i + 1}`}>
+                                      Pick a topic
+                                    </button>
                                   )}
-                                </div>
+                                </>
                               ) : (
                                 <span className={x.check ? "text-fg" : "text-fg-secondary"}>
                                   {x.check ? <span className="text-success-800">✓ </span> : null}
@@ -1657,96 +1701,158 @@ Paste your questions below this line:`;
                                 </span>
                               )}
                             </td>
-                            <td className="px-3 py-2 max-sm:col-span-2 max-sm:col-start-2 max-sm:p-0">
-                              <span className="mb-1 block text-[12px] font-semibold text-fg-secondary sm:hidden">Subtopic</span>
-                              {x.subs.length > 0 ? (
-                                <div className="space-y-1">
-                                  <select aria-label={`Subtopic for row ${x.i + 1}`} value={x.confirmedId} onChange={(e) => setRowSubtopic(x.r, e.target.value)} className={`${studioControl} h-10 py-1 text-[13px]`} data-bulk-subtopic="">
-                                    <option value="">Not set</option>
-                                    {x.subs.map((s) => (
-                                      <option key={s.id} value={s.id}>
-                                        {s.name}
-                                        {x.suggestion?.id === s.id ? " (suggested)" : ""}
-                                      </option>
-                                    ))}
-                                  </select>
-                                  {!x.confirmedId && x.suggestion && <p className="text-[12.5px] text-fg-secondary">Suggested: {x.suggestion.name}</p>}
-                                </div>
-                              ) : (
-                                <span className="text-fg-secondary">—</span>
-                              )}
+                            <td className="px-2 py-0.5 leading-[17px] text-fg-secondary max-md:hidden">
+                              {subName ? <span className="text-fg">{subName}</span> : x.suggestion ? `${x.suggestion.name} (suggested)` : x.subs.length > 0 ? "Not set" : "—"}
                             </td>
-                            <td className="px-3 py-2 max-sm:col-span-2 max-sm:col-start-2 max-sm:p-0">
+                            <td className="px-2 py-0.5 leading-[18px] max-md:col-span-2 max-md:col-start-2 max-md:p-0">
                               {x.check ? (
-                                <div className="space-y-1">
-                                  <SquareTag tone={STATUS_TAG[x.check.status].tone}>{x.marker ? "To fix" : STATUS_TAG[x.check.status].label}</SquareTag>
-                                  {x.marker && (
-                                    <div className="max-w-[24rem] text-[12.5px] text-fg" data-bulk-marker-row={x.marker.fix}>
-                                      {x.marker.texts.map((t) => (
-                                        <p key={t}><CodeText text={t} /></p>
-                                      ))}
-                                      <button type="button" onClick={() => setActiveTab("images")} className={`${studioQuietAction} -ml-3`}>
-                                        {x.marker.fix === "picture" ? "Add the picture" : "Edit CSV"}
-                                      </button>
-                                    </div>
-                                  )}
-                                  {x.check.reasons.slice(0, 2).map((m, k) => (
-                                    <p key={k} className="max-w-[18rem] text-[12.5px] text-fg-secondary">{reasonText(m)}</p>
-                                  ))}
-                                  {x.check.status === "ready" && x.check.warnings.some((w) => /near-duplicate/i.test(w)) && <p className="text-[12.5px] text-warning-800">Possible near-duplicate: it imports; check it in Review.</p>}
-                                </div>
+                                <>
+                                  <SquareTag tone={STATUS_TAG[x.check.status].tone}>
+                                    {x.marker ? "To fix" : STATUS_TAG[x.check.status].label}
+                                    {x.check.status === "problem" && tags.length > 0 ? `: ${tags.slice(0, 2).join(", ")}${tags.length > 2 ? ` +${tags.length - 2}` : ""}` : ""}
+                                  </SquareTag>
+                                  {nearDup && <span className="block text-[12.5px] text-warning-800">Near-duplicate?</span>}
+                                </>
                               ) : (
                                 <span className="text-fg-secondary">{isChecking ? "Checking…" : "Not checked"}</span>
                               )}
                             </td>
                           </tr>
-                        );
-                      })}
-                      {shownRows.length === 0 && (
-                        <tr className="max-sm:block">
-                          <td colSpan={7} className="px-3 py-6 text-center text-fg-secondary max-sm:block">No rows here.</td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* the import bar: fixed at the bottom of the step (one primary) */}
-                <div className="-mx-4 -mb-4 flex flex-none flex-wrap items-center justify-between gap-3 border-t border-line bg-surface px-4 py-3 sm:-mx-5 sm:-mb-5 sm:px-5" data-bulk-import-bar="">
-                  <div className="text-[13px] text-fg-secondary">
-                    {isImporting ? (
-                      <span aria-live="polite" className="font-semibold text-fg">Importing… {importProgress.done} / {importProgress.total}</span>
-                    ) : validationErrorsCount !== 0 ? (
-                      <span className="font-semibold text-danger-700">Fix the CSV problems first (Edit CSV), then check it again.</span>
-                    ) : slots.blocked ? (
-                      <span data-bulk-markers-blocked="">
-                        <span className="block text-[14px] font-semibold text-danger-700">{markerRows > 0 ? `Import is blocked: ${markerRows} row${markerRows === 1 ? " has" : "s have"} image markers to fix` : slots.blocked}</span>
-                        Nothing is imported until every marker is fixed.
-                      </span>
-                    ) : (
-                      importText.note && <span className="font-semibold text-fg">{importText.note}</span>
+                          {open && (
+                            <tr className="border-b border-line bg-ink-50 align-top max-md:block" data-bulk-detail="">
+                              <td className="max-md:hidden" />
+                              <td colSpan={6} className="px-2 py-2 text-[13px] text-fg max-md:block max-md:px-4">
+                                <div className="flex flex-col gap-2">
+                                  {x.check && x.check.reasons.length + (x.marker?.texts.length ?? 0) > 0 && (
+                                    <ul className="list-disc space-y-0.5 pl-5" data-bulk-reasons="">
+                                      {x.marker?.texts.map((t) => (
+                                        <li key={t}><CodeText text={t} /></li>
+                                      ))}
+                                      {x.check.reasons.map((m, k) => (
+                                        <li key={k}>{rowReason(m)}</li>
+                                      ))}
+                                    </ul>
+                                  )}
+                                  {x.marker && (
+                                    <button type="button" onClick={() => setActiveTab("images")} className={`${inlineAction} self-start`} data-bulk-marker-row={x.marker.fix}>
+                                      {x.marker.fix === "picture" ? "Add the picture" : "Edit CSV"}
+                                    </button>
+                                  )}
+                                  {x.check?.status === "problem" && !x.marker && <p className="text-fg-secondary">This row is not imported until it is fixed.</p>}
+                                  {nearDup && <p className="text-warning-800">Possible near-duplicate: it imports; check it in Review.</p>}
+                                  <UnderlineNote text={x.r.question_text ?? ""} />
+                                  <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+                                    <p className="md:hidden">
+                                      <span className="block text-[12.5px] text-fg-secondary">Difficulty</span>
+                                      <span className="capitalize">{x.r.difficulty || "—"}</span>
+                                    </p>
+                                    <div className={x.check?.topicFound === false ? "max-w-full" : "md:hidden"}>
+                                      <span className="block text-[12.5px] text-fg-secondary">Topic</span>
+                                      {x.check?.topicFound !== false ? (
+                                        (x.topic?.name ?? x.r.topic) || "—"
+                                      ) : x.topics ? (
+                                        <select aria-label={`Pick the topic for row ${x.i + 1}`} value="" onChange={(e) => pickTopic(x.i, e.target.value)} className={`${studioControl} h-10 py-1 text-[13px]`} data-bulk-pick="">
+                                          <option value="">Pick a topic…</option>
+                                          {closestTopics(x.r.topic ?? "", x.topics).length > 0 && (
+                                            <optgroup label="Closest">
+                                              {closestTopics(x.r.topic ?? "", x.topics).map((t) => (
+                                                <option key={`c-${t.id}`} value={t.name}>{t.name}</option>
+                                              ))}
+                                            </optgroup>
+                                          )}
+                                          <optgroup label={`All topics${x.sectionName ? ` in ${x.sectionName}` : ""}`}>
+                                            {x.topics.map((t) => (
+                                              <option key={t.id} value={t.name}>{t.name}</option>
+                                            ))}
+                                          </optgroup>
+                                        </select>
+                                      ) : (
+                                        <span className="text-fg-secondary">{x.r.topic || "No topic"} · not found. Loading the topics…</span>
+                                      )}
+                                    </div>
+                                    {x.subs.length > 0 ? (
+                                      <div className="flex max-w-full flex-wrap items-end gap-x-3 gap-y-1">
+                                        <div className="min-w-0">
+                                          <span className="block text-[12.5px] text-fg-secondary">Subtopic</span>
+                                          <select aria-label={`Subtopic for row ${x.i + 1}`} value={x.confirmedId} onChange={(e) => setRowSubtopic(x.r, e.target.value)} className={`${studioControl} h-10 py-1 text-[13px]`} data-bulk-subtopic="">
+                                            <option value="">Not set</option>
+                                            {x.subs.map((s) => (
+                                              <option key={s.id} value={s.id}>
+                                                {s.name}
+                                                {x.suggestion?.id === s.id ? " (suggested)" : ""}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        </div>
+                                        {!x.confirmedId && x.suggestion && (
+                                          <p className="flex min-h-10 items-center gap-x-1.5 text-fg-secondary">
+                                            Suggested: {x.suggestion.name}
+                                            <button type="button" onClick={() => x.suggestion && setRowSubtopic(x.r, x.suggestion.id)} className={inlineAction} aria-label={`Use ${x.suggestion.name} for row ${x.i + 1}`}>
+                                              Use
+                                            </button>
+                                          </p>
+                                        )}
+                                      </div>
+                                    ) : (
+                                      <p className="md:hidden">
+                                        <span className="block text-[12.5px] text-fg-secondary">Subtopic</span>—
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+                    {listedRows.length === 0 && (
+                      <tr className="max-md:block">
+                        <td colSpan={7} className="px-3 py-6 text-center text-fg-secondary max-md:block">No rows here.</td>
+                      </tr>
                     )}
-                    <span className="block">Only an admin can import; staff can prepare and check.</span>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setExamPreviewIndex(0);
-                        setIsExamPreviewOpen(true);
-                      }}
-                      disabled={parsedRows.length === 0}
-                      className={studioQuietAction}
-                    >
-                      Preview as student
-                    </button>
-                    <button type="button" onClick={runImport} disabled={isImporting || !checked || slots.blocked !== null || counts.ready === 0 || validationErrorsCount !== 0} className={studioPrimaryAction} data-bulk-import-button="">
-                      {isImporting ? "Importing…" : importText.button}
-                    </button>
-                  </div>
+                  </tbody>
+                </table>
+              </div>
+
+              {/* the import bar: fixed at the bottom of the step (one primary); on a phone it stays at the bottom of the screen */}
+              <div className="-mx-4 flex flex-none flex-wrap items-center justify-between gap-3 border-t border-line bg-surface px-4 py-1.5 max-lg:sticky max-lg:bottom-0 max-lg:z-20 sm:-mx-5 sm:px-5 lg:rounded-b-card lg:py-0.5" data-bulk-import-bar="">
+                <div className="min-w-0 flex-1 basis-72 text-[12.5px] leading-[18px] text-fg-secondary">
+                  {isImporting ? (
+                    <span aria-live="polite" className="text-[14px] font-semibold text-fg">Importing… {importProgress.done} / {importProgress.total}</span>
+                  ) : validationErrorsCount !== 0 ? (
+                    <span className="block text-[14px] font-semibold leading-5 text-danger-700">Fix the CSV problems first (Edit CSV), then check it again.{seeLinks}</span>
+                  ) : slots.blocked ? (
+                    <span data-bulk-markers-blocked="">
+                      <span className="block text-[14px] font-semibold leading-5 text-danger-700">{markerRows > 0 ? `Import is blocked: ${markerRows} row${markerRows === 1 ? " has" : "s have"} image markers to fix` : slots.blocked}{seeLinks}</span>
+                      Nothing is imported until every marker is fixed.
+                    </span>
+                  ) : (
+                    checked && barNote && <ImportBarNote note={barNote} onSee={showGroup} onMore={showRest} />
+                  )}
+                  <span className="block">
+                    {!isImporting && <span data-bulk-fixes="">{[...csvErrors, ...(barNote?.fixes ?? [])].join(" ")} </span>}
+                    Only an admin can import; staff can prepare and check.
+                  </span>
                 </div>
-              </StudioPanel>
-            </>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExamPreviewIndex(0);
+                      setIsExamPreviewOpen(true);
+                    }}
+                    disabled={parsedRows.length === 0}
+                    className={`${studioQuietAction} adm-btn-sm`}
+                  >
+                    Preview as student
+                  </button>
+                  <button type="button" onClick={runImport} disabled={isImporting || !checked || slots.blocked !== null || counts.ready === 0 || validationErrorsCount !== 0} className={`${studioPrimaryAction} adm-btn-sm`} data-bulk-import-button="">
+                    {isImporting ? "Importing…" : importText.button}
+                  </button>
+                </div>
+              </div>
+            </StudioPanel>
           )}
         </div>
       )}
