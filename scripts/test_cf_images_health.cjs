@@ -36,6 +36,8 @@
  *   U-18 the screenshot fixture (app/(image-upload-fixture)): EXAM_UX_FIXTURE=1 builds only, 404 + refusing actions on
  *        production, the real pipelines but no Supabase / storage; the three panels default to the real actions and no
  *        real page replaces them (+ 5 negative controls)
+ *   U-20 IMAGE-GATE-SKIP-PIN (owner, 16 Dec 2026): U-18 skips *.fixture.tsx files, and only those — 5 planted real pages /
+ *        components are always caught; no non-fixture file of the repo imports a *.fixture file (+ 9 import forms as controls)
  *   U-19 stored files fit the owner's bucket limits (question-images 2 MB, store-rewards 5 MB, org-logos 1 MB): content WebP
  *        <= 1 MB (q85 → 70 → 55 → 40, then "too detailed"), proven on a tall detailed figure; brand mark <= 1 MB
  * Run: node scripts/test_cf_images_health.cjs
@@ -688,6 +690,48 @@ async function allUnavailable(mods, load) {
 
   /** the screenshot fixture: fixture builds only, 404 + refusing actions on production, stores nothing; real pages use the real actions */
   const FIXDIR = 'app/(image-upload-fixture)';
+  const CODE = /\.[cm]?[jt]sx?$/;
+  const isFixture = (f) => /\.fixture\.tsx?$/.test(f);
+  const NOT_OURS = new Set(['node_modules', '.next', '.open-next', '.git', '.wrangler']);
+  const walkCode = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((e) => {
+    const rel = d ? `${d}/${e.name}` : e.name;
+    return e.isDirectory() ? (NOT_OURS.has(e.name) ? [] : walkCode(rel)) : CODE.test(e.name) ? [rel] : [];
+  });
+  /** the files on disk plus the planted ones ({ path: source }; a planted path wins over the file on disk) */
+  const withPlanted = (dirs, plant) => [...new Set([...dirs.flatMap(walkCode), ...Object.keys(plant).filter((f) => dirs.some((d) => d === '' || f.startsWith(`${d}/`)))])];
+  const sourceOf = (f, plant) => (Object.hasOwn(plant, f) ? plant[f] : read(f));
+  /** no real page / component passes a replacement (IMAGE-SLOTS: a *.fixture.tsx is not a real page — it is built only with
+   *  EXAM_UX_FIXTURE=1 and is a 404 on production, U-07 of ADMIN-UX-11; U-20 pins that nothing else is skipped) */
+  const ruleRealPages = (plant = {}) => {
+    const users = withPlanted(['app', 'components'], plant).filter((f) => !f.startsWith(`${FIXDIR}/`) && !/\.fixture\.tsx$/.test(f) && f !== 'components/admin/settings/brand-panel.tsx' && /\b(uploadImage|uploadAction)=\{/.test(sourceOf(f, plant)));
+    assert(users.length === 0, `a real page replaces an upload action: ${users.join(', ')}`);
+  };
+  /** every module a file names: import / export … from, import type, import = require, import(), require() — read from the syntax tree */
+  const importsOf = (f, src) => {
+    const out = [];
+    const visit = (n) => {
+      if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier) out.push(n.moduleSpecifier.getText());
+      else if (ts.isExternalModuleReference(n)) out.push(n.expression.getText());
+      else if (ts.isImportTypeNode(n)) out.push(n.argument.getText());
+      else if (ts.isCallExpression(n) && n.arguments.length && (n.expression.kind === ts.SyntaxKind.ImportKeyword || /^require(\.resolve)?$/.test(n.expression.getText()))) out.push(n.arguments[0].getText());
+      ts.forEachChild(n, visit);
+    };
+    visit(ts.createSourceFile(f, src, ts.ScriptTarget.Latest, true, /x$/.test(f) ? ts.ScriptKind.TSX : /\.[cm]?js$/.test(f) ? ts.ScriptKind.JS : ts.ScriptKind.TS));
+    return out;
+  };
+  /** no non-fixture file imports a *.fixture file: only a file named *.fixture.ts(x) is left out of a deployed build, so an
+   *  import would ship the fixture's code (and its replaced upload) inside a real page */
+  const ruleFixtureImports = (plant = {}) => {
+    const files = withPlanted([''], plant).filter((f) => !isFixture(f));
+    const bad = [];
+    for (const f of files) {
+      const src = sourceOf(f, plant);
+      if (!src.includes('.fixture')) continue;
+      for (const m of importsOf(f, src)) if (/\.fixture(?=["'`./?]|$)/.test(m)) bad.push(`${f} → ${m}`);
+    }
+    assert(bad.length === 0, `a non-fixture file imports a fixture: ${bad.join('; ')}`);
+    return files.length;
+  };
   const ruleFixture = (src) => {
     const walk = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${d}/${e.name}`) : [`${d}/${e.name}`]));
     const files = src.files || walk(FIXDIR);
@@ -701,11 +745,7 @@ async function allUnavailable(mods, load) {
     const brand = read('components/admin/settings/brand-panel.tsx');
     const drawer = read('components/admin/logos/logo-drawer.tsx');
     assert(studio.includes('uploadImage = uploadBulkImportImageAction }: Props)') && brand.includes('uploadAction = uploadBrandAssetAction }') && drawer.includes('uploadAction ? uploadAction(fd) : mode.kind === "ORG" ? uploadOrgLogoAction(fd)'), 'a panel does not default to the real action');
-    // no real page / component passes a replacement (IMAGE-SLOTS: a *.fixture.tsx is not a real page — it is built only with
-    // EXAM_UX_FIXTURE=1 and is a 404 on production, U-07 of ADMIN-UX-11)
-    const walkSrc = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walkSrc(`${d}/${e.name}`) : /\.tsx?$/.test(e.name) ? [`${d}/${e.name}`] : []));
-    const users = [...walkSrc('app'), ...walkSrc('components')].filter((f) => !f.startsWith(FIXDIR) && !/\.fixture\.tsx$/.test(f) && f !== 'components/admin/settings/brand-panel.tsx' && /\b(uploadImage|uploadAction)=\{/.test(read(f)));
-    assert(users.length === 0, `a real page replaces an upload action: ${users.join(', ')}`);
+    ruleRealPages();
   };
   await test('U-18 screenshot fixture: fixture builds only, 404 / refusing actions on production, stores nothing; real pages keep the real actions', async () => {
     ruleFixture({});
@@ -729,6 +769,68 @@ async function allUnavailable(mods, load) {
     });
     assert(missed.length === 0, `not caught: ${missed.map(([n]) => n).join('; ')}`);
     return `${muts.length}/${muts.length} broken variants caught`;
+  });
+
+  await test('U-20 IMAGE-GATE-SKIP-PIN: only *.fixture.tsx is skipped — 5 planted real pages are caught; no non-fixture file imports a fixture', async () => {
+    const scanned = ruleFixtureImports();
+    // the files on disk are really read: a planted file alone would not notice a folder that is no longer walked
+    const onDisk = new Set(walkCode(''));
+    const unread = ['app/layout.tsx', 'components/admin/admin-bulk-import-studio.tsx', 'lib/images/question-image.ts', 'services/question-factory/question-validation.service.ts', 'scripts/test_cf_images_health.cjs', 'middleware.ts', 'next.config.ts', 'worker.ts'].filter((f) => !onDisk.has(f));
+    const dirs = fs.readdirSync(ROOT, { withFileTypes: true }).filter((e) => e.isDirectory() && !NOT_OURS.has(e.name)).map((e) => e.name);
+    assert(unread.length === 0 && ['app', 'components', 'lib', 'services', 'actions', 'config', 'content', 'types', 'scripts'].every((d) => dirs.includes(d) && [...onDisk].some((f) => f.startsWith(`${d}/`))), `not scanned: ${unread.join(', ') || 'a code folder'}`);
+    ruleRealPages();
+    /** the rule on planted files must fail and name the planted file */
+    const caught = (rule, what, f, src) => {
+      let msg = null;
+      try {
+        rule({ [f]: src });
+      } catch (e) {
+        msg = String(e.message);
+      }
+      assert(msg !== null && msg.includes(f), `negative control not caught: ${what} (${f})${msg ? ` — ${msg}` : ''}`);
+    };
+    const passes = (rule, what, f, src) => {
+      try {
+        rule({ [f]: src });
+      } catch (e) {
+        throw new Error(`refused, but it is allowed: ${what} — ${e.message}`);
+      }
+    };
+    // 1. the skip: real files that replace the upload action
+    const replaces = '"use client";\nexport default function P() { return <Panel uploadImage={async () => ({ success: true })} />; }\n';
+    const importer = 'app/(site)/admin/questions/add/bulk/page.tsx';
+    const importerNow = read(importer);
+    const importerBad = importerNow.replace('<AdminBulkImportStudio', '<AdminBulkImportStudio uploadImage={fake}');
+    assert(importerBad !== importerNow, `control anchor missing in ${importer}`);
+    const real = [
+      ['a new real page', 'app/(site)/admin/zz-control/page.tsx', replaces],
+      ['a new real component', 'components/admin/zz-control.tsx', replaces],
+      ['a real page inside a fixture folder', 'app/(questions-fixture)/dev/questions-fixture/page.tsx', replaces],
+      ['a look-alike name', 'components/admin/zz-fixture.tsx', replaces],
+      ['the real importer page', importer, importerBad],
+    ];
+    for (const [what, f, src] of real) {
+      assert(what === 'the real importer page' || !fs.existsSync(path.join(ROOT, f)), `${f} exists: choose another control path`);
+      caught(ruleRealPages, what, f, src);
+    }
+    passes(ruleRealPages, 'a fixture file', 'components/admin/zz-control.fixture.tsx', replaces);
+    // 2. the imports: every form, from every kind of file
+    const X = 'components/admin/zz-control.tsx';
+    const forms = [
+      ['import', X, 'import { Q } from "./zz.fixture";\nexport const P = () => <Q />;'],
+      ['import over several lines, @/ path', X, 'import {\n  Q,\n} from "@/components/admin/zz.fixture";\nexport const P = () => <Q />;'],
+      ['import for its effect, with the extension', 'app/(site)/zz-control/page.tsx', "import './zz.fixture.tsx';\nexport default () => null;"],
+      ['import type', 'lib/zz-control.ts', 'import type { Q } from "./zz.fixture";\nexport type R = Q;'],
+      ['re-export', 'lib/zz-control.ts', 'export * from "./zz.fixture";'],
+      ['lazy import', X, 'const Q = dynamic(() => import("./zz.fixture").then((m) => m.Q));\nexport const P = () => <Q />;'],
+      ['lazy import with a template', X, 'export const P = (n: string) => import(`./${n}.fixture`);'],
+      ['require', 'scripts/zz-control.cjs', "const { Q } = require('../app/zz.fixture');"],
+      ['an import type query', 'types/zz-control.ts', 'export type R = import("../app/zz.fixture").Q;'],
+    ];
+    for (const [what, f, src] of forms) caught(ruleFixtureImports, what, f, src);
+    passes(ruleFixtureImports, 'a fixture importing a fixture', 'app/(questions-fixture)/zz.fixture.tsx', 'import { Q } from "./yy.fixture";\nexport const P = () => <Q />;');
+    passes(ruleFixtureImports, 'a path in a text or a comment', 'scripts/zz-control.cjs', "// import { Q } from './zz.fixture'\nconst f = 'app/zz/page.fixture.tsx';\nconst t = 'import x from \"./zz.fixture\"';");
+    return `${scanned} non-fixture files, 0 import a fixture; ${real.length}/${real.length} planted real files and ${forms.length}/${forms.length} import forms caught`;
   });
 
   await test('U-19 stored files fit the owner\'s bucket limits (2026-12-15): content WebP <= 1 MB (lower qualities, then a clear refusal); brand mark <= 1 MB', async () => {
