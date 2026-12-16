@@ -126,7 +126,8 @@ async function pool(items, fn) {
       /000169_content_purge_full\.sql$/, // 169 → CONTENT-PURGE-169-LIVE (PINNED-GATES-1)
       /000170_qa_fixture_null_tier\.sql$/, // 170 → PAY1-B6-LIVE (B-4, N-1..N-3) + QA-NULL-TIER-170 (PINNED-GATES-1)
       /000171_knowledge_approve_from_state\.sql$/, // 171 → ADMIN-SEC-1-LIVE + ADMIN-SEC-1 (PINNED-GATES-1)
-      /000172_admin_data_1\.sql$/]; // 172 → ADMIN-DATA-1-LIVE + ADMIN-DATA-1 (PINNED-GATES-1)
+      /000172_admin_data_1\.sql$/, // 172 → ADMIN-DATA-1-LIVE + ADMIN-DATA-1 (PINNED-GATES-1)
+      /000173_question_images\.sql$/]; // 173 → QF1-DB + BULK-IMPORT-IMAGES (PINNED-GATES-1)
     const afterE1 = migs.filter((m) => m.slice(0, 14) > '20261204000154');
     check('L-0a E2 adds no migration (after 154 only 155 TEST-CONTENT-PUBLIC-COUNT, 156 FEEDBACK-1 and 157 PATTERN-INTAKE-P1, each with its own gate)', !migs.some((m) => /exam_intake_e2/.test(m)) && afterE1.every((m) => OWN.some((rx) => rx.test(m))), afterE1.join(', '));
     const live = {};
