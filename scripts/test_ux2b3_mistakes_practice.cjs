@@ -21,12 +21,11 @@
  *   L-4  no computed text < 12px inside <main> (accordions expanded); tap targets in <main> ≥ 44 px at 360
  *   L-5  honesty: with 0 mastered, "Stayed mastered" shows "—" + "Master a mistake to see your retention", never
  *        "100%"; the jargon strings are absent from the rendered page
- *   L-6  empty states render EmptyState: 0 mistakes (anonymous visitor: no vault rows), 0 bookmarks (?bookmarked=true;
+ *   L-6  empty states render EmptyState: 0 bookmarks (?bookmarked=true;
  *        VACUOUS if qa-student has bookmarks), filtered to nothing (?q=<no match>)
  *   L-7  filters keep the URL contract: status=UNRESOLVED / REVISITING / MASTERED, repeated=true, bookmarked=true,
  *        q, subject, cognitive, sort, page; the filter links carry those params; the filter form (explicit "Apply filters") sets subject and keeps status
- *   L-8  signed out: /mistakes, /mistakes?bookmarked=true, /mistakes/drill and /practice answer exactly as before
- *        UX-2b.3 (200, no redirect; /mistakes shows its empty state)
+ *   L-8  signed out: /mistakes, /mistakes?bookmarked=true, /mistakes/drill → 307 to sign-in; /practice stays public
  *
  * Run:  node scripts/test_ux2b3_mistakes_practice.cjs --offline
  *       node scripts/live/with-server.cjs -- "node scripts/test_ux2b3_mistakes_practice.cjs http://localhost:3100"
@@ -320,7 +319,8 @@ async function live() {
   }
   await ctx.close();
 
-  // L-6a + L-8 signed out (an anonymous visitor has no vault rows: the 0-mistakes state)
+  // L-8 signed out (PAGE-AUTH-REDIRECTS, owner 2026-12-17: the mistake pages answer with a 307 to sign-in). L-6a, the
+  // 0-mistakes empty state, was only reachable as an anonymous visitor and is no longer checked here
   {
     const actx = await browser.newContext({ viewport: { width: 360, height: 780 } });
     const ap = await actx.newPage();
@@ -330,14 +330,8 @@ async function live() {
       const r = await ap.request.get(BASE + u, { maxRedirects: 0 });
       rows.push([u, r.status(), r.headers().location || '-']);
     }
-    check('L-8', 'signed out: /mistakes, ?bookmarked=true, /mistakes/drill, /practice answer 200 with no redirect (as before)',
-      rows.every(([, s, l]) => s === 200 && l === '-'), rows.map((r) => r.join(' ')).join('; '));
-    await ap.goto(BASE + '/mistakes', { waitUntil: 'load' });
-    await ap.locator('main .border-dashed').first().waitFor({ state: 'visible', timeout: 30000 }).catch(() => undefined);
-    const e = await probe(ap);
-    const a = await axe(ap);
-    check('L-6a', '0 mistakes → EmptyState "No mistakes yet" with one action; h1 "Mistakes"; axe 0 serious/critical',
-      e.emptyTitle.includes('No mistakes yet') && e.h1.includes('Mistakes') && e.hrefs.includes('/mock-tests') && a.length === 0, `${JSON.stringify(e.emptyTitle)} h1 ${JSON.stringify(e.h1)} axe [${a.join(',')}]`);
+    check('L-8', 'signed out: /mistakes, ?bookmarked=true, /mistakes/drill → 307 to sign-in (return path kept); /practice stays public',
+      rows.every(([u, s, l]) => (u === '/practice' ? s === 200 && l === '-' : s === 307 && l.endsWith(`/auth/login?${new URLSearchParams({ next: u })}`))), rows.map((r) => r.join(' ')).join('; '));
     await actx.close();
   }
   await browser.close();

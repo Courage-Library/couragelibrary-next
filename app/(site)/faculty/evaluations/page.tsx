@@ -1,5 +1,6 @@
 import React from "react";
 import Link from "next/link";
+import { requireFacultyPage } from "@/lib/auth/require-faculty";
 import { DescriptiveService } from "@/services/descriptive.service";
 import { Container } from "@/components/ui/legacy/container";
 import { Card } from "@/components/ui/legacy/card";
@@ -10,6 +11,8 @@ import { UserCheck, ArrowRight, ShieldCheck } from "lucide-react";
 export const revalidate = 0;
 
 export default async function FacultyEvaluationsQueuePage() {
+  // PAGE-AUTH-REDIRECTS: first call; the database decides who may grade (students → 404, cannot be checked → refused)
+  await requireFacultyPage({ path: "/faculty/evaluations" });
   const queue = await DescriptiveService.getFacultyEvaluationQueue();
 
   return (

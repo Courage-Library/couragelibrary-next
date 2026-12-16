@@ -207,6 +207,17 @@ const get = async (p) => { for (let i = 1; i <= 3; i++) { try { return assertVer
   }
   const adm = await get('/admin');
   check('anon /admin → 307 /auth/login', adm.status === 307 && /\/auth\/login/.test(adm.headers.get('location') || ''), `${adm.status} ${(adm.headers.get('location') || '').replace(/^https?:\/\/[^/]+/, '')}`);
+  // PAGE-AUTH-REDIRECTS (owner, 2026-12-17): signed-in pages and /faculty answer a signed-out visitor with a real 307 to
+  // sign-in (return path kept, noindex). Only pages without a feature flag, so the list is the same on every host.
+  {
+    const bad = [];
+    for (const p of ['/dashboard', '/billing', '/wallet', '/store', '/notifications', '/mistakes', '/mistakes/drill', '/descriptive/submissions', '/community/new', '/faculty/evaluations']) {
+      const r = await get(p);
+      const loc = (r.headers.get('location') || '').replace(/^https?:\/\/[^/]+/, '');
+      if (r.status !== 307 || loc !== `/auth/login?next=${encodeURIComponent(p)}` || !/noindex/i.test(r.headers.get('x-robots-tag') || '')) bad.push(`${p} ${r.status} ${loc || '(no redirect)'}`);
+    }
+    check('PAGE-AUTH signed out: 10 signed-in pages incl. /faculty/evaluations → 307 /auth/login?next=… + noindex', bad.length === 0, bad.join(' | '));
+  }
   // ADMIN-UX-4 (owner, 13 Dec 2026): the coverage screenshot fixture exists only in EXAM_UX_FIXTURE=1 builds — production
   // answers 404 to an anonymous request, and never the fixture markup
   {

@@ -1,6 +1,9 @@
 import React from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { loginRedirectPath } from "@/lib/auth/safe-redirect";
+import { getServerSession } from "@/lib/auth/session";
+import { SessionUnavailable } from "@/components/auth/session-unavailable";
 import { DescriptiveService } from "@/services/descriptive.service";
 import { Container } from "@/components/ui/legacy/container";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/legacy/card";
@@ -14,6 +17,10 @@ interface Props {
 
 export default async function SubmissionEvaluationDetailPage({ params }: Props) {
   const { id } = await params;
+  // PAGE-AUTH-REDIRECTS: the page's own guard (the middleware's 307 is only the first layer)
+  const session = await getServerSession();
+  if (session.state === "error") return <SessionUnavailable />;
+  if (session.state === "none") redirect(loginRedirectPath(`/descriptive/submissions/${id}`));
   const data = await DescriptiveService.getSubmissionDetail(id);
 
   if (!data) {

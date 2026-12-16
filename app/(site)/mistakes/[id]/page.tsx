@@ -1,6 +1,9 @@
 import React from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { loginRedirectPath } from "@/lib/auth/safe-redirect";
+import { getServerSession } from "@/lib/auth/session";
+import { SessionUnavailable } from "@/components/auth/session-unavailable";
 import { MistakeService } from "@/services/mistake.service";
 import { BookmarkService } from "@/services/bookmark.service";
 import { MistakeNoteEditor } from "@/components/mistakes/mistake-note-editor";
@@ -29,6 +32,10 @@ interface Props {
 
 export default async function MistakeDetailPage({ params }: Props) {
   const { id } = await params;
+  // PAGE-AUTH-REDIRECTS: the page's own guard (the middleware's 307 is only the first layer)
+  const session = await getServerSession();
+  if (session.state === "error") return <SessionUnavailable />;
+  if (session.state === "none") redirect(loginRedirectPath(`/mistakes/${id}`));
   const mistake = await MistakeService.getMistakeDetail(id);
 
   if (!mistake) {

@@ -3,6 +3,10 @@
  "before_commit": "a9d30b6b",
  "before_run": "49024785999",
  "expected_changes": {
+  "ANON-SMOKE-LOCAL": {
+   "passed": 55,
+   "why": "owner 2026-12-17 PAGE-AUTH-REDIRECTS: one more check (signed-in pages + /faculty/evaluations signed out → 307 to sign-in): 54 → 55; no check removed"
+  },
   "PAY1-B6-LIVE": {
    "passed": 20,
    "why": "owner 2026-12-13: B-4 without DDL + negative controls N-1, N-1b, N-2, N-3 (16 → 20)"
@@ -30,6 +34,7 @@
   "SEC1B",
   "SEC1C",
   "SEC1D",
+  "PAGE-AUTH",
   "QBKEY1-OFFLINE",
   "DRILL1-OFFLINE",
   "SYLIMPORT1-OFFLINE",
@@ -238,6 +243,10 @@
   "KNOWLEDGE-SANITIZER-PERF"
  ],
  "live": {
+  "PAGE-AUTH-PROBE": {
+   "job": "server-checks",
+   "passed": 3
+  },
   "AUTH1-2B2-PROBE-OFF": {
    "job": "server-checks",
    "passed": 1

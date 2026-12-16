@@ -1,6 +1,10 @@
 import { requireFeatureOrNotFound } from "@/lib/features/gates";
 import React from "react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { loginRedirectPath } from "@/lib/auth/safe-redirect";
+import { getServerSession } from "@/lib/auth/session";
+import { SessionUnavailable } from "@/components/auth/session-unavailable";
 import { CheckCircle2, ShieldCheck, ArrowRight, Radio } from "lucide-react";
 import { Button } from "@/components/ui/legacy/button";
 
@@ -11,6 +15,10 @@ interface Props {
 export default async function LiveTestSubmittedPage({ params }: Props) {
   requireFeatureOrNotFound("LIVE_TESTS");
   const { slug } = await params;
+  // PAGE-AUTH-REDIRECTS: the page's own guard (the middleware's 307 is only the first layer)
+  const session = await getServerSession();
+  if (session.state === "error") return <SessionUnavailable />;
+  if (session.state === "none") redirect(loginRedirectPath(`/live-tests/${slug}/submitted`));
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">

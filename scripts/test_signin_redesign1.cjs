@@ -256,7 +256,8 @@ const AUTH_LOGIC_FIXED = [
 ];
 const authLogicFiles = () => [...AUTH_LOGIC_FIXED, ...walk('lib/auth').filter((f) => /\.ts$/.test(f)).sort(), ...walk('lib/supabase').filter((f) => /\.ts$/.test(f)).sort()];
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
-/** recorded 2026-12-10 from origin/main d8d07a06 (SIGNIN-REDESIGN-1 Part 1 changes none of them) */
+/** recorded 2026-12-10 from origin/main d8d07a06 (SIGNIN-REDESIGN-1 Part 1 changes none of them); lib/supabase/middleware.ts,
+ *  lib/auth/require-faculty.ts and lib/auth/signed-in-routes.ts: owner-approved change PAGE-AUTH-REDIRECTS, 2026-12-17 */
 const AUTH_LOGIC_PINS = {
   "middleware.ts": "b2d53c4bd0467274",
   "app/(site)/auth/actions.ts": "859eab061a07c0cd",
@@ -291,13 +292,15 @@ const AUTH_LOGIC_PINS = {
   "lib/auth/mfa.ts": "7762c44cea0772a1",
   "lib/auth/refused-google-delete.ts": "2b7a418640e139a9",
   "lib/auth/require-admin.ts": "7d8daf79093c35e7",
+  "lib/auth/require-faculty.ts": "ec577b347fe280e3",
   "lib/auth/safe-redirect.ts": "3d8d128b94e4ef43",
   "lib/auth/session-state.ts": "b3e6619f5c1cd2fe",
   "lib/auth/session.ts": "3b166705a01d30d2",
+  "lib/auth/signed-in-routes.ts": "9ffff4c790abe258",
   "lib/auth/signup-availability.ts": "ba7561660382e2e3",
   "lib/supabase/auth-fetch.ts": "4c4799d5054143b0",
   "lib/supabase/client.ts": "4649ef151d4b5623",
-  "lib/supabase/middleware.ts": "a81b943cda419cf6",
+  "lib/supabase/middleware.ts": "dcb8564ce7d43594",
   "lib/supabase/page-all.ts": "48c79ca28494caa2",
   "lib/supabase/quarantine.ts": "9c59e028eac048fa",
   "lib/supabase/rpc.ts": "9576a800cea9c841",

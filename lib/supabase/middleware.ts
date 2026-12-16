@@ -7,6 +7,8 @@ import { sanitizeAdminPath } from "@/lib/auth/safe-redirect";
 import { getSessionState } from "@/lib/auth/session-state";
 import { authTimeoutFetch } from "@/lib/supabase/auth-fetch";
 import { AGE_CONFIRM_PATH, isAgeGateEnabled, needsAgeGate } from "@/lib/auth/age-gate";
+import { returnTarget, signedInArea } from "@/lib/auth/signed-in-routes";
+import { PRIVATE_NOINDEX_VALUE } from "@/lib/seo/private-routes";
 import { PATHNAME_HEADER } from "@/lib/http/pathname-header";
 
 export interface CookieToSet {
@@ -75,6 +77,23 @@ export async function updateSession(request: NextRequest) {
     loginUrl.search = "";
     loginUrl.searchParams.set("next", sanitizeAdminPath(pathname));
     const redirectResponse = NextResponse.redirect(loginUrl);
+    supabaseResponse.cookies.getAll().forEach((c) => redirectResponse.cookies.set(c));
+    return redirectResponse;
+  }
+
+  // PAGE-AUTH-REDIRECTS (owner, 2026-12-17): the listed signed-in pages → a real 307 to sign-in with the return path (GET /
+  // HEAD only: a server-action POST answers for itself). /faculty/* is stricter: every method, and a session that cannot be
+  // read is refused here too (retry page). On "error" the student pages pass on to their own guard + RLS. No role decision.
+  const area = session.state === "user" ? null : signedInArea(pathname);
+  const pageRequest = request.method === "GET" || request.method === "HEAD";
+  if (area === "faculty" || (area === "student" && session.state === "none" && pageRequest)) {
+    const target = request.nextUrl.clone();
+    target.pathname = session.state === "error" ? "/auth/unavailable" : "/auth/login";
+    target.search = "";
+    target.searchParams.set("next", returnTarget(pathname, request.nextUrl.search));
+    const redirectResponse = NextResponse.redirect(target);
+    // a middleware redirect does not carry next.config's headers on Cloudflare: these addresses stay noindex (SEO-1)
+    redirectResponse.headers.set("X-Robots-Tag", PRIVATE_NOINDEX_VALUE);
     supabaseResponse.cookies.getAll().forEach((c) => redirectResponse.cookies.set(c));
     return redirectResponse;
   }

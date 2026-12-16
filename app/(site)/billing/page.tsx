@@ -1,5 +1,9 @@
 import React from "react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { loginRedirectPath } from "@/lib/auth/safe-redirect";
+import { getServerSession } from "@/lib/auth/session";
+import { SessionUnavailable } from "@/components/auth/session-unavailable";
 import { BillingService } from "@/services/billing.service";
 import { Container } from "@/components/ui/legacy/container";
 import { Card } from "@/components/ui/legacy/card";
@@ -13,6 +17,10 @@ import { formatDateShort, formatInr } from "@/lib/format";
 export const revalidate = 0;
 
 export default async function BillingPage() {
+  // PAGE-AUTH-REDIRECTS: the page's own guard (the middleware's 307 is only the first layer)
+  const session = await getServerSession();
+  if (session.state === "error") return <SessionUnavailable />;
+  if (session.state === "none") redirect(loginRedirectPath("/billing"));
   // F9-B: own Pro payment receipts (RLS: own rows only); flag off → not queried
   const receipts = isProEnabled()
     ? ((

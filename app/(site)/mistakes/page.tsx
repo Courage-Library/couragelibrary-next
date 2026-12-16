@@ -1,4 +1,8 @@
 import React from "react";
+import { redirect } from "next/navigation";
+import { loginRedirectPath } from "@/lib/auth/safe-redirect";
+import { getServerSession } from "@/lib/auth/session";
+import { SessionUnavailable } from "@/components/auth/session-unavailable";
 import { MistakeService } from "@/services/mistake.service";
 import { BookmarkService } from "@/services/bookmark.service";
 import { MistakeLongitudinalIntelligenceService } from "@/services/mistake-longitudinal-intelligence.service";
@@ -35,6 +39,11 @@ interface Props {
 }
 
 export default async function MistakeVaultPage({ searchParams }: Props) {
+  // PAGE-AUTH-REDIRECTS: the page's own guard (the middleware's 307 is only the first layer)
+  const session = await getServerSession();
+  if (session.state === "error") return <SessionUnavailable />;
+  if (session.state === "none") redirect(loginRedirectPath("/mistakes"));
+  const user = session.user;
   const params = await searchParams;
   const status = params.status || "ALL";
   const isRepeated = params.repeated === "true";
@@ -47,9 +56,6 @@ export default async function MistakeVaultPage({ searchParams }: Props) {
   const page = Math.max(1, parseInt(params.page || "1", 10) || 1);
 
   const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
 
   const [summary, paginatedData, filterOptions, intelligence, longitudinalData] = await Promise.all([
     MistakeService.getMistakeVaultSummary(),
@@ -70,14 +76,12 @@ export default async function MistakeVaultPage({ searchParams }: Props) {
     }),
     MistakeService.getAvailableFilterOptions(),
     MistakeService.getRevisionHealthIntelligence(),
-    user
-      ? MistakeLongitudinalIntelligenceService.getLongitudinalOverview(supabase, user.id, {
-          windowDays: "30D",
-        }, createAdminServerSupabaseClient()).catch((err) => {
-          console.error("[MistakeVaultPage] Failed to fetch longitudinal intelligence:", err);
-          return null;
-        })
-      : Promise.resolve(null),
+    MistakeLongitudinalIntelligenceService.getLongitudinalOverview(supabase, user.id, {
+      windowDays: "30D",
+    }, createAdminServerSupabaseClient()).catch((err) => {
+      console.error("[MistakeVaultPage] Failed to fetch longitudinal intelligence:", err);
+      return null;
+    }),
   ]);
 
   // Batch query bookmark status and learning resources for the current page items in 2 single batch queries (0 N+1)

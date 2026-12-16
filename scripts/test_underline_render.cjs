@@ -186,6 +186,8 @@ const SCREENS = {
   'mistake detail': [DETAIL, 'qoe', async (L, x, over) => {
     const mistake = { vaultId: 'm1', questionId: 'q1', questionVersionId: 'v1', questionText: x.q, questionImageUrl: null, options: opts(x), correctOptionKey: 'B', explanation: x.e, correction: null, occurrences: [], lifecycleStatus: 'UNRESOLVED', totalMistakesCount: 1, consecutiveCorrect: 0, cognitiveDescription: 'd', remediationGuidance: 'g' };
     const load = loader(over, {
+      // PAGE-AUTH-REDIRECTS: the page checks the session first; this is the owner of the mistake, signed in
+      '@/lib/auth/session': { getServerSession: async () => ({ state: 'user', user: { id: 'student' } }) },
       '@/services/mistake.service': { MistakeService: { getMistakeDetail: async () => mistake } },
       '@/services/bookmark.service': { BookmarkService: { isQuestionBookmarked: async () => false } },
       '@/components/mistakes/mistake-note-editor': { MistakeNoteEditor: nothing },

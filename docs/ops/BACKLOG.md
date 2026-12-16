@@ -2687,7 +2687,7 @@ asks first (`components/admin/questions/start-over.tsx`). Low priority: the batc
 **The task:** decide whether "Import more" uses the same question; if so, change the rule A-06 of `scripts/test_step3_align.cjs`
 (it pins "Import more" as the one button that clears without a question).
 
-## KNOWLEDGE-SANITIZER-PERF (PAYLOAD-CAP-80K, 2026-12-17 — owner) — BUILT 2026-12-17, waits for its release
+## KNOWLEDGE-SANITIZER-PERF (PAYLOAD-CAP-80K, 2026-12-17 — owner) — RELEASED bae51cb4
 
 **What it was:** cleaning and checking a hostile guide was quadratic: a paste of 90,000 characters (the largest the guard lets
 through) cost 18–33 s locally, against the Worker's 30 s of CPU. Staff-only (`/admin/knowledge/write`).
@@ -2704,7 +2704,8 @@ through) cost 18–33 s locally, against the Worker's 30 s of CPU. Staff-only (`
 (`scripts/fixtures/knowledge_sanitizer_perf/`): all fixtures, 200 generated guides (English + Hindi) and random hostile
 inputs (40,000 in CI; 400,000 checked once with `--inputs=400000`). The comment on `refuseOversizedRawInput` in the
 validator still calls the cleaner super-linear: that file was left byte-identical on purpose.
-**Release:** after PAYLOAD-CAP-80K; it touches the scanner, so one live dispatch (or the combined one if still pending).
+**Release:** RELEASED bae51cb4 (2026-12-17, main + production, deploy 50074733993), 21,271 KiB. Its live check is the final
+dispatch of the train, after PAGE-AUTH-REDIRECTS (or a fully green nightly on that exact commit).
 
 ## ARTICLE-RENDER-LINK-PERF (KNOWLEDGE-SANITIZER-PERF, 2026-12-17 — owner; not in that lane)
 
@@ -2714,3 +2715,21 @@ that passes the five checks (it holds nothing unsafe), so opening its draft or p
 **The task:** the same fix pattern (`lib/text/next-index.ts`: remember the next closing bracket), identical rendered output on
 every guide fixture, and a time gate with the old pattern as its control. Check the bold, italic and code alternatives of the
 same regex as well. The file is bundled for the browser: no regex lookbehind.
+
+## DESCRIPTIVE-INSTITUTE-GRANTS (PAGE-AUTH-REDIRECTS, 2026-12-17): the descriptive, institute and flashcard pages cannot read their tables
+
+**What:** in production `authenticated` has no SELECT grant on `user_descriptive_submissions`, `submission_evaluations`,
+`descriptive_questions`, `evaluation_rubrics`, `institutes`, `institute_batches`, `batch_memberships`,
+`batch_curriculum_assignments` and `flashcard_decks` (read-only catalog check, 2026-12-17). The RLS policies exist, but the
+grants do not, so these pages always look empty, also for staff: /descriptive, /institutes, /flashcards and the faculty
+queue. No data is exposed (the gap fails closed) and the batch and submission tables are empty today.
+**The task (no action yet):** before any of these features is launched, decide on the grants in a reviewed migration, and
+show a read error as an error instead of an empty page. /faculty/* already works without them: the guard asks the database
+functions and reads only the user's own batch ids with the service role.
+
+## WORKER-SIZE-WATCH (2026-12-17, owner): the Worker is close to its size cap
+
+**What:** the deployed Worker is 21,271 KiB at bae51cb4, against the WORKER-SIZE cap of 22,528 KiB (1,257 KiB left). Each lane of
+the 17 Dec train added 2–50 KiB.
+**The rule:** every lane reports its Worker size (WORKER-SIZE in the deploy, or a local OpenNext build before the push) next to
+the cap. Above 21,800 KiB a lane stops for the owner's review before it pushes. The gate and the cap stay as they are.

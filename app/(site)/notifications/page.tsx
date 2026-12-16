@@ -1,5 +1,9 @@
 import React from "react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { loginRedirectPath } from "@/lib/auth/safe-redirect";
+import { getServerSession } from "@/lib/auth/session";
+import { SessionUnavailable } from "@/components/auth/session-unavailable";
 import { Container } from "@/components/ui/legacy/container";
 import { Card, CardContent } from "@/components/ui/legacy/card";
 import { Button } from "@/components/ui/legacy/button";
@@ -11,7 +15,11 @@ export const metadata = constructMetadata({
   description: "Stay updated on your test results, study reminders, and community discussions.",
 });
 
-export default function NotificationsPage() {
+export default async function NotificationsPage() {
+  // PAGE-AUTH-REDIRECTS: the page's own guard (the middleware's 307 is only the first layer)
+  const session = await getServerSession();
+  if (session.state === "error") return <SessionUnavailable />;
+  if (session.state === "none") redirect(loginRedirectPath("/notifications"));
   return (
     <div className="py-10 bg-slate-50 min-h-[calc(100vh-4rem)]">
       <Container className="max-w-4xl space-y-6">
