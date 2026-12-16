@@ -5,6 +5,7 @@
  * course": it builds its own and asserts on exactly that.
  *   qaTopic(q, qaTopicId, slug, name)          → a TOPIC under the QA lesson topic's SUBJECT (metadata.source = QA_FIXTURE)
  *   publishNodeLesson(svc, node, example, by)  → a node lesson document with a PUBLISHED English version
+ *   publishNodeLessons(svc, [[node, example]], by) → the same for several nodes in 3 calls; document ids in the same order
  *   publishQaSyllabus(q, examId, topicIds, tag, { tier, draft })
  *                                              → a PUBLISHED (or, with draft: true, a DRAFT) syllabus version of the QA exam
  *                                                 mapping exactly those topics (one SECTION → one UNIT per topic, MANUALLY_MAPPED)
@@ -34,6 +35,23 @@ async function publishNodeLesson(svc, node, example, by) {
   const p = await svc(`select public.fn_lesson_publish($1, null, $2)`, [s.rows[0].r.version_id, by]);
   if (!p.ok) throw new Error(`QA fixture publish: ${p.msg}`);
   return d.rows[0].r.document_id;
+}
+
+/** E1-LIVE-TIME-CAP (2026-12-16): publishNodeLesson for several nodes — the same three functions and arguments per node, each
+ *  stage for all nodes in one statement (3 calls instead of 3 per node). Returns the document ids in the order of the list. */
+async function publishNodeLessons(svc, list, by) {
+  const stage = async (what, s, p) => {
+    const r = await svc(s, p);
+    if (!r.ok) throw new Error(`QA fixture ${what}: ${r.msg}`);
+    if (r.rows.length !== list.length) throw new Error(`QA fixture ${what}: ${r.rows.length} of ${list.length}`);
+    return r.rows.sort((a, b) => a.i - b.i).map((x) => x.r);
+  };
+  const docs = (await stage('node document', `select x.i::int i, public.fn_lesson_create_node_document(x.node, 'FREE', null, $2) r
+      from unnest($1::uuid[]) with ordinality x(node, i)`, [list.map(([node]) => node), by])).map((r) => r.document_id);
+  const versions = (await stage('draft', `select x.i::int i, public.fn_lesson_save_draft(x.doc, 'en', ($2::jsonb) -> (x.i::int - 1) -> 'meta', ($2::jsonb) -> (x.i::int - 1) -> 'blocks', 'AI_ASSISTED', null, $3) r
+      from unnest($1::uuid[]) with ordinality x(doc, i)`, [docs, JSON.stringify(list.map(([, ex]) => ({ meta: ex.meta, blocks: ex.blocks }))), by])).map((r) => r.version_id);
+  await stage('publish', `select x.i::int i, public.fn_lesson_publish(x.version, null, $2) r from unnest($1::uuid[]) with ordinality x(version, i)`, [versions, by]);
+  return docs;
 }
 
 async function publishQaSyllabus(q, examId, topicIds, tag = 'qa-fixture', { tier = null, draft = false } = {}) {
@@ -111,4 +129,4 @@ async function qaExamLogo(q, examId) {
   await q(`update public.exams set logo_override_sha256 = repeat('a', 64), logo_override_alt = 'QA fixture exam logo' where id = $1`, [examId]);
 }
 
-module.exports = { qaTopic, publishNodeLesson, publishQaSyllabus, publishQaQuestion, publishQaQuestions, readModelCountingAllExams, qaExamLogo };
+module.exports = { qaTopic, publishNodeLesson, publishNodeLessons, publishQaSyllabus, publishQaQuestion, publishQaQuestions, readModelCountingAllExams, qaExamLogo };

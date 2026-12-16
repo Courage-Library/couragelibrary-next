@@ -52,6 +52,10 @@
  *        assertQaExam (scripts/live/_qa-exam-guard.cjs) runs before the first write and inside openDraft / publishMapped.
  *        SSC CGL is only READ (E-0b, E-12). Until 2026-12-09 E-12 / E-13's clear154Guarded nulled every mapping position,
  *        which crashed on SSC GD v2 (PUBLISHED 2026-12-08) with SYLLABUS_IMMUTABLE; the helper is now LOCAL-ONLY.
+ *   E1-LIVE-TIME-CAP (2026-12-16): CI took 178-240 s of the 240 s cap because the gate waits for one network round trip per
+ *        statement (about 910 of them; the database itself needs about 2 s). Round trips are saved, no check is: a role call is
+ *        3 round trips instead of 6 (runAll), item ids are read once per session (idOf), fixture nodes / lessons and the
+ *        per-exam reads of E-11d / E-12 go in sets. Every intake function call under test stays its own call under its own savepoint.
  * Run: node scripts/live/test_exam_intake_e1.cjs --local=54329 [--pre]   |   node scripts/live/test_exam_intake_e1.cjs [--pre]
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
@@ -76,7 +80,7 @@ require.extensions['.ts'] = (module, filename) => {
   module._compile(out.outputText, filename);
 };
 const { lessonExample } = require(path.join(ROOT, 'lib/prompts/lesson-prompt.ts'));
-const { publishNodeLesson } = require(path.join(ROOT, 'scripts/live/_qa-course.cjs'));
+const { publishNodeLessons } = require(path.join(ROOT, 'scripts/live/_qa-course.cjs'));
 
 const PRE = process.argv.includes('--pre');
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
@@ -141,21 +145,32 @@ function client() {
   await c.connect();
   const q = async (s, p) => (await c.query(s, p)).rows;
   const one = async (s, p) => (await q(s, p))[0];
-  /** { ok, rows } or { ok: false, code, msg } — under a savepoint, optionally as a role with JWT claims */
-  const run = async (s, p, role = null, claims = null) => {
-    await c.query('SAVEPOINT t');
-    try {
-      if (role) await c.query(`SET LOCAL ROLE ${role}`);
-      if (claims) await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)]);
-      const rows = (await c.query(s, p)).rows;
-      if (role) await c.query('RESET ROLE');
-      await c.query('RELEASE SAVEPOINT t');
-      return { ok: true, rows };
-    } catch (e) {
-      await c.query('ROLLBACK TO SAVEPOINT t');
-      return { ok: false, code: e.code || 'ERR', msg: String(e.message || 'ERR') };
+  /**
+   * each [sql, params] in order, each under its OWN savepoint, optionally as a role with JWT claims → one { ok, rows } or
+   * { ok: false, code, msg } per call. The savepoint / role / claims statements between two calls travel together in one
+   * round trip (2 per call + 1). A failing setup statement (e.g. SET ROLE) throws: it is never taken for the call's own error.
+   */
+  const runAll = async (calls, role = null, claims = null) => {
+    if (role && !/^[a-z_]+$/.test(role)) throw new Error(`role ${role}`);
+    const enter = ['SAVEPOINT t', ...(role ? [`SET LOCAL ROLE ${role}`] : []),
+      ...(claims ? [`select set_config('request.jwt.claims', ${c.escapeLiteral(JSON.stringify(claims))}, true)`] : [])];
+    const out = [];
+    let leave = [];
+    for (const [s, p] of calls) {
+      await c.query([...leave, ...enter].join('; '));
+      try {
+        out.push({ ok: true, rows: (await c.query(s, p)).rows });
+        leave = [...(role ? ['RESET ROLE'] : []), 'RELEASE SAVEPOINT t'];
+      } catch (e) {
+        out.push({ ok: false, code: e.code || 'ERR', msg: String(e.message || 'ERR') });
+        leave = ['ROLLBACK TO SAVEPOINT t', 'RELEASE SAVEPOINT t'];
+      }
     }
+    if (leave.length) await c.query(leave.join('; '));
+    return out;
   };
+  const run = async (s, p, role = null, claims = null) => (await runAll([[s, p]], role, claims))[0];
+  const svcAll = (calls) => runAll(calls, 'service_role', { role: 'service_role' });
   const svc = (s, p) => run(s, p, 'service_role', { role: 'service_role' });
   /** fn_syllabus_archive_version checks the admin JWT (aal2) */
   const archive = async (v) => { const r = await run('select public.fn_syllabus_archive_version($1)', [v], 'authenticated', ADMIN_JWT); if (!r.ok) throw new Error(`archive: ${r.code} ${r.msg}`); };
@@ -167,34 +182,34 @@ function client() {
   });
   /** roll back every APPLIED later migration (newest first) — call inside a savepoint */
   const rollbackLater = async () => {
-    for (const l of LATER) {
-      const [r] = (await c.query(`select count(*)::int n from public.schema_migration_ledger where filename = $1 and status = 'APPLIED'`, [l.file])).rows;
-      if (r.n > 0) await c.query(body(l.rollback));
-    }
+    const applied = (await q(`select filename from public.schema_migration_ledger where filename = any($1::text[]) and status = 'APPLIED'`, [LATER.map((l) => l.file)])).map((r) => r.filename);
+    for (const l of LATER) if (applied.includes(l.file)) await c.query(body(l.rollback));
   };
-  const fnMd5 = async () => {
-    const r = {};
-    for (const [k, sig] of Object.entries(SIGS)) r[k] = (await one(`select md5(pg_get_functiondef($1::regprocedure)) m`, [sig])).m;
-    return r;
-  };
+  const fnMd5 = async () => ({ ...(await one(`select ${Object.keys(SIGS).map((k, i) => `md5(pg_get_functiondef($${i + 1}::regprocedure)) "${k}"`).join(', ')}`, Object.values(SIGS))) });
   const totals = () => one(B3O.B3_SQL); // whole table (rows / lines / h) + the B3 copy (b3_rows / b3_lines / b3_h)
   const err = (r, code, re) => !r.ok && r.code === code && (!re || re.test(r.msg));
   const show = (r) => (r.ok ? 'ok' : `${r.code} ${r.msg.slice(0, 140)}`);
 
   // ------------------------------------------------------------------ fixtures (inside the block's transaction)
-  const node = async (parent, type, name, order = 0) => (await one(`insert into public.canonical_taxonomy_nodes (parent_id, node_type, name, slug, display_order, metadata)
-      values ($1, $2, $3, $4, $5, '{"source":"QA_FIXTURE"}'::jsonb) returning id`, [parent, type, name, 'e1-smoke-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), order])).id;
-  const setOutline = (n, lines) => svcR(`select public.fn_taxonomy_outline_set($1, $2::text[], 'OWNER', null, $3) r`, [n, lines, ACTOR]);
+  /** nodes of ONE level in one statement ([parent, type, name, order] each) → their ids in the same order */
+  const nodes = async (list) => {
+    const rows = await q(`insert into public.canonical_taxonomy_nodes (parent_id, node_type, name, slug, display_order, metadata)
+      select x.parent_id, x.node_type, x.name, x.slug, x.display_order, '{"source":"QA_FIXTURE"}'::jsonb
+        from jsonb_populate_recordset(null::public.canonical_taxonomy_nodes, $1::jsonb) with ordinality x order by x.ordinality returning id, name`,
+    [JSON.stringify(list.map(([parent_id, node_type, name, display_order = 0]) => ({ parent_id, node_type, name, slug: 'e1-smoke-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), display_order })))]);
+    if (rows.length !== list.length) throw new Error(`fixture nodes: ${rows.length} of ${list.length}`);
+    return list.map(([, , name]) => rows.find((r) => r.name === name).id);
+  };
+  const setOutlines = async (list) => {
+    for (const r of await svcAll(list.map(([n, lines]) => [`select public.fn_taxonomy_outline_set($1, $2::text[], 'OWNER', null, $3) r`, [n, lines, ACTOR]]))) if (!r.ok) throw new Error(`fixture outline: ${r.code} ${r.msg}`);
+  };
   const outlineOf = async (n) => one(`select items, source from public.taxonomy_node_outlines where node_id = $1`, [n]);
   /** a QA SUBJECT tree: T1 (A1 with an outline that will differ, A2 with the paste's outline), T2 (no subtopics, no outline) */
   const subjectTree = async (tag) => {
-    const S = await node(null, 'SUBJECT', `E1 Smoke Subject ${tag}`);
-    const T1 = await node(S, 'TOPIC', `E1 ${tag} Topic One`, 0);
-    const A1 = await node(T1, 'SUBTOPIC', `E1 ${tag} Sub A1`, 0);
-    const A2 = await node(T1, 'SUBTOPIC', `E1 ${tag} Sub A2`, 1);
-    const T2 = await node(S, 'TOPIC', `E1 ${tag} Topic Two`, 1);
-    await setOutline(A1, ['Master line one', 'Master line two']);
-    await setOutline(A2, ['Same line one', 'Same line two']);
+    const [S] = await nodes([[null, 'SUBJECT', `E1 Smoke Subject ${tag}`]]);
+    const [T1, T2] = await nodes([[S, 'TOPIC', `E1 ${tag} Topic One`, 0], [S, 'TOPIC', `E1 ${tag} Topic Two`, 1]]);
+    const [A1, A2] = await nodes([[T1, 'SUBTOPIC', `E1 ${tag} Sub A1`, 0], [T1, 'SUBTOPIC', `E1 ${tag} Sub A2`, 1]]);
+    await setOutlines([[A1, ['Master line one', 'Master line two']], [A2, ['Same line one', 'Same line two']]]);
     return { S, T1, A1, A2, T2 };
   };
   /** the paste items (paste order differs from master order: A2 before A1) */
@@ -212,26 +227,30 @@ function client() {
   const papers = [{ name: 'E1 Smoke Paper I', questions: 100, marks: 200, duration_minutes: 60, negative_marking: '0.5 per wrong answer' }, { name: 'E1 Smoke Paper II', questions: 50 }];
   const openDraft = async (exam) => (await assertQaExam(c, exam), svcR(`select public.fn_syllabus_exam_draft_open($1, null, $2, $3::jsonb, null, $4) r`, [exam, TIER, JSON.stringify(papers), ACTOR]));
   const paperIds = async (v) => (await q(`select id from public.exam_syllabus_nodes where syllabus_version_id = $1 and node_kind = 'PAPER' order by display_order`, [v])).map((r) => r.id);
-  const create = (v, paper, subj, items, pl = payload()) => svc(`select public.fn_syllabus_exam_intake_create($1, $2, $3, $4::jsonb, $5::jsonb, null, $6) r`, [v, paper, subj, JSON.stringify(pl), JSON.stringify(items), ACTOR]);
+  const createCall = (v, paper, subj, items, pl = payload()) => [`select public.fn_syllabus_exam_intake_create($1, $2, $3, $4::jsonb, $5::jsonb, null, $6) r`, [v, paper, subj, JSON.stringify(pl), JSON.stringify(items), ACTOR]];
+  const create = (...a) => svc(...createCall(...a));
   const items = async (sid) => q(`select id, item_key, level, decision, decision_node_id, matched_node_id, outline, outline_action from public.syllabus_intake_items where session_id = $1 order by item_key`, [sid]);
   const it = async (sid, key) => (await items(sid)).find((x) => x.item_key === key);
-  const decide = async (sid, key, d, n = null) => svc(`select public.fn_syllabus_intake_decide($1, $2, $3, null, $4) r`, [(await it(sid, key)).id, d, n, ACTOR]);
-  /** the standard decisions: EXACT → LINK, NEW → APPROVE_NEW (parents first), CLOSE → IGNORE */
-  const decideAll = async (sid, t) => {
-    const out = [];
-    out.push(await decide(sid, 't1', 'LINK', t.T1));
-    out.push(await decide(sid, 'a1', 'LINK', t.A1));
-    out.push(await decide(sid, 'a2', 'LINK', t.A2));
-    out.push(await decide(sid, 'a3', 'APPROVE_NEW'));
-    out.push(await decide(sid, 't2', 'LINK', t.T2));
-    out.push(await decide(sid, 't3', 'APPROVE_NEW'));
-    out.push(await decide(sid, 'b1', 'APPROVE_NEW'));
-    out.push(await decide(sid, 't4', 'IGNORE'));
-    return out.filter((r) => !r.ok).map(show);
+  /** the item's id (a primary key, so one read per session is enough; its state is always read fresh with it / items) */
+  const idCache = new Map();
+  const idOf = async (sid, key) => {
+    if (!idCache.has(sid)) idCache.set(sid, Object.fromEntries((await items(sid)).map((x) => [x.item_key, x.id])));
+    const id = idCache.get(sid)[key];
+    if (!id) throw new Error(`no item ${key} in the subject paste`);
+    return id;
   };
+  /** [key, decision, node] each → one result per decision, in order, each call under its own savepoint */
+  const decideMany = async (sid, list) => {
+    const calls = [];
+    for (const [key, d, n = null] of list) calls.push([`select public.fn_syllabus_intake_decide($1, $2, $3, null, $4) r`, [await idOf(sid, key), d, n, ACTOR]]);
+    return svcAll(calls);
+  };
+  /** the standard decisions: EXACT → LINK, NEW → APPROVE_NEW (parents first), CLOSE → IGNORE */
+  const decideAll = async (sid, t) => (await decideMany(sid, [['t1', 'LINK', t.T1], ['a1', 'LINK', t.A1], ['a2', 'LINK', t.A2], ['a3', 'APPROVE_NEW'],
+    ['t2', 'LINK', t.T2], ['t3', 'APPROVE_NEW'], ['b1', 'APPROVE_NEW'], ['t4', 'IGNORE']])).filter((r) => !r.ok).map(show);
   const summary = (sid) => svcR(`select public.fn_syllabus_exam_intake_summary($1) r`, [sid]);
   const importS = (sid) => svc(`select public.fn_syllabus_exam_intake_import($1, null, $2) r`, [sid, ACTOR]);
-  const action = async (sid, key, a) => svc(`select public.fn_syllabus_exam_intake_set_outline_action($1, $2, null, $3) r`, [(await it(sid, key)).id, a, ACTOR]);
+  const action = async (sid, key, a) => svc(`select public.fn_syllabus_exam_intake_set_outline_action($1, $2, null, $3) r`, [await idOf(sid, key), a, ACTOR]);
   const tree = async (v) => q(`select n.id, n.node_kind, n.raw_title as name, n.display_order, n.parent_node_id, n.metadata,
       (select json_agg(json_build_object('node', m.canonical_node_id, 'pos', m.position, 'method', m.match_method, 'status', m.match_status) order by m.position)
          from public.exam_syllabus_canonical_mappings m where m.syllabus_node_id = n.id) maps
@@ -340,12 +359,10 @@ function client() {
         && pp.length === 2 && pp[0].name === papers[0].name && pp.every((x) => x.parent_node_id === null) && Number(pp[0].metadata.marks) === 200 && pp[0].metadata.duration_minutes === 60
         && pp[0].metadata.negative_marking === papers[0].negative_marking && audit.n === 1 && again.created === false && again.version_id === opened.version_id,
         JSON.stringify({ refused: show(refused), oldStill, opened, again, ver, pp: pp.length, audit }));
-      const bad = [];
-      for (const [label, args] of [['0 papers', [qa.id, 'e1-other', '[]']], ['11 papers', [qa.id, 'e1-other', JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ name: `P${i}` })))]],
-        ['markup name', [qa.id, 'e1-other', JSON.stringify([{ name: '<b>x</b>' }])]], ['bad tier', [qa.id, 'Bad Tier', JSON.stringify(papers)]], ['bad marks', [qa.id, 'e1-other', JSON.stringify([{ name: 'P', marks: 'lots' }])]]]) {
-        const r = await svc(`select public.fn_syllabus_exam_draft_open($1, null, $2, $3::jsonb, null, $4) r`, [...args, ACTOR]);
-        if (!err(r, '22023')) bad.push(`${label}: ${show(r)}`);
-      }
+      const badArgs = [['0 papers', [qa.id, 'e1-other', '[]']], ['11 papers', [qa.id, 'e1-other', JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ name: `P${i}` })))]],
+        ['markup name', [qa.id, 'e1-other', JSON.stringify([{ name: '<b>x</b>' }])]], ['bad tier', [qa.id, 'Bad Tier', JSON.stringify(papers)]], ['bad marks', [qa.id, 'e1-other', JSON.stringify([{ name: 'P', marks: 'lots' }])]]];
+      const badR = await svcAll(badArgs.map(([, args]) => [`select public.fn_syllabus_exam_draft_open($1, null, $2, $3::jsonb, null, $4) r`, [...args, ACTOR]]));
+      const bad = badArgs.map(([label], i) => [label, badR[i]]).filter(([, r]) => !err(r, '22023')).map(([label, r]) => `${label}: ${show(r)}`);
       const anon = await run(`select public.fn_syllabus_exam_draft_open($1, null, 'x', '[]', null, 'x')`, [qa.id], 'anon', { role: 'anon' });
       const auth = await run(`select public.fn_syllabus_exam_draft_open($1, null, 'x', '[]', null, 'x')`, [qa.id], 'authenticated', { role: 'authenticated', app_metadata: { role: 'admin' } });
       chk('E-2b bad papers / tier → 22023; anon and an admin JWT cannot call it (42501)', bad.length === 0 && err(anon, '42501') && err(auth, '42501'), JSON.stringify({ bad, anon: show(anon), auth: show(auth) }));
@@ -359,18 +376,20 @@ function client() {
       const versionsBefore = (await one(`select count(*)::int n from public.exam_syllabus_versions where exam_id = $1`, [qa.id])).n;
 
       // E-3 negative creates first (each under its own savepoint)
-      const neg = {
-        contract3: await create(draft.version_id, P1, t.S, pasteItems(t, 'A'), { contract_version: 3, based_on: 'x' }),
-        noBasedOn: await create(draft.version_id, P1, t.S, pasteItems(t, 'A'), { contract_version: 4 }),
-        keyS: await create(draft.version_id, P1, t.S, [{ key: 's', level: 'TOPIC', name: 'X', match_status: 'NEW' }]),
-        wrongExact: await create(draft.version_id, P1, t.S, [{ key: 'x', level: 'TOPIC', name: 'X', match_status: 'EXACT', matched_node_id: t.A1 }]),
-        markup: await create(draft.version_id, P1, t.S, [{ key: 'x', level: 'TOPIC', name: '<script>x</script>', match_status: 'NEW' }]),
-        longOutline: await create(draft.version_id, P1, t.S, [{ key: 'x', level: 'TOPIC', name: 'X', match_status: 'NEW', outline: Array.from({ length: 31 }, (_, i) => `Line ${i}`) }]),
-        subjectLevel: await create(draft.version_id, P1, t.S, [{ key: 'x', level: 'SUBJECT', name: 'X', match_status: 'NEW' }]),
-        orphanSub: await create(draft.version_id, P1, t.S, [{ key: 'x', parent_key: 'nope', level: 'SUBTOPIC', name: 'X', match_status: 'NEW' }]),
-        notSubject: await create(draft.version_id, P1, t.T1, pasteItems(t, 'A')),
-        foreignPaper: await create(draft.version_id, t.S, t.S, pasteItems(t, 'A')),
+      const negCalls = {
+        contract3: createCall(draft.version_id, P1, t.S, pasteItems(t, 'A'), { contract_version: 3, based_on: 'x' }),
+        noBasedOn: createCall(draft.version_id, P1, t.S, pasteItems(t, 'A'), { contract_version: 4 }),
+        keyS: createCall(draft.version_id, P1, t.S, [{ key: 's', level: 'TOPIC', name: 'X', match_status: 'NEW' }]),
+        wrongExact: createCall(draft.version_id, P1, t.S, [{ key: 'x', level: 'TOPIC', name: 'X', match_status: 'EXACT', matched_node_id: t.A1 }]),
+        markup: createCall(draft.version_id, P1, t.S, [{ key: 'x', level: 'TOPIC', name: '<script>x</script>', match_status: 'NEW' }]),
+        longOutline: createCall(draft.version_id, P1, t.S, [{ key: 'x', level: 'TOPIC', name: 'X', match_status: 'NEW', outline: Array.from({ length: 31 }, (_, i) => `Line ${i}`) }]),
+        subjectLevel: createCall(draft.version_id, P1, t.S, [{ key: 'x', level: 'SUBJECT', name: 'X', match_status: 'NEW' }]),
+        orphanSub: createCall(draft.version_id, P1, t.S, [{ key: 'x', parent_key: 'nope', level: 'SUBTOPIC', name: 'X', match_status: 'NEW' }]),
+        notSubject: createCall(draft.version_id, P1, t.T1, pasteItems(t, 'A')),
+        foreignPaper: createCall(draft.version_id, t.S, t.S, pasteItems(t, 'A')),
       };
+      const negR = await svcAll(Object.values(negCalls));
+      const neg = Object.fromEntries(Object.keys(negCalls).map((k, i) => [k, negR[i]]));
       const negBad = Object.entries(neg).filter(([, r]) => !err(r, '22023')).map(([k, r]) => `${k}: ${show(r)}`);
       const created = await create(draft.version_id, P1, t.S, pasteItems(t, 'A'));
       const sid = created.ok ? created.rows[0].r : null;
@@ -422,7 +441,7 @@ function client() {
       const onNew = await action(sid, 'a3', 'KEEP');
       const badAct = await action(sid, 'a1', 'MERGE');
       const keep = await action(sid, 'a1', 'KEEP');
-      const [aAudit] = await q(`select count(*)::int n, max((new_value -> 'used_by' -> 0 ->> 'via')) via from public.admin_audit_logs where action_type = 'SYLLABUS_EXAM_INTAKE_OUTLINE_ACTION' and target_id = $1::text`, [(await it(sid, 'a1')).id]);
+      const [aAudit] = await q(`select count(*)::int n, max((new_value -> 'used_by' -> 0 ->> 'via')) via from public.admin_audit_logs where action_type = 'SYLLABUS_EXAM_INTAKE_OUTLINE_ACTION' and target_id = $1::text`, [await idOf(sid, 'a1')]);
       const s2 = await summary(sid);
       chk('E-7a Keep / Replace: import waits for it (P0001); refused where the master outline is the same (A2) or empty (new A3) (P0001), a bad choice 22023; KEEP on A1 → audited with "used by"; nothing open',
         err(blocked, 'P0001', /need Keep or Replace/) && err(onSame, 'P0001', /no shared-outline conflict/) && err(onNew, 'P0001', /no shared-outline conflict/) && err(badAct, '22023')
@@ -465,19 +484,20 @@ function client() {
       const sB = (await create(draft.version_id, P2, t2.S, pasteItems(t2, 'B', { a1Outline: ['Master line one', 'Master line two'] }))).rows?.[0]?.r;
       const decB = await decideAll(sB, t2);
       const impB = await importS(sB);
-      const secs1 = (await tree(draft.version_id)).filter((n) => n.node_kind === 'SECTION');
+      const tr1 = await tree(draft.version_id);
+      const secs1 = tr1.filter((n) => n.node_kind === 'SECTION');
       const secA1 = secs1.find((x) => x.metadata.subject_id === t.S);
-      const unitsA1 = (await tree(draft.version_id)).filter((n) => n.node_kind === 'UNIT' && n.parent_node_id === secA1.id).map((u) => u.id).sort().join(',');
+      const unitsA1 = tr1.filter((n) => n.node_kind === 'UNIT' && n.parent_node_id === secA1.id).map((u) => u.id).sort().join(',');
       const sA2 = (await create(draft.version_id, P1, t.S, pasteItems(t, 'A').filter((x) => x.key !== 't3' && x.key !== 'b1')
         .map((x) => (x.match_status === 'NEW' && x.key === 'a3' ? { ...x, match_status: 'EXACT', matched_node_id: nn.a3 } : x)))).rows?.[0]?.r;
-      for (const [k, d, n] of [['t1', 'LINK', t.T1], ['a1', 'LINK', t.A1], ['a2', 'LINK', t.A2], ['a3', 'LINK', nn.a3], ['t2', 'LINK', t.T2], ['t4', 'IGNORE', null]]) await decide(sA2, k, d, n);
+      await decideMany(sA2, [['t1', 'LINK', t.T1], ['a1', 'LINK', t.A1], ['a2', 'LINK', t.A2], ['a3', 'LINK', nn.a3], ['t2', 'LINK', t.T2], ['t4', 'IGNORE', null]]);
       const rep = await action(sA2, 'a1', 'REPLACE');
       // a changed decision clears the choice (trigger), then it is chosen again
-      await q(`update public.syllabus_intake_items set decision_node_id = $1 where id = $2`, [t.A1, (await it(sA2, 'a1')).id]);
+      await q(`update public.syllabus_intake_items set decision_node_id = $1 where id = $2`, [t.A1, await idOf(sA2, 'a1')]);
       const afterSame = (await it(sA2, 'a1')).outline_action;
-      await q(`update public.syllabus_intake_items set decision = 'ALIAS' where id = $1`, [(await it(sA2, 'a1')).id]);
+      await q(`update public.syllabus_intake_items set decision = 'ALIAS' where id = $1`, [await idOf(sA2, 'a1')]);
       const cleared = (await it(sA2, 'a1')).outline_action;
-      await q(`update public.syllabus_intake_items set decision = 'LINK' where id = $1`, [(await it(sA2, 'a1')).id]);
+      await q(`update public.syllabus_intake_items set decision = 'LINK' where id = $1`, [await idOf(sA2, 'a1')]);
       const rep2 = await action(sA2, 'a1', 'REPLACE');
       const impA2 = await importS(sA2);
       const tr2 = await tree(draft.version_id);
@@ -517,17 +537,13 @@ function client() {
 
     // ------------------------------------------------------------------ E-11 explicit-only course rule
     await block(async () => {
-      const S = await node(null, 'SUBJECT', 'E1 Smoke Subject Course');
-      const T = await node(S, 'TOPIC', 'E1 Course Topic', 0);
-      const A = await node(T, 'SUBTOPIC', 'E1 Course Sub A', 0);
-      const AC = await node(A, 'CONCEPT', 'E1 Course Sub A Concept', 0);
-      const B = await node(T, 'SUBTOPIC', 'E1 Course Sub B', 1);
-      const U = await node(S, 'TOPIC', 'E1 Course Topic U', 1);
-      const X = await node(U, 'SUBTOPIC', 'E1 Course Sub X', 0);
-      const Y = await node(U, 'SUBTOPIC', 'E1 Course Sub Y', 1);
-      const XC = await node(X, 'CONCEPT', 'E1 Course Sub X Concept', 0); // a CONCEPT sits only under a SUBTOPIC (taxonomy rule)
-      const doc = {};
-      for (const [k, n] of Object.entries({ T, A, AC, B, U, X, XC, Y })) doc[k] = await publishNodeLesson(svc, n, lessonExample(n), ACTOR);
+      const [S] = await nodes([[null, 'SUBJECT', 'E1 Smoke Subject Course']]);
+      const [T, U] = await nodes([[S, 'TOPIC', 'E1 Course Topic', 0], [S, 'TOPIC', 'E1 Course Topic U', 1]]);
+      const [A, B, X, Y] = await nodes([[T, 'SUBTOPIC', 'E1 Course Sub A', 0], [T, 'SUBTOPIC', 'E1 Course Sub B', 1], [U, 'SUBTOPIC', 'E1 Course Sub X', 0], [U, 'SUBTOPIC', 'E1 Course Sub Y', 1]]);
+      const [AC, XC] = await nodes([[A, 'CONCEPT', 'E1 Course Sub A Concept', 0], [X, 'CONCEPT', 'E1 Course Sub X Concept', 0]]); // a CONCEPT sits only under a SUBTOPIC (taxonomy rule)
+      const lessonNodes = { T, A, AC, B, U, X, XC, Y };
+      const docIds = await publishNodeLessons(svc, Object.values(lessonNodes).map((n) => [n, lessonExample(n)]), ACTOR);
+      const doc = Object.fromEntries(Object.keys(lessonNodes).map((k, i) => [k, docIds[i]]));
       // unit 1 maps the TOPIC T only; unit 2 maps Y @1 and X @2 (the exam's order reverses the master order)
       await publishMapped(qa.id, [[[T, null]], [[Y, 1], [X, 2]]], 'e1-course');
       const o = await anonR(`select public.fn_exam_course_outline($1, null, 'en') r`, [qa.id]);
@@ -548,16 +564,14 @@ function client() {
         rmT && rmT.servable_documents === 1 && rmU && rmU.servable_documents === 3, JSON.stringify({ rmT, rmU }));
       // every exam with a PUBLISHED syllabus: course lessons ⊆ mapped nodes ∪ their CONCEPT children
       const exams = await q(`select distinct exam_id id from public.exam_syllabus_versions where status = 'PUBLISHED' and is_active`);
+      const ids = exams.map((e) => e.id);
+      const allowed = new Set((await q(`with m as (select v.exam_id, m.canonical_node_id id from public.exam_syllabus_canonical_mappings m join public.exam_syllabus_nodes sn on sn.id = m.syllabus_node_id
+            join public.exam_syllabus_versions v on v.id = sn.syllabus_version_id where v.exam_id = any($1::uuid[]) and v.status = 'PUBLISHED' and v.is_active)
+            select exam_id, id from m union select m.exam_id, c.id from public.canonical_taxonomy_nodes c join m on c.parent_id = m.id where c.node_type = 'CONCEPT'`, [ids])).map((r) => `${r.exam_id} ${r.id}`));
+      const courses = await q(`select e.id, l.lang, public.fn_exam_course_outline(e.id, null, l.lang) r from unnest($1::uuid[]) e(id) cross join unnest(array['en', 'hi']) l(lang)`, [ids]);
+      if (courses.length !== ids.length * 2) throw new Error(`E-11d read ${courses.length} course outlines for ${ids.length} exams`);
       const viol = [];
-      for (const e of exams) {
-        const allowed = new Set((await q(`with m as (select m.canonical_node_id id from public.exam_syllabus_canonical_mappings m join public.exam_syllabus_nodes sn on sn.id = m.syllabus_node_id
-            join public.exam_syllabus_versions v on v.id = sn.syllabus_version_id where v.exam_id = $1 and v.status = 'PUBLISHED' and v.is_active)
-            select id from m union select c.id from public.canonical_taxonomy_nodes c join m on c.parent_id = m.id where c.node_type = 'CONCEPT'`, [e.id])).map((r) => r.id));
-        for (const lang of ['en', 'hi']) {
-          const oo = (await q(`select public.fn_exam_course_outline($1, null, $2) r`, [e.id, lang]))[0].r;
-          for (const l of lessonsOf(oo)) if (!allowed.has(l.n)) viol.push({ exam: e.id.slice(0, 8), lang, node: l.n.slice(0, 8) });
-        }
-      }
+      for (const { id, lang, r } of courses) for (const l of lessonsOf(r)) if (!allowed.has(`${id} ${l.n}`)) viol.push({ exam: id.slice(0, 8), lang, node: l.n.slice(0, 8) });
       chk(`E-11d every exam with a PUBLISHED syllabus (${exams.length}): course lessons ⊆ mapped nodes ∪ their CONCEPT children (en + hi)`, viol.length === 0, JSON.stringify(viol.slice(0, 10)));
     });
 
@@ -581,9 +595,8 @@ function client() {
     } else {
       await withLiveTransaction(c, async () => {
         const cglSnap = async () => {
-          const en = (await q(`select public.fn_exam_course_outline($1, null, 'en') r`, [cgl.id]))[0].r;
-          const hi = (await q(`select public.fn_exam_course_outline($1, null, 'hi') r`, [cgl.id]))[0].r;
-          const rm = (await q(`select public.fn_exam_syllabus_read_model($1, null) r`, [cgl.id]))[0].r;
+          const { en, hi, rm } = await one(`select public.fn_exam_course_outline($1, null, 'en') en, public.fn_exam_course_outline($1, null, 'hi') hi,
+              public.fn_exam_syllabus_read_model($1, null) rm`, [cgl.id]);
           return { en: md5(en), hi: md5(hi), list: md5(lessonsOf(en)), n: lessonsOf(en).length, rm: md5(rm) };
         };
         const b = await cglSnap();
