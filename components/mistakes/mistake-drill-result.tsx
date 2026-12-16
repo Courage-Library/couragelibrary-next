@@ -24,6 +24,7 @@ import {
   Check,
   X,
 } from "lucide-react";
+import { UnderlineText } from "@/components/questions/underline-text";
 
 interface MistakeDrillResultProps {
   result: DrillSubmissionResult;
@@ -257,7 +258,7 @@ export function MistakeDrillResult({ result, questions = [], onRestart }: Mistak
                     </div>
 
                     <p className="text-xs sm:text-sm font-semibold text-slate-900 leading-snug line-clamp-2">
-                      {ev.question_text}
+                      <UnderlineText text={ev.question_text} />
                     </p>
                   </div>
                 </div>
@@ -300,7 +301,7 @@ export function MistakeDrillResult({ result, questions = [], onRestart }: Mistak
                             <span className="font-bold shrink-0">{opt.option_key}.</span>
                             <span className="min-w-0 flex-1 space-y-1.5">
                               <QuestionImage src={shown.get(ev.question_id)?.options.find((o) => o.option_key === opt.option_key)?.image_url} alt={optionImageAlt(opt.option_key)} kind="option" />
-                              {(opt.content_text || opt.option_text) && <span className="block">{opt.content_text || opt.option_text}</span>}
+                              {(opt.content_text || opt.option_text) && <span className="block"><UnderlineText text={opt.content_text || opt.option_text} /></span>}
                             </span>
                           </div>
 
@@ -331,7 +332,7 @@ export function MistakeDrillResult({ result, questions = [], onRestart }: Mistak
                         <BookOpen className="w-3.5 h-3.5 text-blue-600" /> Explanation
                       </span>
                       <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
-                        {ev.explanation}
+                        <UnderlineText text={ev.explanation} />
                       </p>
                     </div>
                   )}

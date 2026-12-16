@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { formatDateShort } from "@/lib/format";
+import { UnderlineText, plainUnderline } from "@/components/questions/underline-text";
 
 interface MistakeCardProps {
   mistake: MistakeListItem;
@@ -29,7 +30,7 @@ export function MistakeCard({ mistake, isBookmarked = false, learningContent }: 
   const timesWrong = mistake.totalMistakesCount;
   const lastWrong = mistake.lastMistakeAt ? formatDateShort(mistake.lastMistakeAt) : null;
   // context for repeated link names ("Review solution: Percentage")
-  const name = mistake.topicName || mistake.subjectName || mistake.questionText.slice(0, 60);
+  const name = mistake.topicName || mistake.subjectName || plainUnderline(mistake.questionText).slice(0, 60);
 
   return (
     <Card as="article" padding="sm" aria-label={`Mistake: ${name}`}>
@@ -55,7 +56,7 @@ export function MistakeCard({ mistake, isBookmarked = false, learningContent }: 
         <MistakeBookmarkButton questionId={mistake.questionId} initialBookmarked={isBookmarked} variant="icon" />
       </div>
 
-      <p className="line-clamp-2 text-body text-fg">{mistake.questionText}</p>
+      <p className="line-clamp-2 text-body text-fg"><UnderlineText text={mistake.questionText} /></p>
 
       <p className="flex flex-wrap gap-x-3 gap-y-1 text-body-sm text-fg-secondary">
         {(mistake.subjectName || mistake.topicName) && (

@@ -7,6 +7,7 @@ import type { SubtopicMapScreen, TopicGroup, PendingSuggestion, QuestionBrief } 
 import { applySubtopicsAction, storeSubtopicAiAction, subtopicAiPromptAction, suggestSubtopicKeywordsAction } from "@/app/(site)/admin/questions/subtopics/actions";
 import { Chip, btn, btnPrimary, card } from "@/components/admin/syllabus/exam-intake/ui";
 import { StudioPageHeader } from "@/components/admin/studio/studio-page";
+import { UnderlineText } from "@/components/questions/underline-text";
 
 /**
  * QUESTION-SUBTOPIC-MAP (migration 164): the review screen. Grouped by topic; pending suggestions (keyword, single
@@ -40,7 +41,7 @@ function QuestionText({ q }: { q: QuestionBrief | undefined }) {
   if (!q) return <span className="text-fg-secondary">Question not found</span>;
   return (
     <span className="block" data-content-display="" lang={q.language === "hi" ? "hi" : "en"}>
-      {q.preview || "(no text)"}
+      <UnderlineText text={q.preview || "(no text)"} cut />
     </span>
   );
 }

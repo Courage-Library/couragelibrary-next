@@ -5,6 +5,7 @@ import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/ca
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { StatTile } from "@/components/ui/stat-tile";
+import { UnderlineText } from "@/components/questions/underline-text";
 
 // Display-only plain-language names for the service's due states (services stay unchanged).
 const DUE_LABELS: Record<string, string> = {
@@ -65,7 +66,7 @@ export function MistakeRevisionToday({ intelligence }: MistakeRevisionHealthProp
                       {item.topicName && <span className="text-body-sm font-medium text-fg">{item.topicName}</span>}
                       {item.subjectName && <span className="text-body-sm text-fg-secondary">{item.subjectName}</span>}
                     </div>
-                    <p className="line-clamp-2 text-body-sm text-fg-secondary">{item.questionText}</p>
+                    <p className="line-clamp-2 text-body-sm text-fg-secondary"><UnderlineText text={item.questionText} /></p>
                   </div>
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
                     {item.hasLearningContent && item.learningResourceUrl && (

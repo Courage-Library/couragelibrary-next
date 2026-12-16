@@ -14,6 +14,7 @@ import { trendGroup, type TrendSource } from "@/lib/assessment/result-ux";
  *     and a 404 on a production deployment anyway (defence in depth)
  *   - no session, no server read: every value below is synthetic (fake ids, fake student "Fixture Student")
  * Query: ?first=1 first attempt (no delta / trend / past attempts) · ?nowrong=1 no wrong answers · ?standing=1 a rank
+ *        ?underline=1 the [[u]] marks in questions 1-3 (UNDERLINE-RENDER)
  */
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,14 @@ const TOPIC_ID = (s: number, t: number) => `fx000000-0000-4000-8000-0000000${s}$
 
 type Q = TestResultSummary["reviewQuestions"][number];
 
-function questions(noWrong: boolean): Q[] {
+/** UNDERLINE-RENDER (?underline=1): question 1 has underlined words, 2 a mark without its pair, 3 text that looks like HTML */
+const MARKED: Record<number, { text: string; options: string[] }> = {
+  1: { text: "Choose the word closest in meaning to the underlined word.\nThe judge gave a [[u]]candid[[/u]] reply to the committee.", options: ["Secret", "[[u]]Proud[[/u]]", "Frank, as in a [[u]]frank[[/u]] talk", "Weak"] },
+  2: { text: "This mark has no pair: the [[u]]candid reply.", options: ["One [[u]]two", "Three [[/u]] four", "Five", "Six"] },
+  3: { text: "Which tag is wrong? <script>window.__pwned = 1</script> [[u]]<img src=x onerror='window.__pwned = 1'>[[/u]]", options: ["<img src=x onerror='window.__pwned = 1'>", "<b>bold</b>", "[[u]]<script>window.__pwned = 1</script>[[/u]]", "None"] },
+};
+
+function questions(noWrong: boolean, underline: boolean): Q[] {
   const out: Q[] = [];
   let order = 0;
   SECTIONS.forEach((sec, s) => {
@@ -36,8 +44,9 @@ function questions(noWrong: boolean): Q[] {
       const t = k % 3;
       // deterministic pattern: Quant weak + slow, Reasoning mixed, GA skips, English strong
       const r = (order * 37) % 100;
-      const skipped = sec.name === "General Awareness" ? r < 30 : r < 8;
-      const correct = !skipped && (noWrong || (sec.name === "Quant" ? r < 45 : sec.name === "English" ? r < 85 : r < 65));
+      const marked = underline && order in MARKED; // shown in the "wrong answers" list
+      const skipped = marked ? false : sec.name === "General Awareness" ? r < 30 : r < 8;
+      const correct = !skipped && !marked && (noWrong || (sec.name === "Quant" ? r < 45 : sec.name === "English" ? r < 85 : r < 65));
       const selected = skipped ? null : correct ? "C" : "B";
       out.push({
         mockQuestionId: `fx-mq-${order}`,
@@ -49,17 +58,17 @@ function questions(noWrong: boolean): Q[] {
         marks: 2,
         isMarked: false,
         questionText:
-          sec.name === "Quant" && t === 0
+          underline && MARKED[order] ? MARKED[order].text : sec.name === "Quant" && t === 0
             ? `Fixture question ${order}: the sum of three consecutive even numbers is ${60 + order}. What is the largest of them?`
             : `Fixture question ${order}: choose the correct option for this ${sec.topics[t].toLowerCase()} item. A longer stem so that the collapsed row has to truncate its one line of text.`,
         questionImageUrl: null,
         optionsType: "text",
-        options: ["A", "B", "C", "D"].map((key) => ({ key, text: `Option ${key} for question ${order}` })),
+        options: ["A", "B", "C", "D"].map((key, i) => ({ key, text: (underline && MARKED[order]?.options[i]) || `Option ${key} for question ${order}` })),
         selectedOption: selected,
         correctOption: "C",
         isCorrect: correct,
         marksAwarded: skipped ? 0 : correct ? 2 : -0.5,
-        explanation: `Worked solution for question ${order}: option C follows from the rule for ${sec.topics[t].toLowerCase()}.`,
+        explanation: underline && order === 1 ? "[[u]]Candid[[/u]] means frank and open." : `Worked solution for question ${order}: option C follows from the rule for ${sec.topics[t].toLowerCase()}.`,
         topicName: sec.topics[t],
         topicSlug: null,
         timeSpentSeconds: skipped ? undefined : sec.name === "Quant" ? 90 + (order % 40) : 20 + (order % 25),
@@ -76,7 +85,7 @@ function questions(noWrong: boolean): Q[] {
 export default async function ResultFixturePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const sp = await searchParams;
-  const qs = questions(sp.nowrong === "1");
+  const qs = questions(sp.nowrong === "1", sp.underline === "1");
   const correct = qs.filter((q) => q.selectedOption !== null && q.isCorrect).length;
   const wrong = qs.filter((q) => q.selectedOption !== null && !q.isCorrect).length;
   const skipped = qs.filter((q) => q.selectedOption === null).length;

@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/legacy/button";
 import { Alert } from "@/components/ui/legacy/alert";
 import { PlusCircle, Search, RotateCcw, Edit2, Trash2, Upload, ChevronLeft, ChevronRight, Underline, SlidersHorizontal } from "lucide-react";
 import { prepareContentImage } from "@/lib/images/content-image-prepare";
+import { UnderlineText } from "@/components/questions/underline-text";
 
 /**
  * ADMIN-UX-11 (owner design 147) — Questions › BANK. One exam at a time (the shared exam picker; "All exams" too),
@@ -565,7 +566,7 @@ export function AdminQuestionManager({
                     </td>
                     <td className="max-w-[36rem] px-3 py-2 align-top">
                       <button type="button" onClick={() => setPanelQuestion(q)} className="focus-ring block w-full rounded-control text-left">
-                        <span className="line-clamp-2 font-semibold text-fg">{q.statement}</span>
+                        <span className="line-clamp-2 font-semibold text-fg"><UnderlineText text={q.statement} /></span>
                         <span className="mt-0.5 block text-[12.5px] text-fg-secondary sm:truncate">{pathOf(q)}</span>
                         <span className="block font-mono text-[11.5px] text-ink-500">ID {q.id.slice(0, 8)}</span>
                         {/* phone: the status sits under the question (its column is hidden) */}
@@ -786,7 +787,7 @@ function QuestionPanelBody({ q }: { q: AdminQuestionHierarchyItem }) {
       </section>
       <section aria-labelledby="qb-panel-expl">
         <h3 id="qb-panel-expl" className="mb-1 text-body-sm font-semibold text-cl-charcoal">Explanation</h3>
-        <p className="whitespace-pre-wrap text-[14px] text-fg">{q.explanationMd}</p>
+        <p className="whitespace-pre-wrap text-[14px] text-fg"><UnderlineText text={q.explanationMd} /></p>
       </section>
       <section aria-labelledby="qb-panel-facts">
         <h3 id="qb-panel-facts" className="mb-1 text-body-sm font-semibold text-cl-charcoal">Details</h3>

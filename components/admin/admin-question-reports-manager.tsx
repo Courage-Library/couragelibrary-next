@@ -11,6 +11,7 @@ import { PanelSection } from "@/components/admin/inbox/ui";
 import { btnSecondary, field } from "@/components/admin/exam-onboarding/exams-ui";
 import { chipOf, DISMISS_REASON_MIN, issueLabel, type WaitingCounts } from "@/lib/admin/support-inbox";
 import { istStamp } from "@/lib/admin/students-view";
+import { UnderlineText } from "@/components/questions/underline-text";
 
 /**
  * F2 (#79) admin question reports — ADMIN ONLY (page + route guarded).
@@ -76,7 +77,7 @@ export function AdminQuestionReportsManager({ initialReports, initialStatus = "A
               {istStamp(r.createdAt)}
             </span>
           </span>
-          <span className="line-clamp-2 text-body-sm text-cl-charcoal">{r.questionText || "No question text available"}</span>
+          <span className="line-clamp-2 text-body-sm text-cl-charcoal"><UnderlineText text={r.questionText || "No question text available"} /></span>
         </>
       )}
       panelTitle={(r) => issueLabel(r.issueType)}
@@ -120,7 +121,7 @@ function ReportPanel({ activeReport, reporterCount, onSaved }: { activeReport: A
   return (
     <div className="flex flex-col" data-report-panel="">
       <PanelSection title="Question and current key" data-report-question="">
-        <p className="whitespace-pre-wrap rounded-control bg-cl-cloud p-3 text-body-sm text-cl-charcoal">{activeReport.questionText || "No question text available"}</p>
+        <p className="whitespace-pre-wrap rounded-control bg-cl-cloud p-3 text-body-sm text-cl-charcoal"><UnderlineText text={activeReport.questionText || "No question text available"} /></p>
         {activeReport.correctOptionKey === null && <AnswerKeyUnavailableNotice scored />}
         {activeReport.options && activeReport.options.length > 0 && (
           <ul className="flex flex-col gap-1.5">
@@ -134,7 +135,7 @@ function ReportPanel({ activeReport, reporterCount, onSaved }: { activeReport: A
                 >
                   <span>
                     <span className="mr-1.5 font-bold">{opt.key}</span>
-                    {opt.text}
+                    <UnderlineText text={opt.text} />
                   </span>
                   {right && <span className="shrink-0 text-caption font-semibold text-success-800">Current key</span>}
                 </li>

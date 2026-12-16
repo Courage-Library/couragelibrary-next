@@ -44,6 +44,7 @@ import { ImportBarNote, inlineAction, ProblemLinks, QuestionCell, UnderlineNote 
 import { BulkImageSlots, CodeText, RowPictures, useImageSlots } from "@/components/admin/questions/bulk-image-slots";
 import { buildModels, suggestFor, type SubtopicVocab } from "@/lib/questions/subtopic-suggest";
 import { ArrowLeft, ArrowRight, ChevronRight, X, RotateCcw, Check } from "lucide-react";
+import { UnderlineText } from "@/components/questions/underline-text";
 
 interface Props {
   categories: AdminCategoryItem[];
@@ -1906,7 +1907,7 @@ Paste your questions below this line:`;
             {currentPreviewQuestion.explanation && (
               <div>
                 <h3 className="text-body-sm font-semibold text-cl-charcoal">Explanation</h3>
-                <p className="whitespace-pre-wrap text-[14px] text-fg">{currentPreviewQuestion.explanation}</p>
+                <p className="whitespace-pre-wrap text-[14px] text-fg"><UnderlineText text={currentPreviewQuestion.explanation} /></p>
               </div>
             )}
           </div>

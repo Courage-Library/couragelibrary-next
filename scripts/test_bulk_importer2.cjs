@@ -409,6 +409,9 @@ const IMAGES_NOTE_BEFORE = "You can upload images and copy their links, but toda
 // ADMIN-CONSISTENCY-1 (15 Dec): re-pinned — the drawer's one change is the "Explanation" title, uppercase eyebrow → sentence case
 // BULK-IMPORT-IMAGES (owner, 2026-12-16): re-pinned — the preview reads a row as the import does (an option link is an image)
 const DRAWER_PIN = 'd953cfbcfb3535dc';
+// UNDERLINE-RENDER (2026-12-17): the drawer's ONE change is the explanation through the shared [[u]] renderer; the old text is
+// put back before the hash (the same pin), so any other change in the drawer still fails
+const DRAWER_EXPLANATION = '<UnderlineText text={currentPreviewQuestion.explanation} />';
 function ruleImages(studio) {
   const a = studio.indexOf('      {/* ============================== STEP 2 · IMAGES');
   // IMAGE-SLOTS (2026-12-16): the old panel is folded inside step 2 (BulkImageSlots). Its ONE change: the tabpanel role moved to
@@ -423,7 +426,8 @@ function ruleImages(studio) {
   assert(a > 0 && b > a && sha(before) === IMAGES_PIN, `the Images step changed (${a > 0 && b > a ? sha(before) : 'missing'} ≠ ${IMAGES_PIN})`);
   const d = studio.indexOf('      {/* PREVIEW AS STUDENT');
   const e = studio.indexOf('    </div>\n  );\n}\n', d);
-  assert(d > 0 && sha(studio.slice(d, e)) === DRAWER_PIN, 'the preview drawer changed');
+  assert(d > 0 && studio.slice(d, e).split(DRAWER_EXPLANATION).length === 2, 'the preview drawer shows raw marks in the explanation');
+  assert(sha(studio.slice(d, e).replace(DRAWER_EXPLANATION, () => '{currentPreviewQuestion.explanation}')) === DRAWER_PIN, 'the preview drawer changed');
 }
 
 (async () => {

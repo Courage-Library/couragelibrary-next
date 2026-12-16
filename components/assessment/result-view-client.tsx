@@ -38,6 +38,7 @@ import {
   weakTopics,
   type UxFilter,
 } from "@/lib/assessment/result-ux";
+import { UnderlineText } from "@/components/questions/underline-text";
 
 /**
  * RESULT-UX-1 — the mock result page (owner spec docs/design/RESULT_UX_V1_SPEC.md, 23 Nov 2026). Presentation only:
@@ -529,7 +530,7 @@ function ReviewList({
                     <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-caption font-semibold", st === "wrong" ? "bg-cl-coral-tint text-cl-coral-text" : st === "correct" ? "bg-cl-state-answered-tint text-cl-result-green-text" : "bg-cl-cloud text-cl-slate")}>
                       {statusChip(q)}
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-cl-charcoal">{q.questionText}</span>
+                    <span className="min-w-0 flex-1 truncate text-cl-charcoal"><UnderlineText text={q.questionText} /></span>
                     <Icon icon={ChevronDown} size={16} className="size-4 shrink-0 text-cl-silver" />
                   </button>
                 )}

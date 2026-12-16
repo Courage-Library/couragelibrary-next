@@ -89,6 +89,7 @@ import {
   Target,
   TrendingUp,
 } from "lucide-react";
+import { UnderlineText, plainUnderline } from "@/components/questions/underline-text";
 
 interface Props {
   initialOverview: AdaptiveAdminOverview;
@@ -1189,7 +1190,7 @@ export function AdminAdaptiveManager({
                     <tr key={item.id || item.question_version_id}>
                       <td className="p-3.5 max-w-xs">
                         <div className="font-mono text-[11px] text-slate-400">{item.question_version_id.slice(0, 8)}...</div>
-                        <div className="text-slate-300 truncate text-[11px] mt-0.5">{item.question_text}</div>
+                        <div className="text-slate-300 truncate text-[11px] mt-0.5"><UnderlineText text={item.question_text} /></div>
                       </td>
                       <td className="p-3.5 font-mono">{item.sample_size}</td>
                       <td className="p-3.5 font-mono">
@@ -1691,8 +1692,8 @@ export function AdminAdaptiveManager({
                       <tr key={item.question_version_id} className="hover:bg-slate-50/80 transition-colors">
                         <td className="py-2 px-3 font-mono font-bold text-slate-400">#{idx + 1}</td>
                         <td className="py-2 px-3 font-medium text-slate-300">{item.topic_name}</td>
-                        <td className="py-2 px-3 max-w-xs truncate text-slate-900" title={item.question_text}>
-                          {item.question_text}
+                        <td className="py-2 px-3 max-w-xs truncate text-slate-900" title={plainUnderline(item.question_text)}>
+                          <UnderlineText text={item.question_text} />
                         </td>
                         <td className="py-2 px-3 font-mono font-semibold">
                           {item.difficulty_b > 0 ? `+${item.difficulty_b.toFixed(2)}` : item.difficulty_b.toFixed(2)}
@@ -2606,7 +2607,7 @@ export function AdminAdaptiveManager({
             {/* Question Text */}
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
               <span className="text-[10px] text-slate-500 uppercase font-mono block">Question Version ID: {selectedItemDetail.question_version_id}</span>
-              <p className="text-xs text-slate-900 mt-1 font-medium">{selectedItemDetail.question_text}</p>
+              <p className="text-xs text-slate-900 mt-1 font-medium"><UnderlineText text={selectedItemDetail.question_text} /></p>
             </div>
 
             {/* Psychometric Metrics Grid */}

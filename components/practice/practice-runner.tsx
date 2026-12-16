@@ -28,6 +28,7 @@ import { AddToMemoryLockButton } from "@/components/memory-lock/add-to-memory-lo
 import { EnlargeImageButton, QuestionImage } from "@/components/questions/question-image";
 import { figureAlt, optionImageAlt } from "@/lib/images/question-image";
 import { ReportQuestionButton } from "./report-question-button";
+import { UnderlineText } from "@/components/questions/underline-text";
 
 const C = PRACTICE_COPY.runner;
 const E = PRACTICE_COPY.end;
@@ -158,7 +159,7 @@ export function PracticeRunner(props: {
           </div>
         )}
         <p className="whitespace-pre-line text-body-lg text-fg" lang={view.language}>
-          {view.text}
+          <UnderlineText text={view.text} />
         </p>
         <QuestionImage key={view.imageUrl ?? "none"} src={view.imageUrl} alt={figureAlt(index + 1)} eager />
         <fieldset className="flex flex-col gap-2" disabled={Boolean(result) || pending}>
@@ -179,7 +180,7 @@ export function PracticeRunner(props: {
                 <span className="font-semibold text-fg">{o.key}.</span>
                 <span className="min-w-0 flex-1 space-y-2 text-fg" lang={view.language}>
                   <QuestionImage key={o.imageUrl ?? "none"} src={o.imageUrl} alt={optionImageAlt(o.key)} kind="option" zoom={false} eager />
-                  {o.text && <span className="block">{o.text}</span>}
+                  {o.text && <span className="block"><UnderlineText text={o.text} /></span>}
                 </span>
                 {result && isKey && <CheckCircle2 aria-label={C.correct} className={cn("size-5 shrink-0 text-success-700", o.imageUrl && "absolute right-5 top-4")} />}
                 {result && chosen && !isKey && <XCircle aria-label={C.incorrect} className={cn("size-5 shrink-0 text-danger-700", o.imageUrl && "absolute right-5 top-4")} />}
@@ -206,7 +207,7 @@ export function PracticeRunner(props: {
             </p>
             {/* R13 (#84): a wrong answer → a prominent "Here's why" at reading size and full-contrast text */}
             <h3 className={result.isCorrect ? "text-body-sm font-semibold text-fg" : "text-body-lg font-semibold text-fg"}>{result.isCorrect ? C.explanation : C.heresWhy}</h3>
-            <p className="whitespace-pre-line text-body leading-[1.6] text-fg">{result.explanation ?? C.noExplanation}</p>
+            <p className="whitespace-pre-line text-body leading-[1.6] text-fg"><UnderlineText text={result.explanation ?? C.noExplanation} /></p>
             {result.backIn ? (
               <p className="text-body font-semibold text-fg" data-memory-lock-back-in="">
                 {result.backIn}

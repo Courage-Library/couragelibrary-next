@@ -11,6 +11,7 @@ import { GoToReview, SquareTag } from "@/components/admin/questions/question-ui"
 import { plainMessage } from "@/components/admin/questions/plain-message";
 import type { FactoryTaxonomy } from "@/components/admin/questions/taxonomy";
 import { cn } from "@/components/ui/cn";
+import { UnderlineText } from "@/components/questions/underline-text";
 
 /**
  * ADMIN-UX-11 — Add questions › GENERATE WITH AI. The same mechanism as the old Drafts › Generate + Import: NEW questions
@@ -249,7 +250,7 @@ function ResultTable({ items }: { items: QuestionItemGateReport[] }) {
               <tr key={it.index} className="border-b border-line align-top last:border-0">
                 <td className="px-2 py-2 text-fg-secondary">{it.index + 1}</td>
                 <td className="max-w-[28rem] px-2 py-2">
-                  <span className="line-clamp-2 text-fg">{stem || <span className="text-fg-secondary">(not readable)</span>}</span>
+                  <span className="line-clamp-2 text-fg">{stem ? <UnderlineText text={stem} /> : <span className="text-fg-secondary">(not readable)</span>}</span>
                   {it.errors.length > 0 && (
                     <ul className="mt-1 space-y-0.5 text-[13px] text-danger-700">
                       {it.errors.map((e, i) => <li key={i}>{plainMessage(e)}</li>)}
@@ -261,7 +262,7 @@ function ResultTable({ items }: { items: QuestionItemGateReport[] }) {
                     </ul>
                   )}
                   {it.nearDuplicates.length > 0 && (
-                    <p className="mt-1 text-[13px] text-warning-800">Looks like: {it.nearDuplicates[0].stemPreview}</p>
+                    <p className="mt-1 text-[13px] text-warning-800">Looks like: <UnderlineText text={it.nearDuplicates[0].stemPreview} cut /></p>
                   )}
                 </td>
                 <td className="px-2 py-2">

@@ -27,6 +27,7 @@ import { StudioDrawer } from "@/components/admin/studio/studio-drawer";
 import { StudioField, StudioPageHeader, StudioPanel, studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
 import { QuestionRenderer } from "@/components/ui/domain/question-renderer";
 import { ORIGIN_LABEL, STAGE_LABEL, SquareTag, chipClass, stageTone } from "@/components/admin/questions/question-ui";
+import { UnderlineText, plainUnderline } from "@/components/questions/underline-text";
 
 /**
  * ADMIN-UX-11 (owner design 147; decisions D3, D4) — Questions › REVIEW. The drafts waiting (typed, generated and
@@ -300,7 +301,7 @@ export function ReviewQueue({
                   </td>
                   <td className="max-w-[36rem] px-3 py-2 align-top">
                     <button type="button" onClick={() => setOpenId(i.versionId)} className="focus-ring block w-full rounded-control text-left">
-                      <span className="line-clamp-2 font-semibold text-fg">{i.stemPreview}</span>
+                      <span className="line-clamp-2 font-semibold text-fg"><UnderlineText text={i.stemPreview} cut /></span>
                       <span className="mt-0.5 block text-[12.5px] text-fg-secondary">
                         {i.topicName ?? "No topic"} · <span className="capitalize">{i.difficulty}</span>
                       </span>
@@ -368,7 +369,7 @@ export function ReviewQueue({
                 <ul className="max-h-40 space-y-0.5 overflow-y-auto text-danger-700">
                   {bulkResult.failed.map((f) => (
                     <li key={f.id}>
-                      {items.find((i) => i.versionId === f.id)?.stemPreview.slice(0, 60) ?? f.id.slice(0, 8)}: {f.message}
+                      {plainUnderline(items.find((i) => i.versionId === f.id)?.stemPreview, { cut: true }).slice(0, 60) || f.id.slice(0, 8)}: {f.message}
                     </li>
                   ))}
                 </ul>
@@ -611,12 +612,12 @@ function ReviewPanel({
           </section>
           <section>
             <h3 className="mb-1 text-body-sm font-semibold text-cl-charcoal">Explanation</h3>
-            <p className="whitespace-pre-wrap text-[14px] text-fg">{d.explanationMd || "–"}</p>
+            <p className="whitespace-pre-wrap text-[14px] text-fg"><UnderlineText text={d.explanationMd || "–"} /></p>
           </section>
           {item.otherLanguageStem && (
             <section>
               <h3 className="mb-1 text-body-sm font-semibold text-cl-charcoal">Other language</h3>
-              <p className="whitespace-pre-wrap text-[14px] text-fg">{item.otherLanguageStem}</p>
+              <p className="whitespace-pre-wrap text-[14px] text-fg"><UnderlineText text={item.otherLanguageStem} /></p>
             </section>
           )}
           <section>

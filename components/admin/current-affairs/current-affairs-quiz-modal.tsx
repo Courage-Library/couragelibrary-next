@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { DailyQuizEligibilityReport } from '@/types/current-affairs';
+import { UnderlineText } from "@/components/questions/underline-text";
 
 interface CurrentAffairsQuizModalProps {
   isOpen: boolean;
@@ -293,7 +294,7 @@ export function CurrentAffairsQuizModal({ isOpen, onClose }: CurrentAffairsQuizM
                         </span>
                       </div>
                       <p className="text-slate-800 font-medium leading-snug line-clamp-2">
-                        {q.questionText}
+                        <UnderlineText text={q.questionText} />
                       </p>
                       <p className="text-slate-500 text-[11px]">
                         <span className="font-semibold text-slate-600">Source Article:</span> {q.articleHeadline}

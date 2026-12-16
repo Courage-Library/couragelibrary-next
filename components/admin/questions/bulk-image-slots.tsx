@@ -25,6 +25,7 @@ import {
   type SlotState,
 } from "@/lib/admin/image-markers";
 import type { uploadBulkImportImageAction } from "@/app/(site)/admin/actions";
+import { UnderlineText } from "@/components/questions/underline-text";
 
 /**
  * IMAGE-SLOTS (decision 158, stage A; mockup approved 16 Dec 2026) — step 2 of the bulk importer: the pasted CSV and one slot
@@ -276,7 +277,7 @@ export function BulkImageSlots({ slots, csv, onCsv, onStartOver, onNext, childre
               <section key={row} aria-label={`Pictures for row ${row + 1}`} data-slots-row={row + 1}>
                 <p className="mb-2 text-[14px] text-fg-secondary">
                   <span className="font-semibold text-fg">{mine[0].name.replace(/^[A-Z]+-(Q\d+).*$/, "$1")}</span>
-                  {/-Q(\d+)/.exec(mine[0].name)?.[1] === String(row + 1) ? "" : ` (row ${row + 1})`} {rows[row].question_text}
+                  {/-Q(\d+)/.exec(mine[0].name)?.[1] === String(row + 1) ? "" : ` (row ${row + 1})`} <UnderlineText text={rows[row].question_text} />
                 </p>
                 {mine.some((s) => s.old) && (
                   <p className="mb-2 flex flex-wrap items-center gap-x-2 text-[13px] text-warning-800" data-slots-changed="">

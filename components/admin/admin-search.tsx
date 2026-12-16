@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Search } from "lucide-react";
 import { StatusChip } from "@/components/admin/status-chip";
+import { plainUnderline } from "@/components/questions/underline-text";
 import { adminSearchAction, type AdminSearchResponse } from "@/app/(site)/admin/search/actions";
 import { searchEntries, type AdminRole, type NavGroup } from "@/lib/admin/nav";
 import type { AdminSearchResult } from "@/lib/admin/search-core";
@@ -249,7 +250,8 @@ export function AdminSearch({
       o,
       <>
         <span className="min-w-0 truncate">
-          <Highlight text={r.label} q={q} />
+          {/* a question's label is its shortened text: shown without the [[u]] marks */}
+          <Highlight text={r.group === "Questions" ? plainUnderline(r.label, { cut: true }) : r.label} q={q} />
         </span>
         {r.detail &&
           (r.group === "Questions" || r.group === "Tickets" ? (

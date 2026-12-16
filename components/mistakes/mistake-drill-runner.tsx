@@ -25,6 +25,7 @@ import {
   AlertTriangle,
   Send,
 } from "lucide-react";
+import { UnderlineText } from "@/components/questions/underline-text";
 
 interface MistakeDrillRunnerProps {
   drillId: string;
@@ -242,7 +243,7 @@ export function MistakeDrillRunner({
             Question {currentIndex + 1}
           </span>
           <p className="text-base sm:text-lg font-medium text-slate-900 leading-relaxed whitespace-pre-line">
-            {currentQ.question_text}
+            <UnderlineText text={currentQ.question_text} />
           </p>
           <QuestionImage key={currentQ.image_url ?? "none"} src={currentQ.image_url} alt={figureAlt(currentIndex + 1)} eager />
           {/* MISTAKE-VERSION-1: this drill was created before the question was corrected — never shown as current */}
@@ -279,7 +280,7 @@ export function MistakeDrillRunner({
                 </div>
                 <div className="min-w-0 flex-1 space-y-2 text-xs sm:text-sm text-slate-800 leading-relaxed pt-0.5 font-medium">
                   <QuestionImage key={opt.image_url ?? "none"} src={opt.image_url} alt={optionImageAlt(opt.option_key)} kind="option" zoom={false} eager />
-                  {(opt.content_text || opt.option_text) && <span className="block">{opt.content_text || opt.option_text}</span>}
+                  {(opt.content_text || opt.option_text) && <span className="block"><UnderlineText text={opt.content_text || opt.option_text} /></span>}
                 </div>
               </button>
               <EnlargeImageButton src={opt.image_url} alt={optionImageAlt(opt.option_key)} className="absolute bottom-2 right-2" />

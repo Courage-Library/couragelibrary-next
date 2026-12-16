@@ -13,6 +13,7 @@ import { figureAlt, optionImageAlt } from "@/lib/images/question-image";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { VersionSnapshot } from "@/lib/questions/correction-core";
 import { fmtShort, learnHref, questionState, statusChip } from "@/lib/assessment/result-ux";
+import { UnderlineText } from "@/components/questions/underline-text";
 
 /**
  * RESULT-UX-1 (owner spec §2.9–§2.11) — one reviewed question, the same block for wrong, skipped and correct:
@@ -124,7 +125,7 @@ export function QuestionReviewCard({
         </span>
       </header>
 
-      <div className="whitespace-pre-wrap text-body text-cl-charcoal">{questionText}</div>
+      <div className="whitespace-pre-wrap text-body text-cl-charcoal"><UnderlineText text={questionText} /></div>
 
       <QuestionImage src={questionImageUrl} alt={figureAlt(questionOrder)} />
 
@@ -154,7 +155,7 @@ export function QuestionReviewCard({
               <span className="sr-only">Option {opt.key}: </span>
               <span className="min-w-0 flex-1 space-y-1.5">
                 <QuestionImage src={opt.imageUrl} alt={optionImageAlt(opt.key)} kind="option" />
-                {opt.text && <span className="block">{opt.text}</span>}
+                {opt.text && <span className="block"><UnderlineText text={opt.text} /></span>}
               </span>
               {(right || mine) && (
                 <span className="flex shrink-0 flex-col items-end gap-1">
@@ -180,7 +181,7 @@ export function QuestionReviewCard({
       {explanation && (
         <section className="rounded-xl bg-cl-cloud px-4 py-3" data-explanation="">
           <h4 className="mb-1 text-caption font-semibold tracking-wide text-cl-slate uppercase">Explanation</h4>
-          <p className="text-body leading-[1.6] text-cl-charcoal">{explanation}</p>
+          <p className="text-body leading-[1.6] text-cl-charcoal"><UnderlineText text={explanation} /></p>
         </section>
       )}
 

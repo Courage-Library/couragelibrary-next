@@ -4,6 +4,7 @@ import React from "react";
 import { Sparkles } from "lucide-react";
 import { QuestionImage } from "@/components/questions/question-image";
 import { figureAlt } from "@/lib/images/question-image";
+import { UnderlineText } from "@/components/questions/underline-text";
 
 interface QuestionRendererProps {
   questionNumber: number;
@@ -64,7 +65,7 @@ export function QuestionRenderer({
 
       {/* Question Text */}
       <div className="text-sm sm:text-base text-slate-900 leading-relaxed font-semibold whitespace-pre-wrap py-1">
-        {questionText}
+        <UnderlineText text={questionText} />
       </div>
 
       {/* BULK-IMPORT-IMAGES: the question on screen now, so it loads at once */}

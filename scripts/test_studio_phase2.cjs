@@ -163,8 +163,9 @@ test('SP-05 review (was focus review): guard first, no answers in the list, exis
   assert(/^"use client";/.test(c), 'client component');
   // BULK-IMPORTER-2: next/link added (the banner's "Show all drafts" link); still no data module
   // BULK-IMPORT-IMAGES: + the shared question image and its pure address / alt-text rules (display only)
+  // UNDERLINE-RENDER: + the shared [[u]] renderer (text nodes only, no hooks, no data)
   const imports = [...c.matchAll(/^import [\s\S]*? from "([^"]+)";$/gm)].map((m) => m[1]);
-  assert(imports.length && imports.every((m) => /^(react|next\/link|next\/navigation|@\/actions\/question-factory\.actions|@\/types\/question-factory|@\/lib\/question-factory\/auto-checks|@\/components\/admin\/studio\/studio-drawer|@\/components\/admin\/studio\/studio-page|@\/components\/ui\/domain\/question-renderer|@\/components\/admin\/questions\/question-ui|@\/components\/questions\/question-image|@\/lib\/images\/question-image)$/.test(m)), `imports: ${imports.join(', ')}`);
+  assert(imports.length && imports.every((m) => /^(react|next\/link|next\/navigation|@\/actions\/question-factory\.actions|@\/types\/question-factory|@\/lib\/question-factory\/auto-checks|@\/components\/admin\/studio\/studio-drawer|@\/components\/admin\/studio\/studio-page|@\/components\/ui\/domain\/question-renderer|@\/components\/admin\/questions\/question-ui|@\/components\/questions\/question-image|@\/components\/questions\/underline-text|@\/lib\/images\/question-image)$/.test(m)), `imports: ${imports.join(', ')}`);
   assert(!/supabase|SERVICE_ROLE|services\//.test(c), 'no DB / service access from the client');
   const cc = code(c);
   assert(/const ticked = Object\.fromEntries\(QF_REVIEW_CHECKLIST_ITEMS\.map\(\(i\) => \[i\.id, checklist\[i\.id\] === true\]\)\)/.test(cc) && /qfApproveAction\(id, ticked\)/.test(cc), 'approve sends the existing 6-item checklist, as ticked');

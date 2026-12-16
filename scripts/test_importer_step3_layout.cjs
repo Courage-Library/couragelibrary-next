@@ -448,7 +448,7 @@ function ruleDisplay(over = {}) {
     ['option D is missing', VIEW, '["A", "B", "C", "D"].map((key) => {', '["A", "B", "C"].map((key) => {'],
     ['the marks stay as text', VIEW, '<UnderlineText text={row.question_text ?? ""} />', '{row.question_text}'],
     ['new lines are lost', VIEW, '`whitespace-pre-line break-words leading', '`break-words leading'],
-    ['a broken mark underlines the rest', UNDER, '([\\s\\S]*?)\\[\\[\\/u\\]\\]/g', '([\\s\\S]*?)(?:\\[\\[\\/u\\]\\]|$)/g'],
+    ['a broken mark underlines the rest', UNDER, 'if (j === undefined) continue;', 'if (j === undefined) { plain(at, marks[i].at); out.push({ text: text.slice(marks[i].end), u: true }); return out; }'],
     ['the open row is still cut', VIEW, '${open ? "block" : "line-clamp-2"}', 'line-clamp-2'],
     ['an empty slot is called a picture', VIEW, 'o.waiting ? "no picture yet" : "picture"', '"picture"'],
     ['the thumbnails are gone', STUDIO, '<RowPictures row={x.r}', '<RowPictures row={{}}'],

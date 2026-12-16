@@ -20,6 +20,7 @@ import {
   History,
   Zap,
 } from "lucide-react";
+import { UnderlineText } from "@/components/questions/underline-text";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -83,7 +84,7 @@ export default async function MistakeDetailPage({ params }: Props) {
               <p className="mb-2 text-xs text-slate-600">The exact version you answered was not recorded; this is the current version.</p>
             )}
             <div className="text-base font-semibold text-slate-900 leading-relaxed whitespace-pre-wrap">
-              {mistake.questionText}
+              <UnderlineText text={mistake.questionText} />
             </div>
             <QuestionImage src={mistake.questionImageUrl} alt={figureAlt()} className="mt-3" />
           </div>
@@ -112,7 +113,7 @@ export default async function MistakeDetailPage({ params }: Props) {
                   </div>
                   <span className="min-w-0 flex-1 space-y-1.5 pt-0.5">
                     <QuestionImage src={opt.imageUrl} alt={optionImageAlt(opt.key)} kind="option" />
-                    {opt.text && <span className="block">{opt.text}</span>}
+                    {opt.text && <span className="block"><UnderlineText text={opt.text} /></span>}
                   </span>
                 </div>
               );
@@ -123,7 +124,7 @@ export default async function MistakeDetailPage({ params }: Props) {
           {mistake.explanation && (
             <div className="p-4 rounded-2xl bg-blue-50/60 border border-blue-100 text-xs space-y-1.5">
               <span className="font-bold text-blue-900 block">Explanation & Conceptual Solution:</span>
-              <p className="text-slate-700 leading-relaxed whitespace-pre-wrap">{mistake.explanation}</p>
+              <p className="text-slate-700 leading-relaxed whitespace-pre-wrap"><UnderlineText text={mistake.explanation} /></p>
             </div>
           )}
 

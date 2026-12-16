@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { UnderlineText } from "@/components/questions/underline-text";
 
 /**
  * LANDING-2 §2.4 "Try a question" — the ONE client island of the landing. It receives the owner-curated public sample
@@ -47,7 +48,7 @@ export function TryQuestion({ items, t }: { items: TryQuestionItem[]; t: TryQues
         <span className="lp-tag lp-tag--n">{q.topic.name}</span>
       </p>
       <p className="lp-qtxt" id={`lp-q-${q.id}`}>
-        {q.text}
+        <UnderlineText text={q.text} />
       </p>
       <ul className="lp-opts" role="list" aria-labelledby={`lp-q-${q.id}`} aria-describedby="lp-q-hint">
         {q.options.map((o) => {
@@ -64,7 +65,7 @@ export function TryQuestion({ items, t }: { items: TryQuestionItem[]; t: TryQues
                 data-option={o.key}
               >
                 <i aria-hidden="true">{o.key}</i>
-                <span className="lp-op__t">{o.text}</span>
+                <span className="lp-op__t"><UnderlineText text={o.text} /></span>
                 {isCorrect && <em className="lp-op__l">{t.correct}</em>}
                 {isMine && <em className="lp-op__l">{t.yourAnswer}</em>}
               </button>
@@ -83,7 +84,7 @@ export function TryQuestion({ items, t }: { items: TryQuestionItem[]; t: TryQues
             </p>
             <div className="lp-exp">
               <b>{t.explanation}</b>
-              <p>{q.explanation}</p>
+              <p><UnderlineText text={q.explanation} /></p>
             </div>
             <div className="lp-qnext">
               <Link className="lp-pill lp-pill--pri lp-pill--sm" href={q.topic.learnHref} data-try-learn="">

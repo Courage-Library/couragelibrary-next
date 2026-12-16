@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { CheckCircle2 } from "lucide-react";
 import { EnlargeImageButton, QuestionImage } from "@/components/questions/question-image";
 import { optionImageAlt } from "@/lib/images/question-image";
+import { UnderlineText } from "@/components/questions/underline-text";
 
 export interface OptionItem {
   key: string;
@@ -80,7 +81,7 @@ export function QuestionOptions({ options, optionsType = "text", selectedOption,
                 <span className="min-w-0 flex-1 space-y-2">
                   <span className="sr-only">Option {option.key}: </span>
                   <QuestionImage key={option.imageUrl ?? "none"} src={option.imageUrl} alt={optionImageAlt(option.key)} kind="option" zoom={false} eager />
-                  {(!isPureImage || !hasImage) && option.text && <span className="block pt-0.5 text-body font-medium leading-relaxed">{option.text}</span>}
+                  {(!isPureImage || !hasImage) && option.text && <span className="block pt-0.5 text-body font-medium leading-relaxed"><UnderlineText text={option.text} /></span>}
                 </span>
                 {isSelected && <CheckCircle2 aria-hidden="true" className={cn("size-5 shrink-0 text-primary-700", hasImage ? "absolute right-5 top-4" : "mt-1")} />}
               </button>

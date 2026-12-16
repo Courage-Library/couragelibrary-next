@@ -151,7 +151,7 @@ function checkPath({ r, calls }, n, { examId = QA_EXAM, language = 'en' } = {}) 
     assert(!missed.length, `not caught: ${missed.join(', ')}`);
     return `${cases.length}/${cases.length} caught`;
   });
-  await test('B-8 the gate list = the pin (live 107, offline 204 + 3); compare-gate-counts catches drift', () => {
+  await test('B-8 the gate list = the pin (live 107, offline 205 + 3); compare-gate-counts catches drift', () => {
     const pin = JSON.parse(disk('scripts/ci/ci-speed1-gate-pin.json'));
     const wf = disk('.github/workflows/ci-gates.yml');
     const live = [...new Set([...wf.matchAll(/(?:"\$Q|--id) ([A-Z0-9-]+)(?: --keep-log \S+)? -- node/g)].map((m) => m[1]))].sort();

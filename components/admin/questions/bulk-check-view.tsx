@@ -1,6 +1,6 @@
 import React from "react";
 import { Check } from "lucide-react";
-import { UnderlineText, underlineParts } from "@/components/questions/underline-text";
+import { UnderlineText, plainUnderline, underlineParts } from "@/components/questions/underline-text";
 import { looksLikeMarker } from "@/lib/admin/image-markers";
 import { looksLikeImageLink } from "@/lib/images/question-image";
 import type { ImportNote, ProblemGroup } from "@/lib/admin/check-groups";
@@ -54,7 +54,7 @@ export function QuestionCell({ row, open }: { row: Record<string, string>; open:
   const right = (row.correct_answer ?? "").trim().toUpperCase();
   return (
     <>
-      <span className={`whitespace-pre-line break-words leading-[17px] max-md:leading-[19px] ${open ? "block" : "line-clamp-2"}`} title={open ? undefined : row.question_text} data-bulk-question="">
+      <span className={`whitespace-pre-line break-words leading-[17px] max-md:leading-[19px] ${open ? "block" : "line-clamp-2"}`} title={open ? undefined : plainUnderline(row.question_text)} data-bulk-question="">
         <UnderlineText text={row.question_text ?? ""} />
       </span>
       {options ? (

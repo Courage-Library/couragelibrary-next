@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { QuestionReferenceProps } from "@/types/learning-compiler";
 import { HelpCircle, ChevronDown, ChevronUp, CheckCircle, ShieldCheck } from "lucide-react";
+import { UnderlineText } from "@/components/questions/underline-text";
 
 export const QuestionReference: React.FC<QuestionReferenceProps> = ({
   questionVersionId,
@@ -42,7 +43,7 @@ export const QuestionReference: React.FC<QuestionReferenceProps> = ({
         </div>
       </div>
 
-      <p className="mt-3 font-medium text-gray-900 text-sm">{q.questionText}</p>
+      <p className="mt-3 font-medium text-gray-900 text-sm"><UnderlineText text={q.questionText} /></p>
 
       {q.options && q.options.length > 0 && (
         <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -56,7 +57,7 @@ export const QuestionReference: React.FC<QuestionReferenceProps> = ({
               }`}
             >
               <span className="font-bold">{String.fromCharCode(65 + opt.optionIndex)}.</span>
-              <span>{opt.optionText}</span>
+              <span><UnderlineText text={opt.optionText} /></span>
               {showAnswer && opt.id === q.correctOptionId && (
                 <CheckCircle className="ml-auto h-4 w-4 text-emerald-600" />
               )}
@@ -84,7 +85,7 @@ export const QuestionReference: React.FC<QuestionReferenceProps> = ({
         {showAnswer && q.explanation && (
           <div className="mt-2 rounded-lg bg-white p-3 text-gray-800 text-xs leading-relaxed">
             <span className="font-bold text-indigo-700">Explanation: </span>
-            {q.explanation}
+            <UnderlineText text={q.explanation} />
           </div>
         )}
       </div>

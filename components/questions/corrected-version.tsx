@@ -2,6 +2,7 @@ import { RefreshCw } from "lucide-react";
 import { CORRECTED_NOTICE, type VersionSnapshot } from "@/lib/questions/correction-core";
 import { QuestionImage } from "@/components/questions/question-image";
 import { optionImageAlt } from "@/lib/images/question-image";
+import { UnderlineText } from "@/components/questions/underline-text";
 
 /**
  * MISTAKE-VERSION-1: shown under the ANSWERED version when a newer published version of the question exists — the
@@ -16,7 +17,7 @@ export function CorrectedVersion({ correction }: { correction: VersionSnapshot }
         {CORRECTED_NOTICE}
       </p>
       <p className="text-body-sm text-fg-secondary">You answered the version above. This is the corrected question and its answer:</p>
-      <p className="whitespace-pre-wrap text-body font-semibold text-fg">{correction.questionText}</p>
+      <p className="whitespace-pre-wrap text-body font-semibold text-fg"><UnderlineText text={correction.questionText} /></p>
       <QuestionImage src={correction.imageUrl} alt="Figure for the corrected question" />
       <ul className="space-y-1.5">
         {correction.options.map((o) => {
@@ -26,7 +27,7 @@ export function CorrectedVersion({ correction }: { correction: VersionSnapshot }
               <span className="font-bold">{o.key}</span>
               <span className="min-w-0 flex-1 space-y-1.5">
                 <QuestionImage src={o.imageUrl} alt={optionImageAlt(o.key)} kind="option" />
-                {o.text && <span className="block">{o.text}</span>}
+                {o.text && <span className="block"><UnderlineText text={o.text} /></span>}
               </span>
               {right && <span className="text-caption font-semibold text-success-700">Correct answer</span>}
             </li>
@@ -34,7 +35,7 @@ export function CorrectedVersion({ correction }: { correction: VersionSnapshot }
         })}
       </ul>
       {correction.correctOptionKey === null && <p className="text-body-sm text-fg-secondary">The corrected version has no answer key yet.</p>}
-      {correction.explanation && <p className="whitespace-pre-wrap text-body-sm text-fg-secondary">{correction.explanation}</p>}
+      {correction.explanation && <p className="whitespace-pre-wrap text-body-sm text-fg-secondary"><UnderlineText text={correction.explanation} /></p>}
     </section>
   );
 }

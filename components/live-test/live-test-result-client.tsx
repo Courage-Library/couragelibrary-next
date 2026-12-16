@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { CertificateModal } from "@/components/live-test/certificate-modal";
 import { AnswerKeyUnavailableNotice } from "@/components/questions/answer-key-notice";
+import { UnderlineText } from "@/components/questions/underline-text";
 
 interface LiveTestResultClientProps {
   data: LiveTestCandidateScorecard;
@@ -534,7 +535,7 @@ export function LiveTestResultClient({
                   </div>
 
                   <div className="text-sm font-medium text-slate-100 leading-relaxed">
-                    {q.questionText}
+                    <UnderlineText text={q.questionText} />
                   </div>
 
                   {q.correctOption === null && <AnswerKeyUnavailableNotice />}
@@ -559,7 +560,7 @@ export function LiveTestResultClient({
                         >
                           <div className="flex items-center gap-2.5">
                             <span className="font-mono font-bold">{opt.key}.</span>
-                            <span>{opt.text}</span>
+                            <span><UnderlineText text={opt.text} /></span>
                           </div>
                           <div className="flex items-center gap-2 font-mono text-[10px]">
                             {isCorrectOpt && <span className="text-emerald-400">Correct Key</span>}
@@ -578,7 +579,7 @@ export function LiveTestResultClient({
                   {q.explanation && (
                     <div className="bg-slate-950/80 border border-slate-800/80 rounded-xl p-3.5 text-xs text-slate-300 space-y-1">
                       <div className="font-bold text-indigo-400 text-[11px] uppercase tracking-wider">Solution Explanation</div>
-                      <p className="leading-relaxed text-slate-400">{q.explanation}</p>
+                      <p className="leading-relaxed text-slate-400"><UnderlineText text={q.explanation} /></p>
                     </div>
                   )}
                 </div>

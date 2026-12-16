@@ -66,6 +66,7 @@ import {
   XCircle,
   Zap,
 } from "lucide-react";
+import { UnderlineText } from "@/components/questions/underline-text";
 
 type AnalyticsSubTab =
   | "overview"
@@ -671,7 +672,7 @@ export function AdaptiveAnalyticsView({ userEmail }: { userEmail: string }) {
                   <tr key={row.questionId} className="hover:bg-slate-50/80">
                     <td className="py-2.5 px-3 max-w-[240px]">
                       <span className="font-mono text-[10px] text-slate-500 block">{row.questionId.slice(0, 8)}...</span>
-                      <span className="text-slate-300 truncate block">{row.questionTextSnippet || "No snippet available"}</span>
+                      <span className="text-slate-300 truncate block"><UnderlineText text={row.questionTextSnippet || "No snippet available"} cut /></span>
                     </td>
                     <td className="py-2.5 px-3 font-mono capitalize">{row.staticTier}</td>
                     <td className="py-2.5 px-3 font-mono font-bold text-blue-400">{row.calibratedB}</td>
@@ -995,7 +996,7 @@ export function AdaptiveAnalyticsView({ userEmail }: { userEmail: string }) {
                       {attemptDiagnostics.steps.map((s) => (
                         <tr key={s.stepNumber} className="hover:bg-slate-50/80">
                           <td className="py-2 px-2 font-bold text-slate-900">{s.stepNumber}</td>
-                          <td className="py-2 px-2 max-w-[200px] truncate font-sans text-slate-300">{s.questionTextSnippet}</td>
+                          <td className="py-2 px-2 max-w-[200px] truncate font-sans text-slate-300"><UnderlineText text={s.questionTextSnippet} cut /></td>
                           <td className="py-2 px-2 text-[10px] text-slate-400">{s.selectionStrategy}</td>
                           <td className="py-2 px-2 text-blue-400">{s.itemDifficultyB} / {s.itemDiscriminationA}</td>
                           <td className="py-2 px-2 text-emerald-400">{s.itemInformation}</td>

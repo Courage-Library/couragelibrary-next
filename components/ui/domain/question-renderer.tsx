@@ -5,6 +5,7 @@ import { Badge } from "../badge";
 import { cn } from "../cn";
 import { QuestionImage } from "@/components/questions/question-image";
 import { figureAlt, optionImageAlt } from "@/lib/images/question-image";
+import { UnderlineText } from "@/components/questions/underline-text";
 
 export type QuestionRendererProps = {
   questionNumber: number;
@@ -49,7 +50,7 @@ const LETTER_BOX: Record<OptionState, string> = {
 function OptionContent({ option, zoom }: { option: OptionItem; zoom: boolean }) {
   return (
     <>
-      {option.text && <span className="text-body">{option.text}</span>}
+      {option.text && <span className="text-body"><UnderlineText text={option.text} /></span>}
       <QuestionImage key={option.imageUrl ?? "none"} src={option.imageUrl} alt={optionImageAlt(option.key)} kind="option" zoom={zoom} />
     </>
   );
@@ -110,7 +111,7 @@ export function QuestionRenderer({
       </header>
 
       <div id={headingId} className="whitespace-pre-line text-body-lg text-fg">
-        {questionText}
+        <UnderlineText text={questionText} />
       </div>
       <QuestionImage key={questionImageUrl ?? "none"} src={questionImageUrl} alt={questionImageAlt ?? figureAlt(questionNumber)} />
 
