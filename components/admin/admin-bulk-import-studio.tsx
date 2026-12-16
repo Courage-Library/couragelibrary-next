@@ -24,7 +24,6 @@ import { parseCSV } from "@/lib/admin/csv-parser";
 import { prepareContentImage } from "@/lib/images/content-image-prepare";
 import {
   answerSpread,
-  checksForSlice,
   closestTopics,
   countChecks,
   importLabel,
@@ -37,6 +36,8 @@ import {
   type RowCheck,
   type TopicRef,
 } from "@/lib/admin/bulk-check";
+import { checkLabel, checksAt, realLog, rowsAsCsv, skippedRows, type ImportLog } from "@/lib/admin/import-rows";
+import { SkippedRowsList } from "@/components/admin/questions/bulk-skipped-rows";
 import { groupProblems, importNote, rowProblems, type ProblemGroup, type RowFacts } from "@/lib/admin/check-groups";
 import { hasLeftoverMarker, sectionCode } from "@/lib/admin/image-markers";
 import { ImportBarNote, inlineAction, ProblemLinks, QuestionCell, UnderlineNote } from "@/components/admin/questions/bulk-check-view";
@@ -66,7 +67,8 @@ export interface BulkPreload {
   csv?: string;
   checks?: RowCheck[];
   vocab?: Record<string, { topics: TopicRef[]; subtopics: SubtopicVocab[] }>;
-  imported?: { count: number; batchIds: string[] };
+  /** logs = the lines the import wrote (ROW-NUMBERS: the rows it skipped) */
+  imported?: { count: number; batchIds: string[]; logs?: ImportLog[] };
   /** IMAGE-SLOTS: pictures already in their slots (marker name → link) */
   pictures?: Record<string, string>;
 }
@@ -414,7 +416,7 @@ export function AdminBulkImportStudio({ categories, sections, pickerExams = [], 
   // Import Progress
   const [isImporting, setIsImporting] = useState(false);
   const [importProgress, setImportProgress] = useState({ done: 0, total: 0, pct: 0 });
-  const [importLogs, setImportLogs] = useState<Array<{ type: "ok" | "err"; message: string }>>([]);
+  const [importLogs, setImportLogs] = useState<Array<{ type: "ok" | "err"; message: string }>>(preload?.imported?.logs ?? []);
 
   // Exam View Preview Modal
   const [isExamPreviewOpen, setIsExamPreviewOpen] = useState(false);
@@ -934,6 +936,8 @@ Paste your questions below this line:`;
   const [recheckAfterPick, setRecheckAfterPick] = useState(false);
   const checkIsCurrent = checkedText === csvText;
   const [importFinished, setImportFinished] = useState(!!preload?.imported);
+  /** ROW-NUMBERS: the CSV as it was in the box when "Import" was pressed (its markers stay) */
+  const [sentCsv, setSentCsv] = useState(preload?.imported ? (preload.csv ?? "") : "");
   const [batchIds, setBatchIds] = useState<string[] | null>(preload?.imported?.batchIds ?? null);
   const [recent, setRecent] = useState<RecentImport[] | null>(initialRecent);
   const [recentMine, setRecentMine] = useState(false);
@@ -994,7 +998,7 @@ Paste your questions below this line:`;
           if (cancelled) return;
           // every row must come back accepted or rejected — anything else (a refused session, an error) is not a check
           if (!res || res.inserted + res.failed !== slice.length) throw new Error("incomplete");
-          out.push(...checksForSlice(slice.length, res.errors, res.warnings ?? []));
+          out.push(...checksAt(i, slice.length, res.errors, res.warnings ?? [])); // ROW-NUMBERS: reasons name the CSV's rows
         }
         setChecks(markRepeats(out, rows));
       } catch {
@@ -1150,6 +1154,7 @@ Paste your questions below this line:`;
   async function runImport() {
     // IMAGE-SLOTS: the last look before anything is sent — no open slot, no marker text in any cell, no old check
     if (slots.blocked || !checkIsCurrent || hasLeftoverMarker(parsedRows)) return;
+    setSentCsv(csvSource);
     const dayAgo = new Date(Date.now() - 23 * 3600_000).toISOString();
     const before = new Set(dataOf<string[]>(await bulkImportBatchIdsAction(dayAgo).catch(() => null)) ?? []);
     await handleImportToDatabase();
@@ -1176,6 +1181,9 @@ Paste your questions below this line:`;
   }
 
   const importedCount = preload?.imported?.count ?? imported;
+  // ROW-NUMBERS: what the import skipped, with the CSV's row numbers (read from its own lines)
+  const skipped = useMemo(() => skippedRows(importLogs, parsedRows.length, SLICE), [importLogs, parsedRows.length]);
+  const skippedCsv = useMemo(() => (importFinished && skipped.unread.length === 0 ? rowsAsCsv(sentCsv, skipped.rows.map((x) => x.row), parsedRows.length) : null), [importFinished, skipped, sentCsv, parsedRows.length]);
   const examChip = activeCategoryObj?.title ?? null;
   const sectionChip = activeSectionObj?.name ?? null;
 
@@ -1517,12 +1525,13 @@ Paste your questions below this line:`;
                   Import more
                 </button>
               </div>
+              <SkippedRowsList rows={skipped.rows.map((x) => ({ row: x.row, reasons: x.reasons.map(rowReason) }))} unread={skipped.unread.length > 0} csv={skippedCsv} />
               <RecentImports items={recent} mine={recentMine} onMine={setRecentMine} />
               {importLogs.length > 0 && (
-                <details open={importedCount === 0} className="w-full max-w-2xl text-left text-[14px]">
+                <details open={importedCount === 0 || skipped.unread.length > 0} className="w-full max-w-2xl text-left text-[14px]">
                   <summary className="cursor-pointer font-semibold text-fg">What the import said</summary>
                   <ul className="mt-2 max-h-56 space-y-1 overflow-y-auto" data-bulk-log="">
-                    {importLogs.map((log, idx) => (
+                    {importLogs.map((l) => ({ ...l, message: realLog(l.message) })).map((log, idx) => (
                       <li key={idx} className={log.type === "ok" ? "text-success-800" : "text-danger-700"}>
                         {plainMessage(log.message)}
                       </li>
@@ -1584,7 +1593,7 @@ Paste your questions below this line:`;
                   </button>
                 </div>
                 <ul id="bi-csv-checks" hidden={!messagesOpen} className="max-h-40 w-full space-y-1 overflow-y-auto pb-1 text-[13px]" data-bulk-messages="">
-                  {validationMessages.map((msg, idx) => (
+                  {validationMessages.map((m) => ({ ...m, text: checkLabel(m.text) })).map((msg, idx) => (
                     <li key={idx} className={msg.type === "ok" ? "text-success-800" : msg.type === "error" ? "text-danger-700" : "text-warning-800"}>
                       {msg.type === "ok" ? "✓ " : msg.type === "error" ? "✕ " : "! "}
                       {plainMessage(msg.text)}

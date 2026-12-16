@@ -9,12 +9,13 @@ import { ReviewQueue } from "@/components/admin/questions/review-queue";
 import { AdminBulkImportStudio } from "@/components/admin/admin-bulk-import-studio";
 import type { FactoryTaxonomy } from "@/components/admin/questions/taxonomy";
 import { classifyRow, toCsv, type RecentImport } from "@/lib/admin/bulk-check";
+import { checksAt } from "@/lib/admin/import-rows";
 import type { PickerExam } from "@/lib/admin/exam-picker-core";
 import type { AdminCategoryItem, AdminQuestionHierarchyItem, AdminQuestionSummaryKPIs, AdminQuestionTaxonomy, AdminSectionItem } from "@/services/admin.service";
 import type { QuestionGateId, QuestionGateReport, QuestionImportResult, QuestionItemGateReport, QuestionReviewQueueItem } from "@/types/question-factory";
 
 /** ADMIN-UX-11 screenshot fixture data — every id, title and question below is invented (no people, no real rows). */
-export type FixtureScreen = "bank" | "panel" | "type" | "generate" | "bulk1" | "bulk2" | "bulk3" | "bulk4" | "bulk5" | "bulk6" | "bulk7" | "bulk8" | "bulk9" | "bulk10" | "review" | "review-panel";
+export type FixtureScreen = "bank" | "panel" | "type" | "generate" | "bulk1" | "bulk2" | "bulk3" | "bulk4" | "bulk5" | "bulk6" | "bulk7" | "bulk8" | "bulk9" | "bulk10" | "bulk11" | "bulk12" | "review" | "review-panel";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -322,6 +323,22 @@ const EN_SETS: Partial<Record<FixtureScreen, { rows: Array<Record<string, string
   bulk9: { rows: EN_ROWS.map((r, i) => ({ ...r, explanation: i === 4 ? "" : EXPLAINED })), errors: EN_ROWS.map((_, i) => (i === 4 ? NO_EXPLANATION : "")) },
   bulk10: { rows: EN_ROWS.slice(0, 14).map((r, i) => ({ ...r, explanation: EXPLAINED, ...(MIXED[i]?.[0] ?? {}) })), errors: EN_ROWS.slice(0, 14).map((_, i) => MIXED[i]?.[1] ?? "") },
 };
+// ROW-NUMBERS: 45 invented rows, sent as 1–20, 21–40 and 41–45; the made-up server answers number each slice from 1.
+// bulk11 = after the import, bulk12 = the same CSV in step 3
+const RN_ROWS = Array.from({ length: 45 }, (_, i) => ({ ...EN_ROWS[i % EN_ROWS.length], question_text: i === 22 ? "Invented question 21: choose the synonym of BRISK." : `Invented question ${i + 1}: choose the synonym of BRISK.`, explanation: i === 18 ? "" : EXPLAINED, topic: i === 40 ? "Word Power" : "Synonyms" }));
+const RN_SLICES = [[`Row 19: ${NO_EXPLANATION}`], ['Row 3: [GATE_5_ANTI_DUPLICATE] Exact duplicate of batch item "row-1".'], ["Row 1: Topic 'Word Power' not found — create it via curriculum/onboarding first."]];
+const RN_LOGS = [
+  ...RN_SLICES.flatMap((errors, s) => {
+    const rows = `Rows ${s * 20 + 1}–${Math.min(s * 20 + 20, 45)}`;
+    const size = Math.min(20, 45 - s * 20);
+    return [
+      { type: "ok" as const, message: `${rows}: ${size - errors.length} questions saved as DRAFT for review ✓` },
+      { type: "err" as const, message: `${rows}: ${errors.length} rejected — ${errors.join("; ")}` },
+    ];
+  }),
+  { type: "err" as const, message: "Import Finished: 42 saved as DRAFT (review & publish in Question Factory), 3 rejected." },
+];
+const RN_CHECKS = RN_SLICES.flatMap((errors, s) => checksAt(s * 20, Math.min(20, 45 - s * 20), errors));
 const BULK_RECENT: RecentImport[] = [
   { key: "r1", at: "2026-12-15T06:12:00Z", examTitle: "SSC GD Constable", sectionName: "Reasoning", count: 40, approved: 36, batchIds: [id(711)], mine: true },
   { key: "r2", at: "2026-12-14T09:40:00Z", examTitle: "SSC CGL", sectionName: "English", count: 25, approved: 25, batchIds: [id(712)], mine: false },
@@ -380,6 +397,18 @@ export function QuestionsFixture({ screen, storage }: { screen: FixtureScreen; s
         initialRecent={BULK_RECENT}
         uploadImage={fixtureUpload(storage)}
         preload={{ tab: screen === "bulk5" ? "images" : "csv", examSlug: "ssc-cgl", sectionId: id(801), csv: SLOT_CSV, checks: SLOT_ROWS.map(() => classifyRow("")), vocab: {}, pictures: SLOT_PICTURES }}
+      />
+    );
+  }
+  if (screen === "bulk11" || screen === "bulk12") {
+    return (
+      <AdminBulkImportStudio
+        categories={CATS}
+        sections={[...SECS, EN_SECTION]}
+        pickerExams={PICKER}
+        initialRecent={BULK_RECENT}
+        uploadImage={fixtureUpload(storage)}
+        preload={{ tab: "csv", examSlug: "ssc-cgl", sectionId: id(802), csv: toCsv(EN_FIELDS, RN_ROWS), checks: RN_CHECKS, vocab: EN_VOCAB, ...(screen === "bulk11" ? { imported: { count: 42, batchIds: [id(703)], logs: RN_LOGS } } : {}) }}
       />
     );
   }

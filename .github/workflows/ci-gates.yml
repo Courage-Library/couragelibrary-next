@@ -262,6 +262,7 @@ jobs:
           q IMPORTER-POLISH-A node scripts/test_importer_polish_a.cjs || fail=1
           q IMAGE-SLOTS node scripts/test_image_slots.cjs || fail=1
           q IMPORTER-STEP3-LAYOUT node scripts/test_importer_step3_layout.cjs || fail=1
+          q ROW-NUMBERS node scripts/test_row_numbers.cjs || fail=1
           q SMOKE-GOOGLE-CONFIG-1 node scripts/test_smoke_google_config1.cjs || fail=1
           q ADMIN-CONSISTENCY-1 node scripts/test_admin_consistency1.cjs || fail=1
           q EXAM-PUBLISH-ADMIN-ONLY node scripts/test_exam_publish_admin_only.cjs || fail=1
