@@ -52,6 +52,7 @@ import {
   QuestionFactoryImporterService,
   createDbGateLookups,
   fetchCognitiveTrapCodes,
+  toRpcContent,
 } from './question-factory-importer.service';
 
 type SupabaseLike = any;
@@ -271,7 +272,7 @@ export class AdminQuestionFactoryService {
     const { data, error } = await ctx.supabase
       .from('question_versions')
       .select(
-        '*, questions!inner(canonical_topic_id, topics:canonical_taxonomy_nodes!questions_canonical_topic_id_node_fkey(name)), question_options(option_key, option_text, order_index), question_answers(correct_option_key, explanation_md), question_version_authoring(*)'
+        '*, questions!inner(canonical_topic_id, topics:canonical_taxonomy_nodes!questions_canonical_topic_id_node_fkey(name)), question_options(option_key, option_text, option_image_url, order_index), question_answers(correct_option_key, explanation_md), question_version_authoring(*)'
       )
       .eq('id', versionId)
       .maybeSingle();
@@ -282,7 +283,7 @@ export class AdminQuestionFactoryService {
     const answer = Array.isArray(data.question_answers) ? data.question_answers[0] : data.question_answers;
     const options = [...(data.question_options || [])]
       .sort((a: { order_index: number }, b: { order_index: number }) => a.order_index - b.order_index)
-      .map((o: { option_key: string; option_text: string }) => ({ key: o.option_key, text: o.option_text }));
+      .map((o: { option_key: string; option_text: string; option_image_url: string | null }) => ({ key: o.option_key, text: o.option_text, imageUrl: o.option_image_url ?? null }));
 
     const authoring = this.authoringOf(data);
     let gateReport: QuestionItemGateReport | null = null;
@@ -302,6 +303,7 @@ export class AdminQuestionFactoryService {
     return {
       ...base,
       stem: data.question_text,
+      imageUrl: data.question_image_url ?? null,
       options,
       correctKey: answer?.correct_option_key ?? null,
       explanationMd: answer?.explanation_md ?? null,
@@ -597,7 +599,7 @@ export class AdminQuestionFactoryService {
       stem: s.stem,
       difficulty: s.difficulty,
       language: s.language,
-      options: s.options.map((o) => ({ key: o.key, text: o.text })),
+      ...toRpcContent(s),
       correct_key: s.correctKey,
       explanation_md: s.explanationMd,
       authoring_metadata: mergeAuthoringMetadata(stored, {

@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useRef } from "react";
 import { cn } from "@/lib/utils";
-import { CheckCircle2, ZoomIn } from "lucide-react";
-import { Dialog } from "@/components/ui/dialog";
+import { CheckCircle2 } from "lucide-react";
+import { EnlargeImageButton, QuestionImage } from "@/components/questions/question-image";
+import { optionImageAlt } from "@/lib/images/question-image";
 
 export interface OptionItem {
   key: string;
@@ -28,7 +29,6 @@ interface QuestionOptionsProps {
  * ← / → are left to the player for question navigation. Shared by the mock player, live tests, battles and admin review.
  */
 export function QuestionOptions({ options, optionsType = "text", selectedOption, onSelectOption, disabled = false, label = "Answer options" }: QuestionOptionsProps) {
-  const [zoomedImg, setZoomedImg] = useState<{ url: string; key: string } | null>(null);
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const isPureImage = optionsType === "image";
   const focusIndex = Math.max(0, options.findIndex((o) => o.key === selectedOption));
@@ -65,6 +65,8 @@ export function QuestionOptions({ options, optionsType = "text", selectedOption,
                 onKeyDown={(e) => onKeyDown(e, i)}
                 className={cn(
                   "focus-ring flex min-h-12 w-full items-start gap-3.5 rounded-xl border p-3.5 text-left transition-colors sm:p-4 select-none",
+                  // the tick and the enlarge button have their own column: choosing an option never resizes its image
+                  hasImage && "pr-16 sm:pr-16",
                   disabled ? "cursor-not-allowed opacity-75" : "cursor-pointer",
                   isSelected ? "border-2 border-primary-600 bg-primary-50 text-fg" : "border-line bg-surface text-fg hover:border-ink-300 hover:bg-ink-50",
                 )}
@@ -77,38 +79,17 @@ export function QuestionOptions({ options, optionsType = "text", selectedOption,
                 </span>
                 <span className="min-w-0 flex-1 space-y-2">
                   <span className="sr-only">Option {option.key}: </span>
-                  {hasImage && option.imageUrl && (
-                    <span className="inline-block rounded-lg border border-line bg-surface p-1.5">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={option.imageUrl} alt={`Option ${option.key}`} className="max-h-24 max-w-full rounded-md object-contain" loading="lazy" />
-                    </span>
-                  )}
+                  <QuestionImage key={option.imageUrl ?? "none"} src={option.imageUrl} alt={optionImageAlt(option.key)} kind="option" zoom={false} eager />
                   {(!isPureImage || !hasImage) && option.text && <span className="block pt-0.5 text-body font-medium leading-relaxed">{option.text}</span>}
                 </span>
-                {isSelected && <CheckCircle2 aria-hidden="true" className="mt-1 size-5 shrink-0 text-primary-700" />}
+                {isSelected && <CheckCircle2 aria-hidden="true" className={cn("size-5 shrink-0 text-primary-700", hasImage ? "absolute right-5 top-4" : "mt-1")} />}
               </button>
-              {hasImage && option.imageUrl && (
-                // sibling of the radio (a button cannot contain a button)
-                <button
-                  type="button"
-                  onClick={() => setZoomedImg({ url: option.imageUrl!, key: option.key })}
-                  aria-label={`Enlarge the figure of option ${option.key}`}
-                  className="focus-ring absolute bottom-2 right-2 flex size-12 items-center justify-center rounded-lg bg-surface/90 text-fg shadow-xs hover:bg-ink-50"
-                >
-                  <ZoomIn aria-hidden="true" className="size-5" />
-                </button>
-              )}
+              {/* sibling of the radio (a button cannot contain a button) */}
+              <EnlargeImageButton src={option.imageUrl} alt={optionImageAlt(option.key)} className="absolute bottom-2 right-2" />
             </div>
           );
         })}
       </div>
-
-      <Dialog open={zoomedImg !== null} onOpenChange={(o) => !o && setZoomedImg(null)} title={zoomedImg ? `Option ${zoomedImg.key} figure` : ""}>
-        {zoomedImg && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={zoomedImg.url} alt={`Option ${zoomedImg.key} figure, enlarged`} className="mx-auto max-h-[70vh] max-w-full rounded-xl object-contain" />
-        )}
-      </Dialog>
     </div>
   );
 }

@@ -8,6 +8,8 @@ import { AnswerKeyUnavailableNotice } from "@/components/questions/answer-key-no
 import { ReportQuestionButton } from "@/components/practice/report-question-button";
 import { AddToMemoryLockButton } from "@/components/memory-lock/add-to-memory-lock-button";
 import { CorrectedVersion } from "@/components/questions/corrected-version";
+import { QuestionImage } from "@/components/questions/question-image";
+import { figureAlt, optionImageAlt } from "@/lib/images/question-image";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { VersionSnapshot } from "@/lib/questions/correction-core";
 import { fmtShort, learnHref, questionState, statusChip } from "@/lib/assessment/result-ux";
@@ -124,12 +126,7 @@ export function QuestionReviewCard({
 
       <div className="whitespace-pre-wrap text-body text-cl-charcoal">{questionText}</div>
 
-      {questionImageUrl && (
-        <div className="flex justify-center rounded-xl border border-cl-line bg-cl-cloud p-2">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={questionImageUrl} alt={`Figure for question ${questionOrder}`} className="max-h-64 max-w-full rounded-lg object-contain" loading="lazy" />
-        </div>
-      )}
+      <QuestionImage src={questionImageUrl} alt={figureAlt(questionOrder)} />
 
       <ul className={cn("grid gap-2", optionsType === "image" ? "sm:grid-cols-2" : "lg:grid-cols-2")} aria-label="Options">
         {options.map((opt) => {
@@ -156,10 +153,7 @@ export function QuestionReviewCard({
               </span>
               <span className="sr-only">Option {opt.key}: </span>
               <span className="min-w-0 flex-1 space-y-1.5">
-                {opt.imageUrl && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={opt.imageUrl} alt={`Option ${opt.key}`} className="max-h-20 max-w-full rounded-md border border-cl-line bg-cl-white object-contain p-1" loading="lazy" />
-                )}
+                <QuestionImage src={opt.imageUrl} alt={optionImageAlt(opt.key)} kind="option" />
                 {opt.text && <span className="block">{opt.text}</span>}
               </span>
               {(right || mine) && (

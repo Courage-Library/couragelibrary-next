@@ -9,7 +9,9 @@
  * - Never creates exams, cycles, patterns, subjects, topics or subtopics.
  *   An unresolved reference rejects the row with an explicit message.
  * - Never publishes: commit = DRAFT only; review + atomic publish happen in the factory.
- * - Images are not accepted in QF-1 (D9).
+ * - Images (BULK-IMPORT-IMAGES): question_image = the figure; options_type "image" = every option is an image link,
+ *   "mixed" = each option is a text, an image link, or {"text","image"}. The gates accept only our uploaded images;
+ *   a link in question_text, or in an option of a text question, stays plain text.
  * - Gate 3's context-hash check is not required for CSV (origin CSV_IMPORT).
  */
 
@@ -24,6 +26,7 @@ import {
 import { QuestionTaxonomyResolver } from './question-taxonomy-resolver';
 import { QuestionFactoryImporterService } from './question-factory-importer.service';
 import type { QuestionGateLookups } from './question-validation.service';
+import { looksLikeImageLink } from '@/lib/images/question-image';
 
 type SupabaseLike = any;
 
@@ -60,8 +63,22 @@ function firstOf(row: CsvQuestionRow, keys: string[]): string {
   return '';
 }
 
-/** Maps a CSV row to a QuestionAuthoringItem. Image columns are passed through so Gate 1 rejects them. */
+/** One option of an "image" / "mixed" row: a link becomes the option's image (the gates accept or refuse it), never its text. */
+function imageOption(key: string, value: unknown, type: 'image' | 'mixed'): Record<string, unknown> {
+  if (value && typeof value === 'object') {
+    const o = value as Record<string, unknown>;
+    const image = str(o.image ?? o.image_url ?? o.option_image_url);
+    const text = str(o.text ?? o.option_text);
+    return { key, text, ...(image || type === 'image' ? { option_image_url: image } : {}) };
+  }
+  const v = str(value);
+  return type === 'image' || looksLikeImageLink(v) ? { key, text: '', option_image_url: v } : { key, text: v };
+}
+
+/** Maps a CSV row to a QuestionAuthoringItem. Image values are passed on as they are; the gates accept or refuse them. */
 export function csvRowToItem(row: CsvQuestionRow, rowNumber: number): QuestionAuthoringItem {
+  const optionsType = str(row.options_type).toLowerCase();
+  const withImages = optionsType === 'image' || optionsType === 'mixed' ? optionsType : null;
   const rawOptions = row.options ?? row.question_options;
   let parsed: unknown = rawOptions;
   if (typeof rawOptions === 'string') {
@@ -77,24 +94,17 @@ export function csvRowToItem(row: CsvQuestionRow, rowNumber: number): QuestionAu
     options = parsed.map((opt, idx) => {
       if (opt && typeof opt === 'object') {
         const o = opt as Record<string, unknown>;
-        const out: Record<string, unknown> = {
-          key: str(o.key ?? o.option_key ?? String.fromCharCode(65 + idx)).toUpperCase(),
-          text: str(o.text ?? o.option_text),
-        };
-        if (o.image || o.image_url || o.option_image_url) out.image = o.image ?? o.image_url ?? o.option_image_url;
-        return out;
+        const key = str(o.key ?? o.option_key ?? String.fromCharCode(65 + idx)).toUpperCase();
+        return imageOption(key, o, withImages ?? 'mixed');
       }
-      return { key: String.fromCharCode(65 + idx), text: str(opt) };
+      const key = String.fromCharCode(65 + idx);
+      return withImages ? imageOption(key, opt, withImages) : { key, text: str(opt) };
     });
   } else if (parsed && typeof parsed === 'object') {
     options = Object.entries(parsed as Record<string, unknown>).map(([k, v]) => {
-      if (v && typeof v === 'object') {
-        const o = v as Record<string, unknown>;
-        const out: Record<string, unknown> = { key: k.toUpperCase(), text: str(o.text) };
-        if (o.image) out.image = o.image;
-        return out;
-      }
-      return { key: k.toUpperCase(), text: str(v) };
+      const key = k.toUpperCase();
+      if (v && typeof v === 'object') return imageOption(key, v, withImages ?? 'mixed');
+      return withImages ? imageOption(key, v, withImages) : { key, text: str(v) };
     });
   }
 
@@ -123,7 +133,6 @@ export function csvRowToItem(row: CsvQuestionRow, rowNumber: number): QuestionAu
   if (str(row.question_image) || str(row.question_image_url)) {
     item.question_image_url = str(row.question_image) || str(row.question_image_url);
   }
-  if (str(row.options_type).toLowerCase() === 'image') item.imageOptions = true;
   return item as unknown as QuestionAuthoringItem;
 }
 

@@ -9,7 +9,9 @@ export const CORRECTED_NOTICE = "This question was corrected";
 export interface VersionSnapshot {
   id: string;
   questionText: string;
-  options: Array<{ id?: string; key: string; text: string }>;
+  /** BULK-IMPORT-IMAGES: our own address of the figure / option image, or null */
+  imageUrl?: string | null;
+  options: Array<{ id?: string; key: string; text: string; imageUrl?: string | null }>;
   /** null = no valid key (QB-KEY-1) */
   correctOptionKey: string | null;
   explanation: string | null;

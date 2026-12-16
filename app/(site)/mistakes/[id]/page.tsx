@@ -7,6 +7,8 @@ import { MistakeNoteEditor } from "@/components/mistakes/mistake-note-editor";
 import { MistakeBookmarkButton } from "@/components/mistakes/mistake-bookmark-button";
 import { MistakeLearningSection } from "@/components/mistakes/mistake-learning-section";
 import { CorrectedVersion } from "@/components/questions/corrected-version";
+import { QuestionImage } from "@/components/questions/question-image";
+import { figureAlt, optionImageAlt } from "@/lib/images/question-image";
 import { Container } from "@/components/ui/legacy/container";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/legacy/card";
 import { Badge } from "@/components/ui/legacy/badge";
@@ -83,6 +85,7 @@ export default async function MistakeDetailPage({ params }: Props) {
             <div className="text-base font-semibold text-slate-900 leading-relaxed whitespace-pre-wrap">
               {mistake.questionText}
             </div>
+            <QuestionImage src={mistake.questionImageUrl} alt={figureAlt()} className="mt-3" />
           </div>
 
           {mistake.correctOptionKey === null && <AnswerKeyUnavailableNotice scored />}
@@ -107,7 +110,10 @@ export default async function MistakeDetailPage({ params }: Props) {
                   >
                     {opt.key}
                   </div>
-                  <span className="pt-0.5">{opt.text}</span>
+                  <span className="min-w-0 flex-1 space-y-1.5 pt-0.5">
+                    <QuestionImage src={opt.imageUrl} alt={optionImageAlt(opt.key)} kind="option" />
+                    {opt.text && <span className="block">{opt.text}</span>}
+                  </span>
                 </div>
               );
             })}

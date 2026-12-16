@@ -26,10 +26,30 @@ import {
 import { QuestionValidationService, QuestionGateLookups } from './question-validation.service';
 import { QuestionTaxonomyResolver } from './question-taxonomy-resolver';
 import { QuestionContextBuilder } from './question-context-builder.service';
+import { figureKey, QUESTION_IMAGE_BUCKET, QUESTION_IMAGE_FOLDER } from '@/lib/images/question-image';
 
 type SupabaseLike = any;
 
 const MAX_EXISTING_STEMS_FOR_NEAR_DUP = 5000;
+const IMAGE_LOOKUPS_AT_ONCE = 5;
+
+/** Which of these content hashes have no file in our bucket. Only a definite "not found" counts as missing; any other
+ *  failure throws (the gate then refuses the row). Asks for names only; nothing is downloaded. */
+export async function findMissingQuestionImages(supabase: SupabaseLike, hashes: string[]): Promise<string[]> {
+  const bucket = supabase.storage.from(QUESTION_IMAGE_BUCKET);
+  const missing: string[] = [];
+  for (let i = 0; i < hashes.length; i += IMAGE_LOOKUPS_AT_ONCE) {
+    await Promise.all(
+      hashes.slice(i, i + IMAGE_LOOKUPS_AT_ONCE).map(async (hash) => {
+        const { data, error } = await bucket.list(QUESTION_IMAGE_FOLDER, { limit: 2, search: `${hash}.webp` });
+        if (error) throw new Error(error.message);
+        if (!Array.isArray(data)) throw new Error('unexpected image response');
+        if (!data.some((f: { name: string }) => f.name === `${hash}.webp`)) missing.push(hash);
+      })
+    );
+  }
+  return missing;
+}
 
 export interface QuestionImportParams {
   mode: QuestionImportMode;
@@ -104,7 +124,7 @@ export function createDbGateLookups(
     async listExistingStems(topicId) {
       const { data, error } = await supabase
         .from('question_versions')
-        .select('id, question_id, question_text, questions!inner(canonical_topic_id)')
+        .select('id, question_id, question_text, question_image_url, question_options(option_image_url), questions!inner(canonical_topic_id)')
         .eq('questions.canonical_topic_id', topicId)
         .neq('lifecycle_status', 'REJECTED')
         .limit(MAX_EXISTING_STEMS_FOR_NEAR_DUP);
@@ -112,8 +132,13 @@ export function createDbGateLookups(
       if (!Array.isArray(data)) throw new Error('unexpected stem response');
       return data
         .filter((r: { question_id?: string }) => !excludeQuestionId || r.question_id !== excludeQuestionId)
-        .map((r: { id: string; question_text: string }) => ({ versionId: r.id, stem: r.question_text }));
+        .map((r: { id: string; question_text: string; question_image_url?: string | null; question_options?: Array<{ option_image_url: string | null }> | null }) => ({
+          versionId: r.id,
+          stem: r.question_text,
+          figures: figureKey({ question_image_url: r.question_image_url, options: r.question_options }),
+        }));
     },
+    findMissingImages: (hashes) => findMissingQuestionImages(supabase, hashes),
   };
 }
 
@@ -123,6 +148,14 @@ export async function fetchCognitiveTrapCodes(supabase: SupabaseLike): Promise<s
   return (data || []).map((r: { id: string }) => r.id);
 }
 
+/** The question figure and the options for the three QF functions; an image key is sent only when there is an image. */
+export function toRpcContent(item: QuestionAuthoringItem): Record<string, unknown> {
+  return {
+    ...(item.question_image_url ? { question_image_url: item.question_image_url } : {}),
+    options: item.options.map((o) => ({ key: o.key, text: o.text, ...(o.option_image_url ? { option_image_url: o.option_image_url } : {}) })),
+  };
+}
+
 /** Maps a gate-approved item to the fn_import_question_drafts item shape. */
 export function toImportRpcItem(item: QuestionAuthoringItem, pyqExamId: string | null, warnings: string[], importInfo: Record<string, unknown> | null = null): Record<string, unknown> {
   return {
@@ -130,7 +163,7 @@ export function toImportRpcItem(item: QuestionAuthoringItem, pyqExamId: string |
     stem: item.stem,
     language: item.language,
     difficulty: item.difficulty,
-    options: item.options.map((o) => ({ key: o.key, text: o.text })),
+    ...toRpcContent(item),
     correct_key: item.correctKey,
     explanation_md: item.explanationMd,
     source_type: item.sourceType,

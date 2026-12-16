@@ -1,5 +1,7 @@
 "use client";
 
+import { QuestionImage } from "@/components/questions/question-image";
+import { figureAlt, optionImageAlt } from "@/lib/images/question-image";
 import { actionErrorMessage } from "@/lib/actions/action-result";
 import React, { useState, useMemo, useTransition, useRef, useEffect } from "react";
 import Link from "next/link";
@@ -245,6 +247,8 @@ export function AdminQuestionManager({
     formData.append("optBText", editOptBText);
     formData.append("optCText", editOptCText);
     formData.append("optDText", editOptDText);
+    // BULK-IMPORT-IMAGES: the saved item is complete, so the option images are sent back unchanged
+    for (const o of editingQuestion.options) if (o.imageUrl) formData.append(`opt${o.key}Img`, o.imageUrl);
 
     startTransition(async () => {
       const res = await updateQuestionHierarchyAction(null, formData);
@@ -651,6 +655,7 @@ export function AdminQuestionManager({
 
             <div>
               <p className="mb-1 text-[13px] font-semibold text-fg">Figure</p>
+              <QuestionImage key={editImgUrl || "none"} src={editImgUrl} alt={figureAlt()} className="mb-2" />
               <div className="flex items-center gap-3">
                 <label className="focus-within:ring-2 flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-2 rounded-control border border-dashed border-line bg-ink-50 p-2.5 text-[13px] font-semibold text-fg">
                   <Upload aria-hidden="true" className="size-4" />
@@ -680,10 +685,11 @@ export function AdminQuestionManager({
                 { key: "B", val: editOptBText, setVal: setEditOptBText },
                 { key: "C", val: editOptCText, setVal: setEditOptCText },
                 { key: "D", val: editOptDText, setVal: setEditOptDText },
-              ].map((opt) => (
+              ].map((o) => ({ ...o, image: editingQuestion.options.find((x) => x.key === o.key)?.imageUrl ?? null })).map((opt) => (
                 <div key={opt.key} className="flex items-center gap-2">
                   <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-control border border-line text-[13px] font-bold text-fg-secondary">{opt.key}</span>
-                  <input type="text" aria-label={`Option ${opt.key}`} value={opt.val} onChange={(e) => opt.setVal(e.target.value)} className={studioControl} required />
+                  <input type="text" aria-label={`Option ${opt.key}`} value={opt.val} onChange={(e) => opt.setVal(e.target.value)} className={studioControl} required={!opt.image} placeholder={opt.image ? "Image only" : undefined} />
+                  <QuestionImage src={opt.image} alt={optionImageAlt(opt.key)} kind="option" className="w-40 shrink-0" />
                 </div>
               ))}
             </fieldset>

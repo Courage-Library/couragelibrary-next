@@ -10,6 +10,8 @@ import { DrillQuestion, DrillSubmissionResult } from "@/services/mistake.service
 import { submitDrillAction } from "@/app/(site)/mistakes/actions";
 import { MistakeBookmarkButton } from "@/components/mistakes/mistake-bookmark-button";
 import { MistakeDrillResult } from "@/components/mistakes/mistake-drill-result";
+import { EnlargeImageButton, QuestionImage } from "@/components/questions/question-image";
+import { figureAlt, optionImageAlt } from "@/lib/images/question-image";
 import {
   ChevronLeft,
   ChevronRight,
@@ -114,6 +116,7 @@ export function MistakeDrillRunner({
     return (
       <MistakeDrillResult
         result={drillResult}
+        questions={questions}
         onRestart={onFinish}
       />
     );
@@ -241,6 +244,7 @@ export function MistakeDrillRunner({
           <p className="text-base sm:text-lg font-medium text-slate-900 leading-relaxed whitespace-pre-line">
             {currentQ.question_text}
           </p>
+          <QuestionImage key={currentQ.image_url ?? "none"} src={currentQ.image_url} alt={figureAlt(currentIndex + 1)} eager />
           {/* MISTAKE-VERSION-1: this drill was created before the question was corrected — never shown as current */}
           {currentQ.corrected && (
             <p className="rounded-control border border-primary-200 bg-primary-50 px-3 py-2 text-body-sm text-primary-800" data-question-corrected="">
@@ -254,11 +258,11 @@ export function MistakeDrillRunner({
           {currentQ.options.map((opt) => {
             const isSelected = currentSelected === opt.option_key;
             return (
+              <div key={opt.id || opt.option_key} className="relative">
               <button
-                key={opt.id || opt.option_key}
                 type="button"
                 onClick={() => handleSelectOption(opt.option_key)}
-                className={`w-full text-left p-4 rounded-2xl border transition-all flex items-start gap-3.5 select-none ${
+                className={`w-full text-left p-4 rounded-2xl border transition-all flex items-start gap-3.5 select-none ${opt.image_url ? "pr-16 " : ""}${
                   isSelected
                     ? "bg-blue-50/80 border-blue-600 ring-2 ring-blue-600/20 shadow-xs"
                     : "bg-slate-50/60 border-slate-200 hover:bg-slate-100/80 hover:border-slate-300"
@@ -273,10 +277,13 @@ export function MistakeDrillRunner({
                 >
                   {opt.option_key}
                 </div>
-                <div className="text-xs sm:text-sm text-slate-800 leading-relaxed pt-0.5 font-medium">
-                  {opt.content_text || opt.option_text}
+                <div className="min-w-0 flex-1 space-y-2 text-xs sm:text-sm text-slate-800 leading-relaxed pt-0.5 font-medium">
+                  <QuestionImage key={opt.image_url ?? "none"} src={opt.image_url} alt={optionImageAlt(opt.option_key)} kind="option" zoom={false} eager />
+                  {(opt.content_text || opt.option_text) && <span className="block">{opt.content_text || opt.option_text}</span>}
                 </div>
               </button>
+              <EnlargeImageButton src={opt.image_url} alt={optionImageAlt(opt.option_key)} className="absolute bottom-2 right-2" />
+              </div>
             );
           })}
         </div>

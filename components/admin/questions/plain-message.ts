@@ -28,8 +28,11 @@ export function plainMessage(text: string): string {
   }
   // server check messages inside "Rows a–b: n rejected — Row k: …" lines
   const plain = out
-    .replace(/Image fields are not accepted in QF-1: [^.;]*\.?/g, "it uses an image, and rows with images are not imported yet.")
-    .replace(/(\w+): images are not accepted in QF-1\.?/g, "an image inside the text is not imported yet.")
+    .replace(/Image fields are not accepted here: [^.;]*(?:\.option_image_url[^.;]*)*\.?/g, "images are not accepted here. Use Bulk import for questions with figures.")
+    .replace(/(\w+): an image inside the text is not accepted; use the image columns\.?/g, "an image inside the text is not accepted; put its link in the figure column or in the option.")
+    .replace(/question_image is not one of our uploaded images\./g, "The figure is not one of our uploaded images.")
+    .replace(/question_image was not found in our images\./g, "The figure was not found in our images.")
+    .replace(/Image lookup failed \(fail-closed\): [^;]*/g, "The images could not be checked. Nothing was saved; try again.")
     .replace(/explanationMd must be at least (\d+) characters\.?/g, "the explanation needs at least $1 characters.")
     .replace(/ rejected — /g, " not imported — ");
   // a message that was only a check's text starts with a capital letter

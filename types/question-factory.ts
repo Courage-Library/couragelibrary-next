@@ -90,7 +90,10 @@ export interface QuestionAuthoringTarget {
 
 export interface QuestionAuthoringOption {
   key: QuestionOptionKey;
+  /** may be empty only when the option has an image */
   text: string;
+  /** BULK-IMPORT-IMAGES: one of our stored images (lib/images/question-image.ts); CSV_IMPORT and MANUAL only */
+  option_image_url?: string;
 }
 
 export interface QuestionPyqProvenance {
@@ -104,6 +107,8 @@ export interface QuestionPyqProvenance {
 export interface QuestionAuthoringItem {
   clientRef: string;
   stem: string;
+  /** BULK-IMPORT-IMAGES: the question figure — one of our stored images; CSV_IMPORT and MANUAL only */
+  question_image_url?: string;
   language: QuestionLanguage;
   difficulty: QuestionDifficulty;
   options: QuestionAuthoringOption[];
@@ -262,7 +267,9 @@ export interface QuestionReviewQueueItem {
 
 export interface QuestionVersionDetail extends QuestionReviewQueueItem {
   stem: string;
-  options: Array<{ key: string; text: string }>;
+  /** the stored image addresses (the editor sends them back unchanged; QuestionImage loads them from our own address) */
+  imageUrl: string | null;
+  options: Array<{ key: string; text: string; imageUrl: string | null }>;
   correctKey: string | null;
   explanationMd: string | null;
   authoringMetadata: Record<string, unknown>;

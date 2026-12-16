@@ -3,21 +3,25 @@
  * Phase QF-1: Question Factory Core
  *
  * THE FIVE GATES (all must pass per item; batch envelope checks run first):
- * - GATE 1: Schema & Structure     (spec/contract version, fields, enums, lengths, 4 unique options, ≤ 25 items, no images)
+ * - GATE 1: Schema & Structure     (spec/contract version, fields, enums, lengths, 4 unique options, ≤ 25 items; images: our stored files only)
  * - GATE 2: Sanitization & Security (citation artifacts, MDX security scan, raw HTML / script / dangerous URLs)
  * - GATE 3: Target Identity & Taxonomy (topic/subtopic/exam via the taxonomy resolver, stale context hash)
  * - GATE 4: Provenance              (ORIGINAL / PYQ / ADAPTED rules, PYQ exam resolution, plausible year)
- * - GATE 5: Anti-Duplicate          (DB checksum exact match vs bank + within batch; trigram Jaccard near-dup)
+ * - GATE 5: Anti-Duplicate          (DB checksum exact match vs bank + within batch; trigram Jaccard near-dup;
+ *                                    same wording with different figures is a warning)
  *
  * SACRED INVARIANTS:
  * - External AI / CSV input is UNTRUSTED.
  * - FAIL CLOSED: any lookup error inside a gate is a gate failure — never "no rows → pass".
  * - The stem checksum is computed ONLY by the database (fn_question_stem_checksum); TS never re-implements it.
  * - Gates never create taxonomy.
+ * - BULK-IMPORT-IMAGES: an image is one of OUR stored files (lib/images/question-image.ts) that exists, or the row is
+ *   refused. Nothing is downloaded, copied or hot-linked. An external AI (AI_EXTERNAL) never supplies an image.
  */
 
 import { MdxSecurityScanner } from '@/services/mdx-security-scanner';
 import { detectAiCitationArtifacts, sanitizeAiCitationArtifacts } from '@/services/ai/ai-citation-sanitizer';
+import { duplicateText, figureKey, storedQuestionImageHash } from '@/lib/images/question-image';
 import {
   NearDuplicateMatch,
   QuestionAuthoringItem,
@@ -75,6 +79,10 @@ const ALLOWED_ITEM_FIELDS = new Set([
   'pyq',
 ]);
 const ALLOWED_OPTION_FIELDS = new Set(['key', 'text']);
+/** the two image fields (only for the origins below); any other image-like field is refused by its name */
+const QUESTION_IMAGE_FIELD = 'question_image_url';
+const OPTION_IMAGE_FIELD = 'option_image_url';
+const IMAGE_ORIGINS: ReadonlySet<QuestionOrigin> = new Set<QuestionOrigin>(['CSV_IMPORT', 'MANUAL']);
 const ALLOWED_PYQ_FIELDS = new Set(['examSlug', 'year', 'tier', 'shift', 'reference']);
 
 const RAW_HTML_TAG_REGEX = /<\/?[a-z][a-z0-9-]*(\s[^<>]*)?\/?>/i;
@@ -100,6 +108,8 @@ export interface ExactDuplicateLookupRow {
 export interface ExistingStemRow {
   versionId: string;
   stem: string;
+  /** figureKey() of the stored version; absent / "" = text only */
+  figures?: string;
 }
 
 export interface QuestionGateLookups {
@@ -113,6 +123,9 @@ export interface QuestionGateLookups {
   findExactDuplicates(topicId: string, stems: string[]): Promise<ExactDuplicateLookupRow[]>;
   /** Existing non-REJECTED stems on the topic for near-duplicate comparison. Throws on failure. */
   listExistingStems(topicId: string): Promise<ExistingStemRow[]>;
+  /** Of these content hashes, the ones whose image is NOT in our storage. Throws on lookup failure. Asked only when an item
+   *  has an image; without it every image is refused (fail closed). */
+  findMissingImages?(hashes: string[]): Promise<string[]>;
 }
 
 export interface QuestionValidationOptions {
@@ -341,6 +354,9 @@ export class QuestionValidationService {
       sanitizedItems.push(sanitized && gates.GATE_2_SECURITY.passed ? sanitized : null);
     }
 
+    // ---- Gate 2, images: every image must exist in our storage (batch-wide lookup, fail closed) ----
+    await this.checkImagesExist(itemReports, sanitizedItems, lookups);
+
     // ---- Gate 5: anti-duplicate (batch-wide lookups, fail closed) ----
     await this.gate5Batch(typedTarget.topicId, itemReports, sanitizedItems, lookups);
 
@@ -400,8 +416,15 @@ export class QuestionValidationService {
       return;
     }
 
-    const imageKeys = this.findImageKeys(raw);
-    if (imageKeys.length > 0) e.push(`Image fields are not accepted in QF-1: ${imageKeys.join(', ')}.`);
+    const imagesAllowed = IMAGE_ORIGINS.has(options.origin);
+    const imageKeys = this.findImageKeys(raw).filter((k) => !imagesAllowed || (k !== QUESTION_IMAGE_FIELD && !/^options\[\d+\]\.option_image_url$/.test(k)));
+    if (imageKeys.length > 0) e.push(`Image fields are not accepted here: ${imageKeys.join(', ')}.`);
+    const refuseImage = (value: unknown, label: string) => {
+      if (value !== undefined && storedQuestionImageHash(value) === null) {
+        e.push(`${label} is not one of our uploaded images. Upload it in the Images step and paste the copied link.`);
+      }
+    };
+    if (imagesAllowed) refuseImage(raw[QUESTION_IMAGE_FIELD], 'question_image');
 
     const unknown = Object.keys(raw).filter((k) => !ALLOWED_ITEM_FIELDS.has(k) && !IMAGE_FIELD_REGEX.test(k));
     if (unknown.length > 0) e.push(`Unknown item field(s): ${unknown.join(', ')}.`);
@@ -423,6 +446,7 @@ export class QuestionValidationService {
       if (raw.options.length !== 4) e.push(`Exactly 4 options are required (got ${raw.options.length}).`);
       const keys = new Set<string>();
       const texts = new Set<string>();
+      const images = new Set<string>();
       raw.options.forEach((opt: unknown, idx: number) => {
         if (!isPlainObject(opt)) {
           e.push(`Option ${idx + 1} is not an object.`);
@@ -434,6 +458,15 @@ export class QuestionValidationService {
         else if (keys.has(opt.key as string)) e.push(`Duplicate option key "${opt.key}".`);
         else keys.add(opt.key as string);
 
+        const image = imagesAllowed ? opt[OPTION_IMAGE_FIELD] : undefined;
+        refuseImage(image, `Option ${idx + 1} image`);
+        const imageHash = storedQuestionImageHash(image);
+        if (imageHash) {
+          if (images.has(imageHash)) e.push(`Duplicate option image in option ${idx + 1}.`);
+          images.add(imageHash);
+        }
+
+        if (image !== undefined && opt.text === '') return; // an option that is only an image (a bad image is reported above)
         if (typeof opt.text !== 'string' || !opt.text.trim()) e.push(`Option ${idx + 1} text is empty.`);
         else if (opt.text.length > QF_MAX_OPTION_CHARS) e.push(`Option ${idx + 1} text exceeds ${QF_MAX_OPTION_CHARS} characters.`);
         else {
@@ -519,7 +552,11 @@ export class QuestionValidationService {
     const sanitized: QuestionAuthoringItem = {
       ...item,
       stem: clean(item.stem, 'stem', true),
-      options: item.options.map((o, idx) => ({ key: o.key, text: clean(o.text, `options[${idx}].text`, false) })),
+      options: item.options.map((o, idx) => ({
+        key: o.key,
+        text: clean(o.text, `options[${idx}].text`, false),
+        ...(o.option_image_url ? { option_image_url: o.option_image_url } : {}),
+      })),
       explanationMd: clean(item.explanationMd, 'explanationMd', true),
     };
     if (item.distractorRationale) {
@@ -537,7 +574,7 @@ export class QuestionValidationService {
     // Post-sanitize emptiness: sanitizer must not leave required text empty.
     if (!sanitized.stem.trim()) gate.errors.push('stem is empty after sanitization.');
     sanitized.options.forEach((o, idx) => {
-      if (!o.text.trim()) gate.errors.push(`options[${idx}].text is empty after sanitization.`);
+      if (!o.text.trim() && (!o.option_image_url || item.options[idx].text !== '')) gate.errors.push(`options[${idx}].text is empty after sanitization.`);
     });
     if (sanitized.explanationMd.trim().length < QF_MIN_EXPLANATION_CHARS) {
       gate.errors.push(`explanationMd is shorter than ${QF_MIN_EXPLANATION_CHARS} characters after sanitization.`);
@@ -547,12 +584,47 @@ export class QuestionValidationService {
     return sanitized;
   }
 
+  /** An image that passed the address rule must also be in our storage; a question never points at a missing file. */
+  private static async checkImagesExist(itemReports: QuestionItemGateReport[], items: Array<QuestionAuthoringItem | null>, lookups: QuestionGateLookups): Promise<void> {
+    const imagesOf = (item: QuestionAuthoringItem) =>
+      [
+        { label: 'question_image', url: item.question_image_url },
+        ...item.options.map((o) => ({ label: `Option ${o.key} image`, url: o.option_image_url })),
+      ].flatMap(({ label, url }) => (url ? [{ label, hash: storedQuestionImageHash(url) }] : []));
+    const withImages = items.flatMap((item, index) => (item ? [{ index, images: imagesOf(item) }] : [])).filter((x) => x.images.length > 0);
+    if (withImages.length === 0) return;
+
+    let missing: Set<string> | null = null;
+    let reason = 'no image lookup available';
+    try {
+      const hashes = [...new Set(withImages.flatMap((x) => x.images.map((i) => i.hash)).filter((h): h is string => h !== null))];
+      if (lookups.findMissingImages) {
+        const rows = await lookups.findMissingImages(hashes);
+        if (Array.isArray(rows)) missing = new Set(rows);
+        else reason = 'unexpected image lookup response';
+      }
+    } catch (err) {
+      reason = errMessage(err);
+    }
+    for (const { index, images } of withImages) {
+      const gate = itemReports[index].gates.GATE_2_SECURITY;
+      if (!missing) gate.errors.push(`Image lookup failed (fail-closed): ${reason}`);
+      else {
+        images.forEach(({ label, hash }) => {
+          if (hash === null || missing!.has(hash)) gate.errors.push(`${label} was not found in our images. Upload it again and paste the new link.`);
+        });
+      }
+      finalizeGate(gate);
+      if (!gate.passed) items[index] = null;
+    }
+  }
+
   private static securityChecks(value: string, path: string, gate: QuestionGateReport, scanMdx: boolean): void {
     if (IFRAME_OR_SCRIPT_REGEX.test(value)) gate.errors.push(`${path}: script/iframe/embedded markup is forbidden.`);
     if (RAW_HTML_TAG_REGEX.test(value)) gate.errors.push(`${path}: raw HTML is not allowed.`);
     if (EVENT_HANDLER_REGEX.test(value)) gate.errors.push(`${path}: inline event handlers are forbidden.`);
     if (DANGEROUS_SCHEME_REGEX.test(value)) gate.errors.push(`${path}: dangerous URL scheme (javascript:/data:/file:/blob:) detected.`);
-    if (MARKDOWN_IMAGE_REGEX.test(value)) gate.errors.push(`${path}: images are not accepted in QF-1.`);
+    if (MARKDOWN_IMAGE_REGEX.test(value)) gate.errors.push(`${path}: an image inside the text is not accepted; use the image columns.`);
     if (scanMdx) {
       const scan = MdxSecurityScanner.scan(value);
       if (!scan.isSafe) {
@@ -624,7 +696,7 @@ export class QuestionValidationService {
     try {
       exactRows = await lookups.findExactDuplicates(
         topicId,
-        candidates.map((c) => c.item.stem)
+        candidates.map((c) => duplicateText(c.item.stem, c.item))
       );
       if (!Array.isArray(exactRows) || exactRows.length !== candidates.length) {
         throw new Error('checksum lookup returned an unexpected row count');
@@ -668,8 +740,13 @@ export class QuestionValidationService {
     candidates.forEach((c, ci) => {
       const ir = itemReports[c.index];
       const gate = ir.gates.GATE_5_ANTI_DUPLICATE;
-      const consider = (match: NearDuplicateMatch, label: string) => {
-        if (match.similarity >= QF_NEAR_DUP_REJECT_THRESHOLD) {
+      const figures = figureKey(c.item);
+      // owner, option B: the same wording with DIFFERENT figures is another question ("Which figure comes next?"): a warning
+      const consider = (match: NearDuplicateMatch, label: string, otherFigures: string) => {
+        if (match.similarity >= QF_NEAR_DUP_REJECT_THRESHOLD && figures !== otherFigures) {
+          gate.warnings.push(`Same wording as ${label} but different figures (${match.similarity.toFixed(2)}) — reviewer must check.`);
+          ir.nearDuplicates.push(match);
+        } else if (match.similarity >= QF_NEAR_DUP_REJECT_THRESHOLD) {
           gate.errors.push(`Near-duplicate (${match.similarity.toFixed(2)}) of ${label}.`);
           ir.nearDuplicates.push(match);
         } else if (match.similarity >= QF_NEAR_DUP_WARN_THRESHOLD) {
@@ -683,7 +760,8 @@ export class QuestionValidationService {
         const sim = jaccardSimilarity(c.item.stem, row.stem);
         consider(
           { scope: 'EXISTING', similarity: sim, versionId: row.versionId, stemPreview: preview(row.stem) },
-          `existing version ${row.versionId.slice(0, 8)}`
+          `existing version ${row.versionId.slice(0, 8)}`,
+          row.figures ?? ''
         );
       });
 
@@ -698,7 +776,8 @@ export class QuestionValidationService {
             clientRef: itemReports[other.index].clientRef,
             stemPreview: preview(other.item.stem),
           },
-          `batch item "${itemReports[other.index].clientRef}"`
+          `batch item "${itemReports[other.index].clientRef}"`,
+          figureKey(other.item)
         );
       }
     });

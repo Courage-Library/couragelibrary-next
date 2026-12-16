@@ -9,6 +9,7 @@
  *   validateReport     the "Report this question" input rules (mirrored by fn_report_question)
  */
 import { PRACTICE_COPY } from "@/content/practice";
+import { questionImageSrc } from "@/lib/images/question-image";
 
 export const SET_SIZES = [5, 10, 20] as const;
 export type SetSize = (typeof SET_SIZES)[number];
@@ -87,14 +88,14 @@ export type PracticeQuestion = {
   options: Array<{ key: string; text: string; imageUrl: string | null }>;
   topicId: string | null;
   /** other-language versions of the same question (EN/HI toggle); empty → no toggle */
-  alternates: Array<{ language: ContentLanguage; versionId: string; text: string; options: Array<{ key: string; text: string; imageUrl: string | null }> }>;
+  alternates: Array<{ language: ContentLanguage; versionId: string; text: string; imageUrl: string | null; options: Array<{ key: string; text: string; imageUrl: string | null }> }>;
 };
 
 const lang = (l: string): ContentLanguage => (l === "hi" ? "hi" : "en");
 const opts = (v: VersionRow) =>
   [...v.options]
     .sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0) || a.option_key.localeCompare(b.option_key))
-    .map((o) => ({ key: o.option_key, text: o.option_text ?? "", imageUrl: o.option_image_url ?? null }));
+    .map((o) => ({ key: o.option_key, text: o.option_text ?? "", imageUrl: questionImageSrc(o.option_image_url) }));
 
 /** Builds the client payload field by field — nothing else from the row can leak (keys live in question_answers). */
 export function toPracticeQuestion(primary: VersionRow, alternates: VersionRow[] = [], topicId: string | null = null): PracticeQuestion {
@@ -103,12 +104,12 @@ export function toPracticeQuestion(primary: VersionRow, alternates: VersionRow[]
     versionId: primary.id,
     language: lang(primary.language),
     text: primary.question_text,
-    imageUrl: primary.question_image_url ?? null,
+    imageUrl: questionImageSrc(primary.question_image_url),
     options: opts(primary),
     topicId,
     alternates: alternates
       .filter((a) => a.question_id === primary.question_id && a.id !== primary.id && lang(a.language) !== lang(primary.language))
-      .map((a) => ({ language: lang(a.language), versionId: a.id, text: a.question_text, options: opts(a) })),
+      .map((a) => ({ language: lang(a.language), versionId: a.id, text: a.question_text, imageUrl: questionImageSrc(a.question_image_url), options: opts(a) })),
   };
 }
 

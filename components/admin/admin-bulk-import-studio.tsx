@@ -6,6 +6,7 @@ import {
   AdminCategoryItem,
   AdminSectionItem,
 } from "@/services/admin.service";
+import { looksLikeImageLink } from "@/lib/images/question-image";
 import { StudioField, StudioPageHeader, StudioPanel, studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
 import { StudioDrawer } from "@/components/admin/studio/studio-drawer";
 import { QuestionRenderer } from "@/components/ui/domain/question-renderer";
@@ -1191,7 +1192,7 @@ Paste your questions below this line:`;
               </div>
               {(typeFigText || typeFigOpts || typeImgOpts) && (
                 <p className="text-[13px] text-warning-800" data-bulk-image-limit="">
-                  Rows with an image are not imported today (the checks refuse them). A plain link in the text is imported as text only. See step 2.
+                  Upload the images in step 2 and use their links. Links to other websites are not imported.
                 </p>
               )}
             </div>
@@ -1265,7 +1266,7 @@ Paste your questions below this line:`;
           <StudioPanel className="space-y-4">
             <h2 className="text-[15px] font-bold text-fg">Add images</h2>
             <p role="note" className="rounded-control border border-warning-200 bg-warning-50 p-3 text-[13px] text-warning-900" data-bulk-image-limit="">
-              You can upload images and copy their links, but today&apos;s checks do not import a row that uses an image: the image column, image options, or an image written into the question, an option or the explanation. Such rows are listed as not imported. A plain link typed into the text is imported, but as text: students see the link, not the picture.
+              Only images uploaded here are accepted. Paste a copied link into the question_image column, or use it as an option (options_type image or mixed). A link to another website, or an image written into the text itself, is not imported. A plain link typed into the text is imported, but as text: students see the link, not the picture.
             </p>
             <div
               onDragOver={(e) => {
@@ -1674,12 +1675,12 @@ Paste your questions below this line:`;
               questionNumber={examPreviewIndex + 1}
               totalQuestions={parsedRows.length}
               questionText={currentPreviewQuestion.question_text || ""}
-              questionImageUrl={currentPreviewQuestion.question_image || null}
+              questionImageUrl={currentPreviewQuestion.question_image?.trim() || null}
               optionsType={(currentPreviewQuestion.options_type || "text").toLowerCase()}
               options={(["A", "B", "C", "D"] as const).map((key) => {
                 const val = previewOptions[key];
-                const isImg = typeof val === "string" && /^https?:\/\//.test(val) && (currentPreviewQuestion.options_type || "").toLowerCase() === "image";
-                if (isImg) return { key, text: "", imageUrl: val };
+                const type = (currentPreviewQuestion.options_type || "").trim().toLowerCase();
+                if (typeof val === "string" && val.trim() && (type === "image" || (type === "mixed" && looksLikeImageLink(val)))) return { key, text: "", imageUrl: val.trim() };
                 if (val && typeof val === "object") return { key, text: String((val as { text?: string }).text ?? ""), imageUrl: (val as { image?: string }).image };
                 return { key, text: String(val ?? "") };
               })}

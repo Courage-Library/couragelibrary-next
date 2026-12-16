@@ -2,11 +2,11 @@ import { createServerSupabaseClient, createAdminServerSupabaseClient } from "@/l
 import { fillHiddenTopics } from "@/lib/taxonomy/hidden-node-names.server";
 import { errorCode, reportWriteFailure } from "@/lib/ops/write-failure";
 import { LearningResolverService, type ResolvedLearningDocument, type LearningDocumentType } from "@/services/learning/learning-resolver.service";
-import { toPublicDrillQuestions } from "@/services/mistakes/drill-payload";
+import { toPublicDrillQuestions, withDrillImages } from "@/services/mistakes/drill-payload";
 import { rpcJsonObject } from "@/lib/supabase/rpc";
 import { validAnswerKey } from "@/lib/questions/answer-key";
 import { answeredVersionIdOf, correctionFor, listTextFor, type VersionSnapshot } from "@/lib/questions/correction-core";
-import { loadCurrentVersions, loadVersionSnapshots } from "@/lib/questions/versions-server";
+import { loadCurrentVersions, loadVersionImages, loadVersionSnapshots } from "@/lib/questions/versions-server";
 
 export interface ResolvedLearningResource {
   id: string;
@@ -115,10 +115,12 @@ export interface MistakeDetail {
   /** the corrected (current) version when it differs from the answered one — "This question was corrected" */
   correction?: VersionSnapshot | null;
   questionText: string;
+  questionImageUrl?: string | null;
   options: Array<{
     id: string;
     key: string;
     text: string;
+    imageUrl?: string | null;
     isCorrect?: boolean;
   }>;
   /** null = no valid answer key (QB-KEY-1) */
@@ -174,6 +176,7 @@ export type DrillQuestionOption = {
   content_text: string;
   option_text?: string;
   option_order: number;
+  image_url?: string;
 };
 
 export type DrillQuestionContext = {
@@ -189,6 +192,7 @@ export type DrillQuestion = {
   question_id: string;
   question_version_id?: string | null;
   question_text: string;
+  image_url?: string;
   primary_cognitive_type_id: string;
   consecutive_correct: number;
   options: DrillQuestionOption[];
@@ -1313,6 +1317,7 @@ export class MistakeService {
       id: opt.id ?? `${shown?.id}:${opt.key}`,
       key: opt.key,
       text: opt.text,
+      imageUrl: opt.imageUrl ?? null,
       isCorrect: validKey !== null && opt.key === validKey,
     }));
 
@@ -1362,6 +1367,7 @@ export class MistakeService {
       questionVersionId: shown?.id ?? null,
       answeredVersionKnown: !!answered,
       questionText: shown?.questionText || "",
+      questionImageUrl: shown?.imageUrl ?? null,
       options,
       correctOptionKey: validKey,
       explanation: shown?.explanation || null,
@@ -1666,7 +1672,8 @@ export class MistakeService {
     if (!created || !created.success || !created.drill_id) {
       return { success: false, error: created?.error || "Could not create the drill." };
     }
-    const questions = toPublicDrillQuestions(created.questions);
+    const stored = toPublicDrillQuestions(created.questions);
+    const questions = withDrillImages(stored, await loadVersionImages(stored.map((q) => q.question_version_id)));
 
     return {
       success: true,
@@ -1704,8 +1711,9 @@ export class MistakeService {
     const d = drill as any;
     // Pre-submit payload (resume): the stored JSON is re-projected through the whitelist, never passed through.
     // MISTAKE-VERSION-1: a stored version that is no longer current is flagged — never shown as if current.
-    const questions = toPublicDrillQuestions(d.questions_data);
-    const current = await loadCurrentVersions(questions.map((q) => q.question_id));
+    const stored = toPublicDrillQuestions(d.questions_data);
+    const [current, images] = await Promise.all([loadCurrentVersions(stored.map((q) => q.question_id)), loadVersionImages(stored.map((q) => q.question_version_id))]);
+    const questions = withDrillImages(stored, images);
     for (const q of questions) if (correctionFor(q.question_version_id ?? null, current.get(q.question_id))) q.corrected = true;
     return {
       success: true,

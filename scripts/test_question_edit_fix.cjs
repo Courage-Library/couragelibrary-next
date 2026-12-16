@@ -141,6 +141,8 @@ function makeDb() {
       state.calls.push({ op: 'rpc', name, args });
       return { data: { success: true, version_id: 'v2', version_number: 2 }, error: null };
     },
+    // BULK-IMPORT-IMAGES: the bucket holds exactly the images a…a and b…b
+    storage: { from: () => ({ list: async (_folder, { search }) => ({ data: /^(a{64}|b{64})\.webp$/.test(search) ? [{ name: search }] : [], error: null }) }) },
     auth: { getUser: async () => ({ data: { user: ADMIN }, error: null }) },
   };
 }
@@ -159,6 +161,7 @@ globalThis.fetch = async () => {
 };
 globalThis.WebSocket ??= class {};
 delete process.env.ADMIN_MFA_REQUIRED;
+process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://projectref.supabase.co'; // made-up host: only images of this host are ours
 
 /** fresh copies of the edit path, with changed sources for the negative controls */
 function loadPath(changed = {}) {
@@ -259,7 +262,7 @@ const SCENARIOS = [
       [{ correctKey: 'Z' }, /correctKey/],
       [{ explanationMd: 'short' }, /explanationMd/],
       [{ stem: `${STEM} <script>alert(1)</script>` }, /forbidden|not allowed/],
-      [{ question_image_url: 'https://x.invalid/a.png' }, /Image fields/],
+      [{ question_image_url: 'https://x.invalid/a.png' }, /not one of our uploaded images/],
       [{ sourceType: 'PYQ' }, /PYQ items require/],
       [{ sourceType: 'PYQ', pyq: { ...PAPER, year: 1900 } }, /pyq\.year/],
       [{ pyq: 'ssc-cgl' }, /pyq must be an object/],
@@ -272,6 +275,28 @@ const SCENARIOS = [
     refused(await m.review.qfEditDraftAction('v1', reviewItem()), /Exact duplicate/);
     setWorld({ lifecycle: 'IN_REVIEW' });
     refused(await m.review.qfEditDraftAction('v1', reviewItem()), /Only DRAFT or CHANGES_REQUESTED/);
+  }],
+  // BULK-IMPORT-IMAGES (owner, 2026-12-16): a question with a figure and image options can be edited without losing them
+  ['I-1', 'an edit (Bank, Review) and a revision keep the figure and the option images', async (m) => {
+    const url = (c) => `https://projectref.supabase.co/storage/v1/object/public/question-images/questions/${c.repeat(64)}.webp`;
+    const kept = (name) => {
+      const p = rpc(name).args.p_payload;
+      same([p.question_image_url, p.options.map((o) => o.option_image_url ?? null)], [url('a'), [null, url('b'), null, null]], `${name} images`);
+    };
+    const bank = () => bankForm({ questionImageUrl: url('a'), optBImg: url('b') });
+    setWorld();
+    saved(await m.bank.updateQuestionHierarchyAction(null, bank()), 'fn_update_question_draft');
+    kept('fn_update_question_draft');
+    setWorld({ lifecycle: 'PUBLISHED' });
+    saved(await m.bank.updateQuestionHierarchyAction(null, bank()), 'fn_create_question_revision');
+    kept('fn_create_question_revision');
+    setWorld();
+    const item = reviewItem({ question_image_url: url('a') });
+    item.options = item.options.map((o) => (o.key === 'B' ? { ...o, option_image_url: url('b') } : o));
+    saved(await m.review.qfEditDraftAction('v1', item), 'fn_update_question_draft');
+    kept('fn_update_question_draft');
+    setWorld();
+    refused(await m.review.qfEditDraftAction('v1', reviewItem({ question_image_url: url('c') })), /GATE_2_SECURITY/);
   }],
   ['P-1', 'Bank past paper: the exam title becomes its slug (any case; an inactive exam too)', async (m) => {
     for (const [title, slug] of [['SSC CGL', 'ssc-cgl'], [' ssc cgl ', 'ssc-cgl'], ['SSC GD', 'ssc-gd'], ['ssc-cgl', 'ssc-cgl']]) {
@@ -373,6 +398,7 @@ const CONTROLS = [
   ['N-12', 'fields the form did not send are cleared', () => swap(AUTHORING, 'merged[key] = stored[key] ?? null;', 'merged[key] = null;'), ['K-1', 'K-3']],
   ['N-13', 'a revision starts from the newest version, published or not', () => swap(SERVICE, "      .order('is_current', { ascending: false })\n", ''), ['K-3']],
   ['N-14', 'the stored past paper / "adapted" not kept', () => swap(SERVICE, 'if (item) item = keepStoredPastPaper(item, stored);', ''), ['K-4', 'K-5']],
+  ['N-15', 'an edit drops the images', () => swap(SERVICE, '...toRpcContent(s),', 'options: s.options.map((o) => ({ key: o.key, text: o.text })),'), ['I-1']],
 ];
 
 (async () => {

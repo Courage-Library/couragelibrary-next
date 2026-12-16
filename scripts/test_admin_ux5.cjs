@@ -292,7 +292,8 @@ const PINS = {
   // CF-IMAGES-HEALTH Part 1 (owner, 2026-12-15): re-pinned — only uploadBulkImportImageAction changed (+ one import); the
   // rest of actions.ts is byte-pinned to main a34109f8 by CF-IMAGES-HEALTH U-14
   // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only updateQuestionHierarchyAction changed (a form naming another exam is refused)
-  'app/(site)/admin/actions.ts': 'f293cb1b34bb9553',
+  // BULK-IMPORT-IMAGES (owner, 2026-12-16): re-pinned — only questionFormToItem (the question form's image fields) changed
+  'app/(site)/admin/actions.ts': '541928bac6c33eff',
   'app/(site)/admin/mock-tests/patterns/from-ai/actions.ts': '654c5593cec33cae',
   'app/(site)/admin/live-tests/actions.ts': '294c503c1a7ab343',
   // ADMIN-UX-6 option A (owner-approved): approve checks 10/10 server-side + writes the EXAM_KNOWLEDGE_APPROVE audit row;

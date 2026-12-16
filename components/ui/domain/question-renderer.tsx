@@ -3,6 +3,8 @@ import { Bookmark, Check, X } from "lucide-react";
 import type { OptionItem } from "@/components/assessment/question-options";
 import { Badge } from "../badge";
 import { cn } from "../cn";
+import { QuestionImage } from "@/components/questions/question-image";
+import { figureAlt, optionImageAlt } from "@/lib/images/question-image";
 
 export type QuestionRendererProps = {
   questionNumber: number;
@@ -44,14 +46,11 @@ const LETTER_BOX: Record<OptionState, string> = {
   wrong: "bg-answer-wrong-border text-fg-inverse",
 };
 
-function OptionContent({ option }: { option: OptionItem }) {
+function OptionContent({ option, zoom }: { option: OptionItem; zoom: boolean }) {
   return (
     <>
       {option.text && <span className="text-body">{option.text}</span>}
-      {option.imageUrl && (
-        // eslint-disable-next-line @next/next/no-img-element -- question media is served from storage
-        <img src={option.imageUrl} alt={`Option ${option.key}`} className="max-h-48 w-auto max-w-full rounded-badge object-contain" />
-      )}
+      <QuestionImage key={option.imageUrl ?? "none"} src={option.imageUrl} alt={optionImageAlt(option.key)} kind="option" zoom={zoom} />
     </>
   );
 }
@@ -113,10 +112,7 @@ export function QuestionRenderer({
       <div id={headingId} className="whitespace-pre-line text-body-lg text-fg">
         {questionText}
       </div>
-      {questionImageUrl && (
-        // eslint-disable-next-line @next/next/no-img-element -- question media is served from storage with intrinsic sizes
-        <img src={questionImageUrl} alt={questionImageAlt ?? `Figure for question ${questionNumber}`} className="max-h-80 w-auto max-w-full rounded-control border border-line object-contain" />
-      )}
+      <QuestionImage key={questionImageUrl ?? "none"} src={questionImageUrl} alt={questionImageAlt ?? figureAlt(questionNumber)} />
 
       {review ? (
         <ul aria-label={`Options for question ${questionNumber}`} className={cn("grid gap-2", optionsType === "image" ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1")}>
@@ -131,7 +127,7 @@ export function QuestionRenderer({
                 </span>
                 <span className="sr-only">Option {o.key}: </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-2 pt-0.5">
-                  <OptionContent option={o} />
+                  <OptionContent option={o} zoom />
                   {(isYours || isCorrect) && (
                     <span className="flex flex-wrap gap-x-3 gap-y-1 text-body-sm font-semibold">
                       {isYours && (
@@ -180,7 +176,8 @@ export function QuestionRenderer({
               </span>
               <span className="flex min-w-0 flex-1 flex-col gap-2 pt-0.5">
                 <span className="sr-only">Option {o.key}: </span>
-                <OptionContent option={o} />
+                {/* inside a label: a click selects the option, so no enlarge button here */}
+                <OptionContent option={o} zoom={false} />
               </span>
             </label>
           ))}

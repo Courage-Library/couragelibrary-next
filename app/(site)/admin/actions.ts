@@ -840,7 +840,7 @@ export async function toggleDailyMockDayAction(templateId: string, currentActive
 
 /**
  * QF-1: builds a QuestionAuthoringItem from the question manager form.
- * Image fields are passed through so Gate 1 rejects them (images arrive in QF-3).
+ * BULK-IMPORT-IMAGES: the figure and the option images are passed on as they are; the gates accept only our uploaded images.
  */
 function questionFormToItem(formData: FormData): QuestionAuthoringItem {
   const text = (k: string) => ((formData.get(k) as string) || "").trim();
@@ -852,7 +852,7 @@ function questionFormToItem(formData: FormData): QuestionAuthoringItem {
     stem: text("statement"),
     language: language === "hindi" || language === "hi" ? "hi" : "en",
     difficulty: (text("difficulty") || "medium").toLowerCase(),
-    options: (["A", "B", "C", "D"] as QuestionOptionKey[]).map((key) => ({ key, text: text(`opt${key}Text`) })),
+    options: (["A", "B", "C", "D"] as QuestionOptionKey[]).map((key) => ({ key, text: text(`opt${key}Text`), ...(text(`opt${key}Img`) ? { option_image_url: text(`opt${key}Img`) } : {}) })),
     // QB-KEY-1: no default key — an empty key is rejected by the Question Factory validator
     correctKey: text("correctOptionKey").toUpperCase(),
     explanationMd: text("explanation"),
@@ -861,10 +861,7 @@ function questionFormToItem(formData: FormData): QuestionAuthoringItem {
   if (pyqYear || pyqSource) {
     item.pyq = { examSlug: pyqSource, year: Number(pyqYear), reference: `${pyqSource} ${pyqYear}`.trim() };
   }
-  const imageFields = ["questionImageUrl", "optAImg", "optBImg", "optCImg", "optDImg"].filter((k) => text(k));
-  if (imageFields.length > 0 || text("optionsType").toLowerCase() === "image") {
-    item.question_image_url = imageFields.join(",") || "image-options";
-  }
+  if (text("questionImageUrl")) item.question_image_url = text("questionImageUrl");
   return item as unknown as QuestionAuthoringItem;
 }
 

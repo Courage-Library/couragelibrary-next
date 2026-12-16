@@ -2,6 +2,17 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## LIVE-TEST-IMAGE-COLUMNS (BULK-IMPORT-IMAGES, 2026-12-16 — owner: not in that lane): live tests and battles show no images
+
+**What:** both features are switched off, so no student is affected today.
+- Live tests: `services/live-test-runner.service.ts:213,219` selects `image_url` from `question_versions` and
+  `question_options`. Those columns do not exist; the real ones are `question_image_url` and `option_image_url`.
+- Battles: `fn_get_active_battle_round` (SQL) returns the wording and the option texts only.
+
+**The task, before either feature is switched on:** read the real columns, send `questionImageUrl` / `imageUrl` to the
+shared exam components (they already show them through `QuestionImage`), and extend the gate BULK-IMPORT-IMAGES I-09 to
+both screens. The battle change needs a migration. No answer data may be added to either payload.
+
 ## SMOKE-GOOGLE-CONFIG-1 — DONE on the lane, closes with its release (owner, 2026-12-15): GOOGLE-CONFIG flaked twice; image check blocking
 
 **Absorbs SMOKE-GOOGLE-CONFIG-DETAIL** (logged after the ADMIN-UX-15 release, 2026-12-14, on the unpushed local branch

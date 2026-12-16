@@ -265,17 +265,19 @@ function rulePublish(review) {
   assert(approve && !/publish/i.test(approve), 'approve publishes');
 }
 const PIN_FILES = {
+  // BULK-IMPORT-IMAGES (owner, 2026-12-16): re-pinned — actions.ts (questionFormToItem) and the four question-factory services
+  // below carry the image fields; what they accept and refuse is checked by scripts/test_bulk_import_images.cjs
   // CF-IMAGES-HEALTH Part 1 (owner, 2026-12-15): re-pinned — only uploadBulkImportImageAction + its two imports changed;
   // the rest of actions.ts and the import mechanism are byte-pinned to main a34109f8 by CF-IMAGES-HEALTH U-14
   // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only updateQuestionHierarchyAction changed (a form naming another exam is refused)
-  'app/(site)/admin/actions.ts': 'f293cb1b34bb9553',
+  'app/(site)/admin/actions.ts': '541928bac6c33eff',
   'actions/question-factory.actions.ts': '7335747481c862ab',
-  'services/question-factory/question-csv-importer.service.ts': '51c4d50a97f52d67',
-  'services/question-factory/question-validation.service.ts': '8c9029d5e234990d',
+  'services/question-factory/question-csv-importer.service.ts': '908cad5fc7ae1d0e',
+  'services/question-factory/question-validation.service.ts': '47288b28016e867c',
   // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only the edit / revision functions changed (stored exam, kept authoring
   // data; gate: test_question_edit_fix.cjs); import, review and publish are as on main 44ec9a37
-  'services/question-factory/admin-question-factory.service.ts': 'f2d730b9a2e03bf6',
-  'services/question-factory/question-factory-importer.service.ts': '5ede62f02cf59137',
+  'services/question-factory/admin-question-factory.service.ts': '5041a79e2bbb3e84',
+  'services/question-factory/question-factory-importer.service.ts': '9a2e585f0a79f71c',
   'services/question-factory/question-prompt-builder.service.ts': '248587bff05da43f',
   'lib/admin/bulk-importer.ts': 'a4fff78bd58c32b1',
   'lib/admin/csv-parser.ts': '55eacbabdfff85e6',
@@ -357,7 +359,7 @@ async function ruleImageLimit(bulk) {
     assert(String(pick(cleaned)).includes(IMG), `a plain link in the ${k} is no longer kept as text: change the Bulk import image text with it`);
   }
   const b = code(bulk);
-  assert(/data-bulk-image-limit/.test(b) && /do not import a row that uses an image/.test(b), 'the Bulk import image-limit text is missing');
+  assert(/data-bulk-image-limit/.test(b) && /Only images uploaded here are accepted\./.test(b), 'the Bulk import image text is missing');
   assert(/A plain link typed into the text is imported, but as text: students see the link, not the picture\./.test(b), 'the Bulk import text does not say what happens to a plain link');
   return Object.keys(forms).length;
 }
@@ -481,9 +483,9 @@ function ruleKeys(review) {
     await fires(() => ruleLoader(SRC.svc, { ...screens, review: swap(SRC.review, '<StudioField label="How it was added"', '<StudioField label="Added by"') }), 'added by filter');
     return '9 .from( (main 8)';
   });
-  await test('U-09 image limit (D2): the real checks refuse every image form; the text says so', async () => {
+  await test('U-09 image limit (D2; BULK-IMPORT-IMAGES): the real checks refuse an outside image in every form; the text says so', async () => {
     const n = await ruleImageLimit(SRC.bulk);
-    await fires(() => ruleImageLimit(swap(SRC.bulk, 'do not import a row that uses an image', 'import rows with images')), 'text removed');
+    await fires(() => ruleImageLimit(swap(SRC.bulk, 'Only images uploaded here are accepted.', 'Images are accepted.')), 'text removed');
     await fires(() => ruleImageLimit(swap(SRC.bulk, 'students see the link, not the picture.', 'images are not supported.')), 'plain-link sentence removed');
     return `${n} image forms refused by gate 1 / gate 2; plain links in question, option, explanation kept as text`;
   });
@@ -526,8 +528,9 @@ function ruleKeys(review) {
         'Row 7: correct_answer "E" must be A, B, C, or D',
         'Missing required columns: options, explanation',
         'explanationMd must be at least 40 characters.',
-        'Rows 1–20: 2 rejected — Row 4: Image fields are not accepted in QF-1: question_image_url.',
-        'Rows 21–40: 3 rejected — Row 2: stem: images are not accepted in QF-1.',
+        'Rows 1–20: 2 rejected — Row 4: Image fields are not accepted here: question_image_url.', // BULK-IMPORT-IMAGES: today's texts
+        'Rows 21–40: 3 rejected — Row 2: stem: an image inside the text is not accepted; use the image columns.',
+        'Row 2: question_image is not one of our uploaded images. Upload it in the Images step and paste the copied link.',
         'Import Finished: 18 saved as DRAFT (review & publish in Question Factory), 2 rejected.',
       ];
       for (const t of samples) {
@@ -541,7 +544,7 @@ function ruleKeys(review) {
     await rule(read(PM), SRC.generate);
     await fires(() => rule(swap(read(PM), '"the explanation needs at least $1 characters."', '"explanationMd must be at least $1 characters."'), SRC.generate), 'a field name left');
     await fires(() => rule(read(PM), swap(SRC.generate, '{it.errors.map((e, i) => <li key={i}>{plainMessage(e)}</li>)}', '{it.errors.map((e, i) => <li key={i}>{e}</li>)}')), 'Generate raw errors');
-    return '7 messages';
+    return '8 messages';
   });
 
   console.log(`\nADMIN-UX-11: ${passed}/${passed + failed} passed`);

@@ -397,12 +397,20 @@ function ruleLayout(studio) {
 // ------------------------------------------------------------------------------------------- B-10 images pinned
 // the Images step = main 78155566's bytes (CF-IMAGES-HEALTH owns the upload code; re-pinned on the rebase, same meaning)
 const IMAGES_PIN = '601ff29597013c6c';
+// BULK-IMPORT-IMAGES (2026-12-16): the step's ONE change is the note (images are imported now). The pin is the same: the old
+// note is put back before the hash, so any other change in the step still fails
+const IMAGES_NOTE = "Only images uploaded here are accepted. Paste a copied link into the question_image column, or use it as an option (options_type image or mixed). A link to another website, or an image written into the text itself, is not imported. A plain link typed into the text is imported, but as text: students see the link, not the picture.";
+const IMAGES_NOTE_BEFORE = "You can upload images and copy their links, but today&apos;s checks do not import a row that uses an image: the image column, image options, or an image written into the question, an option or the explanation. Such rows are listed as not imported. A plain link typed into the text is imported, but as text: students see the link, not the picture.";
 // ADMIN-CONSISTENCY-1 (15 Dec): re-pinned — the drawer's one change is the "Explanation" title, uppercase eyebrow → sentence case
-const DRAWER_PIN = '399d4fadeb72b046';
+// BULK-IMPORT-IMAGES (owner, 2026-12-16): re-pinned — the preview reads a row as the import does (an option link is an image)
+const DRAWER_PIN = 'd953cfbcfb3535dc';
 function ruleImages(studio) {
   const a = studio.indexOf('      {/* ============================== STEP 2 · IMAGES');
   const b = studio.indexOf('      </div>\n\n      {/* ============================== STEP 3', a);
-  assert(a > 0 && b > a && sha(studio.slice(a, b)) === IMAGES_PIN, `the Images step changed (${a > 0 && b > a ? sha(studio.slice(a, b)) : 'missing'} ≠ ${IMAGES_PIN})`);
+  const step = studio.slice(a, b);
+  assert(step.split(IMAGES_NOTE).length === 2, 'the Images step does not say which images are accepted');
+  const before = step.replace(IMAGES_NOTE, () => IMAGES_NOTE_BEFORE);
+  assert(a > 0 && b > a && sha(before) === IMAGES_PIN, `the Images step changed (${a > 0 && b > a ? sha(before) : 'missing'} ≠ ${IMAGES_PIN})`);
   const d = studio.indexOf('      {/* PREVIEW AS STUDENT');
   const e = studio.indexOf('    </div>\n  );\n}\n', d);
   assert(d > 0 && sha(studio.slice(d, e)) === DRAWER_PIN, 'the preview drawer changed');

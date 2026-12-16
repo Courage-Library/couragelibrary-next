@@ -6,7 +6,9 @@ import Link from "next/link";
 import { Button } from "@/components/ui/legacy/button";
 import { Badge } from "@/components/ui/legacy/badge";
 import { Card } from "@/components/ui/legacy/card";
-import { DrillSubmissionResult } from "@/services/mistake.service";
+import { DrillSubmissionResult, type DrillQuestion } from "@/services/mistake.service";
+import { QuestionImage } from "@/components/questions/question-image";
+import { figureAlt, optionImageAlt } from "@/lib/images/question-image";
 import { MistakeBookmarkButton } from "@/components/mistakes/mistake-bookmark-button";
 import { ReportQuestionButton } from "@/components/practice/report-question-button";
 import {
@@ -25,10 +27,13 @@ import {
 
 interface MistakeDrillResultProps {
   result: DrillSubmissionResult;
+  /** the drill's questions as shown (their images; the stored result holds text only) */
+  questions?: DrillQuestion[];
   onRestart?: () => void;
 }
 
-export function MistakeDrillResult({ result, onRestart }: MistakeDrillResultProps) {
+export function MistakeDrillResult({ result, questions = [], onRestart }: MistakeDrillResultProps) {
+  const shown = new Map(questions.map((q) => [q.question_id, q]));
   const coinsEnabled = useCoinsEnabled();
   const [activeFilter, setActiveFilter] = useState<"ALL" | "CORRECT" | "INCORRECT">("ALL");
   const [expandedQuestions, setExpandedQuestions] = useState<Record<string, boolean>>({});
@@ -272,6 +277,7 @@ export function MistakeDrillResult({ result, onRestart }: MistakeDrillResultProp
               {/* Collapsible Content */}
               {isExpanded && (
                 <div className="space-y-4 pt-3 border-t border-slate-100 text-xs">
+                  <QuestionImage src={shown.get(ev.question_id)?.image_url} alt={figureAlt()} />
                   {/* Options Comparison */}
                   <div className="grid grid-cols-1 gap-2">
                     {ev.options.map((opt) => {
@@ -290,9 +296,12 @@ export function MistakeDrillResult({ result, onRestart }: MistakeDrillResultProp
                           key={opt.id || opt.option_key}
                           className={`p-3 rounded-xl border flex items-start justify-between gap-3 text-xs ${rowClass}`}
                         >
-                          <div className="flex items-start gap-2.5">
+                          <div className="flex min-w-0 flex-1 items-start gap-2.5">
                             <span className="font-bold shrink-0">{opt.option_key}.</span>
-                            <span>{opt.content_text || opt.option_text}</span>
+                            <span className="min-w-0 flex-1 space-y-1.5">
+                              <QuestionImage src={shown.get(ev.question_id)?.options.find((o) => o.option_key === opt.option_key)?.image_url} alt={optionImageAlt(opt.option_key)} kind="option" />
+                              {(opt.content_text || opt.option_text) && <span className="block">{opt.content_text || opt.option_text}</span>}
+                            </span>
                           </div>
 
                           <div className="shrink-0 flex items-center gap-1.5">

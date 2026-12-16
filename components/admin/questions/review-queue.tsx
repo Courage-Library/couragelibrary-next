@@ -20,6 +20,8 @@ import {
   type QuestionReviewQueueItem,
   type QuestionVersionDetail,
 } from "@/types/question-factory";
+import { QuestionImage } from "@/components/questions/question-image";
+import { figureAlt, optionImageAlt } from "@/lib/images/question-image";
 import type { AutoCheck } from "@/lib/question-factory/auto-checks";
 import { StudioDrawer } from "@/components/admin/studio/studio-drawer";
 import { StudioField, StudioPageHeader, StudioPanel, studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
@@ -596,7 +598,8 @@ function ReviewPanel({
             <QuestionRenderer
               questionNumber={1}
               questionText={d.stem}
-              options={d.options.map((o) => ({ key: o.key, text: o.text }))}
+              questionImageUrl={d.imageUrl}
+              options={d.options.map((o) => ({ key: o.key, text: o.text, imageUrl: o.imageUrl }))}
               selectedOption={null}
               correctOption={d.correctKey ?? undefined}
               mode="review"
@@ -733,6 +736,8 @@ export function DraftEditor({
   // QB-KEY-1: no default key — a missing key stays empty and must be chosen explicitly
   const [correctKey, setCorrectKey] = useState(detail.correctKey ?? "");
   const [explanation, setExplanation] = useState(detail.explanationMd || "");
+  // BULK-IMPORT-IMAGES: the saved item is complete, so the images are sent back as they are (or removed on purpose)
+  const [imageUrl, setImageUrl] = useState(detail.imageUrl);
 
   const save = () => {
     const item: QuestionAuthoringItem = {
@@ -740,7 +745,8 @@ export function DraftEditor({
       stem,
       language: detail.language === "hi" ? "hi" : "en",
       difficulty: (["easy", "medium", "hard"].includes(difficulty) ? difficulty : "medium") as QuestionAuthoringItem["difficulty"],
-      options: options.map((o) => ({ key: o.key as QuestionOptionKey, text: o.text })),
+      ...(imageUrl ? { question_image_url: imageUrl } : {}),
+      options: options.map((o) => ({ key: o.key as QuestionOptionKey, text: o.text, ...(o.imageUrl ? { option_image_url: o.imageUrl } : {}) })),
       correctKey: correctKey as QuestionOptionKey,
       explanationMd: explanation,
       sourceType: (["ORIGINAL", "PYQ", "ADAPTED"].includes(String(meta.sourceType)) ? meta.sourceType : "ORIGINAL") as QuestionAuthoringItem["sourceType"],
@@ -757,6 +763,12 @@ export function DraftEditor({
       <StudioField label="Question" htmlFor="de-stem">
         <textarea id="de-stem" value={stem} onChange={(e) => setStem(e.target.value)} rows={4} className={`${studioControl} py-2`} />
       </StudioField>
+      {imageUrl && (
+        <div className="space-y-2">
+          <QuestionImage src={imageUrl} alt={figureAlt()} />
+          <button type="button" onClick={() => setImageUrl(null)} className={studioQuietAction}>Remove figure</button>
+        </div>
+      )}
       <fieldset className="space-y-2">
         <legend className="text-caption font-medium text-cl-slate">Options — mark the correct one</legend>
         {options.map((o, idx) => (
@@ -768,7 +780,9 @@ export function DraftEditor({
               aria-label={`Option ${o.key}`}
               onChange={(e) => setOptions((prev) => prev.map((p, i) => (i === idx ? { ...p, text: e.target.value } : p)))}
               className={studioControl}
+              placeholder={o.imageUrl ? "Image only" : undefined}
             />
+            <QuestionImage src={o.imageUrl} alt={optionImageAlt(o.key)} kind="option" className="w-40 shrink-0" />
           </div>
         ))}
       </fieldset>

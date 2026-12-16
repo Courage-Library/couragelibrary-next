@@ -25,6 +25,8 @@ import { checkPracticeAnswerAction, type CheckAnswerResult } from "@/app/(site)/
 import { checkMemoryLockAnswerAction } from "@/app/(site)/memory-lock/actions";
 import { MEMORY_LOCK } from "@/content/memory-lock";
 import { AddToMemoryLockButton } from "@/components/memory-lock/add-to-memory-lock-button";
+import { EnlargeImageButton, QuestionImage } from "@/components/questions/question-image";
+import { figureAlt, optionImageAlt } from "@/lib/images/question-image";
 import { ReportQuestionButton } from "./report-question-button";
 
 const C = PRACTICE_COPY.runner;
@@ -63,7 +65,7 @@ export function PracticeRunner(props: {
     if (!q) return null;
     const want = lang[q.questionId] ?? q.language;
     const alt = q.alternates.find((a) => a.language === want);
-    return alt ? { versionId: alt.versionId, text: alt.text, options: alt.options, language: alt.language } : { versionId: q.versionId, text: q.text, options: q.options, language: q.language };
+    return alt ? { versionId: alt.versionId, text: alt.text, imageUrl: alt.imageUrl, options: alt.options, language: alt.language } : { versionId: q.versionId, text: q.text, imageUrl: q.imageUrl, options: q.options, language: q.language };
   }, [q, lang]);
 
   if ((finished || !q || !view) && props.memoryLock) {
@@ -158,31 +160,33 @@ export function PracticeRunner(props: {
         <p className="whitespace-pre-line text-body-lg text-fg" lang={view.language}>
           {view.text}
         </p>
-        {q.imageUrl && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={q.imageUrl} alt="" className="max-h-80 w-auto rounded-control border border-line" />
-        )}
+        <QuestionImage key={view.imageUrl ?? "none"} src={view.imageUrl} alt={figureAlt(index + 1)} eager />
         <fieldset className="flex flex-col gap-2" disabled={Boolean(result) || pending}>
           <legend className="sr-only">{C.progress(index + 1, questions.length)}</legend>
           {view.options.map((o) => {
             const chosen = selected[q.questionId] === o.key;
             const isKey = result?.correctKey === o.key;
             return (
+              <div key={o.key} className="relative">
               <label
-                key={o.key}
                 className={cn(
                   "flex min-h-12 cursor-pointer items-center gap-3 rounded-control border px-4 py-3 text-body has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus",
+                  o.imageUrl && "pr-16",
                   result && isKey ? "border-2 border-success-600 bg-success-50" : result && chosen ? "border-2 border-danger-300 bg-danger-50" : chosen ? "border-2 border-primary-600 bg-primary-50" : "border-line-control bg-surface",
                 )}
               >
                 <input type="radio" className="sr-only" name={`q-${q.questionId}`} value={o.key} checked={chosen} onChange={() => setSelected((m) => ({ ...m, [q.questionId]: o.key }))} />
                 <span className="font-semibold text-fg">{o.key}.</span>
-                <span className="flex-1 text-fg" lang={view.language}>
-                  {o.text}
+                <span className="min-w-0 flex-1 space-y-2 text-fg" lang={view.language}>
+                  <QuestionImage key={o.imageUrl ?? "none"} src={o.imageUrl} alt={optionImageAlt(o.key)} kind="option" zoom={false} eager />
+                  {o.text && <span className="block">{o.text}</span>}
                 </span>
-                {result && isKey && <CheckCircle2 aria-label={C.correct} className="size-5 shrink-0 text-success-700" />}
-                {result && chosen && !isKey && <XCircle aria-label={C.incorrect} className="size-5 shrink-0 text-danger-700" />}
+                {result && isKey && <CheckCircle2 aria-label={C.correct} className={cn("size-5 shrink-0 text-success-700", o.imageUrl && "absolute right-5 top-4")} />}
+                {result && chosen && !isKey && <XCircle aria-label={C.incorrect} className={cn("size-5 shrink-0 text-danger-700", o.imageUrl && "absolute right-5 top-4")} />}
               </label>
+              {/* next to the label: enlarging never chooses the option */}
+              <EnlargeImageButton src={o.imageUrl} alt={optionImageAlt(o.key)} className="absolute bottom-2 right-2" />
+              </div>
             );
           })}
         </fieldset>

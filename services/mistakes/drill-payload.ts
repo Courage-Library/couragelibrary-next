@@ -16,6 +16,8 @@ export type PublicDrillQuestionOption = {
   content_text: string;
   option_text?: string;
   option_order: number;
+  /** BULK-IMPORT-IMAGES: our own address of the option image (a content hash: it says nothing about the answer) */
+  image_url?: string;
 };
 
 export type PublicDrillQuestion = {
@@ -23,6 +25,7 @@ export type PublicDrillQuestion = {
   question_id: string;
   question_version_id?: string | null;
   question_text: string;
+  image_url?: string;
   primary_cognitive_type_id: string;
   consecutive_correct: number;
   options: PublicDrillQuestionOption[];
@@ -82,4 +85,18 @@ export function toPublicDrillQuestion(raw: unknown): PublicDrillQuestion {
 /** Pre-submit projection for a list of drill questions (stored JSON or freshly compiled). */
 export function toPublicDrillQuestions(raw: unknown): PublicDrillQuestion[] {
   return Array.isArray(raw) ? raw.map(toPublicDrillQuestion) : [];
+}
+
+/** BULK-IMPORT-IMAGES: adds the images of each question's own version (lib/questions/versions-server.ts loadVersionImages);
+ *  only these two fields are set, on questions already rebuilt from the whitelist */
+export function withDrillImages(questions: PublicDrillQuestion[], images: ReadonlyMap<string, { imageUrl: string | null; options: Record<string, string> }>): PublicDrillQuestion[] {
+  return questions.map((q) => {
+    const im = q.question_version_id ? images.get(q.question_version_id) : undefined;
+    if (!im) return q;
+    return {
+      ...q,
+      ...(im.imageUrl ? { image_url: im.imageUrl } : {}),
+      options: q.options.map((o) => (im.options[o.option_key] ? { ...o, image_url: im.options[o.option_key] } : o)),
+    };
+  });
 }
