@@ -46,6 +46,7 @@ import { getAdminStudioSettings } from '@/lib/admin/studio-settings';
 import { loadPublishedExamsForTopics } from '@/lib/syllabus/published-topic-exams';
 import { QuestionPromptBuilder, QuestionPromptResult } from './question-prompt-builder.service';
 import { QuestionTaxonomyResolver } from './question-taxonomy-resolver';
+import { keepStoredPastPaper, mergeAuthoringMetadata } from './question-edit-authoring';
 import { QuestionValidationService, QUESTION_GATE_IDS } from './question-validation.service';
 import {
   QuestionFactoryImporterService,
@@ -462,19 +463,33 @@ export class AdminQuestionFactoryService {
   // ---------------------------------------------------------------------------
   // Edit draft (re-runs G1, G2, G5) & revisions
   // ---------------------------------------------------------------------------
+  /**
+   * QUESTION-EDIT-FIX: `target` is the question's OWN topic and exam, read from the database by the caller. The client never
+   * chooses the exam: it is fixed on the question (questions.exam_id, QUESTION_EXAM_IMMUTABLE) and Gate 1 requires it.
+   * `stored` is the authoring data of the version being edited: what the forms cannot show is kept.
+   */
   private static async gateSingleItem(
     ctx: AdminContext,
-    item: QuestionAuthoringItem,
-    topicId: string,
+    sent: QuestionAuthoringItem,
+    target: { topicId: string; examId: string | null },
+    stored: Record<string, unknown>,
     excludeQuestionId: string | null
   ): Promise<{ ok: boolean; errors: string[]; warnings: string[]; sanitized: QuestionAuthoringItem | null }> {
     const cognitiveTrapCodes = await fetchCognitiveTrapCodes(ctx.supabase);
+    // The Bank form shows (and sends) the past paper's exam TITLE; Gate 4 checks a slug. A name that matches no exam, or
+    // more than one, is passed on unchanged and Gate 4 refuses it.
+    let item = sent;
+    if (typeof sent?.pyq?.examSlug === 'string') {
+      const examSlug = await new QuestionTaxonomyResolver(ctx.supabase).pastPaperExamSlug(sent.pyq.examSlug);
+      item = { ...sent, pyq: { ...sent.pyq, examSlug } };
+    }
+    if (item) item = keepStoredPastPaper(item, stored);
     const report = await QuestionValidationService.validateBatch(
       {
         specVersion: QUESTION_SPEC_VERSION,
         contractVersion: QUESTION_CONTRACT_VERSION,
         contextHash: '',
-        target: { topicId },
+        target: { topicId: target.topicId, examId: target.examId },
         items: [item],
       },
       createDbGateLookups(ctx.supabase, { excludeQuestionId }),
@@ -495,16 +510,39 @@ export class AdminQuestionFactoryService {
     };
   }
 
-  private static async topicOfVersion(ctx: AdminContext, versionId: string): Promise<{ questionId: string; topicId: string; lifecycle: QuestionLifecycleStatus }> {
+  private static async topicOfVersion(ctx: AdminContext, versionId: string): Promise<{
+    questionId: string;
+    topicId: string;
+    examId: string | null;
+    lifecycle: QuestionLifecycleStatus;
+    stored: Record<string, unknown>;
+  }> {
     const { data, error } = await ctx.supabase
       .from('question_versions')
-      .select('id, question_id, lifecycle_status, questions!inner(canonical_topic_id)')
+      .select('id, question_id, lifecycle_status, questions!inner(canonical_topic_id, exam_id), question_version_authoring(authoring_metadata)')
       .eq('id', versionId)
       .maybeSingle();
     if (error) throw new QuestionFactoryError('LOOKUP_FAILED', error.message);
     if (!data) throw new QuestionFactoryError('QF_VERSION_NOT_FOUND', 'Question version not found.');
     const q = Array.isArray(data.questions) ? data.questions[0] : data.questions;
-    return { questionId: data.question_id, topicId: q.canonical_topic_id, lifecycle: data.lifecycle_status };
+    return { questionId: data.question_id, topicId: q.canonical_topic_id, examId: q.exam_id ?? null, lifecycle: data.lifecycle_status, stored: this.storedAuthoring(data) };
+  }
+
+  private static storedAuthoring(version: Record<string, unknown> | null | undefined): Record<string, unknown> {
+    return version ? ((this.authoringOf(version).authoring_metadata as Record<string, unknown> | null) ?? {}) : {};
+  }
+
+  /** The version a revision starts from: the published (current) one, else the newest. */
+  private static async revisionBase(ctx: AdminContext, questionId: string): Promise<Record<string, unknown>> {
+    const { data, error } = await ctx.supabase
+      .from('question_versions')
+      .select('id, is_current, version_number, question_version_authoring(authoring_metadata)')
+      .eq('question_id', questionId)
+      .order('is_current', { ascending: false })
+      .order('version_number', { ascending: false })
+      .limit(1);
+    if (error) throw new QuestionFactoryError('LOOKUP_FAILED', error.message);
+    return this.storedAuthoring((data || [])[0]);
   }
 
   static async editDraft(versionId: string, item: QuestionAuthoringItem): Promise<ServiceResult<{ versionId: string; warnings: string[] }>> {
@@ -513,14 +551,14 @@ export class AdminQuestionFactoryService {
       if (info.lifecycle !== 'DRAFT' && info.lifecycle !== 'CHANGES_REQUESTED') {
         return fail('QF_ILLEGAL_TRANSITION', `Only DRAFT or CHANGES_REQUESTED versions can be edited (current: ${info.lifecycle}).`);
       }
-      const gated = await this.gateSingleItem(ctx, item, info.topicId, info.questionId);
+      const gated = await this.gateSingleItem(ctx, item, { topicId: info.topicId, examId: info.examId }, info.stored, info.questionId);
       if (!gated.ok || !gated.sanitized) return fail('GATES_FAILED', gated.errors.join(' '));
 
       const s = gated.sanitized;
       const { data, error } = await ctx.supabase.rpc('fn_update_question_draft', {
         p_version_id: versionId,
         p_actor: ctx.userId,
-        p_payload: this.toPayload(s, gated.warnings),
+        p_payload: this.toPayload(s, gated.warnings, info.stored),
       });
       if (error || !data?.success) return fail(extractQfCode(error?.message), error?.message || 'Edit failed.');
       await this.audit(ctx, 'QF_EDIT_DRAFT', versionId, { lifecycle_status: info.lifecycle }, { lifecycle_status: 'DRAFT' });
@@ -533,19 +571,20 @@ export class AdminQuestionFactoryService {
     return this.guard(async (ctx) => {
       const { data: q, error: qErr } = await ctx.supabase
         .from('questions')
-        .select('id, canonical_topic_id')
+        .select('id, canonical_topic_id, exam_id')
         .eq('id', questionId)
         .maybeSingle();
       if (qErr) return fail('LOOKUP_FAILED', qErr.message);
       if (!q) return fail('QF_QUESTION_NOT_FOUND', 'Question not found.');
 
-      const gated = await this.gateSingleItem(ctx, item, q.canonical_topic_id, questionId);
+      const stored = await this.revisionBase(ctx, questionId);
+      const gated = await this.gateSingleItem(ctx, item, { topicId: q.canonical_topic_id, examId: q.exam_id ?? null }, stored, questionId);
       if (!gated.ok || !gated.sanitized) return fail('GATES_FAILED', gated.errors.join(' '));
 
       const { data, error } = await ctx.supabase.rpc('fn_create_question_revision', {
         p_question_id: questionId,
         p_actor: ctx.userId,
-        p_payload: this.toPayload(gated.sanitized, gated.warnings),
+        p_payload: this.toPayload(gated.sanitized, gated.warnings, stored),
       });
       if (error || !data?.success) return fail(extractQfCode(error?.message), error?.message || 'Revision failed.');
       await this.audit(ctx, 'QF_CREATE_REVISION', data.version_id, null, { question_id: questionId, version_number: data.version_number });
@@ -553,7 +592,7 @@ export class AdminQuestionFactoryService {
     });
   }
 
-  private static toPayload(s: QuestionAuthoringItem, warnings: string[]): Record<string, unknown> {
+  private static toPayload(s: QuestionAuthoringItem, warnings: string[], stored: Record<string, unknown>): Record<string, unknown> {
     return {
       stem: s.stem,
       difficulty: s.difficulty,
@@ -561,13 +600,13 @@ export class AdminQuestionFactoryService {
       options: s.options.map((o) => ({ key: o.key, text: o.text })),
       correct_key: s.correctKey,
       explanation_md: s.explanationMd,
-      authoring_metadata: {
+      authoring_metadata: mergeAuthoringMetadata(stored, {
         sourceType: s.sourceType,
         distractorRationale: s.distractorRationale ?? null,
         cognitiveTrap: s.cognitiveTrap ?? null,
         pyq: s.pyq ?? null,
         gateWarnings: warnings,
-      },
+      }),
     };
   }
 

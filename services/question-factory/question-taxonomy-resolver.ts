@@ -168,6 +168,23 @@ export class QuestionTaxonomyResolver {
   }
 
   /**
+   * QUESTION-EDIT-FIX: the slug of a past paper's exam from what the Bank form sends (the exam's TITLE, or already a slug).
+   * Exact title, any case; exactly one exam. Otherwise the text comes back unchanged and Gate 4 refuses it.
+   */
+  async pastPaperExamSlug(ref: string): Promise<string> {
+    const text = String(ref || '').trim();
+    if (!text || (await this.resolveExamSlug(text))) return text.toLowerCase();
+    const { data, error } = await this.supabase
+      .from('exams')
+      .select('slug, title')
+      .ilike('title', text.replace(/[\\%_]/g, '\\$&'))
+      .limit(10);
+    if (error) throw lookupError('Past-paper exam', error);
+    const matches = (data || []).filter((e: { slug: string; title: string }) => String(e.title || '').trim().toLowerCase() === text.toLowerCase());
+    return matches.length === 1 ? matches[0].slug : text;
+  }
+
+  /**
    * CSV resolution by human references. Never creates anything: an unknown
    * subject/topic/exam yields an explicit error message instead.
    */

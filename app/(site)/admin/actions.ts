@@ -925,7 +925,7 @@ export async function updateQuestionHierarchyAction(
   const supabase = createAdminServerSupabaseClient();
   const { data: question, error: qErr } = await supabase
     .from("questions")
-    .select("id, canonical_topic_id, question_versions(id, lifecycle_status)")
+    .select("id, canonical_topic_id, exam_id, question_versions(id, lifecycle_status)")
     .eq("id", questionId)
     .maybeSingle();
   if (qErr) return dbFailure("updateQuestionHierarchyAction", qErr);
@@ -933,6 +933,11 @@ export async function updateQuestionHierarchyAction(
 
   if (topicId && topicId !== question.canonical_topic_id) {
     return { error: "Changing a question's topic is not supported in QF-1. Create a new question under the correct topic instead." };
+  }
+  // QUESTION-EDIT-FIX: the exam is the question's own (questions.exam_id); a form that names another one is refused
+  const formExamId = ((formData.get("examId") as string) || "").trim();
+  if (formExamId && formExamId !== question.exam_id) {
+    return { error: "A question cannot move to another exam. Create a new question for that exam instead." };
   }
 
   const versions = (question.question_versions || []) as Array<{ id: string; lifecycle_status: string }>;

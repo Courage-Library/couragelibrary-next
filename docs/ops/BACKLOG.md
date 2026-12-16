@@ -1192,6 +1192,14 @@ must use the student's target exam instead.
 **Status:** logged 2026-12-06 (owner). `questions.exam_id` is immutable once set (trigger QUESTION_EXAM_IMMUTABLE,
 migration 158). A deliberate, audited admin "move to exam" path is a separate change (its own function + gate).
 
+## QUESTION-EDIT-PAPER-SOURCE: an edited past paper does not reach `question_sources` (logged by QUESTION-EDIT-FIX)
+
+**Status:** logged 2026-12-16, not started; needs a function-only migration. Found while reading the edit path, older than
+QUESTION-EDIT-FIX (since QF-1). `fn_update_question_draft` and `fn_create_question_revision` write the past paper (exam,
+year) to `question_version_authoring.authoring_metadata` only; `question_sources` is written at import and never again. The
+Bank reads `question_sources`, so after changing the past paper's exam or year it still shows the old one, and the next
+save from the Bank sends the old one back. Wording, options, key and explanation are not affected.
+
 ## SELECTION-PUBLISH-1: publish a draft selection process from the admin (next small release) — Step 0
 
 **Status:** Step 0 reported 2026-12-06 (owner: add to the next small release). No code yet.

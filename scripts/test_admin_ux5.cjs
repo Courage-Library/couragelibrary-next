@@ -291,7 +291,8 @@ const PINS = {
   // fn_exam_cycle_save (their rules: test_admin_data_1.cjs); nothing else in the file changed
   // CF-IMAGES-HEALTH Part 1 (owner, 2026-12-15): re-pinned — only uploadBulkImportImageAction changed (+ one import); the
   // rest of actions.ts is byte-pinned to main a34109f8 by CF-IMAGES-HEALTH U-14
-  'app/(site)/admin/actions.ts': 'c4d1b02e4b192458',
+  // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only updateQuestionHierarchyAction changed (a form naming another exam is refused)
+  'app/(site)/admin/actions.ts': 'f293cb1b34bb9553',
   'app/(site)/admin/mock-tests/patterns/from-ai/actions.ts': '654c5593cec33cae',
   'app/(site)/admin/live-tests/actions.ts': '294c503c1a7ab343',
   // ADMIN-UX-6 option A (owner-approved): approve checks 10/10 server-side + writes the EXAM_KNOWLEDGE_APPROVE audit row;

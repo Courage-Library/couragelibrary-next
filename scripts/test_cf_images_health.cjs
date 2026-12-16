@@ -531,7 +531,9 @@ async function allUnavailable(mods, load) {
       'actions/question-factory.actions.ts': '7335747481c862ab',
       'services/question-factory/question-csv-importer.service.ts': '51c4d50a97f52d67',
       'services/question-factory/question-validation.service.ts': '8c9029d5e234990d',
-      'services/question-factory/admin-question-factory.service.ts': 'cf87796ea99f7f93',
+      // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only the edit / revision functions changed (stored exam, kept authoring
+      // data; gate: test_question_edit_fix.cjs); import, review and publish are as on main 44ec9a37
+      'services/question-factory/admin-question-factory.service.ts': 'f2d730b9a2e03bf6',
       'services/question-factory/question-factory-importer.service.ts': '5ede62f02cf59137',
       'services/question-factory/question-prompt-builder.service.ts': '248587bff05da43f',
       'lib/admin/bulk-importer.ts': 'a4fff78bd58c32b1',
@@ -540,7 +542,8 @@ async function allUnavailable(mods, load) {
       'supabase/migrations/20261206000158_exam_question_link_1.sql': '049d508f75e7b98d',
       'supabase/migrations/20261210000166_qa_fixture_topic.sql': '6b2bdca06ef36731',
     },
-    actionsWithoutUpload: 'd39d7565f12f8dde',
+    // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only updateQuestionHierarchyAction changed (a form naming another exam is refused)
+    actionsWithoutUpload: '8a87db59acf58d82',
     studioFns: { 'function handleGeneratePrompt': '9d1a69b6b050efcc', 'function handleCopyPrompt': 'cedb24604fd8d628', 'function handleValidateCsv': 'c34e847a68eebd48', 'async function handleImportToDatabase': '20df203f2fc7dc00' },
   };
   const sha16 = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
