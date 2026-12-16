@@ -164,6 +164,8 @@ function ruleMechanism(studio) {
       assert(b.indexOf(SUBTOPIC_LINE) === b.indexOf('        language: r.language,') + '        language: r.language,'.length, 'handleImportToDatabase: the subtopic line is not right after language');
       b = b.replace(SUBTOPIC_LINE, '');
     }
+    // IMAGE-SLOTS (owner, 16 Dec 2026): the 13 approved prompt pieces are put back before the hash (scripts/image-slots-prompt.cjs); the pin is the old one
+    if (fn === 'function handleGeneratePrompt') b = require('./image-slots-prompt.cjs').promptBefore(b);
     assert(sha(b) === want, `${fn} differs from main beyond the approved line (${sha(b)} ≠ ${want})`);
   }
   const c = code(studio);
@@ -337,7 +339,8 @@ function rulePick(studio, checkSrc) {
   const picked = parseCSV(C.withTopic(fields, rows, 1, 'Time & Work')).data;
   assert(picked[1].topic === 'Time & Work' && JSON.stringify({ ...picked[1], topic: rows[1].topic }) === JSON.stringify(rows[1]) && JSON.stringify(picked[0]) === JSON.stringify(rows[0]), 'withTopic changed more than one cell');
   const p = body(code(studio), 'function pickTopic');
-  assert(p && /setCsvText\(withTopic\(csvFields, parsedRows, index, name\)\);/.test(p) && !/Action\(|await |fetch\(/.test(p), 'Pick calls the server');
+  // IMAGE-SLOTS: the Pick edits the CSV as pasted, so its image markers stay markers
+  assert(p && /const pasted = parseCSV\(csvSource\);/.test(p) && /setCsvSource\(withTopic\(pasted\.fields, pasted\.data, index, name\)\);/.test(p) && !/Action\(|await |fetch\(/.test(p), 'Pick calls the server');
   assert(!/master-tree|taxonomy\.actions|createTaxonomy|fn_taxonomy/.test(code(studio)), 'the studio reaches a master-tree writer');
   const top = C.matchTopic('time-work', [{ id: '1', name: 'Time & Work', slug: 'time-work' }]);
   assert(top && C.closestTopics('Time and Work', [{ id: '1', name: 'Time & Work', slug: 'time-work' }, { id: '2', name: 'Algebra', slug: 'algebra' }])[0].id === '1', 'topic match / closest');
@@ -408,8 +411,13 @@ const IMAGES_NOTE_BEFORE = "You can upload images and copy their links, but toda
 const DRAWER_PIN = 'd953cfbcfb3535dc';
 function ruleImages(studio) {
   const a = studio.indexOf('      {/* ============================== STEP 2 · IMAGES');
-  const b = studio.indexOf('      </div>\n\n      {/* ============================== STEP 3', a);
-  const step = studio.slice(a, b);
+  // IMAGE-SLOTS (2026-12-16): the old panel is folded inside step 2 (BulkImageSlots). Its ONE change: the tabpanel role moved to
+  // the step's wrapper; it is put back before the hash (the same pin)
+  const b = studio.indexOf('      </BulkImageSlots>\n      </div>\n\n      {/* ============================== STEP 3', a);
+  const PANEL = '        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">';
+  const raw = studio.slice(a, b);
+  assert(a > 0 && b > a && raw.split(PANEL).length === 2 && studio.slice(0, a).includes('<div role="tabpanel" id="bi-panel-images" aria-labelledby="bi-tab-images" className={activeTab === "images"'), 'the old panel is not folded in step 2, or step 2 is not the tab panel');
+  const step = raw.replace(PANEL, () => PANEL.replace('<div ', '<div role="tabpanel" id="bi-panel-images" aria-labelledby="bi-tab-images" '));
   assert(step.split(IMAGES_NOTE).length === 2, 'the Images step does not say which images are accepted');
   const before = step.replace(IMAGES_NOTE, () => IMAGES_NOTE_BEFORE);
   assert(a > 0 && b > a && sha(before) === IMAGES_PIN, `the Images step changed (${a > 0 && b > a ? sha(before) : 'missing'} ≠ ${IMAGES_PIN})`);

@@ -303,6 +303,8 @@ function ruleMechanism(files, bulk) {
       assert(b.split(SUBTOPIC_LINE).length === 2 && b.indexOf(SUBTOPIC_LINE) === b.indexOf('        language: r.language,') + '        language: r.language,'.length, 'bulk studio: the subtopic line is missing or not right after language');
       b = b.replace(SUBTOPIC_LINE, '');
     }
+    // IMAGE-SLOTS (owner, 16 Dec 2026): the 13 approved prompt pieces are put back before the hash (scripts/image-slots-prompt.cjs); the pin is the old one
+    if (b && fn === 'function handleGeneratePrompt') b = require('./image-slots-prompt.cjs').promptBefore(b);
     assert(b && sha(b) === want, `bulk studio: ${fn} changed`);
   }
 }

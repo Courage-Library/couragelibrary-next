@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import {
   AdminCategoryItem,
@@ -38,6 +38,8 @@ import {
   type RowCheck,
   type TopicRef,
 } from "@/lib/admin/bulk-check";
+import { hasLeftoverMarker, sectionCode } from "@/lib/admin/image-markers";
+import { BulkImageSlots, CodeText, RowPictures, useImageSlots } from "@/components/admin/questions/bulk-image-slots";
 import { buildModels, suggestFor, type SubtopicVocab } from "@/lib/questions/subtopic-suggest";
 import { ArrowLeft, ArrowRight, X, RotateCcw, Check } from "lucide-react";
 
@@ -64,6 +66,8 @@ export interface BulkPreload {
   checks?: RowCheck[];
   vocab?: Record<string, { topics: TopicRef[]; subtopics: SubtopicVocab[] }>;
   imported?: { count: number; batchIds: string[] };
+  /** IMAGE-SLOTS: pictures already in their slots (marker name → link) */
+  pictures?: Record<string, string>;
 }
 
 const REQUIRED_COLS = [
@@ -385,7 +389,13 @@ export function AdminBulkImportStudio({ categories, sections, pickerExams = [], 
   // ----------------------------------------------------
   // STEP 3: CSV VALIDATOR & IMPORT STATE
   // ----------------------------------------------------
-  const [csvText, setCsvText] = useState(preload?.csv ?? "");
+  // IMAGE-SLOTS: csvSource = the CSV as pasted (with its image markers); csvText = the same CSV with every filled marker
+  // replaced by its picture's link. Only csvText is checked and imported.
+  const [csvSource, setCsvSource] = useState(preload?.csv ?? "");
+  const slots = useImageSlots({ csv: csvSource, setCsv: setCsvSource, uploadImage, save: !preload, initialFills: preload?.pictures });
+  const csvText = slots.csvText;
+  /** the CSV text the shown check belongs to: a changed CSV or picture makes the check old */
+  const [checkedText, setCheckedText] = useState<string | null>(null);
   const [parsedRows, setParsedRows] = useState<Record<string, string>[]>([]);
   const [validationMessages, setValidationMessages] = useState<
     Array<{ type: "ok" | "error" | "warn"; text: string }>
@@ -421,6 +431,9 @@ export function AdminBulkImportStudio({ categories, sections, pickerExams = [], 
   // ----------------------------------------------------
   // PROMPT GENERATION LOGIC (MATCHING LEGACY FILE EXACTLY)
   // ----------------------------------------------------
+  /** IMAGE-SLOTS: the first letter of the batch's image markers (Reasoning R, Maths M …) */
+  const imgCode = sectionCode(activeSectionObj?.name || "General");
+
   function handleGeneratePrompt() {
     const exam = activeCategoryObj?.title || "the exam";
     const sectionName = activeSectionObj?.name || "General";
@@ -430,12 +443,12 @@ export function AdminBulkImportStudio({ categories, sections, pickerExams = [], 
     const types: string[] = [];
     if (typeText) types.push("plain text question with text options (options_type = text)");
     if (typeFigText)
-      types.push("text question + figure image (question_image = URL) + text options (options_type = text)");
+      types.push("text question + figure image (question_image = image marker) + text options (options_type = text)");
     if (typeFigOpts)
-      types.push("figure image question (question_image = URL) + text options (options_type = text)");
+      types.push("figure image question (question_image = image marker) + text options (options_type = text)");
     if (typeImgOpts)
       types.push(
-        "figure image question + image options — each option value is a URL (options_type = image)"
+        "figure image question + image options — each option value is an image marker (options_type = image)"
       );
 
     // Match exam benchmark
@@ -474,20 +487,20 @@ export function AdminBulkImportStudio({ categories, sections, pickerExams = [], 
     const imgNote =
       typeFigText || typeFigOpts || typeImgOpts
         ? `\nIMAGE HANDLING — READ CAREFULLY:
-- I will provide image URLs with filenames like q1_A.png, q1_B.png, q3_fig.png etc.
-- Match each URL to the correct question number and option from the filename.
-- For image options, the options cell must contain a JSON object where each value is a plain URL string.
-- For mixed options (text + image): options = {"A":{"text":"...","image":"URL"},...} and options_type = mixed.
+- Where a question or an option has a picture, write an image marker in its place. I add the pictures later. NEVER write a link.
+- The number in a marker is the question's number in the paper I give you. If there are no numbers, count 1, 2, 3. NEVER use the same marker twice.
+- For image options, the options cell must contain a JSON object where each value is that option's image marker.
+- For mixed options (text + image): options = {"A":{"text":"...","image":"[IMAGE ${imgCode}-Q1-A]"},...} and options_type = mixed.
 - Leave question_image blank if the question has no figure.
 
 CRITICAL — CSV escaping for image options:
 The options column must be wrapped in double quotes, and every double quote INSIDE must be escaped by doubling it.
 
 CORRECT example for image options:
-"{""A"":""https://example.com/q1_A.png"",""B"":""https://example.com/q1_B.png"",""C"":""https://example.com/q1_C.png"",""D"":""https://example.com/q1_D.png""}"
+"{""A"":""[IMAGE ${imgCode}-Q1-A]"",""B"":""[IMAGE ${imgCode}-Q1-B]"",""C"":""[IMAGE ${imgCode}-Q1-C]"",""D"":""[IMAGE ${imgCode}-Q1-D]""}"
 
 WRONG — do NOT do this (unescaped quotes will break the CSV):
-{"A":"https://example.com/q1_A.png","B":"https://example.com/q1_B.png"}`
+{"A":"[IMAGE ${imgCode}-Q1-A]","B":"[IMAGE ${imgCode}-Q1-B]"}`
         : "";
 
     const promptStr = `You are a question bank formatter for an Indian government exam prep platform.
@@ -501,9 +514,9 @@ STRICT RULES:
                      Use actual newlines (line breaks) inside question_text for multi-line questions — do not put everything on one line.
 2. options         — JSON object wrapped in double quotes. Every " inside MUST be escaped as "".
                      Text example:  "{""A"":""Paris"",""B"":""London"",""C"":""Rome"",""D"":""Berlin""}"
-                     Image example: "{""A"":""https://example.com/q1_A.png"",""B"":""https://example.com/q1_B.png"",""C"":""https://example.com/q1_C.png"",""D"":""https://example.com/q1_D.png""}"
+                     Image example: "{""A"":""[IMAGE ${imgCode}-Q1-A]"",""B"":""[IMAGE ${imgCode}-Q1-B]"",""C"":""[IMAGE ${imgCode}-Q1-C]"",""D"":""[IMAGE ${imgCode}-Q1-D]""}"
                      NEVER output raw JSON without the outer quotes and inner "" escaping.
-                     NEVER format URLs as markdown links like [text](url) — use the plain URL string only.
+                     An option that is a picture = its marker only, NEVER a link. All four are pictures: options_type = image. Only some are: options_type = mixed.
                      For underlined text inside any option value, use [[u]]text[[/u]] markers — do NOT use HTML tags like <u>.
 3. options_type    — "text" | "image" | "mixed"
 4. correct_answer  — Single uppercase letter: A, B, C, or D only. NOTHING else in this column.
@@ -520,7 +533,7 @@ STRICT RULES:
 8. category_id     — Always use exactly: ${catId}
 9. pattern_section_id — Always use exactly: ${secId}
 10. section_name   — Always use exactly: ${sectionName}
-11. question_image — Plain URL string if question has a figure, else leave blank "".
+11. question_image — Image marker [IMAGE ${imgCode}-Q<question number>] if question has a figure (example: [IMAGE ${imgCode}-Q4]), NEVER a link. Else leave blank "".
 12. pyq_year       — ${isPyq ? (pyqYear || "year of the exam (number only)") : "leave blank"}.
 13. pyq_source     — ${isPyq ? `"${pyqSource || "source exam name"}"` : "leave blank"}.
 14. is_active      — Always: true
@@ -545,7 +558,7 @@ OUTPUT RULES:
 - Wrap ALL text fields in double quotes.
 - Do not skip any column — use empty "" for blank fields.
 - Double-check: the correct_answer column must contain ONLY a single letter (A, B, C or D).
-- Double-check: URLs must be plain strings like https://... — NEVER as markdown [text](url) format.
+- Double-check: every picture is an image marker like [IMAGE ${imgCode}-Q4], alone in its cell or option — NEVER a link, and never the same marker twice.
 - Double-check: topic must NEVER be blank — every row must have a topic.
 
 Paste your questions below this line:`;
@@ -707,7 +720,7 @@ Paste your questions below this line:`;
   function handleLoadSample() {
     const catId = categoryUuid || "00000000-0000-0000-0000-000000000001";
     const secId = sectionUuid || "00000000-0000-0000-0000-000000000002";
-    setCsvText(
+    setCsvSource(
       `question_text,options,options_type,correct_answer,difficulty,topic,explanation,category_id,pattern_section_id,section_name,question_image,pyq_year,pyq_source,is_active,language
 "What is the capital of India?","{""A"":""Mumbai"",""B"":""New Delhi"",""C"":""Chennai"",""D"":""Kolkata""}",text,B,easy,"Indian Geography","New Delhi became the capital of India in 1911 during British rule.","${catId}","${secId}","General Awareness","",,"","",true,english
 "Who composed the Indian national song 'Vande Mataram'?","{""A"":""Bankim Chandra Chattopadhyay"",""B"":""Rabindranath Tagore"",""C"":""Sarojini Naidu"",""D"":""Sri Aurobindo""}",text,A,easy,"Indian History","Vande Mataram was written by Bankim Chandra Chattopadhyay in his 1882 novel Anandamath.","${catId}","${secId}","General Awareness","",2022,"SSC CGL",true,english`
@@ -715,7 +728,7 @@ Paste your questions below this line:`;
   }
 
   function handleResetCsv() {
-    setCsvText("");
+    setCsvSource("");
     setParsedRows([]);
     setValidationMessages([]);
     setValidationErrorsCount(null);
@@ -831,6 +844,10 @@ Paste your questions below this line:`;
   const [copiedLink, setCopiedLink] = useState<string | null>(null);
   const [imageNotice, setImageNotice] = useState<string | null>(null);
 
+  const slotsRef = useRef(slots);
+  useEffect(() => {
+    slotsRef.current = slots;
+  });
   useEffect(() => {
     if (activeTab !== "images") return;
     function onPaste(e: ClipboardEvent) {
@@ -839,7 +856,14 @@ Paste your questions below this line:`;
         .map((it) => it.getAsFile())
         .filter((f): f is File => !!f);
       if (files.length === 0) return;
+      // cells copied from a spreadsheet carry a picture of themselves: in a text box their text is what is pasted
+      if (e.target instanceof Element && e.target.matches("textarea, input") && e.clipboardData?.getData("text/plain")) return;
       e.preventDefault();
+      // IMAGE-SLOTS: a picture goes into the chosen (or first empty) slot; the old panel takes it only when it is in use
+      // or when no slot is open
+      const old = document.querySelector<HTMLDetailsElement>("[data-old-upload]");
+      if (!(old && e.target instanceof Node && old.contains(e.target)) && slotsRef.current.addPictures(files)) return;
+      if (old) old.open = true;
       setPasted((prev) => [
         ...prev,
         ...files.map((f, i) => ({ id: `p_${Date.now()}_${i}`, file: f, preview: URL.createObjectURL(f), name: `q${prev.length + i + 1}_fig` })),
@@ -896,6 +920,7 @@ Paste your questions below this line:`;
   const [vocab, setVocab] = useState<Record<string, { topics: TopicRef[]; subtopics: SubtopicVocab[] } | null>>(preload?.vocab ?? {});
   const [confirmed, setConfirmed] = useState<Record<string, string>>({});
   const [recheckAfterPick, setRecheckAfterPick] = useState(false);
+  const checkIsCurrent = checkedText === csvText;
   const [importFinished, setImportFinished] = useState(!!preload?.imported);
   const [batchIds, setBatchIds] = useState<string[] | null>(preload?.imported?.batchIds ?? null);
   const [recent, setRecent] = useState<RecentImport[] | null>(initialRecent);
@@ -904,13 +929,22 @@ Paste your questions below this line:`;
   /** "Check the CSV": the unchanged structural check, then the server check (effect below) */
   function runCheck() {
     handleValidateCsv();
+    setCheckedText(csvText);
     setCheckRun((n) => n + 1);
     setCsvOpen(false);
     setFilter("all");
   }
 
+  /** step 2 → step 3: check at once (a check of the same CSV and pictures is kept) */
+  function goToCheck() {
+    setActiveTab("csv");
+    if (csvText.trim() && !importFinished && (csvOpen || !checkIsCurrent)) runCheck();
+  }
+
   function startOver() {
     handleResetCsv();
+    slots.reset();
+    setCheckedText(null);
     setChecks(null);
     setCheckError(null);
     setConfirmed({});
@@ -921,7 +955,10 @@ Paste your questions below this line:`;
 
   // fixture only: a preloaded CSV is parsed by the same structural check (no server call: its checks are preloaded)
   useEffect(() => {
-    if (preload?.csv && preload.checks) handleValidateCsv();
+    if (preload?.csv && preload.checks) {
+      handleValidateCsv();
+      setCheckedText(csvText);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1022,15 +1059,17 @@ Paste your questions below this line:`;
         const v = sec?.subjectId ? (vocab[sec.subjectId] ?? null) : null;
         const server = checks?.[i] ?? null;
         const st = structural.get(i);
-        const check: RowCheck | null = st ? { status: "problem", topicFound: server?.topicFound ?? null, reasons: st, warnings: server?.warnings ?? [] } : server;
+        // IMAGE-SLOTS: a row with a marker left is "To fix", whatever the server says (it takes some markers as plain text)
+        const marker = slots.issues.get(i) ?? null;
+        const check: RowCheck | null = st || marker ? { status: "problem", topicFound: server?.topicFound ?? null, reasons: st ?? [], warnings: server?.warnings ?? [] } : server;
         const topic = v ? matchTopic(r.topic ?? "", v.topics) : null;
         const subs = topic && v ? v.subtopics.filter((s) => s.topicId === topic.id) : [];
         const model = sec?.subjectId ? models[sec.subjectId] : undefined;
         const sug = topic && model && subs.length > 0 ? suggestFor({ id: String(i), topicId: topic.id, stem: r.question_text ?? "", options: optionTexts(r.options), explanation: r.explanation ?? null }, model) : null;
         const suggestion = sug && (sug.kind === "single" || sug.kind === "matched") ? subs.find((s) => s.id === sug.subtopicId) ?? null : null;
-        return { i, r, check, sectionName: sec?.name ?? "", topics: v?.topics ?? null, topic, subs, suggestion, confirmedId: confirmed[rowKey(r)] ?? "" };
+        return { i, r, check, marker, sectionName: sec?.name ?? "", topics: v?.topics ?? null, topic, subs, suggestion, confirmedId: confirmed[rowKey(r)] ?? "" };
       }),
-    [parsedRows, sections, vocab, checks, structural, models, confirmed],
+    [parsedRows, sections, vocab, checks, structural, models, confirmed, slots.issues],
   );
   const counts = useMemo(() => countChecks(rowsView.map((x) => x.check)), [rowsView]);
   const shownRows = rowsView.filter((x) => filter === "all" || (filter === "problems" ? x.check?.status === "problem" : x.check?.status === "inBank" || x.check?.status === "repeat"));
@@ -1039,13 +1078,16 @@ Paste your questions below this line:`;
   const nearDupWarnings = rowsView.filter((x) => x.check?.status === "ready" && x.check.warnings.some((w) => /near-duplicate/i.test(w))).length;
   const suggestable = rowsView.filter((x) => x.suggestion && !x.confirmedId);
   const csvFields = useMemo(() => parseCSV(csvText).fields, [csvText]);
-  const checked = checks !== null && !isChecking;
+  const checked = checks !== null && !isChecking && checkIsCurrent;
+  const markerRows = rowsView.filter((x) => x.marker).length;
+  const addedPictures = slots.states.filter((s) => s.url).length;
   const importText = importLabel(counts);
 
   /** Pick: the row's topic in the CSV text (this browser only — never the master tree), then check again */
   function pickTopic(index: number, name: string) {
     if (!name) return;
-    setCsvText(withTopic(csvFields, parsedRows, index, name));
+    const pasted = parseCSV(csvSource); // the pasted CSV: its markers stay
+    setCsvSource(withTopic(pasted.fields, pasted.data, index, name));
     setRecheckAfterPick(true);
   }
 
@@ -1068,6 +1110,8 @@ Paste your questions below this line:`;
 
   /** "Import N as drafts": ALL rows go to the unchanged import; afterwards the batches it made are read (read-only) */
   async function runImport() {
+    // IMAGE-SLOTS: the last look before anything is sent — no open slot, no marker text in any cell, no old check
+    if (slots.blocked || !checkIsCurrent || hasLeftoverMarker(parsedRows)) return;
     const dayAgo = new Date(Date.now() - 23 * 3600_000).toISOString();
     const before = new Set(dataOf<string[]>(await bulkImportBatchIdsAction(dayAgo).catch(() => null)) ?? []);
     await handleImportToDatabase();
@@ -1078,6 +1122,21 @@ Paste your questions below this line:`;
     setImportFinished(true);
   }
 
+  // IMAGE-SLOTS: imported → this browser no longer needs the CSV; a refused import keeps it
+  const { forget } = slots;
+  useEffect(() => {
+    if (importFinished && imported > 0) forget();
+  }, [importFinished, imported, forget]);
+
+  /** step 2's CSV box; typing after an import starts the next batch */
+  function editSource(csv: string) {
+    setCsvSource(csv);
+    if (!importFinished) return;
+    setImportFinished(false);
+    setBatchIds(null);
+    setImportLogs([]);
+  }
+
   const importedCount = preload?.imported?.count ?? imported;
   const examChip = activeCategoryObj?.title ?? null;
   const sectionChip = activeSectionObj?.name ?? null;
@@ -1086,21 +1145,23 @@ Paste your questions below this line:`;
     <div className="flex w-full flex-col gap-4 pb-8 lg:h-[calc(100dvh-7rem)] lg:overflow-hidden lg:pb-0" data-bulk-import="" data-bulk-importer-page="">
       <StudioPageHeader
         title="Bulk importer"
-        meta={
-          <span className="flex flex-wrap items-center gap-2 text-[14px] text-fg-secondary" data-bulk-batch="">
-            {examChip ? <span className="inline-flex items-center rounded-control border border-line bg-surface px-2.5 py-1 font-semibold text-fg">{examChip}</span> : <span>Choose the exam and section</span>}
-            {sectionChip && <span aria-hidden="true">·</span>}
-            {sectionChip && <span className="inline-flex items-center rounded-control border border-line bg-surface px-2.5 py-1 font-semibold text-fg">{sectionChip}</span>}
-          </span>
-        }
+        description="Turn the AI's CSV and its figures into draft questions."
         actions={
-          <button type="button" onClick={() => setActiveTab("prompt")} className={studioQuietAction} data-bulk-change="">
-            Change
-          </button>
+          <>
+            <span className="flex flex-wrap items-center gap-2 text-[14px] text-fg-secondary" data-bulk-batch="">
+              {examChip ? <span className="inline-flex items-center rounded-control border border-line bg-surface px-2.5 py-1 font-semibold text-fg">{examChip}</span> : <span>Choose the exam and section</span>}
+              {sectionChip && <span aria-hidden="true">·</span>}
+              {sectionChip && <span className="inline-flex items-center rounded-control border border-line bg-surface px-2.5 py-1 font-semibold text-fg">{sectionChip}</span>}
+            </span>
+            <button type="button" onClick={() => setActiveTab("prompt")} className={studioQuietAction} data-bulk-change="">
+              Change
+            </button>
+          </>
         }
       />
 
-      {/* the step bar: real tabs — tablist / tab / tabpanel, arrow keys, underline (Courage Studio phase 3 batch 2) */}
+      {/* the step bar: real tabs — tablist / tab / tabpanel, arrow keys, underline (Courage Studio phase 3 batch 2); a
+          finished step ✓, step 2 "!" while a picture or marker is open (IMAGE-SLOTS) */}
       <div
         role="tablist"
         aria-label="Import steps"
@@ -1118,7 +1179,11 @@ Paste your questions below this line:`;
           ["prompt", "1", "Prompt"],
           ["images", "2", "Images"],
           ["csv", "3", "Check & import"],
-        ] as const).map(([key, n, label]) => (
+        ] as const).map(([key, n, label]) => {
+          const on = activeTab === key;
+          const hold = key === "images" && !!slots.blocked && !importFinished;
+          const done = key === "csv" ? importFinished : key === "prompt" ? !on && !!csvSource.trim() : activeTab === "csv" && !!csvSource.trim();
+          return (
           <button
             key={key}
             id={`bi-tab-${key}`}
@@ -1130,12 +1195,18 @@ Paste your questions below this line:`;
             onClick={() => setActiveTab(key)}
             className={`focus-ring -mb-px inline-flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-1 text-[14px] font-semibold ${activeTab === key ? "border-primary-700 text-primary-800" : "border-transparent text-fg-secondary hover:text-fg"}`}
           >
-            <span aria-hidden="true" className={`inline-flex size-6 items-center justify-center rounded-full border text-[12px] ${activeTab === key ? "border-primary-700 text-primary-800" : "border-line"}`}>
-              {key === "csv" && importFinished ? <Check className="size-3.5" /> : n}
+            <span
+              aria-hidden="true"
+              className={`inline-flex size-6 items-center justify-center rounded-full border text-[12px] ${on ? "border-primary-700 text-primary-800" : hold ? "border-warning-200 bg-warning-50 font-bold text-warning-800" : done ? "border-success-200 bg-success-50 text-success-800" : "border-line"}`}
+              data-step-mark={hold ? "hold" : done ? "done" : "open"}
+            >
+              {hold && !on ? "!" : done ? <Check className="size-3.5" /> : n}
             </span>
             {label}
+            {hold && <span className="sr-only">, pictures or markers still to fix</span>}
           </button>
-        ))}
+          );
+        })}
       </div>
 
       {/* ============================== STEP 1 · PROMPT ============================== */}
@@ -1194,7 +1265,7 @@ Paste your questions below this line:`;
               </div>
               {(typeFigText || typeFigOpts || typeImgOpts) && (
                 <p className="text-[13px] text-warning-800" data-bulk-image-limit="">
-                  Upload the images in step 2 and use their links. Links to other websites are not imported.
+                  The AI writes a marker for each picture. Add the pictures in step 2. Links to other websites are not imported.
                 </p>
               )}
             </div>
@@ -1249,7 +1320,7 @@ Paste your questions below this line:`;
                 {hasCopiedPrompt ? "Copied ✓" : "Copy prompt"}
               </button>
             </div>
-            <p className="text-[13px] text-fg-secondary">Paste it into any AI chat, add your questions under the last line, and bring the CSV back to step 3.</p>
+            <p className="text-[13px] text-fg-secondary">Paste it into any AI chat, add your questions under the last line, and bring the CSV back to step 2.</p>
             <textarea readOnly value={generatedPrompt} aria-label="The prompt" className={`${studioControl} min-h-[28rem] flex-1 py-2 font-mono text-[12px] lg:min-h-0`} />
             <div className="flex flex-none justify-end">
               <button type="button" onClick={() => setActiveTab("images")} className={studioQuietAction}>
@@ -1260,11 +1331,13 @@ Paste your questions below this line:`;
         </div>
       )}
 
-      {/* the Images step is unchanged (B-10: byte-pinned); only this wrapper lets it scroll inside the page */}
-      <div className={activeTab === "images" ? "lg:min-h-0 lg:flex-1 lg:overflow-y-auto" : "hidden"} data-bulk-images-wrap="">
+      {/* IMAGE-SLOTS: step 2 = the CSV + one slot per marker; the old upload panel is folded inside it, unchanged (B-10: byte-
+          pinned, only its tabpanel role moved to this wrapper) */}
+      <div role="tabpanel" id="bi-panel-images" aria-labelledby="bi-tab-images" className={activeTab === "images" ? "lg:min-h-0 lg:flex-1 lg:overflow-y-auto" : "hidden"} data-bulk-images-wrap="">
+      <BulkImageSlots slots={slots} csv={csvSource} onCsv={editSource} onStartOver={startOver} onNext={goToCheck}>
       {/* ============================== STEP 2 · IMAGES ============================== */}
       {activeTab === "images" && (
-        <div role="tabpanel" id="bi-panel-images" aria-labelledby="bi-tab-images" className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
           <StudioPanel className="space-y-4">
             <h2 className="text-[15px] font-bold text-fg">Add images</h2>
             <p role="note" className="rounded-control border border-warning-200 bg-warning-50 p-3 text-[13px] text-warning-900" data-bulk-image-limit="">
@@ -1380,6 +1453,7 @@ Paste your questions below this line:`;
         </div>
       )}
 
+      </BulkImageSlots>
       </div>
 
       {/* ============================== STEP 3 · CHECK & IMPORT ============================== */}
@@ -1419,7 +1493,7 @@ Paste your questions below this line:`;
                 </details>
               )}
             </StudioPanel>
-          ) : csvOpen || validationErrorsCount === null ? (
+          ) : csvOpen || validationErrorsCount === null || (!checkIsCurrent && !recheckAfterPick) ? (
             /* ---------- paste the CSV ---------- */
             <StudioPanel className="flex flex-col gap-3 lg:min-h-0 lg:flex-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1427,12 +1501,18 @@ Paste your questions below this line:`;
                 <button type="button" onClick={handleLoadSample} className={studioQuietAction}>Load a sample</button>
               </div>
               <textarea
-                value={csvText}
-                onChange={(e) => setCsvText(e.target.value)}
+                value={csvSource}
+                onChange={(e) => setCsvSource(e.target.value)}
                 aria-label="The CSV"
                 placeholder="Paste the AI's CSV here (the first line is the header row)."
                 className={`${studioControl} h-56 py-2 font-mono text-[12px] lg:h-auto lg:min-h-0 lg:flex-1`}
               />
+              {slots.blocked && (
+                <p role="status" className="flex flex-wrap items-center gap-x-2 text-[13px] font-semibold text-danger-700" data-bulk-paste-blocked="">
+                  {slots.blocked}
+                  <button type="button" onClick={() => setActiveTab("images")} className={studioQuietAction}>Open step 2</button>
+                </p>
+              )}
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={runCheck} disabled={!csvText.trim()} className={studioQuietAction}>Check the CSV</button>
                 <button type="button" onClick={startOver} className={studioQuietAction}>
@@ -1452,9 +1532,10 @@ Paste your questions below this line:`;
                   <span className="font-semibold">CSV pasted</span> · {parsedRows.length} row{parsedRows.length === 1 ? "" : "s"} · {csvFields.length} columns{" "}
                   {validationErrorsCount === 0 ? <span className="text-success-800">✓</span> : <span className="text-danger-700">· {validationErrorsCount} to fix</span>}
                   {validationWarningsCount > 0 && <span className="text-warning-800"> · {validationWarningsCount} to look at</span>}
+                  {slots.states.length > 0 && <span> · {addedPictures} of {slots.states.length} pictures added</span>}
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => setCsvOpen(true)} className={studioQuietAction}>Edit CSV</button>
+                  <button type="button" onClick={() => setActiveTab("images")} className={studioQuietAction}>Edit CSV</button>
                   <button type="button" onClick={startOver} className={studioQuietAction}>
                     <RotateCcw aria-hidden="true" className="size-3.5" /> Start over
                   </button>
@@ -1539,6 +1620,7 @@ Paste your questions below this line:`;
                             <td className="px-3 py-2 tabular-nums text-fg-secondary max-sm:p-0">{x.i + 1}</td>
                             <td className="max-w-[26rem] px-3 py-2 text-fg max-sm:p-0">
                               <span className="line-clamp-2" title={x.r.question_text}>{x.r.question_text}</span>
+                              <RowPictures row={x.r} states={slots.states.filter((s) => s.row === x.i)} />
                             </td>
                             <td className="px-3 py-2 font-semibold text-fg max-sm:p-0"><span className="font-normal text-fg-secondary sm:hidden">Answer </span>{x.r.correct_answer}</td>
                             <td className="hidden px-3 py-2 capitalize sm:table-cell">{x.r.difficulty}</td>
@@ -1597,7 +1679,17 @@ Paste your questions below this line:`;
                             <td className="px-3 py-2 max-sm:col-span-2 max-sm:col-start-2 max-sm:p-0">
                               {x.check ? (
                                 <div className="space-y-1">
-                                  <SquareTag tone={STATUS_TAG[x.check.status].tone}>{STATUS_TAG[x.check.status].label}</SquareTag>
+                                  <SquareTag tone={STATUS_TAG[x.check.status].tone}>{x.marker ? "To fix" : STATUS_TAG[x.check.status].label}</SquareTag>
+                                  {x.marker && (
+                                    <div className="max-w-[24rem] text-[12.5px] text-fg" data-bulk-marker-row={x.marker.fix}>
+                                      {x.marker.texts.map((t) => (
+                                        <p key={t}><CodeText text={t} /></p>
+                                      ))}
+                                      <button type="button" onClick={() => setActiveTab("images")} className={`${studioQuietAction} -ml-3`}>
+                                        {x.marker.fix === "picture" ? "Add the picture" : "Edit CSV"}
+                                      </button>
+                                    </div>
+                                  )}
                                   {x.check.reasons.slice(0, 2).map((m, k) => (
                                     <p key={k} className="max-w-[18rem] text-[12.5px] text-fg-secondary">{reasonText(m)}</p>
                                   ))}
@@ -1626,6 +1718,11 @@ Paste your questions below this line:`;
                       <span aria-live="polite" className="font-semibold text-fg">Importing… {importProgress.done} / {importProgress.total}</span>
                     ) : validationErrorsCount !== 0 ? (
                       <span className="font-semibold text-danger-700">Fix the CSV problems first (Edit CSV), then check it again.</span>
+                    ) : slots.blocked ? (
+                      <span data-bulk-markers-blocked="">
+                        <span className="block text-[14px] font-semibold text-danger-700">{markerRows > 0 ? `Import is blocked: ${markerRows} row${markerRows === 1 ? " has" : "s have"} image markers to fix` : slots.blocked}</span>
+                        Nothing is imported until every marker is fixed.
+                      </span>
                     ) : (
                       importText.note && <span className="font-semibold text-fg">{importText.note}</span>
                     )}
@@ -1643,7 +1740,7 @@ Paste your questions below this line:`;
                     >
                       Preview as student
                     </button>
-                    <button type="button" onClick={runImport} disabled={isImporting || !checked || counts.ready === 0 || validationErrorsCount !== 0} className={studioPrimaryAction} data-bulk-import-button="">
+                    <button type="button" onClick={runImport} disabled={isImporting || !checked || slots.blocked !== null || counts.ready === 0 || validationErrorsCount !== 0} className={studioPrimaryAction} data-bulk-import-button="">
                       {isImporting ? "Importing…" : importText.button}
                     </button>
                   </div>

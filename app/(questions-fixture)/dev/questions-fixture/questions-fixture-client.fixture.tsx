@@ -14,7 +14,7 @@ import type { AdminCategoryItem, AdminQuestionHierarchyItem, AdminQuestionSummar
 import type { QuestionGateId, QuestionGateReport, QuestionImportResult, QuestionItemGateReport, QuestionReviewQueueItem } from "@/types/question-factory";
 
 /** ADMIN-UX-11 screenshot fixture data — every id, title and question below is invented (no people, no real rows). */
-export type FixtureScreen = "bank" | "panel" | "type" | "generate" | "bulk1" | "bulk2" | "bulk3" | "bulk4" | "review" | "review-panel";
+export type FixtureScreen = "bank" | "panel" | "type" | "generate" | "bulk1" | "bulk2" | "bulk3" | "bulk4" | "bulk5" | "bulk6" | "bulk7" | "review" | "review-panel";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -253,12 +253,38 @@ const BULK_VOCAB = {
     ],
   },
 };
+// IMAGE-SLOTS (bulk5 = step 2, bulk6 = step 3): the approved mockup's 8 invented rows — 6 good markers (one slot still
+// empty), one marker written wrongly, one used twice, picture options in a text row. The picture links are made-up file
+// names on our own address; "uploading" only makes another name (nothing is sent).
+const pic = (c: string) => `/media/questions/${c.repeat(64)}.webp`;
+const ABCD = (f: (k: string) => string) => Object.fromEntries(["A", "B", "C", "D"].map((k) => [k, f(k)]));
+const SLOT_ROWS: Array<[string, Record<string, string>, string, string, string, string, string]> = [
+  ["In a row of 30 students, Asha is 12th from the left. What is her position from the right?", { A: "18", B: "19", C: "20", D: "21" }, "text", "B", "easy", "Ranking", ""],
+  ["Which figure comes next in the series?", ABCD((k) => `[IMAGE R-Q2-${k}]`), "image", "B", "easy", "Figure Series", "[IMAGE R-Q2]"],
+  ["Find the next number: 3, 7, 15, 31, ?", { A: "47", B: "55", C: "62", D: "63" }, "text", "D", "easy", "Number Series", ""],
+  ["How many triangles are there in the given figure?", { A: "3", B: "4", C: "5", D: "6" }, "text", "D", "medium", "Counting Figures", "[IMAGE R-Q4]"],
+  ["What is the mirror image of the given figure?", { A: "Figure 1", B: "Figure 2", C: "Figure 3", D: "Figure 4" }, "text", "A", "easy", "Mirror Image", "[IMAGE RQ5]"],
+  ["Which number is opposite 3 on the given dice?", { A: "1", B: "4", C: "5", D: "6" }, "text", "B", "medium", "Dice", "[IMAGE R-Q6]"],
+  ["Which face is opposite the shaded face?", { A: "P", B: "Q", C: "R", D: "S" }, "text", "C", "medium", "Dice", "[IMAGE R-Q6]"],
+  ["Choose the odd figure out.", ABCD((k) => `[IMAGE R-Q8-${k}]`), "text", "C", "easy", "Classification", ""],
+];
+const SLOT_CSV = toCsv(
+  ["question_text", "options", "options_type", "correct_answer", "difficulty", "topic", "explanation", "category_id", "pattern_section_id", "section_name", "question_image", "pyq_year", "pyq_source", "is_active", "language"],
+  SLOT_ROWS.map(([q, o, ty, a, d, t, im]) => ({ question_text: q, options: JSON.stringify(o), options_type: ty, correct_answer: a, difficulty: d, topic: t, explanation: "An invented explanation.", category_id: id(1), pattern_section_id: id(801), section_name: "Reasoning", question_image: im, pyq_year: "", pyq_source: "", is_active: "true", language: "english" })),
+);
+const SLOT_PICTURES = { "R-Q2": pic("1"), "R-Q2-A": pic("2"), "R-Q2-B": pic("3"), "R-Q2-C": pic("4"), "R-Q4": pic("5") };
+const fixtureUpload = (storage: string) => async (form: FormData) => {
+  const f = form.get("file");
+  if (!f || typeof f === "string") return { success: false, error: "Choose an image file." };
+  const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await f.arrayBuffer()))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return { success: true, url: `${storage}/storage/v1/object/public/question-images/questions/${hash}.webp`, filename: f.name };
+};
 const BULK_RECENT: RecentImport[] = [
   { key: "r1", at: "2026-12-15T06:12:00Z", examTitle: "SSC GD Constable", sectionName: "Reasoning", count: 40, approved: 36, batchIds: [id(711)], mine: true },
   { key: "r2", at: "2026-12-14T09:40:00Z", examTitle: "SSC CGL", sectionName: "English", count: 25, approved: 25, batchIds: [id(712)], mine: false },
 ];
 
-export function QuestionsFixture({ screen }: { screen: FixtureScreen }) {
+export function QuestionsFixture({ screen, storage }: { screen: FixtureScreen; storage: string }) {
   if (screen === "bank" || screen === "panel") {
     return <AdminQuestionManager questions={QUESTIONS} taxonomy={TAXONOMY} kpis={KPIS} pickerExams={PICKER} />;
   }
@@ -297,6 +323,20 @@ export function QuestionsFixture({ screen }: { screen: FixtureScreen }) {
           ...(checked ? { csv: BULK_CSV, checks: BULK_CHECKS, vocab: BULK_VOCAB } : {}),
           ...(screen === "bulk4" ? { imported: { count: 4, batchIds: [id(701), id(702)] } } : {}),
         }}
+      />
+    );
+  }
+  // bulk7 = the page as it opens for a person (no made-up state), with the made-up upload: what a refresh keeps
+  if (screen === "bulk7") return <AdminBulkImportStudio categories={CATS} sections={SECS} pickerExams={PICKER} initialRecent={BULK_RECENT} uploadImage={fixtureUpload(storage)} />;
+  if (screen === "bulk5" || screen === "bulk6") {
+    return (
+      <AdminBulkImportStudio
+        categories={CATS}
+        sections={SECS}
+        pickerExams={PICKER}
+        initialRecent={BULK_RECENT}
+        uploadImage={fixtureUpload(storage)}
+        preload={{ tab: screen === "bulk5" ? "images" : "csv", examSlug: "ssc-cgl", sectionId: id(801), csv: SLOT_CSV, checks: SLOT_ROWS.map(() => classifyRow("")), vocab: {}, pictures: SLOT_PICTURES }}
       />
     );
   }

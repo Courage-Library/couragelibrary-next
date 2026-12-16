@@ -572,6 +572,8 @@ async function allUnavailable(mods, load) {
         assert(b.split(SUBTOPIC_LINE).length === 2 && b.indexOf(SUBTOPIC_LINE) === b.indexOf('        language: r.language,') + '        language: r.language,'.length, 'bulk studio: not exactly one subtopic line right after language');
         b = b.replace(SUBTOPIC_LINE, '');
       }
+      // IMAGE-SLOTS (owner, 16 Dec 2026): the 13 approved prompt pieces are put back before the hash (scripts/image-slots-prompt.cjs); the pin is the old one
+      if (fn === 'function handleGeneratePrompt') b = require('./image-slots-prompt.cjs').promptBefore(b);
       assert(sha16(b) === want, `bulk studio: ${fn} changed`);
     }
     const migs = fs.readdirSync(path.join(ROOT, 'supabase/migrations')).filter((f) => f.endsWith('.sql') && read(`supabase/migrations/${f}`).includes('fn_import_question_drafts'));
@@ -699,9 +701,10 @@ async function allUnavailable(mods, load) {
     const brand = read('components/admin/settings/brand-panel.tsx');
     const drawer = read('components/admin/logos/logo-drawer.tsx');
     assert(studio.includes('uploadImage = uploadBulkImportImageAction }: Props)') && brand.includes('uploadAction = uploadBrandAssetAction }') && drawer.includes('uploadAction ? uploadAction(fd) : mode.kind === "ORG" ? uploadOrgLogoAction(fd)'), 'a panel does not default to the real action');
-    // no real page / component passes a replacement
+    // no real page / component passes a replacement (IMAGE-SLOTS: a *.fixture.tsx is not a real page — it is built only with
+    // EXAM_UX_FIXTURE=1 and is a 404 on production, U-07 of ADMIN-UX-11)
     const walkSrc = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walkSrc(`${d}/${e.name}`) : /\.tsx?$/.test(e.name) ? [`${d}/${e.name}`] : []));
-    const users = [...walkSrc('app'), ...walkSrc('components')].filter((f) => !f.startsWith(FIXDIR) && f !== 'components/admin/settings/brand-panel.tsx' && /\b(uploadImage|uploadAction)=\{/.test(read(f)));
+    const users = [...walkSrc('app'), ...walkSrc('components')].filter((f) => !f.startsWith(FIXDIR) && !/\.fixture\.tsx$/.test(f) && f !== 'components/admin/settings/brand-panel.tsx' && /\b(uploadImage|uploadAction)=\{/.test(read(f)));
     assert(users.length === 0, `a real page replaces an upload action: ${users.join(', ')}`);
   };
   await test('U-18 screenshot fixture: fixture builds only, 404 / refusing actions on production, stores nothing; real pages keep the real actions', async () => {
