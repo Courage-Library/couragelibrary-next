@@ -26,6 +26,9 @@
  *   K-16 "Needs a cycle" + Add cycle; step bar; next action per stage; mockup labels
  *   K-17 imported AI content stays untrusted: the 5 validation gates, the importer, MDX scanner and citation sanitiser
  *        are byte-identical; the import / prompt actions unchanged
+ *   K-18 PAYLOAD-CAP-80K: a guide of 80,000 characters is accepted, 80,001 refused; a paste of 160,000 is read, 160,001
+ *        refused from its length alone (never cleaned, parsed or scanned); without those additions both files are still
+ *        the approved ones (b8303735…, dc1a6801…), so every other check and the order are unchanged
  *   G-1  registered in the CI offline list
  * Run: node scripts/test_admin_ux6_knowledge.cjs
  */
@@ -699,8 +702,8 @@ test('K-16 "Needs a cycle" + Add cycle; step bar; one next action per stage; moc
 
 // ================================================================ K-17
 const UNTOUCHED = {
-  'services/exam-knowledge/exam-knowledge-importer.service.ts': 'b8303735ef0217b1',
-  'services/exam-knowledge/exam-knowledge-validator.service.ts': 'dc1a68016ded2622',
+  'services/exam-knowledge/exam-knowledge-importer.service.ts': 'e6d4fe48785546b5',
+  'services/exam-knowledge/exam-knowledge-validator.service.ts': 'c6b814c03d29f4c2',
   'services/mdx-security-scanner.ts': '94436c5220a1f73b',
   'services/ai/ai-citation-sanitizer.ts': '5f6d8964061ccf3f',
   'actions/exam-knowledge-prompt.actions.ts': '3f7077f6c7593f8a',
@@ -719,6 +722,95 @@ test('K-17 imported AI content stays untrusted: 5 gates, importer, MDX scanner, 
   assert(/importExamKnowledgeAction\(\{\s*rawInput: answer,[\s\S]*expectedContextHash: contextHash,/.test(w), 'Write sends the raw answer to the server import (all gates server-side)');
   assert(!/JSON\.parse\(|ExamKnowledgeValidatorService/.test(w), 'Write parses / validates on the client instead of the server');
   return `${Object.keys(UNTOUCHED).length} pins`;
+});
+
+// ================================================================ K-18
+const IMPORTER = 'services/exam-knowledge/exam-knowledge-importer.service.ts';
+const VALIDATOR = 'services/exam-knowledge/exam-knowledge-validator.service.ts';
+const CAP_LINE = 'export const MAX_PAYLOAD_SIZE = 80000;';
+const RAW_LINE = 'export const MAX_RAW_INPUT_SIZE = 160000;';
+const cut = (s, from, to) => {
+  const a = s.indexOf(from);
+  const b = s.indexOf(to, a);
+  if (a < 0 || b < 0) throw Object.assign(new Error(`K-18 setup: "${from.slice(0, 60)}" not in the source`), { setup: true });
+  return s.slice(0, a) + s.slice(b);
+};
+const withoutGuard = (s) => cut(s, '    // 0. PAYLOAD-CAP-80K', '    // 1. JSON Extraction');
+const CAP_TARGET = { examId: 'e1', examSlug: 'ssc-cgl', examName: 'SSC CGL', cycleYear: 2026, moduleKey: 'ELIGIBILITY', language: 'en', promptContractVersion: 'v' };
+/** a valid guide whose JSON is exactly n characters */
+function guideOf(n) {
+  const para = 'A candidate must hold a **bachelor degree** from a recognised university. See [the notice](https://ssc.gov.in/n.pdf).\n\n';
+  const s = {
+    schemaVersion: '1.0.0', documentId: 'd', examSlug: 'ssc-cgl', cycleYear: 2026, moduleKey: 'ELIGIBILITY', language: 'en',
+    metadata: { title: 'Eligibility', description: 'Who can apply', lastVerifiedDate: '2026-06-24', authoritativeKeywords: ['age'] },
+    structuredData: { dates: [], parameters: {}, tables: [], claims: [] },
+    contentSections: Array.from({ length: 8 }, (_, i) => ({ id: `s${i}`, heading: `Who can apply ${i}`, sectionType: 'DETAILED_GUIDE', bodyMarkdown: 'x' })),
+    faqs: [],
+    officialSources: [{ sourceType: 'OFFICIAL_NOTIFICATION', title: 'Notice', url: 'https://ssc.gov.in/n.pdf', issuingAuthority: 'SSC' }],
+    seo: { metaTitle: 'a', metaDescription: 'b', canonicalUrlSlug: 'c' },
+  };
+  const paraLen = JSON.stringify(para).length - 2;
+  const each = Math.floor((n - JSON.stringify(s).length) / 8 / paraLen);
+  for (const sec of s.contentSections) sec.bodyMarkdown += para.repeat(each);
+  s.contentSections[7].bodyMarkdown += 'y'.repeat(n - JSON.stringify(s).length);
+  const j = JSON.stringify(s);
+  if (j.length !== n) throw Object.assign(new Error(`K-18 setup: ${j.length} ≠ ${n}`), { setup: true });
+  return j;
+}
+test('K-18 guide ceiling 80,000 (80,001 refused) · raw paste 160,000 (160,001 refused before any cleaning) · all else unchanged', async () => {
+  // a) the two additions are the ONLY change to the approved files
+  assert(sha(withoutGuard(read(IMPORTER))) === 'b8303735ef0217b1', 'the importer changed beyond the raw-length guard');
+  const NEXT = 'export interface ValidationContextOptions';
+  const oldValidator = cut(cut(read(VALIDATOR), '/** PAYLOAD-CAP-80K (owner', NEXT).replace(NEXT, () => `const MAX_PAYLOAD_SIZE = 64000;\n\n${NEXT}`), '  /**\n   * PAYLOAD-CAP-80K: refuses', '  /**\n   * GATE 1: Schema');
+  assert(sha(oldValidator) === 'dc1a68016ded2622', `the validator changed beyond the ceiling and the raw-length rule (${sha(oldValidator)})`);
+  // one copy of each number
+  for (const f of [IMPORTER, WRITE, 'actions/exam-knowledge-import.actions.ts']) assert(!/\b(64|80|160)[_,]?000\b/.test(code(read(f))), `${f} holds its own copy of the ceiling`);
+
+  // b) behaviour, through the real import pipeline
+  const importWith = async (rawInput, overrides = {}) => {
+    const L = loader({}, overrides);
+    const I = L(IMPORTER).ExamKnowledgeImporterService;
+    let cleaned = 0;
+    const extract = I.extractJsonFromRaw;
+    I.extractJsonFromRaw = function (...a) { cleaned++; return extract.apply(this, a); };
+    const t = performance.now();
+    const r = await I.importContent({ rawInput, expectedTarget: CAP_TARGET, expectedContextHash: 'h', adminUserId: 'a', prefetchedData: { serverCalculatedContextHash: 'h' } });
+    return { r, cleaned, ms: performance.now() - t };
+  };
+  const rawOf = (n) => { const g = guideOf(80000); return g + ' '.repeat(n - g.length); };
+  // hostile: a run of spaces after a citation mark, the cleaner's slow case
+  const hostile = `{"a":"[oaicite:1]${' '.repeat(159981)}x"}`;
+  assert(hostile.length === 160001, `hostile sample is ${hostile.length}`);
+  let note = '';
+  const rule = async (o = {}) => {
+    const ok = await importWith(guideOf(80000), o);
+    assert(ok.r.status === 'IMPORTED' && ok.r.validation.gates.gate1_schema.status === 'PASS', `80,000 refused: ${ok.r.errorMessage}`);
+    const over = await importWith(guideOf(80001), o);
+    assert(over.r.status === 'REJECTED' && over.r.errorMessage === 'Payload size (80001 chars) exceeds maximum allowed ceiling (80000 chars).' && over.r.validation.summary.blockedGates.join() === 'GATE_1_SCHEMA', `80,001: ${over.r.status} ${over.r.errorMessage}`);
+    const raw = await importWith(rawOf(160000), o);
+    assert(raw.r.status === 'IMPORTED', `a raw paste of 160,000 was refused: ${raw.r.errorMessage}`);
+    const big = await importWith(rawOf(160001), o);
+    assert(big.r.status === 'REJECTED' && big.r.errorCode === 'INVALID_SCHEMA' && big.r.errorMessage === 'Raw input size (160001 chars) exceeds maximum allowed ceiling (160000 chars).', `160,001: ${big.r.status} ${big.r.errorMessage}`);
+    assert(big.cleaned === 0, '160,001 was cleaned before it was refused');
+    const g = big.r.validation.gates;
+    assert(g.gate1_schema.status === 'FAIL' && g.gate1_schema.errors[0] === big.r.errorMessage, 'the Format check does not show the reason');
+    for (const k of ['gate2_target', 'gate3_security', 'gate4_provenance', 'gate5_domain']) assert(g[k].status === 'WARNING' && /^Not checked/.test(g[k].warnings[0]), `${k} claims a result although it did not run`);
+    const bad = await importWith(hostile, o);
+    assert(bad.r.status === 'REJECTED' && bad.cleaned === 0 && bad.ms < 1000, `hostile 160,001: ${bad.r.status} after ${bad.ms.toFixed(0)} ms`);
+    note = `80,000 in ${ok.ms.toFixed(1)} ms; 160,001 refused in ${big.ms.toFixed(2)} ms, hostile ${bad.ms.toFixed(2)} ms`;
+  };
+  await rule();
+  const result = note;
+  // c) negative controls
+  const V = read(VALIDATOR);
+  const I = read(IMPORTER);
+  await fires(() => rule({ [VALIDATOR]: swap(V, CAP_LINE, 'export const MAX_PAYLOAD_SIZE = 64000;') }), 'ceiling still 64,000');
+  await fires(() => rule({ [VALIDATOR]: swap(V, CAP_LINE, 'export const MAX_PAYLOAD_SIZE = 80001;') }), 'ceiling one too high');
+  await fires(() => rule({ [VALIDATOR]: swap(V, 'rawInput.length <= MAX_RAW_INPUT_SIZE', 'rawInput.length < MAX_RAW_INPUT_SIZE') }), 'raw 160,000 refused');
+  await fires(() => rule({ [VALIDATOR]: swap(V, RAW_LINE, 'export const MAX_RAW_INPUT_SIZE = 160001;') }), 'raw ceiling one too high');
+  await fires(() => rule({ [IMPORTER]: withoutGuard(I) }), 'no raw-length guard');
+  await fires(() => rule({ [IMPORTER]: swap(I, 'const oversized = ', 'this.extractJsonFromRaw(rawInput); const oversized = ') }), 'guard runs after the cleaning');
+  return `${result}; 6 controls`;
 });
 
 // ================================================================ G-1

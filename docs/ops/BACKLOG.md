@@ -2686,3 +2686,24 @@ asks first (`components/admin/questions/start-over.tsx`). Low priority: the batc
 
 **The task:** decide whether "Import more" uses the same question; if so, change the rule A-06 of `scripts/test_step3_align.cjs`
 (it pins "Import more" as the one button that clears without a question).
+
+## KNOWLEDGE-SANITIZER-PERF (PAYLOAD-CAP-80K, 2026-12-17 — owner; priority: NEXT after the importer train)
+
+**What:** cleaning a hostile guide is super-linear. Measured locally through the real import pipeline (no database):
+
+| Guide | Normal text | One citation mark + a long run of spaces | Only `[` characters |
+|---|---|---|---|
+| 64,000 characters | ~4 ms | ~9 s | ~4.6 s |
+| 80,000 characters | ~4 ms | ~16 s | ~7.6 s |
+| 160,000 characters (the largest paste the guard lets through) | ~6 ms (guide + outer spaces) | ~88 s | not measured |
+
+Only signed-in staff can reach it (`/admin/knowledge/write`). The Worker allows 30 s of CPU per request. PAYLOAD-CAP-80K
+refuses a raw paste over 160,000 characters before any cleaning, but a hostile paste **under** 160,000 is still cleaned and
+scanned in full, because Gate 1's 80,000 ceiling is only checked afterwards; at the top of that range it would pass the
+Worker's 30 s and the request would be stopped (nothing is saved).
+**Suspects (read from the code, not yet profiled):** the `[ \t]+([,.;:!?])` and `[ \t]+([)\]])` replacements in
+`services/ai/ai-citation-sanitizer.ts` (spaces), and the `\[[^\]]+\]\(` link pattern in `services/mdx-security-scanner.ts`
+(`[` characters).
+**The task:** find the super-linear step(s), make them linear with the same output on every existing sanitiser and scanner
+test, and add a time gate with the old pattern as its negative control. Both files are pinned by ADMIN-UX-6 K-17, and the
+scanner is a security gate, so the release needs a live dispatch.

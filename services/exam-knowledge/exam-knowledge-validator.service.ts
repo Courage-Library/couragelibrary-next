@@ -31,7 +31,10 @@ import {
 } from '@/types/exam-knowledge';
 import { ExamModuleRegistry, scopeOverlapWarnings } from './exam-module-registry';
 
-const MAX_PAYLOAD_SIZE = 64000;
+/** PAYLOAD-CAP-80K (owner, 2026-12-17): the size ceiling of one guide's JSON (after the code fence is removed). The only copy. */
+export const MAX_PAYLOAD_SIZE = 80000;
+/** PAYLOAD-CAP-80K: the pasted text itself, checked BEFORE any cleaning — twice the ceiling leaves room for a fence and spaces. */
+export const MAX_RAW_INPUT_SIZE = 160000;
 
 export interface ValidationContextOptions {
   expectedTarget: ExamKnowledgeTarget;
@@ -90,6 +93,33 @@ export class ExamKnowledgeValidatorService {
       },
       errors: allErrors,
       warnings: allWarnings,
+    };
+  }
+
+  /**
+   * PAYLOAD-CAP-80K: refuses an oversized paste from its length alone, before it is cleaned, parsed or scanned (the cleaner
+   * is super-linear on hostile text: docs/ops/BACKLOG.md KNOWLEDGE-SANITIZER-PERF). null = small enough, run the five gates.
+   * Gate 1 fails with the same wording as its own ceiling; the other four did not run, so each says so (never "PASS").
+   */
+  static refuseOversizedRawInput(rawInput: unknown): ExamFiveGateValidationResult | null {
+    if (typeof rawInput !== 'string' || rawInput.length <= MAX_RAW_INPUT_SIZE) return null;
+    const error = `Raw input size (${rawInput.length} chars) exceeds maximum allowed ceiling (${MAX_RAW_INPUT_SIZE} chars).`;
+    const notChecked = 'Not checked: the answer is too large.';
+    const skipped = (name: string, gateNumber: number): SingleGateResult => ({ name, gateNumber, status: 'WARNING', errors: [], warnings: [notChecked] });
+    return {
+      overallOutcome: 'BLOCK',
+      canImportAsDraft: false,
+      gates: {
+        gate1_schema: { name: 'GATE_1_SCHEMA', gateNumber: 1, status: 'FAIL', errors: [error], warnings: [] },
+        gate2_target: skipped('GATE_2_TARGET', 2),
+        gate3_security: skipped('GATE_3_SECURITY', 3),
+        gate4_provenance: skipped('GATE_4_PROVENANCE', 4),
+        gate5_domain: skipped('GATE_5_DOMAIN', 5),
+      },
+      conflicts: [],
+      summary: { totalErrors: 1, totalWarnings: 4, blockedGates: ['GATE_1_SCHEMA'] },
+      errors: [error],
+      warnings: [notChecked, notChecked, notChecked, notChecked],
     };
   }
 

@@ -266,9 +266,9 @@ async function runTestSuite() {
     assert(g1.errors.some((e) => e.includes('invalid sectionType')));
   });
 
-  await test('I08', 'Gate 1 blocks oversized payloads exceeding MAX_PAYLOAD_SIZE (64,000 chars)', async () => {
+  await test('I08', 'Gate 1 blocks oversized payloads exceeding MAX_PAYLOAD_SIZE (80,000 chars)', async () => {
     const spec = createValidSpec();
-    const hugeString = JSON.stringify(spec) + ' '.repeat(70000);
+    const hugeString = JSON.stringify(spec).padEnd(80001, ' '); // PAYLOAD-CAP-80K
     const g1 = ExamKnowledgeValidatorService.validateGate1Schema(spec, hugeString);
     assert.strictEqual(g1.status, 'FAIL');
     assert(g1.errors.some((e) => e.includes('Payload size')));

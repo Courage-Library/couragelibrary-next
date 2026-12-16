@@ -87,7 +87,7 @@ Imported JSON payloads (`ExamKnowledgeDocumentSpec v1.0.0`) are treated as **unt
 │ GATE 1: SCHEMA & STRUCTURE                                                             │
 │ - Strict schema version "1.0.0" and required metadata fields                           │
 │ - Canonical section types ONLY ("SUMMARY", "DETAILED_GUIDE", "IMPORTANT_INSTRUCTIONS",│
-│   "FAQS"). Custom section types are rejected. Payload size ceiling <= 64 KB.           │
+│   "FAQS"). Custom section types are rejected. Payload size ceiling <= 80,000 chars.    │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
 │ GATE 2: TARGET & STALE CONTEXT                                                         │
 │ - Validates examSlug, cycleYear, moduleKey match expected targets                      │

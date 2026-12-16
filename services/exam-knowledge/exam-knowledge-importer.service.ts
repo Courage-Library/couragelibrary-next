@@ -77,6 +77,12 @@ export class ExamKnowledgeImporterService {
       prefetchedData,
     } = params;
 
+    // 0. PAYLOAD-CAP-80K: an oversized paste is refused from its length alone, before any cleaning or database read
+    const oversized = ExamKnowledgeValidatorService.refuseOversizedRawInput(rawInput);
+    if (oversized) {
+      return { status: 'REJECTED', isPublished: false, validation: oversized, errorCode: 'INVALID_SCHEMA', errorMessage: oversized.errors[0] };
+    }
+
     // 1. JSON Extraction & Syntax Check
     const cleanedJson = this.extractJsonFromRaw(rawInput);
     if (!cleanedJson) {
