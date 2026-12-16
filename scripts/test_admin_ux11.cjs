@@ -183,7 +183,7 @@ function rulePrimary({ bank, type, generate, bulk, review }) {
   const b = code(bulk);
   const header = b.slice(b.indexOf('<StudioPageHeader'), b.indexOf('/>', b.indexOf('actions={')) + 2);
   const doneAt = b.indexOf('{importFinished ? (');
-  const doneView = doneAt >= 0 ? b.slice(doneAt, b.indexOf(') : csvOpen ||', doneAt)) : '';
+  const doneView = doneAt >= 0 ? b.slice(doneAt, b.indexOf(') : !rowsShown ? (', doneAt)) : '';
   assert(!/studioPrimaryAction/.test(header) && primaries(bulk) === 2 && primaries(doneView) === 1, `bulk: ${primaries(bulk)} primaries / ${primaries(doneView)} in the done view / one in the header`);
   // Review footer: one primary per stage, and the stages are exclusive
   const r = code(review);

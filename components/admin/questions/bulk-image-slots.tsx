@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, ChevronRight, RotateCcw } from "lucide-react";
+import { ArrowRight, ChevronRight } from "lucide-react";
+import { StartOver } from "@/components/admin/questions/start-over";
 import { StudioPanel, studioControl, studioQuietAction } from "@/components/admin/studio/studio-page";
 import { btnSecondary } from "@/components/admin/exam-onboarding/exams-ui";
 import { SquareTag } from "@/components/admin/questions/question-ui";
@@ -213,9 +214,7 @@ export function BulkImageSlots({ slots, csv, onCsv, onStartOver, onNext, childre
       <StudioPanel className="flex min-w-0 flex-col gap-2 lg:min-h-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-[15px] font-bold text-fg">Paste the CSV</h2>
-          <button type="button" onClick={onStartOver} className={studioQuietAction}>
-            <RotateCcw aria-hidden="true" className="size-3.5" /> Start over
-          </button>
+          <StartOver onConfirm={onStartOver} className={studioQuietAction} />
         </div>
         <p className="text-[13px] text-fg-secondary" data-slots-count="">
           {rows.length} row{rows.length === 1 ? "" : "s"}, {scan.markers} image marker{scan.markers === 1 ? "" : "s"}

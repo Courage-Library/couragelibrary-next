@@ -191,7 +191,7 @@ async function ruleDuplicates(over = {}) {
   same(L(GROUPS).nameProblem(c[2].reasons[0], { index: 22, status: 'repeat', reasons: [], marker: null, explanation: '' }).key, 'in-csv', 'the import bar');
   const s = code(over[STUDIO] ?? read(STUDIO));
   assert(/out\.push\(\.\.\.checksAt\(i, slice\.length, res\.errors, res\.warnings \?\? \[\]\)\);/.test(s) && !/checksForSlice/.test(s), 'step 3 does not add the slice’s start');
-  assert(/x\.check\.reasons\.map\(\(m, k\) => \(\s*<li key=\{k\}>\{rowReason\(m\)\}<\/li>/.test(s), 'the row details show other reasons');
+  assert(/realReasons\(x\.check\.reasons, !!x\.marker\)\.map\(\(m, k\) => \(\s*<li key=\{k\}>\{rowReason\(m\)\}<\/li>/.test(s), 'the row details show other reasons');
 }
 
 // ---------------------------------------------------------------------------------------------------------------- R-04

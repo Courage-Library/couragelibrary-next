@@ -320,11 +320,12 @@ function ruleStudio(over = {}) {
   const off = (/onClick=\{runImport\} disabled=\{([^}]*)\}/.exec(s) || [])[1] || '';
   assert(/slots\.blocked !== null/.test(off) && /!checked/.test(off), `the import button: ${off}`);
   assert(/const checkIsCurrent = checkedText === csvText;/.test(s) && /const checked = checks !== null && !isChecking && checkIsCurrent;/.test(s), 'an old check counts');
-  assert(/validationErrorsCount === null \|\| \(!checkIsCurrent && !recheckAfterPick\) \?/.test(s), 'an old check is still shown');
+  // STEP3-ALIGN: the same condition, named: the rows are shown only with a check of this very CSV
+  assert(/const rowsShown = activeTab === "csv" && !importFinished && !\(csvOpen \|\| validationErrorsCount === null \|\| \(!checkIsCurrent && !recheckAfterPick\)\);/.test(s) && /\) : !rowsShown \? \(/.test(s), 'an old check is still shown');
   assert(/setCheckedText\(csvText\);/.test(fn('function runCheck')), 'the check does not remember its CSV');
-  const pick = fn('function pickTopic');
-  assert(/parseCSV\(csvSource\)/.test(pick) && !/csvText|parsedRows/.test(pick), 'a Pick writes the resolved CSV back (markers lost)');
-  assert(/const marker = slots\.issues\.get\(i\) \?\? null;/.test(s) && /st \|\| marker \? \{ status: "problem"/.test(s) && /x\.marker \? "To fix"/.test(s), 'a row with a marker left is not "To fix"');
+  const pick = fn('function saveRow'); // STEP3-ALIGN: a row fixed in place (the topic Pick is one of its fields)
+  assert(/withRow\(csvSource, index, patch\)/.test(pick) && !/csvText|parsedRows/.test(pick), 'a fixed row writes the resolved CSV back (markers lost)');
+  assert(/const marker = slots\.issues\.get\(i\) \?\? null;/.test(s) && /st \|\| marker \? \{ status: "problem"/.test(s) && /x\.check\.status === "problem" \? statusWords\(/.test(s), 'a row with a marker left is not "To fix"');
   assert(/slots\.reset\(\);/.test(fn('function startOver')), 'Start over keeps the pictures');
   assert(/matches\("textarea, input"\) && e\.clipboardData\?\.getData\("text\/plain"\)\) return;/.test(s), 'cells copied from a spreadsheet are taken as a picture');
   assert(/hold && !on \? "!"/.test(s) && /const hold = key === "images" && !!slots\.blocked/.test(s), 'the Images step has no "!"');
@@ -492,7 +493,7 @@ function ruleRender(over = {}) {
     ['the last look ignores the rows', STUDIO, ' || hasLeftoverMarker(parsedRows)) return;', ') return;'],
     ['the button is on while blocked', STUDIO, 'slots.blocked !== null || ', ''],
     ['an old check counts', STUDIO, '!isChecking && checkIsCurrent;', '!isChecking;'],
-    ['a Pick writes links over the markers', STUDIO, 'const pasted = parseCSV(csvSource);', 'const pasted = parseCSV(csvText);'],
+    ['a fixed row writes links over the markers', STUDIO, 'withRow(csvSource, index, patch)', 'withRow(csvText, index, patch)'],
     ['a marker row shows Ready', STUDIO, 'st || marker ? {', 'st ? {'],
     ['Start over keeps the pictures', STUDIO, '    slots.reset();\n', ''],
     ['a spreadsheet paste becomes a picture', STUDIO, 'e.target.matches("textarea, input")', 'e.target.matches("select")'],

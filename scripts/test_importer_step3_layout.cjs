@@ -1,15 +1,15 @@
 /**
- * IMPORTER-STEP3-LAYOUT (mockup v2, decision #127: no problem banner; import bar texts by the owner, 16 Dec 2026) — step 3 of the bulk
- * importer: what it SHOWS. OFFLINE: no database, no network. The server's gates 1 / 2, the row classifier, the counts, the
+ * IMPORTER-STEP3-LAYOUT (decision #127; texts and look re-pinned to the owner's mockup v4, STEP3-ALIGN, 17 Dec 2026) — step 3 of the
+ * bulk importer: what it SHOWS. (Scrolling, row fixing, filters and confirmations: scripts/test_step3_align.cjs.) OFFLINE: no database, no network. The server's gates 1 / 2, the row classifier, the counts, the
  * button label and the CSV parser are the REAL ones; the parts of the page are rendered on the server, the page is read as source.
  *
- *   L-01 one problem on many rows is named once ("39 rows need an explanation  See them"), from the real gate 1's own message
+ *   L-01 one problem on many rows is named once ("Why: all 39 rows have no explanation …  Show them"), from the real gate 1's own message
  *   L-02 different problems = different groups; nothing is lost: every "To fix" row is in a group, an unknown message keeps its
  *        own words; a duplicate is never called a problem
- *   L-03 the import bar names each distinct problem with its OWN "See them" / "See it" link to exactly its rows, and says below
- *        what fixes it; at most 3, then "+n more"; also when a CSV error or an image marker blocks; there is no banner
- *   L-04 the import bar: "38 will import · 1 will be skipped: needs an explanation  See it"; "Import blocked: 39 rows need an
- *        explanation  See them"; at most 3 reasons, then "+n more"
+ *   L-03 the "Why" line names each distinct problem with its OWN "Show them" / "Show it" link to exactly its rows, the import bar
+ *        each reason for a skipped row with its "See them"; below it what fixes it; at most 3, then "+n more"; no banner
+ *   L-04 the import bar: "38 will import · 1 will be skipped: no explanation  See it"; "Nothing to import yet: 39 rows need a
+ *        fix"; at most 3 reasons, then "+n more"
  *   L-05 the button follows TODAY's rule (owner: no blocking rule changes): 38 ready + 1 bad = "Import 38 as drafts", on;
  *        0 ready, a CSV format error, an open image marker, no check or an old check = off. Its condition is run, not read
  *   L-06 the row: all 4 options, the right one marked ✓; new lines and [[u]] underlines; picture options; full text when open
@@ -132,21 +132,24 @@ function view(over, rows, says, markers = {}) {
   const facts = rows.map((r, i) => ({ index: i, status: checks[i].status, reasons: checks[i].reasons, marker: markers[i] ?? null, explanation: r.explanation ?? '' }));
   const groups = L.groupProblems(facts);
   const counts = C.countChecks(checks);
-  return { load, C, L, facts, groups, problems: groups.filter((g) => g.kind === 'problem'), counts, note: L.importNote(counts, groups), label: C.importLabel(counts).button };
+  return { load, C, L, facts, groups, why: L.whyNote(rows.length, groups), problems: groups.filter((g) => g.kind === 'problem'), counts, note: L.importNote(counts, groups), label: C.importLabel(counts).button };
 }
 const many = (n, patch) => Array.from({ length: n }, (_, i) => row(typeof patch === 'function' ? patch(i) : patch));
 const textOf = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 const nothing = () => {};
+const whyLine = (v) => renderToStaticMarkup(React.createElement(v.load(VIEW).WhyLine, { note: v.why, onShow: nothing, onMore: nothing }));
 const bar = (v) => renderToStaticMarkup(React.createElement(v.load(VIEW).ImportBarNote, { note: v.note, onSee: nothing, onMore: nothing }));
-/** the links of the bar as a click finds them: [text of the problem, link, the rows the click shows] */
-function links(v) {
+/** the links of the bar (or of the "Why" line) as a click finds them: [the problem, link, the rows the click shows] */
+function links(v, where = 'bar') {
   const seen = [];
-  const tree = v.load(VIEW).ProblemLinks({ note: v.note, onSee: (g) => seen.push(g.rows), onMore: () => seen.push('more') });
+  const on = (g) => seen.push(g.rows);
+  const more = () => seen.push('more');
+  const tree = where === 'why' ? v.load(VIEW).WhyLine({ note: v.why, onShow: on, onMore: more }) : v.load(VIEW).ProblemLinks({ note: v.note, onSee: on, onMore: more });
   const out = [];
   const walk = (n, problem) => {
     if (Array.isArray(n)) return n.forEach((c) => walk(c, problem));
     if (!n || typeof n !== 'object') return;
-    const key = n.props['data-bulk-problem'] ?? problem;
+    const key = n.props['data-bulk-problem'] ?? n.props['data-bulk-cause'] ?? problem;
     if (n.type === 'button') {
       n.props.onClick();
       out.push([key ?? null, textOf(renderToStaticMarkup(n)), seen[seen.length - 1]]);
@@ -163,15 +166,16 @@ function ruleShared(over = {}) {
   assert(/^\[GATE_1_SCHEMA\] explanationMd must be at least \d+ characters\.$/.test(says[0]), `the server's own message changed: ${says[0]}`);
   const min = /(\d+) characters/.exec(says[0])[1];
   const v = view(over, rows, says);
-  same(v.problems.map((g) => [g.what, g.rows.length]), [['explanation missing', 39]], 'one shared problem');
-  same(textOf(bar(v)), 'Import blocked: 39 rows need an explanation See them', 'the bar');
-  same(links(v), [['explanation', 'See them', v.facts.map((f) => f.index)]], 'one link, to all 39 rows');
+  same(v.problems.map((g) => [g.what, g.rows.length]), [['no explanation', 39]], 'one shared problem');
+  same(textOf(bar(v)), 'Nothing to import yet: 39 rows need a fix', 'the bar');
+  same(textOf(whyLine(v)), `Why: all 39 rows have no explanation (at least ${min} characters needed). Show them`, 'the "Why" line');
+  same(links(v, 'why'), [['explanation', 'Show them', v.facts.map((f) => f.index)]], 'one link, to all 39 rows');
   same(v.note.fixes, [`Each explanation needs at least ${min} characters.`], 'what fixes it');
   // the cell decides between missing and too short; both together are still one problem
   const short = many(3, { explanation: 'Too short.' });
   same(view(over, short, short.map(serverSays)).problems.map((g) => g.what), ['explanation too short'], 'a short explanation');
   const both = [row({ explanation: '' }), row({ explanation: 'Too short.' }), row()];
-  same(view(over, both, both.map(serverSays)).problems.map((g) => [g.what, g.rows]), [['explanation missing or too short', [0, 1]]], 'missing and short');
+  same(view(over, both, both.map(serverSays)).problems.map((g) => [g.what, g.rows]), [['no explanation, or a short one', [0, 1]]], 'missing and short');
   return `needs at least ${min} characters`;
 }
 
@@ -199,8 +203,8 @@ function ruleDistinct(over = {}) {
   const L = v.L;
   const f = (reasons, marker = null) => [{ index: 0, status: 'problem', reasons, marker, explanation: GOOD }];
   same(L.groupProblems(f(['Row 2: options is not valid JSON — check double-quote escaping', 'Row 2: question_text is empty'])).map((g) => g.key).sort(), ['options-read', 'question'], 'the CSV check');
-  same(L.groupProblems(f([], { texts: ['x'], fix: 'picture' })).map((g) => g.what), ['picture missing'], 'an empty slot');
-  same(L.groupProblems(f([], { texts: ['x'], fix: 'csv' })).map((g) => g.what), ['image marker is wrong'], 'a wrong marker');
+  same(L.groupProblems(f([], { texts: ['x'], fix: 'picture' })).map((g) => g.what), ['no picture yet'], 'an empty slot');
+  same(L.groupProblems(f([], { texts: ['x'], fix: 'csv' })).map((g) => g.what), ['a wrong image marker'], 'a wrong marker');
   same(L.groupProblems(f([])).length, 1, 'a refused row without a message still has a line');
   same(L.groupProblems(many(3).map((_, i) => ({ index: i, status: 'problem', reasons: [`[GATE_2_SECURITY] new rule ${i % 2}`], marker: null, explanation: GOOD }))).map((g) => g.rows), [[0, 2], [1]], 'unknown messages are grouped only when they are the same');
   return `${v.groups.length} groups`;
@@ -213,24 +217,26 @@ function ruleLinks(over = {}) {
   says[10] = NO_TOPIC('Word Power');
   const v = view(over, rows, says);
   assert(v.groups.length === 5, `5 different problems expected: ${v.groups.map((g) => g.key)}`);
-  same(textOf(bar(v)), '3 will import · 9 will be skipped: 4 need an explanation See them · 2 need an answer A to D See them · 1 needs a difficulty See it +2 more', 'the bar');
+  same(textOf(bar(v)), '3 will import · 9 will be skipped: no explanation (4) See them · no valid answer (2) See them · no valid difficulty (1) See it +2 more', 'the bar');
   same(links(v), [['explanation', 'See them', [0, 1, 2, 3]], ['answer', 'See them', [5, 6]], ['difficulty', 'See it', [8]], [null, '+2 more', 'more']], 'each problem has its own link to its own rows');
+  same(textOf(whyLine(v)), 'Why: 4 rows have no explanation (at least 40 characters needed). Show them 2 rows have no answer A to D. Show them 1 row has no valid difficulty. Show it +2 more', 'the "Why" line');
+  same(links(v, 'why'), [['explanation', 'Show them', [0, 1, 2, 3]], ['answer', 'Show them', [5, 6]], ['difficulty', 'Show it', [8]], [null, '+2 more', 'more']], 'the "Why" line: each problem has its own link');
+  same(view(over, many(2), [IN_BANK, '']).why, null, 'a duplicate needs no fix');
   same(v.note.fixes, ['Each explanation needs at least 40 characters.', 'The answer must be A, B, C or D.', 'The difficulty must be easy, medium or hard.'], 'what fixes each');
   assert((bar(v).match(/<button[^>]*class="[^"]*\bunderline\b[^"]*"/g) || []).length === 4 && !/rounded-full|adm-btn|bg-/.test(bar(v)), 'a See link is not plain underlined text');
   const other = view(over, [row(), row()], ['[GATE_1_SCHEMA] A rule nobody has named yet.', '']);
   same([links(other)[0][2], other.note.fixes], [[0], ['A rule nobody has named yet.']], 'an unknown problem is said in its own words');
   const twoTopics = view(over, [row(), row()], [NO_TOPIC('a'), "Topic 'b' is ambiguous."]);
   same(twoTopics.note.fixes, ['Open the row and pick its topic.'], 'the same advice once');
-  // the page: no banner; the links also under the two other blocked sentences; a missing column is said in words
+  // the page: no banner; the causes are also said while a CSV error or a marker blocks; a missing column is said in words
   const s = code(over[STUDIO] ?? read(STUDIO));
   const c = code(over[VIEW] ?? read(VIEW));
   const step = s.slice(s.indexOf('data-bulk-check=""'), s.indexOf('<StudioDrawer', s.indexOf('data-bulk-check=""')));
   const top = step.slice(0, step.indexOf('data-bulk-table=""'));
-  assert(top.length > 500 && !/Banner|data-bulk-problems|bg-danger|Show these rows|groups\.map|group\.what/.test(top) && !/Banner|role="alert"|bg-danger/.test(c), 'a problem banner above the rows');
+  assert(top.length > 500 && !/Banner|data-bulk-problems|bg-danger|Show these rows|groups\.map|group\.what/.test(top.replace('Only: {onlyGroup.what}', '')) && !/Banner|role="alert"|bg-danger/.test(c), 'a problem banner above the rows');
   const foot = step.slice(step.indexOf('data-bulk-import-bar=""'));
-  assert(/then check it again\.\{seeLinks\}<\/span>/.test(foot) && /: slots\.blocked\}\{seeLinks\}<\/span>/.test(foot), 'a blocked CSV does not name its problems');
-  assert(/const blockedNote = groups\.length > 0 \? importNote\(\{ ready: 0, skipped: counts\.skipped \}, groups\) : null;/.test(s) && /<ProblemLinks note=\{blockedNote\} onSee=\{showGroup\} onMore=\{showRest\} \/>/.test(s), 'the links of the blocked sentences');
-  assert(/<span data-bulk-fixes="">\{\[\.\.\.csvErrors, \.\.\.\(barNote\?\.fixes \?\? \[\]\)\]\.join\(" "\)\} <\/span>/.test(foot), 'the second line does not say what fixes it');
+  assert(/\n\s*\{why && <WhyLine note=\{why\} onShow=\{showGroup\} onMore=\{showRest\} \/>\}/.test(top) && /const why = whyNote\(rowsView\.length, groups\);/.test(s), 'the causes are not named above the rows (also when a CSV error or a marker blocks)');
+  assert(/<span data-bulk-fixes="">\{\[\.\.\.csvErrors, \.\.\.\(barNote\?\.fixes \?\? \[\]\), \.\.\.\(counts\.problem > 0 \? \["Click a row to fix it here, or edit the CSV\."\] : \[\]\)\]\.join\(" "\)\} <\/span>/.test(foot), 'the second line does not say what fixes it');
   assert(/const csvErrors = validationMessages\.filter\(\(m\) => m\.type === "error" && !\/\^Row \\d\+: \/\.test\(m\.text\)\)\.map\(/.test(s), 'a missing column is not said');
 }
 
@@ -238,19 +244,21 @@ function ruleLinks(over = {}) {
 function ruleBar(over = {}) {
   const one = many(39, (i) => ({ explanation: i === 4 ? '' : GOOD }));
   const a = view(over, one, one.map(serverSays));
-  same(textOf(bar(a)), '38 will import · 1 will be skipped: needs an explanation See it', '38 ready, 1 bad');
+  same(textOf(bar(a)), '38 will import · 1 will be skipped: no explanation See it', '38 ready, 1 bad');
   assert(/data-bulk-import-note="ready"/.test(bar(a)), '38 ready is shown as blocked');
   const all = many(39, { explanation: '' });
   const b = view(over, all, all.map(serverSays));
-  same(textOf(bar(b)), 'Import blocked: 39 rows need an explanation See them', '0 ready');
+  same(textOf(bar(b)), 'Nothing to import yet: 39 rows need a fix', '0 ready');
   assert(/data-bulk-import-note="blocked"/.test(bar(b)), '0 ready is not shown as blocked');
   const two = view(over, many(5), [IN_BANK, NO_TOPIC('x'), NO_TOPIC('y'), '', '']);
-  same(textOf(bar(two)), '2 will import · 3 will be skipped: 2 need a topic from the list See them · 1 is already in the bank See it', 'two reasons');
+  same(textOf(bar(two)), '2 will import · 3 will be skipped: topic not found (2) See them · already in the bank (1) See it', 'two reasons');
   const rows = many(12, (i) => ({ explanation: i < 4 ? '' : GOOD, correct_answer: i === 5 || i === 6 ? 'E' : 'B', difficulty: i === 8 ? 'huge' : 'easy', question_text: i === 9 ? '' : 'Find it.' }));
   const c = view(over, rows, rows.map(serverSays));
   same([c.note.parts.length, c.note.more], [3, 1], 'at most 3 reasons, then +n more');
   assert(textOf(bar(c)).endsWith('+1 more'), `+n more: ${textOf(bar(c))}`);
   same(textOf(bar(view(over, many(3), ['', '', '']))), '3 will import', 'all ready');
+  same(textOf(bar(view(over, many(1, { explanation: '' }), [serverSays(row({ explanation: '' }))]))), 'Nothing to import yet: 1 row needs a fix', 'one bad row');
+  same(textOf(bar(view(over, many(2), [IN_BANK, IN_CSV]))), 'Nothing to import: all 2 rows are duplicates', 'duplicates only: nothing to fix');
   same(view(over, [], []).note, null, 'no rows');
   const s = code(over[STUDIO] ?? read(STUDIO));
   assert(/const barNote = importNote\(counts, groups\);/.test(s) && /checked && barNote && <ImportBarNote note=\{barNote\}/.test(s), 'the page does not show the sentence of its own counts');
@@ -309,16 +317,16 @@ function ruleRow(over = {}) {
   same(renderToStaticMarkup(React.createElement(V.UnderlineNote, { text: 'plain' })), '', 'a note without an underline');
   const s = code(over[STUDIO] ?? read(STUDIO));
   assert(/<QuestionCell row=\{x\.r\} open=\{open\} \/>\s*<RowPictures row=\{x\.r\} /.test(s) && /<UnderlineNote text=\{x\.r\.question_text \?\? ""\} \/>/.test(s), 'the page does not use the row parts');
-  assert(/\{x\.check\.reasons\.map\(\(m, k\) => \(\s*<li key=\{k\}>\{rowReason\(m\)\}<\/li>/.test(s), 'the open row does not list every reason');
+  assert(/\{realReasons\(x\.check\.reasons, !!x\.marker\)\.map\(\(m, k\) => \(\s*<li key=\{k\}>\{rowReason\(m\)\}<\/li>/.test(s), 'the open row does not list every reason');
 }
 
 // ---------------------------------------------------------------------------------------------------------------- L-07
 function ruleText(over = {}) {
   const evil = ['<script>window.x = 1</script>', '<img src=x onerror=alert(1)>', '[[u]]<svg onload=alert(1)>[[/u]]', '"><iframe src="javascript:alert(1)"></iframe>', '</span><b>bold</b>'];
   const V = loader(over)(VIEW);
-  const allowed = new Set(['span', 'svg', 'path', 'u', 'div', 'ul', 'li', 'strong', 'button', 'p']);
+  const allowed = new Set(['b', 'span', 'svg', 'path', 'u', 'div', 'ul', 'li', 'strong', 'button', 'p']);
   const clean = (h, what) => {
-    for (const m of h.matchAll(/<\/?([a-zA-Z][\w-]*)([^>]*)>/g)) assert(allowed.has(m[1]) && !/\son\w+=/.test(m[2].replace(/"[^"]*"/g, '""')), `${what}: <${m[1]}> came out of a CSV cell`);
+    for (const m of h.matchAll(/<\/?([a-zA-Z][\w-]*)([^>]*)>/g)) assert(allowed.has(m[1]) && (m[1] !== 'b' || what.startsWith('the "Why"')) && !/\son\w+=/.test(m[2].replace(/"[^"]*"/g, '""')), `${what}: <${m[1]}> came out of a CSV cell`);
     assert(!/<svg[^>]*onload/.test(h), `${what}: an <svg> of the CSV`);
   };
   for (const e of evil) {
@@ -331,6 +339,7 @@ function ruleText(over = {}) {
     clean(bar(v), 'the import bar');
     const other = view(over, [row()], [`[GATE_1_SCHEMA] new rule ${e}`]);
     clean(bar(other), 'the import bar, an unknown message');
+    clean(whyLine(other), 'the "Why" line, an unknown message');
     clean(renderToStaticMarkup(React.createElement(V.UnderlineNote, { text: `[[u]]${e.replace(/\[\[\/?u\]\]/g, '')}[[/u]]` })), 'the underline note');
   }
   for (const f of [VIEW, UNDER, STUDIO]) assert(!/dangerouslySetInnerHTML|innerHTML|insertAdjacentHTML|document\.write/.test(code(over[f] ?? read(f))), `${f}: HTML is written`);
@@ -346,26 +355,28 @@ function ruleLayout(over = {}) {
   const step = s.slice(a, b);
   const cls = (hook) => (new RegExp(`className="([^"]*)" ${hook}=""`).exec(s) || [])[1]?.split(' ') ?? [];
   const has = (hook, ...want) => want.forEach((w) => assert(cls(hook).includes(w), `${hook}: ${w} is gone`));
-  has('data-bulk-check', 'flex', 'flex-col', 'lg:min-h-0', 'lg:flex-1');
-  has('data-bulk-table', 'overflow-auto', 'lg:min-h-0', 'lg:flex-1');
+  has('data-bulk-check', 'flex', 'flex-col', 'desk:min-h-0', 'desk:flex-1');
+  has('data-bulk-table', 'relative', 'overflow-auto', 'desk:min-h-0', 'desk:flex-1');
   has('data-bulk-csv-bar', 'flex-none');
-  has('data-bulk-import-bar', 'flex-none', 'max-lg:sticky', 'max-lg:bottom-0');
+  has('data-bulk-import-bar', 'flex-none', 'sticky', '-bottom-4', 'sm:-bottom-6', 'desk:static');
   assert(!cls('data-bulk-table').some((c) => /^(h-|max-h-|min-h-)/.test(c)), 'the table has a fixed height');
-  const order = ['data-bulk-csv-bar', 'data-bulk-warnings', 'data-bulk-filter', 'data-bulk-table', 'data-bulk-import-bar'].map((x) => step.indexOf(x));
+  assert(s.indexOf('data-bulk-csv-bar=""') > 0 && s.indexOf('data-bulk-csv-bar=""') < a, 'the CSV card is not above the rows');
+  const order = ['data-bulk-summary', 'data-bulk-warnings', 'data-bulk-why', 'data-bulk-filter', 'data-bulk-table', 'data-bulk-import-bar'].map((x) => step.indexOf(x === 'data-bulk-why' ? '<WhyLine' : x));
   assert(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), `the order of the parts: ${order}`);
   assert(/<thead className="sticky top-0 /.test(step), 'the table header does not stay');
   assert((step.match(/<StudioPanel\b/g) || []).length === 0, 'a second card takes height from the rows');
   // a phone: 3 columns hidden, shown again in the open row
-  assert((step.match(/<td className="[^"]*max-md:hidden">/g) || []).length === 3, 'Difficulty / Topic / Subtopic on a phone');
+  assert((step.match(/<td className=\{`\$\{cell\}[^`]*max-md:hidden[^`]*`\}>/g) || []).length === 3, 'Difficulty / Topic / Subtopic on a phone');
   const detail = step.slice(step.indexOf('data-bulk-detail=""'), step.indexOf('{listedRows.length === 0'));
-  for (const t of ['>Difficulty<', '>Topic<', '>Subtopic<', 'data-bulk-pick=""', 'data-bulk-subtopic=""', 'Suggested: {x.suggestion.name}']) assert(detail.includes(t), `the open row has no ${t}`);
+  assert(read('components/admin/questions/bulk-row-editor.tsx').includes('data-bulk-pick=""') && detail.includes('<RowEditor'), 'no topic to pick in the open row');
+  for (const t of ['>Difficulty<', '>Topic<', '>Subtopic<', 'data-bulk-subtopic=""', 'Suggested: {x.suggestion.name}']) assert(detail.includes(t), `the open row has no ${t}`);
   assert(/aria-expanded=\{open\} aria-label=\{`Row \$\{x\.i \+ 1\}: /.test(step), 'the keyboard cannot open a row');
   // every row of the filter is listed; "See them" narrows to that problem only
   assert(/const listedRows = onlyGroup \? shownRows\.filter\(\(x\) => onlyGroup\.rows\.includes\(x\.i\)\) : shownRows;/.test(s) && /\{listedRows\.map\(\(x\) => \{/.test(step) && !/listedRows\.slice|shownRows\.slice/.test(s), 'rows are left out');
-  assert(/setFilter\(g\.kind === "duplicate" \? "duplicates" : "problems"\);\s*setOnly\(g\.key\);/.test(s), '"See them" does not set the Problems filter');
-  // step bar and chips: as before
+  assert(/showRows\(g\.kind === "duplicate" \? "duplicates" : "problems"\);\s*setOnly\(g\.key\);/.test(s), '"See them" does not set the Problems filter');
+  // step bar: as before; the filters are round (mockup v4)
   assert(/role="tablist"[\s\S]{0,200}border-b border-line/.test(s) && /border-b-2 px-1 text-\[14px\] font-semibold \$\{activeTab === key \? "border-primary-700 text-primary-800"/.test(s), 'the step bar');
-  assert(/className=\{`\$\{chipClass\(filter === k\)\} lg:min-h-9`\}/.test(step), 'the chips');
+  assert(/<FilterPills filter=\{filter\}/.test(step), 'the filters');
 }
 
 // ---------------------------------------------------------------------------------------------------------------- L-09
@@ -399,11 +410,11 @@ function ruleDisplay(over = {}) {
   await go('L-01 one problem on many rows is named once', ruleShared, [
     ['one group per row', LIB, 'const g = groups.get(p.key);', 'const g = groups.get(p.key + r.index);'],
     ['missing is called too short', LIB, 'empty === ex.rows.length ? "empty"', 'empty === ex.rows.length ? "short"'],
-    ['the number is invented', LIB, '`Each explanation needs at least ${min} characters.`', '`Each explanation needs at least 20 characters.`'],
+    ['the number is invented', LIB, '`at least ${min} characters needed`', '`at least 20 characters needed`'],
     ['missing and short are mixed up', LIB, 'empty === 0 ? "short" : "both"', 'empty === 0 ? "short" : "empty"'],
   ]);
   await go('L-02 different problems stay apart, none is lost', ruleDistinct, [
-    ['all problems in one group', LIB, 'if (m) return { kind: "problem", ...to(m, facts) };', 'if (m) return { kind: "problem", ...to(m, facts), key: "explanation" };'],
+    ['all problems in one group', LIB, 'if (m) return { kind: "problem", hint: null, ...to(m, facts) };', 'if (m) return { kind: "problem", hint: null, ...to(m, facts), key: "explanation" };'],
     ['only the first problem of a row', LIB, 'if (!out.some((x) => x.key === p.key)) out.push(p);', 'if (out.length === 0) out.push(p);'],
     ['an unknown message is dropped', LIB, 'return { key: `other:${text}`, kind: "problem"', 'return { key: `other:${text}`, kind: "duplicate"'],
     ['unknown messages are merged', LIB, 'key: `other:${text}`', 'key: "other:"'],
@@ -411,24 +422,28 @@ function ruleDisplay(over = {}) {
     ['a refused row without words is lost', LIB, 'real.length > 0 ? real : [nameProblem("The server did not accept this row.", f)]', 'real'],
     ['markers are ignored', LIB, 'if (f.marker) {', 'if (f.marker && f.reasons.length > 99) {'],
   ]);
-  await go('L-03 the import bar names each distinct problem with its own See link; no banner', ruleLinks, [
-    ['only the first problem is named', LIB, 'groups.slice(0, MAX_LINES).map((g) => {', 'groups.slice(0, 1).map((g) => {'],
+  await go('L-03 each distinct problem is named with its own link ("Why" line, import bar); no banner', ruleLinks, [
+    ['only the first problem is named', LIB, '    parts: groups.slice(0, MAX_LINES).map((g) => {', '    parts: groups.slice(0, 1).map((g) => {'],
+    ['"Why" names only the first problem', LIB, 'causes.slice(0, MAX_LINES)', 'causes.slice(0, 1)'],
+    ['"Why" links all show the first problem', VIEW, 'onClick={() => onShow(p.group)}', 'onClick={() => onShow(note.parts[0].group)}'],
+    ['"Why" calls a duplicate a problem', LIB, 'groups.filter((g) => g.kind === "problem")', 'groups.filter(() => true)'],
     ['the problems share one link', VIEW, '<button type="button" onClick={() => onSee(p.group)} className={seeLink} aria-label={`${p.link}: ${p.group.what}`}>\n            {p.link}\n          </button>', '{i === 0 && <button type="button" onClick={() => onSee(p.group)} className={seeLink}>{p.link}</button>}'],
     ['every link shows the first problem', VIEW, 'onClick={() => onSee(p.group)}', 'onClick={() => onSee(note.parts[0].group)}'],
-    ['the rest is not said', VIEW, '{note.more > 0 && (', '{note.more > 99 && ('],
+    ['the rest is not said', VIEW, '      {note.more > 0 && (\n        <>\n          {" "}\n          <button type="button" onClick={onMore} className={seeLink}>\n            +{note.more} more\n          </button>\n        </>\n      )}\n    </p>', '    </p>'],
     ['the rarest problem first', LIB, 'b.rows.length - a.rows.length', 'a.rows.length - b.rows.length'],
     ['what fixes it is not said', LIB, 'flatMap((g) => (g.fix ? [g.fix] : []))', 'flatMap(() => [])'],
-    ['the page drops the second line', STUDIO, '[...csvErrors, ...(barNote?.fixes ?? [])]', '[...csvErrors]'],
-    ['a missing column is hidden', STUDIO, '[...csvErrors, ...(barNote?.fixes ?? [])]', '[...(barNote?.fixes ?? [])]'],
-    ['an image marker hides the other problems', STUDIO, ': slots.blocked}{seeLinks}</span>', ': slots.blocked}</span>'],
+    ['the page drops the second line', STUDIO, '...csvErrors, ...(barNote?.fixes ?? []), ', '...csvErrors, '],
+    ['a missing column is hidden', STUDIO, '...csvErrors, ...(barNote?.fixes ?? []), ', '...(barNote?.fixes ?? []), '],
+    ['an image marker hides the causes', STUDIO, '{why && <WhyLine', '{why && !slots.blocked && <WhyLine'],
     ['the link is a button', VIEW, 'text-link underline underline-offset-[3px]', 'text-link bg-primary-50'],
     ['the banner is back', STUDIO, 'data-bulk-warnings="">', 'data-bulk-warnings=""><span className="bg-danger-50">{groups.map((g) => g.what)}</span>'],
   ]);
   await go('L-04 the import bar’s two sentences', ruleBar, [
-    ['some ready is called blocked', LIB, 'const blocked = ready === 0;', 'const blocked = skipped > 0;'],
-    ['none ready is not called blocked', LIB, 'const blocked = ready === 0;', 'const blocked = false;'],
+    ['some ready is called blocked', LIB, 'if (ready === 0) {', 'if (skipped > 0) {'],
+    ['none ready is not called blocked', LIB, 'if (ready === 0) {', 'if (ready < 0) {'],
+    ['duplicates are called a fix', LIB, 'const lead = problem > 0 ?', 'const lead = problem >= 0 ?'],
     ['skipped rows are not said', LIB, '`${ready} will import · ${skipped} will be skipped:`', '`${ready} will import`'],
-    ['the reason is not said', LIB, 'groups.slice(0, MAX_LINES).map((g) => {', 'groups.slice(0, 0).map((g) => {'],
+    ['the reason is not said', LIB, '    parts: groups.slice(0, MAX_LINES).map((g) => {', '    parts: groups.slice(0, 0).map((g) => {'],
     ['no limit', LIB, 'more: Math.max(0, groups.length - MAX_LINES)', 'more: 0'],
     ['no link', VIEW, '            {p.link}\n          </button>', '            {""}\n          </button>'],
     ['the page shows it for an old check', STUDIO, 'checked && barNote && <ImportBarNote', 'barNote && <ImportBarNote'],
@@ -447,12 +462,12 @@ function ruleDisplay(over = {}) {
     ['always A', VIEW, 'const on = o.key === right;', 'const on = o.key === "A";'],
     ['option D is missing', VIEW, '["A", "B", "C", "D"].map((key) => {', '["A", "B", "C"].map((key) => {'],
     ['the marks stay as text', VIEW, '<UnderlineText text={row.question_text ?? ""} />', '{row.question_text}'],
-    ['new lines are lost', VIEW, '`whitespace-pre-line break-words leading', '`break-words leading'],
+    ['new lines are lost', VIEW, '`whitespace-pre-line break-words text-[14px]', '`break-words text-[14px]'],
     ['a broken mark underlines the rest', UNDER, 'if (j === undefined) continue;', 'if (j === undefined) { plain(at, marks[i].at); out.push({ text: text.slice(marks[i].end), u: true }); return out; }'],
     ['the open row is still cut', VIEW, '${open ? "block" : "line-clamp-2"}', 'line-clamp-2'],
     ['an empty slot is called a picture', VIEW, 'o.waiting ? "no picture yet" : "picture"', '"picture"'],
     ['the thumbnails are gone', STUDIO, '<RowPictures row={x.r}', '<RowPictures row={{}}'],
-    ['only the first reason', STUDIO, '{x.check.reasons.map((m, k) => (', '{x.check.reasons.slice(0, 1).map((m, k) => ('],
+    ['only the first reason', STUDIO, '{realReasons(x.check.reasons, !!x.marker).map((m, k) => (', '{realReasons(x.check.reasons, !!x.marker).slice(0, 1).map((m, k) => ('],
   ]);
   await go('L-07 a CSV cell is never HTML', ruleText, [
     ['the question as HTML', VIEW, '<UnderlineText text={row.question_text ?? ""} />', '<b dangerouslySetInnerHTML={{ __html: row.question_text ?? "" }} />'],
@@ -461,14 +476,14 @@ function ruleDisplay(over = {}) {
     ['the page writes HTML', STUDIO, '<CodeText text={t} /></li>', '<i dangerouslySetInnerHTML={{ __html: t }} /></li>'],
   ]);
   await go('L-08 the rows take the height that is left; phone; step bar and chips', ruleLayout, [
-    ['a fixed table height', STUDIO, 'lg:min-h-0 lg:flex-1" data-bulk-table', 'h-40 lg:min-h-0 lg:flex-1" data-bulk-table'],
-    ['the card does not grow', STUDIO, 'lg:-mt-3 lg:min-h-0 lg:flex-1" data-bulk-check', 'lg:-mt-3" data-bulk-check'],
+    ['a fixed table height', STUDIO, 'desk:min-h-0 desk:flex-1" data-bulk-table', 'h-40 desk:min-h-0 desk:flex-1" data-bulk-table'],
+    ['the card does not grow', STUDIO, 'flex flex-col p-0 desk:min-h-0 desk:flex-1" data-bulk-check', 'flex flex-col p-0" data-bulk-check'],
     ['the header scrolls away', STUDIO, '<thead className="sticky top-0 ', '<thead className="'],
-    ['the phone’s import bar scrolls away', STUDIO, 'max-lg:sticky max-lg:bottom-0 ', ''],
+    ['the phone’s import bar scrolls away', STUDIO, 'className="sticky -bottom-4 z-20 ', 'className="'],
     ['the phone loses the difficulty', STUDIO, '>Difficulty</span>', '>Level</span>'],
     ['rows are cut', STUDIO, '{listedRows.map((x) => {', '{listedRows.slice(0, 20).map((x) => {'],
     ['another filter', STUDIO, '"duplicates" : "problems");\n    setOnly', '"duplicates" : "all");\n    setOnly'],
-    ['another chip', STUDIO, '`${chipClass(filter === k)} lg:min-h-9`', '"rounded-full px-3"'],
+    ['no filters', STUDIO, '<FilterPills filter={filter}', '<FilterPills filter="all"'],
     ['no underline in the step bar', STUDIO, 'border-b-2 px-1 text-[14px]', 'px-1 text-[14px]'],
   ]);
   await go('L-09 display only; fixtures stay fixtures', ruleDisplay, [

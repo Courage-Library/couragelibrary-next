@@ -219,7 +219,7 @@ async function ruleRefused(overrides = {}) {
     assert(r.sent.length === 0 && errors.some((e) => re.test(e)), `${JSON.stringify(patch)}: sent ${r.sent.length}, ${why(r)}`);
     if (patch.pyq_year === '2098') continue; // the year itself is refused first
     const named = nameProblem(errors.find((e) => re.test(e)), { index: 0, status: 'problem', reasons: errors, marker: null, explanation: '' });
-    assert(named.tag !== 'Other', `the page has no name for "${errors.join(' | ')}"`);
+    assert(!named.key.startsWith('other:'), `the page has no name for "${errors.join(' | ')}"`);
   }
   // one bad row never blocks the others
   const two = await importCsv(overrides, [oldRow({ right_pct: 'abc' }), oldRow()]);

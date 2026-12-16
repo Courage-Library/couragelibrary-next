@@ -20,7 +20,7 @@
  *        check sends the import's own 20-row slices and the same 15 fields, so "will be skipped" = the dry-run's rejected
  *        rows, the same rows Gate 5 / the checks reject at import; "Import N as drafts" + "M will be skipped by checks"
  *   B-06 Pick edits the CSV text in the browser only (no server call; nothing writes the master tree); the CSV writer
- *        round-trips through the REAL parser (quotes, commas, new lines, JSON options); withTopic changes one cell
+ *        round-trips through the REAL parser (quotes, commas, new lines, JSON options); withRow changes one cell
  *   B-07 answer spread + explanations: right numbers; warnings only (never in the import button's disabled rule)
  *   B-08 recent imports: grouping (same person, exam, section ≤ 10 min), approved = APPROVED + PUBLISHED, no person id
  *        reaches the browser, "Mine"; Review's ?batch= takes ≤ 50 well-formed ids only
@@ -339,11 +339,13 @@ function rulePick(studio, checkSrc) {
   ];
   const back = parseCSV(C.toCsv(fields, rows));
   assert(JSON.stringify(back.fields) === JSON.stringify(fields) && JSON.stringify(back.data) === JSON.stringify(rows), 'the CSV writer does not round-trip through the real parser');
-  const picked = parseCSV(C.withTopic(fields, rows, 1, 'Time & Work')).data;
-  assert(picked[1].topic === 'Time & Work' && JSON.stringify({ ...picked[1], topic: rows[1].topic }) === JSON.stringify(rows[1]) && JSON.stringify(picked[0]) === JSON.stringify(rows[0]), 'withTopic changed more than one cell');
-  const p = body(code(studio), 'function pickTopic');
+  // STEP3-ALIGN: the Pick is one field of the row editor; the one-row writer is lib/admin/csv-row-edit.ts
+  const E = loader({}, checkSrc ? { [F.check]: checkSrc } : {})('lib/admin/csv-row-edit.ts');
+  const picked = parseCSV(E.withRow(C.toCsv(fields, rows), 1, { topic: 'Time & Work' })).data;
+  assert(picked[1].topic === 'Time & Work' && JSON.stringify({ ...picked[1], topic: rows[1].topic }) === JSON.stringify(rows[1]) && JSON.stringify(picked[0]) === JSON.stringify(rows[0]), 'withRow changed more than one cell');
+  const p = body(code(studio), 'function saveRow');
   // IMAGE-SLOTS: the Pick edits the CSV as pasted, so its image markers stay markers
-  assert(p && /const pasted = parseCSV\(csvSource\);/.test(p) && /setCsvSource\(withTopic\(pasted\.fields, pasted\.data, index, name\)\);/.test(p) && !/Action\(|await |fetch\(/.test(p), 'Pick calls the server');
+  assert(p && /const next = withRow\(csvSource, index, patch\);/.test(p) && /setCsvSource\(next\);/.test(p) && !/Action\(|await |fetch\(/.test(p), 'Pick calls the server');
   assert(!/master-tree|taxonomy\.actions|createTaxonomy|fn_taxonomy/.test(code(studio)), 'the studio reaches a master-tree writer');
   const top = C.matchTopic('time-work', [{ id: '1', name: 'Time & Work', slug: 'time-work' }]);
   assert(top && C.closestTopics('Time and Work', [{ id: '1', name: 'Time & Work', slug: 'time-work' }, { id: '2', name: 'Algebra', slug: 'algebra' }])[0].id === '1', 'topic match / closest');
@@ -388,17 +390,18 @@ function ruleRecent(checkSrc, readsSrc) {
 const primaries = (s) => (code(s).replace(/^import [\s\S]*?;$/gm, '').match(/\bstudioPrimaryAction\b/g) || []).length;
 function ruleLayout(studio) {
   const c = code(studio);
-  assert(/<div className="flex w-full flex-col gap-4 pb-8 lg:h-\[calc\(100dvh-7rem\)\] lg:overflow-hidden lg:pb-0" data-bulk-import=""/.test(c), 'desktop: the page is not fixed height');
-  assert(/className="-mx-4 overflow-auto border-t border-line sm:-mx-5 lg:min-h-0 lg:flex-1" data-bulk-table=""/.test(c), 'the table does not scroll inside');
+  assert(c.includes('<div className={`flex w-full flex-col gap-4 pb-8 ${rowsShown ? "desk:h-[calc(100dvh-7rem)] desk:overflow-hidden desk:pb-0" : "lg:h-[calc(100dvh-7rem)] lg:overflow-hidden lg:pb-0"}`} data-bulk-import=""'), 'desktop: the page is not fixed height');
+  assert(/className="relative overflow-auto [^"]*desk:min-h-0 desk:flex-1" data-bulk-table=""/.test(c), 'the table does not scroll inside (or the page scrolls with it)');
   assert(/data-bulk-images-wrap=""/.test(c) && /"lg:min-h-0 lg:flex-1 lg:overflow-y-auto"/.test(c), 'the Images step does not scroll inside');
-  assert(/flex flex-none flex-wrap items-center justify-between gap-3 border-t[^"]*" data-bulk-import-bar=""/.test(c), 'the import bar is not fixed at the bottom of the step');
-  const root = (/<div className="([^"]*)" data-bulk-import=""/.exec(c) || [])[1] || '';
+  assert(/flex flex-none flex-wrap items-center justify-between gap-3 rounded-b-card border-t[^"]*" data-bulk-import-bar=""/.test(c), 'the import bar is not fixed at the bottom of the step');
+  const root = ((/<div className=\{`([^`]*)`\} data-bulk-import=""/.exec(c) || [])[1] || '').replace(/["$?{}]/g, ' ');
   assert(!root.split(' ').some((k) => /^(h-|overflow-hidden$|h-dvh)/.test(k)), 'phone: the page does not scroll normally');
   const doneAt = c.indexOf('{importFinished ? (');
-  const doneView = c.slice(doneAt, c.indexOf(') : csvOpen ||', doneAt));
-  assert(primaries(studio) === 2 && primaries(doneView) === 1 && /data-bulk-import-button=""/.test(c.slice(c.indexOf(') : csvOpen ||'))), `primaries: ${primaries(studio)} (done view ${primaries(doneView)})`);
-  for (const l of ['Edit CSV', 'Start over', 'Check the CSV', 'Import more', 'Review this batch →', 'Preview as student', 'Change', 'Load a sample', 'Recent imports']) assert(c.includes(`>${l}<`) || c.includes(`> ${l}<`) || new RegExp(`>\\s*${l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*<`).test(c), `label "${l}" missing`);
-  for (const l of ['"All"', '"Problems"', '"Duplicates"']) assert(c.includes(l), `chip ${l} missing`);
+  const doneView = c.slice(doneAt, c.indexOf(') : !rowsShown ? (', doneAt));
+  assert(primaries(studio) === 2 && primaries(doneView) === 1 && /data-bulk-import-button=""/.test(c.slice(c.indexOf(') : !rowsShown ? ('))), `primaries: ${primaries(studio)} (done view ${primaries(doneView)})`);
+  for (const l of ['Edit CSV', 'Check the CSV', 'Import more', 'Review this batch →', 'Preview as student', 'Change', 'Load a sample', 'Recent imports']) assert(c.includes(`>${l}<`) || c.includes(`> ${l}<`) || new RegExp(`>\\s*${l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*<`).test(c), `label "${l}" missing`);
+  assert(/<StartOver onConfirm=\{startOver\}/.test(c) && /> Start over\n/.test(read('components/admin/questions/start-over.tsx')), 'label "Start over" missing');
+  for (const l of ['"All"', '"Problems"', '"Duplicates"']) assert(read('components/admin/questions/bulk-check-view.tsx').includes(l), `chip ${l} missing`);
   assert(!/>[^<{]*\b(Import As|Check The|Edit Csv|Start Over|Review This)\b/.test(c), 'a Title Case label');
 }
 
@@ -478,7 +481,7 @@ function ruleImages(studio) {
   await test('B-06 Pick edits the CSV text in the browser only; the CSV writer round-trips through the real parser', async () => {
     rulePick(SRC.studio);
     await fires(() => rulePick(SRC.studio, swap(SRC.check, '.replace(/"/g, \'""\')', '')), 'quotes not doubled');
-    await fires(() => rulePick(swap(SRC.studio, '    setCsvText(withTopic(csvFields, parsedRows, index, name));', '    void bulkSubjectVocabAction(name);\n    setCsvText(withTopic(csvFields, parsedRows, index, name));')), 'Pick calls the server');
+    await fires(() => rulePick(swap(SRC.studio, '    setCsvSource(next);\n', '    void bulkSubjectVocabAction(next);\n    setCsvSource(next);\n')), 'Pick calls the server');
     return 'quotes, commas, new lines, JSON options';
   });
   await test('B-07 answer spread + explanations: right numbers, warnings only', async () => {
@@ -497,7 +500,8 @@ function ruleImages(studio) {
   await test('B-09 desktop fixed height + inner scrolling, phone normal scrolling; one primary per view; sentence case', async () => {
     ruleLayout(SRC.studio);
     await fires(() => ruleLayout(swap(SRC.studio, 'className={studioQuietAction} data-bulk-change=""', 'className={studioPrimaryAction} data-bulk-change=""')), 'a second primary');
-    await fires(() => ruleLayout(swap(SRC.studio, '<div className="flex w-full flex-col gap-4 pb-8 lg:h-[calc(100dvh-7rem)] lg:overflow-hidden lg:pb-0" data-bulk-import=""', '<div className="flex h-dvh w-full flex-col gap-4 overflow-hidden pb-8" data-bulk-import=""')), 'the phone cannot scroll');
+    await fires(() => ruleLayout(swap(SRC.studio, '<div className={`flex w-full flex-col gap-4 pb-8 ${rowsShown', '<div className={`flex h-dvh w-full flex-col gap-4 overflow-hidden pb-8 ${rowsShown')), 'the phone cannot scroll');
+    await fires(() => ruleLayout(swap(SRC.studio, 'className="relative overflow-auto', 'className="overflow-auto')), 'the page scrolls behind the list');
     await fires(() => ruleLayout(swap(SRC.studio, '>Edit CSV<', '>Edit the CSV file<')), 'a label renamed');
     return '2 views × 1 primary';
   });

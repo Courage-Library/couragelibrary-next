@@ -233,18 +233,13 @@ export function closestTopics(ref: string, topics: ReadonlyArray<TopicRef>, k = 
     .map((x) => x.t);
 }
 
-// ------------------------------------------------------------------ CSV writer (a Pick must survive "Edit CSV")
+// ------------------------------------------------------------------ CSV writer (one changed row: lib/admin/csv-row-edit.ts)
 
 const cell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 
 /** rows → CSV text in the given column order, every cell quoted (lib/admin/csv-parser reads it back unchanged) */
 export function toCsv(fields: ReadonlyArray<string>, rows: ReadonlyArray<Record<string, string>>): string {
   return [fields.map(cell).join(","), ...rows.map((r) => fields.map((f) => cell(r[f])).join(","))].join("\n");
-}
-
-/** a Pick: the CSV with ONE row's topic replaced (browser only — the master tree is never written) */
-export function withTopic(fields: ReadonlyArray<string>, rows: ReadonlyArray<Record<string, string>>, index: number, topicName: string): string {
-  return toCsv(fields, rows.map((r, i) => (i === index ? { ...r, topic: topicName } : r)));
 }
 
 // ------------------------------------------------------------------ recent imports

@@ -10,6 +10,7 @@ import { AdminBulkImportStudio } from "@/components/admin/admin-bulk-import-stud
 import type { FactoryTaxonomy } from "@/components/admin/questions/taxonomy";
 import { classifyRow, toCsv, type RecentImport } from "@/lib/admin/bulk-check";
 import { checksAt } from "@/lib/admin/import-rows";
+import type { BulkImportQuestionRecord } from "@/app/(site)/admin/actions";
 import type { PickerExam } from "@/lib/admin/exam-picker-core";
 import type { AdminCategoryItem, AdminQuestionHierarchyItem, AdminQuestionSummaryKPIs, AdminQuestionTaxonomy, AdminSectionItem } from "@/services/admin.service";
 import type { QuestionGateId, QuestionGateReport, QuestionImportResult, QuestionItemGateReport, QuestionReviewQueueItem } from "@/types/question-factory";
@@ -314,22 +315,49 @@ const EN_VOCAB = {
 };
 const G1 = "[GATE_1_SCHEMA] ";
 const NO_EXPLANATION = `${G1}explanationMd must be at least 40 characters.`;
+/** the server's whole answer for a row its first check refused: the later checks only say that they did not run */
+const FOLLOW_ON = " [GATE_2_SECURITY] Skipped: Gate 1 failed. [GATE_4_PROVENANCE] Skipped: earlier gate failed. [GATE_5_ANTI_DUPLICATE] Skipped: earlier gate failed.";
+const REFUSED = NO_EXPLANATION + FOLLOW_ON;
+const PAPER = { pyq_year: "2026", pyq_source: "SSC CGL", exam_date: "22 Oct 2026", shift: "2" };
 /** bulk10: row index → what is wrong in the cell and what the server says about it */
 const MIXED: Record<number, [Record<string, string>, string]> = {
   0: [{ question_text: 'Which tag is wrong? <script>window.__pwned = 1</script>', options: JSON.stringify({ A: "<img src=x onerror='window.__pwned = 1'>", B: "<b>bold</b>", C: "[[u]]three[[/u]]", D: "4" }) }, "[GATE_2_SECURITY] stem: script/iframe/embedded markup is forbidden. [GATE_2_SECURITY] stem: raw HTML is not allowed."],
-  2: [{ explanation: "" }, NO_EXPLANATION],
-  3: [{ explanation: "Too short." }, NO_EXPLANATION],
+  2: [{ explanation: "" }, REFUSED],
+  // IMPORTER-POLISH-B: the optional columns — a short explanation whose difficulty right_pct decides, a full past-paper row, a wrong shift
+  3: [{ explanation: "Too short.", right_pct: "22.3" }, REFUSED],
+  4: [{ ...PAPER, right_pct: "71", time_sensitive: "yes" }, ""],
+  11: [{ ...PAPER, shift: "7" }, `${G1}shift "7" must be a number from 1 to 6.${FOLLOW_ON}`],
   5: [{ topic: "Word Power" }, "Topic 'Word Power' not found — create it via curriculum/onboarding first."],
   6: [{}, "[GATE_5_ANTI_DUPLICATE] Exact duplicate of existing question version 0000c0de on this topic — already in exam: SSC CGL."],
   7: [{ explanation: "", topic: "Word Power" }, "Topic 'Word Power' not found — create it via curriculum/onboarding first."],
-  8: [{ options: JSON.stringify({ A: "Same", B: "Same", C: "Other", D: "Last" }) }, `${G1}Duplicate option text in option 2.`],
+  8: [{ options: JSON.stringify({ A: "Same", B: "Same", C: "Other", D: "Last" }) }, `${G1}Duplicate option text in option 2.${FOLLOW_ON}`],
   9: [{ question_image: pic("5"), question_text: "How many triangles are there in the given figure?", options: JSON.stringify(ABCD((k) => pic({ A: "1", B: "2", C: "3", D: "4" }[k] ?? "1"))), options_type: "image" }, ""],
   10: [{ question_text: `Read the passage and choose the best title. ${"The village market opened before sunrise and the traders arranged fruit, cloth and tools in long rows. ".repeat(4)}`, options: JSON.stringify({ A: "A day in the life of the village market and of all the traders who visit it", B: "Sunrise", C: "Tools and their many different uses in the long history of village farming", D: "Cloth" }) }, ""],
 };
 const EN_SETS: Partial<Record<FixtureScreen, { rows: Array<Record<string, string>>; errors: string[] }>> = {
-  bulk8: { rows: EN_ROWS, errors: EN_ROWS.map(() => NO_EXPLANATION) },
-  bulk9: { rows: EN_ROWS.map((r, i) => ({ ...r, explanation: i === 4 ? "" : EXPLAINED })), errors: EN_ROWS.map((_, i) => (i === 4 ? NO_EXPLANATION : "")) },
+  bulk8: { rows: EN_ROWS, errors: EN_ROWS.map(() => REFUSED) },
+  bulk9: { rows: EN_ROWS.map((r, i) => ({ ...r, explanation: i === 4 ? "" : EXPLAINED })), errors: EN_ROWS.map((_, i) => (i === 4 ? REFUSED : "")) },
   bulk10: { rows: EN_ROWS.slice(0, 14).map((r, i) => ({ ...r, explanation: EXPLAINED, ...(MIXED[i]?.[0] ?? {}) })), errors: EN_ROWS.slice(0, 14).map((_, i) => MIXED[i]?.[1] ?? "") },
+};
+/** STEP3-ALIGN: the check that runs again after a row is fixed in place — invented, with the server's words for a few rules */
+const fixtureDryRun = async (rows: BulkImportQuestionRecord[]) => {
+  await new Promise((r) => setTimeout(r, 400));
+  const errors = rows.flatMap((r, i) => {
+    const known = rows.length > 14 ? "" : MIXED[EN_ROWS.findIndex((x) => x.question_text === r.question_text)]?.[1] ?? "";
+    const said = !EN_VOCAB[id(13)].topics.some((t) => t.name === r.topic)
+      ? `Topic '${r.topic}' not found — create it via curriculum/onboarding first.`
+      : (r.explanation ?? "").trim().length < 40
+        ? REFUSED
+        : /<\/?[a-z]/i.test(`${r.question_text} ${r.explanation}`)
+          ? `[GATE_2_SECURITY] explanationMd: raw HTML is not allowed. [GATE_4_PROVENANCE] Skipped: earlier gate failed. [GATE_5_ANTI_DUPLICATE] Skipped: earlier gate failed.`
+          : /Exact duplicate|shift "/.test(known)
+            ? known
+            : /"Same".*"Same"/.test(String(r.options))
+              ? `${G1}Duplicate option text in option 2.${FOLLOW_ON}`
+              : "";
+    return said ? [`Row ${i + 1}: ${said}`] : [];
+  });
+  return { success: errors.length === 0, inserted: rows.length - errors.length, failed: errors.length, errors, warnings: [] };
 };
 // ROW-NUMBERS: 45 invented rows, sent as 1–20, 21–40 and 41–45; the made-up server answers number each slice from 1.
 // bulk11 = after the import, bulk12 = the same CSV in step 3
@@ -429,7 +457,7 @@ export function QuestionsFixture({ screen, storage }: { screen: FixtureScreen; s
         pickerExams={PICKER}
         initialRecent={BULK_RECENT}
         uploadImage={fixtureUpload(storage)}
-        preload={{ tab: "csv", examSlug: "ssc-cgl", sectionId: id(802), csv: toCsv(EN_FIELDS, en.rows), checks: en.errors.map((e) => classifyRow(e)), vocab: EN_VOCAB }}
+        preload={{ tab: "csv", examSlug: "ssc-cgl", sectionId: id(802), csv: toCsv(screen === "bulk10" ? [...EN_FIELDS, "exam_date", "shift", "right_pct", "time_sensitive"] : EN_FIELDS, en.rows), checks: en.errors.map((e) => classifyRow(e)), vocab: EN_VOCAB, dryRun: fixtureDryRun }}
       />
     );
   }

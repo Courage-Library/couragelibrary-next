@@ -1,20 +1,21 @@
 import React from "react";
-import { Check } from "lucide-react";
+import { Check, CircleAlert, Copy } from "lucide-react";
 import { UnderlineText, plainUnderline, underlineParts } from "@/components/questions/underline-text";
 import { looksLikeMarker } from "@/lib/admin/image-markers";
 import { looksLikeImageLink } from "@/lib/images/question-image";
-import type { ImportNote, ProblemGroup } from "@/lib/admin/check-groups";
+import type { ImportNote, Problem, ProblemGroup, WhyNote } from "@/lib/admin/check-groups";
+import type { CheckFilter } from "@/lib/admin/step3-filter";
 
 /**
- * IMPORTER-STEP3-LAYOUT (mockup approved, decision 127) — the parts of the bulk importer's step 3: a question with its
- * options, and the import bar's sentence, the one place that sums up the problems (mockup v2: no banner). Display only (no hooks, no data, no server call); every
- * text of the CSV is a React text node, never HTML. Gate: scripts/test_importer_step3_layout.cjs.
+ * IMPORTER-STEP3-LAYOUT + STEP3-ALIGN (mockup v4, decision 127) — the parts of the bulk importer's step 3: a question with its
+ * options, the "Why" line, the filters and the import bar's sentence. Display only (no hooks, no data, no server call); every
+ * text of the CSV is a React text node, never HTML. Gates: scripts/test_importer_step3_layout.cjs, scripts/test_step3_align.cjs.
  */
 
 /** a small action inside a line of text (the bars stay slim); 44 px on a phone */
 export const inlineAction = "focus-ring inline-flex min-h-6 items-center gap-1 rounded-badge font-semibold text-link underline-offset-2 hover:underline max-md:min-h-11";
 
-/** "See them": a plain underlined link in the import bar's sentence; 44 px on a phone */
+/** "Show them" / "See them": a plain underlined link in a sentence; 44 px on a phone */
 const seeLink = "focus-ring rounded-badge font-semibold text-link underline underline-offset-[3px] max-md:-my-3 max-md:inline-flex max-md:min-h-11 max-md:items-center";
 
 interface OptionView {
@@ -54,11 +55,11 @@ export function QuestionCell({ row, open }: { row: Record<string, string>; open:
   const right = (row.correct_answer ?? "").trim().toUpperCase();
   return (
     <>
-      <span className={`whitespace-pre-line break-words leading-[17px] max-md:leading-[19px] ${open ? "block" : "line-clamp-2"}`} title={open ? undefined : plainUnderline(row.question_text)} data-bulk-question="">
+      <span className={`whitespace-pre-line break-words text-[14px] leading-5 ${open ? "block" : "line-clamp-2"}`} title={open ? undefined : plainUnderline(row.question_text)} data-bulk-question="">
         <UnderlineText text={row.question_text ?? ""} />
       </span>
       {options ? (
-        <span className="flex flex-wrap gap-x-3 text-[12.5px] leading-[17px] text-fg-secondary max-md:leading-[19px]" data-bulk-options="">
+        <span className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[13.5px] leading-5 text-fg-secondary" data-bulk-options="">
           {options.map((o) => {
             const on = o.key === right;
             return (
@@ -78,7 +79,7 @@ export function QuestionCell({ row, open }: { row: Record<string, string>; open:
           })}
         </span>
       ) : (
-        <span className="block text-[12.5px] leading-[18px] text-danger-700">The options could not be read.</span>
+        <span className="mt-1 block text-[13.5px] leading-5 text-danger-700">The options could not be read.</span>
       )}
     </>
   );
@@ -102,7 +103,71 @@ export function UnderlineNote({ text }: { text: string }) {
   );
 }
 
-/** every distinct problem, each with its own link to its rows; at most 3, then "+n more" */
+const FILTERS = [
+  ["all", "All", null],
+  ["problems", "Problems", CircleAlert],
+  ["duplicates", "Duplicates", Copy],
+] as const;
+
+/** the round filters: "All 39", the others as icon + count; their full name is said to a screen reader and in the tooltip */
+export function FilterPills({ filter, counts, onPick }: { filter: CheckFilter; counts: Record<CheckFilter, number>; onPick: (k: CheckFilter) => void }) {
+  return (
+    <>
+      {FILTERS.map(([k, name, Icon]) => {
+        const on = filter === k;
+        return (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={on}
+            aria-label={`${name} ${counts[k]}`}
+            title={name}
+            onClick={() => onPick(k)}
+            className={`focus-ring inline-flex min-h-10 items-center gap-1.5 rounded-full border px-4 text-[14px] max-md:min-h-11 ${on ? "border-primary-700 bg-primary-50 font-semibold text-primary-800" : "border-line bg-surface text-fg hover:border-primary-200"}`}
+            data-filter={k}
+          >
+            {Icon ? <Icon aria-hidden="true" className={`size-[18px] ${k === "problems" ? "text-danger-700" : ""}`} /> : name}
+            <span className="tabular-nums">{counts[k]}</span>
+          </button>
+        );
+      })}
+    </>
+  );
+}
+
+/** the Status cell's words for a row to fix: its first cause, and how many more ("No explanation +1") */
+export function statusWords(problems: ReadonlyArray<Problem>): string {
+  const tags = [...new Set(problems.filter((p) => p.kind === "problem").map((p) => p.tag))];
+  return tags.length === 0 ? "To fix" : `${tags[0]}${tags.length > 1 ? ` +${tags.length - 1}` : ""}`;
+}
+
+/** "Why: all 39 rows have no explanation (at least 40 characters needed). Show them" */
+export function WhyLine({ note, onShow, onMore }: { note: WhyNote; onShow: (g: ProblemGroup) => void; onMore: () => void }) {
+  return (
+    <p className="text-[14px] leading-5 text-fg" data-bulk-why="">
+      <b className="font-semibold text-danger-700">Why:</b>
+      {note.parts.map((p, i) => (
+        <span key={p.group.key} className={i > 0 ? "ml-2" : undefined} data-bulk-cause={p.group.key}>
+          {" "}
+          {p.text}{" "}
+          <button type="button" onClick={() => onShow(p.group)} className={seeLink} aria-label={`Show ${p.group.rows.length === 1 ? "it" : "them"}: ${p.group.what}`}>
+            Show {p.group.rows.length === 1 ? "it" : "them"}
+          </button>
+        </span>
+      ))}
+      {note.more > 0 && (
+        <>
+          {" "}
+          <button type="button" onClick={onMore} className={seeLink}>
+            +{note.more} more
+          </button>
+        </>
+      )}
+    </p>
+  );
+}
+
+/** every reason for a skipped row, each with its own link to its rows; at most 3, then "+n more" */
 export function ProblemLinks({ note, onSee, onMore }: { note: ImportNote; onSee: (g: ProblemGroup) => void; onMore: () => void }) {
   return (
     <>
@@ -129,7 +194,7 @@ export function ProblemLinks({ note, onSee, onMore }: { note: ImportNote; onSee:
 /** the import bar's sentence: what imports, what is skipped and why */
 export function ImportBarNote({ note, onSee, onMore }: { note: ImportNote; onSee: (g: ProblemGroup) => void; onMore: () => void }) {
   return (
-    <span className={`block text-[14px] font-semibold leading-5 ${note.blocked ? "text-danger-700" : "text-fg"}`} data-bulk-import-note={note.blocked ? "blocked" : "ready"}>
+    <span className="block text-[15px] font-semibold leading-5 text-fg" data-bulk-import-note={note.blocked ? "blocked" : "ready"}>
       {note.lead}
       <ProblemLinks note={note} onSee={onSee} onMore={onMore} />
     </span>
