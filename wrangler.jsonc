@@ -5,7 +5,21 @@
   "main": "worker.ts",
   "name": "courage-library",
   "compatibility_date": "2026-12-01",
-  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // WORKER-STARTUP (owner, 2026-12-17): new_module_registry is PINNED by flag — it compiles a module on its first import.
+  // It is also the default since 2026-11-17, but a later change of the date must not switch it off; legacy_module_registry
+  // would parse everything at startup again (10021). WORKER-SPLIT fails the deploy if the pin goes or the legacy one comes.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public", "new_module_registry"],
+  // WORKER-STARTUP: the OpenNext page handler is its own module, loaded on the first request that needs it
+  // (scripts/ci/worker-split.cjs --build writes .open-next/split/ after every OpenNext build). Only split/ is attached; no
+  // fallback to wrangler's default rules, so a build without the split step fails instead of shipping one 20 MB script.
+  "base_dir": ".open-next",
+  "find_additional_modules": true,
+  "rules": [
+    { "type": "ESModule", "globs": ["**/split/*.mjs"], "fallthrough": false },
+    { "type": "CompiledWasm", "globs": ["**/split/*.wasm"], "fallthrough": false },
+    { "type": "Data", "globs": ["**/split/*.bin"], "fallthrough": false },
+    { "type": "Text", "globs": ["**/split/*.txt"], "fallthrough": false }
+  ],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   // run near the database (Supabase ap-south-1), not near the visitor
   "placement": { "mode": "smart" },

@@ -681,6 +681,14 @@ the backup it has just written — a restore must never depend on an unsealed ma
 
 ## WORKER-STARTUP-CPU (GATE-SPEED release, 2026-12-10 — owner): 10021 again — CF-STARTUP-CPU is still open
 
+**WORKER-STARTUP (2026-12-17, owner: option A) — built, waits for its first deploy's `STARTUP-CF startup_time_ms`:** two more
+refusals at 21.2 MiB (49828253635, 49888983870), each accepted on attempt 2 with the same bundle. ~97 % of startup was V8
+parsing the one script; module-level work of our own is nothing. The page handler is now its own module
+(`scripts/ci/worker-split.cjs`), parsed on first use by the new module registry (pinned by flag). Local: `wrangler check
+startup` ~600 → ~80 ms on a quiet laptop (1,082–1,534 → 94–150 ms on a busy one); process CPU at boot 1,313 → 406 ms median;
+boot + first page request 2,688 → 1,688 ms. Not affected: total size (WORKER-SIZE stays). Close this and CF-STARTUP-CPU when
+the production number is ≤ 500 ms.
+
 **What:** cloudflare-deploy run 48606512865 (4a15f483) failed at "Upload a new version (not serving traffic)" with
 `Script startup exceeded CPU time limit. [code: 10021]`; nothing staged, production stayed on 07706eb (200). The commit
 changed only `scripts/live/*` — the Worker bundle was identical to 07706eb, which uploaded fine at 15:24 UTC — so startup

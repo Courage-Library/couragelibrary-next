@@ -121,6 +121,13 @@ jobs:
           echo "PASS  built at a short path"
       - name: Route manifests identical after factoring (STABILITY-1 S1 — every manifest deep-equal)
         run: node scripts/ci/opennext-route-manifests.cjs --verify
+      # WORKER-STARTUP (owner, 2026-12-17): ~97 % of startup was V8 parsing one 20 MB script (10021). The OpenNext page
+      # handler becomes its own module (.open-next/split/), which the new module registry — pinned by flag in
+      # wrangler.jsonc — parses on the first request that needs it. The middleware stays in the main script, before it.
+      - name: Page handler as its own worker module (WORKER-STARTUP WORKER-SPLIT)
+        run: node scripts/ci/worker-split.cjs --build
+      - name: Main script small, handler loaded on first use, registry pinned, middleware first (WORKER-SPLIT — blocks)
+        run: node scripts/ci/worker-split.cjs --verify
       - name: Mark the static assets with the deploy sha (x-cl-version via _headers)
         run: node scripts/ci/asset-version-header.cjs "$PAYLOAD_SHA"
       # STABILITY-1 (owner, 2026-12-14): WORKER-SIZE — BLOCKING. Startup CPU grows with the script's size; the runner's
@@ -153,6 +160,10 @@ jobs:
           printf '%s' "$id" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo "FAIL  no version id in the upload output"; exit 1; }
           echo "id=$id" >> "$GITHUB_OUTPUT"
           echo "version ${id::8} uploaded (not serving)"
+          # WORKER-STARTUP: Cloudflare's OWN startup measurement (limit 1000 ms) — one number, information only. The runner's
+          # timing above does not predict 10021; this is the real margin. A missing line never fails the deploy.
+          ms=$(grep -oE 'Worker Startup Time: [0-9]+ ms' "$RUNNER_TEMP/upload.log" | grep -oE '[0-9]+' | head -1 || true)
+          if [ -n "$ms" ]; then echo "STARTUP-CF  startup_time_ms $ms (Cloudflare's measurement, limit 1000 ms)"; else echo "WARN  STARTUP-CF wrangler printed no startup time"; fi
       - name: Remember the version serving production now (the rollback target)
         id: previous
         env:
