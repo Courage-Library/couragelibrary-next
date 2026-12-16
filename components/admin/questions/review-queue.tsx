@@ -199,7 +199,7 @@ export function ReviewQueue({
       {batch && (
         <p role="status" className="flex flex-wrap items-center gap-2 rounded-control border border-primary-200 bg-primary-50 px-3 py-2 text-[14px] text-fg" data-review-batch-filter="">
           <span>
-            Showing one bulk import: {batch.count} question{batch.count === 1 ? "" : "s"}. A draft edited in Review becomes a new version and leaves this view.
+            Showing one bulk import: {batch.count} question{batch.count === 1 ? "" : "s"}. An edited question stays in this view until it is published or rejected.
           </span>
           <Link href="/admin/questions/review" className="focus-ring font-semibold text-link underline-offset-2 hover:underline">
             Show all drafts

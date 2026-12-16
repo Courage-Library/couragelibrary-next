@@ -29,8 +29,10 @@ import {
   countChecks,
   explanationCheck,
   importLabel,
+  markRepeats,
   matchTopic,
   reviewBatchHref,
+  topicWrittenAs,
   withTopic,
   type RecentImport,
   type RowCheck,
@@ -944,7 +946,7 @@ Paste your questions below this line:`;
           if (!res || res.inserted + res.failed !== slice.length) throw new Error("incomplete");
           out.push(...checksForSlice(slice.length, res.errors, res.warnings ?? []));
         }
-        setChecks(out);
+        setChecks(markRepeats(out, rows));
       } catch {
         if (!cancelled) setCheckError("The server check did not finish. Check the CSV again.");
       } finally {
@@ -1568,6 +1570,7 @@ Paste your questions below this line:`;
                               ) : (
                                 <span className={x.check ? "text-fg" : "text-fg-secondary"}>
                                   {x.check ? <span className="text-success-800">✓ </span> : null}
+                                  {topicWrittenAs(x.r.topic ?? "", x.topic) ? <span className="text-fg-secondary">{topicWrittenAs(x.r.topic ?? "", x.topic)} → </span> : null}
                                   {x.topic?.name ?? x.r.topic}
                                 </span>
                               )}

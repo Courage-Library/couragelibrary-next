@@ -226,6 +226,7 @@ async function serverSubtopicRun(rows) {
     resolveExamSlug: async () => null,
     findExactDuplicates: async (_topic, stems) => stems.map((s, i) => ({ index: i, checksum: `c${i}:${s}`, duplicateVersionId: null, duplicateExamTitle: null })),
     listExistingStems: async () => [],
+    listExamStems: async () => [],
   };
   return QuestionCsvImporterService.run({ rows, mode: 'dry-run', actorId: U(999), supabase: db, lookups });
 }
@@ -282,7 +283,8 @@ async function ruleDuplicates(checkOverride) {
   await QuestionValidationService.gate5Batch(U(21), reports, stems.map((stem) => ({ stem })), {
     findExactDuplicates: async (_t, ss) => ss.map((s, i) => ({ index: i, checksum: `k:${s}`, duplicateVersionId: i === 0 ? '0000c0de-0000-4000-8000-000000000001' : null, duplicateExamTitle: i === 0 ? 'SSC CGL' : null })),
     listExistingStems: async () => [{ versionId: '0000beef-0000-4000-8000-000000000002', stem: base }],
-  });
+    listExamStems: async () => [],
+  }, U(1));
   const line = (r) => ({ err: r.gates.GATE_5_ANTI_DUPLICATE.errors.map((e) => `[GATE_5_ANTI_DUPLICATE] ${e}`).join(' '), warn: r.gates.GATE_5_ANTI_DUPLICATE.warnings.map((w) => `[GATE_5_ANTI_DUPLICATE] ${w}`).join(' ') });
   const errLines = reports.map((r, i) => [i + 1, line(r)]).filter(([, l]) => l.err).map(([n, l]) => `Row ${n}: ${l.err}`);
   const warnLines = reports.map((r, i) => [i + 1, line(r)]).filter(([, l]) => l.warn).map(([n, l]) => `Row ${n}: ${l.warn}`);

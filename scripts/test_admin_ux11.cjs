@@ -265,6 +265,8 @@ function rulePublish(review) {
   assert(approve && !/publish/i.test(approve), 'approve publishes');
 }
 const PIN_FILES = {
+  // IMPORTER-POLISH-A (owner, 2026-12-16): re-pinned — validation + importer (paged duplicate lookups, the same exam's other
+  // topics) and listReviewQueue's batch filter; what they accept and refuse is checked by scripts/test_importer_polish_a.cjs
   // BULK-IMPORT-IMAGES (owner, 2026-12-16): re-pinned — actions.ts (questionFormToItem) and the four question-factory services
   // below carry the image fields; what they accept and refuse is checked by scripts/test_bulk_import_images.cjs
   // CF-IMAGES-HEALTH Part 1 (owner, 2026-12-15): re-pinned — only uploadBulkImportImageAction + its two imports changed;
@@ -273,11 +275,11 @@ const PIN_FILES = {
   'app/(site)/admin/actions.ts': '541928bac6c33eff',
   'actions/question-factory.actions.ts': '7335747481c862ab',
   'services/question-factory/question-csv-importer.service.ts': '908cad5fc7ae1d0e',
-  'services/question-factory/question-validation.service.ts': '47288b28016e867c',
+  'services/question-factory/question-validation.service.ts': 'ae945261ef69bcdb',
   // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only the edit / revision functions changed (stored exam, kept authoring
   // data; gate: test_question_edit_fix.cjs); import, review and publish are as on main 44ec9a37
-  'services/question-factory/admin-question-factory.service.ts': '5041a79e2bbb3e84',
-  'services/question-factory/question-factory-importer.service.ts': '9a2e585f0a79f71c',
+  'services/question-factory/admin-question-factory.service.ts': '675ac09e21cfa3a8',
+  'services/question-factory/question-factory-importer.service.ts': 'f5bbdf7478d69294',
   'services/question-factory/question-prompt-builder.service.ts': '248587bff05da43f',
   'lib/admin/bulk-importer.ts': 'a4fff78bd58c32b1',
   'lib/admin/csv-parser.ts': '55eacbabdfff85e6',

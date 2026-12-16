@@ -162,6 +162,7 @@ function lookups(overrides = {}) {
       calls.stems++;
       return [];
     },
+    listExamStems: async () => [], // IMPORTER-POLISH-A: the same exam's other topics (cases: test_importer_polish_a.cjs)
     ...overrides,
   };
 }

@@ -112,6 +112,13 @@ export interface ExistingStemRow {
   figures?: string;
 }
 
+/** IMPORTER-POLISH-A: a question of the SAME exam under another topic */
+export interface ExamStemRow extends ExistingStemRow {
+  /** the stored wording + figures checksum (question_versions.content_checksum) */
+  checksum: string | null;
+  topicName: string | null;
+}
+
 export interface QuestionGateLookups {
   /** Resolves target via question-taxonomy-resolver (read-only). Throws on lookup failure. */
   resolveTarget(target: QuestionAuthoringTarget): Promise<TaxonomyResolution>;
@@ -123,6 +130,8 @@ export interface QuestionGateLookups {
   findExactDuplicates(topicId: string, stems: string[]): Promise<ExactDuplicateLookupRow[]>;
   /** Existing non-REJECTED stems on the topic for near-duplicate comparison. Throws on failure. */
   listExistingStems(topicId: string): Promise<ExistingStemRow[]>;
+  /** Non-REJECTED stems of the exam on every OTHER topic. Every one of them, or a throw (fail closed). */
+  listExamStems(examId: string, topicId: string): Promise<ExamStemRow[]>;
   /** Of these content hashes, the ones whose image is NOT in our storage. Throws on lookup failure. Asked only when an item
    *  has an image; without it every image is refused (fail closed). */
   findMissingImages?(hashes: string[]): Promise<string[]>;
@@ -197,8 +206,11 @@ export function tokenTrigrams(text: string): Set<string> {
 }
 
 export function jaccardSimilarity(a: string, b: string): number {
-  const sa = tokenTrigrams(a);
-  const sb = tokenTrigrams(b);
+  return shingleSimilarity(tokenTrigrams(a), tokenTrigrams(b));
+}
+
+/** the same score from ready-made shingles (the duplicate check cuts each stem once) */
+function shingleSimilarity(sa: Set<string>, sb: Set<string>): number {
   if (sa.size === 0 && sb.size === 0) return 0;
   let inter = 0;
   sa.forEach((s) => {
@@ -358,7 +370,7 @@ export class QuestionValidationService {
     await this.checkImagesExist(itemReports, sanitizedItems, lookups);
 
     // ---- Gate 5: anti-duplicate (batch-wide lookups, fail closed) ----
-    await this.gate5Batch(typedTarget.topicId, itemReports, sanitizedItems, lookups);
+    await this.gate5Batch(typedTarget.topicId, itemReports, sanitizedItems, lookups, typedTarget.examId ?? null);
 
     // ---- Finalize items ----
     itemReports.forEach((ir, i) => {
@@ -680,7 +692,8 @@ export class QuestionValidationService {
     topicId: string,
     itemReports: QuestionItemGateReport[],
     items: Array<QuestionAuthoringItem | null>,
-    lookups: QuestionGateLookups
+    lookups: QuestionGateLookups,
+    examId: string | null
   ): Promise<void> {
     const candidates = items
       .map((item, index) => ({ item, index }))
@@ -717,6 +730,21 @@ export class QuestionValidationService {
       return;
     }
 
+    // owner, 16 Dec: an exact copy (wording + figures) anywhere in the SAME exam is refused, whatever its topic
+    let examStems: ExamStemRow[];
+    try {
+      if (!examId) throw new Error('the exam is missing');
+      examStems = await lookups.listExamStems(examId, topicId);
+      if (!Array.isArray(examStems)) throw new Error('exam stem lookup returned no array');
+    } catch (err) {
+      const msg = `Duplicate lookup in this exam failed (fail-closed): ${errMessage(err)}`;
+      candidates.forEach((c) => itemReports[c.index].gates.GATE_5_ANTI_DUPLICATE.errors.push(msg));
+      return;
+    }
+    const examCopy = new Map<string, ExamStemRow>();
+    for (const r of examStems) if (r.checksum && !examCopy.has(r.checksum)) examCopy.set(r.checksum, r);
+    const copyInExam = (ci: number) => (exactRows![ci].checksum ? examCopy.get(exactRows![ci].checksum) ?? null : null);
+
     const checksumOwner = new Map<string, number>();
     candidates.forEach((c, ci) => {
       const gate = itemReports[c.index].gates.GATE_5_ANTI_DUPLICATE;
@@ -725,6 +753,10 @@ export class QuestionValidationService {
       if (!row.checksum) gate.errors.push('Checksum missing from database response (fail-closed).');
       if (row.duplicateVersionId) {
         gate.errors.push(`Exact duplicate of existing question version ${row.duplicateVersionId.slice(0, 8)} on this topic — already in exam: ${row.duplicateExamTitle || 'no exam yet'}.`);
+      }
+      const other = copyInExam(ci);
+      if (other && !row.duplicateVersionId) {
+        gate.errors.push(`Exact duplicate of existing question version ${other.versionId.slice(0, 8)} in another topic of this exam: ${other.topicName || 'unknown topic'}.`);
       }
       if (row.checksum) {
         const owner = checksumOwner.get(row.checksum);
@@ -736,7 +768,10 @@ export class QuestionValidationService {
       }
     });
 
-    // Near-duplicates: vs existing bank, then within batch.
+    // Near-duplicates: vs existing bank, then within batch. Every stem is cut into shingles once.
+    const own = candidates.map((c) => tokenTrigrams(c.item.stem));
+    const onTopic = existing.map((row) => ({ row, shingles: tokenTrigrams(row.stem) }));
+    const inExam = examStems.map((row) => ({ row, shingles: tokenTrigrams(row.stem) }));
     candidates.forEach((c, ci) => {
       const ir = itemReports[c.index];
       const gate = ir.gates.GATE_5_ANTI_DUPLICATE;
@@ -755,9 +790,9 @@ export class QuestionValidationService {
         }
       };
 
-      existing!.forEach((row) => {
+      onTopic.forEach(({ row, shingles }) => {
         if (exactRows![ci].duplicateVersionId === row.versionId) return; // already reported as exact
-        const sim = jaccardSimilarity(c.item.stem, row.stem);
+        const sim = shingleSimilarity(own[ci], shingles);
         consider(
           { scope: 'EXISTING', similarity: sim, versionId: row.versionId, stemPreview: preview(row.stem) },
           `existing version ${row.versionId.slice(0, 8)}`,
@@ -765,10 +800,25 @@ export class QuestionValidationService {
         );
       });
 
+      // another topic of the same exam: a near copy is only a warning (the reviewer decides), below 0.85 nothing
+      const sameCopy = copyInExam(ci)?.checksum;
+      inExam.forEach(({ row, shingles }) => {
+        if (sameCopy && row.checksum === sameCopy) return; // already refused as an exact copy
+        const sim = shingleSimilarity(own[ci], shingles);
+        if (sim < QF_NEAR_DUP_REJECT_THRESHOLD) return;
+        const label = `existing version ${row.versionId.slice(0, 8)} in another topic of this exam (${row.topicName || 'unknown topic'})`;
+        gate.warnings.push(
+          figures === (row.figures ?? '')
+            ? `Near-duplicate (${sim.toFixed(2)}) of ${label} — reviewer must check.`
+            : `Same wording as ${label} but different figures (${sim.toFixed(2)}) — reviewer must check.`
+        );
+        ir.nearDuplicates.push({ scope: 'EXISTING', similarity: sim, versionId: row.versionId, stemPreview: preview(row.stem) });
+      });
+
       for (let cj = 0; cj < ci; cj++) {
         const other = candidates[cj];
         if (exactRows![cj].checksum && exactRows![cj].checksum === exactRows![ci].checksum) continue;
-        const sim = jaccardSimilarity(c.item.stem, other.item.stem);
+        const sim = shingleSimilarity(own[ci], own[cj]);
         consider(
           {
             scope: 'BATCH',

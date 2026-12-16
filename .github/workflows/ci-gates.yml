@@ -259,6 +259,7 @@ jobs:
           q SMOKE-HEADING-SYNC node scripts/test_smoke_heading_sync.cjs || fail=1
           q BULK-IMPORTER-2 node scripts/test_bulk_importer2.cjs || fail=1
           q BULK-IMPORT-IMAGES node scripts/test_bulk_import_images.cjs || fail=1
+          q IMPORTER-POLISH-A node scripts/test_importer_polish_a.cjs || fail=1
           q SMOKE-GOOGLE-CONFIG-1 node scripts/test_smoke_google_config1.cjs || fail=1
           q ADMIN-CONSISTENCY-1 node scripts/test_admin_consistency1.cjs || fail=1
           q EXAM-PUBLISH-ADMIN-ONLY node scripts/test_exam_publish_admin_only.cjs || fail=1

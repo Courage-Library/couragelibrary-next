@@ -182,7 +182,7 @@ export interface QuestionGateReport {
 }
 
 export interface NearDuplicateMatch {
-  /** 'EXISTING' = already in the bank on this topic; 'BATCH' = another item in this import. */
+  /** 'EXISTING' = already in the bank, on this topic or in this exam; 'BATCH' = another item in this import. */
   scope: 'EXISTING' | 'BATCH';
   similarity: number;
   versionId?: string;

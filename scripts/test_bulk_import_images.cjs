@@ -164,6 +164,7 @@ async function importRows(rows, { origin = 'CSV_IMPORT', overrides = {}, missing
       return list.map((s, index) => ({ index, checksum: s, duplicateVersionId: null }));
     },
     listExistingStems: async () => existing,
+    listExamStems: async () => [],
     ...(noLookup ? {} : { findMissingImages: async (hashes) => { asked.push(...hashes); return lookup ? lookup(hashes) : hashes.filter((x) => missing.includes(x)); } }),
   };
   const id = '00000000-0000-4000-8000-000000000001';

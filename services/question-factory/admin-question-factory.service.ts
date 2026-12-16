@@ -16,6 +16,7 @@
 
 import { guardAdminAction, safeMessage } from '@/lib/auth/require-admin';
 import { createAdminServerSupabaseClient } from '@/lib/supabase/server';
+import { readAllRows } from '@/lib/supabase/page-all';
 import {
   QuestionAuthoringItem,
   QuestionAuthoringTarget,
@@ -206,6 +207,22 @@ export class AdminQuestionFactoryService {
   // ---------------------------------------------------------------------------
   static async listReviewQueue(filters: QuestionReviewQueueFilters = {}): Promise<ServiceResult<QuestionReviewQueueItem[]>> {
     return this.guard(async (ctx) => {
+      // IMPORTER-POLISH-A: a batch = its QUESTIONS. A revision made in the Bank carries no batch of its own, so the filter
+      // goes through the question: whatever version of it is open now stays in the import's view.
+      let batchQuestionIds: string[] | null = null;
+      if (filters.batchId) {
+        const inBatch = await readAllRows<{ question_id: string }>('Questions of the import', (from, to) =>
+          ctx.supabase
+            .from('question_versions')
+            .select('id, question_id, question_version_authoring!inner(import_batch_id)')
+            .eq('question_version_authoring.import_batch_id', filters.batchId)
+            .order('id')
+            .range(from, to)
+        );
+        batchQuestionIds = [...new Set(inBatch.map((r) => r.question_id))];
+        if (batchQuestionIds.length === 0) return { success: true, data: [] };
+      }
+
       let query = ctx.supabase
         .from('question_versions')
         .select(
@@ -222,7 +239,7 @@ export class AdminQuestionFactoryService {
       }
       if (filters.origin) query = query.eq('question_version_authoring.origin', filters.origin);
       if (filters.topicId) query = query.eq('questions.canonical_topic_id', filters.topicId);
-      if (filters.batchId) query = query.eq('question_version_authoring.import_batch_id', filters.batchId);
+      if (batchQuestionIds) query = query.in('question_id', batchQuestionIds);
 
       // EXAM-QUESTION-LINK-1 (decision #91): the question's OWN exam (questions.exam_id; mappings are no longer written)
       if (filters.examId) query = query.eq('questions.exam_id', filters.examId);

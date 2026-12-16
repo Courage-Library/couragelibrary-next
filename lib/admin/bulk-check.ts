@@ -4,13 +4,16 @@
  *
  * The truth about a row is the SERVER's: the page runs the existing importBulkQuestionsAction(rows, "dry-run") — the same
  * 5 gates as the import, zero writes — and this module only reads its per-row messages:
- *   - "Already in bank"  = Gate 5 rejected it as a duplicate of a question in the bank (exact, or near ≥ 0.85)
- *   - "Repeated in this CSV" = Gate 5 rejected it as a copy of an earlier row of the same CSV
+ *   - "Already in bank"  = Gate 5 rejected it as a duplicate of a question in the bank (exact, or near ≥ 0.85; an exact
+ *                          copy under another topic of the same exam too — IMPORTER-POLISH-A)
+ *   - "Repeated in this CSV" = Gate 5 rejected it as a copy of an earlier row of the same CSV, or it will (markRepeats)
  *   - "To fix"           = any other rejection (topic not found, a schema / security / provenance rule …)
  *   - "Ready"            = accepted (a 0.70–0.85 near-duplicate is only a WARNING: it imports, as today — owner #3)
  * Owner #2: ALL rows are still sent to the import, so Gate 5 rejects the duplicates and records them in the batch's
  * gate report; the page only LABELS them "will be skipped". Nothing here changes what the server imports.
  */
+
+import { normalizeTaxonomyName } from "@/lib/taxonomy/normalize";
 
 export type RowStatus = "ready" | "inBank" | "repeat" | "problem";
 
@@ -69,6 +72,49 @@ export function checksForSlice(sliceLength: number, errors: string[], warnings: 
     if (p) warn.set(p[0], p[1]);
   }
   return Array.from({ length: sliceLength }, (_, i) => classifyRow(err.get(i + 1) ?? "", warn.get(i + 1) ?? ""));
+}
+
+/**
+ * The server's duplicate key of a wording (SQL fn_question_stem_checksum before the hash: case, punctuation and spacing do
+ * not count; decimal points do). Only for a LABEL: the import decides with the database's own checksum.
+ * Gate IMPORTER-POLISH-A compares the two rules.
+ */
+export function stemKey(stem: string): string {
+  return String(stem ?? "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[!"#$&'(),:;?@[\]\\_`{|}~“”‘’«»…–—·।॥]/g, " ")
+    .replace(/(^|[^0-9])\.|\.([^0-9]|$)/g, "$1 $2")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** a CSV row's question = its exam + its wording + its figures (the names of our images it uses) */
+function questionKey(r: Record<string, string>): string {
+  const wording = stemKey(r.question_text ?? "");
+  if (!wording) return "";
+  const names = (s: string | undefined) => [...String(s ?? "").matchAll(/([0-9a-f]{64})\.webp/g)].map((m) => m[1]).sort();
+  const optionImages = /^(image|mixed)$/i.test(String(r.options_type ?? "").trim()) ? names(r.options) : [];
+  return JSON.stringify([String(r.category_id ?? "").trim().toLowerCase(), wording, names(r.question_image), optionImages]);
+}
+
+/**
+ * The check runs in slices and by topic, so it cannot see a copy in another slice or under another topic of the same CSV;
+ * the import can (the earlier row is a draft by then) and refuses it. Label those rows now. Only a row that will import
+ * counts as the earlier one.
+ */
+export function markRepeats(checks: ReadonlyArray<RowCheck>, rows: ReadonlyArray<Record<string, string>>): RowCheck[] {
+  const first = new Map<string, number>();
+  return checks.map((c, i) => {
+    const key = c.status === "ready" ? questionKey(rows[i] ?? {}) : "";
+    if (!key) return c;
+    const earlier = first.get(key);
+    if (earlier === undefined) {
+      first.set(key, i);
+      return c;
+    }
+    return { ...c, status: "repeat" as const, reasons: [`Same question as row ${earlier + 1} of this CSV.`] };
+  });
 }
 
 export interface ImportCounts {
@@ -137,15 +183,31 @@ export interface TopicRef {
   id: string;
   name: string;
   slug: string;
+  /** the topic's other names in the master tree */
+  aliases?: string[];
 }
 
-/** the importer's matching rule (question-taxonomy-resolver resolveByReferences): id, slug or name, case-insensitive */
+/**
+ * the importer's matching rule (question-taxonomy-resolver resolveByReferences): id, slug or name, case-insensitive; when
+ * none matches, the name or another name of the topic without case, punctuation and "&" / "and" (IMPORTER-POLISH-A).
+ * Two topics → null: the person picks.
+ */
 export function matchTopic(ref: string, topics: ReadonlyArray<TopicRef>): TopicRef | null {
   const r = String(ref ?? "").trim();
   if (!r) return null;
   const lower = r.toLowerCase();
-  const hits = topics.filter((t) => t.id === r || t.slug.toLowerCase() === lower || t.name.toLowerCase() === lower);
+  let hits = topics.filter((t) => t.id === r || t.slug.toLowerCase() === lower || t.name.toLowerCase() === lower);
+  if (hits.length === 0) {
+    const wanted = normalizeTaxonomyName(r);
+    if (wanted) hits = topics.filter((t) => [t.name, ...(t.aliases ?? [])].some((n) => normalizeTaxonomyName(n) === wanted));
+  }
   return hits.length === 1 ? hits[0] : null;
+}
+
+/** the CSV's own topic text when it differs from the matched topic's name ("Time and Work" → Time & Work); else null */
+export function topicWrittenAs(ref: string, topic: TopicRef | null): string | null {
+  const r = String(ref ?? "").trim();
+  return topic && r && r !== topic.id && r.toLowerCase() !== topic.name.toLowerCase() && r.toLowerCase() !== topic.slug.toLowerCase() ? r : null;
 }
 
 const norm = (s: string) =>

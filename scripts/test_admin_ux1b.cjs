@@ -40,6 +40,12 @@ const assert = (c, m) => {
   if (!c) throw new Error(m || 'assertion failed');
 };
 const ts = require('typescript');
+// IMPORTER-POLISH-A: lib/admin/bulk-check.ts imports a pure "@/lib/…" helper; resolve the alias as the app does
+const Module = require('module');
+const resolveFilename = Module._resolveFilename;
+Module._resolveFilename = function (request, ...rest) {
+  return resolveFilename.call(this, request.startsWith('@/') ? path.join(ROOT, `${request.slice(2)}.ts`) : request, ...rest);
+};
 require.extensions['.ts'] = (module, filename) => {
   const out = ts.transpileModule(fs.readFileSync(filename, 'utf8'), { fileName: filename, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } });
   module._compile(out.outputText, filename);

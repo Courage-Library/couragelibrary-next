@@ -27,10 +27,13 @@ import { QuestionValidationService, QuestionGateLookups } from './question-valid
 import { QuestionTaxonomyResolver } from './question-taxonomy-resolver';
 import { QuestionContextBuilder } from './question-context-builder.service';
 import { figureKey, QUESTION_IMAGE_BUCKET, QUESTION_IMAGE_FOLDER } from '@/lib/images/question-image';
+import { readAllRows } from '@/lib/supabase/page-all';
 
 type SupabaseLike = any;
 
-const MAX_EXISTING_STEMS_FOR_NEAR_DUP = 5000;
+/** The most stored questions one duplicate check compares with. More than this, or a page that fails, THROWS: the gate then
+ *  refuses the row (IMPORTER-POLISH-A; before, the API's 1,000-row limit cut the list without a word). */
+export const MAX_STEMS_FOR_DUPLICATE_CHECK = 20_000;
 const IMAGE_LOOKUPS_AT_ONCE = 5;
 
 /** Which of these content hashes have no file in our bucket. Only a definite "not found" counts as missing; any other
@@ -81,6 +84,31 @@ export function extractJsonPayload(rawInput: string): string {
   return (fenced ? fenced[1] : text).trim();
 }
 
+interface StoredStemRow {
+  id: string;
+  question_id: string;
+  question_text: string;
+  question_image_url?: string | null;
+  content_checksum?: string | null;
+  question_options?: Array<{ option_image_url: string | null }> | null;
+  questions?: StoredStemQuestion | StoredStemQuestion[] | null;
+}
+interface StoredStemQuestion {
+  topics?: { name?: string } | Array<{ name?: string }> | null;
+}
+
+/** every page, or a throw: an answer that is not a list counts as a failed read, never as "no questions" */
+function readEveryStem(label: string, page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<StoredStemRow[]> {
+  return readAllRows<StoredStemRow>(
+    label,
+    async (from, to) => {
+      const { data, error } = await page(from, to);
+      return Array.isArray(data) ? { data, error } : { data: null, error: error || new Error('unexpected stem response') };
+    },
+    MAX_STEMS_FOR_DUPLICATE_CHECK
+  );
+}
+
 export function createDbGateLookups(
   supabase: SupabaseLike,
   options: { excludeQuestionId?: string | null } = {}
@@ -122,21 +150,49 @@ export function createDbGateLookups(
       }));
     },
     async listExistingStems(topicId) {
-      const { data, error } = await supabase
-        .from('question_versions')
-        .select('id, question_id, question_text, question_image_url, question_options(option_image_url), questions!inner(canonical_topic_id)')
-        .eq('questions.canonical_topic_id', topicId)
-        .neq('lifecycle_status', 'REJECTED')
-        .limit(MAX_EXISTING_STEMS_FOR_NEAR_DUP);
-      if (error) throw new Error(error.message);
-      if (!Array.isArray(data)) throw new Error('unexpected stem response');
-      return data
-        .filter((r: { question_id?: string }) => !excludeQuestionId || r.question_id !== excludeQuestionId)
-        .map((r: { id: string; question_text: string; question_image_url?: string | null; question_options?: Array<{ option_image_url: string | null }> | null }) => ({
+      const rows = await readEveryStem('Questions on this topic', (from, to) =>
+        supabase
+          .from('question_versions')
+          .select('id, question_id, question_text, question_image_url, question_options(option_image_url), questions!inner(canonical_topic_id)')
+          .eq('questions.canonical_topic_id', topicId)
+          .neq('lifecycle_status', 'REJECTED')
+          .order('id')
+          .range(from, to)
+      );
+      return rows
+        .filter((r) => !excludeQuestionId || r.question_id !== excludeQuestionId)
+        .map((r) => ({
           versionId: r.id,
           stem: r.question_text,
           figures: figureKey({ question_image_url: r.question_image_url, options: r.question_options }),
         }));
+    },
+    async listExamStems(examId, topicId) {
+      const rows = await readEveryStem('Questions of this exam', (from, to) =>
+        supabase
+          .from('question_versions')
+          .select(
+            'id, question_id, question_text, question_image_url, content_checksum, question_options(option_image_url), questions!inner(exam_id, canonical_topic_id, topics:canonical_taxonomy_nodes!questions_canonical_topic_id_node_fkey(name))'
+          )
+          .eq('questions.exam_id', examId)
+          .neq('questions.canonical_topic_id', topicId)
+          .neq('lifecycle_status', 'REJECTED')
+          .order('id')
+          .range(from, to)
+      );
+      return rows
+        .filter((r) => !excludeQuestionId || r.question_id !== excludeQuestionId)
+        .map((r) => {
+          const q = Array.isArray(r.questions) ? r.questions[0] : r.questions;
+          const topic = Array.isArray(q?.topics) ? q?.topics[0] : q?.topics;
+          return {
+            versionId: r.id,
+            stem: r.question_text,
+            figures: figureKey({ question_image_url: r.question_image_url, options: r.question_options }),
+            checksum: r.content_checksum ?? null,
+            topicName: topic?.name ?? null,
+          };
+        });
     },
     findMissingImages: (hashes) => findMissingQuestionImages(supabase, hashes),
   };

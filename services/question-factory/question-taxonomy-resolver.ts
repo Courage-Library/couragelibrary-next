@@ -11,6 +11,8 @@
  * - Fail closed: any lookup error throws; callers treat a throw as a gate failure.
  */
 
+import { normalizeTaxonomyName } from '@/lib/taxonomy/normalize';
+
 export interface ResolvedTopic {
   id: string;
   name: string;
@@ -221,10 +223,11 @@ export class QuestionTaxonomyResolver {
     const { data: topics, error: topicErr } = await topicQuery;
     if (topicErr) throw lookupError('Topic', topicErr);
     const topicLower = topicRef.toLowerCase();
-    const topicMatches = (topics || []).filter(
+    let topicMatches = (topics || []).filter(
       (t: { id: string; name: string; slug: string }) =>
         t.id === topicRef || t.slug.toLowerCase() === topicLower || t.name.toLowerCase() === topicLower
     );
+    if (topicMatches.length === 0) topicMatches = await this.topicsByOtherName(topicRef, topics || []);
     if (topicMatches.length === 0) {
       return { target: null, error: `Topic '${topicRef}' not found — create it via curriculum/onboarding first.` };
     }
@@ -263,6 +266,21 @@ export class QuestionTaxonomyResolver {
     const examId: string = match.id;
 
     return { target: { topicId, subtopicId, examId }, error: null };
+  }
+
+  /**
+   * IMPORTER-POLISH-A: no exact match → the master tree's own name rule (normalizeTaxonomyName = SQL fn_taxonomy_normalize:
+   * case, punctuation and "&" = "and") on the topics' names and aliases. Only among the ACTIVE topics already read for the
+   * section; two different topics stay ambiguous (the caller refuses), nothing is guessed. The browser's matchTopic
+   * (lib/admin/bulk-check.ts) is the same rule.
+   */
+  private async topicsByOtherName<T extends { id: string; name: string }>(ref: string, topics: T[]): Promise<T[]> {
+    const wanted = normalizeTaxonomyName(ref);
+    if (!wanted) return [];
+    const { data, error } = await this.supabase.from('taxonomy_node_aliases').select('node_id').eq('normalized_alias', wanted).limit(1000);
+    if (error) throw lookupError('Topic alias', error);
+    const aliased = new Set((data || []).map((a: { node_id: string }) => a.node_id));
+    return topics.filter((t) => aliased.has(t.id) || normalizeTaxonomyName(t.name) === wanted);
   }
 
   /** Resolves a pattern_section id to its subject id (legacy CSV column). Read-only. */
