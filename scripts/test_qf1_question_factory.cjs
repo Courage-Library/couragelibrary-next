@@ -475,17 +475,22 @@ const OPTS = { origin: 'AI_EXTERNAL', requireContextHash: true, cognitiveTrapCod
     }));
     assert(r.items[0].passed && !r.items[1].passed && r.items[1].errors.join(' ').includes('batch item'), itemErrors(r, 1));
   });
-  await test('G5 reject: near-duplicate 0.90 vs existing', async () => {
+  // IMPORTER-FIXPACK (owner rule 17 Dec 2026): a close copy is never refused. All 4 options the same = "Likely duplicate", 3 of 4 =
+  // "Possible duplicate" (both import, flagged for the reviewer); other options = another question, nothing said.
+  const storedLike = (stem, options) => ({ versionId: '88888888-8888-4888-8888-888888888888', questionId: '88888888-8888-4888-8888-000000000001', stem, checksum: 'other', options: options.map((o) => ({ key: o.key, text: o.text, option_image_url: null })), correctKey: item().correctKey });
+  await test('G5 warn: a close copy with the same 4 options is a "Likely duplicate", still accepted', async () => {
     const r = await validate(spec([item({ stem: words(21, 'alpha') })]), lookups({
-      listExistingStems: async () => [{ versionId: '88888888-8888-4888-8888-888888888888', stem: words(21, 'beta') }],
+      listExistingStems: async () => [storedLike(words(21, 'beta'), item().options)],
     }));
-    assert(r.acceptedCount === 0 && itemErrors(r).includes('Near-duplicate (0.90)'), itemErrors(r));
+    assert(r.acceptedCount === 1 && /^Likely duplicate \(0\.\d\d\): all 4 options are the same as existing question/.test(r.items[0].warnings.join(' ').replace(/^\[GATE_5_ANTI_DUPLICATE\] /, '')) && r.items[0].nearDuplicates.length === 1, itemErrors(r) + ' ' + r.items[0].warnings.join(' '));
   });
-  await test('G5 warn: near-duplicate 0.75 flagged, still accepted', async () => {
-    const r = await validate(spec([item({ stem: words(9, 'alpha') })]), lookups({
-      listExistingStems: async () => [{ versionId: '88888888-8888-4888-8888-888888888888', stem: words(9, 'beta') }],
-    }));
-    assert(r.acceptedCount === 1 && r.items[0].warnings.join(' ').includes('0.75') && r.items[0].nearDuplicates.length === 1, itemErrors(r));
+  await test('G5 warn: 3 of 4 options the same is a "Possible duplicate"; other options say nothing', async () => {
+    const three = item().options.map((o, i) => (i === 3 ? { ...o, text: 'something else entirely' } : o));
+    const r = await validate(spec([item({ stem: words(21, 'alpha') })]), lookups({ listExistingStems: async () => [storedLike(words(21, 'beta'), three)] }));
+    assert(r.acceptedCount === 1 && /Possible duplicate \(0\.\d\d\): 3 of 4 options are the same as existing question/.test(r.items[0].warnings.join(' ')), itemErrors(r) + ' ' + r.items[0].warnings.join(' '));
+    const other = item().options.map((o, i) => ({ ...o, text: `other option ${i}` }));
+    const r2 = await validate(spec([item({ stem: words(21, 'alpha') })]), lookups({ listExistingStems: async () => [storedLike(words(21, 'beta'), other)] }));
+    assert(r2.acceptedCount === 1 && !/duplicate/i.test(r2.items[0].warnings.join(' ')), r2.items[0].warnings.join(' '));
   });
   await test('G5 fail-closed: checksum lookup error rejects', async () => {
     const r = await validate(spec([item()]), lookups({ findExactDuplicates: async () => { throw new Error('rpc down'); } }));

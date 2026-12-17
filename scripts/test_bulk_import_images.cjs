@@ -261,8 +261,15 @@ async function ruleDuplicates(overrides = {}) {
   const stem = row().question_text;
   r = await importRows([series('a')], { overrides, existing: [{ versionId: '11111111-aaaa', stem, figures: figureKey({ question_image_url: url('b') }) }] });
   assert(r.rpc.length === 1 && warned(r.items[0]), 'bank: other figures must be a warning');
-  r = await importRows([row({ question_image: url('b') })], { overrides, existing: [{ versionId: '1', stem: `${stem.replace('?', '')}`, figures: figureKey({ question_image_url: url('b') }) }] });
-  assert(r.rpc.length === 0, 'bank: nearly the same wording + the same figure must be refused');
+  // IMPORTER-FIXPACK (owner rule 17 Dec 2026): a close copy is never refused — the same figure and all 4 options = "Likely duplicate"
+  const stored = (o = {}) => ({ versionId: '1', questionId: '00000000-0000-4000-8000-0000000000b1', stem, figures: figureKey({ question_image_url: url('b') }), options: ['alpha', 'beta', 'gamma', 'delta'].map((text, i) => ({ key: 'ABCD'[i], text, option_image_url: null })), correctKey: 'B', ...o });
+  r = await importRows([row({ question_image: url('b') })], { overrides, existing: [stored({ stem: stem.replace('the series', 'this series') })] });
+  assert(r.rpc.length === 1 && r.items[0].passed && r.items[0].warnings.some((w) => /^(?:\[GATE_5_ANTI_DUPLICATE\] )?Likely duplicate \(0\.\d\d\): all 4 options are the same/.test(w)), `bank: a close copy with the same figure and options must warn: ${r.items[0].errors.concat(r.items[0].warnings).join(' ')}`);
+  // the same wording, figure and options: refused (same answer = exact duplicate; another answer = conflicting answer)
+  r = await importRows([row({ question_image: url('b') })], { overrides, existing: [stored()] });
+  assert(r.rpc.length === 0 && /Exact duplicate/.test(r.items[0].errors.join(' ')), `bank: the same question must be refused: ${r.items[0].errors.join(' ')}`);
+  r = await importRows([row({ question_image: url('b') })], { overrides, existing: [stored({ correctKey: 'C' })] });
+  assert(r.rpc.length === 0 && /Conflicting answer/i.test(r.items[0].errors.join(' ')), `bank: another right answer must be refused as conflicting: ${r.items[0].errors.join(' ')}`);
   r = await importRows([row()], { overrides, existing: [{ versionId: '1', stem }] });
   assert(r.rpc.length === 0, 'text-only: the same wording must still be refused');
 }

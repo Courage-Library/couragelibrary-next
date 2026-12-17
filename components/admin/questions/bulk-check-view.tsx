@@ -135,10 +135,13 @@ export function FilterPills({ filter, counts, onPick }: { filter: CheckFilter; c
   );
 }
 
-/** the Status cell's words for a row to fix: its first cause, and how many more ("No explanation +1") */
+/** the Status cell's words for a row to fix: its first cause, and how many more ("No explanation +1"); IMPORTER-FIXPACK (F11):
+ *  a duplicate is always named too ("No explanation · Already in bank") */
 export function statusWords(problems: ReadonlyArray<Problem>): string {
   const tags = [...new Set(problems.filter((p) => p.kind === "problem").map((p) => p.tag))];
-  return tags.length === 0 ? "To fix" : `${tags[0]}${tags.length > 1 ? ` +${tags.length - 1}` : ""}`;
+  const dup = problems.find((p) => p.kind === "duplicate")?.tag;
+  const words = tags.length === 0 ? "To fix" : `${tags[0]}${tags.length > 1 ? ` +${tags.length - 1}` : ""}`;
+  return dup ? `${words} · ${dup}` : words;
 }
 
 /** "Why: all 39 rows have no explanation (at least 40 characters needed). Show them" */

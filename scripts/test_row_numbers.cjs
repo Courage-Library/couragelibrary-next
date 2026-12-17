@@ -113,6 +113,8 @@ async function runImport(studio, parsedRows, answer) {
     setImportProgress: () => {},
     setImportLogs: (v) => (logs = typeof v === 'function' ? v(logs) : v),
     importBulkQuestionsAction: async (rows) => (sent.push(rows), answer(rows, sent.length - 1)),
+    // IMPORTER-FIXPACK (F8): each slice also sends its rows' CSV text; the server's answer here does not depend on it
+    csvSourceAt: () => undefined,
   };
   // IMPORTER-POLISH-B: the import also sends the optional columns, through the page's own helper (its real source)
   const cols = /^const OPTIONAL_COLS = \[.*\];$/m.exec(studio);
@@ -191,7 +193,8 @@ async function ruleDuplicates(over = {}) {
   same(L(GROUPS).nameProblem(c[2].reasons[0], { index: 22, status: 'repeat', reasons: [], marker: null, explanation: '' }).key, 'in-csv', 'the import bar');
   const s = code(over[STUDIO] ?? read(STUDIO));
   assert(/out\.push\(\.\.\.checksAt\(i, slice\.length, res\.errors, res\.warnings \?\? \[\]\)\);/.test(s) && !/checksForSlice/.test(s), 'step 3 does not add the slice’s start');
-  assert(/realReasons\(x\.check\.reasons, !!x\.marker\)\.map\(\(m, k\) => \(\s*<li key=\{k\}>\{rowReason\(m\)\}<\/li>/.test(s), 'the row details show other reasons');
+  // IMPORTER-FIXPACK (F12): each reason through ReasonLine (rowReason's words + "Open it in the Bank" for a duplicate)
+  assert(/realReasons\(x\.check\.reasons, !!x\.marker\)\.map\(\(m, k\) => \(\s*<li key=\{k\}><ReasonLine m=\{m\} \/><\/li>/.test(s) && /function ReasonLine\(\{ m \}: \{ m: string \}\) \{\s*const line = rowReason\(m\);/.test(s), 'the row details show other reasons');
 }
 
 // ---------------------------------------------------------------------------------------------------------------- R-04
@@ -372,7 +375,8 @@ async function rulePage(over = {}) {
     ['another slice size', STUDIO, 'skippedRows(importLogs, parsedRows.length, SLICE)', 'skippedRows(importLogs, parsedRows.length, 25)'],
     ['the import leaves rows out', STUDIO, 'const slice = parsedRows.slice(i, i + BATCH_SIZE);\n      const batchRecords', 'const slice = parsedRows.slice(i, i + BATCH_SIZE - 1);\n      const batchRecords'],
     ['the list shows its own count', LIST, 'Row {x.row}</span>', 'Row {rows.indexOf(x) + 1}</span>'],
-    ['HTML in a reason', LIST, '<span className="min-w-0 break-words text-fg-secondary">{x.reasons.join(" ")}</span>', '<span className="min-w-0 break-words text-fg-secondary" dangerouslySetInnerHTML={{ __html: x.reasons.join(" ") }} />'],
+    // IMPORTER-FIXPACK (F12/F13): the reasons are written by SkippedReason now
+    ['HTML in a reason', LIST, '      {read.map((r) => plainMessage(r.text)).join(" ")}\n', '      <span dangerouslySetInnerHTML={{ __html: read.map((r) => r.text).join(" ") }} />\n'],
   ]);
   console.log(`\nROW-NUMBERS: ${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

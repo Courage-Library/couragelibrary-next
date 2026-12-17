@@ -282,21 +282,23 @@ const PIN_FILES = {
   // the rest of actions.ts and the import mechanism are byte-pinned to main a34109f8 by CF-IMAGES-HEALTH U-14
   // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only updateQuestionHierarchyAction changed (a form naming another exam is refused)
   // IMPORTER-POLISH-B (owner, 2026-12-17): re-pinned — past-paper date and shift, optional CSV columns, AI mark, time-sensitive; gate: test_importer_polish_b.cjs
-  'app/(site)/admin/actions.ts': 'f0124506ff2f5e75',
+  // IMPORTER-FIXPACK (owner, 2026-12-17): re-pinned — exam by name or slug (F3/F17), the duplicate rule of migration 175 (options +
+  // right answer), the raw CSV row text for "incomplete row" (F8); gate: test_importer_fixpack.cjs + db/test-importer-fixpack-local.cjs
+  'app/(site)/admin/actions.ts': '482c187a0f6239c3',
   // REVIEW-STUDENT-FIXPACK (owner, 2026-12-17): re-pinned — qfApproveAction carries "via", qfGetFocusItemAction the review
   // session, + the two admin-only fast-review actions; gate: test_review_student_fixpack.cjs (R-04…R-08)
   'actions/question-factory.actions.ts': 'c7aa5d55061938ff',
-  'services/question-factory/question-csv-importer.service.ts': '69ee87fdd8728f8b',
-  'services/question-factory/question-validation.service.ts': '40f6ca644c514b2f',
+  'services/question-factory/question-csv-importer.service.ts': '3fb0fb5014366b13',
+  'services/question-factory/question-validation.service.ts': '39bec20f997b0270',
   // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only the edit / revision functions changed (stored exam, kept authoring
   // data; gate: test_question_edit_fix.cjs); import, review and publish are as on main 44ec9a37
   // REVIEW-STUDENT-FIXPACK (owner, 2026-12-17): re-pinned — only the review / publish part (plain messages, admin direct
   // approve, Approve all seen, bulk publish, viewed marks, F28 LANGUAGE subject); the import part is as on main bae51cb4
   'services/question-factory/admin-question-factory.service.ts': 'cd363c93ce7061f6',
-  'services/question-factory/question-factory-importer.service.ts': '1cb2f6e7446d6726',
+  'services/question-factory/question-factory-importer.service.ts': 'ec264d73c5ba71b2',
   'services/question-factory/question-prompt-builder.service.ts': '248587bff05da43f',
   'lib/admin/bulk-importer.ts': 'a4fff78bd58c32b1',
-  'lib/admin/csv-parser.ts': '55eacbabdfff85e6',
+  'lib/admin/csv-parser.ts': '9fc864739c59b8a2',
   'app/(site)/admin/questions/subtopics/actions.ts': '629cdaaa1bdfcd64',
   'app/(site)/admin/questions/subtopics/page.tsx': '36a5f7d90dc36458',
 };

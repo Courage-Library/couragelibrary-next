@@ -294,7 +294,9 @@ const PINS = {
   // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only updateQuestionHierarchyAction changed (a form naming another exam is refused)
   // BULK-IMPORT-IMAGES (owner, 2026-12-16): re-pinned — only questionFormToItem (the question form's image fields) changed
   // IMPORTER-POLISH-B (owner, 2026-12-17): re-pinned — past-paper date and shift, optional CSV columns, AI mark, time-sensitive; gate: test_importer_polish_b.cjs
-  'app/(site)/admin/actions.ts': 'f0124506ff2f5e75',
+  // IMPORTER-FIXPACK (owner, 2026-12-17): re-pinned — exam by name or slug (F3/F17), the duplicate rule of migration 175 (options +
+  // right answer), the raw CSV row text for "incomplete row" (F8); gate: test_importer_fixpack.cjs + db/test-importer-fixpack-local.cjs
+  'app/(site)/admin/actions.ts': '482c187a0f6239c3',
   'app/(site)/admin/mock-tests/patterns/from-ai/actions.ts': '654c5593cec33cae',
   'app/(site)/admin/live-tests/actions.ts': '294c503c1a7ab343',
   // ADMIN-UX-6 option A (owner-approved): approve checks 10/10 server-side + writes the EXAM_KNOWLEDGE_APPROVE audit row;

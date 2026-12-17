@@ -122,10 +122,13 @@ export interface BulkImportQuestionRecord {
  * Every row passes the same five gates as external-AI input and lands as a DRAFT
  * version; nothing is published and no taxonomy/exam entities are ever created.
  * Unresolved subject/topic/exam references reject the row with an explicit message.
+ * IMPORTER-FIXPACK (F8): `csv` = the CSV text of these rows (header + each row's own text); the server counts each row's cells
+ * from it and refuses a row cut short. Without it (another caller) nothing is counted.
  */
 export async function importBulkQuestionsAction(
   rows: BulkImportQuestionRecord[],
-  mode: "dry-run" | "commit" = "commit"
+  mode: "dry-run" | "commit" = "commit",
+  csv?: { header: string; rows: string[] }
 ): Promise<{ success: boolean; inserted: number; failed: number; errors: string[]; warnings?: string[] }> {
   const authCheck = await guardAdminAction({ allowStaff: mode !== "commit" }) /* SEC-1B Q1: commit admin only */;
   if (!authCheck.ok) return { ...authCheck, inserted: 0, failed: 0, errors: [authCheck.message] };
@@ -136,6 +139,7 @@ export async function importBulkQuestionsAction(
     actorId: authCheck.userId,
     supabase: createAdminServerSupabaseClient(),
     rowMetadata: rows.map((r) => (r.explanation_ai === false ? null : { explanationAi: true })),
+    ...(csv !== undefined ? { csv } : {}),
   });
 
   const errors = summary.rows

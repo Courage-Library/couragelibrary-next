@@ -20,7 +20,10 @@ import {
   BulkImportQuestionRecord,
 } from "@/app/(site)/admin/actions";
 import { bulkImportBatchIdsAction, bulkRecentImportsAction, bulkSubjectVocabAction } from "@/app/(site)/admin/questions/add/bulk/actions";
-import { parseCSV } from "@/lib/admin/csv-parser";
+import { csvSourceOf, parseCSV } from "@/lib/admin/csv-parser";
+import { matchExamRef } from "@/lib/questions/exam-ref";
+import { LANGUAGE_NAME, languageNotes, rowLanguage } from "@/lib/admin/row-language";
+import { readReason } from "@/lib/admin/check-groups";
 import { prepareContentImage } from "@/lib/images/content-image-prepare";
 import {
   answerSpread,
@@ -39,7 +42,7 @@ import { SkippedRowsList } from "@/components/admin/questions/bulk-skipped-rows"
 import { groupProblems, importNote, realReasons, rowProblems, whyNote, type ProblemGroup, type RowFacts } from "@/lib/admin/check-groups";
 import { withRow, type RowPatch } from "@/lib/admin/csv-row-edit";
 import { batchOf, forgetFilter, keepFilter, readFilter, type CheckFilter } from "@/lib/admin/step3-filter";
-import { hasLeftoverMarker, sectionCode } from "@/lib/admin/image-markers";
+import { hasLeftoverMarker, rowLabel, sectionCode } from "@/lib/admin/image-markers";
 import { difficultyFromRightPct, parseExamDate, parseRightPct, parseShift, parseTimeSensitive, pastPaperTag } from "@/lib/questions/past-paper";
 import { FilterPills, ImportBarNote, inlineAction, QuestionCell, statusWords, UnderlineNote, WhyLine } from "@/components/admin/questions/bulk-check-view";
 import { RowEditor } from "@/components/admin/questions/bulk-row-editor";
@@ -126,9 +129,29 @@ const reasonText = (m: string) => plainMessage(m.replace(/^\[GATE_\d_[A-Z_]+\] /
 /** the same inside the row it belongs to: without "Row n:", with its gate's number */
 const rowReason = (m: string) => {
   const gate = /^\[GATE_(\d)_/.exec(m);
-  const text = reasonText(m).replace(/^Row \d+: /, "");
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)}${gate ? ` (Gate ${gate[1]})` : ""}`;
+  // IMPORTER-FIXPACK (F12): the Bank id of a duplicate stays at the end (ReasonLine turns it into a link; never shown as text)
+  const { questionId } = readReason(m);
+  const text = reasonText(m.replace(/ \[question:[0-9a-f-]{36}\]$/, "")).replace(/^Row \d+: /, "");
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}${gate ? ` (Gate ${gate[1]})` : ""}${questionId ? ` [question:${questionId}]` : ""}`;
 };
+/** one reason of a row, with "Open it in the Bank" when it names a question there */
+function ReasonLine({ m }: { m: string }) {
+  const line = rowReason(m);
+  const { questionId } = readReason(line);
+  return (
+    <>
+      {line.replace(/ \[question:[0-9a-f-]{36}\]$/, "")}
+      {questionId && (
+        <>
+          {" "}
+          <a href={`/admin/questions?question=${encodeURIComponent(questionId)}`} target="_blank" rel="noopener noreferrer" className="font-semibold text-link hover:underline" data-bulk-bank-link="">
+            Open it in the Bank
+          </a>
+        </>
+      )}
+    </>
+  );
+}
 
 // Full Exam Benchmark calibration dictionary matching legacy bulkImport.html
 const EXAM_BENCHMARKS: Record<string, { profile: string; easy: string; medium: string; hard: string }> = {
@@ -368,7 +391,8 @@ export function AdminBulkImportStudio({ categories, sections, pickerExams = [], 
   const [typeFigOpts, setTypeFigOpts] = useState(false);
   const [typeImgOpts, setTypeImgOpts] = useState(false);
   const [isPyq, setIsPyq] = useState(false);
-  const [pyqSource, setPyqSource] = useState("");
+  /** IMPORTER-FIXPACK (F3): what the person typed; the prompt writes the exam's real slug (pyqSource below) */
+  const [pyqSourceInput, setPyqSourceInput] = useState("");
   const [pyqYear, setPyqYear] = useState("");
   /** IMPORTER-POLISH-B: staff see "AI-written" on these explanations until a reviewer approves the question */
   const [explanationsAreAi, setExplanationsAreAi] = useState(true);
@@ -394,6 +418,20 @@ export function AdminBulkImportStudio({ categories, sections, pickerExams = [], 
     () => examSections.find((s) => s.id === selectedSection) ?? sections.find((s) => s.slug === selectedSection || s.id === selectedSection || s.name === selectedSection),
     [examSections, sections, selectedSection]
   );
+
+  // IMPORTER-FIXPACK (F3, F17): the same exam rule as the import (lib/questions/exam-ref): a name or a slug, any case or spacing →
+  // the exam's slug; empty → the chosen exam; unknown → kept as typed (the check then says "Wrong exam") and a hint under the box
+  const pyqExam = useMemo(
+    () => (pyqSourceInput.trim() ? matchExamRef(pyqSourceInput, categories.map((c) => ({ id: c.id, slug: c.slug, title: c.title }))) : null),
+    [pyqSourceInput, categories]
+  );
+  const examRefs = useMemo(() => categories.map((c) => ({ id: c.id, slug: c.slug, title: c.title })), [categories]);
+  const pyqSource = pyqSourceInput.trim() ? (pyqExam?.slug ?? pyqSourceInput.trim()) : (activeCategoryObj?.slug ?? "");
+  /** IMPORTER-FIXPACK (F8): slice [from, from + n) of the rows with their CSV text; undefined when the text no longer fits them */
+  const csvSourceAt = (from: number, n: number) => {
+    const src = csvSourceOf(csvText);
+    return src.rows.length === parsedRows.length ? { header: src.header, rows: src.rows.slice(from, from + n) } : undefined;
+  };
 
   const categoryUuid = activeCategoryObj?.id || "";
   const sectionUuid = activeSectionObj?.id || "";
@@ -797,7 +835,7 @@ Paste your questions below this line:`;
       const to = Math.min(i + BATCH_SIZE, parsedRows.length);
 
       try {
-        const res = await importBulkQuestionsAction(batchRecords);
+        const res = await importBulkQuestionsAction(batchRecords, "commit", csvSourceAt(i, slice.length));
         // QF-1: rows land as DRAFT versions (never published); rejected rows report gate errors.
         totalSuccess += res.inserted;
         totalFailed += res.failed;
@@ -1031,7 +1069,9 @@ Paste your questions below this line:`;
       try {
         for (let i = 0; i < rows.length; i += SLICE) {
           const slice = rows.slice(i, i + SLICE);
-          const res = preload?.dryRun ? await preload.dryRun(slice.map(checkRecord)) : await importBulkQuestionsAction(slice.map(checkRecord), "dry-run");
+          const src = csvSourceOf(csvText);
+          const csv = src.rows.length === rows.length ? { header: src.header, rows: src.rows.slice(i, i + SLICE) } : undefined; // IMPORTER-FIXPACK (F8)
+          const res = preload?.dryRun ? await preload.dryRun(slice.map(checkRecord)) : await importBulkQuestionsAction(slice.map(checkRecord), "dry-run", csv);
           if (cancelled) return;
           // every row must come back accepted or rejected — anything else (a refused session, an error) is not a check
           if (!res || res.inserted + res.failed !== slice.length) throw new Error("incomplete");
@@ -1140,7 +1180,7 @@ Paste your questions below this line:`;
   const shownRows = rowsView.filter((x) => filter === "all" || (x.i === savedRow && checks === null) || (filter === "problems" ? x.check?.status === "problem" : x.check?.status === "inBank" || x.check?.status === "repeat"));
   const listedRows = onlyGroup ? shownRows.filter((x) => onlyGroup.rows.includes(x.i)) : shownRows;
   const spread = useMemo(() => answerSpread(parsedRows), [parsedRows]);
-  const nearDupWarnings = rowsView.filter((x) => x.check?.status === "ready" && x.check.warnings.some((w) => /near-duplicate/i.test(w))).length;
+  const nearDupWarnings = rowsView.filter((x) => x.check?.status === "ready" && x.check.warnings.some((w) => LOOKALIKE.test(w))).length;
   const suggestable = rowsView.filter((x) => x.suggestion && !x.confirmedId);
   const csvFields = useMemo(() => parseCSV(csvText).fields, [csvText]);
   const checked = checks !== null && !isChecking && checkIsCurrent;
@@ -1272,8 +1312,20 @@ Paste your questions below this line:`;
   // ROW-NUMBERS: what the import skipped, with the CSV's row numbers (read from its own lines)
   const skipped = useMemo(() => skippedRows(importLogs, parsedRows.length, SLICE), [importLogs, parsedRows.length]);
   const skippedCsv = useMemo(() => (importFinished && skipped.unread.length === 0 ? rowsAsCsv(sentCsv, skipped.rows.map((x) => x.row), parsedRows.length) : null), [importFinished, skipped, sentCsv, parsedRows.length]);
-  const examChip = activeCategoryObj?.title ?? null;
-  const sectionChip = activeSectionObj?.name ?? null;
+  // IMPORTER-FIXPACK (F26): the header always names the exam · section. A row imports into ITS OWN section (pattern_section_id in the
+  // CSV); with nothing chosen in step 1 the header shows the CSV's (marked "from the CSV"), and when the CSV's rows go to another
+  // section than the one chosen, it says so. The header never changes which section rows import into.
+  const csvBatch = useMemo(() => {
+    const examIds = [...new Set(parsedRows.map((r) => (r.category_id ?? "").trim()).filter(Boolean))];
+    const sectionIds = [...new Set(parsedRows.map((r) => (r.pattern_section_id ?? "").trim()).filter(Boolean))];
+    const exam = examIds.length === 1 ? categories.find((c) => c.id === examIds[0] || c.slug === examIds[0]) ?? null : null;
+    const section = sectionIds.length === 1 ? sections.find((x) => x.id === sectionIds[0]) ?? null : null;
+    return { exam, section, sections: sectionIds.length };
+  }, [parsedRows, categories, sections]);
+  const examChip = activeCategoryObj?.title ?? csvBatch.exam?.title ?? null;
+  const sectionChip = activeSectionObj?.name ?? csvBatch.section?.name ?? (csvBatch.sections > 1 ? `${csvBatch.sections} sections` : null);
+  const chipFromCsv = (!activeCategoryObj && !!csvBatch.exam) || (!activeSectionObj && (!!csvBatch.section || csvBatch.sections > 1));
+  const otherSection = !!activeSectionObj && (csvBatch.sections > 1 || (!!csvBatch.section && csvBatch.section.id !== activeSectionObj.id));
 
   /** step 3 with its rows: from a desktop width and 620 px of height only the list scrolls (`desk`), otherwise the page does */
   const rowsShown = activeTab === "csv" && !importFinished && !(csvOpen || validationErrorsCount === null || (!checkIsCurrent && !recheckAfterPick));
@@ -1289,6 +1341,12 @@ Paste your questions below this line:`;
               {examChip ? <span className="inline-flex items-center rounded-full border border-line bg-surface px-4 py-1.5 font-medium text-fg">{examChip}</span> : <span>Choose the exam and section</span>}
               {sectionChip && <span aria-hidden="true">·</span>}
               {sectionChip && <span className="inline-flex items-center rounded-full border border-line bg-surface px-4 py-1.5 font-medium text-fg">{sectionChip}</span>}
+              {chipFromCsv && <span className="text-[13px]" data-bulk-chip-source="csv">from the CSV</span>}
+              {otherSection && (
+                <span className="text-[13px] text-warning-800" data-bulk-chip-other="">
+                  The CSV&apos;s rows go to {csvBatch.section ? csvBatch.section.name : `${csvBatch.sections} sections`}
+                </span>
+              )}
             </span>
             <button type="button" onClick={() => setActiveTab("prompt")} className={studioQuietAction} data-bulk-change="">
               Change
@@ -1416,7 +1474,10 @@ Paste your questions below this line:`;
               {isPyq && (
                 <div className="grid grid-cols-2 gap-2 pt-1">
                   <StudioField label="Source exam" htmlFor="bi-pyq-source">
-                    <input id="bi-pyq-source" value={pyqSource} onChange={(e) => setPyqSource(e.target.value)} placeholder="e.g. SSC GD" className={studioControl} />
+                    <input id="bi-pyq-source" value={pyqSourceInput} onChange={(e) => setPyqSourceInput(e.target.value)} placeholder={activeCategoryObj?.title ?? "e.g. SSC GD"} aria-describedby="bi-pyq-source-hint" className={studioControl} />
+                    <span id="bi-pyq-source-hint" className={`block text-[13px] ${pyqSourceInput.trim() && !pyqExam ? "text-danger-700" : "text-fg-secondary"}`} data-bulk-pyq-exam="">
+                      {!pyqSourceInput.trim() ? "Empty = this exam." : pyqExam ? `${pyqExam.title} (${pyqExam.slug})` : "Not an exam here: rows with it will be skipped as Wrong exam."}
+                    </span>
                   </StudioField>
                   <StudioField label="Year" htmlFor="bi-pyq-year">
                     <input id="bi-pyq-year" type="number" inputMode="numeric" value={pyqYear} onChange={(e) => setPyqYear(e.target.value)} placeholder="e.g. 2024" className={studioControl} />
@@ -1670,7 +1731,14 @@ Paste your questions below this line:`;
               <p className="flex flex-wrap items-center gap-x-1.5">
                 <span className="font-semibold">CSV pasted</span>
                 <span>· {parsedRows.length} row{parsedRows.length === 1 ? "" : "s"} · {csvFields.length} columns</span>
-                {validationErrorsCount === 0 ? <Check role="img" aria-label="The CSV format is right" className="size-4 text-success-800" /> : <span className="text-danger-700">· {validationErrorsCount} to fix</span>}
+                {/* IMPORTER-FIXPACK (F2): this is the CSV's FORMAT; the rows' content is the check below */}
+                {validationErrorsCount === 0 ? (
+                  <span className="inline-flex items-center gap-1 font-semibold text-success-800" data-bulk-csv-format="ok">
+                    · CSV format <Check role="img" aria-label="is right" className="size-4" />
+                  </span>
+                ) : (
+                  <span className="text-danger-700">· {validationErrorsCount} to fix</span>
+                )}
                 {validationWarningsCount > 0 && <span className="text-warning-800">· {validationWarningsCount} to look at</span>}
                 {slots.states.length > 0 && <span>· {addedPictures} of {slots.states.length} pictures added</span>}
                 <button type="button" aria-expanded={messagesOpen} aria-controls="bi-csv-checks" onClick={() => setMessagesOpen((v) => !v)} className={`${inlineAction} md:ml-3`}>
@@ -1732,7 +1800,7 @@ Paste your questions below this line:`;
                         Use suggested subtopics
                       </button>
                     )}
-                    {nearDupWarnings > 0 && <span className="text-warning-800">{nearDupWarnings} possible near-duplicate{nearDupWarnings === 1 ? "" : "s"}: they import, check them in Review</span>}
+                    {nearDupWarnings > 0 && <span className="text-warning-800">{nearDupWarnings} look-alike{nearDupWarnings === 1 ? "" : "s"} of another question: {nearDupWarnings === 1 ? "it imports" : "they import"}, check {nearDupWarnings === 1 ? "it" : "them"} in Review</span>}
                   </div>
                   {why && <WhyLine note={why} onShow={showGroup} onMore={showRest} />}
                   {checkError && <p role="alert" className="text-[14px] font-semibold text-danger-700">{checkError}</p>}
@@ -1775,7 +1843,7 @@ Paste your questions below this line:`;
                       const open = openRow === x.i;
                       const bad = x.check?.status === "problem" || (x.i === savedRow && !x.check);
                       const subName = x.subs.find((s) => s.id === x.confirmedId)?.name ?? null;
-                      const nearDup = x.check?.status === "ready" && x.check.warnings.some((w) => /near-duplicate/i.test(w));
+                      const nearDup = x.check?.status === "ready" && x.check.warnings.some((w) => LOOKALIKE.test(w));
                       const cell = `px-3 py-2 leading-5 ${open ? "" : "border-b border-line"}`;
                       const redLine = x.check?.status === "problem" ? "shadow-[inset_3px_0_0_var(--color-danger-700)]" : "";
                       return (
@@ -1828,7 +1896,7 @@ Paste your questions below this line:`;
                               {x.check ? (
                                 <>
                                   <SquareTag tone={STATUS_TAG[x.check.status].tone}>{x.check.status === "problem" ? statusWords(problemsOf.get(x.i) ?? []) : STATUS_TAG[x.check.status].label}</SquareTag>
-                                  {nearDup && <span className="block text-[13px] text-warning-800">Near-duplicate?</span>}
+                                  {nearDup && <span className="block text-[13px] text-warning-800">Look-alike?</span>}
                                 </>
                               ) : (
                                 <span className="text-fg-secondary">{isChecking ? "Checking…" : "Not checked"}</span>
@@ -1846,7 +1914,7 @@ Paste your questions below this line:`;
                                         <li key={t}><CodeText text={t} /></li>
                                       ))}
                                       {realReasons(x.check.reasons, !!x.marker).map((m, k) => (
-                                        <li key={k}>{rowReason(m)}</li>
+                                        <li key={k}><ReasonLine m={m} /></li>
                                       ))}
                                     </ul>
                                   )}
@@ -1855,9 +1923,13 @@ Paste your questions below this line:`;
                                       {x.marker.fix === "picture" ? "Add the picture" : "Edit CSV"}
                                     </button>
                                   )}
-                                  {nearDup && <p className="text-warning-800">Possible near-duplicate: it imports; check it in Review.</p>}
+                                  {x.check?.warnings.filter((w) => LOOKALIKE.test(w) || /^\[GATE_4_PROVENANCE\] PYQ from /.test(w)).map((w) => <LookalikeNote key={w} warning={w} />)}
+                                  {slots.warnings.filter((w) => w.kind === "samePicture" && (w.rows ?? [w.row]).includes(x.i)).map((w) => (
+                                    <p key={w.text} className="text-warning-800" data-bulk-same-picture="">The same picture is used in {rowLabel((w.rows ?? [w.row]).filter((r) => r !== x.i)).replace(/^R/, "r")} too: check that it is right for both.</p>
+                                  ))}
+                                  {languageNotes(x.r, x.sectionName).map((t) => <p key={t} className="text-warning-800" data-bulk-language-note="">{t}</p>)}
                                   <UnderlineNote text={x.r.question_text ?? ""} />
-                                  {rowFacts(x.r).length > 0 && <p className="text-fg-secondary" data-bulk-facts="">{rowFacts(x.r).join(" · ")}</p>}
+                                  {rowFacts(x.r, examRefs).length > 0 && <p className="text-fg-secondary" data-bulk-facts="">{rowFacts(x.r, examRefs).join(" · ")}</p>}
                                   {bad && (
                                     <RowEditor
                                       row={x.r}
@@ -2069,18 +2141,42 @@ function rowDifficulty(r: Record<string, string>): string {
 }
 
 /** the open row: the past paper, the share of right answers and the time-sensitive mark, as they will be stored */
-function rowFacts(r: Record<string, string>): string[] {
-  const out: string[] = [];
+function rowFacts(r: Record<string, string>, exams: ReadonlyArray<ExamRefItem>): string[] {
+  // IMPORTER-FIXPACK (F27): every row says its language
+  const out: string[] = [`Language: ${LANGUAGE_NAME[rowLanguage(r)]}`];
   if (r.pyq_source?.trim() && r.pyq_year?.trim()) {
     const date = parseExamDate(r.exam_date);
     const shift = parseShift(r.shift);
-    out.push(pastPaperTag({ examTitle: r.pyq_source.trim(), year: Number(r.pyq_year), examDate: date.ok ? date.value : null, shift: shift.ok ? shift.value : null }));
+    // IMPORTER-FIXPACK (F1): the exam's name, as the result and the Bank show it (the CSV may hold its slug)
+    const exam = matchExamRef(r.pyq_source, exams);
+    out.push(pastPaperTag({ examTitle: exam?.title ?? r.pyq_source.trim(), year: Number(r.pyq_year), examDate: date.ok ? date.value : null, shift: shift.ok ? shift.value : null }));
   }
   const pct = parseRightPct(r.right_pct);
   if (pct.ok && pct.value !== null) out.push(`${pct.value}% answered right, so ${difficultyFromRightPct(pct.value)}`);
   const flag = parseTimeSensitive(r.time_sensitive);
   if (flag.ok && flag.value) out.push("Time-sensitive: not used in mock tests, practice or Daily 10Q");
   return out;
+}
+
+type ExamRefItem = { id: string; slug: string; title: string };
+
+/** IMPORTER-FIXPACK: a look-alike / PYQ-of-another-exam warning in plain words; a look-alike of a Bank question links to it */
+const LOOKALIKE = /^\[GATE_5_ANTI_DUPLICATE\] (?:Likely|Possible) duplicate/;
+function LookalikeNote({ warning }: { warning: string }) {
+  const { text, questionId } = readReason(warning);
+  return (
+    <p className="text-warning-800" data-bulk-lookalike="">
+      {text}
+      {questionId && (
+        <>
+          {" "}
+          <a href={`/admin/questions?question=${encodeURIComponent(questionId)}`} target="_blank" rel="noopener noreferrer" className="font-semibold text-link hover:underline" data-bulk-bank-link="">
+            Open it in the Bank
+          </a>
+        </>
+      )}
+    </p>
+  );
 }
 
 /** a read action's data, or null for a refusal / failure */

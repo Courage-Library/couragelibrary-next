@@ -72,13 +72,18 @@ const NAMES: Array<[RegExp, (m: RegExpExecArray, f: RowFacts) => Name]> = [
   [/^difficulty /, () => same("difficulty", "No valid difficulty", "no valid difficulty", "The difficulty must be easy, medium or hard.", "has no valid difficulty", "have no valid difficulty")],
   [/ is not one of our uploaded images| was not found in our images/, () => same("picture", "Picture not ours", "a picture not uploaded here", "Add the picture in step 2.", "has a picture that was not uploaded here", "have a picture that was not uploaded here")],
   [/: (?:raw HTML is not allowed|script\/iframe\/embedded markup is forbidden|inline event handlers are forbidden)/, () => same("html", "HTML in the text", "HTML in the text", "HTML tags are not accepted.", "has HTML in the text", "have HTML in the text")],
-  [/^(?:Exact duplicate of existing|Near-duplicate \(\d\.\d\d\) of existing)/, () => ({ ...same("in-bank", "Already in bank", "already in the bank", null, "is already in the bank", "are already in the bank"), kind: "duplicate" })],
+  // IMPORTER-FIXPACK (F4, F8, F23, F25): the specific labels; "Other problem" stays the last fallback only
+  [/^This row is incomplete: (\d+) of (\d+) columns/, (m) => ({ ...same("incomplete", "Incomplete row", "an incomplete row", "The AI's answer was cut off: ask it for the rest of the row, or delete the row.", "is incomplete", "are incomplete"), hint: `${m[1]} of ${m[2]} columns` })],
+  [/^(?:pyq\.examSlug "[\s\S]*" does not match an existing exam|pyq\.examSlug is required|Exam '[\s\S]*' not found|Exam "[\s\S]*" was not found|Every question needs its exam)/, () => same("exam", "Wrong exam", "an exam that is not here", "Write the exam as it is in the exam list (its name or its slug), or copy the prompt again.", "names an exam that is not here", "name an exam that is not here")],
+  [/^Duplicate option image in option \d+/, () => same("same-picture", "Same picture", "the same picture on two options", "Give each option its own picture in step 2.", "uses one picture for two options", "use one picture for two options")],
+  [/^Conflicting answer:/, () => same("conflict", "Conflicting answer", "the same question with another right answer", "Check which answer is right and keep one of the two questions.", "is the same question as another with another right answer", "are the same question as another with another right answer")],
+  [/^(?:Exact duplicate of (?:existing|an existing)|Near-duplicate \(\d\.\d\d\) of existing)/, () => ({ ...same("in-bank", "Already in bank", "already in the bank", null, "is already in the bank", "are already in the bank"), kind: "duplicate" })],
   [/^(?:Exact duplicate of batch item|Near-duplicate \(\d\.\d\d\) of batch item|Same question as row \d+)/, () => ({ ...same("in-csv", "Repeated in this CSV", "repeated in this CSV", null, "repeats an earlier row", "repeat an earlier row"), kind: "duplicate" })],
 ];
 
 /** one message of the checks → its name */
 export function nameProblem(message: string, facts: RowFacts): Problem {
-  const text = message.replace(/^\[GATE_\d_[A-Z_]+\] /, "").replace(/^Row \d+: /, "").trim();
+  const text = readReason(message).text;
   for (const [re, to] of NAMES) {
     const m = re.exec(text);
     if (m) return { kind: "problem", hint: null, ...to(m, facts) };
@@ -95,6 +100,16 @@ export function realReasons(reasons: ReadonlyArray<string>, hasOtherCause = fals
   return real.length > 0 || hasOtherCause ? real : [...reasons];
 }
 
+/**
+ * IMPORTER-FIXPACK (F12, F13): one message as a person reads it — without its gate code and "Row n:", and the existing question it
+ * names (its Bank id, from the end of a duplicate message) apart. The import result shows each skipped row's real reasons.
+ */
+export function readReason(message: string): { text: string; questionId: string | null } {
+  const ref = / \[question:([0-9a-f-]{36})\]$/.exec(message);
+  const text = message.replace(/ \[question:[0-9a-f-]{36}\]$/, "").replace(/^\[GATE_\d_[A-Z_]+\] /, "").replace(/^Row \d+: /, "").trim();
+  return { text, questionId: ref ? ref[1] : null };
+}
+
 /** every problem of one row, each once. A "To fix" row always has at least one; a duplicate row has its duplicate. */
 export function rowProblems(f: RowFacts): Problem[] {
   if (f.status === null || f.status === "ready") return [];
@@ -109,7 +124,8 @@ export function rowProblems(f: RowFacts): Problem[] {
   for (const r of realReasons(f.reasons, !!f.marker)) add(nameProblem(r, f));
   if (f.status !== "problem") return out.filter((p) => p.kind === "duplicate");
   const real = out.filter((p) => p.kind === "problem");
-  return real.length > 0 ? real : [nameProblem("The server did not accept this row.", f)];
+  // IMPORTER-FIXPACK (F11): a row to fix that is also in the bank (or repeated) says so too, after its problems
+  return [...(real.length > 0 ? real : [nameProblem("The server did not accept this row.", f)]), ...out.filter((p) => p.kind === "duplicate")];
 }
 
 /** the rows' problems → one group per distinct problem; the one with the most rows first */
@@ -140,15 +156,29 @@ export interface WhyNote {
   more: number;
 }
 
-/** the "Why" line: "all 39 rows have no explanation (at least 40 characters needed)." — null when nothing needs a fix */
+/** IMPORTER-FIXPACK (F25): up to this many rows are named by number in the "Why" line ("Rows 2 and 5: …") */
+export const NAMED_ROWS = 3;
+
+/** "Row 2" / "Rows 2 and 5" / "Rows 2, 5 and 9" — the CSV's row numbers (the first question is row 1) */
+export function rowNumbers(rows: ReadonlyArray<number>): string {
+  const n = rows.map((i) => String(i + 1));
+  return n.length === 1 ? `Row ${n[0]}` : `Rows ${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`;
+}
+
+/**
+ * the "Why" line, one part per problem: "Row 2: the same picture on two options." / "Rows 2 and 5: an exam that is not here." /
+ * "all 39 rows have no explanation (at least 40 characters needed)." — null when nothing needs a fix
+ */
 export function whyNote(total: number, groups: ReadonlyArray<ProblemGroup>): WhyNote | null {
   const causes = groups.filter((g) => g.kind === "problem");
   if (causes.length === 0) return null;
   return {
     parts: causes.slice(0, MAX_LINES).map((g) => {
       const n = g.rows.length;
+      const hint = g.hint ? ` (${g.hint.replace(/\.$/, "")})` : "";
+      if (n <= NAMED_ROWS && n < total) return { group: g, text: `${rowNumbers(g.rows)}: ${g.what}${hint}.` };
       const rows = n === 1 ? "1 row" : n === total ? `all ${n} rows` : `${n} rows`;
-      return { group: g, text: `${rows} ${n === 1 ? g.one : g.many}${g.hint ? ` (${g.hint.replace(/\.$/, "")})` : ""}.` };
+      return { group: g, text: `${rows} ${n === 1 ? g.one : g.many}${hint}.` };
     }),
     more: Math.max(0, causes.length - MAX_LINES),
   };

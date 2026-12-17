@@ -14,6 +14,9 @@
  */
 
 import { normalizeTaxonomyName } from "@/lib/taxonomy/normalize";
+import { pluralFreeName } from "@/lib/taxonomy/plural";
+import { checksumText, duplicateVerdict, questionIdentity, type QuestionIdentity } from "@/lib/questions/duplicate-rule";
+import { looksLikeImageLink } from "@/lib/images/question-image";
 
 export type RowStatus = "ready" | "inBank" | "repeat" | "problem";
 
@@ -40,8 +43,9 @@ export function splitGateMessages(text: string): string[] {
   return t.split(/ (?=\[GATE_\d_[A-Z_]+\] )/).map((s) => s.trim()).filter(Boolean);
 }
 
-const BANK_DUP = /^\[GATE_5_ANTI_DUPLICATE\] (Exact duplicate of existing question version|Near-duplicate \(\d\.\d\d\) of existing version)/;
-const CSV_DUP = /^\[GATE_5_ANTI_DUPLICATE\] (Exact duplicate of batch item|Near-duplicate \(\d\.\d\d\) of batch item)/;
+// IMPORTER-FIXPACK: a duplicate is only ever an EXACT copy (a look-alike is a warning); "Conflicting answer" is a problem to fix
+const BANK_DUP = /^\[GATE_5_ANTI_DUPLICATE\] Exact duplicate of (?:existing question|an existing question)/;
+const CSV_DUP = /^\[GATE_5_ANTI_DUPLICATE\] Exact duplicate of batch item/;
 const SKIPPED = /^\[GATE_5_ANTI_DUPLICATE\] Skipped: earlier gate failed\.$/;
 const TOPIC_MISSING = /^Topic '.*' (not found|is ambiguous)/;
 
@@ -80,40 +84,73 @@ export function checksForSlice(sliceLength: number, errors: string[], warnings: 
  * Gate IMPORTER-POLISH-A compares the two rules.
  */
 export function stemKey(stem: string): string {
-  return String(stem ?? "")
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[!"#$&'(),:;?@[\]\\_`{|}~“”‘’«»…–—·।॥]/g, " ")
-    .replace(/(^|[^0-9])\.|\.([^0-9]|$)/g, "$1 $2")
-    .replace(/\s+/g, " ")
-    .trim();
+  return checksumText(stem); // IMPORTER-FIXPACK: the one copy of the rule (lib/questions/duplicate-rule.ts)
 }
 
-/** a CSV row's question = its exam + its wording + its figures (the names of our images it uses) */
-function questionKey(r: Record<string, string>): string {
-  const wording = stemKey(r.question_text ?? "");
-  if (!wording) return "";
-  const names = (s: string | undefined) => [...String(s ?? "").matchAll(/([0-9a-f]{64})\.webp/g)].map((m) => m[1]).sort();
-  const optionImages = /^(image|mixed)$/i.test(String(r.options_type ?? "").trim()) ? names(r.options) : [];
-  return JSON.stringify([String(r.category_id ?? "").trim().toLowerCase(), wording, names(r.question_image), optionImages]);
+/** IMPORTER-FIXPACK: a CSV row's options as the import reads them (a picture option = its link, its text empty) */
+export function rowQuestion(r: Record<string, string>): { stem: string; question_image_url: string; options: Array<{ key: string; text: string; option_image_url: string }>; correctKey: string } {
+  const type = String(r.options_type ?? "").trim().toLowerCase();
+  let parsed: unknown = null;
+  try {
+    parsed = JSON.parse(r.options ?? "");
+  } catch {
+    parsed = null;
+  }
+  const entries: Array<[string, unknown]> = Array.isArray(parsed)
+    ? parsed.map((v, i) => [String.fromCharCode(65 + i), v])
+    : parsed && typeof parsed === "object"
+      ? Object.entries(parsed as Record<string, unknown>)
+      : [];
+  const options = entries.map(([k, v]) => {
+    const key = k.toUpperCase();
+    if (v && typeof v === "object") {
+      const o = v as Record<string, unknown>;
+      return { key, text: String(o.text ?? ""), option_image_url: String(o.image ?? o.image_url ?? o.option_image_url ?? "") };
+    }
+    const t = String(v ?? "");
+    const picture = type === "image" || (type === "mixed" && looksLikeImageLink(t));
+    return { key, text: picture ? "" : t, option_image_url: picture ? t : "" };
+  });
+  return { stem: r.question_text ?? "", question_image_url: r.question_image ?? "", options, correctKey: r.correct_answer ?? "" };
 }
 
 /**
  * The check runs in slices and by topic, so it cannot see a copy in another slice or under another topic of the same CSV;
  * the import can (the earlier row is a draft by then) and refuses it. Label those rows now. Only a row that will import
  * counts as the earlier one.
+ * IMPORTER-FIXPACK (F7, owner rule 17 Dec 2026): the SAME rule as Gate 5 (lib/questions/duplicate-rule.ts): an exact copy
+ * (wording, figures, the 4 options and the right answer) is "Repeated in this CSV"; the same question with another right answer
+ * is a problem ("Conflicting answer"); a close copy with all 4 or 3 of 4 options the same is a warning — it imports.
  */
 export function markRepeats(checks: ReadonlyArray<RowCheck>, rows: ReadonlyArray<Record<string, string>>): RowCheck[] {
-  const first = new Map<string, number>();
+  const earlier: Array<{ i: number; exam: string; id: QuestionIdentity }> = [];
   return checks.map((c, i) => {
-    const key = c.status === "ready" ? questionKey(rows[i] ?? {}) : "";
-    if (!key) return c;
-    const earlier = first.get(key);
-    if (earlier === undefined) {
-      first.set(key, i);
-      return c;
+    const r = rows[i] ?? {};
+    if (c.status !== "ready" || !stemKey(r.question_text ?? "")) return c;
+    const exam = String(r.category_id ?? "").trim().toLowerCase();
+    const id = questionIdentity(rowQuestion(r));
+    let out: RowCheck = c;
+    const warnings: string[] = [];
+    for (const e of earlier) {
+      if (e.exam !== exam) continue;
+      const v = duplicateVerdict(id, e.id);
+      if (!v) continue;
+      if (v.kind === "exact") return { ...c, status: "repeat" as const, reasons: [`Same question as row ${e.i + 1} of this CSV.`] };
+      if (v.kind === "conflict") {
+        out = { ...c, status: "problem" as const, reasons: [`Conflicting answer: the same question and options as row ${e.i + 1} of this CSV, but another right answer.`] };
+        continue;
+      }
+      // the server already named a look-alike of the same slice
+      if (c.warnings.some((w) => w.includes(`batch item "row-${e.i + 1}"`))) continue;
+      if (v.kind === "figures") {
+        warnings.push(`[GATE_5_ANTI_DUPLICATE] Same wording as row ${e.i + 1} of this CSV but different figures (${v.similarity.toFixed(2)}) — reviewer must check.`);
+        continue;
+      }
+      const what = v.kind === "likely" ? "all 4 options are the same as" : `${v.shared} of 4 options are the same as`;
+      warnings.push(`[GATE_5_ANTI_DUPLICATE] ${v.kind === "likely" ? "Likely" : "Possible"} duplicate (${v.similarity.toFixed(2)}): ${what} row ${e.i + 1} of this CSV — it imports; check it in Review.`);
     }
-    return { ...c, status: "repeat" as const, reasons: [`Same question as row ${earlier + 1} of this CSV.`] };
+    if (out.status === "ready") earlier.push({ i, exam, id });
+    return warnings.length > 0 ? { ...out, warnings: [...out.warnings, ...warnings.slice(0, 2)] } : out;
   });
 }
 
@@ -196,10 +233,16 @@ export function matchTopic(ref: string, topics: ReadonlyArray<TopicRef>): TopicR
   const r = String(ref ?? "").trim();
   if (!r) return null;
   const lower = r.toLowerCase();
+  const namesOf = (t: TopicRef) => [t.name, ...(t.aliases ?? [])];
   let hits = topics.filter((t) => t.id === r || t.slug.toLowerCase() === lower || t.name.toLowerCase() === lower);
   if (hits.length === 0) {
     const wanted = normalizeTaxonomyName(r);
-    if (wanted) hits = topics.filter((t) => [t.name, ...(t.aliases ?? [])].some((n) => normalizeTaxonomyName(n) === wanted));
+    if (wanted) hits = topics.filter((t) => namesOf(t).some((n) => normalizeTaxonomyName(n) === wanted));
+  }
+  // IMPORTER-FIXPACK (F6): then without plural endings ("Synonym" → Synonyms), the server's same last step
+  if (hits.length === 0) {
+    const wanted = pluralFreeName(r);
+    if (wanted) hits = topics.filter((t) => namesOf(t).some((n) => pluralFreeName(n) === wanted));
   }
   return hits.length === 1 ? hits[0] : null;
 }

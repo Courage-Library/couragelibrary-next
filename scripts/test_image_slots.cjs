@@ -163,8 +163,9 @@ const BLOCKS = [
   ['1 an empty slot', [row(), row({ question_image: '[IMAGE R-Q2]' })], null, [1], /^Import is blocked: 1 empty slot$/],
   ['2 not written correctly', [row({ question_image: '[IMAGE RQ5]' })], 'malformed', [0], /`\[IMAGE RQ5\]` should be `\[IMAGE R-Q5\]`/],
   ['2 not alone in its cell', [row({ question_image: '[IMAGE R-Q5] (figure)' })], 'malformed', [0], /alone in its cell/],
-  ['3 used twice', [row({ question_image: '[IMAGE R-Q6]' }), row({ question_image: '[IMAGE R-Q6]' })], 'duplicate', [0, 1], /Rows 1 and 2 use the same marker\. .*Give row 2 its own number, `\[IMAGE R-Q2\]`/],
-  ['3 a whole question copied', [row({ options_type: 'image', options: pics(3) }), row({ options_type: 'image', options: pics(3) })], 'duplicate', [0, 1], /Rows 1 and 2 use the same marker/],
+  // IMPORTER-FIXPACK (F22/F24, owner 2026-12-17): the first row keeps its marker and slot; only the later row is to fix
+  ['3 used twice', [row({ question_image: '[IMAGE R-Q6]' }), row({ question_image: '[IMAGE R-Q6]' })], 'duplicate', [1], /^Row 2 uses a marker of row 1\. .*Give row 2 its own number, for example `\[IMAGE R-Q2\]`/],
+  ['3 a whole question copied', [row({ options_type: 'image', options: pics(3) }), row({ options_type: 'image', options: pics(3) })], 'duplicate', [1], /^Row 2 uses a marker of row 1\./],
   ['4 an option marker in question_image', [row({ question_image: '[IMAGE R-Q2-A]' })], 'place', [0], /Write `\[IMAGE R-Q2\]` there/],
   ['4 the wrong letter', [row({ options_type: 'mixed', options: opts('1', '[IMAGE R-Q2-C]', '3', '4') })], 'place', [0], /option B has the marker for option C\. Write `\[IMAGE R-Q2-B\]`/],
   ['4 in the question text', [row({ question_text: 'See [IMAGE R-Q2] and answer.' })], 'place', [0], /in the question text/],
@@ -184,9 +185,16 @@ function ruleNine(over = {}) {
       same(mine[0].rows.map((x) => x.row), at, `${what}: rows`);
       assert(says.test(`${mine[0].lead} ${mine[0].rest}`), `${what}: says "${mine[0].lead} ${mine[0].rest}"`);
       assert(r.csv.split(mine[0].find.text).length > mine[0].find.nth + 1, `${what}: "Show in CSV" finds nothing`);
-      assert(r.scan.slots.length === 0, `${what}: a slot is offered for it`);
+      // F22: a reused marker keeps the first row's slot; any other wrong marker offers none
+      assert(kind === 'duplicate' ? r.scan.slots.length > 0 && r.scan.slots.every((x) => x.row === 0) : r.scan.slots.length === 0, `${what}: slots ${JSON.stringify(r.scan.slots.map((x) => [x.name, x.row]))}`);
     } else assert(says.test(r.blocked), `${what}: says "${r.blocked}"`);
-    same([...r.issues.keys()].sort(), at, `${what}: the rows marked "To fix"`);
+    // F22: the first row of a reused marker keeps its slot, so with no picture it is "To fix" for its EMPTY slot only
+    const toFix = kind === 'duplicate' ? [0, ...at] : at;
+    same([...r.issues.keys()].sort(), toFix, `${what}: the rows marked "To fix"`);
+    if (kind === 'duplicate') {
+      const filled = run(over, rows, 'all');
+      same([...filled.issues.keys()], at, `${what}: with its picture, the first row is fine`);
+    }
     // never corrected: without pictures the CSV is the pasted one, to the last character
     assert(r.text === r.csv, `${what}: the CSV was changed`);
   }
@@ -455,7 +463,10 @@ function ruleRender(over = {}) {
     ['2 a wrong form is ignored', LIB, '    } else if (!m) {', '    } else if (!m && f.text.length < 60) {\n      continue;\n    } else if (!m) {'],
     ['2 text beside the marker is another rule', LIB, 'if (alone) add(', 'if (alone && !alone) add('],
     ['3 the same marker is allowed twice', LIB, 'if (u.length < 2) continue;', 'if (u.length > 0) continue;'],
-    ['3 the wrong one is shown', LIB, 'find: u[u.length - 1].find,', 'find: u[0].find,'],
+    // IMPORTER-FIXPACK (F24): "Show in CSV" opens the LATER row's use, never the first row's
+    ['3 the wrong one is shown', LIB, 'find: u.filter((g) => g.row === later).slice(-1)[0].find,', 'find: u[0].find,'],
+    ['3 the first row is flagged too (F24)', LIB, 'rows: [{ row: later, text:', 'rows: [{ row: first, text: "" }, { row: later, text:'],
+    ['3 the first row loses its slot (F22)', LIB, 'u.filter((g) => g.row !== first).forEach((g) => bad.add(g));', 'u.forEach((g) => bad.add(g));'],
     ['4 the wrong letter passes', LIB, 'if (markerText(name) !== f.text) {', 'if (markerText(name) !== f.text && f.at === "question_image") {'],
     ['4 the question text is not read', LIB, '    if (f.at === null) {\n', '    if (f.where === "the question text") continue;\n    if (f.at === null) {\n'],
     ['5 two numbers pass', LIB, 'if (bases.length > 1) {', 'if (bases.length > 2) {'],
@@ -463,7 +474,8 @@ function ruleRender(over = {}) {
     ['6 a row without a type passes', LIB, 'if (pics.length > 0 && type !== "image"', 'if (pics.length > 0 && type && type !== "image"'],
     ['7 no warning for another code', LIB, 'if (other) warnings.push', 'if (other && !other) warnings.push'],
     ['8 no warning for a missing marker', LIB, 'FIGURE_WORDS.test(r.question_text ?? "")', 'FIGURE_WORDS.test(r.topic ?? "")'],
-    ['9 no warning for one picture twice', LIB, '.filter((u) => u.length > 1)', '.filter((u) => u.length > 2)'],
+    // IMPORTER-FIXPACK (F23): one shared picture rule (pictureRules) for step 2 and step 3
+    ['9 no warning for one picture twice', LIB, '    if (rows.length > 1) out.push({ kind: "samePicture"', '    if (rows.length > 2) out.push({ kind: "samePicture"'],
     ['9 only one row is named', LIB, '[...new Set(u.map((s) => s.row))]', '[u[0].row]'],
     ['a problem does not block', LIB, 'problems > 0 ? `${problems} marker problem', 'problems > 99 ? `${problems} marker problem'],
     ['an empty slot is not shown in step 3', LIB, 'if (!s.url) empty.set(', 'if (s.url) empty.set('],

@@ -262,7 +262,7 @@ export function AdminQuestionManager({
     startTransition(async () => {
       const res = await updateQuestionHierarchyAction(null, formData);
       if (res.error) {
-        setActionFeedback({ type: "error", text: actionErrorMessage(res) });
+        setActionFeedback({ type: "error", text: actionErrorMessage(res).replace(/ \[question:[0-9a-f-]{36}\]/g, "") }); // IMPORTER-FIXPACK (F12): the Bank id is never text
       } else {
         setActionFeedback({ type: "success", text: res.message || "Question updated." });
         setEditingQuestion(null);

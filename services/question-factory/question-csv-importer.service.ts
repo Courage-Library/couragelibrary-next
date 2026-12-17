@@ -15,6 +15,11 @@
  * - Gate 3's context-hash check is not required for CSV (origin CSV_IMPORT).
  * - Optional columns (IMPORTER-POLISH-B), found by name: exam_date, shift (need pyq_year + pyq_source), right_pct (decides the
  *   difficulty, over the CSV's own), time_sensitive. A wrong value refuses the row; a CSV without them imports as before.
+ * - IMPORTER-FIXPACK: pyq_source is an exam's slug OR display name, any case / spacing (lib/questions/exam-ref.ts, the same
+ *   rule as the Edit form); it goes on as the exam's real slug. An unknown exam is refused by Gate 4 ("Wrong exam"). A past
+ *   paper of ANOTHER existing exam imports with the warning "PYQ from <exam>" (owner F5).
+ * - IMPORTER-FIXPACK (F8): with the CSV's own text (`csv`), the SERVER counts each row's cells (csvCells): a row with fewer
+ *   cells than the header is refused as incomplete before anything else is read from it — no message that follows from it.
  */
 
 import {
@@ -30,6 +35,34 @@ import { QuestionFactoryImporterService } from './question-factory-importer.serv
 import type { QuestionGateLookups } from './question-validation.service';
 import { looksLikeImageLink } from '@/lib/images/question-image';
 import { difficultyFromRightPct, parseExamDate, parseRightPct, parseShift, parseTimeSensitive } from '@/lib/questions/past-paper';
+import { csvCells } from '@/lib/admin/csv-parser';
+import type { ResolvedExam } from './question-taxonomy-resolver';
+
+/** IMPORTER-FIXPACK (F8): the CSV text the rows came from — its header line and each row's own text, in the rows' order */
+export interface CsvSourceText {
+  header: string;
+  rows: string[];
+}
+/** the most text one row's source may have (the row itself is capped by the gates; this only bounds the count) */
+const MAX_SOURCE_ROW_CHARS = 200_000;
+
+/** each row's "incomplete" message, counted here from the CSV text; null = complete. Throws when the text cannot belong to
+ *  these rows (another count, not text): the caller refuses every row (fail closed). */
+export function incompleteRows(source: CsvSourceText, rowCount: number): Array<string | null> {
+  if (!source || typeof source.header !== 'string' || !Array.isArray(source.rows) || source.rows.length !== rowCount) {
+    throw new Error('the CSV text does not match the rows sent');
+  }
+  const header = csvCells(source.header).rows;
+  if (header.length !== 1) throw new Error('the CSV header could not be read');
+  const want = header[0].length;
+  return source.rows.map((line) => {
+    if (typeof line !== 'string' || line.length > MAX_SOURCE_ROW_CHARS) throw new Error('a CSV row could not be read');
+    const read = csvCells(line).rows;
+    const cells = read.length === 1 ? read[0].length : read.length === 0 ? 0 : -1;
+    if (cells < 0) throw new Error('a CSV row holds more than one row');
+    return cells < want ? `This row is incomplete: ${cells} of ${want} columns.` : null;
+  });
+}
 
 type SupabaseLike = any;
 
@@ -97,8 +130,9 @@ function rowDetails(row: CsvQuestionRow): { examDate: string | null; shift: numb
   };
 }
 
-/** Maps a CSV row to a QuestionAuthoringItem. Image values are passed on as they are; the gates accept or refuse them. */
-export function csvRowToItem(row: CsvQuestionRow, rowNumber: number): QuestionAuthoringItem {
+/** Maps a CSV row to a QuestionAuthoringItem. Image values are passed on as they are; the gates accept or refuse them.
+ *  `pastPaperExam` = the exam pyq_source names (IMPORTER-FIXPACK): its slug goes on; without it the text goes on unchanged. */
+export function csvRowToItem(row: CsvQuestionRow, rowNumber: number, pastPaperExam: ResolvedExam | null = null): QuestionAuthoringItem {
   const optionsType = str(row.options_type).toLowerCase();
   const withImages = optionsType === 'image' || optionsType === 'mixed' ? optionsType : null;
   const rawOptions = row.options ?? row.question_options;
@@ -148,7 +182,7 @@ export function csvRowToItem(row: CsvQuestionRow, rowNumber: number): QuestionAu
   };
   if (pyqYear || pyqSource) {
     item.pyq = {
-      examSlug: pyqSource,
+      examSlug: pastPaperExam ? pastPaperExam.slug : pyqSource,
       year: Number(pyqYear),
       reference: firstOf(row, ['pyq_reference']) || `${pyqSource} ${pyqYear}`.trim(),
       ...(details.shift !== null ? { shift: String(details.shift) } : {}),
@@ -171,6 +205,8 @@ export class QuestionCsvImporterService {
     lookups?: QuestionGateLookups;
     /** per-row import provenance (row index → info), stored as authoring_metadata.importInfo; never gated content */
     rowMetadata?: Array<Record<string, unknown> | null>;
+    /** IMPORTER-FIXPACK (F8): the CSV text of these rows; the server counts their cells itself */
+    csv?: CsvSourceText;
   }): Promise<CsvImportSummary> {
     const { rows, mode, actorId, supabase } = params;
     const resolver = new QuestionTaxonomyResolver(supabase);
@@ -189,10 +225,30 @@ export class QuestionCsvImporterService {
       return Object.keys(info).length > 0 ? info : null;
     });
 
+    // IMPORTER-FIXPACK (F8): a row cut short says only that (its other cells are not what the CSV meant)
+    let incomplete: Array<string | null> = rows.map(() => null);
+    if (params.csv !== undefined) {
+      try {
+        incomplete = incompleteRows(params.csv, rows.length);
+      } catch (err) {
+        const msg = `The CSV text did not arrive with these rows (${err instanceof Error ? err.message : 'unknown error'}). Check the CSV again.`;
+        results.forEach((r) => r.errors.push(msg));
+        return { mode, totalRows: rows.length, accepted: 0, imported: 0, rejected: rows.length, batchIds: [], rows: results };
+      }
+    }
+
+    // IMPORTER-FIXPACK (F3, F5): each past paper's exam, by slug or name (one read per distinct text)
+    const pastPaper = new Map<string, ResolvedExam | null>();
+    const pastPaperExams: Array<ResolvedExam | null> = rows.map(() => null);
+
     // 1. Resolve taxonomy per row (read-only; unresolved → rejected).
     const groups = new Map<string, { target: QuestionAuthoringTarget; indices: number[] }>();
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
+      if (incomplete[i]) {
+        results[i].errors.push(incomplete[i] as string);
+        continue;
+      }
       if (details[i].errors.length > 0) {
         results[i].errors.push(...details[i].errors);
         continue;
@@ -219,6 +275,15 @@ export class QuestionCsvImporterService {
           continue;
         }
         const t = resolved.target;
+        const source = firstOf(r, ['pyq_exam', 'pyq_source']);
+        if (source) {
+          if (!pastPaper.has(source)) pastPaper.set(source, await resolver.resolvePastPaperExam(source));
+          const exam = pastPaper.get(source) ?? null;
+          pastPaperExams[i] = exam;
+          if (exam && t.examId && exam.id !== t.examId) {
+            results[i].warnings.push(`[GATE_4_PROVENANCE] PYQ from ${exam.title}: the past paper is of another exam than this batch's.`);
+          }
+        }
         const key = `${t.topicId}|${t.subtopicId || ''}|${t.examId || ''}`;
         const group = groups.get(key) || { target: t, indices: [] };
         group.indices.push(i);
@@ -238,7 +303,7 @@ export class QuestionCsvImporterService {
           contractVersion: QUESTION_CONTRACT_VERSION,
           contextHash: '',
           target: group.target,
-          items: chunk.map((idx) => csvRowToItem(rows[idx], idx + 1)),
+          items: chunk.map((idx) => csvRowToItem(rows[idx], idx + 1, pastPaperExams[idx])),
         };
         const res = await QuestionFactoryImporterService.run({
           mode,

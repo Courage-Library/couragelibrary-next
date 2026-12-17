@@ -28,6 +28,7 @@ const QF_ACTIONS = 'actions/question-factory.actions.ts';
 const SERVICE = 'services/question-factory/admin-question-factory.service.ts';
 const VALIDATION = 'services/question-factory/question-validation.service.ts';
 const RESOLVER = 'services/question-factory/question-taxonomy-resolver.ts';
+const EXAM_REF = 'lib/questions/exam-ref.ts'; // IMPORTER-FIXPACK: the shared exam rule
 const AUTHORING = 'services/question-factory/question-edit-authoring.ts';
 
 let passed = 0;
@@ -168,7 +169,7 @@ process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://projectref.supabase.co'; // made
 /** fresh copies of the edit path, with changed sources for the negative controls */
 function loadPath(changed = {}) {
   overrides = Object.fromEntries(Object.entries(changed).map(([rel, src]) => [abs(rel), src]));
-  for (const key of Object.keys(require.cache)) if (key.startsWith(abs('services/question-factory')) || key === abs(ACTIONS) || key === abs(QF_ACTIONS)) delete require.cache[key];
+  for (const key of Object.keys(require.cache)) if (key.startsWith(abs('services/question-factory')) || key === abs(EXAM_REF) || key === abs(ACTIONS) || key === abs(QF_ACTIONS)) delete require.cache[key];
   const mods = { bank: require(abs(ACTIONS)), review: require(abs(QF_ACTIONS)) };
   overrides = {};
   return mods;
@@ -367,7 +368,7 @@ const SCENARIOS = [
   }],
 ];
 
-const source = Object.fromEntries([ACTIONS, SERVICE, VALIDATION, RESOLVER, AUTHORING].map((f) => [f, fs.readFileSync(abs(f), 'utf8').replace(/\r\n/g, '\n')]));
+const source = Object.fromEntries([ACTIONS, SERVICE, VALIDATION, RESOLVER, AUTHORING, EXAM_REF].map((f) => [f, fs.readFileSync(abs(f), 'utf8').replace(/\r\n/g, '\n')]));
 const swap = (rel, from, to) => {
   const n = source[rel].split(from).length - 1;
   assert(n === 1, `negative control is stale: "${from.slice(0, 70)}" found ${n} times in ${rel}`);
@@ -395,7 +396,8 @@ const CONTROLS = [
   ['N-7', 'a fallback exam when the question has none', () => swap(SERVICE, 'examId: target.examId },', `examId: target.examId ?? '${EXAM}' },`), ['X-3']],
   ['N-8', 'gate errors of the edit ignored', () => swap(SERVICE, 'ok: errors.length === 0,\n      errors,\n      warnings: ir?.warnings ?? [],\n      sanitized: ir?.normalizedItem ?? null,', 'ok: true,\n      errors,\n      warnings: [],\n      sanitized: ir?.normalizedItem ?? item,'), ['X-5']],
   ['N-9', 'the past-paper title not looked up', () => swap(SERVICE, 'await new QuestionTaxonomyResolver(ctx.supabase).pastPaperExamSlug(sent.pyq.examSlug)', 'sent.pyq.examSlug'), ['P-1', 'K-4']],
-  ['N-10', 'the first of several exams with that title is taken', () => swap(RESOLVER, 'matches.length === 1 ? matches[0].slug : text', 'matches[0]?.slug ?? text'), ['P-2']],
+  // IMPORTER-FIXPACK (F17, owner 17 Dec 2026): the Edit form reads the shared exam rule (lib/questions/exam-ref.ts); the control moved with it
+  ['N-10', 'the first of several exams with that title is taken', () => swap(EXAM_REF, 'return hits.size === 1 ? [...hits.values()][0] : null;', 'return [...hits.values()][0] ?? null;'), ['P-2']],
   ['N-11', 'authoring data replaced instead of merged', () => swap(AUTHORING, 'const merged: Stored = { ...stored };', 'stored = {};\n  const merged: Stored = {};'), ['K-1', 'K-2', 'K-3']],
   ['N-12', 'fields the form did not send are cleared', () => swap(AUTHORING, 'merged[key] = stored[key] ?? null;', 'merged[key] = null;'), ['K-1', 'K-3']],
   ['N-13', 'a revision starts from the newest version, published or not', () => swap(SERVICE, "      .order('is_current', { ascending: false })\n", ''), ['K-3']],

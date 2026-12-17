@@ -196,7 +196,9 @@ function ruleDistinct(over = {}) {
   same(by['in-bank'], [5], 'duplicate of the bank');
   same(by['other:A rule nobody has named yet 7.'], [7], 'an unknown message keeps its words');
   assert(v.groups.find((g) => g.key.startsWith('other:')).what === 'A rule nobody has named yet 7.', 'an unknown message is reworded');
-  assert(v.groups.filter((g) => g.kind === 'duplicate').map((g) => g.key).join() === 'in-bank' && !v.problems.some((g) => /in-/.test(g.key)), 'a duplicate is called a problem (or a problem row a duplicate)');
+  // IMPORTER-FIXPACK (F11, owner 2026-12-17): a row to fix that is ALSO repeated / in the bank says so too (row 8: its own problem + "Repeated")
+  assert(v.groups.filter((g) => g.kind === 'duplicate').map((g) => g.key).join() === 'in-bank,in-csv' && !v.problems.some((g) => /in-/.test(g.key)), 'a duplicate is called a problem (or a problem row a duplicate)');
+  same(by['in-csv'], [7], 'a problem row that is also repeated');
   // nothing is lost: every row that is not ready is in at least one group, no ready row is in any
   for (const f of v.facts) assert(v.groups.some((g) => g.rows.includes(f.index)) === (f.status !== 'ready'), `row ${f.index + 1} (${f.status}) is ${f.status === 'ready' ? 'in' : 'missing from'} the groups`);
   // the page's own CSV check and the image markers, beside the server
@@ -219,7 +221,7 @@ function ruleLinks(over = {}) {
   assert(v.groups.length === 5, `5 different problems expected: ${v.groups.map((g) => g.key)}`);
   same(textOf(bar(v)), '3 will import · 9 will be skipped: no explanation (4) See them · no valid answer (2) See them · no valid difficulty (1) See it +2 more', 'the bar');
   same(links(v), [['explanation', 'See them', [0, 1, 2, 3]], ['answer', 'See them', [5, 6]], ['difficulty', 'See it', [8]], [null, '+2 more', 'more']], 'each problem has its own link to its own rows');
-  same(textOf(whyLine(v)), 'Why: 4 rows have no explanation (at least 40 characters needed). Show them 2 rows have no answer A to D. Show them 1 row has no valid difficulty. Show it +2 more', 'the "Why" line');
+  same(textOf(whyLine(v)), 'Why: 4 rows have no explanation (at least 40 characters needed). Show them Rows 6 and 7: no valid answer. Show them Row 9: no valid difficulty. Show it +2 more' /* IMPORTER-FIXPACK (F25): up to 3 rows are named */, 'the "Why" line');
   same(links(v, 'why'), [['explanation', 'Show them', [0, 1, 2, 3]], ['answer', 'Show them', [5, 6]], ['difficulty', 'Show it', [8]], [null, '+2 more', 'more']], 'the "Why" line: each problem has its own link');
   same(view(over, many(2), [IN_BANK, '']).why, null, 'a duplicate needs no fix');
   same(v.note.fixes, ['Each explanation needs at least 40 characters.', 'The answer must be A, B, C or D.', 'The difficulty must be easy, medium or hard.'], 'what fixes each');
@@ -317,7 +319,8 @@ function ruleRow(over = {}) {
   same(renderToStaticMarkup(React.createElement(V.UnderlineNote, { text: 'plain' })), '', 'a note without an underline');
   const s = code(over[STUDIO] ?? read(STUDIO));
   assert(/<QuestionCell row=\{x\.r\} open=\{open\} \/>\s*<RowPictures row=\{x\.r\} /.test(s) && /<UnderlineNote text=\{x\.r\.question_text \?\? ""\} \/>/.test(s), 'the page does not use the row parts');
-  assert(/\{realReasons\(x\.check\.reasons, !!x\.marker\)\.map\(\(m, k\) => \(\s*<li key=\{k\}>\{rowReason\(m\)\}<\/li>/.test(s), 'the open row does not list every reason');
+  // IMPORTER-FIXPACK (F12): each reason through ReasonLine (rowReason's words + "Open it in the Bank" for a duplicate)
+  assert(/\{realReasons\(x\.check\.reasons, !!x\.marker\)\.map\(\(m, k\) => \(\s*<li key=\{k\}><ReasonLine m=\{m\} \/><\/li>/.test(s) && /function ReasonLine\(\{ m \}: \{ m: string \}\) \{\s*const line = rowReason\(m\);/.test(s), 'the open row does not list every reason');
 }
 
 // ---------------------------------------------------------------------------------------------------------------- L-07

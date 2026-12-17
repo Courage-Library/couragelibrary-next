@@ -128,7 +128,8 @@ async function pool(items, fn) {
       /000171_knowledge_approve_from_state\.sql$/, // 171 → ADMIN-SEC-1-LIVE + ADMIN-SEC-1 (PINNED-GATES-1)
       /000172_admin_data_1\.sql$/, // 172 → ADMIN-DATA-1-LIVE + ADMIN-DATA-1 (PINNED-GATES-1)
       /000173_question_images\.sql$/, // 173 → QF1-DB + BULK-IMPORT-IMAGES (PINNED-GATES-1)
-      /000174_past_paper_details\.sql$/]; // 174 → QF1-DB + QBKEY1 K-6 + IMPORTER-POLISH-B (PINNED-GATES-1)
+      /000174_past_paper_details\.sql$/, // 174 → QF1-DB + QBKEY1 K-6 + IMPORTER-POLISH-B (PINNED-GATES-1)
+      /000175_duplicate_option_set\.sql$/]; // 175 → QF1-DB + IMPORTER-FIXPACK-LOCAL + IMPORTER-FIXPACK (PINNED-GATES-1)
     const afterE1 = migs.filter((m) => m.slice(0, 14) > '20261204000154');
     check('L-0a E2 adds no migration (after 154 only 155 TEST-CONTENT-PUBLIC-COUNT, 156 FEEDBACK-1 and 157 PATTERN-INTAKE-P1, each with its own gate)', !migs.some((m) => /exam_intake_e2/.test(m)) && afterE1.every((m) => OWN.some((rx) => rx.test(m))), afterE1.join(', '));
     const live = {};

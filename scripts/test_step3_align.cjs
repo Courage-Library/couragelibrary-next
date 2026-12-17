@@ -263,7 +263,8 @@ function ruleSave(over = {}) {
   assert(/const checked = checks !== null && !isChecking && checkIsCurrent;/.test(s), 'the kept result switches the import on');
   assert(/const server = checks\?\.\[i\] \?\? \(i === savedRow \? null : \(lastChecks\?\.\[i\] \?\? null\)\);/.test(s), 'the saved row shows its old result');
   same((s.match(/importBulkQuestionsAction\(/g) || []).length, 2, 'calls of the import action (check + import)');
-  assert(/: await importBulkQuestionsAction\(slice\.map\(checkRecord\), "dry-run"\);/.test(s), 'the check is not the dry-run');
+  // IMPORTER-FIXPACK (F8): the dry-run also carries the rows' CSV text
+  assert(/: await importBulkQuestionsAction\(slice\.map\(checkRecord\), "dry-run", csv\);/.test(s), 'the check is not the dry-run');
   assert(/preload\?\.dryRun \?/.test(s) && !/preload|dryRun/.test(code(read('app/(site)/admin/questions/add/bulk/page.tsx'))), 'the real page can get a made-up check');
   assert(/disabled=\{isImporting \|\| !checked \|\| /.test(s), 'the import does not need a check');
   return 'no server write before Import';
@@ -464,7 +465,8 @@ function ruleOptional(over = {}) {
   const v = step3(over, says.map(() => row()), says.map((t) => `[GATE_1_SCHEMA] ${t}`));
   same(v.words, ['Wrong exam date', 'Wrong shift', 'Wrong right_pct', 'Wrong time_sensitive', 'No past paper'], 'the status labels');
   same(v.groups.map((g) => g.rows.length), [1, 1, 1, 1, 1], 'five causes');
-  assert(/^1 row has a wrong exam date\b/.test(v.why.parts[0].text) && v.why.more === 2, `"Why": ${JSON.stringify(v.why.parts.map((p) => p.text))}`);
+  // IMPORTER-FIXPACK (F25): a cause of 1 to 3 rows names them
+  assert(/^Row 1: a wrong exam date\b/.test(v.why.parts[0].text) && v.why.more === 2, `"Why": ${JSON.stringify(v.why.parts.map((p) => p.text))}`);
   // the editor: right_pct decides; a wrong word in the CSV's own difficulty must still be fixed
   const editor = (r) => html(React.createElement(load(EDITOR).RowEditor, { row: r, n: 2, draft: {}, onDraft: nothing, topics: [], topicId: null, topicOk: true, sectionName: '', busy: false, onSave: nothing }));
   const level = (h) => { const m = /<select id="bulk-fix-2-difficulty"([^>]*)>([\s\S]*?)<\/select>/.exec(h); return [/disabled=""/.test(m[1]), /<option value="([^"]*)" selected=""/.exec(m[2])?.[1], h.includes('set by right_pct')]; };
@@ -528,7 +530,7 @@ function ruleSafe(over = {}) {
     ['the old result counts', STUDIO, 'setLastChecks(sameView ? checks : null);\n      setChecks(null);', 'setLastChecks(sameView ? checks : null);'],
     ['a kept result is a check', STUDIO, 'const checked = checks !== null && ', 'const checked = (checks ?? lastChecks) !== null && '],
     ['the saved row keeps its old result', STUDIO, '(i === savedRow ? null : (lastChecks?.[i] ?? null))', '(lastChecks?.[i] ?? null)'],
-    ['the check commits', STUDIO, ': await importBulkQuestionsAction(slice.map(checkRecord), "dry-run")', ': await importBulkQuestionsAction(slice.map(checkRecord), "commit")'],
+    ['the check commits', STUDIO, ': await importBulkQuestionsAction(slice.map(checkRecord), "dry-run", csv)', ': await importBulkQuestionsAction(slice.map(checkRecord), "commit", csv)'], // IMPORTER-FIXPACK: + the CSV text (F8)
   ]);
   await go('A-04 "Copy fixed CSV" = the CSV held by the page', ruleCopy, [
     ['the links are copied, not the markers', STUDIO, 'writeText(csvSource)', 'writeText(csvText)'],

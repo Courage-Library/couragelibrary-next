@@ -90,12 +90,37 @@ interface StoredStemRow {
   question_text: string;
   question_image_url?: string | null;
   content_checksum?: string | null;
-  question_options?: Array<{ option_image_url: string | null }> | null;
+  question_options?: Array<{ option_key?: string | null; option_text?: string | null; option_image_url: string | null }> | null;
+  question_answers?: { correct_option_key?: string | null } | Array<{ correct_option_key?: string | null }> | null;
   questions?: StoredStemQuestion | StoredStemQuestion[] | null;
 }
 interface StoredStemQuestion {
   topics?: { name?: string } | Array<{ name?: string }> | null;
+  exams?: { title?: string | null } | Array<{ title?: string | null }> | null;
 }
+const firstOf = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null);
+
+/** IMPORTER-FIXPACK: what the duplicate rule compares of a stored version (lib/questions/duplicate-rule.ts) */
+function storedForDuplicates(r: StoredStemRow) {
+  const q = firstOf(r.questions);
+  return {
+    versionId: r.id,
+    questionId: r.question_id,
+    stem: r.question_text,
+    figures: figureKey({ question_image_url: r.question_image_url, options: r.question_options }),
+    figureUrl: r.question_image_url ?? null,
+    checksum: r.content_checksum ?? null,
+    // no options read = unknown (a matching checksum is then refused, fail closed)
+    options: Array.isArray(r.question_options)
+      ? r.question_options.map((o) => ({ key: String(o.option_key ?? ''), text: o.option_text ?? '', option_image_url: o.option_image_url ?? null }))
+      : undefined,
+    correctKey: firstOf(r.question_answers)?.correct_option_key ?? null,
+    examTitle: firstOf(q?.exams)?.title ?? null,
+    topicName: firstOf(q?.topics)?.name ?? null,
+  };
+}
+/** the duplicate rule's columns of a version (IMPORTER-FIXPACK: + options, right answer) */
+const DUPLICATE_COLUMNS = 'id, question_id, question_text, question_image_url, content_checksum, question_options(option_key, option_text, option_image_url), question_answers(correct_option_key)';
 
 /** every page, or a throw: an answer that is not a list counts as a failed read, never as "no questions" */
 function readEveryStem(label: string, page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<StoredStemRow[]> {
@@ -153,7 +178,7 @@ export function createDbGateLookups(
       const rows = await readEveryStem('Questions on this topic', (from, to) =>
         supabase
           .from('question_versions')
-          .select('id, question_id, question_text, question_image_url, question_options(option_image_url), questions!inner(canonical_topic_id)')
+          .select(`${DUPLICATE_COLUMNS}, questions!inner(canonical_topic_id, exams!questions_exam_id_fkey(title))`)
           .eq('questions.canonical_topic_id', topicId)
           .neq('lifecycle_status', 'REJECTED')
           .order('id')
@@ -161,19 +186,13 @@ export function createDbGateLookups(
       );
       return rows
         .filter((r) => !excludeQuestionId || r.question_id !== excludeQuestionId)
-        .map((r) => ({
-          versionId: r.id,
-          stem: r.question_text,
-          figures: figureKey({ question_image_url: r.question_image_url, options: r.question_options }),
-        }));
+        .map((r) => storedForDuplicates(r));
     },
     async listExamStems(examId, topicId) {
       const rows = await readEveryStem('Questions of this exam', (from, to) =>
         supabase
           .from('question_versions')
-          .select(
-            'id, question_id, question_text, question_image_url, content_checksum, question_options(option_image_url), questions!inner(exam_id, canonical_topic_id, topics:canonical_taxonomy_nodes!questions_canonical_topic_id_node_fkey(name))'
-          )
+          .select(`${DUPLICATE_COLUMNS}, questions!inner(exam_id, canonical_topic_id, topics:canonical_taxonomy_nodes!questions_canonical_topic_id_node_fkey(name))`)
           .eq('questions.exam_id', examId)
           .neq('questions.canonical_topic_id', topicId)
           .neq('lifecycle_status', 'REJECTED')
@@ -182,17 +201,7 @@ export function createDbGateLookups(
       );
       return rows
         .filter((r) => !excludeQuestionId || r.question_id !== excludeQuestionId)
-        .map((r) => {
-          const q = Array.isArray(r.questions) ? r.questions[0] : r.questions;
-          const topic = Array.isArray(q?.topics) ? q?.topics[0] : q?.topics;
-          return {
-            versionId: r.id,
-            stem: r.question_text,
-            figures: figureKey({ question_image_url: r.question_image_url, options: r.question_options }),
-            checksum: r.content_checksum ?? null,
-            topicName: topic?.name ?? null,
-          };
-        });
+        .map((r) => storedForDuplicates(r));
     },
     findMissingImages: (hashes) => findMissingQuestionImages(supabase, hashes),
   };

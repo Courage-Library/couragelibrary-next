@@ -12,6 +12,8 @@
  */
 
 import { normalizeTaxonomyName } from '@/lib/taxonomy/normalize';
+import { examRefKey, matchExamRef } from '@/lib/questions/exam-ref';
+import { pluralFreeName } from '@/lib/taxonomy/plural';
 
 export interface ResolvedTopic {
   id: string;
@@ -170,20 +172,29 @@ export class QuestionTaxonomyResolver {
   }
 
   /**
+   * IMPORTER-FIXPACK (F3, F17): the exam a past paper came from, from what a person or an AI wrote — slug or display name,
+   * any case, spaces / hyphens / underscores alike (lib/questions/exam-ref.ts, the one shared rule). Any EXISTING exam, as
+   * Gate 4 requires (active or not). Exactly one exam or null. Throws on a lookup error (fail closed).
+   */
+  async resolvePastPaperExam(ref: string): Promise<ResolvedExam | null> {
+    if (!examRefKey(ref)) return null;
+    const { data, error } = await this.supabase.from('exams').select('id, slug, title');
+    if (error) throw lookupError('Past-paper exam', error);
+    if (!Array.isArray(data)) throw new Error('Past-paper exam lookup failed: unexpected response');
+    const hit = matchExamRef(ref, data as ResolvedExam[]);
+    return hit ? { id: hit.id, slug: hit.slug, title: hit.title } : null;
+  }
+
+  /**
    * QUESTION-EDIT-FIX: the slug of a past paper's exam from what the Bank form sends (the exam's TITLE, or already a slug).
-   * Exact title, any case; exactly one exam. Otherwise the text comes back unchanged and Gate 4 refuses it.
+   * IMPORTER-FIXPACK (F17): the same rule as the bulk importer (resolvePastPaperExam). No exam, or more than one: the text
+   * comes back unchanged and Gate 4 refuses it.
    */
   async pastPaperExamSlug(ref: string): Promise<string> {
     const text = String(ref || '').trim();
-    if (!text || (await this.resolveExamSlug(text))) return text.toLowerCase();
-    const { data, error } = await this.supabase
-      .from('exams')
-      .select('slug, title')
-      .ilike('title', text.replace(/[\\%_]/g, '\\$&'))
-      .limit(10);
-    if (error) throw lookupError('Past-paper exam', error);
-    const matches = (data || []).filter((e: { slug: string; title: string }) => String(e.title || '').trim().toLowerCase() === text.toLowerCase());
-    return matches.length === 1 ? matches[0].slug : text;
+    if (!text) return text;
+    const exam = await this.resolvePastPaperExam(text);
+    return exam ? exam.slug : text;
   }
 
   /**
@@ -280,7 +291,27 @@ export class QuestionTaxonomyResolver {
     const { data, error } = await this.supabase.from('taxonomy_node_aliases').select('node_id').eq('normalized_alias', wanted).limit(1000);
     if (error) throw lookupError('Topic alias', error);
     const aliased = new Set((data || []).map((a: { node_id: string }) => a.node_id));
-    return topics.filter((t) => aliased.has(t.id) || normalizeTaxonomyName(t.name) === wanted);
+    const hits = topics.filter((t) => aliased.has(t.id) || normalizeTaxonomyName(t.name) === wanted);
+    if (hits.length > 0) return hits;
+    return this.topicsByPluralFreeName(ref, topics);
+  }
+
+  /**
+   * IMPORTER-FIXPACK (F6): still nothing → the same names and other names without plural endings (lib/taxonomy/plural.ts),
+   * among the same ACTIVE topics of the section. The browser's matchTopic (lib/admin/bulk-check.ts) is the same rule.
+   */
+  private async topicsByPluralFreeName<T extends { id: string; name: string }>(ref: string, topics: T[]): Promise<T[]> {
+    const wanted = pluralFreeName(ref);
+    if (!wanted || topics.length === 0) return [];
+    const { data, error } = await this.supabase
+      .from('taxonomy_node_aliases')
+      .select('node_id, normalized_alias')
+      .in('node_id', topics.map((t) => t.id))
+      .limit(5000);
+    if (error) throw lookupError('Topic alias', error);
+    // like topicsByOtherName: no list = no other names (this step only ADDS a match; without one the row is refused as before)
+    const aliased = new Set((Array.isArray(data) ? data : []).filter((a: { normalized_alias: string }) => pluralFreeName(a.normalized_alias) === wanted).map((a: { node_id: string }) => a.node_id));
+    return topics.filter((t) => aliased.has(t.id) || pluralFreeName(t.name) === wanted);
   }
 
   /** Resolves a pattern_section id to its subject id (legacy CSV column). Read-only. */

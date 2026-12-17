@@ -21,9 +21,9 @@
 
 import { MdxSecurityScanner } from '@/services/mdx-security-scanner';
 import { detectAiCitationArtifacts, sanitizeAiCitationArtifacts } from '@/services/ai/ai-citation-sanitizer';
-import { duplicateText, figureKey, storedQuestionImageHash } from '@/lib/images/question-image';
+import { duplicateText, storedQuestionImageHash } from '@/lib/images/question-image';
+import { duplicateVerdict, questionIdentity, questionPreview, questionRef, type QuestionIdentity, type QuestionLike } from '@/lib/questions/duplicate-rule';
 import {
-  NearDuplicateMatch,
   QuestionAuthoringItem,
   QuestionAuthoringTarget,
   QuestionBatchGateReport,
@@ -46,7 +46,6 @@ import {
   QF_MAX_RATIONALE_CHARS,
   QF_MAX_STEM_CHARS,
   QF_MIN_EXPLANATION_CHARS,
-  QF_NEAR_DUP_REJECT_THRESHOLD,
   QF_NEAR_DUP_WARN_THRESHOLD,
   QF_OPTION_KEYS,
   QF_SOURCE_TYPES,
@@ -113,6 +112,16 @@ export interface ExistingStemRow {
   stem: string;
   /** figureKey() of the stored version; absent / "" = text only */
   figures?: string;
+  /** IMPORTER-FIXPACK: what the duplicate rule compares (lib/questions/duplicate-rule.ts). An unread `options` with a matching
+   *  checksum is refused (fail closed). */
+  questionId?: string | null;
+  /** the stored wording + figures checksum (question_versions.content_checksum) */
+  checksum?: string | null;
+  figureUrl?: string | null;
+  options?: Array<{ key: string; text: string | null; option_image_url: string | null }>;
+  correctKey?: string | null;
+  /** the exam the question belongs to (for the message) */
+  examTitle?: string | null;
 }
 
 /** IMPORTER-POLISH-A: a question of the SAME exam under another topic */
@@ -120,6 +129,27 @@ export interface ExamStemRow extends ExistingStemRow {
   /** the stored wording + figures checksum (question_versions.content_checksum) */
   checksum: string | null;
   topicName: string | null;
+}
+
+/** IMPORTER-FIXPACK (F11): what an item that failed Gate 1 or 2 still says about duplicates — its text, options and answer as
+ *  plain strings (never stored, never imported; only compared). Null when there is no usable question text. */
+/** a stored version's options were read (a version always has its 4; none = not read: fail closed) */
+const readOptions = (r: ExistingStemRow) => Array.isArray(r.options) && r.options.length > 0;
+
+function duplicateProbe(raw: unknown): QuestionLike | null {
+  if (!isPlainObject(raw) || typeof raw.stem !== 'string' || !raw.stem.trim() || raw.stem.length > QF_MAX_STEM_CHARS) return null;
+  const str = (v: unknown) => (typeof v === 'string' ? v : '');
+  const options = (Array.isArray(raw.options) ? raw.options : []).filter(isPlainObject).slice(0, 8).map((o) => ({
+    key: str(o.key),
+    text: str(o.text),
+    ...(typeof o[OPTION_IMAGE_FIELD] === 'string' ? { option_image_url: o[OPTION_IMAGE_FIELD] as string } : {}),
+  }));
+  return {
+    stem: raw.stem,
+    options,
+    correctKey: str(raw.correctKey),
+    ...(typeof raw[QUESTION_IMAGE_FIELD] === 'string' ? { question_image_url: raw[QUESTION_IMAGE_FIELD] as string } : {}),
+  };
 }
 
 export interface QuestionGateLookups {
@@ -373,7 +403,7 @@ export class QuestionValidationService {
     await this.checkImagesExist(itemReports, sanitizedItems, lookups);
 
     // ---- Gate 5: anti-duplicate (batch-wide lookups, fail closed) ----
-    await this.gate5Batch(typedTarget.topicId, itemReports, sanitizedItems, lookups, typedTarget.examId ?? null);
+    await this.gate5Batch(typedTarget.topicId, itemReports, sanitizedItems, lookups, typedTarget.examId ?? null, rawItems.map(duplicateProbe));
 
     // ---- Finalize items ----
     itemReports.forEach((ir, i) => {
@@ -710,19 +740,31 @@ export class QuestionValidationService {
   // ---------------------------------------------------------------------------
   // GATE 5 — Anti-Duplicate (batch-wide)
   // ---------------------------------------------------------------------------
+  /**
+   * IMPORTER-FIXPACK (owner rule, 17 Dec 2026; lib/questions/duplicate-rule.ts — the same rule as migration 175 in SQL):
+   *   exact duplicate = same checksum (wording + figures, computed by the DATABASE, unchanged) + same option set + same right
+   *   answer → refused; the same but another right answer → refused ("Conflicting answer"); similar wording with all 4 options
+   *   the same → "Likely duplicate" warning; with 3 of 4 → "Possible duplicate" warning. Same wording with other options, or
+   *   another figure, is another question. A copy the database names but whose options cannot be read is refused (fail closed).
+   * F11: an item that failed an earlier gate is still compared (`probes`), so "already in bank" is known at once; it was
+   * refused already and stays refused. Only an item that will import can make a LATER item of the batch a duplicate.
+   * F12: a message names the existing question by its first words and carries its id for the Bank link — no version id.
+   */
   static async gate5Batch(
     topicId: string,
     itemReports: QuestionItemGateReport[],
-    items: Array<QuestionAuthoringItem | null>,
+    items: Array<QuestionLike | null>,
     lookups: QuestionGateLookups,
-    examId: string | null
+    examId: string | null,
+    probes: Array<QuestionLike | null> = []
   ): Promise<void> {
     const candidates = items
-      .map((item, index) => ({ item, index }))
-      .filter((c): c is { item: QuestionAuthoringItem; index: number } => c.item !== null);
+      .map((item, index) => ({ item: item ?? probes[index] ?? null, index, importing: item !== null }))
+      .filter((c): c is { item: QuestionLike; index: number; importing: boolean } => c.item !== null);
+    const compared = new Set(candidates.map((c) => c.index));
 
     itemReports.forEach((ir, i) => {
-      if (!items[i]) ir.gates.GATE_5_ANTI_DUPLICATE.errors.push('Skipped: earlier gate failed.');
+      if (!compared.has(i)) ir.gates.GATE_5_ANTI_DUPLICATE.errors.push('Skipped: earlier gate failed.');
     });
     if (candidates.length === 0) return;
 
@@ -752,7 +794,7 @@ export class QuestionValidationService {
       return;
     }
 
-    // owner, 16 Dec: an exact copy (wording + figures) anywhere in the SAME exam is refused, whatever its topic
+    // owner, 16 Dec: an exact copy anywhere in the SAME exam is refused, whatever its topic
     let examStems: ExamStemRow[];
     try {
       if (!examId) throw new Error('the exam is missing');
@@ -763,95 +805,76 @@ export class QuestionValidationService {
       candidates.forEach((c) => itemReports[c.index].gates.GATE_5_ANTI_DUPLICATE.errors.push(msg));
       return;
     }
-    const examCopy = new Map<string, ExamStemRow>();
-    for (const r of examStems) if (r.checksum && !examCopy.has(r.checksum)) examCopy.set(r.checksum, r);
-    const copyInExam = (ci: number) => (exactRows![ci].checksum ? examCopy.get(exactRows![ci].checksum) ?? null : null);
 
-    const checksumOwner = new Map<string, number>();
-    candidates.forEach((c, ci) => {
-      const gate = itemReports[c.index].gates.GATE_5_ANTI_DUPLICATE;
-      const row = exactRows![ci];
-      gate.details = { contentChecksum: row.checksum };
-      if (!row.checksum) gate.errors.push('Checksum missing from database response (fail-closed).');
-      if (row.duplicateVersionId) {
-        gate.errors.push(`Exact duplicate of existing question version ${row.duplicateVersionId.slice(0, 8)} on this topic — already in exam: ${row.duplicateExamTitle || 'no exam yet'}.`);
-      }
-      const other = copyInExam(ci);
-      if (other && !row.duplicateVersionId) {
-        gate.errors.push(`Exact duplicate of existing question version ${other.versionId.slice(0, 8)} in another topic of this exam: ${other.topicName || 'unknown topic'}.`);
-      }
-      if (row.checksum) {
-        const owner = checksumOwner.get(row.checksum);
-        if (owner !== undefined) {
-          gate.errors.push(`Exact duplicate of batch item "${itemReports[owner].clientRef}".`);
-        } else {
-          checksumOwner.set(row.checksum, c.index);
-        }
-      }
-    });
+    const ids = candidates.map((c) => questionIdentity(c.item));
+    // the figure: its link, or (a reader that gives only figureKey) the hash after "qimg"
+    const figureOf = (r: ExistingStemRow) => r.figureUrl ?? (/qimg([0-9a-f]{64})/.exec(r.figures ?? '')?.[1] ? `${/qimg([0-9a-f]{64})/.exec(r.figures ?? '')![1]}.webp` : null);
+    const storedId = (r: ExistingStemRow) =>
+      questionIdentity({ stem: r.stem, question_image_url: figureOf(r), options: r.options ?? [], correctKey: r.correctKey ?? null });
+    const onTopic = existing.map((row) => ({ row, id: storedId(row) }));
+    const inExam = examStems.map((row) => ({ row, id: storedId(row) }));
+    const quote = (r: ExistingStemRow) => `existing question "${questionPreview(r.stem)}"`;
 
-    // Near-duplicates: vs existing bank, then within batch. Every stem is cut into shingles once.
-    const own = candidates.map((c) => tokenTrigrams(c.item.stem));
-    const onTopic = existing.map((row) => ({ row, shingles: tokenTrigrams(row.stem) }));
-    const inExam = examStems.map((row) => ({ row, shingles: tokenTrigrams(row.stem) }));
     candidates.forEach((c, ci) => {
       const ir = itemReports[c.index];
       const gate = ir.gates.GATE_5_ANTI_DUPLICATE;
-      const figures = figureKey(c.item);
-      // owner, option B: the same wording with DIFFERENT figures is another question ("Which figure comes next?"): a warning
-      const consider = (match: NearDuplicateMatch, label: string, otherFigures: string) => {
-        if (match.similarity >= QF_NEAR_DUP_REJECT_THRESHOLD && figures !== otherFigures) {
-          gate.warnings.push(`Same wording as ${label} but different figures (${match.similarity.toFixed(2)}) — reviewer must check.`);
-          ir.nearDuplicates.push(match);
-        } else if (match.similarity >= QF_NEAR_DUP_REJECT_THRESHOLD) {
-          gate.errors.push(`Near-duplicate (${match.similarity.toFixed(2)}) of ${label}.`);
-          ir.nearDuplicates.push(match);
-        } else if (match.similarity >= QF_NEAR_DUP_WARN_THRESHOLD) {
-          gate.warnings.push(`Possible near-duplicate (${match.similarity.toFixed(2)}) of ${label} — reviewer must check.`);
-          ir.nearDuplicates.push(match);
+      const row = exactRows![ci];
+      gate.details = { contentChecksum: row.checksum };
+      if (!row.checksum) gate.errors.push('Checksum missing from database response (fail-closed).');
+      const errors: string[] = [];
+      const warnings: Array<{ similarity: number; text: string }> = [];
+      const verdictFor = (stored: ExistingStemRow, id: QuestionIdentity) => {
+        const knownSum = row.checksum && stored.checksum !== undefined && stored.checksum !== null;
+        const sameSum = knownSum ? stored.checksum === row.checksum : undefined;
+        // the stored options cannot be read (none came back): they may be the same — the text decides, as before 175 (fail closed)
+        if (!readOptions(stored)) return duplicateVerdict(ids[ci], { ...id, options: ids[ci].options, answer: ids[ci].answer }, sameSum);
+        return duplicateVerdict(ids[ci], id, sameSum);
+      };
+      const judge = (stored: ExistingStemRow, id: QuestionIdentity, where: string, exam: string | null) => {
+        const v = verdictFor(stored, id);
+        if (!v) return;
+        const ref = questionRef(stored.questionId);
+        if (v.kind === 'exact') errors.push(`Exact duplicate of ${quote(stored)} ${where}${exam !== null ? ` — already in exam: ${exam || 'no exam yet'}` : ''}.${ref}`);
+        else if (v.kind === 'conflict') errors.push(`Conflicting answer: the same question and options as ${quote(stored)} ${where}, but another right answer.${ref}`);
+        else if (v.kind === 'figures') warnings.push({ similarity: v.similarity, text: `Same wording as ${quote(stored)} ${where} but different figures (${v.similarity.toFixed(2)}) — reviewer must check.${ref}` });
+        else {
+          const what = v.kind === 'likely' ? 'all 4 options are the same as' : `${v.shared} of 4 options are the same as`;
+          warnings.push({ similarity: v.similarity, text: `${v.kind === 'likely' ? 'Likely' : 'Possible'} duplicate (${v.similarity.toFixed(2)}): ${what} ${quote(stored)} ${where} — it imports; check it in Review.${ref}` });
         }
+        ir.nearDuplicates.push({ scope: 'EXISTING', similarity: 'similarity' in v ? v.similarity : 1, versionId: stored.versionId, stemPreview: preview(stored.stem) });
       };
 
-      onTopic.forEach(({ row, shingles }) => {
-        if (exactRows![ci].duplicateVersionId === row.versionId) return; // already reported as exact
-        const sim = shingleSimilarity(own[ci], shingles);
-        consider(
-          { scope: 'EXISTING', similarity: sim, versionId: row.versionId, stemPreview: preview(row.stem) },
-          `existing version ${row.versionId.slice(0, 8)}`,
-          row.figures ?? ''
-        );
-      });
-
-      // another topic of the same exam: a near copy is only a warning (the reviewer decides), below 0.85 nothing
-      const sameCopy = copyInExam(ci)?.checksum;
-      inExam.forEach(({ row, shingles }) => {
-        if (sameCopy && row.checksum === sameCopy) return; // already refused as an exact copy
-        const sim = shingleSimilarity(own[ci], shingles);
-        if (sim < QF_NEAR_DUP_REJECT_THRESHOLD) return;
-        const label = `existing version ${row.versionId.slice(0, 8)} in another topic of this exam (${row.topicName || 'unknown topic'})`;
-        gate.warnings.push(
-          figures === (row.figures ?? '')
-            ? `Near-duplicate (${sim.toFixed(2)}) of ${label} — reviewer must check.`
-            : `Same wording as ${label} but different figures (${sim.toFixed(2)}) — reviewer must check.`
-        );
-        ir.nearDuplicates.push({ scope: 'EXISTING', similarity: sim, versionId: row.versionId, stemPreview: preview(row.stem) });
-      });
-
-      for (let cj = 0; cj < ci; cj++) {
-        const other = candidates[cj];
-        if (exactRows![cj].checksum && exactRows![cj].checksum === exactRows![ci].checksum) continue;
-        const sim = shingleSimilarity(own[ci], own[cj]);
-        consider(
-          {
-            scope: 'BATCH',
-            similarity: sim,
-            clientRef: itemReports[other.index].clientRef,
-            stemPreview: preview(other.item.stem),
-          },
-          `batch item "${itemReports[other.index].clientRef}"`,
-          figureKey(other.item)
-        );
+      // the database names the oldest copy with this checksum; one we cannot compare is refused (fail closed)
+      if (row.duplicateVersionId && !existing!.some((r) => r.versionId === row.duplicateVersionId && r.checksum === row.checksum && readOptions(r))) {
+        const known = existing!.find((r) => r.versionId === row.duplicateVersionId);
+        errors.push(`Exact duplicate of ${known ? quote(known) : 'an existing question'} on this topic — already in exam: ${row.duplicateExamTitle || 'no exam yet'}.${questionRef(known?.questionId)}`);
       }
+      onTopic.forEach(({ row: stored, id }) => {
+        if (stored.versionId === row.duplicateVersionId && errors.length > 0) return;
+        judge(stored, id, 'on this topic', stored.versionId === row.duplicateVersionId ? row.duplicateExamTitle ?? stored.examTitle ?? null : stored.examTitle ?? null);
+      });
+      inExam.forEach(({ row: stored, id }) => judge(stored, id, `in another topic of this exam (${stored.topicName || 'unknown topic'})`, null));
+
+      // within the batch: only an item that will import counts as the earlier one
+      for (let cj = 0; cj < ci; cj++) {
+        if (!candidates[cj].importing) continue;
+        const sameSum = !!exactRows![cj].checksum && !!row.checksum ? exactRows![cj].checksum === row.checksum : undefined;
+        const v = duplicateVerdict(ids[ci], ids[cj], sameSum);
+        if (!v) continue;
+        const other = `batch item "${itemReports[candidates[cj].index].clientRef}"`;
+        if (v.kind === 'exact') errors.push(`Exact duplicate of ${other}.`);
+        else if (v.kind === 'conflict') errors.push(`Conflicting answer: the same question and options as ${other}, but another right answer.`);
+        else if (v.kind === 'figures') warnings.push({ similarity: v.similarity, text: `Same wording as ${other} but different figures (${v.similarity.toFixed(2)}) — reviewer must check.` });
+        else {
+          const what = v.kind === 'likely' ? 'all 4 options are the same as' : `${v.shared} of 4 options are the same as`;
+          warnings.push({ similarity: v.similarity, text: `${v.kind === 'likely' ? 'Likely' : 'Possible'} duplicate (${v.similarity.toFixed(2)}): ${what} ${other} — it imports; check it in Review.` });
+        }
+        ir.nearDuplicates.push({ scope: 'BATCH', similarity: 'similarity' in v ? v.similarity : 1, clientRef: itemReports[candidates[cj].index].clientRef, stemPreview: preview(candidates[cj].item.stem) });
+      }
+
+      // one refusal is enough to say why; the two closest look-alikes are named
+      if (errors.length > 0) gate.errors.push(errors.find((e) => e.startsWith('Exact')) ?? errors[0]);
+      else warnings.sort((a, b) => b.similarity - a.similarity).slice(0, 2).forEach((w) => gate.warnings.push(w.text));
     });
   }
 }

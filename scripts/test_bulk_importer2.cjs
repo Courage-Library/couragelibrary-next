@@ -173,7 +173,8 @@ function ruleMechanism(studio) {
   }
   const c = code(studio);
   const calls = [...c.matchAll(/importBulkQuestionsAction\(((?:[^()]|\([^()]*\))*)\)/g)].map((m) => m[1]);
-  assert(calls.length === 2 && calls.includes('batchRecords') && calls.includes('slice.map(checkRecord), "dry-run"'), `import action calls: ${JSON.stringify(calls)}`);
+  // IMPORTER-FIXPACK (F8, owner 2026-12-17): each call also passes the rows' CSV text (the server counts the cells itself)
+  assert(calls.length === 2 && calls.includes('batchRecords, "commit", csvSourceAt(i, slice.length)') && calls.includes('slice.map(checkRecord), "dry-run", csv'), `import action calls: ${JSON.stringify(calls)}`);
 }
 /** a tiny read-only Supabase double (select / eq / in / order / limit / range / maybeSingle) over in-memory tables */
 function fakeDb(tables) {
@@ -285,17 +286,21 @@ async function ruleDuplicates(checkOverride) {
   assert(near && warn, 'could not build near / warn stems');
   const stems = ['What is the exact copy in the bank question about rivers of India today', near, warn, 'Completely unrelated question about the boiling point of water at sea level', 'Completely unrelated question about the boiling point of water at sea level'];
   const reports = stems.map((_, i) => ({ index: i, clientRef: `row-${i + 1}`, passed: true, gates: { GATE_5_ANTI_DUPLICATE: { gateId: 'GATE_5_ANTI_DUPLICATE', passed: true, errors: [], warnings: [] } }, errors: [], warnings: [], nearDuplicates: [] }));
-  await QuestionValidationService.gate5Batch(U(21), reports, stems.map((stem) => ({ stem })), {
+  // IMPORTER-FIXPACK (owner rule 17 Dec 2026): questions are compared with their options and right answer; a close copy WARNS
+  const OPTS = ['60', '72', '84', '96'].map((text, i) => ({ key: 'ABCD'[i], text }));
+  await QuestionValidationService.gate5Batch(U(21), reports, stems.map((stem) => ({ stem, options: OPTS, correctKey: 'B' })), {
     findExactDuplicates: async (_t, ss) => ss.map((s, i) => ({ index: i, checksum: `k:${s}`, duplicateVersionId: i === 0 ? '0000c0de-0000-4000-8000-000000000001' : null, duplicateExamTitle: i === 0 ? 'SSC CGL' : null })),
-    listExistingStems: async () => [{ versionId: '0000beef-0000-4000-8000-000000000002', stem: base }],
+    listExistingStems: async () => [{ versionId: '0000beef-0000-4000-8000-000000000002', stem: base, checksum: `k:${base}`, options: OPTS.map((o) => ({ ...o, option_image_url: null })), correctKey: 'B' }],
     listExamStems: async () => [],
   }, U(1));
   const line = (r) => ({ err: r.gates.GATE_5_ANTI_DUPLICATE.errors.map((e) => `[GATE_5_ANTI_DUPLICATE] ${e}`).join(' '), warn: r.gates.GATE_5_ANTI_DUPLICATE.warnings.map((w) => `[GATE_5_ANTI_DUPLICATE] ${w}`).join(' ') });
   const errLines = reports.map((r, i) => [i + 1, line(r)]).filter(([, l]) => l.err).map(([n, l]) => `Row ${n}: ${l.err}`);
   const warnLines = reports.map((r, i) => [i + 1, line(r)]).filter(([, l]) => l.warn).map(([n, l]) => `Row ${n}: ${l.warn}`);
   const got = C.checksForSlice(stems.length, errLines, warnLines).map((x) => x.status);
-  assert(got.join() === 'inBank,inBank,ready,ready,repeat', `Gate 5 bands → ${got.join()} (want inBank,inBank,ready,ready,repeat)`);
-  assert(C.checksForSlice(stems.length, errLines, warnLines)[2].warnings.some((w) => /^\[GATE_5_ANTI_DUPLICATE\] Possible near-duplicate \(0\.[78]\d\) of existing version/.test(w)), 'the 0.70–0.85 warning is lost');
+  // an uncomparable bank copy is refused (fail closed); close copies with the same options import with "Likely duplicate"
+  assert(got.join() === 'inBank,ready,ready,ready,repeat', `Gate 5 bands → ${got.join()} (want inBank,ready,ready,ready,repeat)`);
+  const checked = C.checksForSlice(stems.length, errLines, warnLines);
+  assert([1, 2].every((i) => checked[i].warnings.some((w) => /^\[GATE_5_ANTI_DUPLICATE\] Likely duplicate \(0\.\d\d\): all 4 options are the same as existing question "A train three hundred/.test(w))), 'the close-copy warning is lost');
   // the REAL resolver's "topic not found"
   const res = await new QuestionTaxonomyResolver(fakeDb(DB)).resolveByReferences({ subject: U(11), topic: 'Time and Work', exam: U(1) });
   const t = C.classifyRow(res.error);
@@ -466,7 +471,10 @@ function ruleImages(studio) {
   });
   await test('B-04 duplicate labels come from the REAL Gate 5 and resolver messages; 0.70–0.85 warns and imports', async () => {
     const note = await ruleDuplicates();
-    await fires(() => ruleDuplicates(swap(SRC.check, 'const BANK_DUP = /^\\[GATE_5_ANTI_DUPLICATE\\] (Exact duplicate of existing question version|Near-duplicate \\(\\d\\.\\d\\d\\) of existing version)/;', 'const BANK_DUP = /^\\[GATE_5_ANTI_DUPLICATE\\] (Exact duplicate of existing question version|ear-duplicate)/;')), 'a warning-level near-duplicate labelled "in bank"');
+    // IMPORTER-FIXPACK (owner 2026-12-17): the control follows the new Gate 5 wording; the swap runs OUTSIDE fires() so a stale
+    // control fails loudly instead of "firing" on its own setup error
+    const oldWording = swap(SRC.check, 'const BANK_DUP = /^\\[GATE_5_ANTI_DUPLICATE\\] Exact duplicate of (?:existing question|an existing question)/;', 'const BANK_DUP = /^\\[GATE_5_ANTI_DUPLICATE\\] Exact duplicate of existing question version/;');
+    await fires(() => ruleDuplicates(oldWording), 'the page reads the old Gate 5 wording (a bank copy is not labelled "in bank")');
     await fires(() => ruleDuplicates(swap(SRC.check, "const TOPIC_MISSING = /^Topic '.*' (not found|is ambiguous)/;", "const TOPIC_MISSING = /^Topic: (not found)/;")), 'topic not found missed');
     return note;
   });

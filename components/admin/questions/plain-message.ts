@@ -15,7 +15,8 @@ export function plainMessage(text: string): string {
     [/^Missing required columns: (.*)$/, (_, c) => `These columns are missing: ${c}.`],
     [/^All required columns found \((\d+) total columns\)$/, (_, c) => `All needed columns are there (${c} columns).`],
     [/^Unknown columns \(will be ignored\): (.*)$/, (_, c) => `These columns are not used and will be ignored: ${c}.`],
-    [/^All (\d+) rows passed structural validation$/, (_, n) => `All ${n} rows look right.`],
+    // IMPORTER-FIXPACK (F2): this check is the CSV's FORMAT only (the rows' content is checked by the server)
+    [/^All (\d+) rows passed structural validation$/, (_, n) => `All ${n} rows have the right columns.`],
     [/^Rows (\d+)–(\d+): (\d+) questions saved as DRAFT for review ✓$/, (_, a, b, n) => `Rows ${a}–${b}: ${n} imported as drafts.`],
     [/^Import Finished: (\d+) saved as DRAFT \(review & publish in Question Factory\), (\d+) rejected\.$/, (_, n, r) => `Done: ${n} imported as drafts, ${r} not imported.`],
   ];
@@ -35,7 +36,9 @@ export function plainMessage(text: string): string {
     .replace(/Image lookup failed \(fail-closed\): [^;]*/g, "The images could not be checked. Nothing was saved; try again.")
     .replace(/batch item "row-(\d+)"/g, "row $1 of this CSV")
     .replace(/explanationMd must be at least (\d+) characters\.?/g, "the explanation needs at least $1 characters.")
-    .replace(/ rejected — /g, " not imported — ");
+    .replace(/ rejected — /g, " not imported — ")
+    // IMPORTER-FIXPACK (F12): a duplicate's Bank id is for a link, never text (screens that link read it before this)
+    .replace(/ \[question:[0-9a-f-]{36}\]/g, "");
   // a message that was only a check's text starts with a capital letter
   return plain.charAt(0).toUpperCase() + plain.slice(1);
 }

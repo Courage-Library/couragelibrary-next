@@ -19,6 +19,10 @@
  * Blocks: 1 an empty slot · 2 a marker not written correctly · 3 one marker used twice · 4 a marker in the wrong place ·
  *         5 two question numbers in one row · 6 picture options in a row that is not image / mixed
  * Warns:  7 the code is not the section's · 8 the text mentions a figure but there is no marker · 9 one picture used twice
+ * IMPORTER-FIXPACK (F22, F24): a marker used again in a LATER row keeps its slot in the first row; only the later row is
+ *   flagged (it must change), in step 2 and in step 3. (F23) Step 2 and step 3 read ONE picture rule (pictureRules): the same
+ *   picture on two options of ONE question = that row is skipped (Gate 1 refuses it, unchanged); the same picture in two
+ *   different questions = a warning in both steps.
  */
 
 type Row = Record<string, string>;
@@ -53,6 +57,8 @@ export interface Slot {
   /** null = the question's figure */
   option: OptionKey | null;
   label: string;
+  /** IMPORTER-FIXPACK (F22): how many good uses of this marker the CSV has (the first one is this slot's) */
+  uses?: number;
 }
 export type ProblemKind = "malformed" | "duplicate" | "place" | "numbers" | "type";
 export interface Problem {
@@ -65,7 +71,7 @@ export interface Problem {
   find: { text: string; nth: number };
 }
 export interface Warning {
-  kind: "code" | "missing" | "samePicture";
+  kind: "code" | "missing" | "samePicture" | "samePictureInRow";
   row: number;
   /** every row it is about, when there are several */
   rows?: number[];
@@ -132,7 +138,6 @@ const excerpt = (t: string) => /\[\s*image\b[^\][\n"]*\]?/i.exec(t)?.[0] ?? shor
 const words = (n: ReadonlyArray<string | number>) => (n.length < 2 ? `${n[0]}` : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`);
 /** "Row 8" / "Rows 2, 4 and 8" (from row indexes) */
 export const rowLabel = (rows: number[]) => `${rows.length === 1 ? "Row" : "Rows"} ${words(rows.map((r) => r + 1))}`;
-const oneOf = (rows: number[]) => (rows.length === 1 ? `Row ${rows[0] + 1} uses` : `Rows ${words(rows.map((r) => r + 1))} use`);
 
 /** what the person probably meant, for the message only (never applied); null = no safe guess */
 function guess(text: string, at: Found["at"], r: Row): string | null {
@@ -184,30 +189,41 @@ export function scanMarkers(rows: ReadonlyArray<Row>): MarkerScan {
     }
   }
 
-  const bad = new Set<string>();
-  // 3 · one marker, one picture
+  /** the uses that get no slot (each a problem, or part of one) */
+  const bad = new Set<(typeof good)[number]>();
+  // 3 · one marker, one picture. IMPORTER-FIXPACK (F22, F24): the FIRST row keeps the marker and its slot; a later row that uses it
+  // again is the one to change (one message per later row; options A–D copied with their question: one message)
   const uses = new Map<string, typeof good>();
   for (const g of good) uses.set(g.name, [...(uses.get(g.name) ?? []), g]);
   const numbers = new Set(good.map((g) => g.base));
   const told = new Set<string>();
   for (const [name, u] of uses) {
     if (u.length < 2) continue;
-    bad.add(name);
     const at = [...new Set(u.map((x) => x.row))];
-    const key = `${u[0].base}:${at.join()}`;
-    if (told.has(key)) continue; // options A–D copied with their question: one message
-    told.add(key);
-    const last = at[at.length - 1];
-    const own = [last + 1, ...Array.from({ length: 999 }, (_, i) => i + 1)].map((n) => `${u[0].base.split("-Q")[0]}-Q${n}`).find((b) => !numbers.has(b));
-    const free = own ? `, \`${markerText(nameOf(own, u[0].at))}\`` : "";
     const code = `\`${markerText(name)}\``;
-    problems.push({
-      kind: "duplicate",
-      lead: `${oneOf(at)} the same marker${at.length === 1 ? " twice" : ""}.`,
-      rest: at.length === 1 ? `${code} can be used once.` : `${code} can be used once. Give row ${last + 1} its own number${free}.`,
-      rows: at.map((row) => ({ row, text: at.length === 1 ? `${code} is used twice.` : `${code} is also used in row ${words(at.filter((x) => x !== row).map((x) => x + 1))}.` })),
-      find: u[u.length - 1].find,
-    });
+    if (at.length === 1) {
+      // twice in one row: which one is meant cannot be told — no slot
+      u.forEach((g) => bad.add(g));
+      problems.push({ kind: "duplicate", lead: `Row ${at[0] + 1} uses the same marker twice.`, rest: `${code} can be used once.`, rows: [{ row: at[0], text: `${code} is used twice.` }], find: u[u.length - 1].find });
+      continue;
+    }
+    const first = at[0];
+    u.filter((g) => g.row !== first).forEach((g) => bad.add(g));
+    for (const later of at.slice(1)) {
+      const key = `${u[0].base}:${first}:${later}`;
+      if (told.has(key)) continue;
+      told.add(key);
+      const own = [later + 1, ...Array.from({ length: 999 }, (_, i) => i + 1)].map((n) => `${u[0].base.split("-Q")[0]}-Q${n}`).find((b) => !numbers.has(b));
+      if (own) numbers.add(own);
+      const free = own ? `, for example \`${markerText(nameOf(own, u[0].at))}\`` : "";
+      problems.push({
+        kind: "duplicate",
+        lead: `Row ${later + 1} uses a marker of row ${first + 1}.`,
+        rest: `${code} belongs to row ${first + 1}. Give row ${later + 1} its own number${free}.`,
+        rows: [{ row: later, text: `${code} is already used in row ${first + 1}. Give this row its own number${free}.` }],
+        find: u.filter((g) => g.row === later).slice(-1)[0].find,
+      });
+    }
   }
 
   rows.forEach((r, i) => {
@@ -215,7 +231,7 @@ export function scanMarkers(rows: ReadonlyArray<Row>): MarkerScan {
     // 5 · one row = one question number
     const bases = [...new Set(mine.map((g) => g.base))];
     if (bases.length > 1) {
-      mine.forEach((g) => bad.add(g.name));
+      mine.forEach((g) => bad.add(g));
       const names = bases.map((b) => `\`${markerText(b)}\``).join(" and ");
       add("numbers", i, mine.find((g) => g.base === bases[1])!.find, "its markers have two question numbers.", `It uses ${names}. One row is one question: use one number.`, `Its markers have two question numbers: ${names}.`);
     }
@@ -223,7 +239,7 @@ export function scanMarkers(rows: ReadonlyArray<Row>): MarkerScan {
     const pics = mine.filter((g) => g.at !== "question_image");
     const type = typeOf(r);
     if (pics.length > 0 && type !== "image" && type !== "mixed") {
-      pics.forEach((g) => bad.add(g.name));
+      pics.forEach((g) => bad.add(g));
       const want = pics.length === OPTION_KEYS.length ? "image" : "mixed";
       add("type", i, pics[0].find, `${pics.length === 1 ? "an option is a picture" : "the options are pictures"}, but the row says ${type || "nothing"}.`, `Change its \`options_type\` to \`${want}\`.`, `${pics.length === 1 ? "An option is a picture" : "The options are pictures"}, but the row says ${type || "nothing"}. Change \`options_type\` to \`${want}\`.`);
     }
@@ -237,10 +253,12 @@ export function scanMarkers(rows: ReadonlyArray<Row>): MarkerScan {
     }
   });
 
+  const slotted = new Set<string>();
   for (const g of good) {
-    if (bad.has(g.name)) continue;
+    if (bad.has(g) || slotted.has(g.name)) continue;
+    slotted.add(g.name);
     const option = g.at === "question_image" ? null : g.at;
-    slots.push({ name: g.name, row: g.row, option, label: option ? `Option ${option}` : "Question figure" });
+    slots.push({ name: g.name, row: g.row, option, label: option ? `Option ${option}` : "Question figure", uses: uses.get(g.name)?.length ?? 1 });
   }
   // question order, the figure before its options
   slots.sort((a, b) => a.row - b.row || (a.option ?? "").localeCompare(b.option ?? ""));
@@ -282,27 +300,41 @@ export function slotStates(scan: MarkerScan, rows: ReadonlyArray<Row>, fills: Fi
   });
 }
 
-/** the CSV with each filled marker replaced by its picture's link; every other character stays as it was pasted */
+/** the CSV with each filled marker replaced by its picture's link; every other character stays as it was pasted.
+ *  IMPORTER-FIXPACK (F22): a marker that a later row uses again is replaced in its FIRST place only (the slot's row comes first
+ *  in the CSV), and only when every place it appears is one of its known uses; the later copy stays and keeps that row blocked. */
 export function resolveMarkers(csv: string, states: ReadonlyArray<SlotState>): string {
   let out = csv;
   for (const s of states) {
     const parts = s.url ? out.split(markerText(s.name)) : [];
     if (parts.length === 2) out = parts.join(s.url as string);
+    else if (s.url && (s.uses ?? 1) > 1 && parts.length === (s.uses ?? 1) + 1) out = [parts[0], parts.slice(1).join(markerText(s.name))].join(s.url);
   }
   return out;
 }
 
-/** 9 · one picture in two places (a warning; the server refuses it inside one question) */
-export function samePictures(states: ReadonlyArray<SlotState>): Warning[] {
+/**
+ * 9 · IMPORTER-FIXPACK (F23, owner): the ONE picture rule of step 2 and step 3.
+ *   the same picture on two or more options of ONE question → that row is skipped (Gate 1 refuses it, unchanged): kind samePictureInRow
+ *   the same picture in different questions → a warning only (it imports): kind samePicture
+ */
+export function pictureRules(states: ReadonlyArray<SlotState>): Warning[] {
   const by = new Map<string, SlotState[]>();
   for (const s of states) if (s.url) by.set(s.url, [...(by.get(s.url) ?? []), s]);
-  return [...by.values()]
-    .filter((u) => u.length > 1)
-    .map((u) => {
-      const rows = [...new Set(u.map((s) => s.row))];
-      return { kind: "samePicture" as const, row: rows[0], rows, text: `${words(u.map((s) => `\`${markerText(s.name)}\``))} have the same picture. Check that it is right for each of them.` };
-    });
+  const out: Warning[] = [];
+  for (const u of by.values()) {
+    if (u.length < 2) continue;
+    const rows = [...new Set(u.map((s) => s.row))];
+    for (const row of rows) {
+      const options = u.filter((s) => s.row === row && s.option !== null).map((s) => s.option as string).sort();
+      if (options.length > 1) out.push({ kind: "samePictureInRow", row, text: `the same picture is used for options ${options.length === 4 ? "A–D" : words(options)}. This row will be skipped; give each option its own picture.` });
+    }
+    if (rows.length > 1) out.push({ kind: "samePicture", row: rows[0], rows, text: `${words(u.map((s) => `\`${markerText(s.name)}\``))} have the same picture. Check that it is right for each of them.` });
+  }
+  return out;
 }
+/** the warnings of pictureRules (kept for step 2's list) */
+export const samePictures = pictureRules;
 
 /** the marker problems of each row, in the check's words (row index → texts) */
 export function rowIssues(scan: MarkerScan, states: ReadonlyArray<SlotState>): Map<number, { texts: string[]; fix: "csv" | "picture" }> {

@@ -68,7 +68,11 @@ const EXPLANATION_CHANGE = [
 ];
 /** IMPORTER-POLISH-B (items 2 and 4): the two lines handleImportToDatabase gained, right after language; undone before its hash */
 const IMPORT_LINES = "\n        ...optionalCells(r),\n        explanation_ai: explanationsAreAi,";
+/** IMPORTER-FIXPACK (F8, owner 17 Dec 2026): each slice also sends its rows' CSV text, so the server counts their cells itself */
+const IMPORT_CALL = ["importBulkQuestionsAction(batchRecords)", 'importBulkQuestionsAction(batchRecords, "commit", csvSourceAt(i, slice.length))'];
 function importBefore(body) {
+  if (body.split(IMPORT_CALL[1]).length !== 2) throw new Error("the approved import call is not there exactly once");
+  body = body.replace(IMPORT_CALL[1], () => IMPORT_CALL[0]);
   const at = body.indexOf(IMPORT_LINES);
   const language = "        language: r.language,";
   if (body.split(IMPORT_LINES).length !== 2 || at !== body.indexOf(language) + language.length) throw new Error("the approved import lines are not there exactly once, right after language");
@@ -91,4 +95,4 @@ function promptBefore(body) {
   }
   return out;
 }
-module.exports = { PROMPT_CHANGES, EXPLANATION_CHANGE, promptBefore, importBefore, validateBefore };
+module.exports = { PROMPT_CHANGES, EXPLANATION_CHANGE, IMPORT_CALL, promptBefore, importBefore, validateBefore };

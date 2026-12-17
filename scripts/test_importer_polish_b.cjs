@@ -235,7 +235,10 @@ function pageFunctions(overrides) {
   assert(cols, 'OPTIONAL_COLS is missing');
   const js = ts.transpileModule(`${cols[0]}\n${code}\nout.f = { checkRecord, optionalCells, rowDifficulty, rowFacts, OPTIONAL_COLS };`, { compilerOptions: { module: ts.ModuleKind.None, target: ts.ScriptTarget.ES2022 } }).outputText;
   const out = {};
-  new Function('out', ...Object.keys(P), js)(out, ...Object.values(P));
+  // IMPORTER-FIXPACK (F1, F27): rowFacts names the exam (the shared exam rule) and the row's language — their real modules
+  const load = loader({}, overrides);
+  const env = { ...P, matchExamRef: load('lib/questions/exam-ref.ts').matchExamRef, ...(({ LANGUAGE_NAME, rowLanguage }) => ({ LANGUAGE_NAME, rowLanguage }))(load('lib/admin/row-language.ts')) };
+  new Function('out', ...Object.keys(env), js)(out, ...Object.values(env));
   return { src, ...out.f };
 }
 function rulePage(overrides = {}) {
@@ -249,8 +252,10 @@ function rulePage(overrides = {}) {
   assert(/!ALL_COLS\.includes\(c\) && !OPTIONAL_COLS\.includes\(c\)/.test(f.src), 'the page calls the new columns unknown');
   same([f.rowDifficulty(row), f.rowDifficulty(oldRow()), f.rowDifficulty(oldRow({ right_pct: 'abc' }))], ['hard', 'easy', 'easy'], 'the difficulty the page shows');
   assert((f.src.match(/\{rowDifficulty\(x\.r\)/g) || []).length === 2 && !/\{x\.r\.difficulty/.test(f.src), 'step 3 shows the CSV difficulty');
-  same(f.rowFacts(row), ['PYQ · ssc-cgl 2026 · 22 Oct · Shift 2', '22.3% answered right, so hard', 'Time-sensitive: not used in mock tests, practice or Daily 10Q'], 'the open row');
-  same(f.rowFacts(oldRow({ pyq_year: '', pyq_source: '' })), [], 'the open row of an original question');
+  // IMPORTER-FIXPACK (F1): the exam's NAME for its slug; (F27) every row says its language
+  const EXAMS = [{ id: U(1), slug: 'ssc-cgl', title: 'SSC CGL' }];
+  same(f.rowFacts(row, EXAMS), ['Language: English', 'PYQ · SSC CGL 2026 · 22 Oct · Shift 2', '22.3% answered right, so hard', 'Time-sensitive: not used in mock tests, practice or Daily 10Q'], 'the open row');
+  same(f.rowFacts(oldRow({ pyq_year: '', pyq_source: '' }), EXAMS), ['Language: English'], 'the open row of an original question');
   assert(/const \[explanationsAreAi, setExplanationsAreAi\] = useState\(true\);/.test(f.src) && /checked=\{explanationsAreAi\}/.test(f.src), 'the AI switch is not on by default');
 }
 function rulePrompt(overrides = {}) {

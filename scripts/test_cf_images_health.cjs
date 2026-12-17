@@ -537,16 +537,18 @@ async function allUnavailable(mods, load) {
       // REVIEW-STUDENT-FIXPACK (owner, 2026-12-17): re-pinned — review / publish actions only (via, review session, two admin-only
       // fast-review actions); the import actions are unchanged; gate: test_review_student_fixpack.cjs
       'actions/question-factory.actions.ts': 'c7aa5d55061938ff',
-      'services/question-factory/question-csv-importer.service.ts': '69ee87fdd8728f8b',
-      'services/question-factory/question-validation.service.ts': '40f6ca644c514b2f',
+      // IMPORTER-FIXPACK (owner, 2026-12-17): re-pinned — exam by name or slug (F3/F17), the duplicate rule of migration 175 (options +
+      // right answer), the raw CSV row text for "incomplete row" (F8); gate: test_importer_fixpack.cjs + db/test-importer-fixpack-local.cjs
+      'services/question-factory/question-csv-importer.service.ts': '3fb0fb5014366b13',
+      'services/question-factory/question-validation.service.ts': '39bec20f997b0270',
       // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only the edit / revision functions changed (stored exam, kept authoring
       // data; gate: test_question_edit_fix.cjs); import, review and publish are as on main 44ec9a37
       // REVIEW-STUDENT-FIXPACK (owner, 2026-12-17): re-pinned — only the review / publish part; the import part is as on main bae51cb4
       'services/question-factory/admin-question-factory.service.ts': 'cd363c93ce7061f6',
-      'services/question-factory/question-factory-importer.service.ts': '1cb2f6e7446d6726',
+      'services/question-factory/question-factory-importer.service.ts': 'ec264d73c5ba71b2',
       'services/question-factory/question-prompt-builder.service.ts': '248587bff05da43f',
       'lib/admin/bulk-importer.ts': 'a4fff78bd58c32b1',
-      'lib/admin/csv-parser.ts': '55eacbabdfff85e6',
+      'lib/admin/csv-parser.ts': '9fc864739c59b8a2',
       'supabase/migrations/20261012000063_qf1_question_factory_core.sql': '5d904c8e09112672',
       'supabase/migrations/20261206000158_exam_question_link_1.sql': '049d508f75e7b98d',
       'supabase/migrations/20261210000166_qa_fixture_topic.sql': '6b2bdca06ef36731',
@@ -554,11 +556,14 @@ async function allUnavailable(mods, load) {
       'supabase/migrations/20261216000173_question_images.sql': '6945d133523f290a',
       // IMPORTER-POLISH-B (owner, 2026-12-17): 174 = the same import function + exam date, shift, time-sensitive
       'supabase/migrations/20261217000174_past_paper_details.sql': '5ef62d2a1f97f4c1',
+      // IMPORTER-FIXPACK (owner, 2026-12-17): 175 = the same three functions + the option-set duplicate rule (no data change)
+      'supabase/migrations/20261218000175_duplicate_option_set.sql': '0b5165eec34cd6c3',
     },
     // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only updateQuestionHierarchyAction changed (a form naming another exam is refused)
     // BULK-IMPORT-IMAGES (owner, 2026-12-16): re-pinned — only questionFormToItem (the question form's image fields) changed
     // IMPORTER-POLISH-B (owner, 2026-12-17): re-pinned — the import record's new cells + AI mark, the form's exam date and shift
-    actionsWithoutUpload: 'acc043b9b9653f3b',
+    // IMPORTER-FIXPACK (owner, 2026-12-17): re-pinned — importBulkQuestionsAction passes the CSV text (F8)
+    actionsWithoutUpload: '63acfbac22be5ccc',
     studioFns: { 'function handleGeneratePrompt': '9d1a69b6b050efcc', 'function handleCopyPrompt': 'cedb24604fd8d628', 'function handleValidateCsv': 'c34e847a68eebd48', 'async function handleImportToDatabase': '20df203f2fc7dc00' },
   };
   const sha16 = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);

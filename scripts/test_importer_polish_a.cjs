@@ -85,6 +85,7 @@ const RESOLVER = 'services/question-factory/question-taxonomy-resolver.ts';
 const CHECK = 'lib/admin/bulk-check.ts';
 const GATES = 'services/question-factory/question-validation.service.ts';
 const IMP = 'services/question-factory/question-factory-importer.service.ts';
+const RULE = 'lib/questions/duplicate-rule.ts'; // IMPORTER-FIXPACK: the one duplicate rule (Gate 5 + step 3)
 const CSV = 'services/question-factory/question-csv-importer.service.ts';
 const PAGES = 'lib/supabase/page-all.ts';
 const QUEUE = 'components/admin/questions/review-queue.tsx';
@@ -261,7 +262,8 @@ const sum = (stem) => ck.get(stem) ?? ck.set(stem, checksum(stem)).get(stem);
 const stored = (n, stem, { exam = CGL, on = ALGEBRA, life = 'PUBLISHED', image = null } = {}) => ({
   id: `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`, question_id: `q${n}`, question_text: stem, question_image_url: image, lifecycle_status: life,
   content_checksum: sum(image ? `${stem}\nqimg${image.match(/([0-9a-f]{64})/)[1]}` : stem),
-  question_options: [], questions: { exam_id: exam, canonical_topic_id: on, topics: { name: on === ALGEBRA ? 'Algebra' : 'Trains' }, exams: { title: exam === CGL ? 'SSC CGL' : 'SSC GD' } },
+  // IMPORTER-FIXPACK (owner rule 17 Dec 2026): a version has its 4 options and its right answer — the duplicate rule compares them
+  question_options: ['60', '72', '84', '96'].map((t, i) => ({ option_key: 'ABCD'[i], option_text: t, option_image_url: null })), question_answers: [{ correct_option_key: 'B' }], questions: { exam_id: exam, canonical_topic_id: on, topics: { name: on === ALGEBRA ? 'Algebra' : 'Trains' }, exams: { title: exam === CGL ? 'SSC CGL' : 'SSC GD' } },
 });
 const csvRow = (stem, patch = {}) => ({
   question_text: stem, options: JSON.stringify({ A: '60', B: '72', C: '84', D: '96' }), options_type: 'text', correct_answer: 'B', difficulty: 'easy', topic: 'Trains', section_name: 'quant', exam: 'ssc-cgl', category_id: CGL,
@@ -311,9 +313,12 @@ async function ruleSameExam(overrides = {}) {
   const load = loader({ 'server-only': {} }, overrides);
   const C = load(CHECK);
   const one = async (bank, patch = {}, stem = STEM) => (await importRows(load, bank, [csvRow(stem, patch)])).rows[0];
-  // refused: the same wording in the same exam under another topic, whatever the options and the spelling of the text
-  const copy = await one([stored(1, STEM)], { options: JSON.stringify({ A: '1', B: '2', C: '3', D: '4' }) }, `  ${STEM.toUpperCase()}?`);
-  assert(copy.status === 'REJECTED' && copy.errors.some((e) => /Exact duplicate of existing question version 00000001 in another topic of this exam: Algebra\.$/.test(e)), `exact copy in the same exam, another topic: ${why(copy)}`);
+  // refused: the same question (wording, options, right answer) in the same exam under another topic, whatever the spelling of the text
+  // IMPORTER-FIXPACK (owner rule 17 Dec 2026): other options = another question (it imports); the message quotes the question, no version id
+  const copy = await one([stored(1, STEM)], { options: JSON.stringify({ A: '96', B: '72', C: '84', D: '60' }) }, `  ${STEM.toUpperCase()}?`);
+  assert(copy.status === 'REJECTED' && copy.errors.some((e) => /Exact duplicate of existing question "A train three hundred metres long [^"]*…" in another topic of this exam \(Algebra\)\.( \[question:[0-9a-f-]{36}\])?$/.test(e)), `exact copy in the same exam, another topic: ${why(copy)}`);
+  const otherOptions = await one([stored(1, STEM)], { options: JSON.stringify({ A: '1', B: '2', C: '3', D: '4' }) }, `  ${STEM.toUpperCase()}?`);
+  assert(otherOptions.status === 'ACCEPTED', `the same wording with other options is another question: ${why(otherOptions)}`);
   assert(C.classifyRow(copy.errors.join(' ')).status === 'inBank', 'the page does not label it "Already in bank"');
   // accepted: another exam under another topic; a rejected copy; other figures (a warning)
   const other = await one([stored(1, STEM, { exam: GD })]);
@@ -321,23 +326,24 @@ async function ruleSameExam(overrides = {}) {
   const rejected = await one([stored(1, STEM, { life: 'REJECTED' })]);
   assert(rejected.status === 'ACCEPTED' && rejected.warnings.length === 0, `a rejected copy: ${why(rejected)}`);
   const figure = await one([stored(1, STEM, { image: img('a') })], { question_image: img('b') });
-  assert(figure.status === 'ACCEPTED' && figure.warnings.some((w) => /Same wording as existing version 00000001 in another topic of this exam \(Algebra\) but different figures/.test(w)), `the same wording with another figure: ${why(figure)}`);
+  assert(figure.status === 'ACCEPTED' && figure.warnings.some((w) => /Same wording as existing question "A train [^"]*" in another topic of this exam \(Algebra\) but different figures/.test(w)), `the same wording with another figure: ${why(figure)}`);
   const sameFigure = await one([stored(1, STEM, { image: img('a') })], { question_image: img('a') });
   assert(sameFigure.status === 'REJECTED', `the same wording with the same figure: ${why(sameFigure)}`);
-  // near copies under another topic: a warning from 0.85, nothing below
+  // near copies (all 4 options the same): a "Likely duplicate" warning, never a refusal (IMPORTER-FIXPACK, owner 17 Dec 2026)
   const { jaccardSimilarity } = load(GATES);
   const near = [1, 2, 3, 4, 5].map(variant).find((s) => jaccardSimilarity(s, STEM) >= 0.85 && s !== STEM);
   const far = [1, 2, 3, 4, 5].map(variant).find((s) => jaccardSimilarity(s, STEM) >= 0.7 && jaccardSimilarity(s, STEM) < 0.85);
   assert(near && far, 'could not build near / far stems');
   const n = await one([stored(1, STEM)], {}, near);
-  assert(n.status === 'ACCEPTED' && n.warnings.some((w) => /Near-duplicate \(0\.\d\d\) of existing version 00000001 in another topic of this exam \(Algebra\)/.test(w)), `a near copy under another topic: ${why(n)}`);
+  const LIKELY = /Likely duplicate \(0\.\d\d\): all 4 options are the same as existing question "A train [^"]*" in another topic of this exam \(Algebra\) — it imports/;
+  assert(n.status === 'ACCEPTED' && n.warnings.some((w) => LIKELY.test(w)), `a near copy under another topic: ${why(n)}`);
   const f = await one([stored(1, STEM)], {}, far);
-  assert(f.status === 'ACCEPTED' && f.warnings.length === 0, `0.70–0.85 under another topic: ${why(f)}`);
+  assert(f.status === 'ACCEPTED' && f.warnings.every((w) => LIKELY.test(w)), `a farther copy under another topic: ${why(f)}`);
   // the rules on the SAME topic are as before: any exam
   const sameTopic = await one([stored(1, STEM, { on: TRAINS, exam: GD })]);
   assert(sameTopic.status === 'REJECTED' && /on this topic — already in exam: SSC GD\./.test(sameTopic.errors.join(' ')), `the same topic in another exam: ${why(sameTopic)}`);
   const nearTopic = await one([stored(1, STEM, { on: TRAINS })], {}, near);
-  assert(nearTopic.status === 'REJECTED' && /Near-duplicate/.test(nearTopic.errors.join(' ')), `a near copy on the same topic: ${why(nearTopic)}`);
+  assert(nearTopic.status === 'ACCEPTED' && nearTopic.warnings.some((w) => /^\[GATE_5_ANTI_DUPLICATE\] Likely duplicate \(0\.\d\d\): all 4 options are the same as existing question "A train [^"]*" on this topic/.test(w)), `a near copy on the same topic: ${why(nearTopic)}`);
   // an edit does not collide with its own question
   const { db } = importDb([stored(1, STEM)]);
   assert((await load(IMP).createDbGateLookups(db, { excludeQuestionId: 'q1' }).listExamStems(CGL, TRAINS)).length === 0, 'an edited question is a copy of itself');
@@ -349,9 +355,10 @@ async function ruleEveryPage(overrides = {}) {
   const one = async (bank, stem, opts) => (await importRows(load, bank, [csvRow(stem)], opts)).rows[0];
   // row 1,401 of the topic, row 1,401 of the exam: beyond the API's 1,000
   const near = await one([...filler(1400, { on: TRAINS }), stored(9000, STEM, { on: TRAINS })], variant(1));
-  assert(near.status === 'REJECTED' && /Near-duplicate \(0\.\d\d\) of existing version 00009000/.test(near.errors.join(' ')), `a near copy after row 1,000 of the topic: ${why(near)}`);
+  // IMPORTER-FIXPACK (owner 17 Dec 2026): a near copy is a warning; that it is NAMED proves page 2 was read
+  assert(near.status === 'ACCEPTED' && near.warnings.some((w) => /Likely duplicate \(0\.\d\d\): all 4 options are the same as existing question "A train [^"]*" on this topic/.test(w)), `a near copy after row 1,000 of the topic: ${why(near)}`);
   const exact = await one([...filler(1400), stored(9000, STEM)], STEM);
-  assert(exact.status === 'REJECTED' && /Exact duplicate of existing question version 00009000 in another topic/.test(exact.errors.join(' ')), `a copy after row 1,000 of the exam: ${why(exact)}`);
+  assert(exact.status === 'REJECTED' && /Exact duplicate of existing question "A train [^"]*" in another topic/.test(exact.errors.join(' ')), `a copy after row 1,000 of the exam: ${why(exact)}`);
   // a later page fails / answers with something that is not a list → refused, whichever lookup it is
   for (const on of [TRAINS, ALGEBRA]) {
     for (const [label, answer] of [['fails', { data: null, error: { message: 'timeout' } }], ['is not a list', { data: null, error: null }]]) {
@@ -387,21 +394,25 @@ async function ruleRepeats(overrides = {}) {
   assert(run.rows.map((r) => r.status).join() === 'IMPORTED,REJECTED,IMPORTED' && run.written.length === 2, `import: ${run.rows.map(why).join(' / ')}`);
   assert(labels([ready, ready, ready], rows) === 'ready,repeat,ready', `labels: ${labels([ready, ready, ready], rows)} — the import skips row 2`);
   assert(C.markRepeats([ready, ready], rows)[1].reasons.join() === 'Same question as row 1 of this CSV.', 'the reason');
-  // only a row that imports counts as the earlier one; another exam or other figures are another question; options do not count
+  // only a row that imports counts as the earlier one; another exam, other figures or (IMPORTER-FIXPACK, owner 17 Dec 2026) other
+  // options are another question
   assert(labels([problem, ready], rows) === 'problem,ready', 'a row that is not imported hides the next one');
   assert(labels([ready, ready], [rows[0], csvRow(STEM, { category_id: GD })]) === 'ready,ready', 'another exam');
   assert(labels([ready, ready], [csvRow(STEM, { question_image: img('a') }), csvRow(STEM, { question_image: img('b') })]) === 'ready,ready', 'other figures');
   assert(labels([ready, ready], [csvRow(STEM, { question_image: img('a') }), csvRow(STEM, { question_image: img('a') })]) === 'ready,repeat', 'the same figure');
   const opt = (c) => ({ options_type: 'image', options: JSON.stringify({ A: img(c), B: img('1'), C: img('2'), D: img('3') }) });
   assert(labels([ready, ready], [csvRow(STEM, opt('a')), csvRow(STEM, opt('b'))]) === 'ready,ready' && labels([ready, ready], [csvRow(STEM, opt('a')), csvRow(STEM, opt('a'))]) === 'ready,repeat', 'image options');
-  assert(labels([ready, ready], [csvRow(STEM), csvRow(STEM, { options: JSON.stringify({ A: '1', B: '2', C: '3', D: '4' }) })]) === 'ready,repeat', 'other options');
+  assert(labels([ready, ready], [csvRow(STEM), csvRow(STEM, { options: JSON.stringify({ A: '1', B: '2', C: '3', D: '4' }) })]) === 'ready,ready', 'other options');
   assert(/setChecks\(markRepeats\(out, rows\)\);/.test(overrides[STUDIO] ?? read(STUDIO)), 'the page does not use markRepeats');
   // the wording rule = the SQL rule (fn_question_stem_checksum)
   const sql = read(CORE_SQL);
   const fn = sql.slice(sql.indexOf('FUNCTION public.fn_question_stem_checksum'), sql.indexOf("'hex');", sql.indexOf('FUNCTION public.fn_question_stem_checksum')));
   const chars = (cls) => [...new Set([...cls.replace(/\\(.)/g, '$1')])].sort().join('');
   const sqlClass = /'\[((?:''|[^'])+?)\]', ' ', 'g'\)/.exec(fn);
-  const tsClass = /\.replace\(\/\[((?:\\.|[^\]])+)\]\/g, " "\)/.exec((overrides[CHECK] ?? read(CHECK)).slice((overrides[CHECK] ?? read(CHECK)).indexOf('export function stemKey')));
+  // IMPORTER-FIXPACK: stemKey reads the ONE copy of the rule, checksumText (lib/questions/duplicate-rule.ts)
+  assert(/export function stemKey\(stem: string\): string \{\s*return checksumText\(stem\);/.test(overrides[CHECK] ?? read(CHECK)), 'stemKey is not the shared rule');
+  const RULE_SRC = overrides[RULE] ?? read(RULE);
+  const tsClass = /\.replace\(\/\[((?:\\.|[^\]])+)\]\/g, " "\)/.exec(RULE_SRC.slice(RULE_SRC.indexOf('export function checksumText')));
   assert(sqlClass && tsClass && chars(sqlClass[1].replace(/''/g, "'")) === chars(tsClass[1]), 'the punctuation differs from the SQL rule');
   assert(fn.includes("'(^|[^0-9])\\.|\\.([^0-9]|$)', '\\1 \\2', 'g'") && fn.includes("lower(normalize(COALESCE(p_stem, ''), NFKC))"), 'the SQL rule changed');
   for (const [a, b, same] of [['What is 3.5 + 2?', 'what is  3.5 + 2', true], ['What is 3.5 + 2?', 'What is 35 + 2?', false], ['Find x.', '(Find) “x”', true], ['5 - 3', '5 + 3', false], ['ＦＩＮＤ x', 'find x', true]]) assert((C.stemKey(a) === C.stemKey(b)) === same, `"${a}" / "${b}"`);
@@ -423,11 +434,12 @@ async function ruleRepeats(overrides = {}) {
   await test('A-02 topic names: exact, then other names; never a guess; the browser = the server', async () => {
     await ruleTopics();
     return `${NAMES.length} names; ${await controls(ruleTopics, [
-      ['two topics: the first is taken (server)', RESOLVER, 'return topics.filter((t) => aliased.has(t.id) || normalizeTaxonomyName(t.name) === wanted);', 'return topics.filter((t) => aliased.has(t.id) || normalizeTaxonomyName(t.name) === wanted).slice(0, 1);'],
+      // IMPORTER-FIXPACK (F6): the exact-name step now keeps its hits in `hits` (a plural-free fallback follows it)
+      ['two topics: the first is taken (server)', RESOLVER, 'const hits = topics.filter((t) => aliased.has(t.id) || normalizeTaxonomyName(t.name) === wanted);', 'const hits = topics.filter((t) => aliased.has(t.id) || normalizeTaxonomyName(t.name) === wanted).slice(0, 1);'],
       ['two topics: the first is taken (browser)', CHECK, 'return hits.length === 1 ? hits[0] : null;', 'return hits[0] ?? null;'],
       ['inactive topics are matched', RESOLVER, "this.supabase.from('topics').select('id, name, slug, subject_id, is_active').eq('is_active', true);", "this.supabase.from('topics').select('id, name, slug, subject_id, is_active');"],
       ['another section\'s topic is matched', RESOLVER, "if (subjectId) topicQuery = topicQuery.eq('subject_id', subjectId);", ''],
-      ['a failed alias read is ignored', RESOLVER, "if (error) throw lookupError('Topic alias', error);", ''],
+      ['a failed alias read is ignored', RESOLVER, ".eq('normalized_alias', wanted).limit(1000);\n    if (error) throw lookupError('Topic alias', error);", ".eq('normalized_alias', wanted).limit(1000);"],
       ['other names before the exact name', RESOLVER, 'if (topicMatches.length === 0) topicMatches = await this.topicsByOtherName(topicRef, topics || []);', 'topicMatches = [...new Set([...topicMatches, ...(await this.topicsByOtherName(topicRef, topics || []))])];'],
       ['no other names in the browser', CHECK, '[t.name, ...(t.aliases ?? [])]', '[t.name]'],
       ['the page hides a failed read', READS, '    if (r.error || r.truncated) return null;\n    for (const a of r.data)', '    for (const a of r.data)'],
@@ -436,13 +448,14 @@ async function ruleRepeats(overrides = {}) {
   await test('A-03 the same exam under another topic: an exact copy is refused, a near copy is a warning', async () => {
     await ruleSameExam();
     return controls(ruleSameExam, [
-      ['the other-topic check is removed', GATES, 'if (other && !row.duplicateVersionId) {', 'if (false) {'],
+      // IMPORTER-FIXPACK (owner rule 17 Dec 2026): the controls follow the code to the shared rule and the new Gate 5
+      ['the other-topic check is removed', GATES, "      inExam.forEach(({ row: stored, id }) => judge(", "      [].forEach(({ row: stored, id }) => judge("],
       ['every exam is compared', IMP, "          .eq('questions.exam_id', examId)\n", ''],
       ['rejected copies count', IMP, "          .neq('questions.canonical_topic_id', topicId)\n          .neq('lifecycle_status', 'REJECTED')", "          .neq('questions.canonical_topic_id', topicId)"],
-      ['a near copy is refused', GATES, "        gate.warnings.push(\n          figures === (row.figures ?? '')", "        gate.errors.push(\n          figures === (row.figures ?? '')"],
-      ['a near copy is silent', GATES, 'if (sim < QF_NEAR_DUP_REJECT_THRESHOLD) return;', 'return;'],
-      ['an edit collides with itself', IMP, "      return rows\n        .filter((r) => !excludeQuestionId || r.question_id !== excludeQuestionId)\n        .map((r) => {", '      return rows\n        .map((r) => {'],
-      ['the page cannot label it', GATES, '`Exact duplicate of existing question version ${other.versionId.slice(0, 8)} in another topic', '`Copy of version ${other.versionId.slice(0, 8)} in another topic'],
+      ['a near copy is refused', RULE, '  if (all > 0 && shared === all) return { kind: "likely", similarity };', '  if (all > 0 && shared === all) return { kind: "exact" };'],
+      ['a near copy is silent', RULE, '  if (similarity < QF_NEAR_DUP_WARN_THRESHOLD) return null;', '  return null;'],
+      ['an edit collides with itself', IMP, "      return rows\n        .filter((r) => !excludeQuestionId || r.question_id !== excludeQuestionId)\n        .map((r) => storedForDuplicates(r));\n    },\n    findMissingImages", '      return rows\n        .map((r) => storedForDuplicates(r));\n    },\n    findMissingImages'],
+      ['the page cannot label it', GATES, "if (v.kind === 'exact') errors.push(`Exact duplicate of ${quote(stored)} ${where}", "if (v.kind === 'exact') errors.push(`Copy of ${quote(stored)} ${where}"],
     ]);
   });
   await test('A-04 the duplicate lookups read every page; a failed or cut-short lookup refuses the row', async () => {
@@ -459,12 +472,13 @@ async function ruleRepeats(overrides = {}) {
   await test('A-05 "Repeated in this CSV" = what the import skips; the wording rule = the SQL rule', async () => {
     await ruleRepeats();
     return controls(ruleRepeats, [
-      ['no label', CHECK, 'if (earlier === undefined) {', 'if (true) {'],
-      ['a row that is not imported counts', CHECK, 'c.status === "ready" ? questionKey(rows[i] ?? {}) : ""', 'questionKey(rows[i] ?? {})'],
-      ['the exam is ignored', CHECK, 'String(r.category_id ?? "").trim().toLowerCase(), wording', 'wording'],
-      ['the figures are ignored', CHECK, 'wording, names(r.question_image), optionImages', 'wording'],
-      ['a decimal point is dropped', CHECK, '/(^|[^0-9])\\.|\\.([^0-9]|$)/g, "$1 $2"', '/\\./g, ""'],
-      ['another punctuation list', CHECK, '…–—·।॥]/g', '…–—·।]/g'],
+      // IMPORTER-FIXPACK: markRepeats reads the shared rule (lib/questions/duplicate-rule.ts); the controls follow it
+      ['no label', CHECK, 'if (v.kind === "exact") return { ...c, status: "repeat" as const', 'if (false) return { ...c, status: "repeat" as const'],
+      ['a row that is not imported counts', CHECK, '    if (c.status !== "ready" || !stemKey(r.question_text ?? "")) return c;', '    if (!stemKey(r.question_text ?? "")) return c;\n    if (c.status !== "ready") { earlier.push({ i, exam: String(r.category_id ?? "").trim().toLowerCase(), id: questionIdentity(rowQuestion(r)) }); return c; }'],
+      ['the exam is ignored', CHECK, '      if (e.exam !== exam) continue;\n', ''],
+      ['the figures are ignored', RULE, '  const sameText = sameChecksum ?? (a.wording === b.wording && a.figure === b.figure && pics(a) === pics(b));', '  const sameText = sameChecksum ?? a.wording === b.wording;'],
+      ['a decimal point is dropped', RULE, '/(^|[^0-9])\\.|\\.([^0-9]|$)/g, "$1 $2"', '/\\./g, ""'],
+      ['another punctuation list', RULE, '…–—·।॥]/g', '…–—·।]/g'],
       ['the page does not label', STUDIO, 'setChecks(markRepeats(out, rows));', 'setChecks(out);'],
     ]);
   });
