@@ -21,7 +21,11 @@
  *   Q-1 169 APPLIED once in the ledger; exactly ONE CONTENT_PURGE "169 …" row; its before counts = the file's pins,
  *       its before counts match the pins (protected >= pin), its deleted counts = the pins of the purged tables, its
  *       protected after counts = its before counts
- *   Q-2 no REAL row left in any purged table (QA fixtures — created by later CI runs — are not counted)
+ *   Q-2 no REAL row left in any purged table that is OLDER than the purge (QA fixtures not counted). Q2-AFTER-IMPORT (owner,
+ *       2026-12-17): real content may come back after the purge (the owner's import of 17 Dec); a row counts only when its
+ *       own timestamp (AGE, below) is at or before 169's applied_at in schema_migration_ledger — read from the database,
+ *       never a date in this file; no applied_at → FAIL. Newer real rows are printed (INFO), never hidden.
+ *   Q-2a the per-table filters behind Q-2 count exactly what REAL_ROWS counts when nothing is cut off (same scope as 169)
  *   Q-3 the real templates: as many as pinned, all inactive
  *   Q-4 the 4 guards enabled ('O'); every trigger on the touched tables enabled; RLS on all 21
  *   Q-5 pages, no 5xx and no error boundary: anonymous /current-affairs, /exams/ssc-cgl, /mock-tests, a /learn page
@@ -33,6 +37,9 @@
  *   boundary → Q-5 fails; NC-4 a referencing table outside the reviewed lists → P-4 fails; NC-5 a certificate row on a
  *   purged attempt → P-5 fails; NC-6 a protected table below its pin / a zero table above it → P-1 fails, a protected
  *   table above its pin passes.
+ *   Live (--post), ONE rolled-back transaction — the only write of this gate, never committed: NC-9 a fixture question
+ *   (real exam + non-QA topic, no QA marker) dated one day BEFORE the purge → Q-2 FAILS; NC-10 the same fixture dated one
+ *   day AFTER the purge → not counted (the cutoff is the boundary, not a blanket exemption).
  * SAFE-NET: counts, names and HTTP statuses only — never row data, ids of people, hosts or keys.
  */
 'use strict';
@@ -41,7 +48,8 @@ const fs = require('fs');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const { pgClient, mask } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
-// LIVE-LOCK-SWEEP: the one shared transaction helper (timeouts + rollback); READ ONLY here — this gate never writes
+// LIVE-LOCK-SWEEP: the one shared transaction helper (timeouts + rollback, ALWAYS rolled back); every check is READ ONLY
+// except NC-9 / NC-10 (one fixture question in a rolled-back transaction — never committed)
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
 
 const MIGRATION = '20261211000169_content_purge_full.sql';
@@ -123,6 +131,44 @@ const REAL_ROWS = `${SPLIT}
     'qa_mocks', (select count(*) from public.mock_tests) - (select count(*) from rm),
     'qa_templates', (select count(*) from public.mock_templates) - (select count(*) from rt),
     'qa_attempts', (select count(*) from public.test_attempts) - (select count(*) from ra)) j`;
+
+/**
+ * Q2-AFTER-IMPORT (owner 2026-12-17): the timestamp each purged table is aged by. question_options has no timestamp: an
+ * option is written with its version, so it is as old as its version (question_versions.created_at).
+ */
+const AGE = {
+  questions: 'created_at', question_versions: 'created_at', question_options: null, question_answers: 'created_at',
+  question_version_authoring: 'created_at', question_sources: 'created_at', question_subtopic_suggestions: 'created_at',
+  mock_tests: 'created_at', mock_sections: 'created_at', mock_questions: 'created_at', test_attempts: 'created_at',
+  attempt_answers: 'created_at', attempt_proctor_events: 'occurred_at', test_results: 'created_at', section_results: 'created_at',
+  user_mistake_vault: 'created_at', user_mistake_occurrences: 'occurred_at', user_question_bookmarks: 'created_at',
+  practice_answers: 'answered_at', question_errata_reports: 'created_at',
+};
+/** the same real-row membership as REAL_ROWS, per table, on the alias x (Q-2a proves the two agree) */
+const viaQV = '(x.question_id in (select id from rq) or x.question_version_id in (select id from rv))';
+const MEMBER = {
+  questions: 'x.id in (select id from rq)', question_versions: 'x.id in (select id from rv)',
+  question_options: 'x.question_version_id in (select id from rv)', question_answers: 'x.question_version_id in (select id from rv)',
+  question_version_authoring: 'x.version_id in (select id from rv)', question_sources: 'x.question_id in (select id from rq)',
+  question_subtopic_suggestions: 'x.question_id in (select id from rq)', mock_tests: 'x.id in (select id from rm)',
+  mock_sections: 'x.mock_test_id in (select id from rm)', mock_questions: 'x.mock_test_id in (select id from rm)',
+  test_attempts: 'x.id in (select id from ra)', attempt_answers: 'x.attempt_id in (select id from ra)',
+  attempt_proctor_events: 'x.attempt_id in (select id from ra)', test_results: 'x.id in (select id from rr)',
+  section_results: 'x.test_result_id in (select id from rr)', user_mistake_vault: 'x.id in (select id from rmv)',
+  user_mistake_occurrences: '(x.vault_id in (select id from rmv) or x.question_id in (select id from rq) or x.question_version_id in (select id from rv))',
+  user_question_bookmarks: viaQV, practice_answers: viaQV, question_errata_reports: viaQV,
+};
+const ageClause = (t) => (AGE[t] ? `x.${AGE[t]} <= $1::timestamptz`
+  : 'exists (select 1 from public.question_versions v where v.id = x.question_version_id and v.created_at <= $1::timestamptz)');
+/** real rows per purged table that are at or before $1 (169's applied_at; 'infinity' = every real row, for Q-2a) */
+const REAL_ROWS_BY_AGE = `${SPLIT}
+  select jsonb_build_object(${PURGED.map((t) => `'${t}', (select count(*) from public.${t} x where ${MEMBER[t]} and ${ageClause(t)})`).join(',\n    ')}) j`;
+/** the maps cover exactly the 20 purged tables of the migration (fail closed on a table added to 169's list) */
+const mapGaps = (purged = PURGED) => [...new Set([...purged, ...Object.keys(AGE), ...Object.keys(MEMBER)])]
+  .filter((t) => !purged.includes(t) || !(t in AGE) || !(t in MEMBER));
+/** the cutoff: 169's applied_at, exactly one APPLIED ledger row with a time; anything else → null (Q-2 FAILS) */
+const cutoffOf = (rows) => (rows.length === 1 && rows[0].applied_at ? rows[0].applied_at : null);
+const LEDGER_TIME = `select applied_at from public.schema_migration_ledger where filename = $1 and status = 'APPLIED'`;
 
 // ---------------------------------------------------------------- pure checks (also used by the negative controls)
 /** pin comparison (REVIEW CHANGE 2): protected tables >= pin, everything else exact; returns the keys that differ */
@@ -242,6 +288,7 @@ async function pre(c) {
 async function post(c) {
   const one = async (s, p) => (await c.query(s, p)).rows[0];
   let totalQuestions = -1;
+  let cutoff = null;
   await withLiveTransaction(c, async () => {
     const led = await one(`select count(*) filter (where status = 'APPLIED')::int a, count(*)::int n from public.schema_migration_ledger where filename = $1`, [MIGRATION]);
     const rows = (await c.query(`select old_value, new_value from public.admin_audit_logs where action_type = 'CONTENT_PURGE' and reason like '169 %'`)).rows;
@@ -251,8 +298,22 @@ async function post(c) {
 
     const real = (await one(REAL_ROWS)).j;
     totalQuestions = Number(real.questions) + Number(real.qa_questions);
-    const left = realLeft(real);
-    chk('Q-2 no real row left in any of the 20 purged tables (QA fixtures not counted)', left.length === 0, left.map((t) => `${t} ${real[t]}`).join(', '));
+    // Q2-AFTER-IMPORT: the cutoff from the database, the age columns from the catalog (both fail closed)
+    cutoff = cutoffOf((await c.query(LEDGER_TIME, [MIGRATION])).rows);
+    const cols = (await c.query(`select table_name t, column_name c from information_schema.columns
+        where table_schema = 'public' and table_name = any($1) and data_type like 'timestamp%'`, [PURGED])).rows;
+    const noCol = PURGED.filter((t) => !cols.some((x) => x.t === (AGE[t] ? t : 'question_versions') && x.c === (AGE[t] || 'created_at')));
+    const gaps = mapGaps();
+    const all = (await one(REAL_ROWS_BY_AGE, ['infinity'])).j;
+    const differs = PURGED.filter((t) => Number(all[t]) !== Number(real[t]));
+    chk('Q-2a the per-table filters of Q-2 count exactly what REAL_ROWS counts (same real / QA split as 169; every purged table aged)',
+      gaps.length === 0 && noCol.length === 0 && differs.length === 0, JSON.stringify({ gaps, noCol, differs: differs.map((t) => `${t} ${all[t]} ≠ ${real[t]}`) }));
+    const old = cutoff ? (await one(REAL_ROWS_BY_AGE, [cutoff])).j : null;
+    const left = old ? realLeft(old) : ['(no applied_at for 169)'];
+    const newer = PURGED.filter((t) => Number(real[t]) - Number(old ? old[t] : 0) > 0).map((t) => `${t} ${Number(real[t]) - Number(old[t])}`);
+    if (old && newer.length) console.log(`INFO Q-2 real rows created after the purge (not counted): ${newer.join(', ')}`);
+    chk('Q-2 no real row older than the purge in any of the 20 purged tables (cutoff = 169 applied_at from the ledger; QA fixtures not counted)',
+      !!old && left.length === 0, old ? left.map((t) => `${t} ${old[t]}`).join(', ') : 'no single APPLIED ledger row with applied_at for 169');
     chk(`Q-3 the real templates: ${PINS.mock_templates} (pinned), none active`,
       Number(real.real_templates) === Number(PINS.mock_templates) && Number(real.real_templates_active) === 0, `${real.real_templates} / active ${real.real_templates_active}`);
 
@@ -264,6 +325,9 @@ async function post(c) {
       guardsOn && g.every((x) => x.e === 'O') && rls.length === RLS_TABLES.length && rls.every((x) => x.r),
       JSON.stringify({ off: g.filter((x) => x.e !== 'O').map((x) => `${x.t}.${x.g}`), rlsOff: rls.filter((x) => !x.r).map((x) => x.relname) }));
   }, { readOnly: true });
+
+  // ---------- NC-9 / NC-10 (Q2-AFTER-IMPORT): a fixture question in ONE rolled-back transaction (never committed)
+  await liveAgeControls(c, cutoff);
 
   // ---------- Q-5 pages
   const anon = ['/current-affairs', '/exams/ssc-cgl', '/mock-tests'];
@@ -316,9 +380,38 @@ async function post(c) {
     `status ${a.status}`);
 }
 
+/** NC-9 / NC-10: the real Q-2 query on a fixture question dated before / after the purge, inside a rolled-back transaction */
+async function liveAgeControls(c, cutoff) {
+  if (!cutoff) {
+    chk('NC-9 a fixture question older than the purge → Q-2 FAILS', false, 'no cutoff (Q-2 already failed)');
+    chk('NC-10 a fixture question newer than the purge → not counted', false, 'no cutoff (Q-2 already failed)');
+    return;
+  }
+  await withLiveTransaction(c, async () => {
+    const one = async (s, p) => (await c.query(s, p)).rows[0];
+    const exam = await one(`select id from public.exams where slug not like 'qa-%' order by slug limit 1`);
+    const topic = await one(`select id from public.canonical_taxonomy_nodes n
+        where not coalesce(n.is_qa_fixture, false) and coalesce(n.metadata->>'source', '') not like 'QA_FIXTURE%' order by id limit 1`);
+    if (!exam || !topic) throw new Error('SETUP: no real exam / non-QA topic for the NC-9 fixture');
+    const count = async () => Number((await one(REAL_ROWS_BY_AGE, [cutoff])).j.questions);
+    const base = await count();
+    await c.query('savepoint nc9');
+    await c.query(`insert into public.questions (canonical_topic_id, exam_id, created_at, updated_at) values ($1, $2, $3::timestamptz - interval '1 day', $3::timestamptz - interval '1 day')`, [topic.id, exam.id, cutoff]);
+    const withOld = (await one(REAL_ROWS_BY_AGE, [cutoff])).j;
+    chk('NC-9 a fixture question older than the purge → Q-2 FAILS (rolled back)', Number(withOld.questions) === base + 1 && realLeft(withOld).includes('questions'),
+      `questions ${base} → ${withOld.questions}`);
+    await c.query('rollback to savepoint nc9');
+    await c.query(`insert into public.questions (canonical_topic_id, exam_id, created_at, updated_at) values ($1, $2, $3::timestamptz + interval '1 day', $3::timestamptz + interval '1 day')`, [topic.id, exam.id, cutoff]);
+    const withNew = await count();
+    chk('NC-10 the same fixture newer than the purge → not counted by Q-2 (rolled back)', withNew === base, `questions ${base} → ${withNew}`);
+  });
+}
+
 function negativeControls() {
   const real = Object.fromEntries(PURGED.map((t) => [t, 0]));
-  chk('NC-1 a purged table with one real row → Q-2 FAILS', realLeft({ ...real, practice_answers: 1 }).length === 1);
+  chk('NC-1 a purged table with one real row → Q-2 FAILS; a purged table missing from the age maps → Q-2a FAILS; no applied_at → no cutoff',
+    realLeft({ ...real, practice_answers: 1 }).length === 1 && mapGaps([...PURGED, 'new_purged_table']).includes('new_purged_table')
+      && cutoffOf([]) === null && cutoffOf([{ applied_at: null }]) === null && cutoffOf([{ applied_at: 'x' }, { applied_at: 'y' }]) === null && cutoffOf([{ applied_at: 'x' }]) === 'x');
   const before = { ...PINS };
   const after = { ...PINS, coin_ledger: Number(PINS.coin_ledger) - 1 };
   const deleted = Object.fromEntries(PURGED.map((t) => [t, PINS[t]]));

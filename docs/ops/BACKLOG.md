@@ -2733,3 +2733,16 @@ functions and reads only the user's own batch ids with the service role.
 the 17 Dec train added 2–50 KiB.
 **The rule:** every lane reports its Worker size (WORKER-SIZE in the deploy, or a local OpenNext build before the push) next to
 the cap. Above 21,800 KiB a lane stops for the owner's review before it pushes. The gate and the cap stay as they are.
+
+## LIVE-FLAKE-C3 (2026-12-17, owner): EXAM-CATEGORIES-LIVE C-3 hit a lock timeout (55P03)
+
+**What:** in the final live dispatch 50102567258 (main 3492b39a), EXAM-CATEGORIES-LIVE C-3 failed with sqlstate
+[C-3=23505, C-3=55P03]: of the four slug clashes it expects to be refused with 23505, one waited past the 3 s lock_timeout
+(LIVE-LOCK-SAFETY) instead. C-3 writes `exams` (an insert with a category slug, the rename of qa-syllabus-test) and
+`exam_categories` inside its rolled-back transaction; another session held a lock on one of those rows. C-1, C-2 and
+C-4 of the same run passed; the gate passed in every earlier dispatch and nightly. Not caused by PAGE-AUTH-REDIRECTS
+(no SQL, no exam code).
+**The task (no action yet):** find the lock holder: a parallel live gate that writes `exams` (the db shard is serialized,
+but live-journeys / dbfree / security run beside it), or an admin session in production. If it recurs: name the
+statement in the C-3 detail (which of the four), and retry the chunk once on 55P03 as `scripts/db/live-safety.cjs` says,
+instead of failing on the first lock timeout.
