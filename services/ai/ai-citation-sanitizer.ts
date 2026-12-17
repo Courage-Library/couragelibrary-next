@@ -30,9 +30,51 @@
  * - NEVER mutate immutable published records directly.
  */
 
-// Strict regex matching all known external AI citation and footnote syntax
-export const AI_CITATION_ARTIFACT_REGEX =
-  /(:contentReference\[oaicite:\d+\](?:\{index=\d+\})?)|(\[oaicite:\d+\](?:\{index=\d+\})?)|(:contentReference\[[^\]]*\](?:\{[^}]*\})?)|(:citationReference\[[^\]]*\](?:\{[^}]*\})?)|(:sourceReference\[[^\]]*\](?:\{[^}]*\})?)|(【\d+(?::\d+)?†[^】]*】)|(\[(?:cite|citation):\s*\d+\])/gi;
+import { nextIndexFinder } from '@/lib/text/next-index';
+
+// KNOWLEDGE-SANITIZER-PERF: all known external AI citation and footnote syntax. The markers with free text inside stop at
+// their opening here; findCitationArtifacts() finds their close, so an unclosed marker never rescans the rest of the text.
+// This file is also bundled for the browser: no regex lookbehind (older Safari cannot parse it).
+// Group 1 = an opened :contentReference[ / :citationReference[ / :sourceReference[   Group 2 = an opened 【N† / 【N:M†
+const AI_CITATION_START_REGEX =
+  /:contentReference\[oaicite:\d+\](?:\{index=\d+\})?|\[oaicite:\d+\](?:\{index=\d+\})?|\[(?:cite|citation):\s*\d+\]|(:(?:contentReference|citationReference|sourceReference)\[)|(【\d+(?::\d+)?†)/gi;
+
+interface ArtifactRange {
+  start: number;
+  end: number;
+}
+
+/** Every citation artifact in the text, left to right, in time proportional to its length. */
+function findCitationArtifacts(text: string): ArtifactRange[] {
+  const ranges: ArtifactRange[] = [];
+  const start = new RegExp(AI_CITATION_START_REGEX.source, 'gi');
+  const nextBracket = nextIndexFinder(text, ']');
+  const nextBrace = nextIndexFinder(text, '}');
+  const nextLenticular = nextIndexFinder(text, '】');
+  let match: RegExpExecArray | null;
+
+  while ((match = start.exec(text)) !== null) {
+    let end = start.lastIndex;
+    if (match[1] || match[2]) {
+      const close = match[1] ? nextBracket(end) : nextLenticular(end);
+      if (close === -1) {
+        // never closed, so not an artifact: go on from the next character
+        start.lastIndex = match.index + 1;
+        continue;
+      }
+      end = close + 1;
+      // the optional {…} directly after ]
+      if (match[1] && text[end] === '{') {
+        const brace = nextBrace(end + 1);
+        if (brace !== -1) end = brace + 1;
+      }
+    }
+    ranges.push({ start: match.index, end });
+    start.lastIndex = end;
+  }
+
+  return ranges;
+}
 
 export interface DetectedArtifact {
   token: string;
@@ -53,13 +95,10 @@ export function detectAiCitationArtifacts(content: string): DetectedArtifact[] {
   let runningIndex = 0;
 
   lines.forEach((line, lineIdx) => {
-    let match: RegExpExecArray | null;
-    const regex = new RegExp(AI_CITATION_ARTIFACT_REGEX.source, 'gi');
-
-    while ((match = regex.exec(line)) !== null) {
+    for (const { start, end } of findCitationArtifacts(line)) {
       results.push({
-        token: match[0],
-        index: runningIndex + match.index,
+        token: line.slice(start, end),
+        index: runningIndex + start,
         line: lineIdx + 1,
       });
     }
@@ -80,27 +119,29 @@ export function sanitizeAiCitationArtifacts(content: string): string {
   }
 
   // Fast check: if no artifact pattern exists, return unchanged
-  if (!AI_CITATION_ARTIFACT_REGEX.test(content)) {
+  const artifacts = findCitationArtifacts(content);
+  if (artifacts.length === 0) {
     return content;
   }
 
-  // Reset regex state after test()
-  AI_CITATION_ARTIFACT_REGEX.lastIndex = 0;
-
-  // Replace artifact:
-  // If the artifact token is preceded by non-space and followed by non-space, replace with space
-  // Otherwise replace with empty string
-  let cleaned = content.replace(AI_CITATION_ARTIFACT_REGEX, (match, ...args) => {
-    return ' ';
-  });
+  // Replace each artifact with one space (the spacing is cleaned up below)
+  const kept: string[] = [];
+  let position = 0;
+  for (const { start, end } of artifacts) {
+    kept.push(content.slice(position, start));
+    position = end;
+  }
+  kept.push(content.slice(position));
+  let cleaned = kept.join(' ');
 
   // Clean up punctuation spacing:
   // e.g. "word , next" -> "word, next"
-  cleaned = cleaned.replace(/[ \t]+([,.;:!?])/g, '$1');
+  // KNOWLEDGE-SANITIZER-PERF: the mark is optional so that every run of spaces is matched once; a run without one stays
+  cleaned = cleaned.replace(/[ \t]+([,.;:!?])?/g, (run: string, mark?: string) => mark ?? run);
 
   // e.g. " ( " -> " ("
   cleaned = cleaned.replace(/([(\[])[ \t]+/g, '$1');
-  cleaned = cleaned.replace(/[ \t]+([)\]])/g, '$1');
+  cleaned = cleaned.replace(/[ \t]+([)\]])?/g, (run: string, close?: string) => close ?? run);
 
   // e.g. "word   next" -> "word next" (collapse duplicate inline whitespace)
   cleaned = cleaned.replace(/([^\n\S]){2,}/g, ' ');

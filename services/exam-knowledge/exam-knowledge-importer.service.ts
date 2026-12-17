@@ -45,7 +45,8 @@ export class ExamKnowledgeImporterService {
 
     // Match standard markdown code block: ```json ... ``` or ``` ... ```
     const fenceRegex = /^```(?:json)?\s*\n([\s\S]*?)\n```$/i;
-    const match = cleaned.match(fenceRegex);
+    // KNOWLEDGE-SANITIZER-PERF: without the closing fence at the very end the regex cannot match, it only tries every newline
+    const match = cleaned.endsWith('\n```') ? cleaned.match(fenceRegex) : null;
     if (match && match[1]) {
       cleaned = match[1].trim();
     } else {

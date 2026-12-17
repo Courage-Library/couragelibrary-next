@@ -14,6 +14,7 @@
  */
 
 import { CompilationError } from '@/types/learning-compiler';
+import { nextIndexFinder } from '@/lib/text/next-index';
 
 export const APPROVED_COMPONENTS = [
   'FormulaCard',
@@ -55,6 +56,36 @@ export interface MdxSecurityScanResult {
   warnings: string[];
   componentsFound: string[];
   detectedUrls: string[];
+}
+
+/**
+ * The target of every href= / src= / url= attribute and every Markdown link [text](target), in order of appearance.
+ * KNOWLEDGE-SANITIZER-PERF: the same matches as (?:href|src|url)\s*=\s*["']([^"']+)["'] | \[[^\]]+\]\(([^)]+)\), but an
+ * unclosed "[" or "(" never rescans the rest of the text.
+ */
+function findUrlTargets(content: string): string[] {
+  const targets: string[] = [];
+  const start = /(?:href|src|url)\s*=\s*["']([^"']+)["']|\[/gi;
+  const nextBracket = nextIndexFinder(content, ']');
+  const nextParen = nextIndexFinder(content, ')');
+  let match: RegExpExecArray | null;
+
+  while ((match = start.exec(content)) !== null) {
+    if (match[1] !== undefined) {
+      targets.push(match[1]);
+      continue;
+    }
+    // "[": at least one character, then "](", at least one character, then ")" — otherwise go on from the next character
+    const textEnd = nextBracket(match.index + 1);
+    if (textEnd <= match.index + 1 || content[textEnd + 1] !== '(') continue;
+    const targetStart = textEnd + 2;
+    const targetEnd = nextParen(targetStart);
+    if (targetEnd <= targetStart) continue;
+    targets.push(content.slice(targetStart, targetEnd));
+    start.lastIndex = targetEnd + 1;
+  }
+
+  return targets;
 }
 
 export class MdxSecurityScanner {
@@ -165,41 +196,38 @@ export class MdxSecurityScanner {
     }
 
     // 4. URL Schemes Check
-    const urlMatches = content.match(/(?:href|src|url)\s*=\s*["']([^"']+)["']|\[[^\]]+\]\(([^)]+)\)/gi);
-    if (urlMatches) {
-      const urlRegex = /(?:href|src|url)\s*=\s*["']([^"']+)["']|\[[^\]]+\]\(([^)]+)\)/i;
-      urlMatches.forEach((match) => {
-        const parts = urlRegex.exec(match);
-        const urlStr = parts ? (parts[1] || parts[2] || '').trim() : '';
-        if (urlStr) {
-          detectedUrls.push(urlStr);
+    findUrlTargets(content).forEach((target) => {
+      const urlStr = target.trim();
+      if (urlStr) {
+        detectedUrls.push(urlStr);
 
-          // Check dangerous schemes
-          const lowerUrl = urlStr.toLowerCase();
-          if (
-            lowerUrl.startsWith('javascript:') ||
-            lowerUrl.startsWith('data:') ||
-            lowerUrl.startsWith('vbscript:') ||
-            lowerUrl.startsWith('file:') ||
-            lowerUrl.startsWith('blob:')
-          ) {
-            errors.push({
-              code: 'UNSAFE_URL',
-              severity: 'FATAL',
-              path: urlStr,
-              message: `Dangerous URL scheme detected in "${urlStr}". Only ${SAFE_URL_SCHEMES.join(', ')} are permitted.`,
-            });
-          }
+        // Check dangerous schemes
+        const lowerUrl = urlStr.toLowerCase();
+        if (
+          lowerUrl.startsWith('javascript:') ||
+          lowerUrl.startsWith('data:') ||
+          lowerUrl.startsWith('vbscript:') ||
+          lowerUrl.startsWith('file:') ||
+          lowerUrl.startsWith('blob:')
+        ) {
+          errors.push({
+            code: 'UNSAFE_URL',
+            severity: 'FATAL',
+            path: urlStr,
+            message: `Dangerous URL scheme detected in "${urlStr}". Only ${SAFE_URL_SCHEMES.join(', ')} are permitted.`,
+          });
         }
-      });
-    }
+      }
+    });
 
     // 5. JSX Component Allowlist Enforcement
     const componentRegex = /<([A-Z][a-zA-Z0-9]+)[\s>/]/g;
+    const seenComponents = new Set<string>(); // KNOWLEDGE-SANITIZER-PERF: not componentsFound.includes() per match
     let compMatch: RegExpExecArray | null;
     while ((compMatch = componentRegex.exec(content)) !== null) {
       const compName = compMatch[1];
-      if (!componentsFound.includes(compName)) {
+      if (!seenComponents.has(compName)) {
+        seenComponents.add(compName);
         componentsFound.push(compName);
       }
 

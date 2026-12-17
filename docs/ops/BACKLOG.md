@@ -2687,23 +2687,30 @@ asks first (`components/admin/questions/start-over.tsx`). Low priority: the batc
 **The task:** decide whether "Import more" uses the same question; if so, change the rule A-06 of `scripts/test_step3_align.cjs`
 (it pins "Import more" as the one button that clears without a question).
 
-## KNOWLEDGE-SANITIZER-PERF (PAYLOAD-CAP-80K, 2026-12-17 — owner; priority: NEXT after the importer train)
+## KNOWLEDGE-SANITIZER-PERF (PAYLOAD-CAP-80K, 2026-12-17 — owner) — BUILT 2026-12-17, waits for its release
 
-**What:** cleaning a hostile guide is super-linear. Measured locally through the real import pipeline (no database):
+**What it was:** cleaning and checking a hostile guide was quadratic: a paste of 90,000 characters (the largest the guard lets
+through) cost 18–33 s locally, against the Worker's 30 s of CPU. Staff-only (`/admin/knowledge/write`).
 
-| Guide | Normal text | One citation mark + a long run of spaces | Only `[` characters |
+| Step | File | Worst case before (90,000 characters) | Now |
 |---|---|---|---|
-| 64,000 characters | ~4 ms | ~9 s | ~4.6 s |
-| 80,000 characters | ~4 ms | ~16 s | ~7.6 s |
-| 90,000 characters (the largest paste the guard lets through) | ~4 ms (guide + outer spaces) | 23–33 s (CPU ~24 s) | 17–19 s (CPU ~13 s) |
+| Code-fence regex | `exam-knowledge-importer.service.ts` | 4.4 s (fence + newlines) | < 0.1 s |
+| Citation marks, never closed (clean + detect) | `ai-citation-sanitizer.ts` | ~6 s (`【1†` repeated) | < 0.1 s |
+| Spaces before a mark or bracket (two regexes) | `ai-citation-sanitizer.ts` | ~19 s (one mark + spaces) | < 0.1 s |
+| Markdown links | `mdx-security-scanner.ts` | ~9 s (only `[`) | < 0.1 s |
+| Component list | `mdx-security-scanner.ts` | 0.35 s (all different names) | < 0.1 s |
 
-Only signed-in staff can reach it (`/admin/knowledge/write`). The Worker allows 30 s of CPU per request. PAYLOAD-CAP-80K
-refuses a raw paste over 90,000 characters before any cleaning (the first draft's 160,000 let a ~88 s case through), but a
-hostile paste **up to** 90,000 is still cleaned and scanned in full, because Gate 1's 80,000 ceiling is only checked
-afterwards. That is close to the Worker's 30 s; a request over it is stopped (nothing is saved).
-**Suspects (read from the code, not yet profiled):** the `[ \t]+([,.;:!?])` and `[ \t]+([)\]])` replacements in
-`services/ai/ai-citation-sanitizer.ts` (spaces), and the `\[[^\]]+\]\(` link pattern in `services/mdx-security-scanner.ts`
-(`[` characters).
-**The task:** find the super-linear step(s), make them linear with the same output on every existing sanitiser and scanner
-test, and add a time gate with the old pattern as its negative control. Both files are pinned by ADMIN-UX-6 K-17, and the
-scanner is a security gate, so the release needs a live dispatch.
+**Output unchanged:** gate KNOWLEDGE-SANITIZER-PERF runs the current code next to the approved files of before
+(`scripts/fixtures/knowledge_sanitizer_perf/`): all fixtures, 200 generated guides (English + Hindi) and random hostile
+inputs (40,000 in CI; 400,000 checked once with `--inputs=400000`). The comment on `refuseOversizedRawInput` in the
+validator still calls the cleaner super-linear: that file was left byte-identical on purpose.
+**Release:** after PAYLOAD-CAP-80K; it touches the scanner, so one live dispatch (or the combined one if still pending).
+
+## ARTICLE-RENDER-LINK-PERF (KNOWLEDGE-SANITIZER-PERF, 2026-12-17 — owner; not in that lane)
+
+**What:** `components/exams/exam-mdx-article-renderer.tsx:51` (`renderInlineMarkdown`) has the same slow link pattern,
+`\[[^\]]+\]\(([^)]+)\)`. Measured locally on the regex alone: 79,000 `[` characters in one paragraph take ~6 s. A guide like
+that passes the five checks (it holds nothing unsafe), so opening its draft or page would be slow. Only staff can save one.
+**The task:** the same fix pattern (`lib/text/next-index.ts`: remember the next closing bracket), identical rendered output on
+every guide fixture, and a time gate with the old pattern as its control. Check the bold, italic and code alternatives of the
+same regex as well. The file is bundled for the browser: no regex lookbehind.

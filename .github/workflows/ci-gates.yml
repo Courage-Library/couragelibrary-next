@@ -267,6 +267,7 @@ jobs:
           q UNDERLINE-RENDER node scripts/test_underline_render.cjs || fail=1
           q IMPORTER-POLISH-B node scripts/test_importer_polish_b.cjs || fail=1
           q STEP3-ALIGN node scripts/test_step3_align.cjs || fail=1
+          q KNOWLEDGE-SANITIZER-PERF node scripts/test_knowledge_sanitizer_perf.cjs || fail=1
           q SMOKE-GOOGLE-CONFIG-1 node scripts/test_smoke_google_config1.cjs || fail=1
           q ADMIN-CONSISTENCY-1 node scripts/test_admin_consistency1.cjs || fail=1
           q EXAM-PUBLISH-ADMIN-ONLY node scripts/test_exam_publish_admin_only.cjs || fail=1

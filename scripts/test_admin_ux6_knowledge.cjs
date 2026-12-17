@@ -701,11 +701,14 @@ test('K-16 "Needs a cycle" + Add cycle; step bar; one next action per stage; moc
 });
 
 // ================================================================ K-17
+// KNOWLEDGE-SANITIZER-PERF (owner, 2026-12-17): the importer, scanner and sanitiser pins moved to the linear versions; gate
+// KNOWLEDGE-SANITIZER-PERF runs them next to the versions pinned before (e6d4fe48…, 94436c52…, 5f6d8964…): same output
 const UNTOUCHED = {
-  'services/exam-knowledge/exam-knowledge-importer.service.ts': 'e6d4fe48785546b5',
+  'services/exam-knowledge/exam-knowledge-importer.service.ts': 'e28745dfc3f03c63',
   'services/exam-knowledge/exam-knowledge-validator.service.ts': '748069bca0bf7a81',
-  'services/mdx-security-scanner.ts': '94436c5220a1f73b',
-  'services/ai/ai-citation-sanitizer.ts': '5f6d8964061ccf3f',
+  'services/mdx-security-scanner.ts': '7a032351d65a0f53',
+  'services/ai/ai-citation-sanitizer.ts': 'd2fe0915d439a393',
+  'lib/text/next-index.ts': '0522bc1a7667d107',
   'actions/exam-knowledge-prompt.actions.ts': '3f7077f6c7593f8a',
   'actions/exam-knowledge-import.actions.ts': '190d9158c9661341',
   'services/exam-knowledge/exam-knowledge-prompt-builder.service.ts': '70b6ddfdc69558fe',
@@ -736,6 +739,8 @@ const cut = (s, from, to) => {
   return s.slice(0, a) + s.slice(b);
 };
 const withoutGuard = (s) => cut(s, '    // 0. PAYLOAD-CAP-80K', '    // 1. JSON Extraction');
+/** KNOWLEDGE-SANITIZER-PERF: the importer's one other change, the shortcut in front of the code-fence regex, taken back */
+const withoutShortcut = (s) => swap(cut(s, '    // KNOWLEDGE-SANITIZER-PERF', '    const match = '), "cleaned.endsWith('\\n```') ? cleaned.match(fenceRegex) : null", 'cleaned.match(fenceRegex)');
 const CAP_TARGET = { examId: 'e1', examSlug: 'ssc-cgl', examName: 'SSC CGL', cycleYear: 2026, moduleKey: 'ELIGIBILITY', language: 'en', promptContractVersion: 'v' };
 /** a valid guide whose JSON is exactly n characters */
 function guideOf(n) {
@@ -759,7 +764,7 @@ function guideOf(n) {
 }
 test('K-18 guide ceiling 80,000 (80,001 refused) · raw paste 90,000 (90,001 refused before any cleaning) · all else unchanged', async () => {
   // a) the two additions are the ONLY change to the approved files
-  assert(sha(withoutGuard(read(IMPORTER))) === 'b8303735ef0217b1', 'the importer changed beyond the raw-length guard');
+  assert(sha(withoutShortcut(withoutGuard(read(IMPORTER)))) === 'b8303735ef0217b1', 'the importer changed beyond the raw-length guard and the fence shortcut');
   const NEXT = 'export interface ValidationContextOptions';
   const oldValidator = cut(cut(read(VALIDATOR), '/** PAYLOAD-CAP-80K (owner', NEXT).replace(NEXT, () => `const MAX_PAYLOAD_SIZE = 64000;\n\n${NEXT}`), '  /**\n   * PAYLOAD-CAP-80K: refuses', '  /**\n   * GATE 1: Schema');
   assert(sha(oldValidator) === 'dc1a68016ded2622', `the validator changed beyond the ceiling and the raw-length rule (${sha(oldValidator)})`);
