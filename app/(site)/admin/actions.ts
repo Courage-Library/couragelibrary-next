@@ -108,6 +108,13 @@ export interface BulkImportQuestionRecord {
   pyq_source?: string;
   is_active?: boolean | string;
   language?: string;
+  /** IMPORTER-POLISH-B: optional columns, checked by the CSV importer */
+  exam_date?: string;
+  shift?: string;
+  right_pct?: string;
+  time_sensitive?: string;
+  /** the explanation was written by an AI (the page's switch; on unless it says false): a staff-only mark until approval */
+  explanation_ai?: boolean;
 }
 
 /**
@@ -128,6 +135,7 @@ export async function importBulkQuestionsAction(
     mode: mode === "dry-run" ? "dry-run" : "commit",
     actorId: authCheck.userId,
     supabase: createAdminServerSupabaseClient(),
+    rowMetadata: rows.map((r) => (r.explanation_ai === false ? null : { explanationAi: true })),
   });
 
   const errors = summary.rows
@@ -859,7 +867,14 @@ function questionFormToItem(formData: FormData): QuestionAuthoringItem {
     sourceType: pyqYear || pyqSource ? "PYQ" : "ORIGINAL",
   };
   if (pyqYear || pyqSource) {
-    item.pyq = { examSlug: pyqSource, year: Number(pyqYear), reference: `${pyqSource} ${pyqYear}`.trim() };
+    item.pyq = {
+      examSlug: pyqSource,
+      year: Number(pyqYear),
+      reference: `${pyqSource} ${pyqYear}`.trim(),
+      // IMPORTER-POLISH-B: only a form that shows these two fields sends them (empty = cleared)
+      ...(formData.has("pyqShift") ? { shift: text("pyqShift") || null } : {}),
+      ...(formData.has("pyqExamDate") ? { examDate: text("pyqExamDate") || null } : {}),
+    };
   }
   if (text("questionImageUrl")) item.question_image_url = text("questionImageUrl");
   return item as unknown as QuestionAuthoringItem;

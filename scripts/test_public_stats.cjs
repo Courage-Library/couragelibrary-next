@@ -99,11 +99,13 @@ function world() {
   ];
   const q = (id, topic, status = 'published') => ({ id, canonical_topic_id: topic, status });
   const questions = [q('q-good', 't-num'), q('q-good2', 't-num'), q('q-res', 't-num'), q('q-mock', 't-num'), q('q-arch', 't-num'), q('q-img', 't-num'), q('q-key', 't-num'), q('q-noexp', 't-num'), q('q-nolesson', 't-nolesson'), q('q-fix', 't-fix'), q('q-draft', 't-num', 'draft'), q('q-testlesson', 't-test')];
+  // IMPORTER-POLISH-B: a published, valid question with the time-sensitive mark — never counted, never a sample
+  questions.push({ ...q('q-time', 't-num'), time_sensitive: true });
   const opts = (vid, extra = {}) => ['A', 'B', 'C', 'D'].map((k, i) => ({ option_key: k, option_text: `opt ${k}`, option_image_url: null, order_index: i, ...(extra[k] || {}) }));
   const v = (qid, over = {}) => ({ id: 'v-' + qid, question_id: qid, language: 'en', question_text: `Question ${qid}?`, question_image_url: null, is_current: true, lifecycle_status: 'PUBLISHED',
     question_options: opts('v-' + qid), question_answers: [{ correct_option_key: 'C', explanation_md: 'Because the long explanation says so, clearly.' }], ...over });
   const versions = [v('q-good'), v('q-good2'), v('q-res'), v('q-mock'), v('q-arch'), v('q-img', { question_image_url: 'https://x/img.png' }), v('q-key', { question_answers: [{ correct_option_key: 'E', explanation_md: 'Because the long explanation says so, clearly.' }] }),
-    v('q-noexp', { question_answers: [{ correct_option_key: 'B', explanation_md: 'short' }] }), v('q-nolesson'), v('q-fix'), v('q-draft'), v('q-testlesson')];
+    v('q-noexp', { question_answers: [{ correct_option_key: 'B', explanation_md: 'short' }] }), v('q-nolesson'), v('q-fix'), v('q-draft'), v('q-testlesson'), v('q-time')];
   const mockUse = [
     { question_version_id: 'v-q-mock', mock_tests: { status: 'published', is_dynamic: false, created_for_user_id: null } },
     { question_version_id: 'v-q-arch', mock_tests: { status: 'archived', is_dynamic: false, created_for_user_id: null } },
@@ -131,8 +133,8 @@ function fakeAdmin(w, fail = null) {
       if (fail === table) return { data: null, error: { message: 'timeout' } };
       let rows;
       if (table === 'canonical_taxonomy_nodes') rows = w.topics.map((t) => ({ ...t }));
-      else if (table === 'questions') rows = w.questions.map((x) => ({ ...x, question_versions: w.versions.filter((v) => v.question_id === x.id && v.is_current && v.lifecycle_status === 'PUBLISHED').map((v) => ({ id: v.id, is_current: v.is_current, lifecycle_status: v.lifecycle_status })) }));
-      else if (table === 'question_versions') rows = w.versions.map((v) => ({ ...v, questions: { status: qOf(v.question_id).status, canonical_topic_id: qOf(v.question_id).canonical_topic_id } }));
+      else if (table === 'questions') rows = w.questions.map((x) => ({ time_sensitive: false, ...x, question_versions: w.versions.filter((v) => v.question_id === x.id && v.is_current && v.lifecycle_status === 'PUBLISHED').map((v) => ({ id: v.id, is_current: v.is_current, lifecycle_status: v.lifecycle_status })) }));
+      else if (table === 'question_versions') rows = w.versions.map((v) => ({ ...v, questions: { status: qOf(v.question_id).status, canonical_topic_id: qOf(v.question_id).canonical_topic_id, time_sensitive: qOf(v.question_id).time_sensitive ?? false } }));
       else if (table === 'mock_questions') rows = w.mockUse.map((u) => ({ ...u }));
       else if (table === 'learning_documents') rows = w.docs.map((d) => ({ ...d }));
       else rows = [];
@@ -184,7 +186,7 @@ async function checkCount(src = SRC) {
   const n = await M.loadServableQuestionCount();
   // published + current PUBLISHED: 11 (q-draft out) − reserved q-res − fixture q-fix = 9. The count never uses lessons:
   // q-testlesson (a topic whose only lesson is test content) IS counted (TEST-CONTENT-155: the landing 104 is unaffected)
-  assert(n === 9, `servable count ${n} (want 9: published, current PUBLISHED, minus PRO-reserved and QA-fixture; lessons not used)`);
+  assert(n === 9, `servable count ${n} (want 9: published, current PUBLISHED, not time-sensitive, minus PRO-reserved and QA-fixture; lessons not used)`);
   const bound = world();
   for (let i = 0; i < 5000; i++) { bound.questions.push({ id: 'bulk' + i, canonical_topic_id: 't-num', status: 'published' }); bound.versions.push({ id: 'vb' + i, question_id: 'bulk' + i, is_current: true, lifecycle_status: 'PUBLISHED' }); }
   assert((await loadModule(src, fakeAdmin(bound), []).loadServableQuestionCount()) === null, 'a full read page must give null (never a possibly cut number)');
@@ -192,7 +194,7 @@ async function checkCount(src = SRC) {
   return 'count 9 = published current − reserved − fixture (lessons not used); full page → null; read errors → null';
 }
 async function checkSamples(src = SRC) {
-  const ids = ['q-res', 'q-good', 'q-mock', 'q-arch', 'q-img', 'q-key', 'q-noexp', 'q-nolesson', 'q-fix', 'q-draft', 'q-testlesson', 'q-good2'];
+  const ids = ['q-res', 'q-good', 'q-mock', 'q-arch', 'q-img', 'q-key', 'q-noexp', 'q-nolesson', 'q-fix', 'q-draft', 'q-testlesson', 'q-time', 'q-good2'];
   const out = await loadModule(src, fakeAdmin(world()), ids).loadSampleQuestions();
   const got = out.map((x) => x.id).join(',');
   assert(got === 'q-good,q-arch,q-good2', `samples ${got} (want q-good,q-arch,q-good2 — reserved, live mock, image, key, explanation, lesson, fixture, draft, test-content-only lesson dropped)`);
@@ -201,7 +203,7 @@ async function checkSamples(src = SRC) {
   assert(Object.keys(s).sort().join() === 'correct,explanation,id,options,subject,text,topic', `the sample carries other fields: ${Object.keys(s)}`);
   for (const fail of ['question_versions', 'mock_questions', 'fn_servable_node_lessons', 'learning_documents']) assert((await loadModule(src, fakeAdmin(world(), fail), ids).loadSampleQuestions()).length === 0, `a failed ${fail} read must give [] (section hidden)`);
   assert((await loadModule(src, fakeAdmin(world()), []).loadSampleQuestions()).length === 0, 'no curated ids → []');
-  return '12 curated → 3 valid in order (test-content-only lesson dropped) (archived / dynamic mock allowed); exact fields; read errors → []';
+  return '13 curated → 3 valid in order (test-content-only lesson dropped) (archived / dynamic mock allowed); exact fields; read errors → []';
 }
 
 (async () => {
@@ -221,6 +223,8 @@ async function checkSamples(src = SRC) {
       ['service role elsewhere on the landing path', () => checkIsolation(SRC, { ...files, 'lib/landing/other.ts': 'import { createAdminServerSupabaseClient } from "@/lib/supabase/server";' })],
       ['reserved not excluded from the count', () => checkCount(mut(SRC, '.filter((q) => !reserved.has(q.id) && ', '.filter((q) => '))],
       ['fixtures not excluded from the count', () => checkCount(mut(SRC, ' && !(q.canonical_topic_id && fixtures.has(q.canonical_topic_id))', ''))],
+      ['a time-sensitive question counted', () => checkCount(mut(SRC, '        .eq("time_sensitive", false) // IMPORTER-POLISH-B\n', ''))],
+      ['a time-sensitive sample shown', () => checkSamples(mut(SRC, '.eq("questions.time_sensitive", false)', ''))],
       ['no read bound on the count', () => checkCount(mut(SRC, '  if ((rows ?? []).length >= QUESTION_LIMIT) throw new Error("public stats: question count above the read bound");\n', ''))],
       ['a PRO-reserved sample shown', () => checkSamples(mut(SRC, 'if (!v || reserved.has(id) || inMock.has(id)) continue;', 'if (!v || inMock.has(id)) continue;'))],
       ['a sample used in a live mock shown', () => checkSamples(mut(SRC, 'if (!v || reserved.has(id) || inMock.has(id)) continue;', 'if (!v || reserved.has(id)) continue;'))],

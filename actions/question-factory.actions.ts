@@ -110,6 +110,17 @@ export async function qfPublishAction(versionId: string) {
   return sanitizeActionResult("qfPublishAction", await (res));
 }
 
+/** IMPORTER-POLISH-B: the reviewer's time-sensitive switch (audited in the service) */
+export async function qfSetTimeSensitiveAction(questionId: string, value: boolean) {
+  const __auth = await guardAdminAction({ allowStaff: true });
+  if (!__auth.ok) return __auth;
+  const res = await AdminQuestionFactoryService.setTimeSensitive(questionId, value);
+  refresh();
+  revalidatePath('/admin/questions');
+  revalidatePublicPages(); // the public question count and samples leave these questions out
+  return sanitizeActionResult("qfSetTimeSensitiveAction", await (res));
+}
+
 export async function qfGetCoverageAction(subjectId?: string) {
   const __auth = await guardAdminAction({ allowStaff: true });
   if (!__auth.ok) return __auth;

@@ -126,7 +126,8 @@ const ROW = (qid, vid, lang = 'en', extra = {}) => ({
     const q = E.toPracticeQuestion(ROW('q1', 'v1', 'en', { correct_option_key: 'B', explanation_md: 'secret', question_answers: [{ correct_option_key: 'B' }] }), [], 't1');
     const json = JSON.stringify(q);
     assert(!/correct|explanation|answer|secret/i.test(json), `leak: ${json}`);
-    assert(JSON.stringify(Object.keys(q).sort()) === JSON.stringify(['alternates', 'imageUrl', 'language', 'options', 'questionId', 'text', 'topicId', 'versionId']), Object.keys(q).join(','));
+    // IMPORTER-POLISH-B (owner, 2026-12-17): + pyqTag, the past paper's name, date and shift (no key, no explanation)
+    assert(JSON.stringify(Object.keys(q).sort()) === JSON.stringify(['alternates', 'imageUrl', 'language', 'options', 'pyqTag', 'questionId', 'text', 'topicId', 'versionId']), Object.keys(q).join(','));
     assert(q.options.map((o) => o.key).join('') === 'ABCD', 'options in key order');
     const srv = code(read('lib/practice/server.ts'));
     assert(!/question_answers|correct_option_key|explanation/.test(srv), 'the practice read module selects keys / explanations');

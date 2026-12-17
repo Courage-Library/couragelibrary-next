@@ -61,6 +61,7 @@ function questions(noWrong: boolean, underline: boolean): Q[] {
           underline && MARKED[order] ? MARKED[order].text : sec.name === "Quant" && t === 0
             ? `Fixture question ${order}: the sum of three consecutive even numbers is ${60 + order}. What is the largest of them?`
             : `Fixture question ${order}: choose the correct option for this ${sec.topics[t].toLowerCase()} item. A longer stem so that the collapsed row has to truncate its one line of text.`,
+        pyqTag: order % 2 === 0 ? "PYQ · SSC CGL 2026 · 22 Oct · Shift 2" : null, // IMPORTER-POLISH-B
         questionImageUrl: null,
         optionsType: "text",
         options: ["A", "B", "C", "D"].map((key, i) => ({ key, text: (underline && MARKED[order]?.options[i]) || `Option ${key} for question ${order}` })),

@@ -67,6 +67,7 @@ async function servableQuestionCountUncached(): Promise<number> {
         .from("questions")
         .select("id, canonical_topic_id, question_versions!inner(id)")
         .eq("status", "published")
+        .eq("time_sensitive", false) // IMPORTER-POLISH-B
         .eq("question_versions.is_current", true)
         .eq("question_versions.lifecycle_status", "PUBLISHED")
         .limit(QUESTION_LIMIT),
@@ -96,7 +97,8 @@ async function sampleQuestionsUncached(ids: readonly string[]): Promise<SampleQu
         .eq("is_current", true)
         .eq("lifecycle_status", "PUBLISHED")
         .eq("language", "en")
-        .eq("questions.status", "published"),
+        .eq("questions.status", "published")
+        .eq("questions.time_sensitive", false),
       "sample versions",
     ).then((r) => must(r, "sample versions")),
     bounded(admin.from("question_versions").select("id, question_id").in("question_id", [...ids]), "sample version ids").then((r) => must(r, "sample version ids")),

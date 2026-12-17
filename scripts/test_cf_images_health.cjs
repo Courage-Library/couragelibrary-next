@@ -533,13 +533,14 @@ async function allUnavailable(mods, load) {
   // IMPORTER-POLISH-A (owner, 2026-12-16): validation, importer and listReviewQueue re-pinned (gate IMPORTER-POLISH-A)
   const IMPORT_PIN = {
     files: {
-      'actions/question-factory.actions.ts': '7335747481c862ab',
-      'services/question-factory/question-csv-importer.service.ts': '908cad5fc7ae1d0e',
-      'services/question-factory/question-validation.service.ts': 'ae945261ef69bcdb',
+      // IMPORTER-POLISH-B (owner, 2026-12-17): re-pinned — past-paper date and shift, optional CSV columns, AI mark, time-sensitive; gate: test_importer_polish_b.cjs
+      'actions/question-factory.actions.ts': 'ade0766b7e1a34bf',
+      'services/question-factory/question-csv-importer.service.ts': '69ee87fdd8728f8b',
+      'services/question-factory/question-validation.service.ts': '40f6ca644c514b2f',
       // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only the edit / revision functions changed (stored exam, kept authoring
       // data; gate: test_question_edit_fix.cjs); import, review and publish are as on main 44ec9a37
-      'services/question-factory/admin-question-factory.service.ts': '675ac09e21cfa3a8',
-      'services/question-factory/question-factory-importer.service.ts': 'f5bbdf7478d69294',
+      'services/question-factory/admin-question-factory.service.ts': '4528575bfd6c6d2b',
+      'services/question-factory/question-factory-importer.service.ts': '1cb2f6e7446d6726',
       'services/question-factory/question-prompt-builder.service.ts': '248587bff05da43f',
       'lib/admin/bulk-importer.ts': 'a4fff78bd58c32b1',
       'lib/admin/csv-parser.ts': '55eacbabdfff85e6',
@@ -548,10 +549,13 @@ async function allUnavailable(mods, load) {
       'supabase/migrations/20261210000166_qa_fixture_topic.sql': '6b2bdca06ef36731',
       // BULK-IMPORT-IMAGES (owner, 2026-12-16): 173 = the same import function + the image fields
       'supabase/migrations/20261216000173_question_images.sql': '6945d133523f290a',
+      // IMPORTER-POLISH-B (owner, 2026-12-17): 174 = the same import function + exam date, shift, time-sensitive
+      'supabase/migrations/20261217000174_past_paper_details.sql': '5ef62d2a1f97f4c1',
     },
     // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only updateQuestionHierarchyAction changed (a form naming another exam is refused)
     // BULK-IMPORT-IMAGES (owner, 2026-12-16): re-pinned — only questionFormToItem (the question form's image fields) changed
-    actionsWithoutUpload: '634935184e426614',
+    // IMPORTER-POLISH-B (owner, 2026-12-17): re-pinned — the import record's new cells + AI mark, the form's exam date and shift
+    actionsWithoutUpload: 'acc043b9b9653f3b',
     studioFns: { 'function handleGeneratePrompt': '9d1a69b6b050efcc', 'function handleCopyPrompt': 'cedb24604fd8d628', 'function handleValidateCsv': 'c34e847a68eebd48', 'async function handleImportToDatabase': '20df203f2fc7dc00' },
   };
   const sha16 = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
@@ -571,11 +575,14 @@ async function allUnavailable(mods, load) {
     for (const [fn, want] of Object.entries(IMPORT_PIN.studioFns)) {
       let b = body(studio, fn) || '';
       if (fn === 'async function handleImportToDatabase') {
+        // IMPORTER-POLISH-B (owner, 2026-12-17): the two approved lines (optional columns, AI mark) are taken out before the hash
+        b = require('./image-slots-prompt.cjs').importBefore(b);
         assert(b.split(SUBTOPIC_LINE).length === 2 && b.indexOf(SUBTOPIC_LINE) === b.indexOf('        language: r.language,') + '        language: r.language,'.length, 'bulk studio: not exactly one subtopic line right after language');
         b = b.replace(SUBTOPIC_LINE, '');
       }
       // IMAGE-SLOTS (owner, 16 Dec 2026): the 13 approved prompt pieces are put back before the hash (scripts/image-slots-prompt.cjs); the pin is the old one
       if (fn === 'function handleGeneratePrompt') b = require('./image-slots-prompt.cjs').promptBefore(b);
+      if (fn === 'function handleValidateCsv') b = require('./image-slots-prompt.cjs').validateBefore(b); // IMPORTER-POLISH-B
       assert(sha16(b) === want, `bulk studio: ${fn} changed`);
     }
     const migs = fs.readdirSync(path.join(ROOT, 'supabase/migrations')).filter((f) => f.endsWith('.sql') && read(`supabase/migrations/${f}`).includes('fn_import_question_drafts'));

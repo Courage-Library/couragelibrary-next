@@ -548,6 +548,7 @@ function cardProps(q: Q, memoryLockEnabled: boolean) {
     questionOrder: q.questionOrder,
     sectionName: q.sectionName,
     questionText: q.questionText,
+    pyqTag: q.pyqTag,
     questionImageUrl: q.questionImageUrl,
     optionsType: q.optionsType,
     options: q.options,

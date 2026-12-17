@@ -121,6 +121,7 @@ async function sections(svcText, readinessText, opts = {}) {
     '@/services/mock-readiness.service': readiness,
     '@/lib/mocks/mock-plan': plan,
     '@/lib/questions/answer-key': { validAnswerKey: () => true },
+    '@/lib/questions/past-paper': loadWith('lib/questions/past-paper.ts', fs.readFileSync(path.join(ROOT, 'lib/questions/past-paper.ts'), 'utf8'), {}), // IMPORTER-POLISH-B (the real file)
     '@/lib/utils': { getIstCurrentDateTime: () => '', getIstTomorrowDateStr: () => '', validateFutureLaunchDateTime: () => null, mapUiTestTypeToDbTestType: (x) => x },
   }).AdminService;
   const list = await svc.getAdminSections();

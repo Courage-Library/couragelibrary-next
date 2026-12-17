@@ -13,6 +13,8 @@
  *   "mixed" = each option is a text, an image link, or {"text","image"}. The gates accept only our uploaded images;
  *   a link in question_text, or in an option of a text question, stays plain text.
  * - Gate 3's context-hash check is not required for CSV (origin CSV_IMPORT).
+ * - Optional columns (IMPORTER-POLISH-B), found by name: exam_date, shift (need pyq_year + pyq_source), right_pct (decides the
+ *   difficulty, over the CSV's own), time_sensitive. A wrong value refuses the row; a CSV without them imports as before.
  */
 
 import {
@@ -27,6 +29,7 @@ import { QuestionTaxonomyResolver } from './question-taxonomy-resolver';
 import { QuestionFactoryImporterService } from './question-factory-importer.service';
 import type { QuestionGateLookups } from './question-validation.service';
 import { looksLikeImageLink } from '@/lib/images/question-image';
+import { difficultyFromRightPct, parseExamDate, parseRightPct, parseShift, parseTimeSensitive } from '@/lib/questions/past-paper';
 
 type SupabaseLike = any;
 
@@ -75,6 +78,25 @@ function imageOption(key: string, value: unknown, type: 'image' | 'mixed'): Reco
   return type === 'image' || looksLikeImageLink(v) ? { key, text: '', option_image_url: v } : { key, text: v };
 }
 
+/** IMPORTER-POLISH-B: the optional columns of a row, and what is wrong with them */
+function rowDetails(row: CsvQuestionRow): { examDate: string | null; shift: number | null; rightPct: number | null; timeSensitive: boolean; errors: string[] } {
+  const date = parseExamDate(row.exam_date);
+  const shift = parseShift(row.shift);
+  const pct = parseRightPct(row.right_pct);
+  const flag = parseTimeSensitive(row.time_sensitive);
+  const errors = [date, shift, pct, flag].flatMap((c) => (c.ok ? [] : [c.error]));
+  if ((str(row.exam_date) || str(row.shift)) && !(str(row.pyq_year) && firstOf(row, ['pyq_exam', 'pyq_source']))) {
+    errors.push('exam_date and shift need pyq_year and pyq_source.');
+  }
+  return {
+    examDate: date.ok ? date.value : null,
+    shift: shift.ok ? shift.value : null,
+    rightPct: pct.ok ? pct.value : null,
+    timeSensitive: flag.ok && flag.value === true,
+    errors,
+  };
+}
+
 /** Maps a CSV row to a QuestionAuthoringItem. Image values are passed on as they are; the gates accept or refuse them. */
 export function csvRowToItem(row: CsvQuestionRow, rowNumber: number): QuestionAuthoringItem {
   const optionsType = str(row.options_type).toLowerCase();
@@ -112,12 +134,13 @@ export function csvRowToItem(row: CsvQuestionRow, rowNumber: number): QuestionAu
   const languageRaw = str(row.language).toLowerCase();
   const pyqYear = str(row.pyq_year);
   const pyqSource = firstOf(row, ['pyq_exam', 'pyq_source']);
+  const details = rowDetails(row);
 
   const item: Record<string, unknown> = {
     clientRef: `row-${rowNumber}`,
     stem: firstOf(row, ['question_text', 'statement', 'question', 'text']),
     language: languageRaw === 'hi' || languageRaw === 'hindi' ? 'hi' : 'en',
-    difficulty: difficultyRaw || 'medium',
+    difficulty: details.rightPct !== null ? difficultyFromRightPct(details.rightPct) : difficultyRaw || 'medium',
     options,
     correctKey: firstOf(row, ['correct_answer', 'correctOption', 'answer']).toUpperCase(),
     explanationMd: firstOf(row, ['explanation', 'solution']),
@@ -128,8 +151,11 @@ export function csvRowToItem(row: CsvQuestionRow, rowNumber: number): QuestionAu
       examSlug: pyqSource,
       year: Number(pyqYear),
       reference: firstOf(row, ['pyq_reference']) || `${pyqSource} ${pyqYear}`.trim(),
+      ...(details.shift !== null ? { shift: String(details.shift) } : {}),
+      ...(details.examDate ? { examDate: details.examDate } : {}),
     };
   }
+  if (details.timeSensitive) item.timeSensitive = true;
   if (str(row.question_image) || str(row.question_image_url)) {
     item.question_image_url = str(row.question_image) || str(row.question_image_url);
   }
@@ -156,10 +182,21 @@ export class QuestionCsvImporterService {
       stemPreview: firstOf(r, ['question_text', 'statement', 'question', 'text']).slice(0, 80),
     }));
 
+    // what the import knows about a row but the question does not show: staff-only authoring_metadata.importInfo
+    const details = rows.map(rowDetails);
+    const importInfo = rows.map((_, i) => {
+      const info = { ...(params.rowMetadata?.[i] ?? {}), ...(details[i].rightPct !== null ? { rightPct: details[i].rightPct } : {}) };
+      return Object.keys(info).length > 0 ? info : null;
+    });
+
     // 1. Resolve taxonomy per row (read-only; unresolved → rejected).
     const groups = new Map<string, { target: QuestionAuthoringTarget; indices: number[] }>();
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
+      if (details[i].errors.length > 0) {
+        results[i].errors.push(...details[i].errors);
+        continue;
+      }
       try {
         let subject = firstOf(r, ['section_name', 'section', 'subject']);
         const patternSectionId = firstOf(r, ['pattern_section_id', 'patternSectionId']);
@@ -210,8 +247,8 @@ export class QuestionCsvImporterService {
           supabase,
           spec,
           lookups: params.lookups,
-          itemMetadata: params.rowMetadata
-            ? Object.fromEntries(chunk.filter((idx) => params.rowMetadata?.[idx]).map((idx) => [`row-${idx + 1}`, params.rowMetadata![idx] as Record<string, unknown>]))
+          itemMetadata: importInfo.some(Boolean)
+            ? Object.fromEntries(chunk.filter((idx) => importInfo[idx]).map((idx) => [`row-${idx + 1}`, importInfo[idx] as Record<string, unknown>]))
             : undefined,
         });
 

@@ -423,14 +423,28 @@ function supaMock(results) {
     // LIVE-REAL-ROW-WRITES: 2 QA fixture questions published through the official path are in scope (never vacuous), and
     // the archive probe archives a QA fixture question — never a real one (was: s.n > 0 over real rows + "any published
     // real question" archived)
-    await test('K-6 every published version of a live question is servable (fixtures in scope); archiving a fixture not blocked', async () => rolledBack(async () => {
+    // IMPORTER-POLISH-B (owner, 2026-12-17, migration 174): a time-sensitive question is never selected. The rule above stays for
+    // every question that is NOT time-sensitive, and a time-sensitive one must still have a valid answer key (no loosening).
+    await test('K-6 every published version of a live question is servable (fixtures in scope), a time-sensitive one is not but has its key; archiving a fixture not blocked', async () => rolledBack(async () => {
       const fx = await qaBankQuestions(q, admin, 2, `${TAG} K-6`);
       const s = (await q(`SELECT count(*) FILTER (WHERE public.fn_qf_version_is_servable(v.id))::int ok, count(*)::int n,
-          count(*) FILTER (WHERE NOT public.fn_qf_version_is_servable(v.id) AND q.status <> 'archived')::int bad,
+          count(*) FILTER (WHERE NOT public.fn_qf_version_is_servable(v.id) AND q.status <> 'archived' AND NOT q.time_sensitive)::int bad,
+          count(*) FILTER (WHERE q.time_sensitive AND public.fn_qf_version_is_servable(v.id))::int flagged_served,
+          count(*) FILTER (WHERE q.time_sensitive AND q.status <> 'archived' AND public.fn_qf_version_key_problem(v.id) IS NOT NULL)::int flagged_no_key,
           count(*) FILTER (WHERE v.id = ANY($1::uuid[]) AND public.fn_qf_version_is_servable(v.id) AND q.status = 'published')::int fx
         FROM public.question_versions v JOIN public.questions q ON q.id = v.question_id WHERE v.lifecycle_status = 'PUBLISHED'`, [fx.map((x) => x.versionId)]))[0];
       assert(s.fx === fx.length, `${s.fx} of ${fx.length} QA fixture versions in scope as published + servable`);
       assert(s.bad === 0, `servable ${s.ok}/${s.n}; ${s.bad} non-servable on a live question`);
+      assert(s.flagged_served === 0, `${s.flagged_served} time-sensitive question(s) can be selected`);
+      assert(s.flagged_no_key === 0, `${s.flagged_no_key} time-sensitive question(s) without a valid answer key`);
+      // the flag alone takes a fixture out, and back in
+      const flag = async (on) => {
+        await q(`UPDATE public.questions SET time_sensitive = $2 WHERE id = $1`, [fx[1].questionId, on]);
+        return (await q(`SELECT public.fn_qf_version_is_servable($1) s, public.fn_qf_version_key_problem($1) k`, [fx[1].versionId]))[0];
+      };
+      const on = await flag(true);
+      const off = await flag(false);
+      assert(on.s === false && on.k === null && off.s === true, `flag on: servable ${on.s}, key problem ${on.k}; off: servable ${off.s}`);
       const e = await attempt([{ sql: `UPDATE public.questions SET status = 'archived' WHERE id = $1 AND status = 'published'`, params: [fx[0].questionId] }]);
       assert(!e, `archiving a valid QA fixture question: ${e && e.message}`);
       const st = (await q(`SELECT status FROM public.questions WHERE id = $1`, [fx[0].questionId]))[0].status;

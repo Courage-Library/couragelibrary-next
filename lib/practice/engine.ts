@@ -87,6 +87,8 @@ export type PracticeQuestion = {
   imageUrl: string | null;
   options: Array<{ key: string; text: string; imageUrl: string | null }>;
   topicId: string | null;
+  /** IMPORTER-POLISH-B: "PYQ · SSC CGL 2026 · 22 Oct · Shift 2", or null */
+  pyqTag: string | null;
   /** other-language versions of the same question (EN/HI toggle); empty → no toggle */
   alternates: Array<{ language: ContentLanguage; versionId: string; text: string; imageUrl: string | null; options: Array<{ key: string; text: string; imageUrl: string | null }> }>;
 };
@@ -98,7 +100,7 @@ const opts = (v: VersionRow) =>
     .map((o) => ({ key: o.option_key, text: o.option_text ?? "", imageUrl: questionImageSrc(o.option_image_url) }));
 
 /** Builds the client payload field by field — nothing else from the row can leak (keys live in question_answers). */
-export function toPracticeQuestion(primary: VersionRow, alternates: VersionRow[] = [], topicId: string | null = null): PracticeQuestion {
+export function toPracticeQuestion(primary: VersionRow, alternates: VersionRow[] = [], topicId: string | null = null, pyqTag: string | null = null): PracticeQuestion {
   return {
     questionId: primary.question_id,
     versionId: primary.id,
@@ -107,6 +109,7 @@ export function toPracticeQuestion(primary: VersionRow, alternates: VersionRow[]
     imageUrl: questionImageSrc(primary.question_image_url),
     options: opts(primary),
     topicId,
+    pyqTag,
     alternates: alternates
       .filter((a) => a.question_id === primary.question_id && a.id !== primary.id && lang(a.language) !== lang(primary.language))
       .map((a) => ({ language: lang(a.language), versionId: a.id, text: a.question_text, imageUrl: questionImageSrc(a.question_image_url), options: opts(a) })),

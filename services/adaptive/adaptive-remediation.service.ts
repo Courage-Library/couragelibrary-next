@@ -480,6 +480,7 @@ export class AdaptiveRemediationService {
         // QF-1: only the current PUBLISHED version of a published question.
         .eq("question_versions.lifecycle_status", "PUBLISHED")
         .eq("status", "published")
+        .eq("time_sensitive", false) // IMPORTER-POLISH-B
         .eq("exam_id", remediationExamId)
         .eq("canonical_topic_id", vaultRow.topic_id)
         .limit(maxPoolLimit);
@@ -512,6 +513,7 @@ export class AdaptiveRemediationService {
         .eq("question_versions.is_current", true)
         .eq("question_versions.lifecycle_status", "PUBLISHED")
         .eq("status", "published")
+        .eq("time_sensitive", false) // IMPORTER-POLISH-B
         .eq("exam_id", remediationExamId) // EXAM-QUESTION-LINK-1: the fallback stays in the same exam
         .limit(remainingLimit);
 

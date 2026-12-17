@@ -272,14 +272,15 @@ const PIN_FILES = {
   // CF-IMAGES-HEALTH Part 1 (owner, 2026-12-15): re-pinned — only uploadBulkImportImageAction + its two imports changed;
   // the rest of actions.ts and the import mechanism are byte-pinned to main a34109f8 by CF-IMAGES-HEALTH U-14
   // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only updateQuestionHierarchyAction changed (a form naming another exam is refused)
-  'app/(site)/admin/actions.ts': '541928bac6c33eff',
-  'actions/question-factory.actions.ts': '7335747481c862ab',
-  'services/question-factory/question-csv-importer.service.ts': '908cad5fc7ae1d0e',
-  'services/question-factory/question-validation.service.ts': 'ae945261ef69bcdb',
+  // IMPORTER-POLISH-B (owner, 2026-12-17): re-pinned — past-paper date and shift, optional CSV columns, AI mark, time-sensitive; gate: test_importer_polish_b.cjs
+  'app/(site)/admin/actions.ts': 'f0124506ff2f5e75',
+  'actions/question-factory.actions.ts': 'ade0766b7e1a34bf',
+  'services/question-factory/question-csv-importer.service.ts': '69ee87fdd8728f8b',
+  'services/question-factory/question-validation.service.ts': '40f6ca644c514b2f',
   // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only the edit / revision functions changed (stored exam, kept authoring
   // data; gate: test_question_edit_fix.cjs); import, review and publish are as on main 44ec9a37
-  'services/question-factory/admin-question-factory.service.ts': '675ac09e21cfa3a8',
-  'services/question-factory/question-factory-importer.service.ts': 'f5bbdf7478d69294',
+  'services/question-factory/admin-question-factory.service.ts': '4528575bfd6c6d2b',
+  'services/question-factory/question-factory-importer.service.ts': '1cb2f6e7446d6726',
   'services/question-factory/question-prompt-builder.service.ts': '248587bff05da43f',
   'lib/admin/bulk-importer.ts': 'a4fff78bd58c32b1',
   'lib/admin/csv-parser.ts': '55eacbabdfff85e6',
@@ -300,11 +301,14 @@ function ruleMechanism(files, bulk) {
   for (const [fn, want] of Object.entries(PIN_BULK_FNS)) {
     let b = body(bulk, fn);
     if (b && fn === 'async function handleImportToDatabase') {
+      // IMPORTER-POLISH-B (owner, 2026-12-17): the two approved lines (optional columns, AI mark) are taken out before the hash
+      b = require('./image-slots-prompt.cjs').importBefore(b);
       assert(b.split(SUBTOPIC_LINE).length === 2 && b.indexOf(SUBTOPIC_LINE) === b.indexOf('        language: r.language,') + '        language: r.language,'.length, 'bulk studio: the subtopic line is missing or not right after language');
       b = b.replace(SUBTOPIC_LINE, '');
     }
     // IMAGE-SLOTS (owner, 16 Dec 2026): the 13 approved prompt pieces are put back before the hash (scripts/image-slots-prompt.cjs); the pin is the old one
     if (b && fn === 'function handleGeneratePrompt') b = require('./image-slots-prompt.cjs').promptBefore(b);
+    if (b && fn === 'function handleValidateCsv') b = require('./image-slots-prompt.cjs').validateBefore(b); // IMPORTER-POLISH-B
     assert(b && sha(b) === want, `bulk studio: ${fn} changed`);
   }
 }

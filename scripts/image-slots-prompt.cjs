@@ -58,13 +58,37 @@ const PROMPT_CHANGES = [
   ]
 ];
 
+/**
+ * IMPORTER-POLISH-B (owner, 17 Dec 2026, item 5): the ONE later prompt change, the explanation rule. Undone in the same way, so
+ * the old hash still guards everything else.
+ */
+const EXPLANATION_CHANGE = [
+  "7. explanation     — Short explanation for why the answer is correct. Blank if unknown.\n",
+  "7. explanation     — REQUIRED for every row, at least 40 characters: why the answer is correct, in your own words. Never copy an explanation from the source, a book or a website. NEVER leave it blank.\n",
+];
+/** IMPORTER-POLISH-B (items 2 and 4): the two lines handleImportToDatabase gained, right after language; undone before its hash */
+const IMPORT_LINES = "\n        ...optionalCells(r),\n        explanation_ai: explanationsAreAi,";
+function importBefore(body) {
+  const at = body.indexOf(IMPORT_LINES);
+  const language = "        language: r.language,";
+  if (body.split(IMPORT_LINES).length !== 2 || at !== body.indexOf(language) + language.length) throw new Error("the approved import lines are not there exactly once, right after language");
+  return body.replace(IMPORT_LINES, "");
+}
+
+/** IMPORTER-POLISH-B (item 2): handleValidateCsv knows the optional columns; that one condition is undone before its hash */
+const KNOWN_COLUMNS = ["(c) => !ALL_COLS.includes(c)", "(c) => !ALL_COLS.includes(c) && !OPTIONAL_COLS.includes(c)"];
+function validateBefore(body) {
+  if (body.split(KNOWN_COLUMNS[1]).length !== 2) throw new Error("the approved column check is not there exactly once");
+  return body.replace(KNOWN_COLUMNS[1], () => KNOWN_COLUMNS[0]);
+}
+
 /** the function's text with the approved pieces undone; throws when a piece is missing or is there twice */
 function promptBefore(body) {
   let out = body;
-  for (const [before, after] of [...PROMPT_CHANGES].reverse()) {
+  for (const [before, after] of [...PROMPT_CHANGES, EXPLANATION_CHANGE].reverse()) {
     if (out.split(after).length !== 2) throw new Error(`the approved prompt text is not there exactly once: ${after.slice(0, 80)}`);
     out = out.replace(after, () => before);
   }
   return out;
 }
-module.exports = { PROMPT_CHANGES, promptBefore };
+module.exports = { PROMPT_CHANGES, EXPLANATION_CHANGE, promptBefore, importBefore, validateBefore };

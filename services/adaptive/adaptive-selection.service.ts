@@ -114,6 +114,7 @@ export class AdaptiveSelectionService {
       // QF-1: only the current PUBLISHED version of a published question.
       .eq("lifecycle_status", "PUBLISHED")
       .eq("questions.status", "published")
+      .eq("questions.time_sensitive", false) // IMPORTER-POLISH-B
       // EXAM-QUESTION-LINK-1 (decision #91): the session's exam only (examId was accepted and ignored before)
       .eq("questions.exam_id", examId)
       .limit(300);

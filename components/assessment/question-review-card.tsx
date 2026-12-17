@@ -9,6 +9,7 @@ import { ReportQuestionButton } from "@/components/practice/report-question-butt
 import { AddToMemoryLockButton } from "@/components/memory-lock/add-to-memory-lock-button";
 import { CorrectedVersion } from "@/components/questions/corrected-version";
 import { QuestionImage } from "@/components/questions/question-image";
+import { PastPaperTag } from "@/components/questions/past-paper-tag";
 import { figureAlt, optionImageAlt } from "@/lib/images/question-image";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { VersionSnapshot } from "@/lib/questions/correction-core";
@@ -29,6 +30,8 @@ interface QuestionReviewCardProps {
   questionOrder: number;
   sectionName: string;
   questionText: string;
+  /** IMPORTER-POLISH-B: the past paper it comes from (results only, never during a mock) */
+  pyqTag?: string | null;
   questionImageUrl?: string | null;
   optionsType?: string;
   options: Array<{ key: string; text: string; imageUrl?: string | null }>;
@@ -63,6 +66,7 @@ export function QuestionReviewCard({
   questionOrder,
   sectionName,
   questionText,
+  pyqTag = null,
   questionImageUrl,
   optionsType,
   options,
@@ -125,6 +129,7 @@ export function QuestionReviewCard({
         </span>
       </header>
 
+      <PastPaperTag tag={pyqTag} className="border-cl-line bg-cl-cloud text-cl-slate" />
       <div className="whitespace-pre-wrap text-body text-cl-charcoal"><UnderlineText text={questionText} /></div>
 
       <QuestionImage src={questionImageUrl} alt={figureAlt(questionOrder)} />

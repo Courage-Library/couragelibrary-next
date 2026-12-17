@@ -100,7 +100,10 @@ export interface QuestionPyqProvenance {
   examSlug: string;
   year: number;
   tier?: string | null;
+  /** "1" to "6" */
   shift?: string | null;
+  /** IMPORTER-POLISH-B: the day the paper was held, "2026-10-22" */
+  examDate?: string | null;
   reference: string;
 }
 
@@ -118,6 +121,8 @@ export interface QuestionAuthoringItem {
   cognitiveTrap?: string;
   sourceType: QuestionSourceType;
   pyq?: QuestionPyqProvenance;
+  /** IMPORTER-POLISH-B: the answer can go out of date (CSV_IMPORT only; later the reviewer's switch) */
+  timeSensitive?: boolean;
 }
 
 export interface QuestionAuthoringSpec {
@@ -281,6 +286,13 @@ export interface QuestionVersionDetail extends QuestionReviewQueueItem {
   gateReport: QuestionItemGateReport | null;
   publishedAt: string | null;
   isCurrent: boolean;
+  /** IMPORTER-POLISH-B: what THIS version says about its past paper ("PYQ · SSC CGL 2026 · 22 Oct · Shift 2") */
+  pastPaperTag: string | null;
+  /** staff only: the explanation was written by an AI and no reviewer has approved it yet */
+  explanationIsAi: boolean;
+  /** staff only: the share of candidates who answered right (from the import) */
+  rightPct: number | null;
+  timeSensitive: boolean;
 }
 
 export interface QuestionCoverageRow {

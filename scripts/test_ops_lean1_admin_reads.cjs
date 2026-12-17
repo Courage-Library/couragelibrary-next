@@ -95,7 +95,7 @@ const STUBS = {
   },
   '@/lib/qa/fixtures': { QA_RUN_SLUG_LIKE: 'qa-run-%' },
 };
-const REAL = new Set(['lib/supabase/page-all.ts', 'lib/questions/answer-key.ts']);
+const REAL = new Set(['lib/supabase/page-all.ts', 'lib/questions/answer-key.ts', 'lib/questions/past-paper.ts']);
 function loadTs(rel, src) {
   const file = path.join(ROOT, rel);
   const js = ts.transpileModule(src ?? read(rel), {
@@ -333,10 +333,10 @@ function b5Fixture() {
     if (o.answer !== null) db.question_answers.push({ id: `${id}-ans`, version_id: id, correct_option_key: o.answer || ['A', 'B', 'C', 'D'][n % 4], explanation_md: o.noExpl ? null : `Explanation for ${id} `.repeat(6) });
     return id;
   };
-  const addQ = (id, i, o = {}) => db.questions.push({ id, canonical_topic_id: o.topic === undefined ? 'top-1' : o.topic, exam_id: o.exam === undefined ? 'ex-1' : o.exam, subtopic_id: o.subtopic || null, status: o.status || 'published', created_at: `2026-10-${String(10 + (i % 18)).padStart(2, '0')}T0${i % 10}:00:00Z`, updated_at: o.noUpdated ? null : '2026-11-20T00:00:00Z' });
+  const addQ = (id, i, o = {}) => db.questions.push({ id, canonical_topic_id: o.topic === undefined ? 'top-1' : o.topic, exam_id: o.exam === undefined ? 'ex-1' : o.exam, subtopic_id: o.subtopic || null, status: o.status || 'published', time_sensitive: !!o.flag, created_at: `2026-10-${String(10 + (i % 18)).padStart(2, '0')}T0${i % 10}:00:00Z`, updated_at: o.noUpdated ? null : '2026-11-20T00:00:00Z' });
   // published questions with several versions (current = latest), superseded versions are full rows
   addQ('q-01', 1, { subtopic: 'st-1' }); [1, 2, 3].forEach((n) => addVersion('q-01', n, n === 3, n === 3 ? { origin: 'CSV_IMPORT', batch: 'batch-1', mock: 'mt-1' } : { origin: 'MANUAL' }));
-  addQ('q-02', 2, { topic: 'top-2', exam: 'ex-2' }); addVersion('q-02', 1, true, { image: 'https://img.test/q2.png' });
+  addQ('q-02', 2, { topic: 'top-2', exam: 'ex-2', flag: true }); addVersion('q-02', 1, true, { image: 'https://img.test/q2.png' });
   addQ('q-03', 3, { status: 'archived', noUpdated: true }); [1, 2].forEach((n) => addVersion('q-03', n, n === 2, { options_type: n === 2 ? 'image' : 'text', optImg: true }));
   addQ('q-04', 4, { topic: null, exam: null }); [1, 2, 3, 4].forEach((n) => addVersion('q-04', n, n === 2, { answer: n === 2 ? 'E' : undefined }));
   addQ('q-05', 5, { topic: 'top-3' }); addVersion('q-05', 1, true, { text: null, difficulty: null, options_type: null, answer: null, emptyOptText: true });
@@ -344,8 +344,8 @@ function b5Fixture() {
   addQ('q-07', 7, { status: 'draft' }); addVersion('q-07', 1, false, { noExpl: true }); // never published: no current version
   addQ('q-08', 8, { status: 'draft', exam: 'ex-2' }); [1, 2].forEach((n) => addVersion('q-08', n, false, { stage: n === 1 ? 'REJECTED' : 'IN_REVIEW', origin: n === 1 ? 'MANUAL' : 'AI_EXTERNAL' })); // two drafts, none current
   addQ('q-09', 9); [1, 2].forEach((n) => addVersion('q-09', n, n === 1)); // current is v1, v2 is a newer draft
-  db.question_sources.push({ id: 's-1', question_id: 'q-01', exam_name: 'QA PYQ', year: 2023, source_type: 'PYQ' });
-  db.question_sources.push({ id: 's-2', question_id: 'q-03', exam_name: null, year: 2021, source_type: 'PYQ' });
+  db.question_sources.push({ id: 's-1', question_id: 'q-01', exam_name: 'QA PYQ', year: 2023, source_type: 'PYQ', exam_date: '2023-07-14', shift: 2 });
+  db.question_sources.push({ id: 's-2', question_id: 'q-03', exam_name: null, year: 2021, source_type: 'PYQ', exam_date: null, shift: null });
   // 300 published questions, a third of them revised (2-3 versions, the latest current)
   for (let i = 0; i < 300; i++) {
     const id = `p-${String(i).padStart(3, '0')}`;
@@ -505,13 +505,15 @@ async function frozenOldAdminQuestions(sb, validAnswerKey) {
 /** the page data in the OLD shape: the fields ADMIN-UX-11 added are taken out (they are checked by checkD5Fields);
  *  mockTestAssociations was always [] before (the old page never read it) */
 const D5_Q_FIELDS = ['stage', 'origin', 'batchId', 'subtopicId', 'subtopicName'];
+// IMPORTER-POLISH-B (owner, 2026-12-17): the same treatment for the past-paper details and the time-sensitive mark
+const POLISH_B_FIELDS = ['pyqExamDate', 'pyqShift', 'pyqTag', 'timeSensitive'];
 const D5_EXAM_FIELDS = ['requireSubtopic', 'isActive', 'categoryId', 'categoryName', 'categoryOrder', 'isInternal'];
 function oldShape(out) {
   const omit = (o, ks) => Object.fromEntries(Object.entries(o).filter(([k]) => !ks.includes(k)));
   const { subtopics, ...taxonomy } = out.taxonomy; // eslint-disable-line no-unused-vars
   return {
     ...out,
-    questions: out.questions.map((q) => ({ ...omit(q, D5_Q_FIELDS), mockTestAssociations: [] })),
+    questions: out.questions.map((q) => ({ ...omit(q, [...D5_Q_FIELDS, ...POLISH_B_FIELDS]), mockTestAssociations: [] })),
     taxonomy: { ...taxonomy, exams: taxonomy.exams.map((e) => omit(e, D5_EXAM_FIELDS)) },
   };
 }
@@ -528,6 +530,8 @@ function checkD5Fields(now, db) {
     const sub = row.subtopic_id ? db.canonical_taxonomy_nodes.find((x) => x.id === row.subtopic_id) : null;
     const mocks = shown ? db.mock_questions.filter((m) => m.question_version_id === shown.id).map((m) => ({ mockTestId: m.mock_test_id, mockTestTitle: db.mock_tests.find((t) => t.id === m.mock_test_id).title, sectionName: '', questionOrder: m.question_order })) : [];
     const want = { stage: stageV ? stageV.lifecycle_status : null, origin: auth ? auth.origin : null, batchId: auth ? auth.import_batch_id : null, subtopicId: row.subtopic_id || null, subtopicName: sub ? sub.name : null, mockTestAssociations: mocks };
+    const paper = db.question_sources.find((x) => x.question_id === q.id);
+    Object.assign(want, { pyqExamDate: paper ? paper.exam_date : null, pyqShift: paper ? paper.shift : null, pyqTag: paper && paper.exam_name ? 'PYQ · QA PYQ 2023 · 14 Jul · Shift 2' : null, timeSensitive: row.time_sensitive });
     for (const [k, v] of Object.entries(want)) {
       assert(util.isDeepStrictEqual(q[k], v), `${q.id}.${k}: ${JSON.stringify(q[k])} ≠ ${JSON.stringify(v)}`);
       n++;
@@ -541,7 +545,7 @@ function checkD5Fields(now, db) {
   }
   const subs = db.canonical_taxonomy_nodes.filter((x) => x.node_type === 'SUBTOPIC' && x.is_active === true && !/^qa-run-/.test(x.slug) && x.parent_id).sort((a, b) => (a.id < b.id ? -1 : 1)).map((x) => ({ id: x.id, topicId: x.parent_id, name: x.name }));
   assert(util.isDeepStrictEqual(now.taxonomy.subtopics, subs), `taxonomy.subtopics ${JSON.stringify(now.taxonomy.subtopics)} ≠ ${JSON.stringify(subs)}`);
-  assert(now.questions.some((q) => q.subtopicName) && now.questions.some((q) => q.mockTestAssociations.length) && now.questions.some((q) => q.stage === 'IN_REVIEW'), 'fixture does not exercise the D5 fields');
+  assert(now.questions.some((q) => q.subtopicName) && now.questions.some((q) => q.mockTestAssociations.length) && now.questions.some((q) => q.stage === 'IN_REVIEW') && now.questions.some((q) => q.pyqTag) && now.questions.some((q) => q.timeSensitive), 'fixture does not exercise the D5 fields');
   return `${n} question values, ${now.taxonomy.exams.length} exams, ${subs.length} subtopic`;
 }
 

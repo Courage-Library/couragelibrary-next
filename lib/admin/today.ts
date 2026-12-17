@@ -50,6 +50,8 @@ const ACTION_WORDS: Record<string, string> = {
   QF_PUBLISH: "Question published",
   QF_SELF_APPROVED_PUBLISH: "Question approved and published by the same admin",
   QUESTION_ARCHIVE: "Question archived",
+  QUESTION_TIME_SENSITIVE_ON: "Question marked time-sensitive",
+  QUESTION_TIME_SENSITIVE_OFF: "Question no longer time-sensitive",
   TAXONOMY_NODE_CREATE: "Topic created",
   TAXONOMY_NODE_RENAME: "Topic renamed",
   LEARNING_DOCUMENT_CREATE: "Lesson created",

@@ -79,6 +79,8 @@ const IMPORT_INFO = { sourceRef: 'paper-7.pdf #12', flags: ['check-key'] };
 const RATIONALE = { A: 'forgets 18/5', C: 'uses 3 s', D: 'wrong ratio' };
 const STORED = { clientRef: 'row-12', sourceType: 'ORIGINAL', distractorRationale: RATIONALE, cognitiveTrap: 'UNIT_SLIP', pyq: null, gateWarnings: ['old warning'], importInfo: IMPORT_INFO };
 const PAPER = { examSlug: 'ssc-cgl', year: 2022, tier: 'Tier-I', shift: 'Shift 2', reference: 'SSC CGL 2022 Tier-I Shift 2' };
+/** IMPORTER-POLISH-B (owner, 2026-12-17): the validator writes a shift as its number ("Shift 2" → "2"); all else is kept as stored */
+const PAPER_KEPT = { ...PAPER, shift: '2' };
 
 const state = { calls: [] };
 /** world: the stored question; every scenario starts from a fresh one */
@@ -339,7 +341,7 @@ const SCENARIOS = [
     const stored = { ...STORED, sourceType: 'PYQ', pyq: PAPER };
     setWorld({ stored });
     await m.bank.updateQuestionHierarchyAction(null, bankForm({ pyqSource: 'SSC CGL', pyqYear: '2022' }));
-    same(meta().pyq, PAPER, 'unchanged paper');
+    same(meta().pyq, PAPER_KEPT, 'unchanged paper');
     setWorld({ stored });
     await m.bank.updateQuestionHierarchyAction(null, bankForm({ pyqSource: 'SSC CGL', pyqYear: '2021' }));
     same(meta().pyq, { examSlug: 'ssc-cgl', year: 2021, reference: 'SSC CGL 2021' }, 'changed year');
@@ -351,7 +353,7 @@ const SCENARIOS = [
     setWorld({ stored: { ...STORED, sourceType: 'ADAPTED', pyq: PAPER } });
     await m.bank.updateQuestionHierarchyAction(null, bankForm());
     assert(meta().sourceType === 'ADAPTED', `sourceType ${meta().sourceType}`);
-    same(meta().pyq, PAPER, 'pyq');
+    same(meta().pyq, PAPER_KEPT, 'pyq');
     setWorld({ stored: { ...STORED, sourceType: 'ADAPTED', pyq: null } });
     saved(await m.bank.updateQuestionHierarchyAction(null, bankForm()), 'fn_update_question_draft');
     assert(meta().sourceType === 'ADAPTED' && meta().pyq === null, JSON.stringify(meta()));

@@ -2,6 +2,7 @@ import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { validAnswerKey } from "@/lib/questions/answer-key";
 import type { VersionSnapshot } from "@/lib/questions/correction-core";
 import { questionImageSrc } from "@/lib/images/question-image";
+import { SOURCE_TAG_COLUMNS, sourceTag } from "@/lib/questions/past-paper";
 
 /**
  * MISTAKE-VERSION-1: version snapshots read server-side (service role — students cannot read question_answers). Server
@@ -31,6 +32,27 @@ function toSnapshot(r: Row): VersionSnapshot {
     correctOptionKey: validAnswerKey(r.question_answers, r.question_options),
     explanation: ans?.explanation_md ?? null,
   };
+}
+
+/**
+ * IMPORTER-POLISH-B: questionId → its past-paper tag ("PYQ · SSC CGL 2026 · 22 Oct · Shift 2"). question_sources holds what
+ * is PUBLISHED: a waiting revision changes it only when it is published (migration 174). A failed read shows no tag.
+ */
+export async function loadPastPaperTags(questionIds: string[]): Promise<Map<string, string>> {
+  const ids = [...new Set(questionIds.filter(Boolean))];
+  const out = new Map<string, string>();
+  if (!ids.length) return out;
+  try {
+    const { data, error } = await createAdminServerSupabaseClient().from("question_sources").select(`question_id, ${SOURCE_TAG_COLUMNS}` as const).eq("source_type", "PYQ").in("question_id", ids);
+    if (error) return out;
+    for (const r of data ?? []) {
+      const tag = sourceTag(r);
+      if (tag) out.set(r.question_id, tag);
+    }
+  } catch {
+    /* no tag */
+  }
+  return out;
 }
 
 /** questionId → its CURRENT (published) version snapshot. */

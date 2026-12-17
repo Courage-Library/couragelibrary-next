@@ -3,6 +3,7 @@ import { createServerSupabaseClient, createAdminServerSupabaseClient } from "@/l
 import { correctionFor, type VersionSnapshot } from "@/lib/questions/correction-core";
 import { loadCurrentVersions } from "@/lib/questions/versions-server";
 import { validAnswerKey } from "@/lib/questions/answer-key";
+import { sourceTag } from "@/lib/questions/past-paper";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 import { revalidatePath } from "next/cache";
@@ -410,6 +411,8 @@ export interface TestResultSummary {
     marks: number;
     isMarked: boolean;
     questionText: string;
+    /** IMPORTER-POLISH-B: "PYQ · …" (results only) */
+    pyqTag?: string | null;
     questionImageUrl?: string | null;
     optionsType?: string;
     options: Array<{ key: string; text: string; imageUrl?: string | null }>;
@@ -1971,7 +1974,7 @@ export class AssessmentService {
     // Fetch section results, questions with answers & topics, user answers, and standing across same mock test
     const [sectionsRes, questionsRes, answersRes, allTestResultsRes] = await Promise.all([
       adminSb.from("section_results").select("*, mock_sections(id, section_name, duration_minutes)").eq("test_result_id", r.id),
-      adminSb.from("mock_questions").select("id, question_order, mock_section_id, marks, negative_mark, mock_sections(id, section_name, choice_group), question_versions(id, question_id, question_text, question_image_url, options_type, question_options(id, option_key, option_text, option_image_url, order_index), question_answers(correct_option_key, explanation_md), questions(canonical_topic_id, topics:canonical_taxonomy_nodes!questions_canonical_topic_id_node_fkey(name, slug)))").eq("mock_test_id", mt.id).order("question_order"),
+      adminSb.from("mock_questions").select("id, question_order, mock_section_id, marks, negative_mark, mock_sections(id, section_name, choice_group), question_versions(id, question_id, question_text, question_image_url, options_type, question_options(id, option_key, option_text, option_image_url, order_index), question_answers(correct_option_key, explanation_md), questions(canonical_topic_id, question_sources(source_type, exam_name, year, exam_date, shift), topics:canonical_taxonomy_nodes!questions_canonical_topic_id_node_fkey(name, slug)))").eq("mock_test_id", mt.id).order("question_order"),
       adminSb.from("attempt_answers").select("mock_question_id, selected_option_key, is_marked_for_review, is_correct, evaluated_marks, time_spent_seconds").eq("attempt_id", resolvedAttemptId),
       // F4 cohort: every scored result of this mock (only submitted attempts have a test_results row)
       adminSb.from("test_results").select("user_id, total_score, created_at").eq("mock_test_id", mt.id).order("created_at", { ascending: true }),
@@ -2048,6 +2051,7 @@ export class AssessmentService {
         marks: Number(mq.marks || 0),
         isMarked: ans?.is_marked_for_review === true,
         questionText: qv?.question_text || "",
+        pyqTag: sourceTag(qv?.questions?.question_sources),
         questionImageUrl: qv?.question_image_url || null,
         optionsType: qv?.options_type || "text",
         options: opts,

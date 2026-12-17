@@ -20,6 +20,7 @@ import { ProgressBar } from "@/components/ui/progress";
 import { PillButton, PillLink } from "@/components/ui/pill-button";
 import { cn } from "@/components/ui/cn";
 import { PRACTICE_COPY } from "@/content/practice";
+import { PastPaperTag } from "@/components/questions/past-paper-tag";
 import { takeaways, type ContentLanguage, type PracticeMode, type PracticeQuestion } from "@/lib/practice/engine";
 import { checkPracticeAnswerAction, type CheckAnswerResult } from "@/app/(site)/practice/actions";
 import { checkMemoryLockAnswerAction } from "@/app/(site)/memory-lock/actions";
@@ -158,6 +159,7 @@ export function PracticeRunner(props: {
             ))}
           </div>
         )}
+        <PastPaperTag tag={q.pyqTag} />
         <p className="whitespace-pre-line text-body-lg text-fg" lang={view.language}>
           <UnderlineText text={view.text} />
         </p>

@@ -23,6 +23,7 @@ import { ExamPicker } from "@/components/admin/exam-picker/exam-picker";
 import { StudioDrawer } from "@/components/admin/studio/studio-drawer";
 import { StudioField, StudioPageHeader, StudioPanel, StudioStatStrip, studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
 import { QuestionRenderer } from "@/components/ui/domain/question-renderer";
+import { TimeSensitiveSwitch } from "@/components/admin/questions/time-sensitive-switch";
 import { ORIGIN_LABEL, STAGE_LABEL, SquareTag, chipClass, stageTone } from "@/components/admin/questions/question-ui";
 import { Button } from "@/components/ui/legacy/button";
 import { Alert } from "@/components/ui/legacy/alert";
@@ -102,6 +103,8 @@ export function AdminQuestionManager({
   const [editDifficulty, setEditDifficulty] = useState("easy");
   const [editPyqSource, setEditPyqSource] = useState("");
   const [editPyqYear, setEditPyqYear] = useState("");
+  const [editPyqDate, setEditPyqDate] = useState("");
+  const [editPyqShift, setEditPyqShift] = useState("");
   const [editLanguage, setEditLanguage] = useState("english");
   const [editExplanation, setEditExplanation] = useState("");
   const [isUploadingImg, setIsUploadingImg] = useState(false);
@@ -213,6 +216,8 @@ export function AdminQuestionManager({
     setEditDifficulty(q.difficulty || "easy");
     setEditPyqSource(q.pyqSource || "");
     setEditPyqYear(q.pyqYear ? String(q.pyqYear) : "");
+    setEditPyqDate(q.pyqExamDate ?? "");
+    setEditPyqShift(q.pyqShift ? String(q.pyqShift) : "");
     setEditLanguage(q.language || "english");
     setEditExplanation(q.explanationMd || "");
   };
@@ -243,6 +248,9 @@ export function AdminQuestionManager({
     if (editExplanation) formData.append("explanation", editExplanation);
     if (editPyqSource) formData.append("pyqSource", editPyqSource);
     if (editPyqYear) formData.append("pyqYear", editPyqYear);
+    // IMPORTER-POLISH-B: always sent, so emptying one clears it
+    formData.append("pyqExamDate", editPyqDate);
+    formData.append("pyqShift", editPyqShift);
 
     formData.append("optAText", editOptAText);
     formData.append("optBText", editOptBText);
@@ -584,7 +592,8 @@ export function AdminQuestionManager({
                         <SquareTag tone={stageTone(q.stage, b === "archived")}>
                           {b === "archived" ? "Archived" : b === "published" ? "Published" : STAGE_LABEL[q.stage ?? "DRAFT"] ?? "Draft"}
                         </SquareTag>
-                        {(q.isPyq || q.pyqYear) && <SquareTag tone="muted" title={`${q.pyqSource ?? ""} ${q.pyqYear ?? ""}`.trim()}>PYQ</SquareTag>}
+                        {(q.isPyq || q.pyqYear) && <SquareTag tone="muted" title={q.pyqTag ?? `${q.pyqSource ?? ""} ${q.pyqYear ?? ""}`.trim()}>PYQ</SquareTag>}
+                        {q.timeSensitive && <SquareTag tone="amber" title="Not used in mock tests, practice or Daily 10Q">Time-sensitive</SquareTag>}
                       </div>
                     </td>
                     <td className="hidden whitespace-nowrap px-3 py-2 align-top text-fg-secondary sm:table-cell">{fmtDate(q.updatedAt)}</td>
@@ -721,6 +730,17 @@ export function AdminQuestionManager({
               <StudioField label="Past paper (year)" htmlFor="qm-edit-pyq-year">
                 <input id="qm-edit-pyq-year" type="number" value={editPyqYear} onChange={(e) => setEditPyqYear(e.target.value)} placeholder="e.g. 2022" aria-label="PYQ year" className={studioControl} />
               </StudioField>
+              <StudioField label="Exam date" htmlFor="qm-edit-pyq-date">
+                <input id="qm-edit-pyq-date" type="date" value={editPyqDate} onChange={(e) => setEditPyqDate(e.target.value)} className={studioControl} />
+              </StudioField>
+              <StudioField label="Shift" htmlFor="qm-edit-pyq-shift">
+                <select id="qm-edit-pyq-shift" value={editPyqShift} onChange={(e) => setEditPyqShift(e.target.value)} className={studioControl}>
+                  <option value="">Not known</option>
+                  {[1, 2, 3, 4, 5, 6].map((n) => (
+                    <option key={n} value={n}>Shift {n}</option>
+                  ))}
+                </select>
+              </StudioField>
             </div>
 
             <StudioField label="Language" htmlFor="qm-edit-language">
@@ -757,7 +777,7 @@ function QuestionPanelBody({ q }: { q: AdminQuestionHierarchyItem }) {
     ["Status", <SquareTag key="s" tone={stageTone(q.stage, b === "archived")}>{b === "archived" ? "Archived" : b === "published" ? "Published" : STAGE_LABEL[q.stage ?? "DRAFT"] ?? "Draft"}</SquareTag>],
     ["Difficulty", <span key="d" className="capitalize">{q.difficulty}</span>],
     ["Language", q.language],
-    ["Past paper", q.isPyq || q.pyqYear ? `${q.pyqSource ?? ""} ${q.pyqYear ?? ""}`.trim() : "No (original)"],
+    ["Past paper", q.pyqTag ?? (q.isPyq || q.pyqYear ? `${q.pyqSource ?? ""} ${q.pyqYear ?? ""}`.trim() : "No (original)")],
     ["How it was added", ORIGIN_LABEL[q.origin ?? "LEGACY_UNKNOWN"] ?? "Older question"],
     ["Batch", q.batchId ? q.batchId.slice(0, 8) : "–"],
     ["Created", fmtDate(q.createdAt)],
@@ -800,6 +820,7 @@ function QuestionPanelBody({ q }: { q: AdminQuestionHierarchyItem }) {
           ))}
         </dl>
       </section>
+      <TimeSensitiveSwitch key={q.id} questionId={q.id} initial={q.timeSensitive} />
       <section aria-labelledby="qb-panel-mocks">
         <h3 id="qb-panel-mocks" className="mb-1 text-body-sm font-semibold text-cl-charcoal">In mock tests</h3>
         {q.mockTestAssociations.length === 0 ? (

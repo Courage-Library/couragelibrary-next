@@ -9,6 +9,7 @@ import { resolveRole } from "@/lib/auth/require-admin";
 import { MockReadinessService, type MockActor } from "@/services/mock-readiness.service";
 import { storedNumber } from "@/lib/mocks/mock-plan";
 import { validAnswerKey } from "@/lib/questions/answer-key";
+import { sourceTag } from "@/lib/questions/past-paper";
 import {
   getIstCurrentDateTime,
   getIstTomorrowDateStr,
@@ -217,6 +218,11 @@ export interface AdminQuestionHierarchyItem {
   isPyq: boolean;
   pyqYear: number | null;
   pyqSource: string | null;
+  /** IMPORTER-POLISH-B: "2026-10-22", shift 1-6 and the full tag students see; null = unknown / not a past paper */
+  pyqExamDate: string | null;
+  pyqShift: number | null;
+  pyqTag: string | null;
+  timeSensitive: boolean;
   // Options & Correct Answer
   options: Array<{
     id: string;
@@ -1417,6 +1423,7 @@ export class AdminService {
             exam_id,
             subtopic_id,
             status,
+            time_sensitive,
             created_at,
             updated_at,
             topics:canonical_taxonomy_nodes!questions_canonical_topic_id_node_fkey (
@@ -1461,6 +1468,8 @@ export class AdminService {
               id,
               exam_name,
               year,
+              exam_date,
+              shift,
               source_type
             )
           `)
@@ -1628,6 +1637,10 @@ export class AdminService {
         isPyq,
         pyqYear: source?.year || null,
         pyqSource: source?.exam_name || null,
+        pyqExamDate: source?.exam_date ?? null,
+        pyqShift: source?.shift ?? null,
+        pyqTag: sourceTag(q.question_sources),
+        timeSensitive: q.time_sensitive === true,
         // Options & Answer
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         options: options.map((opt: any) => ({

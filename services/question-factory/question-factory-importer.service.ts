@@ -230,9 +230,11 @@ export function toImportRpcItem(item: QuestionAuthoringItem, pyqExamId: string |
           year: item.pyq.year,
           tier: item.pyq.tier ?? null,
           shift: item.pyq.shift ?? null,
+          exam_date: item.pyq.examDate ?? null, // 174: question_sources.exam_date
           reference: item.pyq.reference,
         }
       : null,
+    ...(item.timeSensitive ? { time_sensitive: true } : {}), // 174: questions.time_sensitive
     authoring_metadata: {
       clientRef: item.clientRef,
       sourceType: item.sourceType,

@@ -5549,12 +5549,13 @@ export type Database = {
         Row: {
           created_at: string
           exam_cycle_id: string | null
+          exam_date: string | null
           exam_name: string
           id: string
           paper_code: string | null
           question_id: string
           question_number: number | null
-          shift: string | null
+          shift: number | null
           source_type: string
           source_url: string | null
           tier_stage: string | null
@@ -5564,12 +5565,13 @@ export type Database = {
         Insert: {
           created_at?: string
           exam_cycle_id?: string | null
+          exam_date?: string | null
           exam_name: string
           id?: string
           paper_code?: string | null
           question_id: string
           question_number?: number | null
-          shift?: string | null
+          shift?: number | null
           source_type?: string
           source_url?: string | null
           tier_stage?: string | null
@@ -5578,12 +5580,13 @@ export type Database = {
         Update: {
           created_at?: string
           exam_cycle_id?: string | null
+          exam_date?: string | null
           exam_name?: string
           id?: string
           paper_code?: string | null
           question_id?: string
           question_number?: number | null
-          shift?: string | null
+          shift?: number | null
           source_type?: string
           source_url?: string | null
           tier_stage?: string | null
@@ -5796,6 +5799,7 @@ export type Database = {
           status: string
           subtopic_id: string | null
           subtopic_id_node_type: string | null
+          time_sensitive: boolean
           updated_at: string
         }
         ComputedFields: never
@@ -5808,6 +5812,7 @@ export type Database = {
           status?: string
           subtopic_id?: string | null
           subtopic_id_node_type?: never
+          time_sensitive?: boolean
           updated_at?: string
         }
         Update: {
@@ -5819,6 +5824,7 @@ export type Database = {
           status?: string
           subtopic_id?: string | null
           subtopic_id_node_type?: never
+          time_sensitive?: boolean
           updated_at?: string
         }
         Relationships: [

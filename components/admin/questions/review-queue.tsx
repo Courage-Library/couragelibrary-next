@@ -26,6 +26,7 @@ import type { AutoCheck } from "@/lib/question-factory/auto-checks";
 import { StudioDrawer } from "@/components/admin/studio/studio-drawer";
 import { StudioField, StudioPageHeader, StudioPanel, studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
 import { QuestionRenderer } from "@/components/ui/domain/question-renderer";
+import { TimeSensitiveSwitch } from "@/components/admin/questions/time-sensitive-switch";
 import { ORIGIN_LABEL, STAGE_LABEL, SquareTag, chipClass, stageTone } from "@/components/admin/questions/question-ui";
 import { UnderlineText, plainUnderline } from "@/components/questions/underline-text";
 
@@ -594,6 +595,8 @@ function ReviewPanel({
           <div className="flex flex-wrap items-center gap-2">
             <h3 ref={headingRef} tabIndex={-1} className="focus-ring text-body-sm font-semibold text-cl-charcoal">Student view</h3>
             <SquareTag tone={stageTone(d.lifecycleStatus)}>{STAGE_LABEL[d.lifecycleStatus] ?? d.lifecycleStatus}</SquareTag>
+            {d.pastPaperTag && <SquareTag tone="muted">{d.pastPaperTag}</SquareTag>}
+            {d.rightPct !== null && <span className="text-[13px] text-fg-secondary">{d.rightPct}% answered right · {d.difficulty}</span>}
           </div>
           <div className="rounded-card border border-line p-3">
             <QuestionRenderer
@@ -611,9 +614,13 @@ function ReviewPanel({
             <p className="text-[15px] font-semibold text-fg">{d.correctKey ? `Option ${d.correctKey}` : "No answer key"}</p>
           </section>
           <section>
-            <h3 className="mb-1 text-body-sm font-semibold text-cl-charcoal">Explanation</h3>
+            <div className="mb-1 flex flex-wrap items-center gap-2">
+              <h3 className="text-body-sm font-semibold text-cl-charcoal">Explanation</h3>
+              {d.explanationIsAi && <SquareTag tone="amber" title="Only staff see this. It goes away when the question is approved.">AI-written · not checked yet</SquareTag>}
+            </div>
             <p className="whitespace-pre-wrap text-[14px] text-fg"><UnderlineText text={d.explanationMd || "–"} /></p>
           </section>
+          <TimeSensitiveSwitch key={d.questionId} questionId={d.questionId} initial={d.timeSensitive} />
           {item.otherLanguageStem && (
             <section>
               <h3 className="mb-1 text-body-sm font-semibold text-cl-charcoal">Other language</h3>

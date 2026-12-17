@@ -160,12 +160,15 @@ function ruleMechanism(studio) {
     let b = body(studio, fn);
     assert(b, `${fn} missing`);
     if (fn === 'async function handleImportToDatabase') {
+      // IMPORTER-POLISH-B (owner, 2026-12-17): the two approved lines (optional columns, AI mark) are taken out before the hash
+      b = require('./image-slots-prompt.cjs').importBefore(b);
       assert(b.split(SUBTOPIC_LINE).length === 2, 'handleImportToDatabase: not exactly one subtopic line');
       assert(b.indexOf(SUBTOPIC_LINE) === b.indexOf('        language: r.language,') + '        language: r.language,'.length, 'handleImportToDatabase: the subtopic line is not right after language');
       b = b.replace(SUBTOPIC_LINE, '');
     }
     // IMAGE-SLOTS (owner, 16 Dec 2026): the 13 approved prompt pieces are put back before the hash (scripts/image-slots-prompt.cjs); the pin is the old one
     if (fn === 'function handleGeneratePrompt') b = require('./image-slots-prompt.cjs').promptBefore(b);
+    if (fn === 'function handleValidateCsv') b = require('./image-slots-prompt.cjs').validateBefore(b); // IMPORTER-POLISH-B
     assert(sha(b) === want, `${fn} differs from main beyond the approved line (${sha(b)} ≠ ${want})`);
   }
   const c = code(studio);

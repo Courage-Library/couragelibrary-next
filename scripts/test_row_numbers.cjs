@@ -108,12 +108,17 @@ async function runImport(studio, parsedRows, answer) {
   const env = {
     parsedRows,
     validationErrorsCount: 0,
+    explanationsAreAi: true, // IMPORTER-POLISH-B: the switch in the import bar
     setIsImporting: () => {},
     setImportProgress: () => {},
     setImportLogs: (v) => (logs = typeof v === 'function' ? v(logs) : v),
     importBulkQuestionsAction: async (rows) => (sent.push(rows), answer(rows, sent.length - 1)),
   };
-  const js = toJs(`${fnOf(studio, 'async function handleImportToDatabase() {')}\nreturn handleImportToDatabase();`, 'import.ts').outputText;
+  // IMPORTER-POLISH-B: the import also sends the optional columns, through the page's own helper (its real source)
+  const cols = /^const OPTIONAL_COLS = \[.*\];$/m.exec(studio);
+  const cells = /^function optionalCells\([\s\S]*?\n\}\n/m.exec(studio);
+  assert(cols && cells, 'the page has no OPTIONAL_COLS / optionalCells');
+  const js = toJs(`${cols[0]}\n${cells[0]}${fnOf(studio, 'async function handleImportToDatabase() {')}\nreturn handleImportToDatabase();`, 'import.ts').outputText;
   await new Function(...Object.keys(env), js)(...Object.values(env));
   return { logs, sent };
 }

@@ -7,6 +7,7 @@ import { MistakeNoteEditor } from "@/components/mistakes/mistake-note-editor";
 import { MistakeBookmarkButton } from "@/components/mistakes/mistake-bookmark-button";
 import { MistakeLearningSection } from "@/components/mistakes/mistake-learning-section";
 import { CorrectedVersion } from "@/components/questions/corrected-version";
+import { PastPaperTag } from "@/components/questions/past-paper-tag";
 import { QuestionImage } from "@/components/questions/question-image";
 import { figureAlt, optionImageAlt } from "@/lib/images/question-image";
 import { Container } from "@/components/ui/legacy/container";
@@ -83,6 +84,7 @@ export default async function MistakeDetailPage({ params }: Props) {
             {mistake.answeredVersionKnown === false && (
               <p className="mb-2 text-xs text-slate-600">The exact version you answered was not recorded; this is the current version.</p>
             )}
+            <PastPaperTag tag={mistake.pyqTag} className="mb-2" />
             <div className="text-base font-semibold text-slate-900 leading-relaxed whitespace-pre-wrap">
               <UnderlineText text={mistake.questionText} />
             </div>

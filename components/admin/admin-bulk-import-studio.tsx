@@ -40,6 +40,7 @@ import { checkLabel, checksAt, realLog, rowsAsCsv, skippedRows, type ImportLog }
 import { SkippedRowsList } from "@/components/admin/questions/bulk-skipped-rows";
 import { groupProblems, importNote, rowProblems, type ProblemGroup, type RowFacts } from "@/lib/admin/check-groups";
 import { hasLeftoverMarker, sectionCode } from "@/lib/admin/image-markers";
+import { difficultyFromRightPct, parseExamDate, parseRightPct, parseShift, parseTimeSensitive, pastPaperTag } from "@/lib/questions/past-paper";
 import { ImportBarNote, inlineAction, ProblemLinks, QuestionCell, UnderlineNote } from "@/components/admin/questions/bulk-check-view";
 import { BulkImageSlots, CodeText, RowPictures, useImageSlots } from "@/components/admin/questions/bulk-image-slots";
 import { buildModels, suggestFor, type SubtopicVocab } from "@/lib/questions/subtopic-suggest";
@@ -101,6 +102,9 @@ const ALL_COLS = [
   "is_active",
   "language",
 ];
+
+/** IMPORTER-POLISH-B: columns a CSV may add, in any order (found by name) */
+const OPTIONAL_COLS = ["exam_date", "shift", "right_pct", "time_sensitive"];
 
 /** BULK-IMPORTER-2: the 20-row slices the import sends — the check (dry-run) sends the SAME slices, so it sees the same */
 const SLICE = 20;
@@ -363,6 +367,8 @@ export function AdminBulkImportStudio({ categories, sections, pickerExams = [], 
   const [isPyq, setIsPyq] = useState(false);
   const [pyqSource, setPyqSource] = useState("");
   const [pyqYear, setPyqYear] = useState("");
+  /** IMPORTER-POLISH-B: staff see "AI-written" on these explanations until a reviewer approves the question */
+  const [explanationsAreAi, setExplanationsAreAi] = useState(true);
   // English only (decision #35): AI batches are always generated in English.
   const language = "english";
 
@@ -540,7 +546,7 @@ STRICT RULES:
                      Grammar/English → "Error Spotting" | "Fill in the Blanks" | "Synonyms" | "Antonyms" | "One Word Substitution" | "Idioms & Phrases" | "Comprehension" | "Sentence Rearrangement" | "Spelling" | "Active Passive"
                      If you are unsure, use the closest matching topic from the list above.
                      NEVER leave topic blank.
-7. explanation     — Short explanation for why the answer is correct. Blank if unknown.
+7. explanation     — REQUIRED for every row, at least 40 characters: why the answer is correct, in your own words. Never copy an explanation from the source, a book or a website. NEVER leave it blank.
 8. category_id     — Always use exactly: ${catId}
 9. pattern_section_id — Always use exactly: ${secId}
 10. section_name   — Always use exactly: ${sectionName}
@@ -653,7 +659,7 @@ Paste your questions below this line:`;
     }
 
     // Check unknown columns
-    const extra = fields.filter((c) => !ALL_COLS.includes(c));
+    const extra = fields.filter((c) => !ALL_COLS.includes(c) && !OPTIONAL_COLS.includes(c));
     if (extra.length) {
       msgs.push({ type: "warn", text: `Unknown columns (will be ignored): ${extra.join(", ")}` });
       warnings++;
@@ -779,6 +785,8 @@ Paste your questions below this line:`;
         pyq_source: r.pyq_source,
         is_active: r.is_active,
         language: r.language,
+        ...optionalCells(r),
+        explanation_ai: explanationsAreAi,
         ...(r.confirmed_subtopic_id ? { subtopic: r.confirmed_subtopic_id } : {}),
       }));
 
@@ -1357,6 +1365,9 @@ Paste your questions below this line:`;
                   </li>
                 ))}
               </ol>
+              <p className="mt-2 text-fg-secondary">
+                You can add these columns in any order: <span className="font-mono text-[12.5px]">{OPTIONAL_COLS.join(", ")}</span>. The share of right answers (right_pct) sets the difficulty: easy from 60, medium from 30, hard below.
+              </p>
             </details>
           </StudioPanel>
 
@@ -1692,7 +1703,7 @@ Paste your questions below this line:`;
                               <RowPictures row={x.r} states={slots.states.filter((s) => s.row === x.i)} />
                             </td>
                             <td className="px-2 py-0.5 font-semibold leading-[17px] text-fg max-md:p-0"><span className="sr-only">Answer </span>{x.r.correct_answer}</td>
-                            <td className="px-2 py-0.5 capitalize leading-[17px] max-md:hidden">{x.r.difficulty}</td>
+                            <td className="px-2 py-0.5 capitalize leading-[17px] max-md:hidden">{rowDifficulty(x.r)}</td>
                             <td className="px-2 py-0.5 leading-[17px] max-md:hidden">
                               {x.check?.topicFound === false ? (
                                 <>
@@ -1751,10 +1762,11 @@ Paste your questions below this line:`;
                                   {x.check?.status === "problem" && !x.marker && <p className="text-fg-secondary">This row is not imported until it is fixed.</p>}
                                   {nearDup && <p className="text-warning-800">Possible near-duplicate: it imports; check it in Review.</p>}
                                   <UnderlineNote text={x.r.question_text ?? ""} />
+                                  {rowFacts(x.r).length > 0 && <p className="text-fg-secondary" data-bulk-facts="">{rowFacts(x.r).join(" · ")}</p>}
                                   <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
                                     <p className="md:hidden">
                                       <span className="block text-[12.5px] text-fg-secondary">Difficulty</span>
-                                      <span className="capitalize">{x.r.difficulty || "—"}</span>
+                                      <span className="capitalize">{rowDifficulty(x.r) || "—"}</span>
                                     </p>
                                     <div className={x.check?.topicFound === false ? "max-w-full" : "md:hidden"}>
                                       <span className="block text-[12.5px] text-fg-secondary">Topic</span>
@@ -1845,7 +1857,11 @@ Paste your questions below this line:`;
                     Only an admin can import; staff can prepare and check.
                   </span>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="flex min-h-9 cursor-pointer items-center gap-1.5 text-[13px] text-fg max-lg:min-h-11" title="Staff see an AI-written mark in Review until the question is approved. Students never see it." data-bulk-ai-mark="">
+                    <input type="checkbox" checked={explanationsAreAi} disabled={isImporting} onChange={(e) => setExplanationsAreAi(e.target.checked)} className="size-4 shrink-0" />
+                    AI wrote the explanations
+                  </label>
                   <button
                     type="button"
                     onClick={() => {
@@ -1917,7 +1933,7 @@ Paste your questions below this line:`;
   );
 }
 
-/** the 15 import fields of a row — the same mapping the import sends (the check must see what the import will send) */
+/** the 15 import fields of a row and its optional columns — the same mapping the import sends (the check must see what the import will send) */
 function checkRecord(r: Record<string, string>): BulkImportQuestionRecord {
   return {
     question_text: r.question_text,
@@ -1935,7 +1951,34 @@ function checkRecord(r: Record<string, string>): BulkImportQuestionRecord {
     pyq_source: r.pyq_source,
     is_active: r.is_active,
     language: r.language,
+    ...optionalCells(r),
   };
+}
+
+/** the optional columns the CSV has, as they are written: the server reads and checks them */
+function optionalCells(r: Record<string, string>): Partial<Pick<BulkImportQuestionRecord, "exam_date" | "shift" | "right_pct" | "time_sensitive">> {
+  return Object.fromEntries(OPTIONAL_COLS.filter((c) => r[c]?.trim()).map((c) => [c, r[c]]));
+}
+
+/** the difficulty the import will store: right_pct decides when the row has it */
+function rowDifficulty(r: Record<string, string>): string {
+  const pct = parseRightPct(r.right_pct);
+  return pct.ok && pct.value !== null ? difficultyFromRightPct(pct.value) : r.difficulty;
+}
+
+/** the open row: the past paper, the share of right answers and the time-sensitive mark, as they will be stored */
+function rowFacts(r: Record<string, string>): string[] {
+  const out: string[] = [];
+  if (r.pyq_source?.trim() && r.pyq_year?.trim()) {
+    const date = parseExamDate(r.exam_date);
+    const shift = parseShift(r.shift);
+    out.push(pastPaperTag({ examTitle: r.pyq_source.trim(), year: Number(r.pyq_year), examDate: date.ok ? date.value : null, shift: shift.ok ? shift.value : null }));
+  }
+  const pct = parseRightPct(r.right_pct);
+  if (pct.ok && pct.value !== null) out.push(`${pct.value}% answered right, so ${difficultyFromRightPct(pct.value)}`);
+  const flag = parseTimeSensitive(r.time_sensitive);
+  if (flag.ok && flag.value) out.push("Time-sensitive: not used in mock tests, practice or Daily 10Q");
+  return out;
 }
 
 /** a read action's data, or null for a refusal / failure */

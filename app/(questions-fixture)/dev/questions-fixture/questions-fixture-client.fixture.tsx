@@ -104,6 +104,10 @@ const QUESTIONS: AdminQuestionHierarchyItem[] = STEMS.map(([stem, opts, key, exp
     isPyq: i === 1,
     pyqYear: i === 1 ? 2023 : null,
     pyqSource: i === 1 ? "SSC CGL" : null,
+    pyqExamDate: i === 1 ? "2023-07-14" : null,
+    pyqShift: i === 1 ? 2 : null,
+    pyqTag: i === 1 ? "PYQ · SSC CGL 2023 · 14 Jul · Shift 2" : null,
+    timeSensitive: i === 3,
     options: opts.map((text, k) => ({ id: id(400 + i * 10 + k), key: "ABCD"[k], text, imageUrl: null, orderIndex: k })),
     correctOptionKey: key,
     explanationMd: expl,
@@ -156,6 +160,10 @@ const fixtureItem = async (versionId: string) => {
         gateReport: null,
         publishedAt: null,
         isCurrent: true,
+        pastPaperTag: r.origin === "CSV_IMPORT" ? "PYQ · SSC CGL 2026 · 22 Oct · Shift 2" : null,
+        explanationIsAi: r.origin === "CSV_IMPORT" && r.lifecycleStatus === "IN_REVIEW",
+        rightPct: r.origin === "CSV_IMPORT" ? 22.3 : null,
+        timeSensitive: false,
       },
       otherLanguageStem: null,
       checks: [
@@ -227,8 +235,8 @@ const BULK_ROWS: Array<[string, Record<string, string>, string, string, string, 
   ["An article marked at ₹800 is sold at a discount of 15%. What is the selling price?", { A: "₹680", B: "₹700", C: "₹720", D: "₹660" }, "A", "easy", "Profit and Loss", "15% of 800 is 120, so ₹680."],
 ];
 const BULK_CSV = toCsv(
-  ["question_text", "options", "options_type", "correct_answer", "difficulty", "topic", "explanation", "category_id", "pattern_section_id", "section_name", "question_image", "pyq_year", "pyq_source", "is_active", "language"],
-  BULK_ROWS.map(([q, o, a, d, t, e]) => ({ question_text: q, options: JSON.stringify(o), options_type: "text", correct_answer: a, difficulty: d, topic: t, explanation: e, category_id: id(1), pattern_section_id: id(800), section_name: "Quantitative Aptitude", question_image: "", pyq_year: "", pyq_source: "", is_active: "true", language: "english" })),
+  ["question_text", "options", "options_type", "correct_answer", "difficulty", "topic", "explanation", "category_id", "pattern_section_id", "section_name", "question_image", "pyq_year", "pyq_source", "is_active", "language", "exam_date", "shift", "right_pct", "time_sensitive"],
+  BULK_ROWS.map(([q, o, a, d, t, e], i) => ({ ...(i < 4 ? { exam_date: "22 Oct 2026", shift: "2", right_pct: ["65.79", "41.2", "71", "22.3"][i], time_sensitive: i === 1 ? "yes" : "" } : {}), question_text: q, options: JSON.stringify(o), options_type: "text", correct_answer: a, difficulty: d, topic: t, explanation: e, category_id: id(1), pattern_section_id: id(800), section_name: "Quantitative Aptitude", question_image: "", pyq_year: i < 4 ? "2026" : "", pyq_source: i < 4 ? "SSC CGL" : "", is_active: "true", language: "english" })),
 );
 const BULK_CHECKS = [
   classifyRow(""),

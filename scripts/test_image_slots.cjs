@@ -357,7 +357,8 @@ function rulePrompt(over = {}) {
   assert(h === '9d1a69b6b050efcc', `the prompt differs from the approved text (${h})`);
   assert(PROMPT_CHANGES.length === 13, '13 approved pieces');
   assert(/const imgCode = sectionCode\(activeSectionObj\?\.name \|\| "General"\);/.test(studio), 'the letter is not the section’s');
-  for (const [images, n] of [[false, 4], [true, 13]]) {
+  // IMPORTER-POLISH-B (owner, 17 Dec 2026, item 5): + the one explanation line, in every prompt
+  for (const [images, n] of [[false, 4 + 1], [true, 13 + 1]]) {
     const x = promptOf(studio, before, 'Reasoning', images, 'R').split('\n');
     const y = promptOf(studio, now, 'Reasoning', images, L.sectionCode('Reasoning')).split('\n');
     assert(x.length === y.length, 'lines were added or removed');
@@ -372,7 +373,7 @@ function rulePrompt(over = {}) {
   assert(m, 'no example in the prompt');
   const r = run(over, [row({ options_type: 'image', options: m[1].replace(/""/g, '"') })]);
   assert(r.scan.slots.length === 4 && r.scan.problems.length === 0, 'the prompt’s own example is not accepted');
-  return '4 lines in every prompt, 13 with pictures; the old hash returns';
+  return '4 lines in every prompt, 13 with pictures, + the explanation line (IMPORTER-POLISH-B); the old hash returns';
 }
 
 // ---------------------------------------------------------------------------------------------------------------- S-08

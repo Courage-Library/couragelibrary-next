@@ -2664,3 +2664,17 @@ gate that compares them), so the flag-gated pages are tested in their production
 signs in as a normal, non-QA student, so nothing proves a real student's pages never show a QA fixture mock or question.
 **The task (no action yet):** a CI-only non-fixture student account (CAPTCHA-safe session like the QA ones) and a gate
 that checks its student pages for the QA fixture markers.
+
+## TYPES-B4-FALSE-PASS (2026-12-17, owner): a gate that passes without a database
+
+**What:** `scripts/test_types1_b4.cjs` B4-5 looks only for FAIL lines of `scripts/types1-select-audit.cjs`. Without
+credentials (a worktree has no `.env.local`) the audit stops with ENV_MISSING, prints no FAIL line, and B4-5 says PASS.
+B4-4 also fails on main (B-CURRICULUM-MAPPING is no longer in TYPES1_ESCAPES.json). The file is not in the CI list.
+**To close:** B4-5 must require the audit's own summary line and exit code; re-point or retire B4-4. Not blocking.
+
+## DRILL-PYQ-TAG (2026-12-17, owner): the past-paper tag is missing in mistake drills
+
+**What:** IMPORTER-POLISH-B shows "PYQ · SSC CGL 2026 · 22 Oct · Shift 2" in practice, Memory Lock, results and the Mistake
+Vault, but not while a mistake drill is taken or on its result.
+**To close:** show `PastPaperTag` (`components/questions/past-paper-tag.tsx`) on both drill screens; the text comes from
+`loadPastPaperTags` (`lib/questions/versions-server.ts`). Never in a timed mock. Not blocking.

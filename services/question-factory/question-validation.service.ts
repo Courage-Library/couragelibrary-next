@@ -53,6 +53,7 @@ import {
   QF_STEM_PREVIEW_CHARS,
 } from '@/types/question-factory';
 import type { TaxonomyResolution } from './question-taxonomy-resolver';
+import { examDateProblem, parseExamDate, parseShift } from '@/lib/questions/past-paper';
 
 const GATE_NAMES: Record<QuestionGateId, string> = {
   GATE_1_SCHEMA: 'Schema & Structure',
@@ -78,12 +79,14 @@ const ALLOWED_ITEM_FIELDS = new Set([
   'sourceType',
   'pyq',
 ]);
+/** IMPORTER-POLISH-B: only the bulk import sets the flag; an external AI's item with it is refused as an unknown field */
+const TIME_SENSITIVE_FIELD = 'timeSensitive';
 const ALLOWED_OPTION_FIELDS = new Set(['key', 'text']);
 /** the two image fields (only for the origins below); any other image-like field is refused by its name */
 const QUESTION_IMAGE_FIELD = 'question_image_url';
 const OPTION_IMAGE_FIELD = 'option_image_url';
 const IMAGE_ORIGINS: ReadonlySet<QuestionOrigin> = new Set<QuestionOrigin>(['CSV_IMPORT', 'MANUAL']);
-const ALLOWED_PYQ_FIELDS = new Set(['examSlug', 'year', 'tier', 'shift', 'reference']);
+const ALLOWED_PYQ_FIELDS = new Set(['examSlug', 'year', 'tier', 'shift', 'examDate', 'reference']);
 
 const RAW_HTML_TAG_REGEX = /<\/?[a-z][a-z0-9-]*(\s[^<>]*)?\/?>/i;
 const DANGEROUS_SCHEME_REGEX = /\b(javascript|vbscript)\s*:|\bdata:[a-z]+\/[a-z0-9.+-]+|\bfile:\/\/|\bblob:/i;
@@ -438,7 +441,7 @@ export class QuestionValidationService {
     };
     if (imagesAllowed) refuseImage(raw[QUESTION_IMAGE_FIELD], 'question_image');
 
-    const unknown = Object.keys(raw).filter((k) => !ALLOWED_ITEM_FIELDS.has(k) && !IMAGE_FIELD_REGEX.test(k));
+    const unknown = Object.keys(raw).filter((k) => !ALLOWED_ITEM_FIELDS.has(k) && !IMAGE_FIELD_REGEX.test(k) && !(k === TIME_SENSITIVE_FIELD && options.origin === 'CSV_IMPORT'));
     if (unknown.length > 0) e.push(`Unknown item field(s): ${unknown.join(', ')}.`);
 
     if (typeof raw.clientRef !== 'string' || !raw.clientRef.trim() || raw.clientRef.length > QF_MAX_CLIENT_REF_CHARS) {
@@ -519,6 +522,8 @@ export class QuestionValidationService {
         e.push(`cognitiveTrap exceeds ${QF_MAX_COGNITIVE_TRAP_CHARS} characters.`);
       }
     }
+
+    if (raw[TIME_SENSITIVE_FIELD] !== undefined && typeof raw[TIME_SENSITIVE_FIELD] !== 'boolean') e.push(`${TIME_SENSITIVE_FIELD} must be true or false.`);
 
     if (raw.pyq !== undefined) {
       if (!isPlainObject(raw.pyq)) e.push('pyq must be an object.');
@@ -672,7 +677,24 @@ export class QuestionValidationService {
     if (typeof reference !== 'string' || !reference.trim()) gate.errors.push('pyq.reference is required.');
     else if (reference.length > QF_MAX_PYQ_REFERENCE_CHARS) gate.errors.push(`pyq.reference exceeds ${QF_MAX_PYQ_REFERENCE_CHARS} characters.`);
     if (item.pyq.tier != null && typeof item.pyq.tier !== 'string') gate.errors.push('pyq.tier must be a string.');
-    if (item.pyq.shift != null && typeof item.pyq.shift !== 'string') gate.errors.push('pyq.shift must be a string.');
+    // IMPORTER-POLISH-B (owner): "2", "Shift 2" and a plain JSON 2 go on as "2"; anything else is refused here, on Check, so the database
+    // never has to refuse it on Save
+    if (item.pyq.shift != null && !['string', 'number'].includes(typeof item.pyq.shift)) gate.errors.push('shift must be a number from 1 to 6, or text like "Shift 2".');
+    else if (item.pyq.shift != null) {
+      const shift = parseShift(item.pyq.shift);
+      if (!shift.ok) gate.errors.push(shift.error);
+      else item.pyq = { ...item.pyq, shift: shift.value === null ? null : String(shift.value) };
+    }
+    // IMPORTER-POLISH-B: a real day, not in the future, of the paper's year or the next
+    if (item.pyq.examDate != null && item.pyq.examDate !== '') {
+      const date = parseExamDate(item.pyq.examDate);
+      if (!date.ok) gate.errors.push(date.error);
+      else if (date.value !== item.pyq.examDate) gate.errors.push('pyq.examDate must be YYYY-MM-DD.');
+      else {
+        const problem = Number.isInteger(year) ? examDateProblem(item.pyq.examDate, year) : null;
+        if (problem) gate.errors.push(problem);
+      }
+    }
 
     if (typeof examSlug === 'string' && examSlug.trim()) {
       try {

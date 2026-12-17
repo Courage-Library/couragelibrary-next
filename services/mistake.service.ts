@@ -6,7 +6,7 @@ import { toPublicDrillQuestions, withDrillImages } from "@/services/mistakes/dri
 import { rpcJsonObject } from "@/lib/supabase/rpc";
 import { validAnswerKey } from "@/lib/questions/answer-key";
 import { answeredVersionIdOf, correctionFor, listTextFor, type VersionSnapshot } from "@/lib/questions/correction-core";
-import { loadCurrentVersions, loadVersionImages, loadVersionSnapshots } from "@/lib/questions/versions-server";
+import { loadCurrentVersions, loadPastPaperTags, loadVersionImages, loadVersionSnapshots } from "@/lib/questions/versions-server";
 
 export interface ResolvedLearningResource {
   id: string;
@@ -54,6 +54,8 @@ export interface MistakeListItem {
   vaultId: string;
   questionId: string;
   questionText: string;
+  /** IMPORTER-POLISH-B: "PYQ · …" */
+  pyqTag?: string | null;
   topicId?: string | null;
   topicName: string | null;
   subjectId?: string | null;
@@ -115,6 +117,8 @@ export interface MistakeDetail {
   /** the corrected (current) version when it differs from the answered one — "This question was corrected" */
   correction?: VersionSnapshot | null;
   questionText: string;
+  /** IMPORTER-POLISH-B: "PYQ · …" */
+  pyqTag?: string | null;
   questionImageUrl?: string | null;
   options: Array<{
     id: string;
@@ -1149,7 +1153,9 @@ export class MistakeService {
     query = query.range(from, to);
 
     const { data: rawRows, count, error } = await query;
+    const tagsRead = loadPastPaperTags((rawRows ?? []).map((r) => r.question_id)); // read beside the texts; never rejects
     const data = rawRows ? await attachQuestionTexts(rawRows) : rawRows;
+    const pyqTags = await tagsRead;
     if (error || !data) {
       return { items: [], totalCount: 0, page, pageSize, totalPages: 0 };
     }
@@ -1201,6 +1207,7 @@ export class MistakeService {
         vaultId: r.id,
         questionId: r.question_id,
         questionText: qText,
+        pyqTag: pyqTags.get(r.question_id) ?? null,
         topicId: r.topic_id || r.topics?.id || null,
         topicName: r.topics?.name || null,
         subjectId: r.subject_id || r.subjects?.id || null,
@@ -1306,7 +1313,7 @@ export class MistakeService {
     // recorded version (legacy rows) the current version is shown and `answeredVersionKnown` is false.
     const occurrencesRes = await supabase.from("user_mistake_occurrences").select("id, source_context, response_time_seconds, inferred_cognitive_type_id, heuristic_confidence_pct, occurred_at, question_version_id, attempt_answer_id, occurrence_status, revoked_at, revocation_reason").eq("vault_id", vaultId).order("occurred_at", { ascending: false });
     const answeredId = answeredVersionIdOf(occurrencesRes.data ?? []);
-    const [answeredMap, currentMap] = await Promise.all([loadVersionSnapshots(answeredId ? [answeredId] : []), loadCurrentVersions([v.question_id])]);
+    const [answeredMap, currentMap, pyqTags] = await Promise.all([loadVersionSnapshots(answeredId ? [answeredId] : []), loadCurrentVersions([v.question_id]), loadPastPaperTags([v.question_id])]);
     const current = currentMap.get(v.question_id) ?? null;
     const answered: VersionSnapshot | null = (answeredId ? answeredMap.get(answeredId) : undefined) ?? null;
     const shown = answered ?? current;
@@ -1367,6 +1374,7 @@ export class MistakeService {
       questionVersionId: shown?.id ?? null,
       answeredVersionKnown: !!answered,
       questionText: shown?.questionText || "",
+      pyqTag: pyqTags.get(v.question_id) ?? null,
       questionImageUrl: shown?.imageUrl ?? null,
       options,
       correctOptionKey: validKey,

@@ -4,6 +4,7 @@ import { MistakeListItem } from "@/services/mistake.service";
 import { MistakeBookmarkButton } from "@/components/mistakes/mistake-bookmark-button";
 import { Card } from "@/components/ui/card";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { PastPaperTag } from "@/components/questions/past-paper-tag";
 import { ButtonLink } from "@/components/ui/button";
 import { formatDateShort } from "@/lib/format";
 import { UnderlineText, plainUnderline } from "@/components/questions/underline-text";
@@ -57,6 +58,7 @@ export function MistakeCard({ mistake, isBookmarked = false, learningContent }: 
       </div>
 
       <p className="line-clamp-2 text-body text-fg"><UnderlineText text={mistake.questionText} /></p>
+      <PastPaperTag tag={mistake.pyqTag} />
 
       <p className="flex flex-wrap gap-x-3 gap-y-1 text-body-sm text-fg-secondary">
         {(mistake.subjectName || mistake.topicName) && (

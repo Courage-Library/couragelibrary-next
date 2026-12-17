@@ -22,7 +22,7 @@ export type MemoryLockOverview = {
 export async function loadMemoryLock(supabase: AppSupabaseClient, userId: string, now: Date = new Date()): Promise<MemoryLockOverview> {
   const today = istDay(now);
   const [{ data: rows }, { data: onboarding }] = await Promise.all([
-    supabase.from("user_mistake_vault").select("question_id, topic_id, ml_state, ml_due_at, ml_lapses").eq("user_id", userId).limit(5000),
+    supabase.from("user_mistake_vault").select("question_id, topic_id, ml_state, ml_due_at, ml_lapses, questions(time_sensitive)").eq("user_id", userId).limit(5000),
     supabase.from("user_onboarding").select("daily_minutes").eq("user_id", userId).maybeSingle(),
   ]);
   const items = rows ?? [];
@@ -34,8 +34,10 @@ export async function loadMemoryLock(supabase: AppSupabaseClient, userId: string
   const hidden = topicIds.filter((id) => !names.has(id));
   if (hidden.length) for (const [id, n] of await nodesByIds(hidden)) names.set(id, n.name);
   const cap = queueCap(onboarding?.daily_minutes ?? null);
+  // IMPORTER-POLISH-B: a time-sensitive question is never served, so it is never due either (its progress stays in the meter)
+  const servable = items.filter((r) => (Array.isArray(r.questions) ? r.questions[0] : r.questions)?.time_sensitive !== true);
   const queue = buildQueue(
-    items.map((r) => ({ questionId: r.question_id, topicId: r.topic_id, topicName: r.topic_id ? names.get(r.topic_id) ?? null : null, dueOn: istDay(r.ml_due_at), lapses: r.ml_lapses })),
+    servable.map((r) => ({ questionId: r.question_id, topicId: r.topic_id, topicName: r.topic_id ? names.get(r.topic_id) ?? null : null, dueOn: istDay(r.ml_due_at), lapses: r.ml_lapses })),
     today,
     cap,
   );
@@ -44,7 +46,7 @@ export async function loadMemoryLock(supabase: AppSupabaseClient, userId: string
     cap,
     ...queue,
     meter: lockMeter(items.map((r) => r.ml_state as MlState)),
-    upcoming: upcoming7(items.map((r) => istDay(r.ml_due_at)), today),
+    upcoming: upcoming7(servable.map((r) => istDay(r.ml_due_at)), today),
   };
 }
 

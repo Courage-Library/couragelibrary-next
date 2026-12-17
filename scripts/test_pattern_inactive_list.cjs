@@ -136,6 +136,7 @@ function loadService(text, fail) {
     '@/lib/mocks/mock-plan': { storedNumber: (v, f) => (v === null || v === undefined || v === '' ? f : Number.isFinite(Number(v)) ? Number(v) : f) },
     '@/lib/auth/require-admin': { resolveRole: () => 'admin' },
     '@/lib/questions/answer-key': { validAnswerKey: () => true },
+    '@/lib/questions/past-paper': loadWith('lib/questions/past-paper.ts', fs.readFileSync(path.join(ROOT, 'lib/questions/past-paper.ts'), 'utf8'), {}), // IMPORTER-POLISH-B (the real file)
     '@/lib/utils': { getIstCurrentDateTime: () => '', getIstTomorrowDateStr: () => '', validateFutureLaunchDateTime: () => null, mapUiTestTypeToDbTestType: (x) => x },
   };
   return loadWith(F.service, text, stubs).AdminService;

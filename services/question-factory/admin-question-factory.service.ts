@@ -47,7 +47,8 @@ import { getAdminStudioSettings } from '@/lib/admin/studio-settings';
 import { loadPublishedExamsForTopics } from '@/lib/syllabus/published-topic-exams';
 import { QuestionPromptBuilder, QuestionPromptResult } from './question-prompt-builder.service';
 import { QuestionTaxonomyResolver } from './question-taxonomy-resolver';
-import { keepStoredPastPaper, mergeAuthoringMetadata } from './question-edit-authoring';
+import { explanationIsAi, keepStoredPastPaper, mergeAuthoringMetadata, withoutAiMark } from './question-edit-authoring';
+import { parseShift, pastPaperTag } from '@/lib/questions/past-paper';
 import { QuestionValidationService, QUESTION_GATE_IDS } from './question-validation.service';
 import {
   QuestionFactoryImporterService,
@@ -289,7 +290,7 @@ export class AdminQuestionFactoryService {
     const { data, error } = await ctx.supabase
       .from('question_versions')
       .select(
-        '*, questions!inner(canonical_topic_id, topics:canonical_taxonomy_nodes!questions_canonical_topic_id_node_fkey(name)), question_options(option_key, option_text, option_image_url, order_index), question_answers(correct_option_key, explanation_md), question_version_authoring(*)'
+        '*, questions!inner(canonical_topic_id, time_sensitive, topics:canonical_taxonomy_nodes!questions_canonical_topic_id_node_fkey(name)), question_options(option_key, option_text, option_image_url, order_index), question_answers(correct_option_key, explanation_md), question_version_authoring(*)'
       )
       .eq('id', versionId)
       .maybeSingle();
@@ -317,8 +318,14 @@ export class AdminQuestionFactoryService {
       gateReport = (clientRef && items.find((i) => i.clientRef === clientRef)) || null;
     }
 
+    const stored = (authoring.authoring_metadata as Record<string, unknown> | null) ?? {};
+    const rightPct = (stored.importInfo as { rightPct?: unknown } | null | undefined)?.rightPct;
     return {
       ...base,
+      pastPaperTag: await this.pastPaperOf(ctx, stored),
+      explanationIsAi: explanationIsAi(stored, base.lifecycleStatus),
+      rightPct: typeof rightPct === 'number' ? rightPct : null,
+      timeSensitive: (Array.isArray(data.questions) ? data.questions[0] : data.questions)?.time_sensitive === true,
       stem: data.question_text,
       imageUrl: data.question_image_url ?? null,
       options,
@@ -334,6 +341,55 @@ export class AdminQuestionFactoryService {
       publishedAt: data.published_at ?? null,
       isCurrent: Boolean(data.is_current),
     };
+  }
+
+  /** IMPORTER-POLISH-B: the past paper in a version's own authoring data (a waiting revision shows its NEW values here). */
+  private static async pastPaperOf(ctx: AdminContext, stored: Record<string, unknown>): Promise<string | null> {
+    const pyq = stored.sourceType === 'PYQ' ? (stored.pyq as { examSlug?: string; year?: number; shift?: string | null; examDate?: string | null } | null) : null;
+    if (!pyq?.examSlug || !pyq.year) return null;
+    const { data, error } = await ctx.supabase.from('exams').select('title').eq('slug', pyq.examSlug.toLowerCase()).maybeSingle();
+    if (error) throw new QuestionFactoryError('LOOKUP_FAILED', error.message);
+    const shift = parseShift(pyq.shift);
+    return pastPaperTag({ examTitle: data?.title ?? pyq.examSlug, year: pyq.year, examDate: pyq.examDate, shift: shift.ok ? shift.value : null });
+  }
+
+  /**
+   * IMPORTER-POLISH-B: the reviewer's switch. A time-sensitive question is never selected for mocks, practice or Daily 10Q; a
+   * mock already built keeps it (the count is returned so the page can say so). Audited: no audit row → the change is undone.
+   */
+  static async setTimeSensitive(questionId: string, value: boolean): Promise<ServiceResult<{ timeSensitive: boolean; mocks: number }>> {
+    return this.guard(async (ctx) => {
+      if (typeof value !== 'boolean') return fail('INVALID_INPUT', 'Choose on or off.');
+      const { data: q, error } = await ctx.supabase.from('questions').select('id, time_sensitive, question_versions(id)').eq('id', questionId).maybeSingle();
+      if (error) return fail('LOOKUP_FAILED', error.message);
+      if (!q) return fail('QF_QUESTION_NOT_FOUND', 'Question not found.');
+
+      const versionIds = (q.question_versions ?? []).map((v: { id: string }) => v.id);
+      const used = versionIds.length
+        ? await ctx.supabase.from('mock_questions').select('mock_test_id, mock_tests!inner(status, is_dynamic)').in('question_version_id', versionIds).eq('mock_tests.is_dynamic', false).neq('mock_tests.status', 'archived')
+        : { data: [], error: null };
+      if (used.error) return fail('LOOKUP_FAILED', used.error.message);
+      const mocks = new Set((used.data ?? []).map((m: { mock_test_id: string }) => m.mock_test_id)).size;
+      if (q.time_sensitive === value) return { success: true, data: { timeSensitive: value, mocks } };
+
+      const { error: uErr } = await ctx.supabase.from('questions').update({ time_sensitive: value }).eq('id', questionId);
+      if (uErr) return fail('OPERATION_FAILED', uErr.message);
+      const { error: aErr } = await ctx.supabase.from('admin_audit_logs').insert({
+        actor_id: ctx.userId,
+        actor_email: ctx.userEmail,
+        action_type: value ? 'QUESTION_TIME_SENSITIVE_ON' : 'QUESTION_TIME_SENSITIVE_OFF',
+        target_entity: 'question',
+        target_id: questionId,
+        old_value: { time_sensitive: q.time_sensitive },
+        new_value: { time_sensitive: value },
+        reason: null,
+      });
+      if (aErr) {
+        await ctx.supabase.from('questions').update({ time_sensitive: q.time_sensitive }).eq('id', questionId);
+        return fail('OPERATION_FAILED', aErr.message);
+      }
+      return { success: true, data: { timeSensitive: value, mocks } };
+    });
   }
 
   /** Courage Studio auto checks for a loaded version (server data only). */
@@ -561,7 +617,9 @@ export class AdminQuestionFactoryService {
       .order('version_number', { ascending: false })
       .limit(1);
     if (error) throw new QuestionFactoryError('LOOKUP_FAILED', error.message);
-    return this.storedAuthoring((data || [])[0]);
+    const base = (data || [])[0];
+    const stored = this.storedAuthoring(base);
+    return base?.is_current ? withoutAiMark(stored) : stored;
   }
 
   static async editDraft(versionId: string, item: QuestionAuthoringItem): Promise<ServiceResult<{ versionId: string; warnings: string[] }>> {

@@ -5,11 +5,13 @@ import "server-only";
  * (published questions / versions / options are readable; practice_answers only the caller's own rows). Answer keys
  * and explanations are NEVER read here: they live in question_answers (no client grant) and reach the client only
  * through fn_check_practice_answer, one answered question at a time. Hierarchy: exam → pattern sections (SUBJECT
- * nodes) → TOPIC nodes → servable questions (published question + current published version, key-valid by 087).
+ * nodes) → TOPIC nodes → servable questions (published question + current published version, key-valid by 087, never a
+ * time-sensitive one: questions.time_sensitive, IMPORTER-POLISH-B).
  */
 import type { AppSupabaseClient } from "@/lib/supabase/types";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { MistakeService } from "@/services/mistake.service";
+import { sourceTag } from "@/lib/questions/past-paper";
 import { chooseVersion, toPracticeQuestion, type Candidate, type ContentLanguage, type PracticeQuestion, type VersionRow } from "./engine";
 
 export type PracticeExam = { id: string; slug: string; title: string; mine: boolean };
@@ -106,6 +108,7 @@ async function servableByTopic(supabase: AppSupabaseClient, topicIds: string[], 
     .in("exam_id", examIds)
     .eq("question_versions.is_current", true)
     .eq("question_versions.lifecycle_status", "PUBLISHED")
+    .eq("time_sensitive", false)
     .in("canonical_topic_id", topicIds)
     .limit(5000);
   for (const q of data ?? []) {
@@ -157,21 +160,22 @@ export async function loadPracticeQuestions(supabase: AppSupabaseClient, questio
   if (questionIds.length === 0) return [];
   const { data } = await createAdminServerSupabaseClient()
     .from("question_versions")
-    .select("id, question_id, language, question_text, question_image_url, options_type, question_options(option_key, option_text, option_image_url, order_index), questions!inner(canonical_topic_id, status)")
+    .select("id, question_id, language, question_text, question_image_url, options_type, question_options(option_key, option_text, option_image_url, order_index), questions!inner(canonical_topic_id, status, time_sensitive, question_sources(source_type, exam_name, year, exam_date, shift))")
     .in("question_id", questionIds)
     .eq("is_current", true)
     .eq("lifecycle_status", "PUBLISHED")
-    .eq("questions.status", "published");
-  const byQuestion = new Map<string, Array<VersionRow & { topicId: string | null }>>();
+    .eq("questions.status", "published")
+    .eq("questions.time_sensitive", false);
+  const byQuestion = new Map<string, Array<VersionRow & { topicId: string | null; pyqTag: string | null }>>();
   for (const v of data ?? []) {
     const q = Array.isArray(v.questions) ? v.questions[0] : v.questions;
-    const row = { id: v.id, question_id: v.question_id, language: v.language, question_text: v.question_text, question_image_url: v.question_image_url, options_type: v.options_type, options: v.question_options ?? [], topicId: q?.canonical_topic_id ?? null };
+    const row = { id: v.id, question_id: v.question_id, language: v.language, question_text: v.question_text, question_image_url: v.question_image_url, options_type: v.options_type, options: v.question_options ?? [], topicId: q?.canonical_topic_id ?? null, pyqTag: sourceTag(q?.question_sources) };
     byQuestion.set(v.question_id, [...(byQuestion.get(v.question_id) ?? []), row]);
   }
   return questionIds
     .map((id) => {
       const { primary, alternates } = chooseVersion(byQuestion.get(id) ?? [], preferred);
-      return primary && primary.options.length === 4 ? toPracticeQuestion(primary, alternates, primary.topicId) : null;
+      return primary && primary.options.length === 4 ? toPracticeQuestion(primary, alternates, primary.topicId, primary.pyqTag) : null;
     })
     .filter((q): q is PracticeQuestion => q !== null);
 }
