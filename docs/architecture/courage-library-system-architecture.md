@@ -174,6 +174,6 @@ e:/Courage Library/
 - **Supported Exam Domains**: Central Government (SSC, UPSC, Railways, Banking, Defence), State PSCs, Teaching.
 - **Knowledge Modules per Exam**: 24 standardized canonical modules.
 - **Validation Gates**: 5 independent automated ingestion gates.
-- **Prompt Token Efficiency**: Context bounded to $\le 32,000$ characters; payload size bounded to $\le 80,000$ characters (the raw paste to $\le 160,000$).
+- **Prompt Token Efficiency**: Context bounded to $\le 32,000$ characters; payload size bounded to $\le 80,000$ characters (the raw paste to $\le 90,000$).
 - **Test Suite Coverage**: 433+ automated runtime assertions across lifecycle, security, diffing, and candidate delivery.
 - **Build Performance**: 100% clean Next.js standalone build with zero static generation errors.

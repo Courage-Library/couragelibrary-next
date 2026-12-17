@@ -2695,12 +2695,12 @@ asks first (`components/admin/questions/start-over.tsx`). Low priority: the batc
 |---|---|---|---|
 | 64,000 characters | ~4 ms | ~9 s | ~4.6 s |
 | 80,000 characters | ~4 ms | ~16 s | ~7.6 s |
-| 160,000 characters (the largest paste the guard lets through) | ~6 ms (guide + outer spaces) | ~88 s | not measured |
+| 90,000 characters (the largest paste the guard lets through) | ~4 ms (guide + outer spaces) | 23–33 s (CPU ~24 s) | 17–19 s (CPU ~13 s) |
 
 Only signed-in staff can reach it (`/admin/knowledge/write`). The Worker allows 30 s of CPU per request. PAYLOAD-CAP-80K
-refuses a raw paste over 160,000 characters before any cleaning, but a hostile paste **under** 160,000 is still cleaned and
-scanned in full, because Gate 1's 80,000 ceiling is only checked afterwards; at the top of that range it would pass the
-Worker's 30 s and the request would be stopped (nothing is saved).
+refuses a raw paste over 90,000 characters before any cleaning (the first draft's 160,000 let a ~88 s case through), but a
+hostile paste **up to** 90,000 is still cleaned and scanned in full, because Gate 1's 80,000 ceiling is only checked
+afterwards. That is close to the Worker's 30 s; a request over it is stopped (nothing is saved).
 **Suspects (read from the code, not yet profiled):** the `[ \t]+([,.;:!?])` and `[ \t]+([)\]])` replacements in
 `services/ai/ai-citation-sanitizer.ts` (spaces), and the `\[[^\]]+\]\(` link pattern in `services/mdx-security-scanner.ts`
 (`[` characters).

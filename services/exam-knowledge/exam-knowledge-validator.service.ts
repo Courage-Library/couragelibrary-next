@@ -33,8 +33,8 @@ import { ExamModuleRegistry, scopeOverlapWarnings } from './exam-module-registry
 
 /** PAYLOAD-CAP-80K (owner, 2026-12-17): the size ceiling of one guide's JSON (after the code fence is removed). The only copy. */
 export const MAX_PAYLOAD_SIZE = 80000;
-/** PAYLOAD-CAP-80K: the pasted text itself, checked BEFORE any cleaning — twice the ceiling leaves room for a fence and spaces. */
-export const MAX_RAW_INPUT_SIZE = 160000;
+/** PAYLOAD-CAP-80K: the pasted text itself, checked BEFORE any cleaning — the ceiling plus room for a code fence and outer spaces. */
+export const MAX_RAW_INPUT_SIZE = 90000;
 
 export interface ValidationContextOptions {
   expectedTarget: ExamKnowledgeTarget;
