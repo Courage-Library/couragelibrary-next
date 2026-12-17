@@ -2678,3 +2678,11 @@ B4-4 also fails on main (B-CURRICULUM-MAPPING is no longer in TYPES1_ESCAPES.jso
 Vault, but not while a mistake drill is taken or on its result.
 **To close:** show `PastPaperTag` (`components/questions/past-paper-tag.tsx`) on both drill screens; the text comes from
 `loadPastPaperTags` (`lib/questions/versions-server.ts`). Never in a timed mock. Not blocking.
+
+## IMPORT-MORE-CONFIRM (STEP3-ALIGN, 2026-12-17 — owner: low priority): "Import more" clears without asking
+
+**What:** after a finished import, "Import more" in step 3 of the bulk importer clears the page at once, while "Start over"
+asks first (`components/admin/questions/start-over.tsx`). Low priority: the batch is already imported, so no work is lost.
+
+**The task:** decide whether "Import more" uses the same question; if so, change the rule A-06 of `scripts/test_step3_align.cjs`
+(it pins "Import more" as the one button that clears without a question).
