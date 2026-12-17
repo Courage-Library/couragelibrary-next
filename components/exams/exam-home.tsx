@@ -130,7 +130,14 @@ export function ExamCycle({ info }: { info: CycleInfo | null }) {
       <div className="flex items-start gap-3 rounded-card border border-line bg-surface p-4">
         <CalendarDays aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary-600" />
         <div className="flex flex-col gap-1">
-          <p className="text-body font-semibold text-fg">{info.status}</p>
+          <p className="flex flex-wrap items-center gap-2 text-body font-semibold text-fg">
+            {info.status}
+            {info.tentative && (
+              <Badge tone="warning" data-cycle-tentative="">
+                {C.cycle.tentative}
+              </Badge>
+            )}
+          </p>
           <p className="text-body-sm text-fg-secondary">{info.next ?? C.cycle.noDates}</p>
         </div>
       </div>

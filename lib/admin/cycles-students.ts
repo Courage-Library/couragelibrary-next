@@ -29,11 +29,12 @@ export function studentsSee(cycles: CycleRow[], c: CycleRow, examLive: boolean, 
       examEndDate: c.examWindowEnd,
       admitCardDate: c.admitCardDate, // ADMIN-DATA-1: the student line counts these too
       resultDate: c.resultDate,
+      datesTentative: c.datesTentative === true, // CYCLE-AI-PREFILL (176)
     } as unknown as ExamKnowledgeCandidateView["activeCycle"],
     now,
   );
   if (!info) return "Nothing";
-  return `“${info.status} · ${info.next ?? EXAM_PAGE.cycle.noDates}”`;
+  return `“${info.status}${info.tentative ? ` · ${EXAM_PAGE.cycle.tentative}` : ""} · ${info.next ?? EXAM_PAGE.cycle.noDates}”`;
 }
 
 /** cycle id → its "Students see" text, for every cycle of the exam (the page passes this to the client component). */

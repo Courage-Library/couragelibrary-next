@@ -2536,6 +2536,7 @@ export type Database = {
           application_start_date: string | null
           created_at: string
           cycle_year: number
+          dates_tentative: boolean
           exam_id: string
           exam_window_end: string | null
           exam_window_start: string | null
@@ -2554,6 +2555,7 @@ export type Database = {
           application_start_date?: string | null
           created_at?: string
           cycle_year: number
+          dates_tentative?: boolean
           exam_id: string
           exam_window_end?: string | null
           exam_window_start?: string | null
@@ -2571,6 +2573,7 @@ export type Database = {
           application_start_date?: string | null
           created_at?: string
           cycle_year?: number
+          dates_tentative?: boolean
           exam_id?: string
           exam_window_end?: string | null
           exam_window_start?: string | null

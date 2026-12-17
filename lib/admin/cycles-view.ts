@@ -24,6 +24,8 @@ export interface CycleRow {
   resultDate: string | null;
   officialNoticeUrl: string | null;
   totalVacancies: number | null;
+  /** CYCLE-AI-PREFILL (176): the dates are tentative (students see "Tentative dates") */
+  datesTentative?: boolean;
 }
 
 /** "2026-07-04" from a stored date / timestamp, or null */

@@ -167,7 +167,8 @@ export function glanceRows(patterns: CandidateExamPattern[]): GlanceTable {
 }
 
 // ---------------------------------------------------------------- Exam cycle
-export type CycleInfo = { status: string; next: string | null };
+/** CYCLE-AI-PREFILL (176): `tentative` = the admin marked this cycle's dates tentative */
+export type CycleInfo = { status: string; next: string | null; tentative: boolean };
 
 /** Status of the active cycle and its next future recorded date (India day). Null when there is no cycle. */
 export function cycleInfo(cycle: ExamKnowledgeCandidateView["activeCycle"], now: Date = new Date()): CycleInfo | null {
@@ -188,7 +189,7 @@ export function cycleInfo(cycle: ExamKnowledgeCandidateView["activeCycle"], now:
   )
     .filter((d): d is [string, string] => typeof d[1] === "string" && !Number.isNaN(Date.parse(d[1])) && istDay(new Date(d[1])) >= today)
     .sort((a, b) => Date.parse(a[1]) - Date.parse(b[1]))[0];
-  return { status, next: upcoming ? C.cycle.next(upcoming[0], formatDateShort(upcoming[1])) : null };
+  return { status, next: upcoming ? C.cycle.next(upcoming[0], formatDateShort(upcoming[1])) : null, tentative: cycle.datesTentative === true };
 }
 
 /** YYYY-MM-DD in India time (dates are stored as IST midnight). */

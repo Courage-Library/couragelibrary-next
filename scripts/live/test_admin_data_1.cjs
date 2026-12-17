@@ -18,7 +18,12 @@
  *        an https link is stored; a PARTIAL update (posts only) keeps every other field and audits ONLY the change;
  *        a no-change save writes no audit row; an unknown key → 22023
  *   AD-5 the rollback file (in the transaction, --local only: LIVE-GATE-NO-DDL): both functions and the 4 columns are gone
+ *   AD-6 CYCLE-AI-PREFILL (176, owner 2026-12-18): exam_cycles.dates_tentative boolean NOT NULL DEFAULT false; every
+ *        existing row false; anon reads it; fn_exam_cycle_save: create without the key → false, with true → true; a
+ *        partial update writes ONLY dates_tentative (audited alone, every other field kept); null / non-boolean refused;
+ *        --local: the 176 rollback restores the 172 function and drops the column
  *   Z-1 after the transaction: categories / exams / cycles counts and the gate actor's audit rows are unchanged
+ *   --pre (CYCLE-AI-PREFILL): runs every migration of this gate that is not applied yet — 172 and / or 176 — in order
  * Run: node scripts/live/test_admin_data_1.cjs --local=54329 [--pre]   |   node scripts/live/test_admin_data_1.cjs [--pre]
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
@@ -39,6 +44,10 @@ const ROLLBACK = fs.readFileSync(
   NUMBERED ? path.join(ROOT, `docs/database/rollback/${/^\d{8}000(\d{3})_/.exec(NUMBERED)[1]}_rollback.sql`) : path.join(ROOT, 'docs/database/drafts/NNN_draft_admin_data_1_rollback.sql'),
   'utf8',
 );
+// CYCLE-AI-PREFILL (176): exam_cycles.dates_tentative + fn_exam_cycle_save accepts it (AD-6)
+const NUMBERED_176 = fs.readdirSync(MIG_DIR).find((f) => /_cycle_dates_tentative\.sql$/.test(f)) || null;
+const SQL_176 = NUMBERED_176 ? fs.readFileSync(path.join(MIG_DIR, NUMBERED_176), 'utf8') : null;
+const ROLLBACK_176 = NUMBERED_176 ? fs.readFileSync(path.join(ROOT, 'docs/database/rollback/176_rollback.sql'), 'utf8') : null;
 const ACTOR = 'admin-data-1-gate@courage-library.test';
 const FIX = 'qa-admin-data-1-fixture';
 
@@ -87,12 +96,15 @@ function client() {
                 (select count(*) from public.admin_audit_logs where actor_email = $1)::int audit`, [ACTOR]);
   try {
     const led = await one(`select count(*)::int n from public.schema_migration_ledger where filename like '%\\_admin\\_data\\_1.sql' and status = 'APPLIED'`);
-    if (PRE && led.n > 0) throw new Error('--pre refused: the ADMIN-DATA-1 migration is already APPLIED');
-    if (!PRE && led.n === 0) throw new Error('the ADMIN-DATA-1 migration is not applied (use --pre)');
+    const led176 = NUMBERED_176 ? await one(`select count(*)::int n from public.schema_migration_ledger where filename = $1 and status = 'APPLIED'`, [NUMBERED_176]) : { n: 1 };
+    // --pre: whichever of 172 / 176 is not applied yet runs inside the rolled-back transaction
+    if (PRE && led.n > 0 && led176.n > 0) throw new Error('--pre refused: the ADMIN-DATA-1 migrations (172, 176) are already APPLIED');
+    if (!PRE && (led.n === 0 || led176.n === 0)) throw new Error('an ADMIN-DATA-1 migration (172 / 176) is not applied (use --pre)');
     const before = await baseline();
 
     await withLiveTransaction(c, async () => {
-      if (PRE) await c.query(SQL);
+      if (PRE && led.n === 0) await c.query(SQL);
+      if (PRE && SQL_176 && led176.n === 0) await c.query(SQL_176);
       const audit = async (type) => (await one(`select count(*)::int n from public.admin_audit_logs where actor_email = $1 and action_type = $2`, [ACTOR, type])).n;
 
       // ---------- AD-1 catalogue
@@ -209,6 +221,48 @@ function client() {
       chk('AD-4 a one-field update keeps all 10 other fields (each of the 11 fields)', kept.length === 0, kept.join('; '));
       const unknown = await upd({ exam_id: crypto.randomUUID() });
       chk('AD-4 an unknown key is refused (22023)', unknown.code === '22023', unknown.code);
+
+      // ---------- AD-6 CYCLE-AI-PREFILL (176): the tentative-dates flag
+      if (SQL_176) {
+        const col = await one(`select data_type t, is_nullable n, column_default d from information_schema.columns
+             where table_schema = 'public' and table_name = 'exam_cycles' and column_name = 'dates_tentative'`);
+        chk('AD-6 dates_tentative is boolean NOT NULL DEFAULT false', col && col.t === 'boolean' && col.n === 'NO' && col.d === 'false', JSON.stringify(col));
+        // only while 176 runs in this transaction (--pre): afterwards the owner may mark real cycles tentative
+        if (PRE && led176.n === 0) {
+          const real = await one(`select count(*)::int n, count(*) filter (where dates_tentative)::int t from public.exam_cycles where id <> $1`, [cid]);
+          chk('AD-6 every existing cycle is false (only the default)', real.n > 0 && real.t === 0, JSON.stringify(real));
+        } else console.log('SKIP AD-6 existing rows all false (checked with --pre, when 176 runs in the transaction)');
+        const anonRead = await as('anon', { role: 'anon' }, `select count(dates_tentative)::int n from public.exam_cycles`);
+        chk('AD-6 anon reads the column (public exam information)', anonRead.code === null && anonRead.rows[0].n > 0, `${anonRead.code} ${anonRead.msg.slice(0, 120)}`);
+        const flag = async (id) => (await one(`select dates_tentative t from public.exam_cycles where id = $1`, [id])).t;
+        chk('AD-6 the fixture cycle (created without the key) is false', (await flag(cid)) === false, 'not false');
+        const ex2 = await one(`select e.id from public.exams e where e.id <> $1 and not exists (select 1 from public.exam_cycles y where y.exam_id = e.id and y.cycle_year = 2100) order by e.slug limit 1`, [exam.id]);
+        const made = await svc(SAVE, [null, ex2.id, JSON.stringify({ cycle_year: 2100, status: 'upcoming', dates_tentative: true }), ACTOR]);
+        const cid2 = made.rows[0] && made.rows[0].r.id;
+        chk('AD-6 create with dates_tentative true stores true', made.code === null && cid2 && (await flag(cid2)) === true, `${made.code} ${made.msg.slice(0, 120)}`);
+        const ROW6 = `select cycle_year, status, notification_date::text, application_start_date::text, application_end_date::text, exam_window_start::text, exam_window_end::text, admit_card_date::text, result_date::text, official_notice_url, total_vacancies from public.exam_cycles where id = $1`;
+        const pre6 = await one(ROW6, [cid]);
+        const u6 = await audit('EXAM_CYCLE_UPDATE');
+        const tog = await upd({ dates_tentative: true });
+        const post6 = await one(ROW6, [cid]);
+        const last6 = await one(`select old_value, new_value from public.admin_audit_logs where actor_email = $1 and action_type = 'EXAM_CYCLE_UPDATE' and target_id = $2 and new_value ? 'dates_tentative' limit 1`, [ACTOR, cid]);
+        chk('AD-6 toggling it on writes only dates_tentative and keeps every other field', tog.code === null && (await flag(cid)) === true && JSON.stringify(pre6) === JSON.stringify(post6), `${tog.code} ${JSON.stringify(post6)}`);
+        chk('AD-6 its audit row holds ONLY dates_tentative (false → true)', (await audit('EXAM_CYCLE_UPDATE')) === u6 + 1 && last6 && Object.keys(last6.new_value).join() === 'dates_tentative' && last6.old_value.dates_tentative === false && last6.new_value.dates_tentative === true, JSON.stringify(last6));
+        const off = await upd({ dates_tentative: false });
+        chk('AD-6 toggling it off stores false', off.code === null && (await flag(cid)) === false, off.code);
+        const nul = await upd({ dates_tentative: null });
+        const bad = await upd({ dates_tentative: 'yes' });
+        chk('AD-6 null and a non-boolean are refused (23502 / 22P02)', nul.code === '23502' && bad.code === '22P02', `${nul.code} / ${bad.code}`);
+        const keep = await upd({ total_vacancies: 777 });
+        chk('AD-6 an update without the key keeps the flag', keep.code === null && (await flag(cid)) === false && (await flag(cid2)) === true, keep.code);
+        if (LOCAL) {
+          await c.query(ROLLBACK_176);
+          const gone = await one(`select (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'exam_cycles' and column_name = 'dates_tentative')::int c,
+                position('dates_tentative' in pg_get_functiondef('public.fn_exam_cycle_save(uuid, uuid, jsonb, uuid, text)'::regprocedure)) p`);
+          const after172 = await svc(SAVE, [cid, null, JSON.stringify({ dates_tentative: true }), ACTOR]);
+          chk('AD-6 the 176 rollback drops the column and restores the 172 function (local only)', gone.c === 0 && gone.p === 0 && after172.code === '22023', `${JSON.stringify(gone)} ${after172.code}`);
+        } else console.log('SKIP AD-6 176 rollback round trip (local only: LIVE-GATE-NO-DDL)');
+      }
 
       // ---------- AD-5 rollback file (inside this transaction) — DDL → LOCAL ONLY (LIVE-GATE-NO-DDL)
       if (LOCAL) await c.query(ROLLBACK);

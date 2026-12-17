@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useActionState, useEffect, useMemo, useState } from "react";
+import React, { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Pencil, Plus } from "lucide-react";
 import { createScheduleAction, updateScheduleAction } from "@/app/(site)/admin/actions";
@@ -13,6 +13,8 @@ import { cn } from "@/components/ui/cn";
 import { cycleFacts, cycleTimeline, datesIncomplete, dayOf, splitCycles, studentCycle, type CycleRow } from "@/lib/admin/cycles-view";
 import { NOTICE_URL_MAX, POSTS_MAX } from "@/lib/admin/cycle-input";
 import { StudioPageHeader } from "@/components/admin/studio/studio-page";
+import { AiFieldMark, AiNotes, CycleAiFill, type AiFillResult, type AiMark } from "@/components/admin/cycles/cycle-ai-fill";
+import type { CycleAiExam } from "@/lib/admin/cycle-ai-sources";
 
 /**
  * ADMIN-UX-5 (approved mockup section 2): Exams › Cycles — recruitment cycles only (the 7-day daily program moved to
@@ -44,6 +46,7 @@ export function RecruitmentCycles({
   cycles,
   studentsSee,
   todayIst,
+  aiExams = {},
 }: {
   exam: CyclesExam | null;
   pickerExams: PickerExam[];
@@ -51,9 +54,42 @@ export function RecruitmentCycles({
   /** cycle id → "Students see" text, computed on the server (lib/admin/cycles-students.ts) */
   studentsSee: Record<string, string>;
   todayIst: string;
+  /** CYCLE-AI-PREFILL: exam id → the prompt facts and official websites (lib/admin/cycle-ai-exams.ts) */
+  aiExams?: Record<string, CycleAiExam>;
 }) {
   const router = useRouter();
   const [panel, setPanel] = useState<null | { mode: "add" } | { mode: "edit"; cycle: CycleRow }>(null);
+  // CYCLE-AI-PREFILL: the AI marks live only while the panel is open (cleared on open, gone after save / close)
+  const formRef = useRef<HTMLFormElement>(null);
+  const [marks, setMarks] = useState<Record<string, AiMark>>({});
+  const [aiNotes, setAiNotes] = useState<string | null>(null);
+  const [tentative, setTentative] = useState(false);
+  const [tentativeByAi, setTentativeByAi] = useState(false);
+  const openPanel = (p: { mode: "add" } | { mode: "edit"; cycle: CycleRow }) => {
+    setMarks({});
+    setAiNotes(null);
+    setTentativeByAi(false);
+    setTentative(p.mode === "edit" ? p.cycle.datesTentative === true : false);
+    setPanel(p);
+  };
+  const onAiFilled = (r: AiFillResult) => {
+    setMarks(r.marks);
+    setAiNotes(r.notes);
+    if (r.tentative) {
+      setTentative(true);
+      setTentativeByAi(true);
+    }
+  };
+  // an edited field loses its AI mark
+  const clearMark = (e: React.FormEvent<HTMLFormElement>) => {
+    const name = (e.target as HTMLInputElement).name;
+    if (name && marks[name])
+      setMarks((m) => {
+        const next = { ...m };
+        delete next[name];
+        return next;
+      });
+  };
   const [createState, createAction, creating] = useActionState(createScheduleAction, null);
   const [editState, editAction, editing] = useActionState(updateScheduleAction, null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -97,7 +133,7 @@ export function RecruitmentCycles({
           </div>
         }
         primary={
-          <button type="button" className={btnPrimary} onClick={() => setPanel({ mode: "add" })} data-cycle-add="">
+          <button type="button" className={btnPrimary} onClick={() => openPanel({ mode: "add" })} data-cycle-add="">
             <Plus aria-hidden="true" className="size-4" /> Add cycle
           </button>
         }
@@ -121,7 +157,7 @@ export function RecruitmentCycles({
           <ul className="space-y-3" aria-label={`Cycles of ${exam.title}`}>
             {current.map((c) => (
               <li key={c.id}>
-                <CycleCard exam={exam} cycle={c} see={studentsSee[c.id] ?? ""} todayIst={todayIst} isShown={shown?.id === c.id} onEdit={() => setPanel({ mode: "edit", cycle: c })} />
+                <CycleCard exam={exam} cycle={c} see={studentsSee[c.id] ?? ""} todayIst={todayIst} isShown={shown?.id === c.id} onEdit={() => openPanel({ mode: "edit", cycle: c })} />
               </li>
             ))}
           </ul>
@@ -137,7 +173,7 @@ export function RecruitmentCycles({
               <ul className="space-y-3 border-t border-line p-3">
                 {past.map((c) => (
                   <li key={c.id}>
-                    <CycleCard exam={exam} cycle={c} see={studentsSee[c.id] ?? ""} todayIst={todayIst} isShown={shown?.id === c.id} onEdit={() => setPanel({ mode: "edit", cycle: c })} />
+                    <CycleCard exam={exam} cycle={c} see={studentsSee[c.id] ?? ""} todayIst={todayIst} isShown={shown?.id === c.id} onEdit={() => openPanel({ mode: "edit", cycle: c })} />
                   </li>
                 ))}
               </ul>
@@ -163,7 +199,7 @@ export function RecruitmentCycles({
             </>
           }
         >
-          <form id="cycle-form" action={panel.mode === "add" ? createAction : editAction} className="grid gap-4" data-cycle-form={panel.mode}>
+          <form ref={formRef} id="cycle-form" action={panel.mode === "add" ? createAction : editAction} onInput={clearMark} className="grid gap-4" data-cycle-form={panel.mode}>
             {panel.mode === "edit" && <input type="hidden" name="id" value={panel.cycle.id} />}
             {panel.mode === "add" ? (
               // ADMIN-UX-5 (decision 137): the shared exam picker — the same field (categoryId = the exam id) for createScheduleAction
@@ -175,7 +211,25 @@ export function RecruitmentCycles({
                 Exam: <span className="font-semibold text-fg">{exam?.title}</span>
               </p>
             )}
-            <CycleFields cycle={panel.mode === "edit" ? panel.cycle : null} />
+            <CycleAiFill
+              formRef={formRef}
+              fixedExamId={panel.mode === "edit" ? (exam?.id ?? null) : null}
+              aiExams={aiExams}
+              todayIst={todayIst}
+              saved={panel.mode === "edit" ? panel.cycle : null}
+              onFilled={onAiFilled}
+            />
+            <CycleFields
+              cycle={panel.mode === "edit" ? panel.cycle : null}
+              marks={marks}
+              tentative={tentative}
+              tentativeByAi={tentativeByAi}
+              onTentative={(v) => {
+                setTentative(v);
+                setTentativeByAi(false);
+              }}
+            />
+            <AiNotes notes={aiNotes} />
             {panelError && (
               <p role="alert" className="rounded-card border border-danger-200 bg-danger-50 px-3 py-2 text-[14px] text-danger-800" data-cycle-error="">
                 {panelError}
@@ -204,6 +258,11 @@ function CycleCard({ exam, cycle, see, todayIst, isShown, onEdit }: { exam: Cycl
             {status ? status[0].toUpperCase() + status.slice(1) : "No status"}
           </span>
           {datesIncomplete(cycle) && <span className={pillDraft}>Dates incomplete</span>}
+          {cycle.datesTentative && (
+            <span className={pillDraft} data-cycle-tentative-pill="">
+              Tentative dates
+            </span>
+          )}
         </div>
         <button type="button" className={btnSecondary} onClick={onEdit} aria-label={`Edit ${exam.title} ${cycle.cycleYear}`} data-cycle-edit="">
           <Pencil aria-hidden="true" className="size-4" /> Edit
@@ -253,7 +312,20 @@ function CycleCard({ exam, cycle, see, todayIst, isShown, onEdit }: { exam: Cycl
  * CYCLE_FIELDS). ADMIN-DATA-1 adds admit card, result, official notice link and number of posts; the server repeats
  * every rule (the browser checks here are only a help).
  */
-function CycleFields({ cycle }: { cycle: CycleRow | null }) {
+function CycleFields({
+  cycle,
+  marks = {},
+  tentative = false,
+  tentativeByAi = false,
+  onTentative,
+}: {
+  cycle: CycleRow | null;
+  /** CYCLE-AI-PREFILL: input name → where its AI value came from */
+  marks?: Record<string, AiMark>;
+  tentative?: boolean;
+  tentativeByAi?: boolean;
+  onTentative?: (v: boolean) => void;
+}) {
   const d = (v: string | null) => dayOf(v) ?? "";
   const ctl = cn(field, "w-full text-[14px]");
   const lbl = "text-[13px] font-semibold text-fg";
@@ -278,35 +350,42 @@ function CycleFields({ cycle }: { cycle: CycleRow | null }) {
       <label className={lbl}>
         Notification date
         <input name="notificationDate" type="date" defaultValue={d(cycle?.notificationDate ?? null)} className={cn(ctl, "mt-1")} />
+          <AiFieldMark mark={marks.notificationDate} />
       </label>
       <div className="grid grid-cols-2 gap-3">
         <label className={lbl}>
           Apply opens
           <input name="applicationStartDate" type="date" defaultValue={d(cycle?.applicationStartDate ?? null)} className={cn(ctl, "mt-1")} />
+          <AiFieldMark mark={marks.applicationStartDate} />
         </label>
         <label className={lbl}>
           Apply closes
           <input name="applicationEndDate" type="date" defaultValue={d(cycle?.applicationEndDate ?? null)} className={cn(ctl, "mt-1")} />
+          <AiFieldMark mark={marks.applicationEndDate} />
         </label>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <label className={lbl}>
           Exam window starts
           <input name="examWindowStart" type="date" defaultValue={d(cycle?.examWindowStart ?? null)} className={cn(ctl, "mt-1")} />
+          <AiFieldMark mark={marks.examWindowStart} />
         </label>
         <label className={lbl}>
           Exam window ends
           <input name="examWindowEnd" type="date" defaultValue={d(cycle?.examWindowEnd ?? null)} className={cn(ctl, "mt-1")} />
+          <AiFieldMark mark={marks.examWindowEnd} />
         </label>
       </div>
       <div className="grid grid-cols-2 gap-3" data-cycle-new-dates="">
         <label className={lbl}>
           Admit card date
           <input name="admitCardDate" type="date" defaultValue={d(cycle?.admitCardDate ?? null)} className={cn(ctl, "mt-1")} />
+          <AiFieldMark mark={marks.admitCardDate} />
         </label>
         <label className={lbl}>
           Result date
           <input name="resultDate" type="date" defaultValue={d(cycle?.resultDate ?? null)} className={cn(ctl, "mt-1")} />
+          <AiFieldMark mark={marks.resultDate} />
         </label>
       </div>
       <label className={lbl}>
@@ -325,6 +404,7 @@ function CycleFields({ cycle }: { cycle: CycleRow | null }) {
         <span id="cycle-notice-hint" className="mt-1 block text-[12px] font-normal text-fg-secondary">
           Must start with https://
         </span>
+        <AiFieldMark mark={marks.officialNoticeUrl} />
       </label>
       <label className={lbl}>
         Number of posts
@@ -338,7 +418,22 @@ function CycleFields({ cycle }: { cycle: CycleRow | null }) {
           defaultValue={cycle?.totalVacancies ?? ""}
           className={cn(ctl, "mt-1 w-40")}
         />
+        <AiFieldMark mark={marks.totalVacancies} />
       </label>
+      {/* CYCLE-AI-PREFILL (176): always sent ("true" / "false"); the box only drives the hidden field */}
+      <div className="text-[13px]" data-cycle-tentative="">
+        <input type="hidden" name="datesTentative" value={tentative ? "true" : "false"} />
+        <label className="flex min-h-12 items-center gap-2 font-semibold text-fg">
+          <input type="checkbox" checked={tentative} onChange={(e) => onTentative?.(e.target.checked)} className="size-4" data-cycle-tentative-box="" />
+          Tentative dates
+        </label>
+        <span className="block text-[12px] text-fg-secondary">Students see “Tentative dates” on the exam page.</span>
+        {tentativeByAi && (
+          <span className="mt-1 block text-[12px] text-fg-secondary" data-ai-mark="tentative">
+            <span className="font-semibold text-primary-700">AI</span> · ticked because a filled date is tentative
+          </span>
+        )}
+      </div>
       <p className="text-[13px] text-fg-secondary">Dates are India dates (IST). The admit card comes on or before the exam start; the result on or after the exam end.</p>
     </>
   );

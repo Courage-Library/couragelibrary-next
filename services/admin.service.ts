@@ -177,6 +177,8 @@ export interface AdminScheduleItem {
   resultDate: string | null;
   officialNoticeUrl: string | null;
   totalVacancies: number | null;
+  /** CYCLE-AI-PREFILL (176) */
+  datesTentative: boolean;
   status: string;
   patternsCount: number;
   mockTestsCount: number;
@@ -715,6 +717,7 @@ export class AdminService {
         result_date,
         official_notice_url,
         total_vacancies,
+        dates_tentative,
         status,
         created_at,
         exam_id,
@@ -750,6 +753,7 @@ export class AdminService {
         resultDate: c.result_date ?? null,
         officialNoticeUrl: c.official_notice_url ?? null,
         totalVacancies: typeof c.total_vacancies === "number" ? c.total_vacancies : null,
+        datesTentative: c.dates_tentative === true, // CYCLE-AI-PREFILL (176)
         status: c.status || "active",
         patternsCount: patterns.length,
         mockTestsCount: 1,

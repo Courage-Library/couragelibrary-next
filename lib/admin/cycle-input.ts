@@ -15,6 +15,7 @@
  *   - result on or after the exam end (when both are set; with no end, on or after the exam start) [DB CHECK: vs end]
  *   - official notice link: https:// only AND isSafeUrl, at most 2048 characters                   [DB CHECK too]
  *   - number of posts: a whole number, 0 or more (at most 10,000,000)                              [DB CHECK: >= 0]
+ *   - CYCLE-AI-PREFILL (176): tentative dates = exactly "true" or "false" (the form always sends its hidden field)  [NOT NULL]
  */
 import { isSafeUrl } from "@/lib/content/safe-url";
 
@@ -29,9 +30,10 @@ export type CycleColumn =
   | "admit_card_date"
   | "result_date"
   | "official_notice_url"
-  | "total_vacancies";
+  | "total_vacancies"
+  | "dates_tentative";
 
-type Kind = "year" | "status" | "date" | "url" | "count";
+type Kind = "year" | "status" | "date" | "url" | "count" | "bool";
 
 /** form field name → column, kind, the label used in messages. Every cycle field, old and new. */
 export const CYCLE_FIELDS: ReadonlyArray<{ name: string; column: CycleColumn; kind: Kind; label: string }> = [
@@ -46,6 +48,7 @@ export const CYCLE_FIELDS: ReadonlyArray<{ name: string; column: CycleColumn; ki
   { name: "resultDate", column: "result_date", kind: "date", label: "Result" },
   { name: "officialNoticeUrl", column: "official_notice_url", kind: "url", label: "Official notice link" },
   { name: "totalVacancies", column: "total_vacancies", kind: "count", label: "Number of posts" },
+  { name: "datesTentative", column: "dates_tentative", kind: "bool", label: "Tentative dates" }, // CYCLE-AI-PREFILL (176)
 ];
 
 /** the status values the database accepts (exam_cycles_status_check) */
@@ -53,7 +56,7 @@ export const CYCLE_STATUSES = ["upcoming", "active", "completed", "archived"] as
 export const NOTICE_URL_MAX = 2048;
 export const POSTS_MAX = 10_000_000;
 
-export type CycleValues = Partial<Record<CycleColumn, string | number | null>>;
+export type CycleValues = Partial<Record<CycleColumn, string | number | boolean | null>>;
 
 export const MSG = {
   year: "The cycle year must be a whole number from 2000 to 2100.",
@@ -61,6 +64,7 @@ export const MSG = {
   date: (label: string) => `${label}: enter a real date.`,
   url: "The official notice link must start with https:// and be a complete web address (no spaces).",
   count: "The number of posts must be a whole number, 0 or more.",
+  tentative: "Tentative dates: tick the box or leave it empty.",
   applyOrder: "Applications cannot close before they open.",
   examOrder: "The exam window cannot end before it starts.",
   admitCard: "The admit card date must be on or before the exam start.",
@@ -105,6 +109,10 @@ export function readCycleForm(get: (name: string) => unknown, has: (name: string
       const s = v.toLowerCase();
       if (!(CYCLE_STATUSES as readonly string[]).includes(s)) errors.push(MSG.status);
       else values[f.column] = s;
+    } else if (f.kind === "bool") {
+      // CYCLE-AI-PREFILL (176): NOT NULL in the database, so "" is refused (never a clear)
+      if (v !== "true" && v !== "false") errors.push(MSG.tentative);
+      else values[f.column] = v === "true";
     } else if (v === "") {
       values[f.column] = null; // a deliberate clear
     } else if (f.kind === "date") {

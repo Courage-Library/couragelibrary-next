@@ -246,6 +246,8 @@ export class ExamKnowledgeCandidateService {
           resultDate: targetCycle.result_date || null,
           totalVacancies: typeof targetCycle.total_vacancies === 'number' && targetCycle.total_vacancies >= 0 ? targetCycle.total_vacancies : null,
           isTentative: !targetCycle.notification_date,
+          // CYCLE-AI-PREFILL (176): the admin marked this cycle's dates tentative (the exam page shows "Tentative dates")
+          datesTentative: targetCycle.dates_tentative === true,
         }
       : null;
 

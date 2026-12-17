@@ -51,6 +51,7 @@ export const EXAM_PAGE = {
       result: "result",
     },
     noDates: "No dates are published for this cycle yet.",
+    tentative: "Tentative dates", // CYCLE-AI-PREFILL (176)
   },
   mocks: {
     title: "Mock tests",

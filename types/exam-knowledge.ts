@@ -670,6 +670,8 @@ export interface ExamKnowledgeCandidateView {
     resultDate?: string | null;
     totalVacancies: number | null;
     isTentative: boolean;
+    /** CYCLE-AI-PREFILL (176): the admin marked the dates tentative (optional: older builders do not set it) */
+    datesTentative?: boolean;
   } | null;
   availableCycles: Array<{
     id: string;

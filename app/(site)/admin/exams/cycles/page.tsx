@@ -6,6 +6,7 @@ import { loadPickerMeta } from "@/lib/admin/exam-picker-list";
 import { toPickerExams } from "@/lib/admin/exam-picker-core";
 import { getIstCurrentDateTime } from "@/lib/utils";
 import { studentsSeeById } from "@/lib/admin/cycles-students";
+import { loadCycleAiExams } from "@/lib/admin/cycle-ai-exams";
 
 export const dynamic = "force-dynamic";
 
@@ -53,8 +54,12 @@ export default async function AdminSchedulesPage({ searchParams }: Props) {
           resultDate: s.resultDate,
           officialNoticeUrl: s.officialNoticeUrl,
           totalVacancies: s.totalVacancies,
+          datesTentative: s.datesTentative,
         }))
     : [];
+
+  // CYCLE-AI-PREFILL: the prompt facts of every exam the panel can pick (read-only; any failure = no AI fill)
+  const aiExams = await loadCycleAiExams(pickerExams.map((e) => e.id));
 
   return (
     <RecruitmentCycles
@@ -63,6 +68,7 @@ export default async function AdminSchedulesPage({ searchParams }: Props) {
       cycles={cycles}
       studentsSee={exam ? studentsSeeById(cycles, exam.isActive) : {}}
       todayIst={getIstCurrentDateTime().istDateStr}
+      aiExams={aiExams}
     />
   );
 }

@@ -250,6 +250,7 @@ jobs:
           q ADMIN-UX-4-COVERAGE node scripts/test_admin_ux4_coverage.cjs || fail=1
           q ADMIN-UX-5 node scripts/test_admin_ux5.cjs || fail=1
           q ADMIN-DATA-1 node scripts/test_admin_data_1.cjs || fail=1
+          q CYCLE-AI-PREFILL node scripts/test_cycle_ai_prefill.cjs || fail=1
           q ADMIN-UX-6 node scripts/test_admin_ux6_knowledge.cjs || fail=1
           q ADMIN-UX-11 node scripts/test_admin_ux11.cjs || fail=1
           q ADMIN-UX-13 node scripts/test_admin_ux13.cjs || fail=1
