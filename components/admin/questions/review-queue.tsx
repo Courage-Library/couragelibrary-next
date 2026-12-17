@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   qfApproveAction,
+  qfApproveAllSeenAction,
+  qfBulkPublishAction,
   qfEditDraftAction,
   qfGetFocusItemAction,
   qfPublishAction,
@@ -29,6 +31,8 @@ import { QuestionRenderer } from "@/components/ui/domain/question-renderer";
 import { TimeSensitiveSwitch } from "@/components/admin/questions/time-sensitive-switch";
 import { ORIGIN_LABEL, STAGE_LABEL, SquareTag, chipClass, stageTone } from "@/components/admin/questions/question-ui";
 import { UnderlineText, plainUnderline } from "@/components/questions/underline-text";
+import { Dialog } from "@/components/ui/dialog";
+import { FAST_REVIEW_MAX } from "@/lib/question-factory/fast-review";
 
 /**
  * ADMIN-UX-11 (owner design 147; decisions D3, D4) — Questions › REVIEW. The drafts waiting (typed, generated and
@@ -38,8 +42,17 @@ import { UnderlineText, plainUnderline } from "@/components/questions/underline-
  *     a blocking auto check stops it), Reject (a reason is required), Edit (a note → request changes → edit → resubmit);
  *   · Draft → Send for review, Edit;
  *   · Approved → Publish (single, after a confirmation; never automatic).
- * Bulk: REJECT only (D3) — the existing single reject action in a sequential loop, at most 50 per run, one shared reason
- * (required); every failure is listed. There is no bulk approve. Keys: A approve, R reject, J next, K previous.
+ * Bulk: REJECT (D3) — the existing single reject action in a sequential loop, at most 50 per run, one shared reason
+ * (required); every failure is listed. Keys: A approve, R reject, J next, K previous.
+ * REVIEW-STUDENT-FIXPACK (owner decision F16, 17 Dec 2026) — FAST REVIEW, ADMIN ONLY (the server checks the role again):
+ *   · an admin may approve a DRAFT directly (Send for review stays, optional); staff keep the old flow;
+ *   · key A (admin) = all six checks confirmed (ticked on screen) + approve + next; the audit row records the six and "key_A";
+ *   · "Approve all seen": only the questions this admin opened in the panel during THIS visit (the server's viewed marks,
+ *     the session id below) — anything not viewed is refused by the server; at most 50; a confirmation shows the count;
+ *   · bulk Publish for selected APPROVED questions, each through the same server publish; every failure is listed.
+ *   There is no approve-all of unseen questions, and nothing publishes unless it is APPROVED.
+ * F14: after every change the panel reloads the question (stage + buttons); refusals come back in plain English.
+ * F15: the reject / publish / bulk confirmations are the shared centred modal (focus trapped, Esc closes).
  */
 type Res = { success?: boolean; ok?: boolean; error?: unknown; message?: unknown; data?: unknown };
 type FocusItem = { detail: QuestionVersionDetail; otherLanguageStem: string | null; checks: AutoCheck[] };
@@ -91,8 +104,11 @@ const fmtDate = (iso: string) => {
 };
 
 /** reads one question for the panel; the default is the existing guarded action (only the screenshot fixture passes another) */
-type GetItem = (versionId: string) => Promise<Res>;
-const readItem: GetItem = (versionId) => qfGetFocusItemAction(versionId) as Promise<Res>;
+type GetItem = (versionId: string, reviewSessionId?: string) => Promise<Res>;
+const readItem: GetItem = (versionId, reviewSessionId) => qfGetFocusItemAction(versionId, reviewSessionId) as Promise<Res>;
+type BulkRes = { done: string[]; failed: Array<{ id: string; message: string }> };
+/** one random id per visit to Review: the server's viewed marks are written with it (F16 c) */
+const newSessionId = () => (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : "");
 
 export function ReviewQueue({
   items: initialItems,
@@ -101,6 +117,7 @@ export function ReviewQueue({
   getItem = readItem,
   initialOpenId = null,
   batch = null,
+  isAdmin = false,
 }: {
   items: QuestionReviewQueueItem[];
   inReviewTotal: number | null;
@@ -109,6 +126,8 @@ export function ReviewQueue({
   initialOpenId?: string | null;
   /** BULK-IMPORTER-2: the list is ONE bulk import (Review this batch); starts on "All" so its drafts show */
   batch?: { count: number } | null;
+  /** REVIEW-STUDENT-FIXPACK F16: shows the admin-only fast review controls (the server refuses them for staff anyway) */
+  isAdmin?: boolean;
 }) {
   const router = useRouter();
   const [items, setItems] = useState<QuestionReviewQueueItem[]>(initialItems);
@@ -124,7 +143,14 @@ export function ReviewQueue({
   const [bulkDone, setBulkDone] = useState(0);
   const [bulkResult, setBulkResult] = useState<{ rejected: number; failed: Array<{ id: string; message: string }> } | null>(null);
   const [isBulkRunning, setIsBulkRunning] = useState(false);
-  const bulkRef = useRef<HTMLDialogElement>(null);
+  // F16: this visit's review session (viewed marks) and the questions opened in the panel during it
+  const [reviewSessionId] = useState(newSessionId);
+  const [seen, setSeen] = useState<Set<string>>(new Set());
+  const [fast, setFast] = useState<null | "approveSeen" | "publish">(null);
+  const [fastResult, setFastResult] = useState<BulkRes | null>(null);
+  const [fastError, setFastError] = useState<string | null>(null);
+  const [isFastRunning, setIsFastRunning] = useState(false);
+  const getSessionItem = useCallback<GetItem>((id) => getItem(id, reviewSessionId || undefined), [getItem, reviewSessionId]);
 
   const topics = useMemo(() => {
     const m = new Map<string, string>();
@@ -141,16 +167,16 @@ export function ReviewQueue({
     [items, stage, topic, origin],
   );
   const shownIds = shown.map((i) => i.versionId);
-  const rejectable = shown.filter((i) => i.lifecycleStatus === "IN_REVIEW");
+  /** a row can be selected: in review (bulk reject) or, for an admin, approved (bulk publish) */
+  const canSelect = (lifecycle: string) => lifecycle === "IN_REVIEW" || (isAdmin && lifecycle === "APPROVED");
+  const rejectable = shown.filter((i) => canSelect(i.lifecycleStatus));
   const selectedIds = [...selected].filter((id) => items.some((i) => i.versionId === id && i.lifecycleStatus === "IN_REVIEW"));
+  /** F16 d: the selected APPROVED questions (only these are sent; the server refuses anything not APPROVED anyway) */
+  const publishIds = isAdmin ? [...selected].filter((id) => items.some((i) => i.versionId === id && i.lifecycleStatus === "APPROVED")) : [];
   const allRejectableSelected = rejectable.length > 0 && rejectable.every((i) => selected.has(i.versionId));
-
-  useEffect(() => {
-    const d = bulkRef.current;
-    if (!d) return;
-    if (bulkOpen && !d.open) d.showModal();
-    if (!bulkOpen && d.open) d.close();
-  }, [bulkOpen]);
+  /** F16 c: the questions opened in the panel during this visit that can still be approved (the server checks its own marks) */
+  const seenIds = isAdmin ? items.filter((i) => seen.has(i.versionId) && (i.lifecycleStatus === "DRAFT" || i.lifecycleStatus === "IN_REVIEW")).map((i) => i.versionId) : [];
+  const fastIds = fast === "approveSeen" ? seenIds.slice(0, FAST_REVIEW_MAX) : publishIds.slice(0, FAST_REVIEW_MAX);
 
   /** a decision changed this version: show its new stage (or drop it when it left the queue) */
   const applyChange = useCallback((versionId: string, to: string | null) => {
@@ -187,6 +213,34 @@ export function ReviewQueue({
       setBulkOpen(false);
       setBulkReason("");
     }
+    router.refresh();
+  };
+
+  /** the dialog's count: what was sent once a run is done (the list changes under it), else what will be sent */
+  const fastShown = fastResult ? fastResult.done.length + fastResult.failed.length : fastIds.length;
+  /** a failure line names the question by its first words */
+  const stemOf = (id: string) => plainUnderline(items.find((i) => i.versionId === id)?.stemPreview, { cut: true }).slice(0, 60) || id.slice(0, 8);
+
+  /** F16 c/d: ONE server call for the batch (the server checks the role, the cap, the viewed marks / APPROVED, per id) */
+  const runFast = async () => {
+    const kind = fast;
+    const ids = [...fastIds];
+    if (!kind || ids.length === 0 || isFastRunning) return;
+    setIsFastRunning(true);
+    setFastResult(null);
+    setFastError(null);
+    const res = (await (kind === "approveSeen" ? qfApproveAllSeenAction(ids, reviewSessionId) : qfBulkPublishAction(ids)).catch(() => null)) as Res | null;
+    const err = failedMessage(res);
+    if (err) setFastError(err);
+    else {
+      const out = (res as { data: BulkRes }).data;
+      for (const id of out.done) applyChange(id, kind === "approveSeen" ? "APPROVED" : null);
+      setFastResult(out);
+      const verb = kind === "approveSeen" ? "approved" : "published";
+      setAnnounce(`${out.done.length} ${verb}${out.failed.length ? `, ${out.failed.length} not ${verb}` : ""}.`);
+      if (out.failed.length === 0) setFast(null);
+    }
+    setIsFastRunning(false);
     router.refresh();
   };
 
@@ -232,16 +286,35 @@ export function ReviewQueue({
             </select>
           </StudioField>
         </div>
-        <p className="text-[13px] text-fg-secondary">Keys in the panel: A approve · R reject · J next · K previous.</p>
+        <p className="text-[13px] text-fg-secondary">
+          {isAdmin
+            ? "Keys in the panel: A confirms all six checks and approves · R reject · J next · K previous."
+            : "Keys in the panel: A approve · R reject · J next · K previous."}
+        </p>
+        {isAdmin && seenIds.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2" data-review-approve-seen="">
+            <button type="button" onClick={() => { setFastResult(null); setFastError(null); setFast("approveSeen"); }} className={studioQuietAction}>
+              Approve all seen ({Math.min(seenIds.length, FAST_REVIEW_MAX)})…
+            </button>
+            <span className="text-[13px] text-fg-secondary">Only the questions you opened in the panel during this visit.</span>
+          </div>
+        )}
       </StudioPanel>
 
-      {selectedIds.length > 0 && (
-        <div className="sticky top-2 z-10 flex flex-wrap items-center gap-3 rounded-card border border-danger-200 bg-danger-50 p-3" role="region" aria-label="Selected questions" data-review-bulk="">
-          <p className="text-[14px] font-semibold text-fg">{selectedIds.length} selected</p>
-          <button type="button" onClick={() => { setBulkResult(null); setBulkOpen(true); }} className={dangerAction}>
-            Reject {Math.min(selectedIds.length, BULK_REJECT_MAX)}…
-          </button>
-          {selectedIds.length > BULK_REJECT_MAX && <p className="text-[13px] text-fg-secondary">At most {BULK_REJECT_MAX} per run; the first {BULK_REJECT_MAX} are rejected.</p>}
+      {(selectedIds.length > 0 || publishIds.length > 0) && (
+        <div className="sticky top-2 z-10 flex flex-wrap items-center gap-3 rounded-card border border-line bg-ink-50 p-3" role="region" aria-label="Selected questions" data-review-bulk="">
+          <p className="text-[14px] font-semibold text-fg">{selectedIds.length + publishIds.length} selected</p>
+          {selectedIds.length > 0 && (
+            <button type="button" onClick={() => { setBulkResult(null); setBulkOpen(true); }} className={dangerAction}>
+              Reject {Math.min(selectedIds.length, BULK_REJECT_MAX)} in review…
+            </button>
+          )}
+          {publishIds.length > 0 && (
+            <button type="button" onClick={() => { setFastResult(null); setFastError(null); setFast("publish"); }} className={studioQuietAction} data-review-bulk-publish="">
+              Publish {Math.min(publishIds.length, FAST_REVIEW_MAX)} approved…
+            </button>
+          )}
+          {(selectedIds.length > BULK_REJECT_MAX || publishIds.length > FAST_REVIEW_MAX) && <p className="text-[13px] text-fg-secondary">At most {BULK_REJECT_MAX} per run; the first {BULK_REJECT_MAX} are used.</p>}
           <button type="button" onClick={() => setSelected(new Set())} className={studioQuietAction}>Clear selection</button>
         </div>
       )}
@@ -270,7 +343,7 @@ export function ReviewQueue({
                         return next;
                       })
                     }
-                    aria-label="Select every question waiting for review in this list"
+                    aria-label={isAdmin ? "Select every question in this list that is in review or approved" : "Select every question waiting for review in this list"}
                     className="size-5"
                   />
                 </th>
@@ -283,7 +356,7 @@ export function ReviewQueue({
               {shown.map((i) => (
                 <tr key={i.versionId} className="border-b border-line last:border-0 hover:bg-ink-50" data-review-row="">
                   <td className="px-3 py-2 align-top">
-                    {i.lifecycleStatus === "IN_REVIEW" && (
+                    {canSelect(i.lifecycleStatus) && (
                       <input
                         type="checkbox"
                         checked={selected.has(i.versionId)}
@@ -329,7 +402,9 @@ export function ReviewQueue({
 
       <ReviewPanel
         versionId={openId}
-        getItem={getItem}
+        getItem={getSessionItem}
+        isAdmin={isAdmin}
+        onSeen={(id) => setSeen((prev) => (prev.has(id) ? prev : new Set(prev).add(id)))}
         onClose={() => setOpenId(null)}
         onMove={(dir) => openId && setOpenId(neighbour(openId, dir) ?? openId)}
         onDecided={(versionId, to, say) => {
@@ -341,24 +416,17 @@ export function ReviewQueue({
         }}
       />
 
-      {/* bulk REJECT: one shared reason (required) */}
-      <dialog
-        ref={bulkRef}
-        aria-labelledby="rq-bulk-title"
-        onClose={() => setBulkOpen(false)}
-        className="w-[min(32rem,100vw)] rounded-card border border-line bg-surface p-0 text-fg backdrop:bg-ink-950/50"
-        data-review-bulk-dialog=""
-      >
+      {/* bulk REJECT: one shared reason (required) — the shared centred modal (F15) */}
+      <Dialog open={bulkOpen} onOpenChange={(o) => !o && setBulkOpen(false)} title={`Reject ${Math.min(selectedIds.length, BULK_REJECT_MAX)} questions`} className="max-w-lg">
         {bulkOpen && (
           <form
-            method="dialog"
-            className="space-y-3 p-5"
+            className="space-y-3"
+            data-review-bulk-dialog=""
             onSubmit={(e) => {
               e.preventDefault();
               void runBulkReject();
             }}
           >
-            <h2 id="rq-bulk-title" className="text-[18px] font-bold">Reject {Math.min(selectedIds.length, BULK_REJECT_MAX)} questions</h2>
             <p className="text-[14px] text-fg-secondary">They are rejected one at a time with the same reason. A rejected draft does not come back to review.</p>
             <StudioField label="Reason (required)" htmlFor="rq-bulk-reason">
               <textarea id="rq-bulk-reason" value={bulkReason} onChange={(e) => setBulkReason(e.target.value)} rows={3} required className={`${studioControl} py-2`} />
@@ -370,7 +438,7 @@ export function ReviewQueue({
                 <ul className="max-h-40 space-y-0.5 overflow-y-auto text-danger-700">
                   {bulkResult.failed.map((f) => (
                     <li key={f.id}>
-                      {plainUnderline(items.find((i) => i.versionId === f.id)?.stemPreview, { cut: true }).slice(0, 60) || f.id.slice(0, 8)}: {f.message}
+                      {stemOf(f.id)}: {f.message}
                     </li>
                   ))}
                 </ul>
@@ -384,7 +452,49 @@ export function ReviewQueue({
             </div>
           </form>
         )}
-      </dialog>
+      </Dialog>
+
+      {/* F16 c/d: Approve all seen · bulk Publish — the count is shown before anything runs; every refusal is listed */}
+      <Dialog
+        open={fast !== null}
+        onOpenChange={(o) => !o && !isFastRunning && setFast(null)}
+        title={fast === "approveSeen" ? `Approve ${fastShown} question${fastShown === 1 ? "" : "s"} you opened?` : `Publish ${fastShown} approved question${fastShown === 1 ? "" : "s"}?`}
+        className="max-w-lg"
+      >
+        {fast !== null && (
+          <div className="space-y-3" data-review-fast-dialog={fast}>
+            <p className="text-[14px] text-fg-secondary">
+              {fast === "approveSeen"
+                ? "Only questions you opened in the review panel during this visit. Your approval confirms all six checks for each one; questions that fail an automatic check are not approved."
+                : "Students will see them in practice and new mock tests. Each one is published on its own; only approved questions can be published."}
+            </p>
+            {isFastRunning && <p className="text-[14px]" aria-live="polite">{fast === "approveSeen" ? "Approving…" : "Publishing…"}</p>}
+            {fastError && <p role="alert" className="text-[14px] font-semibold text-danger-700">{fastError}</p>}
+            {fastResult && (
+              <div role="alert" className="space-y-1 text-[14px]">
+                <p className="font-semibold">
+                  {fastResult.done.length} {fast === "approveSeen" ? "approved" : "published"} · {fastResult.failed.length} not {fast === "approveSeen" ? "approved" : "published"}
+                </p>
+                <ul className="max-h-40 space-y-0.5 overflow-y-auto text-danger-700">
+                  {fastResult.failed.map((f) => (
+                    <li key={f.id}>
+                      {stemOf(f.id)}: {f.message}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setFast(null)} disabled={isFastRunning} className={studioQuietAction}>{fastResult ? "Close" : "Cancel"}</button>
+              {!fastResult && (
+                <button type="button" onClick={() => void runFast()} disabled={isFastRunning || fastIds.length === 0} className={studioPrimaryAction}>
+                  {fast === "approveSeen" ? `Approve ${fastIds.length}` : `Publish ${fastIds.length}`}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }
@@ -393,12 +503,17 @@ export function ReviewQueue({
 function ReviewPanel({
   versionId,
   getItem,
+  isAdmin,
+  onSeen,
   onClose,
   onMove,
   onDecided,
 }: {
   versionId: string | null;
   getItem: GetItem;
+  isAdmin: boolean;
+  /** the panel loaded a version an admin can approve (the server wrote its viewed mark) */
+  onSeen: (versionId: string) => void;
   onClose: () => void;
   onMove: (dir: 1 | -1) => void;
   onDecided: (versionId: string, to: string | null, say: string) => void;
@@ -411,9 +526,32 @@ function ReviewPanel({
   const [rejectReason, setRejectReason] = useState("");
   const [editNotes, setEditNotes] = useState("");
   const [isPending, startTransition] = useTransition();
-  const rejectRef = useRef<HTMLDialogElement>(null);
-  const publishRef = useRef<HTMLDialogElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const openRef = useRef<string | null>(versionId);
+  openRef.current = versionId;
+  const seenRef = useRef(onSeen);
+  seenRef.current = onSeen;
+
+  /** a loaded version: show it; an admin's approvable version counts as seen (F16 c — the server wrote the mark) */
+  const show = useCallback(
+    (id: string, data: FocusItem) => {
+      setItem(data);
+      if (isAdmin && (data.detail.lifecycleStatus === "DRAFT" || data.detail.lifecycleStatus === "IN_REVIEW")) seenRef.current(id);
+    },
+    [isAdmin],
+  );
+
+  /** F14: read the version again after every change (and after a refusal), so the stage and the buttons are current */
+  const reload = useCallback(
+    (id: string) => {
+      getItem(id).then((res) => {
+        if (openRef.current !== id || failedMessage(res as Res)) return;
+        setChecklist({});
+        show(id, (res as { data: FocusItem }).data);
+      });
+    },
+    [getItem, show],
+  );
 
   useEffect(() => {
     setItem(null);
@@ -430,58 +568,65 @@ function ReviewPanel({
       const err = failedMessage(res as Res);
       if (err) setLoadError(err);
       else {
-        setItem((res as { data: FocusItem }).data);
+        show(versionId, (res as { data: FocusItem }).data);
         headingRef.current?.focus();
       }
     });
     return () => {
       live = false;
     };
-  }, [versionId, getItem]);
-
-  useEffect(() => {
-    for (const [k, ref] of [["reject", rejectRef], ["publish", publishRef]] as const) {
-      const d = ref.current;
-      if (!d) continue;
-      if (dialog === k && !d.open) d.showModal();
-      if (dialog !== k && d.open) d.close();
-    }
-  }, [dialog]);
+  }, [versionId, getItem, show]);
 
   const status = item?.detail.lifecycleStatus ?? null;
   const blocking = item ? item.checks.filter((c) => c.blocking && !c.ok) : [];
   const allTicked = QF_REVIEW_CHECKLIST_ITEMS.every((i) => checklist[i.id] === true);
-  const canApprove = !!item && status === "IN_REVIEW" && allTicked && blocking.length === 0 && !isPending;
+  /** F16 a: an admin may approve a draft directly; staff approve only what is in review */
+  const approvable = status === "IN_REVIEW" || (isAdmin && status === "DRAFT");
+  const canApprove = !!item && approvable && allTicked && blocking.length === 0 && !isPending;
 
-  const run = (fn: () => Promise<Res>, then: () => void) => {
+  /** one change for version `id`; whatever the outcome, the panel reads the version again (F14) */
+  const run = (id: string, fn: () => Promise<Res>, then: () => void) => {
     setActionError(null);
     startTransition(async () => {
       const err = failedMessage(await fn().catch(() => null));
-      if (err) setActionError(err);
-      else then();
+      if (err) {
+        setActionError(err);
+        reload(id);
+      } else then();
     });
   };
 
+  const sendApproval = (id: string, ticked: QuestionReviewChecklist, via: "button" | "key_A") =>
+    run(id, () => qfApproveAction(id, ticked, undefined, via) as Promise<Res>, () => onDecided(id, "APPROVED", "Approved. Next question."));
   const approve = () => {
     if (!versionId || !canApprove) return;
-    const id = versionId;
     const ticked = Object.fromEntries(QF_REVIEW_CHECKLIST_ITEMS.map((i) => [i.id, checklist[i.id] === true])) as QuestionReviewChecklist;
-    run(() => qfApproveAction(id, ticked) as Promise<Res>, () => onDecided(id, "APPROVED", "Approved. Next question."));
+    sendApproval(versionId, ticked, "button");
+  };
+  /** F16 b (admin): key A = all six checks confirmed (ticked on screen, recorded in the audit row) + approve + next */
+  const confirmAllAndApprove = () => {
+    if (!versionId || !item || !isAdmin || !approvable || blocking.length > 0 || isPending) return;
+    const confirmed = Object.fromEntries(QF_REVIEW_CHECKLIST_ITEMS.map((i) => [i.id, true])) as QuestionReviewChecklist;
+    setChecklist(confirmed);
+    sendApproval(versionId, confirmed, "key_A");
   };
   const reject = () => {
     if (!versionId || !rejectReason.trim()) return;
     const id = versionId;
-    run(() => qfRejectAction(id, rejectReason.trim()) as Promise<Res>, () => onDecided(id, null, "Rejected. Next question."));
+    run(id, () => qfRejectAction(id, rejectReason.trim()) as Promise<Res>, () => onDecided(id, null, "Rejected. Next question."));
   };
   const publish = () => {
     if (!versionId || status !== "APPROVED") return;
     const id = versionId;
-    run(() => qfPublishAction(id) as Promise<Res>, () => onDecided(id, null, "Published. Students can see it now."));
+    run(id, () => qfPublishAction(id) as Promise<Res>, () => onDecided(id, null, "Published. Students can see it now."));
   };
   const sendForReview = () => {
     if (!versionId) return;
     const id = versionId;
-    run(() => qfSubmitForReviewAction(id) as Promise<Res>, () => onDecided(id, "IN_REVIEW", "Sent for review."));
+    run(id, () => qfSubmitForReviewAction(id) as Promise<Res>, () => {
+      onDecided(id, "IN_REVIEW", "Sent for review.");
+      reload(id);
+    });
   };
   /** edit: in review = a note → request changes → edit → resubmit (the focus review's path); a draft = edit only */
   const saveEdit = (edited: QuestionAuthoringItem) => {
@@ -493,6 +638,7 @@ function ReviewPanel({
         return;
       }
       run(
+        id,
         async () => {
           let res = (await qfRequestChangesAction(id, editNotes.trim())) as Res;
           if (failedMessage(res)) return res;
@@ -503,16 +649,17 @@ function ReviewPanel({
         () => {
           setDialog(null);
           onDecided(id, "IN_REVIEW", "Edited and sent back to review.");
-          qfGetFocusItemAction(id).then((r) => !failedMessage(r as Res) && setItem((r as { data: FocusItem }).data));
+          reload(id);
         },
       );
     } else {
       run(
+        id,
         () => qfEditDraftAction(id, edited) as Promise<Res>,
         () => {
           setDialog(null);
           onDecided(id, "DRAFT", "Draft saved.");
-          qfGetFocusItemAction(id).then((r) => !failedMessage(r as Res) && setItem((r as { data: FocusItem }).data));
+          reload(id);
         },
       );
     }
@@ -529,7 +676,8 @@ function ReviewPanel({
       const k = e.key.toLowerCase();
       if (k === "a") {
         e.preventDefault();
-        approve();
+        if (isAdmin) confirmAllAndApprove();
+        else approve();
       } else if (k === "r" && item && status === "IN_REVIEW") {
         e.preventDefault();
         setDialog("reject");
@@ -576,9 +724,18 @@ function ReviewPanel({
                     </button>
                   </>
                 )}
-                {(status === "DRAFT" || status === "CHANGES_REQUESTED") && (
+                {status === "DRAFT" && isAdmin && (
+                  <>
+                    <button type="button" onClick={sendForReview} disabled={isPending} className={studioQuietAction}>Send for review</button>
+                    <button type="button" onClick={approve} disabled={!canApprove} className={studioPrimaryAction}>
+                      Approve &amp; next (A)
+                    </button>
+                  </>
+                )}
+                {status === "DRAFT" && !isAdmin && (
                   <button type="button" onClick={sendForReview} disabled={isPending} className={studioPrimaryAction}>Send for review</button>
                 )}
+                {status === "CHANGES_REQUESTED" && <span className="self-center text-[13px] text-fg-secondary">Edit it to send it back to review.</span>}
                 {status === "APPROVED" && (
                   <button type="button" onClick={() => setDialog("publish")} disabled={isPending} className={studioPrimaryAction}>Publish…</button>
                 )}
@@ -637,7 +794,7 @@ function ReviewPanel({
                 </li>
               ))}
             </ul>
-            {blocking.length > 0 && status === "IN_REVIEW" && (
+            {blocking.length > 0 && approvable && (
               <p className="mt-1 text-[14px] font-semibold text-danger-700">Approve is blocked: {blocking.map((b) => b.reason).join(" ")}</p>
             )}
           </section>
@@ -647,7 +804,7 @@ function ReviewPanel({
               <p className="text-[14px] text-fg">{d.reviewNotes}</p>
             </section>
           )}
-          {status === "IN_REVIEW" && (
+          {approvable && (
             <fieldset className="space-y-1 rounded-card border border-line p-3" data-review-checklist="">
               <legend className="px-1 text-[13px] font-semibold text-fg">Before you approve, check each one</legend>
               {QF_REVIEW_CHECKLIST_ITEMS.map((c) => (
@@ -676,17 +833,15 @@ function ReviewPanel({
         </div>
       )}
 
-      <dialog ref={rejectRef} aria-labelledby="rq-reject-title" onClose={() => setDialog((x) => (x === "reject" ? null : x))} className="w-[min(30rem,100vw)] rounded-card border border-line bg-surface p-0 text-fg backdrop:bg-ink-950/50">
+      <Dialog open={dialog === "reject"} onOpenChange={(o) => !o && setDialog((x) => (x === "reject" ? null : x))} title="Reject this question" className="max-w-lg">
         {dialog === "reject" && (
           <form
-            method="dialog"
-            className="space-y-3 p-5"
+            className="space-y-3"
             onSubmit={(e) => {
               e.preventDefault();
               reject();
             }}
           >
-            <h2 id="rq-reject-title" className="text-[18px] font-bold">Reject this question</h2>
             <StudioField label="Reason (required)" htmlFor="rq-reject-reason">
               <textarea id="rq-reject-reason" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} rows={3} required className={`${studioControl} py-2`} />
             </StudioField>
@@ -698,29 +853,31 @@ function ReviewPanel({
             </div>
           </form>
         )}
-      </dialog>
+      </Dialog>
 
-      <dialog ref={publishRef} aria-labelledby="rq-publish-title" onClose={() => setDialog((x) => (x === "publish" ? null : x))} className="w-[min(30rem,100vw)] rounded-card border border-line bg-surface p-0 text-fg backdrop:bg-ink-950/50">
+      <Dialog
+        open={dialog === "publish"}
+        onOpenChange={(o) => !o && setDialog((x) => (x === "publish" ? null : x))}
+        title="Publish this question?"
+        description="Students will see it in practice and new mock tests. If this replaces a published version, the old one is retired."
+        className="max-w-lg"
+      >
         {dialog === "publish" && (
-          <div className="space-y-3 p-5">
-            <h2 id="rq-publish-title" className="text-[18px] font-bold">Publish this question?</h2>
-            <p className="text-[14px] text-fg-secondary">Students will see it in practice and new mock tests. If this replaces a published version, the old one is retired.</p>
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setDialog(null)} className={studioQuietAction}>Cancel</button>
-              <button
-                type="button"
-                onClick={() => {
-                  setDialog(null);
-                  publish();
-                }}
-                className={studioPrimaryAction}
-              >
-                Publish
-              </button>
-            </div>
+          <div className="flex justify-end gap-2" data-review-publish-dialog="">
+            <button type="button" onClick={() => setDialog(null)} className={studioQuietAction}>Cancel</button>
+            <button
+              type="button"
+              onClick={() => {
+                setDialog(null);
+                publish();
+              }}
+              className={studioPrimaryAction}
+            >
+              Publish
+            </button>
           </div>
         )}
-      </dialog>
+      </Dialog>
     </StudioDrawer>
   );
 }

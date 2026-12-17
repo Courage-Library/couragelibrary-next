@@ -1,4 +1,5 @@
 import "server-only";
+import { REVIEW_VIEWED_ACTION } from "@/lib/question-factory/fast-review";
 import { unstable_cache } from "next/cache";
 import { isTestAccount, TEST_ACCOUNT_DOMAINS } from "./test-accounts";
 import { loadWaitingCounts } from "./support-inbox.server";
@@ -474,12 +475,13 @@ async function adminUncached(period: PeriodDays): Promise<DashboardAdmin> {
 /**
  * The last RECENT_LIMIT audit events as plain sentences. Hidden (server-side WHERE, never selected or shown): QA
  * test accounts (every domain of ADMIN-UX-13's TEST_ACCOUNT_DOMAINS), gate actors ("gate:…") and rows without a person
- * (actor_id null — scripts / system).
+ * (actor_id null — scripts / system). REVIEW-STUDENT-FIXPACK: the question "viewed" marks (QF_REVIEW_VIEWED, one per
+ * question a reviewer opens) are not activity either.
  */
 async function recentActivity(sb: Sb): Promise<DashboardAdmin["recent"]> {
   let q = sb.from("admin_audit_logs").select("action_type, actor_id, created_at");
   for (const d of TEST_ACCOUNT_DOMAINS) q = q.not("actor_email", "like", `%${d}`);
-  const { data, error } = await q.not("actor_email", "like", "gate:%").not("actor_id", "is", null).order("created_at", { ascending: false }).limit(RECENT_LIMIT);
+  const { data, error } = await q.not("actor_email", "like", "gate:%").not("actor_id", "is", null).neq("action_type", REVIEW_VIEWED_ACTION).order("created_at", { ascending: false }).limit(RECENT_LIMIT);
   if (error) {
     logRead("admin_audit_logs", error.code);
     return null;

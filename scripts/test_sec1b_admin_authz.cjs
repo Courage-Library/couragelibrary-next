@@ -188,6 +188,8 @@ const ADMIN_ONLY = new Set([
   ...['createRewardAction', 'updateRewardAction', 'toggleRewardActiveAction', 'updateRedemptionStatusAction', 'uploadRewardImageAction'].map((n) => `app/(site)/admin/rewards/actions.ts#${n}`),
   // EXAM-PUBLISH-ADMIN-ONLY (owner, 15 Dec 2026): publishing (making live) joins archive / delete
   ...['publishExamAction', 'archiveExamAction', 'evaluateExamDeletionEligibilityAction', 'deleteExamDraftAction'].map((n) => `app/(site)/admin/exams/actions.ts#${n}`),
+  // REVIEW-STUDENT-FIXPACK F16 (owner, 17 Dec 2026): fast review — "Approve all seen" and bulk Publish are admin only
+  ...['qfApproveAllSeenAction', 'qfBulkPublishAction'].map((n) => `actions/question-factory.actions.ts#${n}`),
   // EXAM-LOGO-1: logos and conducting bodies are admin only (staff see them read-only)
   ...['uploadOrgLogoAction', 'removeOrgLogoAction', 'uploadExamLogoOverrideAction', 'removeExamLogoOverrideAction', 'createConductingOrgAction', 'createConductingOrgWithLogoAction', 'uploadCategoryIconAction', 'removeCategoryIconAction', 'saveCategoryAction', 'deleteCategoryAction'].map((n) => `app/(site)/admin/exams/logo-actions.ts#${n}`),
   ...['addGalleryPhotoAction', 'updateGalleryPhotoAction', 'moveGalleryPhotoAction', 'removeGalleryPhotoAction'].map((n) => `app/(site)/admin/system/photo-actions.ts#${n}`), // HOME-1 (130): the library gallery

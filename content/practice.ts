@@ -28,6 +28,8 @@ export const PRACTICE_COPY = {
   },
   runner: {
     progress: (n: number, total: number) => `Question ${n} of ${total}`,
+    /** REVIEW-STUDENT-FIXPACK F18: the running score beside the question number */
+    scoreSoFar: (n: number) => `${n} correct`,
     check: "Check answer",
     checking: "Checking…",
     next: "Next question",

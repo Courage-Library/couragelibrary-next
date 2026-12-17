@@ -129,12 +129,19 @@ test('SP-03 settings: defaults, bounds, source; the module never writes', () => 
 
 test('SP-04 service: auto checks before the transition RPC; Q4 before the publish RPC', () => {
   const s = code(read('services/question-factory/admin-question-factory.service.ts'));
-  const tr = s.slice(s.indexOf('private static async transition('));
-  const iChecklist = tr.indexOf("fail('QF_CHECKLIST_REQUIRED'");
-  const iAuto = tr.indexOf("fail('QF_AUTO_CHECK_FAILED'");
+  // REVIEW-STUDENT-FIXPACK (owner, 17 Dec 2026): the approval checks moved into approvalRefusal(), which transitionIn() and the
+  // admin direct approve both call BEFORE any RPC — same order, never weaker
+  const ar = s.slice(s.indexOf('private static async approvalRefusal('));
+  const iChecklist = ar.indexOf("fail('QF_CHECKLIST_REQUIRED'");
+  const iAuto = ar.indexOf("fail('QF_AUTO_CHECK_FAILED'");
+  assert(iChecklist > 0 && iAuto > iChecklist, 'checklist → auto checks');
+  const tr = s.slice(s.indexOf('private static async transitionIn('));
+  const iRefusal = tr.indexOf("if (to === 'APPROVED') {\n      const refused = await this.approvalRefusal(ctx, versionId, checklist);\n      if (refused) return refused;");
   const iRpc = tr.indexOf("rpc('fn_transition_question_version'");
-  assert(iChecklist > 0 && iAuto > iChecklist && iRpc > iAuto, 'checklist → auto checks → RPC');
-  assert(/blockingFailures\(await this\.computeChecks\(ctx, detail\)\)/.test(tr), 'server-computed checks');
+  assert(iRefusal > 0 && iRpc > iRefusal, 'checklist → auto checks → RPC');
+  const di = s.slice(s.indexOf('private static async approveIn('));
+  assert(di.indexOf('await this.approvalRefusal(ctx, versionId, checklist)') > 0 && di.indexOf('await this.approvalRefusal(ctx, versionId, checklist)') < di.indexOf("this.transitionIn(ctx, 'IN_REVIEW'"), 'direct approve: the checks before the first step');
+  assert(/blockingFailures\(await this\.computeChecks\(ctx, detail\)\)/.test(ar), 'server-computed checks');
   assert(/bilingualRequired: await this\.bilingualRequired\(ctx, detail\.topicId\)/.test(s) && /loadPublishedExamsForTopics\(ctx\.supabase, \[topicId\]\)/.test(s) && /if \(!map\) throw new QuestionFactoryError\('LOOKUP_FAILED'/.test(s), 'bilingual exam via the canonical syllabus read model; fails closed');
   const pub = s.slice(s.indexOf('static async publish('));
   const iQ4 = pub.indexOf("fail('QF_SECOND_REVIEWER_REQUIRED'");
@@ -155,7 +162,8 @@ test('SP-05 review (was focus review): guard first, no answers in the list, exis
   assert(/await requireAdminPage\(\{ allowStaff: true, path: "\/admin\/questions\/review" \}\)/.test(body) && body.indexOf('await requireAdminPage') === body.indexOf('await '), 'guard first (staff + admin)');
   assert(/listReviewQueue\(\{ limit: 500 \}\)/.test(body) && /getFocusQueueCount\(\)/.test(body), 'the review list (newest 500) + the real in-review head count');
   // BULK-IMPORTER-2: + the one-import banner (a count only) when ?batch= filters the same read
-  assert(/<ReviewQueue items=\{items\} inReviewTotal=\{inReviewTotal\} loadError=\{loadError\} batch=\{batchIds\.length > 0 \? \{ count: items\.length \} : null\} \/>/.test(body), 'props: list items + numbers + an error text (+ the batch count)');
+  // REVIEW-STUDENT-FIXPACK: + isAdmin (shows the admin-only fast review controls; the server checks the role itself)
+  assert(/<ReviewQueue items=\{items\} inReviewTotal=\{inReviewTotal\} loadError=\{loadError\} batch=\{batchIds\.length > 0 \? \{ count: items\.length \} : null\} isAdmin=\{viewer\.role === "admin"\} \/>/.test(body), 'props: list items + numbers + an error text (+ the batch count, the role)');
   const types = read('types/question-factory.ts');
   const item = types.slice(types.indexOf('export interface QuestionReviewQueueItem {'), types.indexOf('}', types.indexOf('export interface QuestionReviewQueueItem {')));
   assert(item && !/correct|explanation|options|answer/i.test(item), 'a list item carries no answer key, options or explanation (those load one at a time through qfGetFocusItemAction)');
@@ -165,19 +173,22 @@ test('SP-05 review (was focus review): guard first, no answers in the list, exis
   // BULK-IMPORT-IMAGES: + the shared question image and its pure address / alt-text rules (display only)
   // UNDERLINE-RENDER: + the shared [[u]] renderer (text nodes only, no hooks, no data)
   // IMPORTER-POLISH-B: + the time-sensitive switch (client; it calls one guarded QF action)
+  // REVIEW-STUDENT-FIXPACK: + the shared modal (F15) and the pure fast-review constants (F16)
   const imports = [...c.matchAll(/^import [\s\S]*? from "([^"]+)";$/gm)].map((m) => m[1]);
-  assert(imports.length && imports.every((m) => /^(react|next\/link|next\/navigation|@\/actions\/question-factory\.actions|@\/types\/question-factory|@\/lib\/question-factory\/auto-checks|@\/components\/admin\/studio\/studio-drawer|@\/components\/admin\/studio\/studio-page|@\/components\/ui\/domain\/question-renderer|@\/components\/admin\/questions\/question-ui|@\/components\/admin\/questions\/time-sensitive-switch|@\/components\/questions\/question-image|@\/components\/questions\/underline-text|@\/lib\/images\/question-image)$/.test(m)), `imports: ${imports.join(', ')}`);
+  assert(imports.length && imports.every((m) => /^(react|next\/link|next\/navigation|@\/actions\/question-factory\.actions|@\/types\/question-factory|@\/lib\/question-factory\/auto-checks|@\/components\/admin\/studio\/studio-drawer|@\/components\/admin\/studio\/studio-page|@\/components\/ui\/domain\/question-renderer|@\/components\/admin\/questions\/question-ui|@\/components\/admin\/questions\/time-sensitive-switch|@\/components\/questions\/question-image|@\/components\/questions\/underline-text|@\/lib\/images\/question-image|@\/components\/ui\/dialog|@\/lib\/question-factory\/fast-review)$/.test(m)), `imports: ${imports.join(', ')}`);
   assert(!/supabase|SERVICE_ROLE|services\//.test(c), 'no DB / service access from the client');
   const cc = code(c);
-  assert(/const ticked = Object\.fromEntries\(QF_REVIEW_CHECKLIST_ITEMS\.map\(\(i\) => \[i\.id, checklist\[i\.id\] === true\]\)\)/.test(cc) && /qfApproveAction\(id, ticked\)/.test(cc), 'approve sends the existing 6-item checklist, as ticked');
-  assert(/const canApprove = !!item && status === "IN_REVIEW" && allTicked && blocking\.length === 0 && !isPending;/.test(cc) && /if \(!versionId \|\| !canApprove\) return;/.test(cc) && /disabled=\{!canApprove\}/.test(cc), 'approve only after all 6 are ticked and no blocking failure');
+  // REVIEW-STUDENT-FIXPACK F16 b (owner decision): the button sends the list as ticked; an ADMIN's key A confirms all six (ticked on
+  // screen, recorded in the audit row as key_A) — its own gate is REVIEW-STUDENT-FIXPACK R-05
+  assert(/const ticked = Object\.fromEntries\(QF_REVIEW_CHECKLIST_ITEMS\.map\(\(i\) => \[i\.id, checklist\[i\.id\] === true\]\)\)/.test(cc) && /sendApproval\(versionId, ticked, "button"\)/.test(cc) && /qfApproveAction\(id, ticked, undefined, via\)/.test(cc), 'approve sends the existing 6-item checklist, as ticked');
+  assert(/const approvable = status === "IN_REVIEW" \|\| \(isAdmin && status === "DRAFT"\);/.test(cc) && /const canApprove = !!item && approvable && allTicked && blocking\.length === 0 && !isPending;/.test(cc) && /if \(!versionId \|\| !canApprove\) return;/.test(cc) && /disabled=\{!canApprove\}/.test(cc), 'approve only after all 6 are ticked and no blocking failure');
   assert(/QF_REVIEW_CHECKLIST_ITEMS\.map\(\(c\) => \(\s*<label key=\{c\.id\}[\s\S]{0,120}<input type="checkbox" checked=\{checklist\[c\.id\] === true\}/.test(cc) && !/ALL_CHECKED|defaultChecked/.test(cc), 'the 6 items visible, each a checkbox the reviewer ticks; nothing pre-ticked');
   assert(/Approve is blocked: \{blocking\.map\(\(b\) => b\.reason\)/.test(cc), 'blocking reason shown');
   assert(/if \(!versionId \|\| !rejectReason\.trim\(\)\) return;/.test(cc) && /qfRejectAction\(id, rejectReason\.trim\(\)\)/.test(cc) && /disabled=\{!rejectReason\.trim\(\) \|\| isPending\}/.test(cc), 'reject needs a reason');
   const iRc = cc.indexOf('qfRequestChangesAction(id'), iEd = cc.indexOf('qfEditDraftAction(id', iRc), iSub = cc.indexOf('qfSubmitForReviewAction(id', iEd);
   assert(iRc > 0 && iEd > iRc && iSub > iEd && /if \(!editNotes\.trim\(\)\) \{/.test(cc), 'edit in review = request changes (note) → edit → resubmit');
   assert(/prev\.filter\(\(i\) => i\.versionId !== versionId\)/.test(cc) && /if \(to === null \|\| to === "APPROVED"\) setOpenId\(nextId\);/.test(cc), 'a decided item leaves the queue; the next one opens');
-  assert(/qfGetFocusItemAction\(versionId\)/.test(cc), 'checks come from the server');
+  assert(/qfGetFocusItemAction\(versionId, reviewSessionId\)/.test(cc), 'checks come from the server');
   return 'K = previous, J = next (one key per action)';
 });
 
@@ -187,7 +198,10 @@ test('SP-06 review a11y (static): keys, typing guard, dialogs, live region, focu
   assert(/if \(e\.ctrlKey \|\| e\.metaKey \|\| e\.altKey\) return;/.test(c), 'no modifier hijack');
   for (const k of ['"a"', '"r"', '"j"', '"k"']) assert(c.includes(`k === ${k}`), `key ${k}`);
   assert(/<StudioDrawer\b/.test(c), 'Esc closes the panel (the drawer is a native modal dialog)');
-  assert((c.match(/<dialog\b/g) || []).length === 3 && /showModal\(\)/.test(c) && /aria-labelledby="rq-reject-title"/.test(c) && /aria-labelledby="rq-publish-title"/.test(c) && /aria-labelledby="rq-bulk-title"/.test(c), 'native modal dialogs, labelled');
+  // REVIEW-STUDENT-FIXPACK F15: the confirmations are the shared modal (components/ui/dialog.tsx: a native <dialog> opened with
+  // showModal(), labelled by its title, centred, Esc closes) instead of bare <dialog>s that lost their centring margin
+  const dlg = read('components/ui/dialog.tsx');
+  assert(!/<dialog\b/.test(c) && (c.match(/<Dialog\b/g) || []).length === 4 && /title="Reject this question"/.test(c) && /title="Publish this question\?"/.test(c) && /title=\{`Reject \$\{Math\.min\(selectedIds\.length, BULK_REJECT_MAX\)\} questions`\}/.test(c) && /d\.showModal\(\)/.test(dlg) && /aria-labelledby=\{titleId\}/.test(dlg) && /variant === "modal" && "m-auto/.test(dlg), 'native modal dialogs, labelled');
   assert(/aria-live="polite"/.test(c) && /headingRef\.current\?\.focus\(\)/.test(c), 'announcements + focus moves to the new question');
   const buttons = [...c.matchAll(/<button\b(?:=>|[^>])*>/g)].map((m) => m[0]); // (an arrow function inside a tag is not its end)
   const unfocusable = buttons.filter((b) => !/focus-ring|className=\{(studioQuietAction|studioPrimaryAction|dangerAction|chipClass\()/.test(b));

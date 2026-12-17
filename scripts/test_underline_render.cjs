@@ -381,7 +381,9 @@ function ruleAdmin(over = {}) {
     assert(used >= n, `${f}: the renderer is used ${used} times, not ${n}`);
   }
   assert(/<Highlight text=\{r\.group === "Questions" \? plainUnderline\(r\.label, \{ cut: true \}\) : r\.label\} q=\{q\} \/>/.test(over[SEARCH] ?? read(SEARCH)), 'the admin search shows the marks');
-  assert(/plainUnderline\(items\.find\(\(i\) => i\.versionId === f\.id\)\?\.stemPreview, \{ cut: true \}\)\.slice\(0, 60\)/.test(over['components/admin/questions/review-queue.tsx'] ?? read('components/admin/questions/review-queue.tsx')), 'the "not rejected" list shows the marks');
+  // REVIEW-STUDENT-FIXPACK (owner, 17 Dec 2026): the bulk reject and the fast-review result lists share one helper, stemOf
+  const rq = over['components/admin/questions/review-queue.tsx'] ?? read('components/admin/questions/review-queue.tsx');
+  assert(/const stemOf = \(id: string\) => plainUnderline\(items\.find\(\(i\) => i\.versionId === id\)\?\.stemPreview, \{ cut: true \}\)\.slice\(0, 60\)/.test(rq) && (rq.match(/\{stemOf\(f\.id\)\}/g) || []).length === 2, 'the "not rejected" list shows the marks');
   return `${Object.keys(ADMIN).length} views + search`;
 }
 const SEARCH = 'components/admin/admin-search.tsx';

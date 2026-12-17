@@ -61,6 +61,8 @@ interface Props {
   initialAuditLogs: AdminAuditLogItem[];
   initialTestSeries: any[];
   initialCuratedMocks: any[];
+  /** REVIEW-STUDENT-FIXPACK: the audit explorer shows the question "viewed" marks (off by default) */
+  showReviewViews?: boolean;
 }
 
 type TabType =
@@ -82,8 +84,9 @@ export function AdminPremiumManager({
   initialAuditLogs,
   initialTestSeries,
   initialCuratedMocks,
+  showReviewViews = false,
 }: Props) {
-  const [activeTab, setActiveTab] = useState<TabType>("overview");
+  const [activeTab, setActiveTab] = useState<TabType>(showReviewViews ? "audit" : "overview");
   const [isPending, startTransition] = useTransition();
 
   // State slices
@@ -1237,6 +1240,13 @@ export function AdminPremiumManager({
               {auditLogs.length} Events Logged
             </Badge>
           </div>
+          {/* REVIEW-STUDENT-FIXPACK: one "viewed" row per question a reviewer opens — hidden by default so they do not flood the trail */}
+          <p className="text-xs text-slate-600" data-audit-review-views={showReviewViews ? "shown" : "hidden"}>
+            {showReviewViews ? "Showing question views (one row each time a reviewer opens a question). " : "Question views (one row each time a reviewer opens a question) are hidden. "}
+            <a href={showReviewViews ? "/admin/payments/premium" : "/admin/payments/premium?auditViews=1"} className="font-semibold text-indigo-700 underline-offset-2 hover:underline">
+              {showReviewViews ? "Hide question views" : "Show question views"}
+            </a>
+          </p>
 
           {auditLogs.length === 0 ? (
             <p className="text-xs text-slate-600 text-center py-8">No audit logs recorded yet.</p>

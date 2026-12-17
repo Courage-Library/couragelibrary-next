@@ -11,12 +11,14 @@ export const metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminPremiumPage() {
+export default async function AdminPremiumPage({ searchParams }: { searchParams: Promise<{ auditViews?: string | string[] }> }) {
   await requireAdminPage({ path: "/admin/payments/premium" }); // SEC-1C: admin only
+  // REVIEW-STUDENT-FIXPACK: the audit explorer hides the question "viewed" marks unless ?auditViews=1
+  const showReviewViews = (await searchParams).auditViews === "1";
 
   // Load consolidated overview, test series, and curated mocks in parallel
   const [overview, testSeries, curatedMocks] = await Promise.all([
-    AdminPremiumService.getPremiumAdminOverview(),
+    AdminPremiumService.getPremiumAdminOverview({ includeReviewViews: showReviewViews }),
     AdminPremiumService.listPremiumTestSeries(),
     AdminPremiumService.listCuratedPremiumMocks(),
   ]);
@@ -32,6 +34,7 @@ export default async function AdminPremiumPage() {
         initialAuditLogs={overview.recentAuditLogs}
         initialTestSeries={testSeries}
         initialCuratedMocks={curatedMocks}
+        showReviewViews={showReviewViews}
       />
     </div>
   );

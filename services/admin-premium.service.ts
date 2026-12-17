@@ -1,3 +1,4 @@
+import { REVIEW_VIEWED_ACTION } from "@/lib/question-factory/fast-review";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import type { Json, TablesUpdate } from "@/types/database";
 import { rpcJsonObject } from "@/lib/supabase/rpc";
@@ -1168,6 +1169,8 @@ export class AdminPremiumService {
     actorEmail?: string;
     actionType?: string;
     targetEntity?: string;
+    /** REVIEW-STUDENT-FIXPACK: the question "viewed" marks (QF_REVIEW_VIEWED) are hidden unless asked for */
+    includeReviewViews?: boolean;
     limit?: number;
     offset?: number;
   } = {}): Promise<{ logs: AdminAuditLogItem[]; totalCount: number }> {
@@ -1187,6 +1190,8 @@ export class AdminPremiumService {
       }
       if (params.actionType) {
         query = query.eq("action_type", params.actionType.trim());
+      } else if (!params.includeReviewViews) {
+        query = query.neq("action_type", REVIEW_VIEWED_ACTION);
       }
       if (params.targetEntity) {
         query = query.eq("target_entity", params.targetEntity.trim());
@@ -1213,14 +1218,14 @@ export class AdminPremiumService {
   /**
    * Consolidated overview read model for the future Premium Admin Control Center.
    */
-  static async getPremiumAdminOverview(): Promise<PremiumAdminOverview> {
+  static async getPremiumAdminOverview(opts: { includeReviewViews?: boolean } = {}): Promise<PremiumAdminOverview> {
     const [globalConfig, generatorPolicy, examConfigs, testTypeConfigs, analytics, recentLogs] = await Promise.all([
       this.getGlobalConfig(),
       this.getGeneratorPolicy(),
       this.listExamAvailability(),
       this.listTestTypeAvailability(),
       this.getPremiumAnalytics(),
-      this.listAuditLogs({ limit: 10 }),
+      this.listAuditLogs({ limit: 10, includeReviewViews: opts.includeReviewViews === true }),
     ]);
 
     return {

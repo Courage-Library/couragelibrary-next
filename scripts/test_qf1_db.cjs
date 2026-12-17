@@ -359,6 +359,9 @@ async function leftovers(c, actor, since) {
       const v = (await importBatch(c, f, [mkItem(1)])).items[0].version_id;
       await expectError(`SELECT public.fn_publish_question_version($1, $2)`, [v, f.actor], 'QF_ILLEGAL_TRANSITION');
       await expectError(`SELECT public.fn_transition_question_version($1, 'APPROVED', $2, NULL, NULL)`, [v, f.actor], 'QF_ILLEGAL_TRANSITION');
+      // REVIEW-STUDENT-FIXPACK (owner, 17 Dec 2026): even with all six checks confirmed, the DATABASE refuses a one-step
+      // DRAFT → APPROVED; an admin's direct approve is the audited two-step (IN_REVIEW, then APPROVED) through the server
+      await expectError(`SELECT public.fn_transition_question_version($1, 'APPROVED', $2, NULL, $3::jsonb)`, [v, f.actor, CHECKLIST], 'QF_ILLEGAL_TRANSITION');
       await c.query(`SELECT public.fn_transition_question_version($1, 'IN_REVIEW', $2, NULL, NULL)`, [v, f.actor]);
       await expectError(`SELECT public.fn_transition_question_version($1, 'APPROVED', $2, NULL, '{}'::jsonb)`, [v, f.actor], 'QF_CHECKLIST_REQUIRED');
       await expectError(`SELECT public.fn_transition_question_version($1, 'REJECTED', $2, NULL, NULL)`, [v, f.actor], 'QF_NOTES_REQUIRED');

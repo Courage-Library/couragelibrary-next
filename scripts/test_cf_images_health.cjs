@@ -534,12 +534,15 @@ async function allUnavailable(mods, load) {
   const IMPORT_PIN = {
     files: {
       // IMPORTER-POLISH-B (owner, 2026-12-17): re-pinned — past-paper date and shift, optional CSV columns, AI mark, time-sensitive; gate: test_importer_polish_b.cjs
-      'actions/question-factory.actions.ts': 'ade0766b7e1a34bf',
+      // REVIEW-STUDENT-FIXPACK (owner, 2026-12-17): re-pinned — review / publish actions only (via, review session, two admin-only
+      // fast-review actions); the import actions are unchanged; gate: test_review_student_fixpack.cjs
+      'actions/question-factory.actions.ts': 'c7aa5d55061938ff',
       'services/question-factory/question-csv-importer.service.ts': '69ee87fdd8728f8b',
       'services/question-factory/question-validation.service.ts': '40f6ca644c514b2f',
       // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only the edit / revision functions changed (stored exam, kept authoring
       // data; gate: test_question_edit_fix.cjs); import, review and publish are as on main 44ec9a37
-      'services/question-factory/admin-question-factory.service.ts': '4528575bfd6c6d2b',
+      // REVIEW-STUDENT-FIXPACK (owner, 2026-12-17): re-pinned — only the review / publish part; the import part is as on main bae51cb4
+      'services/question-factory/admin-question-factory.service.ts': 'cd363c93ce7061f6',
       'services/question-factory/question-factory-importer.service.ts': '1cb2f6e7446d6726',
       'services/question-factory/question-prompt-builder.service.ts': '248587bff05da43f',
       'lib/admin/bulk-importer.ts': 'a4fff78bd58c32b1',

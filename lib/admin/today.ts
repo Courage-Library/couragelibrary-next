@@ -35,6 +35,8 @@ export async function getAdminFirstName(userId: string): Promise<string | null> 
 }
 
 const ACTION_WORDS: Record<string, string> = {
+  QF_BULK_APPROVED_SEEN: "Questions approved together (all opened first)", // REVIEW-STUDENT-FIXPACK F16 c
+  QF_BULK_PUBLISH: "Questions published together", // REVIEW-STUDENT-FIXPACK F16 d
   SYLLABUS_DRAFT_IMPORT: "Syllabus draft imported",
   SYLLABUS_DRAFT_CREATE: "Syllabus draft created",
   SYLLABUS_PUBLISH: "Syllabus version published",

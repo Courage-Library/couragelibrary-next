@@ -68,7 +68,9 @@ test('P3-01 Studio header with exactly ONE primary action per page', () => {
   // ADMIN-UX-11: one primary per VIEW — the Bank page has one ("Add questions"); its side panel and its edit drawer
   // (each a modal view of its own) have at most one each. Review's list has none; its panel one per stage (the
   // ADMIN-UX-11 gate U-03 checks the stages are exclusive).
-  const views = (src) => src.split('<StudioDrawer');
+  // REVIEW-STUDENT-FIXPACK (owner, 17 Dec 2026): a shared modal (<Dialog>) is a view of its own too — the fast-review
+  // confirmation has its one confirm button; the Review list itself still has none
+  const views = (src) => src.split(/<StudioDrawer|<Dialog\b/);
   const nPrim = (src) => (src.match(/className=\{studioPrimaryAction\}/g) || []).length;
   for (const [k, src] of [['bank', S.bank], ['review', S.review], ['ca', S.caHeader]]) {
     assert(/<StudioPageHeader\b/.test(src), `${k}: no StudioPageHeader`);

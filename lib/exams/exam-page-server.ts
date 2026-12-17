@@ -9,7 +9,7 @@ import { cache } from "react";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { accessMany } from "@/lib/access/policy";
 import { getSessionState } from "@/lib/auth/session-state";
-import { calculateRevisionDueState } from "@/services/mistake.service";
+import { calculateRevisionDueState, timeSensitiveQuestionIds } from "@/services/mistake.service";
 import { AssessmentService } from "@/services/assessment.service";
 import { contentLanguage, mockStatuses, orderMocks, type ContentLanguage, type MockAttemptRow, type MockListItem, type MockStatus, type PatternChoiceRow } from "@/lib/exams/exam-page";
 import { latestAttemptMockId, parseMedium } from "@/lib/mocks/medium";
@@ -71,7 +71,7 @@ export const examPageUser = cache(async (examId: string): Promise<ExamPageUser> 
         : Promise.resolve({ data: [], error: null }),
       supabase
         .from("user_mistake_vault")
-        .select("lifecycle_status, total_mistakes_count, consecutive_correct_in_remediation, last_mistake_at, mastered_at")
+        .select("question_id, lifecycle_status, total_mistakes_count, consecutive_correct_in_remediation, last_mistake_at, mastered_at")
         .eq("user_id", uid)
         .neq("lifecycle_status", "MASTERED")
         .gte("total_mistakes_count", 1) // F5: manual Memory Lock items are not mistakes
@@ -81,7 +81,7 @@ export const examPageUser = cache(async (examId: string): Promise<ExamPageUser> 
       const r = Array.isArray(a.test_results) ? a.test_results[0] : a.test_results;
       return { id: a.id, mockTestId: a.mock_test_id, status: a.status, submittedAt: a.submitted_at, startedAt: a.started_at, score: num(r?.total_score), maxScore: num(r?.max_score) };
     });
-    const drillsDue = (vault.data ?? []).some((v) => {
+    const dueRows = (vault.data ?? []).filter((v) => {
       try {
         const s = calculateRevisionDueState(v).dueState;
         return s === "DUE_NOW" || s === "DUE_REFRESH";
@@ -89,6 +89,9 @@ export const examPageUser = cache(async (examId: string): Promise<ExamPageUser> 
         return false;
       }
     });
+    // REVIEW-STUDENT-FIXPACK F19: a time-sensitive question is never due (never drilled)
+    const timeSensitive = dueRows.length ? await timeSensitiveQuestionIds(dueRows.map((v) => v.question_id)) : new Set<string>();
+    const drillsDue = dueRows.some((v) => !timeSensitive.has(v.question_id));
     return {
       signedIn: true,
       following: !goals.error && (goals.data?.length ?? 0) > 0,

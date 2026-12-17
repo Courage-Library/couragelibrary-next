@@ -141,7 +141,14 @@ export function PracticeRunner(props: {
 
   return (
     <div className="flex flex-col gap-4" data-practice-question={index + 1}>
-      <ProgressBar label={C.progress(index + 1, questions.length)} value={index + 1} max={questions.length} valueText={C.progress(index + 1, questions.length)} />
+      {/* REVIEW-STUDENT-FIXPACK F18: the question number once (left); the right shows the running score */}
+      <div className="flex flex-col gap-1.5" data-practice-progress="">
+        <div className="flex items-baseline justify-between gap-2 text-body-sm">
+          <span className="font-medium text-fg">{C.progress(index + 1, questions.length)}</span>
+          <span className="tabular-nums text-fg-secondary" data-practice-score="">{C.scoreSoFar(questions.filter((x) => results[x.questionId]?.isCorrect).length)}</span>
+        </div>
+        <ProgressBar label={C.progress(index + 1, questions.length)} hideLabel showValue={false} value={index + 1} max={questions.length} valueText={C.progress(index + 1, questions.length)} />
+      </div>
       <Card className="flex flex-col gap-4">
         {q.alternates.length > 0 && (
           <div role="group" aria-label={C.language} className="flex gap-2">

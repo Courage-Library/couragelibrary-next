@@ -188,13 +188,16 @@ function rulePrimary({ bank, type, generate, bulk, review }) {
   // Review footer: one primary per stage, and the stages are exclusive
   const r = code(review);
   const foot = r.slice(r.indexOf('footer={'), r.indexOf('      }\n    >', r.indexOf('footer={')));
-  const conds = [...foot.matchAll(/\{(\(?status === [^&]+?)&&\s*\(?\s*(?:<>)?[\s\S]*?(?=\{\(?status ===|$)/g)].filter((x) => /studioPrimaryAction/.test(x[0])).map((x) => [...x[1].matchAll(/status === "([A-Z_]+)"/g)].map((y) => y[1]));
+  // REVIEW-STUDENT-FIXPACK F16 a (owner, 17 Dec 2026): DRAFT is split by role — an admin's primary is Approve (Send for review
+  // quiet), staff's is Send for review; "isAdmin" / "!isAdmin" make the two blocks exclusive, so a stage+role has one primary
+  const conds = [...foot.matchAll(/\{(\(?status === [^&]+?)&&\s*(!?isAdmin\s*&&\s*)?\(?\s*(?:<>)?[\s\S]*?(?=\{\(?status ===|$)/g)].filter((x) => /studioPrimaryAction/.test(x[0])).map((x) => [...x[1].matchAll(/status === "([A-Z_]+)"/g)].map((y) => y[1] + (x[2] ? (/!/.test(x[2]) ? ':staff' : ':admin') : '')));
   const seen = new Set();
   for (const set of conds) for (const st of set) {
-    assert(!seen.has(st), `review footer: two primaries for ${st}`);
+    const [stage] = st.split(':');
+    assert(!seen.has(st) && !seen.has(stage) && !(st === stage && [...seen].some((x) => x.startsWith(stage + ':'))), `review footer: two primaries for ${stage}`);
     seen.add(st);
   }
-  assert(conds.length === 3 && conds.every((s) => (foot.match(/studioPrimaryAction/g) || []).length === 3), `review footer: ${conds.length} stage blocks with a primary`);
+  assert(conds.length === 4 && (foot.match(/studioPrimaryAction/g) || []).length === 4, `review footer: ${conds.length} stage blocks with a primary`);
 }
 function ruleSingleReject(review) {
   const r = code(review);
@@ -247,13 +250,19 @@ async function ruleBulkLoop(reviewSrc) {
   assert(calls.length === 5 && calls.every(([, n]) => n === 'Duplicate of an existing question'), 'every item gets the one trimmed reason');
   assert(out.rejected.join() === 'a,b,c' && out.failed.map((f) => f.id).join() === 'bad,boom' && out.failed.every((f) => f.message), `failures not listed: ${JSON.stringify(out)}`);
 }
+// REVIEW-STUDENT-FIXPACK F16 (owner, 17 Dec 2026): the one approve call now carries how it was approved ("button" sends the
+// list as ticked; an ADMIN's key A ticks all six on screen first and records "key_A"); "Approve all seen" is admin-only and
+// approves only what this admin opened in this visit, server-side — those rules are REVIEW-STUDENT-FIXPACK R-05 / R-06
 function ruleNoBulkApprove(review) {
-  const r = code(review);
-  assert((r.match(/qfApproveAction\(/g) || []).length === 1 && /run\(\(\) => qfApproveAction\(id, ticked\)/.test(r), 'qfApproveAction: not exactly one single call with the ticked list');
+  const full = code(review);
+  const keyA = body(full, 'const confirmAllAndApprove = () =>');
+  assert(keyA && /!isAdmin/.test(keyA) && /setChecklist\(confirmed\)/.test(keyA) && /"key_A"/.test(keyA), 'key A: not admin-only / the six not ticked on screen');
+  const r = full.replace(keyA, '').replace(/Approve all seen/g, '');
+  assert((r.match(/qfApproveAction\(/g) || []).length === 1 && /run\(id, \(\) => qfApproveAction\(id, ticked, undefined, via\)/.test(r) && /sendApproval\(versionId, ticked, "button"\)/.test(r), 'qfApproveAction: not exactly one single call with the ticked list');
   assert(/const ticked = Object\.fromEntries\(QF_REVIEW_CHECKLIST_ITEMS\.map\(\(i\) => \[i\.id, checklist\[i\.id\] === true\]\)\)/.test(r), 'the checklist sent is not the one ticked by hand');
   assert(/useState<Partial<QuestionReviewChecklist>>\(\{\}\)/.test(r) && /setChecklist\(\{\}\);/.test(r), 'the checklist does not start empty / reset per question');
   assert(!/ALL_CHECKED|\[i\.id, true\]|checked=\{true\}|defaultChecked/.test(r), 'a pre-ticked checklist');
-  assert(/const canApprove = !!item && status === "IN_REVIEW" && allTicked && blocking\.length === 0 && !isPending;/.test(r), 'approve not gated on the checklist and the blocking checks');
+  assert(/const approvable = status === "IN_REVIEW" \|\| \(isAdmin && status === "DRAFT"\);/.test(r) && /const canApprove = !!item && approvable && allTicked && blocking\.length === 0 && !isPending;/.test(r), 'approve not gated on the checklist and the blocking checks');
   assert(!/Approve (all|\{|\d)|Approve selected|approveSelected|bulkApprove/i.test(r), 'a bulk approve');
 }
 function rulePublish(review) {
@@ -274,12 +283,16 @@ const PIN_FILES = {
   // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only updateQuestionHierarchyAction changed (a form naming another exam is refused)
   // IMPORTER-POLISH-B (owner, 2026-12-17): re-pinned — past-paper date and shift, optional CSV columns, AI mark, time-sensitive; gate: test_importer_polish_b.cjs
   'app/(site)/admin/actions.ts': 'f0124506ff2f5e75',
-  'actions/question-factory.actions.ts': 'ade0766b7e1a34bf',
+  // REVIEW-STUDENT-FIXPACK (owner, 2026-12-17): re-pinned — qfApproveAction carries "via", qfGetFocusItemAction the review
+  // session, + the two admin-only fast-review actions; gate: test_review_student_fixpack.cjs (R-04…R-08)
+  'actions/question-factory.actions.ts': 'c7aa5d55061938ff',
   'services/question-factory/question-csv-importer.service.ts': '69ee87fdd8728f8b',
   'services/question-factory/question-validation.service.ts': '40f6ca644c514b2f',
   // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only the edit / revision functions changed (stored exam, kept authoring
   // data; gate: test_question_edit_fix.cjs); import, review and publish are as on main 44ec9a37
-  'services/question-factory/admin-question-factory.service.ts': '4528575bfd6c6d2b',
+  // REVIEW-STUDENT-FIXPACK (owner, 2026-12-17): re-pinned — only the review / publish part (plain messages, admin direct
+  // approve, Approve all seen, bulk publish, viewed marks, F28 LANGUAGE subject); the import part is as on main bae51cb4
+  'services/question-factory/admin-question-factory.service.ts': 'cd363c93ce7061f6',
   'services/question-factory/question-factory-importer.service.ts': '1cb2f6e7446d6726',
   'services/question-factory/question-prompt-builder.service.ts': '248587bff05da43f',
   'lib/admin/bulk-importer.ts': 'a4fff78bd58c32b1',
@@ -420,7 +433,7 @@ function ruleFixture(files, review, generate) {
   const src = (f) => (f === page && files.srcPage !== undefined ? files.srcPage : read(f));
   assert(page && /if \(process\.env\.VERCEL_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(src(page)), 'fixture page: not a 404 outside fixture builds / on production');
   for (const f of files) assert(!/supabase|@\/services\/(?!admin\.service")|Service\.|createAdminServerSupabaseClient|from\("@\/lib\/supabase/.test(code(src(f)).replace(/import type [^;]+;/g, '')), `${f}: a server read`);
-  assert(/getItem = readItem,/.test(review) && /const readItem: GetItem = \(versionId\) => qfGetFocusItemAction\(versionId\)/.test(review), 'Review: the default read is not the guarded action');
+  assert(/getItem = readItem,/.test(review) && /const readItem: GetItem = \(versionId, reviewSessionId\) => qfGetFocusItemAction\(versionId, reviewSessionId\)/.test(review), 'Review: the default read is not the guarded action');
   assert(/useState<string \| null>\(initial\?\.prompt \?\? null\)/.test(generate) && /useState<QuestionImportResult \| null>\(initial\?\.result \?\? null\)/.test(generate), 'Generate: the preload does not default to empty');
   assert(!/initial=|getItem=|initialOpenId=/.test(read('app/(site)/admin/questions/add/generate/page.tsx') + read(F.reviewPage)), 'a real page passes a fixture preload');
 }
@@ -468,7 +481,7 @@ function ruleKeys(review) {
   await test('U-05 no bulk approve; nothing pre-ticked; approve gated', async () => {
     ruleNoBulkApprove(SRC.review);
     await fires(() => ruleNoBulkApprove(swap(SRC.review, 'useState<Partial<QuestionReviewChecklist>>({})', 'useState<Partial<QuestionReviewChecklist>>(Object.fromEntries(QF_REVIEW_CHECKLIST_ITEMS.map((i) => [i.id, true])))')), 'pre-ticked');
-    await fires(() => ruleNoBulkApprove(swap(SRC.review, 'Reject {Math.min(selectedIds.length, BULK_REJECT_MAX)}…', 'Approve {selectedIds.length}')), 'Approve N');
+    await fires(() => ruleNoBulkApprove(swap(SRC.review, 'Reject {Math.min(selectedIds.length, BULK_REJECT_MAX)} in review…', 'Approve {selectedIds.length}')), 'Approve N');
     await fires(() => ruleNoBulkApprove(swap(SRC.review, 'allTicked && blocking.length === 0 && !isPending;', 'allTicked && !isPending;')), 'blocking checks ignored');
   });
   await test('U-06 publish: single, confirmed, only APPROVED; approve never publishes', async () => {

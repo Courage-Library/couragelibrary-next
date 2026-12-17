@@ -659,13 +659,15 @@ const OPTS = { origin: 'AI_EXTERNAL', requireContextHash: true, cognitiveTrapCod
     const acts = currentSupabase.log.writes.filter((w) => w.table === 'admin_audit_logs').map((w) => w.args[0].action_type);
     assert(acts.includes('QF_PUBLISH') && !acts.includes('QF_SELF_APPROVED_PUBLISH'), JSON.stringify(acts));
   });
-  await test('ADM-5 illegal transitions rejected (DRAFT→APPROVED, PUBLISHED→IN_REVIEW, REJECTED→IN_REVIEW)', async () => {
-    const cases = [['DRAFT', () => AdminQuestionFactoryService.approve('v1', {})], ['PUBLISHED', () => AdminQuestionFactoryService.submitForReview('v1')], ['REJECTED', () => AdminQuestionFactoryService.submitForReview('v1')], ['DRAFT', () => AdminQuestionFactoryService.reject('v1', 'x')]];
-    for (const [state, fn] of cases) {
+  // REVIEW-STUDENT-FIXPACK F16 a (owner, 17 Dec 2026): an ADMIN may approve a DRAFT directly, so the admin DRAFT→APPROVED case is
+  // now refused by the checklist (still before any RPC); staff DRAFT→APPROVED stays illegal (gate REVIEW-STUDENT-FIXPACK R-04)
+  await test('ADM-5 illegal transitions rejected (DRAFT→APPROVED without the checklist, PUBLISHED→IN_REVIEW, REJECTED→IN_REVIEW)', async () => {
+    const cases = [['DRAFT', () => AdminQuestionFactoryService.approve('v1', {}), 'QF_CHECKLIST_REQUIRED'], ['PUBLISHED', () => AdminQuestionFactoryService.submitForReview('v1')], ['REJECTED', () => AdminQuestionFactoryService.submitForReview('v1')], ['DRAFT', () => AdminQuestionFactoryService.reject('v1', 'x')]];
+    for (const [state, fn, code = 'QF_ILLEGAL_TRANSITION'] of cases) {
       versionState.lifecycle = state;
       currentSupabase = adminSb();
       const r = await fn();
-      assert(!r.success && r.errorCode === 'QF_ILLEGAL_TRANSITION', `${state}: ${r.errorCode}`);
+      assert(!r.success && r.errorCode === code, `${state}: ${r.errorCode}`);
       assert(currentSupabase.log.rpcs.length === 0);
     }
   });
@@ -859,6 +861,48 @@ const OPTS = { origin: 'AI_EXTERNAL', requireContextHash: true, cognitiveTrapCod
       ['services/current-affairs-daily-quiz.service.ts', "qv.lifecycle_status = 'PUBLISHED'"],
     ];
     checks.forEach(([f, needle]) => assert(read(f).includes(needle), `${f} missing filter`));
+  });
+
+  // REVIEW-STUDENT-FIXPACK (owner, 17 Dec 2026): the database refuses a one-step DRAFT → APPROVED (checked BEFORE the
+  // checklist, so six confirmed checks do not help); the admin direct approve is the audited two-step through the server.
+  // The live proof (a fully ticked one-step approve refused) is QF1-DB PUB-2.
+  const ruleDbOneStep = (migs, svc) => {
+    const defs = Object.keys(migs).sort().filter((f) => /CREATE OR REPLACE FUNCTION public\.fn_transition_question_version\(/.test(migs[f]));
+    assert(defs.length > 0, 'no definition of fn_transition_question_version');
+    const src = migs[defs[defs.length - 1]];
+    const fn = src.slice(src.indexOf('CREATE OR REPLACE FUNCTION public.fn_transition_question_version('));
+    const legal = fn.indexOf("(v_version.lifecycle_status = 'DRAFT' AND p_to = 'IN_REVIEW')");
+    const illegal = fn.indexOf("RAISE EXCEPTION 'QF_ILLEGAL_TRANSITION");
+    const checklist = fn.indexOf("RAISE EXCEPTION 'QF_CHECKLIST_REQUIRED");
+    assert(legal > 0 && illegal > legal && checklist > illegal, `${defs[defs.length - 1]}: DRAFT may go only to IN_REVIEW, refused before the checklist`);
+    const from = fn.slice(fn.indexOf('IF NOT ('), illegal);
+    assert((from.match(/lifecycle_status = 'DRAFT'/g) || []).length === 1 && !/'DRAFT' AND p_to (IN \([^)]*'APPROVED'|= 'APPROVED')/.test(from), 'a DRAFT may go straight to APPROVED in the database');
+    const ai = svc.slice(svc.indexOf('private static async approveIn('), svc.indexOf('\n  }\n', svc.indexOf('private static async approveIn(')));
+    const iChecks = ai.indexOf('await this.approvalRefusal(ctx, versionId, checklist)');
+    const iStep1 = ai.indexOf("this.transitionIn(ctx, 'IN_REVIEW'");
+    const iStep2 = ai.indexOf("this.transitionIn(ctx, 'APPROVED'", iStep1);
+    assert(/if \(from !== 'DRAFT' \|\| ctx\.role !== 'admin'\) return this\.transitionIn\(ctx, 'APPROVED'/.test(ai) && iChecks > 0 && iStep1 > iChecks && iStep2 > iStep1 && /direct_approve: true/.test(ai), 'the admin direct approve is not checks → IN_REVIEW → APPROVED (audited) through the server');
+    assert((svc.match(/rpc\('fn_transition_question_version'/g) || []).length === 1, 'a second transition call outside transitionIn');
+  };
+  await test('STATIC-8 the database refuses a one-step DRAFT → APPROVED; the admin path is the audited two-step', async () => {
+    const dir = 'supabase/migrations';
+    const migs = Object.fromEntries(fs.readdirSync(path.join(ROOT, dir)).filter((f) => f.endsWith('.sql')).map((f) => [f, read(`${dir}/${f}`)]));
+    const svc = read('services/question-factory/admin-question-factory.service.ts');
+    ruleDbOneStep(migs, svc);
+    const latest = Object.keys(migs).sort().filter((f) => /CREATE OR REPLACE FUNCTION public\.fn_transition_question_version\(/.test(migs[f])).pop();
+    const broken = [
+      ['database allows DRAFT → APPROVED', { ...migs, [latest]: migs[latest].replace("(v_version.lifecycle_status = 'DRAFT' AND p_to = 'IN_REVIEW')", "(v_version.lifecycle_status = 'DRAFT' AND p_to IN ('IN_REVIEW', 'APPROVED'))") }, svc],
+      ['a newer migration allows it', { ...migs, '29991231000999_x.sql': migs[latest].replace("(v_version.lifecycle_status = 'DRAFT' AND p_to = 'IN_REVIEW')", "(v_version.lifecycle_status = 'DRAFT' AND p_to = 'APPROVED')") }, svc],
+      ['one-step admin approve', migs, svc.replace("    const sent = await this.transitionIn(ctx, 'IN_REVIEW'", "    const sent = await this.transitionIn(ctx, 'APPROVED'")],
+      ['no checks before step 1', migs, svc.replace('const refused = await this.approvalRefusal(ctx, versionId, checklist);\n    if (refused) return refused;\n    const sent', 'const sent')],
+    ];
+    for (const [label, m, s] of broken) {
+      assert(m !== migs || s !== svc, `control setup: ${label}`);
+      let threw = false;
+      try { ruleDbOneStep(m, s); } catch { threw = true; }
+      assert(threw, `negative control did not fire: ${label}`);
+    }
+    return `${broken.length}/${broken.length} broken copies caught`;
   });
 
   console.log(lines.join('\n'));

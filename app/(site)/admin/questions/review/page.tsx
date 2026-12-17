@@ -20,9 +20,10 @@ export const metadata: Metadata = { title: "Review questions" };
  * checks are computed on the server (qfGetFocusItemAction). No answers leave this page in the list.
  * BULK-IMPORTER-2 (decision 157): "Review this batch" opens ?batch=… — the SAME read filtered by its existing batchId
  * filter, once per batch of that import (read-only).
+ * REVIEW-STUDENT-FIXPACK F16: isAdmin only shows the admin-only fast review controls; the server checks the role itself.
  */
 export default async function QuestionsReviewPage({ searchParams }: { searchParams: Promise<{ batch?: string | string[] }> }) {
-  await requireAdminPage({ allowStaff: true, path: "/admin/questions/review" });
+  const viewer = await requireAdminPage({ allowStaff: true, path: "/admin/questions/review" });
   const batchIds = parseBatchParam((await searchParams).batch);
   const [queue, inReviewTotal] = await Promise.all([
     batchIds.length > 0 ? readBatches(batchIds) : AdminQuestionFactoryService.listReviewQueue({ limit: 500 }),
@@ -31,7 +32,7 @@ export default async function QuestionsReviewPage({ searchParams }: { searchPara
   const items = queue.success && queue.data ? queue.data : [];
   const loadError = queue.success ? null : "The review list could not be loaded. Reload the page to try again.";
 
-  return <ReviewQueue items={items} inReviewTotal={inReviewTotal} loadError={loadError} batch={batchIds.length > 0 ? { count: items.length } : null} />;
+  return <ReviewQueue items={items} inReviewTotal={inReviewTotal} loadError={loadError} batch={batchIds.length > 0 ? { count: items.length } : null} isAdmin={viewer.role === "admin"} />;
 }
 
 /** one import = several batches: the existing filtered read per batch, merged newest first */

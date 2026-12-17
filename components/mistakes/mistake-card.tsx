@@ -46,7 +46,8 @@ export function MistakeCard({ mistake, isBookmarked = false, learningContent }: 
             </Badge>
           )}
           {mistake.hasRepeatedForgetting && <Badge tone="danger">Wrong again after revising</Badge>}
-          {mistake.decayState === "REFRESH_DUE" && <Badge tone="info">Refresh due</Badge>}
+          {mistake.timeSensitive && <Badge tone="warning" data-mistake-time-sensitive="">Time-sensitive: answer may have changed</Badge>}
+          {mistake.decayState === "REFRESH_DUE" && !mistake.timeSensitive && <Badge tone="info">Refresh due</Badge>}
           {mistake.primaryCognitiveName && <Badge tone="neutral">{mistake.primaryCognitiveName}</Badge>}
           {mistake.hasNote && (
             <Badge tone="neutral" icon={<StickyNote aria-hidden="true" className="size-3.5" />}>
@@ -72,9 +73,12 @@ export function MistakeCard({ mistake, isBookmarked = false, learningContent }: 
         <ButtonLink href={`/mistakes/${mistake.vaultId}`} variant="secondary">
           Review solution<span className="sr-only">: {name}</span>
         </ButtonLink>
-        <ButtonLink href={`/mistakes/drill?vaultId=${mistake.vaultId}`} variant="ghost">
-          Drill<span className="sr-only"> this mistake: {name}</span>
-        </ButtonLink>
+        {/* REVIEW-STUDENT-FIXPACK F19: a time-sensitive question is never drilled */}
+        {!mistake.timeSensitive && (
+          <ButtonLink href={`/mistakes/drill?vaultId=${mistake.vaultId}`} variant="ghost">
+            Drill<span className="sr-only"> this mistake: {name}</span>
+          </ButtonLink>
+        )}
         {learningContent?.hasContent && learningContent.canonicalUrl && (
           <ButtonLink
             href={learningContent.canonicalUrl}

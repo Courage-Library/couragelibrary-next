@@ -43,6 +43,8 @@ import {
 } from '@/types/question-factory';
 import { QuestionContextBuilder } from './question-context-builder.service';
 import { computeAutoChecks, blockingFailures, type AutoCheck } from '@/lib/question-factory/auto-checks';
+import { REVIEW_VIEWED_ACTION, VIEW_MARK_MAX_AGE_MS, batchIds, isReviewSessionId, isReviewable, seenInSession, type ViewMark } from '@/lib/question-factory/fast-review';
+import { reviewErrorMessage } from '@/lib/question-factory/review-messages';
 import { getAdminStudioSettings } from '@/lib/admin/studio-settings';
 import { loadPublishedExamsForTopics } from '@/lib/syllabus/published-topic-exams';
 import { QuestionPromptBuilder, QuestionPromptResult } from './question-prompt-builder.service';
@@ -62,6 +64,8 @@ type SupabaseLike = any;
 interface AdminContext {
   userId: string;
   userEmail: string;
+  /** REVIEW-STUDENT-FIXPACK F16: fast review (direct approve, Approve all seen, bulk publish) is admin-only */
+  role: 'admin' | 'staff';
   supabase: SupabaseLike;
 }
 
@@ -71,6 +75,12 @@ export interface ServiceResult<T> {
   error?: string;
   errorCode?: string;
 }
+
+type TransitionResult = { versionId: string; from: QuestionLifecycleStatus; to: QuestionLifecycleStatus };
+/** REVIEW-STUDENT-FIXPACK F16: how an approval was made (written to its audit row) */
+export type ApproveVia = 'button' | 'key_A';
+/** a bulk run: the ids that went through and, per id, why the others did not */
+export type BulkOutcome = { done: string[]; failed: Array<{ id: string; message: string }> };
 
 function preview(text: string): string {
   const t = String(text || '').replace(/\s+/g, ' ').trim();
@@ -96,7 +106,7 @@ export class AdminQuestionFactoryService {
     if (!auth.ok || !auth.userId) {
       throw new QuestionFactoryError('UNAUTHORIZED', 'Unauthorized: administrative staff privileges required.');
     }
-    return { userId: auth.userId, userEmail: auth.userEmail || 'unknown', supabase: createAdminServerSupabaseClient() };
+    return { userId: auth.userId, userEmail: auth.userEmail || 'unknown', role: auth.role === 'admin' ? 'admin' : 'staff', supabase: createAdminServerSupabaseClient() };
   }
 
   private static async audit(
@@ -417,8 +427,23 @@ export class AdminQuestionFactoryService {
       language: detail.language,
       hasOtherLanguage: (otherLang ?? 0) > 0,
       bilingualRequired: await this.bilingualRequired(ctx, detail.topicId),
+      languageSubject: await this.isLanguageSubject(ctx, detail.topicId),
       duplicateCount,
     });
+  }
+
+  /**
+   * REVIEW-STUDENT-FIXPACK F28: is the topic's subject a LANGUAGE subject (canonical subject_type)? Then the question has
+   * no other-language version by nature and the check is not shown. A failed read keeps the check (false).
+   */
+  private static async isLanguageSubject(ctx: AdminContext, topicId: string | null): Promise<boolean> {
+    if (!topicId) return false;
+    const { data: node, error } = await ctx.supabase.from('canonical_taxonomy_nodes').select('root_subject_id, subject_type').eq('id', topicId).maybeSingle();
+    if (error || !node) return false;
+    if (node.subject_type) return node.subject_type === 'LANGUAGE';
+    if (!node.root_subject_id) return false;
+    const { data: subject, error: sErr } = await ctx.supabase.from('canonical_taxonomy_nodes').select('subject_type').eq('id', node.root_subject_id).maybeSingle();
+    return !sErr && subject?.subject_type === 'LANGUAGE';
   }
 
   /** EXAM_REQUIRES_BILINGUAL: does this question's topic belong to (a published syllabus of) a listed exam? */
@@ -445,11 +470,16 @@ export class AdminQuestionFactoryService {
   }
 
   /** Courage Studio focus review: the version + the other-language stem (when linked) + the server auto checks. */
-  static async getFocusItem(versionId: string): Promise<ServiceResult<{ detail: QuestionVersionDetail; otherLanguageStem: string | null; checks: AutoCheck[] }>> {
+  static async getFocusItem(versionId: string, reviewSessionId?: string | null): Promise<ServiceResult<{ detail: QuestionVersionDetail; otherLanguageStem: string | null; checks: AutoCheck[] }>> {
     return this.guard(async (ctx) => {
       const detail = await this.loadVersionDetail(ctx, versionId);
       if (!detail) return fail('QF_VERSION_NOT_FOUND', 'Question version not found.');
       const checks = await this.computeChecks(ctx, detail);
+      // REVIEW-STUDENT-FIXPACK F16 c: the server's own "viewed" mark — an ADMIN opened this version in the review panel
+      // during this visit to Review (the session id). Only these marks let "Approve all seen" approve a question.
+      if (ctx.role === 'admin' && isReviewSessionId(reviewSessionId) && isReviewable(detail.lifecycleStatus)) {
+        await this.audit(ctx, REVIEW_VIEWED_ACTION, versionId, null, { session: reviewSessionId, lifecycle_status: detail.lifecycleStatus });
+      }
       const other = detail.language === 'hi' ? 'en' : 'hi';
       const { data: sib, error } = await ctx.supabase
         .from('question_versions')
@@ -479,44 +509,68 @@ export class AdminQuestionFactoryService {
   // ---------------------------------------------------------------------------
   // Transitions
   // ---------------------------------------------------------------------------
-  private static async transition(
+  private static transition(
     to: QuestionLifecycleStatus,
     versionId: string,
     notes: string | null,
     checklist: QuestionReviewChecklist | null
-  ): Promise<ServiceResult<{ versionId: string; from: QuestionLifecycleStatus; to: QuestionLifecycleStatus }>> {
-    return this.guard(async (ctx) => {
-      const from = await this.getLifecycle(ctx, versionId);
-      if (!QF_REVIEW_TRANSITIONS[from]?.includes(to)) {
-        return fail('QF_ILLEGAL_TRANSITION', `${from} → ${to} is not allowed.`);
-      }
-      if (to === 'APPROVED') {
-        const missing = QF_REVIEW_CHECKLIST_ITEMS.filter((i) => checklist?.[i.id] !== true);
-        if (!checklist || missing.length > 0) {
-          return fail('QF_CHECKLIST_REQUIRED', `Reviewer checklist incomplete: ${missing.map((m) => m.label).join('; ')}.`);
-        }
-        // Courage Studio (#84 Q3): server-side auto checks — a failed blocking check stops Approve with its reason
-        const detail = await this.loadVersionDetail(ctx, versionId);
-        if (!detail) return fail('QF_VERSION_NOT_FOUND', 'Question version not found.');
-        const failed = blockingFailures(await this.computeChecks(ctx, detail));
-        if (failed.length) return fail('QF_AUTO_CHECK_FAILED', `Approval blocked: ${failed.map((c) => c.reason).join(' ')}`);
-      }
-      if ((to === 'CHANGES_REQUESTED' || to === 'REJECTED') && !String(notes || '').trim()) {
-        return fail('QF_NOTES_REQUIRED', `${to} requires reviewer notes.`);
-      }
+  ): Promise<ServiceResult<TransitionResult>> {
+    return this.guard((ctx) => this.transitionIn(ctx, to, versionId, notes, checklist, null));
+  }
 
-      const { data, error } = await ctx.supabase.rpc('fn_transition_question_version', {
-        p_version_id: versionId,
-        p_to: to,
-        p_actor: ctx.userId,
-        p_notes: notes,
-        p_checklist: checklist,
-      });
-      if (error || !data?.success) return fail(extractQfCode(error?.message), error?.message || 'Transition failed.');
+  /** the checks Approve needs (the six ticked + no failed blocking auto check); null = may approve */
+  private static async approvalRefusal(ctx: AdminContext, versionId: string, checklist: QuestionReviewChecklist | null): Promise<ServiceResult<TransitionResult> | null> {
+    const missing = QF_REVIEW_CHECKLIST_ITEMS.filter((i) => checklist?.[i.id] !== true);
+    if (!checklist || missing.length > 0) return fail('QF_CHECKLIST_REQUIRED', reviewErrorMessage('QF_CHECKLIST_REQUIRED'));
+    // Courage Studio (#84 Q3): server-side auto checks — a failed blocking check stops Approve with its reason
+    const detail = await this.loadVersionDetail(ctx, versionId);
+    if (!detail) return fail('QF_VERSION_NOT_FOUND', reviewErrorMessage('QF_VERSION_NOT_FOUND'));
+    const failed = blockingFailures(await this.computeChecks(ctx, detail));
+    if (failed.length) return fail('QF_AUTO_CHECK_FAILED', `Approval blocked: ${failed.map((c) => c.reason).join(' ')}`);
+    return null;
+  }
 
-      await this.audit(ctx, `QF_TRANSITION_${to}`, versionId, { lifecycle_status: from }, { lifecycle_status: to }, notes);
-      return { success: true, data: { versionId, from, to } };
+  /**
+   * One stage change through fn_transition_question_version (unchanged). REVIEW-STUDENT-FIXPACK F14: every refusal is
+   * plain English (reviewErrorMessage); the error codes are unchanged. `auditExtra` joins the audit row's new_value
+   * (F16 b: the six checks and how the approval was made).
+   */
+  private static async transitionIn(
+    ctx: AdminContext,
+    to: QuestionLifecycleStatus,
+    versionId: string,
+    notes: string | null,
+    checklist: QuestionReviewChecklist | null,
+    auditExtra: Record<string, unknown> | null
+  ): Promise<ServiceResult<TransitionResult>> {
+    const from = await this.getLifecycle(ctx, versionId);
+    if (!QF_REVIEW_TRANSITIONS[from]?.includes(to)) {
+      return fail('QF_ILLEGAL_TRANSITION', reviewErrorMessage('QF_ILLEGAL_TRANSITION', { from, to }));
+    }
+    if (to === 'APPROVED') {
+      const refused = await this.approvalRefusal(ctx, versionId, checklist);
+      if (refused) return refused;
+    }
+    if ((to === 'CHANGES_REQUESTED' || to === 'REJECTED') && !String(notes || '').trim()) {
+      return fail('QF_NOTES_REQUIRED', reviewErrorMessage('QF_NOTES_REQUIRED'));
+    }
+
+    const { data, error } = await ctx.supabase.rpc('fn_transition_question_version', {
+      p_version_id: versionId,
+      p_to: to,
+      p_actor: ctx.userId,
+      p_notes: notes,
+      p_checklist: checklist,
     });
+    if (error || !data?.success) {
+      const code = extractQfCode(error?.message);
+      if (code === 'OPERATION_FAILED') return fail(code, error?.message || 'Transition failed.');
+      return fail(code, reviewErrorMessage(code, { raw: error?.message }));
+    }
+
+    const recorded = to === 'APPROVED' && checklist ? { checklist } : {};
+    await this.audit(ctx, `QF_TRANSITION_${to}`, versionId, { lifecycle_status: from }, { lifecycle_status: to, ...recorded, ...(auditExtra ?? {}) }, notes);
+    return { success: true, data: { versionId, from, to } };
   }
 
   static submitForReview(versionId: string, notes?: string) {
@@ -527,8 +581,84 @@ export class AdminQuestionFactoryService {
     return this.transition('CHANGES_REQUESTED', versionId, notes, null);
   }
 
-  static approve(versionId: string, checklist: QuestionReviewChecklist, notes?: string) {
-    return this.transition('APPROVED', versionId, notes ?? null, checklist);
+  /**
+   * Approve. REVIEW-STUDENT-FIXPACK F16 a: an ADMIN may approve a DRAFT directly — the same checks first (the six ticked,
+   * no failed blocking auto check), then the two existing steps DRAFT → IN_REVIEW → APPROVED through the unchanged
+   * function. Staff keep the old flow (a draft must be sent for review first). F16 b: `via` (button / key_A) is written
+   * to the audit row with the six checks.
+   */
+  static approve(versionId: string, checklist: QuestionReviewChecklist, notes?: string, via: ApproveVia = 'button') {
+    return this.guard((ctx) => this.approveIn(ctx, versionId, checklist, notes ?? null, { via }));
+  }
+
+  private static async approveIn(
+    ctx: AdminContext,
+    versionId: string,
+    checklist: QuestionReviewChecklist | null,
+    notes: string | null,
+    auditExtra: Record<string, unknown>
+  ): Promise<ServiceResult<TransitionResult>> {
+    const from = await this.getLifecycle(ctx, versionId);
+    if (from !== 'DRAFT' || ctx.role !== 'admin') return this.transitionIn(ctx, 'APPROVED', versionId, notes, checklist, auditExtra);
+    const refused = await this.approvalRefusal(ctx, versionId, checklist);
+    if (refused) return refused;
+    const sent = await this.transitionIn(ctx, 'IN_REVIEW', versionId, 'Approved directly by an admin', null, { direct_approve: true });
+    if (!sent.success) return sent;
+    const approved = await this.transitionIn(ctx, 'APPROVED', versionId, notes, checklist, { ...auditExtra, direct_approve: true });
+    if (!approved.success) {
+      return { ...approved, error: `${approved.error ?? 'Not approved.'} The question is now in review.` };
+    }
+    return { success: true, data: { versionId, from: 'DRAFT', to: 'APPROVED' } };
+  }
+
+  /**
+   * REVIEW-STUDENT-FIXPACK F16 c — "Approve all seen" (admin only, server-authoritative). Each id must have this admin's
+   * QF_REVIEW_VIEWED mark from THIS review session, at most 12 hours old and newer than the version's last change; an
+   * unseen id is refused, never approved. At most 50 (a larger request is refused whole). Each seen id goes through the
+   * same approve path as one approval (the six checks recorded as confirmed, the blocking auto checks still apply).
+   * One summary audit row: "bulk-approved by <admin>, N items".
+   */
+  static async approveAllSeen(versionIds: string[], reviewSessionId: string): Promise<ServiceResult<BulkOutcome>> {
+    return this.guard(async (ctx) => {
+      if (ctx.role !== 'admin') return fail('QF_ADMIN_ONLY', reviewErrorMessage('QF_ADMIN_ONLY'));
+      const ids = batchIds(versionIds);
+      if (!ids) return fail('QF_BATCH_TOO_LARGE', reviewErrorMessage('QF_BATCH_TOO_LARGE'));
+      if (!isReviewSessionId(reviewSessionId)) return fail('QF_NOT_VIEWED', reviewErrorMessage('QF_NOT_VIEWED'));
+      if (ids.length === 0) return { success: true, data: { done: [], failed: [] } };
+
+      const since = new Date(Date.now() - VIEW_MARK_MAX_AGE_MS).toISOString();
+      const [marksRes, changedRes] = await Promise.all([
+        ctx.supabase
+          .from('admin_audit_logs')
+          .select('target_id, created_at, new_value')
+          .eq('actor_id', ctx.userId)
+          .eq('action_type', REVIEW_VIEWED_ACTION)
+          .in('target_id', ids)
+          .gte('created_at', since)
+          .limit(5000),
+        ctx.supabase.from('question_version_authoring').select('version_id, updated_at').in('version_id', ids),
+      ]);
+      if (marksRes.error || changedRes.error) throw new QuestionFactoryError('LOOKUP_FAILED', (marksRes.error || changedRes.error).message);
+      const marks = (marksRes.data ?? []) as ViewMark[];
+      const changed = new Map<string, string>(((changedRes.data ?? []) as Array<{ version_id: string; updated_at: string }>).map((r) => [r.version_id, r.updated_at]));
+
+      const all = Object.fromEntries(QF_REVIEW_CHECKLIST_ITEMS.map((i) => [i.id, true])) as QuestionReviewChecklist;
+      const done: string[] = [];
+      const failed: Array<{ id: string; message: string }> = [];
+      for (const id of ids) {
+        if (!seenInSession(marks, id, reviewSessionId, changed.get(id) ?? null)) {
+          failed.push({ id, message: reviewErrorMessage('QF_NOT_VIEWED') });
+          continue;
+        }
+        const res = await this.approveIn(ctx, id, all, null, { via: 'approve_all_seen' }).catch((e: unknown) =>
+          fail<TransitionResult>('OPERATION_FAILED', e instanceof Error ? e.message : 'Not approved.')
+        );
+        if (res.success) done.push(id);
+        else failed.push({ id, message: res.error || reviewErrorMessage(res.errorCode) });
+      }
+      await this.audit(ctx, 'QF_BULK_APPROVED_SEEN', null, null, { approved: done, refused: failed.map((f) => f.id), session: reviewSessionId }, `bulk-approved by ${ctx.userEmail}, ${done.length} items`);
+      return { success: true, data: { done, failed } };
+    });
   }
 
   static reject(versionId: string, notes: string) {
@@ -691,29 +821,68 @@ export class AdminQuestionFactoryService {
   // Publish
   // ---------------------------------------------------------------------------
   static async publish(versionId: string): Promise<ServiceResult<{ versionId: string; supersededVersionId: string | null }>> {
+    return this.guard((ctx) => this.publishIn(ctx, versionId, null));
+  }
+
+  /** one publish: APPROVED only (read on the server), the second-reviewer rule, then the unchanged fn_publish_question_version */
+  private static async publishIn(
+    ctx: AdminContext,
+    versionId: string,
+    auditExtra: Record<string, unknown> | null
+  ): Promise<ServiceResult<{ versionId: string; supersededVersionId: string | null }>> {
+    const from = await this.getLifecycle(ctx, versionId);
+    if (from !== 'APPROVED') {
+      return fail('QF_ILLEGAL_TRANSITION', reviewErrorMessage('QF_ILLEGAL_TRANSITION', { from, to: 'PUBLISHED' }));
+    }
+    // Courage Studio (#84 Q4): who approved this version? Self-approve + publish needs a second reviewer when the
+    // admin setting require_second_reviewer is on; when it is off it is allowed and written to the audit log.
+    const approver = await this.approverOf(ctx, versionId);
+    const selfApproved = !!approver && approver === ctx.userId;
+    if (selfApproved && (await getAdminStudioSettings()).requireSecondReviewer) {
+      return fail('QF_SECOND_REVIEWER_REQUIRED', reviewErrorMessage('QF_SECOND_REVIEWER_REQUIRED'));
+    }
+    const { data, error } = await ctx.supabase.rpc('fn_publish_question_version', {
+      p_version_id: versionId,
+      p_actor: ctx.userId,
+    });
+    if (error || !data?.success) {
+      const code = extractQfCode(error?.message);
+      if (code === 'OPERATION_FAILED') return fail(code, error?.message || 'Publish failed.');
+      return fail(code, reviewErrorMessage(code, { raw: error?.message, from, to: 'PUBLISHED' }));
+    }
+    await this.audit(ctx, 'QF_PUBLISH', versionId, { lifecycle_status: from }, {
+      lifecycle_status: 'PUBLISHED',
+      superseded_version_id: data.superseded_version_id ?? null,
+      ...(auditExtra ?? {}),
+    });
+    if (selfApproved) await this.audit(ctx, 'QF_SELF_APPROVED_PUBLISH', versionId, null, { approved_and_published_by_same_person: true });
+    return { success: true, data: { versionId, supersededVersionId: data.superseded_version_id ?? null } };
+  }
+
+  /**
+   * REVIEW-STUDENT-FIXPACK F16 d — bulk Publish (admin only, server-authoritative): each selected id goes through the SAME
+   * publish as one question (APPROVED only, read on the server; the second-reviewer rule; fn_publish_question_version
+   * unchanged). Anything not APPROVED is refused with its reason, nothing is skipped silently. At most 50 (a larger request
+   * is refused whole). One summary audit row.
+   */
+  static async bulkPublish(versionIds: string[]): Promise<ServiceResult<BulkOutcome>> {
     return this.guard(async (ctx) => {
-      const from = await this.getLifecycle(ctx, versionId);
-      if (from !== 'APPROVED') {
-        return fail('QF_ILLEGAL_TRANSITION', `Only APPROVED versions can be published (current: ${from}).`);
+      if (ctx.role !== 'admin') return fail('QF_ADMIN_ONLY', reviewErrorMessage('QF_ADMIN_ONLY'));
+      const ids = batchIds(versionIds);
+      if (!ids) return fail('QF_BATCH_TOO_LARGE', reviewErrorMessage('QF_BATCH_TOO_LARGE'));
+      const done: string[] = [];
+      const failed: Array<{ id: string; message: string }> = [];
+      for (const id of ids) {
+        const res = await this.publishIn(ctx, id, { via: 'bulk_publish' }).catch((e: unknown) =>
+          fail<{ versionId: string; supersededVersionId: string | null }>('OPERATION_FAILED', e instanceof Error ? e.message : 'Not published.')
+        );
+        if (res.success) done.push(id);
+        else failed.push({ id, message: res.error || reviewErrorMessage(res.errorCode) });
       }
-      // Courage Studio (#84 Q4): who approved this version? Self-approve + publish needs a second reviewer when the
-      // admin setting require_second_reviewer is on; when it is off it is allowed and written to the audit log.
-      const approver = await this.approverOf(ctx, versionId);
-      const selfApproved = !!approver && approver === ctx.userId;
-      if (selfApproved && (await getAdminStudioSettings()).requireSecondReviewer) {
-        return fail('QF_SECOND_REVIEWER_REQUIRED', 'A second reviewer must publish a question you approved yourself.');
+      if (ids.length > 0) {
+        await this.audit(ctx, 'QF_BULK_PUBLISH', null, null, { published: done, refused: failed.map((f) => f.id) }, `bulk-published by ${ctx.userEmail}, ${done.length} items`);
       }
-      const { data, error } = await ctx.supabase.rpc('fn_publish_question_version', {
-        p_version_id: versionId,
-        p_actor: ctx.userId,
-      });
-      if (error || !data?.success) return fail(extractQfCode(error?.message), error?.message || 'Publish failed.');
-      await this.audit(ctx, 'QF_PUBLISH', versionId, { lifecycle_status: from }, {
-        lifecycle_status: 'PUBLISHED',
-        superseded_version_id: data.superseded_version_id ?? null,
-      });
-      if (selfApproved) await this.audit(ctx, 'QF_SELF_APPROVED_PUBLISH', versionId, null, { approved_and_published_by_same_person: true });
-      return { success: true, data: { versionId, supersededVersionId: data.superseded_version_id ?? null } };
+      return { success: true, data: { done, failed } };
     });
   }
 

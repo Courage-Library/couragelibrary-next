@@ -56,6 +56,8 @@ export interface MistakeListItem {
   questionText: string;
   /** IMPORTER-POLISH-B: "PYQ · …" */
   pyqTag?: string | null;
+  /** REVIEW-STUDENT-FIXPACK F19: the answer may have changed — listed with a tag, never due, never drilled */
+  timeSensitive?: boolean;
   topicId?: string | null;
   topicName: string | null;
   subjectId?: string | null;
@@ -832,6 +834,34 @@ async function attachQuestionTexts<T extends { question_id: string }>(rows: T[])
   return rows.map((r) => ({ ...r, questions: { question_versions: by.get(r.question_id) ?? [] } }));
 }
 
+/**
+ * REVIEW-STUDENT-FIXPACK F19 (owner decision): the time-sensitive questions among a student's own vault rows
+ * (questions.time_sensitive; a service-role read of that one flag, like attachQuestionTexts). Such a question stays LISTED
+ * in Mistakes with a tag, but is never due, never in "Revise these first" and never drilled (the drill function refuses it
+ * too: fn_qf_version_is_servable, migration 174). A failed read leaves the row as it was (the database still never serves it).
+ */
+/** a vault row read with questions(time_sensitive): is its question time-sensitive? */
+export function isTimeSensitiveRow(row: { questions?: unknown }): boolean {
+  const q = Array.isArray(row.questions) ? row.questions[0] : row.questions;
+  return (q as { time_sensitive?: boolean } | null | undefined)?.time_sensitive === true;
+}
+
+export async function timeSensitiveQuestionIds(questionIds: string[]): Promise<Set<string>> {
+  const ids = [...new Set(questionIds.filter(Boolean))];
+  const out = new Set<string>();
+  if (ids.length === 0) return out;
+  const sb = createAdminServerSupabaseClient();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await sb.from("questions").select("id").in("id", ids.slice(i, i + 200)).eq("time_sensitive", true);
+    if (error) {
+      console.warn(`[MistakeService] time-sensitive read failed: ${error.code || "unknown"}`);
+      continue;
+    }
+    for (const r of data ?? []) out.add(r.id);
+  }
+  return out;
+}
+
 export class MistakeService {
   /**
    * Records exam mistakes with full lineage provenance from test submission.
@@ -1154,8 +1184,10 @@ export class MistakeService {
 
     const { data: rawRows, count, error } = await query;
     const tagsRead = loadPastPaperTags((rawRows ?? []).map((r) => r.question_id)); // read beside the texts; never rejects
+    const timeSensitiveRead = timeSensitiveQuestionIds((rawRows ?? []).map((r) => r.question_id)); // F19: listed with a tag
     const data = rawRows ? await attachQuestionTexts(rawRows) : rawRows;
     const pyqTags = await tagsRead;
+    const timeSensitive = await timeSensitiveRead;
     if (error || !data) {
       return { items: [], totalCount: 0, page, pageSize, totalPages: 0 };
     }
@@ -1208,6 +1240,7 @@ export class MistakeService {
         questionId: r.question_id,
         questionText: qText,
         pyqTag: pyqTags.get(r.question_id) ?? null,
+        timeSensitive: timeSensitive.has(r.question_id),
         topicId: r.topic_id || r.topics?.id || null,
         topicName: r.topics?.name || null,
         subjectId: r.subject_id || r.subjects?.id || null,
@@ -1236,12 +1269,13 @@ export class MistakeService {
       };
     });
 
+    // F19: a time-sensitive question is never due and never high priority (it stays in the plain list, tagged)
     if (filters?.dueOnly || filters?.focus === "DUE_REVISION") {
-      items = items.filter((item) => item.dueState === "DUE_NOW" || item.dueState === "DUE_REFRESH");
+      items = items.filter((item) => !item.timeSensitive && (item.dueState === "DUE_NOW" || item.dueState === "DUE_REFRESH"));
     }
 
     if (filters?.highPriorityOnly || filters?.focus === "HIGH_PRIORITY") {
-      items = items.filter((item) => (item.mpi !== undefined && item.mpi >= 0.65) || item.dueState === "DUE_NOW");
+      items = items.filter((item) => !item.timeSensitive && ((item.mpi !== undefined && item.mpi >= 0.65) || item.dueState === "DUE_NOW"));
     }
 
     if (filters?.sortBy === "priority") {
@@ -1545,7 +1579,7 @@ export class MistakeService {
     const sb = supabase;
     let query = sb
       .from("user_mistake_vault")
-      .select("id, question_id, topic_id, subject_id, total_mistakes_count, consecutive_correct_in_remediation, lifecycle_status, primary_cognitive_type_id, user_override_cognitive_type_id, user_custom_notes, last_mistake_at, mastered_at, mistake_cognitive_types!primary_cognitive_type_id(name)")
+      .select("id, question_id, topic_id, subject_id, total_mistakes_count, consecutive_correct_in_remediation, lifecycle_status, primary_cognitive_type_id, user_override_cognitive_type_id, user_custom_notes, last_mistake_at, mastered_at, mistake_cognitive_types!primary_cognitive_type_id(name), questions(time_sensitive)")
       .eq("user_id", user.id)
       .gte("total_mistakes_count", 1); // F5: drills use mistakes only
 
@@ -1579,9 +1613,20 @@ export class MistakeService {
       }
     }
 
-    const { data: candidateMistakes, error: queryError } = await query;
-    if (queryError || !candidateMistakes || candidateMistakes.length === 0) {
+    const { data: queriedMistakes, error: queryError } = await query;
+    if (queryError || !queriedMistakes || queriedMistakes.length === 0) {
       return { success: false, error: "No eligible unmastered mistakes found for the selected criteria." };
+    }
+    // F19: a time-sensitive question is never drilled (the drill function refuses it as well). The flag comes with the
+    // student's own vault read (the drill path never uses the service role — DRILL1 D9), as in Memory Lock.
+    const candidateMistakes = queriedMistakes.filter((m: { questions?: unknown }) => !isTimeSensitiveRow(m));
+    if (candidateMistakes.length === 0) {
+      return {
+        success: false,
+        error: parsedConfig.singleVaultId
+          ? "This question is time-sensitive: its answer may have changed, so it is not drilled."
+          : "No eligible unmastered mistakes found for the selected criteria.",
+      };
     }
 
     // Retrieve recent drills for fatigue detection
@@ -1868,6 +1913,8 @@ export class MistakeService {
     ]);
 
     const vaultRows = await attachQuestionTexts(vaultRes.data || []);
+    // F19: time-sensitive questions are never due and never in "Revise these first" (they stay in the totals)
+    const timeSensitive = await timeSensitiveQuestionIds(vaultRows.map((r) => r.question_id));
     // SECURITY-HARDENING 167: a QA fixture topic (is_qa_fixture) is hidden from the session read; its name is filled
     // from the server for exactly this student's own rows (lib/taxonomy/hidden-node-names.server.ts)
     await fillHiddenTopics(vaultRows, (r) => r.topic_id);
@@ -1943,10 +1990,11 @@ export class MistakeService {
         isRecentlyDrilled,
       });
 
-      if (dueRes.dueState === "DUE_NOW" || dueRes.dueState === "DUE_REFRESH") {
+      const isTimeSensitive = timeSensitive.has(r.question_id);
+      if (!isTimeSensitive && (dueRes.dueState === "DUE_NOW" || dueRes.dueState === "DUE_REFRESH")) {
         dueForRevisionCount++;
       }
-      if (mpi >= 0.65 || dueRes.dueState === "DUE_NOW") {
+      if (!isTimeSensitive && (mpi >= 0.65 || dueRes.dueState === "DUE_NOW")) {
         highPriorityCount++;
       }
       if (dueRes.dueState === "IMPROVING" || status === "REVISITING") {
@@ -1966,13 +2014,15 @@ export class MistakeService {
       if (!cognitiveCounts[cogName]) cognitiveCounts[cogName] = { name: cogName, count: 0 };
       cognitiveCounts[cogName].count++;
 
-      scoredItems.push({
-        vaultRow: r,
-        mpi,
-        dueRes,
-        revisionPriority,
-        isRecentlyDrilled,
-      });
+      if (!isTimeSensitive) {
+        scoredItems.push({
+          vaultRow: r,
+          mpi,
+          dueRes,
+          revisionPriority,
+          isRecentlyDrilled,
+        });
+      }
     }
 
     const totalMistakes = vaultRows.length;

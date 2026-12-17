@@ -76,10 +76,11 @@ export async function qfRequestChangesAction(versionId: string, notes: string) {
   return sanitizeActionResult("qfRequestChangesAction", await (res));
 }
 
-export async function qfApproveAction(versionId: string, checklist: QuestionReviewChecklist, notes?: string) {
+/** REVIEW-STUDENT-FIXPACK F16 a/b: an admin may approve a draft directly (decided in the service); `via` is audit detail only */
+export async function qfApproveAction(versionId: string, checklist: QuestionReviewChecklist, notes?: string, via?: string) {
   const __auth = await guardAdminAction({ allowStaff: true });
   if (!__auth.ok) return __auth;
-  const res = await AdminQuestionFactoryService.approve(versionId, checklist, notes);
+  const res = await AdminQuestionFactoryService.approve(versionId, checklist, notes, via === 'key_A' ? 'key_A' : 'button');
   refresh();
   return sanitizeActionResult("qfApproveAction", await (res));
 }
@@ -128,8 +129,32 @@ export async function qfGetCoverageAction(subjectId?: string) {
 }
 
 /** Courage Studio focus review: one version with its server-side auto checks (same guard as every QF action). */
-export async function qfGetFocusItemAction(versionId: string) {
+export async function qfGetFocusItemAction(versionId: string, reviewSessionId?: string) {
   const __auth = await guardAdminAction({ allowStaff: true });
   if (!__auth.ok) return __auth;
-  return sanitizeActionResult("qfGetFocusItemAction", await (AdminQuestionFactoryService.getFocusItem(versionId)));
+  // REVIEW-STUDENT-FIXPACK F16 c: the server writes an admin's "viewed" mark here (never the client)
+  return sanitizeActionResult("qfGetFocusItemAction", await (AdminQuestionFactoryService.getFocusItem(versionId, reviewSessionId ?? null)));
+}
+
+/**
+ * REVIEW-STUDENT-FIXPACK F16 c — "Approve all seen": ADMIN ONLY (no allowStaff here, and the service checks the role
+ * again). Only versions with this admin's viewed mark from this review session are approved; the rest are refused.
+ */
+export async function qfApproveAllSeenAction(versionIds: string[], reviewSessionId: string) {
+  const __auth = await guardAdminAction();
+  if (!__auth.ok) return __auth;
+  const res = await AdminQuestionFactoryService.approveAllSeen(versionIds, reviewSessionId);
+  refresh();
+  return sanitizeActionResult("qfApproveAllSeenAction", await (res));
+}
+
+/** REVIEW-STUDENT-FIXPACK F16 d — bulk Publish: ADMIN ONLY; each id through the same server publish (APPROVED only) */
+export async function qfBulkPublishAction(versionIds: string[]) {
+  const __auth = await guardAdminAction();
+  if (!__auth.ok) return __auth;
+  const res = await AdminQuestionFactoryService.bulkPublish(versionIds);
+  refresh();
+  revalidatePath('/admin/questions');
+  revalidatePublicPages(); // PERF-HOME-1: the cached public pages show this
+  return sanitizeActionResult("qfBulkPublishAction", await (res));
 }
