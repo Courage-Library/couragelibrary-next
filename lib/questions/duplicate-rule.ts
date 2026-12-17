@@ -61,6 +61,27 @@ export function shingles(text: unknown): Set<string> {
   return out;
 }
 
+/**
+ * IMPORTER-FIXPACK F9 (owner, 18 Dec 2026: "zero false warnings between different words"): the word a question is ABOUT, as the
+ * question marks it — underlined ([[u]]word[[/u]], the shared underline marks), in double quotes, or in CAPITALS. Real synonym
+ * questions share their whole sentence ("Select the most appropriate synonym of the given word. ESOTERIC") and differ only in this
+ * word, so the wording alone looks alike; the word tells them apart. Lower case, sorted, each once; none = [].
+ */
+export function keyWords(text: unknown): string[] {
+  const t = String(text ?? "");
+  const found: string[] = [];
+  for (const m of t.matchAll(/\[\[u\]\]([\s\S]*?)\[\[\/u\]\]/g)) found.push(m[1]);
+  const plain = t.replace(/\[\[\/?u\]\]/g, " ");
+  for (const m of plain.matchAll(/["“]([^"“”\n]{1,40})["”]/g)) found.push(m[1]);
+  for (const m of plain.matchAll(/(?<![\p{L}\p{N}])\p{Lu}[\p{Lu}'’-]{2,}(?![\p{L}\p{N}])/gu)) found.push(m[0]);
+  return [...new Set(found.map((w) => comparisonText(w)).filter(Boolean))].sort();
+}
+/** each question names a word the other does not: two questions about different words (one side only adding a word, such as an
+ *  exam's name in capitals, is not enough) */
+export function otherKeyWords(a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean {
+  return a.some((w) => !b.includes(w)) && b.some((w) => !a.includes(w));
+}
+
 export function setSimilarity(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
   if (a.size === 0 && b.size === 0) return 0;
   let inter = 0;
@@ -89,6 +110,8 @@ export interface QuestionIdentity {
   /** the right option's id; null when the answer is not known */
   answer: string | null;
   shingles: Set<string>;
+  /** keyWords of the wording (F9) */
+  keys: string[];
 }
 
 export const optionId = (o: { text?: string | null; option_image_url?: string | null }) => `${checksumText(o.text)}\u0001${pictureHash(o.option_image_url)}`;
@@ -103,6 +126,7 @@ export function questionIdentity(q: QuestionLike): QuestionIdentity {
     options: opts.map((o) => o.id).sort(),
     answer: right ? right.id : null,
     shingles: shingles(q.stem),
+    keys: keyWords(q.stem),
   };
 }
 
@@ -137,6 +161,8 @@ export function duplicateVerdict(a: QuestionIdentity, b: QuestionIdentity, sameC
   const sameText = sameChecksum ?? (a.wording === b.wording && a.figure === b.figure && pics(a) === pics(b));
   const sameOptions = a.options.length === b.options.length && a.options.every((o, i) => o === b.options[i]);
   if (sameText && sameOptions) return a.answer === null || b.answer === null || a.answer === b.answer ? { kind: "exact" } : { kind: "conflict" };
+  // F9: questions about different words are different questions, however alike their sentence (the exact rule above is unchanged)
+  if (otherKeyWords(a.keys, b.keys)) return null;
   const similarity = setSimilarity(a.shingles, b.shingles);
   // another question figure, or other option pictures: another question; very similar wording is still worth a look
   if (a.figure !== b.figure || pics(a) !== pics(b)) return similarity >= QF_NEAR_DUP_REJECT_THRESHOLD ? { kind: "figures", similarity } : null;

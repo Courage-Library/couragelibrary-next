@@ -271,6 +271,16 @@ function ruleShared(over = {}) {
   const fig = (f) => q('Choose the synonym of ABATE.', ABATE, 'A', pic(f));
   same(v(fig('1'), fig('2'))?.kind, 'figures', 'another figure: imports with the figures warning');
   same(v(q('Which planet is the largest?', ABATE, 'A', pic('1')), fig('2')), null, 'another figure, other wording: nothing');
+  // F9 (owner, 18 Dec 2026: zero false warnings between different words): the real CSV's sentences, about different words, even with
+  // all 4 options the same by chance → nothing; the same word marked another way, or one side adding an exam name → still warned
+  const SELECT = (w) => `Select the most appropriate synonym of the given word. ${w}`;
+  same([D.keyWords(SELECT('ESOTERIC')), D.keyWords('Choose the most appropriate synonym of the underlined word.\nThere is a [[u]]tacit[[/u]] agreement.'), D.keyWords('What is the synonym of the word "serene"?'), D.keyWords('Which one is NOT a fruit?'), D.keyWords('कौन सा शब्द समानार्थी है?')], [['esoteric'], ['tacit'], ['serene'], ['not'], []], 'F9 the key words');
+  const SHARED = ['Obscure', 'Common', 'Simple', 'Plain'];
+  same(v(q(SELECT('ESOTERIC'), SHARED, 'A'), q(SELECT('ABSTRUSE'), SHARED, 'A')), null, 'F9 different words, all 4 options the same: nothing');
+  same(v(q(SELECT('ESOTERIC'), ['Obscure', 'Common', 'Simple', 'Rare'], 'A'), q(SELECT('ABSTRUSE'), SHARED, 'A')), null, 'F9 different words, 3 of 4: nothing');
+  same(v(q('Choose the synonym of the underlined word: a [[u]]lucid[[/u]] answer.', SHARED, 'A'), q('Choose the synonym of the underlined word: a [[u]]cogent[[/u]] answer.', SHARED, 'A')), null, 'F9 underlined, different words: nothing');
+  same(v(q('Choose the synonym of the word "abate".', ABATE, 'A'), SYN)?.kind, 'likely', 'F9 the same word in quotes and in capitals: still a likely duplicate');
+  same(v(q('(SSC CGL 2023) Choose the synonym of ABATE.', ABATE, 'A'), SYN)?.kind, 'likely', 'F9 one side adds an exam name: still a likely duplicate');
   same([D.questionPreview('x'.repeat(100)).length, D.questionPreview('x'.repeat(100)).endsWith('…')], [80, true], 'the preview is 80 characters with its …');
   same([D.questionRef(QID), D.questionRef('v123'), D.questionRef(null)], [` [question:${QID}]`, '', ''], 'the Bank ref');
 }
@@ -545,7 +555,7 @@ async function ruleNegatives(over = {}) {
   await test('FIX-EXAM-2 F3 the import sends the slug; F5 "PYQ from SSC CHSL"; F4 "Wrong exam" + Why; fails closed', () => ruleExamImport());
   await test('FIX-EXAM-3 F17 the Edit form reads the same rule', () => ruleEditForm());
   await test('FIX-EXAM-4 ROUND TRIP: the prompt writes the slug and it passes Gate 4; F1 step 3 shows the name', () => ruleRoundTrip());
-  await test('FIX-DUP-1 the rule: synonym / antonym of ABATE, odd-one-out, picture options, exact, conflict, 3 of 4', () => ruleShared());
+  await test('FIX-DUP-1 the rule: synonym / antonym of ABATE, odd-one-out, picture options, exact, conflict, 3 of 4; F9 different words', () => ruleShared());
   await test('FIX-DUP-2 Gate 5: bank, other topic, batch; F11; F12 the text + Bank link, no version id; fails closed', () => ruleGate5());
   await test('FIX-DUP-3 step 3 across slices (F7) + the labels (F4, F8, F23, F25) + F11 + F12', () => ruleSteps());
   await test('FIX-F8 the server counts the cells from the CSV text; only that message; a mismatch refuses all', () => ruleIncomplete());
@@ -559,6 +569,9 @@ async function ruleNegatives(over = {}) {
   await test('N-1 negative controls', async () => {
     let n = 0;
     n += parseInt(await controls(ruleShared, [
+      ['F9 the key words are not compared', RULE, '  if (otherKeyWords(a.keys, b.keys)) return null;\n', ''],
+      ['F9 one side adding a word is enough', RULE, 'return a.some((w) => !b.includes(w)) && b.some((w) => !a.includes(w));', 'return a.some((w) => !b.includes(w)) || b.some((w) => !a.includes(w));'],
+      ['F9 the underline is not read', RULE, '  for (const m of t.matchAll(/\\[\\[u\\]\\]([\\s\\S]*?)\\[\\[\\/u\\]\\]/g)) found.push(m[1]);\n', ''],
       ['the answer is not compared', RULE, '|| a.answer === b.answer ? { kind: "exact" }', '|| true ? { kind: "exact" }'],
     ]), 10);
     n += parseInt(await controls((o) => ruleSteps(o), [
