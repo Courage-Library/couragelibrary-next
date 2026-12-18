@@ -17,7 +17,7 @@ import type { CycleAiExam } from "@/lib/admin/cycle-ai-sources";
  *      is no server call, and the form is saved only by the existing Add cycle / Save changes button (same action, same
  *      server validation). Pasted text is shown as plain text only (React text), never as HTML.
  */
-export type AiMark = { kind: "ai"; quote: string | null; url: string | null; tentative: boolean; flags: string[] } | { kind: "not-official" };
+export type AiMark = { kind: "ai"; quote: string | null; url: string | null; tentative: boolean; flags: string[]; link?: boolean } | { kind: "not-official" };
 
 export interface AiFillResult {
   marks: Record<string, AiMark>;
@@ -142,7 +142,7 @@ export function CycleAiFill({
       if (f.status === "filled" && f.value !== null) {
         el.value = f.value; // the input only — nothing is submitted
         filledNames.add(f.name);
-        marks[f.name] = { kind: "ai", quote: f.quote, url: f.url, tentative: f.tentative, flags: [] };
+        marks[f.name] = { kind: "ai", quote: f.quote, url: f.url, tentative: f.tentative, flags: [], link: f.key === "official_notice_url" };
       } else {
         marks[f.name] = { kind: "not-official" };
       }
@@ -240,7 +240,7 @@ export function AiFieldMark({ mark }: { mark: AiMark | undefined }) {
   }
   return (
     <span className="mt-1 block text-[12px] font-normal text-fg-secondary" data-ai-mark="filled">
-      <span className="font-semibold text-primary-700">AI</span> · {mark.quote ? `“${mark.quote}”` : "no quote given"}
+      <span className="font-semibold text-primary-700">AI</span> · {mark.quote ? `“${mark.quote}”` : mark.link ? "the answer’s main official notice" : "no quote given"}
       {mark.url && (
         <>
           {" "}

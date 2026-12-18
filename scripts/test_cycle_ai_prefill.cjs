@@ -389,7 +389,7 @@ test('P-6 fill only: no submit / server call / HTML from the panel; save actions
   fires(() => rule((f) => (f === PANEL ? read(f).replace('<button type="button" className={btnSecondary} onClick={copy}', '<button className={btnSecondary} onClick={copy}') : read(f))), 'a default (submit) button');
   fires(() => rule((f) => (f === INPUT ? read(f).replace('if (exStart && exEnd && exEnd < exStart', 'if (false && exEnd < exStart') : read(f))), 'validation weakened');
   fires(() => rule((f) => (f === ACTIONS ? read(f).replace('guardAdminAction({ allowStaff: true });\n  if (!authCheck.ok) return authCheck;\n\n  const categoryId', 'guardAdminAction({ allowStaff: true });\n\n  const categoryId') : read(f))), 'a permission check removed');
-  fires(() => rule((f) => (f === PANEL ? read(f).replace('{mark.quote ? `“${mark.quote}”` : "no quote given"}', '<span dangerouslySetInnerHTML={{ __html: mark.quote ?? "" }} />') : read(f))), 'quote rendered as HTML');
+  fires(() => rule((f) => (f === PANEL ? read(f).replace('{mark.quote ? `“${mark.quote}”` : mark.link ? "the answer’s main official notice" : "no quote given"}', '<span dangerouslySetInnerHTML={{ __html: mark.quote ?? "" }} />') : read(f))), 'quote rendered as HTML');
   return 'no save path, 5 byte pins';
 });
 
