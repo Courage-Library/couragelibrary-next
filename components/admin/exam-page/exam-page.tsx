@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/components/ui/cn";
 import { ProgressBar } from "@/components/ui/progress";
@@ -88,7 +88,10 @@ export function ExamPage({ exam, isAdmin, isNew, initialTab, orgs, categories, c
       panel.current?.scrollIntoView({ block: "nearest" });
     });
   };
-  const reload = () => router.refresh();
+  // EXAM-CHECK-SYLLABUS-READ: Reload re-runs every server read + check (router.refresh); the transition shows "Checking…"
+  // until the new result is on screen (before, nothing visible happened and the same answer came back).
+  const [checking, startChecking] = useTransition();
+  const reload = () => startChecking(() => router.refresh());
   const done = useCallback(
     (message: string) => {
       setDialog(null);
@@ -115,7 +118,7 @@ export function ExamPage({ exam, isAdmin, isNew, initialTab, orgs, categories, c
   }));
   // Details and Cycle stay mounted while hidden, so an unsaved change survives a look at another tab
   const PANELS: Record<ExamTabKey, ReactNode> = {
-    overview: <TabOverview examId={exam.id} report={report} isAdmin={isAdmin} ai={ai("overview")} onGo={go} onReload={reload} />,
+    overview: <TabOverview examId={exam.id} report={report} isAdmin={isAdmin} ai={ai("overview")} onGo={go} onReload={reload} checking={checking} />,
     details: (
       <TabDetails
         examId={exam.id}
@@ -128,9 +131,9 @@ export function ExamPage({ exam, isAdmin, isNew, initialTab, orgs, categories, c
         onSaved={setNotice}
       />
     ),
-    cycle: <TabCycle examId={exam.id} cycle={cycle} unreadable={cycleUnreadable} ai={ai("cycle")} onDirty={setDirtyCycle} onSaved={setNotice} onReload={reload} />,
-    posts: <TabPosts examId={exam.id} posts={posts} ai={ai("posts")} onSaved={setNotice} onReload={reload} />,
-    syllabus: <TabSyllabus examId={exam.id} state={report.syllabusState} numbers={syllabus} ai={ai("syllabus")} onReload={reload} />,
+    cycle: <TabCycle examId={exam.id} cycle={cycle} unreadable={cycleUnreadable} ai={ai("cycle")} onDirty={setDirtyCycle} onSaved={setNotice} onReload={reload} checking={checking} />,
+    posts: <TabPosts examId={exam.id} posts={posts} ai={ai("posts")} onSaved={setNotice} onReload={reload} checking={checking} />,
+    syllabus: <TabSyllabus examId={exam.id} state={report.syllabusState} numbers={syllabus} ai={ai("syllabus")} onReload={reload} checking={checking} />,
     guides: <TabGuides examId={exam.id} cycleId={cycle?.id ?? null} modules={guides} sourcesVerified={sourcesVerified} ai={ai("guides")} />,
   };
   const next = nextExamTab(tab);

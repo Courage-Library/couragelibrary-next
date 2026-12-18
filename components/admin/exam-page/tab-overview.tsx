@@ -5,7 +5,7 @@ import Link from "next/link";
 import { cn } from "@/components/ui/cn";
 import { studioQuietAction, studioSectionTitle } from "@/components/admin/studio/studio-page";
 import { passedLabel, plainCheck, type ExamPageReport, type ExamTabKey, type PlainCheck } from "@/lib/admin/exam-page";
-import { TabCard } from "./parts";
+import { ReloadButton, TabCard } from "./parts";
 
 interface Props {
   examId: string;
@@ -14,13 +14,15 @@ interface Props {
   ai: ReactNode;
   onGo: (tab: ExamTabKey) => void;
   onReload: () => void;
+  /** a Reload is re-running the server checks */
+  checking: boolean;
 }
 
 /** on a phone the action sits under its text: line the two up */
 const fixClass = cn(studioQuietAction, "max-sm:-ml-3");
 
 /** ADMIN-UX-17: every check in plain words — blocking first, then worth doing, then the passed ones folded (X-09). */
-export function TabOverview({ examId, report, isAdmin, ai, onGo, onReload }: Props) {
+export function TabOverview({ examId, report, isAdmin, ai, onGo, onReload, checking }: Props) {
   const fixOf = (c: PlainCheck): ReactNode => {
     const label = (
       <>
@@ -30,9 +32,9 @@ export function TabOverview({ examId, report, isAdmin, ai, onGo, onReload }: Pro
     );
     if ("reload" in c.fix)
       return (
-        <button type="button" className={fixClass} onClick={onReload} data-fix="reload">
+        <ReloadButton className={fixClass} onReload={onReload} checking={checking} data-fix="reload">
           {label}
-        </button>
+        </ReloadButton>
       );
     if ("tab" in c.fix) {
       const tab = c.fix.tab;

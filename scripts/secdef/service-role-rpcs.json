@@ -1,0 +1,262 @@
+{
+  "_doc": "SERVICE-ROLE-RPC-GRANTS (owner, 18 Dec 2026, EXAM-CHECK-SYLLABUS-READ). Every .rpc in app code and the client that calls it. \"calls\" is the pinned inventory (client, file, function): a new call fails scripts/test_service_role_rpc_grants.cjs until it is reviewed and pinned. \"manual\": calls the parser cannot resolve (client passed in), reviewed by hand. \"dynamic\": rpc(fn) dispatchers and the functions they run. \"known_denied\": functions reached through the service role that service_role may NOT execute on the live database — reported, fixed in their own lanes; the live gate fails on any other.",
+  "manual": {
+    "lib/admin/dashboard.ts::fn_servable_node_lessons": {
+      "client": "service_role",
+      "why": "lessonsPerExam(sb): every caller passes sb = createAdminServerSupabaseClient() (the dashboard loaders)"
+    },
+    "lib/auth/age-confirm.ts::fn_confirm_age": {
+      "client": "session",
+      "why": "the signed-in user's own client (auth callback, confirm-age action, Google sign-in): createServerSupabaseClient()"
+    },
+    "lib/landing/landing-data.ts::fn_public_mock_counts": {
+      "client": "public",
+      "why": "loadLandingData(supabase): only caller app/(public)/exams/page.tsx passes createPublicServerSupabaseClient()"
+    },
+    "lib/landing/landing-data.ts::fn_exam_syllabus_read_model": {
+      "client": "public",
+      "why": "loadLandingData(supabase): only caller app/(public)/exams/page.tsx passes createPublicServerSupabaseClient()"
+    },
+    "lib/onboarding/server.ts::fn_get_my_onboarding": {
+      "client": "session",
+      "why": "the caller's own onboarding state (auth.uid inside): the session client"
+    },
+    "lib/payments/pro-flows.ts::fn_create_pro_order": {
+      "client": "service_role",
+      "why": "deps.rpc = getProDeps() / getReconcileDeps() in lib/payments/pro-server.ts: createAdminServerSupabaseClient()"
+    },
+    "lib/payments/pro-flows.ts::fn_attach_gateway_order": {
+      "client": "service_role",
+      "why": "deps.rpc = getProDeps() / getReconcileDeps() in lib/payments/pro-server.ts: createAdminServerSupabaseClient()"
+    },
+    "lib/payments/pro-flows.ts::fn_fulfil_pro_order": {
+      "client": "service_role",
+      "why": "deps.rpc = getProDeps() / getReconcileDeps() in lib/payments/pro-server.ts: createAdminServerSupabaseClient()"
+    },
+    "lib/payments/pro-flows.ts::fn_mark_pro_order_failed": {
+      "client": "service_role",
+      "why": "deps.rpc = getProDeps() / getReconcileDeps() in lib/payments/pro-server.ts: createAdminServerSupabaseClient()"
+    },
+    "lib/payments/pro-flows.ts::fn_refund_pro_payment": {
+      "client": "service_role",
+      "why": "deps.rpc = getProDeps() / getReconcileDeps() in lib/payments/pro-server.ts: createAdminServerSupabaseClient()"
+    },
+    "lib/practice/report.ts::fn_report_question": {
+      "client": "session",
+      "why": "submitQuestionReport(supabase): practice actions + /api/assessment/report-question pass the user's createServerSupabaseClient()"
+    },
+    "lib/syllabus/editor-state.ts::fn_syllabus_validate": {
+      "client": "session",
+      "why": "loadSyllabusEditorState(supabase): admin/syllabus actions + [id] page pass createServerSupabaseClient() (the editor RPCs are authenticated + role-checked inside)"
+    },
+    "lib/syllabus/version-counts.ts::fn_exam_syllabus_read_model": {
+      "client": "session",
+      "why": "loadLiveVersionCounts(supabase): app/(site)/admin/syllabus/page.tsx passes createServerSupabaseClient()"
+    },
+    "services/exam-knowledge/exam-knowledge-candidate.service.ts::fn_exam_syllabus_read_model": {
+      "client": "session",
+      "why": "no caller passes supabaseClient: the default is createServerSupabaseClient() (student exam pages)"
+    },
+    "services/exam-knowledge/knowledge-approval.server.ts::fn_exam_doc_review_check_set": {
+      "client": "service_role",
+      "why": "client(c) = c ?? createAdminServerSupabaseClient(); the only caller (actions/admin-exam-knowledge.actions.ts) passes none"
+    },
+    "services/exam-knowledge/knowledge-approval.server.ts::fn_exam_doc_approve": {
+      "client": "service_role",
+      "why": "client(c) = c ?? createAdminServerSupabaseClient(); the only caller (actions/admin-exam-knowledge.actions.ts) passes none"
+    },
+    "services/learning/coverage-sections.service.ts::fn_servable_node_lessons": {
+      "client": "service_role",
+      "why": "c = await db(): createAdminServerSupabaseClient() after the admin guard"
+    },
+    "services/question-factory/question-factory-importer.service.ts::fn_qf_find_exact_duplicates": {
+      "client": "service_role",
+      "why": "QuestionFactoryImporterService.run({ supabase }): ctx.supabase (admin-question-factory ctx = createAdminServerSupabaseClient()) and app/(site)/admin/actions.ts (createAdminServerSupabaseClient())"
+    },
+    "services/question-factory/question-factory-importer.service.ts::fn_import_question_drafts": {
+      "client": "service_role",
+      "why": "QuestionFactoryImporterService.run({ supabase }): ctx.supabase (admin-question-factory ctx = createAdminServerSupabaseClient()) and app/(site)/admin/actions.ts (createAdminServerSupabaseClient())"
+    }
+  },
+  "dynamic": {
+    "lib/payments/pro-server.ts": {
+      "client": "service_role",
+      "fns": [
+        "fn_attach_gateway_order",
+        "fn_create_pro_order",
+        "fn_fulfil_pro_order",
+        "fn_mark_pro_order_failed",
+        "fn_refund_pro_payment"
+      ],
+      "why": "getProDeps().rpc(fn, args): the functions lib/payments/pro-flows.ts calls through deps.rpc"
+    }
+  },
+  "calls": [
+    "public\tapp/sitemap.ts\tfn_exam_course_outline",
+    "public\tapp/sitemap.ts\tfn_servable_node_lessons",
+    "public\tlib/access/policy.ts\tfn_access_allowed_many",
+    "public\tlib/current-affairs/daily-quiz.ts\tfn_public_mock_shape",
+    "public\tlib/landing/hindi-content.ts\tfn_public_hindi_question_count",
+    "public\tlib/landing/landing-data.ts\tfn_exam_syllabus_read_model",
+    "public\tlib/landing/landing-data.ts\tfn_public_mock_counts",
+    "public\tlib/landing/landing-page-data.ts\tfn_exam_course_outline",
+    "public\tlib/landing/landing-page-data.ts\tfn_public_exam_mocks",
+    "public\tlib/landing/landing-page-data.ts\tfn_public_mock_counts",
+    "public\tservices/current-affairs.service.ts\tfn_public_ca_daily_mock_id",
+    "public\tservices/exam-onboarding/exam-readiness.service.ts\tfn_exam_syllabus_read_model",
+    "public\tservices/learning/course.service.ts\tfn_exam_course_outline",
+    "public\tservices/learning/course.service.ts\tfn_exam_syllabus_read_model",
+    "quarantined\tservices/live-test-achievement.service.ts\tfn_evaluate_live_test_achievements",
+    "quarantined\tservices/live-test-achievement.service.ts\tfn_revoke_live_test_achievement_award",
+    "quarantined\tservices/live-test-certificate.service.ts\tfn_generate_live_test_certificates",
+    "quarantined\tservices/live-test-certificate.service.ts\tfn_revoke_live_test_certificate",
+    "quarantined\tservices/live-test-certificate.service.ts\tfn_verify_live_test_certificate_public",
+    "quarantined\tservices/live-test-registration.service.ts\tfn_cancel_live_test_registration",
+    "quarantined\tservices/live-test-registration.service.ts\tfn_register_live_test",
+    "quarantined\tservices/live-test-result.service.ts\tfn_evaluate_live_test_event",
+    "quarantined\tservices/live-test-result.service.ts\tfn_publish_live_test_results",
+    "quarantined\tservices/live-test-result.service.ts\tfn_void_live_test_attempt",
+    "quarantined\tservices/live-test-reward.service.ts\tfn_distribute_live_test_rewards",
+    "service_role\tapp/(site)/admin/access/actions.ts\tfn_access_policy_clear",
+    "service_role\tapp/(site)/admin/access/actions.ts\tfn_access_policy_set",
+    "service_role\tapp/(site)/admin/access/actions.ts\tfn_paywall_set",
+    "service_role\tapp/(site)/admin/actions.ts\tfn_exam_cycle_save",
+    "service_role\tapp/(site)/admin/actions.ts\tfn_pattern_section_set_choice_group",
+    "service_role\tapp/(site)/admin/exams/logo-actions.ts\tfn_category_delete",
+    "service_role\tapp/(site)/admin/exams/logo-actions.ts\tfn_category_icon_remove",
+    "service_role\tapp/(site)/admin/exams/logo-actions.ts\tfn_category_icon_set",
+    "service_role\tapp/(site)/admin/exams/logo-actions.ts\tfn_category_save",
+    "service_role\tapp/(site)/admin/exams/logo-actions.ts\tfn_logo_remove",
+    "service_role\tapp/(site)/admin/exams/logo-actions.ts\tfn_logo_set",
+    "service_role\tapp/(site)/admin/payments/actions.ts\tfn_pro_refund_approve",
+    "service_role\tapp/(site)/admin/pro-library/actions.ts\tfn_grant_library_pro",
+    "service_role\tapp/(site)/admin/pro-library/actions.ts\tfn_revoke_library_pro",
+    "service_role\tapp/(site)/admin/system/brand-actions.ts\tfn_site_media_remove",
+    "service_role\tapp/(site)/admin/system/brand-actions.ts\tfn_site_media_set",
+    "service_role\tapp/(site)/admin/system/photo-actions.ts\tfn_site_gallery_add",
+    "service_role\tapp/(site)/admin/system/photo-actions.ts\tfn_site_gallery_move",
+    "service_role\tapp/(site)/admin/system/photo-actions.ts\tfn_site_gallery_remove",
+    "service_role\tapp/(site)/admin/system/photo-actions.ts\tfn_site_gallery_update",
+    "service_role\tlib/admin/dashboard.ts\tfn_mock_section_counts",
+    "service_role\tlib/admin/dashboard.ts\tfn_servable_node_lessons",
+    "service_role\tlib/admin/users-directory.ts\tfn_admin_user_counts",
+    "service_role\tlib/email/pro-email-server.ts\tfn_payment_job_lease",
+    "service_role\tlib/landing/public-stats.server.ts\tfn_reserved_question_ids",
+    "service_role\tlib/landing/public-stats.server.ts\tfn_servable_node_lessons",
+    "service_role\tlib/memory-lock/server.ts\tfn_memory_lock_servable_ids",
+    "service_role\tlib/payments/pro-flows.ts\tfn_attach_gateway_order",
+    "service_role\tlib/payments/pro-flows.ts\tfn_create_pro_order",
+    "service_role\tlib/payments/pro-flows.ts\tfn_fulfil_pro_order",
+    "service_role\tlib/payments/pro-flows.ts\tfn_mark_pro_order_failed",
+    "service_role\tlib/payments/pro-flows.ts\tfn_refund_pro_payment",
+    "service_role\tlib/payments/pro-server.ts\tfn_attach_gateway_order",
+    "service_role\tlib/payments/pro-server.ts\tfn_create_pro_order",
+    "service_role\tlib/payments/pro-server.ts\tfn_fulfil_pro_order",
+    "service_role\tlib/payments/pro-server.ts\tfn_has_pro",
+    "service_role\tlib/payments/pro-server.ts\tfn_mark_pro_order_failed",
+    "service_role\tlib/payments/pro-server.ts\tfn_payment_job_lease",
+    "service_role\tlib/payments/pro-server.ts\tfn_refund_pro_payment",
+    "service_role\tlib/practice/server.ts\tfn_reserved_question_ids",
+    "service_role\tlib/profile/public-identity.ts\tfn_public_identities",
+    "service_role\tservices/admin-refunds.service.ts\tfn_pro_refund_eligibility",
+    "service_role\tservices/exam-knowledge/knowledge-approval.server.ts\tfn_exam_doc_approve",
+    "service_role\tservices/exam-knowledge/knowledge-approval.server.ts\tfn_exam_doc_review_check_set",
+    "service_role\tservices/exam-onboarding/exam-onboarding.service.ts\tfn_delete_exam_controlled",
+    "service_role\tservices/gamification.service.ts\tfn_award_gamification_reward",
+    "service_role\tservices/gamification.service.ts\tfn_record_qualifying_streak_activity",
+    "service_role\tservices/learning/coverage-sections.service.ts\tfn_servable_node_lessons",
+    "service_role\tservices/learning/coverage.service.ts\tfn_exam_course_launch_set",
+    "service_role\tservices/learning/coverage.service.ts\tfn_exam_course_outline",
+    "service_role\tservices/learning/coverage.service.ts\tfn_servable_node_lessons",
+    "service_role\tservices/learning/exam-note.service.ts\tfn_exam_note_publish",
+    "service_role\tservices/learning/exam-note.service.ts\tfn_exam_note_save_draft",
+    "service_role\tservices/learning/learning-resolver.service.ts\tfn_taxonomy_topic_of",
+    "service_role\tservices/learning/master-lesson.service.ts\tfn_servable_node_lessons",
+    "service_role\tservices/learning/topic-canon.service.ts\tfn_servable_node_lessons",
+    "service_role\tservices/lessons/lesson-admin.service.ts\tfn_lesson_publish",
+    "service_role\tservices/lessons/lesson-admin.service.ts\tfn_lesson_save_draft",
+    "service_role\tservices/lessons/lesson-authoring.service.ts\tfn_lesson_create_node_document",
+    "service_role\tservices/lessons/lesson-authoring.service.ts\tfn_lesson_save_draft",
+    "service_role\tservices/lessons/lesson-overview.service.ts\tfn_servable_node_lessons",
+    "service_role\tservices/mock-readiness.service.ts\tfn_mock_build_state",
+    "service_role\tservices/mock-readiness.service.ts\tfn_mock_eligible_counts",
+    "service_role\tservices/mock-readiness.service.ts\tfn_mock_publish",
+    "service_role\tservices/mock-readiness.service.ts\tfn_mock_section_counts",
+    "service_role\tservices/patterns/pattern-intake.service.ts\tfn_exam_pattern_intake_create",
+    "service_role\tservices/prompts/prompt-template.service.ts\tfn_prompt_template_activate",
+    "service_role\tservices/prompts/prompt-template.service.ts\tfn_prompt_template_save_draft",
+    "service_role\tservices/question-factory/admin-question-factory.service.ts\tfn_create_question_revision",
+    "service_role\tservices/question-factory/admin-question-factory.service.ts\tfn_publish_question_version",
+    "service_role\tservices/question-factory/admin-question-factory.service.ts\tfn_transition_question_version",
+    "service_role\tservices/question-factory/admin-question-factory.service.ts\tfn_update_question_draft",
+    "service_role\tservices/question-factory/question-factory-importer.service.ts\tfn_import_question_drafts",
+    "service_role\tservices/question-factory/question-factory-importer.service.ts\tfn_qf_find_exact_duplicates",
+    "service_role\tservices/questions/subtopic-map.service.ts\tfn_question_subtopic_apply",
+    "service_role\tservices/syllabus/exam-intake.service.ts\tfn_syllabus_exam_draft_open",
+    "service_role\tservices/syllabus/exam-intake.service.ts\tfn_syllabus_exam_intake_create",
+    "service_role\tservices/syllabus/exam-intake.service.ts\tfn_syllabus_exam_intake_import",
+    "service_role\tservices/syllabus/exam-intake.service.ts\tfn_syllabus_exam_intake_set_outline_action",
+    "service_role\tservices/syllabus/exam-intake.service.ts\tfn_syllabus_exam_intake_summary",
+    "service_role\tservices/syllabus/exam-intake.service.ts\tfn_taxonomy_node_used_by",
+    "service_role\tservices/syllabus/intake.service.ts\tfn_syllabus_intake_bulk",
+    "service_role\tservices/syllabus/intake.service.ts\tfn_syllabus_intake_bulk_undo",
+    "service_role\tservices/syllabus/intake.service.ts\tfn_syllabus_intake_create",
+    "service_role\tservices/syllabus/intake.service.ts\tfn_syllabus_intake_decide",
+    "service_role\tservices/syllabus/intake.service.ts\tfn_syllabus_intake_discard",
+    "service_role\tservices/syllabus/intake.service.ts\tfn_syllabus_intake_import",
+    "service_role\tservices/syllabus/map-intake.service.ts\tfn_selection_stages_publish",
+    "service_role\tservices/syllabus/map-intake.service.ts\tfn_syllabus_map_create",
+    "service_role\tservices/syllabus/map-intake.service.ts\tfn_syllabus_map_decide",
+    "service_role\tservices/syllabus/map-intake.service.ts\tfn_syllabus_map_discard",
+    "service_role\tservices/syllabus/map-intake.service.ts\tfn_syllabus_map_import",
+    "service_role\tservices/syllabus/map-intake.service.ts\tfn_syllabus_map_set_outline_action",
+    "service_role\tservices/syllabus/map-intake.service.ts\tfn_syllabus_map_set_weightage",
+    "service_role\tservices/taxonomy/taxonomy.service.ts\tfn_taxonomy_add_alias",
+    "service_role\tservices/taxonomy/taxonomy.service.ts\tfn_taxonomy_merge_nodes",
+    "service_role\tservices/taxonomy/taxonomy.service.ts\tfn_taxonomy_move_node",
+    "service_role\tservices/taxonomy/taxonomy.service.ts\tfn_taxonomy_node_used_by",
+    "service_role\tservices/taxonomy/taxonomy.service.ts\tfn_taxonomy_remove_alias",
+    "session\tapp/(site)/admin/syllabus/actions.ts\tfn_syllabus_archive_version",
+    "session\tapp/(site)/admin/syllabus/actions.ts\tfn_syllabus_create_draft",
+    "session\tapp/(site)/admin/syllabus/actions.ts\tfn_syllabus_delete_node",
+    "session\tapp/(site)/admin/syllabus/actions.ts\tfn_syllabus_import_draft",
+    "session\tapp/(site)/admin/syllabus/actions.ts\tfn_syllabus_move_node",
+    "session\tapp/(site)/admin/syllabus/actions.ts\tfn_syllabus_publish",
+    "session\tapp/(site)/admin/syllabus/actions.ts\tfn_syllabus_set_unit_mappings",
+    "session\tapp/(site)/admin/syllabus/actions.ts\tfn_syllabus_upsert_node",
+    "session\tapp/(site)/admin/syllabus/actions.ts\tfn_syllabus_validate",
+    "session\tapp/(site)/articles/actions.ts\tfn_lesson_progress_save",
+    "session\tapp/(site)/help/tickets/actions.ts\tfn_create_support_ticket",
+    "session\tapp/(site)/learn/actions.tsx\tfn_lesson_complete",
+    "session\tapp/(site)/learn/actions.tsx\tfn_lesson_progress_save",
+    "session\tapp/(site)/learn/actions.tsx\tfn_lesson_quick_check_answer",
+    "session\tapp/(site)/memory-lock/actions.ts\tfn_memory_lock_add",
+    "session\tapp/(site)/memory-lock/actions.ts\tfn_memory_lock_answer",
+    "session\tapp/(site)/onboarding/actions.ts\tfn_save_onboarding",
+    "session\tapp/(site)/onboarding/page.tsx\tfn_exam_syllabus_read_model",
+    "session\tapp/(site)/practice/actions.ts\tfn_check_practice_answer",
+    "session\tapp/(site)/settings/profile/actions.ts\tfn_set_leaderboard_opt_in",
+    "session\tapp/(site)/settings/profile/actions.ts\tfn_set_profile_visibility",
+    "session\tapp/(site)/settings/profile/actions.ts\tfn_set_username",
+    "session\tapp/api/assessment/proctor-event/route.ts\tfn_record_proctor_event",
+    "session\tlib/access/policy.ts\tfn_access_allowed",
+    "session\tlib/access/policy.ts\tfn_access_allowed_many",
+    "session\tlib/access/policy.ts\tfn_access_tier",
+    "session\tlib/auth/age-confirm.ts\tfn_confirm_age",
+    "session\tlib/auth/require-faculty.ts\tfn_can_evaluate_submission",
+    "session\tlib/auth/require-faculty.ts\tfn_has_batch_faculty_access",
+    "session\tlib/auth/require-faculty.ts\tfn_jwt_is_admin_or_staff",
+    "session\tlib/exams/exam-page-server.ts\tfn_public_exam_mocks",
+    "session\tlib/onboarding/server.ts\tfn_get_my_onboarding",
+    "session\tlib/practice/report.ts\tfn_report_question",
+    "session\tlib/syllabus/editor-state.ts\tfn_syllabus_validate",
+    "session\tlib/syllabus/version-counts.ts\tfn_exam_syllabus_read_model",
+    "session\tservices/content.service.ts\tfn_complete_course_lesson",
+    "session\tservices/content.service.ts\tfn_update_lesson_playback_position",
+    "session\tservices/exam-knowledge/exam-knowledge-candidate.service.ts\tfn_exam_syllabus_read_model",
+    "session\tservices/learning/next-step.service.ts\tfn_live_course_document_ids",
+    "session\tservices/mistake.service.ts\tfn_generate_mistake_drill",
+    "session\tservices/mistake.service.ts\tfn_submit_mistake_drill"
+  ],
+  "known_denied": {}
+}

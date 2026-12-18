@@ -27,13 +27,14 @@ interface Props {
   onDirty: (dirty: boolean) => void;
   onSaved: (message: string) => void;
   onReload: () => void;
+  checking: boolean;
 }
 
 /**
  * ADMIN-UX-17. There is no "cycle name" field: the database has no place for it, so anything typed there was lost
  * (the old wizard asked for it all the same).
  */
-export function TabCycle({ examId, cycle, unreadable, ai, onDirty, onSaved, onReload }: Props) {
+export function TabCycle({ examId, cycle, unreadable, ai, onDirty, onSaved, onReload, checking }: Props) {
   const router = useRouter();
   const draft = useDraft(
     {
@@ -74,7 +75,7 @@ export function TabCycle({ examId, cycle, unreadable, ai, onDirty, onSaved, onRe
   if (unreadable) {
     return (
       <TabCard title="Cycle & dates" description="The current recruitment cycle and its key dates.">
-        <Unreadable onReload={onReload}>Couldn&apos;t read the cycles</Unreadable>
+        <Unreadable onReload={onReload} checking={checking}>Couldn&apos;t read the cycles</Unreadable>
       </TabCard>
     );
   }

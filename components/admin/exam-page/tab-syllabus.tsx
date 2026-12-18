@@ -9,10 +9,10 @@ import type { ReadinessSyllabusState } from "@/services/exam-onboarding/exam-rea
 import { TabCard, Unreadable } from "./parts";
 
 /** GAP2-4b: a syllabus is written and published in the syllabus editor; this tab only shows where it stands. */
-export function TabSyllabus({ examId, state, numbers, ai, onReload }: { examId: string; state: ReadinessSyllabusState; numbers: ExamSyllabusNumbers; ai: ReactNode; onReload: () => void }) {
+export function TabSyllabus({ examId, state, numbers, ai, onReload, checking }: { examId: string; state: ReadinessSyllabusState; numbers: ExamSyllabusNumbers; ai: ReactNode; onReload: () => void; checking: boolean }) {
   return (
     <TabCard title="Syllabus" description="Built in the syllabus editor: sections, units and topics." actions={ai}>
-      {state === "UNAVAILABLE" && <Unreadable onReload={onReload}>{SYLLABUS_UNREADABLE}</Unreadable>}
+      {state === "UNAVAILABLE" && <Unreadable onReload={onReload} checking={checking}>{SYLLABUS_UNREADABLE}</Unreadable>}
       <CountTiles
         label="Syllabus in numbers"
         className="sm:grid-cols-3 lg:grid-cols-3"

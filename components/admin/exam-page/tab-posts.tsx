@@ -23,7 +23,7 @@ const formOf = (p: ExamPostItem) => ({
 });
 
 /** posts null = they could not be read */
-export function TabPosts({ examId, posts, ai, onSaved, onReload }: { examId: string; posts: ExamPostItem[] | null; ai: ReactNode; onSaved: (message: string) => void; onReload: () => void }) {
+export function TabPosts({ examId, posts, ai, onSaved, onReload, checking }: { examId: string; posts: ExamPostItem[] | null; ai: ReactNode; onSaved: (message: string) => void; onReload: () => void; checking: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<ExamPostItem | null>(null);
@@ -84,7 +84,7 @@ export function TabPosts({ examId, posts, ai, onSaved, onReload }: { examId: str
     >
       {listError && <ErrorLine>{listError}</ErrorLine>}
       {!posts ? (
-        <Unreadable onReload={onReload}>Couldn&apos;t read the posts</Unreadable>
+        <Unreadable onReload={onReload} checking={checking}>Couldn&apos;t read the posts</Unreadable>
       ) : posts.length === 0 ? (
         <StudioEmpty title="No posts yet" body="Add posts such as LDC/JSA, PA/SA and DEO. Optional, but students look for them." />
       ) : (

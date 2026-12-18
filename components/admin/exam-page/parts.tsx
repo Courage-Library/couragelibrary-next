@@ -22,14 +22,28 @@ export function ErrorLine({ children }: { children: ReactNode }) {
   );
 }
 
+export const CHECKING_LABEL = "Checking…";
+
+/**
+ * EXAM-CHECK-SYLLABUS-READ: a Reload that visibly re-runs the server reads (router.refresh in a transition) — "Checking…"
+ * and off while it runs, then the page shows the new result.
+ */
+export function ReloadButton({ onReload, checking, className, children, ...data }: { onReload: () => void; checking: boolean; className: string; children: ReactNode; "data-fix"?: string }) {
+  return (
+    <button type="button" className={className} onClick={onReload} disabled={checking} aria-busy={checking} data-reload={checking ? "checking" : "idle"} {...data}>
+      {checking ? CHECKING_LABEL : children}
+    </button>
+  );
+}
+
 /** a read failed: say so (never "none yet"), with a way to try again */
-export function Unreadable({ children, onReload }: { children: ReactNode; onReload: () => void }) {
+export function Unreadable({ children, onReload, checking }: { children: ReactNode; onReload: () => void; checking: boolean }) {
   return (
     <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-danger-200 bg-danger-50 px-4 py-2 text-body-sm text-danger-800" data-unreadable="">
       <span>{children}. This does not mean it is missing.</span>
-      <button type="button" className={studioQuietAction} onClick={onReload}>
+      <ReloadButton className={studioQuietAction} onReload={onReload} checking={checking}>
         Reload
-      </button>
+      </ReloadButton>
     </div>
   );
 }

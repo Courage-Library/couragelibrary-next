@@ -211,6 +211,10 @@ const bannedIn = (t) => {
     };
     // the approved read-only addition, as [now, before]: undoing exactly these must give main's file back
     const UNDO = [
+      // EXAM-CHECK-SYLLABUS-READ (owner "go", 18 Dec): the read model is read with the PUBLIC client, never the service role
+      ["import { createAdminServerSupabaseClient, createPublicServerSupabaseClient } from '@/lib/supabase/server';\n", "import { createAdminServerSupabaseClient } from '@/lib/supabase/server';\n"],
+      ["    customSupabase?: any,\n    /** EXAM-CHECK-SYLLABUS-READ: the client for the PUBLIC syllabus read model (tests inject one); default = the student read */\n    // eslint-disable-next-line @typescript-eslint/no-explicit-any\n    readModelClient?: any\n", '    customSupabase?: any\n'],
+      ["      // EXAM-CHECK-SYLLABUS-READ (18 Dec): fn_exam_syllabus_read_model is EXECUTE anon + authenticated only (migration 079),\n      // never service_role, so the service-role client got 42501 for EVERY exam since 16 Oct. It is the published, public\n      // read model (no caller-dependent logic): read it exactly as the student pages do, with the public (anon) client.\n      const readModel = readModelClient ?? createPublicServerSupabaseClient();\n      const { data: rm, error: rmErr } = await readModel.rpc('fn_exam_syllabus_read_model', {\n", "      const { data: rm, error: rmErr } = await supabase.rpc('fn_exam_syllabus_read_model', {\n"],
       ["import { errorCode, reportWriteFailure } from '@/lib/ops/write-failure';\n", ''],
       ["/** ADMIN-UX-17: what the published-syllabus read answered; UNAVAILABLE = it could not be read (never \"no syllabus\"). */\nexport type ReadinessSyllabusState = 'AVAILABLE' | 'NO_SYLLABUS' | 'UNAVAILABLE';\n/** ADMIN-UX-17: why it could not be read; null when it was read. */\nexport type ReadinessSyllabusReason = 'READ_FAILED' | 'UNEXPECTED_ANSWER' | null;\n\n", ''],
       ['  /** ADMIN-UX-17 (read-only): lets the page tell "could not check" from "nothing published"; no check reads it */\n  syllabusState: ReadinessSyllabusState;\n  syllabusReason: ReadinessSyllabusReason;\n', ''],
@@ -245,8 +249,7 @@ const bannedIn = (t) => {
   await test('X-02b syllabusState, executed: read / none / failed / odd answer; only the error code is logged; checks + score unchanged', async () => {
     const { ExamReadinessService } = loader()(READINESS);
     const rows = { exams: { id: 'e', org_id: 'o', title: 'T', slug: 'tt', is_active: false }, conducting_orgs: { id: 'o', name: 'O', is_active: true }, exam_cycles: [{ id: 'c', cycle_year: 2026 }] };
-    const db = (rpc) => ({
-      rpc,
+    const db = () => ({
       from: (t) => {
         const r = { data: rows[t] ?? [], error: null, count: 0 };
         const q = new Proxy({}, { get: (_x, k) => (k === 'then' ? (ok) => ok(r) : () => q) });
@@ -258,7 +261,7 @@ const bannedIn = (t) => {
       const keep = console.error;
       console.error = (x) => lines.push(String(x));
       try {
-        return { r: await ExamReadinessService.evaluateReadiness('e', null, db(rpc)), lines };
+        return { r: await ExamReadinessService.evaluateReadiness('e', null, db(), { rpc }), lines };
       } finally {
         console.error = keep;
       }

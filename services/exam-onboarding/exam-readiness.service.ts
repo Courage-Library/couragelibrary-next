@@ -5,7 +5,7 @@
  * Server-authoritative evaluator implementing an extensible 14-dimension readiness model.
  */
 
-import { createAdminServerSupabaseClient } from '@/lib/supabase/server';
+import { createAdminServerSupabaseClient, createPublicServerSupabaseClient } from '@/lib/supabase/server';
 import { ExamModuleRegistry } from '@/services/exam-knowledge/exam-module-registry';
 import { ExamModuleKey } from '@/types/exam-knowledge';
 import { errorCode, reportWriteFailure } from '@/lib/ops/write-failure';
@@ -112,7 +112,10 @@ export class ExamReadinessService {
     examId: string,
     cycleId?: string | null,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    customSupabase?: any
+    customSupabase?: any,
+    /** EXAM-CHECK-SYLLABUS-READ: the client for the PUBLIC syllabus read model (tests inject one); default = the student read */
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    readModelClient?: any
   ): Promise<ExamReadinessReport> {
     const supabase = customSupabase || createAdminServerSupabaseClient();
 
@@ -165,7 +168,11 @@ export class ExamReadinessService {
     let syllabusTopics = 0;
     let syllabusUnits = 0;
     try {
-      const { data: rm, error: rmErr } = await supabase.rpc('fn_exam_syllabus_read_model', {
+      // EXAM-CHECK-SYLLABUS-READ (18 Dec): fn_exam_syllabus_read_model is EXECUTE anon + authenticated only (migration 079),
+      // never service_role, so the service-role client got 42501 for EVERY exam since 16 Oct. It is the published, public
+      // read model (no caller-dependent logic): read it exactly as the student pages do, with the public (anon) client.
+      const readModel = readModelClient ?? createPublicServerSupabaseClient();
+      const { data: rm, error: rmErr } = await readModel.rpc('fn_exam_syllabus_read_model', {
         p_exam_id: examId,
         p_exam_cycle_id: resolvedCycleId ?? undefined,
       });
