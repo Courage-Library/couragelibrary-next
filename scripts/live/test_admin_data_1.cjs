@@ -251,7 +251,8 @@ function client() {
         const off = await upd({ dates_tentative: false });
         chk('AD-6 toggling it off stores false', off.code === null && (await flag(cid)) === false, off.code);
         const nul = await upd({ dates_tentative: null });
-        const bad = await upd({ dates_tentative: 'yes' });
+        // 'yes' / 'on' / '1' are valid PostgreSQL boolean literals (the server form sends only true / false); 'maybe' is not
+        const bad = await upd({ dates_tentative: 'maybe' });
         chk('AD-6 null and a non-boolean are refused (23502 / 22P02)', nul.code === '23502' && bad.code === '22P02', `${nul.code} / ${bad.code}`);
         const keep = await upd({ total_vacancies: 777 });
         chk('AD-6 an update without the key keeps the flag', keep.code === null && (await flag(cid)) === false && (await flag(cid2)) === true, keep.code);
