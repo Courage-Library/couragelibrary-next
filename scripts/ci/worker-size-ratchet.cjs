@@ -52,6 +52,8 @@ function bucketOf(input) {
 }
 
 /** KiB per bucket + route count — pure over its inputs */
+const SHIPPED = /\.(mjs|wasm|bin|txt)$/;
+
 function measure(meta, splitSizes, middlewareBytes) {
   const out = Object.values(meta.outputs || {})[0];
   if (!out || !out.inputs) return null;
@@ -63,7 +65,8 @@ function measure(meta, splitSizes, middlewareBytes) {
     add(k, v.bytesInOutput);
     if (/\/\.next\/server\/app\/.*\/(page|route)\.js$/.test(inp.replace(/\\/g, '/'))) routes++;
   }
-  for (const [f, size] of Object.entries(splitSizes)) if (f !== 'handler.mjs') add('next-og', size);
+  // only what the wrangler.jsonc rules attach from split/ (*.mjs / *.wasm / *.bin / *.txt) ships; any other file there is not uploaded
+  for (const [f, size] of Object.entries(splitSizes)) if (f !== 'handler.mjs' && SHIPPED.test(f)) add('next-og', size);
   add('middleware', middlewareBytes);
   for (const [k, v] of [...b]) if (k.startsWith('pkg:') && v < PKG_MIN) { b.delete(k); add('pkg:(small)', v); }
   const kib = Object.fromEntries([...b].sort((x, y) => y[1] - x[1]).map(([k, v]) => [k, Math.round(v / 1024)]));
@@ -143,6 +146,7 @@ function selfTest() {
     ['far under a pin → INFO, still PASS', (() => { const v = verdict(m, { ...pin, buckets: { ...pin.buckets, 'server-chunks': 900 } }); return v.code === 0 && v.lines.some((l) => /INFO .*server-chunks/.test(l)); })()],
     ['no metafile → FAIL, not a pass', verdict(null, pin).code === 1],
     ['a raise without a reason → invalid', verdict(m, { ...pin, raises: [{ date: '2026-12-19', bucket: 'x', kib: 1, lane: 'L', reason: '' }] }).code === 1],
+    ['a split/ file no rule ships (e.g. a metafile) is not counted', measure(meta, { 'handler.mjs': 1, 'x-resvg.wasm': 1300 * 1024, 'bundle-meta.json': 152 * 1024 }, 500 * 1024).kib['next-og'] === 1800],
     ['committed pin file is valid', validatePin(JSON.parse(fs.readFileSync(PIN, 'utf8'))) === ''],
   ];
   let ok = true;

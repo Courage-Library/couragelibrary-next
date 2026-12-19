@@ -42,7 +42,8 @@
   "CI-SPEED-1-B",
   "ONBOARD-1",
   "ONBOARD-1-SELFTEST",
-  "WORKER-SIZE-TRIM"
+  "WORKER-SIZE-TRIM",
+  "KATEX-ONE-COPY"
  ],
  "offline_before": [
   "CI-SUPPORT",

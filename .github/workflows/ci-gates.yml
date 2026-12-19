@@ -171,6 +171,7 @@ jobs:
           q DEPLOY-GATE-1 node scripts/test_deploy_gate1.cjs || fail=1
           q WORKER-SPLIT node scripts/test_worker_split.cjs || fail=1
           q WORKER-SIZE-TRIM node scripts/test_worker_size_trim.cjs || fail=1
+          q KATEX-ONE-COPY node scripts/test_katex_one_copy.cjs || fail=1
           q NIGHTLY-ALERT node scripts/ci/test_nightly_alert.cjs || fail=1
           q LIVE-QUEUE-1 node scripts/test_ci_live_queue.cjs || fail=1
           q LEGAL-LINK-1 node scripts/test_legal_link1.cjs || fail=1

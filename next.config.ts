@@ -16,6 +16,11 @@ const nextConfig: NextConfig = {
   // EXAM-UX-1: the exam-layout test fixture (app/(fixture)/…/*.fixture.tsx) is a route ONLY in a build made with
   // EXAM_UX_FIXTURE=1 (local page checks). Vercel never sets it, so the fixture does not exist in any deployed build.
   pageExtensions: ["tsx", "ts", "jsx", "js", ...(process.env.EXAM_UX_FIXTURE === "1" ? ["fixture.tsx"] : [])],
+  // WORKER-SIZE-TRIM B1 (owner, 2026-12-19): webpack bundled katex into two server layers (RSC + server actions), 542 KiB
+  // of the Cloudflare worker for one library. Left out of the webpack chunks here, OpenNext bundles node_modules/katex ONCE.
+  // Same pinned version and options (lib/lessons/katex-render.ts); its CSS import still goes through Next.
+  // Gate KATEX-ONE-COPY (scripts/test_katex_one_copy.cjs): exactly katex here; both katex builds render identically.
+  serverExternalPackages: ["katex"],
   // LOGO-P0 (2026-10-31): belt and braces — the tracer's sharp special case already emits sharp's installed @img packages;
   // the Linux binary + libvips are also listed explicitly for every route that runs the logo pipeline
   // (scripts/ci/sharp-trace-check.cjs proves the traced set alone encodes, with a negative control)

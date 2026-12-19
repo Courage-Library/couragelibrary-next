@@ -106,6 +106,21 @@ function preflight(dir) {
   if (secretFiles.length) return `refusing: ${secretFiles.length} env / dev-vars file(s) in the folder`;
   const handler = fs.readFileSync(path.join(dir, '.open-next', 'split', 'handler.mjs'), 'utf8');
   if (!handler.includes('ciblackhole.invalid')) return 'refusing: the build was not made against the Supabase blackhole (NEXT_PUBLIC_SUPABASE_URL=https://ciblackhole.invalid)';
+  const k = katexOnce(handler);
+  if (k) return `KATEX-ONE-COPY ${k}`;
+  return '';
+}
+
+/**
+ * WORKER-SIZE-TRIM B1 (KATEX-ONE-COPY): katex is a server external (next.config.ts), so the worker must carry it ONCE,
+ * resolved at bundle time. No signed-out page renders a formula on the blackhole, so the probe pages cannot show a broken
+ * katex — this reads the handler instead: exactly one KaTeX library copy, and no require("katex") left for workerd to
+ * resolve at run time (it cannot: every lesson page would fail).
+ */
+function katexOnce(handler) {
+  const copies = (handler.match(/KaTeX parse error/g) || []).length;
+  if (copies !== 1) return `the worker carries ${copies} KaTeX copies (want exactly 1)`;
+  if (/require\(\s*["'\x60]katex(?:\/[^"'\x60]*)?["'\x60]\s*\)/.test(handler)) return 'the worker still requires "katex" at run time (unresolved external)';
   return '';
 }
 
@@ -241,6 +256,11 @@ function selfTest() {
     ['redirect target compared without the origin', diff(landmarks(307, { location: 'http://127.0.0.1:1/auth/login?next=%2Fx' }, null), landmarks(307, { location: '/auth/login?next=%2Fx' }, null)).length === 0],
     ['the page names other chunks → diff assets', diff(a, landmarks(200, { 'content-type': 'text/html' }, html.replace('</body>', '<script src="/_next/static/chunks/9-x.js"></script></body>'))).join() === 'assets'],
     ['a missing landmark → diff parts', diff(a, landmarks(200, { 'content-type': 'text/html' }, html.replace('<footer></footer>', ''))).join() === 'parts'],
+    ['one KaTeX copy, resolved → ok', katexOnce('var a="KaTeX parse error: "+x;') === ''],
+    ['two KaTeX copies → refused', /2 KaTeX copies/.test(katexOnce('"KaTeX parse error" … "KaTeX parse error"'))],
+    ['no KaTeX at all → refused', /0 KaTeX copies/.test(katexOnce('nothing'))],
+    ['an unresolved require("katex") → refused', /unresolved external/.test(katexOnce('"KaTeX parse error"; const k = __require("katex");'))],
+    ['an unresolved require of a katex subpath → refused', /unresolved external/.test(katexOnce("\"KaTeX parse error\"; require('katex/dist/katex.js')"))],
     ['preflight refuses a folder without a build', /no next build/.test(preflight(os.tmpdir()))],
     ['probe config: dry-run main, unbundled, same flags / bindings, no routes or base_dir', (() => { const c = probeConfig({ name: 'n', compatibility_flags: ['a'], base_dir: '.open-next', routes: [1], kv_namespaces: [1], assets: { directory: 'x', binding: 'ASSETS' } }, '/d'); return c.main === 'worker.js' && c.no_bundle === true && c.compatibility_flags[0] === 'a' && !c.routes && !c.base_dir && c.kv_namespaces.length === 1 && c.assets.binding === 'ASSETS' && c.assets.directory === path.join('/d', '.open-next', 'assets'); })()],
   ];
@@ -250,7 +270,7 @@ function selfTest() {
   return ok;
 }
 
-module.exports = { landmarks, diff, preflight, probeConfig, selfTest, PAGES };
+module.exports = { landmarks, diff, preflight, probeConfig, katexOnce, selfTest, PAGES };
 
 if (require.main === module) {
   if (process.argv.includes('--self-test')) process.exit(selfTest() ? 0 : 1);

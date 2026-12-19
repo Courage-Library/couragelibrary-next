@@ -1,19 +1,28 @@
 {
-  "_doc": "WORKER-SIZE-TRIM R (scripts/ci/worker-size-ratchet.cjs): KiB per bucket of the worker, from OpenNext's metafile (before wrangler's minify) + the handler's wasm / data modules + the middleware bundle. A bucket over its pin by more than max(slackKiB, slackPct %) fails the deploy; a new package of >= 32 KiB without a pin fails; more app routes than maxRoutes fails. Lower a pin when the INFO line says so. Raising a pin (or maxRoutes): change it here AND add a raises entry (date, bucket, kib, lane, reason >= 20 chars). Pins set 2026-12-19 from the MANIFEST-SHARE build (local, short path) of 25464ab5 + A.",
+  "_doc": "WORKER-SIZE-TRIM R (scripts/ci/worker-size-ratchet.cjs): KiB per bucket of the worker, from OpenNext's metafile (before wrangler's minify) + the handler's wasm / data modules + the middleware bundle. A bucket over its pin by more than max(slackKiB, slackPct %) fails the deploy; a new package of >= 32 KiB without a pin fails; more app routes than maxRoutes fails. Lower a pin when the INFO line says so. Raising a pin (or maxRoutes): change it here AND add a raises entry (date, bucket, kib, lane, reason >= 20 chars). Pins set 2026-12-19 from the local short-path build of 25464ab5 + A (MANIFEST-SHARE) + B1 (katex once).",
   "slackKiB": 64,
   "slackPct": 5,
   "maxRoutes": 240,
   "buckets": {
-    "route-entries": 7718,
-    "server-chunks": 4911,
+    "route-entries": 7708,
+    "server-chunks": 4365,
     "next-og": 1983,
-    "next-runtime": 1741,
+    "next-runtime": 1742,
     "manifests": 747,
     "middleware": 699,
+    "pkg:katex": 344,
     "react": 210,
     "opennext-glue": 178,
     "pkg:sharp": 88,
     "pkg:(small)": 77
   },
-  "raises": []
+  "raises": [
+    {
+      "date": "2026-12-19",
+      "bucket": "pkg:katex",
+      "kib": 344,
+      "lane": "WORKER-SIZE-TRIM B1",
+      "reason": "katex left the webpack chunks (serverExternalPackages): its two layer copies were in server-chunks; OpenNext now bundles node_modules/katex once. server-chunks pin lowered 4911 -> 4365 KiB in the same change; WORKER-SIZE 17630 -> 17348 KiB."
+    }
+  ]
 }
