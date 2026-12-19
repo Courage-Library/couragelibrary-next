@@ -38,16 +38,17 @@
   "MOCK-MEDIUM (migration 163, owner Step 0 approved 2026-12-09): NO new SECURITY DEFINER function — fn_mock_build (B-service, public, pg_temp) and fn_qf_guard_mock_question_version (B-trigger, public, pg_temp) are replaced IN PLACE (same signature, class, search_path and grants); fn_public_exam_mocks (A, migration 145) is re-created (DROP + CREATE, one more result column: medium) with the same signature, class, search_path and anon / authenticated grants (still SECDEF_PUBLIC_OK); the 5 new functions (fn_mock_medium_fits, fn_mock_question_used_elsewhere, fn_mock_eligible_counts, fn_mock_in_full_series — service_role only; fn_mock_tests_medium_lock — no EXECUTE grant) are SECURITY INVOKER, search_path '' — every max unchanged",
   "QUESTION-SUBTOPIC-MAP (migration 164, owner Step 0 decisions 2026-12-09): max total raised by exactly 1 and B-service by 1 for fn_question_subtopic_apply — a NEW reviewed service-role-only function (the ONE audited writer of questions.subtopic_id: every subtopic must belong to the question's topic, one admin_audit_logs row per question), search_path \"\"; no client grant, client_executable_callable / A / anon_or_public unchanged. fn_publish_question_version (B-service, public, pg_temp) is replaced IN PLACE (same signature, class, search_path and grants; + QF_SUBTOPIC_REQUIRED); fn_question_subtopic_fits and fn_question_subtopic_suggestions_guard are SECURITY INVOKER (not listed)",
   "SECURITY-HARDENING (migration 167, owner answers 2026-12-10): max total raised by exactly 1 and B-service by 1 for fn_qa_fixture_purge_questions — a NEW reviewed service-role-only function (deletes ONLY archived, unreferenced questions of the QA exam on an is_qa_fixture topic — options, answers, authoring, sources, versions, questions — and writes ONE QA_FIXTURE_PURGE admin_audit_logs row), search_path \"\"; no client grant, client_executable_callable / A / anon_or_public unchanged. 167 applied 2026-12-10 11:4x UTC; its pending_migration marker is removed. fn_find_or_create_battle_room, fn_memory_lock_add, fn_memory_lock_answer, fn_check_practice_answer, fn_public_hindi_question_count, fn_mock_test_published (A) and fn_qf_enforce_question_version_integrity, fn_qf_enforce_question_child_integrity, fn_qf_enforce_authoring_integrity (B-trigger) are replaced IN PLACE (same signature, class, search_path and grants); fn_question_student_visible, fn_question_encountered, fn_memory_lock_servable_ids, fn_qa_fixture_question_purgeable and fn_guard_taxonomy_qa_fixture_flag are SECURITY INVOKER (not listed)",
-  "ONBOARD-1 (migration 177, owner GO Phase A 2026-12-19): max UNCHANGED — 177 DROPped the F0 fn_save_onboarding signature and CREATEd the new one in the same migration (same class A, search_path \"\", authenticated only), so every live count is the same as before; the F0 entry was removed after the apply. The other new 177 functions are SECURITY INVOKER (not listed)."
+  "ONBOARD-1 (migration 177, owner GO Phase A 2026-12-19): max UNCHANGED — 177 DROPped the F0 fn_save_onboarding signature and CREATEd the new one in the same migration (same class A, search_path \"\", authenticated only), so every live count is the same as before; the F0 entry was removed after the apply. The other new 177 functions are SECURITY INVOKER (not listed).",
+  "RBAC-FIX 178 (owner decisions 20 Dec 2026, docs/auth/RBAC_FIX_DESIGN.md): max total / client_executable_callable / A raised by exactly 6 for fn_is_owner, fn_has_permission, fn_my_access, fn_team_role_save, fn_team_role_archive and fn_team_member_set — NEW reviewed client entrypoints (authenticated only, auth.uid() only; the three writers refuse anyone but the Owner, MFA included); and max total raised by exactly 1 and B-service by 1 for fn_team_roles_of (service_role only, at most 1000 ids, role keys only); anon_or_public unchanged; the 7 entries carry pending_migration until 178 is applied (remove the marker in the apply change). The INVOKER helpers fn_team__mfa_ok, fn_team__audit, fn_team__role_snapshot and the five fn_team__guard_* trigger functions are not listed (no EXECUTE for any client role)"
  ],
  "max": {
-  "total": 137,
-  "client_executable_callable": 62,
+  "total": 144,
+  "client_executable_callable": 68,
   "anon_or_public": 10,
-  "A": 62,
+  "A": 68,
   "C": 0,
   "B-trigger": 18,
-  "B-service": 44,
+  "B-service": 45,
   "B-internal": 1
  },
  "public_ok": [
@@ -1018,6 +1019,67 @@
    "client": [],
    "search_path": "\"\"",
    "reason": "SECURITY-HARDENING (migration 167, owner answers 2026-12-10): purge QA fixture questions — refuses unless every id is archived, on the QA exam (qa-syllabus-test), on an is_qa_fixture topic and unreferenced by any foreign key outside its own rows; deletes options, answers, authoring, sources, versions, questions under the anchored app.qa_fixture_purge exemption of the 3 delete guards; ONE QA_FIXTURE_PURGE audit row; service_role only (E2E fixture delete / sweep)"
+  },
+  "fn_is_owner()": {
+   "class": "A",
+   "client": [
+    "authenticated"
+   ],
+   "search_path": "\"\"",
+   "reason": "RBAC-FIX 178 (owner decisions 20 Dec 2026): the caller is the single Owner AND the MFA rule holds; auth.uid() only; boolean only; authenticated only",
+   "pending_migration": "20261220000178_team_access_model.sql"
+  },
+  "fn_has_permission(p_key text)": {
+   "class": "A",
+   "client": [
+    "authenticated"
+   ],
+   "search_path": "\"\"",
+   "reason": "RBAC-FIX 178: THE permission check (Owner, or a live role of the caller holds the key; AAL2 when security_settings.admin_mfa_required); auth.uid() only — no caller-supplied user id; boolean only; authenticated only",
+   "pending_migration": "20261220000178_team_access_model.sql"
+  },
+  "fn_my_access()": {
+   "class": "A",
+   "client": [
+    "authenticated"
+   ],
+   "search_path": "\"\"",
+   "reason": "RBAC-FIX 178: the caller's own team access in one call (roles, permissions empty unless the MFA rule holds); auth.uid() only; authenticated only",
+   "pending_migration": "20261220000178_team_access_model.sql"
+  },
+  "fn_team_role_save(p_role_id uuid, p_key text, p_name text, p_description text, p_permissions text[])": {
+   "class": "A",
+   "client": [
+    "authenticated"
+   ],
+   "search_path": "\"\"",
+   "reason": "RBAC-FIX 178: create / edit a team role — refuses unless fn_is_owner() (MFA included); owner-only and unknown permissions refused; one admin_audit_logs row per change; authenticated only",
+   "pending_migration": "20261220000178_team_access_model.sql"
+  },
+  "fn_team_role_archive(p_role_id uuid, p_archived boolean)": {
+   "class": "A",
+   "client": [
+    "authenticated"
+   ],
+   "search_path": "\"\"",
+   "reason": "RBAC-FIX 178: archive / restore a team role — Owner only (MFA included); audited; authenticated only",
+   "pending_migration": "20261220000178_team_access_model.sql"
+  },
+  "fn_team_member_set(p_user_id uuid, p_role_ids uuid[])": {
+   "class": "A",
+   "client": [
+    "authenticated"
+   ],
+   "search_path": "\"\"",
+   "reason": "RBAC-FIX 178: set an account's team roles — Owner only (MFA included); the Owner can never be a member; audited; authenticated only",
+   "pending_migration": "20261220000178_team_access_model.sql"
+  },
+  "fn_team_roles_of(p_user_ids uuid[])": {
+   "class": "B-service",
+   "client": [],
+   "search_path": "\"\"",
+   "reason": "RBAC-FIX 178: role keys of at most 1000 accounts (ranking exclusion, Team label, users directory); service_role only",
+   "pending_migration": "20261220000178_team_access_model.sql"
   }
  }
 }

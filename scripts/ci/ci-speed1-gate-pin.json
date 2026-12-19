@@ -43,7 +43,8 @@
   "ONBOARD-1",
   "ONBOARD-1-SELFTEST",
   "WORKER-SIZE-TRIM",
-  "KATEX-ONE-COPY"
+  "KATEX-ONE-COPY",
+  "RBAC-178"
  ],
  "offline_before": [
   "CI-SUPPORT",

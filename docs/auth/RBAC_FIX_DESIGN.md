@@ -1,6 +1,9 @@
 # RBAC-FIX — revised design: owner-controlled roles built from fixed permissions
 
-Status: **DRAFT for owner review** (20 Dec 2026). No migration is written until the owner accepts this.
+Status: **ACCEPTED with changes** (owner, 20 Dec 2026): ★1–★3 as proposed; ★4 (§4b: taxonomy writes, `premium_system_configs` and
+`admin_audit_logs` reads) on condition — the proof is §11, the Staff-preset live check is a 179 gate. The Owner is the
+owner's real admin account, not the QA admin. Migration 178 is **drafted** (§10), not applied: production backup, dry
+run and apply wait for the owner's "go DB".
 Step 0 verdict (unchanged): **not exploitable** — `user_metadata` decides nothing. This design replaces the fixed
 `admin` / `staff` roles in `app_metadata` with a permission model the owner controls.
 
@@ -40,7 +43,7 @@ Step 0 verdict (unchanged): **not exploitable** — `user_metadata` decides noth
 `app_metadata.role` and `user_metadata` decide nothing after R-A. `app_metadata.role` stays populated until R-A3 so
 the previous release can be rolled back to.
 
-## 2. Permission list (proposal — owner to confirm the ★ lines)
+## 2. Permission list (accepted 20 Dec 2026 — 61 keys, 11 owner-only; the code copy is `lib/auth/permissions.ts`)
 
 Built from all 63 admin pages and the 268 exported admin actions / API handlers on main 481301d4 (the MFA page stays
 open to every team member).
@@ -145,7 +148,7 @@ open to every team member).
 | `current_affairs.delete` | delete article | **S** | change |
 
 Drafts stay with their editors: discarding a draft, deleting a syllabus node in a draft or an exam post is **edit**, not
-delete. ★ = please confirm.
+delete. ★ = accepted by the owner (20 Dec 2026).
 
 **Intended changes in R-A** (everything else is the same for every account): the deletes marked **S** above become
 owner-only; `institutes.manage` leaves Staff; staff loses 4 intelligence reads and 19 adaptive reads that have no
@@ -170,10 +173,9 @@ If the ★ lines in §4b are accepted, staff also loses direct RLS writes to the
 |---|---|---|
 | `fn_is_owner()` | authenticated | caller is the Owner **and** MFA satisfied |
 | `fn_has_permission(key)` | authenticated | Owner, or a non-archived role of the caller holds `key`; **and** AAL2 when the MFA flag is on |
-| `fn_is_team()` | authenticated | Owner or any role (MFA included) — shell link, "Team" label |
-| `fn_my_access()` | authenticated | `{uid, is_owner, roles[], permissions[], mfa_required, aal}` — ONE call per request for the server guard + sidebar |
-| `fn_team_role_save / _archive`, `fn_team_role_set_permissions`, `fn_team_member_set` | authenticated | refuse unless `fn_is_owner()` (MFA included); write the audit row |
-| `fn_team_user_ids()` | service_role | for ranking exclusion and the public "Team" label |
+| `fn_my_access()` | authenticated | `{uid, is_owner, is_team, roles[], permissions[], mfa_required, aal, mfa_ok}` — ONE call per request for the server guard + sidebar; `permissions` is empty unless the MFA rule holds; `is_team` (shell link, "Team" label) is never an authorization |
+| `fn_team_role_save(id, key, name, description, permissions[])`, `fn_team_role_archive(id, archived)`, `fn_team_member_set(user, roles[])` | authenticated | refuse unless `fn_is_owner()` (MFA included); one audit row per real change (`TEAM_ROLE_CREATE / _UPDATE / _ARCHIVE / _RESTORE`, `TEAM_MEMBER_SET`); codes `FORBIDDEN`, `INVALID_INPUT`, `DUPLICATE`, `UNKNOWN_PERMISSION`, `OWNER_ONLY_PERMISSION`, `NOT_FOUND`, `ARCHIVED`, `INVALID_ROLE`, `IS_OWNER` |
+| `fn_team_roles_of(user_ids[])` | service_role | role keys of at most 1000 accounts — ranking exclusion, the "Team" label, the users directory |
 | `fn_has_batch_faculty_access(batch)` / `fn_can_evaluate_submission(sub)` / `fn_is_batch_member(batch, roles)` / `fn_is_institute_member(inst, roles)` | authenticated | **one-argument versions on `auth.uid()`** (G6) + AAL2 for faculty roles; the two-argument versions lose client EXECUTE |
 
 In policies the call is written `(SELECT public.fn_has_permission('key'))` so Postgres evaluates it once per statement.
@@ -244,7 +246,7 @@ the generator refuses to finish if a policy or function is left unmapped.
 
 | Step | What | Behaviour change | Gate |
 |---|---|---|---|
-| **178 team_access_model** | tables, catalog seed, presets, functions, triggers, audit codes; backfill (§8) | none — nothing reads it yet | RBAC-MODEL-LIVE |
+| **178 team_access_model** | tables, catalog seed, presets, functions, triggers, audit codes; backfill (§8) | none — nothing reads it yet | RBAC-178 (offline) + RBAC-178-LIVE |
 | **App release R-A** | `lib/auth/access.ts`, every guard by permission, sidebar, G4 call sites, QA identity script writes `team_members` too | the intended changes in §2 | offline list + SEC1B/1C/1D, PAGE-AUTH |
 | **179 team_access_switch** (after R-A is live) | generated rewrite (102 pattern, from the live definitions) of the 90 policies + 15 functions (§4b) + public identities from `fn_jwt_is_*` to `fn_has_permission('…')`; institutes INSERT by `institutes.manage` only (G1); one-argument faculty helpers (G6); `fn_jwt_is_*` become shims on `fn_is_team()` | DB matches the app | RBAC-SWITCH-LIVE equivalence matrix + negative controls; **one live dispatch** |
 | **R-M** | MFA flag on (§6) | MFA enforced in the DB too | 2 dispatches |
@@ -256,7 +258,8 @@ Rollback chain: 179 rollback first (restores the 102/111 bodies), then the app r
 
 ## 8. Backfill (in 178, counts only in any output)
 
-- Owner = the single admin account outside the QA test domain. The migration **aborts** unless exactly one exists.
+- Owner = the single admin account outside the three QA test domains of `lib/admin/test-accounts.ts`, holding a verified
+  authenticator. The migration **aborts** unless exactly one such admin exists and it has a verified TOTP factor.
 - Every other admin → Admin preset; every staff → Staff preset; every `app_metadata.role = faculty` → Faculty preset.
 - Assertions: owner 1; members per preset equal the live counts read in Step 1; no student gains a row.
 
@@ -277,3 +280,53 @@ Rollback chain: 179 rollback first (restores the 102/111 bodies), then the app r
 - Updated: SEC1B/1C/1D, PAGE-AUTH, ADMIN-MFA, SECDEF-RATCHET (+ allow-list), SERVICE-ROLE-RPC-GRANTS, and the 14
   gates that act as qa-admin on owner-only actions (pay, pricing, Pro, exam publish) move to rolled-back owner
   simulation or flip to "denied".
+
+## 10. Migration 178 as drafted (20 Dec 2026, branch `sec/rbac-fix`, NOT applied)
+
+Files: `supabase/migrations/20261220000178_team_access_model.sql`, `docs/database/rollback/178_rollback.sql`,
+`lib/auth/permissions.ts` (the code list), gates `scripts/test_rbac_178.cjs` (offline, in the CI offline list) and
+`scripts/live/test_rbac_178.cjs` (RBAC-178-LIVE; joins the CI live job in the apply change, like ONBOARD-1-LIVE).
+
+- **Additive only.** No existing policy, function or table changes; `app_metadata` is read, never written. The
+  current code keeps deciding everything until the R-A release and 179.
+- **Preflight** (`RBAC_178_PREFLIGHT`): 177 applied; no 178 object exists; only `admin` / `staff` / `faculty` in
+  `app_metadata.role`; exactly one admin outside the QA test domains, with a verified TOTP factor.
+- **Tables:** RLS on, **no** privilege for anon, authenticated or service_role — only the functions read or write.
+- **Guards** (triggers): no owner-only or retired permission in a role; the Owner never a member; no member for an
+  archived role; `team_owner` UPDATE / DELETE / TRUNCATE refused (a new Owner = a reviewed migration); catalog rows
+  never deleted, key fixed, owner-only never back to false; roles archived, never deleted, key and built-in flag fixed.
+- **Functions:** 7 SECURITY DEFINER (6 for authenticated, `fn_team_roles_of` for service_role) and 8 INVOKER helpers
+  with no client EXECUTE; all `search_path ''`; identity is `auth.uid()` only.
+- **Post-check** inside the migration: one Owner; members equal the app_metadata holders less the Owner, each with the
+  preset of their role; 61 keys / 11 owner-only; preset sizes admin 50, staff 30, faculty 2, support 6, moderator 3.
+  Then one `TEAM_BACKFILL` audit row (counts only, actor `migration-178`).
+- **SECDEF allow-list:** +7 entries marked `pending_migration` (max total 137 → 144, client / A 62 → 68, B-service
+  44 → 45); the ratchet and the two live total pins subtract pending entries until the apply. The 11 offline gates that
+  pin the totals were updated with the 178 raise (and their negative-control anchors).
+- **Rollback:** drops the 15 functions and 5 tables; the `TEAM_*` audit rows stay (append-only).
+
+**Local restore test** (heavy — after the owner says WORKER-SIZE-TRIM's dispatch is done; LOCAL_PG_TEST.md):
+`local-pg up` → `test_rbac_178.cjs --local=54329 --seed` (5 fixture accounts + a verified TOTP factor, local only — the
+restore has no accounts) → `--local=54329 --pre` → `local-pg apply` → `--local=54329` → `local-pg rollback` →
+`local-pg counts` → `local-pg down`.
+
+**Production** (after "go DB" only): CI-DB-WAIT → backup `pre-178` `--resilient` (100%) → one TLS check →
+`test_rbac_178.cjs --pre` → dry run → apply → `test_rbac_178.cjs` → ledger → remove the `pending_migration` markers
+and add RBAC-178-LIVE to the CI live job in the same local commit → push only on "release".
+
+## 11. ★4 proof — no staff page or action reads the four tables through the user's session
+
+Scope: `canonical_taxonomy_nodes`, `taxonomy_node_aliases`, `premium_system_configs`, `admin_audit_logs`.
+
+- **Code (main 481301d4):** 94 `.from()` call sites in 49 files. The only ones on the signed-in user's client are
+  **taxonomy reads** (`app/(site)/admin/syllabus/[id]/page.tsx`, `learning-resolver.service.ts` ×5). Taxonomy reads stay
+  open to `questions.view` (Staff has it), so they are unaffected. No session-client write to a taxonomy table exists.
+- Every `premium_system_configs` and `admin_audit_logs` access uses the service-role client (`taxonomy.service.ts`,
+  `admin/actions.ts`, the adaptive, current-affairs, question-factory, lesson-authoring, pattern- and syllabus-intake
+  services, coverage, the lookup route, `admin-content-studio.service.ts`); `sitemap.ts` uses the anon client and reads
+  none of the four.
+- **Database:** the catalog check (INVOKER functions, views, policies and grants that touch the four tables and that
+  authenticated can reach) — result recorded below when the read-only query has run.
+- **Live check (179 gate, CI only — lanes never sign in live):** the Staff preset opens every admin page it can open
+  today and every staff action still answers; it runs in the 179 dispatch next to the equivalence matrix (§9).
+

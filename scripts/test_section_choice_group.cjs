@@ -502,6 +502,7 @@ try {
       // + SECURITY-HARDENING (167, +1 for fn_qa_fixture_purge_questions), with its rule line
       && a.max.total === 135 + (a.rules.some((x) => /^QUESTION-SUBTOPIC-MAP \(migration 164/.test(x)) && a.functions['fn_question_subtopic_apply(p_items jsonb, p_actor_id uuid, p_actor_email text)'] ? 1 : 0)
         + (a.rules.some((x) => /^SECURITY-HARDENING \(migration 167, owner answers 2026-12-10\): max total raised by exactly 1 and B-service by 1 for fn_qa_fixture_purge_questions /.test(x)) && a.functions['fn_qa_fixture_purge_questions(p_question_ids uuid[], p_reason text)'] ? 1 : 0)
+        + (a.rules.some((x) => /^RBAC-FIX 178 \(owner decisions 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md\): max total \/ client_executable_callable \/ A raised by exactly 6 for fn_is_owner, /.test(x)) && a.functions['fn_has_permission(p_key text)'] ? 7 : 0) // RBAC-FIX 178: +7
       && ['fn_mock_build_state(p_mock_test_id uuid)', 'fn_mock_build(p_mock_test_id uuid, p_plan jsonb)', 'fn_attempt_answer_writable(p_attempt_id uuid, p_mock_question_id uuid)'].every((k) => a.functions[k])
       && !Object.keys(a.functions).some((k) => /choice/.test(k));
     check('D-12 the allow-list records 161: no new SECURITY DEFINER, max total 135 unchanged, the 3 replaced entries kept', Boolean(ok));

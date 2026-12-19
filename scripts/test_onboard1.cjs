@@ -350,7 +350,8 @@ async function suite(src) {
     // 177 replaces the F0 signature 1 for 1 (DROP + CREATE): no pending marker (it would lower the pre-apply max below the
     // live count), and max stays at its 176 state (137 / client_executable_callable 62 / A 62) with or without the F0 entry
     assert(!e.pending_migration && (!al.functions[OLD] || !al.functions[OLD].pending_migration), 'no pending_migration marker on either signature');
-    assert(al.max.total === 137 && al.max.client_executable_callable === 62 && al.max.A === 62, `max unchanged by 177: ${al.max.total} / ${al.max.client_executable_callable} / ${al.max.A}`);
+    const r178 = al.rules.some((r) => /^RBAC-FIX 178 \(owner decisions 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md\): max total \/ client_executable_callable \/ A raised by exactly 6 for fn_is_owner, /.test(r)) ? 1 : 0; // the LATER reviewed raise RBAC-FIX 178 (+7 / +6 / +6)
+    assert(al.max.total === 137 + 7 * r178 && al.max.client_executable_callable === 62 + 6 * r178 && al.max.A === 62 + 6 * r178, `max unchanged by 177: ${al.max.total} / ${al.max.client_executable_callable} / ${al.max.A}`);
     assert(al.rules.some((r) => /^ONBOARD-1 \(migration 177, owner GO Phase A 2026-12-19\): max UNCHANGED/.test(r)), 'the ONBOARD-1 rule line');
     for (const fn of ['fn_username_rule_check', 'fn_username_auto_pick', 'fn_username_report', 'fn_admin_force_rename']) assert(!Object.keys(al.functions).some((k) => k.startsWith(fn + '(')), `${fn} is INVOKER — not listed`);
     const t = read('types/database.ts');

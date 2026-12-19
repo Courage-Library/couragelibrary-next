@@ -305,10 +305,12 @@ function s11(allow = SRC.allow) {
   let a;
   try { a = JSON.parse(allow); } catch { return { ok: false, detail: 'allow-list does not parse' }; }
   const e = a.functions['fn_question_subtopic_apply(p_items jsonb, p_actor_id uuid, p_actor_email text)'];
+  // + the LATER reviewed raise RBAC-FIX (178: +7 total, +6 client / A, +1 B-service), with its rule line
+  const rbac178 = a.rules.some((r) => /^RBAC-FIX 178 \(owner decisions 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md\): max total \/ client_executable_callable \/ A raised by exactly 6 for fn_is_owner, /.test(r));
   const ok = e && e.class === 'B-service' && Array.isArray(e.client) && e.client.length === 0 && e.search_path === '""' && /^QUESTION-SUBTOPIC-MAP \(migration 164/.test(e.reason || '')
     && a.rules.some((r) => /^QUESTION-SUBTOPIC-MAP \(migration 164, owner Step 0 decisions 2026-12-09\): max total raised by exactly 1 and B-service by 1 for fn_question_subtopic_apply /.test(r))
     // + the LATER reviewed raise SECURITY-HARDENING (167, +1 total / B-service for fn_qa_fixture_purge_questions), with its rule line
-    && a.max.total === 136 + (a.rules.some((r) => /^SECURITY-HARDENING \(migration 167, owner answers 2026-12-10\): max total raised by exactly 1 and B-service by 1 for fn_qa_fixture_purge_questions /.test(r)) ? 1 : 0) && a.max['B-service'] === 43 + (a.rules.some((r) => /^SECURITY-HARDENING \(migration 167, owner answers 2026-12-10\): max total raised by exactly 1 and B-service by 1 for fn_qa_fixture_purge_questions /.test(r)) ? 1 : 0) && a.max.client_executable_callable === 62 && a.max.A === 62 && a.max.anon_or_public === 10
+    && a.max.total === 136 + (a.rules.some((r) => /^SECURITY-HARDENING \(migration 167, owner answers 2026-12-10\): max total raised by exactly 1 and B-service by 1 for fn_qa_fixture_purge_questions /.test(r)) ? 1 : 0) + (rbac178 ? 7 : 0) && a.max['B-service'] === 43 + (a.rules.some((r) => /^SECURITY-HARDENING \(migration 167, owner answers 2026-12-10\): max total raised by exactly 1 and B-service by 1 for fn_qa_fixture_purge_questions /.test(r)) ? 1 : 0) + (rbac178 ? 1 : 0) && a.max.client_executable_callable === 62 + (rbac178 ? 6 : 0) && a.max.A === 62 + (rbac178 ? 6 : 0) && a.max.anon_or_public === 10
     && !Object.keys(a.functions).some((k) => /fn_question_subtopic_(fits|suggestions_guard)/.test(k))
     && a.functions['fn_publish_question_version(p_version_id uuid, p_actor uuid)']?.class === 'B-service';
   return { ok: Boolean(ok), detail: JSON.stringify({ e, max: a.max }) };
@@ -413,7 +415,7 @@ try {
     ['N-8 the rule without the parent check → S-6', () => s6(brk(SRC.mig, 'JOIN public.canonical_taxonomy_nodes s ON s.parent_id = q.canonical_topic_id', 'JOIN public.canonical_taxonomy_nodes s ON true')).ok],
     ['N-9 the flag set on every exam → S-8', () => s8(brk(SRC.mig, " WHERE slug = 'ssc-gd-constable';\n    GET DIAGNOSTICS", ';\n    GET DIAGNOSTICS')).ok],
     ['N-10 the rollback without the restore → S-10', () => s10(SRC.rb.slice(0, SRC.rb.indexOf(PUB_HEAD)) + SRC.rb.slice(SRC.rb.indexOf('$function$;') + '$function$;'.length)).ok],
-    ['N-11 the allow-list max not raised → S-11', () => s11(brk(SRC.allow, '"total": 137', '"total": 136')).ok],
+    ['N-11 the allow-list max not raised → S-11', () => s11(brk(SRC.allow, '"total": 144', '"total": 143')).ok],
     ['N-12 a looser threshold (ratio 1) → P-1', () => p1(brk(SRC.suggest, 'export const SUGGEST_MIN_LEAD = 1;', 'export const SUGGEST_MIN_LEAD = 0;')).ok],
     ['N-13 the AI checker accepting an unknown question → P-2', () => p2(brk(SRC.ai, '      errors.push({ path: `${p}.question_id`, message: "Not one of this prompt\'s questions (unknown id)." });\n      return;\n', '      accepted.push({ questionId: String(it.question_id), subtopicId: String(it.subtopic_id), rationale: "" });\n      return;\n')).ok],
     ['N-14 the AI checker accepting another topic\'s subtopic → P-2', () => p2(brk(SRC.ai, '? sIds.get(it.subtopic_id.toLowerCase()) : undefined;', '? it.subtopic_id : undefined;')).ok],

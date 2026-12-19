@@ -88,7 +88,9 @@ function checkAllowlist(s = SRC) {
     // QUESTION-SUBTOPIC-MAP (164): fn_question_subtopic_apply, a reviewed service-role-only writer
     [/^QUESTION-SUBTOPIC-MAP \(migration 164, owner Step 0 decisions 2026-12-09\): max total raised by exactly 1 and B-service by 1 for fn_question_subtopic_apply /, { total: 1, 'B-service': 1 }],
     // SECURITY-HARDENING (167): fn_qa_fixture_purge_questions, a reviewed service-role-only QA fixture purge
-    [/^SECURITY-HARDENING \(migration 167, owner answers 2026-12-10\): max total raised by exactly 1 and B-service by 1 for fn_qa_fixture_purge_questions /, { total: 1, 'B-service': 1 }]];
+    [/^SECURITY-HARDENING \(migration 167, owner answers 2026-12-10\): max total raised by exactly 1 and B-service by 1 for fn_qa_fixture_purge_questions /, { total: 1, 'B-service': 1 }],
+    // RBAC-FIX (178): 6 reviewed client entrypoints (authenticated, auth.uid() only) + 1 service-role read
+    [/^RBAC-FIX 178 \(owner decisions 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md\): max total \/ client_executable_callable \/ A raised by exactly 6 for fn_is_owner, /, { total: 7, client_executable_callable: 6, A: 6, 'B-service': 1 }]];
   for (const [re, d] of LATER) {
     assert(a.rules.some((r) => re.test(r)), `a later raise's rule line is missing: ${re.source.slice(1, 40)}`);
     for (const [k, n] of Object.entries(d)) want[k] += n;
@@ -131,9 +133,9 @@ test('AX-5 negative controls: each broken variant is caught', () => {
     ['extra DDL', () => checkMigration({ ...SRC, mig: SRC.mig + '\nALTER TABLE public.user_profiles ADD COLUMN x int;\n' })],
     ['rollback drops something else too', () => checkRollback({ ...SRC, rb: SRC.rb + 'DROP TABLE public.user_profiles;\n' })],
     ['rollback without chain line', () => checkRollback(mut('rb', '-- ROLLBACK-CHAIN: run first: none\n', ''))],
-    ['allow-list max raised by one more', () => checkAllowlist(mut('allow', '"total": 137', '"total": 138'))],
+    ['allow-list max raised by one more', () => checkAllowlist(mut('allow', '"total": 144', '"total": 145'))],
     ['a later raise without its rule line', () => checkAllowlist(mut('allow', '"MOCK-SAFETY-1 (migration 160, owner GO 2026-12-06): max total raised', '"MOCK-SAFETY-1 (migration 160): max total raised'))],
-    ['B-service raised beyond the documented raise', () => checkAllowlist(mut('allow', '"B-service": 44', '"B-service": 45'))],
+    ['B-service raised beyond the documented raise', () => checkAllowlist(mut('allow', '"B-service": 45', '"B-service": 46'))],
     ['allow-list entry with a client grant', () => checkAllowlist(mut('allow', '"client": [],\n   "search_path": "public, pg_temp",\n   "reason": "ADMIN-QA-EXCLUDE (152)', '"client": ["authenticated"],\n   "search_path": "public, pg_temp",\n   "reason": "ADMIN-QA-EXCLUDE (152)'))],
     ['live gate not wired', () => checkWiring(mut('wf', '"$Q ADMIN-QA-EXCLUDE-LIVE -- node scripts/live/test_admin_qa_exclude.cjs"', '"$Q X -- node x.cjs"'))],
   ];

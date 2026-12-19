@@ -399,7 +399,9 @@ const m8 = ({ allow, ratchet, live }) => {
   // 167 applied 2026-12-10: the marker is gone (the ratchet's pending-subtraction code stays for the next new function)
   if (!e || e.pending_migration !== undefined) p.push('purge entry still carries pending_migration although 167 is applied');
   if (!a.rules.some((r) => RULE_167.test(r))) p.push('the 167 rule line is missing');
-  if (a.max.total !== 137 || a.max['B-service'] !== 44 || a.max.client_executable_callable !== 62 || a.max.A !== 62 || a.max.anon_or_public !== 10 || a.max['B-trigger'] !== 18) p.push(`max ${JSON.stringify(a.max)} ≠ 137 / B-service 44 (others unchanged)`);
+  // + the LATER reviewed raise RBAC-FIX (178: +7 total, +6 client / A, +1 B-service), with its rule line
+  const r178 = a.rules.some((r) => /^RBAC-FIX 178 \(owner decisions 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md\): max total \/ client_executable_callable \/ A raised by exactly 6 for fn_is_owner, /.test(r)) ? 1 : 0;
+  if (a.max.total !== 137 + 7 * r178 || a.max['B-service'] !== 44 + r178 || a.max.client_executable_callable !== 62 + 6 * r178 || a.max.A !== 62 + 6 * r178 || a.max.anon_or_public !== 10 || a.max['B-trigger'] !== 18) p.push(`max ${JSON.stringify(a.max)} ≠ 137 / B-service 44 (+ RBAC-FIX 178) (others unchanged)`);
   if (Object.keys(a.functions).some((k) => /fn_question_student_visible|fn_question_encountered|fn_memory_lock_servable_ids|fn_qa_fixture_question_purgeable|fn_guard_taxonomy_qa_fixture_flag/.test(k))) p.push('an INVOKER helper is listed as SECURITY DEFINER');
   if (!/function effectiveMax\(max, functions, liveSigs\)/.test(ratchet) || !/b\.pending_migration && !liveSigs\.has\(sig\)/.test(ratchet) || !/sr5Problems\(counts, eff\.max\)/.test(ratchet)) p.push('test_secdef_ratchet.cjs does not subtract pending, not-live entries from max');
   if (!/SR-5p PENDING/.test(ratchet)) p.push('the ratchet has no SR-5p negative controls');
@@ -413,7 +415,7 @@ const M8_IN = {
 };
 withControls('M-8 SECDEF: the purge function allow-listed (B-service, no client, "", pending 167), rule line, max 137 / 44; the ratchet + live totals subtract a pending entry', m8, M8_IN, [
   ['pending_migration back on the applied purge entry', { ...M8_IN, allow: M8_IN.allow.replace('"search_path": "\\"\\"",\n   "reason": "SECURITY-HARDENING (migration 167, owner answers', '"search_path": "\\"\\"",\n   "pending_migration": "20261210000167_security_hardening.sql",\n   "reason": "SECURITY-HARDENING (migration 167, owner answers') }],
-  ['max not raised', { ...M8_IN, allow: M8_IN.allow.replace('"total": 137', '"total": 136') }],
+  ['max not raised', { ...M8_IN, allow: M8_IN.allow.replace('"total": 144', '"total": 143') }],
   ['a client grant on the purge', { ...M8_IN, allow: JSON.stringify((() => { const j = JSON.parse(M8_IN.allow); j.functions[PURGE_SIG].client = ['authenticated']; return j; })()) }],
   ['the ratchet ignores pending', { ...M8_IN, ratchet: M8_IN.ratchet.replace('sr5Problems(counts, eff.max)', 'sr5Problems(counts, base.max)') }],
   ['a live total pinned to max.total again', { ...M8_IN, live: { ...M8_IN.live, 'scripts/live/test_exam_logo1.cjs': M8_IN.live['scripts/live/test_exam_logo1.cjs'].replace('b.pending_migration && !sigs.includes(s)', 'false') } }],

@@ -291,6 +291,8 @@ const AUTH_LOGIC_PINS = {
   "lib/auth/messages.ts": "222f7d97e1088487",
   "lib/auth/mfa-ui.ts": "ceaefb1c7d6cb1c9",
   "lib/auth/mfa.ts": "7762c44cea0772a1",
+  // RBAC-FIX 178 (owner decisions 2026-12-20): the fixed permission list — pure data, no sign-in logic, nothing imports it yet
+  "lib/auth/permissions.ts": "32ba372bd3c6a6fe",
   "lib/auth/refused-google-delete.ts": "2b7a418640e139a9",
   "lib/auth/require-admin.ts": "7d8daf79093c35e7",
   "lib/auth/require-faculty.ts": "ec577b347fe280e3",
