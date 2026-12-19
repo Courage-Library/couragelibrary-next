@@ -160,18 +160,23 @@ const input = (o = {}) => ({ questions: paper(), maxScore: 50, accuracyPercentag
   });
 
   await test('F4-04 percentile only from ≥ RANK_MIN_COHORT real students; exact rank', () => {
+    // MOCK-RULES-1 P1 (updated with intent): the rule lives in lib/assessment/ranking.ts (first submitted attempt only;
+    // shared isTestAccount + team excluded; #105 order). The order itself is pinned in scripts/test_mock_rules1_p1.cjs.
+    const RK = require(path.join(ROOT, 'lib/assessment/ranking.ts'));
     assert(RANK_MIN_COHORT === 30, 'threshold 30');
-    const row = (i, score, extra = {}) => ({ userId: `u${i}`, score, createdAt: `2026-10-${String(1 + (i % 28)).padStart(2, '0')}T00:00:${String(i % 60).padStart(2, '0')}Z`, isTestAccount: false, ...extra });
+    const row = (i, score, extra = {}) => ({ userId: `u${i}`, attemptId: `a${i}`, score, wrong: 0, serverSeconds: 600, submittedAt: `2026-10-${String(1 + (i % 28)).padStart(2, '0')}T00:00:${String(i % 60).padStart(2, '0')}Z`, excluded: false, ...extra });
     const twentyNine = Array.from({ length: 29 }, (_, i) => row(i, i));
-    assert(RA.cohortStanding(twentyNine, 'u5', 5) === null, '29 students → omitted');
+    assert(RK.attemptStanding(twentyNine, 'a5').standing === null, '29 students → omitted');
     // 30 rows but one is a QA account and one student appears twice (retake) → 28 real students → omitted
-    const padded = [...Array.from({ length: 28 }, (_, i) => row(i, i)), row(90, 50, { isTestAccount: true }), { ...row(3, 99), createdAt: '2026-11-30T00:00:00Z' }];
-    assert(RA.cohortStanding(padded, 'u3', 3) === null, 'test accounts + retakes do not count toward n');
+    const padded = [...Array.from({ length: 28 }, (_, i) => row(i, i)), row(90, 50, { excluded: true }), { ...row(3, 99), attemptId: 'a3-retake', submittedAt: '2026-11-30T00:00:00Z' }];
+    assert(RK.attemptStanding(padded, 'a3').standing === null, 'test accounts + retakes do not count toward n');
     const thirty = Array.from({ length: 30 }, (_, i) => row(i, i));
-    eq(RA.cohortStanding(thirty, 'u10', 10), { rank: 20, percentile: 34, n: 30 }, '30 students: 19 higher, 10 of 29 others lower');
-    eq(RA.cohortStanding(thirty, 'u29', 29), { rank: 1, percentile: 100, n: 30 }, 'top');
-    assert(RA.isTestAccountEmail('qa-student@courage-library.test') && !RA.isTestAccountEmail('someone@example.com'), '.test domain = test account');
-    return 'n<30 → null; n=30 exact';
+    eq(RK.attemptStanding(thirty, 'a10').standing, { rank: 20, percentile: 34, n: 30 }, '30 students: 19 higher, 10 of 29 others lower');
+    eq(RK.attemptStanding(thirty, 'a29').standing, { rank: 1, percentile: 100, n: 30 }, 'top');
+    const retake = [...thirty, { ...row(10, 29.5), attemptId: 'a10-retake', submittedAt: '2026-12-01T00:00:00Z' }];
+    eq(RK.attemptStanding(retake, 'a10-retake'), { standing: null, firstAttempt: false }, 'a later attempt is practice: never ranked');
+    assert(RK.isRankingExcluded({ email: 'qa-student@courage-library.test', team: false }) && RK.isRankingExcluded({ email: 'ops@couragelibrary.internal', team: false }) && RK.isRankingExcluded({ email: 'x@example.com', team: true }) && !RK.isRankingExcluded({ email: 'someone@example.com', team: false }), 'shared test-account rule + team excluded');
+    return 'n<30 → null; n=30 exact; retake unranked';
   });
 
   await test('F4-05 trend: abandoned never shown, null below 2, later retakes excluded', () => {
@@ -237,8 +242,10 @@ const input = (o = {}) => ({ questions: paper(), maxScore: 50, accuracyPercentag
   await test('F4-08 builder wiring: cohort gate (fail closed), abandoned excluded, practice behind the flag', () => {
     const svc = code(read('services/assessment.service.ts'));
     const fn = svc.slice(svc.indexOf('static async getTestResult('), svc.indexOf('static async getTestLeaderboard('));
-    assert(/const standing = await AssessmentService\.realCohortStanding\(adminSb, cohortRows, candidateUserId, Number\(r\.total_score\)\);/.test(fn), 'standing from the real cohort');
-    assert(/if \(users\.size < RANK_MIN_COHORT\) return null;/.test(fn) && /if \(error\) return null;/.test(fn) && /catch \{\s*return null;\s*\}/.test(fn), 'cohort gate fails closed');
+    // MOCK-RULES-1 P1 (updated with intent): standing of THIS attempt (first submitted attempt only) from the shared rule
+    assert(/const \{ standing, firstAttempt \} = await AssessmentService\.realCohortStanding\(adminSb, cohortRows, resolvedAttemptId\);/.test(fn), 'standing from the real cohort');
+    assert(/if \(!firstAttempt \|\| users\.size < RANK_MIN_COHORT\) return \{ standing: null, firstAttempt \};/.test(fn) && /if \(error\) return null;/.test(fn) && /catch \{\s*return null;\s*\}/.test(fn), 'cohort gate fails closed');
+    assert(/unrankedPractice: !firstAttempt,/.test(fn), 'a later attempt is flagged as unranked practice');
     assert(!/totalParticipants|averageScore|topScore|Math\.max\(1, rankedCandidates/.test(fn), 'old unthresholded standing removed');
     assert(/status: att\.get\(x\.attempt_id\)\?\.status \?\? "abandoned"/.test(fn) && /buildTrend\(/.test(fn), 'trend: unknown / abandoned attempts excluded');
     assert(/if \(isPracticeEnabled\(\) && wrongTopicIds\.length > 0\)/.test(fn) && /servableTopicCounts\(sb, wrongTopicIds, examId \?\? "PUBLIC_EXAMS"\)/.test(fn), 'practice links only with practice on and servable questions');

@@ -58,7 +58,7 @@ const btnSoft = `${btn} bg-cl-blue-tint text-cl-blue-text hover:bg-cl-blue-line`
 const btnOutline = `${btn} border-[1.5px] border-cl-line bg-cl-white text-cl-charcoal hover:bg-cl-cloud`;
 
 export function ResultViewClient({ data }: { data: TestResultSummary }) {
-  const { result, test, standing, security, sections, reviewQuestions, analysis, rewards } = data;
+  const { result, test, standing, unrankedPractice, security, sections, reviewQuestions, analysis, rewards } = data;
   const coinsEnabled = useCoinsEnabled();
   const params = useSearchParams();
 
@@ -212,6 +212,11 @@ export function ResultViewClient({ data }: { data: TestResultSummary }) {
                     Leaderboard <Icon icon={ArrowRight} size={16} className="size-4" />
                   </Link>
                 </div>
+              ) : unrankedPractice ? (
+                // MOCK-RULES-1 P1 (decision 105): a later attempt is practice — plain text, never a rank
+                <p className="mt-auto rounded-xl border border-dashed border-cl-mist bg-cl-cloud px-3 py-2 text-caption text-cl-slate" data-rank-note="practice">
+                  Practice attempt, unranked. Only your first attempt of a mock is ranked.
+                </p>
               ) : (
                 <p className="mt-auto rounded-xl border border-dashed border-cl-mist bg-cl-cloud px-3 py-2 text-caption text-cl-slate" data-rank-note="">
                   Rank &amp; percentile appear once enough students take this mock

@@ -117,8 +117,13 @@ const { SAVE_GRACE_SECONDS } = require(path.join(ROOT, 'lib/assessment/finalize.
     Date.now = realNow;
     assert(b >= a && b - a < 1000, 'device clock change ignored');
     const timer = code(read('components/assessment/assessment-timer.tsx'));
-    assert(/deadlineRef\.current = monotonicNowMs\(\) \+ Math\.max\(0, initialRemainingSeconds\) \* 1000/.test(timer) && !/Date\.now\(\)/.test(timer), 'anchored on the monotonic clock');
-    assert(/<AssessmentTimer initialRemainingSeconds=\{session\.remainingSeconds\}/.test(read('app/(site)/mock-tests/[id]/take/player-client.tsx')), 'seeded by the server value');
+    // MOCK-RULES-1 P1 (updated with intent): the deadline counts from the page's monotonic anchor, taken at hydration
+    // before the fullscreen gate, so the gate wait is not added to the countdown
+    assert(/deadlineRef\.current = anchoredDeadlineMs\(initialRemainingSeconds, anchorMs, monotonicNowMs\(\)\)/.test(timer) && !/Date\.now\(\)/.test(timer), 'anchored on the monotonic clock');
+    const player = read('app/(site)/mock-tests/[id]/take/player-client.tsx');
+    assert(/<AssessmentTimer initialRemainingSeconds=\{session\.remainingSeconds\} anchorMs=\{pageAnchorMs\}/.test(player), 'seeded by the server value + the page anchor');
+    assert(/const \[pageAnchorMs\] = useState<number \| null>\(\(\) => \(typeof window === "undefined" \? null : monotonicNowMs\(\)\)\);/.test(player), 'page anchor taken once at hydration (monotonic)');
+    assert(player.indexOf('const [pageAnchorMs]') < player.indexOf('if (!isExamStarted) {'), 'anchor taken before the fullscreen gate returns');
   });
 
   await test('PR-04 reload: answers + time from the server; expired → submit / finalize, then the result page', () => {

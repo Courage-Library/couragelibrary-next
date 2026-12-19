@@ -33,6 +33,25 @@ DESIGN-V2-1 keeps the admin pinned to its current look (514 palette-B + 2,971 le
 `scripts/email/build-auth-templates.cjs` hard-codes the BRAND-3 colours (`#1d4ed8`, navy `#0b1b4d`, canvas `#f7f8fc`).
 The templates live in the Supabase auth config, so the change is not UI-only: its own lane, with the auth runbook.
 
+## MOCK-RULES-1 — Phase 1 built (server-only, 19 Dec 2026); Phase 2+ wait (owner: one DB lane at a time, RBAC-FIX may go first)
+
+**Phase 1 (lane, no migration):** timer counts from the page anchor (gate time no longer added); submit drains every
+answer first (manual submit with unsent answers is not sent; auto-submit retries); per-question time capped by the server
+clock and the attempt total is server time only; ranking = first submitted attempt, shared `isTestAccount` + team
+excluded, order net marks → fewer wrong → server time → earlier submission (`lib/assessment/ranking.ts`, gate
+MOCK-RULES1-P1); submit route returns fixed codes; the result page no longer writes rewards (submit does); plain-text
+"Practice attempt, unranked" note on a later attempt (#127 screenshots with the release request).
+
+**Left for a DB phase:** the ranking still finds test / team accounts with the paged `auth.admin.listUsers` read (≤ 20
+pages, fails closed). No public table holds e-mail or role, so removing it needs a migration — e.g. a service-role
+SECURITY DEFINER function that returns the excluded ids among a given set (+1 on the SECDEF allow-list and pins).
+
+**Phase plan (Step 0, 19 Dec):** 2 attempt rules (abandoned attempt blocks a restart; "sectional" ≠ daily — trigger,
+migration) → 3 sectional timing → 4 shuffle → 5 Pro-only unranked re-attempts + Free/Pro result split → 6 rank display
+stages → 7 blueprint engine → 8 daily cycle → 9 fair play → 10 Courage All India Mock → 11 Global Rank / Rating.
+**Blueprint rounding (owner, 19 Dec):** largest remainder so each section totals exactly; ties go to Medium
+(7.5 / 11.25 / 6.25 → 7 / 12 / 6).
+
 ## LIVE-TEST-IMAGE-COLUMNS (BULK-IMPORT-IMAGES, 2026-12-16 — owner: not in that lane): live tests and battles show no images
 
 **What:** both features are switched off, so no student is affected today.

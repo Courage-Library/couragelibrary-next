@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * LEADERBOARD-GATE-1 (R12). Offline gate (TS transpile + static render; no DB, no server):
- *   LB-01 ranks only from ≥ RANK_MIN_COHORT real students' first attempts (test accounts, retakes excluded)
- *   LB-02 public rows only for opted-in students; the viewer's own rank is private; rank = 1 + higher scores (same rule
- *         as the result page's standing)
+ *   LB-01 ranks only from ≥ RANK_MIN_COHORT real students' first attempts (test / team accounts, retakes excluded)
+ *   LB-02 public rows only for opted-in students; the viewer's own rank is private; the ONE ranking rule
+ *         (lib/assessment/ranking.ts, MOCK-RULES-1 P1) — the same as the result page's standing
  *   LB-03 page: "not_enough" shows no rank, number, podium or average; "ranked" states n; opt-in default off, own choice
  *   LB-05 architect ruling: auth user_metadata never affects the leaderboard (#60)
  *   LB-04 service: fails closed (accounts unreadable → not_enough); no average / topper / podium / unthresholded rank
@@ -57,13 +57,14 @@ Module._load = function (request, parent, isMain) {
 };
 
 const LB = require(path.join(ROOT, 'lib/assessment/leaderboard.ts'));
-const RA = require(path.join(ROOT, 'lib/assessment/result-analysis.ts'));
-const row = (i, score, o = {}) => ({ userId: `u${i}`, score, accuracy: 50, timeSeconds: 600, createdAt: `2026-10-01T00:${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}Z`, isTestAccount: false, optedIn: i % 3 === 0, ...o });
+const RK = require(path.join(ROOT, 'lib/assessment/ranking.ts'));
+// MOCK-RULES-1 P1 (updated with intent): rows are the shared ranking rows (attempt, wrong answers, server time, submitted_at)
+const row = (i, score, o = {}) => ({ userId: `u${i}`, attemptId: `a${i}`, score, wrong: 0, serverSeconds: 600, submittedAt: `2026-10-01T00:${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}Z`, excluded: false, accuracy: 50, optedIn: i % 3 === 0, ...o });
 
 (async () => {
   await test('LB-01 ranks only from ≥ 30 real first attempts', () => {
     assert(LB.leaderboardView(Array.from({ length: 29 }, (_, i) => row(i, i)), 'u1').state === 'not_enough', '29 → not_enough');
-    const padded = [...Array.from({ length: 28 }, (_, i) => row(i, i)), row(90, 5, { isTestAccount: true }), row(91, 6, { isTestAccount: true }), { ...row(2, 99), createdAt: '2026-12-01T00:00:00Z' }];
+    const padded = [...Array.from({ length: 28 }, (_, i) => row(i, i)), row(90, 5, { excluded: true }), row(91, 6, { excluded: true }), { ...row(2, 99), attemptId: 'a2-retake', submittedAt: '2026-12-01T00:00:00Z' }];
     assert(LB.leaderboardView(padded, null).state === 'not_enough', 'test accounts + a retake do not reach 30');
     const v = LB.leaderboardView(Array.from({ length: 30 }, (_, i) => row(i, i)), null);
     assert(v.state === 'ranked' && v.n === 30, 'n = 30');
@@ -74,7 +75,7 @@ const row = (i, score, o = {}) => ({ userId: `u${i}`, score, accuracy: 50, timeS
     const v = LB.leaderboardView(rows, 'u10');
     assert(v.entries.every((e) => Number(e.userId.slice(1)) % 3 === 0) && v.entries.length === 10, 'only opted-in listed');
     assert(v.viewer && v.viewer.rank === 20 && v.viewer.optedIn === false && !v.entries.some((e) => e.userId === 'u10'), 'viewer sees own rank, not listed');
-    const st = RA.cohortStanding(rows.map((r) => ({ userId: r.userId, score: r.score, createdAt: r.createdAt, isTestAccount: false })), 'u10', 10);
+    const { standing: st } = RK.attemptStanding(rows, 'a10');
     assert(st.rank === v.viewer.rank && st.n === v.n, 'same rank / n as the result page');
     assert(v.entries[0].userId === 'u27' && v.entries[0].rank === 3 && v.entries.at(-1).rank === 30, `listed by real rank (u27 is 3rd: u28, u29 are not opted in): ${v.entries[0].userId}#${v.entries[0].rank}`);
   });
@@ -97,7 +98,10 @@ const row = (i, score, o = {}) => ({ userId: `u${i}`, score, accuracy: 50, timeS
     const fn = svc.slice(svc.indexOf('static async getTestLeaderboard('), svc.indexOf('\n  }\n', svc.indexOf('static async getTestLeaderboard(')));
     assert(/if \(new Set\(results\.map\(\(r\) => r\.user_id\)\)\.size < RANK_MIN_COHORT\) return notEnough;/.test(fn) && /if \(!flags\) return notEnough;/.test(fn), 'threshold + fail closed');
     assert(/leaderboardView\(/.test(fn) && !/averageScore|topScore|podium|totalParticipants/.test(fn), 'only the gated view');
-    assert(/const optIns = await AssessmentService\.leaderboardOptIns\(\);/.test(fn) && /optedIn: optIns\.has\(r\.user_id\)/.test(fn), 'opt-in from the profile column source only');
+    assert(/const optIns = await AssessmentService\.leaderboardOptIns\(\);/.test(fn) && /optedIn: optIns\.has\(r\.userId\)/.test(fn), 'opt-in from the profile column source only');
+    // MOCK-RULES-1 P1: the same ranking rows as the result page, server time from the attempt, team excluded
+    assert(/const rows = AssessmentService\.rankRows\(results, attemptsData \?\? \[\], Number\(testData\.duration_minutes\) \|\| 0\);/.test(fn) && /excluded: flags\.get\(r\.userId\)\?\.excluded \?\? false/.test(fn), 'shared ranking rows + exclusion flags');
+    assert(!/time_spent_seconds/.test(fn), 'the device-reported time is never read for the board');
   });
 
   await test('LB-05 architect ruling: auth user_metadata never affects the leaderboard (#60)', () => {
@@ -106,9 +110,13 @@ const row = (i, score, o = {}) => ({ userId: `u${i}`, score, accuracy: 50, timeS
     assert(!fs.existsSync(path.join(ROOT, 'app/(site)/mock-tests/[id]/leaderboard/actions.ts')), 'metadata opt-in action removed');
     const svc = code(read('services/assessment.service.ts'));
     const flags = svc.slice(svc.indexOf('private static async accountFlags('), svc.indexOf('private static async leaderboardOptIns('));
-    assert(/out\.set\(u\.id, \{ isTest: isTestAccountEmail\(u\.email\) \}\);/.test(flags) && !/user_metadata/.test(flags), 'account flags read the e-mail domain only, never user_metadata');
+    // MOCK-RULES-1 P1 (updated with intent): the shared test-account rule + the team via the ONE role rule, resolveRole
+    // (lib/auth/require-admin.ts — app_metadata only, its own gates pin #60)
+    assert(/out\.set\(u\.id, \{ excluded: isRankingExcluded\(\{ email: u\.email, team: resolveRole\(u\) !== null \}\) \}\);/.test(flags) && !/user_metadata/.test(flags), 'account flags: the e-mail + resolveRole only, never user_metadata');
+    assert(/import \{ resolveRole \} from "@\/lib\/auth\/require-admin";/.test(svc), 'resolveRole is the shared one from require-admin');
+    assert(!RK.isRankingExcluded({ email: 'someone@example.com', team: false, user_metadata: { role: 'admin' } }), 'a user_metadata role never excludes (#60)');
     // a student with user_metadata.leaderboard_opt_in = true is still not listed: the view only knows optedIn from the column source
-    const rows = Array.from({ length: 30 }, (_, i) => ({ userId: `u${i}`, score: i, accuracy: 50, timeSeconds: 1, createdAt: `2026-10-01T00:00:${String(i).padStart(2, '0')}Z`, isTestAccount: false, optedIn: false, user_metadata: { leaderboard_opt_in: true } }));
+    const rows = Array.from({ length: 30 }, (_, i) => ({ ...row(i, i), optedIn: false, user_metadata: { leaderboard_opt_in: true } }));
     const v = LB.leaderboardView(rows, null);
     assert(v.state === 'ranked' && v.entries.length === 0, 'metadata opt-in ignored');
   });

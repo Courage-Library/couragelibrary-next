@@ -197,6 +197,7 @@ jobs:
           q F4-RESULT node scripts/test_f4_result.cjs || fail=1
           q PROCTOR-LOG1 node scripts/test_proctor_log1.cjs || fail=1
           q LEADERBOARD-GATE1 node scripts/test_leaderboard_gate1.cjs || fail=1
+          q MOCK-RULES1-P1 node scripts/test_mock_rules1_p1.cjs || fail=1
           q F6-LEARN node scripts/test_f6_learn.cjs || fail=1
           q F7-CA node scripts/test_f7_ca.cjs || fail=1
           q F11-SUPPORT node scripts/test_f11_support.cjs || fail=1

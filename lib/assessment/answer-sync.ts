@@ -110,6 +110,8 @@ export function createAnswerSync(attemptId: string, deps: SyncDeps) {
       report();
     },
     pendingCount: () => pending.size,
+    /** MOCK-RULES-1 P1: saves on the wire right now — submit waits for them (lib/assessment/submit-flush.ts) */
+    inFlightCount: () => [...pending.values()].filter((p) => p.inFlight).length,
     status,
     isClosed: () => closed,
   };

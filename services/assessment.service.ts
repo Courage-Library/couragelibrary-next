@@ -13,11 +13,13 @@ import { ContentService } from "@/services/content.service";
 import { formatIstDateTime, calculateExamDuration, getIstDateString } from "@/lib/assessment/timing";
 import type { AttemptPosition } from "@/lib/assessment/position";
 import { WRITE_FAILURE_TAG, errorCode, reportWriteFailure } from "@/lib/ops/write-failure";
-import { SAVE_GRACE_SECONDS, attemptDeadline, isFinalizeEnabled, isPastDeadline, staleOutcome, type AttemptLike } from "@/lib/assessment/finalize";
+import { SAVE_GRACE_SECONDS, attemptDeadline, capQuestionSeconds, serverAttemptSeconds, isFinalizeEnabled, isPastDeadline, staleOutcome, type AttemptLike } from "@/lib/assessment/finalize";
 import { RANK_MIN_COHORT } from "@/lib/assessment/display-rules";
 import { resolveOwnAttempt } from "@/lib/assessment/result-access";
 import { trendGroup, type TrendGroup, type TrendSource } from "@/lib/assessment/result-ux";
-import { buildTakeaways, buildTrend, cohortStanding, isTestAccountEmail, negativeMarksLost, type CohortRow, type Standing, type Takeaway, type TrendPoint } from "@/lib/assessment/result-analysis";
+import { buildTakeaways, buildTrend, negativeMarksLost, type Standing, type Takeaway, type TrendPoint } from "@/lib/assessment/result-analysis";
+import { attemptStanding, isFirstSubmittedAttempt, isRankingExcluded, type RankRow } from "@/lib/assessment/ranking";
+import { resolveRole } from "@/lib/auth/require-admin";
 import { leaderboardView, type LeaderboardEntry } from "@/lib/assessment/leaderboard";
 import { isPracticeEnabled } from "@/lib/practice/flag";
 import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
@@ -360,6 +362,8 @@ export interface TestResultSummary {
   };
   /** null = fewer than RANK_MIN_COHORT real students: the page omits rank / percentile entirely */
   standing: TestStandingInfo | null;
+  /** MOCK-RULES-1 P1: true when this is NOT the student's first submitted attempt of the mock — practice, never ranked */
+  unrankedPractice: boolean;
   security: TestCandidateSecurityInfo;
   rewards: TestRewardSummary;
   insights: {
@@ -1547,7 +1551,8 @@ export class AssessmentService {
         mock_question_id: mockQuestionId,
         selected_option_key: selectedOption,
         is_marked_for_review: isMarkedForReview,
-        time_spent_seconds: timeSpentSeconds,
+        // MOCK-RULES-1 P1: the device's question time is capped by the server clock (time run so far, the paper's length)
+        time_spent_seconds: capQuestionSeconds(timeSpentSeconds, att.started_at, duration),
         updated_at: new Date().toISOString(),
       } as any, {
         onConflict: "attempt_id,mock_question_id",
@@ -1692,7 +1697,6 @@ export class AssessmentService {
     let correctCount = 0;
     let incorrectCount = 0;
     let attemptedCount = 0;
-    let totalTimeSpent = 0;
 
     // SECTION-CHOICE-GROUP: only the TAKEN sections are scored (normal + the chosen member): score, max score, section
     // results and the Mistake Vault never see an alternative the student did not take; the mock's totals already count
@@ -1743,7 +1747,6 @@ export class AssessmentService {
       if (ans && ans.selected_option_key) {
         attemptedCount += 1;
         const qTime = Number(ans.time_spent_seconds || 0);
-        totalTimeSpent += qTime;
         if (sec) {
           sec.attempted += 1;
           sec.time += qTime;
@@ -1793,8 +1796,9 @@ export class AssessmentService {
     // Q6: a submit that arrives after the server deadline is stamped AT the deadline (never later)
     const serverDeadline = attemptDeadline(attempt.started_at, Number(testData.duration_minutes) || 0);
     const submittedAtIso = opts?.submittedAt ?? (Date.now() > serverDeadline.getTime() ? serverDeadline.toISOString() : new Date().toISOString());
-    const authoritativeWallClockSeconds = calculateExamDuration(attempt.started_at, submittedAtIso);
-    const finalDurationSeconds = Math.max(authoritativeWallClockSeconds, totalTimeSpent);
+    // MOCK-RULES-1 P1: the attempt time is the SERVER clock only (submitted_at − started_at, within the paper length);
+    // the sum of device-reported question times no longer raises it (it is a ranking tie-break)
+    const finalDurationSeconds = serverAttemptSeconds(attempt.started_at, submittedAtIso, Number(testData.duration_minutes) || 0) ?? 0;
 
     try {
       // 1. Update attempt answers evaluation using adminSb (SILENT-FAIL-1: a failed row is logged, the submit continues)
@@ -1976,9 +1980,15 @@ export class AssessmentService {
       adminSb.from("section_results").select("*, mock_sections(id, section_name, duration_minutes)").eq("test_result_id", r.id),
       adminSb.from("mock_questions").select("id, question_order, mock_section_id, marks, negative_mark, mock_sections(id, section_name, choice_group), question_versions(id, question_id, question_text, question_image_url, options_type, question_options(id, option_key, option_text, option_image_url, order_index), question_answers(correct_option_key, explanation_md), questions(canonical_topic_id, question_sources(source_type, exam_name, year, exam_date, shift), topics:canonical_taxonomy_nodes!questions_canonical_topic_id_node_fkey(name, slug)))").eq("mock_test_id", mt.id).order("question_order"),
       adminSb.from("attempt_answers").select("mock_question_id, selected_option_key, is_marked_for_review, is_correct, evaluated_marks, time_spent_seconds").eq("attempt_id", resolvedAttemptId),
-      // F4 cohort: every scored result of this mock (only submitted attempts have a test_results row)
-      adminSb.from("test_results").select("user_id, total_score, created_at").eq("mock_test_id", mt.id).order("created_at", { ascending: true }),
+      // F4 cohort: every scored result of this mock (only submitted attempts have a test_results row); MOCK-RULES-1 P1:
+      // with its wrong answers, and the attempt's server times below (ranking order)
+      adminSb.from("test_results").select("attempt_id, user_id, total_score, incorrect_count").eq("mock_test_id", mt.id),
     ]);
+    const { data: cohortAttempts } = await adminSb
+      .from("test_attempts")
+      .select("id, user_id, started_at, submitted_at, status")
+      .eq("mock_test_id", mt.id)
+      .in("status", ["submitted", "auto_submitted", "completed", "evaluated"]);
 
     const answersList = answersRes.data || [];
     const answersMap = new Map<string, any>();
@@ -2070,10 +2080,11 @@ export class AssessmentService {
       };
     });
 
-    // F4 (R12): rank / percentile only from >= RANK_MIN_COHORT real students' first submitted attempts; never estimated
+    // F4 (R12) + MOCK-RULES-1 P1: rank / percentile only for the student's FIRST submitted attempt, among >= RANK_MIN_COHORT
+    // real students' first attempts, in the decision-105 order (lib/assessment/ranking.ts); never estimated
     const candidateUserId = attemptData.user_id;
-    const cohortRows: CohortRow[] = (allTestResultsRes.data || []).map((tr) => ({ userId: tr.user_id, score: Number(tr.total_score), createdAt: String(tr.created_at ?? ""), isTestAccount: false }));
-    const standing = await AssessmentService.realCohortStanding(adminSb, cohortRows, candidateUserId, Number(r.total_score));
+    const cohortRows = AssessmentService.rankRows(allTestResultsRes.data || [], cohortAttempts || [], Number(mt.duration_minutes) || 0);
+    const { standing, firstAttempt } = await AssessmentService.realCohortStanding(adminSb, cohortRows, resolvedAttemptId);
 
     // Identify strongest / weakest sections
     const sortedSections = [...sections].sort((a, b) => b.accuracyPercentage - a.accuracyPercentage);
@@ -2187,54 +2198,23 @@ export class AssessmentService {
         totalCoinsEarned: Number((eventData as any).actual_coins_awarded || 0),
       };
     } else {
-      // IF EVENT IS NOT FOUND: Attempt server-authoritative reconciliation ONCE via GamificationService
-      const canonicalType = (mt as any)?.mock_templates?.test_type || "sectional";
-      const awarded = await GamificationService.awardMockCompletionReward({
-        userId: candidateUserId,
-        attemptId: resolvedAttemptId,
-        testId: mt.id,
-        canonicalTestType: canonicalType,
-        totalQuestions: r.total_questions,
-        attemptedCount: r.attempted_count,
-        correctCount: r.correct_count,
-        incorrectCount: r.incorrect_count,
-        unansweredCount: r.unanswered_count,
-        timeSpentSeconds: r.time_spent_seconds,
-      });
-
-      if (awarded.isRewardEligible && awarded.totalCoinsEarned > 0) {
-        rewards = {
-          isRetake: false,
-          completionCoins: awarded.completionCoins,
-          completionReason: awarded.completionReason,
-          isAccuracyEligible: awarded.isAccuracyEligible,
-          minAttemptRequired: awarded.minAttemptRequired,
-          accuracyPercentage: awarded.accuracyPercentage,
-          accuracyBonusCoins: awarded.accuracyBonusCoins,
-          accuracyReason: awarded.accuracyReason,
-          streakCoins: awarded.streakCoins,
-          streakReason: awarded.streakReason,
-          currentStreak: awarded.currentStreak,
-          badgeUnlocked: awarded.badgeUnlocked,
-          totalCoinsEarned: awarded.totalCoinsEarned,
-        };
-      } else {
-        // If reward failed or is not eligible, accurately show 0 coins earned — NEVER LIE
-        rewards = {
-          isRetake: awarded.isRetake,
-          completionCoins: 0,
-          completionReason: awarded.completionReason || "Reward verification pending",
-          isAccuracyEligible: false,
-          minAttemptRequired: Math.ceil(r.total_questions * 0.5),
-          accuracyPercentage: Number(r.accuracy_percentage || 0),
-          accuracyBonusCoins: 0,
-          accuracyReason: "Reward verification pending",
-          streakCoins: 0,
-          streakReason: "Daily Activity",
-          currentStreak: 1,
-          totalCoinsEarned: 0,
-        };
-      }
+      // MOCK-RULES-1 P1: the result page only READS. The reward (coins, streak, badge) is written once, at submit
+      // (submitTestAttempt step 6, also reached by the finalize path); a missing event is shown honestly as pending,
+      // never awarded from a page view. Coins are frozen (COINS-FREEZE), so the amounts shown are unchanged.
+      rewards = {
+        isRetake: false,
+        completionCoins: 0,
+        completionReason: "Reward verification pending",
+        isAccuracyEligible: false,
+        minAttemptRequired: Math.ceil(r.total_questions * 0.5),
+        accuracyPercentage: Number(r.accuracy_percentage || 0),
+        accuracyBonusCoins: 0,
+        accuracyReason: "Reward verification pending",
+        streakCoins: 0,
+        streakReason: "Daily Activity",
+        currentStreak: 1,
+        totalCoinsEarned: 0,
+      };
     }
 
     return {
@@ -2261,6 +2241,7 @@ export class AssessmentService {
         totalMarks: Number(mt.total_marks || r.max_score),
       },
       standing,
+      unrankedPractice: !firstAttempt,
       security: {
         candidateId: candidateUserId,
         maskedId,
@@ -2292,29 +2273,61 @@ export class AssessmentService {
   }
 
   /**
-   * F4 (R12): standing among REAL students; test / QA accounts (reserved .test domain) never count. The account
-   * lookup runs only when the cohort could reach RANK_MIN_COHORT; if it fails, the standing is omitted (fail closed).
+   * MOCK-RULES-1 P1: one ranking row per scored attempt — net marks + wrong answers (test_results) joined to the attempt's
+   * SERVER times (test_attempts: submitted_at − started_at, capped at the paper length). A result without a submitted
+   * attempt row is left out.
    */
-  private static async realCohortStanding(adminSb: SupabaseClient<Database>, rows: CohortRow[], viewerId: string, score: number): Promise<Standing | null> {
-    const users = new Set(rows.map((r) => r.userId));
-    if (users.size < RANK_MIN_COHORT) return null;
-    const flags = await AssessmentService.accountFlags(adminSb);
-    if (!flags) return null;
-    return cohortStanding(rows.map((r) => ({ ...r, isTestAccount: flags.get(r.userId)?.isTest ?? false })), viewerId, score);
+  private static rankRows(
+    results: Array<{ attempt_id: string; user_id: string; total_score: number | string | null; incorrect_count: number | null }>,
+    attempts: Array<{ id: string; user_id: string; started_at: string; submitted_at: string | null }>,
+    durationMinutes: number,
+  ): Array<Omit<RankRow, "excluded">> {
+    const byId = new Map(attempts.map((a) => [a.id, a]));
+    const rows: Array<Omit<RankRow, "excluded">> = [];
+    for (const tr of results) {
+      const a = byId.get(tr.attempt_id);
+      if (!a || a.user_id !== tr.user_id || !a.submitted_at) continue;
+      rows.push({
+        userId: tr.user_id,
+        attemptId: tr.attempt_id,
+        score: Number(tr.total_score),
+        wrong: Number(tr.incorrect_count || 0),
+        serverSeconds: serverAttemptSeconds(a.started_at, a.submitted_at, durationMinutes),
+        submittedAt: a.submitted_at,
+      });
+    }
+    return rows;
   }
 
   /**
-   * Per account: test account (reserved .test domain); the leaderboard opt-in is read separately (leaderboardOptIns). null when the
-   * accounts cannot all be read — callers then omit rank data (fail closed).
+   * F4 (R12) + MOCK-RULES-1 P1: standing of ONE attempt among REAL students (lib/assessment/ranking.ts). A later attempt
+   * of the same student is practice (firstAttempt false) and never ranked. The account lookup runs only when the cohort
+   * could reach RANK_MIN_COHORT; if it fails, the standing is omitted (fail closed).
    */
-  private static async accountFlags(adminSb: SupabaseClient<Database>): Promise<Map<string, { isTest: boolean }> | null> {
-    const out = new Map<string, { isTest: boolean }>();
+  private static async realCohortStanding(adminSb: SupabaseClient<Database>, rows: Array<Omit<RankRow, "excluded">>, attemptId: string): Promise<{ standing: Standing | null; firstAttempt: boolean }> {
+    const firstAttempt = isFirstSubmittedAttempt(rows.map((r) => ({ ...r, excluded: false })), attemptId);
+    const users = new Set(rows.map((r) => r.userId));
+    if (!firstAttempt || users.size < RANK_MIN_COHORT) return { standing: null, firstAttempt };
+    const flags = await AssessmentService.accountFlags(adminSb);
+    if (!flags) return { standing: null, firstAttempt };
+    return attemptStanding(rows.map((r) => ({ ...r, excluded: flags.get(r.userId)?.excluded ?? false })), attemptId);
+  }
+
+  /**
+   * Per account: never ranked (MOCK-RULES-1 P1: the shared isTestAccount rule + the team, admin / staff — isRankingExcluded);
+   * the leaderboard opt-in is read separately (leaderboardOptIns). null when the accounts cannot all be read — callers
+   * then omit rank data (fail closed). The auth admin listing stays (no public table holds e-mail or role; a lookup
+   * without it needs a migration — a later DB phase).
+   */
+  private static async accountFlags(adminSb: SupabaseClient<Database>): Promise<Map<string, { excluded: boolean }> | null> {
+    const out = new Map<string, { excluded: boolean }>();
     try {
       for (let page = 1; ; page++) {
         if (page > 20) return null; // more accounts than we check: omit rather than guess
         const { data, error } = await adminSb.auth.admin.listUsers({ page, perPage: 1000 });
         if (error) return null;
-        for (const u of data.users) out.set(u.id, { isTest: isTestAccountEmail(u.email) }); // user_metadata is never read (#60)
+        // e-mail + app_metadata (server-controlled) only; user_metadata is never read (#60)
+        for (const u of data.users) out.set(u.id, { excluded: isRankingExcluded({ email: u.email, team: resolveRole(u) !== null }) });
         if (data.users.length < 1000) break;
       }
     } catch {
@@ -2396,25 +2409,29 @@ export class AssessmentService {
 
     const { data: resultsData } = await adminSb
       .from("test_results")
-      .select("user_id, total_score, max_score, accuracy_percentage, time_spent_seconds, created_at")
-      .eq("mock_test_id", testId)
-      .order("created_at", { ascending: true });
+      .select("attempt_id, user_id, total_score, incorrect_count, max_score, accuracy_percentage")
+      .eq("mock_test_id", testId);
     const results = resultsData ?? [];
     if (new Set(results.map((r) => r.user_id)).size < RANK_MIN_COHORT) return notEnough;
     const flags = await AssessmentService.accountFlags(adminSb);
     if (!flags) return notEnough;
     const optIns = await AssessmentService.leaderboardOptIns();
 
-    const maxScore = new Map(results.map((r) => [r.user_id, Number(r.max_score)]));
+    // MOCK-RULES-1 P1: the same ranking rows as the result page (first submitted attempt, decision-105 order, server time)
+    const { data: attemptsData } = await adminSb
+      .from("test_attempts")
+      .select("id, user_id, started_at, submitted_at, status")
+      .eq("mock_test_id", testId)
+      .in("status", ["submitted", "auto_submitted", "completed", "evaluated"]);
+    const extra = new Map(results.map((r) => [r.attempt_id, { accuracy: Number(r.accuracy_percentage), maxScore: Number(r.max_score) }]));
+    const rows = AssessmentService.rankRows(results, attemptsData ?? [], Number(testData.duration_minutes) || 0);
+    const maxScore = new Map(rows.map((r) => [r.userId, extra.get(r.attemptId)?.maxScore ?? test.totalMarks]));
     const view = leaderboardView(
-      results.map((r) => ({
-        userId: r.user_id,
-        score: Number(r.total_score),
-        accuracy: Number(r.accuracy_percentage),
-        timeSeconds: Number(r.time_spent_seconds),
-        createdAt: String(r.created_at ?? ""),
-        isTestAccount: flags.get(r.user_id)?.isTest ?? false,
-        optedIn: optIns.has(r.user_id),
+      rows.map((r) => ({
+        ...r,
+        accuracy: extra.get(r.attemptId)?.accuracy ?? 0,
+        excluded: flags.get(r.userId)?.excluded ?? false,
+        optedIn: optIns.has(r.userId),
       })),
       currentUserId ?? null,
     );

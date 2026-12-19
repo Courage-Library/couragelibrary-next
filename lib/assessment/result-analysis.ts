@@ -3,11 +3,10 @@
  * Every number here is derived from server values the builder already holds (attempt_answers.evaluated_marks,
  * mock_questions.marks, test_results, section_results). Nothing is estimated (R12):
  *   buildTakeaways   2–3 task-focused "what to do next" items from THIS attempt (R3), deterministic order
- *   cohortStanding   rank / percentile only from ≥ RANK_MIN_COHORT real students' first submitted attempts; else null
+ *   (rank / percentile: lib/assessment/ranking.ts — MOCK-RULES-1 P1)
  *   buildTrend       this user's scored attempts of the same exam (abandoned never included); null below 2
  *   filterReview     All / Wrong / Skipped / Marked
  */
-import { RANK_MIN_COHORT } from "./display-rules";
 
 export type ReviewFilter = "all" | "wrong" | "skipped" | "marked";
 export const REVIEW_FILTERS: ReadonlyArray<{ value: ReviewFilter; label: string }> = [
@@ -180,40 +179,11 @@ export function primaryAction(takeaways: Takeaway[]): TakeawayAction | null {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Rank / percentile (R12): only from ≥ RANK_MIN_COHORT real students; never estimated
+// Rank / percentile (R12): MOCK-RULES-1 P1 moved the rule to lib/assessment/ranking.ts (first submitted attempt only;
+// shared isTestAccount + team excluded; net marks → fewer wrong → server time → earlier submission), shared with the
+// leaderboard. Standing is re-exported for the existing callers.
 // ---------------------------------------------------------------------------------------------------------------
-export type CohortRow = { userId: string; score: number; createdAt: string; isTestAccount: boolean };
-export type Standing = { rank: number; percentile: number; n: number };
-
-/** Each real student's FIRST submitted result of this mock (retakes would compare a student with themselves). */
-export function firstAttemptCohort(rows: CohortRow[]): CohortRow[] {
-  const first = new Map<string, CohortRow>();
-  for (const r of [...rows].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
-    if (r.isTestAccount || !Number.isFinite(Number(r.score))) continue;
-    if (!first.has(r.userId)) first.set(r.userId, r);
-  }
-  return [...first.values()];
-}
-
-/**
- * n = students in the cohort. Rank = 1 + others who scored higher; percentile = share of the OTHER students who
- * scored lower than this attempt (floored to a whole number). null when n < RANK_MIN_COHORT — the page omits it.
- */
-export function cohortStanding(rows: CohortRow[], viewerId: string, score: number): Standing | null {
-  const cohort = firstAttemptCohort(rows);
-  const n = cohort.length;
-  if (n < RANK_MIN_COHORT) return null;
-  const others = cohort.filter((r) => r.userId !== viewerId);
-  if (others.length === 0) return null;
-  const higher = others.filter((r) => Number(r.score) > score).length;
-  const lower = others.filter((r) => Number(r.score) < score).length;
-  return { rank: higher + 1, percentile: Math.floor((lower * 100) / others.length), n };
-}
-
-/** Test / QA accounts use the reserved .test domain (RFC 2606); they never count as real students. */
-export function isTestAccountEmail(email: string | null | undefined): boolean {
-  return /\.test$/i.test(String(email ?? "").trim());
-}
+export type { Standing } from "./ranking";
 
 // ---------------------------------------------------------------------------------------------------------------
 // Trend vs this user's previous attempts of the same exam

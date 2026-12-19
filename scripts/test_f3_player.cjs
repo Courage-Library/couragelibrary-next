@@ -218,7 +218,11 @@ const P = code(read(PLAYER));
     assert(T.timerPhase(301) === 'normal' && T.timerPhase(300) === 'final' && T.timerPhase(1) === 'final' && T.timerPhase(0) === 'over', 'phases');
     const src = code(read('components/assessment/assessment-timer.tsx'));
     // Q6 (updated with intent): anchored once on the MONOTONIC clock — a changed device clock cannot move the countdown
-    assert(/if \(deadlineRef\.current === null\) deadlineRef\.current = monotonicNowMs\(\) \+/.test(src) && !/Date\.now\(\)/.test(src), 'deadline anchored once (monotonic, no wall clock)');
+    // MOCK-RULES-1 P1 (updated with intent): anchored once, at the PAGE's monotonic anchor (not the mount after the gate)
+    assert(/if \(deadlineRef\.current === null\) deadlineRef\.current = anchoredDeadlineMs\(initialRemainingSeconds, anchorMs, monotonicNowMs\(\)\);/.test(src) && !/Date\.now\(\)/.test(src), 'deadline anchored once (monotonic, no wall clock)');
+    assert(T.anchoredDeadlineMs(600, 1_000, 50_000) === 601_000, 'deadline counts from the page anchor, not the mount (49 s on the gate are not added back)');
+    assert(T.anchoredDeadlineMs(600, null, 50_000) === 650_000 && T.anchoredDeadlineMs(600, 99_000, 50_000) === 650_000, 'no anchor / a future anchor → anchored now');
+    assert(T.anchoredDeadlineMs(-5, 1_000, 2_000) === 1_000 && T.anchoredDeadlineMs(Number.NaN, 1_000, 2_000) === 1_000, 'negative / invalid remaining → 0 left');
     const realNow = Date.now;
     Date.now = () => realNow() + 3_600_000; // a device clock pushed one hour ahead
     const m1 = T.monotonicNowMs();

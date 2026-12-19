@@ -26,6 +26,33 @@ export function attemptDeadline(startedAt: string, durationMinutes: number): Dat
 /** Q6: answers in flight when time runs out are accepted for this many seconds after the server deadline, never later. */
 export const SAVE_GRACE_SECONDS = 30;
 
+/**
+ * MOCK-RULES-1 P1: a question's time comes from the device, so the server caps it — never more than the time the attempt
+ * has actually run on the SERVER clock (now − started_at, plus the save grace) and never more than the paper's duration.
+ * Invalid input → 0. It only bounds a per-question analytics value; the attempt's total time is the server's own.
+ */
+export function capQuestionSeconds(seconds: number, startedAt: string, durationMinutes: number, now: Date = new Date()): number {
+  const s = Math.max(0, Math.round(Number(seconds) || 0));
+  const started = new Date(startedAt).getTime();
+  const durationSec = Math.max(0, Number(durationMinutes) || 0) * 60;
+  if (!Number.isFinite(started)) return 0;
+  const ranSec = Math.max(0, Math.floor((now.getTime() - started) / 1000)) + SAVE_GRACE_SECONDS;
+  return Math.min(s, ranSec, durationSec);
+}
+
+/**
+ * MOCK-RULES-1 P1: the attempt's time on the SERVER clock — submitted_at − started_at, within [0, duration]. Ranking and
+ * the stored total use this, never the sum of device-reported question times.
+ */
+export function serverAttemptSeconds(startedAt: string, submittedAt: string | null | undefined, durationMinutes: number): number | null {
+  const started = new Date(startedAt).getTime();
+  const submitted = submittedAt ? new Date(submittedAt).getTime() : Number.NaN;
+  if (!Number.isFinite(started) || !Number.isFinite(submitted)) return null;
+  const durationSec = Math.max(0, Number(durationMinutes) || 0) * 60;
+  const ran = Math.max(0, Math.floor((submitted - started) / 1000));
+  return durationSec > 0 ? Math.min(ran, durationSec) : ran;
+}
+
 export function isPastDeadline(startedAt: string, durationMinutes: number, now: Date = new Date()): boolean {
   return now.getTime() > attemptDeadline(startedAt, durationMinutes).getTime();
 }

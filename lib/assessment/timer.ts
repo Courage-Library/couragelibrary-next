@@ -10,6 +10,18 @@ export function monotonicNowMs(): number {
   return typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now();
 }
 
+/**
+ * MOCK-RULES-1 P1 (timer drift): the deadline on the monotonic clock, anchored at the moment the server's remaining time
+ * reached the page (`anchorMs`), not when the timer mounts. The player shows a fullscreen gate first; anchoring at mount
+ * added the time spent on the gate to the countdown while the server deadline (started_at + duration) kept running.
+ * No anchor (or an anchor in the future) → anchored now, as before.
+ */
+export function anchoredDeadlineMs(remainingSeconds: number, anchorMs: number | null | undefined, nowMs: number): number {
+  const anchor = typeof anchorMs === "number" && Number.isFinite(anchorMs) && anchorMs <= nowMs ? anchorMs : nowMs;
+  const remaining = Number.isFinite(remainingSeconds) ? Math.max(0, remainingSeconds) : 0;
+  return anchor + remaining * 1000;
+}
+
 export function remainingSecondsAt(deadlineMs: number, nowMs: number): number {
   return Math.max(0, Math.ceil((deadlineMs - nowMs) / 1000));
 }

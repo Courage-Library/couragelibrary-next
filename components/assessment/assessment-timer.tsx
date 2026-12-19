@@ -2,11 +2,16 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { formatTimeLeft, monotonicNowMs, remainingSecondsAt, timerAnnouncement, timerPhase, timerTone } from "@/lib/assessment/timer";
+import { anchoredDeadlineMs, formatTimeLeft, monotonicNowMs, remainingSecondsAt, timerAnnouncement, timerPhase, timerTone } from "@/lib/assessment/timer";
 
 interface AssessmentTimerProps {
   /** server-authoritative remaining time when the page was rendered */
   initialRemainingSeconds: number;
+  /**
+   * MOCK-RULES-1 P1: monotonic time (performance.now) at which the page received initialRemainingSeconds. The timer
+   * mounts only after the fullscreen gate; the deadline counts from this anchor so time on the gate is not added back.
+   */
+  anchorMs?: number | null;
   onTimeExpired: () => void;
   className?: string;
 }
@@ -20,7 +25,7 @@ interface AssessmentTimerProps {
  * (h:mm:ss from 1 h), tabular numbers; normal (cl-blue tint) → amber at ≤ 5:00 → red at ≤ 1:00; no flashing, no sound;
  * colour is never the only signal — the label, plus ONE screen-reader announcement at 5 min and ONE at 1 min.
  */
-export function AssessmentTimer({ initialRemainingSeconds, onTimeExpired, className }: AssessmentTimerProps) {
+export function AssessmentTimer({ initialRemainingSeconds, anchorMs, onTimeExpired, className }: AssessmentTimerProps) {
   const deadlineRef = useRef<number | null>(null);
   const firedRef = useRef(false);
   const onExpiredRef = useRef(onTimeExpired);
@@ -29,8 +34,9 @@ export function AssessmentTimer({ initialRemainingSeconds, onTimeExpired, classN
   const [announce, setAnnounce] = useState("");
 
   useEffect(() => {
-    // anchored once on a MONOTONIC clock: the server's remaining time + elapsed real time; the wall clock is ignored (Q6)
-    if (deadlineRef.current === null) deadlineRef.current = monotonicNowMs() + Math.max(0, initialRemainingSeconds) * 1000;
+    // anchored once on a MONOTONIC clock: the server's remaining time counted from the moment the PAGE received it
+    // (anchorMs, MOCK-RULES-1 P1), not from this mount; the wall clock is ignored (Q6)
+    if (deadlineRef.current === null) deadlineRef.current = anchoredDeadlineMs(initialRemainingSeconds, anchorMs, monotonicNowMs());
     const tick = () => {
       const left = remainingSecondsAt(deadlineRef.current as number, monotonicNowMs());
       setSeconds(left);

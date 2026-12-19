@@ -19,6 +19,8 @@ import { InstructionsModal } from "@/components/assessment/instructions-modal";
 import { CandidateSecurityWatermark } from "@/components/assessment/candidate-security-watermark";
 import { OfflineAnswerQueue } from "@/lib/assessment/offline-queue";
 import { resumeIndex } from "@/lib/assessment/position";
+import { monotonicNowMs } from "@/lib/assessment/timer";
+import { AUTO_SUBMIT_WAITS_MS, MANUAL_SUBMIT_WAITS_MS, autoSubmitRetryMs, drainBeforeSubmit } from "@/lib/assessment/submit-flush";
 import { createAnswerSync, mergePending, type SaveStatus } from "@/lib/assessment/answer-sync";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/legacy/button";
@@ -77,6 +79,9 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
 
   // Pre-exam Fullscreen Gate State
   const [isExamStarted, setIsExamStarted] = useState(false);
+  // MOCK-RULES-1 P1 (timer drift): the monotonic time at which this page received session.remainingSeconds — taken at
+  // hydration (the server render has no clock to give), BEFORE the fullscreen gate, so time on the gate is not added back
+  const [pageAnchorMs] = useState<number | null>(() => (typeof window === "undefined" ? null : monotonicNowMs()));
 
   // Fixed Mock State
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -180,6 +185,22 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
 
   const undoTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const lastSubmitAutoRef = useRef(false);
+  // MOCK-RULES-1 P1: a failed AUTO-submit retries by itself with backoff (autoSubmitRetryMs); the button stays too
+  const submitRef = useRef<(isAutoSubmit: boolean) => void>(() => {});
+  const autoRetryRef = useRef<{ count: number; timer: ReturnType<typeof setTimeout> | null }>({ count: 0, timer: null });
+  const scheduleAutoSubmitRetry = useCallback(() => {
+    const ms = autoSubmitRetryMs(autoRetryRef.current.count);
+    if (ms === null) return;
+    autoRetryRef.current.count += 1;
+    if (autoRetryRef.current.timer) clearTimeout(autoRetryRef.current.timer);
+    autoRetryRef.current.timer = setTimeout(() => submitRef.current(true), ms);
+  }, []);
+  useEffect(
+    () => () => {
+      if (autoRetryRef.current.timer) clearTimeout(autoRetryRef.current.timer);
+    },
+    [],
+  );
 
   // F3 (R7): autosave engine — per-question debounce, "Saved" only on server confirmation, retry with backoff,
   // offline = kept on this device, 409 = attempt closed (lib/assessment/answer-sync.ts)
@@ -881,7 +902,19 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
       flushCurrentQuestionActiveTime();
 
       try {
-        await OfflineAnswerQueue.flush(session.attemptId);
+        // MOCK-RULES-1 P1: every answer reaches the server BEFORE scoring (lib/assessment/submit-flush.ts) — in-flight
+        // saves land first, then the device queue is flushed in rounds. A manual submit with unsent answers is not sent
+        // (they stay on this device); an auto-submit (time over) submits after the longer schedule, inside the save grace.
+        const drained = await drainBeforeSubmit(
+          {
+            inFlight: () => syncRef.current?.inFlightCount() ?? 0,
+            flush: () => OfflineAnswerQueue.flush(session.attemptId),
+            pending: () => OfflineAnswerQueue.getPending(session.attemptId).length,
+            sleep: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+          },
+          isAutoSubmit ? AUTO_SUBMIT_WAITS_MS : MANUAL_SUBMIT_WAITS_MS,
+        );
+        if (!isAutoSubmit && drained.unsent > 0) throw new Error("ANSWERS_NOT_SAVED");
 
         const res = await fetch("/api/assessment/submit-attempt", {
           method: "POST",
@@ -900,6 +933,7 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
           setSubmissionState("error");
           setSubmissionError("Your answers are kept. Please try again.");
           if (!isAutoSubmit) setIsSubmitOpen(true); // F3 (R7): the failure is shown, never swallowed
+          else scheduleAutoSubmitRetry();
         }
       } catch {
         isSubmittingRef.current = false;
@@ -907,10 +941,14 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
         setSubmissionState("error");
         setSubmissionError("We could not reach the server. Your answers are kept on this device. Please try again.");
         if (!isAutoSubmit) setIsSubmitOpen(true);
+        else scheduleAutoSubmitRetry();
       }
     },
-    [session.attemptId, flushCurrentQuestionActiveTime, router]
+    [session.attemptId, flushCurrentQuestionActiveTime, router, scheduleAutoSubmitRetry]
   );
+  useEffect(() => {
+    submitRef.current = (isAutoSubmit) => void handleSubmitAttempt(isAutoSubmit);
+  }, [handleSubmitAttempt]);
 
   // Palette Items Calculation
   const paletteItems = useMemo(() => {
@@ -1233,7 +1271,7 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
         </h1>
         <div className="flex shrink-0 items-center gap-1.5 lg:gap-2">
           <SaveStatusChip status={isStepTransitioning ? "saving" : saveStatus} />
-          <AssessmentTimer initialRemainingSeconds={session.remainingSeconds} onTimeExpired={() => handleSubmitAttempt(true)} />
+          <AssessmentTimer initialRemainingSeconds={session.remainingSeconds} anchorMs={pageAnchorMs} onTimeExpired={() => handleSubmitAttempt(true)} />
           <button type="button" onClick={() => setIsInstructionsOpen(true)} className={`${exText} max-lg:hidden`} data-header-label="instructions">
             <HelpCircle aria-hidden="true" className="size-4" /> Instructions
           </button>
