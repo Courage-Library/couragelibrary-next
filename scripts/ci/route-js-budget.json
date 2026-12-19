@@ -1,7 +1,7 @@
 {
  "_doc": "DESIGN-V2-1 ROUTE-JS-BUDGET (scripts/ci/route-js-budget.cjs): gzip bytes of first-load JS per student page route (+ css:/layout = the root stylesheet), from .next/app-build-manifest.json. Caps only go DOWN (owner 19 Dec 2026); raising one is the OWNER's decision only. Cap = measured size rounded up to 0.5 KiB.",
  "recordedAt": "2026-12-19",
- "note": "Owner 19 Dec 2026 (DESIGN-V2-1 P0 rebase onto be832367): raised /(site)/settings/profile/page 117.5→118.0 KiB and css:/layout 39.5→40.0 KiB (ONBOARD-1 shipped before the ratchet existed: +31 B / +10 B); new cap /(site)/onboarding/start/page 105.0 KiB.",
+ "note": "Owner 19 Dec 2026 (DESIGN-V2-1 P0 rebase onto be832367): raised /(site)/settings/profile/page 117.5→118.0 KiB and css:/layout 39.5→40.0 KiB (ONBOARD-1 shipped before the ratchet existed: +31 B / +10 B); new cap /(site)/onboarding/start/page 105.0 KiB. Owner 19 Dec 2026 (MOCK-RULES-1 Phase 1, rebased onto b1129570): raised /(site)/mock-tests/[id]/take/page 149.0→149.5 KiB (measured 149.4 KiB, +414 B gzip over the old cap: the submit drain that waits for unsent answers, the auto-submit retry and the timer anchor).",
  "caps": {
   "/(expo)/expo/page": 120832,
   "/(landing)/hi/page": 111104,
@@ -77,7 +77,7 @@
   "/(site)/mock-tests/[id]/leaderboard/page": 118784,
   "/(site)/mock-tests/[id]/page": 118272,
   "/(site)/mock-tests/[id]/result/page": 144384,
-  "/(site)/mock-tests/[id]/take/page": 152576,
+  "/(site)/mock-tests/[id]/take/page": 153088,
   "/(site)/mock-tests/page": 125952,
   "/(site)/notifications/page": 119296,
   "/(site)/onboarding/page": 123904,
