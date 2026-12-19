@@ -7,6 +7,10 @@
    "passed": 18,
    "why": "owner 2026-12-19 NIGHTLY-RED-1218 (option A): nightly 50414627059 went red when SSC GD Constable went live; L-10 re-pointed (rule kept: every live exam named and reachable on \"/\"): the star card is the first live exam (order=title) with one start link, FAQ 1 names exactly the live exams, \"/\" links to each live category page, 5 negative controls on the real page; + L-10o (offline, also printed in the live run): the shared rules agree with the page's copy for 0-3 live exams, 11 negative controls rejected: 17 → 18; no check removed"
   },
+  "E2E-FIXTURE-INVISIBLE": {
+   "passed": 14,
+   "why": "owner 2026-12-19 NIGHTLY-RED-1218 follow-up (data, no code change): IV-5 opens one page per ACTIVE exam (scripts/e2e/assert-fixture-mock-invisible.cjs), so the count is 12 + the number of active exams; SSC GD Constable went live on 18 Dec (2 active exams): 13 in dispatch 50321578119 → 14 in nightly 50414627059 and dispatch 50461091821, same code; no check removed. The next exam to go live moves it again"
+  },
   "LANDING1-PAGES": {
    "passed": 47,
    "why": "owner 2026-12-19 NIGHTLY-RED-1218: L-11 FAQ 1 and L-12 star card built from the live active-exam list (was \"SSC CGL\" written in; EN + HI); + L-11n negative controls (one live exam too few / an extra non-live exam → the real FAQ 1 is rejected): 45 → 47; no check removed"
