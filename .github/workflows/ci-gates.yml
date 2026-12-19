@@ -440,6 +440,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
+      # wrangler needs Node >= 22.12.0 (its engines field): the same Node as cloudflare-deploy.yml, not the workflow's 20.19.4.
+      # WORKER-SIZE-TRIM T-6 pins it (first push 481301d4: worker-split --build failed on Node 20 in run 50532985716).
+      NODE_VERSION: '22.12.0'
       NEXT_PUBLIC_SUPABASE_URL: https://ciblackhole.invalid
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-fake-anon-key
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci-fake-anon-key

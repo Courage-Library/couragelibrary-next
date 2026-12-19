@@ -9,6 +9,7 @@
  *   T-4 WORKER-PROBE self-test (landmarks, asset sets, refuses a build that is not on the blackhole / has env files).
  *   T-5 the adapter patch imports the share module from the repository (8 levels above the adapter file) and nothing
  *       in the share module reaches the network or the filesystem.
+ *   T-6 every job that runs wrangler sets up a Node that wrangler's engines field accepts (worker-probe: 22.12.0).
  * The deploy / CI wiring (apply → build → verify → size → ratchet; worker-probe job; deploy waits for it) is in
  * DEPLOY-GATE-1 (scripts/test_deploy_gate1.cjs, G-2 / G-18 / G-8).
  * Run: node scripts/test_worker_size_trim.cjs
@@ -79,6 +80,51 @@ test('T-5 the patch imports the repository share module; the share module is pur
   assert(!/require\(|import\(|fetch\(|process\.env/.test(s), 'the share module requires / imports / fetches / reads env');
   assert(/let __clS;/.test(s) && !/__clShared\(\);\s*$/m.test(s.split('RUNTIME')[0]), 'the generated code shape changed');
   return 'A → scripts/ci/opennext-manifest-share.cjs · no require / import / fetch / env';
+});
+
+// T-6 (fix-forward, 20 Dec): ci-gates' worker-probe job ran wrangler on the workflow's Node 20.19.4; wrangler 4.x needs
+// Node >= 22.12.0 (engines), so worker-split --build failed in CI only (run 50532985716). Every job that runs wrangler
+// must set up a Node that satisfies wrangler's engines field.
+const semver = (v) => String(v).replace(/^[^0-9]*/, '').split('.').map((n) => parseInt(n, 10) || 0);
+const atLeast = (a, b) => { const x = semver(a); const y = semver(b); for (let i = 0; i < 3; i++) { if (x[i] !== y[i]) return x[i] > y[i]; } return true; };
+function jobNode(wfText, jobName) {
+  const top = (wfText.match(/^env:\n((?: {2}[^\n]*\n)+)/m) || [])[1] || '';
+  const wfNode = (top.match(/^ {2}NODE_VERSION: '?([0-9.]+)'?/m) || [])[1];
+  const start = wfText.indexOf(`\n  ${jobName}:\n`);
+  if (start < 0) return { error: `job ${jobName} not found` };
+  const rest = wfText.slice(start + 1);
+  const next = rest.slice(1).search(/\n {2}[A-Za-z0-9_-]+:\n/);
+  const body = next < 0 ? rest : rest.slice(0, next + 1);
+  const head = body.split('\n    steps:')[0];
+  const jobNodeV = (head.match(/^ {6}NODE_VERSION: '?([0-9.]+)'?/m) || [])[1];
+  const usesEnv = /node-version: \$\{\{ env\.NODE_VERSION \}\}/.test(body);
+  const literal = (body.match(/node-version: '?([0-9][0-9.]*)'?/) || [])[1];
+  return { node: literal || (usesEnv ? jobNodeV || wfNode : undefined), wrangler: /wrangler|worker-split\.cjs --build|worker-probe\.cjs/.test(body) };
+}
+function nodeForWrangler(ciGates, deployWf, wranglerMin) {
+  const a = jobNode(ciGates, 'worker-probe');
+  if (a.error) return a.error;
+  if (!a.node) return 'worker-probe: no Node version found';
+  if (!atLeast(a.node, wranglerMin)) return `worker-probe sets up Node ${a.node} < ${wranglerMin} (wrangler engines)`;
+  const d = (deployWf.match(/^ {2}NODE_VERSION: '?([0-9.]+)'?/m) || [])[1];
+  if (!d || !atLeast(d, wranglerMin)) return `cloudflare-deploy sets up Node ${d} < ${wranglerMin}`;
+  return '';
+}
+test('T-6 every job that runs wrangler sets up a Node that wrangler accepts (engines); NEGATIVE CONTROL: the job override removed → caught', () => {
+  const lock = JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8'));
+  const w = (lock.packages || {})['node_modules/wrangler'];
+  assert(w && w.engines && w.engines.node, 'wrangler engines not found in package-lock.json');
+  const min = (w.engines.node.match(/>=\s*([0-9.]+)/) || [])[1];
+  assert(min, `unexpected wrangler engines "${w.engines.node}"`);
+  const ci = fs.readFileSync(path.join(ROOT, '.github/workflows/ci-gates.yml'), 'utf8');
+  const dep = fs.readFileSync(path.join(ROOT, '.github/workflows/cloudflare-deploy.yml'), 'utf8');
+  const bad = nodeForWrangler(ci, dep, min);
+  assert(!bad, bad);
+  const broken = ci.replace(/\n {6}NODE_VERSION: '22\.12\.0'\n/, '\n');
+  assert(broken !== ci && nodeForWrangler(broken, dep, min), 'negative control: removing the worker-probe Node override is not caught');
+  assert(nodeForWrangler(ci, dep.replace(/^( {2}NODE_VERSION: )'?[0-9.]+'?/m, "$1'20.19.4'"), min), 'negative control: an old deploy Node is not caught');
+  assert(atLeast('22.12.0', '22.12.0') && !atLeast('20.19.4', '22.12.0') && atLeast('24.1.0', '22.12.0'), 'version compare broken');
+  return `wrangler ${w.version} needs Node >= ${min}; worker-probe ${jobNode(ci, 'worker-probe').node}, deploy ${(dep.match(/^ {2}NODE_VERSION: '?([0-9.]+)'?/m) || [])[1]}; 2/2 broken variants caught`;
 });
 
 console.log(`\nWORKER-SIZE-TRIM: ${passed}/${passed + failed} passed`);
