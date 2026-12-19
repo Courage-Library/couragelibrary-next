@@ -25,7 +25,8 @@
  *   OB-11 design (static): v3 tokens, 48 px targets, 12 px buttons / 16 px cards, no animation, Veer = one component,
  *         no role / metadata reads, one primary action per screen
  *   OB-12 dashboard: "Pick your exam" while there is no main exam (not dismissible); the next-step guide reads the new state
- * --self-test: NEGATIVE CONTROLS (a Hinglish answer accepted, a 4th pick allowed, the cookie back, a SECDEF reporter, a
+ * --self-test: NEGATIVE CONTROLS (a Hinglish answer accepted, a 4th pick allowed, the cookie back, a SECDEF reporter, the
+ *   phone grid without its column template, a
  *   TS list that drops a word, an animated card, a skip button) must each fail.
  * Run: node scripts/test_onboard1.cjs [--self-test]
  */
@@ -385,6 +386,8 @@ async function suite(src) {
     const ui = noComments(UI_FILES.map((f) => src[f] ?? read(f)).join('\n'));
     assert(!/animate-|transition|duration-|motion|keyframes/.test(ui), 'no animation in Phase A');
     assert(/bg-cl-blue\b/.test(w) && /text-cl-blue-text/.test(w) && !/#475bff|#3a4beb/i.test(ui), 'v3 tokens, no raw hex');
+    // phone (390 px, fixture capture 19 Dec): without a column template the implicit grid column grew to the chip row's width
+    assert(/className="grid grid-cols-\[minmax\(0,1fr\)\] gap-7 lg:grid-cols-/.test(w), 'exam screen grid: minmax(0,1fr) column on phones (the chip row scrolls inside the card)');
     assert(/const btnPrimary = "[^"]*min-h-12[^"]*rounded-xl/.test(w) && /rounded-2xl/.test(w), '12 px buttons, 16 px cards, 48 px');
     // every <button> / <Link> opening tag (JSX-aware: a ">" inside {…} does not end it) carries a ≥ 40 px target class
     // (48 px for the main controls; the 40 px ones are the compact in-row actions) or a 48 px shared class
@@ -441,6 +444,7 @@ async function suite(src) {
     ['a SECDEF reporter', () => {}, { [MIG]: read(MIG).replace(/(CREATE FUNCTION public\.fn_username_report\([^)]*\)\s+RETURNS jsonb\s+LANGUAGE plpgsql\s+(?:VOLATILE\s+)?)SECURITY INVOKER/, '$1SECURITY DEFINER') }, /^OB-06/],
     ['a TS list that drops a word', () => OVERRIDES.set(abs('lib/profile/username.ts'), read('lib/profile/username.ts').replace('"veer",', '')), {}, /^OB-07/],
     ['an animated card', () => {}, { 'components/onboarding/pick-exam-card.tsx': read('components/onboarding/pick-exam-card.tsx').replace('rounded-2xl border-[1.5px]', 'animate-pulse rounded-2xl border-[1.5px]') }, /^OB-11/],
+    ['the phone grid without its column template', () => {}, { [W]: read(W).replace('grid grid-cols-[minmax(0,1fr)] gap-7', 'grid gap-7') }, /^OB-11/],
     ['a skip button', () => {}, { [W]: read(W).replace('{C.notSure.decideLater}', '{C.notSure.decideLater} Skip for now') }, /^OB-09/],
     ['a dismissible pick card', () => {}, { 'components/onboarding/pick-exam-card.tsx': '"use client";\n' + read('components/onboarding/pick-exam-card.tsx') }, /^OB-12/],
   ];

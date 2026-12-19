@@ -228,7 +228,7 @@ export function OnboardingWizard({
         {screen === "exam" && (
           <>
             <StepHeader n={1} />
-            <div className="grid gap-7 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-7 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
               <section aria-labelledby="exam-title">
                 <h1 id="exam-title" className="font-heading text-[21px] font-semibold leading-tight text-cl-charcoal sm:text-2xl">
                   {C.exam.title}
