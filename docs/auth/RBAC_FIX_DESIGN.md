@@ -325,8 +325,21 @@ Scope: `canonical_taxonomy_nodes`, `taxonomy_node_aliases`, `premium_system_conf
   `admin/actions.ts`, the adaptive, current-affairs, question-factory, lesson-authoring, pattern- and syllabus-intake
   services, coverage, the lookup route, `admin-content-studio.service.ts`); `sitemap.ts` uses the anon client and reads
   none of the four.
-- **Database:** the catalog check (INVOKER functions, views, policies and grants that touch the four tables and that
-  authenticated can reach) — result recorded below when the read-only query has run.
+- **Database** (read-only catalog check, one READ ONLY transaction after CI was idle, 20 Dec 2026):
+  - **Grants:** `authenticated` holds SELECT only on all four tables — no INSERT / UPDATE / DELETE. The three staff
+    taxonomy write policies (insert / update / delete on `canonical_taxonomy_nodes`) are therefore inert today:
+    removing them changes nothing for any session.
+  - **Policies:** `premium_system_configs` and `admin_audit_logs` have one staff SELECT policy each; taxonomy has the
+    staff policies above plus the public "active nodes" read (unchanged by 179).
+  - **Views:** none over the four tables.
+  - **Caller-run functions** reachable by authenticated: 7 INVOKER functions. Five are trigger functions
+    (`fn_cascade_canonical_descendants`, `fn_derive_canonical_taxonomy_fields`, `fn_enforce_canonical_taxonomy_rules`,
+    `fn_guard_canonical_taxonomy_cycles`, `fn_guard_taxonomy_projection_write`) — they fire only on table writes, which a
+    session cannot make. Two are student read helpers (`fn_exam_course_outline`, `fn_servable_node_lessons`) that read
+    active taxonomy through the public policy. None touches `premium_system_configs` or `admin_audit_logs`.
+  - **Verdict:** taking the taxonomy writes and the two reads from Staff affects only a hand-made API call with a staff
+    token; no staff page or action uses that path. ★4's code + database condition is met; the Staff-preset live check
+    stays a 179 gate.
 - **Live check (179 gate, CI only — lanes never sign in live):** the Staff preset opens every admin page it can open
   today and every staff action still answers; it runs in the 179 dispatch next to the equivalence matrix (§9).
 
