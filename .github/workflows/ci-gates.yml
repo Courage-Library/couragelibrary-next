@@ -186,7 +186,8 @@ jobs:
           q QA-FLAGS-IDENTITY node scripts/test_qa_flags_identity.cjs || fail=1
           q ADMIN-QA-EXCLUDE node scripts/test_admin_qa_exclude.cjs || fail=1
           q QA-IDENTITY-GUARD node scripts/test_qa_identity_guard.cjs || fail=1
-          q ONBOARDING-F0 node scripts/test_onboarding_f0.cjs || fail=1
+          q ONBOARD-1 node scripts/test_onboard1.cjs || fail=1
+          q ONBOARD-1-SELFTEST node scripts/test_onboard1.cjs --self-test || fail=1
           q UXFIX1 node scripts/test_uxfix1.cjs || fail=1
           q F1-EXAM-PAGE node scripts/test_f1_exam_page.cjs || fail=1
           q F2-PRACTICE node scripts/test_f2_practice.cjs || fail=1
@@ -724,6 +725,7 @@ jobs:
             "$Q SITE-GALLERY-LIVE -- node scripts/live/test_site_gallery.cjs" \
             "$Q SITE-MEDIA-NO-EMAIL-LIVE -- node scripts/live/test_site_media_no_email.cjs" \
             "$Q USERNAME-1-LIVE -- node scripts/live/test_username1.cjs" \
+            "$Q ONBOARD-1-LIVE -- node scripts/live/test_onboard1.cjs" \
             "$Q PAY1-B1-LIVE -- node scripts/live/test_pay1_b1.cjs" \
             "$Q PAY1-B2A-LIVE -- node scripts/live/test_pay1_b2a.cjs" \
             "$Q PAY1-B2B-LIVE -- node scripts/live/test_pay1_b2b.cjs" \

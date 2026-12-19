@@ -628,6 +628,10 @@ AS $function$
         'username', p.username,
         'exam_ids', (SELECT coalesce(jsonb_agg(g.exam_id ORDER BY g.priority_rank), '[]'::jsonb)
                        FROM public.user_exam_goals g
+                      WHERE g.user_id = auth.uid() AND g.is_active),
+        'goal_exam_slugs', (SELECT coalesce(jsonb_agg(e.slug ORDER BY g.priority_rank), '[]'::jsonb)
+                       FROM public.user_exam_goals g
+                       JOIN public.exams e ON e.id = g.exam_id
                       WHERE g.user_id = auth.uid() AND g.is_active)
     )
     FROM (SELECT auth.uid() AS uid) u

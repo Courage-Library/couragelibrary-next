@@ -9268,6 +9268,7 @@ export type Database = {
           created_at: string
           daily_minutes: number | null
           exam_date: string | null
+          exam_slugs: string[] | null
           skipped_at: string | null
           updated_at: string
           user_id: string
@@ -9279,6 +9280,7 @@ export type Database = {
           created_at?: string
           daily_minutes?: number | null
           exam_date?: string | null
+          exam_slugs?: string[] | null
           skipped_at?: string | null
           updated_at?: string
           user_id: string
@@ -9289,6 +9291,7 @@ export type Database = {
           created_at?: string
           daily_minutes?: number | null
           exam_date?: string | null
+          exam_slugs?: string[] | null
           skipped_at?: string | null
           updated_at?: string
           user_id?: string
@@ -9301,15 +9304,18 @@ export type Database = {
           avatar_url: string | null
           created_at: string
           full_name: string | null
+          home_state: string | null
           id: string
           is_active: boolean
           language_preference: string
           leaderboard_opt_in: boolean
           phone: string | null
           profile_public: boolean
+          qualification: string | null
           updated_at: string
           username: string | null
           username_changed_at: string | null
+          username_must_change: boolean
         }
         ComputedFields: never
         Insert: {
@@ -9317,30 +9323,36 @@ export type Database = {
           avatar_url?: string | null
           created_at?: string
           full_name?: string | null
+          home_state?: string | null
           id: string
           is_active?: boolean
           language_preference?: string
           leaderboard_opt_in?: boolean
           phone?: string | null
           profile_public?: boolean
+          qualification?: string | null
           updated_at?: string
           username?: string | null
           username_changed_at?: string | null
+          username_must_change?: boolean
         }
         Update: {
           adult_confirmed_at?: string | null
           avatar_url?: string | null
           created_at?: string
           full_name?: string | null
+          home_state?: string | null
           id?: string
           is_active?: boolean
           language_preference?: string
           leaderboard_opt_in?: boolean
           phone?: string | null
           profile_public?: boolean
+          qualification?: string | null
           updated_at?: string
           username?: string | null
           username_changed_at?: string | null
+          username_must_change?: boolean
         }
         Relationships: []
       }
@@ -9611,8 +9623,10 @@ export type Database = {
       }
       username_history: {
         Row: {
+          actor_id: string | null
           id: number
           kind: string
+          reason: string | null
           released_at: string | null
           set_at: string
           user_id: string
@@ -9620,20 +9634,67 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          actor_id?: string | null
           id?: never
           kind: string
+          reason?: string | null
           released_at?: string | null
           set_at?: string
           user_id: string
           username: string
         }
         Update: {
+          actor_id?: string | null
           id?: never
           kind?: string
+          reason?: string | null
           released_at?: string | null
           set_at?: string
           user_id?: string
           username?: string
+        }
+        Relationships: []
+      }
+      username_reports: {
+        Row: {
+          created_at: string
+          id: number
+          note: string | null
+          reason: string
+          reported_user_id: string
+          reported_username: string
+          reporter_id: string
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: never
+          note?: string | null
+          reason: string
+          reported_user_id: string
+          reported_username: string
+          reporter_id: string
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          id?: never
+          note?: string | null
+          reason?: string
+          reported_user_id?: string
+          reported_username?: string
+          reporter_id?: string
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
         }
         Relationships: []
       }
@@ -9722,6 +9783,10 @@ export type Database = {
       fn_access_tier: {
         Args: { p_key: string; p_kind: string }
         Returns: string
+      }
+      fn_admin_force_rename: {
+        Args: { p_actor_id: string; p_reason: string; p_user_id: string }
+        Returns: Json
       }
       fn_admin_mfa_required: {
         Args: Record<PropertyKey, never>
@@ -10603,12 +10668,10 @@ export type Database = {
       }
       fn_save_onboarding: {
         Args: {
-          p_action: string
-          p_attempt?: string
-          p_daily_minutes?: number
-          p_exam_date?: string
-          p_exam_ids?: string[]
-          p_language?: string
+          p_exam_slugs?: string[]
+          p_home_state?: string
+          p_language: string
+          p_qualification?: string
           p_remove_exam_ids?: string[]
         }
         Returns: Json
@@ -11309,6 +11372,21 @@ export type Database = {
         }
         Returns: Json
       }
+      fn_username_auto_pick: { Args: Record<PropertyKey, never>; Returns: string }
+      fn_username_report: {
+        Args: {
+          p_note?: string
+          p_reason: string
+          p_reporter_id: string
+          p_username: string
+        }
+        Returns: Json
+      }
+      fn_username_report_close: {
+        Args: { p_actor_id: string; p_note: string; p_report_id: number }
+        Returns: Json
+      }
+      fn_username_rule_check: { Args: { p_name: string }; Returns: string }
       fn_verify_faculty_answer: {
         Args: { p_is_verified: boolean; p_message_id: string }
         Returns: Json

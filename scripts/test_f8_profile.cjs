@@ -3,7 +3,7 @@
  * F8 (#80) — profile + username. Offline gate (TS transpile + mocks + static; the DB behaviour was proven in a
  * rolled-back smoke before commit):
  *   PF-01 username rules: format, reserved names, profanity incl. look-alike characters, 30-day change window
- *   PF-02 the migration seeds EXACTLY the same reserved / profanity lists as lib/profile/username.ts
+ *   PF-02 the blocklist after 096 + 134 + 177 (replayed) equals EXACTLY the lists of lib/profile/username.ts
  *   PF-03 migration 096: username unique + format CHECK; a public profile needs a username AND the 18+ confirmation
  *         (CHECK — no minor public profile, no date of birth stored); client writes narrowed to column grants (the new
  *         columns only via the RPCs); RPCs SECDEF '' with auth.uid(), authenticated only, allow-listed; rollback
@@ -85,12 +85,18 @@ const MIG = 'supabase/migrations/20261025000096_f8_profile_username.sql';
   });
 
   await test('PF-02 migration seeds exactly the TS lists', () => {
-    // USERNAME-1 (134) adds reserved terms: the TS lists equal the union of both seeds
-    const m = read(MIG) + read('supabase/migrations/20261102000134_username_1.sql');
-    const seeded = (kind) => [...m.matchAll(new RegExp(`\\('([a-z_]+)', '${kind}'\\)`, 'g'))].map((x) => x[1]).sort();
-    assert(JSON.stringify(seeded('RESERVED')) === JSON.stringify([...U.RESERVED_USERNAMES].sort()), 'reserved lists differ');
-    assert(JSON.stringify(seeded('PROFANITY')) === JSON.stringify([...U.PROFANITY_TERMS].sort()), 'profanity lists differ');
-    assert(/translate\(v_name, '013457@\$', 'oieastas'\)/.test(m), 'SQL folding = TS folding (0→o 1→i 3→e 4→a 5→s 7→t @→a $→s)');
+    // USERNAME-1 (134) adds reserved terms; ONBOARD-1 (177) moves / adds kinds: the TS lists equal the replayed result
+    const { blocklistAfter177 } = require(path.join(ROOT, 'scripts/onboard1-username-cases.cjs'));
+    const list = blocklistAfter177(read);
+    const kind = (k) => [...list].filter(([, v]) => v === k).map(([t]) => t).sort();
+    const same = (k, ts) => assert(JSON.stringify(kind(k)) === JSON.stringify([...ts].sort()), `${k} lists differ: sql ${kind(k).length} / ts ${ts.length}`);
+    same('RESERVED', U.RESERVED_USERNAMES);
+    same('IMPERSONATION', U.IMPERSONATION_TERMS);
+    same('PROFANITY', U.PROFANITY_TERMS);
+    same('PROFANITY_EXACT', U.PROFANITY_EXACT_TERMS);
+    same('ALLOW', U.ALLOWED_WORDS);
+    assert(/translate\(v, '013457', 'oieast'\)/.test(read('supabase/migrations/20261219000177_onboard_1.sql')), 'SQL folding = TS folding (0→o 1→i 3→e 4→a 5→s 7→t)');
+    return `${list.size} terms`;
   });
 
   await test('PF-03 migration 096: constraints, 18+ rule, column grants, RPCs, rollback', () => {

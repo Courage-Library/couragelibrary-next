@@ -227,8 +227,8 @@ const ANIMAL_RX = /^(lion|eagle|elephant|owl|peacock|horse|rhino|dolphin|fox|but
     // ---------------- L-7 onboarding
     await block(async () => {
       const sid = await stub('l7');
-      const [live] = await q(`select e.slug, e.id::text id from public.exams e where e.is_active and exists (select 1 from public.exam_cycles c where c.exam_id = e.id) order by e.slug limit 1`);
-      if (!live) throw new Error('no live exam with a cycle');
+      const [live] = await q(`select e.slug, e.id::text id from public.exams e where e.is_active and e.slug not like 'qa-%' and exists (select 1 from public.exam_cycles c where c.exam_id = e.id) order by e.slug limit 1`);
+      if (!live) throw new Error('no live (non-QA) exam with a cycle'); // CI-DB-SHARD-BUDGET: never the QA exam row (db shard locks it)
       const save = (args) => asUser(sid, `select public.fn_save_onboarding($1, $2::text[], $3::uuid[], $4, $5) r`, args);
       chk('L-7 language required', (await save([null, null, null, null, null]).then(code)) === 'INVALID_INPUT');
       chk('L-7 hinglish refused (D1)', (await save(['hinglish', null, null, null, null]).then(code)) === 'INVALID_INPUT');

@@ -1,93 +1,80 @@
 /**
- * F0 onboarding (decision #76) — pure rules shared by the wizard (client), the server action and the offline tests.
- * The database RPC (fn_save_onboarding, migration 091) enforces the same rules again; this module only gives the user
- * an early, friendly answer. No network, no React.
+ * ONBOARD-1 Phase A (#119 as amended 19 Dec 2026: D1, D2, D8, D10, Q4) — pure rules shared by the setup screens
+ * (client), the server action and the offline gate (scripts/test_onboard1.cjs). The database RPC (fn_save_onboarding,
+ * migration 177) enforces the same rules again; this module only gives the user an early, friendly answer.
+ *   2 steps: exam (up to 3; the first = main; "Not sure yet" → qualification + state, D8: stored only) → medium (D1:
+ *   English or Hindi, the CONTENT language; required). No skip (D2). "Decide later" finishes with no main exam (Q4).
+ *   The attempt band, exam date and minutes are no longer asked here (D10; Phase B asks the rest at the right moment).
+ * No network, no React.
  */
 
-export const LANGUAGES = ["hi", "en", "hinglish"] as const;
-export const ATTEMPTS = ["first", "second", "third_plus"] as const;
-export const DAILY_MINUTES = [15, 30, 60, 90] as const;
+export const LANGUAGES = ["en", "hi"] as const;
+export const QUALIFICATIONS = ["10th", "12th", "graduate"] as const;
 export const MAX_EXAMS = 3;
-export const STEPS = ["language", "exams", "timing", "time"] as const;
-export const TOTAL_STEPS = STEPS.length;
-/** Exam dates more than ~5 years ahead are rejected (same bound as the RPC). */
-export const MAX_DAYS_AHEAD = 1830;
+export const TOTAL_STEPS = 2;
+/** Exam slugs as stored (the same shape the RPC checks). */
+export const EXAM_SLUG_RX = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** Home state / UT (ISO 3166-2:IN codes) — the same 36 codes as user_profiles.home_state (migration 177). */
+export const STATES = [
+  ["AN", "Andaman and Nicobar Islands"], ["AP", "Andhra Pradesh"], ["AR", "Arunachal Pradesh"], ["AS", "Assam"], ["BR", "Bihar"],
+  ["CH", "Chandigarh"], ["CG", "Chhattisgarh"], ["DH", "Dadra and Nagar Haveli and Daman and Diu"], ["DL", "Delhi"], ["GA", "Goa"],
+  ["GJ", "Gujarat"], ["HR", "Haryana"], ["HP", "Himachal Pradesh"], ["JK", "Jammu and Kashmir"], ["JH", "Jharkhand"],
+  ["KA", "Karnataka"], ["KL", "Kerala"], ["LA", "Ladakh"], ["LD", "Lakshadweep"], ["MP", "Madhya Pradesh"], ["MH", "Maharashtra"],
+  ["MN", "Manipur"], ["ML", "Meghalaya"], ["MZ", "Mizoram"], ["NL", "Nagaland"], ["OD", "Odisha"], ["PY", "Puducherry"],
+  ["PB", "Punjab"], ["RJ", "Rajasthan"], ["SK", "Sikkim"], ["TN", "Tamil Nadu"], ["TS", "Telangana"], ["TR", "Tripura"],
+  ["UP", "Uttar Pradesh"], ["UK", "Uttarakhand"], ["WB", "West Bengal"],
+] as const;
+export const STATE_CODES: readonly string[] = STATES.map(([c]) => c);
 
 export type Language = (typeof LANGUAGES)[number];
-export type Attempt = (typeof ATTEMPTS)[number];
-export type DailyMinutes = (typeof DAILY_MINUTES)[number];
-export type StepKey = (typeof STEPS)[number];
+export type Qualification = (typeof QUALIFICATIONS)[number];
 
-/** Every answer is optional (each step can be skipped). `examDate === null` = "not sure yet". */
 export type OnboardingAnswers = {
-  language: Language | null;
-  examIds: string[];
-  examDate: string | null;
-  attempt: Attempt | null;
-  dailyMinutes: DailyMinutes | null;
+  language: Language;
+  /** the ordered picks (live or coming soon); [0] = the main exam; [] = "Decide later" */
+  examSlugs: string[];
+  qualification: Qualification | null;
+  homeState: string | null;
 };
 
-export const EMPTY_ANSWERS: OnboardingAnswers = { language: null, examIds: [], examDate: null, attempt: null, dailyMinutes: null };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-/** Today's date in India (YYYY-MM-DD) — the RPC uses Asia/Kolkata too. */
-export function todayInIndia(now: Date = new Date()): string {
-  return new Date(now.getTime() + 330 * 60 * 1000).toISOString().slice(0, 10);
+/** A saved language that is not offered any more (D1: 'hinglish') is read as English. */
+export function languageOrDefault(v: unknown): Language {
+  return v === "hi" ? "hi" : "en";
 }
 
-function addDays(isoDate: string, days: number): string {
-  const d = new Date(`${isoDate}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-export type ValidationResult = { ok: true; value: OnboardingAnswers } | { ok: false; field: keyof OnboardingAnswers };
+export type ValidationResult = { ok: true; value: OnboardingAnswers } | { ok: false; field: "language" | "examSlugs" | "qualification" | "homeState" };
 
 /**
- * Validates raw (untrusted) answers. `allowedExamIds` = the active exams the user could pick (server side); when
- * given, every chosen exam must be one of them.
+ * Validates raw (untrusted) answers. `allowedSlugs` = the exams the setup listed (server side: live + coming soon);
+ * when given, every pick must be one of them.
  */
-export function validateAnswers(raw: unknown, opts: { today?: string; allowedExamIds?: readonly string[] } = {}): ValidationResult {
+export function validateAnswers(raw: unknown, opts: { allowedSlugs?: readonly string[] } = {}): ValidationResult {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const today = opts.today ?? todayInIndia();
+  if (!LANGUAGES.includes(r.language as Language)) return { ok: false, field: "language" };
 
-  const language = r.language ?? null;
-  if (language !== null && !LANGUAGES.includes(language as Language)) return { ok: false, field: "language" };
-
-  const examIdsRaw = r.examIds ?? [];
-  if (!Array.isArray(examIdsRaw) || examIdsRaw.some((x) => typeof x !== "string" || !UUID.test(x))) return { ok: false, field: "examIds" };
-  const examIds = [...new Set(examIdsRaw.map((x: string) => x.toLowerCase()))];
-  if (examIds.length > MAX_EXAMS) return { ok: false, field: "examIds" };
-  if (opts.allowedExamIds) {
-    const allowed = new Set(opts.allowedExamIds.map((x) => x.toLowerCase()));
-    if (examIds.some((x) => !allowed.has(x))) return { ok: false, field: "examIds" };
+  const slugsRaw = r.examSlugs ?? [];
+  if (!Array.isArray(slugsRaw) || slugsRaw.some((x) => typeof x !== "string" || !EXAM_SLUG_RX.test(x) || x.length > 60)) return { ok: false, field: "examSlugs" };
+  const examSlugs = [...new Set(slugsRaw as string[])];
+  if (examSlugs.length > MAX_EXAMS) return { ok: false, field: "examSlugs" };
+  if (opts.allowedSlugs) {
+    const allowed = new Set(opts.allowedSlugs);
+    if (examSlugs.some((x) => !allowed.has(x))) return { ok: false, field: "examSlugs" };
   }
 
-  const examDate = r.examDate ?? null;
-  if (examDate !== null) {
-    if (typeof examDate !== "string" || !ISO_DATE.test(examDate) || Number.isNaN(Date.parse(`${examDate}T00:00:00Z`))) return { ok: false, field: "examDate" };
-    if (examDate < today || examDate > addDays(today, MAX_DAYS_AHEAD)) return { ok: false, field: "examDate" };
-  }
+  const qualification = r.qualification ?? null;
+  if (qualification !== null && !QUALIFICATIONS.includes(qualification as Qualification)) return { ok: false, field: "qualification" };
+  const homeState = r.homeState ?? null;
+  if (homeState !== null && (typeof homeState !== "string" || !STATE_CODES.includes(homeState))) return { ok: false, field: "homeState" };
 
-  const attempt = r.attempt ?? null;
-  if (attempt !== null && !ATTEMPTS.includes(attempt as Attempt)) return { ok: false, field: "attempt" };
-
-  const dailyMinutes = r.dailyMinutes ?? null;
-  if (dailyMinutes !== null && !DAILY_MINUTES.includes(dailyMinutes as DailyMinutes)) return { ok: false, field: "dailyMinutes" };
-
-  return {
-    ok: true,
-    value: { language: language as Language | null, examIds, examDate: examDate as string | null, attempt: attempt as Attempt | null, dailyMinutes: dailyMinutes as DailyMinutes | null },
-  };
+  return { ok: true, value: { language: r.language as Language, examSlugs, qualification: qualification as Qualification | null, homeState: homeState as string | null } };
 }
 
 // ---------------------------------------------------------------- existing goals (F0-a: non-destructive)
-/** Step 2 shows the user's existing ACTIVE goals pre-selected: those that are pickable, in priority order, at most 3. */
-export function shownGoals(activeGoalExamIds: readonly string[], pickableExamIds: readonly string[]): string[] {
-  const pickable = new Set(pickableExamIds.map((x) => x.toLowerCase()));
-  return activeGoalExamIds.filter((x) => pickable.has(x.toLowerCase())).slice(0, MAX_EXAMS);
+/** The step shows the user's existing ACTIVE goals pre-selected: those that are listed, in priority order, at most 3. */
+export function shownGoals(activeGoalExamIds: readonly string[], listedExamIds: readonly string[]): string[] {
+  const listed = new Set(listedExamIds.map((x) => x.toLowerCase()));
+  return activeGoalExamIds.filter((x) => listed.has(x.toLowerCase())).slice(0, MAX_EXAMS);
 }
 
 /** Only goals that were SHOWN pre-selected and then explicitly UNTICKED are removed; every other goal is untouched. */
@@ -96,97 +83,89 @@ export function goalChanges(shown: readonly string[], selected: readonly string[
   return { remove: [...new Set(shown.map((x) => x.toLowerCase()))].filter((x) => !keep.has(x)) };
 }
 
-// ---------------------------------------------------------------- wizard state (Back never loses answers)
-export type WizardState = { step: number; answers: OnboardingAnswers };
-export type WizardAction =
-  | { type: "set"; patch: Partial<OnboardingAnswers> }
-  | { type: "toggleExam"; examId: string }
-  | { type: "next" }
-  | { type: "back" }
-  | { type: "skipStep" };
-
-export function initWizard(answers: OnboardingAnswers = EMPTY_ANSWERS): WizardState {
-  return { step: 1, answers: { ...answers, examIds: [...answers.examIds] } };
+/** What the exam step shows pre-selected: the saved picks, else (older accounts) the top 3 listed goals. */
+export function initialPicks(state: { examSlugs: readonly string[]; goalSlugs: readonly string[] }, listed: readonly string[]): string[] {
+  const ok = new Set(listed);
+  return (state.examSlugs.length ? state.examSlugs : state.goalSlugs).filter((x) => ok.has(x)).slice(0, MAX_EXAMS);
 }
 
-/** Pure reducer. `next` / `back` move between steps 1…TOTAL_STEPS and never clear answers; `skipStep` clears only the
- *  current step's answer and moves on; selecting a 4th exam is ignored (max 3). */
-export function wizardReducer(s: WizardState, a: WizardAction): WizardState {
-  switch (a.type) {
-    case "set":
-      return { ...s, answers: { ...s.answers, ...a.patch } };
-    case "toggleExam": {
-      const has = s.answers.examIds.includes(a.examId);
-      if (!has && s.answers.examIds.length >= MAX_EXAMS) return s;
-      const examIds = has ? s.answers.examIds.filter((x) => x !== a.examId) : [...s.answers.examIds, a.examId];
-      return { ...s, answers: { ...s.answers, examIds } };
-    }
-    case "next":
-      return { ...s, step: Math.min(s.step + 1, TOTAL_STEPS + 1) };
-    case "back":
-      return { ...s, step: Math.max(s.step - 1, 1) };
-    case "skipStep": {
-      const key = STEPS[s.step - 1];
-      const cleared: Partial<OnboardingAnswers> =
-        key === "language" ? { language: null } : key === "exams" ? { examIds: [] } : key === "timing" ? { examDate: null, attempt: null } : { dailyMinutes: null };
-      return { step: Math.min(s.step + 1, TOTAL_STEPS + 1), answers: { ...s.answers, ...cleared } };
-    }
-    default:
-      return s;
-  }
+// ---------------------------------------------------------------- picks (the exam step)
+export type PickResult = { picks: string[]; full: boolean };
+
+/** Tap an exam: add it at the end (the first pick is main) or remove it; a 4th pick is refused (full: true). */
+export function togglePick(picks: readonly string[], slug: string): PickResult {
+  if (picks.includes(slug)) return { picks: picks.filter((x) => x !== slug), full: false };
+  if (picks.length >= MAX_EXAMS) return { picks: [...picks], full: true };
+  return { picks: [...picks, slug], full: false };
 }
 
-// ---------------------------------------------------------------- deterministic plan (no AI)
-/** Practice-set size by daily minutes (the 10 daily questions come on top). No answer → the 30-minute default. */
-export function practiceSetSize(minutes: DailyMinutes | null): number {
-  switch (minutes) {
-    case 15:
-      return 5;
-    case 60:
-      return 20;
-    case 90:
-      return 30;
-    default:
-      return 10;
-  }
+/** "Make main" / drag to the top: the slug moves to position 0; the others keep their order. */
+export function makeMain(picks: readonly string[], slug: string): string[] {
+  if (!picks.includes(slug)) return [...picks];
+  return [slug, ...picks.filter((x) => x !== slug)];
 }
 
-export type PlanExam = { id: string; title: string; slug: string; firstSection: string | null; practiceHref: string | null; diagnosticHref?: string | null };
-export type Plan = {
-  setSize: number;
-  exam: PlanExam | null;
-  /** the ONE primary action (R4) */
-  primary: { href: string; kind: "practice" | "exam" | "exams" };
+/** Drag: move the pick at `from` to `to` (both clamped). */
+export function movePick(picks: readonly string[], from: number, to: number): string[] {
+  const out = [...picks];
+  if (from < 0 || from >= out.length) return out;
+  const [x] = out.splice(from, 1);
+  out.splice(Math.max(0, Math.min(to, out.length)), 0, x);
+  return out;
+}
+
+// ---------------------------------------------------------------- the exam list
+export type ListedExam = {
+  slug: string;
+  title: string;
+  /** null for a coming-soon exam that has no database row */
+  id: string | null;
+  status: "LIVE" | "SOON";
+  categorySlug: string;
+  categoryName: string;
 };
 
-/** First chosen exam drives the plan. Exam-wise practice does not exist yet → the primary action is the exam page. */
-export function buildPlan(answers: OnboardingAnswers, exams: readonly PlanExam[]): Plan {
-  const exam = answers.examIds.map((id) => exams.find((e) => e.id.toLowerCase() === id.toLowerCase())).find(Boolean) ?? null;
-  const setSize = practiceSetSize(answers.dailyMinutes);
-  if (!exam) return { setSize, exam: null, primary: { href: "/exams", kind: "exams" } };
-  if (exam.practiceHref) return { setSize, exam, primary: { href: exam.practiceHref, kind: "practice" } };
-  return { setSize, exam, primary: { href: `/exams/${encodeURIComponent(exam.slug)}`, kind: "exam" } };
+/** The short text tile of an exam ("SSC CGL" → "SSC"; at most 4 letters). */
+export function examTile(title: string): string {
+  const first = (title.trim().split(/\s+/)[0] || "").replace(/[^A-Za-z0-9]/g, "");
+  return first.slice(0, 4).toUpperCase() || "EX";
 }
 
-/** The first top-level section of a syllabus read model (state AVAILABLE), else null. */
-export function firstSyllabusSection(readModel: unknown): string | null {
-  const rm = readModel as { state?: string; nodes?: Array<{ parent_id: string | null; order: number; title: string }> } | null;
-  if (!rm || rm.state !== "AVAILABLE" || !Array.isArray(rm.nodes)) return null;
-  const top = rm.nodes.filter((n) => n && n.parent_id === null && typeof n.title === "string").sort((a, b) => a.order - b.order);
-  return top[0]?.title ?? null;
+/** Search + category: live first, then coming soon, each A–Z. `category` "popular" = every exam. */
+export function filterExams(exams: readonly ListedExam[], query: string, category: string): ListedExam[] {
+  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  return exams
+    .filter((e) => category === "popular" || e.categorySlug === category)
+    .filter((e) => {
+      const hay = `${e.title} ${e.slug.replace(/-/g, " ")} ${e.categoryName}`.toLowerCase();
+      return words.every((w) => hay.includes(w));
+    })
+    .sort((a, b) => (a.status === b.status ? a.title.localeCompare(b.title) : a.status === "LIVE" ? -1 : 1));
+}
+
+// ---------------------------------------------------------------- the main exam
+/** The main exam: the first saved pick; else the top active goal (older accounts); else none. */
+export function mainExamSlug(state: { examSlugs: readonly string[]; goalSlugs: readonly string[] }): string | null {
+  return state.examSlugs[0] ?? state.goalSlugs[0] ?? null;
+}
+
+/** Today's date in India (YYYY-MM-DD). */
+export function todayInIndia(now: Date = new Date()): string {
+  return new Date(now.getTime() + 330 * 60 * 1000).toISOString().slice(0, 10);
 }
 
 // ---------------------------------------------------------------- post-login redirect (pure decision)
-export type OnboardingStatus = { completed: boolean; skipped: boolean } | null;
+export type OnboardingStatus = { completed: boolean } | null;
 
 /**
- * Where to send a user right after sign-in. Redirect to /onboarding ONCE (the caller records it in a cookie), only
- * when the flag is on, the status is known, and onboarding was neither completed nor skipped. Unknown status (RPC
- * missing / failed) → no redirect (fail open). `target` must already be sanitized.
+ * Where to send a user right after sign-in. ONBOARD-1 (D2, no skip): to /onboarding while the setup is not completed,
+ * decided from the SERVER state on every sign-in (no device cookie). Unknown status (RPC failing) → no redirect (fail
+ * open). The setup itself, admin and auth pages and the 18+ confirmation are never redirected. `target` must already be sanitized.
  */
-export function onboardingRedirectDecision(input: { enabled: boolean; alreadyPrompted: boolean; status: OnboardingStatus; target: string }): string {
-  const { enabled, alreadyPrompted, status, target } = input;
-  if (!enabled || alreadyPrompted || !status || status.completed || status.skipped) return target;
-  if (target === "/onboarding" || target.startsWith("/onboarding?") || target.startsWith("/admin")) return target;
-  return target === "/dashboard" ? "/onboarding" : `/onboarding?next=${encodeURIComponent(target)}`;
+export function onboardingRedirectDecision(input: { enabled: boolean; status: OnboardingStatus; target: string }): string {
+  const { enabled, status, target } = input;
+  if (!enabled || !status || status.completed) return target;
+  // never: the setup itself, admin pages, auth pages (password reset / update) and the 18+ confirmation
+  if (/^\/(onboarding|admin|auth|confirm-age)(?:[/?#]|$)/.test(target)) return target;
+  return "/onboarding";
 }

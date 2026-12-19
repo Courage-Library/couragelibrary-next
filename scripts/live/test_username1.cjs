@@ -14,6 +14,9 @@ require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys i
  *   R-3 rules as the real student (fn_set_username): "a.b_c" and upper case accepted (stored lower); another user's name
  *       in another case → TAKEN; reserved (incl. "courage.library", "ssc"), phone-like, e-mail-like → NOT_ALLOWED; a
  *       second change within 30 days → TOO_SOON; a name another user released < 90 days ago → TAKEN, ≥ 90 days → SET
+ *   ONBOARD-1 (migration 177, PINNED-GATES-1): when 177 is APPLIED the gate expects its rules instead — automatic names
+ *       "<animal>_" + 4–5 digits for a NEW profile (existing "aspirant_" names stay), "." refused (INVALID_FORMAT), the
+ *       30-day hold (a name released 31 days ago → SET). Everything else is the same in both versions.
  *   R-4 username_history and the real names stay private: anon / student cannot read username_history (42501) and the
  *       student reads no other profile (0 rows)
  * Run: node scripts/live/test_username1.cjs [--pre]
@@ -41,6 +44,10 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
     const [led] = await q(`select count(*)::int n from public.schema_migration_ledger where filename = $1 and status = 'APPLIED'`, [FILE]);
     if (PRE && led.n > 0) throw new Error(`--pre refused: ${FILE} is already APPLIED`);
     if (!PRE && led.n === 0) throw new Error(`${FILE} is not applied (use --pre for the pre-apply smoke)`);
+    const [l177] = await q(`select count(*)::int n from public.schema_migration_ledger where filename = '20261219000177_onboard_1.sql' and status = 'APPLIED'`);
+    const R177 = !PRE && l177.n > 0;
+    const AUTO_NEW = R177 ? /^(lion|eagle|elephant|owl|peacock|horse|rhino|dolphin|fox|butterfly)_\d{4,5}$/ : /^aspirant_\d{6,7}$/;
+    console.log(`rules: ${R177 ? 'migration 177 (ONBOARD-1)' : 'migration 134'}`);
     const ids = {};
     for (const [k, email] of [['student', 'qa-student@courage-library.test'], ['staff', 'qa-staff@courage-library.test'], ['admin', 'qa-admin@courage-library.test']]) {
       const [u] = await q(`select id from auth.users where email = $1`, [email]);
@@ -118,35 +125,37 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
       await q(`insert into public.user_profiles (id) values ($1) on conflict (id) do nothing`, [ids.student]);
       const [after] = await q(`select count(*)::int n from public.username_history`);
       const [same] = await q(`select username from public.user_profiles where id = $1`, [ids.student]);
-      chk('R-2 every profile named; every account has a profile; automatic names "aspirant_" + digits; the trigger names a new profile (changed_at NULL, AUTO history row); an existing-profile upsert (ensureProfile) writes nothing',
-        cov.no_name === 0 && cov.no_profile === 0 && shape.odd === 0 && /^aspirant_\d{6,7}$/.test(p.username) && p.username_changed_at === null && h.n === 1 && after.n === before.n && same.username === p.username,
-        JSON.stringify({ cov, shape, newName: /^aspirant_\d{6,7}$/.test(p.username), changedAt: p.username_changed_at, history: h.n, upsertHistoryDelta: after.n - before.n, nameKept: same.username === p.username }));
+      chk('R-2 every profile named; every account has a profile; existing automatic names "aspirant_" + digits; the trigger names a new profile (134: aspirant_, 177: animal) (changed_at NULL, AUTO history row); an existing-profile upsert (ensureProfile) writes nothing',
+        cov.no_name === 0 && cov.no_profile === 0 && shape.odd === 0 && AUTO_NEW.test(p.username) && p.username_changed_at === null && h.n === 1 && after.n === before.n && same.username === p.username,
+        JSON.stringify({ cov, shape, newName: AUTO_NEW.test(p.username), changedAt: p.username_changed_at, history: h.n, upsertHistoryDelta: after.n - before.n, nameKept: same.username === p.username }));
     });
 
     // ---------------- R-3 rules as the real student
     await chunk(async () => {
       const r = {};
-      r.dot = await setName(STUDENT, 'Zz.U1_Test');
+      r.dot = R177 ? await setName(STUDENT, 'zz.u1_dot') : null; // 177: "." refused
+      r.upper = await setName(STUDENT, R177 ? 'Zz_U1_Test' : 'Zz.U1_Test');
       const [stored] = await q(`select username from public.user_profiles where id = $1`, [ids.student]);
       await q(`update public.user_profiles set username_changed_at = now() - interval '31 days' where id = $1`, [ids.student]);
       const [other] = await q(`select username from public.user_profiles where id <> $1 and username is not null order by created_at limit 1`, [ids.student]);
       r.taken = await setName(STUDENT, other.username.toUpperCase());
-      r.reserved = await setName(STUDENT, 'courage.library');
+      r.reserved = await setName(STUDENT, 'courage_library');
       r.ssc = await setName(STUDENT, 'ssc');
       r.phone = await setName(STUDENT, 'a9876543210');
-      r.mail = await setName(STUDENT, 'zzu1.gmail');
-      r.domain = await setName(STUDENT, 'zzu1test.com');
-      r.again = await setName(STUDENT, 'zz.u1.second');
-      r.tooSoon = await setName(STUDENT, 'zz.u1.third');
-      // 90-day hold: the staff account "released" a name 10 days ago → not available; 91 days ago → available
+      r.mail = await setName(STUDENT, 'zzu1_gmail');
+      r.domain = await setName(STUDENT, R177 ? 'zzu1_www' : 'zzu1test.com');
+      r.again = await setName(STUDENT, 'zz_u1_second');
+      r.tooSoon = await setName(STUDENT, 'zz_u1_third');
+      // the hold (134: 90 days, 177: 30 days): the staff account "released" a name 10 days ago → not available; then
+      // 91 days ago (134) / 31 days ago (177) → available
       await q(`update public.user_profiles set username_changed_at = now() - interval '31 days' where id = $1`, [ids.student]);
-      await q(`insert into public.username_history (user_id, username, kind, set_at, released_at) values ($1, 'zz.u1.held', 'USER', now() - interval '40 days', now() - interval '10 days')`, [ids.staff]);
-      r.held = await setName(STUDENT, 'zz.u1.held');
-      await q(`update public.username_history set released_at = now() - interval '91 days' where user_id = $1 and username = 'zz.u1.held'`, [ids.staff]);
-      r.afterHold = await setName(STUDENT, 'zz.u1.held');
+      await q(`insert into public.username_history (user_id, username, kind, set_at, released_at) values ($1, 'zz_u1_held', 'USER', now() - interval '40 days', now() - interval '10 days')`, [ids.staff]);
+      r.held = await setName(STUDENT, 'zz_u1_held');
+      await q(`update public.username_history set released_at = now() - $2::interval where user_id = $1 and username = 'zz_u1_held'`, [ids.staff, R177 ? '31 days' : '91 days']);
+      r.afterHold = await setName(STUDENT, 'zz_u1_held');
       const [hist] = await q(`select count(*) filter (where released_at is null)::int open, count(*)::int n from public.username_history where user_id = $1 and kind = 'USER'`, [ids.student]);
-      chk('R-3 rules: dot + upper case accepted (stored lower); other user in another case TAKEN; reserved / phone / e-mail NOT_ALLOWED; 30-day TOO_SOON; 90-day hold TAKEN then SET; history one open row',
-        r.dot === 'SET' && stored.username === 'zz.u1_test' && r.taken === 'TAKEN' && r.reserved === 'NOT_ALLOWED' && r.ssc === 'NOT_ALLOWED' && r.phone === 'NOT_ALLOWED'
+      chk(`R-3 rules: ${R177 ? 'dot refused, ' : 'dot + '}upper case accepted (stored lower); other user in another case TAKEN; reserved / phone / e-mail NOT_ALLOWED; 30-day TOO_SOON; ${R177 ? 30 : 90}-day hold TAKEN then SET; history one open row`,
+        (R177 ? r.dot === 'INVALID_FORMAT' && stored.username === 'zz_u1_test' : stored.username === 'zz.u1_test') && r.upper === 'SET' && r.taken === 'TAKEN' && r.reserved === 'NOT_ALLOWED' && r.ssc === 'NOT_ALLOWED' && r.phone === 'NOT_ALLOWED'
           && r.mail === 'NOT_ALLOWED' && r.domain === 'NOT_ALLOWED' && r.again === 'SET' && r.tooSoon === 'TOO_SOON' && r.held === 'TAKEN' && r.afterHold === 'SET' && hist.open === 1,
         JSON.stringify({ ...r, stored: stored.username, hist }));
     });

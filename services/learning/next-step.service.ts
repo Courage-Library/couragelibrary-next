@@ -35,7 +35,7 @@ export async function getNextStep(mistakes: number): Promise<NextStep> {
         return n?.hierarchy_path ? [{ documentId: r.document_id, title: n.name, href: learnHref(n.hierarchy_path), status: r.status, updatedAt: r.updated_at, inLiveCourse: live.has(r.document_id) }] : [];
       });
     }
-    return decideNextStep({ progress, pickedExam: onboarding.answers.examIds.length > 0, submittedMock: (attemptsRes.count ?? 0) > 0, mistakes });
+    return decideNextStep({ progress, pickedExam: onboarding.examSlugs.length > 0 || onboarding.goalIds.length > 0, submittedMock: (attemptsRes.count ?? 0) > 0, mistakes });
   } catch {
     return null;
   }

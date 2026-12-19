@@ -1,7 +1,7 @@
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { UserProfileService } from "@/services/user-profile.service";
 import { safeRedirectUrl } from "@/lib/auth/safe-redirect";
-import { syncAgeConfirmationOnSignIn } from "@/lib/auth/age-confirm";
+import { postLoginTarget } from "@/lib/onboarding/server";
 import { NextResponse, type NextRequest } from "next/server";
 
 export async function GET(request: NextRequest) {
@@ -28,9 +28,11 @@ export async function GET(request: NextRequest) {
           await UserProfileService.ensureProfile(userData.user);
         }
       }
-      // AGE-18: email-confirmation links land here — copy the sign-up checkbox time to the profile (flag off → no-op)
-      await syncAgeConfirmationOnSignIn(supabase);
-      return NextResponse.redirect(target);
+      // AGE-18: email-confirmation links land here — postLoginTarget copies the sign-up checkbox time to the profile
+      // (flag off → no-op). ONBOARD-1 (D2): until the setup is finished, a sign-in lands on /onboarding (auth pages such
+      // as the password update keep their own target)
+      const path = await postLoginTarget(supabase, `${target.pathname}${target.search}`);
+      return NextResponse.redirect(new URL(path, origin));
     }
   }
 

@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
  * USERNAME-1 (owner ruling 2026-11-02: PUBLIC IDENTITY = USERNAME) — offline gate.
- *   N-1 rules (lib/profile/username.ts): 3–20 a–z 0–9 _ . , starts with a letter, no two separators in a row, no trailing
- *       separator; reserved also with . / _ swapped or removed; phone-like (8+ digits) and e-mail-like refused; automatic
- *       names are valid and not phone-like
- *   N-2 TS ↔ SQL (migration 134): the same format regexes, phone / e-mail patterns and reserved additions in the CHECK,
- *       fn_set_username and the TS module
+ *   N-1 rules (lib/profile/username.ts; ONBOARD-1 / migration 177 since 19 Dec 2026): 3–20 a–z 0–9 _ , starts with a
+ *       letter, no "__", no trailing "_" ("." is no longer allowed); reserved also with "_" removed; phone-like (a run of
+ *       6+ digits, or 8+ digits) and e-mail / link-like refused; official names (D5) refused; automatic names
+ *       (animal + 4–5 digits) are valid. The full case list is shared with ONBOARD-1 (scripts/onboard1-username-cases.cjs)
+ *   N-2 TS ↔ SQL (migration 177): the same format regex, phone / e-mail patterns in the CHECK, fn_username_rule_check and
+ *       the TS module (the word lists are compared by ONBOARD-1)
  *   N-3 migration 134: fn_public_identities SECURITY DEFINER + search_path '' + ≤ 100 ids + EXECUTE service_role only
  *       (REVOKE PUBLIC / anon / authenticated); returns id / label / is_team (no full_name / email / phone selected);
  *       username_history RLS on, no client grant; the trigger function revoked; 90-day hold + 30-day rule in
@@ -23,7 +24,8 @@ const ROOT = path.resolve(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
 const MIG = 'supabase/migrations/20261102000134_username_1.sql';
-const FILES = [MIG, 'docs/database/rollback/134_rollback.sql', 'lib/profile/username.ts', 'lib/profile/public-identity.ts', 'services/community.service.ts',
+const MIG177 = 'supabase/migrations/20261219000177_onboard_1.sql';
+const FILES = [MIG, MIG177, 'docs/database/rollback/134_rollback.sql', 'lib/profile/username.ts', 'lib/profile/public-identity.ts', 'services/community.service.ts',
   'services/assessment.service.ts', 'services/live-test-certificate.service.ts', 'app/(site)/settings/profile/actions.ts', 'components/profile/profile-settings-form.tsx',
   'app/(site)/community/[id]/thread-client.tsx'];
 
@@ -42,22 +44,22 @@ function check(over = {}) {
   // N-1
   const U = loadUsername(f['lib/profile/username.ts']);
   const cases = {
-    'a.b_c': 'OK', 'Zz.Test': 'OK', abc: 'OK', aspirant_123456: 'OK', ab: 'INVALID_FORMAT', '9abc': 'INVALID_FORMAT', 'a..b': 'INVALID_FORMAT', 'a._b': 'INVALID_FORMAT',
-    'abc.': 'INVALID_FORMAT', abc_: 'INVALID_FORMAT', 'a-b-c': 'INVALID_FORMAT', [`a${'b'.repeat(20)}`]: 'INVALID_FORMAT', admin: 'NOT_ALLOWED', 'courage.library': 'NOT_ALLOWED',
-    'courage_library': 'NOT_ALLOWED', ssc: 'NOT_ALLOWED', 'u.p.s.c': 'NOT_ALLOWED', a9876543210: 'NOT_ALLOWED', 'ram.gmail': 'NOT_ALLOWED', 'ram.com': 'NOT_ALLOWED', team: 'NOT_ALLOWED',
+    a_b_c: 'OK', abc: 'OK', eagle_4821: 'OK', lion_48213: 'OK', 'a.b_c': 'INVALID_FORMAT', ab: 'INVALID_FORMAT', '9abc': 'INVALID_FORMAT', a__b: 'INVALID_FORMAT',
+    'abc.': 'INVALID_FORMAT', abc_: 'INVALID_FORMAT', 'a-b-c': 'INVALID_FORMAT', [`a${'b'.repeat(20)}`]: 'INVALID_FORMAT', admin: 'NOT_ALLOWED', 'courage_library': 'NOT_ALLOWED',
+    ssc: 'NOT_ALLOWED', ssc_topper: 'NOT_ALLOWED', a9876543210: 'NOT_ALLOWED', ram123456: 'NOT_ALLOWED', ram_gmail: 'NOT_ALLOWED', team: 'NOT_ALLOWED', veer_official: 'NOT_ALLOWED',
   };
   for (const [u, want] of Object.entries(cases)) if (U.checkUsername(u) !== want) fail(`N-1 checkUsername(${u}) = ${U.checkUsername(u)} (want ${want})`);
-  if (!U.AUTO_USERNAME_RX || !U.AUTO_USERNAME_RX.test('aspirant_000123')) fail('N-1 AUTO_USERNAME_RX missing');
-  // N-2
+  if (!U.AUTO_USERNAME_RX || !U.AUTO_USERNAME_RX.test('aspirant_000123') || !U.AUTO_USERNAME_RX.test('eagle_4821')) fail('N-1 AUTO_USERNAME_RX missing');
+  // N-2 (the rules: migration 177; the resolver, history and trigger checks below: migration 134)
+  const r177 = f[MIG177];
   const m = f[MIG];
-  if (!m.includes("username ~ '^[a-z][a-z0-9_.]{2,19}$' AND username !~ '[_.][_.]' AND username !~ '[_.]$'")) fail('N-2 CHECK format differs');
-  if (!m.includes("v_name !~ '^[a-z][a-z0-9_.]{2,19}$' OR v_name ~ '[_.][_.]' OR v_name ~ '[_.]$'")) fail('N-2 fn_set_username format differs');
-  if (String(U.USERNAME_RX) !== '/^[a-z][a-z0-9_.]{2,19}$/') fail('N-2 TS USERNAME_RX differs');
-  if (!/length\(regexp_replace\(v_name, '\[\^0-9\]', '', 'g'\)\) >= 8/.test(m)) fail('N-2 SQL phone-like rule differs');
-  if (!m.includes("v_name ~ '(gmail|yahoo|outlook|hotmail|rediffmail|icloud|protonmail)'") || !m.includes("v_name ~ '[.](com|in|net|org|co|edu|gov|io)$'")) fail('N-2 SQL e-mail-like rule differs');
+  if (!r177.includes("username ~ '^[a-z][a-z0-9_]{2,19}$' AND position('__' in username) = 0 AND right(username, 1) <> '_'")) fail('N-2 CHECK format differs');
+  if (!r177.includes("IF v !~ '^[a-z][a-z0-9_]{2,19}$' OR position('__' in v) > 0 OR right(v, 1) = '_' THEN")) fail('N-2 fn_username_rule_check format differs');
+  if (String(U.USERNAME_RX) !== '/^[a-z][a-z0-9_]{2,19}$/') fail('N-2 TS USERNAME_RX differs');
+  if (!r177.includes("IF v ~ '[0-9]{6,}' OR length(regexp_replace(v, '[^0-9]', '', 'g')) >= 8 THEN")) fail('N-2 SQL phone-like rule differs');
+  if (!r177.includes("IF v ~ '(gmail|yahoo|outlook|hotmail|rediffmail|icloud|protonmail|http|www)' THEN")) fail('N-2 SQL e-mail-like rule differs');
   const tsU = f['lib/profile/username.ts'];
-  if (!tsU.includes('/(gmail|yahoo|outlook|hotmail|rediffmail|icloud|protonmail)/') || !tsU.includes('/[.](com|in|net|org|co|edu|gov|io)$/') || !/length >= 8\) return "NOT_ALLOWED"/.test(tsU)) fail('N-2 TS phone / e-mail rules differ');
-  for (const t of ['aspirant', 'ibps', 'police', 'rrb', 'ssc', 'upsc']) if (!m.includes(`('${t}', 'RESERVED')`) || !U.RESERVED_USERNAMES.includes(t)) fail(`N-2 reserved ${t} missing`);
+  if (!tsU.includes('/(gmail|yahoo|outlook|hotmail|rediffmail|icloud|protonmail|http|www)/') || !tsU.includes('if (/[0-9]{6,}/.test(u) || u.replace(/[^0-9]/g, "").length >= 8) return "NOT_ALLOWED"')) fail('N-2 TS phone / e-mail rules differ');
   // N-3
   const fnBody = (m.match(/CREATE OR REPLACE FUNCTION public\.fn_public_identities[\s\S]*?\n\$\$;/) || [''])[0];
   if (!/SECURITY DEFINER\s+SET search_path = ''/.test(fnBody)) fail('N-3 resolver not SECURITY DEFINER with search_path ""');
@@ -93,7 +95,7 @@ if (process.argv.includes('--self-test')) {
     ['a resolver without the 100 cap', { [MIG]: m.replace('cardinality(p_ids) > 100', 'cardinality(p_ids) > 100000') }, /N-3 resolver has no 100-id cap/],
     ['a resolver reading full_name', { [MIG]: m.replace("coalesce(p.username, 'Member')", "coalesce(p.username, p.full_name)") }, /N-3 resolver reads a real name/],
     ['a migration without the trigger', { [MIG]: m.replace('CREATE TRIGGER trg_user_profiles_auto_username', 'CREATE TRIGGER zz_other') }, /N-3 auto-username trigger/],
-    ['a TS rule that accepts a phone number', { 'lib/profile/username.ts': read('lib/profile/username.ts').replace('length >= 8) return "NOT_ALLOWED"', 'length >= 80) return "NOT_ALLOWED"') }, /N-1 checkUsername\(a9876543210\)/],
+    ['a TS rule that accepts a phone number', { 'lib/profile/username.ts': read('lib/profile/username.ts').replace('if (/[0-9]{6,}/.test(u) || u.replace(/[^0-9]/g, "").length >= 8) return "NOT_ALLOWED"', 'if (u.length > 99) return "NOT_ALLOWED"') }, /N-1 checkUsername\(a9876543210\)/],
     ['a certificate page showing the RPC name', { 'services/live-test-certificate.service.ts': read('services/live-test-certificate.service.ts').replace('candidate_display_name = identityOf(labels, holder).label;', 'candidate_display_name;') }, /N-4 certificate/],
   ];
   let bad = 0;

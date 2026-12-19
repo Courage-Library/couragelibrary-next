@@ -1,77 +1,160 @@
 import "server-only";
 
-import { cookies } from "next/headers";
 import type { AppSupabaseClient } from "@/lib/supabase/types";
+import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { isOnboardingEnabled } from "@/lib/onboarding/flag";
 import { syncAgeConfirmationOnSignIn } from "@/lib/auth/age-confirm";
-import { onboardingRedirectDecision, type OnboardingAnswers, type OnboardingStatus, EMPTY_ANSWERS, LANGUAGES, ATTEMPTS, DAILY_MINUTES } from "@/lib/onboarding/schema";
+import { COMING_SOON_EXAMS } from "@/content/public-pages";
+import { ExamCourseService } from "@/services/learning/course.service";
+import { languageOrDefault, onboardingRedirectDecision, QUALIFICATIONS, STATE_CODES, type Language, type ListedExam, type OnboardingStatus, type Qualification } from "@/lib/onboarding/schema";
+import { pickTopicTest, todaysDailyMock, type DailyTemplate, type StartInputs, type StartTopic } from "@/lib/onboarding/start";
 
 /**
- * F0 onboarding (decision #76) — server side. Reads go through fn_get_my_onboarding (RLS: own rows only); until the
- * owner applies migration 091 that RPC does not exist, every read fails and the feature fails OPEN (no redirect, no
- * card). Roles are never read here (#60).
+ * ONBOARD-1 Phase A (#119; F0 #76 before it) — server side. Reads go through fn_get_my_onboarding (RLS: own rows only);
+ * any error fails OPEN (no redirect, no card). Roles are never read here (#60).
+ * D2 (no skip): the post-login redirect is decided from the server state on every sign-in — no device cookie.
  */
 
-/** Set once when we redirect a signed-in user to /onboarding, so it never happens again on this device. */
-export const ONBOARDING_PROMPTED_COOKIE = "cl_onb_prompted";
+export type OnboardingState = {
+  status: OnboardingStatus;
+  language: Language;
+  /** the saved picks ([0] = main), live or coming soon */
+  examSlugs: string[];
+  /** ALL active goals in priority order (older accounts: the main exam when no picks were saved) */
+  goalIds: string[];
+  goalSlugs: string[];
+  qualification: Qualification | null;
+  homeState: string | null;
+  username: string | null;
+};
 
-export type OnboardingState = { status: OnboardingStatus; answers: OnboardingAnswers };
+const EMPTY: OnboardingState = { status: null, language: "en", examSlugs: [], goalIds: [], goalSlugs: [], qualification: null, homeState: null, username: null };
+const strings = (v: unknown, max: number): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, max) : []);
 
 /** The caller's own onboarding state; any error (no session, RPC missing / failing) → status null. */
 export async function getOnboardingState(supabase: AppSupabaseClient): Promise<OnboardingState> {
   try {
     const { data, error } = await supabase.rpc("fn_get_my_onboarding");
-    if (error || !data || typeof data !== "object" || Array.isArray(data)) return { status: null, answers: EMPTY_ANSWERS };
+    if (error || !data || typeof data !== "object" || Array.isArray(data)) return EMPTY;
     const d = data as Record<string, unknown>;
-    const pick = <T,>(v: unknown, allowed: readonly T[]): T | null => (allowed.includes(v as T) ? (v as T) : null);
     return {
-      status: { completed: Boolean(d.completed_at), skipped: Boolean(d.skipped_at) },
-      answers: {
-        language: pick(d.language, LANGUAGES),
-        // ALL active goals in priority order (F0-a): callers derive what step 2 shows with shownGoals()
-        examIds: Array.isArray(d.exam_ids) ? d.exam_ids.filter((x): x is string => typeof x === "string").slice(0, 50) : [],
-        examDate: typeof d.exam_date === "string" ? d.exam_date : null,
-        attempt: pick(d.attempt_band, ATTEMPTS),
-        dailyMinutes: pick(d.daily_minutes, DAILY_MINUTES),
-      },
+      status: { completed: Boolean(d.completed_at) },
+      language: languageOrDefault(d.language),
+      examSlugs: strings(d.exam_slugs, 3),
+      goalIds: strings(d.exam_ids, 50),
+      goalSlugs: strings(d.goal_exam_slugs, 50),
+      qualification: QUALIFICATIONS.includes(d.qualification as Qualification) ? (d.qualification as Qualification) : null,
+      homeState: typeof d.home_state === "string" && STATE_CODES.includes(d.home_state) ? d.home_state : null,
+      username: typeof d.username === "string" ? d.username : null,
     };
   } catch {
-    return { status: null, answers: EMPTY_ANSWERS };
+    return EMPTY;
   }
 }
 
 /**
- * Post-login target (server actions / route handlers only: may set a cookie). `target` must already be sanitized
- * (lib/auth/safe-redirect). Redirects to /onboarding at most once per device, then the user is never nagged again.
+ * Post-login target (server actions / route handlers). `target` must already be sanitized (lib/auth/safe-redirect).
+ * Until the setup is completed every sign-in lands on /onboarding (D2: there is no "skip").
  */
 export async function postLoginTarget(supabase: AppSupabaseClient, target: string): Promise<string> {
   // AGE-18: an email sign-up's checkbox time is copied to the profile on the first sign-in (no-op when the flag is off).
   // The 18+ gate itself runs in the middleware, BEFORE onboarding: an unconfirmed user opens /confirm-age first.
   await syncAgeConfirmationOnSignIn(supabase);
   if (!isOnboardingEnabled()) return target;
-  const jar = await cookies();
-  if (jar.get(ONBOARDING_PROMPTED_COOKIE)?.value) return target;
   const { status } = await getOnboardingState(supabase);
-  const next = onboardingRedirectDecision({ enabled: true, alreadyPrompted: false, status, target });
-  if (next !== target) {
-    jar.set(ONBOARDING_PROMPTED_COOKIE, "1", { httpOnly: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365, secure: process.env.NODE_ENV === "production" });
-  }
-  return next;
+  return onboardingRedirectDecision({ enabled: true, status, target });
 }
 
-export type PickableExam = { id: string; title: string; slug: string };
+export type SetupCategory = { slug: string; name: string };
+export type SetupExams = { exams: ListedExam[]; categories: SetupCategory[] };
 
-/** Active exams that have at least one cycle (the RPC refuses exams without one; no cycle is ever created). */
-export async function pickableExams(supabase: AppSupabaseClient): Promise<PickableExam[]> {
+/**
+ * The exam step's list: active exams (LIVE) + the listed coming-soon exams (SOON) that are not active yet, with their
+ * public category. Never the service role. A failed read → no exams (the page says so).
+ */
+export async function setupExams(supabase: AppSupabaseClient): Promise<SetupExams> {
   try {
-    const [examsRes, cyclesRes] = await Promise.all([
-      supabase.from("exams").select("id, title, slug").eq("is_active", true).order("title", { ascending: true }),
-      supabase.from("exam_cycles").select("exam_id"),
+    const [examsRes, catsRes] = await Promise.all([
+      supabase.from("exams").select("id, title, slug, category_id").eq("is_active", true).order("title", { ascending: true }),
+      supabase.from("exam_categories").select("id, slug, name, display_order, is_active, is_internal").order("display_order").order("name"),
     ]);
-    if (examsRes.error || cyclesRes.error) return [];
-    const withCycle = new Set((cyclesRes.data ?? []).map((c) => c.exam_id));
-    return (examsRes.data ?? []).filter((e) => withCycle.has(e.id) && e.slug).map((e) => ({ id: e.id, title: e.title, slug: e.slug }));
+    if (examsRes.error || catsRes.error) return { exams: [], categories: [] };
+    const cats = (catsRes.data ?? []).filter((c) => c.is_active && !c.is_internal);
+    const byId = new Map(cats.map((c) => [c.id, c]));
+    const bySlug = new Map(cats.map((c) => [c.slug, c]));
+    const live: ListedExam[] = (examsRes.data ?? [])
+      .filter((e) => e.slug && byId.has(e.category_id))
+      .map((e) => ({ slug: e.slug, title: e.title, id: e.id, status: "LIVE", categorySlug: byId.get(e.category_id)!.slug, categoryName: byId.get(e.category_id)!.name }));
+    const soon: ListedExam[] = COMING_SOON_EXAMS.filter((c) => !live.some((l) => l.slug === c.slug)).map((c) => ({
+      slug: c.slug,
+      title: c.title,
+      id: null,
+      status: "SOON",
+      categorySlug: c.category,
+      categoryName: bySlug.get(c.category)?.name ?? c.category.toUpperCase(),
+    }));
+    return { exams: [...live, ...soon], categories: cats.map((c) => ({ slug: c.slug, name: c.name })) };
   } catch {
-    return [];
+    return { exams: [], categories: [] };
   }
+}
+
+/** Today's Daily Mock + whether the exam has any published mock (server read of templates, like the mock hub). */
+async function mockFacts(examId: string): Promise<{ daily: StartInputs["daily"]; hasAnyMock: boolean }> {
+  try {
+    const ad = createAdminServerSupabaseClient();
+    const { data, error } = await ad
+      .from("mock_templates")
+      .select("slug, test_type, mock_tests(id, status, is_dynamic, total_questions, duration_minutes)")
+      .eq("exam_id", examId)
+      .eq("is_active", true);
+    if (error) return { daily: { state: "none" }, hasAnyMock: true }; // unknown → never claim "coming soon"
+    const templates: DailyTemplate[] = (data ?? []).map((t) => ({
+      slug: t.slug ?? "",
+      tests: (t.mock_tests ?? []).map((m) => ({ id: m.id, status: m.status, isDynamic: m.is_dynamic, questions: m.total_questions, minutes: m.duration_minutes })),
+    }));
+    const hasAnyMock = templates.some((t) => t.tests.some((m) => m.status === "published" && m.isDynamic === false));
+    return { daily: todaysDailyMock(templates), hasAnyMock };
+  } catch {
+    return { daily: { state: "none" }, hasAnyMock: true };
+  }
+}
+
+/** Topics of the exam's course with a practice count, in course order; the first free lesson. */
+async function courseFacts(examSlug: string): Promise<{ topics: StartTopic[]; lesson: StartInputs["lesson"] }> {
+  const course = await ExamCourseService.getCourse(examSlug).catch(() => null);
+  if (!course || course.preview) return { topics: [], lesson: null };
+  const topics: StartTopic[] = [];
+  let order = 0;
+  for (const s of course.subjects) {
+    for (const t of s.topics) {
+      order++;
+      const id = t.practice ? new URL(t.practice.href, "https://x.invalid").searchParams.get("topic") : null;
+      if (id && t.practice) topics.push({ id, name: t.title, tier: t.weightageTier, count: t.practice.count, order });
+    }
+  }
+  const first = course.order.find((l) => !l.locked);
+  return { topics, lesson: first ? { name: first.name, href: first.href, minutes: first.minutes } : null };
+}
+
+/**
+ * The Start screen inputs for the main exam. `count` in the course view is capped at 10 per session: a topic qualifies
+ * for the 10-question test when its capped count is 10 (= at least 10 servable questions).
+ */
+export async function loadStartInputs(supabase: AppSupabaseClient, mainSlug: string, language: Language): Promise<StartInputs | null> {
+  const { exams } = await setupExams(supabase);
+  const exam = exams.find((e) => e.slug === mainSlug);
+  if (!exam) return null;
+  if (exam.status === "SOON" || !exam.id) {
+    return { exam: { slug: exam.slug, title: exam.title, status: "SOON", categorySlug: exam.categorySlug }, language, daily: { state: "none" }, hasAnyMock: false, topic: null, lesson: null };
+  }
+  const [mocks, course] = await Promise.all([mockFacts(exam.id), courseFacts(exam.slug)]);
+  return {
+    exam: { slug: exam.slug, title: exam.title, status: "LIVE", categorySlug: exam.categorySlug },
+    language,
+    daily: mocks.daily,
+    hasAnyMock: mocks.hasAnyMock,
+    topic: pickTopicTest(course.topics),
+    lesson: course.lesson,
+  };
 }

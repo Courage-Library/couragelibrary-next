@@ -14,7 +14,8 @@ import { loginRedirectPath } from "@/lib/auth/safe-redirect";
 import { isOnboardingEnabled } from "@/lib/onboarding/flag";
 import { getOnboardingState } from "@/lib/onboarding/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { OnboardingCard } from "@/components/onboarding/onboarding-card";
+import { PickExamCard } from "@/components/onboarding/pick-exam-card";
+import { mainExamSlug } from "@/lib/onboarding/schema";
 import {
   Flame,
   Coins,
@@ -44,9 +45,10 @@ export default async function DashboardPage() {
   if (authSession.state === "none") redirect(loginRedirectPath("/dashboard"));
 
   const data = await DashboardService.getStudentDashboardData();
-  // F0 (#76): one dismissible card while onboarding is not completed (flag off / state unknown → no card)
-  const onboarding = isOnboardingEnabled() ? (await getOnboardingState(await createServerSupabaseClient())).status : null;
-  const showOnboardingCard = onboarding !== null && !onboarding.completed;
+  // ONBOARD-1 (Q4): "Pick your exam" while there is no main exam — setup not finished or "Decide later"
+  // (flag off / state unknown → no card)
+  const onboarding = isOnboardingEnabled() ? await getOnboardingState(await createServerSupabaseClient()) : null;
+  const showPickExam = onboarding !== null && onboarding.status !== null && (!onboarding.status.completed || mainExamSlug(onboarding) === null);
   // F9-B: Pro ending within 7 days (flag off → never queried)
   const proEnding = isProEnabled() ? await getProEndingSoon(authSession.user.id) : null;
 
@@ -60,7 +62,7 @@ export default async function DashboardPage() {
   return (
     <div className="py-8 bg-slate-50/50 min-h-[calc(100vh-4rem)]">
       <Container className="space-y-8">
-        {showOnboardingCard && <OnboardingCard />}
+        {showPickExam && <PickExamCard />}
         {proEnding && <ProEndingBanner endsAt={proEnding.endsAt} daysLeft={proEnding.daysLeft} />}
         {/* Welcome Header */}
         {/* BRAND-2 (#72): hero gradient header; its chips are the only glass on the dashboard */}
