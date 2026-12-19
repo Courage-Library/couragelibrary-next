@@ -244,10 +244,12 @@ async function seed(c) {
               where r.key is distinct from u.raw_app_meta_data ->> 'role') mismatched`);
         chk('R-4 backfill exact: members = role holders less the Owner, one preset each, the preset of their app_metadata role',
           x.members === m.holders - 1 && x.multi === 0 && x.mismatched === 0 && m.matched === m.holders - 1, JSON.stringify({ ...x, holders: m.holders }));
-        const au = await one(`select count(*)::int n, bool_and(actor_id is null and actor_email = 'migration-178') a,
-            bool_and((new_value ->> 'admin')::int + (new_value ->> 'staff')::int + (new_value ->> 'faculty')::int = $1) c
-          from public.admin_audit_logs where action_type = 'TEAM_BACKFILL'`, [m.holders - 1]);
-        chk('R-4 one TEAM_BACKFILL audit row by the migration, counts matching', au.n === 1 && au.a && au.c, JSON.stringify(au));
+        // the log is append-only: a rollback keeps the row, so a re-apply adds one more — the NEWEST must match today
+        const au = await one(`select (select count(*)::int from public.admin_audit_logs where action_type = 'TEAM_BACKFILL') n,
+            (actor_id is null and actor_email = 'migration-178') a,
+            ((new_value ->> 'admin')::int + (new_value ->> 'staff')::int + (new_value ->> 'faculty')::int = $1 and (new_value ->> 'owner')::int = 1) c
+          from public.admin_audit_logs where action_type = 'TEAM_BACKFILL' order by created_at desc, id desc limit 1`, [m.holders - 1]);
+        chk('R-4 TEAM_BACKFILL audit row by the migration (the newest; one per apply), counts matching', au && au.n >= 1 && au.a && au.c, JSON.stringify(au));
       }
     });
 
@@ -385,7 +387,7 @@ async function seed(c) {
       r.onA1 = await has(s, 'tickets.view', { aal: 'aal1' });
       r.onA1acc = val(await asU(s, `select public.fn_my_access() r`, [], { aal: 'aal1' }));
       r.onA2 = await has(s, 'tickets.view', { aal: 'aal2' });
-      r.noAal = await has(s, 'tickets.view', { aal: undefined });
+      r.noAal = await has(s, 'tickets.view', { aal: null });
       await setFlag(false);
       r.offA1 = await has(s, 'tickets.view', { aal: 'aal1' });
       chk('R-8 MFA flag on: aal1 / no aal → nothing (my_access permissions empty, mfa_ok false), aal2 → yes; flag off: aal1 → yes',

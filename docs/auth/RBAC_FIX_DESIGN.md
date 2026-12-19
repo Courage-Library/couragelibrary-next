@@ -310,6 +310,19 @@ Files: `supabase/migrations/20261220000178_team_access_model.sql`, `docs/databas
 restore has no accounts) → `--local=54329 --pre` → `local-pg apply` → `--local=54329` → `local-pg rollback` →
 `local-pg counts` → `local-pg down`.
 
+**Local restore test — PASSED 20 Dec 2026** (backup `pre-177-apply-2026-12-19T10-41-53-resilient`; restore tables = the
+default list + `username_blocklist`, which 177's own proof needs; 177 applied first):
+- seed: 5 fixture accounts + 1 verified TOTP factor (local only);
+- `--pre`: RBAC-178-LIVE ALL PASS (39 checks);
+- apply → APPLIED; gate ALL PASS (39); re-run refused; counts: existing data unchanged;
+- rollback → `--strict` compare: existing data unchanged, nothing of 178 left; apply again → APPLIED; gate ALL PASS;
+- negative controls (broken copies, scratch only): owner-only guard removed → only R-9 fails; MFA rule always true →
+  only R-8; `user_metadata.role = admin` trusted → only R-5; archived roles still grant → only R-6;
+- final apply + gate ALL PASS, then `down` (data folder removed).
+
+Two gate fixes came out of it: a token with no `aal` is sent as `null` (a JavaScript default had turned it into
+aal2), and the TEAM_BACKFILL check reads the newest row (the log is append-only, so a rollback + re-apply leaves two).
+
 **Production** (after "go DB" only): CI-DB-WAIT → backup `pre-178` `--resilient` (100%) → one TLS check →
 `test_rbac_178.cjs --pre` → dry run → apply → `test_rbac_178.cjs` → ledger → remove the `pending_migration` markers
 and add RBAC-178-LIVE to the CI live job in the same local commit → push only on "release".
