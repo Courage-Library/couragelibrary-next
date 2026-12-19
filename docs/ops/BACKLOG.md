@@ -2747,7 +2747,7 @@ but live-journeys / dbfree / security run beside it), or an admin session in pro
 statement in the C-3 detail (which of the four), and retry the chunk once on 55P03 as `scripts/db/live-safety.cjs` says,
 instead of failing on the first lock timeout.
 
-## ONBOARD-1 Phase A (#119 / #120 as amended 2026-12-19, mockup #127) — BUILT on feat/onboard-1, NOT pushed, 177 NOT applied
+## ONBOARD-1 Phase A (#119 / #120 as amended 2026-12-19, mockup #127) — 177 APPLIED 2026-12-19 10:43:50Z; release in progress
 
 **What:** the 2-step setup replaces the F0 wizard: exam (search, category chips, up to 3, first = main, "Coming soon" exams
 can be picked; desktop side panel with drag / "Make main") or "Not sure yet" (qualification + state stored only, D8; "Decide
@@ -2761,7 +2761,11 @@ Phase C). `shit`, `randi`, `porn` became whole-word only (they blocked Ishita, H
 **Gates:** ONBOARD-1 (offline, 12 tests + 8 negative controls; replaces ONBOARDING-F0), ONBOARD-1-LIVE (dbfree, 39 PASS lines
 in CI; local cycle green incl. all 100,000 four-digit animal names SQL = TS), USERNAME-1 / USERNAME-1-LIVE / F8 PF-02 updated
 (USERNAME-1-LIVE reads the ledger: 134 rules before 177, 177 rules after).
-**Open, in order:** (1) owner "go DB": CI-DB-WAIT, backup `pre-177-apply --resilient`, one TLS check, dry run,
+**Applied:** 177 on production 2026-12-19 10:43:50Z (354 ms; backup pre-177-apply-2026-12-19T10-41-53-resilient verified 100 %, TLS
+clean). Catalog delta = the local apply exactly (50 objects, 0 differences); the 9 non-test accounts unchanged (counts + md5s);
+ONBOARD-1-LIVE 39 PASS, USERNAME-1-LIVE 5/5 (R-3: the taken-name check now borrows a name valid under 177 — every existing
+aspirant_ name has a 6-digit run, refused before the taken check), SECDEF ratchet 8/8, types --check OK. F0 allow-list entry removed.
+**Was open, in order:** (1) owner "go DB": CI-DB-WAIT, backup `pre-177-apply --resilient`, one TLS check, dry run,
 ONBOARD-1-LIVE `--pre` + USERNAME-1-LIVE `--pre`… then apply 177, verify, ledger, gates without `--pre`, types `gen-types
 --check` (= the hand edit), SECDEF allow-list: drop the F0 `fn_save_onboarding` entry only — max stays (177 replaces it 1 for 1;
 the ratchet note after the apply says "lower max", which does not apply to a replacement). (2) Owner screenshot approval of

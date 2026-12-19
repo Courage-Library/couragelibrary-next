@@ -137,7 +137,12 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
       r.upper = await setName(STUDENT, R177 ? 'Zz_U1_Test' : 'Zz.U1_Test');
       const [stored] = await q(`select username from public.user_profiles where id = $1`, [ids.student]);
       await q(`update public.user_profiles set username_changed_at = now() - interval '31 days' where id = $1`, [ids.student]);
-      const [other] = await q(`select username from public.user_profiles where id <> $1 and username is not null order by created_at limit 1`, [ids.student]);
+      // 177: every existing name is aspirant_ + 6 digits, which the 6+ digit rule now refuses BEFORE the taken check (existing
+      // names stay; they cannot be chosen again) — so the staff account first gets a name that passes the rules (rolled back)
+      if (R177) await q(`update public.user_profiles set username = 'zz_u1_taken' where id = $1`, [ids.staff]);
+      const [other] = R177
+        ? await q(`select username from public.user_profiles where id = $1`, [ids.staff])
+        : await q(`select username from public.user_profiles where id <> $1 and username is not null order by created_at limit 1`, [ids.student]);
       r.taken = await setName(STUDENT, other.username.toUpperCase());
       r.reserved = await setName(STUDENT, 'courage_library');
       r.ssc = await setName(STUDENT, 'ssc');

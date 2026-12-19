@@ -11372,7 +11372,10 @@ export type Database = {
         }
         Returns: Json
       }
-      fn_username_auto_pick: { Args: Record<PropertyKey, never>; Returns: string }
+      fn_username_auto_pick: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       fn_username_report: {
         Args: {
           p_note?: string
