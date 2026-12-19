@@ -23,6 +23,17 @@ ONBOARD-1 files (`app/(site)/onboarding/onboarding-wizard.tsx`, `components/onbo
 and must bring the student ledger back down by what they added: M1 +3, M2 +31, M4 +27, M5 +2, M11 +1. Route caps raised
 with them: `/settings/profile` 117.5 → 118.0 KiB, root CSS 39.5 → 40.0 KiB; new cap `/onboarding/start` 105.0 KiB.
 
+## ROUTE-BUDGET-STABLE-KEY (owner, 2026-12-20 — DESIGN-V2-1): route JS sizes must be deterministic
+
+**Why:** Next salts every server-action ID with a random per-build key (`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` unset →
+`generateEncryptionKeyBase64`) and the file path, so the gzip size of a route's first-load JS moves by ± tens of bytes
+from build to build with no code change. Found in WORKER-SIZE-TRIM (rebase onto dc3cfa4d): `/(site)/mock-tests/[id]/result`
+measured 144,348–144,430 B over six local builds against its 144,384 B cap; built at the same path with one fixed key,
+main and the lane were byte-identical on 93/93 routes. The owner raised that cap 141.0 → 141.5 KiB (20 Dec) as the stopgap.
+**Do:** give the ci-gates server-checks job one fixed THROWAWAY key (CI builds only — never a production value; the deploy
+keeps its own), so ROUTE-JS-BUDGET measures the same bytes on every run; re-record the caps from that build, then lower
+`/(site)/mock-tests/[id]/result/page` back to 141.0 KiB (caps only go down). UI-only, no live dispatch.
+
 ## ADMIN-PALETTE-V3 (owner, 2026-12-19 — not in DESIGN-V2-1): the admin moves to palette v3 as its own lane
 
 DESIGN-V2-1 keeps the admin pinned to its current look (514 palette-B + 2,971 legacy palette classes, the navy
