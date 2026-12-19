@@ -170,6 +170,7 @@ jobs:
           q RUN-QUIET-SELFTEST node scripts/ci/run-quiet.cjs --self-test || fail=1
           q DEPLOY-GATE-1 node scripts/test_deploy_gate1.cjs || fail=1
           q WORKER-SPLIT node scripts/test_worker_split.cjs || fail=1
+          q WORKER-SIZE-TRIM node scripts/test_worker_size_trim.cjs || fail=1
           q NIGHTLY-ALERT node scripts/ci/test_nightly_alert.cjs || fail=1
           q LIVE-QUEUE-1 node scripts/test_ci_live_queue.cjs || fail=1
           q LEGAL-LINK-1 node scripts/test_legal_link1.cjs || fail=1
@@ -424,6 +425,62 @@ jobs:
       - name: Log scan of the captured outputs (always)
         if: always() && needs.scope.outputs.code == 'true'
         run: node scripts/ci/log-scan.cjs "$RUNNER_TEMP/ci-quiet"
+
+  # ------------------------------------------------------------------ (a3) worker probe — the BUILT worker, no secrets, no DB
+  # WORKER-SIZE-TRIM (owner, 2026-12-19): the server checks run `next start`, which never loads the OpenNext worker bundle.
+  # This job builds the worker as cloudflare-deploy.yml does (S1 + A manifest patch, short path, split) against the Supabase
+  # blackhole (the FAKE public values below, an .invalid host), proves the manifests (S1 + A verify: deep-equal, nothing
+  # built at load, first use within budget), measures it (WORKER-SIZE + WORKER-SIZE-RATCHET) and runs it locally
+  # (`wrangler dev --local`: nothing uploaded, no account) next to `next start` of the SAME build — every signed-out
+  # page must answer the same (WORKER-PROBE). cloudflare-deploy.yml waits for this check (pre-promotion.cjs REQUIRED).
+  # No environment, no secrets, no artifacts.
+  worker-probe:
+    needs: scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://ciblackhole.invalid
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-fake-anon-key
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ci-fake-anon-key
+      NEXT_PUBLIC_SITE_URL: 'https://couragelibrary.in'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (node24)
+        with:
+          persist-credentials: false
+      - name: Docs-only push — the worker probe is not needed (the check still reports)
+        if: needs.scope.outputs.code != 'true'
+        run: echo "docs-only push — worker probe skipped"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 (node24)
+        if: needs.scope.outputs.code == 'true'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Install (lockfile only)
+        if: needs.scope.outputs.code == 'true'
+        run: timeout 600 npm ci --no-audit --no-fund --loglevel=error
+      - name: Guard — TLS verification is never disabled
+        run: test -z "${NODE_TLS_REJECT_UNAUTHORIZED:-}"
+      - name: Build the worker as the deploy does (S1 + A, short path, split; summary only)
+        if: needs.scope.outputs.code == 'true'
+        run: |
+          node scripts/ci/opennext-route-manifests.cjs --apply
+          B="$HOME/w"
+          rm -rf "$B" && mkdir -p "$B" && git archive HEAD | tar -x -C "$B" && cp -a node_modules "$B/node_modules"
+          ( cd "$B" && timeout 1200 npx opennextjs-cloudflare build ) > "$RUNNER_TEMP/build.log" 2>&1 || { tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
+          cd "$B" && node scripts/ci/worker-split.cjs --build
+      - name: Manifests (S1 + A), split, size and ratchet of the probe build (blocks)
+        if: needs.scope.outputs.code == 'true'
+        run: |
+          cd "$HOME/w"
+          fail=0
+          node scripts/ci/opennext-route-manifests.cjs --verify || fail=1
+          node scripts/ci/worker-split.cjs --verify || fail=1
+          node scripts/ci/worker-size-budget.cjs || fail=1
+          node scripts/ci/worker-size-ratchet.cjs || fail=1
+          exit $fail
+      - name: WORKER-PROBE — signed-out pages on the built worker vs next start (summary only)
+        if: needs.scope.outputs.code == 'true'
+        run: cd "$HOME/w" && timeout 1200 node scripts/ci/worker-probe.cjs
 
   # ------------------------------------------------------------------ LIVE-QUEUE-1: live runs queue, first in first out
   # The first job of every live run: waits while an OLDER live run (nightly / dispatch) of this workflow is not finished;

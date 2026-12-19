@@ -2,6 +2,11 @@
 
 Status: **plan, no code** (owner, 2026-12-14). Nothing here is built or configured.
 
+**WORKER-SIZE-TRIM (2026-12-19): PARKED.** Its reason (startup CPU, 10021) was solved by WORKER-STARTUP (the page handler
+is its own lazily loaded module; Cloudflare startup 28 ms). It is now only about size, and MANIFEST-SHARE (BACKLOG
+WORKER-SIZE-TRIM) cuts ~3.6 MiB in one lane without touching the auth path. Re-measure before reviving it: the admin-only
+code was 5,275 KiB in the WORKER-SIZE-TRIM Step 0 breakdown.
+
 ## Why
 
 Cloudflare refuses an upload (10021) when the worker's startup exceeds its CPU limit. Startup is almost all V8 compiling

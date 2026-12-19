@@ -80,7 +80,7 @@ jobs:
       - name: The commit is on main (ancestor-or-equal of main)
         run: |
           if git merge-base --is-ancestor "$PAYLOAD_SHA" origin/main; then echo "PASS  ON-MAIN ${PAYLOAD_SHA::7}"; else echo "FAIL  ON-MAIN ${PAYLOAD_SHA::7} is not on main"; exit 1; fi
-      - name: Wait for CI of exactly this commit (scope, offline, server-checks — all success; ≤ 25 min)
+      - name: Wait for CI of exactly this commit (scope, offline, server-checks, worker-probe — all success; ≤ 25 min)
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci/run-quiet.cjs --id CI-CHECKS --timeout 1560 -- node scripts/ci/pre-promotion.cjs --wait-checks --sha "$PAYLOAD_SHA" --timeout 1500
@@ -104,7 +104,9 @@ jobs:
       # STABILITY-1 S1 (owner, 2026-12-14): the adapter factors page client-reference manifests but inlined the 67 route
       # manifests verbatim (~3 MiB); this widens its one condition so route manifests get the same factoring (pinned to
       # adapter 1.20.20; any other version / source → FAIL before the build). Same manifest objects, smaller script.
-      - name: Route client-reference manifests factored like page manifests (STABILITY-1 S1)
+      # WORKER-SIZE-TRIM A (owner, 2026-12-19): the same pinned patch also builds the factored manifest objects from ONE shared
+      # entry table, lazily on first use (375 near-identical objects, 3.8 MiB → ~0.2 MiB); version + source SHA-256 pinned.
+      - name: Route manifests factored like page manifests (S1) + shared entry table (WORKER-SIZE-TRIM A)
         run: node scripts/ci/opennext-route-manifests.cjs --apply
       # STABILITY-1 S2 (owner, 2026-12-14): Next writes the absolute build path into ~44,000 module keys of the worker; the
       # runner checkout path (/home/runner/work/couragelibrary-next/couragelibrary-next) costs ~1.9 MiB over a short one.
@@ -119,7 +121,7 @@ jobs:
           ( cd "$B" && timeout 1200 npx opennextjs-cloudflare build ) > "$RUNNER_TEMP/build.log" 2>&1 || { tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
           rm -rf .open-next && cp -a "$B/.open-next" .open-next
           echo "PASS  built at a short path"
-      - name: Route manifests identical after factoring (STABILITY-1 S1 — every manifest deep-equal)
+      - name: Manifests identical after factoring + sharing, nothing built at load, first use within budget (S1 + A — blocks)
         run: node scripts/ci/opennext-route-manifests.cjs --verify
       # WORKER-STARTUP (owner, 2026-12-17): ~97 % of startup was V8 parsing one 20 MB script (10021). The OpenNext page
       # handler becomes its own module (.open-next/split/), which the new module registry — pinned by flag in
@@ -137,6 +139,10 @@ jobs:
       # cap is the owner's decision only.
       - name: Worker size within the cap (STABILITY-1 WORKER-SIZE — blocks)
         run: node scripts/ci/worker-size-budget.cjs
+      # WORKER-SIZE-TRIM R (owner, 2026-12-19): what the worker is made of, pinned per bucket (manifests, per-route Next code,
+      # server chunks, Next runtime, next/og, each package ≥ 32 KiB, middleware) — names the bucket that grew. BLOCKING.
+      - name: Worker size per bucket within its pin (WORKER-SIZE-RATCHET — blocks)
+        run: node scripts/ci/worker-size-ratchet.cjs
       # CF-STARTUP-CPU (owner, 2026-12-08): profiled locally from a dry-run bundle (no credentials, nothing uploaded);
       # numbers only; WARN over 500 ms or if the check cannot run — never blocks (the script always exits 0)
       - name: Startup budget (CF-STARTUP-CPU — a warning, never blocks)

@@ -106,7 +106,15 @@ function checkScope(wf) {
   assert(gated(off, ['Install (lockfile only)', 'Offline gates (summary lines only)']) && /if: always\(\) && needs\.scope\.outputs\.code == 'true'/.test(step(off, 'Log scan of the captured outputs')), 'offline heavy steps not gated on scope');
   assert(gated(sc, ['Install (lockfile only)', 'Production build (summary only)', 'LOGO-P0 sharp', 'Server checks (4 bounded server runs']) && /if: always\(\) && needs\.scope\.outputs\.code == 'true'/.test(step(sc, 'Log scan of the captured outputs (always)')), 'server-checks heavy steps not gated on scope');
   assert(/\n {4}if:/.test(off.split('\n    steps:')[0]) === false && /\n {4}if:/.test(sc.split('\n    steps:')[0]) === false, 'offline / server-checks have a job-level if (a skipped job may not count as a passed check)');
-  return 'scope job · offline + server-checks report on docs-only pushes';
+  // WORKER-SIZE-TRIM: the worker probe reports on every push too (the deploy waits for it)
+  const wp = job(wf, 'worker-probe');
+  assert(/\n {4}needs: scope\n/.test(wp) && /\n {4}if:/.test(wp.split('\n    steps:')[0]) === false, 'worker-probe does not depend on scope only, or has a job-level if');
+  assert(gated(wp, ['Install (lockfile only)', 'Build the worker as the deploy does', 'Manifests (S1 + A), split, size and ratchet', 'WORKER-PROBE — signed-out pages']), 'worker-probe heavy steps not gated on scope');
+  const wpb = step(wp, 'Manifests (S1 + A), split, size and ratchet');
+  assert(['opennext-route-manifests.cjs --verify', 'worker-split.cjs --verify', 'worker-size-budget.cjs', 'worker-size-ratchet.cjs'].every((c) => new RegExp(`node scripts/ci/${c.replace(/[.]/g, '\\.')} \\|\\| fail=1`).test(wpb)) && /exit \$fail/.test(wpb), 'worker-probe does not block on the S1 + A verify, split verify, WORKER-SIZE and the ratchet');
+  assert(/run: cd "\$HOME\/w" && timeout \d+ node scripts\/ci\/worker-probe\.cjs$/m.test(step(wp, 'WORKER-PROBE — signed-out pages')), 'the WORKER-PROBE step does not run the probe in the short-path build');
+  assert(/NEXT_PUBLIC_SUPABASE_URL: https:\/\/ciblackhole\.invalid/.test(wp) && !/secrets\./.test(wp) && !/environment:/.test(wp), 'worker-probe is not on the blackhole / uses secrets or an environment');
+  return 'scope job · offline + server-checks + worker-probe report on docs-only pushes';
 }
 
 const stepList = (wfText) => {
@@ -593,13 +601,14 @@ function checkWorkerSize(cf, wsbSrc, ormSrc) {
   const build = at(/npx opennextjs-cloudflare build/);
   const verify = at(/\n {8}run: node scripts\/ci\/opennext-route-manifests\.cjs --verify$/m);
   const size = at(/- name: Worker size within the cap \(STABILITY-1 WORKER-SIZE — blocks\)\n {8}run: node scripts\/ci\/worker-size-budget\.cjs$/m);
+  const ratchet = at(/- name: Worker size per bucket within its pin \(WORKER-SIZE-RATCHET — blocks\)\n {8}run: node scripts\/ci\/worker-size-ratchet\.cjs$/m);
   const cache = at(/npx opennextjs-cloudflare populateCache remote/);
   const upload = at(/id: upload\n/);
   assert(apply > 0 && verify > 0 && size > 0, `missing step(s): ${[['S1 apply', apply], ['S1 verify', verify], ['WORKER-SIZE', size]].filter(([, i]) => i < 0).map(([n]) => n).join(', ')}`);
-  assert(install < apply && apply < build && build < verify && verify < size && size < cache && cache < upload, `order: install ${install} < apply ${apply} < build ${build} < verify ${verify} < size ${size} < cache ${cache} < upload ${upload}`);
-  for (const i of [apply, verify, size]) assert(!/\n {8}(if|continue-on-error|env):/.test(steps[i]), `a STABILITY-1 step is conditional, tolerated or given an env: ${(steps[i].match(/- name: ([^\n]*)/) || [])[1]}`);
+  assert(install < apply && apply < build && build < verify && verify < size && size < ratchet && ratchet < cache && cache < upload, `order: install ${install} < apply ${apply} < build ${build} < verify ${verify} < size ${size} < ratchet ${ratchet} < cache ${cache} < upload ${upload}`);
+  for (const i of [apply, verify, size, ratchet]) assert(!/\n {8}(if|continue-on-error|env):/.test(steps[i]), `a STABILITY-1 step is conditional, tolerated or given an env: ${(steps[i].match(/- name: ([^\n]*)/) || [])[1]}`);
   const code = cf.replace(/^\s*#[^\n]*$/gm, '');
-  assert((code.match(/worker-size-budget\.cjs/g) || []).length === 1 && (code.match(/opennext-route-manifests\.cjs/g) || []).length === 2, 'a STABILITY-1 script is used more or less than expected');
+  assert((code.match(/worker-size-budget\.cjs/g) || []).length === 1 && (code.match(/worker-size-ratchet\.cjs/g) || []).length === 1 && (code.match(/opennext-route-manifests\.cjs/g) || []).length === 2, 'a STABILITY-1 / WORKER-SIZE-TRIM script is used more or less than expected');
   const b = steps[build];
   assert(/\n {10}B="\$HOME\/w"\n/.test(b) && /git archive HEAD \| tar -x -C "\$B"/.test(b) && /\( cd "\$B" && timeout \d+ npx opennextjs-cloudflare build \)/.test(b) && /rm -rf \.open-next && cp -a "\$B\/\.open-next" \.open-next/.test(b) && !/rm -rf "\$B"\s*(\n|$)/.test(b.split('built at a short path')[0].split('B="$HOME/w"').pop().split('\n').slice(2).join('\n')) && !/mv "\$B\/\.open-next"/.test(b), 'the build does not run at the short path $HOME/w (S2), .open-next is not copied back, or $HOME/w is deleted/moved (its absolute imports must resolve)');
   const quiet = console.log;
@@ -811,13 +820,22 @@ test('G-8 negative controls: each broken variant is caught', () => {
     ['WORKER-SIZE made warn-only (run always exits 0)', () => checkWorkerSize(C, mut(WS.wsb, '  return v.code;\n}', '  return 0;\n}'), WS.orm)],
     ['WORKER-SIZE never fails over the cap', () => checkWorkerSize(C, mut(WS.wsb, '  if (room < 0) return', '  if (false) return'), WS.orm)],
     ['a cap raise without the owner accepted', () => checkWorkerSize(C, mut(WS.wsb, "e.approvedBy !== 'owner'", 'false'), WS.orm)],
-    ['S1 patch never applied', () => checkWorkerSize(C.replace(/ {6}- name: Route client-reference manifests factored like page manifests[^\n]*\n {8}run: [^\n]*\n/, ''), WS.wsb, WS.orm)],
-    ['S1 patch applied after the build', () => checkWorkerSize(C.replace(/( {6}- name: Route client-reference manifests factored like page manifests[^\n]*\n {8}run: [^\n]*\n)([\s\S]*?)( {6}- name: Route manifests identical after factoring)/, '$2$1$3'), WS.wsb, WS.orm)],
+    ['S1 patch never applied', () => checkWorkerSize(C.replace(/ {6}- name: Route manifests factored like page manifests \(S1\)[^\n]*\n {8}run: [^\n]*\n/, ''), WS.wsb, WS.orm)],
+    ['S1 patch applied after the build', () => checkWorkerSize(C.replace(/( {6}- name: Route manifests factored like page manifests \(S1\)[^\n]*\n {8}run: [^\n]*\n)([\s\S]*?)( {6}- name: Manifests identical after factoring)/, '$2$1$3'), WS.wsb, WS.orm)],
     ['S1 patch accepts any adapter version', () => checkWorkerSize(C, WS.wsb, mut(WS.orm, '  if (version !== ADAPTER_VERSION) return', '  if (false) return'))],
-    ['S1 verify removed', () => checkWorkerSize(C.replace(/ {6}- name: Route manifests identical after factoring[^\n]*\n {8}run: [^\n]*\n/, ''), WS.wsb, WS.orm)],
+    ['S1 verify removed', () => checkWorkerSize(C.replace(/ {6}- name: Manifests identical after factoring[^\n]*\n {8}run: [^\n]*\n/, ''), WS.wsb, WS.orm)],
     ['S2 build back at the checkout path', () => checkWorkerSize(mut(C, '( cd "$B" && timeout 1200 npx opennextjs-cloudflare build )', '( timeout 1200 npx opennextjs-cloudflare build )'), WS.wsb, WS.orm)],
     ['S2 .open-next not brought back', () => checkWorkerSize(mut(C, 'rm -rf .open-next && cp -a "$B/.open-next" .open-next', 'true'), WS.wsb, WS.orm)],
     ['S2 .open-next moved away (absolute imports break)', () => checkWorkerSize(mut(C, 'cp -a "$B/.open-next" .open-next', 'mv "$B/.open-next" .open-next'), WS.wsb, WS.orm)],
+    // WORKER-SIZE-TRIM (owner 2026-12-19): A pin, ratchet, worker-probe
+    ['A: any adapter source accepted (SHA-256 pin removed)', () => checkWorkerSize(C, WS.wsb, mut(WS.orm, '  if (h !== pins.pristine) return', '  if (false) return'))],
+    ['A: the table built at module init (not lazily)', () => checkWorkerSize(C, WS.wsb, mut(WS.orm, "  if (vm.runInContext('__clS !== undefined', ctx)) return", "  if (false) return"))],
+    ['ratchet step removed', () => checkWorkerSize(C.replace(/ {6}- name: Worker size per bucket within its pin[^\n]*\n {8}run: [^\n]*\n/, ''), WS.wsb, WS.orm)],
+    ['ratchet tolerated (continue-on-error)', () => checkWorkerSize(mut(C, '        run: node scripts/ci/worker-size-ratchet.cjs\n', '        continue-on-error: true\n        run: node scripts/ci/worker-size-ratchet.cjs\n'), WS.wsb, WS.orm)],
+    ['worker-probe: the ratchet does not block', () => checkScope(mut(SRC.wf, 'node scripts/ci/worker-size-ratchet.cjs || fail=1', 'node scripts/ci/worker-size-ratchet.cjs || true'))],
+    ['worker-probe: the probe step removed', () => checkScope(SRC.wf.replace(/ {6}- name: WORKER-PROBE — signed-out pages[^\n]*\n {8}if: [^\n]*\n {8}run: [^\n]*\n/, ''))],
+    ['worker-probe: a job-level if (a skipped job may count as passed)', () => checkScope(mut(SRC.wf, '  worker-probe:\n    needs: scope\n', "  worker-probe:\n    needs: scope\n    if: github.event_name == 'push'\n"))],
+    ['worker-probe: given secrets', () => checkScope(mut(SRC.wf, "      NEXT_PUBLIC_SITE_URL: 'https://couragelibrary.in'\n    steps:", "      NEXT_PUBLIC_SITE_URL: 'https://couragelibrary.in'\n      K: ${{ secrets.X }}\n    steps:"))],
     ['S2 short-path dir deleted after the build', () => checkWorkerSize(mut(C, 'cp -a "$B/.open-next" .open-next', 'cp -a "$B/.open-next" .open-next && rm -rf "$B"'), WS.wsb, WS.orm)],
   ];
   const missed = [];

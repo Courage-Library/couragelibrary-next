@@ -52,6 +52,22 @@ stages → 7 blueprint engine → 8 daily cycle → 9 fair play → 10 Courage A
 **Blueprint rounding (owner, 19 Dec):** largest remainder so each section totals exactly; ties go to Medium
 (7.5 / 11.25 / 6.25 → 7 / 12 / 6).
 
+## WORKER-SIZE-TRIM (owner, 2026-12-19): ≥ 1,500 KiB of worker headroom, no behaviour change — A + R BUILT (local), B1 next
+
+**Step 0 (main 25464ab5, CI 21,360 KiB):** 4,284 KiB of the worker were inlined Next manifests; 3,807 KiB of that were
+375 near-identical client-reference objects built from only 1,166 distinct entries (178 KiB). Other big items: Next's
+per-route entry code (~14 KiB × 224 routes), next/og 1,969 KiB (per-exam share card only), katex 542 KiB (two layer copies),
+@supabase/* ~660 KiB (three copies), admin-only code 5,275 KiB. Gzip of the whole worker ≈ 4.8 MiB.
+**A MANIFEST-SHARE (built):** the pinned S1 patch (scripts/ci/opennext-route-manifests.cjs, adapter 1.20.20 + SHA-256 of
+the pristine and patched file) builds the factored objects from one shared entry table (scripts/ci/opennext-manifest-
+share.cjs), lazily on first use — never at module init. Local build: WORKER-SIZE 21,273 → **17,630 KiB**; manifests
+4,403 → 747 KiB; 224/224 manifests deep-equal; first use 6.8 ms (budget 50 ms). **R WORKER-SIZE-RATCHET:** per-bucket
+pins (scripts/ci/worker-size-ratchet.json), blocking in the deploy and in CI. **WORKER-PROBE:** a new ci-gates job builds
+the worker on the blackhole and compares 49 signed-out pages (status, redirect, type, landmarks, JS/CSS sets) with
+`next start` of the same build; the deploy waits for it. Gate WORKER-SIZE-TRIM (offline) + DEPLOY-GATE-1 G-2/G-8/G-18.
+**Release (owner):** push → deploy → smoke → ONE live dispatch (A touches every route). Report the deploy's WORKER-SIZE and
+STARTUP-CF lines. **Parked (owner):** C next/og worker, B2 Supabase once, D admin split, L2 route retirement.
+
 ## LIVE-TEST-IMAGE-COLUMNS (BULK-IMPORT-IMAGES, 2026-12-16 — owner: not in that lane): live tests and battles show no images
 
 **What:** both features are switched off, so no student is affected today.

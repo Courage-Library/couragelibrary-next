@@ -8,7 +8,8 @@
  *                   host ^couragelibrary-next-[a-z0-9-]+\.vercel\.app$. Writes `url=https://<host>` to $GITHUB_OUTPUT.
  *                   Any mismatch → exit 1 (the bypass header is never sent: the smoke step never runs).
  *                   The sha being an ancestor-or-equal of main is checked by git in the workflow (needs the history).
- *   --wait-checks   waits (bounded, --timeout s) until the CI check runs scope / offline / server-checks of EXACTLY
+ *   --wait-checks   waits (bounded, --timeout s) until the CI check runs scope / offline / server-checks / worker-probe
+ *                   (WORKER-SIZE-TRIM: the built worker answers like next start) of EXACTLY
  *                   that sha (GitHub Actions app only, newest run of each name) are complete; all success → exit 0;
  *                   any other conclusion → exit 1; still missing / running at the deadline → exit 1.
  *                   GITHUB_TOKEN with checks: read.
@@ -20,7 +21,7 @@
 const fs = require('fs');
 
 const HOST_RX = /^couragelibrary-next-[a-z0-9-]+\.vercel\.app$/;
-const REQUIRED = ['scope', 'offline', 'server-checks'];
+const REQUIRED = ['scope', 'offline', 'server-checks', 'worker-probe'];
 
 /** Pure: { ok: true, url, host } | { ok: false, why } */
 function validatePayload({ environment, sha, url }) {
@@ -90,11 +91,13 @@ function selfTest() {
   const run = (name, o = {}) => ({ id: 1, name, head_sha: S, status: 'completed', conclusion: 'success', started_at: '2026-11-23T10:00:00Z', app: { slug: 'github-actions' }, ...o });
   const all = () => REQUIRED.map((n) => run(n));
   const c = [
-    ['all three success → ok', all(), 'ok'],
-    ['offline failure → fail', [run('scope'), run('offline', { conclusion: 'failure' }), run('server-checks')], 'fail'],
-    ['server-checks skipped → fail', [run('scope'), run('offline'), run('server-checks', { conclusion: 'skipped' })], 'fail'],
-    ['cancelled → fail', [run('scope'), run('offline', { conclusion: 'cancelled' }), run('server-checks')], 'fail'],
-    ['server-checks still running → wait', [run('scope'), run('offline'), run('server-checks', { status: 'in_progress', conclusion: null })], 'wait'],
+    ['all four success → ok', all(), 'ok'],
+    ['worker-probe failure → fail', [...['scope', 'offline', 'server-checks'].map((n) => run(n)), run('worker-probe', { conclusion: 'failure' })], 'fail'],
+    ['worker-probe not reported yet → wait', ['scope', 'offline', 'server-checks'].map((n) => run(n)), 'wait'],
+    ['offline failure → fail', [run('scope'), run('offline', { conclusion: 'failure' }), run('server-checks'), run('worker-probe')], 'fail'],
+    ['server-checks skipped → fail', [run('scope'), run('offline'), run('server-checks', { conclusion: 'skipped' }), run('worker-probe')], 'fail'],
+    ['cancelled → fail', [run('scope'), run('offline', { conclusion: 'cancelled' }), run('server-checks'), run('worker-probe')], 'fail'],
+    ['server-checks still running → wait', [run('scope'), run('offline'), run('server-checks', { status: 'in_progress', conclusion: null }), run('worker-probe')], 'wait'],
     ['not reported yet → wait', [run('scope')], 'wait'],
     ['another app with the same name → ignored (wait)', REQUIRED.map((n) => run(n, { app: { slug: 'some-app' } })), 'wait'],
     ['another sha → ignored (wait)', REQUIRED.map((n) => run(n, { head_sha: 'b'.repeat(40) })), 'wait'],
@@ -138,7 +141,7 @@ async function waitChecks(sha, timeoutS) {
       }
       const d = decideChecks(runs, sha);
       if (d.kind === 'ok') {
-        console.log(`PASS  CI-CHECKS scope, offline and server-checks succeeded for ${sha.slice(0, 7)}`);
+        console.log(`PASS  CI-CHECKS scope, offline, server-checks and worker-probe succeeded for ${sha.slice(0, 7)}`);
         return 0;
       }
       if (d.kind === 'fail') {

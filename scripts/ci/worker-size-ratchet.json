@@ -1,0 +1,19 @@
+{
+  "_doc": "WORKER-SIZE-TRIM R (scripts/ci/worker-size-ratchet.cjs): KiB per bucket of the worker, from OpenNext's metafile (before wrangler's minify) + the handler's wasm / data modules + the middleware bundle. A bucket over its pin by more than max(slackKiB, slackPct %) fails the deploy; a new package of >= 32 KiB without a pin fails; more app routes than maxRoutes fails. Lower a pin when the INFO line says so. Raising a pin (or maxRoutes): change it here AND add a raises entry (date, bucket, kib, lane, reason >= 20 chars). Pins set 2026-12-19 from the MANIFEST-SHARE build (local, short path) of 25464ab5 + A.",
+  "slackKiB": 64,
+  "slackPct": 5,
+  "maxRoutes": 240,
+  "buckets": {
+    "route-entries": 7718,
+    "server-chunks": 4911,
+    "next-og": 1983,
+    "next-runtime": 1741,
+    "manifests": 747,
+    "middleware": 699,
+    "react": 210,
+    "opennext-glue": 178,
+    "pkg:sharp": 88,
+    "pkg:(small)": 77
+  },
+  "raises": []
+}

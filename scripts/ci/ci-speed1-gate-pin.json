@@ -41,7 +41,8 @@
   "LIVE-ISOLATION-1",
   "CI-SPEED-1-B",
   "ONBOARD-1",
-  "ONBOARD-1-SELFTEST"
+  "ONBOARD-1-SELFTEST",
+  "WORKER-SIZE-TRIM"
  ],
  "offline_before": [
   "CI-SUPPORT",
