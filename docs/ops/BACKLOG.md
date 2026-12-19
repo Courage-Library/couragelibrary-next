@@ -2763,7 +2763,7 @@ in CI; local cycle green incl. all 100,000 four-digit animal names SQL = TS), US
 (USERNAME-1-LIVE reads the ledger: 134 rules before 177, 177 rules after).
 **Open, in order:** (1) owner "go DB": CI-DB-WAIT, backup `pre-177-apply --resilient`, one TLS check, dry run,
 ONBOARD-1-LIVE `--pre` + USERNAME-1-LIVE `--pre`… then apply 177, verify, ledger, gates without `--pre`, types `gen-types
---check` (= the hand edit), SECDEF allow-list: drop the F0 `fn_save_onboarding` entry + the `pending_migration` marker and
-lower max total / client_executable_callable / A by 1 (the ratchet says so after the apply). (2) Owner screenshot approval of
-the 5 screens, phone + desktop (#127 second approval). (3) "release" after NIGHTLY-RED-1218 (push frozen): Worker size,
+--check` (= the hand edit), SECDEF allow-list: drop the F0 `fn_save_onboarding` entry only — max stays (177 replaces it 1 for 1;
+the ratchet note after the apply says "lower max", which does not apply to a replacement). (2) Owner screenshot approval of
+the 5 screens, phone + desktop (#127 second approval; fixture shots sent 19 Dec, offline 230/230 + 4 server-checks modes green). (3) "release" after NIGHTLY-RED-1218 (push frozen): Worker size,
 offline list, server-checks, one live dispatch (DB + auth).
