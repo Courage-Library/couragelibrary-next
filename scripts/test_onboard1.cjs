@@ -18,7 +18,7 @@
  *         not client-updatable; rollback restores 091 / 134 verbatim and states its chain
  *   OB-07 username rules TS = SQL: every shared case; the replayed blocklist = the TS lists; folding; the 10 animals in
  *         the SQL picker = TS; every animal passes; every "<animal>_NNNN" is OK or NOT_ALLOWED (never malformed)
- *   OB-08 SECDEF allow-list (new signature class A, authenticated; pending until 177 is live) + types/database.ts
+ *   OB-08 SECDEF allow-list (new signature class A, authenticated; 1-for-1 replacement: no marker, max unchanged) + types/database.ts
  *   OB-09 copy: plain English UI (#82) — the one Devanagari string is the medium option "हिंदी"; no skip, no Hinglish
  *         choice, no urgency / shame (R11); the honest notes (eligibility, mocks coming soon) are present
  *   OB-10 trigger wiring: e-mail + Google sign-in, confirm (signup / email) and the OAuth callback use postLoginTarget
@@ -346,8 +346,11 @@ async function suite(src) {
     const OLD = 'fn_save_onboarding(p_action text, p_language text, p_exam_ids uuid[], p_exam_date date, p_attempt text, p_daily_minutes integer, p_remove_exam_ids uuid[])';
     const e = al.functions[NEW];
     assert(e && e.class === 'A' && JSON.stringify(e.client) === '["authenticated"]' && e.search_path === '""', 'new entry: A, authenticated, ""');
-    const both = !!al.functions[OLD];
-    assert(both ? e.pending_migration === '177' : !e.pending_migration, both ? 'while the F0 entry is listed the new one is pending 177' : 'after the apply: no marker');
+    // 177 replaces the F0 signature 1 for 1 (DROP + CREATE): no pending marker (it would lower the pre-apply max below the
+    // live count), and max stays at its 176 state (137 / client_executable_callable 62 / A 62) with or without the F0 entry
+    assert(!e.pending_migration && (!al.functions[OLD] || !al.functions[OLD].pending_migration), 'no pending_migration marker on either signature');
+    assert(al.max.total === 137 && al.max.client_executable_callable === 62 && al.max.A === 62, `max unchanged by 177: ${al.max.total} / ${al.max.client_executable_callable} / ${al.max.A}`);
+    assert(al.rules.some((r) => /^ONBOARD-1 \(migration 177, owner GO Phase A 2026-12-19\): max UNCHANGED/.test(r)), 'the ONBOARD-1 rule line');
     for (const fn of ['fn_username_rule_check', 'fn_username_auto_pick', 'fn_username_report', 'fn_admin_force_rename']) assert(!Object.keys(al.functions).some((k) => k.startsWith(fn + '(')), `${fn} is INVOKER — not listed`);
     const t = read('types/database.ts');
     assert(/fn_save_onboarding: \{\s+Args: \{\s+p_exam_slugs\?: string\[\]\s+p_home_state\?: string\s+p_language: string\s+p_qualification\?: string\s+p_remove_exam_ids\?: string\[\]\s+\}/.test(t), 'typed save args');

@@ -10,7 +10,7 @@ import { languageOrDefault, onboardingRedirectDecision, QUALIFICATIONS, STATE_CO
 import { pickTopicTest, todaysDailyMock, type DailyTemplate, type StartInputs, type StartTopic } from "@/lib/onboarding/start";
 
 /**
- * ONBOARD-1 Phase A (#119; F0 #76 before it) — server side. Reads go through fn_get_my_onboarding (RLS: own rows only);
+ * ONBOARD-1 Phase A (decision 119; F0 #76 before it) — server side. Reads go through fn_get_my_onboarding (RLS: own rows only);
  * any error fails OPEN (no redirect, no card). Roles are never read here (#60).
  * D2 (no skip): the post-login redirect is decided from the server state on every sign-in — no device cookie.
  */

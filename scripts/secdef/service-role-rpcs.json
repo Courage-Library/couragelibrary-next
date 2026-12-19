@@ -233,7 +233,6 @@
     "session\tapp/(site)/memory-lock/actions.ts\tfn_memory_lock_add",
     "session\tapp/(site)/memory-lock/actions.ts\tfn_memory_lock_answer",
     "session\tapp/(site)/onboarding/actions.ts\tfn_save_onboarding",
-    "session\tapp/(site)/onboarding/page.tsx\tfn_exam_syllabus_read_model",
     "session\tapp/(site)/practice/actions.ts\tfn_check_practice_answer",
     "session\tapp/(site)/settings/profile/actions.ts\tfn_set_leaderboard_opt_in",
     "session\tapp/(site)/settings/profile/actions.ts\tfn_set_profile_visibility",

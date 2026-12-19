@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: ONBOARDING_COPY.start.pageTitle, robots: { index: false, follow: false } };
 
 /**
- * ONBOARD-1 Phase A — screen 3 "Start" (#119, D7): the first useful action for the main exam (Daily Mock → topic test
+ * ONBOARD-1 Phase A — screen 3 "Start" (decision 119, D7): the first useful action for the main exam (Daily Mock → topic test
  * → lesson → exam page). No main exam ("Decide later", Q4) → the exam list. Setup not completed → the setup.
  */
 export default async function OnboardingStartPage() {

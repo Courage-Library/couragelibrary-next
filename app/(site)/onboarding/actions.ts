@@ -7,7 +7,7 @@ import { goalChanges, initialPicks, validateAnswers } from "@/lib/onboarding/sch
 import { getOnboardingState, setupExams } from "@/lib/onboarding/server";
 
 /**
- * ONBOARD-1 Phase A server action (#119; F0 #76 before it). The user is always the session user (auth.uid() inside
+ * ONBOARD-1 Phase A server action (decision 119; F0 #76 before it). The user is always the session user (auth.uid() inside
  * the RPC — never an argument); roles are never read or written (#60). Inputs are validated here AND again by
  * fn_save_onboarding (migration 177). Only fixed codes go back to the client; database error text is never returned.
  * There is no "skip" any more (D2): "Decide later" saves the medium with no exam (Q4).

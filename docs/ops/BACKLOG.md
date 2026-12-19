@@ -2746,3 +2746,24 @@ C-4 of the same run passed; the gate passed in every earlier dispatch and nightl
 but live-journeys / dbfree / security run beside it), or an admin session in production. If it recurs: name the
 statement in the C-3 detail (which of the four), and retry the chunk once on 55P03 as `scripts/db/live-safety.cjs` says,
 instead of failing on the first lock timeout.
+
+## ONBOARD-1 Phase A (#119 / #120 as amended 2026-12-19, mockup #127) — BUILT on feat/onboard-1, NOT pushed, 177 NOT applied
+
+**What:** the 2-step setup replaces the F0 wizard: exam (search, category chips, up to 3, first = main, "Coming soon" exams
+can be picked; desktop side panel with drag / "Make main") or "Not sure yet" (qualification + state stored only, D8; "Decide
+later" finishes with no main exam, Q4) → medium (English / हिंदी, content only, D1; the automatic public name is shown). No
+skip (D2): every sign-in lands on /onboarding until it is completed (server state, no device cookie; the OAuth callback now
+uses postLoginTarget too). Start screen `/onboarding/start` (D7: Daily Mock → 10-question topic test → lesson → exam page,
+honest notes; Veer placeholder in one component). Dashboard "Pick your exam" while there is no main exam.
+Usernames: migration 177 — animal + 4 digits (5 on collision, D3), the D5 impersonation list (contains for 5+ letters, start /
+whole word below), the D6 starter list, allow-list (badminton), 30-day hold (D4), reports + force rename (DB only; admin UI is
+Phase C). `shit`, `randi`, `porn` became whole-word only (they blocked Ishita, Harshit, Randive, Pornima…).
+**Gates:** ONBOARD-1 (offline, 12 tests + 8 negative controls; replaces ONBOARDING-F0), ONBOARD-1-LIVE (dbfree, 39 PASS lines
+in CI; local cycle green incl. all 100,000 four-digit animal names SQL = TS), USERNAME-1 / USERNAME-1-LIVE / F8 PF-02 updated
+(USERNAME-1-LIVE reads the ledger: 134 rules before 177, 177 rules after).
+**Open, in order:** (1) owner "go DB": CI-DB-WAIT, backup `pre-177-apply --resilient`, one TLS check, dry run,
+ONBOARD-1-LIVE `--pre` + USERNAME-1-LIVE `--pre`… then apply 177, verify, ledger, gates without `--pre`, types `gen-types
+--check` (= the hand edit), SECDEF allow-list: drop the F0 `fn_save_onboarding` entry + the `pending_migration` marker and
+lower max total / client_executable_callable / A by 1 (the ratchet says so after the apply). (2) Owner screenshot approval of
+the 5 screens, phone + desktop (#127 second approval). (3) "release" after NIGHTLY-RED-1218 (push frozen): Worker size,
+offline list, server-checks, one live dispatch (DB + auth).

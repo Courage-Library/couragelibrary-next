@@ -119,7 +119,8 @@ test('AG-07 /confirm-age fail CLOSED + first sign-in sync', () => {
   const pg = code(read('app/(site)/confirm-age/page.tsx'));
   assert(/hasAgeConfirmation\(session\.user\.app_metadata\)/.test(pg) && /action=\{logoutAction\}/.test(pg) && !/defaultChecked/.test(pg), 'page');
   assert(/await syncAgeConfirmationOnSignIn\(supabase\);\s*if \(!isOnboardingEnabled\(\)\) return target;/.test(code(read('lib/onboarding/server.ts'))), 'postLoginTarget');
-  assert(/await syncAgeConfirmationOnSignIn\(supabase\);\s*return NextResponse\.redirect\(target\);/.test(code(read('app/(site)/auth/callback/route.ts'))), 'callback');
+  // ONBOARD-1 (2026-12-19): the callback awaits postLoginTarget (which syncs first, asserted above) before it redirects
+  assert(/const path = await postLoginTarget\(supabase, `\$\{target\.pathname\}\$\{target\.search\}`\);\s*return NextResponse\.redirect\(new URL\(path, origin\)\);/.test(code(read('app/(site)/auth/callback/route.ts'))), 'callback');
   const rc = code(read('lib/auth/age-confirm.ts'));
   assert(/if \(hasSignupAgeStamp\(user\.user_metadata\)\) \{\s*await recordAgeConfirmation\(supabase\);/.test(rc), 'the stamp only triggers the RPC (then the same mirror)');
 });

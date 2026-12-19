@@ -5,7 +5,7 @@ import { ONBOARDING_COPY as C } from "@/content/onboarding";
 import type { StartPlan } from "@/lib/onboarding/start";
 
 /**
- * ONBOARD-1 Phase A — screen 3 "Start" (mockup #127): Veer's greeting, ONE hero action (resolveStart), an honest
+ * ONBOARD-1 Phase A — screen 3 "Start" (mockup decision 127): Veer's greeting, ONE hero action (resolveStart), an honest
  * note, at most two quiet rows. Pure view: the page resolves the plan; fixtures render the same component.
  */
 export function StartView({ plan, name }: { plan: StartPlan; name: string | null }) {

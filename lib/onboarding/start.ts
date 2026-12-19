@@ -1,5 +1,5 @@
 /**
- * ONBOARD-1 Phase A — the Start screen (#119; owner D7: the fallback order). Pure; the server loads the inputs
+ * ONBOARD-1 Phase A — the Start screen (decision 119; owner D7: the fallback order). Pure; the server loads the inputs
  * (lib/onboarding/server.ts → loadStartInputs) and the offline gate checks every branch.
  *   order   today's Daily Mock (open 05:00–23:59 IST, published) → a 10-question topic test of the highest-weightage
  *           topic that has ≥ 10 practice questions → the first free lesson → the exam page

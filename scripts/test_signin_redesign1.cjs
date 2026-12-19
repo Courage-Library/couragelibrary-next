@@ -262,7 +262,8 @@ const AUTH_LOGIC_PINS = {
   "middleware.ts": "b2d53c4bd0467274",
   "app/(site)/auth/actions.ts": "859eab061a07c0cd",
   "app/(site)/auth/google-actions.ts": "754596a4247aca22",
-  "app/(site)/auth/callback/route.ts": "31bfdfc389767f0b",
+  // ONBOARD-1 (2026-12-19): the callback sends a sign-in through postLoginTarget (AGE-18 sync + setup redirect, D2)
+  "app/(site)/auth/callback/route.ts": "e2ccf4378f20c965",
   "app/(site)/auth/confirm/route.ts": "e46b485981e3f542",
   "app/(site)/auth/login/page.tsx": "f42d690e8b13ca08",
   "app/(site)/auth/login/login-form.tsx": "5699589d0608b554",

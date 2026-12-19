@@ -1,5 +1,5 @@
 /**
- * ONBOARD-1 Phase A (#119 as amended 19 Dec 2026: D1, D2, D8, D10, Q4) — pure rules shared by the setup screens
+ * ONBOARD-1 Phase A (decision 119 as amended 19 Dec 2026: D1, D2, D8, D10, Q4) — pure rules shared by the setup screens
  * (client), the server action and the offline gate (scripts/test_onboard1.cjs). The database RPC (fn_save_onboarding,
  * migration 177) enforces the same rules again; this module only gives the user an early, friendly answer.
  *   2 steps: exam (up to 3; the first = main; "Not sure yet" → qualification + state, D8: stored only) → medium (D1:

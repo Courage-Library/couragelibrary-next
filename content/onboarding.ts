@@ -1,5 +1,5 @@
 /**
- * ONBOARD-1 Phase A (#119 as amended 19 Dec 2026; mockup approved #127) — every user-facing string of the 2-step setup,
+ * ONBOARD-1 Phase A (decision 119 as amended 19 Dec 2026; mockup approved decision 127) — every user-facing string of the 2-step setup,
  * the Start screen and the dashboard "Pick your exam" card. UX-LANG-1 (R9, #82, owner D1): the website UI stays plain
  * English; the medium step sets the CONTENT language (questions, lessons, explanations), not the menus. Respectful, no
  * urgency, no shame (R11); every "coming soon" is said plainly (R12).
@@ -63,7 +63,7 @@ export const ONBOARDING_COPY = {
     daily: { title: "Today's Daily Mock", meta: (q: number, min: number) => `${q} questions · ${min} minutes` },
     topic: { title: "10-question topic test", meta: (medium: string, topic: string) => `${medium} · ${topic} · about 8 minutes` },
     lesson: { title: "Read a short lesson", meta: (lesson: string, min: number | null) => (min ? `${lesson} · about ${min} minutes` : lesson) },
-    examPage: { title: (exam: string) => `See the ${exam} exam page`, meta: "Syllabus, exam pattern and what is ready to practise" },
+    examPage: { title: (exam: string) => `See the ${exam} exam page`, meta: "Syllabus, exam pattern and what is ready to practice" },
     soonExam: { title: (exam: string) => `${exam} is coming soon`, meta: "We'll let you know when lessons and tests are ready.", cta: "See exams" },
     go: "Start",
     mocksSoon: (exam: string, what: string) => `Full ${exam} mocks are coming soon. ${what} shows where you stand right now.`,

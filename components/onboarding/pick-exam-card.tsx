@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ONBOARDING_COPY as C } from "@/content/onboarding";
 
 /**
- * ONBOARD-1 Phase A — screen 4 (mockup #127, Q4): on the dashboard while the student has no main exam (setup not
+ * ONBOARD-1 Phase A — screen 4 (mockup decision 127, Q4): on the dashboard while the student has no main exam (setup not
  * finished, or "Decide later"). Not dismissible: it goes away once a main exam is chosen. The mockup's "Free lessons"
  * card is left out until a lesson index exists (LEARN_INDEX_READY is false: there is no page to send it to).
  */

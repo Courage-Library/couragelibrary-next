@@ -247,7 +247,7 @@ const ANIMAL_RX = /^(lion|eagle|elephant|owl|peacock|horse|rhino|dolphin|fox|but
         JSON.stringify({ res, goals, ob, p }));
       const g = await asUser(sid, `select public.fn_get_my_onboarding() r`);
       const gr = g.ok ? g.rows[0].r : {};
-      chk('L-7 fn_get_my_onboarding returns the new fields', gr.qualification === '12th' && gr.home_state === 'UP' && Array.isArray(gr.exam_slugs) && gr.exam_slugs[0] === live.slug && ANIMAL_RX.test(gr.username || ''), JSON.stringify(gr));
+      chk('L-7 fn_get_my_onboarding returns the new fields (picks, goal slugs, qualification, state, username)', gr.qualification === '12th' && gr.home_state === 'UP' && Array.isArray(gr.exam_slugs) && gr.exam_slugs[0] === live.slug && Array.isArray(gr.goal_exam_slugs) && gr.goal_exam_slugs.length === 1 && gr.goal_exam_slugs[0] === live.slug && ANIMAL_RX.test(gr.username || ''), JSON.stringify(gr));
       const later = await save(['en', [], null, null, null]);
       const lr = later.ok ? later.rows[0].r : null;
       const [ob2] = await q(`select exam_slugs from public.user_onboarding where user_id = $1`, [sid]);

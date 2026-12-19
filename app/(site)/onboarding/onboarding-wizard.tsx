@@ -25,11 +25,11 @@ import type { SetupCategory } from "@/lib/onboarding/server";
 import { saveOnboardingAction } from "./actions";
 
 /**
- * ONBOARD-1 Phase A setup (mockup #127). Design v3: buttons + fills #475BFF (cl-blue), text + links #3A4BEB
- * (cl-blue-text), 12 px buttons (rounded-xl), 16 px cards (rounded-2xl), 48 px targets (min-h-12), no animation.
+ * ONBOARD-1 Phase A setup (mockup decision 127). Design v3: buttons + fills cl-blue, text + links cl-blue-text
+ * 12 px buttons (rounded-xl), 16 px cards (rounded-2xl), 48 px targets (min-h-12), no animation.
  * State is never shown by colour alone (check / radio marks + text tags).
  */
-type Screen = "exam" | "notSure" | "medium";
+export type Screen = "exam" | "notSure" | "medium";
 
 const btnPrimary = "focus-ring inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-cl-blue px-5 text-[15px] font-semibold text-white hover:bg-cl-blue-hover disabled:cursor-not-allowed disabled:opacity-60";
 const btnLink = "focus-ring mx-auto mt-1 inline-flex min-h-12 items-center justify-center rounded-xl px-4 text-sm font-semibold text-cl-blue-text hover:underline";
@@ -152,15 +152,18 @@ export function OnboardingWizard({
   initial,
   username,
   next,
+  startScreen = "exam",
 }: {
   exams: ListedExam[];
   categories: SetupCategory[];
   initial: OnboardingAnswers;
   username: string | null;
   next: string | null;
+  /** the first screen shown (fixtures only: the page always starts at "exam") */
+  startScreen?: Screen;
 }) {
   const router = useRouter();
-  const [screen, setScreen] = useState<Screen>("exam");
+  const [screen, setScreen] = useState<Screen>(startScreen);
   const [picks, setPicks] = useState<string[]>(initial.examSlugs);
   const [language, setLanguage] = useState<Language>(initial.language);
   const [qualification, setQualification] = useState<Qualification | null>(initial.qualification);

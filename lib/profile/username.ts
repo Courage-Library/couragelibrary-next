@@ -1,5 +1,5 @@
 /**
- * F8 (#80) + USERNAME-1 + ONBOARD-1 (#120 as amended 19 Dec 2026, owner answers D3–D6, Q1–Q3) — username rules (pure;
+ * F8 (#80) + USERNAME-1 + ONBOARD-1 (decision 120 as amended 19 Dec 2026, owner answers D3–D6, Q1–Q3) — username rules (pure;
  * unit-gated in scripts/test_onboard1.cjs, scripts/test_username1.cjs and scripts/test_f8_profile.cjs). The database is
  * authoritative (fn_username_rule_check, migration 177, seeded from THESE lists — the gates check they stay identical);
  * this module only gives instant feedback in the form.

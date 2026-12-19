@@ -38,13 +38,13 @@
   "MOCK-MEDIUM (migration 163, owner Step 0 approved 2026-12-09): NO new SECURITY DEFINER function — fn_mock_build (B-service, public, pg_temp) and fn_qf_guard_mock_question_version (B-trigger, public, pg_temp) are replaced IN PLACE (same signature, class, search_path and grants); fn_public_exam_mocks (A, migration 145) is re-created (DROP + CREATE, one more result column: medium) with the same signature, class, search_path and anon / authenticated grants (still SECDEF_PUBLIC_OK); the 5 new functions (fn_mock_medium_fits, fn_mock_question_used_elsewhere, fn_mock_eligible_counts, fn_mock_in_full_series — service_role only; fn_mock_tests_medium_lock — no EXECUTE grant) are SECURITY INVOKER, search_path '' — every max unchanged",
   "QUESTION-SUBTOPIC-MAP (migration 164, owner Step 0 decisions 2026-12-09): max total raised by exactly 1 and B-service by 1 for fn_question_subtopic_apply — a NEW reviewed service-role-only function (the ONE audited writer of questions.subtopic_id: every subtopic must belong to the question's topic, one admin_audit_logs row per question), search_path \"\"; no client grant, client_executable_callable / A / anon_or_public unchanged. fn_publish_question_version (B-service, public, pg_temp) is replaced IN PLACE (same signature, class, search_path and grants; + QF_SUBTOPIC_REQUIRED); fn_question_subtopic_fits and fn_question_subtopic_suggestions_guard are SECURITY INVOKER (not listed)",
   "SECURITY-HARDENING (migration 167, owner answers 2026-12-10): max total raised by exactly 1 and B-service by 1 for fn_qa_fixture_purge_questions — a NEW reviewed service-role-only function (deletes ONLY archived, unreferenced questions of the QA exam on an is_qa_fixture topic — options, answers, authoring, sources, versions, questions — and writes ONE QA_FIXTURE_PURGE admin_audit_logs row), search_path \"\"; no client grant, client_executable_callable / A / anon_or_public unchanged. 167 applied 2026-12-10 11:4x UTC; its pending_migration marker is removed. fn_find_or_create_battle_room, fn_memory_lock_add, fn_memory_lock_answer, fn_check_practice_answer, fn_public_hindi_question_count, fn_mock_test_published (A) and fn_qf_enforce_question_version_integrity, fn_qf_enforce_question_child_integrity, fn_qf_enforce_authoring_integrity (B-trigger) are replaced IN PLACE (same signature, class, search_path and grants); fn_question_student_visible, fn_question_encountered, fn_memory_lock_servable_ids, fn_qa_fixture_question_purgeable and fn_guard_taxonomy_qa_fixture_flag are SECURITY INVOKER (not listed)",
-  "ONBOARD-1 (migration 177, owner GO Phase A 2026-12-19): max total / client_executable_callable / A raised by exactly 1 ONLY while both fn_save_onboarding signatures are listed — 177 DROPs the F0 signature and CREATEs the new one (same class A, search_path \"\", authenticated only), so the live count is unchanged; the new entry is pending_migration 177 (subtracted until live). After the apply: remove the F0 entry and the marker, and lower these three maxes by 1 again. fn_set_username (A) and fn_user_profiles_auto_username (B-trigger) are replaced IN PLACE (same signature, class, search_path and grants); fn_username_rule_check, fn_username_auto_pick, fn_username_report, fn_username_report_close and fn_admin_force_rename are SECURITY INVOKER, service_role only (not listed)"
+  "ONBOARD-1 (migration 177, owner GO Phase A 2026-12-19): max UNCHANGED — 177 DROPs the F0 fn_save_onboarding signature and CREATEs the new one in the same migration (same class A, search_path \"\", authenticated only), so every live count stays the same before and after the apply. Both signatures are listed until 177 is live: before the apply the ratchet notes the new one as not present, after it the F0 one as dropped — then remove the F0 entry (max stays). The other new 177 functions are SECURITY INVOKER (not listed)."
  ],
  "max": {
-  "total": 138,
-  "client_executable_callable": 63,
+  "total": 137,
+  "client_executable_callable": 62,
   "anon_or_public": 10,
-  "A": 63,
+  "A": 62,
   "C": 0,
   "B-trigger": 18,
   "B-service": 44,
@@ -664,7 +664,7 @@
     "authenticated"
    ],
    "search_path": "\"\"",
-   "reason": "client entrypoint (F0 onboarding, decision #76); own check: auth.uid(); migration 091 — listed before the owner applies it (the live ratchet only notes a not-yet-present function); ONBOARD-1 (migration 177) DROPs this signature: remove this entry, the new entry's pending_migration marker and the +1 below once 177 is applied"
+   "reason": "client entrypoint (F0 onboarding, decision #76); own check: auth.uid(); migration 091 — listed before the owner applies it (the live ratchet only notes a not-yet-present function); ONBOARD-1 (migration 177) DROPs this signature: remove this entry once 177 is applied (max unchanged: 177 replaces it 1 for 1)"
   },
   "fn_save_onboarding(p_language text, p_exam_slugs text[], p_remove_exam_ids uuid[], p_qualification text, p_home_state text)": {
    "class": "A",
@@ -672,8 +672,7 @@
     "authenticated"
    ],
    "search_path": "\"\"",
-   "reason": "client entrypoint (ONBOARD-1 Phase A, #119 as amended 19 Dec 2026, migration 177): replaces the F0 signature (DROP + CREATE); own check: auth.uid(); language en / hi required, up to 3 exam slugs (goals only for live exams with a cycle), qualification + home state stored; authenticated only",
-   "pending_migration": "177"
+   "reason": "client entrypoint (ONBOARD-1 Phase A, #119 as amended 19 Dec 2026, migration 177): replaces the F0 signature (DROP + CREATE); own check: auth.uid(); language en / hi required, up to 3 exam slugs (goals only for live exams with a cycle), qualification + home state stored; authenticated only"
   },
   "fn_check_practice_answer(p_question_version_id uuid, p_selected_option_key text, p_time_taken_ms integer, p_set_id uuid, p_mode text)": {
    "class": "A",

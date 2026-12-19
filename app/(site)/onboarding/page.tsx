@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: ONBOARDING_COPY.pageTitle, robots: { index: false, follow: false } };
 
 /**
- * ONBOARD-1 Phase A (#119; mockup #127): 2 steps — exam (up to 3, first = main; "Not sure yet" → qualification +
+ * ONBOARD-1 Phase A (decision 119; mockup decision 127): 2 steps — exam (up to 3, first = main; "Not sure yet" → qualification +
  * state) → medium (+ the automatic public name). No skip (D2). Behind ONBOARDING_ENABLED (off → 404). Signed-in users
  * only. Prefilled from the user's own saved state (re-openable via "Study preferences"). Finishing opens the Start
  * screen; a real deep link the user was heading to (`next`, sanitized) is honoured instead.

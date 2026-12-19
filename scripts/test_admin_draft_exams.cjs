@@ -145,7 +145,7 @@ function rules(H, src, all) {
     ['examTopic', /admin\.from\("exams"\)\.select\("id, slug, title, is_active"\)\.eq\("slug", examSlug\)\.eq\("is_active", true\)/],
     ['og', /sb\.from\("exams"\)\.select\("title"\)\.eq\("slug", slug\)\.eq\("is_active", true\)/],
     ['practice', /supabase\.from\("exams"\)\.select\("id, slug, title"\)\.eq\("is_active", true\)/],
-    ['onboarding', /supabase\.from\("exams"\)\.select\("id, title, slug"\)\.eq\("is_active", true\)/],
+    ['onboarding', /supabase\.from\("exams"\)\.select\("id, title, slug, category_id"\)\.eq\("is_active", true\)/],
     ['categoryData', /sb\.from\("exams"\)\.select\("category_id"\)\.eq\("is_active", true\)/],
   ];
   for (const [k, re] of pub) rule(`D-5b ${F[k]} keeps is_active = true`, re.test(src[k]));
