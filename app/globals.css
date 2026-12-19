@@ -433,6 +433,19 @@
 
   /* Motion: 120 micro · 200 enter/exit · 300 sheets; only opacity/transform; components use motion-safe:. */
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  /* DESIGN-V2-1 P0 (decision #125 D8): the enter/exit curve as our own token. Same value as Tailwind's default ease-out,
+     so every existing ease-out class looks exactly as before. */
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+}
+
+/* DESIGN-V2-1 P0 (decision #125 D8, #129): the motion durations. Defined, not used yet — the phases that restyle
+   components use them (duration-(--dur-micro) …). Nothing else is allowed: no transition-all, no other timing.
+   micro = hover / press · enter = enter / exit · sheet = sheets / drawers · story = the sign-in carousel and /expo only. */
+:root {
+  --dur-micro: 120ms;
+  --dur-enter: 200ms;
+  --dur-sheet: 300ms;
+  --dur-story: 600ms;
 }
 
 /* LANDING-1 (docs/design/LANDING_V1_SPEC.md §1, palette locked 19 Nov 2026): the NEW cl-* tokens for the public
@@ -497,6 +510,18 @@
   --color-cl-coin: #e2a92b;
   --color-cl-coin-deep: #9c6a0c;
   --color-cl-coin-light: #f7dc8f;
+  /* DESIGN-V2-1 P0 (decision #125 D4; coin LOCKED 5 Dec, docs/design/coin/cl-coin-tokens.css): the final coin. Defined,
+     NOT used yet — P2 moves the coin visuals here and retires the three 4 Dec tokens above (and the expo glow). Same
+     fence as above: coin rules only (BRAND-1 B-08), never text, buttons or another amber. */
+  --color-cl-coin-rim: #ffd23f;
+  --color-cl-coin-face: #ffb300;
+  --color-cl-coin-face-centre: #ffcb2e;
+  --color-cl-coin-edge: #ffa000;
+  --color-cl-coin-mark: #fff6dc;
+  --color-cl-coin-mark-shadow: #e08a00;
+  --color-cl-coin-ink: #6b4500;
+  --color-cl-coin-chip: #fff6da;
+  --color-cl-coin-on-dark: #ffd24a;
   --color-cl-timer-red: #f3a79c;
   --color-cl-timer-red-text: #b42318;
   --color-cl-timer-red-tint: #fdecea;
@@ -1295,5 +1320,27 @@
       width: 0;
       height: 0;
     }
+  }
+}
+
+/* ---------------------------------------------------------------------------------------------------------------------
+   REDUCED MOTION (DESIGN-V2-1 P0; decision #125 D8, #129 "everything off under prefers-reduced-motion"; §9 binding).
+   One global guard, so no page depends on remembering motion-reduce: on every class. Only students who asked their
+   device for reduced motion see a difference: spinners, skeleton pulses, pings and bounces stand still, and transitions
+   finish at once (transitionend still fires, so nothing waits on it). Unlayered + !important: it wins over every
+   utility. Stylesheet animations (landing, nav, footer, expo, sign-in carousel) keep their own reduced-motion rules.
+   --------------------------------------------------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin,
+  .animate-ping,
+  .animate-pulse,
+  .animate-bounce {
+    animation: none !important;
+  }
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
   }
 }

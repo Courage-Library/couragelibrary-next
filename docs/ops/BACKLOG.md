@@ -2,6 +2,31 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## DESIGN-V2-1 — student side on Design System v2 (owner, 2026-12-19): P0 built; P1–P5 each wait for owner approval
+
+**Done in P0 (no visible change):** gate DESIGN-V2-LEDGER (§10 drift ledger as a ratchet, student + admin, baseline
+`docs/reports/ux/DESIGN_V2_LEDGER.json`), ROUTE-JS-BUDGET in server-checks (`scripts/ci/route-js-budget.json`, caps =
+today, only down), motion tokens `--dur-micro/enter/sheet/story` + `--ease-out` and the nine 5 Dec coin tokens (both
+unused yet), the 7 dead `animate-in` groups removed, one global reduced-motion guard.
+
+**Next, in order (each UI-only, no live dispatch; visible ones need the owner's mockup / screenshots first, #127):**
+P1 palette remap, student side only, admin pinned (approval = local before/after screenshots, phone + desktop: dashboard,
+practice, Learn, Mistakes + one admin page unchanged); P2 status colours (text #0E7A52 / #B42318, locked D5 colours for
+borders / icons / fills, coral out of wrong answers and auth errors, `green-*` → teal alias fixed) + coin on the 5 Dec
+tokens, expo glow removed; P3 shared primitives (Button 48 px, legacy Button / Card / Badge on tokens); P4a–f pages per
+area; P5 exam engine (light live player, nothing pulses, instant option select, static "Saving", palette cells 48 px with
+tighter gaps — both options in the mockup if a column is lost at 360 px).
+
+## ADMIN-PALETTE-V3 (owner, 2026-12-19 — not in DESIGN-V2-1): the admin moves to palette v3 as its own lane
+
+DESIGN-V2-1 keeps the admin pinned to its current look (514 palette-B + 2,971 legacy palette classes, the navy
+`.studio-sidebar`). This lane moves it to v3 afterwards, with its own mockup and approval.
+
+## AUTH-EMAIL-PALETTE-V3 (owner, 2026-12-19 — not in DESIGN-V2-1): auth e-mails still carry palette B
+
+`scripts/email/build-auth-templates.cjs` hard-codes the BRAND-3 colours (`#1d4ed8`, navy `#0b1b4d`, canvas `#f7f8fc`).
+The templates live in the Supabase auth config, so the change is not UI-only: its own lane, with the auth runbook.
+
 ## LIVE-TEST-IMAGE-COLUMNS (BULK-IMPORT-IMAGES, 2026-12-16 — owner: not in that lane): live tests and battles show no images
 
 **What:** both features are switched off, so no student is affected today.

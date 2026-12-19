@@ -1,0 +1,62 @@
+{
+  "$comment": "DESIGN-V2-1 drift ledger (decision #125, DESIGN_SYSTEM.md §10). Counts may only go down. student = app/ + components/ .tsx outside the admin; admin = app/(site)/admin, components/admin, the admin-auth group and admin fixtures. M4token / M5token are token uses (reported, may rise). Written by scripts/test_design_v2_ledger.cjs --write.",
+  "recordedAt": "2026-12-19",
+  "files": {
+    "student": 345,
+    "admin": 243
+  },
+  "totals": {
+    "student": {
+      "M1": 275,
+      "M2": 295,
+      "M3": 199,
+      "M4default": 536,
+      "M4token": 199,
+      "M5default": 116,
+      "M5token": 28,
+      "M8": 77,
+      "M9": 0,
+      "M10": 134,
+      "M11": 2847,
+      "M12": 0
+    },
+    "admin": {
+      "M1": 398,
+      "M2": 1080,
+      "M3": 69,
+      "M4default": 586,
+      "M4token": 438,
+      "M5default": 58,
+      "M5token": 14,
+      "M8": 26,
+      "M9": 9,
+      "M10": 24,
+      "M11": 2971,
+      "M12": 45
+    }
+  },
+  "css": {
+    "M6fontSizes": 26,
+    "M6radii": 31,
+    "M7timings": 17,
+    "timingList": [
+      "100 ease-out",
+      "120 var(--ease-standard)",
+      "1200 ease",
+      "150 ease",
+      "150 ease-out",
+      "1600 ease",
+      "200 ease-in-out",
+      "200 ease-out",
+      "2000 ease",
+      "250 ease",
+      "300 ease",
+      "400 ease",
+      "450 ease",
+      "500 ease",
+      "600 ease",
+      "8000 linear",
+      "900 ease"
+    ]
+  }
+}

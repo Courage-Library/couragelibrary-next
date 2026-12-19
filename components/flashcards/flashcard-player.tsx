@@ -95,7 +95,7 @@ export function FlashcardPlayer({
 
         {/* Back Answer (Hidden before reveal) */}
         {isRevealed ? (
-          <div className="space-y-4 pt-6 mt-6 border-t border-slate-100 animate-in fade-in slide-in-from-bottom-2 duration-200">
+          <div className="space-y-4 pt-6 mt-6 border-t border-slate-100 duration-200">
             <span className="text-xs font-bold text-emerald-700 uppercase tracking-wider font-mono block">
               Answer & Key Concept
             </span>
@@ -132,7 +132,7 @@ export function FlashcardPlayer({
 
       {/* 4 SM-2 Rating Buttons (Visible only after reveal) */}
       {isRevealed && (
-        <div className="space-y-2 pt-2 animate-in fade-in duration-200">
+        <div className="space-y-2 pt-2 duration-200">
           <span className="text-center text-xs font-bold text-slate-500 uppercase tracking-wider font-mono block">
             Rate your recall
           </span>

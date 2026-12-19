@@ -363,13 +363,31 @@ test('B-08 NO yellow / amber anywhere except the exam timer (#84 + EXAM-UX-1): t
   // GAMIFY-1-COIN-TOKEN (owner 4 Dec 2026, decision #85): gold = exactly three cl-coin-* tokens, for coin visuals only —
   // hex values only in app/globals.css; outside it a cl-coin token appears only in CSS files, and only in a rule whose
   // selector names a coin (never a button, text or any other element). No Tailwind class carries it.
+  // DESIGN-V2-1 P0 (decision #125 D4): + the nine LOCKED 5 Dec coin tokens (docs/design/coin/cl-coin-tokens.css), with
+  // their exact values. They are defined but NOT used anywhere until P2 moves the coin onto them (P2 then retires the
+  // three 4 Dec tokens and updates this list).
+  const COIN_LOCKED = {
+    'color-cl-coin-rim': '#ffd23f',
+    'color-cl-coin-face': '#ffb300',
+    'color-cl-coin-face-centre': '#ffcb2e',
+    'color-cl-coin-edge': '#ffa000',
+    'color-cl-coin-mark': '#fff6dc',
+    'color-cl-coin-mark-shadow': '#e08a00',
+    'color-cl-coin-ink': '#6b4500',
+    'color-cl-coin-chip': '#fff6da',
+    'color-cl-coin-on-dark': '#ffd24a',
+  };
   const coinTokens = Object.keys(vars).filter((k) => /^color-cl-coin/.test(k)).sort();
-  assert(JSON.stringify(coinTokens) === JSON.stringify(['color-cl-coin', 'color-cl-coin-deep', 'color-cl-coin-light']), `coin tokens: ${coinTokens.join(', ')}`);
-  const COIN_HEX = new RegExp(`#(?:${coinTokens.map((k) => vars[k].replace('#', '')).join('|')})\b`, 'i');
+  assert(JSON.stringify(coinTokens) === JSON.stringify(['color-cl-coin', 'color-cl-coin-deep', 'color-cl-coin-light', ...Object.keys(COIN_LOCKED)].sort()), `coin tokens: ${coinTokens.join(', ')}`);
+  for (const [k, v] of Object.entries(COIN_LOCKED)) assert(String(vars[k]).toLowerCase() === v, `${k} is ${vars[k]}, locked value ${v}`);
+  const COIN_LOCKED_USE = /cl-coin-(?:rim|face|face-centre|edge|mark|mark-shadow|ink|chip|on-dark)(?![\w-])/;
+  // "\\b" (not "\b", which a template string turns into a backspace character and the check never matched)
+  const COIN_HEX = new RegExp(`#(?:${coinTokens.map((k) => vars[k].replace('#', '')).join('|')})\\b`, 'i');
   for (const f of [...code, ...emails]) {
     if (rel(f) === 'app/globals.css') continue;
     const s = fs.readFileSync(f, 'utf8');
     if (COIN_HEX.test(s)) bad.push(`${rel(f)}: coin gold hex outside the token`);
+    if (COIN_LOCKED_USE.test(s)) bad.push(`${rel(f)}: a 5 Dec coin token is used before P2`);
     if (!/cl-coin/.test(s)) continue;
     if (!/\.css$/.test(f)) { bad.push(`${rel(f)}: cl-coin used outside a stylesheet`); continue; }
     for (const m of s.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
@@ -377,7 +395,7 @@ test('B-08 NO yellow / amber anywhere except the exam timer (#84 + EXAM-UX-1): t
     }
   }
   assert(bad.length === 0, bad.join('; '));
-  return `${code.length} code files + ${emails.length} email files clean; amber / yellow reset; the one amber = the exam timer (3 tokens, 1 component); gold = 3 cl-coin tokens in coin rules only`;
+  return `${code.length} code files + ${emails.length} email files clean; amber / yellow reset; the one amber = the exam timer (3 tokens, 1 component); gold = 3 cl-coin tokens in coin rules only + 9 locked 5 Dec tokens (unused until P2)`;
 });
 
 console.log(`\nBRAND-1: ${passed}/${passed + failed} passed`);

@@ -106,6 +106,7 @@ jobs:
           q NO-LOCAL-ONLY node scripts/test_no_local_only_tracked.cjs || fail=1
           q NO-RUNTIME-DB node scripts/test_no_runtime_db.cjs || fail=1
           q DESIGN-RATCHET node scripts/test_design_ratchet.cjs || fail=1
+          q DESIGN-V2-LEDGER node scripts/test_design_v2_ledger.cjs || fail=1
           q BRAND1 node scripts/test_brand1.cjs || fail=1
           q BRAND2 node scripts/test_brand2.cjs || fail=1
           q UX1B-SHELL node scripts/test_ux1b_shell.cjs || fail=1
@@ -386,6 +387,9 @@ jobs:
       - name: LOGO-P0 sharp from the traced files only (what a Vercel function ships; summary only)
         if: needs.scope.outputs.code == 'true'
         run: node scripts/ci/run-quiet.cjs --id SHARP-TRACE --timeout 300 -- node scripts/ci/sharp-trace-check.cjs
+      - name: DESIGN-V2-1 route JS budgets (student routes, from this build; caps only go down; summary only)
+        if: needs.scope.outputs.code == 'true'
+        run: node scripts/ci/run-quiet.cjs --id ROUTE-JS-BUDGET --timeout 120 -- node scripts/ci/route-js-budget.cjs
       - name: Server checks (4 bounded server runs; summary lines only)
         if: needs.scope.outputs.code == 'true'
         env:

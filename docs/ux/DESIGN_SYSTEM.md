@@ -1,5 +1,11 @@
 # Courage Library Design System (UX-0 spec)
 
+> **SUPERSEDED (decision #125 D11, recorded in DESIGN-V2-1 P0, 19 Dec 2026).** The binding system is **Design System v2
+> (LOCKED)**: `brand/DESIGN_SYSTEM.md` in the docs repository (palette v3 FINAL, §10 drift ledger, §11 decisions D1–D11,
+> §12 toolbox, §16 scrollbars, §17 tabs, §18 admin buttons). Where this file and v2 differ — fonts, radius, shadows,
+> logo colours, touch targets (48 px), motion tokens — v2 wins. The ledger is gated by `scripts/test_design_v2_ledger.cjs`.
+> Sections 17 and 18 below stay as the admin build notes.
+
 > One design system for every student page (#30). Clean, premium, light, trustworthy.
 > - Light-first and mobile-first.
 > - One primary colour plus a restrained accent.

@@ -1073,7 +1073,7 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
   if (!isExamStarted) {
     return (
       <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-        <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-6 shadow-2xl border border-slate-200 text-center animate-in zoom-in-95">
+        <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 space-y-6 shadow-2xl border border-slate-200 text-center">
           <div className="flex justify-center pb-1">
             <BrandLogo size="md" variant="full" />
           </div>
