@@ -1,6 +1,7 @@
 {
  "_doc": "DESIGN-V2-1 ROUTE-JS-BUDGET (scripts/ci/route-js-budget.cjs): gzip bytes of first-load JS per student page route (+ css:/layout = the root stylesheet), from .next/app-build-manifest.json. Caps only go DOWN (owner 19 Dec 2026); raising one is the OWNER's decision only. Cap = measured size rounded up to 0.5 KiB.",
  "recordedAt": "2026-12-19",
+ "note": "Owner 19 Dec 2026 (DESIGN-V2-1 P0 rebase onto be832367): raised /(site)/settings/profile/page 117.5→118.0 KiB and css:/layout 39.5→40.0 KiB (ONBOARD-1 shipped before the ratchet existed: +31 B / +10 B); new cap /(site)/onboarding/start/page 105.0 KiB.",
  "caps": {
   "/(expo)/expo/page": 120832,
   "/(landing)/hi/page": 111104,
@@ -80,19 +81,20 @@
   "/(site)/mock-tests/page": 125952,
   "/(site)/notifications/page": 119296,
   "/(site)/onboarding/page": 123904,
+  "/(site)/onboarding/start/page": 107520,
   "/(site)/performance/page": 119296,
   "/(site)/practice/page": 107520,
   "/(site)/practice/session/page": 134656,
   "/(site)/pricing/page": 123392,
   "/(site)/privacy/page": 107520,
   "/(site)/refund-policy/page": 107520,
-  "/(site)/settings/profile/page": 120320,
+  "/(site)/settings/profile/page": 120832,
   "/(site)/shipping-policy/page": 107520,
   "/(site)/store/page": 132608,
   "/(site)/terms/page": 107520,
   "/(site)/u/[username]/page": 103936,
   "/(site)/verify/c/[code]/page": 107520,
   "/(site)/wallet/page": 137728,
-  "css:/layout": 40448
+  "css:/layout": 40960
  }
 }

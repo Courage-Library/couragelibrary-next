@@ -89,6 +89,7 @@ if (WRITE) {
     _doc:
       'DESIGN-V2-1 ROUTE-JS-BUDGET (scripts/ci/route-js-budget.cjs): gzip bytes of first-load JS per student page route (+ css:/layout = the root stylesheet), from .next/app-build-manifest.json. Caps only go DOWN (owner 19 Dec 2026); raising one is the OWNER\'s decision only. Cap = measured size rounded up to 0.5 KiB.',
     recordedAt: new Date().toISOString().slice(0, 10),
+    ...(budget.note ? { note: budget.note } : {}),
     caps: next,
   };
   fs.writeFileSync(BUDGET, JSON.stringify(out, null, 1) + '\n');

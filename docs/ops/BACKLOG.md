@@ -17,6 +17,12 @@ tokens, expo glow removed; P3 shared primitives (Button 48 px, legacy Button / C
 area; P5 exam engine (light live player, nothing pulses, instant option select, static "Saving", palette cells 48 px with
 tighter gaps — both options in the mockup if a column is lost at 360 px).
 
+**ONBOARD-1 files in P4 (owner, 19 Dec — re-recorded at be832367, "ONBOARD-1 shipped before the ratchet existed"):** the 5
+ONBOARD-1 files (`app/(site)/onboarding/onboarding-wizard.tsx`, `components/onboarding/start-view.tsx`,
+`components/onboarding/pick-exam-card.tsx`, the onboarding fixture; `onboarding-card.tsx` deleted) move to v2 tokens in P4
+and must bring the student ledger back down by what they added: M1 +3, M2 +31, M4 +27, M5 +2, M11 +1. Route caps raised
+with them: `/settings/profile` 117.5 → 118.0 KiB, root CSS 39.5 → 40.0 KiB; new cap `/onboarding/start` 105.0 KiB.
+
 ## ADMIN-PALETTE-V3 (owner, 2026-12-19 — not in DESIGN-V2-1): the admin moves to palette v3 as its own lane
 
 DESIGN-V2-1 keeps the admin pinned to its current look (514 palette-B + 2,971 legacy palette classes, the navy

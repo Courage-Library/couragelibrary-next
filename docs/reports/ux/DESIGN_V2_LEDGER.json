@@ -1,23 +1,25 @@
 {
   "$comment": "DESIGN-V2-1 drift ledger (decision #125, DESIGN_SYSTEM.md §10). Counts may only go down. student = app/ + components/ .tsx outside the admin; admin = app/(site)/admin, components/admin, the admin-auth group and admin fixtures. M4token / M5token are token uses (reported, may rise). Written by scripts/test_design_v2_ledger.cjs --write.",
   "recordedAt": "2026-12-19",
+  "recordedOn": "be832367",
+  "note": "Re-recorded at be832367 with owner approval (19 Dec 2026): ONBOARD-1 shipped before the ratchet existed. Its 5 student files (app/(site)/onboarding/onboarding-wizard.tsx, components/onboarding/start-view.tsx, components/onboarding/pick-exam-card.tsx, app/(onboarding-fixture)/dev/onboarding-fixture/page.fixture.tsx; components/onboarding/onboarding-card.tsx deleted) raised student M1 275→278, M2 295→326, M4default 536→563, M5default 116→118, M11 2847→2848; they move to v2 tokens in DESIGN-V2-1 P4 and must bring these back down (BACKLOG DESIGN-V2-1).",
   "files": {
-    "student": 345,
+    "student": 350,
     "admin": 243
   },
   "totals": {
     "student": {
-      "M1": 275,
-      "M2": 295,
+      "M1": 278,
+      "M2": 326,
       "M3": 199,
-      "M4default": 536,
-      "M4token": 199,
-      "M5default": 116,
+      "M4default": 563,
+      "M4token": 190,
+      "M5default": 118,
       "M5token": 28,
       "M8": 77,
       "M9": 0,
       "M10": 134,
-      "M11": 2847,
+      "M11": 2848,
       "M12": 0
     },
     "admin": {
