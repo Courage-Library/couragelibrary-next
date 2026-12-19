@@ -15,6 +15,7 @@
  * Numbers, paths and field names only; no page body or server log is printed (the repository is public).
  *
  *   node scripts/ci/worker-probe.cjs [--dir <build folder>] [--next-port 3410] [--worker-port 8790]
+ *   node scripts/ci/worker-probe.cjs --cold-starts 5 [--dir <build folder>]   (timing only: first / second request medians)
  *   node scripts/ci/worker-probe.cjs --self-test
  * Needs, in the build folder: .next (next build) and .open-next with split/ (opennextjs-cloudflare build +
  * worker-split.cjs --build). Run it after the build steps, as one heavy step (#156).
@@ -175,6 +176,60 @@ async function run(argv) {
   }
 }
 
+/**
+ * `--cold-starts N` (timing only, no comparison): starts the dry-run worker N times; per start, times the FIRST request
+ * (handler module load + first manifests + render) and a second one, for a few pages in a fixed order. Medians only.
+ * For A/B timing of two builds, run it on each build in turn on a quiet machine (local wall time, not Cloudflare CPU).
+ */
+async function coldStarts(argv) {
+  const arg = (n, d) => { const i = argv.indexOf(n); return i > 0 && argv[i + 1] ? argv[i + 1] : d; };
+  const dir = path.resolve(arg('--dir', ROOT));
+  const n = Math.max(1, Math.min(9, Number(arg('--cold-starts', 3))));
+  const port = Number(arg('--worker-port', 8790));
+  const bad = preflight(dir);
+  if (bad) { console.log(`FAIL  WORKER-COLD-START ${bad}`); return 1; }
+  const { parseJsonc } = require('./worker-split.cjs');
+  const cfg = parseJsonc(fs.readFileSync(path.join(dir, 'wrangler.jsonc'), 'utf8'));
+  const tmp = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'worker-cold-'));
+  const env = { ...process.env, ...cfg.vars, NODE_ENV: 'production', WRANGLER_SEND_METRICS: 'false' };
+  const log = fs.openSync(path.join(tmp, 'worker.log'), 'w');
+  const bundle = path.join(tmp, 'bundle');
+  const step = (args) => spawnSync('npx', args, { cwd: dir, env, stdio: ['ignore', log, log], shell: process.platform === 'win32', timeout: 900000 }).status;
+  const order = ['/', '/exams', '/auth/login', '/pricing'];
+  const firsts = [];
+  const seconds = [];
+  try {
+    if (step(['wrangler', 'deploy', '--dry-run', '--outdir', bundle]) !== 0 || (fs.writeFileSync(path.join(bundle, 'wrangler.json'), JSON.stringify(probeConfig(cfg, dir))), step(['opennextjs-cloudflare', 'populateCache', 'local'])) !== 0) {
+      console.log('FAIL  WORKER-COLD-START the dry-run bundle / local cache failed — output withheld');
+      return 1;
+    }
+    for (let i = 0; i < n; i++) {
+      const p = spawn('npx', ['wrangler', 'dev', '-c', path.join(bundle, 'wrangler.json'), '--no-bundle', '--local', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(port + 1), '--persist-to', path.join(dir, '.wrangler', 'state'), '--show-interactive-dev-session=false', '--log-level', 'error'], { cwd: bundle, env, stdio: ['ignore', log, log], shell: process.platform === 'win32', detached: process.platform !== 'win32' });
+      try {
+        // up = the static robots.txt answers (served by the assets layer, not the page handler)
+        if (!(await waitUp(`http://127.0.0.1:${port}`, p, 240000))) { console.log('FAIL  WORKER-COLD-START wrangler dev did not start — logs withheld'); return 1; }
+        const f = {};
+        const s = {};
+        for (const pth of order) {
+          let t = Date.now(); await fetchOne(`http://127.0.0.1:${port}`, pth, false); f[pth] = Date.now() - t;
+          t = Date.now(); await fetchOne(`http://127.0.0.1:${port}`, pth, false); s[pth] = Date.now() - t;
+        }
+        firsts.push(f);
+        seconds.push(s);
+      } finally {
+        killTree(p);
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    }
+    const med = (rows, k) => [...rows.map((r) => r[k])].sort((a, b) => a - b)[Math.floor(rows.length / 2)];
+    console.log(`WORKER-COLD-START ${n} starts (median ms, local wall time) — ${order.map((k) => `${k} first ${med(firsts, k)} / again ${med(seconds, k)}`).join(' · ')}`);
+    return 0;
+  } finally {
+    fs.closeSync(log);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 function selfTest() {
   const html = '<html lang="en"><head><title>A &amp; B</title><meta name="robots" content="noindex"></head><body><header></header><main><h1>Hi <span>there</span></h1></main><footer></footer></body></html>';
   const a = landmarks(200, { 'content-type': 'text/html; charset=utf-8' }, html);
@@ -199,5 +254,5 @@ module.exports = { landmarks, diff, preflight, probeConfig, selfTest, PAGES };
 
 if (require.main === module) {
   if (process.argv.includes('--self-test')) process.exit(selfTest() ? 0 : 1);
-  run(process.argv).then((c) => process.exit(c), (e) => { console.log(`FAIL  WORKER-PROBE threw — ${String(e && e.message).slice(0, 200)}`); process.exit(1); });
+  (process.argv.includes('--cold-starts') ? coldStarts : run)(process.argv).then((c) => process.exit(c), (e) => { console.log(`FAIL  WORKER-PROBE threw — ${String(e && e.message).slice(0, 200)}`); process.exit(1); });
 }
