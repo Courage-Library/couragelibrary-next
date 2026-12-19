@@ -19,7 +19,6 @@ import { resolveOwnAttempt } from "@/lib/assessment/result-access";
 import { trendGroup, type TrendGroup, type TrendSource } from "@/lib/assessment/result-ux";
 import { buildTakeaways, buildTrend, negativeMarksLost, type Standing, type Takeaway, type TrendPoint } from "@/lib/assessment/result-analysis";
 import { attemptStanding, isFirstSubmittedAttempt, isRankingExcluded, type RankRow } from "@/lib/assessment/ranking";
-import { resolveRole } from "@/lib/auth/require-admin";
 import { leaderboardView, type LeaderboardEntry } from "@/lib/assessment/leaderboard";
 import { isPracticeEnabled } from "@/lib/practice/flag";
 import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
@@ -2322,6 +2321,9 @@ export class AssessmentService {
   private static async accountFlags(adminSb: SupabaseClient<Database>): Promise<Map<string, { excluded: boolean }> | null> {
     const out = new Map<string, { excluded: boolean }>();
     try {
+      // THE role rule, loaded on use (MOCK-RULES-1, owner 19 Dec): a static import inlined require-admin + mfa into
+      // every route that reaches this service (+~100 KiB worker). A failed load lands in the catch → null (fail closed).
+      const { resolveRole } = await import("@/lib/auth/require-admin");
       for (let page = 1; ; page++) {
         if (page > 20) return null; // more accounts than we check: omit rather than guess
         const { data, error } = await adminSb.auth.admin.listUsers({ page, perPage: 1000 });

@@ -114,7 +114,11 @@ const cohort = (n, f = () => ({})) => Array.from({ length: n }, (_, i) => row(i,
     assert(/import \{ isTestAccount \} from "\.\.\/admin\/test-accounts";/.test(rk) && !/app_metadata|user_metadata|appRole|isTestAccountEmail|\\\.test\$/.test(rk), 'the shared test rule, no local role or test-domain copy');
     // the team flag comes from THE role rule (resolveRole, require-admin — lib/auth itself is untouched: SIGNIN-REDESIGN-1 S-5)
     const svc = code(read('services/assessment.service.ts'));
-    assert(/import \{ resolveRole \} from "@\/lib\/auth\/require-admin";/.test(svc) && /isRankingExcluded\(\{ email: u\.email, team: resolveRole\(u\) !== null \}\)/.test(svc), 'service: team = resolveRole(u) !== null');
+    // loaded on use inside accountFlags' try (worker size: a static import inlined require-admin into ~40 routes)
+    const flagsFn = svc.slice(svc.indexOf('private static async accountFlags('), svc.indexOf('private static async leaderboardOptIns('));
+    assert(!/^import [^;]*from "@\/lib\/auth\/require-admin";/m.test(svc), 'no static import of require-admin in the service (worker size)');
+    assert(/try \{\s*(?:\/\/[^\n]*\n\s*)*const \{ resolveRole \} = await import\("@\/lib\/auth\/require-admin"\);/.test(flagsFn), 'resolveRole is loaded inside the try of accountFlags (a failed load → null, fail closed)');
+    assert(/isRankingExcluded\(\{ email: u\.email, team: resolveRole\(u\) !== null \}\)/.test(flagsFn), 'service: team = resolveRole(u) !== null');
     assert(!fs.existsSync(path.join(ROOT, 'lib/auth/role.ts')), 'no second role module');
     assert(!/isTestAccountEmail/.test(code(read('services/assessment.service.ts')) + code(read('lib/assessment/result-analysis.ts'))), 'the old .test-only rule is gone');
     return `${TEST_ACCOUNT_DOMAINS.length} domains + team`;
@@ -251,6 +255,11 @@ const cohort = (n, f = () => ({})) => Array.from({ length: n }, (_, i) => row(i,
   await test('NC-4 negative control: a drain that ignores unsent answers → S-01 catches it', async () => {
     const r = await SF.drainBeforeSubmit({ inFlight: () => 0, flush: async () => { throw new Error('offline'); }, pending: () => 2, sleep: async () => {} }, [0]);
     assert(r.unsent === 2, 'unsent reported, so the player refuses a manual submit');
+  });
+  await test('NC-5 negative control: a static require-admin import in the service → R-03 catches it', () => {
+    const svc = code(read('services/assessment.service.ts'));
+    const broken = 'import { resolveRole } from "@/lib/auth/require-admin";\n' + svc;
+    assert(/^import [^;]*from "@\/lib\/auth\/require-admin";/m.test(broken) && !/^import [^;]*from "@\/lib\/auth\/require-admin";/m.test(svc), 'the R-03 static-import check fails on the broken variant and passes on the real file');
   });
 
   console.log(`\nMOCK-RULES1-P1: ${passed}/${passed + failed} passed`);

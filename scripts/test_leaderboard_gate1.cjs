@@ -113,7 +113,7 @@ const row = (i, score, o = {}) => ({ userId: `u${i}`, attemptId: `a${i}`, score,
     // MOCK-RULES-1 P1 (updated with intent): the shared test-account rule + the team via the ONE role rule, resolveRole
     // (lib/auth/require-admin.ts — app_metadata only, its own gates pin #60)
     assert(/out\.set\(u\.id, \{ excluded: isRankingExcluded\(\{ email: u\.email, team: resolveRole\(u\) !== null \}\) \}\);/.test(flags) && !/user_metadata/.test(flags), 'account flags: the e-mail + resolveRole only, never user_metadata');
-    assert(/import \{ resolveRole \} from "@\/lib\/auth\/require-admin";/.test(svc), 'resolveRole is the shared one from require-admin');
+    assert(/const \{ resolveRole \} = await import\("@\/lib\/auth\/require-admin"\);/.test(flags) && !/^import [^;]*from "@\/lib\/auth\/require-admin";/m.test(svc), 'resolveRole is the shared one from require-admin, loaded on use (no static import)');
     assert(!RK.isRankingExcluded({ email: 'someone@example.com', team: false, user_metadata: { role: 'admin' } }), 'a user_metadata role never excludes (#60)');
     // a student with user_metadata.leaderboard_opt_in = true is still not listed: the view only knows optedIn from the column source
     const rows = Array.from({ length: 30 }, (_, i) => ({ ...row(i, i), optedIn: false, user_metadata: { leaderboard_opt_in: true } }));

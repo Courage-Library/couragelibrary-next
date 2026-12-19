@@ -214,7 +214,7 @@ export function ResultViewClient({ data }: { data: TestResultSummary }) {
                 </div>
               ) : unrankedPractice ? (
                 // MOCK-RULES-1 P1 (decision 105): a later attempt is practice — plain text, never a rank
-                <p className="mt-auto rounded-xl border border-dashed border-cl-mist bg-cl-cloud px-3 py-2 text-caption text-cl-slate" data-rank-note="practice">
+                <p className="mt-auto rounded-control border border-dashed border-cl-mist bg-cl-cloud px-3 py-2 text-caption text-cl-slate" data-rank-note="practice">
                   Practice attempt, unranked. Only your first attempt of a mock is ranked.
                 </p>
               ) : (
