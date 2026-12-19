@@ -27,7 +27,11 @@
  *        filters): every public category tile shows its exact active-exam count (a link) or "Coming soon" (not a link);
  *        the feature totals (mock tests / guides) match; current affairs / syllabus are listed exactly when published;
  *        every other number is accounted for. Each category page /exams/<category> lists exactly its active exams as
- *        links (no extra, none missing) and shows no unexplained number
+ *        links (no extra, none missing) and shows no unexplained number.
+ *        NIGHTLY-RED-1218 (owner option A): the star card is the FIRST live exam (order=title) with one start link; FAQ 1
+ *        names exactly the live exams; "/" links to each live category page; 5 negative controls on the real page
+ *   L-10o (offline) the scripts/lib/landing-live-exams.cjs rules for 0 / 1 / 2 / 3 live exams agree with the page's own
+ *        copy code, and their negative controls are rejected
  *   L-11 every internal link on "/" answers < 400 for an anonymous visitor (redirects not followed)
  *   L-12 sitemap.xml lists "/"
  *   L-13 axe-core (bundled with eslint-plugin-jsx-a11y; no new dependency) on "/" at 360 and 1440: 0 serious /
@@ -400,6 +404,40 @@ const UX2B_ROUTES = ['/legal'];
     return `${msg.length} chars, 0 scan findings`;
   });
 
+  // NIGHTLY-RED-1218 (owner 2026-12-19): the live-exam rules used by L-10 (and LANDING1-PAGES L-11 / L-12), proved here
+  // without a server: they agree with the page's own copy code (lib/landing/landing-copy.ts + content/landing-page) for
+  // 0–3 live exams, and every negative control is rejected
+  await test('L-10o (offline) live-exam rules: FAQ 1 / star card / category page for 0–3 live exams = the page\'s copy; negative controls rejected', async () => {
+    const LLE = require('./lib/landing-live-exams.cjs');
+    const copy = loadTs('lib/landing/landing-copy.ts', STUBS);
+    const base = { en: loadTs('content/landing-page/en.ts', STUBS), hi: loadTs('content/landing-page/hi.ts', STUBS) };
+    const pick = (m) => Object.values(m).find((v) => v && v.liveExams && v.faq);
+    const EX = [{ slug: 'ssc-cgl', title: 'SSC CGL' }, { slug: 'ssc-gd-constable', title: 'SSC GD Constable' }, { slug: 'ssc-chsl', title: 'SSC CHSL' }];
+    let agreed = 0;
+    for (const lang of ['en', 'hi']) {
+      const t = pick(base[lang]);
+      assert(t, `content/landing-page/${lang}.ts: no copy object with liveExams + faq`);
+      for (let n = 0; n <= 3; n++) {
+        const titles = EX.slice(0, n).map((e) => e.title);
+        const page = copy.liveExamsAnswer(t, titles);
+        assert(LLE.faq1NamesExactly(page, lang, titles), `${lang} ${n} live: the page says ${JSON.stringify(page)}, the gate wants ${JSON.stringify(LLE.faq1Expected(lang, titles))}`);
+        agreed++;
+      }
+    }
+    // negative controls on the two-exam page of 19 Dec (FAQ 1 EN + HI, the star card, the /exams/ssc list)
+    const live = EX.slice(0, 2);
+    const faq1 = { en: copy.liveExamsAnswer(pick(base.en), live.map((e) => e.title)), hi: copy.liveExamsAnswer(pick(base.hi), live.map((e) => e.title)) };
+    const card = { star: true, live: 'true', text: 'SSC SSC CGL Live 17 lessons Syllabus Exam pattern Previous cut-offs Start SSC CGL free', starts: ['/exams/ssc-cgl'] };
+    const active = live.map((e) => ({ href: `/exams/${e.slug}`, text: e.title }));
+    assert(LLE.faq1NamesExactly(faq1.en, 'en', live.map((e) => e.title)) && LLE.faq1NamesExactly(faq1.hi, 'hi', live.map((e) => e.title)) && LLE.starCardOk(card, live) && LLE.categoryListsExactly(active, live), 'the good two-exam page must pass');
+    const missed = LLE.negativeControls({ faq1, live, card, categoryActive: active });
+    assert(missed.length === 0, `negative controls NOT caught: ${missed.join('; ')}`);
+    // the 18 Dec failure mode: the OLD hard-coded sentence on a two-exam page, and a star card with two start links, are rejected
+    assert(!LLE.faq1NamesExactly('SSC CGL is live now. More exams are coming next.', 'en', live.map((e) => e.title)), 'control: the old one-exam sentence must fail on a two-exam list');
+    assert(!LLE.starCardOk({ ...card, starts: ['/exams/ssc-cgl', '/exams/ssc-gd-constable'] }, live) && !LLE.starCardOk({ ...card, text: card.text.replace(/SSC CGL/g, 'SSC GD') }, live) && !LLE.starCardOk({ ...card, live: 'false' }, live), 'control: two start links / the first exam not named / not live must fail');
+    return `${agreed} copy cases agree (EN + HI × 0–3 exams); 11/11 negative controls rejected`;
+  });
+
   if (OFFLINE) { console.log('  SKIP  live L-9 … L-17 (--offline)'); return finish(); }
   if (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(BASE).hostname)) { console.log('  FAIL  live checks run against a local build only'); failed++; return finish(); }
 
@@ -504,12 +542,18 @@ const UX2B_ROUTES = ['/legal'];
     const h = { apikey: ANON, Authorization: `Bearer ${ANON}`, Prefer: 'count=exact', 'Content-Type': 'application/json' };
     const rest = async (p, init) => { for (let i = 1; i <= 3; i++) { try { return await fetch(`${URL_}/rest/v1/${p}`, { headers: h, ...init }); } catch (e) { if (i === 3) throw new Error(`rest: ${e.cause ? e.cause.code : 'network error'}`); } } };
     const total = (r) => Number((r.headers.get('content-range') || '*/0').split('/')[1]);
-    const exams = await (await rest('exams?select=id,slug,title,category_id&is_active=eq.true')).json();
+    // NIGHTLY-RED-1218: order=title = the page's own read (lib/landing/landing-page-data.ts .order("title")), so "first
+    // live exam" means the same exam here and on the page
+    const exams = await (await rest('exams?select=id,slug,title,category_id&is_active=eq.true&order=title')).json();
     assert(Array.isArray(exams) && exams.length >= 1, `active exams read: ${Array.isArray(exams) ? exams.length : 'error'} (min 1)`); // GATE-HYGIENE-1
     // anonymous RLS already hides inactive / internal categories; the filters repeat the page's own rule
     const cats = await (await rest('exam_categories?select=id,slug,name&is_active=eq.true&is_internal=eq.false')).json();
     assert(Array.isArray(cats) && cats.length >= 1, `public categories read: ${Array.isArray(cats) ? cats.length : 'error'} (min 1)`); // GATE-HYGIENE-1
     assert(!/could not be loaded right now/.test(domText), 'the page shows the fallback (live read failed on the server)');
+    const LLE = require('./lib/landing-live-exams.cjs');
+    const controlsMissed = [];
+    let starCard = null;
+    let starLive = null;
     const perCat = new Map(cats.map((c) => [c.slug, exams.filter((e) => e.category_id === c.id)]));
     assert([...perCat.values()].some((l) => l.length > 0), 'no category has an active exam (min 1 live tile)'); // GATE-HYGIENE-1
 
@@ -525,8 +569,12 @@ const UX2B_ROUTES = ['/legal'];
     const lc = { exports: {} };
     new Function('require', 'module', 'exports', ts.transpileModule(read('lib/landing/landing-copy.ts'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText)(require, lc, lc.exports);
     // LANDING-2 (owner-approved v2 page; re-pointed, rules kept): the live category is the STAR card (an <article>, not a
-    // link) naming its live exam(s) and linking to the exam page(s); a category without a live exam is a "Coming soon" row
-    // (not a link, no number) or is named in the "+ … →" line, which links to /exams only — never to its own page
+    // link); a category without a live exam is a "Coming soon" row (not a link, no number) or is named in the "+ … →"
+    // line, which links to /exams only — never to its own page.
+    // NIGHTLY-RED-1218 (owner 2026-12-19, option A; re-pointed, rule kept: every live exam is named and reachable on "/"):
+    // the page shows ONE star exam — the first live exam (order=title) with one start link to its exam page. The other
+    // live exams of the category are named in FAQ 1 (exactly the live list) and listed as links on /exams/<category>,
+    // which "/" links to (scripts/lib/landing-live-exams.cjs; negative controls against the real page below)
     const cardsOf = async () => page.evaluate(() => [...document.querySelectorAll('main [data-category]')].filter((t) => t.dataset.category !== 'all').map((t) => ({
       slug: t.dataset.category, live: t.dataset.live, star: t.tagName === 'ARTICLE', link: t.tagName === 'A' || !!t.closest('a'),
       starts: [...t.querySelectorAll('a[data-landing-start-exam]')].map((a) => a.getAttribute('href')),
@@ -542,11 +590,20 @@ const UX2B_ROUTES = ['/legal'];
         const c = cats.find((x) => x.slug === t.slug);
         const live = c ? perCat.get(c.slug) : [];
         if (live.length > 0) {
-          assert(t.star && t.live === 'true' && !/Coming soon/.test(t.text) && live.every((e) => t.text.includes(e.title)) && t.starts.length >= 1 && t.starts.every((h) => live.some((e) => h === `/exams/${e.slug}`)), `${t.slug}: expected the star card naming ${JSON.stringify(live.map((e) => e.title))} with its exam link(s) (got ${JSON.stringify(t)})`);
+          assert(exams[0].category_id === c.id, `${t.slug}: the first live exam ${JSON.stringify(exams[0].title)} is not in this category (the page shows one star card)`);
+          assert(LLE.starCardOk(t, live), `${t.slug}: expected the star card naming the first live exam ${JSON.stringify(live[0].title)} with one start link /exams/${live[0].slug} (got ${JSON.stringify(t)})`);
+          assert(html.includes(`href="/exams/${c.slug}"`), `${t.slug}: "/" does not link to /exams/${c.slug} (the page that lists all ${live.length} live exam(s))`);
+          starCard = t;
+          starLive = live;
         } else {
           assert(!t.link && !t.star && t.live === 'false' && /Coming soon/.test(t.text) && !/\d/.test(t.text), `${t.slug}: expected a "Coming soon" row that is not a link and shows no number (got ${JSON.stringify(t)})`);
         }
       }
+      // NIGHTLY-RED-1218: FAQ 1 names exactly the live exams (all categories, the page's order) — so the live exams the
+      // star card does not show are still named on "/"; negative controls: one too few / one extra non-live → rejected
+      const faq1 = await page.evaluate(() => ((document.querySelector('.lp-faq details p') || {}).textContent || '').replace(/\s+/g, ' ').trim());
+      assert(LLE.faq1NamesExactly(faq1, 'en', exams.map((e) => e.title)), `FAQ 1 ${JSON.stringify(faq1.slice(0, 160))} ≠ the live exams: want it to start with ${JSON.stringify(LLE.faq1Expected('en', exams.map((e) => e.title)))}`);
+      controlsMissed.push(...LLE.negativeControls({ faq1: { en: faq1 }, live: exams }));
 
       // PAY-1 B2b (146): anon reads no mock_tests directly — the live count is the narrow public read the page uses (145)
       const mc = await (await rest('rpc/fn_public_mock_counts', { method: 'POST', body: '{}' })).json();
@@ -622,7 +679,9 @@ const UX2B_ROUTES = ['/legal'];
           text: document.querySelector('main').innerText.replace(/\s+/g, ' '),
         }));
         assert(!got.failed, `/exams/${c.slug}: the exam read failed on the server`);
-        assert(got.active.length === live.length && live.every((e) => got.active.some((a) => a.href === `/exams/${e.slug}` && a.text === e.title)), `/exams/${c.slug}: active exams ${JSON.stringify(got.active)} ≠ live ${live.map((e) => e.slug)}`);
+        assert(LLE.categoryListsExactly(got.active, live), `/exams/${c.slug}: active exams ${JSON.stringify(got.active)} ≠ live ${live.map((e) => e.slug)}`);
+        // NIGHTLY-RED-1218 negative controls on the star category: a different first exam / one too few / one extra → rejected
+        if (live === starLive) controlsMissed.push(...LLE.negativeControls({ live, card: starCard, categoryActive: got.active }));
         assert(got.soonLinks === 0, `/exams/${c.slug}: a coming-soon exam is a link`);
         // exam titles may contain digits (a year, "Tier 2") — the listed titles are stripped first
         const soonTitles = await page.evaluate(() => [...document.querySelectorAll('[data-category-exam="soon"] h2')].map((h) => h.textContent.trim()));
@@ -631,7 +690,9 @@ const UX2B_ROUTES = ['/legal'];
         assert(bad.length === 0, `/exams/${c.slug}: unexplained numbers ${[...new Set(bad)].join(', ')}`);
         pages.push(`${c.slug}: ${live.length} active`);
       }
-      return `${cats.length} categories (${pages.join('; ')}); mocks ${mocksAll}; guides ${guidesAll}; current affairs ${ca}; syllabus ${anySyllabus ? 'listed' : 'not listed'}`;
+      assert(starCard && starLive, 'no star card was checked (min 1 live category)'); // GATE-HYGIENE-1
+      assert(controlsMissed.length === 0, `negative controls NOT caught: ${controlsMissed.join('; ')}`);
+      return `${cats.length} categories (${pages.join('; ')}); star ${exams[0].slug}; FAQ 1 names ${exams.length} live exam(s); 5/5 negative controls caught; mocks ${mocksAll}; guides ${guidesAll}; current affairs ${ca}; syllabus ${anySyllabus ? 'listed' : 'not listed'}`;
     } finally {
       await ctx.close();
     }

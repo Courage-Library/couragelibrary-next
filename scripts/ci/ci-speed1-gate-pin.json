@@ -3,6 +3,14 @@
  "before_commit": "a9d30b6b",
  "before_run": "49024785999",
  "expected_changes": {
+  "UX2A-LIVE": {
+   "passed": 18,
+   "why": "owner 2026-12-19 NIGHTLY-RED-1218 (option A): nightly 50414627059 went red when SSC GD Constable went live; L-10 re-pointed (rule kept: every live exam named and reachable on \"/\"): the star card is the first live exam (order=title) with one start link, FAQ 1 names exactly the live exams, \"/\" links to each live category page, 5 negative controls on the real page; + L-10o (offline, also printed in the live run): the shared rules agree with the page's copy for 0-3 live exams, 11 negative controls rejected: 17 → 18; no check removed"
+  },
+  "LANDING1-PAGES": {
+   "passed": 47,
+   "why": "owner 2026-12-19 NIGHTLY-RED-1218: L-11 FAQ 1 and L-12 star card built from the live active-exam list (was \"SSC CGL\" written in; EN + HI); + L-11n negative controls (one live exam too few / an extra non-live exam → the real FAQ 1 is rejected): 45 → 47; no check removed"
+  },
   "CONTENT-PURGE-169-LIVE": {
    "passed": 18,
    "why": "owner 2026-12-17 Q2-AFTER-IMPORT: Q-2 counts only real rows older than 169 (cutoff = applied_at from the ledger) after the owner's import of 17 Dec made dispatch 50102567258 red; + Q-2a (the per-table filters equal REAL_ROWS), NC-9 (a fixture question older than the purge → Q-2 FAILS) and NC-10 (newer → not counted): 15 → 18; no check removed"

@@ -21,12 +21,16 @@
  *   L-9 data-driven categories: a live category is a link to /exams/<slug>; a category without live exams is NOT a link
  *       and shows "Coming soon" / "जल्द आ रहा है"; SSC (live today) is a link; chips only for live SSC exams
  *   L-10 accessibility basics: focusable controls ≥ 48 px tall at 390 / 360 px (BRAND2 P-03); reduced motion → no transition on the cards
- *   L-11 owner round 3: FAQ 1 names the LIVE exams (today: "SSC CGL is live now."); while fewer than 10 Hindi LESSONS are published (HINDI-CLAIM-1; Hindi questions alone never count) the
+ *   L-11 owner round 3: FAQ 1 names the LIVE exams — NIGHTLY-RED-1218 (owner 2026-12-19): the expected sentence (EN + HI)
+ *        is built from the live active-exam list (the page's own anonymous read: is_active, order=title; scripts/lib/
+ *        landing-live-exams.cjs), never written in; L-11n negative controls: the same rule REJECTS the real FAQ 1 against
+ *        a list with one live exam too few and against one with an extra non-live exam; while fewer than 10 Hindi LESSONS are published (HINDI-CLAIM-1; Hindi questions alone never count) the
  *        badge / sub / FAQ 3 / promise 4 show the "Hindi on the way" lines; the phone menu = Sign in, then the start action,
  *        then the nav (UXFIX1 X-05 exemption); with sign-up open the start action is "Start free" → /auth/signup
  *   LANDING-2 (re-pointed, rules kept): the H1 is the two-tone v2 headline; the search band (find-exam + chips) is gone
  *       and stays gone; L-9 = the live exam is the STAR card (its CTA → /exams/<exam>), the not-live categories are
- *       "Coming soon" rows that are NOT links; L-12 = the star card names the live exam from data (today "SSC CGL")
+ *       "Coming soon" rows that are NOT links; L-12 = the star card names the FIRST live exam from data (order=title;
+ *       NIGHTLY-RED-1218: was "today SSC CGL", written in)
  *   --shots: full-page screenshots (desktop EN, phone EN, phone HI) → docs/design/screens/landing-1/
  * Usage: node scripts/live/test_landing1_pages.cjs [http://localhost:3100] [--shots]
  */
@@ -37,6 +41,25 @@ const BASE = (process.argv.find((a) => /^https?:\/\//.test(a)) || 'http://localh
 if (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(BASE).hostname)) throw new Error('runs against a local build only');
 const SHOTS = process.argv.includes('--shots');
 const ROOT = path.resolve(__dirname, '..', '..');
+const LLE = require('../lib/landing-live-exams.cjs');
+
+/** NIGHTLY-RED-1218: the live exams as the page reads them (anonymous PostgREST: is_active, order=title); null on failure.
+ *  Prints nothing about the request (no host, no key). */
+async function readLiveExams() {
+  const { readEnv } = require('../db/_db-env.cjs');
+  const env = readEnv();
+  const url = env('NEXT_PUBLIC_SUPABASE_URL');
+  const anon = env('NEXT_PUBLIC_SUPABASE_ANON_KEY');
+  if (!url || !anon) return null;
+  for (let i = 1; i <= 3; i++) {
+    try {
+      const r = await fetch(`${url}/rest/v1/exams?select=slug,title&is_active=eq.true&order=title`, { headers: { apikey: anon, Authorization: `Bearer ${anon}` }, signal: AbortSignal.timeout(30000) });
+      const rows = await r.json();
+      return Array.isArray(rows) ? rows.filter((e) => typeof e.title === 'string' && e.title.trim()) : null;
+    } catch { /* retry */ }
+  }
+  return null;
+}
 const SHOT_DIR = path.join(ROOT, 'docs/design/screens/landing-1');
 let ok = true;
 let passed = 0;
@@ -151,8 +174,12 @@ const H1_HI = 'अपने कमज़ोर टॉपिक पहचान�
       // LANDING-1.1: the footer line follows the published-Hindi condition; a live card names its live exams; /hi in the sitemap
       // L-12 footer "made" line — RETIRED (LIVE-GREEN-1 3b, owner): FOOTER-1 replaced the landing footer; its successor is
       // THE public footer's rule "no Hindi claim at all" (scripts/test_landing1.cjs LD-9 (a), FOOTER-1 gates)
-      chk('L-12 the star card names the live exam from data (today "SSC CGL", EN + HI; no CHSL / MTS / GD); Coming-soon rows keep their examples',
-        lines.en.ssc.trim() === 'SSC CGL' && lines.hi.ssc.trim() === 'SSC CGL' && lines.en.soonSubtitles.length >= 1 && lines.en.soonSubtitles.every((x) => x.length > 0), JSON.stringify([lines.en.ssc, lines.hi.ssc]));
+      // NIGHTLY-RED-1218 (owner 2026-12-19): the live exams from data, as the page reads them (was "SSC CGL", written in)
+      const liveExams = await readLiveExams();
+      const titles = (liveExams || []).map((e) => e.title.trim());
+      const first = titles[0] || null;
+      chk('L-12 the star card names the FIRST live exam from data (order=title, EN + HI); Coming-soon rows keep their examples',
+        !!first && lines.en.ssc.trim() === first && lines.hi.ssc.trim() === first && lines.en.soonSubtitles.length >= 1 && lines.en.soonSubtitles.every((x) => x.length > 0), JSON.stringify({ star: [lines.en.ssc, lines.hi.ssc], firstLive: first, liveRead: liveExams ? titles.length : 'failed' }));
       const sm = await (await fetch(BASE + '/sitemap.xml', { signal: AbortSignal.timeout(60000) })).text();
       const smHome = (sm.match(/<url>\s*<loc>[^<]*?<\/loc>[\s\S]*?<\/url>/g) || []).find((u) => /<loc>https?:\/\/[^<\/]+\/?<\/loc>/.test(u)) || '';
       const smHi = (sm.match(/<url>[\s\S]*?<\/url>/g) || []).find((u) => /<loc>https?:\/\/[^<]+\/hi<\/loc>/.test(u)) || '';
@@ -160,8 +187,19 @@ const H1_HI = 'अपने कमज़ोर टॉपिक पहचान�
       chk('L-12 /sitemap.xml lists /hi with the same priority / changefreq as "/" and hreflang alternates en + hi on both',
         smHi && pick(smHi, 'priority') === pick(smHome, 'priority') && pick(smHi, 'changefreq') === pick(smHome, 'changefreq') && /hreflang="hi"/.test(smHi) && /hreflang="en"/.test(smHi) && /hreflang="hi"/.test(smHome),
         `${pick(smHome, 'priority')}/${pick(smHome, 'changefreq')} vs ${pick(smHi, 'priority')}/${pick(smHi, 'changefreq')}`);
-      chk('L-11 FAQ 1 names the live exams (EN "SSC CGL is live now.", HI "SSC CGL अभी उपलब्ध है।"); no CHSL / MTS claim in it',
-        lines.en.faq1.startsWith('SSC CGL is live now.') && lines.hi.faq1.startsWith('SSC CGL अभी उपलब्ध है।') && !/CHSL|MTS/.test(lines.en.faq1 + lines.hi.faq1), JSON.stringify([lines.en.faq1, lines.hi.faq1]));
+      // NIGHTLY-RED-1218: FAQ 1 = exactly the live exams in the page's order (EN + HI), built from the live list; no claim of
+      // CHSL / MTS while they are not live. L-11n: the same rule must REJECT the real FAQ 1 against a list with one live exam
+      // too few and against one with an extra non-live exam (the controls fail closed when the live read failed)
+      const faq1 = { en: lines.en.faq1.replace(/\s+/g, ' ').trim(), hi: lines.hi.faq1.replace(/\s+/g, ' ').trim() };
+      const notLiveWords = ['CHSL', 'MTS'].filter((w) => !titles.some((t) => t.includes(w)));
+      chk('L-11 FAQ 1 names exactly the live exams, built from the live list (EN + HI, order=title); no CHSL / MTS claim while not live',
+        titles.length >= 1 && LLE.faq1NamesExactly(faq1.en, 'en', titles) && LLE.faq1NamesExactly(faq1.hi, 'hi', titles) && notLiveWords.every((w) => !(faq1.en + faq1.hi).includes(w)),
+        JSON.stringify({ live: liveExams ? titles : 'read failed', want: titles.length ? [LLE.faq1Expected('en', titles), LLE.faq1Expected('hi', titles)] : null, got: [faq1.en.slice(0, 120), faq1.hi.slice(0, 120)] }));
+      const extra = LLE.nonLiveTitle(titles);
+      chk('L-11n negative control: FAQ 1 checked against a list with one live exam too few is REJECTED (EN + HI)',
+        titles.length >= 1 && !LLE.faq1NamesExactly(faq1.en, 'en', titles.slice(0, -1)) && !LLE.faq1NamesExactly(faq1.hi, 'hi', titles.slice(0, -1)), `without ${JSON.stringify(titles[titles.length - 1] || null)}`);
+      chk('L-11n negative control: FAQ 1 checked against a list with an extra non-live exam is REJECTED (EN + HI)',
+        titles.length >= 1 && !LLE.faq1NamesExactly(faq1.en, 'en', [...titles, extra]) && !LLE.faq1NamesExactly(faq1.hi, 'hi', [...titles, extra]), `with ${JSON.stringify(extra)}`);
       const claim = /Hindi (&|and) English|in Hindi and English|Learn in the language you think in|Can I study in Hindi|हिंदी और English में/;
       const noHindiClaim = ['en', 'hi'].every((l) => !claim.test(JSON.stringify(lines[l]))) && lines.en.promise4 === 'Hindi on the way' && lines.en.faq3 === 'Is it available in Hindi?' && lines.hi.promise4 === 'हिंदी जल्द आ रही है';
       chk('L-11 fewer than 10 published Hindi lessons today (HINDI-CLAIM-1; 1 Hindi question is published) → the "Hindi on the way" lines (badge, sub, FAQ 3, promise 4; EN + HI), no Hindi claim', noHindiClaim, JSON.stringify(lines));
