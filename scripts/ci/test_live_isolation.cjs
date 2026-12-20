@@ -27,7 +27,11 @@
  *   I-6 ordering: dbtail needs live-journeys (MOCK-SAFETY-LIVE's mock_tests trigger DDL never overlaps journeys' mock
  *       writes) and keeps !cancelled() (a red journeys run never skips it)
  *   I-7 negative controls: an unlisted writer, a stale WRITERS entry, a shared cycle key, a lock object outside the group,
- *       new DDL in a gate, a pin that grows, dbtail not waiting for journeys → each FAILS
+ *       new DDL in a gate, a pin that grows, dbtail not waiting for journeys, an exams key update outside a probe → each FAILS
+ *   I-8 (NIGHTLY-RED-1219, owner 2026-12-20) exams key updates: no live gate in ANY shard (db / dbtail included) updates
+ *       exams.slug / id except on a probe exam it inserts itself (`where slug = '<probe>'`, the probe in an insert into
+ *       exams of the same sources). Every qaFixtureMock gate holds FOR KEY SHARE on the QA exam row for its whole
+ *       transaction, so a key update of that row waits past lock_timeout (55P03: EXAM-CATEGORIES-LIVE C-3 vs PAY1-REVOKE-LIVE)
  * Run: node scripts/ci/test_live_isolation.cjs [--discover]
  */
 const fs = require('fs');
@@ -193,11 +197,32 @@ const helperKeys = (srcs) => {
   return [...keys];
 };
 const lineAt = (ref) => { const [f, n] = ref.split(':'); return (read(f).split('\n')[Number(n) - 1] || ''); };
+// I-8 (NIGHTLY-RED-1219): exams.slug is UNIQUE, so an UPDATE of slug / id takes FOR UPDATE on the row and waits on the FOR KEY
+// SHARE that every qaFixtureMock gate (exam_cycles / mock_templates insert on the QA exam) holds for its whole transaction.
+// A live gate may change an exams key only on a probe exam it inserts itself: `... where slug = '<probe>'` with
+// '<probe>' in an `insert into public.exams` of the same sources, never the QA exam. A supabase-js key update never passes.
+const EXAM_KEY_SQL = /\bupdate\s+(?:public\.)?exams\s+set\s+([\s\S]*?)(?:\bwhere\b|`|$)/i;
+const EXAM_KEY_JS = /\.from\(\s*['"`]exams['"`]\s*\)\s*\.(?:update|upsert)\(\s*\{[^}]*\b(?:slug|id)\s*:/;
+function examKeyUpdates(srcs) {
+  const inserted = new Set();
+  for (const { src } of srcs) for (const l of src.split('\n')) if (/\binsert\s+into\s+(?:public\.)?exams\b/i.test(l)) for (const m of l.matchAll(/'([a-z0-9]+(?:-[a-z0-9]+)+)'/g)) inserted.add(m[1]);
+  inserted.delete('qa-syllabus-test');
+  const hits = [];
+  for (const { file, src } of srcs) src.split('\n').forEach((l, i) => {
+    if (isComment(l)) return;
+    if (EXAM_KEY_JS.test(l)) { hits.push(`${file}:${i + 1}`); return; }
+    const m = EXAM_KEY_SQL.exec(l);
+    if (!m || !/(?:^|[\s,])(?:slug|id)\s*=/i.test(m[1])) return;
+    const w = /\bwhere\s+(?:\w+\.)?slug\s*=\s*'([a-z0-9-]+)'\s*(?:`|$)/i.exec(l.slice(m.index));
+    if (!w || !inserted.has(w[1])) hits.push(`${file}:${i + 1}`);
+  });
+  return hits;
+}
 
 function analyse(w, facts = { WRITERS, LOCK_EXCEPTIONS, DDL_PINNED, DDL_BASELINE }) {
   const { jobs, units } = unitsOf(w);
   const p = [];
-  const info = { writers: {}, lock: {}, ddl: {}, keys: {} };
+  const info = { writers: {}, lock: {}, ddl: {}, keys: {}, examKey: {} };
   const gates = Object.entries(units).flatMap(([u, gs]) => gs.map((g) => ({ ...g, unit: u })));
   for (const g of gates) {
     if (!(g.file in OVERRIDE) && !fs.existsSync(path.join(ROOT, g.file))) { p.push(`I-1 ${g.id}: ${g.file} missing`); continue; }
@@ -207,6 +232,9 @@ function analyse(w, facts = { WRITERS, LOCK_EXCEPTIONS, DDL_PINNED, DDL_BASELINE
     if (ddl.length) info.ddl[g.id] = ddl;
     const keys = helperKeys(srcs.slice(0, 1));
     if (keys.length) info.keys[g.id] = keys;
+    // I-8 runs for EVERY live gate, the serialized group included (CONFLICT_MAP only compares db-group gates with each other)
+    const k8 = examKeyUpdates(srcs);
+    if (k8.length) info.examKey[g.id] = { unit: g.unit, lines: k8 };
     if (/\/(db|dbtail)$/.test(g.unit)) continue; // the serialized group: CI-LEAN-2 CONFLICT_MAP
     const w1 = linesMatching(srcs, QA_WRITE);
     if (w1.length) info.writers[g.id] = { unit: g.unit, lines: w1 };
@@ -245,6 +273,8 @@ function analyse(w, facts = { WRITERS, LOCK_EXCEPTIONS, DDL_PINNED, DDL_BASELINE
     else if (pin !== ls.length) p.push(`I-5 ${id}: ${ls.length} DDL line(s), pinned ${pin} (update the pin only downwards)`);
   }
   for (const id of Object.keys(facts.DDL_PINNED)) if (!info.ddl[id]) p.push(`I-5 DDL pin ${id}: no DDL found any more — remove the pin`);
+  // I-8 key updates of exams rows only on the gate's own probe exam
+  for (const [id, x] of Object.entries(info.examKey)) p.push(`I-8 ${id} (${x.unit}) updates a key column (slug / id) of an exams row it did not insert itself (${x.lines.join(', ')}) — every qaFixtureMock gate in a parallel shard holds FOR KEY SHARE on the QA exam row (55P03)`);
   // I-6 ordering
   const tail = jobs['live-gates-tail'] || '';
   if (!needsOf(tail).includes('live-journeys')) p.push('I-6 live-gates-tail does not need live-journeys');
@@ -306,6 +336,10 @@ test('I-6 dbtail waits for live-journeys and keeps !cancelled()', () => {
   assert(only('I-6').length === 0, only('I-6').join('; '));
   return 'needs live-journeys';
 });
+test('I-8 exams key updates (slug / id) only on the gate\'s own probe exam, in every shard (never the shared QA exam row)', () => {
+  assert(only('I-8').length === 0, only('I-8').join('; '));
+  return 'none outside a probe exam the gate inserts itself';
+});
 test('I-7 negative controls: each broken layout / fact FAILS', () => {
   const probe = (label, prefix, fn) => {
     let r;
@@ -317,7 +351,12 @@ test('I-7 negative controls: each broken layout / fact FAILS', () => {
   const DBFREE_LAST = '"$Q CONTENT-PURGE-169-LIVE --keep-log $RUNNER_TEMP/gate-logs -- node scripts/live/test_content_purge_169_live.cjs --post http://localhost:3100"\n';
   const NEEDS = '    needs: [live-queue, live-gates, live-journeys]\n';
   const B6 = 'scripts/live/test_pay1_b6.cjs';
+  const ECF = 'scripts/live/test_exam_categories.cjs';
+  const C3 = "update public.exams set slug = 'railway' where slug = 'cat-exam-rename-probe'";
   const cases = [
+    ['C-3 renames the shared QA exam again (the 55P03 of runs 50102567258 / 50554881931)', 'I-8', () => { OVERRIDE[ECF] = mut(read(ECF), C3, "update public.exams set slug = 'railway' where slug = 'qa-syllabus-test'"); return analyse(WF); }],
+    ['an exams key update by id (not a probe slug the gate inserted)', 'I-8', () => { OVERRIDE[ECF] = mut(read(ECF), C3, "update public.exams set slug = 'railway' where id = $1"); return analyse(WF); }],
+    ['an exams key update in a parallel shard via supabase-js', 'I-8', () => { OVERRIDE[B6] = read(B6) + "\nawait admin.from('exams').update({ slug: 'x' }).eq('id', qa.id);\n"; return analyse(WF); }],
     ['an unlisted writer (PAY1-REVOKE-LIVE dropped from WRITERS)', 'I-2', () => { const w = { ...WRITERS }; delete w['PAY1-REVOKE-LIVE']; return analyse(WF, { ...FACTS, WRITERS: w }); }],
     ['a stale WRITERS entry (a gate that writes nothing)', 'I-2', () => analyse(WF, { ...FACTS, WRITERS: { ...WRITERS, 'ANON-SMOKE-LOCAL': { key: 'x', evidence: ['scripts/smoke/anonymous-smoke.cjs:1'] } } })],
     ['evidence that holds no write', 'I-2', () => analyse(WF, { ...FACTS, WRITERS: { ...WRITERS, QBKEY1: { ...WRITERS.QBKEY1, evidence: ['scripts/test_qb_key1.cjs:1'] } } })],

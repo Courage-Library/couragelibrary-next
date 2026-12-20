@@ -2839,6 +2839,32 @@ C-4 of the same run passed; the gate passed in every earlier dispatch and nightl
 but live-journeys / dbfree / security run beside it), or an admin session in production. If it recurs: name the
 statement in the C-3 detail (which of the four), and retry the chunk once on 55P03 as `scripts/db/live-safety.cjs` says,
 instead of failing on the first lock timeout.
+**Root cause (NIGHTLY-RED-1219, 2026-12-20):** it recurred in nightly 50554881931 (7ed5dfb3). The lock holder is
+PAY1-REVOKE-LIVE (security shard, parallel to shard db). C-3's `update exams set slug = 'railway' where slug =
+'qa-syllabus-test'` needs FOR UPDATE (exams.slug is UNIQUE); PAY1-REVOKE's QA fixture mock (`_qa-mock.cjs`: exam_cycles /
+mock_templates on the QA exam) holds FOR KEY SHARE on that row for its ~2 min transaction. Over 15 ci-gates runs
+(17–20 Dec) the 2 runs where EXAM-CATEGORIES started before PAY1-REVOKE ended failed, the 13 others passed. Not an admin
+session; no CI-DB-WAIT breach. A retry on 55P03 would not help (the lock lasts ~2 min), so none was added.
+**Fix — BUILT on branch fix/nightly-red-1219 (local, not pushed):** C-3 renames a probe exam it inserts itself inside the
+chunk's rolled-back transaction (same trigger, same 23505); LIVE-ISOLATION I-8 pins that no live gate in any shard
+updates exams.slug / id except on its own probe (3 negative controls). Proof after release: the next green nightly
+(NIGHTLY-AS-DISPATCH, no live dispatch). Gap behind it: LIVE-ISOLATION-CROSS-SHARD.
+
+## LIVE-ISOLATION-CROSS-SHARD (2026-12-20, owner; from NIGHTLY-RED-1219): no check compares db-shard gates with parallel shards
+
+**What:** CI-LEAN-2's CONFLICT_MAP (`scripts/ci/test_ci_lean2_db_shards.cjs` D-3) only compares gates of the db-group
+shards (db, dbtail) with EACH OTHER. LIVE-ISOLATION (`scripts/ci/test_live_isolation.cjs`) I-2 / I-4 only look at gates
+OUTSIDE db / dbtail, and only at direct writes. Nothing compares a db-shard gate with live-journeys / dbfree / security /
+pages, which run beside shard db, and nothing tracks implicit row locks: a foreign-key insert takes FOR KEY SHARE on the
+parent row (e.g. the 8 qaFixtureMock gates outside db — PAY1-B2A / B2B / B6 / REVOKE / PUBLIC-READS, FLAGS-LIVE,
+QF1-DB, QBKEY1 — all hold it on the QA exam row for their whole transaction). That is how EXAM-CATEGORIES-LIVE C-3
+vs PAY1-REVOKE-LIVE passed every offline check and showed up only as an intermittent red (LIVE-FLAKE-C3). I-8
+(NIGHTLY-RED-1219) closes only the one known case: exams key updates.
+**The task (no action yet):** extend the isolation check to every concurrent pair of units: for each parent row the
+parallel-shard gates key-share-lock (the QA exam, QA conducting body, exam categories, QA topics / subjects via
+_qa-mock / _qa-course), fail when a db / dbtail gate updates a key column of, deletes, or `select … for update`s that row.
+Candidates to check first: EXAM-CATEGORIES-LIVE C-3's `exam_categories` slug rename (`defence`), any delete of QA
+fixture parents in the db shards. Offline only; no gate weakened.
 
 ## ONBOARD-1 Phase A (#119 / #120 as amended 2026-12-19, mockup #127) — 177 APPLIED 2026-12-19 10:43:50Z; release in progress
 

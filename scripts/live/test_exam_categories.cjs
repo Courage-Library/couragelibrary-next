@@ -9,11 +9,12 @@
  *   C-2 RLS: anon and the authenticated student see exactly the 5 active public categories (never internal);
  *       an inactive category disappears for them; neither can write the table (42501)
  *   C-3 ONE slug namespace (both directions): a category with an exam's slug → 23505; an exam with a category slug →
- *       23505; renaming either side into the other → 23505; distinct slugs work
+ *       23505; renaming either side into the other → 23505 (the exam side renames its own probe exam, inserted inside
+ *       the chunk's rolled-back transaction — never the shared QA exam row; NIGHTLY-RED-1219); distinct slugs work
  *   C-4 service_role: fn_category_save create / update (audited, keeps exams.category text in step); deactivating a
  *       category with an ACTIVE exam is refused; the internal category cannot be edited; icon set / replace / remove
  *       audited with paths categories/<id>/<sha>.webp; authenticated admin and anon cannot execute the functions (42501)
- *   Z-1 nothing persisted (categories unchanged; 0 audit rows by the gate actor)
+ *   Z-1 nothing persisted (categories unchanged; 0 audit rows by the gate actor; neither probe exam exists)
  * Run: node scripts/live/test_exam_categories.cjs [--pre]
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
@@ -108,12 +109,18 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
       const [org] = await q(`select id from public.conducting_orgs where slug = 'ssc'`);
       const catLikeExam = await svc(SAVE, [null, 'ssc-cgl', 'Clash', null, 50, true, ACTOR]);
       const examLikeCat = await as('service_role', SVC, `insert into public.exams (org_id, title, slug, category, is_active) values ($1, 'Clash', 'police', 'x', false)`, [org.id]);
-      const renameExam = await as('service_role', SVC, `update public.exams set slug = 'railway' where slug = 'qa-syllabus-test'`);
+      // NIGHTLY-RED-1219 (owner 2026-12-20): the exam rename runs on a probe exam inserted HERE, inside this chunk's
+      // rolled-back transaction (never committed, never visible to another session) — never on the shared QA exam row.
+      // exams.slug is UNIQUE, so a slug update takes FOR UPDATE on its row; every qaFixtureMock gate in a parallel shard
+      // (PAY1-REVOKE-LIVE …) holds FOR KEY SHARE on the QA exam row for its whole transaction → 55P03 (runs 50102567258,
+      // 50554881931). Same trigger, same 23505 expectation. LIVE-ISOLATION I-8 pins it.
+      const [probe] = await q(`insert into public.exams (org_id, title, slug, category, is_active) values ($1, 'Cat Rename Probe', 'cat-exam-rename-probe', 'x', false) returning id`, [org.id]);
+      const renameExam = await as('service_role', SVC, `update public.exams set slug = 'railway' where slug = 'cat-exam-rename-probe'`);
       const renameCat = await as('service_role', SVC, `update public.exam_categories set slug = 'ssc-cgl' where slug = 'defence'`);
       const fine = await svc(SAVE, [null, 'teaching', 'Teaching', 'TET and teacher exams.', 6, true, ACTOR]);
       chk('C-3 one slug namespace, both directions (create + rename): 23505; distinct slugs work',
-        [catLikeExam, examLikeCat, renameExam, renameCat].every((r) => !r.ok && r.code === '23505') && fine.ok,
-        JSON.stringify({ catLikeExam, examLikeCat, renameExam, renameCat, fine: fine.ok }));
+        !!probe && [catLikeExam, examLikeCat, renameExam, renameCat].every((r) => !r.ok && r.code === '23505') && fine.ok,
+        JSON.stringify({ probe: !!probe, catLikeExam, examLikeCat, renameExam, renameCat, fine: fine.ok }));
     });
 
     await chunk(async () => {
@@ -141,7 +148,7 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
 
     pending = [];
     const [z] = await q(`select (select count(*)::int from public.admin_audit_logs where actor_email = $1) a,
-        (select count(*)::int from public.exams where slug = 'cat-default-probe') e`, [ACTOR]);
+        (select count(*)::int from public.exams where slug in ('cat-default-probe', 'cat-exam-rename-probe')) e`, [ACTOR]);
     const cats = PRE ? 0 : (await q(`select count(*)::int n from public.exam_categories where slug in ('teaching', 'hack', 'x-admin')`))[0].n;
     chk('Z-1 nothing persisted (0 gate audit rows, 0 probe exams, 0 probe categories)', z.a === 0 && z.e === 0 && cats === 0, JSON.stringify({ z, cats }));
     flush();

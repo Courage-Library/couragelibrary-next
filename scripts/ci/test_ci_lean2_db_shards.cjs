@@ -132,7 +132,7 @@ const CONFLICT_MAP = {
     gates: ['PATTERN-INTAKE-P1-LIVE', 'SYLLABUS-MAP-B1-LIVE', 'MOCK-SAFETY-LIVE', 'SECTION-CHOICE-GROUP-LIVE', 'MOCK-MEDIUM-LIVE', 'SEC-HARDEN-167-LIVE'],
   },
   'EXAM-ROW': {
-    objects: 'the exams row of qa-syllabus-test (logo override via _qa-course, slug rename, the e2e logo override COMMITTED by LOGO-UX1-E2E) + conducting_orgs fixture bodies (committed by LOGO-UX1-E2E; EXAM-LOGO-1 hashes every exam and counts fixture bodies)',
+    objects: 'the exams row of qa-syllabus-test (logo override via _qa-course, the e2e logo override COMMITTED by LOGO-UX1-E2E) + conducting_orgs fixture bodies (committed by LOGO-UX1-E2E; EXAM-LOGO-1 hashes every exam and counts fixture bodies)',
     gates: ['GAP2-4A', 'READERS', 'EXAM-CATEGORIES-LIVE', 'EXAM-LOGO-1-LIVE', 'LOGO-UX1-E2E'],
   },
   'QUESTIONS-QA': {

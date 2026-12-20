@@ -167,7 +167,7 @@ than the single 52-min job, which no longer fit.
 | LAUNCH-QA | the QA exam's `exam_course_launches` (`exam_course_launch:<qa exam>`) | CA7, LAUNCH-MODE-1 |
 | PROGRESS-QA | the QA student's `user_lesson_progress` / `lesson_reading_sessions` / quick-check rows | CA5, PUBLISH-IMPACT, PUBLISH-CONFIRM, COURSE-UX-1 |
 | PATTERN-QA | the QA exam's `exam_cycles` / `exam_patterns` / `pattern_sections` / `exam_selection_stages` / `mock_templates` / `mock_tests` | PATTERN-INTAKE-P1, SYLLABUS-MAP-B1, MOCK-SAFETY, SECTION-CHOICE-GROUP, MOCK-MEDIUM, SEC-HARDEN-167 |
-| EXAM-ROW | the `exams` row of qa-syllabus-test (logo override, slug rename, the e2e override COMMITTED by LOGO-UX1-E2E) + `conducting_orgs` fixture bodies | GAP2-4A, READERS, EXAM-CATEGORIES, EXAM-LOGO-1, LOGO-UX1-E2E |
+| EXAM-ROW | the `exams` row of qa-syllabus-test (logo override, the e2e override COMMITTED by LOGO-UX1-E2E) + `conducting_orgs` fixture bodies | GAP2-4A, READERS, EXAM-CATEGORIES, EXAM-LOGO-1, LOGO-UX1-E2E |
 | QUESTIONS-QA | questions / question versions on the QA exam and QA topics, and QA_FIXTURE-topic questions on SSC CGL (MOCK-SAFETY; the GAP2-4A / READERS negative controls) | GAP2-4A, READERS, CA1, MOCK-SAFETY, MOCK-MEDIUM, QUESTION-SUBTOPIC-MAP, SEC-HARDEN-167, TAXONOMY-MERGE-QA-FIXTURE-GUARD |
 | QA-USERS | `user_profiles` / `auth.users` of the QA users | RLS, ADMIN-QA-EXCLUDE |
 | PROMPT-EXAM_NOTE | `prompt_templates` EXAM_NOTE | EXAM-NOTE-PROMPT-1 |
