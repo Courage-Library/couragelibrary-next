@@ -154,11 +154,11 @@ async function seed(c) {
   /** --pre / --local only (DDL on team_owner): make a stub the Owner inside the rolled-back transaction */
   const makeOwner = async (uid) => {
     if (!FULL) throw new Error('makeOwner needs --pre or --local');
-    await q(`alter table public.team_owner disable trigger trg_team_owner_guard`);
+    if (PRE || LOCAL) await q(`alter table public.team_owner disable trigger trg_team_owner_guard`); // LIVE-GATE-NO-DDL: --pre / --local only
     const [cur] = await q(`select user_id::text u from public.team_owner`);
     await q(`delete from public.team_owner where user_id = $1`, [cur.u]);
     await q(`insert into public.team_owner (user_id) values ($1)`, [uid]);
-    await q(`alter table public.team_owner enable trigger trg_team_owner_guard`);
+    if (PRE || LOCAL) await q(`alter table public.team_owner enable trigger trg_team_owner_guard`); // LIVE-GATE-NO-DDL: --pre / --local only
   };
 
   try {
@@ -437,7 +437,7 @@ async function seed(c) {
       };
       if (LOCAL) {
         await assertLocalThrowaway(q, 'R-9 TRUNCATE probe'); // LIVE-WRITE-SCOPE: a table-wide statement runs only on a throwaway local copy
-        g.ownerTrunc = await refused('truncate public.team_owner'); // LOCAL ONLY, refused by the trigger, inside the rolled-back transaction
+        if (LOCAL) g.ownerTrunc = await refused('truncate public.team_owner'); // LOCAL ONLY, refused by the trigger, inside the rolled-back transaction
       }
       const want = { ownerOnly: 'TEAM_OWNER_ONLY_PERMISSION', ownerOnlyUpd: 'TEAM_OWNER_ONLY_PERMISSION', retired: 'TEAM_OWNER_ONLY_PERMISSION', ownerMember: 'TEAM_OWNER_NOT_MEMBER',
         archivedRole: 'TEAM_ROLE_ARCHIVED', ownerUpd: 'TEAM_OWNER_FIXED', ownerDel: 'TEAM_OWNER_FIXED', ownerIns: 'team_owner_pkey', catDel: 'TEAM_CATALOG_IMMUTABLE',
