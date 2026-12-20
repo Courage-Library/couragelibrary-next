@@ -14,10 +14,10 @@
     "asAny": 243,
     "colonAny": 774,
     "unknownAs": 83,
-    "tsExpectError": 10,
+    "tsExpectError": 2,
     "tsIgnore": 0
   },
-  "updatedAt": "2026-10-26",
+  "updatedAt": "2026-12-20",
   "exceptions": [
     {
       "batch": "B1",
@@ -60,6 +60,13 @@
       "from": 11,
       "to": 10,
       "reason": "the community-flag resolve @ts-expect-error removed (24f6c7b: writes the canonical discussion_moderation_flags); its register entry now points at the remaining page-shape escape (D-3)"
+    },
+    {
+      "batch": "DASHBOARD-READS-FIX",
+      "key": "tsExpectError",
+      "from": 10,
+      "to": 2,
+      "reason": "the 3 B-DSH directives removed with the dashboard legacy reads (mastery, recommendations, vault status; readiness was a tracked comment); the ratchet also closes 5 of slack left by earlier removals — the code now holds exactly the 2 B-ADM-INSTITUTES directives"
     }
   ],
   "resolved": [

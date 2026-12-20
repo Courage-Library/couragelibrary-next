@@ -1,13 +1,11 @@
 ﻿import React from "react";
 import { isFeatureEnabled } from "@/config/features";
 import { redirect } from "next/navigation";
-import Link from "next/link";
 import { DashboardService } from "@/services/dashboard.service";
 import { Container } from "@/components/ui/legacy/container";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/legacy/card";
 import { Badge } from "@/components/ui/legacy/badge";
 import { GlassChip } from "@/components/ui/glass";
-import { Button } from "@/components/ui/legacy/button";
 import { getServerSession } from "@/lib/auth/session";
 import { SessionUnavailable } from "@/components/auth/session-unavailable";
 import { loginRedirectPath } from "@/lib/auth/safe-redirect";
@@ -19,15 +17,10 @@ import { mainExamSlug } from "@/lib/onboarding/schema";
 import {
   Flame,
   Coins,
-  BookOpen,
-  CheckCircle2,
-  ArrowRight,
   Clock,
   GraduationCap,
-  Layers,
 } from "lucide-react";
 import { QuickActionCards } from "@/components/dashboard/quick-action-cards";
-import { Icon } from "@/components/icons/icon";
 import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
 import { isProEnabled } from "@/config/payments";
 import { isCoinsEnabled } from "@/lib/coins/flag";
@@ -57,7 +50,8 @@ export default async function DashboardPage() {
     return <SessionUnavailable />;
   }
   // CA-7: continue the lesson in progress, or a new student's first steps (STUDENT-DASH-1) — real state only
-  const nextStep = await getNextStep(data.mistakesCount);
+  // DASHBOARD-READS-FIX: the guide's Mistake Vault step stays ticked once there was any mistake (the badge counts open ones)
+  const nextStep = await getNextStep(data.mistakesEver);
 
   return (
     <div className="py-8 bg-slate-50/50 min-h-[calc(100vh-4rem)]">
@@ -73,7 +67,7 @@ export default async function DashboardPage() {
               Welcome back, {data.user.fullName}!
             </h1>
             <p className="text-hero-fg-muted text-sm max-w-xl">
-              Consistent daily practice builds rank. Complete today&apos;s recommendations to maintain your streak!
+              Practice a little every day to keep your streak.
             </p>
           </div>
           <div className="glass-dark flex items-center gap-4 p-4 rounded-sheet">
@@ -105,177 +99,78 @@ export default async function DashboardPage() {
         {/* Quick Action Hub */}
         <QuickActionCards mistakesCount={data.mistakesCount} battles={isFeatureEnabled("BATTLES")} memoryLock={isMemoryLockEnabled()} />
 
-        {/* Main Content Grid */}
-        <div className="grid lg:grid-cols-3 gap-8">
-          {/* Left Column (2 Cols) */}
-          <div className="lg:col-span-2 space-y-8">
-            {/* Daily Recommended Tasks */}
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between">
-                <div>
-                  <CardTitle className="text-base flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    Daily Recommended Tasks
-                  </CardTitle>
-                  <CardDescription className="text-xs">
-                    Study tasks suggested for you today
-                  </CardDescription>
+        {/* DASHBOARD-READS-FIX (owner, 20 Dec 2026): "Daily Recommended Tasks" and "Topic Mastery Matrix" return with REC-1
+            (their tables are empty and nothing writes them); batches and recent activity sit side by side */}
+        <div className="grid md:grid-cols-2 gap-8">
+          {/* Enrolled Batches */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <GraduationCap className="w-4 h-4 text-blue-600" />
+                Institutional Batches
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Coaching batches you belong to
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {data.enrolledBatches.length === 0 ? (
+                <div className="text-center py-4 text-fg-secondary text-xs">
+                  Not currently enrolled in an institutional cohort.
                 </div>
-              </CardHeader>
-              <CardContent>
-                {data.dailyRecommendations.length === 0 ? (
-                  <div className="text-center py-6 text-fg-secondary space-y-2">
-                    <BookOpen className="w-8 h-8 mx-auto opacity-50" />
-                    <p className="text-xs">No study tasks for today.</p>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {data.dailyRecommendations.map((task) => (
-                      <div
-                        key={task.id}
-                        className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100 hover:border-slate-200 transition-colors"
-                      >
-                        <div className="flex items-center gap-3">
-                          <div className="w-7 h-7 rounded-lg bg-white flex items-center justify-center text-slate-400 shadow-2xs border border-slate-200">
-                            {task.is_completed ? (
-                              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                            ) : (
-                              <Clock className="w-3.5 h-3.5" />
-                            )}
-                          </div>
-                          <div>
-                            <p className="text-xs font-bold text-slate-800">{task.task_title}</p>
-                            <span className="text-[10px] text-slate-400 font-medium">
-                              {task.task_type} â€¢ ~{task.estimated_minutes} mins
-                            </span>
-                          </div>
-                        </div>
-                        <Button size="sm" variant="outline" className="text-xs h-7">
-                          Start
-                        </Button>
+              ) : (
+                <div className="space-y-2.5">
+                  {data.enrolledBatches.map((b) => (
+                    <div key={b.id} className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between">
+                      <div>
+                        <p className="text-xs font-bold text-slate-900">{b.batch_name}</p>
+                        <span className="text-[10px] text-slate-400">{b.institute_name}</span>
                       </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Topic Mastery Heatmap */}
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between">
-                <div>
-                  <CardTitle className="text-base flex items-center gap-2">
-                    <Layers className="w-4 h-4 text-indigo-600" />
-                    Topic Mastery Matrix
-                  </CardTitle>
-                  <CardDescription className="text-xs">
-                    How well you know each topic, and how ready you are
-                  </CardDescription>
+                      <Badge variant="indigo" className="text-[10px]">
+                        {b.role}
+                      </Badge>
+                    </div>
+                  ))}
                 </div>
-                <Link href="/practice" className="text-xs text-blue-600 font-semibold hover:underline flex items-center gap-1">
-                  View All <Icon icon={ArrowRight} size={12} className="w-3 h-3" />
-                </Link>
-              </CardHeader>
-              <CardContent>
-                {data.topicMastery.length === 0 ? (
-                  <div className="text-center py-6 text-fg-secondary space-y-2">
-                    <Layers className="w-8 h-8 mx-auto opacity-50" />
-                    <p className="text-xs">Practice questions to build your topic mastery profile.</p>
-                  </div>
-                ) : (
-                  <div className="grid sm:grid-cols-2 gap-3">
-                    {data.topicMastery.map((tm) => (
-                      <div key={tm.id} className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-bold text-slate-800 truncate max-w-[150px]">{tm.topic_name}</span>
-                          <span className="font-mono font-bold text-blue-600">{tm.mastery_percentage}%</span>
-                        </div>
-                        <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-primary-700 rounded-full transition-all"
-                            style={{ width: `${Math.min(100, tm.mastery_percentage)}%` }}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
+              )}
+            </CardContent>
+          </Card>
 
-          {/* Right Column (1 Col) */}
-          <div className="space-y-8">
-            {/* Enrolled Batches */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2">
-                  <GraduationCap className="w-4 h-4 text-blue-600" />
-                  Institutional Batches
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  Coaching batches you belong to
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {data.enrolledBatches.length === 0 ? (
-                  <div className="text-center py-4 text-fg-secondary text-xs">
-                    Not currently enrolled in an institutional cohort.
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {data.enrolledBatches.map((b) => (
-                      <div key={b.id} className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between">
-                        <div>
-                          <p className="text-xs font-bold text-slate-900">{b.batch_name}</p>
-                          <span className="text-[10px] text-slate-400">{b.institute_name}</span>
-                        </div>
-                        <Badge variant="indigo" className="text-[10px]">
-                          {b.role}
-                        </Badge>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Recent Learning Activity */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-slate-600" />
-                  Recent Activity
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  What you studied recently
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {data.recentActivity.length === 0 ? (
-                  <div className="text-center py-4 text-fg-secondary text-xs">
-                    No recent activity recorded.
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {data.recentActivity.map((act) => (
-                      <div key={act.id} className="flex items-center justify-between text-xs border-b border-slate-100 pb-2 last:border-0 last:pb-0">
-                        <div>
-                          <p className="font-semibold text-slate-800">{act.event_type.replace(/_/g, " ")}</p>
-                          <span className="text-[10px] text-slate-400">
-                            {new Date(act.occurred_at).toLocaleDateString()}
-                          </span>
-                        </div>
-                        <span className="font-mono text-slate-500 text-[10px]">
-                          {Math.round(act.time_spent_seconds / 60)}m
+          {/* Recent Learning Activity */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Clock className="w-4 h-4 text-slate-600" />
+                Recent Activity
+              </CardTitle>
+              <CardDescription className="text-xs">
+                What you studied recently
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {data.recentActivity.length === 0 ? (
+                <div className="text-center py-4 text-fg-secondary text-xs">
+                  No recent activity recorded.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {data.recentActivity.map((act) => (
+                    <div key={act.id} className="flex items-center justify-between text-xs border-b border-slate-100 pb-2 last:border-0 last:pb-0">
+                      <div>
+                        <p className="font-semibold text-slate-800">{act.event_type.replace(/_/g, " ")}</p>
+                        <span className="text-[10px] text-slate-400">
+                          {new Date(act.occurred_at).toLocaleDateString()}
                         </span>
                       </div>
-                    ))}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
+                      <span className="font-mono text-slate-500 text-[10px]">
+                        {Math.round(act.time_spent_seconds / 60)}m
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </div>
       </Container>
     </div>

@@ -41,6 +41,19 @@ ONBOARD-1 files (`app/(site)/onboarding/onboarding-wizard.tsx`, `components/onbo
 and must bring the student ledger back down by what they added: M1 +3, M2 +31, M4 +27, M5 +2, M11 +1. Route caps raised
 with them: `/settings/profile` 117.5 → 118.0 KiB, root CSS 39.5 → 40.0 KiB; new cap `/onboarding/start` 105.0 KiB.
 
+## REC-1 (owner, 2026-12-20 — DASHBOARD-READS-FIX): bring back "Topic Mastery" and "Daily Recommended Tasks" on the dashboard
+
+DASHBOARD-READS-FIX removed both cards and their reads: each select named columns that do not exist (42703), so production
+always showed the empty state. On 20 Dec 2026 `user_topic_mastery` and `daily_study_recommendations` held 0 rows and
+nothing wrote them (`fn_generate_daily_recommendations` is the GAP2-2b stub; no mastery writer outside a live test
+fixture). The readiness read (`user_exam_readiness`, 0 rows, never rendered) was dropped too.
+
+**Owner condition:** a writer exists first (a mastery engine, a recommendations generator), then the cards come back on
+the live columns — mastery: `canonical_topic_id` / `mastery_score`, with the hidden-topic-name fill of SECURITY-HARDENING
+167 (`fillHiddenTopics`); recommendations: `action_type` / `reason_text_snapshot` / `priority_rank` / `status` /
+`completed_at`. Gate TYPES1-B2 B2-4 fails if either read comes back; REC-1 updates that pin in the same change. Visible change →
+owner screenshots first (#127).
+
 ## ROUTE-BUDGET-STABLE-KEY (owner, 2026-12-20 — DESIGN-V2-1): route JS sizes must be deterministic
 
 **Why:** Next salts every server-action ID with a random per-build key (`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` unset →

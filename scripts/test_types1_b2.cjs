@@ -8,10 +8,11 @@
  *        question_answers; answers appear only after submission (grading)
  *   B2-3 RPC helpers: rpcJsonObject (objects only) and sqlNullArg; DEFAULT-NULL arguments are omitted
  *   B2-4 Class B fixes in code: thread detail embed hinted via messages.thread_id; no test_results.score
- *        anywhere; user_streaks.is_frozen; B-DSH-READINESS tracked
+ *        anywhere; user_streaks.is_frozen; the dashboard's legacy reads are gone (DASHBOARD-READS-FIX: no B-DSH tag, no
+ *        mastery / recommendations / readiness read, the Mistake Vault counts filter lifecycle_status)
  *   B2-6 no unbound supabase.rpc (premium access / attempt start / dynamic mock / payment order threw TypeError)
  *   B2-5 (live, read-only, ref-locked) every literal select in B2 + B1 carry-over files executes against
- *        couragelibrary-next, except the registered tracked legacy reads; before → after evidence for the fixes
+ *        couragelibrary-next — no exceptions since DASHBOARD-READS-FIX removed the tracked dashboard legacy reads
  *
  * Run: node scripts/test_types1_b2.cjs [--offline]
  */
@@ -96,7 +97,12 @@ const FORBIDDEN = ['correct_option_key', 'answer_key', 'correct_answer', 'is_cor
     }
     const dsh = read('services/dashboard.service.ts');
     assert(dsh.includes('select("current_streak, longest_streak, is_frozen")') && dsh.includes('freeze_active: streakData.is_frozen'), 'streak column not fixed');
-    assert(dsh.includes('TYPES-1:B-DSH-READINESS'), 'readiness drift not tracked');
+    // DASHBOARD-READS-FIX (owner, 20 Dec 2026): the 4 legacy reads that failed with 42703 are removed or fixed — they must not come back
+    assert(!/TYPES-1:B-DSH-/.test(dsh), 'a B-DSH tag is back in the dashboard service');
+    assert(!/\.from\("(user_exam_readiness|user_topic_mastery|daily_study_recommendations)"\)/.test(dsh), 'the dashboard reads readiness / mastery / recommendations again (they return with REC-1)');
+    const vaultReads = dsh.split('.from(').filter((seg) => seg.startsWith('"user_mistake_vault")'));
+    assert(vaultReads.length === 2 && vaultReads.every((seg) => !seg.includes('.eq("status"')), 'the Mistake Vault counts filter the non-existent status column');
+    assert((dsh.match(/\.from\("user_mistake_vault"\)/g) || []).length === 2 && (dsh.match(/\.gte\("total_mistakes_count", 1\)/g) || []).length === 2 && dsh.includes('.in("lifecycle_status", ["UNRESOLVED", "REVISITING"])'), 'Mistake Vault counts: active (UNRESOLVED / REVISITING) and ever, both total_mistakes_count >= 1');
   });
 
   await test('B2-6 no unbound supabase.rpc anywhere (an unbound rpc loses `this` and throws on every call)', async () => {
@@ -123,15 +129,13 @@ const FORBIDDEN = ['correct_option_key', 'answer_key', 'correct_answer', 'is_cor
   if (OFFLINE) {
     console.log('  SKIP  live select audit (--offline)');
   } else {
-    await test('B2-5 live select audit: B2 + carry-over files clean except registered tracked legacy reads', async () => {
+    await test('B2-5 live select audit: B2 + carry-over files clean (no tracked exceptions)', async () => {
       const files = ['app/(site)/admin/rewards/actions.ts', 'services/community.service.ts', 'services/descriptive.service.ts', 'services/flashcard.service.ts', 'services/gamification.service.ts', 'services/institute.service.ts', 'services/premium-hub.service.ts', 'services/assessment.service.ts', 'services/dashboard.service.ts', 'services/mistake.service.ts'];
       const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts/types1-select-audit.cjs'), ...files], { cwd: ROOT, encoding: 'utf8', windowsHide: true });
       const fails = (r.stdout || '').split('\n').filter((l) => l.startsWith('FAIL'));
-      // tracked (owner LOOP-1): dashboard mastery / recommendations / readiness legacy reads
-      const TRACKED = [/dashboard\.service\.ts:\d+\s+user_topic_mastery\b/, /dashboard\.service\.ts:\d+\s+daily_study_recommendations\b/, /dashboard\.service\.ts:\d+\s+user_exam_readiness\b/];
-      const untracked = fails.filter((l) => !TRACKED.some((re) => re.test(l)));
-      assert(untracked.length === 0, untracked.join('\n        '));
-      return ((r.stdout || '').trim().split('\n').pop() || '') + ` (${fails.length} tracked legacy)`;
+      // DASHBOARD-READS-FIX: the dashboard's tracked legacy reads are gone — every failing select fails the gate
+      assert(fails.length === 0, fails.join('\n        '));
+      return (r.stdout || '').trim().split('\n').pop() || '';
     });
   }
 

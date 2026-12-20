@@ -10,7 +10,8 @@
  *   preBroken: the original select already fails before the flip (missing column / relationship);
  *              the test then only asserts no NEW relationship error appears.
  *   allowDiff: embedded keys whose VALUES may differ (node-backed `*` mappings); keys stay identical.
- *   retired: the code site was removed later (GAP2-4b re-pointed syllabus readers to the canonical read model); the
+ *   retired: the code site was removed later (GAP2-4b re-pointed syllabus readers to the canonical read model;
+ *            DASHBOARD-READS-FIX removed the dashboard's mastery read, DSH-88); the
  *            static presence check skips it, the DB embed comparison (historical FK-flip proof) still runs.
  */
 
@@ -72,7 +73,7 @@ module.exports = [
     select: 'id, canonical_slug, document_type, access_level, status, current_published_version_id, learning_units!inner(id, topic_id, title, estimated_minutes, is_active, topics(id, name, slug, subject_id, subjects(name))), current_version:document_versions!fk_learning_doc_current_published_version(id, is_published, review_status, published_at, compiled_artifact_storage_key)',
     old: 'topics(id, name, slug, subject_id, subjects(name))', neu: `topics:${fk('learning_units', 'topic_id')}(id, name, slug, subject_id:root_subject_id, subjects:${ROOT_SUBJ}(name))` },
   // ---- dashboards / intelligence ----
-  { id: 'DSH-88', file: 'services/dashboard.service.ts', line: 88, table: 'user_topic_mastery', session: 'student', preBroken: true,
+  { id: 'DSH-88', file: 'services/dashboard.service.ts', line: 88, table: 'user_topic_mastery', session: 'student', preBroken: true, retired: 'DASHBOARD-READS-FIX',
     select: 'id, topic_id, mastery_percentage, status, topics(name)', old: 'topics(name)', neu: `topics:${fk('user_topic_mastery', 'canonical_topic_id')}(name)` },
   { id: 'CI-539', file: 'services/candidate-intelligence.service.ts', line: 539, table: 'user_topic_mastery', session: 'student', preBroken: true,
     select: 'id, user_id, topic_id, mastery_score, stability, attempts_count, correct_count, last_attempted_at, topic:topics(id, name, subject:subjects(name))',

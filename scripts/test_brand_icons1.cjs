@@ -231,8 +231,10 @@ function checkWhere(src = SRC, overrides = {}) {
   }
   assert(lucideNames(src.cards).join() === 'Swords', 'the cards import a Lucide icon other than Swords (Battles, not a brand meaning)');
   // the dashboard page: the cards moved out (checked above); its utility arrow goes through <Icon>; the four card meanings
-  // are no longer imported from Lucide there (owner decision 2: the other dashboard icons stay unchanged — BRAND-ICONS-2)
-  assert(/<Icon icon=\{ArrowRight\} size=\{12\} className="w-3 h-3" \/>/.test(src.dash) && !/<ArrowRight\b/.test(src.dash), 'dashboard: the utility arrow is not via <Icon>');
+  // are no longer imported from Lucide there (owner decision 2: the other dashboard icons stay unchanged — BRAND-ICONS-2).
+  // DASHBOARD-READS-FIX: the arrow left with the Topic Mastery card ("View All"); it is never rendered directly, and if it
+  // comes back (REC-1) it is the <Icon> one
+  assert(!/<ArrowRight\b/.test(src.dash) && (!lucideNames(src.dash).includes('ArrowRight') || /<Icon icon=\{ArrowRight\} size=\{12\} className="w-3 h-3" \/>/.test(src.dash)), 'dashboard: the utility arrow is not via <Icon>');
   assert(!lucideNames(src.dash).some((n) => ['Target', 'Zap', 'AlertTriangle', 'Lock'].includes(n)), `dashboard: still imports a card-meaning Lucide icon (${lucideNames(src.dash).join(', ')})`);
   assert(/strokeWidth=\{1\.75\} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"/.test(src.icon), '<Icon> defaults (1.75, round, aria-hidden)');
   return 'nav 7 meanings + centre · result actions 5 · dashboard 4 active + 1 idle · no stray Lucide / emoji · utilities via <Icon>';
@@ -340,7 +342,8 @@ test('B-8 negative controls: each broken variant is caught', () => {
     ['component: a geometry change', () => checkComponent({ 'lib/icons/brand-icon-data.ts': mut(read('lib/icons/brand-icon-data.ts'), 'M4 10.2 11 4.4', 'M4 10.2 11 4.5') })],
     ['css: no aria-current rule', () => checkCss(mut(S.css, '[aria-current="page"] .cl-bi__tri', '[aria-current="x"] .cl-bi__tri'))],
     ['css: the active fill is a fixed colour', () => checkCss(mut(S.css, 'fill: var(--cl-bi-fill);', 'fill: #475bff;'))],
-    ['dashboard: the arrow rendered directly', () => checkWhere({ ...S, dash: mut(S.dash, '<Icon icon={ArrowRight} size={12} className="w-3 h-3" />', '<ArrowRight className="w-3 h-3" />') })],
+    ['dashboard: the arrow rendered directly', () => checkWhere({ ...S, dash: mut(S.dash, '<Clock className="w-4 h-4 text-slate-600" />', '<Clock className="w-4 h-4 text-slate-600" /><ArrowRight className="w-3 h-3" />') })],
+    ['dashboard: the arrow imported but not via <Icon>', () => checkWhere({ ...S, dash: mut(S.dash, '  Clock,\n', '  Clock,\n  ArrowRight,\n') })],
     ['nav: Practice shows the mocks icon', () => checkWhere({ ...S, nav: mut(S.nav, 'label: t.practice, icon: "practice" });\n  items.push', 'label: t.practice, icon: "mocks" });\n  items.push') })],
     ['nav: Learn without the index flag', () => checkWhere({ ...S, nav: mut(S.nav, 'if (learnReady) items.push({ key: "learn"', 'items.push({ key: "learn"') })],
     ['shell: a fixed active icon', () => checkWhere({ ...S, shell: mut(S.shell, '<BrandIcon name={it.icon} size={20} active="current" />', '<BrandIcon name={it.icon} size={20} active />') })],

@@ -36,7 +36,6 @@ const OWNED_FILES = [
 ];
 // Registered tracked Class B reads: file + table that is expected to fail until its owner phase.
 const TRACKED = [
-  { file: 'services/dashboard.service.ts', table: /^(user_topic_mastery|daily_study_recommendations|user_exam_readiness)$/, tag: 'B-DSH-*' },
   { file: 'services/billing.service.ts', table: /^user_entitlements$/, tag: 'B-BILLING-SUB-STATUS' },
 ];
 

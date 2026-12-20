@@ -2,7 +2,7 @@
 
 These are items that no open phase owns. Phase-owned items stay in their own reports. Examples:
 - TEST-CA: the legacy Current Affairs suites
-- LOOP-1: the `B-DSH-*` tags
+- LOOP-1: the `B-DSH-*` tags — closed by DASHBOARD-READS-FIX (20 Dec 2026); the two dashboard cards return with REC-1 (`docs/ops/BACKLOG.md`)
 - Commerce: the mistake-drill reward (`B-DRILL-REWARD-ARGS`)
 
 | ID | Item | Source | Notes |

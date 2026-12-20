@@ -557,9 +557,8 @@ const SESSION_Q_ALLOWED = {
   'services/curriculum-coverage.service.ts': 'coverage matrix (admin authoring queue)',
 };
 // own-row reads embedding a taxonomy node that need no fill, with the reason
-const EMBED_NO_FILL = {
-  'services/dashboard.service.ts': 'TYPES-1:B-DSH-MASTERY — the user_topic_mastery select always errors (42703), the list is empty in production',
-};
+// (DASHBOARD-READS-FIX removed the dashboard's mastery read, its only entry: no exception left)
+const EMBED_NO_FILL = {};
 const QEMB = /[\s,"'`(:]questions(![\w]+)?\s*\(/;
 const NEMB = /[\s,"'`(:](canonical_taxonomy_nodes|topics)(![\w]+)?\s*\(/;
 const isClientFile = (() => {
