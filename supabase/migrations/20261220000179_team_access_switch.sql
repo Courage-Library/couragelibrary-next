@@ -28,7 +28,7 @@ BEGIN
     IF to_regclass('public.permission_catalog') IS NULL OR (SELECT count(*) FROM public.permission_catalog) <> 61 THEN
         RAISE EXCEPTION 'RBAC_179_PREFLIGHT: migration 178 (61 catalog keys) is required';
     END IF;
-    SELECT count(*) INTO n_pol FROM pg_policies WHERE coalesce(qual, '') || coalesce(with_check, '') ~ '(fn_jwt_is_|app_metadata)';
+    SELECT count(*) INTO n_pol FROM pg_policies WHERE schemaname = 'public' AND coalesce(qual, '') || coalesce(with_check, '') ~ '(fn_jwt_is_|app_metadata)';
     SELECT count(*) INTO n_fn FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE n.nspname = 'public' AND p.prokind = 'f' AND pg_get_functiondef(p.oid) ~ '(fn_jwt_is_|app_metadata)';
     IF n_pol <> 90 OR n_fn <> 17 THEN
@@ -1615,7 +1615,7 @@ REVOKE EXECUTE ON FUNCTION public.fn_has_batch_faculty_access(uuid, uuid), publi
 DO $post$
 DECLARE n_pol int; n_fn int; n_two int;
 BEGIN
-    SELECT count(*) INTO n_pol FROM pg_policies WHERE coalesce(qual, '') || coalesce(with_check, '') ~ '(fn_jwt_is_|app_metadata)';
+    SELECT count(*) INTO n_pol FROM pg_policies WHERE schemaname = 'public' AND coalesce(qual, '') || coalesce(with_check, '') ~ '(fn_jwt_is_|app_metadata)';
     SELECT count(*) INTO n_fn FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE n.nspname = 'public' AND p.prokind = 'f' AND p.proname NOT IN ('fn_jwt_is_admin', 'fn_jwt_is_admin_or_staff')
        AND pg_get_functiondef(p.oid) ~ '(fn_jwt_is_|app_metadata)';

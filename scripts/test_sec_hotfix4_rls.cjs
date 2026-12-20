@@ -42,6 +42,13 @@
  *       service-role only. Behaviour (rolled back): anon / student calls of the locked functions → 42501; the service
  *       role deletes a throwaway exam created inside the transaction through fn_delete_exam_controlled
  *
+ * RBAC-FIX 179 (owner GO 2026-12-20; read from the ledger, like 167): once 179 is APPLIED the policies check permissions
+ *   (fn_has_permission('<key>')) instead of fn_jwt_is_admin_or_staff(): P-1 pins the exact key of every authenticated
+ *   policy (TEAM_KEYS_179); "staff" = the QA staff account, a Staff-preset member (P-3 / P-5), and an app_metadata "staff"
+ *   on no team reads only what anon reads; the Staff preset no longer writes the taxonomy (★4, accepted 2026-12-20);
+ *   P-9: fn_has_permission is anon-callable on purpose (always false for anon), the 4 two-argument helpers are service-role
+ *   only (G6) and the 5 new helpers (fn_is_team + the 4 _self forms) authenticated-only.
+ *
  * Run: node scripts/test_sec_hotfix4_rls.cjs
  */
 require('./db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
@@ -144,6 +151,27 @@ const SECDEF_DROPPED = ['fn_authorize_and_start_test_attempt', 'fn_create_dynami
 // RLS predicates whose policies are all TO authenticated)
 const SECDEF_AUTHENTICATED = ['fn_create_batch_assignment', 'fn_enroll_batch_student', 'fn_evaluate_descriptive_submission', 'fn_submit_descriptive_answer',
   'fn_get_batch_assignment_progress', 'fn_can_evaluate_submission', 'fn_has_batch_faculty_access', 'fn_is_batch_member', 'fn_is_institute_member'];
+// RBAC-FIX 179: the key each authenticated policy names once 179 is applied (table → command → keys, any of them)
+const TEAM_KEYS_179 = {
+  canonical_taxonomy_nodes: { SELECT: ['questions.view', 'taxonomy.manage'], INSERT: ['taxonomy.manage'], UPDATE: ['taxonomy.manage'], DELETE: ['taxonomy.manage'] },
+  exam_posts: { SELECT: ['exams.edit'], INSERT: ['exams.edit'], UPDATE: ['exams.edit'], DELETE: ['exams.edit'] },
+};
+for (const t of ['exam_syllabus_versions', 'exam_syllabus_nodes', 'exam_syllabus_canonical_mappings'])
+  TEAM_KEYS_179[t] = { SELECT: ['syllabus.edit', 'syllabus.intake', 'syllabus.publish'], INSERT: ['syllabus.edit'], UPDATE: ['syllabus.edit'], DELETE: ['syllabus.edit'] };
+for (const t of ['exam_knowledge_documents', 'exam_doc_versions', 'exam_sources', 'exam_claims', 'exam_claim_sources'])
+  TEAM_KEYS_179[t] = { SELECT: ['knowledge.edit', 'knowledge.review', 'knowledge.publish'], INSERT: ['knowledge.edit'], UPDATE: ['knowledge.edit'], DELETE: ['knowledge.edit'] };
+// ★4 (owner, 2026-12-20): the only table here the Staff preset may no longer write
+const STAFF_NO_WRITE_179 = ['canonical_taxonomy_nodes'];
+const STAFF_PRESET = require('./lib/rbac-access-fixture.cjs').readPresets(require('path').resolve(__dirname, '..')).presets.staff.permissions;
+// P-9 at 179: G6 — the two-argument helpers become service-role only; the new helpers are authenticated-only
+const SECDEF_G6_179 = ['fn_can_evaluate_submission', 'fn_has_batch_faculty_access', 'fn_is_batch_member', 'fn_is_institute_member'];
+const SECDEF_NEW_179 = {
+  fn_is_team: 'SELECT public.fn_is_team()',
+  fn_batch_faculty_access_self: 'SELECT public.fn_batch_faculty_access_self(gen_random_uuid())',
+  fn_can_evaluate_submission_self: 'SELECT public.fn_can_evaluate_submission_self(gen_random_uuid())',
+  fn_batch_member_self: "SELECT public.fn_batch_member_self(gen_random_uuid(), ARRAY['STUDENT'])",
+  fn_institute_member_self: "SELECT public.fn_institute_member_self(gen_random_uuid(), ARRAY['STUDENT'])",
+};
 const STUDENT = { sub: '00000000-0000-4000-8000-0000000000a1', role: 'authenticated', app_metadata: {} };
 const STAFF = { sub: '00000000-0000-4000-8000-0000000000b2', role: 'authenticated', app_metadata: { role: 'staff' } };
 
@@ -171,6 +199,13 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
   c.on('error', () => {});
   await c.connect();
   const q = (sql, p) => c.query(sql, p);
+  const AT179 = (await q(`SELECT EXISTS (SELECT 1 FROM public.schema_migration_ledger WHERE filename = '20261220000179_team_access_switch.sql' AND status = 'APPLIED') a`)).rows[0].a === true;
+  // RBAC-FIX 179: "staff" must be a Staff-preset member — the QA staff account (the project database only; the local copy
+  // skips the checks that need it); STAFF (an app_metadata "staff" on no team) becomes the forged case
+  const qaIds = LOCAL ? {} : Object.fromEntries((await q(`SELECT email, id FROM auth.users WHERE email IN ('qa-staff@courage-library.test','qa-admin@courage-library.test')`)).rows.map((r) => [r.email, r.id]));
+  const TEAM_STAFF = AT179 && !LOCAL ? { sub: qaIds['qa-staff@courage-library.test'], role: 'authenticated', aal: 'aal1', app_metadata: { role: 'staff' } } : STAFF;
+  const TEAM_ADMIN = AT179 && !LOCAL ? { sub: qaIds['qa-admin@courage-library.test'], role: 'authenticated', aal: 'aal1', app_metadata: { role: 'admin' } } : { ...STAFF, app_metadata: { role: 'admin' } };
+  if (AT179 && !LOCAL && (!TEAM_STAFF.sub || !TEAM_ADMIN.sub)) throw new Error('QA staff / admin account missing');
   const as = async (claims, role = 'authenticated') => {
     await q(`SET LOCAL ROLE ${role}`);
     await q(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims || {})]);
@@ -205,7 +240,7 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
     }
   };
   try {
-    await test('P-1 static: no FOR ALL policy; all authenticated policies gated by fn_jwt_is_admin_or_staff(); public reads unchanged', async () => {
+    await test(`P-1 static: no FOR ALL policy; all authenticated policies gated by ${AT179 ? 'their pinned permission (179)' : 'fn_jwt_is_admin_or_staff()'}; public reads unchanged`, async () => {
       const { rows } = await q(`SELECT tablename t, policyname, cmd, roles::text roles, coalesce(qual,'') qual, coalesce(with_check,'') wc
                                 FROM pg_policies WHERE schemaname='public' AND tablename = ANY($1)`, [TABLES]);
       const bad = [];
@@ -216,7 +251,11 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
         for (const p of ps) {
           const authn = /authenticated/.test(p.roles);
           const write = ['INSERT', 'UPDATE', 'DELETE', 'ALL'].includes(p.cmd);
-          const gated = (s) => /fn_jwt_is_admin_or_staff\(\)/.test(s);
+          // RBAC-FIX 179: exactly the pinned keys, through fn_has_permission only (no JWT role check, no other predicate)
+          const keysOf = (x) => [...new Set([...String(x).matchAll(/fn_has_permission\('([a-z_.]+)'/g)].map((m) => m[1]))].sort();
+          const gated = AT179
+            ? (x) => !/fn_jwt_|app_metadata|user_metadata/.test(x) && JSON.stringify(keysOf(x)) === JSON.stringify([...((TEAM_KEYS_179[t] || {})[p.cmd] || ['?'])].sort())
+            : (x) => /fn_jwt_is_admin_or_staff\(\)/.test(x);
           if (write && /\{public\}|anon/.test(p.roles)) bad.push(`${t}: write policy for public/anon "${p.policyname}"`);
           if (write && p.cmd !== 'INSERT' && !gated(p.qual)) bad.push(`${t}: ${p.cmd} USING not gated "${p.policyname}"`);
           if (write && p.cmd !== 'DELETE' && !gated(p.wc)) bad.push(`${t}: ${p.cmd} WITH CHECK not gated "${p.policyname}"`);
@@ -267,11 +306,16 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
           insert = e.code === '42501' && /row-level security/i.test(e.message) ? 'DENIED_BY_RLS' : e.code === 'P0001' ? 'TRIGGER_FIRST' : `OTHER_ERROR ${e.code}`;
         }
         await q('ROLLBACK TO SAVEPOINT s');
-        await as(STAFF);
+        await as(TEAM_STAFF);
         const sfCount = Number((await q(`SELECT count(*) n FROM public.${t}`)).rows[0].n);
         const sfUpd = await (async () => { await q('SAVEPOINT w'); try { const n = (await q(`UPDATE public.${t} SET "${col}" = "${col}"`)).rowCount; await q('RELEASE SAVEPOINT w'); return n; } catch (e) { await q('ROLLBACK TO SAVEPOINT w'); return `ERROR(${e.code})`; } })();
         await q('ROLLBACK TO SAVEPOINT s');
-        results.push({ t, total, anonCount, stCount, stUpd, stDel, insert, sfCount, sfUpd });
+        // RBAC-FIX 179: an app_metadata "staff" on no team (forged / stale claim) — reads only what anon reads, writes nothing
+        await as(STAFF);
+        const fkCount = Number((await q(`SELECT count(*) n FROM public.${t}`)).rows[0].n);
+        const fkUpd = await probe(`UPDATE public.${t} SET "${col}" = "${col}"`);
+        await q('ROLLBACK TO SAVEPOINT s');
+        results.push({ t, total, anonCount, stCount, stUpd, stDel, insert, sfCount, sfUpd, fkCount, fkUpd });
       } finally {
         await q('ROLLBACK');
       }
@@ -289,21 +333,40 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
       return `${results.length} tables; ${hidden} non-public rows hidden from students; insert denied by RLS on ${results.length - trig.length}${trig.length ? `, trigger-first on ${trig.join(', ')} (see P-5)` : ''}`;
     });
 
-    await test('P-3 staff session: reads every row and UPDATE reaches every row', async () => {
+    await test(`P-3 staff session${AT179 ? ' (the Staff preset, 179)' : ''}: reads every row and UPDATE reaches every row${AT179 ? ' except the taxonomy (★4); app_metadata staff on no team = anon' : ''}`, async () => {
       // staff UPDATE must reach every row: affected = total, or a trigger/constraint error (anything but RLS 42501)
       const reached = (r) => r.sfUpd === r.total || (typeof r.sfUpd === 'string' && !/42501/.test(r.sfUpd));
-      const bad = results.filter((r) => r.sfCount !== r.total || !reached(r));
+      const noWrite = (r) => AT179 && STAFF_NO_WRITE_179.includes(r.t);
+      const bad = results.filter((r) => r.sfCount !== r.total || (noWrite(r) ? r.total > 0 && r.sfUpd !== 0 : !reached(r)));
+      if (AT179) {
+        // the Staff preset's own keys agree with the expectation (no write key on exactly STAFF_NO_WRITE_179)
+        const derived = Object.keys(TEAM_KEYS_179).filter((t) => !TEAM_KEYS_179[t].UPDATE.some((k) => STAFF_PRESET.includes(k)));
+        if (JSON.stringify(derived.sort()) !== JSON.stringify([...STAFF_NO_WRITE_179].sort())) bad.push({ t: `Staff preset write keys`, sfCount: '-', total: '-', sfUpd: `no write on ${derived.join(', ')}` });
+        for (const r of results) if (r.fkCount !== r.anonCount || r.fkUpd !== 0) bad.push({ t: `${r.t} (app_metadata staff, no team)`, sfCount: r.fkCount, total: `${r.total}, anon ${r.anonCount}`, sfUpd: r.fkUpd });
+      }
       assert(bad.length === 0, bad.map((r) => `${r.t}: staff read ${r.sfCount}/${r.total}, update ${r.sfUpd}`).join('\n        '));
     });
 
-    await test('P-5 policy predicate: fn_jwt_is_admin_or_staff() false for a student, true for staff / admin; not executable by anon (policies are TO authenticated)', async () => {
+    await test(`P-5 policy predicate: ${AT179 ? "fn_has_permission('syllabus.edit') and the fn_jwt_is_admin_or_staff() shim" : 'fn_jwt_is_admin_or_staff()'} false for a student, true for staff / admin; ${AT179 ? 'false for an app_metadata staff / admin on no team; the shim not executable by anon, fn_has_permission false for anon' : 'not executable by anon (policies are TO authenticated)'}`, async () => {
       const out = {};
       out.anonCanExecute = (await q("SELECT has_function_privilege('anon', 'public.fn_jwt_is_admin_or_staff()', 'EXECUTE') v")).rows[0].v;
-      for (const [k, claims, role] of [['student', STUDENT, 'authenticated'], ['staff', STAFF, 'authenticated'], ['admin', { ...STAFF, app_metadata: { role: 'admin' } }, 'authenticated']]) {
+      const who = [['student', STUDENT, 'authenticated'], ['staff', TEAM_STAFF, 'authenticated'], ['admin', TEAM_ADMIN, 'authenticated']];
+      if (AT179) who.push(['metaStaff', STAFF, 'authenticated'], ['metaAdmin', { ...STAFF, app_metadata: { role: 'admin' } }, 'authenticated']);
+      for (const [k, claims, role] of who) {
         await safeBegin(c, { readOnly: true });
         try { await as(claims, role); out[k] = (await q('SELECT public.fn_jwt_is_admin_or_staff() v')).rows[0].v; } finally { await q('ROLLBACK'); }
+        if (AT179) {
+          await safeBegin(c, { readOnly: true });
+          try { await as(claims, role); out[`${k}Perm`] = (await q("SELECT public.fn_has_permission('syllabus.edit') v")).rows[0].v; } finally { await q('ROLLBACK'); }
+        }
+      }
+      if (AT179) {
+        await safeBegin(c, { readOnly: true });
+        try { await as({}, 'anon'); out.anonPerm = (await q("SELECT public.fn_has_permission('syllabus.edit') v")).rows[0].v; } finally { await q('ROLLBACK'); }
       }
       assert(out.student === false && out.staff === true && out.admin === true && out.anonCanExecute === false, JSON.stringify(out));
+      if (AT179) assert(out.metaStaff === false && out.metaAdmin === false && out.studentPerm === false && out.staffPerm === true && out.adminPerm === true
+        && out.metaStaffPerm === false && out.metaAdminPerm === false && out.anonPerm === false, JSON.stringify(out));
       return JSON.stringify(out);
     });
 
@@ -573,7 +636,7 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
         const callable = f.ret !== 'trigger'; // trigger functions cannot be called through PostgREST / SELECT
         const exposed = callable && (f.anon_x || f.public_x);
         if (SECDEF_PENDING_RULING[f.n]) { if (exposed || !f.sp) pending.add(f.n); continue; }
-        if (exposed && !SECDEF_PUBLIC_OK[f.n]) bad.push(`${f.sig}: EXECUTE-able by ${f.public_x ? 'PUBLIC' : 'anon'}`);
+        if (exposed && !SECDEF_PUBLIC_OK[f.n] && !(AT179 && f.n === 'fn_has_permission' && !f.public_x)) bad.push(`${f.sig}: EXECUTE-able by ${f.public_x ? 'PUBLIC' : 'anon'}`);
         if (!f.sp) bad.push(`${f.sig}: no pinned search_path`);
       }
       const stale = Object.keys(SECDEF_PENDING_RULING).filter((n) => !pending.has(n));
@@ -588,13 +651,21 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
       if (!delFn || !delFn.sp_empty) bad.push(`fn_delete_exam_controlled must keep search_path '': ${JSON.stringify(delFn)}`);
       // SEC-HOTFIX-7 ruling 5: nothing may wait for a ruling any more
       if (Object.keys(SECDEF_PENDING_RULING).length) bad.push(`SECDEF_PENDING_RULING must be empty (SEC-HOTFIX-7): ${Object.keys(SECDEF_PENDING_RULING).join(', ')}`);
-      for (const n of SECDEF_AUTHENTICATED) {
+      // RBAC-FIX 179: fn_has_permission(text) is the one anon-callable team check (4 policies apply TO public; it answers
+      // false for anon); G6: the two-argument helpers are service-role only; the new helpers are authenticated-only
+      const authOnly = AT179 ? [...SECDEF_AUTHENTICATED.filter((n) => !SECDEF_G6_179.includes(n)), ...Object.keys(SECDEF_NEW_179)] : SECDEF_AUTHENTICATED;
+      const lockedAll = AT179 ? [...SECDEF_LOCKED, ...SECDEF_G6_179] : SECDEF_LOCKED;
+      if (AT179) {
+        const hp = rows.find((r) => r.n === 'fn_has_permission');
+        if (!hp || !hp.anon_x || hp.public_x || !hp.auth_x || !hp.sp) bad.push(`fn_has_permission must be anon + authenticated (not PUBLIC): ${JSON.stringify(hp && { anon: hp.anon_x, auth: hp.auth_x, public: hp.public_x, sp: hp.sp })}`);
+      }
+      for (const n of authOnly) {
         const f = rows.find((r) => r.n === n);
         if (!f) bad.push(`${n} missing`);
         else if (f.anon_x || f.public_x || !f.auth_x || !f.svc_x || !f.sp) bad.push(`${n} not authenticated-only: ${JSON.stringify({ anon: f.anon_x, auth: f.auth_x, public: f.public_x, service: f.svc_x, sp: f.sp })}`);
       }
       for (const n of SECDEF_DROPPED) if (rows.some((r) => r.n === n)) bad.push(`${n} is back (dropped by 148)`);
-      for (const n of SECDEF_LOCKED) {
+      for (const n of lockedAll) {
         const f = rows.find((r) => r.n === n);
         if (!f) bad.push(`${n} missing`);
         else if (f.anon_x || f.auth_x || f.public_x || !f.svc_x || !f.sp) bad.push(`${n} not locked: ${JSON.stringify({ anon: f.anon_x, auth: f.auth_x, public: f.public_x, service: f.svc_x, sp: f.sp })}`);
@@ -640,6 +711,14 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
           fn_is_batch_member: `SELECT public.fn_is_batch_member(gen_random_uuid(), gen_random_uuid(), ARRAY['STUDENT'])`,
           fn_is_institute_member: `SELECT public.fn_is_institute_member(gen_random_uuid(), gen_random_uuid(), ARRAY['STUDENT'])`,
         };
+        // RBAC-FIX 179: the G6 helpers are refused to students too (service role still reaches them); the new helpers
+        // take the place of the old ones for a signed-in session
+        if (AT179) for (const n of SECDEF_G6_179) {
+          await run(`${n}:student`, 'authenticated', STUDENT, authCall[n]);
+          await run(`svc:${n}`, 'service_role', {}, authCall[n]);
+          delete authCall[n];
+        }
+        if (AT179) Object.assign(authCall, SECDEF_NEW_179);
         for (const [n, sql] of Object.entries(authCall)) {
           await run(`${n}:anon`, 'anon', {}, sql);
           await run(`auth:${n}:student`, 'authenticated', STUDENT, sql);

@@ -2899,7 +2899,12 @@ row and right they have today except the intended changes in §12). The QA ident
 **Follow-ups:** Cycles page uses `exams.edit` while its save actions use `mocks.edit` — both presets hold both keys, so
 nothing breaks today; align when R-B lets the owner make custom roles. `app/(site)/admin/payments/page.tsx` comment
 "admin only" is stale (owner-only now). `docs/payments/PAY_1_DESIGN.md` still describes the QA admin seeing the payment
-pages. Before R-B (custom roles): `lib/admin/exam-picker-list.ts` loadPickerMeta's any-of list lacks `knowledge.edit` /
+pages. **Owner-only pages have no signed-in CI coverage** (owner decision 2026-12-20: the QA admin is an
+Admin-preset member, so payments, premium, Library Pro and access/pricing render only for the Owner): the owner checks
+them signed in after each release that touches them. **180 cleanup must handle the `retired` schema:** `retired.taxonomy_aliases` (GAP2-4c) keeps 4 policies on the
+`fn_jwt_is_admin_or_staff()` shim (179 narrows the shim to `fn_is_team()`; 179 switches `public` only — found by the
+production `--pre` refusal 2026-12-20, 94 vs 90; local restores have no `retired` schema). Drop those policies or the
+table before the shims go. Before R-B (custom roles): `lib/admin/exam-picker-list.ts` loadPickerMeta's any-of list lacks `knowledge.edit` /
 `knowledge.review` (a knowledge-only role would see QA exams in the Knowledge pickers; the presets are unaffected).
 Next: R-M (MFA switch), then R-B (Team & roles page, mockup approved #127), then 180 cleanup.
 

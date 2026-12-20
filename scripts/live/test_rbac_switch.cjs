@@ -205,10 +205,10 @@ const tokOld = (s) => s.replace(OLD_TOKEN, 'TOKEN').replace("(TOKEN OR COALESCE(
       const sh = Object.fromEntries(shim.map((x) => [x.n, x.d]));
       chk('W-1 shims: fn_jwt_is_admin_or_staff → fn_is_team(), fn_jwt_is_admin → fn_is_owner(); no app_metadata', /SELECT public\.fn_is_team\(\);/.test(sh.fn_jwt_is_admin_or_staff || '') && /SELECT public\.fn_is_owner\(\);/.test(sh.fn_jwt_is_admin || '') && !/app_metadata/.test(Object.values(sh).join('')));
       const left = await one(`select
-          (select count(*)::int from pg_policies where coalesce(qual, '') || coalesce(with_check, '') ~ '(fn_jwt_is_|app_metadata)') pol,
+          (select count(*)::int from pg_policies where schemaname = 'public' and coalesce(qual, '') || coalesce(with_check, '') ~ '(fn_jwt_is_|app_metadata)') pol,
           (select count(*)::int from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname not in ('pg_catalog', 'information_schema') and p.prokind = 'f'
              and p.proname not in ('fn_jwt_is_admin', 'fn_jwt_is_admin_or_staff') and pg_get_functiondef(p.oid) ~ '(fn_jwt_is_|app_metadata)') fn,
-          (select count(*)::int from pg_policies where coalesce(qual, '') || coalesce(with_check, '') ~ 'fn_(has_batch_faculty_access|is_batch_member|is_institute_member|can_evaluate_submission)\\(') two`);
+          (select count(*)::int from pg_policies where schemaname = 'public' and coalesce(qual, '') || coalesce(with_check, '') ~ 'fn_(has_batch_faculty_access|is_batch_member|is_institute_member|can_evaluate_submission)\\(') two`);
       chk('W-1 no policy or function asks the app_metadata role / fn_jwt_is_*; no policy calls a two-argument helper', left.pol === 0 && left.fn === 0 && left.two === 0, JSON.stringify(left));
       const cat = await one(`select count(*)::int n, count(*) filter (where owner_only)::int o from public.permission_catalog`);
       const pr = Object.fromEntries((await q(`select r.key, array_agg(rp.permission_key order by rp.permission_key) p from public.team_roles r join public.team_role_permissions rp on rp.role_id = r.id where r.builtin group by r.key`)).map((x) => [x.key, x.p]));
@@ -383,7 +383,7 @@ const tokOld = (s) => s.replace(OLD_TOKEN, 'TOKEN').replace("(TOKEN OR COALESCE(
       if (FULL) {
         if (PRE || LOCAL) await c.query(RB_SQL); // LIVE-GATE-NO-DDL: --pre / --local only
         const back = await one(`select
-            (select count(*)::int from pg_policies where coalesce(qual, '') || coalesce(with_check, '') ~ 'fn_jwt_is_') pol,
+            (select count(*)::int from pg_policies where schemaname = 'public' and coalesce(qual, '') || coalesce(with_check, '') ~ 'fn_jwt_is_') pol,
             (select count(*)::int from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.proname in ('fn_is_team', 'fn_batch_faculty_access_self', 'fn_can_evaluate_submission_self', 'fn_batch_member_self', 'fn_institute_member_self')) fn,
             (select count(*)::int from public.permission_catalog) cat,
             has_function_privilege('authenticated', 'public.fn_has_batch_faculty_access(uuid, uuid)', 'EXECUTE') g6`);
