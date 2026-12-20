@@ -2855,7 +2855,7 @@ the 5 screens, phone + desktop (#127 second approval; fixture shots sent 19 Dec,
 offline list, server-checks, one live dispatch (DB + auth).
 
 ## RBAC-FIX (owner decisions 2026-12-20; design docs/auth/RBAC_FIX_DESIGN.md) — R-A part 1: migration 178 team access model
-**Status:** 178 APPLIED <APPLY-TIME>; nothing reads it yet (the R-A app release and 179 switch over). Step 0 verdict: not
+**Status:** 178 APPLIED 2026-12-20 07:00Z (backup pre-178-2026-12-20T06-57-08-resilient, verified 100%); nothing reads it yet (the R-A app release and 179 switch over). Step 0 verdict: not
 exploitable (`user_metadata` decides nothing).
 **What 178 adds:** permission catalog (61 keys, 11 owner-only = `lib/auth/permissions.ts`), 5 built-in presets, members, the
 single Owner (the owner's real admin account, holding a verified authenticator; never the QA admin), guard triggers,

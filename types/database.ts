@@ -5033,6 +5033,31 @@ export type Database = {
         }
         Relationships: []
       }
+      permission_catalog: {
+        Row: {
+          area: string
+          key: string
+          label: string
+          owner_only: boolean
+          retired_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          area: string
+          key: string
+          label: string
+          owner_only?: boolean
+          retired_at?: string | null
+        }
+        Update: {
+          area?: string
+          key?: string
+          label?: string
+          owner_only?: boolean
+          retired_at?: string | null
+        }
+        Relationships: []
+      }
       popular_search_terms: {
         Row: {
           category: string | null
@@ -7671,6 +7696,129 @@ export type Database = {
           },
         ]
       }
+      team_members: {
+        Row: {
+          assigned_at: string
+          assigned_by: string | null
+          role_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          assigned_at?: string
+          assigned_by?: string | null
+          role_id: string
+          user_id: string
+        }
+        Update: {
+          assigned_at?: string
+          assigned_by?: string | null
+          role_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_members_role_id_fkey"
+            columns: ["role_id"]
+            isOneToOne: false
+            referencedRelation: "team_roles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      team_owner: {
+        Row: {
+          set_at: string
+          singleton: boolean
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          set_at?: string
+          singleton?: boolean
+          user_id: string
+        }
+        Update: {
+          set_at?: string
+          singleton?: boolean
+          user_id?: string
+        }
+        Relationships: []
+      }
+      team_role_permissions: {
+        Row: {
+          granted_at: string
+          granted_by: string | null
+          permission_key: string
+          role_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          granted_at?: string
+          granted_by?: string | null
+          permission_key: string
+          role_id: string
+        }
+        Update: {
+          granted_at?: string
+          granted_by?: string | null
+          permission_key?: string
+          role_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "team_role_permissions_permission_key_fkey"
+            columns: ["permission_key"]
+            isOneToOne: false
+            referencedRelation: "permission_catalog"
+            referencedColumns: ["key"]
+          },
+          {
+            foreignKeyName: "team_role_permissions_role_id_fkey"
+            columns: ["role_id"]
+            isOneToOne: false
+            referencedRelation: "team_roles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      team_roles: {
+        Row: {
+          archived_at: string | null
+          builtin: boolean
+          created_at: string
+          created_by: string | null
+          description: string | null
+          id: string
+          key: string
+          name: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string | null
+          builtin?: boolean
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          key: string
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          archived_at?: string | null
+          builtin?: boolean
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          key?: string
+          name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       test_attempts: {
         Row: {
           access_tier: string | null
@@ -10129,6 +10277,7 @@ export type Database = {
         Args: { p_batch_id: string; p_user_id: string }
         Returns: boolean
       }
+      fn_has_permission: { Args: { p_key: string }; Returns: boolean }
       fn_has_pro: { Args: { p_user_id: string }; Returns: boolean }
       fn_has_pro_self: { Args: Record<PropertyKey, never>; Returns: boolean }
       fn_import_question_drafts: {
@@ -10151,6 +10300,7 @@ export type Database = {
         Args: { p_institute_id: string; p_roles?: string[]; p_user_id: string }
         Returns: boolean
       }
+      fn_is_owner: { Args: Record<PropertyKey, never>; Returns: boolean }
       fn_join_battle_by_code: { Args: { p_room_code: string }; Returns: Json }
       fn_jwt_is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       fn_jwt_is_admin_or_staff: {
@@ -10401,6 +10551,7 @@ export type Database = {
         }
         Returns: Json
       }
+      fn_my_access: { Args: Record<PropertyKey, never>; Returns: Json }
       fn_outline_lines_valid: { Args: { p_items: string[] }; Returns: boolean }
       fn_override_mistake_cognitive_type: {
         Args: { p_user_override_type_id: string; p_vault_id: string }
@@ -11325,6 +11476,44 @@ export type Database = {
         Returns: string[]
       }
       fn_taxonomy_topic_of: { Args: { p_node_id: string }; Returns: string }
+      fn_team__audit: {
+        Args: {
+          p_action: string
+          p_entity: string
+          p_new: Json
+          p_old: Json
+          p_target: string
+        }
+        Returns: undefined
+      }
+      fn_team__mfa_ok: { Args: Record<PropertyKey, never>; Returns: boolean }
+      fn_team__role_snapshot: { Args: { p_role_id: string }; Returns: Json }
+      fn_team_member_set: {
+        Args: { p_role_ids: string[]; p_user_id: string }
+        Returns: Json
+      }
+      fn_team_role_archive: {
+        Args: { p_archived: boolean; p_role_id: string }
+        Returns: Json
+      }
+      fn_team_role_save: {
+        Args: {
+          p_description: string
+          p_key: string
+          p_name: string
+          p_permissions: string[]
+          p_role_id: string
+        }
+        Returns: Json
+      }
+      fn_team_roles_of: {
+        Args: { p_user_ids: string[] }
+        Returns: {
+          is_owner: boolean
+          role_keys: string[]
+          user_id: string
+        }[]
+      }
       fn_transition_question_version: {
         Args: {
           p_actor: string
