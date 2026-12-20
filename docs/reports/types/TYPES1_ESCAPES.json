@@ -244,6 +244,15 @@
       "kind": "@ts-expect-error ×2 (required owner_user_id on create; component item shape) — also app/admin/institutes/page.tsx",
       "owner": "Community (institutes)",
       "precondition": "Decide who owns an admin-created institute (owner_user_id is required) and where city lives (no column), then align AdminInstitutesManager's InstituteItem (verificationStatus, …) with institutes. Today creating an institute fails."
+    },
+    {
+      "id": "TYPES-1:C-RBAC-RB-180",
+      "file": "services/team-access.service.ts",
+      "class": "C",
+      "module": "team & roles (RBAC-RB)",
+      "kind": "quarantinedClient (3 rpc calls: fn_team_overview, fn_team_find_account, fn_team_role_save)",
+      "owner": "RBAC-RB release",
+      "precondition": "RBAC-RB release: apply migration 180 per MIGRATION_RUNBOOK, npm run db:types, then type the fn_team_overview / fn_team_find_account calls. fn_team_role_save stays here until its generated Args allow p_role_id / p_description NULL (create = NULL id) — a DEFAULT NULL in a later migration, or keep this entry"
     }
   ]
 }

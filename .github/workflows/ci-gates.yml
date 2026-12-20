@@ -206,6 +206,8 @@ jobs:
           q RBAC-179 node scripts/test_rbac_179.cjs || fail=1
           q RBAC-RA node scripts/test_rbac_ra.cjs || fail=1
           q RBAC-RM node scripts/test_rbac_rm.cjs || fail=1
+          q RBAC-180 node scripts/test_rbac_180.cjs || fail=1
+          q RBAC-RB node scripts/test_rbac_rb.cjs || fail=1
           q UXFIX1 node scripts/test_uxfix1.cjs || fail=1
           q F1-EXAM-PAGE node scripts/test_f1_exam_page.cjs || fail=1
           q F2-PRACTICE node scripts/test_f2_practice.cjs || fail=1
@@ -930,6 +932,7 @@ jobs:
             "$Q SMOKE-ADMIN-HOME -- node scripts/smoke/signed-in-smoke.cjs admin-home $B" \
             "$Q UX2A-LIVE --keep-log $RUNNER_TEMP/gate-logs -- node scripts/test_ux2a_landing.cjs $B" \
             "$Q LANDING1-PAGES -- node scripts/live/test_landing1_pages.cjs $B" \
+            "$Q RBAC-RB-PAGE-LIVE -- node scripts/live/test_rbac_rb_page.cjs $B" \
             "$Q UX2B-LIVE -- node scripts/test_ux2b_public.cjs --live" \
             "$Q AUTH1-2B1-LIVE -- node scripts/test_auth1_2b1.cjs --live" \
             "$Q ANON-SMOKE-LOCAL -- node scripts/smoke/anonymous-smoke.cjs $B"

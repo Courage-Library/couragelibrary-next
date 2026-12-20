@@ -130,6 +130,10 @@
       "measured": 105,
       "cap": 300
     },
+    "RBAC-RB-PAGE-LIVE": {
+      "measured": 30,
+      "cap": 180
+    },
     "UX2B-LIVE": {
       "measured": 3,
       "cap": 120

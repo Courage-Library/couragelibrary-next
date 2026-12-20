@@ -15,7 +15,9 @@ import type { PickerMeta } from "@/lib/admin/exam-picker-core";
  * because the page's list already went through that page's own filter.
  */
 export async function loadPickerMeta(): Promise<Map<string, PickerMeta>> {
-  const auth = await guardAdminAction({ permission: ["mocks.edit", "questions.add", "live_tests.manage", "exams.edit", "lessons.edit"] });
+  // RBAC-RB: + knowledge.edit / knowledge.review (the Knowledge pages call this too; with custom roles a knowledge-only
+  // role would get the empty map and see QA exams ungrouped). Read-only meta; the presets hold one of the keys either way.
+  const auth = await guardAdminAction({ permission: ["mocks.edit", "questions.add", "live_tests.manage", "exams.edit", "lessons.edit", "knowledge.edit", "knowledge.review"] });
   if (!auth.ok) return new Map();
   // NEVER-THROW: any failure (a throwing client, a bad row) is the empty map. Both reads start as promises, so a sync
   // throw while building one query cannot leave the other one's rejection unhandled (that crashed the SEC1C live gate).

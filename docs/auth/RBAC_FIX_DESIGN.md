@@ -422,3 +422,59 @@ rollback 179 → `gen-179 --check` (files = live definitions) → RBAC-SWITCH-LI
 RBAC-SWITCH-LIVE `--pre` → dry run → apply 179 → RBAC-SWITCH-LIVE + RBAC-178-LIVE → push R-A → deploy → smoke → one live
 dispatch. Between the apply and the deploy (minutes) the running app's faculty calls to the two-argument helpers are
 refused (fail closed); staff and admin pages keep working because the backfill made them team members in 178.
+
+## 13. R-B — Settings › Team & roles + migration 180 (20 Dec 2026, branch `feat/rbac-rb`; 180 NOT applied)
+
+**Owner brief (20 Dec 2026, mockup #127).** An Owner-only page at `/admin/team` (Settings tab "Team & roles",
+permission `roles.manage`, owner-only): Members (counts: members, MFA on, roles; table: name + masked e-mail, role tag,
+MFA, last active; the Owner row tagged Owner and never editable; side panel: change role / remove, each confirmed),
+Add member (an EXISTING account by exact e-mail — no invite e-mail; refused: the Owner, QA / test accounts, unverified
+e-mail, blocked accounts, existing members), Roles (presets + custom roles with permission and member counts; editor:
+the catalogue by area as a checklist, owner-only rows grey and locked; presets editable except the Owner; new role;
+archive, never delete), Activity (TEAM_* rows of `admin_audit_logs` in plain sentences, Owner only). A change works on
+the member's next request (`fn_my_access` is read per request).
+
+**Step 0 (read-only).** 178's three Owner-only writers cover every write: `fn_team_member_set` (add / change / remove =
+an empty role list; refuses the Owner and archived roles), `fn_team_role_save` (create / edit; refuses owner-only and
+unknown keys), `fn_team_role_archive` (archive / restore). Each writes one `admin_audit_logs` row. There was **no read
+path**: the team tables have no client grants (not even service_role) and `fn_team_roles_of` is service-role only and
+returns keys, not people. Hence migration 180 (owner "Draft it", 20 Dec 2026).
+
+**Migration 180 `20261220000180_team_overview_read.sql`** — two SECURITY DEFINER functions, `search_path ''`, EXECUTE to
+`authenticated` only (revoked from PUBLIC / anon / service_role), first statement `IF NOT public.fn_is_owner()` → `{ok:
+false, code: 'FORBIDDEN'}` (anon, students, staff, admins and the Owner without MFA are refused):
+- `fn_team_overview()` → catalog, roles (+ permissions, member counts), people (the Owner first, then members; LIMIT
+  500): user id, name, **masked** e-mail (first two characters, four bullets, the domain — the address never leaves the
+  database), verified, test account, MFA on (a verified TOTP factor), last sign-in, member since, role ids.
+- `fn_team_find_account(p_email)` → **exact** match only (lower/trim, one address, no `%` / `*` / spaces; LIKE is never
+  used), returns `{reason, user_id}` only: OK / ALREADY_MEMBER (with id) or IS_OWNER / TEST_ACCOUNT / EMAIL_NOT_VERIFIED /
+  BLOCKED / NOT_FOUND (no id).
+Allow-list 149 → 151 (A +2, client_executable_callable +2), every pinning gate updated in the same change. Rollback
+`docs/database/rollback/180_rollback.sql` (no hard chain; run it before 179's / 178's). Gates: RBAC-180 (offline, 7
+checks + 31 negative controls), RBAC-180-LIVE (R-1..R-8: grants; 8 refused callers — anon, service_role, a student, a
+user_metadata "admin", an app_metadata "admin", the Staff preset, the Admin preset, the Owner at aal1 — + the Owner
+control; overview = tables; no address, exact mask; 15 find cases; the Owner write path with one audit row per change;
+TEAM_* rows readable by the Owner only; re-run refused). **Local restore test (20 Dec 2026, port 54329):** restore →
+179 → seed → `--pre` ALL PASS → apply → ALL PASS → re-run refused → data unchanged → rollback (strict compare unchanged)
+→ re-apply → ALL PASS; 5 broken variants (owner check removed, search_path public, raw e-mail key, LIKE lookup, test
+account branch removed) each fail only their check.
+
+**The page (no new privileged path).** `app/(site)/admin/team/` — page guard `requireAdminPage({ permission:
+"roles.manage" })` (+ the layout's ROUTE_PERMISSIONS 404); six actions, each guarded first by `roles.manage`; reads and
+writes only through `services/team-access.service.ts` with the Owner's own session (the two 180 reads, the three 178
+writers, `admin_audit_logs` TEAM_* without `actor_email`). The app refuses before each write (the database refuses
+again): adding takes **no account id from the browser** (the typed address is looked up again and must be OK — this is
+where test accounts are refused; `fn_team_member_set` itself does not check them), change / remove target a current
+non-Owner member, an archived role is never assigned, owner-only / unknown permissions are never sent, **presets can be
+edited but not archived** (the QA admin / QA staff are Admin / Staff preset members that CI relies on). One role per
+member in the UI (the model allows several; the table shows them joined). `lib/admin/team-access.ts` parses the answers
+fail-closed and keeps only known fields; the activity sentences never contain an address.
+TYPES-1:C-RBAC-RB-180 quarantines the 180 reads (until applied + `db:types`) and `fn_team_role_save` (create passes
+`p_role_id` NULL, which the generated Args mark non-null). Gates: RBAC-RB (offline, 6 checks + 29 negative controls),
+RBAC-RB-PAGE-LIVE (pages shard, CI only: the QA admin and QA staff get 404 on /admin/team; the QA student and anonymous
+never see it). The Owner checks the signed-in view.
+
+**Release order.** After R-M is finished (one DB lane at a time): prepare the post-apply commit (markers removed,
+`APPLIED_180 = true`, types regenerated, quarantine narrowed, RBAC-180-LIVE in the CI live job / caps / pin / CANON) →
+offline N/N → CI-DB-WAIT → backup → TLS → RBAC-180-LIVE `--pre` → dry run → apply 180 → gates → push on "release"
+(back-to-back) → deploy → smoke → **owner OK** → one live dispatch. The old-checks cleanup migration moves to 181.

@@ -4,7 +4,9 @@
  * + a browser): run only when the owner has said "go heavy" (machine rule #156), never next to another heavy step.
  *
  *   node scripts/fixtures/screenshots/run-screens.cjs --label before|after [--build] [--port 3390] [--fake-port 54399]
- *        [--project <dir>] [--out <dir>]
+ *        [--project <dir>] [--out <dir>] [--data student|owner-team] [--targets targets.cjs|targets-team.cjs]
+ *   (RBAC-RB: --data picks the fixture data set under fake-supabase/data, --targets the target list; a target may have
+ *   steps(page) — clicks that open a dialog / a tab before the shot, never a write the fake would keep)
  *
  * 1. starts the local fake Supabase (scripts/fixtures/fake-supabase, 127.0.0.1 only, throwaway key, fixture data)
  * 2. --build: `next build` with EXAM_UX_FIXTURE=1 (the dev fixture routes exist) and the fake's URL / anon key — a LOCAL
@@ -35,6 +37,12 @@ const PORT = Number(arg('port', 3390));
 const FAKE_PORT = Number(arg('fake-port', 54399));
 const OUT = path.resolve(arg('out', path.join(os.tmpdir(), 'cl-design-v2-screens')));
 const SET = arg('set', 'p1'); // targets.cjs: p1 = the default pages / env; any other = targets.sets[<name>]
+const DATA = arg('data', 'student');
+const TARGETS = arg('targets', 'targets.cjs');
+if (!/^[a-z][a-z-]*$/.test(DATA) || !/^targets(-[a-z]+)?\.cjs$/.test(TARGETS)) {
+  console.log('refused: --data must name a file of fake-supabase/data, --targets a targets*.cjs file next to this runner');
+  process.exit(2);
+}
 if (!/^(before|after)$/.test(LABEL || '')) {
   console.log('usage: run-screens.cjs --label before|after [--build] [--port 3390] [--fake-port 54399] [--project dir] [--out dir]');
   process.exit(2);
@@ -81,8 +89,8 @@ async function waitFor(url, ms) {
   const envFiles = fs.readdirSync(PROJECT).filter((f) => /^\.env(?:\.local|\.production(?:\.local)?)?$/.test(f)); // the files next build loads (.env.example is not one)
   if (envFiles.length) throw new Error(`refused: ${envFiles.join(', ')} in the project folder — next build would load real values; run in a worktree without .env files`);
   const { start } = require(path.join(TOOL, 'fake-supabase/server.cjs'));
-  const data = require(path.join(TOOL, 'fake-supabase/data/student.cjs'))();
-  const all = require(path.join(__dirname, 'targets.cjs'));
+  const data = require(path.join(TOOL, 'fake-supabase/data', `${DATA}.cjs`))();
+  const all = require(path.join(__dirname, TARGETS));
   const targets = SET === 'p1' ? all : all.sets && all.sets[SET];
   if (!targets) throw new Error(`unknown --set ${SET}`);
   const fake = await start({ fixtureRun: true, port: FAKE_PORT, data });
@@ -130,6 +138,7 @@ async function waitFor(url, ms) {
         const page = await ctx.newPage();
         const resp = await page.goto(`${base}${t.path}`, { waitUntil: 'networkidle', timeout: 60000 });
         await page.addStyleTag({ content: '*,*::before,*::after{caret-color:transparent!important}' });
+        if (t.steps) await t.steps(page, vp);
         await page.waitForTimeout(400);
         // optional steps before the capture: keys (e.g. the expo's ArrowRight to a scene), one click (open a review card)
         for (const k of t.keys || []) { await page.keyboard.press(k); await page.waitForTimeout(150); }

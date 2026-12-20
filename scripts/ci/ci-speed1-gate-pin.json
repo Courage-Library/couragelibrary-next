@@ -161,7 +161,9 @@
   "RBAC-RA",
   "RBAC-RM",
   "LEARN-CANONICAL-L1",
-  "LEARN-CANONICAL-L2"
+  "LEARN-CANONICAL-L2",
+  "RBAC-180",
+  "RBAC-RB"
  ],
  "offline_before": [
   "CI-SUPPORT",
@@ -754,6 +756,10 @@
   "LANDING1-PAGES": {
    "job": "live-gates (pages, 20)",
    "passed": 45
+  },
+  "RBAC-RB-PAGE-LIVE": {
+   "job": "live-gates (pages, 20)",
+   "passed": 4
   },
   "UX2B-LIVE": {
    "job": "live-gates (pages, 20)",

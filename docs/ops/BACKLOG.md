@@ -3133,6 +3133,25 @@ the ratchet note after the apply says "lower max", which does not apply to a rep
 the 5 screens, phone + desktop (#127 second approval; fixture shots sent 19 Dec, offline 230/230 + 4 server-checks modes green). (3) "release" after NIGHTLY-RED-1218 (push frozen): Worker size,
 offline list, server-checks, one live dispatch (DB + auth).
 
+## RBAC-RB — Settings › Team & roles + migration 180 (owner brief + "Draft it" 2026-12-20; mockup #127; design docs/auth/RBAC_FIX_DESIGN.md §13)
+**Status:** BUILT locally on `feat/rbac-rb` (worktree E:\cl-rbac-rb); **180 NOT applied**, nothing pushed. Apply only after R-M is
+finished (one DB lane at a time), then apply + push back-to-back on "release", and the owner's "owner OK" before the ONE live
+dispatch. Migration 180 = two Owner-only reads (`fn_team_overview`, `fn_team_find_account`, exact match only); every write
+is a 178 writer. Allow-list 149 → 151 with every pin updated. The old-checks cleanup migration moves to **181**.
+**Gates:** RBAC-180 (offline), RBAC-180-LIVE (local restore test passed; joins the CI live job in the apply change),
+RBAC-RB (offline), RBAC-RB-PAGE-LIVE (pages shard, CI only: QA admin / staff 404, student / anon not the page).
+**Apply change (to do):** remove the two pending_migration markers, `APPLIED_180 = true` in scripts/test_rbac_180.cjs,
+`npm run db:types`, narrow TYPES-1:C-RBAC-RB-180 to `fn_team_role_save` (or give its p_role_id / p_description DEFAULT NULL
+in a later migration), add RBAC-180-LIVE to ci-gates.yml / live-gate-caps.json / ci-speed1-gate-pin.json / the CANON list.
+**Decisions taken while building (owner to confirm):** presets can be edited but not archived (the QA admin / staff are
+preset members CI relies on); one role per member in the UI; test accounts are refused by the page (find), not by
+`fn_team_member_set`. `loadPickerMeta` now also accepts knowledge.edit / knowledge.review (the "before R-B" note below).
+**Still open from the R-A notes:** the Cycles page opens with `exams.edit` while its saves need `mocks.edit` — a custom role
+holding only one of them gets a page it cannot save on, or no page; harmless (fail closed), owner to pick the key.
+**Machine note:** the rollback-chain probe (`--probe --local=54329 --write`) lost the local server mid-run on 20 Dec and
+wrote wrong ROLLBACK-CHAIN lines into 20 older rollback files; restored from HEAD (only those lines differed), `--check`
+106 files / 0 problems; cause of the local server stop not investigated.
+
 ## RBAC-FIX R-A + 179 (owner GO 2026-12-20; design docs/auth/RBAC_FIX_DESIGN.md §12) — app checks by permission + DB switch
 **Status:** 179 APPLIED 2026-12-20 12:15:05Z (owner "go DB + release"; backup pre-179-2026-12-20T12-11-10-resilient,
 verified 100%; TLS clean; RBAC-SWITCH-LIVE --pre ALL PASS on production; dry run OK). First --pre (11:4x) was refused by
