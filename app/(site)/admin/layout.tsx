@@ -15,6 +15,8 @@ import { getSidebarCounts } from "@/lib/admin/sidebar-counts";
 import { readSidebarPrefs, SIDEBAR_PREFS_COOKIE } from "@/lib/admin/sidebar-prefs";
 // ADMIN-BUTTONS-1: admin pill buttons + squared status labels, scoped to [data-admin-shell]; only the admin loads it
 import "./admin-buttons.css";
+// DESIGN-V2-1 P1: the admin keeps palette B (generated; gate ADMIN-PALETTE-PIN) — only under data-palette="b"
+import "./admin-palette-pin.css";
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -44,7 +46,7 @@ export default async function AdminLayout({ children }: AdminLayoutProps) {
     // BRAND-2 (#72): admin is a "never glass" zone (data-no-glass turns every backdrop blur off)
     // SHELL-SCROLL-FIX-1: exactly one viewport tall and a containing block (relative): absolutely positioned descendants
     // (sr-only labels, menus) are clipped here instead of stretching the document; #admin-content is the ONE scroller
-    <div data-admin-shell="" data-no-glass="" className="relative flex h-dvh max-h-dvh w-full flex-col overflow-hidden bg-canvas text-fg antialiased md:flex-row">
+    <div data-admin-shell="" data-palette="b" data-no-glass="" className="relative flex h-dvh max-h-dvh w-full flex-col overflow-hidden bg-canvas text-fg antialiased md:flex-row">
       <a
         href="#admin-content"
         className="sr-only z-90 rounded-control bg-surface px-4 py-3 text-body-sm font-semibold text-primary-700 shadow-e2 focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus-ring"

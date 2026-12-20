@@ -23,11 +23,12 @@ export const COURAGE_LIBRARY_CANONICAL_SPEC: CourageLibraryImageSpec = {
   heroCanvasOccupancy: "65%–75% subject coverage",
   marginStandard: "10%–12% safe breathing margins, complete subject naturally inside 4:3 canvas, zero cropping",
   primaryPalette: [
-    // BRAND-3 (#84): blue primary + cyan accent, no yellow; values mirrored from the design tokens (config/brand.ts)
-    `Blue (${BRAND_PALETTE["primary-700"]} / ${BRAND_PALETTE["primary-800"]}) with Navy (${BRAND_PALETTE["primary-900"]}); brand gradient cyan → blue → violet (${BRAND_PALETTE["brand-violet"]}) for brand moments only`,
-    `Cyan accent, used sparingly (${BRAND_PALETTE["accent-400"]} / ${BRAND_PALETTE["accent-700"]}); no yellow or amber`,
+    // DESIGN-V2-1 P1 (owner 19 Dec 2026): palette v3 — cl-blue primary, soft-blue / ocean accent, charcoal ink, no yellow;
+    // values mirrored from the design tokens (config/brand.ts)
+    `Blue (${BRAND_PALETTE["primary-700"]} / ${BRAND_PALETTE["primary-800"]}) with deep blue (${BRAND_PALETTE["primary-900"]}); the blue band for brand moments only`,
+    `Soft-blue / ocean accent, used sparingly (${BRAND_PALETTE["accent-400"]} / ${BRAND_PALETTE["accent-700"]}); no yellow or amber`,
     "Clean White",
-    `Navy ink / Slate (${BRAND_PALETTE["ink-900"]} / ${BRAND_PALETTE["ink-700"]}) on a light canvas (${BRAND_PALETTE["ink-50"]})`,
+    `Charcoal ink / Slate (${BRAND_PALETTE["ink-900"]} / ${BRAND_PALETTE["ink-700"]}) on a light canvas (${BRAND_PALETTE["ink-50"]})`,
   ],
   backgroundFamily: "Neutral warm-slate / dark-neutral matte studio backdrop with subtle tonal vignette",
   brandIdentity: "Premium, realistic, academic excellence, discipline, consistency, aspirational, and minimalist",

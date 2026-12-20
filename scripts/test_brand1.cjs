@@ -65,35 +65,36 @@ const NEED = { text: 4.5, large: 3, nontext: 3, reading: 7 }; // reading = quest
 
 console.log("BRAND-1 colour system (values: BRAND-3 Brand Colour System v3, decision #84)");
 
-test('B-01 tokens carry the approved v3 values (#84); semantic roles point at them', () => {
-  // BRAND-3 (decision #84, owner-final): Brand Colour System v3; the BRAND-1 architecture (single source, roles) is unchanged
+test('B-01 tokens carry the approved values (palette v3 on the student side, DESIGN-V2-1 P1); semantic roles point at them', () => {
+  // DESIGN-V2-1 P1 (decision #125 D1, owner 19 Dec 2026) supersedes the BRAND-3 (#84) values on the student side; the
+  // BRAND-1 architecture (single source, roles) is unchanged. The admin keeps palette B (gate ADMIN-PALETTE-PIN).
   const SPEC = {
-    brand: '#1d4ed8', // primary blue-700: THE primary action (R4 revised)
-    'brand-hover': '#1e40af', // blue-800
-    'primary-50': '#eff4ff', // tint
-    interactive: '#1d4ed8',
-    link: '#1d4ed8',
-    focus: '#1d4ed8',
-    'accent-400': '#22c7dc', // cyan accent (never text on white)
-    'accent-700': '#0e7490', // cyan text / info
-    'accent-50': '#e8fafc', // cyan tint
-    'accent-text': '#0e7490',
-    'info-700': '#0e7490',
-    'gradient-start': '#5cd8e6',
-    'gradient-mid': '#3b82f6',
-    'gradient-end': '#5000f0', // violet: gradient end only
-    'primary-900': '#0b1b4d', // navy ink / sidebar / hero
-    fg: '#0b1b4d', // headings / question text (navy)
-    'fg-secondary': '#33415c', // body (slate-700)
-    'fg-muted': '#64708a', // muted (slate-500)
-    canvas: '#f7f8fc',
+    brand: '#475bff', // cl-blue: THE primary action, buttons / fills (primary-600)
+    'brand-hover': '#3a4beb', // cl-blue-text (primary-700)
+    'primary-50': '#eef0ff', // cl-blue-tint
+    interactive: '#3a4beb', // links / text
+    link: '#3a4beb',
+    focus: '#475bff',
+    'accent-400': '#8c98ff', // soft blue: decoration only (never text on white)
+    'accent-700': '#0471ac', // ocean: accent / info text
+    'accent-50': '#e6f4fb', // ocean tint
+    'accent-text': '#0471ac',
+    'info-700': '#0471ac',
+    'gradient-start': '#485bff', // the v3 blue band (--cl-band)
+    'gradient-mid': '#4262f3',
+    'gradient-end': '#3973d6',
+    'primary-900': '#2a3587', // cl-blue-deep
+    fg: '#18191b', // headings / question text (charcoal)
+    'fg-secondary': '#33353a', // body
+    'fg-muted': '#5b6070', // muted (cl-slate)
+    canvas: '#f5f6fa', // cl-cloud
     surface: '#ffffff',
-    line: '#e6e9f2',
+    line: '#e6e8ef',
     'success-600': '#16a34a',
     'danger-600': '#dc2626',
     'warning-600': '#ea580c', // orange, not yellow
-    'focus-surround': '#0a1230', // focus-mode surround
-    'hero-accent-text': '#a1eaf2', // cyan-200: the lighter cyan keeps ≥ 4.5:1 over the whole hero
+    'focus-surround': '#1d2563', // focus-mode surround (primary-950)
+    'hero-accent-text': '#ffffff', // the v3 band is too light for tinted text at AA: every hero text is white
   };
   const bad = Object.entries(SPEC).filter(([t, v]) => (resolveColor(t) || '').toLowerCase() !== v).map(([t, v]) => `${t}: ${resolveColor(t)} (want ${v})`);
   for (const k of ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', '950']) {
@@ -101,7 +102,7 @@ test('B-01 tokens carry the approved v3 values (#84); semantic roles point at th
     if (!/^#[0-9a-f]{6}$/.test(vars[`color-warning-${k}`] || '')) bad.push(`warning-${k} is not the orange scale`);
   }
   assert(bad.length === 0, bad.join('; '));
-  return `${Object.keys(SPEC).length} v3 roles; info = cyan, warning = orange`;
+  return `${Object.keys(SPEC).length} roles (palette v3, P1); info = the accent family, warning = orange`;
 });
 
 const BRAND_PAIRS = [
@@ -170,7 +171,9 @@ const HEX = /(?<![\w&/])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-f
 const FN = /(?<![a-zA-Z])(?:rgba?|hsla?|oklch|oklab|lab|lch)\(/g;
 // PAY-1 B5: lib/email/pro-templates.ts holds the transactional e-mail templates (inline CSS needs literal token colours,
 // like docs/auth/email-templates/*.html); its links / images / colours are gated by PAY1-B5 B5-04
-const ALLOW = new Set(['app/globals.css', 'config/brand.ts', 'lib/email/pro-templates.ts']);
+// DESIGN-V2-1 P1: app/(site)/admin/admin-palette-pin.css holds the frozen palette-B values for the admin. It is GENERATED
+// from scripts/design/palette-b-snapshot.json + app/globals.css and gate ADMIN-PALETTE-PIN proves it is in sync and exact.
+const ALLOW = new Set(['app/globals.css', 'config/brand.ts', 'lib/email/pro-templates.ts', 'app/(site)/admin/admin-palette-pin.css']);
 // BRAND-ICONS-1 (owner spec §2, re-pointed — rule kept): the brand icons' gradient stops are fixed brand values, allowed in
 // ONE place only — the data module generated from the 27 masters (scripts/gen-brand-icons.cjs; in sync = BRAND-ICONS-1
 // B-1). It may carry exactly these six master colours and nothing else (checked below).
@@ -221,10 +224,15 @@ test('B-04 config/brand.ts mirrors the tokens exactly', () => {
 test('B-05 email templates: 2b-2 checks + brand layout, token colours only, contrast, no colour-only meaning', () => {
   const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts/test_auth1_2b2.cjs')], { cwd: ROOT, encoding: 'utf8', timeout: 300000 });
   assert(/PASS {2}T-12 email templates/.test(r.stdout || ''), 'AUTH-1 2b-2 T-12 (template checks) did not pass');
-  const tokenHex = new Set(Object.keys(vars).filter((k) => k.startsWith('color-')).map((k) => resolveColor(k.slice(6))).filter(Boolean).map((h) => h.toLowerCase()));
+  // DESIGN-V2-1 P1 (owner 19 Dec 2026): the auth e-mails KEEP palette B until lane EMAIL-PALETTE-V3, so B-05 reads
+  // the FROZEN palette-B copy (scripts/design/palette-b-snapshot.json), not the live tokens. EMAIL-PALETTE-V3 moves
+  // the e-mails to v3 and removes this frozen copy from B-05 (back to resolveColor).
+  const FROZEN_B = require(path.join(ROOT, 'scripts/design/palette-b-snapshot.json')).colors;
+  const resolveColor = (name) => (name === 'white' ? '#ffffff' : FROZEN_B[`color-${name}`]);
+  const tokenHex = new Set(Object.values(FROZEN_B));
   const files = fs.readdirSync(path.join(ROOT, 'docs/auth/email-templates')).filter((f) => f.endsWith('.html'));
   assert(files.length === 5, `templates ${files.length}`);
-  const navy = resolveColor('interactive'); // BRAND-2: email header + button = primary-700 #1D4ED8
+  const navy = resolveColor('interactive'); // BRAND-2: email header + button = primary-700 #1D4ED8 (palette B, frozen)
   const out = [];
   for (const f of files) {
     const s = read(`docs/auth/email-templates/${f}`);
@@ -262,7 +270,7 @@ test('B-05 email templates: 2b-2 checks + brand layout, token colours only, cont
     if (bad.length) out.push(`${f}: ${bad.join(', ')}`);
   }
   assert(out.length === 0, out.join('\n        '));
-  return `${files.length} templates; links unchanged (2b-2 T-12)`;
+  return `${files.length} templates; links unchanged (2b-2 T-12); colours = frozen palette B (until EMAIL-PALETTE-V3)`;
 });
 
 test('B-06 exam rules: timer blue → amber ≤ 5:00 → red ≤ 1:00 (EXAM-UX-1, supersedes #84 for the timer; never flashing); a wrong answer → soft coral + text labels + one "Explanation" (RESULT-UX-1); practice keeps "Here\'s why"', () => {
@@ -313,12 +321,13 @@ test('B-07 R4 (revised, #84): the primary action is solid blue-700; no accent / 
   return `${files.length} files; primary = blue-700, header outline only`;
 });
 
-test('B-09 every solid primary is exactly blue-700 #1D4ED8 with hover blue-800 #1E40AF (fix 3) — no #2563EB primary fill anywhere', () => {
-  assert(resolveColor('brand') === '#1d4ed8' && resolveColor('brand-hover') === '#1e40af', 'brand / brand-hover tokens');
+test('B-09 every shared solid primary is the brand token: #475BFF with hover #3A4BEB (DESIGN-V2-1 P1) — no bg-*-600 page fill', () => {
+  assert(resolveColor('brand') === '#475bff' && resolveColor('brand-hover') === '#3a4beb', 'brand / brand-hover tokens');
   assert(/primary:\s*"bg-brand text-fg-inverse hover:bg-brand-hover /.test(read('components/ui/button.tsx')), 'DS Button primary is not bg-brand / hover:bg-brand-hover');
   assert(/primary: "focus-ring bg-brand text-fg-inverse shadow-soft hover:bg-brand-hover"/.test(read('components/ui/pill-button.tsx')), 'Pill primary is not bg-brand / hover:bg-brand-hover');
   const lb = read('components/ui/legacy/button.tsx');
-  assert(/default: "bg-primary-700 text-white hover:bg-primary-800 /.test(lb) && /primary: "bg-blue-700 text-white hover:bg-blue-800 /.test(lb), 'legacy Button default / primary are not blue-700 / blue-800');
+  // DESIGN-V2-1 P1: the legacy Button's two solid variants use the brand token too (#475BFF → #3A4BEB on the student side)
+  assert(/default: "bg-brand text-white hover:bg-brand-hover /.test(lb) && /primary: "bg-brand text-white hover:bg-brand-hover /.test(lb), 'legacy Button default / primary are not bg-brand / hover:bg-brand-hover');
   const bad = [];
   for (const f of ['app', 'components'].flatMap((d) => walk(path.join(ROOT, d))).filter((x) => /\.tsx$/.test(x))) {
     const s = fs.readFileSync(f, 'utf8');
@@ -328,7 +337,7 @@ test('B-09 every solid primary is exactly blue-700 #1D4ED8 with hover blue-800 #
     if (lighterHover) bad.push(`${rel(f)}: ${lighterHover} × lighter blue hover`);
   }
   assert(bad.length === 0, bad.join('; '));
-  return 'DS / pill / legacy primaries = #1D4ED8 → #1E40AF; 0 #2563EB fills';
+  return 'DS / pill / legacy primaries = brand #475BFF → #3A4BEB; 0 bg-*-600 page fills';
 });
 
 const AMBER_HEX =/#(?:f59e0b|fcd34d|fef3c7|b45309|fbbf24|d97706|fde68a|fffbeb|92400e|78350f|451a03|eab308|facc15|fde047|fef08a|fef9c3|ca8a04|a16207|854d0e)\b/i;

@@ -140,12 +140,13 @@ async function offline() {
     return rows.map(([k, r]) => `${k} ${r.baseline}/${r.max}`).join(' · ');
   });
   await test('C-01 #84 (v3) token values, categorical tokens, complete semantic layer (dark-theme-ready names)', () => {
-    // BRAND-3 (#84) values; the BRAND-2 structure (glass, categorical scales, semantic layer) is unchanged
+    // DESIGN-V2-1 P1 (owner 19 Dec 2026): palette v3 on the student side (the admin keeps B, gate ADMIN-PALETTE-PIN); the
+    // BRAND-2 structure (glass, categorical scales, semantic layer) is unchanged
     const SPEC = {
-      brand: '#1d4ed8', 'primary-700': '#1d4ed8', 'primary-800': '#1e40af', 'primary-900': '#0b1b4d', 'accent-400': '#22c7dc', 'accent-text': '#0e7490',
-      'hero-accent-text': '#a1eaf2', 'success-600': '#16a34a', 'danger-600': '#dc2626', 'warning-600': '#ea580c', fg: '#0b1b4d', 'fg-muted': '#64708a',
-      canvas: '#f7f8fc', surface: '#ffffff', line: '#e6e9f2', 'on-accent': '#0b1b4d', link: '#1d4ed8',
-      'subject-blue': '#2563eb', 'subject-teal': '#0d9488', 'subject-violet': '#7c3aed', 'subject-cyan': '#0e7490', 'subject-rose': '#e11d48', 'subject-slate': '#475569',
+      brand: '#475bff', 'primary-700': '#3a4beb', 'primary-800': '#2f3ecc', 'primary-900': '#2a3587', 'accent-400': '#8c98ff', 'accent-text': '#0471ac',
+      'hero-accent-text': '#ffffff', 'success-600': '#16a34a', 'danger-600': '#dc2626', 'warning-600': '#ea580c', fg: '#18191b', 'fg-muted': '#5b6070',
+      canvas: '#f5f6fa', surface: '#ffffff', line: '#e6e8ef', 'on-accent': '#18191b', link: '#3a4beb',
+      'subject-blue': '#475bff', 'subject-teal': '#0d9488', 'subject-violet': '#7c3aed', 'subject-cyan': '#0471ac', 'subject-rose': '#e11d48', 'subject-slate': '#475569',
     };
     const bad = Object.entries(SPEC).filter(([t, v]) => (resolveColor(t) || '').toLowerCase() !== v).map(([t, v]) => `${t}: ${resolveColor(t)} (want ${v})`);
     const SEMANTIC = ['canvas', 'surface', 'surface-sunken', 'fg', 'fg-secondary', 'fg-muted', 'fg-inverse', 'line', 'line-control', 'brand', 'brand-hover', 'interactive', 'link', 'focus', 'on-accent', 'accent-text', 'hero-bg', 'hero-bg-mid', 'hero-bg-end', 'hero-fg', 'hero-fg-muted', 'hero-accent-text', 'hero-focus'];
@@ -209,7 +210,7 @@ async function offline() {
     const HERO_OK = ['components/landing/landing-sections.tsx', 'app/(site)/dashboard/page.tsx', 'components/brand/wordmark.tsx', 'components/ui/pill-button.tsx'];
     for (const f of [...walk(path.join(ROOT, 'app')), ...walk(path.join(ROOT, 'components'))]) {
       const r = rel(f);
-      if (/text-hero-accent-text|hero-accent-text/.test(fs.readFileSync(f, 'utf8')) && !HERO_OK.includes(r) && r !== 'app/globals.css' && r !== 'components/ui/gradient-hero.tsx') bad.push(`${r}: hero-accent-text outside the hero`);
+      if (/text-hero-accent-text|hero-accent-text/.test(fs.readFileSync(f, 'utf8')) && !HERO_OK.includes(r) && r !== 'app/globals.css' && r !== 'components/ui/gradient-hero.tsx' && r !== 'app/(site)/admin/admin-palette-pin.css') bad.push(`${r}: hero-accent-text outside the hero`); // DESIGN-V2-1 P1: the generated admin pin re-declares the token (palette B), it does not use it
     }
     assert(bad.length === 0, bad.join('\n        '));
     return `${rows.length} pairs; glass light ${Math.round(lightGlass * 100)}% / dark ${Math.round(darkGlass * 100)}%; min ${Math.min(...rows.map((r) => r.r)).toFixed(2)}:1`;

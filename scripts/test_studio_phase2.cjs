@@ -233,7 +233,7 @@ test('SP-07 colours: surround token kept, mission text ≥ 4.5:1 at its worst po
     return v && v.trim();
   };
   const surround = token('focus-surround');
-  assert(surround && surround.toLowerCase() === '#0a1230', `focus surround ${surround}`);
+  assert(surround && surround.toLowerCase() === '#1d2563', `focus surround ${surround} (DESIGN-V2-1 P1: primary-950 #1D2563)`);
   // ADMIN-UX-11: the dark full-screen surround went with the focus review; Review is the standard light panel
   assert(!fs.existsSync(path.join(ROOT, 'components/admin/studio/focus-review.tsx')) && !/focus-surround/.test(read('components/admin/questions/review-queue.tsx')), 'no dark surround left behind');
   // STUDIO-P2-POLISH: the concept gradient 115deg primary-700 0% → primary-500 45% → violet 100%, no navy scrim; white

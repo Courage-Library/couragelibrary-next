@@ -441,7 +441,7 @@ function ruleScroll(over = {}) {
   // 7rem = the top bar (h-16) + the padding above and below (py-6 twice); the fixture has the same boxes
   const layout = code(over[LAYOUT] ?? read(LAYOUT));
   const shell = code(over[SHELL] ?? read(SHELL));
-  const boxes = (x) => [/<div data-admin-shell="" data-no-glass="" className="([^"]*)"/, /<div className="(relative flex min-h-0 [^"]*)"/, /<div id="admin-content" tabIndex=\{-1\} className="([^"]*)"/, /<div className="(mx-auto [^"]*)"/].map((r) => r.exec(x)?.[1]);
+  const boxes = (x) => [/<div data-admin-shell="" (?:data-palette="b" )?data-no-glass="" className="([^"]*)"/, /<div className="(relative flex min-h-0 [^"]*)"/, /<div id="admin-content" tabIndex=\{-1\} className="([^"]*)"/, /<div className="(mx-auto [^"]*)"/].map((r) => r.exec(x)?.[1]);
   assert(boxes(layout).every(Boolean), 'the admin layout changed: read it again');
   same(boxes(shell), boxes(layout), 'the fixture shell is not the admin shell');
   assert(/xl:py-6$/.test(boxes(layout)[2]) && /className="flex h-16 shrink-0 /.test(read('components/admin/admin-top-header.tsx')) && /<div className="flex h-16 shrink-0 /.test(shell), 'the 7rem of the page height no longer fit');

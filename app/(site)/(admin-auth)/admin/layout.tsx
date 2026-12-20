@@ -1,5 +1,7 @@
 import React from "react";
 import { AdminAuthFrame } from "@/components/admin/mfa/admin-auth-frame";
+// DESIGN-V2-1 P1: the admin keeps palette B (generated; gate ADMIN-PALETTE-PIN) — only under data-palette="b"
+import "../../admin/admin-palette-pin.css";
 
 /**
  * ADMIN-MFA-LOOP-1: the shell for /admin/mfa ONLY. The enrol / verify page must render for an AAL1 admin / staff

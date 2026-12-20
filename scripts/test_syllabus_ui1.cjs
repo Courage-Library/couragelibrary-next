@@ -165,7 +165,7 @@ test('C-01 content source: admin-only, TOPIC-only, audited, other metadata kept'
 
 test('S-01 shell: containing blocks + one scroller; no nested scroll in the intake guide; the Playwright gate has a negative control', () => {
   const l = read('app/(site)/admin/layout.tsx');
-  assert(/data-admin-shell="" data-no-glass="" className="relative flex h-dvh max-h-dvh w-full flex-col overflow-hidden/.test(l) && /id="admin-content" tabIndex=\{-1\} className="relative min-h-0 min-w-0 flex-1 overflow-y-auto/.test(l), 'shell');
+  assert(/data-admin-shell="" (?:data-palette="b" )?data-no-glass="" className="relative flex h-dvh max-h-dvh w-full flex-col overflow-hidden/.test(l) && /id="admin-content" tabIndex=\{-1\} className="relative min-h-0 min-w-0 flex-1 overflow-y-auto/.test(l), 'shell');
   const sb = read('components/admin/admin-sidebar.tsx').replace(/\/\*[\s\S]*?\*\//g, '');
   // ADMIN-UX-16: ONE <aside> (full or narrow), marked — the live shell-scroll gate excludes it by that attribute
   assert((sb.match(/<aside\s+data-admin-sidebar=""/g) || []).length === 1 && (sb.match(/<aside\b/g) || []).length === 1, 'the one sidebar marked');

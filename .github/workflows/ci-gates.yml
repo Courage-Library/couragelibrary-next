@@ -107,6 +107,8 @@ jobs:
           q NO-RUNTIME-DB node scripts/test_no_runtime_db.cjs || fail=1
           q DESIGN-RATCHET node scripts/test_design_ratchet.cjs || fail=1
           q DESIGN-V2-LEDGER node scripts/test_design_v2_ledger.cjs || fail=1
+          q ADMIN-PALETTE-PIN node scripts/test_admin_palette_pin.cjs || fail=1
+          q FAKE-SUPABASE-FENCE node scripts/test_fake_supabase_fence.cjs || fail=1
           q BRAND1 node scripts/test_brand1.cjs || fail=1
           q BRAND2 node scripts/test_brand2.cjs || fail=1
           q UX1B-SHELL node scripts/test_ux1b_shell.cjs || fail=1
@@ -394,6 +396,9 @@ jobs:
       - name: DESIGN-V2-1 route JS budgets (student routes, from this build; caps only go down; summary only)
         if: needs.scope.outputs.code == 'true'
         run: node scripts/ci/run-quiet.cjs --id ROUTE-JS-BUDGET --timeout 120 -- node scripts/ci/route-js-budget.cjs
+      - name: FAKE-SUPABASE-FENCE the production build holds no trace of the local fixture server (DESIGN-V2-1 P1)
+        if: needs.scope.outputs.code == 'true'
+        run: node scripts/ci/run-quiet.cjs --id FAKE-SUPABASE-FENCE-BUILD --timeout 300 -- node scripts/test_fake_supabase_fence.cjs --build
       - name: Server checks (4 bounded server runs; summary lines only)
         if: needs.scope.outputs.code == 'true'
         env:

@@ -2,12 +2,20 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
-## DESIGN-V2-1 — student side on Design System v2 (owner, 2026-12-19): P0 built; P1–P5 each wait for owner approval
+## DESIGN-V2-1 — student side on Design System v2 (owner, 2026-12-19): P0 RELEASED (main + prod b1129570); P1 APPROVED by the owner 20 Dec 2026 (#127: before/after screenshots on the local fake Supabase, admin zero-pixel 30/30), named steps in DESIGN_SYSTEM.md §1.7; waits for "release" (UI-only, no dispatch)
 
-**Done in P0 (no visible change):** gate DESIGN-V2-LEDGER (§10 drift ledger as a ratchet, student + admin, baseline
+**Done in P0 (no visible change, released 19 Dec, b1129570):** gate DESIGN-V2-LEDGER (§10 drift ledger as a ratchet, student + admin, baseline
 `docs/reports/ux/DESIGN_V2_LEDGER.json`), ROUTE-JS-BUDGET in server-checks (`scripts/ci/route-js-budget.json`, caps =
 today, only down), motion tokens `--dur-micro/enter/sheet/story` + `--ease-out` and the nine 5 Dec coin tokens (both
 unused yet), the 7 dead `animate-in` groups removed, one global reduced-motion guard.
+
+**P1 (built locally, not pushed; plan approved 19 Dec):** the blue / neutral / accent scales and the semantic layer on
+palette v3 (buttons / fills #475BFF via bg-brand, links / text #3A4BEB, info text ocean #0471AC, decoration soft blue
+#8C98FF, the hero and brand gradients = the v3 blue band with white text); the admin pinned to palette B by the generated
+`app/(site)/admin/admin-palette-pin.css` (173 tokens; gate ADMIN-PALETTE-PIN; the 3 student previews inside the admin on
+v3); BRAND-1 B-05 checks the auth e-mails against the frozen palette-B copy `scripts/design/palette-b-snapshot.json` until
+EMAIL-PALETTE-V3. Open: before / after screenshots (4 student screens, phone + desktop) + the admin zero-pixel proof;
+after approval the computed steps become named tokens in the docs repo's DESIGN_SYSTEM.md.
 
 **Next, in order (each UI-only, no live dispatch; visible ones need the owner's mockup / screenshots first, #127):**
 P1 palette remap, student side only, admin pinned (approval = local before/after screenshots, phone + desktop: dashboard,
@@ -39,10 +47,13 @@ keeps its own), so ROUTE-JS-BUDGET measures the same bytes on every run; re-reco
 DESIGN-V2-1 keeps the admin pinned to its current look (514 palette-B + 2,971 legacy palette classes, the navy
 `.studio-sidebar`). This lane moves it to v3 afterwards, with its own mockup and approval.
 
-## AUTH-EMAIL-PALETTE-V3 (owner, 2026-12-19 — not in DESIGN-V2-1): auth e-mails still carry palette B
+## EMAIL-PALETTE-V3 (owner, 2026-12-19 — not in DESIGN-V2-1; renamed from AUTH-EMAIL-PALETTE-V3, payment e-mails added): auth + payment e-mails still carry palette B
 
-`scripts/email/build-auth-templates.cjs` hard-codes the BRAND-3 colours (`#1d4ed8`, navy `#0b1b4d`, canvas `#f7f8fc`).
-The templates live in the Supabase auth config, so the change is not UI-only: its own lane, with the auth runbook.
+`scripts/email/build-auth-templates.cjs` (auth) and `lib/email/pro-templates.ts` (payment / Pro e-mails) hard-code the
+BRAND-3 colours (`#1d4ed8`, navy `#0b1b4d`, canvas `#f7f8fc`). The auth templates live in the Supabase auth config, so
+the change is not UI-only: its own lane, with the auth runbook. BRAND-1 B-05 checks the auth e-mails against the frozen
+palette-B copy (`scripts/design/palette-b-snapshot.json`) until this lane ships; this lane moves B-05 back to the live
+tokens.
 
 ## MOCK-RULES-1 — Phase 1 built (server-only, 19 Dec 2026); Phase 2+ wait (owner: one DB lane at a time, RBAC-FIX may go first)
 

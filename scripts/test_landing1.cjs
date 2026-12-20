@@ -252,7 +252,8 @@ const SPEC_TOKENS = { 'cl-blue': '#475bff', 'cl-blue-hover': '#394eff', 'cl-blue
 function checkTokens(globals, css) {
   for (const [k, v] of Object.entries(SPEC_TOKENS)) assert(new RegExp(`--color-${k}: ${v};`, 'i').test(globals), `token ${k} ≠ ${v}`);
   assert(/--cl-band: linear-gradient\(135deg, #485bff 0%, #4262f3 45%, #3973d6 100%\);/i.test(globals), 'cl-band gradient');
-  assert(/--color-primary-700: #1d4ed8;/.test(globals), 'an existing token changed (primary-700)');
+  // DESIGN-V2-1 P1 (owner 19 Dec 2026): the site-wide retheme is done — the student scale's text step IS cl-blue-text now
+  assert(/--color-primary-700: #3a4beb;/.test(globals), 'primary-700 is not cl-blue-text #3A4BEB (DESIGN-V2-1 P1)');
   const lit = css.replace(/\/\*[\s\S]*?\*\//g, '').match(/#[0-9a-f]{3,8}\b|(?<![a-z-])(?:rgba?|hsla?|oklch)\(/gi);
   assert(!lit, `colour literal in the landing stylesheet: ${(lit || []).join(', ')}`);
   assert(/outline: 2px solid var\(--color-cl-blue\);/.test(css), 'the 2 px cl-blue focus ring');
