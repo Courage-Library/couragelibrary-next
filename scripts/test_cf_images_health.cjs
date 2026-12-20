@@ -570,7 +570,8 @@ async function allUnavailable(mods, load) {
     // IMPORTER-POLISH-B (owner, 2026-12-17): re-pinned — the import record's new cells + AI mark, the form's exam date and shift
     // IMPORTER-FIXPACK (owner, 2026-12-17): re-pinned — importBulkQuestionsAction passes the CSV text (F8)
     // RBAC-FIX R-A: re-pinned (guard names its permission) — every changed line is a guardAdminAction({ permission }) call
-    actionsWithoutUpload: '3e8740bf9485bf7f',
+    // RBAC-RB (owner 20 Dec 2026): re-pinned — only the three cycle guards changed (mocks.edit → exams.edit, the Cycles page key)
+    actionsWithoutUpload: 'e3217d092ab90aef',
     studioFns: { 'function handleGeneratePrompt': '9d1a69b6b050efcc', 'function handleCopyPrompt': 'cedb24604fd8d628', 'function handleValidateCsv': 'c34e847a68eebd48', 'async function handleImportToDatabase': '20df203f2fc7dc00' },
   };
   const sha16 = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);

@@ -289,7 +289,8 @@ const PIN_FILES = {
   // RBAC-FIX R-A (owner GO 20 Dec 2026): re-pinned (guard names its permission) — actions.ts, question-factory.actions.ts,
   // admin-question-factory.service.ts (+ its internal admin/staff label now from can("questions.bulk_publish")),
   // bulk-importer.ts and the two subtopics files changed ONLY in their guard lines; keys vs baseline: test_rbac_ra.cjs
-  'app/(site)/admin/actions.ts': 'caaa66f28019264d',
+  // RBAC-RB (owner 20 Dec 2026): re-pinned — only the three cycle guards changed (mocks.edit → exams.edit, the Cycles page key)
+  'app/(site)/admin/actions.ts': '2ae5958646e4f869',
   // REVIEW-STUDENT-FIXPACK (owner, 2026-12-17): re-pinned — qfApproveAction carries "via", qfGetFocusItemAction the review
   // session, + the two admin-only fast-review actions; gate: test_review_student_fixpack.cjs (R-04…R-08)
   'actions/question-factory.actions.ts': '7b17aa46612e454e', // RBAC-FIX R-A: re-pinned (guard names its permission)
