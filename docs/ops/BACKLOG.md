@@ -3133,6 +3133,20 @@ the ratchet note after the apply says "lower max", which does not apply to a rep
 the 5 screens, phone + desktop (#127 second approval; fixture shots sent 19 Dec, offline 230/230 + 4 server-checks modes green). (3) "release" after NIGHTLY-RED-1218 (push frozen): Worker size,
 offline list, server-checks, one live dispatch (DB + auth).
 
+## ROLLBACK-CHAIN-PROBE-SAFE (owner 2026-12-20, from RBAC-RB): the probe must never write rollback files after a DB failure
+**Status:** OPEN. **Why:** on 20 Dec `scripts/db/rollback-chain.cjs --probe --local=54329 --write` lost its connection to the
+local copy mid-run and still wrote "ALL-LATER" `-- ROLLBACK-CHAIN:` lines into 20 older rollback files (restored from HEAD;
+`--check` 106 files / 0 problems). **Fix:** fail closed — any connection or query error during the probe ends the run with a
+non-zero exit and writes NOTHING; `--write` applies the results only after every file was probed on one live connection
+(compute all first, write once at the end; or write to a temp copy and swap). Gate: a negative control that kills the
+connection mid-probe and proves no rollback file changed. Also find out why the local server stopped (not investigated).
+
+## ADMIN-ROUTE-BUDGET (owner 2026-12-20, from RBAC-RB): first-load JS caps for admin routes
+**Status:** OPEN. ROUTE-JS-BUDGET (`scripts/ci/route-js-budget.cjs`) caps student routes only; admin routes are excluded,
+so a new admin page gets no cap. **Today:** `/admin/team` 125.5 KiB gzip (production build of `feat/rbac-rb`, 20 Dec;
+`/admin/access` 118.1, `/admin/system` 120.7). **Do:** extend the budget to admin page routes (same rule: caps only go
+down, raising one is the owner's decision; a new admin route must get a cap in its own change), record today's sizes.
+
 ## RBAC-RB — Settings › Team & roles + migration 180 (owner brief + "Draft it" 2026-12-20; mockup #127; design docs/auth/RBAC_FIX_DESIGN.md §13)
 **Status:** BUILT locally on `feat/rbac-rb` (worktree E:\cl-rbac-rb); **180 NOT applied**, nothing pushed. Apply only after R-M is
 finished (one DB lane at a time), then apply + push back-to-back on "release", and the owner's "owner OK" before the ONE live
@@ -3143,12 +3157,16 @@ RBAC-RB (offline), RBAC-RB-PAGE-LIVE (pages shard, CI only: QA admin / staff 404
 **Apply change (to do):** remove the two pending_migration markers, `APPLIED_180 = true` in scripts/test_rbac_180.cjs,
 `npm run db:types`, narrow TYPES-1:C-RBAC-RB-180 to `fn_team_role_save` (or give its p_role_id / p_description DEFAULT NULL
 in a later migration), add RBAC-180-LIVE to ci-gates.yml / live-gate-caps.json / ci-speed1-gate-pin.json / the CANON list.
-**Decisions taken while building (owner to confirm):** presets can be edited but not archived (the QA admin / staff are
+**Owner 2026-12-20:** screens approved (fixture shots, phone + desktop); decisions 1–4 below CONFIRMED; Cycles → exams.edit;
+before the apply re-run RBAC-180-LIVE `--pre` (its stub domain changed .invalid → example.org after the restore test); after
+the push PAUSE for the owner's "owner OK" (Settings › Team & roles signed in), then ONE live dispatch.
+**Decisions taken while building (confirmed):** presets can be edited but not archived (the QA admin / staff are
 preset members CI relies on); one role per member in the UI; test accounts are refused by the page (find), not by
 `fn_team_member_set`. `loadPickerMeta` now also accepts knowledge.edit / knowledge.review (the "before R-B" note below).
-**Still open from the R-A notes:** the Cycles page opens with `exams.edit` while its saves need `mocks.edit` — a custom role
-holding only one of them gets a page it cannot save on, or no page; harmless (fail closed), owner to pick the key.
-**Machine note:** the rollback-chain probe (`--probe --local=54329 --write`) lost the local server mid-run on 20 Dec and
+**Cycles (owner 2026-12-20, DONE):** the cycle writes (create / update / status toggle) now need `exams.edit`, the key the
+Cycles page opens with (were `mocks.edit`); both presets hold it; gates ADMIN-DATA-1, ADMIN-DRAFT-EXAMS, ADMIN-UX-5,
+CYCLE-AI-PREFILL re-pinned.
+**Machine note (→ ROLLBACK-CHAIN-PROBE-SAFE):** the rollback-chain probe (`--probe --local=54329 --write`) lost the local server mid-run on 20 Dec and
 wrote wrong ROLLBACK-CHAIN lines into 20 older rollback files; restored from HEAD (only those lines differed), `--check`
 106 files / 0 problems; cause of the local server stop not investigated.
 
@@ -3173,16 +3191,15 @@ fn_has_permission cost (owner check, local restore + 178 + 179): STABLE SECURITY
 (SELECT …), 0 bare; per statement 1 call (staff) / 2–6 (student) on 87–732-row tables — once per statement, not per row.
 **Gates:** RBAC-179 (offline), RBAC-RA (offline), RBAC-SWITCH-LIVE (live, dbfree shard; Staff / Admin presets keep every
 row and right they have today except the intended changes in §12). The QA identity script now ensures team presets.
-**Follow-ups:** Cycles page uses `exams.edit` while its save actions use `mocks.edit` — both presets hold both keys, so
-nothing breaks today; align when R-B lets the owner make custom roles. `app/(site)/admin/payments/page.tsx` comment
+**Follow-ups:** ~~Cycles page uses `exams.edit` while its save actions use `mocks.edit`~~ — DONE in RBAC-RB (saves → exams.edit). `app/(site)/admin/payments/page.tsx` comment
 "admin only" is stale (owner-only now). `docs/payments/PAY_1_DESIGN.md` still describes the QA admin seeing the payment
 pages. **Owner-only pages have no signed-in CI coverage** (owner decision 2026-12-20: the QA admin is an
 Admin-preset member, so payments, premium, Library Pro and access/pricing render only for the Owner): the owner checks
 them signed in after each release that touches them. **180 cleanup must handle the `retired` schema:** `retired.taxonomy_aliases` (GAP2-4c) keeps 4 policies on the
 `fn_jwt_is_admin_or_staff()` shim (179 narrows the shim to `fn_is_team()`; 179 switches `public` only — found by the
 production `--pre` refusal 2026-12-20, 94 vs 90; local restores have no `retired` schema). Drop those policies or the
-table before the shims go. Before R-B (custom roles): `lib/admin/exam-picker-list.ts` loadPickerMeta's any-of list lacks `knowledge.edit` /
-`knowledge.review` (a knowledge-only role would see QA exams in the Knowledge pickers; the presets are unaffected).
+table before the shims go. ~~Before R-B (custom roles): `lib/admin/exam-picker-list.ts` loadPickerMeta's any-of list lacks `knowledge.edit` /
+`knowledge.review` (a knowledge-only role would see QA exams in the Knowledge pickers; the presets are unaffected).~~ DONE in RBAC-RB.
 Next: R-M (MFA switch), then R-B (Team & roles page, mockup approved #127), then 180 cleanup.
 
 ## RBAC-FIX (owner decisions 2026-12-20; design docs/auth/RBAC_FIX_DESIGN.md) — R-A part 1: migration 178 team access model

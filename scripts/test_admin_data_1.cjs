@@ -297,9 +297,10 @@ test('C-4 cycle actions: admin + staff, readCycleForm + checkCycleOrder, the aud
   const rule = (src) => {
     for (const n of ['createScheduleAction', 'updateScheduleAction']) {
       const b = code(actionBody(src, n));
-      // RBAC-FIX R-A: admin + staff = the guard names mocks.edit, a key both presets hold
+      // RBAC-FIX R-A: admin + staff = the guard names a key both presets hold. RBAC-RB (owner 20 Dec 2026): exams.edit (was
+      // mocks.edit) — the Cycles page opens with exams.edit, so opening and saving need the same key
       const key = (b.match(/guardAdminAction\(\{ permission: "([a-z_.]+)" \}\)/) || [])[1];
-      assert(key === 'mocks.edit' && PRESETS_D1.staff.permissions.includes(key) && PRESETS_D1.admin.permissions.includes(key), `${n}: admin + staff (owner answer 2)`);
+      assert(key === 'exams.edit' && PRESETS_D1.staff.permissions.includes(key) && PRESETS_D1.admin.permissions.includes(key), `${n}: admin + staff (owner answer 2)`);
       assert(/readCycleForm\(\(n\) => formData\.get\(n\), \(n\) => formData\.has\(n\)\)/.test(b), `${n}: server validation through readCycleForm`);
       assert(/checkCycleOrder\(/.test(b), `${n}: date order checked on the server`);
       assert(/saveCycle\(/.test(b), `${n}: the audited save`);

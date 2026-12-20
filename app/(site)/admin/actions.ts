@@ -582,7 +582,7 @@ export async function createScheduleAction(
   prevState: AdminActionResult | null,
   formData: FormData
 ): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ permission: "mocks.edit" });
+  const authCheck = await guardAdminAction({ permission: "exams.edit" });
   if (!authCheck.ok) return authCheck;
 
   const categoryId = formData.get("categoryId") as string;
@@ -610,7 +610,7 @@ export async function updateScheduleAction(
   prevState: AdminActionResult | null,
   formData: FormData
 ): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ permission: "mocks.edit" });
+  const authCheck = await guardAdminAction({ permission: "exams.edit" });
   if (!authCheck.ok) return authCheck;
 
   const id = String(formData.get("id") || "");
@@ -635,7 +635,7 @@ export async function updateScheduleAction(
 }
 
 export async function toggleScheduleStatusAction(scheduleId: string, currentStatus: string): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ permission: "mocks.edit" });
+  const authCheck = await guardAdminAction({ permission: "exams.edit" });
   if (!authCheck.ok) return authCheck;
 
   const newStatus = currentStatus === "active" ? "archived" : "active";

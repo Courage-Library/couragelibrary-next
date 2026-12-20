@@ -362,7 +362,8 @@ test('P-5 date-order flags warn on the filled fields only (the save\'s validatio
 
 // RBAC-FIX R-A: re-pinned (guard names its permission) — actions.ts was 482c187a0f6239c3 at main 5e280556; the R-A diff
 // changes ONLY guardAdminAction(...) arguments (allowStaff / admin-only → a named permission key), nothing else
-const BASE = { actions: 'caaa66f28019264d', checkCycleOrder: '7544db24d73d14a4', isRealDay: '29b14ce12280da78', isNoticeUrl: '810e81a15a4f3874', cycleDbMessage: 'c4c54d13618c6dab' };
+// RBAC-RB (owner 20 Dec 2026): re-pinned — the cycle guards name exams.edit (was mocks.edit); nothing else changed
+const BASE = { actions: '2ae5958646e4f869', checkCycleOrder: '7544db24d73d14a4', isRealDay: '29b14ce12280da78', isNoticeUrl: '810e81a15a4f3874', cycleDbMessage: 'c4c54d13618c6dab' };
 const fnText = (s, n) => {
   const i = s.indexOf(`export function ${n}`);
   if (i < 0) return '';
@@ -384,11 +385,11 @@ test('P-6 fill only: no submit / server call / HTML from the panel; save actions
     const input = get(INPUT);
     for (const n of ['checkCycleOrder', 'isRealDay', 'isNoticeUrl', 'cycleDbMessage']) assert(sha16(fnText(input, n)) === BASE[n], `${n} changed (${sha16(fnText(input, n))}): existing validation is out of scope`);
     // RBAC-FIX R-A: the guards name their permission (exams.edit = ROUTE_PERMISSIONS["/admin/exams/cycles"]); the saves keep
-    // mocks.edit; staff keep all three = the Staff preset holds exams.edit + mocks.edit (none owner-only)
+    // mocks.edit [RBAC-RB, owner 20 Dec 2026: the saves name exams.edit too — opening and saving need one key]; staff keep all three = the Staff preset holds exams.edit + mocks.edit (none owner-only)
     assert(/await requireAdminPage\(\{ permission: "exams\.edit", path: "\/admin\/exams\/cycles" \}\);/.test(get(PAGE)), 'the page guard is unchanged');
     for (const fn of ['createScheduleAction', 'updateScheduleAction']) {
       const a = get(ACTIONS); const i = a.indexOf(`export async function ${fn}(`);
-      assert(i > 0 && /^[\s\S]*?\): Promise<AdminActionResult> \{\n  const authCheck = await guardAdminAction\(\{ permission: "mocks\.edit" \}\);\n  if \(!authCheck\.ok\) return authCheck;\n/.test(a.slice(i, i + 400)), `${fn}: guardAdminAction({ permission: "mocks.edit" }) first`);
+      assert(i > 0 && /^[\s\S]*?\): Promise<AdminActionResult> \{\n  const authCheck = await guardAdminAction\(\{ permission: "exams\.edit" \}\);\n  if \(!authCheck\.ok\) return authCheck;\n/.test(a.slice(i, i + 400)), `${fn}: guardAdminAction({ permission: "exams.edit" }) first`);
     }
     const PR = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT);
     assert(['exams.edit', 'mocks.edit'].every((k) => PR.presets.staff.permissions.includes(k) && !PR.ownerOnly.includes(k)), 'the Staff preset keeps the cycles page + saves (exams.edit, mocks.edit)');
@@ -398,7 +399,7 @@ test('P-6 fill only: no submit / server call / HTML from the panel; save actions
   fires(() => rule((f) => (f === PANEL ? read(f).replace('onClick={fill}', 'onClick={() => formRef.current?.requestSubmit()}') : read(f))), 'the panel submits');
   fires(() => rule((f) => (f === PANEL ? read(f).replace('<button type="button" className={btnSecondary} onClick={copy}', '<button className={btnSecondary} onClick={copy}') : read(f))), 'a default (submit) button');
   fires(() => rule((f) => (f === INPUT ? read(f).replace('if (exStart && exEnd && exEnd < exStart', 'if (false && exEnd < exStart') : read(f))), 'validation weakened');
-  fires(() => rule((f) => (f === ACTIONS ? read(f).replace('guardAdminAction({ permission: "mocks.edit" });\n  if (!authCheck.ok) return authCheck;\n\n  const categoryId', 'guardAdminAction({ permission: "mocks.edit" });\n\n  const categoryId') : read(f))), 'a permission check removed');
+  fires(() => rule((f) => (f === ACTIONS ? read(f).replace('guardAdminAction({ permission: "exams.edit" });\n  if (!authCheck.ok) return authCheck;\n\n  const categoryId', 'guardAdminAction({ permission: "exams.edit" });\n\n  const categoryId') : read(f))), 'a permission check removed');
   fires(() => rule((f) => (f === PANEL ? read(f).replace('{mark.quote ? `“${mark.quote}”` : mark.link ? "the answer’s main official notice" : "no quote given"}', '<span dangerouslySetInnerHTML={{ __html: mark.quote ?? "" }} />') : read(f))), 'quote rendered as HTML');
   return 'no save path, 5 byte pins';
 });

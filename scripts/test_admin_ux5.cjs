@@ -299,7 +299,8 @@ const PINS = {
   // RBAC-FIX R-A (owner GO 20 Dec 2026): re-pinned (guard names its permission) — the four files below changed ONLY in
   // their guard lines (guardAdminAction / requireAdmin({ allowStaff }) → { permission: "<key>" }); each key is checked
   // against the pre-change baseline by test_rbac_ra.cjs
-  'app/(site)/admin/actions.ts': 'caaa66f28019264d',
+  // RBAC-RB (owner 20 Dec 2026): re-pinned — only the three cycle guards changed (mocks.edit → exams.edit, the Cycles page key)
+  'app/(site)/admin/actions.ts': '2ae5958646e4f869',
   'app/(site)/admin/mock-tests/patterns/from-ai/actions.ts': '1ba0b43d89091cdf',
   'app/(site)/admin/live-tests/actions.ts': 'ff1b81c688c27710',
   // ADMIN-UX-6 option A (owner-approved): approve checks 10/10 server-side + writes the EXAM_KNOWLEDGE_APPROVE audit row;
