@@ -357,7 +357,7 @@ Scope: `canonical_taxonomy_nodes`, `taxonomy_node_aliases`, `premium_system_conf
   today and every staff action still answers; it runs in the 179 dispatch next to the equivalence matrix (§9).
 
 
-## 12. R-A + migration 179 as built (20 Dec 2026, branch `sec/rbac-ra-179`, NOT applied, NOT pushed)
+## 12. R-A + migration 179 as built (20 Dec 2026, branch `sec/rbac-ra-179`; 179 APPLIED 2026-12-20 12:15:05Z)
 
 **Owner GO (20 Dec 2026):** R-A (every page and action checked by permission; the sidebar shows only allowed pages) +
 179 (DB rules switched to `fn_has_permission`; Staff-preset live check). Production DB waits for "go DB"; the push waits

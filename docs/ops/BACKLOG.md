@@ -2892,8 +2892,16 @@ the 5 screens, phone + desktop (#127 second approval; fixture shots sent 19 Dec,
 offline list, server-checks, one live dispatch (DB + auth).
 
 ## RBAC-FIX R-A + 179 (owner GO 2026-12-20; design docs/auth/RBAC_FIX_DESIGN.md §12) — app checks by permission + DB switch
-**Status:** BUILT locally on `sec/rbac-ra-179`; 179 NOT applied (waits for "go DB"), NOT pushed (waits for "release", one
-live dispatch). Local restore test passed (RBAC-SWITCH-LIVE both modes, RBAC-178-LIVE, rollback round trip, gen --check).
+**Status:** 179 APPLIED 2026-12-20 12:15:05Z (owner "go DB + release"; backup pre-179-2026-12-20T12-11-10-resilient,
+verified 100%; TLS clean; RBAC-SWITCH-LIVE --pre ALL PASS on production; dry run OK). First --pre (11:4x) was refused by
+179's own preflight (retired schema, 94 vs 90) — fixed in b4e5f84b, reproduced and proven locally. R-A push follows; one live
+dispatch after the owner's signed-in /admin check. Post-apply gates (local, one at a time): RBAC-SWITCH-LIVE, RBAC-178-LIVE,
+RLS 12/12, SECDEF-RATCHET 8/8, SEC-HARDEN-167-LIVE 32/32, PAY1-B3-LIVE, GAP2-4A 13/13 (retry after a hotspot connection
+drop), PUBLISH-CONFIRM-LIVE, EXAM-LOGO-1-LIVE, EXAM-INTAKE-E1-LIVE, SINGLE-SOURCE-LIVE; EXAM-INTAKE-E2-LIVE 17/18 before the
+push (L-1a compares with origin/main). Two gates pinned pre-179 behaviour and were fixed after the apply (owner "go"):
+RLS P-7 picked the oldest account as its "student" — that is the Owner, who rightly reads every row (probe accounts are
+now on no team); SEC-HARDEN-167-LIVE RD-2 pinned fn_jwt_is_admin_or_staff in the topics staff read (now questions.view).
+Types regenerated from live: identical to the committed file.
 **Gates:** RBAC-179 (offline), RBAC-RA (offline), RBAC-SWITCH-LIVE (live, dbfree shard; Staff / Admin presets keep every
 row and right they have today except the intended changes in §12). The QA identity script now ensures team presets.
 **Follow-ups:** Cycles page uses `exams.edit` while its save actions use `mocks.edit` — both presets hold both keys, so

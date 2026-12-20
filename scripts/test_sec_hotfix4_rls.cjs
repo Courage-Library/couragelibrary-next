@@ -532,7 +532,12 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
       const seen = {};
       await safeBegin(c);
       try {
-        const users = (await q('SELECT id FROM auth.users ORDER BY created_at LIMIT 2')).rows.map((r) => r.id);
+        // RBAC-FIX 179: access follows the account's team rows, not the claims — the probe accounts must be on NO team (the
+        // oldest account is the Owner, who rightly sees every row through student_progress.view; found 2026-12-20)
+        const users = (await q(AT179
+          ? `SELECT u.id FROM auth.users u WHERE NOT EXISTS (SELECT 1 FROM public.team_owner o WHERE o.user_id = u.id)
+               AND NOT EXISTS (SELECT 1 FROM public.team_members m WHERE m.user_id = u.id) ORDER BY u.created_at LIMIT 2`
+          : 'SELECT id FROM auth.users ORDER BY created_at LIMIT 2')).rows.map((r) => r.id);
         assert(users.length === 2, 'need two auth users for the own-rows probe');
         for (const t of tables) for (const u of users) await q(...OWN_ROWS[t](u));
         // test the POLICY, not the grant: user_battle_stats has no SELECT grant today

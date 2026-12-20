@@ -530,6 +530,7 @@ function client() {
           out[`node_${k}`] = [val(nA, id), val(nS, id)];
           out[`topic_${k}`] = topicRows[id] ? [val(tA, id), val(tS, id)] : null;
         }
+        const at179 = (await q(`select exists (select 1 from public.schema_migration_ledger where filename = '20261220000179_team_access_switch.sql' and status = 'APPLIED') a`))[0].a === true;
         const quals = Object.fromEntries((await q(`select tablename || ':' || policyname k, qual from pg_policies where schemaname = 'public' and policyname in ($1, 'Public read topics', 'topics: admin/staff read')`, [NODE_POLICY])).map((r) => [r.k, r.qual]));
         out.qualNode = quals[`canonical_taxonomy_nodes:${NODE_POLICY}`];
         const hidden = (a) => a === null || (a[0] === 0 && a[1] === 0);
@@ -538,7 +539,9 @@ function client() {
           && hidden(out.topic_bank) && hidden(out.topic_F) && shown(out.topic_T) && shown(out.topic_G)
           && out.qualNode === '((is_active = true) AND (is_qa_fixture = false))'
           && /is_qa_fixture = false/.test(quals['topics:Public read topics'] || '') && !/is_internal/.test(quals['topics:Public read topics'] || '')
-          && /fn_jwt_is_admin_or_staff/.test(quals['topics:topics: admin/staff read'] || '');
+          // RBAC-FIX 179 (APPLIED 2026-12-20): the staff read checks questions.view (team tables) instead of the JWT role
+          && (at179 ? /fn_has_permission\('questions\.view'(::text)?\)/.test(quals['topics:topics: admin/staff read'] || '') && !/fn_jwt_is_/.test(quals['topics:topics: admin/staff read'] || '')
+            : /fn_jwt_is_admin_or_staff/.test(quals['topics:topics: admin/staff read'] || ''));
         return out;
       };
       const d2 = await rd2();
