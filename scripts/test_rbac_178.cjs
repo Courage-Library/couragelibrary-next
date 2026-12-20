@@ -11,7 +11,7 @@
  *   O-5 additive only: no CREATE OR REPLACE, no DROP, no ALTER of an existing table, no policy, no BEGIN / COMMIT, no
  *       write to auth.*; app_metadata is read, never changed
  *   O-6 the rollback drops every 178 function (exact signature) and table, one ROLLBACK-CHAIN line, audit rows kept
- *   O-7 the SECDEF allow-list: the 7 entries (class, client, search_path "", pending_migration = this file)
+ *   O-7 the SECDEF allow-list: the 7 entries (class, client, search_path ""); 178 is applied, so no pending_migration marker
  *   O-8 the live gate RBAC-178-LIVE: safe-net first, rolled-back transactions, --seed local only, checks R-1..R-12
  * Every check has a negative control (a broken copy must fail).   Run: node scripts/test_rbac_178.cjs
  */
@@ -177,7 +177,7 @@ function o7(s) {
     const e = a.functions[sig];
     const cls = who === 'authenticated' ? 'A' : 'B-service';
     const client = who === 'authenticated' ? '["authenticated"]' : '[]';
-    if (!e || e.class !== cls || JSON.stringify(e.client) !== client || e.search_path !== '""' || e.pending_migration !== FILE || !/^RBAC-FIX 178/.test(e.reason || '')) bad.push(sig);
+    if (!e || e.class !== cls || JSON.stringify(e.client) !== client || e.search_path !== '""' || e.pending_migration !== undefined || !/^RBAC-FIX 178/.test(e.reason || '')) bad.push(sig);
   }
   if (!a.rules.some((r) => /^RBAC-FIX 178 \(owner decisions 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md\): max total \/ client_executable_callable \/ A raised by exactly 6 for fn_is_owner, .*max total raised by exactly 1 and B-service by 1 for fn_team_roles_of/.test(r))) bad.push('rule line');
   if (Object.keys(a.functions).some((k) => /^fn_team__/.test(k))) bad.push('an INVOKER helper is listed');
@@ -241,7 +241,8 @@ t('O-6 the rollback drops every 178 object', o6, SRC, [
   ['a function not dropped', sub('rb', 'DROP FUNCTION IF EXISTS public.fn_has_permission(text);\n', '')],
   ['a table not dropped', sub('rb', 'DROP TABLE IF EXISTS public.team_owner;\n', '')],
 ]);
-t('O-7 the SECDEF allow-list entries (pending 178)', o7, SRC, [
+t('O-7 the SECDEF allow-list entries (178 applied: no pending marker)', o7, SRC, [
+  ['a pending marker left behind', sub('allow', '"fn_team_roles_of(p_user_ids uuid[])": {', '"fn_team_roles_of(p_user_ids uuid[])": {\n   "pending_migration": "20261220000178_team_access_model.sql",')],
   ['an entry removed', sub('allow', '"fn_team_roles_of(p_user_ids uuid[])"', '"fn_team_roles_of_x(p_user_ids uuid[])"')],
   ['the rule line removed', sub('allow', '"RBAC-FIX 178 (owner decisions', '"RBAC-FIX 179 (owner decisions')],
 ]);

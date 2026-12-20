@@ -1026,8 +1026,7 @@
     "authenticated"
    ],
    "search_path": "\"\"",
-   "reason": "RBAC-FIX 178 (owner decisions 20 Dec 2026): the caller is the single Owner AND the MFA rule holds; auth.uid() only; boolean only; authenticated only",
-   "pending_migration": "20261220000178_team_access_model.sql"
+   "reason": "RBAC-FIX 178 (owner decisions 20 Dec 2026): the caller is the single Owner AND the MFA rule holds; auth.uid() only; boolean only; authenticated only"
   },
   "fn_has_permission(p_key text)": {
    "class": "A",
@@ -1035,8 +1034,7 @@
     "authenticated"
    ],
    "search_path": "\"\"",
-   "reason": "RBAC-FIX 178: THE permission check (Owner, or a live role of the caller holds the key; AAL2 when security_settings.admin_mfa_required); auth.uid() only — no caller-supplied user id; boolean only; authenticated only",
-   "pending_migration": "20261220000178_team_access_model.sql"
+   "reason": "RBAC-FIX 178: THE permission check (Owner, or a live role of the caller holds the key; AAL2 when security_settings.admin_mfa_required); auth.uid() only — no caller-supplied user id; boolean only; authenticated only"
   },
   "fn_my_access()": {
    "class": "A",
@@ -1044,8 +1042,7 @@
     "authenticated"
    ],
    "search_path": "\"\"",
-   "reason": "RBAC-FIX 178: the caller's own team access in one call (roles, permissions empty unless the MFA rule holds); auth.uid() only; authenticated only",
-   "pending_migration": "20261220000178_team_access_model.sql"
+   "reason": "RBAC-FIX 178: the caller's own team access in one call (roles, permissions empty unless the MFA rule holds); auth.uid() only; authenticated only"
   },
   "fn_team_role_save(p_role_id uuid, p_key text, p_name text, p_description text, p_permissions text[])": {
    "class": "A",
@@ -1053,8 +1050,7 @@
     "authenticated"
    ],
    "search_path": "\"\"",
-   "reason": "RBAC-FIX 178: create / edit a team role — refuses unless fn_is_owner() (MFA included); owner-only and unknown permissions refused; one admin_audit_logs row per change; authenticated only",
-   "pending_migration": "20261220000178_team_access_model.sql"
+   "reason": "RBAC-FIX 178: create / edit a team role — refuses unless fn_is_owner() (MFA included); owner-only and unknown permissions refused; one admin_audit_logs row per change; authenticated only"
   },
   "fn_team_role_archive(p_role_id uuid, p_archived boolean)": {
    "class": "A",
@@ -1062,8 +1058,7 @@
     "authenticated"
    ],
    "search_path": "\"\"",
-   "reason": "RBAC-FIX 178: archive / restore a team role — Owner only (MFA included); audited; authenticated only",
-   "pending_migration": "20261220000178_team_access_model.sql"
+   "reason": "RBAC-FIX 178: archive / restore a team role — Owner only (MFA included); audited; authenticated only"
   },
   "fn_team_member_set(p_user_id uuid, p_role_ids uuid[])": {
    "class": "A",
@@ -1071,15 +1066,13 @@
     "authenticated"
    ],
    "search_path": "\"\"",
-   "reason": "RBAC-FIX 178: set an account's team roles — Owner only (MFA included); the Owner can never be a member; audited; authenticated only",
-   "pending_migration": "20261220000178_team_access_model.sql"
+   "reason": "RBAC-FIX 178: set an account's team roles — Owner only (MFA included); the Owner can never be a member; audited; authenticated only"
   },
   "fn_team_roles_of(p_user_ids uuid[])": {
    "class": "B-service",
    "client": [],
    "search_path": "\"\"",
-   "reason": "RBAC-FIX 178: role keys of at most 1000 accounts (ranking exclusion, Team label, users directory); service_role only",
-   "pending_migration": "20261220000178_team_access_model.sql"
+   "reason": "RBAC-FIX 178: role keys of at most 1000 accounts (ranking exclusion, Team label, users directory); service_role only"
   }
  }
 }

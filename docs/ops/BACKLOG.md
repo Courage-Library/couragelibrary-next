@@ -2853,3 +2853,18 @@ ONBOARD-1-LIVE `--pre` + USERNAME-1-LIVE `--pre`… then apply 177, verify, ledg
 the ratchet note after the apply says "lower max", which does not apply to a replacement). (2) Owner screenshot approval of
 the 5 screens, phone + desktop (#127 second approval; fixture shots sent 19 Dec, offline 230/230 + 4 server-checks modes green). (3) "release" after NIGHTLY-RED-1218 (push frozen): Worker size,
 offline list, server-checks, one live dispatch (DB + auth).
+
+## RBAC-FIX (owner decisions 2026-12-20; design docs/auth/RBAC_FIX_DESIGN.md) — R-A part 1: migration 178 team access model
+**Status:** 178 APPLIED <APPLY-TIME>; nothing reads it yet (the R-A app release and 179 switch over). Step 0 verdict: not
+exploitable (`user_metadata` decides nothing).
+**What 178 adds:** permission catalog (61 keys, 11 owner-only = `lib/auth/permissions.ts`), 5 built-in presets, members, the
+single Owner (the owner's real admin account, holding a verified authenticator; never the QA admin), guard triggers,
+7 SECURITY DEFINER functions (allow-list max 137 → 144), backfill from `app_metadata` (read, never changed).
+**Gates:** RBAC-178 (offline, 8 checks + 21 negative controls), RBAC-178-LIVE (dbfree shard; R-1..R-12; the Owner-flow, DDL
+and rollback blocks run only with `--pre` or `--local`). Local restore test 2026-12-20: pre, apply, rollback round trip,
+4 negative controls each failing only its target. PINNED-GATES-1: SECDEF-RATCHET, PUBLISH-CONFIRM-LIVE A-1 and
+EXAM-LOGO-1-LIVE A-1 (live SECDEF total), EXAM-INTAKE-E2-LIVE L-0a (migration list) and the 11 offline SECDEF-total pins
+updated in the same release.
+**Next:** app release R-A (`lib/auth/access.ts`, every guard by permission, sidebar, G4) → 179 generated policy switch (one
+live dispatch, Staff-preset page check) → R-M MFA flag (QA_ADMIN / QA_STAFF TOTP secrets in ci-live first) → 180 cleanup
+→ R-B "Team and roles" UI after the owner's mockup (#127).
