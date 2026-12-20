@@ -308,17 +308,34 @@ const VALID = [
       await s.ctx.close();
       assert(bad.length === 0, bad.join('\n        '));
     });
-    await test('L-05 qa-admin /admin/gamification, /admin/billing → 200', async () => {
+    // RBAC-FIX R-A (dispatch 50631466351): /admin/payments needs payments.view, an owner-only key the Admin preset lacks
+    // → the QA admin gets the not-found UI (no data), like staff in L-04; gamification (rewards.manage, Admin preset) stays 200
+    const notFoundUi = (r) => r.status === 404 || (r.status === 200 && /NEXT_HTTP_ERROR_FALLBACK;404|NEXT_NOT_FOUND/.test(r.body) && /<meta name="robots" content="noindex"/.test(r.body) && /Page Not Found/.test(r.body));
+    const l05Verdict = (res) => {
+      const bad = [];
+      const g = res['/admin/gamification'];
+      const p = res['/admin/payments'];
+      if (!g || g.status !== 200 || notFoundUi(g)) bad.push(`/admin/gamification: HTTP ${g && g.status} (expected 200, renders)`);
+      if (!p || !notFoundUi(p) || (p.body.match(DATA) || []).length) bad.push(`/admin/payments: HTTP ${p && p.status} (expected the owner-only not-found UI, no data)`);
+      return bad;
+    };
+    await test('L-05 qa-admin /admin/gamification → 200; /admin/payments (owner-only payments.view) → not-found UI, no data; negative controls', async () => {
+      // negative controls: the old expectation (payments 200 with data) and a not-found gamification must both FAIL
+      const nf = { status: 404, body: '' };
+      const ok = { status: 200, body: '<h1>Payment orders</h1>"orders":[]' };
+      assert(l05Verdict({ '/admin/gamification': ok, '/admin/payments': ok }).length > 0, 'negative control: payments 200 for the QA admin passed');
+      assert(l05Verdict({ '/admin/gamification': nf, '/admin/payments': nf }).length > 0, 'negative control: gamification not-found passed');
       const s = await loginTo('qa-admin@courage-library.test');
-      const out = [];
+      const res = {};
       for (const p of ['/admin/gamification', '/admin/payments']) {
         let r = await pageCheck(s.ctx, p);
         for (let i = 1; i < 3 && r.location && /\/auth\/login/.test(r.location); i++) r = await pageCheck(s.ctx, p); // middleware fails closed on network errors
-        out.push(`${p}: ${r.status}`);
+        res[p] = r;
       }
       await s.ctx.close();
-      assert(out.every((o) => /: 200$/.test(o)), out.join(', '));
-      return out.join(', ');
+      const bad = l05Verdict(res);
+      assert(bad.length === 0, bad.join('\n        '));
+      return Object.entries(res).map(([p, r]) => `${p}: ${r.status}`).join(', ') + '; 2 negative controls FAIL';
     });
     await browser.close();
   }

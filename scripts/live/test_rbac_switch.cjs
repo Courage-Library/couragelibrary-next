@@ -124,15 +124,16 @@ const tokOld = (s) => s.replace(OLD_TOKEN, 'TOKEN').replace("(TOKEN OR COALESCE(
   await c.connect();
   const q = async (s, p) => (await c.query(s, p)).rows;
   const one = async (s, p) => (await q(s, p))[0];
+  // CI-SPEED (dispatch 50631466351): the runners are ~6x slower per round trip than a local run, so the per-cell setup and
+  // teardown go as ONE simple-protocol message each (was up to 6 round trips per cell; the same statements, in the same order)
+  const lit = (v) => "'" + String(v).replace(/'/g, "''") + "'";
+  const ROLES = new Set(['anon', 'authenticated', 'service_role']);
   const run = async (s, p, role = null, claims = null) => {
-    await c.query('SAVEPOINT t');
+    if (role && !ROLES.has(role)) throw new Error('run: unexpected role');
     try {
-      if (role) await c.query(`SET LOCAL ROLE ${role}`);
-      if (claims) await c.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)]);
+      await c.query(`SAVEPOINT t${role ? `; SET LOCAL ROLE ${role}` : ''}${claims ? `; select set_config('request.jwt.claims', ${lit(JSON.stringify(claims))}, true)` : ''}`);
       const rows = (await c.query(s, p)).rows;
-      if (role) await c.query('RESET ROLE');
-      await c.query(`select set_config('request.jwt.claims', '', true)`);
-      await c.query('RELEASE SAVEPOINT t');
+      await c.query(`${role ? 'RESET ROLE; ' : ''}select set_config('request.jwt.claims', '', true); RELEASE SAVEPOINT t`);
       return { ok: true, rows };
     } catch (e) {
       await c.query('ROLLBACK TO SAVEPOINT t');

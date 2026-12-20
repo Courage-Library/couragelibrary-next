@@ -2901,7 +2901,13 @@ drop), PUBLISH-CONFIRM-LIVE, EXAM-LOGO-1-LIVE, EXAM-INTAKE-E1-LIVE, SINGLE-SOURC
 push (L-1a compares with origin/main). Two gates pinned pre-179 behaviour and were fixed after the apply (owner "go"):
 RLS P-7 picked the oldest account as its "student" — that is the Owner, who rightly reads every row (probe accounts are
 now on no team); SEC-HARDEN-167-LIVE RD-2 pinned fn_jwt_is_admin_or_staff in the topics staff read (now questions.view).
-Types regenerated from live: identical to the committed file.
+Types regenerated from live: identical to the committed file. Release 32920357 deployed; owner /admin check OK. Live dispatch 50631466351 RED: SEC1D-LIVE L-05 and
+SMOKE-ADMIN-PAGES still expected the QA admin to open /admin/payments (owner-only payments.view since R-A → now 404 + negative
+controls); RBAC-SWITCH-LIVE hit its 300 s cap in the dbfree shard (runner round trips ~6x local: RBAC-178-LIVE 149 s CI vs 25 s
+local) and the shard's 15-min limit cut off PAY1-B3-LIVE and CONTENT-PURGE-169-LIVE. Fix-forward: the matrix batches each
+cell's setup/teardown (60 → 28 s local, same 18 checks), runs alone in live-serial (cap 600 s, job 20 min); dbfree 20 min.
+fn_has_permission cost (owner check, local restore + 178 + 179): STABLE SECURITY DEFINER; 145/145 policy calls wrapped
+(SELECT …), 0 bare; per statement 1 call (staff) / 2–6 (student) on 87–732-row tables — once per statement, not per row.
 **Gates:** RBAC-179 (offline), RBAC-RA (offline), RBAC-SWITCH-LIVE (live, dbfree shard; Staff / Admin presets keep every
 row and right they have today except the intended changes in §12). The QA identity script now ensures team presets.
 **Follow-ups:** Cycles page uses `exams.edit` while its save actions use `mocks.edit` — both presets hold both keys, so

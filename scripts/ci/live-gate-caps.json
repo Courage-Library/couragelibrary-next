@@ -183,8 +183,8 @@
       "cap": 300
     },
     "RBAC-SWITCH-LIVE": {
-      "measured": 60,
-      "cap": 300
+      "measured": 28,
+      "cap": 600
     },
     "COURSE-UX-1-LIVE": {
       "measured": 60,

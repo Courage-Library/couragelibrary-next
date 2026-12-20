@@ -102,7 +102,8 @@ function serialProblems(w, safety, feedbackBuf) {
   const s = job(w, 'live-serial');
   if (!s) return [...p, 'live-serial job missing'];
   const gates = [...s.matchAll(/\$Q ([A-Z0-9-]+) -- node (\S+)/g)].map((m) => `${m[1]} ${m[2]}`);
-  if (JSON.stringify(gates) !== '["FEEDBACK-1-LIVE scripts/live/test_feedback1.cjs"]') p.push(`live-serial gates: ${JSON.stringify(gates)}`);
+  // RBAC-FIX (dispatch 50631466351): + RBAC-SWITCH-LIVE (the 973-cell matrix; runner round trips ~6x a local run)
+  if (JSON.stringify(gates) !== '["FEEDBACK-1-LIVE scripts/live/test_feedback1.cjs","RBAC-SWITCH-LIVE scripts/live/test_rbac_switch.cjs"]') p.push(`live-serial gates: ${JSON.stringify(gates)}`);
   // CI-LEAN-2: + live-gates-tail (the db object group's second shard)
   if (!/\n {4}needs: \[live-queue, live-journeys, live-gates, live-gates-tail\]\n/.test(s)) p.push('live-serial must need live-queue, live-journeys, live-gates AND live-gates-tail (it runs after every live job)');
   if (!/if: \$\{\{ !cancelled\(\) && needs\.live-queue\.result == 'success' && needs\.live-queue\.outputs\.skip != 'true' && \(github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.live\)\) \}\}\n/.test(s)) p.push('live-serial trigger changed');

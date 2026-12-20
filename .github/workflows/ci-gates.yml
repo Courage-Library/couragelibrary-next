@@ -687,8 +687,10 @@ jobs:
             timeout: 45
           # Q5-TIMEOUT (owner 2026-12-12): 10 → 15 — CONTENT-PURGE-169-LIVE joined; dispatch 48831150245 ran 10 min 05 s
           # (build ~2 min + gates ~7.2 min) and hit the 10-minute limit
+          # RBAC-FIX (dispatch 50631466351): 15 → 20 — RBAC-178-LIVE runs ~150 s in CI; the shard hit 15 min and PAY1-B3-LIVE /
+          # CONTENT-PURGE-169-LIVE never ran (RBAC-SWITCH-LIVE moved to live-serial)
           - shard: dbfree
-            timeout: 15
+            timeout: 20
           - shard: security
             timeout: 27
           - shard: pages
@@ -801,7 +803,6 @@ jobs:
             "$Q USERNAME-1-LIVE -- node scripts/live/test_username1.cjs" \
             "$Q ONBOARD-1-LIVE -- node scripts/live/test_onboard1.cjs" \
             "$Q RBAC-178-LIVE -- node scripts/live/test_rbac_178.cjs" \
-            "$Q RBAC-SWITCH-LIVE -- node scripts/live/test_rbac_switch.cjs" \
             "$Q PAY1-B1-LIVE -- node scripts/live/test_pay1_b1.cjs" \
             "$Q PAY1-B2A-LIVE -- node scripts/live/test_pay1_b2a.cjs" \
             "$Q PAY1-B2B-LIVE -- node scripts/live/test_pay1_b2b.cjs" \
@@ -1007,7 +1008,8 @@ jobs:
     needs: [live-queue, live-journeys, live-gates, live-gates-tail]
     if: ${{ !cancelled() && needs.live-queue.result == 'success' && needs.live-queue.outputs.skip != 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # RBAC-FIX (dispatch 50631466351): 10 → 20 — + RBAC-SWITCH-LIVE (~170 s expected in CI, cap 600 s)
+    timeout-minutes: 20
     environment: ci-live
     env:
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
@@ -1041,6 +1043,9 @@ jobs:
         run: |
           Q='node scripts/ci/run-quiet.cjs --caps scripts/ci/live-gate-caps.json --id'
           $Q FEEDBACK-1-LIVE -- node scripts/live/test_feedback1.cjs
+          # RBAC-FIX (dispatch 50631466351): the 973-cell decision matrix runs alone here, not in a parallel shard —
+          # the runners are ~6x slower per round trip than a local run (28 s local, ~170 s expected); cap in live-gate-caps.json
+          $Q RBAC-SWITCH-LIVE -- node scripts/live/test_rbac_switch.cjs
       - name: Orphan-session check (always; never terminates)
         if: always()
         run: node scripts/ci/run-quiet.cjs --id DB-SESSIONS-POST -- node scripts/ci/db-sessions.cjs --fail-on-own-open
