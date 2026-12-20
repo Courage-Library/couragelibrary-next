@@ -2,6 +2,16 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## SMOKE-REPORT-ALL (owner, 2026-12-20 — RBAC-FIX): page smokes check every page and report all failures in one run
+
+The signed-in page smokes (SMOKE-ADMIN-PAGES and the other page lists in scripts/smoke/signed-in-smoke.cjs) stop at the
+first failing page (FailFast, CI-SPEED-1: a deliberate time saver; `--all` exists for local diagnosis but CI does not
+pass it). In the RBAC-FIX release that cost two live dispatches: 50631466351 stopped at
+/admin/payments, so /admin/access (owner-only too) surfaced only in 50646035114. Change: every page is visited, every
+failure is printed, the exit code stays non-zero if any failed; the run-quiet summary lists all failing pages. Keep the
+per-page time cap and the SMOKE time budget (measure the all-pages run in CI first). Pin: an offline gate with a negative
+control (two broken pages → both reported). Not in RBAC-FIX; its own lane.
+
 ## DESIGN-V2-1 — student side on Design System v2 (owner, 2026-12-19): P0 RELEASED (main + prod b1129570); P1 APPROVED by the owner 20 Dec 2026 (#127: before/after screenshots on the local fake Supabase, admin zero-pixel 30/30), named steps in DESIGN_SYSTEM.md §1.7; waits for "release" (UI-only, no dispatch)
 
 **Done in P0 (no visible change, released 19 Dec, b1129570):** gate DESIGN-V2-LEDGER (§10 drift ledger as a ratchet, student + admin, baseline

@@ -300,7 +300,7 @@ if (process.env.SMOKE_NEGATIVE_CONTROL === '1') REQUIRED['/admin/questions'] = [
     });
     check('/exams/ssc-cgl syllabus section matches the read model', sy.ok, sy.detail);
   } else if (CHECK === 'admin-pages') {
-    const ADMIN = ['/admin', '/admin/questions', '/admin/mock-tests/sections', '/admin/access', '/admin/support/flags', '/admin/institutes', '/admin/mock-tests', '/admin/questions/add/bulk', '/admin/master-tree', '/admin/exams', '/admin/exams/knowledge', '/admin/knowledge/queue', '/admin/system/design', '/admin/syllabus', '/admin/lessons', '/admin/lessons/new', '/admin/prompts', '/admin/syllabus/intake', '/admin/mock-tests/patterns', '/admin/exams/cycles', '/admin/mock-tests/programs'];
+    const ADMIN = ['/admin', '/admin/questions', '/admin/mock-tests/sections', '/admin/support/flags', '/admin/institutes', '/admin/mock-tests', '/admin/questions/add/bulk', '/admin/master-tree', '/admin/exams', '/admin/exams/knowledge', '/admin/knowledge/queue', '/admin/system/design', '/admin/syllabus', '/admin/lessons', '/admin/lessons/new', '/admin/prompts', '/admin/syllabus/intake', '/admin/mock-tests/patterns', '/admin/exams/cycles', '/admin/mock-tests/programs'];
     for (const p of ADMIN) {
       const r = await go(p);
       const html = await page.content();
@@ -309,7 +309,8 @@ if (process.env.SMOKE_NEGATIVE_CONTROL === '1') REQUIRED['/admin/questions'] = [
     }
     // RBAC-FIX R-A (dispatch 50631466351): owner-only pages (an owner-only key the Admin preset lacks) → the QA admin gets
     // the not-found UI and none of the page's content; the owner checks them signed in after releases (BACKLOG)
-    const OWNER_ONLY = { '/admin/payments': /Payment orders/ };
+    // dispatch 50646035114: /admin/access needs pricing.manage (owner-only) — the whole list was checked against the Admin preset
+    const OWNER_ONLY = { '/admin/payments': /Payment orders/, '/admin/access': /Free &(amp;)? Pro/ };
     for (const [p, content] of Object.entries(OWNER_ONLY)) {
       const r = await go(p);
       const html = await page.content();
