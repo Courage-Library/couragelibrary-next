@@ -8,7 +8,7 @@ import { TeamView, type TeamTab } from "./team-view";
 export const dynamic = "force-dynamic";
 
 /**
- * RBAC-RB — Settings › Team & roles (owner mockup #127). OWNER ONLY: roles.manage is an owner-only permission, so staff,
+ * RBAC-RB — Settings › Team & roles (owner mockup 127). OWNER ONLY: roles.manage is an owner-only permission, so staff,
  * admins and students get the site 404 (here and in the admin layout's ROUTE_PERMISSIONS check). The reads run as the
  * Owner's own session (migration 180 + the TEAM_* audit rows); every change is a migration-178 Owner-only function.
  * Nothing on this page holds an e-mail address: the database masks them, and the activity sentences never name one.

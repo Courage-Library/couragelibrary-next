@@ -39,9 +39,9 @@ export async function findTeamAccountAction(payload: { email: string }): Promise
   const __auth = await guardAdminAction({ permission: "roles.manage" });
   if (!__auth.ok) return __auth;
   const email = normaliseEmailInput(payload?.email);
-  if (!email) return { ok: false, error: "Type one whole email address (for example name@gmail.com)." };
+  if (!email) return { ok: false, error: "Type one whole email address (for example name@example.com)." };
   const r = await findTeamAccount(email);
-  if (r === "INVALID_INPUT") return { ok: false, error: "Type one whole email address (for example name@gmail.com)." };
+  if (r === "INVALID_INPUT") return { ok: false, error: "Type one whole email address (for example name@example.com)." };
   if (!r) return { ok: false, error: "The account search didn't work. Try again." };
   return { ok: true, reason: r.reason, message: FIND_MESSAGES[r.reason] };
 }

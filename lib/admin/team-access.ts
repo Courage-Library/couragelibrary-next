@@ -1,5 +1,5 @@
 /**
- * RBAC-RB — the Team & roles page model (owner brief 20 Dec 2026, mockup #127). PURE: no clients, no env, no I/O (the
+ * RBAC-RB — the Team & roles page model (owner brief 20 Dec 2026, mockup 127). PURE: no clients, no env, no I/O (the
  * offline gate RBAC-RB loads it). Everything the page shows passes through here:
  *   - parseTeamOverview: the fn_team_overview() answer (migration 180) → typed rows; fails closed (null) on anything
  *     unexpected; keeps ONLY the known fields — an address can never reach the page (the database masks it, and a key
@@ -242,7 +242,7 @@ export function lastActiveLabel(at: string | null, now: Date): string {
   if (ms < 5 * 60 * 1000) return "Now";
   const day = (d: Date) => d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
   const y = new Date(now.getTime() - 86400000);
-  if (day(t) === day(now)) return `Today, ${t.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false })}`;
+  if (day(t) === day(now)) return `Today, ${t.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}`;
   if (day(t) === day(y)) return "Yesterday";
   return t.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", ...(t.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
 }

@@ -23,7 +23,7 @@ import {
 } from "./actions";
 
 /**
- * RBAC-RB — the Team & roles page (owner mockup #127): Members (counts, table, side panel: change role / remove, each
+ * RBAC-RB — the Team & roles page (owner mockup 127): Members (counts, table, side panel: change role / remove, each
  * confirmed), Add member (an EXISTING account by exact email, a role, a confirm — no invite email), Roles (presets +
  * custom; the editor ticks permissions by area; owner-only rows are grey, locked and never sent), Activity (team changes
  * in plain sentences). Every button calls an Owner-only server action; the server checks everything again.
@@ -275,21 +275,19 @@ function AddMemberDialog({ open, onClose, roles, onDone }: { open: boolean; onCl
       title={step === "confirm" && role ? `Add this account as ${role.name}?` : "Add member"}
       description={step === "confirm" ? `${MFA_NOTE} ${NEXT_CLICK}` : "Search an existing account by its exact email. No invite email is sent: they must already have signed up."}
       footer={
-        step === "find" ? (
-          <>
-            <Button variant="secondary" onClick={close}>Cancel</Button>
-            <Button variant="primary" disabled={!found?.ok || !role} onClick={() => setStep("confirm")} data-team-add-next="">
-              Add to team…
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button variant="secondary" onClick={() => setStep("find")}>Back</Button>
-            <Button variant="primary" loading={pending} onClick={() => start(async () => { const r = await addTeamMemberAction({ email, roleId }); onDone(r); if (r.ok) reset(); })} data-team-add-confirm="">
-              Add as {role?.name ?? "member"}
-            </Button>
-          </>
-        )
+        <>
+          {/* one primary per step: "Add to team…" opens the confirm step, which adds */}
+          <Button variant="secondary" onClick={step === "find" ? close : () => setStep("find")}>{step === "find" ? "Cancel" : "Back"}</Button>
+          <Button
+            variant="primary"
+            disabled={step === "find" && (!found?.ok || !role)}
+            loading={step === "confirm" && pending}
+            onClick={step === "find" ? () => setStep("confirm") : () => start(async () => { const r = await addTeamMemberAction({ email, roleId }); onDone(r); if (r.ok) reset(); })}
+            {...(step === "find" ? { "data-team-add-next": "" } : { "data-team-add-confirm": "" })}
+          >
+            {step === "find" ? "Add to team…" : `Add as ${role?.name ?? "member"}`}
+          </Button>
+        </>
       }
     >
       {step === "find" ? (

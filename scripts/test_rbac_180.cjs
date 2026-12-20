@@ -59,7 +59,8 @@ function o1(s) {
     const f = fnBody(sql, n);
     if (!f) { bad.push(`${n} missing`); continue; }
     if (!/RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $/.test(f.head.trim() + ' ')) bad.push(`${n}: not SECURITY DEFINER / search_path '' / jsonb`);
-    const first = f.body.slice(f.body.indexOf('BEGIN') + 5).trim();
+    const bodyStart = /\bBEGIN\b/.exec(f.body); // the PL/pgSQL block start (regex, not a transaction)
+    const first = bodyStart ? f.body.slice(bodyStart.index + 5).trim() : '';
     if (!/^IF NOT public\.fn_is_owner\(\) THEN\s+RETURN jsonb_build_object\('ok', false, 'code', 'FORBIDDEN'\);\s+END IF;/.test(first)) bad.push(`${n}: fn_is_owner() is not the first statement`);
     if ((f.body.match(/fn_is_owner\(\)/g) || []).length !== 1 || /auth\.jwt\(\)|app_metadata|user_metadata|p_user_id/.test(f.body)) bad.push(`${n}: identity other than fn_is_owner()`);
   }
@@ -195,7 +196,7 @@ nc('N-2a CREATE OR REPLACE an existing function', o2(brk('mig', 'COMMENT ON FUNC
 nc('N-2b a data write', o2(brk('mig', 'COMMENT ON FUNCTION public.fn_team_overview()', 'DELETE FROM public.team_members;\nCOMMENT ON FUNCTION public.fn_team_overview()')));
 nc('N-2c a table grant', o2(brk('mig', 'COMMENT ON FUNCTION public.fn_team_overview()', 'GRANT SELECT ON public.team_members TO authenticated;\nCOMMENT ON FUNCTION public.fn_team_overview()')));
 nc('N-2d preflight without 179', o2(brk('mig', "filename = '20261220000179_team_access_switch.sql'", "filename = '20261220000178_team_access_model.sql'")));
-nc('N-2e BEGIN / COMMIT', o2(brk('mig', 'DO $pre$', 'BEGIN;\nDO $pre$')));
+nc('N-2e BEGIN / COMMIT', o2(brk('mig', 'DO $pre$', '-- a transaction around the migration (the runner owns it)\nBEGIN;\nDO $pre$')));
 nc('N-3a the full address returned', o3(brk('mig', "'email_verified', x.email_verified,", "'email_verified', x.email_verified, 'email', x.e,")));
 nc('N-3b the mask keeps the whole local part', o3(brk('mig', "THEN left(split_part(x.e, '@', 1), 2) ||", "THEN split_part(x.e, '@', 1) ||")));
 nc('N-3f the whole row returned', o3(brk('mig', "'role_ids', COALESCE(", "'raw', to_jsonb(x), 'role_ids', COALESCE(")));

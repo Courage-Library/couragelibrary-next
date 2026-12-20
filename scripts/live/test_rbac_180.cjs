@@ -2,7 +2,7 @@
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
 /**
  * RBAC-180-LIVE — migration 180 (RBAC-RB, the Owner-only reads behind Settings › Team & roles) AS THE REAL ROLES. Every
- * block runs inside a rolled-back transaction (withLiveTransaction → safeBegin); stub accounts are @example.invalid (or a
+ * block runs inside a rolled-back transaction (withLiveTransaction → safeBegin); stub accounts are @example.org (or a
  * QA test domain where the check needs one) and go with their block. Output: PASS / FAIL lines with booleans and counts
  * only — never an id, e-mail or name. The Owner is the team_owner row (read-only use: a forged aal2 claim for it inside
  * the rolled-back transaction).
@@ -73,7 +73,7 @@ async function seed(c) {
   await safeBegin(c); // the shared helper (LIVE-LOCK-SAFETY); this transaction COMMITs — LOCAL ONLY
   try {
     const [u] = (await c.query(`insert into auth.users (id, email, aud, role, raw_app_meta_data, raw_user_meta_data, email_confirmed_at)
-        values (gen_random_uuid(), 'rbac180-owner' || chr(64) || 'example.invalid', 'authenticated', 'authenticated', '{"role":"admin"}', '{}', now()) returning id`)).rows;
+        values (gen_random_uuid(), 'rbac180-owner' || chr(64) || 'example.org', 'authenticated', 'authenticated', '{"role":"admin"}', '{}', now()) returning id`)).rows;
     await c.query(`insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at)
                    values (gen_random_uuid(), $1, 'fixture', 'totp', 'verified', now(), now())`, [u.id]);
     await c.query(`insert into public.team_owner (user_id) values ($1)`, [u.id]);
@@ -116,7 +116,7 @@ async function seed(c) {
   });
   const tag = () => Math.random().toString(36).slice(2, 10);
   /** a stub account inside the rolled-back block; returns { id, email } (the address stays in this process, never printed) */
-  const stub = async (label, { domain = 'example.invalid', verified = true, app = {}, umd = {}, banned = false, deleted = false } = {}) => {
+  const stub = async (label, { domain = 'example.org', verified = true, app = {}, umd = {}, banned = false, deleted = false } = {}) => {
     const email = `rbac180-${label}-${tag()}@${domain}`;
     const r = await one(`insert into auth.users (id, email, aud, role, raw_app_meta_data, raw_user_meta_data, email_confirmed_at, banned_until, deleted_at)
         values (gen_random_uuid(), $1, 'authenticated', 'authenticated', $2::jsonb, $3::jsonb, case when $4 then now() end,
@@ -218,7 +218,7 @@ async function seed(c) {
       const badMask = people.filter((x) => typeof x.email_masked !== 'string' || !MASK.test(x.email_masked)).length;
       const keys = [...new Set(people.flatMap((x) => Object.keys(x)))].sort().join(',');
       chk('R-4 no e-mail: every address masked (2 chars + •••• + @domain), no team account\'s address anywhere in the answer, the stub\'s mask exact, no other address key',
-        leaked === 0 && badMask === 0 && byId[m1.id]?.email_masked === `rb\u2022\u2022\u2022\u2022@example.invalid`
+        leaked === 0 && badMask === 0 && byId[m1.id]?.email_masked === `rb\u2022\u2022\u2022\u2022@example.org`
           && keys === 'email_masked,email_verified,is_owner,last_sign_in_at,member_since,mfa_on,name,role_ids,test_account,user_id',
         JSON.stringify({ leaked, badMask, keys }));
     });
@@ -247,12 +247,12 @@ async function seed(c) {
         ['EMAIL_NOT_VERIFIED', unv.email, 'EMAIL_NOT_VERIFIED', null],
         ['BLOCKED', ban.email, 'BLOCKED', null],
         ['deleted → NOT_FOUND', del.email, 'NOT_FOUND', null],
-        ['unknown → NOT_FOUND', `rbac180-none-${tag()}@example.invalid`, 'NOT_FOUND', null],
-        ['one character short → NOT_FOUND', `${local.slice(0, -1)}@example.invalid`, 'NOT_FOUND', null],
-        ['_ wildcard → NOT_FOUND', `${local.slice(0, -1)}_@example.invalid`, 'NOT_FOUND', null],
+        ['unknown → NOT_FOUND', `rbac180-none-${tag()}@example.org`, 'NOT_FOUND', null],
+        ['one character short → NOT_FOUND', `${local.slice(0, -1)}@example.org`, 'NOT_FOUND', null],
+        ['_ wildcard → NOT_FOUND', `${local.slice(0, -1)}_@example.org`, 'NOT_FOUND', null],
         ['bare local part → INVALID_INPUT', local, 'INVALID', null],
-        ['% → INVALID_INPUT', '%@example.invalid', 'INVALID', null],
-        ['* → INVALID_INPUT', `${local.slice(0, 4)}*@example.invalid`, 'INVALID', null],
+        ['% → INVALID_INPUT', '%@example.org', 'INVALID', null],
+        ['* → INVALID_INPUT', `${local.slice(0, 4)}*@example.org`, 'INVALID', null],
       ];
       const bad = [];
       for (const [name, email, want, id] of cases) {

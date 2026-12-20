@@ -276,6 +276,8 @@ const OWNER_ONLY = new Set([
   ...['searchCandidateAction', 'grantPromotionalPassAction', 'revokeEntitlementAction', 'updateCustomLimitsAction'].map((n) => `app/(site)/admin/premium/actions.ts#${n}`), // pro.grant
   ...['grantLibraryProAction', 'revokeLibraryProAction'].map((n) => `app/(site)/admin/pro-library/actions.ts#${n}`), // pro.grant
   'app/api/admin/current-affairs/articles/[id]/route.ts#DELETE', // current_affairs.delete
+  // RBAC-RB (owner brief 20 Dec 2026): Settings › Team & roles — roles.manage
+  ...['findTeamAccountAction', 'addTeamMemberAction', 'setTeamMemberRoleAction', 'removeTeamMemberAction', 'saveTeamRoleAction', 'archiveTeamRoleAction'].map((n) => `app/(site)/admin/team/actions.ts#${n}`),
 ]);
 const STAFF_DENY = new Set([
   ...ADMIN_ONLY,

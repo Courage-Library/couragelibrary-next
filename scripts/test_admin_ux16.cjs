@@ -125,7 +125,7 @@ function ruleLabels(get) {
   assert(!left.length, `old sidebar label(s) left: ${left.join(', ')}`);
   assert(!N.ADMIN_NAV.some((g) => OLD_LABELS.includes(g.label)), 'old group label left');
   const settings = items(N.ADMIN_NAV).find((i) => i.label === 'Settings');
-  assert(JSON.stringify(settings.tabs.map((t) => t.label)) === '["Free & Pro","Prompt templates","System","Security (MFA)","Design system","Plans & payments","Premium access"]', `Settings tabs ${JSON.stringify(settings.tabs.map((t) => t.label))}`);
+  assert(JSON.stringify(settings.tabs.map((t) => t.label)) === '["Free & Pro","Team & roles","Prompt templates","System","Security (MFA)","Design system","Plans & payments","Premium access"]', `Settings tabs ${JSON.stringify(settings.tabs.map((t) => t.label))}`);
   return `${all.length} items`;
 }
 test('U16-01 order + labels exact; no old label (negative controls: old labels back, a group label in capitals)', () => {
@@ -206,7 +206,9 @@ function ruleRoutes(get) {
   assert(!missing.length, `no page for: ${missing.join(', ')}`);
   const it = (label) => items(N.ADMIN_NAV).find((i) => i.label === label);
   assert(it('Dashboard').href === '/admin' && it('Test types').href === '/admin/mock-tests/programs' && it('Feedback').href === '/admin/feedback', 'renamed items keep their URLs');
-  assert(JSON.stringify(it('Settings').tabs.map((t) => t.href)) === '["/admin/access","/admin/prompts","/admin/system","/admin/mfa","/admin/system/design","/admin/payments","/admin/payments/premium"]', 'Settings tabs = the old addresses');
+  // RBAC-RB (owner brief 20 Dec 2026, mockup 127): + Team & roles at /admin/team — the one NEW Settings tab (owner-only,
+  // roles.manage); every earlier tab keeps its old address
+  assert(JSON.stringify(it('Settings').tabs.map((t) => t.href)) === '["/admin/access","/admin/team","/admin/prompts","/admin/system","/admin/mfa","/admin/system/design","/admin/payments","/admin/payments/premium"]', 'Settings tabs = the old addresses');
   assert(!PAGES.has('/admin/settings') && /\{ from: "\/admin\/settings", to: "\/admin\/system" \}/.test(get('lib/admin/nav-redirects.ts')), 'no new /admin/settings page; its redirect unchanged');
   assert(/\/admin\/mock-tests\/programs\?category=\$\{pattern\.categorySlug\}`\} className=\{studioQuietAction\}>\s*Test types\s*<\/Link>/.test(get('components/admin/admin-sections-manager.tsx')), 'the pattern page links "Test types" (ADMIN-UX-12 moved the link from the Patterns rows)');
   const texts = ['app', 'components'].flatMap((d) => walk(d).concat([])).length; // pages only; link texts below

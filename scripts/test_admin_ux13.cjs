@@ -430,7 +430,9 @@ const user = (n, email, extra = {}) => ({
       // other line unchanged; NAV-IA-1 N-8 proves the path). Same meaning here.
       // RBAC-FIX R-A: 23e77bf4… → 24a5b215… re-pinned (guard names its permission: access → permission keys, ADMIN_ONLY_ROUTES
       // → ROUTE_PERMISSIONS, visibleNav(can, …); labels / hrefs / tabs unchanged; gate RBAC-RA checks keys vs page files)
-      'lib/admin/nav.ts': '24a5b215540f6d43',
+      // RBAC-RB: 24a5b215… → 14d6f8fe… (owner brief 20 Dec 2026: the Settings item gets the owner-only tab Team & roles
+      // (/admin/team, roles.manage) + its ROUTE_PERMISSIONS line; every other line unchanged). Same meaning here.
+      'lib/admin/nav.ts': '14d6f8fe20e24dbe',
     };
     const slice = (s, start, end) => {
       const i = s.indexOf(start);

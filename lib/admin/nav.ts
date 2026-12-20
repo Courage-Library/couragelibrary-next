@@ -194,7 +194,7 @@ export const ADMIN_NAV: NavGroup[] = [
         tabs: [
           // PAY-1 B2a: the admin-controlled access policy (Free vs Pro per item; paywall switch) — admin only
           { label: "Free & Pro", href: "/admin/access", permission: "pricing.manage" },
-          // RBAC-RB (owner mockup #127): members, roles and the team activity log — the Owner only (roles.manage)
+          // RBAC-RB (owner mockup 127): members, roles and the team activity log — the Owner only (roles.manage)
           { label: "Team & roles", href: "/admin/team", permission: "roles.manage" },
           { label: "Prompt templates", href: "/admin/prompts", permission: "prompts.manage" },
           { label: "System", href: "/admin/system", permission: "system.view" },
