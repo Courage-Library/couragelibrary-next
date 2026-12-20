@@ -226,7 +226,16 @@ function c1(s) {
   const bad = [];
   if (!/\n\s*q RBAC-179 node scripts\/test_rbac_179\.cjs \|\| fail=1\n/.test(s.ci)) bad.push('RBAC-179 not in the offline list');
   if (!/\n\s*q RBAC-RA node scripts\/test_rbac_ra\.cjs \|\| fail=1\n/.test(s.ci)) bad.push('RBAC-RA not in the offline list');
-  if (!/"\$Q RBAC-178-LIVE -- node scripts\/live\/test_rbac_178\.cjs" \\\n\s*"\$Q RBAC-SWITCH-LIVE -- node scripts\/live\/test_rbac_switch\.cjs" \\\n/.test(s.ci)) bad.push('RBAC-SWITCH-LIVE not right after RBAC-178-LIVE in the live job');
+  // RBAC-FIX fix-forward (dispatch 50631466351, owner go): the 973-cell matrix runs ALONE in live-serial (after the parallel
+  // shards; runner round trips ~6x a local run) and in NO parallel live job
+  const jobOf = (name) => { const m = s.ci.match(new RegExp('\\n  ' + name + ':\\n([\\s\\S]*?)(?=\\n  [a-z][a-z-]*:\\n|$)')); return m ? m[1] : null; };
+  const serial = jobOf('live-serial');
+  if (!serial || !/\n\s*\$Q RBAC-SWITCH-LIVE -- node scripts\/live\/test_rbac_switch\.cjs\n/.test(serial)) bad.push('RBAC-SWITCH-LIVE not in live-serial');
+  for (const j of ['live-gates', 'live-gates-tail', 'live-journeys']) {
+    const b = jobOf(j);
+    if (!b) bad.push(`${j} job missing`);
+    else if (/(\$Q|--id) RBAC-SWITCH-LIVE\b|test_rbac_switch\.cjs/.test(b)) bad.push(`RBAC-SWITCH-LIVE runs in the parallel job ${j}`);
+  }
   return { ok: bad.length === 0, detail: bad.join('; ') };
 }
 
@@ -300,8 +309,9 @@ t('L-1 the live gate RBAC-SWITCH-LIVE', l1, SRC, [
   ['W-3 accepts gains', sub('live', 'if (v.n && !v.o) unintended.push', 'if (false) unintended.push')],
   ['W-4 removed', (x) => ({ live: x.live.split('W-4 ').join('W4 ') })],
 ]);
-t('C-1 CI lists (offline RBAC-179 + RBAC-RA; live RBAC-SWITCH-LIVE after RBAC-178-LIVE)', c1, SRC, [
-  ['RBAC-SWITCH-LIVE removed', sub('ci', '"$Q RBAC-SWITCH-LIVE -- node scripts/live/test_rbac_switch.cjs" \\\n', '')],
+t('C-1 CI lists (offline RBAC-179 + RBAC-RA; live RBAC-SWITCH-LIVE alone in live-serial, in no parallel shard)', c1, SRC, [
+  ['RBAC-SWITCH-LIVE removed from live-serial', sub('ci', '          $Q RBAC-SWITCH-LIVE -- node scripts/live/test_rbac_switch.cjs\n', '')],
+  ['RBAC-SWITCH-LIVE back in the dbfree shard', sub('ci', '            "$Q RBAC-178-LIVE -- node scripts/live/test_rbac_178.cjs" \\\n', '            "$Q RBAC-178-LIVE -- node scripts/live/test_rbac_178.cjs" \\\n            "$Q RBAC-SWITCH-LIVE -- node scripts/live/test_rbac_switch.cjs" \\\n')],
   ['RBAC-RA removed', sub('ci', 'q RBAC-RA node scripts/test_rbac_ra.cjs || fail=1\n', '')],
 ]);
 console.log(`RBAC-179: ${fails === 0 ? 'ALL PASS' : `${fails} FAILURE(S)`}`);

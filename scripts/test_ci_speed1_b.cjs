@@ -154,7 +154,8 @@ function checkPath({ r, calls }, n, { examId = QA_EXAM, language = 'en' } = {}) 
   await test('B-8 the gate list = the pin (live 107, offline 217 + 3); compare-gate-counts catches drift', () => {
     const pin = JSON.parse(disk('scripts/ci/ci-speed1-gate-pin.json'));
     const wf = disk('.github/workflows/ci-gates.yml');
-    const live = [...new Set([...wf.matchAll(/(?:"\$Q|--id) ([A-Z0-9-]+)(?: --keep-log \S+)? -- node/g)].map((m) => m[1]))].sort();
+    // RBAC-FIX fix-forward (owner 2026-12-20): + the serial job's unquoted `$Q <ID> -- node` lines (FEEDBACK-1-LIVE, RBAC-SWITCH-LIVE)
+    const live = [...new Set([...wf.matchAll(/(?:"\$Q|--id|^ {10}\$Q) ([A-Z0-9-]+)(?: --keep-log \S+)? -- node/gm)].map((m) => m[1]))].sort();
     const off = [...wf.matchAll(/^ {10}q ([A-Z0-9][A-Z0-9-]+) node /gm)].map((m) => m[1]).sort();
     const wantLive = Object.keys(pin.live).sort();
     const wantOff = [...pin.offline_before, ...pin.offline_added].sort();

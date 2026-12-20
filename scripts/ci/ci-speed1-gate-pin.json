@@ -495,43 +495,47 @@
    "passed": 5
   },
   "SITE-MEDIA-LIVE": {
-   "job": "live-gates (dbfree, 15)",
+   "job": "live-gates (dbfree, 20)",
    "passed": 3
   },
   "SITE-GALLERY-LIVE": {
-   "job": "live-gates (dbfree, 15)",
+   "job": "live-gates (dbfree, 20)",
    "passed": 4
   },
   "SITE-MEDIA-NO-EMAIL-LIVE": {
-   "job": "live-gates (dbfree, 15)",
+   "job": "live-gates (dbfree, 20)",
    "passed": 4
   },
   "USERNAME-1-LIVE": {
-   "job": "live-gates (dbfree, 15)",
+   "job": "live-gates (dbfree, 20)",
    "passed": 5
   },
   "ONBOARD-1-LIVE": {
-   "job": "live-gates (dbfree, 15)",
+   "job": "live-gates (dbfree, 20)",
    "passed": 39
   },
   "RBAC-178-LIVE": {
-   "job": "live-gates (dbfree, 15)",
+   "job": "live-gates (dbfree, 20)",
    "passed": 25
   },
   "RBAC-SWITCH-LIVE": {
-   "job": "live-gates (dbfree, 15)",
+   "job": "live-serial",
    "passed": 18
   },
+  "FEEDBACK-1-LIVE": {
+   "job": "live-serial",
+   "passed": 7
+  },
   "PAY1-B1-LIVE": {
-   "job": "live-gates (dbfree, 15)",
+   "job": "live-gates (dbfree, 20)",
    "passed": 4
   },
   "PAY1-B2A-LIVE": {
-   "job": "live-gates (dbfree, 15)",
+   "job": "live-gates (dbfree, 20)",
    "passed": 9
   },
   "PAY1-B2B-LIVE": {
-   "job": "live-gates (dbfree, 15)",
+   "job": "live-gates (dbfree, 20)",
    "passed": 10
   },
   "LESSON-PERF-B3-LIVE": {
@@ -539,11 +543,11 @@
    "passed": 5
   },
   "PAY1-B3-LIVE": {
-   "job": "live-gates (dbfree, 15)",
+   "job": "live-gates (dbfree, 20)",
    "passed": 11
   },
   "CONTENT-PURGE-169-LIVE": {
-   "job": "live-gates (dbfree, 15)",
+   "job": "live-gates (dbfree, 20)",
    "passed": 15
   },
   "SECDEF-RATCHET": {
@@ -755,6 +759,16 @@
   }
  },
  "shard_moves": {
+  "RBAC-SWITCH-LIVE": {
+   "from": "live-gates (dbfree, 15)",
+   "to": "live-serial",
+   "why": "owner 2026-12-20 RBAC-FIX fix-forward: dispatch 50631466351 hit the 300 s cap (runner round trips ~6x a local run); the 973-cell matrix runs alone after the shards. Passed count unchanged (18). dbfree 15 -> 20 min (job labels updated)."
+  },
+  "FEEDBACK-1-LIVE": {
+   "from": "live-serial (not pinned)",
+   "to": "live-serial",
+   "why": "owner 2026-12-20 RBAC-FIX fix-forward: B-8 now reads the serial job lines; FEEDBACK-1-LIVE (OPS-LEAN-1) was never in the pin; 7/7 in dispatch 50631466351."
+  },
   "LESSON-PERF-B3-LIVE": {
    "from": "live-gates (dbfree, 15)",
    "to": "live-gates (db, 45)",
