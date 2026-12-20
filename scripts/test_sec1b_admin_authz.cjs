@@ -46,6 +46,12 @@ require.extensions['.tsx'] = transpile;
 const ADMIN_ID = 'aaaaaaaa-0000-4000-8000-00000000000a';
 const STAFF_ID = 'aaaaaaaa-0000-4000-8000-00000000000b';
 const STUDENT_ID = 'aaaaaaaa-0000-4000-8000-00000000000c';
+const OWNER_ID = 'aaaaaaaa-0000-4000-8000-00000000000d';
+// RBAC-FIX R-A: access comes from the team tables (migration 178), never from app_metadata / user_metadata. The fake
+// database answers fn_my_access / fn_has_permission from this team (presets read from lib/auth/permissions.ts). The
+// staff / admin users KEEP an app_metadata role on purpose: it must grant nothing by itself (U-01).
+const { myAccess } = require('./lib/rbac-access-fixture.cjs');
+const TEAM = { [OWNER_ID]: 'owner', [ADMIN_ID]: 'admin', [STAFF_ID]: 'staff' };
 const MARKER = 'duplicate key value violates unique constraint "qa_sec1b_marker"';
 const USERS = {
   anon: null,
@@ -53,6 +59,7 @@ const USERS = {
   userMetaAdmin: { id: STUDENT_ID, email: 'student@courage-library.test', app_metadata: {}, user_metadata: { role: 'admin' } },
   staff: { id: STAFF_ID, email: 'staff@courage-library.test', app_metadata: { role: 'staff' }, user_metadata: {} },
   admin: { id: ADMIN_ID, email: 'admin@courage-library.test', app_metadata: { role: 'admin' }, user_metadata: {} },
+  owner: { id: OWNER_ID, email: 'owner@courage-library.test', app_metadata: {}, user_metadata: {} },
 };
 const state = { user: null, dbMode: 'ok', calls: { db: 0, writes: [], getUser: 0 } };
 const resetCalls = () => (state.calls = { db: 0, writes: [], getUser: 0 });
@@ -81,7 +88,14 @@ function makeDb() {
       state.calls.db++;
       return builder(t);
     },
-    rpc: async (name) => {
+    rpc: async (name, args) => {
+      // the session's own access read (like getUser): not a data call
+      if (name === 'fn_my_access' || name === 'fn_has_permission') {
+        state.calls.getUser++;
+        const a = myAccess(ROOT, state.user, TEAM);
+        if (name === 'fn_my_access') return { data: a, error: null };
+        return { data: Boolean(a && a.permissions.includes(args && args.p_key)), error: null };
+      }
       state.calls.db++;
       state.calls.writes.push(`rpc:${name}`);
       return state.dbMode === 'fail' ? failure() : { data: null, error: null };
@@ -239,6 +253,28 @@ const ADMIN_ONLY = new Set([
   'app/(site)/admin/students/actions.ts#getStudentDetailAction',
   'app/(site)/admin/students/actions.ts#searchMembersAction',
 ]);
+// RBAC-FIX R-A (design §2, owner 20 Dec 2026): what the Staff preset no longer has (all else as before; it gains nothing).
+const RA_ADAPTIVE_READS = ['getItemCalibrationDetailAction', 'getAttemptAbilityDetailAction', 'getCATConfigAction', 'getCATHealthAction', 'getItemInformationExplorerAction', 'getStoppingConfigAction', 'getStoppingHealthAction', 'getPersonalizationConfigAction', 'getPersonalizationHealthAction', 'getAdaptiveOverviewAction', 'getCandidateIntelligenceAction', 'getCandidateAdaptiveDetailAction', 'getItemIntelligenceAction', 'getCATIntelligenceAction', 'getAbilityIntelligenceAction', 'getStoppingIntelligenceAction', 'getPersonalizationIntelligenceAction', 'getAlgorithmComparisonAction', 'getAdaptiveHealthAction', 'getDataQualityDiagnosticsAction', 'getAttemptDiagnosticsAction'];
+// Owner-only keys (lib/auth/permissions.ts): no role holds them — the Admin preset (the QA admin) is refused too.
+const OWNER_ONLY = new Set([
+  ...['setAccessPolicyAction', 'clearAccessPolicyAction', 'setPaywallAction'].map((n) => `app/(site)/admin/access/actions.ts#${n}`), // pricing.manage
+  ...['deletePatternAction', 'deleteSectionAction'].map((n) => `app/(site)/admin/actions.ts#${n}`), // mocks.delete
+  'app/(site)/admin/actions.ts#deleteQuestionAction', // questions.delete
+  ...['publishExamAction', 'archiveExamAction', 'evaluateExamDeletionEligibilityAction', 'deleteExamDraftAction'].map((n) => `app/(site)/admin/exams/actions.ts#${n}`), // exams.*
+  'app/(site)/admin/payments/actions.ts#recordRefundApprovalAction', // payments.refund
+  ...['updateGlobalPremiumConfigAction', 'setExamPremiumAvailabilityAction', 'setTestTypeAvailabilityAction', 'updateGeneratorPolicyAction', 'toggleTestSeriesStatusAction', 'updateMockCuratedStatusAction'].map((n) => `app/(site)/admin/premium/actions.ts#${n}`), // pricing.manage
+  ...['searchCandidateAction', 'grantPromotionalPassAction', 'revokeEntitlementAction', 'updateCustomLimitsAction'].map((n) => `app/(site)/admin/premium/actions.ts#${n}`), // pro.grant
+  ...['grantLibraryProAction', 'revokeLibraryProAction'].map((n) => `app/(site)/admin/pro-library/actions.ts#${n}`), // pro.grant
+  'app/api/admin/current-affairs/articles/[id]/route.ts#DELETE', // current_affairs.delete
+]);
+const STAFF_DENY = new Set([
+  ...ADMIN_ONLY,
+  ...OWNER_ONLY,
+  'app/(site)/admin/actions.ts#createInstituteAction', // institutes.manage leaves Staff
+  'app/(site)/admin/actions.ts#createCourseAction', // dormant (FEATURE_COURSES): courses.launch
+  ...RA_ADAPTIVE_READS.flatMap((n) => [`app/(site)/admin/actions.ts#${n}`, `app/(site)/admin/adaptive/actions.ts#${n}`]), // adaptive.view leaves Staff
+  ...['getMacroCompetitionOverviewAction', 'getEventCompetitionIntelligenceAction', 'getCrossEventComparisonAction'].map((n) => `app/(site)/admin/live-tests/intelligence/actions.ts#${n}`), // analytics.view leaves Staff
+]);
 // Commit-only flips (preview / dry-run stay staff): checked separately in B-01.
 const COMMIT_ONLY = new Set(['app/(site)/admin/actions.ts#executeBulkImportAction', 'app/(site)/admin/actions.ts#importBulkQuestionsAction']);
 
@@ -305,38 +341,54 @@ async function invoke(entry, scenarioUser, opts = {}) {
 // ---------- Part 1: guard unit ----------
 async function part1() {
   const G = require(path.join(ROOT, 'lib/auth/require-admin.ts'));
-  await test('U-01 resolveRole: app_metadata only; user_metadata never grants; an ADMIN_EMAILS match never grants (AUTH-1 #60)', async () => {
-    assert(G.resolveRole(USERS.admin) === 'admin' && G.resolveRole(USERS.staff) === 'staff');
-    assert(G.resolveRole(USERS.student) === null && G.resolveRole(USERS.userMetaAdmin) === null && G.resolveRole(null) === null);
-    process.env.ADMIN_EMAILS = 'Student@Courage-Library.test';
-    try {
-      assert(G.resolveRole(USERS.student) === null, 'an email listed in ADMIN_EMAILS must not grant admin');
-    } finally {
-      delete process.env.ADMIN_EMAILS;
-    }
-  });
-  await test('U-02 requireAdmin: anon → UNAUTHORIZED; student/user_metadata → FORBIDDEN; staff only with allowStaff; admin ok', async () => {
-    const outcome = async (user, opts) => {
+  await test('U-01 access only from the team tables: app_metadata.role / user_metadata.role / ADMIN_EMAILS grant nothing (#60, RBAC-FIX)', async () => {
+    const outcome = async (user) => {
       state.user = user;
       try {
-        const ctx = await G.requireAdmin(opts);
-        return `ok:${ctx.role}:${ctx.userId}`;
+        await G.requireAdmin({ permission: 'questions.view' });
+        return 'ok';
       } catch (e) {
         return e instanceof G.AuthorizationError ? e.code : `other:${e.message}`;
       }
     };
-    assert((await outcome(null)) === 'UNAUTHORIZED');
-    assert((await outcome(USERS.student)) === 'FORBIDDEN');
-    assert((await outcome(USERS.userMetaAdmin)) === 'FORBIDDEN');
-    assert((await outcome(USERS.staff)) === 'FORBIDDEN');
-    assert((await outcome(USERS.staff, { allowStaff: true })) === `ok:staff:${STAFF_ID}`);
-    assert((await outcome(USERS.admin)) === `ok:admin:${ADMIN_ID}`);
+    assert(!('resolveRole' in G), 'resolveRole must be gone');
+    const roleOnly = { id: 'aaaaaaaa-0000-4000-8000-0000000000ee', email: 'x@courage-library.test', app_metadata: { role: 'admin' }, user_metadata: { role: 'admin' } };
+    assert((await outcome(roleOnly)) === 'FORBIDDEN', 'an app_metadata admin outside the team tables must be FORBIDDEN');
+    process.env.ADMIN_EMAILS = 'Student@Courage-Library.test';
+    try {
+      assert((await outcome(USERS.student)) === 'FORBIDDEN', 'an email listed in ADMIN_EMAILS must not grant access');
+    } finally {
+      delete process.env.ADMIN_EMAILS;
+    }
+  });
+  await test('U-02 requireAdmin: anon → UNAUTHORIZED; student/user_metadata → FORBIDDEN; each preset only its keys; Owner all', async () => {
+    const outcome = async (user, permission) => {
+      state.user = user;
+      try {
+        const ctx = await G.requireAdmin({ permission });
+        return `ok:${ctx.isOwner ? 'owner' : 'team'}:${ctx.userId}`;
+      } catch (e) {
+        return e instanceof G.AuthorizationError ? e.code : `other:${e.message}`;
+      }
+    };
+    assert((await outcome(null, 'questions.view')) === 'UNAUTHORIZED');
+    assert((await outcome(USERS.student, 'questions.view')) === 'FORBIDDEN');
+    assert((await outcome(USERS.userMetaAdmin, 'questions.view')) === 'FORBIDDEN');
+    assert((await outcome(USERS.staff, 'students.view_basic')) === 'FORBIDDEN', 'staff: no student data');
+    assert((await outcome(USERS.staff, 'questions.view')) === `ok:team:${STAFF_ID}`);
+    assert((await outcome(USERS.staff, ['students.view_basic', 'questions.view'])) === `ok:team:${STAFF_ID}`, 'a list is any-of');
+    assert((await outcome(USERS.admin, 'students.view_basic')) === `ok:team:${ADMIN_ID}`);
+    assert((await outcome(USERS.admin, 'pro.grant')) === 'FORBIDDEN', 'the Admin preset holds no owner-only key');
+    assert((await outcome(USERS.owner, 'pro.grant')) === `ok:owner:${OWNER_ID}`);
     assert(G.requireAdmin.length <= 1 && !/userId/.test(G.requireAdmin.toString().split(')')[0]), 'requireAdmin must not accept a user id');
+    let threw = null;
+    try { await G.requireAdmin(); } catch (e) { threw = e; }
+    assert(threw, 'requireAdmin without a permission must not authorize');
   });
   await test('U-03 session errors fail closed', async () => {
     MOCKS['@/lib/supabase/server'].createServerSupabaseClient = async () => ({ auth: { getUser: async () => { throw new Error('boom'); } } });
     try {
-      const r = await G.guardAdminAction({ allowStaff: true });
+      const r = await G.guardAdminAction({ permission: 'team.dashboard' });
       assert(r.ok === false && r.error === 'UNAUTHORIZED');
     } finally {
       MOCKS['@/lib/supabase/server'].createServerSupabaseClient = async () => sessionOverride || makeDb();
@@ -376,9 +428,11 @@ async function part1() {
     }
     assert(t2 && t2.code === 'FORBIDDEN' && state.calls.writes.length === 0, 'reviewVersion with a passed adminUserId must not authorize');
   });
-  await test('U-06 AdminService.checkIsAdminOrStaff decides through the canonical resolveRole', async () => {
+  await test('U-06 AdminService.checkIsAdminOrStaff decides through the team access read (getAccess), not a role', async () => {
     const src = read('services/admin.service.ts');
-    assert(/resolveRole\(user\)/.test(src) && !/appRole === "admin" \|\| appRole === "staff"/.test(src));
+    const i = src.indexOf('static async checkIsAdminOrStaff(');
+    const body = src.slice(i, src.indexOf('\n  }\n', i)).replace(/^\s*\/\/.*$/gm, '');
+    assert(i > 0 && /const s = await getAccess\(\);/.test(body) && /s\.access\.isTeam && s\.access\.mfaOk/.test(body) && !/app_metadata|\.role\b|resolveRole/.test(body) && !/resolveRole/.test(src));
   });
 }
 
@@ -450,7 +504,8 @@ async function part2(entries, loadErrors) {
     ['c-user_metadata-admin', USERS.userMetaAdmin, 'deny'],
     ['d-student+adminUserId', USERS.student, 'deny'],
     ['e-staff', USERS.staff, 'staff'],
-    ['f-admin', USERS.admin, 'allow'],
+    ['f-admin', USERS.admin, 'admin'],
+    ['g-owner', USERS.owner, 'allow'],
   ];
   for (const [label, user, expect] of scenarios) {
     const bad = [];
@@ -461,7 +516,8 @@ async function part2(entries, loadErrors) {
       const r = await invoke(e, user, { adminId: ADMIN_ID });
       const denied = r.verdict.startsWith('DENIED');
       let want = expect;
-      if (expect === 'staff') want = ADMIN_ONLY.has(key) ? 'deny' : 'allow'; // COMMIT_ONLY: staff allowed here (preview args); B-01 checks commit
+      if (expect === 'staff') want = STAFF_DENY.has(key) ? 'deny' : 'allow'; // COMMIT_ONLY: staff allowed here (preview args); B-01 checks commit
+      if (expect === 'admin') want = OWNER_ONLY.has(key) ? 'deny' : 'allow';
       let good;
       if (want === 'deny') good = denied && r.calls.db === 0 && r.calls.writes.length === 0;
       else good = !denied && r.calls.getUser > 0;
@@ -471,7 +527,7 @@ async function part2(entries, loadErrors) {
       else bad.push(`${key} → ${r.verdict} (db ${r.calls.db}, writes ${r.calls.writes.join(',') || 0}, getUser ${r.calls.getUser})`);
     }
     matrix.counts[label] = `${ok}/${entries.length}`;
-    await test(`M-${label}: ${expect === 'deny' ? 'denied before any DB call' : expect === 'staff' ? 'allowed except admin-only' : 'allowed'} (${ok}/${entries.length})`, async () => {
+    await test(`M-${label}: ${expect === 'deny' ? 'denied before any DB call' : expect === 'staff' ? 'Staff preset: allowed except admin-only + R-A removals' : expect === 'admin' ? 'Admin preset: allowed except owner-only' : 'allowed'} (${ok}/${entries.length})`, async () => {
       assert(bad.length === 0, bad.slice(0, 40).join('\n') + (bad.length > 40 ? `\n… ${bad.length - 40} more` : ''));
     });
   }
@@ -695,11 +751,11 @@ async function part5() {
   const signIn = async (email) => qaUserClient(email).catch((e) => {
     throw new Error(`QA session failed for ${email.split('@')[0]} (${e.code || e.name})`);
   });
-  const decide = async (client, opts) => {
+  const decide = async (client, permission) => {
     sessionOverride = client;
     try {
-      const ctx = await G.requireAdmin(opts);
-      return `ok:${ctx.role}`;
+      await G.requireAdmin({ permission });
+      return 'ok';
     } catch (e) {
       return e.code || `other:${e.message}`;
     } finally {
@@ -710,20 +766,21 @@ async function part5() {
   const staff = await signIn('qa-staff@courage-library.test', env('QA_STAFF_PASSWORD'));
   const student = await signIn('qa-student@courage-library.test', env('QA_STUDENT_PASSWORD'));
   const anon = createClient(env('NEXT_PUBLIC_SUPABASE_URL'), env('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY') || env('NEXT_PUBLIC_SUPABASE_ANON_KEY'), { auth: { persistSession: false, autoRefreshToken: false } });
-  await test('L-01 live: qa-admin → admin (both modes)', async () => {
-    assert((await decide(admin)) === 'ok:admin' && (await decide(admin, { allowStaff: true })) === 'ok:admin');
+  // RBAC-FIX: the QA accounts hold the Admin / Staff presets (migration 178 backfill); the database decides
+  await test('L-01 live: qa-admin (Admin preset) → student data ok, an owner-only key FORBIDDEN', async () => {
+    assert((await decide(admin, 'students.view_basic')) === 'ok' && (await decide(admin, 'pro.grant')) === 'FORBIDDEN');
   });
-  await test('L-02 live: qa-staff → FORBIDDEN admin-only, allowed with allowStaff', async () => {
-    assert((await decide(staff)) === 'FORBIDDEN' && (await decide(staff, { allowStaff: true })) === 'ok:staff');
+  await test('L-02 live: qa-staff (Staff preset) → FORBIDDEN on student data, allowed on questions', async () => {
+    assert((await decide(staff, 'students.view_basic')) === 'FORBIDDEN' && (await decide(staff, 'questions.view')) === 'ok');
   });
   await test('L-03 live: qa-student → FORBIDDEN; anonymous → UNAUTHORIZED', async () => {
-    assert((await decide(student, { allowStaff: true })) === 'FORBIDDEN' && (await decide(anon, { allowStaff: true })) === 'UNAUTHORIZED');
+    assert((await decide(student, 'team.dashboard')) === 'FORBIDDEN' && (await decide(anon, 'team.dashboard')) === 'UNAUTHORIZED');
   });
   await test('L-04 live: student cannot self-escalate via user_metadata (updateUser role=admin → still FORBIDDEN)', async () => {
     const { error } = await student.auth.updateUser({ data: { role: 'admin' } });
     assert(!error, 'updateUser failed');
     try {
-      assert((await decide(student, { allowStaff: true })) === 'FORBIDDEN');
+      assert((await decide(student, 'team.dashboard')) === 'FORBIDDEN');
     } finally {
       await student.auth.updateUser({ data: { role: null } });
     }

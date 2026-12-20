@@ -191,22 +191,28 @@ const VALID = [
   });
 
   // ===================== Part 4: role flips (static) =====================
+  // RBAC-FIX R-A: "admin-only" = every key the guard names is one the Staff preset lacks (lib/auth/permissions.ts)
+  const STAFF_KEYS = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets.staff.permissions;
+  const keysOf = (call) => [...String(call).matchAll(/"([a-z_]+\.[a-z_]+)"/g)].map((m) => m[1]);
+  const adminOnlyCall = (call) => /permission:/.test(call) && keysOf(call).length > 0 && keysOf(call).every((k) => !STAFF_KEYS.includes(k));
   await test('R-01 pages admin-only: gamification, billing, live-tests/[id]/results', async () => {
     for (const p of ['app/(site)/admin/gamification/page.tsx', 'app/(site)/admin/payments/page.tsx', 'app/(site)/admin/live-tests/[id]/results/page.tsx']) {
       const call = (read(p).match(/requireAdminPage\(([^)]*)\)/) || [])[1] || '';
-      assert(call && !/allowStaff/.test(call), `${p}: ${call}`);
+      assert(call && adminOnlyCall(call), `${p}: ${call}`);
     }
+    assert(!adminOnlyCall('{ permission: "questions.view", path: "/x" }'), 'negative control: a staff key passed as admin-only');
   });
   await test('R-02 actions admin-only: updateRewardPolicyAction; legacy createSubscriptionPlanAction retired (PAY-1 B1); reports admin-only since F2 #79', async () => {
     const g = read('app/(site)/admin/gamification/actions.ts');
-    assert(/export async function updateRewardPolicyAction[\s\S]{0,300}guardAdminAction\(\);/.test(g), 'gamification action');
+    const ga = (g.match(/export async function updateRewardPolicyAction[\s\S]{0,400}?guardAdminAction\((\{[^)]*\})\);/) || [])[1];
+    assert(ga && adminOnlyCall(ga), `gamification action: ${ga}`);
     const a = read('app/(site)/admin/actions.ts');
     assert(!/export async function createSubscriptionPlanAction/.test(a), 'the legacy billing action must stay retired (PAY-1 B1)');
     // F2 (#79) supersedes the SEC-1D "reports stays staff" ruling: question reports are admin-only read
     // ADMIN-IA-1: the old /admin/reports + /admin/question-reports addresses redirect to the one admin-only page
     const { ADMIN_REDIRECTS } = { ADMIN_REDIRECTS: [...read('lib/admin/nav-redirects.ts').matchAll(/from: "([^"]+)", to: "([^"]+)"/g)].map((m) => ({ from: m[1], to: m[2] })) };
     assert(['/admin/reports', '/admin/question-reports'].every((f) => ADMIN_REDIRECTS.some((r) => r.from === f && r.to === '/admin/support/question-reports'))
-      && /requireAdminPage\(\{ path: "\/admin\/support\/question-reports" \}\)/.test(read('app/(site)/admin/support/question-reports/page.tsx')), 'reports must be admin-only');
+      && adminOnlyCall((read('app/(site)/admin/support/question-reports/page.tsx').match(/requireAdminPage\((\{[^)]*path: "\/admin\/support\/question-reports" \})\)/) || [])[1] || ''), 'reports must be admin-only');
   });
 
   // ===================== Part 5: live =====================

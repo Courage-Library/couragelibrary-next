@@ -11,7 +11,7 @@ export const revalidate = 0;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function AdminUsersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireAdminPage({ path: "/admin/students" }); // SEC-1C: admin only
+  await requireAdminPage({ permission: "students.view_basic", path: "/admin/students" }); // SEC-1C: admin only
   const sp = await searchParams;
   // ADMIN-UX-13 (item 149): ONE bounded scan (service role, server-only) → the counts AND the list; only plain rows reach the client
   const view = await loadStudentDirectory(parseStudentQuery(sp));

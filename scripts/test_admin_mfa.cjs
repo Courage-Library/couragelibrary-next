@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 /**
  * AUTH-1 2b-3 — admin MFA guard (offline: TS transpile + mocks; no network).
- *   MF-01 flag off: admins pass without any AAL check (current behaviour)
+ * RBAC-FIX R-A: the switch is the database flag (security_settings.admin_mfa_required, read with the session's access by
+ * fn_my_access; ADMIN_MFA_REQUIRED=true only forces it on) and the AAL comes with that answer; team = the team tables.
+ *   MF-01 flag off: every team member passes at AAL1; the server never asks auth.mfa
  *   MF-02 flag on: AAL1 admin / staff → actions + API routes denied (FORBIDDEN), pages redirected to /admin/mfa?next=…
  *   MF-03 flag on: AAL2 admin passes; an AAL error / unknown level fails closed
  *   MF-04 students unaffected: FORBIDDEN / notFound exactly as before and NO AAL lookup happens
@@ -47,8 +49,22 @@ const transpile = (module, filename) => {
 };
 require.extensions['.ts'] = transpile;
 
+// RBAC-FIX R-A: the guards read the session's access ONCE from the database (fn_my_access → lib/auth/access.ts): the
+// MFA switch is security_settings.admin_mfa_required (the DB flag; ADMIN_MFA_REQUIRED=true can only force it ON) and the
+// session's AAL comes with that answer (the JWT's aal claim) — the server never asks auth.mfa for it any more.
+const { myAccess } = require('./lib/rbac-access-fixture.cjs');
+const USERS = {
+  owner: { id: 'o1', email: 'o@b.c', app_metadata: { role: 'admin' } },
+  admin: { id: 'a1', email: 'a@b.c', app_metadata: { role: 'admin' } },
+  staff: { id: 't1', email: 't@b.c', app_metadata: { role: 'staff' } },
+  student: { id: 's1', email: 's@b.c', app_metadata: {} },
+  forged: { id: 'f1', email: 'f@b.c', app_metadata: { role: 'admin' }, user_metadata: { role: 'owner' } }, // no team row
+};
+const TEAM = { o1: 'owner', a1: 'admin', t1: 'staff' };
 let session = null;
 let aal = 'aal1';
+let dbFlag = false;
+let rpcFails = false;
 let aalCalls = 0;
 class Redirect extends Error { constructor(to) { super(`REDIRECT ${to}`); this.to = to; } }
 class NotFound extends Error { constructor() { super('NOT_FOUND'); } }
@@ -56,9 +72,15 @@ const MOCKS = {
   'server-only': {},
   'next/server': { NextResponse: { json: (b, i) => ({ body: b, status: i && i.status }) } },
   'next/navigation': { redirect: (to) => { throw new Redirect(to); }, notFound: () => { throw new NotFound(); } },
+  'next/headers': { cookies: async () => ({ getAll: () => [{ name: 'sb-x-auth-token' }], get: () => undefined, set: () => undefined }) },
   '@/lib/supabase/server': {
     createServerSupabaseClient: async () => ({
-      auth: { mfa: { getAuthenticatorAssuranceLevel: async () => { aalCalls++; return aal === 'ERR' ? { data: null, error: { message: 'x' } } : { data: { currentLevel: aal }, error: null }; } } },
+      auth: { mfa: { getAuthenticatorAssuranceLevel: async () => { aalCalls++; return { data: { currentLevel: aal }, error: null }; } } },
+      rpc: async (n) => {
+        if (n !== 'fn_my_access') throw new Error(`unexpected rpc ${n}`);
+        if (rpcFails) return { data: null, error: { message: 'fetch failed' } };
+        return { data: session && session.state === 'user' ? myAccess(ROOT, session.user, TEAM, { mfa: { required: dbFlag, aal } }) : null, error: null };
+      },
     }),
   },
   '@/lib/auth/session-state': { getSessionState: async () => session },
@@ -69,8 +91,8 @@ Module._load = function (request, parent, isMain) {
   return origLoad.call(this, request, parent, isMain);
 };
 const G = require(path.join(ROOT, 'lib/auth/require-admin.ts'));
-const asAdmin = (role = 'admin') => ({ state: 'user', user: { id: 'a1', email: 'a@b.c', app_metadata: { role } } });
-const asStudent = () => ({ state: 'user', user: { id: 's1', email: 's@b.c', app_metadata: {} } });
+const as = (who) => ({ state: 'user', user: USERS[who] });
+const KEY = { owner: 'payments.view', admin: 'syllabus.intake', staff: 'questions.view' }; // a key each one holds
 const outcome = async (fn) => {
   try {
     const r = await fn();
@@ -81,58 +103,97 @@ const outcome = async (fn) => {
     return `THROW:${e.code || e.message}`;
   }
 };
+// the switch: off, the DB flag on, or only the server env forcing it on
+const mode = (m) => {
+  dbFlag = m === 'db';
+  if (m === 'env') process.env.ADMIN_MFA_REQUIRED = 'true'; else delete process.env.ADMIN_MFA_REQUIRED;
+};
 
 (async () => {
-  await test('MF-01 flag off: admins pass, no AAL lookup', async () => {
-    delete process.env.ADMIN_MFA_REQUIRED;
-    session = asAdmin();
+  await test('MF-01 flag off: every team member passes at AAL1 (owner, admin, staff presets); the server never asks auth.mfa', async () => {
+    mode('off');
     aal = 'aal1';
     aalCalls = 0;
-    assert((await outcome(() => G.guardAdminAction())) === 'OK' && (await outcome(() => G.requireAdminPage({ path: '/admin/questions' }))) === 'OK' && aalCalls === 0, `calls ${aalCalls}`);
-  });
-
-  await test('MF-02 flag on: AAL1 admin/staff denied (actions, routes) and redirected (pages)', async () => {
-    process.env.ADMIN_MFA_REQUIRED = 'true';
-    aal = 'aal1';
-    for (const role of ['admin', 'staff']) {
-      session = asAdmin(role);
-      assert((await outcome(() => G.guardAdminAction({ allowStaff: true }))) === 'DENIED:FORBIDDEN', `${role} action`);
-      const route = await G.guardAdminRoute({ allowStaff: true });
-      assert(route.ok === false && route.response.status === 403, `${role} route`);
-      const page = await outcome(() => G.requireAdminPage({ allowStaff: true, path: '/admin/questions' }));
-      assert(page === `REDIRECT:/admin/mfa?next=${encodeURIComponent('/admin/questions')}`, page);
+    for (const who of ['owner', 'admin', 'staff']) {
+      session = as(who);
+      const k = KEY[who];
+      assert((await outcome(() => G.guardAdminAction({ permission: k }))) === 'OK' && (await outcome(() => G.requireAdminPage({ permission: k, path: '/admin/questions' }))) === 'OK'
+        && (await outcome(() => G.requireTeamPage({ path: '/admin' }))) === 'OK', who);
     }
-  });
-
-  await test('MF-03 flag on: AAL2 passes; AAL error / unknown fails closed', async () => {
-    process.env.ADMIN_MFA_REQUIRED = 'true';
-    session = asAdmin();
-    aal = 'aal2';
-    assert((await outcome(() => G.guardAdminAction())) === 'OK' && (await outcome(() => G.requireAdminPage({ path: '/admin' }))) === 'OK', 'aal2');
-    aal = 'ERR';
-    assert((await outcome(() => G.guardAdminAction())) === 'DENIED:FORBIDDEN', 'error → denied');
-    aal = null;
-    assert((await outcome(() => G.guardAdminAction())) === 'DENIED:FORBIDDEN', 'unknown → denied');
-  });
-
-  await test('MF-04 students unaffected: same denials as before, no AAL lookup', async () => {
-    for (const flag of [undefined, 'true']) {
-      if (flag) process.env.ADMIN_MFA_REQUIRED = flag; else delete process.env.ADMIN_MFA_REQUIRED;
-      session = asStudent();
-      aalCalls = 0;
-      assert((await outcome(() => G.guardAdminAction())) === 'DENIED:FORBIDDEN' && (await outcome(() => G.requireAdminPage({ path: '/admin' }))) === 'NOT_FOUND' && aalCalls === 0, `flag ${flag}: calls ${aalCalls}`);
-      session = { state: 'none' };
-      assert((await outcome(() => G.requireAdminPage({ path: '/admin' }))).startsWith('REDIRECT:/auth/login'), 'anonymous → login');
-    }
+    // an env value other than exactly "true" never turns it on
+    process.env.ADMIN_MFA_REQUIRED = 'TRUE';
+    session = as('admin');
+    assert((await outcome(() => G.guardAdminAction({ permission: KEY.admin }))) === 'OK', '"TRUE" is not "true"');
     delete process.env.ADMIN_MFA_REQUIRED;
+    assert(aalCalls === 0, `auth.mfa calls ${aalCalls}`);
+    return 'no auth.mfa call';
+  });
+
+  await test('MF-02 flag on (the DB flag, or the env forcing it): AAL1 owner / admin / staff denied (actions, routes) and sent to /admin/mfa (pages, layout)', async () => {
+    aal = 'aal1';
+    for (const m of ['db', 'env']) {
+      mode(m);
+      for (const who of ['owner', 'admin', 'staff']) {
+        session = as(who);
+        const k = KEY[who];
+        assert((await outcome(() => G.guardAdminAction({ permission: k }))) === 'DENIED:FORBIDDEN', `${m} ${who} action`);
+        const route = await G.guardAdminRoute({ permission: k });
+        assert(route.ok === false && route.response.status === 403, `${m} ${who} route`);
+        const page = await outcome(() => G.requireAdminPage({ permission: k, path: '/admin/questions' }));
+        assert(page === `REDIRECT:/admin/mfa?next=${encodeURIComponent('/admin/questions')}`, `${m} ${who} page: ${page}`);
+        const lay = await outcome(() => G.requireTeamPage({ path: '/admin' }));
+        assert(lay === `REDIRECT:/admin/mfa?next=${encodeURIComponent('/admin')}`, `${m} ${who} layout: ${lay}`);
+      }
+    }
+    mode('off');
+  });
+
+  await test('MF-03 flag on: AAL2 passes; an unknown AAL or a failed access read fails closed; the env can never turn the DB flag off', async () => {
+    mode('db');
+    aal = 'aal2';
+    session = as('admin');
+    assert((await outcome(() => G.guardAdminAction({ permission: KEY.admin }))) === 'OK' && (await outcome(() => G.requireAdminPage({ permission: KEY.admin, path: '/admin' }))) === 'OK', 'aal2');
+    process.env.ADMIN_MFA_REQUIRED = 'false';
+    aal = 'aal1';
+    assert((await outcome(() => G.guardAdminAction({ permission: KEY.admin }))) === 'DENIED:FORBIDDEN', 'ADMIN_MFA_REQUIRED=false turned the DB flag off');
+    delete process.env.ADMIN_MFA_REQUIRED;
+    aal = null;
+    assert((await outcome(() => G.guardAdminAction({ permission: KEY.admin }))) === 'DENIED:FORBIDDEN', 'unknown aal → denied');
+    aal = 'aal2';
+    rpcFails = true;
+    const a = await outcome(() => G.guardAdminAction({ permission: KEY.admin }));
+    const p = await outcome(() => G.requireAdminPage({ permission: KEY.admin, path: '/admin' }));
+    rpcFails = false;
+    assert(a === 'DENIED:FORBIDDEN' && p === 'NOT_FOUND', `failed access read: ${a} / ${p}`);
+    mode('off');
+  });
+
+  await test('MF-04 students unaffected: same denials, never sent to the MFA page; app_metadata / user_metadata roles give nothing; no auth.mfa call', async () => {
+    for (const m of ['off', 'db', 'env']) {
+      mode(m);
+      for (const who of ['student', 'forged']) {
+        for (const a of ['aal1', 'aal2']) {
+          aal = a;
+          session = as(who);
+          aalCalls = 0;
+          assert((await outcome(() => G.guardAdminAction({ permission: 'questions.view' }))) === 'DENIED:FORBIDDEN' && (await outcome(() => G.requireAdminPage({ permission: 'questions.view', path: '/admin' }))) === 'NOT_FOUND'
+            && (await outcome(() => G.requireTeamPage({ path: '/admin/mfa', allowAal1: true }))) === 'NOT_FOUND' && aalCalls === 0, `${m} ${who} ${a}`);
+        }
+      }
+      session = { state: 'none' };
+      assert((await outcome(() => G.requireAdminPage({ permission: 'questions.view', path: '/admin' }))).startsWith('REDIRECT:/auth/login'), 'anonymous → login');
+    }
+    mode('off');
   });
 
   await test('MF-05 only /admin/mfa renders at AAL1; browser-side enrol; runbook', async () => {
-    process.env.ADMIN_MFA_REQUIRED = 'true';
-    session = asAdmin();
+    mode('db');
     aal = 'aal1';
-    assert((await outcome(() => G.requireAdminPage({ allowStaff: true, path: '/admin/mfa', allowAal1: true }))) === 'OK', 'mfa page reachable at aal1');
-    delete process.env.ADMIN_MFA_REQUIRED;
+    for (const who of ['owner', 'staff']) {
+      session = as(who);
+      assert((await outcome(() => G.requireTeamPage({ path: '/admin/mfa', allowAal1: true }))) === 'OK', `mfa page reachable at aal1 (${who})`);
+    }
+    mode('off');
     const walk = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${d}/${e.name}`) : /\.(tsx?)$/.test(e.name) ? [`${d}/${e.name}`] : []));
     const users = ['app', 'components', 'lib'].flatMap(walk).filter((f) => /allowAal1:\s*true/.test(read(f)));
     assert(JSON.stringify(users) === JSON.stringify(['app/(site)/(admin-auth)/admin/mfa/page.tsx']), `allowAal1 used in ${users}`);
@@ -158,9 +219,10 @@ const outcome = async (fn) => {
     walkDir('app');
     return pages;
   })();
+  // RBAC-FIX R-A: requireTeamPage (the layout, the MFA page) or requireAdminPage({ permission, path }) (every page)
   const guardOpts = (rel) => {
-    const m = read(rel).match(/requireAdminPage\((\{[^}]*\})\)/);
-    return m ? Function(`return (${m[1]})`)() : null;
+    const m = read(rel).match(/(requireTeamPage|requireAdminPage)\((\{[^}]*\})\)/);
+    return m ? { kind: m[1], ...Function(`return (${m[2]})`)() } : null;
   };
   // the guard chain of a page file: each ancestor layout.tsx (outermost first), then the page
   const chainFor = (pageFile) => {
@@ -175,7 +237,7 @@ const outcome = async (fn) => {
   };
   const render = async (chain) => {
     for (const g of chain) {
-      const r = await outcome(() => G.requireAdminPage(g.opts));
+      const r = await outcome(() => (g.opts.kind === 'requireTeamPage' ? G.requireTeamPage(g.opts) : G.requireAdminPage(g.opts)));
       if (r !== 'OK') return r;
     }
     return '200';
@@ -197,8 +259,8 @@ const outcome = async (fn) => {
   const realResolve = (p) => chainFor(routeTree.get(p));
   const checkMfaTree = async (resolve) => {
     const errs = [];
-    process.env.ADMIN_MFA_REQUIRED = 'true';
-    session = asAdmin();
+    mode('db');
+    session = as('staff'); // the Staff preset holds /admin/questions' key (questions.view)
     aal = 'aal1';
     const mfa = await follow('/admin/mfa?next=%2Fadmin', resolve);
     if (mfa.join(' | ') !== '/admin/mfa?next=%2Fadmin → 200') errs.push(`AAL1 /admin/mfa: ${mfa.join(' | ')}`);
@@ -211,12 +273,12 @@ const outcome = async (fn) => {
     }
     aal = 'aal2';
     for (const p of ['/admin', '/admin/questions', '/admin/mfa']) if ((await render(resolve(p))) !== '200') errs.push(`AAL2 ${p} not 200`);
-    session = asStudent();
+    session = as('student');
     aal = 'aal1';
     for (const p of ['/admin', '/admin/mfa']) if ((await render(resolve(p))) !== 'NOT_FOUND') errs.push(`student ${p} not 404`);
     session = { state: 'none' };
     for (const p of ['/admin', '/admin/mfa']) if (!(await render(resolve(p))).startsWith('REDIRECT:/auth/login')) errs.push(`signed-out ${p} not → login`);
-    delete process.env.ADMIN_MFA_REQUIRED;
+    mode('off');
     return errs;
   };
 
@@ -230,10 +292,11 @@ const outcome = async (fn) => {
     // (ADMIN-MFA-UX-1: the result may be destructured for the masked account — the FIRST await in the page is still the guard)
     const pageBody = read(mfaFile).split(/export default async function \w+/)[1] || '';
     const firstAwait = pageBody.slice(pageBody.indexOf('await ')).split(';')[0];
-    assert(/^\s*(const \{ userEmail \} = )?await requireAdminPage\(\{ allowStaff: true, path: "\/admin\/mfa", allowAal1: true \}\);/m.test(read(mfaFile)) && firstAwait === 'await requireAdminPage({ allowStaff: true, path: "/admin/mfa", allowAal1: true })', `mfa page guard (first await: ${firstAwait})`);
+    // RBAC-FIX R-A: any team member (requireTeamPage), AAL1 allowed on this page only
+    assert(/^\s*(const \{ userEmail \} = )?await requireTeamPage\(\{ path: "\/admin\/mfa", allowAal1: true \}\);/m.test(read(mfaFile)) && firstAwait === 'await requireTeamPage({ path: "/admin/mfa", allowAal1: true })', `mfa page guard (first await: ${firstAwait})`);
     // the admin layout keeps the full AAL2 rule: no allowAal1, no pathname exception
     const lay = read(adminLayout);
-    assert(!/allowAal1/.test(lay) && guardOpts(adminLayout) && !guardOpts(adminLayout).allowAal1, 'admin layout must not relax AAL2');
+    assert(!/allowAal1/.test(lay) && guardOpts(adminLayout) && guardOpts(adminLayout).kind === 'requireTeamPage' && !guardOpts(adminLayout).allowAal1, 'admin layout must not relax AAL2');
     const errs = await checkMfaTree(realResolve);
     assert(errs.length === 0, errs.join('; '));
     return `/admin/mfa → ${mfaFile}`;
@@ -244,8 +307,9 @@ const outcome = async (fn) => {
     const oldTree = (p) => (p === '/admin/mfa' ? [{ f: 'app/(site)/admin/layout.tsx', opts: guardOpts('app/(site)/admin/layout.tsx') }, { f: 'mfa', opts: guardOpts(routeTree.get('/admin/mfa')) }] : realResolve(p));
     const a = await checkMfaTree(oldTree);
     assert(a.some((e) => /LOOP/.test(e)), `old tree not caught: ${a.join('; ')}`);
-    // (b) every guard on /admin/questions relaxed to allowAal1 → an AAL1 admin would get 200: the checker must fail
-    const relaxed = (p) => realResolve(p).map((g) => (p === '/admin/questions' ? { ...g, opts: { ...g.opts, allowAal1: true } } : g));
+    // (b) every guard on /admin/questions relaxed to requireTeamPage({ allowAal1: true }) → an AAL1 admin would get 200: the checker must fail
+    // (RBAC-FIX R-A: requireAdminPage has no AAL1 escape at all; the only way to relax a page is the team guard with allowAal1)
+    const relaxed = (p) => realResolve(p).map((g) => (p === '/admin/questions' ? { ...g, opts: { kind: 'requireTeamPage', path: g.opts.path, allowAal1: true } } : g));
     const b = await checkMfaTree(relaxed);
     assert(b.some((e) => /AAL1 \/admin\/questions: \/admin\/questions → 200/.test(e)), `relaxed tree not caught: ${b.join('; ')}`);
     return `caught: ${a.find((e) => /LOOP/.test(e))}`;

@@ -27,13 +27,13 @@ const log = (group: string, code: string | undefined) =>
   reportWriteFailure({ fn: "adminSearchAction", table: group, op: "select", code: code ?? null, ids: { group } });
 
 export async function adminSearchAction(raw: string): Promise<AdminSearchResponse> {
-  const auth = await guardAdminAction({ allowStaff: true });
+  const auth = await guardAdminAction({ permission: "team.dashboard" });
   if (!auth.ok) return auth;
   const q = normalizeQuery(raw);
   if (!q) return { ok: true, results: [] };
 
   const sb = createAdminServerSupabaseClient();
-  const groups = searchableGroups(auth.role, isSupportTicketsEnabled());
+  const groups = searchableGroups({ questions: auth.can("questions.view"), users: auth.can("students.view_basic"), tickets: auth.can("tickets.view") }, isSupportTicketsEnabled());
   const results: AdminSearchResult[] = [];
 
   // Questions — by id, or by text in any version (deduplicated per question)

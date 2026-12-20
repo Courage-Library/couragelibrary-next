@@ -12,8 +12,9 @@
  *         UNRECORDED, 149 money rules kept, no founding change; no BEGIN / COMMIT; proof
  *   B6-02 rollback 151: chain line; refuses while approvals exist; restores the EXACT 149 refund body (3 arguments,
  *         DEFINER, service_role only); drops the rest
- *   B6-03 the app: both refund calls pass the key mode; the admin action is ADMIN-only first, checks the reason allow-list
- *         and the payment id, needs a note for GOODWILL, calls fn_pro_refund_approve; /admin/payments is admin-only and
+ *   B6-03 the app: both refund calls pass the key mode; the admin action is guarded first by payments.refund, checks the
+ *         reason allow-list and the payment id, needs a note for GOODWILL, calls fn_pro_refund_approve; /admin/payments is
+ *         guarded by payments.view (RBAC-FIX R-A: both keys owner-only — no preset holds them, not even Admin) and
  *         shows the refund check; the service reads no name / e-mail; /billing marks refunded receipts from the user's
  *         own rows; the SECDEF allow-list follows the new signature
  *   B6-04 lib/payments/refund-rules.ts: reasons = the SQL list; every SQL reason / note has a label; lookup parsing;
@@ -141,14 +142,22 @@ function checkRollback(rb) {
   for (const d of ['DROP FUNCTION public.fn_refund_pro_payment(text, integer, text, text);', 'DROP FUNCTION public.fn_pro_refund_approve(', 'DROP FUNCTION public.fn_pro_refund_eligibility(uuid);', 'DROP TABLE public.pro_refund_approvals;', 'DROP TRIGGER trg_test_attempts_access_tier', 'ALTER TABLE public.test_attempts DROP COLUMN access_tier;']) assert(rb.includes(d), `rollback misses: ${d}`);
 }
 
-function checkApp(flows, action, page, svc, billing, allow) {
+const PERMS = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT);
+function checkApp(flows, action, page, svc, billing, allow, perms = PERMS) {
   assert((flows.match(/fn_refund_pro_payment", \{[^}]*p_gateway_mode: deps\.mode \?\? "live" \}/g) || []).length === 2, 'both refund calls must pass the key mode');
   const body = action.slice(action.indexOf('export async function recordRefundApprovalAction'));
-  assert(body.indexOf('guardAdminAction()') > 0 && body.indexOf('guardAdminAction()') < body.indexOf('.rpc("fn_pro_refund_approve"'), 'admin check before the write');
+  // RBAC-FIX R-A: the guard names its permission; refunds + the payments page are OWNER-ONLY keys (no preset holds them)
+  const G = 'guardAdminAction({ permission: "payments.refund" })';
+  assert(body.indexOf(G) > 0 && body.indexOf(G) < body.indexOf('.rpc("fn_pro_refund_approve"'), 'admin check before the write');
+  for (const k of ['payments.refund', 'payments.view']) {
+    assert(perms.ownerOnly.includes(k), `${k} must be owner-only`);
+    const holders = Object.entries(perms.presets).filter(([, p]) => p.permissions.includes(k)).map(([n]) => n);
+    assert(holders.length === 0, `${k} held by preset(s) ${holders.join(', ')} (owner-only: not even the Admin preset)`);
+  }
   assert(/if \(!PAYMENT_ID_RX\.test\(paymentId\) \|\| !isRefundReason\(payload\.reason\)\) return/.test(body), 'payment id / reason validated');
   assert(/payload\.reason === "GOODWILL" && note\.length < 5/.test(body), 'GOODWILL needs a note');
   assert(/p_admin_id: auth\.userId/.test(body), 'the admin id comes from the session, not the client');
-  assert(/await requireAdminPage\(\{ path: "\/admin\/payments" \}\);/.test(page) && /<RefundCheckPanel check=\{refundCheck\} \/>/.test(page), 'admin page + panel');
+  assert(/await requireAdminPage\(\{ permission: "payments\.view", path: "\/admin\/payments" \}\);/.test(page) && /<RefundCheckPanel check=\{refundCheck\} \/>/.test(page), 'admin page + panel');
   assert(!/\b(email|full_name|display_name|phone)\b/.test(svc.replace(/\/\*[\s\S]*?\*\//g, '')), 'the refund service must not read names / e-mails');
   assert(/admin\.rpc\("fn_pro_refund_eligibility"/.test(svc), 'eligibility from the database function');
   assert(/createServerSupabaseClient\(\)\)\.from\("payment_transactions"\)\.select\("id, refund_amount, status"\)/.test(billing) && /data-receipt-refunded=""/.test(billing), '/billing: refunded receipts from the user\'s own rows');
@@ -195,7 +204,11 @@ function checkRules(R, sql) {
       ['rollback: 149 body altered', () => checkRollback(mut(RB, "'REFUND_EXCEEDS_PAYMENT'", "'REFUND_TOO_BIG'"))],
       ['rollback: no refusal', () => checkRollback(mut(RB, "IF EXISTS (SELECT 1 FROM public.pro_refund_approvals) THEN", "IF false THEN"))],
       ['app: webhook refund without mode', () => checkApp(mut(FLOWS, 'p_gateway_refund_id: ev.refundId, p_gateway_mode: deps.mode ?? "live" }', 'p_gateway_refund_id: ev.refundId }'), ACTION, PAGE, SVC, BILLING, ALLOW)],
-      ['app: action without admin check', () => checkApp(FLOWS, mut(ACTION, '  const auth = await guardAdminAction();\n  if (!auth.ok) return auth;\n', '  const auth = { ok: true, userId: payload.paymentId, userEmail: "" };\n'), PAGE, SVC, BILLING, ALLOW)],
+      ['app: action without admin check', () => checkApp(FLOWS, mut(ACTION, '  const auth = await guardAdminAction({ permission: "payments.refund" });\n  if (!auth.ok) return auth;\n', '  const auth = { ok: true, userId: payload.paymentId, userEmail: "" };\n'), PAGE, SVC, BILLING, ALLOW)],
+      ['app: action guarded by a Staff/Admin key', () => checkApp(FLOWS, mut(ACTION, 'guardAdminAction({ permission: "payments.refund" })', 'guardAdminAction({ permission: "students.view_basic" })'), PAGE, SVC, BILLING, ALLOW)],
+      ['app: page guarded without its key', () => checkApp(FLOWS, ACTION, mut(PAGE, 'requireAdminPage({ permission: "payments.view", path: "/admin/payments" })', 'requireAdminPage({ permission: "team.dashboard", path: "/admin/payments" })'), SVC, BILLING, ALLOW)],
+      ['perms: the Admin preset holds payments.refund', () => checkApp(FLOWS, ACTION, PAGE, SVC, BILLING, ALLOW, { ...PERMS, presets: { ...PERMS.presets, admin: { ...PERMS.presets.admin, permissions: [...PERMS.presets.admin.permissions, 'payments.refund'] } } })],
+      ['perms: payments.view not owner-only', () => checkApp(FLOWS, ACTION, PAGE, SVC, BILLING, ALLOW, { ...PERMS, ownerOnly: PERMS.ownerOnly.filter((k) => k !== 'payments.view') })],
       ['app: admin id from the client', () => checkApp(FLOWS, mut(ACTION, 'p_admin_id: auth.userId', 'p_admin_id: (payload as { adminId?: string }).adminId'), PAGE, SVC, BILLING, ALLOW)],
       ['app: service reads e-mails', () => checkApp(FLOWS, ACTION, PAGE, SVC.replace('.select("order_id, receipt_number")', '.select("order_id, receipt_number, email")'), BILLING, ALLOW)],
       ['rules: a reason missing', () => checkRules({ ...loadTs('lib/payments/refund-rules.ts'), REFUND_REASONS: REASONS.slice(1) }, MIG)],

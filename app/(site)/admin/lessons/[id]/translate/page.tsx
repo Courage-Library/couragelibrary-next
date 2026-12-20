@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 /** CA-4: the published English lesson → the TRANSLATE_HI prompt → paste → parity → draft → EN | HI review → publish. */
 export default async function LessonTranslatePage({ params }: { params: Promise<{ id: string }> }) {
-  await requireAdminPage({ path: "/admin/lessons" }); // SEC-1C: first; admin only
+  await requireAdminPage({ permission: "lessons.edit", path: "/admin/lessons" }); // SEC-1C: first; admin only
   const { id } = await params;
   const r = await LessonAuthoringService.translation(id);
   if (!r.success && r.code === "NOT_FOUND") notFound();

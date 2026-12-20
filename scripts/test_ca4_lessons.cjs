@@ -319,21 +319,27 @@ test('D-01 migration 119: no BEGIN / COMMIT; new functions INVOKER + pinned sear
 
 test('S-01 admin only: nav + routes, page guards, actions guarded first, client screens import no server module, the checklist gates publishing', () => {
   const nav = read('lib/admin/nav.ts');
-  for (const r of ['/admin/prompts', '/admin/lessons/new', '/admin/lessons/[id]/translate']) assert(nav.includes(`  "${r}",`), `ADMIN_ONLY_ROUTES: ${r}`);
+  // RBAC-FIX R-A: "admin only" = a key the Staff preset lacks; ROUTE_PERMISSIONS makes the layout 404 without it
+  const { presets } = require(path.join(ROOT, 'scripts/lib/rbac-access-fixture.cjs')).readPresets(ROOT);
+  const ADMIN_KEYS = ['prompts.manage', 'lessons.edit', 'lessons.publish', 'courses.launch'];
+  for (const k of ADMIN_KEYS) assert(!presets.staff.permissions.includes(k) && presets.admin.permissions.includes(k), `${k}: the Staff preset must lack it, Admin hold it`);
+  for (const [r, k] of [['/admin/prompts', 'prompts.manage'], ['/admin/lessons/new', 'lessons.edit'], ['/admin/lessons/[id]/translate', 'lessons.edit']]) assert(nav.includes(`  ["${r}", "${k}"],`), `ROUTE_PERMISSIONS: ${r} → ${k}`);
   // ADMIN-IA-1: the generator is the Lessons page's "New lesson" action (a verb, never a sidebar item); templates in Settings
   // (ADMIN-UX-16 D1: a Settings tab, still admin only)
-  assert(/\{ label: "New lesson", href: "\/admin\/lessons\/new", access: "admin", inPage: true \}/.test(nav) && /\{ label: "Prompt templates", href: "\/admin\/prompts", access: "admin" \}/.test(nav) && /label: "Settings", href: "\/admin\/access", icon: "settings", access: "staff",\s*tabs: \[[^\]]*\{ label: "Prompt templates", href: "\/admin\/prompts", access: "admin" \}/.test(nav), 'nav');
-  for (const f of ['app/(site)/admin/prompts/page.tsx', 'app/(site)/admin/lessons/new/page.tsx', 'app/(site)/admin/lessons/[id]/translate/page.tsx']) {
+  assert(/\{ label: "New lesson", href: "\/admin\/lessons\/new", permission: "lessons\.edit", inPage: true \}/.test(nav) && /\{ label: "Prompt templates", href: "\/admin\/prompts", permission: "prompts\.manage" \}/.test(nav) && /label: "Settings", href: "\/admin\/access", icon: "settings", permission: "pricing\.manage",\s*tabs: \[[^\]]*\{ label: "Prompt templates", href: "\/admin\/prompts", permission: "prompts\.manage" \}/.test(nav), 'nav');
+  for (const [f, k] of [['app/(site)/admin/prompts/page.tsx', 'prompts.manage'], ['app/(site)/admin/lessons/new/page.tsx', 'lessons.edit'], ['app/(site)/admin/lessons/[id]/translate/page.tsx', 'lessons.edit']]) {
     const s = read(f);
-    assert(/await requireAdminPage\(\{ path: [^}]*\}\)/.test(s) && !/allowStaff/.test(s), `${f}: admin page guard`);
+    assert(s.includes(`await requireAdminPage({ permission: "${k}", path: `) && !/allowStaff/.test(s), `${f}: admin page guard (${k})`);
   }
   for (const [f, n] of [['app/(site)/admin/prompts/actions.ts', 2], ['app/(site)/admin/lessons/actions.ts', 8 /* + CA-7 launch, exam note draft / publish; EXAM-NOTE-PROMPT-1 copy prompt */]]) {
     const fns = read(f).split(/export async function /).slice(1);
     assert(fns.length === n, `${f}: ${fns.length} actions`);
     for (const x of fns) {
-      const at = x.indexOf('const __auth = await guardAdminAction()');
+      const g = /const __auth = await guardAdminAction\(\{ permission: "([a-z_.]+)" \}\)/.exec(x);
+      const at = g ? g.index : -1;
       const b = x.lastIndexOf('{\n', at);
       assert(at > 0 && b > 0 && x.slice(b + 2, at).trim() === '' && !/allowStaff/.test(x), `${f}: not guarded first: ${x.slice(0, 40)}`);
+      assert(ADMIN_KEYS.includes(g[1]), `${f}: ${x.slice(0, 40)} guard key ${g[1]} is not admin-only`);
     }
   }
   const pub = read('app/(site)/admin/lessons/actions.ts');

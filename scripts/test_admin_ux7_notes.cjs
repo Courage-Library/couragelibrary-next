@@ -111,7 +111,11 @@ const PAGE = 'app/(site)/admin/exams/notes/page.tsx';
 const ACTIONS = 'app/(site)/admin/lessons/actions.ts';
 
 /** pinned on main c34883e3 (unchanged by ADMIN-UX-7) — a change here is a server / rule change, not UI */
-const PIN = { actions: '8cfb85ed38a5bec9', service: '879b4f9f9f5c606b', contract: '127508e605536258' };
+// RBAC-FIX R-A (owner GO 20 Dec 2026): actions + service re-pinned (guard names its permission) — the only change in both is
+// guardAdminAction() → { permission: "lessons.edit" | "lessons.publish" }; the contract is unchanged
+const PIN = { actions: '25fdd9dc115659c5', service: 'fbb15a38d7dd72db', contract: '127508e605536258' };
+// RBAC-FIX R-A: "admin only" = a key the Staff preset lacks
+const STAFF_N = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets.staff.permissions;
 
 const STUBS = {
   'next/link': { __esModule: true, default: ({ href, children, prefetch, ...p }) => h('a', { href, ...p }, children) },
@@ -164,7 +168,10 @@ const fnOf = (src, name) => (src.match(new RegExp(`^export async function ${name
   await test('N-01 server unchanged: note actions (admin guard first), exam-note.service and the paste contract byte-pinned', () => {
     const rule = (act, svc, con) => {
       const fns = ['saveExamNoteDraftAction', 'examNotePromptAction', 'publishExamNoteAction'].map((n) => fnOf(act, n));
-      for (const f of fns) assert(f && /guardAdminAction\(\) \/\*[^*]*admin only \*\//.test(f), 'each note action: the admin guard first');
+      for (const f of fns) {
+        const key = (f.split('\n')[1] || '').match(/^\s*const __auth = await guardAdminAction\(\{ permission: "([a-z_.]+)" \}\) \/\*[^*]*admin only \*\//);
+        assert(key && !STAFF_N.includes(key[1]), 'each note action: the admin guard first');
+      }
       assert(sha(fns.join('')) === PIN.actions, `note actions changed (${sha(fns.join(''))})`);
       assert(sha(svc) === PIN.service, `exam-note.service.ts changed (${sha(svc)})`);
       assert(sha(con) === PIN.contract, `lib/lessons/exam-note.ts changed (${sha(con)})`);
@@ -173,7 +180,7 @@ const fnOf = (src, name) => (src.match(new RegExp(`^export async function ${name
     const svc = read('services/learning/exam-note.service.ts');
     const con = read('lib/lessons/exam-note.ts');
     rule(act, svc, con);
-    fires(() => rule(swap(act, 'export async function publishExamNoteAction(id: string) {\n  const __auth = await guardAdminAction()', 'export async function publishExamNoteAction(id: string) {\n  const __auth = await guardAdminAction({ allowStaff: true })'), svc, con), 'staff allowed to publish');
+    fires(() => rule(swap(act, 'export async function publishExamNoteAction(id: string) {\n  const __auth = await guardAdminAction({ permission: "lessons.publish" })', 'export async function publishExamNoteAction(id: string) {\n  const __auth = await guardAdminAction({ permission: "knowledge.publish" })'), svc, con), 'staff allowed to publish');
     fires(() => rule(act, swap(svc, 'fn_exam_note_publish', 'fn_exam_note_publish_now'), con), 'publish rule changed');
     fires(() => rule(act, svc, swap(con, 'EXAM_NOTE_MAX_BLOCKS = 40', 'EXAM_NOTE_MAX_BLOCKS = 80')), 'validation loosened');
     return '3 actions + service + contract';
@@ -183,7 +190,8 @@ const fnOf = (src, name) => (src.match(new RegExp(`^export async function ${name
     const rule = (src) => {
       const c = code(src);
       assert(/^import "server-only";/m.test(c), '"server-only"');
-      const g = c.indexOf('await guardAdminAction()');
+      const g = c.indexOf('await guardAdminAction({ permission: "lessons.edit" })'); // RBAC-FIX R-A: lessons.edit, outside the Staff preset
+      assert(!STAFF_N.includes('lessons.edit'), 'lessons.edit is outside the Staff preset');
       const cl = c.indexOf('createAdminServerSupabaseClient()', c.indexOf('export async function loadNoteExtras'));
       assert(g > 0 && cl > g && /if \(!auth\.ok\) return/.test(c), 'the admin guard before the service client');
       assert(!/\.(insert|update|delete|upsert|rpc)\(/.test(c), 'reads only (no insert / update / delete / upsert / rpc)');
@@ -361,7 +369,8 @@ const fnOf = (src, name) => (src.match(new RegExp(`^export async function ${name
   await test('N-10 the page: ?topic checked against the exam\'s topics; English = the public published read; picker URL unchanged', () => {
     const rule = (src) => {
       const c = code(src);
-      assert(/await requireAdminPage\(\{ path: "\/admin\/exams\/notes" \}\);/.test(c) && c.indexOf('requireAdminPage') < c.indexOf('loadNoteExtras('), 'the page guard first');
+      // RBAC-FIX R-A: admin only = lessons.edit, a key the Staff preset lacks
+      assert(/await requireAdminPage\(\{ permission: "lessons\.edit", path: "\/admin\/exams\/notes" \}\);/.test(c) && !STAFF_N.includes('lessons.edit') && c.indexOf('requireAdminPage') < c.indexOf('loadNoteExtras('), 'the page guard first');
       assert(/const \{ exam \} = await searchParams;/.test(c), 'the ?exam= contract');
       assert(/const topicId = topic && topics\.some\(\(t\) => t\.nodeId === topic\) \? topic : null;/.test(c), '?topic must be a topic of the exam');
       assert(/getPublishedExamNote\(selectedId, topicId, "en"\)/.test(c) && /english\.language === "en"/.test(c), 'the published English note (public read)');

@@ -203,7 +203,12 @@ test('U-5 the shell makes no database queries (session only)', () => {
     .map(rel)
     .filter((f) => /\.from\(|\.rpc\(|createAdminServerSupabaseClient|AdminService/.test(read(f)));
   assert(bad.length === 0, bad.join(', '));
-  assert(/auth\.getUser\(\)/.test(read('components/shell/app-shell.tsx')), 'AppShell must read the session with auth.getUser()');
+  // RBAC-FIX R-A: AppShell reads the session through getAccess() (lib/auth/access.ts: React cache, shared with the page
+  // guards) — auth.getUser() via getSessionState plus the session's own team-access read (fn_my_access), nothing else
+  const shell = read('components/shell/app-shell.tsx');
+  const acc = read('lib/auth/access.ts');
+  assert(/import \{ getAccess \} from "@\/lib\/auth\/access";/.test(shell) && /getAccess\(\)/.test(shell), 'AppShell must read the session with getAccess()');
+  assert(/getSessionState<SessionUser>\(supabase\)/.test(acc) && (acc.match(/\.rpc\(/g) || []).length === 1 && /\.rpc\("fn_my_access"\)/.test(acc) && !/\.from\(/.test(acc), 'getAccess: the session + fn_my_access only');
 });
 
 test('U-6 English only: the Bulk Import Studio has no Hindi generation option (decision #35)', () => {

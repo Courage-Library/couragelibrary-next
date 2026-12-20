@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
  * split, the newest lesson time and the picker's categories are extra reads (coverage-sections.service, read only).
  */
 export default async function CoveragePage({ searchParams }: { searchParams: Promise<{ exam?: string }> }) {
-  await requireAdminPage({ path: "/admin/coverage" }); // admin only
+  await requireAdminPage({ permission: "system.view", path: "/admin/coverage" }); // admin only
   const { exam } = await searchParams;
   const exams = await CoverageService.listExams();
   const list = exams.success ? exams.data : [];

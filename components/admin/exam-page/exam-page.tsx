@@ -23,9 +23,19 @@ import { TabOverview } from "./tab-overview";
 import { TabPosts } from "./tab-posts";
 import { TabSyllabus } from "./tab-syllabus";
 
+export interface ExamPageCan {
+  publish: boolean;
+  archive: boolean;
+  delete: boolean;
+  logo: boolean;
+  coverage: boolean;
+}
+
 export interface ExamPageProps {
   exam: { id: string; isActive: boolean; bodyName: string | null; categoryName: string | null; logo: ExamLogo | null; logoOverride: ExamLogo | null; /** there is a student page to open */ viewable: boolean } & ExamDetails;
-  isAdmin: boolean;
+  /** RBAC-FIX R-A: each control by its own permission (publish / archive / delete are owner-only; logo exams.branding;
+   *  coverage = the Coverage & launch page, for the Overview fix link) */
+  can: ExamPageCan;
   /** just added: the same tabs with a "Next →" through them */
   isNew: boolean;
   initialTab: ExamTabKey;
@@ -51,7 +61,7 @@ const DOT: Record<TabState, string> = { blocked: "bg-danger-600", advice: "bg-wa
  * screen, six tabs. What passes, what blocks and what may be published, archived or deleted is decided on the server;
  * hiding a button here is for clarity only.
  */
-export function ExamPage({ exam, isAdmin, isNew, initialTab, orgs, categories, cycle, cycleUnreadable, posts, syllabus, guides, sourcesVerified, report, dependents }: ExamPageProps) {
+export function ExamPage({ exam, can, isNew, initialTab, orgs, categories, cycle, cycleUnreadable, posts, syllabus, guides, sourcesVerified, report, dependents }: ExamPageProps) {
   const router = useRouter();
   const [tab, setTab] = useState<ExamTabKey>(initialTab);
   const [notice, setNotice] = useState<string | null>(null);
@@ -118,7 +128,7 @@ export function ExamPage({ exam, isAdmin, isNew, initialTab, orgs, categories, c
   }));
   // Details and Cycle stay mounted while hidden, so an unsaved change survives a look at another tab
   const PANELS: Record<ExamTabKey, ReactNode> = {
-    overview: <TabOverview examId={exam.id} report={report} isAdmin={isAdmin} ai={ai("overview")} onGo={go} onReload={reload} checking={checking} />,
+    overview: <TabOverview examId={exam.id} report={report} canAdminFix={can.coverage} ai={ai("overview")} onGo={go} onReload={reload} checking={checking} />,
     details: (
       <TabDetails
         examId={exam.id}
@@ -138,6 +148,12 @@ export function ExamPage({ exam, isAdmin, isNew, initialTab, orgs, categories, c
   };
   const next = nextExamTab(tab);
   const ref = { id: exam.id, title: exam.title, slug: exam.slug, isActive: exam.isActive };
+  // the ⋯ menu holds only what the viewer may do (no menu when nothing is left)
+  const menu = [
+    ...(can.logo ? [{ label: "Change logo", onSelect: () => setDialog("logo") }] : []),
+    ...(can.archive ? [{ label: "Archive exam…", onSelect: () => setDialog("archive") }] : []),
+    ...(can.delete ? [{ label: "Delete exam…", onSelect: () => setDialog("delete"), danger: true }] : []),
+  ];
 
   return (
     <div className="flex flex-col gap-4 font-sans text-cl-charcoal" data-exam-page="">
@@ -160,27 +176,17 @@ export function ExamPage({ exam, isAdmin, isNew, initialTab, orgs, categories, c
               </>
             }
             actions={
-              isAdmin && (
-                <RowMenu
-                  label={`More actions for ${exam.title}`}
-                  triggerClass={btnIcon}
-                  items={[
-                    { label: "Change logo", onSelect: () => setDialog("logo") },
-                    { label: "Archive exam…", onSelect: () => setDialog("archive") },
-                    { label: "Delete exam…", onSelect: () => setDialog("delete"), danger: true },
-                  ]}
-                />
-              )
+              menu.length > 0 && <RowMenu label={`More actions for ${exam.title}`} triggerClass={btnIcon} items={menu} />
             }
             primary={
-              isAdmin && (
+              can.publish && (
                 <button type="button" className={btnPrimary} disabled={publish.disabled} title={publish.reason ?? undefined} aria-describedby={publish.reason ? "publish-reason" : undefined} onClick={() => setDialog("publish")} data-publish="">
                   Publish…
                 </button>
               )
             }
           />
-          {isAdmin && publish.reason && (
+          {can.publish && publish.reason && (
             <p id="publish-reason" className="sr-only">
               {publish.reason}
             </p>
@@ -199,7 +205,7 @@ export function ExamPage({ exam, isAdmin, isNew, initialTab, orgs, categories, c
         <ProgressBar label="Ready" value={report.readinessScore} hideLabel showValue={false} className="w-36" />
         <p className="min-w-0 flex-1 basis-60 text-body-sm text-cl-charcoal">
           <strong className={cn("font-semibold", line.blocked && "text-danger-700")}>{line.lead}</strong> {line.rest}
-          {!isAdmin && !exam.isActive && " An admin publishes the exam."}
+          {!can.publish && !exam.isActive && " The owner publishes the exam."}
         </p>
         <button type="button" className={cn(studioQuietAction, "max-sm:-ml-3")} onClick={() => go("overview")} data-see-checks="">
           See all checks <span aria-hidden="true">→</span>
@@ -224,14 +230,12 @@ export function ExamPage({ exam, isAdmin, isNew, initialTab, orgs, categories, c
         )}
       </div>
 
-      {isAdmin && (
-        <>
-          <PublishConfirm exam={ref} cycleId={cycle?.id ?? null} open={dialog === "publish"} onClose={closeDialog} onDone={done} />
-          <ArchiveConfirm exam={ref} open={dialog === "archive"} onClose={closeDialog} onDone={done} given={dependents} />
-          <DeleteConfirm exam={ref} open={dialog === "delete"} onClose={closeDialog} given={dependents} />
-          {dialog === "logo" && <ExamLogoDrawer examId={exam.id} examTitle={exam.title} bodyName={exam.bodyName ?? "its conducting body"} current={exam.logoOverride} onClose={closeDialog} onDone={done} />}
-        </>
-      )}
+      <>
+        {can.publish && <PublishConfirm exam={ref} cycleId={cycle?.id ?? null} open={dialog === "publish"} onClose={closeDialog} onDone={done} />}
+        {can.archive && <ArchiveConfirm exam={ref} open={dialog === "archive"} onClose={closeDialog} onDone={done} given={dependents} />}
+        {can.delete && <DeleteConfirm exam={ref} open={dialog === "delete"} onClose={closeDialog} given={dependents} />}
+        {can.logo && dialog === "logo" && <ExamLogoDrawer examId={exam.id} examTitle={exam.title} bodyName={exam.bodyName ?? "its conducting body"} current={exam.logoOverride} onClose={closeDialog} onDone={done} />}
+      </>
     </div>
   );
 }

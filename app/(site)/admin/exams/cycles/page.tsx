@@ -21,7 +21,7 @@ interface Props {
  * Tests › Test programs (/admin/mock-tests/programs). Same guard, same URL (?category=<exam slug>), same reads.
  */
 export default async function AdminSchedulesPage({ searchParams }: Props) {
-  await requireAdminPage({ allowStaff: true, path: "/admin/exams/cycles" });
+  await requireAdminPage({ permission: "exams.edit", path: "/admin/exams/cycles" });
   const params = await searchParams;
   const categoryFilter = params.category;
 

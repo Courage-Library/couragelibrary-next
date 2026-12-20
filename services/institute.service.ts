@@ -198,9 +198,9 @@ export class InstituteService {
       }
 
       const rpcCall = supabase.rpc.bind(supabase);
-      const { data: facCheck } = await rpcCall("fn_has_batch_faculty_access", {
+      // RBAC-FIX 179 (G6): the caller's own answer (identity = auth.uid(); the two-argument helper has no client EXECUTE)
+      const { data: facCheck } = await rpcCall("fn_batch_faculty_access_self", {
         p_batch_id: batchId,
-        p_user_id: user.id,
       });
       hasFacultyAccess = !!facCheck;
     }

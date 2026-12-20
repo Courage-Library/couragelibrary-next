@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 /** CA-2 / SYLLABUS-PROMPT-2: exam + cycle + tier → the prompt → paste the AI syllabus, match it to the master tree,
  * decide every item, then create a DRAFT. */
 export default async function SyllabusIntakePage() {
-  await requireAdminPage({ path: "/admin/syllabus/intake" }); // admin only: decisions write the master tree
+  await requireAdminPage({ permission: "syllabus.intake", path: "/admin/syllabus/intake" }); // admin only: decisions write the master tree
   const sb = createAdminServerSupabaseClient();
   const [exams, cycles, sessions, template, tree] = await Promise.all([
     sb.from("exams").select("id, title, slug").order("title"),

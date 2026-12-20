@@ -6,7 +6,7 @@
  *   - loadCourseData (cached, tag "learn" — every lesson publish revalidates it): PUBLISHED-ONLY public data — the
  *     outline (fn_exam_course_outline = published syllabus ∩ servable lessons), the syllabus read model, master paths,
  *     reading minutes per lesson (word count) and the servable practice count per master topic.
- *   - getCourse (per request): LIVE launch (else 404; staff / admin may PREVIEW an unlaunched course — noindex,
+ *   - getCourse (per request): LIVE launch (else 404; a team member with lessons.preview may PREVIEW an unlaunched course — noindex,
  *     labelled), access per lesson from its master-chapter position + settings (payments off → free), and the
  *     signed-in student's own progress (ONE record per lesson, any language — migration 135).
  * No user id is ever accepted from the caller; the session decides.
@@ -15,7 +15,7 @@ import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { must } from "@/lib/data/read-error";
 import { createAdminServerSupabaseClient, createServerSupabaseClient, createPublicServerSupabaseClient } from "@/lib/supabase/server";
-import { getSessionState } from "@/lib/auth/session-state";
+import { getAccess } from "@/lib/auth/access";
 import { accessMany } from "@/lib/access/policy";
 import { userContentLanguage } from "@/lib/exams/exam-page-server";
 import { LearningResolverService } from "@/services/learning/learning-resolver.service";
@@ -102,7 +102,7 @@ export interface CourseView extends CourseStructure {
   exam: { slug: string; title: string };
   state: "AVAILABLE" | "NO_SYLLABUS";
   language: "en" | "hi";
-  /** staff / admin looking at a course that is not launched (noindex, labelled) */
+  /** a team member with lessons.preview (MFA included) looking at a course that is not launched (noindex, labelled) */
   preview: boolean;
   signedIn: boolean;
   continueLesson: { href: string; name: string; started: boolean; subject: string | null; topic: string | null } | null;
@@ -118,11 +118,11 @@ export function courseLessonHref(l: { href: string; hiAvailable: boolean }, exam
 const getCourseCached = cache(async (examSlug: string): Promise<CourseView | null> => {
     if (!SLUG_RE.test(examSlug || "")) return null;
     const supabase = await createServerSupabaseClient();
-    const [data, session] = await Promise.all([loadCourseData(examSlug), getSessionState(supabase)]);
+    // RBAC-FIX R-A (G4): the session and its permissions from the one access read; preview = lessons.preview, MFA included
+    const [data, session] = await Promise.all([loadCourseData(examSlug), getAccess()]);
     if (!data) return null;
     const isLive = await isCourseLive(data.exam.id);
-    const role = session.state === "user" ? (session.user.app_metadata as { role?: string } | undefined)?.role : undefined;
-    const preview = !isLive && (role === "admin" || role === "staff");
+    const preview = !isLive && session.state === "user" && session.access.permissions.has("lessons.preview");
     if (!isLive && !preview) return null;
 
     const ids = data.lessons.map((l) => l.documentId);

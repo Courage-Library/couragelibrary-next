@@ -26,7 +26,7 @@ const done = () => {
 };
 
 export async function uploadBrandAssetAction(formData: FormData): Promise<BrandResult> {
-  const auth = await guardAdminAction(); // admin only
+  const auth = await guardAdminAction({ permission: "system.branding" }); // admin only
   if (!auth.ok) return auth;
   const key = formData.get("key");
   const alt = String(formData.get("alt") || "").trim();
@@ -65,7 +65,7 @@ export async function uploadBrandAssetAction(formData: FormData): Promise<BrandR
 }
 
 export async function removeBrandAssetAction(input: { key: string }): Promise<BrandResult> {
-  const auth = await guardAdminAction(); // admin only
+  const auth = await guardAdminAction({ permission: "system.branding" }); // admin only
   if (!auth.ok) return auth;
   if (!isBrandKey(input?.key)) return actionFailure("VALIDATION", "Unknown brand slot.");
   const db = createAdminServerSupabaseClient();

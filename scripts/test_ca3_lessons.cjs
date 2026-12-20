@@ -150,17 +150,24 @@ test('M-01 the MDX path is retired: every legacy writer fails closed', () => {
 
 test('S-01 admin only: routes, page guards, action guards, client imports', () => {
   const nav = read('lib/admin/nav.ts');
-  assert(/"\/admin\/lessons",\n  "\/admin\/lessons\/\[id\]",/.test(nav) && /\{\s*label: "Lessons", href: "\/admin\/lessons", icon: "learning", access: "admin",/.test(nav), 'nav + ADMIN_ONLY_ROUTES');
+  // RBAC-FIX R-A: "admin only" = a key the Staff preset lacks (lessons.edit for the pages / menu; lessons.publish and
+  // courses.launch for those actions); ROUTE_PERMISSIONS makes the layout 404 without it
+  const { presets } = require(path.join(ROOT, 'scripts/lib/rbac-access-fixture.cjs')).readPresets(ROOT);
+  const ADMIN_KEYS = ['lessons.edit', 'lessons.publish', 'courses.launch'];
+  for (const k of ADMIN_KEYS) assert(!presets.staff.permissions.includes(k) && presets.admin.permissions.includes(k), `${k}: the Staff preset must lack it, Admin hold it`);
+  assert(/\["\/admin\/lessons", "lessons\.edit"\],\n  \["\/admin\/lessons\/\[id\]", "lessons\.edit"\],/.test(nav) && /\{\s*label: "Lessons", href: "\/admin\/lessons", icon: "learning", permission: "lessons\.edit",/.test(nav), 'nav + ROUTE_PERMISSIONS');
   for (const f of ['app/(site)/admin/lessons/page.tsx', 'app/(site)/admin/lessons/[id]/page.tsx']) {
     const s = read(f);
-    assert(/await requireAdminPage\(\{ path: "\/admin\/lessons" \}\)/.test(s) && !/allowStaff/.test(s), `${f}: admin page guard`);
+    assert(/await requireAdminPage\(\{ permission: "lessons\.edit", path: "\/admin\/lessons" \}\)/.test(s) && !/allowStaff/.test(s), `${f}: admin page guard`);
   }
   const fns = read('app/(site)/admin/lessons/actions.ts').split(/export async function /).slice(1);
   assert(fns.length === 8, `actions: ${fns.length}`); // CA-3 draft + publish; CA-4 generated draft + translation draft; CA-7 course launch + exam note draft / publish; EXAM-NOTE-PROMPT-1 copy prompt
   for (const f of fns) {
-    const at = f.indexOf('const __auth = await guardAdminAction()');
+    const g = /const __auth = await guardAdminAction\(\{ permission: "([a-z_.]+)" \}\)/.exec(f);
+    const at = g ? g.index : -1;
     const body = f.lastIndexOf('{\n', at);
     assert(at > 0 && body > 0 && f.slice(body + 2, at).trim() === '' && !/allowStaff/.test(f), `not guarded first: ${f.slice(0, 40)}`);
+    assert(ADMIN_KEYS.includes(g[1]), `${f.slice(0, 40)}: guard key ${g[1]} is not an admin-only lessons key`);
   }
   const ed = read('components/admin/lessons/lesson-editor.tsx');
   assert(/^"use client";/.test(ed) && !/@\/services\/|@\/lib\/supabase/.test(ed), 'client editor imports a server module');

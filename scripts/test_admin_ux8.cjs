@@ -8,13 +8,14 @@
  *   U8-03 Recent: this browser only, max 5, never a Users-scope search / a user result / an e-mail, cleared on sign out,
  *         every storage access guarded (a throwing storage never breaks the panel)
  *   U8-04 role: Pages = the role-filtered nav (staff never sees an admin-only page); staff has no Users chip; tickets
- *         only while support is on
+ *         only while support is on (RBAC-FIX R-A: "staff" / "admin" = the Staff / Admin preset viewers, by permission)
  *   U8-05 keyboard: Ctrl/Cmd+K opens, Esc closes (native dialog cancel), ↑ ↓ move, Enter opens; combobox + listbox
  *   U8-06 crumb label: replaces ONLY the last part's text (same href, same length); tied to its pathname (another page
  *         never shows it); no label = today's path; one Breadcrumb nav, none in pages
  *   U8-07 no <header> in the panel or the menu (the signed-in smoke counts exactly one visible header)
  *   U8-08 scope counts "6+" at the server's cap; All view 3 per group + "+N more"; match highlighting
- *   U8-09 HARD STOP pins: the search server code (actions.ts, search-core.ts) is byte-identical to before ADMIN-UX-8;
+ *   U8-09 HARD STOP pins: the search server code (actions.ts, search-core.ts) is byte-identical to before ADMIN-UX-8
+ *         (RBAC-FIX R-A re-pinned both: the guard names its permission, groups by permission);
  *         the new client code imports no student-site module; only the admin layout renders the bar
  *   U8-10 negative controls: every rule above fires on a broken variant
  * Run: node scripts/test_admin_ux8.cjs
@@ -62,6 +63,15 @@ const UI = 'lib/admin/search-ui.ts';
 const STORE = 'lib/admin/crumb-label.ts';
 const LAYOUT = 'app/(site)/admin/layout.tsx';
 const NAV = loadTs('lib/admin/nav.ts');
+// RBAC-FIX R-A: viewers come from the presets — lib/admin/viewer.ts presetViewer (imports "@/lib/auth/permissions": the
+// alias is resolved as the app does)
+const resolveFilename = Module._resolveFilename;
+Module._resolveFilename = function (request, ...rest) {
+  return resolveFilename.call(this, request.startsWith('@/') ? path.join(ROOT, `${request.slice(2)}.ts`) : request, ...rest);
+};
+const VIEWER = loadTs('lib/admin/viewer.ts');
+const STAFF = VIEWER.presetViewer('staff');
+const ADMIN = VIEWER.presetViewer('admin');
 const ALL_ON = { ADAPTIVE: true, LIVE_TESTS: true, SUPPORT: true, PAYMENTS: true };
 const SRC = { header: read(HEADER), search: read(SEARCH), crumb: read(CRUMB), ui: read(UI), store: read(STORE), layout: read(LAYOUT) };
 
@@ -88,7 +98,7 @@ function ruleMenu(h) {
   const m = menuOf(h);
   const menu = m.slice(m.indexOf('role="menu"'));
   assert(m.includes('role="menu"') && /aria-haspopup="menu"/.test(m) && /aria-expanded=\{open\}/.test(m), 'menu button pattern');
-  assert(/\{firstName && <span[^>]*>\{firstName\}<\/span>\}/.test(menu) && /\{role === "admin" \? "Admin" : "Staff"\}/.test(menu) && /data-badge=""/.test(menu), 'name + square role tag in the menu');
+  assert(/\{firstName && <span[^>]*>\{firstName\}<\/span>\}/.test(menu) && /data-badge="">\s*\{label\}\s*<\/span>/.test(menu) && /function AccountMenu\(\{ label, firstName, pathname \}/.test(m) && /<AccountMenu label=\{viewer\.label\}/.test(code(h)), 'name + square role tag in the menu (RBAC-FIX R-A: viewer.label from the session)');
   const items = [...menu.matchAll(/role="menuitem"/g)].length;
   assert(items === 2, `exactly 2 menu items (student site, sign out), found ${items}`);
   assert(/<Link href="\/" role="menuitem"[\s\S]{0,200}?>\s*View student site/.test(menu), '"View student site" is a <Link href="/"> menu item');
@@ -140,25 +150,31 @@ function ruleRecent(ui, search, header) {
 
 function ruleRole(ui, search, layout) {
   const U = loadTs(UI, ui);
-  const staffNav = NAV.visibleNav('staff', ALL_ON);
-  const adminNav = NAV.visibleNav('admin', ALL_ON);
+  const staffNav = NAV.visibleNav(STAFF.can, ALL_ON);
+  const adminNav = NAV.visibleNav(ADMIN.can, ALL_ON);
   const staffPages = U.pageResults(NAV.searchEntries(staffNav), 'a').concat(U.goToPages(NAV.searchEntries(staffNav)));
-  const leak = staffPages.filter((p) => NAV.isAdminOnlyPath(p.href.split(/[?#]/)[0]));
+  // was isAdminOnlyPath: a page whose key (routePermission, the layout's lookup) the Staff preset lacks
+  const leak = staffPages.filter((p) => { const k = NAV.routePermission(p.href.split(/[?#]/)[0]); return k && !STAFF.can(k); });
   assert(staffPages.length > 0 && leak.length === 0, `staff Pages list an admin-only page: ${leak.map((p) => p.href).join(', ')}`);
   assert(U.pageResults(NAV.searchEntries(adminNav), 'coverage').some((p) => p.href === '/admin/coverage'), 'admin Pages find an admin page (control)');
   // a page action of the nav (whichever exists: the nav is UX-16's / other lanes' to change) is found inside Pages
   const act = NAV.searchEntries(adminNav).find((e) => e.kind === 'action');
-  assert(act && U.pageResults(NAV.searchEntries(adminNav), act.label).some((p) => p.group === 'Actions' && p.href === act.href) && U.inScope(U.pageResults(NAV.searchEntries(adminNav), act.label), 'Pages', U.scopesFor('admin', true)).length > 0, `page actions are inside Pages (${act ? act.label : 'no action in the nav'})`);
-  assert(JSON.stringify(U.scopesFor('staff', true)) === '["All","Questions","Tickets","Pages"]', `staff chips: ${JSON.stringify(U.scopesFor('staff', true))}`);
-  assert(JSON.stringify(U.scopesFor('admin', true)) === '["All","Questions","Users","Tickets","Pages"]' && JSON.stringify(U.scopesFor('admin', false)) === '["All","Questions","Users","Pages"]', 'admin chips; Tickets only while on');
-  assert(!/users/i.test(U.placeholderFor('staff', true)) && /users/.test(U.placeholderFor('admin', true)) && !/tickets/.test(U.placeholderFor('admin', false)), 'placeholder follows the role and flag');
-  assert(U.ticketsOnIn(NAV.visibleNav('staff', ALL_ON)) === true && U.ticketsOnIn(NAV.visibleNav('admin', { ...ALL_ON, SUPPORT: false })) === false, 'tickets follow the SUPPORT flag of the nav');
+  assert(act && U.pageResults(NAV.searchEntries(adminNav), act.label).some((p) => p.group === 'Actions' && p.href === act.href) && U.inScope(U.pageResults(NAV.searchEntries(adminNav), act.label), 'Pages', U.scopesFor(ADMIN.viewer.searchUsers, true)).length > 0, `page actions are inside Pages (${act ? act.label : 'no action in the nav'})`);
+  const sU = STAFF.viewer.searchUsers;
+  const aU = ADMIN.viewer.searchUsers;
+  // RBAC-FIX R-A: the Users chip = students.view_basic, the key of the Students page the server search checks too
+  assert(/searchUsers: ctx\.can\("students\.view_basic"\)/.test(code(read('lib/admin/viewer.ts'))) && NAV.routePermission('/admin/students') === 'students.view_basic', 'viewer.searchUsers is not the Students page key');
+  assert(JSON.stringify(U.scopesFor(sU, true)) === '["All","Questions","Tickets","Pages"]', `staff chips: ${JSON.stringify(U.scopesFor(sU, true))}`);
+  assert(JSON.stringify(U.scopesFor(aU, true)) === '["All","Questions","Users","Tickets","Pages"]' && JSON.stringify(U.scopesFor(aU, false)) === '["All","Questions","Users","Pages"]', 'admin chips; Tickets only while on');
+  assert(!/users/i.test(U.placeholderFor(sU, true)) && /users/.test(U.placeholderFor(aU, true)) && !/tickets/.test(U.placeholderFor(aU, false)), 'placeholder follows the role and flag');
+  assert(U.ticketsOnIn(NAV.visibleNav(STAFF.can, ALL_ON)) === true && U.ticketsOnIn(NAV.visibleNav(ADMIN.can, { ...ALL_ON, SUPPORT: false })) === false, 'tickets follow the SUPPORT flag of the nav');
   // a Users result can never show for staff, even if one arrived (the server sends none to staff)
   const fake = [{ group: 'Users', id: 'u', label: 'x', detail: null, href: '/admin/students' }];
-  assert(U.inScope(fake, 'All', U.scopesFor('staff', true)).length === 0 && U.inScope(fake, 'Users', U.scopesFor('staff', true)).length === 0, 'staff could see a Users result');
+  assert(U.inScope(fake, 'All', U.scopesFor(sU, true)).length === 0 && U.inScope(fake, 'Users', U.scopesFor(sU, true)).length === 0, 'staff could see a Users result');
   const s = code(search);
-  assert(/const entries = useMemo\(\(\) => searchEntries\(nav\), \[nav\]\);/.test(s) && /const scopes = useMemo\(\(\) => scopesFor\(role, ticketsOn\)/.test(s), 'the panel uses the role-filtered nav + role');
-  assert(/const nav = visibleNav\(role, flags\);/.test(code(layout)) && /<AdminTopHeader nav=\{nav\} role=\{role\}/.test(code(layout)), 'the layout passes the role-filtered nav and the session role');
+  assert(/const entries = useMemo\(\(\) => searchEntries\(nav\), \[nav\]\);/.test(s) && /const scopes = useMemo\(\(\) => scopesFor\(searchUsers, ticketsOn\)/.test(s), 'the panel uses the role-filtered nav + role');
+  // RBAC-FIX R-A: the nav filtered by the guard's can(); the viewer (label, searchUsers) from the same guard answer
+  assert(/const nav = visibleNav\(ctx\.can, flags\);/.test(code(layout)) && /const viewer = viewerOf\(ctx\);/.test(code(layout)) && /<AdminTopHeader nav=\{nav\} viewer=\{viewer\}/.test(code(layout)) && /<AdminSearch nav=\{nav\} searchUsers=\{viewer\.searchUsers\}/.test(code(read(HEADER))), 'the layout passes the role-filtered nav and the session role');
   return 'staff: no Users chip, no admin-only page';
 }
 
@@ -204,7 +220,7 @@ function ruleCounts(ui) {
   const U = loadTs(UI, ui);
   const SC = loadTs('lib/admin/search-core.ts');
   const mk = (group, n) => Array.from({ length: n }, (_, i) => ({ group, id: `${group}${i}`, label: `${group} ${i}`, detail: null, href: '/admin' }));
-  const scopes = U.scopesFor('admin', true);
+  const scopes = U.scopesFor(true, true); // RBAC-FIX R-A: a viewer who may search users (was role admin)
   const res = [...mk('Pages', 2), ...mk('Actions', 2), ...mk('Questions', SC.PER_GROUP), ...mk('Users', 2), ...mk('Tickets', 1)];
   assert(U.countLabel(U.scopeCount(res, 'Questions', scopes)) === `${SC.PER_GROUP}+`, 'a full group reads "6+"');
   assert(U.countLabel(U.scopeCount(res, 'Users', scopes)) === '2' && U.countLabel(U.scopeCount(res, 'Pages', scopes)) === '4', 'exact below the cap; Pages = pages + actions');
@@ -219,9 +235,12 @@ function ruleCounts(ui) {
   return '6+ · 3 per group · +N more';
 }
 
+// RBAC-FIX R-A: re-pinned (guard names its permission) — actions.ts: guardAdminAction({ permission: "team.dashboard" }) +
+// searchableGroups by permission; search-core.ts: searchableGroups({ questions, users, tickets }, supportEnabled). Was
+// 72e068ec… / 40683ba4… (the diff of both files is only that conversion; AB-05 + U8-04 check the new rules).
 const PINS = {
-  'app/(site)/admin/search/actions.ts': '72e068ec41e44f25533a64ae41ec98238b7f079c935e808efac62ecfa0584df2',
-  'lib/admin/search-core.ts': '40683ba4ce93a913ad4af70c3e718cf2d6daba65e0af5b6ffb9c01bb7c1014dc',
+  'app/(site)/admin/search/actions.ts': '4a5c829d42c3fcd863b3e2a1d65378b1c7b9b86a67a023b5cfea6f5d4fe52d60',
+  'lib/admin/search-core.ts': '1313d872aa87b3419da4510144754917f505ef74a1d8a105c372550b47c5ba81',
 };
 const FIXTURE_SHELL = 'app/(admin-ux8-fixture)/dev/admin-ux8-fixture/shell.fixture.tsx';
 function rulePins(files = Object.fromEntries(Object.keys(PINS).map((f) => [f, read(f)])), layout = SRC.layout) {
@@ -249,7 +268,7 @@ function rulePins(files = Object.fromEntries(Object.keys(PINS).map((f) => [f, re
   const fx = read('app/(admin-ux8-fixture)/dev/admin-ux8-fixture/page.fixture.tsx');
   assert(/if \(process\.env\.VERCEL_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(fx) && !fs.existsSync(path.join(ROOT, 'app/(admin-ux8-fixture)/dev/admin-ux8-fixture/page.tsx')), 'fixture: build-flag route + production 404');
   // the real admin never swaps the server search: only the fixture passes `search`
-  assert(/<AdminTopHeader nav=\{nav\} role=\{role\}[^>]*\/>/.test(code(layout)) && !/<AdminTopHeader[^>]*\ssearch=/.test(code(layout)), 'the admin layout passes a search stand-in');
+  assert(/<AdminTopHeader nav=\{nav\} viewer=\{viewer\}[^>]*\/>/.test(code(layout)) && !/<AdminTopHeader[^>]*\ssearch=/.test(code(layout)), 'the admin layout passes a search stand-in');
   return 'search server byte-identical; no student modules';
 }
 
@@ -270,7 +289,7 @@ test('U8-10 negative controls: each broken variant is caught', () => {
     return src.replace(a, b);
   };
   const H = SRC.header;
-  const RIGHT = '        <AccountMenu role={role} firstName={firstName} pathname={pathname} />\n';
+  const RIGHT = '        <AccountMenu label={viewer.label} firstName={firstName} pathname={pathname} />\n';
   const cases = [
     ['bar: "Student site" link back on the right', () => ruleBar(mut(H, RIGHT, RIGHT + '        <Link href="/">Student site</Link>\n'))],
     ['bar: the name shown in the bar', () => ruleBar(mut(H, RIGHT, RIGHT + '        {firstName && <span>{firstName}</span>}\n'))],
@@ -285,7 +304,10 @@ test('U8-10 negative controls: each broken variant is caught', () => {
     ['Recent: e-mail text kept', () => ruleRecent(mut(SRC.ui, ' && !t.includes("@")', ''), SRC.search, H)],
     ['Recent: no max', () => ruleRecent(mut(SRC.ui, 'export const MAX_RECENT = 5;', 'export const MAX_RECENT = 50;'), SRC.search, H)],
     ['Recent: unguarded clear on sign out', () => ruleRecent(mut(SRC.ui, '  try {\n    storage?.removeItem(RECENT_KEY);\n  } catch {\n    /* blocked storage: nothing was stored */\n  }', '  storage?.removeItem(RECENT_KEY);'), SRC.search, H)],
-    ['role: staff gets the Users chip', () => ruleRole(mut(SRC.ui, '  if (role === "admin") s.push("Users");', '  s.push("Users");'), SRC.search, SRC.layout)],
+    ['role: staff gets the Users chip', () => ruleRole(mut(SRC.ui, '  if (searchUsers) s.push("Users");', '  s.push("Users");'), SRC.search, SRC.layout)],
+    ['role: the panel ignores the viewer (Users chip for everyone)', () => ruleRole(SRC.ui, mut(SRC.search, 'scopesFor(searchUsers, ticketsOn)', 'scopesFor(true, ticketsOn)'), SRC.layout)],
+    ['role: the layout filters the nav by a fixed answer', () => ruleRole(SRC.ui, SRC.search, mut(SRC.layout, 'const nav = visibleNav(ctx.can, flags);', 'const nav = visibleNav(() => true, flags);'))],
+    ['menu: a hard-coded role tag', () => ruleMenu(mut(H, '              {label}\n', '              Admin\n'))],
     ['role: Pages from the full nav', () => ruleRole(SRC.ui, mut(SRC.search, 'searchEntries(nav), [nav]', 'searchEntries(ADMIN_NAV), [nav]'), SRC.layout)],
     ['keys: Esc does not close', () => ruleKeys(mut(SRC.search, '          e.preventDefault();\n          close();\n        }}', '          e.preventDefault();\n        }}'))],
     ['keys: no Ctrl K', () => ruleKeys(mut(SRC.search, 'e.key.toLowerCase() === "k"', 'e.key === "F2"'))],

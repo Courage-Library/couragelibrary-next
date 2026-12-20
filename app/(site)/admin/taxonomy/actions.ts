@@ -33,7 +33,7 @@ export async function createTaxonomyNodeAction(input: {
   nameHi?: string | null;
   subjectType?: string | null;
 }): Promise<TaxonomyResult<TaxonomyNode>> {
-  const __auth = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const __auth = await guardAdminAction({ permission: "taxonomy.manage" }) /* SEC-1B Q1: admin only */;
   if (!__auth.ok) return __auth;
   if (!TAXONOMY_NODE_TYPES.includes(input.nodeType as TaxonomyNodeType)) {
     return { success: false, code: "VALIDATION", error: "Unknown node type." };
@@ -55,19 +55,19 @@ export async function createTaxonomyNodeAction(input: {
 }
 
 export async function renameTaxonomyNodeAction(id: string, name: string, slug?: string): Promise<TaxonomyResult<TaxonomyNode>> {
-  const __auth = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const __auth = await guardAdminAction({ permission: "taxonomy.manage" }) /* SEC-1B Q1: admin only */;
   if (!__auth.ok) return __auth;
   return sanitizeActionResult("renameTaxonomyNodeAction", await (done(await TaxonomyService.renameNode(id, name, slug))));
 }
 
 export async function setTaxonomyNodeActiveAction(id: string, isActive: boolean): Promise<TaxonomyResult<TaxonomyNode>> {
-  const __auth = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const __auth = await guardAdminAction({ permission: "taxonomy.manage" }) /* SEC-1B Q1: admin only */;
   if (!__auth.ok) return __auth;
   return sanitizeActionResult("setTaxonomyNodeActiveAction", await (done(await TaxonomyService.setActive(id, isActive))));
 }
 
 export async function reorderTaxonomyNodesAction(parentId: string | null, orderedIds: string[]): Promise<TaxonomyResult<{ updated: number }>> {
-  const __auth = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const __auth = await guardAdminAction({ permission: "taxonomy.manage" }) /* SEC-1B Q1: admin only */;
   if (!__auth.ok) return __auth;
   return sanitizeActionResult("reorderTaxonomyNodesAction", await (done(await TaxonomyService.reorder(parentId, orderedIds))));
 }
@@ -75,7 +75,7 @@ export async function reorderTaxonomyNodesAction(parentId: string | null, ordere
 /* CA-1: master tree — Hindi name / subject type / state code, aliases, same-level move, owner merge. */
 
 export async function updateTaxonomyDetailsAction(id: string, details: { nameHi: string | null; subjectType: string | null; stateCode: string | null }): Promise<TaxonomyResult<TaxonomyNode>> {
-  const __auth = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const __auth = await guardAdminAction({ permission: "taxonomy.manage" }) /* SEC-1B Q1: admin only */;
   if (!__auth.ok) return __auth;
   if (details.subjectType !== null && !SUBJECT_TYPES.includes(details.subjectType as SubjectType)) {
     return { success: false, code: "VALIDATION", error: "Unknown subject type." };
@@ -87,20 +87,20 @@ export async function updateTaxonomyDetailsAction(id: string, details: { nameHi:
 }
 
 export async function addTaxonomyAliasAction(nodeId: string, alias: string, language: string): Promise<TaxonomyResult<{ id: string }>> {
-  const __auth = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const __auth = await guardAdminAction({ permission: "taxonomy.manage" }) /* SEC-1B Q1: admin only */;
   if (!__auth.ok) return __auth;
   if (!ALIAS_LANGUAGES.includes(language as AliasLanguage)) return { success: false, code: "VALIDATION", error: "Alias language must be English or Hindi." };
   return sanitizeActionResult("addTaxonomyAliasAction", done(await TaxonomyService.addAlias(nodeId, alias, language as AliasLanguage)));
 }
 
 export async function removeTaxonomyAliasAction(aliasId: string): Promise<TaxonomyResult<{ id: string }>> {
-  const __auth = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const __auth = await guardAdminAction({ permission: "taxonomy.manage" }) /* SEC-1B Q1: admin only */;
   if (!__auth.ok) return __auth;
   return sanitizeActionResult("removeTaxonomyAliasAction", done(await TaxonomyService.removeAlias(aliasId)));
 }
 
 export async function moveTaxonomyNodeAction(nodeId: string, newParentId: string, reason?: string): Promise<TaxonomyResult<{ path: string }>> {
-  const __auth = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const __auth = await guardAdminAction({ permission: "taxonomy.manage" }) /* SEC-1B Q1: admin only */;
   if (!__auth.ok) return __auth;
   return sanitizeActionResult("moveTaxonomyNodeAction", done(await TaxonomyService.moveNode(nodeId, newParentId, reason)));
 }
@@ -111,14 +111,14 @@ export async function mergeTaxonomyNodesAction(
   reason: string,
   confirmation: string
 ): Promise<TaxonomyResult<{ repointed: Record<string, number>; childrenMoved: number }>> {
-  const __auth = await guardAdminAction() /* SEC-1B Q1: admin only (owner) */;
+  const __auth = await guardAdminAction({ permission: "taxonomy.manage" }) /* SEC-1B Q1: admin only (owner) */;
   if (!__auth.ok) return __auth;
   return sanitizeActionResult("mergeTaxonomyNodesAction", done(await TaxonomyService.mergeNodes(sourceId, targetId, reason, confirmation)));
 }
 
 /** SYLLABUS-UI-1: link a topic to Current Affairs (its content comes from there) or unlink it — admin only; audited. */
 export async function setTaxonomyContentSourceAction(id: string, source: string | null): Promise<TaxonomyResult<{ id: string; contentSource: string | null }>> {
-  const __auth = await guardAdminAction() /* SYLLABUS-UI-1: admin only */;
+  const __auth = await guardAdminAction({ permission: "taxonomy.manage" }) /* SYLLABUS-UI-1: admin only */;
   if (!__auth.ok) return __auth;
   if (source !== null && source !== "CURRENT_AFFAIRS") return { success: false, code: "VALIDATION", error: "Unknown content source." };
   return sanitizeActionResult("setTaxonomyContentSourceAction", done(await TaxonomyService.setContentSource(id, source)));
@@ -126,7 +126,7 @@ export async function setTaxonomyContentSourceAction(id: string, source: string 
 
 /** CA-7: mark a node internal (legacy catch-all) or not — admin only; audited TAXONOMY_NODE_INTERNAL. */
 export async function setTaxonomyNodeInternalAction(id: string, internal: boolean): Promise<TaxonomyResult<TaxonomyNode>> {
-  const __auth = await guardAdminAction() /* CA-7: admin only */;
+  const __auth = await guardAdminAction({ permission: "taxonomy.manage" }) /* CA-7: admin only */;
   if (!__auth.ok) return __auth;
   if (typeof internal !== "boolean") return { success: false, code: "VALIDATION", error: "Choose internal or not." };
   const r = done(await TaxonomyService.setInternal(id, internal));
@@ -143,7 +143,7 @@ export async function loadTaxonomyNodeInfoAction(
   id: string,
   part: "usage" | "history"
 ): Promise<TaxonomyResult<{ usage: NodeUsage | null; history: NodeHistoryEntry[] | null }>> {
-  const __auth = await guardAdminAction() /* ADMIN-UX-10: admin only (no allowStaff) */;
+  const __auth = await guardAdminAction({ permission: "taxonomy.manage" }) /* ADMIN-UX-10: admin only (no allowStaff) */;
   if (!__auth.ok) return __auth;
   if (typeof id !== "string" || !id || (part !== "usage" && part !== "history")) return { success: false, code: "VALIDATION", error: "Choose a node." };
   if (part === "usage") {
@@ -156,7 +156,7 @@ export async function loadTaxonomyNodeInfoAction(
 
 /** SEO-TOPIC-CANON-1: a topic serves its subtopic's lesson at the topic URL, or stops — admin only; audited. */
 export async function setTaxonomyLessonAtTopicAction(id: string, on: boolean): Promise<TaxonomyResult<{ id: string; lessonAtTopic: boolean }>> {
-  const __auth = await guardAdminAction() /* SEO-TOPIC-CANON-1: admin only */;
+  const __auth = await guardAdminAction({ permission: "taxonomy.manage" }) /* SEO-TOPIC-CANON-1: admin only */;
   if (!__auth.ok) return __auth;
   if (typeof on !== "boolean") return { success: false, code: "VALIDATION", error: "Choose on or off." };
   const r = done(await TaxonomyService.setLessonAtTopic(id, on));

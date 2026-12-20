@@ -30,7 +30,7 @@
  *   F-15 the cards and the table come from the SAME filtered rows (date + source; "other" = any ref but ainexus / booth,
  *       incl. none); "Showing 05 Dec – 07 Dec · N responses"; the filter bar is links + one GET form (no action / write)
  *   F-16 nav: "Feedback" (ADMIN-UX-16: was "Expo feedback"; /admin/feedback) in Students under "Reports & support", visible to admin AND staff,
- *       access = the page guard (allowStaff), not an admin-only route
+ *       permission = the page guard's (feedback.view, held by the Staff and Admin presets — RBAC-FIX R-A), not an admin-only route
  *   N-1…N-5 negative controls (each must FAIL): honeypot ignored; no minimum time; no service-role check; device limit
  *       4; client user_id trusted
  *   N-6…N-10 (FEEDBACK-FILTER): IST offset dropped; reversed range accepted; cards from unfiltered rows; nav item
@@ -44,6 +44,7 @@ const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 
 const ROOT = path.resolve(__dirname, '..');
+const { presets: PRESETS } = require(path.join(ROOT, 'scripts/lib/rbac-access-fixture.cjs')).readPresets(ROOT); // RBAC-FIX R-A
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
 let passed = 0;
 let failed = 0;
@@ -443,8 +444,10 @@ const GOOD = { visitor_role: 'STUDENT', rating: '4', liked: 'DESIGN', would_use:
     if (esc) why.push('TYPES-1:C-FEEDBACK-1 still in the escape register');
     const admin = read(F.admin).replace(/\/\*[\s\S]*?\*\//g, '');
     // FEEDBACK-FILTER: the page takes searchParams, still guarded FIRST (before the params are read)
-    const first = /export default async function \w+\(\{ searchParams \}: \{ searchParams: Promise<Record<string, string \| string\[\] \| undefined>> \}\) \{\s*(?:const ctx = )?await requireAdminPage\(\{ allowStaff: true, path: "\/admin\/feedback" \}\);/.test(admin);
+    const first = /export default async function \w+\(\{ searchParams \}: \{ searchParams: Promise<Record<string, string \| string\[\] \| undefined>> \}\) \{\s*(?:const ctx = )?await requireAdminPage\(\{ permission: "feedback\.view", path: "\/admin\/feedback" \}\);/.test(admin);
     if (!first || !/export const dynamic = "force-dynamic"/.test(admin)) why.push('admin page guard / dynamic');
+    // RBAC-FIX R-A: "Download CSV for an admin only" = students.view_basic, a key the Staff preset lacks
+    if (!/canDownload=\{ctx\.can\("students\.view_basic"\)\}/.test(admin) || PRESETS.staff.permissions.includes('students.view_basic')) why.push('CSV download is not admin-only (students.view_basic)');
     if (/<form|<button|action=|delete|update\(/i.test(admin)) why.push('admin page not read-only');
     if (/hash|user_id/.test(admin)) why.push('admin page shows hashes / user ids');
     const backlog = read('docs/ops/BACKLOG.md');
@@ -566,17 +569,20 @@ const GOOD = { visitor_role: 'STUDENT', rating: '4', liked: 'DESIGN', would_use:
   const navSuite = (NAV) => {
     const why = [];
     const flags = { ADAPTIVE: false, LIVE_TESTS: false, SUPPORT: false, PAYMENTS: false };
+    // RBAC-FIX R-A: visibleNav takes can(key); the Admin and Staff presets stand in for the old roles
     for (const role of ['admin', 'staff']) {
-      const g = NAV.visibleNav(role, flags).find((x) => x.id === 'students');
+      const held = new Set(PRESETS[role].permissions);
+      const g = NAV.visibleNav((k) => held.has(k), flags).find((x) => x.id === 'students');
       const labels = g ? g.items.map((i) => i.label) : [];
       const i = labels.indexOf('Feedback');
       if (i < 0) why.push(`${role}: no Feedback item`);
       else if (labels[i - 1] !== 'Reports & support' || g.items[i].href !== '/admin/feedback') why.push(`${role}: item not under Reports & support → /admin/feedback`);
     }
     const it = NAV.ADMIN_NAV.flatMap((g) => g.items).find((x) => x.href === '/admin/feedback');
-    if (!it || it.access !== 'staff' || it.icon !== 'feedback') why.push('access / icon');
-    if (NAV.isAdminOnlyPath('/admin/feedback')) why.push('/admin/feedback is admin-only');
-    if (!/requireAdminPage\(\{ allowStaff: true, path: "\/admin\/feedback" \}\)/.test(read(F.admin))) why.push('page guard is not staff + admin');
+    if (!it || it.permission !== 'feedback.view' || it.icon !== 'feedback') why.push('permission / icon');
+    const need = NAV.routePermission('/admin/feedback');
+    if (need !== 'feedback.view' || !PRESETS.staff.permissions.includes(need) || !PRESETS.admin.permissions.includes(need)) why.push(`/admin/feedback route key ${need} is not held by Staff + Admin`);
+    if (!/requireAdminPage\(\{ permission: "feedback\.view", path: "\/admin\/feedback" \}\)/.test(read(F.admin))) why.push('page guard is not staff + admin (feedback.view)');
     if (!/feedback: MessageSquareHeart,/.test(read('components/admin/admin-sidebar.tsx'))) why.push('sidebar icon');
     return why;
   };
@@ -634,9 +640,10 @@ const GOOD = { visitor_role: 'STUDENT', rating: '4', liked: 'DESIGN', would_use:
     mustFail('N-7 reversed range accepted', filterSuite(mut('if (f && t && f <= t) {', 'if (f && t) {')));
     mustFail('N-8 cards from unfiltered rows', summarySuite(FF, read(F.admin).replace('applyFeedbackFilter(read, filter)', 'read')));
     const navSrc = read(F.nav);
-    const navAnchor = '{ label: "Feedback", href: "/admin/feedback", icon: "feedback", access: "staff" }';
+    const navAnchor = '{ label: "Feedback", href: "/admin/feedback", icon: "feedback", permission: "feedback.view" }';
     if (!navSrc.includes(navAnchor)) throw new Error('nav anchor missing');
-    mustFail('N-9 nav item admin-only', navSuite(loadTs(F.nav, navSrc.replace(navAnchor, navAnchor.replace('"staff"', '"admin"')))));
+    // RBAC-FIX R-A: "admin-only" = a key the Staff preset lacks
+    mustFail('N-9 nav item admin-only', navSuite(loadTs(F.nav, navSrc.replace(navAnchor, navAnchor.replace('"feedback.view"', '"students.view_basic"')))));
     mustFail('N-10 end of day inclusive', istSuite(mut('return t >= lo && t < hi &&', 'return t >= lo && t <= hi &&')));
   });
 

@@ -3,13 +3,15 @@
  * ADMIN-UX-2 · Screen 1 (owner decision 134) — offline gate for the redesigned /admin/syllabus (no network, no DB).
  * Each rule runs on the real source AND on a broken copy (negative control: the rule must fire).
  *   U-01 menu: no "Intakes" tab and no "Syllabus import (being rebuilt)" action for admin or staff — but the intake and
- *        map routes stay admin-only (ADMIN_ONLY_ROUTES + page guard), so a staff URL still gets the 404
+ *        map routes stay admin-only (RBAC-FIX R-A: ROUTE_PERMISSIONS / page guard name syllabus.intake, which the Staff
+ *        preset lacks), so a staff URL still gets the 404
  *   U-02 archive needs a confirm: the only call of archiveSyllabusVersionAction is the dialog's confirm button; the ⋯
  *        item only opens the dialog, which names the version and says students will have no syllabus
  *   U-03 exam change updates the page: the select pushes ?exam= on change; GET form + <noscript> submit without JS;
  *        the page keys its client parts by exam (state resets); no "Show versions" button
- *   U-04 staff vs admin unchanged: page guard first (allowStaff), Archive and "exam by exam" shown to admins only, and
- *        every action still authorizes on the server (create/import = staff, archive = admin)
+ *   U-04 staff vs admin unchanged: page guard first (syllabus.edit, a Staff key), Archive (syllabus.publish) and "exam by
+ *        exam" (syllabus.intake) shown to admins only, and every action still authorizes on the server (create/import =
+ *        syllabus.edit, archive = syllabus.publish; RBAC-FIX R-A: "admin" = a key the Staff preset lacks)
  *   U-05 counts: the read model only when it describes the card's version; else the exact-version fallback; a failed
  *        or cut-short read → null ("—"), never a partial number (runs the real module against stub clients)
  *   U-06 content + Design System v2: the hint box, the "being rebuilt" sentence and "Show versions" are gone; the
@@ -24,6 +26,13 @@ const ts = require('typescript');
 
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
+// RBAC-FIX R-A: viewers are `can` functions built from the presets in lib/auth/permissions.ts
+const { readPresets } = require('./lib/rbac-access-fixture.cjs');
+const RBAC = readPresets(ROOT);
+const canOf = (keys) => { const s = new Set(keys); return (k) => s.has(k); };
+const VIEWERS = { admin: canOf(RBAC.presets.admin.permissions), staff: canOf(RBAC.presets.staff.permissions) };
+const STAFF = VIEWERS.staff;
+const ADMIN = VIEWERS.admin;
 
 let passed = 0;
 let failed = 0;
@@ -96,26 +105,29 @@ const NAV_FILE = 'lib/admin/nav.ts';
     const rule = (navSrc) => {
       const NAV = loader({}, { [NAV_FILE]: navSrc })(NAV_FILE);
       for (const role of ['admin', 'staff']) {
-        const nav = NAV.visibleNav(role, { ADAPTIVE: true, LIVE_TESTS: true, SUPPORT: true, PAYMENTS: true });
+        const nav = NAV.visibleNav(VIEWERS[role], { ADAPTIVE: true, LIVE_TESTS: true, SUPPORT: true, PAYMENTS: true });
         const hrefs = nav.flatMap((g) => g.items.flatMap((it) => [it, ...(it.tabs ?? []), ...(it.actions ?? [])]));
         assert(!hrefs.some((x) => /^\/admin\/syllabus\/(intake|map)/.test(x.href) || /Intakes|being rebuilt/.test(x.label)), `${role}: the intake is still in the menu`);
         assert(!NAV.searchEntries(nav).some((x) => /\/admin\/syllabus\/intake/.test(x.href)), `${role}: Ctrl-K still lists the intake`);
       }
       const syl = NAV.ADMIN_NAV.flatMap((g) => g.items).find((it) => it.label === 'Syllabus');
-      assert(syl && syl.href === '/admin/syllabus' && syl.access === 'staff', 'Syllabus item (staff)');
+      assert(syl && syl.href === '/admin/syllabus' && syl.permission === 'syllabus.edit' && STAFF(syl.permission), 'Syllabus item (staff)');
+      // was isAdminOnlyPath: the layout's key for the route (routePermission) is one the Admin preset holds, Staff lacks
+      const adminOnly = (p) => { const k = NAV.routePermission(p); return Boolean(k && ADMIN(k) && !STAFF(k)); };
       for (const p of ['/admin/syllabus/intake', '/admin/syllabus/intake/abc', '/admin/syllabus/map', '/admin/syllabus/map/abc', '/admin/syllabus/exams/abc'])
-        assert(NAV.isAdminOnlyPath(p), `${p} is no longer admin-only`);
-      assert(!NAV.isAdminOnlyPath('/admin/syllabus'), 'the syllabus page itself stays staff');
+        assert(adminOnly(p), `${p} is no longer admin-only (${NAV.routePermission(p)})`);
+      assert(!adminOnly('/admin/syllabus') && STAFF(NAV.routePermission('/admin/syllabus')), 'the syllabus page itself stays staff');
     };
     const nav = read(NAV_FILE);
     rule(nav);
     for (const f of ['app/(site)/admin/syllabus/intake/page.tsx', 'app/(site)/admin/syllabus/intake/[id]/page.tsx', 'app/(site)/admin/syllabus/map/page.tsx'])
-      assert(/await requireAdminPage\(\{ path: "\/admin\/syllabus\/(intake|map)" \}\)/.test(read(f)) && !/allowStaff/.test(read(f)), `${f}: admin page guard`);
+      assert(/await requireAdminPage\(\{ permission: "syllabus\.intake", path: "\/admin\/syllabus\/(intake|map)" \}\)/.test(read(f)) && !STAFF('syllabus.intake') && ADMIN('syllabus.intake'), `${f}: admin page guard`);
     fires(
-      () => rule(nav.replace('{ label: "Syllabus", href: "/admin/syllabus", icon: "syllabus", access: "staff" }', '{ label: "Syllabus", href: "/admin/syllabus", icon: "syllabus", access: "staff", tabs: [{ label: "Versions", href: "/admin/syllabus", access: "staff" }, { label: "Intakes", href: "/admin/syllabus/intake", access: "staff" }] }')),
+      () => rule(nav.replace('{ label: "Syllabus", href: "/admin/syllabus", icon: "syllabus", permission: "syllabus.edit" }', '{ label: "Syllabus", href: "/admin/syllabus", icon: "syllabus", permission: "syllabus.edit", tabs: [{ label: "Versions", href: "/admin/syllabus", permission: "syllabus.edit" }, { label: "Intakes", href: "/admin/syllabus/intake", permission: "syllabus.edit" }] }')),
       'Intakes tab back',
     );
-    fires(() => rule(nav.replace('  "/admin/syllabus/intake",\n', '')), 'intake route dropped from ADMIN_ONLY_ROUTES');
+    fires(() => rule(nav.replace('  ["/admin/syllabus/intake", "syllabus.intake"],\n', '')), 'intake route dropped from ROUTE_PERMISSIONS');
+    fires(() => rule(nav.replace('  ["/admin/syllabus/map", "syllabus.intake"],\n', '  ["/admin/syllabus/map", "syllabus.edit"],\n')), 'map route given a Staff key');
     return 'menu clean for both roles; intake / map / exams routes admin-only';
   });
 
@@ -166,8 +178,11 @@ const NAV_FILE = 'lib/admin/nav.ts';
   await test('U-04 staff vs admin unchanged: guard first, admin-only UI, every action authorizes on the server', () => {
     const page = read(PAGE);
     const body = page.slice(page.indexOf('export default async function AdminSyllabusPage'));
-    assert(/^export default async function AdminSyllabusPage\([^\n]*\{\n  const ctx = await requireAdminPage\(\{ allowStaff: true, path: "\/admin\/syllabus" \}\);/.test(body), 'page guard is the first statement');
-    assert(/const isAdmin = ctx\.role === "admin";/.test(page) && (page.match(/isAdmin=\{isAdmin\}/g) ?? []).length === 2, 'role passed down');
+    assert(/^export default async function AdminSyllabusPage\([^\n]*\{\n  const ctx = await requireAdminPage\(\{ permission: "syllabus\.edit", path: "\/admin\/syllabus" \}\);/.test(body) && STAFF('syllabus.edit') && ADMIN('syllabus.edit'), 'page guard is the first statement');
+    // RBAC-FIX R-A: "admin" = syllabus.intake ("exam by exam", New draft menu) / syllabus.publish (Archive, version list),
+    // the same keys as the exam-syllabus page and the archive action; the Staff preset holds neither
+    assert(/const isAdmin = ctx\.can\("syllabus\.intake"\);/.test(page) && /const canPublish = ctx\.can\("syllabus\.publish"\);/.test(page) && /<NewDraftMenu\b[^>]*?\bisAdmin=\{isAdmin\}/.test(page) && /<SyllabusVersionList\b[^>]*?\bisAdmin=\{canPublish\}/.test(page) && (page.match(/isAdmin=\{/g) ?? []).length === 2, 'role passed down');
+    assert(!STAFF('syllabus.intake') && !STAFF('syllabus.publish') && ADMIN('syllabus.intake') && ADMIN('syllabus.publish'), 'the Staff preset holds an admin-only syllabus key');
     const list = read(LIST);
     const menu = read(MENU);
     const uiRule = (l, m) => {
@@ -184,11 +199,11 @@ const NAV_FILE = 'lib/admin/nav.ts';
       const f = a.slice(a.indexOf(`export async function ${name}(`));
       return f.split('\n')[1].trim();
     };
-    assert(guard('createSyllabusDraftAction') === 'const __auth = await guardAdminAction({ allowStaff: true });', 'create: staff + admin');
-    assert(guard('archiveSyllabusVersionAction') === 'const __auth = await guardAdminAction();', 'archive: admin only');
-    assert(guard('previewSyllabusImportAction') === 'const __auth = await guardAdminAction({ allowStaff: true });' && guard('importSyllabusDraftAction') === 'const __auth = await guardAdminAction({ allowStaff: true });', 'import: staff + admin');
+    assert(guard('createSyllabusDraftAction') === 'const __auth = await guardAdminAction({ permission: "syllabus.edit" });', 'create: staff + admin');
+    assert(guard('archiveSyllabusVersionAction') === 'const __auth = await guardAdminAction({ permission: "syllabus.publish" });', 'archive: admin only');
+    assert(guard('previewSyllabusImportAction') === 'const __auth = await guardAdminAction({ permission: "syllabus.edit" });' && guard('importSyllabusDraftAction') === 'const __auth = await guardAdminAction({ permission: "syllabus.edit" });', 'import: staff + admin');
     const ex = read('app/(site)/admin/syllabus/exams/[examId]/page.tsx');
-    assert(/requireAdminPage\(\{ path: [^}]*\}\)/.test(ex) && !/allowStaff/.test(ex), 'exam-by-exam page: admin only');
+    assert(/requireAdminPage\(\{ permission: "syllabus\.intake", path: [^}]*\}\)/.test(ex), 'exam-by-exam page: admin only');
     return 'ok';
   });
 

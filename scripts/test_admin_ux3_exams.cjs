@@ -8,7 +8,7 @@
  *   X-02 filters via the URL: parse / href round trip; a GET form (q, category, internal=1, status kept) with a
  *        <noscript> Apply; the switch is plain links; with JS the bar follows changes at once (router.replace)
  *   X-03 authorization unchanged: page guards first (staff + admin), loader is server-only and never in a client file,
- *        create = staff (allowStaff), every logo action admin-only on the server, Change logo shown to admins only
+ *        create = staff (exams.edit, a Staff-preset key — RBAC-FIX R-A), every logo action admin-only on the server, Change logo shown to admins only
  *   X-04 Conducting bodies tab: nav tab (staff, after Categories), its page with the same guard + QA-fixture rule, the
  *        list no longer renders the bodies grid, the add-exam form links to the tab
  *   X-05 logo flow: the ⋯ item opens the same LogoDrawer (EXAM mode); no logo action called outside the drawer
@@ -107,6 +107,9 @@ const LOADER = 'lib/admin/exams-list.ts';
 const NAV_FILE = 'lib/admin/nav.ts';
 const ACTIONS = 'app/(site)/admin/exams/actions.ts';
 const LOGO_ACTIONS = 'app/(site)/admin/exams/logo-actions.ts';
+// RBAC-FIX R-A: "staff" = a key the Staff preset holds, "admin" = a key it lacks (presets: lib/auth/permissions.ts)
+const STAFF = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets.staff.permissions;
+const tier = (k) => (STAFF.includes(k) ? 'staff' : 'admin');
 const UX3_FILES = [PAGE, BODIES, VIEW, BAR, MENU, ADD, UI, LOGO, PANEL, CORE, LOADER];
 
 const CAT = { ssc: { id: '11111111-1111-1111-1111-111111111111', name: 'SSC', order: 1 }, def: { id: '22222222-2222-2222-2222-222222222222', name: 'Defence', order: 3 }, qa: { id: '99999999-9999-9999-9999-999999999999', name: 'Internal QA', order: 99 } };
@@ -191,8 +194,9 @@ const ROWS = [
       for (const [src, p] of [[page, '/admin/exams'], [bodies, '/admin/exams/bodies']]) {
         const c = code(src);
         const body = c.slice(c.indexOf('export default async function'));
-        assert(new RegExp(`const viewer = await requireAdminPage\\(\\{ allowStaff: true, path: "${p.replace(/\//g, '\\/')}" \\}\\);`).test(body) && body.indexOf('await requireAdminPage') === body.indexOf('await '), `${p}: guard unchanged and first`);
-        assert(/canEditLogos=\{viewer\.role === "admin"\}|canEdit=\{viewer\.role === "admin"\}/.test(c), `${p}: logo editing = admins`);
+        // RBAC-FIX R-A: staff + admin = exams.edit (a Staff-preset key); logo editing = exams.branding (not in the Staff preset)
+        assert(new RegExp(`const viewer = await requireAdminPage\\(\\{ permission: "exams\\.edit", path: "${p.replace(/\//g, '\\/')}" \\}\\);`).test(body) && tier('exams.edit') === 'staff' && body.indexOf('await requireAdminPage') === body.indexOf('await '), `${p}: guard unchanged and first`);
+        assert(/canEditLogos=\{viewer\.can\("exams\.branding"\)\}|canEdit=\{viewer\.can\("exams\.branding"\)\}/.test(c) && tier('exams.branding') === 'admin', `${p}: logo editing = admins`);
       }
       assert(/^import "server-only";/.test(loaderSrc) && /createAdminServerSupabaseClient/.test(loaderSrc), 'loader: server-only + service role');
       const clientFiles = fs.readdirSync(path.join(ROOT, 'components/admin/exam-onboarding')).map((f) => `components/admin/exam-onboarding/${f}`).filter((f) => /\.tsx?$/.test(f));
@@ -200,16 +204,16 @@ const ROWS = [
       assert(/\{canEditLogos && \(\s*<button\s+role="menuitem"/.test(code(menu)) && /\{canEditLogos && logoOpen && \(/.test(code(menu)), 'Change logo shown to admins only');
       assert(/import \{ createExamDraftAction \}/.test(read(ADD)) && !/createExamDraftAction/.test(code(view)), 'add exam uses the same action');
       const create = actions.slice(actions.indexOf('export async function createExamDraftAction('));
-      assert(/const auth = await guardAdminAction\(\{ allowStaff: true \}\);\s*\n\s*if \(!auth\.ok\) return auth;/.test(create.slice(0, 400)), 'create exam: staff + admin, guard first');
+      assert(/const auth = await guardAdminAction\(\{ permission: "exams\.edit" \}\);\s*\n\s*if \(!auth\.ok\) return auth;/.test(create.slice(0, 400)), 'create exam: staff + admin, guard first');
       for (const fn of ['uploadOrgLogoAction', 'removeOrgLogoAction', 'uploadExamLogoOverrideAction', 'removeExamLogoOverrideAction', 'createConductingOrgWithLogoAction']) {
         const s = logoActions.slice(logoActions.indexOf(`export async function ${fn}(`));
-        assert(/const auth = await guardAdminAction\(\);/.test(s.slice(0, 260)), `${fn}: admin only`);
+        assert(/const auth = await guardAdminAction\(\{ permission: "exams\.branding" \}\);/.test(s.slice(0, 300)), `${fn}: admin only`);
       }
     };
     const args = () => [read(PAGE), read(BODIES), read(LOADER), read(MENU), read(VIEW), read(ACTIONS), read(LOGO_ACTIONS)];
     rule(...args());
     let a = args();
-    a[0] = a[0].replace('allowStaff: true, path: "/admin/exams"', 'path: "/admin/exams"');
+    a[0] = a[0].replace('permission: "exams.edit", path: "/admin/exams"', 'permission: "exams.branding", path: "/admin/exams"');
     fires(() => rule(...a), 'exams page guard changed');
     a = args();
     a[1] = a[1].replace('await requireAdminPage', 'await Promise.resolve(); await requireAdminPage');
@@ -221,24 +225,30 @@ const ROWS = [
     a[3] = a[3].replace('{canEditLogos && (\n            <button', '{(\n            <button');
     fires(() => rule(...a), 'logo item shown to staff');
     a = args();
-    a[6] = a[6].replace(/export async function uploadExamLogoOverrideAction\(formData: FormData\): Promise<LogoActionResult> \{\n  const auth = await guardAdminAction\(\);/, 'export async function uploadExamLogoOverrideAction(formData: FormData): Promise<LogoActionResult> {\n  const auth = await guardAdminAction({ allowStaff: true });');
+    a[6] = a[6].replace(/export async function uploadExamLogoOverrideAction\(formData: FormData\): Promise<LogoActionResult> \{\n  const auth = await guardAdminAction\(\{ permission: "exams\.branding" \}\);/, 'export async function uploadExamLogoOverrideAction(formData: FormData): Promise<LogoActionResult> {\n  const auth = await guardAdminAction({ permission: "exams.edit" });');
     fires(() => rule(...a), 'logo action opened to staff');
+    a = args();
+    a[0] = a[0].replace('canEditLogos={viewer.can("exams.branding")}', 'canEditLogos={viewer.can("exams.edit")}');
+    fires(() => rule(...a), 'Change logo decided by a staff key');
     return 'guards first; loader server-only; admin-only logo actions';
   });
 
   // ---------------------------------------------------------------- X-04
   await test('X-04 Conducting bodies tab: nav (staff), same guard + QA-fixture rule, moved off the list', () => {
     const rule = (nav, bodies, view, add) => {
-      const tabs = /label: "Exams", href: "\/admin\/exams", icon: "exams", access: "staff",\s*tabs: \[([\s\S]*?)\n\s*\],/.exec(nav); // ADMIN-UX-17: to the list's own end (a tab may hold a pages: […] list)
+      const tabs = /label: "Exams", href: "\/admin\/exams", icon: "exams", permission: "exams\.edit",\s*tabs: \[([\s\S]*?)\n\s*\],/.exec(nav); // ADMIN-UX-17: to the list's own end (a tab may hold a pages: […] list)
       assert(tabs, 'Exams item');
-      const labels = [...tabs[1].matchAll(/label: "([^"]+)", href: "([^"]+)", access: "(\w+)"/g)].map((m) => `${m[1]}|${m[2]}|${m[3]}`);
+      // RBAC-FIX R-A: each tab names its page's key; staff / admin = whether the Staff preset holds it
+      const labels = [...tabs[1].matchAll(/label: "([^"]+)", href: "([^"]+)", permission: "([a-z_.]+)"/g)].map((m) => `${m[1]}|${m[2]}|${tier(m[3])}`);
       assert(JSON.stringify(labels) === JSON.stringify(['Exams|/admin/exams|staff', 'Categories|/admin/exams/categories|staff', 'Conducting bodies|/admin/exams/bodies|staff', /* ADMIN-UX-6: Knowledge is its own sidebar item now */ 'Cycles|/admin/exams/cycles|staff', 'Notes|/admin/exams/notes|admin']), `tabs ${labels}`);
       assert(/<ConductingBodiesPanel orgs=\{visibleBodies\(orgs, viewer\.userEmail\)\}/.test(bodies) && /loadBodyUsage\(\)/.test(bodies), 'bodies page: same panel, QA logo fixtures only for QA identities');
       assert(!/ConductingBodiesPanel|#conducting-bodies/.test(code(view)) && !/#conducting-bodies/.test(add) && /href="\/admin\/exams\/bodies"/.test(add), 'list has no bodies grid; add-exam links to the tab');
-      assert(!/\/admin\/exams\/bodies/.test(read('lib/admin/nav.ts').slice(read('lib/admin/nav.ts').indexOf('export const ADMIN_ONLY_ROUTES'))), 'not admin-only (staff read-only, as before)');
+      const route = /\["\/admin\/exams\/bodies", "([a-z_.]+)"\]/.exec(nav.slice(nav.indexOf('export const ROUTE_PERMISSIONS')));
+      assert(route && tier(route[1]) === 'staff' && /permission: "exams\.edit", path: "\/admin\/exams\/bodies"/.test(bodies) && route[1] === 'exams.edit', 'not admin-only (staff read-only, as before)');
     };
     rule(read(NAV_FILE), read(BODIES), read(VIEW), read(ADD));
-    fires(() => rule(read(NAV_FILE).replace('          { label: "Conducting bodies", href: "/admin/exams/bodies", access: "staff" }, // ADMIN-UX-3\n', ''), read(BODIES), read(VIEW), read(ADD)), 'tab missing');
+    fires(() => rule(read(NAV_FILE).replace('          { label: "Conducting bodies", href: "/admin/exams/bodies", permission: "exams.edit" }, // ADMIN-UX-3\n', ''), read(BODIES), read(VIEW), read(ADD)), 'tab missing');
+    fires(() => rule(read(NAV_FILE).replace('["/admin/exams/bodies", "exams.edit"]', '["/admin/exams/bodies", "exams.branding"]'), read(BODIES), read(VIEW), read(ADD)), 'bodies route made admin-only');
     fires(() => rule(read(NAV_FILE), read(BODIES).replace('orgs={visibleBodies(orgs, viewer.userEmail)}', 'orgs={orgs}'), read(VIEW), read(ADD)), 'QA fixtures shown to everyone');
     fires(() => rule(read(NAV_FILE), read(BODIES), read(VIEW) + '\n<ConductingBodiesPanel />', read(ADD)), 'grid still on the list');
     return '6 tabs in order; bodies page guarded';

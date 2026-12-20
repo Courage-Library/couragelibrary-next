@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
  * every change is audited (who, when, old → new) and takes effect on the next request (no deploy, no cache).
  */
 export default async function AdminAccessPage() {
-  await requireAdminPage({ path: "/admin/access" });
+  await requireAdminPage({ permission: "pricing.manage", path: "/admin/access" });
   const { rows, paywallEnabled, error } = await loadAccessPolicyForAdmin();
   return (
     <Container className="flex max-w-4xl flex-col gap-6 py-8">

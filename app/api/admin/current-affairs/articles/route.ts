@@ -4,7 +4,7 @@ import { AdminCurrentAffairsService } from '@/services/admin-current-affairs.ser
 
 export async function GET(req: NextRequest) {
   try {
-    const authCheck = await guardAdminRoute({ allowStaff: true });
+    const authCheck = await guardAdminRoute({ permission: "current_affairs.edit" });
     if (!authCheck.ok) return authCheck.response;
 
     const { searchParams } = new URL(req.url);
@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const authCheck = await guardAdminRoute({ allowStaff: true });
+    const authCheck = await guardAdminRoute({ permission: "current_affairs.edit" });
     if (!authCheck.ok) return authCheck.response;
 
     const body = await req.json();

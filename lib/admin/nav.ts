@@ -5,14 +5,16 @@
  *   - the sidebar holds NOUNS only, grouped by workflow (≤ 7 groups, ≤ 6 items each); actions (New lesson,
  *     Import questions) are page buttons (`actions`), never sidebar items
  *   - a section's sub-pages are route TABS (`tabs`): each tab is its own page with its OWN guard, so a merged page never
- *     widens access — `access` mirrors that page's requireAdminPage ("staff" = allowStaff: true, "admin" = admin only;
- *     NAV-IA-1 and test_admin_ux1b check every entry against the page file) and admin-only tab routes are in
- *     ADMIN_ONLY_ROUTES (the layout answers a staff request with the site 404 before anything renders)
- *   - an item is shown when at least one of its tabs is visible to the role, and links to its first visible tab
+ *     widens access — RBAC-FIX R-A: `permission` is the SAME key as that page's requireAdminPage (gate RBAC-RA checks
+ *     every entry against the page file), and ROUTE_PERMISSIONS lists every admin page route with its key (the layout
+ *     answers a request for a page the viewer lacks the key of with the site 404 before anything renders)
+ *   - an item is shown when at least one of its tabs is visible to the viewer, and links to its first visible tab
  * Visibility is UI only: every page still authorizes itself. Moved addresses redirect (lib/admin/nav-redirects.ts).
  */
-export type AdminRole = "admin" | "staff";
-export type NavAccess = "staff" | "admin";
+import type { PermissionKey } from "@/lib/auth/permissions";
+
+/** RBAC-FIX R-A: does the viewer hold this permission? (the guard's answer; MFA already applied) */
+export type Can = (key: PermissionKey) => boolean;
 export type NavFlag = "ADAPTIVE" | "LIVE_TESTS" | "SUPPORT" | "PAYMENTS";
 /**
  * ADMIN-UX-16 (owner design 153): ONE icon per sidebar item, never shared (the ADMIN-UX-16 gate fails on a duplicate);
@@ -35,7 +37,7 @@ export type NavBadges = Partial<Record<NavBadge, number | null>>;
 export interface NavTab {
   label: string;
   href: string;
-  access: NavAccess;
+  permission: PermissionKey;
   flag?: NavFlag;
   /**
    * BULK-IMPORTER-2 (decision 157): deeper pages under this tab that appear ONLY in the top-bar path (never as a tab, in
@@ -49,7 +51,7 @@ export interface NavTab {
 export interface NavAction {
   label: string;
   href: string;
-  access: NavAccess;
+  permission: PermissionKey;
   /** the page renders this button itself (same label + href; NAV-IA-1 checks it), so the section bar does not */
   inPage?: boolean;
 }
@@ -58,7 +60,7 @@ export interface NavItem {
   label: string;
   href: string;
   icon: NavIcon;
-  access: NavAccess;
+  permission: PermissionKey;
   flag?: NavFlag;
   /** "exact": active only on this path (Today); default: longest matching prefix wins */
   match?: "exact";
@@ -83,31 +85,31 @@ export const ADMIN_NAV: NavGroup[] = [
     id: "today",
     label: null,
     // ADMIN-UX-16: "Dashboard" (was "Today"), same route
-    items: [{ label: "Dashboard", href: "/admin", icon: "dashboard", access: "staff", match: "exact" }],
+    items: [{ label: "Dashboard", href: "/admin", icon: "dashboard", permission: "team.dashboard", match: "exact" }],
   },
   {
     id: "exams",
     label: "Exams",
     items: [
       {
-        label: "Exams", href: "/admin/exams", icon: "exams", access: "staff",
+        label: "Exams", href: "/admin/exams", icon: "exams", permission: "exams.edit",
         tabs: [
           // ADMIN-UX-17 (decision 160): one exam's page, in the top-bar path only (the page puts the exam's name there)
-          { label: "Exams", href: "/admin/exams", access: "staff", pages: [{ label: "Exam", href: "/admin/exams/onboarding" }] },
-          { label: "Categories", href: "/admin/exams/categories", access: "staff" },
-          { label: "Conducting bodies", href: "/admin/exams/bodies", access: "staff" }, // ADMIN-UX-3
-          { label: "Cycles", href: "/admin/exams/cycles", access: "staff" },
-          { label: "Notes", href: "/admin/exams/notes", access: "admin" },
+          { label: "Exams", href: "/admin/exams", permission: "exams.edit", pages: [{ label: "Exam", href: "/admin/exams/onboarding" }] },
+          { label: "Categories", href: "/admin/exams/categories", permission: "exams.edit" },
+          { label: "Conducting bodies", href: "/admin/exams/bodies", permission: "exams.edit" }, // ADMIN-UX-3
+          { label: "Cycles", href: "/admin/exams/cycles", permission: "exams.edit" },
+          { label: "Notes", href: "/admin/exams/notes", permission: "lessons.edit" },
         ],
       },
       // ADMIN-UX-2 (owner decision 134): one page, no tabs and no section action. The old intake (/admin/syllabus/intake) and
       // /admin/syllabus/map stay reachable by URL only (still admin-only: ADMIN_ONLY_ROUTES + their page guards); the
       // exam-by-exam flow is the first item of the page's own "New draft" menu.
-      { label: "Syllabus", href: "/admin/syllabus", icon: "syllabus", access: "staff" },
+      { label: "Syllabus", href: "/admin/syllabus", icon: "syllabus", permission: "syllabus.edit" },
       // ADMIN-UX-6 (owner decision 139): Knowledge is its own item (was a tab of Exams); its Modules · Write · Queue are
       // in-page route tabs (the page renders them), the old /admin/exams/knowledge redirects here (page-level, guard first)
-      { label: "Knowledge", href: "/admin/knowledge", icon: "library", access: "staff" },
-      { label: "Coverage & launch", href: "/admin/coverage", icon: "coverage", access: "admin" },
+      { label: "Knowledge", href: "/admin/knowledge", icon: "library", permission: "knowledge.edit" },
+      { label: "Coverage & launch", href: "/admin/coverage", icon: "coverage", permission: "system.view" },
     ],
   },
   {
@@ -115,24 +117,24 @@ export const ADMIN_NAV: NavGroup[] = [
     label: "Content",
     items: [
       {
-        label: "Lessons", href: "/admin/lessons", icon: "learning", access: "admin",
+        label: "Lessons", href: "/admin/lessons", icon: "learning", permission: "lessons.edit",
         // ADMIN-UX-9 (owner, 14 Dec 2026): no route tabs — the "Legacy (read only)" tab is retired (it held only the
         // archived QA unit); /admin/lessons/legacy stays an admin-only address that redirects here (guard first)
-        actions: [{ label: "New lesson", href: "/admin/lessons/new", access: "admin", inPage: true }],
+        actions: [{ label: "New lesson", href: "/admin/lessons/new", permission: "lessons.edit", inPage: true }],
       },
       {
-        label: "Questions", href: "/admin/questions", icon: "questions", access: "staff", badge: "inReview",
+        label: "Questions", href: "/admin/questions", icon: "questions", permission: "questions.view", badge: "inReview",
         tabs: [
           // ADMIN-UX-11 (owner design 147): three tabs. Subtopics is not a tab — Bank's "No subtopic" view opens
           // /admin/questions/subtopics (a real page); typing, AI generation and the bulk importer are Add questions' sub-tabs
-          { label: "Bank", href: "/admin/questions", access: "staff" },
+          { label: "Bank", href: "/admin/questions", permission: "questions.view" },
           // BULK-IMPORTER-2 (decision 157): the bulk importer is its own page under Add questions (shown in the path only)
-          { label: "Add questions", href: "/admin/questions/add", access: "staff", pages: [{ label: "Bulk importer", href: "/admin/questions/add/bulk" }] },
-          { label: "Review", href: "/admin/questions/review", access: "staff" },
+          { label: "Add questions", href: "/admin/questions/add", permission: "questions.add", pages: [{ label: "Bulk importer", href: "/admin/questions/add/bulk" }] },
+          { label: "Review", href: "/admin/questions/review", permission: "questions.review" },
         ],
       },
-      { label: "Current affairs", href: "/admin/current-affairs", icon: "news", access: "staff", badge: "caDrafts" },
-      { label: "Master tree", href: "/admin/master-tree", icon: "tree", access: "admin" },
+      { label: "Current affairs", href: "/admin/current-affairs", icon: "news", permission: "current_affairs.edit", badge: "caDrafts" },
+      { label: "Master tree", href: "/admin/master-tree", icon: "tree", permission: "taxonomy.manage" },
     ],
   },
   {
@@ -140,18 +142,18 @@ export const ADMIN_NAV: NavGroup[] = [
     label: "Tests",
     items: [
       {
-        label: "Mock tests", href: "/admin/mock-tests", icon: "mocks", access: "staff",
+        label: "Mock tests", href: "/admin/mock-tests", icon: "mocks", permission: "mocks.edit",
         // ADMIN-UX-12 (owner D3): two tabs; the sections live on each pattern's page (/admin/mock-tests/patterns/[id])
         tabs: [
-          { label: "Mock tests", href: "/admin/mock-tests", access: "staff" },
-          { label: "Patterns", href: "/admin/mock-tests/patterns", access: "staff" },
+          { label: "Mock tests", href: "/admin/mock-tests", permission: "mocks.edit" },
+          { label: "Patterns", href: "/admin/mock-tests/patterns", permission: "mocks.edit" },
         ],
       },
       {
         // ADMIN-UX-5 (D1): the daily program moved here from Exams › Cycles; "Daily program" is the first tab.
         // ADMIN-UX-16 (D6): the item is "Test types" (was "Test programs"), same URL
-        label: "Test types", href: "/admin/mock-tests/programs", icon: "testTypes", access: "staff",
-        tabs: [{ label: "Daily program", href: "/admin/mock-tests/programs", access: "staff" }],
+        label: "Test types", href: "/admin/mock-tests/programs", icon: "testTypes", permission: "mocks.edit",
+        tabs: [{ label: "Daily program", href: "/admin/mock-tests/programs", permission: "mocks.edit" }],
       },
     ],
   },
@@ -160,23 +162,23 @@ export const ADMIN_NAV: NavGroup[] = [
     label: "Students",
     items: [
       {
-        label: "Students", href: "/admin/students", icon: "users", access: "admin",
+        label: "Students", href: "/admin/students", icon: "users", permission: "students.view_basic",
         tabs: [
-          { label: "Students", href: "/admin/students", access: "admin" },
-          { label: "Library Pro", href: "/admin/students/library-pro", access: "admin" },
+          { label: "Students", href: "/admin/students", permission: "students.view_basic" },
+          { label: "Library Pro", href: "/admin/students/library-pro", permission: "pro.grant" },
         ],
       },
       {
-        label: "Reports & support", href: "/admin/support", icon: "reports", access: "staff", badge: "supportWaiting",
+        label: "Reports & support", href: "/admin/support", icon: "reports", permission: "tickets.view", badge: "supportWaiting",
         tabs: [
-          { label: "Tickets", href: "/admin/support", access: "staff", flag: "SUPPORT" },
-          { label: "Question reports", href: "/admin/support/question-reports", access: "admin" },
-          { label: "Community flags", href: "/admin/support/flags", access: "staff" },
+          { label: "Tickets", href: "/admin/support", permission: "tickets.view", flag: "SUPPORT" },
+          { label: "Question reports", href: "/admin/support/question-reports", permission: "question_reports.manage" },
+          { label: "Community flags", href: "/admin/support/flags", permission: "moderation.act" },
         ],
       },
       // FEEDBACK-1: the read-only /expo visitor feedback (its page guard: requireAdminPage allowStaff → staff + admin).
       // ADMIN-UX-16: the nav label is "Feedback" (was "Expo feedback"); the page itself is ADMIN-UX-13's
-      { label: "Feedback", href: "/admin/feedback", icon: "feedback", access: "staff" },
+      { label: "Feedback", href: "/admin/feedback", icon: "feedback", permission: "feedback.view" },
     ],
   },
   {
@@ -188,17 +190,17 @@ export const ADMIN_NAV: NavGroup[] = [
     placement: "bottom",
     items: [
       {
-        label: "Settings", href: "/admin/access", icon: "settings", access: "staff",
+        label: "Settings", href: "/admin/access", icon: "settings", permission: "pricing.manage",
         tabs: [
           // PAY-1 B2a: the admin-controlled access policy (Free vs Pro per item; paywall switch) — admin only
-          { label: "Free & Pro", href: "/admin/access", access: "admin" },
-          { label: "Prompt templates", href: "/admin/prompts", access: "admin" },
-          { label: "System", href: "/admin/system", access: "admin" },
+          { label: "Free & Pro", href: "/admin/access", permission: "pricing.manage" },
+          { label: "Prompt templates", href: "/admin/prompts", permission: "prompts.manage" },
+          { label: "System", href: "/admin/system", permission: "system.view" },
           // the MFA page keeps its own address: the admin-MFA redirect (lib/auth/mfa.ts ADMIN_MFA_PATH) points there
-          { label: "Security (MFA)", href: "/admin/mfa", access: "staff" },
-          { label: "Design system", href: "/admin/system/design", access: "admin" },
-          { label: "Plans & payments", href: "/admin/payments", access: "admin", flag: "PAYMENTS" },
-          { label: "Premium access", href: "/admin/payments/premium", access: "admin", flag: "PAYMENTS" },
+          { label: "Security (MFA)", href: "/admin/mfa", permission: "team.dashboard" },
+          { label: "Design system", href: "/admin/system/design", permission: "system.view" },
+          { label: "Plans & payments", href: "/admin/payments", permission: "payments.view", flag: "PAYMENTS" },
+          { label: "Premium access", href: "/admin/payments/premium", permission: "payments.view", flag: "PAYMENTS" },
         ],
       },
     ],
@@ -210,39 +212,39 @@ export const ADMIN_NAV: NavGroup[] = [
     collapsed: true,
     placement: "bottom",
     items: [
-      { label: "Institutes", href: "/admin/institutes", icon: "institutes", access: "staff" },
-      { label: "Rewards store", href: "/admin/rewards", icon: "rewards", access: "admin" },
-      { label: "Coins", href: "/admin/gamification", icon: "coins", access: "admin" },
-      { label: "Achievements", href: "/admin/achievements", icon: "badge", access: "staff", flag: "LIVE_TESTS" },
-      { label: "Live tests", href: "/admin/live-tests", icon: "live", access: "staff", flag: "LIVE_TESTS" },
-      { label: "Adaptive Testing", href: "/admin/adaptive", icon: "adaptive", access: "admin", flag: "ADAPTIVE" },
+      { label: "Institutes", href: "/admin/institutes", icon: "institutes", permission: "institutes.manage" },
+      { label: "Rewards store", href: "/admin/rewards", icon: "rewards", permission: "rewards.manage" },
+      { label: "Coins", href: "/admin/gamification", icon: "coins", permission: "rewards.manage" },
+      { label: "Achievements", href: "/admin/achievements", icon: "badge", permission: "achievements.manage", flag: "LIVE_TESTS" },
+      { label: "Live tests", href: "/admin/live-tests", icon: "live", permission: "live_tests.manage", flag: "LIVE_TESTS" },
+      { label: "Adaptive Testing", href: "/admin/adaptive", icon: "adaptive", permission: "adaptive.view", flag: "ADAPTIVE" },
     ],
   },
 ];
 
 export type NavFlags = Record<NavFlag, boolean>;
 
-function canSee(item: { access: NavAccess; flag?: NavFlag }, role: AdminRole, flags: NavFlags): boolean {
-  if (item.access === "admin" && role !== "admin") return false;
+function canSee(item: { permission: PermissionKey; flag?: NavFlag }, can: Can, flags: NavFlags): boolean {
+  if (!can(item.permission)) return false;
   if (item.flag && !flags[item.flag]) return false;
   return true;
 }
 
 /**
- * The sidebar for this role + flags: an item with tabs keeps only the tabs the role may open and links to the first
+ * The sidebar for this viewer + flags: an item with tabs keeps only the tabs the viewer may open and links to the first
  * of them (hidden when none is left); hidden items removed, empty groups dropped.
  */
-export function visibleNav(role: AdminRole, flags: NavFlags, nav: NavGroup[] = ADMIN_NAV): NavGroup[] {
+export function visibleNav(can: Can, flags: NavFlags, nav: NavGroup[] = ADMIN_NAV): NavGroup[] {
   const out: NavGroup[] = [];
   for (const g of nav) {
     const items: NavItem[] = [];
     for (const it of g.items) {
       if (it.flag && !flags[it.flag]) continue;
       if (it.tabs) {
-        const tabs = it.tabs.filter((t) => canSee(t, role, flags));
+        const tabs = it.tabs.filter((t) => canSee(t, can, flags));
         if (!tabs.length) continue;
-        items.push({ ...it, href: tabs[0].href, access: tabs.some((t) => t.access === "staff") ? "staff" : "admin", tabs, actions: (it.actions ?? []).filter((a) => canSee(a, role, flags)) });
-      } else if (canSee(it, role, flags)) items.push({ ...it, actions: (it.actions ?? []).filter((a) => canSee(a, role, flags)) });
+        items.push({ ...it, href: tabs[0].href, permission: tabs[0].permission, tabs, actions: (it.actions ?? []).filter((a) => canSee(a, can, flags)) });
+      } else if (canSee(it, can, flags)) items.push({ ...it, actions: (it.actions ?? []).filter((a) => canSee(a, can, flags)) });
     }
     if (items.length) out.push({ ...g, items });
   }
@@ -317,52 +319,85 @@ export function searchEntries(nav: NavGroup[]): Array<{ label: string; hint: str
 }
 
 /**
- * SEC-1C L-04 (architect option (a), 2026-10-27): every ADMIN-ONLY admin page route — the single source the admin
- * layout uses to answer a staff user's request for an admin-only route with the site 404 BEFORE the admin shell
- * renders. Must equal the set of app/(site)/admin pages whose requireAdminPage has no allowStaff (gated: test_admin_ux1b AB-10).
- * Per-page guards stay as defence in depth. ADMIN-IA-1: the moved addresses are listed at their NEW place (the old
- * ones are redirects in next.config.ts, so a staff request lands here and gets the 404).
+ * SEC-1C L-04 / RBAC-FIX R-A: EVERY admin page route with the permission its page guard names — the single source the
+ * admin layout uses to answer a request for a page the viewer lacks the key of with the site 404 BEFORE the admin shell
+ * renders (gate RBAC-RA: equal to the page files). Per-page guards stay as defence in depth. ADMIN-IA-1: moved addresses
+ * are listed at their NEW place (the old ones redirect in next.config.ts). /admin itself and /admin/mfa are team pages.
  */
-export const ADMIN_ONLY_ROUTES: readonly string[] = [
-  "/admin/access",
-  "/admin/adaptive",
-  "/admin/coverage",
-  "/admin/exams/notes",
-  "/admin/gamification",
-  "/admin/lessons",
-  "/admin/lessons/[id]",
-  "/admin/lessons/[id]/translate",
-  "/admin/lessons/legacy",
-  "/admin/lessons/new",
-  "/admin/live-tests/[id]/intelligence",
-  "/admin/live-tests/[id]/results",
-  "/admin/live-tests/intelligence",
-  "/admin/master-tree",
-  "/admin/payments",
-  "/admin/payments/premium",
-  "/admin/prompts",
-  "/admin/rewards",
-  "/admin/students",
-  "/admin/students/library-pro",
-  "/admin/support/question-reports",
-  "/admin/syllabus/intake",
-  "/admin/syllabus/intake/[id]",
-  "/admin/syllabus/map",
-  "/admin/syllabus/map/[id]",
-  // EXAM-INTAKE-1 E2: exam-by-exam syllabus (decisions write the master tree)
-  "/admin/syllabus/exams/[examId]",
-  "/admin/syllabus/exams/[examId]/add",
-  "/admin/syllabus/exams/[examId]/review/[sessionId]",
-  "/admin/system",
-  "/admin/system/design",
+export const ROUTE_PERMISSIONS: ReadonlyArray<readonly [string, PermissionKey]> = [
+  ["/admin/access", "pricing.manage"],
+  ["/admin/achievements", "achievements.manage"],
+  ["/admin/adaptive", "adaptive.view"],
+  ["/admin/coverage", "system.view"],
+  ["/admin/current-affairs", "current_affairs.edit"],
+  ["/admin/exams", "exams.edit"],
+  ["/admin/exams/[id]", "exams.edit"],
+  ["/admin/exams/ai-onboarding", "exams.edit"],
+  ["/admin/exams/bodies", "exams.edit"],
+  ["/admin/exams/categories", "exams.edit"],
+  ["/admin/exams/cycles", "exams.edit"],
+  ["/admin/exams/knowledge", "knowledge.edit"],
+  ["/admin/exams/notes", "lessons.edit"],
+  ["/admin/exams/onboarding", "exams.edit"],
+  ["/admin/feedback", "feedback.view"],
+  ["/admin/gamification", "rewards.manage"],
+  ["/admin/institutes", "institutes.manage"],
+  ["/admin/knowledge", "knowledge.edit"],
+  ["/admin/knowledge/[id]", "knowledge.edit"],
+  ["/admin/knowledge/queue", "knowledge.review"],
+  ["/admin/knowledge/write", "knowledge.edit"],
+  ["/admin/lessons", "lessons.edit"],
+  ["/admin/lessons/[id]", "lessons.edit"],
+  ["/admin/lessons/[id]/translate", "lessons.edit"],
+  ["/admin/lessons/legacy", "lessons.edit"],
+  ["/admin/lessons/new", "lessons.edit"],
+  ["/admin/live-tests", "live_tests.manage"],
+  ["/admin/live-tests/[id]/intelligence", "analytics.view"],
+  ["/admin/live-tests/[id]/results", "analytics.view"],
+  ["/admin/live-tests/intelligence", "analytics.view"],
+  ["/admin/master-tree", "taxonomy.manage"],
+  ["/admin/mock-tests", "mocks.edit"],
+  ["/admin/mock-tests/patterns", "mocks.edit"],
+  ["/admin/mock-tests/patterns/[id]", "mocks.edit"],
+  ["/admin/mock-tests/patterns/from-ai", "mocks.edit"],
+  ["/admin/mock-tests/programs", "mocks.edit"],
+  ["/admin/payments", "payments.view"],
+  ["/admin/payments/premium", "payments.view"],
+  ["/admin/prompts", "prompts.manage"],
+  ["/admin/questions", "questions.view"],
+  ["/admin/questions/add", "questions.add"],
+  ["/admin/questions/add/bulk", "questions.add"],
+  ["/admin/questions/add/generate", "questions.add"],
+  ["/admin/questions/review", "questions.review"],
+  ["/admin/questions/subtopics", "questions.edit"],
+  ["/admin/rewards", "rewards.manage"],
+  ["/admin/students", "students.view_basic"],
+  ["/admin/students/library-pro", "pro.grant"],
+  ["/admin/support", "tickets.view"],
+  ["/admin/support/flags", "moderation.act"],
+  ["/admin/support/question-reports", "question_reports.manage"],
+  ["/admin/syllabus", "syllabus.edit"],
+  ["/admin/syllabus/[id]", "syllabus.edit"],
+  ["/admin/syllabus/exams/[examId]", "syllabus.intake"],
+  ["/admin/syllabus/exams/[examId]/add", "syllabus.intake"],
+  ["/admin/syllabus/exams/[examId]/review/[sessionId]", "syllabus.intake"],
+  ["/admin/syllabus/intake", "syllabus.intake"],
+  ["/admin/syllabus/intake/[id]", "syllabus.intake"],
+  ["/admin/syllabus/map", "syllabus.intake"],
+  ["/admin/syllabus/map/[id]", "syllabus.intake"],
+  ["/admin/system", "system.view"],
+  ["/admin/system/design", "system.view"],
 ];
 
 const routeRe = (r: string) => new RegExp("^" + r.replace(/[.*+?^${}()|\\]/g, "\\$&").replace(/\[[^\]]+\]/g, "[^/]+") + "(?:/.*)?$");
-const ADMIN_ONLY_RE = ADMIN_ONLY_ROUTES.map(routeRe);
+// the most specific route first (a [param] segment counts as less specific than a fixed one)
+const ROUTE_RE = [...ROUTE_PERMISSIONS]
+  .sort((a, b) => b[0].split("/").length - a[0].split("/").length || Number(a[0].includes("[")) - Number(b[0].includes("[")))
+  .map(([r, k]) => [routeRe(r), k] as const);
 
-/** Is this pathname an admin-only route (or below one)? [param] segments match one path segment. Pure. */
-export function isAdminOnlyPath(pathname: string | null | undefined): boolean {
-  if (!pathname) return false;
+/** The permission of the admin page this pathname is on (or below), or null (not a listed page). Pure. */
+export function routePermission(pathname: string | null | undefined): PermissionKey | null {
+  if (!pathname) return null;
   const p = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
-  return ADMIN_ONLY_RE.some((re) => re.test(p));
+  return ROUTE_RE.find(([re]) => re.test(p))?.[1] ?? null;
 }

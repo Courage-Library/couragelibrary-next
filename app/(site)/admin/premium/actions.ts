@@ -22,7 +22,7 @@ export async function updateGlobalPremiumConfigAction(payload: {
   emergencyDisableReason?: string | null;
   reason: string;
 }): Promise<PremiumActionResult> {
-  const auth = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const auth = await guardAdminAction({ permission: "pricing.manage" }) /* SEC-1B Q1: admin only */;
   if (!auth.ok) return auth;
 
   if (!payload.reason || payload.reason.trim().length === 0) {
@@ -57,7 +57,7 @@ export async function setExamPremiumAvailabilityAction(payload: {
   isEnabled: boolean;
   reason: string;
 }): Promise<PremiumActionResult> {
-  const auth = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const auth = await guardAdminAction({ permission: "pricing.manage" }) /* SEC-1B Q1: admin only */;
   if (!auth.ok) return auth;
 
   if (!payload.examId) {
@@ -94,7 +94,7 @@ export async function setTestTypeAvailabilityAction(payload: {
   isEnabled: boolean;
   reason: string;
 }): Promise<PremiumActionResult> {
-  const auth = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const auth = await guardAdminAction({ permission: "pricing.manage" }) /* SEC-1B Q1: admin only */;
   if (!auth.ok) return auth;
 
   if (!payload.testType) {
@@ -130,7 +130,7 @@ export async function updateGeneratorPolicyAction(payload: {
   policy: Partial<GeneratorPolicyConfig>;
   reason: string;
 }): Promise<PremiumActionResult> {
-  const auth = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const auth = await guardAdminAction({ permission: "pricing.manage" }) /* SEC-1B Q1: admin only */;
   if (!auth.ok) return auth;
 
   if (!payload.reason || payload.reason.trim().length === 0) {
@@ -159,7 +159,7 @@ export async function updateGeneratorPolicyAction(payload: {
 export async function searchCandidateAction(
   emailOrId: string
 ): Promise<PremiumActionResult> {
-  const auth = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const auth = await guardAdminAction({ permission: "pro.grant" }) /* SEC-1B Q1: admin only */;
   if (!auth.ok) return auth;
 
   try {
@@ -181,7 +181,7 @@ export async function grantPromotionalPassAction(payload: {
   customLimits?: Record<string, number>;
   reason: string;
 }): Promise<PremiumActionResult> {
-  const auth = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const auth = await guardAdminAction({ permission: "pro.grant" }) /* SEC-1B Q1: admin only */;
   if (!auth.ok) return auth;
 
   try {
@@ -210,7 +210,7 @@ export async function revokeEntitlementAction(payload: {
   entitlementId: string;
   reason: string;
 }): Promise<PremiumActionResult> {
-  const auth = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const auth = await guardAdminAction({ permission: "pro.grant" }) /* SEC-1B Q1: admin only */;
   if (!auth.ok) return auth;
 
   try {
@@ -237,7 +237,7 @@ export async function updateCustomLimitsAction(payload: {
   customLimits: Record<string, number>;
   reason: string;
 }): Promise<PremiumActionResult> {
-  const auth = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const auth = await guardAdminAction({ permission: "pro.grant" }) /* SEC-1B Q1: admin only */;
   if (!auth.ok) return auth;
 
   try {
@@ -265,7 +265,7 @@ export async function toggleTestSeriesStatusAction(payload: {
   isActive: boolean;
   reason: string;
 }): Promise<PremiumActionResult> {
-  const auth = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const auth = await guardAdminAction({ permission: "pricing.manage" }) /* SEC-1B Q1: admin only */;
   if (!auth.ok) return auth;
 
   try {
@@ -296,7 +296,7 @@ export async function updateMockCuratedStatusAction(payload: {
   curatedBadge?: string | null;
   reason: string;
 }): Promise<PremiumActionResult> {
-  const auth = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const auth = await guardAdminAction({ permission: "pricing.manage" }) /* SEC-1B Q1: admin only */;
   if (!auth.ok) return auth;
 
   try {

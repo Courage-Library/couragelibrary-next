@@ -4,7 +4,7 @@
  *
  *   who counts   each student's FIRST submitted attempt only (earliest submitted_at); a later attempt is practice and is
  *                never ranked. Test accounts (the shared isTestAccount rule, lib/admin/test-accounts.ts) and the team
- *                (admin / staff: the caller passes `team` from resolveRole, lib/auth/require-admin.ts) never count.
+ *                (the caller passes `team` from the team tables, lib/auth/team-roles.server.ts — RBAC-FIX R-A) never count.
  *   order        1) higher net marks (official, after negative marking) → 2) fewer wrong answers → 3) less time on the
  *                SERVER clock (submitted_at − started_at) → 4) earlier submitted_at. Equal on all four = the same rank.
  *   gate         nothing below RANK_MIN_COHORT real students (unchanged; the stage-based display is a later phase).
@@ -14,7 +14,7 @@ import { isTestAccount } from "../admin/test-accounts";
 
 /**
  * An account for the ranking: its e-mail and whether it is a team account. `team` is computed by the server caller with
- * the ONE role rule, resolveRole (lib/auth/require-admin.ts: app_metadata.role only, never user_metadata, #60) — this
+ * the ONE team rule, teamRolesOf (lib/auth/team-roles.server.ts: the team tables, never app_metadata / user_metadata) — this
  * module stays pure and never re-implements it.
  */
 export type RankAccount = { email?: string | null; team: boolean };

@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Edit lesson", robots: { index: false
 export const dynamic = "force-dynamic";
 
 export default async function AdminLessonEditPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ lang?: string }> }) {
-  await requireAdminPage({ path: "/admin/lessons" }); // SEC-1C: first; admin only
+  await requireAdminPage({ permission: "lessons.edit", path: "/admin/lessons" }); // SEC-1C: first; admin only
   const { id } = await params;
   const { lang } = await searchParams;
   const language = lang === "hi" ? "hi" : "en";

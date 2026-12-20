@@ -6,7 +6,8 @@ import { loadWaitingCounts } from "./support-inbox.server";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { pageAll } from "@/lib/supabase/page-all";
 import { reportWriteFailure } from "@/lib/ops/write-failure";
-import { resolveRole } from "@/lib/auth/require-admin";
+import { teamRolesOf } from "@/lib/auth/team-roles.server";
+import type { PermissionKey } from "@/lib/auth/permissions";
 import { deployedVersion } from "@/lib/deploy/version";
 import { listFeedback, FEEDBACK_ADMIN_LIMIT } from "@/lib/expo/feedback-store.server";
 import { summarizeFeedback } from "@/lib/expo/feedback-summary";
@@ -37,7 +38,7 @@ import {
   type ReadinessInput,
   type ReadinessRow,
 } from "./dashboard-core";
-import type { AdminRole, NavFlags } from "./nav";
+import type { NavFlags } from "./nav";
 
 /**
  * ADMIN-UX-15 — the admin Dashboard read model (READ ONLY, service role, called only from /admin AFTER
@@ -111,9 +112,11 @@ const chunks = <T,>(a: T[], n = IN_CHUNK): T[][] => Array.from({ length: Math.ce
 
 // ── needs you (live) ──────────────────────────────────────────────────────────────────────────────────────────────
 
-export async function getNeedsYou(input: { role: AdminRole; flags: NavFlags }): Promise<NeedItem[]> {
+export async function getNeedsYou(input: { can: (key: PermissionKey) => boolean; flags: NavFlags }): Promise<NeedItem[]> {
   const sb = createAdminServerSupabaseClient();
-  const isAdmin = input.role === "admin";
+  // RBAC-FIX R-A: a row shows only when the viewer can open its page (the same key as that page's guard)
+  const can = input.can;
+  const isAdmin = can("question_reports.manage");
   const head = { count: "exact" as const, head: true };
   const nowIso = new Date().toISOString();
   const [waiting, review, ca, library, logos] = await Promise.all([
@@ -126,7 +129,7 @@ export async function getNeedsYou(input: { role: AdminRole; flags: NavFlags }): 
     }),
     getFocusQueueCount(),
     count("current_affairs_articles", () => sb.from("current_affairs_articles").select("id", head).in("status", ["DRAFT", "IN_REVIEW"])),
-    isAdmin
+    can("pro.grant")
       ? count(
           "user_entitlements",
           () => sb.from("user_entitlements").select("id", head).eq("source", "LIBRARY").eq("is_active", true).is("revoked_at", null).gt("expires_at", nowIso).lte("expires_at", new Date(Date.now() + 7 * DAY).toISOString()),
@@ -135,14 +138,14 @@ export async function getNeedsYou(input: { role: AdminRole; flags: NavFlags }): 
     examsWithoutLogo(sb),
   ]);
   const items: NeedItem[] = [];
-  if (input.flags.SUPPORT) items.push({ key: "tickets", label: "Support tickets open", count: waiting.tickets, href: "/admin/support?status=OPEN" });
+  if (input.flags.SUPPORT && can("tickets.view")) items.push({ key: "tickets", label: "Support tickets open", count: waiting.tickets, href: "/admin/support?status=OPEN" });
   if (isAdmin) items.push({ key: "reports", label: "Question reports open", count: waiting.reports, href: "/admin/support/question-reports?status=OPEN" });
-  items.push({ key: "review", label: "Questions waiting for review", count: review, href: "/admin/questions/review" }); // the sidebar's Questions › Review (ADMIN-UX-11)
-  items.push({ key: "flags", label: "Community flags waiting", count: waiting.flags, href: "/admin/support/flags" });
-  items.push({ key: "ca", label: "Current-affairs drafts", count: ca, href: "/admin/current-affairs" });
+  if (can("questions.review")) items.push({ key: "review", label: "Questions waiting for review", count: review, href: "/admin/questions/review" }); // the sidebar's Questions › Review (ADMIN-UX-11)
+  if (can("moderation.act")) items.push({ key: "flags", label: "Community flags waiting", count: waiting.flags, href: "/admin/support/flags" });
+  if (can("current_affairs.edit")) items.push({ key: "ca", label: "Current-affairs drafts", count: ca, href: "/admin/current-affairs" });
   if (library !== undefined) items.push({ key: "library", label: "Library Pro ending in 7 days", count: library, href: "/admin/students/library-pro" });
   // EXAM-LOGO-1 (owner decision 8): moved here from Today's "Also" line; shown only when it is not 0
-  if (logos !== 0) items.push({ key: "logos", label: "Exams without a logo", count: logos, href: "/admin/exams" });
+  if (logos !== 0 && can("exams.edit")) items.push({ key: "logos", label: "Exams without a logo", count: logos, href: "/admin/exams" });
   return items;
 }
 
@@ -186,8 +189,9 @@ async function cachedComplete<T>(key: string[], compute: () => Promise<{ value: 
 
 // ── content readiness (cached per role group) ─────────────────────────────────────────────────────────────────────
 
-export async function getReadiness(role: AdminRole): Promise<ReadinessRow[] | null> {
-  return cachedComplete(["admin-dashboard", "readiness", role === "admin" ? "admin" : "staff", "v1"], async () => {
+export async function getReadiness(): Promise<ReadinessRow[] | null> {
+  // the same rows for every viewer (only the coverage link differs, decided in the view)
+  return cachedComplete(["admin-dashboard", "readiness", "team", "v1"], async () => {
     const value = await readinessUncached().catch(() => {
       logRead("readiness", "THREW");
       return null;
@@ -366,7 +370,13 @@ async function readAccounts(sb: Sb): Promise<AccountRow[] | null> {
       return null;
     }
     const users = data?.users ?? [];
-    for (const u of users) out.push({ id: u.id, createdAt: u.created_at, test: isTestAccount(u.email), team: resolveRole(u) !== null });
+    // RBAC-FIX R-A: team = Owner or an active role (team tables), never app_metadata; a failed read fails this tile
+    const team = await teamRolesOf(users.map((u) => u.id));
+    if (!team) {
+      logRead("team_roles_of", null);
+      return null;
+    }
+    for (const u of users) out.push({ id: u.id, createdAt: u.created_at, test: isTestAccount(u.email), team: team.has(u.id) });
     if (users.length < USERS_PER_PAGE) return out;
   }
   logRead("auth.users", "TRUNCATED");
@@ -476,12 +486,13 @@ async function adminUncached(period: PeriodDays): Promise<DashboardAdmin> {
  * The last RECENT_LIMIT audit events as plain sentences. Hidden (server-side WHERE, never selected or shown): QA
  * test accounts (every domain of ADMIN-UX-13's TEST_ACCOUNT_DOMAINS), gate actors ("gate:…") and rows without a person
  * (actor_id null — scripts / system). REVIEW-STUDENT-FIXPACK: the question "viewed" marks (QF_REVIEW_VIEWED, one per
- * question a reviewer opens) are not activity either.
+ * question a reviewer opens) are not activity either. RBAC-FIX: team changes (TEAM_*) are the Owner's Activity tab
+ * only — never on the shared dashboard.
  */
 async function recentActivity(sb: Sb): Promise<DashboardAdmin["recent"]> {
   let q = sb.from("admin_audit_logs").select("action_type, actor_id, created_at");
   for (const d of TEST_ACCOUNT_DOMAINS) q = q.not("actor_email", "like", `%${d}`);
-  const { data, error } = await q.not("actor_email", "like", "gate:%").not("actor_id", "is", null).neq("action_type", REVIEW_VIEWED_ACTION).order("created_at", { ascending: false }).limit(RECENT_LIMIT);
+  const { data, error } = await q.not("actor_email", "like", "gate:%").not("actor_id", "is", null).neq("action_type", REVIEW_VIEWED_ACTION).not("action_type", "like", "TEAM\\_%").order("created_at", { ascending: false }).limit(RECENT_LIMIT);
   if (error) {
     logRead("admin_audit_logs", error.code);
     return null;

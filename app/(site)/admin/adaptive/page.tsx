@@ -13,7 +13,7 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function AdminAdaptivePage() {
-  const auth = await requireAdminPage({ path: "/admin/adaptive" }); // SEC-1C: admin only
+  const auth = await requireAdminPage({ permission: "adaptive.view", path: "/admin/adaptive" }); // SEC-1C: admin only
   if (!isFeatureEnabled("ADAPTIVE")) return <FeatureDisabledPanel feature="ADAPTIVE" />;
 
   // Load overview, blueprints, calibrations, audit logs, ability estimation, CAT, stopping & personalization telemetry in parallel

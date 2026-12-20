@@ -1,7 +1,7 @@
 /**
  * AUTH-1 2b-1 (decision #66): pure helpers for the Google ID-token sign-in (credential shape check, fixed error codes).
  * Google / Supabase error text is never shown: every failure maps to a fixed code from lib/auth/messages.ts.
- * Roles are never read here (decision #60: roles only from app_metadata, resolved by lib/auth/require-admin.ts).
+ * Roles are never read here (RBAC-FIX: access comes only from the team tables, resolved by lib/auth/access.ts).
  */
 import type { AuthErrorCode } from "@/lib/auth/messages";
 import { isTransientAuthError } from "@/lib/auth/session-state";

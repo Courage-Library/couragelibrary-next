@@ -21,7 +21,7 @@ export const revalidate = 0;
  * (staff can prepare and check). The extra data on this page is read-only (lib/admin/bulk-import-reads.ts).
  */
 export default async function AdminBulkImportPage() {
-  const ctx = await requireAdminPage({ allowStaff: true, path: "/admin/questions/add/bulk" });
+  const ctx = await requireAdminPage({ permission: "questions.add", path: "/admin/questions/add/bulk" });
   const [categories, sections, meta, recent] = await Promise.all([
     // EXAM-QUESTION-LINK-1 (decision #91): questions are exam-specific — a draft exam's bank (SSC GD) is imported before go-live
     AdminService.getAdminCategories({ includeDrafts: true }),

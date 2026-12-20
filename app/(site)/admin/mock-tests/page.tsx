@@ -18,7 +18,7 @@ interface Props {
 }
 
 export default async function AdminMockTestsPage({ searchParams }: Props) {
-  await requireAdminPage({ allowStaff: true, path: "/admin/mock-tests" });
+  await requireAdminPage({ permission: "mocks.edit", path: "/admin/mock-tests" });
   const params = await searchParams;
   const categoryFilter = params.category;
   const patternFilter = params.pattern;

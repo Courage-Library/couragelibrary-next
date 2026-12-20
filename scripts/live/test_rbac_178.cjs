@@ -53,6 +53,11 @@ const FULL = PRE || Boolean(LOCAL); // blocks that take table locks or depend on
 const FILE = '20261220000178_team_access_model.sql';
 const SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations', FILE), 'utf8');
 const RB_SQL = fs.readFileSync(path.join(ROOT, 'docs/database/rollback/178_rollback.sql'), 'utf8');
+// RBAC-FIX 179 (team access switch) builds on 178: once it is applied the catalog holds its 2 keys, fn_has_permission is
+// also executable by anon (policies TO public), and the rollback chain is 179's rollback first, then 178's
+const RB179_SQL = fs.readFileSync(path.join(ROOT, 'docs/database/rollback/179_rollback.sql'), 'utf8');
+const KEYS_179 = ['exams.branding', 'system.branding'];
+let AT179 = false;
 const QA_DOMAINS_RX = '@(courage-library\\.test|example\\.test|couragelibrary\\.internal)$';
 
 function loadPermissions() {
@@ -166,6 +171,7 @@ async function seed(c) {
     const [led] = await q(`select count(*)::int n from public.schema_migration_ledger where filename = $1 and status = 'APPLIED'`, [FILE]);
     if (PRE && led.n > 0) throw new Error(`--pre refused: ${FILE} is already APPLIED`);
     if (!PRE && led.n === 0) throw new Error(`${FILE} is not applied (use --pre for the pre-apply check)`);
+    AT179 = !PRE && (await q(`select count(*)::int n from public.schema_migration_ledger where filename like '%000179_team_access_switch.sql' and status = 'APPLIED'`))[0].n > 0;
 
     // ---------------- R-1 objects, grants, search_path
     await block(async () => {
@@ -192,7 +198,7 @@ async function seed(c) {
       const sp = (x) => Array.isArray(x.cfg) && x.cfg.includes('search_path=""');
       const defBad = Object.entries(DEFINER).filter(([n, who]) => {
         const x = by[n];
-        return !x || !x.d || !sp(x) || x.a || x.pub || (who === 'authenticated' ? !x.u : x.u || !x.s);
+        return !x || !x.d || !sp(x) || (x.a && !(AT179 && n === 'fn_has_permission')) || x.pub || (who === 'authenticated' ? !x.u : x.u || !x.s);
       }).map(([n]) => n);
       chk('R-1 7 SECURITY DEFINER functions, search_path \'\', 6 authenticated + fn_team_roles_of service_role only, none anon / PUBLIC',
         f.filter((x) => DEFINER[x.n]).length === 7 && defBad.length === 0, defBad.join(', '));
@@ -205,10 +211,10 @@ async function seed(c) {
     // ---------------- R-2 catalog = code, R-3 presets = code, R-4 backfill
     await block(async () => {
       const cat = await q(`select key, area, label, owner_only, retired_at is not null retired from public.permission_catalog order by key`);
-      const want = [...PERMISSIONS].map((x) => ({ key: x.key, area: x.area, label: x.label, owner_only: x.ownerOnly, retired: false })).sort((a, b) => (a.key < b.key ? -1 : 1));
+      const want = [...PERMISSIONS].filter((x) => AT179 || !KEYS_179.includes(x.key)).map((x) => ({ key: x.key, area: x.area, label: x.label, owner_only: x.ownerOnly, retired: false })).sort((a, b) => (a.key < b.key ? -1 : 1));
       const diff = want.filter((w, i) => JSON.stringify(w) !== JSON.stringify(cat[i]));
       chk(`R-2 permission_catalog = lib/auth/permissions.ts (${want.length} keys, ${want.filter((w) => w.owner_only).length} owner-only)`,
-        cat.length === want.length && diff.length === 0 && want.length === 61 && cat.filter((x) => x.owner_only).length === 11, diff.slice(0, 5).map((d) => d.key).join(', '));
+        cat.length === want.length && diff.length === 0 && want.length === (AT179 ? 63 : 61) && cat.filter((x) => x.owner_only).length === 11, diff.slice(0, 5).map((d) => d.key).join(', '));
 
       const roles = await q(`select r.key, r.name, r.builtin, r.archived_at is not null archived,
           coalesce((select array_agg(rp.permission_key order by rp.permission_key) from public.team_role_permissions rp where rp.role_id = r.id), '{}') perms
@@ -218,9 +224,11 @@ async function seed(c) {
       if (FULL) {
         const pd = Object.entries(PRESETS).filter(([k, v]) => {
           const r = roles.find((x) => x.key === k);
-          return !r || r.name !== v.name || r.archived || JSON.stringify(r.perms) !== JSON.stringify([...v.permissions].sort());
+          // before 179 the presets lack 179's additions (exams.branding / system.branding for admin, tickets.reply for staff)
+          const want = [...v.permissions].filter((p) => AT179 || !(KEYS_179.includes(p) || (k === 'staff' && p === 'tickets.reply'))).sort();
+          return !r || r.name !== v.name || r.archived || JSON.stringify(r.perms) !== JSON.stringify(want);
         }).map(([k]) => k);
-        chk('R-3 every preset = PRESETS (name + permissions; admin = every assignable key)', pd.length === 0 && roles.find((r) => r.key === 'admin').perms.length === 50, pd.join(', '));
+        chk('R-3 every preset = PRESETS (name + permissions; admin = every assignable key)', pd.length === 0 && roles.find((r) => r.key === 'admin').perms.length === (AT179 ? 52 : 50), pd.join(', '));
       }
 
       const o = await one(`select count(*)::int n,
@@ -282,7 +290,9 @@ async function seed(c) {
       }
       const an = await run(`select public.fn_has_permission('questions.view') r`, [], 'anon', { role: 'anon' });
       const an2 = await run(`select public.fn_my_access() r`, [], 'anon', { role: 'anon' });
-      chk('R-5 anon cannot execute the checks (42501)', !an.ok && an.code === '42501' && !an2.ok && an2.code === '42501', JSON.stringify({ an, an2 }));
+      // 179: anon may evaluate fn_has_permission (4 policies apply TO public) — it answers false; fn_my_access stays 42501
+      chk(AT179 ? 'R-5 anon: fn_has_permission → false (179), fn_my_access → 42501' : 'R-5 anon cannot execute the checks (42501)',
+        (AT179 ? an.ok && an.rows[0].r === false : !an.ok && an.code === '42501') && !an2.ok && an2.code === '42501', JSON.stringify({ an, an2 }));
       const nos = await run(`select public.fn_has_permission('questions.view') r, public.fn_is_owner() o`, [], 'authenticated', { role: 'authenticated', aal: 'aal2' });
       chk('R-5 authenticated without a sub → false', nos.ok && nos.rows[0].r === false && nos.rows[0].o === false, JSON.stringify(nos));
 
@@ -317,7 +327,7 @@ async function seed(c) {
         const own = val(await as(`select public.fn_is_owner() r`));
         const acc = val(await as(`select public.fn_my_access() r`));
         const pay = await has(o, 'payments.view');
-        chk('R-6 the Owner: fn_is_owner, every catalog permission (61, owner-only included)', own === true && pay === true && acc.is_owner === true && acc.permissions.length === 61, JSON.stringify({ own, pay, n: acc.permissions && acc.permissions.length }));
+        chk(`R-6 the Owner: fn_is_owner, every catalog permission (${AT179 ? 63 : 61}, owner-only included)`, own === true && pay === true && acc.is_owner === true && acc.permissions.length === (AT179 ? 63 : 61), JSON.stringify({ own, pay, n: acc.permissions && acc.permissions.length }));
         const c1 = val(await save(null, 'rbac178_gate', 'RBAC178 Gate Role', null, ['tickets.view', 'feedback.view']));
         const rid = c1 && c1.role_id;
         const bad = {
@@ -478,7 +488,7 @@ async function seed(c) {
       chk('R-11 the migration refuses to run twice (RBAC_178_PREFLIGHT, nothing changed)', /RBAC_178_PREFLIGHT/.test(again), again.slice(0, 200));
       if (FULL) {
         const auBefore = await one(`select count(*)::int n from public.admin_audit_logs where action_type like 'TEAM_%'`);
-        const rb = await run(RB_SQL);
+        const rb = await run(AT179 ? RB179_SQL + '\n' + RB_SQL : RB_SQL); // the chain: 179's rollback first
         const left = await one(`select
             (select count(*)::int from pg_class c join pg_namespace s on s.oid = c.relnamespace where s.nspname = 'public' and c.relname = any($1)) t,
             (select count(*)::int from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.proname = any($2)) f`, [TABLES, [...Object.keys(DEFINER), ...INVOKER]]);

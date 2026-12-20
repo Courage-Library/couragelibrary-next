@@ -388,7 +388,9 @@ async function ruleSwitch(overrides = {}) {
   const again = await run(true, { stored: true });
   assert(again.res.success && again.calls.length === 0, 'no change, but something was written');
   const act = body(overrides[QF_ACTIONS] ?? read(QF_ACTIONS), 'export async function qfSetTimeSensitiveAction');
-  assert(/guardAdminAction\(\{ allowStaff: true \}\);\n\s+if \(!__auth\.ok\) return __auth;/.test(act), 'the action has no guard');
+  // RBAC-FIX R-A: the guard names its permission (was allowStaff: true) — questions.edit, which the Staff preset holds
+  assert(/guardAdminAction\(\{ permission: "questions\.edit" \}\);\n\s+if \(!__auth\.ok\) return __auth;/.test(act), 'the action has no guard');
+  assert(require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets.staff.permissions.includes('questions.edit'), 'the Staff preset lacks questions.edit');
 }
 
 // ---------------------------------------------------------------------------------------------------------- B-11
@@ -531,7 +533,7 @@ function ruleMigration(overrides = {}) {
   await run('B-10 the switch is audited and says which mocks have it', ruleSwitch, [
     ['not undone', SERVICE, 'update({ time_sensitive: q.time_sensitive })', 'update({ time_sensitive: value })'],
     ['no audit', SERVICE, "action_type: value ? 'QUESTION_TIME_SENSITIVE_ON'", "action_type: value ? 'NOTHING'"],
-    ['no guard', QF_ACTIONS, 'export async function qfSetTimeSensitiveAction(questionId: string, value: boolean) {\n  const __auth = await guardAdminAction({ allowStaff: true });', 'export async function qfSetTimeSensitiveAction(questionId: string, value: boolean) {\n  const __auth = { ok: true } as const;'],
+    ['no guard', QF_ACTIONS, 'export async function qfSetTimeSensitiveAction(questionId: string, value: boolean) {\n  const __auth = await guardAdminAction({ permission: "questions.edit" });', 'export async function qfSetTimeSensitiveAction(questionId: string, value: boolean) {\n  const __auth = { ok: true } as const;'],
   ]);
   await run('B-11 the student tag: practice, results, Mistake Vault; never in a timed mock', ruleStudentTag, [
     ['not in practice', 'components/practice/practice-runner.tsx', '<PastPaperTag tag={q.pyqTag} />', ''],

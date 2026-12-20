@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
  * preview ("Ready to publish"); it selects only ids.
  */
 export default async function KnowledgeQueuePage({ searchParams }: { searchParams: Promise<{ examId?: string }> }) {
-  await requireAdminPage({ allowStaff: true, path: "/admin/knowledge/queue" });
+  await requireAdminPage({ permission: "knowledge.review", path: "/admin/knowledge/queue" });
   const params = await searchParams;
   const examId = cleanId(params.examId);
   const [{ pickerExams }, list] = await Promise.all([loadKnowledgeExams(examId), loadQueue(examId)]);

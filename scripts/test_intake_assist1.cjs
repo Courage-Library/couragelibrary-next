@@ -282,10 +282,12 @@ test('S-01 C1: no actor argument from the client; every action guards first', ()
   assert(/export async function bulkIntakeAction\(sessionId: string, action: string, itemIds: string\[\]\)/.test(a) && /export async function undoIntakeBulkAction\(sessionId: string\)/.test(a), 'signatures without an actor');
   for (const fn of ['bulkIntakeAction', 'undoIntakeBulkAction', 'importIntakeAction']) {
     const body = a.slice(a.indexOf(`export async function ${fn}`), a.indexOf('\n}\n', a.indexOf(`export async function ${fn}`)));
-    assert(/const __auth = await guardAdminAction\(\)/.test(body.split('\n')[1]), `${fn} guards first`);
+    // RBAC-FIX R-A: the guard names syllabus.intake — a key the Staff preset lacks (admin only, as before)
+    assert(/const __auth = await guardAdminAction\(\{ permission: "syllabus\.intake" \}\)/.test(body.split('\n')[1]), `${fn} guards first`);
   }
   const s = read('services/syllabus/intake.service.ts');
   assert(/fn_syllabus_intake_bulk", \{[\s\S]{0,200}p_actor_id: c\.userId as string,\s*p_actor_email: c\.userEmail/.test(s) && /fn_syllabus_intake_bulk_undo", \{ p_session_id: sessionId, p_actor_id: c\.userId as string, p_actor_email: c\.userEmail \}/.test(s), 'actor from the server auth context');
+  assert(!require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets.staff.permissions.includes('syllabus.intake'), 'syllabus.intake is outside the Staff preset');
   return 'ok';
 });
 

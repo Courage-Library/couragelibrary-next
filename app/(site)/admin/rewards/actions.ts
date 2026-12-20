@@ -22,7 +22,7 @@ export async function createRewardAction(input: {
   displayOrder?: number;
   metadata?: Record<string, unknown>;
 }): Promise<{ success: boolean; reward?: AdminRewardCatalogItem; error?: string }> {
-  const __auth = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const __auth = await guardAdminAction({ permission: "rewards.manage" }) /* SEC-1B Q1: admin only */;
   if (!__auth.ok) return __auth;
 
   const result = await GamificationService.adminCreateReward(input);
@@ -53,7 +53,7 @@ export async function updateRewardAction(
     metadata: Record<string, unknown>;
   }>
 ): Promise<{ success: boolean; error?: string }> {
-  const __auth1 = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const __auth1 = await guardAdminAction({ permission: "rewards.manage" }) /* SEC-1B Q1: admin only */;
   if (!__auth1.ok) return __auth1;
 
   const result = await GamificationService.adminUpdateReward(id, updates);
@@ -73,7 +73,7 @@ export async function toggleRewardActiveAction(
   id: string,
   isActive: boolean
 ): Promise<{ success: boolean; error?: string }> {
-  const __auth2 = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const __auth2 = await guardAdminAction({ permission: "rewards.manage" }) /* SEC-1B Q1: admin only */;
   if (!__auth2.ok) return __auth2;
 
   const result = await GamificationService.adminToggleRewardActive(id, isActive);
@@ -97,7 +97,7 @@ export async function updateRedemptionStatusAction(
     adminNotes?: string;
   }
 ): Promise<{ success: boolean; error?: string }> {
-  const __auth3 = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const __auth3 = await guardAdminAction({ permission: "rewards.manage" }) /* SEC-1B Q1: admin only */;
   if (!__auth3.ok) return __auth3;
 
   const result = await GamificationService.adminUpdateRedemptionStatus(claimId, updates);
@@ -118,7 +118,7 @@ export async function updateRedemptionStatusAction(
 export async function uploadRewardImageAction(
   formData: FormData
 ): Promise<{ success: boolean; url?: string; size?: number; format?: string; error?: string }> {
-  const __auth4 = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const __auth4 = await guardAdminAction({ permission: "rewards.manage" }) /* SEC-1B Q1: admin only */;
   if (!__auth4.ok) return __auth4;
 
   const { storeContentImage } = await import("@/lib/images/content-upload"); // loaded on use (server-only pipeline)

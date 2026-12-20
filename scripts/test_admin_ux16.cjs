@@ -11,10 +11,12 @@
  *   U16-04 renamed routes resolve: every nav / tab href has a page; Settings tabs = the OLD addresses (no new route, no
  *          /admin/settings page, its redirect unchanged); Test types + Feedback keep their URLs; the Patterns link
  *   U16-05 staff filtering unchanged: the routes staff can reach (flags all on / all off) equal the pinned list from
- *          origin/main e378addc; none is admin-only; staff Settings = Security (MFA) only
+ *          origin/main e378addc (RBAC-FIX R-A: the Staff preset; /admin/institutes left with institutes.manage); none is
+ *          refused by the layout's route permission; staff Settings = Security (MFA) only
  *   U16-06 logo: the real mark.svg, file unmodified (sha256 pinned), shown square (never stretched / recoloured)
  *   U16-07 counts: badges on Questions / Current affairs / Reports & support only; role-aware sources (staff never get
- *          admin-only report counts); cached 60 s by role + SUPPORT only; hidden when 0; never throws
+ *          admin-only report counts; RBAC-FIX R-A: sources by permission via lib/admin/viewer.ts); cached 60 s by
+ *          source set + SUPPORT only; hidden when 0; never throws
  *   U16-08 shell: ONE <aside data-admin-sidebar>; 40 px rows, 18 px icons, 14 px labels, 12 px slate group labels; the
  *          active row style; narrow rail 68 px with tooltip on hover AND focus + dot; phone drawer = modal dialog
  *   U16-09 fits a 900 px-tall screen with Coming later folded (static height budget from the classes + the admin nav)
@@ -35,6 +37,24 @@ const loadSrc = (src) => {
   return m.exports;
 };
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:"'`])\/\/.*$/gm, '$1');
+// RBAC-FIX R-A: lib/admin/viewer.ts imports "@/lib/auth/permissions" (the presets) — resolve the alias + .ts as the app does
+const Module = require('module');
+const resolveFilename = Module._resolveFilename;
+Module._resolveFilename = function (request, ...rest) {
+  return resolveFilename.call(this, request.startsWith('@/') ? path.join(ROOT, `${request.slice(2)}.ts`) : request, ...rest);
+};
+require.extensions['.ts'] = (module, filename) => {
+  const out = ts.transpileModule(fs.readFileSync(filename, 'utf8'), { fileName: filename, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } });
+  module._compile(out.outputText, filename);
+};
+// RBAC-FIX R-A: viewers are `can` functions from the presets (lib/auth/permissions.ts); OWNER = every key
+const { readPresets } = require('./lib/rbac-access-fixture.cjs');
+const RBAC = readPresets(ROOT);
+const canOf = (keys) => { const s = new Set(keys); return (k) => s.has(k); };
+const STAFF = canOf(RBAC.presets.staff.permissions);
+const ADMIN = canOf(RBAC.presets.admin.permissions);
+const OWNER = canOf(RBAC.all);
+const VIEWER_F = 'lib/admin/viewer.ts';
 
 const NAV_F = 'lib/admin/nav.ts';
 const SIDEBAR_F = 'components/admin/admin-sidebar.tsx';
@@ -94,7 +114,7 @@ const EXPECT_TOP = [
 const OLD_LABELS = ['Today', 'Test programs', 'Expo feedback', 'Not live yet', 'System', 'Free & Pro', 'Prompt templates', 'Plans & payments'];
 function ruleLabels(get) {
   const N = loadSrc(get(NAV_F));
-  const admin = N.visibleNav('admin', OFF);
+  const admin = N.visibleNav(ADMIN, OFF); // RBAC-FIX R-A: the Admin preset (was role admin)
   const top = admin.filter((g) => g.placement !== 'bottom').map((g) => [g.label, g.items.map((i) => i.label)]);
   assert(JSON.stringify(top) === JSON.stringify(EXPECT_TOP), `top groups ${JSON.stringify(top)}`);
   const bottom = N.ADMIN_NAV.filter((g) => g.placement === 'bottom');
@@ -181,7 +201,7 @@ const walk = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).
 const PAGES = new Set(walk('app').map((f) => '/' + f.replace(/^app\//, '').replace(/\([^/]+\)\//g, '').replace(/\/?page\.tsx$/, '')));
 function ruleRoutes(get) {
   const N = loadSrc(get(NAV_F));
-  const nav = N.visibleNav('admin', ON);
+  const nav = N.visibleNav(OWNER, ON); // RBAC-FIX R-A: the Owner reaches every route (incl. the owner-only Settings tabs)
   const missing = routesOf(nav).filter((h) => !PAGES.has(h));
   assert(!missing.length, `no page for: ${missing.join(', ')}`);
   const it = (label) => items(N.ADMIN_NAV).find((i) => i.label === label);
@@ -197,7 +217,7 @@ function ruleRoutes(get) {
 }
 test('U16-04 renamed routes resolve; Settings tabs are the old URLs; no new route (negative controls: a dead tab, a new /admin/settings target)', () => {
   const info = ruleRoutes(read);
-  fires(() => ruleRoutes(mut(NAV_F, '{ label: "System", href: "/admin/system", access: "admin" }', '{ label: "System", href: "/admin/settings", access: "admin" }')), 'Settings tab at a new URL');
+  fires(() => ruleRoutes(mut(NAV_F, '{ label: "System", href: "/admin/system", permission: "system.view" }', '{ label: "System", href: "/admin/settings", permission: "system.view" }')), 'Settings tab at a new URL');
   fires(() => ruleRoutes(mut(NAV_F, 'label: "Test types", href: "/admin/mock-tests/programs"', 'label: "Test types", href: "/admin/test-types"')), 'renamed URL');
   fires(() => ruleRoutes(mut('components/admin/admin-sections-manager.tsx', '          Test types\n', '          Daily program\n')), 'pattern-page link text not renamed');
   return info;
@@ -206,23 +226,28 @@ test('U16-04 renamed routes resolve; Settings tabs are the old URLs; no new rout
 // ---------------------------------------------------------------- U16-05 staff filtering unchanged
 // pinned from origin/main e378addc (lib/admin/nav.ts before ADMIN-UX-16). Re-pinned on rebases: c34883e3 → 4ead5bde (ADMIN-UX-11
 // replaced the Questions tabs drafts / import / subtopics with add) → e378addc (ADMIN-UX-12 removed the Sections tab): the routes a staff user can reach from the nav
-const STAFF_ALL_ON = ['/admin', '/admin/achievements', '/admin/current-affairs', '/admin/exams', '/admin/exams/bodies', '/admin/exams/categories', '/admin/exams/cycles', '/admin/feedback', '/admin/institutes', '/admin/knowledge', '/admin/live-tests', '/admin/mfa', '/admin/mock-tests', '/admin/mock-tests/patterns', '/admin/mock-tests/programs', '/admin/questions', '/admin/questions/add', '/admin/questions/review', '/admin/support', '/admin/support/flags', '/admin/syllabus'];
-const STAFF_ALL_OFF = ['/admin', '/admin/current-affairs', '/admin/exams', '/admin/exams/bodies', '/admin/exams/categories', '/admin/exams/cycles', '/admin/feedback', '/admin/institutes', '/admin/knowledge', '/admin/mfa', '/admin/mock-tests', '/admin/mock-tests/patterns', '/admin/mock-tests/programs', '/admin/questions', '/admin/questions/add', '/admin/questions/review', '/admin/support/flags', '/admin/syllabus'];
+// RBAC-FIX R-A: re-pinned for the Staff preset — /admin/institutes left both lists ONLY because institutes.manage leaves
+// Staff (owner ★ decision, docs/auth/RBAC_FIX_DESIGN.md §2; gate RBAC-RA LEAVES_STAFF). A narrowing; nothing was added.
+const STAFF_ALL_ON = ['/admin', '/admin/achievements', '/admin/current-affairs', '/admin/exams', '/admin/exams/bodies', '/admin/exams/categories', '/admin/exams/cycles', '/admin/feedback', '/admin/knowledge', '/admin/live-tests', '/admin/mfa', '/admin/mock-tests', '/admin/mock-tests/patterns', '/admin/mock-tests/programs', '/admin/questions', '/admin/questions/add', '/admin/questions/review', '/admin/support', '/admin/support/flags', '/admin/syllabus'];
+const STAFF_ALL_OFF = ['/admin', '/admin/current-affairs', '/admin/exams', '/admin/exams/bodies', '/admin/exams/categories', '/admin/exams/cycles', '/admin/feedback', '/admin/knowledge', '/admin/mfa', '/admin/mock-tests', '/admin/mock-tests/patterns', '/admin/mock-tests/programs', '/admin/questions', '/admin/questions/add', '/admin/questions/review', '/admin/support/flags', '/admin/syllabus'];
 function ruleStaff(get) {
   const N = loadSrc(get(NAV_F));
   for (const [flags, want] of [[ON, STAFF_ALL_ON], [OFF, STAFF_ALL_OFF]]) {
-    const got = routesOf(N.visibleNav('staff', flags));
+    const got = routesOf(N.visibleNav(STAFF, flags));
     assert(JSON.stringify(got) === JSON.stringify(want), `staff routes changed: +${got.filter((h) => !want.includes(h))} −${want.filter((h) => !got.includes(h))}`);
-    assert(got.every((h) => !N.isAdminOnlyPath(h)), 'staff can reach an admin-only route');
+    // was !isAdminOnlyPath: the layout (routePermission → can) never 404s the Staff preset on a route its nav shows
+    const blocked = got.filter((h) => { const k = N.routePermission(h); return k && !STAFF(k); });
+    assert(!blocked.length, `staff can reach an admin-only route: ${blocked.join(', ')}`);
   }
-  const st = items(N.visibleNav('staff', ON)).find((i) => i.label === 'Settings');
+  const st = items(N.visibleNav(STAFF, ON)).find((i) => i.label === 'Settings');
   assert(st && st.href === '/admin/mfa' && st.tabs.length === 1, 'staff: Settings = Security (MFA) only');
   return `${STAFF_ALL_ON.length} / ${STAFF_ALL_OFF.length} staff routes, as on main`;
 }
 test('U16-05 staff filtering unchanged (negative controls: Prompt templates opened to staff, MFA dropped)', () => {
   const info = ruleStaff(read);
-  fires(() => ruleStaff(mut(NAV_F, '{ label: "Prompt templates", href: "/admin/prompts", access: "admin" }', '{ label: "Prompt templates", href: "/admin/prompts", access: "staff" }')), 'admin tab opened to staff');
-  fires(() => ruleStaff(mut(NAV_F, '{ label: "Security (MFA)", href: "/admin/mfa", access: "staff" }', '{ label: "Security (MFA)", href: "/admin/mfa", access: "admin" }')), 'staff lose MFA');
+  fires(() => ruleStaff(mut(NAV_F, '{ label: "Prompt templates", href: "/admin/prompts", permission: "prompts.manage" }', '{ label: "Prompt templates", href: "/admin/prompts", permission: "team.dashboard" }')), 'admin tab opened to staff');
+  fires(() => ruleStaff(mut(NAV_F, '{ label: "Security (MFA)", href: "/admin/mfa", permission: "team.dashboard" }', '{ label: "Security (MFA)", href: "/admin/mfa", permission: "system.view" }')), 'staff lose MFA');
+  fires(() => ruleStaff(mut(NAV_F, '  ["/admin/support/flags", "moderation.act"],', '  ["/admin/support/flags", "question_reports.manage"],')), 'the layout 404s staff on a route their nav shows');
   return info;
 });
 
@@ -259,26 +284,36 @@ function ruleCounts(get) {
   const src = stripComments(c);
   const fn = /export function supportSources[\s\S]*?\n\}/.exec(src);
   assert(fn, 'supportSources');
-  const { supportSources } = loadSrc(fn[0].replace('export function', 'exports.supportSources = function').replace(/: AdminRole|: boolean|: Array<[^>]*>/g, '').replace(/ as const/g, ''));
-  assert(JSON.stringify(supportSources('staff', true)) === '["tickets","flags"]' && JSON.stringify(supportSources('staff', false)) === '["flags"]', 'staff: tickets (when on) + flags, never admin-only reports');
-  assert(JSON.stringify(supportSources('admin', true)) === '["reports","tickets","flags"]' && JSON.stringify(supportSources('admin', false)) === '["reports","flags"]', 'admin: reports + tickets (when on) + flags');
+  const { supportSources } = loadSrc(fn[0].replace('export function', 'exports.supportSources = function'));
+  // RBAC-FIX R-A: "staff" / "admin" = the Staff / Admin preset viewers from lib/admin/viewer.ts (its source, so a wrong
+  // key mapping there fires below); each source flag = the key of the page it counts for (ROUTE_PERMISSIONS)
+  const V = loadSrc(get(VIEWER_F));
+  const SV = V.presetViewer('staff').viewer;
+  const AV = V.presetViewer('admin').viewer;
+  const vsrc = stripComments(get(VIEWER_F));
+  const viewerKey = (field) => (new RegExp(`${field}: ctx\\.can\\("([a-z_.]+)"\\)`).exec(vsrc) || [])[1];
+  for (const [field, page] of [['reports', '/admin/support/question-reports'], ['tickets', '/admin/support'], ['flags', '/admin/support/flags']]) assert(viewerKey(field) && viewerKey(field) === N.routePermission(page), `viewer.${field} = ${viewerKey(field)}, but ${page} needs ${N.routePermission(page)}`);
+  assert(JSON.stringify(supportSources(SV, true)) === '["tickets","flags"]' && JSON.stringify(supportSources(SV, false)) === '["flags"]', 'staff: tickets (when on) + flags, never admin-only reports');
+  assert(JSON.stringify(supportSources(AV, true)) === '["reports","tickets","flags"]' && JSON.stringify(supportSources(AV, false)) === '["reports","flags"]', 'admin: reports + tickets (when on) + flags');
   // one definition per number: the badge = ADMIN-UX-13's loadWaitingCounts (same statuses + role rules as the inbox pages)
-  assert(/import \{ loadWaitingCounts \} from "\.\/support-inbox\.server";/.test(src) && /loadWaitingCounts\(role === "admin"\)/.test(src), 'support badge = loadWaitingCounts(isAdmin)');
+  assert(/import \{ loadWaitingCounts \} from "\.\/support-inbox\.server";/.test(src) && /loadWaitingCounts\(v\.reports\)/.test(src), 'support badge = loadWaitingCounts(reports permission)');
   assert(!/support_tickets|question_errata_reports|discussion_moderation_flags/.test(src), 'no second copy of the waiting reads');
   const wf = /export function supportWaitingFrom[\s\S]*?\n\}/.exec(src);
   assert(wf, 'supportWaitingFrom');
   const { supportWaitingFrom } = loadSrc(
-    fn[0].replace('export function supportSources', 'const supportSources = exports.supportSources = function').replace(/: AdminRole|: boolean|: Array<[^>]*>/g, '').replace(/ as const/g, '') + ';\n' +
-      wf[0].replace('export function', 'exports.supportWaitingFrom = function').replace(/w: \{[^}]*\}/, 'w').replace(/: AdminRole|: boolean|: number(?= \{)/g, '').replace(/ as number\[\]/g, '').replace(/\(n\) =>/g, '(n) =>').replace(/\(a, n\)/g, '(a, n)'),
+    fn[0].replace('export function supportSources', 'const supportSources = exports.supportSources = function') + ';\n' +
+      wf[0].replace('export function', 'exports.supportWaitingFrom = function'),
   );
   const W = { tickets: 4, reports: 7, flags: 2 };
-  assert(supportWaitingFrom(W, 'admin', true) === 13 && supportWaitingFrom(W, 'admin', false) === 9 && supportWaitingFrom(W, 'staff', true) === 6 && supportWaitingFrom(W, 'staff', false) === 2, 'sum of this role\'s sources only');
-  assert(supportWaitingFrom({ ...W, reports: null }, 'staff', true) === 6, 'staff: reports null (not theirs) is fine');
+  assert(supportWaitingFrom(W, AV, true) === 13 && supportWaitingFrom(W, AV, false) === 9 && supportWaitingFrom(W, SV, true) === 6 && supportWaitingFrom(W, SV, false) === 2, 'sum of this role\'s sources only');
+  assert(supportWaitingFrom({ ...W, reports: null }, SV, true) === 6, 'staff: reports null (not theirs) is fine');
   let threw = 0;
-  for (const [w, r] of [[{ ...W, flags: null }, 'staff'], [{ ...W, reports: null }, 'admin'], [{ ...W, tickets: null }, 'admin']]) { try { supportWaitingFrom(w, r, true); } catch { threw++; } }
+  for (const [w, r] of [[{ ...W, flags: null }, SV], [{ ...W, reports: null }, AV], [{ ...W, tickets: null }, AV]]) { try { supportWaitingFrom(w, r, true); } catch { threw++; } }
   assert(threw === 3, 'a failed source of this role → throw (never an undercount, never cached)');
   assert(/^import "server-only";/.test(c), 'server only');
-  assert(/unstable_cache\(\(\) => readCounts\(role, support\), \["admin-sidebar-counts", "v2", role, support \? "support" : "no-support"\], \{\s*revalidate: SIDEBAR_COUNTS_TTL_S,\s*\}\)/.test(src) && /SIDEBAR_COUNTS_TTL_S = 60;/.test(src), 'cached 60 s by role + SUPPORT only');
+  // RBAC-FIX R-A: cached by the viewer's source set (reports / tickets / flags booleans, was the role) + SUPPORT only
+  assert(/const v = \{ reports: viewer\.reports, tickets: viewer\.tickets, flags: viewer\.flags \};/.test(src) && /const group = `r\$\{Number\(v\.reports\)\}t\$\{Number\(v\.tickets\)\}f\$\{Number\(v\.flags\)\}`;/.test(src), 'cache group = the source set only');
+  assert(/unstable_cache\(\(\) => readCounts\(v, support\), \["admin-sidebar-counts", "v3", group, support \? "support" : "no-support"\], \{\s*revalidate: SIDEBAR_COUNTS_TTL_S,\s*\}\)/.test(src) && /SIDEBAR_COUNTS_TTL_S = 60;/.test(src), 'cached 60 s by source set + SUPPORT only');
   assert(!/userId|user_id|email|auth\.|cookies\(|headers\(/.test(src), 'nothing user-specific in the read');
   assert((src.match(/\.select\("id", head\)/g) || []).length === 2 && !/\.select\("(?!id")/.test(src) && /head: true/.test(src), 'count-only reads');
   assert(/try \{\s*return await unstable_cache[\s\S]*?\} catch \{\s*return \{\};\s*\}/.test(src) && /throw new Error\("SIDEBAR_COUNT_READ_FAILED"\)/.test(src), 'a failure is never cached; the caller gets {} (badges hidden)');
@@ -286,17 +321,21 @@ function ruleCounts(get) {
   assert(/function Count\([^)]*\) \{\s*if \(!n\) return null;/.test(s), 'hidden when 0 / unreadable');
   assert(/className="cl-nav-count [^"]*bg-cl-blue-text[^"]*text-white/.test(s) && /cl-nav-dot [^"]*bg-cl-blue-text/.test(s), 'blue count; dot in the rail');
   const l = stripComments(get(LAYOUT_F));
-  assert(l.indexOf('await requireAdminPage') < l.indexOf('getSidebarCounts(role, flags)') && !/getFocusQueueCount/.test(l), 'read after the guard; replaces getFocusQueueCount');
+  // RBAC-FIX R-A: the layout guard is requireTeamPage; the counts are read after it AND after the route-permission 404
+  const iRead = l.indexOf('getSidebarCounts(viewer, flags)');
+  assert(l.indexOf('await requireTeamPage') >= 0 && l.indexOf('await requireTeamPage') < iRead && l.indexOf('if (need && !ctx.can(need)) notFound();') < iRead && /const viewer = viewerOf\(ctx\);/.test(l) && !/getFocusQueueCount/.test(l), 'read after the guard; replaces getFocusQueueCount');
   return 'role-aware, cached, count-only';
 }
 test('U16-07 counts: role-aware, cached by role + flag, count-only, hidden at 0 = loadWaitingCounts (negative controls: staff see report counts, a user id in the key, a failed source as 0, a copied read)', () => {
   const info = ruleCounts(read);
-  fires(() => ruleCounts(mut(COUNTS_F, '...(role === "admin" ? (["reports"] as const) : [])', '...(["reports"] as const)')), 'staff get admin-only report counts');
-  fires(() => ruleCounts(mut(COUNTS_F, '["admin-sidebar-counts", "v2", role,', '["admin-sidebar-counts", "v2", userId, role,')), 'user id in the cache key');
+  fires(() => ruleCounts(mut(COUNTS_F, '...(v.reports ? (["reports"] as const) : [])', '...(["reports"] as const)')), 'staff get admin-only report counts');
+  fires(() => ruleCounts(mut(COUNTS_F, '["admin-sidebar-counts", "v3", group,', '["admin-sidebar-counts", "v3", userId, group,')), 'user id in the cache key');
   fires(() => ruleCounts(mut(SIDEBAR_F, '  if (!n) return null;\n  const label', '  const label')), 'count shown at 0');
   fires(() => ruleCounts(mut(COUNTS_F, 'if (parts.some((n) => n === null)) throw new Error("SIDEBAR_COUNT_READ_FAILED");', '')), 'a failed source counted as 0 (undercount)');
-  fires(() => ruleCounts(mut(COUNTS_F, 'loadWaitingCounts(role === "admin")', 'loadWaitingCounts(true)')), 'staff read admin-only reports');
-  fires(() => ruleCounts(mut(COUNTS_F, '    loadWaitingCounts(role === "admin"),', '    loadWaitingCounts(role === "admin"),\n    sb.from("support_tickets").select("id", head),')), 'a second copy of a waiting read');
+  fires(() => ruleCounts(mut(COUNTS_F, 'loadWaitingCounts(v.reports)', 'loadWaitingCounts(true)')), 'staff read admin-only reports');
+  fires(() => ruleCounts(mut(COUNTS_F, '    loadWaitingCounts(v.reports),', '    loadWaitingCounts(v.reports),\n    sb.from("support_tickets").select("id", head),')), 'a second copy of a waiting read');
+  // RBAC-FIX R-A: the viewer's reports flag from a key the Staff preset holds → staff would get report counts
+  fires(() => ruleCounts(mut(VIEWER_F, 'reports: ctx.can("question_reports.manage")', 'reports: ctx.can("tickets.view")')), 'viewer.reports from a staff key');
   return info;
 });
 
@@ -341,17 +380,18 @@ function ruleFits(get) {
   ];
   for (const [re, what] of need) assert(re.test(s), `height budget class changed: ${what}`);
   const N = loadSrc(get(NAV_F));
-  const nav = N.visibleNav('admin', { ADAPTIVE: false, LIVE_TESTS: false, SUPPORT: true, PAYMENTS: true });
+  // RBAC-FIX R-A: the Owner (every tab visible, incl. the owner-only ones) = the tallest sidebar; was role admin
+  const nav = N.visibleNav(OWNER, { ADAPTIVE: false, LIVE_TESTS: false, SUPPORT: true, PAYMENTS: true });
   const top = nav.filter((g) => g.placement !== 'bottom');
   const groupH = (g) => (g.label ? PX['mt-2'] + PX['leading-4'] + PX['pb-0.5'] : 0) + g.items.length * PX['h-10'] + (g.items.length - 1) * PX['gap-0.5'];
   const foot = nav.filter((g) => g.placement === 'bottom').length + 1; // Settings, Coming later (folded), Collapse
   const total = PX['py-2.5'] + PX['h-11'] + PX['mt-1'] + top.reduce((a, g) => a + groupH(g), 0) + 1 + PX['pt-1.5'] + foot * PX['h-10'] + (foot - 1) * PX['gap-0.5'];
   assert(total <= 900, `sidebar is ${total} px tall (> 900)`);
-  return `${total} px ≤ 900 (admin, Coming later folded)`;
+  return `${total} px ≤ 900 (Owner, Coming later folded)`;
 }
 test('U16-09 fits a 900 px-tall screen with Coming later folded (negative control: 48 px rows do not fit)', () => {
   const info = ruleFits(read);
-  fires(() => ruleFits(mut(NAV_F, '{ label: "Feedback", href: "/admin/feedback", icon: "feedback", access: "staff" },', '{ label: "Feedback", href: "/admin/feedback", icon: "feedback", access: "staff" },\n      { label: "X1", href: "/admin/feedback", icon: "feedback", access: "staff" },\n      { label: "X2", href: "/admin/feedback", icon: "feedback", access: "staff" },\n      { label: "X3", href: "/admin/feedback", icon: "feedback", access: "staff" },\n      { label: "X4", href: "/admin/feedback", icon: "feedback", access: "staff" },')), 'four more rows');
+  fires(() => ruleFits(mut(NAV_F, '{ label: "Feedback", href: "/admin/feedback", icon: "feedback", permission: "feedback.view" },', '{ label: "Feedback", href: "/admin/feedback", icon: "feedback", permission: "feedback.view" },\n      { label: "X1", href: "/admin/feedback", icon: "feedback", permission: "feedback.view" },\n      { label: "X2", href: "/admin/feedback", icon: "feedback", permission: "feedback.view" },\n      { label: "X3", href: "/admin/feedback", icon: "feedback", permission: "feedback.view" },\n      { label: "X4", href: "/admin/feedback", icon: "feedback", permission: "feedback.view" },')), 'four more rows');
   fires(() => ruleFits(mut(SIDEBAR_F, 'className="cl-nav-row focus-ring flex h-11 ', 'className="cl-nav-row focus-ring flex h-12 ')), 'brand height changed');
   return info;
 });

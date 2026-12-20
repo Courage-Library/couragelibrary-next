@@ -17,7 +17,7 @@ const PATH = "/admin/access";
 const PAYWALL_CONFIRM = { on: "TURN ON", off: "TURN OFF" } as const;
 
 export async function setAccessPolicyAction(payload: { kind: string; key: string; tier: string }): Promise<AccessActionResult> {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "pricing.manage" });
   if (!auth.ok) return auth;
   const key = String(payload.key ?? "").trim();
   if (!isAccessKind(payload.kind) || !ITEM_KEY_RX.test(key) || (payload.tier !== "FREE" && payload.tier !== "PRO")) {
@@ -36,7 +36,7 @@ export async function setAccessPolicyAction(payload: { kind: string; key: string
 }
 
 export async function clearAccessPolicyAction(payload: { kind: string; key: string }): Promise<AccessActionResult> {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "pricing.manage" });
   if (!auth.ok) return auth;
   const key = String(payload.key ?? "").trim();
   if (!isAccessKind(payload.kind) || !ITEM_KEY_RX.test(key) || key === "*") return { ok: false, error: "A default cannot be removed; set it to Free or Pro instead." };
@@ -52,7 +52,7 @@ export async function clearAccessPolicyAction(payload: { kind: string; key: stri
 
 /** The paywall master switch: the admin must type the exact confirmation phrase. */
 export async function setPaywallAction(payload: { enabled: boolean; confirm: string }): Promise<AccessActionResult> {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "pricing.manage" });
   if (!auth.ok) return auth;
   const want = payload.enabled === true ? PAYWALL_CONFIRM.on : PAYWALL_CONFIRM.off;
   if (typeof payload.enabled !== "boolean" || payload.confirm !== want) return { ok: false, error: `Type ${want} to confirm.` };

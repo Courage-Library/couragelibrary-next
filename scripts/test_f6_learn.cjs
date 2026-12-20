@@ -122,7 +122,10 @@ const supabase = {
     // are shown READ ONLY under Lessons (no relink action is reachable any more; the service method stays, unused)
     assert(!fs.existsSync(path.join(ROOT, 'app/(site)/admin/content')), 'the retired Content Studio routes are gone');
     const legacy = code(read('app/(site)/admin/lessons/legacy/page.tsx'));
-    assert(/requireAdminPage\(\{ path: "\/admin\/lessons\/legacy" \}\)/.test(legacy) && !/\.update\(|\.insert\(|\.rpc\(/.test(legacy), 'legacy tab: admin guard, read only');
+    // RBAC-FIX R-A: the page guard names its permission; admin only = a key the Staff preset lacks
+    const lgKey = /requireAdminPage\(\{ permission: "([a-z_.]+)", path: "\/admin\/lessons\/legacy" \}\)/.exec(legacy);
+    const lgP = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT);
+    assert(lgKey && lgP.all.includes(lgKey[1]) && !lgP.presets.staff.permissions.includes(lgKey[1]) && !/\.update\(|\.insert\(|\.rpc\(/.test(legacy), 'legacy tab: admin guard, read only');
     assert(!fs.readdirSync(path.join(ROOT, 'supabase/migrations')).some((f) => /f6/i.test(f)), 'no migration for F6');
   });
 

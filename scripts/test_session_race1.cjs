@@ -143,8 +143,13 @@ test('S-01 source: one session client per request (React cache); the only other 
   assert(/import \{ cache \} from "react";/.test(server) && /export async function createServerSupabaseClient\(\): Promise<SupabaseClient<Database>> \{\s*return requestSupabaseClient\(\);\s*\}/.test(server) && /const requestSupabaseClient = cache\(createRequestSupabaseClient\);/.test(server), 'per-request client');
   const all = require('child_process').execFileSync('git', ['grep', '-l', 'createServerClient', '--', 'lib', 'app', 'services', 'components', 'middleware.ts'], { cwd: ROOT, encoding: 'utf8' }).trim().split('\n').sort();
   assert(JSON.stringify(all) === JSON.stringify(['lib/supabase/middleware.ts', 'lib/supabase/server.ts']), `other SSR session clients: ${all}`);
+  // RBAC-FIX R-A: the guards read the session ONLY through getAccess (lib/auth/access.ts: React cache, one per request),
+  // which takes the per-request client and passes it to getSessionState — the access read runs on the same client
   const guard = read('lib/auth/require-admin.ts');
-  assert((guard.match(/supabase = await createServerSupabaseClient\(\);\n\s+session = await getSessionState/g) || []).length === 2, 'requireAdmin + requireAdminPage use the per-request client');
+  const access = read('lib/auth/access.ts');
+  assert(!/createServerSupabaseClient|getSessionState|createServerClient/.test(guard.replace(/^\s*(\/\/|\*).*$/gm, '')) && (guard.match(/await getAccess\(\)/g) || []).length >= 2, 'requireAdmin + requireAdminPage read the session through getAccess only');
+  assert(/export const getAccess = cache\(async \(\): Promise<AccessState> => \{/.test(access) && (access.match(/await createServerSupabaseClient\(\)/g) || []).length === 1
+    && /const session = await getSessionState<SessionUser>\(supabase\);/.test(access) && /supabase\.rpc\("fn_my_access"\)/.test(access), 'getAccess: one cached read on the per-request client');
   const mw = read('lib/supabase/middleware.ts');
   assert(/setAll\(cookiesToSet: CookieToSet\[\]\) \{\n\s+pendingCookies = cookiesToSet;/.test(mw) && /if \(toSet && session\.state !== "error"\)/.test(mw), 'middleware buffers cookie writes until the session is classified');
   const browser = read('lib/supabase/client.ts');

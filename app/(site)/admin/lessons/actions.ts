@@ -23,14 +23,14 @@ function done<T>(r: LessonResult<T>, documentId?: string): LessonResult<T> {
 }
 
 export async function saveLessonDraftAction(documentId: string, language: string, json: string): Promise<LessonResult<{ versionId: string; versionNumber: number }>> {
-  const __auth = await guardAdminAction() /* CA-3: admin only */;
+  const __auth = await guardAdminAction({ permission: "lessons.edit" }) /* CA-3: admin only */;
   if (!__auth.ok) return __auth;
   if (language !== "en" && language !== "hi") return { success: false, code: "VALIDATION", error: "Language must be en or hi." };
   return sanitizeActionResult("saveLessonDraftAction", done(await LessonAdminService.saveDraft(documentId, language, json), documentId));
 }
 
 export async function publishLessonAction(documentId: string, versionId: string): Promise<LessonResult<{ versionId: string }>> {
-  const __auth = await guardAdminAction() /* CA-3: admin only */;
+  const __auth = await guardAdminAction({ permission: "lessons.publish" }) /* CA-3: admin only */;
   if (!__auth.ok) return __auth;
   // CA-4: an English node lesson publishes only when its completeness checklist passes
   const checklist = await LessonAuthoringService.publishChecklist(versionId);
@@ -55,7 +55,7 @@ export async function publishLessonAction(documentId: string, versionId: string)
 export async function saveGeneratedLessonAction(nodeId: string, parts: string[], factsChecked: boolean): Promise<
   AuthoringResult<{ documentId: string; versionId: string; checklist: ChecklistItem[] }>
 > {
-  const __auth = await guardAdminAction() /* CA-4: admin only */;
+  const __auth = await guardAdminAction({ permission: "lessons.edit" }) /* CA-4: admin only */;
   if (!__auth.ok) return __auth;
   const r = await LessonAuthoringService.saveGeneratedDraft(nodeId, Array.isArray(parts) ? parts : [], factsChecked === true);
   if (r.success) {
@@ -67,7 +67,7 @@ export async function saveGeneratedLessonAction(nodeId: string, parts: string[],
 
 /** CA-4: paste the translation → parity against the current English → the translation DRAFT. */
 export async function saveTranslationDraftAction(documentId: string, paste: string): Promise<AuthoringResult<{ versionId: string }>> {
-  const __auth = await guardAdminAction() /* CA-4: admin only */;
+  const __auth = await guardAdminAction({ permission: "lessons.edit" }) /* CA-4: admin only */;
   if (!__auth.ok) return __auth;
   const r = await LessonAuthoringService.saveTranslationDraft(documentId, paste);
   if (r.success) {
@@ -80,7 +80,7 @@ export async function saveTranslationDraftAction(documentId: string, paste: stri
 /** CA-7: launch (LIVE) or pause — admin only, audited in the database. PAY-1 148: no access mode (lesson Free / Pro is the
  * LESSON policy in "Free & Pro"). */
 export async function setCourseLaunchAction(examId: string, status: "LIVE" | "PAUSED"): Promise<{ success: true; data: { status: string } } | { success: false; code: string; error: string }> {
-  const __auth = await guardAdminAction() /* CA-7: admin only */;
+  const __auth = await guardAdminAction({ permission: "courses.launch" }) /* CA-7: admin only */;
   if (!__auth.ok) return __auth;
   if (status !== "LIVE" && status !== "PAUSED") return { success: false, code: "VALIDATION", error: "Status must be LIVE or PAUSED." };
   const r = await CoverageService.setLaunch(examId, status);
@@ -95,7 +95,7 @@ export async function setCourseLaunchAction(examId: string, status: "LIVE" | "PA
 
 /** CA-7: save the draft of an exam note (exam × node × language) — admin only; the database validates and audits. */
 export async function saveExamNoteDraftAction(examId: string, nodeId: string, language: string, json: string) {
-  const __auth = await guardAdminAction() /* CA-7: admin only */;
+  const __auth = await guardAdminAction({ permission: "lessons.edit" }) /* CA-7: admin only */;
   if (!__auth.ok) return __auth;
   if (language !== "en" && language !== "hi") return { success: false as const, code: "VALIDATION", error: "Language must be en or hi." };
   const r = await ExamNoteService.saveDraft(examId, nodeId, language, json);
@@ -105,14 +105,14 @@ export async function saveExamNoteDraftAction(examId: string, nodeId: string, la
 
 /** EXAM-NOTE-PROMPT-1: the rendered EXAM_NOTE prompt for one exam × node — admin only (like the notes themselves). */
 export async function examNotePromptAction(examId: string, nodeId: string) {
-  const __auth = await guardAdminAction() /* admin only */;
+  const __auth = await guardAdminAction({ permission: "lessons.edit" }) /* admin only */;
   if (!__auth.ok) return __auth;
   return sanitizeActionResult("examNotePromptAction", await LessonAuthoringService.examNotePrompt(examId, nodeId));
 }
 
 /** CA-7: publish an exam note draft — admin only; the previous published version is retired (audited). */
 export async function publishExamNoteAction(id: string) {
-  const __auth = await guardAdminAction() /* CA-7: admin only */;
+  const __auth = await guardAdminAction({ permission: "lessons.publish" }) /* CA-7: admin only */;
   if (!__auth.ok) return __auth;
   const r = await ExamNoteService.publish(id);
   if (r.success) {

@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 /** EXAM-INTAKE-1 E2 screen 3: add (or update) ONE subject of ONE exam — copy the prompt, paste the answer, check. ADMIN ONLY. */
 export default async function AddSubjectPage({ params, searchParams }: { params: Promise<{ examId: string }>; searchParams: Promise<{ pattern?: string; subject?: string }> }) {
-  await requireAdminPage({ path: "/admin/syllabus" }); // first; admin only
+  await requireAdminPage({ permission: "syllabus.intake", path: "/admin/syllabus" }); // first; admin only
   const { examId } = await params;
   const { pattern, subject } = await searchParams;
   if (!pattern || !subject) return <AddSubjectView screen={null} prompt="" loadError="Choose a subject on the exam's page first." />;

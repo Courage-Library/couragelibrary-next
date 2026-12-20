@@ -83,7 +83,8 @@ const recorder = (label) => new Proxy(function () {}, {
 const sessionClient = () => ({
   auth: { getUser: async () => state.auth },
   from: (t) => { state.calls.push(`session.from(${t})`); return recorder(`session.${t}`); },
-  rpc: async (n, a) => { state.calls.push(`session.rpc(${n})`); const r = state.rpc[n]; return typeof r === 'function' ? r(a) : r ?? { data: null, error: null }; },
+  // RBAC-FIX 179 (G6): the *_self helpers take no user id — the database uses auth.uid(), i.e. the session's own user
+  rpc: async (n, a) => { state.calls.push(`session.rpc(${n})`); const r = state.rpc[n]; const uid = state.auth && state.auth.data && state.auth.data.user ? state.auth.data.user.id : null; return typeof r === 'function' ? r(a, uid) : r ?? { data: null, error: null }; },
 });
 const serviceClient = () => ({
   from: (t) => {
@@ -312,12 +313,14 @@ const no = { data: false, error: null };
 const broken = { data: null, error: { code: 'PGRST000' } };
 const batch = (...ids) => ({ data: ids.map((b) => ({ batch_id: b })), error: null });
 async function faculty(file, { rpc = {}, tables = {}, auth = USER } = {}) {
-  state.rpc = { fn_jwt_is_admin_or_staff: no, fn_has_batch_faculty_access: no, fn_can_evaluate_submission: no, ...rpc };
+  state.rpc = { fn_has_permission: no, fn_batch_faculty_access_self: no, fn_can_evaluate_submission_self: no, ...rpc };
   state.tables = tables;
   const r = await runPage(file, auth);
   if (r.error && /SETUP/.test(r.error.message)) throw r.error;
   return r;
 }
+/** RBAC-FIX R-A: the team check is fn_has_permission('descriptive.evaluate'); any other key is answered "no". */
+const evaluate = (r) => (a) => (a && a.p_key === 'descriptive.evaluate' ? (typeof r === 'function' ? r(a) : r) : no);
 const opened = (r) => r.calls.some((c) => c.includes('DescriptiveService'));
 async function checkStudentRefused() {
   const r = await faculty(FAC, { tables: { batch_memberships: batch('b1') } });
@@ -330,55 +333,75 @@ test('F-01 /faculty/evaluations: a student → 404, also as an ordinary batch me
   await firesWith('the refusal removed', GUARD, (s) => s.replace('if (answer === "no") notFound();', ''), checkStudentRefused);
   await firesWith('membership alone opens the page (the database not asked)', GUARD, (s) => s.replace('if (got.includes("yes")) return "yes";', 'if (got.length) return "yes";'), checkStudentRefused);
 });
-test('F-02 allowed: staff (the database says so) and batch faculty (fn_has_batch_faculty_access for one of their batches)', async () => {
-  const s = await faculty(FAC, { rpc: { fn_jwt_is_admin_or_staff: yes } });
+test('F-02 allowed: staff (the database says so) and batch faculty (fn_batch_faculty_access_self for one of their batches)', async () => {
+  const s = await faculty(FAC, { rpc: { fn_has_permission: evaluate(yes) } });
   assert(opened(s) && !s.calls.some((c) => c.startsWith('service.')), 'staff: opened without the service role');
-  const f = await faculty(FAC, { tables: { batch_memberships: batch('b1', 'b2') }, rpc: { fn_has_batch_faculty_access: (a) => (a.p_batch_id === 'b2' ? yes : no) } });
+  const f = await faculty(FAC, { tables: { batch_memberships: batch('b1', 'b2') }, rpc: { fn_batch_faculty_access_self: (a) => (a.p_batch_id === 'b2' ? yes : no) } });
   assert(opened(f), 'faculty of the second batch must get in');
   const me = USER.data.user.id;
   assert(f.calls.includes(`service.batch_memberships.eq(user_id=${me})`) && f.calls.includes(`service.institute_batches.eq(institutes.owner_user_id=${me})`) && !f.calls.some((c) => c.startsWith('service.rpc')), 'the service role reads only the user’s own batch ids');
-  const o = await faculty(FAC, { tables: { institute_batches: { data: [{ id: 'b9' }], error: null } }, rpc: { fn_has_batch_faculty_access: (a) => (a.p_batch_id === 'b9' ? yes : no) } });
+  const o = await faculty(FAC, { tables: { institute_batches: { data: [{ id: 'b9' }], error: null } }, rpc: { fn_batch_faculty_access_self: (a) => (a.p_batch_id === 'b9' ? yes : no) } });
   assert(opened(o), 'the owner of the institute must get in');
 });
 test('F-03 the role cannot be checked → refused (retry page), never opened', async () => {
   const cases = [
-    ['the staff check fails', { rpc: { fn_jwt_is_admin_or_staff: broken } }],
+    ['the staff check fails', { rpc: { fn_has_permission: evaluate(broken) } }],
     ['the batch list fails', { tables: { batch_memberships: { data: null, error: { code: '42501' } } } }],
-    ['the batch check fails', { tables: { batch_memberships: batch('b1') }, rpc: { fn_has_batch_faculty_access: broken } }],
-    ['the call throws', { rpc: { fn_jwt_is_admin_or_staff: () => { throw new Error('fetch failed'); } } }],
+    ['the batch check fails', { tables: { batch_memberships: batch('b1') }, rpc: { fn_batch_faculty_access_self: broken } }],
+    ['the call throws', { rpc: { fn_has_permission: evaluate(() => { throw new Error('fetch failed'); }) } }],
     ['the session is unreadable', { auth: DOWN }],
   ];
   const check = async () => { for (const [n, o] of cases) { const r = await faculty(FAC, o); assert(r.redirect === '/auth/unavailable?next=%2Ffaculty%2Fevaluations' && !opened(r), `${n}: not refused`); } };
   await check();
-  const d = await faculty(FAC_ID, { rpc: { fn_can_evaluate_submission: broken } });
+  const d = await faculty(FAC_ID, { rpc: { fn_can_evaluate_submission_self: broken } });
   assert(d.redirect && d.redirect.startsWith('/auth/unavailable') && !opened(d), 'one submission: the check fails → refused');
   await firesWith('an error treated as allowed', GUARD, (s) => s.replace('(r.error ? "unknown" :', '(r.error ? "yes" :'), check);
   return `${cases.length + 1} cases`;
 });
-test('F-04 /faculty/evaluations/[id]: fn_can_evaluate_submission for THIS submission decides, before anything is read', async () => {
+test('F-04 /faculty/evaluations/[id]: fn_can_evaluate_submission(_self) for THIS submission decides, before anything is read', async () => {
   const seen = [];
-  const can = (r) => (a) => { seen.push(a); return r; };
-  const n = await faculty(FAC_ID, { rpc: { fn_can_evaluate_submission: can(no) } });
+  const can = (r) => (a, uid) => { seen.push({ args: a, uid }); return r; };
+  const n = await faculty(FAC_ID, { rpc: { fn_can_evaluate_submission_self: can(no) } });
   assert(n.notFound && !opened(n), 'not allowed → 404');
-  const y = await faculty(FAC_ID, { rpc: { fn_can_evaluate_submission: can(yes) } });
+  const y = await faculty(FAC_ID, { rpc: { fn_can_evaluate_submission_self: can(yes) } });
   assert(opened(y), 'allowed → the submission is read');
-  assert(seen.length === 2 && seen.every((a) => a.p_submission_id === Z && a.p_user_id === USER.data.user.id), `asked with ${JSON.stringify(seen)}`);
+  // 179 G6: asked for THIS submission, as the session's own user (auth.uid()); the app passes no user id at all
+  assert(seen.length === 2 && seen.every((x) => JSON.stringify(Object.keys(x.args)) === '["p_submission_id"]' && x.args.p_submission_id === Z && x.uid === USER.data.user.id), `asked with ${JSON.stringify(seen)}`);
 });
+/** A broken copy whose anchor is gone is a gate bug (SETUP), never a caught control. */
+const swapOrSetup = (src, a, b) => { if (!src.includes(a)) throw new Error(`SETUP: anchor missing: ${a}`); return src.replace(a, b); };
+const PERM_MIGRATION = read('supabase/migrations/20261220000178_team_access_model.sql');
+/** The latest migration that defines fn_can_evaluate_submission (the grading rule as it stands: 179) and the _self wrappers. */
+const gradingMigration = () => {
+  const dir = path.join(ROOT, 'supabase/migrations');
+  const f = fs.readdirSync(dir).filter((x) => x.endsWith('.sql')).sort().filter((x) => /FUNCTION public\.fn_can_evaluate_submission\(p_submission_id/.test(fs.readFileSync(path.join(dir, x), 'utf8'))).pop();
+  return read(`supabase/migrations/${f}`);
+};
 function checkDecider(src, migration) {
   const s = strip(src);
   assert(!/app_metadata|user_metadata|resolveRole|FACULTY|MENTOR|INSTITUTE_ADMIN|["']staff["']|["']admin["']/.test(s), 'a role list in the app code');
   assert(!/admin\.rpc\(/.test(s) && (s.match(/supabase\.rpc\("\w+"/g) || []).length === 3, 'the three checks must run in the user’s own session');
+  // RBAC-FIX 179 (G6): the page asks the one-argument *_self helpers (identity = auth.uid() only) — never a user id
+  assert(!/p_user_id/.test(s), 'the guard passes a user id to the database (179 G6: auth.uid() only)');
   const from = migration.slice(migration.indexOf('FUNCTION public.fn_can_evaluate_submission('));
   const fn = from.slice(0, from.indexOf('$function$;'));
-  for (const f of ['fn_jwt_is_admin_or_staff', 'fn_has_batch_faculty_access']) assert(fn.includes(`public.${f}(`) && s.includes(`"${f}"`), `${f} must be what the grading rule uses`);
-  assert(/NOT public\.fn_can_evaluate_submission\(p_submission_id, v_caller_id\)/.test(migration) && s.includes('"fn_can_evaluate_submission"'), 'grading itself asks fn_can_evaluate_submission');
+  const selfFn = (name) => { const i = migration.indexOf(`CREATE FUNCTION public.${name}(`); return i < 0 ? '' : migration.slice(i, migration.indexOf('$;', i)); };
+  assert(fn.includes('public.fn_has_batch_faculty_access(') && s.includes('"fn_batch_faculty_access_self"') && /SECURITY DEFINER[\s\S]*auth\.uid\(\) IS NOT NULL AND public\.fn_team__mfa_ok\(\) AND public\.fn_has_batch_faculty_access\(p_batch_id, auth\.uid\(\)\)/.test(selfFn('fn_batch_faculty_access_self')), 'fn_has_batch_faculty_access (via its _self wrapper on auth.uid()) must be what the grading rule uses');
+  // RBAC-FIX R-A / 179: the team half is fn_has_permission('descriptive.evaluate') (178: the caller's own team rows, MFA
+  // included) — the same key the grading rule asks (179 rewrote fn_can_evaluate_submission onto it)
+  assert(/supabase\.rpc\("fn_has_permission", \{ p_key: "descriptive\.evaluate" \}\)/.test(s) && !/fn_jwt_is_/.test(s), 'the team check must be fn_has_permission("descriptive.evaluate") in the user’s session');
+  assert(/CREATE FUNCTION public\.fn_has_permission\(p_key text\)[\s\S]{0,120}SECURITY DEFINER[\s\S]{0,200}auth\.uid\(\)[\s\S]{0,100}fn_team__mfa_ok\(\)/.test(PERM_MIGRATION), 'fn_has_permission (178): the caller’s own team rows, MFA included');
+  assert(fn.includes("public.fn_has_permission('descriptive.evaluate')") && !/fn_jwt_is_/.test(fn), 'the grading rule and the page must ask the same key');
+  assert(/NOT public\.fn_can_evaluate_submission\(p_submission_id, v_caller_id\)/.test(migration) && s.includes('"fn_can_evaluate_submission_self"') && /SECURITY DEFINER[\s\S]*auth\.uid\(\) IS NOT NULL AND public\.fn_team__mfa_ok\(\) AND public\.fn_can_evaluate_submission\(p_submission_id, auth\.uid\(\)\)/.test(selfFn('fn_can_evaluate_submission_self')), 'grading itself asks fn_can_evaluate_submission (the page via its _self wrapper)');
 }
 test('F-05 the decision is the database’s: no role name in app code; the same functions as the grading rule', async () => {
   const src = read(GUARD);
-  const mig = read('supabase/migrations/20261025000102_mfa_db_2_role_checks.sql');
+  const mig = gradingMigration();
   checkDecider(src, mig);
   await fires('a role list copied into the guard', () => checkDecider(`${src}\nconst ROLES = ["FACULTY", "MENTOR"];`, mig));
-  await fires('the service role decides', () => checkDecider(src.replace('supabase.rpc("fn_has_batch_faculty_access"', 'admin.rpc("fn_has_batch_faculty_access"'), mig));
+  await fires('the service role decides', () => checkDecider(swapOrSetup(src, 'supabase.rpc("fn_batch_faculty_access_self"', 'admin.rpc("fn_batch_faculty_access_self"'), mig));
+  await fires('a user id passed to the database (179 G6)', () => checkDecider(swapOrSetup(src, '{ p_submission_id: submissionId }', '{ p_submission_id: submissionId, p_user_id: userId }'), mig));
+  await fires('the guard asks another permission (RBAC-FIX R-A)', () => checkDecider(swapOrSetup(src, 'p_key: "descriptive.evaluate"', 'p_key: "team.dashboard"'), mig));
 });
 // ---------- whose batches: the verified session only ----------
 const FORGED = 'bbbbbbbb-0000-4000-8000-00000000000f'; // a real faculty member; the attacker (USER) is an ordinary student
@@ -394,9 +417,10 @@ const forgedRequest = {
 async function checkForgedId() {
   for (const file of [FAC, FAC_ID]) {
     const asked = [];
-    const facultyOnly = (a) => { asked.push(a.p_user_id); return a.p_user_id === FORGED ? yes : no; };
+    // 179 G6: the database answers for auth.uid() (the verified session's user), whatever the request carries
+    const facultyOnly = (a, uid) => { asked.push(uid); return uid === FORGED ? yes : no; };
     const world = {
-      rpc: { fn_has_batch_faculty_access: facultyOnly, fn_can_evaluate_submission: facultyOnly },
+      rpc: { fn_batch_faculty_access_self: facultyOnly, fn_can_evaluate_submission_self: facultyOnly },
       tables: { batch_memberships: (uid) => batch(uid === FORGED ? 'faculty-batch' : 'my-batch'), institute_batches: (uid) => ({ data: uid === FORGED ? [{ id: 'owned-batch' }] : [], error: null }) },
       // user_metadata is user-editable: an id planted there must not count either
       auth: { data: { user: { ...USER.data.user, user_metadata: { user_id: FORGED, id: FORGED, sub: FORGED } } }, error: null },

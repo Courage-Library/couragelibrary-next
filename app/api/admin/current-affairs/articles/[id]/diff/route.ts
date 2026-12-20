@@ -7,7 +7,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await guardAdminRoute({ allowStaff: true });
+    const authCheck = await guardAdminRoute({ permission: "current_affairs.edit" });
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;

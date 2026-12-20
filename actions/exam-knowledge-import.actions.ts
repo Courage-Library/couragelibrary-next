@@ -40,7 +40,7 @@ export async function importExamKnowledgeAction(
 ): Promise<ImportExamKnowledgeActionResponse> {
   try {
     // 1. RBAC Guard: Administrative staff privileges required
-    const authCheck = await guardAdminAction({ allowStaff: true });
+    const authCheck = await guardAdminAction({ permission: "knowledge.edit" });
     if (!authCheck.ok) return sanitizeActionResult("importExamKnowledgeAction", await (authCheck));
 
     // 2. Server Supabase Client

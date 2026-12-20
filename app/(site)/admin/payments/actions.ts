@@ -24,7 +24,7 @@ const CODES: Record<string, string> = {
 };
 
 export async function recordRefundApprovalAction(payload: { paymentId: string; reason: string; note?: string }): Promise<RefundApprovalResult> {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "payments.refund" });
   if (!auth.ok) return auth;
   const paymentId = String(payload.paymentId ?? "").trim();
   const note = String(payload.note ?? "").trim().slice(0, 500);

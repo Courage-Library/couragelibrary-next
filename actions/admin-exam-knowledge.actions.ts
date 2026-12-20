@@ -23,7 +23,7 @@ import {
 } from '@/types/exam-knowledge';
 
 export async function getAdminExamKnowledgeDashboardAction() {
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: ["knowledge.edit", "knowledge.review", "knowledge.publish"] });
   if (!__auth.ok) return __auth;
 
   try {
@@ -35,7 +35,7 @@ export async function getAdminExamKnowledgeDashboardAction() {
 }
 
 export async function getExamsAndCyclesAction() {
-  const __auth1 = await guardAdminAction({ allowStaff: true });
+  const __auth1 = await guardAdminAction({ permission: ["knowledge.edit", "knowledge.review", "knowledge.publish"] });
   if (!__auth1.ok) return __auth1;
 
   try {
@@ -47,7 +47,7 @@ export async function getExamsAndCyclesAction() {
 }
 
 export async function getExamWorkspaceAction(examId: string, cycleId?: string | null) {
-  const __auth2 = await guardAdminAction({ allowStaff: true });
+  const __auth2 = await guardAdminAction({ permission: ["knowledge.edit", "knowledge.review", "knowledge.publish"] });
   if (!__auth2.ok) return __auth2;
 
   if (!examId) {
@@ -66,7 +66,7 @@ export async function getExamWorkspaceAction(examId: string, cycleId?: string | 
 }
 
 export async function getDraftsListAction(filters?: { examId?: string; reviewStatus?: ExamDocReviewStatus }) {
-  const __auth3 = await guardAdminAction({ allowStaff: true });
+  const __auth3 = await guardAdminAction({ permission: ["knowledge.edit", "knowledge.review", "knowledge.publish"] });
   if (!__auth3.ok) return __auth3;
 
   try {
@@ -78,7 +78,7 @@ export async function getDraftsListAction(filters?: { examId?: string; reviewSta
 }
 
 export async function getDocumentDetailAction(versionId: string) {
-  const __auth4 = await guardAdminAction({ allowStaff: true });
+  const __auth4 = await guardAdminAction({ permission: ["knowledge.edit", "knowledge.review", "knowledge.publish"] });
   if (!__auth4.ok) return __auth4;
 
   if (!versionId) {
@@ -97,7 +97,7 @@ export async function getDocumentDetailAction(versionId: string) {
 }
 
 export async function getDocumentVersionHistoryAction(documentId: string) {
-  const __auth5 = await guardAdminAction({ allowStaff: true });
+  const __auth5 = await guardAdminAction({ permission: ["knowledge.edit", "knowledge.review", "knowledge.publish"] });
   if (!__auth5.ok) return __auth5;
 
   if (!documentId) {
@@ -116,7 +116,7 @@ export async function compareDocVersionsAction(params: {
   versionIdA: string;
   versionIdB: string;
 }) {
-  const __auth6 = await guardAdminAction({ allowStaff: true });
+  const __auth6 = await guardAdminAction({ permission: ["knowledge.edit", "knowledge.review", "knowledge.publish"] });
   if (!__auth6.ok) return __auth6;
 
   if (!params.versionIdA || !params.versionIdB) {
@@ -144,7 +144,7 @@ export async function updateDocVersionReviewStatusAction(params: {
   newStatus: ExamDocReviewStatus;
   feedback?: string;
 }) {
-  const __auth7 = await guardAdminAction({ allowStaff: true });
+  const __auth7 = await guardAdminAction({ permission: "knowledge.review" });
   if (!__auth7.ok) return __auth7;
   const { userId } = __auth7;
 
@@ -171,7 +171,7 @@ export async function saveKnowledgeReviewCheckAction(params: {
   checked: boolean;
   viaBulk?: boolean;
 }) {
-  const __auth17 = await guardAdminAction({ allowStaff: true });
+  const __auth17 = await guardAdminAction({ permission: "knowledge.review" });
   if (!__auth17.ok) return __auth17;
   const { userId } = __auth17;
 
@@ -190,7 +190,7 @@ export async function saveKnowledgeReviewCheckAction(params: {
 }
 
 export async function approveExamDocVersionAction(params: { versionId: string; documentId: string }) {
-  const __auth18 = await guardAdminAction({ allowStaff: true });
+  const __auth18 = await guardAdminAction({ permission: "knowledge.review" });
   if (!__auth18.ok) return __auth18;
   const { userId, userEmail } = __auth18;
 
@@ -218,7 +218,7 @@ export async function requestChangesExamDocVersionAction(params: {
   versionId: string;
   feedback: string;
 }) {
-  const __auth8 = await guardAdminAction({ allowStaff: true });
+  const __auth8 = await guardAdminAction({ permission: "knowledge.review" });
   if (!__auth8.ok) return __auth8;
   const { userId } = __auth8;
 
@@ -250,7 +250,7 @@ export async function requestChangesExamDocVersionAction(params: {
 }
 
 export async function compileExamDocVersionAction(versionId: string) {
-  const __auth9 = await guardAdminAction({ allowStaff: true });
+  const __auth9 = await guardAdminAction({ permission: "knowledge.publish" });
   if (!__auth9.ok) return __auth9;
 
   try {
@@ -262,7 +262,7 @@ export async function compileExamDocVersionAction(versionId: string) {
 }
 
 export async function publishExamDocVersionAction(versionId: string) {
-  const __auth10 = await guardAdminAction({ allowStaff: true });
+  const __auth10 = await guardAdminAction({ permission: "knowledge.publish" });
   if (!__auth10.ok) return __auth10;
   const { userId } = __auth10;
 
@@ -304,7 +304,7 @@ export async function createRevisionDraftAction(params: {
   documentId: string;
   baseVersionId: string;
 }) {
-  const __auth11 = await guardAdminAction({ allowStaff: true });
+  const __auth11 = await guardAdminAction({ permission: "knowledge.edit" });
   if (!__auth11.ok) return __auth11;
   const { userId } = __auth11;
 
@@ -325,7 +325,7 @@ export async function verifyExamSourceAction(params: {
   status: ExamSourceVerificationStatus;
   notes?: string;
 }) {
-  const __auth12 = await guardAdminAction({ allowStaff: true });
+  const __auth12 = await guardAdminAction({ permission: "knowledge.review" });
   if (!__auth12.ok) return __auth12;
   const { userId } = __auth12;
 
@@ -346,7 +346,7 @@ export async function verifyExamClaimAction(params: {
   claimId: string;
   status: ExamClaimVerificationStatus;
 }) {
-  const __auth13 = await guardAdminAction({ allowStaff: true });
+  const __auth13 = await guardAdminAction({ permission: "knowledge.review" });
   if (!__auth13.ok) return __auth13;
   const { userId } = __auth13;
 
@@ -363,7 +363,7 @@ export async function verifyExamClaimAction(params: {
 }
 
 export async function discardDraftVersionAction(versionId: string) {
-  const __auth14 = await guardAdminAction({ allowStaff: true });
+  const __auth14 = await guardAdminAction({ permission: "knowledge.edit" });
   if (!__auth14.ok) return __auth14;
 
   if (!versionId) {
@@ -389,7 +389,7 @@ export async function updateDraftPayloadAction(params: {
   versionId: string;
   structuredPayload: any;
 }) {
-  const __auth15 = await guardAdminAction({ allowStaff: true });
+  const __auth15 = await guardAdminAction({ permission: "knowledge.edit" });
   if (!__auth15.ok) return __auth15;
   const { userId } = __auth15;
 
@@ -413,7 +413,7 @@ export async function submitDraftForReviewAction(params: {
   versionId: string;
   feedback?: string;
 }) {
-  const __auth16 = await guardAdminAction({ allowStaff: true });
+  const __auth16 = await guardAdminAction({ permission: "knowledge.edit" });
   if (!__auth16.ok) return __auth16;
   const { userId } = __auth16;
 

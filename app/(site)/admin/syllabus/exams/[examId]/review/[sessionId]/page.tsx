@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 /** EXAM-INTAKE-1 E2 screen 4: review one subject paste, then add it to the exam's draft. ADMIN ONLY. */
 export default async function ReviewSubjectPage({ params }: { params: Promise<{ examId: string; sessionId: string }> }) {
-  await requireAdminPage({ path: "/admin/syllabus" }); // first; admin only (decisions write the master tree)
+  await requireAdminPage({ permission: "syllabus.intake", path: "/admin/syllabus" }); // first; admin only (decisions write the master tree)
   const { examId, sessionId } = await params;
   const r = await ExamIntakeService.review(sessionId);
   if (!r.success && r.code === "NOT_FOUND") notFound();

@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 /** HOME-1 (128): exam categories — staff read-only, admins edit (actions are admin-only). */
 export default async function ExamCategoriesPage() {
-  const viewer = await requireAdminPage({ allowStaff: true, path: "/admin/exams/categories" });
+  const viewer = await requireAdminPage({ permission: "exams.edit", path: "/admin/exams/categories" });
   const list = await listAdminCategories();
   if (!list.ok) {
     return (
@@ -17,5 +17,5 @@ export default async function ExamCategoriesPage() {
       </p>
     );
   }
-  return <CategoriesPanel categories={list.data} canEdit={viewer.role === "admin"} />;
+  return <CategoriesPanel categories={list.data} canEdit={viewer.can("exams.branding")} />;
 }

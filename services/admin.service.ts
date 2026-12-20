@@ -5,7 +5,7 @@ import { readAllRows } from "@/lib/supabase/page-all";
 import { publishedStaticMocksByTemplate } from "@/lib/mocks/server-reads";
 import { resolveExam, withDraftExams, type DraftCycleRow, type DraftExamRow } from "@/lib/admin/admin-exam-options";
 import { UserProfileService } from "@/services/user-profile.service";
-import { resolveRole } from "@/lib/auth/require-admin";
+import { getAccess } from "@/lib/auth/access";
 import { MockReadinessService, type MockActor } from "@/services/mock-readiness.service";
 import { storedNumber } from "@/lib/mocks/mock-plan";
 import { validAnswerKey } from "@/lib/questions/answer-key";
@@ -286,13 +286,12 @@ export class AdminService {
    * Check if current user is admin/staff
    */
   static async checkIsAdminOrStaff(): Promise<{ isAdmin: boolean; userId?: string; userEmail?: string }> {
-    const supabase = await createServerSupabaseClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return { isAdmin: false };
-
-    // SEC-1B: the role decision is made only by the canonical guard (lib/auth/require-admin.ts):
-    // app_metadata.role admin/staff only (AUTH-1 #60: no email-based grant). user_metadata never grants access.
-    const isAuthorized = resolveRole(user) !== null;
+    // RBAC-FIX R-A: the team access read (lib/auth/access.ts) — a team member whose MFA is satisfied; no role name,
+    // no app_metadata / user_metadata. Callers needing a specific permission use the guards in lib/auth/require-admin.ts.
+    const s = await getAccess();
+    if (s.state !== "user") return { isAdmin: false };
+    const user = { id: s.user.id, email: s.user.email ?? undefined, user_metadata: s.user.user_metadata ?? undefined };
+    const isAuthorized = s.access.isTeam && s.access.mfaOk;
 
     // Self-heal profile on admin access
     if (user) {

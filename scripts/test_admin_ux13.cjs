@@ -124,6 +124,8 @@ const FB_BAR = 'components/admin/feedback-filter-bar.tsx';
 const FB_VIEW = 'lib/expo/feedback-view.ts';
 const FB_FILTER = 'lib/expo/feedback-filter.ts';
 const FX_DIR = 'app/(admin-ux13-fixture)/dev/admin-ux13-fixture';
+// RBAC-FIX R-A: "admin-only" now means a permission key the Staff preset lacks (presets from lib/auth/permissions.ts)
+const STAFF = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets.staff.permissions;
 
 const NOW = Date.parse('2026-12-14T10:00:00+05:30');
 // Synthetic addresses on REAL (non-test) domains, built at run time so the repo holds no literal mailbox
@@ -172,10 +174,15 @@ const user = (n, email, extra = {}) => ({
         user(3, 'qa@courage-library.test'),
         user(4, 'demo@example.test'),
         user(5, 'ops@couragelibrary.internal'),
+        // RBAC-FIX R-A: user 6 is a team account through the team tables (the teamRolesOf map) — an app_metadata role
+        // labels and grants nothing: user 1 carries app_metadata admin and must still count as a student
         user(6, at('not-a-test-account-2', GMAIL), { app_metadata: { role: 'staff' } }),
       ];
+      users[0].app_metadata = { role: 'admin' };
+      const team = new Map([[users[5].id, { isOwner: false, roleKeys: ['staff'] }]]);
       const pro = new Set([users[0].id, users[2].id]);
-      const rows = users.map((u) => C.toStudentRow(u, { id: u.id, full_name: u.user_metadata.full_name, username: null }, pro));
+      const rows = users.map((u) => C.toStudentRow(u, { id: u.id, full_name: u.user_metadata.full_name, username: null }, pro, team));
+      assert(rows[5].role === 'staff' && rows[0].role === 'student', 'the role label comes from the team map, never app_metadata');
       const v = C.buildStudentDirectory(rows, C.parseStudentQuery({}), NOW, false);
       assert(v.counts && v.counts.students === 2 && v.counts.onPro === 1 && v.counts.joinedThisWeek === 2 && v.counts.activeLast7Days === 1, `counts ${JSON.stringify(v.counts)}`);
       assert(v.rows.length === 3 && v.testHidden === 3 && !v.rows.some((r) => r.isTest), 'list hides the 3 test accounts');
@@ -199,9 +206,12 @@ const user = (n, email, extra = {}) => ({
     await fires(() => assert(second([read(CORE) + '\nconst x = (e) => e.endsWith("@example.test");']).length === 0, 'second'), 'a second domain list');
     // one bounded scan feeds both: the page reads the directory once
     const page = code(read(STUDENTS_PAGE));
-    assert(/await requireAdminPage\(\{ path: "\/admin\/students" \}\)/.test(page) && (page.match(/loadStudentDirectory\(/g) || []).length === 1, 'one directory read after the admin guard');
+    // RBAC-FIX R-A: the admin guard names students.view_basic (a key the Staff preset lacks)
+    assert(/await requireAdminPage\(\{ permission: "students\.view_basic", path: "\/admin\/students" \}\)/.test(page) && !STAFF.includes('students.view_basic') && (page.match(/loadStudentDirectory\(/g) || []).length === 1, 'one directory read after the admin guard');
     const dir = code(read(DIRECTORY));
     assert(/^import "server-only";/m.test(read(DIRECTORY)) && /for \(let p = 1; p <= MAX_SCAN_PAGES; p\+\+\)/.test(dir) && !/\.(insert|update|delete|upsert)\(/.test(dir), 'bounded, server-only, read-only scan');
+    // RBAC-FIX R-A: team accounts come from the team tables; a failed team read fails the list (never shown as students)
+    assert(/const team = await teamRolesOf\(scan\.users\.map\(\(u\) => u\.id\)\);/.test(dir) && /if \(team === null\) return null;/.test(dir) && /toStudentRow\(u, byId\.get\(u\.id\), pro, team\)/.test(dir), 'team accounts from teamRolesOf; a failed read → null');
     return 'counts 2/1/2/1, 3 hidden, capped → null; 4 controls';
   });
 
@@ -213,7 +223,8 @@ const user = (n, email, extra = {}) => ({
         assert(!/Auth ID|SYNCED|Synced|Sync users|auth_id|syncUsers|setUserRole|updateUserRole|changeRole/i.test(c), `${f}: Auth ID / sync / role change`);
       }
       const a = code(act);
-      assert(/^"use server";/.test(act.trim()) && (a.match(/await guardAdminAction\(\);/g) || []).length === 2 && !/allowStaff/.test(a), 'both student actions admin-only');
+      // RBAC-FIX R-A: admin-only = both actions name students.view_basic, a key the Staff preset lacks
+      assert(/^"use server";/.test(act.trim()) && (a.match(/await guardAdminAction\(\{ permission: "students\.view_basic" \}\);/g) || []).length === 2 && (a.match(/guardAdminAction\(/g) || []).length === 2 && !STAFF.includes('students.view_basic'), 'both student actions admin-only');
       assert(!/\.(insert|update|delete|upsert|rpc)\(|updateUserById|deleteUser/.test(a), 'student actions are read-only');
     };
     const ui = { [MANAGER]: read(MANAGER), [BROWSER]: read(BROWSER), [PANEL]: read(PANEL) };
@@ -221,7 +232,7 @@ const user = (n, email, extra = {}) => ({
     rule(ui, act);
     await fires(() => rule({ ...ui, [BROWSER]: ui[BROWSER] + '\nconst h = <th>Auth ID</th>;' }, act), 'Auth ID column');
     await fires(() => rule({ ...ui, [MANAGER]: ui[MANAGER] + '\nconst s = "SYNCED";' }, act), 'SYNCED');
-    await fires(() => rule(ui, act.replace('await guardAdminAction();', 'await guardAdminAction({ allowStaff: true });')), 'staff reads a student');
+    await fires(() => rule(ui, swap(act, 'await guardAdminAction({ permission: "students.view_basic" });', 'await guardAdminAction({ permission: "tickets.view" });')), 'staff reads a student');
     await fires(() => rule(ui, act + '\nexport async function x(sb) { await sb.from("user_profiles").update({ role: "admin" }); }'), 'a write');
     const m = code(ui[MANAGER]);
     assert(/<StudioPageHeader title="Students"/.test(ui[MANAGER]) && ['Students', 'Joined this week', 'Active in last 7 days', 'On Pro'].every((l) => m.includes(`"${l}"`)), 'H1 + 4 counts');
@@ -329,20 +340,25 @@ const user = (n, email, extra = {}) => ({
   await test('U-07 privacy decided on the server: e-mails / Students links / reports / CSV admin-only', async () => {
     const rule = (sp, rp, fp, srv, fb, list) => {
       const s = code(sp);
-      assert(/const ctx = await requireAdminPage\(\{ allowStaff: true, path: "\/admin\/support" \}\);/.test(s) && /const isAdmin = ctx\.role === "admin";/.test(s), 'support: staff + admin, role from the guard');
+      // RBAC-FIX R-A: staff + admin = a key the Staff preset holds; admin-only = a key it lacks (decided by ctx.can on the server)
+      const staffKey = (k) => STAFF.includes(k);
+      assert(staffKey('tickets.view') && staffKey('moderation.act') && staffKey('feedback.view') && !staffKey('students.view_basic') && !staffKey('question_reports.manage'), 'preset split: tickets / flags / feedback staff, e-mails / reports admin-only');
+      assert(/const ctx = await requireAdminPage\(\{ permission: "tickets\.view", path: "\/admin\/support" \}\);/.test(s) && /const isAdmin = ctx\.can\("students\.view_basic"\);/.test(s) && /const canReports = ctx\.can\("question_reports\.manage"\);/.test(s) && /loadWaitingCounts\(canReports\)/.test(s), 'support: staff + admin, e-mails / report counts from the guard');
       assert(/if \(isAdmin && ids\.length\) \{/.test(s) && /student: t\.user_id \? \{ id: isAdmin \? t\.user_id : null, name: names\.get\(t\.user_id\) \?\? "A student", email: isAdmin \? \(emails\.get\(t\.user_id\) \?\? null\) : null \} : null,/.test(s), 'support: e-mail + Students link only for an admin');
-      assert(/await requireAdminPage\(\{ path: "\/admin\/support\/question-reports" \}\);/.test(code(rp)) && !/allowStaff/.test(code(rp)), 'question reports admin-only');
-      assert(/requireAdminPage\(\{ allowStaff: true, path: "\/admin\/support\/flags" \}\)/.test(code(fp)) && /loadWaitingCounts\(ctx\.role === "admin"\)/.test(code(fp)), 'flags: staff + admin; reports count admin-only');
+      assert(/await requireAdminPage\(\{ permission: "question_reports\.manage", path: "\/admin\/support\/question-reports" \}\);/.test(code(rp)) && !/allowStaff/.test(code(rp)), 'question reports admin-only');
+      assert(/requireAdminPage\(\{ permission: "moderation\.act", path: "\/admin\/support\/flags" \}\)/.test(code(fp)) && /loadWaitingCounts\(ctx\.can\("question_reports\.manage"\)\)/.test(code(fp)), 'flags: staff + admin; reports count admin-only');
       assert(/isAdmin \? count\("question_errata_reports"/.test(code(srv)) && /^import "server-only";/m.test(srv), 'waiting counts: reports only for an admin');
-      assert(/canDownload=\{ctx\.role === "admin"\}/.test(code(fb)) && /\{canDownload && rows\.length > 0 && \(/.test(code(list)), 'CSV admin-only');
+      assert(/canDownload=\{ctx\.can\("students\.view_basic"\)\}/.test(code(fb)) && /\{canDownload && rows\.length > 0 && \(/.test(code(list)), 'CSV admin-only');
     };
     const a = [read(SUPPORT_PAGE), read(REPORTS_PAGE), read(FLAGS_PAGE), read(INBOX_SERVER), read(FB_PAGE), read(FB_LIST)];
     rule(...a);
     await fires(() => rule(swap(a[0], 'email: isAdmin ? (emails.get(t.user_id) ?? null) : null', 'email: emails.get(t.user_id) ?? null'), ...a.slice(1)), 'e-mail to staff');
-    await fires(() => rule(a[0], swap(a[1], 'requireAdminPage({ path: "/admin/support/question-reports" })', 'requireAdminPage({ allowStaff: true, path: "/admin/support/question-reports" })'), ...a.slice(2)), 'reports to staff');
-    await fires(() => rule(...a.slice(0, 4), swap(a[4], 'canDownload={ctx.role === "admin"}', 'canDownload={true}'), a[5]), 'CSV to staff');
+    await fires(() => rule(a[0], swap(a[1], 'requireAdminPage({ permission: "question_reports.manage", path: "/admin/support/question-reports" })', 'requireAdminPage({ permission: "tickets.view", path: "/admin/support/question-reports" })'), ...a.slice(2)), 'reports to staff');
+    await fires(() => rule(...a.slice(0, 4), swap(a[4], 'canDownload={ctx.can("students.view_basic")}', 'canDownload={true}'), a[5]), 'CSV to staff');
+    await fires(() => rule(...a.slice(0, 4), swap(a[4], 'canDownload={ctx.can("students.view_basic")}', 'canDownload={ctx.can("feedback.view")}'), a[5]), 'CSV on a staff key');
+    await fires(() => rule(swap(a[0], 'const isAdmin = ctx.can("students.view_basic");', 'const isAdmin = ctx.can("tickets.view");'), ...a.slice(1)), 'e-mails on a staff key');
     await fires(() => rule(...a.slice(0, 3), swap(a[3], 'isAdmin ? count("question_errata_reports"', 'true ? count("question_errata_reports"'), ...a.slice(4)), 'reports count to staff');
-    return '4 controls';
+    return '6 controls';
   });
 
   // ── U-08 ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -396,8 +412,8 @@ const user = (n, email, extra = {}) => ({
       'supabase/migrations/20261118000149_pay1_b4_payment_robustness.sql': 'da824c5c0785cb71',
       'supabase/migrations/20261203000152_admin_qa_exclude_user_counts.sql': '25ffd9918635fd5a',
       'supabase/migrations/20261210000167_security_hardening.sql': '3f642f740b60d6aa',
-      'app/(site)/admin/pro-library/actions.ts': '4c6f43aa59687522',
-      'app/(site)/help/tickets/actions.ts': 'af77ffdab93f2558',
+      'app/(site)/admin/pro-library/actions.ts': '30ee6c76bce725d0', // RBAC-FIX R-A: re-pinned (guard names its permission: pro.grant, owner-only)
+      'app/(site)/help/tickets/actions.ts': 'b6c02aa0e396abc6', // RBAC-FIX R-A: re-pinned (guard names its permission: tickets.reply)
       'lib/community/moderation.ts': '133603a7abbb81b0',
       // nav.ts is not this lane's (sidebar labels belong to ADMIN-UX-16): the pin is main's file at this lane's base. Re-pinned
       // 226edd31… → dee25e37… on the rebase onto 6dc285b0 (ADMIN-UX-11 changed the Questions tabs; this lane's diff has no
@@ -412,7 +428,9 @@ const user = (n, email, extra = {}) => ({
       // NavTab.pages; ADMIN_ONLY_ROUTES and every other line unchanged; NAV-IA-1 N-8 proves the paths). Same meaning here.
       // ADMIN-UX-17: 71c1f6f0… → 23e77bf4… (decision 160: the Exams tab gets a path-only sub-page, Exam — NavTab.pages; every
       // other line unchanged; NAV-IA-1 N-8 proves the path). Same meaning here.
-      'lib/admin/nav.ts': '23e77bf465eeace6',
+      // RBAC-FIX R-A: 23e77bf4… → 24a5b215… re-pinned (guard names its permission: access → permission keys, ADMIN_ONLY_ROUTES
+      // → ROUTE_PERMISSIONS, visibleNav(can, …); labels / hrefs / tabs unchanged; gate RBAC-RA checks keys vs page files)
+      'lib/admin/nav.ts': '24a5b215540f6d43',
     };
     const slice = (s, start, end) => {
       const i = s.indexOf(start);
@@ -421,7 +439,7 @@ const user = (n, email, extra = {}) => ({
     };
     const rule = (get) => {
       for (const [f, h] of Object.entries(PINS)) assert(sha(get(f)) === h, `${f} changed`);
-      assert(sha(slice(get('app/(site)/admin/actions.ts'), 'export async function resolveCommunityFlagAction(', '\n}\n')) === '0c80ca7ee573415d', 'resolveCommunityFlagAction changed');
+      assert(sha(slice(get('app/(site)/admin/actions.ts'), 'export async function resolveCommunityFlagAction(', '\n}\n')) === '5efe169f14a59d59', 'resolveCommunityFlagAction changed'); // RBAC-FIX R-A: re-pinned (guard names its permission: moderation.act)
       assert(sha(slice(get('services/admin.service.ts'), '  static async updateQuestionReportStatus(', '\n  }\n')) === 'ac65931cf560b4db', 'updateQuestionReportStatus changed');
     };
     rule(read);

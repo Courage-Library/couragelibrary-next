@@ -5,7 +5,7 @@
  * Pure module (no React, no env; storage passed in): the offline gate (scripts/test_admin_ux8.cjs) loads it.
  */
 import { PER_GROUP, type AdminSearchResult, type SearchGroup } from "./search-core";
-import type { AdminRole, NavGroup } from "./nav";
+import type { NavGroup } from "./nav";
 
 export type Scope = "All" | "Questions" | "Users" | "Tickets" | "Pages";
 export type GroupScope = Exclude<Scope, "All">;
@@ -33,18 +33,18 @@ export function ticketsOnIn(nav: NavGroup[]): boolean {
   return nav.some((g) => g.items.some((it) => (it.tabs?.length ? it.tabs : [it]).some((t) => t.href === "/admin/support")));
 }
 
-/** The chips for a role: "Users" only for admins (the server searches users for admins only), Tickets only while on. */
-export function scopesFor(role: AdminRole, ticketsOn: boolean): Scope[] {
+/** The chips for a viewer: "Users" only with students.view_basic (the server checks the same key), Tickets only while on. */
+export function scopesFor(searchUsers: boolean, ticketsOn: boolean): Scope[] {
   const s: Scope[] = ["All", "Questions"];
-  if (role === "admin") s.push("Users");
+  if (searchUsers) s.push("Users");
   if (ticketsOn) s.push("Tickets");
   s.push("Pages");
   return s;
 }
 
-export function placeholderFor(role: AdminRole, ticketsOn: boolean): string {
+export function placeholderFor(searchUsers: boolean, ticketsOn: boolean): string {
   const parts = ["questions"];
-  if (role === "admin") parts.push("users");
+  if (searchUsers) parts.push("users");
   if (ticketsOn) parts.push("tickets");
   return `Search ${parts.join(", ")} or pages`;
 }

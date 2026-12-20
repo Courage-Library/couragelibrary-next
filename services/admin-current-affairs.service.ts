@@ -40,7 +40,7 @@ export class AdminCurrentAffairsService {
     // hidden; it does not undo the already-committed change.
     let actorEmail = 'system:ingestion';
     try {
-      actorEmail = (await requireAdmin({ allowStaff: true })).userEmail || 'unknown';
+      actorEmail = (await requireAdmin({ permission: ["current_affairs.edit", "current_affairs.publish", "current_affairs.import", "current_affairs.delete"] })).userEmail || 'unknown';
     } catch {
       actorEmail = actorId ? 'unknown' : 'system:ingestion';
     }
@@ -65,7 +65,7 @@ export class AdminCurrentAffairsService {
    * Fetches high-level operational statistics for the Admin Dashboard
    */
   static async getDashboardStats(): Promise<AdminCurrentAffairsDashboardStats> {
-    const auth = await guardAdminAction({ allowStaff: true });
+    const auth = await guardAdminAction({ permission: "current_affairs.edit" });
     if (!auth.ok) {
       throw new Error('UNAUTHORIZED: Admin or staff privileges required.');
     }
@@ -143,7 +143,7 @@ export class AdminCurrentAffairsService {
     search?: string;
     date?: string;
   } = {}): Promise<AdminCurrentAffairsListResponse> {
-    const auth = await guardAdminAction({ allowStaff: true });
+    const auth = await guardAdminAction({ permission: "current_affairs.edit" });
     if (!auth.ok) {
       throw new Error('UNAUTHORIZED: Admin or staff privileges required.');
     }
@@ -260,7 +260,7 @@ export class AdminCurrentAffairsService {
     articleId: string,
     versionId?: string
   ): Promise<AdminCurrentAffairsFullArticle | null> {
-    const auth = await guardAdminAction({ allowStaff: true });
+    const auth = await guardAdminAction({ permission: "current_affairs.edit" });
     if (!auth.ok) {
       throw new Error('UNAUTHORIZED: Admin or staff privileges required.');
     }
@@ -427,7 +427,7 @@ export class AdminCurrentAffairsService {
    * Creates a new manual Current Affair draft with full 5-gate validation and DRAFT persistence
    */
   static async createManualDraft(payload: CurrentAffairsImportPayload) {
-    const auth = await guardAdminAction({ allowStaff: true });
+    const auth = await guardAdminAction({ permission: "current_affairs.edit" });
     if (!auth.ok) {
       return {
         success: false,
@@ -453,7 +453,7 @@ export class AdminCurrentAffairsService {
     versionId: string,
     payload: CurrentAffairsImportPayload
   ): Promise<{ success: boolean; error?: string; errors?: string[] }> {
-    const auth = await guardAdminAction({ allowStaff: true });
+    const auth = await guardAdminAction({ permission: "current_affairs.edit" });
     if (!auth.ok) {
       return { success: false, error: 'UNAUTHORIZED: Admin or staff privileges required.' };
     }
@@ -610,7 +610,7 @@ export class AdminCurrentAffairsService {
    * Submits a DRAFT version for review
    */
   static async submitForReview(articleId: string, versionId: string): Promise<{ success: boolean; error?: string }> {
-    const auth = await guardAdminAction({ allowStaff: true });
+    const auth = await guardAdminAction({ permission: "current_affairs.edit" });
     if (!auth.ok) {
       return { success: false, error: 'UNAUTHORIZED: Admin or staff privileges required.' };
     }
@@ -648,7 +648,7 @@ export class AdminCurrentAffairsService {
     versionId: string,
     feedback: string
   ): Promise<{ success: boolean; error?: string }> {
-    const auth = await guardAdminAction({ allowStaff: true });
+    const auth = await guardAdminAction({ permission: "current_affairs.publish" });
     if (!auth.ok) {
       return { success: false, error: 'UNAUTHORIZED: Admin or staff privileges required.' };
     }
@@ -685,7 +685,7 @@ export class AdminCurrentAffairsService {
    * Approves an IN_REVIEW version after human checklist completion
    */
   static async approveDraft(articleId: string, versionId: string): Promise<{ success: boolean; error?: string }> {
-    const auth = await guardAdminAction({ allowStaff: true });
+    const auth = await guardAdminAction({ permission: "current_affairs.publish" });
     if (!auth.ok) {
       return { success: false, error: 'UNAUTHORIZED: Admin or staff privileges required.' };
     }
@@ -726,7 +726,7 @@ export class AdminCurrentAffairsService {
     articleId: string,
     versionId: string
   ): Promise<{ success: boolean; error?: string }> {
-    const auth = await guardAdminAction({ allowStaff: true });
+    const auth = await guardAdminAction({ permission: "current_affairs.publish" });
     if (!auth.ok) {
       return { success: false, error: 'UNAUTHORIZED: Admin or staff privileges required.' };
     }
@@ -794,7 +794,7 @@ export class AdminCurrentAffairsService {
     articleId: string,
     versionId: string
   ): Promise<{ success: boolean; error?: string }> {
-    const auth = await guardAdminAction({ allowStaff: true });
+    const auth = await guardAdminAction({ permission: "current_affairs.publish" });
     if (!auth.ok) {
       return { success: false, error: 'UNAUTHORIZED: Admin or staff privileges required.' };
     }
@@ -901,7 +901,7 @@ export class AdminCurrentAffairsService {
   static async createRevision(
     articleId: string
   ): Promise<{ success: boolean; nextVersionId?: string; versionNumber?: number; error?: string }> {
-    const auth = await guardAdminAction({ allowStaff: true });
+    const auth = await guardAdminAction({ permission: "current_affairs.edit" });
     if (!auth.ok) {
       return { success: false, error: 'UNAUTHORIZED: Admin or staff privileges required.' };
     }
@@ -987,7 +987,7 @@ export class AdminCurrentAffairsService {
    * Soft-archives a published article (retains historical attempts and AST)
    */
   static async archiveItem(articleId: string): Promise<{ success: boolean; error?: string }> {
-    const auth = await guardAdminAction({ allowStaff: true });
+    const auth = await guardAdminAction({ permission: "current_affairs.publish" });
     if (!auth.ok) {
       return { success: false, error: 'UNAUTHORIZED: Admin or staff privileges required.' };
     }
@@ -1035,7 +1035,7 @@ export class AdminCurrentAffairsService {
    * Discards an unapproved DRAFT or IN_REVIEW version
    */
   static async discardDraft(articleId: string, versionId: string): Promise<{ success: boolean; error?: string }> {
-    const auth = await guardAdminAction({ allowStaff: true });
+    const auth = await guardAdminAction({ permission: "current_affairs.edit" });
     if (!auth.ok) {
       return { success: false, error: 'UNAUTHORIZED: Admin or staff privileges required.' };
     }
@@ -1095,7 +1095,7 @@ export class AdminCurrentAffairsService {
     v1Number: number,
     v2Number: number
   ): Promise<VersionDiffResult | null> {
-    const auth = await guardAdminAction({ allowStaff: true });
+    const auth = await guardAdminAction({ permission: "current_affairs.edit" });
     if (!auth.ok) {
       throw new Error('UNAUTHORIZED: Admin or staff privileges required.');
     }

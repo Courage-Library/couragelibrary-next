@@ -24,7 +24,7 @@ type Result<T> = { success: true; data: T } | { success: false; code: string; er
 const fail = <T>(code: string, error: string, errors?: { path: string; code: string; message: string }[]): Result<T> => ({ success: false, code, error, ...(errors ? { errors } : {}) });
 
 async function adminCtx() {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "lessons.edit" });
   if (!auth.ok) return null;
   return { userId: auth.userId || null, userEmail: auth.userEmail || "unknown", db: createAdminServerSupabaseClient() };
 }

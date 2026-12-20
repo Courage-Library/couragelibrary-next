@@ -128,9 +128,11 @@ function rules(H, src, all) {
   // D-4
   const fn = (src.actions.match(/async function adminFormExam\([\s\S]*?\n\}\n/) || [''])[0];
   rule('D-4a adminFormExam: exists check, NO is_active filter', /\.from\("exams"\)\.select\("id"\)\.eq\("id", examId\)\.maybeSingle\(\)/.test(fn) && !/is_active/.test(fn), fn.slice(0, 200));
+  // RBAC-FIX R-A: the guard names its permission (was allowStaff: true) — mocks.edit, which the Staff preset holds
+  const DE_P = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT);
   for (const a of ['createPatternAction', 'createScheduleAction']) {
     const body = (src.actions.match(new RegExp(`export async function ${a}\\([\\s\\S]*?\\n\\}\\n`)) || [''])[0];
-    rule(`D-4b ${a}: guard first (allowStaff unchanged), then the exam check`, /const authCheck = await guardAdminAction\(\{ allowStaff: true \}\);\n\s+if \(!authCheck\.ok\) return authCheck;/.test(body) && new RegExp(`await adminFormExam\\(supabase, categoryId, "${a}"\\);\\n\\s+if \\(examCheck\\) return examCheck;`).test(body));
+    rule(`D-4b ${a}: guard first (allowStaff unchanged), then the exam check`, /const authCheck = await guardAdminAction\(\{ permission: "mocks\.edit" \}\);\n\s+if \(!authCheck\.ok\) return authCheck;/.test(body) && DE_P.presets.staff.permissions.includes('mocks.edit') && new RegExp(`await adminFormExam\\(supabase, categoryId, "${a}"\\);\\n\\s+if \\(examCheck\\) return examCheck;`).test(body));
   }
 
   // D-5

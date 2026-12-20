@@ -102,35 +102,35 @@ async function removeLogo(auth: AdminContext, kind: LogoKind, id: string): Promi
 }
 
 export async function uploadOrgLogoAction(formData: FormData): Promise<LogoActionResult> {
-  const auth = await guardAdminAction(); // admin only
+  const auth = await guardAdminAction({ permission: "exams.branding" }); // admin only
   if (!auth.ok) return auth;
   return setLogo(auth, "ORG", formData);
 }
 export async function removeOrgLogoAction(orgId: string): Promise<LogoActionResult> {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "exams.branding" });
   if (!auth.ok) return auth;
   return removeLogo(auth, "ORG", orgId);
 }
 export async function uploadExamLogoOverrideAction(formData: FormData): Promise<LogoActionResult> {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "exams.branding" });
   if (!auth.ok) return auth;
   return setLogo(auth, "EXAM", formData);
 }
 export async function removeExamLogoOverrideAction(examId: string): Promise<LogoActionResult> {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "exams.branding" });
   if (!auth.ok) return auth;
   return removeLogo(auth, "EXAM", examId);
 }
 /** HOME-1 (128): a category's uploaded icon (replaces its built-in line icon) — admin only, same pipeline + audit. */
 export async function uploadCategoryIconAction(formData: FormData): Promise<LogoActionResult> {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "exams.branding" });
   if (!auth.ok) return auth;
   const r = await setLogo(auth, "CATEGORY", formData);
   if (r.success) revalidateCategoryPages();
   return r;
 }
 export async function removeCategoryIconAction(categoryId: string): Promise<LogoActionResult> {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "exams.branding" });
   if (!auth.ok) return auth;
   const r = await removeLogo(auth, "CATEGORY", categoryId);
   if (r.success) revalidateCategoryPages();
@@ -138,7 +138,7 @@ export async function removeCategoryIconAction(categoryId: string): Promise<Logo
 }
 /** HOME-1 (128): create / edit a category (name, address, line, order, active) — admin only; audited in the DB. */
 export async function saveCategoryAction(input: { id: string | null; slug: string; name: string; shortDesc: string; displayOrder: number; isActive: boolean }): Promise<{ success: true; id: string } | ActionFailure> {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "exams.branding" });
   if (!auth.ok) return auth;
   const slug = String(input?.slug || "").trim().toLowerCase();
   const name = String(input?.name || "").trim();
@@ -172,7 +172,7 @@ export async function saveCategoryAction(input: { id: string | null; slug: strin
  * file — it never blocks or undoes the delete.
  */
 export async function deleteCategoryAction(input: { id: string; confirmSlug: string }): Promise<{ success: true; slug: string } | ActionFailure> {
-  const auth = await guardAdminAction(); // admin only (staff refused)
+  const auth = await guardAdminAction({ permission: "exams.branding" }); // admin only (staff refused)
   if (!auth.ok) return auth;
   const id = String(input?.id || "");
   const confirmSlug = String(input?.confirmSlug || "").trim().toLowerCase();
@@ -223,7 +223,7 @@ function revalidateCategoryPages() {
  * through this path. The CONDUCTING_ORG_CREATE audit row is written only once both succeeded.
  */
 export async function createConductingOrgWithLogoAction(formData: FormData): Promise<{ success: true; id: string; path: string | null } | ActionFailure> {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "exams.branding" });
   if (!auth.ok) return auth;
   const name = String(formData.get("name") || "").trim();
   const website = String(formData.get("website") || "").trim();
@@ -250,7 +250,7 @@ export async function createConductingOrgWithLogoAction(formData: FormData): Pro
 
 /** A new conducting body (admin only); its logo is uploaded next, before any exam can use it. */
 export async function createConductingOrgAction(name: string, website: string): Promise<{ success: true; id: string } | ActionFailure> {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "exams.branding" });
   if (!auth.ok) return auth;
   const clean = name.trim();
   if (clean.length < 3 || clean.length > 160 || /[,()]/.test(clean)) return actionFailure("VALIDATION", "Use the body's official name (3 to 160 characters, no commas or brackets).");

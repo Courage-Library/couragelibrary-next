@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 /** EXAM-INTAKE-1 E2 screen 2: one exam — the pattern (read-only), the subject checklist, publish. ADMIN ONLY. */
 export default async function ExamSyllabusPage({ params, searchParams }: { params: Promise<{ examId: string }>; searchParams: Promise<{ pattern?: string }> }) {
-  await requireAdminPage({ path: "/admin/syllabus" }); // first; admin only (decisions write the master tree)
+  await requireAdminPage({ permission: "syllabus.intake", path: "/admin/syllabus" }); // first; admin only (decisions write the master tree)
   const { examId } = await params;
   const { pattern } = await searchParams;
   const r = await ExamIntakeService.examScreen(examId, pattern ?? null);

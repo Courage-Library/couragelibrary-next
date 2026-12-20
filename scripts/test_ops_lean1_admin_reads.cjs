@@ -685,7 +685,8 @@ const CHECKS = {
       const i = S.act.indexOf(`export async function ${fn}(`);
       assert(i >= 0, `${fn} missing`);
       const body = S.act.slice(i, S.act.indexOf('\nexport ', i + 10) >>> 0);
-      const g = body.match(/\{\n\s+const (__auth\d*) = await guardAdminAction\(\{ allowStaff: true \}\);\n\s+if \(!\1\.ok\) return \1;\n/);
+      // RBAC-FIX R-A: the guard names its permission (any-of the knowledge keys; was allowStaff: true)
+      const g = body.match(/\{\n\s+const (__auth\d*) = await guardAdminAction\(\{ permission: \["knowledge\.edit", "knowledge\.review", "knowledge\.publish"\] \}\);\n\s+if \(!\1\.ok\) return \1;\n/);
       assert(g, `${fn}: the server-side guardAdminAction check is not the first statement`);
       assert(body.indexOf(call) > body.indexOf(g[0]), `${fn}: ${call} is not after the guard`);
     };
@@ -790,7 +791,7 @@ test('N negative controls', async () => {
     ['N-2b current-version filter removed (bytes check)', 'B5-3', { ...SRC, svc: mut(SRC.svc, '          .eq("question_versions.is_current", true)\n', '') }],
     ['N-3 mapping difference in the service (language label)', 'B5-1', { ...SRC, svc: mut(SRC.svc, 'language: version.language === "hi" ? "Hindi" : "English",', 'language: version.language === "en" ? "English" : "Hindi",') }],
     ['N-4 output differs by one field', 'B5-1', SRC, { tweak: (o) => ({ ...o, questions: o.questions.map((q, i) => (i === 3 ? { ...q, explanationMd: `${q.explanationMd} ` } : q)) }) }],
-    ['N-5 admin guard removed from the single-draft action', 'B4-5', { ...SRC, act: SRC.act.replace(/(export async function getDocumentDetailAction\(versionId: string\) \{\n)\s+const __auth4 = await guardAdminAction\(\{ allowStaff: true \}\);\n\s+if \(!__auth4\.ok\) return __auth4;\n/, '$1') }],
+    ['N-5 admin guard removed from the single-draft action', 'B4-5', { ...SRC, act: SRC.act.replace(/(export async function getDocumentDetailAction\(versionId: string\) \{\n)\s+const __auth4 = await guardAdminAction\(\{ permission: \["knowledge\.edit", "knowledge\.review", "knowledge\.publish"\] \}\);\n\s+if \(!__auth4\.ok\) return __auth4;\n/, '$1') }],
     ['N-6 drafts without a current version no longer read', 'B5-1', { ...SRC, svc: mut(SRC.svc, 'if (!q.question_versions?.length) q.question_versions = versionsWithoutCurrent.get(q.id) ?? [];', 'void versionsWithoutCurrent;') }],
     ['N-7 drafts list loses the metadata.title path', 'B4-2', { ...SRC, ek: mut(SRC.ek, '        sp_metadata_title:structured_payload->metadata->title,\n', '') }],
     ['N-8 single-draft loader stops selecting structured_payload', 'B4-4', { ...SRC, ek: mut(SRC.ek, ".from('exam_doc_versions')\n      .select(`\n        *,", ".from('exam_doc_versions')\n      .select(`\n        id, document_id,") }],

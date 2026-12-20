@@ -71,7 +71,7 @@ export default async function DashboardFixturePage({ searchParams }: { searchPar
   };
   return (
     <DashboardView
-      role={role}
+      view={role === "admin" ? { stats: true, money: true, coverage: true } : { stats: false, money: false, coverage: false }}
       period={period}
       todayLabel="Monday, 14 Dec"
       needs={needs(role, clear)}

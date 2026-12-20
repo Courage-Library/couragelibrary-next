@@ -73,8 +73,20 @@ const filterVal = (ops, op, col) => {
 const authState = { isAdmin: true, userId: '11111111-1111-4111-8111-111111111111', userEmail: 'admin@example.test' };
 let currentSupabase = null;
 // SEC-1B: admin checks run through the canonical guard, which reads the session user.
-const sessionUser = () => (authState.isAdmin ? { id: authState.userId, email: authState.userEmail, app_metadata: { role: 'admin' }, user_metadata: {} } : null);
-const withSession = (client) => Object.assign(Object.create(null), client || {}, { auth: { getUser: async () => ({ data: { user: sessionUser() }, error: null }) } });
+// RBAC-FIX R-A: access comes from the team tables (fn_my_access), never from app_metadata. The session user is a team
+// member holding the Admin preset; the access read is answered on the session client and is NOT logged as a data RPC.
+const { myAccess } = require('./lib/rbac-access-fixture.cjs');
+const TEAM = { [authState.userId]: 'admin' };
+const sessionUser = () => (authState.isAdmin ? { id: authState.userId, email: authState.userEmail, app_metadata: {}, user_metadata: {} } : null);
+const withSession = (client) => Object.assign(Object.create(null), client || {}, {
+  auth: { getUser: async () => ({ data: { user: sessionUser() }, error: null }) },
+  rpc: (name, args) => {
+    const a = myAccess(ROOT, sessionUser(), TEAM);
+    if (name === 'fn_my_access') return Promise.resolve({ data: a, error: null });
+    if (name === 'fn_has_permission') return Promise.resolve({ data: Boolean(a && a.permissions.includes(args && args.p_key)), error: null });
+    return client.rpc(name, args);
+  },
+});
 const MOCKS = {
   'server-only': {},
   '@/services/admin.service': {

@@ -9,6 +9,7 @@
  */
 import { isTestAccount } from "./test-accounts";
 import { displayRole, type AuthUserLike } from "./users-directory-core";
+import type { TeamRow } from "@/lib/auth/team-roles.server";
 
 export const STUDENTS_PER_PAGE = 25;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -127,7 +128,7 @@ export function initialsOf(name: string): string {
   return s.toUpperCase();
 }
 
-export function toStudentRow(u: AuthUserLike, profile: ProfileRowLike | undefined, proIds: ReadonlySet<string>): StudentRow {
+export function toStudentRow(u: AuthUserLike, profile: ProfileRowLike | undefined, proIds: ReadonlySet<string>, team?: ReadonlyMap<string, TeamRow>): StudentRow {
   const meta = (u.user_metadata ?? {}) as Record<string, unknown>;
   const metaName = typeof meta.full_name === "string" ? meta.full_name : typeof meta.name === "string" ? meta.name : null;
   const email = u.email || "";
@@ -139,7 +140,7 @@ export function toStudentRow(u: AuthUserLike, profile: ProfileRowLike | undefine
     username: profile?.username ?? null,
     initials: initialsOf(name),
     plan: proIds.has(u.id) ? "pro" : "free",
-    role: displayRole(u) as StudentRole,
+    role: displayRole(team?.get(u.id)),
     joinedAt: u.created_at,
     lastActiveAt: u.last_sign_in_at ?? null,
     hasProfile: Boolean(profile),

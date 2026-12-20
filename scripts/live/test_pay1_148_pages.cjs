@@ -1,9 +1,15 @@
 #!/usr/bin/env node
 /**
  * PAY-1 148 — the admin screens the cleanup touched, signed in as the QA admin against a LOCAL production build:
- *   /admin/coverage (+ one exam: the launch screen without an access mode), /admin/payments/premium (the candidate tool
- *   without the retired quota report), /admin/students/library-pro (uses the same candidate search). Each → 200, renders,
- *   no error boundary; the coverage screen still offers exactly one launch / pause primary and no access-mode control.
+ *   P-1 /admin/payments/premium (payments.view) and /admin/students/library-pro (pro.grant) → 404 (the site not-found,
+ *       not 200), no error boundary. RBAC-FIX R-A: both are owner-only pages; the QA admin (Admin preset = every
+ *       non-owner-only key) is refused by the admin layout (ROUTE_PERMISSIONS in lib/admin/nav.ts). There is no QA owner
+ *       and the owner never signs in from automation, so the owner checks the signed-in view of both pages.
+ *   P-2 neither refused page renders its own content (premium: no candidate search, no retired quota report;
+ *       library-pro: no page root, no member search, no give panel)
+ *   P-3 /admin/coverage (system.view, held by the Admin preset) → 200, renders
+ *   P-4 one exam's launch screen → 200, no access-mode control, at most one launch / pause primary
+ *   P-5 no client-side exception on any of the pages
  * Read-only: nothing is clicked that writes.
  * Usage: node scripts/live/test_pay1_148_pages.cjs [http://localhost:3100]
  */
@@ -34,10 +40,15 @@ const chk = (n, cond, info) => {
       const html = await page.content();
       return { status: r ? r.status() : 0, html, boundary: ERROR_BOUNDARY.test(html) };
     };
-    for (const p of ['/admin/payments/premium', '/admin/students/library-pro']) {
+    // RBAC-FIX R-A: owner-only pages (payments.view, pro.grant) — the QA admin (Admin preset) is refused; the owner checks the signed-in view
+    const OWNER_ONLY = [
+      ['/admin/payments/premium', 'payments.view', /Search candidate by email or User ID|Real-time Quota Breakdown/i],
+      ['/admin/students/library-pro', 'pro.grant', /data-library-pro-page=""|data-member-search=""|data-give-panel=""/],
+    ];
+    for (const [p, key, own] of OWNER_ONLY) {
       const v = await visit(p);
-      chk(`P-1 ${p} → 200, renders, no error boundary`, v.status === 200 && !v.boundary, `${v.status}${v.boundary ? ' error-boundary' : ''}`);
-      if (p === '/admin/payments/premium') chk('P-2 /admin/payments/premium: the retired quota report is gone', !/Real-time Quota Breakdown/i.test(v.html));
+      chk(`P-1 ${p} (${key}, owner-only) as the QA admin → 404, no error boundary`, v.status === 404 && !v.boundary, `${v.status}${v.boundary ? ' error-boundary' : ''}`);
+      chk(`P-2 ${p}: none of the page's own content is rendered`, !own.test(v.html), (v.html.match(own) || [''])[0]);
     }
     const cov = await visit('/admin/coverage');
     chk('P-3 /admin/coverage → 200, renders', cov.status === 200 && !cov.boundary, String(cov.status));

@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
 import { AdminSectionBar } from "@/components/admin/admin-section-bar";
-import { pageContext, visibleNav, type AdminRole } from "@/lib/admin/nav";
+import { pageContext, visibleNav } from "@/lib/admin/nav";
+import { presetViewer } from "@/lib/admin/viewer";
 import { readSidebarPrefs } from "@/lib/admin/sidebar-prefs";
 
 /**
@@ -19,10 +20,10 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 export default async function AdminSidebarFixturePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const sp = await searchParams;
-  const role: AdminRole = one(sp.role) === "staff" ? "staff" : "admin";
+  const { can } = presetViewer(one(sp.role) === "staff" ? "staff" : "admin");
   const path = /^\/admin(\/[a-z0-9/-]*)?$/.test(one(sp.path)) ? one(sp.path) : "/admin/questions";
   const prefs = readSidebarPrefs(`${one(sp.w) || "auto"}.${one(sp.later) === "1" ? 1 : 0}`);
-  const nav = visibleNav(role, { ADAPTIVE: false, LIVE_TESTS: false, SUPPORT: true, PAYMENTS: true });
+  const nav = visibleNav(can, { ADAPTIVE: false, LIVE_TESTS: false, SUPPORT: true, PAYMENTS: true });
   const badges = one(sp.zero) === "1" ? { inReview: 0, caDrafts: 0, supportWaiting: 0 } : { inReview: 12, caDrafts: 3, supportWaiting: 5 };
   const { title } = pageContext(path, nav);
 

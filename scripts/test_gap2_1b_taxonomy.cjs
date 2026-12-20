@@ -78,7 +78,14 @@ let currentSupabase = null;
 let sessionOverride = null; // --smoke: a real signed-in qa-admin client
 // SEC-1B: admin checks run through the canonical guard, which reads the session user.
 const sessionUser = () => (authState.isAdmin ? { id: authState.userId, email: authState.userEmail, app_metadata: { role: 'admin' }, user_metadata: {} } : null);
-const withSession = (client) => Object.assign(Object.create(null), client || {}, { auth: { getUser: async () => ({ data: { user: sessionUser() }, error: null }) } });
+// RBAC-FIX R-A: access comes from the team tables (fn_my_access), never app_metadata — the mocked admin is an Admin-preset
+// team member (presets read from lib/auth/permissions.ts); the session's access read is answered here, not by the data mock.
+const { myAccess } = require('./lib/rbac-access-fixture.cjs');
+const TEAM = { [authState.userId]: 'admin' };
+const withSession = (client) => Object.assign(Object.create(null), client || {}, {
+  auth: { getUser: async () => ({ data: { user: sessionUser() }, error: null }) },
+  rpc: async (name, args) => (name === 'fn_my_access' ? { data: myAccess(ROOT, sessionUser(), TEAM), error: null } : client && client.rpc ? client.rpc(name, args) : { data: null, error: null }),
+});
 const MOCKS = {
   'server-only': {},
   '@/services/admin.service': {
@@ -306,7 +313,9 @@ async function offline() {
     const actions = read('app/(site)/admin/taxonomy/actions.ts');
     assert(/^"use server";/.test(actions) && !/\.from\(/.test(actions), 'taxonomy actions must only call TaxonomyService');
     // UX-1b moved the admin nav into one config (lib/admin/nav.ts): the master-tree entry, admin only (ADMIN-IA-1: "Master tree")
-    assert(/\{ label: "Master tree", href: "\/admin\/master-tree", icon: "[a-z-]+", access: "admin" \}/.test(read('lib/admin/nav.ts')), 'nav link missing (lib/admin/nav.ts)');
+    // RBAC-FIX R-A: entries name a permission; admin only = taxonomy.manage, a key the Staff preset lacks
+    assert(/\{ label: "Master tree", href: "\/admin\/master-tree", icon: "[a-z-]+", permission: "taxonomy\.manage" \}/.test(read('lib/admin/nav.ts')), 'nav link missing (lib/admin/nav.ts)');
+    assert(!require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets.staff.permissions.includes('taxonomy.manage'), 'taxonomy.manage must stay outside the Staff preset');
   });
 
   await test('O-12 static: every TaxonomyService mutation checks admin and writes an audit row', async () => {
@@ -314,7 +323,8 @@ async function offline() {
     for (const m of ['createNode', 'renameNode', 'reorder', 'setActive']) {
       const start = src.indexOf(`static async ${m}(`);
       const body = src.slice(start, src.indexOf('\n  }\n', start));
-      assert(start > 0 && /this\.requireAdmin\(\)/.test(body) && /this\.audit\(/.test(body), `${m} lacks admin check or audit`);
+      // RBAC-FIX R-A: requireAdmin names the permission — structural writes need taxonomy.manage (admin only)
+      assert(start > 0 && /this\.requireAdmin\('taxonomy\.manage'\)/.test(body) && /this\.audit\(/.test(body), `${m} lacks admin check or audit`);
     }
     assert(!/from\(['"](subjects|topics|subtopics)['"]\)/.test(src), 'service touches projection tables');
   });

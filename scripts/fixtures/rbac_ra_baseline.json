@@ -1,0 +1,2442 @@
+{
+ "base": "95209fcf",
+ "note": "RBAC-FIX R-A: every admin guard call on main 95209fcf (before R-A) and who could use it then: staff = admin + staff, admin = admin only, dynamic = staff unless a commit / admin-only mode. Gate RBAC-RA compares the new permission of each call against this; only the listed intended changes may differ.",
+ "calls": [
+  {
+   "f": "app/(site)/(admin-auth)/admin/mfa/page.tsx",
+   "fn": "AdminMfaPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/access/actions.ts",
+   "fn": "setAccessPolicyAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/access/actions.ts",
+   "fn": "clearAccessPolicyAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/access/actions.ts",
+   "fn": "setPaywallAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/access/page.tsx",
+   "fn": "AdminAccessPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/achievements/page.tsx",
+   "fn": "AdminAchievementsPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "executeBulkImportAction",
+   "kind": "guardAdminAction",
+   "before": "dynamic"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "uploadBulkImportImageAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "importBulkQuestionsAction",
+   "kind": "guardAdminAction",
+   "before": "dynamic"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "createPatternAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "updatePatternAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "togglePatternStatusAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "deletePatternAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "createSectionAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "updateSectionAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "deleteSectionAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "createScheduleAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "updateScheduleAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "toggleScheduleStatusAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "saveDailyMockDayAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "saveDailyMockProgramAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "updateDailyMockProgramAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "deactivateDailyMockProgramAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "toggleDailyMockDayAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "createQuestionHierarchyAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "updateQuestionHierarchyAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "toggleQuestionStatusAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "createQuestionAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "toggleQuestionPublishAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "deleteQuestionAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "createMockTestAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "updateMockTestAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "toggleMockTestPublishAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "createCourseAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "createInstituteAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "resolveCommunityFlagAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "updateAdaptiveGlobalStatusAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "toggleAdaptiveEmergencyAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "updateAdaptiveSafetyLimitsAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "createAdaptiveAlgorithmVersionAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "activateAdaptiveAlgorithmVersionAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "saveAdaptiveConfigAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "recalibrateItemAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "recalibrateBatchAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "flagQuestionVersionAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "unflagQuestionVersionAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "deprecateQuestionVersionAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "restoreQuestionVersionAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "getItemCalibrationDetailAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "updateEstimatorConfigAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "getAttemptAbilityDetailAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "getCATConfigAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "updateCATConfigAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "getCATHealthAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "getItemInformationExplorerAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "getStoppingConfigAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "updateStoppingConfigAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "getStoppingHealthAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "getPersonalizationConfigAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "updatePersonalizationConfigAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "getPersonalizationHealthAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "getAdaptiveOverviewAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "getCandidateIntelligenceAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "getCandidateAdaptiveDetailAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "getItemIntelligenceAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "getCATIntelligenceAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "getAbilityIntelligenceAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "getStoppingIntelligenceAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "getPersonalizationIntelligenceAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "getAlgorithmComparisonAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "getAdaptiveHealthAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "getDataQualityDiagnosticsAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/actions.ts",
+   "fn": "getAttemptDiagnosticsAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "updateAdaptiveGlobalStatusAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "toggleAdaptiveEmergencyAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "updateAdaptiveSafetyLimitsAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "createAdaptiveAlgorithmVersionAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "activateAdaptiveAlgorithmVersionAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "saveAdaptiveConfigAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "recalibrateItemAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "recalibrateBatchAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "flagQuestionVersionAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "unflagQuestionVersionAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "deprecateQuestionVersionAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "restoreQuestionVersionAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "getItemCalibrationDetailAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "updateEstimatorConfigAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "getAttemptAbilityDetailAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "getCATConfigAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "updateCATConfigAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "getCATHealthAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "getItemInformationExplorerAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "getStoppingConfigAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "updateStoppingConfigAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "getStoppingHealthAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "getPersonalizationConfigAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "updatePersonalizationConfigAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "getPersonalizationHealthAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "getAdaptiveOverviewAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "getCandidateIntelligenceAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "getCandidateAdaptiveDetailAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "getItemIntelligenceAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "getCATIntelligenceAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "getAbilityIntelligenceAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "getStoppingIntelligenceAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "getPersonalizationIntelligenceAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "getAlgorithmComparisonAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "getAdaptiveHealthAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "getDataQualityDiagnosticsAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/actions.ts",
+   "fn": "getAttemptDiagnosticsAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/adaptive/page.tsx",
+   "fn": "AdminAdaptivePage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/coverage/page.tsx",
+   "fn": "CoveragePage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/current-affairs/page.tsx",
+   "fn": "AdminCurrentAffairsStudioPageRoute",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/exams/actions.ts",
+   "fn": "createExamDraftAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/exams/actions.ts",
+   "fn": "updateExamIdentityAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/exams/actions.ts",
+   "fn": "createOrUpdateExamCycleAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/exams/actions.ts",
+   "fn": "saveExamPostAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/exams/actions.ts",
+   "fn": "deleteExamPostAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/exams/actions.ts",
+   "fn": "evaluateExamReadinessAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/exams/actions.ts",
+   "fn": "publishExamAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/exams/actions.ts",
+   "fn": "archiveExamAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/exams/actions.ts",
+   "fn": "evaluateExamDeletionEligibilityAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/exams/actions.ts",
+   "fn": "deleteExamDraftAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/exams/actions.ts",
+   "fn": "generateMasterExamPromptAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/exams/actions.ts",
+   "fn": "generateStepExamPromptAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/exams/actions.ts",
+   "fn": "validateAndPreviewAiImportAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/exams/actions.ts",
+   "fn": "commitAiExamImportAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/exams/ai-onboarding/page.tsx",
+   "fn": "AdminAiOnboardingPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/exams/bodies/page.tsx",
+   "fn": "AdminConductingBodiesPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/exams/categories/page.tsx",
+   "fn": "ExamCategoriesPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/exams/cycles/page.tsx",
+   "fn": "AdminSchedulesPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/exams/knowledge/page.tsx",
+   "fn": "LegacyExamKnowledgePage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/exams/logo-actions.ts",
+   "fn": "uploadOrgLogoAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/exams/logo-actions.ts",
+   "fn": "removeOrgLogoAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/exams/logo-actions.ts",
+   "fn": "uploadExamLogoOverrideAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/exams/logo-actions.ts",
+   "fn": "removeExamLogoOverrideAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/exams/logo-actions.ts",
+   "fn": "uploadCategoryIconAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/exams/logo-actions.ts",
+   "fn": "removeCategoryIconAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/exams/logo-actions.ts",
+   "fn": "saveCategoryAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/exams/logo-actions.ts",
+   "fn": "deleteCategoryAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/exams/logo-actions.ts",
+   "fn": "createConductingOrgWithLogoAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/exams/logo-actions.ts",
+   "fn": "createConductingOrgAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/exams/notes/page.tsx",
+   "fn": "ExamNotesPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/exams/onboarding/page.tsx",
+   "fn": "AdminExamOnboardingPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/exams/page.tsx",
+   "fn": "AdminExamsPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/exams/[id]/page.tsx",
+   "fn": "AdminExamDetailPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/feedback/page.tsx",
+   "fn": "AdminFeedbackPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/gamification/actions.ts",
+   "fn": "updateRewardPolicyAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/gamification/page.tsx",
+   "fn": "AdminGamificationPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/institutes/page.tsx",
+   "fn": "AdminInstitutesPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/knowledge/page.tsx",
+   "fn": "KnowledgeModulesPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/knowledge/queue/page.tsx",
+   "fn": "KnowledgeQueuePage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/knowledge/write/page.tsx",
+   "fn": "KnowledgeWritePage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/knowledge/[id]/page.tsx",
+   "fn": "KnowledgeDocumentPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/layout.tsx",
+   "fn": "AdminLayout",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/lessons/actions.ts",
+   "fn": "saveLessonDraftAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/lessons/actions.ts",
+   "fn": "publishLessonAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/lessons/actions.ts",
+   "fn": "saveGeneratedLessonAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/lessons/actions.ts",
+   "fn": "saveTranslationDraftAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/lessons/actions.ts",
+   "fn": "setCourseLaunchAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/lessons/actions.ts",
+   "fn": "saveExamNoteDraftAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/lessons/actions.ts",
+   "fn": "examNotePromptAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/lessons/actions.ts",
+   "fn": "publishExamNoteAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/lessons/legacy/page.tsx",
+   "fn": "LegacyLessonsPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/lessons/new/page.tsx",
+   "fn": "LessonGeneratePage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/lessons/page.tsx",
+   "fn": "AdminLessonsPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/lessons/[id]/page.tsx",
+   "fn": "AdminLessonEditPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/lessons/[id]/translate/page.tsx",
+   "fn": "LessonTranslatePage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/actions.ts",
+   "fn": "verifyAdminUser",
+   "kind": "requireAdmin",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/actions.ts",
+   "fn": "createLiveEventAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/actions.ts",
+   "fn": "updateLiveEventStatusAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/actions.ts",
+   "fn": "updateLiveEventScheduleAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/actions.ts",
+   "fn": "evaluateLiveEventAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/actions.ts",
+   "fn": "publishLiveEventResultsAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/actions.ts",
+   "fn": "recalculateLiveEventResultsAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/actions.ts",
+   "fn": "voidLiveAttemptAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/actions.ts",
+   "fn": "getAdminLiveEventResultsSummaryAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/actions.ts",
+   "fn": "distributeLiveEventRewardsAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/actions.ts",
+   "fn": "getLiveEventRewardSettlementsAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/actions.ts",
+   "fn": "generateLiveEventCertificatesAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/actions.ts",
+   "fn": "getLiveEventCertificatesAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/actions.ts",
+   "fn": "revokeLiveEventCertificateAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/actions.ts",
+   "fn": "evaluateLiveEventAchievementsAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/actions.ts",
+   "fn": "getEventAchievementAwardsAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/actions.ts",
+   "fn": "revokeAchievementAwardAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/actions.ts",
+   "fn": "getAchievementDefinitionsAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/intelligence/actions.ts",
+   "fn": "verifyAdminPrivileges",
+   "kind": "requireAdmin",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/intelligence/actions.ts",
+   "fn": "getMacroCompetitionOverviewAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/intelligence/actions.ts",
+   "fn": "getEventCompetitionIntelligenceAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/intelligence/actions.ts",
+   "fn": "getCrossEventComparisonAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/intelligence/actions.ts",
+   "fn": "getCandidateDrillDownAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/intelligence/page.tsx",
+   "fn": "AdminMacroCompetitionIntelligencePageRoute",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/page.tsx",
+   "fn": "AdminLiveTestsPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/[id]/intelligence/page.tsx",
+   "fn": "AdminEventCompetitionIntelligenceDeepDivePageRoute",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/live-tests/[id]/results/page.tsx",
+   "fn": "AdminLiveTestResultsPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/master-tree/page.tsx",
+   "fn": "AdminTaxonomyPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/mock-tests/page.tsx",
+   "fn": "AdminMockTestsPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/mock-tests/patterns/from-ai/actions.ts",
+   "fn": "createPatternFromAiAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/mock-tests/patterns/from-ai/page.tsx",
+   "fn": "PatternFromAiPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/mock-tests/patterns/page.tsx",
+   "fn": "AdminPatternsPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/mock-tests/patterns/[id]/page.tsx",
+   "fn": "AdminPatternDetailPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/mock-tests/programs/page.tsx",
+   "fn": "AdminTestProgramsPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/page.tsx",
+   "fn": "AdminDashboardPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/payments/actions.ts",
+   "fn": "recordRefundApprovalAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/payments/page.tsx",
+   "fn": "AdminBillingPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/payments/premium/page.tsx",
+   "fn": "AdminPremiumPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/premium/actions.ts",
+   "fn": "updateGlobalPremiumConfigAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/premium/actions.ts",
+   "fn": "setExamPremiumAvailabilityAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/premium/actions.ts",
+   "fn": "setTestTypeAvailabilityAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/premium/actions.ts",
+   "fn": "updateGeneratorPolicyAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/premium/actions.ts",
+   "fn": "searchCandidateAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/premium/actions.ts",
+   "fn": "grantPromotionalPassAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/premium/actions.ts",
+   "fn": "revokeEntitlementAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/premium/actions.ts",
+   "fn": "updateCustomLimitsAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/premium/actions.ts",
+   "fn": "toggleTestSeriesStatusAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/premium/actions.ts",
+   "fn": "updateMockCuratedStatusAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/pro-library/actions.ts",
+   "fn": "grantLibraryProAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/pro-library/actions.ts",
+   "fn": "revokeLibraryProAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/prompts/actions.ts",
+   "fn": "savePromptDraftAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/prompts/actions.ts",
+   "fn": "activatePromptAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/prompts/page.tsx",
+   "fn": "PromptTemplatesPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/questions/add/bulk/actions.ts",
+   "fn": "bulkSubjectVocabAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/questions/add/bulk/actions.ts",
+   "fn": "bulkImportBatchIdsAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/questions/add/bulk/actions.ts",
+   "fn": "bulkRecentImportsAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/questions/add/bulk/page.tsx",
+   "fn": "AdminBulkImportPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/questions/add/generate/page.tsx",
+   "fn": "GenerateQuestionsPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/questions/add/page.tsx",
+   "fn": "AddQuestionPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/questions/page.tsx",
+   "fn": "AdminQuestionsPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/questions/review/page.tsx",
+   "fn": "QuestionsReviewPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/questions/subtopics/actions.ts",
+   "fn": "suggestSubtopicKeywordsAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/questions/subtopics/actions.ts",
+   "fn": "subtopicAiPromptAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/questions/subtopics/actions.ts",
+   "fn": "storeSubtopicAiAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/questions/subtopics/actions.ts",
+   "fn": "applySubtopicsAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/questions/subtopics/page.tsx",
+   "fn": "QuestionSubtopicsPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/rewards/actions.ts",
+   "fn": "createRewardAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/rewards/actions.ts",
+   "fn": "updateRewardAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/rewards/actions.ts",
+   "fn": "toggleRewardActiveAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/rewards/actions.ts",
+   "fn": "updateRedemptionStatusAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/rewards/actions.ts",
+   "fn": "uploadRewardImageAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/rewards/page.tsx",
+   "fn": "AdminRewardsPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/search/actions.ts",
+   "fn": "adminSearchAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/students/actions.ts",
+   "fn": "getStudentDetailAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/students/actions.ts",
+   "fn": "searchMembersAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/students/library-pro/page.tsx",
+   "fn": "AdminProLibraryPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/students/page.tsx",
+   "fn": "AdminUsersPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/support/flags/page.tsx",
+   "fn": "AdminCommunityPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/support/page.tsx",
+   "fn": "AdminSupportPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/support/question-reports/page.tsx",
+   "fn": "AdminQuestionReportsPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/actions.ts",
+   "fn": "createSyllabusDraftAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/actions.ts",
+   "fn": "upsertSyllabusNodeAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/actions.ts",
+   "fn": "moveSyllabusNodeAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/actions.ts",
+   "fn": "deleteSyllabusNodeAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/actions.ts",
+   "fn": "setUnitMappingsAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/actions.ts",
+   "fn": "validateSyllabusVersionAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/actions.ts",
+   "fn": "publishSyllabusVersionAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/actions.ts",
+   "fn": "archiveSyllabusVersionAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/actions.ts",
+   "fn": "previewSyllabusImportAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/actions.ts",
+   "fn": "importSyllabusDraftAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/exams/actions.ts",
+   "fn": "openExamDraftAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/exams/actions.ts",
+   "fn": "createSubjectPasteAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/exams/actions.ts",
+   "fn": "decideExamItemAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/exams/actions.ts",
+   "fn": "bulkExamItemsAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/exams/actions.ts",
+   "fn": "undoExamBulkAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/exams/actions.ts",
+   "fn": "setExamOutlineAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/exams/actions.ts",
+   "fn": "addSubjectToExamAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/exams/actions.ts",
+   "fn": "discardSubjectPasteAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/exams/[examId]/add/page.tsx",
+   "fn": "AddSubjectPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/exams/[examId]/page.tsx",
+   "fn": "ExamSyllabusPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/exams/[examId]/review/[sessionId]/page.tsx",
+   "fn": "ReviewSubjectPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/intake/actions.ts",
+   "fn": "createIntakeAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/intake/actions.ts",
+   "fn": "addIntakeCycleAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/intake/actions.ts",
+   "fn": "decideIntakeItemAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/intake/actions.ts",
+   "fn": "bulkIntakeAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/intake/actions.ts",
+   "fn": "undoIntakeBulkAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/intake/actions.ts",
+   "fn": "importIntakeAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/intake/actions.ts",
+   "fn": "discardIntakeAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/intake/page.tsx",
+   "fn": "SyllabusIntakePage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/intake/[id]/page.tsx",
+   "fn": "SyllabusIntakeReviewPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/map/actions.ts",
+   "fn": "createMapSessionAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/map/actions.ts",
+   "fn": "decideMapItemAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/map/actions.ts",
+   "fn": "setMapOutlineAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/map/actions.ts",
+   "fn": "setMapWeightageAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/map/actions.ts",
+   "fn": "importMapSessionAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/map/actions.ts",
+   "fn": "discardMapSessionAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/map/actions.ts",
+   "fn": "publishMapStagesAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/map/page.tsx",
+   "fn": "SyllabusMapPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/map/[id]/page.tsx",
+   "fn": "SyllabusMapReviewPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/page.tsx",
+   "fn": "AdminSyllabusPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/syllabus/[id]/page.tsx",
+   "fn": "AdminSyllabusVersionPage",
+   "kind": "requireAdminPage",
+   "before": "staff"
+  },
+  {
+   "f": "app/(site)/admin/system/brand-actions.ts",
+   "fn": "uploadBrandAssetAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/system/brand-actions.ts",
+   "fn": "removeBrandAssetAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/system/design/page.tsx",
+   "fn": "DesignSystemPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/system/page.tsx",
+   "fn": "AdminSettingsPage",
+   "kind": "requireAdminPage",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/system/photo-actions.ts",
+   "fn": "addGalleryPhotoAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/system/photo-actions.ts",
+   "fn": "updateGalleryPhotoAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/system/photo-actions.ts",
+   "fn": "moveGalleryPhotoAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/system/photo-actions.ts",
+   "fn": "removeGalleryPhotoAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/taxonomy/actions.ts",
+   "fn": "createTaxonomyNodeAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/taxonomy/actions.ts",
+   "fn": "renameTaxonomyNodeAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/taxonomy/actions.ts",
+   "fn": "setTaxonomyNodeActiveAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/taxonomy/actions.ts",
+   "fn": "reorderTaxonomyNodesAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/taxonomy/actions.ts",
+   "fn": "updateTaxonomyDetailsAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/taxonomy/actions.ts",
+   "fn": "addTaxonomyAliasAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/taxonomy/actions.ts",
+   "fn": "removeTaxonomyAliasAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/taxonomy/actions.ts",
+   "fn": "moveTaxonomyNodeAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/taxonomy/actions.ts",
+   "fn": "mergeTaxonomyNodesAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/taxonomy/actions.ts",
+   "fn": "setTaxonomyContentSourceAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/taxonomy/actions.ts",
+   "fn": "setTaxonomyNodeInternalAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/taxonomy/actions.ts",
+   "fn": "loadTaxonomyNodeInfoAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/admin/taxonomy/actions.ts",
+   "fn": "setTaxonomyLessonAtTopicAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "app/(site)/help/tickets/actions.ts",
+   "fn": "updateTicketAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "app/api/admin/current-affairs/articles/route.ts",
+   "fn": "GET",
+   "kind": "guardAdminRoute",
+   "before": "staff"
+  },
+  {
+   "f": "app/api/admin/current-affairs/articles/route.ts",
+   "fn": "POST",
+   "kind": "guardAdminRoute",
+   "before": "staff"
+  },
+  {
+   "f": "app/api/admin/current-affairs/articles/[id]/approve/route.ts",
+   "fn": "POST",
+   "kind": "guardAdminRoute",
+   "before": "staff"
+  },
+  {
+   "f": "app/api/admin/current-affairs/articles/[id]/archive/route.ts",
+   "fn": "POST",
+   "kind": "guardAdminRoute",
+   "before": "staff"
+  },
+  {
+   "f": "app/api/admin/current-affairs/articles/[id]/compile/route.ts",
+   "fn": "POST",
+   "kind": "guardAdminRoute",
+   "before": "staff"
+  },
+  {
+   "f": "app/api/admin/current-affairs/articles/[id]/diff/route.ts",
+   "fn": "GET",
+   "kind": "guardAdminRoute",
+   "before": "staff"
+  },
+  {
+   "f": "app/api/admin/current-affairs/articles/[id]/publish/route.ts",
+   "fn": "POST",
+   "kind": "guardAdminRoute",
+   "before": "staff"
+  },
+  {
+   "f": "app/api/admin/current-affairs/articles/[id]/request-changes/route.ts",
+   "fn": "POST",
+   "kind": "guardAdminRoute",
+   "before": "staff"
+  },
+  {
+   "f": "app/api/admin/current-affairs/articles/[id]/revision/route.ts",
+   "fn": "POST",
+   "kind": "guardAdminRoute",
+   "before": "staff"
+  },
+  {
+   "f": "app/api/admin/current-affairs/articles/[id]/route.ts",
+   "fn": "GET",
+   "kind": "guardAdminRoute",
+   "before": "staff"
+  },
+  {
+   "f": "app/api/admin/current-affairs/articles/[id]/route.ts",
+   "fn": "PUT",
+   "kind": "guardAdminRoute",
+   "before": "staff"
+  },
+  {
+   "f": "app/api/admin/current-affairs/articles/[id]/route.ts",
+   "fn": "DELETE",
+   "kind": "guardAdminRoute",
+   "before": "staff"
+  },
+  {
+   "f": "app/api/admin/current-affairs/articles/[id]/submit/route.ts",
+   "fn": "POST",
+   "kind": "guardAdminRoute",
+   "before": "staff"
+  },
+  {
+   "f": "app/api/admin/current-affairs/import/route.ts",
+   "fn": "POST",
+   "kind": "guardAdminRoute",
+   "before": "admin"
+  },
+  {
+   "f": "app/api/admin/current-affairs/lookup/route.ts",
+   "fn": "GET",
+   "kind": "guardAdminRoute",
+   "before": "staff"
+  },
+  {
+   "f": "app/api/admin/current-affairs/quiz/eligibility/route.ts",
+   "fn": "GET",
+   "kind": "guardAdminRoute",
+   "before": "staff"
+  },
+  {
+   "f": "app/api/admin/current-affairs/quiz/generate/route.ts",
+   "fn": "POST",
+   "kind": "guardAdminRoute",
+   "before": "staff"
+  },
+  {
+   "f": "app/api/admin/current-affairs/quiz/publish/route.ts",
+   "fn": "POST",
+   "kind": "guardAdminRoute",
+   "before": "staff"
+  },
+  {
+   "f": "app/api/admin/current-affairs/stats/route.ts",
+   "fn": "GET",
+   "kind": "guardAdminRoute",
+   "before": "staff"
+  },
+  {
+   "f": "app/api/admin/current-affairs/sync-status/route.ts",
+   "fn": "GET",
+   "kind": "guardAdminRoute",
+   "before": "staff"
+  },
+  {
+   "f": "app/api/admin/current-affairs/validate/route.ts",
+   "fn": "POST",
+   "kind": "guardAdminRoute",
+   "before": "staff"
+  },
+  {
+   "f": "app/api/admin/reports/update-status/route.ts",
+   "fn": "POST",
+   "kind": "guardAdminRoute",
+   "before": "admin"
+  },
+  {
+   "f": "lib/admin/bulk-importer.ts",
+   "fn": "processImport",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "lib/admin/cycle-ai-exams.ts",
+   "fn": "loadCycleAiExams",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "lib/admin/exam-picker-list.ts",
+   "fn": "loadPickerMeta",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "services/admin-content-studio.service.ts",
+   "fn": "requireAdminAuth",
+   "kind": "requireAdmin",
+   "before": "staff"
+  },
+  {
+   "f": "services/admin-current-affairs.service.ts",
+   "fn": "recordAuditLog",
+   "kind": "requireAdmin",
+   "before": "staff"
+  },
+  {
+   "f": "services/admin-current-affairs.service.ts",
+   "fn": "getDashboardStats",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "services/admin-current-affairs.service.ts",
+   "fn": "getArticlesList",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "services/admin-current-affairs.service.ts",
+   "fn": "getArticleDetail",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "services/admin-current-affairs.service.ts",
+   "fn": "createManualDraft",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "services/admin-current-affairs.service.ts",
+   "fn": "saveDraft",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "services/admin-current-affairs.service.ts",
+   "fn": "submitForReview",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "services/admin-current-affairs.service.ts",
+   "fn": "requestChanges",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "services/admin-current-affairs.service.ts",
+   "fn": "approveDraft",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "services/admin-current-affairs.service.ts",
+   "fn": "compileVersion",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "services/admin-current-affairs.service.ts",
+   "fn": "compileAndPublish",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "services/admin-current-affairs.service.ts",
+   "fn": "createRevision",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "services/admin-current-affairs.service.ts",
+   "fn": "archiveItem",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "services/admin-current-affairs.service.ts",
+   "fn": "discardDraft",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "services/admin-current-affairs.service.ts",
+   "fn": "compareVersions",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "services/current-affairs-daily-quiz.service.ts",
+   "fn": "generateDailyQuiz",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "services/current-affairs-daily-quiz.service.ts",
+   "fn": "publishDailyQuiz",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "services/learning/coverage-sections.service.ts",
+   "fn": "db",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "services/learning/coverage.service.ts",
+   "fn": "ctx",
+   "kind": "guardAdminAction",
+   "before": "dynamic"
+  },
+  {
+   "f": "services/learning/exam-note.service.ts",
+   "fn": "adminCtx",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "services/learning/exam-notes-view.service.ts",
+   "fn": "loadNoteExtras",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "services/lessons/lesson-admin.service.ts",
+   "fn": "ctx",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "services/lessons/lesson-authoring.service.ts",
+   "fn": "ctx",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "services/lessons/lesson-overview.service.ts",
+   "fn": "ctx",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "services/patterns/pattern-intake.service.ts",
+   "fn": "ctx",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "services/prompts/prompt-template.service.ts",
+   "fn": "ctx",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "services/question-factory/admin-question-factory.service.ts",
+   "fn": "requireAdmin",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "services/questions/subtopic-map.service.ts",
+   "fn": "ctx",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "services/syllabus/exam-intake.service.ts",
+   "fn": "ctx",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "services/syllabus/intake.service.ts",
+   "fn": "ctx",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "services/syllabus/map-intake.service.ts",
+   "fn": "ctx",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "services/taxonomy/taxonomy.service.ts",
+   "fn": "requireAdmin",
+   "kind": "guardAdminAction",
+   "before": "dynamic"
+  },
+  {
+   "f": "actions/admin-exam-knowledge.actions.ts",
+   "fn": "getAdminExamKnowledgeDashboardAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/admin-exam-knowledge.actions.ts",
+   "fn": "getExamsAndCyclesAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/admin-exam-knowledge.actions.ts",
+   "fn": "getExamWorkspaceAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/admin-exam-knowledge.actions.ts",
+   "fn": "getDraftsListAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/admin-exam-knowledge.actions.ts",
+   "fn": "getDocumentDetailAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/admin-exam-knowledge.actions.ts",
+   "fn": "getDocumentVersionHistoryAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/admin-exam-knowledge.actions.ts",
+   "fn": "compareDocVersionsAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/admin-exam-knowledge.actions.ts",
+   "fn": "updateDocVersionReviewStatusAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/admin-exam-knowledge.actions.ts",
+   "fn": "saveKnowledgeReviewCheckAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/admin-exam-knowledge.actions.ts",
+   "fn": "approveExamDocVersionAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/admin-exam-knowledge.actions.ts",
+   "fn": "requestChangesExamDocVersionAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/admin-exam-knowledge.actions.ts",
+   "fn": "compileExamDocVersionAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/admin-exam-knowledge.actions.ts",
+   "fn": "publishExamDocVersionAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/admin-exam-knowledge.actions.ts",
+   "fn": "createRevisionDraftAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/admin-exam-knowledge.actions.ts",
+   "fn": "verifyExamSourceAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/admin-exam-knowledge.actions.ts",
+   "fn": "verifyExamClaimAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/admin-exam-knowledge.actions.ts",
+   "fn": "discardDraftVersionAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/admin-exam-knowledge.actions.ts",
+   "fn": "updateDraftPayloadAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/admin-exam-knowledge.actions.ts",
+   "fn": "submitDraftForReviewAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/exam-knowledge-import.actions.ts",
+   "fn": "importExamKnowledgeAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/exam-knowledge-prompt.actions.ts",
+   "fn": "generateExamKnowledgePromptAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/question-factory.actions.ts",
+   "fn": "qfGetTaxonomyTreeAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/question-factory.actions.ts",
+   "fn": "qfGeneratePromptAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/question-factory.actions.ts",
+   "fn": "qfImportAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/question-factory.actions.ts",
+   "fn": "qfListReviewQueueAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/question-factory.actions.ts",
+   "fn": "qfGetVersionDetailAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/question-factory.actions.ts",
+   "fn": "qfSubmitForReviewAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/question-factory.actions.ts",
+   "fn": "qfRequestChangesAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/question-factory.actions.ts",
+   "fn": "qfApproveAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/question-factory.actions.ts",
+   "fn": "qfRejectAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/question-factory.actions.ts",
+   "fn": "qfEditDraftAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/question-factory.actions.ts",
+   "fn": "qfPublishAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/question-factory.actions.ts",
+   "fn": "qfSetTimeSensitiveAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/question-factory.actions.ts",
+   "fn": "qfGetCoverageAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/question-factory.actions.ts",
+   "fn": "qfGetFocusItemAction",
+   "kind": "guardAdminAction",
+   "before": "staff"
+  },
+  {
+   "f": "actions/question-factory.actions.ts",
+   "fn": "qfApproveAllSeenAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  },
+  {
+   "f": "actions/question-factory.actions.ts",
+   "fn": "qfBulkPublishAction",
+   "kind": "guardAdminAction",
+   "before": "admin"
+  }
+ ]
+}

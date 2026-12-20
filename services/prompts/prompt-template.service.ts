@@ -35,7 +35,7 @@ export function mapPromptDbError(error: { message?: string } | null | undefined)
 }
 
 async function ctx() {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "prompts.manage" });
   if (!auth.ok) return null;
   return { userId: auth.userId || null, userEmail: auth.userEmail || "unknown", supabase: createAdminServerSupabaseClient() };
 }

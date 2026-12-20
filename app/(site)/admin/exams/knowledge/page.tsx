@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
  * page by legacyKnowledgeTarget (only clean ids / module keys are carried over).
  */
 export default async function LegacyExamKnowledgePage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireAdminPage({ allowStaff: true, path: "/admin/exams/knowledge" });
+  await requireAdminPage({ permission: "knowledge.edit", path: "/admin/exams/knowledge" });
   const params = searchParams ? await searchParams : {};
   redirect(legacyKnowledgeTarget(params));
 }

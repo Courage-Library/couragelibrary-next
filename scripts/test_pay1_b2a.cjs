@@ -164,7 +164,8 @@ function appCheck(actions, policy, otherCallers) {
     const i = actions.indexOf(`export async function ${fn}(`);
     if (i < 0) return `${fn} missing`;
     const body = actions.slice(i, actions.indexOf('\n}\n', i));
-    if (!/^[^\n]*\n  const auth = await guardAdminAction\(\);\n  if \(!auth\.ok\) return auth;/.test(body)) return `${fn}: guardAdminAction() first (admin only)`;
+    // RBAC-FIX R-A: "admin only" → pricing.manage, an OWNER-ONLY key (no preset holds it; checked in P2-09)
+    if (!/^[^\n]*\n  const auth = await guardAdminAction\(\{ permission: "pricing\.manage" \}\);\n  if \(!auth\.ok\) return auth;/.test(body)) return `${fn}: guardAdminAction({ permission: "pricing.manage" }) first (owner only)`;
     if (/allowStaff/.test(body)) return `${fn}: staff must not change access`;
   }
   if (!/rpc\("fn_access_policy_set"/.test(actions) || !/rpc\("fn_access_policy_clear"/.test(actions) || !/rpc\("fn_paywall_set"/.test(actions)) return 'writes only through the audited RPCs';
@@ -174,6 +175,12 @@ function appCheck(actions, policy, otherCallers) {
   if (!/return !error && data === true;/.test(ca) || !/catch \{\n\s+return false;/.test(ca)) return 'canAccess: fail-closed';
   if (otherCallers.length) return `the central check is called outside lib/access/policy.ts: ${otherCallers.join(', ')}`;
   return null;
+}
+/** A mutation whose anchor is gone would pass silently: refuse it. */
+function mutA(src, from, to) {
+  const out = src.replace(from, to);
+  if (out === src) throw new Error(`mutation anchor missing: ${String(from).slice(0, 80)}`);
+  return out;
 }
 function centralCallers() {
   const out = [];
@@ -192,11 +199,14 @@ test('P2-09 app: admin-only audited actions; canAccess = session + fail-closed; 
   const policy = read('lib/access/policy.ts');
   const why = appCheck(actions, policy, centralCallers());
   assert(why === null, why);
-  assert(/requireAdminPage\(\{ path: "\/admin\/access" \}\)/.test(read('app/(site)/admin/access/page.tsx')), 'page: requireAdminPage, admin only');
-  assert(/"\/admin\/access",/.test(read('lib/admin/nav.ts')), 'ADMIN_ONLY_ROUTES');
+  // RBAC-FIX R-A: pricing.manage is owner-only — held by no preset (not Staff, not Admin)
+  const { presets, ownerOnly } = require(path.join(ROOT, 'scripts/lib/rbac-access-fixture.cjs')).readPresets(ROOT);
+  assert(ownerOnly.includes('pricing.manage') && Object.values(presets).every((x) => !x.permissions.includes('pricing.manage')), 'pricing.manage: owner-only, in no preset');
+  assert(/requireAdminPage\(\{ permission: "pricing\.manage", path: "\/admin\/access" \}\)/.test(read('app/(site)/admin/access/page.tsx')), 'page: requireAdminPage(pricing.manage), owner only');
+  assert(/\["\/admin\/access", "pricing\.manage"\],/.test(read('lib/admin/nav.ts')), 'ROUTE_PERMISSIONS: /admin/access → pricing.manage');
   const muts = [
-    ['staff allowed', appCheck(actions.replace('export async function setPaywallAction(payload: { enabled: boolean; confirm: string }): Promise<AccessActionResult> {\n  const auth = await guardAdminAction();', 'export async function setPaywallAction(payload: { enabled: boolean; confirm: string }): Promise<AccessActionResult> {\n  const auth = await guardAdminAction({ allowStaff: true });'), policy, [])],
-    ['no guard', appCheck(actions.replace(/(export async function clearAccessPolicyAction[^\n]*\n)  const auth = await guardAdminAction\(\);\n  if \(!auth\.ok\) return auth;\n/, '$1'), policy, [])],
+    ['staff allowed', appCheck(mutA(actions, 'export async function setPaywallAction(payload: { enabled: boolean; confirm: string }): Promise<AccessActionResult> {\n  const auth = await guardAdminAction({ permission: "pricing.manage" });', 'export async function setPaywallAction(payload: { enabled: boolean; confirm: string }): Promise<AccessActionResult> {\n  const auth = await guardAdminAction({ permission: "team.dashboard" });'), policy, [])],
+    ['no guard', appCheck(mutA(actions, /(export async function clearAccessPolicyAction[^\n]*\n)  const auth = await guardAdminAction\(\{ permission: "pricing\.manage" \}\);\n  if \(!auth\.ok\) return auth;\n/, '$1'), policy, [])],
     ['direct table write', appCheck(actions + '\nconst x = () => createAdminServerSupabaseClient().from("access_policies").upsert({});\n', policy, [])],
     ['canAccess via service role', appCheck(actions, policy.replace('const supabase = await createServerSupabaseClient();\n    const { data, error } = await supabase.rpc("fn_access_allowed"', 'const supabase = createAdminServerSupabaseClient();\n    const { data, error } = await supabase.rpc("fn_access_allowed"'), [])],
     ['canAccess fail-open', appCheck(actions, policy.replace('return !error && data === true;', 'return error ? true : data === true;'), [])],

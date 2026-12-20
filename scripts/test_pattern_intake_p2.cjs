@@ -84,17 +84,18 @@ function rules(src) {
 
   // G-1
   const firstAwait = (page.match(/await [^\n;]+/) || [''])[0];
-  rule('G-1a requireAdminPage({ allowStaff: true }) is the first awaited call', /^await requireAdminPage\(\{ allowStaff: true, path: "\/admin\/mock-tests\/patterns" \}\)/.test(firstAwait), firstAwait);
+  // RBAC-FIX R-A: guards name their permission (was allowStaff: true) — mocks.edit (= createPatternAction), which the Staff preset holds
+  rule('G-1a requireAdminPage({ permission: "mocks.edit" }) is the first awaited call', /^await requireAdminPage\(\{ permission: "mocks\.edit", path: "\/admin\/mock-tests\/patterns" \}\)/.test(firstAwait) && require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets.staff.permissions.includes('mocks.edit'), firstAwait);
   rule('G-1b force-dynamic + noindex', /export const dynamic = "force-dynamic";/.test(page) && /robots: \{ index: false, follow: false \}/.test(page));
 
   // G-2
   const fn = (action.match(/export async function createPatternFromAiAction[\s\S]*?\n\}\n/) || [''])[0];
-  rule('G-2a the action guards first (admin + staff) and returns a denial as it is', /\{\n\s+const a = await guardAdminAction\(\{ allowStaff: true \}\);\n\s+if \(!a\.ok\) return a;/.test(fn));
+  rule('G-2a the action guards first (admin + staff) and returns a denial as it is', /\{\n\s+const a = await guardAdminAction\(\{ permission: "mocks\.edit" \}\);\n\s+if \(!a\.ok\) return a;/.test(fn));
   rule('G-2b only PatternIntakeService.create; sanitized; revalidates Patterns + Sections', /PatternIntakeService\.create\(/.test(fn) && /sanitizeActionResult\("createPatternFromAiAction"/.test(fn) && /revalidatePath\("\/admin\/mock-tests\/patterns"\)/.test(fn) && /revalidatePath\("\/admin\/mock-tests\/sections"\)/.test(fn));
   rule('G-2c "use server"; one exported action; never is_active', /^"use server";/.test(src.action) && (action.match(/export async function/g) || []).length === 1 && !/is_active/.test(action));
 
   // G-3
-  rule('G-3a the service guards first with allowStaff (= createPatternAction)', /const auth = await guardAdminAction\(\{ allowStaff: true \}\);\s+if \(!auth\.ok\) return null;/.test(svc) && /static async screen\([^\n]*\{\n\s+const c = await ctx\(\);\n\s+if \(!c\) return fail\("UNAUTHORIZED"/.test(svc) && /static async create\([^\n]*\{\n\s+const c = await ctx\(\);\n\s+if \(!c\) return fail\("UNAUTHORIZED"/.test(svc));
+  rule('G-3a the service guards first with mocks.edit (= createPatternAction)', /const auth = await guardAdminAction\(\{ permission: "mocks\.edit" \}\);\s+if \(!auth\.ok\) return null;/.test(svc) && /static async screen\([^\n]*\{\n\s+const c = await ctx\(\);\n\s+if \(!c\) return fail\("UNAUTHORIZED"/.test(svc) && /static async create\([^\n]*\{\n\s+const c = await ctx\(\);\n\s+if \(!c\) return fail\("UNAUTHORIZED"/.test(svc));
   rule('G-3b draft exams via getAdminCategories({ includeDrafts: true }); archived cycles left out', /AdminService\.getAdminCategories\(\{ includeDrafts: true \}\)/.test(svc) && /\.neq\("status", "archived"\)/.test(svc));
   rule('G-3c list reads paged (exam_cycles, SUBJECT nodes, aliases) and a cut-short read refused', (svc.match(/pageAll</g) || []).length >= 3 && /cyclesRes\.error \|\| cyclesRes\.truncated/.test(svc) && /subjRes\.error \|\| subjRes\.truncated/.test(svc) && /aliasRes\.error \|\| aliasRes\.truncated/.test(svc));
   rule('G-3d active master SUBJECT nodes only', /\.eq\("node_type", "SUBJECT"\)\.eq\("is_active", true\)/.test(svc));
@@ -161,12 +162,12 @@ const mut = (text, a, b) => {
   return text.replace(a, () => b);
 };
 const NEG = [
-  ['N-1 the action without its guard', { action: mut(SRC.action, '  const a = await guardAdminAction({ allowStaff: true });\n  if (!a.ok) return a;\n', '') }],
+  ['N-1 the action without its guard', { action: mut(SRC.action, '  const a = await guardAdminAction({ permission: "mocks.edit" });\n  if (!a.ok) return a;\n', '') }],
   ['N-2 create without the server-side check', { service: mut(SRC.service, '    if (!chk.ok) return fail("VALIDATION", "The answer has errors.", chk.errors);\n', '') }],
   ['N-3 a direct exam_patterns insert in the service', { service: mut(SRC.service, '    const { data, error } = await c.db.rpc(', '    await c.db.from("exam_patterns").insert({});\n    const { data, error } = await c.db.rpc(') }],
   ['N-4 Create without the confirm box', { view: mut(SRC.view, 'disabled={!confirmed || pending} onClick={submit}', 'disabled={pending} onClick={submit}') }],
   ['N-5 raw database text shown', { service: mut(SRC.service, '  return { code: "DB_ERROR", error: "Could not create the pattern. Nothing was saved; try again." };', '  return { code: "DB_ERROR", error: m };') }],
-  ['N-6 the page without its guard first', { page: mut(SRC.page, '  await requireAdminPage({ allowStaff: true, path: "/admin/mock-tests/patterns" }); // first\n', '') }],
+  ['N-6 the page without its guard first', { page: mut(SRC.page, '  await requireAdminPage({ permission: "mocks.edit", path: "/admin/mock-tests/patterns" }); // first\n', '') }],
   ['N-7 the exam slug taken from the paste', { service: mut(SRC.service, '{ examSlug: sel.exam.slug, cycleYear: sel.cycle.year, subjects: sel.subjects', '{ examSlug: String((x.data as { exam?: string }).exam), cycleYear: sel.cycle.year, subjects: sel.subjects') }],
 ];
 for (const [name, over] of NEG) {

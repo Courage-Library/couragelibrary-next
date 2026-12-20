@@ -15,7 +15,7 @@ export const revalidate = 0;
  * same QA-fixture rule (logo fixtures shown to QA identities only).
  */
 export default async function AdminConductingBodiesPage() {
-  const viewer = await requireAdminPage({ allowStaff: true, path: "/admin/exams/bodies" });
+  const viewer = await requireAdminPage({ permission: "exams.edit", path: "/admin/exams/bodies" });
   const [orgs, usage] = await Promise.all([ExamOnboardingService.getConductingOrgs().catch(() => []), loadBodyUsage().catch(() => ({}))]);
-  return <ConductingBodiesPanel orgs={visibleBodies(orgs, viewer.userEmail)} canEdit={viewer.role === "admin"} usage={usage} />;
+  return <ConductingBodiesPanel orgs={visibleBodies(orgs, viewer.userEmail)} canEdit={viewer.can("exams.branding")} usage={usage} />;
 }

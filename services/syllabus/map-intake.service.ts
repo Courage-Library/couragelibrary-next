@@ -106,7 +106,7 @@ export function mapDbError(error: { code?: string; message?: string } | null | u
 }
 
 async function ctx(): Promise<Ctx | null> {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "syllabus.intake" });
   if (!auth.ok) return null;
   return { userId: auth.userId || null, userEmail: auth.userEmail || "unknown", db: createAdminServerSupabaseClient() };
 }

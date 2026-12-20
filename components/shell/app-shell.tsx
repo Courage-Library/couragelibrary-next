@@ -6,8 +6,7 @@ import { navLabels } from "@/content/nav/labels";
 import { activeVisitorKey, navCategories, navLangFor, startAction } from "@/lib/nav/visitor-nav";
 import { loadNavLive } from "@/lib/nav/live-categories";
 import { isFeatureEnabled } from "@/config/features";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { classifyAuthResult } from "@/lib/auth/session-state";
+import { getAccess } from "@/lib/auth/access";
 import { SessionUnavailableBanner } from "@/components/auth/session-unavailable";
 import { StudentShell } from "@/components/nav/student-shell";
 import { isExamFocus } from "@/lib/nav/student-nav";
@@ -62,23 +61,20 @@ function SignedOutHeader({ pathname }: { pathname: string }) {
 
 export async function AppShell({ children }: { children: ReactNode }) {
   // AUTH-1 2a: tri-state session. "error" (Supabase unreachable) shows a retry banner instead of a signed-out shell.
-  const supabase = await createServerSupabaseClient();
+  // RBAC-FIX R-A: the session and its team access come from ONE cached read (getAccess), shared with the page guards
   const [session, pathname] = await Promise.all([
-    supabase.auth.getUser().then(
-      ({ data, error }) => classifyAuthResult(data?.user ?? null, error),
-      () => ({ state: "error" as const }),
-    ),
+    getAccess(),
     // NAV-1: the path (forwarded by the middleware, SEC-1C) picks the header language and the active link
     headers().then((h) => h.get(PATHNAME_HEADER) ?? "/", () => "/"),
   ]);
   const user = session.state === "user" ? session.user : null;
   const flags: ShellFlags = { COURSES: isFeatureEnabled("COURSES"), BATTLES: isFeatureEnabled("BATTLES"), PRACTICE: isPracticeEnabled() };
-  const role = (user?.app_metadata as { role?: string } | undefined)?.role;
   const account: ShellAccount | null = user
     ? {
         name: (user.user_metadata?.full_name as string | undefined)?.trim() || user.email?.split("@")[0] || "Student",
         email: user.email ?? null,
-        isStaff: role === "admin" || role === "staff",
+        // the studio link: any team member (Owner or an active role); students never see it. Not an authorization.
+        isStaff: session.state === "user" && session.access.isTeam,
         studyPreferences: isOnboardingEnabled(),
         profile: isProfilesEnabled(),
         coins: isCoinsEnabled(),

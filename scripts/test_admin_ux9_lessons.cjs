@@ -18,7 +18,7 @@
  *   W-01 the two warnings: "first heading repeats the title", "a table column is empty" — advice only, they never block
  *        (Check passes, the step and the main button ignore them) and nothing edits a lesson (#100)
  *   G-01 Legacy retired: no nav tab; /admin/lessons/legacy = admin guard FIRST, then redirect to /admin/lessons, no reads;
- *        old Content Studio addresses go straight to /admin/lessons; ADMIN_ONLY_ROUTES + the SEC-1C page count unchanged
+ *        old Content Studio addresses go straight to /admin/lessons; the address stays admin-only (ROUTE_PERMISSIONS, RBAC-FIX R-A) + SEC-1C count unchanged
  *   T-01 the top bar is untouched: header / section bar / pill tabs / studio template byte-identical to main; the URL path
  *        is "Content / Lessons"; the lesson page names the LAST part with the lesson title through ADMIN-UX-8's
  *        AdminCrumbLabel (owner, ADMIN-UX-9 release: "Content / ‹title›", same link); the list keeps "Content / Lessons";
@@ -102,6 +102,8 @@ function loader(stubs = {}, overrides = {}) {
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const h = React.createElement;
+// RBAC-FIX R-A: "admin-only" = a permission key the Staff preset lacks (presets: lib/auth/permissions.ts)
+const STAFF = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets.staff.permissions;
 
 const F = {
   listPage: 'app/(site)/admin/lessons/page.tsx',
@@ -126,21 +128,29 @@ const F = {
  *  sidebar; ADMIN-CONSISTENCY-1 (15 Dec): the shared Syllabus-pattern header / tile / field label, owner mockup #159) — a
  *  change here is not a lessons-lane change */
 const PIN = {
-  'app/(site)/admin/lessons/actions.ts': '8eea5679b4840ad0',
-  'services/lessons/lesson-admin.service.ts': 'c7b01171fbd9cf62',
+  // RBAC-FIX R-A: re-pinned (guard names its permission) — actions.ts 8eea5679… → f3f43c71… (guardAdminAction() →
+  // lessons.edit / lessons.publish / courses.launch, all outside the Staff preset); lesson-admin.service.ts c7b01171… →
+  // f104d0f4… (its ctx() guard → lessons.edit); no other line of either file changed
+  'app/(site)/admin/lessons/actions.ts': 'f3f43c7166b57378',
+  'services/lessons/lesson-admin.service.ts': 'f104d0f4662714a7',
   'lib/lessons/blocks.ts': 'd6f87644cb12ffa4',
   'components/learning/lesson-blocks-renderer.tsx': '442e87d4b2437aa2',
   'components/learning/master-lesson-page.tsx': '72c70192b17e7748',
   'services/learning/master-lesson.service.ts': '6ec740c301ff2154',
-  'components/admin/admin-top-header.tsx': 'bd43d6c0019015ac',
+  // RBAC-FIX R-A: bd43d6c0… → ba3463a3… re-pinned (the shell takes viewer {label, searchUsers} instead of role; the account
+  // badge shows the viewer's label; the breadcrumb / bar markup is unchanged — T-01 still renders the crumbs)
+  'components/admin/admin-top-header.tsx': 'ba3463a3fe21b2dc',
   // BULK-IMPORTER-2: 456bc3ff… → e45e50e6… — one line: no section tabs on a tab's path-only sub-page (the Bulk importer;
   // decision 157); the Lessons top bar is unchanged (T-01 still checks it)
   'components/admin/admin-section-bar.tsx': 'e45e50e63daf47a8',
   'components/admin/pill-tabs.tsx': '6f07fdb456d96b11',
   'components/admin/studio/studio-page.tsx': '774b4e5b16bc5b50',
-  'services/learning/coverage.service.ts': 'b690b74b308194bf',
+  // RBAC-FIX R-A: b690b74b… → 1a75c4c0… re-pinned (guard names its permission: its ctx() guard only — allowStaff: !adminOnly →
+  // adminOnly ? "courses.launch" : ["questions.view", "system.view"]; no read or student-facing line changed)
+  'services/learning/coverage.service.ts': '1a75c4c07173f9ac',
   'services/learning/exam-membership.service.ts': '554e8b4458f31d92',
-  'app/(site)/admin/lessons/[id]/translate/page.tsx': '05ce3a1c7648a510',
+  // RBAC-FIX R-A: 05ce3a1c… → a38fa561… re-pinned (guard names its permission: requireAdminPage → lessons.edit)
+  'app/(site)/admin/lessons/[id]/translate/page.tsx': 'a38fa56180a47291',
   'components/admin/lessons/lesson-translation.tsx': 'cf2488238798d582',
 };
 
@@ -315,7 +325,8 @@ const LIST = { rows: ROWS, subjects: [{ id: U(2), name: 'Quantitative Aptitude',
     assert(small.data.subjects.length === 1 && small.data.subjects[0].name === 'English', 'subjects from the master tree');
     const src = code(read(F.reader));
     assert(/^import "server-only";/.test(read(F.reader)) && !/\.(insert|update|delete|upsert)\(/.test(src) && (src.match(/\.rpc\(/g) || []).length === 1 && /\.rpc\("fn_servable_node_lessons"\)/.test(src), 'read only (one RPC: fn_servable_node_lessons), server-only');
-    assert(/const auth = await guardAdminAction\(\);\s*if \(!auth\.ok\) return null;/.test(src) && /static async list\(\)[^{]*\{\s*const c = await ctx\(\);\s*if \(!c\) return fail\("UNAUTHORIZED"/.test(src), 'guard first');
+    // RBAC-FIX R-A: admin-only = lessons.edit, a key the Staff preset lacks
+    assert(/const auth = await guardAdminAction\(\{ permission: "lessons\.edit" \}\);\s*if \(!auth\.ok\) return null;/.test(src) && !STAFF.includes('lessons.edit') && /static async list\(\)[^{]*\{\s*const c = await ctx\(\);\s*if \(!c\) return fail\("UNAUTHORIZED"/.test(src), 'guard first');
     const rowsMap = src.slice(src.indexOf('const rows: LessonListRow[] = docs.data.map('), src.indexOf('if (missing) for'));
     assert(!/await|\.from\(|\.rpc\(/.test(rowsMap), 'no query inside the row loop');
     await fires(async () => {
@@ -448,10 +459,12 @@ const LIST = { rows: ROWS, subjects: [{ id: U(2), name: 'Quantitative Aptitude',
   // ------------------------------------------------------------------------------------------------- G-01
   const navRule = (navSrc, legacySrc, redirSrc) => {
     const nav = code(navSrc);
-    assert(!/lessons\/legacy", access/.test(nav) && !/Legacy \(read only\)/.test(nav), 'no Legacy tab');
-    assert(/  "\/admin\/lessons\/legacy",/.test(navSrc), 'ADMIN_ONLY_ROUTES keeps the old address');
+    assert(!/lessons\/legacy", (access|permission)/.test(nav) && !/Legacy \(read only\)/.test(nav), 'no Legacy tab');
+    // RBAC-FIX R-A: ADMIN_ONLY_ROUTES → ROUTE_PERMISSIONS; the old address keeps a key the Staff preset lacks
+    const route = /  \["\/admin\/lessons\/legacy", "([a-z_.]+)"\],/.exec(navSrc.slice(navSrc.indexOf('export const ROUTE_PERMISSIONS')));
+    assert(route && route[1] === 'lessons.edit' && !STAFF.includes(route[1]), 'ADMIN_ONLY_ROUTES keeps the old address');
     const lg = code(legacySrc);
-    assert(/export default async function LegacyLessonsPage\(\) \{\s*await requireAdminPage\(\{ path: "\/admin\/lessons\/legacy" \}\);\s*redirect\("\/admin\/lessons"\);\s*\}/.test(lg) && !/supabase|\.from\(|Service/.test(lg), 'legacy: guard FIRST, then the redirect, no reads');
+    assert(/export default async function LegacyLessonsPage\(\) \{\s*await requireAdminPage\(\{ permission: "lessons\.edit", path: "\/admin\/lessons\/legacy" \}\);\s*redirect\("\/admin\/lessons"\);\s*\}/.test(lg) && !/supabase|\.from\(|Service/.test(lg), 'legacy: guard FIRST, then the redirect, no reads');
     assert(/\{ from: "\/admin\/content", to: "\/admin\/lessons" \}/.test(redirSrc) && /\{ from: "\/admin\/content\/topics", to: "\/admin\/lessons" \}/.test(redirSrc) && !/to: "\/admin\/lessons\/legacy"/.test(redirSrc), 'old addresses → /admin/lessons in one hop');
   };
   await test('G-01 Legacy retired: no tab; guard-first redirect; one-hop redirects; admin-only + SEC-1C count unchanged', async () => {
@@ -463,8 +476,9 @@ const LIST = { rows: ROWS, subjects: [{ id: U(2), name: 'Quantitative Aptitude',
     walk('app/(site)/admin');
     assert(pages.includes('app/(site)/admin/lessons/legacy/page.tsx'), 'the legacy page file stays (SEC-1C inventory)');
     const legacy = read(F.legacy);
-    await fires(() => navRule(swap(read(F.nav), '        // ADMIN-UX-9 (owner, 14 Dec 2026): no route tabs', '        tabs: [{ label: "Lessons", href: "/admin/lessons", access: "admin" }, { label: "Legacy (read only)", href: "/admin/lessons/legacy", access: "admin" }],\n        // ADMIN-UX-9 (owner, 14 Dec 2026): no route tabs'), legacy, read(F.redirects)), 'the tab back');
-    await fires(() => navRule(read(F.nav), swap(legacy, '  await requireAdminPage({ path: "/admin/lessons/legacy" }); // admin only\n  redirect("/admin/lessons");', '  redirect("/admin/lessons");\n  await requireAdminPage({ path: "/admin/lessons/legacy" });'), read(F.redirects)), 'redirect before the guard');
+    await fires(() => navRule(swap(read(F.nav), '        // ADMIN-UX-9 (owner, 14 Dec 2026): no route tabs', '        tabs: [{ label: "Lessons", href: "/admin/lessons", permission: "lessons.edit" }, { label: "Legacy (read only)", href: "/admin/lessons/legacy", permission: "lessons.edit" }],\n        // ADMIN-UX-9 (owner, 14 Dec 2026): no route tabs'), legacy, read(F.redirects)), 'the tab back');
+    await fires(() => navRule(read(F.nav), swap(legacy, '  await requireAdminPage({ permission: "lessons.edit", path: "/admin/lessons/legacy" }); // admin only\n  redirect("/admin/lessons");', '  redirect("/admin/lessons");\n  await requireAdminPage({ permission: "lessons.edit", path: "/admin/lessons/legacy" });'), read(F.redirects)), 'redirect before the guard');
+    await fires(() => navRule(swap(read(F.nav), '["/admin/lessons/legacy", "lessons.edit"]', '["/admin/lessons/legacy", "questions.view"]'), legacy, read(F.redirects)), 'the old address opened to staff');
     await fires(() => navRule(read(F.nav), legacy, swap(read(F.redirects), '{ from: "/admin/content", to: "/admin/lessons" }', '{ from: "/admin/content", to: "/admin/lessons/legacy" }')), 'a two-hop redirect');
   });
 

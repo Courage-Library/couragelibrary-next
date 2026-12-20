@@ -41,7 +41,7 @@ export async function generateExamKnowledgePromptAction(
 ): Promise<GenerateExamKnowledgePromptResponse> {
   try {
     // 1. RBAC Guard: Administrative staff privileges required
-    const authCheck = await guardAdminAction({ allowStaff: true });
+    const authCheck = await guardAdminAction({ permission: "knowledge.edit" });
     if (!authCheck.ok) return sanitizeActionResult("generateExamKnowledgePromptAction", await (authCheck));
 
     // 2. Obtain Server Supabase Client

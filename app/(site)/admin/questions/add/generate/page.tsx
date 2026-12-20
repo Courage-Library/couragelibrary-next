@@ -12,7 +12,7 @@ export const revalidate = 0;
 
 /** ADMIN-UX-11 — Questions › Add questions › GENERATE WITH AI (the old Drafts › Generate + Import, same actions). */
 export default async function GenerateQuestionsPage() {
-  await requireAdminPage({ allowStaff: true, path: "/admin/questions/add/generate" });
+  await requireAdminPage({ permission: "questions.add", path: "/admin/questions/add/generate" });
   const { taxonomy, taxonomyError, pickerExams } = await loadAddQuestionsData();
   return (
     <AddQuestionsShell active="generate">

@@ -31,7 +31,7 @@ async function currentBrand() {
 }
 
 export default async function AdminSettingsPage() {
-  await requireAdminPage({ path: "/admin/system" });
+  await requireAdminPage({ permission: "system.view", path: "/admin/system" });
   const s = await getAdminStudioSettings();
   // exam names for EXAM_REQUIRES_BILINGUAL (the setting holds ids); an unreadable list shows the ids
   let bilingual = s.bilingualExamIds.join(", ");

@@ -65,7 +65,8 @@ export default async function ExamPageFixture({ searchParams }: { searchParams: 
       logoOverride: null,
       viewable: true,
     },
-    isAdmin: sp.staff !== "1",
+    // ?staff=1 the Staff preset; ?admin=1 the Admin preset (no owner-only action); default the Owner (every control)
+    can: sp.staff === "1" ? { publish: false, archive: false, delete: false, logo: false, coverage: false } : sp.admin === "1" ? { publish: false, archive: false, delete: false, logo: true, coverage: true } : { publish: true, archive: true, delete: true, logo: true, coverage: true },
     isNew: sp.new === "1",
     initialTab: parseExamTab(typeof sp.tab === "string" ? sp.tab : undefined),
     orgs: [

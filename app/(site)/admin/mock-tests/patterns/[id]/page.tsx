@@ -21,7 +21,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * back to Patterns (never a 404: SEC1C-LIVE).
  */
 export default async function AdminPatternDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireAdminPage({ allowStaff: true, path: "/admin/mock-tests/patterns" });
+  await requireAdminPage({ permission: "mocks.edit", path: "/admin/mock-tests/patterns" });
   const { id } = await params;
   if (!UUID.test(id || "")) redirect("/admin/mock-tests/patterns");
 

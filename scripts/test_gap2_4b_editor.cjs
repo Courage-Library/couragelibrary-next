@@ -240,6 +240,11 @@ const ACTIONS = ['createSyllabusDraftAction', 'upsertSyllabusNodeAction', 'moveS
 // SYL-IMPORT-1: the import preview is read-only (validator + taxonomy read through lib/syllabus/import-catalog); no RPC
 const READ_ONLY = new Set(['previewSyllabusImportAction']);
 const ADMIN_ONLY = new Set(['publishSyllabusVersionAction', 'archiveSyllabusVersionAction']);
+// RBAC-FIX R-A: guards name a permission; drafting = syllabus.edit (Staff preset holds it), publish / archive =
+// syllabus.publish (the Staff preset lacks it). Roles below are team presets read from lib/auth/permissions.ts.
+const RBAC = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT);
+const DRAFT_KEY = 'syllabus.edit';
+const PUBLISH_KEY = 'syllabus.publish';
 const U = '11111111-1111-4111-8111-111111111111';
 const U2 = '22222222-2222-4222-8222-222222222222';
 const SAMPLE_ARGS = {
@@ -263,8 +268,10 @@ function makeHarness() {
     async guardAdminAction(opts = {}) {
       if (state.role === 'anon') return actionFailure('UNAUTHORIZED', 'Sign in required.');
       if (state.role === 'student') return actionFailure('FORBIDDEN', 'You do not have permission to perform this action.');
-      if (state.role === 'staff' && !opts.allowStaff) return actionFailure('FORBIDDEN', 'You do not have permission to perform this action.');
-      return { ok: true, isAdmin: true, userId: U, role: state.role, userEmail: '' };
+      const held = RBAC.presets[state.role].permissions;
+      const want = [].concat(opts.permission || []);
+      if (!want.length || !want.some((k) => held.includes(k))) return actionFailure('FORBIDDEN', 'You do not have permission to perform this action.');
+      return { ok: true, userId: U, userEmail: '', isOwner: false, roleNames: [RBAC.presets[state.role].name], permissions: held, can: (k) => held.includes(k) };
     },
   };
   const stubs = {
@@ -303,11 +310,13 @@ function makeHarness() {
       const i = src.indexOf(`export async function ${name}(`);
       if (i < 0) { bad.push(`${name} missing`); continue; }
       const body = src.slice(i, src.indexOf('\nexport async function', i + 10) > 0 ? src.indexOf('\nexport async function', i + 10) : undefined);
-      const guard = ADMIN_ONLY.has(name) ? /^[^]*?\{\s*const __auth = await guardAdminAction\(\);\s*if \(!__auth\.ok\) return __auth;/ : /^[^]*?\{\s*const __auth = await guardAdminAction\(\{ allowStaff: true \}\);\s*if \(!__auth\.ok\) return __auth;/;
+      const key = ADMIN_ONLY.has(name) ? PUBLISH_KEY : DRAFT_KEY;
+      const guard = new RegExp('^[^]*?\\{\\s*const __auth = await guardAdminAction\\(\\{ permission: "' + key.replace('.', '\\.') + '" \\}\\);\\s*if \\(!__auth\\.ok\\) return __auth;');
       if (!guard.test(body)) bad.push(`${name}: guard is not the first statement (or wrong staff policy)`);
       if (!READ_ONLY.has(name) && !/supabase\.rpc\("fn_syllabus_/.test(body)) bad.push(`${name}: no fn_syllabus_* RPC`);
       if (READ_ONLY.has(name) && /supabase\.rpc\(/.test(body)) bad.push(`${name}: read-only action calls an RPC`);
     }
+    if (RBAC.presets.staff.permissions.includes(PUBLISH_KEY) || !RBAC.presets.staff.permissions.includes(DRAFT_KEY)) bad.push('Staff preset: must hold syllabus.edit and lack syllabus.publish');
     if (/\.from\(|\.insert\(|\.update\(|\.upsert\(|\.delete\(/.test(src)) bad.push('table access in actions');
     if (/createAdminServerSupabaseClient|SERVICE_ROLE/.test(src)) bad.push('service role in actions');
     const exported = [...src.matchAll(/export async function (\w+)\(/g)].map((m) => m[1]);

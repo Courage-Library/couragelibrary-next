@@ -231,16 +231,24 @@ const EDIT_LABELS = ['Save details', 'Save topics', 'Suggest topics', 'Use weigh
   await test('V-04 staff vs admin unchanged (page guard, action guards, admin-only Publish… and Current Affairs)', () => {
     const page = read(PAGE);
     const pageRule = (src) => {
-      const g = src.indexOf('await requireAdminPage({ allowStaff: true, path: "/admin/syllabus" })');
+      // RBAC-FIX R-A: the page names syllabus.edit, a key the Staff preset holds (was allowStaff: true)
+      const g = src.indexOf('await requireAdminPage({ permission: "syllabus.edit", path: "/admin/syllabus" })');
       assert(g > 0 && ['createServerSupabaseClient()', 'loadTopicQuestionCounts(', 'admin_audit_logs', 'computePublishImpact(v.id)'].every((x) => src.indexOf(x) > g), 'guard first');
-      assert(/ctx\.role === "admin" && v\.status === "DRAFT" \? await computePublishImpact\(v\.id\)/.test(src) && /isAdmin=\{ctx\.role === "admin"\}/.test(src), 'impact + isAdmin');
+      // RBAC-FIX R-A: "admin" = syllabus.publish (a key the Staff preset lacks)
+      assert(/ctx\.can\("syllabus\.publish"\) && v\.status === "DRAFT" \? await computePublishImpact\(v\.id\)/.test(src) && /isAdmin=\{ctx\.can\("syllabus\.publish"\)\}/.test(src), 'impact + isAdmin');
     };
     pageRule(page);
-    fires(() => pageRule(page.replace('await requireAdminPage({ allowStaff: true, path: "/admin/syllabus" })', 'null')), 'page guard removed');
+    fires(() => pageRule(page.replace('await requireAdminPage({ permission: "syllabus.edit", path: "/admin/syllabus" })', 'null')), 'page guard removed');
     const act = read(ACTIONS);
+    const PRE_V4 = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets;
+    const STAFF_V4 = PRE_V4.staff.permissions;
+    const ADMIN_V4 = PRE_V4.admin.permissions;
     const guardOf = (fn) => {
       const body = act.slice(act.indexOf(`export async function ${fn}(`));
-      return /^[^\n]*\n\s*const __auth = await guardAdminAction\((\{ allowStaff: true \})?\);/.exec(body)?.[1] ? 'staff' : /^[^\n]*\n\s*const __auth = await guardAdminAction\(\);/.test(body) ? 'admin' : 'none';
+      // RBAC-FIX R-A: the guard names one key; 'staff' = the Staff preset holds it, 'admin' = only the Admin preset does
+      const key = /^[^\n]*\n\s*const __auth = await guardAdminAction\(\{ permission: "([a-z_.]+)" \}\);/.exec(body)?.[1];
+      if (!key) return 'none';
+      return STAFF_V4.includes(key) ? 'staff' : ADMIN_V4.includes(key) ? 'admin' : 'owner';
     };
     const want = { createSyllabusDraftAction: 'staff', upsertSyllabusNodeAction: 'staff', moveSyllabusNodeAction: 'staff', deleteSyllabusNodeAction: 'staff', setUnitMappingsAction: 'staff', validateSyllabusVersionAction: 'staff', publishSyllabusVersionAction: 'admin', archiveSyllabusVersionAction: 'admin' };
     for (const [fn, g] of Object.entries(want)) assert(guardOf(fn) === g, `${fn}: ${guardOf(fn)}, expected ${g}`);

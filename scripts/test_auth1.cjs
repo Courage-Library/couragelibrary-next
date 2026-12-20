@@ -3,7 +3,8 @@
  * AUTH-1 Stage 2a gate (decision #60).
  *
  * Offline (default, no network, no DB):
- *   A  role source       — app_metadata only; an ADMIN_EMAILS match grants nothing; user_metadata grants nothing
+ *   A  access source     — RBAC-FIX R-A: the team tables only (fn_my_access via lib/auth/access.ts); an ADMIN_EMAILS
+ *                          match, app_metadata and user_metadata grant nothing
  *   B  profile           — ensureProfile is insert-only (edited name / deactivated profile survive a sign-in)
  *   C  /auth/confirm     — valid / invalid / expired token_hash, bad type, legacy code, recovery override,
  *                          open-redirect vectors; /auth/callback provider error → fixed code
@@ -80,6 +81,10 @@ async function offline() {
   delete process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   delete process.env.AUTH_SIGNUP_ENABLED;
   process.env.ADMIN_EMAILS = 'student@courage-library.test,admin-by-email@courage-library.test';
+  // RBAC-FIX R-A: the database's access read (fn_my_access) — the team is filled in section A; MFA not required here
+  delete process.env.ADMIN_MFA_REQUIRED;
+  const { myAccess, readPresets } = require('./lib/rbac-access-fixture.cjs');
+  const TEAM = {};
 
   const PROVIDER_TEXT = 'PROVIDER-RAW-TEXT-a1b2';
   const state = {
@@ -129,7 +134,18 @@ async function offline() {
         state.db++;
         return builder(t);
       },
-      rpc: async () => {
+      rpc: async (name) => {
+        // RBAC-FIX R-A: the access read (fn_my_access) is answered from the team fixture — not a data call
+        if (name === 'fn_my_access') {
+          let user = null;
+          try {
+            const r = await state.getUser();
+            user = (r && r.data && r.data.user) || null;
+          } catch {
+            return { data: null, error: { message: 'fetch failed' } };
+          }
+          return { data: myAccess(ROOT, user, TEAM), error: null };
+        }
         state.db++;
         return { data: null, error: null };
       },
@@ -196,8 +212,11 @@ async function offline() {
 
   const { NextRequest } = require('next/server');
 
-  // ================= A. Role source =================
+  // ================= A. Access source =================
+  // RBAC-FIX R-A: resolveRole is gone. Access = public.fn_my_access() (team tables) read by lib/auth/access.ts getAccess /
+  // parseAccess; the equivalent checks below run the REAL getAccess + requireAdmin against the team fixture.
   const ra = require(path.join(ROOT, 'lib/auth/require-admin.ts'));
+  const AC = require(path.join(ROOT, 'lib/auth/access.ts'));
   const U = {
     student: { id: 's', email: 'student@courage-library.test', app_metadata: {}, user_metadata: {} },
     emailOnly: { id: 'e', email: 'admin-by-email@courage-library.test', app_metadata: {}, user_metadata: {} },
@@ -205,35 +224,64 @@ async function offline() {
     staff: { id: 't', email: 't@courage-library.test', app_metadata: { role: 'staff' }, user_metadata: {} },
     admin: { id: 'a', email: 'a@courage-library.test', app_metadata: { role: 'admin' }, user_metadata: {} },
     bogusRole: { id: 'b', email: 'b@courage-library.test', app_metadata: { role: 'superuser' }, user_metadata: {} },
+    // RBAC-FIX R-A: app_metadata says admin, but the account is on no team
+    metaOnlyAdmin: { id: 'x', email: 'x@courage-library.test', app_metadata: { role: 'admin' }, user_metadata: {} },
   };
-  await test('A-1 an email listed in ADMIN_EMAILS (no app_metadata role) is NOT admin or staff', () => {
-    assert(ra.resolveRole(U.emailOnly) === null, `got ${ra.resolveRole(U.emailOnly)}`);
-    assert(ra.resolveRole(U.student) === null, `got ${ra.resolveRole(U.student)}`);
+  // the team tables: only these two accounts are members (U.admin / U.staff keep their app_metadata role — it grants nothing)
+  TEAM[U.admin.id] = 'admin';
+  TEAM[U.staff.id] = 'staff';
+  const accessOf = async (user) => {
+    state.getUser = () => ({ data: { user }, error: user ? null : { name: 'AuthSessionMissingError', status: 400 } });
+    return AC.getAccess();
+  };
+  const none = (s) => s.state === 'user' && !s.access.isTeam && !s.access.isOwner && s.access.permissions.size === 0;
+  await test('A-1 an email listed in ADMIN_EMAILS (no team role) is NOT admin or staff', async () => {
+    assert(/admin-by-email@/.test(process.env.ADMIN_EMAILS || ''), 'ADMIN_EMAILS fixture not set');
+    assert(none(await accessOf(U.emailOnly)), 'an ADMIN_EMAILS address got access');
+    assert(none(await accessOf(U.student)), 'a student (also in ADMIN_EMAILS) got access');
   });
-  await test('A-2 app_metadata.role admin / staff still resolve', () => {
-    assert(ra.resolveRole(U.admin) === 'admin', 'admin');
-    assert(ra.resolveRole(U.staff) === 'staff', 'staff');
+  await test('A-2 team roles resolve (fn_my_access): Admin / Staff presets; app_metadata.role alone grants nothing', async () => {
+    const P = readPresets(ROOT).presets;
+    const a = await accessOf(U.admin);
+    const t = await accessOf(U.staff);
+    const same = (set, list) => set.size === list.length && list.every((k) => set.has(k));
+    assert(a.state === 'user' && a.access.isTeam && !a.access.isOwner && same(a.access.permissions, P.admin.permissions), 'admin preset');
+    assert(t.state === 'user' && t.access.isTeam && same(t.access.permissions, P.staff.permissions), 'staff preset');
+    assert(none(await accessOf(U.metaOnlyAdmin)), 'app_metadata.role admin without a team role got access');
+    // the answer must be for THIS session: another user's answer → no access (fails closed)
+    assert(AC.parseAccess(myAccess(ROOT, U.admin, TEAM), U.student.id, false).permissions.size === 0, "another user's access answer accepted");
   });
-  await test('A-3 user_metadata.role and unknown app_metadata roles grant nothing', () => {
-    assert(ra.resolveRole(U.metaAdmin) === null, 'user_metadata');
-    assert(ra.resolveRole(U.bogusRole) === null, 'unknown role');
+  await test('A-3 user_metadata.role and unknown app_metadata roles grant nothing', async () => {
+    assert(none(await accessOf(U.metaAdmin)), 'user_metadata');
+    assert(none(await accessOf(U.bogusRole)), 'unknown role');
+    const src = read('lib/auth/access.ts').split(/\r?\n/).filter((l) => !/^\s*(\*|\/\/|\/\*)/.test(l)).join('\n');
+    assert(!/app_metadata\??\.|user_metadata\??\.|\.role\b/.test(src.replace(/app_metadata\?: Record<string, unknown> \| null; user_metadata\?: Record<string, unknown> \| null/, '')), 'lib/auth/access.ts reads a metadata role');
   });
-  await test('A-4 requireAdmin: email-only match denied (FORBIDDEN), app_metadata admin allowed, anon UNAUTHORIZED', async () => {
+  await test('A-4 requireAdmin: email-only match denied (FORBIDDEN), team admin allowed, anon UNAUTHORIZED', async () => {
     const as = (user) => () => ({ data: { user }, error: user ? null : { name: 'AuthSessionMissingError', status: 400 } });
-    const codeOf = async () => {
+    // RBAC-FIX R-A: every guard names a permission — an admin-only key (not in the Staff preset) and a staff key
+    const ADMIN_KEY = 'students.view_basic';
+    const STAFF_KEY = 'questions.view';
+    const P = readPresets(ROOT).presets;
+    assert(!P.staff.permissions.includes(ADMIN_KEY) && P.admin.permissions.includes(ADMIN_KEY) && P.staff.permissions.includes(STAFF_KEY), 'preset fixture keys');
+    const codeOf = async (permission) => {
       try {
-        await ra.requireAdmin();
+        await ra.requireAdmin({ permission });
         return 'OK';
       } catch (e) {
         return e.code || e.message;
       }
     };
     state.getUser = as(U.emailOnly);
-    assert((await codeOf()) === 'FORBIDDEN', 'email-only');
+    assert((await codeOf(ADMIN_KEY)) === 'FORBIDDEN' && (await codeOf(STAFF_KEY)) === 'FORBIDDEN', 'email-only');
+    state.getUser = as(U.metaOnlyAdmin);
+    assert((await codeOf(STAFF_KEY)) === 'FORBIDDEN', 'app_metadata-only admin');
     state.getUser = as(U.admin);
-    assert((await codeOf()) === 'OK', 'admin');
+    assert((await codeOf(ADMIN_KEY)) === 'OK', 'admin');
+    state.getUser = as(U.staff);
+    assert((await codeOf(STAFF_KEY)) === 'OK' && (await codeOf(ADMIN_KEY)) === 'FORBIDDEN', 'staff: own key only');
     state.getUser = as(null);
-    assert((await codeOf()) === 'UNAUTHORIZED', 'anon');
+    assert((await codeOf(ADMIN_KEY)) === 'UNAUTHORIZED', 'anon');
   });
   await test('A-5 no source file reads ADMIN_EMAILS or grants by email any more', () => {
     const hits = [];
@@ -569,7 +617,7 @@ async function offline() {
     };
     let code = 'OK';
     try {
-      await ra.requireAdmin();
+      await ra.requireAdmin({ permission: 'questions.view' });
     } catch (e) {
       code = e.code;
     }
@@ -577,7 +625,7 @@ async function offline() {
     reset();
     let target = null;
     try {
-      await ra.requireAdminPage({ path: '/admin/syllabus' });
+      await ra.requireAdminPage({ permission: 'syllabus.edit', path: '/admin/syllabus' });
     } catch (e) {
       target = e instanceof RedirectSignal ? e.url : `threw ${e.message}`;
     }
@@ -586,7 +634,7 @@ async function offline() {
     state.getUser = () => ({ data: { user: null }, error: { name: 'AuthRetryableFetchError', status: 0, message: 'fetch failed' } });
     code = 'OK';
     try {
-      await ra.requireAdmin();
+      await ra.requireAdmin({ permission: 'questions.view' });
     } catch (e) {
       code = e.code;
     }
@@ -606,7 +654,11 @@ async function offline() {
   });
   await test('E-6 shell + guards use the shared helper; retry UI is a design-system component', () => {
     const shell = read('components/shell/app-shell.tsx');
-    assert(/classifyAuthResult/.test(shell) && /SessionUnavailableBanner/.test(shell), 'app shell not tri-state');
+    // RBAC-FIX R-A: the shell reads the tri-state session through getAccess() (lib/auth/access.ts → getSessionState, the
+    // shared helper); "error" shows the retry banner; the studio link comes from team membership, never app_metadata
+    const acc = read('lib/auth/access.ts');
+    assert(/getAccess\(\)/.test(shell) && /\{session\.state === "error" && <SessionUnavailableBanner \/>\}/.test(shell) && !/auth\.getUser\(\)|app_metadata/.test(shell) && /isStaff: session\.state === "user" && session\.access\.isTeam,/.test(shell), 'app shell not tri-state');
+    assert(/const session = await getSessionState<SessionUser>\(supabase\);/.test(acc) && /\} catch \{\s*return \{ state: "error" \};\s*\}/.test(acc), 'getAccess not built on the shared tri-state helper');
     for (const [file] of PAGES) {
       const src = read(file);
       assert(/getServerSession\(\)/.test(src) && /state === "error"\) return <SessionUnavailable/.test(src), `${file} not migrated`);
@@ -629,7 +681,8 @@ async function offline() {
  * the tri-state helper itself and the app shell (which classifies its single call with classifyAuthResult).
  * AUTH-1 Stage 2a baseline after migrating the page guards, middleware and admin guards. May only go down.
  */
-const RATCHET_BASELINE = 70;
+// RBAC-FIX R-A: 70 → 67 (the app shell and the role reads moved to getAccess(); ratchet tightened, never raised)
+const RATCHET_BASELINE = 67;
 const RATCHET_EXEMPT = new Set(['lib/auth/session-state.ts', 'components/shell/app-shell.tsx']);
 function countRawGetUser() {
   const sites = [];

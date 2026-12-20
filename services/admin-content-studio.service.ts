@@ -114,7 +114,7 @@ export class AdminContentStudioService {
    */
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   static async requireAdminAuth(actionName: string, _callerSuppliedUserId?: string): Promise<{ userId: string; userEmail: string }> {
-    const ctx = await requireAdmin({ allowStaff: true });
+    const ctx = await requireAdmin({ permission: "lessons.edit" });
     return { userId: ctx.userId, userEmail: ctx.userEmail || 'unknown' };
   }
 

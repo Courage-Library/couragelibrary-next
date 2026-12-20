@@ -44,7 +44,9 @@
   "ONBOARD-1-SELFTEST",
   "WORKER-SIZE-TRIM",
   "KATEX-ONE-COPY",
-  "RBAC-178"
+  "RBAC-178",
+  "RBAC-179",
+  "RBAC-RA"
  ],
  "offline_before": [
   "CI-SUPPORT",
@@ -515,6 +517,10 @@
   "RBAC-178-LIVE": {
    "job": "live-gates (dbfree, 15)",
    "passed": 25
+  },
+  "RBAC-SWITCH-LIVE": {
+   "job": "live-gates (dbfree, 15)",
+   "passed": 18
   },
   "PAY1-B1-LIVE": {
    "job": "live-gates (dbfree, 15)",

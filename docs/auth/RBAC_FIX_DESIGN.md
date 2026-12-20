@@ -248,7 +248,7 @@ the generator refuses to finish if a policy or function is left unmapped.
 |---|---|---|---|
 | **178 team_access_model** | tables, catalog seed, presets, functions, triggers, audit codes; backfill (§8) | none — nothing reads it yet | RBAC-178 (offline) + RBAC-178-LIVE |
 | **App release R-A** | `lib/auth/access.ts`, every guard by permission, sidebar, G4 call sites, QA identity script writes `team_members` too | the intended changes in §2 | offline list + SEC1B/1C/1D, PAGE-AUTH |
-| **179 team_access_switch** (after R-A is live) | generated rewrite (102 pattern, from the live definitions) of the 90 policies + 15 functions (§4b) + public identities from `fn_jwt_is_*` to `fn_has_permission('…')`; institutes INSERT by `institutes.manage` only (G1); one-argument faculty helpers (G6); `fn_jwt_is_*` become shims on `fn_is_team()` | DB matches the app | RBAC-SWITCH-LIVE equivalence matrix + negative controls; **one live dispatch** |
+| **179 team_access_switch** (applied right before the R-A push, §12) | generated rewrite (102 pattern, from the live definitions) of the 90 policies + 15 functions (§4b) + public identities from `fn_jwt_is_*` to `fn_has_permission('…')`; institutes INSERT by `institutes.manage` only (G1); one-argument faculty helpers (G6); `fn_jwt_is_*` become shims on `fn_is_team()` | DB matches the app | RBAC-SWITCH-LIVE equivalence matrix + negative controls; **one live dispatch** |
 | **R-M** | MFA flag on (§6) | MFA enforced in the DB too | 2 dispatches |
 | **180 cleanup (R-A3)** | drop the `fn_jwt_*` shims once nothing references them; stop writing `app_metadata.role` | none | ratchet |
 | **R-B** | "Team & roles" page (roles, permission ticks, members, activity log) — **after the owner's mockup (#127)**; ticket reply (#116) and moderation workflow (#121) use the permissions above | UI | |
@@ -356,3 +356,53 @@ Scope: `canonical_taxonomy_nodes`, `taxonomy_node_aliases`, `premium_system_conf
 - **Live check (179 gate, CI only — lanes never sign in live):** the Staff preset opens every admin page it can open
   today and every staff action still answers; it runs in the 179 dispatch next to the equivalence matrix (§9).
 
+
+## 12. R-A + migration 179 as built (20 Dec 2026, branch `sec/rbac-ra-179`, NOT applied, NOT pushed)
+
+**Owner GO (20 Dec 2026):** R-A (every page and action checked by permission; the sidebar shows only allowed pages) +
+179 (DB rules switched to `fn_has_permission`; Staff-preset live check). Production DB waits for "go DB"; the push waits
+for "release" (one live dispatch).
+
+**R-A (app).** `lib/auth/access.ts` reads the session and `fn_my_access()` once per request (React cache) and fails closed
+(any doubt → no access); MFA comes with that answer (`security_settings.admin_mfa_required`, AAL from the JWT;
+`ADMIN_MFA_REQUIRED=true` can only force it on). Every `requireAdminPage` / `guardAdminAction` / `guardAdminRoute` names
+its permission (`lib/admin/nav.ts` ROUTE_PERMISSIONS for pages); the sidebar, header search and dashboard blocks show only
+what the viewer may open. `app_metadata.role` / `user_metadata` decide nothing. Equivalence: RBAC-RA (Staff and Admin
+presets = today's staff/admin on every page and action, except the intended changes below), SEC-1B, SEC-1C.
+
+**179 (DB).** Generated from the live definitions by `scripts/db/gen-179-team-switch.cjs`: 89 ALTER POLICY + 2 helper-only,
+G1 (the institutes ALL policy split into owner update/delete + `institutes.manage` insert), 15 functions replaced, 2 shims
+(`fn_jwt_is_admin_or_staff` → `fn_is_team()`, `fn_jwt_is_admin` → `fn_is_owner()`), 5 new SECURITY DEFINER functions
+(`fn_is_team`, `fn_batch_member_self`, `fn_institute_member_self`, `fn_batch_faculty_access_self` and
+`fn_can_evaluate_submission_self` — the last two need MFA), G6 (EXECUTE revoked from clients on the 4 two-argument
+helpers; the app calls the `_self` forms), catalog + `exams.branding`, `system.branding` (Admin preset), Staff +
+`tickets.reply`. Allow-list max 144 → 149 (A +1, B-service +4, client +1, anon_or_public +1). Rollback
+`docs/database/rollback/179_rollback.sql` restores every policy and function exactly; ROLLBACK-CHAIN (proven by the
+probe on a local copy): 178 and 102 now need 179's rollback first.
+
+**Decisions taken while building (for the owner's review):**
+1. Two new keys, `exams.branding` (exam logos) and `system.branding` (site branding), both in the Admin preset; Staff
+   gains `tickets.reply` (staff answered tickets before — same behaviour, now its own key).
+2. The QA admin is an Admin-preset member, not the Owner: it loses the owner-only pages (payments, premium, library
+   Pro, access/pricing) and actions (publish / archive / delete exam, delete questions / mocks / current affairs). The
+   5 signed-in live gates that rendered those pages now assert a 404 (owner pages keep offline coverage; the owner
+   checks the signed-in view).
+3. `fn_has_permission(text)` is executable by `anon` (4 policies apply TO public; anon reads discussion threads) — it
+   always answers false for anon; `fn_my_access` stays refused to anon.
+4. Faculty `_self` helpers require MFA like every team check; the shims are narrowed (team / Owner, not JWT claims).
+5. Dashboard: recent activity needs `audit.view` and never shows `TEAM_*` rows (team changes live only in the Owner's
+   Activity tab); the exam page shows publish / archive / delete / logo / coverage controls per permission (the Admin
+   preset keeps Change logo).
+6. `createCourse` → `courses.launch`; feedback download and drill-down → `students.view_basic`; 21 adaptive-engine
+   reads → their read keys.
+7. `scripts/qa/ensure-qa-identities.cjs` makes qa-admin / qa-staff members of the Admin / Staff presets (insert only,
+   never the Owner, one audit row when it adds one).
+
+**Local restore test (20 Dec 2026, port 54329):** seed → 178 → 179 → RBAC-SWITCH-LIVE ALL PASS (7 personas, 973 matrix
+cells; only the intended changes; Staff and Admin preset row counts equal before / after) → RBAC-178-LIVE ALL PASS →
+rollback 179 → `gen-179 --check` (files = live definitions) → RBAC-SWITCH-LIVE `--pre` ALL PASS → re-apply → ALL PASS.
+
+**Ship order (one release):** prepare the post-apply commit (pins at 179) → offline N/N → CI-DB-WAIT → backup → TLS →
+RBAC-SWITCH-LIVE `--pre` → dry run → apply 179 → RBAC-SWITCH-LIVE + RBAC-178-LIVE → push R-A → deploy → smoke → one live
+dispatch. Between the apply and the deploy (minutes) the running app's faculty calls to the two-argument helpers are
+refused (fail closed); staff and admin pages keep working because the backfill made them team members in 178.

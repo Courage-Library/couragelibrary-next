@@ -24,6 +24,7 @@ const Module = require('module');
 const ts = require('typescript');
 
 const ROOT = path.resolve(__dirname, '..');
+const STAFF_KEYS_CA1 = new Set(require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets.staff.permissions); // RBAC-FIX R-A
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
 
 // ---------- TS transpile + @/ alias ----------
@@ -254,20 +255,24 @@ const FUNCS = [
     const src = read('app/(site)/admin/taxonomy/actions.ts');
     const fns = src.split(/export async function /).slice(1);
     assert(fns.length === 13, `actions: ${fns.length}`); // + CA-7 setTaxonomyNodeInternalAction; + SYLLABUS-UI-1 setTaxonomyContentSourceAction; + SEO-TOPIC-CANON-1 setTaxonomyLessonAtTopicAction; + ADMIN-UX-10 loadTaxonomyNodeInfoAction (read only, admin only)
+    // RBAC-FIX R-A: "admin only" = the guard names taxonomy.manage, a key the Staff preset lacks
+    assert(!STAFF_KEYS_CA1.has('taxonomy.manage'), 'taxonomy.manage is outside the Staff preset');
     for (const f of fns) {
       // the guard is the first statement: only whitespace between the body's opening brace and it
-      const at = f.indexOf('const __auth = await guardAdminAction()');
+      const at = f.indexOf('const __auth = await guardAdminAction({ permission: "taxonomy.manage" })');
       const bodyStart = f.lastIndexOf('{\n', at);
       assert(at > 0 && bodyStart > 0 && f.slice(bodyStart + 2, at).trim() === '', `not guarded first: ${f.slice(0, 40)}`);
-      assert(/if \(!__auth\.ok\) return __auth;/.test(f.slice(at, at + 140)), `denial not returned: ${f.slice(0, 40)}`);
-      assert(!/guardAdminAction\(\{\s*allowStaff/.test(f), `staff allowed: ${f.slice(0, 40)}`);
+      // the denial is returned on the very next line (RBAC-FIX R-A: the longer guard text pushed a fixed 140-char window off)
+      assert(/^\s*if \(!__auth\.ok\) return __auth;/.test(f.slice(f.indexOf('\n', at) + 1).split('\n')[0]), `denial not returned: ${f.slice(0, 40)}`);
+      const fc = f.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+      assert(!/allowStaff/.test(fc) && (fc.match(/guardAdminAction\(/g) || []).length === 1, `staff allowed / second guard: ${f.slice(0, 40)}`);
     }
   });
 
   await test('U-01 master tree screen: Studio header with ONE primary, named icon buttons, labelled controls, lang="hi", English-only copy, guarded merge', () => {
     const ui = read('app/(site)/admin/master-tree/taxonomy-manager.tsx');
     const page = read('app/(site)/admin/master-tree/page.tsx');
-    assert(/requireAdminPage\(\{ path: "\/admin\/master-tree" \}\)/.test(page), 'admin page guard');
+    assert(/requireAdminPage\(\{ permission: "taxonomy\.manage", path: "\/admin\/master-tree" \}\)/.test(page) && !STAFF_KEYS_CA1.has('taxonomy.manage'), 'admin page guard'); // RBAC-FIX R-A: a key the Staff preset lacks
     const header = ui.slice(ui.indexOf('<StudioPageHeader'), ui.indexOf('<StudioStatStrip'));
     assert((header.match(/studioPrimaryAction/g) || []).length === 1, 'one primary in the header');
     assert(/<StudioDrawer/.test(ui) && /StudioStatStrip/.test(ui), 'drawer + stats');

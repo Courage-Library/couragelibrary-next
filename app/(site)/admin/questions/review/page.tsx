@@ -23,7 +23,7 @@ export const metadata: Metadata = { title: "Review questions" };
  * REVIEW-STUDENT-FIXPACK F16: isAdmin only shows the admin-only fast review controls; the server checks the role itself.
  */
 export default async function QuestionsReviewPage({ searchParams }: { searchParams: Promise<{ batch?: string | string[] }> }) {
-  const viewer = await requireAdminPage({ allowStaff: true, path: "/admin/questions/review" });
+  const viewer = await requireAdminPage({ permission: "questions.review", path: "/admin/questions/review" });
   const batchIds = parseBatchParam((await searchParams).batch);
   const [queue, inReviewTotal] = await Promise.all([
     batchIds.length > 0 ? readBatches(batchIds) : AdminQuestionFactoryService.listReviewQueue({ limit: 500 }),
@@ -32,7 +32,7 @@ export default async function QuestionsReviewPage({ searchParams }: { searchPara
   const items = queue.success && queue.data ? queue.data : [];
   const loadError = queue.success ? null : "The review list could not be loaded. Reload the page to try again.";
 
-  return <ReviewQueue items={items} inReviewTotal={inReviewTotal} loadError={loadError} batch={batchIds.length > 0 ? { count: items.length } : null} isAdmin={viewer.role === "admin"} />;
+  return <ReviewQueue items={items} inReviewTotal={inReviewTotal} loadError={loadError} batch={batchIds.length > 0 ? { count: items.length } : null} isAdmin={viewer.can("questions.bulk_publish")} />;
 }
 
 /** one import = several batches: the existing filtered read per batch, merged newest first */

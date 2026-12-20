@@ -49,7 +49,9 @@ const USERS: AuthUserLike[] = PEOPLE.map(([name, email, joined, seen, role], i) 
 }));
 const PROFILES = new Map(PEOPLE.map(([name], i) => [id(i + 1), name ? { id: id(i + 1), full_name: name, username: name.split(" ")[0].toLowerCase() + (i + 7) } : undefined]));
 const PRO = new Set([id(1), id(4), id(6), id(10), id(13)]);
-const ROWS = USERS.map((u) => toStudentRow(u, PROFILES.get(u.id) ?? undefined, PRO));
+// RBAC-FIX R-A: the role label comes from the team tables — the fixture builds that map from its own role column
+const TEAM = new Map(PEOPLE.flatMap(([, , , , role], i) => (role ? [[id(i + 1), { isOwner: false, roleKeys: [role] }] as const] : [])));
+const ROWS = USERS.map((u) => toStudentRow(u, PROFILES.get(u.id) ?? undefined, PRO, TEAM));
 
 const DETAIL: StudentDetail = {
   id: id(1),

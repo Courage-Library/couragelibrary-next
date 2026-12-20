@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
  * Open per row. The rows come from ONE batched read (LessonOverviewService.list); open a lesson to edit, check, publish.
  */
 export default async function AdminLessonsPage() {
-  await requireAdminPage({ path: "/admin/lessons" }); // admin only
+  await requireAdminPage({ permission: "lessons.edit", path: "/admin/lessons" }); // admin only
   const r = await LessonOverviewService.list();
   return (
     <div className="space-y-5">

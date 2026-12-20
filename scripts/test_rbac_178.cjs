@@ -2,7 +2,9 @@
 /**
  * RBAC-178 (migration 178, RBAC-FIX R-A part 1 — the team access model) — OFFLINE, no database. Reads the migration,
  * its rollback, lib/auth/permissions.ts, the SECDEF allow-list and the live gate, and proves the static contract:
- *   O-1 lib/auth/permissions.ts: 61 unique keys in the SQL key format, 11 owner-only (exactly the owner's list);
+ *   (RBAC-FIX 179 adds exams.branding + system.branding to the catalog and tickets.reply to the Staff preset; the code
+ *   holds 178's set plus those — O-1..O-3 compare 178's SQL with the code less 179's additions; RBAC-179 checks the rest)
+ *   O-1 lib/auth/permissions.ts: 61 (+2 from 179) unique keys in the SQL key format, 11 owner-only (exactly the owner's list);
  *       presets hold only known, assignable keys; admin = every assignable key
  *   O-2 the migration's catalog INSERT = PERMISSIONS (key, area, label, owner-only), same order
  *   O-3 the migration's preset arrays = PRESETS (admin selected from the catalog: every non-owner-only key)
@@ -20,6 +22,8 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const FILE = '20261220000178_team_access_model.sql';
+const KEYS_179 = ['exams.branding', 'system.branding']; // catalog keys added by 179 (Admin preset)
+const STAFF_179 = ['tickets.reply']; // Staff preset key added by 179
 const SRC = Object.freeze({
   mig: read(`supabase/migrations/${FILE}`),
   rb: read('docs/database/rollback/178_rollback.sql'),
@@ -62,7 +66,7 @@ function o1(s) {
   const { perms, presets } = loadPerms(s.perms);
   const bad = [];
   const keys = perms.map((x) => x.key);
-  if (keys.length !== 61 || new Set(keys).size !== 61) bad.push(`keys ${keys.length} / unique ${new Set(keys).size} (want 61)`);
+  if (keys.length !== 63 || new Set(keys).size !== 63 || !KEYS_179.every((k) => keys.includes(k))) bad.push(`keys ${keys.length} / unique ${new Set(keys).size} (want 61 + 179's 2)`);
   const fmt = keys.filter((k) => !/^[a-z][a-z_]*\.[a-z][a-z_]*$/.test(k));
   if (fmt.length) bad.push(`key format: ${fmt.join(', ')}`);
   const oo = perms.filter((x) => x.ownerOnly).map((x) => x.key).sort();
@@ -74,12 +78,12 @@ function o1(s) {
     if (unknown.length || owner.length || new Set(list).size !== list.length) bad.push(`${k}: unknown ${unknown} owner-only ${owner} dup ${list.length - new Set(list).size}`);
   }
   const sizes = Object.entries(presets).filter(([k]) => k !== 'admin').map(([k, v]) => `${k}=${v.length}`).join(',');
-  if (sizes !== 'staff=30,faculty=2,support=6,moderator=3') bad.push(`preset sizes ${sizes}`);
+  if (sizes !== 'staff=31,faculty=2,support=6,moderator=3' || !STAFF_179.every((k) => presets.staff.includes(k))) bad.push(`preset sizes ${sizes}`);
   return { ok: bad.length === 0, detail: bad.join('; ') };
 }
 
 function o2(s) {
-  const { perms } = loadPerms(s.perms);
+  const perms = loadPerms(s.perms).perms.filter((p) => !KEYS_179.includes(p.key)); // 178's part of the catalog
   const ins = s.mig.slice(s.mig.indexOf('INSERT INTO public.permission_catalog (key, area, label, owner_only) VALUES'));
   const block = ins.slice(0, ins.indexOf(');\n') + 2);
   const rows = [...block.matchAll(/\('([^']+)', '([^']+)', '((?:[^']|'')*)', (true|false)\)/g)].map((m) => ({ key: m[1], area: m[2], label: m[3].replace(/''/g, "'"), ownerOnly: m[4] === 'true' }));
@@ -94,7 +98,7 @@ function o3(s) {
   for (const [k, name] of [['staff', 'Staff'], ['faculty', 'Faculty'], ['support', 'Support'], ['moderator', 'Moderator']]) {
     const m = s.mig.match(new RegExp(`\\('${k}', '${name}', ARRAY\\[([^\\]]*)\\]::text\\[\\]\\)`));
     const got = m ? [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]) : null;
-    if (!got || JSON.stringify(got) !== JSON.stringify(presets[k])) bad.push(`${k}: sql ≠ PRESETS`);
+    if (!got || JSON.stringify(got) !== JSON.stringify(presets[k].filter((x) => k !== 'staff' || !STAFF_179.includes(x)))) bad.push(`${k}: sql ≠ PRESETS`);
   }
   if (!/'admin=50,faculty=2,moderator=3,staff=30,support=6'/.test(s.mig)) bad.push('post-check of preset sizes missing');
   return { ok: bad.length === 0, detail: bad.join('; ') };
@@ -176,7 +180,8 @@ function o7(s) {
   for (const [sig, who] of Object.entries(DEFINER)) {
     const e = a.functions[sig];
     const cls = who === 'authenticated' ? 'A' : 'B-service';
-    const client = who === 'authenticated' ? '["authenticated"]' : '[]';
+    // 179 adds anon to fn_has_permission (policies TO public evaluate it; always false for anon) — RBAC-179 checks that
+    const client = sig === 'fn_has_permission(p_key text)' ? '["anon","authenticated"]' : who === 'authenticated' ? '["authenticated"]' : '[]';
     if (!e || e.class !== cls || JSON.stringify(e.client) !== client || e.search_path !== '""' || e.pending_migration !== undefined || !/^RBAC-FIX 178/.test(e.reason || '')) bad.push(sig);
   }
   if (!a.rules.some((r) => /^RBAC-FIX 178 \(owner decisions 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md\): max total \/ client_executable_callable \/ A raised by exactly 6 for fn_is_owner, .*max total raised by exactly 1 and B-service by 1 for fn_team_roles_of/.test(r))) bad.push('rule line');
@@ -213,7 +218,7 @@ const t = (name, fn, src, controls) => {
 };
 const sub = (k, a, b) => (s) => ({ [k]: s[k].replace(a, b) });
 
-t('O-1 permissions.ts: 61 keys, the 11 owner-only, presets valid', o1, SRC, [
+t('O-1 permissions.ts: 61 + 179\'s 2 keys, the 11 owner-only, presets valid', o1, SRC, [
   ['payments.view made assignable', sub('perms', 'p("payments.view", "money", "See payments and every money figure", true)', 'p("payments.view", "money", "See payments and every money figure")')],
   ['an owner-only key in the Staff preset', sub('perms', '"tickets.view",', '"tickets.view", "pro.grant",')],
 ]);

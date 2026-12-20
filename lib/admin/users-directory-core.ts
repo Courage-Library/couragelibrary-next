@@ -2,6 +2,7 @@
  * D-2 (ADMIN-UX-1 Q2, architect 2026-10-26): pure helpers for the admin users directory (no clients, no env, so the
  * offline gate can load them). The server wiring is lib/admin/users-directory.ts (server-only, service role).
  */
+import type { TeamRow } from "@/lib/auth/team-roles.server";
 export const USERS_PER_PAGE = 25;
 /** Email search scans auth users in pages of this size; bounded so a request can never loop forever. */
 export const SCAN_PAGE_SIZE = 1000;
@@ -52,20 +53,23 @@ export function emailMatches(email: string | null | undefined, query: string): b
   return query.length > 0 && typeof email === "string" && email.toLowerCase().includes(query);
 }
 
-/** AUTH-1 #60: the displayed role comes from the same source as the guard (app_metadata), never user_metadata. */
-export function displayRole(u: AuthUserLike): string {
-  const r = u.app_metadata?.role;
-  return r === "admin" || r === "staff" ? r : "student";
+/**
+ * RBAC-FIX R-A: the displayed role comes from the team tables (lib/auth/team-roles.server.ts), never app_metadata or
+ * user_metadata: the Owner and Admin-role members show "admin", any other team member "staff", everyone else "student".
+ */
+export function displayRole(team: TeamRow | undefined): "admin" | "staff" | "student" {
+  if (!team) return "student";
+  return team.isOwner || team.roleKeys.includes("admin") ? "admin" : "staff";
 }
 
-export function toDirectoryUser(u: AuthUserLike, profile: ProfileLike | undefined): DirectoryUser {
+export function toDirectoryUser(u: AuthUserLike, profile: ProfileLike | undefined, team?: TeamRow): DirectoryUser {
   const meta = (u.user_metadata ?? {}) as Record<string, unknown>;
   const metaName = typeof meta.full_name === "string" ? meta.full_name : typeof meta.name === "string" ? meta.name : null;
   return {
     id: u.id,
     email: u.email || "No email",
     fullName: profile?.full_name || metaName || u.email?.split("@")[0] || "Student",
-    role: displayRole(u),
+    role: displayRole(team),
     languagePreference: profile?.language_preference === "hi" ? "Hindi" : "English",
     isActive: profile ? profile.is_active : true,
     hasProfile: Boolean(profile),

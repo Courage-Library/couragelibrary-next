@@ -251,7 +251,7 @@ export class CurrentAffairsDailyQuizService {
     // 1. Authorization check
     let authUserId = overrideUserId;
     if (!authUserId) {
-      const auth = await guardAdminAction({ allowStaff: true });
+      const auth = await guardAdminAction({ permission: "current_affairs.edit" });
       if (!auth.ok) {
         return { success: false, error: 'UNAUTHORIZED: Admin or staff privileges required.' };
       }
@@ -540,7 +540,7 @@ export class CurrentAffairsDailyQuizService {
   ): Promise<{ success: boolean; mockTestId?: string; error?: string }> {
     let authUserId = overrideUserId;
     if (!authUserId) {
-      const auth = await guardAdminAction({ allowStaff: true });
+      const auth = await guardAdminAction({ permission: "current_affairs.publish" });
       if (!auth.ok) {
         return { success: false, error: 'UNAUTHORIZED: Admin or staff privileges required.' };
       }

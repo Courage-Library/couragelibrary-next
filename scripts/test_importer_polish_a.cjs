@@ -23,6 +23,7 @@ const ts = require('typescript');
 
 process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://projectref.supabase.co'; // made-up host
 const ROOT = path.resolve(__dirname, '..');
+const STAFF_PA = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets.staff.permissions; // RBAC-FIX R-A
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
 const assert = (c, m) => {
   if (!c) throw new Error(m);
@@ -164,7 +165,8 @@ async function ruleBatch(overrides = {}) {
   const db = fakeDb(batchWorld());
   const load = loader({
     'server-only': {},
-    '@/lib/auth/require-admin': { guardAdminAction: async () => ({ ok: true, userId: U(9), userEmail: 'admin' }), safeMessage: (m) => m },
+    // RBAC-FIX R-A: the guard's context carries can(key) (no role); a Staff-preset member, as the old role-less mock was
+    '@/lib/auth/require-admin': { guardAdminAction: async () => ({ ok: true, userId: U(9), userEmail: 'admin', isOwner: false, roleNames: ['Staff'], permissions: STAFF_PA, can: (k) => STAFF_PA.includes(k) }), safeMessage: (m) => m },
     '@/lib/supabase/server': { createAdminServerSupabaseClient: () => db },
     '@/lib/admin/studio-settings': {},
     '@/lib/syllabus/published-topic-exams': {},

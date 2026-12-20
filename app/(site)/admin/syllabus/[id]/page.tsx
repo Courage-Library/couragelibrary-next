@@ -28,7 +28,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * publisher's display name, and published questions per topic / subtopic ("In bank", the checks' definition).
  */
 export default async function AdminSyllabusVersionPage({ params }: { params: Promise<{ id: string }> }) {
-  const ctx = await requireAdminPage({ allowStaff: true, path: "/admin/syllabus" });
+  const ctx = await requireAdminPage({ permission: "syllabus.edit", path: "/admin/syllabus" });
   const { id: versionId } = await params;
   if (!UUID_RE.test(versionId)) notFound();
   const supabase = await createServerSupabaseClient();
@@ -115,7 +115,7 @@ export default async function AdminSyllabusVersionPage({ params }: { params: Pro
   const loadError = Boolean(!editorState || !editorState.report || taxRes.error || examRes.error);
   // SYLLABUS-PUBLISH-IMPACT: what publishing changes for students (admin + draft only; service role after the guard,
   // read only — student progress is not visible to an admin session); recomputed on every refresh after an edit
-  const impact = ctx.role === "admin" && v.status === "DRAFT" ? await computePublishImpact(v.id).catch(() => null) : null;
+  const impact = ctx.can("syllabus.publish") && v.status === "DRAFT" ? await computePublishImpact(v.id).catch(() => null) : null;
 
   return (
     <SyllabusEditor
@@ -132,7 +132,7 @@ export default async function AdminSyllabusVersionPage({ params }: { params: Pro
       topics={topics}
       initialReport={report}
       publishedPeer={peer ? { id: peer.id, versionNumber: peer.version_number } : null}
-      isAdmin={ctx.role === "admin"}
+      isAdmin={ctx.can("syllabus.publish")}
       loadError={loadError}
       rollup={rollup}
       caLinked={caLinked}

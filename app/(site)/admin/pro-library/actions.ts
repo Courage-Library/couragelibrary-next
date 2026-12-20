@@ -17,7 +17,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_DAYS = 400;
 
 export async function grantLibraryProAction(payload: { userId: string; validUntil: string }): Promise<LibraryActionResult> {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "pro.grant" });
   if (!auth.ok) return auth;
   if (!UUID.test(payload.userId ?? "")) return { ok: false, error: "Choose a member first." };
   const until = new Date(`${payload.validUntil}T23:59:59+05:30`);
@@ -36,7 +36,7 @@ export async function grantLibraryProAction(payload: { userId: string; validUnti
 }
 
 export async function revokeLibraryProAction(payload: { entitlementId: string }): Promise<LibraryActionResult> {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "pro.grant" });
   if (!auth.ok) return auth;
   if (!UUID.test(payload.entitlementId ?? "")) return { ok: false, error: "Unknown grant." };
   const { data, error } = await createAdminServerSupabaseClient().rpc("fn_revoke_library_pro", { p_entitlement_id: payload.entitlementId, p_admin_id: auth.userId });

@@ -10,7 +10,8 @@ import { ReloadButton, TabCard } from "./parts";
 interface Props {
   examId: string;
   report: ExamPageReport;
-  isAdmin: boolean;
+  /** the viewer may open the admin-only fix targets (Coverage & launch) */
+  canAdminFix: boolean;
   ai: ReactNode;
   onGo: (tab: ExamTabKey) => void;
   onReload: () => void;
@@ -22,7 +23,7 @@ interface Props {
 const fixClass = cn(studioQuietAction, "max-sm:-ml-3");
 
 /** ADMIN-UX-17: every check in plain words — blocking first, then worth doing, then the passed ones folded (X-09). */
-export function TabOverview({ examId, report, isAdmin, ai, onGo, onReload, checking }: Props) {
+export function TabOverview({ examId, report, canAdminFix, ai, onGo, onReload, checking }: Props) {
   const fixOf = (c: PlainCheck): ReactNode => {
     const label = (
       <>
@@ -45,7 +46,7 @@ export function TabOverview({ examId, report, isAdmin, ai, onGo, onReload, check
       );
     }
     // an admin-only page answers staff with "not found", so staff get a sentence instead of a dead link
-    if (c.fix.adminOnly && !isAdmin) return <span className="text-body-sm text-cl-slate">An admin can do this.</span>;
+    if (c.fix.adminOnly && !canAdminFix) return <span className="text-body-sm text-cl-slate">An admin can do this.</span>;
     return (
       <Link href={c.fix.href(examId)} className={fixClass} data-fix="page">
         {label}

@@ -227,7 +227,10 @@ test('X-5 migration 139 (static) + its rollback', () => {
 test('X-6 wiring: guards first; explicit creation only; import only when decided; v3 untouched', () => {
   const actions = read('app/(site)/admin/syllabus/map/actions.ts');
   const fns = actions.split(/export async function /).slice(1);
-  assert(fns.length === 7 && fns.every((f) => /^\w+\([^)]*\)[^{]*\{\n\s+const __auth = await guardAdminAction\(\)/.test(f)), `actions guarded first (${fns.length})`);
+  // RBAC-FIX R-A: every guard names its permission; admin only = syllabus.intake, a key the Staff preset lacks
+  const smP = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT);
+  assert(smP.all.includes('syllabus.intake') && !smP.presets.staff.permissions.includes('syllabus.intake'), 'the Staff preset must lack syllabus.intake');
+  assert(fns.length === 7 && fns.every((f) => /^\w+\([^)]*\)[^{]*\{\n\s+const __auth = await guardAdminAction\(\{ permission: "syllabus\.intake" \}\)/.test(f)), `actions guarded first (${fns.length})`);
   const svc = read('services/syllabus/map-intake.service.ts');
   const methods = svc.split(/\n  static async /).slice(1);
   // the first line of every method body (the signature line ends with "{"; inline return types may contain "{ … }")
@@ -241,8 +244,8 @@ test('X-6 wiring: guards first; explicit creation only; import only when decided
     return a !== 'const c = await ctx();' || !/^if \(!c\) return fail\("UNAUTHORIZED"/.test(b || '');
   });
   assert(methods.length === 9 && unguarded.length === 0, `service methods start with the admin context (${methods.length}; unguarded: ${unguarded.map((m) => m.split('(')[0]).join(', ')})`);
-  assert(/const auth = await guardAdminAction\(\);/.test(svc.slice(svc.indexOf('async function ctx()'))), 'ctx() guards');
-  for (const p of ['app/(site)/admin/syllabus/map/page.tsx', 'app/(site)/admin/syllabus/map/[id]/page.tsx']) assert(/await requireAdminPage\(\{ path: "\/admin\/syllabus\/map" \}\)/.test(read(p)), `${p}: admin page`);
+  assert(/const auth = await guardAdminAction\(\{ permission: "syllabus\.intake" \}\);/.test(svc.slice(svc.indexOf('async function ctx()'))), 'ctx() guards');
+  for (const p of ['app/(site)/admin/syllabus/map/page.tsx', 'app/(site)/admin/syllabus/map/[id]/page.tsx']) assert(/await requireAdminPage\(\{ permission: "syllabus\.intake", path: "\/admin\/syllabus\/map" \}\)/.test(read(p)), `${p}: admin page`);
   const ui = read('components/admin/syllabus/map-review.tsx');
   // the ONLY request to create a node is the explicit button shown for a proposed, undecided item
   const requests = ui.match(/decideMapItemAction\([^)]*"APPROVE_NEW"/g) || [];

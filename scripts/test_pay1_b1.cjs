@@ -101,7 +101,8 @@ test('P1-03 SECDEF allow-list: the 3 entries removed, max total / B-service lowe
   const sum = (re) => after.map((r) => Number((r.match(re) || [])[1] || 0)).reduce((x, y) => x + y, 0);
   // total: every documented raise; B-service: only the rules that say "B-service by N" (143 raised B-internal / B-trigger)
   const totalRaise = sum(/max total raised by exactly (\d+)/);
-  const svc = sum(/B-service by (\d+)/);
+  // RBAC-FIX 179 writes its B-service change as "B-service +4" (4 two-argument helpers A → B-service, G6)
+  const svc = sum(/B-service by (\d+)/) + sum(/, B-service \+(\d+)/);
   // later drops (PAY-1 148): "max total and B-service lowered by exactly N" lowers both; "max total lowered by exactly N" the total alone
   const bothLowered = sum(/max total and B-service lowered by exactly (\d+)/);
   const totalLowered = bothLowered + sum(/max total lowered by exactly (\d+)/);

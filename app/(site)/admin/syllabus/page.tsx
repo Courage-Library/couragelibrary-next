@@ -27,7 +27,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  * here, server-side (lib/syllabus/version-counts). Every action still authorizes itself on the server.
  */
 export default async function AdminSyllabusPage({ searchParams }: { searchParams: Promise<{ exam?: string }> }) {
-  const ctx = await requireAdminPage({ allowStaff: true, path: "/admin/syllabus" });
+  const ctx = await requireAdminPage({ permission: "syllabus.edit", path: "/admin/syllabus" });
   const { exam } = await searchParams;
   const supabase = await createServerSupabaseClient();
   // Exams and cycles include INACTIVE ones (drafting happens before an exam goes live); the session client only
@@ -52,7 +52,9 @@ export default async function AdminSyllabusPage({ searchParams }: { searchParams
     return { id: e.id, title: e.title, isActive: e.is_active, categoryId: c ? c.id : null, categoryName: c?.name ?? null, categoryOrder: c?.display_order ?? 0 };
   };
   const pickerExams = [...examList, ...(selected && isInternal(selected) ? [selected] : [])].map(toPicker);
-  const isAdmin = ctx.role === "admin";
+  // RBAC-FIX R-A: intake / exam-syllabus / map tools need syllabus.intake; publish and archive need syllabus.publish
+  const isAdmin = ctx.can("syllabus.intake");
+  const canPublish = ctx.can("syllabus.publish");
 
   let versions: SyllabusVersionRow[] = [];
   let cycles: Array<{ id: string; cycle_year: number }> = [];
@@ -138,7 +140,7 @@ export default async function AdminSyllabusPage({ searchParams }: { searchParams
           versions={versions}
           publishers={publishers}
           counts={counts}
-          isAdmin={isAdmin}
+          isAdmin={canPublish}
           loadError={loadError}
           setup={setup}
         />

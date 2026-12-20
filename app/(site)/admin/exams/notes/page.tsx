@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
  * HI tab). The same server actions, checks and draft / publish rules as before.
  */
 export default async function ExamNotesPage({ searchParams }: { searchParams: Promise<{ exam?: string; topic?: string; lang?: string }> }) {
-  await requireAdminPage({ path: "/admin/exams/notes" }); // admin only
+  await requireAdminPage({ permission: "lessons.edit", path: "/admin/exams/notes" }); // admin only
   const { exam } = await searchParams;
   const { topic, lang } = await searchParams;
   const exams = await CoverageService.listExams();

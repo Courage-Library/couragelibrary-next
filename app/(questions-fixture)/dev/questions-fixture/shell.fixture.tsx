@@ -3,6 +3,7 @@
 import { useMemo, type ReactNode } from "react";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
 import { visibleNav } from "@/lib/admin/nav";
+import { presetViewer } from "@/lib/admin/viewer";
 
 const FIXTURE_PATH = "/dev/questions-fixture";
 const BULK_PATH = "/admin/questions/add/bulk";
@@ -16,7 +17,7 @@ const BULK_PATH = "/admin/questions/add/bulk";
 export function FixtureAdminShell({ children }: { children: ReactNode }) {
   const nav = useMemo(
     () =>
-      visibleNav("admin", { ADAPTIVE: true, LIVE_TESTS: true, SUPPORT: true, PAYMENTS: true }).map((g) => ({
+      visibleNav(presetViewer("admin").can, { ADAPTIVE: true, LIVE_TESTS: true, SUPPORT: true, PAYMENTS: true }).map((g) => ({
         ...g,
         items: g.items.map((it) => ({ ...it, tabs: it.tabs?.map((t) => ({ ...t, pages: t.pages?.map((p) => (p.href === BULK_PATH ? { ...p, href: FIXTURE_PATH } : p)) })) })),
       })),

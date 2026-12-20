@@ -104,10 +104,13 @@ test('P-01 publish: typed confirmation rule; impact computed by the page; RPC-on
   assert(A.confirmPhrase(4) === 'PUBLISH v4', 'phrase');
   const act = read('app/(site)/admin/syllabus/actions.ts');
   const pub = act.slice(act.indexOf('export async function publishSyllabusVersionAction'), act.indexOf('export async function archiveSyllabusVersionAction'));
-  assert(/const __auth = await guardAdminAction\(\);/.test(pub.split('\n')[1]), 'publish guards first');
+  // RBAC-FIX R-A: "admin only" = a key the Staff preset lacks (publish: syllabus.publish; content source: taxonomy.manage)
+  const STAFF_SUI = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets.staff.permissions;
+  assert(!STAFF_SUI.includes('syllabus.publish') && !STAFF_SUI.includes('taxonomy.manage'), 'syllabus.publish / taxonomy.manage are outside the Staff preset');
+  assert(/const __auth = await guardAdminAction\(\{ permission: "syllabus\.publish" \}\);/.test(pub.split('\n')[1]), 'publish guards first');
   assert(!/\.from\(|createAdminServerSupabaseClient/.test(pub) && /supabase\.rpc\("fn_syllabus_archive_version", \{ p_version_id: id \}\)/.test(pub) && /archiveOtherIds\.includes\(versionId\)/.test(pub), 'RPC-only; the chosen versions archived through the audited RPC; never the published one');
   const page = read('app/(site)/admin/syllabus/[id]/page.tsx');
-  assert(/ctx\.role === "admin" && v\.status === "DRAFT" \? await computePublishImpact\(v\.id\)/.test(page) && page.indexOf('requireAdminPage') < page.indexOf('computePublishImpact(v.id)'), 'the page computes the impact after its guard (admin + draft)');
+  assert(/ctx\.can\("syllabus\.publish"\) && v\.status === "DRAFT" \? await computePublishImpact\(v\.id\)/.test(page) && page.indexOf('requireAdminPage') < page.indexOf('computePublishImpact(v.id)'), 'the page computes the impact after its guard (admin + draft)');
   const imp = read('lib/syllabus/publish-impact.ts');
   assert(/import "server-only";/.test(imp) && /\(exam_cycle_id IS NOT DISTINCT|exam_cycle_id \?\? null\) === cycleId/.test(imp) && /v\.tier === null \? 0 : 1/.test(imp), 'mirrors the read model order (cycle, exam-wide, all tiers first)');
   return 'ok';
@@ -156,10 +159,12 @@ test('V-01 versions: Advanced JSON import + intake pointer, clear cycle note, di
 test('C-01 content source: admin-only, TOPIC-only, audited, other metadata kept', () => {
   const s = read('services/taxonomy/taxonomy.service.ts');
   const f = s.slice(s.indexOf('static async setContentSource'), s.indexOf('/** MASTER-TREE UX: the node lesson state per node'));
-  assert(/const ctx = await this\.requireAdmin\(\);/.test(f) && /row\.node_type !== 'TOPIC'/.test(f) && /\{ \.\.\.\(row\.metadata as Record<string, Json>\) \}/.test(f) && /this\.audit\(ctx, 'TAXONOMY_NODE_CONTENT_SOURCE'/.test(f), 'service rules');
+  // RBAC-FIX R-A: admin only = taxonomy.manage, a key the Staff preset lacks
+  assert(!require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets.staff.permissions.includes('taxonomy.manage'), 'taxonomy.manage is outside the Staff preset');
+  assert(/const ctx = await this\.requireAdmin\('taxonomy\.manage'\);/.test(f) && /row\.node_type !== 'TOPIC'/.test(f) && /\{ \.\.\.\(row\.metadata as Record<string, Json>\) \}/.test(f) && /this\.audit\(ctx, 'TAXONOMY_NODE_CONTENT_SOURCE'/.test(f), 'service rules');
   const a = read('app/(site)/admin/taxonomy/actions.ts');
   const fn = a.slice(a.indexOf('export async function setTaxonomyContentSourceAction'));
-  assert(/const __auth = await guardAdminAction\(\)/.test(fn.split('\n')[1]), 'action guards first');
+  assert(/const __auth = await guardAdminAction\(\{ permission: "taxonomy\.manage" \}\)/.test(fn.split('\n')[1]), 'action guards first');
   return 'ok';
 });
 

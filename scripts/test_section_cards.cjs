@@ -117,7 +117,8 @@ async function sections(svcText, readinessText, opts = {}) {
     '@/lib/mocks/server-reads': { publishedStaticMocksByTemplate: async () => new Map() },
     '@/lib/admin/admin-exam-options': helper,
     '@/services/user-profile.service': { UserProfileService: {} },
-    '@/lib/auth/require-admin': { resolveRole: () => 'admin' },
+    // RBAC-FIX R-A: the service reads access via lib/auth/access (getAccess); getAdminSections never calls it
+    '@/lib/auth/access': { getAccess: async () => { throw new Error('getAccess is not part of getAdminSections'); } },
     '@/services/mock-readiness.service': readiness,
     '@/lib/mocks/mock-plan': plan,
     '@/lib/questions/answer-key': { validAnswerKey: () => true },

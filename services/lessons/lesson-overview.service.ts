@@ -25,7 +25,7 @@ const fail = <T>(code: string, error: string): Result<T> => ({ success: false, c
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function ctx(): Promise<Ctx | null> {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "lessons.edit" });
   if (!auth.ok) return null;
   return { userId: auth.userId || null, userEmail: auth.userEmail || "unknown", supabase: createAdminServerSupabaseClient() };
 }

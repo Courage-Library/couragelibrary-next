@@ -49,7 +49,7 @@ async function getDefaultOrgId(supabase: AppSupabaseClient): Promise<string | nu
  * Server Action: Execute Bulk Content Ingestion (Preview or Commit)
  */
 export async function executeBulkImportAction(payload: BulkImportPayload): Promise<BulkImportResult> {
-  const __auth = await guardAdminAction({ allowStaff: payload?.mode !== "commit" }) /* SEC-1B Q1: commit admin only */;
+  const __auth = await guardAdminAction({ permission: payload?.mode !== "commit" ? "questions.add" : "questions.import_bulk" }) /* SEC-1B Q1: commit admin only */;
   if (!__auth.ok) {
     return { ...__auth, entity: String(payload?.entity ?? ""), totalRecords: 0, created: 0, updated: 0, skipped: 0, brokenReferencesCount: 0, errors: [__auth.message], warnings: [] };
   }
@@ -76,7 +76,7 @@ export async function executeBulkImportAction(payload: BulkImportPayload): Promi
 export async function uploadBulkImportImageAction(
   formData: FormData
 ): Promise<{ success: boolean; url?: string; filename?: string; note?: string; error?: string; message?: string }> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "questions.add" });
   if (!authCheck.ok) return authCheck;
 
   const file = formData.get("file");
@@ -130,7 +130,7 @@ export async function importBulkQuestionsAction(
   mode: "dry-run" | "commit" = "commit",
   csv?: { header: string; rows: string[] }
 ): Promise<{ success: boolean; inserted: number; failed: number; errors: string[]; warnings?: string[] }> {
-  const authCheck = await guardAdminAction({ allowStaff: mode !== "commit" }) /* SEC-1B Q1: commit admin only */;
+  const authCheck = await guardAdminAction({ permission: mode !== "commit" ? "questions.add" : "questions.import_bulk" }) /* SEC-1B Q1: commit admin only */;
   if (!authCheck.ok) return { ...authCheck, inserted: 0, failed: 0, errors: [authCheck.message] };
 
   const summary = await QuestionCsvImporterService.run({
@@ -194,7 +194,7 @@ export async function createPatternAction(
   prevState: AdminActionResult | null,
   formData: FormData
 ): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "mocks.edit" });
   if (!authCheck.ok) return authCheck;
 
   const categoryId = String(formData.get("categoryId") || "").trim();
@@ -267,7 +267,7 @@ export async function updatePatternAction(
   prevState: AdminActionResult | null,
   formData: FormData
 ): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "mocks.edit" });
   if (!authCheck.ok) return authCheck;
 
   const id = String(formData.get("id") || "").trim();
@@ -299,7 +299,7 @@ export async function updatePatternAction(
 }
 
 export async function togglePatternStatusAction(patternId: string, currentActive: boolean): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "mocks.edit" });
   if (!authCheck.ok) return authCheck;
 
   const supabaseRaw = createAdminServerSupabaseClient();
@@ -321,7 +321,7 @@ export async function togglePatternStatusAction(patternId: string, currentActive
  * Server Action: Delete a Pattern safely with dependency verification
  */
 export async function deletePatternAction(patternId: string): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "mocks.delete" });
   if (!authCheck.ok) return authCheck;
 
   const supabaseRaw = createAdminServerSupabaseClient();
@@ -366,7 +366,7 @@ export async function createSectionAction(
   prevState: AdminActionResult | null,
   formData: FormData
 ): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "mocks.edit" });
   if (!authCheck.ok) return authCheck;
 
   const patternId = (formData.get("patternId") as string || "").trim();
@@ -449,7 +449,7 @@ export async function updateSectionAction(
   prevState: AdminActionResult | null,
   formData: FormData
 ): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "mocks.edit" });
   if (!authCheck.ok) return authCheck;
 
   const id = formData.get("id") as string;
@@ -526,7 +526,7 @@ async function setSectionChoiceGroup(sectionId: string, choiceGroup: string | nu
  * Server Action: Safely Delete Section without deleting questions
  */
 export async function deleteSectionAction(sectionId: string): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "mocks.delete" });
   if (!authCheck.ok) return authCheck;
 
   const supabaseRaw = createAdminServerSupabaseClient();
@@ -582,7 +582,7 @@ export async function createScheduleAction(
   prevState: AdminActionResult | null,
   formData: FormData
 ): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "mocks.edit" });
   if (!authCheck.ok) return authCheck;
 
   const categoryId = formData.get("categoryId") as string;
@@ -610,7 +610,7 @@ export async function updateScheduleAction(
   prevState: AdminActionResult | null,
   formData: FormData
 ): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "mocks.edit" });
   if (!authCheck.ok) return authCheck;
 
   const id = String(formData.get("id") || "");
@@ -635,7 +635,7 @@ export async function updateScheduleAction(
 }
 
 export async function toggleScheduleStatusAction(scheduleId: string, currentStatus: string): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "mocks.edit" });
   if (!authCheck.ok) return authCheck;
 
   const newStatus = currentStatus === "active" ? "archived" : "active";
@@ -654,7 +654,7 @@ export async function saveDailyMockDayAction(
   prevState: AdminActionResult | null,
   formData: FormData
 ): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "mocks.edit" });
   if (!authCheck.ok) return authCheck;
 
   const categoryId = formData.get("categoryId") as string;
@@ -717,7 +717,7 @@ export async function saveDailyMockProgramAction(
   prevState: AdminActionResult | null,
   formData: FormData
 ): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "mocks.edit" });
   if (!authCheck.ok) return authCheck;
 
   const categoryId = formData.get("categoryId") as string;
@@ -763,7 +763,7 @@ export async function updateDailyMockProgramAction(
   prevState: AdminActionResult | null,
   formData: FormData
 ): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "mocks.edit" });
   if (!authCheck.ok) return authCheck;
 
   const categoryId = formData.get("categoryId") as string;
@@ -807,7 +807,7 @@ export async function deactivateDailyMockProgramAction(
   prevState: AdminActionResult | null,
   formData: FormData
 ): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "mocks.edit" });
   if (!authCheck.ok) return authCheck;
 
   const categoryId = formData.get("categoryId") as string;
@@ -835,7 +835,7 @@ export async function deactivateDailyMockProgramAction(
  * Server Action: Toggle single day active status in Daily Mock Program
  */
 export async function toggleDailyMockDayAction(templateId: string, currentActive: boolean): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "mocks.edit" });
   if (!authCheck.ok) return authCheck;
 
   const result = await AdminService.toggleDailyMockDayStatus(templateId, currentActive, { id: authCheck.userId ?? null, email: authCheck.userEmail ?? null });
@@ -892,7 +892,7 @@ export async function createQuestionHierarchyAction(
   prevState: AdminActionResult | null,
   formData: FormData
 ): Promise<AdminActionResult> {
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "questions.edit" });
   if (!__auth.ok) return __auth;
   const topicId = ((formData.get("topicId") as string) || "").trim();
   if (!((formData.get("statement") as string) || "").trim()) {
@@ -928,7 +928,7 @@ export async function updateQuestionHierarchyAction(
   prevState: AdminActionResult | null,
   formData: FormData
 ): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "questions.edit" });
   if (!authCheck.ok) return authCheck;
 
   const questionId = ((formData.get("questionId") as string) || "").trim();
@@ -980,7 +980,7 @@ export async function updateQuestionHierarchyAction(
 }
 
 export async function toggleQuestionStatusAction(questionId: string, currentStatus: string): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "questions.edit" });
   if (!authCheck.ok) return authCheck;
 
   if (currentStatus !== "published" && currentStatus !== "archived") {
@@ -1019,19 +1019,19 @@ export async function toggleQuestionStatusAction(questionId: string, currentStat
 }
 
 export async function createQuestionAction(prevState: AdminActionResult | null, formData: FormData): Promise<AdminActionResult> {
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "questions.add" });
   if (!__auth.ok) return __auth;
   return sanitizeActionResult("createQuestionAction", await (createQuestionHierarchyAction(prevState, formData)));
 }
 
 export async function toggleQuestionPublishAction(questionId: string, currentStatus: boolean): Promise<AdminActionResult> {
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "questions.publish" });
   if (!__auth.ok) return __auth;
   return sanitizeActionResult("toggleQuestionPublishAction", await (toggleQuestionStatusAction(questionId, currentStatus ? "published" : "archived")));
 }
 
 export async function deleteQuestionAction(questionId: string): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "questions.delete" });
   if (!authCheck.ok) return authCheck;
 
   const supabaseRaw = createAdminServerSupabaseClient();
@@ -1090,7 +1090,7 @@ export async function deleteQuestionAction(questionId: string): Promise<AdminAct
 /* ========================================================================= */
 
 export async function createMockTestAction(prevState: AdminActionResult | null, formData: FormData): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "mocks.edit" });
   if (!authCheck.ok) return authCheck;
 
   const categoryId = formData.get("categoryId") as string;
@@ -1174,7 +1174,7 @@ export async function createMockTestAction(prevState: AdminActionResult | null, 
 }
 
 export async function updateMockTestAction(prevState: AdminActionResult | null, formData: FormData): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "mocks.edit" });
   if (!authCheck.ok) return authCheck;
 
   const id = formData.get("id") as string;
@@ -1207,7 +1207,7 @@ export async function updateMockTestAction(prevState: AdminActionResult | null, 
 }
 
 export async function toggleMockTestPublishAction(mockTestId: string, currentStatus: boolean): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "mocks.publish" });
   if (!authCheck.ok) return authCheck;
 
   if (currentStatus) {
@@ -1236,7 +1236,7 @@ export async function createCourseAction(prevState: AdminActionResult | null, fo
   // GAP2-2b: courses are dormant behind FEATURE_COURSES — gate first (zero calls), canonical guard second.
   const __disabled = featureDisabledActionResult("COURSES");
   if (__disabled) return __disabled;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "courses.launch" });
   if (!authCheck.ok) return authCheck;
 
   const title = formData.get("title") as string;
@@ -1265,7 +1265,7 @@ export async function createCourseAction(prevState: AdminActionResult | null, fo
 
 
 export async function createInstituteAction(prevState: AdminActionResult | null, formData: FormData): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "institutes.manage" });
   if (!authCheck.ok) return authCheck;
 
   const name = formData.get("name") as string;
@@ -1294,7 +1294,7 @@ export async function createInstituteAction(prevState: AdminActionResult | null,
 // live in pro_plan_versions (F9) and are not created from the admin UI.
 
 export async function resolveCommunityFlagAction(flagId: string, choice: string = "RESOLVED"): Promise<AdminActionResult> {
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "moderation.act" });
   if (!authCheck.ok) return authCheck;
 
   // D-1: the canonical table discussion_moderation_flags (PENDING → RESOLVED_REMOVED | RESOLVED_DISMISSED + resolution_action),
@@ -1348,7 +1348,7 @@ export async function updateAdaptiveGlobalStatusAction(
 ): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const authCheck = await guardAdminAction({ permission: "adaptive.configure" }) /* SEC-1B Q1: admin only */;
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1372,7 +1372,7 @@ export async function toggleAdaptiveEmergencyAction(
 ): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const authCheck = await guardAdminAction({ permission: "adaptive.configure" }) /* SEC-1B Q1: admin only */;
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1395,7 +1395,7 @@ export async function updateAdaptiveSafetyLimitsAction(
 ): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const authCheck = await guardAdminAction({ permission: "adaptive.configure" }) /* SEC-1B Q1: admin only */;
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1419,7 +1419,7 @@ export async function createAdaptiveAlgorithmVersionAction(
 ): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const authCheck = await guardAdminAction({ permission: "adaptive.configure" }) /* SEC-1B Q1: admin only */;
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1443,7 +1443,7 @@ export async function activateAdaptiveAlgorithmVersionAction(
 ): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const authCheck = await guardAdminAction({ permission: "adaptive.configure" }) /* SEC-1B Q1: admin only */;
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1467,7 +1467,7 @@ export async function saveAdaptiveConfigAction(
 ): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const authCheck = await guardAdminAction({ permission: "adaptive.configure" }) /* SEC-1B Q1: admin only */;
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1495,7 +1495,7 @@ export async function recalibrateItemAction(
 ): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.calibrate" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1519,7 +1519,7 @@ export async function recalibrateBatchAction(
 ): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.calibrate" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1543,7 +1543,7 @@ export async function flagQuestionVersionAction(
 ): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.calibrate" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1566,7 +1566,7 @@ export async function unflagQuestionVersionAction(
 ): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.calibrate" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1589,7 +1589,7 @@ export async function deprecateQuestionVersionAction(
 ): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.calibrate" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1612,7 +1612,7 @@ export async function restoreQuestionVersionAction(
 ): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.calibrate" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1634,7 +1634,7 @@ export async function getItemCalibrationDetailAction(
 ): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.view" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1653,7 +1653,7 @@ export async function updateEstimatorConfigAction(
 ): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const authCheck = await guardAdminAction({ permission: "adaptive.configure" }) /* SEC-1B Q1: admin only */;
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1676,7 +1676,7 @@ export async function getAttemptAbilityDetailAction(
 ): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.view" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1696,7 +1696,7 @@ export async function getAttemptAbilityDetailAction(
 export async function getCATConfigAction(): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.view" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1715,7 +1715,7 @@ export async function updateCATConfigAction(
 ): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const authCheck = await guardAdminAction({ permission: "adaptive.configure" }) /* SEC-1B Q1: admin only */;
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1736,7 +1736,7 @@ export async function updateCATConfigAction(
 export async function getCATHealthAction(): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.view" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1755,7 +1755,7 @@ export async function getItemInformationExplorerAction(
 ): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.view" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1772,7 +1772,7 @@ export async function getItemInformationExplorerAction(
 export async function getStoppingConfigAction(): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.view" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1791,7 +1791,7 @@ export async function updateStoppingConfigAction(
 ): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const authCheck = await guardAdminAction({ permission: "adaptive.configure" }) /* SEC-1B Q1: admin only */;
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1812,7 +1812,7 @@ export async function updateStoppingConfigAction(
 export async function getStoppingHealthAction(): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.view" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1828,7 +1828,7 @@ export async function getStoppingHealthAction(): Promise<AdminActionResult> {
 export async function getPersonalizationConfigAction(): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.view" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1847,7 +1847,7 @@ export async function updatePersonalizationConfigAction(
 ): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const authCheck = await guardAdminAction({ permission: "adaptive.configure" }) /* SEC-1B Q1: admin only */;
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1868,7 +1868,7 @@ export async function updatePersonalizationConfigAction(
 export async function getPersonalizationHealthAction(): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.view" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1888,7 +1888,7 @@ export async function getPersonalizationHealthAction(): Promise<AdminActionResul
 export async function getAdaptiveOverviewAction(filters?: Record<string, unknown>): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.view" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1904,7 +1904,7 @@ export async function getAdaptiveOverviewAction(filters?: Record<string, unknown
 export async function getCandidateIntelligenceAction(filters?: Record<string, unknown>): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.view" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1920,7 +1920,7 @@ export async function getCandidateIntelligenceAction(filters?: Record<string, un
 export async function getCandidateAdaptiveDetailAction(userId: string, examId?: string): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.view" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1936,7 +1936,7 @@ export async function getCandidateAdaptiveDetailAction(userId: string, examId?: 
 export async function getItemIntelligenceAction(filters?: Record<string, unknown>): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.view" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1952,7 +1952,7 @@ export async function getItemIntelligenceAction(filters?: Record<string, unknown
 export async function getCATIntelligenceAction(filters?: Record<string, unknown>): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.view" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1968,7 +1968,7 @@ export async function getCATIntelligenceAction(filters?: Record<string, unknown>
 export async function getAbilityIntelligenceAction(filters?: Record<string, unknown>): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.view" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -1984,7 +1984,7 @@ export async function getAbilityIntelligenceAction(filters?: Record<string, unkn
 export async function getStoppingIntelligenceAction(filters?: Record<string, unknown>): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.view" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -2000,7 +2000,7 @@ export async function getStoppingIntelligenceAction(filters?: Record<string, unk
 export async function getPersonalizationIntelligenceAction(filters?: Record<string, unknown>): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.view" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -2016,7 +2016,7 @@ export async function getPersonalizationIntelligenceAction(filters?: Record<stri
 export async function getAlgorithmComparisonAction(filters?: Record<string, unknown>): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.view" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -2032,7 +2032,7 @@ export async function getAlgorithmComparisonAction(filters?: Record<string, unkn
 export async function getAdaptiveHealthAction(filters?: Record<string, unknown>): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.view" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -2048,7 +2048,7 @@ export async function getAdaptiveHealthAction(filters?: Record<string, unknown>)
 export async function getDataQualityDiagnosticsAction(): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.view" });
   if (!authCheck.ok) return authCheck;
 
   try {
@@ -2064,7 +2064,7 @@ export async function getDataQualityDiagnosticsAction(): Promise<AdminActionResu
 export async function getAttemptDiagnosticsAction(attemptId: string): Promise<AdminActionResult> {
   const featureGate = featureDisabledActionResult("ADAPTIVE");
   if (featureGate) return featureGate as never;
-  const authCheck = await guardAdminAction({ allowStaff: true });
+  const authCheck = await guardAdminAction({ permission: "adaptive.view" });
   if (!authCheck.ok) return authCheck;
 
   try {

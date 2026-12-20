@@ -17,7 +17,7 @@ export const revalidate = 0;
  * reach the browser only when "Show internal (QA)" is ticked.
  */
 export default async function AdminExamsPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
-  const viewer = await requireAdminPage({ allowStaff: true, path: "/admin/exams" });
+  const viewer = await requireAdminPage({ permission: "exams.edit", path: "/admin/exams" });
   const filters = parseExamFilters(await searchParams);
   const [all, orgs, categoryOptions] = await Promise.all([
     loadAdminExamsList().catch(() => null as ExamListRow[] | null),
@@ -34,7 +34,7 @@ export default async function AdminExamsPage({ searchParams }: { searchParams?: 
       categories={categoryChoices(all ?? [], filters.internal)}
       loadFailed={all === null}
       conductingOrgs={visibleBodies(orgs, viewer.userEmail)}
-      canEditLogos={viewer.role === "admin"}
+      canEditLogos={viewer.can("exams.branding")}
       categoryOptions={categoryOptions}
     />
   );

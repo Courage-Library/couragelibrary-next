@@ -28,7 +28,7 @@ export interface NoteExtras {
 type UnitRow = SyllabusNodeLite & { expected_questions_min: number | null; expected_questions_max: number | null };
 
 export async function loadNoteExtras(examId: string, cycleId: string | null, nodeIds: string[]): Promise<Result<NoteExtras>> {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "lessons.edit" });
   if (!auth.ok) return { success: false, error: "Unauthorized." };
   const c = createAdminServerSupabaseClient();
   let vq = c.from("exam_syllabus_versions").select("id").eq("exam_id", examId).eq("status", "PUBLISHED").eq("is_active", true);

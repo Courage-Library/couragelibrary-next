@@ -103,7 +103,10 @@ const PANEL = 'lib/taxonomy/node-panel.ts';
 const FX = 'app/(master-tree-fixture)/dev/master-tree-fixture/page.fixture.tsx';
 
 /** main c34883e3 — a change here is a taxonomy rule / write-path change, not UI (ADMIN-UX-10 HARD STOP) */
-const PIN = { rules: 'b79978b22ab865e1', serviceRest: '4e2ebc5cc58cf7dd' };
+// RBAC-FIX R-A (owner GO 20 Dec 2026): serviceRest re-pinned (guard names its permission) — the only change is requireAdmin's
+// argument: () → 'taxonomy.manage' (14 writes), { allowStaff: true } → TREE_READ (4 tree reads) + that list and its type imports
+const PIN = { rules: 'b79978b22ab865e1', serviceRest: '506e6c38280fd438' };
+const STAFF_U10 = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets.staff.permissions;
 /** the service without the ADMIN-UX-10 block and its one type import: what main had */
 const serviceRest = (s) =>
   s.replace(/\nimport type \{ NodeHistoryEntry, NodeUsage, NodeUsageExam \} from '@\/lib\/taxonomy\/node-panel';/, '').replace(/  \/\*\*\n   \* ADMIN-UX-10: the selected node's usage[\s\S]*?\n  static deactivate\(/, '  static deactivate(');
@@ -346,7 +349,8 @@ const section = (html, marker) => {
   });
 
   await test('U-07 the new read is admin only: staff refused (service + action); tree reads still allow staff', async () => {
-    const staff = (o) => Boolean(o && o.allowStaff); // a staff user: passes only where staff is allowed
+    // RBAC-FIX R-A: a Staff-preset user passes only where the guard names a key (any-of) the Staff preset holds
+    const staff = (o) => Boolean(o && [].concat(o.permission || []).some((k) => STAFF_U10.includes(k)));
     const run = async (src) => {
       const db = { from: () => { throw new Error('queried'); }, rpc: () => { throw new Error('queried'); } };
       const load = loader({
@@ -370,8 +374,12 @@ const section = (html, marker) => {
     assert(!ar.success && svcCalls.length === 0, 'action: staff refused before the service');
     const act = code(read(ACTIONS));
     const body = act.slice(act.indexOf('export async function loadTaxonomyNodeInfoAction'), act.indexOf('export async function setTaxonomyLessonAtTopicAction'));
-    assert(/const __auth = await guardAdminAction\(\) ;\s*if \(!__auth\.ok\) return __auth;/.test(body) && !/allowStaff/.test(body), 'action guard first, no allowStaff');
-    await fires(() => run(swap(read(SERVICE), "  static async nodeUsage(id: string): Promise<TaxonomyResult<NodeUsage>> {\n    const ctx = await this.requireAdmin();", "  static async nodeUsage(id: string): Promise<TaxonomyResult<NodeUsage>> {\n    const ctx = await this.requireAdmin({ allowStaff: true });")), 'staff allowed');
+    assert(/const __auth = await guardAdminAction\(\{ permission: "taxonomy\.manage" \}\) ;\s*if \(!__auth\.ok\) return __auth;/.test(body) && !/allowStaff/.test(body) && !STAFF_U10.includes('taxonomy.manage'), 'action guard first, no allowStaff');
+    await fires(() => run(swap(read(SERVICE), "  static async nodeUsage(id: string): Promise<TaxonomyResult<NodeUsage>> {\n    const ctx = await this.requireAdmin('taxonomy.manage');", "  static async nodeUsage(id: string): Promise<TaxonomyResult<NodeUsage>> {\n    const ctx = await this.requireAdmin(TREE_READ);")), 'staff allowed');
+    // tree reads still allow staff: listTree / listNodesByType take TREE_READ, which holds a Staff-preset key
+    const sv = code(read(SERVICE));
+    const treeRead = [...((sv.match(/const TREE_READ: readonly PermissionKey\[\] = \[([^\]]*)\]/) || ['', ''])[1]).matchAll(/'([a-z_.]+)'/g)].map((x) => x[1]);
+    assert(treeRead.some((k) => STAFF_U10.includes(k)) && /static async listTree\(\)[^{]*\{\s*const ctx = await this\.requireAdmin\(TREE_READ\);/.test(sv) && /static async listNodesByType\([^)]*\)[^{]*\{\s*const ctx = await this\.requireAdmin\(TREE_READ\);/.test(sv), 'tree reads still allow staff');
     return 'admin only';
   });
 

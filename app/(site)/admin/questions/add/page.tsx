@@ -22,7 +22,7 @@ export const revalidate = 0;
 const norm = (s: string) => s.trim().toLowerCase();
 
 export default async function AddQuestionPage({ searchParams }: { searchParams: Promise<{ category?: string; section?: string; subject?: string }> }) {
-  await requireAdminPage({ allowStaff: true, path: "/admin/questions/add" });
+  await requireAdminPage({ permission: "questions.add", path: "/admin/questions/add" });
   const params = await searchParams;
   const [{ taxonomy, taxonomyError, pickerExams }, flagged] = await Promise.all([
     loadAddQuestionsData(),

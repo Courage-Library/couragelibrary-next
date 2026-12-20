@@ -19,7 +19,7 @@ interface Props {
 }
 
 export default async function AdminQuestionsPage({ searchParams }: Props) {
-  await requireAdminPage({ allowStaff: true, path: "/admin/questions" });
+  await requireAdminPage({ permission: "questions.view", path: "/admin/questions" });
   const params = await searchParams;
   const data = await AdminService.getAdminQuestionsWithHierarchy();
   // ADMIN-UX-11: the shared exam picker's list from the Bank's own exams read (category embedded — no extra query);

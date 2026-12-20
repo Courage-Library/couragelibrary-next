@@ -40,6 +40,7 @@ const SVC = 'services/exam-knowledge/knowledge-approval.server.ts';
 const ACTIONS = 'actions/admin-exam-knowledge.actions.ts';
 const DOC = 'components/admin/knowledge/knowledge-document.tsx';
 const PAGE = 'app/(site)/admin/knowledge/[id]/page.tsx';
+const STAFF_KEYS = require('./lib/rbac-access-fixture.cjs').readPresets(path.resolve(__dirname, '..')).presets.staff.permissions;
 
 let passed = 0;
 let failed = 0;
@@ -310,7 +311,7 @@ test('S-05 actions: forged checklist / actor / bulk ignored; the saved state dec
   await fires(() => rule(swap(src, '      actorId: userId,\n      pointIds:', '      actorId: (params as any).actorId || userId,\n      pointIds:')), 'reviewer from the request (save)');
   await fires(() => rule(swap(src, '      viaBulk: params?.viaBulk === true,', '      viaBulk: Boolean(params?.viaBulk),')), 'bulk flag not strict');
   await fires(() => rule(swap(src, "  if (params.newStatus === 'APPROVED' || params.newStatus === 'PUBLISHED') {", "  if (params.newStatus === 'PUBLISHED') {")), 'status action approves');
-  await fires(() => rule(swap(src, '  const __auth17 = await guardAdminAction({ allowStaff: true });\n  if (!__auth17.ok) return __auth17;\n  const { userId } = __auth17;', `  const { userId } = { userId: '${ACTOR}' };`)), 'save without guard');
+  await fires(() => rule(swap(src, '  const __auth17 = await guardAdminAction({ permission: "knowledge.review" });\n  if (!__auth17.ok) return __auth17;\n  const { userId } = __auth17;', `  const { userId } = { userId: '${ACTOR}' };`)), 'save without guard');
   return `${controls} controls so far`;
 });
 
@@ -320,7 +321,8 @@ test('S-06 UI: Approve sends only the ids; ticks are saved on the server; the pa
     assert(/approveExamDocVersionAction\(\{ versionId: v\.id, documentId: d\.id \}\)/.test(doc), 'approve call');
     assert(!/updateDocVersionReviewStatusAction|checkedIds|bulkConfirmed/.test(doc), 'the client still sends a checklist');
     assert(/useState<Set<string>>\(\(\) => new Set\(savedChecks\)\)/.test(doc), 'checklist does not start from the saved points');
-    assert(/const ctx = await requireAdminPage\(\{ allowStaff: true, path: "\/admin\/knowledge" \}\);/.test(page), 'page guard');
+    // RBAC-FIX R-A: the guard names its key; the Staff preset holds it (staff review knowledge, as before)
+    assert(/const ctx = await requireAdminPage\(\{ permission: "knowledge\.edit", path: "\/admin\/knowledge" \}\);/.test(page) && STAFF_KEYS.includes('knowledge.edit'), 'page guard');
     assert(/loadSavedReviewChecks\(\{ versionId: detail\.version\.id, actorId: ctx\.userId, sinceIso: detail\.version\.updated_at \}\)/.test(page), 'saved points not the session reviewer\'s / not after the last change');
     assert(/savedChecks=\{savedChecks\}/.test(page), 'saved points not passed');
   };

@@ -10,7 +10,7 @@ import { fullNameFor, sourceEntryFor, type CycleAiExam } from "@/lib/admin/cycle
 
 /** exam id → its AI facts, for the given exam ids */
 export async function loadCycleAiExams(examIds: string[]): Promise<Record<string, CycleAiExam>> {
-  const auth = await guardAdminAction({ allowStaff: true });
+  const auth = await guardAdminAction({ permission: "exams.edit" });
   if (!auth.ok || examIds.length === 0) return {};
   try {
     const { data, error } = await createAdminServerSupabaseClient()

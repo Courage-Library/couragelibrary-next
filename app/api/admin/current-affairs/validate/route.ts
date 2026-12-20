@@ -5,7 +5,7 @@ import { CurrentAffairsImportPayload } from '@/types/current-affairs';
 
 export async function POST(req: NextRequest) {
   try {
-    const authCheck = await guardAdminRoute({ allowStaff: true });
+    const authCheck = await guardAdminRoute({ permission: "current_affairs.edit" });
     if (!authCheck.ok) return authCheck.response;
 
     const body = await req.json();

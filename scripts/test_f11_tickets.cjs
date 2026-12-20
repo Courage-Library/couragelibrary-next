@@ -134,7 +134,10 @@ const ID = '11111111-2222-4333-8444-555555555555';
     assert(/supabase\.from\("support_tickets"\)/.test(list) && !/createAdminServerSupabaseClient/.test(list), 'student list uses the session (RLS), never the service role');
     assert((list.match(/<ButtonLink\b/g) || []).length === 1, 'ONE primary ("New ticket")');
     assert(/\{isSupportTicketsEnabled\(\) && \(\s*<Link href="\/help\/tickets\/new"/.test(code(read('app/(site)/help/page.tsx'))), 'help page link only with the flag');
-    assert(/requireAdminPage\(\{ allowStaff: true, path: "\/admin\/support" \}\)/.test(code(read('app/(site)/admin/support/page.tsx'))), 'admin queue guarded');
+    // RBAC-FIX R-A: the queue guard names its permission (tickets.view); staff still reach it = the Staff preset holds it
+    assert(/requireAdminPage\(\{ permission: "tickets\.view", path: "\/admin\/support" \}\)/.test(code(read('app/(site)/admin/support/page.tsx'))), 'admin queue guarded');
+    const { presets, ownerOnly } = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT);
+    assert(presets.staff.permissions.includes('tickets.view') && !ownerOnly.includes('tickets.view'), 'the Staff preset reaches the queue (tickets.view)');
   });
 
   console.log(`\nF11 tickets: ${passed}/${passed + failed} passed`);

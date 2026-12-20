@@ -34,7 +34,7 @@ export async function createTicketAction(input: { category: string; subject: str
 const STATUSES: TicketStatus[] = ["OPEN", "IN_PROGRESS", "RESOLVED", "CLOSED"];
 
 export async function updateTicketAction(input: { id: string; status: string; reply: string }): Promise<{ ok: boolean }> {
-  const auth = await guardAdminAction({ allowStaff: true });
+  const auth = await guardAdminAction({ permission: "tickets.reply" });
   if (!auth.ok || !isSupportTicketsEnabled()) return { ok: false };
   const status = STATUSES.find((s) => s === input?.status);
   const reply = String(input?.reply ?? "").trim();

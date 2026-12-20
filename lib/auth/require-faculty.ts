@@ -11,8 +11,9 @@ import { createAdminServerSupabaseClient, createServerSupabaseClient } from "@/l
  *
  * WHO may open it is decided by the database, with the functions the grading rules use — no role name appears here:
  *   one submission → fn_can_evaluate_submission (what fn_evaluate_descriptive_submission itself asks)
- *   the queue      → the two checks that function is made of: fn_jwt_is_admin_or_staff (AAL2 included), then
- *                    fn_has_batch_faculty_access for each batch the user belongs to or whose institute they own
+ *   the queue      → the two checks that function is made of: fn_has_permission('descriptive.evaluate') (RBAC-FIX R-A:
+ *                    the team permission, MFA included), then fn_has_batch_faculty_access for each batch the user belongs
+ *                    to or whose institute they own
  * Both run in the user's own session. The service role reads ONLY the ids of the user's own batches (authenticated has no
  * table grant on them); it decides nothing.
  *
@@ -42,16 +43,16 @@ async function facultyAnswer(userId: string, submissionId?: string): Promise<Fac
     const supabase = await createServerSupabaseClient();
     if (submissionId !== undefined) {
       if (!UUID_RX.test(submissionId)) return "no";
-      return toAnswer(await supabase.rpc("fn_can_evaluate_submission", { p_submission_id: submissionId, p_user_id: userId }));
+      return toAnswer(await supabase.rpc("fn_can_evaluate_submission_self", { p_submission_id: submissionId }));
     }
-    const staff = toAnswer(await supabase.rpc("fn_jwt_is_admin_or_staff"));
+    const staff = toAnswer(await supabase.rpc("fn_has_permission", { p_key: "descriptive.evaluate" }));
     if (staff !== "no") return staff;
     const batches = await ownBatchIds(userId);
     if (!batches) return "unknown";
     let answer: FacultyAnswer = "no";
     for (let i = 0; i < batches.length; i += CHECKS_AT_ONCE) {
       const got = await Promise.all(
-        batches.slice(i, i + CHECKS_AT_ONCE).map(async (id) => toAnswer(await supabase.rpc("fn_has_batch_faculty_access", { p_batch_id: id, p_user_id: userId }))),
+        batches.slice(i, i + CHECKS_AT_ONCE).map(async (id) => toAnswer(await supabase.rpc("fn_batch_faculty_access_self", { p_batch_id: id }))),
       );
       if (got.includes("yes")) return "yes";
       if (got.includes("unknown")) answer = "unknown";

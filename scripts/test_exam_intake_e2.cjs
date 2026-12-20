@@ -208,18 +208,21 @@ function storeProblems(src) {
 const e2src = Object.fromEntries(E2_FILES.map((k) => [k, SRC[k]]));
 check('S-1 no new exam-data store; the paper = the pattern NAME only; only the 154 RPCs', storeProblems(e2src).length === 0, storeProblems(e2src).join('; '));
 
+// RBAC-FIX R-A: guards name their permission; admin only = syllabus.intake, a key the Staff preset lacks
+const E2_P = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT);
 function adminProblems(src) {
   const p = [];
+  if (!E2_P.all.includes('syllabus.intake') || E2_P.presets.staff.permissions.includes('syllabus.intake')) p.push('the Staff preset must lack syllabus.intake');
   for (const k of ['page2', 'page3', 'page4']) {
     const first = src[k].slice(src[k].indexOf('export default async function'));
-    if (!/^[^\n]*\n\s*await requireAdminPage\(\{ path: "\/admin\/syllabus" \}\);/.test(first)) p.push(`${k}: requireAdminPage is not first`);
+    if (!/^[^\n]*\n\s*await requireAdminPage\(\{ permission: "syllabus\.intake", path: "\/admin\/syllabus" \}\);/.test(first)) p.push(`${k}: requireAdminPage is not first`);
     if (/allowStaff/.test(src[k])) p.push(`${k}: allowStaff`);
   }
   const fns = src.actions.split(/\nexport async function /).slice(1);
   if (fns.length !== 8) p.push(`actions: ${fns.length} exported (8 expected)`);
-  for (const f of fns) if (!/^[^\n]*\n\s*const a = await guardAdminAction\(\);\n\s*if \(!a\.ok\) return a;/.test(f)) p.push(`action ${f.slice(0, 30)}: guard not first`);
+  for (const f of fns) if (!/^[^\n]*\n\s*const a = await guardAdminAction\(\{ permission: "syllabus\.intake" \}\);\n\s*if \(!a\.ok\) return a;/.test(f)) p.push(`action ${f.slice(0, 30)}: guard not first`);
   if (/allowStaff/.test(src.actions) || /allowStaff/.test(src.service)) p.push('allowStaff in actions / service');
-  if (!/const auth = await guardAdminAction\(\);/.test(src.service)) p.push('service ctx without the admin guard');
+  if (!/const auth = await guardAdminAction\(\{ permission: "syllabus\.intake" \}\);/.test(src.service)) p.push('service ctx without the admin guard');
   return p;
 }
 check('S-2 admin only: pages guard first (no staff), every action guarded first', adminProblems(SRC).length === 0, adminProblems(SRC).join('; '));
@@ -415,7 +418,7 @@ check('P-1 Mock Tests › Patterns chooses (and checks) the cycle of a new patte
   const N = [
     ['N-1 a write to exam_patterns', () => storeProblems({ ...e2src, service: SRC.service + '\nawait db.from("exam_patterns").update({ name: "x" }).eq("id", id);' })],
     ['N-2 papers with numbers', () => storeProblems({ ...e2src, service: sw(SRC.service, 'p_papers: [{ name: paperName }]', 'p_papers: [{ name: paperName, questions: p.totalQuestions }]') })],
-    ['N-3 allowStaff on screen 2', () => adminProblems({ ...SRC, page2: sw(SRC.page2, 'requireAdminPage({ path: "/admin/syllabus" })', 'requireAdminPage({ allowStaff: true, path: "/admin/syllabus" })') })],
+    ['N-3 allowStaff on screen 2', () => adminProblems({ ...SRC, page2: sw(SRC.page2, 'requireAdminPage({ permission: "syllabus.intake", path: "/admin/syllabus" })', 'requireAdminPage({ permission: "syllabus.edit", path: "/admin/syllabus" })') })], // RBAC-FIX R-A: a key the Staff preset holds
     ['N-4 ALIAS in the E2 bulk', () => bulkProblems({ ...SRC, actions: sw(SRC.actions, '["LINK_EXACT", "APPROVE_CHILDREN"]', '["LINK_EXACT", "APPROVE_CHILDREN", "ALIAS"]') })],
     ['N-5 the ancestor expansion back in the lesson page', () => readerProblems({ ...SRC, master: SRC.master + '\nconst related = [node.id, ...ancestors.map((a) => a.id), ...(kids.data || []).map((k) => k.id)];' })],
     ['N-6 no 308 in generateMetadata', () => routeProblems({ ...SRC, route: sw(SRC.route, 'if (r?.kind === "learn") permanentRedirect(r.href);', 'if (r?.kind === "learn") notFound();') })],

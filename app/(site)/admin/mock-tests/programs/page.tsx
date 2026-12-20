@@ -20,7 +20,7 @@ interface Props {
  * ?category=<exam slug> link (e.g. the redirect from /admin/exams/cycles/daily-program) still works.
  */
 export default async function AdminTestProgramsPage({ searchParams }: Props) {
-  await requireAdminPage({ allowStaff: true, path: "/admin/mock-tests/programs" });
+  await requireAdminPage({ permission: "mocks.edit", path: "/admin/mock-tests/programs" });
   const params = await searchParams;
 
   const categories = await AdminService.getAdminCategories({ includeDrafts: true });

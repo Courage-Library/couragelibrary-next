@@ -18,7 +18,7 @@ export const metadata = {
 const REPORT_STATUSES = ["OPEN", "UNDER_REVIEW", "VERIFIED", "RESOLVED", "REJECTED"];
 
 export default async function AdminQuestionReportsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
-  await requireAdminPage({ path: "/admin/support/question-reports" });
+  await requireAdminPage({ permission: "question_reports.manage", path: "/admin/support/question-reports" });
   const sp = await searchParams;
   const [initialReports, waiting] = await Promise.all([AdminService.getQuestionReports(), loadWaitingCounts(true)]);
   // ADMIN-UX-1 phase B: Today deep link (?status=OPEN) — initial filter only

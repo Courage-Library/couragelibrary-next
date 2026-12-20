@@ -143,7 +143,8 @@ const SCREENS = ['bank', 'bankPage', 'type', 'generate', 'bulk', 'review', 'revi
 function ruleTabs(nav) {
   const m = /label: "Questions", href: "\/admin\/questions"[^\n]*\n\s*tabs: \[([\s\S]*?)\n\s*\],/.exec(nav);
   assert(m, 'nav: the Questions entry with tabs');
-  const tabs = [...code(m[1]).matchAll(/\{ label: "([^"]+)", href: "([^"]+)", access: "staff"(?:, pages: \[[^\]]*\])? \}/g)].map((x) => `${x[1]}=${x[2]}`);
+  // RBAC-FIX R-A: tabs name a permission; "staff" = a key the Staff preset holds
+  const tabs = [...code(m[1]).matchAll(/\{ label: "([^"]+)", href: "([^"]+)", permission: "([a-z_.]+)"(?:, pages: \[[^\]]*\])? \}/g)].filter((x) => STAFF_UX11.includes(x[3])).map((x) => `${x[1]}=${x[2]}`);
   assert(tabs.join(' | ') === 'Bank=/admin/questions | Add questions=/admin/questions/add | Review=/admin/questions/review', `nav tabs: ${tabs.join(' | ')}`);
   assert(!/label: "(Subtopics|Drafts|Coverage|Import questions)"/.test(code(nav)), 'nav: a removed tab or action is back');
 }
@@ -273,6 +274,7 @@ function rulePublish(review) {
   const approve = body(r, 'const approve = () =>');
   assert(approve && !/publish/i.test(approve), 'approve publishes');
 }
+const STAFF_UX11 = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets.staff.permissions; // RBAC-FIX R-A
 const PIN_FILES = {
   // IMPORTER-POLISH-A (owner, 2026-12-16): re-pinned — validation + importer (paged duplicate lookups, the same exam's other
   // topics) and listReviewQueue's batch filter; what they accept and refuse is checked by scripts/test_importer_polish_a.cjs
@@ -284,23 +286,26 @@ const PIN_FILES = {
   // IMPORTER-POLISH-B (owner, 2026-12-17): re-pinned — past-paper date and shift, optional CSV columns, AI mark, time-sensitive; gate: test_importer_polish_b.cjs
   // IMPORTER-FIXPACK (owner, 2026-12-17): re-pinned — exam by name or slug (F3/F17), the duplicate rule of migration 175 (options +
   // right answer), the raw CSV row text for "incomplete row" (F8); gate: test_importer_fixpack.cjs + db/test-importer-fixpack-local.cjs
-  'app/(site)/admin/actions.ts': '482c187a0f6239c3',
+  // RBAC-FIX R-A (owner GO 20 Dec 2026): re-pinned (guard names its permission) — actions.ts, question-factory.actions.ts,
+  // admin-question-factory.service.ts (+ its internal admin/staff label now from can("questions.bulk_publish")),
+  // bulk-importer.ts and the two subtopics files changed ONLY in their guard lines; keys vs baseline: test_rbac_ra.cjs
+  'app/(site)/admin/actions.ts': 'caaa66f28019264d',
   // REVIEW-STUDENT-FIXPACK (owner, 2026-12-17): re-pinned — qfApproveAction carries "via", qfGetFocusItemAction the review
   // session, + the two admin-only fast-review actions; gate: test_review_student_fixpack.cjs (R-04…R-08)
-  'actions/question-factory.actions.ts': 'c7aa5d55061938ff',
+  'actions/question-factory.actions.ts': '7b17aa46612e454e', // RBAC-FIX R-A: re-pinned (guard names its permission)
   'services/question-factory/question-csv-importer.service.ts': '3fb0fb5014366b13',
   'services/question-factory/question-validation.service.ts': '39bec20f997b0270',
   // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only the edit / revision functions changed (stored exam, kept authoring
   // data; gate: test_question_edit_fix.cjs); import, review and publish are as on main 44ec9a37
   // REVIEW-STUDENT-FIXPACK (owner, 2026-12-17): re-pinned — only the review / publish part (plain messages, admin direct
   // approve, Approve all seen, bulk publish, viewed marks, F28 LANGUAGE subject); the import part is as on main bae51cb4
-  'services/question-factory/admin-question-factory.service.ts': 'cd363c93ce7061f6',
+  'services/question-factory/admin-question-factory.service.ts': '12315bf4b547eae0', // RBAC-FIX R-A: re-pinned (guard names its permission)
   'services/question-factory/question-factory-importer.service.ts': 'ec264d73c5ba71b2',
   'services/question-factory/question-prompt-builder.service.ts': '248587bff05da43f',
-  'lib/admin/bulk-importer.ts': 'a4fff78bd58c32b1',
+  'lib/admin/bulk-importer.ts': 'dd20d00d09d9e06c', // RBAC-FIX R-A: re-pinned (guard names its permission)
   'lib/admin/csv-parser.ts': '9fc864739c59b8a2',
-  'app/(site)/admin/questions/subtopics/actions.ts': '629cdaaa1bdfcd64',
-  'app/(site)/admin/questions/subtopics/page.tsx': '36a5f7d90dc36458',
+  'app/(site)/admin/questions/subtopics/actions.ts': 'c8b7db7fecc2accf', // RBAC-FIX R-A: re-pinned (guard names its permission)
+  'app/(site)/admin/questions/subtopics/page.tsx': '36d935cb035802a6', // RBAC-FIX R-A: re-pinned (guard names its permission)
 };
 const PIN_BULK_FNS = {
   'function handleGeneratePrompt': '9d1a69b6b050efcc',
@@ -405,7 +410,11 @@ function ruleAddresses(redirects, has) {
     ['app/(site)/admin/questions/subtopics/page.tsx', null],
   ]) {
     assert(has(p), `${p} missing`);
-    if (guard) assert(read(p).includes(`requireAdminPage({ allowStaff: true, path: "${guard}" })`), `${p}: staff guard`);
+    // RBAC-FIX R-A: the page names a key the Staff preset holds (was allowStaff: true)
+    if (guard) {
+      const key = (read(p).match(new RegExp(`requireAdminPage\\(\\{ permission: "([a-z_.]+)", path: "${guard.replace(/\//g, '\\/')}" \\}\\)`)) || [])[1];
+      assert(key && STAFF_UX11.includes(key), `${p}: staff guard`);
+    }
   }
   for (const gone of ['components/admin/studio/focus-review.tsx', 'components/admin/question-factory/question-factory-studio.tsx', 'components/admin/question-factory/coverage-tab.tsx']) assert(!has(gone), `${gone} remains`);
 }
@@ -454,7 +463,9 @@ function ruleKeys(review) {
 
   await test('U-01 three tabs; no Subtopics / Drafts / Coverage tab; old screens gone', async () => {
     ruleTabs(SRC.nav);
-    await fires(() => ruleTabs(swap(SRC.nav, '{ label: "Review", href: "/admin/questions/review", access: "staff" },', '{ label: "Review", href: "/admin/questions/review", access: "staff" },\n          { label: "Subtopics", href: "/admin/questions/subtopics", access: "staff" },')), 'Subtopics tab back');
+    await fires(() => ruleTabs(swap(SRC.nav, '{ label: "Review", href: "/admin/questions/review", permission: "questions.review" },', '{ label: "Review", href: "/admin/questions/review", permission: "questions.review" },\n          { label: "Subtopics", href: "/admin/questions/subtopics", permission: "questions.edit" },')), 'Subtopics tab back');
+    // RBAC-FIX R-A: a tab closed to staff (a key outside the Staff preset) is no longer one of the three staff tabs
+    await fires(() => ruleTabs(swap(SRC.nav, '{ label: "Review", href: "/admin/questions/review", permission: "questions.review" },', '{ label: "Review", href: "/admin/questions/review", permission: "questions.bulk_publish" },')), 'Review closed to staff');
     return 'Bank · Add questions · Review';
   });
   await test('U-02 no code words on the screens', async () => {

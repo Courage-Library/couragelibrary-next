@@ -207,7 +207,9 @@ const CASES = [
       const i = actions.indexOf(`export async function ${name}(`);
       const body = actions.slice(i, actions.indexOf('\nexport async function', i + 10) > 0 ? actions.indexOf('\nexport async function', i + 10) : undefined);
       assert(i > 0 && /validateImportText\(rawText\)/.test(body), `${name} does not use the shared validator`);
-      assert(/^[^]*?\{\s*const __auth = await guardAdminAction\(\{ allowStaff: true \}\);\s*if \(!__auth\.ok\) return __auth;/.test(body), `${name}: guard is not first`);
+      // RBAC-FIX R-A: the guard names its permission (was allowStaff: true) — a key the Staff preset holds
+      assert(/^[^]*?\{\s*const __auth = await guardAdminAction\(\{ permission: "syllabus\.edit" \}\);\s*if \(!__auth\.ok\) return __auth;/.test(body), `${name}: guard is not first`);
+      assert(require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets.staff.permissions.includes('syllabus.edit'), `${name}: the Staff preset lacks syllabus.edit`);
     }
     // no second validator anywhere in TS (contract constants / rules are defined once)
     const dupes = [];

@@ -311,9 +311,9 @@ export class DescriptiveService {
     let canEvaluate = false;
     if (user) {
       const rpcCall = supabase.rpc.bind(supabase);
-      const { data: canEval } = await rpcCall("fn_can_evaluate_submission", {
+      // RBAC-FIX 179 (G6): the caller's own answer (identity = auth.uid(); the two-argument helper has no client EXECUTE)
+      const { data: canEval } = await rpcCall("fn_can_evaluate_submission_self", {
         p_submission_id: submissionId,
-        p_user_id: user.id,
       });
       canEvaluate = !!canEval;
     }

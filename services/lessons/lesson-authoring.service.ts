@@ -39,7 +39,7 @@ const LESSON_LEVELS = ["TOPIC", "SUBTOPIC", "CONCEPT"];
 const fail = <T>(code: string, error: string, extra: { errors?: BlockError[]; checklist?: ChecklistItem[]; subjectId?: string | null; subjectName?: string | null } = {}): AuthoringResult<T> => ({ success: false, code, error, ...extra });
 
 async function ctx() {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "lessons.edit" });
   if (!auth.ok) return null;
   return { userId: auth.userId || null, userEmail: auth.userEmail || "unknown", supabase: createAdminServerSupabaseClient() };
 }

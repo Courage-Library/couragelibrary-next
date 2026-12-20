@@ -52,7 +52,7 @@ interface Ctx {
 }
 
 async function ctx(): Promise<Ctx | null> {
-  const auth = await guardAdminAction({ allowStaff: true }); // = the question bank (Questions › Review / Drafts)
+  const auth = await guardAdminAction({ permission: "questions.edit" }); // = the question bank (Questions › Review / Drafts)
   if (!auth.ok || !auth.userId) return null;
   return { userId: auth.userId, userEmail: auth.userEmail || "unknown", db: createAdminServerSupabaseClient() };
 }

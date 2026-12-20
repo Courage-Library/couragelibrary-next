@@ -4,8 +4,10 @@
  * set locally, so the route never reaches the database or ZeptoMail; nothing is sent):
  *   R-1 GET → 405 (POST only); R-2 POST without / with a wrong bearer / with the secret in the query string → 401;
  *   R-3 POST with the right bearer → 200 { skipped: EMAIL_OFF };
- *   R-4 /admin/payments as the QA admin → 200, renders "E-mails to check", "Payments to refund" and the order list, no
- *       error boundary.
+ *   R-4 /admin/payments as the QA admin → 404 (the site not-found, not 200): none of "E-mails to check" / "Payments to
+ *       refund" / the order list in the HTML, no error boundary / client exception. RBAC-FIX R-A: an owner-only page
+ *       (payments.view); the QA admin (Admin preset) is refused by the admin layout. There is no QA owner and the owner
+ *       never signs in from automation, so the owner checks the signed-in view.
  * The CRON_SECRET is read from the local env and never printed.
  * Usage: node scripts/live/test_pay1_b5_route.cjs [http://localhost:3100]
  */
@@ -51,8 +53,9 @@ const ERROR_BOUNDARY = /Something went wrong|Application error: a (client|server
     page.on('pageerror', (e) => errors.push(String(e.message).slice(0, 120)));
     const resp = await page.goto(`${BASE}/admin/payments`, { waitUntil: 'load', timeout: 60000 });
     const html = await page.content();
-    chk('R-4 /admin/payments → 200, "E-mails to check" + "Payments to refund", no error boundary / client exception',
-      resp && resp.status() === 200 && /data-email-issues=""/.test(html) && /E-mails to check/.test(html) && /data-payments-to-refund=""/.test(html) && /Payment orders \(/.test(html) && !ERROR_BOUNDARY.test(html) && errors.length === 0,
+    // RBAC-FIX R-A: owner-only page (payments.view) — the QA admin (Admin preset) is refused; the owner checks the signed-in view
+    chk('R-4 /admin/payments (payments.view, owner-only) as the QA admin → 404, none of the payments page markers, no error boundary / client exception',
+      resp && resp.status() === 404 && !/data-email-issues=""/.test(html) && !/data-payments-to-refund=""/.test(html) && !/Payment orders \(/.test(html) && !ERROR_BOUNDARY.test(html) && errors.length === 0,
       `${resp && resp.status()} ${errors.join(' | ')}`);
     await ctx.close();
   } catch (e) {

@@ -102,11 +102,13 @@ export class AdminQuestionFactoryService {
   // Auth + audit
   // ---------------------------------------------------------------------------
   private static async requireAdmin(): Promise<AdminContext> {
-    const auth = await guardAdminAction({ allowStaff: true });
+    const auth = await guardAdminAction({ permission: ["questions.view", "questions.add", "questions.edit", "questions.review", "questions.publish", "questions.import_bulk", "questions.bulk_publish"] });
     if (!auth.ok || !auth.userId) {
       throw new QuestionFactoryError('UNAUTHORIZED', 'Unauthorized: administrative staff privileges required.');
     }
-    return { userId: auth.userId, userEmail: auth.userEmail || 'unknown', role: auth.role === 'admin' ? 'admin' : 'staff', supabase: createAdminServerSupabaseClient() };
+    return { userId: auth.userId, userEmail: auth.userEmail || 'unknown', // RBAC-FIX R-A: the admin-only review paths (direct approve of a draft, viewed marks, approve-all-seen, bulk publish)
+      // need questions.bulk_publish; this internal label is derived from that permission, never from a role
+      role: auth.can('questions.bulk_publish') ? 'admin' : 'staff', supabase: createAdminServerSupabaseClient() };
   }
 
   private static async audit(

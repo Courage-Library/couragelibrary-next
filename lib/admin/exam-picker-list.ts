@@ -15,7 +15,7 @@ import type { PickerMeta } from "@/lib/admin/exam-picker-core";
  * because the page's list already went through that page's own filter.
  */
 export async function loadPickerMeta(): Promise<Map<string, PickerMeta>> {
-  const auth = await guardAdminAction({ allowStaff: true });
+  const auth = await guardAdminAction({ permission: ["mocks.edit", "questions.add", "live_tests.manage", "exams.edit", "lessons.edit"] });
   if (!auth.ok) return new Map();
   // NEVER-THROW: any failure (a throwing client, a bad row) is the empty map. Both reads start as promises, so a sync
   // throw while building one query cannot leave the other one's rejection unhandled (that crashed the SEC1C live gate).

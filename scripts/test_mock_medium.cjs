@@ -507,6 +507,7 @@ try {
       && a.max.total === 135 + (a.rules.some((x) => /^QUESTION-SUBTOPIC-MAP \(migration 164, owner Step 0 decisions 2026-12-09\): max total raised by exactly 1 and B-service by 1 for fn_question_subtopic_apply /.test(x)) ? 1 : 0)
         + (a.rules.some((x) => /^SECURITY-HARDENING \(migration 167, owner answers 2026-12-10\): max total raised by exactly 1 and B-service by 1 for fn_qa_fixture_purge_questions /.test(x)) ? 1 : 0) // SECURITY-HARDENING 167: +1
         + (a.rules.some((x) => /^RBAC-FIX 178 \(owner decisions 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md\): max total \/ client_executable_callable \/ A raised by exactly 6 for fn_is_owner, /.test(x)) ? 7 : 0) // RBAC-FIX 178: +7
+        + (a.rules.some((x) => /^RBAC-FIX 179 \(owner GO 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md §4b\/§7\/§9\): max total raised by exactly 5 /.test(x)) ? 5 : 0) // RBAC-FIX 179: +5
       && ['fn_mock_build(p_mock_test_id uuid, p_plan jsonb)', 'fn_qf_guard_mock_question_version()', 'fn_public_exam_mocks(p_exam_id uuid)'].every((k) => a.functions[k])
       && /145/.test(a.functions['fn_public_exam_mocks(p_exam_id uuid)'].reason) && /MOCK-MEDIUM \(migration 163\): \+ medium/.test(a.functions['fn_public_exam_mocks(p_exam_id uuid)'].reason)
       && !Object.keys(a.functions).some((k) => /medium|eligible_counts|used_elsewhere|full_series/.test(k));

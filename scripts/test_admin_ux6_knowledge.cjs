@@ -13,8 +13,9 @@
  *   K-06 bug "empty Canonical Slug / code as title": slug from canonical_slug, title = payload title → registry name
  *   K-07 India-time dates "13 Dec, 08:21" (h23), no locale-less toLocale* in the Knowledge UI
  *   K-08 status transitions unchanged: the service is byte-identical; each action calls the same service method
- *   K-09 guards unchanged: every knowledge action starts with guardAdminAction({ allowStaff: true }); every Knowledge
- *        page (and the old redirect page) calls requireAdminPage first with allowStaff: true
+ *   K-09 guards unchanged: every knowledge action starts with guardAdminAction({ permission: … }) naming a key the Staff
+ *        preset holds (RBAC-FIX R-A; was allowStaff: true); every Knowledge page (and the old redirect page) calls
+ *        requireAdminPage first with a Staff-preset key
  *   K-10 Approve decided on the server from SAVED state (ADMIN-SEC-1): the status action refuses APPROVED / PUBLISHED;
  *        approve sends only the ids + the session reviewer (full checks: scripts/test_admin_sec1_knowledge_approve.cjs)
  *   K-11 "Mark all 10 as checked…" needs the "I have checked all 10 points myself" tick; Approve stays off until 10/10
@@ -140,6 +141,14 @@ const PAGES = {
 };
 
 const loadView = (over = {}) => loader(STUBS, over)(VIEW);
+// RBAC-FIX R-A: "staff allowed" = the guard names a key (or an any-of list with a key) the Staff preset holds
+const RBAC = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT);
+const STAFF = RBAC.presets.staff.permissions;
+const keysOf = (list) => [...String(list).matchAll(/"([a-z_.]+)"/g)].map((m) => m[1]);
+const staffMay = (list) => {
+  const k = keysOf(list);
+  return k.length > 0 && k.every((x) => RBAC.all.includes(x)) && k.some((x) => STAFF.includes(x));
+};
 
 // ================================================================ K-01
 const URL_ALLOWED = ['https://bsf.gov.in/notice.pdf', 'http://rectt.bsf.gov.in', 'HTTPS://BSF.GOV.IN', 'HtTpS://mha.gov.in/x', 'mailto:help@example.org', '/exams/bsf', '#sources', '  https://ssc.gov.in  '];
@@ -435,25 +444,30 @@ test('K-09 guards unchanged: every action guards first (staff allowed); every Kn
       const b = actionBody(act, n);
       assert(b, `${n} missing`);
       const firstStmt = b.slice(b.indexOf('{', b.indexOf(')')) + 1).trim().split('\n')[0];
-      assert(/^const __auth\d* = await guardAdminAction\(\{ allowStaff: true \}\);$/.test(firstStmt), `${n}: first statement is not the guard (${firstStmt})`);
+      const g = /^const __auth\d* = await guardAdminAction\(\{ permission: ("[a-z_.]+"|\[(?:"[a-z_.]+"(?:, )?)+\]) \}\);$/.exec(firstStmt);
+      assert(g, `${n}: first statement is not the guard (${firstStmt})`);
+      assert(staffMay(g[1]), `${n}: staff no longer allowed (${g[1]})`);
     }
     const imp = read('actions/exam-knowledge-import.actions.ts');
     const pr = read('actions/exam-knowledge-prompt.actions.ts');
-    assert(/const authCheck = await guardAdminAction\(\{ allowStaff: true \}\);/.test(imp) && /const authCheck = await guardAdminAction\(\{ allowStaff: true \}\);/.test(pr), 'import / prompt actions guard');
+    assert(/const authCheck = await guardAdminAction\(\{ permission: "knowledge\.edit" \}\);/.test(imp) && /const authCheck = await guardAdminAction\(\{ permission: "knowledge\.edit" \}\);/.test(pr) && STAFF.includes('knowledge.edit'), 'import / prompt actions guard');
   };
   actRule(read(ACTIONS));
-  await fires(() => actRule(swap(read(ACTIONS), '  const __auth14 = await guardAdminAction({ allowStaff: true });\n  if (!__auth14.ok) return __auth14;\n', '')), 'delete without guard');
+  await fires(() => actRule(swap(read(ACTIONS), '  const __auth14 = await guardAdminAction({ permission: "knowledge.edit" });\n  if (!__auth14.ok) return __auth14;\n', '')), 'delete without guard');
+  await fires(() => actRule(swap(read(ACTIONS), '  const __auth7 = await guardAdminAction({ permission: "knowledge.review" });', '  const __auth7 = await guardAdminAction({ permission: "lessons.edit" });')), 'an action made admin-only');
   const pageRule = (get) => {
     for (const [p, route] of Object.entries(PAGES)) {
       const src = code(get(p));
       const body = src.slice(src.indexOf('export default async function'));
       const firstAwait = (body.match(/await [^;]+;/) || [''])[0];
-      assert(firstAwait === `await requireAdminPage({ allowStaff: true, path: "${route}" });`, `${p}: first await is ${firstAwait}`);
+      const g = /^await requireAdminPage\(\{ permission: ("[a-z_.]+"), path: "([^"]+)" \}\);$/.exec(firstAwait);
+      assert(g && g[2] === route, `${p}: first await is ${firstAwait}`);
+      assert(staffMay(g[1]), `${p}: staff no longer allowed (${g[1]})`);
     }
   };
   pageRule(read);
-  await fires(() => pageRule((f) => (f === 'app/(site)/admin/knowledge/[id]/page.tsx' ? read(f).replace('  const ctx = await requireAdminPage({ allowStaff: true, path: "/admin/knowledge" });\n  const id = cleanId((await params).id);', '  const id = cleanId((await params).id);\n  const ctx = await requireAdminPage({ allowStaff: true, path: "/admin/knowledge" });') : read(f))), 'data before the guard');
-  await fires(() => pageRule((f) => (f === 'app/(site)/admin/knowledge/queue/page.tsx' ? read(f).replace('requireAdminPage({ allowStaff: true, path: "/admin/knowledge/queue" })', 'requireAdminPage({ path: "/admin/knowledge/queue" })') : read(f))), 'guard options changed');
+  await fires(() => pageRule((f) => (f === 'app/(site)/admin/knowledge/[id]/page.tsx' ? read(f).replace('  const ctx = await requireAdminPage({ permission: "knowledge.edit", path: "/admin/knowledge" });\n  const id = cleanId((await params).id);', '  const id = cleanId((await params).id);\n  const ctx = await requireAdminPage({ permission: "knowledge.edit", path: "/admin/knowledge" });') : read(f))), 'data before the guard');
+  await fires(() => pageRule((f) => (f === 'app/(site)/admin/knowledge/queue/page.tsx' ? read(f).replace('requireAdminPage({ permission: "knowledge.review", path: "/admin/knowledge/queue" })', 'requireAdminPage({ permission: "lessons.edit", path: "/admin/knowledge/queue" })') : read(f))), 'guard options changed');
   return `${KNOWLEDGE_ACTIONS.length} actions + 2, ${Object.keys(PAGES).length} pages`;
 });
 
@@ -507,7 +521,7 @@ test('K-10 Approve decided on the server from saved state: status action refuses
   await rule(src);
   await fires(() => rule(swap(src, "  if (params.newStatus === 'APPROVED' || params.newStatus === 'PUBLISHED') {", "  if (false) {")), 'status action approves');
   await fires(() => rule(swap(src, '      actorId: userId,\n      actorEmail: userEmail,', '      actorId: (params as any).actorId,\n      actorEmail: userEmail,')), 'reviewer from the request');
-  await fires(() => rule(swap(src, '  const __auth18 = await guardAdminAction({ allowStaff: true });\n  if (!__auth18.ok) return __auth18;\n  const { userId, userEmail } = __auth18;', '  const { userId, userEmail } = { userId: "11111111-1111-4111-8111-111111111111", userEmail: "reviewer@example.org" };')), 'approve without guard');
+  await fires(() => rule(swap(src, '  const __auth18 = await guardAdminAction({ permission: "knowledge.review" });\n  if (!__auth18.ok) return __auth18;\n  const { userId, userEmail } = __auth18;', '  const { userId, userEmail } = { userId: "11111111-1111-4111-8111-111111111111", userEmail: "reviewer@example.org" };')), 'approve without guard');
   return 'APPROVED / PUBLISHED refused on the status action; approve = ids + session reviewer';
 });
 
@@ -629,13 +643,16 @@ test('K-15 nav: Knowledge under Exams (not an Exams tab); old URLs and ?tab= dee
     const exams = /id: "exams",[\s\S]*?\n  \},\n/.exec(nav);
     assert(exams, 'Exams group');
     const g = exams[0];
-    assert(/\{ label: "Syllabus", href: "\/admin\/syllabus"[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*\{ label: "Knowledge", href: "\/admin\/knowledge", icon: "library", access: "staff" \},/.test(g), 'Knowledge item after Syllabus (staff)');
+    assert(/\{ label: "Syllabus", href: "\/admin\/syllabus"[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*\{ label: "Knowledge", href: "\/admin\/knowledge", icon: "library", permission: "knowledge\.edit" \},/.test(g) && STAFF.includes('knowledge.edit'), 'Knowledge item after Syllabus (staff)');
     assert(!/href: "\/admin\/exams\/knowledge"/.test(g), 'Knowledge still an Exams tab');
-    assert(!/\/admin\/knowledge/.test(nav.slice(nav.indexOf('export const ADMIN_ONLY_ROUTES'))), 'Knowledge became admin-only');
+    // RBAC-FIX R-A: ADMIN_ONLY_ROUTES → ROUTE_PERMISSIONS; every Knowledge route keeps a Staff-preset key
+    const routes = [...nav.slice(nav.indexOf('export const ROUTE_PERMISSIONS')).matchAll(/\["(\/admin\/(?:exams\/)?knowledge[^"]*)", "([a-z_.]+)"\]/g)];
+    assert(routes.length >= 5 && routes.every((r) => STAFF.includes(r[2])), 'Knowledge became admin-only');
     assert(/\{ from: "\/admin\/exam-knowledge", to: "\/admin\/knowledge" \}/.test(redir), 'old alias');
   };
   navRule(read('lib/admin/nav.ts'), read('lib/admin/nav-redirects.ts'));
-  await fires(() => navRule(swap(read('lib/admin/nav.ts'), '{ label: "Cycles", href: "/admin/exams/cycles", access: "staff" },', '{ label: "Knowledge", href: "/admin/exams/knowledge", access: "staff" },\n          { label: "Cycles", href: "/admin/exams/cycles", access: "staff" },'), read('lib/admin/nav-redirects.ts')), 'Knowledge back in the tab row');
+  await fires(() => navRule(swap(read('lib/admin/nav.ts'), '["/admin/knowledge/queue", "knowledge.review"]', '["/admin/knowledge/queue", "lessons.edit"]'), read('lib/admin/nav-redirects.ts')), 'a Knowledge route made admin-only');
+  await fires(() => navRule(swap(read('lib/admin/nav.ts'), '{ label: "Cycles", href: "/admin/exams/cycles", permission: "exams.edit" },', '{ label: "Knowledge", href: "/admin/exams/knowledge", permission: "knowledge.edit" },\n          { label: "Cycles", href: "/admin/exams/cycles", permission: "exams.edit" },'), read('lib/admin/nav-redirects.ts')), 'Knowledge back in the tab row');
   const E = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
   const C = '11111111-2222-4333-8444-555555555555';
   const VID = '99999999-8888-4777-8666-555555555555';
@@ -664,7 +681,7 @@ test('K-15 nav: Knowledge under Exams (not an Exams tab); old URLs and ?tab= dee
   await fires(() => mapRule(swap(read(VIEW), 'if (tab === "DRAFTS" || tab === "REVIEW") return KNOWLEDGE_ROUTES.queue;', '')), 'DRAFTS deep link lost');
   await fires(() => mapRule(swap(read(VIEW), 'const UUIDISH = /^[0-9a-f-]{8,64}$/i;', 'const UUIDISH = /^.+$/;')), 'unclean ids carried');
   const old = code(read('app/(site)/admin/exams/knowledge/page.tsx'));
-  assert(/await requireAdminPage\(\{ allowStaff: true, path: "\/admin\/exams\/knowledge" \}\);\s*const params = searchParams \? await searchParams : \{\};\s*redirect\(legacyKnowledgeTarget\(params\)\);/.test(old), 'old page: guard, then redirect');
+  assert(/await requireAdminPage\(\{ permission: "knowledge\.edit", path: "\/admin\/exams\/knowledge" \}\);\s*const params = searchParams \? await searchParams : \{\};\s*redirect\(legacyKnowledgeTarget\(params\)\);/.test(old), 'old page: guard, then redirect');
   return `${cases.length} old URLs`;
 });
 
@@ -709,8 +726,10 @@ const UNTOUCHED = {
   'services/mdx-security-scanner.ts': '7a032351d65a0f53',
   'services/ai/ai-citation-sanitizer.ts': 'd2fe0915d439a393',
   'lib/text/next-index.ts': '0522bc1a7667d107',
-  'actions/exam-knowledge-prompt.actions.ts': '3f7077f6c7593f8a',
-  'actions/exam-knowledge-import.actions.ts': '190d9158c9661341',
+  // RBAC-FIX R-A: 3f7077f6… → ee7a60b7… and 190d9158… → 2969635e… re-pinned (guard names its permission: allowStaff →
+  // knowledge.edit, a Staff-preset key; the one guard line is the whole diff of each file)
+  'actions/exam-knowledge-prompt.actions.ts': 'ee7a60b793db6746',
+  'actions/exam-knowledge-import.actions.ts': '2969635e042d3d41',
   'services/exam-knowledge/exam-knowledge-prompt-builder.service.ts': '70b6ddfdc69558fe',
 };
 test('K-17 imported AI content stays untrusted: 5 gates, importer, MDX scanner, citation sanitiser, import / prompt actions byte-identical', async () => {

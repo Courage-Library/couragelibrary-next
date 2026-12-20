@@ -1,24 +1,41 @@
 #!/usr/bin/env node
 /**
- * LESSON-PERF-B3 live gate (owner decision 2026-11-18): the cached ANONYMOUS lesson access answer follows an admin
- * change on the very next request, and a signed-in reader always gets the live per-request check.
+ * LESSON-PERF-B3 live gate (owner decision 2026-11-18): the ANONYMOUS lesson access answer is cached (and only the
+ * anonymous one), and a signed-in reader always gets the live per-request check.
  *
  * Against a LOCAL production build (BASE, default http://localhost:3100) and the production database. It writes ONE
- * LESSON policy row for the QA test lesson (is_test_content) through the real admin page (as the QA admin) and once
- * with the service role (a write OUTSIDE the app, which does not invalidate the cache), and removes it at the end
- * (finally). It runs ONLY while the paywall is OFF and the lesson has no row of its own, so no visitor sees any change
- * (with the switch off every lesson is open; the tier only goes into the page's data-access-tier attribute).
+ * LESSON policy row for the QA test lesson (is_test_content) with the service role (fn_access_policy_set — a write
+ * OUTSIDE the app, which does not invalidate the cache), clears it again with the service role
+ * (fn_access_policy_clear), and removes any leftover at the end (finally). Nothing is written through the app. It runs
+ * ONLY while the paywall is OFF and the lesson has no row of its own, so no visitor sees any change (with the switch
+ * off every lesson is open; the tier only goes into the page's data-access-tier attribute).
+ *
+ * RBAC-FIX R-A: /admin/access is an owner-only page (pricing.manage). The QA admin (Admin preset = every non-owner-only
+ * key) is refused there, there is no QA owner and the owner never signs in from automation, so the OWNER'S SAVE
+ * INVALIDATING THE ANONYMOUS CACHE CAN NO LONGER BE PROVEN LIVE (it was L-1 / L-3: save on /admin/access → the next
+ * anonymous request follows). Its offline proof: PAY1-B3 P4-08 (scripts/test_pay1_b3.cjs) — every access-policy /
+ * switch write in app/(site)/admin/access/actions.ts (setAccessPolicyAction, clearAccessPolicyAction,
+ * setPaywallAction) calls revalidateTag(ACCESS_CACHE_TAG) after the write, with negative controls (a removed tag line
+ * is caught), and the anonymous cache in lib/access/policy.ts carries that tag. The owner checks the signed-in save.
+ *
+ * Why L-2 shows the cache: anonLessonAccess (lib/access/policy.ts) caches the anonymous LESSON answer with
+ * unstable_cache, key = LESSON + the paywall switch + the hashed lesson keys, tag ACCESS_CACHE_TAG, 60 s backstop.
+ * L-0's two anonymous requests for the same route fill (and then read) that entry with FREE; a service-role write
+ * does not touch the tag, so the next anonymous request still answers the cached FREE while the live check says PRO.
+ * L-1 runs BEFORE L-0's two requests so the cached entry is seconds old when L-2 reads it (well inside the 60 s).
  *
  *   L-0 preconditions: paywall OFF, a published QA test lesson, no LESSON row for it, LESSON default FREE;
  *       anonymous page → data-access-tier FREE (twice: the second answer comes from the cache)
- *   L-1 the admin sets the lesson to Pro on /admin/access → the NEXT anonymous request shows PRO (no 60 s wait)
- *   L-2 a write OUTSIDE the app (service role, no invalidation) sets it back to Free → the signed-in QA student sees FREE
- *       at once (live per-request check) while the anonymous page still shows the cached PRO (anonymous = cached)
- *   L-3 the admin clicks "Use the default" → the NEXT anonymous request shows FREE again
+ *   L-1 the QA admin opens /admin/access (pricing.manage, owner-only) → 404, the policy form (#ap-kind) is absent, no
+ *       error boundary / client exception; nothing is written through the app
+ *   L-2 a write OUTSIDE the app (service role, no invalidation) sets the lesson to PRO → the signed-in QA student sees
+ *       PRO at once (live per-request check) while the anonymous page still shows the cached FREE (anonymous = cached)
+ *   L-3 the service role clears the row again (fn_access_policy_clear) → the signed-in QA student sees FREE again at
+ *       once (live per-request check); the 60 s cache backstop is NOT awaited
  *   L-4 cleanup: no LESSON row for the lesson is left (also on any failure); QA-STUDENT-CLEAN: the QA student has no
  *       progress / reading-session / ARTICLE_VIEWED row for the lesson left either
  *
- * QA-STUDENT-CLEAN (owner 2026-12-13, live dispatch 49100136062): L-2 opens the lesson as the QA student, and a signed-in
+ * QA-STUDENT-CLEAN (owner 2026-12-13, live dispatch 49100136062): L-2 / L-3 open the lesson as the QA student, and a signed-in
  * open records READING (components/learning/master-lesson-page.tsx → fn_lesson_progress_save: user_lesson_progress +
  * lesson_reading_sessions + one ARTICLE_VIEWED event). Those rows used to stay until the live-journeys cleanup ran, and
  * CA5-COURSES-LIVE C-2 / PUBLISH-CONFIRM-LIVE Z (db shard, in parallel) count every QA-student row. Now: the QA student
@@ -40,6 +57,7 @@ if (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(BASE).hostname)) throw
 const ADMIN = 'qa-admin@courage-library.test';
 const STUDENT = 'qa-student@courage-library.test';
 const PAGE_MS = 30000;
+const ERROR_BOUNDARY = /Something went wrong|Application error: a (client|server)-side exception/i;
 
 let ok = true;
 const chk = (n, cond, info) => {
@@ -145,38 +163,41 @@ async function studentTier(route) {
   const { chromium } = require('playwright');
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
-    const a0 = await anonTier(route);
-    const a0b = await anonTier(route);
-    chk('L-0 preconditions: paywall OFF, QA test lesson without its own row, LESSON default FREE, no QA-student row for it; anonymous page → FREE (twice)', controlsOk && a0.status === 200 && a0.tier === 'FREE' && a0b.tier === 'FREE', `${controlsInfo()}; ${a0.status} ${a0.tier} / ${a0b.tier}`);
-
-    // the admin page as the QA admin (MFA-elevated session cookies; no password, no captcha)
+    // L-1 first (read-only, nothing written): the browser sign-in takes seconds, so it runs BEFORE L-0's two anonymous
+    // requests — the cached FREE entry they leave is then seconds old when L-2 reads it (60 s backstop)
+    // (the QA admin: MFA-elevated session cookies; no password, no captcha)
     const ctx = await browser.newContext();
     await qaBrowserLogin(ctx, ADMIN, BASE);
     const page = await ctx.newPage();
     page.setDefaultTimeout(PAGE_MS);
-    await page.goto(BASE + '/admin/access', { waitUntil: 'load' });
-    await page.locator('#ap-kind').selectOption('LESSON');
-    await page.locator('#ap-key').fill(id);
-    await page.locator('#ap-tier').selectOption('PRO');
-    await page.getByRole('button', { name: 'Save this item' }).click();
-    await page.getByText(`LESSON ${id} is now Pro.`).waitFor({ state: 'visible' });
-    const a1 = await anonTier(route);
-    chk('L-1 the admin sets the lesson to Pro on /admin/access → the NEXT anonymous request shows PRO', a1.tier === 'PRO', `${a1.status} ${a1.tier}`);
+    const pageErrors = [];
+    page.on('pageerror', (e) => pageErrors.push(String(e.message).slice(0, 120)));
+    const ar = await page.goto(BASE + '/admin/access', { waitUntil: 'load' });
+    const accessHtml = await page.content();
+    const formCount = await page.locator('#ap-kind').count();
+    const l1 = { status: ar ? ar.status() : 0, form: formCount > 0 || /id="ap-kind"/.test(accessHtml), boundary: ERROR_BOUNDARY.test(accessHtml), errors: pageErrors.slice() };
+    await ctx.close();
 
-    // a write outside the app: the service role, no cache invalidation
-    const { error: wErr } = await admin.rpc('fn_access_policy_set', { p_kind: 'LESSON', p_key: id, p_tier: 'FREE', p_actor_id: null, p_actor_email: 'gate:LESSON-PERF-B3' });
+    const a0 = await anonTier(route);
+    const a0b = await anonTier(route);
+    chk('L-0 preconditions: paywall OFF, QA test lesson without its own row, LESSON default FREE, no QA-student row for it; anonymous page → FREE (twice)', controlsOk && a0.status === 200 && a0.tier === 'FREE' && a0b.tier === 'FREE', `${controlsInfo()}; ${a0.status} ${a0.tier} / ${a0b.tier}`);
+    // RBAC-FIX R-A: owner-only page (pricing.manage) — the QA admin (Admin preset) is refused; the owner checks the signed-in view
+    chk('L-1 the QA admin opens /admin/access (pricing.manage, owner-only) → 404, no policy form (#ap-kind), no error boundary / client exception; nothing written through the app',
+      l1.status === 404 && !l1.form && !l1.boundary && l1.errors.length === 0, `${l1.status}${l1.form ? ' form present' : ''}${l1.boundary ? ' error-boundary' : ''} ${l1.errors.join(' | ')}`);
+
+    // RBAC-FIX R-A: a write outside the app (the service role, no cache invalidation) to PRO — the owner's save on
+    // /admin/access is not reachable from automation any more (see the header: PAY1-B3 P4-08 proves its invalidation)
+    const { error: wErr } = await admin.rpc('fn_access_policy_set', { p_kind: 'LESSON', p_key: id, p_tier: 'PRO', p_actor_id: null, p_actor_email: 'gate:LESSON-PERF-B3' });
     const st = await studentTier(route);
     const a2 = await anonTier(route);
-    chk('L-2 a write outside the app (no invalidation) → the signed-in QA student sees FREE at once (live); the anonymous page still shows the cached PRO', !wErr && st.status === 200 && st.tier === 'FREE' && a2.tier === 'PRO',
-      `${wErr ? `write failed (${wErr.code || String(wErr.message || 'network').slice(0, 60)})` : 'written'}; student ${st.status} ${st.tier}; anonymous ${a2.tier}`);
+    chk('L-2 a write outside the app (no invalidation) sets PRO → the signed-in QA student sees PRO at once (live); the anonymous page still shows the cached FREE', !wErr && st.status === 200 && st.tier === 'PRO' && a2.status === 200 && a2.tier === 'FREE',
+      `${wErr ? `write failed (${wErr.code || String(wErr.message || 'network').slice(0, 60)})` : 'written'}; student ${st.status} ${st.tier}; anonymous ${a2.status} ${a2.tier}`);
 
-    await page.goto(BASE + '/admin/access', { waitUntil: 'load' });
-    const row = page.locator('li', { hasText: id });
-    await row.getByRole('button', { name: 'Use the default' }).click();
-    await page.getByText(`LESSON ${id} now follows its default.`).waitFor({ state: 'visible' });
-    const a3 = await anonTier(route);
-    chk('L-3 the admin clicks "Use the default" → the NEXT anonymous request shows FREE again', a3.tier === 'FREE', `${a3.status} ${a3.tier}`);
-    await ctx.close();
+    // the row cleared again with the service role (the cache TTL is NOT awaited)
+    const { error: cErr } = await admin.rpc('fn_access_policy_clear', { p_kind: 'LESSON', p_key: id, p_actor_id: null, p_actor_email: 'gate:LESSON-PERF-B3' });
+    const st3 = await studentTier(route);
+    chk('L-3 the service role clears the row → the signed-in QA student sees FREE again at once (live; no cache wait)', !cErr && st3.status === 200 && st3.tier === 'FREE',
+      `${cErr ? `clear failed (${cErr.code || String(cErr.message || 'network').slice(0, 60)})` : 'cleared'}; student ${st3.status} ${st3.tier}`);
   } catch (e) {
     chk('L-x the gate ran to the end', false, e && e.message ? e.message.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '[id]') : e);
   } finally {

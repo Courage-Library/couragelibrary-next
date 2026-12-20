@@ -77,7 +77,7 @@ function cleanNode(node: SyllabusNodeInput): Record<string, Json> | null {
 }
 
 export async function createSyllabusDraftAction(examId: string, examCycleId: string | null, fromVersionId: string | null) {
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "syllabus.edit" });
   if (!__auth.ok) return __auth;
   if (!isUuid(examId) || (examCycleId !== null && !isUuid(examCycleId)) || (fromVersionId !== null && !isUuid(fromVersionId))) return invalid("draft request");
   const supabase = await createServerSupabaseClient();
@@ -94,7 +94,7 @@ export async function createSyllabusDraftAction(examId: string, examCycleId: str
 }
 
 export async function upsertSyllabusNodeAction(versionId: string, node: SyllabusNodeInput) {
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "syllabus.edit" });
   if (!__auth.ok) return __auth;
   const clean = node && typeof node === "object" ? cleanNode(node) : null;
   if (!isUuid(versionId) || !clean) return invalid("node");
@@ -108,7 +108,7 @@ export async function upsertSyllabusNodeAction(versionId: string, node: Syllabus
 }
 
 export async function moveSyllabusNodeAction(versionId: string, nodeId: string, newParentId: string | null, displayOrder: number | null) {
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "syllabus.edit" });
   if (!__auth.ok) return __auth;
   if (!isUuid(versionId) || !isUuid(nodeId) || (newParentId !== null && !isUuid(newParentId))) return invalid("move");
   if (displayOrder !== null && (!Number.isInteger(displayOrder) || displayOrder < 0 || displayOrder > 100000)) return invalid("position");
@@ -124,7 +124,7 @@ export async function moveSyllabusNodeAction(versionId: string, nodeId: string, 
 }
 
 export async function deleteSyllabusNodeAction(versionId: string, nodeId: string) {
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "syllabus.edit" });
   if (!__auth.ok) return __auth;
   if (!isUuid(versionId) || !isUuid(nodeId)) return invalid("node");
   const supabase = await createServerSupabaseClient();
@@ -136,7 +136,7 @@ export async function deleteSyllabusNodeAction(versionId: string, nodeId: string
 }
 
 export async function setUnitMappingsAction(versionId: string, nodeId: string, topicIds: string[], weights: number[] | null) {
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "syllabus.edit" });
   if (!__auth.ok) return __auth;
   if (!isUuid(versionId) || !isUuid(nodeId) || !Array.isArray(topicIds) || topicIds.length > 200 || !topicIds.every(isUuid)) return invalid("topics");
   if (weights !== null && (!Array.isArray(weights) || weights.length !== topicIds.length || !weights.every((w) => typeof w === "number" && Number.isFinite(w)))) return invalid("weights");
@@ -152,7 +152,7 @@ export async function setUnitMappingsAction(versionId: string, nodeId: string, t
 }
 
 export async function validateSyllabusVersionAction(versionId: string) {
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "syllabus.edit" });
   if (!__auth.ok) return __auth;
   if (!isUuid(versionId)) return invalid("version");
   const supabase = await createServerSupabaseClient();
@@ -170,7 +170,7 @@ export async function validateSyllabusVersionAction(versionId: string) {
  * (the same rights as "Archive" on the versions page). RPC-only, like every syllabus action.
  */
 export async function publishSyllabusVersionAction(versionId: string, opts: { archiveOtherIds?: string[]; confirm?: string } = {}) {
-  const __auth = await guardAdminAction();
+  const __auth = await guardAdminAction({ permission: "syllabus.publish" });
   if (!__auth.ok) return __auth;
   if (!isUuid(versionId)) return invalid("version");
   const archiveOtherIds = Array.isArray(opts.archiveOtherIds) ? opts.archiveOtherIds : [];
@@ -202,7 +202,7 @@ export async function publishSyllabusVersionAction(versionId: string, opts: { ar
 
 /** ADMIN ONLY. DRAFT or PUBLISHED → ARCHIVED. */
 export async function archiveSyllabusVersionAction(versionId: string) {
-  const __auth = await guardAdminAction();
+  const __auth = await guardAdminAction({ permission: "syllabus.publish" });
   if (!__auth.ok) return __auth;
   if (!isUuid(versionId)) return invalid("version");
   const supabase = await createServerSupabaseClient();
@@ -240,7 +240,7 @@ const isImportContext = (v: unknown): v is { examSlug: string; cycleYears: numbe
  * EXAM_MISMATCH / CYCLE_NOT_FOUND hints; fn_syllabus_import_draft re-checks both.
  */
 export async function previewSyllabusImportAction(examId: string, rawText: string, context: { examSlug: string; cycleYears: number[] }) {
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "syllabus.edit" });
   if (!__auth.ok) return __auth;
   if (!isUuid(examId) || typeof rawText !== "string" || rawText.length > MAX_IMPORT_CHARS || !isImportContext(context)) return invalid("import request");
   const checked = validateImportText(rawText);
@@ -281,7 +281,7 @@ export async function previewSyllabusImportAction(examId: string, rawText: strin
  * re-validation, version + nodes + mappings + audit row in one transaction). Never publishes; never creates topics.
  */
 export async function importSyllabusDraftAction(examId: string, rawText: string) {
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "syllabus.edit" });
   if (!__auth.ok) return __auth;
   if (!isUuid(examId) || typeof rawText !== "string" || rawText.length > MAX_IMPORT_CHARS) return invalid("import request");
   const checked = validateImportText(rawText);

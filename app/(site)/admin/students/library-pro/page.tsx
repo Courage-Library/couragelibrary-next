@@ -16,7 +16,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * Students — one read, no per-grant lookups); ?member=<id> (from a Students panel) pre-fills the "Give Library Pro" panel.
  */
 export default async function AdminProLibraryPage({ searchParams }: { searchParams: Promise<{ member?: string }> }) {
-  await requireAdminPage({ path: "/admin/students/library-pro" });
+  await requireAdminPage({ permission: "pro.grant", path: "/admin/students/library-pro" });
   const sp = await searchParams;
   const now = Date.now();
   const [{ data }, accounts] = await Promise.all([

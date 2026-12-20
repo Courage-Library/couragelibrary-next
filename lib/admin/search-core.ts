@@ -30,10 +30,12 @@ export function likePattern(q: string): string {
   return `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
 }
 
-export function searchableGroups(role: "admin" | "staff", supportEnabled: boolean): SearchGroup[] {
-  const g: SearchGroup[] = ["Questions"];
-  if (role === "admin") g.push("Users");
-  if (supportEnabled) g.push("Tickets");
+/** RBAC-FIX R-A: each group needs the permission of its page (questions.view, students.view_basic, tickets.view). */
+export function searchableGroups(v: { questions: boolean; users: boolean; tickets: boolean }, supportEnabled: boolean): SearchGroup[] {
+  const g: SearchGroup[] = [];
+  if (v.questions) g.push("Questions");
+  if (v.users) g.push("Users");
+  if (supportEnabled && v.tickets) g.push("Tickets");
   return g;
 }
 

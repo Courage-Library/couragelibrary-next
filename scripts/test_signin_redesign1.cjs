@@ -287,20 +287,27 @@ const AUTH_LOGIC_PINS = {
   "lib/auth/google-new-user.ts": "bf7a19f91843e0f9",
   "lib/auth/google-nonce-core.ts": "3826049f916e3596",
   "lib/auth/google-nonce.ts": "724d480eb17755e1",
-  "lib/auth/google-signin.ts": "0a0273c35960c219",
+  // RBAC-FIX R-A (owner GO 2026-12-20): comment only (where roles come from)
+  "lib/auth/google-signin.ts": "3587331ccb15e90e",
   "lib/auth/messages.ts": "222f7d97e1088487",
   "lib/auth/mfa-ui.ts": "ceaefb1c7d6cb1c9",
   "lib/auth/mfa.ts": "7762c44cea0772a1",
-  // RBAC-FIX 178 (owner decisions 2026-12-20): the fixed permission list — pure data, no sign-in logic, nothing imports it yet
-  "lib/auth/permissions.ts": "32ba372bd3c6a6fe",
+  // RBAC-FIX 178 (owner decisions 2026-12-20): the fixed permission list — pure data, no sign-in logic; R-A: + exams.branding,
+  // system.branding, Staff + tickets.reply (owner GO 2026-12-20)
+  "lib/auth/permissions.ts": "5f53ea0dd52f3afb",
+  // RBAC-FIX R-A (owner GO 2026-12-20): the session's team access, read once per request (fn_my_access); no sign-in logic
+  "lib/auth/access.ts": "b063f13b377cfbf8",
   "lib/auth/refused-google-delete.ts": "2b7a418640e139a9",
-  "lib/auth/require-admin.ts": "7d8daf79093c35e7",
-  "lib/auth/require-faculty.ts": "ec577b347fe280e3",
+  // RBAC-FIX R-A: every guard names its permission (team tables, not app_metadata); faculty → the *_self helpers
+  "lib/auth/require-admin.ts": "f5307486a6a66c80",
+  "lib/auth/require-faculty.ts": "f0c356736be4eb5f",
   "lib/auth/safe-redirect.ts": "3d8d128b94e4ef43",
   "lib/auth/session-state.ts": "b3e6619f5c1cd2fe",
   "lib/auth/session.ts": "3b166705a01d30d2",
   "lib/auth/signed-in-routes.ts": "9ffff4c790abe258",
   "lib/auth/signup-availability.ts": "ba7561660382e2e3",
+  // RBAC-FIX R-A: team role labels for admin lists (service-role fn_team_roles_of); no sign-in logic
+  "lib/auth/team-roles.server.ts": "9d130e6064d4b6fb",
   "lib/supabase/auth-fetch.ts": "4c4799d5054143b0",
   "lib/supabase/client.ts": "4649ef151d4b5623",
   "lib/supabase/middleware.ts": "dcb8564ce7d43594",

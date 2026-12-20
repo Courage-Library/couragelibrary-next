@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
  * ADMIN-SEC-1: in review, the checklist shows the signed-in reviewer's SAVED points (saved after the version's last change).
  */
 export default async function KnowledgeDocumentPage({ params }: { params: Promise<{ id: string }> }) {
-  const ctx = await requireAdminPage({ allowStaff: true, path: "/admin/knowledge" });
+  const ctx = await requireAdminPage({ permission: "knowledge.edit", path: "/admin/knowledge" });
   const id = cleanId((await params).id);
   if (!id) notFound();
   const detail = (await AdminExamKnowledgeService.getDocumentDetail(id).catch(() => null)) as DocumentDetail | null;

@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminRewardsPage() {
-  await requireAdminPage({ path: "/admin/rewards" }); // SEC-1C: admin only
+  await requireAdminPage({ permission: "rewards.manage", path: "/admin/rewards" }); // SEC-1C: admin only
   const data = await GamificationService.getAdminRewardsStudioData();
   return <RewardsStudioView initialData={data} />;
 }

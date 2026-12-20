@@ -7,7 +7,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await guardAdminRoute({ allowStaff: true });
+    const authCheck = await guardAdminRoute({ permission: "current_affairs.edit" });
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;
@@ -42,7 +42,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await guardAdminRoute({ allowStaff: true });
+    const authCheck = await guardAdminRoute({ permission: "current_affairs.edit" });
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;
@@ -91,7 +91,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await guardAdminRoute({ allowStaff: true });
+    const authCheck = await guardAdminRoute({ permission: "current_affairs.delete" });
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;

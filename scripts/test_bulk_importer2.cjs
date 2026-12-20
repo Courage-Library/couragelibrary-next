@@ -126,12 +126,15 @@ const F = {
   reviewQueue: 'components/admin/questions/review-queue.tsx',
   adminActions: 'app/(site)/admin/actions.ts',
 };
+const STAFF_B2 = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets.staff.permissions; // RBAC-FIX R-A
 const SRC = Object.fromEntries(Object.entries(F).map(([k, v]) => [k, read(v)]));
 
 // --------------------------------------------------------------------------------------------------------- B-01 route
 function ruleRoute(s, navOverride) {
   const page = code(s.page);
-  assert(/^\s*const ctx = await requireAdminPage\(\{ allowStaff: true, path: "\/admin\/questions\/add\/bulk" \}\);/m.test(page) && page.indexOf('requireAdminPage(') < page.indexOf('getAdminCategories('), 'bulk page: the staff guard is not first');
+  // RBAC-FIX R-A: the staff guard names questions.add, a key the Staff preset holds (was allowStaff: true)
+  assert(STAFF_B2.includes('questions.add'), 'questions.add is in the Staff preset');
+  assert(/^\s*const ctx = await requireAdminPage\(\{ permission: "questions\.add", path: "\/admin\/questions\/add\/bulk" \}\);/m.test(page) && page.indexOf('requireAdminPage(') < page.indexOf('getAdminCategories('), 'bulk page: the staff guard is not first');
   assert(!/AddQuestionsShell|AddQuestionsTabs|Add questions/.test(page), 'bulk page: the Add questions shell / title / tabs are back');
   assert(/<StudioPageHeader\s+title="Bulk importer"/.test(code(s.studio)), 'the h1 is not "Bulk importer"');
   const ui = code(s.ui);
@@ -256,7 +259,7 @@ function ruleReadOnly(s) {
   const fns = [...a.matchAll(/export async function (\w+)\([^)]*\) \{\n([\s\S]*?)\n\}/g)];
   assert(fns.length === 3, `actions: ${fns.length} exported (want 3)`);
   for (const [, name, b] of fns) {
-    assert(/^\s*const __auth = await guardAdminAction\(\{ allowStaff: true \}\);\n\s*if \(!__auth\.ok\) return __auth;/.test(b), `${name}: the guard is not first`);
+    assert(/^\s*const __auth = await guardAdminAction\(\{ permission: "questions\.add" \}\);\n\s*if \(!__auth\.ok\) return __auth;/.test(b), `${name}: the guard is not first`); // RBAC-FIX R-A
     assert(/sanitizeActionResult\(/.test(b), `${name}: result not sanitized`);
   }
   assert(/^"use server";/.test(s.actions) && /^import "server-only";/.test(s.reads), 'actions / reads: wrong module kind');
@@ -465,7 +468,7 @@ function ruleImages(studio) {
   await test('B-03 the new data is read-only; actions guard first; Review uses the existing batch filter', async () => {
     ruleReadOnly(SRC);
     await fires(() => ruleReadOnly({ ...SRC, reads: swap(SRC.reads, '.from("question_import_batches")\n    .select("id")', '.from("question_import_batches").delete()\n    .select("id")') }), 'a delete in the reads');
-    await fires(() => ruleReadOnly({ ...SRC, actions: swap(SRC.actions, '  const __auth = await guardAdminAction({ allowStaff: true });\n  if (!__auth.ok) return __auth;\n  const data = await loadRecentImports', '  const __auth = { ok: true, userId: "" };\n  const data = await loadRecentImports') }), 'an action without its guard');
+    await fires(() => ruleReadOnly({ ...SRC, actions: swap(SRC.actions, '  const __auth = await guardAdminAction({ permission: "questions.add" });\n  if (!__auth.ok) return __auth;\n  const data = await loadRecentImports', '  const __auth = { ok: true, userId: "" };\n  const data = await loadRecentImports') }), 'an action without its guard');
     await fires(() => ruleReadOnly({ ...SRC, reviewPage: swap(SRC.reviewPage, 'AdminQuestionFactoryService.listReviewQueue({ batchId, limit: 500 })', 'createAdminServerSupabaseClient().from("question_versions").select("*")') }), 'Review reads the table itself');
     return '3 actions, 3 loaders';
   });

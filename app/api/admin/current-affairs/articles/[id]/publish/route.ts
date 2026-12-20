@@ -8,7 +8,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const authCheck = await guardAdminRoute({ allowStaff: true });
+    const authCheck = await guardAdminRoute({ permission: "current_affairs.publish" });
     if (!authCheck.ok) return authCheck.response;
 
     const { id } = await params;

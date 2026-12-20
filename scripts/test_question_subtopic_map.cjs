@@ -34,8 +34,8 @@
  *   S-11 the SECDEF allow-list: the writer B-service, no client, search_path "", the rule line (max total and B-service
  *        raised by exactly 1), max total 136 / B-service 43; the INVOKER helpers not listed
  * App (static):
- *   A-1 the page: requireAdminPage({ allowStaff: true, path }) first
- *   A-2 the actions: "use server"; every exported action starts with guardAdminAction({ allowStaff: true }); no actor
+ *   A-1 the page: requireAdminPage({ permission: "questions.edit", path }) first (RBAC-FIX R-A; was allowStaff)
+ *   A-2 the actions: "use server"; every exported action starts with guardAdminAction({ permission: "questions.edit" }); no actor
  *       argument; sanitized results
  *   A-3 the service: the ONLY write of questions.subtopic_id is the fn_question_subtopic_apply RPC with the signed-in actor;
  *       suggestions are only INSERTED (never updated / deleted); the AI paste goes through extractJson +
@@ -307,10 +307,12 @@ function s11(allow = SRC.allow) {
   const e = a.functions['fn_question_subtopic_apply(p_items jsonb, p_actor_id uuid, p_actor_email text)'];
   // + the LATER reviewed raise RBAC-FIX (178: +7 total, +6 client / A, +1 B-service), with its rule line
   const rbac178 = a.rules.some((r) => /^RBAC-FIX 178 \(owner decisions 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md\): max total \/ client_executable_callable \/ A raised by exactly 6 for fn_is_owner, /.test(r));
+  // + RBAC-FIX 179 (+5 total, client / A net +1, B-service +4, anon_or_public +1 for fn_has_permission), with its rule line
+  const rbac179 = a.rules.some((r) => /^RBAC-FIX 179 \(owner GO 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md §4b\/§7\/§9\): max total raised by exactly 5 /.test(r));
   const ok = e && e.class === 'B-service' && Array.isArray(e.client) && e.client.length === 0 && e.search_path === '""' && /^QUESTION-SUBTOPIC-MAP \(migration 164/.test(e.reason || '')
     && a.rules.some((r) => /^QUESTION-SUBTOPIC-MAP \(migration 164, owner Step 0 decisions 2026-12-09\): max total raised by exactly 1 and B-service by 1 for fn_question_subtopic_apply /.test(r))
     // + the LATER reviewed raise SECURITY-HARDENING (167, +1 total / B-service for fn_qa_fixture_purge_questions), with its rule line
-    && a.max.total === 136 + (a.rules.some((r) => /^SECURITY-HARDENING \(migration 167, owner answers 2026-12-10\): max total raised by exactly 1 and B-service by 1 for fn_qa_fixture_purge_questions /.test(r)) ? 1 : 0) + (rbac178 ? 7 : 0) && a.max['B-service'] === 43 + (a.rules.some((r) => /^SECURITY-HARDENING \(migration 167, owner answers 2026-12-10\): max total raised by exactly 1 and B-service by 1 for fn_qa_fixture_purge_questions /.test(r)) ? 1 : 0) + (rbac178 ? 1 : 0) && a.max.client_executable_callable === 62 + (rbac178 ? 6 : 0) && a.max.A === 62 + (rbac178 ? 6 : 0) && a.max.anon_or_public === 10
+    && a.max.total === 136 + (a.rules.some((r) => /^SECURITY-HARDENING \(migration 167, owner answers 2026-12-10\): max total raised by exactly 1 and B-service by 1 for fn_qa_fixture_purge_questions /.test(r)) ? 1 : 0) + (rbac178 ? 7 : 0) + (rbac179 ? 5 : 0) && a.max['B-service'] === 43 + (a.rules.some((r) => /^SECURITY-HARDENING \(migration 167, owner answers 2026-12-10\): max total raised by exactly 1 and B-service by 1 for fn_qa_fixture_purge_questions /.test(r)) ? 1 : 0) + (rbac178 ? 1 : 0) + (rbac179 ? 4 : 0) && a.max.client_executable_callable === 62 + (rbac178 ? 6 : 0) + (rbac179 ? 1 : 0) && a.max.A === 62 + (rbac178 ? 6 : 0) + (rbac179 ? 1 : 0) && a.max.anon_or_public === 10 + (rbac179 ? 1 : 0)
     && !Object.keys(a.functions).some((k) => /fn_question_subtopic_(fits|suggestions_guard)/.test(k))
     && a.functions['fn_publish_question_version(p_version_id uuid, p_actor uuid)']?.class === 'B-service';
   return { ok: Boolean(ok), detail: JSON.stringify({ e, max: a.max }) };
@@ -320,7 +322,8 @@ function s11(allow = SRC.allow) {
 function a1(page = SRC.page) {
   const i = page.indexOf('export default async function');
   const body = page.slice(i);
-  const g = body.indexOf('await requireAdminPage({ allowStaff: true, path: "/admin/questions/subtopics" })');
+  // RBAC-FIX R-A: the guard names its permission (questions.edit = ROUTE_PERMISSIONS; the Staff preset holds it — A-5)
+  const g = body.indexOf('await requireAdminPage({ permission: "questions.edit", path: "/admin/questions/subtopics" })');
   const s = body.indexOf('SubtopicMapService.screen()');
   return { ok: g > 0 && s > g, detail: '' };
 }
@@ -328,7 +331,7 @@ function a2(actions = SRC.actions) {
   const fns = [...actions.matchAll(/export async function (\w+)\(([^)]*)\) \{\n([\s\S]*?)\n\}/g)];
   const bad = [];
   for (const [, name, args, body] of fns) {
-    if (!/^  const __auth = await guardAdminAction\(\{ allowStaff: true \}\);\n  if \(!__auth\.ok\) return __auth;/.test(body)) bad.push(`${name}: not guarded first`);
+    if (!/^  const __auth = await guardAdminAction\(\{ permission: "questions\.edit" \}\);\n  if \(!__auth\.ok\) return __auth;/.test(body)) bad.push(`${name}: not guarded first`);
     if (/actor/i.test(args)) bad.push(`${name}: takes an actor`);
     if (!/sanitizeActionResult\(/.test(body)) bad.push(`${name}: result not sanitized`);
   }
@@ -342,7 +345,7 @@ function a3(svc = SRC.svc) {
     ai: /const ex = extractJson\(json\);/.test(svc) && /checkSubtopicAiPaste\(ex\.data, \{/.test(svc) && /source: "ai"/.test(svc),
     keyword: /\.filter\(\(s\) => s\.subtopicId && storedSource\(s\.kind\)\)/.test(svc),
     paged: /readAllRows<QuestionRow>\(/.test(svc) && /\.range\(from, to\)/.test(svc),
-    guard: /guardAdminAction\(\{ allowStaff: true \}\)/.test(svc) && /import "server-only";/.test(svc),
+    guard: /guardAdminAction\(\{ permission: "questions\.edit" \}\)/.test(svc) && /import "server-only";/.test(svc),
   };
   return { ok: Object.values(parts).every(Boolean), detail: JSON.stringify(parts) };
 }
@@ -368,15 +371,18 @@ try {
   r = s9(); check('S-9 the proof covers writer / helpers / table / trigger / publish / flag; no BEGIN / COMMIT', r.ok, r.detail);
   r = s10(); check('S-10 rollback: restores the 087 publish definition byte-exactly (md5 = the pin), then drops writer, table, trigger fn, rule, column; chain none; proof', r.ok, r.detail);
   r = s11(); check('S-11 SECDEF allow-list: the writer B-service, no client, search_path "", rule line (+1 / +1), max 136 / B-service 43; helpers not listed', r.ok, r.detail);
-  r = a1(); check('A-1 the page: requireAdminPage({ allowStaff: true, path }) before any read', r.ok, r.detail);
-  r = a2(); check('A-2 the actions: "use server", each guarded first (admin + staff), no actor argument, sanitized', r.ok, r.detail);
+  r = a1(); check('A-1 the page: requireAdminPage({ permission: "questions.edit", path }) before any read', r.ok, r.detail);
+  r = a2(); check('A-2 the actions: "use server", each guarded first (questions.edit: Admin + Staff presets), no actor argument, sanitized', r.ok, r.detail);
   r = a3(); check('A-3 the service: the only subtopic write is the apply RPC with the signed-in actor; suggestions insert-only; AI paste through extractJson + the strict checker; keyword rows for single / matched only; paged reads', r.ok, r.detail);
   r = a4(); check('A-4 the screen: evidence as text (no innerHTML), no Devanagari, content displays marked, writes through applySubtopicsAction', r.ok, r.detail);
   // ADMIN-UX-11 (owner D6): Subtopics is not a tab — the Bank's "No subtopic" view opens the same staff page
   check('A-5 staff reach the subtopic review: Bank "No subtopic" → /admin/questions/subtopics (staff guard first), under Questions (staff)',
     /<Link href="\/admin\/questions\/subtopics"/.test(read('components/admin/admin-question-manager.tsx'))
-      && /await requireAdminPage\(\{ allowStaff: true, path: "\/admin\/questions\/subtopics" \}\); \/\/ first/.test(read('app/(site)/admin/questions/subtopics/page.tsx'))
-      && /label: "Questions", href: "\/admin\/questions", icon: "questions", access: "staff"/.test(SRC.nav));
+      && /await requireAdminPage\(\{ permission: "questions\.edit", path: "\/admin\/questions\/subtopics" \}\); \/\/ first/.test(read('app/(site)/admin/questions/subtopics/page.tsx'))
+      // RBAC-FIX R-A: "staff" = the Staff preset holds the Questions entry's key and the page's key (none owner-only)
+      && /label: "Questions", href: "\/admin\/questions", icon: "questions", permission: "questions\.view"/.test(SRC.nav)
+      && /\["\/admin\/questions\/subtopics", "questions\.edit"\]/.test(SRC.nav)
+      && ((p) => ['questions.view', 'questions.edit'].every((k) => p.presets.staff.permissions.includes(k) && !p.ownerOnly.includes(k)))(require('./lib/rbac-access-fixture.cjs').readPresets(ROOT)));
   {
     const ex = SRC.types.slice(SRC.types.indexOf('      exams: {'), SRC.types.indexOf('Relationships', SRC.types.indexOf('      exams: {')));
     check('A-6 types/database.ts: exams.require_subtopic_on_publish (Row / Insert / Update), the table, the 2 callable functions',
@@ -415,11 +421,11 @@ try {
     ['N-8 the rule without the parent check → S-6', () => s6(brk(SRC.mig, 'JOIN public.canonical_taxonomy_nodes s ON s.parent_id = q.canonical_topic_id', 'JOIN public.canonical_taxonomy_nodes s ON true')).ok],
     ['N-9 the flag set on every exam → S-8', () => s8(brk(SRC.mig, " WHERE slug = 'ssc-gd-constable';\n    GET DIAGNOSTICS", ';\n    GET DIAGNOSTICS')).ok],
     ['N-10 the rollback without the restore → S-10', () => s10(SRC.rb.slice(0, SRC.rb.indexOf(PUB_HEAD)) + SRC.rb.slice(SRC.rb.indexOf('$function$;') + '$function$;'.length)).ok],
-    ['N-11 the allow-list max not raised → S-11', () => s11(brk(SRC.allow, '"total": 144', '"total": 143')).ok],
+    ['N-11 the allow-list max not raised → S-11', () => s11(brk(SRC.allow, '"total": 149', '"total": 148')).ok],
     ['N-12 a looser threshold (ratio 1) → P-1', () => p1(brk(SRC.suggest, 'export const SUGGEST_MIN_LEAD = 1;', 'export const SUGGEST_MIN_LEAD = 0;')).ok],
     ['N-13 the AI checker accepting an unknown question → P-2', () => p2(brk(SRC.ai, '      errors.push({ path: `${p}.question_id`, message: "Not one of this prompt\'s questions (unknown id)." });\n      return;\n', '      accepted.push({ questionId: String(it.question_id), subtopicId: String(it.subtopic_id), rationale: "" });\n      return;\n')).ok],
     ['N-14 the AI checker accepting another topic\'s subtopic → P-2', () => p2(brk(SRC.ai, '? sIds.get(it.subtopic_id.toLowerCase()) : undefined;', '? it.subtopic_id : undefined;')).ok],
-    ['N-15 an action without its guard → A-2', () => a2(brk(SRC.actions, 'export async function applySubtopicsAction(items: ApplyItem[]) {\n  const __auth = await guardAdminAction({ allowStaff: true });\n  if (!__auth.ok) return __auth;\n', 'export async function applySubtopicsAction(items: ApplyItem[]) {\n')).ok],
+    ['N-15 an action without its guard → A-2', () => a2(brk(SRC.actions, 'export async function applySubtopicsAction(items: ApplyItem[]) {\n  const __auth = await guardAdminAction({ permission: "questions.edit" });\n  if (!__auth.ok) return __auth;\n', 'export async function applySubtopicsAction(items: ApplyItem[]) {\n')).ok],
     ['N-16 the service writing questions directly → A-3', () => a3(SRC.svc + '\nexport async function x(db: any) { await db.from("questions").update({ subtopic_id: null }).eq("id", "x"); }\n').ok],
     ['N-17 the screen with dangerouslySetInnerHTML → A-4', () => a4(brk(SRC.ui, '<span className="block text-fg-secondary">{p.evidence}</span>', '<span className="block text-fg-secondary" dangerouslySetInnerHTML={{ __html: p.evidence }} />')).ok],
     ['N-18 not in the offline list → G-1', () => g1(brk(SRC.ci, '          q QUESTION-SUBTOPIC-MAP node scripts/test_question_subtopic_map.cjs || fail=1\n', '')).ok],

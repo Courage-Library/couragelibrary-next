@@ -16,7 +16,11 @@
  *   need a subject/topic must pick an existing node.
  */
 
-import { guardAdminAction } from '@/lib/auth/require-admin';
+import { guardAdminAction, type PermissionRequirement } from '@/lib/auth/require-admin';
+import type { PermissionKey } from '@/lib/auth/permissions';
+
+/** RBAC-FIX R-A: the tree is read by the question, syllabus, mock and master-tree pages. */
+const TREE_READ: readonly PermissionKey[] = ['questions.view', 'taxonomy.manage', 'syllabus.edit', 'syllabus.intake', 'mocks.edit'];
 import { QA_RUN_SLUG_LIKE } from '@/lib/qa/fixtures';
 import type { AppSupabaseClient } from '@/lib/supabase/types';
 import type { Json, TablesInsert } from '@/types/database';
@@ -135,9 +139,9 @@ export function buildTaxonomyTree(nodes: TaxonomyNode[]): TaxonomyTreeNode[] {
 }
 
 export class TaxonomyService {
-  /** SEC-1B Q1: structural writes are admin only; tree reads also allow staff. */
-  private static async requireAdmin(opts: { allowStaff?: boolean } = {}): Promise<AdminContext | null> {
-    const auth = await guardAdminAction({ allowStaff: Boolean(opts.allowStaff) });
+  /** SEC-1B Q1 / RBAC-FIX R-A: structural writes need taxonomy.manage; tree reads any page key that shows the tree. */
+  private static async requireAdmin(permission: PermissionRequirement): Promise<AdminContext | null> {
+    const auth = await guardAdminAction({ permission });
     if (!auth.ok) return null;
     return { userId: auth.userId || null, userEmail: auth.userEmail || 'unknown', supabase: createAdminServerSupabaseClient() };
   }
@@ -170,7 +174,7 @@ export class TaxonomyService {
 
   /** Full tree (all node types, active and inactive), ordered for display. */
   static async listTree(): Promise<TaxonomyResult<TaxonomyTreeNode[]>> {
-    const ctx = await this.requireAdmin({ allowStaff: true });
+    const ctx = await this.requireAdmin(TREE_READ);
     if (!ctx) return fail('UNAUTHORIZED', 'Unauthorized.');
     // QA-FIXTURE-EXCLUSION: CI's per-run QA topics never appear in the owner's master tree
     const { data, error } = await ctx.supabase.from('canonical_taxonomy_nodes').select(NODE_COLUMNS).not('slug', 'like', QA_RUN_SLUG_LIKE).order('hierarchy_path', { ascending: true });
@@ -180,7 +184,7 @@ export class TaxonomyService {
 
   /** Nodes of one type (e.g. SUBJECT for section pickers). */
   static async listNodesByType(nodeType: TaxonomyNodeType, opts: { activeOnly?: boolean } = {}): Promise<TaxonomyResult<TaxonomyNode[]>> {
-    const ctx = await this.requireAdmin({ allowStaff: true });
+    const ctx = await this.requireAdmin(TREE_READ);
     if (!ctx) return fail('UNAUTHORIZED', 'Unauthorized.');
     let query = ctx.supabase.from('canonical_taxonomy_nodes').select(NODE_COLUMNS).eq('node_type', nodeType).not('slug', 'like', QA_RUN_SLUG_LIKE);
     if (opts.activeOnly) query = query.eq('is_active', true);
@@ -190,7 +194,7 @@ export class TaxonomyService {
   }
 
   static async createNode(input: CreateTaxonomyNodeInput): Promise<TaxonomyResult<TaxonomyNode>> {
-    const ctx = await this.requireAdmin();
+    const ctx = await this.requireAdmin('taxonomy.manage');
     if (!ctx) return fail('UNAUTHORIZED', 'Unauthorized.');
     if (!TAXONOMY_NODE_TYPES.includes(input.nodeType)) return fail('VALIDATION', 'Unknown node type.');
     const nameErr = validateNodeName(input.name);
@@ -236,7 +240,7 @@ export class TaxonomyService {
   }
 
   static async renameNode(id: string, name: string, slug?: string): Promise<TaxonomyResult<TaxonomyNode>> {
-    const ctx = await this.requireAdmin();
+    const ctx = await this.requireAdmin('taxonomy.manage');
     if (!ctx) return fail('UNAUTHORIZED', 'Unauthorized.');
     const nameErr = validateNodeName(name);
     if (nameErr) return fail('VALIDATION', nameErr);
@@ -263,7 +267,7 @@ export class TaxonomyService {
 
   /** Sets display_order = position for the given siblings (all must share parentId). */
   static async reorder(parentId: string | null, orderedIds: string[]): Promise<TaxonomyResult<{ updated: number }>> {
-    const ctx = await this.requireAdmin();
+    const ctx = await this.requireAdmin('taxonomy.manage');
     if (!ctx) return fail('UNAUTHORIZED', 'Unauthorized.');
     if (!Array.isArray(orderedIds) || orderedIds.length === 0 || new Set(orderedIds).size !== orderedIds.length) {
       return fail('VALIDATION', 'Provide each sibling id exactly once.');
@@ -294,7 +298,7 @@ export class TaxonomyService {
   }
 
   static async setActive(id: string, isActive: boolean): Promise<TaxonomyResult<TaxonomyNode>> {
-    const ctx = await this.requireAdmin();
+    const ctx = await this.requireAdmin('taxonomy.manage');
     if (!ctx) return fail('UNAUTHORIZED', 'Unauthorized.');
     const before = await this.getNode(ctx, id);
     if (!before) return fail('NOT_FOUND', 'Node not found.');
@@ -323,7 +327,7 @@ export class TaxonomyService {
 
   /** CA-1: Hindi name, subject type (subjects only) and state code (inside a STATE_SPECIFIC subject; the DB enforces it). */
   static async updateDetails(id: string, details: TaxonomyNodeDetails): Promise<TaxonomyResult<TaxonomyNode>> {
-    const ctx = await this.requireAdmin();
+    const ctx = await this.requireAdmin('taxonomy.manage');
     if (!ctx) return fail('UNAUTHORIZED', 'Unauthorized.');
     const before = await this.getNode(ctx, id);
     if (!before) return fail('NOT_FOUND', 'Node not found.');
@@ -361,7 +365,7 @@ export class TaxonomyService {
    * matrix, /learn, exam-topic pages, the sitemap and JSON-LD.
    */
   static async setInternal(id: string, internal: boolean): Promise<TaxonomyResult<TaxonomyNode>> {
-    const ctx = await this.requireAdmin();
+    const ctx = await this.requireAdmin('taxonomy.manage');
     if (!ctx) return fail('UNAUTHORIZED', 'Unauthorized.');
     const before = await this.getNode(ctx, id);
     if (!before) return fail('NOT_FOUND', 'Node not found.');
@@ -383,7 +387,7 @@ export class TaxonomyService {
    * audited TAXONOMY_NODE_CONTENT_SOURCE; other metadata keys are kept.
    */
   static async setContentSource(id: string, source: 'CURRENT_AFFAIRS' | null): Promise<TaxonomyResult<{ id: string; contentSource: string | null }>> {
-    const ctx = await this.requireAdmin();
+    const ctx = await this.requireAdmin('taxonomy.manage');
     if (!ctx) return fail('UNAUTHORIZED', 'Unauthorized.');
     if (source !== null && source !== 'CURRENT_AFFAIRS') return fail('VALIDATION', 'Unknown content source.');
     const { data: row, error: readError } = await ctx.supabase.from('canonical_taxonomy_nodes').select('id, node_type, metadata').eq('id', id).maybeSingle();
@@ -410,7 +414,7 @@ export class TaxonomyService {
    * keys are kept.
    */
   static async setLessonAtTopic(id: string, on: boolean): Promise<TaxonomyResult<{ id: string; lessonAtTopic: boolean }>> {
-    const ctx = await this.requireAdmin();
+    const ctx = await this.requireAdmin('taxonomy.manage');
     if (!ctx) return fail('UNAUTHORIZED', 'Unauthorized.');
     if (typeof on !== 'boolean') return fail('VALIDATION', 'Choose on or off.');
     const { data: row, error: readError } = await ctx.supabase.from('canonical_taxonomy_nodes').select('id, node_type, metadata').eq('id', id).maybeSingle();
@@ -430,7 +434,7 @@ export class TaxonomyService {
 
   /** MASTER-TREE UX: the node lesson state per node — PUBLISHED, DRAFT (any other live status) or absent (none / archived). */
   static async listNodeLessonStatus(): Promise<TaxonomyResult<Record<string, 'DRAFT' | 'PUBLISHED'>>> {
-    const ctx = await this.requireAdmin({ allowStaff: true });
+    const ctx = await this.requireAdmin(TREE_READ);
     if (!ctx) return fail('UNAUTHORIZED', 'Unauthorized.');
     const { data, error } = await ctx.supabase
       .from('learning_documents')
@@ -448,7 +452,7 @@ export class TaxonomyService {
 
   /** CA-1: every alias (EN / HI) of the master tree. */
   static async listAliases(): Promise<TaxonomyResult<TaxonomyAlias[]>> {
-    const ctx = await this.requireAdmin({ allowStaff: true });
+    const ctx = await this.requireAdmin(TREE_READ);
     if (!ctx) return fail('UNAUTHORIZED', 'Unauthorized.');
     const { data, error } = await ctx.supabase
       .from('taxonomy_node_aliases')
@@ -470,7 +474,7 @@ export class TaxonomyService {
 
   /** Adds an alias; the database checks the parent scope and writes the audit row in the same transaction. */
   static async addAlias(nodeId: string, alias: string, language: AliasLanguage): Promise<TaxonomyResult<{ id: string }>> {
-    const ctx = await this.requireAdmin();
+    const ctx = await this.requireAdmin('taxonomy.manage');
     if (!ctx) return fail('UNAUTHORIZED', 'Unauthorized.');
     const aliasErr = validateAlias(alias);
     if (aliasErr) return fail('VALIDATION', aliasErr);
@@ -491,7 +495,7 @@ export class TaxonomyService {
   }
 
   static async removeAlias(aliasId: string): Promise<TaxonomyResult<{ id: string }>> {
-    const ctx = await this.requireAdmin();
+    const ctx = await this.requireAdmin('taxonomy.manage');
     if (!ctx) return fail('UNAUTHORIZED', 'Unauthorized.');
     const { error } = await ctx.supabase.rpc('fn_taxonomy_remove_alias', { p_alias_id: aliasId, p_actor_id: ctx.userId as string, p_actor_email: ctx.userEmail });
     if (error) {
@@ -503,7 +507,7 @@ export class TaxonomyService {
 
   /** Same-level move (a topic to another subject, a subtopic to another topic, a concept to another subtopic). */
   static async moveNode(nodeId: string, newParentId: string, reason?: string): Promise<TaxonomyResult<{ path: string }>> {
-    const ctx = await this.requireAdmin();
+    const ctx = await this.requireAdmin('taxonomy.manage');
     if (!ctx) return fail('UNAUTHORIZED', 'Unauthorized.');
     if (!nodeId || !newParentId) return fail('VALIDATION', 'Choose the node and its new parent.');
     const { data, error } = await ctx.supabase.rpc('fn_taxonomy_move_node', {
@@ -531,7 +535,7 @@ export class TaxonomyService {
     reason: string,
     confirmation: string
   ): Promise<TaxonomyResult<{ repointed: Record<string, number>; childrenMoved: number }>> {
-    const ctx = await this.requireAdmin();
+    const ctx = await this.requireAdmin('taxonomy.manage');
     if (!ctx) return fail('UNAUTHORIZED', 'Unauthorized.');
     if (confirmation !== MERGE_CONFIRM_WORD) return fail('VALIDATION', `Type ${MERGE_CONFIRM_WORD} to confirm the merge.`);
     if (!reason || reason.trim().length < MERGE_REASON_MIN) return fail('VALIDATION', `Give a reason (at least ${MERGE_REASON_MIN} characters).`);
@@ -558,7 +562,7 @@ export class TaxonomyService {
    * SUBTOPIC (subtopic_id). A subject or a concept returns questions = null — never an estimate.
    */
   static async nodeUsage(id: string): Promise<TaxonomyResult<NodeUsage>> {
-    const ctx = await this.requireAdmin();
+    const ctx = await this.requireAdmin('taxonomy.manage');
     if (!ctx) return fail('UNAUTHORIZED', 'Unauthorized.');
     if (!id) return fail('VALIDATION', 'Choose a node.');
     const { data: node, error: nErr } = await ctx.supabase.from('canonical_taxonomy_nodes').select('id, node_type').eq('id', id).maybeSingle();
@@ -584,7 +588,7 @@ export class TaxonomyService {
 
   /** ADMIN-UX-10: the node's audit trail (newest 25) — READ ONLY, admin only, one query. Reorders are logged on the parent. */
   static async nodeHistory(id: string): Promise<TaxonomyResult<NodeHistoryEntry[]>> {
-    const ctx = await this.requireAdmin();
+    const ctx = await this.requireAdmin('taxonomy.manage');
     if (!ctx) return fail('UNAUTHORIZED', 'Unauthorized.');
     if (!id) return fail('VALIDATION', 'Choose a node.');
     const { data, error } = await ctx.supabase

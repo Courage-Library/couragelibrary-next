@@ -4,7 +4,7 @@ import { createAdminServerSupabaseClient } from '@/lib/supabase/server';
 
 export async function GET(req: NextRequest) {
   try {
-    const authCheck = await guardAdminRoute({ allowStaff: true });
+    const authCheck = await guardAdminRoute({ permission: "current_affairs.edit" });
     if (!authCheck.ok) return authCheck.response;
 
     const { searchParams } = new URL(req.url);

@@ -12,7 +12,7 @@ import { UUID_RE, loadImportBatchIds, loadRecentImports, loadSubjectVocab } from
 
 /** a section's topics + subtopics (with keywords) — topic ✓ / ✗, Pick and the suggested subtopic */
 export async function bulkSubjectVocabAction(subjectId: string) {
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "questions.add" });
   if (!__auth.ok) return __auth;
   const id = String(subjectId ?? "");
   if (!UUID_RE.test(id)) return { success: false as const, error: "Choose the section again." };
@@ -22,7 +22,7 @@ export async function bulkSubjectVocabAction(subjectId: string) {
 
 /** the batches of the import the signed-in person just ran (CSV imports they created since `sinceIso`, ≤ 1 day back) */
 export async function bulkImportBatchIdsAction(sinceIso: string) {
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "questions.add" });
   if (!__auth.ok) return __auth;
   const since = Date.parse(String(sinceIso ?? ""));
   if (!Number.isFinite(since) || since < Date.now() - 24 * 3600_000 || since > Date.now() + 60_000) return { success: false as const, error: "Unknown import time." };
@@ -32,7 +32,7 @@ export async function bulkImportBatchIdsAction(sinceIso: string) {
 
 /** recent imports (everyone's; "mine" decided on the server) */
 export async function bulkRecentImportsAction() {
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "questions.add" });
   if (!__auth.ok) return __auth;
   const data = await loadRecentImports(createAdminServerSupabaseClient(), __auth.userId);
   return sanitizeActionResult("bulkRecentImportsAction", data ? { success: true as const, data } : { success: false as const, error: "Recent imports could not be read." });

@@ -219,16 +219,20 @@ test('S-01 admin only: routes, page guards, action guards, client imports', () =
   const nav = read('lib/admin/nav.ts');
   // ADMIN-UX-2 (decision #134): the intake is out of the menu (no "Intakes" tab, no "Syllabus import (being rebuilt)"
   // action) but stays reachable by URL, admin only: ADMIN_ONLY_ROUTES + the page guards below
-  assert(/"\/admin\/syllabus\/intake",/.test(nav) && /"\/admin\/syllabus\/intake\/\[id\]",/.test(nav) && !/href: "\/admin\/syllabus\/intake"/.test(nav), 'ADMIN_ONLY_ROUTES; not in the menu');
+  // RBAC-FIX R-A: "admin only" = the routes are in ROUTE_PERMISSIONS with syllabus.intake, a key the Staff preset lacks
+  // (the layout 404s without it); the pages and every action name that key
+  const { presets } = require(path.join(ROOT, 'scripts/lib/rbac-access-fixture.cjs')).readPresets(ROOT);
+  assert(!presets.staff.permissions.includes('syllabus.intake') && presets.admin.permissions.includes('syllabus.intake'), 'syllabus.intake: the Staff preset must lack it, Admin hold it');
+  assert(/\["\/admin\/syllabus\/intake", "syllabus\.intake"\],/.test(nav) && /\["\/admin\/syllabus\/intake\/\[id\]", "syllabus\.intake"\],/.test(nav) && !/href: "\/admin\/syllabus\/intake"/.test(nav), 'ROUTE_PERMISSIONS (syllabus.intake); not in the menu');
   for (const f of ['app/(site)/admin/syllabus/intake/page.tsx', 'app/(site)/admin/syllabus/intake/[id]/page.tsx']) {
     const s = read(f);
-    assert(/await requireAdminPage\(\{ path: [^}]*\}\)/.test(s) && !/allowStaff/.test(s), `${f}: admin page guard`);
+    assert(/await requireAdminPage\(\{ permission: "syllabus\.intake", path: [^}]*\}\)/.test(s) && !/allowStaff/.test(s), `${f}: admin page guard`);
   }
   const actions = read('app/(site)/admin/syllabus/intake/actions.ts');
   const fns = actions.split(/export async function /).slice(1);
   assert(fns.length === 7, `actions: ${fns.length}`); // + addIntakeCycleAction (CA-4 ruling 1); + bulk / undo (INTAKE-ASSIST-1)
   for (const f of fns) {
-    const at = f.indexOf('const __auth = await guardAdminAction()');
+    const at = f.indexOf('const __auth = await guardAdminAction({ permission: "syllabus.intake" })');
     const body = f.lastIndexOf('{\n', at);
     assert(at > 0 && body > 0 && f.slice(body + 2, at).trim() === '' && !/allowStaff/.test(f), `not guarded first: ${f.slice(0, 40)}`);
   }

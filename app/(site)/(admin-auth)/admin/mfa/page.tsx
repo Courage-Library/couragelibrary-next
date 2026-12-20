@@ -1,4 +1,4 @@
-import { requireAdminPage, sanitizeAdminNext } from "@/lib/auth/require-admin";
+import { requireTeamPage, sanitizeAdminNext } from "@/lib/auth/require-admin";
 import { AdminMfaPanel } from "@/components/admin/admin-mfa-panel";
 import { MfaAccountRow } from "@/components/admin/mfa/mfa-account";
 import { maskEmail } from "@/lib/auth/mfa-ui";
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
  * the guard's own session read (no new read); only the masked string reaches the HTML. `next` is sanitized here, as before.
  */
 export default async function AdminMfaPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
-  const { userEmail } = await requireAdminPage({ allowStaff: true, path: "/admin/mfa", allowAal1: true });
+  const { userEmail } = await requireTeamPage({ path: "/admin/mfa", allowAal1: true });
   const { next } = await searchParams;
   const masked = maskEmail(userEmail);
   const email = footerEmail();

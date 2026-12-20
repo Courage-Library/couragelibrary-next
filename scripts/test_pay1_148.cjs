@@ -145,7 +145,8 @@ function allowCheck(allow, b3) {
   const sum = (re) => after.map((r) => Number((r.match(re) || [])[1] || 0)).reduce((x, y) => x + y, 0);
   const bothLowered = sum(/max total and B-service lowered by exactly (\d+)/);
   const wantTotal = 129 + sum(/max total raised by exactly (\d+)/) + sum(/max total \/ client_executable_callable \/ A raised by exactly (\d+)/) - bothLowered - sum(/max total lowered by exactly (\d+)/);
-  const wantSvc = 37 + sum(/B-service by (\d+)/) - bothLowered;
+  // RBAC-FIX 179 writes its B-service change as "B-service +4" (4 two-argument helpers A → B-service, G6)
+  const wantSvc = 37 + sum(/B-service by (\d+)/) + sum(/, B-service \+(\d+)/) - bothLowered;
   if (allow.max.total !== wantTotal || allow.max['B-service'] !== wantSvc) why.push(`SECDEF max not lowered (total ${allow.max.total} ≠ ${wantTotal}, B-service ${allow.max['B-service']} ≠ ${wantSvc})`);
   if (!allow.rules.some((r) => /^PAY-1 148 .*max total and B-service lowered by exactly 3 /.test(r))
     || !allow.rules.some((r) => /^PAY-1 148 .*max total lowered by exactly 2 /.test(r))) why.push('no 148 rule lines (both lowered by 3; the total alone by 2)');

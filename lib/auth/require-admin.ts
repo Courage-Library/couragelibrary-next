@@ -7,8 +7,10 @@ import "server-only";
  *
  * - Identity comes ONLY from the session (Supabase server client → auth.getUser()). No function
  *   here accepts a caller-supplied user id.
- * - Roles come ONLY from app_metadata.role (writable by the service role alone):
- *     'admin' → admin, 'staff' → staff. user_metadata is never consulted.
+ * - RBAC-FIX R-A (owner decisions 20 Dec 2026): access comes ONLY from the team tables (migration 178) through
+ *   getAccess() / fn_my_access() — the Owner holds every permission, a member the union of its roles' permissions.
+ *   app_metadata and user_metadata decide nothing. EVERY call names its permission (or an any-of list) from
+ *   lib/auth/permissions.ts; gate RBAC-RA pins each call site's key.
  * - AUTH-1 decision #60: there is NO email-based grant. The former ADMIN_EMAILS fallback is removed; an
  *   email address (any provider, verified or not) never makes anyone admin or staff.
  * - Fail-closed: requireAdmin() throws AuthorizationError; the action/route helpers convert that
@@ -16,13 +18,12 @@ import "server-only";
  */
 
 import { NextResponse } from "next/server";
-import { ADMIN_MFA_PATH, adminMfaSatisfied, currentAal, isAdminMfaRequired } from "./mfa";
+import { ADMIN_MFA_PATH } from "./mfa";
 import { notFound, redirect } from "next/navigation";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { sanitizeAdminPath } from "@/lib/auth/safe-redirect";
-import { getSessionState, type SessionState } from "@/lib/auth/session-state";
+import { getAccess, type AccessState } from "@/lib/auth/access";
+import type { PermissionKey } from "@/lib/auth/permissions";
 
-export type AdminRole = "admin" | "staff";
 export type AuthorizationCode = "UNAUTHORIZED" | "FORBIDDEN";
 export type ActionFailureCode = AuthorizationCode | "DB_ERROR" | "VALIDATION";
 
@@ -35,16 +36,24 @@ export class AuthorizationError extends Error {
   }
 }
 
+/** One permission, or a list of which ANY ONE suffices (shared loaders used by several pages). */
+export type PermissionRequirement = PermissionKey | readonly PermissionKey[];
+
 export interface AdminContext {
   userId: string;
-  role: AdminRole;
   /** Session email (used for audit actor_email); empty string if the account has none. */
   userEmail: string;
+  isOwner: boolean;
+  /** the viewer's role names (display only) */
+  roleNames: readonly string[];
+  permissions: ReadonlySet<PermissionKey>;
+  /** Does this session hold `key`? (MFA already applied.) */
+  can: (key: PermissionKey) => boolean;
 }
 
 export interface RequireAdminOptions {
-  /** Also allow app_metadata.role = 'staff'. Default: admin only. */
-  allowStaff?: boolean;
+  /** The permission this action / page / route needs (lib/auth/permissions.ts). Required. */
+  permission: PermissionRequirement;
 }
 
 /** Uniform failure result for server actions. `success: false` keeps legacy callers fail-closed. */
@@ -60,41 +69,27 @@ export interface ActionFailure {
 
 export type GuardResult = ({ ok: true; isAdmin: true } & AdminContext) | ActionFailure;
 
-/** Role of a session user, or null. Pure — exported for tests and for AdminService.checkIsAdminOrStaff. */
-export function resolveRole(user: { email?: string | null; app_metadata?: Record<string, unknown> | null } | null): AdminRole | null {
-  if (!user) return null;
-  const appRole = user.app_metadata?.role;
-  if (appRole === "admin") return "admin";
-  if (appRole === "staff") return "staff";
-  return null;
+/** Pure: does `held` satisfy `need`? An empty any-of list is never satisfied. Exported for tests. */
+export function satisfies(held: ReadonlySet<PermissionKey>, need: PermissionRequirement): boolean {
+  return typeof need === "string" ? held.has(need) : need.length > 0 && need.some((k) => held.has(k));
 }
 
-/**
- * Throws AuthorizationError unless the session user is an admin (or staff when allowStaff).
- */
-export async function requireAdmin(opts: RequireAdminOptions = {}): Promise<AdminContext> {
-  type SessionUser = { id: string; email?: string | null; app_metadata?: Record<string, unknown> | null };
+const MFA_MESSAGE = "Two-step verification is required for admin actions. Verify your authenticator code first.";
+
+function contextOf(s: Extract<AccessState, { state: "user" }>): AdminContext {
+  const permissions = s.access.permissions;
+  return { userId: s.user.id, userEmail: s.user.email ?? "", isOwner: s.access.isOwner, roleNames: s.access.roles, permissions, can: (k) => permissions.has(k) };
+}
+
+/** Throws AuthorizationError unless the session holds the permission (MFA included). */
+export async function requireAdmin(opts: RequireAdminOptions): Promise<AdminContext> {
   // AUTH-1 2a: tri-state read. "error" (Supabase unreachable) is a denial too: admin guards fail closed.
-  let session: SessionState<SessionUser>;
-  let supabase: Awaited<ReturnType<typeof createServerSupabaseClient>> | null = null;
-  try {
-    supabase = await createServerSupabaseClient();
-    session = await getSessionState<SessionUser>(supabase);
-  } catch {
-    session = { state: "error" };
-  }
-  if (session.state === "error") throw new AuthorizationError("UNAUTHORIZED", "We couldn't confirm your sign-in. Please try again.");
-  if (session.state === "none") throw new AuthorizationError("UNAUTHORIZED");
-  const user = session.user;
-  const role = resolveRole(user);
-  if (role === "admin" || (role === "staff" && opts.allowStaff)) {
-    // AUTH-1 2b-3: with ADMIN_MFA_REQUIRED on, an admin / staff session must be AAL2 (fails closed on any error)
-    if (isAdminMfaRequired() && !adminMfaSatisfied(true, supabase ? await currentAal(supabase) : null)) {
-      throw new AuthorizationError("FORBIDDEN", "Two-step verification is required for admin actions. Verify your authenticator code first.");
-    }
-    return { userId: user.id, role, userEmail: user.email ?? "" };
-  }
-  throw new AuthorizationError("FORBIDDEN");
+  const s = await getAccess();
+  if (s.state === "error") throw new AuthorizationError("UNAUTHORIZED", "We couldn't confirm your sign-in. Please try again.");
+  if (s.state === "none") throw new AuthorizationError("UNAUTHORIZED");
+  if (s.access.isTeam && !s.access.mfaOk) throw new AuthorizationError("FORBIDDEN", MFA_MESSAGE);
+  if (!satisfies(s.access.permissions, opts.permission)) throw new AuthorizationError("FORBIDDEN");
+  return contextOf(s);
 }
 
 /** Login page used for anonymous admin page requests. */
@@ -114,40 +109,39 @@ export function sanitizeAdminNext(path: unknown): string {
 export interface RequireAdminPageOptions extends RequireAdminOptions {
   /** This page's path, used only as the post-login `next` target (sanitized). */
   path?: string;
-  /** AUTH-1 2b-3: ONLY the MFA enrol / verify page itself may render for an AAL1 admin session. */
-  allowAal1?: boolean;
+}
+
+async function pageAccess(path: string | undefined): Promise<Extract<AccessState, { state: "user" }>> {
+  const s = await getAccess();
+  if (s.state === "error") redirect(`${SESSION_UNAVAILABLE_PATH}?next=${encodeURIComponent(sanitizeAdminNext(path))}`);
+  if (s.state === "none") redirect(`${ADMIN_LOGIN_PATH}?next=${encodeURIComponent(sanitizeAdminNext(path))}`);
+  return s;
 }
 
 /**
  * SEC-1C page guard (layouts are not security boundaries). Must be the FIRST awaited call in every
  * app/(site)/admin page and generateMetadata, before any data fetch.
- *   anonymous / session error → redirect to login (?next=<sanitized /admin path>)
- *   signed in without a permitted role → notFound()
- * Same session-only identity and resolveRole as requireAdmin; never accepts a user id.
+ *   anonymous / session error → redirect to login / the retry page (?next=<sanitized /admin path>)
+ *   a team member whose session still needs MFA → the MFA page
+ *   no permission (students included) → notFound()
+ * Same session-only identity as requireAdmin; never accepts a user id.
  */
-export async function requireAdminPage(opts: RequireAdminPageOptions = {}): Promise<AdminContext> {
-  type SessionUser = { id: string; email?: string | null; app_metadata?: Record<string, unknown> | null };
-  // AUTH-1 2a: tri-state read. "error" denies (no admin data) and goes to the retry page, never to login.
-  let session: SessionState<SessionUser>;
-  let supabase: Awaited<ReturnType<typeof createServerSupabaseClient>> | null = null;
-  try {
-    supabase = await createServerSupabaseClient();
-    session = await getSessionState<SessionUser>(supabase);
-  } catch {
-    session = { state: "error" };
-  }
-  if (session.state === "error") redirect(`${SESSION_UNAVAILABLE_PATH}?next=${encodeURIComponent(sanitizeAdminNext(opts.path))}`);
-  if (session.state === "none") redirect(`${ADMIN_LOGIN_PATH}?next=${encodeURIComponent(sanitizeAdminNext(opts.path))}`);
-  const user = session.user;
-  const role = resolveRole(user);
-  if (role === "admin" || (role === "staff" && opts.allowStaff)) {
-    // AUTH-1 2b-3: an AAL1 admin / staff session goes to the enrol / verify page (students never reach this branch)
-    if (!opts.allowAal1 && isAdminMfaRequired() && !adminMfaSatisfied(true, supabase ? await currentAal(supabase) : null)) {
-      redirect(`${ADMIN_MFA_PATH}?next=${encodeURIComponent(sanitizeAdminNext(opts.path))}`);
-    }
-    return { userId: user.id, role, userEmail: user.email ?? "" };
-  }
-  notFound();
+export async function requireAdminPage(opts: RequireAdminPageOptions): Promise<AdminContext> {
+  const s = await pageAccess(opts.path);
+  if (s.access.isTeam && !s.access.mfaOk) redirect(`${ADMIN_MFA_PATH}?next=${encodeURIComponent(sanitizeAdminNext(opts.path))}`);
+  if (!satisfies(s.access.permissions, opts.permission)) notFound();
+  return contextOf(s);
+}
+
+/**
+ * Pages every team member may open whatever their permissions: the admin layout and the MFA page itself
+ * (`allowAal1`: ONLY the MFA enrol / verify page renders for a session that still needs MFA). Students → notFound().
+ */
+export async function requireTeamPage(opts: { path?: string; allowAal1?: boolean }): Promise<AdminContext> {
+  const s = await pageAccess(opts.path);
+  if (!s.access.isTeam) notFound();
+  if (!opts.allowAal1 && !s.access.mfaOk) redirect(`${ADMIN_MFA_PATH}?next=${encodeURIComponent(sanitizeAdminNext(opts.path))}`);
+  return contextOf(s);
 }
 
 export function actionFailure(code: ActionFailureCode, message: string): ActionFailure {
@@ -155,7 +149,7 @@ export function actionFailure(code: ActionFailureCode, message: string): ActionF
 }
 
 /** Server-action helper: never throws; returns a uniform denial or the admin context. */
-export async function guardAdminAction(opts: RequireAdminOptions = {}): Promise<GuardResult> {
+export async function guardAdminAction(opts: RequireAdminOptions): Promise<GuardResult> {
   try {
     const ctx = await requireAdmin(opts);
     return { ok: true, isAdmin: true, ...ctx };
@@ -167,7 +161,7 @@ export async function guardAdminAction(opts: RequireAdminOptions = {}): Promise<
 
 /** API-route helper: never throws; a denial carries a ready 401/403 response. */
 export async function guardAdminRoute(
-  opts: RequireAdminOptions = {}
+  opts: RequireAdminOptions
 ): Promise<({ ok: true; isAdmin: true } & AdminContext) | { ok: false; response: NextResponse }> {
   const res = await guardAdminAction(opts);
   if (res.ok) return res;

@@ -45,9 +45,12 @@ test('QR-02 ?question= opens that question once', () => {
 
 test('QR-03 access unchanged: admin-only (decision #79)', () => {
   const page = code(read('app/(site)/admin/support/question-reports/page.tsx'));
-  assert(/await requireAdminPage\(\{ path: "\/admin\/support\/question-reports" \}\);/.test(page) && !/allowStaff/.test(page), 'reports page admin-only');
+  // RBAC-FIX R-A: guards name their permission; admin only = question_reports.manage, a key the Staff preset lacks
+  const qrP = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT);
+  assert(qrP.all.includes('question_reports.manage') && !qrP.presets.staff.permissions.includes('question_reports.manage'), 'the Staff preset must lack question_reports.manage');
+  assert(/await requireAdminPage\(\{ permission: "question_reports\.manage", path: "\/admin\/support\/question-reports" \}\);/.test(page) && !/allowStaff/.test(page), 'reports page admin-only');
   const route = code(read('app/api/admin/reports/update-status/route.ts'));
-  assert(/const authCheck = await guardAdminRoute\(\);/.test(route) && !/allowStaff/.test(route), 'status route admin-only');
+  assert(/const authCheck = await guardAdminRoute\(\{ permission: "question_reports\.manage" \}\);/.test(route) && !/allowStaff/.test(route), 'status route admin-only');
   const svc = code(read('services/admin.service.ts'));
   const fn = svc.slice(svc.indexOf('static async getQuestionReports('), svc.indexOf('static async updateQuestionReportStatus('));
   assert(fn.length > 0 && /createAdminServerSupabaseClient\(\)/.test(fn) && !/createServerSupabaseClient\(\)/.test(fn), 'reports read with the service role only');

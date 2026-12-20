@@ -187,6 +187,8 @@ module.exports = function studentFixture() {
       user_mistake_vault: (params) => (params.has('status') ? { code: '42703', message: 'column user_mistake_vault.status does not exist' } : null),
     },
     rpc: {
+      // RBAC-FIX R-A: the shell's one access read — a student: no team, no permission
+      fn_my_access: { uid: USER, is_owner: false, is_team: false, roles: [], permissions: [], mfa_required: false, aal: 'aal1', mfa_ok: true },
       fn_public_mock_counts: [],
       fn_get_my_onboarding: { completed_at: day(55), language: 'en', exam_slugs: ['ssc-cgl'], exam_ids: [EX.cgl], goal_exam_slugs: ['ssc-cgl'], qualification: 'GRADUATE', home_state: 'Delhi', username: 'brave-tiger' },
       fn_live_course_document_ids: [],

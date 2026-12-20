@@ -491,7 +491,11 @@ async function allUnavailable(mods, load) {
     const bulkFn = fnBody(bulkSrc, 'export async function uploadBulkImportImageAction');
     const rewardFn = fnBody(rewardSrc, 'export async function uploadRewardImageAction');
     assert(bulkFn && rewardFn, 'upload action not found');
-    for (const [name, fn, guard, target] of [['bulk', bulkFn, 'await guardAdminAction({ allowStaff: true });', '"question"'], ['reward', rewardFn, 'await guardAdminAction() /* SEC-1B Q1: admin only */;', '"reward"']]) {
+    // RBAC-FIX R-A: guards name their permission — bulk = questions.add (the Staff preset holds it, as allowStaff before),
+    // reward = rewards.manage (admin only: the Staff preset lacks it)
+    const cfP = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT);
+    assert(cfP.presets.staff.permissions.includes('questions.add') && cfP.all.includes('rewards.manage') && !cfP.presets.staff.permissions.includes('rewards.manage'), 'Staff preset: must hold questions.add and lack rewards.manage');
+    for (const [name, fn, guard, target] of [['bulk', bulkFn, 'await guardAdminAction({ permission: "questions.add" });', '"question"'], ['reward', rewardFn, 'await guardAdminAction({ permission: "rewards.manage" }) /* SEC-1B Q1: admin only */;', '"reward"']]) {
       const g = fn.indexOf(guard);
       const st = fn.indexOf('storeContentImage(');
       assert(g > 0 && st > g && /if \(!\w+\.ok\) return \w+;/.test(fn.slice(g, st)), `${name}: the guard is not first`);
@@ -511,7 +515,7 @@ async function allUnavailable(mods, load) {
     const muts = [
       ['bulk reads a folder', () => ruleActions(mut(bulkSrc, '  const file = formData.get("file");\n  const stored', '  const folder = formData.get("folder");\n  const file = formData.get("file");\n  const stored'), rewardSrc)],
       ['reward allows SVG again', () => ruleActions(bulkSrc, mut(rewardSrc, '  const __auth4', '  const allowedTypes = ["image/svg+xml"];\n  const __auth4'))],
-      ['bulk guard removed', () => ruleActions(mut(bulkSrc, '  const authCheck = await guardAdminAction({ allowStaff: true });\n  if (!authCheck.ok) return authCheck;\n', ''), rewardSrc)],
+      ['bulk guard removed', () => ruleActions(mut(bulkSrc, '  const authCheck = await guardAdminAction({ permission: "questions.add" });\n  if (!authCheck.ok) return authCheck;\n', ''), rewardSrc)],
       ['reward stores to the question bucket', () => ruleActions(bulkSrc, mut(rewardSrc, 'createAdminServerSupabaseClient(), "reward")', 'createAdminServerSupabaseClient(), "question")'))],
     ];
     const missed = muts.filter(([, f]) => {
@@ -536,7 +540,8 @@ async function allUnavailable(mods, load) {
       // IMPORTER-POLISH-B (owner, 2026-12-17): re-pinned — past-paper date and shift, optional CSV columns, AI mark, time-sensitive; gate: test_importer_polish_b.cjs
       // REVIEW-STUDENT-FIXPACK (owner, 2026-12-17): re-pinned — review / publish actions only (via, review session, two admin-only
       // fast-review actions); the import actions are unchanged; gate: test_review_student_fixpack.cjs
-      'actions/question-factory.actions.ts': 'c7aa5d55061938ff',
+      // RBAC-FIX R-A: re-pinned (guard names its permission) — every changed line is a guardAdminAction({ permission }) call
+      'actions/question-factory.actions.ts': '7b17aa46612e454e',
       // IMPORTER-FIXPACK (owner, 2026-12-17): re-pinned — exam by name or slug (F3/F17), the duplicate rule of migration 175 (options +
       // right answer), the raw CSV row text for "incomplete row" (F8); gate: test_importer_fixpack.cjs + db/test-importer-fixpack-local.cjs
       'services/question-factory/question-csv-importer.service.ts': '3fb0fb5014366b13',
@@ -544,10 +549,11 @@ async function allUnavailable(mods, load) {
       // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only the edit / revision functions changed (stored exam, kept authoring
       // data; gate: test_question_edit_fix.cjs); import, review and publish are as on main 44ec9a37
       // REVIEW-STUDENT-FIXPACK (owner, 2026-12-17): re-pinned — only the review / publish part; the import part is as on main bae51cb4
-      'services/question-factory/admin-question-factory.service.ts': 'cd363c93ce7061f6',
+      // RBAC-FIX R-A: re-pinned (guard names its permission) — only requireAdmin(): the guard key list + the internal label from can()
+      'services/question-factory/admin-question-factory.service.ts': '12315bf4b547eae0',
       'services/question-factory/question-factory-importer.service.ts': 'ec264d73c5ba71b2',
       'services/question-factory/question-prompt-builder.service.ts': '248587bff05da43f',
-      'lib/admin/bulk-importer.ts': 'a4fff78bd58c32b1',
+      'lib/admin/bulk-importer.ts': 'dd20d00d09d9e06c', // RBAC-FIX R-A: re-pinned (guard names its permission) — the one guard line
       'lib/admin/csv-parser.ts': '9fc864739c59b8a2',
       'supabase/migrations/20261012000063_qf1_question_factory_core.sql': '5d904c8e09112672',
       'supabase/migrations/20261206000158_exam_question_link_1.sql': '049d508f75e7b98d',
@@ -563,7 +569,8 @@ async function allUnavailable(mods, load) {
     // BULK-IMPORT-IMAGES (owner, 2026-12-16): re-pinned — only questionFormToItem (the question form's image fields) changed
     // IMPORTER-POLISH-B (owner, 2026-12-17): re-pinned — the import record's new cells + AI mark, the form's exam date and shift
     // IMPORTER-FIXPACK (owner, 2026-12-17): re-pinned — importBulkQuestionsAction passes the CSV text (F8)
-    actionsWithoutUpload: '63acfbac22be5ccc',
+    // RBAC-FIX R-A: re-pinned (guard names its permission) — every changed line is a guardAdminAction({ permission }) call
+    actionsWithoutUpload: '3e8740bf9485bf7f',
     studioFns: { 'function handleGeneratePrompt': '9d1a69b6b050efcc', 'function handleCopyPrompt': 'cedb24604fd8d628', 'function handleValidateCsv': 'c34e847a68eebd48', 'async function handleImportToDatabase': '20df203f2fc7dc00' },
   };
   const sha16 = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);

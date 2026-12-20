@@ -296,13 +296,16 @@ const PINS = {
   // IMPORTER-POLISH-B (owner, 2026-12-17): re-pinned — past-paper date and shift, optional CSV columns, AI mark, time-sensitive; gate: test_importer_polish_b.cjs
   // IMPORTER-FIXPACK (owner, 2026-12-17): re-pinned — exam by name or slug (F3/F17), the duplicate rule of migration 175 (options +
   // right answer), the raw CSV row text for "incomplete row" (F8); gate: test_importer_fixpack.cjs + db/test-importer-fixpack-local.cjs
-  'app/(site)/admin/actions.ts': '482c187a0f6239c3',
-  'app/(site)/admin/mock-tests/patterns/from-ai/actions.ts': '654c5593cec33cae',
-  'app/(site)/admin/live-tests/actions.ts': '294c503c1a7ab343',
+  // RBAC-FIX R-A (owner GO 20 Dec 2026): re-pinned (guard names its permission) — the four files below changed ONLY in
+  // their guard lines (guardAdminAction / requireAdmin({ allowStaff }) → { permission: "<key>" }); each key is checked
+  // against the pre-change baseline by test_rbac_ra.cjs
+  'app/(site)/admin/actions.ts': 'caaa66f28019264d',
+  'app/(site)/admin/mock-tests/patterns/from-ai/actions.ts': '1ba0b43d89091cdf',
+  'app/(site)/admin/live-tests/actions.ts': 'ff1b81c688c27710',
   // ADMIN-UX-6 option A (owner-approved): approve checks 10/10 server-side + writes the EXAM_KNOWLEDGE_APPROVE audit row;
   // the service is untouched (its own pin lives in test_admin_ux6_knowledge.cjs K-08)
   // ADMIN-SEC-1 (owner-approved): approve decided from SAVED state (fn_exam_doc_approve); checklist saved per point
-  'actions/admin-exam-knowledge.actions.ts': '752c0902f38bb8b2',
+  'actions/admin-exam-knowledge.actions.ts': 'd7b7a218853b4d4d', // RBAC-FIX R-A: re-pinned (guard names its permission)
 };
 test('P-04 the server actions behind the rolled-out forms are byte-identical (pinned at admin-ux-4) and read the same fields', () => {
   const rule = (get) => {
@@ -348,7 +351,10 @@ test('P-05 internal (QA) exams hidden: toPickerExams drops them (keeps the selec
   const readerRule = (m) => {
     const c = code(m);
     assert(/^import "server-only";/.test(m), 'server-only');
-    const g = c.indexOf('await guardAdminAction({ allowStaff: true })');
+    // RBAC-FIX R-A: the guard names the picker pages' keys (any-of); "staff" = the Staff preset holds one of them
+    const g = c.indexOf('await guardAdminAction({ permission: [');
+    const keys = [...(c.slice(g).match(/^await guardAdminAction\(\{ permission: \[([^\]]*)\]/) || ['', ''])[1].matchAll(/"([a-z_.]+)"/g)].map((x) => x[1]);
+    assert(keys.some((k) => STAFF_UX5.includes(k)), `picker meta guard: no Staff-preset key in [${keys}]`);
     assert(g > 0 && g < c.indexOf('createAdminServerSupabaseClient()') && /if \(!auth\.ok\) return new Map\(\);/.test(c), 'guard before the service-role client');
     assert(!/\.(insert|update|delete|upsert|rpc)\(/.test(c), 'read only');
     assert(/pageAll</.test(c) && /\.order\("id"\)\.range\(from, to\)/.test(c) && /exams\.truncated/.test(c), 'every exam row read (ROW-LIMIT), truncation not ignored');
@@ -370,17 +376,22 @@ test('P-05 internal (QA) exams hidden: toPickerExams drops them (keeps the selec
 });
 
 // ================================================================ P-06
+// RBAC-FIX R-A: each guard names its page's key; STAFF_PAGE says who could open it before (allowStaff: true ⇔ the Staff
+// preset holds the key; admin only ⇔ it does not)
+const PRESETS_UX5 = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets;
+const STAFF_UX5 = PRESETS_UX5.staff.permissions;
 const GUARDS = {
-  'app/(site)/admin/exams/notes/page.tsx': 'await requireAdminPage({ path: "/admin/exams/notes" });',
-  'app/(site)/admin/exams/knowledge/page.tsx': 'await requireAdminPage({ allowStaff: true, path: "/admin/exams/knowledge" });',
-  'app/(site)/admin/live-tests/page.tsx': 'await requireAdminPage({ allowStaff: true, path: "/admin/live-tests" });',
-  'app/(site)/admin/mock-tests/patterns/from-ai/page.tsx': 'await requireAdminPage({ allowStaff: true, path: "/admin/mock-tests/patterns" });',
-  'app/(site)/admin/mock-tests/patterns/page.tsx': 'await requireAdminPage({ allowStaff: true, path: "/admin/mock-tests/patterns" });',
-  'app/(site)/admin/mock-tests/page.tsx': 'await requireAdminPage({ allowStaff: true, path: "/admin/mock-tests" });',
-  'app/(site)/admin/exams/cycles/page.tsx': 'await requireAdminPage({ allowStaff: true, path: "/admin/exams/cycles" });',
-  'app/(site)/admin/mock-tests/programs/page.tsx': 'await requireAdminPage({ allowStaff: true, path: "/admin/mock-tests/programs" });',
+  'app/(site)/admin/exams/notes/page.tsx': 'await requireAdminPage({ permission: "lessons.edit", path: "/admin/exams/notes" });',
+  'app/(site)/admin/exams/knowledge/page.tsx': 'await requireAdminPage({ permission: "knowledge.edit", path: "/admin/exams/knowledge" });',
+  'app/(site)/admin/live-tests/page.tsx': 'await requireAdminPage({ permission: "live_tests.manage", path: "/admin/live-tests" });',
+  'app/(site)/admin/mock-tests/patterns/from-ai/page.tsx': 'await requireAdminPage({ permission: "mocks.edit", path: "/admin/mock-tests/patterns" });',
+  'app/(site)/admin/mock-tests/patterns/page.tsx': 'await requireAdminPage({ permission: "mocks.edit", path: "/admin/mock-tests/patterns" });',
+  'app/(site)/admin/mock-tests/page.tsx': 'await requireAdminPage({ permission: "mocks.edit", path: "/admin/mock-tests" });',
+  'app/(site)/admin/exams/cycles/page.tsx': 'await requireAdminPage({ permission: "exams.edit", path: "/admin/exams/cycles" });',
+  'app/(site)/admin/mock-tests/programs/page.tsx': 'await requireAdminPage({ permission: "mocks.edit", path: "/admin/mock-tests/programs" });',
   'app/(site)/admin/coverage/page.tsx': null,
 };
+const ADMIN_ONLY_PAGES_UX5 = new Set(['app/(site)/admin/exams/notes/page.tsx', 'app/(site)/admin/coverage/page.tsx']);
 const firstAwait = (src) => {
   const c = code(src);
   const body = c.slice(c.indexOf('export default async function'));
@@ -393,11 +404,15 @@ test('P-06 page guards unchanged: requireAdminPage is the first awaited call of 
       const fa = firstAwait(get(p));
       if (g) assert(fa === g, `${p}: first await is "${fa}"`);
       else assert(/^await requireAdminPage\(\{[^}]*path: "\/admin\/coverage"[^}]*\}\);$/.test(fa), `${p}: first await is "${fa}"`);
+      const key = (fa.match(/permission: "([a-z_.]+)"/) || [])[1];
+      assert(key && STAFF_UX5.includes(key) === !ADMIN_ONLY_PAGES_UX5.has(p) && PRESETS_UX5.admin.permissions.includes(key), `${p}: ${key} — staff access changed`);
     }
   };
   rule(read);
-  fires(() => rule((f) => (f === 'app/(site)/admin/mock-tests/page.tsx' ? read(f).replace('allowStaff: true, path: "/admin/mock-tests"', 'path: "/admin/mock-tests"') : read(f))), 'a guard option changed');
-  fires(() => rule((f) => (f === 'app/(site)/admin/exams/knowledge/page.tsx' ? read(f).replace('  await requireAdminPage({ allowStaff: true, path: "/admin/exams/knowledge" });\n', '  const meta0 = await loadPickerMeta();\n  await requireAdminPage({ allowStaff: true, path: "/admin/exams/knowledge" });\n') : read(f))), 'a read before the guard');
+  fires(() => rule((f) => (f === 'app/(site)/admin/mock-tests/page.tsx' ? read(f).replace('permission: "mocks.edit", path: "/admin/mock-tests"', 'permission: "mocks.publish", path: "/admin/mock-tests"') : read(f))), 'a guard option changed');
+  fires(() => rule((f) => (f === 'app/(site)/admin/exams/knowledge/page.tsx' ? read(f).replace('  await requireAdminPage({ permission: "knowledge.edit", path: "/admin/exams/knowledge" });\n', '  const meta0 = await loadPickerMeta();\n  await requireAdminPage({ permission: "knowledge.edit", path: "/admin/exams/knowledge" });\n') : read(f))), 'a read before the guard');
+  // RBAC-FIX R-A: the coverage page (admin only) handed a Staff-preset key must fail
+  fires(() => rule((f) => (f === 'app/(site)/admin/coverage/page.tsx' ? read(f).replace('permission: "system.view", path: "/admin/coverage"', 'permission: "questions.view", path: "/admin/coverage"') : read(f))), 'an admin-only page opened to staff');
   return `${Object.keys(GUARDS).length} pages`;
 });
 
@@ -616,13 +631,15 @@ test('P-13 route, nav, redirect and security: Test types (ADMIN-UX-16: was "Test
     const nav = get('lib/admin/nav.ts');
     const mt = nav.indexOf('label: "Mock tests", href: "/admin/mock-tests"');
     // ADMIN-UX-16 (D6): the item is "Test types" with its own icon (same URL, same staff access)
-    const tp = nav.indexOf('label: "Test types", href: "/admin/mock-tests/programs", icon: "testTypes", access: "staff"');
+    // RBAC-FIX R-A: nav entries name a permission; "staff access" = mocks.edit, a key the Staff preset holds
+    const tp = nav.indexOf('label: "Test types", href: "/admin/mock-tests/programs", icon: "testTypes", permission: "mocks.edit"');
+    assert(STAFF_UX5.includes('mocks.edit'), 'mocks.edit is in the Staff preset');
     // ADMIN-UX-12 (owner D3): Mock tests has 2 tabs now (Mock tests · Patterns; Sections moved into each pattern's page),
     // so the item + its tabs = 3 labels; any other item between them still fails
     assert(mt > 0 && tp > mt && nav.slice(mt, tp).split('label: "').length - 1 === 3, 'Test types is the item directly below Mock tests');
     assert(!/label: "Test programs"/.test(nav), 'no "Test programs" label left');
     assert(/\{ from: "\/admin\/exams\/cycles\/daily-program", to: "\/admin\/mock-tests\/programs" \}/.test(get('lib/admin/nav-redirects.ts')), 'redirect');
-    assert(firstAwait(get(PROG_PAGE)) === 'await requireAdminPage({ allowStaff: true, path: "/admin/mock-tests/programs" });', 'guard first');
+    assert(firstAwait(get(PROG_PAGE)) === 'await requireAdminPage({ permission: "mocks.edit", path: "/admin/mock-tests/programs" });', 'guard first');
     assert(/mock-tests\/programs/.test(get('scripts/test_sec1c_admin_pages.cjs')), 'SEC1C page list');
     // ADMIN-UX-12: the link moved from each Patterns row to the pattern's own page (same URL); ADMIN-UX-16 (D6): it reads "Test types"
     assert(/\/admin\/mock-tests\/programs\?category=\$\{pattern\.categorySlug\}`\} className=\{studioQuietAction\}>\s*Test types\s*<\/Link>/.test(get('components/admin/admin-sections-manager.tsx')), 'the pattern page links the new page ("Test types")');
@@ -630,8 +647,8 @@ test('P-13 route, nav, redirect and security: Test types (ADMIN-UX-16: was "Test
   };
   rule(read);
   fires(() => rule((f) => (f === 'lib/admin/nav-redirects.ts' ? read(f).replace('"/admin/exams/cycles/daily-program"', '"/admin/exams/daily-program"') : read(f))), 'redirect gone');
-  fires(() => rule((f) => (f === PROG_PAGE ? read(f).replace('allowStaff: true, path: "/admin/mock-tests/programs"', 'path: "/admin/mock-tests/programs"') : read(f))), 'guard changed');
-  fires(() => rule((f) => (f === 'lib/admin/nav.ts' ? read(f).replace('access: "staff",\n        tabs: [{ label: "Daily program"', 'access: "admin",\n        tabs: [{ label: "Daily program"') : read(f))), 'nav access changed');
+  fires(() => rule((f) => (f === PROG_PAGE ? read(f).replace('permission: "mocks.edit", path: "/admin/mock-tests/programs"', 'permission: "taxonomy.manage", path: "/admin/mock-tests/programs"') : read(f))), 'guard changed');
+  fires(() => rule((f) => (f === 'lib/admin/nav.ts' ? read(f).replace('icon: "testTypes", permission: "mocks.edit",\n        tabs: [{ label: "Daily program"', 'icon: "testTypes", permission: "taxonomy.manage",\n        tabs: [{ label: "Daily program"') : read(f))), 'nav access changed');
   return 'nav, redirect, guard, SEC1C';
 });
 

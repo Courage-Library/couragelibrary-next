@@ -5,6 +5,7 @@ import { ExamOnboardingService } from "@/services/exam-onboarding/exam-onboardin
 import { ExamReadinessService } from "@/services/exam-onboarding/exam-readiness.service";
 import { ExamPage } from "@/components/admin/exam-page/exam-page";
 import { requireAdminPage } from "@/lib/auth/require-admin";
+import { routePermission } from "@/lib/admin/nav";
 import { listCategoryOptions } from "@/lib/exams/category-admin";
 import { COMING_SOON_EXAMS } from "@/content/public-pages";
 import { examLogo } from "@/lib/logos/exam-logo";
@@ -25,7 +26,7 @@ interface PageProps {
  * added there).
  */
 export default async function AdminExamOnboardingPage({ searchParams }: PageProps) {
-  const viewer = await requireAdminPage({ allowStaff: true, path: "/admin/exams/onboarding" });
+  const viewer = await requireAdminPage({ permission: "exams.edit", path: "/admin/exams/onboarding" });
   const params = searchParams ? await searchParams : {};
   const examId = params.examId?.trim();
   const requestedCycleId = params.cycleId?.trim();
@@ -98,7 +99,13 @@ export default async function AdminExamOnboardingPage({ searchParams }: PageProp
         logoOverride: examLogo({ override }),
         viewable: Boolean(exam.is_active) || COMING_SOON_EXAMS.some((c) => c.slug === exam.slug),
       }}
-      isAdmin={viewer.role === "admin"}
+      can={{
+        publish: viewer.can("exams.publish"),
+        archive: viewer.can("exams.archive"),
+        delete: viewer.can("exams.delete"),
+        logo: viewer.can("exams.branding"),
+        coverage: viewer.can(routePermission("/admin/coverage") ?? "system.view"),
+      }}
       isNew={params.new === "1"}
       initialTab={parseExamTab(params.tab, params.step)}
       orgs={own && !bodies.includes(own) ? [own, ...bodies] : bodies}

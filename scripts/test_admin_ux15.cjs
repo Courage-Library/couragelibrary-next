@@ -223,7 +223,17 @@ const NEEDS = [
   { key: 'review', label: 'Questions waiting for review', count: 14, href: '/admin/questions/review' },
 ];
 const READY = [{ examId: 'x', title: 'SSC CGL', live: true, questions: { published: 137, needed: 160, ready: false }, lessons: 3, guides: 5 }];
-const render = (props) => renderToStaticMarkup(React.createElement(V.DashboardView, { role: 'admin', period: 30, todayLabel: 'Monday, 14 Dec', needs: NEEDS, readiness: READY, admin: ADMIN, ...props }));
+// RBAC-FIX R-A: the page passes view = { stats: analytics.view, money: payments.view, coverage: system.view } (no role). The
+// views below come from the presets in lib/auth/permissions.ts: the Owner holds every key; the Admin preset lacks the
+// owner-only payments.view (no ₹); the Staff preset holds none of the three.
+const { readPresets } = require('./lib/rbac-access-fixture.cjs');
+const PRESETS = readPresets(ROOT).presets;
+const viewOf = (perms) => ({ stats: perms.includes('analytics.view'), money: perms.includes('payments.view'), coverage: perms.includes('system.view') });
+const OWNER_VIEW = viewOf(readPresets(ROOT).all);
+const ADMIN_VIEW = viewOf(PRESETS.admin.permissions);
+const STAFF_VIEW = viewOf(PRESETS.staff.permissions);
+assert(OWNER_VIEW.stats && OWNER_VIEW.money && OWNER_VIEW.coverage && ADMIN_VIEW.stats && !ADMIN_VIEW.money && ADMIN_VIEW.coverage && !STAFF_VIEW.stats && !STAFF_VIEW.money && !STAFF_VIEW.coverage, `preset views changed: ${JSON.stringify({ OWNER_VIEW, ADMIN_VIEW, STAFF_VIEW })}`);
+const render = (props) => renderToStaticMarkup(React.createElement(V.DashboardView, { view: OWNER_VIEW, period: 30, todayLabel: 'Monday, 14 Dec', needs: NEEDS, readiness: READY, admin: ADMIN, ...props }));
 const STAFF_FORBIDDEN = [/data-dashboard-kpis/, /data-dashboard-kpi=/, /data-dashboard-money/, /₹/, /paid this month/i, /data-dashboard-chart/, /data-dashboard-recent/, /data-dashboard-site/, /data-dashboard-period/, /Pro members/, /Active students/, /Mocks taken/, /12,643/, /1,284/, /abc1234/, /href="\/admin\/coverage"/];
 const staffLeaks = (html) => STAFF_FORBIDDEN.filter((re) => re.test(html)).map(String);
 
@@ -236,16 +246,21 @@ test('R-01 admin: KPIs (with change), ₹ this month, chart (finding heading, le
   const smokeAdmin = (src) => /'\/admin': \['"Dashboard" heading \(ADMIN-UX-15\)', H\(\/\^Dashboard\$\/\)\],/.test(src) && !/Good \(morning/.test(src);
   assert(/<h1[^>]*>Dashboard<\/h1>/.test(h) && smokeAdmin(read('scripts/smoke/signed-in-smoke.cjs')), 'the signed-in smoke does not expect the Dashboard h1');
   assert(!smokeAdmin(read('scripts/smoke/signed-in-smoke.cjs').replace('H(/^Dashboard$/)', 'H(/^Today$/)')), 'negative control: a stale smoke heading not caught');
+  // RBAC-FIX R-A: the Admin preset (no payments.view, owner-only) sees the KPIs and the chart but never the ₹ line —
+  // even if a ₹ value reached the view (the page also nulls it)
+  const a = render({ view: ADMIN_VIEW });
+  assert(/data-dashboard-kpi="pro"/.test(a) && /data-dashboard-chart/.test(a) && /href="\/admin\/coverage"/.test(a), 'admin preset: KPIs, chart, Coverage link');
+  assert(!/data-dashboard-money|₹|paid this month/i.test(a), 'admin preset render shows the ₹ line');
   return `${h.length} chars`;
 });
 
 test('R-02 staff (admin block never read → null): Needs you + Content readiness only — no KPI / money / chart / recent / site / chips / Coverage link', () => {
-  const h = render({ role: 'staff', admin: null });
+  const h = render({ view: STAFF_VIEW, admin: null });
   assert(/data-dashboard-role="staff"/.test(h) && /data-dashboard-needs/.test(h) && /data-dashboard-readiness/.test(h), 'staff sees needs + readiness');
   const leaks = staffLeaks(h);
   assert(leaks.length === 0, `staff HTML contains ${leaks.join(', ')}`);
   // even a page bug that passed an admin block to a staff role would not render it (isAdmin needs both)
-  assert(staffLeaks(render({ role: 'staff' })).length === 0, 'role staff + an admin block still renders admin values');
+  assert(staffLeaks(render({ view: STAFF_VIEW })).length === 0, 'the staff view + an admin block still renders admin values');
 });
 
 test('R-03 honest values: unreadable → "Not available"; all 0 → "All clear"; no pattern; an unreadable need is never clear', () => {
@@ -267,9 +282,14 @@ test('R-03 honest values: unreadable → "Not available"; all 0 → "All clear";
 const adminOnlyServerSide = (page) => {
   const p = code(page);
   const body = p.slice(p.indexOf('export default async function AdminDashboardPage('));
-  assert(body.indexOf('await requireAdminPage({ allowStaff: true, path: "/admin" })') > 0 && body.indexOf('await requireAdminPage') === body.indexOf('await '), 'guard first');
-  assert(/const isAdmin = ctx\.role === "admin";/.test(body) && /isAdmin \? getAdminBlock\(period\) : Promise\.resolve\(null\)/.test(body) && (body.match(/getAdminBlock\(/g) || []).length === 1, 'the admin block is read only for an admin');
-  assert(/admin=\{isAdmin && adminBlock \? \{ \.\.\.adminBlock, version: liveVersion\(\) \} : null\}/.test(body), 'staff get admin={null}');
+  // RBAC-FIX R-A: any team member opens the Dashboard (team.dashboard); "admin block" = analytics.view, ₹ = payments.view
+  // (owner-only), the Coverage link = system.view — none of them in the Staff preset
+  assert(body.indexOf('await requireAdminPage({ permission: "team.dashboard", path: "/admin" })') > 0 && body.indexOf('await requireAdminPage') === body.indexOf('await '), 'guard first');
+  assert(/const view = \{ stats: ctx\.can\("analytics\.view"\), money: ctx\.can\("payments\.view"\), coverage: ctx\.can\("system\.view"\) \};/.test(body) && /view\.stats \? getAdminBlock\(period\) : Promise\.resolve\(null\)/.test(body) && (body.match(/getAdminBlock\(/g) || []).length === 1, 'the admin block is read only for an admin');
+  // RBAC-FIX: recent activity only with audit.view (the shared cached block is nulled per viewer, before props)
+  assert(/const auditView = ctx\.can\("audit\.view"\);/.test(body) && /admin=\{view\.stats && adminBlock \? \{ \.\.\.adminBlock, paidThisMonth: view\.money \? adminBlock\.paidThisMonth : null, recent: auditView \? adminBlock\.recent : null, version: liveVersion\(\) \} : null\}/.test(body), 'staff get admin={null}; ₹ only with payments.view; recent only with audit.view');
+  const staff = PRESETS.staff.permissions;
+  assert(!['analytics.view', 'payments.view', 'system.view'].some((k) => staff.includes(k)) && !PRESETS.admin.permissions.includes('payments.view'), 'a Dashboard key in the Staff preset / payments.view in the Admin preset');
   return true;
 };
 test('S-01 server side: guard first; the admin block (KPIs, ₹, chart, recent, site) is read only for an admin', () => adminOnlyServerSide(read(PAGE)) && undefined);
@@ -277,7 +297,8 @@ test('S-01 server side: guard first; the admin block (KPIs, ₹, chart, recent, 
 const qaShared = (dash) => {
   const d = code(dash);
   assert(/import \{ isTestAccount, TEST_ACCOUNT_DOMAINS \} from "\.\/test-accounts";/.test(d) && !/isQaIdentity|QA_EMAIL_LIKE/.test(d), 'test accounts = ADMIN-UX-13 isTestAccount (lib/admin/test-accounts), not the narrower QA rule');
-  assert(/test: isTestAccount\(u\.email\), team: resolveRole\(u\) !== null/.test(d), 'accounts classified test / team');
+  // RBAC-FIX R-A: team = the team tables (teamRolesOf), never app_metadata; a failed team read → the tile "Not available"
+  assert(/test: isTestAccount\(u\.email\), team: team\.has\(u\.id\)/.test(d) && /const team = await teamRolesOf\(users\.map\(\(u\) => u\.id\)\);\s*if \(!team\) \{[^}]*return null;/.test(d) && !/resolveRole|app_metadata/.test(d), 'accounts classified test / team');
   assert(/const excluded = students\?\.excluded \?\? null;/.test(d) && (d.match(/summarizeActivity\(events, excluded, b\)/g) || []).length === 1 && /proMembersAt\(entitlements, excluded, now, now\.getTime\(\)\)/.test(d) && /netPaidThisMonth\(list, excluded, now\)/.test(d) && /countInPeriods\(/.test(d), 'every student number uses the exclusion set');
   assert(/if \(excluded && attempts\)/.test(d) && /if \(excluded && entitlements\)/.test(d) && /if \(excluded && payments\)/.test(d), 'no exclusion set (accounts unreadable) → those tiles "Not available"');
   assert(/for \(const d of TEST_ACCOUNT_DOMAINS\) q = q\.not\("actor_email", "like", `%\$\{d\}`\);/.test(d), 'recent activity drops every test-account domain');
@@ -292,7 +313,7 @@ const removedAbsent = (srcs) => {
   return true;
 };
 test('S-03 removed: mission card, empty-queue text, streak ring, Import questions, big zero cards, Also line, Content health', () => {
-  removedAbsent([read(PAGE), read(VIEW), render({}), render({ role: 'staff', admin: null })]);
+  removedAbsent([read(PAGE), read(VIEW), render({}), render({ view: STAFF_VIEW, admin: null })]);
   assert(!/getTodayV2|interface TodayV2|async function contentHealth/.test(read('lib/admin/today.ts')), 'the Today v2 read model is gone');
 });
 
@@ -303,7 +324,7 @@ const noAmberRed = (srcs) => {
   return true;
 };
 test('S-04 no amber, no red: short = orange (warning), ready = green, negative change = slate', () => {
-  noAmberRed([read(VIEW), read(PAGE), render({}), render({ role: 'staff', admin: null })]);
+  noAmberRed([read(VIEW), read(PAGE), render({}), render({ view: STAFF_VIEW, admin: null })]);
   const v = read(VIEW);
   assert(/q\.ready \? "text-success-700" : "text-warning-700"/.test(v) && /up \? "text-cl-coral-text" : "text-slate-600"/.test(v), 'orange / green / coral / slate');
   assert(/--color-amber-\*: initial;/.test(read('app/globals.css')) && /--color-warning-500: #f97316;/.test(read('app/globals.css')), 'the theme has no amber; warning is orange');
@@ -319,14 +340,17 @@ test('S-05 read-only: no server action, form, write or mutation on the Dashboard
 const cacheRules = (dash, nav = read('lib/admin/nav.ts')) => {
   const d = code(dash);
   assert(/unstable_cache\(run, key, \{ revalidate: CACHE_SECONDS, tags: \[DASHBOARD_CACHE_TAG\] \}\)/.test(d) && /const CACHE_SECONDS = 300;/.test(d), 'unstable_cache, 5 min');
-  assert(/cachedComplete\(\["admin-dashboard", "readiness", role === "admin" \? "admin" : "staff", "v1"\]/.test(d), 'readiness key: role group');
+  // RBAC-FIX R-A: readiness rows are the same for every viewer (only the Coverage link differs, decided in the view from
+  // system.view), so one team-wide key; getReadiness takes no viewer input that could split or leak the cache
+  assert(/export async function getReadiness\(\): Promise<ReadinessRow\[\] \| null> \{/.test(d) && /cachedComplete\(\["admin-dashboard", "readiness", "team", "v1"\]/.test(d) && (d.match(/"admin-dashboard", "readiness"/g) || []).length === 1, 'readiness key: role group');
   assert(/cachedComplete\(\["admin-dashboard", "admin", String\(period\), "v1"\]/.test(d) && (d.match(/"admin-dashboard", "admin"/g) || []).length === 1, 'admin block: its own key with the period, only one');
   assert(/if \(!r\.complete\) throw new DashboardPartial\(r\.value\);/.test(d) && /\.every\(\(v\) => v !== null\)/.test(d), 'a result with an unreadable tile is never cached');
   const needs = d.slice(d.indexOf('export async function getNeedsYou('), d.indexOf('async function examsWithoutLogo('));
   assert(needs.length > 200 && !/cachedComplete|unstable_cache/.test(needs) && /getFocusQueueCount\(\),/.test(needs), 'needs you: live, and "waiting review" IS the sidebar badge count');
   // tickets / reports / flags: ADMIN-UX-13's loadWaitingCounts (#150) — the numbers of Reports & support, never a second count
   assert(/import \{ loadWaitingCounts \} from "\.\/support-inbox\.server";/.test(d) && /loadWaitingCounts\(isAdmin\)\.catch\(/.test(needs) && !/from\("(support_tickets|question_errata_reports|discussion_moderation_flags)"\)/.test(d), 'tickets / reports / flags are not UX-13 loadWaitingCounts');
-  assert(/if \(input\.flags\.SUPPORT\) items\.push\(\{ key: "tickets"[^}]*count: waiting\.tickets/.test(needs) && /if \(isAdmin\) items\.push\(\{ key: "reports"[^}]*count: waiting\.reports/.test(needs) && /count: waiting\.flags/.test(needs), 'rows decided by role / support switch, counts from UX-13');
+  // RBAC-FIX R-A: each row by the key of the page it opens (reports = question_reports.manage, like its page guard)
+  assert(/const isAdmin = can\("question_reports\.manage"\);/.test(needs) && /if \(input\.flags\.SUPPORT && can\("tickets\.view"\)\) items\.push\(\{ key: "tickets"[^}]*count: waiting\.tickets/.test(needs) && /if \(isAdmin\) items\.push\(\{ key: "reports"[^}]*count: waiting\.reports/.test(needs) && /if \(can\("moderation\.act"\)\) items\.push\(\{ key: "flags"[^}]*count: waiting\.flags/.test(needs), 'rows decided by role / support switch, counts from UX-13');
   // ... and it opens the same screen as the sidebar's Questions › Review entry (ADMIN-UX-11 moved it once already)
   const reviewHref = (code(nav).match(/\{ label: "Review", href: "([^"]+)"/) || [])[1];
   assert(reviewHref && needs.includes(`key: "review", label: "Questions waiting for review", count: review, href: "${reviewHref}" }`), `the review item does not open the sidebar's Review (${reviewHref})`);
@@ -366,8 +390,15 @@ test('S-10 registered in the CI offline list; PAY1-B3 allow-list has the new rea
 // ── N: negative controls ──────────────────────────────────────────────────────────────────────────────────────────
 test('N-01 negative control: the admin block read for every role → S-01 FAILS', () => {
   const p = read(PAGE);
-  assert(fails(() => adminOnlyServerSide(p.replace('isAdmin ? getAdminBlock(period) : Promise.resolve(null)', 'getAdminBlock(period)'))), 'unconditional read passed');
-  assert(fails(() => adminOnlyServerSide(p.replace('admin={isAdmin && adminBlock ?', 'admin={adminBlock ?'))), 'admin block passed to staff');
+  const sw = (a, b) => {
+    assert(p.includes(a), `negative control setup: ${a}`);
+    return p.replace(a, b);
+  };
+  assert(fails(() => adminOnlyServerSide(sw('view.stats ? getAdminBlock(period) : Promise.resolve(null)', 'getAdminBlock(period)'))), 'unconditional read passed');
+  assert(fails(() => adminOnlyServerSide(sw('admin={view.stats && adminBlock ?', 'admin={adminBlock ?'))), 'admin block passed to staff');
+  assert(fails(() => adminOnlyServerSide(sw('paidThisMonth: view.money ? adminBlock.paidThisMonth : null, ', ''))), '₹ passed without payments.view');
+  assert(fails(() => adminOnlyServerSide(sw('recent: auditView ? adminBlock.recent : null, ', ''))), 'recent activity passed without audit.view');
+  assert(fails(() => adminOnlyServerSide(sw('stats: ctx.can("analytics.view")', 'stats: ctx.can("team.dashboard")'))), 'stats on a key every team member holds');
 });
 test('N-02 negative control: a staff render with admin values → R-02 leak check FAILS', () => {
   const leaky = renderToStaticMarkup(React.createElement('div', null, React.createElement('p', { 'data-dashboard-money': '' }, '₹12,643 paid this month')));
@@ -378,6 +409,9 @@ test('N-03 negative control: QA not excluded → U-03 / S-02 FAIL', () => {
   assert(s.realTotal !== 4, 'QA counted but the total did not change');
   assert(fails(() => qaShared(read(DASH).replace('test: isTestAccount(u.email)', 'test: false'))), 'test classification removed but S-02 passed');
   assert(fails(() => qaShared(read(DASH).replace('test: isTestAccount(u.email)', 'test: isQaIdentity(u.email)'))), 'the narrower QA rule instead of isTestAccount not caught');
+  // RBAC-FIX R-A: team accounts from the team tables — no team classification / an app_metadata role instead → S-02 FAILS
+  assert(fails(() => qaShared(read(DASH).replace('team: team.has(u.id)', 'team: false'))), 'team classification removed but S-02 passed');
+  assert(fails(() => qaShared(read(DASH).replace('team: team.has(u.id)', 'team: Boolean(u.app_metadata?.role)'))), 'an app_metadata role as team not caught');
 });
 test('N-04 negative control: a removed Today item comes back → S-03 FAILS', () => {
   assert(fails(() => removedAbsent(['<a href="/admin/questions/import">Import questions</a>'])) && fails(() => removedAbsent(['<section data-today-card="x">'])), 'not caught');

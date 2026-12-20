@@ -8,7 +8,7 @@ import { CurrentAffairsProductionSyncService } from '@/services/current-affairs-
  */
 export async function GET() {
   try {
-    const authCheck = await guardAdminRoute({ allowStaff: true });
+    const authCheck = await guardAdminRoute({ permission: "current_affairs.edit" });
     if (!authCheck.ok) return authCheck.response;
 
     const health = await CurrentAffairsProductionSyncService.checkHealth();

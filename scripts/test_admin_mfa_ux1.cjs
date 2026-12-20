@@ -116,7 +116,7 @@ test('U-01 masked account (first letter + domain; odd input never echoed); the p
   for (const [i, want] of cases) assert(UI.maskEmail(i) === want, `${i} → ${UI.maskEmail(i)}`);
   const page = read(PAGE);
   const uses = page.match(/userEmail/g) || [];
-  assert(uses.length === 2 && /const \{ userEmail \} = await requireAdminPage/.test(page) && /maskEmail\(userEmail\)/.test(page), `userEmail must only be destructured and masked (${uses.length} uses)`);
+  assert(uses.length === 2 && /const \{ userEmail \} = await requireTeamPage/.test(page) && /maskEmail\(userEmail\)/.test(page), `userEmail must only be destructured and masked (${uses.length} uses)`);
   for (const k of Object.keys(HTML)) assert(!/jane\.fixture@/.test(HTML[k]), `${k}: full e-mail in HTML`);
   assert(/Signed in as/.test(HTML['setup-1']) && HTML['setup-1'].includes(MASKED) && /Sign out/.test(HTML.return), 'account row');
   return `${cases.length} cases`;
@@ -148,7 +148,8 @@ test('U-03 MFA logic unchanged: same Supabase calls in the browser; nothing logg
     const c = read(f);
     assert(!/console\.|localStorage|sessionStorage|indexedDB|document\.cookie|fetch\(|"use server"|sendBeacon|gtag|analytics/i.test(c.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), `${f}: logging / storage / network call`);
   }
-  assert(/await requireAdminPage\(\{ allowStaff: true, path: "\/admin\/mfa", allowAal1: true \}\);/.test(read(PAGE)), 'guard line');
+  // RBAC-FIX R-A: any team member (requireTeamPage), AAL1 on this page only — same rule, the permission-model guard
+  assert(/await requireTeamPage\(\{ path: "\/admin\/mfa", allowAal1: true \}\);/.test(read(PAGE)), 'guard line');
   assert(supabaseCalls.length === 0, `preview renders must not touch Supabase (${supabaseCalls})`);
   return 'call order + no storage/log/fetch in ' + MFA_FILES.length + ' files';
 });

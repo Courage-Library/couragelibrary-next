@@ -18,7 +18,7 @@ export const revalidate = 0;
  * Expo), ?view= / ?show= chips, numbers + blue bars, and "Download CSV" for an admin only (decided here).
  */
 export default async function AdminFeedbackPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const ctx = await requireAdminPage({ allowStaff: true, path: "/admin/feedback" });
+  const ctx = await requireAdminPage({ permission: "feedback.view", path: "/admin/feedback" });
   const filter = parseFeedbackFilter(await searchParams);
   const now = Date.now();
   const read = await listFeedback(filter.from && filter.to ? istRange(filter.from, filter.to) : null, filter.source);
@@ -42,7 +42,7 @@ export default async function AdminFeedbackPage({ searchParams }: { searchParams
       showing={showingLine(filter, s.total)}
       counts={counts}
       nowMs={now}
-      canDownload={ctx.role === "admin"}
+      canDownload={ctx.can("students.view_basic")}
       limitNote={read.length >= FEEDBACK_ADMIN_LIMIT ? `Newest ${FEEDBACK_ADMIN_LIMIT} shown.` : null}
     />
   );

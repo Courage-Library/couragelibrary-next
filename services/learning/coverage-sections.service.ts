@@ -19,7 +19,7 @@ import type { PickerExam } from "@/lib/admin/exam-picker-core";
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
 async function db() {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: ["system.view", "lessons.edit"] });
   return auth.ok ? createAdminServerSupabaseClient() : null;
 }
 

@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
  * create the pattern(s) INACTIVE. Same people as the New pattern form (admin + staff).
  */
 export default async function PatternFromAiPage({ searchParams }: { searchParams: Promise<{ exam?: string; cycle?: string }> }) {
-  await requireAdminPage({ allowStaff: true, path: "/admin/mock-tests/patterns" }); // first
+  await requireAdminPage({ permission: "mocks.edit", path: "/admin/mock-tests/patterns" }); // first
   const { exam, cycle } = await searchParams;
   const r = await PatternIntakeService.screen(exam ?? null, cycle ?? null);
   if (!r.success) return <PatternFromAiView screen={null} loadError={r.error} examId={exam ?? ""} />;

@@ -2891,6 +2891,18 @@ the ratchet note after the apply says "lower max", which does not apply to a rep
 the 5 screens, phone + desktop (#127 second approval; fixture shots sent 19 Dec, offline 230/230 + 4 server-checks modes green). (3) "release" after NIGHTLY-RED-1218 (push frozen): Worker size,
 offline list, server-checks, one live dispatch (DB + auth).
 
+## RBAC-FIX R-A + 179 (owner GO 2026-12-20; design docs/auth/RBAC_FIX_DESIGN.md §12) — app checks by permission + DB switch
+**Status:** BUILT locally on `sec/rbac-ra-179`; 179 NOT applied (waits for "go DB"), NOT pushed (waits for "release", one
+live dispatch). Local restore test passed (RBAC-SWITCH-LIVE both modes, RBAC-178-LIVE, rollback round trip, gen --check).
+**Gates:** RBAC-179 (offline), RBAC-RA (offline), RBAC-SWITCH-LIVE (live, dbfree shard; Staff / Admin presets keep every
+row and right they have today except the intended changes in §12). The QA identity script now ensures team presets.
+**Follow-ups:** Cycles page uses `exams.edit` while its save actions use `mocks.edit` — both presets hold both keys, so
+nothing breaks today; align when R-B lets the owner make custom roles. `app/(site)/admin/payments/page.tsx` comment
+"admin only" is stale (owner-only now). `docs/payments/PAY_1_DESIGN.md` still describes the QA admin seeing the payment
+pages. Before R-B (custom roles): `lib/admin/exam-picker-list.ts` loadPickerMeta's any-of list lacks `knowledge.edit` /
+`knowledge.review` (a knowledge-only role would see QA exams in the Knowledge pickers; the presets are unaffected).
+Next: R-M (MFA switch), then R-B (Team & roles page, mockup approved #127), then 180 cleanup.
+
 ## RBAC-FIX (owner decisions 2026-12-20; design docs/auth/RBAC_FIX_DESIGN.md) — R-A part 1: migration 178 team access model
 **Status:** 178 APPLIED 2026-12-20 07:00Z (backup pre-178-2026-12-20T06-57-08-resilient, verified 100%); nothing reads it yet (the R-A app release and 179 switch over). Step 0 verdict: not
 exploitable (`user_metadata` decides nothing).

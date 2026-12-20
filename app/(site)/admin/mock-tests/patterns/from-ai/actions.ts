@@ -10,7 +10,7 @@ import { guardAdminAction, sanitizeActionResult } from "@/lib/auth/require-admin
 import { PatternIntakeService } from "@/services/patterns/pattern-intake.service";
 
 export async function createPatternFromAiAction(input: { examId: string; cycleId: string; json: string }) {
-  const a = await guardAdminAction({ allowStaff: true });
+  const a = await guardAdminAction({ permission: "mocks.edit" });
   if (!a.ok) return a;
   const r = await PatternIntakeService.create({ examId: String(input?.examId ?? ""), cycleId: String(input?.cycleId ?? ""), json: String(input?.json ?? "") });
   if (r.success) {

@@ -32,7 +32,7 @@ interface Ctx {
 }
 
 async function ctx(): Promise<Ctx | null> {
-  const auth = await guardAdminAction({ allowStaff: true }); // = createPatternAction
+  const auth = await guardAdminAction({ permission: "mocks.edit" }); // = createPatternAction
   if (!auth.ok) return null;
   return { userId: auth.userId || null, userEmail: auth.userEmail || "unknown", db: createAdminServerSupabaseClient() };
 }

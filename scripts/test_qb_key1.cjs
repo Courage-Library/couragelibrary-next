@@ -280,7 +280,9 @@ function supaMock(results) {
       const mock = supaMock({ errors: auditError ? { 'admin_audit_logs:insert': { code: 'XX000', message: 'audit down' } } : {} });
       const stubs = {
         '@/lib/supabase/server': { createAdminServerSupabaseClient: () => mock, createServerSupabaseClient: async () => mock },
-        '@/lib/auth/require-admin': { guardAdminAction: async () => ({ ok: true, userId: 'admin-1', userEmail: 'qa-admin@courage-library.test', role: 'admin' }), dbFailure: (ctx) => ({ error: `db ${ctx}` }), sanitizeActionResult: (_, r) => r, actionFailure: (c, m) => ({ ok: false, error: c, message: m }) },
+        // RBAC-FIX R-A: the guard answers an AdminContext (no role; can(key)); access.ts is server-only (stubbed offline)
+        'server-only': {},
+        '@/lib/auth/require-admin': { guardAdminAction: async (o) => (o && o.permission === 'questions.edit' ? { ok: true, userId: 'admin-1', userEmail: 'qa-admin@courage-library.test', isOwner: false, roleNames: ['Admin'], permissions: ['questions.edit'], can: (k) => k === 'questions.edit' } : { ok: false, error: 'FORBIDDEN' }), dbFailure: (ctx) => ({ error: `db ${ctx}` }), sanitizeActionResult: (_, r) => r, actionFailure: (c, m) => ({ ok: false, error: c, message: m }) },
         'next/cache': { revalidatePath() {} },
       };
       const actions = loadTs('app/(site)/admin/actions.ts', stubs);

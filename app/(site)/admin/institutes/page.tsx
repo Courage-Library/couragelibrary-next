@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export default async function AdminInstitutesPage() {
-  await requireAdminPage({ allowStaff: true, path: "/admin/institutes" });
+  await requireAdminPage({ permission: "institutes.manage", path: "/admin/institutes" });
   const institutes = await AdminService.getAdminInstitutes();
 
   // TYPES-1:B-ADM-INSTITUTES (tracked, owner Community) — the manager component's item type (InstituteItem (verificationStatus, …) does not match institutes).

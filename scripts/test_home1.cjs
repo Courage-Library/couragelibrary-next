@@ -201,8 +201,8 @@ const PRICE = /₹(?!0(?![\d.,]))|\bRs\.?\s?\d|\bINR\b|\/month|per month|\bprice
     const calls = ['addGalleryPhotoAction(fd)', 'removeGalleryPhotoAction(', 'moveGalleryPhotoAction(', 'updateGalleryPhotoAction('];
     assert(/await guarded\(\(\) => addGalleryPhotoAction\(fd\)\)/.test(panel) && /await guarded\(call as/.test(panel) && calls.slice(1).every((c) => new RegExp(`run\\(\\(\\) => ${c.replace('(', '\\(')}`).test(panel)), 'panel: every call wrapped');
     const act = read('app/(site)/admin/system/photo-actions.ts');
-    const fns = [...act.matchAll(/export async function (\w+)\([^)]*\)[^\n]*\{\n\s*const auth = await guardAdminAction\(\);/g)].map((x) => x[1]);
-    assert(fns.join() === 'addGalleryPhotoAction,updateGalleryPhotoAction,moveGalleryPhotoAction,removeGalleryPhotoAction' && !/allowStaff/.test(act), `actions admin-only (${fns})`);
+    const fns = [...act.matchAll(/export async function (\w+)\([^)]*\)[^\n]*\{\n\s*const auth = await guardAdminAction\(\{ permission: "system\.branding" \}\);/g)].map((x) => x[1]); // RBAC-FIX R-A: guard names its permission
+    assert(fns.join() === 'addGalleryPhotoAction,updateGalleryPhotoAction,moveGalleryPhotoAction,removeGalleryPhotoAction' && !/allowStaff/.test(act) && !require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets.staff.permissions.includes('system.branding'), `actions admin-only (${fns})`);
     const order = ['processHomePhoto(', 'storage.from(BUCKET).upload(', 'rpc("fn_site_gallery_add"'].map((x) => act.indexOf(x));
     const rm = act.slice(act.indexOf('export async function removeGalleryPhotoAction'));
     assert(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])) && rm.indexOf('rpc("fn_site_gallery_remove"') < rm.indexOf('remove(withCopies(oldPath))') && /isPeopleBasis\(basis\)/.test(act), `action order ${order}`);
@@ -411,8 +411,8 @@ const PRICE = /₹(?!0(?![\d.,]))|\bRs\.?\s?\d|\bINR\b|\/month|per month|\bprice
     ]);
     assert(bad.every((r) => !r.ok) && /SVG/.test(bad[0].message) && /landscape/.test(bad[1].message) && /square/.test(bad[2].message) && /512/.test(bad[3].message) && /1 MB/.test(bad[4].message), 'negative controls: SVG / square logo / non-square mark / small mark / too large');
     const act = read('app/(site)/admin/system/brand-actions.ts');
-    const fns = [...act.matchAll(/export async function (\w+)\([^)]*\)[^\n]*\{\n\s*const auth = await guardAdminAction\(\);/g)].map((x) => x[1]);
-    assert(fns.join() === 'uploadBrandAssetAction,removeBrandAssetAction' && !/allowStaff/.test(act), `actions admin-only (${fns})`);
+    const fns = [...act.matchAll(/export async function (\w+)\([^)]*\)[^\n]*\{\n\s*const auth = await guardAdminAction\(\{ permission: "system\.branding" \}\);/g)].map((x) => x[1]); // RBAC-FIX R-A: guard names its permission
+    assert(fns.join() === 'uploadBrandAssetAction,removeBrandAssetAction' && !/allowStaff/.test(act) && !require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets.staff.permissions.includes('system.branding'), `actions admin-only (${fns})`);
     const order = ['processBrandImage(', 'storage.from(BUCKET).upload(', 'rpc("fn_site_media_set"', 'remove(filesOf(oldPath))'].map((x) => act.indexOf(x));
     assert(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])) && /revalidateTag\(BRAND_CACHE_TAG\)/.test(act), `order ${order}`);
     const panel = read('components/admin/settings/brand-panel.tsx');

@@ -82,7 +82,10 @@ test('N-3 migration hygiene (no BEGIN / COMMIT, no seed, proof); rollback restor
 
 test('N-4 Copy prompt: admin-only action; only THIS exam\'s lines; editor catches failures; code v1 fallback; type label', () => {
   const act = read('app/(site)/admin/lessons/actions.ts');
-  assert(/export async function examNotePromptAction\(examId: string, nodeId: string\) \{\n  const __auth = await guardAdminAction\(\)/.test(act), 'action: admin only, guard first');
+  // RBAC-FIX R-A: the guard names its permission; 'admin only' = a key the Staff preset lacks
+  const nGuard = /export async function examNotePromptAction\(examId: string, nodeId: string\) \{\n  const __auth = await guardAdminAction\(\{ permission: "([a-z_.]+)" \}\)/.exec(act);
+  const nP = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT);
+  assert(nGuard && nP.all.includes(nGuard[1]) && !nP.presets.staff.permissions.includes(nGuard[1]), 'action: admin only, guard first');
   const svc = read('services/lessons/lesson-authoring.service.ts');
   assert(/coverage: coverage\.filter\(\(x\) => x\.examId === examId\)/.test(svc) && /examId: v\.exam_id,/.test(svc), 'service: only this exam\'s syllabus lines');
   assert(/PromptTemplateService\.getActiveBody\("EXAM_NOTE"\)/.test(svc) && /EXAM_NOTE: EXAM_NOTE_TEMPLATE_V1/.test(read('services/prompts/prompt-template.service.ts')), 'active body with the code v1 fallback');

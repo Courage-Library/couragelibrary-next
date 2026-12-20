@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
  * (staff + admin); the e-mail and the link to the Students panel are added ONLY for an admin, decided here on the server.
  */
 export default async function AdminSupportPage({ searchParams }: { searchParams: Promise<{ status?: string; category?: string }> }) {
-  const ctx = await requireAdminPage({ allowStaff: true, path: "/admin/support" });
+  const ctx = await requireAdminPage({ permission: "tickets.view", path: "/admin/support" });
   const sp = await searchParams;
   if (!isSupportTicketsEnabled()) {
     return (
@@ -23,14 +23,16 @@ export default async function AdminSupportPage({ searchParams }: { searchParams:
       </div>
     );
   }
-  const isAdmin = ctx.role === "admin";
+  // RBAC-FIX R-A: report counts need question_reports.manage; a student's id and e-mail need students.view_basic
+  const canReports = ctx.can("question_reports.manage");
+  const isAdmin = ctx.can("students.view_basic");
   // ADMIN-UX-1 phase B: Today deep links (?status=OPEN, ?category=GRIEVANCE) — the same columns, known values only
   const status = Object.keys(TICKET_STATUSES).includes(String(sp.status)) ? String(sp.status) : null;
   const category = TICKET_CATEGORIES.some((c) => c.value === sp.category) ? String(sp.category) : null;
   const sb = createAdminServerSupabaseClient();
   let query = sb.from("support_tickets").select("id, ref, category, subject, message, status, staff_reply, created_at, updated_at, user_id").order("created_at", { ascending: false }).limit(200);
   if (category) query = query.eq("category", category);
-  const [{ data }, waiting] = await Promise.all([query, loadWaitingCounts(isAdmin)]);
+  const [{ data }, waiting] = await Promise.all([query, loadWaitingCounts(canReports)]);
   const rows = data ?? [];
 
   // names for everyone who may open the queue; e-mails only for an admin (one read each, never per ticket)

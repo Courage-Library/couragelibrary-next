@@ -100,15 +100,17 @@ const navRule = (nav) => {
   const i = nav.indexOf('label: "Mock tests", href: "/admin/mock-tests", icon: "mocks"');
   assert(i > 0, 'Mock tests nav item not found');
   const block = nav.slice(i, nav.indexOf('],', i));
-  const tabs = [...block.matchAll(/\{ label: "([^"]+)", href: "([^"]+)", access: "staff" \}/g)].map((m) => `${m[1]}=${m[2]}`);
+  // RBAC-FIX R-A: nav entries name a permission (was access: "staff") — mocks.edit, which the Staff preset holds
+  const tabs = [...block.matchAll(/\{ label: "([^"]+)", href: "([^"]+)", permission: "mocks\.edit" \}/g)].map((m) => `${m[1]}=${m[2]}`);
+  assert(require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets.staff.permissions.includes('mocks.edit'), 'the Staff preset lacks mocks.edit');
   assert(JSON.stringify(tabs) === JSON.stringify(['Mock tests=/admin/mock-tests', 'Patterns=/admin/mock-tests/patterns']), `tabs: ${tabs.join(', ')}`);
   assert(!/mock-tests\/sections/.test(nav), 'a Sections tab / link in the nav');
   return tabs.join(' · ');
 };
 test('U12-01 nav: Mock tests · Patterns, no Sections tab', () => {
   const d = navRule(S.nav);
-  fires(() => navRule(swap(S.nav, '{ label: "Patterns", href: "/admin/mock-tests/patterns", access: "staff" },', '{ label: "Patterns", href: "/admin/mock-tests/patterns", access: "staff" },\n          { label: "Sections", href: "/admin/mock-tests/sections", access: "staff" },')), 'Sections tab back');
-  fires(() => navRule(swap(S.nav, '{ label: "Mock tests", href: "/admin/mock-tests", access: "staff" }', '{ label: "Tests", href: "/admin/mock-tests", access: "staff" }')), 'tab named "Tests" again');
+  fires(() => navRule(swap(S.nav, '{ label: "Patterns", href: "/admin/mock-tests/patterns", permission: "mocks.edit" },', '{ label: "Patterns", href: "/admin/mock-tests/patterns", permission: "mocks.edit" },\n          { label: "Sections", href: "/admin/mock-tests/sections", permission: "mocks.edit" },')), 'Sections tab back');
+  fires(() => navRule(swap(S.nav, '{ label: "Mock tests", href: "/admin/mock-tests", permission: "mocks.edit" }', '{ label: "Tests", href: "/admin/mock-tests", permission: "mocks.edit" }')), 'tab named "Tests" again');
   return d;
 });
 
@@ -221,7 +223,7 @@ const addRule = (lib, ui, mocks, addPage, form) => {
   assert(/href=\{addQuestionsHref\(pattern\.categoryId, sec\.subjectId, sec\.subjectName\)\}/.test(ui), 'the pattern page row passes the exam id + the section\'s subject');
   assert(/addQuestionsHref\(r\.examId \|\| p\.categoryId, r\.shortSubjectId, r\.shortSubjectName\)/.test(mocks), 'the Mock tests empty state passes the exam + the short section');
   // ADMIN-UX-11's Add page (guard first) resolves them on the server and the form STARTS on them
-  const g = addPage.indexOf('await requireAdminPage({ allowStaff: true, path: "/admin/questions/add" });');
+  const g = addPage.indexOf('await requireAdminPage({ permission: "questions.add", path: "/admin/questions/add" });'); // RBAC-FIX R-A (Staff holds questions.add)
   assert(g > -1 && g < addPage.indexOf('await searchParams'), 'Add page: the guard runs before the parameters are read');
   assert(/const initialExamId = taxonomy\.exams\.find\(\(e\) => e\.id === params\.category \|\| e\.slug === params\.category\)\?\.id \?\? "";/.test(addPage), 'Add page: ?category= → an exam of the list (else none)');
   assert(/taxonomy\.subjects\.find\(\(s\) => s\.id === params\.section\)\?\.id \?\?/.test(addPage) && /norm\(s\.name\) === norm\(params\.subject as string\)/.test(addPage), 'Add page: ?section= (id) then ?subject= (name) → a section of the list');
@@ -277,7 +279,7 @@ test('U12-07 D1: admin-only mock read with drafts + updated + attempts in one qu
 // ---------------------------------------------------------------- U12-08
 const pageRule = (pg) => {
   const firstAwait = /await [^;]+;/.exec(pg);
-  assert(firstAwait && firstAwait[0] === 'await requireAdminPage({ allowStaff: true, path: "/admin/mock-tests/patterns" });', `first await: ${firstAwait && firstAwait[0]}`);
+  assert(firstAwait && firstAwait[0] === 'await requireAdminPage({ permission: "mocks.edit", path: "/admin/mock-tests/patterns" });', `first await: ${firstAwait && firstAwait[0]}`);
   assert(/export const dynamic = "force-dynamic";/.test(pg) && !/"use client"/.test(pg), 'force-dynamic server page');
   assert(/if \(!UUID\.test\(id \|\| ""\)\) redirect\("\/admin\/mock-tests\/patterns"\);/.test(pg) && /if \(!pattern\) redirect\("\/admin\/mock-tests\/patterns"\);/.test(pg), 'unknown / malformed id → Patterns');
   assert(!/notFound\(/.test(pg), 'a 404 (SEC1C-LIVE expects 200 / 30x)');
@@ -285,7 +287,7 @@ const pageRule = (pg) => {
 test('U12-08 the pattern page: guard first; unknown id → Patterns, never 404', () => {
   pageRule(S.patternPage);
   fires(() => pageRule(swap(S.patternPage, 'if (!pattern) redirect("/admin/mock-tests/patterns");', 'if (!pattern) notFound();')), 'a 404');
-  fires(() => pageRule(swap(S.patternPage, 'await requireAdminPage({ allowStaff: true, path: "/admin/mock-tests/patterns" });\n  const { id } = await params;', 'const { id } = await params;\n  await requireAdminPage({ allowStaff: true, path: "/admin/mock-tests/patterns" });')), 'guard not first');
+  fires(() => pageRule(swap(S.patternPage, 'await requireAdminPage({ permission: "mocks.edit", path: "/admin/mock-tests/patterns" });\n  const { id } = await params;', 'const { id } = await params;\n  await requireAdminPage({ permission: "mocks.edit", path: "/admin/mock-tests/patterns" });')), 'guard not first');
   return 'ok';
 });
 

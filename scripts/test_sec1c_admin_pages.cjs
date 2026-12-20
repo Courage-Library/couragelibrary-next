@@ -53,7 +53,12 @@ const USERS = {
   userMetaAdmin: { id: 'aaaaaaaa-0000-4000-8000-00000000000c', email: 'student@courage-library.test', app_metadata: {}, user_metadata: { role: 'admin' } },
   staff: { id: 'aaaaaaaa-0000-4000-8000-00000000000b', email: 'staff@courage-library.test', app_metadata: { role: 'staff' }, user_metadata: {} },
   admin: { id: 'aaaaaaaa-0000-4000-8000-00000000000a', email: 'admin@courage-library.test', app_metadata: { role: 'admin' }, user_metadata: {} },
+  owner: { id: 'aaaaaaaa-0000-4000-8000-00000000000d', email: 'owner@courage-library.test', app_metadata: {}, user_metadata: {} },
 };
+// RBAC-FIX R-A: access comes from the team tables (fn_my_access), never app_metadata — the staff / admin users keep an
+// app_metadata role on purpose (it grants nothing). Presets from lib/auth/permissions.ts.
+const { myAccess, readPresets } = require('./lib/rbac-access-fixture.cjs');
+const TEAM = { [USERS.owner.id]: 'owner', [USERS.admin.id]: 'admin', [USERS.staff.id]: 'staff' };
 const state = { user: null, getUserThrows: false, calls: [] };
 class RedirectSignal extends Error { constructor(url) { super('NEXT_REDIRECT ' + url); this.url = url; } }
 class NotFoundSignal extends Error { constructor() { super('NEXT_NOT_FOUND'); } }
@@ -78,7 +83,12 @@ const sessionClient = () => ({
     },
   },
   from: (t) => { state.calls.push(`session.from(${t})`); return recorder(`session.${t}`); },
-  rpc: (n) => { state.calls.push(`session.rpc(${n})`); return Promise.resolve({ data: null, error: null }); },
+  rpc: (n) => {
+    // the session's own access read (like getUser): not a data call
+    if (n === 'fn_my_access') return Promise.resolve(state.getUserThrows ? { data: null, error: { message: 'fetch failed' } } : { data: myAccess(ROOT, state.user, TEAM), error: null });
+    state.calls.push(`session.rpc(${n})`);
+    return Promise.resolve({ data: null, error: null });
+  },
   storage: recorder('session.storage'),
 });
 const MOCKS = {
@@ -149,6 +159,14 @@ const segOf = (p) => p.replace(/^app\/(?:\(site\)\/)?(?:\(admin-auth\)\/)?admin\
 // ADMIN-IA-1 (2026-10-29): the same admin-only pages at their new addresses (+ lessons/legacy, the read-only legacy
 // tab; system/design became admin only, Q-S); reports + the retired pages are gone (their old URLs redirect)
 const ADMIN_ONLY = new Set(['access', 'coverage', 'exams/notes', 'payments/premium', 'rewards', 'adaptive', 'master-tree', 'live-tests/intelligence', 'live-tests/[id]/intelligence', 'students', 'gamification', 'payments', 'live-tests/[id]/results', 'support/question-reports', 'students/library-pro', 'system', 'system/design', 'syllabus/intake', 'syllabus/intake/[id]', 'syllabus/map', 'syllabus/map/[id]', 'lessons', 'lessons/[id]', 'lessons/[id]/translate', 'lessons/legacy', 'lessons/new', 'prompts', 'syllabus/exams/[examId]', 'syllabus/exams/[examId]/add', 'syllabus/exams/[examId]/review/[sessionId]']); // CA-2: the intake writes the master tree; CA-3 lessons; CA-4 generator / translation / prompts
+// RBAC-FIX R-A (design §2): + institutes (institutes.manage leaves Staff). ADMIN_ONLY now means "the Staff preset cannot
+// open it" (S-03 checks each page's permission against the preset). OWNER_PAGES: owner-only keys — no role opens them,
+// the Admin preset (the QA admin) included.
+ADMIN_ONLY.add('institutes');
+const OWNER_PAGES = new Set(['access', 'payments', 'payments/premium', 'students/library-pro']);
+const PRESETS = readPresets(ROOT);
+const STAFF_KEYS = new Set(PRESETS.presets.staff.permissions);
+const OWNER_KEYS = new Set(PRESETS.ownerOnly);
 
 /** Body of the default-exported function (or a named function) — brace-matched. */
 function fnBody(src, header) {
@@ -166,7 +184,7 @@ function fnBody(src, header) {
 function firstGuardViolation(body) {
   const stmts = body.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '').split(/;\s*\n|\n/).map((s) => s.trim()).filter(Boolean);
   for (const s of stmts) {
-    if (/\bawait\s+requireAdminPage\(/.test(s)) return null;
+    if (/\bawait\s+require(AdminPage|TeamPage)\(/.test(s)) return null;
     if (/\bawait\b|Promise\.all|Service\.|createAdminServerSupabaseClient|createServerSupabaseClient|\.from\(|fetch\(|isFeatureEnabled|redirect\(|notFound\(|return\b/.test(s)) return s.slice(0, 140);
   }
   return 'no requireAdminPage call';
@@ -196,12 +214,18 @@ function firstGuardViolation(body) {
     assert(bad.length === 0, bad.join('\n        '));
     return `${PAGES.length} pages + layout`;
   });
-  await test('S-03 admin-only pages never pass allowStaff; every other page passes allowStaff: true', async () => {
+  await test('S-03 every page names one permission: the Staff preset holds it exactly on the staff pages; owner-only exactly on OWNER_PAGES; team pages = /admin + /admin/mfa', async () => {
     const bad = [];
     for (const p of PAGES) {
-      const call = (read(p).match(/requireAdminPage\(([^)]*)\)/) || [])[1] || '';
-      const staff = /allowStaff:\s*true/.test(call);
-      if (ADMIN_ONLY.has(segOf(p)) === staff) bad.push(`${p}: ${staff ? 'allows staff' : 'admin only'} (expected ${ADMIN_ONLY.has(segOf(p)) ? 'admin only' : 'staff'})`);
+      const src = read(p);
+      if (/allowStaff/.test(src)) bad.push(`${p}: allowStaff`);
+      const team = /await requireTeamPage\(/.test(src);
+      const key = ((src.match(/requireAdminPage\(\{\s*permission:\s*"([a-z_.]+)"/) || [])[1]) || null;
+      if (team) { if (!['', 'mfa'].includes(segOf(p))) bad.push(`${p}: team page (any team member)`); continue; }
+      if (!key) { bad.push(`${p}: no literal permission`); continue; }
+      const staff = STAFF_KEYS.has(key);
+      if (ADMIN_ONLY.has(segOf(p)) === staff) bad.push(`${p}: ${key} ${staff ? 'opens to Staff' : 'closed to Staff'} (expected ${ADMIN_ONLY.has(segOf(p)) ? 'closed' : 'open'})`);
+      if (OWNER_PAGES.has(segOf(p)) !== OWNER_KEYS.has(key)) bad.push(`${p}: ${key} owner-only=${OWNER_KEYS.has(key)}`);
     }
     const seen = new Set(PAGES.map(segOf));
     for (const s of ADMIN_ONLY) if (!seen.has(s)) bad.push(`admin-only page missing: ${s}`);
@@ -251,45 +275,59 @@ function firstGuardViolation(body) {
     }
   };
   await test('U-01 anonymous → redirect /auth/login?next=<page path>', async () => {
-    const r = await run(USERS.anon, { allowStaff: true, path: '/admin/lessons/legacy' });
+    const r = await run(USERS.anon, { permission: 'lessons.edit', path: '/admin/lessons/legacy' });
     assert(r.redirect === '/auth/login?next=%2Fadmin%2Flessons%2Flegacy', JSON.stringify(r));
   });
   await test('U-02 session error (getUser throws) → denied: retry page, not allowed, not login (AUTH-1 #60)', async () => {
-    const r = await run(USERS.admin, { allowStaff: true, path: '/admin' }, true);
+    const r = await run(USERS.admin, { permission: 'team.dashboard', path: '/admin' }, true);
     assert(r.redirect === '/auth/unavailable?next=%2Fadmin', JSON.stringify(r));
   });
   await test('U-03 bad next values are sanitized to /admin (no open redirect)', async () => {
     const bad = ['https://evil.example/x', '//evil.example', '/notadmin', '/admin/../etc', '/admin//evil.example', '/admin\\evil', '/admin?x=1', '/admin#x', '/adminx', 'admin', undefined, null, 42, '/admin/%2F%2Fevil'];
     for (const b of bad) assert(guard.sanitizeAdminNext(b) === '/admin', `not sanitized: ${String(b)}`);
     for (const ok of ['/admin', '/admin/lessons/legacy', '/admin/live-tests', '/admin/questions/drafts']) assert(guard.sanitizeAdminNext(ok) === ok, `valid path rejected: ${ok}`);
-    const r = await run(USERS.anon, { allowStaff: true, path: '//evil.example' });
+    const r = await run(USERS.anon, { permission: 'team.dashboard', path: '//evil.example' });
     assert(r.redirect === '/auth/login?next=%2Fadmin', JSON.stringify(r));
   });
   await test('U-04 student (no role) → notFound', async () => {
-    const r = await run(USERS.student, { allowStaff: true, path: '/admin' });
+    const r = await run(USERS.student, { permission: 'team.dashboard', path: '/admin' });
     assert(r.notFound, JSON.stringify(r));
   });
   await test('U-05 user_metadata.role=admin only → notFound (user_metadata never trusted)', async () => {
-    const r = await run(USERS.userMetaAdmin, { allowStaff: true, path: '/admin' });
+    const r = await run(USERS.userMetaAdmin, { permission: 'team.dashboard', path: '/admin' });
     assert(r.notFound, JSON.stringify(r));
   });
-  await test('U-06 staff on admin-only page → notFound', async () => {
-    const r = await run(USERS.staff, { path: '/admin/payments/premium' });
+  await test('U-06 staff on a page outside the Staff preset → notFound', async () => {
+    const r = await run(USERS.staff, { permission: 'students.view_basic', path: '/admin/students' });
     assert(r.notFound, JSON.stringify(r));
   });
-  await test('U-07 staff on staff page → allowed (role staff)', async () => {
-    const r = await run(USERS.staff, { allowStaff: true, path: '/admin/lessons/legacy' });
-    assert(r.allowed && r.allowed.role === 'staff' && r.allowed.userId === USERS.staff.id, JSON.stringify(r));
+  await test('U-07 staff on a Staff-preset page → allowed', async () => {
+    const r = await run(USERS.staff, { permission: 'questions.view', path: '/admin/questions' });
+    assert(r.allowed && r.allowed.isOwner === false && r.allowed.userId === USERS.staff.id && r.allowed.can('questions.view'), JSON.stringify(r));
   });
-  await test('U-08 admin → allowed on admin-only and staff pages', async () => {
-    const a = await run(USERS.admin, { path: '/admin/payments/premium' });
-    const b = await run(USERS.admin, { allowStaff: true, path: '/admin/lessons/legacy' });
-    assert(a.allowed && a.allowed.role === 'admin' && b.allowed && b.allowed.role === 'admin', JSON.stringify([a, b]));
+  await test('U-08 Admin preset: admin and staff pages allowed, owner-only pages notFound; Owner: everything', async () => {
+    const a = await run(USERS.admin, { permission: 'students.view_basic', path: '/admin/students' });
+    const b = await run(USERS.admin, { permission: 'questions.view', path: '/admin/questions' });
+    const c = await run(USERS.admin, { permission: 'payments.view', path: '/admin/payments' });
+    const d = await run(USERS.owner, { permission: 'payments.view', path: '/admin/payments' });
+    assert(a.allowed && b.allowed && c.notFound && d.allowed && d.allowed.isOwner === true, JSON.stringify([a, b, c, d]));
+  });
+  await test('U-08b MFA due (team member, AAL1) → the MFA page, never notFound or allowed; a student is never sent there', async () => {
+    const MFA = { mfa: { required: true, aal: 'aal1' } };
+    const orig = MOCKS['@/lib/supabase/server'].createServerSupabaseClient;
+    MOCKS['@/lib/supabase/server'].createServerSupabaseClient = async () => ({ ...sessionClient(), rpc: (n) => Promise.resolve({ data: n === 'fn_my_access' ? myAccess(ROOT, state.user, TEAM, MFA) : null, error: null }) });
+    try {
+      const a = await run(USERS.admin, { permission: 'questions.view', path: '/admin/questions' });
+      const s = await run(USERS.student, { permission: 'questions.view', path: '/admin/questions' });
+      assert(a.redirect === '/admin/mfa?next=%2Fadmin%2Fquestions' && s.notFound, JSON.stringify([a, s]));
+    } finally {
+      MOCKS['@/lib/supabase/server'].createServerSupabaseClient = orig;
+    }
   });
   await test('U-09 guard takes no user id (signature: options only)', async () => {
     const src = read('lib/auth/require-admin.ts');
     const sig = (src.match(/export async function requireAdminPage\(([^)]*)\)/) || [])[1] || '';
-    assert(/^opts: RequireAdminPageOptions = \{\}$/.test(sig.trim()), sig);
+    assert(/^opts: RequireAdminPageOptions$/.test(sig.trim()), sig); // RBAC-FIX: the permission is required
     assert(!/userId|adminUserId/.test((src.match(/export interface RequireAdminPageOptions[\s\S]*?\n\}/) || [''])[0]), 'options accept a user id');
   });
 
@@ -327,7 +365,7 @@ function firstGuardViolation(body) {
       return `${PAGES.length}/${PAGES.length}`;
     });
   }
-  await test('P-staff: admin-only pages → NOT_FOUND before any call; staff pages pass the guard', async () => {
+  await test('P-staff: pages outside the Staff preset → NOT_FOUND before any call; staff pages pass the guard', async () => {
     const bad = [];
     let staffPassed = 0;
     for (const p of PAGES) {
@@ -341,22 +379,25 @@ function firstGuardViolation(body) {
     assert(bad.length === 0, bad.join('\n        '));
     return `admin-only ${ADMIN_ONLY.size} denied, staff pages ${staffPassed} passed the guard`;
   });
-  await test('P-admin: every page passes the guard (no login redirect / notFound from the guard)', async () => {
-    const bad = [];
-    for (const p of PAGES) {
-      const r = await execPage(p, USERS.admin);
-      if (r.outcome === 'NOT_FOUND' || (r.outcome === 'REDIRECT' && /auth\/login/.test(r.url))) bad.push(`${p}: ${r.outcome}`);
-    }
-    assert(bad.length === 0, bad.join('\n        '));
-  });
+  for (const [label, user, ownerPagesDenied] of [['admin', USERS.admin, true], ['owner', USERS.owner, false]]) {
+    await test(`P-${label}: every page passes the guard${ownerPagesDenied ? ' except the owner-only pages (NOT_FOUND before any call)' : ''}`, async () => {
+      const bad = [];
+      for (const p of PAGES) {
+        const r = await execPage(p, user);
+        if (ownerPagesDenied && OWNER_PAGES.has(segOf(p))) { if (r.outcome !== 'NOT_FOUND' || r.calls.length) bad.push(`${p}: ${r.outcome} calls=${r.calls.length}`); continue; }
+        if (r.outcome === 'NOT_FOUND' || (r.outcome === 'REDIRECT' && /auth\/login|admin\/mfa/.test(r.url))) bad.push(`${p}: ${r.outcome}`);
+      }
+      assert(bad.length === 0, bad.join('\n        '));
+    });
+  }
   await test('P-layout: anonymous → login redirect, student → notFound, staff/admin → rendered', async () => {
     const L = require(path.join(ROOT, 'app/(site)/admin/layout.tsx')).default;
     const out = {};
-    for (const [k, u] of Object.entries({ anon: USERS.anon, student: USERS.student, staff: USERS.staff, admin: USERS.admin })) {
+    for (const [k, u] of Object.entries({ anon: USERS.anon, student: USERS.student, staff: USERS.staff, admin: USERS.admin, owner: USERS.owner })) {
       state.user = u;
       try { await L({ children: null }); out[k] = 'RENDERED'; } catch (e) { out[k] = e instanceof RedirectSignal ? 'REDIRECT' : e instanceof NotFoundSignal ? 'NOT_FOUND' : 'ERROR ' + e.message; }
     }
-    assert(out.anon === 'REDIRECT' && out.student === 'NOT_FOUND' && out.staff === 'RENDERED' && out.admin === 'RENDERED', JSON.stringify(out));
+    assert(out.anon === 'REDIRECT' && out.student === 'NOT_FOUND' && out.staff === 'RENDERED' && out.admin === 'RENDERED' && out.owner === 'RENDERED', JSON.stringify(out));
   });
   await test('R-01 no unhandled promise rejection in Parts 1–3 (event loop drained after every page)', async () => {
     await drainEventLoop();
@@ -478,7 +519,7 @@ function firstGuardViolation(body) {
     const role = async (key, email, pw, fn) => { if (!runs[key]) runs[key] = await roleRun(email, pw, fn); return runs[key]; };
     const STUDENT = () => role('student', 'qa-student@courage-library.test', 'QA_STUDENT_PASSWORD', () => 'denied');
     const STAFF = () => role('staff', 'qa-staff@courage-library.test', 'QA_STAFF_PASSWORD', (s) => (ADMIN_ONLY.has(s) ? 'denied' : 'allowed'));
-    const ADMIN = () => role('admin', 'qa-admin@courage-library.test', 'QA_ADMIN_PASSWORD', () => 'allowed');
+    const ADMIN = () => role('admin', 'qa-admin@courage-library.test', 'QA_ADMIN_PASSWORD', (s) => (OWNER_PAGES.has(s) ? 'denied' : 'allowed'));
     await test('L-03a qa-student: every /admin path denied with NO admin data (≤ own site 404, not-found UI)', async () => {
       const r = await STUDENT(); assert(r.data.length === 0, r.data.join('\n        ')); return `denied ${r.counts.denied}`;
     });
@@ -499,8 +540,8 @@ function firstGuardViolation(body) {
       assert(nf.length === 0 && r.data.length === 0, [...nf, ...r.data].join('\n        '));
       return `${r.counts.denied} not-found`;
     });
-    await test('L-05 qa-admin: every /admin path allowed (200 or in-admin redirect)', async () => {
-      const r = await ADMIN(); assert(r.status.length === 0, r.status.join('\n        ')); return `allowed ${r.counts.allowed}`;
+    await test('L-05 qa-admin (Admin preset): every /admin path allowed except the owner-only pages (not-found, no admin data)', async () => {
+      const r = await ADMIN(); assert(r.status.length === 0 && r.data.length === 0, [...r.status, ...r.data].join('\n        ')); return `allowed ${r.counts.allowed}, denied ${r.counts.denied}`;
     });
     await browser.close();
   }

@@ -31,7 +31,7 @@ export class BulkImportEngine {
    * Main entry point for hierarchical bulk content importation.
    */
   static async processImport(payload: BulkImportPayload): Promise<BulkImportResult> {
-    const authCheck = await guardAdminAction({ allowStaff: true });
+    const authCheck = await guardAdminAction({ permission: "questions.add" });
     if (!authCheck.ok) {
       return {
         success: false,

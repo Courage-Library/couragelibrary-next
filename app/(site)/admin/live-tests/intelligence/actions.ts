@@ -17,8 +17,9 @@ import {
  */
 async function verifyAdminPrivileges() {
   // SEC-1B: real session role (was hard-coded "admin", so the staff restriction below never applied).
-  const ctx = await requireAdmin({ allowStaff: true });
-  return { user: { id: ctx.userId, email: ctx.userEmail }, role: ctx.role };
+  const ctx = await requireAdmin({ permission: "analytics.view" });
+  // RBAC-FIX R-A: candidate-level rows are student data → students.view_basic (the Admin preset; Staff sees aggregates)
+  return { user: { id: ctx.userId, email: ctx.userEmail }, canDrillDown: ctx.can("students.view_basic") };
 }
 
 /**
@@ -31,7 +32,7 @@ export async function getMacroCompetitionOverviewAction(): Promise<{
 }> {
   const featureGate = featureDisabledActionResult("LIVE_TESTS");
   if (featureGate) return featureGate as never;
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "analytics.view" });
   if (!__auth.ok) return __auth;
   try {
     await verifyAdminPrivileges();
@@ -54,7 +55,7 @@ export async function getEventCompetitionIntelligenceAction(
 }> {
   const featureGate = featureDisabledActionResult("LIVE_TESTS");
   if (featureGate) return featureGate as never;
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "analytics.view" });
   if (!__auth.ok) return __auth;
   try {
     await verifyAdminPrivileges();
@@ -78,7 +79,7 @@ export async function getCrossEventComparisonAction(
 }> {
   const featureGate = featureDisabledActionResult("LIVE_TESTS");
   if (featureGate) return featureGate as never;
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "analytics.view" });
   if (!__auth.ok) return __auth;
   try {
     await verifyAdminPrivileges();
@@ -102,12 +103,12 @@ export async function getCandidateDrillDownAction(
   // Candidate drill-down: admin only (staff restricted to aggregate metrics).
   const featureGate = featureDisabledActionResult("LIVE_TESTS");
   if (featureGate) return featureGate as never;
-  const __auth = await guardAdminAction();
+  const __auth = await guardAdminAction({ permission: "analytics.view" });
   if (!__auth.ok) return __auth;
   try {
-    const { user, role } = await verifyAdminPrivileges();
-    if (role === "staff") {
-      throw new Error("Staff role is restricted to aggregate metrics. Candidate drill-down requires Admin or SuperAdmin.");
+    const { user, canDrillDown } = await verifyAdminPrivileges();
+    if (!canDrillDown) {
+      throw new Error("Candidate drill-down needs the student data permission; aggregate metrics stay open.");
     }
 
     const data = await AdminCompetitionIntelligenceService.getCandidateDrillDown(eventId, user.id);

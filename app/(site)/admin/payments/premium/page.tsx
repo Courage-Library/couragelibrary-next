@@ -12,7 +12,7 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function AdminPremiumPage({ searchParams }: { searchParams: Promise<{ auditViews?: string | string[] }> }) {
-  await requireAdminPage({ path: "/admin/payments/premium" }); // SEC-1C: admin only
+  await requireAdminPage({ permission: "payments.view", path: "/admin/payments/premium" }); // SEC-1C: admin only
   // REVIEW-STUDENT-FIXPACK: the audit explorer hides the question "viewed" marks unless ?auditViews=1
   const showReviewViews = (await searchParams).auditViews === "1";
 

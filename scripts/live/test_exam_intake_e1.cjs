@@ -145,6 +145,10 @@ function client() {
   await c.connect();
   const q = async (s, p) => (await c.query(s, p)).rows;
   const one = async (s, p) => (await q(s, p))[0];
+  // RBAC-FIX 179: the database reads the caller's team role by auth.uid(), not the app_metadata claim — the admin
+  // token names the QA admin (an Admin-preset member since 178); before 179 the claim alone decided (same result)
+  ADMIN_JWT.sub = (await one(`select id::text id from auth.users where email = 'qa-admin' || chr(64) || 'courage-library.test'`) || {}).id;
+  if (!ADMIN_JWT.sub) throw new Error('QA admin account missing');
   /**
    * each [sql, params] in order, each under its OWN savepoint, optionally as a role with JWT claims → one { ok, rows } or
    * { ok: false, code, msg } per call. The savepoint / role / claims statements between two calls travel together in one

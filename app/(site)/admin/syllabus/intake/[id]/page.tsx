@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Review syllabus intake", robots: { i
 export const dynamic = "force-dynamic";
 
 export default async function SyllabusIntakeReviewPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireAdminPage({ path: "/admin/syllabus/intake" }); // SEC-1C: first; admin only (decisions write the master tree)
+  await requireAdminPage({ permission: "syllabus.intake", path: "/admin/syllabus/intake" }); // SEC-1C: first; admin only (decisions write the master tree)
   const { id } = await params;
   const r = await SyllabusIntakeService.get(id);
   if (!r.success && r.code === "NOT_FOUND") notFound();

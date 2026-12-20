@@ -5,6 +5,8 @@
  *   fails if the two differ in keys, areas or owner-only flags). Adding one = a reviewed code change + a migration.
  * - OWNER-ONLY permissions are held by the single built-in Owner and can never be put in a role (a database trigger
  *   refuses them).
+ * - RBAC-FIX R-A / 179: + exams.branding, system.branding (Admin preset; they were admin-only actions without a key) and
+ *   tickets.reply for Staff (staff could reply to tickets before). 63 keys, 11 owner-only.
  * - PRESETS are the five built-in starter roles (the Owner may edit them later). Staff = exactly what app_metadata
  *   role "staff" could do before RBAC-FIX, less the owner-only deletes and the ★ items the owner accepted.
  * Pure data: no imports, safe for client and server bundles.
@@ -59,6 +61,7 @@ export const PERMISSIONS: readonly PermissionDef[] = Object.freeze([
   p("exams.edit", "exams", "Edit exams, cycles, posts, bodies and categories"),
   p("exams.publish", "exams", "Publish an exam", true),
   p("exams.archive", "exams", "Archive an exam", true),
+  p("exams.branding", "exams", "Change exam and body logos and category icons"),
   p("exams.delete", "exams", "Delete an exam", true),
 
   p("knowledge.edit", "knowledge", "Write exam knowledge drafts"),
@@ -106,6 +109,7 @@ export const PERMISSIONS: readonly PermissionDef[] = Object.freeze([
 
   p("system.view", "system", "See system status, design and coverage pages"),
   p("audit.view", "system", "Read the admin activity log"),
+  p("system.branding", "system", "Change brand assets and gallery photos"),
 
   p("roles.manage", "money", "Manage team roles and members", true),
   p("payments.view", "money", "See payments and every money figure", true),
@@ -135,7 +139,7 @@ export const PRESETS: Readonly<Record<"admin" | "staff" | "faculty" | "support" 
       "current_affairs.edit", "current_affairs.publish",
       "adaptive.calibrate",
       "achievements.manage",
-      "tickets.view", "feedback.view",
+      "tickets.view", "tickets.reply", "feedback.view",
       "moderation.act", "community.verify_answers",
       "descriptive.manage", "descriptive.evaluate", "student_progress.view",
       "flashcards.manage", "battles.manage", "search.manage",

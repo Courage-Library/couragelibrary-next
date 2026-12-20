@@ -4,9 +4,12 @@
  * READ ONLY (cookie sign-in as the QA identities; the run fails on any non-GET request other than the read-only server
  * actions some pages load their data with).
  *   L-1 admin: every nav route (items, tabs, actions) answers 200 at its own address, with the section bar
+ *       (RBAC-FIX R-A: the nav as visibleNav(can) for the Admin / Staff preset — the QA identities' team roles; the
+ *       owner-only keys are held by no preset, so the admin nav has no owner-only tab)
  *   L-2 every retired address (lib/admin/nav-redirects.ts) answers a permanent redirect (308) to its new address, which
  *       then loads (admin)
- *   L-3 staff: every admin-only route (ADMIN_ONLY_ROUTES without [params]) is the site 404 BY URL — tabs of a merged
+ *   L-3 staff: every admin-only route (RBAC-FIX R-A: a ROUTE_PERMISSIONS route without [params] whose key the Staff
+ *       preset lacks; was ADMIN_ONLY_ROUTES) is the site 404 BY URL — tabs of a merged
  *       section included (e.g. /admin/exams/notes, /admin/support/question-reports); an old admin-only address
  *       redirects and then 404s; every staff route of the nav loads (200)
  * Run: node scripts/live/with-server.cjs -- "node scripts/live/test_nav_ia_live.cjs"
@@ -28,6 +31,12 @@ const loadTs = (rel) => {
 };
 const NAV = loadTs('lib/admin/nav.ts');
 const { ADMIN_REDIRECTS } = loadTs('lib/admin/nav-redirects.ts');
+// RBAC-FIX R-A: the nav is filtered by permission — `can` for the Admin / Staff presets (lib/auth/permissions.ts)
+const { readPresets } = require(path.join(ROOT, 'scripts/lib/rbac-access-fixture.cjs'));
+const PRESETS = readPresets(ROOT).presets;
+const canOf = (keys) => { const held = new Set(keys); return (k) => held.has(k); };
+const ADMIN_CAN = canOf(PRESETS.admin.permissions);
+const STAFF_CAN = canOf(PRESETS.staff.permissions);
 // the local build runs with the dormant flags off; a flagged route is skipped (its page shows a "not live" panel)
 const FLAGS = { ADAPTIVE: false, LIVE_TESTS: false, SUPPORT: process.env.SUPPORT_TICKETS_ENABLED === 'true', PAYMENTS: process.env.PAYMENTS_ENABLED === 'true' };
 
@@ -60,7 +69,7 @@ const routesOf = (nav) => [...new Set(nav.flatMap((g) => g.items.flatMap((it) =>
 
     // ---------------- admin
     const admin = await session('qa-admin@courage-library.test');
-    const adminNav = NAV.visibleNav('admin', FLAGS);
+    const adminNav = NAV.visibleNav(ADMIN_CAN, FLAGS);
     const bad1 = [];
     for (const r of routesOf(adminNav)) {
       const v = await visit(admin.page, r);
@@ -86,7 +95,7 @@ const routesOf = (nav) => [...new Set(nav.flatMap((g) => g.items.flatMap((it) =>
     // ---------------- staff
     const staff = await session('qa-staff@courage-library.test');
     const bad3 = [];
-    const adminOnly = NAV.ADMIN_ONLY_ROUTES.filter((r) => !/\[/.test(r));
+    const adminOnly = NAV.ROUTE_PERMISSIONS.filter(([r, k]) => !/\[/.test(r) && !STAFF_CAN(k)).map(([r]) => r);
     for (const r of adminOnly) {
       const v = await visit(staff.page, r);
       if (v.status !== 404) bad3.push(`${r} → ${v.status} at ${v.at}`);
@@ -95,7 +104,7 @@ const routesOf = (nav) => [...new Set(nav.flatMap((g) => g.items.flatMap((it) =>
       const v = await visit(staff.page, old);
       if (v.status !== 404) bad3.push(`old ${old} → ${v.status} at ${v.at}`);
     }
-    const staffNav = NAV.visibleNav('staff', FLAGS);
+    const staffNav = NAV.visibleNav(STAFF_CAN, FLAGS);
     for (const r of routesOf(staffNav)) {
       const v = await visit(staff.page, r);
       if (v.status !== 200) bad3.push(`staff route ${r} → ${v.status}`);

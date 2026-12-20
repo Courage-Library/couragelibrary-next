@@ -33,7 +33,7 @@ export function mapLessonDbError(error: { code?: string; message?: string } | nu
 }
 
 async function ctx() {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "lessons.edit" });
   if (!auth.ok) return null;
   return { userId: auth.userId || null, userEmail: auth.userEmail || 'unknown', supabase: createAdminServerSupabaseClient() };
 }

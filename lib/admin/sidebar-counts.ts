@@ -3,7 +3,8 @@ import { unstable_cache } from "next/cache";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { reportWriteFailure } from "@/lib/ops/write-failure";
 import { loadWaitingCounts } from "./support-inbox.server";
-import type { AdminRole, NavBadges, NavFlags } from "./nav";
+import type { NavBadges, NavFlags } from "./nav";
+import type { AdminViewer } from "./viewer";
 
 /**
  * ADMIN-UX-16 (owner D3 / D4): the sidebar's blue counts — ONE cached summary for the admin layout (and for ADMIN-UX-15 to
@@ -30,9 +31,9 @@ async function headCount(table: string, q: Head): Promise<number> {
   return count ?? 0;
 }
 
-/** Pure: which sources a role may see (the same rules as the nav tabs: question reports are admin-only). */
-export function supportSources(role: AdminRole, support: boolean): Array<"reports" | "tickets" | "flags"> {
-  return [...(role === "admin" ? (["reports"] as const) : []), ...(support ? (["tickets"] as const) : []), "flags" as const];
+/** Pure: which sources this viewer may see (RBAC-FIX R-A: the same permissions as those pages). */
+export function supportSources(v: Pick<AdminViewer, "reports" | "tickets" | "flags">, support: boolean): Array<"reports" | "tickets" | "flags"> {
+  return [...(v.reports ? (["reports"] as const) : []), ...(support && v.tickets ? (["tickets"] as const) : []), ...(v.flags ? (["flags"] as const) : [])];
 }
 
 /**
@@ -40,28 +41,30 @@ export function supportSources(role: AdminRole, support: boolean): Array<"report
  * its read failed (loadWaitingCounts reports it) → throw, so nothing is cached and every badge is hidden (never an
  * undercount).
  */
-export function supportWaitingFrom(w: { tickets: number | null; reports: number | null; flags: number | null }, role: AdminRole, support: boolean): number {
-  const parts = supportSources(role, support).map((s) => w[s]);
+export function supportWaitingFrom(w: { tickets: number | null; reports: number | null; flags: number | null }, v: Pick<AdminViewer, "reports" | "tickets" | "flags">, support: boolean): number {
+  const parts = supportSources(v, support).map((s) => w[s]);
   if (parts.some((n) => n === null)) throw new Error("SIDEBAR_COUNT_READ_FAILED");
   return (parts as number[]).reduce((a, n) => a + n, 0);
 }
 
-async function readCounts(role: AdminRole, support: boolean): Promise<Required<NavBadges>> {
+async function readCounts(v: Pick<AdminViewer, "reports" | "tickets" | "flags">, support: boolean): Promise<Required<NavBadges>> {
   const sb = createAdminServerSupabaseClient();
   const head = { count: "exact" as const, head: true };
   const [inReview, caDrafts, waiting] = await Promise.all([
     headCount("question_versions", sb.from("question_versions").select("id", head).eq("lifecycle_status", "IN_REVIEW")),
     headCount("current_affairs_articles", sb.from("current_affairs_articles").select("id", head).eq("status", "DRAFT")),
-    loadWaitingCounts(role === "admin"),
+    loadWaitingCounts(v.reports),
   ]);
-  return { inReview, caDrafts, supportWaiting: supportWaitingFrom(waiting, role, support) };
+  return { inReview, caDrafts, supportWaiting: supportWaitingFrom(waiting, v, support) };
 }
 
-/** The sidebar counts for this role + flags (cached 60 s; {} on any failure — never throws). */
-export async function getSidebarCounts(role: AdminRole, flags: NavFlags): Promise<NavBadges> {
+/** The sidebar counts for this viewer + flags (cached 60 s per source set; {} on any failure — never throws). */
+export async function getSidebarCounts(viewer: AdminViewer, flags: NavFlags): Promise<NavBadges> {
   const support = flags.SUPPORT === true;
+  const v = { reports: viewer.reports, tickets: viewer.tickets, flags: viewer.flags };
+  const group = `r${Number(v.reports)}t${Number(v.tickets)}f${Number(v.flags)}`;
   try {
-    return await unstable_cache(() => readCounts(role, support), ["admin-sidebar-counts", "v2", role, support ? "support" : "no-support"], {
+    return await unstable_cache(() => readCounts(v, support), ["admin-sidebar-counts", "v3", group, support ? "support" : "no-support"], {
       revalidate: SIDEBAR_COUNTS_TTL_S,
     })();
   } catch {

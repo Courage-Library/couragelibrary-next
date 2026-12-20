@@ -110,10 +110,13 @@ const row = (i, score, o = {}) => ({ userId: `u${i}`, attemptId: `a${i}`, score,
     assert(!fs.existsSync(path.join(ROOT, 'app/(site)/mock-tests/[id]/leaderboard/actions.ts')), 'metadata opt-in action removed');
     const svc = code(read('services/assessment.service.ts'));
     const flags = svc.slice(svc.indexOf('private static async accountFlags('), svc.indexOf('private static async leaderboardOptIns('));
-    // MOCK-RULES-1 P1 (updated with intent): the shared test-account rule + the team via the ONE role rule, resolveRole
-    // (lib/auth/require-admin.ts — app_metadata only, its own gates pin #60)
-    assert(/out\.set\(u\.id, \{ excluded: isRankingExcluded\(\{ email: u\.email, team: resolveRole\(u\) !== null \}\) \}\);/.test(flags) && !/user_metadata/.test(flags), 'account flags: the e-mail + resolveRole only, never user_metadata');
-    assert(/const \{ resolveRole \} = await import\("@\/lib\/auth\/require-admin"\);/.test(flags) && !/^import [^;]*from "@\/lib\/auth\/require-admin";/m.test(svc), 'resolveRole is the shared one from require-admin, loaded on use (no static import)');
+    // MOCK-RULES-1 P1 (updated with intent): the shared test-account rule + the team.
+    // RBAC-FIX R-A (updated with intent): the team = the team tables via teamRolesOf (lib/auth/team-roles.server.ts,
+    // service-role fn_team_roles_of; resolveRole is gone) — never user_metadata (#60) nor app_metadata; a failed read
+    // fails closed (null → rank data omitted)
+    assert(/const team = await teamRolesOf\(data\.users\.map\(\(u\) => u\.id\)\);\s*if \(!team\) return null;\s*for \(const u of data\.users\) out\.set\(u\.id, \{ excluded: isRankingExcluded\(\{ email: u\.email, team: team\.has\(u\.id\) \}\) \}\);/.test(flags) && !/user_metadata|app_metadata/.test(flags), 'account flags: the e-mail + the team tables only (fail closed), never user_metadata / app_metadata');
+    assert(/const \{ teamRolesOf \} = await import\("@\/lib\/auth\/team-roles\.server"\);/.test(flags) && !/^import [^;]*from "@\/lib\/auth\/(team-roles\.server|require-admin)";/m.test(svc), 'teamRolesOf is the shared one from team-roles.server, loaded on use (no static import)');
+    assert(!/user_metadata|app_metadata/.test(code(read('lib/auth/team-roles.server.ts'))), 'team-roles.server reads no auth metadata (#60)');
     assert(!RK.isRankingExcluded({ email: 'someone@example.com', team: false, user_metadata: { role: 'admin' } }), 'a user_metadata role never excludes (#60)');
     // a student with user_metadata.leaderboard_opt_in = true is still not listed: the view only knows optedIn from the column source
     const rows = Array.from({ length: 30 }, (_, i) => ({ ...row(i, i), optedIn: false, user_metadata: { leaderboard_opt_in: true } }));

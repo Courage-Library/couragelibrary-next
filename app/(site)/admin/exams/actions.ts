@@ -26,7 +26,7 @@ export async function createExamDraftAction(
   prevState: ExamActionResult | null,
   formData: FormData
 ): Promise<ExamActionResult> {
-  const auth = await guardAdminAction({ allowStaff: true });
+  const auth = await guardAdminAction({ permission: "exams.edit" });
   if (!auth.ok) return auth;
 
   const title = (formData.get("title") as string || "").trim();
@@ -77,7 +77,7 @@ export async function updateExamIdentityAction(
   prevState: ExamActionResult | null,
   formData: FormData
 ): Promise<ExamActionResult> {
-  const auth = await guardAdminAction({ allowStaff: true });
+  const auth = await guardAdminAction({ permission: "exams.edit" });
   if (!auth.ok) return auth;
 
   const examId = formData.get("examId") as string;
@@ -116,7 +116,7 @@ export async function createOrUpdateExamCycleAction(
   prevState: ExamActionResult | null,
   formData: FormData
 ): Promise<ExamActionResult> {
-  const auth = await guardAdminAction({ allowStaff: true });
+  const auth = await guardAdminAction({ permission: "exams.edit" });
   if (!auth.ok) return auth;
 
   const examId = formData.get("examId") as string;
@@ -159,7 +159,7 @@ export async function saveExamPostAction(
   prevState: ExamActionResult | null,
   formData: FormData
 ): Promise<ExamActionResult> {
-  const auth = await guardAdminAction({ allowStaff: true });
+  const auth = await guardAdminAction({ permission: "exams.edit" });
   if (!auth.ok) return auth;
 
   const examId = formData.get("examId") as string;
@@ -200,7 +200,7 @@ export async function saveExamPostAction(
  * Server Action: Delete Exam Post
  */
 export async function deleteExamPostAction(postId: string, examId: string): Promise<ExamActionResult> {
-  const auth = await guardAdminAction({ allowStaff: true });
+  const auth = await guardAdminAction({ permission: "exams.edit" });
   if (!auth.ok) return auth;
 
   try {
@@ -221,7 +221,7 @@ export async function evaluateExamReadinessAction(
   examId: string,
   cycleId?: string | null
 ): Promise<{ success: boolean; report?: ExamReadinessReport; error?: string }> {
-  const auth = await guardAdminAction({ allowStaff: true });
+  const auth = await guardAdminAction({ permission: "exams.edit" });
   if (!auth.ok) return auth;
 
   try {
@@ -239,7 +239,7 @@ export async function publishExamAction(
   examId: string,
   cycleId?: string | null
 ): Promise<ExamActionResult> {
-  const auth = await guardAdminAction() /* EXAM-PUBLISH-ADMIN-ONLY (owner, 15 Dec 2026): only an admin makes an exam live */;
+  const auth = await guardAdminAction({ permission: "exams.publish" }) /* EXAM-PUBLISH-ADMIN-ONLY (owner, 15 Dec 2026): only an admin makes an exam live */;
   if (!auth.ok) return auth;
 
   try {
@@ -262,7 +262,7 @@ export async function publishExamAction(
  * Server Action: Archive / Unpublish Exam
  */
 export async function archiveExamAction(examId: string): Promise<ExamActionResult> {
-  const auth = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const auth = await guardAdminAction({ permission: "exams.archive" }) /* SEC-1B Q1: admin only */;
   if (!auth.ok) return auth;
 
   try {
@@ -282,7 +282,7 @@ export async function archiveExamAction(examId: string): Promise<ExamActionResul
 export async function evaluateExamDeletionEligibilityAction(
   examId: string
 ): Promise<{ success: boolean; report?: import("@/services/exam-onboarding/exam-onboarding.service").ExamDeletionEligibilityReport; error?: string }> {
-  const auth = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const auth = await guardAdminAction({ permission: "exams.delete" }) /* SEC-1B Q1: admin only */;
   if (!auth.ok) return auth;
 
   try {
@@ -300,7 +300,7 @@ export async function deleteExamDraftAction(
   examId: string,
   confirmationSlug: string
 ): Promise<ExamActionResult> {
-  const auth = await guardAdminAction() /* SEC-1B Q1: admin only */;
+  const auth = await guardAdminAction({ permission: "exams.delete" }) /* SEC-1B Q1: admin only */;
   if (!auth.ok) return auth;
 
   try {
@@ -339,7 +339,7 @@ export async function generateMasterExamPromptAction(
     additionalInstructions?: string;
   }
 ): Promise<{ success: boolean; promptText?: string; promptVersion?: string; contextHash?: string; error?: string }> {
-  const auth = await guardAdminAction({ allowStaff: true });
+  const auth = await guardAdminAction({ permission: "exams.edit" });
   if (!auth.ok) return auth;
 
   if (!params.examName && !params.examId) {
@@ -379,7 +379,7 @@ export async function generateStepExamPromptAction(
     conductingOrgName?: string;
   }
 ): Promise<{ success: boolean; promptText?: string; promptVersion?: string; contextHash?: string; stepName?: string; error?: string }> {
-  const auth = await guardAdminAction({ allowStaff: true });
+  const auth = await guardAdminAction({ permission: "exams.edit" });
   if (!auth.ok) return auth;
 
   try {
@@ -414,7 +414,7 @@ export async function validateAndPreviewAiImportAction(
     expectedContextHash?: string;
   }
 ): Promise<{ success: boolean; preview?: any; error?: string }> {
-  const auth = await guardAdminAction({ allowStaff: true });
+  const auth = await guardAdminAction({ permission: "exams.edit" });
   if (!auth.ok) return auth;
 
   try {
@@ -434,7 +434,7 @@ export async function commitAiExamImportAction(
     resolvedConflicts?: Record<string, any>;
   }
 ): Promise<{ success: boolean; result?: any; error?: string }> {
-  const auth = await guardAdminAction({ allowStaff: true });
+  const auth = await guardAdminAction({ permission: "exams.edit" });
   if (!auth.ok) return auth;
 
   try {

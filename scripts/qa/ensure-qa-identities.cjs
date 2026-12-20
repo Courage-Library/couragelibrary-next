@@ -8,6 +8,11 @@
  *   qa-flags@courage-library.test    (no role) — FLAGS-LIVE only (FLAGS-LIVE-FLAKE-1: its own user_profiles row, never
  *                                    shared with the live-journeys payment gates)
  * Roles are set server-side with the service role (app_metadata is not user-writable).
+ * RBAC-FIX 179 (design docs/auth/RBAC_FIX_DESIGN.md §7): the app and the database read the TEAM tables, not app_metadata.
+ * The script also makes sure qa-admin holds the Admin preset and qa-staff the Staff preset (team_members, INSERT-ONLY:
+ * an existing membership is never changed or removed; the Owner is never touched), through the database connection
+ * (the service role has no access to the team tables), with one TEAM_QA_MEMBER_SET audit row (counts only) when it adds
+ * a row. The QA student / flags identities must hold no team role (reported, never changed).
  * Passwords are generated once and appended to .env.local (QA_ADMIN_PASSWORD, QA_STAFF_PASSWORD,
  * QA_STUDENT_PASSWORD) only if those keys are absent. Nothing secret is ever printed.
  * Never creates throwaway users. See docs/testing/QA_IDENTITIES.md.
@@ -50,6 +55,7 @@ if (ONLY && !IDENTITIES.some((i) => i.email === ONLY)) {
 
   const envFile = path.join(ROOT, '.env.local');
   const additions = [];
+  const team = []; // { email, userId, role } — the team presets to ensure after the accounts exist
   for (const id of IDENTITIES) {
     if (ONLY && id.email !== ONLY) continue;
     let password = env(id.envKey);
@@ -79,7 +85,9 @@ if (ONLY && !IDENTITIES.some((i) => i.email === ONLY)) {
     const { error: profileError } = await svc.from('user_profiles').upsert({ id: userId, full_name: label, language_preference: 'en' }, { onConflict: 'id', ignoreDuplicates: true });
     if (profileError) throw new Error(`profile ${id.email} failed (${profileError.code || 'unknown'})`);
     console.log(`profile ${id.email} ensured (insert-only)`);
+    team.push({ email: id.email, userId, role: id.role });
   }
+  if (team.length) await ensureTeam(team);
   if (additions.length) {
     const cur = fs.readFileSync(envFile, 'utf8');
     fs.writeFileSync(envFile, cur + (cur.endsWith('\n') ? '' : '\n') + '# Permanent QA identities (SEC-1B) — never commit\n' + additions.join('\n') + '\n');
@@ -89,3 +97,41 @@ if (ONLY && !IDENTITIES.some((i) => i.email === ONLY)) {
   console.log('ERR', e.message);
   process.exit(1);
 });
+
+/** RBAC-FIX 179 §7: qa-admin → Admin preset, qa-staff → Staff preset (insert-only, one transaction, audit row on change) */
+async function ensureTeam(list) {
+  const { pgClient } = require('../db/safe-net.cjs');
+  const c = pgClient();
+  await c.connect();
+  try {
+    await require('../db/live-safety.cjs').safeBegin(c); // LIVE-LOCK-SWEEP: BEGIN + the lock / statement / idle timeouts
+    if ((await c.query(`select to_regclass('public.team_members') t`)).rows[0].t === null) throw new Error('the team tables (migration 178) are missing');
+    let added = 0;
+    for (const t of list) {
+      const owner = (await c.query('select count(*)::int n from public.team_owner where user_id = $1', [t.userId])).rows[0].n;
+      if (owner) throw new Error(`${t.email} is the Owner — refusing to touch it`);
+      const held = (await c.query('select r.key from public.team_members m join public.team_roles r on r.id = m.role_id where m.user_id = $1 order by r.key', [t.userId])).rows.map((r) => r.key);
+      if (!t.role) {
+        console.log(held.length ? `WARN    ${t.email} holds a team role (${held.join(', ')}) — a QA student must hold none; fix it on the Team page` : `team    ${t.email} holds no team role (as it should)`);
+        continue;
+      }
+      if (held.includes(t.role)) { console.log(`team    ${t.email} holds the ${t.role} preset (kept)`); continue; }
+      if (held.length) { console.log(`WARN    ${t.email} holds ${held.join(', ')}, not the ${t.role} preset — left as it is (insert-only)`); continue; }
+      const r = await c.query(`insert into public.team_members (user_id, role_id)
+          select $1, id from public.team_roles where key = $2 and builtin and archived_at is null returning 1`, [t.userId, t.role]);
+      if (r.rowCount !== 1) throw new Error(`the ${t.role} preset is missing or archived`);
+      added += 1;
+      console.log(`team    ${t.email} → the ${t.role} preset (added)`);
+    }
+    if (added) {
+      await c.query(`insert into public.admin_audit_logs (actor_id, actor_email, action_type, target_entity, target_id, old_value, new_value, reason)
+          values (null, 'qa-identities', 'TEAM_QA_MEMBER_SET', 'team', null, null, jsonb_build_object('added', $1::int), 'RBAC-FIX 179 §7: QA identities given their team preset (counts only)')`, [added]);
+    }
+    await c.query('COMMIT');
+  } catch (e) {
+    await c.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    await c.end().catch(() => {});
+  }
+}

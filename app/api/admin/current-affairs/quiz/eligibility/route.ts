@@ -4,7 +4,7 @@ import { CurrentAffairsDailyQuizService } from '@/services/current-affairs-daily
 
 export async function GET(request: NextRequest) {
   try {
-    const auth = await guardAdminRoute({ allowStaff: true });
+    const auth = await guardAdminRoute({ permission: "current_affairs.edit" });
     if (!auth.ok) return auth.response;
 
     const { searchParams } = new URL(request.url);

@@ -463,10 +463,15 @@ function ruleNoBlindPath(overrides = {}) {
   const acts = overrides[QF_ACTIONS] ?? read(QF_ACTIONS);
   for (const fn of ['qfApproveAllSeenAction', 'qfBulkPublishAction']) {
     const b = body(acts, `export async function ${fn}`);
-    assert(b && /const __auth = await guardAdminAction\(\);\n\s+if \(!__auth\.ok\) return __auth;/.test(b), `${fn}: not guarded admin-only (no allowStaff)`);
+    // RBAC-FIX R-A: the guard names its permission; admin only = questions.bulk_publish, a key the Staff preset lacks
+    assert(b && /const __auth = await guardAdminAction\(\{ permission: "questions\.bulk_publish" \}\);\n\s+if \(!__auth\.ok\) return __auth;/.test(b), `${fn}: not guarded admin-only (no allowStaff)`);
   }
   const approveFns = [...svc.matchAll(/static (?:async )?(\w*[Aa]pprove\w*)\(/g)].map((m) => m[1]).sort();
   same(approveFns, ['approve', 'approveAllSeen', 'approveIn', 'approverOf'], 'approve paths in the service');
+  const rsfP = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT);
+  assert(rsfP.all.includes('questions.bulk_publish') && !rsfP.presets.staff.permissions.includes('questions.bulk_publish'), 'the Staff preset must lack questions.bulk_publish');
+  // the service's internal 'admin' label comes from that permission, never from a role (RBAC-FIX R-A)
+  assert(/role: auth\.can\('questions\.bulk_publish'\) \? 'admin' : 'staff'/.test(svc), 'the service does not derive the admin-only review paths from questions.bulk_publish');
   const actionNames = [...acts.matchAll(/export async function (\w+)/g)].map((m) => m[1]).filter((n) => /approve|publish/i.test(n)).sort();
   same(actionNames, ['qfApproveAction', 'qfApproveAllSeenAction', 'qfBulkPublishAction', 'qfPublishAction'], 'approve / publish actions');
   const q = overrides[QUEUE] ?? read(QUEUE);
@@ -475,7 +480,7 @@ function ruleNoBlindPath(overrides = {}) {
   assert(F.FAST_REVIEW_MAX === 50 && F.VIEW_MARK_MAX_AGE_MS === 12 * 60 * 60 * 1000 && F.REVIEW_VIEWED_ACTION === 'QF_REVIEW_VIEWED', 'fast review constants');
   assert(F.batchIds(Array.from({ length: 51 }, (_, i) => uid(i))) === null && F.batchIds(Array.from({ length: 50 }, (_, i) => uid(i))).length === 50, 'batchIds cap');
   const page = read(REVIEW_PAGE);
-  assert(/isAdmin=\{viewer\.role === "admin"\}/.test(page), 'the review page does not pass the role');
+  assert(/isAdmin=\{viewer\.can\("questions\.bulk_publish"\)\}/.test(page), 'the review page does not pass the role'); // RBAC-FIX R-A: from the permission
 }
 
 // ------------------------------------------------------------------------------------------------------- R-09
@@ -505,7 +510,8 @@ async function ruleAuditHidden(overrides = {}) {
   const ui = overrides[PREMIUM_UI] ?? read(PREMIUM_UI);
   assert(/showReviewViews = false,/.test(ui) && /"Show question views"/.test(ui) && /"Hide question views"/.test(ui) && /auditViews=1/.test(ui), 'the explorer has no show / hide toggle (hidden by default)');
   const dash = overrides[DASH] ?? read(DASH);
-  assert(/await q\.not\("actor_email", "like", "gate:%"\)\.not\("actor_id", "is", null\)\.neq\("action_type", REVIEW_VIEWED_ACTION\)\.order\(/.test(dash), 'the dashboard feed shows the viewed marks');
+  // RBAC-FIX R-A: the dashboard feed also excludes team changes (TEAM_%: the Owner's Activity tab only)
+  assert(/await q\.not\("actor_email", "like", "gate:%"\)\.not\("actor_id", "is", null\)\.neq\("action_type", REVIEW_VIEWED_ACTION\)\.not\("action_type", "like", "TEAM\\\\_%"\)\.order\(/.test(dash), 'the dashboard feed shows the viewed marks');
 }
 
 // ------------------------------------------------------------------------------------------------- R-10 F28
@@ -662,7 +668,7 @@ function ruleMistakesCopy(overrides = {}) {
   await test('R-08 F16 e no blind approve, no publish without APPROVED, admin-only actions', async () => {
     ruleNoBlindPath();
     return controls(ruleNoBlindPath, [
-      ['bulk action open to staff', QF_ACTIONS, "export async function qfBulkPublishAction(versionIds: string[]) {\n  const __auth = await guardAdminAction();", "export async function qfBulkPublishAction(versionIds: string[]) {\n  const __auth = await guardAdminAction({ allowStaff: true });"],
+      ['bulk action open to staff', QF_ACTIONS, "export async function qfBulkPublishAction(versionIds: string[]) {\n  const __auth = await guardAdminAction({ permission: \"questions.bulk_publish\" });", "export async function qfBulkPublishAction(versionIds: string[]) {\n  const __auth = await guardAdminAction({ permission: \"questions.publish\" });"],
       ['an approve-all action', QF_ACTIONS, '/** REVIEW-STUDENT-FIXPACK F16 d', 'export async function qfApproveAllAction() { return null; }\n/** REVIEW-STUDENT-FIXPACK F16 d'],
     ]);
   });
@@ -671,6 +677,7 @@ function ruleMistakesCopy(overrides = {}) {
     return controls(ruleAuditHidden, [
       ['shown by default', PREMIUM, '} else if (!params.includeReviewViews) {', '} else if (false) {'],
       ['dashboard shows them', DASH, '.neq("action_type", REVIEW_VIEWED_ACTION)', ''],
+      ['dashboard shows team changes', DASH, '.not("action_type", "like", "TEAM\\\\_%")', ''],
     ]);
   });
   await test('R-10 F28 no Hindi check for a LANGUAGE subject', async () => {

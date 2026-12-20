@@ -2,7 +2,7 @@
 export type ShellAccount = {
   name: string;
   email: string | null;
-  /** app_metadata.role is admin or staff: shows the "Admin studio" link (the page authorizes itself). */
+  /** a team member (Owner or an active role, lib/auth/access.ts): shows the "Admin studio" link (the page authorizes itself). */
   isStaff: boolean;
   /** F0 (#76): ONBOARDING_ENABLED — shows the "Study preferences" link (edit onboarding answers). */
   studyPreferences?: boolean;

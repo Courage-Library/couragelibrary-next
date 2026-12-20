@@ -13,7 +13,7 @@ import { SubtopicMapService, type ApplyItem } from "@/services/questions/subtopi
 const PATH = "/admin/questions/subtopics";
 
 export async function suggestSubtopicKeywordsAction() {
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "questions.edit" });
   if (!__auth.ok) return __auth;
   const r = await SubtopicMapService.suggestKeywords();
   if (r.success) revalidatePath(PATH);
@@ -21,13 +21,13 @@ export async function suggestSubtopicKeywordsAction() {
 }
 
 export async function subtopicAiPromptAction(topicId: string) {
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "questions.edit" });
   if (!__auth.ok) return __auth;
   return sanitizeActionResult("subtopicAiPromptAction", await SubtopicMapService.aiPrompt(String(topicId ?? "")));
 }
 
 export async function storeSubtopicAiAction(topicId: string, json: string) {
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "questions.edit" });
   if (!__auth.ok) return __auth;
   const r = await SubtopicMapService.storeAi(String(topicId ?? ""), String(json ?? ""));
   if (r.success) revalidatePath(PATH);
@@ -35,7 +35,7 @@ export async function storeSubtopicAiAction(topicId: string, json: string) {
 }
 
 export async function applySubtopicsAction(items: ApplyItem[]) {
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "questions.edit" });
   if (!__auth.ok) return __auth;
   const r = await SubtopicMapService.apply(Array.isArray(items) ? items : []);
   if (r.success) {

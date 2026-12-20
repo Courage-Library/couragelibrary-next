@@ -11,6 +11,6 @@ export const metadata: Metadata = {
 
 /** UX-1a: design-system preview (tokens + every component state). Admin and staff; sample data only. */
 export default async function DesignSystemPage() {
-  await requireAdminPage({ path: "/admin/system/design" }); // ADMIN-IA-1 Q-S: admin only (a dev tool)
+  await requireAdminPage({ permission: "system.view", path: "/admin/system/design" }); // ADMIN-IA-1 Q-S: admin only (a dev tool)
   return <DesignSystemPreview />;
 }

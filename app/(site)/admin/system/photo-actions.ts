@@ -26,7 +26,7 @@ const done = () => {
 };
 
 export async function addGalleryPhotoAction(formData: FormData): Promise<GalleryResult> {
-  const auth = await guardAdminAction(); // admin only
+  const auth = await guardAdminAction({ permission: "system.branding" }); // admin only
   if (!auth.ok) return auth;
   const alt = String(formData.get("alt") || "").trim();
   const basis = formData.get("peopleBasis");
@@ -67,7 +67,7 @@ export async function addGalleryPhotoAction(formData: FormData): Promise<Gallery
 }
 
 export async function updateGalleryPhotoAction(input: { id: string; alt: string; peopleBasis: string }): Promise<GalleryResult> {
-  const auth = await guardAdminAction(); // admin only
+  const auth = await guardAdminAction({ permission: "system.branding" }); // admin only
   if (!auth.ok) return auth;
   const alt = String(input?.alt || "").trim();
   if (!UUID_RE.test(String(input?.id))) return actionFailure("VALIDATION", "The photo was not found.");
@@ -81,7 +81,7 @@ export async function updateGalleryPhotoAction(input: { id: string; alt: string;
 }
 
 export async function moveGalleryPhotoAction(input: { id: string; position: number }): Promise<GalleryResult> {
-  const auth = await guardAdminAction(); // admin only
+  const auth = await guardAdminAction({ permission: "system.branding" }); // admin only
   if (!auth.ok) return auth;
   const position = Number(input?.position);
   if (!UUID_RE.test(String(input?.id)) || !Number.isInteger(position) || position < 1 || position > GALLERY_MAX) return actionFailure("VALIDATION", "The photo could not be moved.");
@@ -93,7 +93,7 @@ export async function moveGalleryPhotoAction(input: { id: string; position: numb
 }
 
 export async function removeGalleryPhotoAction(input: { id: string }): Promise<GalleryResult> {
-  const auth = await guardAdminAction(); // admin only
+  const auth = await guardAdminAction({ permission: "system.branding" }); // admin only
   if (!auth.ok) return auth;
   if (!UUID_RE.test(String(input?.id))) return actionFailure("VALIDATION", "The photo was not found.");
   const db = createAdminServerSupabaseClient();

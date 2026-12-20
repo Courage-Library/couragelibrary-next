@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { ExternalLink, LogOut } from "lucide-react";
-import { breadcrumbs, pageContext, type AdminRole, type NavGroup } from "@/lib/admin/nav";
+import { breadcrumbs, pageContext, type NavGroup } from "@/lib/admin/nav";
+import type { AdminViewer } from "@/lib/admin/viewer";
 import { crumbLabelFor, getCrumbLabelState, getServerCrumbLabelState, subscribeCrumbLabel, withCrumbLabel } from "@/lib/admin/crumb-label";
 import { clearRecent } from "@/lib/admin/search-ui";
 import { logoutAction } from "@/app/(site)/auth/actions";
@@ -19,12 +20,12 @@ import type { AdminSearchResponse } from "@/app/(site)/admin/search/actions";
  */
 export function AdminTopHeader({
   nav,
-  role,
+  viewer,
   firstName,
   search,
 }: {
   nav: NavGroup[];
-  role: AdminRole;
+  viewer: AdminViewer;
   firstName: string | null;
   /** unused since ADMIN-UX-8 (the panel words it from the role); kept so the layout is unchanged */
   searchPlaceholder?: string;
@@ -70,15 +71,15 @@ export function AdminTopHeader({
         </ol>
       </nav>
       <div className="flex shrink-0 items-center gap-2" data-admin-bar-right="">
-        <AdminSearch nav={nav} role={role} search={search} />
-        <AccountMenu role={role} firstName={firstName} pathname={pathname} />
+        <AdminSearch nav={nav} searchUsers={viewer.searchUsers} search={search} />
+        <AccountMenu label={viewer.label} firstName={firstName} pathname={pathname} />
       </div>
     </header>
   );
 }
 
 /** The avatar button + its menu (menu button pattern: ↑ ↓ Home End move, Esc closes and returns focus, Tab / outside click closes). */
-function AccountMenu({ role, firstName, pathname }: { role: AdminRole; firstName: string | null; pathname: string }) {
+function AccountMenu({ label, firstName, pathname }: { label: string; firstName: string | null; pathname: string }) {
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -119,7 +120,7 @@ function AccountMenu({ role, firstName, pathname }: { role: AdminRole; firstName
   };
 
   // STUDIO-P2-POLISH: first name + initial avatar (from the own profile; never the address)
-  const initial = (firstName ?? (role === "admin" ? "A" : "S")).charAt(0).toUpperCase();
+  const initial = (firstName ?? label).charAt(0).toUpperCase();
   const itemClass = "focus-ring flex min-h-11 w-full items-center gap-2 rounded-control px-3 text-left text-body-sm font-medium text-fg hover:bg-ink-50 focus:bg-ink-50";
   return (
     <div className="relative" data-admin-person="">
@@ -154,8 +155,8 @@ function AccountMenu({ role, firstName, pathname }: { role: AdminRole; firstName
         >
           <div role="none" className="flex items-center justify-between gap-2 px-3 pb-2 pt-1.5">
             {firstName && <span className="min-w-0 truncate text-[14px] font-semibold text-fg">{firstName}</span>}
-            <span className="ml-auto shrink-0 rounded-badge border border-line bg-ink-50 px-2 py-0.5 text-caption font-semibold text-fg-secondary" data-admin-role={role} data-badge="">
-              {role === "admin" ? "Admin" : "Staff"}
+            <span className="ml-auto shrink-0 rounded-badge border border-line bg-ink-50 px-2 py-0.5 text-caption font-semibold text-fg-secondary" data-badge="">
+              {label}
             </span>
           </div>
           <Link href="/" role="menuitem" tabIndex={-1} onClick={() => setOpen(false)} className={itemClass}>

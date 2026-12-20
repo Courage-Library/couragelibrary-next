@@ -2321,15 +2321,17 @@ export class AssessmentService {
   private static async accountFlags(adminSb: SupabaseClient<Database>): Promise<Map<string, { excluded: boolean }> | null> {
     const out = new Map<string, { excluded: boolean }>();
     try {
-      // THE role rule, loaded on use (MOCK-RULES-1, owner 19 Dec): a static import inlined require-admin + mfa into
-      // every route that reaches this service (+~100 KiB worker). A failed load lands in the catch → null (fail closed).
-      const { resolveRole } = await import("@/lib/auth/require-admin");
+      // RBAC-FIX R-A: team = the team tables (Owner or an active role), loaded on use (MOCK-RULES-1: no static import into
+      // every route that reaches this service). A failed load or read → null (fail closed: rank data omitted).
+      const { teamRolesOf } = await import("@/lib/auth/team-roles.server");
       for (let page = 1; ; page++) {
         if (page > 20) return null; // more accounts than we check: omit rather than guess
         const { data, error } = await adminSb.auth.admin.listUsers({ page, perPage: 1000 });
         if (error) return null;
-        // e-mail + app_metadata (server-controlled) only; user_metadata is never read (#60)
-        for (const u of data.users) out.set(u.id, { excluded: isRankingExcluded({ email: u.email, team: resolveRole(u) !== null }) });
+        // e-mail + the team tables only; app_metadata / user_metadata decide nothing (#60, RBAC-FIX)
+        const team = await teamRolesOf(data.users.map((u) => u.id));
+        if (!team) return null;
+        for (const u of data.users) out.set(u.id, { excluded: isRankingExcluded({ email: u.email, team: team.has(u.id) }) });
         if (data.users.length < 1000) break;
       }
     } catch {

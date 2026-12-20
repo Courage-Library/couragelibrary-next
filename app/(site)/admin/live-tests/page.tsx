@@ -20,7 +20,7 @@ export const metadata = {
 };
 
 export default async function AdminLiveTestsPage() {
-  await requireAdminPage({ allowStaff: true, path: "/admin/live-tests" });
+  await requireAdminPage({ permission: "live_tests.manage", path: "/admin/live-tests" });
   if (!isFeatureEnabled("LIVE_TESTS")) return <FeatureDisabledPanel feature="LIVE_TESTS" />;
   const adminSb = quarantinedClient(createAdminServerSupabaseClient(), QUARANTINE_TAG);
 

@@ -127,6 +127,7 @@ const actionBody = (src, name) => {
 };
 
 const LOGO_ACTIONS = 'app/(site)/admin/exams/logo-actions.ts';
+const PRESETS_D1 = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets; // RBAC-FIX R-A
 const ACTIONS = 'app/(site)/admin/actions.ts';
 const MENU = 'components/admin/exam-onboarding/category-menu.tsx';
 const PANEL = 'components/admin/exam-onboarding/categories-panel.tsx';
@@ -139,7 +140,9 @@ test('D-1 deleteCategoryAction: admin only, shape checks, one audited RPC, icon 
   const rule = (src) => {
     const b = code(actionBody(src, 'deleteCategoryAction'));
     assert(b, 'deleteCategoryAction exists');
-    assert(/const auth = await guardAdminAction\(\);/.test(b) && !/allowStaff/.test(b), 'admin only (guardAdminAction() without allowStaff)');
+    // RBAC-FIX R-A: admin only = the guard names exams.branding, a key the Staff preset lacks (the Admin preset holds it)
+    assert(/const auth = await guardAdminAction\(\{ permission: "exams\.branding" \}\);/.test(b) && !/allowStaff/.test(b), 'admin only (guardAdminAction({ permission: "exams.branding" }))');
+    assert(!PRESETS_D1.staff.permissions.includes('exams.branding') && PRESETS_D1.admin.permissions.includes('exams.branding'), 'exams.branding: Admin preset only');
     assert(/UUID_RE\.test\(id\)/.test(b) && /\^\[a-z0-9\]\+\(-\[a-z0-9\]\+\)\*\$/.test(b), 'id and typed address shape checked');
     assert(/db\.rpc\("fn_category_delete", \{ p_id: id, p_confirm_slug: confirmSlug, p_actor_id: auth\.userId/.test(b), 'one RPC: fn_category_delete with the typed address');
     assert(!/\.from\("exam_categories"\)/.test(b), 'no direct table delete');
@@ -152,7 +155,7 @@ test('D-1 deleteCategoryAction: admin only, shape checks, one audited RPC, icon 
   };
   const src = read(LOGO_ACTIONS);
   rule(src);
-  fires(() => rule(swap(src, 'const auth = await guardAdminAction(); // admin only (staff refused)', 'const auth = await guardAdminAction({ allowStaff: true });')), 'staff allowed');
+  fires(() => rule(swap(src, 'const auth = await guardAdminAction({ permission: "exams.branding" }); // admin only (staff refused)', 'const auth = await guardAdminAction({ permission: "exams.edit" });')), 'staff allowed');
   fires(() => rule(swap(src, 'if (rm.error) console.warn', 'if (rm.error) return actionFailure("DB_ERROR", "x"); console.warn')), 'a file failure blocks');
   return 'admin only, RPC, files after';
 });
@@ -294,7 +297,9 @@ test('C-4 cycle actions: admin + staff, readCycleForm + checkCycleOrder, the aud
   const rule = (src) => {
     for (const n of ['createScheduleAction', 'updateScheduleAction']) {
       const b = code(actionBody(src, n));
-      assert(/guardAdminAction\(\{ allowStaff: true \}\)/.test(b), `${n}: admin + staff (owner answer 2)`);
+      // RBAC-FIX R-A: admin + staff = the guard names mocks.edit, a key both presets hold
+      const key = (b.match(/guardAdminAction\(\{ permission: "([a-z_.]+)" \}\)/) || [])[1];
+      assert(key === 'mocks.edit' && PRESETS_D1.staff.permissions.includes(key) && PRESETS_D1.admin.permissions.includes(key), `${n}: admin + staff (owner answer 2)`);
       assert(/readCycleForm\(\(n\) => formData\.get\(n\), \(n\) => formData\.has\(n\)\)/.test(b), `${n}: server validation through readCycleForm`);
       assert(/checkCycleOrder\(/.test(b), `${n}: date order checked on the server`);
       assert(/saveCycle\(/.test(b), `${n}: the audited save`);

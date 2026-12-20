@@ -25,6 +25,7 @@ const path = require('path');
 const Module = require('module');
 
 const ROOT = path.resolve(__dirname, '..');
+const { presets: PRESETS } = require(path.join(ROOT, 'scripts/lib/rbac-access-fixture.cjs')).readPresets(ROOT); // RBAC-FIX R-A
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
 const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 let passed = 0;
@@ -159,11 +160,15 @@ test('SP-04 service: auto checks before the transition RPC; Q4 before the publis
 test('SP-05 review (was focus review): guard first, no answers in the list, existing guarded actions, the checklist', () => {
   const p = code(read('app/(site)/admin/questions/review/page.tsx'));
   const body = p.slice(p.indexOf('export default async function QuestionsReviewPage('));
-  assert(/await requireAdminPage\(\{ allowStaff: true, path: "\/admin\/questions\/review" \}\)/.test(body) && body.indexOf('await requireAdminPage') === body.indexOf('await '), 'guard first (staff + admin)');
+  // RBAC-FIX R-A: staff + admin = questions.review, held by the Staff and Admin presets
+  assert(PRESETS.staff.permissions.includes('questions.review') && PRESETS.admin.permissions.includes('questions.review'), 'questions.review: Staff + Admin presets');
+  assert(/const viewer = await requireAdminPage\(\{ permission: "questions\.review", path: "\/admin\/questions\/review" \}\)/.test(body) && body.indexOf('await requireAdminPage') === body.indexOf('await '), 'guard first (staff + admin)');
   assert(/listReviewQueue\(\{ limit: 500 \}\)/.test(body) && /getFocusQueueCount\(\)/.test(body), 'the review list (newest 500) + the real in-review head count');
   // BULK-IMPORTER-2: + the one-import banner (a count only) when ?batch= filters the same read
   // REVIEW-STUDENT-FIXPACK: + isAdmin (shows the admin-only fast review controls; the server checks the role itself)
-  assert(/<ReviewQueue items=\{items\} inReviewTotal=\{inReviewTotal\} loadError=\{loadError\} batch=\{batchIds\.length > 0 \? \{ count: items\.length \} : null\} isAdmin=\{viewer\.role === "admin"\} \/>/.test(body), 'props: list items + numbers + an error text (+ the batch count, the role)');
+  // RBAC-FIX R-A: isAdmin = can("questions.bulk_publish"), a key the Staff preset lacks
+  assert(!PRESETS.staff.permissions.includes('questions.bulk_publish') && PRESETS.admin.permissions.includes('questions.bulk_publish'), 'questions.bulk_publish: Admin only');
+  assert(/<ReviewQueue items=\{items\} inReviewTotal=\{inReviewTotal\} loadError=\{loadError\} batch=\{batchIds\.length > 0 \? \{ count: items\.length \} : null\} isAdmin=\{viewer\.can\("questions\.bulk_publish"\)\} \/>/.test(body), 'props: list items + numbers + an error text (+ the batch count, the admin permission)');
   const types = read('types/question-factory.ts');
   const item = types.slice(types.indexOf('export interface QuestionReviewQueueItem {'), types.indexOf('}', types.indexOf('export interface QuestionReviewQueueItem {')));
   assert(item && !/correct|explanation|options|answer/i.test(item), 'a list item carries no answer key, options or explanation (those load one at a time through qfGetFocusItemAction)');
@@ -268,7 +273,9 @@ test('SP-07 colours: surround token kept, mission text ≥ 4.5:1 at its worst po
 
 test('SP-08 settings page admin-only + read-only; sidebar badge is a count that never breaks the layout', () => {
   const p = code(read('app/(site)/admin/system/page.tsx'));
-  assert(/await requireAdminPage\(\{ path: "\/admin\/system" \}\);/.test(p) && !/allowStaff/.test(p), 'admin only');
+  // RBAC-FIX R-A: admin only = system.view, a key the Staff preset lacks
+  assert(!PRESETS.staff.permissions.includes('system.view') && PRESETS.admin.permissions.includes('system.view'), 'system.view: Admin, not Staff');
+  assert(/await requireAdminPage\(\{ permission: "system\.view", path: "\/admin\/system" \}\);/.test(p) && !/allowStaff/.test(p), 'admin only');
   assert(!/"use server"|<form|action=|\.(insert|update|upsert|delete)\(/.test(p), 'read only');
   const t = code(read('lib/admin/today.ts'));
   const f = t.slice(t.indexOf('export async function getFocusQueueCount('));
@@ -278,7 +285,8 @@ test('SP-08 settings page admin-only + read-only; sidebar badge is a count that 
   const gsc = sc.slice(sc.indexOf('export async function getSidebarCounts('));
   assert(/^import "server-only";/.test(read('lib/admin/sidebar-counts.ts')) && /try \{[\s\S]*?unstable_cache\([\s\S]*?\} catch \{\s*return \{\};/.test(gsc) && (sc.match(/head: true/g) || []).length === 1 && !/select\("(?!id")/.test(sc), 'counts only (head), never throws');
   const l = code(read('app/(site)/admin/layout.tsx'));
-  assert(l.indexOf('await requireAdminPage') < l.indexOf('getSidebarCounts(') && /await Promise\.all\(\[getSidebarCounts\(role, flags\), getAdminFirstName\(userId\), cookies\(\)\]\)/.test(l) && /<AdminSidebar nav=\{nav\} badges=\{badges\} prefs=\{prefs\} \/>/.test(l), 'badges + first name read after the guard');
+  // RBAC-FIX R-A: the layout guard is requireTeamPage (any team member); counts by the viewer's permissions
+  assert(l.indexOf('await requireTeamPage(') > 0 && l.indexOf('await requireTeamPage(') < l.indexOf('getSidebarCounts(') && /const viewer = viewerOf\(ctx\);/.test(l) && /await Promise\.all\(\[getSidebarCounts\(viewer, flags\), getAdminFirstName\(userId\), cookies\(\)\]\)/.test(l) && /<AdminSidebar nav=\{nav\} badges=\{badges\} prefs=\{prefs\} \/>/.test(l), 'badges + first name read after the guard');
   const s = read('components/admin/admin-sidebar.tsx');
   assert(/Courage Library/.test(s) && /"\/brand\/courage-library-logo-suite\/svg\/mark\.svg"/.test(s) && />Admin</.test(s) && /<span className="sr-only"> \{BADGE_TEXT\[kind\]\}<\/span>/.test(s) && /inReview: "waiting review", caDrafts: "drafts", supportWaiting: "waiting"/.test(s), 'brand (real mark), badge text for AT');
 });
@@ -316,7 +324,9 @@ test('SP-10 content health: explicit links only (mapping / past-paper source / m
 test('SP-09 qfGetFocusItemAction: guard first, sanitized', () => {
   const a = code(read('actions/question-factory.actions.ts'));
   const fn = a.slice(a.indexOf('export async function qfGetFocusItemAction('));
-  assert(/const __auth = await guardAdminAction\(\{ allowStaff: true \}\);\s*if \(!__auth\.ok\) return __auth;\s*return sanitizeActionResult\("qfGetFocusItemAction"/.test(fn), 'guard first + sanitized');
+  // RBAC-FIX R-A: staff + admin = questions.view, held by the Staff and Admin presets
+  assert(PRESETS.staff.permissions.includes('questions.view') && PRESETS.admin.permissions.includes('questions.view'), 'questions.view: Staff + Admin presets');
+  assert(/const __auth = await guardAdminAction\(\{ permission: "questions\.view" \}\);\s*if \(!__auth\.ok\) return __auth;\s*return sanitizeActionResult\("qfGetFocusItemAction"/.test(fn), 'guard first + sanitized');
 });
 
 console.log(`\nCourage Studio phase 2: ${passed}/${passed + failed} passed`);

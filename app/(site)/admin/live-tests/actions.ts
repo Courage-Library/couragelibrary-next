@@ -22,7 +22,7 @@ import { revalidatePath } from "next/cache";
 
 /** Actor identity from the session (every action already ran guardAdminAction first). */
 async function verifyAdminUser() {
-  const ctx = await requireAdmin({ allowStaff: true });
+  const ctx = await requireAdmin({ permission: "live_tests.manage" });
   return { id: ctx.userId, email: ctx.userEmail };
 }
 
@@ -31,7 +31,7 @@ export async function createLiveEventAction(
 ): Promise<{ success: boolean; data?: LiveTestEvent; error?: string }> {
   const featureGate = featureDisabledActionResult("LIVE_TESTS");
   if (featureGate) return featureGate as never;
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "live_tests.manage" });
   if (!__auth.ok) return __auth;
   try {
     const user = await verifyAdminUser();
@@ -53,7 +53,7 @@ export async function updateLiveEventStatusAction(
 ): Promise<{ success: boolean; data?: LiveTestEvent; error?: string }> {
   const featureGate = featureDisabledActionResult("LIVE_TESTS");
   if (featureGate) return featureGate as never;
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "live_tests.manage" });
   if (!__auth.ok) return __auth;
   try {
     const user = await verifyAdminUser();
@@ -86,7 +86,7 @@ export async function updateLiveEventScheduleAction(
 ): Promise<{ success: boolean; data?: LiveTestEvent; error?: string }> {
   const featureGate = featureDisabledActionResult("LIVE_TESTS");
   if (featureGate) return featureGate as never;
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "live_tests.manage" });
   if (!__auth.ok) return __auth;
   try {
     const user = await verifyAdminUser();
@@ -109,7 +109,7 @@ export async function updateLiveEventScheduleAction(
 export async function evaluateLiveEventAction(eventId: string): Promise<LiveTestEvaluationResult> {
   const featureGate = featureDisabledActionResult("LIVE_TESTS");
   if (featureGate) return featureGate as never;
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "live_tests.manage" });
   if (!__auth.ok) return __auth;
   try {
     const user = await verifyAdminUser();
@@ -134,7 +134,7 @@ export async function publishLiveEventResultsAction(
 ): Promise<LiveTestPublicationResult> {
   const featureGate = featureDisabledActionResult("LIVE_TESTS");
   if (featureGate) return featureGate as never;
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "live_tests.results" });
   if (!__auth.ok) return __auth;
   try {
     const user = await verifyAdminUser();
@@ -158,7 +158,7 @@ export async function recalculateLiveEventResultsAction(
 ): Promise<LiveTestEvaluationResult> {
   const featureGate = featureDisabledActionResult("LIVE_TESTS");
   if (featureGate) return featureGate as never;
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "live_tests.manage" });
   if (!__auth.ok) return __auth;
   try {
     const user = await verifyAdminUser();
@@ -182,7 +182,7 @@ export async function voidLiveAttemptAction(
 ) {
   const featureGate = featureDisabledActionResult("LIVE_TESTS");
   if (featureGate) return featureGate as never;
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "live_tests.results" });
   if (!__auth.ok) return __auth;
   try {
     const user = await verifyAdminUser();
@@ -196,7 +196,7 @@ export async function voidLiveAttemptAction(
 export async function getAdminLiveEventResultsSummaryAction(eventId: string) {
   const featureGate = featureDisabledActionResult("LIVE_TESTS");
   if (featureGate) return featureGate as never;
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "live_tests.manage" });
   if (!__auth.ok) return __auth;
   try {
     await verifyAdminUser();
@@ -212,7 +212,7 @@ export async function distributeLiveEventRewardsAction(
 ): Promise<LiveTestRewardDistributionResult> {
   const featureGate = featureDisabledActionResult("LIVE_TESTS");
   if (featureGate) return featureGate as never;
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "live_tests.results" });
   if (!__auth.ok) return __auth;
   try {
     const user = await verifyAdminUser();
@@ -234,7 +234,7 @@ export async function getLiveEventRewardSettlementsAction(
 ) {
   const featureGate = featureDisabledActionResult("LIVE_TESTS");
   if (featureGate) return featureGate as never;
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "live_tests.results" });
   if (!__auth.ok) return __auth;
   try {
     await verifyAdminUser();
@@ -254,7 +254,7 @@ export async function generateLiveEventCertificatesAction(
 ): Promise<LiveTestCertificateGenerationResult> {
   const featureGate = featureDisabledActionResult("LIVE_TESTS");
   if (featureGate) return featureGate as never;
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "live_tests.results" });
   if (!__auth.ok) return __auth;
   try {
     const user = await verifyAdminUser();
@@ -277,7 +277,7 @@ export async function getLiveEventCertificatesAction(
 ) {
   const featureGate = featureDisabledActionResult("LIVE_TESTS");
   if (featureGate) return featureGate as never;
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "live_tests.results" });
   if (!__auth.ok) return __auth;
   try {
     await verifyAdminUser();
@@ -294,7 +294,7 @@ export async function revokeLiveEventCertificateAction(
 ) {
   const featureGate = featureDisabledActionResult("LIVE_TESTS");
   if (featureGate) return featureGate as never;
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "live_tests.results" });
   if (!__auth.ok) return __auth;
   try {
     const user = await verifyAdminUser();
@@ -314,7 +314,7 @@ export async function evaluateLiveEventAchievementsAction(
 ) {
   const featureGate = featureDisabledActionResult("LIVE_TESTS");
   if (featureGate) return featureGate as never;
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "live_tests.results" });
   if (!__auth.ok) return __auth;
   try {
     const user = await verifyAdminUser();
@@ -336,7 +336,7 @@ export async function getEventAchievementAwardsAction(
 ) {
   const featureGate = featureDisabledActionResult("LIVE_TESTS");
   if (featureGate) return featureGate as never;
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "live_tests.results" });
   if (!__auth.ok) return __auth;
   try {
     await verifyAdminUser();
@@ -353,7 +353,7 @@ export async function revokeAchievementAwardAction(
 ) {
   const featureGate = featureDisabledActionResult("LIVE_TESTS");
   if (featureGate) return featureGate as never;
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "live_tests.results" });
   if (!__auth.ok) return __auth;
   try {
     const user = await verifyAdminUser();
@@ -372,7 +372,7 @@ export async function revokeAchievementAwardAction(
 export async function getAchievementDefinitionsAction() {
   const featureGate = featureDisabledActionResult("LIVE_TESTS");
   if (featureGate) return featureGate as never;
-  const __auth = await guardAdminAction({ allowStaff: true });
+  const __auth = await guardAdminAction({ permission: "live_tests.results" });
   if (!__auth.ok) return __auth;
   try {
     await verifyAdminUser();

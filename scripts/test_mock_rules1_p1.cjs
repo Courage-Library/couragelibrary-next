@@ -5,8 +5,9 @@
  *   R-01 ranking order: net marks → fewer wrong → less SERVER time → earlier submitted_at; equal on all four = one rank
  *   R-02 first SUBMITTED attempt only (earliest submitted_at); a later attempt is practice (never ranked); excluded
  *        accounts never count, not even toward n
- *   R-03 who is excluded: the shared isTestAccount rule + the team (admin / staff from app_metadata); user_metadata never;
- *        resolveRole is ONE rule (lib/auth/require-admin.ts, untouched); the service passes team = resolveRole(u) !== null
+ *   R-03 who is excluded: the shared isTestAccount rule + the team; user_metadata never. RBAC-FIX R-A: the team is the
+ *        team tables (teamRolesOf, lib/auth/team-roles.server.ts, loaded on use; a failed read → null, fail closed);
+ *        the service passes team = team.has(u.id); app_metadata decides nothing
  *   R-04 service: result page + leaderboard build the same rows (rankRows: test_results + the attempt's server times);
  *        the device-reported time is never read for ranking; the account listing fails closed
  *   T-01 timer: the deadline counts from the page's monotonic anchor (taken at hydration, before the fullscreen gate)
@@ -43,6 +44,8 @@ async function test(name, fn) {
 const assert = (c, m) => {
   if (!c) throw new Error(m || 'assertion failed');
 };
+// RBAC-FIX R-A: the team rule's module (and require-admin) must stay a lazy import in the assessment service
+const STATIC_AUTH_IMPORT = /^import [^;]*from "@\/lib\/auth\/(?:team-roles\.server|require-admin)";/m;
 const eq = (a, b, m) => assert(JSON.stringify(a) === JSON.stringify(b), `${m}: got ${JSON.stringify(a)}, want ${JSON.stringify(b)}`);
 
 const ts = require('typescript');
@@ -104,7 +107,7 @@ const cohort = (n, f = () => ({})) => Array.from({ length: n }, (_, i) => row(i,
     return 'first attempt · retake unranked · exclusion';
   });
 
-  await test('R-03 excluded: shared isTestAccount + team (app_metadata role); never user_metadata; one role rule', () => {
+  await test('R-03 excluded: shared isTestAccount + team (team tables); never user_metadata; one team rule', () => {
     const { TEST_ACCOUNT_DOMAINS } = require(path.join(ROOT, 'lib/admin/test-accounts.ts'));
     for (const d of TEST_ACCOUNT_DOMAINS) assert(RK.isRankingExcluded({ email: `someone${d}` }), `${d} excluded`);
     assert(RK.isRankingExcluded({ email: 'a@example.com', team: true }), 'team excluded');
@@ -112,13 +115,15 @@ const cohort = (n, f = () => ({})) => Array.from({ length: n }, (_, i) => row(i,
     assert(!RK.isRankingExcluded({ email: 'a@example.com', team: false, user_metadata: { role: 'admin' } }), 'user_metadata is never read (#60)');
     const rk = code(read('lib/assessment/ranking.ts'));
     assert(/import \{ isTestAccount \} from "\.\.\/admin\/test-accounts";/.test(rk) && !/app_metadata|user_metadata|appRole|isTestAccountEmail|\\\.test\$/.test(rk), 'the shared test rule, no local role or test-domain copy');
-    // the team flag comes from THE role rule (resolveRole, require-admin — lib/auth itself is untouched: SIGNIN-REDESIGN-1 S-5)
+    // RBAC-FIX R-A (updated with intent): the team flag comes from THE team rule (teamRolesOf, lib/auth/team-roles.server.ts
+    // — the team tables via service-role fn_team_roles_of; resolveRole / app_metadata roles are gone)
     const svc = code(read('services/assessment.service.ts'));
-    // loaded on use inside accountFlags' try (worker size: a static import inlined require-admin into ~40 routes)
+    // loaded on use inside accountFlags' try (worker size: a static auth import inlined into ~40 routes)
     const flagsFn = svc.slice(svc.indexOf('private static async accountFlags('), svc.indexOf('private static async leaderboardOptIns('));
-    assert(!/^import [^;]*from "@\/lib\/auth\/require-admin";/m.test(svc), 'no static import of require-admin in the service (worker size)');
-    assert(/try \{\s*(?:\/\/[^\n]*\n\s*)*const \{ resolveRole \} = await import\("@\/lib\/auth\/require-admin"\);/.test(flagsFn), 'resolveRole is loaded inside the try of accountFlags (a failed load → null, fail closed)');
-    assert(/isRankingExcluded\(\{ email: u\.email, team: resolveRole\(u\) !== null \}\)/.test(flagsFn), 'service: team = resolveRole(u) !== null');
+    assert(!STATIC_AUTH_IMPORT.test(svc), 'no static import of team-roles.server / require-admin in the service (worker size)');
+    assert(/try \{\s*(?:\/\/[^\n]*\n\s*)*const \{ teamRolesOf \} = await import\("@\/lib\/auth\/team-roles\.server"\);/.test(flagsFn), 'teamRolesOf is loaded inside the try of accountFlags (a failed load → null, fail closed)');
+    assert(/const team = await teamRolesOf\(data\.users\.map\(\(u\) => u\.id\)\);\s*if \(!team\) return null;/.test(flagsFn), 'a failed team read → null (fail closed)');
+    assert(/isRankingExcluded\(\{ email: u\.email, team: team\.has\(u\.id\) \}\)/.test(flagsFn) && !/app_metadata|user_metadata/.test(flagsFn), 'service: team = team.has(u.id); no auth metadata');
     assert(!fs.existsSync(path.join(ROOT, 'lib/auth/role.ts')), 'no second role module');
     assert(!/isTestAccountEmail/.test(code(read('services/assessment.service.ts')) + code(read('lib/assessment/result-analysis.ts'))), 'the old .test-only rule is gone');
     return `${TEST_ACCOUNT_DOMAINS.length} domains + team`;
@@ -256,10 +261,12 @@ const cohort = (n, f = () => ({})) => Array.from({ length: n }, (_, i) => row(i,
     const r = await SF.drainBeforeSubmit({ inFlight: () => 0, flush: async () => { throw new Error('offline'); }, pending: () => 2, sleep: async () => {} }, [0]);
     assert(r.unsent === 2, 'unsent reported, so the player refuses a manual submit');
   });
-  await test('NC-5 negative control: a static require-admin import in the service → R-03 catches it', () => {
+  await test('NC-5 negative control: a static team-roles.server (or require-admin) import in the service → R-03 catches it', () => {
     const svc = code(read('services/assessment.service.ts'));
-    const broken = 'import { resolveRole } from "@/lib/auth/require-admin";\n' + svc;
-    assert(/^import [^;]*from "@\/lib\/auth\/require-admin";/m.test(broken) && !/^import [^;]*from "@\/lib\/auth\/require-admin";/m.test(svc), 'the R-03 static-import check fails on the broken variant and passes on the real file');
+    for (const line of ['import { teamRolesOf } from "@/lib/auth/team-roles.server";', 'import { requireAdmin } from "@/lib/auth/require-admin";']) {
+      const broken = line + '\n' + svc;
+      assert(STATIC_AUTH_IMPORT.test(broken) && !STATIC_AUTH_IMPORT.test(svc), `the R-03 static-import check fails on the broken variant (${line}) and passes on the real file`);
+    }
   });
 
   console.log(`\nMOCK-RULES1-P1: ${passed}/${passed + failed} passed`);

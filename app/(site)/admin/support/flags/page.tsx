@@ -9,8 +9,8 @@ export const revalidate = 0;
 
 /** ADMIN-UX-13 (item 150): community flags in the shared Reports & support inbox — each post in context (staff + admin, unchanged guard) */
 export default async function AdminCommunityPage() {
-  const ctx = await requireAdminPage({ allowStaff: true, path: "/admin/support/flags" });
-  const [flags, waiting] = await Promise.all([loadFlagInbox(), loadWaitingCounts(ctx.role === "admin")]);
+  const ctx = await requireAdminPage({ permission: "moderation.act", path: "/admin/support/flags" });
+  const [flags, waiting] = await Promise.all([loadFlagInbox(), loadWaitingCounts(ctx.can("question_reports.manage"))]);
 
   return <AdminCommunityManager flags={flags ?? []} loadError={flags === null} waiting={waiting} />;
 }

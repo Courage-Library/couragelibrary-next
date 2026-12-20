@@ -183,7 +183,10 @@ const img = (w, h, fmt, opts = {}) => {
 
   await test('E-3 logo actions: admin only, processed before stored, content-hash path, old file deleted only after the row switched; inline new body refused by the create action', async () => {
     const a = read('app/(site)/admin/exams/logo-actions.ts');
-    const exported = [...a.matchAll(/export async function (\w+)\([^)]*\)[^\n]*\{\n\s*const auth = await guardAdminAction\(\);/g)].map((m) => m[1]);
+    // RBAC-FIX R-A: the guard names its permission; admin only = exams.branding, a key the Staff preset lacks
+    const lgP = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT);
+    assert(lgP.all.includes('exams.branding') && !lgP.presets.staff.permissions.includes('exams.branding'), 'the Staff preset must lack exams.branding');
+    const exported = [...a.matchAll(/export async function (\w+)\([^)]*\)[^\n]*\{\n\s*const auth = await guardAdminAction\(\{ permission: "exams\.branding" \}\);/g)].map((m) => m[1]);
     assert(exported.length === 10 && (a.match(/^export async function /gm) || []).length === 10 && !/allowStaff/.test(a), `every exported logo action must call the admin-only guard first: ${exported}`); // HOME-1: + category icon upload / remove + category save; ADMIN-DATA-1: + category delete
     // HOME-1: the original AND its sized copies are stored before the row switches; old files (+ copies) go only after
     // (HOME-1: the audited switch is rpcSet → fn_logo_set / fn_category_icon_set; the order is checked inside setLogo)
@@ -209,11 +212,11 @@ const img = (w, h, fmt, opts = {}) => {
     assert(soonList && (soonList[1].match(/slug:/g) || []).length === (soonList[1].match(/body: "[^"]+"/g) || []).length, 'a coming-soon exam without its conducting body');
     const view = read('components/admin/exam-onboarding/exam-management-view.tsx');
     // ADMIN-UX-3: the list keeps the logo + "Logo missing"; the bodies grid moved to its own tab (/admin/exams/bodies)
-    assert(/<ExamLogoBadge/.test(view) && /Logo missing/.test(view) && /<ConductingBodiesPanel orgs=\{visibleBodies\(orgs, viewer\.userEmail\)\} canEdit=\{viewer\.role === "admin"\} usage=\{usage\} \/>/.test(read('app/(site)/admin/exams/bodies/page.tsx')), 'admin list');
+    assert(/<ExamLogoBadge/.test(view) && /Logo missing/.test(view) && /<ConductingBodiesPanel orgs=\{visibleBodies\(orgs, viewer\.userEmail\)\} canEdit=\{viewer\.can\("exams\.branding"\)\} usage=\{usage\} \/>/.test(read('app/(site)/admin/exams/bodies/page.tsx')), 'admin list'); // RBAC-FIX R-A: edit = exams.branding
     // ADMIN-UX-15 (owner decision 8): the reminder moved from Today's "Also" line into the Dashboard's Needs you — same
     // query (no own / body logo, the internal QA exam excluded), shown whenever it is not 0
     const dash = read('lib/admin/dashboard.ts');
-    assert(/async function examsWithoutLogo\(/.test(dash) && /\.neq\("slug", "qa-syllabus-test"\)/.test(dash) && /return !e\.logo_override_path && !org\?\.logo_path;/.test(dash) && /if \(logos !== 0\) items\.push\(\{ key: "logos", label: "Exams without a logo"/.test(dash) && /getNeedsYou/.test(read('app/(site)/admin/page.tsx')), 'Dashboard Needs you');
+    assert(/async function examsWithoutLogo\(/.test(dash) && /\.neq\("slug", "qa-syllabus-test"\)/.test(dash) && /return !e\.logo_override_path && !org\?\.logo_path;/.test(dash) && /if \(logos !== 0 && can\("exams\.edit"\)\) items\.push\(\{ key: "logos", label: "Exams without a logo"/.test(dash) /* RBAC-FIX R-A: for whoever can open /admin/exams (exams.edit; the Staff preset holds it) */ && /getNeedsYou/.test(read('app/(site)/admin/page.tsx')), 'Dashboard Needs you');
     // LOGO-UX-1: the one logo editor (drawer) is the only file input for logos
     for (const f of ['components/admin/logos/logo-drawer.tsx']) {
       const s = read(f);

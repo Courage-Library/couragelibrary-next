@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
+import { teamRolesOf } from "@/lib/auth/team-roles.server";
 import { reportWriteFailure } from "@/lib/ops/write-failure";
 import {
   emailMatches,
@@ -99,9 +100,13 @@ export async function listDirectoryUsers(opts: { page: number; query: string; co
     profiles = (data ?? []) as ProfileLike[];
   }
   const byId = new Map(profiles.map((p) => [p.id, p]));
+  // RBAC-FIX R-A: the role label comes from the team tables; a failed read is logged and the labels fall back to "student"
+  const teamRead = await teamRolesOf(ids);
+  if (teamRead === null) logRead("team_roles_of", undefined);
+  const team = teamRead ?? new Map();
 
   return {
-    users: pageUsers.map((u) => toDirectoryUser(u, byId.get(u.id))),
+    users: pageUsers.map((u) => toDirectoryUser(u, byId.get(u.id), team.get(u.id))),
     total,
     counts,
     page: opts.page,

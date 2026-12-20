@@ -14,7 +14,6 @@ import {
   type ReadinessRow,
 } from "@/lib/admin/dashboard-core";
 import type { DashboardAdmin } from "@/lib/admin/dashboard";
-import type { AdminRole } from "@/lib/admin/nav";
 import { StudioPageHeader, studioSectionTitle, tileClass, tileLabelClass, tileNoteClass, tileNumberClass } from "@/components/admin/studio/studio-page";
 
 /**
@@ -29,13 +28,14 @@ export const NA = "Not available";
 const READINESS_ROWS = 8;
 
 export interface DashboardViewProps {
-  role: AdminRole;
+  /** RBAC-FIX R-A: what this viewer may see — stats (analytics.view), the ₹ line (payments.view, Owner only), the coverage link (system.view) */
+  view: { stats: boolean; money: boolean; coverage: boolean };
   period: PeriodDays;
   /** e.g. "Monday, 14 Dec" (IST) */
   todayLabel: string;
   needs: NeedItem[];
   readiness: ReadinessRow[] | null;
-  /** admins only; null for staff (never read for them) */
+  /** only when view.stats; null otherwise (never read for that viewer) */
   admin: (DashboardAdmin & { version: string }) | null;
 }
 
@@ -43,8 +43,8 @@ const ist = (iso: string, opts: Intl.DateTimeFormatOptions) => new Intl.DateTime
 const dayLabel = (day: string) => ist(`${day}T12:00:00+05:30`, { day: "numeric", month: "short" });
 const n = (v: number) => v.toLocaleString("en-IN");
 
-export function DashboardView({ role, period, todayLabel, needs, readiness, admin }: DashboardViewProps) {
-  const isAdmin = role === "admin" && admin !== null;
+export function DashboardView({ view, period, todayLabel, needs, readiness, admin }: DashboardViewProps) {
+  const isAdmin = view.stats && admin !== null;
   return (
     <div className="flex flex-col gap-4" data-dashboard="" data-dashboard-role={isAdmin ? "admin" : "staff"}>
       <StudioPageHeader
@@ -70,7 +70,7 @@ export function DashboardView({ role, period, todayLabel, needs, readiness, admi
             <KpiCard id="pro" label="Pro members" value={admin.pro?.value ?? null}
               note={admin.pro ? <ChangeLine change={admin.pro.change} text={changeText(admin.pro.change, period)} /> : null}
               extra={
-                <p className="pt-2 text-caption text-cl-slate" data-dashboard-money="">
+                view.money && <p className="pt-2 text-caption text-cl-slate" data-dashboard-money="">
                   {admin.paidThisMonth === null ? `Paid this month: ${NA.toLowerCase()}` : <><span className="font-semibold text-cl-charcoal">{formatRupees(admin.paidThisMonth)}</span> paid this month</>}
                 </p>
               } />
@@ -80,7 +80,7 @@ export function DashboardView({ role, period, todayLabel, needs, readiness, admi
       )}
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <Readiness rows={readiness} canOpenCoverage={role === "admin"} />
+        <Readiness rows={readiness} canOpenCoverage={view.coverage} />
         <NeedsYou items={needs} />
       </div>
 

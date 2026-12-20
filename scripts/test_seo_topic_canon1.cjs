@@ -144,11 +144,14 @@ test('S-7 the flag changes only through the audited admin action; the UI shows t
   const m = svc.match(/static async setLessonAtTopic[\s\S]*?\n  \}\n/);
   assert(m, 'setLessonAtTopic');
   const body = m[0];
-  assert(/await this\.requireAdmin\(\)/.test(body) && !/allowStaff/.test(body), 'admin only (no staff)');
+  // RBAC-FIX R-A: the guard names its permission; admin only = taxonomy.manage, a key the Staff preset lacks
+  const stP = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT);
+  assert(stP.all.includes('taxonomy.manage') && !stP.presets.staff.permissions.includes('taxonomy.manage'), 'the Staff preset must lack taxonomy.manage');
+  assert(/await this\.requireAdmin\('taxonomy\.manage'\)/.test(body) && !/allowStaff/.test(body), 'admin only (no staff)');
   assert(/node_type !== 'TOPIC'/.test(body) && /withLessonAtTopic\(row\.metadata, on\)/.test(body), 'TOPIC only, other keys kept');
   assert(/this\.audit\(ctx, 'TAXONOMY_NODE_LESSON_AT_TOPIC', id, \{ lesson_at_topic: before \}, \{ lesson_at_topic: on \}\)/.test(body), 'audited');
   const act = read('app/(site)/admin/taxonomy/actions.ts').match(/export async function setTaxonomyLessonAtTopicAction[\s\S]*?\n\}\n/);
-  assert(act && /guardAdminAction\(\)/.test(act[0]) && /revalidateTag\(LEARN_CACHE_TAG\)/.test(act[0]), 'action: guard + revalidate');
+  assert(act && /guardAdminAction\(\{ permission: "taxonomy\.manage" \}\)/.test(act[0]) && /revalidateTag\(LEARN_CACHE_TAG\)/.test(act[0]), 'action: guard + revalidate');
   assert(/setTaxonomyLessonAtTopicAction\(node\.id, !node\.lessonAtTopic\)/.test(read('app/(site)/admin/master-tree/taxonomy-manager.tsx')), 'admin UI toggle');
   // no other writer of the key
   const writers = ['app', 'components', 'lib', 'services'].flatMap((d) => walk(path.join(ROOT, d))).filter((f) =>

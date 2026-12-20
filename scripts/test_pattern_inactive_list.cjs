@@ -134,7 +134,8 @@ function loadService(text, fail) {
     // MOCK-SAFETY-1: the section cards' counts come from fn_mock_section_counts (gated by SECTION-CARDS); none here
     '@/services/mock-readiness.service': { MockReadinessService: { sectionCounts: async () => new Map() } },
     '@/lib/mocks/mock-plan': { storedNumber: (v, f) => (v === null || v === undefined || v === '' ? f : Number.isFinite(Number(v)) ? Number(v) : f) },
-    '@/lib/auth/require-admin': { resolveRole: () => 'admin' },
+    // RBAC-FIX R-A: the service reads access via lib/auth/access (getAccess); the list functions never call it
+    '@/lib/auth/access': { getAccess: async () => { throw new Error('getAccess is not part of the admin lists'); } },
     '@/lib/questions/answer-key': { validAnswerKey: () => true },
     '@/lib/questions/past-paper': loadWith('lib/questions/past-paper.ts', fs.readFileSync(path.join(ROOT, 'lib/questions/past-paper.ts'), 'utf8'), {}), // IMPORTER-POLISH-B (the real file)
     '@/lib/utils': { getIstCurrentDateTime: () => '', getIstTomorrowDateStr: () => '', validateFutureLaunchDateTime: () => null, mapUiTestTypeToDbTestType: (x) => x },
@@ -211,7 +212,9 @@ const fnBody = (name) => { const i = svc.indexOf(`static async ${name}(`); retur
   check('W-2b the pattern page and Patterns use every pattern (no active filter)', /const pattern = patterns\.find\(\(p\) => p\.id === id\);/.test(SRC.patternPage) && !/isActive/.test(SRC.patternPage) && /patterns=\{patterns\}/.test(SRC.patternsPage));
 
   const tBody = (() => { const a = SRC.actions; const i = a.indexOf('export async function togglePatternStatusAction('); return a.slice(i, a.indexOf('\n}\n', i)); })();
-  check('W-3a toggle: guard first, service-role update of is_active', /const authCheck = await guardAdminAction\(\{ allowStaff: true \}\);\n\s+if \(!authCheck\.ok\) return authCheck;/.test(tBody) && /createAdminServerSupabaseClient\(\)/.test(tBody) && /\.from\("exam_patterns"\)\.update\(\{ is_active: !currentActive \}\)\.eq\("id", patternId\)/.test(tBody));
+  // RBAC-FIX R-A: was allowStaff (staff + admin) → mocks.edit, held by the Staff and Admin presets
+  const { presets } = require(path.join(ROOT, 'scripts/lib/rbac-access-fixture.cjs')).readPresets(ROOT);
+  check('W-3a toggle: guard first, service-role update of is_active', presets.staff.permissions.includes('mocks.edit') && presets.admin.permissions.includes('mocks.edit') && /const authCheck = await guardAdminAction\(\{ permission: "mocks\.edit" \}\);\n\s+if \(!authCheck\.ok\) return authCheck;/.test(tBody) && /createAdminServerSupabaseClient\(\)/.test(tBody) && /\.from\("exam_patterns"\)\.update\(\{ is_active: !currentActive \}\)\.eq\("id", patternId\)/.test(tBody));
   check('W-3b toggle revalidates Patterns, Sections, exam pages and the "learn" tag', ['revalidatePath("/admin/mock-tests/patterns")', 'revalidatePath("/admin/mock-tests/sections")', 'revalidatePath("/exams/[slug]", "page")', 'revalidateTag("learn")'].every((s) => tBody.includes(s)));
   // ADMIN-UX-12 (owner design #148): the counter boxes are gone; the list still shows inactive patterns (no filter drops
   // them) with their status tag, and each row offers the toggle (Make inactive… / Make active…)

@@ -31,6 +31,12 @@ const ts = require('typescript');
 
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
+// RBAC-FIX R-A: viewers are `can` functions built from the presets in lib/auth/permissions.ts
+const { readPresets } = require('./lib/rbac-access-fixture.cjs');
+const RBAC = readPresets(ROOT);
+const canOf = (keys) => { const s = new Set(keys); return (k) => s.has(k); };
+const STAFF = canOf(RBAC.presets.staff.permissions);
+const ADMIN = canOf(RBAC.presets.admin.permissions);
 
 let passed = 0;
 let failed = 0;
@@ -124,7 +130,7 @@ const ids = (list) => list.map((e) => e.id).join(',');
   await test('F-01 one path per page: top bar parts are links (last = current page); no second breadcrumb on admin pages', () => {
     const rule = (top, bar, navSrc, pages) => {
       const NAV = loader({}, { [NAV_FILE]: navSrc })(NAV_FILE);
-      const nav = NAV.visibleNav('admin', { ADAPTIVE: true, LIVE_TESTS: true, SUPPORT: true, PAYMENTS: true });
+      const nav = NAV.visibleNav(ADMIN, { ADAPTIVE: true, LIVE_TESTS: true, SUPPORT: true, PAYMENTS: true });
       for (const p of ['/admin/syllabus', '/admin/exams/knowledge', '/admin/mock-tests/patterns', '/admin/questions/review']) {
         const c = NAV.breadcrumbs(p, nav);
         assert(c.length >= 1 && c.slice(0, -1).every((x) => typeof x.href === 'string' && x.href.startsWith('/admin')), `${p}: every part but the last links (${JSON.stringify(c)})`);
@@ -191,7 +197,8 @@ const ids = (list) => list.map((e) => e.id).join(',');
       assert(/const examList = allExams\.filter\(\(e\) => !isInternal\(e\)\);/.test(p), 'internal exams left out');
       assert(/const pickerExams = \[\.\.\.examList, \.\.\.\(selected && isInternal\(selected\) \? \[selected\] : \[\]\)\]\.map\(toPicker\);/.test(p), 'only the opened internal exam is added');
       assert(/<ExamPicker exams=\{pickerExams\}/.test(p) && /examList\.find\(\(e\) => e\.is_active\) \?\? examList\[0\]/.test(p), 'the picker and the default exam use the filtered list');
-      assert(/const ctx = await requireAdminPage\(\{ allowStaff: true, path: "\/admin\/syllabus" \}\);/.test(p) && p.indexOf('requireAdminPage') < p.indexOf('exam_categories'), 'reads after the guard');
+      // RBAC-FIX R-A: the guard names syllabus.edit (was allowStaff: true) — still a staff + admin page
+      assert(/const ctx = await requireAdminPage\(\{ permission: "syllabus\.edit", path: "\/admin\/syllabus" \}\);/.test(p) && STAFF('syllabus.edit') && ADMIN('syllabus.edit') && p.indexOf('requireAdminPage') < p.indexOf('exam_categories'), 'reads after the guard');
     };
     const p = read(PAGE);
     rule(p);
@@ -304,7 +311,8 @@ const ids = (list) => list.map((e) => e.id).join(',');
       assert(/const returnTo = safeAdminReturnTo\(params\.returnTo\);/.test(page) && /returnTo=\{returnTo\}/.test(page) && !/params\.returnTo(?!\);)/.test(page.replace('safeAdminReturnTo(params.returnTo)', '')), 'the page passes only the checked value');
       assert(/const prefillExam = categories\.find\(\(c\) => c\.id === params\.exam\)\?\.id \?\? null;/.test(page) && /c\.id === params\.cycle && c\.examId === prefillExam/.test(page), 'prefill uses known ids only');
       assert(/if \(returnTo\) router\.push\(returnTo\);/.test(mgr) && !/window\.location|useSearchParams|URLSearchParams/.test(mgr), 'the manager navigates only to the checked returnTo (never reads the address itself)');
-      assert(/await requireAdminPage\(\{ allowStaff: true, path: "\/admin\/mock-tests\/patterns" \}\);/.test(page), 'patterns page guard unchanged');
+      // RBAC-FIX R-A: the guard names mocks.edit (was allowStaff: true) — still a staff + admin page
+      assert(/await requireAdminPage\(\{ permission: "mocks\.edit", path: "\/admin\/mock-tests\/patterns" \}\);/.test(page) && STAFF('mocks.edit') && ADMIN('mocks.edit'), 'patterns page guard unchanged');
     };
     const src = read(RT);
     const page = read(PAT_PAGE);

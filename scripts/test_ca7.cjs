@@ -79,7 +79,12 @@ test('LA-01 per-exam launch: gating only inside a LIVE course (stand-in gone); c
   assert(!fs.existsSync(path.join(ROOT, 'lib/learning/chapter-access.ts')) && !fs.existsSync(path.join(ROOT, 'lib/learning/lesson-access-settings.ts')), 'the CA-5 stand-in is gone (and its successors, PAY-1 B3)');
   const cs = read('services/learning/course.service.ts');
   // COURSE-UX-1: the LIVE read is isCourseLive (a failed read → false); the only other way in is the staff / admin preview
-  assert(/const isLive = await isCourseLive\(data\.exam\.id\);\s*const role = session\.state === "user" \? \(session\.user\.app_metadata as \{ role\?: string \} \| undefined\)\?\.role : undefined;\s*const preview = !isLive && \(role === "admin" \|\| role === "staff"\);\s*if \(!isLive && !preview\) return null;/.test(cs)
+  // RBAC-FIX R-A (G4): the preview is the lessons.preview permission from the one access read (getAccess, MFA included),
+  // never app_metadata; the Staff and Admin presets both hold it (same people as before), a student never does
+  const PRE = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets;
+  assert(PRE.staff.permissions.includes('lessons.preview') && PRE.admin.permissions.includes('lessons.preview') && !/app_metadata/.test(cs), 'preview = lessons.preview (Staff + Admin presets), no app_metadata');
+  assert(/const \[data, session\] = await Promise\.all\(\[loadCourseData\(examSlug\), getAccess\(\)\]\);/.test(cs)
+    && /const isLive = await isCourseLive\(data\.exam\.id\);\s*const preview = !isLive && session\.state === "user" && session\.access\.permissions\.has\("lessons\.preview"\);\s*if \(!isLive && !preview\) return null;/.test(cs)
     // LIVE-GREEN-1 3c (re-pointed, rule kept): a failed LIVE read now THROWS (5xx) — still never a course
     && /const data = must\(await createPublicServerSupabaseClient\(\)\.from\("exam_course_launches"\)\.select\("status"\)\.eq\("exam_id", examId\)\.eq\("status", "LIVE"\)\.limit\(1\), "course launch"\);\s*return Boolean\(data\?\.length\);/.test(cs), 'course page only while LIVE (a failed read throws — never a course; staff / admin preview only)');
   // UX-IMP-1: the LIVE check runs in the page's parallel step; the link still appears only when it returned true
@@ -90,7 +95,9 @@ test('LA-01 per-exam launch: gating only inside a LIVE course (stand-in gone); c
   const urls = M.learnSitemapEntries('https://x.test', [{ nodeId: U(1), hiCurrent: false, publishedAt: null }], { [U(1)]: 'q.p' }, [{ slug: 'a', nodeIds: [U(1)], live: true }, { slug: 'b', nodeIds: [U(1)], live: false }]).map((e) => new URL(e.url).pathname);
   assert(JSON.stringify(urls) === JSON.stringify(['/learn/q/p', '/exams/a/course', '/exams/a/q/p', '/exams/b/q/p']), JSON.stringify(urls));
   const act = read('app/(site)/admin/lessons/actions.ts');
-  assert(/export async function setCourseLaunchAction[\s\S]{0,260}guardAdminAction\(\) \/\* CA-7: admin only \*\//.test(act), 'launch action: admin guard first');
+  // RBAC-FIX R-A: admin only = courses.launch, a key the Staff preset lacks
+  assert(/export async function setCourseLaunchAction[\s\S]{0,260}guardAdminAction\(\{ permission: "courses\.launch" \}\) \/\* CA-7: admin only \*\//.test(act) && !PRE.staff.permissions.includes('courses.launch'), 'launch action: admin guard first');
+  assert(/async function ctx\(adminOnly: boolean\) \{\s*const auth = await guardAdminAction\(\{ permission: adminOnly \? "courses\.launch" :/.test(read('services/learning/coverage.service.ts')), 'service: the launch path needs courses.launch');
   const svc = read('services/learning/coverage.service.ts');
   assert(/const c = await ctx\(true\);\s*if \(!c\) return fail\("UNAUTHORIZED", "Only an admin can launch or pause a course\."\);/.test(svc) && /p_coverage: \{ \.\.\.coverageSnapshot\(view\.data\.coverage\), cycle_year: view\.data\.cycleYear \}/.test(svc), 'the snapshot is recomputed on the server at the click');
   const ui = read('components/admin/lessons/coverage-matrix.tsx');
@@ -173,8 +180,10 @@ test('IN-01 INTERNAL nodes: out of the generator, /learn + exam-topic pages, ser
   assert((MIG.match(/AND NOT n\.is_internal/g) || []).length === 1 && (MIG.match(/AND NOT c\.is_internal/g) || []).length === 1, 'fn_servable_node_lessons: internal subtree excluded');
   assert(/node_type IN \('TOPIC', 'SUBTOPIC', 'CONCEPT'\)\) THEN\s*RAISE EXCEPTION 'EXAM_NOTE: a note belongs to an active topic, subtopic or concept \(not an internal node\)'/.test(MIG) && /AND NOT is_internal AND node_type IN/.test(MIG), 'notes refuse internal nodes');
   const tsvc = read('services/taxonomy/taxonomy.service.ts');
-  assert(/static async setInternal[\s\S]{0,300}const ctx = await this\.requireAdmin\(\);/.test(tsvc) && /'TAXONOMY_NODE_INTERNAL'/.test(tsvc) && /A subject cannot be internal/.test(tsvc), 'admin-only, audited, never a subject');
-  assert(/export async function setTaxonomyNodeInternalAction[\s\S]{0,200}guardAdminAction\(\) \/\* CA-7: admin only \*\//.test(read('app/(site)/admin/taxonomy/actions.ts')), 'action guarded first');
+  // RBAC-FIX R-A: admin only = taxonomy.manage, a key the Staff preset lacks
+  const STAFF7 = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT).presets.staff.permissions;
+  assert(/static async setInternal[\s\S]{0,300}const ctx = await this\.requireAdmin\('taxonomy\.manage'\);/.test(tsvc) && !STAFF7.includes('taxonomy.manage') && /'TAXONOMY_NODE_INTERNAL'/.test(tsvc) && /A subject cannot be internal/.test(tsvc), 'admin-only, audited, never a subject');
+  assert(/export async function setTaxonomyNodeInternalAction[\s\S]{0,200}guardAdminAction\(\{ permission: "taxonomy\.manage" \}\) \/\* CA-7: admin only \*\//.test(read('app/(site)/admin/taxonomy/actions.ts')), 'action guarded first');
   const tm = read('app/(site)/admin/master-tree/taxonomy-manager.tsx');
   assert(/Confirm: mark internal/.test(tm) && /setInternalConfirm\(true\)/.test(tm), 'two-step toggle');
   assert(/node\.nodeType === "SUBJECT" &&[\s\S]{0,400}SUBJECT_TYPE_LABELS\[node\.subjectType\][\s\S]{0,300}Type not set/.test(tm) && /border-warning-200 bg-warning-50[^"]*text-warning-800">Type not set/.test(tm), 'subject-type chip / "Type not set" in warning orange');

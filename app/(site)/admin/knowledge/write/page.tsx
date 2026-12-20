@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
  * button was disabled otherwise); the reason is shown in plain words.
  */
 export default async function KnowledgeWritePage({ searchParams }: { searchParams: Promise<{ examId?: string; cycleId?: string; moduleKey?: string }> }) {
-  await requireAdminPage({ allowStaff: true, path: "/admin/knowledge/write" });
+  await requireAdminPage({ permission: "knowledge.edit", path: "/admin/knowledge/write" });
   const params = await searchParams;
   const { pickerExams, selected } = await loadKnowledgeExams(params.examId ?? null);
   const cycleId = selected && cleanId(params.cycleId) && selected.cycles.some((c) => c.id === params.cycleId) ? (params.cycleId as string) : null;

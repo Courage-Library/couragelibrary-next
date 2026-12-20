@@ -19,20 +19,24 @@ export const revalidate = 0;
  * ?period=7|30|90 (anything else → 30). Read model: lib/admin/dashboard.ts; logic: lib/admin/dashboard-core.ts.
  */
 export default async function AdminDashboardPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const ctx = await requireAdminPage({ allowStaff: true, path: "/admin" });
+  const ctx = await requireAdminPage({ permission: "team.dashboard", path: "/admin" });
   const period = parsePeriod((await searchParams).period);
   const flags = { ADAPTIVE: isFeatureEnabled("ADAPTIVE"), LIVE_TESTS: isFeatureEnabled("LIVE_TESTS"), SUPPORT: isSupportTicketsEnabled(), PAYMENTS: isPaymentsEnabled() };
-  const isAdmin = ctx.role === "admin";
-  const [needs, readiness, adminBlock] = await Promise.all([getNeedsYou({ role: ctx.role, flags }), getReadiness(ctx.role), isAdmin ? getAdminBlock(period) : Promise.resolve(null)]);
+  // RBAC-FIX R-A: each part by permission — stats analytics.view; the ₹ figure payments.view (Owner only) and recent
+  // activity audit.view. The admin block is one shared cached read (service role); a part the viewer may not see is
+  // nulled HERE, before it reaches props or HTML.
+  const view = { stats: ctx.can("analytics.view"), money: ctx.can("payments.view"), coverage: ctx.can("system.view") };
+  const auditView = ctx.can("audit.view");
+  const [needs, readiness, adminBlock] = await Promise.all([getNeedsYou({ can: ctx.can, flags }), getReadiness(), view.stats ? getAdminBlock(period) : Promise.resolve(null)]);
   const todayLabel = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "short", timeZone: "Asia/Kolkata" }).format(new Date());
   return (
     <DashboardView
-      role={ctx.role}
+      view={view}
       period={period}
       todayLabel={todayLabel}
       needs={needs}
       readiness={readiness}
-      admin={isAdmin && adminBlock ? { ...adminBlock, version: liveVersion() } : null}
+      admin={view.stats && adminBlock ? { ...adminBlock, paidThisMonth: view.money ? adminBlock.paidThisMonth : null, recent: auditView ? adminBlock.recent : null, version: liveVersion() } : null}
     />
   );
 }

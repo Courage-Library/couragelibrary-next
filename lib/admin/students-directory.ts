@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
+import { teamRolesOf } from "@/lib/auth/team-roles.server";
 import { reportWriteFailure } from "@/lib/ops/write-failure";
 import { MAX_SCAN_PAGES, SCAN_PAGE_SIZE, type AuthUserLike } from "./users-directory-core";
 import {
@@ -88,8 +89,11 @@ export async function loadStudentRows(nowMs: number = Date.now()): Promise<{ row
   const admin = createAdminServerSupabaseClient();
   const [scan, profiles, pro] = await Promise.all([scanAuthAccounts(admin), readProfiles(admin), readProUserIds(admin, nowMs)]);
   if (scan.error || profiles === null || pro === null) return null;
+  // RBAC-FIX R-A: team accounts from the team tables; a failed read fails the list (never shows team as students)
+  const team = await teamRolesOf(scan.users.map((u) => u.id));
+  if (team === null) return null;
   const byId = new Map(profiles.map((p) => [p.id, p]));
-  return { rows: scan.users.map((u) => toStudentRow(u, byId.get(u.id), pro)), capped: scan.capped };
+  return { rows: scan.users.map((u) => toStudentRow(u, byId.get(u.id), pro, team)), capped: scan.capped };
 }
 
 export async function loadStudentDirectory(query: StudentQuery): Promise<StudentDirectoryView> {

@@ -113,7 +113,14 @@ const SERVICE = 'services/learning/coverage.service.ts';
 const COUNTS = 'lib/learning/coverage.ts';
 
 /** pinned on main 9e767d58 / 673be86c (unchanged by ADMIN-UX-4) — a change here is a launch / guard change, not UI */
-const PIN = { action: '39aef918dce08d5b', service: 'b690b74b308194bf', counts: '0cc54d0e33454b35' };
+// RBAC-FIX R-A: re-pinned (guard names its permission) — action 39aef918dce08d5b → d6e7857fa7b0d392 (guardAdminAction() →
+// guardAdminAction({ permission: "courses.launch" })), service b690b74b308194bf → 1a75c4c07173f9ac (ctx: allowStaff:
+// !adminOnly → permission: adminOnly ? "courses.launch" : ["questions.view", "system.view"]); with only that guard line
+// put back, both hash to the old pins (checked 20 Dec 2026). Counts unchanged.
+const PIN = { action: 'd6e7857fa7b0d392', service: '1a75c4c07173f9ac', counts: '0cc54d0e33454b35' };
+const { presets: PRESETS } = require(path.join(ROOT, 'scripts/lib/rbac-access-fixture.cjs')).readPresets(ROOT);
+/** RBAC-FIX R-A: "admin only" = every named key is one the Staff preset lacks (and the Admin preset holds) */
+const adminOnlyKeys = (keys) => keys.length > 0 && keys.every((k) => !PRESETS.staff.permissions.includes(k) && PRESETS.admin.permissions.includes(k));
 const APPROVED_PAUSE = 'Students will no longer see the ${exam.title} course page or its path; its lessons stay readable on their own. Nothing is deleted.';
 
 const calls = [];
@@ -156,7 +163,8 @@ const outsideDialogs = (html) => html.replace(/<dialog[\s\S]*?<\/dialog>/g, '');
   await test('C-01 launch / pause action, guards and counts unchanged (byte pins)', () => {
     const rule = (act, svc, cnt) => {
       const fn = (act.match(/^export async function setCourseLaunchAction[\s\S]*?\n}\n/m) || [''])[0];
-      assert(/guardAdminAction\(\) \/\* CA-7: admin only \*\//.test(fn), 'setCourseLaunchAction: the admin guard first');
+      const g = /const __auth = await guardAdminAction\(\{ permission: "([a-z_.]+)" \}\) \/\* CA-7: admin only \*\//.exec(fn);
+      assert(g && adminOnlyKeys([g[1]]), 'setCourseLaunchAction: the admin guard first (a key the Staff preset lacks)');
       assert(sha(fn) === PIN.action, `setCourseLaunchAction changed (${sha(fn)})`);
       assert(sha(svc) === PIN.service, `coverage.service.ts changed (${sha(svc)}) — it must stay byte-identical to main`);
       assert(sha(cnt) === PIN.counts, `lib/learning/coverage.ts changed (${sha(cnt)})`);
@@ -165,7 +173,7 @@ const outsideDialogs = (html) => html.replace(/<dialog[\s\S]*?<\/dialog>/g, '');
     const svc = read(SERVICE);
     const cnt = read(COUNTS);
     rule(act, svc, cnt);
-    fires(() => rule(swap(act, 'guardAdminAction() /* CA-7: admin only */', 'guardAdminAction({ allowStaff: true }) /* CA-7: admin only */'), svc, cnt), 'staff allowed to launch');
+    fires(() => rule(swap(act, 'guardAdminAction({ permission: "courses.launch" }) /* CA-7: admin only */', 'guardAdminAction({ permission: "questions.view" }) /* CA-7: admin only */'), svc, cnt), 'staff allowed to launch');
     fires(() => rule(act, swap(svc, 'const c = await ctx(true);', 'const c = await ctx(false);'), cnt), 'service guard loosened');
     fires(() => rule(act, svc, swap(cnt, 'const missing =', 'const missing2 =')), 'counts changed');
     return 'action / service / counts pinned';
@@ -364,21 +372,24 @@ const outsideDialogs = (html) => html.replace(/<dialog[\s\S]*?<\/dialog>/g, '');
   await test('C-09 the extra reader: server-only, admin guard first, read only, paged; the page guard first', () => {
     const rule = (r, p) => {
       assert(/^import "server-only";/.test(r), '"server-only" first');
-      assert(/async function db\(\) \{\s*const auth = await guardAdminAction\(\);\s*return auth\.ok \? createAdminServerSupabaseClient\(\) : null;/.test(r), 'admin guard before the service-role client');
+      const g = /async function db\(\) \{\s*const auth = await guardAdminAction\(\{ permission: \[([^\]]+)\] \}\);\s*return auth\.ok \? createAdminServerSupabaseClient\(\) : null;/.exec(r);
+      assert(g && adminOnlyKeys([...g[1].matchAll(/"([a-z_.]+)"/g)].map((m) => m[1])), 'admin guard before the service-role client (keys the Staff preset lacks)');
       assert(count(r, /const c = await db\(\);\s*if \(!c\) return/g) === 2, 'every export guarded');
       assert(!/\.(insert|update|upsert|delete)\(/.test(r), 'reads only');
       const rpcs = r.match(/\.rpc\("([a-z_]+)"/g) || [];
       assert(rpcs.length === 1 && rpcs[0] === '.rpc("fn_servable_node_lessons"', `one RPC: ${rpcs.join()}`);
       assert(count(r, /pageAll</g) === 2 && /\.truncated\)/.test(r), 'row reads paged; a cut read fails');
-      assert(/await requireAdminPage\(\{ path: "\/admin\/coverage" \}\); \/\/ admin only\n\s*const \{ exam \} = await searchParams;/.test(p), 'the page guard first, admin only');
+      const pg = /await requireAdminPage\(\{ permission: "([a-z_.]+)", path: "\/admin\/coverage" \}\); \/\/ admin only\n\s*const \{ exam \} = await searchParams;/.exec(p);
+      assert(pg && adminOnlyKeys([pg[1]]), 'the page guard first, admin only');
     };
     const r = read(READER);
     const p = read(PAGE);
     rule(r, p);
     fires(() => rule(r.replace('import "server-only";\n', ''), p), 'no server-only');
-    fires(() => rule(r.replace('const auth = await guardAdminAction();\n  return auth.ok ?', 'const auth = { ok: true };\n  return auth.ok ?'), p), 'no guard');
+    fires(() => rule(swap(r, 'const auth = await guardAdminAction({ permission: ["system.view", "lessons.edit"] });\n  return auth.ok ?', 'const auth = { ok: true };\n  return auth.ok ?'), p), 'no guard');
+    fires(() => rule(swap(r, 'permission: ["system.view", "lessons.edit"]', 'permission: ["system.view", "questions.view"]'), p), 'a staff key in the reader guard');
     fires(() => rule(r + '\nvoid c.from("x").update({});', p), 'a write');
-    fires(() => rule(r, p.replace('await requireAdminPage({ path: "/admin/coverage" });', 'await requireAdminPage({ allowStaff: true, path: "/admin/coverage" });')), 'staff page');
+    fires(() => rule(r, swap(p, 'await requireAdminPage({ permission: "system.view", path: "/admin/coverage" });', 'await requireAdminPage({ permission: "questions.view", path: "/admin/coverage" });')), 'staff page');
     return 'read only';
   });
 

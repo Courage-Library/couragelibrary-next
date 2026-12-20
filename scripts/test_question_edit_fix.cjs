@@ -68,7 +68,10 @@ const TOPIC = '22222222-2222-4222-8222-222222222222';
 const EXAM = '66666666-6666-4666-8666-666666666666';
 const OTHER_EXAM = '77777777-7777-4777-8777-777777777777';
 const QA_EXAM = '88888888-8888-4888-8888-888888888888';
-const ADMIN = { id: '11111111-1111-4111-8111-111111111111', email: 'admin@courage-library.test', app_metadata: { role: 'admin' }, user_metadata: {} };
+// RBAC-FIX R-A: access comes from the team tables (fn_my_access), never app_metadata — the editor holds the Admin preset
+const { myAccess } = require('./lib/rbac-access-fixture.cjs');
+const ADMIN = { id: '11111111-1111-4111-8111-111111111111', email: 'admin@courage-library.test', app_metadata: {}, user_metadata: {} };
+const TEAM = { [ADMIN.id]: 'admin' };
 const EXAMS = [
   { id: EXAM, slug: 'ssc-cgl', title: 'SSC CGL', is_active: true, exam_categories: { is_internal: false } },
   { id: OTHER_EXAM, slug: 'ssc-gd', title: 'SSC GD', is_active: false, exam_categories: { is_internal: false } },
@@ -140,6 +143,9 @@ function makeDb() {
       return chain;
     },
     async rpc(name, args) {
+      // the session's own access read (like getUser): not a data call
+      if (name === 'fn_my_access') return { data: myAccess(ROOT, ADMIN, TEAM), error: null };
+      if (name === 'fn_has_permission') return { data: myAccess(ROOT, ADMIN, TEAM).permissions.includes(args && args.p_key), error: null };
       if (name === 'fn_qf_find_exact_duplicates') return { data: args.p_stems.map((_, index) => ({ index, checksum: 'abc', duplicate_version_id: state.duplicate })), error: null };
       state.calls.push({ op: 'rpc', name, args });
       return { data: { success: true, version_id: 'v2', version_number: 2 }, error: null };

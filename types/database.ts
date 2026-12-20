@@ -9980,8 +9980,20 @@ export type Database = {
         }
         Returns: Json
       }
+      fn_batch_faculty_access_self: {
+        Args: { p_batch_id: string }
+        Returns: boolean
+      }
+      fn_batch_member_self: {
+        Args: { p_batch_id: string; p_roles?: string[] }
+        Returns: boolean
+      }
       fn_can_evaluate_submission: {
         Args: { p_submission_id: string; p_user_id: string }
+        Returns: boolean
+      }
+      fn_can_evaluate_submission_self: {
+        Args: { p_submission_id: string }
         Returns: boolean
       }
       fn_category_delete: {
@@ -10284,6 +10296,10 @@ export type Database = {
         Args: { p_actor: string; p_batch: Json }
         Returns: Json
       }
+      fn_institute_member_self: {
+        Args: { p_institute_id: string; p_roles?: string[] }
+        Returns: boolean
+      }
       fn_internal_category_id: {
         Args: Record<PropertyKey, never>
         Returns: string
@@ -10301,6 +10317,7 @@ export type Database = {
         Returns: boolean
       }
       fn_is_owner: { Args: Record<PropertyKey, never>; Returns: boolean }
+      fn_is_team: { Args: Record<PropertyKey, never>; Returns: boolean }
       fn_join_battle_by_code: { Args: { p_room_code: string }; Returns: Json }
       fn_jwt_is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       fn_jwt_is_admin_or_staff: {

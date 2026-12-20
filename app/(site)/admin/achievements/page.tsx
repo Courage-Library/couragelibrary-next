@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminAchievementsPage() {
-  await requireAdminPage({ allowStaff: true, path: "/admin/achievements" });
+  await requireAdminPage({ permission: "achievements.manage", path: "/admin/achievements" });
   if (!isFeatureEnabled("LIVE_TESTS")) return <FeatureDisabledPanel feature="LIVE_TESTS" />;
   const definitions = await LiveTestAchievementService.getAchievementDefinitions();
 

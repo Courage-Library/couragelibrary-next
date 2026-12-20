@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
     // 2. Otherwise: interactive Admin/Staff session via the canonical guard (SEC-1B).
     //    The bearer path above is the only non-session credential, for automated ingestion.
     if (!isAuthorized) {
-      const auth = await guardAdminRoute(); // SEC-1B Q1: ingestion trigger, admin only (session path)
+      const auth = await guardAdminRoute({ permission: "current_affairs.import" }); // SEC-1B Q1: ingestion trigger, admin only (session path)
       if (!auth.ok) return auth.response;
       isAuthorized = true;
       authorUserId = auth.userId;

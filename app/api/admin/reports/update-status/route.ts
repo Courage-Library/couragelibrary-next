@@ -6,7 +6,7 @@ import { DISMISS_REASON_MIN, validDismissReason } from "@/lib/admin/support-inbo
 export async function POST(req: NextRequest) {
   try {
     // F2 (#79): question reports are admin-only (staff no longer read or change them)
-    const authCheck = await guardAdminRoute();
+    const authCheck = await guardAdminRoute({ permission: "question_reports.manage" });
     if (!authCheck.ok) return authCheck.response;
 
     const body = await req.json();

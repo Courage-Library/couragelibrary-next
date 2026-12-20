@@ -336,9 +336,12 @@ const paidEvent = (paymentId = 'pay_TESTA1', event = 'payment.captured') =>
     ['app', 'lib', 'services', 'components'].forEach(walk);
     assert(callers.length === 1 && callers[0] === 'lib/payments/pro-server.ts', callers.join(', '));
     const la = code(read('app/(site)/admin/pro-library/actions.ts'));
-    assert((la.match(/const auth = await guardAdminAction\(\);/g) || []).length === 2 && !/allowStaff/.test(la), 'admin only (not staff)');
+    // RBAC-FIX R-A: the guard names its permission — pro.grant is owner-only (no preset holds it, Staff included)
+    const pbP = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT);
+    assert(pbP.ownerOnly.includes('pro.grant') && !Object.values(pbP.presets).some((x) => x.permissions.includes('pro.grant')), 'pro.grant must be owner-only');
+    assert((la.match(/const auth = await guardAdminAction\(\{ permission: "pro\.grant" \}\);/g) || []).length === 2 && !/allowStaff/.test(la), 'admin only (not staff)');
     assert(/days <= 0 \|\| days > MAX_DAYS/.test(la), 'a grant always has a future end date');
-    assert(/await requireAdminPage\(\{ path: "\/admin\/students\/library-pro" \}\);/.test(read('app/(site)/admin/students/library-pro/page.tsx')), 'page guard');
+    assert(/await requireAdminPage\(\{ permission: "pro\.grant", path: "\/admin\/students\/library-pro" \}\);/.test(read('app/(site)/admin/students/library-pro/page.tsx')), 'page guard');
     assert(/source: "PROMO"/.test(read('services/admin-premium.service.ts')), 'admin promo passes are labelled PROMO, not PAYMENT');
   });
 

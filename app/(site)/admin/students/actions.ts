@@ -4,6 +4,7 @@ import { guardAdminAction, type ActionFailure } from "@/lib/auth/require-admin";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { reportWriteFailure } from "@/lib/ops/write-failure";
 import { displayRole } from "@/lib/admin/users-directory-core";
+import { teamRolesOf } from "@/lib/auth/team-roles.server";
 import { isTestAccount } from "@/lib/admin/test-accounts";
 import { isProEntitlement, matchesSearch, type EntitlementLike } from "@/lib/admin/students-core";
 import { loadStudentRows } from "@/lib/admin/students-directory";
@@ -21,7 +22,7 @@ const log = (op: string, code: string | null | undefined) =>
 type Result<T> = { ok: true; data: T } | { ok: false; error: string } | ActionFailure;
 
 export async function getStudentDetailAction(userId: string): Promise<Result<StudentDetail>> {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "students.view_basic" });
   if (!auth.ok) return auth;
   if (!UUID.test(String(userId ?? ""))) return { ok: false, error: "Unknown student." };
   const sb = createAdminServerSupabaseClient();
@@ -52,6 +53,8 @@ export async function getStudentDetailAction(userId: string): Promise<Result<Stu
   const meta = (u.user_metadata ?? {}) as Record<string, unknown>;
   const name = (profile.data?.full_name || (typeof meta.full_name === "string" ? meta.full_name : null) || (u.email ?? "").split("@")[0] || "Student").trim();
 
+  // RBAC-FIX R-A: the role label from the team tables (never app_metadata); a failed read shows "student"
+  const team = await teamRolesOf([u.id]);
   return {
     ok: true,
     data: {
@@ -59,7 +62,7 @@ export async function getStudentDetailAction(userId: string): Promise<Result<Stu
       name,
       email: u.email ?? "",
       username: profile.data?.username ?? null,
-      role: displayRole({ id: u.id, created_at: u.created_at, app_metadata: u.app_metadata }) as StudentDetail["role"],
+      role: displayRole(team?.get(u.id)),
       language: profile.error ? null : profile.data?.language_preference === "hi" ? "Hindi" : "English",
       hasProfile: !profile.error && Boolean(profile.data),
       isTest: isTestAccount(u.email),
@@ -89,7 +92,7 @@ export async function getStudentDetailAction(userId: string): Promise<Result<Stu
 
 /** Library Pro "member search": name, e-mail or username (the same match as the Students search); at most 8 */
 export async function searchMembersAction(query: string): Promise<Result<MemberMatch[]>> {
-  const auth = await guardAdminAction();
+  const auth = await guardAdminAction({ permission: "students.view_basic" });
   if (!auth.ok) return auth;
   const q = String(query ?? "").trim().toLowerCase().slice(0, 120);
   if (q.length < 2) return { ok: true, data: [] };

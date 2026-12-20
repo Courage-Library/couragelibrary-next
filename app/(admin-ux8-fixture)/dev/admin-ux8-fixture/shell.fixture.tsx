@@ -4,7 +4,8 @@ import { useEffect, useMemo } from "react";
 import { AdminSidebar } from "@/components/admin/admin-sidebar";
 import { AdminTopHeader } from "@/components/admin/admin-top-header";
 import { AdminCrumbLabel } from "@/components/admin/admin-crumb-label";
-import { visibleNav, type AdminRole, type NavGroup } from "@/lib/admin/nav";
+import { visibleNav, type NavGroup } from "@/lib/admin/nav";
+import { presetViewer } from "@/lib/admin/viewer";
 import { addRecent, clearRecent } from "@/lib/admin/search-ui";
 import type { AdminSearchResult } from "@/lib/admin/search-core";
 import type { AdminSearchResponse } from "@/app/(site)/admin/search/actions";
@@ -41,14 +42,14 @@ async function fixtureSearch(q: string): Promise<AdminSearchResponse> {
 }
 
 /** The role's real nav, with the Exams › Cycles tab pointed at this page so the bar shows a real path. */
-function fixtureNav(role: AdminRole): NavGroup[] {
-  return visibleNav(role, ALL_ON).map((g) => ({
+function fixtureNav(role: "admin" | "staff"): NavGroup[] {
+  return visibleNav(presetViewer(role).can, ALL_ON).map((g) => ({
     ...g,
     items: g.items.map((it) => ({ ...it, tabs: it.tabs?.map((t) => (t.href === "/admin/exams/cycles" ? { ...t, href: FIXTURE_PATH } : t)) })),
   }));
 }
 
-export function AdminUx8FixtureShell({ role, label, seedRecent }: { role: AdminRole; label: boolean; seedRecent: boolean }) {
+export function AdminUx8FixtureShell({ role, label, seedRecent }: { role: "admin" | "staff"; label: boolean; seedRecent: boolean }) {
   const nav = useMemo(() => fixtureNav(role), [role]);
   useEffect(() => {
     clearRecent();
@@ -58,7 +59,7 @@ export function AdminUx8FixtureShell({ role, label, seedRecent }: { role: AdminR
     <div data-admin-shell="" data-no-glass="" className="relative flex h-dvh max-h-dvh w-full flex-col overflow-hidden bg-canvas text-fg antialiased md:flex-row">
       <AdminSidebar nav={nav} badges={{ inReview: 12 }} />
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <AdminTopHeader nav={nav} role={role} firstName="Asha" search={fixtureSearch} />
+        <AdminTopHeader nav={nav} viewer={presetViewer(role).viewer} firstName="Asha" search={fixtureSearch} />
         {label && <AdminCrumbLabel label="SSC CGL 2026" />}
         <div id="admin-content" className="relative min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-6 xl:px-[30px] xl:py-6">
           <div className="mx-auto grid w-full max-w-[1500px] gap-4 md:grid-cols-3">

@@ -3,10 +3,14 @@
  * EXAM-PUBLISH-ADMIN-ONLY (owner decision, 15 Dec 2026) — only an ADMIN makes an exam live (exams.is_active = true).
  * Offline: mocks only (no network, no database). The server decides; hiding a button is never enough.
  *
+ * RBAC-FIX R-A (owner GO 20 Dec 2026): access comes from the team tables (fn_my_access), each guard names its permission.
+ * Publish, archive and delete are OWNER-ONLY keys (exams.publish / exams.archive / exams.delete: no preset holds them, the
+ * Admin preset included); the course launch is courses.launch (the Admin preset holds it, the Staff preset does not).
  *   R  behaviour (the real actions + the real guard): publish, archive, delete and the course launch refuse anonymous,
- *      student, user_metadata "admin" and STAFF with the standard refusal, before any database or service call; an admin
- *      publish really writes is_active = true
- *   G  each of those actions starts with guardAdminAction() without options
+ *      student, user_metadata "admin", app_metadata "admin" without a team row and STAFF (and, for the owner-only three,
+ *      the ADMIN preset) with the standard refusal, before any database or service call; the Owner's publish really writes
+ *      is_active = true
+ *   G  each of those actions starts with guardAdminAction({ permission: <its key> }); the key is owner-only / not Staff's
  *   W  one live writer: only ExamOnboardingService.publishExam sets exams.is_active to true, only publishExamAction calls
  *      it; every app insert into exams sets is_active: false (the column default is true); no raw SQL / function does it
  *   L  SEC1B keeps publishExamAction in its admin-only list
@@ -28,10 +32,10 @@ const SERVICE = 'services/exam-onboarding/exam-onboarding.service.ts';
 const SEC1B = 'scripts/test_sec1b_admin_authz.cjs';
 /** every path that changes what is live: the action, and the service call it may reach only as an admin */
 const LIVE_ACTIONS = [
-  { file: EXAM_ACTIONS, name: 'publishExamAction', args: ['exam-1', null] },
-  { file: EXAM_ACTIONS, name: 'archiveExamAction', args: ['exam-1'] },
-  { file: EXAM_ACTIONS, name: 'deleteExamDraftAction', args: ['exam-1', 'qa-exam'] },
-  { file: LESSON_ACTIONS, name: 'setCourseLaunchAction', args: ['exam-1', 'LIVE'] },
+  { file: EXAM_ACTIONS, name: 'publishExamAction', args: ['exam-1', null], key: 'exams.publish', ownerOnly: true },
+  { file: EXAM_ACTIONS, name: 'archiveExamAction', args: ['exam-1'], key: 'exams.archive', ownerOnly: true },
+  { file: EXAM_ACTIONS, name: 'deleteExamDraftAction', args: ['exam-1', 'qa-exam'], key: 'exams.delete', ownerOnly: true },
+  { file: LESSON_ACTIONS, name: 'setCourseLaunchAction', args: ['exam-1', 'LIVE'], key: 'courses.launch', ownerOnly: false },
 ];
 
 let passed = 0;
@@ -82,7 +86,11 @@ function makeDb() {
   };
   return {
     from: (table) => (state.calls.push({ table, op: 'from' }), builder(table)),
-    rpc: async (name) => (state.calls.push({ op: 'rpc', name }), { data: null, error: null }),
+    // RBAC-FIX R-A: the session's own access read (the guard) answers from the team fixture and is not a data call
+    rpc: async (name) =>
+      name === 'fn_my_access'
+        ? { data: state.user ? myAccess(ROOT, state.user, TEAM, { mfa: { required: false, aal: 'aal1' } }) : null, error: null }
+        : (state.calls.push({ op: 'rpc', name }), { data: null, error: null }),
     auth: {
       getUser: async () => {
         if (state.sessionError) throw new Error('session unavailable');
@@ -122,13 +130,21 @@ function loadActions(rel, source) {
   return m.exports;
 }
 
+const { myAccess, readPresets } = require('./lib/rbac-access-fixture.cjs');
+const PRESETS = readPresets(ROOT);
+/** the team tables: the Owner, an Admin-preset member, a Staff-preset member (nobody else holds a role) */
+const TEAM = { 'u-owner': 'owner', 'u-admin': 'admin', 'u-staff': 'staff' };
 const USERS = {
   anonymous: [null, 'UNAUTHORIZED'],
   student: [{ id: 'u-student', email: 'student@courage-library.test', app_metadata: {}, user_metadata: {} }, 'FORBIDDEN'],
   'user_metadata admin': [{ id: 'u-student', email: 'student@courage-library.test', app_metadata: {}, user_metadata: { role: 'admin' } }, 'FORBIDDEN'],
+  'app_metadata admin, no team row': [{ id: 'u-meta', email: 'meta@courage-library.test', app_metadata: { role: 'admin' }, user_metadata: {} }, 'FORBIDDEN'],
   staff: [{ id: 'u-staff', email: 'staff@courage-library.test', app_metadata: { role: 'staff' }, user_metadata: {} }, 'FORBIDDEN'],
 };
-const ADMIN = { id: 'u-admin', email: 'admin@courage-library.test', app_metadata: { role: 'admin' }, user_metadata: {} };
+/** refused only on the owner-only actions */
+const ADMIN_PRESET = { id: 'u-admin', email: 'admin@courage-library.test', app_metadata: { role: 'admin' }, user_metadata: {} };
+const OWNER = { id: 'u-owner', email: 'owner@courage-library.test', app_metadata: { role: 'admin' }, user_metadata: {} };
+const ADMIN = OWNER; // the one who may do all four
 
 /** what the actions may reach: stubbed so an ALLOWED call is recorded and succeeds */
 function stubServices() {
@@ -150,7 +166,7 @@ const liveWrites = (calls) => calls.filter((c) => c.table === 'exams' && c.op ==
 async function refusals(mod, actions) {
   const bad = [];
   for (const a of actions)
-    for (const [who, [user, code]] of Object.entries(USERS)) {
+    for (const [who, [user, code]] of Object.entries(a.ownerOnly ? { ...USERS, 'admin preset': [ADMIN_PRESET, 'FORBIDDEN'] } : USERS)) {
       const { res, calls } = await call(mod, a, user);
       if (!(res && res.ok === false && res.success === false && res.error === code)) bad.push(`${a.name}: ${who} is not refused with ${code}`);
       if (calls.length) bad.push(`${a.name}: ${who} reached ${calls.map((c) => c.op).join(', ')} before the refusal`);
@@ -170,8 +186,10 @@ const enclosing = (n) => {
   return n;
 };
 
-/** G: the action's first statement is `const x = await guardAdminAction()` (no options), the second returns a refusal */
+/** G: the action's first statement is `const x = await guardAdminAction({ permission: "<its key>" })`, the second returns a
+ *  refusal; the key is owner-only (publish / archive / delete) or at least not the Staff preset's (the course launch) */
 function guardRule(file, src, name) {
+  const a = LIVE_ACTIONS.find((x) => x.name === name);
   let fn = null;
   visit(parse(file, src), (n) => ts.isFunctionDeclaration(n) && n.name && n.name.text === name && (fn = n));
   if (!fn) return [`${name} not found in ${file}`];
@@ -179,7 +197,11 @@ function guardRule(file, src, name) {
   const decl = first && ts.isVariableStatement(first) ? first.declarationList.declarations[0] : null;
   const awaited = decl && decl.initializer && ts.isAwaitExpression(decl.initializer) ? strip(decl.initializer.expression) : null;
   if (!awaited || !ts.isCallExpression(awaited) || awaited.expression.getText() !== 'guardAdminAction') return [`${name}: guardAdminAction() is not the first statement`];
-  if (awaited.arguments.length) return [`${name}: the guard has options (${awaited.arguments[0].getText()}) — it must be admin only`];
+  const opt = awaited.arguments.length === 1 ? awaited.arguments[0].getText() : '';
+  const key = (opt.match(/^\{ permission: "([a-z_.]+)" \}$/) || [])[1];
+  if (!key || key !== a.key) return [`${name}: the guard is ${opt || '(no options)'} — it must be { permission: "${a.key}" }`];
+  if (a.ownerOnly && !PRESETS.ownerOnly.includes(key)) return [`${name}: ${key} is not owner-only`];
+  if (!PRESETS.all.includes(key) || PRESETS.presets.staff.permissions.includes(key)) return [`${name}: ${key} is held by the Staff preset (or unknown)`];
   const v = decl.name.getText();
   return second && second.getText() === `if (!${v}.ok) return ${v};` ? [] : [`${name}: the refusal is not returned right after the guard`];
 }
@@ -327,20 +349,26 @@ function walk(rel, re, out = {}) {
     const { res, calls } = await call(loadActions(EXAM_ACTIONS), LIVE_ACTIONS[0], ADMIN, true);
     assert(res.ok === false && res.error === 'UNAUTHORIZED' && !calls.length, JSON.stringify(res));
   });
-  await test('R-4 admin: publish succeeds and writes is_active = true once, after the readiness check', async () => {
+  await test('R-4 the Owner: publish succeeds and writes is_active = true once, after the readiness check', async () => {
     const { res, calls } = await call(loadActions(EXAM_ACTIONS), LIVE_ACTIONS[0], ADMIN);
     assert(res.success === true && liveWrites(calls).length === 1, JSON.stringify({ res, calls }).slice(0, 400));
     assert(calls.findIndex((c) => c.op === 'readiness') >= 0 && calls.findIndex((c) => c.op === 'readiness') < calls.findIndex((c) => c.op === 'update'), 'readiness is not checked first');
   });
-  await test('R-5 admin: archive, delete and course launch are still allowed', async () => {
+  await test('R-5 the Owner: archive, delete and course launch are allowed; the Admin preset: the course launch only', async () => {
     for (const a of LIVE_ACTIONS.slice(1)) {
       const { res, calls } = await call(loadActions(a.file), a, ADMIN);
       assert(res.success === true && calls.length > 0, `${a.name}: ${JSON.stringify(res).slice(0, 200)}`);
     }
+    const launch = await call(loadActions(LESSON_ACTIONS), LIVE_ACTIONS[3], ADMIN_PRESET);
+    assert(launch.res.success === true && launch.calls.length > 0, `admin preset launch: ${JSON.stringify(launch.res).slice(0, 200)}`);
+    for (const a of LIVE_ACTIONS.slice(0, 3)) {
+      const { res, calls } = await call(loadActions(a.file), a, ADMIN_PRESET);
+      assert(res.error === 'FORBIDDEN' && !calls.length, `admin preset ${a.name}: ${JSON.stringify(res).slice(0, 200)}`);
+    }
   });
 
   // G / W / L
-  await test('G-1 each live-status action starts with guardAdminAction() without options', () => {
+  await test('G-1 each live-status action starts with guardAdminAction({ permission: <its key> }); owner-only / not Staff\'s', () => {
     const bad = LIVE_ACTIONS.flatMap((a) => guardRule(a.file, read(a.file), a.name));
     assert(!bad.length, bad.join('\n        '));
   });
@@ -374,15 +402,20 @@ function walk(rel, re, out = {}) {
   const caught = (problems, re) => assert(problems.some((p) => re.test(p)), `not caught; got: ${problems.join(' | ') || 'nothing'}`);
   const withFile = (file, src) => ({ ...app, [file]: src });
 
-  await test('N-1 allowStaff put back on publish → caught by the behaviour (staff reaches the live write) and by G-1', async () => {
-    const src = inAction('publishExamAction', 'guardAdminAction()', 'guardAdminAction({ allowStaff: true })');
+  await test('N-1 publish guarded by a Staff key → caught by the behaviour (staff reaches the live write) and by G-1', async () => {
+    const src = inAction('publishExamAction', 'guardAdminAction({ permission: "exams.publish" })', 'guardAdminAction({ permission: "questions.view" })');
     const mod = loadActions(EXAM_ACTIONS, src);
     caught(await refusals(mod, [LIVE_ACTIONS[0]]), /staff is not refused/);
     assert(liveWrites((await call(mod, LIVE_ACTIONS[0], USERS.staff[0])).calls).length === 1, 'the harness does not see the staff live write');
-    caught(guardRule(EXAM_ACTIONS, src, 'publishExamAction'), /has options/);
+    caught(guardRule(EXAM_ACTIONS, src, 'publishExamAction'), /it must be/);
+  });
+  await test('N-1b publish guarded by an Admin-preset key → caught (the Admin preset reaches the live write) and by G-1', async () => {
+    const src = inAction('publishExamAction', 'guardAdminAction({ permission: "exams.publish" })', 'guardAdminAction({ permission: "exams.edit" })');
+    caught(await refusals(loadActions(EXAM_ACTIONS, src), [LIVE_ACTIONS[0]]), /admin preset is not refused/);
+    caught(guardRule(EXAM_ACTIONS, src, 'publishExamAction'), /it must be/);
   });
   await test('N-2 the guard removed from publish → caught by the behaviour (anonymous gets through) and by G-1', async () => {
-    const src = inAction('publishExamAction', /const auth = await guardAdminAction\(\)[^\n]*\n\s*if \(!auth\.ok\) return auth;\n/, '');
+    const src = inAction('publishExamAction', /const auth = await guardAdminAction\(\{ permission: "exams\.publish" \}\)[^\n]*\n\s*if \(!auth\.ok\) return auth;\n/, '');
     caught(await refusals(loadActions(EXAM_ACTIONS, src), [LIVE_ACTIONS[0]]), /anonymous is not refused/);
     caught(guardRule(EXAM_ACTIONS, src, 'publishExamAction'), /not the first statement/);
   });
@@ -391,9 +424,9 @@ function walk(rel, re, out = {}) {
   });
   await test('N-4 archive / delete opened to staff → caught', async () => {
     for (const a of LIVE_ACTIONS.slice(1, 3)) {
-      const src = inAction(a.name, 'guardAdminAction()', 'guardAdminAction({ allowStaff: true })');
+      const src = inAction(a.name, `guardAdminAction({ permission: "${a.key}" })`, 'guardAdminAction({ permission: "questions.view" })');
       caught(await refusals(loadActions(EXAM_ACTIONS, src), [a]), /staff is not refused/);
-      caught(guardRule(EXAM_ACTIONS, src, a.name), /has options/);
+      caught(guardRule(EXAM_ACTIONS, src, a.name), /it must be/);
     }
   });
   await test('N-5 a second live writer (literal, variable, payload, upsert, unknown table, raw SQL) → caught', () => {

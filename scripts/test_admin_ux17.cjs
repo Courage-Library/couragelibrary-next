@@ -69,6 +69,15 @@ const AI = `${DIR}/ai-prompt-button.tsx`;
 const DIALOG = 'components/admin/exam-onboarding/add-exam-dialog.tsx';
 const FIXTURE = 'app/(exam-page-fixture)/dev/exam-page-fixture/page.fixture.tsx';
 const FILES = fs.readdirSync(path.join(ROOT, DIR)).map((f) => `${DIR}/${f}`);
+// RBAC-FIX R-A: roles are permission presets (lib/auth/permissions.ts). "Admin-only" = a key the Staff preset lacks.
+const RBAC = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT);
+const STAFF = RBAC.presets.staff.permissions;
+const canOf = (perms) => (k) => perms.includes(k);
+/** the keys a page's requireAdminPage names (a string or an any-of array) */
+const guardKeys = (src) => {
+  const m = /requireAdminPage\(\{[^}]*?permission: (\[[^\]]*\]|"[^"]+")/.exec(src);
+  return m ? [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : null;
+};
 
 // ─────────────────────────────────────────────────────────────── a small loader: real sources, stubbed edges
 const React = require('react');
@@ -163,7 +172,7 @@ const bannedIn = (t) => {
 
 (async () => {
   await test('X-01 the guard runs first with the same options; no exam → /admin/exams; an unknown exam → /admin/exams', async () => {
-    const GUARD = '  const viewer = await requireAdminPage({ allowStaff: true, path: "/admin/exams/onboarding" });';
+    const GUARD = '  const viewer = await requireAdminPage({ permission: "exams.edit", path: "/admin/exams/onboarding" });';
     const rule = async (src) => {
       const log = [];
       const run = (allowed, sp, exam) => {
@@ -174,7 +183,7 @@ const bannedIn = (t) => {
             requireAdminPage: async (o) => {
               log.push(`guard ${JSON.stringify(o)}`);
               if (!allowed) throw new Error('GUARD');
-              return { role: 'staff', userEmail: 'x@example.com' };
+              return { can: canOf(STAFF), userEmail: 'x@example.com' }; // RBAC-FIX R-A: a Staff-preset viewer
             },
           },
           '@/lib/supabase/server': { createAdminServerSupabaseClient: () => (log.push('db'), { from: () => q, rpc: () => q }) },
@@ -185,7 +194,8 @@ const bannedIn = (t) => {
         return loader({ [PAGE]: src }, stubs)(PAGE).default({ searchParams: Promise.resolve(sp) }).then(() => 'rendered', (e) => e.message);
       };
       assert((await run(false, { examId: 'x' })) === 'GUARD' && log.length === 1, `nothing may run before the guard: ${log}`);
-      assert(log[0] === 'guard {"allowStaff":true,"path":"/admin/exams/onboarding"}', log[0]);
+      // RBAC-FIX R-A: the same options = the same page key as before (staff could open it: exams.edit, a Staff-preset key)
+      assert(log[0] === 'guard {"permission":"exams.edit","path":"/admin/exams/onboarding"}' && STAFF.includes('exams.edit'), log[0]);
       log.length = 0;
       const r = await run(true, {});
       assert(r === 'REDIRECT /admin/exams' && !log.includes('db'), `no exam: ${r}`);
@@ -202,7 +212,9 @@ const bannedIn = (t) => {
     // Base: main 44ec9a37, which includes EXAM-PUBLISH-ADMIN-ONLY (publishExamAction is admin-only): ACTIONS is pinned to
     // THAT file. This lane itself never changes a server body.
     const PINS = {
-      [ACTIONS]: 'e790b6a5c7f1b952',
+      // RBAC-FIX R-A: e790b6a5… → 8b467469… re-pinned (guard names its permission: allowStaff → exams.edit; admin-only →
+      // exams.publish / exams.archive / exams.delete, owner-only; no other line changed — gate RBAC-RA checks every key)
+      [ACTIONS]: '8b467469495dc2c3',
       'services/exam-onboarding/exam-onboarding.service.ts': '996d1a4c9c14905a',
       'services/exam-onboarding/exam-onboarding-prompt.service.ts': '22c591416763b50b',
       'services/exam-onboarding/exam-onboarding-context-builder.service.ts': 'e5fb05a10548185a',
@@ -360,20 +372,30 @@ const bannedIn = (t) => {
     return 'live + draft';
   });
 
-  await test('X-06 the ⋯ menu (logo, archive, delete) and Publish are shown to admins only', async () => {
+  await test('X-06 the ⋯ menu (logo, archive, delete) and Publish follow their own permissions (RBAC-FIX R-A)', async () => {
+    // Owner (default fixture): everything; Admin preset (?admin=1): Change logo only (exams.branding), no Publish /
+    // Archive / Delete (owner-only); Staff preset (?staff=1): no menu, no Publish — and told who publishes
     const rule = async (over) => {
-      const admin = await render({}, over);
+      const owner = await render({}, over);
+      const admin = await render({ admin: '1' }, over);
       const staff = await render({ staff: '1' }, over);
-      for (const a of ['data-row-menu=""', 'data-publish=""', 'data-delete-confirm']) assert(admin.includes(a) && !staff.includes(a), `${a}: admin only`);
-      assert(/An admin publishes the exam/.test(text(staff)) && /data-tab-save/.test(staff), 'staff still edit, and are told who publishes');
+      for (const a of ['data-row-menu=""', 'data-publish=""', 'data-delete-confirm']) assert(owner.includes(a) && !staff.includes(a), `${a}: not for staff`);
+      for (const a of ['data-publish=""', 'data-delete-confirm']) assert(!admin.includes(a), `${a}: owner only`);
+      assert(admin.includes('data-row-menu=""'), 'the Admin preset keeps the ⋯ menu (Change logo)');
+      assert(/The owner publishes the exam/.test(text(staff)) && /The owner publishes the exam/.test(text(admin)) && /data-tab-save/.test(staff), 'staff and admins still edit, and are told who publishes');
     };
     await rule({});
-    const pub = swap(read(SHELL), 'primary={\n              isAdmin && (', 'primary={\n              (');
-    const menu = swap(read(SHELL), 'actions={\n              isAdmin && (', 'actions={\n              (');
+    const pub = swap(read(SHELL), 'primary={\n              can.publish && (', 'primary={\n              (');
+    const menu = swap(read(SHELL), '...(can.delete ? [', '...(true ? [');
+    const logo = swap(read(SHELL), '...(can.logo ? [', '...(true ? [');
     await fires(() => rule({ [SHELL]: pub }), 'Publish shown to staff');
-    await fires(() => rule({ [SHELL]: menu }), '⋯ shown to staff');
-    assert(/\{ label: "Change logo",[\s\S]{0,120}\{ label: "Archive exam…",[\s\S]{0,120}\{ label: "Delete exam…",[\s\S]{0,60}danger: true \}/.test(read(SHELL)), 'menu items in order');
-    assert(/isAdmin=\{viewer\.role === "admin"\}/.test(read(PAGE)), 'the role comes from the guard');
+    await fires(() => rule({ [SHELL]: menu }), 'Delete in the menu for the Admin preset');
+    await fires(() => rule({ [SHELL]: logo }), '⋯ (Change logo) shown to staff');
+    assert(/\{ label: "Change logo",[\s\S]{0,160}\{ label: "Archive exam…",[\s\S]{0,160}\{ label: "Delete exam…",[\s\S]{0,60}danger: true \}/.test(read(SHELL)), 'menu items in order');
+    // each control's key comes from the guard: publish / archive / delete owner-only (no preset holds them), logo exams.branding
+    const P = read(PAGE);
+    assert(/publish: viewer\.can\("exams\.publish"\)/.test(P) && /archive: viewer\.can\("exams\.archive"\)/.test(P) && /delete: viewer\.can\("exams\.delete"\)/.test(P) && /logo: viewer\.can\("exams\.branding"\)/.test(P), 'each control from its permission');
+    assert(['exams.publish', 'exams.archive', 'exams.delete'].every((k) => RBAC.ownerOnly.includes(k) && !STAFF.includes(k)) && !STAFF.includes('exams.branding') && !RBAC.ownerOnly.includes('exams.branding'), 'owner-only / branding keys as designed');
     return 'UI only; the server decides';
   });
 
@@ -410,7 +432,10 @@ const bannedIn = (t) => {
         const p = c.fix.href('EXAM').split('?')[0];
         const page = `app/(site)${p}/page.tsx`;
         assert(fs.existsSync(path.join(ROOT, page)), `${i}: no page ${p}`);
-        assert(Boolean(c.fix.adminOnly) === !/requireAdminPage\(\{[^}]*allowStaff: true/.test(read(page)), `${i}: adminOnly must match the page's own guard`);
+        // RBAC-FIX R-A: adminOnly ⇔ the page's guard names no key the Staff preset holds
+        const keys = guardKeys(read(page));
+        assert(keys && keys.length, `${i}: no permission in the page guard of ${p}`);
+        assert(Boolean(c.fix.adminOnly) === !keys.some((k) => STAFF.includes(k)), `${i}: adminOnly must match the page's own guard`);
       }
       return ids.length;
     };
@@ -492,12 +517,13 @@ const bannedIn = (t) => {
       assert(renderToStaticMarkup(h(AdminSectionBar, { nav, pathname: P })) === '', 'no section tabs');
       assert(N.activeHref(P, nav) === '/admin/exams' && !N.searchEntries(nav).some((e) => e.href === P), 'sidebar + Ctrl-K');
     };
-    for (const role of ['admin', 'staff']) rule(N.visibleNav(role, { ADAPTIVE: false, LIVE_TESTS: false, SUPPORT: true, PAYMENTS: false }));
+    // RBAC-FIX R-A: visibleNav(can, flags) — the Owner, the Admin preset and the Staff preset
+    for (const perms of [RBAC.all, RBAC.presets.admin.permissions, STAFF]) rule(N.visibleNav(canOf(perms), { ADAPTIVE: false, LIVE_TESTS: false, SUPPORT: true, PAYMENTS: false }));
     const bare = (it) => (it.href === '/admin/exams' ? { ...it, tabs: it.tabs.map((t) => ({ ...t, pages: undefined })) } : it);
     await fires(() => rule(N.ADMIN_NAV.map((g) => ({ ...g, items: g.items.map(bare) }))), 'nav without the page entry');
     assert(/<AdminCrumbLabel label=\{exam\.title\} \/>/.test(read(SHELL)), 'the page names itself');
     assert(renderToStaticMarkup(h(AdminSectionBar, { nav: N.ADMIN_NAV, pathname: '/admin/exams' })).includes('Conducting bodies'), 'the list keeps its tabs');
-    return 'admin + staff';
+    return 'owner + admin + staff';
   });
 
   await test('X-13 the readiness line is on every tab: the percentage, what blocks, See all checks', async () => {

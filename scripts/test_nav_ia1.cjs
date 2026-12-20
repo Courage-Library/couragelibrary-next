@@ -7,8 +7,9 @@
  *   N-3 ≤ 7 groups, ≤ 6 items per group
  *   N-4 every item / tab / action href is a real page (app/admin/…/page.tsx)
  *   N-5 every retired address redirects (exact, permanent, via next.config.ts) to a real page, and has no page itself
- *   N-6 no tab escapes its role guard: access "admin" ⇔ the page's requireAdminPage has no allowStaff ⇔ the route is
- *       in ADMIN_ONLY_ROUTES (staff get the site 404 by URL); "staff" pages are not admin-only
+ *   N-6 no tab escapes its role guard (RBAC-FIX R-A): the entry's permission = the key its page's requireAdminPage names
+ *       = the route's key in ROUTE_PERMISSIONS (a viewer without it gets the site 404 by URL; a requireTeamPage page =
+ *       team.dashboard, unlisted); the Staff preset's view holds only routes whose key it has
  *   N-7 an action marked inPage is rendered by its page (same label + href); the others are shown by the section bar
  * Run: node scripts/test_nav_ia1.cjs
  */
@@ -26,6 +27,10 @@ const loadTs = (rel) => {
 };
 const NAV = loadTs('lib/admin/nav.ts');
 const { ADMIN_REDIRECTS } = loadTs('lib/admin/nav-redirects.ts');
+// RBAC-FIX R-A: the Staff preset as a `can` (lib/auth/permissions.ts)
+const { readPresets } = require('./lib/rbac-access-fixture.cjs');
+const STAFF_KEYS = new Set(readPresets(ROOT).presets.staff.permissions);
+const STAFF = (k) => STAFF_KEYS.has(k);
 
 let passed = 0;
 let failed = 0;
@@ -52,12 +57,14 @@ const pageOf = (href) => {
   return all.find((f) => fs.existsSync(f)) || all[1];
 };
 const hasPage = (href) => fs.existsSync(pageOf(href));
-/** "admin" when the page's requireAdminPage has no allowStaff, else "staff" */
+/** RBAC-FIX R-A: the key the page's requireAdminPage names (was "admin" / "staff" by allowStaff); a requireTeamPage
+ * page (any team member) = team.dashboard */
 const guardOf = (href) => {
   const src = fs.readFileSync(pageOf(href), 'utf8');
   const m = /requireAdminPage\(\{([^}]*)\}\)/.exec(src);
-  if (!m) return 'none';
-  return /allowStaff:\s*true/.test(m[1]) ? 'staff' : 'admin';
+  if (!m) return /requireTeamPage\(\{[^}]*\}\)/.test(src) ? 'team.dashboard' : 'none';
+  const k = /permission:\s*"([a-z_.]+)"/.exec(m[1]);
+  return k ? k[1] : 'none';
 };
 const routesOf = (it) => [...(it.tabs ?? []), ...(it.tabs ? [] : [it])];
 
@@ -102,8 +109,9 @@ const rules = {
       for (const r of [...routesOf(it), ...(it.actions ?? [])]) {
         if (!hasPage(r.href)) continue;
         const guard = guardOf(r.href);
-        if (guard !== r.access) out.push(`${r.href}: nav says ${r.access}, the page guard says ${guard}`);
-        if ((r.access === 'admin') !== NAV.isAdminOnlyPath(r.href)) out.push(`${r.href}: access ${r.access} but ADMIN_ONLY_ROUTES says ${NAV.isAdminOnlyPath(r.href) ? 'admin' : 'staff'}`);
+        if (guard !== r.permission) out.push(`${r.href}: nav says ${r.permission}, the page guard says ${guard}`);
+        const listed = NAV.routePermission(r.href);
+        if (listed === null ? r.permission !== 'team.dashboard' : listed !== r.permission) out.push(`${r.href}: permission ${r.permission} but ROUTE_PERMISSIONS says ${listed}`);
       }
     return out;
   },
@@ -142,30 +150,30 @@ const item = (n, label) => n.flatMap((g) => g.items).find((i) => i.label === lab
 test('N-1 no legacy item, no verb in the sidebar (negative control: a "Content Studio (legacy)" / "Lesson generator"-style item fires)', () => {
   assert(rules.legacyOrVerb(N).length === 0, rules.legacyOrVerb(N).join('; '));
   const bad = clone(N);
-  bad[2].items.push({ label: 'Content Studio (legacy)', href: '/admin/lessons/legacy', icon: 'learning', access: 'admin' }, { label: 'Generate lesson', href: '/admin/lessons/new', icon: 'learning', access: 'admin' });
+  bad[2].items.push({ label: 'Content Studio (legacy)', href: '/admin/lessons/legacy', icon: 'learning', permission: 'lessons.edit' }, { label: 'Generate lesson', href: '/admin/lessons/new', icon: 'learning', permission: 'lessons.edit' });
   assert(rules.legacyOrVerb(bad).length === 2, 'negative control did not fire');
   return `${N.flatMap((g) => g.items).length} sidebar items`;
 });
 test('N-2 every route once (negative control: a tab duplicated into another section fires)', () => {
   assert(rules.duplicate(N).length === 0, rules.duplicate(N).join('; '));
   const bad = clone(N);
-  item(bad, 'Mock tests').tabs.push({ label: 'Notes', href: '/admin/exams/notes', access: 'admin' });
+  item(bad, 'Mock tests').tabs.push({ label: 'Notes', href: '/admin/exams/notes', permission: 'lessons.edit' });
   assert(rules.duplicate(bad).some((x) => /exams\/notes/.test(x)), 'negative control did not fire');
   return 'ok';
 });
 test('N-3 ≤ 7 groups, ≤ 6 items per group (negative controls: an 8th group, a 7th item)', () => {
   assert(rules.size(N).length === 0, rules.size(N).join('; '));
   const g8 = clone(N);
-  g8.push({ id: 'x', label: 'Extra', items: [{ label: 'X', href: '/admin', icon: 'today', access: 'staff' }] });
+  g8.push({ id: 'x', label: 'Extra', items: [{ label: 'X', href: '/admin', icon: 'today', permission: 'team.dashboard' }] });
   const i7 = clone(N);
-  i7[2].items.push(...Array.from({ length: 3 }, (_, k) => ({ label: `X${k}`, href: '/admin', icon: 'today', access: 'staff' })));
+  i7[2].items.push(...Array.from({ length: 3 }, (_, k) => ({ label: `X${k}`, href: '/admin', icon: 'today', permission: 'team.dashboard' })));
   assert(rules.size(g8).length === 1 && rules.size(i7).length === 1, 'negative controls did not fire');
   return `${N.length} groups, max ${Math.max(...N.map((g) => g.items.length))} items`;
 });
 test('N-4 every href is a page (negative control: a link to a deleted page fires)', () => {
   assert(rules.pages(N).length === 0, rules.pages(N).join('; '));
   const bad = clone(N);
-  bad[1].items[0].tabs.push({ label: 'Gone', href: '/admin/exams/gone', access: 'staff' });
+  bad[1].items[0].tabs.push({ label: 'Gone', href: '/admin/exams/gone', permission: 'exams.edit' });
   assert(rules.pages(bad).length === 1, 'negative control did not fire');
   return 'ok';
 });
@@ -176,15 +184,18 @@ test('N-5 every retired address redirects to a real page and has no page itself 
   assert(rules.redirects(bad, MUST_MOVE).some((x) => /\/admin\/taxonomy has no redirect/.test(x)), 'negative control did not fire');
   return `${ADMIN_REDIRECTS.length} redirects`;
 });
-test('N-6 no tab escapes its role guard (page guard = nav access = ADMIN_ONLY_ROUTES; negative control: Notes marked staff fires)', () => {
+test('N-6 no tab escapes its role guard (page guard = nav permission = ROUTE_PERMISSIONS; negative control: Notes given a Staff key fires)', () => {
   assert(rules.roles(N).length === 0, rules.roles(N).join('; '));
   const bad = clone(N);
-  item(bad, 'Exams').tabs.find((t) => t.href === '/admin/exams/notes').access = 'staff';
-  assert(rules.roles(bad).length === 2, `negative control: ${JSON.stringify(rules.roles(bad))}`);
+  // RBAC-FIX R-A: was "Notes marked staff" — Notes (lessons.edit, admin only) given a key the Staff preset holds
+  item(bad, 'Exams').tabs.find((t) => t.href === '/admin/exams/notes').permission = 'exams.edit';
+  assert(STAFF('exams.edit') && !STAFF('lessons.edit') && rules.roles(bad).length === 2, `negative control: ${JSON.stringify(rules.roles(bad))}`);
   // the staff view really loses the admin-only tabs and keeps the staff ones
-  const staff = NAV.visibleNav('staff', { ADAPTIVE: false, LIVE_TESTS: false, SUPPORT: true, PAYMENTS: true });
+  const staff = NAV.visibleNav(STAFF, { ADAPTIVE: false, LIVE_TESTS: false, SUPPORT: true, PAYMENTS: true });
   const staffRoutes = staff.flatMap((g) => g.items.flatMap((it) => [it.href, ...(it.tabs ?? []).map((t) => t.href), ...(it.actions ?? []).map((a) => a.href)]));
-  assert(staffRoutes.every((h) => !NAV.isAdminOnlyPath(h)), `staff can see an admin-only route: ${staffRoutes.filter((h) => NAV.isAdminOnlyPath(h))}`);
+  const adminOnly = (h) => { const k = NAV.routePermission(h); return Boolean(k && !STAFF(k)); }; // was isAdminOnlyPath
+  assert(staffRoutes.every((h) => !adminOnly(h)), `staff can see an admin-only route: ${staffRoutes.filter(adminOnly)}`);
+  assert(!staffRoutes.includes('/admin/exams/notes') && !staffRoutes.includes('/admin/students'), 'staff see an admin-only tab (Notes / Students)');
   // ADMIN-UX-16 (D1): MFA is the staff's only Settings tab
   assert(item(staff, 'Settings').href === '/admin/mfa' && item(staff, 'Settings').tabs.length === 1 && item(staff, 'Reports & support').tabs.length === 2, 'staff keeps MFA + tickets / flags');
   return `${staffRoutes.length} staff routes, none admin-only`;
@@ -192,7 +203,7 @@ test('N-6 no tab escapes its role guard (page guard = nav access = ADMIN_ONLY_RO
 test('N-7 inPage actions are rendered by their page (negative control: an inPage action no page renders fires)', () => {
   assert(rules.inPage(N).length === 0, rules.inPage(N).join('; '));
   const bad = clone(N);
-  item(bad, 'Mock tests').actions = [{ label: 'New mock test', href: '/admin/mock-tests', access: 'staff', inPage: true }];
+  item(bad, 'Mock tests').actions = [{ label: 'New mock test', href: '/admin/mock-tests', permission: 'mocks.edit', inPage: true }];
   assert(rules.inPage(bad).length === 1, 'negative control did not fire');
   return 'ok';
 });

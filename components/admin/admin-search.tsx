@@ -6,7 +6,7 @@ import { Search } from "lucide-react";
 import { StatusChip } from "@/components/admin/status-chip";
 import { plainUnderline } from "@/components/questions/underline-text";
 import { adminSearchAction, type AdminSearchResponse } from "@/app/(site)/admin/search/actions";
-import { searchEntries, type AdminRole, type NavGroup } from "@/lib/admin/nav";
+import { searchEntries, type NavGroup } from "@/lib/admin/nav";
 import type { AdminSearchResult } from "@/lib/admin/search-core";
 import {
   addRecent,
@@ -59,19 +59,20 @@ function Highlight({ text, q }: { text: string; q: string }) {
 
 export function AdminSearch({
   nav,
-  role,
+  searchUsers,
   search = adminSearchAction,
 }: {
   nav: NavGroup[];
-  role: AdminRole;
+  /** RBAC-FIX R-A: the viewer may search users (students.view_basic) */
+  searchUsers: boolean;
   /** the server search; only the screenshot fixture passes a stand-in (made-up rows, no request) */
   search?: (q: string) => Promise<AdminSearchResponse>;
 }) {
   const router = useRouter();
   const ticketsOn = useMemo(() => ticketsOnIn(nav), [nav]);
-  const scopes = useMemo(() => scopesFor(role, ticketsOn), [role, ticketsOn]);
+  const scopes = useMemo(() => scopesFor(searchUsers, ticketsOn), [searchUsers, ticketsOn]);
   const entries = useMemo(() => searchEntries(nav), [nav]);
-  const placeholder = placeholderFor(role, ticketsOn);
+  const placeholder = placeholderFor(searchUsers, ticketsOn);
 
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");

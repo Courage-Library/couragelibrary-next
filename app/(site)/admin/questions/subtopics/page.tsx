@@ -14,7 +14,7 @@ export const revalidate = 0;
  * suggestions to approve, change or skip in bulk. Admin + staff (the question bank's people).
  */
 export default async function QuestionSubtopicsPage() {
-  await requireAdminPage({ allowStaff: true, path: "/admin/questions/subtopics" }); // first
+  await requireAdminPage({ permission: "questions.edit", path: "/admin/questions/subtopics" }); // first
   const r = await SubtopicMapService.screen();
   return <SubtopicMapReview screen={r.success ? r.data : null} loadError={r.success ? null : r.error} />;
 }

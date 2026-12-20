@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
  * reads the old studio used (getExamsAndCycles, getExamWorkspace, getDraftsList for the Queue count). Read only.
  */
 export default async function KnowledgeModulesPage({ searchParams }: { searchParams: Promise<{ examId?: string; cycleId?: string }> }) {
-  await requireAdminPage({ allowStaff: true, path: "/admin/knowledge" });
+  await requireAdminPage({ permission: "knowledge.edit", path: "/admin/knowledge" });
   const params = await searchParams;
   const { pickerExams, selected } = await loadKnowledgeExams(params.examId ?? null);
   const cycleId = selected && cleanId(params.cycleId) && selected.cycles.some((c) => c.id === params.cycleId) ? (params.cycleId as string) : null;

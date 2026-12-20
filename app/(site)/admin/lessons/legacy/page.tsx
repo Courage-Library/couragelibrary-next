@@ -11,6 +11,6 @@ export const dynamic = "force-dynamic";
  * write nothing; the data stays as it is.
  */
 export default async function LegacyLessonsPage() {
-  await requireAdminPage({ path: "/admin/lessons/legacy" }); // admin only
+  await requireAdminPage({ permission: "lessons.edit", path: "/admin/lessons/legacy" }); // admin only
   redirect("/admin/lessons");
 }
