@@ -352,7 +352,8 @@ async function suite(src) {
     assert(!e.pending_migration && (!al.functions[OLD] || !al.functions[OLD].pending_migration), 'no pending_migration marker on either signature');
     const r178 = al.rules.some((r) => /^RBAC-FIX 178 \(owner decisions 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md\): max total \/ client_executable_callable \/ A raised by exactly 6 for fn_is_owner, /.test(r)) ? 1 : 0; // the LATER reviewed raise RBAC-FIX 178 (+7 / +6 / +6)
     const r179 = al.rules.some((r) => /^RBAC-FIX 179 \(owner GO 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md §4b\/§7\/§9\): max total raised by exactly 5 /.test(r)) ? 1 : 0; // the LATER reviewed raise RBAC-FIX 179 (+5 / net +1 / net +1)
-    assert(al.max.total === 137 + 7 * r178 + 5 * r179 && al.max.client_executable_callable === 62 + 6 * r178 + r179 && al.max.A === 62 + 6 * r178 + r179, `max unchanged by 177: ${al.max.total} / ${al.max.client_executable_callable} / ${al.max.A}`);
+    const r180 = al.rules.some((r) => /^RBAC-RB 180 \(owner GO 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md §13\): max total \/ client_executable_callable \/ A raised by exactly 2 for fn_team_overview and fn_team_find_account /.test(r)) ? 1 : 0; // the LATER reviewed raise RBAC-RB 180 (+2 / +2 / +2)
+    assert(al.max.total === 137 + 7 * r178 + 5 * r179 + 2 * r180 && al.max.client_executable_callable === 62 + 6 * r178 + r179 + 2 * r180 && al.max.A === 62 + 6 * r178 + r179 + 2 * r180, `max unchanged by 177: ${al.max.total} / ${al.max.client_executable_callable} / ${al.max.A}`);
     assert(al.rules.some((r) => /^ONBOARD-1 \(migration 177, owner GO Phase A 2026-12-19\): max UNCHANGED/.test(r)), 'the ONBOARD-1 rule line');
     for (const fn of ['fn_username_rule_check', 'fn_username_auto_pick', 'fn_username_report', 'fn_admin_force_rename']) assert(!Object.keys(al.functions).some((k) => k.startsWith(fn + '(')), `${fn} is INVOKER — not listed`);
     const t = read('types/database.ts');

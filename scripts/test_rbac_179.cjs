@@ -189,7 +189,9 @@ function a1(s) {
   if (!before) bad.push('the rule line does not record max before 179');
   else {
     const b = JSON.parse(before[1]);
-    const want = { ...b, total: b.total + 5, client_executable_callable: b.client_executable_callable + 1, anon_or_public: b.anon_or_public + 1, A: b.A + 1, 'B-service': b['B-service'] + 4 };
+    // + the LATER reviewed raise RBAC-RB 180 (+2 total / client / A), with its rule line
+    const r180 = a.rules.some((r) => /^RBAC-RB 180 \(owner GO 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md §13\): max total \/ client_executable_callable \/ A raised by exactly 2 for fn_team_overview and fn_team_find_account /.test(r)) ? 2 : 0;
+    const want = { ...b, total: b.total + 5 + r180, client_executable_callable: b.client_executable_callable + 1 + r180, anon_or_public: b.anon_or_public + 1, A: b.A + 1 + r180, 'B-service': b['B-service'] + 4 };
     if (JSON.stringify(a.max) !== JSON.stringify(want)) bad.push(`max ${JSON.stringify(a.max)} ≠ documented ${JSON.stringify(want)}`);
   }
   return { ok: bad.length === 0, detail: bad.join('; ') };
