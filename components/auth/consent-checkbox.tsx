@@ -2,7 +2,7 @@
 
 import { forwardRef } from "react";
 import { AGE_CHECKBOX_FIELD } from "@/lib/auth/age-gate";
-import { FieldError } from "@/components/auth/auth-ui";
+import { FieldError } from "@/components/forms/form-error";
 
 export const CONSENT_ERROR = "Please accept the Terms and Privacy Policy to continue.";
 
@@ -29,7 +29,7 @@ export const ConsentCheckbox = forwardRef<HTMLInputElement, { id: string; error?
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errId : undefined}
             onChange={(e) => onChange?.(e.target.checked)}
-            className={`mt-0.5 size-5 shrink-0 accent-cl-blue ${error ? "outline outline-2 outline-offset-2 outline-cl-coral-text" : ""}`}
+            className={`mt-0.5 size-5 shrink-0 accent-cl-blue ${error ? "outline outline-2 outline-offset-2 outline-cl-red" : ""}`}
           />
           <span>
             I agree to the{" "}

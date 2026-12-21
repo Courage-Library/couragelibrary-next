@@ -1,6 +1,7 @@
 "use client";
 
 import { useCoinsEnabled } from "@/lib/coins/flag-context";
+import { CoinChip } from "@/components/coins/coin";
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { BattleRoomDetails, ActiveRoundData } from "@/services/battle.service";
@@ -17,7 +18,6 @@ import {
   XCircle,
   Copy,
   Users,
-  Coins,
 } from "lucide-react";
 
 interface BattleArenaClientProps {
@@ -233,9 +233,8 @@ export function BattleArenaClient({ initialRoom }: BattleArenaClientProps) {
           </div>
 
           {coinsEnabled && (
-            <div className="p-3 rounded-2xl bg-accent-50/60 border border-accent-200 flex items-center justify-center gap-2 text-xs font-bold text-accent-900" data-coin-ui="">
-              <Coins className="w-4 h-4 text-accent-700 fill-accent-700" />
-              <span>Coin Rewards Added to Wallet</span>
+            <div className="flex" data-coin-ui="">
+              <CoinChip box label="Coin rewards added to your wallet" className="w-full text-xs" />
             </div>
           )}
 

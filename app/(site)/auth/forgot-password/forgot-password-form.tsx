@@ -5,8 +5,9 @@ import Link from "next/link";
 import { forgotPasswordAction } from "@/app/(site)/auth/actions";
 import { TurnstileWidget } from "@/components/auth/turnstile-widget";
 import { useCaptchaGate } from "@/components/auth/use-captcha-gate";
-import { AuthAlert, AuthHeading, AuthInput, CloudflareLine, PRIMARY_BUTTON_CLASS, SecurityCheckCard, SecurityWaiting } from "@/components/auth/auth-ui";
+import { AuthHeading, AuthInput, CloudflareLine, PRIMARY_BUTTON_CLASS, SecurityCheckCard, SecurityWaiting } from "@/components/auth/auth-ui";
 import { errorSlot } from "@/components/auth/auth-errors";
+import { FormError } from "@/components/forms/form-error";
 import type { CaptchaConfig } from "@/lib/auth/captcha";
 import type { AuthPreview } from "@/app/(site)/auth/login/login-form";
 
@@ -21,7 +22,7 @@ export function ForgotPasswordForm({ captcha = null, preview }: { captcha?: Capt
   const phase = preview?.security ?? gate.phase;
   const slot = state?.error ? errorSlot(state.code) : null;
   const emailRef = useRef<HTMLInputElement>(null);
-  const alertRef = useRef<HTMLDivElement>(null);
+  const alertRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (!state?.error) return;
     if (slot === "email") emailRef.current?.focus();
@@ -37,11 +38,11 @@ export function ForgotPasswordForm({ captcha = null, preview }: { captcha?: Capt
         </p>
       ) : (
         <form action={formAction} onSubmit={(e) => gate.guard(e)} className="flex flex-col gap-4" data-auth-form="forgot">
-          <AuthInput ref={emailRef} id="forgot-email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" required error={slot === "email" ? state?.error : null} />
+          <AuthInput ref={emailRef} id="forgot-email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" required error={slot === "email" ? state?.error : null} errorCode={state?.code} />
           {slot === "form" && (
-            <AuthAlert ref={alertRef} id="forgot-error" code={state?.code ?? ""}>
+            <FormError ref={alertRef} id="forgot-error" code={state?.code ?? ""}>
               {state?.error}
-            </AuthAlert>
+            </FormError>
           )}
           <button type="submit" className={PRIMARY_BUTTON_CLASS} aria-busy={isPending} data-auth-submit="">
             {isPending ? "Sending…" : "Send reset link"}

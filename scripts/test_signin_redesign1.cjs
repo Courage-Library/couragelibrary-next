@@ -266,19 +266,25 @@ const AUTH_LOGIC_PINS = {
   "app/(site)/auth/callback/route.ts": "e2ccf4378f20c965",
   "app/(site)/auth/confirm/route.ts": "e46b485981e3f542",
   "app/(site)/auth/login/page.tsx": "f42d690e8b13ca08",
-  "app/(site)/auth/login/login-form.tsx": "5699589d0608b554",
+  // DESIGN-V2-1 P2 (owner 20 Dec 2026: status colours D5 + form errors option B) re-pinned the sign-in / sign-up / forgot /
+  // reset forms, the Google button, consent box, password field and auth-errors.ts: errors render through the shared
+  // components/forms/form-error.tsx (no alert box; red field border + one line under it, or one line above the button),
+  // the credentials error sits under the password field (errorSlot → "password", focus moves there), errorFix turns the
+  // fix words already in the message into a link, coral → the locked red. Server actions, sessions, captcha, Google
+  // nonce, redirects and every message text unchanged (lib/auth/messages.ts and app/(site)/auth/actions.ts not re-pinned).
+  "app/(site)/auth/login/login-form.tsx": "9494540d7cfebcee",
   "app/(site)/auth/signup/page.tsx": "66455c5dc56b4109",
-  "app/(site)/auth/signup/signup-form.tsx": "4efe6c5475dd4470",
+  "app/(site)/auth/signup/signup-form.tsx": "e222ef1ed5db2aa9",
   "app/(site)/auth/forgot-password/page.tsx": "fbf7401671a81d82",
-  "app/(site)/auth/forgot-password/forgot-password-form.tsx": "ce4111c4916e37ac",
+  "app/(site)/auth/forgot-password/forgot-password-form.tsx": "34ca19e7f04c3f70",
   "app/(site)/auth/update-password/page.tsx": "69c181b1b09959f9",
-  "app/(site)/auth/update-password/update-password-form.tsx": "2ad55cc36687fdf0",
-  "components/auth/google-signin-button.tsx": "6b9571c586fc5c0c",
+  "app/(site)/auth/update-password/update-password-form.tsx": "24c2f3de154f5362",
+  "components/auth/google-signin-button.tsx": "db18f1d22cee5b37",
   "components/auth/turnstile-widget.tsx": "a898bce8b72c907c",
   "components/auth/use-captcha-gate.ts": "3550afbddb4f72a9",
-  "components/auth/consent-checkbox.tsx": "65437e20f684e16a",
-  "components/auth/password-field.tsx": "d87d2e697a7d140c",
-  "components/auth/auth-errors.ts": "f77712c22a51e1cc",
+  "components/auth/consent-checkbox.tsx": "4e1320cae56891d3",
+  "components/auth/password-field.tsx": "0324ae1c261046fc",
+  "components/auth/auth-errors.ts": "ffa8e52fca1c3aa1",
   "lib/auth/age-confirm.ts": "7bc5491dd369d170",
   "lib/auth/age-gate.ts": "647648520102c7a5",
   "lib/auth/captcha.ts": "e06845837a5424ce",

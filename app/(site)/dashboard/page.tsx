@@ -16,7 +16,6 @@ import { PickExamCard } from "@/components/onboarding/pick-exam-card";
 import { mainExamSlug } from "@/lib/onboarding/schema";
 import {
   Flame,
-  Coins,
   Clock,
   GraduationCap,
 } from "lucide-react";
@@ -24,6 +23,7 @@ import { QuickActionCards } from "@/components/dashboard/quick-action-cards";
 import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
 import { isProEnabled } from "@/config/payments";
 import { isCoinsEnabled } from "@/lib/coins/flag";
+import { CoinChip } from "@/components/coins/coin";
 import { getProEndingSoon } from "@/lib/payments/pro-server";
 import { ProEndingBanner } from "@/components/payments/pro-ending-banner";
 import { NextStepCard } from "@/components/learning/next-step-card";
@@ -82,11 +82,8 @@ export default async function DashboardPage() {
             {isCoinsEnabled() && (
               <>
                 <div className="w-px h-8 bg-hero-fg-muted/30" />
-                <div className="text-center px-3" data-coin-ui="">
-                  <div className="flex items-center justify-center gap-1 text-hero-accent-text font-black text-xl">
-                    <Coins className="w-5 h-5 fill-current" />
-                    {data.wallet?.current_balance || 0}
-                  </div>
+                <div className="flex flex-col items-center gap-0.5 px-3" data-coin-ui="">
+                  <CoinChip amount={data.wallet?.current_balance || 0} className="text-body-lg" />
                   <span className="text-caption text-hero-fg-muted font-medium">Coins</span>
                 </div>
               </>

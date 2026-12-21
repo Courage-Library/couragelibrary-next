@@ -20,7 +20,7 @@ import { UnderlineText } from "@/components/questions/underline-text";
  * RESULT-UX-1 (owner spec §2.9–§2.11) — one reviewed question, the same block for wrong, skipped and correct:
  *   header: "Q 52 · Section · Topic", a status chip ("Wrong · −0.5" / "Correct · +2" / "Skipped · 0"), time spent if
  *   recorded; a skipped question says "Not answered" in the header
- *   options: text labels "✕ Your answer" (coral) and "✓ Correct answer" (green) — never colour only
+ *   options: text labels "✕ Your answer" (red, D5 — DESIGN-V2-1 P2) and "✓ Correct answer" (green) — never colour only
  *   ONE "Explanation" label for every state
  *   actions: ONE primary "Learn: <topic>" (the existing Learn more target) + icon buttons Mistake Vault (wrong answers
  *   only: they are saved there on submit), Memory Lock, Report (aria-label + tooltip, 44 px); "Next wrong ›" on desktop
@@ -104,7 +104,7 @@ export function QuestionReviewCard({
         <span
           className={cn(
             "rounded-full px-2.5 py-0.5 text-caption font-semibold tabular-nums",
-            state === "wrong" ? "bg-cl-coral-tint text-cl-coral-text" : state === "correct" ? "bg-cl-state-answered-tint text-cl-result-green-text" : "bg-cl-cloud text-cl-slate",
+            state === "wrong" ? "bg-cl-red-tint text-cl-red-text" : state === "correct" ? "bg-cl-result-green-surface text-cl-result-green-text" : "bg-cl-cloud text-cl-slate",
           )}
           data-status-chip={state}
         >
@@ -144,7 +144,7 @@ export function QuestionReviewCard({
               key={opt.key}
               className={cn(
                 "flex items-center gap-3 rounded-xl border-[1.5px] px-3 py-2.5 text-body-sm",
-                right ? "border-cl-result-green bg-cl-result-green-surface text-cl-charcoal" : wrongMine ? "border-cl-coral bg-cl-result-coral-surface text-cl-charcoal" : "border-cl-line bg-cl-white text-cl-charcoal",
+                right ? "border-cl-result-green bg-cl-result-green-surface text-cl-charcoal" : wrongMine ? "border-cl-red bg-cl-red-tint text-cl-charcoal" : "border-cl-line bg-cl-white text-cl-charcoal",
               )}
               data-option={right ? "correct" : wrongMine ? "your-wrong" : mine ? "yours" : "other"}
             >
@@ -152,7 +152,7 @@ export function QuestionReviewCard({
                 aria-hidden="true"
                 className={cn(
                   "flex size-7 shrink-0 items-center justify-center rounded-full border-[1.5px] text-caption font-semibold",
-                  right ? "border-cl-result-green text-cl-result-green-text" : wrongMine ? "border-cl-coral text-cl-coral-text" : "border-cl-mist text-cl-slate",
+                  right ? "border-cl-result-green text-cl-result-green-text" : wrongMine ? "border-cl-red text-cl-red-text" : "border-cl-mist text-cl-slate",
                 )}
               >
                 {opt.key}
@@ -165,12 +165,12 @@ export function QuestionReviewCard({
               {(right || mine) && (
                 <span className="flex shrink-0 flex-col items-end gap-1">
                   {mine && (
-                    <span className={cn("rounded-full px-2 py-0.5 text-caption font-bold whitespace-nowrap", wrongMine ? "bg-cl-coral-tint text-cl-coral-text" : right ? "bg-cl-state-answered-tint text-cl-result-green-text" : "bg-cl-cloud text-cl-slate")} data-label="your-answer">
+                    <span className={cn("rounded-full px-2 py-0.5 text-caption font-bold whitespace-nowrap", wrongMine ? "bg-cl-white text-cl-red-text" : right ? "bg-cl-white text-cl-result-green-text" : "bg-cl-cloud text-cl-slate")} data-label="your-answer">
                       {wrongMine ? "✕ " : right ? "✓ " : ""}Your answer
                     </span>
                   )}
                   {right && (
-                    <span className="rounded-full bg-cl-state-answered-tint px-2 py-0.5 text-caption font-bold whitespace-nowrap text-cl-result-green-text" data-label="correct-answer">
+                    <span className="rounded-full bg-cl-white px-2 py-0.5 text-caption font-bold whitespace-nowrap text-cl-result-green-text" data-label="correct-answer">
                       ✓ Correct answer
                     </span>
                   )}

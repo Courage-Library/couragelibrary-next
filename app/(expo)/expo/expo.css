@@ -573,10 +573,11 @@
   background: var(--color-cl-state-answered-tint);
   color: var(--color-cl-result-green-text);
 }
+/* DESIGN-V2-1 P2 (owner 20 Dec 2026): a wrong answer = the locked red, as in the app */
 .xp-ans.is-wrong {
-  border-color: var(--color-cl-coral);
-  background: var(--color-cl-coral-tint);
-  color: var(--color-cl-coral-text);
+  border-color: var(--color-cl-red);
+  background: var(--color-cl-red-tint);
+  color: var(--color-cl-red-text);
 }
 .xp-flow {
   display: flex;
@@ -599,8 +600,8 @@
   font-weight: 600;
 }
 .xp-card--vault {
-  background: var(--color-cl-coral-tint);
-  color: var(--color-cl-coral-text);
+  background: var(--color-cl-red-tint);
+  color: var(--color-cl-red-text);
 }
 .xp-card--right {
   background: var(--color-cl-state-answered-tint);
@@ -683,9 +684,10 @@
   background: linear-gradient(90deg, var(--color-cl-blue), var(--color-cl-logo-cyan));
 }
 
-/* 7 — coins (dark + gold: cl-coin-* in coin rules only) */
+/* 7 — coins (dark + gold: the LOCKED 5 Dec coin, components/coins/coin.tsx; DESIGN-V2-1 P2 removed the gold glow
+   behind the scene and around the coin — "no outer glow") */
 .xp-scene--coins {
-  background: radial-gradient(100% 60% at 50% 10%, color-mix(in srgb, var(--color-cl-coin-deep) 45%, var(--color-cl-charcoal)) 0%, var(--color-cl-charcoal) 65%);
+  background: var(--color-cl-charcoal);
   color: var(--color-cl-white);
 }
 .xp-coinrow {
@@ -700,10 +702,6 @@
   width: 74px;
   height: 74px;
   border-radius: 50%;
-  font: 700 22px var(--xp-display);
-  color: var(--color-cl-coin-deep);
-  background: radial-gradient(circle at 35% 30%, var(--color-cl-coin-light), var(--color-cl-coin) 60%, var(--color-cl-coin-deep));
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-cl-coin-light) 25%, transparent), 0 10px 30px color-mix(in srgb, var(--color-cl-coin) 35%, transparent);
 }
 .xp-bal {
   display: block;

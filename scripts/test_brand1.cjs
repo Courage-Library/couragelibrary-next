@@ -90,8 +90,20 @@ test('B-01 tokens carry the approved values (palette v3 on the student side, DES
     canvas: '#f5f6fa', // cl-cloud
     surface: '#ffffff',
     line: '#e6e8ef',
-    'success-600': '#16a34a',
-    'danger-600': '#dc2626',
+    // DESIGN-V2-1 P2 (D5 locked + owner 19 Dec): one correct green / one wrong + error red; 600 = fill / border / icon,
+    // 50 = tint, 700 = status text
+    'success-600': '#12805c',
+    'success-50': '#e7f6ef',
+    'success-700': '#0e7a52',
+    'danger-600': '#d92912',
+    'danger-50': '#fdecea',
+    'danger-700': '#b42318',
+    'green-600': '#12805c', // the green-* alias is success now (was teal)
+    'cl-result-green': '#12805c',
+    'cl-result-green-surface': '#e7f6ef',
+    'cl-red': '#d92912',
+    'cl-red-text': '#b42318',
+    'cl-red-tint': '#fdecea',
     'warning-600': '#ea580c', // orange, not yellow
     'focus-surround': '#1d2563', // focus-mode surround (primary-950)
     'hero-accent-text': '#ffffff', // the v3 band is too light for tinted text at AA: every hero text is white
@@ -273,7 +285,7 @@ test('B-05 email templates: 2b-2 checks + brand layout, token colours only, cont
   return `${files.length} templates; links unchanged (2b-2 T-12); colours = frozen palette B (until EMAIL-PALETTE-V3)`;
 });
 
-test('B-06 exam rules: timer blue → amber ≤ 5:00 → red ≤ 1:00 (EXAM-UX-1, supersedes #84 for the timer; never flashing); a wrong answer → soft coral + text labels + one "Explanation" (RESULT-UX-1); practice keeps "Here\'s why"', () => {
+test('B-06 exam rules: timer blue → amber ≤ 5:00 → red ≤ 1:00 (EXAM-UX-1, supersedes #84 for the timer; never flashing); a wrong answer → the locked red (D5, DESIGN-V2-1 P2; never coral) + text labels + one "Explanation" (RESULT-UX-1); practice keeps "Here\'s why"', () => {
   const t = read('components/assessment/assessment-timer.tsx');
   const tl = read('lib/assessment/timer.ts');
   // EXAM-UX-1 (owner decision 22 Nov 2026, spec §1.6) SUPERSEDES #84's "never red" for the exam timer: blue → amber at
@@ -285,17 +297,37 @@ test('B-06 exam rules: timer blue → amber ≤ 5:00 → red ≤ 1:00 (EXAM-UX-1
   assert(/Time left/.test(t) && /aria-live="polite"/.test(t) && /\}, \[tone\]\);/.test(t) && /"5 minutes left\."/.test(tl) && /"1 minute left\."/.test(tl), 'timer lacks the label or the 5 / 1 min announcements');
   const qc = read('components/assessment/question-review-card.tsx');
   // RESULT-UX-1 (owner spec 23 Nov 2026 §2.9–§2.10) supersedes the mock review's "Here's why" + red tint: a wrong answer
-  // is the SOFT coral surface (never solid red) with the TEXT label "✕ Your answer", the right one "✓ Correct answer",
+  // is a TINTED surface (never a solid fill) with the TEXT label "✕ Your answer", the right one "✓ Correct answer",
   // and ONE "Explanation" label for every state (gated in detail: RESULT-UX-1 R-9). Practice keeps its "Here's why".
-  assert(/wrongMine \? "border-cl-coral bg-cl-result-coral-surface text-cl-charcoal"/.test(qc) && !/bg-(?:red|danger)-[5-9]00|Here&apos;s why|data-heres-why/.test(qc) && />Explanation<\/h4>/.test(qc), 'review: soft coral surface + one "Explanation" label');
+  // DESIGN-V2-1 P2 (D5): the wrong answer is the locked red (cl-red border, cl-red-tint, cl-red-text) — coral never marks
+  // a wrong answer, here or in the result list / tiles
+  assert(/wrongMine \? "border-cl-red bg-cl-red-tint text-cl-charcoal"/.test(qc) && !/bg-(?:red|danger)-[5-9]00|bg-cl-red(?![\w-])|Here&apos;s why|data-heres-why/.test(qc) && />Explanation<\/h4>/.test(qc), 'review: the locked red tint + one "Explanation" label');
+  const rv = read('components/assessment/result-view-client.tsx');
+  const coralWrong = [qc, rv].some((s) => /(?:state|st) === "wrong" \? "[^"]*cl-coral|wrongMine \? "[^"]*cl-coral|tone === "coral"|tone="coral"/.test(s));
+  assert(!coralWrong && /tone="red"/.test(rv) && /st === "wrong" \? "bg-cl-red-tint text-cl-red-text"/.test(rv), 'result: a wrong answer (tile, list chip, review card) is still coral');
   assert(/C\.heresWhy/.test(read('components/practice/practice-runner.tsx')) && /heresWhy: "Here's why"/.test(read('content/practice.ts')), 'practice: "Here\'s why" after a wrong answer');
+  // owner 20 Dec 2026: the wrong answer in the landing / expo / sign-in carousel pictures is the locked red too; coral stays
+  // only where it means room to improve (#125: weak-topic bars, score-went-down, "too slow", the expo flat-score line)
+  const PICS = { 'app/(landing)/landing.css': ['.lp-popt--y', '.lp-popt--y em', '.lp-op--y', '.lp-op--y i', '.lp-qverdict {'], 'app/(expo)/expo/expo.css': ['.xp-ans.is-wrong', '.xp-card--vault'], 'app/globals.css': ['.cl-car__opt--wrong'] };
+  const picCoral = (src) => Object.entries(PICS).flatMap(([file, sels]) => sels.filter((sel) => {
+    const t = src[file];
+    const i = t.indexOf(sel);
+    if (i < 0) return true;
+    const body = t.slice(t.indexOf('{', i), t.indexOf('}', i) + 1);
+    return /cl-coral|coral-surface/.test(body) || !/cl-red/.test(body);
+  }).map((sel) => `${file} ${sel}`));
+  const picSrc = Object.fromEntries(Object.keys(PICS).map((k) => [k, read(k)]));
+  const picBad = picCoral(picSrc);
+  assert(picBad.length === 0, `a wrong answer in the pictures is not the locked red: ${picBad.join(', ')}`);
+  const picMut = { ...picSrc, 'app/(expo)/expo/expo.css': picSrc['app/(expo)/expo/expo.css'].replace(/(\.xp-ans\.is-wrong \{\n  border-color: )var\(--color-cl-red\)/, '$1var(--color-cl-coral)') };
+  assert(picMut['app/(expo)/expo/expo.css'] !== picSrc['app/(expo)/expo/expo.css'] && picCoral(picMut).length === 1, 'negative control: a coral wrong answer in the expo picture is not caught');
   const q = read('components/assessment/question-review-card.tsx');
   assert(/\{wrongMine \? "✕ " : right \? "✓ " : ""\}Your answer/.test(q) && /✓ Correct answer/.test(q), 'option rows lack the correct / wrong text label (icon + text)');
   // RESULT-UX-1: the labels are VISIBLE text now (stronger than screen-reader-only), and the verdict chip says it in words
   assert(/data-label="your-answer"/.test(q) && /data-label="correct-answer"/.test(q) && /return `\$\{s === "correct" \? "Correct" : "Wrong"\} · \$\{fmtSigned\(q\.marksAwarded\)\}`;/.test(read('lib/assessment/result-ux.ts')) && /\{chip\}/.test(q), 'option rows / verdict lack the text label');
   const r = read('components/ui/domain/question-renderer.tsx');
   assert(/Your answer/.test(r) && /Correct answer/.test(r), 'design-system question renderer lost its labels');
-  return 'timer accent-only; review: icon + text';
+  return 'timer accent-only; review: icon + text; 8 wrong-answer pictures red (control caught)';
 });
 
 test('B-07 R4 (revised, #84): the primary action is solid blue-700; no accent / cyan CTA fill; pills never mix two solid primaries', () => {
@@ -372,9 +404,9 @@ test('B-08 NO yellow / amber anywhere except the exam timer (#84 + EXAM-UX-1): t
   // GAMIFY-1-COIN-TOKEN (owner 4 Dec 2026, decision #85): gold = exactly three cl-coin-* tokens, for coin visuals only —
   // hex values only in app/globals.css; outside it a cl-coin token appears only in CSS files, and only in a rule whose
   // selector names a coin (never a button, text or any other element). No Tailwind class carries it.
-  // DESIGN-V2-1 P0 (decision #125 D4): + the nine LOCKED 5 Dec coin tokens (docs/design/coin/cl-coin-tokens.css), with
-  // their exact values. They are defined but NOT used anywhere until P2 moves the coin onto them (P2 then retires the
-  // three 4 Dec tokens and updates this list).
+  // DESIGN-V2-1 P0 (decision #125 D4): the nine LOCKED 5 Dec coin tokens (docs/design/coin/cl-coin-tokens.css), with
+  // their exact values. DESIGN-V2-1 P2 moved every coin visual onto them and retired the three 4 Dec tokens; no coin rule
+  // glows (no box-shadow / text-shadow / drop-shadow — "no outer glow", coin lock 5 Dec).
   const COIN_LOCKED = {
     'color-cl-coin-rim': '#ffd23f',
     'color-cl-coin-face': '#ffb300',
@@ -387,24 +419,28 @@ test('B-08 NO yellow / amber anywhere except the exam timer (#84 + EXAM-UX-1): t
     'color-cl-coin-on-dark': '#ffd24a',
   };
   const coinTokens = Object.keys(vars).filter((k) => /^color-cl-coin/.test(k)).sort();
-  assert(JSON.stringify(coinTokens) === JSON.stringify(['color-cl-coin', 'color-cl-coin-deep', 'color-cl-coin-light', ...Object.keys(COIN_LOCKED)].sort()), `coin tokens: ${coinTokens.join(', ')}`);
+  assert(JSON.stringify(coinTokens) === JSON.stringify(Object.keys(COIN_LOCKED).sort()), `coin tokens: ${coinTokens.join(', ')}`);
   for (const [k, v] of Object.entries(COIN_LOCKED)) assert(String(vars[k]).toLowerCase() === v, `${k} is ${vars[k]}, locked value ${v}`);
-  const COIN_LOCKED_USE = /cl-coin-(?:rim|face|face-centre|edge|mark|mark-shadow|ink|chip|on-dark)(?![\w-])/;
   // "\\b" (not "\b", which a template string turns into a backspace character and the check never matched)
   const COIN_HEX = new RegExp(`#(?:${coinTokens.map((k) => vars[k].replace('#', '')).join('|')})\\b`, 'i');
   for (const f of [...code, ...emails]) {
     if (rel(f) === 'app/globals.css') continue;
     const s = fs.readFileSync(f, 'utf8');
     if (COIN_HEX.test(s)) bad.push(`${rel(f)}: coin gold hex outside the token`);
-    if (COIN_LOCKED_USE.test(s)) bad.push(`${rel(f)}: a 5 Dec coin token is used before P2`);
     if (!/cl-coin/.test(s)) continue;
     if (!/\.css$/.test(f)) { bad.push(`${rel(f)}: cl-coin used outside a stylesheet`); continue; }
     for (const m of s.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       if (/cl-coin/.test(m[2]) && !/coin/i.test(m[1])) bad.push(`${rel(f)}: cl-coin in a non-coin rule (${m[1].trim().slice(0, 60)})`);
     }
   }
+  // no glow on any coin rule, in any stylesheet (globals.css included): the coin fills its box, nothing outside the edge
+  for (const f of code.filter((x) => /\.css$/.test(x))) {
+    for (const m of fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (/coin/i.test(m[1]) && /box-shadow|text-shadow|drop-shadow/.test(m[2])) bad.push(`${rel(f)}: a coin rule glows (${m[1].trim().slice(0, 60)})`);
+    }
+  }
   assert(bad.length === 0, bad.join('; '));
-  return `${code.length} code files + ${emails.length} email files clean; amber / yellow reset; the one amber = the exam timer (3 tokens, 1 component); gold = 3 cl-coin tokens in coin rules only + 9 locked 5 Dec tokens (unused until P2)`;
+  return `${code.length} code files + ${emails.length} email files clean; amber / yellow reset; the one amber = the exam timer (3 tokens, 1 component); gold = the 9 locked 5 Dec cl-coin tokens, in coin rules only, no glow`;
 });
 
 console.log(`\nBRAND-1: ${passed}/${passed + failed} passed`);

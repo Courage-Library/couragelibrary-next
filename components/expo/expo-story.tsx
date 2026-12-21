@@ -7,6 +7,7 @@ import { EXPO_COPY as C, EXPO_SCENES } from "@/content/expo/copy";
 import { EXPO_QR_SRC, EXPO_ROLES, EXPO_SUCCESSIVE_LESSON_HREF, type ExpoRoleIcon } from "@/content/expo/roles";
 import type { ExpoFeedbackMode } from "@/lib/expo/config";
 import { FeedbackForm } from "@/components/expo/feedback-form";
+import { CoinIconLarge } from "@/components/coins/coin-large";
 
 /**
  * EXPO-2 /expo story (docs/design/EXPO_V2_SPEC.md) — 10 full-screen scenes, one at a time. Every scene is in the markup
@@ -475,7 +476,7 @@ export function ExpoStory({ facts, kiosk, challengeHref, feedback, shareHref, re
           <Heading n={7} a={C.s7.h2a} b={C.s7.h2b} setRef={h(6)} />
           <div className="xp-coinrow xp-rise xp-d2">
             <span className="xp-coin" aria-hidden="true">
-              C
+              <CoinIconLarge size={74} />
             </span>
             <span>
               <span className="xp-bal">

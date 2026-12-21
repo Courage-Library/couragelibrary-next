@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import type { TestResultSummary } from "@/services/assessment.service";
 import { ResultViewClient } from "@/components/assessment/result-view-client";
+import { CoinsFlagProvider } from "@/lib/coins/flag-context";
+import { isCoinsEnabled } from "@/lib/coins/flag";
 import { StudentShell } from "@/components/nav/student-shell";
 import { NoGlassZone } from "@/components/ui/no-glass-zone";
 import { StudentFooter } from "@/components/footer/student-footer";
@@ -16,6 +18,7 @@ import { trendGroup, type TrendSource } from "@/lib/assessment/result-ux";
  * Query: ?first=1 first attempt (no delta / trend / past attempts) · ?nowrong=1 no wrong answers · ?standing=1 a rank
  *        ?underline=1 the [[u]] marks in questions 1-3 (UNDERLINE-RENDER)
  *        ?practice=1 a later attempt: the "practice, unranked" note (MOCK-RULES-1 P1)
+ *        ?coins=1 +20 coins earned (the coin chip, DESIGN-V2-1 P2; shows only in a build with COINS_ENABLED=true)
  */
 export const dynamic = "force-dynamic";
 
@@ -151,7 +154,7 @@ export default async function ResultFixturePage({ searchParams }: { searchParams
     standing: sp.standing === "1" && sp.practice !== "1" ? { rank: 12, percentile: 81, n: 64 } : null,
     unrankedPractice: sp.practice === "1",
     security: { candidateId: "fx-user", maskedId: "CL••••FX00", attemptIdShort: "FX0000", examTitle: "SSC CGL", timestamp: "23 Nov 2026, 7:42 pm" },
-    rewards: { completionCoins: 0, completionReason: "", isAccuracyEligible: false, minAttemptRequired: 0, accuracyPercentage: 0, accuracyBonusCoins: 0, accuracyReason: "", streakCoins: 0, streakReason: "", currentStreak: 0, totalCoinsEarned: 0 },
+    rewards: { completionCoins: 0, completionReason: "", isAccuracyEligible: false, minAttemptRequired: 0, accuracyPercentage: 0, accuracyBonusCoins: 0, accuracyReason: "", streakCoins: 0, streakReason: "", currentStreak: 0, totalCoinsEarned: sp.coins === "1" ? 20 : 0 },
     insights: { strongestSection: null, weakestSection: null, accuracyLevel: "", speedSecondsPerQuestion: 0, reviewCount: wrong },
     analysis: {
       negativeMarksLost: wrong * 0.5,
@@ -178,7 +181,10 @@ export default async function ResultFixturePage({ searchParams }: { searchParams
       footer={<StudentFooter />}
     >
       <NoGlassZone>
-        <ResultViewClient data={data} />
+        {/* the real app gets the coins flag from AppShell; this fixture renders outside it (?coins=1 + COINS_ENABLED=true) */}
+        <CoinsFlagProvider enabled={sp.coins === "1" && isCoinsEnabled()}>
+          <ResultViewClient data={data} />
+        </CoinsFlagProvider>
       </NoGlassZone>
     </StudentShell>
   );

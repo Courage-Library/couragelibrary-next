@@ -109,6 +109,7 @@ jobs:
           q DESIGN-V2-LEDGER node scripts/test_design_v2_ledger.cjs || fail=1
           q ADMIN-PALETTE-PIN node scripts/test_admin_palette_pin.cjs || fail=1
           q FAKE-SUPABASE-FENCE node scripts/test_fake_supabase_fence.cjs || fail=1
+          q DESIGN-V2-FORM-ERRORS node scripts/test_form_errors.cjs || fail=1
           q BRAND1 node scripts/test_brand1.cjs || fail=1
           q BRAND2 node scripts/test_brand2.cjs || fail=1
           q UX1B-SHELL node scripts/test_ux1b_shell.cjs || fail=1

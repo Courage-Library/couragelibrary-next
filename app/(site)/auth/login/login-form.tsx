@@ -8,9 +8,10 @@ import { authNotice } from "@/lib/auth/messages";
 import { GoogleSignInButton } from "@/components/auth/google-signin-button";
 import { TurnstileWidget } from "@/components/auth/turnstile-widget";
 import { useCaptchaGate } from "@/components/auth/use-captcha-gate";
-import { AuthAlert, AuthDivider, AuthHeading, AuthInput, AuthNotice, CloudflareLine, PRIMARY_BUTTON_CLASS, SecurityCheckCard, SecurityWaiting } from "@/components/auth/auth-ui";
+import { AuthDivider, AuthHeading, AuthInput, AuthNotice, CloudflareLine, PRIMARY_BUTTON_CLASS, SecurityCheckCard, SecurityWaiting } from "@/components/auth/auth-ui";
 import { PasswordField } from "@/components/auth/password-field";
 import { errorSlot } from "@/components/auth/auth-errors";
+import { FormError } from "@/components/forms/form-error";
 import type { CaptchaConfig } from "@/lib/auth/captcha";
 import type { AuthGoogleConfig } from "@/lib/auth/google-config";
 
@@ -47,22 +48,21 @@ export function LoginForm({ google, captcha = null, signupOpen = false, preview 
   // SEC1D fix: the server-returned captcha code rides on the card (never a client-only failure)
   const securityCode = slot === "captcha" ? state?.code : !state?.error && noticeSlot === "captcha" ? (m ?? undefined) : undefined;
   const emailRef = useRef<HTMLInputElement>(null);
-  const alertRef = useRef<HTMLDivElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const alertRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (!state?.error) return;
     if (slot === "email") emailRef.current?.focus();
+    else if (slot === "password") passwordRef.current?.focus();
     else if (slot === "form") alertRef.current?.focus();
   }, [state, slot]);
+  // DESIGN-V2-1 P2 (option B): an error-tone ?m= notice is not tied to a field → the quiet line above the button
+  const noticeError = notice && !state?.error && notice.tone === "error" && noticeSlot !== "captcha" ? notice.text : null;
 
   return (
     <>
       <AuthHeading title="Welcome back" sub="Sign in to continue your preparation." />
       {notice && !state?.error && notice.tone !== "error" && <AuthNotice text={notice.text} code={m ?? undefined} />}
-      {notice && !state?.error && notice.tone === "error" && noticeSlot !== "captcha" && (
-        <AuthAlert id="login-notice" code={m ?? ""}>
-          {notice.text}
-        </AuthAlert>
-      )}
       {google && (
         <>
           <GoogleSignInButton clientId={google.clientId} nonceHash={google.nonceHash} next={next} getCaptchaToken={captcha ? gate.getToken : undefined} surface="login" />
@@ -71,12 +71,15 @@ export function LoginForm({ google, captcha = null, signupOpen = false, preview 
       )}
       <form action={formAction} onSubmit={(e) => gate.guard(e)} className="flex flex-col gap-4" data-auth-form="login">
         {next && <input type="hidden" name="next" value={next} />}
-        <AuthInput ref={emailRef} id="login-email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" required error={slot === "email" ? state?.error : null} />
+        <AuthInput ref={emailRef} id="login-email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" required error={slot === "email" ? state?.error : null} errorCode={state?.code} />
         <PasswordField
+          ref={passwordRef}
           id="login-password"
           name="password"
           label="Password"
           autoComplete="current-password"
+          error={slot === "password" ? state?.error : null}
+          errorCode={state?.code}
           aside={
             <Link href="/auth/forgot-password" className="focus-ring inline-flex min-h-12 items-center -my-3.5 text-body-sm font-semibold text-cl-blue-text underline-offset-2 hover:underline" data-forgot-link="">
               Forgot password?
@@ -84,9 +87,14 @@ export function LoginForm({ google, captcha = null, signupOpen = false, preview 
           }
         />
         {slot === "form" && (
-          <AuthAlert ref={alertRef} id="login-error" code={state?.code ?? ""}>
+          <FormError ref={alertRef} id="login-error" code={state?.code ?? ""}>
             {state?.error}
-          </AuthAlert>
+          </FormError>
+        )}
+        {noticeError && (
+          <FormError id="login-notice" code={m ?? ""}>
+            {noticeError}
+          </FormError>
         )}
         <button type="submit" className={PRIMARY_BUTTON_CLASS} aria-busy={isPending} data-auth-submit="">
           {isPending ? "Signing in…" : "Sign in"}

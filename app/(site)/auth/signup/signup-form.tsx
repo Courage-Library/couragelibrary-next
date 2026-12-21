@@ -8,10 +8,11 @@ import { authNotice } from "@/lib/auth/messages";
 import { GoogleSignInButton } from "@/components/auth/google-signin-button";
 import { TurnstileWidget } from "@/components/auth/turnstile-widget";
 import { useCaptchaGate } from "@/components/auth/use-captcha-gate";
-import { AuthAlert, AuthDivider, AuthHeading, AuthInput, AuthNotice, CloudflareLine, PRIMARY_BUTTON_CLASS, SecurityCheckCard, SecurityWaiting } from "@/components/auth/auth-ui";
+import { AuthDivider, AuthHeading, AuthInput, AuthNotice, CloudflareLine, PRIMARY_BUTTON_CLASS, SecurityCheckCard, SecurityWaiting } from "@/components/auth/auth-ui";
 import { PasswordField } from "@/components/auth/password-field";
 import { ConsentCheckbox, CONSENT_ERROR } from "@/components/auth/consent-checkbox";
 import { errorSlot } from "@/components/auth/auth-errors";
+import { FormError } from "@/components/forms/form-error";
 import type { CaptchaConfig } from "@/lib/auth/captcha";
 import type { AuthGoogleConfig } from "@/lib/auth/google-config";
 import type { AuthPreview } from "@/app/(site)/auth/login/login-form";
@@ -49,7 +50,7 @@ export function SignupForm({ captcha = null, google = null, preview }: { captcha
   // SEC1D fix: the server-returned captcha code rides on the card (never a client-only failure)
   const securityCode = slot === "captcha" ? state?.code : !state?.error && noticeSlot === "captcha" ? (m ?? undefined) : undefined;
   const emailRef = useRef<HTMLInputElement>(null);
-  const alertRef = useRef<HTMLDivElement>(null);
+  const alertRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (!state?.error) return;
     if (slot === "consent") consentRef.current?.focus();
@@ -89,11 +90,6 @@ export function SignupForm({ captcha = null, google = null, preview }: { captcha
     <>
       <AuthHeading title="Create your free account" sub="Takes less than a minute." />
       {notice && !state?.error && notice.tone !== "error" && <AuthNotice text={notice.text} code={m ?? undefined} />}
-      {notice && !state?.error && notice.tone === "error" && noticeSlot !== "captcha" && noticeSlot !== "consent" && (
-        <AuthAlert id="signup-notice" code={m ?? ""}>
-          {notice.text}
-        </AuthAlert>
-      )}
       <ConsentCheckbox
         ref={consentRef}
         id="signup-consent"
@@ -120,12 +116,18 @@ export function SignupForm({ captcha = null, google = null, preview }: { captcha
       <form id="signup-form" action={formAction} onSubmit={onSubmit} className="flex flex-col gap-4" data-auth-form="signup">
         {next && <input type="hidden" name="next" value={next} />}
         <AuthInput id="signup-name" label="Full name" name="fullName" autoComplete="name" required />
-        <AuthInput ref={emailRef} id="signup-email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" required error={slot === "email" ? state?.error : null} />
-        <PasswordField id="signup-password" name="password" label="Password" autoComplete="new-password" withStrength error={slot === "password" ? state?.error : null} />
+        <AuthInput ref={emailRef} id="signup-email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" required error={slot === "email" ? state?.error : null} errorCode={state?.code} />
+        <PasswordField id="signup-password" name="password" label="Password" autoComplete="new-password" withStrength error={slot === "password" ? state?.error : null} errorCode={state?.code} />
         {slot === "form" && (
-          <AuthAlert ref={alertRef} id="signup-error" code={state?.code ?? ""}>
+          <FormError ref={alertRef} id="signup-error" code={state?.code ?? ""}>
             {state?.error}
-          </AuthAlert>
+          </FormError>
+        )}
+        {/* DESIGN-V2-1 P2 (option B): an error-tone ?m= notice is not tied to a field → the quiet line above the button */}
+        {notice && !state?.error && notice.tone === "error" && noticeSlot !== "captcha" && noticeSlot !== "consent" && (
+          <FormError id="signup-notice" code={m ?? ""}>
+            {notice.text}
+          </FormError>
         )}
         <button type="submit" className={PRIMARY_BUTTON_CLASS} aria-busy={isPending} data-auth-submit="">
           {isPending ? "Creating your account…" : "Create account"}

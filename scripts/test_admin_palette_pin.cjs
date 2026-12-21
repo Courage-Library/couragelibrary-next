@@ -13,13 +13,15 @@
  *   P-6 exactly the 3 approved student previews carry data-student-preview, all inside admin code
  *   P-7 the pin lives only in the admin sheet: app/globals.css has no data-palette rule, no student layout imports it
  *   P-8 self-test: a pin missing one token, or one wrong value, is caught by P-3
+ *   P-9 the retired palette-B tokens (DESIGN-V2-1 P2: the three 4 Dec coin tokens) are gone from app/globals.css and no
+ *       file in app/ or components/ names them (negative control: one in an admin file fails)
  * Run: node scripts/test_admin_palette_pin.cjs
  */
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const { parseVars, resolveAll } = require('./lib/palette-tokens.cjs');
-const { build, OUT } = require('./design/gen-admin-palette-pin.cjs');
+const { build, OUT, RETIRED } = require('./design/gen-admin-palette-pin.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const read = (r) => fs.readFileSync(path.join(ROOT, r), 'utf8').replace(/\r\n/g, '\n');
@@ -61,7 +63,17 @@ function ruleVars(css, selector) {
   return out;
 }
 function adminMismatches(pin) {
-  return Object.keys(B).filter((k) => (pin[k] || V3[k]) !== B[k]);
+  return Object.keys(B).filter((k) => !RETIRED.includes(k) && (pin[k] || V3[k]) !== B[k]);
+}
+// a retired token named anywhere in app/ or components/ (a class like bg-cl-coin, or var(--color-cl-coin))
+function retiredUses(override = {}) {
+  const files = [...walk(path.join(ROOT, 'app'), /\.(?:tsx?|css)$/), ...walk(path.join(ROOT, 'components'), /\.(?:tsx?|css)$/)].map(rel).filter((r) => !/admin-palette-pin\.css$/.test(r));
+  const bad = [];
+  for (const r of [...files, ...Object.keys(override).filter((k) => !files.includes(k))]) {
+    const s = (override[r] ?? read(r)).replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const k of RETIRED) if (new RegExp(`(?<![\\w])${k.replace(/^color-/, '')}(?![\\w-])`).test(s)) bad.push(`${r}: ${k}`);
+  }
+  return bad;
 }
 
 console.log('ADMIN-PALETTE-PIN (DESIGN-V2-1 P1: student on palette v3, admin pinned to palette B)');
@@ -90,9 +102,9 @@ test('P-3 inside the admin every --color-* token resolves to its palette-B value
   const bad = adminMismatches(adminPin);
   const badRoot = adminMismatches(rootPin);
   assert(bad.length === 0 && badRoot.length === 0, `marker rule: ${bad.slice(0, 8).join(', ') || 'ok'}; :root:has rule: ${badRoot.slice(0, 8).join(', ') || 'ok'}`);
-  const changed = Object.keys(B).filter((k) => V3[k] !== B[k]).length;
+  const changed = Object.keys(B).filter((k) => !RETIRED.includes(k) && V3[k] !== B[k]).length;
   assert(changed >= 100, `only ${changed} tokens differ from palette B — is the student remap in app/globals.css?`);
-  return `${Object.keys(B).length} / ${Object.keys(B).length} tokens = palette B (${changed} via the pin, the rest unchanged at the root)`;
+  return `${Object.keys(B).length} / ${Object.keys(B).length} tokens = palette B (${changed} via the pin, ${RETIRED.length} retired, the rest unchanged at the root)`;
 });
 
 test('P-4 inside the 3 student previews every token resolves to the student (palette v3) value', () => {
@@ -164,6 +176,17 @@ test('P-8 self-test: a pin missing one token, or with one wrong value, is caught
   assert(adminMismatches(drop).includes(keys[0]), 'a missing token was not caught');
   assert(adminMismatches(wrong).includes(keys[1]), 'a wrong value was not caught');
   return '2 / 2 caught';
+});
+
+test('P-9 the retired palette-B tokens (DESIGN-V2-1 P2: the 4 Dec coin) are gone and nothing names them', () => {
+  const left = RETIRED.filter((k) => V3[k]);
+  assert(left.length === 0, `still in app/globals.css: ${left.join(', ')}`);
+  const bad = retiredUses();
+  assert(bad.length === 0, bad.join('; '));
+  // negative control: an admin file that uses a retired token is caught
+  const probe = 'app/(site)/admin/_probe.tsx';
+  assert(retiredUses({ [probe]: '<span className="bg-cl-coin-deep" />' }).some((b) => b.startsWith(probe)), 'a retired token in an admin file was not caught');
+  return `${RETIRED.length} retired, 0 uses (negative control caught)`;
 });
 
 console.log(`\nADMIN-PALETTE-PIN: ${passed}/${passed + failed} passed`);

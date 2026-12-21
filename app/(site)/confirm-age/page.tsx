@@ -51,7 +51,7 @@ export default async function ConfirmAgePage({ searchParams }: { searchParams: P
           <input type="hidden" name="next" value={target} />
           <ConsentCheckbox id="confirm-consent" required error={error === CONSENT_ERROR ? error : null} />
           {error && error !== CONSENT_ERROR && (
-            <p role="alert" className="rounded-xl border border-cl-coral-text bg-cl-coral-tint px-3.5 py-3 text-body-sm font-medium text-cl-coral-text">
+            <p role="alert" className="rounded-xl border border-cl-red bg-cl-red-tint px-3.5 py-3 text-body-sm font-medium text-cl-red-text">
               {error}
             </p>
           )}

@@ -8,6 +8,7 @@ import { footerEmail, footerLibraryPath, footerListings, footerSocials } from "@
 import { FOOTER_ROUTES, footerColumns, trustLine, type FooterCategory, type FooterColumn, type FooterIcon } from "@/lib/site/footer-links";
 import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
 import { isCoinsEnabled } from "@/lib/coins/flag";
+import { CoinIconLarge } from "@/components/coins/coin-large";
 import { BrandIconStatic } from "@/components/icons/brand-icon-static";
 import type { NavFeatures } from "@/lib/nav/visitor-nav";
 
@@ -89,7 +90,7 @@ export function PublicFooter({ t, categories, band, paymentsEnabled, year = new 
               {features.store && (
                 <Link href={FOOTER_ROUTES.store} className="cl-ft__coins" data-footer-coins="">
                   <span className="cl-ft__coin" aria-hidden="true">
-                    C
+                    <CoinIconLarge size={34} />
                   </span>
                   <span>
                     <b>{t.coinsTitle}</b>

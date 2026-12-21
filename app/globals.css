@@ -68,19 +68,22 @@
   --color-ink-900: #18191b;
   --color-ink-950: #0f1012;
 
-  /* Status (meaning only, never decoration): success #16A34A (600; text 700) · danger #DC2626 (600; text 700) ·
-     warning ORANGE #EA580C (600; text 700 — not yellow) · info = cyan #0E7490 (the accent family). */
-  --color-success-50: #f0fdf4;
-  --color-success-100: #dcfce7;
-  --color-success-200: #bbf7d0;
-  --color-success-300: #86efac;
-  --color-success-400: #4ade80;
-  --color-success-500: #22c55e;
-  --color-success-600: #16a34a;
-  --color-success-700: #15803d;
-  --color-success-800: #166534;
-  --color-success-900: #14532d;
-  --color-success-950: #052e16;
+  /* Status (meaning only, never decoration). DESIGN-V2-1 P2 (D5, owner-locked 11 Dec; text steps owner 19 Dec): ONE
+     correct green and ONE wrong / error red on every screen — 600 = the locked fill / border / icon colour (success
+     #12805C, danger #D92912), 50 = its tint (#E7F6EF / #FDECEA), 700 = status TEXT (#0E7A52 / #B42318, ≥ 4.5:1 on
+     white and on the tint); the other steps are computed around them. `green-*` / `emerald-*` alias success (no longer
+     teal). Warning ORANGE #EA580C (600; text 700 — not yellow) · info = ocean, the accent family. */
+  --color-success-50: #e7f6ef;
+  --color-success-100: #cdeedd;
+  --color-success-200: #a3dfc2;
+  --color-success-300: #6cc89f;
+  --color-success-400: #3aae7f;
+  --color-success-500: #1f9468;
+  --color-success-600: #12805c;
+  --color-success-700: #0e7a52;
+  --color-success-800: #0b5e40;
+  --color-success-900: #094b34;
+  --color-success-950: #04291c;
 
   --color-warning-50: #fff7ed;
   --color-warning-100: #ffedd5;
@@ -94,17 +97,17 @@
   --color-warning-900: #7c2d12;
   --color-warning-950: #431407;
 
-  --color-danger-50: #fef2f2;
-  --color-danger-100: #fee2e2;
-  --color-danger-200: #fecaca;
-  --color-danger-300: #fca5a5;
-  --color-danger-400: #f87171;
-  --color-danger-500: #ef4444;
-  --color-danger-600: #dc2626;
-  --color-danger-700: #b91c1c;
-  --color-danger-800: #991b1b;
-  --color-danger-900: #7f1d1d;
-  --color-danger-950: #450a0a;
+  --color-danger-50: #fdecea;
+  --color-danger-100: #fbd5d0;
+  --color-danger-200: #f6b0a7;
+  --color-danger-300: #ef8577;
+  --color-danger-400: #e65a48;
+  --color-danger-500: #df3f2a;
+  --color-danger-600: #d92912;
+  --color-danger-700: #b42318;
+  --color-danger-800: #8f1c13;
+  --color-danger-900: #74180f;
+  --color-danger-950: #400b06;
 
   --color-info-50: var(--color-accent-50);
   --color-info-100: var(--color-accent-100);
@@ -313,17 +316,17 @@
   --color-teal-800: var(--color-cat-teal-800);
   --color-teal-900: var(--color-cat-teal-900);
   --color-teal-950: var(--color-cat-teal-950);
-  --color-green-50: var(--color-cat-teal-50);
-  --color-green-100: var(--color-cat-teal-100);
-  --color-green-200: var(--color-cat-teal-200);
-  --color-green-300: var(--color-cat-teal-300);
-  --color-green-400: var(--color-cat-teal-400);
-  --color-green-500: var(--color-cat-teal-500);
-  --color-green-600: var(--color-cat-teal-600);
-  --color-green-700: var(--color-cat-teal-700);
-  --color-green-800: var(--color-cat-teal-800);
-  --color-green-900: var(--color-cat-teal-900);
-  --color-green-950: var(--color-cat-teal-950);
+  --color-green-50: var(--color-success-50);
+  --color-green-100: var(--color-success-100);
+  --color-green-200: var(--color-success-200);
+  --color-green-300: var(--color-success-300);
+  --color-green-400: var(--color-success-400);
+  --color-green-500: var(--color-success-500);
+  --color-green-600: var(--color-success-600);
+  --color-green-700: var(--color-success-700);
+  --color-green-800: var(--color-success-800);
+  --color-green-900: var(--color-success-900);
+  --color-green-950: var(--color-success-950);
   --color-lime-50: var(--color-cat-teal-50);
   --color-lime-100: var(--color-cat-teal-100);
   --color-lime-200: var(--color-cat-teal-200);
@@ -512,15 +515,10 @@
   --color-cl-timer-amber: #f5c96b;
   --color-cl-timer-amber-text: #8a5a00;
   --color-cl-timer-amber-tint: #fff4dc;
-  /* GAMIFY-1-COIN-TOKEN (owner 4 Dec 2026, decision #85: gold for coin visuals ONLY): the coin disc, its rim and its
-     glow. Never on buttons or text, never another amber — BRAND-1 B-08 allows cl-coin-* only in rules whose selector
-     names a coin. */
-  --color-cl-coin: #e2a92b;
-  --color-cl-coin-deep: #9c6a0c;
-  --color-cl-coin-light: #f7dc8f;
-  /* DESIGN-V2-1 P0 (decision #125 D4; coin LOCKED 5 Dec, docs/design/coin/cl-coin-tokens.css): the final coin. Defined,
-     NOT used yet — P2 moves the coin visuals here and retires the three 4 Dec tokens above (and the expo glow). Same
-     fence as above: coin rules only (BRAND-1 B-08), never text, buttons or another amber. */
+  /* The Courage Coin, LOCKED 5 Dec 2026 (docs/design/coin/cl-coin-tokens.css; decision #125 D4). DESIGN-V2-1 P2 moved
+     every coin visual here and retired the three 4 Dec tokens (cl-coin / -deep / -light) and the expo glow. Gold for
+     coin visuals ONLY (decision #85): never on buttons or text, never another amber — BRAND-1 B-08 allows cl-coin-* only
+     in CSS rules whose selector names a coin (.coin-icon / .coin-chip below, the expo coin). No outer glow. */
   --color-cl-coin-rim: #ffd23f;
   --color-cl-coin-face: #ffb300;
   --color-cl-coin-face-centre: #ffcb2e;
@@ -533,13 +531,19 @@
   --color-cl-timer-red: #f3a79c;
   --color-cl-timer-red-text: #b42318;
   --color-cl-timer-red-tint: #fdecea;
-  /* RESULT-UX-1 (owner spec 23 Nov 2026 §2.9, values from docs/design/result-ux-v1-reference.html): the review's
-     "Your answer" (coral: cl-coral border, this surface, cl-coral-text) and "Correct answer" (green) options, the delta
-     chip and the tiles. Each *-text on its surface / tint ≥ 4.5:1. */
-  --color-cl-result-coral-surface: #fff7f4;
-  --color-cl-result-green: #2fa36b;
+  /* RESULT-UX-1 (owner spec 23 Nov 2026 §2.9): the review's "Your answer" / "Correct answer" options, the delta chip and
+     the tiles. DESIGN-V2-1 P2 (D5): correct = the locked green #12805C on #E7F6EF, text #0E7A52; a wrong answer and
+     every error = the locked red #D92912 on #FDECEA, text #B42318 (cl-red*, also the auth errors) — coral never marks a
+     wrong answer or an error (coral = improvement only). Always with an icon or a text label, never colour alone.
+     Coral stays only where it means room to improve (#125, owner 20 Dec 2026): the score-went-down chip, the weak-topic
+     bars (result page, landing, sign-in carousel), the "too slow" pace chip, the expo flat-score line. Every wrong answer,
+     in the app and in the landing / expo / sign-in pictures, is the locked red. */
+  --color-cl-result-green: #12805c;
   --color-cl-result-green-text: #0e7a52;
-  --color-cl-result-green-surface: #f3fbf7;
+  --color-cl-result-green-surface: #e7f6ef;
+  --color-cl-red: #d92912;
+  --color-cl-red-text: #b42318;
+  --color-cl-red-tint: #fdecea;
 }
 :root {
   --cl-band: linear-gradient(135deg, #485bff 0%, #4262f3 45%, #3973d6 100%);
@@ -632,10 +636,10 @@
   --color-subject-rose: var(--color-cat-rose-600);
   --color-subject-slate: var(--color-cat-slate-600);
 
-  --color-answer-correct-fg: var(--color-success-800);
+  --color-answer-correct-fg: var(--color-success-700);
   --color-answer-correct-border: var(--color-success-600);
   --color-answer-correct-bg: var(--color-success-50);
-  --color-answer-wrong-fg: var(--color-danger-800);
+  --color-answer-wrong-fg: var(--color-danger-700);
   --color-answer-wrong-border: var(--color-danger-600);
   --color-answer-wrong-bg: var(--color-danger-50);
   --color-answer-selected-fg: var(--color-primary-800);
@@ -1127,9 +1131,11 @@
   background: color-mix(in srgb, var(--color-cl-blue-deep) 45%, transparent);
   font-size: 14px;
 }
+/* DESIGN-V2-1 P2 (owner 20 Dec 2026): the wrong answer in the sign-in carousel = the locked red text; the weak-topic
+   fill below keeps coral (room to improve, #125) */
 .cl-car__opt--wrong {
   background: var(--color-cl-white);
-  color: var(--color-cl-coral-text);
+  color: var(--color-cl-red-text);
   font-weight: 600;
 }
 .cl-car__saved {
@@ -1331,6 +1337,64 @@
       width: 0;
       height: 0;
     }
+  }
+}
+
+/* ---------------------------------------------------------------------------------------------------------------------
+   THE COURAGE COIN (LOCKED 5 Dec 2026; DESIGN-V2-1 P2). components/coins/coin.tsx draws the small coin (16–24 px: rim,
+   flat face, plain white triangle, as docs/design/coin/cl-coin-small.svg) and the chip "icon + number". Gold lives only
+   in these coin rules (BRAND-1 B-08). No glow, no shadow outside the edge; the number is coin ink on the coin chip.
+   --------------------------------------------------------------------------------------------------------------------- */
+@layer components {
+  .coin-icon {
+    flex: none;
+    display: inline-block;
+  }
+  .coin-icon__rim {
+    fill: var(--color-cl-coin-rim);
+  }
+  .coin-icon__face {
+    fill: var(--color-cl-coin-face);
+  }
+  .coin-icon__mark {
+    fill: var(--color-cl-white);
+    stroke: var(--color-cl-white);
+  }
+  .coin-icon__stop-centre {
+    stop-color: var(--color-cl-coin-face-centre);
+  }
+  .coin-icon__stop-face {
+    stop-color: var(--color-cl-coin-face);
+  }
+  .coin-icon__stop-edge {
+    stop-color: var(--color-cl-coin-edge);
+  }
+  .coin-icon__mark-shadow {
+    fill: var(--color-cl-coin-mark-shadow);
+    stroke: var(--color-cl-coin-mark-shadow);
+    fill-opacity: 0.45;
+    stroke-opacity: 0.45;
+  }
+  .coin-icon__mark-large {
+    fill: var(--color-cl-coin-mark);
+    stroke: var(--color-cl-coin-mark);
+  }
+  .coin-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 999px;
+    padding: 4px 10px 4px 5px;
+    background: var(--color-cl-coin-chip);
+    color: var(--color-cl-coin-ink);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.25;
+  }
+  .coin-chip--box {
+    justify-content: center;
+    border-radius: 16px;
+    padding: 12px;
   }
 }
 

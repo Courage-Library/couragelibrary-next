@@ -3,7 +3,8 @@
  * DESIGN-V2-1 P1 admin zero-pixel proof — compares the before / after shots of the ADMIN targets (targets.cjs, admin: true)
  * pixel by pixel and fails on any changed pixel outside the [data-student-preview] boxes (owner answer 3: the 3 student
  * previews inside the admin show the new look). Also writes a side-by-side contact sheet for the student targets.
- *   node scripts/fixtures/screenshots/compare-screens.cjs [--out <dir>]
+ *   node scripts/fixtures/screenshots/compare-screens.cjs [--out <dir>] [--set p2]   (p1 = the default set; another set
+ *   reads <set>-before / <set>-after and writes <set>-sheets, element crops (-el.png) side by side too)
  */
 'use strict';
 const fs = require('fs');
@@ -17,7 +18,10 @@ const arg = (k, d) => {
 const OUT = path.resolve(arg('out', path.join(os.tmpdir(), 'cl-design-v2-screens')));
 const PROJECT = path.resolve(__dirname, '../../..');
 const sharp = require(require.resolve('sharp', { paths: [PROJECT] }));
-const targets = require(path.join(__dirname, 'targets.cjs'));
+const SET = arg('set', 'p1');
+const all = require(path.join(__dirname, 'targets.cjs'));
+const targets = SET === 'p1' ? all : all.sets[SET];
+const D = (k) => (SET === 'p1' ? k : `${SET}-${k}`);
 
 const inBox = (x, y, boxes) => boxes.some((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
 const boxesOf = (f) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')).boxes || [] : []);
@@ -27,8 +31,8 @@ const boxesOf = (f) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')
   let fail = 0;
   for (const t of targets.pages.filter((p) => p.admin)) {
     for (const vp of ['phone', 'desktop']) {
-      const a = path.join(OUT, 'before', `${t.name}-${vp}.png`);
-      const b = path.join(OUT, 'after', `${t.name}-${vp}.png`);
+      const a = path.join(OUT, D('before'), `${t.name}-${vp}.png`);
+      const b = path.join(OUT, D('after'), `${t.name}-${vp}.png`);
       if (!fs.existsSync(a) || !fs.existsSync(b)) {
         fail++;
         lines.push(`FAIL ${t.name}-${vp}: missing shot`);
@@ -58,16 +62,16 @@ const boxesOf = (f) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')
     }
   }
   // contact sheets (before | after) for the student targets, for the owner
-  const sheets = path.join(OUT, 'sheets');
+  const sheets = path.join(OUT, D('sheets'));
   fs.mkdirSync(sheets, { recursive: true });
-  const labelSvg = (w, text) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="56"><rect width="100%" height="100%" fill="#18191b"/><text x="20" y="37" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="700" fill="#ffffff">${text}</text></svg>`);
+  const labelSvg = (w, text) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="56"><rect width="100%" height="100%" fill="#18191b"/><text x="20" y="37" font-family="Segoe UI, Arial, sans-serif" font-size="${Math.max(11, Math.min(24, Math.floor(w / 16)))}" font-weight="700" fill="#ffffff">${text}</text></svg>`);
   const BEFORE = arg('before-label', 'BEFORE — main (today)');
   const AFTER = arg('after-label', 'AFTER — DESIGN-V2-1 P1');
   // student pages, plus one admin page as the visible zero-pixel sample
   for (const t of targets.pages.filter((p) => !p.admin || p.name === 'admin-dashboard')) {
-    for (const vp of ['phone', 'desktop']) {
-      const a = path.join(OUT, 'before', `${t.name}-${vp}.png`);
-      const b = path.join(OUT, 'after', `${t.name}-${vp}.png`);
+    for (const vp of [...['phone', 'desktop'], ...(t.el ? ['phone-el', 'desktop-el'] : [])]) {
+      const a = path.join(OUT, D('before'), `${t.name}-${vp}.png`);
+      const b = path.join(OUT, D('after'), `${t.name}-${vp}.png`);
       if (!fs.existsSync(a) || !fs.existsSync(b)) continue;
       const [ma, mb] = await Promise.all([sharp(a).metadata(), sharp(b).metadata()]);
       const gap = 24;

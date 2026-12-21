@@ -144,7 +144,7 @@ async function offline() {
     // BRAND-2 structure (glass, categorical scales, semantic layer) is unchanged
     const SPEC = {
       brand: '#475bff', 'primary-700': '#3a4beb', 'primary-800': '#2f3ecc', 'primary-900': '#2a3587', 'accent-400': '#8c98ff', 'accent-text': '#0471ac',
-      'hero-accent-text': '#ffffff', 'success-600': '#16a34a', 'danger-600': '#dc2626', 'warning-600': '#ea580c', fg: '#18191b', 'fg-muted': '#5b6070',
+      'hero-accent-text': '#ffffff', 'success-600': '#12805c', 'danger-600': '#d92912', 'warning-600': '#ea580c', fg: '#18191b', 'fg-muted': '#5b6070',
       canvas: '#f5f6fa', surface: '#ffffff', line: '#e6e8ef', 'on-accent': '#18191b', link: '#3a4beb',
       'subject-blue': '#475bff', 'subject-teal': '#0d9488', 'subject-violet': '#7c3aed', 'subject-cyan': '#0471ac', 'subject-rose': '#e11d48', 'subject-slate': '#475569',
     };
@@ -377,7 +377,8 @@ async function offline() {
 
   await test('C-09 categorical tokens drive subject / section colours; no hue collapse into the primary', () => {
     // BRAND-3 (#84): legacy cyan-* is now the brand accent (cyan); the other hues stay on the categorical scales
-    const LEGACY = { violet: 'cat-violet', purple: 'cat-violet', fuchsia: 'cat-violet', teal: 'cat-teal', cyan: 'accent', green: 'cat-teal', lime: 'cat-teal', rose: 'cat-rose', pink: 'cat-rose' };
+    // DESIGN-V2-1 P2: legacy green-* is the success green (D5), no longer teal — a "green" class means correct / done
+    const LEGACY = { violet: 'cat-violet', purple: 'cat-violet', fuchsia: 'cat-violet', teal: 'cat-teal', cyan: 'accent', green: 'success', emerald: 'success', lime: 'cat-teal', rose: 'cat-rose', pink: 'cat-rose' };
     const bad = Object.entries(LEGACY).filter(([n, to]) => vars[`color-${n}-600`] !== `var(--color-${to}-600)`).map(([n]) => n);
     assert(bad.length === 0, `legacy hues not on categorical scales: ${bad.join(', ')}`);
     const sc = read('lib/ui/subject-colors.ts');

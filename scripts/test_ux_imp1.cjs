@@ -47,9 +47,11 @@ function check(over = {}) {
   const ui = read('components/auth/auth-ui.tsx');
   const pf = read('components/auth/password-field.tsx');
   const bound = (src) => /<label htmlFor=\{id\}/.test(src) && /\bid=\{id\}/.test(src);
-  if (!/<AuthInput ref=\{emailRef\} id="login-email" label="Email" name="email" type="email"/.test(lf) || !/<PasswordField\s+id="login-password"\s+name="password"\s+label="Password"/.test(lf) || !bound(ui) || !bound(pf) || !/export const FIELD_CLASS =\s*"[^"]*\bh-12\b/.test(ui)) fail('I-1 login fields not labelled (label ↔ input by id) with 48 px inputs');
+  if (!/<AuthInput ref=\{emailRef\} id="login-email" label="Email" name="email" type="email"/.test(lf) || !/<PasswordField\s+(?:ref=\{passwordRef\}\s+)?id="login-password"\s+name="password"\s+label="Password"/.test(lf) || !bound(ui) || !bound(pf) || !/export const FIELD_CLASS =\s*"[^"]*\bh-12\b/.test(ui)) fail('I-1 login fields not labelled (label ↔ input by id) with 48 px inputs');
   if ((lf.match(/<h1\b/g) || []).length !== 0 || (lf.match(/<AuthHeading\b/g) || []).length !== 1 || (ui.match(/<h1\b/g) || []).length !== 1) fail('I-1 login: not exactly one <h1>');
-  if (!/<AuthAlert ref=\{alertRef\} id="login-error"/.test(lf) || !/<AuthNotice text=\{notice\.text\}/.test(lf) || !/role="alert"/.test(ui) || !/role="status"/.test(ui)) fail('I-1 login errors / notices not announced (role alert / status)');
+  // DESIGN-V2-1 P2 (owner 20 Dec 2026, option B): the form-level error is THE shared FormError line (role="alert"), no box
+  const fe = read('components/forms/form-error.tsx');
+  if (!/<FormError ref=\{alertRef\} id="login-error"/.test(lf) || !/<AuthNotice text=\{notice\.text\}/.test(lf) || !/role="alert"/.test(fe) || !/role="status"/.test(ui)) fail('I-1 login errors / notices not announced (role alert / status)');
   if (/components\/ui\/legacy\/input|<label className="block text-xs/.test(lf)) fail('I-1 login still uses the legacy input / an unbound label');
   if ((lf.match(/inline-flex min-h-12 items-center/g) || []).length < 3) fail('I-1 login links < 48 px');
   // I-2

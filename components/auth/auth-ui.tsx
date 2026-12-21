@@ -1,13 +1,15 @@
 "use client";
 
 import { forwardRef, useEffect, useState, type InputHTMLAttributes, type ReactNode } from "react";
-import { AlertCircle, Check, ShieldCheck } from "lucide-react";
+import { Check, ShieldCheck } from "lucide-react";
 import { Icon } from "@/components/icons/icon";
+import { FieldError as FormFieldError, FIELD_ERROR_CLASS } from "@/components/forms/form-error";
 
 /**
  * AUTH-UX-1 (owner spec docs/design/AUTH_UX_V1_SPEC.md) — the small shared pieces of the auth pages. cl-* tokens only;
- * no emoji (Lucide utility icons via <Icon>); 48 px fields and buttons; errors coral (cl-coral-text) with an icon and a
- * border, tied to their field by aria-describedby; notices are neutral and fade after ~5 s, errors never fade.
+ * no emoji (Lucide utility icons via <Icon>); 48 px fields and buttons; notices are neutral and fade after ~5 s, errors
+ * never fade. DESIGN-V2-1 P2 (owner 20 Dec 2026, option B): student form errors are components/forms/form-error.tsx — a
+ * red field border + one line under the field, or one quiet line above the button; no alert box.
  */
 
 /** ADMIN-MFA-UX-1: optional `muted` tail for the two-tone heading (slate; only Poppins 600/700 are self-hosted); without it, unchanged markup */
@@ -45,25 +47,6 @@ export function AuthNotice({ text, code }: { text: string; code?: string }) {
   );
 }
 
-/** a form-level error (credentials, rate limit, network …): coral, role=alert, focusable so focus can move to it */
-export const AuthAlert = forwardRef<HTMLDivElement, { id: string; code?: string; children: ReactNode }>(function AuthAlert({ id, code, children }, ref) {
-  return (
-    <div ref={ref} id={id} role="alert" tabIndex={-1} data-auth-error={code ?? ""} className="flex items-start gap-2 rounded-xl border border-cl-coral-text bg-cl-coral-tint px-3.5 py-3 text-body-sm font-medium text-cl-coral-text outline-none">
-      <Icon icon={AlertCircle} size={18} className="mt-0.5 shrink-0" />
-      <span>{children}</span>
-    </div>
-  );
-});
-
-export function FieldError({ id, children }: { id: string; children: ReactNode }) {
-  return (
-    <p id={id} className="flex items-start gap-1.5 text-body-sm font-medium text-cl-coral-text" data-field-error="">
-      <Icon icon={AlertCircle} size={16} className="mt-0.5 shrink-0" />
-      <span>{children}</span>
-    </p>
-  );
-}
-
 export const FIELD_CLASS =
   "block h-12 w-full rounded-xl border bg-cl-white px-3.5 text-body text-cl-charcoal placeholder:text-cl-silver outline-none transition-[border-color,box-shadow] focus:border-cl-blue focus:ring-4 focus:ring-cl-blue-tint";
 
@@ -76,10 +59,12 @@ export interface AuthInputProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   /** extra content under the input (e.g. a hint), referenced by aria-describedby */
   hint?: ReactNode;
   hintId?: string;
+  /** the error code (lib/auth/messages.ts): the line carries it as data-auth-error and turns its fix into a link */
+  errorCode?: string | null;
 }
 
-/** a labelled 48 px field; an error turns the border coral and is announced through aria-describedby (no red asterisks) */
-export const AuthInput = forwardRef<HTMLInputElement, AuthInputProps>(function AuthInput({ id, label, error, aside, hint, hintId, className, ...rest }, ref) {
+/** a labelled 48 px field; an error turns the border red (FIELD_ERROR_CLASS) and puts one line under it, announced through aria-describedby (no red asterisks) */
+export const AuthInput = forwardRef<HTMLInputElement, AuthInputProps>(function AuthInput({ id, label, error, errorCode, aside, hint, hintId, className, ...rest }, ref) {
   const errId = `${id}-error`;
   const describedBy = [error ? errId : null, hint && hintId ? hintId : null].filter(Boolean).join(" ") || undefined;
   return (
@@ -90,9 +75,13 @@ export const AuthInput = forwardRef<HTMLInputElement, AuthInputProps>(function A
         </label>
         {aside}
       </div>
-      <input ref={ref} id={id} aria-invalid={error ? true : undefined} aria-describedby={describedBy} className={`${FIELD_CLASS} ${error ? "border-cl-coral-text" : "border-cl-line-2"} ${className ?? ""}`} {...rest} />
+      <input ref={ref} id={id} aria-invalid={error ? true : undefined} aria-describedby={describedBy} className={`${FIELD_CLASS} ${error ? FIELD_ERROR_CLASS : "border-cl-line-2"} ${className ?? ""}`} {...rest} />
       {hint}
-      {error && <FieldError id={errId}>{error}</FieldError>}
+      {error && (
+        <FormFieldError id={errId} code={errorCode}>
+          {error}
+        </FormFieldError>
+      )}
     </div>
   );
 });
@@ -129,7 +118,7 @@ export function SecurityWaiting() {
 /**
  * spec §3.8: the check failed / expired / never finished — Retry re-runs it (turnstile.reset).
  * SEC1D fix (owner, 2026-11-24): when the SERVER returned the captcha code (captcha-failed / captcha-required), the card
- * carries it as data-auth-error="<code>" — the same fixed code AuthAlert carries, so gates can read it. A client-only
+ * carries it as data-auth-error="<code>" — the same fixed code FormError carries, so gates can read it. A client-only
  * failure (the widget never finished) has no server code and no attribute.
  */
 export function SecurityCheckCard({ onRetry, code }: { onRetry: () => void; code?: string }) {

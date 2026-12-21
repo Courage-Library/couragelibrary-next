@@ -9,6 +9,7 @@ import { BrandIcon } from "@/components/icons/brand-icon";
 import { Icon } from "@/components/icons/icon";
 import type { TestResultSummary } from "@/services/assessment.service";
 import { useCoinsEnabled } from "@/lib/coins/flag-context";
+import { CoinChip } from "@/components/coins/coin";
 import { QuestionReviewCard } from "@/components/assessment/question-review-card";
 import { CandidateSecurityWatermark } from "@/components/assessment/candidate-security-watermark";
 import { JumpBar } from "@/components/result/jump-bar";
@@ -189,14 +190,14 @@ export function ResultViewClient({ data }: { data: TestResultSummary }) {
               </p>
               <dl className="mt-4 grid grid-cols-4 gap-1.5 lg:grid-cols-5 lg:gap-2" data-tiles="">
                 <Tile value={String(result.correctCount)} label="Correct" tone="green" />
-                <Tile value={String(result.incorrectCount)} label={analysis.negativeMarksLost > 0 ? `Wrong · ${fmtNum(-analysis.negativeMarksLost)}` : "Wrong"} tone="coral" />
+                <Tile value={String(result.incorrectCount)} label={analysis.negativeMarksLost > 0 ? `Wrong · ${fmtNum(-analysis.negativeMarksLost)}` : "Wrong"} tone="red" />
                 <Tile value={String(result.unansweredCount)} label="Skipped · 0 marks" />
                 <Tile value={fmtPct(result.accuracyPercentage)} label="Accuracy" />
                 <Tile value={fmtClock(result.timeSpentSeconds)} label="Time used" className="max-lg:hidden" />
               </dl>
               {coinsEnabled && rewards && rewards.totalCoinsEarned > 0 && (
-                <p className="mt-3 text-body-sm text-cl-slate" data-coin-ui="">
-                  CL Coins earned for this test: +{rewards.totalCoinsEarned}
+                <p className="mt-3 text-body-sm" data-coin-ui="">
+                  <CoinChip amount={`+${rewards.totalCoinsEarned}`} label="coins earned for this test" />
                 </p>
               )}
             </div>
@@ -388,11 +389,11 @@ export function ResultViewClient({ data }: { data: TestResultSummary }) {
   );
 }
 
-function Tile({ value, label, tone, className }: { value: string; label: string; tone?: "green" | "coral"; className?: string }) {
+function Tile({ value, label, tone, className }: { value: string; label: string; tone?: "green" | "red"; className?: string }) {
   return (
     <div className={cn("flex min-w-0 flex-col-reverse rounded-xl border border-cl-line bg-cl-white px-2 py-2 lg:px-3", className)}>
       <dt className="text-caption leading-tight text-cl-slate">{label}</dt>
-      <dd className={cn("font-heading text-body-lg font-semibold tabular-nums lg:text-h3", tone === "green" ? "text-cl-result-green-text" : tone === "coral" ? "text-cl-coral-text" : "text-cl-charcoal")}>{value}</dd>
+      <dd className={cn("font-heading text-body-lg font-semibold tabular-nums lg:text-h3", tone === "green" ? "text-cl-result-green-text" : tone === "red" ? "text-cl-red-text" : "text-cl-charcoal")}>{value}</dd>
     </div>
   );
 }
@@ -532,7 +533,7 @@ function ReviewList({
                     data-review-row={st}
                   >
                     <span className="shrink-0 font-semibold text-cl-charcoal tabular-nums">Q {q.questionOrder}</span>
-                    <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-caption font-semibold", st === "wrong" ? "bg-cl-coral-tint text-cl-coral-text" : st === "correct" ? "bg-cl-state-answered-tint text-cl-result-green-text" : "bg-cl-cloud text-cl-slate")}>
+                    <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-caption font-semibold", st === "wrong" ? "bg-cl-red-tint text-cl-red-text" : st === "correct" ? "bg-cl-state-answered-tint text-cl-result-green-text" : "bg-cl-cloud text-cl-slate")}>
                       {statusChip(q)}
                     </span>
                     <span className="min-w-0 flex-1 truncate text-cl-charcoal"><UnderlineText text={q.questionText} /></span>

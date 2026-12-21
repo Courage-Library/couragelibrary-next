@@ -3,7 +3,8 @@
 import { forwardRef, useState, type ReactNode } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Icon } from "@/components/icons/icon";
-import { FieldError, FIELD_CLASS } from "@/components/auth/auth-ui";
+import { FIELD_CLASS } from "@/components/auth/auth-ui";
+import { FieldError, FIELD_ERROR_CLASS } from "@/components/forms/form-error";
 
 /** AUTH-UX-1: the REAL rule (lib/auth/messages.ts isAcceptablePassword: ≥ 8 characters with a letter and a digit) */
 export const PASSWORD_HINT = "At least 8 characters, with a letter and a number";
@@ -29,8 +30,8 @@ export const STRENGTH_LABEL = ["", "weak", "fair", "good", "strong"] as const;
  */
 export const PasswordField = forwardRef<
   HTMLInputElement,
-  { id: string; name: string; label: string; autoComplete: "current-password" | "new-password"; error?: string | null; aside?: ReactNode; withStrength?: boolean; required?: boolean }
->(function PasswordField({ id, name, label, autoComplete, error, aside, withStrength = false, required = true }, ref) {
+  { id: string; name: string; label: string; autoComplete: "current-password" | "new-password"; error?: string | null; errorCode?: string | null; aside?: ReactNode; withStrength?: boolean; required?: boolean }
+>(function PasswordField({ id, name, label, autoComplete, error, errorCode, aside, withStrength = false, required = true }, ref) {
   const [visible, setVisible] = useState(false);
   const [value, setValue] = useState("");
   const errId = `${id}-error`;
@@ -57,7 +58,7 @@ export const PasswordField = forwardRef<
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           onChange={(e) => setValue(e.target.value)}
-          className={`${FIELD_CLASS} pr-14 ${error ? "border-cl-coral-text" : "border-cl-line-2"}`}
+          className={`${FIELD_CLASS} pr-14 ${error ? FIELD_ERROR_CLASS : "border-cl-line-2"}`}
         />
         <button
           type="button"
@@ -75,7 +76,7 @@ export const PasswordField = forwardRef<
         <div id={hintId} className="flex flex-col gap-1.5" data-password-hint="">
           <div className="grid grid-cols-4 gap-1.5" aria-hidden="true" data-strength={strength}>
             {[1, 2, 3, 4].map((i) => (
-              <span key={i} className={`h-1 rounded-full ${i <= strength ? (strength <= 1 ? "bg-cl-coral" : strength === 2 ? "bg-warning-500" : "bg-success-600") : "bg-cl-line"}`} />
+              <span key={i} className={`h-1 rounded-full ${i <= strength ? (strength <= 1 ? "bg-cl-red" : strength === 2 ? "bg-warning-500" : "bg-success-600") : "bg-cl-line"}`} />
             ))}
           </div>
           <p className="text-caption text-cl-slate">
@@ -84,7 +85,11 @@ export const PasswordField = forwardRef<
           </p>
         </div>
       )}
-      {error && <FieldError id={errId}>{error}</FieldError>}
+      {error && (
+        <FieldError id={errId} code={errorCode}>
+          {error}
+        </FieldError>
+      )}
     </div>
   );
 });

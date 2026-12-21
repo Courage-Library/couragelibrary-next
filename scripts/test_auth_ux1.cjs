@@ -10,8 +10,11 @@
  *       callback BLOCKS (the action is never called); ticked → ageConfirmed === true. Server enforcement unchanged
  *       (the age-required check before signUp; the Google refusal — pinned by AGE-18 / AUTH-HARDEN-1)
  *   A-3 sign-in has no consent box and never sends the consent (googleCallbackDecision "login" → without)
- *   A-4 generic credential error: "Email or password is incorrect. Try again or reset your password." — form-level,
- *       never under the email field; no error text says an account exists / does not exist
+ *   A-4 generic credential error: "Email or password is incorrect. Try again or reset your password." — never under the
+ *       email field; no error text says an account exists / does not exist. DESIGN-V2-1 P2 (owner 20 Dec 2026, form
+ *       errors option B, re-pointed from "form-level"): the line sits UNDER the password field (aria-invalid +
+ *       aria-describedby → the line, role="alert", data-auth-error), its text is exactly the message (the fix words
+ *       "reset your password" are a real link to /auth/forgot-password); no alert box
  *   A-5 eye toggle a11y: a real <button type="button">, aria-label "Show password" / "Hide password", aria-pressed,
  *       aria-controls the input; autocomplete current-password / new-password; inputmode / autocomplete email
  *   A-6 Turnstile: interaction-only, no space reserved until Cloudflare shows the widget; the submit stays ENABLED; no
@@ -176,10 +179,15 @@ function checkCredentialError(overrides = {}) {
   assert(msgs.AUTH_ERRORS['invalid-credentials'] === want, `credential text: ${msgs.AUTH_ERRORS['invalid-credentials']}`);
   const html = render('login', { google: null, captcha: null, signupOpen: true, preview: { state: { error: want, code: 'invalid-credentials' } } }, overrides);
   const field = html.slice(html.indexOf('data-auth-field="email"'), html.indexOf('data-auth-field="password"'));
-  assert(/role="alert"[^>]*data-auth-error="invalid-credentials"|data-auth-error="invalid-credentials"[^>]*role="alert"|id="login-error" role="alert"/.test(html) && html.includes(want.replace(/'/g, '&#x27;')) && !field.includes('incorrect'), 'credential error not form-level');
+  const pw = html.slice(html.indexOf('data-auth-field="password"'));
+  const line = (pw.match(/<p id="login-password-error" role="alert"[^>]*data-auth-error="invalid-credentials"[^>]*>([\s\S]*?)<\/p>/) || [])[1] || '';
+  const text = line.replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'");
+  assert(line && text === want && !field.includes('incorrect'), 'credential error not under the password field with the exact text');
+  assert(/aria-invalid="true" aria-describedby="login-password-error"/.test(pw) && /<a [^>]*href="\/auth\/forgot-password"[^>]*>reset your password<\/a>/.test(line), 'credential line: field not marked / described, or no reset link');
+  assert(!/rounded-xl border[^"]*bg-cl-(?:coral|red)-tint/.test(html), 'an alert box on the sign-in form');
   const all = [...Object.values(msgs.AUTH_ERRORS), ...Object.values(msgs.AUTH_NOTICES).map((n) => n.text)];
   assert(!all.some((t) => /no account|not registered|already (registered|exists)|does not exist|user not found|unknown email/i.test(t)), 'a text reveals whether an account exists');
-  return 'exact text · form-level · nothing reveals an account';
+  return 'exact text · under the password field + reset link · no box · nothing reveals an account';
 }
 
 function checkEye(overrides = {}) {
@@ -264,7 +272,7 @@ function checkPreview() {
 test('A-1 no age number on any auth screen (pages, notices, errors, panel, consent, confirm page)', () => checkNoAge());
 test('A-2 sign-up cannot proceed (email or Google) without the consent', () => checkConsent());
 test('A-3 sign-in: no consent box, never sends the consent', () => checkSignIn());
-test('A-4 generic credential error, form-level; nothing reveals an account', () => checkCredentialError());
+test('A-4 generic credential error under the password field (option B); nothing reveals an account', () => checkCredentialError());
 test('A-5 eye toggle a11y + autocomplete', () => checkEye());
 test('A-6 Turnstile: interaction-only, 8 s wait, card + Retry, submit enabled', () => checkTurnstile());
 test('A-7 brand-panel claims: static true features; early access only when the switch is off', () => checkClaims());

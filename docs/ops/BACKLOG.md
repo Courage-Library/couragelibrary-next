@@ -33,7 +33,36 @@ failure is printed, the exit code stays non-zero if any failed; the run-quiet su
 per-page time cap and the SMOKE time budget (measure the all-pages run in CI first). Pin: an offline gate with a negative
 control (two broken pages → both reported). Not in RBAC-FIX; its own lane.
 
-## DESIGN-V2-1 — student side on Design System v2 (owner, 2026-12-19): P0 RELEASED (main + prod b1129570); P1 APPROVED by the owner 20 Dec 2026 (#127: before/after screenshots on the local fake Supabase, admin zero-pixel 30/30), named steps in DESIGN_SYSTEM.md §1.7; waits for "release" (UI-only, no dispatch)
+## DESIGN-V2-1 — student side on Design System v2 (owner, 2026-12-19): P0 RELEASED (main + prod b1129570); P1 RELEASED 20 Dec 2026 (main + prod 95209fcf, owner-approved #127, no dispatch; named steps in DESIGN_SYSTEM.md §1.7); P2 BUILT locally (feat/design-v2-1-p2), waits for the owner's screenshot approval, then "release" (UI-only, no dispatch)
+
+**P2 (owner 20 Dec 2026, built locally):** status colours on D5 — status TEXT #0E7A52 / #B42318 (success-700 / danger-700,
+cl-result-green-text, cl-red-text), the locked colours for borders / icons / fills (#12805C on #E7F6EF, #D92912 on #FDECEA:
+success / danger 600 + 50, cl-red / cl-red-tint); coral out of the wrong answers (result tiles, result list chips, the review
+card) and the auth errors (alert, field error, field border, consent outline, weak-password bar, /confirm-age alert);
+`green-*` aliases success (no longer teal; `emerald-*` already did); the coin on the LOCKED 5 Dec tokens (components/coins/coin.tsx
+CoinIcon + CoinChip, CSS coin rules only), the three 4 Dec coin tokens retired, the expo coin glow and its gold scene glow
+removed. Gates: BRAND-1 (B-01 values, B-06 no coral wrong answer, B-08 the 9 locked coin tokens + no glow), BRAND-2 C-09,
+ADMIN-PALETTE-PIN P-9 (retired tokens, 236 tokens pinned), SIGNIN-REDESIGN-1 class-only re-pin. Left coral (not wrong
+answers, owner to decide): the result delta chip when the score fell, the weak-topic accuracy bar, the "too slow" pace chip;
+the landing / expo / sign-in carousel illustrations of a wrong answer.
+**AUTH-UI-SPLIT (OPEN, owner 20 Dec 2026, follows DESIGN-V2-1 P2):** components/auth/auth-ui.tsx is "use client", so
+every page that imports it ships all of its client code. /confirm-age (a server page) and the set-new-password form use only
+AuthHeading, PRIMARY_BUTTON_CLASS and FIELD_CLASS from it. Move those three into a plain (non-client) module that auth-ui
+re-exports; re-point the gates that read them in auth-ui (UX-IMP-1 I-1, AUTH-UX-1, BRAND-2, ADMIN-MFA-UX-1). Done = /confirm-age
+and /auth/update-password back under their pre-P2 caps (108.0 / 113.0 KiB), then LOWER those caps in
+scripts/ci/route-js-budget.json (route-js-budget --write); sign-in / sign-up / forgot lowered too if they come back under.
+P2 raised 5 caps by one 0.5 KiB step ("P2 form-error feature cost; ~9 KiB of waste removed first").
+
+**P2 APPROVED (owner 20 Dec 2026). Coral decisions:** coral STAYS on the score-went-down chip, the weak-topic bars and
+the "too slow" chip (room to improve, #125); the wrong answer in the landing / expo / sign-in carousel pictures moved to
+the locked red (BRAND-1 B-06 pins it); the unused `cl-result-coral-surface` token retired. Release: ONE live dispatch
+(auth markup changed).
+**P2 form errors (owner 20 Dec 2026, option B, DESIGN_SYSTEM.md §8.5):** no alert box — one shared
+`components/forms/form-error.tsx` (FieldError: locked red field border + one line under the field; FormError: one quiet
+line above the button; the fix as a real link; role="alert", aria-describedby). Applied in P2 to sign-in (the credentials
+error under the password field), sign-up, forgot password, set new password and the Google button; gate
+DESIGN-V2-FORM-ERRORS. **P4 moves every other form** (settings, profile, onboarding, /confirm-age, support …); the admin MFA
+panel keeps the old box until ADMIN-PALETTE-V3.
 
 **Done in P0 (no visible change, released 19 Dec, b1129570):** gate DESIGN-V2-LEDGER (§10 drift ledger as a ratchet, student + admin, baseline
 `docs/reports/ux/DESIGN_V2_LEDGER.json`), ROUTE-JS-BUDGET in server-checks (`scripts/ci/route-js-budget.json`, caps =

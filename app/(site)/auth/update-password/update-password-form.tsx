@@ -3,7 +3,8 @@
 import { useActionState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { updatePasswordAction } from "@/app/(site)/auth/actions";
-import { AuthAlert, AuthHeading, PRIMARY_BUTTON_CLASS } from "@/components/auth/auth-ui";
+import { AuthHeading, PRIMARY_BUTTON_CLASS } from "@/components/auth/auth-ui";
+import { FormError } from "@/components/forms/form-error";
 import { PasswordField } from "@/components/auth/password-field";
 import { errorSlot } from "@/components/auth/auth-errors";
 import type { AuthPreview } from "@/app/(site)/auth/login/login-form";
@@ -18,7 +19,7 @@ export function UpdatePasswordForm({ preview }: { preview?: AuthPreview }) {
   const slot = state?.error ? errorSlot(state.code) : null;
   const pwRef = useRef<HTMLInputElement>(null);
   const confirmRef = useRef<HTMLInputElement>(null);
-  const alertRef = useRef<HTMLDivElement>(null);
+  const alertRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (!state?.error) return;
     if (slot === "password") pwRef.current?.focus();
@@ -35,12 +36,12 @@ export function UpdatePasswordForm({ preview }: { preview?: AuthPreview }) {
         </p>
       ) : (
         <form action={formAction} className="flex flex-col gap-4" data-auth-form="update-password">
-          <PasswordField ref={pwRef} id="reset-password" name="password" label="New password" autoComplete="new-password" withStrength error={slot === "password" ? state?.error : null} />
-          <PasswordField ref={confirmRef} id="reset-confirm" name="confirmPassword" label="Confirm new password" autoComplete="new-password" error={slot === "confirmPassword" ? state?.error : null} />
+          <PasswordField ref={pwRef} id="reset-password" name="password" label="New password" autoComplete="new-password" withStrength error={slot === "password" ? state?.error : null} errorCode={state?.code} />
+          <PasswordField ref={confirmRef} id="reset-confirm" name="confirmPassword" label="Confirm new password" autoComplete="new-password" error={slot === "confirmPassword" ? state?.error : null} errorCode={state?.code} />
           {state?.error && slot !== "password" && slot !== "confirmPassword" && (
-            <AuthAlert ref={alertRef} id="reset-error" code={state.code ?? ""}>
+            <FormError ref={alertRef} id="reset-error" code={state.code ?? ""}>
               {state.error}
-            </AuthAlert>
+            </FormError>
           )}
           <button type="submit" className={PRIMARY_BUTTON_CLASS} aria-busy={isPending} data-auth-submit="">
             {isPending ? "Updating…" : "Update password"}

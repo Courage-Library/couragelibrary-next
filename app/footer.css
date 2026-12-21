@@ -186,17 +186,12 @@ a.cl-ft__a:hover,
   color: var(--color-cl-charcoal);
   font-size: 13.5px;
 }
+/* DESIGN-V2-1 P2: the LOCKED 5 Dec coin (components/coins/coin.tsx), no longer a "C" on a blue disc */
 .cl-ft__coin {
   flex: none;
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 34px;
   height: 34px;
-  border-radius: 50%;
-  background: var(--color-cl-blue-tint);
-  color: var(--color-cl-charcoal);
-  font: 700 13px var(--font-poppins), sans-serif;
 }
 /* the signature line — decorative (aria-hidden), very light, wraps on phones */
 .cl-ft__sig {

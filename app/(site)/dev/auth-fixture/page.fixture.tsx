@@ -15,6 +15,7 @@ import { AUTH_ERRORS } from "@/lib/auth/messages";
  *   - nothing is submitted: the states come from the forms' fixture-only `preview` prop; the Turnstile key is Cloudflare's
  *     PUBLIC always-pass TEST key and the Google client id is a fake value (the page test blocks both providers' requests)
  * ?view= login-error | login-security | signup | signup-consent | forgot | reset
+ *        DESIGN-V2-1 P2 (form errors, option B): login-network | signup-error | forgot-error | reset-error | reset-expired
  */
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,21 @@ export default async function AuthFixturePage({ searchParams }: { searchParams: 
   switch (view) {
     case "login-error":
       body = <LoginForm google={FAKE_GOOGLE} captcha={TEST_CAPTCHA} signupOpen preview={{ state: { error: AUTH_ERRORS["invalid-credentials"], code: "invalid-credentials" } }} />;
+      break;
+    case "login-network":
+      body = <LoginForm google={FAKE_GOOGLE} captcha={TEST_CAPTCHA} signupOpen preview={{ state: { error: AUTH_ERRORS.generic, code: "generic" } }} />;
+      break;
+    case "signup-error":
+      body = <SignupForm google={FAKE_GOOGLE} captcha={TEST_CAPTCHA} preview={{ state: { error: AUTH_ERRORS["weak-password"], code: "weak-password" } }} />;
+      break;
+    case "forgot-error":
+      body = <ForgotPasswordForm captcha={TEST_CAPTCHA} preview={{ state: { error: AUTH_ERRORS["rate-limited"], code: "rate-limited" } }} />;
+      break;
+    case "reset-error":
+      body = <UpdatePasswordForm preview={{ state: { error: AUTH_ERRORS["password-mismatch"], code: "password-mismatch" } }} />;
+      break;
+    case "reset-expired":
+      body = <UpdatePasswordForm preview={{ state: { error: AUTH_ERRORS["session-missing"], code: "session-missing" } }} />;
       break;
     case "login-security":
       body = <LoginForm google={FAKE_GOOGLE} captcha={TEST_CAPTCHA} signupOpen preview={{ security: "failed" }} />;

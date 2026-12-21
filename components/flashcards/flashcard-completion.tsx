@@ -5,7 +5,8 @@ import React from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/legacy/button";
 import { Card } from "@/components/ui/legacy/card";
-import { CheckCircle2, Coins, RotateCcw } from "lucide-react";
+import { CheckCircle2, RotateCcw } from "lucide-react";
+import { CoinChip } from "@/components/coins/coin";
 
 interface FlashcardCompletionProps {
   deckTitle: string;
@@ -51,9 +52,8 @@ export function FlashcardCompletion({
         </div>
 
         {coinsEnabled && (
-          <div className="p-3 rounded-2xl bg-accent-50/60 border border-accent-200 flex items-center justify-center gap-2 text-xs font-bold text-accent-900" data-coin-ui="">
-            <Coins className="w-4 h-4 text-accent-700 fill-accent-700" />
-            <span>Active Recall Coins Awarded to Wallet!</span>
+          <div className="flex" data-coin-ui="">
+            <CoinChip box label="Active recall coins added to your wallet" className="w-full text-xs" />
           </div>
         )}
 

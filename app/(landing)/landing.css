@@ -500,12 +500,13 @@
   font-weight: 700;
   font-size: 9.5px;
 }
+/* DESIGN-V2-1 P2 (owner 20 Dec 2026): a wrong answer in the pictures = the locked red, as in the app */
 .lp-popt--y {
-  border-color: var(--color-cl-coral);
-  background: var(--color-cl-result-coral-surface);
+  border-color: var(--color-cl-red);
+  background: var(--color-cl-red-tint);
 }
 .lp-popt--y em {
-  color: var(--color-cl-coral-text);
+  color: var(--color-cl-red-text);
 }
 .lp-popt--c {
   border-color: var(--color-cl-result-green);
@@ -726,18 +727,18 @@
   color: var(--color-cl-result-green-text);
 }
 .lp-op--y {
-  border-color: var(--color-cl-coral);
-  background: var(--color-cl-result-coral-surface);
+  border-color: var(--color-cl-red);
+  background: var(--color-cl-red-tint);
 }
 .lp-op--y i,
 .lp-op--y .lp-op__l {
-  border-color: var(--color-cl-coral);
-  color: var(--color-cl-coral-text);
+  border-color: var(--color-cl-red);
+  color: var(--color-cl-red-text);
 }
 .lp-qverdict {
   margin: 12px 0 0;
   font-weight: 700;
-  color: var(--color-cl-coral-text);
+  color: var(--color-cl-red-text);
 }
 .lp-qverdict--ok {
   color: var(--color-cl-result-green-text);

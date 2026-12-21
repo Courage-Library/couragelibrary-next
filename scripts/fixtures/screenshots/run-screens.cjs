@@ -34,6 +34,7 @@ const LABEL = arg('label');
 const PORT = Number(arg('port', 3390));
 const FAKE_PORT = Number(arg('fake-port', 54399));
 const OUT = path.resolve(arg('out', path.join(os.tmpdir(), 'cl-design-v2-screens')));
+const SET = arg('set', 'p1'); // targets.cjs: p1 = the default pages / env; any other = targets.sets[<name>]
 if (!/^(before|after)$/.test(LABEL || '')) {
   console.log('usage: run-screens.cjs --label before|after [--build] [--port 3390] [--fake-port 54399] [--project dir] [--out dir]');
   process.exit(2);
@@ -81,7 +82,9 @@ async function waitFor(url, ms) {
   if (envFiles.length) throw new Error(`refused: ${envFiles.join(', ')} in the project folder — next build would load real values; run in a worktree without .env files`);
   const { start } = require(path.join(TOOL, 'fake-supabase/server.cjs'));
   const data = require(path.join(TOOL, 'fake-supabase/data/student.cjs'))();
-  const targets = require(path.join(__dirname, 'targets.cjs'));
+  const all = require(path.join(__dirname, 'targets.cjs'));
+  const targets = SET === 'p1' ? all : all.sets && all.sets[SET];
+  if (!targets) throw new Error(`unknown --set ${SET}`);
   const fake = await start({ fixtureRun: true, port: FAKE_PORT, data });
   console.log(`fake Supabase on ${fake.url} (127.0.0.1 only, throwaway key)`);
   // a minimal allow-listed environment: nothing real (no Supabase URL / key, no token) can reach the fixture build
@@ -114,17 +117,30 @@ async function waitFor(url, ms) {
     const installed = fs.existsSync(pwDir) ? fs.readdirSync(pwDir).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse() : [];
     const exe = installed.map((d) => path.join(pwDir, d, 'chrome-win64', 'chrome.exe')).find((f) => fs.existsSync(f));
     const browser = await chromium.launch(exe ? { executablePath: exe } : {});
-    const dir = path.join(OUT, LABEL);
+    const dir = path.join(OUT, SET === 'p1' ? LABEL : `${SET}-${LABEL}`);
     fs.mkdirSync(dir, { recursive: true });
     const results = [];
     for (const t of targets.pages) {
       for (const [vp, size] of Object.entries(VIEWPORTS)) {
         const ctx = await browser.newContext({ viewport: size, deviceScaleFactor: 1, reducedMotion: 'reduce', locale: 'en-IN', timezoneId: 'Asia/Kolkata' });
+        // nothing leaves the machine: every request that is not the local build or the local fake is aborted (the auth
+        // fixture's test captcha would otherwise keep calling Cloudflare and the page never goes network-idle)
+        await ctx.route('**/*', (r) => (/^https?:\/\/127\.0\.0\.1[:/]/.test(r.request().url()) || /^(data|blob):/.test(r.request().url()) ? r.continue() : r.abort()));
         if (t.signedIn) await ctx.addCookies(fake.cookies().map((c) => ({ ...c, domain: '127.0.0.1', path: '/', httpOnly: false, sameSite: 'Lax' })));
         const page = await ctx.newPage();
         const resp = await page.goto(`${base}${t.path}`, { waitUntil: 'networkidle', timeout: 60000 });
         await page.addStyleTag({ content: '*,*::before,*::after{caret-color:transparent!important}' });
         await page.waitForTimeout(400);
+        // optional steps before the capture: keys (e.g. the expo's ArrowRight to a scene), one click (open a review card)
+        for (const k of t.keys || []) { await page.keyboard.press(k); await page.waitForTimeout(150); }
+        if (t.click) { await page.click(t.click, { timeout: 15000 }); await page.waitForTimeout(400); }
+        // optional element crop next to the full page (the review card, the coin chip …), at the real viewport
+        if (t.el) {
+          const el = await page.$(t.el);
+          if (el) { await el.evaluate((n) => window.scrollTo(0, n.getBoundingClientRect().top + window.scrollY - 200)); await page.waitForTimeout(300); // below the sticky bars
+            await el.screenshot({ path: path.join(dir, `${t.name}-${vp}-el.png`) }); }
+          else results.push(`${t.name}-${vp}: element ${t.el} NOT FOUND`);
+        }
         const file = path.join(dir, `${t.name}-${vp}.png`);
         // one resize to the page height measured at the real viewport, then a full-page capture from the top: the fixed
         // shell (sidebar, top bar) spans the page instead of one screen, and it is never drawn mid-page (the lesson page

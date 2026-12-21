@@ -5,7 +5,7 @@ import Script from "next/script";
 import { signInWithGoogleAction } from "@/app/(site)/auth/google-actions";
 import type { AuthState } from "@/app/(site)/auth/actions";
 import { googleCallbackDecision, googleRetryUrl } from "@/lib/auth/google-signin";
-import { AuthAlert } from "@/components/auth/auth-ui";
+import { FormError } from "@/components/forms/form-error";
 
 /**
  * AUTH-1 2b-1 (decision #66): "Continue with Google" via Google Identity Services, rendered on our own origin
@@ -118,9 +118,9 @@ export function GoogleSignInButton({
         </p>
       )}
       {result?.error && (
-        <AuthAlert id={`google-${surface}-error`} code={result.code ?? ""}>
+        <FormError id={`google-${surface}-error`} code={result.code ?? ""}>
           {result.error}
-        </AuthAlert>
+        </FormError>
       )}
     </div>
   );
