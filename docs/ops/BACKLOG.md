@@ -92,24 +92,19 @@ Owner 21 Dec: screenshots APPROVED; SIGNIN-REDESIGN-1 S-5 re-pin of mfa-ui.ts AP
 rebase, delete the fixture `.next`, full offline list + server-checks, push on "release", ONE live dispatch (auth; may
 share the day's dispatch per #141).
 
-## MFA-FACTOR-REMOVED-SESSION — priority HIGH (owner, 2026-12-21): team access needs AAL2 AND a factor that still exists
+## MFA-FACTOR-REMOVED-SESSION — migration 184, BUILT locally (sec/mfa-session-bound), NOT applied (owner APPROVED 2026-12-21)
 
-Step 0 (read-only, 21 Dec; report to the owner, NOT built — a security rule change: owner approval, built after the R-M
-flip). Findings:
-- Supabase (supabase/auth master, source read): deleting a factor — dashboard / `auth.admin.mfa.deleteFactor`
-  (`adminUserDeleteFactor`) and the user's unenroll alike — runs `factor.DowngradeSessionsToAAL1`: every session tied
-  to that factor gets `auth.sessions.aal = aal1`, `factor_id = NULL`; sessions are NOT ended. A refreshed access token
-  recomputes `aal` from the session's AMR claims → aal1.
-- The gap: an access token ALREADY issued keeps `"aal": "aal2"` until it expires (project JWT expiry; Supabase default
-  3600 s — not read here). Our one MFA rule, `fn_team__mfa_ok()` (178; every team check after 179 goes through it:
-  fn_is_owner, fn_is_team, fn_has_permission, fn_my_access → the app's mfaOk), reads only `auth.jwt() ->> 'aal'`. So a
-  session keeps full team access for up to one token lifetime after its factor is deleted (also after a sign-out
-  elsewhere — the token is still valid until it expires).
-Proposal (smallest change, one function, one migration, no new SECURITY DEFINER): `CREATE OR REPLACE` the INVOKER
-helper `fn_team__mfa_ok()` so that, when MFA is required, it needs the `aal2` claim AND the session row
-(`auth.sessions`, id = the token's `session_id`, same user) still at `aal2` AND a verified TOTP factor in
-`auth.mfa_factors` for `auth.uid()`. Malformed / missing `session_id` → deny (fails closed). Details, risks and the
-test plan: in the Step 0 report (21 Dec). Gates to update: test_page_auth, test_rbac_179, live test_rbac_178.
+Owner decision 21 Dec: "Session row + factor". When the DB flag is on, `fn_team__mfa_ok()` needs token aal2 AND the
+token's `auth.sessions` row (by `session_id`, same user) still aal2 AND a verified TOTP factor; a missing / malformed
+`session_id` → deny. One migration replaces that one INVOKER helper (no new SECURITY DEFINER, no grant, no data).
+Slot: right after the RBAC R-M flip, before RBAC-RB (180): backup, TLS, dry run, "go DB", apply, push on "release", one
+live dispatch. Conditions: (1) pre-apply `test_mfa_session_bound.cjs --check-claims` (real QA tokens carry
+`session_id`; any miss = STOP); (2) break-glass in docs/auth/ADMIN_MFA.md; (3) local tests + negative controls (done:
+14 deny cases, 6 broken variants caught, rollback round trip) and the live sign-out check (MFA-SIGNOUT-LIVE in CI).
+OPEN — owner decision: 18 live gates act as an MFA-verified admin with a claim-only token (`aal: 'aal2'`, no session
+row). With the flag on and 184 applied they are refused (proven locally: RBAC-178-LIVE 11 FAIL, RBAC-SWITCH-LIVE W-5).
+Proposed fix: one shared helper builds a real `auth.sessions` row (+ a fixture factor when the account has none)
+inside each gate's rolled-back transaction (pre-check C-4: the gate role may insert them).
 
 ## SMOKE-REPORT-ALL (owner, 2026-12-20 — RBAC-FIX): page smokes check every page and report all failures in one run
 

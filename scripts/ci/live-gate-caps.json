@@ -186,6 +186,14 @@
       "measured": 28,
       "cap": 600
     },
+    "MFA-SESSION-BOUND-LIVE": {
+      "measured": 10,
+      "cap": 180
+    },
+    "MFA-SIGNOUT-LIVE": {
+      "measured": 10,
+      "cap": 180
+    },
     "COURSE-UX-1-LIVE": {
       "measured": 60,
       "cap": 300

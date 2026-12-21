@@ -43,6 +43,48 @@ Admin and staff accounts use a TOTP authenticator app in addition to their passw
   the old entry in the app stops working. The key cannot be shown again: Supabase returns it only once, at enrolment.
 - No secret, key or recovery code is kept in this repository.
 
+## Session-bound rule (migration 184, MFA-FACTOR-REMOVED-SESSION)
+
+When the database flag is on, team access needs all three, checked on every request by `public.fn_team__mfa_ok()`:
+1. the access token says `aal2`;
+2. the token's `session_id` names an `auth.sessions` row of the same user that is still `aal2`;
+3. the account has a verified TOTP factor.
+
+Deleting a factor (Supabase downgrades that session row) or signing out (Supabase deletes the row) therefore ends team
+access at once, not when the token expires. A token without a well-formed `session_id` is refused.
+
+## Break-glass (the team is locked out of the admin studio)
+
+**Who:** the owner. The database credentials live only in the main checkout's `.env.local`, and this is a database
+write. Claude runs it only when the owner says so in chat ("go DB" for this break-glass).
+
+**When:** every team member is refused although they enter correct codes — for example, Supabase tokens stop carrying
+`session_id`, or the rule fails in a way nobody can pass.
+
+**Pick the smallest fix first:**
+
+- **A. 184 is the cause → roll back 184 only (MFA stays on).** This restores the claim-only rule of 178. Steps:
+  1. Check CI: no `ci-gates.yml` run in progress or queued
+     (`gh run list --workflow ci-gates.yml --status in_progress` and `--status queued` both empty).
+  2. Run one TLS check against GitHub, Vercel and Supabase. Stop if it shows `SELF_SIGNED_CERT_IN_CHAIN`.
+  3. Take a backup: `node scripts/db/backup.cjs pre-184-rollback --resilient`. It must verify 100 %.
+  4. Run `docs/database/rollback/184_rollback.sql` through the runbook's rollback path (one transaction).
+  5. Set the ledger row to `FAILED` with a note.
+- **B. Anything else → turn the database flag off.** Steps 1–3 as in A, then in `E:\Courage Library` (the main
+  checkout; tracked files must be clean — never stash or reset):
+  1. Note the current branch, then run `git fetch origin` and `git switch --detach origin/main`. The tool exists only
+     on main.
+  2. Dry run: `node scripts/db/set-admin-mfa-flag.cjs --off --reason "break-glass: <why>"`. It is rolled back and
+     prints booleans and counts only.
+  3. Apply: the same command with `--apply`. It writes one `SECURITY_MFA_FLAG` audit row.
+  4. Switch the checkout back to the branch you noted.
+
+  Effect: the database no longer asks for AAL2. Production still sets `ADMIN_MFA_REQUIRED=true` (`wrangler.jsonc`
+  vars), so the app still needs a token with `aal2`. Turning that off too is a code change plus a production deploy,
+  so it needs a "release".
+- **Afterwards:** fix the cause, then turn the flag back on with `--on --reason "<why>" --apply`. The lock-out guard
+  refuses this unless the Owner has a verified TOTP factor.
+
 ## CI QA accounts (AUTH-HARDEN-1, owner decision 2026-11-14: no exemptions)
 
 The CI identities `qa-admin@courage-library.test` and `qa-staff@courage-library.test` get MFA like every other admin

@@ -877,6 +877,7 @@ jobs:
             "$Q USERNAME-1-LIVE -- node scripts/live/test_username1.cjs" \
             "$Q ONBOARD-1-LIVE -- node scripts/live/test_onboard1.cjs" \
             "$Q RBAC-178-LIVE -- node scripts/live/test_rbac_178.cjs" \
+            "$Q MFA-SIGNOUT-LIVE -- node scripts/live/test_mfa_session_bound.cjs --signout-check" \
             "$Q PAY1-B1-LIVE -- node scripts/live/test_pay1_b1.cjs" \
             "$Q PAY1-B2A-LIVE -- node scripts/live/test_pay1_b2a.cjs" \
             "$Q PAY1-B2B-LIVE -- node scripts/live/test_pay1_b2b.cjs" \
@@ -1120,6 +1121,9 @@ jobs:
           # RBAC-FIX (dispatch 50631466351): the 973-cell decision matrix runs alone here, not in a parallel shard —
           # the runners are ~6x slower per round trip than a local run (28 s local, ~170 s expected); cap in live-gate-caps.json
           $Q RBAC-SWITCH-LIVE -- node scripts/live/test_rbac_switch.cjs
+          # MFA-FACTOR-REMOVED-SESSION (migration 184, owner 2026-12-21): the session-bound MFA rule case by case (rolled back),
+          # (the owner's sign-out check, MFA-SIGNOUT-LIVE, runs in the dbfree shard: it needs the QA TOTP secrets)
+          $Q MFA-SESSION-BOUND-LIVE -- node scripts/live/test_mfa_session_bound.cjs
       - name: Orphan-session check (always; never terminates)
         if: always()
         run: node scripts/ci/run-quiet.cjs --id DB-SESSIONS-POST -- node scripts/ci/db-sessions.cjs --fail-on-own-open
