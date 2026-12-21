@@ -15,6 +15,15 @@
  *        "Admin studio" back link anywhere (frame, layout, page); no emoji; success = "You're protected" + backup tip
  *   U-07 AuthShell / AuthHeading unchanged for every other auth page (no panel → the AUTH-UX-1 panel; no muted → no span)
  *   U-08 the fixture exists only in fixture builds (.fixture.tsx, notFound unless EXAM_UX_FIXTURE=1, never production)
+ * MFA-PAGE-FIX (owner, 21 Dec 2026 — UI + server read only; no DB change, no MFA rule change):
+ *   U-09 the first screen comes from the ACCOUNT's factors (firstMfaScreen): a removed factor never shows "already
+ *        verified"; the page reads user.factors from the guard's own cached read (guard first, no new read, no secret)
+ *        (negative control: the old session-level-first rule fails the factor-removed case)
+ *   U-10 "Setup not finished": an unconfirmed factor → the code screen for THAT factor (setup verify) + "Start setup
+ *        again" (= the unchanged enrol: unconfirmed factors removed, new key); no key / QR on it (negative control)
+ *   U-11 the setup key is always rendered under / beside the QR on step 2, at every width ("Can't scan? Enter this setup
+ *        key instead:"; the phone label when the QR is hidden); never hidden by a class (negative control)
+ *   U-12 the "authenticator was removed" note only on the removed case; never on a fresh setup
  * Run: node scripts/test_admin_mfa_ux1.cjs
  */
 const fs = require('fs');
@@ -82,7 +91,7 @@ const FID = '00000000-0000-4000-8000-00000000f1a0';
 const MASKED = UI.maskEmail('jane.fixture@example.test');
 const enrol = { factorId: FID, qr: QR, secret: KEY };
 const STATES = {
-  'setup-1': { stage: { kind: 'install' } },
+  'setup-1': { stage: { kind: 'install', removed: false } },
   'setup-2': { stage: { kind: 'scan', ...enrol } },
   'setup-3': { stage: { kind: 'code', ...enrol } },
   'setup-3-error': { stage: { kind: 'code', ...enrol }, error: 'wrong-code' },
@@ -90,10 +99,13 @@ const STATES = {
   return: { stage: { kind: 'verify', factorId: FID } },
   'return-error': { stage: { kind: 'verify', factorId: FID }, error: 'rate-limited' },
   already: { stage: { kind: 'already' } },
+  unfinished: { stage: { kind: 'unfinished', factorId: FID } },
+  'unfinished-error': { stage: { kind: 'unfinished', factorId: FID }, error: 'wrong-code' },
+  removed: { stage: { kind: 'install', removed: true } },
 };
 const render = (preview) =>
   renderToStaticMarkup(
-    React.createElement(AdminAuthFrame, null, React.createElement(AdminMfaPanel, { next: '/admin', maskedEmail: MASKED, account: React.createElement(MfaAccountRow, { masked: MASKED, inert: true }), helpHref: 'mailto:help@example.test', preview })),
+    React.createElement(AdminAuthFrame, null, React.createElement(AdminMfaPanel, { next: '/admin', first: { kind: 'install', removed: false }, maskedEmail: MASKED, account: React.createElement(MfaAccountRow, { masked: MASKED, inert: true }), helpHref: 'mailto:help@example.test', preview })),
   );
 const HTML = Object.fromEntries(Object.entries(STATES).map(([k, v]) => [k, render(v)]));
 const text = (h) => h.replace(/<[^>]+>/g, ' ').replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/\s+/g, ' ');
@@ -137,7 +149,9 @@ test('U-02 `next` handling unchanged: sanitizeAdminNext(next) on the page; open-
 test('U-03 MFA logic unchanged: same Supabase calls in the browser; nothing logged / stored / fetched; guard unchanged', () => {
   const p = read('components/admin/admin-mfa-panel.tsx');
   assert(/^"use client";/.test(p), 'panel is a client component');
-  const order = ['sb.auth.mfa.getAuthenticatorAssuranceLevel()', 'sb.auth.mfa.listFactors()', 'x.factor_type === "totp" && x.status !== "verified"', 'sb.auth.mfa.unenroll({ factorId: f.id })', 'sb.auth.mfa.enroll({ factorType: "totp"', 'sb.auth.mfa.challengeAndVerify({ factorId, code: code.trim() })'];
+  // MFA-PAGE-FIX: no browser read on load any more (the server page picks the first screen); enrol + verify unchanged
+  assert(!/getAuthenticatorAssuranceLevel|useEffect/.test(p), 'the panel must not decide the first screen in the browser');
+  const order = ['sb.auth.mfa.listFactors()', 'x.factor_type === "totp" && x.status !== "verified"', 'sb.auth.mfa.unenroll({ factorId: f.id })', 'sb.auth.mfa.enroll({ factorType: "totp"', 'sb.auth.mfa.challengeAndVerify({ factorId, code: code.trim() })'];
   let at = -1;
   for (const s of order) {
     const i = p.indexOf(s, at + 1);
@@ -159,7 +173,7 @@ test('U-04 setup vs return by state; secret / QR only on setup step 2 (negative 
   assert(steps(HTML['setup-1']) === 'current,upcoming,upcoming' && steps(HTML['setup-2']) === 'done,current,upcoming' && steps(HTML['setup-3']) === 'done,done,current', 'step states');
   for (const k of ['setup-1', 'setup-2', 'setup-3']) assert((HTML[k].match(/aria-current="step"/g) || []).length === 1, `${k}: one aria-current step`);
   assert(HTML['setup-2'].includes(UI.groupKey(KEY)) && HTML['setup-2'].includes('JBSW Y3DP EHPK 3PXP') && HTML['setup-2'].includes(QR) && /alt="QR code for your authenticator app"/.test(HTML['setup-2']) && /Copy key/.test(HTML['setup-2']), 'step 2: QR + grouped key + Copy');
-  for (const k of ['setup-1', 'setup-3', 'setup-3-error', 'success', 'return', 'return-error', 'already']) assert(!HTML[k].includes(KEY) && !HTML[k].includes(UI.groupKey(KEY)) && !HTML[k].includes(QR), `${k}: secret / QR leaked`);
+  for (const k of ['setup-1', 'setup-3', 'setup-3-error', 'success', 'return', 'return-error', 'already', 'unfinished', 'unfinished-error', 'removed']) assert(!HTML[k].includes(KEY) && !HTML[k].includes(UI.groupKey(KEY)) && !HTML[k].includes(QR), `${k}: secret / QR leaked`);
   for (const k of ['return', 'return-error']) assert(!returnScreenProblems(HTML[k]).length, `${k}: ${returnScreenProblems(HTML[k])}`);
   assert(/I have an app — next/.test(HTML['setup-1']) && /Google Authenticator/.test(HTML['setup-1']) && /Back to scan/.test(HTML['setup-3']), 'setup buttons');
   assert(/data-mfa-panel="setup"/.test(HTML['setup-2']) && /data-mfa-panel="return"/.test(HTML.return) && /Admin studio<\/b> <span class="opacity-75">is protected/.test(HTML['setup-1']) && /One more step<\/b> <span class="opacity-75">to the admin studio/.test(HTML.return), 'brand panel by mode');
@@ -230,6 +244,116 @@ test('U-08 the fixture exists only in fixture builds', () => {
   assert(fs.existsSync(path.join(ROOT, 'app/(mfa-fixture)/layout.fixture.tsx')) && !fs.existsSync(path.join(ROOT, 'app/(mfa-fixture)/layout.tsx')) && !fs.existsSync(path.join(ROOT, 'app/(mfa-fixture)/dev/admin-mfa-fixture/page.tsx')), 'fixture-only extensions');
   assert(/"fixture\.tsx"/.test(read('next.config.ts')) && /EXAM_UX_FIXTURE === "1"/.test(read('next.config.ts')), 'pageExtensions gate');
   assert(/inert/.test(f) && !/supabase/i.test(f.replace(/\/\*[\s\S]*?\*\//, '')), 'fixture: inert sign-out, no Supabase');
+  return '';
+});
+
+// ---------------------------------------------------------------- MFA-PAGE-FIX
+const F = (id, status, created_at, factor_type = 'totp') => ({ id, factor_type, status, created_at, friendly_name: 'x' });
+const OLD_RULE = (factors, aal) => {
+  // the pre-fix browser rule: the session level first, the factors second (kept here only as the negative control)
+  if (aal === 'aal2') return { kind: 'already' };
+  const v = (Array.isArray(factors) ? factors : []).find((f) => f.factor_type === 'totp' && f.status === 'verified');
+  return v ? { kind: 'verify', factorId: v.id } : { kind: 'install' };
+};
+
+test('U-09 first screen from the ACCOUNT\'s factors; a removed factor never shows "already verified"; page reads the guard\'s own read', () => {
+  const V = F('f-ver', 'verified', '2026-12-01T00:00:00Z');
+  const U1 = F('f-old', 'unverified', '2026-12-20T06:00:00Z');
+  const U2 = F('f-new', 'unverified', '2026-12-21T06:00:00Z');
+  const cases = [
+    ['verified + AAL2', [V], 'aal2', { kind: 'already' }],
+    ['verified + AAL1 (return)', [V], 'aal1', { kind: 'verify', factorId: 'f-ver' }],
+    ['verified + no level', [V], null, { kind: 'verify', factorId: 'f-ver' }],
+    ['ISSUE 1: factor removed, session still AAL2', undefined, 'aal2', { kind: 'install', removed: true }],
+    ['factor removed, AAL2, empty list', [], 'aal2', { kind: 'install', removed: true }],
+    ['ISSUE 2: only an unconfirmed factor (AAL1)', [U1], 'aal1', { kind: 'unfinished', factorId: 'f-old' }],
+    ['unconfirmed + AAL2 (removed, then a setup left open)', [U1], 'aal2', { kind: 'unfinished', factorId: 'f-old' }],
+    ['two unconfirmed → the newest', [U1, U2], 'aal1', { kind: 'unfinished', factorId: 'f-new' }],
+    ['verified + unconfirmed → the verified one wins', [U2, V], 'aal1', { kind: 'verify', factorId: 'f-ver' }],
+    ['nothing (AAL1)', undefined, 'aal1', { kind: 'install', removed: false }],
+    ['odd input', 'nope', 'aal1', { kind: 'install', removed: false }],
+    ['bad entries ignored', [null, 7, { factor_type: 'totp', status: 'verified' }, { id: '', factor_type: 'totp', status: 'verified' }], 'aal2', { kind: 'install', removed: true }],
+    ['a verified phone factor is not a TOTP factor (no "removed" note)', [F('p1', 'verified', '2026-12-01', 'phone')], 'aal2', { kind: 'install', removed: false }],
+    ['unknown status is not "unconfirmed"', [F('f-x', 'weird', '2026-12-01')], 'aal1', { kind: 'install', removed: false }],
+  ];
+  for (const [name, factors, aal, want] of cases) {
+    const got = UI.firstMfaScreen(factors, aal);
+    assert(JSON.stringify(got) === JSON.stringify(want), `${name}: ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`);
+    assert(got.kind !== 'already' || (Array.isArray(factors) && factors.some((f) => f && f.factor_type === 'totp' && f.status === 'verified')), `${name}: "already" without a verified factor`);
+  }
+  // negative control: the old rule shows "already verified" for the removed factor and loses the unconfirmed one
+  assert(OLD_RULE(undefined, 'aal2').kind === 'already' && OLD_RULE([U1], 'aal1').kind === 'install', 'control: the old rule no longer reproduces the bug');
+  const bad = cases.filter(([, f, a, w]) => JSON.stringify(OLD_RULE(f, a)) !== JSON.stringify(w)).length;
+  assert(bad >= 4, `control: the old rule should fail several cases (${bad})`);
+  // the page: guard FIRST, then the cached access read (same request, no new read), factors + level → firstMfaScreen
+  const page = read(PAGE).replace(/\/\*[\s\S]*?\*\//g, '');
+  const awaits = page.match(/await [A-Za-z.]+\(/g) || [];
+  assert(awaits[0] === 'await requireTeamPage(' && awaits[1] === 'await getAccess(' && awaits.length === 2, `await order: ${awaits}`);
+  assert(/firstMfaScreen\(\(s\.user as \{ factors\?: unknown \}\)\.factors, s\.access\.aal\)/.test(page) && /first=\{first\}/.test(page), 'page: factors of the guard read → firstMfaScreen → first');
+  assert(!/createServerSupabaseClient|createClient|\.rpc\(|\.from\(|listFactors|getUser|service_role|admin\./.test(page), 'page: no new Supabase read / admin client');
+  const acc = read('lib/auth/access.ts');
+  assert(/export const getAccess = cache\(async \(\): Promise<AccessState> => \{/.test(acc) && /await getSessionState<SessionUser>\(supabase\)/.test(acc), 'getAccess stays the one cached getUser read');
+  // no MFA rule change: the session-level rule and the guards are untouched by this lane
+  assert(/return !required \|\| current === "aal2";/.test(read('lib/auth/mfa.ts')) && /const mfaOk = r\.mfa_ok && \(!mfaRequired \|\| aal === "aal2"\);/.test(acc), 'MFA rule unchanged');
+  return `${cases.length} cases · control: old rule fails ${bad}`;
+});
+
+const unfinishedProblems = (h) => {
+  const p = [];
+  if (!/Setup not finished/.test(h)) p.push('no "Setup not finished" heading');
+  if (!/Enter the 6-digit code from your authenticator app to finish\./.test(h)) p.push('no code instruction');
+  if ((h.match(/<input[^>]*id="mfa-code"/g) || []).length !== 1) p.push('no code field');
+  if (!/Verify and finish/.test(h)) p.push('no "Verify and finish"');
+  if (!/data-mfa-restart/.test(h) || !/Start setup again/.test(h)) p.push('no restart');
+  if (h.includes(KEY) || h.includes(UI.groupKey(KEY)) || h.includes(QR)) p.push('key / QR present');
+  return p;
+};
+test('U-10 "Setup not finished": the code for THAT factor + "Start setup again"; no key / QR (negative control: a fresh setup render fails)', () => {
+  for (const k of ['unfinished', 'unfinished-error']) assert(!unfinishedProblems(HTML[k]).length, `${k}: ${unfinishedProblems(HTML[k])}`);
+  const steps = (h) => (h.match(/data-step-state="(\w+)"/g) || []).map((x) => x.split('"')[1]).join(',');
+  assert(steps(HTML.unfinished) === 'done,done,current' && /data-mfa-panel="setup"/.test(HTML.unfinished), 'step 3 of the setup');
+  assert(text(HTML['unfinished-error']).includes(UI.MFA_COPY.wrongCode) && /aria-invalid="true"/.test(HTML['unfinished-error']), 'wrong code on the unfinished screen');
+  assert(/new QR code and key/.test(text(HTML.unfinished)) && /Delete the old Courage Library entry/.test(text(HTML.unfinished)), 'restart explains the new key');
+  const p = read('components/admin/admin-mfa-panel.tsx');
+  const block = (p.match(/\{stage\.kind === "unfinished" && \([\s\S]*?\n {8}\)\}/) || [''])[0];
+  assert(/codeForm\(stage\.factorId, true, "Verify and finish"\)/.test(block), 'code verifies the unconfirmed factor as a setup (setup = true)');
+  assert(/onClick=\{enrol\}/.test(block) && !/unenroll|enroll\(/.test(block), 'restart = the unchanged enrol (no new MFA call)');
+  // enrol still removes every unconfirmed totp factor before a new one (one open setup at most)
+  assert(/filter\(\(x\) => x\.factor_type === "totp" && x\.status !== "verified"\)\) await sb\.auth\.mfa\.unenroll/.test(p), 'enrol cleanup');
+  const ctl = unfinishedProblems(HTML['setup-1']);
+  assert(ctl.length >= 4, `control not caught: ${ctl}`);
+  const ctl2 = unfinishedProblems(HTML.unfinished.replace('data-mfa-restart', 'data-x'));
+  assert(ctl2.includes('no restart'), 'control 2: a missing restart is caught');
+  return 'control: ' + ctl.length + ' problems on a fresh setup';
+});
+
+const keyProblems = (h) => {
+  const p = [];
+  const code = (h.match(/<code[^>]*data-mfa-key=""[^>]*>[^<]*<\/code>/) || h.match(/<code[^>]*>[^<]*<\/code>/) || [''])[0];
+  if (!code.includes(UI.groupKey(KEY))) p.push('no key');
+  const cls = (code.match(/class="([^"]*)"/) || ['', ''])[1].split(/\s+/);
+  if (cls.some((c) => /^(\w+:)?(hidden|invisible|sr-only)$/.test(c))) p.push('key hidden at some width');
+  if (!/Can(&#x27;|')t scan\? Enter this setup key instead:/.test(h)) p.push('no "Can\'t scan?" label');
+  if (!/Choose &ldquo;Enter a setup key&rdquo;|Choose “Enter a setup key”/.test(h)) p.push('no phone label');
+  const qr = h.indexOf(QR);
+  if (qr < 0 || h.indexOf(UI.groupKey(KEY)) < qr) p.push('key not after the QR');
+  return p;
+};
+test('U-11 the setup key is always shown with the QR on step 2, at every width (negative control: a hidden key is caught)', () => {
+  const h = HTML['setup-2'];
+  assert(!keyProblems(h).length, keyProblems(h).join(', '));
+  assert(/<img[^>]*class="hidden size-\[150px\][^"]*sm:block"/.test(h), 'QR: desktop only (phones get the key)');
+  const ctl = keyProblems(h.replace(/(<code[^>]*class=")/, '$1hidden '));
+  assert(ctl.includes('key hidden at some width'), `control not caught: ${ctl}`);
+  const ctl2 = keyProblems(h.replace(/(<code[^>]*class=")/, '$1sm:hidden '));
+  assert(ctl2.includes('key hidden at some width'), 'control 2: sm:hidden caught');
+  return 'control: hidden + sm:hidden caught';
+});
+
+test('U-12 the "authenticator was removed" note only when the factor was removed; never on a fresh setup', () => {
+  assert(/data-mfa-removed/.test(HTML.removed) && text(HTML.removed).includes(UI.MFA_COPY.factorRemoved) && /I have an app — next/.test(HTML.removed), 'removed: note + the normal setup');
+  for (const k of Object.keys(HTML).filter((x) => x !== 'removed')) assert(!/data-mfa-removed/.test(HTML[k]), `${k}: removed note`);
+  assert(!/already verified/i.test(text(HTML.removed)), 'removed: never "already verified"');
   return '';
 });
 

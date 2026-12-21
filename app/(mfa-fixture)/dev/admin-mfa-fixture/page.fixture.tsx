@@ -12,6 +12,7 @@ import { maskEmail } from "@/lib/auth/mfa-ui";
  *   - the "secret" is the public RFC 6238 / Google Authenticator documentation example, and the "QR" is a locally drawn
  *     decorative pattern (it encodes nothing) — no real factor, key or code exists anywhere in this page
  * ?view= setup-1 | setup-2 | setup-3 | setup-3-error | success | return | return-error | already
+ *        | unfinished | unfinished-error | removed   (MFA-PAGE-FIX: setup never confirmed; factor removed in Supabase)
  */
 export const dynamic = "force-dynamic";
 
@@ -39,7 +40,7 @@ export default async function AdminMfaFixturePage({ searchParams }: { searchPara
   const view = (await searchParams).view;
   const enrolment = { factorId: FAKE_FACTOR, qr: fakeQr(), secret: DOC_EXAMPLE_KEY };
   const previews: Record<string, MfaPreview> = {
-    "setup-1": { stage: { kind: "install" } },
+    "setup-1": { stage: { kind: "install", removed: false } },
     "setup-2": { stage: { kind: "scan", ...enrolment } },
     "setup-3": { stage: { kind: "code", ...enrolment }, code: "4821" },
     "setup-3-error": { stage: { kind: "code", ...enrolment }, error: "wrong-code" },
@@ -47,9 +48,12 @@ export default async function AdminMfaFixturePage({ searchParams }: { searchPara
     return: { stage: { kind: "verify", factorId: FAKE_FACTOR } },
     "return-error": { stage: { kind: "verify", factorId: FAKE_FACTOR }, error: "rate-limited" },
     already: { stage: { kind: "already" } },
+    unfinished: { stage: { kind: "unfinished", factorId: FAKE_FACTOR } },
+    "unfinished-error": { stage: { kind: "unfinished", factorId: FAKE_FACTOR }, error: "wrong-code" },
+    removed: { stage: { kind: "install", removed: true } },
   };
   const preview = previews[typeof view === "string" ? view : ""];
   if (!preview) notFound();
   const masked = maskEmail("jane.fixture@example.test");
-  return <AdminMfaPanel next="/admin" maskedEmail={masked} account={<MfaAccountRow masked={masked} inert />} helpHref="mailto:help@example.test" preview={preview} />;
+  return <AdminMfaPanel next="/admin" first={{ kind: "install", removed: false }} maskedEmail={masked} account={<MfaAccountRow masked={masked} inert />} helpHref="mailto:help@example.test" preview={preview} />;
 }

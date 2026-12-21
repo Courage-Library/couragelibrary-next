@@ -62,6 +62,21 @@ backup, TLS, exact SQL, rollback; the owner confirms the Owner account has an au
 Built (local, sec/rbac-rm): `scripts/db/set-admin-mfa-flag.cjs` (dry run default, lock-out guard, one audit row
 SECURITY_MFA_FLAG) + offline gate RBAC-RM. Status: step 1 waits for the owner.
 
+## MFA-PAGE-FIX (owner, 2026-12-21): /admin/mfa reads the account's factors — BUILT locally (fix/mfa-page-fix)
+
+Seen 21 Dec: (1) after the factor was removed in Supabase the page still said "You're already verified" (it decided on
+the session's `aal2` claim, which outlives the factor); (2) a setup never confirmed with a code was silently replaced on
+the next "I have an app — next"; (3) the text key under / beside the QR — confirmed shown at every width. Fix: UI +
+server read only (no DB change, no MFA rule change). The server page picks the first screen from `user.factors` of the
+guard's own cached read (`firstMfaScreen`, `lib/auth/mfa-ui.ts`); new screen **Setup not finished** (code for that
+factor, or **Start setup again**); a note when this session's factor was removed. Gates: ADMIN-MFA-UX-1 U-09..U-12
+(negative controls) + page checks M-5 (fixture build). Push after RBAC R-M closes, on the owner's "release". Release
+class: auth UI → the owner decides whether it needs a live dispatch (no DB function, no RLS, no guard changed).
+Open, not in this lane: **MFA-FACTOR-REMOVED-SESSION** — the MFA rule (`fn_team__mfa_ok`, `adminMfaSatisfied`) trusts the
+session's `aal` claim, so a session that verified before its factor was deleted keeps admin access until it ends
+(Supabase does not downgrade it, as far as the 21 Dec observation shows). Ending it would be an MFA rule change, which
+is the owner's call.
+
 ## SMOKE-REPORT-ALL (owner, 2026-12-20 — RBAC-FIX): page smokes check every page and report all failures in one run
 
 The signed-in page smokes (SMOKE-ADMIN-PAGES and the other page lists in scripts/smoke/signed-in-smoke.cjs) stop at the

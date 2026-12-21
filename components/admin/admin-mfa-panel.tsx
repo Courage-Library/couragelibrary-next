@@ -3,7 +3,10 @@
 /**
  * AUTH-1 2b-3 — TOTP enrol / verify with Supabase Auth MFA (browser client; the factor secret never touches our server or
  * database). ADMIN-MFA-UX-1 (docs/design/ADMIN_MFA_UX_V1_SPEC.md) redesigns the SCREENS only; the calls are unchanged:
- *   load:   getAuthenticatorAssuranceLevel + listFactors → AAL2 already / a verified factor (return screen) / none (setup)
+ *   first:  MFA-PAGE-FIX — the SERVER page picks the first screen from the account's factors + the session level
+ *           (firstMfaScreen, lib/auth/mfa-ui.ts): verified factor + AAL2 → already; verified factor → return; only an
+ *           unconfirmed factor → "Setup not finished" (enter the code, or start again); none → setup (with a note when
+ *           this AAL2 session's factor was removed). No browser read on load any more.
  *   setup:  step 1 (install, no call) → "I have an app — next": listFactors → unenroll every UNVERIFIED totp factor (a
  *           half-finished setup is cleaned up, never reused — a refresh mid-setup can never pile up factors) → enroll →
  *           step 2 (QR + key, in memory only) → step 3 (code) → challengeAndVerify → "You're protected" → validated next
@@ -11,7 +14,7 @@
  * The secret and QR live only in this component's state while setup is open (never logged, stored or sent anywhere but
  * Supabase); the return screen never has them. `next` arrives already sanitized by the server page (sanitizeAdminNext).
  */
-import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
+import { useId, useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Copy, ShieldCheck } from "lucide-react";
@@ -21,16 +24,13 @@ import { AuthHeading, PRIMARY_BUTTON_CLASS } from "@/components/auth/auth-ui";
 import { AuthAlert, FieldError } from "@/components/auth/admin-mfa-alerts";
 import { OtpInput } from "@/components/admin/mfa/otp-input";
 import { MfaBrandPanel, MfaSteps } from "@/components/admin/mfa/mfa-parts";
-import { MFA_COPY, groupKey, mfaErrorKind, mfaErrorMessage, type MfaErrorKind } from "@/lib/auth/mfa-ui";
+import { MFA_COPY, groupKey, mfaErrorKind, mfaErrorMessage, type MfaErrorKind, type MfaFirstScreen } from "@/lib/auth/mfa-ui";
 // the app's typed browser factory (returns AppSupabaseClient = SupabaseClient<Database>, TYPES-1 B6)
 import { createClient as browserSupabase } from "@/lib/supabase/client";
 
 type Enrolment = { factorId: string; qr: string; secret: string };
 export type MfaStage =
-  | { kind: "loading" }
-  | { kind: "fatal"; message: string }
-  | { kind: "already" }
-  | { kind: "install" }
+  | MfaFirstScreen
   | ({ kind: "scan" } & Enrolment)
   | ({ kind: "code" } & Enrolment)
   | { kind: "success" }
@@ -48,27 +48,15 @@ const SECONDARY_BUTTON_CLASS =
   "focus-ring inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border-[1.5px] border-cl-line bg-cl-white px-5 text-body font-semibold text-cl-charcoal hover:bg-cl-cloud disabled:cursor-not-allowed disabled:opacity-60";
 const APPS = ["Google Authenticator", "Microsoft Authenticator", "1Password"] as const;
 
-export function AdminMfaPanel({ next, maskedEmail, account, helpHref, preview }: { next: string; maskedEmail: string; account: ReactNode; helpHref: string | null; preview?: MfaPreview }) {
+export function AdminMfaPanel({ next, first, maskedEmail, account, helpHref, preview }: { next: string; first: MfaFirstScreen; maskedEmail: string; account: ReactNode; helpHref: string | null; preview?: MfaPreview }) {
   const router = useRouter();
-  const [stage, setStage] = useState<MfaStage>(preview?.stage ?? { kind: "loading" });
+  const [stage, setStage] = useState<MfaStage>(preview?.stage ?? first);
   const [code, setCode] = useState(preview?.code ?? "");
   const [error, setError] = useState<MfaErrorKind | "start-failed" | null>(preview?.error ?? null);
   const [copied, setCopied] = useState("");
   const [pending, start] = useTransition();
   const codeRef = useRef<HTMLInputElement>(null);
   const errId = useId();
-
-  useEffect(() => {
-    if (preview) return;
-    const sb = browserSupabase();
-    (async () => {
-      const [{ data: aal }, { data: factors, error }] = await Promise.all([sb.auth.mfa.getAuthenticatorAssuranceLevel(), sb.auth.mfa.listFactors()]);
-      if (error) return setStage({ kind: "fatal", message: MFA_COPY.statusFailed });
-      const verified = (factors?.totp ?? []).find((f) => f.status === "verified");
-      if (aal?.currentLevel === "aal2") return setStage({ kind: "already" });
-      setStage(verified ? { kind: "verify", factorId: verified.id } : { kind: "install" });
-    })();
-  }, [preview]);
 
   const goNext = () => {
     if (preview) return;
@@ -98,7 +86,7 @@ export function AdminMfaPanel({ next, maskedEmail, account, helpHref, preview }:
         const kind = mfaErrorKind(error);
         setCode("");
         if (kind === "expired" && setup) {
-          setStage({ kind: "install" });
+          setStage({ kind: "install", removed: false });
           setError("expired");
           return;
         }
@@ -158,7 +146,7 @@ export function AdminMfaPanel({ next, maskedEmail, account, helpHref, preview }:
     </form>
   );
 
-  const mode = stage.kind === "install" || stage.kind === "scan" || stage.kind === "code" || stage.kind === "success" ? "setup" : "return";
+  const mode = stage.kind === "install" || stage.kind === "scan" || stage.kind === "code" || stage.kind === "unfinished" || stage.kind === "success" ? "setup" : "return";
   const helpLink = helpHref ? (
     <a href={helpHref} className="focus-ring rounded font-semibold text-cl-blue-text hover:underline">
       {mode === "setup" ? "Get help" : "Contact support"}
@@ -169,15 +157,6 @@ export function AdminMfaPanel({ next, maskedEmail, account, helpHref, preview }:
     <AuthShell earlyAccess={false} panel={<MfaBrandPanel mode={mode} />} panelLabel="Why two-step verification">
       <div className="flex flex-col gap-5" data-admin-mfa={stage.kind}>
         {account}
-
-        {stage.kind === "loading" && <AuthHeading title="Two-step verification" sub="Checking your authenticator…" />}
-
-        {stage.kind === "fatal" && (
-          <>
-            <AuthHeading title="Two-step verification" sub="Required for the admin studio." />
-            <AuthAlert id="mfa-fatal">{stage.message}</AuthAlert>
-          </>
-        )}
 
         {stage.kind === "already" && (
           <>
@@ -192,6 +171,11 @@ export function AdminMfaPanel({ next, maskedEmail, account, helpHref, preview }:
           <>
             <AuthHeading title="Set up" muted="two-step verification" sub="Required for the admin studio." />
             <MfaSteps current={1} />
+            {stage.removed && !error && (
+              <p role="status" className="rounded-xl border border-cl-blue-line bg-cl-blue-tint px-3.5 py-3 text-body-sm font-medium text-cl-charcoal" data-mfa-removed="">
+                {MFA_COPY.factorRemoved}
+              </p>
+            )}
             {error === "expired" && <AuthAlert id="mfa-expired">{MFA_COPY.expired}</AuthAlert>}
             {error === "start-failed" && <AuthAlert id="mfa-start">{MFA_COPY.startFailed}</AuthAlert>}
             <p className="text-body text-cl-slate">Install any authenticator app on your phone:</p>
@@ -270,6 +254,25 @@ export function AdminMfaPanel({ next, maskedEmail, account, helpHref, preview }:
               <Icon icon={ArrowLeft} size={18} />
               Back to scan
             </button>
+          </>
+        )}
+
+        {stage.kind === "unfinished" && (
+          <>
+            {/* MFA-PAGE-FIX: an enrolment that was never confirmed with a code. Its key cannot be shown again (the auth
+                server returns it only once, at enrol): finish with the app that already has it, or start again. */}
+            <AuthHeading title="Setup not finished" sub="Enter the 6-digit code from your authenticator app to finish." />
+            <MfaSteps current={3} />
+            {codeForm(stage.factorId, true, "Verify and finish")}
+            <div className="flex flex-col gap-3 rounded-2xl border border-cl-line bg-cl-cloud p-3.5" data-mfa-restart="">
+              <p className="text-body-sm text-cl-slate">
+                No code in your app, or the code doesn&apos;t work? Start again: you&apos;ll get a new QR code and key. Delete the old Courage Library entry in your app.
+              </p>
+              {error === "start-failed" && <AuthAlert id="mfa-start">{MFA_COPY.startFailed}</AuthAlert>}
+              <button type="button" className={SECONDARY_BUTTON_CLASS} disabled={pending} onClick={enrol}>
+                {pending ? "Starting…" : "Start setup again"}
+              </button>
+            </div>
           </>
         )}
 

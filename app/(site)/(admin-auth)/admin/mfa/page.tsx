@@ -1,7 +1,8 @@
 import { requireTeamPage, sanitizeAdminNext } from "@/lib/auth/require-admin";
+import { getAccess } from "@/lib/auth/access";
 import { AdminMfaPanel } from "@/components/admin/admin-mfa-panel";
 import { MfaAccountRow } from "@/components/admin/mfa/mfa-account";
-import { maskEmail } from "@/lib/auth/mfa-ui";
+import { firstMfaScreen, maskEmail } from "@/lib/auth/mfa-ui";
 import { footerEmail } from "@/lib/site/footer-config";
 
 export const dynamic = "force-dynamic";
@@ -13,11 +14,16 @@ export const dynamic = "force-dynamic";
  * it; this guard must stay the FIRST awaited call (anonymous → login, no role → 404).
  * ADMIN-MFA-UX-1: THE auth layout (AuthShell) with the admin panel. The account row shows the e-mail MASKED, taken from
  * the guard's own session read (no new read); only the masked string reaches the HTML. `next` is sanitized here, as before.
+ * MFA-PAGE-FIX: the first screen comes from the ACCOUNT's factors — user.factors of the guard's own auth-server read
+ * (getAccess is cached per request: no new read) — plus the session level (firstMfaScreen). Only the screen kind and a
+ * factor id reach the HTML; no secret exists on the server. The MFA rule itself (AAL2 for the admin studio) is unchanged.
  */
 export default async function AdminMfaPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { userEmail } = await requireTeamPage({ path: "/admin/mfa", allowAal1: true });
+  const s = await getAccess();
+  const first = s.state === "user" ? firstMfaScreen((s.user as { factors?: unknown }).factors, s.access.aal) : firstMfaScreen(null, null);
   const { next } = await searchParams;
   const masked = maskEmail(userEmail);
   const email = footerEmail();
-  return <AdminMfaPanel next={sanitizeAdminNext(next)} maskedEmail={masked} account={<MfaAccountRow masked={masked} />} helpHref={email ? `mailto:${email}` : null} />;
+  return <AdminMfaPanel next={sanitizeAdminNext(next)} first={first} maskedEmail={masked} account={<MfaAccountRow masked={masked} />} helpHref={email ? `mailto:${email}` : null} />;
 }

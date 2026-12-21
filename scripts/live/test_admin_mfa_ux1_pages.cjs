@@ -10,7 +10,9 @@
  *       boxes; the submit button is enabled only at 6 digits; attributes inputmode / autocomplete / maxlength / pattern
  *   M-3 error state: aria-invalid, aria-describedby → the coral message; the button does not move when the error shows
  *   M-4 nothing leaves the page: 0 requests to Supabase / any non-local host; the console never prints the setup key
- *   --shots <dir>: setup 1–3, error, success, return — desktop 1366 + phone 390 (JPEG; outside the repo)
+ *   M-5 MFA-PAGE-FIX: on setup step 2 the setup key is VISIBLE (on screen, not clipped) at every width, after the QR
+ *       where there is one; "Setup not finished" shows the code field + "Start setup again"; "removed" shows its note
+ *   --shots <dir>: setup 1–3, error, success, return, unfinished, removed — desktop 1366 + phone 390 (JPEG; outside the repo)
  * Usage: node scripts/live/test_admin_mfa_ux1_pages.cjs http://localhost:3109 [--shots dir]
  */
 const fs = require('fs');
@@ -29,8 +31,8 @@ const VIEWPORTS = [
   { name: '390x844', width: 390, height: 844 },
   { name: '360x740', width: 360, height: 740 },
 ];
-const VIEWS = ['setup-1', 'setup-2', 'setup-3', 'setup-3-error', 'success', 'return', 'return-error', 'already'];
-const SHOT_VIEWS = ['setup-1', 'setup-2', 'setup-3', 'setup-3-error', 'success', 'return'];
+const VIEWS = ['setup-1', 'setup-2', 'setup-3', 'setup-3-error', 'success', 'return', 'return-error', 'already', 'unfinished', 'unfinished-error', 'removed'];
+const SHOT_VIEWS = ['setup-1', 'setup-2', 'setup-3', 'setup-3-error', 'success', 'return', 'unfinished', 'unfinished-error', 'removed'];
 const KEY = 'JBSWY3DPEHPK3PXP';
 const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{1F000}-\u{1F2FF}\u{FE0F}]/u;
 
@@ -86,6 +88,23 @@ const check = (name, ok, info) => {
         r && r.status() === 200 && m.h1 === 1 && m.panel === wantPanel && m.ovf <= 0 && m.small.length === 0 && !EMOJI.test(m.text) && !backLink && keyOk,
         `status ${r && r.status()} · h1 ${m.h1} · panel ${m.panel} · overflow ${m.ovf}${m.small.length ? ' · small ' + m.small.join(',') : ''}${backLink ? ' · BACK LINK' : ''}${keyOk ? '' : ' · KEY'}`,
       );
+      if (v === 'setup-2' || v === 'unfinished' || v === 'removed') {
+        const k = await page.evaluate(() => {
+          const vis = (el) => !!el && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0 && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden';
+          const key = document.querySelector('[data-mfa-key]');
+          const qr = document.querySelector('img[alt="QR code for your authenticator app"]');
+          const r = key && key.getBoundingClientRect();
+          return {
+            key: vis(key), keyInView: !!r && r.left >= 0 && r.right <= document.documentElement.clientWidth + 0.5, qr: vis(qr),
+            keyAfterQr: !vis(qr) || !key || key.getBoundingClientRect().top >= qr.getBoundingClientRect().top,
+            restart: vis(document.querySelector('[data-mfa-restart] button')), code: vis(document.querySelector('#mfa-code')),
+            removed: vis(document.querySelector('[data-mfa-removed]')), text: document.body.innerText,
+          };
+        });
+        if (v === 'setup-2') check(`M-5 ${vp.name} setup-2: the setup key is visible and on screen${k.qr ? ', beside / under the QR' : ' (no QR at this width)'}`, k.key && k.keyInView && k.keyAfterQr && (vp.width >= 640 ? k.qr && /Can.t scan\? Enter this setup key instead/.test(k.text) : !k.qr && /Enter a setup key/.test(k.text)), JSON.stringify({ key: k.key, inView: k.keyInView, qr: k.qr }));
+        if (v === 'unfinished') check(`M-5 ${vp.name} unfinished: "Setup not finished" + code field + "Start setup again"; no key`, /Setup not finished/.test(k.text) && k.code && k.restart && !k.key && !k.qr, JSON.stringify({ code: k.code, restart: k.restart, key: k.key }));
+        if (v === 'removed') check(`M-5 ${vp.name} removed: the note shows, never "already verified"`, k.removed && !/already verified/i.test(k.text), JSON.stringify({ removed: k.removed }));
+      }
       if (SHOTS && SHOT_VIEWS.includes(v) && ['1366x768', '390x844'].includes(vp.name)) {
         await page.screenshot({ path: path.join(SHOTS, `mfa-${v}-${vp.width}.jpg`), type: 'jpeg', quality: 82, fullPage: vp.width < 768 });
       }

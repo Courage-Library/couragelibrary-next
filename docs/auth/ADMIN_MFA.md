@@ -33,6 +33,14 @@ Admin and staff accounts use a TOTP authenticator app in addition to their passw
 
   Then the person enrols again at `/admin/mfa`. Never share or store the TOTP key outside the authenticator app. The one
   exception is the two CI QA accounts (next section).
+
+  A session that verified before the factor was deleted keeps its level until it ends. The page still shows the setup
+  screen, with a note that the authenticator was removed (MFA-PAGE-FIX). It decides from the account's factors, not
+  from the session level. To end that session at once, sign out.
+- **Setup not finished.** An enrolment that was never confirmed with a code stays on the account as an *unverified*
+  factor. `/admin/mfa` then shows **Setup not finished**: enter the 6-digit code from the app that already holds the
+  key, or choose **Start setup again**. Starting again removes the unverified factor and shows a NEW QR code and key, so
+  the old entry in the app stops working. The key cannot be shown again: Supabase returns it only once, at enrolment.
 - No secret, key or recovery code is kept in this repository.
 
 ## CI QA accounts (AUTH-HARDEN-1, owner decision 2026-11-14: no exemptions)
