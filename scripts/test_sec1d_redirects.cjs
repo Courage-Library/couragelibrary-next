@@ -223,7 +223,7 @@ const VALID = [
     // CI-FIX-1 (#74): Supabase CAPTCHA (Turnstile) is ON, so the login FORM cannot sign in from a test (and tests never
     // solve or bypass the captcha). Signed-in checks use a CAPTCHA-safe QA session (scripts/live/qa-session.cjs); the
     // `next` sanitising itself is covered offline (R-tests above with the mocked sign-in).
-    const { qaBrowserLogin } = require(path.join(ROOT, 'scripts/live/qa-session.cjs'));
+    const { qaBrowserLogin, qaSession, qaCookies, qaUserClient, aalOf, totpSecretFor } = require(path.join(ROOT, 'scripts/live/qa-session.cjs'));
     const loginTo = async (email) => {
       const ctx = await browser.newContext();
       try {
@@ -336,6 +336,57 @@ const VALID = [
       const bad = l05Verdict(res);
       assert(bad.length === 0, bad.join('\n        '));
       return Object.entries(res).map(([p, r]) => `${p}: ${r.status}`).join(', ') + '; 2 negative controls FAIL';
+    });
+    // R-M L-06 (owner 2026-12-21): the real MFA check. MFA required (the QA admin's own fn_my_access, or the server env
+    // forcing it) → an AAL1 session of the QA admin is sent to /admin/mfa and an AAL2 session gets in. Not required → the
+    // AAL1 session gets in (before the team flag flip). The AAL1 session must really be AAL1, or the check proves nothing.
+    const MFA_PATH = /^\/admin\/mfa(\?|$)/;
+    const pathOf = (loc) => { try { return new URL(loc, LIVE_BASE).pathname + new URL(loc, LIVE_BASE).search; } catch { return ''; } };
+    const getsIn = (r) => r && r.status === 200 && !notFoundUi(r);
+    const l06Verdict = (x) => {
+      const bad = [];
+      if (x.aal1Aal !== 'aal1') bad.push(`AAL1 session is ${x.aal1Aal} (must be aal1)`);
+      const r1 = x.aal1Res;
+      if (x.required) {
+        if (!(r1 && r1.status >= 300 && r1.status < 400 && MFA_PATH.test(pathOf(r1.location)))) bad.push(`MFA required: AAL1 /admin → HTTP ${r1 && r1.status} ${pathOf(r1 && r1.location) || ''} (expected a redirect to /admin/mfa)`);
+        if (!x.secret) bad.push('MFA required but no TOTP secret configured for the QA admin (cannot reach AAL2)');
+      } else if (!getsIn(r1)) bad.push(`MFA not required: AAL1 /admin → HTTP ${r1 && r1.status} (expected 200)`);
+      if (x.secret) {
+        if (x.aal2Aal !== 'aal2') bad.push(`AAL2 session is ${x.aal2Aal} (must be aal2)`);
+        if (!getsIn(x.aal2Res)) bad.push(`AAL2 /admin → HTTP ${x.aal2Res && x.aal2Res.status} ${pathOf(x.aal2Res && x.aal2Res.location) || ''} (expected 200)`);
+      }
+      return bad;
+    };
+    await test('L-06 MFA for real: required → QA admin AAL1 /admin → /admin/mfa, AAL2 → in; not required → AAL1 in; 4 negative controls', async () => {
+      const in200 = { status: 200, body: '<h1>Admin</h1>' };
+      const toMfa = { status: 307, location: '/admin/mfa?next=%2Fadmin', body: '' };
+      const good = { required: true, secret: true, aal1Aal: 'aal1', aal1Res: toMfa, aal2Aal: 'aal2', aal2Res: in200 };
+      assert(l06Verdict(good).length === 0, 'control: the good case must pass: ' + l06Verdict(good).join('; '));
+      assert(l06Verdict({ ...good, aal1Res: in200 }).length > 0, 'negative control: AAL1 let in while MFA required passed');
+      assert(l06Verdict({ ...good, aal2Res: toMfa }).length > 0, 'negative control: AAL2 sent to /admin/mfa passed');
+      assert(l06Verdict({ ...good, aal1Aal: 'aal2' }).length > 0, 'negative control: an AAL2 session used as the AAL1 probe passed');
+      assert(l06Verdict({ ...good, required: false, aal1Res: toMfa }).length > 0, 'negative control: MFA not required but AAL1 redirected passed');
+      const email = 'qa-admin@courage-library.test';
+      const s1 = await qaSession(email, { aal1: true });
+      const c1 = await qaUserClient(email, { session: s1 });
+      const acc = await c1.rpc('fn_my_access');
+      if (acc.error || !acc.data) throw new Error(`fn_my_access as the QA admin failed (${acc.error && acc.error.code})`);
+      const required = acc.data.mfa_required === true || process.env.ADMIN_MFA_REQUIRED === 'true';
+      const secret = Boolean(totpSecretFor(email));
+      const fetchAdmin = async (session) => {
+        const ctx = await browser.newContext();
+        try {
+          await ctx.addCookies(await qaCookies(email, LIVE_BASE, { session }));
+          let r = await pageCheck(ctx, '/admin');
+          for (let i = 1; i < 3 && r.location && /\/auth\/login/.test(r.location); i++) r = await pageCheck(ctx, '/admin'); // middleware fails closed on network errors
+          return r;
+        } finally { await ctx.close(); }
+      };
+      const x = { required, secret, aal1Aal: aalOf(s1.access_token), aal1Res: await fetchAdmin(s1) };
+      if (secret) { const s2 = await qaSession(email); x.aal2Aal = aalOf(s2.access_token); x.aal2Res = await fetchAdmin(s2); }
+      const bad = l06Verdict(x);
+      assert(bad.length === 0, bad.join('\n        '));
+      return `MFA required ${required}; AAL1 /admin → ${x.aal1Res.status} ${pathOf(x.aal1Res.location).split('?')[0] || ''}${secret ? `; AAL2 /admin → ${x.aal2Res.status}` : '; no TOTP secret (AAL2 part skipped)'}; 4 negative controls FAIL`;
     });
     await browser.close();
   }

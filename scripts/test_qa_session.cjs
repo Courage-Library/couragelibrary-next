@@ -374,6 +374,13 @@ const spyOff = () => Object.assign(console, { error: orig.error, warn: orig.warn
     return '4 losses → 3rd attempt (2 pauses) · 1 loss → fallback, no pause · always 403 → 3 attempts, then VERIFY_FAILED · captcha / 400 / 429 never retried';
   }
   const HELPER_SRC = fs.readFileSync(path.join(__dirname, 'live', 'qa-session.cjs'), 'utf8');
+  await test('Q-17 (R-M L-06) deps.aal1: never raised to AAL2 and never read from / written to the job cache; deps.session reused by qaCookies / qaUserClient; negative control', () => {
+    const rule = (src) => /const aal1 = deps\.aal1 === true;/.test(src) && /if \(!deps\.noCache && !aal1\) \{/.test(src) && /if \(secret && !aal1\) s = await elevateToAal2/.test(src) && /if \(!deps\.noCache && !aal1\) cacheWrite/.test(src)
+      && (src.match(/const s = deps\.session \|\| \(await qaSession\(email, deps\)\);/g) || []).length === 2;
+    assert(rule(HELPER_SRC), 'qa-session.cjs: the aal1 / session rules are missing');
+    assert(!rule(HELPER_SRC.replace('if (secret && !aal1) s = await elevateToAal2', 'if (secret) s = await elevateToAal2')), 'negative control: an aal1 session that is still raised passed');
+    assert(!rule(HELPER_SRC.replace('if (!deps.noCache && !aal1) cacheWrite', 'if (!deps.noCache) cacheWrite')), 'negative control: an aal1 session written to the cache passed');
+  });
   await test('Q-15 (LIVE-GREEN-1 QA-SESSION-RACE) a plain 403 from /verify → fresh link after a random 2–6 s pause, at most 3 attempts', () => checkRace(H, HELPER_SRC));
 
   await test('Q-16 (LIVE-GREEN-1) negative controls: each broken race-retry variant is caught', async () => {

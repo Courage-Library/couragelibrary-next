@@ -123,7 +123,9 @@ const retry = async (fn, tries = 3) => {
 async function qaSession(email, deps = {}) {
   const e = assertQaEmail(email);
   const cfg = projectConfig(deps);
-  if (!deps.noCache) {
+  // R-M L-06: deps.aal1 = an AAL1 session on purpose (never raised, never cached) — proves the MFA redirect for real
+  const aal1 = deps.aal1 === true;
+  if (!deps.noCache && !aal1) {
     const cached = cacheRead(e);
     if (cached) return cached;
   }
@@ -131,8 +133,8 @@ async function qaSession(email, deps = {}) {
     let s = await mintWith429Retry(e, cfg, deps);
     // AUTH-HARDEN-1: admin / staff with a configured TOTP secret are raised to AAL2 (ADMIN_MFA_REQUIRED-proof sessions)
     const secret = totpSecretFor(e, deps);
-    if (secret) s = await elevateToAal2(s, secret, cfg, deps);
-    if (!deps.noCache) cacheWrite(e, s);
+    if (secret && !aal1) s = await elevateToAal2(s, secret, cfg, deps);
+    if (!deps.noCache && !aal1) cacheWrite(e, s);
     return s;
   } catch (err) {
     diag(err);
@@ -279,7 +281,7 @@ async function qaAccessToken(email, deps) {
 
 /** An anon-key supabase-js client signed in as the QA identity (no persistence, no auto refresh). */
 async function qaUserClient(email, deps = {}) {
-  const s = await qaSession(email, deps);
+  const s = deps.session || (await qaSession(email, deps)); // deps.session: reuse a session already minted (R-M L-06)
   const cfg = projectConfig(deps);
   const { createClient } = deps.supabase || require('@supabase/supabase-js');
   const c = createClient(cfg.url, cfg.anon, NO_SESSION);
@@ -293,7 +295,7 @@ async function qaUserClient(email, deps = {}) {
  * middleware / server components read). Returned in Playwright's cookie shape for `baseUrl`.
  */
 async function qaCookies(email, baseUrl, deps = {}) {
-  const s = await qaSession(email, deps);
+  const s = deps.session || (await qaSession(email, deps)); // deps.session: reuse a session already minted (R-M L-06)
   const cfg = projectConfig(deps);
   const { createServerClient } = deps.ssr || require('@supabase/ssr');
   const jar = new Map();

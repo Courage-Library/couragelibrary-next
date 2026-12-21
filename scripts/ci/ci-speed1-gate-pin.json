@@ -601,7 +601,7 @@
   },
   "SEC1D-LIVE": {
    "job": "live-gates (security, 27)",
-   "passed": 19
+   "passed": 20
   },
   "PAY1-PUBLIC-READS-LIVE": {
    "job": "live-gates (security, 27)",
