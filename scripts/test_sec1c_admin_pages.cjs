@@ -22,6 +22,16 @@ const ts = require('typescript');
 
 const ROOT = path.resolve(__dirname, '..');
 const argv = process.argv.slice(2);
+
+// R-M MFA-PIN (owner 2026-12-21, option 1): the mock parts model team sessions with scripts/lib/rbac-access-fixture.cjs
+// (default AAL1). A runner with ADMIN_MFA_REQUIRED=true (dispatch admin_mfa=true) would force MFA on for those fake
+// sessions and turn every "allowed" check into an MFA refusal, so this process clears the env for the mock parts.
+// The MFA path keeps its own explicit checks (U-08b, U-08c), and the runner's value is RESTORED before the live part,
+// which uses the real QA sessions (AAL2 when the TOTP secrets are set).
+const RUNNER_ADMIN_MFA = process.env.ADMIN_MFA_REQUIRED;
+delete process.env.ADMIN_MFA_REQUIRED;
+const restoreRunnerMfaEnv = () => { if (RUNNER_ADMIN_MFA === undefined) delete process.env.ADMIN_MFA_REQUIRED; else process.env.ADMIN_MFA_REQUIRED = RUNNER_ADMIN_MFA; };
+const withForcedMfaEnv = async (fn) => { process.env.ADMIN_MFA_REQUIRED = 'true'; try { return await fn(); } finally { delete process.env.ADMIN_MFA_REQUIRED; } };
 const LIVE = argv.includes('--live');
 const LIVE_BASE = (LIVE && argv[argv.indexOf('--live') + 1] && /^https?:\/\//.test(argv[argv.indexOf('--live') + 1]))
   ? argv[argv.indexOf('--live') + 1].replace(/\/$/, '')
@@ -324,6 +334,17 @@ function firstGuardViolation(body) {
       MOCKS['@/lib/supabase/server'].createServerSupabaseClient = orig;
     }
   });
+  await test('U-08c MFA-PIN NEGATIVE CONTROL: env forced on (fixture AAL1) → team members get the MFA page, so every "allowed" check would fail without the pin; mock parts run with the env cleared', async () => {
+    const cleared = process.env.ADMIN_MFA_REQUIRED === undefined;
+    const [a, st, s] = await withForcedMfaEnv(async () => [
+      await run(USERS.admin, { permission: 'questions.view', path: '/admin/questions' }),
+      await run(USERS.staff, { permission: 'questions.view', path: '/admin/questions' }),
+      await run(USERS.student, { permission: 'questions.view', path: '/admin/questions' }),
+    ]);
+    const after = process.env.ADMIN_MFA_REQUIRED === undefined;
+    assert(cleared && after && a.redirect === '/admin/mfa?next=%2Fadmin%2Fquestions' && !a.allowed && st.redirect === '/admin/mfa?next=%2Fadmin%2Fquestions' && !st.allowed && s.notFound,
+      JSON.stringify({ cleared, after, admin: a, staff: st, student: s }));
+  });
   await test('U-09 guard takes no user id (signature: options only)', async () => {
     const src = read('lib/auth/require-admin.ts');
     const sig = (src.match(/export async function requireAdminPage\(([^)]*)\)/) || [])[1] || '';
@@ -411,6 +432,7 @@ function firstGuardViolation(body) {
 
   // ===================== Part 4: live HTTP (permanent QA identities, sign-in only) =====================
   if (LIVE) {
+    restoreRunnerMfaEnv(); // R-M MFA-PIN: the live part runs under the runner's real MFA mode
     globalThis.fetch = realFetch;
     const { chromium } = require(path.join(ROOT, 'node_modules/playwright'));
     const DUMMY = '00000000-0000-4000-8000-000000000000';

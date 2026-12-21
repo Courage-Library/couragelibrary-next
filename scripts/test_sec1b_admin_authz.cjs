@@ -24,6 +24,16 @@ const ts = require('typescript');
 
 const ROOT = path.resolve(__dirname, '..');
 const ARGS = new Set(process.argv.slice(2));
+
+// R-M MFA-PIN (owner 2026-12-21, option 1): the mock parts model team sessions with scripts/lib/rbac-access-fixture.cjs
+// (default AAL1). A runner with ADMIN_MFA_REQUIRED=true (dispatch admin_mfa=true) would force MFA on for those fake
+// sessions and turn every "allowed" check into an MFA refusal, so this process clears the env for the mock parts.
+// The MFA path keeps its own explicit checks (U-02b; SEC-1C U-08b/U-08c; ADMIN-MFA), and the runner's value is RESTORED before the live part,
+// which uses the real QA sessions (AAL2 when the TOTP secrets are set).
+const RUNNER_ADMIN_MFA = process.env.ADMIN_MFA_REQUIRED;
+delete process.env.ADMIN_MFA_REQUIRED;
+const restoreRunnerMfaEnv = () => { if (RUNNER_ADMIN_MFA === undefined) delete process.env.ADMIN_MFA_REQUIRED; else process.env.ADMIN_MFA_REQUIRED = RUNNER_ADMIN_MFA; };
+const withForcedMfaEnv = async (fn) => { process.env.ADMIN_MFA_REQUIRED = 'true'; try { return await fn(); } finally { delete process.env.ADMIN_MFA_REQUIRED; } };
 for (const k of Object.keys(process.env)) if (/^ADMIN_EMAILS$/.test(k)) delete process.env[k];
 
 // ---------- TS transpile + @/ alias ----------
@@ -384,6 +394,18 @@ async function part1() {
     let threw = null;
     try { await G.requireAdmin(); } catch (e) { threw = e; }
     assert(threw, 'requireAdmin without a permission must not authorize');
+  });
+  await test('U-02b MFA-PIN NEGATIVE CONTROL: env forced on (fixture AAL1) → staff / admin / Owner refused with the MFA message, so every "allowed" check would fail without the pin; mock parts run with the env cleared', async () => {
+    const cleared = process.env.ADMIN_MFA_REQUIRED === undefined;
+    const outcome = async (user, permission) => {
+      state.user = user;
+      try { const ctx = await G.requireAdmin({ permission }); return 'ok:' + (ctx.isOwner ? 'owner' : 'team'); }
+      catch (e) { return e instanceof G.AuthorizationError ? e.code + (/Two-step/.test(e.message) ? ':mfa' : '') : 'other'; }
+    };
+    const r = await withForcedMfaEnv(async () => [await outcome(USERS.staff, 'questions.view'), await outcome(USERS.admin, 'questions.view'), await outcome(USERS.owner, 'payments.view'), await outcome(USERS.student, 'questions.view')]);
+    const unforced = await outcome(USERS.staff, 'questions.view');
+    const after = process.env.ADMIN_MFA_REQUIRED === undefined;
+    assert(cleared && after && r[0] === 'FORBIDDEN:mfa' && r[1] === 'FORBIDDEN:mfa' && r[2] === 'FORBIDDEN:mfa' && r[3] === 'FORBIDDEN' && unforced === 'ok:team', JSON.stringify({ cleared, after, forced: r, unforced }));
   });
   await test('U-03 session errors fail closed', async () => {
     MOCKS['@/lib/supabase/server'].createServerSupabaseClient = async () => ({ auth: { getUser: async () => { throw new Error('boom'); } } });
@@ -825,7 +847,7 @@ async function part5() {
   await part3();
   await part3b(entries);
   await part4(entries);
-  if (ARGS.has('--live')) await part5();
+  if (ARGS.has('--live')) { restoreRunnerMfaEnv(); /* R-M MFA-PIN: the live part runs under the runner's real MFA mode */ await part5(); }
   fs.writeFileSync(path.join(require('os').tmpdir(), 'sec1b_matrix.json'), JSON.stringify(matrix, null, 1));
   console.log(lines.join('\n'));
   console.log('\nmatrix:', JSON.stringify(matrix.counts));
