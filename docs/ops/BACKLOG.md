@@ -113,8 +113,11 @@ and a non-QA account); exercised live by MFA-SESSION-BOUND-LIVE H-1..H-4. 17 gat
 forged unknown-sub admin token on purpose (it must be refused). RBAC-SWITCH W-5: the real Owner never gets a fixture
 session, so its check is "the Owner's aal2 claim without a session row → refused (184)"; the positive Owner AAL2 case is
 RBAC-178 R-8 (a stub Owner, --pre / --local). Ten gates got a `--local=<port>` mode for the local proof.
-Order: after the R-M flip; 184 + gate fixes ship together: --check-claims, backup, TLS, dry run, "go DB", apply, push on
-"release", one live dispatch.
+Owner APPROVED AS BUILT 2026-12-21 (third decision): the helper also accepts fixture accounts of the same rolled-back
+transaction (reserved test domain only); the Owner positive case stays --pre / --local only; the 3 pinned sign-out
+exceptions; the CI pass-count pins. PARKED until the R-M flip closes. Then: --check-claims (any failure = stop), backup,
+TLS, dry run, owner "go DB", apply 184, push on "release", one live dispatch; confirm MFA-SESSION-BOUND-LIVE 11 and
+MFA-SIGNOUT-LIVE 5 PASS lines on that dispatch.
 
 ## ROLLBACK-CHAIN-PROBE-SAFE — priority HIGH (owner 2026-12-21; the entry itself is on feat/rbac-rb, 2026-12-20)
 
