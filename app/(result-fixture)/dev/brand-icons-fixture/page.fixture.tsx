@@ -18,7 +18,7 @@ import { navLabels } from "@/content/nav/labels";
 export const dynamic = "force-dynamic";
 
 export default function BrandIconsFixturePage() {
-  if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   return (
     <StudentShell
       t={navLabels("en")}

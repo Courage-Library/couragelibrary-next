@@ -542,13 +542,13 @@ const LIST = { rows: ROWS, subjects: [{ id: U(2), name: 'Quantitative Aptitude',
   const fxRule = (src, smoke) => {
     assert(exists(F.fixtureLayout) && !exists('app/(lessons-fixture)/layout.tsx') && !exists('app/(lessons-fixture)/dev/lessons-fixture/page.tsx'), 'fixture-only extensions');
     const c = code(src);
-    assert(/if \(process\.env\.VERCEL_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(c) && c.indexOf('notFound();') < c.indexOf('searchParams;'), '404 unless a fixture build; never on production; first');
+    assert(/if \(process\.env\.APP_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(c) && c.indexOf('notFound();') < c.indexOf('searchParams;'), '404 unless a fixture build; never on production; first');
     assert(!/@\/lib\/supabase|@\/services\/|\.from\(|\.rpc\(|cookies\(|headers\(/.test(c), 'no server read');
     assert(/const lx = await get\('\/dev\/lessons-fixture'\);/.test(smoke) && /lx\.status === 404 && !\/data-lessons-fixture\|data-lesson-list\|data-lesson-editor\/\.test\(lxBody\)/.test(smoke), 'prod-smoke checks the 404');
   };
   await test('F-01 screenshot fixture: fixture builds only, 404 on production, no reads; prod-smoke checks it', async () => {
     fxRule(read(F.fixture), read(F.smoke));
-    await fires(() => fxRule(swap(read(F.fixture), 'if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();', ''), read(F.smoke)), 'no 404 guard');
+    await fires(() => fxRule(swap(read(F.fixture), 'if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();', ''), read(F.smoke)), 'no 404 guard');
     await fires(() => fxRule(swap(read(F.fixture), 'import { notFound } from "next/navigation";', 'import { notFound } from "next/navigation";\nimport { LessonOverviewService } from "@/services/lessons/lesson-overview.service";'), read(F.smoke)), 'a server read');
     await fires(() => fxRule(read(F.fixture), swap(read(F.smoke), "const lx = await get('/dev/lessons-fixture');", "const lx = { status: 404, text: async () => '' };")), 'smoke check not run');
   });

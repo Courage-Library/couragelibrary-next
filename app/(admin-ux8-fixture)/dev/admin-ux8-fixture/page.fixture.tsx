@@ -10,7 +10,7 @@ import { AdminUx8FixtureShell } from "./shell.fixture";
 export const dynamic = "force-dynamic";
 
 export default async function AdminUx8FixturePage({ searchParams }: { searchParams: Promise<{ role?: string; label?: string; recent?: string }> }) {
-  if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const sp = await searchParams;
   return <AdminUx8FixtureShell role={sp.role === "staff" ? "staff" : "admin"} label={sp.label === "1"} seedRecent={sp.recent === "1"} />;
 }

@@ -164,7 +164,7 @@ only). Vercel's deploy-smoke / post-promotion workflows are retired. Gate: `scri
       pinned by flag, the main script ≤ 1 MiB, the middleware first) → **WORKER-SIZE** (blocking: the script must stay under the fixed cap in
       `scripts/ci/worker-size-budget.json`; over it → FAIL, production untouched; raising the cap = owner only) →
       startup timing (info) → `populateCache remote`. A 10021 at the upload = report; one rerun only with owner approval;
-   4. **upload a new version** (prints Cloudflare's own `STARTUP-CF startup_time_ms`, limit 1000 ms; `wrangler versions upload`, NOT serving traffic) with `VERCEL_ENV=production`, the sha and
+   4. **upload a new version** (prints Cloudflare's own `STARTUP-CF startup_time_ms`, limit 1000 ms; `wrangler versions upload`, NOT serving traffic) with `APP_ENV=production` (VERCEL-REMOVE-1; was `VERCEL_ENV`), the sha and
       the two runtime public values (`NEXT_PUBLIC_GOOGLE_CLIENT_ID`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`) as `--var`;
       remember the version serving 100 % now (the rollback target);
    5. **stage** the new version at **0 %** next to it (`versions deploy <serving>@100% <new>@0%`: no visitor traffic) →

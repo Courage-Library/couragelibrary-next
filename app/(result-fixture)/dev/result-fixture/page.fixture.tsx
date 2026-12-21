@@ -88,7 +88,7 @@ function questions(noWrong: boolean, underline: boolean): Q[] {
 }
 
 export default async function ResultFixturePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const sp = await searchParams;
   const qs = questions(sp.nowrong === "1", sp.underline === "1");
   const correct = qs.filter((q) => q.selectedOption !== null && q.isCorrect).length;

@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 const TAG = pastPaperTag({ examTitle: "SSC CGL", year: 2026, examDate: "2026-10-22", shift: 2 });
 
 export default function PyqTagFixturePage() {
-  if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const options = ["Long", "Short", "Loud", "Late"].map((text, i) => ({ key: "ABCD"[i], text, imageUrl: null }));
   const question = { questionId: "fx-q1", versionId: "fx-v1", language: "en" as const, text: 'Fixture question: choose the word closest in meaning to "brief".', imageUrl: null, options, topicId: null, pyqTag: TAG, alternates: [] };
   const mistake = {

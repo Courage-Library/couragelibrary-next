@@ -35,7 +35,7 @@ function fakeQr(): string {
 }
 
 export default async function AdminMfaFixturePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const view = (await searchParams).view;
   const enrolment = { factorId: FAKE_FACTOR, qr: fakeQr(), secret: DOC_EXAMPLE_KEY };
   const previews: Record<string, MfaPreview> = {

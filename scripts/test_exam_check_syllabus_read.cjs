@@ -265,7 +265,7 @@ const NEW_READ = "      const { data: rm, error: rmErr } = await readModel.rpc('
         'next/navigation': { ...STUBS['next/navigation'], useRouter: () => ({ push() {}, replace() {}, refresh: () => log.push('refresh') }) },
         './tab-overview': { TabOverview: (p) => ((props = p), null) },
       };
-      await withEnv({ VERCEL_ENV: undefined, EXAM_UX_FIXTURE: '1' }, async () => renderToStaticMarkup(await loader({ [SHELL]: shell }, stubs)(FIXTURE).default({ searchParams: Promise.resolve({ unreadable: '1' }) })));
+      await withEnv({ APP_ENV: undefined, EXAM_UX_FIXTURE: '1' }, async () => renderToStaticMarkup(await loader({ [SHELL]: shell }, stubs)(FIXTURE).default({ searchParams: Promise.resolve({ unreadable: '1' }) })));
       assert(props && typeof props.onReload === 'function' && props.checking === false, 'Overview gets onReload + checking');
       props.onReload();
       assert(log.join(',') === 'transition,refresh', `reload: ${log}`);
@@ -276,7 +276,7 @@ const NEW_READ = "      const { data: rm, error: rmErr } = await readModel.rpc('
     await fires(() => rule(swap(read(SHELL), 'const reload = () => startChecking(() => router.refresh());', 'const reload = () => router.refresh();')), 'the old Reload (no transition)');
     await fires(() => rule(swap(read(SHELL), 'const reload = () => startChecking(() => router.refresh());', 'const reload = () => startChecking(() => {});')), 'a Reload that re-renders without a server refresh');
     // (c) rendered: the owner's screen while checking
-    const busyHtml = await withEnv({ VERCEL_ENV: undefined, EXAM_UX_FIXTURE: '1' }, async () => {
+    const busyHtml = await withEnv({ APP_ENV: undefined, EXAM_UX_FIXTURE: '1' }, async () => {
       const reactStub = { ...React, __esModule: true, default: React, useTransition: () => [true, (fn) => fn()] };
       return renderToStaticMarkup(await loader({}, { react: reactStub })(FIXTURE).default({ searchParams: Promise.resolve({ unreadable: '1' }) }));
     });

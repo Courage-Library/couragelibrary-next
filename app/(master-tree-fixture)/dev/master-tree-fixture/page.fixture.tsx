@@ -140,7 +140,7 @@ const HISTORY: Record<string, NodeHistoryEntry[]> = {
 };
 
 export default async function MasterTreeFixturePage({ searchParams }: { searchParams: Promise<{ state?: string }> }) {
-  if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const { state = "browse" } = await searchParams;
   const pct = id(20);
   const start: Record<string, { selectedId?: string; reorder?: boolean; panelMode?: "merge" | "inactive" | "history" }> = {

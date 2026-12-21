@@ -2,6 +2,42 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## VERCEL-REMOVE-1 (owner, 2026-12-21): RELEASING 22 Dec IST (train position 4, after LEARN-CANONICAL); shared dispatch = the 21:00Z nightly on the final commit
+
+Built: `vercel.json` deleted (the cron is `wrangler.jsonc` triggers.crons; EXAM-FINALIZE-1 E-06 checks it and that
+vercel.json stays gone) · `VERCEL_ENV` → `APP_ENV`, same behaviour: the deploy sets `--var "APP_ENV:production"`; the
+live-key payment guard (`config/payments.ts`) and all 21 fixture 404 guards read `APP_ENV` (ADMIN-UX-12's page lacked
+the production half — it was closed by EXAM_UX_FIXTURE alone — now the same guard as the other 20) · DEPLOY-GATE-1: G-5
+refuses `VERCEL_ENV` at upload; G-19 refuses `VERCEL_ENV` in app code; G-20 FAIL-CLOSED (owner, security): with APP_ENV
+missing every fixture page + fixture action 404s / refuses, no fixture route is built without EXAM_UX_FIXTURE=1, the deploy
+and wrangler vars never set EXAM_UX_FIXTURE, an approved live Razorpay key is refused unless APP_ENV is exactly
+"production", and both deploy smokes (staged + post-promotion) assert fixture pages 404 on production (4 today) — 11
+"APP_ENV unset" negative controls · privacy §2.2 processors = Supabase, Cloudflare, Google ("Sign-in, only if you choose
+Continue with Google"), ZeptoMail (Zoho), Razorpay; no Meta row (no Meta integration) · CLAUDE.md + MIGRATION_RUNBOOK TLS
+check: GitHub, Cloudflare, Supabase (owner OK) · stale Vercel comments fixed.
+**At release:** `LEGAL_LAST_UPDATED` = 2026-12-22, the push date in India (owner: "Last updated" = release
+day), offline list, push in the queue; no separate dispatch — the 21:00Z nightly on the final commit is the shared one (owner). Prod check after deploy: the
+post-promotion smoke's fixture 404 lines.
+Owner, after the release (dashboards): delete `VERCEL_ENV` from the Cloudflare dashboard vars if present (keep_vars) ·
+pause / delete the Vercel project · remove the GitHub secret `VERCEL_AUTOMATION_BYPASS_SECRET` and any `VERCEL_*` in
+.env.local.
+
+## VERCEL-TOOLS-CLEANUP (owner, 2026-12-21 — from VERCEL-REMOVE-1): remove the Vercel-only tools
+
+`scripts/ci/pre-promotion.cjs` (helpers for the retired deploy-smoke.yml; its self-test is DEPLOY-GATE-1 G-7),
+`scripts/ops/vercel-env-names.cjs` (PAY-1 B7-04 reads it), the PAY-1 B7 run sheet `scripts/live/test_pay1_b7.cjs`
+(Vercel preview alias + bypass header; gate test_pay1_b7.cjs pins it), the anonymous smoke's `--bypass` mode and the
+log-scan bypass patterns (keep the secret-name scan until the GitHub secret is deleted), `.gitignore` `.vercel`.
+Each removal updates the gates that pin it in the same change. Offline only; a security-adjacent lane (log-scan, smoke) →
+owner decides on a dispatch.
+
+## APP-COMMIT-SHA (owner, 2026-12-21 — from VERCEL-REMOVE-1): VERCEL_GIT_COMMIT_SHA → APP_COMMIT_SHA
+
+The deploy sha var: `cloudflare-deploy.yml` (--var), `worker.ts` (x-cl-version), `lib/deploy/version.ts` (/api/health),
+`lib/deploy/version-header.ts`, wrangler.jsonc comment; gates DEPLOY-GATE-1 (G-5, G-15) and TYPES-1 B6 pin it.
+Deploy + read in ONE commit (the version proof must not go blank); rollback note: a rollback to an older version still
+carries the old var name, so /api/health keeps working only if the reader accepts both for one release.
+
 ## MFA-LIST-400-INTERMITTENT — qa-staff factor list returns 400 in some shards (owner 2026-12-21)
 
 - **Seen:** R-M dispatch 50780404309 (admin_mfa=true, bd714bd8). qa-staff reached AAL2 in the security, pages and journeys
@@ -16,7 +52,6 @@ Each item has an owner condition. It is not started until the architect schedule
   (never the token) in `elevateToAal2` before changing anything.
 - **Why it matters:** with the team MFA flag ON, a 400 here fails every staff gate in that shard. A security-path gate,
   so it is not a SPEED-RULES-1 "flaky non-security gate".
-
 ## RBAC R-M — the team MFA switch (owner GO 2026-12-21; docs/auth/RBAC_FIX_DESIGN.md §6)
 
 Order (owner): 1) QA TOTP secrets in `ci-live` (QA_ADMIN_TOTP_SECRET / QA_STAFF_TOTP_SECRET — the owner enrols qa-admin

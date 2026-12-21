@@ -115,7 +115,7 @@ function editorData(view: string): { data: LessonEditorData; context: LessonEdit
 }
 
 export default async function LessonsFixturePage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
-  if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const { view = "list" } = await searchParams;
   if (view === "editor" || view === "draft" || view === "hindi") {
     const { data, context } = editorData(view);

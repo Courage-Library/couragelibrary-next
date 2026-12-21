@@ -163,7 +163,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           npx wrangler versions upload --tag "${PAYLOAD_SHA::7}" --message "deploy ${PAYLOAD_SHA::7}" \
-            --var "VERCEL_GIT_COMMIT_SHA:$PAYLOAD_SHA" --var "VERCEL_ENV:production" \
+            --var "VERCEL_GIT_COMMIT_SHA:$PAYLOAD_SHA" --var "APP_ENV:production" \
             --var "NEXT_PUBLIC_GOOGLE_CLIENT_ID:$NEXT_PUBLIC_GOOGLE_CLIENT_ID" --var "NEXT_PUBLIC_TURNSTILE_SITE_KEY:$NEXT_PUBLIC_TURNSTILE_SITE_KEY" \
             > "$RUNNER_TEMP/upload.log" 2>&1 || { echo "FAIL  version upload"; node scripts/ci/wrangler-tail.cjs "$RUNNER_TEMP/upload.log" 40; exit 1; }
           id=$(grep -oE 'Worker Version ID: [0-9a-f-]{36}' "$RUNNER_TEMP/upload.log" | awk '{print $4}')

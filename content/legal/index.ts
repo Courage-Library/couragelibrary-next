@@ -10,7 +10,7 @@ import { LEGAL_TEXT_PAGES } from "@/content/legal/legal-pages";
  * "{{LAST_UPDATED}}" on every legal page (owner 2026-11-13): an ISO date (YYYY-MM-DD), shown as "13 November 2026".
  * The gate LEGAL-PAGES-1 (LP-08) fails on anything that is not a real ISO date — no "XX" placeholder ships again.
  */
-export const LEGAL_LAST_UPDATED = "2026-11-13";
+export const LEGAL_LAST_UPDATED = "2026-12-22";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 

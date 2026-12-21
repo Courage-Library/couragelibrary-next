@@ -14,7 +14,7 @@ import { fixtureResults, type FixtureResult } from "./store.fixture";
  * Supabase, no storage, no database. The result is kept in this local process's memory (store.fixture.ts) and shown
  * by the fixture page. Refused outside a local EXAM_UX_FIXTURE=1 build, and on production in any case.
  */
-const off = () => process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1";
+const off = () => process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1";
 /** the logo drawer expects the real logo actions' result shape */
 const refuse = (message: string) => ({ ok: false as const, success: false as const, error: "VALIDATION" as const, code: "VALIDATION" as const, message });
 const OFF = refuse("Fixture only.");

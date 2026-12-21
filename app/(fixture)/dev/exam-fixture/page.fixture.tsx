@@ -60,7 +60,7 @@ function questions(long: boolean, answered: number, underline: boolean): ActiveT
 }
 
 export default async function ExamFixturePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const sp = await searchParams;
   const num = (k: string, d: number) => {
     const v = Number(typeof sp[k] === "string" ? sp[k] : NaN);

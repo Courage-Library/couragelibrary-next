@@ -11,7 +11,7 @@ import { sendEvent, type EmailDeps, type EmailEvent, type EmailJobDeps, type Ema
 
 /**
  * PAY-1 B5 server wiring (service role; never imported by client components). Owner D8: ZeptoMail API, sender
- * no-reply@couragelibrary.in, replies to support. The token is read from the Vercel env (ZEPTOMAIL_TOKEN) and never
+ * no-reply@couragelibrary.in, replies to support. The token is read from the Worker secret ZEPTOMAIL_TOKEN and never
  * logged. Nothing is sent unless EMAIL_APP_ENABLED is "true" (DEPLOY-BEFORE-ACTIVATE). Logs: ids and codes only.
  */
 

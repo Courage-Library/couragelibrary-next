@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 const SCREENS: ImageFixtureScreen[] = ["logo", "brand", "bulk"];
 
 export default async function ImageUploadFixturePage({ searchParams }: { searchParams: Promise<{ screen?: string }> }) {
-  if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const { screen } = await searchParams;
   const s = SCREENS.find((x) => x === screen) ?? "logo";
   return <ImageUploadFixture screen={s} results={[...fixtureResults.values()]} />;

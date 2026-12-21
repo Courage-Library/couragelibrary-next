@@ -224,7 +224,7 @@ function KnowledgeScreen() {
 }
 
 export default async function AdminButtonsFixturePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const sp = await searchParams;
   const screen = Array.isArray(sp.screen) ? sp.screen[0] : sp.screen;
   if (screen === "categories") return <CategoriesPanel categories={CATEGORIES} canEdit />;

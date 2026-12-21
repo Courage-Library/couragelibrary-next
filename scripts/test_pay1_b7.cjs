@@ -58,12 +58,12 @@ function checkConfig(C) {
   const T = 'rzp_test_ABCdef123456';
   const L = 'rzp_live_ABCdef123456';
   const st = (env) => C.checkoutState({ ...base, ...env });
-  assert(st({ RAZORPAY_KEY_ID: T, VERCEL_ENV: 'preview' }).open === true && st({ RAZORPAY_KEY_ID: T, VERCEL_ENV: 'preview' }).mode === 'test', 'Preview + test key → open (test)');
+  assert(st({ RAZORPAY_KEY_ID: T, APP_ENV: 'preview' }).open === true && st({ RAZORPAY_KEY_ID: T, APP_ENV: 'preview' }).mode === 'test', 'Preview + test key → open (test)');
   assert(st({ RAZORPAY_KEY_ID: T }).open === true, 'local + test key → open');
-  assert(st({ RAZORPAY_KEY_ID: L, VERCEL_ENV: 'preview', RAZORPAY_LIVE_APPROVED: 'true' }).reason === 'LIVE_KEY_OUTSIDE_PRODUCTION', 'Preview + approved live key must be refused');
+  assert(st({ RAZORPAY_KEY_ID: L, APP_ENV: 'preview', RAZORPAY_LIVE_APPROVED: 'true' }).reason === 'LIVE_KEY_OUTSIDE_PRODUCTION', 'Preview + approved live key must be refused');
   assert(st({ RAZORPAY_KEY_ID: L, RAZORPAY_LIVE_APPROVED: 'true' }).reason === 'LIVE_KEY_OUTSIDE_PRODUCTION', 'local + approved live key must be refused');
-  assert(st({ RAZORPAY_KEY_ID: L, VERCEL_ENV: 'preview' }).reason === 'LIVE_KEY_NOT_APPROVED', 'an unapproved live key → LIVE_KEY_NOT_APPROVED (F9 order kept)');
-  assert(st({ RAZORPAY_KEY_ID: L, VERCEL_ENV: 'production', RAZORPAY_LIVE_APPROVED: 'true' }).open === true, 'production + approved live key → open (F9-C)');
+  assert(st({ RAZORPAY_KEY_ID: L, APP_ENV: 'preview' }).reason === 'LIVE_KEY_NOT_APPROVED', 'an unapproved live key → LIVE_KEY_NOT_APPROVED (F9 order kept)');
+  assert(st({ RAZORPAY_KEY_ID: L, APP_ENV: 'production', RAZORPAY_LIVE_APPROVED: 'true' }).open === true, 'production + approved live key → open (F9-C)');
   assert(C.checkoutState({ ...base, RAZORPAY_KEY_ID: T, PAYMENTS_ENABLED: undefined }).reason === 'PAYMENTS_OFF', 'no switch → PAYMENTS_OFF');
   assert(typeof C.CHECKOUT_CLOSED_MESSAGE.LIVE_KEY_OUTSIDE_PRODUCTION === 'string', 'a message for the new reason');
   return '7 cases';
@@ -111,8 +111,8 @@ function checkVenv(src) {
   await test('B7-05 negative controls: each mutation is caught', async () => {
     const mut = (s, a, b) => { assert(s.includes(a), `mutation anchor missing: ${a.slice(0, 60)}`); return s.replace(a, b); };
     const cases = [
-      ['config: no outside-production guard', () => checkConfig(loadTs('config/payments.ts', mut(CFG_SRC, '  if (mode === "live" && env.VERCEL_ENV !== "production") return { open: false, reason: "LIVE_KEY_OUTSIDE_PRODUCTION" };\n', '')))],
-      ['config: guard only on preview', () => checkConfig(loadTs('config/payments.ts', mut(CFG_SRC, 'env.VERCEL_ENV !== "production"', 'env.VERCEL_ENV === "preview"')))],
+      ['config: no outside-production guard', () => checkConfig(loadTs('config/payments.ts', mut(CFG_SRC, '  if (mode === "live" && env.APP_ENV !== "production") return { open: false, reason: "LIVE_KEY_OUTSIDE_PRODUCTION" };\n', '')))],
+      ['config: guard only on preview', () => checkConfig(loadTs('config/payments.ts', mut(CFG_SRC, 'env.APP_ENV !== "production"', 'env.APP_ENV === "preview"')))],
       ['config: policy unpublished', () => checkConfig(loadTs('config/payments.ts', mut(CFG_SRC, 'export const REFUND_POLICY_PUBLISHED = true;', 'export const REFUND_POLICY_PUBLISHED = false;')))],
       ['sheet: any preview URL', () => checkSheet(mut(SHEET, "!/-git-pay-b7-e2e-[a-z0-9-]+\\.vercel\\.app$/.test(h.hostname)", 'false'))],
       ['sheet: production reconcile', () => checkSheet(mut(SHEET, '${base}/api/cron/reconcile', '${PROD}/api/cron/reconcile'))],

@@ -149,7 +149,7 @@ async function withEnv(env, fn) {
 }
 /** the exam page as HTML, with the fixture's rows (sp = the fixture's query) */
 const render = (sp = {}, over = {}) =>
-  withEnv({ VERCEL_ENV: undefined, EXAM_UX_FIXTURE: '1' }, async () => renderToStaticMarkup(await loader(over)(FIXTURE).default({ searchParams: Promise.resolve(sp) })));
+  withEnv({ APP_ENV: undefined, EXAM_UX_FIXTURE: '1' }, async () => renderToStaticMarkup(await loader(over)(FIXTURE).default({ searchParams: Promise.resolve(sp) })));
 const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#x27;/g, "'").replace(/\s+/g, ' ');
 const tag = (html, attr) => (html.match(new RegExp(`<[a-z]+[^>]*\\b${attr}[^>]*>`)) || [''])[0];
 const L = loader()(LIB);
@@ -605,7 +605,7 @@ const bannedIn = (t) => {
     for (const gone of ['exam-onboarding-wizard.tsx', 'exam-danger-zone.tsx', 'ai-prompt-modal.tsx', 'steps']) assert(!fs.existsSync(path.join(ROOT, 'components/admin/exam-onboarding', gone)), `${gone} is still there`);
     const fx = walk('app/(exam-page-fixture)');
     assert(fx.length === 2 && fx.every((f) => /\.fixture\.tsx$/.test(f)), `fixture files: ${fx}`);
-    for (const env of [{ VERCEL_ENV: 'production', EXAM_UX_FIXTURE: '1' }, { VERCEL_ENV: undefined, EXAM_UX_FIXTURE: undefined }]) {
+    for (const env of [{ APP_ENV: 'production', EXAM_UX_FIXTURE: '1' }, { APP_ENV: undefined, EXAM_UX_FIXTURE: undefined }]) {
       const r = await withEnv(env, () => loader()(FIXTURE).default({ searchParams: Promise.resolve({}) }).then(() => 'rendered', (e) => e.message));
       assert(r === 'NOT_FOUND', `fixture with ${JSON.stringify(env)}: ${r}`);
     }

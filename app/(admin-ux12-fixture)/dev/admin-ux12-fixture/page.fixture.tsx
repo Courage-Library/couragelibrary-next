@@ -71,7 +71,7 @@ function mockReadiness(sections: AdminSectionItem[]) {
 }
 
 export default async function AdminUx12Fixture({ searchParams }: { searchParams: Promise<{ screen?: string }> }) {
-  if (process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const { screen = "mocks" } = await searchParams;
 
   if (screen === "mocks" || screen === "mocks-empty") {

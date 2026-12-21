@@ -1,5 +1,5 @@
-# PAY-1 B4 (owner R1, 2026-11-18): GitHub Actions only TRIGGERS the reconciliation; the work runs in the Vercel route
-# POST /api/cron/reconcile, which holds the Razorpay keys (Vercel env only — never here).
+# PAY-1 B4 (owner R1, 2026-11-18): GitHub Actions only TRIGGERS the reconciliation; the work runs in the app route
+# POST /api/cron/reconcile, which holds the Razorpay keys (Worker secrets only — never here).
 #   - auth: the one header `Authorization: Bearer $CRON_SECRET` (constant-time on the server); POST only
 #   - DOMAIN-CUTOVER-2 (2026-11-22): the only secret here is CRON_SECRET. RECONCILE_URL is a repository VARIABLE (a public
 #     URL) and must be exactly https://couragelibrary.in/api/cron/reconcile — any other value fails before the bearer is

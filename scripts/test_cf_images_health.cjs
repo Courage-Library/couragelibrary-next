@@ -760,8 +760,8 @@ async function allUnavailable(mods, load) {
     assert(files.length && files.every((f) => /\.fixture\.tsx?$/.test(f)), `a non-fixture file in ${FIXDIR}: ${files.filter((f) => !/\.fixture\.tsx?$/.test(f)).join(', ')}`);
     const page = src.page ?? read(`${FIXDIR}/dev/image-upload-fixture/page.fixture.tsx`);
     const act = src.actions ?? read(`${FIXDIR}/dev/image-upload-fixture/actions.fixture.ts`);
-    assert(page.includes('if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();'), 'fixture page: production / fixture-build guard');
-    assert(act.includes('const off = () => process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1";') && (act.match(/if \(off\(\)\) return/g) || []).length === 3, 'fixture actions: each refuses outside a local fixture build');
+    assert(page.includes('if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();'), 'fixture page: production / fixture-build guard');
+    assert(act.includes('const off = () => process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1";') && (act.match(/if \(off\(\)\) return/g) || []).length === 3, 'fixture actions: each refuses outside a local fixture build');
     assert(!/supabase|\.upload\(|storage\.from|createAdmin|\.rpc\(|fetch\(/i.test(act.replace(/\/\*\*[\s\S]*?\*\//g, '')), 'fixture actions reach Supabase / storage / the network');
     const studio = src.studio ?? read('components/admin/admin-bulk-import-studio.tsx');
     const brand = read('components/admin/settings/brand-panel.tsx');
@@ -774,7 +774,7 @@ async function allUnavailable(mods, load) {
     const page = read(`${FIXDIR}/dev/image-upload-fixture/page.fixture.tsx`);
     const act = read(`${FIXDIR}/dev/image-upload-fixture/actions.fixture.ts`);
     const muts = [
-      ['page production guard removed', { page: page.replace('process.env.VERCEL_ENV === "production" || ', '') }],
+      ['page production guard removed', { page: page.replace('process.env.APP_ENV === "production" || ', '') }],
       ['an action stores', { actions: act.replace('const r = await processLogo(Buffer.from(f.b));', 'const r = await processLogo(Buffer.from(f.b)); await db.storage.from("org-logos").upload("x", r);') }],
       ['an action without its guard', { actions: act.replace('  if (off()) return OFF;\n  const f = await readFile(fd);\n  if (!f) return refuse("Choose an image file.");\n  const r = await processLogo', '  const f = await readFile(fd);\n  if (!f) return refuse("Choose an image file.");\n  const r = await processLogo') }],
       ['a non-fixture file in the group', { files: [`${FIXDIR}/dev/image-upload-fixture/page.fixture.tsx`, `${FIXDIR}/dev/image-upload-fixture/extra.tsx`] }],

@@ -4,7 +4,7 @@ import { CANONICAL_SITE_URL, isCanonicalHost } from "@/config/site";
 
 /**
  * SEO-HYGIENE-1: only the production host invites crawlers (and lists the sitemap, always on the canonical base);
- * every other host — *.vercel.app, previews, localhost — disallows everything (with the X-Robots-Tag noindex header
+ * every other host — *.workers.dev, previews, localhost — disallows everything (with the X-Robots-Tag noindex header
  * from next.config for whatever is fetched anyway).
  */
 export default async function robots(): Promise<MetadataRoute.Robots> {

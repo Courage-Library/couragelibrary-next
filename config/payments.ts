@@ -51,8 +51,8 @@ export function checkoutState(env: NodeJS.ProcessEnv = process.env, refundPolicy
   if (!mode || !env.RAZORPAY_KEY_SECRET || !env.RAZORPAY_WEBHOOK_SECRET) return { open: false, reason: "KEYS_MISSING" };
   if (mode === "live" && env.RAZORPAY_LIVE_APPROVED !== "true") return { open: false, reason: "LIVE_KEY_NOT_APPROVED" };
   // PAY-1 B7 (owner condition, 2026-11-19): a Preview / local / any non-production deployment takes TEST keys only — a
-  // live key opens checkout nowhere but a production deployment (VERCEL_ENV is set by Vercel)
-  if (mode === "live" && env.VERCEL_ENV !== "production") return { open: false, reason: "LIVE_KEY_OUTSIDE_PRODUCTION" };
+  // live key opens checkout nowhere but a production deployment (APP_ENV=production, set only by the production deploy --var)
+  if (mode === "live" && env.APP_ENV !== "production") return { open: false, reason: "LIVE_KEY_OUTSIDE_PRODUCTION" };
   if (!refundPolicyPublished) return { open: false, reason: "REFUND_POLICY_MISSING" };
   return { open: true, keyId, mode };
 }

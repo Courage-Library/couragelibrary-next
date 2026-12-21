@@ -406,7 +406,7 @@ const fnOf = (src, name) => (src.match(new RegExp(`^export async function ${name
     const rule = (fx, page, smoke) => {
       assert(fs.existsSync(path.join(ROOT, FX)) && fs.existsSync(path.join(ROOT, 'app/(notes-fixture)/layout.fixture.tsx')), '.fixture.tsx files only');
       assert(!fs.readdirSync(path.join(ROOT, 'app/(notes-fixture)'), { recursive: true }).some((f) => /\.(tsx|ts)$/.test(f) && !/\.fixture\.tsx$/.test(f)), 'no non-fixture route file');
-      assert(/if \(process\.env\.VERCEL_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(fx), 'a 404 unless EXAM_UX_FIXTURE=1, never on production');
+      assert(/if \(process\.env\.APP_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(fx), 'a 404 unless EXAM_UX_FIXTURE=1, never on production');
       assert(!/supabase|@\/services\/|createAdmin|createPublic|fetch\(/i.test(code(fx)), 'no server read');
       assert(!/initialSaved/.test(page), 'the page never passes initialSaved');
       assert(/get\('\/dev\/notes-fixture'\)/.test(smoke) && /fx\.status === 404 && !\/data-notes-fixture\|data-notes-list\//.test(smoke), 'prod-smoke: anon 404');
@@ -415,7 +415,7 @@ const fnOf = (src, name) => (src.match(new RegExp(`^export async function ${name
     const page = read(PAGE);
     const smoke = read('scripts/smoke/anonymous-smoke.cjs');
     rule(fx, page, smoke);
-    fires(() => rule(swap(fx, 'process.env.VERCEL_ENV === "production" || ', ''), page, smoke), 'served on production');
+    fires(() => rule(swap(fx, 'process.env.APP_ENV === "production" || ', ''), page, smoke), 'served on production');
     fires(() => rule(fx, swap(page, 'loadError={', 'initialSaved={undefined}\n      loadError={'), smoke), 'page passes initialSaved');
     fires(() => rule(fx, page, swap(smoke, "get('/dev/notes-fixture')", "get('/dev/other')")), 'smoke check gone');
     return 'fixture';

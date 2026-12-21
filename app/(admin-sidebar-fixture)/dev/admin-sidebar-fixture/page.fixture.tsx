@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
 export default async function AdminSidebarFixturePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const sp = await searchParams;
   const { can } = presetViewer(one(sp.role) === "staff" ? "staff" : "admin");
   const path = /^\/admin(\/[a-z0-9/-]*)?$/.test(one(sp.path)) ? one(sp.path) : "/admin/questions";

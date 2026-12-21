@@ -1,5 +1,5 @@
-# PAY-1 B5 (owner D8 + E5, 2026-11-18): GitHub Actions only TRIGGERS the e-mail job; the work runs in the Vercel route
-# POST /api/cron/emails, which holds the ZeptoMail token (Vercel env only — never here).
+# PAY-1 B5 (owner D8 + E5, 2026-11-18): GitHub Actions only TRIGGERS the e-mail job; the work runs in the app route
+# POST /api/cron/emails, which holds the ZeptoMail token (Worker secret only — never here).
 #   - hourly: receipts / refund confirmations the immediate send missed and retries of failed sends; the D7 / D1 expiry
 #     reminders go out from the first run after 09:00 India time (the route decides; a later run that day finds them sent)
 #   - auth: the one header `Authorization: Bearer $CRON_SECRET` (constant-time on the server); POST only
@@ -7,7 +7,7 @@
 #     URL) and must be exactly https://couragelibrary.in/api/cron/emails — any other value fails before the bearer is
 #     sent, so the secret can only ever reach the production apex
 #   - DEPLOY-BEFORE-ACTIVATE: nothing runs on the schedule until the owner sets the repository variable
-#     PAYMENTS_EMAILS_ENABLED=true, after EMAIL-KYC-1 (EMAIL_APP_ENABLED + token in Vercel) and a verified deploy
+#     PAYMENTS_EMAILS_ENABLED=true, after EMAIL-KYC-1 (EMAIL_APP_ENABLED + token in Cloudflare) and a verified deploy
 #   - probe (manual run, input probe=true, only while the switch is off): one POST that must answer 200 { skipped }
 #     (e-mail off → the route returns before any read); any other answer fails the run
 #   - overlapping runs are safe (the route takes a lease; each e-mail is recorded once); concurrency also queues them here

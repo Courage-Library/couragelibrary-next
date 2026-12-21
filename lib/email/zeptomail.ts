@@ -5,7 +5,7 @@
  *     It must be https, a host on ZEPTOMAIL_HOSTS (exact match), path /v1.1/email, no user / password / port / query /
  *     fragment. Anything else is refused: FAILED "BAD_ENDPOINT_<reason>" and NO request (fail closed — never a silent
  *     fallback to another host). The reason is a fixed code; the configured value itself is never returned or logged.
- *   - the token comes from the server env only (Vercel ZEPTOMAIL_TOKEN) and is never logged or returned
+ *   - the token comes from the server env only (Worker secret ZEPTOMAIL_TOKEN) and is never logged or returned
  *   - plain text + HTML in every message; no open / click tracking
  *   - the outcome decides what the caller may do next (owner rule: each e-mail at most once):
  *       SENT    — the API accepted it (2xx with a request id)

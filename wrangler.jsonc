@@ -31,7 +31,7 @@
   // the test address (<name>.<account>.workers.dev) and per-version preview URLs (the pre-promotion smoke)
   // Production flags (owner-confirmed 2026-12-07, CF-MIGRATE-1 cutover; evidence table in docs/ops/CF_MIGRATE_1.md §2b).
   // Payments stay OFF for the Workers Free-plan period: re-enabled only after the $5 plan is active AND a payment smoke passes.
-  // VERCEL_ENV / VERCEL_GIT_COMMIT_SHA are NOT here: the production deploy sets them (--var), so a test / preview never runs as production.
+  // APP_ENV / VERCEL_GIT_COMMIT_SHA are NOT here: the production deploy sets them (--var), so a test / preview never runs as production.
   "vars": {
     "ADMIN_MFA_REQUIRED": "true",
     "AGE_GATE_ENABLED": "true",

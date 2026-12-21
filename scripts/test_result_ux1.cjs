@@ -412,7 +412,7 @@ function checkFixture(page, layout, cfg) {
   })(path.join(ROOT, 'app/(result-fixture)'));
   assert(files.every((f) => /\.fixture\.tsx$/.test(f)), `fixture files that are routes in every build: ${files.filter((f) => !/\.fixture\.tsx$/.test(f)).join(', ')}`);
   assert(/pageExtensions: \["tsx", "ts", "jsx", "js", \.\.\.\(process\.env\.EXAM_UX_FIXTURE === "1" \? \["fixture\.tsx"\] : \[\]\)\]/.test(cfg), 'the fixture extension is not flag-only');
-  assert(/if \(process\.env\.VERCEL_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(page), 'the fixture page lacks the production / flag 404');
+  assert(/if \(process\.env\.APP_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(page), 'the fixture page lacks the production / flag 404');
   assert(!/createClient|supabase|getServerSession|getSession|getUser|AssessmentService\.|from "@\/services\/(?!assessment\.service")/.test(page.replace(/import type[^\n]*\n/g, '')), 'the fixture reads data (it must be synthetic only)');
   assert(/robots: \{ index: false, follow: false \}/.test(layout), 'the fixture is indexable');
   return `${files.length} files · flag-only · production 404 · noindex · synthetic`;
@@ -469,7 +469,7 @@ function checkFixture(page, layout, cfg) {
       ['column not padded for the summary bar (footer under the bar)', () => checkPhone(SRC.view, SRC.css, mut(SRC.nav, '.cl-ss__col:has([data-result-bar="summary"]) {\n    padding-bottom: calc(68px + 96px', '.cl-ss__col:has([data-result-bar="summary"]) {\n    padding-bottom: calc(68px + 40px'))],
       ['column not padded for the review bar', () => checkPhone(SRC.view, SRC.css, mut(SRC.nav, '.cl-ss__col:has([data-result-bar="review"]) {\n    padding-bottom: calc(72px', '.cl-ss__col:has([data-result-bar="review"]) {\n    padding-bottom: calc(12px'))],
       ['bar above the nav layer (its raised button hidden / blocking)', () => checkPhone(mut(SRC.view, 'z-[29] border-t border-cl-line bg-cl-white px-4 pt-2 pb-9', 'z-30 border-t border-cl-line bg-cl-white px-4 py-2'), SRC.css, SRC.nav)],
-      ['result fixture without the production 404', () => checkFixture(mut(read(FX_PAGE_REL), 'process.env.VERCEL_ENV === "production" || ', ''), read(FX_LAYOUT_REL), read('next.config.ts'))],
+      ['result fixture without the production 404', () => checkFixture(mut(read(FX_PAGE_REL), 'process.env.APP_ENV === "production" || ', ''), read(FX_LAYOUT_REL), read('next.config.ts'))],
       ['result fixture reads the session', () => checkFixture('import { getServerSession } from "@/lib/auth/session";\n' + read(FX_PAGE_REL), read(FX_LAYOUT_REL), read('next.config.ts'))],
       ['result fixture indexable', () => checkFixture(read(FX_PAGE_REL), mut(read(FX_LAYOUT_REL), 'robots: { index: false, follow: false }', 'robots: { index: true }'), read('next.config.ts'))],
     ];

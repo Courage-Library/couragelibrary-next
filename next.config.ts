@@ -14,7 +14,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   // EXAM-UX-1: the exam-layout test fixture (app/(fixture)/…/*.fixture.tsx) is a route ONLY in a build made with
-  // EXAM_UX_FIXTURE=1 (local page checks). Vercel never sets it, so the fixture does not exist in any deployed build.
+  // EXAM_UX_FIXTURE=1 (local page checks). The production deploy never sets it, so the fixture does not exist in any deployed build.
   pageExtensions: ["tsx", "ts", "jsx", "js", ...(process.env.EXAM_UX_FIXTURE === "1" ? ["fixture.tsx"] : [])],
   // WORKER-SIZE-TRIM B1 (owner, 2026-12-19): webpack bundled katex into two server layers (RSC + server actions), 542 KiB
   // of the Cloudflare worker for one library. Left out of the webpack chunks here, OpenNext bundles node_modules/katex ONCE.
@@ -78,7 +78,7 @@ const nextConfig: NextConfig = {
     { source: "/media/logos/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
     // HOME-1 product screenshots: fixed names (re-captured in place), so a day of cache + a week of background refresh
     { source: "/marketing/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" }] },
-    // SEO-HYGIENE-1: every host that is not the production site (*.vercel.app, previews, localhost) is never indexed
+    // SEO-HYGIENE-1: every host that is not the production site (*.workers.dev, previews, localhost) is never indexed
     {
       source: "/(.*)",
       missing: [{ type: "host", value: CANONICAL_HOST_PATTERN }],

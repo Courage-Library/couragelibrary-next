@@ -48,7 +48,7 @@
 export const CANONICAL_SITE_URL = "https://couragelibrary.in";
 const CANONICAL_HOSTS = ["couragelibrary.in", "www.couragelibrary.in"];
 
-/** True only for the production hosts; every other host (*.vercel.app, previews, localhost) is noindex + Disallow. */
+/** True only for the production hosts; every other host (*.workers.dev, previews, localhost) is noindex + Disallow. */
 export function isCanonicalHost(host: string | null | undefined): boolean {
   const h = String(host ?? "").trim().toLowerCase().replace(/:\d+$/, "");
   return CANONICAL_HOSTS.includes(h);

@@ -266,7 +266,7 @@ function rulePins(files = Object.fromEntries(Object.keys(PINS).map((f) => [f, re
   // the screenshot fixture (a route only in an EXAM_UX_FIXTURE=1 build, 404 on production) is the one other user
   assert(JSON.stringify(users.sort()) === JSON.stringify([FIXTURE_SHELL, LAYOUT].sort()), `the bar is rendered outside the admin layout: ${users.join(', ')}`);
   const fx = read('app/(admin-ux8-fixture)/dev/admin-ux8-fixture/page.fixture.tsx');
-  assert(/if \(process\.env\.VERCEL_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(fx) && !fs.existsSync(path.join(ROOT, 'app/(admin-ux8-fixture)/dev/admin-ux8-fixture/page.tsx')), 'fixture: build-flag route + production 404');
+  assert(/if \(process\.env\.APP_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(fx) && !fs.existsSync(path.join(ROOT, 'app/(admin-ux8-fixture)/dev/admin-ux8-fixture/page.tsx')), 'fixture: build-flag route + production 404');
   // the real admin never swaps the server search: only the fixture passes `search`
   assert(/<AdminTopHeader nav=\{nav\} viewer=\{viewer\}[^>]*\/>/.test(code(layout)) && !/<AdminTopHeader[^>]*\ssearch=/.test(code(layout)), 'the admin layout passes a search stand-in');
   return 'search server byte-identical; no student modules';

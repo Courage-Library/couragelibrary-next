@@ -116,7 +116,7 @@ const PICKER: PickerExam[] = [
 ];
 
 export default async function NotesFixturePage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
-  if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const { view = "list" } = await searchParams;
   const { topics, sections } = build();
   const topicId = view === "editor" || view === "saved" ? id(5) : view === "draft" ? id(4) : view === "hindi" ? id(3) : null;

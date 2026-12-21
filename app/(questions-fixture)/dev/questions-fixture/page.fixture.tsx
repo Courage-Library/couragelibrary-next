@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 const SCREENS: FixtureScreen[] = ["bank", "panel", "type", "generate", "bulk1", "bulk2", "bulk3", "bulk4", "bulk5", "bulk6", "bulk7", "bulk8", "bulk9", "bulk10", "bulk11", "bulk12", "review", "review-panel"];
 
 export default async function QuestionsFixturePage({ searchParams }: { searchParams: Promise<{ screen?: string; shell?: string }> }) {
-  if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const { screen, shell } = await searchParams;
   const s = SCREENS.find((x) => x === screen) ?? "bank";
   const page = <QuestionsFixture screen={s} storage={process.env.NEXT_PUBLIC_SUPABASE_URL ?? ""} />;

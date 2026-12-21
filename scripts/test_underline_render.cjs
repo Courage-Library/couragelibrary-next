@@ -26,7 +26,7 @@ const { renderToStaticMarkup } = require('react-dom/server');
 
 process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://projectref.supabase.co';
 process.env.EXAM_UX_FIXTURE = '1';
-delete process.env.VERCEL_ENV;
+delete process.env.APP_ENV;
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
 

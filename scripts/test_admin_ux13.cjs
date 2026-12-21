@@ -453,7 +453,7 @@ const user = (n, email, extra = {}) => ({
   // ── U-10 ─────────────────────────────────────────────────────────────────────────────────────────────────────────
   await test('U-10 the screenshot fixture: fixture builds only, 404 on production, invented rows, no reads', async () => {
     const rule = (p, scr, has) => {
-      assert(/if \(process\.env\.VERCEL_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(p), 'the production / flag 404');
+      assert(/if \(process\.env\.APP_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(p), 'the production / flag 404');
       for (const s of [p, scr]) {
         assert(!/supabase|@\/services\/|server-only|fetch\(|\.server"/i.test(code(s)), 'no server read');
         const mails = code(s).match(/[\w.+-]+@[\w.-]+\.[a-z]+/gi) || [];
@@ -465,7 +465,7 @@ const user = (n, email, extra = {}) => ({
     const p = read(`${FX_DIR}/page.fixture.tsx`);
     const scr = read(`${FX_DIR}/screens.fixture.tsx`);
     rule(p, scr, exists);
-    await fires(() => rule(swap(p, 'process.env.VERCEL_ENV === "production" || ', ''), scr, exists), 'no production 404');
+    await fires(() => rule(swap(p, 'process.env.APP_ENV === "production" || ', ''), scr, exists), 'no production 404');
     await fires(() => rule(p, scr + '\nimport { loadStudentRows } from "@/lib/admin/students-directory.server";', exists), 'a server read');
     await fires(() => rule(p, scr + `\nconst e = "${at('someone', GMAIL)}";`, exists), 'a real e-mail');
     await fires(() => rule(p, scr, (rel) => rel.endsWith('layout.tsx') || exists(rel)), 'a plain layout.tsx');
@@ -493,19 +493,19 @@ const user = (n, email, extra = {}) => ({
       '@/lib/supabase/server': dbTrap, '@/lib/supabase/client': dbTrap, '@supabase/supabase-js': dbTrap, '@supabase/ssr': dbTrap, 'server-only': dbTrap,
     };
     const run = async (pageSrc, env, sp) => {
-      const saved = { v: process.env.VERCEL_ENV, f: process.env.EXAM_UX_FIXTURE };
+      const saved = { v: process.env.APP_ENV, f: process.env.EXAM_UX_FIXTURE };
       Object.assign(process.env, env);
       for (const k of Object.keys(env)) if (env[k] === undefined) delete process.env[k];
       try {
         const Page = loader(stubs, { [`${FX_DIR}/page.fixture.tsx`]: pageSrc })(`${FX_DIR}/page.fixture.tsx`).default;
         return await Page({ searchParams: Promise.resolve(sp) });
       } finally {
-        if (saved.v === undefined) delete process.env.VERCEL_ENV; else process.env.VERCEL_ENV = saved.v;
+        if (saved.v === undefined) delete process.env.APP_ENV; else process.env.APP_ENV = saved.v;
         if (saved.f === undefined) delete process.env.EXAM_UX_FIXTURE; else process.env.EXAM_UX_FIXTURE = saved.f;
       }
     };
     const rule = async (pageSrc) => {
-      for (const env of [{ VERCEL_ENV: 'production', EXAM_UX_FIXTURE: '1' }, { VERCEL_ENV: undefined, EXAM_UX_FIXTURE: undefined }, { VERCEL_ENV: 'preview', EXAM_UX_FIXTURE: '0' }]) {
+      for (const env of [{ APP_ENV: 'production', EXAM_UX_FIXTURE: '1' }, { APP_ENV: undefined, EXAM_UX_FIXTURE: undefined }, { APP_ENV: 'preview', EXAM_UX_FIXTURE: '0' }]) {
         let thrown = null;
         try {
           await run(pageSrc, env, {});
@@ -516,7 +516,7 @@ const user = (n, email, extra = {}) => ({
       }
       const { renderToStaticMarkup } = require('react-dom/server');
       for (const screen of ['students', 'library-pro', 'tickets', 'reports', 'flags', 'inbox-empty', 'feedback', 'feedback-expo']) {
-        const el = await run(pageSrc, { VERCEL_ENV: undefined, EXAM_UX_FIXTURE: '1' }, { screen, open: '1' });
+        const el = await run(pageSrc, { APP_ENV: undefined, EXAM_UX_FIXTURE: '1' }, { screen, open: '1' });
         const html = renderToStaticMarkup(el);
         assert(html.length > 500, `${screen}: nothing rendered`);
       }
@@ -524,7 +524,7 @@ const user = (n, email, extra = {}) => ({
     };
     const p = read(`${FX_DIR}/page.fixture.tsx`);
     await rule(p);
-    await fires(() => rule(swap(p, 'process.env.VERCEL_ENV === "production" || ', '')), 'no production 404');
+    await fires(() => rule(swap(p, 'process.env.APP_ENV === "production" || ', '')), 'no production 404');
     await fires(() => rule(swap(p, 'import { notFound } from "next/navigation";', 'import { notFound } from "next/navigation";\nimport { createAdminServerSupabaseClient } from "@/lib/supabase/server";\nconst _db = createAdminServerSupabaseClient;')), 'a DB client in the fixture');
     return `${files.length} fixture files; 3 environments → 404; 8 screens rendered, 0 actions, 0 DB clients`;
   });

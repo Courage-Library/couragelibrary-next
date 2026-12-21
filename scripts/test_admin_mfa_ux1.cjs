@@ -226,7 +226,7 @@ test('U-07 AuthShell / AuthHeading unchanged for the other auth pages (no panel 
 
 test('U-08 the fixture exists only in fixture builds', () => {
   const f = read('app/(mfa-fixture)/dev/admin-mfa-fixture/page.fixture.tsx');
-  assert(/process\.env\.VERCEL_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\)/.test(f), 'fixture guard');
+  assert(/process\.env\.APP_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\)/.test(f), 'fixture guard');
   assert(fs.existsSync(path.join(ROOT, 'app/(mfa-fixture)/layout.fixture.tsx')) && !fs.existsSync(path.join(ROOT, 'app/(mfa-fixture)/layout.tsx')) && !fs.existsSync(path.join(ROOT, 'app/(mfa-fixture)/dev/admin-mfa-fixture/page.tsx')), 'fixture-only extensions');
   assert(/"fixture\.tsx"/.test(read('next.config.ts')) && /EXAM_UX_FIXTURE === "1"/.test(read('next.config.ts')), 'pageExtensions gate');
   assert(/inert/.test(f) && !/supabase/i.test(f.replace(/\/\*[\s\S]*?\*\//, '')), 'fixture: inert sign-out, no Supabase');

@@ -277,7 +277,7 @@ function checkFixture(cfg, page, layout) {
   })(path.join(ROOT, 'app/(fixture)'));
   const plain = fixtureFiles.filter((f) => !/\.fixture\.tsx$/.test(f));
   assert(plain.length === 0, `fixture files that are routes in every build: ${plain.map((f) => path.relative(ROOT, f)).join(', ')}`);
-  assert(/if \(process\.env\.VERCEL_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(page), 'the fixture page lacks the production / flag 404');
+  assert(/if \(process\.env\.APP_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(page), 'the fixture page lacks the production / flag 404');
   assert(!/createClient|supabase|getSession|getUser|from "@\/services\/(?!assessment\.service")/.test(code(page)) && /import type \{ ActiveAttemptSession/.test(page), 'the fixture reads data (it must be synthetic only)');
   assert(/robots: \{ index: false, follow: false \}/.test(layout), 'the fixture is indexable');
   return `${fixtureFiles.length} fixture files, flag-only + production 404 + noindex`;
@@ -337,7 +337,7 @@ function checkFixture(cfg, page, layout) {
       ['desktop-only header button shown on phones (bare hidden + helper)', () => checkPhone(mut(P, 'className={`${exOutline} max-lg:hidden`} data-submit-test=""', 'className={`hidden lg:inline-flex ${exOutline}`} data-submit-test=""'))],
       ['Instructions always in the phone header', () => checkPhone(mut(P, 'className={`${exText} max-lg:hidden`} data-header-label="instructions"', 'className={exText} data-header-label="instructions"'))],
       ['fixture in every build', () => checkFixture(mut(SRC.config, '...(process.env.EXAM_UX_FIXTURE === "1" ? ["fixture.tsx"] : [])', '"fixture.tsx"'), SRC.fxPage, SRC.fxLayout)],
-      ['fixture page without the production 404', () => checkFixture(SRC.config, mut(SRC.fxPage, 'process.env.VERCEL_ENV === "production" || ', ''), SRC.fxLayout)],
+      ['fixture page without the production 404', () => checkFixture(SRC.config, mut(SRC.fxPage, 'process.env.APP_ENV === "production" || ', ''), SRC.fxLayout)],
       ['fixture reads the database', () => checkFixture(SRC.config, 'import { createClient } from "@/lib/supabase/server";\n' + SRC.fxPage, SRC.fxLayout)],
       ['fixture indexable', () => checkFixture(SRC.config, SRC.fxPage, mut(SRC.fxLayout, 'robots: { index: false, follow: false }', 'robots: { index: true }'))],
     ];

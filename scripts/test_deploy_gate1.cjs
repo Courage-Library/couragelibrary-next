@@ -15,9 +15,17 @@
  *       version → promote → wait for the sha on couragelibrary.in → post-promotion smoke → (rollback) → log scan
  *   G-4 the sha and public-value checks, run with GitHub's bash flags: a bad sha / a missing public value fails the job
  *       before anything else; a value is never printed
- *   G-5 runtime values at upload: VERCEL_ENV production + the sha + NEXT_PUBLIC_GOOGLE_CLIENT_ID +
+ *   G-5 runtime values at upload: APP_ENV production + the sha + NEXT_PUBLIC_GOOGLE_CLIENT_ID +
  *       NEXT_PUBLIC_TURNSTILE_SITE_KEY as worker --var; wrangler output into files only; the preview URL masked; the
  *       Vercel bypass secret used by no workflow; the anonymous smoke never with --bypass here
+ *   G-19 VERCEL-REMOVE-1 (owner, 2026-12-21): app code (app, components, config, lib, services, actions, middleware.ts,
+ *       worker.ts) reads APP_ENV, never VERCEL_ENV (unset on Cloudflare: a guard on it would silently never fire)
+ *   G-20 VERCEL-REMOVE-1 fail closed (owner, 2026-12-21, security): with APP_ENV MISSING in a production build nothing
+ *       opens — every page.fixture.tsx (≥ 21) starts with the guard and it 404s for APP_ENV unset / "" / "Production"
+ *       (only EXAM_UX_FIXTURE=1 with APP_ENV unset opens it, the local fixture build); the fixture server actions refuse
+ *       the same way; next.config pageExtensions has no fixture route unless EXAM_UX_FIXTURE=1; neither the production
+ *       deploy nor wrangler.jsonc sets EXAM_UX_FIXTURE; checkoutState refuses an approved live Razorpay key unless
+ *       APP_ENV is exactly "production"; the deploy smokes (staged + post-promotion) assert ≥ 1 fixture page is a 404
  *   G-6 Vercel retired: no deploy-smoke.yml / post-promotion-smoke.yml, no repository_dispatch vercel.* trigger, no
  *       Vercel status action, ci-gates has no deploy-smoke / prod-smoke job and never waits for production
  *   G-7 pre-promotion / change-scope / log-scan self-tests pass
@@ -221,7 +229,9 @@ function checkInputSteps(cf) {
 function checkRuntimeValues(cf, files) {
   const steps = stepList(cf.slice(cf.indexOf('\njobs:\n')));
   const up = steps[idx(steps, /id: upload\n/)] || '';
-  for (const v of ['"VERCEL_GIT_COMMIT_SHA:$PAYLOAD_SHA"', '"VERCEL_ENV:production"', '"NEXT_PUBLIC_GOOGLE_CLIENT_ID:$NEXT_PUBLIC_GOOGLE_CLIENT_ID"', '"NEXT_PUBLIC_TURNSTILE_SITE_KEY:$NEXT_PUBLIC_TURNSTILE_SITE_KEY"']) {
+  // VERCEL-REMOVE-1 (owner, 2026-12-21): the production marker is APP_ENV; the retired VERCEL_ENV is never set at upload
+  assert(!/VERCEL_ENV/.test(up), 'the upload still sets VERCEL_ENV (the app reads APP_ENV)');
+  for (const v of ['"VERCEL_GIT_COMMIT_SHA:$PAYLOAD_SHA"', '"APP_ENV:production"', '"NEXT_PUBLIC_GOOGLE_CLIENT_ID:$NEXT_PUBLIC_GOOGLE_CLIENT_ID"', '"NEXT_PUBLIC_TURNSTILE_SITE_KEY:$NEXT_PUBLIC_TURNSTILE_SITE_KEY"']) {
     assert(up.includes(`--var ${v}`), `the upload does not pass --var ${v}`);
   }
   assert(/\n {12}> "\$RUNNER_TEMP\/upload\.log" 2>&1/.test(up), 'the upload output is not captured to a file');
@@ -234,7 +244,7 @@ function checkRuntimeValues(cf, files) {
   assert(!/workers\.dev|add-mask::\$url|outputs\.url/.test(code), 'a preview URL is back (none exists for a Worker with a Durable Object)');
   assert(!/echo[^\n]*\$\{?NEXT_PUBLIC_|echo[^\n]*\$\{?CLOUDFLARE_/.test(code), 'a public value / Cloudflare secret is echoed');
   for (const [f, text] of Object.entries(files)) assert(!/VERCEL_AUTOMATION_BYPASS_SECRET|x-vercel-protection-bypass/i.test(text.replace(/^\s*#[^\n]*$/gm, '')), `${f} still uses the Vercel bypass`);
-  return 'VERCEL_ENV + sha + Google client id + Turnstile site key as --var · version id validated · every wrangler output into a file · no preview URL · no bypass';
+  return 'APP_ENV + sha + Google client id + Turnstile site key as --var · version id validated · every wrangler output into a file · no preview URL · no bypass';
 }
 
 /** G-6: Vercel retired */
@@ -660,6 +670,94 @@ test('G-16 CF-STARTUP-CPU: minified worker; startup budget before the upload, wa
 const PPW = { wait: read('scripts/smoke/wait-for-deploy.cjs') };
 test('G-17 CI-LEAN-2: a STAGED-WAIT-equivalent, bounded POST-PROMOTION-WAIT right before the post-promotion SHA check', () => checkPostPromotionWait(SRC.cf, PPW.wait));
 
+const APP_DIRS = ['app', 'components', 'config', 'lib', 'services', 'actions'];
+const appSources = () => {
+  const out = { 'middleware.ts': read('middleware.ts'), 'worker.ts': read('worker.ts') };
+  const walk = (rel) => {
+    for (const e of fs.readdirSync(path.join(ROOT, rel), { withFileTypes: true })) {
+      const r = `${rel}/${e.name}`;
+      if (e.isDirectory()) walk(r);
+      else if (/\.(tsx?|jsx?|mjs|cjs)$/.test(e.name)) out[r] = read(r);
+    }
+  };
+  for (const d of APP_DIRS) if (fs.existsSync(path.join(ROOT, d))) walk(d);
+  return out;
+};
+/** G-19: the app reads APP_ENV only; VERCEL_ENV is gone from app code (comments included) */
+function checkAppEnv(src) {
+  const bad = Object.entries(src).filter(([, t]) => /\bVERCEL_ENV\b/.test(t)).map(([f]) => f);
+  assert(bad.length === 0, `VERCEL_ENV still in app code: ${bad.join(', ')}`);
+  const pay = src['config/payments.ts'] || '';
+  assert(/if \(mode === "live" && env\.APP_ENV !== "production"\) return \{ open: false, reason: "LIVE_KEY_OUTSIDE_PRODUCTION" \};/.test(pay), 'config/payments.ts: the live-key guard does not read APP_ENV');
+  return `${Object.keys(src).length} app files: no VERCEL_ENV; live-key guard on APP_ENV`;
+}
+const AE = appSources();
+
+/** G-20 helpers: evaluate a guard condition with a given process.env (no other globals) */
+const evalCond = (cond, env) => new Function('process', `"use strict"; return (${cond});`)({ env: { ...env } });
+const ENV_UNSET = [{}, { APP_ENV: '' }, { APP_ENV: 'Production' }, { APP_ENV: 'preview' }, { EXAM_UX_FIXTURE: '0' }, { APP_ENV: 'production', EXAM_UX_FIXTURE: '1' }, { APP_ENV: 'production' }];
+const loadTsModule = (rel, src) => {
+  const ts = require('typescript');
+  const Module = require('module');
+  const filename = path.join(ROOT, rel);
+  const m = new Module(filename, module);
+  m.filename = filename;
+  m.paths = Module._nodeModulePaths(path.dirname(filename));
+  m._compile(ts.transpileModule(src, { fileName: filename, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, filename);
+  return m.exports;
+};
+const fixtureSources = () => {
+  const out = {};
+  const walk = (rel) => {
+    for (const e of fs.readdirSync(path.join(ROOT, rel), { withFileTypes: true })) {
+      const r = `${rel}/${e.name}`;
+      if (e.isDirectory()) walk(r);
+      else if (/^(page|actions)\.fixture\.tsx?$/.test(e.name)) out[r] = read(r);
+    }
+  };
+  walk('app');
+  return out;
+};
+const FS0 = { fixtures: fixtureSources(), next: read('next.config.ts'), payments: read('config/payments.ts'), smoke: read('scripts/smoke/anonymous-smoke.cjs') };
+/** G-20: with APP_ENV missing (a production build without the --var) nothing opens */
+function checkFailClosed(cf, wr, x) {
+  const pages = Object.keys(x.fixtures).filter((f) => f.endsWith('/page.fixture.tsx'));
+  assert(pages.length >= 21, `only ${pages.length} fixture pages found (expected ≥ 21)`);
+  for (const f of pages) {
+    const m = x.fixtures[f].replace(/\r\n/g, '\n').match(/\nexport default (?:async )?function \w*\([^\n]*\) \{\n {2}if \(([^\n]+)\) notFound\(\);\n/);
+    assert(m, `${f}: the default export does not start with "if (…) notFound();"`);
+    for (const env of ENV_UNSET) assert(evalCond(m[1], env) === true, `${f}: opens with ${JSON.stringify(env)} (must 404)`);
+    assert(evalCond(m[1], { EXAM_UX_FIXTURE: '1' }) === false, `${f}: never opens, even in a local fixture build`);
+  }
+  for (const f of Object.keys(x.fixtures).filter((k) => /\/actions\.fixture\.ts$/.test(k))) {
+    const m = x.fixtures[f].match(/\nconst off = \(\) => ([^\n;]+);\n/);
+    assert(m, `${f}: no off() guard`);
+    for (const env of ENV_UNSET) assert(evalCond(m[1], env) === true, `${f}: a fixture action runs with ${JSON.stringify(env)}`);
+  }
+  const pe = x.next.match(/\n {2}pageExtensions: (\[[^\n]*\]),\n/);
+  assert(pe, 'next.config.ts: pageExtensions not found');
+  for (const env of ENV_UNSET.filter((e) => e.EXAM_UX_FIXTURE !== '1')) {
+    const ext = evalCond(pe[1], env);
+    assert(Array.isArray(ext) && !ext.some((e) => /fixture/.test(e)), `next.config.ts: a fixture route is built with ${JSON.stringify(env)}`);
+  }
+  assert(!/EXAM_UX_FIXTURE/.test(cf), 'the production deploy mentions EXAM_UX_FIXTURE (a fixture build could ship)');
+  const vars = (wr.match(/\n {2}"vars": \{[\s\S]*?\n {2}\}/) || [''])[0];
+  assert(!/EXAM_UX_FIXTURE|APP_ENV/.test(vars), 'wrangler.jsonc vars set EXAM_UX_FIXTURE / APP_ENV (only the production deploy sets APP_ENV)');
+  const C = loadTsModule('config/payments.ts', x.payments);
+  const base = { PAYMENTS_ENABLED: 'true', PRO_ENABLED: 'true', RAZORPAY_KEY_ID: 'rzp_live_ABCdef123456', RAZORPAY_KEY_SECRET: 's', RAZORPAY_WEBHOOK_SECRET: 'w', RAZORPAY_LIVE_APPROVED: 'true' };
+  for (const env of [{}, { APP_ENV: '' }, { APP_ENV: 'Production' }, { APP_ENV: 'preview' }, { APP_ENV: 'production ' }]) {
+    const st = C.checkoutState({ ...base, ...env }, true);
+    assert(st.open === false && st.reason === 'LIVE_KEY_OUTSIDE_PRODUCTION', `an approved live key opens checkout with ${JSON.stringify(env)}: ${JSON.stringify(st)}`);
+  }
+  assert(C.checkoutState({ ...base, APP_ENV: 'production' }, true).open === true, 'sanity: production + approved live key must open');
+  const fx404 = [...x.smoke.matchAll(/check\('anon \/dev\/[a-z-]+-fixture → 404[^']*', [a-z]+\.status === 404 && /g)];
+  assert(fx404.length >= 1, 'the anonymous smoke no longer asserts a fixture page 404');
+  for (const id of ['CF-DEPLOY-SMOKE', 'POST-PROMOTION-SMOKE']) assert(new RegExp(`--id ${id}[^\\n]*node scripts/smoke/anonymous-smoke\\.cjs "\\$PROD_BASE_URL"`).test(cf), `${id} does not run the anonymous smoke on production`);
+  return `${pages.length} fixture pages + actions 404 with APP_ENV unset; no fixture route without EXAM_UX_FIXTURE=1; live key refused ×5; smoke ${fx404.length} fixture 404s`;
+}
+test('G-20 VERCEL-REMOVE-1: fail closed with APP_ENV missing (fixtures 404, live key refused, prod smoke 404)', () => checkFailClosed(SRC.cf, SRC.wr, FS0));
+test('G-19 VERCEL-REMOVE-1: app code reads APP_ENV, never VERCEL_ENV', () => checkAppEnv(AE));
+
 test('G-18 STABILITY-1: route manifests factored + verified, short-path build, WORKER-SIZE blocks before the cache / upload', () => checkWorkerSize(SRC.cf, WS.wsb, WS.orm));
 test('G-8 negative controls: each broken variant is caught', () => {
   const mut = (s, a, b) => {
@@ -710,7 +808,24 @@ test('G-8 negative controls: each broken variant is caught', () => {
     // G-5
     ['Turnstile site key not passed at runtime', () => checkRuntimeValues(mut(C, ' --var "NEXT_PUBLIC_TURNSTILE_SITE_KEY:$NEXT_PUBLIC_TURNSTILE_SITE_KEY"', ''), F)],
     ['Google client id not passed at runtime', () => checkRuntimeValues(mut(C, '--var "NEXT_PUBLIC_GOOGLE_CLIENT_ID:$NEXT_PUBLIC_GOOGLE_CLIENT_ID" ', ''), F)],
-    ['VERCEL_ENV production not set', () => checkRuntimeValues(mut(C, ' --var "VERCEL_ENV:production"', ''), F)],
+    ['APP_ENV production not set', () => checkRuntimeValues(mut(C, ' --var "APP_ENV:production"', ''), F)],
+    ['VERCEL_ENV set at upload again', () => checkRuntimeValues(mut(C, ' --var "APP_ENV:production"', ' --var "APP_ENV:production" --var "VERCEL_ENV:production"'), F)],
+    // G-19
+    ['a fixture page reads VERCEL_ENV again', () => checkAppEnv({ ...AE, 'app/x/page.fixture.tsx': 'if (process.env.VERCEL_ENV === "production") notFound();' })],
+    ['payments guard on VERCEL_ENV', () => checkAppEnv({ ...AE, 'config/payments.ts': mut(AE['config/payments.ts'], 'env.APP_ENV !== "production"', 'env.VERCEL_ENV !== "production"') })],
+    // G-20 negative controls: "APP_ENV unset" must never open anything
+    ['APP_ENV unset: fixture guard only on production', () => checkFailClosed(C, SRC.wr, { ...FS0, fixtures: { ...FS0.fixtures, 'app/(fixture)/dev/exam-fixture/page.fixture.tsx': mut(FS0.fixtures['app/(fixture)/dev/exam-fixture/page.fixture.tsx'], 'process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1"', 'process.env.APP_ENV === "production"') } })],
+    ['APP_ENV unset: fixture guard requires APP_ENV to be set', () => checkFailClosed(C, SRC.wr, { ...FS0, fixtures: { ...FS0.fixtures, 'app/(fixture)/dev/exam-fixture/page.fixture.tsx': mut(FS0.fixtures['app/(fixture)/dev/exam-fixture/page.fixture.tsx'], 'process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1"', '!!process.env.APP_ENV && (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1")') } })],
+    ['APP_ENV unset: fixture guard moved below other work', () => checkFailClosed(C, SRC.wr, { ...FS0, fixtures: { ...FS0.fixtures, 'app/(fixture)/dev/exam-fixture/page.fixture.tsx': FS0.fixtures['app/(fixture)/dev/exam-fixture/page.fixture.tsx'].replace(/(\nexport default [^\n]*\{\n)/, '$1  void 0;\n') } })],
+    ['APP_ENV unset: a fixture action runs', () => checkFailClosed(C, SRC.wr, { ...FS0, fixtures: { ...FS0.fixtures, 'app/(image-upload-fixture)/dev/image-upload-fixture/actions.fixture.ts': mut(FS0.fixtures['app/(image-upload-fixture)/dev/image-upload-fixture/actions.fixture.ts'], 'const off = () => process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1";', 'const off = () => process.env.APP_ENV === "production";') } })],
+    ['APP_ENV unset: fixture routes built', () => checkFailClosed(C, SRC.wr, { ...FS0, next: mut(FS0.next, 'process.env.EXAM_UX_FIXTURE === "1" ?', 'process.env.APP_ENV !== "production" ?') })],
+    ['APP_ENV unset: live key opens', () => checkFailClosed(C, SRC.wr, { ...FS0, payments: mut(FS0.payments, 'env.APP_ENV !== "production"', 'env.APP_ENV !== undefined && env.APP_ENV !== "production"') })],
+    ['APP_ENV case-insensitive: live key opens on "Production"', () => checkFailClosed(C, SRC.wr, { ...FS0, payments: mut(FS0.payments, 'env.APP_ENV !== "production"', 'String(env.APP_ENV).toLowerCase() !== "production"') })],
+    ['the deploy builds with EXAM_UX_FIXTURE', () => checkFailClosed(C + '\n      EXAM_UX_FIXTURE: "1"\n', SRC.wr, FS0)],
+    ['wrangler vars set APP_ENV (every version would be production)', () => checkFailClosed(C, mut(SRC.wr, '  "vars": {\n', '  "vars": {\n    "APP_ENV": "production",\n'), FS0)],
+    ['the smoke drops its fixture 404 checks', () => checkFailClosed(C, SRC.wr, { ...FS0, smoke: FS0.smoke.replace(/check\('anon \/dev\/[a-z-]+-fixture → 404/g, "check('anon fixture skipped") })],
+    ['post-promotion smoke no longer on production', () => checkFailClosed(mut(C, '--id POST-PROMOTION-SMOKE -- node scripts/smoke/anonymous-smoke.cjs "$PROD_BASE_URL"', '--id POST-PROMOTION-SMOKE -- true "$PROD_BASE_URL"'), SRC.wr, FS0)],
+    ['payments guard removed', () => checkAppEnv({ ...AE, 'config/payments.ts': mut(AE['config/payments.ts'], '  if (mode === "live" && env.APP_ENV !== "production") return { open: false, reason: "LIVE_KEY_OUTSIDE_PRODUCTION" };\n', '') })],
     ['upload output printed to the log', () => checkRuntimeValues(mut(C, '            > "$RUNNER_TEMP/upload.log" 2>&1 || { echo "FAIL  version upload"; node scripts/ci/wrangler-tail.cjs "$RUNNER_TEMP/upload.log" 40; exit 1; }', '            || { echo "FAIL  version upload"; exit 1; }'), F)],
     // G-14 (owner 2026-12-07): the masked wrangler tail, on failure only
     ['wrangler tail printed on success too', () => checkWranglerTail(mut(C, '          id=$(grep -oE', '          node scripts/ci/wrangler-tail.cjs "$RUNNER_TEMP/upload.log" 40\n          id=$(grep -oE'), WT)],

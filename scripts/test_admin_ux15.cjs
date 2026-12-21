@@ -377,7 +377,7 @@ test('S-08 chart: hand-drawn SVG (no chart library), one axis, legend + direct l
 
 test('S-09 screenshot fixture: only in an EXAM_UX_FIXTURE=1 build, 404 in production, no server read', () => {
   const f = code(read(FIX));
-  assert(/if \(process\.env\.VERCEL_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(f), 'fixture guard');
+  assert(/if \(process\.env\.APP_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(f), 'fixture guard');
   assert(!/createAdminServerSupabaseClient|from "@\/lib\/admin\/dashboard"|getAdminBlock|getNeedsYou|getReadiness/.test(f.replace('import type { DashboardAdmin } from "@/lib/admin/dashboard";', '')), 'the fixture reads data');
   assert(/"fixture\.tsx"/.test(read('next.config.ts')) && fs.existsSync(path.join(ROOT, 'app/(dashboard-fixture)/layout.fixture.tsx')), 'fixture extension only');
 });

@@ -36,7 +36,7 @@ const CATEGORIES = [
 const SCREENS: Record<string, Screen> = { exam: "exam", notsure: "notSure", medium: "medium" };
 
 export default async function OnboardingFixturePage({ searchParams }: { searchParams: Promise<{ screen?: string }> }) {
-  if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const screen = (await searchParams).screen ?? "exam";
 
   let body: React.ReactNode;

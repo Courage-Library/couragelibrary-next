@@ -23,7 +23,7 @@ const TEST_CAPTCHA = { siteKey: "1x00000000000000000000AA" }; // Cloudflare's pu
 const FAKE_GOOGLE = { clientId: "fixture-client-id.apps.googleusercontent.com", nonceHash: "0".repeat(64) };
 
 export default async function AuthFixturePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const view = (await searchParams).view;
   let body: React.ReactNode;
   switch (view) {

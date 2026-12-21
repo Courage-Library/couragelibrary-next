@@ -1,7 +1,7 @@
 /**
  * EXPO-1 (AI NEXUS 2026, LPU, Mon 7 Dec 2026): server-side config for the /expo "Courage Story" page. Pure and
  * runtime-agnostic (server page, offline tests). Every value is a SERVER env var (no NEXT_PUBLIC_): the owner sets them
- * in Vercel after production runs this code (DEPLOY-BEFORE-ACTIVATE). A missing or malformed value never breaks the
+ * in Cloudflare after production runs this code (DEPLOY-BEFORE-ACTIVATE). A missing or malformed value never breaks the
  * page — it falls back to the safe default named on each reader. Gated by scripts/test_expo1.cjs.
  */
 

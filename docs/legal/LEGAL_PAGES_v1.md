@@ -118,10 +118,9 @@ We use these service providers (Data Processors), bound by contract to use the d
 | Provider | Purpose | Where data is held |
 | --- | --- | --- |
 | Supabase | Database, sign-in | Mumbai, India (ap-south-1) |
-| Vercel | Website hosting | Mumbai region for processing; global delivery network |
-| Cloudflare (Turnstile) | Bot protection on sign-up and sign-in | Global network |
-| Google | "Continue with Google" sign-in | Google's infrastructure |
-| Zoho | Sending account emails | Mumbai, India |
+| Cloudflare | Website hosting and delivery; bot protection on sign-up and sign-in (Turnstile) | Global network |
+| Google | Sign-in, only if you choose "Continue with Google" | Google's infrastructure |
+| ZeptoMail (Zoho) | Sending account emails | Mumbai, India |
 | Razorpay | Payments | India |
 
 Some providers may process data outside India. We transfer data only to countries not restricted by the Government of India under the DPDP Act.

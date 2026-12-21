@@ -39,7 +39,7 @@ function needs(role: "admin" | "staff", clear: boolean): NeedItem[] {
 }
 
 export default async function DashboardFixturePage({ searchParams }: { searchParams: Promise<{ role?: string; state?: string; period?: string }> }) {
-  if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const sp = await searchParams;
   const role = sp.role === "staff" ? "staff" : "admin";
   const clear = sp.state === "clear";

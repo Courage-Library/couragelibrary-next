@@ -9,7 +9,8 @@
  *   E-04 concurrency: two finalizes at once → one test_results row, one set of section rows, the same result id
  *   E-05 superseded → "abandoned": never scored (no result row), not shown as done / resumable (status rules)
  *   E-06 wiring: finalize-on-read in player / result / mock list / exam page / instructions; ONE scoring path; the
- *        daily cron route fails closed without CRON_SECRET and returns counts only; vercel.json daily schedule
+ *        daily cron route fails closed without CRON_SECRET and returns counts only; one daily wrangler.jsonc cron
+ *        that worker.ts scheduled() routes to it (VERCEL-REMOVE-1: vercel.json is gone)
  *   E-08 expired with ZERO saved answers → abandoned (architect rule); ≥ 1 saved answer → finalized
  *   E-07 flag OFF (EXAM_FINALIZE_ENABLED unset, the default): finalize-on-read and the sweep change nothing
  * Run: node scripts/test_exam_finalize1.cjs
@@ -266,8 +267,12 @@ const SCORE_FIELDS = ['total_questions', 'attempted_count', 'correct_count', 'in
       AssessmentService.finalizeExpiredAttempts = orig;
       delete process.env.CRON_SECRET;
     }
-    const v = JSON.parse(read('vercel.json'));
-    assert(v.crons && v.crons.length === 1 && v.crons[0].path === '/api/cron/finalize-attempts' && /^\d+ \d+ \* \* \*$/.test(v.crons[0].schedule) && !v.regions, 'vercel.json: one daily cron, no region pin');
+    // VERCEL-REMOVE-1 (owner, 2026-12-21): the schedule is the Worker cron trigger; vercel.json is deleted
+    assert(!fs.existsSync(path.join(ROOT, 'vercel.json')), 'vercel.json is back (production is Cloudflare Workers)');
+    const trig = read('wrangler.jsonc').match(/\n\s*"triggers":\s*\{\s*"crons":\s*\[([^\]]*)\]\s*\}/);
+    const crons = trig ? trig[1].split(',').map((x) => x.trim().replace(/^"|"$/g, '')).filter(Boolean) : [];
+    assert(crons.length === 1 && /^\d+ \d+ \* \* \*$/.test(crons[0]), `wrangler.jsonc: not one daily cron (${crons.join(' | ') || 'none'})`);
+    assert(/async scheduled\([^)]*\)[\s\S]*?new Request\("https:\/\/cron\.internal\/api\/cron\/finalize-attempts"/.test(read('worker.ts')), 'worker.ts scheduled() does not call /api/cron/finalize-attempts');
     return '5 read paths · 1 scoring path · cron 401 ×3 / 200';
   });
 

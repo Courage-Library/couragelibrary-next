@@ -430,7 +430,7 @@ const section = (html, marker) => {
 
   await test('U-11 fixture: fixture builds only, 404 on production, no server read; prod-smoke checks the 404', async () => {
     const rule = (p, sm) => {
-      assert(/if \(process\.env\.VERCEL_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(p), 'the production / flag 404');
+      assert(/if \(process\.env\.APP_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(p), 'the production / flag 404');
       const imports = [...code(p).matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
       assert(imports.every((i) => ['next/navigation', '@/app/(site)/admin/master-tree/taxonomy-manager', '@/lib/taxonomy/node-panel', '@/services/taxonomy/taxonomy.rules'].includes(i)) && !/supabase|server-only|fetch\(/i.test(code(p)), `server read: ${imports}`);
       assert(/import type \{[^}]+\} from "@\/services\/taxonomy\/taxonomy\.rules"/.test(p), 'rules: types only');
@@ -441,7 +441,7 @@ const section = (html, marker) => {
     const p = read(FX);
     const sm = read('scripts/smoke/anonymous-smoke.cjs');
     rule(p, sm);
-    await fires(() => rule(swap(p, 'process.env.VERCEL_ENV === "production" || ', ''), sm), 'no production 404');
+    await fires(() => rule(swap(p, 'process.env.APP_ENV === "production" || ', ''), sm), 'no production 404');
     await fires(() => rule(p.replace('import { notFound } from "next/navigation";', 'import { notFound } from "next/navigation";\nimport { TaxonomyService } from "@/services/taxonomy/taxonomy.service";'), sm), 'a server read');
     await fires(() => rule(p, swap(sm, 'mt.status === 404 &&', 'mt.status < 500 &&')), 'any status accepted');
     return 'fixture-only';

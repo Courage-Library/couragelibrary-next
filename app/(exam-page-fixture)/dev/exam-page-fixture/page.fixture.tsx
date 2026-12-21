@@ -45,7 +45,7 @@ function reportFor(live: boolean, unreadable: boolean): ExamPageReport {
 }
 
 export default async function ExamPageFixture({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const sp = await searchParams;
   const live = sp.live === "1";
   const used = sp.used === "1";

@@ -78,7 +78,7 @@ const PICKER: PickerExam[] = [
 ];
 
 export default async function CoverageFixturePage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
-  if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const { view: v = "live" } = await searchParams;
   const { rows, sections } = build();
   const en = rows.filter((r) => r.en).length;

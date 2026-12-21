@@ -50,7 +50,7 @@ const ROWS: FeedbackRowLike[] = ROLES.map((role, i) => ({
 }));
 
 export default async function AdminUx13Fixture({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const sp = await searchParams;
   const screen = (FIXTURE_SCREENS as readonly string[]).includes(String(sp.screen)) ? (sp.screen as FixtureScreen) : "students";
   if (screen === "feedback" || screen === "feedback-expo") {

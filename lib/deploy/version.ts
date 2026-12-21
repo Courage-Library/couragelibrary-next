@@ -3,7 +3,7 @@
  *
  * The short git commit SHA of the running deployment, exposed by /api/health as `version` so deploys can be
  * detected (smoke checks wait until `version` equals the pushed commit). Only the 7-character SHA is exposed —
- * no other environment data. Outside Vercel (local builds) the value is "dev"; anything that is not a hex SHA
+ * no other environment data. Outside a deployed Worker (local builds) the value is "dev"; anything that is not a hex SHA
  * is reported as "unknown".
  */
 export function deployedVersion(sha: string | undefined = process.env.VERCEL_GIT_COMMIT_SHA): string {

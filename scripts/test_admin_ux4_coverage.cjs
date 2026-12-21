@@ -396,7 +396,7 @@ const outsideDialogs = (html) => html.replace(/<dialog[\s\S]*?<\/dialog>/g, '');
   await test('C-10 the screenshot fixture: fixture builds only, 404 on production, no reads', () => {
     const FX = 'app/(coverage-fixture)/dev/coverage-fixture/page.fixture.tsx';
     const rule = (p, exists) => {
-      assert(/if \(process\.env\.VERCEL_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(p), 'the production / flag 404');
+      assert(/if \(process\.env\.APP_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(p), 'the production / flag 404');
       assert(!/supabase|@\/services\/|server-only|fetch\(/i.test(code(p)), 'no server read');
       assert(exists('app/(coverage-fixture)/layout.fixture.tsx') && !exists('app/(coverage-fixture)/layout.tsx') && !exists('app/(coverage-fixture)/dev/coverage-fixture/page.tsx'), 'fixture-only extensions');
       assert(/EXAM_UX_FIXTURE === "1" \? \["fixture\.tsx"\]/.test(read('next.config.ts')), 'pageExtensions gate');
@@ -404,7 +404,7 @@ const outsideDialogs = (html) => html.replace(/<dialog[\s\S]*?<\/dialog>/g, '');
     const p = read(FX);
     const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
     rule(p, exists);
-    fires(() => rule(swap(p, 'process.env.VERCEL_ENV === "production" || ', ''), exists), 'no production 404');
+    fires(() => rule(swap(p, 'process.env.APP_ENV === "production" || ', ''), exists), 'no production 404');
     fires(() => rule(p + '\nimport { createAdminServerSupabaseClient } from "@/lib/supabase/server";', exists), 'a server read');
     fires(() => rule(p, (rel) => rel.endsWith('layout.tsx') || exists(rel)), 'a plain layout.tsx');
     return 'fixture-only';

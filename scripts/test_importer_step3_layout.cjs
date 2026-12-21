@@ -400,7 +400,7 @@ function ruleDisplay(over = {}) {
   const files = fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name);
   assert(files.length >= 3 && files.every((f) => f.endsWith('.fixture.tsx')), `a fixture screen that is not *.fixture.tsx: ${files}`);
   const fx = over['app/(questions-fixture)/dev/questions-fixture/page.fixture.tsx'] ?? read('app/(questions-fixture)/dev/questions-fixture/page.fixture.tsx');
-  assert(/"bulk8", "bulk9", "bulk10"/.test(fx) && /if \(process\.env\.VERCEL_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(fx), 'the fixture screens are not a 404 outside a fixture build');
+  assert(/"bulk8", "bulk9", "bulk10"/.test(fx) && /if \(process\.env\.APP_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(fx), 'the fixture screens are not a 404 outside a fixture build');
 }
 
 (async () => {
@@ -494,7 +494,7 @@ function ruleDisplay(over = {}) {
     ['a reason is dropped before it is named', STUDIO, 'reasons: x.check?.reasons ?? [], marker', 'reasons: (x.check?.reasons ?? []).slice(0, 1), marker'],
     ['the filter decides what is imported', STUDIO, 'if (slots.blocked || !checkIsCurrent || hasLeftoverMarker(parsedRows)) return;', 'if (slots.blocked || !checkIsCurrent || hasLeftoverMarker(parsedRows) || listedRows.length === 0) return;'],
     ['the real page passes made-up data', 'app/(site)/admin/questions/add/bulk/page.tsx', '<AdminBulkImportStudio ', '<AdminBulkImportStudio preload={{ tab: "csv" }} '],
-    ['the fixture answers in production', 'app/(questions-fixture)/dev/questions-fixture/page.fixture.tsx', 'process.env.VERCEL_ENV === "production" || ', ''],
+    ['the fixture answers in production', 'app/(questions-fixture)/dev/questions-fixture/page.fixture.tsx', 'process.env.APP_ENV === "production" || ', ''],
   ]);
   console.log(`\nIMPORTER-STEP3-LAYOUT: ${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

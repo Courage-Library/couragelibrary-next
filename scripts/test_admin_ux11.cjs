@@ -442,7 +442,7 @@ function ruleFixture(files, review, generate) {
   assert(files.length >= 3 && files.every((f) => /\.fixture\.tsx$/.test(f)), `fixture files: ${files.join(', ')}`);
   const page = files.find((f) => /\/page\.fixture\.tsx$/.test(f));
   const src = (f) => (f === page && files.srcPage !== undefined ? files.srcPage : read(f));
-  assert(page && /if \(process\.env\.VERCEL_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(src(page)), 'fixture page: not a 404 outside fixture builds / on production');
+  assert(page && /if \(process\.env\.APP_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(src(page)), 'fixture page: not a 404 outside fixture builds / on production');
   for (const f of files) assert(!/supabase|@\/services\/(?!admin\.service")|Service\.|createAdminServerSupabaseClient|from\("@\/lib\/supabase/.test(code(src(f)).replace(/import type [^;]+;/g, '')), `${f}: a server read`);
   assert(/getItem = readItem,/.test(review) && /const readItem: GetItem = \(versionId, reviewSessionId\) => qfGetFocusItemAction\(versionId, reviewSessionId\)/.test(review), 'Review: the default read is not the guarded action');
   assert(/useState<string \| null>\(initial\?\.prompt \?\? null\)/.test(generate) && /useState<QuestionImportResult \| null>\(initial\?\.result \?\? null\)/.test(generate), 'Generate: the preload does not default to empty');
@@ -547,7 +547,7 @@ function ruleKeys(review) {
     const files = walk(FIX_DIR);
     ruleFixture(files, SRC.review, SRC.generate);
     const page = files.find((f) => /\/page\.fixture\.tsx$/.test(f));
-    await fires(() => ruleFixture(Object.assign([...files], { srcPage: read(page).replace('process.env.VERCEL_ENV === "production" || ', '') }), SRC.review, SRC.generate), 'production guard removed');
+    await fires(() => ruleFixture(Object.assign([...files], { srcPage: read(page).replace('process.env.APP_ENV === "production" || ', '') }), SRC.review, SRC.generate), 'production guard removed');
     await fires(() => ruleFixture([...files, `${FIX_DIR}/dev/questions-fixture/extra.tsx`], SRC.review, SRC.generate), 'a non-fixture file');
     await fires(() => ruleFixture(files, swap(SRC.review, 'getItem = readItem,', 'getItem = async () => ({ success: true }),'), SRC.generate), 'review default not the action');
     return `${files.length} files`;

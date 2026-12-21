@@ -54,7 +54,7 @@ const VERSIONS: SyllabusVersionRow[] = [
 ];
 
 export default function SyllabusFixturePage() {
-  if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const setup = { hasPattern: true, hasCycle: true, createPatternHref: null, addCycleHref: null, addSubjectsHref: `/admin/syllabus/exams/${EXAM.id}`, isAdmin: true };
   return (
     <div className="flex flex-col gap-6 font-sans text-cl-charcoal">

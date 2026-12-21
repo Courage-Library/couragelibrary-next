@@ -3,7 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { AssessmentService } from "@/services/assessment.service";
 
 /**
- * EXAM-FINALIZE-1 daily sweep (vercel.json crons; Vercel Hobby allows one run a day). Vercel calls it with
+ * EXAM-FINALIZE-1 daily sweep (wrangler.jsonc triggers.crons "30 20 * * *"; worker.ts scheduled() calls it with
  * `Authorization: Bearer $CRON_SECRET`; without a configured secret (≥ 16 chars) or with a wrong one it refuses (fails
  * closed). It runs the same finalizer as finalize-on-read — the one submit path, submitted_at = the server deadline —
  * over a bounded batch, and returns / logs COUNTS only (never ids or user data).

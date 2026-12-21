@@ -44,7 +44,7 @@ live in the runbooks: `docs/ops/RELEASE_RUNBOOK.md` (push, CI, deploy) and `docs
   1. Take a backup: `node scripts/db/backup.cjs pre-<change> --resilient` (the owner is on a mobile hotspot, so always
      use the resilient mode). It must verify 100%. **OPS-LEAN-1: a backup only before a DB write** — never before a smoke,
      a diagnosis or a read-only session (Supabase egress).
-  2. Run **one** TLS check against GitHub, Vercel and Supabase. It must show the public roots (no
+  2. Run **one** TLS check against GitHub, Cloudflare and Supabase. It must show the public roots (no
      `SELF_SIGNED_CERT_IN_CHAIN`). If interception appears, stop before the write and report.
 - Migrations follow backup → dry-run → apply via `scripts/db/apply-migration.cjs` → verify → ledger. Never edit an
   applied migration.
