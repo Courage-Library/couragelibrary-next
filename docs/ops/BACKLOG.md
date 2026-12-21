@@ -62,7 +62,7 @@ backup, TLS, exact SQL, rollback; the owner confirms the Owner account has an au
 Built (local, sec/rbac-rm): `scripts/db/set-admin-mfa-flag.cjs` (dry run default, lock-out guard, one audit row
 SECURITY_MFA_FLAG) + offline gate RBAC-RM. Status: step 1 waits for the owner.
 
-## MFA-PAGE-FIX (owner, 2026-12-21): /admin/mfa reads the account's factors — BUILT locally (fix/mfa-page-fix)
+## MFA-PAGE-FIX (owner, 2026-12-21): /admin/mfa reads the account's factors — APPROVED, waits R-M close + release
 
 Seen 21 Dec: (1) after the factor was removed in Supabase the page still said "You're already verified" (it decided on
 the session's `aal2` claim, which outlives the factor); (2) a setup never confirmed with a code was silently replaced on
@@ -70,12 +70,29 @@ the next "I have an app — next"; (3) the text key under / beside the QR — co
 server read only (no DB change, no MFA rule change). The server page picks the first screen from `user.factors` of the
 guard's own cached read (`firstMfaScreen`, `lib/auth/mfa-ui.ts`); new screen **Setup not finished** (code for that
 factor, or **Start setup again**); a note when this session's factor was removed. Gates: ADMIN-MFA-UX-1 U-09..U-12
-(negative controls) + page checks M-5 (fixture build). Push after RBAC R-M closes, on the owner's "release". Release
-class: auth UI → the owner decides whether it needs a live dispatch (no DB function, no RLS, no guard changed).
-Open, not in this lane: **MFA-FACTOR-REMOVED-SESSION** — the MFA rule (`fn_team__mfa_ok`, `adminMfaSatisfied`) trusts the
-session's `aal` claim, so a session that verified before its factor was deleted keeps admin access until it ends
-(Supabase does not downgrade it, as far as the 21 Dec observation shows). Ending it would be an MFA rule change, which
-is the owner's call.
+(negative controls) + page checks M-5 (fixture build).
+Owner 21 Dec: screenshots APPROVED; SIGNIN-REDESIGN-1 S-5 re-pin of mfa-ui.ts APPROVED. Release after RBAC R-M closes:
+rebase, delete the fixture `.next`, full offline list + server-checks, push on "release", ONE live dispatch (auth; may
+share the day's dispatch per #141).
+
+## MFA-FACTOR-REMOVED-SESSION — priority HIGH (owner, 2026-12-21): team access needs AAL2 AND a factor that still exists
+
+Step 0 (read-only, 21 Dec; report to the owner, NOT built — a security rule change: owner approval, built after the R-M
+flip). Findings:
+- Supabase (supabase/auth master, source read): deleting a factor — dashboard / `auth.admin.mfa.deleteFactor`
+  (`adminUserDeleteFactor`) and the user's unenroll alike — runs `factor.DowngradeSessionsToAAL1`: every session tied
+  to that factor gets `auth.sessions.aal = aal1`, `factor_id = NULL`; sessions are NOT ended. A refreshed access token
+  recomputes `aal` from the session's AMR claims → aal1.
+- The gap: an access token ALREADY issued keeps `"aal": "aal2"` until it expires (project JWT expiry; Supabase default
+  3600 s — not read here). Our one MFA rule, `fn_team__mfa_ok()` (178; every team check after 179 goes through it:
+  fn_is_owner, fn_is_team, fn_has_permission, fn_my_access → the app's mfaOk), reads only `auth.jwt() ->> 'aal'`. So a
+  session keeps full team access for up to one token lifetime after its factor is deleted (also after a sign-out
+  elsewhere — the token is still valid until it expires).
+Proposal (smallest change, one function, one migration, no new SECURITY DEFINER): `CREATE OR REPLACE` the INVOKER
+helper `fn_team__mfa_ok()` so that, when MFA is required, it needs the `aal2` claim AND the session row
+(`auth.sessions`, id = the token's `session_id`, same user) still at `aal2` AND a verified TOTP factor in
+`auth.mfa_factors` for `auth.uid()`. Malformed / missing `session_id` → deny (fails closed). Details, risks and the
+test plan: in the Step 0 report (21 Dec). Gates to update: test_page_auth, test_rbac_179, live test_rbac_178.
 
 ## SMOKE-REPORT-ALL (owner, 2026-12-20 — RBAC-FIX): page smokes check every page and report all failures in one run
 

@@ -296,7 +296,7 @@ const AUTH_LOGIC_PINS = {
   // RBAC-FIX R-A (owner GO 2026-12-20): comment only (where roles come from)
   "lib/auth/google-signin.ts": "3587331ccb15e90e",
   "lib/auth/messages.ts": "222f7d97e1088487",
-  // MFA-PAGE-FIX (owner, 2026-12-21; awaiting the owner's approval with the screenshots): + firstMfaScreen (the first
+  // MFA-PAGE-FIX (owner APPROVED 2026-12-21 with the screenshots): + firstMfaScreen (the first
   // /admin/mfa screen from the account's factors) and the "removed" copy; − the unused statusFailed copy. Display only —
   // the MFA rule (lib/auth/mfa.ts, pinned below) is unchanged
   "lib/auth/mfa-ui.ts": "d6e49995de42f6ad",
