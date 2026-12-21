@@ -27,6 +27,9 @@ require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys i
  *   M-4  flag off: aal1, no session, no factor → allowed (unchanged)
  *   M-5  the 179 entry points agree: fn_is_team / fn_has_permission / fn_my_access on the good and a bad case
  *   M-6  the migration refuses to run twice (MFA_184_PREFLIGHT)
+ *   H-1 .. H-4 the gates' shared AAL2 fixture helper (scripts/live/_qa-aal2-session.cjs, owner 2026-12-21): its session
+ *        for the QA admin → allowed, the claim alone → denied (H-1); the real Owner → refused, nothing written (H-2);
+ *        autocommit → refused, nothing written (H-3); after the rollback no fixture row left, QA counts unchanged (H-4)
  *   M-7  rollback (--pre / --local): the 178 body is back (the claim alone passes again), then 184 applies again
  * Run: node scripts/live/test_mfa_session_bound.cjs --local=54329 --pre | --local=54329 | --pre | (none)
  *      | --check-claims | --signout-check
@@ -37,6 +40,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const { Client } = require('pg');
 const { pgClient } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
 const { withLiveTransaction, safeBegin } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+const AAL2 = require(path.join(ROOT, 'scripts/live/_qa-aal2-session.cjs')); // the gates' shared AAL2 fixture helper (H-1 .. H-4)
 
 const PRE = process.argv.includes('--pre');
 const CHECK_CLAIMS = process.argv.includes('--check-claims');
@@ -297,6 +301,31 @@ async function dbBlocks() {
           denied(before) && rb.ok && allowed(after) && re.ok && denied(again2), JSON.stringify({ before, rb: rb.ok || rb.msg, after, re: re.ok || re.msg, again2 }));
       }
     });
+
+    // ---------------- H-1 .. H-4 the shared AAL2 fixture helper (LIVE-WRITE-SCOPE Q-11 pins it offline)
+    const aal2T = AAL2.tracker();
+    const aal2Before = await AAL2.snapshot(c);
+    const qa = (await one(`select id::text id from auth.users where email = 'qa-admin' || chr(64) || 'courage-library.test'`) || {}).id;
+    if (!qa) throw new Error('QA admin account missing');
+    let h3 = '';
+    try { await aal2T.claims(c, { sub: qa }); } catch (e) { h3 = e.message; }
+    chk('H-3 the helper refuses outside a transaction (autocommit): nothing written', /QA_AAL2_REFUSED/.test(h3) && aal2T.sessions.length === 0 && aal2T.factors.length === 0, h3.slice(0, 200));
+    await block(async () => {
+      await setFlag(true);
+      const A = await aal2T.claims(c, { sub: qa, role: 'authenticated' });
+      const withRow = await probe(qa, { aal: A.aal, session_id: A.session_id });
+      const claimOnly = await probe(qa, { aal: 'aal2' });
+      chk('H-1 the helper\'s session for the QA admin → allowed (the 3 entry points); the same account\'s aal2 claim alone → denied', allowed(withRow) && denied(claimOnly), JSON.stringify({ withRow, claimOnly }));
+      const own = (await one(`select user_id::text u from public.team_owner`)).u;
+      const count = async () => (await one(`select (select count(*)::int from auth.sessions where user_id = $1) s, (select count(*)::int from auth.mfa_factors where user_id = $1) f`, [own]));
+      const b = await count();
+      let h2 = '';
+      try { await aal2T.claims(c, { sub: own }); } catch (e) { h2 = e.message; }
+      const a = await count();
+      chk('H-2 the helper refuses the real Owner (not a QA identity, not a fixture of this transaction): nothing written', /QA_AAL2_REFUSED/.test(h2) && a.s === b.s && a.f === b.f, h2.slice(0, 200));
+    });
+    const aal2Left = await AAL2.afterRun(c, aal2Before, aal2T, { exact: Boolean(LOCAL) });
+    chk('H-4 after the rollback: no fixture session / factor row left; the QA accounts\' factor count (and, --local, session count) unchanged', !aal2Left, aal2Left);
   } catch (e) {
     ok = false;
     console.log(`FAIL MFA-SESSION-BOUND-LIVE aborted — ${String(e.message || e).slice(0, 600)}`);

@@ -68,6 +68,9 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const { Client } = require('pg');
 const { pgClient } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+// MFA-FACTOR-REMOVED-SESSION (184, owner 2026-12-21): an AAL2 team token needs a real session row (+ a verified factor);
+// the shared helper makes one per transaction for the QA account, rolled back with it, and checks nothing is left
+const AAL2 = require(path.join(ROOT, 'scripts/live/_qa-aal2-session.cjs'));
 const { runFirst, body } = require(path.join(ROOT, 'scripts/db/rollback-chain.cjs'));
 
 const origResolve = Module._resolveFilename;
@@ -106,7 +109,7 @@ const CGL_MAPPINGS = { SUBTOPIC: 147, TOPIC: 0 };
 const ACTOR = 'exam-intake-e1@courage-library.test';
 const QA_EXAM = 'qa-syllabus-test';
 const TIER = 'e1-smoke';
-const ADMIN_JWT = { role: 'authenticated', aal: 'aal2', email: ACTOR, app_metadata: { role: 'admin' } };
+const ADMIN_JWT = { role: 'authenticated', email: ACTOR, app_metadata: { role: 'admin' } }; // + aal2 / session_id per transaction (AAL2.begin)
 const SIGS = {
   outline: 'public.fn_exam_course_outline(uuid,uuid,text)',
   read_model: 'public.fn_exam_syllabus_read_model(uuid,uuid)',
@@ -149,6 +152,8 @@ function client() {
   // token names the QA admin (an Admin-preset member since 178); before 179 the claim alone decided (same result)
   ADMIN_JWT.sub = (await one(`select id::text id from auth.users where email = 'qa-admin' || chr(64) || 'courage-library.test'`) || {}).id;
   if (!ADMIN_JWT.sub) throw new Error('QA admin account missing');
+  const aal2T = AAL2.tracker();
+  const aal2Before = await AAL2.snapshot(c);
   /**
    * each [sql, params] in order, each under its OWN savepoint, optionally as a role with JWT claims → one { ok, rows } or
    * { ok: false, code, msg } per call. The savepoint / role / claims statements between two calls travel together in one
@@ -181,6 +186,7 @@ function client() {
   const anonR = async (s, p) => { const r = await run(s, p, 'anon', { role: 'anon' }); if (!r.ok) throw new Error(`anon ${s.slice(0, 60)}: ${r.code} ${r.msg}`); return r.rows[0]?.r; };
   const svcR = async (s, p) => { const r = await svc(s, p); if (!r.ok) throw new Error(`${s.slice(0, 80)}: ${r.code} ${r.msg}`); return r.rows[0]?.r; };
   const block = (fn) => withLiveTransaction(c, async () => {
+    await aal2T.begin(c, [ADMIN_JWT]); // 184: a real session row for the QA admin (READ ONLY → skipped)
     if (PRE) await c.query(SQL);
     await fn();
   });
@@ -744,6 +750,8 @@ function client() {
 
     const after = await totals();
     if (!LOCAL) chk(`E-0c production master outlines after the run: ${B3O.describe(after)} (whole table unchanged)`, B3O.b3Problems(after).length === 0 && B3O.sameWhole(after, before) && JSON.stringify(after) === JSON.stringify(before), B3O.b3Problems(after).join('; ') || 'whole table changed');
+    const aal2Left = await AAL2.afterRun(c, aal2Before, aal2T, { exact: Boolean(LOCAL) });
+    chk('AAL2-FIXTURE after the run: no fixture session / factor row left; the QA accounts\' factor count (and, --local, session count) unchanged', !aal2Left, aal2Left);
   } catch (e) {
     ok = false;
     console.log(`FAIL EXAM-INTAKE-E1-LIVE crashed — ${String(e && e.message).slice(0, 500)}`);

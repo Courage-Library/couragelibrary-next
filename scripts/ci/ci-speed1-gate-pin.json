@@ -34,6 +34,82 @@
   "ADMIN-DATA-1-LIVE": {
    "passed": 37,
    "why": "owner 2026-12-18 CYCLE-AI-PREFILL: AD-6 for migration 176 (exam_cycles.dates_tentative + fn_exam_cycle_save accepts it): column type / NOT NULL / default, anon reads it, created without the key = false, create with true, toggle on writes only the flag (+ its audit row holds only it), toggle off, null / non-boolean refused, an update without the key keeps it = 9 more PASS lines in CI (the all-rows-false check runs only with --pre; the rollback round trip only --local): 28 → 37; no check removed"
+  },
+  "CA1-TAXONOMY-LIVE": {
+   "passed": 25,
+   "why": "24 → 25: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION (migration 184, gate fix APPROVED): + one PASS line, AAL2-FIXTURE (the owner's after-run check: no fixture session / factor row left, QA factor count unchanged); the gate acts as an AAL2 team member through scripts/live/_qa-aal2-session.cjs; no assertion removed"
+  },
+  "CA2-INTAKE-LIVE": {
+   "passed": 14,
+   "why": "13 → 14: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION (migration 184, gate fix APPROVED): + one PASS line, AAL2-FIXTURE (the owner's after-run check: no fixture session / factor row left, QA factor count unchanged); the gate acts as an AAL2 team member through scripts/live/_qa-aal2-session.cjs; no assertion removed"
+  },
+  "CA3-LESSONS-LIVE": {
+   "passed": 14,
+   "why": "13 → 14: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION (migration 184, gate fix APPROVED): + one PASS line, AAL2-FIXTURE (the owner's after-run check: no fixture session / factor row left, QA factor count unchanged); the gate acts as an AAL2 team member through scripts/live/_qa-aal2-session.cjs; no assertion removed"
+  },
+  "CA4-LESSONS-LIVE": {
+   "passed": 18,
+   "why": "17 → 18: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION (migration 184, gate fix APPROVED): + one PASS line, AAL2-FIXTURE (the owner's after-run check: no fixture session / factor row left, QA factor count unchanged); the gate acts as an AAL2 team member through scripts/live/_qa-aal2-session.cjs; no assertion removed"
+  },
+  "CA5-COURSES-LIVE": {
+   "passed": 11,
+   "why": "10 → 11: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION (migration 184, gate fix APPROVED): + one PASS line, AAL2-FIXTURE (the owner's after-run check: no fixture session / factor row left, QA factor count unchanged); the gate acts as an AAL2 team member through scripts/live/_qa-aal2-session.cjs; no assertion removed"
+  },
+  "CA7-LIVE": {
+   "passed": 6,
+   "why": "5 → 6: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION (migration 184, gate fix APPROVED): + one PASS line, AAL2-FIXTURE (the owner's after-run check: no fixture session / factor row left, QA factor count unchanged); the gate acts as an AAL2 team member through scripts/live/_qa-aal2-session.cjs; no assertion removed"
+  },
+  "EXAM-CATEGORIES-LIVE": {
+   "passed": 6,
+   "why": "5 → 6: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION (migration 184, gate fix APPROVED): + one PASS line, AAL2-FIXTURE (the owner's after-run check: no fixture session / factor row left, QA factor count unchanged); the gate acts as an AAL2 team member through scripts/live/_qa-aal2-session.cjs; no assertion removed"
+  },
+  "EXAM-INTAKE-E1-LIVE": {
+   "passed": 35,
+   "why": "34 → 35: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION (migration 184, gate fix APPROVED): + one PASS line, AAL2-FIXTURE (the owner's after-run check: no fixture session / factor row left, QA factor count unchanged); the gate acts as an AAL2 team member through scripts/live/_qa-aal2-session.cjs; no assertion removed"
+  },
+  "EXAM-LOGO-1-LIVE": {
+   "passed": 11,
+   "why": "10 → 11: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION (migration 184, gate fix APPROVED): + one PASS line, AAL2-FIXTURE (the owner's after-run check: no fixture session / factor row left, QA factor count unchanged); the gate acts as an AAL2 team member through scripts/live/_qa-aal2-session.cjs; no assertion removed"
+  },
+  "EXAM-NOTE-PROMPT-1-LIVE": {
+   "passed": 7,
+   "why": "6 → 7: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION (migration 184, gate fix APPROVED): + one PASS line, AAL2-FIXTURE (the owner's after-run check: no fixture session / factor row left, QA factor count unchanged); the gate acts as an AAL2 team member through scripts/live/_qa-aal2-session.cjs; no assertion removed"
+  },
+  "PAY1-REVOKE-LIVE": {
+   "passed": 9,
+   "why": "8 → 9: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION (migration 184, gate fix APPROVED): + one PASS line, AAL2-FIXTURE (the owner's after-run check: no fixture session / factor row left, QA factor count unchanged); the gate acts as an AAL2 team member through scripts/live/_qa-aal2-session.cjs; no assertion removed"
+  },
+  "RBAC-178-LIVE": {
+   "passed": 26,
+   "why": "25 → 26: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION (migration 184, gate fix APPROVED): + one PASS line, AAL2-FIXTURE (the owner's after-run check: no fixture session / factor row left, QA factor count unchanged); the gate acts as an AAL2 team member through scripts/live/_qa-aal2-session.cjs; no assertion removed"
+  },
+  "RBAC-SWITCH-LIVE": {
+   "passed": 19,
+   "why": "18 → 19: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION (migration 184, gate fix APPROVED): + one PASS line, AAL2-FIXTURE (the owner's after-run check: no fixture session / factor row left, QA factor count unchanged); the gate acts as an AAL2 team member through scripts/live/_qa-aal2-session.cjs; no assertion removed"
+  },
+  "SEC-HARDEN-167-LIVE": {
+   "passed": 33,
+   "why": "32 → 33: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION (migration 184, gate fix APPROVED): + one PASS line, AAL2-FIXTURE (the owner's after-run check: no fixture session / factor row left, QA factor count unchanged); the gate acts as an AAL2 team member through scripts/live/_qa-aal2-session.cjs; no assertion removed"
+  },
+  "SINGLE-SOURCE-LIVE": {
+   "passed": 17,
+   "why": "16 → 17: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION (migration 184, gate fix APPROVED): + one PASS line, AAL2-FIXTURE (the owner's after-run check: no fixture session / factor row left, QA factor count unchanged); the gate acts as an AAL2 team member through scripts/live/_qa-aal2-session.cjs; no assertion removed"
+  },
+  "SITE-GALLERY-LIVE": {
+   "passed": 5,
+   "why": "4 → 5: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION (migration 184, gate fix APPROVED): + one PASS line, AAL2-FIXTURE (the owner's after-run check: no fixture session / factor row left, QA factor count unchanged); the gate acts as an AAL2 team member through scripts/live/_qa-aal2-session.cjs; no assertion removed"
+  },
+  "SITE-MEDIA-LIVE": {
+   "passed": 4,
+   "why": "3 → 4: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION (migration 184, gate fix APPROVED): + one PASS line, AAL2-FIXTURE (the owner's after-run check: no fixture session / factor row left, QA factor count unchanged); the gate acts as an AAL2 team member through scripts/live/_qa-aal2-session.cjs; no assertion removed"
+  },
+  "MFA-SESSION-BOUND-LIVE": {
+   "passed": 11,
+   "why": "NEW owner 2026-12-21 (migration 184): M-1, M-2, M-3 ×2, M-4, M-5, M-6, H-1..H-4 on the project database (M-7, the rollback round trip, is --pre / --local only); first count to confirm on the release dispatch"
+  },
+  "MFA-SIGNOUT-LIVE": {
+   "passed": 5,
+   "why": "NEW owner 2026-12-21 (migration 184, the owner's live check): S-0..S-4 — a fresh qa-admin AAL2 session signed out → its old token refused at once; first count to confirm on the release dispatch"
   }
  },
  "offline_added": [
@@ -734,6 +810,14 @@
   "ADMIN-DATA-1-LIVE": {
    "job": "live-gates (security, 27)",
    "passed": 28
+  },
+  "MFA-SESSION-BOUND-LIVE": {
+   "job": "live-serial",
+   "passed": 11
+  },
+  "MFA-SIGNOUT-LIVE": {
+   "job": "live-gates (dbfree, 20)",
+   "passed": 5
   }
  },
  "offline_before_note": "ADMIN-UX-5 added on main (dabadb47..db691906) before the CI-SPEED-1 rebase; ADMIN-UX-6 (offline gate, owner decision 139) added on its rebase onto 73bba292; ADMIN-BUTTONS-1 (offline gate: admin buttons C+, squared admin status labels, pill tabs 48 px) added on main after CI-SPEED-1; ADMIN-SEC-1 (offline gate + ADMIN-SEC-1-LIVE in the security shard, 8 PASS lines: L-0..L-7) added by lane ADMIN-SEC-1 KNOWLEDGE-APPROVE-FROM-STATE, per owner release train; ADMIN-DATA-1 (offline gate + ADMIN-DATA-1-LIVE in the security shard) added by lane ADMIN-DATA-1 (#138) on its rebase onto a19ae9af; ADMIN-UX-11 (offline gate only: the Questions redesign, owner design #147, decisions D1–D6) added by lane ADMIN-UX-11; ADMIN-UX-13 (offline gate: Students / Library Pro / Reports & support / Feedback, one test-account rule) added by lane ADMIN-UX-13 (#149-#151) on its rebase onto 6dc285b0; ADMIN-UX-12 (offline gate: Mock tests + Patterns redesign, owner design 148) added by lane ADMIN-UX-12 on its rebase onto 4ead5bde; ADMIN-UX-15 (offline gate: the read-only admin Dashboard, owner design #152) added by lane ADMIN-UX-15; ADMIN-UX-16 (offline gate: white admin sidebar, owner design 153) added by lane ADMIN-UX-16; ADMIN-UX-7-NOTES (offline gate only: the Exams › Notes redesign, owner design 142) added by lane ADMIN-UX-7 on its rebase onto 1ebc5958; ADMIN-UX-9 (offline gate: Lessons list + editor, approved design 145) added by lane ADMIN-UX-9 on its rebase onto ff00b3b3; ADMIN-UX-10 (offline gate: Master tree redesign, owner design 146) added by lane ADMIN-UX-10 on its rebase onto a9fba4ec; SMOKE-HEADING-SYNC (offline gate: every signed-in smoke heading exists in the source that renders its page — owner, batch 154 fix-forward after dispatch 49368372732) added on main 9808d759; BULK-IMPORTER-2 (offline gate: the bulk importer page, decision #157 — mechanism unchanged except the approved subtopic line, read-only new data) added by lane BULK-IMPORTER-2 on a34109f8; SMOKE-GOOGLE-CONFIG-1 (offline gate: GOOGLE-CONFIG counts the joined RSC stream + one value-free DIAG line; the image check blocks in both deploy smokes — owner, 2026-12-15) added by lane SMOKE-GOOGLE-CONFIG-1 on its rebase onto a43f792a; ADMIN-CONSISTENCY-1 (offline gate: one admin page pattern — shared header / count tile / sentence-case labels / exam picker only, ratchet for the out-of-lane pages; owner, 15 Dec, mockup #159) added by lane ADMIN-CONSISTENCY-1 (rebased onto 000827c9); EXAM-PUBLISH-ADMIN-ONLY (offline gate: only an admin makes an exam live — guard, single live writer, inserts not live; owner, 15 Dec) added by lane EXAM-PUBLISH-ADMIN-ONLY on d45e925d; ADMIN-UX-17 (offline gate: one page per exam instead of the 6-step wizard, decision 160; server rules pinned unchanged) added by lane ADMIN-UX-17 on 44ec9a37; QUESTION-EDIT-FIX (offline gate: question edits and revisions are saved again with the stored exam, the exam cannot be changed, authoring data is kept; owner, 16 Dec) added by lane QUESTION-EDIT-FIX on its rebase onto 2fe16048; CYCLE-AI-PREFILL (offline gate: \"Fill from AI\" in the Add / Edit cycle panel fills fields only, the owner's prompt verbatim, official-source allowlist, migration 176 dates_tentative; owner, 18 Dec) added by lane CYCLE-AI-PREFILL on 5e280556; EXAM-CHECK-SYLLABUS-READ (offline gate: the exam readiness check reads the public syllabus read model with the public client, never the service role — 42501 on every exam since 16 Oct; Reload re-runs the checks with \"Checking…\"; owner, 18 Dec) and SERVICE-ROLE-RPC-GRANTS (offline gate: every .rpc in app code classified by client and pinned in scripts/secdef/service-role-rpcs.json + SERVICE-ROLE-RPC-GRANTS-LIVE in the security shard, 4 PASS lines: G, N, L-1, L-2 — service_role may EXECUTE every function it calls; owner, 18 Dec) added by lane EXAM-CHECK-SYLLABUS-READ on b3338b09; ONBOARD-1 (owner GO Phase A 2026-12-19, #119 / #120, mockup #127): ONBOARDING-F0 retired (the 4-step F0 wizard is replaced; its rules live on in ONBOARD-1) — ONBOARD-1 + ONBOARD-1-SELFTEST (offline) and ONBOARD-1-LIVE in the dbfree shard (39 PASS lines in CI: L-1 7, L-2 3, L-3 2, L-4 6, L-5/L-6 10, L-7 10 + the exhaustive animal check runs only --local) added by lane ONBOARD-1; DESIGN-V2-LEDGER (offline gate: the Design System v2 drift ledger as a ratchet, DESIGN-V2-1 P0, owner 19 Dec 2026) added by lane DESIGN-V2-1 on be832367 and MOCK-RULES1-P1 (offline gate: mock ranking = first submitted attempt, shared isTestAccount + team excluded, net marks → fewer wrong → server time → earlier submission; timer from the page anchor; submit drains unsent answers; time capped by the server clock; fixed submit error codes; owner, 19 Dec) added by lane MOCK-RULES-1 (rebased onto b1129570); ADMIN-PALETTE-PIN (offline gate: the student side on palette v3, the admin pinned to palette B via the generated app/(site)/admin/admin-palette-pin.css, the 3 student previews on v3 — DESIGN-V2-1 P1, owner 19 Dec 2026) added by lane DESIGN-V2-1 P1 (rebased onto 7ed5dfb3); FAKE-SUPABASE-FENCE (offline gate + FAKE-SUPABASE-FENCE-BUILD in server-checks: the local fake Supabase for screenshot runs stays a scripts/-only test tool — 127.0.0.1, throwaway key, fake data, no trace in app code or the production build; owner 19 Dec 2026) added by lane DESIGN-V2-1 P1; DESIGN-V2-FORM-ERRORS (offline gate: one shared form error — no alert box, the locked red field border + one line under the field or one quiet line above the button, the fix as a real link, the old coral box only in the admin; owner 20 Dec 2026, option B) added by lane DESIGN-V2-1 P2",

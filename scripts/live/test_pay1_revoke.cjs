@@ -26,6 +26,9 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const { Client } = require('pg');
 const { pgClient } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+// MFA-FACTOR-REMOVED-SESSION (184, owner 2026-12-21): an AAL2 team token needs a real session row (+ a verified factor);
+// the shared helper makes one per transaction for the QA account, rolled back with it, and checks nothing is left
+const AAL2 = require(path.join(ROOT, 'scripts/live/_qa-aal2-session.cjs'));
 const F = require(path.join(ROOT, 'scripts/fixtures/pay1_146_statements.cjs'));
 // LIVE-REAL-ROW-WRITES (owner 2026-12-10): the owner deletes every question and mock — the replay's question (someQ),
 // the published static mock (2 questions in 2 sections), the draft mock and "another mock's question" are QA fixtures
@@ -85,6 +88,8 @@ let BASELINE = new Map();
       return { code: e.code || 'ERR', msg: String(e.message || ''), rows: [], count: 0 };
     }
   };
+  const aal2T = AAL2.tracker();
+  const aal2Before = await AAL2.snapshot(c);
   try {
     await withLiveTransaction(c, async () => {
 
@@ -102,7 +107,7 @@ let BASELINE = new Map();
       const aid = await user('qa-admin@courage-library.test');
       const other = await synth('other');
       const STUDENT = ['authenticated', { sub: sid, role: 'authenticated' }];
-      const STAFF = ['authenticated', { sub: aid, role: 'authenticated', app_metadata: { role: 'admin' }, aal: 'aal2' }];
+      const STAFF = ['authenticated', await aal2T.claims(c, { sub: aid, role: 'authenticated', app_metadata: { role: 'admin' } })]; // 184: a real (rolled-back) AAL2 session
       const ANON = ['anon', { role: 'anon' }];
       CTX.exam = await one(`select e.id::text exam, c.id::text cycle from public.exams e join public.exam_cycles c on c.exam_id = e.id limit 1`);
       // LIVE-REAL-ROW-WRITES: every content fixture is built HERE, before the BASELINE replay, so the baseline and the
@@ -284,6 +289,8 @@ let BASELINE = new Map();
       const preN = [...results].filter(([, r]) => /pre-existing/.test(r.info)).length;
       chk(`R-S statement replay: ${statements.length} client-side statements (${results.size} steps) of the journey + staff code run as the same role; none works without 146 and fails with it${preN ? ` (${preN} pre-existing, unchanged)` : ''}`, failed.length === 0, failed.join(', '));
     });
+    const aal2Left = await AAL2.afterRun(c, aal2Before, aal2T, { exact: Boolean(LOCAL) });
+    chk('AAL2-FIXTURE after the run: no fixture session / factor row left; the QA accounts\' factor count (and, --local, session count) unchanged', !aal2Left, aal2Left);
   } catch (e) {
     ok = false;
     console.log(`FAIL — ${String(e && e.message ? e.message : e).slice(0, 300)}`);

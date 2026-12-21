@@ -43,6 +43,9 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const { Client } = require('pg');
 const { pgClient } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+// MFA-FACTOR-REMOVED-SESSION (184, owner 2026-12-21): an AAL2 team token needs a real session row (+ a verified factor);
+// the shared helper makes one per transaction for the QA account, rolled back with it, and checks nothing is left
+const AAL2 = require(path.join(ROOT, 'scripts/live/_qa-aal2-session.cjs'));
 const { runFirst, body } = require(path.join(ROOT, 'scripts/db/rollback-chain.cjs'));
 
 const PRE = process.argv.includes('--pre');
@@ -55,7 +58,7 @@ const B3O = require('./_b3-outlines.cjs'); // DISPATCH-160-RED: only the B3 copy
 const { assertQaExam, QA_EXAM } = require(path.join(ROOT, 'scripts/live/_qa-exam-guard.cjs'));
 const { publishQaSyllabus } = require(path.join(ROOT, 'scripts/live/_qa-course.cjs'));
 const ACTOR = 'single-source-153@courage-library.test';
-const ADMIN_JWT = { role: 'authenticated', aal: 'aal2', email: ACTOR, app_metadata: { role: 'admin' } };
+const ADMIN_JWT = { role: 'authenticated', email: ACTOR, app_metadata: { role: 'admin' } }; // + aal2 / session_id per transaction (AAL2.begin)
 const MUST_COVER_MAX = 50;
 const SIGS = {
   create_draft: 'public.fn_syllabus_create_draft(uuid,uuid,uuid,text)',
@@ -96,6 +99,8 @@ function client() {
   // token names the QA admin (an Admin-preset member since 178); before 179 the claim alone decided (same result)
   ADMIN_JWT.sub = (await one(`select id::text id from auth.users where email = 'qa-admin' || chr(64) || 'courage-library.test'`) || {}).id;
   if (!ADMIN_JWT.sub) throw new Error('QA admin account missing');
+  const aal2T = AAL2.tracker();
+  const aal2Before = await AAL2.snapshot(c);
   /** { ok, rows } or { ok: false, code, msg } — under a savepoint, optionally as a role with JWT claims */
   const run = async (s, p, role = null, claims = null) => {
     await c.query('SAVEPOINT t');
@@ -113,6 +118,7 @@ function client() {
   };
   const svc = (s, p) => run(s, p, 'service_role', { role: 'service_role' });
   const block = (fn) => withLiveTransaction(c, async () => {
+    await aal2T.begin(c, [ADMIN_JWT]); // 184: a real session row for the QA admin (READ ONLY → skipped)
     if (PRE) await c.query(SQL);
     await fn();
   });
@@ -185,6 +191,7 @@ function client() {
     // LIVE-REAL-ROW-WRITES: on the gate's own PUBLISHED QA-exam source (was: SSC CGL's PUBLISHED version). Not block():
     // with --pre the source (with outlines) is built BEFORE the migration runs in the same transaction.
     await withLiveTransaction(c, async () => {
+      await aal2T.begin(c, [ADMIN_JWT]); // 184: a real session row for the QA admin (READ ONLY → skipped)
       const withOutlines = PRE || !!LOCAL;
       const qs = await qaSource({ outlines: withOutlines });
       if (PRE) await c.query(SQL);
@@ -231,6 +238,7 @@ function client() {
     // S-2d a unit that already carries outlines (needs one written BEFORE the guard: --pre on any DB, or --local)
     if (PRE || LOCAL) {
       await withLiveTransaction(c, async () => {
+        await aal2T.begin(c, [ADMIN_JWT]); // 184: a real session row for the QA admin (READ ONLY → skipped)
         if (!PRE) await c.query('ALTER TABLE public.exam_syllabus_nodes DISABLE TRIGGER trg_guard_exam_syllabus_nodes_no_outlines'); // LOCAL only (a throwaway copy)
         // LIVE-REAL-ROW-WRITES: the DRAFT is on the QA exam (was: SSC CGL)
         const qaEx = await one(`select id from public.exams where slug = $1`, [QA_EXAM]);
@@ -399,6 +407,8 @@ function client() {
 
     const after = await totals();
     if (!LOCAL) chk(`S-0b production master outlines after the run: ${B3O.describe(after)} (whole table unchanged)`, B3O.b3Problems(after).length === 0 && B3O.sameWhole(after, before), B3O.b3Problems(after).join('; ') || 'whole table changed');
+    const aal2Left = await AAL2.afterRun(c, aal2Before, aal2T, { exact: Boolean(LOCAL) });
+    chk('AAL2-FIXTURE after the run: no fixture session / factor row left; the QA accounts\' factor count (and, --local, session count) unchanged', !aal2Left, aal2Left);
   } catch (e) {
     ok = false;
     console.log(`FAIL unexpected: ${e && e.message}`);

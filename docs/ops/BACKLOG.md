@@ -92,19 +92,37 @@ Owner 21 Dec: screenshots APPROVED; SIGNIN-REDESIGN-1 S-5 re-pin of mfa-ui.ts AP
 rebase, delete the fixture `.next`, full offline list + server-checks, push on "release", ONE live dispatch (auth; may
 share the day's dispatch per #141).
 
-## MFA-FACTOR-REMOVED-SESSION — migration 184, BUILT locally (sec/mfa-session-bound), NOT applied (owner APPROVED 2026-12-21)
+## MFA-FACTOR-REMOVED-SESSION — migration 184 + the AAL2 gate helper, BUILT locally (sec/mfa-session-bound), NOT applied (owner APPROVED 2026-12-21)
 
 Owner decision 21 Dec: "Session row + factor". When the DB flag is on, `fn_team__mfa_ok()` needs token aal2 AND the
 token's `auth.sessions` row (by `session_id`, same user) still aal2 AND a verified TOTP factor; a missing / malformed
 `session_id` → deny. One migration replaces that one INVOKER helper (no new SECURITY DEFINER, no grant, no data).
-Slot: right after the RBAC R-M flip, before RBAC-RB (180): backup, TLS, dry run, "go DB", apply, push on "release", one
-live dispatch. Conditions: (1) pre-apply `test_mfa_session_bound.cjs --check-claims` (real QA tokens carry
-`session_id`; any miss = STOP); (2) break-glass in docs/auth/ADMIN_MFA.md; (3) local tests + negative controls (done:
-14 deny cases, 6 broken variants caught, rollback round trip) and the live sign-out check (MFA-SIGNOUT-LIVE in CI).
-OPEN — owner decision: 18 live gates act as an MFA-verified admin with a claim-only token (`aal: 'aal2'`, no session
-row). With the flag on and 184 applied they are refused (proven locally: RBAC-178-LIVE 11 FAIL, RBAC-SWITCH-LIVE W-5).
-Proposed fix: one shared helper builds a real `auth.sessions` row (+ a fixture factor when the account has none)
-inside each gate's rolled-back transaction (pre-check C-4: the gate role may insert them).
+Conditions: (1) pre-apply `test_mfa_session_bound.cjs --check-claims` (real QA tokens carry `session_id`; the gate
+role may insert the fixture rows, C-4; any miss = STOP); (2) break-glass in docs/auth/ADMIN_MFA.md; (3) local tests +
+negative controls (14 deny cases, 6 broken variants caught, rollback round trip) and the live sign-out check
+(MFA-SIGNOUT-LIVE in CI).
+Gate fix (owner APPROVED 21 Dec, second decision): the live gates that act as an MFA-verified team member used a
+claim-only `aal: 'aal2'` token, refused under 184 with the flag on. ONE shared helper, scripts/live/_qa-aal2-session.cjs,
+now builds a real `auth.sessions` row (+ a verified TOTP test factor only if the account has none: random secret, a bind
+parameter, never printed or stored) inside each gate's rolled-back transaction. Rails: QA identities (QA_IDENTITIES.md)
+or a fixture account of the same transaction only (the real Owner is refused); SAVEPOINT proves an open transaction; no
+COMMIT anywhere; after the run the QA accounts' factor count is unchanged and no fixture row is left (session count exact
+on --local; on the project database parallel CI jobs sign the QA accounts in, so there: our ids and marker rows gone).
+Pinned by LIVE-WRITE-SCOPE Q-11 / Q-12 (scripts/test_qa_exam_guard.cjs, 12 negative controls incl. the COMMIT variant
+and a non-QA account); exercised live by MFA-SESSION-BOUND-LIVE H-1..H-4. 17 gates converted; ADMIN-DATA-1 keeps its
+forged unknown-sub admin token on purpose (it must be refused). RBAC-SWITCH W-5: the real Owner never gets a fixture
+session, so its check is "the Owner's aal2 claim without a session row → refused (184)"; the positive Owner AAL2 case is
+RBAC-178 R-8 (a stub Owner, --pre / --local). Ten gates got a `--local=<port>` mode for the local proof.
+Order: after the R-M flip; 184 + gate fixes ship together: --check-claims, backup, TLS, dry run, "go DB", apply, push on
+"release", one live dispatch.
+
+## ROLLBACK-CHAIN-PROBE-SAFE — priority HIGH (owner 2026-12-21; the entry itself is on feat/rbac-rb, 2026-12-20)
+
+Third time the probe rewrote unrelated rollback headers. 21 Dec (MFA-FACTOR-REMOVED-SESSION, local copy from the pre-178
+backup, no connection loss): `rollback-chain.cjs --probe --local=54329 --write` turned PROVEN chains into "ALL-LATER (not
+provable on a local copy …)" in 079 / 115 / 138 / 154 / 169 because those rollbacks cannot run on a partial copy; restored
+from HEAD by hand. Add to the fix: `--write` never downgrades an existing proven chain (only the probed file's own line, or
+an explicit `--only=<n>`), and the run lists every header it would change before writing.
 
 ## SMOKE-REPORT-ALL (owner, 2026-12-20 — RBAC-FIX): page smokes check every page and report all failures in one run
 

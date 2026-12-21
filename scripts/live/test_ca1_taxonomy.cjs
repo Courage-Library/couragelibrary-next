@@ -19,6 +19,11 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const { Client } = require('pg');
 const { dbTarget, redactor } = require(path.join(ROOT, 'scripts/db/_db-env.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+// MFA-FACTOR-REMOVED-SESSION (184, owner 2026-12-21): an AAL2 team token needs a real session row (+ a verified factor);
+// the shared helper makes one per transaction for the QA account, rolled back with it, and checks nothing is left
+const AAL2 = require(path.join(ROOT, 'scripts/live/_qa-aal2-session.cjs'));
+const { localTarget } = require(path.join(ROOT, 'scripts/live/_local-throwaway.cjs'));
+const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length); // the throwaway local copy (184 proof)
 const { publishQaQuestion } = require(path.join(ROOT, 'scripts/live/_qa-course.cjs'));
 
 const PRE = process.argv.includes('--pre');
@@ -43,7 +48,7 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
 const ZERO = '00000000-0000-0000-0000-000000000000';
 
 (async () => {
-  const target = dbTarget();
+  const target = LOCAL ? localTarget(LOCAL) : dbTarget();
   const red = redactor(target);
   let c = new Client(target.pg); c.on('error', () => {}); await c.connect();
   const q = async (s, p) => (await c.query(s, p)).rows;
@@ -63,7 +68,11 @@ const ZERO = '00000000-0000-0000-0000-000000000000';
     };
     const SVC = { role: 'service_role' };
     const STU = { sub: ids.student, role: 'authenticated', aal: 'aal1', app_metadata: {} };
-    const STAFF = { sub: ids.staff, role: 'authenticated', aal: 'aal2', app_metadata: { role: 'staff' } };
+    const STAFF = { sub: ids.staff, role: 'authenticated', app_metadata: { role: 'staff' } };
+    const aal2T = AAL2.tracker();
+    const aal2Before = await AAL2.snapshot(c);
+    /** each transaction: a fresh session row for STAFF (the claims object keeps its identity; rolled back with it) */
+    const aal2Begin = async () => { for (const o of [STAFF]) Object.assign(o, await aal2T.claims(c, o)); };
     const svc = (sql, p) => as('service_role', SVC, sql, p);
     const rule = (r, re) => !r.ok && (re ? re.test(r.msg) : /TAXONOMY_RULE/.test(r.msg));
     const ACTOR = [null, 'ca1-smoke@courage-library.test'];
@@ -101,7 +110,7 @@ const ZERO = '00000000-0000-0000-0000-000000000000';
           // gives the chunk the clean session a new connection had. A drop (or a dead connection) → a fresh one, as before.
           if (attempt > 1) { await c.end().catch(() => {}); c = new Client(target.pg); c.on('error', () => {}); await c.connect(); }
           else await c.query('discard all');
-          await withLiveTransaction(c, async () => { if (PRE) await c.query(MIGRATION_SQL); await fn(); });
+          await withLiveTransaction(c, async () => { if (PRE) await c.query(MIGRATION_SQL); await aal2Begin(); await fn(); });
           flush();
           return;
         } catch (e) {
@@ -387,6 +396,10 @@ const ZERO = '00000000-0000-0000-0000-000000000000';
         to_regclass('public.taxonomy_node_aliases') is not null aliases_table`);
     chk(`Z-1 nothing persisted: 0 smoke nodes, 0 smoke audit rows${PRE ? ', the migration itself rolled back (no aliases table)' : ''}`,
       z.nodes === 0 && z.audit === 0 && z.aliases_table === !PRE, JSON.stringify(z));
+    flush();
+    pending = [];
+    const aal2Left = await AAL2.afterRun(c, aal2Before, aal2T, { exact: Boolean(LOCAL) });
+    chk('AAL2-FIXTURE after the run: no fixture session / factor row left; the QA accounts\' factor count (and, --local, session count) unchanged', !aal2Left, aal2Left);
     flush();
   } catch (e) {
     ok = false;

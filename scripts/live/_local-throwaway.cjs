@@ -39,4 +39,10 @@ async function assertLocalThrowaway(q, what = 'a database-wide write') {
   return true;
 }
 
-module.exports = { LOCAL_SQL, localProblem, assertLocalThrowaway };
+/** --local=<port>: the pg target of the throwaway local copy (docs/database/LOCAL_PG_TEST.md: trust auth, 127.0.0.1 only) */
+function localTarget(port) {
+  if (!/^\d{4,5}$/.test(String(port))) throw new Error('--local=<port>');
+  return { pg: { host: '127.0.0.1', port: Number(port), user: 'postgres', database: 'postgres' } };
+}
+
+module.exports = { localTarget,  LOCAL_SQL, localProblem, assertLocalThrowaway };

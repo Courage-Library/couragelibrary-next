@@ -66,10 +66,10 @@ const WRITERS = {
   // live-gates / security
   QBKEY1: { key: 'cycle 2067 QBKEY1', evidence: ['scripts/test_qb_key1.cjs:333'], note: RB + 'own question ids' },
   'SECDEF-S2-1': { key: "bank tag 'SECDEF-S2-1 room'", evidence: ['scripts/live/_qa-mock.cjs:93'], note: RB + 'bank questions only (the import lock is topic + checksum; the tag is in every stem)' },
-  'CA3-LESSONS-LIVE': { key: 'the QA lesson document', evidence: ['scripts/live/test_ca3_lessons.cjs:195'], note: RB + 'no other live gate writes it (C-19 exception)' },
+  'CA3-LESSONS-LIVE': { key: 'the QA lesson document', evidence: ['scripts/live/test_ca3_lessons.cjs:204'], note: RB + 'no other live gate writes it (C-19 exception)' },
   'FLAGS-LIVE': { key: 'cycle 2060 FLAGS-LIVE', evidence: ['scripts/live/test_flags_live.cjs:177'], note: RB },
   'PAY1-PUBLIC-READS-LIVE': { key: 'cycle 2065 PAY1-PUBLIC-READS', evidence: ['scripts/live/test_pay1_public_reads.cjs:100'], note: RB },
-  'PAY1-REVOKE-LIVE': { key: 'cycle 2064 PAY1-REVOKE', evidence: ['scripts/live/test_pay1_revoke.cjs:118'], note: RB + 'its attempts are on its own mocks (per-mock lock keys)' },
+  'PAY1-REVOKE-LIVE': { key: 'cycle 2064 PAY1-REVOKE', evidence: ['scripts/live/test_pay1_revoke.cjs:123'], note: RB + 'its attempts are on its own mocks (per-mock lock keys)' },
 };
 // Writers of lock objects outside db / dbtail, with the recorded reason (C-19 SHARD_EXCEPTIONS carried over)
 const LOCK_EXCEPTIONS = {

@@ -34,6 +34,9 @@ const { Client } = require('pg');
 const ROOT = path.resolve(__dirname, '..', '..');
 const { pgClient } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+// MFA-FACTOR-REMOVED-SESSION (184, owner 2026-12-21): an AAL2 team token needs a real session row (+ a verified factor);
+// the shared helper makes one per account per transaction (QA identities / this transaction's stubs only), rolled back
+const AAL2 = require(path.join(ROOT, 'scripts/live/_qa-aal2-session.cjs'));
 const { readPresets } = require(path.join(ROOT, 'scripts/lib/rbac-access-fixture.cjs'));
 
 const PRE = process.argv.includes('--pre');
@@ -141,9 +144,20 @@ const tokOld = (s) => s.replace(OLD_TOKEN, 'TOKEN').replace("(TOKEN OR COALESCE(
     }
   };
   const claimsOf = (p) => (p.anon ? { role: 'anon' } : { sub: p.uid, role: 'authenticated', aal: p.aal || 'aal2', app_metadata: p.app || {}, user_metadata: p.umd || {} });
-  const as = (p, s, args) => run(s, args, p.anon ? 'anon' : 'authenticated', claimsOf(p));
+  // 184: an aal2 persona token is backed by a real session row in THIS transaction (shared helper). The real Owner and
+  // the local stand-in of the QA staff are never fixtures (noSession): their aal2 token is a claim only (refused, flag on)
+  const aal2T = AAL2.tracker();
+  let aal2Sid = new Map(); // account → its fixture session, for the current transaction only
+  const claimsFor = async (p) => {
+    const cl = claimsOf(p);
+    if (p.anon || p.noSession || cl.aal !== 'aal2') return cl;
+    if (!aal2Sid.has(p.uid)) aal2Sid.set(p.uid, (await aal2T.claims(c, { sub: p.uid })).session_id);
+    return { ...cl, session_id: aal2Sid.get(p.uid) };
+  };
+  const as = async (p, s, args) => run(s, args, p.anon ? 'anon' : 'authenticated', await claimsFor(p));
   const block = (fn) => withLiveTransaction(c, async () => {
     if (PRE) await c.query(SQL);
+    aal2Sid = new Map(); // 184: fixture sessions belong to this transaction only
     await fn();
   });
   const stub = async (tag, app = {}, umd = {}) => (await one(
@@ -167,14 +181,14 @@ const tokOld = (s) => s.replace(OLD_TOKEN, 'TOKEN').replace("(TOKEN OR COALESCE(
     const student = await stub('student', {}, { role: 'admin' });
     const metaAdmin = await stub('metaadmin', { role: 'admin' });
     const out = {
-      owner: { uid: owner, app: ownerApp },
+      owner: { uid: owner, app: ownerApp, noSession: true }, // the real Owner: never a fixture session (QA-AAL2 rail)
       admin: { uid: admin, app: { role: 'admin' } },
       staff: { uid: staff, app: { role: 'staff' } },
       student: { uid: student, umd: { role: 'admin' } },
       metaAdmin: { uid: metaAdmin, app: { role: 'admin' } },
       anon: { anon: true },
     };
-    if (qa) out.qaStaff = { uid: qa.id, app: qa.a || {} };
+    if (qa) out.qaStaff = { uid: qa.id, app: qa.a || {}, noSession: Boolean(LOCAL) }; // --local: the 178 seed stand-in, not a QA identity
     return out;
   };
 
@@ -183,6 +197,8 @@ const tokOld = (s) => s.replace(OLD_TOKEN, 'TOKEN').replace("(TOKEN OR COALESCE(
     if (PRE && led.n > 0) throw new Error(`--pre refused: ${FILE} is already APPLIED`);
     if (!PRE && led.n === 0) throw new Error(`${FILE} is not applied (use --pre for the pre-apply check)`);
     const OLD = oldDefinitions();
+    const AT184 = (await q(`select count(*)::int n from public.schema_migration_ledger where filename like '%000184_mfa_session_bound.sql' and status = 'APPLIED'`))[0].n > 0;
+    const aal2Before = await AAL2.snapshot(c);
     chk('W-0 the rollback file holds 91 old policies (89 + 2 helper-only) + the G1 policy + 17 old functions', OLD.pol.size === 91 && OLD.g1 && OLD.fns.size === 17, `${OLD.pol.size} / ${Boolean(OLD.g1)} / ${OLD.fns.size}`);
 
     // ---------------- W-1 objects
@@ -305,6 +321,7 @@ const tokOld = (s) => s.replace(OLD_TOKEN, 'TOKEN').replace("(TOKEN OR COALESCE(
     // ---------------- W-4 (--pre / --local) the Staff preset can still read every table it could
     if (FULL) {
       await withLiveTransaction(c, async () => {
+        aal2Sid = new Map();
         if (LOCAL && !PRE) await c.query(RB_SQL); // LIVE-GATE-NO-DDL: --local only (back to 178 inside the rolled-back transaction)
         const P2 = await personas();
         const tables = [...new Set([...OLD.pol.keys()].map((k) => k.split('.')[0]))].sort();
@@ -354,8 +371,11 @@ const tokOld = (s) => s.replace(OLD_TOKEN, 'TOKEN').replace("(TOKEN OR COALESCE(
       chk('W-5 a removed membership is refused on the next statement (permission and shim)', b1.ok && b1.rows[0].h && b1.rows[0].s && b2.ok && !b2.rows[0].h && !b2.rows[0].s);
       await setFlag(true);
       const aal1 = await Promise.all(['owner', 'admin'].map((n) => as({ ...P2[n], aal: 'aal1' }, `select public.fn_is_team() t, public.fn_has_permission('questions.view') h, public.fn_batch_faculty_access_self(gen_random_uuid()) f`)));
-      const aal2 = await Promise.all(['owner', 'admin'].map((n) => as({ ...P2[n], aal: 'aal2' }, `select public.fn_is_team() t, public.fn_has_permission('questions.view') h`)));
-      chk('W-5 MFA flag on: AAL1 → refused (Owner included), AAL2 → allowed', aal1.every((r) => r.ok && !r.rows[0].t && !r.rows[0].h) && aal2.every((r) => r.ok && r.rows[0].t && r.rows[0].h));
+      const aal2 = await as(P2.admin, `select public.fn_is_team() t, public.fn_has_permission('questions.view') h`); // aal2 (default) + a real session row
+      const ownerClaim = await as(P2.owner, `select public.fn_is_team() t, public.fn_has_permission('questions.view') h`); // aal2 claim, no session row
+      chk(`W-5 MFA flag on: AAL1 → refused (Owner included); AAL2 with a live session row → allowed; the Owner's AAL2 claim without a session row → ${AT184 ? 'refused (184)' : 'allowed (before 184)'}`,
+        aal1.every((r) => r.ok && !r.rows[0].t && !r.rows[0].h) && aal2.ok && aal2.rows[0].t && aal2.rows[0].h && ownerClaim.ok && ownerClaim.rows[0].t === !AT184 && ownerClaim.rows[0].h === !AT184,
+        JSON.stringify({ aal1: aal1.map((r) => r.rows), aal2: aal2.rows, ownerClaim: ownerClaim.rows }));
       await setFlag(false);
       const audit = await as(P2.admin, `select (select public.fn_has_permission('audit.view')) a, ((select public.fn_has_permission('audit.view')) and (('TEAM_ROLE_CREATE' !~~ 'TEAM\\_%') or (select public.fn_has_permission('roles.manage')))) t`);
       const auditOwner = await as(P2.owner, `select ((select public.fn_has_permission('audit.view')) and (('TEAM_ROLE_CREATE' !~~ 'TEAM\\_%') or (select public.fn_has_permission('roles.manage')))) t`);
@@ -396,6 +416,8 @@ const tokOld = (s) => s.replace(OLD_TOKEN, 'TOKEN').replace("(TOKEN OR COALESCE(
         chk('W-6 (--pre / --local) after the rollback the migration applies again', true);
       }
     });
+    const aal2Left = await AAL2.afterRun(c, aal2Before, aal2T, { exact: Boolean(LOCAL) });
+    chk('AAL2-FIXTURE after the run: no fixture session / factor row left; the QA accounts\' factor count (and, --local, session count) unchanged', !aal2Left, aal2Left);
   } catch (e) {
     ok = false;
     console.log(`FAIL RBAC-SWITCH-LIVE aborted — ${String(e.message || e).slice(0, 600)}`);

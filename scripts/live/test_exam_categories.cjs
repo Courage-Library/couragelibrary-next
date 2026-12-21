@@ -25,6 +25,11 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const { Client } = require('pg');
 const { dbTarget, redactor } = require(path.join(ROOT, 'scripts/db/_db-env.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+// MFA-FACTOR-REMOVED-SESSION (184, owner 2026-12-21): an AAL2 team token needs a real session row (+ a verified factor);
+// the shared helper makes one per transaction for the QA account, rolled back with it, and checks nothing is left
+const AAL2 = require(path.join(ROOT, 'scripts/live/_qa-aal2-session.cjs'));
+const { localTarget } = require(path.join(ROOT, 'scripts/live/_local-throwaway.cjs'));
+const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length); // the throwaway local copy (184 proof)
 
 const PRE = process.argv.includes('--pre');
 const FILE = '20261101000128_exam_categories.sql';
@@ -40,7 +45,7 @@ const flush = () => { for (const r of pending) { if (!r.cond) ok = false; consol
 const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EPIPE', 'ECONNREFUSED', 'EAI_AGAIN'].includes(e.code) || /Connection terminated|connection error|not queryable/i.test(String(e.message)));
 
 (async () => {
-  const target = dbTarget();
+  const target = LOCAL ? localTarget(LOCAL) : dbTarget();
   const red = redactor(target);
   let c = new Client(target.pg); c.on('error', () => {}); await c.connect();
   const q = async (s, p) => (await c.query(s, p)).rows;
@@ -57,7 +62,11 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
     };
     const ANON = { role: 'anon' };
     const STUDENT = { sub: ids['qa-student'], role: 'authenticated', app_metadata: {} };
-    const ADMIN = { sub: ids['qa-admin'], role: 'authenticated', aal: 'aal2', app_metadata: { role: 'admin' } };
+    const ADMIN = { sub: ids['qa-admin'], role: 'authenticated', app_metadata: { role: 'admin' } };
+    const aal2T = AAL2.tracker();
+    const aal2Before = await AAL2.snapshot(c);
+    /** each transaction: a fresh session row for ADMIN (the claims object keeps its identity; rolled back with it) */
+    const aal2Begin = async () => { for (const o of [ADMIN]) Object.assign(o, await aal2T.claims(c, o)); };
     const SVC = { role: 'service_role' };
     const svc = (sql, p) => as('service_role', SVC, sql, p);
     const chunk = async (fn) => {
@@ -68,7 +77,7 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
           // gives the chunk the clean session a new connection had. A drop (or a dead connection) → a fresh one, as before.
           if (attempt > 1) { await c.end().catch(() => {}); c = new Client(target.pg); c.on('error', () => {}); await c.connect(); }
           else await c.query('discard all');
-          await withLiveTransaction(c, async () => { if (PRE) await c.query(MIGRATION_SQL); await fn(); });
+          await withLiveTransaction(c, async () => { if (PRE) await c.query(MIGRATION_SQL); await aal2Begin(); await fn(); });
           flush();
           return;
         } catch (e) {
@@ -151,6 +160,10 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
         (select count(*)::int from public.exams where slug in ('cat-default-probe', 'cat-exam-rename-probe')) e`, [ACTOR]);
     const cats = PRE ? 0 : (await q(`select count(*)::int n from public.exam_categories where slug in ('teaching', 'hack', 'x-admin')`))[0].n;
     chk('Z-1 nothing persisted (0 gate audit rows, 0 probe exams, 0 probe categories)', z.a === 0 && z.e === 0 && cats === 0, JSON.stringify({ z, cats }));
+    flush();
+    pending = [];
+    const aal2Left = await AAL2.afterRun(c, aal2Before, aal2T, { exact: Boolean(LOCAL) });
+    chk('AAL2-FIXTURE after the run: no fixture session / factor row left; the QA accounts\' factor count (and, --local, session count) unchanged', !aal2Left, aal2Left);
     flush();
   } catch (e) {
     ok = false;

@@ -117,14 +117,4 @@ async function afterRun(c, before, t, { exact = false } = {}) {
   return bad.length ? bad.join('; ') : null;
 }
 
-/** the negative control: the SAME token (same account, same live session row) claiming AAL1 — refused while the flag is
- *  on (178: aal1; 184: the token must say aal2 too). Pure; call it after begin() / claims() so the session id is current */
-const aal1Of = (o) => ({ ...o, aal: 'aal1' });
-
-/** the MFA flag as the database reads it (read only) */
-async function flagOn(c) {
-  const [r] = await run(c, 'select public.fn_admin_mfa_required() as v');
-  return r.v === true;
-}
-
-module.exports = { MARKER, GUARD_SQL, guardProblem, qaEmails, tracker, snapshot, afterRun, aal1Of, flagOn };
+module.exports = { MARKER, GUARD_SQL, guardProblem, qaEmails, tracker, snapshot, afterRun };

@@ -151,7 +151,7 @@ function checkPath({ r, calls }, n, { examId = QA_EXAM, language = 'en' } = {}) 
     assert(!missed.length, `not caught: ${missed.join(', ')}`);
     return `${cases.length}/${cases.length} caught`;
   });
-  await test('B-8 the gate list = the pin (live 107, offline 217 + 3); compare-gate-counts catches drift', () => {
+  await test('B-8 the gate list = the pin (live 109, offline 217 + 3); compare-gate-counts catches drift', () => {
     const pin = JSON.parse(disk('scripts/ci/ci-speed1-gate-pin.json'));
     const wf = disk('.github/workflows/ci-gates.yml');
     // RBAC-FIX fix-forward (owner 2026-12-20): + the serial job's unquoted `$Q <ID> -- node` lines (FEEDBACK-1-LIVE, RBAC-SWITCH-LIVE)

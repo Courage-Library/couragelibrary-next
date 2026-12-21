@@ -80,6 +80,9 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const { Client } = require('pg');
 const { pgClient } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+// MFA-FACTOR-REMOVED-SESSION (184, owner 2026-12-21): an AAL2 team token needs a real session row (+ a verified factor);
+// the shared helper makes one per transaction for the QA account, rolled back with it, and checks nothing is left
+const AAL2 = require(path.join(ROOT, 'scripts/live/_qa-aal2-session.cjs'));
 const { qaTopic, publishQaQuestion, publishQaQuestions } = require(path.join(ROOT, 'scripts/live/_qa-course.cjs'));
 const { CYCLE_YEARS, qaBankTopic, qaBankQuestions, qaFixtureMockWithQuestions } = require(path.join(ROOT, 'scripts/live/_qa-mock.cjs'));
 
@@ -185,6 +188,8 @@ function client() {
   };
   const prosrcMd5 = async () => Object.fromEntries(await Promise.all(Object.entries(SIGS).map(async ([k, sig]) => [k, (await one(`select md5(prosrc) m from pg_proc where oid = $1::regprocedure`, [sig])).m])));
 
+  const aal2T = AAL2.tracker();
+  const aal2Before = await AAL2.snapshot(c);
   try {
     await withLiveTransaction(c, async () => {
       const inLedger = (await one(`select exists (select 1 from public.schema_migration_ledger where filename = $1) a`, [MIGRATION])).a;
@@ -253,7 +258,7 @@ function client() {
       const student = await newUser('student');
       const other = await newUser('other');
       const STUDENT = ['authenticated', { sub: student, role: 'authenticated' }];
-      const STAFF = ['authenticated', { sub: admin, role: 'authenticated', aal: 'aal2', app_metadata: { role: 'admin' } }];
+      const STAFF = ['authenticated', await aal2T.claims(c, { sub: admin, role: 'authenticated', app_metadata: { role: 'admin' } })]; // 184: a real (rolled-back) AAL2 session
       const tag = crypto.randomBytes(3).toString('hex');
       // an ACTIVE copy of the QA exam (every unique text column suffixed)
       const qaExamRow = (await one(`select to_jsonb(e) j from public.exams e where e.slug = 'qa-syllabus-test'`))?.j;
@@ -652,6 +657,8 @@ function client() {
       await nc('NC-11 the flag guard without the client-session refusal → FG-1 FAILS',
         () => redefine(FLAG_GUARD, [["AND current_user IN ('anon', 'authenticated') THEN", 'AND false THEN']]), async () => (await fg1()).pass);
     });
+    const aal2Left = await AAL2.afterRun(c, aal2Before, aal2T, { exact: Boolean(LOCAL) });
+    chk('AAL2-FIXTURE after the run: no fixture session / factor row left; the QA accounts\' factor count (and, --local, session count) unchanged', !aal2Left, aal2Left);
   } catch (e) {
     chk('SEC-HARDEN-167-LIVE ran', false, `${e.code || ''} ${e.message}`);
   } finally {

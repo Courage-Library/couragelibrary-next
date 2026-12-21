@@ -25,6 +25,12 @@
  *       a pass); a READ WRITE transaction → refused; the position guard removed (the gates' NC mutant) → not ok
  *   Q-9 B1 D-7 / E1 E-12 / E-13 call refusal154 in READ ONLY blocks, each with its NC (NC-D7 / NC-E12 / NC-E13) on the
  *       withoutPositionGuard mutant; clear154Guarded is called only in `if (LOCAL)` blocks
+ *   Q-11 (owner 2026-12-21, migration 184) scripts/live/_qa-aal2-session.cjs is the only writer of auth.sessions /
+ *       auth.mfa_factors rows in the gates (reviewed exceptions: the 184 gate's own fixtures, the 178 LOCAL seed): QA
+ *       identities or this transaction's fixtures only, BEGIN … ROLLBACK only (no COMMIT in the helper or outside a
+ *       LOCAL-only function of a gate that uses it), a random never-printed factor secret, the after-run check in every
+ *       gate that uses it; no claim-only aal2 token outside CLAIM_ONLY_AAL2
+ *   Q-12 negative controls for Q-11 (a COMMIT variant of the helper and of a gate, non-QA account accepted, …) — each must fail
  *   Q-10 negative controls for Q-6 … Q-9 (a database-wide write reintroduced, a local guard dropped or moved, helpers
  *       loosened, a refusal block made READ WRITE or its NC dropped) — each must fail
  * Run: node scripts/test_qa_exam_guard.cjs
@@ -342,6 +348,134 @@ const staticProblems = (srcs) => [
   ...gateProblems('E1', srcs.e1, { allowReadOnlyReal: true }),
 ];
 
+// ---------------------------------------------------------------- LIVE-WRITE-SCOPE Q-11 / Q-12: the AAL2 session helper
+// (owner APPROVED 2026-12-21, MFA-FACTOR-REMOVED-SESSION / migration 184): scripts/live/_qa-aal2-session.cjs is THE only
+// writer of auth.sessions / auth.mfa_factors rows on the project database, inside the gate's rolled-back transaction.
+const AAL2 = 'scripts/live/_qa-aal2-session.cjs';
+const ts = require('typescript');
+/** direct auth.sessions / auth.mfa_factors inserts outside the helper: reviewed exceptions (each must still match) */
+const AUTH_INSERT_EXCEPTIONS = {
+  'scripts/live/test_mfa_session_bound.cjs': 'its own fixture accounts only: the rule\'s deny cases need hand-made session / factor rows (aal1 rows, unverified / non-TOTP factors, another user\'s session)',
+  'scripts/live/test_rbac_178.cjs': '--seed, LOCAL ONLY (the throwaway local copy\'s stand-in accounts)',
+};
+/** claim-only `aal: 'aal2'` tokens left on purpose (each file: exact count, reviewed) */
+const CLAIM_ONLY_AAL2 = {
+  'scripts/live/test_mfa_session_bound.cjs': { n: 19, why: 'the deny cases: a claim without (or with a wrong / foreign) session row must be refused; the hand-made session rows of M-2 .. M-7; H-1\'s claim-only control' },
+  'scripts/live/test_rbac_178.cjs': { n: 1, why: 'R-5 a token without a sub (no account): false, whatever the aal' },
+  'scripts/live/test_admin_data_1.cjs': { n: 1, why: 'a forged admin token with an unknown sub: must be refused (it is)' },
+};
+const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');
+const AUTH_INSERT_RX = /insert\s+into\s+auth\.(sessions|mfa_factors)\b/gi;
+const AAL2_CLAIM_RX = /\baal\s*:\s*'aal2'/g;
+
+/** string literals that start a COMMIT / END outside a LOCAL-only function (the function throws unless LOCAL) */
+function commitOutsideLocal(rel, src) {
+  const sf = ts.createSourceFile(rel, src, ts.ScriptTarget.ES2020, true, ts.ScriptKind.JS);
+  const bad = [];
+  const isFn = (n) => ts.isArrowFunction(n) || ts.isFunctionExpression(n) || ts.isFunctionDeclaration(n) || ts.isMethodDeclaration(n);
+  const visit = (n) => {
+    if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n)) && /^\s*(COMMIT|END)\b/i.test(n.text)) {
+      let f = n.parent;
+      while (f && !isFn(f)) f = f.parent;
+      if (!f || !/if \(!LOCAL\) throw/.test(f.getText(sf))) bad.push(`${rel}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1} COMMIT outside a LOCAL-only function`);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return bad;
+}
+
+/** static: the helper itself, and every gate (direct auth writes, claim-only tokens, after-run check, commit path) */
+function aal2StaticProblems(helperSrc, sources) {
+  const p = [];
+  const h = stripComments(helperSrc);
+  if (/\b(?:run|query)\(\s*(?:c\s*,\s*)?[`'"]\s*(COMMIT|END|ROLLBACK|ABORT)\b/i.test(h)) p.push('helper sends COMMIT / END / ROLLBACK');
+  if (/require\(\s*['"](?:node:)?fs['"]\s*\)|console\.|process\.std/.test(h)) p.push('helper prints or writes files (the secret must never leave the bind parameter)');
+  if (/\bupdate\s+[\w."]+\s+set\b|\bdelete\s+from\b|\btruncate\b/i.test(h)) p.push('helper runs an UPDATE / DELETE / TRUNCATE');
+  const ins = [...h.matchAll(AUTH_INSERT_RX)].map((m) => m[1]).sort().join(',');
+  if (ins !== 'mfa_factors,sessions') p.push(`helper inserts: ${ins || 'none'} (expected exactly one auth.sessions + one auth.mfa_factors insert)`);
+  const claimsAt = h.indexOf('async claims(');
+  const order = ['SAVEPOINT qa_aal2_guard', 'current_user = session_user', 'GUARD_SQL, [uid]', 'guardProblem(row', 'insert into auth.mfa_factors', 'insert into auth.sessions'].map((x) => h.indexOf(x, claimsAt));
+  if (claimsAt < 0 || order.some((x, i) => x < 0 || (i && x < order[i - 1]))) p.push('helper: the transaction / role / account guards do not all come before its inserts');
+  if (!/secret\)\s*$|base32\(crypto\.randomBytes\(20\)\)/m.test(h)) p.push('helper: the test factor secret is not crypto-random');
+  const seenExc = new Set();
+  const seenClaim = {};
+  for (const [rel, raw] of Object.entries(sources)) {
+    if (rel === AAL2) continue;
+    const s = stripComments(raw);
+    if (AUTH_INSERT_RX.test(s)) { AUTH_INSERT_RX.lastIndex = 0; if (AUTH_INSERT_EXCEPTIONS[rel]) seenExc.add(rel); else p.push(`${rel}: inserts auth.sessions / auth.mfa_factors directly (use ${AAL2})`); }
+    AUTH_INSERT_RX.lastIndex = 0;
+    const n = (s.match(AAL2_CLAIM_RX) || []).length;
+    if (n) { seenClaim[rel] = n; if (!CLAIM_ONLY_AAL2[rel] || CLAIM_ONLY_AAL2[rel].n !== n) p.push(`${rel}: ${n} claim-only aal2 token(s) (refused since 184 with the flag on; use ${AAL2})`); }
+    if (/_qa-aal2-session\.cjs/.test(s)) {
+      if (!/\.snapshot\(/.test(s) || !/\.afterRun\(/.test(s)) p.push(`${rel}: uses the helper without the before / after-run check`);
+      else if (!/chk\([^\n]*(?:afterRun|aal2Left|aal2After)/.test(s)) p.push(`${rel}: the after-run result never reaches a check line`);
+      p.push(...commitOutsideLocal(rel, raw));
+    }
+  }
+  for (const rel of Object.keys(AUTH_INSERT_EXCEPTIONS)) if (!seenExc.has(rel)) p.push(`stale AUTH_INSERT_EXCEPTIONS entry: ${rel}`);
+  for (const rel of Object.keys(CLAIM_ONLY_AAL2)) if (!seenClaim[rel]) p.push(`stale CLAIM_ONLY_AAL2 entry: ${rel}`);
+  return p;
+}
+
+/** runtime, against a stub server that refuses SAVEPOINT outside a transaction and records every statement */
+async function aal2RuntimeProblems(helperSrc) {
+  const H = loadFrom(helperSrc, AAL2);
+  const U = {
+    qa: ['11111111-1111-4111-8111-111111111111', { email: 'qa-admin@courage-library.test', mine: false }, 1],
+    qaNoFactor: ['22222222-2222-4222-8222-222222222222', { email: 'qa-student@courage-library.test', mine: false }, 0],
+    owner: ['33333333-3333-4333-8333-333333333333', { email: 'owner@example.com', mine: false }, 1],
+    stub: ['44444444-4444-4444-8444-444444444444', { email: ['rbac179-admin-1a2b3c4d', 'example.invalid'].join(String.fromCharCode(64)), mine: true }, 0],
+    stubRealDomain: ['55555555-5555-4555-8555-555555555555', { email: 'someone@example.com', mine: true }, 0],
+    committedFixtureDomain: ['66666666-6666-4666-8666-666666666666', { email: ['old-fixture', 'example.invalid'].join(String.fromCharCode(64)), mine: false }, 0],
+  };
+  const byId = Object.fromEntries(Object.values(U).map(([id, row, f]) => [id, { row, f }]));
+  const server = ({ inTx = true, ownRole = true } = {}) => {
+    const sent = [];
+    return {
+      sent,
+      query: async (sql, params) => {
+        sent.push([sql, params]);
+        if (/^\s*(COMMIT|END|ROLLBACK|ABORT)\b/i.test(sql)) return { rows: [] };
+        if (/^SAVEPOINT/.test(sql)) { if (!inTx) { const e = new Error('SAVEPOINT can only be used in transaction blocks'); e.code = '25P01'; throw e; } return { rows: [] }; }
+        if (/^RELEASE SAVEPOINT/.test(sql)) return { rows: [] };
+        if (/current_user = session_user/.test(sql)) return { rows: [{ own_role: ownRole }] };
+        if (/from auth\.users u where u\.id/.test(sql)) { const u = byId[params[0]]; return { rows: u ? [u.row] : [] }; }
+        if (/from auth\.mfa_factors where user_id/.test(sql)) return { rows: [{ n: (byId[params[0]] || { f: 0 }).f }] };
+        if (/insert into auth\.(mfa_factors|sessions)/i.test(sql)) return { rows: [{ id: `00000000-0000-4000-8000-${String(sent.length).padStart(12, '0')}` }] };
+        return { rows: [] };
+      },
+    };
+  };
+  const inserts = (s) => s.sent.filter(([q]) => /insert into auth\./i.test(q));
+  const p = [];
+  const expectRefused = async (label, srv, id) => {
+    try { await H.tracker().claims(srv, { sub: id, role: 'authenticated' }); p.push(`${label}: not refused`); }
+    catch (e) { if (!/QA_AAL2_REFUSED/.test(e.message)) p.push(`${label}: ${e.message}`); }
+    if (inserts(srv).length) p.push(`${label}: wrote before refusing`);
+  };
+  await expectRefused('a committed non-QA account (the real Owner)', server(), U.owner[0]);
+  await expectRefused('a committed account on a fixture domain (not of this transaction)', server(), U.committedFixtureDomain[0]);
+  await expectRefused('a fixture of this transaction on a real domain', server(), U.stubRealDomain[0]);
+  await expectRefused('an unknown id', server(), '77777777-7777-4777-8777-777777777777');
+  await expectRefused('no sub', server(), '');
+  await expectRefused('outside a transaction (autocommit)', server({ inTx: false }), U.qa[0]);
+  await expectRefused('inside SET ROLE', server({ ownRole: false }), U.qa[0]);
+  const ok1 = server();
+  const t = H.tracker();
+  const cl = await t.claims(ok1, { sub: U.qa[0], role: 'authenticated', app_metadata: { role: 'admin' } });
+  if (cl.aal !== 'aal2' || !/^[0-9a-f-]{36}$/.test(cl.session_id) || cl.app_metadata.role !== 'admin') p.push('QA identity: claims lack aal2 / session_id / the base claims');
+  if (inserts(ok1).map(([q]) => /sessions/.test(q) ? 's' : 'f').join('') !== 's') p.push('QA identity with a factor: expected exactly one session insert, no factor');
+  const ok2 = server();
+  await t.claims(ok2, { sub: U.qaNoFactor[0] });
+  await t.claims(ok2, { sub: U.stub[0] });
+  const fx = inserts(ok2).filter(([q]) => /mfa_factors/.test(q)).map(([, prm]) => prm[2]);
+  if (fx.length !== 2 || fx.some((x) => !/^[A-Z2-7]{32}$/.test(x)) || fx[0] === fx[1]) p.push('no factor: expected one random 32-char base32 secret per test factor');
+  if (t.sessions.length !== 3 || t.factors.length !== 2) p.push(`tracker: ${t.sessions.length} sessions / ${t.factors.length} factors recorded (expected 3 / 2)`);
+  for (const s of [ok1, ok2]) if (s.sent.some(([q]) => /^\s*(COMMIT|END|ROLLBACK|ABORT)\b/i.test(q))) p.push('the helper sent COMMIT / END / ROLLBACK');
+  return p;
+}
+
 (async () => {
   const srcs = { b1: read(B1), e1: read(E1) };
   const guardSrc = read(GUARD);
@@ -474,6 +608,38 @@ const staticProblems = (srcs) => [
   }
   const total2 = scopeCases.length + helperCases.length + gateCases.length;
   check(`Q-10 negative controls: ${total2 - m2.length}/${total2} caught (database-wide writes reintroduced, local guards dropped or moved, TRUNCATE, status-keyed update, stale exception; helpers loosened; refusal blocks READ WRITE, NC dropped or vacuous, clearing outside LOCAL)`, m2.length === 0, m2.join(' | '));
+
+  // ---------------------------------------------------------------- Q-11 / Q-12 the AAL2 session helper (184)
+  const aal2Src = read(AAL2);
+  const a11 = [...aal2StaticProblems(aal2Src, sources), ...(await aal2RuntimeProblems(aal2Src))];
+  check('Q-11 the AAL2 session helper is the only auth.sessions / auth.mfa_factors writer in the gates: QA identities or this transaction\'s fixtures only, inside BEGIN … ROLLBACK (no commit path), random never-printed factor secret, after-run check in every gate that uses it; no claim-only aal2 token outside the reviewed list',
+    a11.length === 0, a11.join(' | '));
+  const m3 = [];
+  const helperMut = (a, b) => { if (!aal2Src.includes(a)) throw new Error(`mutant anchor missing: ${a.slice(0, 50)}`); return aal2Src.replace(a, () => b); };
+  const anyGate = Object.keys(sources).find((f) => f !== AAL2 && /_qa-aal2-session\.cjs/.test(sources[f]) && !AUTH_INSERT_EXCEPTIONS[f]);
+  const gateMut = (re, add) => ({ ...sources, [anyGate]: sources[anyGate].replace(re, (m) => m + add) });
+  const nc = [
+    ['a COMMIT added to the helper after its session insert', async () => {
+      const v = helperMut('      sessions.push(s.id);', "      sessions.push(s.id);\n      await run(c, 'COMMIT');");
+      return aal2StaticProblems(v, sources).length > 0 && (await aal2RuntimeProblems(v)).length > 0;
+    }],
+    ['the QA-identity guard loosened (any account accepted)', async () => (await aal2RuntimeProblems(helperMut("  if (qa.has(row.email)) return null;", '  return null;'))).length > 0],
+    ['the fixture rule loosened (any domain)', async () => (await aal2RuntimeProblems(helperMut('if (row.mine === true && FIXTURE_DOMAINS.includes(domainOf(row.email))) return null;', 'if (row.mine === true) return null;'))).length > 0],
+    ['the transaction check dropped', async () => (await aal2RuntimeProblems(helperMut("await run(c, 'SAVEPOINT qa_aal2_guard'); ", ''))).length > 0],
+    ['the role check dropped', async () => (await aal2RuntimeProblems(helperMut("      if (r.own_role !== true) throw new Error(`QA_AAL2_REFUSED: ${guardProblem({ own_role: false })}`);\n", ''))).length > 0],
+    ['the factor secret printed', async () => aal2StaticProblems(helperMut("      if (f.n === 0) {", '      if (f.n === 0) {\n        console.log(base32(crypto.randomBytes(20)));'), sources).length > 0],
+    ['a fixed factor secret', async () => (await aal2RuntimeProblems(helperMut('base32(crypto.randomBytes(20))]);', "'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP']);"))).length > 0],
+    ['a COMMIT added to a gate that uses the helper', async () => aal2StaticProblems(aal2Src, gateMut(/\.claims\([^\n]*\n/, "await c.query('COMMIT');\n")).length > 0],
+    ['a gate inserting auth.sessions directly', async () => aal2StaticProblems(aal2Src, gateMut(/\.claims\([^\n]*\n/, "await c.query(`insert into auth.sessions (id, user_id) values ($1, $2)`, [a, b]);\n")).length > 0],
+    ['a gate dropping its after-run check', async () => aal2StaticProblems(aal2Src, { ...sources, [anyGate]: sources[anyGate].replace(/\.afterRun\(/g, '.afterRunX(') }).length > 0],
+    ['a claim-only aal2 token back in a gate', async () => aal2StaticProblems(aal2Src, gateMut(/\.claims\([^\n]*\n/, "const FAKE = { sub: x, role: 'authenticated', aal: 'aal2' };\n")).length > 0],
+    ['a stale exception', async () => aal2StaticProblems(aal2Src, Object.fromEntries(Object.entries(sources).filter(([f]) => f !== 'scripts/live/test_mfa_session_bound.cjs'))).length > 0],
+  ];
+  for (const [name, caught] of nc) {
+    try { if (!anyGate) throw new Error('no gate uses the helper'); if (!(await caught())) m3.push(name); } catch (e) { m3.push(`${name} (${e.message})`); }
+  }
+  check(`Q-12 negative controls: ${nc.length - m3.length}/${nc.length} caught (COMMIT in the helper / a gate, non-QA account accepted, fixture rule loosened, transaction or role check dropped, secret printed or fixed, direct auth insert, after-run check dropped, claim-only aal2 back, stale exception)`,
+    m3.length === 0, m3.join(' | '));
 
   console.log(ok ? 'QA-EXAM-GUARD: ALL PASS' : 'QA-EXAM-GUARD: FAILURES');
   process.exit(ok ? 0 : 1);
