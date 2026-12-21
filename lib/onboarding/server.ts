@@ -26,9 +26,16 @@ export type OnboardingState = {
   qualification: Qualification | null;
   homeState: string | null;
   username: string | null;
+  /** ONBOARD-1 Phase C (183): the study time (minutes a day), own exam dates by slug and the Courage animal choice */
+  dailyMinutes: number | null;
+  ownExamDates: Record<string, string>;
+  avatarChoice: string | null;
 };
 
-const EMPTY: OnboardingState = { status: null, language: "en", examSlugs: [], goalIds: [], goalSlugs: [], qualification: null, homeState: null, username: null };
+const EMPTY: OnboardingState = { status: null, language: "en", examSlugs: [], goalIds: [], goalSlugs: [], qualification: null, homeState: null, username: null, dailyMinutes: null, ownExamDates: {}, avatarChoice: null };
+/** {slug: "YYYY-MM-DD"} only (before 183 the field is absent → {}) */
+const dateMap = (v: unknown): Record<string, string> =>
+  v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(e[1])).slice(0, 3)) : {};
 const strings = (v: unknown, max: number): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, max) : []);
 
 /** The caller's own onboarding state; any error (no session, RPC missing / failing) → status null. */
@@ -46,6 +53,9 @@ export async function getOnboardingState(supabase: AppSupabaseClient): Promise<O
       qualification: QUALIFICATIONS.includes(d.qualification as Qualification) ? (d.qualification as Qualification) : null,
       homeState: typeof d.home_state === "string" && STATE_CODES.includes(d.home_state) ? d.home_state : null,
       username: typeof d.username === "string" ? d.username : null,
+      dailyMinutes: typeof d.daily_minutes === "number" ? d.daily_minutes : null,
+      ownExamDates: dateMap(d.own_exam_dates),
+      avatarChoice: typeof d.avatar_choice === "string" ? d.avatar_choice : null,
     };
   } catch {
     return EMPTY;

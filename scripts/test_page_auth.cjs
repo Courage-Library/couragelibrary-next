@@ -44,7 +44,7 @@ const PUBLIC = [
  *  request). /confirm-age, /onboarding and /onboarding/start (ONBOARD-1, the Start
  *  screen right after the setup) answer their own 307 (no loading.tsx above them). */
 const AUTH_FLOW = ['/auth/forgot-password', '/auth/login', '/auth/signup', '/auth/unavailable', '/auth/update-password', '/confirm-age', '/onboarding', '/onboarding/start', '/account/deleted'];
-const ALL_FLAGS = ['FEATURE_LIVE_TESTS', 'FEATURE_PSYCHOMETRICS', 'FEATURE_BATTLES', 'PRACTICE_ENABLED', 'MEMORY_LOCK_ENABLED', 'PROFILES_ENABLED', 'SUPPORT_TICKETS_ENABLED', 'ACCOUNT_DELETION_ENABLED'];
+const ALL_FLAGS = ['FEATURE_LIVE_TESTS', 'FEATURE_PSYCHOMETRICS', 'FEATURE_BATTLES', 'PRACTICE_ENABLED', 'MEMORY_LOCK_ENABLED', 'PROFILES_ENABLED', 'SUPPORT_TICKETS_ENABLED', 'ACCOUNT_DELETION_ENABLED', 'ONBOARDING_ENABLED']; // ONBOARD-1 Phase C: the onboarding-flag settings pages
 // LIVE_TESTS also needs a signing key (LIVE-CERT-KEY-GUARD); a random one for this process only
 const SIGNING_ENV = 'LIVE_CERTIFICATE_SIGNING_KEY_V1';
 const flags = (on) => {

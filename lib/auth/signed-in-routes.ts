@@ -2,6 +2,7 @@ import { isFeatureEnabled, type FeatureKey } from "@/config/features";
 import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
 import { isPracticeEnabled } from "@/lib/practice/flag";
 import { isProfilesEnabled } from "@/lib/profile/flag";
+import { isOnboardingEnabled } from "@/lib/onboarding/flag";
 import { isSupportTicketsEnabled } from "@/lib/support/tickets";
 import { isAccountDeletionEnabled } from "@/lib/privacy/account-deletion";
 import { sanitizeRedirectPath } from "@/lib/auth/safe-redirect";
@@ -35,6 +36,12 @@ export const SIGNED_IN_ROUTES: readonly SignedInRoute[] = [
   { route: "/settings/account/delete", enabled: () => isAccountDeletionEnabled() },
   { route: "/settings/account/delete/confirm", enabled: () => isAccountDeletionEnabled() },
   { route: "/account/restore" },
+  // ONBOARD-1 Phase C (owner-approved 21 Dec 2026): the 5 settings sub-pages (username = F8 flag; the rest = onboarding flag)
+  { route: "/settings/exams", enabled: () => isOnboardingEnabled() },
+  { route: "/settings/username", enabled: () => isProfilesEnabled() },
+  { route: "/settings/study-plan", enabled: () => isOnboardingEnabled() },
+  { route: "/settings/about", enabled: () => isOnboardingEnabled() },
+  { route: "/settings/avatar", enabled: () => isOnboardingEnabled() },
   { route: "/help/tickets", enabled: () => isSupportTicketsEnabled() },
   { route: "/help/tickets/new", enabled: () => isSupportTicketsEnabled() },
   { route: "/mistakes" },

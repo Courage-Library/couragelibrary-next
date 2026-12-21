@@ -318,7 +318,8 @@ const AUTH_LOGIC_PINS = {
   "lib/auth/session-state.ts": "b3e6619f5c1cd2fe",
   "lib/auth/session.ts": "3b166705a01d30d2",
   // PRIVACY-1 Phase A: + /settings/account/delete(/confirm) (flag) and /account/restore
-  "lib/auth/signed-in-routes.ts": "f73f6ae6e9c83d87",
+  // ONBOARD-1 Phase C (owner-approved 2026-12-21): the 5 /settings/* sub-pages added to the signed-in list
+  "lib/auth/signed-in-routes.ts": "49f696ef258c9719",
   "lib/auth/signup-availability.ts": "ba7561660382e2e3",
   // RBAC-FIX R-A: team role labels for admin lists (service-role fn_team_roles_of); no sign-in logic
   "lib/auth/team-roles.server.ts": "9d130e6064d4b6fb",

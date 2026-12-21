@@ -258,6 +258,8 @@
     "session\tapp/(site)/onboarding/actions.ts\tfn_save_onboarding",
     "session\tapp/(site)/practice/actions.ts\tfn_check_practice_answer",
     "session\tapp/(site)/pricing/actions.ts\tfn_pro_quote",
+    "session\tapp/(site)/settings/actions.ts\tfn_save_onboarding",
+    "session\tapp/(site)/settings/actions.ts\tfn_save_study_plan",
     "session\tapp/(site)/settings/profile/actions.ts\tfn_set_leaderboard_opt_in",
     "session\tapp/(site)/settings/profile/actions.ts\tfn_set_profile_visibility",
     "session\tapp/(site)/settings/profile/actions.ts\tfn_set_username",

@@ -192,6 +192,12 @@ const ALLOW = new Set(['app/globals.css', 'config/brand.ts', 'lib/email/pro-temp
 const BRAND_ICON_DATA = 'lib/icons/brand-icon-data.ts';
 const BRAND_ICON_COLOURS = ['#1FC9E8', '#22E3F2', '#3FF0F7', '#475BFF', '#4B00E6', '#C9CDF2'];
 ALLOW.add(BRAND_ICON_DATA);
+// ONBOARD-1 Phase C (decision 131, owner 21 Dec 2026: "colours unchanged"): the Courage animal avatars keep their natural
+// colours — allowed for avatars only (decision 131 rules), in ONE generated module (scripts/gen-courage-animals.cjs, from the
+// approved design) with exactly these colours (checked below; gate ONBOARD-1-C pins the module itself).
+const ANIMAL_ART_DATA = 'lib/avatars/courage-animal-data.ts';
+const ANIMAL_ART_COLOURS = ['#18191B', '#22767F', '#2A3587', '#2E8694', '#4A2E1C', '#5B3A29', '#5FB3E0', '#5FC2CB', '#737C92', '#7FA8C9', '#8A93A8', '#8CC6EA', '#A3ABBD', '#A9AEBB', '#B07A4E', '#B08A6A', '#B3BACA', '#C2701F', '#C9CDD6', '#D98A35', '#E08A00', '#E5F4F5', '#E6F4FB', '#E8C9A0', '#EAF6FC', '#EDB451', '#EEF0FF', '#F0A060', '#F1C6C6', '#F1ECFE', '#F3E1C7', '#F5F6FA', '#FFB300', '#FFE3C2', '#FFF', '#FFF1D6', '#FFF1E2', '#FFF6DA'];
+ALLOW.add(ANIMAL_ART_DATA);
 // CF-IMAGES-HEALTH Part 2 (owner, 2026-12-15): the Cloudflare Images binding shim converts sharp's { r, g, b, alpha } to
 // the binding's CSS colour syntax (8-digit hex is refused with error 9432). No colour VALUE lives there: the file may hold
 // exactly ONE colour function — this exact rgba template — and no hex colour (checked below).
@@ -214,6 +220,9 @@ test('B-03 no colour literals outside the token file, its mirror and the email t
   const bi = fs.readFileSync(path.join(ROOT, BRAND_ICON_DATA), 'utf8');
   const biColours = [...new Set((bi.match(/#[0-9A-Fa-f]{3,8}\b/g) || []).map((c) => c.toUpperCase()))].sort();
   assert(JSON.stringify(biColours) === JSON.stringify(BRAND_ICON_COLOURS) && !(bi.match(FN) || []).length, `${BRAND_ICON_DATA}: colours ${biColours.join(' ')} (only the six brand-icon master colours are allowed)`);
+  const an = fs.readFileSync(path.join(ROOT, ANIMAL_ART_DATA), 'utf8');
+  const anColours = [...new Set((an.match(/#[0-9A-Fa-f]{3,8}\b/g) || []).map((c) => c.toUpperCase()))].sort();
+  assert(JSON.stringify(anColours) === JSON.stringify(ANIMAL_ART_COLOURS) && !(an.match(FN) || []).length, `${ANIMAL_ART_DATA}: colours ${anColours.join(' ')} (only the approved Courage animal colours are allowed)`);
   const shim = fs.readFileSync(path.join(ROOT, CF_SHIM), 'utf8');
   assert((shim.match(FN) || []).length === 1 && shim.includes(CF_SHIM_TEMPLATE) && !(shim.match(HEX) || []).length, `${CF_SHIM}: only the one rgba template converting sharp's colour is allowed (no colour value, no hex)`);
   return `${files.length} files; allow-list: ${[...ALLOW].join(', ')}, docs/auth/email-templates/*.html`;
@@ -426,7 +435,12 @@ test('B-08 NO yellow / amber anywhere except the exam timer (#84 + EXAM-UX-1): t
   for (const f of [...code, ...emails]) {
     if (rel(f) === 'app/globals.css') continue;
     const s = fs.readFileSync(f, 'utf8');
-    if (COIN_HEX.test(s)) bad.push(`${rel(f)}: coin gold hex outside the token`);
+    // ONBOARD-1 Phase C (decision 131: natural animal colours, avatars only — owner approved exactly as built, 2026-12-21): the approved animal art uses
+    // exactly three coin values as NATURAL colours (eagle beak + owl eyes #FFB300, owl beak #E08A00, lion / fox background
+    // #FFF6DA) — allowed in the generated animal module only, and only these three; any other coin value there still fails
+    const coinHits = [...new Set((s.match(new RegExp(COIN_HEX.source, 'gi')) || []).map((h) => h.toUpperCase()))].sort();
+    const animalCoinOk = rel(f) === ANIMAL_ART_DATA && JSON.stringify(coinHits) === JSON.stringify(['#E08A00', '#FFB300', '#FFF6DA']);
+    if (coinHits.length && !animalCoinOk) bad.push(`${rel(f)}: coin gold hex outside the token`);
     if (!/cl-coin/.test(s)) continue;
     if (!/\.css$/.test(f)) { bad.push(`${rel(f)}: cl-coin used outside a stylesheet`); continue; }
     for (const m of s.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {

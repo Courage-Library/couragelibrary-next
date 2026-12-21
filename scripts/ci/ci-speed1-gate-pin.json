@@ -171,7 +171,9 @@
   "AUTH-HARDEN-1-CAPTCHA",
   "CAPTCHA-NEGATIVE-SELFTEST",
   "PRIVACY-1-A",
-  "PAY1-P1"
+  "PAY1-P1",
+  "ONBOARD-1-C",
+  "ONBOARD-1-C-SELFTEST"
  ],
  "offline_before": [
   "CI-SUPPORT",
