@@ -172,7 +172,7 @@ export function AdminMfaPanel({ next, first, maskedEmail, account, helpHref, pre
             <AuthHeading title="Set up" muted="two-step verification" sub="Required for the admin studio." />
             <MfaSteps current={1} />
             {stage.removed && !error && (
-              <p role="status" className="rounded-xl border border-cl-blue-line bg-cl-blue-tint px-3.5 py-3 text-body-sm font-medium text-cl-charcoal" data-mfa-removed="">
+              <p role="status" className="rounded-control border border-cl-blue-line bg-cl-blue-tint px-3.5 py-3 text-body-sm font-medium text-cl-charcoal" data-mfa-removed="">
                 {MFA_COPY.factorRemoved}
               </p>
             )}
@@ -264,7 +264,7 @@ export function AdminMfaPanel({ next, first, maskedEmail, account, helpHref, pre
             <AuthHeading title="Setup not finished" sub="Enter the 6-digit code from your authenticator app to finish." />
             <MfaSteps current={3} />
             {codeForm(stage.factorId, true, "Verify and finish")}
-            <div className="flex flex-col gap-3 rounded-2xl border border-cl-line bg-cl-cloud p-3.5" data-mfa-restart="">
+            <div className="flex flex-col gap-3 rounded-card border border-cl-line bg-cl-cloud p-3.5" data-mfa-restart="">
               <p className="text-body-sm text-cl-slate">
                 No code in your app, or the code doesn&apos;t work? Start again: you&apos;ll get a new QR code and key. Delete the old Courage Library entry in your app.
               </p>

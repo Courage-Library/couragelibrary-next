@@ -296,7 +296,10 @@ const AUTH_LOGIC_PINS = {
   // RBAC-FIX R-A (owner GO 2026-12-20): comment only (where roles come from)
   "lib/auth/google-signin.ts": "3587331ccb15e90e",
   "lib/auth/messages.ts": "222f7d97e1088487",
-  "lib/auth/mfa-ui.ts": "ceaefb1c7d6cb1c9",
+  // MFA-PAGE-FIX (owner, 2026-12-21; awaiting the owner's approval with the screenshots): + firstMfaScreen (the first
+  // /admin/mfa screen from the account's factors) and the "removed" copy; − the unused statusFailed copy. Display only —
+  // the MFA rule (lib/auth/mfa.ts, pinned below) is unchanged
+  "lib/auth/mfa-ui.ts": "d6e49995de42f6ad",
   "lib/auth/mfa.ts": "7762c44cea0772a1",
   // RBAC-FIX 178 (owner decisions 2026-12-20): the fixed permission list — pure data, no sign-in logic; R-A: + exams.branding,
   // system.branding, Staff + tickets.reply (owner GO 2026-12-20)
