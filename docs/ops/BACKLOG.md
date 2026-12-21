@@ -2,6 +2,17 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## MFA-LIST-400-INTERMITTENT — qa-staff factor list returns 400 in some shards (owner 2026-12-21)
+
+- **Seen:** R-M dispatch 50780404309 (admin_mfa=true, bd714bd8). qa-staff reached AAL2 in the security, pages and journeys
+  probes, but `mfa.listFactors` returned HTTP 400 (`QS-MFALISTFAILED-400`) in 2 places: QA-SESSION-PROBE in shard
+  dbfree, and SMOKE-STAFF-CONTENT in shard pages. Same secret, same factor (1 verified / 0 unverified).
+- **Not yet known:** why. Candidates to check: parallel shards signing in the same QA identity at once, an Auth rate
+  limit answered as 400, or a session invalidated between sign-in and listFactors. Read the response's error code
+  (never the token) in `elevateToAal2` before changing anything.
+- **Why it matters:** with the team MFA flag ON, a 400 here fails every staff gate in that shard. A security-path gate,
+  so it is not a SPEED-RULES-1 "flaky non-security gate".
+
 ## RBAC R-M — the team MFA switch (owner GO 2026-12-21; docs/auth/RBAC_FIX_DESIGN.md §6)
 
 Order (owner): 1) QA TOTP secrets in `ci-live` (QA_ADMIN_TOTP_SECRET / QA_STAFF_TOTP_SECRET — the owner enrols qa-admin
