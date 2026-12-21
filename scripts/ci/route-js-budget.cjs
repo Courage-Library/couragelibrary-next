@@ -73,16 +73,23 @@ if (arg('sizes')) fs.writeFileSync(path.resolve(arg('sizes')), JSON.stringify({ 
 const budget = fs.existsSync(BUDGET) ? JSON.parse(fs.readFileSync(BUDGET, 'utf8')) : { caps: {} };
 const caps = budget.caps || {};
 const over = [];
+const overRows = []; // [route, bytes, limit] — for the CI-visible FAIL / DIAG lines below
 const fresh = [];
 for (const [k, b] of Object.entries(now)) {
   if (caps[k] != null) {
-    if (b > caps[k]) over.push(`${k} ${kib(b)} KiB > cap ${kib(caps[k])} KiB`);
+    if (b > caps[k]) { over.push(`${k} ${kib(b)} KiB > cap ${kib(caps[k])} KiB`); overRows.push([k, b, caps[k]]); }
   } else {
     fresh.push(k);
     const ceiling = /\/take\//.test(k) ? CEILING.exam : CEILING.app;
-    if (b > ceiling) over.push(`${k} ${kib(b)} KiB > §9 ceiling ${kib(ceiling)} KiB (new route, no cap yet)`);
+    if (b > ceiling) { over.push(`${k} ${kib(b)} KiB > §9 ceiling ${kib(ceiling)} KiB (new route, no cap yet)`); overRows.push([k, b, ceiling]); }
   }
 }
+// ROUTE-BUDGET-STABLE-KEY (owner, 2026-12-21): CI prints only run-quiet's summary — "failing [<check ids>]" from lines
+// that START with FAIL (a route path id may not hold "(" ")"), plus up to 8 "DIAG" lines on a failure (values
+// [A-Za-z0-9/_.-]). So each over-budget route gets one FAIL line named by its path without route groups, and one DIAG
+// line with the exact bytes: which route and by how much is readable from the public push-run log (sizes only).
+const ciRoute = (k) => (k === 'css:/layout' ? '/css/layout' : k.replace(/\/\([^)/]*\)/g, '') || '/');
+const diagRoute = (k) => ciRoute(k).replace(/^\//, '').replace(/[^A-Za-z0-9/_.-]/g, '').slice(-40) || 'root';
 const gone = Object.keys(caps).filter((k) => !(k in now));
 
 if (WRITE) {
@@ -115,6 +122,10 @@ const info = `${n} routes · largest ${biggest[0]} ${kib(biggest[1])} KiB · exa
 if (fresh.length) console.log(`ROUTE-JS-BUDGET: note ${fresh.length} route(s) without a cap (checked against the §9 ceiling): ${fresh.join(', ')}`);
 if (gone.length) console.log(`ROUTE-JS-BUDGET: note ${gone.length} capped route(s) not in this build: ${gone.join(', ')}`);
 if (over.length) {
+  for (const [k, b, limit] of overRows) {
+    console.log(`FAIL ${ciRoute(k)} — ${b} B > ${limit} B (+${b - limit} B)`);
+    console.log(`DIAG ROUTE-JS-BUDGET over=${b - limit} size=${b} cap=${limit} route=${diagRoute(k)}`);
+  }
   console.log(`ROUTE-JS-BUDGET: FAIL ${over.length} over budget — ${over.join('; ')}`);
   process.exit(1);
 }

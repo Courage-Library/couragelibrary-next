@@ -132,6 +132,22 @@ keeps its own), so ROUTE-JS-BUDGET measures the same bytes on every run; re-reco
   other cap was raised for noise. **Risk to watch:** a fixed key turns "fails sometimes" into "passes always or fails
   always": laptop headroom is 22 B (`/confirm-age`), 28 B (`/current-affairs/[slug]`), 43–72 B (`/mistakes/drill`); if the
   push run's ROUTE-JS-BUDGET fails on one of these, CI's own bytes are over that cap and the cap is the owner's call.
+- **Owner 21 Dec: APPROVED** — release in queue order (after DASHBOARD → R-M → R-B → DESIGN P2), push run only, no live
+  dispatch; before the push: rebase on newest main, delete `.next`, offline list N/N. **Pre-approved for this push only:**
+  ROUTE-JS-BUDGET failing solely on `/confirm-age`, `/current-affairs/[slug]` or `/mistakes/drill`, each by under 100 B →
+  raise that cap by 0.1 KiB, note the reason in `route-js-budget.json`, re-run, report. Any other route, a larger gap or
+  any other gate failure → stop and ask. A failure now prints `failing [<route>]` and a `DIAG … over=<B> size=<B> cap=<B>`
+  line in the public push-run log, so the route and the bytes are readable there.
+
+## ROUTE-BUDGET-PATH-NOISE (owner, 2026-12-21): laptop route sizes are indicative only (~30 B across folders)
+
+**Why:** ROUTE-BUDGET-STABLE-KEY measured two builds of the same commit with the same fixed key in two folders (E:
+worktree vs a C: copy): 62/93 routes differ, max 29 B. Next 15.5 hashes the ABSOLUTE source path into the server-action
+ids, and webpack's deterministic module / chunk ids also change with the folder (e.g. `main-app` module 19333 vs 13986), so
+a laptop build never has CI's exact bytes (the runner path is fixed, so CI itself is stable).
+**Until fixed:** local ROUTE-JS-BUDGET numbers are indicative only; a route within ~30 B of its cap locally may pass or
+fail in CI, and CI's number decides. **Possible fix (not started):** build the measuring copy at one canonical path (as
+cloudflare-deploy.yml does with `$HOME/w`), or measure with path-independent ids; Windows vs Linux paths still differ.
 
 ## ADMIN-PALETTE-V3 (owner, 2026-12-19 — not in DESIGN-V2-1): the admin moves to palette v3 as its own lane
 
