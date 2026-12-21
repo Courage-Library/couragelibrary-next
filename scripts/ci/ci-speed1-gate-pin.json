@@ -46,7 +46,8 @@
   "KATEX-ONE-COPY",
   "RBAC-178",
   "RBAC-179",
-  "RBAC-RA"
+  "RBAC-RA",
+  "RBAC-RM"
  ],
  "offline_before": [
   "CI-SUPPORT",

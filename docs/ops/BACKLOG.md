@@ -2,6 +2,16 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## RBAC R-M — the team MFA switch (owner GO 2026-12-21; docs/auth/RBAC_FIX_DESIGN.md §6)
+
+Order (owner): 1) QA TOTP secrets in `ci-live` (QA_ADMIN_TOTP_SECRET / QA_STAFF_TOTP_SECRET — the owner enrols qa-admin
+and qa-staff at /admin/mfa and sets them; Claude never sees them) · 2) build + offline N/N, push after
+DASHBOARD-READS-FIX deploys green, on the owner's "release" · 3) live dispatch admin_mfa=true, green · 4) STOP: report
+backup, TLS, exact SQL, rollback; the owner confirms the Owner account has an authenticator; flip only on "go DB" ·
+5) dispatch again. Security-gate rule: any security gate fails = stop and ask.
+Built (local, sec/rbac-rm): `scripts/db/set-admin-mfa-flag.cjs` (dry run default, lock-out guard, one audit row
+SECURITY_MFA_FLAG) + offline gate RBAC-RM. Status: step 1 waits for the owner.
+
 ## SMOKE-REPORT-ALL (owner, 2026-12-20 — RBAC-FIX): page smokes check every page and report all failures in one run
 
 The signed-in page smokes (SMOKE-ADMIN-PAGES and the other page lists in scripts/smoke/signed-in-smoke.cjs) stop at the

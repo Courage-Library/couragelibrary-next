@@ -239,6 +239,22 @@ the generator refuses to finish if a policy or function is left unmapped.
   2. One `admin_mfa=true` dispatch with the DB flag still off → must be green (Q-03 AAL2 for both).
   3. Flip the DB flag (code that reads it is already live — DEPLOY-BEFORE-ACTIVATE), then one more dispatch.
   4. Rollback: flag off (one audited row).
+- **The flip tool (R-M, 2026-12-21):** `scripts/db/set-admin-mfa-flag.cjs --on|--off --reason "<why>" [--apply]`, run
+  through the env wrapper only; a DRY RUN (rolled back) unless `--apply`. One transaction:
+  ```sql
+  SELECT admin_mfa_required FROM public.security_settings WHERE id FOR UPDATE;          -- exactly one row, or refuse
+  -- lock-out guard (--on only): exactly one team_owner row AND that user has a VERIFIED TOTP factor, or refuse
+  UPDATE public.security_settings SET admin_mfa_required = true, updated_at = now()
+   WHERE id AND admin_mfa_required IS DISTINCT FROM true;                               -- 1 row, or a no-op run
+  INSERT INTO public.admin_audit_logs (actor_id, actor_email, action_type, target_entity, target_id, old_value, new_value, reason)
+  VALUES (NULL, 'rbac-rm-flag-tool', 'SECURITY_MFA_FLAG', 'security_settings', NULL,
+          '{"admin_mfa_required": false}', '{"admin_mfa_required": true}', '<reason>');
+  SELECT public.fn_admin_mfa_required();                                                -- must return true
+  COMMIT;                                                                               -- only with --apply
+  ```
+  Rollback: the same tool with `--off` (no guard; one more audit row). Output: booleans / counts only. Local test
+  (fake data, 127.0.0.1): dry run unchanged; apply ON + 1 audit row; repeat = no-op, no row; --off back; Owner factor
+  unverified → LOCKOUT_GUARD refused, nothing written. Offline gate RBAC-RM (6 checks, 11 negative controls).
 - Database-level gates simulate claims inside rolled-back transactions and set `aal` explicitly, so they test both
   sides of the flag without real sessions.
 
