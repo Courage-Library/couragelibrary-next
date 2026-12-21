@@ -251,8 +251,9 @@ const input = (o = {}) => ({ questions: paper(), maxScore: 50, accuracyPercentag
     assert(/if \(isPracticeEnabled\(\) && wrongTopicIds\.length > 0\)/.test(fn) && /servableTopicCounts\(sb, wrongTopicIds, examId \?\? "PUBLIC_EXAMS"\)/.test(fn), 'practice links only with practice on and servable questions');
     assert(/rank: standing\?\.rank \?\? null,\s*percentile: standing\?\.percentile \?\? null,/.test(fn), 'result.rank / percentile only from the standing');
     const card = code(read('components/assessment/question-review-card.tsx'));
-    // RESULT-UX-1: "Learn more" is now the ONE primary "Learn: <topic>" button (same target: learnHref → /articles/<slug>)
-    assert(!/\/practice\?topic=/.test(card) && /<Link href=\{learnHref\(learningSlug\)\}[^>]*data-learn-button="">[\s\S]{0,120}Learn: \{topicName/.test(card) && /<ReportQuestionButton/.test(card), 'review card: report kept, "Learn: <topic>", no dead practice link');
+    // RESULT-UX-1: "Learn more" is now the ONE primary "Learn: <topic>" button; LEARN-CANONICAL L1 (decision 118): its target is the
+    // direct /learn link (learnHref(slug, href); /articles/<slug> only as the legacy fallback)
+    assert(!/\/practice\?topic=/.test(card) && /<Link href=\{learnHref\(learningSlug, learningHref\)\}[^>]*data-learn-button="">[\s\S]{0,120}Learn: \{topicName/.test(card) && /<ReportQuestionButton/.test(card), 'review card: report kept, "Learn: <topic>", no dead practice link');
   });
 
   console.log(`\nF4 result: ${passed}/${passed + failed} passed`);

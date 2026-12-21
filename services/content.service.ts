@@ -44,6 +44,8 @@ export interface TopicLearningResolution {
   topicSlug?: string | null;
   hasPublishedLearning: boolean;
   learningSlug?: string | null;
+  /** LEARN-CANONICAL L1 (decision 118): the resolver's own link (a master lesson's /learn page; /articles/<slug> for a legacy document) */
+  learningHref?: string | null;
   learningTitle?: string | null;
   documentType?: string | null;
   isCanonical: boolean;
@@ -185,6 +187,7 @@ export class ContentService {
         topicSlug: null,
         hasPublishedLearning: true,
         learningSlug: top.canonical_slug,
+        learningHref: top.href,
         learningTitle: top.title,
         documentType: top.document_type,
         isCanonical: true,

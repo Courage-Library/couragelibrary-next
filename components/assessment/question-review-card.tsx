@@ -44,6 +44,8 @@ interface QuestionReviewCardProps {
   topicName: string | null;
   timeSpentSeconds?: number;
   learningSlug?: string | null;
+  /** LEARN-CANONICAL L1: the direct lesson link (falls back to /articles/<slug>) */
+  learningHref?: string | null;
   /** F2: "Report this question" (shown when the question is known) */
   questionId?: string | null;
   questionVersionId?: string | null;
@@ -78,6 +80,7 @@ export function QuestionReviewCard({
   topicName,
   timeSpentSeconds,
   learningSlug,
+  learningHref = null,
   questionId,
   questionVersionId,
   canAddToMemoryLock = false,
@@ -194,7 +197,7 @@ export function QuestionReviewCard({
 
       <div className="flex flex-wrap items-center gap-2 pt-1" data-review-actions="">
         {learningSlug && (
-          <Link href={learnHref(learningSlug)} className="focus-ring inline-flex min-h-11 items-center gap-1.5 rounded-full bg-cl-blue px-4 text-body-sm font-semibold text-cl-white hover:bg-cl-blue-hover" data-learn-button="">
+          <Link href={learnHref(learningSlug, learningHref)} className="focus-ring inline-flex min-h-11 items-center gap-1.5 rounded-full bg-cl-blue px-4 text-body-sm font-semibold text-cl-white hover:bg-cl-blue-hover" data-learn-button="">
             <BrandIcon name="learn" size={16} onBlue /> Learn: {topicName || "this topic"}
           </Link>
         )}

@@ -429,6 +429,8 @@ export interface TestResultSummary {
     topicSlug: string | null;
     timeSpentSeconds?: number;
     learningSlug?: string | null;
+    /** LEARN-CANONICAL L1: the direct lesson link (no /articles 308 hop) */
+    learningHref?: string | null;
     learningDocTitle?: string | null;
     hasPublishedLearning?: boolean;
     /** MISTAKE-VERSION-1: the corrected (current) version when the answered one has been superseded */
@@ -2073,6 +2075,7 @@ export class AssessmentService {
         topicSlug: topicSlug || null,
         timeSpentSeconds: ans?.time_spent_seconds ? Number(ans.time_spent_seconds) : undefined,
         learningSlug: learningRes?.learningSlug || null,
+        learningHref: learningRes?.learningHref || null,
         learningDocTitle: learningRes?.learningTitle || null,
         hasPublishedLearning: Boolean(learningRes?.hasPublishedLearning),
         correction: correctionFor(qv?.id ?? null, qv?.question_id ? currentVersions.get(qv.question_id) : null),

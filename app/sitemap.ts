@@ -12,6 +12,7 @@ import { loadTopicCanon } from "@/services/learning/topic-canon.service";
 import { caSitemapEntries, logSitemapReadFailure } from "@/lib/seo/ca-sitemap";
 import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
 import { categoryHubEntries } from "@/lib/seo/category-sitemap";
+import { isServableDocumentRow } from "@/lib/learning/servable-document";
 
 export const revalidate = 3600; // Revalidate sitemap hourly
 const SITEMAP_FETCH_TIMEOUT_MS = 8000;
@@ -114,7 +115,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       supabase
         // GAP2-2a: learning documents (FREE + PRO) replace legacy articles.
         .from("learning_documents")
-        .select("canonical_slug, updated_at")
+        // LEARN-CANONICAL L1 (decision 118): the fields of the servable rule — only what /articles/<slug> can serve is listed
+        .select(
+          "canonical_slug, updated_at, status, current_published_version_id, learning_units!inner(is_active), current_version:document_versions!fk_learning_doc_current_published_version(id, is_published, review_status, content_format)"
+        )
         .eq("status", "PUBLISHED")
         // CA-6: a node lesson's URL is its /learn master page (listed below); /articles/<slug> only redirects
         .neq("document_type", "NODE_LESSON")
@@ -185,7 +189,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     // C. Published learning documents (/articles/[canonical_slug])
     if (articlesRes.data && Array.isArray(articlesRes.data)) {
       for (const doc of articlesRes.data) {
-        if (!doc.canonical_slug) continue;
+        // LEARN-CANONICAL L1: a non-servable row (legacy MDX format, unpublished / non-current version, inactive unit)
+        // is a 404 at /articles/<slug> — never listed
+        if (!doc.canonical_slug || !isServableDocumentRow(doc)) continue;
         dynamicEntries.push({
           url: `${baseUrl}/articles/${doc.canonical_slug}`,
           lastModified: doc.updated_at ? new Date(doc.updated_at) : new Date(),

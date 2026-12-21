@@ -251,6 +251,7 @@ jobs:
           q GEN-CHECK-1 node scripts/test_gen_check1.cjs || fail=1
           q SESSION-RACE-1 node scripts/test_session_race1.cjs || fail=1
           q CA7 node scripts/test_ca7.cjs || fail=1
+          q LEARN-CANONICAL-L1 node scripts/test_learn_canonical_l1.cjs || fail=1
           q LAUNCH-MODE-1 node scripts/test_launch_mode1.cjs || fail=1
           q INTAKE-ASSIST-1 node scripts/test_intake_assist1.cjs || fail=1
           q SYLLABUS-UI-1 node scripts/test_syllabus_ui1.cjs || fail=1

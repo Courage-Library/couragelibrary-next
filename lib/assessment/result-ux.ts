@@ -67,6 +67,8 @@ export type UxQuestion = {
   marksAwarded: number;
   timeSpentSeconds?: number;
   learningSlug?: string | null;
+  /** LEARN-CANONICAL L1: the resolver's own lesson link */
+  learningHref?: string | null;
   hasPublishedLearning?: boolean;
 };
 
@@ -196,7 +198,7 @@ export function trendPoints(g: TrendGroup | null, range: "last5" | "all"): Group
 }
 
 // ------------------------------------------------------------------------------------------------ weak topics
-export type WeakTopic = { topicId: string; topicName: string; sectionName: string; correct: number; attempted: number; wrong: number; accuracy: number; avgSeconds: number | null; learningSlug: string | null };
+export type WeakTopic = { topicId: string; topicName: string; sectionName: string; correct: number; attempted: number; wrong: number; accuracy: number; avgSeconds: number | null; learningSlug: string | null; learningHref: string | null };
 export const WEAK_MIN_ATTEMPTED = 2;
 export const WEAK_MAX = 4;
 
@@ -206,7 +208,7 @@ export function topicStats(qs: UxQuestion[]): WeakTopic[] {
   for (const q of qs) {
     const s = questionState(q);
     if (!q.topicId || (s !== "correct" && s !== "wrong")) continue;
-    const t = m.get(q.topicId) ?? { topicId: q.topicId, topicName: q.topicName || "Topic", sectionName: q.sectionName, correct: 0, attempted: 0, wrong: 0, accuracy: 0, avgSeconds: null, learningSlug: null, secs: 0, timed: 0 };
+    const t = m.get(q.topicId) ?? { topicId: q.topicId, topicName: q.topicName || "Topic", sectionName: q.sectionName, correct: 0, attempted: 0, wrong: 0, accuracy: 0, avgSeconds: null, learningSlug: null, learningHref: null, secs: 0, timed: 0 };
     t.attempted++;
     if (s === "correct") t.correct++;
     else t.wrong++;
@@ -214,7 +216,10 @@ export function topicStats(qs: UxQuestion[]): WeakTopic[] {
       t.secs += q.timeSpentSeconds;
       t.timed++;
     }
-    if (!t.learningSlug && q.learningSlug && q.hasPublishedLearning) t.learningSlug = q.learningSlug;
+    if (!t.learningSlug && q.learningSlug && q.hasPublishedLearning) {
+      t.learningSlug = q.learningSlug;
+      t.learningHref = q.learningHref ?? null;
+    }
     m.set(q.topicId, t);
   }
   return [...m.values()].map(({ secs, timed, ...t }) => ({ ...t, accuracy: Number(((t.correct / t.attempted) * 100).toFixed(1)), avgSeconds: timed > 0 ? Math.round(secs / timed) : null }));
@@ -268,8 +273,13 @@ export function verdict(input: { delta: number | null; accuracy: number; attempt
 
 // ------------------------------------------------------------------------------------------------ next 3 steps
 export type NextStep = { kind: "learn" | "practice" | "mistakes"; title: string; detail: string; href: string; cta: string };
-export function learnHref(slug: string): string {
-  return `/articles/${slug}`;
+/**
+ * LEARN-CANONICAL L1 (decision 118): a master lesson links straight to its /learn page (the resolver's own link — no /articles
+ * 308 hop). /articles/<slug> stays only for a legacy document or a payload without the link. Only a /learn or /hi/learn
+ * path is taken as given; anything else falls back.
+ */
+export function learnHref(slug: string, href?: string | null): string {
+  return typeof href === "string" && /^\/(?:hi\/)?learn\/[a-z0-9]/.test(href) ? href : `/articles/${slug}`;
 }
 export function practiceTopicHref(topicId: string, examSlug: string | null): string {
   return `/practice/session?${new URLSearchParams({ topic: topicId, ...(examSlug ? { exam: examSlug } : {}), n: "10" })}`;
@@ -292,7 +302,7 @@ export function nextSteps(input: {
   const out: NextStep[] = [];
   const learn = input.weak.find((t) => t.learningSlug);
   if (learn) {
-    out.push({ kind: "learn", title: `Learn: ${learn.topicName}`, detail: input.wrongCount > 0 ? `${learn.wrong} of your ${input.wrongCount} wrong answers came from this topic.` : `${learn.correct} / ${learn.attempted} correct in this attempt.`, href: learnHref(learn.learningSlug!), cta: "Open lesson" });
+    out.push({ kind: "learn", title: `Learn: ${learn.topicName}`, detail: input.wrongCount > 0 ? `${learn.wrong} of your ${input.wrongCount} wrong answers came from this topic.` : `${learn.correct} / ${learn.attempted} correct in this attempt.`, href: learnHref(learn.learningSlug!, learn.learningHref), cta: "Open lesson" });
   }
   if (input.practiceEnabled) {
     const can = input.weak.filter((t) => input.practiceTopicIds.has(t.topicId));

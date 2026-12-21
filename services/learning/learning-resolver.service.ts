@@ -17,6 +17,8 @@
  *   its TOPIC (at most two parent hops, batched). The lesson language follows the signed-in user's content language:
  *   Hindi when a current Hindi version is published (labelled when it was translated from an older English version),
  *   else English ("Hindi coming soon" for a Hindi reader).
+ * - LEARN-CANONICAL L1 (decision 118): the master lessons (NODE_LESSON) are the canonical store and are read first; the legacy
+ *   unit-document read goes through legacyUnitRows and its failure drops only unit documents, never a master lesson.
  */
 
 import { createAdminServerSupabaseClient, createServerSupabaseClient } from '@/lib/supabase/server';
@@ -24,6 +26,7 @@ import { validateLesson, type LessonBlock, type LessonLinkMap, type LessonMeta }
 import { userContentLanguage } from '@/lib/exams/exam-page-server';
 import { accessMany } from '@/lib/access/policy';
 import { learnHref } from '@/lib/learn/paths';
+import { isServableDocumentRow } from '@/lib/learning/servable-document';
 
 /** CA-3: private bucket of lesson images (migration 117); students get short-lived signed URLs from the server. */
 export const LESSON_IMAGE_BUCKET = 'lesson-images';
@@ -96,25 +99,8 @@ export function sortLearningDocuments<T extends { document_type: string; title: 
   );
 }
 
-/**
- * True only for a PUBLISHED document whose current version is a published DB lesson (CA-3: content_format BLOCKS — the
- * legacy MDX path is retired, its versions are never served) and whose unit is active.
- */
-export function isServableDocumentRow(row: any): boolean {
-  const unit = Array.isArray(row?.learning_units) ? row.learning_units[0] : row?.learning_units;
-  const ver = Array.isArray(row?.current_version) ? row.current_version[0] : row?.current_version;
-  return (
-    row?.status === 'PUBLISHED' &&
-    Boolean(row?.current_published_version_id) &&
-    Boolean(ver) &&
-    ver.id === row.current_published_version_id &&
-    ver.is_published === true &&
-    ver.review_status === 'PUBLISHED' &&
-    ver.content_format === 'BLOCKS' &&
-    Boolean(unit) &&
-    unit.is_active !== false
-  );
-}
+// LEARN-CANONICAL L1: the servable-document rule lives in a pure module so the sitemap applies the same rule
+export { isServableDocumentRow };
 
 /** CA-4: a NODE_LESSON row is servable like a unit document, with an active node instead of an active unit. */
 /** CA-4: the columns NODE_DOC_SELECT reads (an embed may come back as an object or a one-element list). */
@@ -253,6 +239,20 @@ async function servableNodeLessons(supabase: SessionClient, topicIds: string[] |
   return rows.map((r) => toResolvedNode(r, r.node_id ? topics.get(r.node_id) : undefined));
 }
 
+/**
+ * LEARN-CANONICAL L1 (decision 118): the legacy unit-document read (DOC_SELECT, learning_units embed). Optional by design: an
+ * error, a non-list answer or a throw (e.g. a retired / renamed learning_units) gives [] — the caller still serves the
+ * master lessons. Never return early from a caller on this read.
+ */
+async function legacyUnitRows(run: () => PromiseLike<{ data: unknown; error: unknown }>): Promise<any[]> {
+  try {
+    const { data, error } = await run();
+    return !error && Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
 function toResolved(row: any): ResolvedLearningDocument {
   const unit = Array.isArray(row.learning_units) ? row.learning_units[0] : row.learning_units;
   const topic = Array.isArray(unit?.topics) ? unit.topics[0] : unit?.topics;
@@ -307,22 +307,20 @@ export class LearningResolverService {
     if (ids.length === 0) return result;
 
     const supabase = await createServerSupabaseClient();
-    const { data, error } = await supabase
-      .from('learning_documents')
-      .select(DOC_SELECT)
-      .eq('status', 'PUBLISHED')
-      .not('current_published_version_id', 'is', null)
-      .in('learning_units.topic_id', ids);
-    if (error || !Array.isArray(data)) return result;
-
-    for (const row of data) {
+    // LEARN-CANONICAL L1 (decision 118): the master lessons (CA-4: node lessons of these topics and of their subtopics /
+    // concepts) first; the legacy unit read is optional — its failure never drops a master lesson
+    const [nodeDocs, unitRows] = await Promise.all([
+      servableNodeLessons(supabase, ids),
+      legacyUnitRows(() =>
+        supabase.from('learning_documents').select(DOC_SELECT).eq('status', 'PUBLISHED').not('current_published_version_id', 'is', null).in('learning_units.topic_id', ids)
+      ),
+    ]);
+    for (const doc of nodeDocs) {
+      if (result.has(doc.topic_id)) result.get(doc.topic_id)!.push(doc);
+    }
+    for (const row of unitRows) {
       if (!isServableDocumentRow(row)) continue;
       const doc = toResolved(row);
-      if (!result.has(doc.topic_id)) continue;
-      result.get(doc.topic_id)!.push(doc);
-    }
-    // CA-4: node lessons of these topics (and of their subtopics / concepts)
-    for (const doc of await servableNodeLessons(supabase, ids)) {
       if (result.has(doc.topic_id)) result.get(doc.topic_id)!.push(doc);
     }
     await applyLessonAccess([...result.values()].flat());
@@ -353,17 +351,17 @@ export class LearningResolverService {
     const result = new Map<string, ResolvedLearningDocument>();
     if (ids.length === 0) return result;
     const supabase = await createServerSupabaseClient();
-    const { data, error } = await supabase.from('learning_documents').select(DOC_SELECT).eq('status', 'PUBLISHED').not('current_published_version_id', 'is', null).in('id', ids);
-    if (error || !Array.isArray(data)) return result;
-    for (const row of data) if (isServableDocumentRow(row)) result.set(row.id, toResolved(row));
-    // CA-4: node lessons by id
-    const missing = ids.filter((id) => !result.has(id));
-    if (missing.length) {
-      const { data: nodeRows } = await supabase.from('learning_documents').select(NODE_DOC_SELECT).in('id', missing);
-      const servable = ((nodeRows || []) as NodeLessonRow[]).filter(isServableNodeRow);
+    // LEARN-CANONICAL L1 (decision 118): CA-4 node lessons by id first; the legacy unit read is optional
+    const [{ data: nodeRows }, unitRows] = await Promise.all([
+      supabase.from('learning_documents').select(NODE_DOC_SELECT).eq('document_type', 'NODE_LESSON').in('id', ids),
+      legacyUnitRows(() => supabase.from('learning_documents').select(DOC_SELECT).eq('status', 'PUBLISHED').not('current_published_version_id', 'is', null).in('id', ids)),
+    ]);
+    const servable = ((nodeRows || []) as NodeLessonRow[]).filter(isServableNodeRow);
+    if (servable.length) {
       const topics = await topicsOf(supabase, servable.map((r) => one(r.node)).filter((n): n is NodeLessonNode => n !== null));
       for (const r of servable) result.set(r.id, toResolvedNode(r, r.node_id ? topics.get(r.node_id) : undefined));
     }
+    for (const row of unitRows) if (isServableDocumentRow(row) && !result.has(row.id)) result.set(row.id, toResolved(row));
     await applyLessonAccess(result.values());
     return result;
   }
@@ -371,12 +369,15 @@ export class LearningResolverService {
   /** Published documents for the /articles index (optionally one topic). No bodies. */
   static async listPublished(filters: { topicId?: string } = {}): Promise<ResolvedLearningDocument[]> {
     const supabase = await createServerSupabaseClient();
-    let query = supabase.from('learning_documents').select(DOC_SELECT).eq('status', 'PUBLISHED').not('current_published_version_id', 'is', null);
-    if (filters.topicId) query = query.eq('learning_units.topic_id', filters.topicId);
-    const { data, error } = await query;
-    if (error || !Array.isArray(data)) return [];
-    const nodeDocs = await servableNodeLessons(supabase, filters.topicId ? [filters.topicId] : null);
-    return sortLearningDocuments(await applyLessonAccess([...data.filter(isServableDocumentRow).map((r) => toResolved(r)), ...nodeDocs]));
+    // LEARN-CANONICAL L1 (decision 118): master lessons first; the legacy unit read is optional
+    const [nodeDocs, unitRows] = await Promise.all([
+      servableNodeLessons(supabase, filters.topicId ? [filters.topicId] : null),
+      legacyUnitRows(() => {
+        const query = supabase.from('learning_documents').select(DOC_SELECT).eq('status', 'PUBLISHED').not('current_published_version_id', 'is', null);
+        return filters.topicId ? query.eq('learning_units.topic_id', filters.topicId) : query;
+      }),
+    ]);
+    return sortLearningDocuments(await applyLessonAccess([...nodeDocs, ...unitRows.filter(isServableDocumentRow).map((r) => toResolved(r))]));
   }
 
   /**
@@ -386,18 +387,22 @@ export class LearningResolverService {
   static async getArticle(slug: string): Promise<LearningArticle | null> {
     if (!slug) return null;
     const supabase = await createServerSupabaseClient();
-    const [wanted, { data, error }] = await Promise.all([
+    // LEARN-CANONICAL L1 (decision 118): the master lesson (CA-4 node lesson) first; the legacy unit read is optional
+    const [wanted, { data: nodeRow }, unitRows] = await Promise.all([
       userContentLanguage(),
-      supabase.from('learning_documents').select(DOC_SELECT).eq('canonical_slug', slug).eq('status', 'PUBLISHED').maybeSingle(),
+      supabase.from('learning_documents').select(NODE_DOC_SELECT).eq('canonical_slug', slug).eq('document_type', 'NODE_LESSON').maybeSingle(),
+      legacyUnitRows(() => supabase.from('learning_documents').select(DOC_SELECT).eq('canonical_slug', slug).eq('status', 'PUBLISHED').limit(1)),
     ]);
-    if (error) return null;
+    const row = nodeRow as NodeLessonRow | null;
+    const data = unitRows[0];
 
     let doc: ResolvedLearningDocument;
     let ver: VersionRef | null;
     let topicSlug: string | null = null;
     let subjectId: string | null = null;
     let subjectName: string | null = null;
-    if (data && isServableDocumentRow(data)) {
+    if (!(row && isServableNodeRow(row))) {
+      if (!(data && isServableDocumentRow(data))) return null;
       doc = toResolved(data);
       const unit = Array.isArray(data.learning_units) ? data.learning_units[0] : data.learning_units;
       const topic = Array.isArray(unit?.topics) ? unit.topics[0] : unit?.topics;
@@ -407,10 +412,6 @@ export class LearningResolverService {
       subjectId = topic?.subject_id || null;
       subjectName = subject?.name || null;
     } else {
-      // CA-4: a node lesson
-      const { data: nodeRow } = await supabase.from('learning_documents').select(NODE_DOC_SELECT).eq('canonical_slug', slug).eq('document_type', 'NODE_LESSON').maybeSingle();
-      const row = nodeRow as NodeLessonRow | null;
-      if (!row || !isServableNodeRow(row)) return null;
       const node = one(row.node);
       const topics = node ? await topicsOf(supabase, [node]) : new Map<string, NodeRef>();
       doc = toResolvedNode(row, node ? topics.get(node.id) : undefined);

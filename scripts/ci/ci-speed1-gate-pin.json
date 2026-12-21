@@ -47,7 +47,8 @@
   "RBAC-178",
   "RBAC-179",
   "RBAC-RA",
-  "RBAC-RM"
+  "RBAC-RM",
+  "LEARN-CANONICAL-L1"
  ],
  "offline_before": [
   "CI-SUPPORT",

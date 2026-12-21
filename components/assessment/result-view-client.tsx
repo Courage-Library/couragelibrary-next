@@ -290,7 +290,7 @@ export function ResultViewClient({ data }: { data: TestResultSummary }) {
                     </div>
                     <div className="flex gap-1.5">
                       {t.learningSlug && (
-                        <Link href={learnHref(t.learningSlug)} className={cn(btnOutline, "px-3")} aria-label={`Learn ${t.topicName}`}>
+                        <Link href={learnHref(t.learningSlug, t.learningHref)} className={cn(btnOutline, "px-3")} aria-label={`Learn ${t.topicName}`}>
                           <BrandIcon name="learn" size={16} /> Learn
                         </Link>
                       )}
@@ -566,6 +566,7 @@ function cardProps(q: Q, memoryLockEnabled: boolean) {
     topicName: q.topicName,
     timeSpentSeconds: q.timeSpentSeconds,
     learningSlug: q.learningSlug,
+    learningHref: q.learningHref,
     questionId: q.questionId,
     questionVersionId: q.questionVersionId,
     canAddToMemoryLock: memoryLockEnabled,

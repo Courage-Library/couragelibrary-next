@@ -158,6 +158,8 @@ function harness(smSrc, caSrc, plan) {
     '@/lib/seo/ca-sitemap': ca,
     // SEO-1: the category hubs builder (pure; its own rules are gated in scripts/test_seo1.cjs)
     '@/lib/seo/category-sitemap': loadTs('lib/seo/category-sitemap.ts', undefined),
+    // LEARN-CANONICAL L1: the servable rule for the /articles list (pure; gated in scripts/test_learn_canonical_l1.cjs)
+    '@/lib/learning/servable-document': loadTs('lib/learning/servable-document.ts', undefined),
   };
   const sm = loadTs(SM_REL, smSrc, stubs);
   return { run: sm.default, queries };
