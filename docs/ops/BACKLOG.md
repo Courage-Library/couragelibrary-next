@@ -118,6 +118,20 @@ main and the lane were byte-identical on 93/93 routes. The owner raised that cap
 **Do:** give the ci-gates server-checks job one fixed THROWAWAY key (CI builds only — never a production value; the deploy
 keeps its own), so ROUTE-JS-BUDGET measures the same bytes on every run; re-record the caps from that build, then lower
 `/(site)/mock-tests/[id]/result/page` back to 141.0 KiB (caps only go down). UI-only, no live dispatch.
+**BUILT 21 Dec 2026 (local branch `ci/route-budget-stable-key`, waits for the owner's "release"; push run only):**
+- `server-checks` job env: `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` = a public test value (base64 of a "CI-ONLY-NOT-A-SECRET"
+  text, `scripts/ci/ci-server-action-key.cjs`); step STABLE-KEY-BUILD proves the measured build used it, before
+  ROUTE-JS-BUDGET. `cloudflare-deploy.yml` gets a blocking guard after the build, before any upload: the production
+  build's key is its own (not the CI key; value never printed). Offline gate ROUTE-BUDGET-STABLE-KEY (K-1..K-7, 9 workflow
+  + 7 build negative controls). `scripts/ci/server-checks-local.cjs` = the job, locally, in one command.
+- **Measured (Next 15.5.23, laptop):** same folder, fixed key, two builds → 0/93 routes differ (0 B); same folder, random key → 91/93 routes
+  differ, max 74 B; two folders (E: worktree vs a C: copy), fixed key → 62/93 differ, max 29 B. The path effect is not the
+  key: webpack's module / chunk ids and the action ids hash the absolute path. CI always builds at the same runner path,
+  so the fixed key makes CI stable; laptop numbers stay within a few tens of bytes of CI's.
+- **Caps:** `/result` NOT lowered — with the fixed key it measures 144,460 / 144,451 B, above 141.0 KiB (144,384 B). No
+  other cap was raised for noise. **Risk to watch:** a fixed key turns "fails sometimes" into "passes always or fails
+  always": laptop headroom is 22 B (`/confirm-age`), 28 B (`/current-affairs/[slug]`), 43–72 B (`/mistakes/drill`); if the
+  push run's ROUTE-JS-BUDGET fails on one of these, CI's own bytes are over that cap and the cap is the owner's call.
 
 ## ADMIN-PALETTE-V3 (owner, 2026-12-19 — not in DESIGN-V2-1): the admin moves to palette v3 as its own lane
 

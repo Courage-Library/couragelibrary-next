@@ -37,6 +37,9 @@ The per-release checklists (`RELEASE_HOME_1.md`, …) add their own steps; these
    dispatch 43621861577 caught it.
 5. **Server-checks locally (owner rule, 2026-11-24):** for any phase that changes pages or markup, run the FULL
    server-checks sequence of `.github/workflows/ci-gates.yml` locally — all four modes — BEFORE asking for a push.
+   **One command (ROUTE-BUDGET-STABLE-KEY, 2026-12-21):** `node scripts/ci/server-checks-local.cjs` — the job's own env
+   (read from the workflow), the fixed CI-only server-action key, the build and every check in CI order
+   (`--no-build --build-log=<file>` reuses a build; `--port=<n>` if 3300 is busy). The manual steps below stay valid.
    On a fresh `npm run build` (output saved as `BUILD_LOG`), with `NODE_OPTIONS="--require ./scripts/live/supabase-blackhole.cjs"`
    and `WS='node scripts/live/with-server.cjs --port=3300 --health-path=auth/login --gate-timeout=300'`:
    1. flags OFF, Supabase refused: `BUILD_LOG=<log> AUTH1_BLACKHOLE=refuse $WS --` AUTH1-2B2-PROBE-OFF,

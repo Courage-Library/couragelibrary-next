@@ -110,6 +110,7 @@ jobs:
           q ADMIN-PALETTE-PIN node scripts/test_admin_palette_pin.cjs || fail=1
           q FAKE-SUPABASE-FENCE node scripts/test_fake_supabase_fence.cjs || fail=1
           q DESIGN-V2-FORM-ERRORS node scripts/test_form_errors.cjs || fail=1
+          q ROUTE-BUDGET-STABLE-KEY node scripts/ci/ci-server-action-key.cjs || fail=1
           q BRAND1 node scripts/test_brand1.cjs || fail=1
           q BRAND2 node scripts/test_brand2.cjs || fail=1
           q UX1B-SHELL node scripts/test_ux1b_shell.cjs || fail=1
@@ -362,6 +363,10 @@ jobs:
       # Cloudflare's PUBLIC always-pass TEST site key, and a test Google client id (no Google request is made)
       CI_TURNSTILE_TEST_SITE_KEY: 1x00000000000000000000AA
       CI_GOOGLE_TEST_CLIENT_ID: ci-test-client.apps.googleusercontent.com
+      # ROUTE-BUDGET-STABLE-KEY (owner, 2026-12-21): one fixed THROWAWAY server-action key for THIS measuring build only
+      # (base64 of a "CI-ONLY-NOT-A-SECRET" test text, never deployed). Next salts every server-action id with the key, so
+      # a random key per build moved route JS by ± ~100 B. The deploy build keeps its own random key (guarded there).
+      NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: Q0ktT05MWS1OT1QtQS1TRUNSRVQtVEVTVC1LRVktMDE=
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (node24)
         with:
@@ -397,6 +402,9 @@ jobs:
       - name: LOGO-P0 sharp from the traced files only (what a Vercel function ships; summary only)
         if: needs.scope.outputs.code == 'true'
         run: node scripts/ci/run-quiet.cjs --id SHARP-TRACE --timeout 300 -- node scripts/ci/sharp-trace-check.cjs
+      - name: ROUTE-BUDGET-STABLE-KEY the measured build used the fixed CI-only key (PASS / FAIL only)
+        if: needs.scope.outputs.code == 'true'
+        run: node scripts/ci/run-quiet.cjs --id STABLE-KEY-BUILD --timeout 60 -- node scripts/ci/ci-server-action-key.cjs --assert-ci-build=.next
       - name: DESIGN-V2-1 route JS budgets (student routes, from this build; caps only go down; summary only)
         if: needs.scope.outputs.code == 'true'
         run: node scripts/ci/run-quiet.cjs --id ROUTE-JS-BUDGET --timeout 120 -- node scripts/ci/route-js-budget.cjs

@@ -121,6 +121,10 @@ jobs:
           ( cd "$B" && timeout 1200 npx opennextjs-cloudflare build ) > "$RUNNER_TEMP/build.log" 2>&1 || { tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
           rm -rf .open-next && cp -a "$B/.open-next" .open-next
           echo "PASS  built at a short path"
+      # ROUTE-BUDGET-STABLE-KEY (owner, 2026-12-21): the CI server-checks build uses a fixed PUBLIC test key; production
+      # must draw its own random one. Blocks before anything is uploaded; PASS / FAIL only (the key is never printed).
+      - name: Production build has its own server-action key, never the CI test key (ROUTE-BUDGET-STABLE-KEY — blocks)
+        run: node scripts/ci/ci-server-action-key.cjs --assert-not-ci-build="$HOME/w/.next"
       - name: Manifests identical after factoring + sharing, nothing built at load, first use within budget (S1 + A — blocks)
         run: node scripts/ci/opennext-route-manifests.cjs --verify
       # WORKER-STARTUP (owner, 2026-12-17): ~97 % of startup was V8 parsing one 20 MB script (10021). The OpenNext page

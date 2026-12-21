@@ -11,9 +11,16 @@
  * bytes). A new student route without a cap must stay under the §9 ceiling for its kind (exam console 200 KiB, any
  * other 180 KiB) and is listed so the next --write records it.
  *
+ * ROUTE-BUDGET-STABLE-KEY (owner, 2026-12-21): Next salts every server-action id with the build's encryption key, so a
+ * random key per build moved these bytes by ± tens of bytes. The CI server-checks build now uses one fixed CI-only key
+ * (scripts/ci/ci-server-action-key.cjs) at the runner's fixed checkout path → the same bytes on every run. A build in
+ * ANOTHER folder still differs by a few tens of bytes (webpack's module / chunk ids and the action ids hash the absolute
+ * path), so a laptop number is close to, not equal to, CI's (measured 21 Dec: two folders, same key, max 29 B apart).
+ *
  *   node scripts/ci/route-js-budget.cjs            check (exit 1 on any route over its cap)
  *   node scripts/ci/route-js-budget.cjs --write    record: caps only go DOWN; new routes added; refused if any is over
  *   --next=<dir>                                   another build folder (default .next)
+ *   --sizes=<file>                                 also write the measured bytes per route (JSON)
  */
 const fs = require('fs');
 const path = require('path');
@@ -59,6 +66,9 @@ if (n < minRoutes) {
   console.log(`ROUTE-JS-BUDGET: FAIL only ${n} student routes in the build (min ${minRoutes}) — wrong folder or a broken build`);
   process.exit(1);
 }
+
+// --sizes=<file>: the measured bytes per route (ROUTE-BUDGET-STABLE-KEY determinism proof; no secret, sizes only)
+if (arg('sizes')) fs.writeFileSync(path.resolve(arg('sizes')), JSON.stringify({ sizes: now }, null, 1) + '\n');
 
 const budget = fs.existsSync(BUDGET) ? JSON.parse(fs.readFileSync(BUDGET, 'utf8')) : { caps: {} };
 const caps = budget.caps || {};
@@ -108,4 +118,8 @@ if (over.length) {
   console.log(`ROUTE-JS-BUDGET: FAIL ${over.length} over budget — ${over.join('; ')}`);
   process.exit(1);
 }
+// ROUTE-BUDGET-STABLE-KEY: the 5 smallest headrooms with this build's exact bytes (route names and sizes only; in CI it
+// stays in the captured log — run-quiet prints the summary line only)
+const tight = Object.entries(now).filter(([k]) => caps[k] != null).map(([k, b]) => [k, b, caps[k] - b]).sort((a, b) => a[2] - b[2]).slice(0, 5);
+console.log(`ROUTE-JS-BUDGET: tightest ${tight.map(([k, b, h]) => `${k} ${b} B (cap ${caps[k]}, ${h} B left)`).join('; ')}`);
 console.log(`ROUTE-JS-BUDGET: PASS ${info}`);
