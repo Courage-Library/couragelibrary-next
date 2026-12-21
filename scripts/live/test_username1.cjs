@@ -9,8 +9,12 @@ require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys i
  *       get 42501 (NEGATIVE CONTROL: granting authenticated EXECUTE inside the transaction makes the same probe succeed);
  *       service_role gets id + label + is_team only; > 100 ids → 22023; a student → its username; the QA staff / admin
  *       → "Courage Library Team" + is_team (never their username); a real-name marker on the student never appears
- *   R-2 every profile has a username; every auth user has a profile; automatic names are "aspirant_" + 6–7 digits; a
- *       re-inserted profile gets an automatic name (trigger) with username_changed_at NULL and an AUTO history row
+ *   R-2 every CONFIRMED account (e-mail confirmed or any sign-in) has a profile with a username; automatic names are
+ *       "aspirant_" + 6–7 digits; a re-inserted profile gets an automatic name (trigger) with username_changed_at NULL and
+ *       an AUTO history row. R2-CONFIRMED (owner 2026-12-21): an e-mail sign-up gets its profile only at confirm / first
+ *       sign-in (ensureProfile), so an UNCONFIRMED account without one is expected — never a FAIL; older than 7 days →
+ *       one WARN line with the count (abandoned sign-ups). Counts only, never e-mails or ids. NEGATIVE CONTROL (rolled
+ *       back): the confirmed QA student's profile deleted → the same R-2 predicate is false (confirmed + no profile = FAIL)
  *   R-3 rules as the real student (fn_set_username): "a.b_c" and upper case accepted (stored lower); another user's name
  *       in another case → TAKEN; reserved (incl. "courage.library", "ssc"), phone-like, e-mail-like → NOT_ALLOWED; a
  *       second change within 30 days → TOO_SOON; a name another user released < 90 days ago → TAKEN, ≥ 90 days → SET
@@ -111,12 +115,23 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
 
     // ---------------- R-2 automatic usernames
     await chunk(async () => {
-      const [cov] = await q(`select (select count(*) from public.user_profiles where username is null)::int no_name,
-                                     (select count(*) from auth.users u where not exists (select 1 from public.user_profiles p where p.id = u.id))::int no_profile`);
+      // R2-CONFIRMED: confirmed = e-mail confirmed or any sign-in; only those must have a named profile
+      const COVERAGE = `select (select count(*) from public.user_profiles p where p.username is null
+                                  and not exists (select 1 from auth.users u where u.id = p.id and u.email_confirmed_at is null and u.last_sign_in_at is null))::int no_name,
+                               (select count(*) from auth.users u where (u.email_confirmed_at is not null or u.last_sign_in_at is not null)
+                                  and not exists (select 1 from public.user_profiles p where p.id = u.id))::int no_profile,
+                               (select count(*) from auth.users u where u.email_confirmed_at is null and u.last_sign_in_at is null
+                                  and u.created_at < now() - interval '7 days'
+                                  and not exists (select 1 from public.user_profiles p where p.id = u.id))::int stale_unconfirmed`;
+      const covered = (x) => x.no_name === 0 && x.no_profile === 0;
+      const [cov] = await q(COVERAGE);
+      const [stu] = await q(`select (email_confirmed_at is not null or last_sign_in_at is not null) confirmed from auth.users where id = $1`, [ids.student]);
       const [shape] = await q(`select count(*) filter (where username !~ '^aspirant_[0-9]{6,7}$')::int odd, count(*)::int n from public.user_profiles where username like 'aspirant\\_%'`);
       // the trigger: re-insert the student's profile (rolled back) without a username
       await q(`delete from public.username_history where user_id = $1`, [ids.student]);
       await q(`delete from public.user_profiles where id = $1`, [ids.student]);
+      // NEGATIVE CONTROL: the confirmed QA student now has no profile → the R-2 coverage predicate must be false
+      const [nc] = await q(COVERAGE);
       await q(`insert into public.user_profiles (id) values ($1)`, [ids.student]);
       const [p] = await q(`select username, username_changed_at from public.user_profiles where id = $1`, [ids.student]);
       const [h] = await q(`select count(*)::int n from public.username_history where user_id = $1 and kind = 'AUTO' and released_at is null and username = $2`, [ids.student, p.username]);
@@ -125,9 +140,13 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
       await q(`insert into public.user_profiles (id) values ($1) on conflict (id) do nothing`, [ids.student]);
       const [after] = await q(`select count(*)::int n from public.username_history`);
       const [same] = await q(`select username from public.user_profiles where id = $1`, [ids.student]);
-      chk('R-2 every profile named; every account has a profile; existing automatic names "aspirant_" + digits; the trigger names a new profile (134: aspirant_, 177: animal) (changed_at NULL, AUTO history row); an existing-profile upsert (ensureProfile) writes nothing',
-        cov.no_name === 0 && cov.no_profile === 0 && shape.odd === 0 && AUTO_NEW.test(p.username) && p.username_changed_at === null && h.n === 1 && after.n === before.n && same.username === p.username,
-        JSON.stringify({ cov, shape, newName: AUTO_NEW.test(p.username), changedAt: p.username_changed_at, history: h.n, upsertHistoryDelta: after.n - before.n, nameKept: same.username === p.username }));
+      chk('R-2 every confirmed account has a named profile; existing automatic names "aspirant_" + digits; the trigger names a new profile (134: aspirant_, 177: animal) (changed_at NULL, AUTO history row); an existing-profile upsert (ensureProfile) writes nothing',
+        covered(cov) && shape.odd === 0 && AUTO_NEW.test(p.username) && p.username_changed_at === null && h.n === 1 && after.n === before.n && same.username === p.username,
+        JSON.stringify({ cov: { no_name: cov.no_name, no_profile: cov.no_profile }, shape, newName: AUTO_NEW.test(p.username), changedAt: p.username_changed_at, history: h.n, upsertHistoryDelta: after.n - before.n, nameKept: same.username === p.username }));
+      chk('R-2 NEGATIVE CONTROL: a confirmed account without a profile fails R-2 (QA student profile deleted, rolled back)',
+        stu && stu.confirmed === true && nc.no_profile === cov.no_profile + 1 && !covered(nc),
+        JSON.stringify({ studentConfirmed: !!(stu && stu.confirmed), before: cov.no_profile, after: nc.no_profile }));
+      if (cov.stale_unconfirmed > 0) console.log(`WARN R-2 ${cov.stale_unconfirmed} unconfirmed sign-up(s) older than 7 days without a profile (abandoned sign-ups; not a failure)`);
     });
 
     // ---------------- R-3 rules as the real student
