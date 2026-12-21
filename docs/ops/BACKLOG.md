@@ -2929,6 +2929,8 @@ SMOKE-ADMIN-PAGES still expected the QA admin to open /admin/payments (owner-onl
 controls); RBAC-SWITCH-LIVE hit its 300 s cap in the dbfree shard (runner round trips ~6x local: RBAC-178-LIVE 149 s CI vs 25 s
 local) and the shard's 15-min limit cut off PAY1-B3-LIVE and CONTENT-PURGE-169-LIVE. Fix-forward: the matrix batches each
 cell's setup/teardown (60 → 28 s local, same 18 checks), runs alone in live-serial (cap 600 s, job 20 min); dbfree 20 min.
+**Closed 2026-12-21:** after fix-forward 3 (main + prod 5f90c194) the live **dispatch is green: 50741116319** (0 FAIL lines);
+the release freeze is lifted.
 fn_has_permission cost (owner check, local restore + 178 + 179): STABLE SECURITY DEFINER; 145/145 policy calls wrapped
 (SELECT …), 0 bare; per statement 1 call (staff) / 2–6 (student) on 87–732-row tables — once per statement, not per row.
 **Gates:** RBAC-179 (offline), RBAC-RA (offline), RBAC-SWITCH-LIVE (live, dbfree shard; Staff / Admin presets keep every
