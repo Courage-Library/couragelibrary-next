@@ -28,6 +28,12 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const { Client } = require('pg');
 const { dbTarget, redactor } = require(path.join(ROOT, 'scripts/db/_db-env.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+// MFA-FACTOR-REMOVED-SESSION (owner 2026-12-21): the QA admin / staff act through a real AAL2 session row per transaction
+// (the shared helper, rolled back with it); F-1's negative control is the same admin token claiming AAL1 (refused while
+// the flag is on), and staff is refused for its ROLE, not for a missing MFA level
+const AAL2 = require(path.join(ROOT, 'scripts/live/_qa-aal2-session.cjs'));
+const { localTarget } = require(path.join(ROOT, 'scripts/live/_local-throwaway.cjs'));
+const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length); // the throwaway local copy
 const origResolve = Module._resolveFilename;
 Module._resolveFilename = function (request, parent, isMain, options) {
   if (request.startsWith('@/')) return origResolve.call(this, path.resolve(ROOT, request.slice(2)), parent, isMain, options);
@@ -51,7 +57,8 @@ const flush = () => { for (const r of pending) { if (!r.cond) ok = false; consol
 const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EPIPE', 'ECONNREFUSED'].includes(e.code) || /Connection terminated|connection error|not queryable/i.test(String(e.message)));
 
 (async () => {
-  const target = dbTarget();
+  if (LOCAL && !/^\d{4,5}$/.test(LOCAL)) throw new Error('--local=<port>');
+  const target = LOCAL ? localTarget(LOCAL) : dbTarget();
   const red = redactor(target);
   let c = new Client(target.pg); c.on('error', () => {}); await c.connect();
   const q = async (s, p) => (await c.query(s, p)).rows;
@@ -65,6 +72,10 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
     const STAFF = { sub: ids['qa-staff'], role: 'authenticated', email: 'qa-staff@courage-library.test', app_metadata: { role: 'staff' } };
     const [qaLesson] = await q(`select u.topic_id from public.learning_documents d join public.learning_units u on u.id = d.learning_unit_id where d.canonical_slug = 'qa-number-system-concept-lesson'`);
     if (!qaLesson || !qa || !ADMIN.sub || !STAFF.sub) throw new Error('fixtures missing (the QA lesson topic, QA exam, QA identities)');
+    const FLAG = await AAL2.flagOn(c);
+    const aal2T = AAL2.tracker();
+    const aal2Before = await AAL2.snapshot(c);
+    const aal2Begin = async () => { for (const o of [ADMIN, STAFF]) Object.assign(o, await aal2T.claims(c, o)); };
     // the chunk's own topics (built inside each chunk's rolled-back transaction by fx())
     let withQ;
     let withL;
@@ -90,7 +101,7 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
           // gives the chunk the clean session a new connection had. A drop (or a dead connection) → a fresh one, as before.
           if (attempt > 1) { await c.end().catch(() => {}); c = new Client(target.pg); c.on('error', () => {}); await c.connect(); }
           else await c.query('discard all');
-          await withLiveTransaction(c, async () => { if (PRE) await c.query(MIGRATION_SQL); await fx(); await fn(); });
+          await withLiveTransaction(c, async () => { if (PRE) await c.query(MIGRATION_SQL); await aal2Begin(); await fx(); await fn(); });
           flush();
           return;
         } catch (e) {
@@ -197,6 +208,11 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
 
     // ---------------- F roles + compatibility
     await chunk(async () => {
+      // the negative control first, on its own draft (with the flag off it publishes B; A's publish below then archives it)
+      const B = await draft([E2.id]);
+      const a1 = await as('authenticated', AAL2.aal1Of(ADMIN), `select public.fn_syllabus_publish($1) r`, [B.id]);
+      chk(`F-2 the same admin token claiming AAL1 → ${FLAG ? 'refused (42501), flag on' : 'publishes, flag off'}`,
+        FLAG ? !a1.ok && a1.code === '42501' : a1.ok && a1.rows[0].r.success, JSON.stringify({ flag: FLAG, a1: a1.ok ? 'OK' : a1.code }));
       const A = await draft([E1.id]);
       const staff = await as('authenticated', STAFF, `select public.fn_syllabus_publish($1, null) r`, [A.id]);
       const anon = await as('anon', { role: 'anon' }, `select public.fn_syllabus_publish($1) r`, [A.id]);
@@ -212,6 +228,10 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
     // QA-STUDENT-SHARED (detail only, assertion unchanged): the 8-char prefix of each leftover QA-student progress document
     const leftoverDocs = p.n ? (await q(`select document_id::text d from public.user_lesson_progress where user_id = $1`, [ids['qa-student']])).map((r) => r.d.slice(0, 8)) : [];
     chk('Z nothing left behind (no QA version published, no QA-student progress row)', z.n === 0 && p.n === 0, JSON.stringify({ z, p, leftoverDocs }));
+    flush();
+    pending = [];
+    const aal2Left = await AAL2.afterRun(c, aal2Before, aal2T, { exact: Boolean(LOCAL) });
+    chk('AAL2-FIXTURE after the run: no fixture session / factor row left; the QA accounts\' factor count (and, --local, session count) unchanged', !aal2Left, aal2Left);
     flush();
   } catch (e) {
     ok = false;

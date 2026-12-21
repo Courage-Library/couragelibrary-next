@@ -137,7 +137,11 @@ const assert = (c, m) => {
     await test('FL-2 profile: username set / read; under-18 cannot go public or opt in; is_active not writable (rolled back)', () =>
       rolledBack(async ({ asStudent, asOwner }) => {
         await q(`update user_profiles set username = null, username_changed_at = null, profile_public = false, adult_confirmed_at = null, leaderboard_opt_in = false where id = $1`, [u.id]);
-        const name = `qa_${crypto.randomBytes(3).toString('hex')}`;
+        // FL-2-NAME (MFA-FACTOR-REMOVED-SESSION follow-up, 2026-12-21): never random HEX — six digits read as a phone number and
+        // the leet fold (0→o 1→i 3→e 4→a 5→s 7→t) can spell a blocked word, so ~6 % of hex names were refused (NOT_ALLOWED) and
+        // FL-2 failed by chance. Consonants only (no w: "www" is link-like), after the fixed prefix: no digit, no word.
+        const SAFE = 'bcdfghjkmnpqrvxz';
+        const name = `qaflg${[...crypto.randomBytes(8)].map((b) => SAFE[b % SAFE.length]).join('')}`;
         await asStudent();
         assert((await rpc(`select public.fn_set_username($1) r`, [name])).code === 'SET', 'set');
         const [me] = await q(`select username from user_profiles where id = $1`, [u.id]);

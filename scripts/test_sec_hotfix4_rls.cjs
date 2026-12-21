@@ -56,6 +56,9 @@ const { safeBegin } = require('./db/live-safety.cjs'); // LIVE-LOCK-SWEEP: the o
 const crypto = require('crypto');
 const { Client } = require('pg');
 const { dbTarget } = require('./db/_db-env.cjs');
+// MFA-FACTOR-REMOVED-SESSION (owner 2026-12-21): team members act through a real AAL2 session row (rolled back with each
+// transaction); the same token claiming AAL1 is the negative control (refused while the flag is on)
+const AAL2 = require('./live/_qa-aal2-session.cjs');
 
 const TABLES = [
   'canonical_taxonomy_nodes',
@@ -185,9 +188,12 @@ const errText = (e) => (e && e.code ? `error code ${e.code}` : String(e && e.mes
 // and run on the project database; the catalog checks (P-1, P-4, P-6, P-6b, P-6c, P-9) run in full.
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
 const NEEDS_USERS = ['P-2 ', 'P-3 ', 'P-5 ', 'P-6d ', 'P-7 ', 'P-8 '];
+// the team checks run locally when the local copy holds stand-in QA staff / admin accounts (MFA-FACTOR-REMOVED-SESSION)
+const TEAM_CHECKS = ['P-3 ', 'P-5 ', 'P-8 ', 'AAL2-FIXTURE '];
+let HAVE_QA = false;
 let skipped = 0;
 async function test(name, fn) {
-  if (LOCAL && NEEDS_USERS.some((p) => name.startsWith(p))) { skipped++; console.log(`  SKIP  ${name} — needs the QA identities (runs on the project database)`); return; }
+  if (LOCAL && NEEDS_USERS.some((p) => name.startsWith(p)) && !(HAVE_QA && TEAM_CHECKS.some((p) => name.startsWith(p)))) { skipped++; console.log(`  SKIP  ${name} — needs the QA identities (runs on the project database)`); return; }
   try { const info = await fn(); passed++; console.log(`  PASS  ${name}${info ? ' — ' + info : ''}`); } catch (e) { failed++; console.log(`  FAIL  ${name}\n        ${errText(e).slice(0, 2500)}`); }
 }
 const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
@@ -202,10 +208,15 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
   const AT179 = (await q(`SELECT EXISTS (SELECT 1 FROM public.schema_migration_ledger WHERE filename = '20261220000179_team_access_switch.sql' AND status = 'APPLIED') a`)).rows[0].a === true;
   // RBAC-FIX 179: "staff" must be a Staff-preset member — the QA staff account (the project database only; the local copy
   // skips the checks that need it); STAFF (an app_metadata "staff" on no team) becomes the forged case
-  const qaIds = LOCAL ? {} : Object.fromEntries((await q(`SELECT email, id FROM auth.users WHERE email IN ('qa-staff@courage-library.test','qa-admin@courage-library.test')`)).rows.map((r) => [r.email, r.id]));
-  const TEAM_STAFF = AT179 && !LOCAL ? { sub: qaIds['qa-staff@courage-library.test'], role: 'authenticated', aal: 'aal1', app_metadata: { role: 'staff' } } : STAFF;
-  const TEAM_ADMIN = AT179 && !LOCAL ? { sub: qaIds['qa-admin@courage-library.test'], role: 'authenticated', aal: 'aal1', app_metadata: { role: 'admin' } } : { ...STAFF, app_metadata: { role: 'admin' } };
-  if (AT179 && !LOCAL && (!TEAM_STAFF.sub || !TEAM_ADMIN.sub)) throw new Error('QA staff / admin account missing');
+  const qaIds = Object.fromEntries((await q(`SELECT email, id FROM auth.users WHERE email IN ('qa-staff@courage-library.test','qa-admin@courage-library.test')`)).rows.map((r) => [r.email, r.id]));
+  HAVE_QA = Boolean(qaIds['qa-staff@courage-library.test'] && qaIds['qa-admin@courage-library.test']);
+  const TEAM_ON = AT179 && HAVE_QA; // the QA team accounts act through the AAL2 helper
+  const FLAG = await AAL2.flagOn(c);
+  const aal2T = AAL2.tracker();
+  const aal2Before = await AAL2.snapshot(c);
+  const TEAM_STAFF = TEAM_ON ? { sub: qaIds['qa-staff@courage-library.test'], role: 'authenticated', aal: 'aal1', app_metadata: { role: 'staff' } } : STAFF;
+  const TEAM_ADMIN = TEAM_ON ? { sub: qaIds['qa-admin@courage-library.test'], role: 'authenticated', aal: 'aal1', app_metadata: { role: 'admin' } } : { ...STAFF, app_metadata: { role: 'admin' } };
+  if (AT179 && !LOCAL && !HAVE_QA) throw new Error('QA staff / admin account missing');
   const as = async (claims, role = 'authenticated') => {
     await q(`SET LOCAL ROLE ${role}`);
     await q(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims || {})]);
@@ -273,6 +284,7 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
     for (const t of TABLES) {
       await safeBegin(c);
       try {
+        if (TEAM_ON) await aal2T.begin(c, [TEAM_STAFF]); // before any role switch: the connection role
         await q(`GRANT INSERT, UPDATE, DELETE ON public.${t} TO authenticated`); // test the POLICY; rolled back below
         const total = Number((await q(`SELECT count(*) n FROM public.${t}`)).rows[0].n);
         const col = (await q(`SELECT column_name c FROM information_schema.columns WHERE table_schema='public' AND table_name=$1 ORDER BY ordinal_position LIMIT 1`, [t])).rows[0].c; // no-op update column
@@ -315,7 +327,16 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
         const fkCount = Number((await q(`SELECT count(*) n FROM public.${t}`)).rows[0].n);
         const fkUpd = await probe(`UPDATE public.${t} SET "${col}" = "${col}"`);
         await q('ROLLBACK TO SAVEPOINT s');
-        results.push({ t, total, anonCount, stCount, stUpd, stDel, insert, sfCount, sfUpd, fkCount, fkUpd });
+        // the negative control: the same QA staff token (same live session) claiming AAL1
+        let a1Count = null;
+        let a1Upd = null;
+        if (TEAM_ON) {
+          await as(AAL2.aal1Of(TEAM_STAFF));
+          a1Count = Number((await q(`SELECT count(*) n FROM public.${t}`)).rows[0].n);
+          a1Upd = await probe(`UPDATE public.${t} SET "${col}" = "${col}"`);
+          await q('ROLLBACK TO SAVEPOINT s');
+        }
+        results.push({ t, total, anonCount, stCount, stUpd, stDel, insert, sfCount, sfUpd, fkCount, fkUpd, a1Count, a1Upd });
       } finally {
         await q('ROLLBACK');
       }
@@ -344,7 +365,17 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
         if (JSON.stringify(derived.sort()) !== JSON.stringify([...STAFF_NO_WRITE_179].sort())) bad.push({ t: `Staff preset write keys`, sfCount: '-', total: '-', sfUpd: `no write on ${derived.join(', ')}` });
         for (const r of results) if (r.fkCount !== r.anonCount || r.fkUpd !== 0) bad.push({ t: `${r.t} (app_metadata staff, no team)`, sfCount: r.fkCount, total: `${r.total}, anon ${r.anonCount}`, sfUpd: r.fkUpd });
       }
+      // MFA-FACTOR-REMOVED-SESSION negative control: the same staff token claiming AAL1 — flag on: a student's view, no write;
+      // flag off: exactly the AAL2 view (the control must be able to fail either way)
+      if (TEAM_ON) {
+        for (const r of results) {
+          const good = FLAG ? r.a1Count === r.stCount && r.a1Upd === 0 : r.a1Count === r.sfCount && r.a1Upd === r.sfUpd;
+          if (!good) bad.push({ t: `${r.t} (AAL1 control, flag ${FLAG ? 'on' : 'off'})`, sfCount: r.a1Count, total: `${r.total}, student ${r.stCount}`, sfUpd: r.a1Upd });
+        }
+        if (FLAG && !results.some((r) => r.sfCount !== r.stCount)) bad.push({ t: 'AAL1 control is void (staff sees no more than a student anywhere)', sfCount: '-', total: '-', sfUpd: '-' });
+      }
       assert(bad.length === 0, bad.map((r) => `${r.t}: staff read ${r.sfCount}/${r.total}, update ${r.sfUpd}`).join('\n        '));
+      return TEAM_ON ? `the QA staff through a live AAL2 session; the same token at AAL1 ${FLAG ? 'reads what a student reads and writes nothing (flag on)' : 'matches AAL2 (flag off)'}` : undefined;
     });
 
     await test(`P-5 policy predicate: ${AT179 ? "fn_has_permission('syllabus.edit') and the fn_jwt_is_admin_or_staff() shim" : 'fn_jwt_is_admin_or_staff()'} false for a student, true for staff / admin; ${AT179 ? 'false for an app_metadata staff / admin on no team; the shim not executable by anon, fn_has_permission false for anon' : 'not executable by anon (policies are TO authenticated)'}`, async () => {
@@ -352,12 +383,26 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
       out.anonCanExecute = (await q("SELECT has_function_privilege('anon', 'public.fn_jwt_is_admin_or_staff()', 'EXECUTE') v")).rows[0].v;
       const who = [['student', STUDENT, 'authenticated'], ['staff', TEAM_STAFF, 'authenticated'], ['admin', TEAM_ADMIN, 'authenticated']];
       if (AT179) who.push(['metaStaff', STAFF, 'authenticated'], ['metaAdmin', { ...STAFF, app_metadata: { role: 'admin' } }, 'authenticated']);
+      // MFA-FACTOR-REMOVED-SESSION: a QA team token needs its live session row → a read-write transaction (rolled back)
+      const isTeam = (claims) => TEAM_ON && (claims === TEAM_STAFF || claims === TEAM_ADMIN);
+      const txFor = async (claims) => { await safeBegin(c, isTeam(claims) ? {} : { readOnly: true }); if (isTeam(claims)) await aal2T.begin(c, [claims]); };
       for (const [k, claims, role] of who) {
-        await safeBegin(c, { readOnly: true });
+        await txFor(claims);
         try { await as(claims, role); out[k] = (await q('SELECT public.fn_jwt_is_admin_or_staff() v')).rows[0].v; } finally { await q('ROLLBACK'); }
         if (AT179) {
-          await safeBegin(c, { readOnly: true });
+          await txFor(claims);
           try { await as(claims, role); out[`${k}Perm`] = (await q("SELECT public.fn_has_permission('syllabus.edit') v")).rows[0].v; } finally { await q('ROLLBACK'); }
+        }
+      }
+      // the negative control: the same token (same live session) claiming AAL1
+      if (TEAM_ON) {
+        for (const [k, claims] of [['staff', TEAM_STAFF], ['admin', TEAM_ADMIN]]) {
+          await txFor(claims);
+          try {
+            await as(AAL2.aal1Of(claims));
+            out[`${k}Aal1`] = (await q('SELECT public.fn_jwt_is_admin_or_staff() v')).rows[0].v;
+            out[`${k}Aal1Perm`] = (await q("SELECT public.fn_has_permission('syllabus.edit') v")).rows[0].v;
+          } finally { await q('ROLLBACK'); }
         }
       }
       if (AT179) {
@@ -367,6 +412,7 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
       assert(out.student === false && out.staff === true && out.admin === true && out.anonCanExecute === false, JSON.stringify(out));
       if (AT179) assert(out.metaStaff === false && out.metaAdmin === false && out.studentPerm === false && out.staffPerm === true && out.adminPerm === true
         && out.metaStaffPerm === false && out.metaAdminPerm === false && out.anonPerm === false, JSON.stringify(out));
+      if (TEAM_ON) assert(['staffAal1', 'staffAal1Perm', 'adminAal1', 'adminAal1Perm'].every((k) => out[k] === !FLAG), `AAL1 control (flag ${FLAG ? 'on' : 'off'}): ${JSON.stringify(out)}`);
       return JSON.stringify(out);
     });
 
@@ -574,6 +620,7 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
       const uid = Object.fromEntries(rows.map((r) => [r.email, r.id]));
       const staff = { sub: uid['qa-staff@courage-library.test'], role: 'authenticated', app_metadata: { role: 'staff' } };
       const admin = { sub: uid['qa-admin@courage-library.test'], role: 'authenticated', app_metadata: { role: 'admin' } };
+      assert(TEAM_ON, 'P-8 needs migration 179 and the QA staff / admin accounts');
       // GATE-SCOPE-SWEEP (2026-10-29): the QA test exam, not real SSC GD — once the owner publishes GD with content, a
       // publish there needs the 125 typed confirmation (CONFIRM_REQUIRED); the QA exam never has a PUBLISHED version
       const exam = (await q(`SELECT id FROM public.exams WHERE slug = 'qa-syllabus-test'`)).rows[0].id;
@@ -597,6 +644,11 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
       };
       await safeBegin(c);
       try {
+        await aal2T.begin(c, [staff, admin]); // live AAL2 session rows, before any role switch
+        // the negative controls: the same tokens claiming AAL1 (flag on → refused)
+        // (each undone at once: with the flag off they succeed, and must not change what the checks below see)
+        const undone = async (fn) => { await q('SAVEPOINT a1'); try { await fn(); } finally { await q('ROLLBACK TO SAVEPOINT a1'); await q('RESET ROLE'); } };
+        await undone(() => call('staffCreateAal1', AAL2.aal1Of(staff), 'authenticated', `SELECT public.fn_syllabus_create_draft($1) r`, [exam]));
         await call('anonCreate', {}, 'anon', `SELECT public.fn_syllabus_create_draft($1) r`, [exam]);
         await call('studentCreate', STUDENT, 'authenticated', `SELECT public.fn_syllabus_create_draft($1) r`, [exam]);
         await call('studentDirectInsert', STUDENT, 'authenticated', `INSERT INTO public.exam_syllabus_versions (exam_id, version_tag, version_number) VALUES ($1, 'p8', 999)`, [exam]);
@@ -608,6 +660,7 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
         await call('studentEditDraft', STUDENT, 'authenticated', `SELECT public.fn_syllabus_upsert_node($1, $2) r`, [d && d.version_id, { kind: 'UNIT', title: 'x', parent_id: sec && sec.node_id }]);
         await call('staffPublish', staff, 'authenticated', `SELECT public.fn_syllabus_publish($1) r`, [d && d.version_id]);
         await call('staffArchive', staff, 'authenticated', `SELECT public.fn_syllabus_archive_version($1) r`, [d && d.version_id]);
+        await undone(() => call('adminPublishAal1', AAL2.aal1Of(admin), 'authenticated', `SELECT public.fn_syllabus_publish($1) r`, [d && d.version_id]));
         const pub = await call('adminPublish', admin, 'authenticated', `SELECT public.fn_syllabus_publish($1) r`, [d && d.version_id]);
         await call('studentReadsPublished', STUDENT, 'authenticated', `SELECT count(*)::int r FROM public.exam_syllabus_nodes WHERE syllabus_version_id = $1`, [d && d.version_id]);
         // owner / service-role path on the PUBLISHED version
@@ -621,11 +674,12 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
         anonCreate: 'DENIED', studentCreate: 'DENIED', studentDirectInsert: 'DENIED', staffDirectInsert: 'DENIED', staffCreate: 'OK', staffSection: 'OK',
         staffUnit: 'OK', staffMap: 'OK', studentEditDraft: 'DENIED', staffPublish: 'DENIED', staffArchive: 'DENIED', adminPublish: 'OK',
         studentReadsPublished: 'OK', ownerArchive: 'OK', adminPublishSuccess: true,
+        staffCreateAal1: FLAG ? 'DENIED' : 'OK', adminPublishAal1: FLAG ? 'DENIED' : 'OK',
       };
       const bad = Object.entries(want).filter(([k, v]) => out[k] !== v).map(([k, v]) => `${k}: ${out[k]} (expected ${v})`);
       if (!/^ERR P0001 SYLLABUS_IMMUTABLE/.test(out.ownerEditPublished || '')) bad.push(`ownerEditPublished: ${out.ownerEditPublished} (expected SYLLABUS_IMMUTABLE)`);
       assert(bad.length === 0, bad.join('\n        '));
-      return 'anon/student denied; direct inserts denied; staff drafts; admin publishes; published immutable, archivable';
+      return `anon/student denied; direct inserts denied; staff drafts; admin publishes; published immutable, archivable; AAL1 staff draft / admin publish ${FLAG ? 'denied (flag on)' : 'allowed (flag off)'}`;
     });
 
     await test('P-9 permanent rule: SECURITY DEFINER functions not EXECUTE-able by anon / PUBLIC and pin search_path (allow-list / pending ruling); INC-3 set locked', async () => {
@@ -746,6 +800,11 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
       if (out.serviceDelete !== true) bad.push('service role could not delete the throwaway exam through fn_delete_exam_controlled');
       assert(bad.length === 0, bad.join('\n        '));
       return `${rows.length} SECURITY DEFINER functions; service-role only ${SECDEF_LOCKED.length} (anon/student 42501, service role reaches them); authenticated-only ${SECDEF_AUTHENTICATED.length} (anon 42501, student reaches them); pending ruling 0`;
+    });
+    await test('AAL2-FIXTURE after the run: no fixture session / factor row left; the QA factor count unchanged', async () => {
+      const aal2Left = await AAL2.afterRun(c, aal2Before, aal2T, { exact: Boolean(LOCAL) });
+      assert(!aal2Left, aal2Left);
+      return `${aal2T.sessions.length} session row(s) made and rolled back; flag ${FLAG ? 'on' : 'off'}`;
     });
   } finally {
     await c.end();

@@ -110,6 +110,26 @@
   "MFA-SIGNOUT-LIVE": {
    "passed": 5,
    "why": "NEW owner 2026-12-21 (migration 184, the owner's live check): S-0..S-4 — a fresh qa-admin AAL2 session signed out → its old token refused at once; first count to confirm on the release dispatch"
+  },
+  "RLS": {
+   "passed": 13,
+   "why": "12 → 13: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION scope added (the R-M flip showed it acts as a team member with an AAL1 / no-AAL token): the QA team accounts now act through scripts/live/_qa-aal2-session.cjs; + AAL2-FIXTURE (the AAL1 controls sit inside P-3 / P-5 / P-8); no assertion removed"
+  },
+  "GAP2-4A": {
+   "passed": 14,
+   "why": "13 → 14: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION scope added (the R-M flip showed it acts as a team member with an AAL1 / no-AAL token): the QA team accounts now act through scripts/live/_qa-aal2-session.cjs; + AAL2-FIXTURE (the AAL1 controls sit inside G-02); no assertion removed"
+  },
+  "READERS": {
+   "passed": 9,
+   "why": "8 → 9: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION scope added (the R-M flip showed it acts as a team member with an AAL1 / no-AAL token): the QA team accounts now act through scripts/live/_qa-aal2-session.cjs; + AAL2-FIXTURE (the AAL1 control sits inside R-05); no assertion removed"
+  },
+  "SYLIMPORT1": {
+   "passed": 49,
+   "why": "48 → 49: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION scope added (the R-M flip showed it acts as a team member with an AAL1 / no-AAL token): the QA team accounts now act through scripts/live/_qa-aal2-session.cjs; + AAL2-FIXTURE (the AAL1 control sits inside I11); no assertion removed"
+  },
+  "PUBLISH-CONFIRM-LIVE": {
+   "passed": 11,
+   "why": "9 → 11: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION scope added (the R-M flip showed it acts as a team member with an AAL1 / no-AAL token): the QA team accounts now act through scripts/live/_qa-aal2-session.cjs; + F-2 (the admin token at AAL1, refused with the flag on) + AAL2-FIXTURE; no assertion removed"
   }
  },
  "offline_added": [

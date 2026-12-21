@@ -30,7 +30,11 @@
  *        rows; anon / authenticated have no USAGE on retired and no privilege on the tables; PostgREST answers
  *        "not found" for each table as anon and as qa-student
  *
- * Run: node scripts/test_gap2_4b_readers.cjs [--offline] [--base=http://localhost:3100]
+ * Run: node scripts/test_gap2_4b_readers.cjs [--offline] [--base=http://localhost:3100] [--local=<port>]
+ * MFA-FACTOR-REMOVED-SESSION (owner 2026-12-21): staff / admin act through a real AAL2 session row (scripts/live/
+ * _qa-aal2-session.cjs, rolled back with the transaction); R-05's negative control is the same staff token claiming AAL1
+ * (refused while the flag is on). --local=<port>: the throwaway local copy (stand-in QA accounts; it has no schema
+ * retired and no PostgREST, so R-04 / R-07 / R-08 are SKIPPED there, never counted as passed).
  */
 require('./db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
 const { safeBegin } = require('./db/live-safety.cjs'); // LIVE-LOCK-SWEEP: the one safe BEGIN (timeouts + rollback on stop)
@@ -44,6 +48,8 @@ const { qaTopic, publishQaQuestion, readModelCountingAllExams } = require('./liv
 const { checkSyllabusSection, checkSyllabusFresh, syllabusSectionText } = require('./smoke/_syllabus-expect.cjs');
 const ARGS = process.argv.slice(2);
 const OFFLINE = ARGS.includes('--offline');
+const LOCAL = (ARGS.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
+const AAL2 = require('./live/_qa-aal2-session.cjs');
 const BASE = (ARGS.find((a) => a.startsWith('--base=')) || '').slice(7).replace(/\/$/, '');
 
 const originalResolve = Module._resolveFilename;
@@ -171,12 +177,14 @@ const RETIRED_TABLES = ['exam_syllabi', 'exam_topics', 'exam_unit_mappings', 'ta
   // ---------------- DB ----------------
   const { Client } = require('pg');
   const { dbTarget } = require('./db/_db-env.cjs');
-  const c = new Client({ ...dbTarget().pg, port: 6543 });
+  if (LOCAL && !/^\d{4,5}$/.test(LOCAL)) throw new Error('--local=<port>');
+  const c = new Client(LOCAL ? require('./live/_local-throwaway.cjs').localTarget(LOCAL).pg : { ...dbTarget().pg, port: 6543 });
   c.on('error', () => {});
   await c.connect();
   const q = async (sql, p) => (await c.query(sql, p)).rows;
   const one = async (sql, p) => (await q(sql, p))[0];
   let CLAIMS = {};
+  const aal2T = AAL2.tracker();
   const rpc = async (who, fnName, args) => {
     await c.query(`SET LOCAL ROLE ${who === 'anon' ? 'anon' : 'authenticated'}`);
     await c.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify(CLAIMS[who] || {})]);
@@ -190,6 +198,7 @@ const RETIRED_TABLES = ['exam_syllabi', 'exam_topics', 'exam_unit_mappings', 'ta
   const tx = async (mode, fn) => {
     await safeBegin(c, { readOnly: /READ ONLY/.test(mode) });
     try {
+      await aal2T.begin(c, Object.values(CLAIMS)); // READ WRITE: live AAL2 session rows (READ ONLY: none, no team call)
       return await fn();
     } finally {
       await c.query('ROLLBACK').catch(() => {});
@@ -219,7 +228,7 @@ const RETIRED_TABLES = ['exam_syllabi', 'exam_topics', 'exam_unit_mappings', 'ta
       ids: Object.fromEntries((await q(`SELECT email, id FROM auth.users WHERE email IN ('qa-staff@courage-library.test','qa-admin@courage-library.test')`)).map((r) => [r.email, r.id])),
       exams: Object.fromEntries((await q(`SELECT slug, id, is_active FROM public.exams WHERE slug IN ('ssc-cgl','qa-syllabus-test')`)).map((r) => [r.slug, r])),
       // GAP2-4c: the legacy SSC GD topics now live in schema retired (owner connection only)
-      gdTopics: (await q(`SELECT DISTINCT t.name FROM retired.exam_topics et JOIN public.canonical_taxonomy_nodes t ON t.id = et.topic_id`)).map((r) => r.name),
+      gdTopics: LOCAL ? [] : (await q(`SELECT DISTINCT t.name FROM retired.exam_topics et JOIN public.canonical_taxonomy_nodes t ON t.id = et.topic_id`)).map((r) => r.name),
       // LIVE-REAL-ROW-WRITES (owner 2026-12-10): no real topic any more (was: the top-2 topics by published questions —
       // the owner deletes every question). R-05 builds two QA_FIXTURE topics under the QA lesson topic's subject instead.
       qaLesson: await one(`SELECT u.topic_id::text topic_id FROM public.learning_documents d JOIN public.learning_units u ON u.id = d.learning_unit_id
@@ -230,17 +239,21 @@ const RETIRED_TABLES = ['exam_syllabi', 'exam_topics', 'exam_unit_mappings', 'ta
     assert(fx.exams['qa-syllabus-test'].is_active === false, 'the QA test exam must stay inactive');
     assert(fx.qaLesson, 'the QA lesson topic (qa-number-system-concept-lesson) is missing');
     // GATE-HYGIENE-1: R-04 / R-07 legacy-topic leak checks iterate gdTopics — an empty set would pass vacuously
-    assert(fx.gdTopics.length >= 1, 'no legacy SSC GD topic names resolved from retired.exam_topics');
+    if (!LOCAL) assert(fx.gdTopics.length >= 1, 'no legacy SSC GD topic names resolved from retired.exam_topics');
     fx.topic = null; // R-05's QA fixture topics (R-06 reads the coverage snapshot R-05 took inside its transaction)
     fx.topic2 = null;
     CLAIMS = {
       staff: { sub: fx.ids['qa-staff@courage-library.test'], role: 'authenticated', email: 'qa-staff@courage-library.test', app_metadata: { role: 'staff' } },
       admin: { sub: fx.ids['qa-admin@courage-library.test'], role: 'authenticated', email: 'qa-admin@courage-library.test', app_metadata: { role: 'admin' } },
     };
+    const FLAG = await AAL2.flagOn(c);
+    const aal2Before = await AAL2.snapshot(c);
+    const skipLocal = (name) => console.log(`  SKIP  ${name} — needs the project database (schema retired / PostgREST); not counted`);
 
     // QB-KEY-1 round 2 (audited amendment; was: pinned NO_SYLLABUS + "Syllabus coming soon"): the read model must agree
     // with the DB (a PUBLISHED version ⇔ AVAILABLE with that version) and the section must render what it says.
-    await test('R-04 SSC CGL now: read model (anon) agrees with the DB (PUBLISHED ⇔ AVAILABLE) and the section renders it', async () =>
+    if (LOCAL) skipLocal('R-04 SSC CGL now (legacy SSC GD topics)');
+    else await test('R-04 SSC CGL now: read model (anon) agrees with the DB (PUBLISHED ⇔ AVAILABLE) and the section renders it', async () =>
       tx('READ ONLY', async () => {
         // GATE-SCOPE-SWEEP: several tiers may be PUBLISHED — expect the version the read model's documented order picks
         const published = (await q(`SELECT id::text FROM public.exam_syllabus_versions WHERE exam_id = $1 AND status = 'PUBLISHED' AND is_active
@@ -271,6 +284,17 @@ const RETIRED_TABLES = ['exam_syllabi', 'exam_topics', 'exam_unit_mappings', 'ta
         const fixtureTopic = async (k, name) => ({ id: String(await qaTopic(q, fx.qaLesson.topic_id, `gap2-4b-fixture-topic-${k}`, name)), name });
         fx.topic = await fixtureTopic(1, 'GAP2-4b fixture topic one');
         fx.topic2 = await fixtureTopic(2, 'GAP2-4b fixture topic two');
+        // the negative control: the same staff token (same live session) claiming AAL1 — always undone
+        const a1 = await (async () => {
+          await c.query('SAVEPOINT a1');
+          try {
+            await c.query('SET LOCAL ROLE authenticated');
+            await c.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify(AAL2.aal1Of(CLAIMS.staff))]);
+            await c.query('SELECT public.fn_syllabus_create_draft($1, null, null, null)', [exam]);
+            return 'OK';
+          } catch (e) { return e.code; } finally { await c.query('ROLLBACK TO SAVEPOINT a1'); await c.query('RESET ROLE'); }
+        })();
+        assert(a1 === (FLAG ? '42501' : 'OK'), `AAL1 control: staff draft at AAL1 → ${a1} (flag ${FLAG ? 'on: must be 42501' : 'off: must succeed'})`);
         const d = await rpc('staff', 'fn_syllabus_create_draft', [exam, null, null, null]);
         const sec = (await rpc('staff', 'fn_syllabus_upsert_node', [d.version_id, { kind: 'SECTION', title: 'GAP2-4b Section', weightage_tier: 'HIGH_YIELD' }])).node_id;
         const u1 = (await rpc('staff', 'fn_syllabus_upsert_node', [d.version_id, { kind: 'UNIT', title: 'GAP2-4b Unit known', parent_id: sec, weightage_tier: 'CORE', expected_questions_min: 3, expected_questions_max: 5 }])).node_id;
@@ -321,7 +345,7 @@ const RETIRED_TABLES = ['exam_syllabi', 'exam_topics', 'exam_unit_mappings', 'ta
         const rmAll = await rpc('anon', 'fn_exam_syllabus_read_model', [exam, null]);
         const allQ = (rmAll.nodes.flatMap((n) => n.topics || []).find((t) => t.topic_id === fx.topic.id) || {}).published_questions;
         assert(allQ === indep.all && allQ !== indep.qn, `negative control did not fail: all-exams read model q${allQ}, own ${indep.qn}`);
-        return `units 2, topic q=${indep.qn} (QA exam's own), QA topic q=${indep.qt}; negative control: all-exams read model q=${allQ} ≠ ${indep.qn} → FAILS`;
+        return `units 2, topic q=${indep.qn} (QA exam's own), QA topic q=${indep.qt}; negative control: all-exams read model q=${allQ} ≠ ${indep.qn} → FAILS; staff at AAL1 ${FLAG ? 'refused (flag on)' : 'allowed (flag off)'}`;
       }));
 
     await test('R-06 coverage: UNAVAILABLE with nothing published; AVAILABLE + derived exam with the TEST version published', async () => {
@@ -345,7 +369,8 @@ const RETIRED_TABLES = ['exam_syllabi', 'exam_topics', 'exam_unit_mappings', 'ta
       return `now ${m0.status} (${realPublished} published mappings); with TEST version AVAILABLE, ${units.length} unit(s) derived`;
     });
 
-    await test('R-08 legacy tables only in schema retired (rows kept, no anon / authenticated access); PostgREST "not found" as anon and qa-student', async () => {
+    if (LOCAL) skipLocal('R-08 legacy tables in schema retired; PostgREST');
+    else await test('R-08 legacy tables only in schema retired (rows kept, no anon / authenticated access); PostgREST "not found" as anon and qa-student', async () => {
       const cat = await tx('READ ONLY', async () => ({
         where: await q(`SELECT c.relname, n.nspname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'r' AND c.relname = ANY($1)`, [RETIRED_TABLES]),
         counts: (await q(`SELECT (SELECT count(*)::int FROM retired.exam_syllabi) exam_syllabi, (SELECT count(*)::int FROM retired.exam_topics) exam_topics,
@@ -390,7 +415,7 @@ const RETIRED_TABLES = ['exam_syllabi', 'exam_topics', 'exam_unit_mappings', 'ta
       return `retired only; rows 1/18/0/0; REST ${[...new Set(seen)].join(', ')} (anon + student × ${RETIRED_TABLES.length})`;
     });
 
-    if (BASE) {
+    if (BASE && !LOCAL) {
       // QB-KEY-1 round 2 (audited amendment; was: pinned "Syllabus coming soon")
       await test(`R-07 ${BASE}/exams/ssc-cgl syllabus section matches the read model; no legacy SSC GD topic outside it`, async () => {
         let html = '';
@@ -409,6 +434,11 @@ const RETIRED_TABLES = ['exam_syllabi', 'exam_topics', 'exam_unit_mappings', 'ta
         return sy.detail;
       });
     }
+    await test('AAL2-FIXTURE after the run: no fixture session / factor row left; the QA factor count unchanged', async () => {
+      const aal2Left = await AAL2.afterRun(c, aal2Before, aal2T, { exact: Boolean(LOCAL) });
+      assert(!aal2Left, aal2Left);
+      return `${aal2T.sessions.length} session row(s) made and rolled back; flag ${FLAG ? 'on' : 'off'}`;
+    });
   } finally {
     await c.end().catch(() => {});
   }

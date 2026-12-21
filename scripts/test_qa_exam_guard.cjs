@@ -368,6 +368,62 @@ const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^
 const AUTH_INSERT_RX = /insert\s+into\s+auth\.(sessions|mfa_factors)\b/gi;
 const AAL2_CLAIM_RX = /\baal\s*:\s*'aal2'/g;
 
+/** gates that use the helper AND keep an audited committed transaction of their own (exact count; reviewed). The helper may
+ *  never be called in a function that holds the COMMIT: its session rows live only in the rolled-back transactions */
+const COMMIT_EXCEPTIONS = {
+  'scripts/test_syl_import1.cjs': { n: 2, why: 'the QA run-fixture sweeper (audited QA_FIXTURE_SWEEP) and deleteOwnDraft (the suite\'s own tagged QA DRAFT) — each its own transaction, no team claims; the helper runs only inside rolledBack()' },
+};
+const HELPER_CALL_RX = /\baal2T\b|\bteamClaims\b|\basUser\(|\.claims\(|\.begin\(c/;
+/** root-level scripts that set team claims in SQL or use the helper (scripts/live + scripts/e2e come from SCAN.readSources) */
+function rootGateSources() {
+  const out = {};
+  for (const f of fs.readdirSync(path.join(ROOT, 'scripts')).filter((x) => x.endsWith('.cjs')).sort()) {
+    const rel = `scripts/${f}`;
+    if (rel === 'scripts/test_qa_exam_guard.cjs') continue; // this file: the stubs and mutants it tests with
+    const src = read(rel);
+    if (/_qa-aal2-session\.cjs|request\.jwt\.claims/.test(src)) out[rel] = src;
+  }
+  return out;
+}
+
+/** Q-13: docs/auth/MFA_TEAM_TOKEN_AUDIT.md lists every script that sets request.jwt.claims exactly once (no silent skip) */
+const AUDIT_DOC = 'docs/auth/MFA_TEAM_TOKEN_AUDIT.md';
+const AUDIT_STATUSES = ['converted', 'service-only refusal', 'not team', 'open'];
+function claimScripts() {
+  const out = {};
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+      const rel = `${dir}/${e.name}`;
+      if (e.isDirectory()) { if (e.name !== 'node_modules') walk(rel); continue; }
+      if (!e.name.endsWith('.cjs') || rel === 'scripts/test_qa_exam_guard.cjs') continue;
+      const src = read(rel);
+      if (/request\.jwt\.claims/.test(src)) out[rel] = src;
+    }
+  };
+  walk('scripts');
+  return out;
+}
+function auditProblems(doc, scripts) {
+  const p = [];
+  const rows = [...doc.matchAll(/^\| `([^`]+)` \| [^|]+ \| ([^|]+?) \| /gm)].map((m) => ({ file: m[1], status: m[2].trim() }));
+  const seen = {};
+  for (const r of rows) {
+    if (seen[r.file]) p.push(`${r.file}: listed twice`);
+    seen[r.file] = r;
+    if (!AUDIT_STATUSES.includes(r.status)) p.push(`${r.file}: unknown status "${r.status}"`);
+    const src = scripts[r.file];
+    if (!src) { p.push(`${r.file}: listed but sets no request.jwt.claims (stale row)`); continue; }
+    const helper = /_qa-aal2-session\.cjs/.test(stripComments(src));
+    if (r.status === 'converted' && !helper) p.push(`${r.file}: "converted" but does not use the AAL2 helper`);
+    if (r.status !== 'converted' && helper) p.push(`${r.file}: uses the AAL2 helper but is listed "${r.status}"`);
+  }
+  for (const f of Object.keys(scripts)) if (!seen[f]) p.push(`${f}: sets request.jwt.claims but is not in ${AUDIT_DOC} (classify it: ${AUDIT_STATUSES.join(' / ')})`);
+  const n = (st) => rows.filter((r) => r.status === st).length;
+  const tot = /^Totals: (\d+) converted, (\d+) service-only refusal, (\d+) not team, (\d+) open\.$/m.exec(doc);
+  if (!tot || [n('converted'), n('service-only refusal'), n('not team'), n('open')].join() !== tot.slice(1).join()) p.push(`the Totals line does not match the rows (${n('converted')} / ${n('service-only refusal')} / ${n('not team')} / ${n('open')})`);
+  return p;
+}
+
 /** string literals that start a COMMIT / END outside a LOCAL-only function (the function throws unless LOCAL) */
 function commitOutsideLocal(rel, src) {
   const sf = ts.createSourceFile(rel, src, ts.ScriptTarget.ES2020, true, ts.ScriptKind.JS);
@@ -377,7 +433,7 @@ function commitOutsideLocal(rel, src) {
     if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n)) && /^\s*(COMMIT|END)\b/i.test(n.text)) {
       let f = n.parent;
       while (f && !isFn(f)) f = f.parent;
-      if (!f || !/if \(!LOCAL\) throw/.test(f.getText(sf))) bad.push(`${rel}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1} COMMIT outside a LOCAL-only function`);
+      if (!f || !/if \(!LOCAL\) throw/.test(f.getText(sf))) bad.push({ msg: `${rel}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1} COMMIT outside a LOCAL-only function`, fnText: f ? f.getText(sf) : src });
     }
     ts.forEachChild(n, visit);
   };
@@ -409,12 +465,19 @@ function aal2StaticProblems(helperSrc, sources) {
     if (n) { seenClaim[rel] = n; if (!CLAIM_ONLY_AAL2[rel] || CLAIM_ONLY_AAL2[rel].n !== n) p.push(`${rel}: ${n} claim-only aal2 token(s) (refused since 184 with the flag on; use ${AAL2})`); }
     if (/_qa-aal2-session\.cjs/.test(s)) {
       if (!/\.snapshot\(/.test(s) || !/\.afterRun\(/.test(s)) p.push(`${rel}: uses the helper without the before / after-run check`);
-      else if (!/chk\([^\n]*(?:afterRun|aal2Left|aal2After)/.test(s)) p.push(`${rel}: the after-run result never reaches a check line`);
-      p.push(...commitOutsideLocal(rel, raw));
+      else if (!/(?:chk|assert)\([^\n]*(?:afterRun|aal2Left|aal2After)/.test(s)) p.push(`${rel}: the after-run result never reaches a check line`);
+      const commits = commitOutsideLocal(rel, raw);
+      const exc = COMMIT_EXCEPTIONS[rel];
+      if (!exc) p.push(...commits.map((x) => x.msg));
+      else {
+        if (commits.length !== exc.n) p.push(`${rel}: ${commits.length} committed transaction(s), pinned ${exc.n} (COMMIT_EXCEPTIONS)`);
+        for (const x of commits) if (HELPER_CALL_RX.test(stripComments(x.fnText))) p.push(`${x.msg} — and the helper (team claims) is called in that committing function`);
+      }
     }
   }
   for (const rel of Object.keys(AUTH_INSERT_EXCEPTIONS)) if (!seenExc.has(rel)) p.push(`stale AUTH_INSERT_EXCEPTIONS entry: ${rel}`);
   for (const rel of Object.keys(CLAIM_ONLY_AAL2)) if (!seenClaim[rel]) p.push(`stale CLAIM_ONLY_AAL2 entry: ${rel}`);
+  for (const rel of Object.keys(COMMIT_EXCEPTIONS)) if (!sources[rel] || !/_qa-aal2-session\.cjs/.test(stripComments(sources[rel]))) p.push(`stale COMMIT_EXCEPTIONS entry: ${rel}`);
   return p;
 }
 
@@ -611,35 +674,56 @@ async function aal2RuntimeProblems(helperSrc) {
 
   // ---------------------------------------------------------------- Q-11 / Q-12 the AAL2 session helper (184)
   const aal2Src = read(AAL2);
-  const a11 = [...aal2StaticProblems(aal2Src, sources), ...(await aal2RuntimeProblems(aal2Src))];
+  const gateSources = { ...sources, ...rootGateSources() }; // + the root-level gates (RLS, GAP2-4A, READERS, SYLIMPORT1, …)
+  const a11 = [...aal2StaticProblems(aal2Src, gateSources), ...(await aal2RuntimeProblems(aal2Src))];
   check('Q-11 the AAL2 session helper is the only auth.sessions / auth.mfa_factors writer in the gates: QA identities or this transaction\'s fixtures only, inside BEGIN … ROLLBACK (no commit path), random never-printed factor secret, after-run check in every gate that uses it; no claim-only aal2 token outside the reviewed list',
     a11.length === 0, a11.join(' | '));
   const m3 = [];
   const helperMut = (a, b) => { if (!aal2Src.includes(a)) throw new Error(`mutant anchor missing: ${a.slice(0, 50)}`); return aal2Src.replace(a, () => b); };
-  const anyGate = Object.keys(sources).find((f) => f !== AAL2 && /_qa-aal2-session\.cjs/.test(sources[f]) && !AUTH_INSERT_EXCEPTIONS[f]);
-  const gateMut = (re, add) => ({ ...sources, [anyGate]: sources[anyGate].replace(re, (m) => m + add) });
+  const anyGate = Object.keys(gateSources).find((f) => f !== AAL2 && /_qa-aal2-session\.cjs/.test(gateSources[f]) && !AUTH_INSERT_EXCEPTIONS[f]);
+  const gateMut = (re, add) => ({ ...gateSources, [anyGate]: gateSources[anyGate].replace(re, (m) => m + add) });
   const nc = [
     ['a COMMIT added to the helper after its session insert', async () => {
       const v = helperMut('      sessions.push(s.id);', "      sessions.push(s.id);\n      await run(c, 'COMMIT');");
-      return aal2StaticProblems(v, sources).length > 0 && (await aal2RuntimeProblems(v)).length > 0;
+      return aal2StaticProblems(v, gateSources).length > 0 && (await aal2RuntimeProblems(v)).length > 0;
     }],
     ['the QA-identity guard loosened (any account accepted)', async () => (await aal2RuntimeProblems(helperMut("  if (qa.has(row.email)) return null;", '  return null;'))).length > 0],
     ['the fixture rule loosened (any domain)', async () => (await aal2RuntimeProblems(helperMut('if (row.mine === true && FIXTURE_DOMAINS.includes(domainOf(row.email))) return null;', 'if (row.mine === true) return null;'))).length > 0],
     ['the transaction check dropped', async () => (await aal2RuntimeProblems(helperMut("await run(c, 'SAVEPOINT qa_aal2_guard'); ", ''))).length > 0],
     ['the role check dropped', async () => (await aal2RuntimeProblems(helperMut("      if (r.own_role !== true) throw new Error(`QA_AAL2_REFUSED: ${guardProblem({ own_role: false })}`);\n", ''))).length > 0],
-    ['the factor secret printed', async () => aal2StaticProblems(helperMut("      if (f.n === 0) {", '      if (f.n === 0) {\n        console.log(base32(crypto.randomBytes(20)));'), sources).length > 0],
+    ['the factor secret printed', async () => aal2StaticProblems(helperMut("      if (f.n === 0) {", '      if (f.n === 0) {\n        console.log(base32(crypto.randomBytes(20)));'), gateSources).length > 0],
     ['a fixed factor secret', async () => (await aal2RuntimeProblems(helperMut('base32(crypto.randomBytes(20))]);', "'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP']);"))).length > 0],
     ['a COMMIT added to a gate that uses the helper', async () => aal2StaticProblems(aal2Src, gateMut(/\.claims\([^\n]*\n/, "await c.query('COMMIT');\n")).length > 0],
     ['a gate inserting auth.sessions directly', async () => aal2StaticProblems(aal2Src, gateMut(/\.claims\([^\n]*\n/, "await c.query(`insert into auth.sessions (id, user_id) values ($1, $2)`, [a, b]);\n")).length > 0],
-    ['a gate dropping its after-run check', async () => aal2StaticProblems(aal2Src, { ...sources, [anyGate]: sources[anyGate].replace(/\.afterRun\(/g, '.afterRunX(') }).length > 0],
+    ['a gate dropping its after-run check', async () => aal2StaticProblems(aal2Src, { ...gateSources, [anyGate]: gateSources[anyGate].replace(/\.afterRun\(/g, '.afterRunX(') }).length > 0],
     ['a claim-only aal2 token back in a gate', async () => aal2StaticProblems(aal2Src, gateMut(/\.claims\([^\n]*\n/, "const FAKE = { sub: x, role: 'authenticated', aal: 'aal2' };\n")).length > 0],
-    ['a stale exception', async () => aal2StaticProblems(aal2Src, Object.fromEntries(Object.entries(sources).filter(([f]) => f !== 'scripts/live/test_mfa_session_bound.cjs'))).length > 0],
+    ['the helper called inside the committing transaction of an excepted gate (SYLIMPORT1 sweeper)', async () => aal2StaticProblems(aal2Src, { ...gateSources, 'scripts/test_syl_import1.cjs': gateSources['scripts/test_syl_import1.cjs'].replace("await c.query('COMMIT'); return ids.length", "await teamClaims(x, 'staff', y); await c.query('COMMIT'); return ids.length") }).length > 0],
+    ['a third committed transaction in the excepted gate', async () => aal2StaticProblems(aal2Src, { ...gateSources, 'scripts/test_syl_import1.cjs': gateSources['scripts/test_syl_import1.cjs'] + "\nasync function extra(c) { await c.query('COMMIT'); }\n" }).length > 0],
+    ['a claim-only aal2 token in a ROOT-level gate (RLS)', async () => aal2StaticProblems(aal2Src, { ...gateSources, 'scripts/test_sec_hotfix4_rls.cjs': gateSources['scripts/test_sec_hotfix4_rls.cjs'] + "\nconst FAKE = { sub: x, role: 'authenticated', aal: 'aal2' };\n" }).length > 0],
+    ['a ROOT-level gate dropping its after-run check (GAP2-4A)', async () => aal2StaticProblems(aal2Src, { ...gateSources, 'scripts/test_gap2_4a_syllabus.cjs': gateSources['scripts/test_gap2_4a_syllabus.cjs'].replace(/\.afterRun\(/g, '.afterRunX(') }).length > 0],
+    ['a stale exception', async () => aal2StaticProblems(aal2Src, Object.fromEntries(Object.entries(gateSources).filter(([f]) => f !== 'scripts/live/test_mfa_session_bound.cjs'))).length > 0],
   ];
   for (const [name, caught] of nc) {
     try { if (!anyGate) throw new Error('no gate uses the helper'); if (!(await caught())) m3.push(name); } catch (e) { m3.push(`${name} (${e.message})`); }
   }
   check(`Q-12 negative controls: ${nc.length - m3.length}/${nc.length} caught (COMMIT in the helper / a gate, non-QA account accepted, fixture rule loosened, transaction or role check dropped, secret printed or fixed, direct auth insert, after-run check dropped, claim-only aal2 back, stale exception)`,
     m3.length === 0, m3.join(' | '));
+
+  // ---------------------------------------------------------------- Q-13 the team-token audit is complete
+  const auditDoc = read(AUDIT_DOC);
+  const cs = claimScripts();
+  const a13 = auditProblems(auditDoc, cs);
+  check(`Q-13 every script that sets request.jwt.claims (${Object.keys(cs).length}) is classified once in ${AUDIT_DOC}; "converted" ⇔ uses the AAL2 helper; totals match`, a13.length === 0, a13.join(' | '));
+  const anyNotTeam = Object.keys(cs).find((f) => !/_qa-aal2-session\.cjs/.test(cs[f]));
+  const nc13 = [
+    ['a new script that sets claims, not in the audit', () => auditProblems(auditDoc, { ...cs, 'scripts/live/test_zz_new.cjs': "set_config('request.jwt.claims', x, true)" }).length > 0],
+    ['a row dropped from the audit', () => auditProblems(auditDoc.replace(/^\| `scripts\/test_qf1_db\.cjs`[^\n]*\n/m, ''), cs).length > 0],
+    ['a converted gate without the helper', () => auditProblems(auditDoc, { ...cs, 'scripts/test_sec_hotfix4_rls.cjs': cs['scripts/test_sec_hotfix4_rls.cjs'].replace(/_qa-aal2-session\.cjs/g, '_x.cjs') }).length > 0],
+    ['a "not team" script that starts using the helper', () => auditProblems(auditDoc, { ...cs, [anyNotTeam]: cs[anyNotTeam] + "\nrequire('./_qa-aal2-session.cjs');\n" }).length > 0],
+    ['totals that do not match', () => auditProblems(auditDoc.replace(/^Totals: \d+ converted/m, 'Totals: 99 converted'), cs).length > 0],
+  ];
+  const m13 = nc13.filter(([, caught]) => { try { return !caught(); } catch { return true; } }).map(([n]) => n);
+  check(`Q-13 negative controls: ${nc13.length - m13.length}/${nc13.length} caught (unlisted script, dropped row, converted without the helper, helper in a non-converted script, totals)`, m13.length === 0, m13.join(' | '));
 
   console.log(ok ? 'QA-EXAM-GUARD: ALL PASS' : 'QA-EXAM-GUARD: FAILURES');
   process.exit(ok ? 0 : 1);

@@ -37,7 +37,10 @@
  *   G-12 legacy tables preserved in schema retired (exam_syllabi 1, exam_topics 18, exam_unit_mappings 0,
  *        taxonomy_aliases 0; none left in public; GAP2-4c migration 084); the reconciliation workbench is removed
  *
- * Run: node scripts/test_gap2_4a_syllabus.cjs
+ * Run: node scripts/test_gap2_4a_syllabus.cjs [--local=<port>]
+ * MFA-FACTOR-REMOVED-SESSION (owner 2026-12-21): staff / admin act through a real AAL2 session row (scripts/live/
+ * _qa-aal2-session.cjs, rolled back with each transaction); G-02's negative control is the same token claiming AAL1
+ * (refused while the flag is on). --local=<port>: the throwaway local copy (stand-in QA accounts), never the project.
  */
 require('./db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
 const { safeBegin } = require('./db/live-safety.cjs'); // LIVE-LOCK-SWEEP: the one safe BEGIN (timeouts + rollback on stop)
@@ -45,6 +48,9 @@ const fs = require('fs');
 const path = require('path');
 const { Client } = require('pg');
 const { dbTarget } = require('./db/_db-env.cjs');
+const { localTarget } = require('./live/_local-throwaway.cjs');
+const AAL2 = require('./live/_qa-aal2-session.cjs');
+const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
 const { qaTopic, publishQaQuestion, readModelCountingAllExams } = require('./live/_qa-course.cjs');
 
 let passed = 0;
@@ -79,7 +85,8 @@ const CORE = ['fn_syllabus__assert_role', 'fn_syllabus__audit', 'fn_syllabus__sl
 
 (async () => {
   console.log('GAP2-4a syllabus suite');
-  const c = new Client({ ...dbTarget().pg, port: 6543 });
+  if (LOCAL && !/^\d{4,5}$/.test(LOCAL)) throw new Error('--local=<port>');
+  const c = new Client(LOCAL ? localTarget(LOCAL).pg : { ...dbTarget().pg, port: 6543 });
   c.on('error', () => {});
   await c.connect();
   const q = async (sql, p) => (await c.query(sql, p)).rows;
@@ -106,7 +113,9 @@ const CORE = ['fn_syllabus__assert_role', 'fn_syllabus__audit', 'fn_syllabus__sl
       return;
     }
     await c.query(`SET LOCAL ROLE ${who === 'anon' ? 'anon' : 'authenticated'}`);
-    await c.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify(CLAIMS[who] || {})]);
+    // '<who>Aal1': the same token (same live session row) claiming AAL1 — the negative control
+    const claims = /Aal1$/.test(who) ? AAL2.aal1Of(CLAIMS[who.slice(0, -4)]) : CLAIMS[who];
+    await c.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims || {})]);
   };
   const rpc = async (who, fnName, args) => {
     await as(who);
@@ -120,6 +129,7 @@ const CORE = ['fn_syllabus__assert_role', 'fn_syllabus__audit', 'fn_syllabus__sl
   const tx = async (fn) => {
     await safeBegin(c);
     try {
+      await aal2T.begin(c, [CLAIMS.staff, CLAIMS.admin]); // live AAL2 session rows (connection role, before any switch)
       // LIVE-REAL-ROW-WRITES: the transaction's own topics (owner role, before any role switch)
       const own = [];
       for (const k of [1, 2, 3, 4]) own.push(await qaTopic(q, qaLesson.topic_id, `gap2-4a-fixture-topic-${k}`, `GAP2-4a fixture topic ${k}`));
@@ -150,6 +160,9 @@ const CORE = ['fn_syllabus__assert_role', 'fn_syllabus__audit', 'fn_syllabus__sl
     admin: { sub: ids['qa-admin@courage-library.test'], role: 'authenticated', email: 'qa-admin@courage-library.test', app_metadata: { role: 'admin' } },
     ghostAdmin: { sub: '00000000-0000-4000-8000-0000000000e5', role: 'authenticated', app_metadata: { role: 'admin' } },
   };
+  const FLAG = await AAL2.flagOn(c);
+  const aal2T = AAL2.tracker();
+  const aal2Before = await AAL2.snapshot(c);
 
   /** a small valid draft (SECTION → 2 UNITs) for the given exam; returns ids */
   const buildValidDraft = async (examSlug, who = 'staff') => {
@@ -352,7 +365,7 @@ const CORE = ['fn_syllabus__assert_role', 'fn_syllabus__audit', 'fn_syllabus__sl
         const seen = {};
         for (const [fnName, args] of Object.entries(calls)) {
           const row = {};
-          for (const who of ['anon', 'student', 'staff']) {
+          for (const who of ['anon', 'student', 'staff', 'staffAal1']) {
             const r = await attempt(() => rpc(who, fnName, args));
             row[who] = r.ok ? 'OK' : r.code;
           }
@@ -365,14 +378,19 @@ const CORE = ['fn_syllabus__assert_role', 'fn_syllabus__audit', 'fn_syllabus__sl
           const adminOnly = fnName === 'fn_syllabus_publish' || fnName === 'fn_syllabus_archive_version';
           if (adminOnly && row.staff !== '42501') bad.push(`${fnName}: staff ${row.staff} (must be denied)`);
           if (!adminOnly && row.staff !== 'OK') bad.push(`${fnName}: staff ${row.staff} (must succeed)`);
+          // the negative control: flag on → the AAL1 token is refused like a student; flag off → it behaves as AAL2
+          if (row.staffAal1 !== (FLAG ? '42501' : row.staff)) bad.push(`${fnName}: staff at AAL1 ${row.staffAal1} (flag ${FLAG ? 'on: must be 42501' : 'off: must match AAL2'})`);
         }
         const fresh = await buildValidDraft(QA);
+        const pubA1 = await attempt(async () => { const v = await rpc('adminAal1', 'fn_syllabus_publish', [fresh.version]); throw Object.assign(new Error('undo'), { code: 'UNDO', v }); });
+        // (always undone: with the flag off it publishes, and the real publish below must still see a DRAFT)
+        if (FLAG ? pubA1.code !== '42501' : pubA1.code !== 'UNDO') bad.push(`admin publish at AAL1: ${pubA1.code} (flag ${FLAG ? 'on: must be 42501' : 'off: must reach the function'})`);
         const pub = await attempt(() => rpc('admin', 'fn_syllabus_publish', [fresh.version]));
         if (!pub.ok || !pub.value.success) bad.push(`admin publish: ${JSON.stringify(pub).slice(0, 300)}`);
         const arc = await attempt(() => rpc('admin', 'fn_syllabus_archive_version', [fresh.version]));
         if (!arc.ok || !arc.value.success) bad.push(`admin archive: ${JSON.stringify(arc)}`);
         assert(bad.length === 0, bad.join('\n        '));
-        return '8 RPCs × anon / student / staff + admin publish / archive';
+        return `8 RPCs × anon / student / staff / staff at AAL1 (${FLAG ? 'refused, flag on' : 'as AAL2, flag off'}) + admin publish / archive (AAL1 publish ${FLAG ? 'refused' : 'reaches it'})`;
       }));
 
     await test('G-03 audit: one row per successful write in the same transaction (actor = JWT subject); denied calls write none', async () =>
@@ -699,6 +717,11 @@ const CORE = ['fn_syllabus__assert_role', 'fn_syllabus__audit', 'fn_syllabus__sl
         assert(!fs.existsSync(path.join(__dirname, '..', f)), `${f} still present`);
       }
       return 'retired: exam_syllabi 1, exam_topics 18, exam_unit_mappings 0, taxonomy_aliases 0; none in public; workbench gone';
+    });
+    await test('AAL2-FIXTURE after the run: no fixture session / factor row left; the QA factor count unchanged', async () => {
+      const aal2Left = await AAL2.afterRun(c, aal2Before, aal2T, { exact: Boolean(LOCAL) });
+      assert(!aal2Left, aal2Left);
+      return `${aal2T.sessions.length} session row(s) made and rolled back; flag ${FLAG ? 'on' : 'off'}`;
     });
   } finally {
     await c.end();

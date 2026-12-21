@@ -43,7 +43,12 @@
  *   _suite-scope.cjs): touch-set md5 identical, ZERO taxonomy audit rows by the suite's actors, ZERO suite syllabus audit
  *   rows / versions outside the QA exam — an owner editing the Master tree or running an intake meanwhile never fails it.
  *
- * Run: node scripts/test_syl_import1.cjs [--offline] [--base=http://localhost:3100]
+ * Run: node scripts/test_syl_import1.cjs [--offline] [--base=http://localhost:3100] [--local=<port>]
+ * MFA-FACTOR-REMOVED-SESSION (owner 2026-12-21): in SQL, staff / admin act through a real AAL2 session row (scripts/live/
+ * _qa-aal2-session.cjs, made inside each rolled-back transaction; never in the committed sweeper / cleanup transactions);
+ * I11's negative control is the same admin token claiming AAL1 (refused while the flag is on). --local=<port>: the
+ * throwaway local copy (stand-in QA accounts, no PostgREST): the PostgREST checks (I1-I4, I10, I13, I15) are SKIPPED there,
+ * never counted as passed, and I11 imports its draft in SQL inside its own rolled-back transaction.
  */
 require('./db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
 const { safeBegin } = require('./db/live-safety.cjs'); // LIVE-LOCK-SWEEP: the one safe BEGIN (timeouts + rollback on stop)
@@ -56,6 +61,8 @@ const ts = require('typescript');
 const ROOT = path.resolve(__dirname, '..');
 const OFFLINE = process.argv.includes('--offline');
 const BASE = (process.argv.find((a) => a.startsWith('--base=')) || '').slice(7).replace(/\/$/, '');
+const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
+const AAL2 = require('./live/_qa-aal2-session.cjs');
 let passed = 0;
 let failed = 0;
 async function test(name, fn) {
@@ -285,10 +292,11 @@ const CASES = [
   // ------------------------------------------------------------------ live
   const { Client } = require('pg');
   const { dbTarget, readEnv } = require('./db/_db-env.cjs');
-  const env = readEnv();
-  const URL_ = env('NEXT_PUBLIC_SUPABASE_URL');
-  const ANON = env('NEXT_PUBLIC_SUPABASE_ANON_KEY');
-  const c = new Client({ ...dbTarget().pg, port: 6543 });
+  const env = LOCAL ? null : readEnv(); // LOCAL: no PostgREST (its checks are skipped there)
+  const URL_ = LOCAL ? '' : env('NEXT_PUBLIC_SUPABASE_URL');
+  const ANON = LOCAL ? '' : env('NEXT_PUBLIC_SUPABASE_ANON_KEY');
+  if (LOCAL && !/^\d{4,5}$/.test(LOCAL)) throw new Error('--local=<port>');
+  const c = new Client(LOCAL ? require('./live/_local-throwaway.cjs').localTarget(LOCAL).pg : { ...dbTarget().pg, port: 6543 });
   c.on('error', () => {});
   await c.connect();
   const ro = async (sql, p) => { await safeBegin(c, { readOnly: true }); try { return (await c.query(sql, p)).rows; } finally { await c.query('ROLLBACK'); } };
@@ -311,10 +319,16 @@ const CASES = [
     await safeBegin(c);
     try { return await fn(); } finally { await c.query('ROLLBACK'); }
   };
-  const asUser = async (sub, role, email) => {
+  const aal2T = AAL2.tracker();
+  /** a team member's claims with a live AAL2 session row (connection role, inside the rolled-back transaction) */
+  const teamClaims = (sub, role, email) => aal2T.claims(c, { sub, role: 'authenticated', email, app_metadata: role ? { role } : {} });
+  const asClaims = async (claims) => {
     await c.query('SET LOCAL ROLE authenticated');
-    await c.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub, role: 'authenticated', email, app_metadata: role ? { role } : {} })]);
+    await c.query(`SELECT set_config('request.jwt.claims', $1, true)`, [JSON.stringify(claims)]);
   };
+  const asUser = async (sub, role, email) => asClaims(role ? await teamClaims(sub, role, email) : { sub, role: 'authenticated', email, app_metadata: {} });
+  /** the PostgREST / project-only checks: SKIPPED on the local copy, never counted */
+  const liveTest = (name, fn) => (LOCAL ? Promise.resolve(console.log(`  SKIP  ${name} — needs PostgREST / the project database; not counted`)) : test(name, fn));
   /** calls the RPC as simulated staff inside a savepoint; returns the error (or null) */
   const rpcErr = async (examId, payload) => {
     await c.query('SAVEPOINT x');
@@ -333,6 +347,8 @@ const CASES = [
   [T1, T2, T3, T4] = await RUNFIX.createRunTopics(c, RUN, ['percentage', 'average', 'ratio-proportion', 'synonyms']);
   try {
   let draftId = null;
+  let FLAG = null;
+  let aal2Before = null;
   let qaExam = null;
   let before = null;
   let scope = null; // SYLIMPORT1-SCOPE: run window, suite actors, touch-set
@@ -363,9 +379,11 @@ const CASES = [
     for (const r of await ro(`SELECT id FROM public.exam_syllabus_versions WHERE exam_id = $1 AND status = 'DRAFT' AND version_tag = $2`, [QA, TAG])) await deleteOwnDraft(r.id, QA);
     before = await qaRows();
     assert(before.drafts === 0, `the QA exam already has ${before.drafts} DRAFT(s); archive them first`);
-    const staffTok = await token('qa-staff@courage-library.test', 'QA_STAFF_PASSWORD');
+    const staffTok = LOCAL ? null : await token('qa-staff@courage-library.test', 'QA_STAFF_PASSWORD');
+    FLAG = await AAL2.flagOn(c);
+    aal2Before = await AAL2.snapshot(c);
 
-    await test('I1 qa-staff imports a valid payload → DRAFT on the QA exam; counts match; audit row with sha256', async () => {
+    await liveTest('I1 qa-staff imports a valid payload → DRAFT on the QA exam; counts match; audit row with sha256', async () => {
       const payload = base();
       const r = await rpc(staffTok, 'fn_syllabus_import_draft', { p_exam_id: QA, p_payload: payload });
       assert(r.status === 200 && r.body && r.body.success === true, `import: ${r.status} ${r.code} ${r.message.slice(0, 200)}`);
@@ -397,7 +415,7 @@ const CASES = [
       return `v${r.body.version_number}, 6 nodes, 4 mappings, sha256 ${ver.raw_payload_hash.slice(0, 12)}…`;
     });
 
-    await test('I2 re-import while the DRAFT exists → DRAFT_EXISTS, no rows', async () => {
+    await liveTest('I2 re-import while the DRAFT exists → DRAFT_EXISTS, no rows', async () => {
       assert(draftId, 'I1 did not create a draft');
       const mid = await qaRows();
       const r = await rpc(staffTok, 'fn_syllabus_import_draft', { p_exam_id: QA, p_payload: mut((p) => { p.version_tag = 'syl-import1-second'; }) });
@@ -405,7 +423,7 @@ const CASES = [
       assert(JSON.stringify(await qaRows()) === JSON.stringify(mid), 'rows changed');
     });
 
-    await test('I3 student refused (42501 / FORBIDDEN); anon refused (401 / 42501); nothing written', async () => {
+    await liveTest('I3 student refused (42501 / FORBIDDEN); anon refused (401 / 42501); nothing written', async () => {
       const mid = await qaRows();
       const studentTok = await token('qa-student@courage-library.test', 'QA_STUDENT_PASSWORD');
       const s = await rpc(studentTok, 'fn_syllabus_import_draft', { p_exam_id: QA, p_payload: base() });
@@ -416,7 +434,7 @@ const CASES = [
       return `student ${s.status}/${s.code}; anon ${a.status}/${a.code}`;
     });
 
-    await test('I4 unknown topic → MISSING_TOPIC with the requested identifier; nothing written (validator AND RPC)', async () => {
+    await liveTest('I4 unknown topic → MISSING_TOPIC with the requested identifier; nothing written (validator AND RPC)', async () => {
       const bad = mut((p) => { p.version_tag = 'syl-import1-i4'; U0(p).topics[0].topic = 'quantitative-aptitude.percentages'; });
       const catalog = (await ro(`SELECT id, hierarchy_path path, name, is_active FROM public.canonical_taxonomy_nodes WHERE node_type = 'TOPIC'`));
       const res = C.resolveImportTopics(C.validateImportPayload(bad).payload, catalog, 'qa-syllabus-test');
@@ -534,7 +552,7 @@ const CASES = [
       return 'version + 5 nodes + mappings + audit rolled back with the 6th node';
     });
 
-    await test('I10 live: deployed function never writes taxonomy / never publishes; taxonomy unchanged; importer created a DRAFT only', async () => {
+    await liveTest('I10 live: deployed function never writes taxonomy / never publishes; taxonomy unchanged; importer created a DRAFT only', async () => {
       const fn = (await ro(`SELECT p.prosrc, p.prosecdef, p.proconfig::text cfg, coalesce(array_to_string(p.proacl, ','), '') acl FROM pg_proc p WHERE p.oid = 'public.fn_syllabus_import_draft(uuid, jsonb)'::regprocedure`))[0];
       const body = fn.prosrc.replace(/--[^\n]*/g, '');
       assert(fn.prosecdef && fn.cfg === '{"search_path=\\"\\""}', `secdef / search_path: ${fn.cfg}`);
@@ -551,22 +569,38 @@ const CASES = [
     });
 
     await test('I11 staff can import but cannot publish / archive (42501); admin publishes through fn_syllabus_publish (rolled back)', async () => {
-      assert(draftId, 'no draft');
-      const p = await rpc(staffTok, 'fn_syllabus_publish', { p_version_id: draftId });
-      assert(p.status >= 400 && p.code === '42501', `staff publish: ${p.status} ${p.code}`);
-      const a = await rpc(staffTok, 'fn_syllabus_archive_version', { p_version_id: draftId });
-      assert(a.status >= 400 && a.code === '42501', `staff archive: ${a.status} ${a.code}`);
-      assert((await ro(`SELECT status FROM public.exam_syllabus_versions WHERE id = $1`, [draftId]))[0].status === 'DRAFT', 'status changed');
+      if (!LOCAL) {
+        assert(draftId, 'no draft');
+        const p = await rpc(staffTok, 'fn_syllabus_publish', { p_version_id: draftId });
+        assert(p.status >= 400 && p.code === '42501', `staff publish: ${p.status} ${p.code}`);
+        const a = await rpc(staffTok, 'fn_syllabus_archive_version', { p_version_id: draftId });
+        assert(a.status >= 400 && a.code === '42501', `staff archive: ${a.status} ${a.code}`);
+        assert((await ro(`SELECT status FROM public.exam_syllabus_versions WHERE id = $1`, [draftId]))[0].status === 'DRAFT', 'status changed');
+      }
       const r = await rolledBack(async () => {
-        await asUser(ids['qa-admin'], 'admin', 'qa-admin@courage-library.test');
-        const res = (await c.query('SELECT public.fn_syllabus_publish($1) r', [draftId])).rows[0].r;
+        let vid = draftId;
+        if (LOCAL) { // no PostgREST: staff imports the draft in SQL, in this rolled-back transaction
+          await asUser(ids['qa-staff'], 'staff', 'qa-staff@courage-library.test');
+          vid = (await c.query('SELECT public.fn_syllabus_import_draft($1, $2) r', [QA, base()])).rows[0].r.version_id;
+          await c.query('RESET ROLE');
+        }
+        // the negative control: the same admin token (same live session row) claiming AAL1 — always undone
+        const adm = await teamClaims(ids['qa-admin'], 'admin', 'qa-admin@courage-library.test');
+        await c.query('SAVEPOINT a1');
+        let a1;
+        try { await asClaims(AAL2.aal1Of(adm)); await c.query('SELECT public.fn_syllabus_publish($1) r', [vid]); a1 = 'OK'; } catch (e) { a1 = e.code; }
+        await c.query('ROLLBACK TO SAVEPOINT a1');
         await c.query('RESET ROLE');
-        const st = (await c.query('SELECT status FROM public.exam_syllabus_versions WHERE id = $1', [draftId])).rows[0].status;
-        return { res, st };
+        await asClaims(adm);
+        const res = (await c.query('SELECT public.fn_syllabus_publish($1) r', [vid])).rows[0].r;
+        await c.query('RESET ROLE');
+        const st = (await c.query('SELECT status FROM public.exam_syllabus_versions WHERE id = $1', [vid])).rows[0].status;
+        return { res, st, a1 };
       });
+      assert(r.a1 === (FLAG ? '42501' : 'OK'), `AAL1 control: admin publish at AAL1 → ${r.a1} (flag ${FLAG ? 'on: must be 42501' : 'off: must succeed'})`);
       assert(r.res.success === true && r.st === 'PUBLISHED', `admin publish (existing flow): ${JSON.stringify(r.res).slice(0, 300)}`);
-      assert((await ro(`SELECT status FROM public.exam_syllabus_versions WHERE id = $1`, [draftId]))[0].status === 'DRAFT', 'rolled-back publish persisted');
-      return 'staff 42501 ×2; admin publish OK (rolled back)';
+      if (!LOCAL) assert((await ro(`SELECT status FROM public.exam_syllabus_versions WHERE id = $1`, [draftId]))[0].status === 'DRAFT', 'rolled-back publish persisted');
+      return `${LOCAL ? 'LOCAL: staff PostgREST part skipped; draft imported in SQL' : 'staff 42501 ×2'}; admin publish OK (rolled back); admin at AAL1 ${FLAG ? 'refused (flag on)' : 'allowed (flag off)'}`;
     });
 
     // I12 ruling (architect 2026-10-30): the historical CGL draft is checked against the LIVE master tree; a topic the owner
@@ -601,7 +635,7 @@ const CASES = [
       return `${36 - gone.size}/36 topics resolve${gone.size ? ` (${gone.size} no longer in the tree: WARN)` : ''}; RPC ${r.out.nodes} nodes / ${r.out.mappings} mappings; validate ok; ${r.rep.warning_count} warnings`;
     });
 
-    await test('I13 the run\'s fixture topics are invisible to anon / students during the run (sitemap, exams hub, QA exam hub / course, learn / exam-topic / legacy topic pages, subjects list)', async () => {
+    await liveTest('I13 the run\'s fixture topics are invisible to anon / students during the run (sitemap, exams hub, QA exam hub / course, learn / exam-topic / legacy topic pages, subjects list)', async () => {
       const [t1] = await ro(`SELECT id, slug FROM public.canonical_taxonomy_nodes WHERE hierarchy_path = $1 AND is_internal AND metadata ->> 'source' = $2`, [T1, RUNFIX.RUN_SOURCE]);
       assert(t1, 'the run fixture topic is missing or not INTERNAL');
       // data level, as the student (PostgREST, real session): no QA fixture in the subjects list (no SUBJECT is created)
@@ -626,7 +660,7 @@ const CASES = [
       return `sitemap + exams hub clean; ${urls.length} pages 404; student subjects list clean`;
     });
 
-    await test('I15 admin side: the intake matcher query and the real matcher never see this run\'s QA topics (negative control without the exclusion); Today drops QA audit rows', async () => {
+    await liveTest('I15 admin side: the intake matcher query and the real matcher never see this run\'s QA topics (negative control without the exclusion); Today drops QA audit rows', async () => {
       const { createClient } = require('@supabase/supabase-js');
       // the real matcher imports "@/…" at runtime: an alias-aware .ts loader, for this test only
       const Mod = require('module');
@@ -706,6 +740,11 @@ const CASES = [
     const problems = await suiteScopeProblems(ro, scope);
     assert(problems.length === 0, problems.join('; '));
     return `QA exam ${before.v} versions / ${before.n} nodes / ${before.m} mappings (baseline); touch-set ${scope.touchIds.length} node(s) identical; 0 suite audit rows outside the fixtures`;
+  });
+  await test('AAL2-FIXTURE after the run: no fixture session / factor row left; the QA factor count unchanged', async () => {
+    const aal2Left = await AAL2.afterRun(c, aal2Before, aal2T, { exact: Boolean(LOCAL) });
+    assert(!aal2Left, aal2Left);
+    return `${aal2T.sessions.length} session row(s) made and rolled back; flag ${FLAG ? 'on' : 'off'}`;
   });
   } finally {
     // QA-FIXTURES (b): the run's own topics go, whatever happened above

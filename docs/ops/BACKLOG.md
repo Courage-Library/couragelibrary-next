@@ -61,6 +61,21 @@ carries the old var name, so /api/health keeps working only if the reader accept
   (never the token) in `elevateToAal2` before changing anything.
 - **Why it matters:** with the team MFA flag ON, a 400 here fails every staff gate in that shard. A security-path gate,
   so it is not a SPEED-RULES-1 "flaky non-security gate".
+- **Seen again (owner 2026-12-21):** post-flip dispatch 50847259007, shard live-journeys: QA-SESSION-PROBE
+  `QS-MFACODEREJECTED` + Q-03 (16:35:59 → 16:36:35 Z, 36 s = the first code rejected, one wait to the next 30 s step, the
+  fresh code rejected again → MFA_CODE_REJECTED). The other five probes passed in the same minute (pages 16:35:42, security
+  16:35:52, dbfree 16:36:19, db 16:36:27), all with the same QA secrets.
+- **totp.cjs time-step check (21 Dec): correct.** RFC 6238 Appendix B SHA-1 vectors 6/6; the code changes exactly at a
+  30 s multiple and is stable inside the step; `secondsLeft` is right at both edges. A step boundary cannot explain the
+  second rejection either: the retry computes a fresh code one second into a new step. What the timeline does fit: several
+  shards verify the same factor with the same code in the same 30 s step, and the retry wakes every rejected shard at the
+  same second of the next step. Whether Supabase Auth refuses a code another session already used is NOT yet known.
+- **Proposed (not built; a security path, owner decides):** (1) log the rejection's HTTP status + Auth error code (never
+  the code or token) in `elevateToAal2`, so the next occurrence says why; (2) on a rejection wait for the next step plus a
+  random 2–12 s, up to 3 attempts (today: exactly +1 s, 2 attempts); (3) if replay refusal is confirmed, stagger the
+  shards' QA sign-ins or mint one AAL2 session per identity per job. Pin with the existing AUTH-HARDEN-1 stub tests
+  (a shared-code collision stub must pass on the 2nd or 3rd attempt).
+
 ## GATE-PIN-DRIFT — scripts/ci/ci-speed1-gate-pin.json is behind main for 5 live gates (found 2026-12-22)
 
 `node scripts/ci/compare-gate-counts.cjs` on the train dispatch 51040732734 (f4674ccb): 108/113 match. Behind: QA-SESSION-PROBE
@@ -118,6 +133,27 @@ transaction (reserved test domain only); the Owner positive case stays --pre / -
 exceptions; the CI pass-count pins. PARKED until the R-M flip closes. Then: --check-claims (any failure = stop), backup,
 TLS, dry run, owner "go DB", apply 184, push on "release", one live dispatch; confirm MFA-SESSION-BOUND-LIVE 11 and
 MFA-SIGNOUT-LIVE 5 PASS lines on that dispatch.
+Scope added (owner 2026-12-21, after the R-M flip; dispatch 50847259007 red): 5 more gates acted as team with an AAL1 /
+no-AAL token and are converted — RLS (P-3 / P-5 / P-8), GAP2-4A, READERS, SYLIMPORT1, PUBLISH-CONFIRM-LIVE — each with a
+negative control (the same token, same live session, claiming AAL1: refused with the flag on, as AAL2 with it off) and
+the after-run check; all 5 got `--local` (PostgREST / schema-retired checks SKIPPED there, never counted). Local proof on
+the 178 + 179 + 184 copy, flag on: all pass (GAP2-4A G-12 needs schema retired, absent locally); a copy without the
+helper call reproduces exactly the CI failure set. FLAGS-LIVE was NOT a team gate: FL-2 used a random hex username, and
+~6 % of those are refused by the username rules (six digits = phone-like; leet folding can spell a blocked word) —
+fixed (FL-2-NAME: consonants only, 0 of 1000 refused). Audit of all 60 scripts that set request.jwt.claims:
+docs/auth/MFA_TEAM_TOKEN_AUDIT.md (23 converted / 4 service-only refusal / 32 not team / 1 open), pinned by
+LIVE-WRITE-SCOPE Q-13 (5 negative controls); Q-11 now also scans the root-level gates and pins SYLIMPORT1's two committed
+cleanup transactions (COMMIT_EXCEPTIONS: the helper may never run in a committing function; 4 new controls).
+Release (owner): --check-claims, backup, TLS, dry run, "go DB", apply 184, flag ON (switched on 21 Dec ~16:40Z, rolled
+back to OFF at 17:35Z by the owner), push on "release", one dispatch where every gate is green with the flag ON.
+
+## EDITOR-LIVE-E07 — the editor suite's manual --live cleanup acts as admin with an AAL1 token (owner audit 2026-12-21)
+
+`scripts/test_gap2_4b_editor.cjs --live` (manual only; CI runs EDITOR offline) archives leftover QA drafts in E-07 as the
+QA admin with SQL claims and no AAL, in a COMMITTED transaction. With the team MFA flag on it is refused, so a manual
+--live run cannot clean up. The AAL2 helper must not be used there (it commits). Options for the owner: archive through
+the owner connection directly (the path RLS P-8 proves as `ownerArchive`, QA exam + suite tag only), or drop the manual
+mode. Listed `open` in docs/auth/MFA_TEAM_TOKEN_AUDIT.md until decided.
 
 ## ROLLBACK-CHAIN-PROBE-SAFE — priority HIGH (owner 2026-12-21; the entry itself is on feat/rbac-rb, 2026-12-20)
 
