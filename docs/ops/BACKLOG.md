@@ -2771,6 +2771,10 @@ shared by the dashboard; (2) an owner rule for several followed exams (the prima
 small route `/mock-tests/today` that resolves on tap (no shell read) and redirects to that mock, else `/mock-tests`;
 (4) point `TODAYS_MOCK_HREF` there and extend NAV-1 N-17 (+ a negative control).
 
+**Update 21 Dec 2026 (LEARN-CANONICAL L2, owner):** the phone bar's centre button is gone (bar = Home · Learn · Practice ·
+Mocks · More) and `TODAYS_MOCK_HREF` with it. The one-tap entries are now Home's "Take Mock Test" card and the Mocks tab,
+both `/mock-tests` (pinned by LEARN-CANONICAL-L2 L2-12). Step (4) becomes: point the Home card at `/mock-tests/today`.
+
 ## EXAM-UX-LIVE-1: the live-test player gets the EXAM-UX-1 layout
 
 **Status:** logged in EXAM-UX-1, 2026-11-22 (owner decision: "shared parts now, layout later").

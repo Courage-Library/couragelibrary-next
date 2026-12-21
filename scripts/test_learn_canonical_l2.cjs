@@ -21,7 +21,10 @@
  *   L2-10 lesson end: "Practice N on this topic" (primary) + "Next lesson: <name>" link (UX-FIX-1: one spelling)
  *   L2-11 nav: Learn right after Home (sidebar + phone bar), More = Current Affairs + Mistake Vault, Learn active on
  *         /learn, its lessons and /hi/learn
- *   L2-12 negative controls: each mutated copy must FAIL its check
+ *   L2-12 Home keeps a one-tap mocks entry for every student (owner 21 Dec 2026, after the centre "Today's mock" bar
+ *         button went): the dashboard renders the quick-action cards with no condition, their first card links
+ *         /mock-tests, and the phone bar's Mocks tab links /mock-tests whatever the flags. Survives the DESIGN P2 rebase.
+ *   L2-13 negative controls: each mutated copy must FAIL its check
  * Run: node scripts/test_learn_canonical_l2.cjs
  */
 const fs = require('fs');
@@ -70,6 +73,8 @@ const SRC = {
   lesson: read('components/learning/master-lesson-page.tsx'),
   nav: read('lib/nav/student-nav.ts'),
   shell: read('components/nav/student-shell.tsx'),
+  dash: read('app/(site)/dashboard/page.tsx'),
+  cards: read('components/dashboard/quick-action-cards.tsx'),
 };
 
 // ------------------------------------------------------------------------------------------------ fixtures
@@ -396,6 +401,21 @@ function checkNav(nav = SRC.nav) {
   return 'Home · Learn · Practice · Mocks · More';
 }
 
+function checkHomeMock(dash = SRC.dash, cards = SRC.cards, nav = SRC.nav) {
+  assert(/^\s*<QuickActionCards [^>]*\/>/m.test(dash), 'the dashboard renders the quick-action cards with no condition');
+  assert(/^import \{ QuickActionCards \} from "@\/components\/dashboard\/quick-action-cards";$/m.test(dash), 'the real cards');
+  assert(/return \(\s*<div className="grid[^"]*">\s*<Link href="\/mock-tests" className="group">/.test(cards), 'the first quick-action card links /mock-tests, unconditionally');
+  STUBS['@/lib/nav/visitor-nav'] = { LEARN_INDEX_READY: true };
+  const N = loadTs('lib/nav/student-nav.ts', nav);
+  delete STUBS['@/lib/nav/visitor-nav'];
+  const L = loadTs('content/nav/labels.ts');
+  for (const f of [{ practice: true, payments: false, paywall: false }, { practice: false, payments: true, paywall: true }]) {
+    const m = N.bottomItems(L.NAV_EN, f).tabs.find((i) => i.key === 'mocks');
+    assert(m && m.href === '/mock-tests', 'the phone bar keeps a Mocks tab to /mock-tests whatever the flags');
+  }
+  return 'Home "Take Mock Test" card + the Mocks tab, both /mock-tests';
+}
+
 // ------------------------------------------------------------------------------------------------ run
 (async () => {
   await test('L2-01 status words: Read / In progress / Not started only', () => checkStatus());
@@ -409,7 +429,8 @@ function checkNav(nav = SRC.nav) {
   await test('L2-09 page + list render', () => checkRender());
   await test('L2-10 lesson end: Practice N on this topic + next lesson', () => checkLessonEnd());
   await test('L2-11 nav: Learn after Home, phone bar with More', () => checkNav());
-  await test('L2-12 negative controls: each broken variant is caught', async () => {
+  await test('L2-12 Home keeps a one-tap mocks entry for every student', () => checkHomeMock());
+  await test('L2-13 negative controls: each broken variant is caught', async () => {
     const controls = [
       ['old status word "Done"', () => checkStatus(mut(SRC.model, 'COMPLETED: "Read"', 'COMPLETED: "Done"'))],
       ['a Pro badge on a lesson', () => checkFree(SRC.model, mut(SRC.client, '<StatusBadge status={lesson.status} />', '<StatusBadge status={lesson.status} />\n        <Badge tone="pro" />'))],
@@ -430,6 +451,9 @@ function checkNav(nav = SRC.nav) {
       ['lesson end back to "Practice N questions"', () => checkLessonEnd(mut(SRC.lesson, '{lessonEndPracticeLabel(practice.count)}', '{practice.label}'))],
       ['lesson end without the next lesson name', () => checkLessonEnd(mut(SRC.lesson, 'Next lesson: {nb.next.name} →', 'Next lesson'))],
       ['Learn last in the sidebar', () => checkNav(mut(mut(SRC.nav, '  if (learnReady) items.push({ key: "learn", href: "/learn", label: t.learn, icon: "learn" });\n  if (f.practice) items', '  if (f.practice) items'), '  return items;', '  if (learnReady) items.push({ key: "learn", href: "/learn", label: t.learn, icon: "learn" });\n  return items;'))],
+      ['the Home mock card behind a flag', () => checkHomeMock(mut(SRC.dash, '        <QuickActionCards ', '        {isProEnabled() && <QuickActionCards '))],
+      ['the Home mock card dropped', () => checkHomeMock(SRC.dash, mut(SRC.cards, '<Link href="/mock-tests" className="group">', '<Link href="/practice" className="group">'))],
+      ['Mocks tab only with practice on', () => checkHomeMock(SRC.dash, SRC.cards, mut(SRC.nav, '  tabs.push({ key: "mocks"', '  if (f.practice) tabs.push({ key: "mocks"'))],
       ['Learn not active on a lesson', () => checkNav(mut(SRC.nav, '(under("/learn") || under("/hi/learn"))', 'p === "/learn"'))],
     ];
     const missed = [];

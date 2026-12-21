@@ -2,8 +2,8 @@
 
 Decision #118 (owner, 11 Dec 2026). The full text lives in the owner's project; this file is the repo plan that carries it
 out. Status on 21 Dec 2026: **L1 built locally** (branch `feat/learn-canonical-l1`, waits for "release"). **L2 Learn tab
-built locally** on top of L1 (mockup approved 21 Dec 2026; fixture screenshots for approval; joins DESIGN-V2-1 P2 at the
-rebase). **L2 links** (section 4, L2-3) are next. **L3 needs explicit owner approval** (#100), step by step.
+built locally** on top of L1 (mockup approved 21 Dec 2026; fixture screenshots approved 21 Dec 2026; parked until
+the rebase onto DESIGN-V2-1 P2, then pushed on the owner's "release"). **L2 links** (section 4, L2-3) are next. **L3 needs explicit owner approval** (#100), step by step.
 
 ## 1. The decision in one screen
 
@@ -66,8 +66,8 @@ error, throw and return a non-list; the result link rules (only a `/learn` path 
 client; 13 negative controls (mutated copies must fail). The gate fails on the pre-L1 code (checked: 0/8). F4-RESULT pin
 updated to the new link call.
 
-Release class: code only (resolver, result links, sitemap): offline list + push run + prod smoke, no live dispatch
-(SPEED-RULES-1).
+Release class: code only (resolver, result links, sitemap). L1 and L2 ship together; because L2 changed three
+signed-in live checks, both ride the release train's **shared live dispatch** (owner 21 Dec 2026), no separate one.
 
 ## 4. L2: the Learn tab (built) and the links (next)
 
@@ -109,13 +109,23 @@ lessons (`fn_servable_node_lessons`, QA test content never listed), own `user_le
 Practice · Mocks · More (a native `<details>` sheet like the avatar sheet: focus, Esc, overlay). The centre "Today's mock"
 button is gone (the Mocks list still shows today's daily mock first); Mistake Vault left the avatar sheet.
 
-Gates: LEARN-CANONICAL-L2 (12 checks, 20 negative controls); NAV-1, BRAND-ICONS-1, BRAND-2, UX-FIX-1, LANDING-1,
+Gates: LEARN-CANONICAL-L2 (13 checks, 23 negative controls; L2-12 keeps Home's one-tap mocks entry, below); NAV-1, BRAND-ICONS-1, BRAND-2, UX-FIX-1, LANDING-1,
 F2-PRACTICE re-pointed (rules kept); PAGE-AUTH and SEO-1 list `/learn` as a public page; ADMIN-UX-9's byte pin of
 `master-lesson-page.tsx` re-pinned (the lesson end only); the signed-in live checks (NAV-1 student S-3/S-4 + the More
 sheet, COURSE-UX-1 U-4) re-pinned offline, run only in CI.
-**Security gate pin (owner OK needed):** SERVICE-ROLE-RPC-GRANTS pins one new call —
+**Security gate pin (owner approved 21 Dec 2026):** SERVICE-ROLE-RPC-GRANTS pins one new call —
 `service_role services/learning/learn-index.service.ts fn_servable_node_lessons` — the same function through the same
 client as seven pinned callers (master-lesson, topic-canon, coverage, …); a published-only read, cached with the "learn" tag.
+**Route budget:** `/(site)/learn/page` capped at 116.5 KiB (owner 21 Dec 2026: measured 118,785 B = 116.0 KiB + 0.5 KiB).
+**Spelling:** "Practice" kept (owner 21 Dec 2026), one spelling per UX-FIX-1.
+**Today's mock after the centre button (owner check, 21 Dec 2026):** the centre "Today's mock" button never opened today's
+mock directly — it opened `/mock-tests` (fallback, backlog NAV-TODAY-MOCK-1), which lists today's daily mock first. Every
+student keeps one-tap entries to the same page: Home's "Take Mock Test" card (rendered with no condition) and the phone
+bar's Mocks tab (whatever the flags). L2-12 pins both, so the DESIGN P2 rebase cannot drop them silently. When
+NAV-TODAY-MOCK-1 builds `/mock-tests/today`, that card is where the direct link goes.
+**Release (parked):** rebase onto main after DESIGN-V2-1 P2 lands (dashboard, nav and shell files are shared: re-run
+L2-11/L2-12 and the nav gates after the rebase), re-measure the `/learn` cap, offline list + all four server-checks modes,
+push on "release", then the train's shared live dispatch covers NAV-1 student, COURSE-UX-1 U-4 and BRAND-ICONS-1 pages.
 
 **L2-3 Every link to the canonical home.**
 
@@ -164,7 +174,7 @@ Each step is its own lane with Step 0 → approval → build. Steps that change 
 
 ## 6. Open items for the owner
 
-1. ~~The Learn tab mockup~~ approved 21 Dec 2026; fixture screenshots of the built tab for approval.
+1. ~~The Learn tab mockup~~ approved 21 Dec 2026; ~~fixture screenshots~~ and the rpc pin approved 21 Dec 2026.
 2. "Exam Bridge": which page or feature this is (nothing by that name in the code).
 3. L3-1 scope: `LESSON` only, or `TOPIC` too.
 4. Approval, step by step, for L3.
