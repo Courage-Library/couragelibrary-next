@@ -41,16 +41,17 @@
   "ONBOARD-1 (migration 177, owner GO Phase A 2026-12-19): max UNCHANGED — 177 DROPped the F0 fn_save_onboarding signature and CREATEd the new one in the same migration (same class A, search_path \"\", authenticated only), so every live count is the same as before; the F0 entry was removed after the apply. The other new 177 functions are SECURITY INVOKER (not listed).",
   "RBAC-FIX 178 (owner decisions 20 Dec 2026, docs/auth/RBAC_FIX_DESIGN.md): max total / client_executable_callable / A raised by exactly 6 for fn_is_owner, fn_has_permission, fn_my_access, fn_team_role_save, fn_team_role_archive and fn_team_member_set — NEW reviewed client entrypoints (authenticated only, auth.uid() only; the three writers refuse anyone but the Owner, MFA included); and max total raised by exactly 1 and B-service by 1 for fn_team_roles_of (service_role only, at most 1000 ids, role keys only); anon_or_public unchanged; the 7 entries carry pending_migration until 178 is applied (remove the marker in the apply change). The INVOKER helpers fn_team__mfa_ok, fn_team__audit, fn_team__role_snapshot and the five fn_team__guard_* trigger functions are not listed (no EXECUTE for any client role)",
   "RBAC-FIX 179 (owner GO 20 Dec 2026, docs/auth/RBAC_FIX_DESIGN.md §4b/§7/§9): max total raised by exactly 5 (fn_is_team + 4 *_self helpers, class A, authenticated only); the 4 two-argument faculty / member helpers move A → B-service (client EXECUTE revoked, G6): A and client_executable_callable net +1 (+5 − 4), B-service +4; anon_or_public raised by exactly 1 for fn_has_permission (anon EXECUTE, public_ok: policies TO public evaluate it; always false for anon). Before: {\"total\":144,\"client_executable_callable\":68,\"anon_or_public\":10,\"A\":68,\"C\":0,\"B-trigger\":18,\"B-service\":45,\"B-internal\":1}",
-  "RBAC-RB 180 (owner GO 20 Dec 2026, docs/auth/RBAC_FIX_DESIGN.md §13): max total / client_executable_callable / A raised by exactly 2 for fn_team_overview and fn_team_find_account — NEW reviewed client entrypoints (authenticated only, auth.uid() only; both return nothing unless fn_is_owner(), MFA included; the overview masks e-mails in the database; find_account is one exact e-mail, equality only, reason + user id only); anon_or_public / B-service unchanged; 180 applied 23 Dec 2026; its pending_migration markers are removed. Before: {\"total\":149,\"client_executable_callable\":69,\"anon_or_public\":11,\"A\":69,\"C\":0,\"B-trigger\":18,\"B-service\":49,\"B-internal\":1}"
+  "RBAC-RB 180 (owner GO 20 Dec 2026, docs/auth/RBAC_FIX_DESIGN.md §13): max total / client_executable_callable / A raised by exactly 2 for fn_team_overview and fn_team_find_account — NEW reviewed client entrypoints (authenticated only, auth.uid() only; both return nothing unless fn_is_owner(), MFA included; the overview masks e-mails in the database; find_account is one exact e-mail, equality only, reason + user id only); anon_or_public / B-service unchanged; 180 applied 23 Dec 2026; its pending_migration markers are removed. Before: {\"total\":149,\"client_executable_callable\":69,\"anon_or_public\":11,\"A\":69,\"C\":0,\"B-trigger\":18,\"B-service\":49,\"B-internal\":1}",
+  "PRIVACY-1 181 (owner decision #123, mockup #127 approved 21 Dec 2026, docs/legal/ACCOUNT_DELETION_DESIGN_2.md): max total / client_executable_callable / A raised by exactly 3 for fn_request_account_deletion, fn_restore_account and fn_account_deletion_status — NEW reviewed client entrypoints (authenticated only, auth.uid() only; the request needs the ticked box and a fresh first-factor sign-in); and max total raised by exactly 1 and B-service by 1 for fn_erase_next_account (service_role only, one request per call); anon_or_public unchanged; fn_public_identities is replaced IN PLACE (same signature, class, search_path and grants); the INVOKER helpers fn_account_deletion__blocker, fn_account_deletion__fresh_signin and fn_account_deletion__redact_payload are not listed (no EXECUTE for any client role); the 4 entries carry pending_migration until 181 is applied (remove the marker in the apply change). Before: {\"total\":151,\"client_executable_callable\":71,\"anon_or_public\":11,\"A\":71,\"C\":0,\"B-trigger\":18,\"B-service\":49,\"B-internal\":1}"
  ],
  "max": {
-  "total": 151,
-  "client_executable_callable": 71,
+  "total": 155,
+  "client_executable_callable": 74,
   "anon_or_public": 11,
-  "A": 71,
+  "A": 74,
   "C": 0,
   "B-trigger": 18,
-  "B-service": 49,
+  "B-service": 50,
   "B-internal": 1
  },
  "public_ok": [
@@ -1125,6 +1126,40 @@
    ],
    "search_path": "\"\"",
    "reason": "RBAC-RB 180: Add member — one exact e-mail (equality only, no partial search); returns reason + user id (only when addable or already a member); nothing unless fn_is_owner() (MFA included); authenticated only"
+  },
+  "fn_request_account_deletion(p_understood boolean)": {
+   "class": "A",
+   "client": [
+    "authenticated"
+   ],
+   "search_path": "\"\"",
+   "reason": "PRIVACY-1 181 (#123): the caller asks to delete their own account — auth.uid() only, the box ticked, a fresh first-factor sign-in (session amr ≤ 10 min); refuses team / staff-history / institute-owner accounts; profile hidden, app_metadata.deletion_pending, every session of the account ended; idempotent; authenticated only",
+   "pending_migration": "20261221000181_account_deletion.sql"
+  },
+  "fn_restore_account()": {
+   "class": "A",
+   "client": [
+    "authenticated"
+   ],
+   "search_path": "\"\"",
+   "reason": "PRIVACY-1 181 (#123): the caller restores their own PENDING request before erase_after (the explicit \"Restore my account\" tap) — auth.uid() only; authenticated only",
+   "pending_migration": "20261221000181_account_deletion.sql"
+  },
+  "fn_account_deletion_status()": {
+   "class": "A",
+   "client": [
+    "authenticated"
+   ],
+   "search_path": "\"\"",
+   "reason": "PRIVACY-1 181 (#123): STABLE read of the caller's own request (pending, erase date) and blocker code — auth.uid() only; authenticated only",
+   "pending_migration": "20261221000181_account_deletion.sql"
+  },
+  "fn_erase_next_account()": {
+   "class": "B-service",
+   "client": [],
+   "search_path": "\"\"",
+   "reason": "PRIVACY-1 181 (#123): the erase job — ONE due request per call (FOR UPDATE SKIP LOCKED): kept rows moved to the Deleted-user account, payer details redacted, username released, the auth account deleted (cascade), one ACCOUNT_DELETED audit row with counts only; blocked / failing requests recorded; service_role only",
+   "pending_migration": "20261221000181_account_deletion.sql"
   }
  }
 }

@@ -1,4 +1,5 @@
 import "server-only";
+import { TOMBSTONE_USER_ID } from "@/lib/privacy/account-deletion";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { teamRolesOf } from "@/lib/auth/team-roles.server";
 import { reportWriteFailure } from "@/lib/ops/write-failure";
@@ -73,7 +74,8 @@ export async function listDirectoryUsers(opts: { page: number; query: string; co
       logRead("listUsers", error.code);
       return empty;
     }
-    pageUsers = data.users as AuthUserLike[];
+    // PRIVACY-1 (migration 181): the "Deleted user" account (no e-mail, cannot sign in) is not listed
+    pageUsers = (data.users as AuthUserLike[]).filter((u) => u.id !== TOMBSTONE_USER_ID);
     // the LIST pages through every account (QA ones included, an admin may need them); the cards use `counts`
     total = typeof data.total === "number" ? data.total : pageUsers.length;
   } else {

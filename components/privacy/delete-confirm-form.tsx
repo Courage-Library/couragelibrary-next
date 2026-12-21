@@ -1,0 +1,105 @@
+"use client";
+
+import { useActionState, useCallback, useRef, useState, useTransition } from "react";
+import Script from "next/script";
+import { confirmDeleteWithGoogleAction, confirmDeleteWithPasswordAction } from "@/app/(site)/settings/account/delete/confirm/actions";
+import { DELETE_CONFIRM_PATH, DELETE_ERRORS, UNDERSTOOD_FIELD, type DeleteErrorCode } from "@/lib/privacy/account-deletion";
+import { PasswordField } from "@/components/auth/password-field";
+import { TurnstileWidget } from "@/components/auth/turnstile-widget";
+import { useCaptchaGate } from "@/components/auth/use-captcha-gate";
+import { AuthDivider, CloudflareLine, SecurityCheckCard, SecurityWaiting } from "@/components/auth/auth-ui";
+import { DANGER_CLASS, ErrorBox } from "@/components/privacy/deletion-ui";
+import type { CaptchaConfig } from "@/lib/auth/captcha";
+import type { AuthGoogleConfig } from "@/lib/auth/google-config";
+
+/**
+ * PRIVACY-1 Phase A, screen 3 (mockup 127): "Continue with Google" (only for an account with a Google sign-in, and
+ * only with Google sign-in on), "or", the password box (only for an account with a password) and the red "Delete my
+ * account" button. The Google button is Google's own (GIS, outline / large), set up like the sign-in page's but wired
+ * to the delete action; a failed Google try reloads the page in FULL (a fresh single-use nonce), with the fixed error
+ * code in ?e=. One Turnstile widget serves both, as on the sign-in page.
+ */
+export function DeleteConfirmForm({ google, captcha, hasPassword, initialError }: { google: AuthGoogleConfig; captcha: CaptchaConfig; hasPassword: boolean; initialError: DeleteErrorCode | null }) {
+  const [state, formAction, isPending] = useActionState(confirmDeleteWithPasswordAction, null);
+  const gate = useCaptchaGate(!!captcha);
+  const error = state?.error ?? (initialError ? DELETE_ERRORS[initialError] : null);
+  const code = state?.code ?? initialError ?? undefined;
+
+  return (
+    <div className="flex flex-col gap-4" data-delete-confirm="">
+      {error && <ErrorBox code={code}>{error}</ErrorBox>}
+      {google && <GoogleReauthButton clientId={google.clientId} nonceHash={google.nonceHash} getCaptchaToken={captcha ? gate.getToken : undefined} />}
+      {google && hasPassword && <AuthDivider label="or" />}
+      <form action={formAction} onSubmit={(e) => gate.guard(e)} className="flex flex-col gap-4" data-delete-password-form="">
+        <input type="hidden" name={UNDERSTOOD_FIELD} value="1" />
+        {hasPassword && <PasswordField id="delete-password" name="password" label="Password" autoComplete="current-password" />}
+        {hasPassword && (
+          <button type="submit" className={DANGER_CLASS} aria-busy={isPending} data-delete-submit="">
+            {isPending ? "Deleting…" : "Delete my account"}
+          </button>
+        )}
+        {gate.phase === "waiting" && <SecurityWaiting />}
+        {gate.phase === "failed" && <SecurityCheckCard onRetry={gate.retry} />}
+        {captcha && <TurnstileWidget siteKey={captcha.siteKey} action="login" resetKey={state} onToken={gate.onToken} onStatus={gate.onStatus} resetRef={gate.resetRef} />}
+        {captcha && <CloudflareLine />}
+      </form>
+      <p className="text-center text-body-sm text-cl-slate">You&apos;ll be signed out on all devices.</p>
+    </div>
+  );
+}
+
+function GoogleReauthButton({ clientId, nonceHash, getCaptchaToken }: { clientId: string; nonceHash: string; getCaptchaToken?: () => string | undefined }) {
+  const slot = useRef<HTMLDivElement>(null);
+  const initialised = useRef(false);
+  const [pending, startTransition] = useTransition();
+  const [failed, setFailed] = useState(false);
+
+  const setUp = useCallback(() => {
+    const gsi = window.google?.accounts?.id;
+    if (!gsi || !slot.current || initialised.current) return;
+    initialised.current = true;
+    gsi.initialize({
+      client_id: clientId,
+      nonce: nonceHash,
+      ux_mode: "popup",
+      auto_select: false,
+      cancel_on_tap_outside: true,
+      itp_support: true,
+      use_fedcm_for_button: true,
+      callback: (response) => {
+        const credential = response.credential;
+        startTransition(async () => {
+          // success redirects on the server; only a fixed-code failure comes back → full reload (fresh nonce)
+          const r = await confirmDeleteWithGoogleAction(credential, "1", getCaptchaToken?.());
+          if (!r) return;
+          setFailed(true);
+          window.location.replace(`${DELETE_CONFIRM_PATH}?${UNDERSTOOD_FIELD}=1&e=${encodeURIComponent(r.code ?? "google-failed")}`);
+        });
+      },
+    });
+    gsi.renderButton(slot.current, {
+      type: "standard",
+      theme: "outline",
+      size: "large",
+      text: "continue_with",
+      shape: "rectangular",
+      logo_alignment: "center",
+      width: Math.min(Math.max(slot.current.offsetWidth, 200), 400),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- set up ONCE per page (a fresh nonce needs a full reload)
+  }, [clientId, nonceHash, getCaptchaToken]);
+
+  return (
+    <div className="flex flex-col gap-3" data-google-reauth="">
+      <Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" onReady={setUp} />
+      <div role="group" aria-label="Continue with Google" aria-busy={pending} className="flex min-h-12 w-full items-center justify-center">
+        <div ref={slot} className="w-full max-w-[400px]" data-google-slot="" />
+      </div>
+      {(pending || failed) && (
+        <p role="status" className="text-center text-body-sm text-cl-slate">
+          Checking it&apos;s you…
+        </p>
+      )}
+    </div>
+  );
+}

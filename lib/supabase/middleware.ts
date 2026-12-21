@@ -7,6 +7,7 @@ import { sanitizeAdminPath } from "@/lib/auth/safe-redirect";
 import { getSessionState } from "@/lib/auth/session-state";
 import { authTimeoutFetch } from "@/lib/supabase/auth-fetch";
 import { AGE_CONFIRM_PATH, isAgeGateEnabled, needsAgeGate } from "@/lib/auth/age-gate";
+import { RESTORE_PATH, isDeletionPendingUser, needsRestoreGate } from "@/lib/privacy/account-deletion";
 import { returnTarget, signedInArea } from "@/lib/auth/signed-in-routes";
 import { PRIVATE_NOINDEX_VALUE } from "@/lib/seo/private-routes";
 import { PATHNAME_HEADER } from "@/lib/http/pathname-header";
@@ -98,12 +99,28 @@ export async function updateSession(request: NextRequest) {
     return redirectResponse;
   }
 
+  // PRIVACY-1 Phase A (migration 181): an account with a pending deletion (the server-written deletion flag) that
+  // signs in within the 7 days opens /account/restore first — GET page requests only; auth, API, legal pages and the
+  // pending page are exempt. No flag check: an account that is already pending is never stuck. Checked BEFORE the 18+
+  // gate, and a pending account skips the 18+ gate (no loop between /account/restore and /confirm-age).
+  const deletionPending = session.state === "user" && isDeletionPendingUser(session.user);
+  if (session.state === "user" && needsRestoreGate({ method: request.method, pathname, user: session.user })) {
+    const restoreUrl = request.nextUrl.clone();
+    restoreUrl.pathname = RESTORE_PATH;
+    restoreUrl.search = "";
+    const redirectResponse = NextResponse.redirect(restoreUrl);
+    redirectResponse.headers.set("X-Robots-Tag", PRIVATE_NOINDEX_VALUE);
+    supabaseResponse.cookies.getAll().forEach((c) => redirectResponse.cookies.set(c));
+    return redirectResponse;
+  }
+
   // AGE-18 (owner decision; flag AGE_GATE_ENABLED, default off): a signed-in user who has not confirmed 18+ opens
   // /confirm-age first (GET page requests only; auth, API and public legal pages are exempt). Decided from the session's
   // server-written 18+ flag (lib/auth/age-gate reads it; no role decision here; user-editable metadata is never trusted)
   // — no database query here; the record of truth is user_profiles.adult_confirmed_at.
   if (
     session.state === "user" &&
+    !deletionPending &&
     needsAgeGate({ enabled: isAgeGateEnabled(), method: request.method, pathname, user: session.user })
   ) {
     const ageUrl = request.nextUrl.clone();

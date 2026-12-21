@@ -314,6 +314,7 @@ jobs:
           q LESSON-QUALITY-1 node scripts/test_lesson_quality1.cjs || fail=1
           q SEO-TOPIC-CANON-1 node scripts/test_seo_topic_canon1.cjs || fail=1
           q LEGAL-PAGES-1 node scripts/test_legal_pages1.cjs || fail=1
+          q PRIVACY-1-A node scripts/test_privacy1_a.cjs || fail=1
           q SYLLABUS-MAP-B1 node scripts/test_syllabus_map_b1.cjs || fail=1
           q BACKUP-RESILIENCE-1 node scripts/test_backup_resilience1.cjs || fail=1
           q SYLLABUS-MAP-B2 node scripts/test_syllabus_map_b2.cjs || fail=1

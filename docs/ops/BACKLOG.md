@@ -2,6 +2,24 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## PRIVACY-1 Phase A — self-serve account deletion (owner, 2026-12-21: mockup #127 approved): BUILT locally on `feat/privacy-1-a`; waits for the DB slot + "go DB"
+
+- **What:** migration 181 + 5 screens + restore gate + daily erase job. Details: `docs/legal/ACCOUNT_DELETION_DESIGN_2.md`.
+  - Behind `ACCOUNT_DELETION_ENABLED` (default off) and the repository variable `ACCOUNT_ERASE_ENABLED`.
+- **Local proof (port 54331, throwaway PG17):**
+  - 181 applied; PRIVACY-181-LIVE ALL PASS, including the failure / retry path.
+  - SECDEF ratchet 8/8; RLS gate 6/6 (6 skipped: QA identities).
+  - Rollback round trip with data unchanged; a second apply is refused.
+  - 5 broken migration copies each fail their own check.
+- **Next:**
+  1. After RBAC (180) is applied, rebase. Expect conflicts in `allowlist.json` (max total) and `test_types1.cjs` (QUARANTINED list).
+  2. "go DB": backup, TLS, `--pre` on production, apply, types.
+  3. "release" with one live dispatch.
+  4. Then switch the flags on.
+- **Open owner questions:**
+  - One shared "Deleted user" account vs. one per user (IRT #105).
+  - The invoice wording (CA, Phase C).
+
 ## VERCEL-REMOVE-1 (owner, 2026-12-21): RELEASING 22 Dec IST (train position 4, after LEARN-CANONICAL); shared dispatch = the 21:00Z nightly on the final commit
 
 Built: `vercel.json` deleted (the cron is `wrangler.jsonc` triggers.crons; EXAM-FINALIZE-1 E-06 checks it and that

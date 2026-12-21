@@ -1,4 +1,5 @@
 import "server-only";
+import { TOMBSTONE_USER_ID } from "@/lib/privacy/account-deletion";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { teamRolesOf } from "@/lib/auth/team-roles.server";
 import { reportWriteFailure } from "@/lib/ops/write-failure";
@@ -43,7 +44,8 @@ export async function scanAuthAccounts(admin: Admin = createAdminServerSupabaseC
       logRead("students.scan", error.code);
       return { users, capped: false, error: true };
     }
-    users.push(...(data.users as AuthUserLike[]));
+    // PRIVACY-1 (migration 181): the "Deleted user" account is not a student
+    users.push(...(data.users as AuthUserLike[]).filter((u) => u.id !== TOMBSTONE_USER_ID));
     if (data.users.length < SCAN_PAGE_SIZE) return { users, capped: false, error: false };
   }
   return { users, capped: true, error: false };

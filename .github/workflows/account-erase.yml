@@ -1,0 +1,46 @@
+# PRIVACY-1 Phase A (migration 181): GitHub Actions only TRIGGERS the daily erase job; the work runs in the route
+# POST /api/cron/account-erase (fn_erase_next_account, one account per call, ≤ 25 per run, counts only).
+#   - auth: the one header `Authorization: Bearer $CRON_SECRET` (constant-time on the server); POST only
+#   - the only secret here is CRON_SECRET. ACCOUNT_ERASE_URL is a repository VARIABLE (a public URL) and must be exactly
+#     https://couragelibrary.in/api/cron/account-erase — any other value fails before the bearer is sent
+#   - DEPLOY-BEFORE-ACTIVATE: nothing runs on the schedule until the owner sets the repository variable
+#     ACCOUNT_ERASE_ENABLED=true, after migration 181 is applied, the app is on main and the production deploy is verified
+#   - probe (manual run, input probe=true, only while the switch is off): one POST that must answer 200 (counts, or
+#     skipped NOT_INSTALLED before 181); any other answer fails the run
+name: account-erase
+
+on:
+  schedule:
+    - cron: "30 21 * * *" # 03:00 India time
+  workflow_dispatch:
+    inputs:
+      probe:
+        description: "Probe once while ACCOUNT_ERASE_ENABLED is off: the route must answer 200"
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: account-erase
+  cancel-in-progress: false
+
+jobs:
+  trigger:
+    if: vars.ACCOUNT_ERASE_ENABLED == 'true' || (github.event_name == 'workflow_dispatch' && inputs.probe && vars.ACCOUNT_ERASE_ENABLED != 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: POST the erase route (counts only in the answer)
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          ACCOUNT_ERASE_URL: ${{ vars.ACCOUNT_ERASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CRON_SECRET}" ]; then echo "CRON_SECRET not set"; exit 1; fi
+          if [ "${ACCOUNT_ERASE_URL}" != "https://couragelibrary.in/api/cron/account-erase" ]; then echo "ACCOUNT_ERASE_URL must be https://couragelibrary.in/api/cron/account-erase"; exit 1; fi
+          code=$(curl -s -o body.json -w '%{http_code}' --max-time 90 -X POST -H "Authorization: Bearer ${CRON_SECRET}" "${ACCOUNT_ERASE_URL}")
+          echo "HTTP ${code}"
+          # the body holds counts only (never ids or user data)
+          node -e 'const b=JSON.parse(require("fs").readFileSync("body.json","utf8"));const {ok,skipped,counts,error}=b;console.log(JSON.stringify({ok,skipped,counts,error}))' || true
+          test "${code}" = "200"

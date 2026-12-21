@@ -191,7 +191,9 @@ function a1(s) {
     const b = JSON.parse(before[1]);
     // + the LATER reviewed raise RBAC-RB 180 (+2 total / client / A), with its rule line
     const r180 = a.rules.some((r) => /^RBAC-RB 180 \(owner GO 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md §13\): max total \/ client_executable_callable \/ A raised by exactly 2 for fn_team_overview and fn_team_find_account /.test(r)) ? 2 : 0;
-    const want = { ...b, total: b.total + 5 + r180, client_executable_callable: b.client_executable_callable + 1 + r180, anon_or_public: b.anon_or_public + 1, A: b.A + 1 + r180, 'B-service': b['B-service'] + 4 };
+    // + the LATER reviewed raise PRIVACY-1 181 (+4 total / +3 client / +3 A / +1 B-service), with its rule line
+    const r181 = a.rules.some((r) => /^PRIVACY-1 181 \(owner decision #123, mockup #127 approved 21 Dec 2026, docs\/legal\/ACCOUNT_DELETION_DESIGN_2\.md\): max total \/ client_executable_callable \/ A raised by exactly 3 /.test(r)) ? 1 : 0;
+    const want = { ...b, total: b.total + 5 + r180 + 4 * r181, client_executable_callable: b.client_executable_callable + 1 + r180 + 3 * r181, anon_or_public: b.anon_or_public + 1, A: b.A + 1 + r180 + 3 * r181, 'B-service': b['B-service'] + 4 + r181 };
     if (JSON.stringify(a.max) !== JSON.stringify(want)) bad.push(`max ${JSON.stringify(a.max)} ≠ documented ${JSON.stringify(want)}`);
   }
   return { ok: bad.length === 0, detail: bad.join('; ') };

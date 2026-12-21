@@ -617,8 +617,9 @@ function staticChecks() {
     assert(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), `Google action order changed: ${order}`);
     assert(!/checkCaptchaToken|captchaToken/.test(ga.replace(/_ignoredCaptchaToken/g, '')), 'the Google action checks / forwards a captcha token again');
     const mw = code(read('middleware.ts'));
-    // AUTH-UX-1 (re-pointed, rule kept): the only middleware change is the nonce for /auth/signup too; nothing Turnstile there
-    assert(/request\.method === "GET" && \(request\.nextUrl\.pathname === "\/auth\/login" \|\| request\.nextUrl\.pathname === "\/auth\/signup"\) && isGoogleSignInEnabled\(\)/.test(mw) && !/captcha/i.test(mw), 'middleware changed');
+    // AUTH-UX-1 (re-pointed, rule kept): the only middleware change is the nonce for /auth/signup too; nothing Turnstile there.
+    // PRIVACY-1 Phase A (re-pointed, rule kept): + the delete-account confirm screen, still GET-only and nothing Turnstile
+    assert(/request\.method === "GET" && \(request\.nextUrl\.pathname === "\/auth\/login" \|\| request\.nextUrl\.pathname === "\/auth\/signup" \|\| request\.nextUrl\.pathname === "\/settings\/account\/delete\/confirm"\) && isGoogleSignInEnabled\(\)/.test(mw) && !/captcha/i.test(mw), 'middleware changed');
     const pages = ['app/(site)/auth/login/page.tsx', 'app/(site)/auth/signup/page.tsx', 'app/(site)/auth/forgot-password/page.tsx'].map((f) => read(f));
     assert(pages.every((p) => /isCaptchaEnabled\(\)/.test(p) && !/^"use client"/.test(p.replace(/^﻿/, ''))), 'flag not evaluated in a server page');
     const pkg = JSON.parse(read('package.json'));

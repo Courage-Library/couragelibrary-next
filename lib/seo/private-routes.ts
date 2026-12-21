@@ -15,6 +15,8 @@ export const PRIVATE_NOINDEX_SOURCES: readonly string[] = [
   "/confirm-age",
   "/onboarding/:path*",
   "/settings/:path*",
+  // PRIVACY-1 Phase A: the pending-deletion and restore screens
+  "/account/:path*",
   // the signed-in app (personal views; they redirect or show a sign-in prompt to a visitor)
   "/dashboard/:path*",
   "/billing/:path*",

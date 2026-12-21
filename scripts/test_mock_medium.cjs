@@ -509,6 +509,7 @@ try {
         + (a.rules.some((x) => /^RBAC-FIX 178 \(owner decisions 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md\): max total \/ client_executable_callable \/ A raised by exactly 6 for fn_is_owner, /.test(x)) ? 7 : 0) // RBAC-FIX 178: +7
         + (a.rules.some((x) => /^RBAC-FIX 179 \(owner GO 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md §4b\/§7\/§9\): max total raised by exactly 5 /.test(x)) ? 5 : 0) // RBAC-FIX 179: +5
         + (a.rules.some((x) => /^RBAC-RB 180 \(owner GO 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md §13\): max total \/ client_executable_callable \/ A raised by exactly 2 for fn_team_overview and fn_team_find_account /.test(x)) ? 2 : 0) // RBAC-RB 180: +2
+        + (a.rules.some((x) => /^PRIVACY-1 181 \(owner decision #123, mockup #127 approved 21 Dec 2026, docs\/legal\/ACCOUNT_DELETION_DESIGN_2\.md\): max total \/ client_executable_callable \/ A raised by exactly 3 /.test(x)) ? 4 : 0) // PRIVACY-1 181: +4
       && ['fn_mock_build(p_mock_test_id uuid, p_plan jsonb)', 'fn_qf_guard_mock_question_version()', 'fn_public_exam_mocks(p_exam_id uuid)'].every((k) => a.functions[k])
       && /145/.test(a.functions['fn_public_exam_mocks(p_exam_id uuid)'].reason) && /MOCK-MEDIUM \(migration 163\): \+ medium/.test(a.functions['fn_public_exam_mocks(p_exam_id uuid)'].reason)
       && !Object.keys(a.functions).some((k) => /medium|eligible_counts|used_elsewhere|full_series/.test(k));

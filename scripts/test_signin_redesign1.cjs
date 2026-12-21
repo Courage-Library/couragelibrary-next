@@ -261,7 +261,9 @@ const sha = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 
  *  the auth forms, Turnstile widget / gate, Google action + button, actions, auth-errors, messages and the forgot page:
  *  owner-approved change AUTH-HARDEN-1-CAPTCHA, 2026-12-21 (decisions 1-5; rules in scripts/test_auth_harden1_captcha.cjs) */
 const AUTH_LOGIC_PINS = {
-  "middleware.ts": "b2d53c4bd0467274",
+  // AUTH-HARDEN-1-CAPTCHA (owner 21 Dec) + PRIVACY-1 Phase A (owner-approved mockup #127, 2026-12-21: the Google nonce is
+  // minted for the delete confirm screen too); merged content re-pinned on the rebase onto 9471e06f (23 Dec 2026)
+  "middleware.ts": "53f5df27781ddee9",
   "app/(site)/auth/actions.ts": "a2d12c094b8b9f4b",
   "app/(site)/auth/google-actions.ts": "2ce6204bedc1caa9",
   // ONBOARD-1 (2026-12-19): the callback sends a sign-in through postLoginTarget (AGE-18 sync + setup redirect, D2)
@@ -315,13 +317,15 @@ const AUTH_LOGIC_PINS = {
   "lib/auth/safe-redirect.ts": "3d8d128b94e4ef43",
   "lib/auth/session-state.ts": "b3e6619f5c1cd2fe",
   "lib/auth/session.ts": "3b166705a01d30d2",
-  "lib/auth/signed-in-routes.ts": "9ffff4c790abe258",
+  // PRIVACY-1 Phase A: + /settings/account/delete(/confirm) (flag) and /account/restore
+  "lib/auth/signed-in-routes.ts": "f73f6ae6e9c83d87",
   "lib/auth/signup-availability.ts": "ba7561660382e2e3",
   // RBAC-FIX R-A: team role labels for admin lists (service-role fn_team_roles_of); no sign-in logic
   "lib/auth/team-roles.server.ts": "9d130e6064d4b6fb",
   "lib/supabase/auth-fetch.ts": "4c4799d5054143b0",
   "lib/supabase/client.ts": "4649ef151d4b5623",
-  "lib/supabase/middleware.ts": "dcb8564ce7d43594",
+  // PRIVACY-1 Phase A: a pending-deletion account opens /account/restore first (before the 18+ gate)
+  "lib/supabase/middleware.ts": "30e8ad9b99fc7b45",
   "lib/supabase/page-all.ts": "48c79ca28494caa2",
   "lib/supabase/quarantine.ts": "9c59e028eac048fa",
   "lib/supabase/rpc.ts": "9576a800cea9c841",

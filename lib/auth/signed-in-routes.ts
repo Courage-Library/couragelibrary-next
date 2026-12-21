@@ -3,6 +3,7 @@ import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
 import { isPracticeEnabled } from "@/lib/practice/flag";
 import { isProfilesEnabled } from "@/lib/profile/flag";
 import { isSupportTicketsEnabled } from "@/lib/support/tickets";
+import { isAccountDeletionEnabled } from "@/lib/privacy/account-deletion";
 import { sanitizeRedirectPath } from "@/lib/auth/safe-redirect";
 
 /**
@@ -29,6 +30,11 @@ export const SIGNED_IN_ROUTES: readonly SignedInRoute[] = [
   { route: "/store" },
   { route: "/notifications" },
   { route: "/settings/profile", enabled: () => isProfilesEnabled() },
+  // PRIVACY-1 Phase A (mockup 127): the delete screens (flag ACCOUNT_DELETION_ENABLED) and the restore screen (no flag:
+  // an account that is already pending is never stuck)
+  { route: "/settings/account/delete", enabled: () => isAccountDeletionEnabled() },
+  { route: "/settings/account/delete/confirm", enabled: () => isAccountDeletionEnabled() },
+  { route: "/account/restore" },
   { route: "/help/tickets", enabled: () => isSupportTicketsEnabled() },
   { route: "/help/tickets/new", enabled: () => isSupportTicketsEnabled() },
   { route: "/mistakes" },

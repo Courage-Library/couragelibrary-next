@@ -23,7 +23,8 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
   // /auth/login must never mint, so a stale retry fails fast at the action's "missing nonce" check, before Supabase.
   let minted: string | null = null;
   // AUTH-UX-1 (owner decision 1): Create account has "Sign up with Google" (the same button + action) → the same nonce
-  if (request.method === "GET" && (request.nextUrl.pathname === "/auth/login" || request.nextUrl.pathname === "/auth/signup") && isGoogleSignInEnabled()) {
+  // PRIVACY-1 Phase A: the delete-account confirm screen re-checks the account with the same Google button → the same nonce
+  if (request.method === "GET" && (request.nextUrl.pathname === "/auth/login" || request.nextUrl.pathname === "/auth/signup" || request.nextUrl.pathname === "/settings/account/delete/confirm") && isGoogleSignInEnabled()) {
     const nonce = nonceForLoginRequest(request.cookies.get(GOOGLE_NONCE_COOKIE)?.value);
     if (nonce.minted) {
       minted = nonce.raw;

@@ -418,8 +418,9 @@ async function offline() {
   // ---------------- 2b-1a: retry after a failed attempt ----------------
   await test('T-14 static: middleware mints GET-only; button error path = full page load (google-disabled excepted)', () => {
     const m = code(read('middleware.ts'));
-    // AUTH-UX-1 (re-pointed, rule kept): GET-only, for the two pages with the Google button
-    assert(/request\.method === "GET" && \(request\.nextUrl\.pathname === "\/auth\/login" \|\| request\.nextUrl\.pathname === "\/auth\/signup"\) && isGoogleSignInEnabled\(\)/.test(m), 'mint condition is not GET-only (login + signup)');
+    // AUTH-UX-1 (re-pointed, rule kept): GET-only, for the pages with the Google button. PRIVACY-1 Phase A (re-pointed,
+    // rule kept): + the delete-account confirm screen (its Google re-check needs the same single-use nonce)
+    assert(/request\.method === "GET" && \(request\.nextUrl\.pathname === "\/auth\/login" \|\| request\.nextUrl\.pathname === "\/auth\/signup" \|\| request\.nextUrl\.pathname === "\/settings\/account\/delete\/confirm"\) && isGoogleSignInEnabled\(\)/.test(m), 'mint condition is not GET-only (login + signup + delete confirm)');
     const b = code(read('components/auth/google-signin-button.tsx'));
     assert(/window\.location\.replace\(googleRetryUrl\(/.test(b), 'error path does not reload the page in full');
     assert(!/router\.(push|replace|refresh)|useRouter/.test(b), 'soft navigation used');

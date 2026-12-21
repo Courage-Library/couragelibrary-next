@@ -5,6 +5,7 @@ import { getAppEnv } from "@/config/env";
 import { SUPPORT_EMAIL } from "@/content/support";
 import { reportWriteFailure } from "@/lib/ops/write-failure";
 import { getAppSettings, getProEnd, listProEnds } from "@/lib/payments/pro-server";
+import { hasDeletionPending } from "@/lib/privacy/account-deletion";
 import { createZeptoMail } from "./zeptomail";
 import { renderExpiry, renderReceipt, renderRefund, type RenderedEmail } from "./pro-templates";
 import { sendEvent, type EmailDeps, type EmailEvent, type EmailJobDeps, type EmailMode, type SendResult } from "./pro-emails";
@@ -114,6 +115,8 @@ function emailDeps(): EmailDeps {
     getUserEmail: async (userId) => {
       const { data, error } = await admin.auth.admin.getUserById(userId);
       if (error) throw new Error("USER_READ");
+      // PRIVACY-1 Phase A: an account with a pending deletion gets no Pro e-mails (suppressed as NO_ADDRESS)
+      if (hasDeletionPending(data.user?.app_metadata)) return null;
       return data.user?.email ?? null;
     },
     load,
