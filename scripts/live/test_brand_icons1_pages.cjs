@@ -88,7 +88,7 @@ const check = (name, ok, info) => {
         out[k] = [Math.round(r.width * 2) / 2, Math.round(r.height * 2) / 2];
       };
       document.querySelectorAll('[data-student-key]').forEach((a) => add(`nav:${a.closest('[data-student-bar]') ? 'bar' : 'side'}:${a.dataset.studentKey}`, a));
-      add('fab', document.querySelector('[data-todays-mock]'));
+      add('more', document.querySelector('[data-more-toggle]')); // LEARN-CANONICAL L2: More replaced the centre button
       const acts = document.querySelector('[data-review-actions]');
       if (acts) [...acts.querySelectorAll('a,button')].forEach((el, i) => add(`review:${i}:${el.getAttribute('aria-label') || el.textContent.trim().slice(0, 20)}`, el));
       document.querySelectorAll('a[aria-label^="Learn "], a[aria-label^="Practice "]').forEach((el, i) => add(`topic:${i}:${el.getAttribute('aria-label').split(' ')[0]}`, el));
@@ -141,14 +141,14 @@ const check = (name, ok, info) => {
         const a2 = activeNow();
         setCurrent('__none__');
         const a3 = activeNow();
-        const fab = document.querySelector('[data-todays-mock] svg[data-brand-icon="todays-mock"][data-variant="onBlue"]');
+        const fab = document.querySelector('[data-more-toggle] svg'); // LEARN-CANONICAL L2: More (a Lucide utility) replaced the centre button
         const ids = [...document.querySelectorAll('[id]')].map((e) => e.id);
         const dup = ids.filter((x, i) => ids.indexOf(x) !== i);
         const actions = ['learn', 'mistake-vault', 'practice'].map((n) => document.querySelectorAll(`main svg[data-brand-icon="${n}"]`).length);
         return { nav, a1, a2, a3, fab: !!fab, dup: [...new Set(dup)].slice(0, 3), ids: ids.length, actions };
       });
       check(`P-2 ${vp.name} exactly one visible nav icon in the active style, on the aria-current item; it follows aria-current (client navigation); none without a current item`, a.nav >= 3 && a.a1.join() === 'mocks' && a.a2.join() === 'home' && a.a3.length === 0, `${a.nav} visible · mocks→[${a.a1}] · home→[${a.a2}] · none→[${a.a3}]`);
-      check(`P-2 ${vp.name} brand icons render: centre button todays-mock on blue (phone), result actions learn / mistake-vault / practice`, (vp.width >= 1024 || a.fab) && a.actions.every((n) => n >= 1), `fab ${a.fab} · actions ${a.actions.join('/')}`);
+      check(`P-2 ${vp.name} brand icons render: the bar's More icon (phone), result actions learn / mistake-vault / practice`, (vp.width >= 1024 || a.fab) && a.actions.every((n) => n >= 1), `fab ${a.fab} · actions ${a.actions.join('/')}`);
       check(`P-3 ${vp.name} every id on the page is unique`, a.dup.length === 0, `${a.ids} ids${a.dup.length ? ' · dup ' + a.dup.join(', ') : ''}`);
     }
     if (SHOTS && vp.name === '1366x768') {

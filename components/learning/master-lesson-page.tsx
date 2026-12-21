@@ -17,6 +17,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { isPracticeEnabled } from "@/lib/practice/flag";
 import { servableTopicCounts } from "@/lib/practice/server";
 import { completedText, neighbours, practiceAction, type CourseLesson } from "@/lib/learning/course-structure";
+import { lessonEndPracticeLabel } from "@/lib/learning/learn-index";
 import { ExamCourseService, type CourseView } from "@/services/learning/course.service";
 import { getSessionState } from "@/lib/auth/session-state";
 import { getMasterLessonPage, loadMasterData } from "@/services/learning/master-lesson.service";
@@ -185,17 +186,19 @@ export async function MasterLessonPageView({ segments, language, courseSlug = nu
     ],
   };
 
+  // LEARN-CANONICAL L2 (decision 118): the lesson ends with ONE clear action — "Practice N on this topic" (the real count,
+  // at most 10) — and the next lesson of the course as a link
   const after = (
-    <div className="flex flex-wrap gap-3">
+    <div className="flex flex-col gap-2" data-lesson-end="">
       {practice && (
-        <ButtonLink href={practice.href} variant="secondary" size="lg" className="min-h-12" data-testid="lesson-practice">
-          {practice.label}
+        <ButtonLink href={practice.href} variant="primary" size="lg" className="min-h-12 self-start" data-testid="lesson-practice">
+          {lessonEndPracticeLabel(practice.count)}
         </ButtonLink>
       )}
       {nb.next && (
-        <ButtonLink href={nb.next.href} variant="primary" size="lg" className="min-h-12" data-testid="lesson-next-after">
-          Next lesson
-        </ButtonLink>
+        <Link href={nb.next.href} className="focus-ring inline-flex min-h-12 items-center self-start rounded-control text-body font-semibold text-primary-700 hover:underline" data-testid="lesson-next-after">
+          Next lesson: {nb.next.name} →
+        </Link>
       )}
     </div>
   );

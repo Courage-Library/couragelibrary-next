@@ -336,7 +336,7 @@ const ROW = (qid, vid, lang = 'en', extra = {}) => ({
     // FOOTER-1 (re-pointed, rule kept): the old footer's flag-dependent Practice / drills entries went with it (the
     // owner's footer has no practice link); THE navigation shows Practice ONLY with the flag on (sidebar + bottom bar)
     const sn = read('lib/nav/student-nav.ts');
-    assert((sn.match(/if \(f\.practice\) (?:items|left)\.push\(\{ key: "practice", href: "\/practice", label: t\.practice, icon: "practice" \}\);/g) || []).length === 2 && !/\/practice/.test(read('lib/site/footer-links.ts')), 'nav follows the flag');
+    assert((sn.match(/if \(f\.practice\) (?:items|left|tabs)\.push\(\{ key: "practice", href: "\/practice", label: t\.practice, icon: "practice" \}\);/g) || []).length === 2 && !/\/practice/.test(read('lib/site/footer-links.ts')), 'nav follows the flag');
     return 'hub · 404 · legacy reports';
   });
 

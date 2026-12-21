@@ -78,6 +78,7 @@ const PUBLIC_ROUTES = new Set([
   '/featured', '/features/mistake-vault', '/features/memory-lock',
   '/exams', '/exams/[slug]', '/exams/[slug]/[moduleSlug]', '/exams/[slug]/[moduleSlug]/[...rest]', '/exams/[slug]/course',
   '/exams/[slug]/course/[subject]', '/exams/[slug]/cycle/[cycleYear]', '/exams/[slug]/cycle/[cycleYear]/[moduleSlug]',
+  '/learn', // LEARN-CANONICAL L2: the Learn tab (public, self canonical /learn)
   '/learn/[...path]', '/hi/learn/[...path]', '/learn/topics/[topicId]',
   '/current-affairs', '/current-affairs/[slug]', '/current-affairs/date/[date]', '/current-affairs/month/[month]',
   '/mock-tests', '/practice', '/articles', '/articles/[slug]', '/courses', '/courses/[slug]', '/institutes', '/institutes/[slug]',

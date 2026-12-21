@@ -33,6 +33,7 @@ const PUBLIC = [
   '/current-affairs', '/current-affairs/[slug]', '/current-affairs/date/[date]', '/current-affairs/month/[month]',
   '/exams/[slug]', '/exams/[slug]/[moduleSlug]', '/exams/[slug]/[moduleSlug]/[...rest]', '/exams/[slug]/course', '/exams/[slug]/course/[subject]',
   '/exams/[slug]/cycle/[cycleYear]', '/exams/[slug]/cycle/[cycleYear]/[moduleSlug]',
+  '/learn', // LEARN-CANONICAL L2: the Learn tab — public (a visitor sees every lesson by subject)
   '/learn/[...path]', '/hi/learn/[...path]', '/learn/topics/[topicId]',
   '/courses', '/courses/[slug]', '/courses/[slug]/learn', // the player shows free-preview lessons (feature off today)
   '/mock-tests', '/mock-tests/[id]', '/mock-tests/[id]/leaderboard', '/live-tests', '/live-tests/[slug]',

@@ -6,9 +6,11 @@ import type { BrandIconName } from "@/lib/icons/brand-icon-data";
  * NAV-1 Stage B — pure rules of the student navigation (docs/design/NAV_V1_SPEC.md §2–§4), gated by scripts/test_nav1.cjs.
  * Owner decisions (23 Nov 2026): the shell follows the SESSION (every per-request page when signed in); avatar menu =
  * spec items + "Admin studio" (staff only) + "Billing" (payments on) + "Study preferences" (onboarding on) + the coin
- * balance in the top bar (lesson coins on); the centre "Today's mock" button → today's free daily mock, else the
- * Mocks list (spec §2) — until a reliable source exists (backlog NAV-TODAY-MOCK-1) it opens the Mocks list, which shows
- * today's daily mock first; "Results" stays hidden until a results list page exists. Only routes that exist are shown.
+ * balance in the top bar (lesson coins on); "Results" stays hidden until a results list page exists. Only routes that
+ * exist are shown.
+ * LEARN-CANONICAL L2 (owner, Learn tab mockup approved 21 Dec 2026): "Learn" right after Home in the sidebar; the phone
+ * bottom bar is Home · Learn · Practice · Mocks · More, with Current Affairs and Mistake Vault under More (it replaces
+ * the centre "Today's mock" button; the Mocks list still shows today's daily mock first).
  */
 
 export type StudentKey = "home" | "practice" | "mocks" | "currentAffairs" | "results" | "mistakeVault" | "learn";
@@ -32,30 +34,31 @@ export interface StudentFlags {
 
 /** No results list page exists yet (results live on each mock's own result page) — "Results" / "My results" stay hidden. */
 export const RESULTS_ROUTE: string | null = null;
-/** Spec §2: today's free daily mock, else the Mocks list. FALLBACK until NAV-TODAY-MOCK-1 (no reliable source yet). */
-export const TODAYS_MOCK_HREF = "/mock-tests";
 export const STUDENT_HOME = "/dashboard";
 
 export function studentItems(t: NavLabels, f: StudentFlags, learnReady: boolean = LEARN_INDEX_READY): StudentItem[] {
   const items: StudentItem[] = [{ key: "home", href: STUDENT_HOME, label: t.home, icon: "home" }];
+  if (learnReady) items.push({ key: "learn", href: "/learn", label: t.learn, icon: "learn" });
   if (f.practice) items.push({ key: "practice", href: "/practice", label: t.practice, icon: "practice" });
   items.push({ key: "mocks", href: "/mock-tests", label: t.mocks, icon: "mocks" });
   items.push({ key: "currentAffairs", href: "/current-affairs", label: t.currentAffairs, icon: "current-affairs" });
   if (RESULTS_ROUTE) items.push({ key: "results", href: RESULTS_ROUTE, label: t.results, icon: "results" });
   items.push({ key: "mistakeVault", href: "/mistakes", label: t.mistakeVault, icon: "mistake-vault", pro: f.paywall });
-  if (learnReady) items.push({ key: "learn", href: "/learn", label: t.learn, icon: "learn" });
   return items;
 }
 
 /** The phone bottom bar: Home · Practice · [centre] · Mocks · CA. */
-export function bottomItems(t: NavLabels, f: StudentFlags): { left: StudentItem[]; right: StudentItem[]; centre: { href: string; label: string; aria: string } } {
-  const left: StudentItem[] = [{ key: "home", href: STUDENT_HOME, label: t.home, icon: "home" }];
-  if (f.practice) left.push({ key: "practice", href: "/practice", label: t.practice, icon: "practice" });
-  const right: StudentItem[] = [
-    { key: "mocks", href: "/mock-tests", label: t.mocks, icon: "mocks" },
-    { key: "currentAffairs", href: "/current-affairs", label: t.ca, icon: "current-affairs" },
+/** The phone bottom bar: the tabs, then "More" (a sheet) with the rest of the student items. */
+export function bottomItems(t: NavLabels, f: StudentFlags, learnReady: boolean = LEARN_INDEX_READY): { tabs: StudentItem[]; more: StudentItem[] } {
+  const tabs: StudentItem[] = [{ key: "home", href: STUDENT_HOME, label: t.home, icon: "home" }];
+  if (learnReady) tabs.push({ key: "learn", href: "/learn", label: t.learn, icon: "learn" });
+  if (f.practice) tabs.push({ key: "practice", href: "/practice", label: t.practice, icon: "practice" });
+  tabs.push({ key: "mocks", href: "/mock-tests", label: t.mocks, icon: "mocks" });
+  const more: StudentItem[] = [
+    { key: "currentAffairs", href: "/current-affairs", label: t.currentAffairs, icon: "current-affairs" },
+    { key: "mistakeVault", href: "/mistakes", label: t.mistakeVault, icon: "mistake-vault" },
   ];
-  return { left, right, centre: { href: TODAYS_MOCK_HREF, label: t.todaysMock, aria: t.todaysMockAria } };
+  return { tabs, more };
 }
 
 export interface AccountView {
@@ -86,7 +89,6 @@ export interface MenuLink {
 export function accountLinks(t: NavLabels, a: AccountView, f: StudentFlags, studyPreferencesLabel: string, sheet: boolean): MenuLink[] {
   const out: MenuLink[] = [];
   if (sheet && RESULTS_ROUTE) out.push({ key: "results", href: RESULTS_ROUTE, label: t.myResults });
-  if (sheet) out.push({ key: "mistakeVault", href: "/mistakes", label: t.mistakeVault });
   if (a.profile) out.push({ key: "profile", href: "/settings/profile", label: t.profile });
   if (a.studyPreferences) out.push({ key: "studyPreferences", href: "/onboarding", label: studyPreferencesLabel });
   out.push({ key: "help", href: "/help", label: t.help });
@@ -112,7 +114,7 @@ export function activeStudentKey(pathname: string): StudentKey | null {
   if (under("/current-affairs")) return "currentAffairs";
   if (RESULTS_ROUTE && under(RESULTS_ROUTE)) return "results";
   if (under("/mistakes")) return "mistakeVault";
-  if (LEARN_INDEX_READY && p === "/learn") return "learn";
+  if (LEARN_INDEX_READY && (under("/learn") || under("/hi/learn"))) return "learn";
   return null;
 }
 

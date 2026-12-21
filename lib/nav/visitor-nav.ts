@@ -13,8 +13,8 @@ import type { NavLabels, NavLang } from "@/content/nav/labels";
  *   - start action: "Start free" → sign-up while public sign-up is open, else "Explore exams" → /exams (UXFIX1 X-01)
  */
 
-/** No Learn index page exists yet (app has /learn/[...path] lessons only) — flip when app/(site)/learn/page.tsx ships. */
-export const LEARN_INDEX_READY = false;
+/** The Learn index (app/(site)/learn/page.tsx, LEARN-CANONICAL L2) exists — NAV-1 N-4 keeps this equal to that route file. */
+export const LEARN_INDEX_READY = true;
 
 export const VISITOR_ROUTES = {
   exams: "/exams",

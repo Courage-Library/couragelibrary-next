@@ -13,7 +13,8 @@ require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys i
  *       page source carries NO quick-check key ("correct": … / feedback); focus mode hides the rails and survives a reload;
  *       axe 0; CLS < 0.01
  *   U-4 student: every quick check answered on the server (status shown); "Mark complete" disabled until the end is on
- *       screen; an early click → "Keep reading"; after the server time → "Lesson completed" + practice label; a reload
+ *       screen; an early click → "Keep reading"; after the server time → "Lesson completed" + practice label (LEARN-CANONICAL L2:
+ *       "Practice N on this topic"); a reload
  *       keeps it (server state); resume: the reader returns at the saved block
  *   U-5 visitor: a quick check is checked by the server; no "Mark complete"; a sign-in link
  *   U-6 coins switched off: no header balance, no "+N coins"
@@ -236,7 +237,7 @@ async function shot(page, name) {
     chk('U-4 student: checklist above the button from server state; button disabled and not primary until end + every quick check + time; then primary → "Lesson completed" (kept after reload); quick checks checked by the server; practice label honest; no coins (off)',
       qc > 0 && results.every((t) => /^(Correct|Not quite)\./.test(t)) && s0.checklistFirst && s0.disabled && !s0.primary && s0.quick === 'false'
         && s1.end === 'true' && s1.quick === 'true' && s1.time === 'false' && s1.disabled && !s1.primary
-        && s2.ready === 'true' && s2.primary && !s2.disabled && done && kept === 1 && (practice === null || /^Practice ([1-9]|10) questions?$/.test(practice.trim())) && coins === 0,
+        && s2.ready === 'true' && s2.primary && !s2.disabled && done && kept === 1 && (practice === null || /^Practice ([1-9]|10) on this topic$/.test(practice.trim())) && coins === 0,
       JSON.stringify({ qc, resultsOk: results.map((t) => /^(Correct|Not quite)\./.test(t)), s0, s1, s2, waitS, done, kept, practice, coins }));
 
     // resume: another lesson, read to the middle, wait for the throttled save, come back

@@ -362,7 +362,7 @@ async function offline() {
     // area (::after); the menu button 48 px. Stage B: the student avatar, sidebar items and tabs are 48 px.
     const navCss = read('app/nav.css');
     const ssCss = read('app/nav-student.css');
-    const header = /\.cl-ss__av \{[^}]*width: 48px;\s+height: 48px;/.test(ssCss) && /\.cl-ss__it \{[^}]*min-height: 48px;/.test(ssCss) && /\.cl-ss__tab,\s+\.cl-ss__fab \{[^}]*min-height: 56px;/.test(ssCss) ? 'className="size-12 rounded-control lg:hidden"' : '';
+    const header = /\.cl-ss__av \{[^}]*width: 48px;\s+height: 48px;/.test(ssCss) && /\.cl-ss__it \{[^}]*min-height: 48px;/.test(ssCss) && /\.cl-ss__tab \{[^}]*min-height: 56px;/.test(ssCss) /* LEARN-CANONICAL L2: the bar's tabs incl. More (the centre button is gone) */ ? 'className="size-12 rounded-control lg:hidden"' : '';
     assert(/\.cl-vh__signin \{[^}]*min-height: 48px;/.test(navCss) && /\.cl-vh__pill::after \{\s+content: "";\s+position: absolute;\s+inset: -4px 0;/.test(navCss) && /\.cl-vh__pill \{[^}]*height: 40px;/.test(navCss) && /\.cl-vh__pill--sm::after \{\s+inset: -6px 0;/.test(navCss) && /\.cl-vh__pill--sm \{\s+height: 36px;/.test(navCss) && /\.cl-vh__burger \{[^}]*width: 48px;\s+height: 48px;/.test(navCss) && /className="size-12 rounded-control lg:hidden"/.test(header), 'nav actions / menu button < 48 px');
     assert(/inline-flex min-h-12 items-center/.test(read('components/brand/wordmark.tsx')), 'wordmark link < 48 px');
     const legacy = read('components/ui/legacy/button.tsx');

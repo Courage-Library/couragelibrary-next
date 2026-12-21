@@ -33,7 +33,7 @@ import { loadExamSectionNames } from "@/lib/exams/section-names-server";
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-interface CourseData {
+export interface CourseData {
   exam: { id: string; slug: string; title: string };
   state: "AVAILABLE" | "NO_SYLLABUS";
   lessons: CourseLesson[];
@@ -97,6 +97,14 @@ async function loadCourseDataUncached(examSlug: string): Promise<CourseData | nu
 // a failed read REJECTS (never cached, never shown as "not found"): the page shows its error state ("Try again")
 const loadCourseData = (examSlug: string): Promise<CourseData | null> =>
   unstable_cache(() => loadCourseDataUncached(examSlug), ["course-ux-1", "v5" /* OFFICIAL-SECTION-NAMES-1: official section titles */, examSlug], { tags: [LEARN_CACHE_TAG], revalidate: 900 })();
+
+/**
+ * LEARN-CANONICAL L2 (decision 118): the same cached, published-only course data for the Learn tab, in ANY launch state
+ * (the tab shows a course that is not live only as "lessons that already cover this exam's topics"). A bad slug → null.
+ */
+export function learnCourseData(examSlug: string): Promise<CourseData | null> {
+  return SLUG_RE.test(examSlug || "") ? loadCourseData(examSlug) : Promise.resolve(null);
+}
 
 export interface CourseView extends CourseStructure {
   exam: { slug: string; title: string };

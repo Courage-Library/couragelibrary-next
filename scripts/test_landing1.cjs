@@ -146,7 +146,7 @@ function checkCopy(c) {
   // FOOTER-1 (re-pointed, rule kept): the landing has no footer copy of its own any more (THE public footer); its Learn
   // link appears only once the Learn index exists (lib/site/footer-links.ts, gated by FOOTER-1 F-3)
   assert(!('learn' in c.en.nav) && !('footer' in c.en) && !('footer' in c.hi), 'L4: no Learn nav item / a landing-only footer copy');
-  assert(!Object.values(c.en.nav).some((s) => /^(Learn|Lessons)$/.test(s)) && /if \(learnReady\) prepare\.push\(\{ label: "Learn", href: FOOTER_ROUTES\.learn \}\);/.test(read('lib/site/footer-links.ts')) && /export const LEARN_INDEX_READY = false;/.test(read('lib/nav/visitor-nav.ts')), 'L4: a "Learn" / "Lessons" link label (footer Learn only behind LEARN_INDEX_READY)');
+  assert(!Object.values(c.en.nav).some((s) => /^(Learn|Lessons)$/.test(s)) && /if \(learnReady\) prepare\.push\(\{ label: "Learn", href: FOOTER_ROUTES\.learn \}\);/.test(read('lib/site/footer-links.ts')) && /export const LEARN_INDEX_READY = (true|false);/.test(read('lib/nav/visitor-nav.ts')) && read('lib/nav/visitor-nav.ts').includes(`export const LEARN_INDEX_READY = ${fs.existsSync(path.join(ROOT, 'app/(site)/learn/page.tsx'))};`), 'L4: a "Learn" / "Lessons" link label (footer Learn only behind LEARN_INDEX_READY)');
   const pills = c.facts.LANDING_LIBRARY_FACTS;
   assert(pills.en.length === 5 && pills.hi.length === 5 && pills.en.includes('AC · 5G Wi-Fi') && pills.hi.includes('AC · 5G Wi-Fi'), '5 library pills, "AC · 5G Wi-Fi" as one');
   // LANDING-2: the two-tone H1 = strong + mid + grey (one sentence, the same promise)

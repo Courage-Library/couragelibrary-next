@@ -114,7 +114,15 @@ function checkStudentItems(snSrc) {
   const L = loadTs(LB_REL);
   const on = SN.studentItems(L.NAV_EN, FLAGS[0]).map((i) => i.key).join(',');
   const off = SN.studentItems(L.NAV_EN, FLAGS[1]).map((i) => i.key).join(',');
-  if (on !== 'home,practice,mocks,currentAffairs,mistakeVault' || off !== 'home,mocks,currentAffairs,mistakeVault') why.push(`items: ${on} | ${off}`);
+  // LEARN-CANONICAL L2 (owner 21 Dec 2026): "Learn" right after Home, once the Learn index exists
+  const learnOn = fs.existsSync(path.join(ROOT, 'app/(site)/learn/page.tsx'));
+  const L2 = learnOn ? 'learn,' : '';
+  if (on !== `home,${L2}practice,mocks,currentAffairs,mistakeVault` || off !== `home,${L2}mocks,currentAffairs,mistakeVault`) why.push(`items: ${on} | ${off}`);
+  // the phone bar: Home · Learn · Practice (flag) · Mocks · More (Current Affairs, Mistake Vault)
+  const barOn = SN.bottomItems(L.NAV_EN, FLAGS[0]);
+  const barOff = SN.bottomItems(L.NAV_EN, FLAGS[1]);
+  const keysOf = (list) => list.map((i) => i.key).join(',');
+  if (keysOf(barOn.tabs) !== `home,${L2}practice,mocks` || keysOf(barOff.tabs) !== `home,${L2}mocks` || keysOf(barOn.more) !== 'currentAffairs,mistakeVault' || keysOf(barOff.more) !== 'currentAffairs,mistakeVault') why.push(`bar: ${keysOf(barOn.tabs)} + more ${keysOf(barOn.more)} | ${keysOf(barOff.tabs)}`);
   const resultsPage = ['app/(site)/results/page.tsx', 'app/(site)/mock-tests/results/page.tsx'].some((p) => fs.existsSync(path.join(ROOT, p)));
   if (!resultsPage && (SN.RESULTS_ROUTE !== null || /results/.test(on + off))) why.push('Results shown although no results list page exists');
   const learnIndex = fs.existsSync(path.join(ROOT, 'app/(site)/learn/page.tsx'));
@@ -123,8 +131,7 @@ function checkStudentItems(snSrc) {
   for (const f of FLAGS) {
     SN.studentItems(L.NAV_EN, f).forEach((i) => links.add(i.href));
     const b = SN.bottomItems(L.NAV_EN, f);
-    [...b.left, ...b.right].forEach((i) => links.add(i.href));
-    links.add(b.centre.href);
+    [...b.tabs, ...b.more].forEach((i) => links.add(i.href));
     SN.accountLinks(L.NAV_EN, { name: 'X', isStaff: true, profile: true, studyPreferences: true }, f, 'Study preferences', true).forEach((l) => links.add(l.href));
   }
   links.add('/help');
@@ -170,7 +177,8 @@ function checkAccountMenu(snSrc, ss = SRC.ss) {
   const staff = { name: 'Admin', isStaff: true, profile: true, studyPreferences: true };
   if (keys(student, FLAGS[0], false) !== 'help') why.push(`student, flags off, payments off: ${keys(student, FLAGS[0], false)}`);
   if (keys(staff, FLAGS[1], false) !== 'profile,studyPreferences,help,billing,admin') why.push(`staff, flags on, payments on: ${keys(staff, FLAGS[1], false)}`);
-  if (keys(student, FLAGS[0], true) !== 'mistakeVault,help') why.push(`sheet adds Mistake Vault: ${keys(student, FLAGS[0], true)}`);
+  // LEARN-CANONICAL L2: Mistake Vault moved from the avatar sheet to the bar's More sheet — the avatar sheet adds nothing
+  if (keys(student, FLAGS[0], true) !== 'help') why.push(`the avatar sheet adds an item (Mistake Vault is under More): ${keys(student, FLAGS[0], true)}`);
   if (!/import \{ logoutAction \} from "@\/app\/\(site\)\/auth\/actions";/.test(ss) || !/<form action=\{logoutAction\} className="cl-ss__outf">\s*<button type="submit" className="cl-ss__out" data-sign-out="">/.test(ss)) why.push('Sign out must be the existing sign-out form (logoutAction), unchanged');
   if (!/data-lang-choice="en"/.test(ss) || !/data-lang-choice="hi"/.test(ss) || !/\{t\.languageNote\}/.test(ss)) why.push('Language EN | हिंदी with the "Hindi where available" note');
   if (/\/notifications|aria-label="Notifications"/.test(ss + (snSrc || SRC.sn))) why.push('a notifications bell / link (notifications do not exist yet)');
@@ -188,13 +196,20 @@ function checkStudentRender(snSrc, ssSrc) {
   if (count(html, /<aside class="cl-ss__side" aria-label="Student">/g) !== 1 || count(html, /<header class="cl-ss__top"/g) !== 1 || count(html, /<main id="main-content"/g) !== 1 || count(html, /<nav class="cl-ss__bar" aria-label="Student"/g) !== 1) why.push('one sidebar, one top bar, one main, one bottom bar');
   if (count(html, /<h1\b/g) !== 1) why.push(`the shell adds a heading (h1 count ${count(html, /<h1\b/g)})`);
   if (!/<p class="cl-ss__title" data-student-title="">Mistake Vault<\/p>/.test(html)) why.push('the top bar title = the active item (a <p>)');
-  if (count(html, /aria-current="page"[^>]*data-student-key="mistakeVault"/g) !== 1 || count(html, /aria-current="page"/g) !== 1) why.push('aria-current on the active sidebar item only');
+  // the active item: once in the sidebar, once in the bar's More sheet (Mistake Vault lives there on phones), nowhere else
+  if (count(html, /aria-current="page"[^>]*data-student-key="mistakeVault"/g) !== 2 || count(html, /aria-current="page"/g) !== 2) why.push('aria-current on the active item only (sidebar + More sheet)');
   const attr = (tag, name) => ((tag || '').match(new RegExp(`\\s${name}="([^"]*)"`)) || [])[1];
-  const fabTag = (html.match(/<a\b[^>]*class="cl-ss__fab"[^>]*>/) || [])[0];
-  const fab = [null, attr(fabTag, 'href'), (attr(fabTag, 'aria-label') || '').replace(/&#x27;/g, "'")];
-  if (fab[1] !== '/mock-tests' || fab[2] !== "Start today's free mock" || !/data-todays-mock=""/.test(fabTag || '') || !/Today&#x27;s mock|Today's mock/.test(html)) why.push(`centre button: ${fab[1]} / ${fab[2]}`);
+  if (/cl-ss__fab|data-todays-mock/.test(html)) why.push('the old centre button is still rendered');
+  const learnOn = fs.existsSync(path.join(ROOT, 'app/(site)/learn/page.tsx'));
   const tabs = [...html.matchAll(/<a\b[^>]*class="cl-ss__tab"[^>]*>/g)].map((m) => attr(m[0], 'href')).join(',');
-  if (tabs !== '/dashboard,/practice,/mock-tests,/current-affairs') why.push(`bottom bar tabs: ${tabs}`);
+  if (tabs !== `/dashboard,${learnOn ? '/learn,' : ''}/practice,/mock-tests`) why.push(`bottom bar tabs: ${tabs}`);
+  // LEARN-CANONICAL L2: "More" = a native <details> sheet after the tabs with Current Affairs + Mistake Vault, marked
+  // active while one of them is the current page
+  const more = (html.match(/<details class="cl-ss__more" data-more-menu="">[\s\S]*?<\/details>/) || [])[0] || '';
+  const moreLinks = [...more.matchAll(/<a\b[^>]*class="cl-ss__mi"[^>]*>/g)].map((m) => attr(m[0], 'href')).join(',');
+  if (!more || moreLinks !== '/current-affairs,/mistakes' || !/<summary class="cl-ss__tab" data-more-toggle="" data-more-keys="currentAffairs,mistakeVault" data-active="">/.test(more) || !/<span>More<\/span>/.test(more) || !/role="dialog" aria-label="More" data-more-panel=""/.test(more)) why.push(`More sheet: ${moreLinks || 'missing'}`);
+  const barHtml = html.slice(html.indexOf('<nav class="cl-ss__bar"'));
+  if (barHtml.indexOf('data-more-menu') < barHtml.lastIndexOf('class="cl-ss__tab" href=')) why.push('More is the last item of the bar');
   if (!/<summary class="cl-ss__av" aria-label="Account: Asha Verma" data-account-toggle=""><span aria-hidden="true">AV<\/span>/.test(html)) why.push('avatar = the user\'s own initials, labelled');
   const order = html.indexOf('</main>') < html.indexOf('<footer') && html.indexOf('<footer') < html.indexOf('cl-ss__bar');
   if (!order) why.push('the footer sits inside the padded column, before the bottom bar');
@@ -316,7 +331,8 @@ function checkLinks(vnSrc) {
   const order = [...html.matchAll(/data-nav-key="([a-zA-Z]+)"/g)].map((m) => m[1]).join(',');
   // LANDING-2 header v2 (spec §1, re-pointed, rule kept): Exams · Mock Tests · Current Affairs · Mistake Vault (· Memory
   // Lock · Store only while their flags are on — both off here, so they must not render)
-  if (order !== 'exams,mockTests,currentAffairs,mistakeVault') why.push(`desktop links: ${order}`);
+  // LEARN-CANONICAL L2: Learn (last, folded under More ▾ like the other later links) once the Learn index exists
+  if (order !== `exams,mockTests,currentAffairs,mistakeVault${learnIndex ? ',learn' : ''}`) why.push(`desktop links: ${order}`);
   const bad = [...new Set(hrefs(html))].filter((h) => h.startsWith('/') && !routeExists(h));
   if (bad.length) why.push(`header links without a route (404): ${bad.join(', ')}`);
   return { why, n: new Set(hrefs(html)).size };
@@ -434,7 +450,7 @@ function checkA11y(src) {
   });
 
   // ---------------------------------------------------------------- Stage B — the student shell + exam focus
-  await test('N-12 student items: Home, Practice (flag), Mocks, Current Affairs, Mistake Vault; Results / Learn hidden while their pages do not exist; every link routed', () => {
+  await test('N-12 student items: Home, Learn (after Home, with its page), Practice (flag), Mocks, Current Affairs, Mistake Vault; phone bar + More; Results hidden without its page; every link routed', () => {
     const { why, n } = checkStudentItems();
     assert(why.length === 0, why.join('; '));
     return `${n} distinct student links resolve`;
@@ -455,7 +471,7 @@ function checkA11y(src) {
     const why = checkAccountMenu();
     assert(why.length === 0, why.join('; '));
   });
-  await test('N-17 rendered shell: sidebar + top bar + bottom bar with the centre button → Mocks list; landmarks, aria-current, no extra h1, avatar = own initials', () => {
+  await test('N-17 rendered shell: sidebar + top bar + bottom bar Home · Learn · Practice · Mocks · More (sheet); landmarks, aria-current, no extra h1, avatar = own initials', () => {
     const why = checkStudentRender();
     assert(why.length === 0, why.join('; '));
   });
@@ -481,7 +497,7 @@ function checkA11y(src) {
       ['the landing keeps its own header', () => checkOneHeader({ ...SRC, landing: SRC.landing + '\nfunction Old() { return <header className="lp-hd" />; }\n' })],
       ['a removed nav file left behind', () => checkOneHeader({ ...SRC, removed: ['components/shell/header-bar.tsx'] })],
       ['the old header rendered for a student', () => checkOneHeader({ ...SRC, app: SRC.app + '\n<HeaderBar account={account} />\n' })],
-      ['Learn shown without a Learn index', () => checkLinks(mut(SRC.vn, 'export const LEARN_INDEX_READY = false;', 'export const LEARN_INDEX_READY = true;')).why],
+      ['the Learn flag off although the Learn index exists', () => checkLinks(mut(SRC.vn, 'export const LEARN_INDEX_READY = true;', 'export const LEARN_INDEX_READY = false;')).why],
       ['a header link to a missing route', () => checkLinks(mut(SRC.vn, 'mockTests: "/mock-tests",', 'mockTests: "/mocks-all",')).why],
       ['sign-up closed still links sign-up', () => checkAuthStates(mut(SRC.vn, ': { href: VISITOR_ROUTES.exams, label: t.exploreExams };', ': { href: VISITOR_ROUTES.signUp, label: t.startFree };'))],
       ['Exams needs JavaScript (a button)', () => checkNoJs({ ...SRC, vh: mut(SRC.vh, '<a className="cl-vh__link" href={VISITOR_ROUTES.exams}', '<button className="cl-vh__link" data-href={VISITOR_ROUTES.exams}') })],
@@ -494,7 +510,8 @@ function checkA11y(src) {
       // Stage B
       ['site nav rendered on an exam attempt route', () => checkExamFocus(mut(SRC.app, '  if (isExamFocus(pathname)) {', '  if (false && isExamFocus(pathname)) {'))],
       ['a result page treated as an attempt (no nav)', () => checkExamFocus(SRC.app, mut(SRC.sn, '/^\\/mock-tests\\/[^/]+\\/take(?:\\/|$)/', '/^\\/mock-tests\\/[^/]+\\/(?:take|result)(?:\\/|$)/'))],
-      ['Learn shown in the student nav without a Learn index', () => checkStudentItems(mut(SRC.sn, 'export function studentItems(t: NavLabels, f: StudentFlags, learnReady: boolean = LEARN_INDEX_READY)', 'export function studentItems(t: NavLabels, f: StudentFlags, learnReady: boolean = true)')).why],
+      ['Learn not right after Home', () => checkStudentItems(mut(mut(SRC.sn, '  if (learnReady) items.push({ key: "learn", href: "/learn", label: t.learn, icon: "learn" });\n  if (f.practice) items', '  if (f.practice) items'), '  items.push({ key: "mistakeVault", href: "/mistakes", label: t.mistakeVault, icon: "mistake-vault", pro: f.paywall });', '  items.push({ key: "mistakeVault", href: "/mistakes", label: t.mistakeVault, icon: "mistake-vault", pro: f.paywall });\n  if (learnReady) items.push({ key: "learn", href: "/learn", label: t.learn, icon: "learn" });')).why],
+      ['Mistake Vault dropped from the phone More sheet', () => checkStudentItems(mut(SRC.sn, '    { key: "mistakeVault", href: "/mistakes", label: t.mistakeVault, icon: "mistake-vault" },\n  ];', '  ];')).why],
       ['Results shown without a results page', () => checkStudentItems(mut(SRC.sn, 'export const RESULTS_ROUTE: string | null = null;', 'export const RESULTS_ROUTE: string | null = "/results";')).why],
       ['a notifications bell in the top bar', () => checkAccountMenu(SRC.sn, SRC.ss.replace('<CoinBalance enabled={lessonCoins} />', '<CoinBalance enabled={lessonCoins} />\n<a href="/notifications" aria-label="Notifications" />'))],
       ['PRO chip shown with the paywall off', () => checkProChip(mut(SRC.ss, 'return (await paywall) ? <span className="cl-ss__pro"', 'return true ? <span className="cl-ss__pro"'), SRC.policy, SRC.app)],
@@ -504,7 +521,8 @@ function checkA11y(src) {
       ['a new sign-out flow', () => checkAccountMenu(SRC.sn, mut(SRC.ss, '<form action={logoutAction} className="cl-ss__outf">', '<form action="/api/sign-out" className="cl-ss__outf">'))],
       ['the student shell on admin pages', () => checkBySession(mut(SRC.app, 'if (account && !pathname.startsWith("/admin")) {', 'if (account) {'))],
       ['the student shell on the cached pages', () => checkBySession(SRC.app, SRC.pub + '\n<StudentShell />\n')],
-      ['the centre button to a guessed mock', () => checkStudentRender(mut(SRC.sn, 'export const TODAYS_MOCK_HREF = "/mock-tests";', 'export const TODAYS_MOCK_HREF = "/mock-tests/today";'))],
+      ['More without Current Affairs', () => checkStudentRender(mut(SRC.sn, '    { key: "currentAffairs", href: "/current-affairs", label: t.currentAffairs, icon: "current-affairs" },\n    { key: "mistakeVault", href: "/mistakes", label: t.mistakeVault, icon: "mistake-vault" },\n  ];', '    { key: "mistakeVault", href: "/mistakes", label: t.mistakeVault, icon: "mistake-vault" },\n  ];'))],
+      ['Mistake Vault back in the avatar sheet', () => checkAccountMenu(mut(SRC.sn, '  if (a.profile) out.push(', '  if (sheet) out.push({ key: "mistakeVault", href: "/mistakes", label: t.mistakeVault });\n  if (a.profile) out.push('))],
       ['a duplicate h1 in the top bar', () => checkStudentRender(undefined, mut(SRC.ss, '<p className="cl-ss__title" data-student-title="">\n              {title}\n            </p>', '<h1 className="cl-ss__title" data-student-title="">\n              {title}\n            </h1>'))],
       ['collapse applied after paint (no pre-paint script)', () => checkCollapse({ ...SRC, layout: SRC.layout.replace('<script dangerouslySetInnerHTML={{ __html: NAV_PREFS_SCRIPT }} />', '') })],
       ['a colour literal in the student CSS', () => checkCollapse({ ...SRC, ssCss: mut(SRC.ssCss, 'background: var(--color-cl-blue-tint);', 'background: #eef0ff;') })],

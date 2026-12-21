@@ -11,7 +11,8 @@
  *   B-3  unique gradient ids: many icons (same and different names, active + current) on one page → every id distinct,
  *        every url(#…) resolves inside its own <svg>
  *   B-4  where: the student nav (sidebar + phone bar) shows THE brand icon per meaning (studentItems / bottomItems),
- *        active style only via aria-current (no fixed `active` in the shell), the centre button = todays-mock onBlue;
+ *        active style only via aria-current (no fixed `active` in the shell); LEARN-CANONICAL L2: the phone bar's More
+ *        sheet lists its items with their brand icons and More itself is a Lucide utility icon (the centre button is gone);
  *        the result actions (Learn on blue, Learn / Practice, Mistake Vault, Memory Lock) and the dashboard cards (active,
  *        26 px, cl-blue-tint tile; the "Coming soon" Memory Lock card idle) use <BrandIcon>; no stray Lucide / path map /
  *        emoji for the 9 meanings; utility icons in the touched files go through <Icon>; Results / Learn nav only behind
@@ -205,13 +206,13 @@ function checkWhere(src = SRC, overrides = {}) {
   const want = { home: 'home', practice: 'practice', mocks: 'mocks', currentAffairs: 'current-affairs', results: 'results', mistakeVault: 'mistake-vault', learn: 'learn' };
   const items = nav.studentItems(labels, { practice: true, payments: true, paywall: true }, true);
   const bar = nav.bottomItems(labels, { practice: true, payments: true, paywall: true });
-  for (const it of [...items, ...bar.left, ...bar.right]) assert(want[it.key] === it.icon, `nav ${it.key} → icon ${it.icon}`);
+  for (const it of [...items, ...bar.tabs, ...bar.more]) assert(want[it.key] === it.icon, `nav ${it.key} → icon ${it.icon}`);
   assert(nav.RESULTS_ROUTE === null ? !items.some((i) => i.key === 'results') : true, 'Results shown without a results route');
   assert(!nav.studentItems(labels, { practice: true, payments: true, paywall: true }, false).some((i) => i.key === 'learn'), 'Learn shown while the Learn index is not ready');
-  // the shell: brand icons for the items (current via aria-current), todays-mock on blue; no private path map
+  // the shell: brand icons for the items (current via aria-current), incl. the More sheet; More = a Lucide utility; no private path map
   const sh = src.shell;
   assert(/<BrandIcon name=\{it\.icon\} size=\{20\} active="current" \/>/.test(sh) && /<BrandIcon name=\{it\.icon\} size=\{22\} active="current" \/>/.test(sh), 'the sidebar / phone bar items do not use <BrandIcon … active="current">');
-  assert(/<span className="cl-ss__fab-c">\s*<BrandIcon name="todays-mock" size=\{22\} onBlue \/>/.test(sh), 'the centre button is not todays-mock on blue');
+  assert(/data-more-panel="">[\s\S]*?<BrandIcon name=\{it\.icon\} size=\{20\} active="current" \/>[\s\S]*?<\/details>/.test(sh) && /<Icon icon=\{Ellipsis\} size=\{22\} className="cl-ss__ic" \/>\s*<span>\{t\.more\}<\/span>\s*<\/summary>/.test(sh), 'the More sheet items are not brand icons / More is not a Lucide utility via <Icon>');
   assert(!/const ICONS\b|<path d=\{ICONS/.test(sh) && !/<BrandIcon\b[^>]*\bactive(?!="current")(\s|\/|=)/.test(sh), 'the shell keeps a private icon map or a fixed active icon');
   // the result actions
   assert(/<BrandIcon name="learn" size=\{16\} onBlue \/> Learn: \{topicName/.test(src.card) && /<BrandIcon name="mistake-vault" size=\{18\} \/>/.test(src.card), 'review card: Learn (on blue) / Mistake Vault are not brand icons');
@@ -348,7 +349,7 @@ test('B-8 negative controls: each broken variant is caught', () => {
     ['nav: Learn without the index flag', () => checkWhere({ ...S, nav: mut(S.nav, 'if (learnReady) items.push({ key: "learn"', 'items.push({ key: "learn"') })],
     ['shell: a fixed active icon', () => checkWhere({ ...S, shell: mut(S.shell, '<BrandIcon name={it.icon} size={20} active="current" />', '<BrandIcon name={it.icon} size={20} active />') })],
     ['shell: the private path map is back', () => checkWhere({ ...S, shell: S.shell + '\nconst ICONS = { home: "M4 11" };\n' })],
-    ['shell: centre button not on blue', () => checkWhere({ ...S, shell: mut(S.shell, '<BrandIcon name="todays-mock" size={22} onBlue />', '<BrandIcon name="todays-mock" size={22} />') })],
+    ['shell: More sheet items without their brand icons', () => checkWhere({ ...S, shell: mut(S.shell, '<BrandIcon name={it.icon} size={20} active="current" />\n                    {it.label}', '{it.label}') })],
     ['shell: a Lucide utility rendered directly', () => checkWhere({ ...S, shell: mut(S.shell, '<Icon icon={CircleHelp} className="cl-ss__ic" />', '<CircleHelp className="cl-ss__ic" />') })],
     ['result: Mistake Vault back to Lucide Archive', () => checkWhere({ ...S, card: mut(S.card, '<BrandIcon name="mistake-vault" size={18} />', '<Archive aria-hidden="true" className="size-[18px]" />') })],
     ['result: an emoji', () => checkWhere({ ...S, view: mut(S.view, '<BrandIcon name="practice" size={18} className="-mx-px" /> Practice', '<BrandIcon name="practice" size={18} className="-mx-px" /> \u{1F3AF} Practice') })],

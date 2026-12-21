@@ -135,7 +135,9 @@ const PIN = {
   'services/lessons/lesson-admin.service.ts': 'f104d0f4662714a7',
   'lib/lessons/blocks.ts': 'd6f87644cb12ffa4',
   'components/learning/lesson-blocks-renderer.tsx': '442e87d4b2437aa2',
-  'components/learning/master-lesson-page.tsx': '72c70192b17e7748',
+  // LEARN-CANONICAL L2 (owner, Learn tab mockup approved 21 Dec 2026): 72c70192… → 8e649142… — the lesson end only
+  // ("Practice N on this topic" primary + "Next lesson: <name>" link, gate LEARN-CANONICAL-L2 L2-10); renderer untouched
+  'components/learning/master-lesson-page.tsx': '8e64914242681aee',
   'services/learning/master-lesson.service.ts': '6ec740c301ff2154',
   // RBAC-FIX R-A: bd43d6c0… → ba3463a3… re-pinned (the shell takes viewer {label, searchUsers} instead of role; the account
   // badge shows the viewer's label; the breadcrumb / bar markup is unchanged — T-01 still renders the crumbs)

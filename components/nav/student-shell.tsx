@@ -3,7 +3,7 @@ import Link from "next/link";
 import { logoutAction } from "@/app/(site)/auth/actions";
 import type { NavLabels } from "@/content/nav/labels";
 import { accountLinks, activeStudentKey, bottomItems, initials, studentItems, studentTitle, STUDENT_HOME, type AccountView, type MenuLink, type StudentFlags, type StudentItem } from "@/lib/nav/student-nav";
-import { ChevronLeft, CircleHelp, Languages, LogOut } from "lucide-react";
+import { ChevronLeft, CircleHelp, Ellipsis, Languages, LogOut } from "lucide-react";
 import { BrandIcon } from "@/components/icons/brand-icon";
 import { Icon } from "@/components/icons/icon";
 import { StudentNavEnhancer } from "./student-nav-enhancer";
@@ -13,13 +13,13 @@ import { CoinBalance } from "./coin-balance";
  * NAV-1 Stage B — THE student shell (docs/design/NAV_V1_SPEC.md §2, owner-approved 23 Nov 2026) for every per-request
  * page of a signed-in user: a left sidebar ≥ 1024 px (240 / 72 px, collapse remembered client-side and applied before the
  * first paint — lib/ui/nav-prefs.ts), a top bar with the avatar menu, and < 1024 px a top bar + a bottom tab bar with the
- * centre "Today's mock" button and an avatar sheet. Exam attempts never get it (exam focus — AppShell).
+ * "More" sheet (LEARN-CANONICAL L2: Home · Learn · Practice · Mocks · More) and an avatar sheet. Exam attempts never get it (exam focus — AppShell).
  * A server component: all markup is HTML (links work without JavaScript; the avatar menu / sheet is a native <details>);
  * StudentNavEnhancer adds the collapse toggle, focus handling, the active item after client navigation and the language
  * preference. It shows only the signed-in user's own name (from the session the shell already read). Sign out = the
  * existing sign-out form (logoutAction), unchanged. Colours: cl-* tokens only (app/nav.css).
- * BRAND-ICONS-1: the nav meanings are THE brand icons (active style on the aria-current item only), the centre button is
- * todays-mock on blue; help / collapse / language / sign out are Lucide utility icons via <Icon>.
+ * BRAND-ICONS-1: the nav meanings are THE brand icons (active style on the aria-current item only); More / help /
+ * collapse / language / sign out are Lucide utility icons via <Icon>.
  */
 
 function Brand({ variant }: { variant: "side" | "phone" }) {
@@ -203,18 +203,30 @@ export function StudentShell({ t, account, flags, paywall, pathname, lessonCoins
       </div>
 
       <nav className="cl-ss__bar" aria-label={t.studentNav} data-student-bar="">
-        {bar.left.map((it) => (
+        {bar.tabs.map((it) => (
           <BarItem key={it.key} it={it} current={active === it.key} />
         ))}
-        <Link className="cl-ss__fab" href={bar.centre.href} aria-label={bar.centre.aria} data-todays-mock="">
-          <span className="cl-ss__fab-c">
-            <BrandIcon name="todays-mock" size={22} onBlue />
-          </span>
-          <span aria-hidden="true">{bar.centre.label}</span>
-        </Link>
-        {bar.right.map((it) => (
-          <BarItem key={it.key} it={it} current={active === it.key} />
-        ))}
+        {/* LEARN-CANONICAL L2: "More" — a sheet (native <details>, like the avatar sheet) with the other student items */}
+        <details className="cl-ss__more" data-more-menu="">
+          <summary className="cl-ss__tab" data-more-toggle="" data-more-keys={bar.more.map((it) => it.key).join(",")} data-active={bar.more.some((it) => it.key === active) ? "" : undefined}>
+            <Icon icon={Ellipsis} size={22} className="cl-ss__ic" />
+            <span>{t.more}</span>
+          </summary>
+          <div className="cl-ss__backdrop" data-more-backdrop="" aria-hidden="true" />
+          <div className="cl-ss__menu" role="dialog" aria-label={t.more} data-more-panel="">
+            <span className="cl-ss__grab" aria-hidden="true" />
+            <ul className="cl-ss__links">
+              {bar.more.map((it) => (
+                <li key={it.key}>
+                  <Link className="cl-ss__mi" href={it.href} aria-current={active === it.key ? "page" : undefined} data-student-key={it.key}>
+                    <BrandIcon name={it.icon} size={20} active="current" />
+                    {it.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </details>
       </nav>
       <StudentNavEnhancer />
     </div>

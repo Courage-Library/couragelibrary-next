@@ -1,8 +1,9 @@
-# LEARN-CANONICAL: Step 1 plan (L1 built, L2 and L3 planned)
+# LEARN-CANONICAL: Step 1 plan (L1 + L2 Learn tab built, L2 links and L3 planned)
 
 Decision #118 (owner, 11 Dec 2026). The full text lives in the owner's project; this file is the repo plan that carries it
-out. Status on 21 Dec 2026: **L1 built locally** (branch `feat/learn-canonical-l1`, waits for "release"). **L2 waits** for
-the owner's Learn tab mockup and DESIGN-V2-1 P2. **L3 needs explicit owner approval** (#100), step by step.
+out. Status on 21 Dec 2026: **L1 built locally** (branch `feat/learn-canonical-l1`, waits for "release"). **L2 Learn tab
+built locally** on top of L1 (mockup approved 21 Dec 2026; fixture screenshots for approval; joins DESIGN-V2-1 P2 at the
+rebase). **L2 links** (section 4, L2-3) are next. **L3 needs explicit owner approval** (#100), step by step.
 
 ## 1. The decision in one screen
 
@@ -68,29 +69,53 @@ updated to the new link call.
 Release class: code only (resolver, result links, sitemap): offline list + push run + prod smoke, no live dispatch
 (SPEED-RULES-1).
 
-## 4. L2: the Learn tab and the links (waits for the owner's mockup + DESIGN-V2-1 P2)
+## 4. L2: the Learn tab (built) and the links (next)
 
-Order: DESIGN-V2-1 P2 lands first (its branch `feat/design-v2-1-p2` changes `app/(site)/dashboard/page.tsx`), then the
-owner's mockup, then L2 in its own worktree. Each item is UI or read-only code; no migration is expected. If one turns
-out to need a database read model, it moves to L3 instead.
+Owner answers (21 Dec 2026, mockup approved): "Learn" right after Home in the sidebar; topics without a lesson stay
+listed ("Lesson coming soon" + "Practice 10"); phone bottom bar Home · Learn · Practice · Mocks · More (Current Affairs +
+Mistake Vault under More). No migration.
 
-**L2-1 Learn tab (सीखें) on the dashboard.** Reads that already exist:
+**L2-1 Learn tab — built.** `/learn` (`app/(site)/learn/page.tsx`), loader `services/learning/learn-index.service.ts`,
+pure model `lib/learning/learn-index.ts`, list + search `components/learning/learn-index-client.tsx`. Reads only what
+exists: the student's exams (`fn_get_my_onboarding`, picks first, at most 3), the cached course data
+(`learnCourseData` = the course service's published-only data in any launch state), `isCourseLive`, the servable master
+lessons (`fn_servable_node_lessons`, QA test content never listed), own `user_lesson_progress`.
 
-- Which exam: the onboarding choice (`getOnboardingState` → `answers.examIds`); the exam switch lists those exams.
-- The course: `fn_exam_course_outline(exam)` when `exam_course_launches` is LIVE (today 1 exam), through the
-  existing `course.service` (`buildCourseStructure`: Subject → Topic → Lesson in master order).
-- **Open question for the mockup:** what the tab shows for a student with no exam chosen, or whose exam has no LIVE
-  course. Options: all servable lessons by subject (`fn_servable_node_lessons`), or a "choose your exam" prompt.
-- "Lesson read" tick: `user_lesson_progress` (own rows, one record per lesson, `COMPLETED`); "continue" uses the same
-  rule as `next-step.service`.
-- Language: `userContentLanguage()` plus each lesson's Hindi flag (`hi_current`); links through `courseLessonHref`. Today
-  every lesson shows "Hindi coming soon" for a Hindi reader (0 Hindi published).
-- No lock badge on any lesson (#118). The tab must not read Pro.
-- The labels "Learn" / "सीखें" are new strings (none exist yet).
+| State | What the tab shows |
+|---|---|
+| Course LIVE | every syllabus topic: lessons (Read / In progress / Not started, Open / Continue / Start) and coming-soon topics with "Practice N"; links keep `?course=` so the lesson ends with the next lesson |
+| Course not live | "<exam> lessons are being written" + only the lessons that already cover that exam's topics |
+| Not live, no lesson | "No lessons for <exam> yet" + "See all lessons" (`/learn?exam=all`) |
+| No exam (or a visitor) | all lessons by subject + "Choose exam" |
 
-**L2-2 "Practise 10 on this topic" at the end of every lesson.** The lesson page already ends with
-`practiceAction(topicId, count)`, which asks for 10 (`n=10`) and is labelled "Practice N questions". L2 changes only the
-label to the decision's wording and keeps the real count rule (a topic with fewer questions says how many).
+- Exam picker only with 2–3 exams (`?exam=<slug>`, only the student's own exams). "Counts for" only for the student's own
+  other exams whose course has the lesson. Search: every word in the lesson title or topic name, over the loaded lessons;
+  "Search all exams" → `/learn?exam=all&q=…`.
+- Hindi medium: the `/hi/learn` lesson when a Hindi version is published, else the English one tagged "Hindi coming soon".
+  Lesson titles stay English (no Hindi titles are published yet).
+- No lock and no Pro tag; the loader never reads access.
+- Current-affairs topics are not listed in the tab (they are not lessons; Current Affairs is under More).
+- "Choose exam": `/settings/exams` is ONBOARD-1 Phase C (not on main). Until it ships the card opens `/onboarding`
+  (onboarding on) or `/exams`; flip `SETTINGS_EXAMS_READY` with that route (gate L2-07 checks they agree).
+- `LEARN_INDEX_READY` is now true: Learn also appears in the visitor header (folded under More ▾) and the footer, per the
+  NAV-1 rule.
+- Spelling: decision 118 writes "Practise"; the site keeps one spelling (UX-FIX-1 X-10), so the labels read "Practice 10"
+  and "Practice 10 on this topic".
+
+**L2-2 lesson end — built.** "Practice N on this topic" (primary, the real count, at most 10) + "Next lesson: <name>"
+(link) when the lesson is opened from a live course.
+
+**Nav — built.** Sidebar Home · Learn · Practice · Mocks · Current Affairs · Mistake Vault; phone bar Home · Learn ·
+Practice · Mocks · More (a native `<details>` sheet like the avatar sheet: focus, Esc, overlay). The centre "Today's mock"
+button is gone (the Mocks list still shows today's daily mock first); Mistake Vault left the avatar sheet.
+
+Gates: LEARN-CANONICAL-L2 (12 checks, 20 negative controls); NAV-1, BRAND-ICONS-1, BRAND-2, UX-FIX-1, LANDING-1,
+F2-PRACTICE re-pointed (rules kept); PAGE-AUTH and SEO-1 list `/learn` as a public page; ADMIN-UX-9's byte pin of
+`master-lesson-page.tsx` re-pinned (the lesson end only); the signed-in live checks (NAV-1 student S-3/S-4 + the More
+sheet, COURSE-UX-1 U-4) re-pinned offline, run only in CI.
+**Security gate pin (owner OK needed):** SERVICE-ROLE-RPC-GRANTS pins one new call —
+`service_role services/learning/learn-index.service.ts fn_servable_node_lessons` — the same function through the same
+client as seven pinned callers (master-lesson, topic-canon, coverage, …); a published-only read, cached with the "learn" tag.
 
 **L2-3 Every link to the canonical home.**
 
@@ -139,7 +164,7 @@ Each step is its own lane with Step 0 → approval → build. Steps that change 
 
 ## 6. Open items for the owner
 
-1. The Learn tab mockup, including the empty state (no exam chosen / exam course not LIVE).
+1. ~~The Learn tab mockup~~ approved 21 Dec 2026; fixture screenshots of the built tab for approval.
 2. "Exam Bridge": which page or feature this is (nothing by that name in the code).
 3. L3-1 scope: `LESSON` only, or `TOPIC` too.
 4. Approval, step by step, for L3.

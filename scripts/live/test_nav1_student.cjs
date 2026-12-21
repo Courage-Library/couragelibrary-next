@@ -178,22 +178,24 @@ const check = (name, ok, info) => {
     await page.waitForTimeout(700);
     const p = await page.evaluate(() => {
       const bar = document.querySelector('.cl-ss__bar');
-      const fab = document.querySelector('[data-todays-mock] .cl-ss__fab-c');
+      // LEARN-CANONICAL L2: Home · Learn · Practice · Mocks · More (a sheet with Current Affairs + Mistake Vault)
+      const more = bar.querySelector('[data-more-toggle]');
       const b = bar.getBoundingClientRect();
       return {
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         side: getComputedStyle(document.querySelector('.cl-ss__side')).display,
-        tabs: [...bar.querySelectorAll('a')].map((a) => a.getAttribute('href')).join(','),
-        fab: fab ? Math.round(fab.getBoundingClientRect().width) : 0,
-        fabAria: document.querySelector('[data-todays-mock]').getAttribute('aria-label'),
-        small: [...bar.querySelectorAll('a')].filter((a) => a.getBoundingClientRect().height < 48 || a.getBoundingClientRect().width < 48).length,
+        tabs: [...bar.querySelectorAll(':scope > a.cl-ss__tab')].map((a) => a.getAttribute('href')).join(','),
+        more: more ? more.textContent.trim() : null,
+        moreLinks: [...bar.querySelectorAll('[data-more-panel] a')].map((a) => a.getAttribute('href')).join(','),
+        oldCentre: !!document.querySelector('[data-todays-mock]'),
+        small: [...bar.querySelectorAll('.cl-ss__tab')].filter((a) => a.getBoundingClientRect().height < 48 || a.getBoundingClientRect().width < 48).length,
         barTop: Math.round(b.top),
         top: Math.round(document.querySelector('.cl-ss__top').getBoundingClientRect().height),
         current: [...bar.querySelectorAll('[aria-current="page"]')].map((a) => a.getAttribute('href')).join(','),
       };
     });
     if (w === 390) await shot(page, 'student-phone-bottom-bar');
-    check(`S-3 ${w}: bottom bar Home · Practice · Today's mock · Mocks · CA; centre → /mock-tests, 56 px, labelled; no sidebar; no overflow`, p.overflow <= 0 && p.side === 'none' && /^\/dashboard,(\/practice,)?\/mock-tests,\/mock-tests,\/current-affairs$/.test(p.tabs) && p.fab === 56 && p.fabAria === "Start today's free mock" && p.small === 0 && p.current === '/dashboard' && p.top === 58, JSON.stringify(p));
+    check(`S-3 ${w}: bottom bar Home · Learn · Practice · Mocks · More (Current Affairs + Mistake Vault in the sheet); targets ≥ 48 px; no sidebar; no overflow`, p.overflow <= 0 && p.side === 'none' && /^\/dashboard,\/learn,(\/practice,)?\/mock-tests$/.test(p.tabs) && p.more === 'More' && p.moreLinks === '/current-affairs,/mistakes' && !p.oldCentre && p.small === 0 && p.current === '/dashboard' && p.top === 58, JSON.stringify(p));
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await page.waitForTimeout(300);
     const end = await page.evaluate(() => {
@@ -207,7 +209,7 @@ const check = (name, ok, info) => {
     await page.waitForTimeout(300);
     const s1 = await page.evaluate(() => ({ open: document.querySelector('[data-account-menu]').open, inside: !!document.activeElement.closest('[data-account-panel]'), locked: document.documentElement.hasAttribute('data-account-open'), items: [...document.querySelectorAll('[data-account-panel] [data-account-item]')].filter((x) => x.getClientRects().length).map((x) => x.dataset.accountItem).join(','), atBottom: Math.round(document.querySelector('[data-account-panel]').getBoundingClientRect().bottom) === window.innerHeight }));
     if (w === 390) await shot(page, 'student-phone-avatar-sheet');
-    check(`S-4 ${w}: avatar sheet from the bottom, focus inside, page locked; Mistake Vault + Help`, s1.open && s1.inside && s1.locked && /^mistakeVault,/.test(s1.items) && /help/.test(s1.items) && s1.atBottom, JSON.stringify(s1));
+    check(`S-4 ${w}: avatar sheet from the bottom, focus inside, page locked; Help (Mistake Vault is under More)`, s1.open && s1.inside && s1.locked && !/mistakeVault/.test(s1.items) && /help/.test(s1.items) && s1.atBottom, JSON.stringify(s1));
     // nothing (the bottom bar) covers the sheet: Sign out is the element actually hit at its centre
     const hit = await page.evaluate(() => { const b = document.querySelector('[data-sign-out]'); b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { hit: !!el && (el === b || b.contains(el)), barCovers: !!el && !!el.closest('.cl-ss__bar') }; });
     check(`S-4 ${w}: the bottom bar does not cover the sheet (Sign out is reachable)`, hit.hit && !hit.barCovers, JSON.stringify(hit));
@@ -215,6 +217,20 @@ const check = (name, ok, info) => {
     await page.waitForTimeout(150);
     const s2 = await page.evaluate(() => ({ open: document.querySelector('[data-account-menu]').open, locked: document.documentElement.hasAttribute('data-account-open') }));
     check(`S-4 ${w}: the overlay closes the sheet and unlocks the page`, !s2.open && !s2.locked, JSON.stringify(s2));
+    // LEARN-CANONICAL L2: the More sheet — opens from the bar, focus inside, Current Affairs + Mistake Vault; Esc closes it
+    await page.click('[data-more-toggle]');
+    await page.waitForTimeout(300);
+    const m1 = await page.evaluate(() => {
+      const panel = document.querySelector('[data-more-panel]');
+      const links = [...panel.querySelectorAll('a')];
+      return { open: document.querySelector('[data-more-menu]').open, inside: !!document.activeElement.closest('[data-more-panel]'), links: links.map((a) => a.getAttribute('href')).join(','), small: links.filter((a) => a.getBoundingClientRect().height < 48).length, atBottom: Math.round(panel.getBoundingClientRect().bottom) >= window.innerHeight - 1 };
+    });
+    if (w === 390) await shot(page, 'student-phone-more-sheet');
+    check(`S-4 ${w}: More sheet from the bottom, focus inside; Current Affairs + Mistake Vault, 48 px`, m1.open && m1.inside && m1.links === '/current-affairs,/mistakes' && m1.small === 0 && m1.atBottom, JSON.stringify(m1));
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+    const m2 = await page.evaluate(() => ({ open: document.querySelector('[data-more-menu]').open, focus: !!document.activeElement.closest('[data-more-toggle]') }));
+    check(`S-4 ${w}: Esc closes the More sheet and focus returns to More`, !m2.open && m2.focus, JSON.stringify(m2));
     if (w === 390) {
       for (const url of ['/dashboard', '/mock-tests', '/current-affairs']) {
         await page.goto(BASE + url, { waitUntil: 'load' });

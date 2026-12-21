@@ -172,6 +172,7 @@
     "service_role\tservices/learning/exam-note.service.ts\tfn_exam_note_publish",
     "service_role\tservices/learning/exam-note.service.ts\tfn_exam_note_save_draft",
     "service_role\tservices/learning/learning-resolver.service.ts\tfn_taxonomy_topic_of",
+    "service_role\tservices/learning/learn-index.service.ts\tfn_servable_node_lessons",
     "service_role\tservices/learning/master-lesson.service.ts\tfn_servable_node_lessons",
     "service_role\tservices/learning/topic-canon.service.ts\tfn_servable_node_lessons",
     "service_role\tservices/lessons/lesson-admin.service.ts\tfn_lesson_publish",
