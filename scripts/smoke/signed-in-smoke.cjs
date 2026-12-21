@@ -312,7 +312,9 @@ if (process.env.SMOKE_NEGATIVE_CONTROL === '1') REQUIRED['/admin/questions'] = [
     // dispatch 50646035114: /admin/access needs pricing.manage (owner-only) — the whole list was checked against the Admin preset
     const OWNER_ONLY = { '/admin/payments': /Payment orders/, '/admin/access': /Free &(amp;)? Pro/ };
     for (const [p, content] of Object.entries(OWNER_ONLY)) {
-      const r = await go(p);
+      // NOT go(): go() waits for the page's REQUIRED heading, which an owner-only page never shows the QA admin
+      // (dispatch 50656419033 failed exactly there); a plain load, then the not-found UI and no content
+      const r = await page.goto(BASE + p, { waitUntil: 'load', timeout: PAGE_MS });
       const html = await page.content();
       const nf = (r && r.status() === 404) || (await isNotFound(page));
       check(`${p} → owner-only: not-found for the QA admin, no content`, nf && !content.test(html), String(r && r.status()) + (content.test(html) ? ' content shown' : ''));
