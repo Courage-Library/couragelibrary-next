@@ -100,7 +100,9 @@ function checkAllowlist(s = SRC) {
     // PAY-1 P1 (182): +1 class A authenticated (fn_pro_quote), +1 B-trigger, +1 B-service while both order signatures are listed
     [/^PAY-1 P1 \(migration 182, owner change B 21 Dec 2026 pre-approved at most 3 new functions; owner 21 Dec: nothing for anon\): max total \/ client_executable_callable \/ A raised by exactly 1 for fn_pro_quote /, { total: 3, client_executable_callable: 1, A: 1, 'B-service': 1 }],
     // PAY-1 P1 apply (182 applied): the 4-argument order entry removed → −1 total / B-service
-    [/^PAY-1 P1 apply \(migration 182\): max total and B-service lowered by exactly 1 for the 4-argument fn_create_pro_order /, { total: -1, 'B-service': -1 }]];
+    [/^PAY-1 P1 apply \(migration 182\): max total and B-service lowered by exactly 1 for the 4-argument fn_create_pro_order /, { total: -1, 'B-service': -1 }],
+    // ONBOARD-1 Phase C (183): fn_save_study_plan, one reviewed client entrypoint (authenticated, auth.uid() only)
+    [/^ONBOARD-1 Phase C \(migration 183, owner approval 2026-12-21\): max total \/ client_executable_callable \/ A raised by exactly 1 for fn_save_study_plan /, { total: 1, client_executable_callable: 1, A: 1 }]];
   for (const [re, d] of LATER) {
     assert(a.rules.some((r) => re.test(r)), `a later raise's rule line is missing: ${re.source.slice(1, 40)}`);
     for (const [k, n] of Object.entries(d)) want[k] += n;
@@ -143,7 +145,7 @@ test('AX-5 negative controls: each broken variant is caught', () => {
     ['extra DDL', () => checkMigration({ ...SRC, mig: SRC.mig + '\nALTER TABLE public.user_profiles ADD COLUMN x int;\n' })],
     ['rollback drops something else too', () => checkRollback({ ...SRC, rb: SRC.rb + 'DROP TABLE public.user_profiles;\n' })],
     ['rollback without chain line', () => checkRollback(mut('rb', '-- ROLLBACK-CHAIN: run first: none\n', ''))],
-    ['allow-list max raised by one more', () => checkAllowlist(mut('allow', '"total": 157', '"total": 158'))],
+    ['allow-list max raised by one more', () => checkAllowlist(mut('allow', '"total": 158', '"total": 159'))],
     ['a later raise without its rule line', () => checkAllowlist(mut('allow', '"MOCK-SAFETY-1 (migration 160, owner GO 2026-12-06): max total raised', '"MOCK-SAFETY-1 (migration 160): max total raised'))],
     ['B-service raised beyond the documented raise', () => checkAllowlist(mut('allow', '"B-service": 50', '"B-service": 51'))],
     ['allow-list entry with a client grant', () => checkAllowlist(mut('allow', '"client": [],\n   "search_path": "public, pg_temp",\n   "reason": "ADMIN-QA-EXCLUDE (152)', '"client": ["authenticated"],\n   "search_path": "public, pg_temp",\n   "reason": "ADMIN-QA-EXCLUDE (152)'))],

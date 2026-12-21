@@ -9546,6 +9546,7 @@ export type Database = {
           daily_minutes: number | null
           exam_date: string | null
           exam_slugs: string[] | null
+          own_exam_dates: Json
           skipped_at: string | null
           updated_at: string
           user_id: string
@@ -9558,6 +9559,7 @@ export type Database = {
           daily_minutes?: number | null
           exam_date?: string | null
           exam_slugs?: string[] | null
+          own_exam_dates?: Json
           skipped_at?: string | null
           updated_at?: string
           user_id: string
@@ -9569,6 +9571,7 @@ export type Database = {
           daily_minutes?: number | null
           exam_date?: string | null
           exam_slugs?: string[] | null
+          own_exam_dates?: Json
           skipped_at?: string | null
           updated_at?: string
           user_id?: string
@@ -9578,6 +9581,7 @@ export type Database = {
       user_profiles: {
         Row: {
           adult_confirmed_at: string | null
+          avatar_choice: string | null
           avatar_url: string | null
           created_at: string
           full_name: string | null
@@ -9597,6 +9601,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           adult_confirmed_at?: string | null
+          avatar_choice?: string | null
           avatar_url?: string | null
           created_at?: string
           full_name?: string | null
@@ -9615,6 +9620,7 @@ export type Database = {
         }
         Update: {
           adult_confirmed_at?: string | null
+          avatar_choice?: string | null
           avatar_url?: string | null
           created_at?: string
           full_name?: string | null
@@ -11020,6 +11026,10 @@ export type Database = {
           p_qualification?: string
           p_remove_exam_ids?: string[]
         }
+        Returns: Json
+      }
+      fn_save_study_plan: {
+        Args: { p_daily_minutes?: number; p_own_exam_dates?: Json }
         Returns: Json
       }
       fn_selection_stages_discard_draft: {

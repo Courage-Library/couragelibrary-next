@@ -44,13 +44,14 @@
   "RBAC-RB 180 (owner GO 20 Dec 2026, docs/auth/RBAC_FIX_DESIGN.md §13): max total / client_executable_callable / A raised by exactly 2 for fn_team_overview and fn_team_find_account — NEW reviewed client entrypoints (authenticated only, auth.uid() only; both return nothing unless fn_is_owner(), MFA included; the overview masks e-mails in the database; find_account is one exact e-mail, equality only, reason + user id only); anon_or_public / B-service unchanged; 180 applied 23 Dec 2026; its pending_migration markers are removed. Before: {\"total\":149,\"client_executable_callable\":69,\"anon_or_public\":11,\"A\":69,\"C\":0,\"B-trigger\":18,\"B-service\":49,\"B-internal\":1}",
   "PRIVACY-1 181 (owner decision #123, mockup #127 approved 21 Dec 2026, docs/legal/ACCOUNT_DELETION_DESIGN_2.md): max total / client_executable_callable / A raised by exactly 3 for fn_request_account_deletion, fn_restore_account and fn_account_deletion_status — NEW reviewed client entrypoints (authenticated only, auth.uid() only; the request needs the ticked box and a fresh first-factor sign-in); and max total raised by exactly 1 and B-service by 1 for fn_erase_next_account (service_role only, one request per call); anon_or_public unchanged; fn_public_identities is replaced IN PLACE (same signature, class, search_path and grants); the INVOKER helpers fn_account_deletion__blocker, fn_account_deletion__fresh_signin and fn_account_deletion__redact_payload are not listed (no EXECUTE for any client role); 181 applied 23 Dec 2026; its pending_migration markers are removed. Before: {\"total\":151,\"client_executable_callable\":71,\"anon_or_public\":11,\"A\":71,\"C\":0,\"B-trigger\":18,\"B-service\":49,\"B-internal\":1}",
   "PAY-1 P1 (migration 182, owner change B 21 Dec 2026 pre-approved at most 3 new functions; owner 21 Dec: nothing for anon): max total / client_executable_callable / A raised by exactly 1 for fn_pro_quote (authenticated only, the confirm-step quote for the caller, search_path \"\"); anon_or_public unchanged; max total raised by exactly 2 more for fn_exam_pass_follow_cycle (B-trigger +1; no EXECUTE for any role) and the 6-argument fn_create_pro_order (B-service by 1, ONLY while both signatures are listed: 182 DROPs the 4-argument one and CREATEs the 6-argument one, + p_exam_cycle_id + p_expected_amount_paise, same class B-service, service_role only; the apply change removes the 4-argument entry and takes that 1 back off total and B-service, ONBOARD-1 177 precedent). fn_fulfil_pro_order is replaced in place (same signature, class, grants). fn_founding_status, fn_pro_quote_for, fn_pro_sellable_cycles and fn_pro_exam_pass_end are SECURITY INVOKER, service_role only (not listed). The 3 new entries carry pending_migration 182",
-  "PAY-1 P1 apply (migration 182): max total and B-service lowered by exactly 1 for the 4-argument fn_create_pro_order — 182 DROPped it and CREATEd the 6-argument signature (same class B-service, service_role only); its entry is removed after the apply, taking back the \"+1 while both signatures are listed\" of the PAY-1 P1 line; the pending_migration markers of the 3 new entries are removed (ONBOARD-1 177 precedent)"
+  "PAY-1 P1 apply (migration 182): max total and B-service lowered by exactly 1 for the 4-argument fn_create_pro_order — 182 DROPped it and CREATEd the 6-argument signature (same class B-service, service_role only); its entry is removed after the apply, taking back the \"+1 while both signatures are listed\" of the PAY-1 P1 line; the pending_migration markers of the 3 new entries are removed (ONBOARD-1 177 precedent)",
+  "ONBOARD-1 Phase C (migration 183, owner approval 2026-12-21): max total / client_executable_callable / A raised by exactly 1 for fn_save_study_plan — a NEW reviewed client entrypoint (authenticated only, auth.uid() only, own user_onboarding row only; minutes 30 / 60 / 90 / 120, own exam dates only for the caller's picked exams, at most 3, today .. today + 3 years); pending_migration until 183 is applied"
  ],
  "max": {
-  "total": 157,
-  "client_executable_callable": 75,
+  "total": 158,
+  "client_executable_callable": 76,
   "anon_or_public": 11,
-  "A": 75,
+  "A": 76,
   "C": 0,
   "B-trigger": 19,
   "B-service": 50,
@@ -1172,6 +1173,15 @@
    "client": [],
    "search_path": "\"\"",
    "reason": "PAY-1 P1 (migration 182, owner change B, 21 Dec 2026): trigger function (not callable; no EXECUTE grant at all) — AFTER UPDATE OF exam_window_end on exam_cycles: extends active Exam Pass entitlements of that cycle up to their cap (never shortens), moves later stacked periods by the same time, one audit row each"
+  },
+  "fn_save_study_plan(p_daily_minutes integer, p_own_exam_dates jsonb)": {
+   "class": "A",
+   "client": [
+    "authenticated"
+   ],
+   "search_path": "\"\"",
+   "pending_migration": "20261221000183_onboard_1_c.sql",
+   "reason": "client entrypoint (ONBOARD-1 Phase C, #119, migration 183): the study plan save; own check: auth.uid(); daily minutes 30 / 60 / 90 / 120 (NULL = unchanged); own exam dates only for the caller's picked exams (≤ 3), real dates within today .. today + 3 years (India time); authenticated only"
   }
  }
 }

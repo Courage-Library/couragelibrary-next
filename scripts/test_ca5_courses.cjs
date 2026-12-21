@@ -129,7 +129,7 @@ test('D-01 migration 120: INVOKER outline + node lessons, SECDEF progress via au
   const al = JSON.parse(read('scripts/secdef/allowlist.json'));
   const key = 'fn_lesson_progress_save(p_document_id uuid, p_language text, p_status text, p_last_block_id text)';
   assert(al.functions[key] && al.functions[key].class === 'A' && JSON.stringify(al.functions[key].client) === '["authenticated"]' && al.max.total >= 116 && al.max.A === 49 + 2 /* later phases raise the total by documented, exact rules (O-09 sums them); COURSE-UX-1 +2 (fn_lesson_quick_check_answer, fn_lesson_complete) */
-      + al.rules.filter((r) => /^(PAY-1|RBAC-FIX 178|RBAC-RB 180|PRIVACY-1 181) /.test(r)).map((r) => Number((r.match(/client_executable_callable \/ A raised by exactly (\d+)/) || [])[1] || 0)).reduce((x, y) => x + y, 0) /* PAY-1 B2a +2 and later */
+      + al.rules.filter((r) => /^(PAY-1|RBAC-FIX 178|RBAC-RB 180|PRIVACY-1 181|ONBOARD-1 Phase C) /.test(r)).map((r) => Number((r.match(/client_executable_callable \/ A raised by exactly (\d+)/) || [])[1] || 0)).reduce((x, y) => x + y, 0) /* PAY-1 B2a +2 and later */
       + (al.rules.some((r) => /^RBAC-FIX 179 \(owner GO 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md §4b\/§7\/§9\): max total raised by exactly 5 /.test(r)) ? 1 : 0) /* RBAC-FIX 179: A net +1 (+5 *_self / fn_is_team, −4 helpers → B-service, G6) */
     && al.rules.some((r) => /^CA-5 .*raised by exactly 1 for fn_lesson_progress_save/.test(r)), 'allow-list: exactly +1, reviewed entry + rule');
   const rb = read('docs/database/rollback/120_rollback.sql');
