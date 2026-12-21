@@ -411,6 +411,8 @@ function auditProblems(doc, scripts) {
     if (seen[r.file]) p.push(`${r.file}: listed twice`);
     seen[r.file] = r;
     if (!AUDIT_STATUSES.includes(r.status)) p.push(`${r.file}: unknown status "${r.status}"`);
+    // EDITOR-LIVE-E07 (owner 2026-12-21): the last open row is closed; a new team-acting script must be converted first
+    if (r.status === 'open') p.push(`${r.file}: "open" (a team token without the AAL2 helper) — convert it or drop it`);
     const src = scripts[r.file];
     if (!src) { p.push(`${r.file}: listed but sets no request.jwt.claims (stale row)`); continue; }
     const helper = /_qa-aal2-session\.cjs/.test(stripComments(src));
@@ -713,17 +715,18 @@ async function aal2RuntimeProblems(helperSrc) {
   const auditDoc = read(AUDIT_DOC);
   const cs = claimScripts();
   const a13 = auditProblems(auditDoc, cs);
-  check(`Q-13 every script that sets request.jwt.claims (${Object.keys(cs).length}) is classified once in ${AUDIT_DOC}; "converted" ⇔ uses the AAL2 helper; totals match`, a13.length === 0, a13.join(' | '));
+  check(`Q-13 every script that sets request.jwt.claims (${Object.keys(cs).length}) is classified once in ${AUDIT_DOC}; "converted" ⇔ uses the AAL2 helper; no open row; totals match`, a13.length === 0, a13.join(' | '));
   const anyNotTeam = Object.keys(cs).find((f) => !/_qa-aal2-session\.cjs/.test(cs[f]));
   const nc13 = [
     ['a new script that sets claims, not in the audit', () => auditProblems(auditDoc, { ...cs, 'scripts/live/test_zz_new.cjs': "set_config('request.jwt.claims', x, true)" }).length > 0],
     ['a row dropped from the audit', () => auditProblems(auditDoc.replace(/^\| `scripts\/test_qf1_db\.cjs`[^\n]*\n/m, ''), cs).length > 0],
     ['a converted gate without the helper', () => auditProblems(auditDoc, { ...cs, 'scripts/test_sec_hotfix4_rls.cjs': cs['scripts/test_sec_hotfix4_rls.cjs'].replace(/_qa-aal2-session\.cjs/g, '_x.cjs') }).length > 0],
     ['a "not team" script that starts using the helper', () => auditProblems(auditDoc, { ...cs, [anyNotTeam]: cs[anyNotTeam] + "\nrequire('./_qa-aal2-session.cjs');\n" }).length > 0],
+    ['an open row (a team script left unconverted)', () => auditProblems(auditDoc.replace(/^(\| `scripts\/test_qf1_db\.cjs` \| [^|]+ \| )service-only refusal( \|)/m, '$1open$2').replace(/(\d+) service-only refusal, (\d+) not team, 0 open/, (m, a, b) => `${a - 1} service-only refusal, ${b} not team, 1 open`), cs).length > 0],
     ['totals that do not match', () => auditProblems(auditDoc.replace(/^Totals: \d+ converted/m, 'Totals: 99 converted'), cs).length > 0],
   ];
   const m13 = nc13.filter(([, caught]) => { try { return !caught(); } catch { return true; } }).map(([n]) => n);
-  check(`Q-13 negative controls: ${nc13.length - m13.length}/${nc13.length} caught (unlisted script, dropped row, converted without the helper, helper in a non-converted script, totals)`, m13.length === 0, m13.join(' | '));
+  check(`Q-13 negative controls: ${nc13.length - m13.length}/${nc13.length} caught (unlisted script, dropped row, converted without the helper, helper in a non-converted script, an open row, totals)`, m13.length === 0, m13.join(' | '));
 
   console.log(ok ? 'QA-EXAM-GUARD: ALL PASS' : 'QA-EXAM-GUARD: FAILURES');
   process.exit(ok ? 0 : 1);

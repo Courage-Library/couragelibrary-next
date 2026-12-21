@@ -75,6 +75,15 @@ carries the old var name, so /api/health keeps working only if the reader accept
   random 2–12 s, up to 3 attempts (today: exactly +1 s, 2 attempts); (3) if replay refusal is confirmed, stagger the
   shards' QA sign-ins or mint one AAL2 session per identity per job. Pin with the existing AUTH-HARDEN-1 stub tests
   (a shared-code collision stub must pass on the 2nd or 3rd attempt).
+- **BUILT 2026-12-21 (owner: build (1) + (2) in the CI helper only; (3) only if the logged code shows replay refusal):**
+  `scripts/live/qa-session.cjs` `elevateToAal2` — up to 3 attempts; each wait = exact ms to the next 30 s step + a
+  random 2–12 s; each refusal prints `DIAG QS-MFAREFUSED attempt=<n> status=<http> code=<Auth error code | other>`
+  (QA_SESSION_DIAG=1 only; the R6-DIAG-1 format run-quiet echoes for a failed gate) and a recovered mint prints
+  `WARN QS-MFARETRY`; a final refusal is `QS-MFACODEREJECTED-<status>`. Pinned by AUTH-HARDEN-1 H-11b (8 broken copies
+  caught: 2 attempts, +1 s wait, fixed jitter, message text logged, raw code logged, no refusal line, no WARN, 5xx
+  retried). Worst case now ~84 s per identity (QA-SESSION-PROBE cap 120 s: two identities both needing 3 attempts would
+  hit the cap = a 0-FAIL timeout, one automatic retry). (3) per-account stagger: NOT built — waits for the first
+  QS-MFAREFUSED code from CI.
 
 ## GATE-PIN-DRIFT — scripts/ci/ci-speed1-gate-pin.json is behind main for 5 live gates (found 2026-12-22)
 
@@ -147,13 +156,13 @@ cleanup transactions (COMMIT_EXCEPTIONS: the helper may never run in a committin
 Release (owner): --check-claims, backup, TLS, dry run, "go DB", apply 184, flag ON (switched on 21 Dec ~16:40Z, rolled
 back to OFF at 17:35Z by the owner), push on "release", one dispatch where every gate is green with the flag ON.
 
-## EDITOR-LIVE-E07 — the editor suite's manual --live cleanup acts as admin with an AAL1 token (owner audit 2026-12-21)
+## EDITOR-LIVE-E07 — CLOSED 2026-12-21 (owner: drop the manual mode; done on sec/mfa-session-bound) — the editor suite's manual --live cleanup acted as admin with an AAL1 token
 
 `scripts/test_gap2_4b_editor.cjs --live` (manual only; CI runs EDITOR offline) archives leftover QA drafts in E-07 as the
 QA admin with SQL claims and no AAL, in a COMMITTED transaction. With the team MFA flag on it is refused, so a manual
 --live run cannot clean up. The AAL2 helper must not be used there (it commits). Options for the owner: archive through
 the owner connection directly (the path RLS P-8 proves as `ownerArchive`, QA exam + suite tag only), or drop the manual
-mode. Listed `open` in docs/auth/MFA_TEAM_TOKEN_AUDIT.md until decided.
+mode. Owner 21 Dec: drop it. Done: test_gap2_4b_editor.cjs is offline only (E-05 … E-07 removed); the audit has 0 open rows.
 
 ## ROLLBACK-CHAIN-PROBE-SAFE — priority HIGH (owner 2026-12-21; the entry itself is on feat/rbac-rb, 2026-12-20)
 
@@ -717,7 +726,7 @@ Not in the CI offline list and already out of date before ADMIN-UX-3 (left untou
 `app/admin/...` paths), `scripts/test_controlled_exam_deletion.cjs`, `scripts/test_phase3j_exam_onboarding.cjs`,
 `scripts/test_types1_b6.cjs`. To close: re-point them at the current files or retire them. Not blocking.
 
-## GAP2-4B-LIVE-UNPROVEN (ADMIN-UX-2 Screen 2 release, 2026-12-12 — owner): rewritten GAP2-4b `--live` steps never ran
+## GAP2-4B-LIVE-UNPROVEN — CLOSED 2026-12-21 (the `--live` mode was dropped, EDITOR-LIVE-E07; nothing left to prove) — (ADMIN-UX-2 Screen 2 release, 2026-12-12 — owner): rewritten GAP2-4b `--live` steps never ran
 
 GAP2-4B-LIVE-UNPROVEN — ADMIN-UX-2 Screen 2 rewrote the browser steps of `scripts/test_gap2_4b_editor.cjs --live` (E-05
 draft editor: role tab, Add section / Add unit, row focus + Enter, `[data-in-bank]`, Run checks, staff has no Publish;

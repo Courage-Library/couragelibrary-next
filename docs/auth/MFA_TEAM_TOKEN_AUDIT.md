@@ -1,6 +1,6 @@
 # MFA team-token audit (MFA-FACTOR-REMOVED-SESSION, owner 2026-12-21)
 
-Every script that sets `request.jwt.claims` (60 files: 59 on main + the 184 gate). With the MFA flag on, a team
+Every script that sets `request.jwt.claims` (60 audited: 59 on main + the 184 gate; 59 left after EDITOR-LIVE-E07). With the MFA flag on, a team
 member's SQL token is refused unless it claims AAL2; after migration 184 it also needs a live AAL2 `auth.sessions` row
 and a verified factor. A script that acts as a team member must therefore use the shared helper
 `scripts/live/_qa-aal2-session.cjs` (a real session row inside the gate's rolled-back transaction).
@@ -78,7 +78,6 @@ PUBLISH-CONFIRM-LIVE the crash at the first draft).
 | `scripts/test_drill1.cjs` | DRILL1 | not team | SQL: a made-up student; the QA staff uses a real AAL2 PostgREST session (qa-session.cjs) |
 | `scripts/test_gap2_2b_retirement.cjs` | — (manual) | not team | a student; the admin is an in-process mock object |
 | `scripts/test_gap2_4a_syllabus.cjs` | GAP2-4A | converted | round 2: every transaction's staff / admin through the helper; G-02 adds the staff token at AAL1 (all 8 RPCs refused, flag on) and the admin publish at AAL1 |
-| `scripts/test_gap2_4b_editor.cjs` | EDITOR (offline only) | open | `--live` (manual, not in the CI live list): the E-07 cleanup archives leftover QA drafts as the QA admin with AAL1 claims in a COMMITTED transaction. It is refused while the flag is on, and the helper must not be used there (it commits). Backlog: EDITOR-LIVE-E07 |
 | `scripts/test_gap2_4b_readers.cjs` | READERS | converted | round 2: R-05's staff / admin through the helper; the staff token at AAL1 is refused (flag on) |
 | `scripts/test_qb_key1.cjs` | QBKEY1 | not team | a student and the service role |
 | `scripts/test_qf1_db.cjs` | QF1-DB | service-only refusal | the QA admin as authenticated → 42501 on the practice generator (no grant since 090); the rest runs as the service role |
@@ -87,4 +86,8 @@ PUBLISH-CONFIRM-LIVE the crash at the first draft).
 | `scripts/test_secdef_s2_2.cjs` | — (manual) | not team | a student, anon and the service role |
 | `scripts/test_syl_import1.cjs` | SYLIMPORT1 | converted | round 2: SQL staff / admin through the helper inside rolledBack() only (its two committed cleanup transactions are pinned in Q-11 COMMIT_EXCEPTIONS); I11 adds the admin publish at AAL1 |
 
-Totals: 23 converted, 4 service-only refusal, 32 not team, 1 open.
+Closed (owner 2026-12-21, EDITOR-LIVE-E07): `scripts/test_gap2_4b_editor.cjs` was the one open row — its manual `--live`
+mode archived leftover QA drafts as the QA admin with an AAL1 token in a committed transaction. The mode is dropped; the
+script is offline only and sets no claims any more (CI coverage unchanged: EDITOR offline, GAP2-4A, RLS P-8).
+
+Totals: 23 converted, 4 service-only refusal, 32 not team, 0 open.
