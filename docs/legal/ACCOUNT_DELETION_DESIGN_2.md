@@ -114,13 +114,31 @@ Team members, the Owner, ex-staff with an audit trail, and institute owners see 
 5. "release": push, one live dispatch (auth and data), deploy, then verify production.
 6. Then switch on `ACCOUNT_DELETION_ENABLED` and `ACCOUNT_ERASE_ENABLED`, after a probe run of the workflow.
 
-## 6. Open points for the owner
+## 6. Owner decisions (21 Dec 2026)
 
-- **One shared "Deleted user" account.** Rows that would collide are deleted:
+- **One shared "Deleted user" account: KEPT** (stronger erasure). Rows that would collide are deleted:
   - practice answers to the same question version
   - leaderboard rows of the same week and type
 
-  IRT calibration (#105) would rather keep one anonymous id per deleted user. Should it be changed before the apply?
-- **"Payment records stay … without your name".** Invoices are kept exactly as issued. A GST invoice may carry the buyer's name, so the wording depends on the CA's answer (Phase C).
-- **Ex-staff accounts** that appear in the audit trail cannot delete themselves ("Ask the owner"), because the audit log cannot be changed.
-- The admin user counts (cards) still include the "Deleted user" account (+1). The list leaves it out.
+  Answer statistics (#105) are covered separately: backlog **ANSWER-STATS-BEFORE-ERASE** (aggregate the counts before the
+  rows are re-pointed).
+- **Payment wording (interim):** "Payment records and invoices are kept as the law requires." The final wording follows
+  the CA's answer (Phase C). Invoices are kept exactly as issued.
+- **Admin user-count cards** leave out the "Deleted user" account too: `fn_admin_user_counts` is unchanged; the directory
+  takes one off `authReal` once the account exists (`countsWithoutTombstone`).
+- **PRIVACY-181-LIVE on production:** if a real request is due (the < 24 h gap before the daily job), the erase checks do
+  not run and the gate prints **WARN** (summary "WARN — … NOT RUN"), never PASS. The gate never writes to real requests.
+- **The erase route refuses calls without the secret:** PRIVACY-1-A PA-10 loads the real route with stubbed database
+  modules — 9 refusal cases answer 401 with no database call, GET does not exist, the right secret reaches the job, and 3
+  broken routes are caught.
+- **Security-gate changes approved exactly as listed in §4:**
+  - the Google nonce on the confirm screen
+  - the 3 sign-in fingerprints
+  - the signed-in page list
+  - SECDEF 149 → 153 (+4) and the 9 limit checks
+
+  Any other security-gate failure means stop and ask.
+- **Ex-staff accounts** that appear in the audit trail cannot delete themselves ("Ask the owner"), because the audit log
+  cannot be changed.
+- **DB slot order:** RBAC R-M → RBAC-RB (180) → PRIVACY-1 (181). Rebase on 180 once it is applied; then "go DB" and
+  "release" from the owner.

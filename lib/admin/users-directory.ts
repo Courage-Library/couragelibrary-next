@@ -1,5 +1,5 @@
 import "server-only";
-import { TOMBSTONE_USER_ID } from "@/lib/privacy/account-deletion";
+import { TOMBSTONE_USER_ID, countsWithoutTombstone } from "@/lib/privacy/account-deletion";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { teamRolesOf } from "@/lib/auth/team-roles.server";
 import { reportWriteFailure } from "@/lib/ops/write-failure";
@@ -56,13 +56,23 @@ async function readUserCounts(admin: ReturnType<typeof createAdminServerSupabase
   return { authReal: row.auth_real, profilesReal: row.profiles_real, qaExcluded: row.auth_qa };
 }
 
+/** PRIVACY-1 (migration 181): the "Deleted user" account exists (no e-mail, so the database counts it as a real account). */
+async function tombstoneExists(admin: ReturnType<typeof createAdminServerSupabaseClient>): Promise<boolean> {
+  try {
+    const { data, error } = await admin.auth.admin.getUserById(TOMBSTONE_USER_ID);
+    return !error && data?.user?.id === TOMBSTONE_USER_ID;
+  } catch {
+    return false;
+  }
+}
+
 export async function listDirectoryUsers(opts: { page: number; query: string; counts?: boolean }): Promise<DirectoryPage> {
   const admin = createAdminServerSupabaseClient();
   const perPage = USERS_PER_PAGE;
   const empty: DirectoryPage = { users: [], total: 0, counts: null, page: opts.page, perPage, query: opts.query, truncated: false, loadError: true };
 
   // the admin search (app/(site)/admin/search/actions.ts) lists matches only and skips the count read
-  const counts = opts.counts === false ? null : await readUserCounts(admin);
+  const counts = opts.counts === false ? null : countsWithoutTombstone(await readUserCounts(admin), await tombstoneExists(admin));
 
   let pageUsers: AuthUserLike[] = [];
   let total = 0;

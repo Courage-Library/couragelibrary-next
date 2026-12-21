@@ -36,7 +36,8 @@ export default async function DeleteAccountPage() {
           Your {summary.coins.toLocaleString("en-IN")} {summary.coins === 1 ? "coin is" : "coins are"} lost
         </HappensItem>
         {summary.pro && <HappensItem kind="lost">Library Pro ends now. Refund only within 7 days of buying</HappensItem>}
-        <HappensItem kind="kept">Payment records stay, as the law requires, without your name</HappensItem>
+        {/* owner 21 Dec 2026: interim wording; the final one follows the CA's answer (PRIVACY-1 Phase C) */}
+        <HappensItem kind="kept">Payment records and invoices are kept as the law requires.</HappensItem>
         <HappensItem kind="kept">Your community posts stay, shown as &ldquo;Deleted user&rdquo;</HappensItem>
       </ul>
       <form action={DELETE_CONFIRM_PATH} method="get" className="flex flex-col gap-4">

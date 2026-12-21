@@ -37,6 +37,8 @@ const DEFINER = { fn_request_account_deletion: 'authenticated', fn_restore_accou
 const INVOKER = ['fn_account_deletion__blocker', 'fn_account_deletion__fresh_signin', 'fn_account_deletion__redact_payload'];
 
 let ok = true;
+// owner 21 Dec 2026: erase checks that could not run on production are a WARN, never a PASS
+const warns = [];
 const chk = (n, cond, info) => {
   if (!cond) ok = false;
   console.log(`${cond ? 'PASS' : 'FAIL'} ${n}${cond ? '' : ' — ' + String(info ?? '').slice(0, 900)}`);
@@ -219,7 +221,8 @@ function client() {
       // daily job), the erase checks would see it → they are skipped and say so (READ ONLY count; never in --pre / --local)
       const due = FULL ? 0 : (await one(`select count(*)::int n from public.account_deletion_requests where status = 'PENDING' and coalesce(next_attempt_at, erase_after) <= now() + interval '2 hours'`)).n;
       if (due > 0) {
-        console.log(`SKIP E-1..E-4 erase checks: ${due} real request(s) due — the daily erase job runs first (no write to real rows)`);
+        warns.push('E-1..E-4');
+        console.log(`WARN  E-1..E-4 erase checks NOT RUN: ${due} real request(s) due — the daily erase job runs first (no write to real rows); rerun after it`);
         return;
       }
       const nothing = await erase();
@@ -364,6 +367,6 @@ function client() {
   } finally {
     await c.end().catch(() => {});
   }
-  console.log(ok ? 'PRIVACY-181-LIVE: ALL PASS' : 'PRIVACY-181-LIVE: FAILED');
+  console.log(!ok ? 'PRIVACY-181-LIVE: FAILED' : warns.length ? `PRIVACY-181-LIVE: WARN — every check that ran passed; NOT RUN: ${warns.join(', ')}` : 'PRIVACY-181-LIVE: ALL PASS');
   process.exit(ok ? 0 : 1);
 })();

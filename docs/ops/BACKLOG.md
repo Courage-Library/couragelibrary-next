@@ -16,9 +16,14 @@ Each item has an owner condition. It is not started until the architect schedule
   2. "go DB": backup, TLS, `--pre` on production, apply, types.
   3. "release" with one live dispatch.
   4. Then switch the flags on.
-- **Open owner questions:**
-  - One shared "Deleted user" account vs. one per user (IRT #105).
-  - The invoice wording (CA, Phase C).
+- **Owner decisions (21 Dec):** one shared "Deleted user" account; interim wording "Payment records and invoices are kept as the law requires." (final after the CA); the approved security-gate changes are listed in the design doc §6.
+- **DB slot order:** RBAC R-M → RBAC-RB (180) → PRIVACY-1 (181).
+
+## ANSWER-STATS-BEFORE-ERASE (owner, 2026-12-21 — PRIVACY-1): keep the answer statistics of erased accounts
+
+- **Why:** the erase job re-points practice answers to the one shared "Deleted user" account and deletes the ones that collide (same question version), so per-question answer counts (#105 IRT calibration) would lose those answers.
+- **What:** before the re-point, add the erased account's answers to an aggregate per question version (counts only, no user id), and let the calibration read the aggregate + the live rows.
+- **When:** with or before #105; a new migration (never edit 181 once applied).
 
 ## VERCEL-REMOVE-1 (owner, 2026-12-21): RELEASING 22 Dec IST (train position 4, after LEARN-CANONICAL); shared dispatch = the 21:00Z nightly on the final commit
 

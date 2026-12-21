@@ -83,6 +83,14 @@ export function daysLeft(d: Date, now: Date = new Date()): number {
   return Math.max(0, Math.min(UNDO_DAYS, days));
 }
 
+/**
+ * Admin users cards: the "Deleted user" account has no e-mail, so fn_admin_user_counts counts it as a real account —
+ * the cards take it off again once it exists (owner, 21 Dec 2026). Never below 0; nothing else changes.
+ */
+export function countsWithoutTombstone<T extends { authReal: number }>(counts: T | null, tombstoneExists: boolean): T | null {
+  return counts && tombstoneExists ? { ...counts, authReal: Math.max(0, counts.authReal - 1) } : counts;
+}
+
 /** Why the account cannot delete itself here → the screen shows "Ask the owner". */
 export type DeletionBlocker = "TEAM_ACCOUNT" | "STAFF_HISTORY" | "INSTITUTE_OWNER" | "TOMBSTONE";
 export function blockerOf(value: unknown): DeletionBlocker | null {

@@ -20,6 +20,11 @@
  *         allow-list lists the 4 functions with pending_migration 181; the gate PRIVACY-181-LIVE exists
  *   PA-08 the screens carry the approved copy (mockup #127) and "Ask the owner" for team / blocked accounts
  *   PA-09 negative controls: each check above fires on a broken copy
+ *   PA-10 (owner 21 Dec 2026) the erase route itself, loaded with stubbed database modules: without the right secret
+ *         (none / wrong / other case / one extra character / a secret under 16 characters / no secret set) → 401 and NOTHING
+ *         is called; GET does not exist; the right secret reaches the job (positive control); broken routes are caught
+ *   PA-11 (owner 21 Dec 2026) the admin count cards leave out the "Deleted user" account; the live gate reports erase
+ *         checks it could not run as WARN, never PASS; the interim payment-records wording
  *
  * Run: node scripts/test_privacy1_a.cjs
  */
@@ -206,7 +211,7 @@ function checkMigration(S) {
 function checkCopy(S) {
   const why = [];
   const want = [
-    [F.startPage, ['Delete your account?', 'days to change your mind', 'Profile, progress, mistakes and notes are deleted', 'Library Pro ends now. Refund only within 7 days of buying', 'Payment records stay, as the law requires, without your name', 'Your community posts stay, shown as &ldquo;Deleted user&rdquo;', "I understand this can&apos;t be undone after", 'Continue to delete', 'Keep my account']],
+    [F.startPage, ['Delete your account?', 'days to change your mind', 'Profile, progress, mistakes and notes are deleted', 'Library Pro ends now. Refund only within 7 days of buying', 'Payment records and invoices are kept as the law requires.', 'Your community posts stay, shown as &ldquo;Deleted user&rdquo;', "I understand this can&apos;t be undone after", 'Continue to delete', 'Keep my account']],
     [F.confirmPage, ["Confirm it's you", 'Sign in again to delete your account.']],
     [F.form, ['Delete my account', "You&apos;ll be signed out on all devices.", 'label="or"', 'continue_with']],
     [F.pendingPage, ['Your account will be deleted on', "You&apos;ve been signed out on all devices. Sign in before then to restore it.", 'days left to change your mind', 'Back to home']],
@@ -257,6 +262,70 @@ const BROKEN = [
   ['blocked account gets the flow', 'PA-08', () => checkCopy({ ...SRC, [F.confirmPage]: SRC[F.confirmPage].replace('if (status.blocked) return <AskTheOwner />;', '') })],
 ];
 
+/* ------------------------------------------------------------------ PA-10: the erase route, without the secret */
+const SECRET = 'x'.repeat(16) + 'gate-only-not-a-real-secret';
+async function routeRefusals(src) {
+  const why = [];
+  const calls = { client: 0, erase: 0 };
+  const stubs = {
+    '@/lib/supabase/server': { createAdminServerSupabaseClient: () => { calls.client++; return {}; } },
+    '@/services/account-deletion.service': { eraseNext: async () => { calls.erase++; return { processed: false }; } },
+  };
+  const out = ts.transpileModule(src, { fileName: 'route.ts', compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+  const mod = { exports: {} };
+  new Function('exports', 'require', 'module', out)(mod.exports, (id) => stubs[id] || require(id), mod);
+  const R = mod.exports;
+  const { NextRequest } = require('next/server');
+  const call = async (secret, header) => {
+    const prev = process.env.CRON_SECRET;
+    if (secret === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = secret;
+    try {
+      const headers = header === undefined ? {} : { authorization: header };
+      return (await R.POST(new NextRequest('https://couragelibrary.in/api/cron/account-erase', { method: 'POST', headers }))).status;
+    } finally {
+      if (prev === undefined) delete process.env.CRON_SECRET;
+      else process.env.CRON_SECRET = prev;
+    }
+  };
+  if (typeof R.POST !== 'function') return ['no POST handler'];
+  if (R.GET !== undefined) why.push('a GET handler exists');
+  const refused = [
+    ['no header', SECRET, undefined], ['empty header', SECRET, ''], ['wrong secret', SECRET, 'Bearer wrong-secret-value-123456'],
+    ['other case', SECRET, `bearer ${SECRET}`], ['secret + 1 character', SECRET, `Bearer ${SECRET}x`], ['no scheme', SECRET, SECRET],
+    ['secret under 16', 'short-secret', 'Bearer short-secret'], ['no secret set', undefined, 'Bearer undefined'], ['no secret set, empty bearer', undefined, 'Bearer '],
+  ];
+  for (const [name, secret, header] of refused) {
+    const st = await call(secret, header);
+    if (st !== 401) why.push(`${name} → ${st} (want 401)`);
+  }
+  if (calls.client !== 0 || calls.erase !== 0) why.push(`a refused call reached the database (client ${calls.client}, erase ${calls.erase})`);
+  const ok = await call(SECRET, `Bearer ${SECRET}`);
+  if (ok !== 200 || calls.erase !== 1) why.push(`positive control: the right secret → ${ok}, erase calls ${calls.erase}`);
+  return why;
+}
+
+/* ------------------------------------------------------------------ PA-11 */
+function checkCountsWarnWording(Lx, S) {
+  const why = [];
+  const c = { authReal: 10, profilesReal: 9, qaExcluded: 3 };
+  const a = Lx.countsWithoutTombstone(c, true);
+  if (!a || a.authReal !== 9 || a.profilesReal !== 9 || a.qaExcluded !== 3) why.push(`tombstone not taken off the cards: ${JSON.stringify(a)}`);
+  if (Lx.countsWithoutTombstone(c, false)?.authReal !== 10) why.push('cards changed although the account does not exist');
+  if (Lx.countsWithoutTombstone(null, true) !== null) why.push('a failed count read became a number');
+  if (Lx.countsWithoutTombstone({ ...c, authReal: 0 }, true)?.authReal !== 0) why.push('count below 0');
+  const dir = code(S['lib/admin/users-directory.ts']);
+  if (!/const counts = opts\.counts === false \? null : countsWithoutTombstone\(await readUserCounts\(admin\), await tombstoneExists\(admin\)\);/.test(dir)) why.push('the directory cards do not leave out the Deleted user account');
+  const live = S[F.live];
+  const due = live.slice(live.indexOf('if (due > 0) {'), live.indexOf('const nothing = await erase();'));
+  if (!/warns\.push\('E-1\.\.E-4'\)/.test(due) || !/console\.log\(`WARN /.test(due) || /\b(PASS|SKIP)\b/.test(due)) why.push('the erase skip is not a WARN line');
+  if (!/!ok \? 'PRIVACY-181-LIVE: FAILED' : warns\.length \? `PRIVACY-181-LIVE: WARN /.test(live)) why.push('the summary can say ALL PASS while erase checks did not run');
+  if (/update public\.account_deletion_requests set next_attempt_at = now\(\) \+ interval '30 days' where status = 'PENDING'/.test(live)) why.push('the gate writes to real requests');
+  if (!S[F.startPage].includes('Payment records and invoices are kept as the law requires.') || /without your name/.test(S[F.startPage])) why.push('payment-records wording');
+  return why;
+}
+SRC['lib/admin/users-directory.ts'] = read('lib/admin/users-directory.ts');
+
 (async () => {
   for (const [name, fn] of CHECKS) {
     await test(name, () => {
@@ -269,6 +338,33 @@ const BROKEN = [
     const missed = BROKEN.filter(([, , fn]) => fn().length === 0).map(([n, id]) => `${id} ${n}`);
     assert(missed.length === 0, `not caught: ${missed.join(' | ')}`);
     return `${BROKEN.length}/${BROKEN.length} caught`;
+  });
+  await test('PA-10 the erase route without the right secret: 401 and nothing called (9 cases); no GET; the right secret reaches the job; broken routes caught', async () => {
+    const why = await routeRefusals(SRC[F.route]);
+    assert(why.length === 0, why.join('\n        '));
+    const broken = [
+      ['auth check removed', SRC[F.route].replace('if (!authorized(req)) return NextResponse.json({ ok: false }, { status: 401 });', '')],
+      ['short secrets accepted', SRC[F.route].replace('if (secret.length < 16) return false;', '')],
+      ['GET added', SRC[F.route] + '\nexport async function GET() { return new Response(null); }'],
+    ];
+    const missed = [];
+    for (const [n, src] of broken) if (src === SRC[F.route] || (await routeRefusals(src)).length === 0) missed.push(n);
+    assert(missed.length === 0, `broken route not caught: ${missed.join(', ')}`);
+    return `9 refusals, 0 database calls; ${broken.length}/${broken.length} broken routes caught`;
+  });
+  await test('PA-11 admin cards without the Deleted user account; erase checks not run = WARN, never PASS; no write to real requests; interim payment wording', () => {
+    const why = checkCountsWarnWording(L, SRC);
+    assert(why.length === 0, why.join('\n        '));
+    const broken = [
+      ['cards keep the account', checkCountsWarnWording({ ...L, countsWithoutTombstone: (x) => x }, SRC)],
+      ['directory not wired', checkCountsWarnWording(L, { ...SRC, 'lib/admin/users-directory.ts': SRC['lib/admin/users-directory.ts'].replace('countsWithoutTombstone(await readUserCounts(admin), await tombstoneExists(admin))', 'await readUserCounts(admin)') })],
+      ['skip printed as SKIP', checkCountsWarnWording(L, { ...SRC, [F.live]: SRC[F.live].replace('console.log(`WARN  E-1..E-4', 'console.log(`SKIP E-1..E-4') })],
+      ['summary ALL PASS despite the skip', checkCountsWarnWording(L, { ...SRC, [F.live]: SRC[F.live].replace("!ok ? 'PRIVACY-181-LIVE: FAILED' : warns.length ?", "!ok ? 'PRIVACY-181-LIVE: FAILED' : false ?") })],
+      ['old wording', checkCountsWarnWording(L, { ...SRC, [F.startPage]: SRC[F.startPage].replace('Payment records and invoices are kept as the law requires.', 'Payment records stay, as the law requires, without your name') })],
+    ];
+    const missed = broken.filter(([, w]) => w.length === 0).map(([n]) => n);
+    assert(missed.length === 0, `not caught: ${missed.join(', ')}`);
+    return `${broken.length}/${broken.length} broken variants caught`;
   });
   console.log('PRIVACY-1-A (offline)');
   console.log(lines.join('\n'));
