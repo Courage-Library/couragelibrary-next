@@ -7,6 +7,10 @@ Each item has an owner condition. It is not started until the architect schedule
 - **Seen:** R-M dispatch 50780404309 (admin_mfa=true, bd714bd8). qa-staff reached AAL2 in the security, pages and journeys
   probes, but `mfa.listFactors` returned HTTP 400 (`QS-MFALISTFAILED-400`) in 2 places: QA-SESSION-PROBE in shard
   dbfree, and SMOKE-STAFF-CONTENT in shard pages. Same secret, same factor (1 verified / 0 unverified).
+- **Seen again, flag OFF:** nightly 50954385701 (b93313a7, 2026-12-22 02:29Z), shard pages only: QA-SESSION-PROBE 2/4
+  (`QS-MFAVERIFYFAILED-500`, `QS-MFASETSESSIONFAILED-400`, Q-03); every other shard and job green. The owner ruled it
+  a flake for the DESIGN-V2-1 P2 release (2026-12-22). The 3-attempt retry in `qa-session.cjs` is built in the
+  MFA-SESSION-BOUND (184) lane, not yet on main.
 - **Not yet known:** why. Candidates to check: parallel shards signing in the same QA identity at once, an Auth rate
   limit answered as 400, or a session invalidated between sign-in and listFactors. Read the response's error code
   (never the token) in `elevateToAal2` before changing anything.
