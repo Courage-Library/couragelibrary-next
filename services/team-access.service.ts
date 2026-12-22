@@ -15,10 +15,10 @@ import { parseFindAnswer, parseTeamOverview, type FindReason, type TeamActivityR
  * these wrappers after their own checks): fn_team_member_set, fn_team_role_save, fn_team_role_archive. Each answers
  * { ok, code } and writes its own admin_audit_logs row.
  *
- * TYPES-1:C-RBAC-RB-180 — QUARANTINED: (1) until migration 180 is applied and `npm run db:types` lists
- * fn_team_overview / fn_team_find_account; (2) fn_team_role_save creates a role with p_role_id NULL (and no description
- * with NULL), which the generated Args mark non-null. Only these rpc calls use the untyped client (register:
- * docs/reports/types/TYPES1_ESCAPES.json); member_set / role_archive stay typed.
+ * TYPES-1:C-RBAC-RB-180 — QUARANTINED: fn_team_role_save only — it creates a role with p_role_id NULL (and no
+ * description with NULL), which the generated Args mark non-null. Only that rpc call uses the untyped client (register:
+ * docs/reports/types/TYPES1_ESCAPES.json); since 180 is applied (types regenerated) the overview and find_account are
+ * typed, as are member_set / role_archive.
  */
 const TAG = "TYPES-1:C-RBAC-RB-180" as const;
 
@@ -70,7 +70,7 @@ export async function archiveRole(roleId: string, archived: boolean): Promise<Wr
 export async function readTeamOverview(): Promise<TeamOverview | null> {
   try {
     const sb = await createServerSupabaseClient();
-    const { data, error } = await quarantinedClient(sb, TAG).rpc("fn_team_overview");
+    const { data, error } = await sb.rpc("fn_team_overview");
     if (error) return null;
     return parseTeamOverview(data);
   } catch {
@@ -82,7 +82,7 @@ export async function readTeamOverview(): Promise<TeamOverview | null> {
 export async function findTeamAccount(email: string): Promise<{ reason: FindReason; userId: string | null } | "INVALID_INPUT" | null> {
   try {
     const sb = await createServerSupabaseClient();
-    const { data, error } = await quarantinedClient(sb, TAG).rpc("fn_team_find_account", { p_email: email });
+    const { data, error } = await sb.rpc("fn_team_find_account", { p_email: email });
     if (error) return null;
     return parseFindAnswer(data);
   } catch {

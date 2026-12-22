@@ -11505,10 +11505,12 @@ export type Database = {
       }
       fn_team__mfa_ok: { Args: Record<PropertyKey, never>; Returns: boolean }
       fn_team__role_snapshot: { Args: { p_role_id: string }; Returns: Json }
+      fn_team_find_account: { Args: { p_email: string }; Returns: Json }
       fn_team_member_set: {
         Args: { p_role_ids: string[]; p_user_id: string }
         Returns: Json
       }
+      fn_team_overview: { Args: Record<PropertyKey, never>; Returns: Json }
       fn_team_role_archive: {
         Args: { p_archived: boolean; p_role_id: string }
         Returns: Json

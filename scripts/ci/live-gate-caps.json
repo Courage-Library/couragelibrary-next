@@ -186,6 +186,10 @@
       "measured": 60,
       "cap": 300
     },
+    "RBAC-180-LIVE": {
+      "measured": 6,
+      "cap": 180
+    },
     "RBAC-SWITCH-LIVE": {
       "measured": 28,
       "cap": 600

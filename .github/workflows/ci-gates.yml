@@ -879,6 +879,7 @@ jobs:
             "$Q USERNAME-1-LIVE -- node scripts/live/test_username1.cjs" \
             "$Q ONBOARD-1-LIVE -- node scripts/live/test_onboard1.cjs" \
             "$Q RBAC-178-LIVE -- node scripts/live/test_rbac_178.cjs" \
+            "$Q RBAC-180-LIVE -- node scripts/live/test_rbac_180.cjs" \
             "$Q MFA-SIGNOUT-LIVE -- node scripts/live/test_mfa_session_bound.cjs --signout-check" \
             "$Q PAY1-B1-LIVE -- node scripts/live/test_pay1_b1.cjs" \
             "$Q PAY1-B2A-LIVE -- node scripts/live/test_pay1_b2a.cjs" \

@@ -30,7 +30,7 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const FILE = '20261220000180_team_overview_read.sql';
-const APPLIED_180 = false; // the apply change sets this to true and removes the two pending_migration markers
+const APPLIED_180 = true; // 180 applied 23 Dec 2026 (the apply change removed the two pending_migration markers)
 const SRC = Object.freeze({
   mig: read(`supabase/migrations/${FILE}`),
   rb: read('docs/database/rollback/180_rollback.sql'),
@@ -216,7 +216,7 @@ nc('N-4e more returned than reason + id', o4(brk('mig', "'reason', 'OK', 'user_i
 nc('N-4f test accounts before members (an already-member QA account refused)', o4(brk('mig', "    IF EXISTS (SELECT 1 FROM public.team_members m WHERE m.user_id = v_u.id) THEN\n        RETURN jsonb_build_object('ok', true, 'reason', 'ALREADY_MEMBER', 'user_id', v_u.id);\n    END IF;\n    IF v_email ~ '@(courage-library\\.test|example\\.test|couragelibrary\\.internal)$' THEN\n        RETURN jsonb_build_object('ok', true, 'reason', 'TEST_ACCOUNT', 'user_id', NULL);\n    END IF;", "    IF v_email ~ '@(courage-library\\.test|example\\.test|couragelibrary\\.internal)$' THEN\n        RETURN jsonb_build_object('ok', true, 'reason', 'TEST_ACCOUNT', 'user_id', NULL);\n    END IF;\n    IF EXISTS (SELECT 1 FROM public.team_members m WHERE m.user_id = v_u.id) THEN\n        RETURN jsonb_build_object('ok', true, 'reason', 'ALREADY_MEMBER', 'user_id', v_u.id);\n    END IF;")));
 nc('N-5a the rollback keeps a function', o5(brk('rb', 'DROP FUNCTION IF EXISTS public.fn_team_overview();\n', '')));
 nc('N-5b no chain line', o5(brk('rb', '-- ROLLBACK-CHAIN: run first: none\n', '')));
-nc('N-6a an entry not pending before apply', o6({ ...SRC, allow: SRC.allow.replace(/,\n\s+"pending_migration": "20261220000180_team_overview_read\.sql"/, '') }));
+nc('N-6a a pending marker left behind after apply', o6({ ...SRC, allow: SRC.allow.replace(/("fn_team_overview\(\)": \{\n)/, '$1   "pending_migration": "20261220000180_team_overview_read.sql",\n') }));
 nc('N-6b max raised by 3', o6(brk('allow', '"total": 151', '"total": 152')));
 nc('N-6c anon client', o6({ ...SRC, allow: SRC.allow.replace(/("fn_team_overview\(\)": \{\n\s+"class": "A",\n\s+"client": \[\n\s+"authenticated")/, '$1,\n    "anon"') }));
 nc('N-7a the live gate without safe-net first', o7(brk('live', "require('../db/safe-net.cjs');", "require('pg');")));

@@ -3148,13 +3148,22 @@ so a new admin page gets no cap. **Today:** `/admin/team` 125.5 KiB gzip (produc
 down, raising one is the owner's decision; a new admin route must get a cap in its own change), record today's sizes.
 
 ## RBAC-RB — Settings › Team & roles + migration 180 (owner brief + "Draft it" 2026-12-20; mockup #127; design docs/auth/RBAC_FIX_DESIGN.md §13)
-**Status:** BUILT locally on `feat/rbac-rb` (worktree E:\cl-rbac-rb); **180 NOT applied**, nothing pushed. Apply only after R-M is
-finished (one DB lane at a time), then apply + push back-to-back on "release", and the owner's "owner OK" before the ONE live
-dispatch. Migration 180 = two Owner-only reads (`fn_team_overview`, `fn_team_find_account`, exact match only); every write
+**Status:** **180 APPLIED 2026-12-22 22:01Z (23 Dec 03:31 IST)** — owner "go DB" on main ceb74fa4 (184 applied, team MFA flag ON).
+Order: CI-DB-WAIT → RBAC-180-LIVE `--pre` on production ALL PASS (9 checks, AAL2-FIXTURE clean) → backup
+pre-180-2026-12-22T22-00-35-resilient (199 tables, manifest verified 100%, 0 own sessions left) → TLS clean (GitHub, Cloudflare,
+Supabase; Vercel removed 22 Dec) → dry run OK → APPLIED + ledger. Verify (production, one at a time): RBAC-180-LIVE 5/5 (6 s),
+SECDEF-RATCHET 8/8, SECDEF-S2-1 7/7, RBAC-178-LIVE 26/26, RBAC-SWITCH-LIVE 19/19, EXAM-INTAKE-E2-LIVE 18/18; types regenerated
+(+ the 2 functions only). Next: push on "release" → deploy + smoke → STOP for the owner's "owner OK" → ONE full dispatch with
+admin_mfa=true, every gate matching its pin.
+**Before the apply (owner 2026-12-23):** rebased on ceb74fa4; RBAC-180-LIVE acts as team only through
+scripts/live/_qa-aal2-session.cjs (Q-13 row: converted), the Owner is a stub inside the rolled-back transaction (--pre / --local),
+never the real one; after apply on production / CI it runs R-1, R-2 (non-Owner callers), R-7 (Admin reads none), R-8. Local
+copy (pre-184 backup + 184 + flag ON): --pre, post-apply (+ --project-mode), rollback round trip, NCs (rolled back → refused;
+an anon-grant variant → FAIL) all as expected. 180 added to EXAM-INTAKE-E2-LIVE L-0a. Migration 180 = two Owner-only reads (`fn_team_overview`, `fn_team_find_account`, exact match only); every write
 is a 178 writer. Allow-list 149 → 151 with every pin updated. The old-checks cleanup migration moves to **181**.
 **Gates:** RBAC-180 (offline), RBAC-180-LIVE (local restore test passed; joins the CI live job in the apply change),
 RBAC-RB (offline), RBAC-RB-PAGE-LIVE (pages shard, CI only: QA admin / staff 404, student / anon not the page).
-**Apply change (to do):** remove the two pending_migration markers, `APPLIED_180 = true` in scripts/test_rbac_180.cjs,
+**Apply change (DONE 23 Dec):** remove the two pending_migration markers, `APPLIED_180 = true` in scripts/test_rbac_180.cjs,
 `npm run db:types`, narrow TYPES-1:C-RBAC-RB-180 to `fn_team_role_save` (or give its p_role_id / p_description DEFAULT NULL
 in a later migration), add RBAC-180-LIVE to ci-gates.yml / live-gate-caps.json / ci-speed1-gate-pin.json / the CANON list.
 **Owner 2026-12-20:** screens approved (fixture shots, phone + desktop); decisions 1–4 below CONFIRMED; Cycles → exams.edit;

@@ -117,8 +117,6 @@
     "quarantined\tservices/live-test-result.service.ts\tfn_publish_live_test_results",
     "quarantined\tservices/live-test-result.service.ts\tfn_void_live_test_attempt",
     "quarantined\tservices/live-test-reward.service.ts\tfn_distribute_live_test_rewards",
-    "quarantined\tservices/team-access.service.ts\tfn_team_find_account",
-    "quarantined\tservices/team-access.service.ts\tfn_team_overview",
     "quarantined\tservices/team-access.service.ts\tfn_team_role_save",
     "service_role\tapp/(site)/admin/access/actions.ts\tfn_access_policy_clear",
     "service_role\tapp/(site)/admin/access/actions.ts\tfn_access_policy_set",
@@ -262,7 +260,9 @@
     "session\tservices/learning/next-step.service.ts\tfn_live_course_document_ids",
     "session\tservices/mistake.service.ts\tfn_generate_mistake_drill",
     "session\tservices/mistake.service.ts\tfn_submit_mistake_drill",
+    "session\tservices/team-access.service.ts\tfn_team_find_account",
     "session\tservices/team-access.service.ts\tfn_team_member_set",
+    "session\tservices/team-access.service.ts\tfn_team_overview",
     "session\tservices/team-access.service.ts\tfn_team_role_archive"
   ],
   "known_denied": {}
