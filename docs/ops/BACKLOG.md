@@ -47,11 +47,28 @@ carries the old var name, so /api/health keeps working only if the reader accept
   (`QS-MFAVERIFYFAILED-500`, `QS-MFASETSESSIONFAILED-400`, Q-03); every other shard and job green. The owner ruled it
   a flake for the DESIGN-V2-1 P2 release (2026-12-22). The 3-attempt retry in `qa-session.cjs` is built in the
   MFA-SESSION-BOUND (184) lane, not yet on main.
+- **Seen again:** train dispatch 51040732734 (f4674ccb, flag OFF) attempt 1: live-journeys QA-SESSION-PROBE
+  (`QS-MFALISTFAILED-400`, `QS-MFASETSESSIONFAILED-400`, Q-03) and pages SMOKE-ADMIN-PAGES (`QS-MFACODEREJECTED`); the
+  owner-ordered rerun of the two jobs was green (attempt 2).
+- **CI-only fix (ci/mfa-retry-smoke, owner 2026-12-22):** `elevateToAal2` retries a REFUSED code up to 3 attempts (exact ms
+  to the next 30 s step + random 2–12 s) and prints one safe line per refusal (`DIAG QS-MFAREFUSED attempt status code`,
+  WARN `QS-MFARETRY` on recovery). A failed set-session / list-factors step is NOT retried (those are most of the 400s
+  seen) but now prints `DIAG QS-MFASTEPFAILED step=setsession|listfactors status code` — the Auth error code only. Pinned
+  by AUTH-HARDEN-1 H-11b (11 broken copies caught). Next: read the first logged codes, then decide a fix for the 400s
+  (e.g. refresh-token reuse across gates of one job) — owner decision.
 - **Not yet known:** why. Candidates to check: parallel shards signing in the same QA identity at once, an Auth rate
   limit answered as 400, or a session invalidated between sign-in and listFactors. Read the response's error code
   (never the token) in `elevateToAal2` before changing anything.
 - **Why it matters:** with the team MFA flag ON, a 400 here fails every staff gate in that shard. A security-path gate,
   so it is not a SPEED-RULES-1 "flaky non-security gate".
+## GATE-PIN-DRIFT — scripts/ci/ci-speed1-gate-pin.json is behind main for 5 live gates (found 2026-12-22)
+
+`node scripts/ci/compare-gate-counts.cjs` on the train dispatch 51040732734 (f4674ccb): 108/113 match. Behind: QA-SESSION-PROBE
+4 vs pinned 2 (in all six shards), USERNAME-1-LIVE 6 vs 5, SEC1B-LIVE 34 vs 32, SEC1C-LIVE 33 vs 30 (R-M / MFA-PIN / USERNAME-1
+R-2 added checks without a pin update), SMOKE-ADMIN-PAGES 65 vs 69 (RBAC-FIX owner-only pages; fixed to 68 with /admin/mfa
+on ci/mfa-retry-smoke). Fix: re-pin the four from that dispatch with a why each; no gate change. Not security-blocking (a
+manual comparison tool), but stale pins hide a real drop.
+
 ## RBAC R-M — the team MFA switch (owner GO 2026-12-21; docs/auth/RBAC_FIX_DESIGN.md §6)
 
 Order (owner): 1) QA TOTP secrets in `ci-live` (QA_ADMIN_TOTP_SECRET / QA_STAFF_TOTP_SECRET — the owner enrols qa-admin

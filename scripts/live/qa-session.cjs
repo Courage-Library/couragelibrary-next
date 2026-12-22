@@ -173,20 +173,46 @@ function aalOf(accessToken) {
 }
 
 /**
+ * MFA-LIST-400 (owner 2026-12-21): a refused TOTP code is retried at most twice (3 attempts), each time in the NEXT 30 s
+ * step plus a random 2–12 s, so parallel CI jobs that were refused together do not all retry at the same second. Every
+ * refusal prints ONE safe line (QA_SESSION_DIAG=1 only), in the R6-DIAG-1 format run-quiet echoes for a failed gate:
+ *   DIAG QS-MFAREFUSED attempt=<n> status=<http status|none> code=<Auth error code|other>
+ * and a mint that recovers on a later attempt prints "  WARN  QS-MFARETRY …" (counted in the gate's warns). The code is
+ * Supabase Auth's error code only (a fixed [a-z0-9_] token), never the message, the TOTP code, the secret or a token.
+ * A failed set-session or list-factors step prints the same form (DIAG QS-MFASTEPFAILED step=setsession|listfactors …)
+ * and still fails at once (no retry there: diagnosis first, owner 2026-12-22).
+ */
+const MFA_ATTEMPTS = 3;
+const TOTP_STEP_MS = 30000; // scripts/lib/totp.cjs default step (Supabase TOTP: 30 s)
+const mfaJitterMs = (deps) => (typeof deps.mfaJitterMs === 'function' ? deps.mfaJitterMs() : 2000 + Math.floor(Math.random() * 10001));
+const safeAuthCode = (c) => (typeof c === 'string' && /^[a-z0-9_]{1,40}$/.test(c) ? c : 'other');
+/** the same safe DIAG form for a failed set-session / list-factors step (seen as QS-MFASETSESSIONFAILED-400 / QS-MFALISTFAILED-400) */
+function mfaStepLine(step, err) {
+  const status = Number.isInteger(err && err.status) && err.status > 0 ? String(err.status) : 'none';
+  return `DIAG QS-MFASTEPFAILED step=${step} status=${status} code=${safeAuthCode(err && err.code)}`;
+}
+function mfaRefusalLine(attempt, err) {
+  const status = Number.isInteger(err && err.status) && err.status > 0 ? String(err.status) : 'none';
+  return `DIAG QS-MFAREFUSED attempt=${attempt} status=${status} code=${safeAuthCode(err && err.code)}`;
+}
+
+/**
  * AAL1 session + TOTP → AAL2 session: setSession → mfa.listFactors → challengeAndVerify with the runtime code on the
- * verified TOTP factor. A code just rejected (step boundary, or one already used) gets ONE retry with the next step's
- * code. Fixed error codes only (QA_SESSION_MFA_*); the secret and the codes never appear in any message.
+ * verified TOTP factor. A rejected code (step boundary, or one already used) is retried with a later step's code, up to
+ * MFA_ATTEMPTS attempts in all (MFA-LIST-400 above). Fixed error codes only (QA_SESSION_MFA_*); the secret and the
+ * codes never appear in any message.
  */
 async function elevateToAal2(s, secret, cfg, deps = {}) {
   const { createClient } = deps.supabase || require('@supabase/supabase-js');
-  const { totp, secondsLeft } = deps.totp || require('../lib/totp.cjs');
+  const { totp } = deps.totp || require('../lib/totp.cjs');
   const now = deps.now || (() => Date.now());
   const sleep = deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const log = deps.log || ((line) => { if (process.env.QA_SESSION_DIAG === '1') console.log(line); });
   const c = createClient(cfg.url, cfg.anon, NO_SESSION);
   const set = await c.auth.setSession({ access_token: s.access_token, refresh_token: s.refresh_token });
-  if (set.error) throw new QaSessionError('MFA_SET_SESSION_FAILED', set.error.status);
+  if (set.error) { log(mfaStepLine('setsession', set.error)); throw new QaSessionError('MFA_SET_SESSION_FAILED', set.error.status); }
   const list = await c.auth.mfa.listFactors();
-  if (list.error) throw new QaSessionError('MFA_LIST_FAILED', list.error.status);
+  if (list.error) { log(mfaStepLine('listfactors', list.error)); throw new QaSessionError('MFA_LIST_FAILED', list.error.status); }
   const factors = ((list.data && list.data.totp) || []).filter((f) => f.status === 'verified');
   if (!factors.length) throw new QaSessionError('MFA_NOT_ENROLLED'); // a secret is configured but no verified factor
   let code;
@@ -195,21 +221,26 @@ async function elevateToAal2(s, secret, cfg, deps = {}) {
   } catch {
     throw new QaSessionError('MFA_SECRET_INVALID');
   }
-  for (let attempt = 1; attempt <= 2; attempt++) {
+  let refused = null;
+  for (let attempt = 1; attempt <= MFA_ATTEMPTS; attempt++) {
     for (const f of factors) {
       const r = await c.auth.mfa.challengeAndVerify({ factorId: f.id, code });
       if (!r.error && r.data && r.data.access_token && r.data.refresh_token) {
         if (aalOf(r.data.access_token) !== 'aal2') throw new QaSessionError('MFA_NOT_AAL2');
+        if (attempt > 1) log(`  WARN  QS-MFARETRY recovered on attempt ${attempt}/${MFA_ATTEMPTS} (see DIAG QS-MFAREFUSED)`);
         return { access_token: r.data.access_token, refresh_token: r.data.refresh_token, expires_at: Math.floor(now() / 1000) + Number(r.data.expires_in || 3600) };
       }
       if (r.error && (!r.error.status || r.error.status === 429 || r.error.status >= 500)) throw new QaSessionError('MFA_VERIFY_FAILED', r.error.status || null);
+      refused = r.error || {};
+      log(mfaRefusalLine(attempt, refused));
     }
-    if (attempt === 1) {
-      await sleep((secondsLeft(now()) + 1) * 1000); // the next 30 s step → a fresh code
+    if (attempt < MFA_ATTEMPTS) {
+      // the next 30 s step (a fresh code) + a random 2–12 s, so jobs refused together do not retry together
+      await sleep(TOTP_STEP_MS - (now() % TOTP_STEP_MS) + mfaJitterMs(deps)); // exact ms to the step edge
       code = totp(secret, { time: now() });
     }
   }
-  throw new QaSessionError('MFA_CODE_REJECTED'); // the secret does not belong to the enrolled factor
+  throw new QaSessionError('MFA_CODE_REJECTED', refused && Number.isInteger(refused.status) ? refused.status : null); // e.g. the secret does not belong to the enrolled factor
 }
 
 /** One bounded retry when the auth server rate-limits (HTTP 429); everything else fails at once. */
@@ -319,7 +350,10 @@ async function qaBrowserLogin(context, email, baseUrl, deps) {
   await context.addCookies(await qaCookies(email, baseUrl, deps));
 }
 
-module.exports = { QA_IDENTITIES, QaSessionError, assertQaEmail, projectConfig, qaSession, qaAccessToken, qaUserClient, qaCookies, qaBrowserLogin, elevateToAal2, aalOf, totpSecretFor };
+module.exports = {
+  MFA_ATTEMPTS,
+  mfaRefusalLine,
+  mfaStepLine, QA_IDENTITIES, QaSessionError, assertQaEmail, projectConfig, qaSession, qaAccessToken, qaUserClient, qaCookies, qaBrowserLogin, elevateToAal2, aalOf, totpSecretFor };
 
 // ---------- probe (first live CI gate): /verify must not be captcha-gated ----------
 if (require.main === module && process.argv.includes('--probe')) {

@@ -202,6 +202,9 @@ const REQUIRED = {
   '/admin/mock-tests/patterns': ['a heading (Studio)', (pg) => pg.getByRole('heading').first()],
   '/admin/exams/cycles': ['a heading (Studio)', (pg) => pg.getByRole('heading').first()],
   '/admin/mock-tests/programs': ['a heading (Studio)', (pg) => pg.getByRole('heading').first()], // ADMIN-UX-5: Tests › Test programs
+  // MFA-PAGE-FIX (owner 2026-12-22): the QA admin is enrolled and signed in at AAL2 → the "already verified" screen
+  // (components/admin/admin-mfa-panel.tsx stage "already"; lib/auth/mfa-ui.ts firstMfaScreen)
+  '/admin/mfa': ['"You\'re already verified" heading (MFA-PAGE-FIX)', H(/^You['’]re already verified$/)],
 };
 if (process.env.SMOKE_NEGATIVE_CONTROL === '1') REQUIRED['/admin/questions'] = ['NEGATIVE CONTROL: an impossible heading', H(/^CI-SPEED-1 negative control — never rendered$/)];
 
@@ -306,6 +309,16 @@ if (process.env.SMOKE_NEGATIVE_CONTROL === '1') REQUIRED['/admin/questions'] = [
       const html = await page.content();
       const errorBoundary = ERROR_BOUNDARY.test(html);
       check(`${p} → 200, renders`, r && r.status() === 200 && !(await isNotFound(page)) && !errorBoundary, String(r && r.status()) + (errorBoundary ? ' error-boundary' : ''));
+    }
+    // MFA-PAGE-FIX (owner 2026-12-22): /admin/mfa signed in. The QA admin has a verified authenticator and an AAL2 session
+    // (qaBrowserLogin elevates with QA_ADMIN_TOTP_SECRET), so the page must open on the "already verified" screen — not
+    // setup, not the code prompt, not "Setup not finished". Reachable with the team MFA flag on or off (allowAal1).
+    {
+      const r = await go('/admin/mfa');
+      const html = await page.content();
+      const screen = await page.locator('[data-admin-mfa]').first().getAttribute('data-admin-mfa').catch(() => null);
+      check('/admin/mfa → 200, the "already verified" screen for the QA admin at AAL2', r && r.status() === 200 && screen === 'already' && !ERROR_BOUNDARY.test(html) && !(await isNotFound(page)),
+        `${r && r.status()} screen=${screen || 'none'}`);
     }
     // RBAC-FIX R-A (dispatch 50631466351): owner-only pages (an owner-only key the Admin preset lacks) → the QA admin gets
     // the not-found UI and none of the page's content; the owner checks them signed in after releases (BACKLOG)

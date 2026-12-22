@@ -28,8 +28,8 @@
    "why": "owner 2026-12-13: B-4 without DDL + negative controls N-1, N-1b, N-2, N-3 (16 → 20)"
   },
   "SMOKE-ADMIN-PAGES": {
-   "passed": 69,
-   "why": "owner 2026-12-13 ADMIN-UX-6: one more admin page (/admin/knowledge/queue) = 3 more PASS lines (go(): required element + network pattern; the loop: → 200, renders): 21×3+3 = 66 → 22×3+3 = 69, as printed by live dispatch 49100136062 (b74ee06d); no check removed"
+   "passed": 68,
+   "why": "owner 2026-12-22 MFA-PAGE-FIX: /admin/mfa signed in (go(): required heading + network pattern; the check: → 200 on the \"already verified\" screen) = 3 more PASS lines. Base 65 as printed by the train dispatch 51040732734 attempt 2 (f4674ccb): the 69 pinned 13 Dec became 65 when RBAC-FIX made /admin/payments and /admin/access owner-only checks (1 line each instead of 3). 65 + 3 = 68; no check removed"
   },
   "ADMIN-DATA-1-LIVE": {
    "passed": 37,

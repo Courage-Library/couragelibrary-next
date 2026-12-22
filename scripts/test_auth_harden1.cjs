@@ -17,6 +17,10 @@
  *        before the check → H-01 / H-02 FAIL (static order check catches each mutation)
  * CI MFA (QA admin / staff, owner decision 2026-11-14: no exemptions):
  *   H-10 TOTP helper = RFC 6238 test vectors (SHA-1); a non-base32 secret throws without echoing it
+ *   H-11b MFA-LIST-400 (owner 2026-12-21): a refused code is retried up to 3 attempts in all, each in the next 30 s step + a
+ *        random 2–12 s; one safe DIAG QS-MFAREFUSED line per refusal (status + Auth error code only), a WARN on recovery;
+ *        a failed set-session / list-factors step prints the same safe line (step + Auth code) and fails at once;
+ *        11 broken copies of qa-session.cjs are each caught (each control edits exactly one place)
  *   H-11 qa-session elevateToAal2 (mocked Supabase): verified factor + right code → AAL2 tokens; a rejected first code
  *        → one retry with the next step's code; no factor → MFA_NOT_ENROLLED; wrong secret → MFA_CODE_REJECTED; network
  *        → MFA_VERIFY_FAILED; the secret and the codes never appear in any error; the student never has a secret
@@ -407,6 +411,97 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
     assert(qa.totpSecretFor('qa-admin@courage-library.test', { env }) === 'AAAA' && qa.totpSecretFor('qa-staff@courage-library.test', { env }) === 'BBBB', 'admin / staff');
     assert(qa.totpSecretFor('qa-admin@courage-library.test', { env: () => undefined }) === null, 'not configured → null (AAL1)');
     return `2 successes, ${cases.length} fixed failure codes`;
+  });
+
+  await test('H-11b MFA-LIST-400 retry: 3 attempts, next step + random 2–12 s, one safe DIAG line per refusal or failed set-session / list-factors step, WARN on recovery; broken variants caught', async () => {
+    const path = require('path');
+    const Module = require('module');
+    const { diagLines } = require('./ci/run-quiet.cjs');
+    const QS = path.join(__dirname, 'live', 'qa-session.cjs');
+    const SECRET = 'JBSWY3DPEHPK3PXP';
+    const jwt = (aal) => `x.${Buffer.from(JSON.stringify({ aal })).toString('base64url')}.y`;
+    const ok = { data: { access_token: jwt('aal2'), refresh_token: 'r2', expires_in: 3600 }, error: null };
+    // a refusal whose message carries text that must never be logged; its Auth code is a fixed token
+    const bad = (code) => ({ data: null, error: { status: 422, code, message: 'Invalid TOTP code entered SECRETISH-123456' } });
+    const load = (src) => { const m = new Module(QS, null); m.filename = QS; m.paths = Module._nodeModulePaths(path.dirname(QS)); m._compile(src, QS); return m.exports; };
+    // runs one elevation against a mocked Auth; returns what it did (codes tried, sleeps, log lines, result / error)
+    const runOnce = async (qa, verify, jitter, steps = {}) => {
+      let clock = Date.parse('2026-11-14T12:00:29Z');
+      const seen = [], sleeps = [], logs = [], landed = [];
+      const supabase = { createClient: () => ({ auth: { setSession: async () => (steps.set || { error: null }), mfa: {
+        listFactors: async () => (steps.list || { data: { totp: [{ id: 'f1', status: 'verified' }] }, error: null }),
+        challengeAndVerify: async (a) => (seen.push(a.code), verify(seen.length)),
+      } } }) };
+      const deps = { supabase, now: () => clock, sleep: async (ms) => { sleeps.push(ms); clock += ms; landed.push((clock / 1000) % 30); }, log: (l) => logs.push(l) };
+      if (jitter) deps.mfaJitterMs = jitter;
+      const s0 = { access_token: jwt('aal1'), refresh_token: 'r1', expires_at: 0 };
+      try { return { seen, sleeps, logs, landed, s: await qa.elevateToAal2(s0, SECRET, { url: 'https://x.invalid', anon: 'anon' }, deps) }; }
+      catch (e) { return { seen, sleeps, logs, landed, err: e }; }
+    };
+    const check = async (qa) => {
+      const p = [];
+      // 1. refused twice, third code accepted → AAL2; three distinct codes; 2 DIAG lines + 1 WARN
+      const a = await runOnce(qa, (n) => (n < 3 ? bad('mfa_verification_failed') : ok));
+      if (!a.s || qa.aalOf(a.s.access_token) !== 'aal2') p.push('third attempt does not reach AAL2');
+      if (a.seen.length !== 3 || new Set(a.seen).size !== 3) p.push(`attempts ${a.seen.length}, distinct codes ${new Set(a.seen).size} (want 3 / 3)`);
+      const diag = a.logs.filter((l) => l.startsWith('DIAG '));
+      if (diag.length !== 2 || diag[0] !== 'DIAG QS-MFAREFUSED attempt=1 status=422 code=mfa_verification_failed') p.push(`refusal lines: ${JSON.stringify(diag)}`);
+      if (a.logs.filter((l) => /^ {2}WARN {2}QS-MFARETRY /.test(l)).length !== 1) p.push('no WARN QS-MFARETRY line on recovery');
+      // 2. every log line is safe: run-quiet's strict DIAG format, no secret, no TOTP code, no message text
+      for (const l of a.logs) {
+        if (l.startsWith('DIAG ') && diagLines(`  FAIL  X\n${l}`, 1, [SECRET]).length !== 1) p.push(`DIAG line not echoable: ${l}`);
+        if (l.includes(SECRET) || a.seen.some((c) => l.includes(c)) || /SECRETISH|Invalid/.test(l)) p.push(`unsafe log line: ${l}`);
+      }
+      const odd = await runOnce(qa, (n) => (n < 2 ? bad('Invalid code 123456 for user x@y') : ok));
+      if (!odd.logs.some((l) => / code=other$/.test(l))) p.push('a non-token Auth code is logged as is (want code=other)');
+      // 3. always refused → exactly 3 attempts, then MFA_CODE_REJECTED with the status
+      const r = await runOnce(qa, () => bad('mfa_verification_failed'));
+      if (!r.err || r.err.code !== 'QA_SESSION_MFA_CODE_REJECTED' || r.err.status !== 422) p.push(`always refused → ${r.err ? r.err.code + '/' + r.err.status : 'no error'}`);
+      if (r.seen.length !== 3 || r.sleeps.length !== 2) p.push(`always refused: ${r.seen.length} attempts / ${r.sleeps.length} waits (want 3 / 2)`);
+      // 4. each wait lands 2–12 s into a NEW step (default random jitter), and the jitter varies between runs
+      const offs = [];
+      for (let i = 0; i < 40; i++) {
+        const x = await runOnce(qa, () => bad('mfa_verification_failed'));
+        for (const o of x.landed) offs.push(o);
+      }
+      if (offs.some((o) => o < 2 || o > 12)) p.push(`a retry landed ${offs.find((o) => o < 2 || o > 12)} s into its step (want 2–12)`);
+      if (new Set(offs.map((o) => Math.floor(o))).size < 5) p.push(`retry offsets barely vary: ${[...new Set(offs.map((o) => Math.floor(o)))].join(',')}`);
+      // 6. a failed set-session / list-factors step: one safe DIAG line with the step and the Auth code, then the fixed error at once
+      const step400 = (code) => ({ data: null, error: { status: 400, code, message: 'Refresh Token Not Found SECRETISH-123456' } });
+      for (const [step, key, want] of [['setsession', 'set', 'QA_SESSION_MFA_SET_SESSION_FAILED'], ['listfactors', 'list', 'QA_SESSION_MFA_LIST_FAILED']]) {
+        const x = await runOnce(qa, () => ok, null, { [key]: step400('refresh_token_not_found') });
+        const line = `DIAG QS-MFASTEPFAILED step=${step} status=400 code=refresh_token_not_found`;
+        if (!x.err || x.err.code !== want || x.seen.length !== 0) p.push(`${step} 400 → ${x.err ? x.err.code : 'no error'} after ${x.seen.length} verify call(s)`);
+        if (x.logs.length !== 1 || x.logs[0] !== line) p.push(`${step} 400 logs ${JSON.stringify(x.logs)} (want one line)`);
+        if (diagLines(`  FAIL  X\n${x.logs[0] || ''}`, 1, [SECRET]).length !== 1 || x.logs.some((l) => /SECRETISH|Refresh Token/.test(l))) p.push(`${step}: unsafe or non-echoable line`);
+      }
+      // 5. a 5xx / network error is never retried (fail fast, as before)
+      const n5 = await runOnce(qa, () => ({ data: null, error: { status: 503, code: 'x' } }));
+      if (!n5.err || n5.err.code !== 'QA_SESSION_MFA_VERIFY_FAILED' || n5.seen.length !== 1) p.push('a 503 is retried');
+      return p;
+    };
+    const real = await check(require('./live/qa-session.cjs'));
+    assert(real.length === 0, real.join(' · '));
+    // negative controls: each broken copy of qa-session.cjs must fail check()
+    const src = fs.readFileSync(QS, 'utf8');
+    const mut = (name, from, to) => { assert(src.split(from).length === 2, `control anchor missing or not unique: ${name}`); return [name, src.replace(from, to)]; };
+    const controls = [
+      mut('2 attempts (the old rule)', 'const MFA_ATTEMPTS = 3;', 'const MFA_ATTEMPTS = 2;'),
+      mut('no jitter (+1 s, the old wait)', 'await sleep(TOTP_STEP_MS - (now() % TOTP_STEP_MS) + mfaJitterMs(deps));', 'await sleep(TOTP_STEP_MS - (now() % TOTP_STEP_MS) + 1000);'),
+      mut('fixed jitter', ": 2000 + Math.floor(Math.random() * 10001));", ": 7000);"),
+      mut('message text logged (refusal line)', 'attempt=${attempt} status=${status} code=${safeAuthCode(err && err.code)}`;', 'attempt=${attempt} status=${status} code=${safeAuthCode(err && err.code)} msg=${err && err.message}`;'),
+      mut('message text logged (step line)', 'step=${step} status=${status} code=${safeAuthCode(err && err.code)}`;', 'step=${step} status=${status} code=${safeAuthCode(err && err.code)} msg=${err && err.message}`;'),
+      mut('raw Auth code logged', "const safeAuthCode = (c) => (typeof c === 'string' && /^[a-z0-9_]{1,40}$/.test(c) ? c : 'other');", "const safeAuthCode = (c) => String(c);"),
+      mut('no refusal line', '      log(mfaRefusalLine(attempt, refused));\n', ''),
+      mut('no WARN on recovery', "        if (attempt > 1) log(", "        if (false) log("),
+      mut('set-session failure not logged', "if (set.error) { log(mfaStepLine('setsession', set.error)); throw", "if (set.error) { throw"),
+      mut('list-factors failure not logged', "if (list.error) { log(mfaStepLine('listfactors', list.error)); throw", "if (list.error) { throw"),
+      mut('5xx retried', "      if (r.error && (!r.error.status || r.error.status === 429 || r.error.status >= 500)) throw new QaSessionError('MFA_VERIFY_FAILED', r.error.status || null);\n      refused", '      refused'),
+    ];
+    const missed = [];
+    for (const [name, broken] of controls) if ((await check(load(broken))).length === 0) missed.push(name);
+    assert(missed.length === 0, `controls not caught: ${missed.join(', ')}`);
+    return `3 attempts, waits land 2–12 s into a new step (80 samples), safe DIAG / WARN lines; ${controls.length}/${controls.length} controls caught`;
   });
 
   await test('H-12 TOTP secrets: only from GitHub secrets in the two live jobs; in log-scan; never logged', () => {
