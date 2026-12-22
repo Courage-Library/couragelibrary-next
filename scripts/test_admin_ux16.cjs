@@ -4,12 +4,14 @@
  * negative control can feed it a broken copy (the rule must FAIL on it).
  *   U16-01 order + labels exact: Dashboard · Exams (Exams, Syllabus, Knowledge, Coverage & launch) · Content (Lessons,
  *          Questions, Current affairs, Master tree) · Tests (Mock tests, Test types) · Students (Students, Reports &
- *          support, Feedback) · foot: Settings, Coming later; no old label left (Today, Test programs, Expo feedback,
- *          Not live yet, a separate System / Free & Pro / Prompt templates item)
+ *          support, Feedback) · Settings (RBAC-RB follow-up, owner 23 Dec 2026: a group of direct items — Team & roles,
+ *          Security (MFA), Free & Pro, Prompt templates, System, Design system; no tab row) · foot: Coming later; no old
+ *          label left (Today, Test programs, Expo feedback, Not live yet, Plans & payments as an item, a "Settings" item)
  *   U16-02 icons: one Lucide icon per item, never shared (nav keys AND the sidebar's key → icon map), the approved ones
  *   U16-03 Coming later folded by default; the per-browser choice is a cookie written in try/catch and read safely
- *   U16-04 renamed routes resolve: every nav / tab href has a page; Settings tabs = the OLD addresses (no new route, no
- *          /admin/settings page, its redirect unchanged); Test types + Feedback keep their URLs; the Patterns link
+ *   U16-04 renamed routes resolve: every nav / tab href has a page; Settings items = the OLD addresses (no new route, no
+ *          /admin/settings page, its redirect unchanged; /admin/settings?tab=<name> → that page, before it); Test types +
+ *          Feedback keep their URLs; the Patterns link
  *   U16-05 staff filtering unchanged: the routes staff can reach (flags all on / all off) equal the pinned list from
  *          origin/main e378addc (RBAC-FIX R-A: the Staff preset; /admin/institutes left with institutes.manage); none is
  *          refused by the layout's route permission; staff Settings = Security (MFA) only
@@ -19,7 +21,9 @@
  *          source set + SUPPORT only; hidden when 0; never throws
  *   U16-08 shell: ONE <aside data-admin-sidebar>; 40 px rows, 18 px icons, 14 px labels, 12 px slate group labels; the
  *          active row style; narrow rail 68 px with tooltip on hover AND focus + dot; phone drawer = modal dialog
- *   U16-09 fits a 900 px-tall screen with Coming later folded (static height budget from the classes + the admin nav)
+ *   U16-09 fits a 900 px-tall screen with Coming later folded (static height budget from the classes + the admin nav):
+ *          the Owner's sidebar with the compact rows (admin-sidebar.css .cl-nav-fit, screens shorter than the full
+ *          sidebar) ≤ 900 px; the 40 px rows only on a screen at least as tall as the full sidebar
  * Run: node scripts/test_admin_ux16.cjs
  */
 const fs = require('fs');
@@ -110,22 +114,31 @@ const EXPECT_TOP = [
   ['Content', ['Lessons', 'Questions', 'Current affairs', 'Master tree']],
   ['Tests', ['Mock tests', 'Test types']],
   ['Students', ['Students', 'Reports & support', 'Feedback']],
+  ['Settings', ['Security (MFA)', 'Prompt templates', 'System', 'Design system']], // the Admin preset (owner-only items hidden)
 ];
-const OLD_LABELS = ['Today', 'Test programs', 'Expo feedback', 'Not live yet', 'System', 'Free & Pro', 'Prompt templates', 'Plans & payments'];
+// RBAC-RB follow-up: System / Free & Pro / Prompt templates are items again (in the Settings group); "Settings" is a group label
+const OLD_LABELS = ['Today', 'Test programs', 'Expo feedback', 'Not live yet', 'Plans & payments'];
 function ruleLabels(get) {
   const N = loadSrc(get(NAV_F));
   const admin = N.visibleNav(ADMIN, OFF); // RBAC-FIX R-A: the Admin preset (was role admin)
   const top = admin.filter((g) => g.placement !== 'bottom').map((g) => [g.label, g.items.map((i) => i.label)]);
   assert(JSON.stringify(top) === JSON.stringify(EXPECT_TOP), `top groups ${JSON.stringify(top)}`);
   const bottom = N.ADMIN_NAV.filter((g) => g.placement === 'bottom');
-  assert(JSON.stringify(bottom.map((g) => g.id)) === '["settings","dormant"]' && bottom[0].label === null && JSON.stringify(bottom[0].items.map((i) => i.label)) === '["Settings"]', 'foot: one Settings item, then Coming later');
-  assert(bottom[1].label === 'Coming later' && JSON.stringify(bottom[1].items.slice(0, 3).map((i) => i.label)) === '["Institutes","Rewards store","Coins"]', 'Coming later: Institutes, Rewards store, Coins first');
+  assert(JSON.stringify(bottom.map((g) => g.id)) === '["dormant"]', 'foot: Coming later only (Settings is a group now)');
+  assert(bottom[0].label === 'Coming later' && JSON.stringify(bottom[0].items.slice(0, 3).map((i) => i.label)) === '["Institutes","Rewards store","Coins"]', 'Coming later: Institutes, Rewards store, Coins first');
   const all = items(N.ADMIN_NAV).map((i) => i.label);
   const left = OLD_LABELS.filter((l) => all.includes(l));
   assert(!left.length, `old sidebar label(s) left: ${left.join(', ')}`);
   assert(!N.ADMIN_NAV.some((g) => OLD_LABELS.includes(g.label)), 'old group label left');
-  const settings = items(N.ADMIN_NAV).find((i) => i.label === 'Settings');
-  assert(JSON.stringify(settings.tabs.map((t) => t.label)) === '["Free & Pro","Team & roles","Prompt templates","System","Security (MFA)","Design system","Plans & payments","Premium access"]', `Settings tabs ${JSON.stringify(settings.tabs.map((t) => t.label))}`);
+  assert(!all.includes('Settings'), 'a "Settings" item left (Settings is the group label)');
+  const sg = N.ADMIN_NAV.find((g) => g.id === 'settings');
+  assert(sg && sg.label === 'Settings' && !sg.placement && !sg.collapsed, 'Settings: a labelled group in the main list (like Content / Students)');
+  assert(JSON.stringify(sg.items.map((i) => i.label)) === '["Team & roles","Security (MFA)","Free & Pro","Prompt templates","System","Design system"]', `Settings items ${JSON.stringify(sg.items.map((i) => i.label))}`);
+  // no tab row: only Free & Pro keeps tabs, and its other two are the PAYMENTS-only pages (one tab while the flag is off)
+  const withTabs = sg.items.filter((i) => i.tabs && i.tabs.length);
+  assert(withTabs.length === 1 && withTabs[0].label === 'Free & Pro' && JSON.stringify(withTabs[0].tabs.map((t) => [t.label, t.flag || null])) === '[["Free & Pro",null],["Plans & payments","PAYMENTS"],["Premium access","PAYMENTS"]]', 'Settings: no tab row (only Free & Pro, its payments tabs behind PAYMENTS)');
+  const own = N.visibleNav(OWNER, OFF).find((g) => g.id === 'settings');
+  assert(own && own.items.every((i) => !i.tabs || i.tabs.length <= 1), 'the Owner sees no settings tab row with PAYMENTS off');
   return `${all.length} items`;
 }
 test('U16-01 order + labels exact; no old label (negative controls: old labels back, a group label in capitals)', () => {
@@ -135,6 +148,8 @@ test('U16-01 order + labels exact; no old label (negative controls: old labels b
   fires(() => ruleLabels(mut(NAV_F, '{ label: "Feedback", href: "/admin/feedback"', '{ label: "Expo feedback", href: "/admin/feedback"')), '"Expo feedback" back');
   fires(() => ruleLabels(mut(NAV_F, 'label: "Coming later"', 'label: "Not live yet"')), '"Not live yet" back');
   fires(() => ruleLabels(mut(NAV_F, 'id: "tests",\n    label: "Tests"', 'id: "tests",\n    label: "TESTS"')), 'group label not sentence case');
+  fires(() => ruleLabels(mut(NAV_F, 'id: "settings",\n    label: "Settings",', 'id: "settings",\n    label: null,\n    placement: "bottom",')), 'Settings back at the foot');
+  fires(() => ruleLabels(mut(NAV_F, '{ label: "Prompt templates", href: "/admin/prompts", icon: "prompts", permission: "prompts.manage" },', '{ label: "Prompt templates", href: "/admin/prompts", icon: "prompts", permission: "prompts.manage", tabs: [{ label: "Prompt templates", href: "/admin/prompts", permission: "prompts.manage" }, { label: "System", href: "/admin/system", permission: "system.view" }] },')), 'a settings tab row back');
   return info;
 });
 
@@ -142,7 +157,9 @@ test('U16-01 order + labels exact; no old label (negative controls: old labels b
 const EXPECT_ICONS = {
   Dashboard: 'LayoutDashboard', Exams: 'GraduationCap', Syllabus: 'ScrollText', Knowledge: 'LibraryBig', 'Coverage & launch': 'Rocket',
   Lessons: 'BookOpen', Questions: 'CircleHelp', 'Current affairs': 'Newspaper', 'Master tree': 'Network', 'Mock tests': 'ClipboardCheck',
-  'Test types': 'CalendarRange', Students: 'Users', 'Reports & support': 'Inbox', Feedback: 'MessageSquareHeart', Settings: 'Settings',
+  'Test types': 'CalendarRange', Students: 'Users', 'Reports & support': 'Inbox', Feedback: 'MessageSquareHeart',
+  // RBAC-RB follow-up (owner 23 Dec 2026): the Settings group, same Lucide style (one icon each, never shared)
+  'Team & roles': 'UserCog', 'Security (MFA)': 'ShieldCheck', 'Free & Pro': 'Gem', 'Prompt templates': 'MessageSquareText', System: 'Settings', 'Design system': 'Palette',
 };
 function ruleIcons(get) {
   const N = loadSrc(get(NAV_F));
@@ -206,10 +223,19 @@ function ruleRoutes(get) {
   assert(!missing.length, `no page for: ${missing.join(', ')}`);
   const it = (label) => items(N.ADMIN_NAV).find((i) => i.label === label);
   assert(it('Dashboard').href === '/admin' && it('Test types').href === '/admin/mock-tests/programs' && it('Feedback').href === '/admin/feedback', 'renamed items keep their URLs');
-  // RBAC-RB (owner brief 20 Dec 2026, mockup 127): + Team & roles at /admin/team — the one NEW Settings tab (owner-only,
-  // roles.manage); every earlier tab keeps its old address
-  assert(JSON.stringify(it('Settings').tabs.map((t) => t.href)) === '["/admin/access","/admin/team","/admin/prompts","/admin/system","/admin/mfa","/admin/system/design","/admin/payments","/admin/payments/premium"]', 'Settings tabs = the old addresses');
-  assert(!PAGES.has('/admin/settings') && /\{ from: "\/admin\/settings", to: "\/admin\/system" \}/.test(get('lib/admin/nav-redirects.ts')), 'no new /admin/settings page; its redirect unchanged');
+  // RBAC-RB follow-up (owner 23 Dec 2026): the Settings group's items keep every old address (Team & roles = /admin/team)
+  const sg = N.ADMIN_NAV.find((g) => g.id === 'settings');
+  const sHrefs = sg.items.flatMap((i) => [i.href, ...(i.tabs ?? []).map((t) => t.href)]);
+  assert(JSON.stringify([...new Set(sHrefs)]) === '["/admin/team","/admin/mfa","/admin/access","/admin/payments","/admin/payments/premium","/admin/prompts","/admin/system","/admin/system/design"]', `Settings items = the old addresses: ${JSON.stringify(sHrefs)}`);
+  const R = get('lib/admin/nav-redirects.ts');
+  assert(!PAGES.has('/admin/settings') && /\{ from: "\/admin\/settings", to: "\/admin\/system" \}/.test(R), 'no new /admin/settings page; its redirect unchanged');
+  // old /admin/settings?tab=<name> links → that page: exact values, every target a real page, placed before the plain redirect
+  const tabs = [...R.matchAll(/\{ tab: "([a-z-]+)", to: "([^"]+)" \}/g)].map((m) => [m[1], m[2]]);
+  assert(tabs.length >= 6 && tabs.every(([, to]) => PAGES.has(to) && sHrefs.includes(to)), `settings ?tab= redirects: ${JSON.stringify(tabs)}`);
+  for (const h of sg.items.map((i) => i.href)) assert(tabs.some(([, to]) => to === h), `no ?tab= redirect to ${h}`);
+  const cfg = get('next.config.ts');
+  const iTab = cfg.indexOf('...SETTINGS_TAB_REDIRECTS.map((r) => ({ source: "/admin/settings", has: [{ type: "query" as const, key: "tab", value: r.tab }], destination: r.to, permanent: true })),');
+  assert(iTab > 0 && iTab < cfg.indexOf('...ADMIN_REDIRECTS.map('), 'next.config: the ?tab= redirects (exact query value) come before /admin/settings → /admin/system');
   assert(/\/admin\/mock-tests\/programs\?category=\$\{pattern\.categorySlug\}`\} className=\{studioQuietAction\}>\s*Test types\s*<\/Link>/.test(get('components/admin/admin-sections-manager.tsx')), 'the pattern page links "Test types" (ADMIN-UX-12 moved the link from the Patterns rows)');
   const texts = ['app', 'components'].flatMap((d) => walk(d).concat([])).length; // pages only; link texts below
   const srcs = ['components/admin', 'app/(site)/admin'].flatMap((d) => fs.readdirSync(path.join(ROOT, d), { recursive: true }).filter((f) => /\.tsx$/.test(f)).map((f) => `${d}/${String(f).replace(/\\/g, '/')}`));
@@ -219,7 +245,10 @@ function ruleRoutes(get) {
 }
 test('U16-04 renamed routes resolve; Settings tabs are the old URLs; no new route (negative controls: a dead tab, a new /admin/settings target)', () => {
   const info = ruleRoutes(read);
-  fires(() => ruleRoutes(mut(NAV_F, '{ label: "System", href: "/admin/system", permission: "system.view" }', '{ label: "System", href: "/admin/settings", permission: "system.view" }')), 'Settings tab at a new URL');
+  fires(() => ruleRoutes(mut(NAV_F, '{ label: "System", href: "/admin/system", icon: "settings", permission: "system.view" }', '{ label: "System", href: "/admin/settings", icon: "settings", permission: "system.view" }')), 'Settings item at a new URL');
+  fires(() => ruleRoutes(mut('lib/admin/nav-redirects.ts', '{ tab: "team", to: "/admin/team" },', '{ tab: "team", to: "/admin/teams" },')), 'a ?tab= redirect to no page');
+  fires(() => ruleRoutes(mut('lib/admin/nav-redirects.ts', '  { tab: "design", to: "/admin/system/design" },\n', '')), 'an item without a ?tab= redirect');
+  fires(() => ruleRoutes((p) => (p === 'next.config.ts' ? read(p).replace(/    \/\/ RBAC-RB follow-up: \/admin\/settings\?tab=[^\n]*\n    (\.\.\.SETTINGS_TAB_REDIRECTS[^\n]*\n)(    \.\.\.ADMIN_REDIRECTS[^\n]*\n)/, '$2$1') : read(p))), '?tab= redirects after the plain one');
   fires(() => ruleRoutes(mut(NAV_F, 'label: "Test types", href: "/admin/mock-tests/programs"', 'label: "Test types", href: "/admin/test-types"')), 'renamed URL');
   fires(() => ruleRoutes(mut('components/admin/admin-sections-manager.tsx', '          Test types\n', '          Daily program\n')), 'pattern-page link text not renamed');
   return info;
@@ -241,14 +270,17 @@ function ruleStaff(get) {
     const blocked = got.filter((h) => { const k = N.routePermission(h); return k && !STAFF(k); });
     assert(!blocked.length, `staff can reach an admin-only route: ${blocked.join(', ')}`);
   }
-  const st = items(N.visibleNav(STAFF, ON)).find((i) => i.label === 'Settings');
-  assert(st && st.href === '/admin/mfa' && st.tabs.length === 1, 'staff: Settings = Security (MFA) only');
+  const st = N.visibleNav(STAFF, ON).find((g) => g.id === 'settings');
+  assert(st && JSON.stringify(st.items.map((i) => i.href)) === '["/admin/mfa"]', 'staff: Settings = Security (MFA) only');
+  const ad = N.visibleNav(ADMIN, ON).find((g) => g.id === 'settings');
+  assert(ad && !ad.items.some((i) => ['/admin/team', '/admin/access'].includes(i.href)), 'the Admin preset never sees an owner-only Settings item');
   return `${STAFF_ALL_ON.length} / ${STAFF_ALL_OFF.length} staff routes, as on main`;
 }
 test('U16-05 staff filtering unchanged (negative controls: Prompt templates opened to staff, MFA dropped)', () => {
   const info = ruleStaff(read);
-  fires(() => ruleStaff(mut(NAV_F, '{ label: "Prompt templates", href: "/admin/prompts", permission: "prompts.manage" }', '{ label: "Prompt templates", href: "/admin/prompts", permission: "team.dashboard" }')), 'admin tab opened to staff');
-  fires(() => ruleStaff(mut(NAV_F, '{ label: "Security (MFA)", href: "/admin/mfa", permission: "team.dashboard" }', '{ label: "Security (MFA)", href: "/admin/mfa", permission: "system.view" }')), 'staff lose MFA');
+  fires(() => ruleStaff(mut(NAV_F, '{ label: "Prompt templates", href: "/admin/prompts", icon: "prompts", permission: "prompts.manage" }', '{ label: "Prompt templates", href: "/admin/prompts", icon: "prompts", permission: "team.dashboard" }')), 'admin item opened to staff');
+  fires(() => ruleStaff(mut(NAV_F, '{ label: "Security (MFA)", href: "/admin/mfa", icon: "security", permission: "team.dashboard" }', '{ label: "Security (MFA)", href: "/admin/mfa", icon: "security", permission: "system.view" }')), 'staff lose MFA');
+  fires(() => ruleStaff(mut(NAV_F, '{ label: "Team & roles", href: "/admin/team", icon: "team", permission: "roles.manage" }', '{ label: "Team & roles", href: "/admin/team", icon: "team", permission: "system.view" }')), 'Team & roles shown to the Admin preset');
   fires(() => ruleStaff(mut(NAV_F, '  ["/admin/support/flags", "moderation.act"],', '  ["/admin/support/flags", "question_reports.manage"],')), 'the layout 404s staff on a route their nav shows');
   return info;
 });
@@ -345,7 +377,7 @@ test('U16-07 counts: role-aware, cached by role + flag, count-only, hidden at 0 
 function ruleShell(get) {
   const s = stripComments(get(SIDEBAR_F));
   assert((s.match(/<aside\b/g) || []).length === 1 && /<aside\s+data-admin-sidebar=""/.test(s), 'exactly ONE <aside data-admin-sidebar>');
-  assert(/const ROW = "cl-nav-row focus-ring relative flex h-10 w-full items-center gap-3 rounded-\[10px\] px-3 text-\[14px\] font-medium/.test(s), '40 px rows, 14 px labels, focus ring');
+  assert(/const ROW = "cl-nav-row cl-nav-fit focus-ring relative flex h-10 w-full items-center gap-3 rounded-\[10px\] px-3 text-\[14px\] font-medium/.test(s), '40 px rows (compact on short screens: U16-09), 14 px labels, focus ring');
   assert((s.match(/size-\[18px\]/g) || []).length >= 4 && !/className=\{cn\("size-5 shrink-0"/.test(s), '18 px icons');
   assert(/cl-nav-heading px-3 [^"]*text-\[12px\] [^"]*text-cl-slate/.test(s) && !/uppercase/.test(s), '12 px slate group labels, sentence case');
   assert(/on && "bg-cl-blue-tint font-semibold text-cl-blue-text shadow-\[inset_3px_0_0_var\(--color-cl-blue-text\)\]/.test(s), 'active: #EEF0FF + #3A4BEB 600 + 3 px blue line');
@@ -387,14 +419,28 @@ function ruleFits(get) {
   const top = nav.filter((g) => g.placement !== 'bottom');
   const groupH = (g) => (g.label ? PX['mt-2'] + PX['leading-4'] + PX['pb-0.5'] : 0) + g.items.length * PX['h-10'] + (g.items.length - 1) * PX['gap-0.5'];
   const foot = nav.filter((g) => g.placement === 'bottom').length + 1; // Settings, Coming later (folded), Collapse
-  const total = PX['py-2.5'] + PX['h-11'] + PX['mt-1'] + top.reduce((a, g) => a + groupH(g), 0) + 1 + PX['pt-1.5'] + foot * PX['h-10'] + (foot - 1) * PX['gap-0.5'];
-  assert(total <= 900, `sidebar is ${total} px tall (> 900)`);
-  return `${total} px ≤ 900 (Owner, Coming later folded)`;
+  const totalAt = (row) => PX['py-2.5'] + PX['h-11'] + PX['mt-1'] + top.reduce((a, g) => a + groupH(g) - g.items.length * (PX['h-10'] - row), 0) + 1 + PX['pt-1.5'] + foot * row + (foot - 1) * PX['gap-0.5'];
+  const full = totalAt(PX['h-10']);
+  if (full <= 900) return `${full} px ≤ 900 (Owner, Coming later folded)`;
+  // RBAC-RB follow-up (owner 23 Dec 2026): taller than 900 with 40 px rows → the item rows (.cl-nav-fit, never the brand)
+  // tighten on any screen shorter than the full sidebar; with them the Owner's sidebar must fit 900 px
+  assert(/const ROW = "cl-nav-row cl-nav-fit /.test(s), 'the item rows carry cl-nav-fit');
+  const css = get('components/admin/admin-sidebar.css');
+  const m = /@media \(min-width: 768px\) and \(max-height: ([\d.]+)px\) \{\s*\[data-admin-sidebar\] \.cl-nav-fit \{\s*height: (\d+)px;\s*\}\s*\}/.exec(css);
+  assert(m, 'admin-sidebar.css: the compact-row media rule');
+  const below = Number(m[1]), row = Number(m[2]);
+  assert(below + 0.02 >= full, `40 px rows on a screen shorter than the full sidebar (${full} px; compact only below ${below})`);
+  const compact = totalAt(row);
+  assert(compact <= 900 && row >= 28, `compact sidebar is ${compact} px tall (> 900) or rows under 28 px (${row})`);
+  return `${compact} px ≤ 900 with ${row} px rows on screens under ${Math.ceil(below)} px; ${full} px with 40 px rows above (Owner, Coming later folded)`;
 }
 test('U16-09 fits a 900 px-tall screen with Coming later folded (negative control: 48 px rows do not fit)', () => {
   const info = ruleFits(read);
   fires(() => ruleFits(mut(NAV_F, '{ label: "Feedback", href: "/admin/feedback", icon: "feedback", permission: "feedback.view" },', '{ label: "Feedback", href: "/admin/feedback", icon: "feedback", permission: "feedback.view" },\n      { label: "X1", href: "/admin/feedback", icon: "feedback", permission: "feedback.view" },\n      { label: "X2", href: "/admin/feedback", icon: "feedback", permission: "feedback.view" },\n      { label: "X3", href: "/admin/feedback", icon: "feedback", permission: "feedback.view" },\n      { label: "X4", href: "/admin/feedback", icon: "feedback", permission: "feedback.view" },')), 'four more rows');
   fires(() => ruleFits(mut(SIDEBAR_F, 'className="cl-nav-row focus-ring flex h-11 ', 'className="cl-nav-row focus-ring flex h-12 ')), 'brand height changed');
+  fires(() => ruleFits(mut('components/admin/admin-sidebar.css', 'height: 30px;', 'height: 36px;')), 'compact rows too tall to fit');
+  fires(() => ruleFits(mut('components/admin/admin-sidebar.css', 'max-height: 1119.98px', 'max-height: 999.98px')), 'full rows on a screen shorter than the sidebar');
+  fires(() => ruleFits(mut(SIDEBAR_F, 'const ROW = "cl-nav-row cl-nav-fit ', 'const ROW = "cl-nav-row ')), 'rows not compacted');
   return info;
 });
 

@@ -196,8 +196,9 @@ test('N-6 no tab escapes its role guard (page guard = nav permission = ROUTE_PER
   const adminOnly = (h) => { const k = NAV.routePermission(h); return Boolean(k && !STAFF(k)); }; // was isAdminOnlyPath
   assert(staffRoutes.every((h) => !adminOnly(h)), `staff can see an admin-only route: ${staffRoutes.filter(adminOnly)}`);
   assert(!staffRoutes.includes('/admin/exams/notes') && !staffRoutes.includes('/admin/students'), 'staff see an admin-only tab (Notes / Students)');
-  // ADMIN-UX-16 (D1): MFA is the staff's only Settings tab
-  assert(item(staff, 'Settings').href === '/admin/mfa' && item(staff, 'Settings').tabs.length === 1 && item(staff, 'Reports & support').tabs.length === 2, 'staff keeps MFA + tickets / flags');
+  // ADMIN-UX-16 (D1) / RBAC-RB follow-up (owner 23 Dec 2026): Settings is a group of direct items; MFA is the staff's only one
+  const staffSettings = staff.find((g) => g.id === 'settings');
+  assert(staffSettings && JSON.stringify(staffSettings.items.map((i) => i.href)) === '["/admin/mfa"]' && item(staff, 'Reports & support').tabs.length === 2, 'staff keeps MFA + tickets / flags');
   return `${staffRoutes.length} staff routes, none admin-only`;
 });
 test('N-7 inPage actions are rendered by their page (negative control: an inPage action no page renders fires)', () => {

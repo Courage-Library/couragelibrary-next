@@ -432,7 +432,10 @@ const user = (n, email, extra = {}) => ({
       // → ROUTE_PERMISSIONS, visibleNav(can, …); labels / hrefs / tabs unchanged; gate RBAC-RA checks keys vs page files)
       // RBAC-RB: 24a5b215… → 14d6f8fe… (owner brief 20 Dec 2026: the Settings item gets the owner-only tab Team & roles
       // (/admin/team, roles.manage) + its ROUTE_PERMISSIONS line; every other line unchanged). Same meaning here.
-      'lib/admin/nav.ts': '14d6f8fe20e24dbe',
+      // RBAC-RB follow-up: 14d6f8fe… → e3bbd77920e86759… (owner 23 Dec 2026: Settings becomes a labelled group of direct items — no tab
+      // row; 5 new icon keys; the two PAYMENTS pages ride as Free & Pro tabs; keys / hrefs / ROUTE_PERMISSIONS unchanged;
+      // gates ADMIN-UX-16 U16-01..05 + NAV-IA-1 N-6). Same meaning here.
+      'lib/admin/nav.ts': 'e3bbd77920e86759',
     };
     const slice = (s, start, end) => {
       const i = s.indexOf(start);

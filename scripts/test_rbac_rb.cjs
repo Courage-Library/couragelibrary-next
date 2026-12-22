@@ -53,7 +53,8 @@ function rb1(S) {
   if (!body || !/^const \w+ = await requireAdminPage\(\{ permission: "roles\.manage", path: "\/admin\/team" \}\);$/.test(body[1].trim())) p.push(`page's first statement: ${body ? body[1].trim().slice(0, 90) : '(none)'}`);
   if (/requireTeamPage|allowAal1/.test(S.page)) p.push('page uses a team-wide guard');
   if (!/p\("roles\.manage", "[a-z_]+", "[^"]+", true\)/.test(S.perms)) p.push('roles.manage is not owner-only in permissions.ts');
-  if (!/\{ label: "Team & roles", href: "\/admin\/team", permission: "roles\.manage" \}/.test(S.nav)) p.push('sidebar tab missing / wrong key');
+  // RBAC-RB follow-up (owner 23 Dec 2026): a direct item of the Settings group (was a Settings tab)
+  if (!/\{ label: "Team & roles", href: "\/admin\/team", icon: "team", permission: "roles\.manage" \}/.test(S.nav)) p.push('sidebar item missing / wrong key');
   if (!/\["\/admin\/team", "roles\.manage"\]/.test(S.nav)) p.push('ROUTE_PERMISSIONS: /admin/team → roles.manage missing');
   if (/\["\/admin\/team\/[^"]*"/.test(S.nav)) p.push('an unexpected /admin/team/* route entry');
   return p;
@@ -263,7 +264,7 @@ for (const [id, label, fn] of CHECKS) {
 const NC = [
   ['page guard on a team-wide key', 'page', (s) => s.replace('permission: "roles.manage", path: "/admin/team"', 'permission: "system.view", path: "/admin/team"'), rb1],
   ['ROUTE_PERMISSIONS entry removed', 'nav', (s) => s.replace('  ["/admin/team", "roles.manage"],\n', ''), rb1],
-  ['sidebar tab on another key', 'nav', (s) => s.replace('href: "/admin/team", permission: "roles.manage"', 'href: "/admin/team", permission: "audit.view"'), rb1],
+  ['sidebar item on another key', 'nav', (s) => s.replace('href: "/admin/team", icon: "team", permission: "roles.manage"', 'href: "/admin/team", icon: "team", permission: "audit.view"'), rb1],
   ['an action without the guard', 'actions', (s) => s.replace(/(export async function removeTeamMemberAction\([^)]*\)[^{]*\{\n)  const __auth = await guardAdminAction\(\{ permission: "roles\.manage" \}\);\n  if \(!__auth\.ok\) return __auth;\n/, '$1'), rb2],
   ['an action guarded by another key', 'actions', (s) => s.replace('const __auth = await guardAdminAction({ permission: "roles.manage" });', 'const __auth = await guardAdminAction({ permission: "audit.view" });'), rb2],
   ['an extra unguarded export', 'actions', (s) => s + '\nexport async function sneakyAction() { return 1; }\n', rb2],
