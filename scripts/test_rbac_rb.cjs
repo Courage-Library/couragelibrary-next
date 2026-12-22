@@ -95,9 +95,12 @@ function rb3(S) {
   const sel = /\.from\("admin_audit_logs"\)\s*\.select\("([^"]+)"\)\s*\.like\("action_type", "TEAM_%"\)/.exec(svc);
   if (!sel) p.push('audit read is not admin_audit_logs → select → TEAM_% only');
   else if (/actor_email|\*/.test(sel[1])) p.push(`audit read selects ${sel[1]}`);
-  if ((svc.match(/quarantinedClient\(sb, TAG\)/g) || []).length !== 3) p.push('quarantine: not exactly the three untyped calls');
-  if (/quarantinedClient\(sb, TAG\)\.rpc\("fn_team_(member_set|role_archive)"/.test(svc)) p.push('a typed writer goes through the quarantine');
-  if (/\.rpc\("fn_team_(overview|find_account|role_save)"/.test(svc.replace(/quarantinedClient\(sb, TAG\)\.rpc/g, 'Q'))) p.push('a 180 read / role_save call outside the quarantine');
+  // 180 applied 23 Dec 2026 (types regenerated): only fn_team_role_save stays untyped (NULL id on create); the two 180 reads are
+  // typed calls on the same session client
+  if ((svc.match(/quarantinedClient\(sb, TAG\)/g) || []).length !== 1) p.push('quarantine: not exactly the one untyped call (fn_team_role_save)');
+  if (!/quarantinedClient\(sb, TAG\)\.rpc\("fn_team_role_save"/.test(svc)) p.push('fn_team_role_save is not the quarantined call');
+  if (/quarantinedClient\(sb, TAG\)\.rpc\("fn_team_(member_set|role_archive|overview|find_account)"/.test(svc)) p.push('a typed call goes through the quarantine');
+  for (const fn of ['fn_team_overview', 'fn_team_find_account']) if (!new RegExp(`const sb = await createServerSupabaseClient\\(\\);\\s*const \\{ data, error \\} = await sb\\.rpc\\("${fn}"`).test(svc)) p.push(`${fn} is not a typed call on the session client`);
   return p;
 }
 
@@ -269,6 +272,8 @@ const NC = [
   ['direct team_members write', 'actions', (s) => s.replace('revalidatePath(PATH);', 'await x.from("team_members").insert({});\n  revalidatePath(PATH);'), rb3],
   ['audit read with actor_email', 'service', (s) => s.replace('.select("id, action_type, actor_id,', '.select("id, action_type, actor_id, actor_email,'), rb3],
   ['audit read not TEAM_ only', 'service', (s) => s.replace('.like("action_type", "TEAM_%")', '.like("action_type", "%")'), rb3],
+  ['a 180 read back in the quarantine', 'service', (s) => s.replace('await sb.rpc("fn_team_overview")', 'await quarantinedClient(sb, TAG).rpc("fn_team_overview")'), rb3],
+  ['role_save typed (quarantine dropped)', 'service', (s) => s.replace('quarantinedClient(sb, TAG).rpc("fn_team_role_save"', 'sb.rpc("fn_team_role_save"'), rb3],
   ['quarantine used in the actions', 'actions', (s) => s.replace('"use server";', '"use server";\nimport { quarantinedClient } from "@/lib/supabase/quarantine";'), rb3],
   ['add takes a user id', 'actions', (s) => s.replace('setMemberRoles(found.userId, [role.id])', 'setMemberRoles((payload as unknown as { userId: string }).userId ?? found.userId, [role.id])').replace('addTeamMemberAction(payload: { email: string; roleId: string })', 'addTeamMemberAction(payload: { email: string; roleId: string; userId?: string })'), rb4],
   ['add does not require OK', 'actions', (s) => s.replace('if (found.reason !== "OK" || !found.userId) return', 'if (!found.userId) return'), rb4],
