@@ -160,6 +160,24 @@ test('C-10 workflow is public-safe: no artifact upload except the failure-only s
   const ccRuns = cc.match(/node scripts\/[^\s"]+\.cjs[^\n]*/g) || [];
   assert(/^ {4}if: github\.event_name == 'workflow_dispatch' && inputs\.check_claims_only$/m.test(cc) && / {4}environment: ci-live\n/.test(cc), 'check-claims must be dispatch-only (check_claims_only) in ci-live');
   assert(ccRuns.filter((r) => /--id /.test(r) && !/DB-SESSIONS-POST/.test(r)).length === 1 && /--id MFA-CHECK-CLAIMS --timeout \d+ -- node scripts\/live\/test_mfa_session_bound\.cjs --check-claims$/.test(ccRuns.find((r) => /MFA-CHECK-CLAIMS/.test(r)) || '') && !/npm run build|with-server|admin_mfa/.test(cc), `check-claims must run ONLY test_mfa_session_bound.cjs --check-claims: ${ccRuns.join(' | ')}`);
+  // CHECK-CLAIMS-LAZY (owner 2026-12-22; dispatch 51098542505 crashed at load): the gate the job runs reads the 184
+  // migration / rollback SQL ONLY in loadMigrationSql(), called ONLY from dbBlocks() — so --check-claims runs without 184
+  const lazyProblems = (g) => {
+    const p = [];
+    const fnStart = g.indexOf('function loadMigrationSql() {');
+    const fnBody = fnStart < 0 ? '' : g.slice(fnStart, g.indexOf('\n}', fnStart));
+    const outside = g.replace(fnBody, '');
+    if (fnStart < 0) p.push('no loadMigrationSql()');
+    if (/readFileSync\([^)]*(supabase\/migrations|184_rollback)/.test(outside)) p.push('a 184 SQL file is read outside loadMigrationSql()');
+    const calls = [...g.matchAll(/loadMigrationSql\(\);/g)].map((m) => g.lastIndexOf('async function ', m.index));
+    if (calls.length !== 1 || !g.startsWith('async function dbBlocks()', calls[0])) p.push('loadMigrationSql() must be called once, from dbBlocks()');
+    return p;
+  };
+  const gateSrc = fs.readFileSync(path.join(ROOT, 'scripts/live/test_mfa_session_bound.cjs'), 'utf8').replace(/\r\n/g, '\n');
+  assert(lazyProblems(gateSrc).length === 0, `check-claims gate: ${lazyProblems(gateSrc).join('; ')}`);
+  const topLevel = gateSrc.replace('let SQL = null;', "const SQL0 = fs.readFileSync(path.join(ROOT, 'supabase/migrations', FILE), 'utf8');\nlet SQL = null;");
+  const calledInCheckClaims = gateSrc.replace('async function checkClaims() {\n', 'async function checkClaims() {\n  loadMigrationSql();\n');
+  assert(lazyProblems(topLevel).length > 0 && lazyProblems(calledInCheckClaims).length > 0, 'lazy-load check is blind (top-level read / load in checkClaims not caught)');
   assert(/\n {2}scope:\n {4}#[^\n]*\n {4}#[^\n]*\n {4}if: \$\{\{ !\(github\.event_name == 'workflow_dispatch' && inputs\.check_claims_only\) \}\}/.test(w) || /\n {2}scope:\n(?: {4}#.*\n)* {4}if: \$\{\{ !\(github\.event_name == 'workflow_dispatch' && inputs\.check_claims_only\) \}\}/.test(w), 'a check_claims_only dispatch must skip scope (offline / server-checks / worker-probe)');
   // DEPLOY-GATE-1 (design (i)): no push-run deploy-smoke job in ci-gates. RELEASE-1: the production deploy + its smokes are
   // .github/workflows/cloudflare-deploy.yml (Vercel's deploy-smoke.yml / post-promotion-smoke.yml retired)
