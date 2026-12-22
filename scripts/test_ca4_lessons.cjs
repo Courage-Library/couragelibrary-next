@@ -326,7 +326,7 @@ test('S-01 admin only: nav + routes, page guards, actions guarded first, client 
   for (const [r, k] of [['/admin/prompts', 'prompts.manage'], ['/admin/lessons/new', 'lessons.edit'], ['/admin/lessons/[id]/translate', 'lessons.edit']]) assert(nav.includes(`  ["${r}", "${k}"],`), `ROUTE_PERMISSIONS: ${r} → ${k}`);
   // ADMIN-IA-1: the generator is the Lessons page's "New lesson" action (a verb, never a sidebar item); templates in Settings
   // (ADMIN-UX-16 D1: a Settings tab, still admin only)
-  assert(/\{ label: "New lesson", href: "\/admin\/lessons\/new", permission: "lessons\.edit", inPage: true \}/.test(nav) && /\{ label: "Prompt templates", href: "\/admin\/prompts", permission: "prompts\.manage" \}/.test(nav) && /label: "Settings", href: "\/admin\/access", icon: "settings", permission: "pricing\.manage",\s*tabs: \[[^\]]*\{ label: "Prompt templates", href: "\/admin\/prompts", permission: "prompts\.manage" \}/.test(nav), 'nav');
+  assert(/\{ label: "New lesson", href: "\/admin\/lessons\/new", permission: "lessons\.edit", inPage: true \}/.test(nav) && /id: "settings",\s*label: "Settings",\s*items: \[[\s\S]*?\{ label: "Prompt templates", href: "\/admin\/prompts", icon: "prompts", permission: "prompts\.manage" \}/.test(nav) /* RBAC-RB follow-up: a direct item of the Settings group */, 'nav');
   for (const [f, k] of [['app/(site)/admin/prompts/page.tsx', 'prompts.manage'], ['app/(site)/admin/lessons/new/page.tsx', 'lessons.edit'], ['app/(site)/admin/lessons/[id]/translate/page.tsx', 'lessons.edit']]) {
     const s = read(f);
     assert(s.includes(`await requireAdminPage({ permission: "${k}", path: `) && !/allowStaff/.test(s), `${f}: admin page guard (${k})`);

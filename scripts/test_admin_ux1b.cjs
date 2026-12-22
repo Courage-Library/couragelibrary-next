@@ -116,9 +116,9 @@ test('AB-02 role-aware + flag-aware visibility', () => {
   const q = items(NAV.ADMIN_NAV).find((i) => i.label === 'Questions');
   assert(q && STAFF(q.permission) && ADMIN(q.permission) && q.badge === 'inReview' && q.tabs.some((t) => t.label === 'Review' && t.href === '/admin/questions/review' && t.permission === 'questions.review' && STAFF(t.permission) && ADMIN(t.permission)),'Focus review: the Review tab of Questions (staff + admin), count badge on Questions');
   // an item whose first tab is admin-only links a staff user to the first tab they may open
-  // (ADMIN-UX-16 D1: the one "Settings" item — staff see Security (MFA) only)
-  const sys = items(NAV.visibleNav(STAFF, ALL_ON)).find((i) => i.label === 'Settings');
-  assert(sys && sys.href === '/admin/mfa' && sys.tabs.length === 1 && sys.tabs[0].label === 'Security (MFA)', 'staff: Settings = Security (MFA) only');
+  // (ADMIN-UX-16 D1 → RBAC-RB follow-up, owner 23 Dec 2026: Settings is a group of direct items — staff see Security (MFA) only)
+  const sys = NAV.visibleNav(STAFF, ALL_ON).find((g) => g.id === 'settings');
+  assert(sys && sys.label === 'Settings' && JSON.stringify(sys.items.map((i) => [i.label, i.href])) === '[["Security (MFA)","/admin/mfa"]]', 'staff: Settings = Security (MFA) only');
   assert(!items(NAV.visibleNav(STAFF, ALL_ON)).some((i) => i.label === 'System'), 'no separate System item');
   const sup = items(NAV.visibleNav(STAFF, ALL_OFF)).find((i) => i.label === 'Reports & support');
   assert(sup && sup.href === '/admin/support/flags', 'tickets off: Reports & support opens on Community flags');
@@ -129,7 +129,7 @@ test('AB-02 role-aware + flag-aware visibility', () => {
 
 test('AB-03 exactly one active link', () => {
   const nav = NAV.visibleNav(OWNER, ALL_ON); // RBAC-FIX R-A: the Owner sees every tab (was role admin, who saw Free & Pro)
-  const cases = [['/admin', '/admin'], ['/admin/questions/drafts', '/admin/questions'], ['/admin/questions', '/admin/questions'], ['/admin/syllabus/abc', '/admin/syllabus'], ['/admin/syllabus/intake/x', '/admin/syllabus'], ['/admin/lessons/legacy', '/admin/lessons'], ['/admin/mock-tests-management', null], ['/admin/mock-tests/patterns', '/admin/mock-tests'], ['/admin/live-tests/x/results', '/admin/live-tests'], ['/admin/questions/review', '/admin/questions'], ['/admin/system/design', '/admin/access'], ['/admin/mfa', '/admin/access']];
+  const cases = [['/admin', '/admin'], ['/admin/questions/drafts', '/admin/questions'], ['/admin/questions', '/admin/questions'], ['/admin/syllabus/abc', '/admin/syllabus'], ['/admin/syllabus/intake/x', '/admin/syllabus'], ['/admin/lessons/legacy', '/admin/lessons'], ['/admin/mock-tests-management', null], ['/admin/mock-tests/patterns', '/admin/mock-tests'], ['/admin/live-tests/x/results', '/admin/live-tests'], ['/admin/questions/review', '/admin/questions'], ['/admin/system/design', '/admin/system/design'], ['/admin/system', '/admin/system'], ['/admin/mfa', '/admin/mfa'], ['/admin/team', '/admin/team'], ['/admin/payments/premium', '/admin/access']];
   for (const [p, want] of cases) assert(NAV.activeHref(p, nav) === want, `${p} → ${NAV.activeHref(p, nav)} (want ${want})`);
   assert(NAV.pageContext('/admin/support/question-reports', nav).title === 'Question reports' && NAV.pageContext('/nowhere', nav).title === 'Admin', 'header title');
 });
@@ -249,7 +249,7 @@ test('AB-09 a11y (static): current page, expandable groups, combobox, focus, tar
   const c = read('components/admin/admin-search.tsx');
   assert(/role="combobox"/.test(c) && /role="listbox"/.test(c) && /role="option"/.test(c) && /aria-activedescendant/.test(c) && /aria-live="polite"/.test(c), 'combobox pattern');
   // ADMIN-UX-16: the white sidebar uses the design-system ring on every row (brand, links, Coming later, Collapse)
-  assert(/focus-ring/.test(c) && /const ROW = "cl-nav-row focus-ring /.test(s) && (s.match(/cn\(\s*ROW,/g) || []).length >= 3 && /className="cl-nav-row focus-ring /.test(s) && !/focus-ring-on-dark/.test(s), 'focus rings');
+  assert(/focus-ring/.test(c) && /const ROW = "cl-nav-row cl-nav-fit focus-ring /.test(s) && (s.match(/cn\(\s*ROW,/g) || []).length >= 3 && /className="cl-nav-row focus-ring /.test(s) && !/focus-ring-on-dark/.test(s), 'focus rings');
   assert(fs.existsSync(path.join(ROOT, 'app/(site)/admin/loading.tsx')) && fs.existsSync(path.join(ROOT, 'app/(site)/admin/error.tsx')), 'loading + error states');
 });
 
