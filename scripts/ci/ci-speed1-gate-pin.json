@@ -130,6 +130,22 @@
   "PUBLISH-CONFIRM-LIVE": {
    "passed": 11,
    "why": "9 → 11: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION scope added (the R-M flip showed it acts as a team member with an AAL1 / no-AAL token): the QA team accounts now act through scripts/live/_qa-aal2-session.cjs; + F-2 (the admin token at AAL1, refused with the flag on) + AAL2-FIXTURE; no assertion removed"
+  },
+  "QA-SESSION-PROBE": {
+   "passed": 4,
+   "why": "2 → 4: as printed by the train dispatch 51040732734 attempt 2 (f4674ccb, flag OFF; GATE-PIN-DRIFT, owner 2026-12-22): the probe also mints the QA admin / staff AAL2 sessions since the QA TOTP secrets exist (R-M, b93313a7 L-06) — 4 checks in every shard; no check removed"
+  },
+  "USERNAME-1-LIVE": {
+   "passed": 6,
+   "why": "5 → 6: as printed by the train dispatch 51040732734 attempt 2 (f4674ccb, flag OFF; GATE-PIN-DRIFT, owner 2026-12-22): one more check from USERNAME-1 R-2 (8ae477ab: a named profile is required only for confirmed accounts); no check removed"
+  },
+  "SEC1B-LIVE": {
+   "passed": 34,
+   "why": "32 → 34: as printed by the train dispatch 51040732734 attempt 2 (f4674ccb, flag OFF; GATE-PIN-DRIFT, owner 2026-12-22): two more checks from RBAC-FIX R-A (17c7de01) and R-M MFA-PIN (53277eb1); no check removed"
+  },
+  "SEC1C-LIVE": {
+   "passed": 33,
+   "why": "30 → 33: as printed by the train dispatch 51040732734 attempt 2 (f4674ccb, flag OFF; GATE-PIN-DRIFT, owner 2026-12-22): three more checks from RBAC-FIX R-A (17c7de01) and R-M MFA-PIN (53277eb1); no check removed"
   }
  },
  "offline_added": [
