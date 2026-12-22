@@ -48,8 +48,15 @@ const SIGNOUT = process.argv.includes('--signout-check');
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
 const FULL = PRE || Boolean(LOCAL);
 const FILE = '20261221000184_mfa_session_bound.sql';
-const SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations', FILE), 'utf8');
-const RB_SQL = fs.readFileSync(path.join(ROOT, 'docs/database/rollback/184_rollback.sql'), 'utf8');
+// CHECK-CLAIMS-LAZY (owner 2026-12-22): the migration + rollback SQL are read only by dbBlocks() (--pre / --local / after
+// apply). --check-claims and --signout-check need neither file, so they also run where 184 is not in the tree (main's
+// check_claims_only dispatch: run 51098542505 crashed here at load).
+let SQL = null;
+let RB_SQL = null;
+function loadMigrationSql() {
+  SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations', FILE), 'utf8');
+  RB_SQL = fs.readFileSync(path.join(ROOT, 'docs/database/rollback/184_rollback.sql'), 'utf8');
+}
 const UUID_RX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const QA = ['qa-admin@courage-library.test', 'qa-staff@courage-library.test'];
 
@@ -161,6 +168,7 @@ async function signoutCheck() {
 
 // ---------------------------------------------------------------- the DB blocks (local / --pre / after apply)
 async function dbBlocks() {
+  loadMigrationSql();
   const c = client();
   await c.connect();
   const q = async (s, p) => (await c.query(s, p)).rows;
