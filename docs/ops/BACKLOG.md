@@ -45,8 +45,8 @@ carries the old var name, so /api/health keeps working only if the reader accept
   dbfree, and SMOKE-STAFF-CONTENT in shard pages. Same secret, same factor (1 verified / 0 unverified).
 - **Seen again, flag OFF:** nightly 50954385701 (b93313a7, 2026-12-22 02:29Z), shard pages only: QA-SESSION-PROBE 2/4
   (`QS-MFAVERIFYFAILED-500`, `QS-MFASETSESSIONFAILED-400`, Q-03); every other shard and job green. The owner ruled it
-  a flake for the DESIGN-V2-1 P2 release (2026-12-22). The 3-attempt retry in `qa-session.cjs` is built in the
-  MFA-SESSION-BOUND (184) lane, not yet on main.
+  a flake for the DESIGN-V2-1 P2 release (2026-12-22). The 3-attempt retry in `qa-session.cjs` is on main since
+  67572b78 (2026-12-22, CI-only fix below).
 - **Seen again:** train dispatch 51040732734 (f4674ccb, flag OFF) attempt 1: live-journeys QA-SESSION-PROBE
   (`QS-MFALISTFAILED-400`, `QS-MFASETSESSIONFAILED-400`, Q-03) and pages SMOKE-ADMIN-PAGES (`QS-MFACODEREJECTED`); the
   owner-ordered rerun of the two jobs was green (attempt 2).
@@ -70,20 +70,6 @@ carries the old var name, so /api/health keeps working only if the reader accept
   second rejection either: the retry computes a fresh code one second into a new step. What the timeline does fit: several
   shards verify the same factor with the same code in the same 30 s step, and the retry wakes every rejected shard at the
   same second of the next step. Whether Supabase Auth refuses a code another session already used is NOT yet known.
-- **Proposed (not built; a security path, owner decides):** (1) log the rejection's HTTP status + Auth error code (never
-  the code or token) in `elevateToAal2`, so the next occurrence says why; (2) on a rejection wait for the next step plus a
-  random 2–12 s, up to 3 attempts (today: exactly +1 s, 2 attempts); (3) if replay refusal is confirmed, stagger the
-  shards' QA sign-ins or mint one AAL2 session per identity per job. Pin with the existing AUTH-HARDEN-1 stub tests
-  (a shared-code collision stub must pass on the 2nd or 3rd attempt).
-- **BUILT 2026-12-21 (owner: build (1) + (2) in the CI helper only; (3) only if the logged code shows replay refusal):**
-  `scripts/live/qa-session.cjs` `elevateToAal2` — up to 3 attempts; each wait = exact ms to the next 30 s step + a
-  random 2–12 s; each refusal prints `DIAG QS-MFAREFUSED attempt=<n> status=<http> code=<Auth error code | other>`
-  (QA_SESSION_DIAG=1 only; the R6-DIAG-1 format run-quiet echoes for a failed gate) and a recovered mint prints
-  `WARN QS-MFARETRY`; a final refusal is `QS-MFACODEREJECTED-<status>`. Pinned by AUTH-HARDEN-1 H-11b (8 broken copies
-  caught: 2 attempts, +1 s wait, fixed jitter, message text logged, raw code logged, no refusal line, no WARN, 5xx
-  retried). Worst case now ~84 s per identity (QA-SESSION-PROBE cap 120 s: two identities both needing 3 attempts would
-  hit the cap = a 0-FAIL timeout, one automatic retry). (3) per-account stagger: NOT built — waits for the first
-  QS-MFAREFUSED code from CI.
 
 ## GATE-PIN-DRIFT — scripts/ci/ci-speed1-gate-pin.json is behind main for 5 live gates (found 2026-12-22)
 
@@ -103,7 +89,7 @@ backup, TLS, exact SQL, rollback; the owner confirms the Owner account has an au
 Built (local, sec/rbac-rm): `scripts/db/set-admin-mfa-flag.cjs` (dry run default, lock-out guard, one audit row
 SECURITY_MFA_FLAG) + offline gate RBAC-RM. Status: step 1 waits for the owner.
 
-## MFA-PAGE-FIX (owner, 2026-12-21): /admin/mfa reads the account's factors — APPROVED, waits R-M close + release
+## MFA-PAGE-FIX (owner, 2026-12-21): /admin/mfa reads the account's factors — RELEASED 2026-12-22 (main + prod f4674ccb; train dispatch 51040732734 green on attempt 2; /admin/mfa joined SMOKE-ADMIN-PAGES in 67572b78)
 
 Seen 21 Dec: (1) after the factor was removed in Supabase the page still said "You're already verified" (it decided on
 the session's `aal2` claim, which outlives the factor); (2) a setup never confirmed with a code was silently replaced on
