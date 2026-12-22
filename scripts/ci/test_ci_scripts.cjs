@@ -153,7 +153,14 @@ test('C-10 workflow is public-safe: no artifact upload except the failure-only s
   assert(/branches: \[main\]/.test(push) && !/paths(-ignore)?:/.test(push), 'push must be main-only with no paths filter (DEPLOY-GATE-1)');
   assert(/\n {2}scope:\n[\s\S]*?run: node scripts\/ci\/change-scope\.cjs/.test(code), 'the scope job (docs-only fast path) is missing');
   // CI-LEAN-1 (decision #73): live = nightly schedule + manual dispatch only (never on push); the pre-promotion smoke is in .github/workflows/cloudflare-deploy.yml
-  assert(/if: github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.live\)/.test(code), 'live must run on schedule / dispatch only');
+  // CHECK-CLAIMS-DISPATCH (owner 2026-12-22): a check_claims_only dispatch skips live-queue (and with it every live job)
+  assert(/if: github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.live && !inputs\.check_claims_only\)/.test(code), 'live must run on schedule / dispatch only');
+  // the check-claims job: dispatch-only (check_claims_only), ci-live, ONE gate (--check-claims), no build / server / other gate
+  const cc = (code.match(/\n {2}check-claims:\n((?: {4}.*\n|\s*\n)+)/) || [])[1] || '';
+  const ccRuns = cc.match(/node scripts\/[^\s"]+\.cjs[^\n]*/g) || [];
+  assert(/^ {4}if: github\.event_name == 'workflow_dispatch' && inputs\.check_claims_only$/m.test(cc) && / {4}environment: ci-live\n/.test(cc), 'check-claims must be dispatch-only (check_claims_only) in ci-live');
+  assert(ccRuns.filter((r) => /--id /.test(r) && !/DB-SESSIONS-POST/.test(r)).length === 1 && /--id MFA-CHECK-CLAIMS --timeout \d+ -- node scripts\/live\/test_mfa_session_bound\.cjs --check-claims$/.test(ccRuns.find((r) => /MFA-CHECK-CLAIMS/.test(r)) || '') && !/npm run build|with-server|admin_mfa/.test(cc), `check-claims must run ONLY test_mfa_session_bound.cjs --check-claims: ${ccRuns.join(' | ')}`);
+  assert(/\n {2}scope:\n {4}#[^\n]*\n {4}#[^\n]*\n {4}if: \$\{\{ !\(github\.event_name == 'workflow_dispatch' && inputs\.check_claims_only\) \}\}/.test(w) || /\n {2}scope:\n(?: {4}#.*\n)* {4}if: \$\{\{ !\(github\.event_name == 'workflow_dispatch' && inputs\.check_claims_only\) \}\}/.test(w), 'a check_claims_only dispatch must skip scope (offline / server-checks / worker-probe)');
   // DEPLOY-GATE-1 (design (i)): no push-run deploy-smoke job in ci-gates. RELEASE-1: the production deploy + its smokes are
   // .github/workflows/cloudflare-deploy.yml (Vercel's deploy-smoke.yml / post-promotion-smoke.yml retired)
   assert(!/\n {2}(deploy|prod)-smoke:\n/.test(code) && !/prod_smoke/.test(code), 'ci-gates must not have a deploy-smoke / prod-smoke job (the deploy is cloudflare-deploy.yml)');

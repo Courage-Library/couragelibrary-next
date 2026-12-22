@@ -24,7 +24,8 @@
  *   H-11 qa-session elevateToAal2 (mocked Supabase): verified factor + right code → AAL2 tokens; a rejected first code
  *        → one retry with the next step's code; no factor → MFA_NOT_ENROLLED; wrong secret → MFA_CODE_REJECTED; network
  *        → MFA_VERIFY_FAILED; the secret and the codes never appear in any error; the student never has a secret
- *   H-12 secrets: QA_ADMIN_TOTP_SECRET / QA_STAFF_TOTP_SECRET reach the two live jobs ONLY from GitHub secrets; both are
+ *   H-12 secrets: QA_ADMIN_TOTP_SECRET / QA_STAFF_TOTP_SECRET reach ONLY live-journeys, live-gates, live-gates-tail and
+ *        check-claims (each environment ci-live), ONLY from GitHub secrets; both are
  *        in log-scan's secret list; nothing in scripts/lib/totp.cjs or qa-session.cjs logs a secret or a code
  *   H-13 CI switch: workflow_dispatch input admin_mfa (default false) → ADMIN_MFA_REQUIRED for the live jobs' server
  * Run: node scripts/test_auth_harden1.cjs
@@ -504,12 +505,17 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
     return `3 attempts, waits land 2–12 s into a new step (80 samples), safe DIAG / WARN lines; ${controls.length}/${controls.length} controls caught`;
   });
 
-  await test('H-12 TOTP secrets: only from GitHub secrets in the two live jobs; in log-scan; never logged', () => {
+  await test('H-12 TOTP secrets: only from GitHub secrets, only in the ci-live jobs that mint QA AAL2 sessions; in log-scan; never logged', () => {
     const wf = read('.github/workflows/ci-gates.yml');
     for (const k of ['QA_ADMIN_TOTP_SECRET', 'QA_STAFF_TOTP_SECRET']) {
-    // CI-LEAN-2: three live jobs now carry it — live-journeys, live-gates and live-gates-tail (the db group's second shard)
+    // CI-LEAN-2: three live jobs carry it — live-journeys, live-gates and live-gates-tail (the db group's second shard);
+    // CHECK-CLAIMS-DISPATCH (owner 2026-12-22): + check-claims (the 184 pre-apply condition). Each in environment ci-live.
       const lines = wf.split('\n').filter((l) => l.includes(k));
-      assert(lines.length === 3 && lines.every((l) => l.trim() === `${k}: \${{ secrets.${k} }}`), `${k}: ${lines.length} line(s), each must be "${k}: \${{ secrets.${k} }}"`);
+      assert(lines.length === 4 && lines.every((l) => l.trim() === `${k}: \${{ secrets.${k} }}`), `${k}: ${lines.length} line(s), each must be "${k}: \${{ secrets.${k} }}"`);
+      const jobs = wf.split(/\n(?= {2}[a-z][a-z-]*:\n)/).filter((j) => j.includes(k));
+      const names = jobs.map((j) => /^ {2}([a-z][a-z-]*):/.exec(j)[1]).sort().join(',');
+      assert(names === 'check-claims,live-gates,live-gates-tail,live-journeys', `${k} in jobs: ${names}`);
+      assert(jobs.every((j) => /\n {4}environment: ci-live\n/.test(j)), `${k}: a job without environment ci-live`);
       assert(new RegExp(`'${k}'`).test(read('scripts/ci/log-scan.cjs')), `${k} not in log-scan SECRET_ENV`);
     }
     const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');

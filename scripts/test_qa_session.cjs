@@ -12,7 +12,11 @@
  *   Q-08 qaCookies: cookies come from @supabase/ssr's own writer, carry the auth-token name, scoped to the base URL
  *   Q-09 no password sign-in API is used by the helper (static)
  *   Q-13 (CI-LEAN-1 root cause) supabase-js clients construct on Node < 22 once the helper is loaded (WebSocket stand-in)
- *   Q-14 (CI-LEAN-1) scripts that use the helper never sign out (any scope revokes the shared job session on the server)
+ *   Q-14 (CI-LEAN-1) scripts that use the helper never sign out (any scope revokes the shared job session on the server).
+ *        One pinned exception (owner 2026-12-21, migration 184's live check): test_mfa_session_bound.cjs signs out ONLY
+ *        its own FRESH sessions, like the helper's probe — every qaSession call there is { noCache: true }, every
+ *        sign-out is scope 'local', exactly SIGNOUT_EXCEPTIONS times; negative controls (a cached mint, a global sign-out,
+ *        one more sign-out) must fail
  *   Q-15 (LIVE-GREEN-1 QA-SESSION-RACE) a plain 403 from /verify (another job's link replaced this token) → a fresh link
  *        after a random 2–6 s pause, at most 3 attempts in all; captcha / 400 / 429 never take this path
  *   Q-16 negative controls: each broken race-retry variant is caught
@@ -27,6 +31,22 @@ const H = require('./live/qa-session.cjs');
 
 let passed = 0;
 let failed = 0;
+/** Q-14: sign-outs in a script that uses the QA session helper (comments stripped); only the pinned exception may sign out */
+const SIGNOUT_EXCEPTIONS = { 'live/test_mfa_session_bound.cjs': 3 }; // 184's --check-claims tidy-up + --signout-check (S-2, S-4)
+function signOutProblems(rel, raw) {
+  const src = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  const outs = [...src.matchAll(/\.signOut\(([^)]*)\)/g)].map((m) => m[1].trim());
+  if (!outs.length) return [];
+  const n = SIGNOUT_EXCEPTIONS[rel];
+  if (n === undefined) return outs.map((a) => `${rel}: signOut(${a})`);
+  const bad = [];
+  if (outs.length !== n) bad.push(`${rel}: ${outs.length} sign-outs (pinned ${n})`);
+  if (outs.some((a) => a !== "{ scope: 'local' }")) bad.push(`${rel}: a sign-out that is not scope 'local'`);
+  const mints = [...src.matchAll(/qaSession\(([^)]*)\)/g)].map((m) => m[1]);
+  if (!mints.length || mints.some((a) => !/\{\s*noCache:\s*true\s*\}/.test(a))) bad.push(`${rel}: a qaSession mint that is not { noCache: true } (it could be the shared job session)`);
+  return bad;
+}
+
 async function test(name, fn) {
   try {
     const info = await fn();
@@ -336,12 +356,18 @@ const spyOff = () => Object.assign(console, { error: orig.error, warn: orig.warn
     const users = walk(__dirname).filter((f) => /qa-session/.test(fs.readFileSync(f, 'utf8')) && !/test_qa_session\.cjs$|[\\/]live[\\/]qa-session\.cjs$/.test(f));
     assert(users.length >= 8, `scripts using the helper: ${users.length} (min 8)`);
     const bad = [];
-    for (const f of users) {
-      const src = fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
-      for (const m of src.matchAll(/\.signOut\(([^)]*)\)/g)) bad.push(`${path.relative(__dirname, f)}: signOut(${m[1]})`);
-    }
+    for (const f of users) bad.push(...signOutProblems(path.relative(__dirname, f).replace(/\\/g, '/'), fs.readFileSync(f, 'utf8')));
     assert(bad.length === 0, bad.join('; '));
-    return `${users.length} scripts; no sign-out on shared sessions`;
+    // negative controls on the one exception
+    const rel = 'live/test_mfa_session_bound.cjs';
+    const src = fs.readFileSync(path.join(__dirname, rel), 'utf8');
+    const missed = [
+      ['a cached mint', src.replace('qaSession(who, { noCache: true })', 'qaSession(who)')],
+      ['a global sign-out', src.replace(".signOut({ scope: 'local' })", '.signOut()')],
+      ['one more sign-out', src + "\nasync function extra(u) { await u.auth.signOut({ scope: 'local' }); }\n"],
+    ].filter(([, v]) => signOutProblems(rel, v).length === 0).map(([n]) => n);
+    assert(missed.length === 0, `Q-14 negative controls not caught: ${missed.join(', ')}`);
+    return `${users.length} scripts; no sign-out on shared sessions; ${rel}: ${SIGNOUT_EXCEPTIONS[rel]} local sign-outs of fresh sessions only (3/3 negative controls caught)`;
   });
 
   /** Q-15 behaviour, run against the real helper or a mutated copy (Q-16) */

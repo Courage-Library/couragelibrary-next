@@ -40,7 +40,8 @@ const assert = (c, m) => {
 
 const WF = read('.github/workflows/ci-gates.yml');
 const QSRC = read('scripts/ci/live-queue.cjs');
-const LIVE_IF = "if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)";
+// CHECK-CLAIMS-DISPATCH (owner 2026-12-22): a check_claims_only dispatch skips live-queue (and with it every live job)
+const LIVE_IF = "if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live && !inputs.check_claims_only)";
 const LIVE_IF_SKIP = "if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)) && needs.live-queue.outputs.skip != 'true'";
 const stripComments = (s) => s.split('\n').map((l) => l.replace(/(^|\s)#.*$/, '')).join('\n');
 function jobBlock(wf, name) {
@@ -168,7 +169,7 @@ async function checkLoop(src = QSRC) {
       ['one group for pushes and live runs', () => checkConcurrency(mw("format('ci-gates-push-{0}', github.sha)", "'ci-gates-live'"))],
       ['cancel-in-progress true', () => checkConcurrency(mw('  cancel-in-progress: false\n\nenv:', '  cancel-in-progress: true\n\nenv:'))],
       ['the queue job with write access', () => checkQueueJob(mw('      contents: read\n      actions: read\n    steps:', '      contents: read\n      actions: write\n    steps:'))],
-      ['the queue job on every push', () => checkQueueJob(mw("  live-queue:\n    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)", '  live-queue:\n    if: always()'))],
+      ['the queue job on every push', () => checkQueueJob(mw('    ' + LIVE_IF + '\n', '    if: always()\n'))],
       ['a queue timeout below the cap', () => checkQueueJob(mw('    timeout-minutes: 180\n', '    timeout-minutes: 60\n'))], // OPS-LEAN-1: outputs now sit between the timeout and permissions
       ['live-gates not behind the queue', () => checkWiring(mw("    needs: [live-queue]\n    # CI-LEAN-1 (decision #73): nightly schedule or a manual dispatch with live=true — never on push\n    if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)) && needs.live-queue.outputs.skip != 'true'\n    runs-on: ubuntu-24.04\n    strategy:", "    needs: offline\n    # CI-LEAN-1 (decision #73): nightly schedule or a manual dispatch with live=true — never on push\n    if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)) && needs.live-queue.outputs.skip != 'true'\n    runs-on: ubuntu-24.04\n    strategy:"))],
       ['offline skipped in live runs', () => checkWiring(mw('  offline:\n    needs: scope\n', "  offline:\n    needs: scope\n    if: github.event_name == 'push'\n"))],

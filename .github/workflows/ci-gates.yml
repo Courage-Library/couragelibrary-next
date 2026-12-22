@@ -23,6 +23,10 @@ on:
         description: 'AUTH-HARDEN-1: run the live jobs'' server with ADMIN_MFA_REQUIRED=true (QA admin / staff sign in at AAL2)'
         type: boolean
         default: false
+      check_claims_only:
+        description: 'MFA-FACTOR-REMOVED-SESSION: run ONLY test_mfa_session_bound.cjs --check-claims (read only); every other job skips'
+        type: boolean
+        default: false
   # CI-1 finalised (architect, 2026-10-21; first runs green): every push to main runs the gates.
   # DEPLOY-GATE-1 (owner, 2026-11-23): NO `paths` filter any more — the production deploy (RELEASE-1:
   # .github/workflows/cloudflare-deploy.yml) waits for scope, offline and server-checks of that commit, so they must
@@ -59,6 +63,9 @@ jobs:
   # The workflow runs on EVERY push so the checks cloudflare-deploy.yml waits for (scope, offline, server-checks) always report.
   # A docs-only push (scripts/ci/change-scope.cjs — the old `paths` rule) skips the heavy steps and still reports success.
   scope:
+    # CHECK-CLAIMS-DISPATCH (owner 2026-12-22): a check_claims_only dispatch runs the check-claims job alone — scope skips,
+    # so offline / server-checks / worker-probe skip with it (they need scope)
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.check_claims_only) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -509,8 +516,63 @@ jobs:
   # ------------------------------------------------------------------ LIVE-QUEUE-1: live runs queue, first in first out
   # The first job of every live run: waits while an OLDER live run (nightly / dispatch) of this workflow is not finished;
   # fails (never starts blind) after its cap or on repeated API errors. Read-only (actions: read); no secret.
+  # CHECK-CLAIMS-DISPATCH (owner 2026-12-22): the pre-apply condition of migration 184 (docs/ops/BACKLOG.md
+  # MFA-FACTOR-REMOVED-SESSION). READ ONLY: fresh qa-admin / qa-staff AAL2 sessions (the TOTP secrets exist only here, in
+  # ci-live) → C-1 token carries session_id + aal2, C-2 its auth.sessions row is aal2 + a verified TOTP factor, C-3 / C-4
+  # the migration owner's read / insert privileges; each fresh session is signed out again (scope local). No other gate,
+  # no build, no server, no DB write. Only on a dispatch with check_claims_only=true.
+  check-claims:
+    if: github.event_name == 'workflow_dispatch' && inputs.check_claims_only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: ci-live
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      # qa-session.cjs mints the QA sessions through auth.admin.generateLink (no e-mail is sent)
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      POSTGRES_URL_NON_POOLING: ${{ secrets.POSTGRES_URL_NON_POOLING }}
+      QA_STAFF_PASSWORD: ${{ secrets.QA_STAFF_PASSWORD }}
+      QA_ADMIN_PASSWORD: ${{ secrets.QA_ADMIN_PASSWORD }}
+      QA_ADMIN_TOTP_SECRET: ${{ secrets.QA_ADMIN_TOTP_SECRET }}
+      QA_STAFF_TOTP_SECRET: ${{ secrets.QA_STAFF_TOTP_SECRET }}
+      QA_SESSION_DIAG: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (node24)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 (node24)
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Install (lockfile only)
+        run: npm ci --no-audit --no-fund --loglevel=error
+      - name: Mask values derived from secrets
+        run: node scripts/ci/mask-derived.cjs
+      - name: CA certificate for verified TLS (from secret, mode 0600, runner temp)
+        env:
+          PROD_CA_PEM: ${{ secrets.PROD_CA_PEM }}
+        run: |
+          umask 077
+          printf '%s\n' "$PROD_CA_PEM" > "$RUNNER_TEMP/prod-ca.pem"
+          echo "PROD_CA_PATH=$RUNNER_TEMP/prod-ca.pem" >> "$GITHUB_ENV"
+      - name: Guard — TLS verification is never disabled
+        run: test -z "${NODE_TLS_REJECT_UNAUTHORIZED:-}"
+      - name: MFA-CHECK-CLAIMS — the 184 pre-apply condition (read only; PASS / FAIL lines only)
+        run: |
+          mkdir -p "$RUNNER_TEMP/ci-quiet"
+          node scripts/ci/run-quiet.cjs --id MFA-CHECK-CLAIMS --timeout 300 -- node scripts/live/test_mfa_session_bound.cjs --check-claims
+      - name: Orphan-session check (always; never terminates)
+        if: always()
+        run: node scripts/ci/run-quiet.cjs --id DB-SESSIONS-POST -- node scripts/ci/db-sessions.cjs --fail-on-own-open
+      - name: Log scan of the captured outputs (always)
+        if: always()
+        run: node scripts/ci/log-scan.cjs "$RUNNER_TEMP/ci-quiet"
+
   live-queue:
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)
+    # CHECK-CLAIMS-DISPATCH: never in a check_claims_only dispatch (every live job needs live-queue, so they skip with it)
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live && !inputs.check_claims_only)
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     # OPS-LEAN-1 B1: skip=true only for a nightly whose SHA equals the last nightly that ran AND was green
