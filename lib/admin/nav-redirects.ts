@@ -50,3 +50,23 @@ export const ADMIN_REDIRECTS: ReadonlyArray<{ from: string; to: string }> = [
   // retired (Q-D, 2026-10-29): the Descriptive CMS could not create anything; the feature is a future phase
   { from: "/admin/descriptive", to: "/admin" },
 ];
+
+/**
+ * RBAC-RB follow-up (owner 23 Dec 2026): Settings is a sidebar group with direct items, so there is no settings tab row
+ * and no /admin/settings page. An old /admin/settings?tab=<name> link goes straight to that page (exact tab value only;
+ * next.config.ts places these BEFORE the plain /admin/settings → /admin/system redirect). Next keeps the query string; each
+ * page ignores an unknown tab value.
+ */
+export const SETTINGS_TAB_REDIRECTS: ReadonlyArray<{ tab: string; to: string }> = [
+  { tab: "team", to: "/admin/team" },
+  { tab: "roles", to: "/admin/team" },
+  { tab: "security", to: "/admin/mfa" },
+  { tab: "mfa", to: "/admin/mfa" },
+  { tab: "access", to: "/admin/access" },
+  { tab: "free-pro", to: "/admin/access" },
+  { tab: "prompts", to: "/admin/prompts" },
+  { tab: "system", to: "/admin/system" },
+  { tab: "design", to: "/admin/system/design" },
+  { tab: "payments", to: "/admin/payments" },
+  { tab: "premium", to: "/admin/payments/premium" },
+];

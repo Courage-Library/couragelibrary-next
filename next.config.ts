@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 import { CANONICAL_HOST_PATTERN } from "./config/site";
-import { ADMIN_REDIRECTS } from "./lib/admin/nav-redirects";
+import { ADMIN_REDIRECTS, SETTINGS_TAB_REDIRECTS } from "./lib/admin/nav-redirects";
 import { LEGACY_REDIRECTS } from "./lib/seo/legacy-redirects";
 import { PRIVATE_NOINDEX_SOURCES, PRIVATE_NOINDEX_VALUE } from "./lib/seo/private-routes";
 import { BRAND_SUITE } from "./lib/seo/brand-icons";
@@ -69,6 +69,8 @@ const nextConfig: NextConfig = {
     // SEO-1: /category/<slug> duplicated /exams/<slug> (200 with a canonical to it) — one 308 instead
     { source: "/category/:slug", destination: "/exams/:slug", permanent: true },
     // ADMIN-IA-1: every moved admin address → its new place (308; the query string is kept)
+    // RBAC-RB follow-up: /admin/settings?tab=<name> → that page (before the plain /admin/settings redirect below)
+    ...SETTINGS_TAB_REDIRECTS.map((r) => ({ source: "/admin/settings", has: [{ type: "query" as const, key: "tab", value: r.tab }], destination: r.to, permanent: true })),
     ...ADMIN_REDIRECTS.map((r) => ({ source: r.from, destination: r.to, permanent: true })),
     // DOMAIN-CUTOVER-1 (Q4): every legacy couragelibrary.in URL → one 308 to the closest new page (lib/seo/legacy-redirects.ts)
     ...LEGACY_REDIRECTS.map((r) => ({ source: r.source, destination: r.destination, permanent: true })),

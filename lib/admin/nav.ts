@@ -23,7 +23,7 @@ export type NavFlag = "ADAPTIVE" | "LIVE_TESTS" | "SUPPORT" | "PAYMENTS";
 export type NavIcon =
   | "dashboard" | "exams" | "syllabus" | "library" | "coverage" | "learning" | "questions" | "news" | "tree" | "mocks"
   | "testTypes" | "users" | "reports" | "feedback" | "settings" | "institutes" | "rewards" | "coins" | "badge" | "live"
-  | "adaptive";
+  | "adaptive" | "team" | "security" | "access" | "prompts" | "design";
 
 /**
  * live counts shown as a badge next to a link (ADMIN-UX-16: lib/admin/sidebar-counts.ts, on the server after the
@@ -75,7 +75,7 @@ export interface NavGroup {
   label: string | null;
   /** starts collapsed (dormant features) */
   collapsed?: boolean;
-  /** ADMIN-UX-16: "bottom" = pinned to the foot of the sidebar (Settings, Coming later), no group heading */
+  /** ADMIN-UX-16: "bottom" = pinned to the foot of the sidebar (Coming later), no group heading */
   placement?: "bottom";
   items: NavItem[];
 }
@@ -182,29 +182,30 @@ export const ADMIN_NAV: NavGroup[] = [
     ],
   },
   {
-    // ADMIN-UX-16 (D1): ONE "Settings" item at the foot of the sidebar; its pages are pill tabs at their OLD addresses
-    // (no new route; /admin/settings keeps redirecting to /admin/system). Each tab keeps its page's own guard, so staff
-    // see Settings → Security (MFA) only; Plans & payments only while PAYMENTS is on.
+    // RBAC-RB follow-up (owner 23 Dec 2026): a "Settings" GROUP like Content / Students, with direct items — no tab row.
+    // Each page keeps its address (old /admin/settings?tab=… links redirect: lib/admin/nav-redirects.ts) and its own
+    // guard, so owner-only items show only to the Owner and staff see only what they can open (Security (MFA)).
     id: "settings",
-    label: null,
-    placement: "bottom",
+    label: "Settings",
     items: [
+      // RBAC-RB (owner mockup 127): members, roles and the team activity log — the Owner only (roles.manage)
+      { label: "Team & roles", href: "/admin/team", icon: "team", permission: "roles.manage" },
+      // the MFA page keeps its own address: the admin-MFA redirect (lib/auth/mfa.ts ADMIN_MFA_PATH) points there
+      { label: "Security (MFA)", href: "/admin/mfa", icon: "security", permission: "team.dashboard" },
       {
-        label: "Settings", href: "/admin/access", icon: "settings", permission: "pricing.manage",
+        // PAY-1 B2a: the admin-controlled access policy (Free vs Pro per item; paywall switch) — the Owner only. The two
+        // payments pages ride here as tabs (owner-only, and only while PAYMENTS is on): with the flag off there is one
+        // tab, so no tab row
+        label: "Free & Pro", href: "/admin/access", icon: "access", permission: "pricing.manage",
         tabs: [
-          // PAY-1 B2a: the admin-controlled access policy (Free vs Pro per item; paywall switch) — admin only
           { label: "Free & Pro", href: "/admin/access", permission: "pricing.manage" },
-          // RBAC-RB (owner mockup 127): members, roles and the team activity log — the Owner only (roles.manage)
-          { label: "Team & roles", href: "/admin/team", permission: "roles.manage" },
-          { label: "Prompt templates", href: "/admin/prompts", permission: "prompts.manage" },
-          { label: "System", href: "/admin/system", permission: "system.view" },
-          // the MFA page keeps its own address: the admin-MFA redirect (lib/auth/mfa.ts ADMIN_MFA_PATH) points there
-          { label: "Security (MFA)", href: "/admin/mfa", permission: "team.dashboard" },
-          { label: "Design system", href: "/admin/system/design", permission: "system.view" },
           { label: "Plans & payments", href: "/admin/payments", permission: "payments.view", flag: "PAYMENTS" },
           { label: "Premium access", href: "/admin/payments/premium", permission: "payments.view", flag: "PAYMENTS" },
         ],
       },
+      { label: "Prompt templates", href: "/admin/prompts", icon: "prompts", permission: "prompts.manage" },
+      { label: "System", href: "/admin/system", icon: "settings", permission: "system.view" },
+      { label: "Design system", href: "/admin/system/design", icon: "design", permission: "system.view" },
     ],
   },
   {

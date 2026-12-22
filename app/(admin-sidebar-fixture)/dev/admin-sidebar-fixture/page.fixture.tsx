@@ -6,12 +6,13 @@ import { presetViewer } from "@/lib/admin/viewer";
 import { readSidebarPrefs } from "@/lib/admin/sidebar-prefs";
 
 /**
- * ADMIN-UX-16 test fixture: the REAL white sidebar + the section bar (Settings pill tabs) inside the admin shell markup,
+ * ADMIN-UX-16 test fixture: the REAL white sidebar + the section bar (route tabs) inside the admin shell markup,
  * with made-up counts, for the owner's screenshots — WITHOUT any sign-in, session or Supabase call. Safety:
  *   - a route only in a build made with EXAM_UX_FIXTURE=1 (next.config pageExtensions) — never in a deployed build; and a
  *     404 on a production deployment anyway (defence in depth)
  *   - no server read: the nav is the static config filtered for the chosen role; the counts are invented
- * ?path=/admin/questions (the page marked current) · ?role=admin|staff · ?w=auto|full|narrow · ?later=1 · ?zero=1
+ * ?path=/admin/questions (the page marked current) · ?role=owner|admin|staff · ?w=auto|full|narrow · ?later=1 · ?zero=1
+ * (role=owner: every key, as the Owner holds them — RBAC-RB follow-up, the tallest sidebar)
  */
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,8 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) 
 export default async function AdminSidebarFixturePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const sp = await searchParams;
-  const { can } = presetViewer(one(sp.role) === "staff" ? "staff" : "admin");
+  const role = one(sp.role);
+  const can = role === "owner" ? () => true : presetViewer(role === "staff" ? "staff" : "admin").can;
   const path = /^\/admin(\/[a-z0-9/-]*)?$/.test(one(sp.path)) ? one(sp.path) : "/admin/questions";
   const prefs = readSidebarPrefs(`${one(sp.w) || "auto"}.${one(sp.later) === "1" ? 1 : 0}`);
   const nav = visibleNav(can, { ADAPTIVE: false, LIVE_TESTS: false, SUPPORT: true, PAYMENTS: true });

@@ -5,8 +5,8 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ComponentType, type FocusEvent, type MouseEvent, type ReactNode } from "react";
 import {
   BookOpen, Building2, CalendarRange, ChevronDown, CircleHelp, ClipboardCheck, Coins, Gift, GraduationCap, Hourglass, Inbox,
-  LayoutDashboard, LibraryBig, Menu, MessageSquareHeart, Network, Newspaper, PanelLeftClose, PanelLeftOpen, Radio, Rocket,
-  ScrollText, Settings, Sparkles, Trophy, Users, X,
+  Gem, LayoutDashboard, LibraryBig, Menu, MessageSquareHeart, MessageSquareText, Network, Newspaper, Palette, PanelLeftClose,
+  PanelLeftOpen, Radio, Rocket, ScrollText, Settings, ShieldCheck, Sparkles, Trophy, UserCog, Users, X,
 } from "lucide-react";
 import { cn } from "@/components/ui/cn";
 import { activeHref, type NavBadge, type NavBadges, type NavGroup, type NavIcon, type NavItem } from "@/lib/admin/nav";
@@ -20,14 +20,17 @@ import "./admin-sidebar.css";
  *             a dot where a count is > 0). This browser's choice ("Collapse") is a cookie the server reads (no jump);
  *             with no choice: full from 1280 px, narrow below (admin-sidebar.css)
  *   < 768 px: a top bar "Menu" button opens the same list in a white modal drawer (native <dialog>: focus trapped, Esc closes)
- * Order: brand · Dashboard · Exams · Content · Tests · Students · (foot) Settings · Coming later (folded, muted) · Collapse.
+ * Order: brand · Dashboard · Exams · Content · Tests · Students · Settings · (foot) Coming later (folded, muted) · Collapse.
+ * RBAC-RB follow-up (owner 23 Dec 2026): Settings is a group with direct items (no tab row). On a screen shorter than the
+ * tallest (Owner) sidebar the rows tighten (admin-sidebar.css, .cl-nav-fit) so the whole list fits one laptop screen.
  * One aria-current="page" (longest-prefix match), a real <button aria-expanded> for Coming later, visible focus everywhere.
  */
 const ICONS: Record<NavIcon, ComponentType<{ className?: string; "aria-hidden"?: boolean; strokeWidth?: number }>> = {
   dashboard: LayoutDashboard, exams: GraduationCap, syllabus: ScrollText, library: LibraryBig, coverage: Rocket,
   learning: BookOpen, questions: CircleHelp, news: Newspaper, tree: Network, mocks: ClipboardCheck, testTypes: CalendarRange,
   users: Users, reports: Inbox, feedback: MessageSquareHeart, settings: Settings, institutes: Building2, rewards: Gift,
-  coins: Coins, badge: Trophy, live: Radio, adaptive: Sparkles,
+  coins: Coins, badge: Trophy, live: Radio, adaptive: Sparkles, team: UserCog, security: ShieldCheck, access: Gem,
+  prompts: MessageSquareText, design: Palette,
 };
 
 /** what each count means, for assistive tech (the number alone is not enough) */
@@ -74,7 +77,7 @@ const tipHandlers = (onTip: TipFn | undefined, label: string) =>
       }
     : {};
 
-const ROW = "cl-nav-row focus-ring relative flex h-10 w-full items-center gap-3 rounded-[10px] px-3 text-[14px] font-medium transition-colors duration-120";
+const ROW = "cl-nav-row cl-nav-fit focus-ring relative flex h-10 w-full items-center gap-3 rounded-[10px] px-3 text-[14px] font-medium transition-colors duration-120";
 
 function Row({ item, on, badges, muted, onNavigate, onTip }: { item: NavItem; on: boolean; badges: NavBadges; muted?: boolean; onNavigate?: () => void; onTip?: TipFn }) {
   const Icon = ICONS[item.icon];
