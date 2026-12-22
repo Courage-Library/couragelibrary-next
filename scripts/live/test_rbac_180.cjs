@@ -12,6 +12,7 @@ require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys i
  *   --pre           180 is NOT applied: each block first runs the migration inside its own rolled-back transaction
  *   (none)          after apply: refuses unless 180 is APPLIED; R-1, the non-Owner refusals of R-2, R-7's Admin read, R-8
  *   --local=<port>  a throwaway LOCAL PostgreSQL (docs/database/LOCAL_PG_TEST.md); 127.0.0.1 only; every block
+ *   --project-mode  LOCAL ONLY, after apply: the (none) branch on the local copy (no stub Owner)
  *   R-1 objects: 2 SECURITY DEFINER functions, search_path '', EXECUTE authenticated only (not anon / service_role /
  *       PUBLIC), one signature each
  *   R-2 refused callers (negative controls, both functions): anon and service_role → 42501; a student, a user_metadata
@@ -33,7 +34,7 @@ require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys i
  *       functions and the migration applies again
  *   (R-3 .. R-6 and R-7's Owner read: --pre / --local only — they need a stub Owner)
  *   AAL2-FIXTURE after the run: no fixture session / factor row left; the QA accounts' factor count unchanged
- * Run: node scripts/live/test_rbac_180.cjs --local=54329 --pre | --local=54329 | --pre | (none)
+ * Run: node scripts/live/test_rbac_180.cjs --local=54329 --pre | --local=54329 [--project-mode] | --pre | (none)
  */
 const fs = require('fs');
 const path = require('path');
@@ -45,11 +46,15 @@ const AAL2 = require(path.join(ROOT, 'scripts/live/_qa-aal2-session.cjs'));
 
 const PRE = process.argv.includes('--pre');
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
-const FULL = PRE || Boolean(LOCAL);
+// --project-mode (LOCAL ONLY): run the after-apply branch the project database / CI runs (no stub Owner) on the local copy
+const PROJECT_MODE = process.argv.includes('--project-mode');
+if (PROJECT_MODE && (!LOCAL || PRE)) { console.log('FAIL --project-mode is LOCAL ONLY and after apply (--local=<port>, no --pre)'); process.exit(1); }
+const FULL = PRE || (Boolean(LOCAL) && !PROJECT_MODE);
 const FILE = '20261220000180_team_overview_read.sql';
 const SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations', FILE), 'utf8');
 const RB_SQL = fs.readFileSync(path.join(ROOT, 'docs/database/rollback/180_rollback.sql'), 'utf8');
 const FNS = ['fn_team_overview', 'fn_team_find_account'];
+const FIXTURE_DOMAIN = 'example.invalid'; // a reserved fixture domain the AAL2 helper accepts
 const MASK = /^[^@\u2022]{1,2}\u2022{4}@[^@\s]+$|^\u2022{4}$/;
 
 let ok = true;
@@ -107,7 +112,7 @@ function client() {
   });
   const tag = () => Math.random().toString(36).slice(2, 10);
   /** a stub account inside the rolled-back block; returns { id, email } (the address stays in this process, never printed) */
-  const stub = async (label, { domain = 'example.invalid', verified = true, app = {}, umd = {}, banned = false, deleted = false } = {}) => {
+  const stub = async (label, { domain = FIXTURE_DOMAIN, verified = true, app = {}, umd = {}, banned = false, deleted = false } = {}) => {
     const email = `rbac180-${label}-${tag()}@${domain}`;
     const r = await one(`insert into auth.users (id, email, aud, role, raw_app_meta_data, raw_user_meta_data, email_confirmed_at, banned_until, deleted_at)
         values (gen_random_uuid(), $1, 'authenticated', 'authenticated', $2::jsonb, $3::jsonb, case when $4 then now() end,
@@ -221,7 +226,7 @@ function client() {
       const badMask = people.filter((x) => typeof x.email_masked !== 'string' || !MASK.test(x.email_masked)).length;
       const keys = [...new Set(people.flatMap((x) => Object.keys(x)))].sort().join(',');
       chk('R-4 no e-mail: every address masked (2 chars + •••• + @domain), no team account\'s address anywhere in the answer, the stub\'s mask exact, no other address key',
-        leaked === 0 && badMask === 0 && byId[m1.id]?.email_masked === `rb\u2022\u2022\u2022\u2022@example.invalid`
+        leaked === 0 && badMask === 0 && byId[m1.id]?.email_masked === `rb\u2022\u2022\u2022\u2022@${FIXTURE_DOMAIN}`
           && keys === 'email_masked,email_verified,is_owner,last_sign_in_at,member_since,mfa_on,name,role_ids,test_account,user_id',
         JSON.stringify({ leaked, badMask, keys }));
     });
@@ -250,12 +255,12 @@ function client() {
         ['EMAIL_NOT_VERIFIED', unv.email, 'EMAIL_NOT_VERIFIED', null],
         ['BLOCKED', ban.email, 'BLOCKED', null],
         ['deleted → NOT_FOUND', del.email, 'NOT_FOUND', null],
-        ['unknown → NOT_FOUND', `rbac180-none-${tag()}@example.invalid`, 'NOT_FOUND', null],
-        ['one character short → NOT_FOUND', `${local.slice(0, -1)}@example.invalid`, 'NOT_FOUND', null],
-        ['_ wildcard → NOT_FOUND', `${local.slice(0, -1)}_@example.invalid`, 'NOT_FOUND', null],
+        ['unknown → NOT_FOUND', `rbac180-none-${tag()}@${FIXTURE_DOMAIN}`, 'NOT_FOUND', null],
+        ['one character short → NOT_FOUND', `${local.slice(0, -1)}@${FIXTURE_DOMAIN}`, 'NOT_FOUND', null],
+        ['_ wildcard → NOT_FOUND', `${local.slice(0, -1)}_@${FIXTURE_DOMAIN}`, 'NOT_FOUND', null],
         ['bare local part → INVALID_INPUT', local, 'INVALID', null],
         ['% → INVALID_INPUT', '%@example.org', 'INVALID', null],
-        ['* → INVALID_INPUT', `${local.slice(0, 4)}*@example.invalid`, 'INVALID', null],
+        ['* → INVALID_INPUT', `${local.slice(0, 4)}*@${FIXTURE_DOMAIN}`, 'INVALID', null],
       ];
       const bad = [];
       for (const [name, email, want, id] of cases) {
