@@ -18,9 +18,11 @@
  *   O-6 the SECDEF allow-list: the 2 entries (class A, client authenticated, search_path ""), the RBAC-RB 180 rule line,
  *       max total / client_executable_callable / A = the 179 values + 2, the rest unchanged; pending_migration = 180's
  *       file until 180 is applied (APPLIED_180 below flips in the apply change)
- *   O-7 the live gate RBAC-180-LIVE: safe-net first, rolled-back transactions, --local / --pre / --seed, R-1..R-8, a
+ *   O-7 the live gate RBAC-180-LIVE: safe-net first, rolled-back transactions (no COMMIT), --local / --pre, R-1..R-8, a
  *       negative control for every refused caller (anon, service_role, student, user_metadata admin, app_metadata admin
- *       claim, Staff preset, Admin preset, the Owner at aal1)
+ *       claim, Staff preset, Admin preset, the Owner at aal1); 184: aal2 tokens only through the AAL2 helper
+ *       (scripts/live/_qa-aal2-session.cjs) + its after-run check; no direct auth.sessions / auth.mfa_factors insert;
+ *       the real Owner is never impersonated (a stub Owner, --pre / --local only)
  * Every check has a negative control (a broken copy must fail).   Run: node scripts/test_rbac_180.cjs
  */
 const fs = require('fs');
@@ -156,8 +158,11 @@ function o7(s) {
   const l = s.live;
   const bad = [];
   if (!/^#!\/usr\/bin\/env node\nrequire\('\.\.\/db\/safe-net\.cjs'\);/.test(l)) bad.push('safe-net is not first');
-  if (!/withLiveTransaction/.test(l) || /\bCOMMIT\b/.test(l.replace(/'COMMIT'\);\s*\/\/ --seed LOCAL ONLY/, ''))) bad.push('not every block is a rolled-back transaction');
-  if (!/if \(!LOCAL\) throw new Error\('--seed is LOCAL ONLY/.test(l)) bad.push('--seed not local-only');
+  if (!/withLiveTransaction/.test(l) || /\bCOMMIT\b/.test(l)) bad.push('not every block is a rolled-back transaction');
+  if (!/require\(path\.join\(ROOT, 'scripts\/live\/_qa-aal2-session\.cjs'\)\)/.test(l) || !/aal2T\.claims\(c, \{ sub: uid \}\)/.test(l)
+    || !/AAL2\.snapshot\(c\)/.test(l) || !/AAL2\.afterRun\(c, aal2Before, aal2T/.test(l)) bad.push('aal2 tokens not through the AAL2 helper + after-run check');
+  if (/insert\s+into\s+auth\.(sessions|mfa_factors)/i.test(l)) bad.push('a direct auth.sessions / auth.mfa_factors insert');
+  if (!/if \(!FULL\) throw new Error\('a stub Owner needs --pre or --local'\)/.test(l) || /ownerId = async \(\) => \(await one\(/.test(l)) bad.push('the real Owner is used as a caller');
   for (const n of ['R-1', 'R-2', 'R-3', 'R-4', 'R-5', 'R-6', 'R-7', 'R-8']) if (!l.includes(`chk('${n} `) && !l.includes(`chk(\`${n} `)) bad.push(`no ${n}`);
   for (const who of ['anon', 'service_role', 'student', 'user_metadata admin', 'app_metadata admin', 'Staff preset', 'Admin preset', 'Owner at aal1']) if (!l.includes(`'${who}'`)) bad.push(`no negative control: ${who}`);
   return { ok: bad.length === 0, detail: bad.join('; ') };
@@ -216,6 +221,12 @@ nc('N-6b max raised by 3', o6(brk('allow', '"total": 151', '"total": 152')));
 nc('N-6c anon client', o6({ ...SRC, allow: SRC.allow.replace(/("fn_team_overview\(\)": \{\n\s+"class": "A",\n\s+"client": \[\n\s+"authenticated")/, '$1,\n    "anon"') }));
 nc('N-7a the live gate without safe-net first', o7(brk('live', "require('../db/safe-net.cjs');", "require('pg');")));
 nc('N-7b the live gate lacks a refused caller', o7(brk('live', "'Admin preset'", "'Admin'")));
+nc('N-7c the live gate forges aal2 claims without the helper', o7(brk('live', "(await aal2T.claims(c, { sub: uid })).session_id", "'none'")));
+nc('N-7d the live gate skips the after-run check', o7(brk('live', 'AAL2.afterRun(c, aal2Before, aal2T', 'Promise.resolve(null, aal2Before, aal2T')));
+nc('N-7e the live gate writes a factor itself', o7(brk('live', 'if (cur) await q(`delete', 'await q(`insert into auth.' + 'mfa_factors (id) values (gen_random_uuid())`); if (cur) await q(`delete')));
+nc('N-7f the live gate acts as the real Owner', o7(brk('live', "if (!FULL) throw new Error('a stub Owner needs --pre or --local');", "")));
+nc('N-7f2 the live gate reads the real Owner as its caller', o7(brk('live', 'const ownerId = async () => {', 'const ownerId = async () => (await one(`select user_id::text u from public.team_owner`)).u;\n  const stubOwner = async () => {')));
+nc('N-7g the live gate commits', o7(brk('live', 'if (cur) await q(`delete', "await c.query('COMMIT'); if (cur) await q(`delete")));
 
 console.log(`RBAC-180: ${ok ? 'ALL PASS' : 'FAILED'}`);
 process.exit(ok ? 0 : 1);

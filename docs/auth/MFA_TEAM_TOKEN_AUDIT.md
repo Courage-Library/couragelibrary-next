@@ -1,6 +1,6 @@
 # MFA team-token audit (MFA-FACTOR-REMOVED-SESSION, owner 2026-12-21)
 
-Every script that sets `request.jwt.claims` (60 audited: 59 on main + the 184 gate; 59 left after EDITOR-LIVE-E07). With the MFA flag on, a team
+Every script that sets `request.jwt.claims` (60 audited: 59 on main + the 184 gate; 59 left after EDITOR-LIVE-E07; 60 with RBAC-180-LIVE). With the MFA flag on, a team
 member's SQL token is refused unless it claims AAL2; after migration 184 it also needs a live AAL2 `auth.sessions` row
 and a verified factor. A script that acts as a team member must therefore use the shared helper
 `scripts/live/_qa-aal2-session.cjs` (a real session row inside the gate's rolled-back transaction).
@@ -63,6 +63,7 @@ PUBLISH-CONFIRM-LIVE the crash at the first draft).
 | `scripts/live/test_publish_impact.cjs` | PUBLISH-IMPACT-LIVE | not team | the QA admin id only as the fixture publisher (data) |
 | `scripts/live/test_question_subtopic_map_live.cjs` | QUESTION-SUBTOPIC-MAP-LIVE | not team | a made-up account (refusal); the QA admin id as a data parameter of service-role calls |
 | `scripts/live/test_rbac_178.cjs` | RBAC-178-LIVE | converted | round 1 |
+| `scripts/live/test_rbac_180.cjs` | RBAC-180-LIVE | converted | RBAC-RB (migration 180): every aal2 token through the helper, stub accounts only; the Owner is a stub made Owner inside the rolled-back transaction (--pre / --local), never the real one; R-2 the stub Owner at AAL1 is refused (flag on) |
 | `scripts/live/test_rbac_switch.cjs` | RBAC-SWITCH-LIVE | converted | round 1 |
 | `scripts/live/test_section_choice_group_live.cjs` | SECTION-CHOICE-GROUP-LIVE | not team | a student; the QA admin id as a data parameter of service-role calls |
 | `scripts/live/test_security_hardening_167_live.cjs` | SEC-HARDEN-167-LIVE | converted | round 1 |
@@ -90,4 +91,4 @@ Closed (owner 2026-12-21, EDITOR-LIVE-E07): `scripts/test_gap2_4b_editor.cjs` wa
 mode archived leftover QA drafts as the QA admin with an AAL1 token in a committed transaction. The mode is dropped; the
 script is offline only and sets no claims any more (CI coverage unchanged: EDITOR offline, GAP2-4A, RLS P-8).
 
-Totals: 23 converted, 4 service-only refusal, 32 not team, 0 open.
+Totals: 24 converted, 4 service-only refusal, 32 not team, 0 open.

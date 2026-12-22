@@ -2,20 +2,21 @@
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
 /**
  * RBAC-180-LIVE — migration 180 (RBAC-RB, the Owner-only reads behind Settings › Team & roles) AS THE REAL ROLES. Every
- * block runs inside a rolled-back transaction (withLiveTransaction → safeBegin); stub accounts are @example.org (or a
- * QA test domain where the check needs one) and go with their block. Output: PASS / FAIL lines with booleans and counts
- * only — never an id, e-mail or name. The Owner is the team_owner row (read-only use: a forged aal2 claim for it inside
- * the rolled-back transaction).
+ * block runs inside a rolled-back transaction (withLiveTransaction → safeBegin); stub accounts are @example.invalid (or
+ * a QA test domain where the check needs one) and go with their block. Output: PASS / FAIL lines with booleans and counts
+ * only — never an id, e-mail or name.
+ * 184 (team MFA rule, flag on): every aal2 token is backed by a real session row of that account in THIS transaction —
+ * the shared helper scripts/live/_qa-aal2-session.cjs (fixture accounts of this transaction only; the after-run check at
+ * the end). The real Owner is never impersonated: the Owner blocks make a stub the Owner inside the rolled-back
+ * transaction (--pre / --local only, as RBAC-178-LIVE R-6); after apply on the project database they are skipped.
  *   --pre           180 is NOT applied: each block first runs the migration inside its own rolled-back transaction
- *   (none)          after apply: refuses unless 180 is APPLIED
- *   --local=<port>  a throwaway LOCAL PostgreSQL (docs/database/LOCAL_PG_TEST.md); 127.0.0.1 only
- *   --seed          LOCAL ONLY: a local restore has no accounts, so its team_owner row is gone; commits one Owner
- *                   fixture account (verified TOTP) + its team_owner row to the LOCAL database
+ *   (none)          after apply: refuses unless 180 is APPLIED; R-1, the non-Owner refusals of R-2, R-7's Admin read, R-8
+ *   --local=<port>  a throwaway LOCAL PostgreSQL (docs/database/LOCAL_PG_TEST.md); 127.0.0.1 only; every block
  *   R-1 objects: 2 SECURITY DEFINER functions, search_path '', EXECUTE authenticated only (not anon / service_role /
  *       PUBLIC), one signature each
  *   R-2 refused callers (negative controls, both functions): anon and service_role → 42501; a student, a user_metadata
  *       admin, an app_metadata admin claim without a team row, a Staff preset member, an Admin preset member and the
- *       Owner at aal1 with the MFA flag on → FORBIDDEN, nothing else in the answer
+ *       Owner at aal1 with the MFA flag on → FORBIDDEN, nothing else in the answer (the Owner rows: --pre / --local)
  *   R-3 the Owner's overview = the tables: catalog (keys + owner-only), every role (permissions, member count, archived,
  *       preset), the Owner first then every member (role ids), including a member whose only role is archived
  *   R-4 no e-mail: every email_masked is 2 chars + •••• + @domain (or ••••); no team account's full address anywhere in
@@ -30,17 +31,19 @@ require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys i
  *   R-7 the Activity read: the Owner reads the TEAM_* audit rows (179 rules); an Admin preset member reads none
  *   R-8 the migration refuses to run twice (RBAC_180_PREFLIGHT); --pre / --local: the rollback file removes both
  *       functions and the migration applies again
- * Run: node scripts/live/test_rbac_180.cjs --local=54329 --seed | --local=54329 --pre | --local=54329 | --pre | (none)
+ *   (R-3 .. R-6 and R-7's Owner read: --pre / --local only — they need a stub Owner)
+ *   AAL2-FIXTURE after the run: no fixture session / factor row left; the QA accounts' factor count unchanged
+ * Run: node scripts/live/test_rbac_180.cjs --local=54329 --pre | --local=54329 | --pre | (none)
  */
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const { Client } = require('pg');
 const { pgClient } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
-const { withLiveTransaction, safeBegin } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+const AAL2 = require(path.join(ROOT, 'scripts/live/_qa-aal2-session.cjs'));
 
 const PRE = process.argv.includes('--pre');
-const SEED = process.argv.includes('--seed');
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
 const FULL = PRE || Boolean(LOCAL);
 const FILE = '20261220000180_team_overview_read.sql';
@@ -61,28 +64,6 @@ function client() {
   const c = new Client({ host: '127.0.0.1', port: Number(LOCAL), user: 'postgres', database: 'postgres' });
   c.on('error', () => {});
   return c;
-}
-
-/** --seed: LOCAL ONLY. One Owner fixture account (verified TOTP) + the team_owner row, committed to the local copy. */
-async function seed(c) {
-  if (!LOCAL) throw new Error('--seed is LOCAL ONLY (--local=<port>)');
-  const [o] = (await c.query(`select count(*)::int n from public.team_owner`)).rows;
-  if (o.n > 0) { console.log('RBAC-180 seed: the local copy already has an Owner (nothing to do)'); return; }
-  const [n] = (await c.query(`select count(*)::int n from auth.users where email not like 'rbac%'`)).rows;
-  if (n.n > 0) throw new Error('--seed refused: the local database holds accounts that are not fixtures');
-  await safeBegin(c); // the shared helper (LIVE-LOCK-SAFETY); this transaction COMMITs — LOCAL ONLY
-  try {
-    const [u] = (await c.query(`insert into auth.users (id, email, aud, role, raw_app_meta_data, raw_user_meta_data, email_confirmed_at)
-        values (gen_random_uuid(), 'rbac180-owner' || chr(64) || 'example.org', 'authenticated', 'authenticated', '{"role":"admin"}', '{}', now()) returning id`)).rows;
-    await c.query(`insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at)
-                   values (gen_random_uuid(), $1, 'fixture', 'totp', 'verified', now(), now())`, [u.id]);
-    await c.query(`insert into public.team_owner (user_id) values ($1)`, [u.id]);
-    await c.query('COMMIT'); // --seed LOCAL ONLY
-    console.log('RBAC-180 seed: 1 Owner fixture account + verified TOTP + team_owner row committed (LOCAL ONLY)');
-  } catch (e) {
-    await c.query('ROLLBACK').catch(() => {});
-    throw e;
-  }
 }
 
 (async () => {
@@ -106,17 +87,27 @@ async function seed(c) {
     }
   };
   const claims = (uid, { aal = 'aal2', app = {}, umd = {} } = {}) => ({ sub: uid, role: 'authenticated', aal, app_metadata: app, user_metadata: umd });
-  const asU = (uid, s, p, o) => run(s, p, 'authenticated', claims(uid, o));
+  // 184: an aal2 token (the default) is backed by a real session row of that account in THIS transaction (shared helper)
+  const aal2T = AAL2.tracker();
+  let aal2Sid = new Map(); // account → its fixture session, for the current transaction only (reset by block())
+  const claimsFor = async (uid, o) => {
+    const cl = claims(uid, o);
+    if (cl.aal !== 'aal2') return cl;
+    if (!aal2Sid.has(uid)) aal2Sid.set(uid, (await aal2T.claims(c, { sub: uid })).session_id);
+    return { ...cl, session_id: aal2Sid.get(uid) };
+  };
+  const asU = async (uid, s, p, o) => run(s, p, 'authenticated', await claimsFor(uid, o));
   const val = (r) => (r.ok ? r.rows[0]?.r : { err: r.code });
   const overview = (uid, o) => asU(uid, `select public.fn_team_overview() r`, [], o).then(val);
   const find = (uid, email, o) => asU(uid, `select public.fn_team_find_account($1) r`, [email], o).then(val);
   const block = (fn) => withLiveTransaction(c, async () => {
     if (PRE) await c.query(SQL);
+    aal2Sid = new Map(); // 184: fixture sessions belong to this transaction only
     await fn();
   });
   const tag = () => Math.random().toString(36).slice(2, 10);
   /** a stub account inside the rolled-back block; returns { id, email } (the address stays in this process, never printed) */
-  const stub = async (label, { domain = 'example.org', verified = true, app = {}, umd = {}, banned = false, deleted = false } = {}) => {
+  const stub = async (label, { domain = 'example.invalid', verified = true, app = {}, umd = {}, banned = false, deleted = false } = {}) => {
     const email = `rbac180-${label}-${tag()}@${domain}`;
     const r = await one(`insert into auth.users (id, email, aud, role, raw_app_meta_data, raw_user_meta_data, email_confirmed_at, banned_until, deleted_at)
         values (gen_random_uuid(), $1, 'authenticated', 'authenticated', $2::jsonb, $3::jsonb, case when $4 then now() end,
@@ -128,15 +119,25 @@ async function seed(c) {
   const addMember = async (uid, key) => q(`insert into public.team_members (user_id, role_id) values ($1, $2)`, [uid, await roleId(key)]);
   const setFlag = (on) => q(`insert into public.security_settings (id, admin_mfa_required) values (true, $1)
                              on conflict (id) do update set admin_mfa_required = excluded.admin_mfa_required`, [on]);
-  const ownerId = async () => (await one(`select user_id::text u from public.team_owner`)).u;
+  /** --pre / --local only (DDL on team_owner): a stub becomes the Owner inside the rolled-back transaction; returns its id */
+  const ownerId = async () => {
+    if (!FULL) throw new Error('a stub Owner needs --pre or --local');
+    const o = await stub('owner', { app: { role: 'admin' } });
+    if (PRE || LOCAL) await q(`alter table public.team_owner disable trigger trg_team_owner_guard`); // LIVE-GATE-NO-DDL: --pre / --local only
+    const [cur] = await q(`select user_id::text u from public.team_owner limit 1`); // a local copy has none
+    if (cur) await q(`delete from public.team_owner where user_id = $1`, [cur.u]);
+    await q(`insert into public.team_owner (user_id) values ($1)`, [o.id]);
+    if (PRE || LOCAL) await q(`alter table public.team_owner enable trigger trg_team_owner_guard`); // LIVE-GATE-NO-DDL: --pre / --local only
+    return o.id;
+  };
 
   try {
-    if (SEED) { await seed(c); return; }
+    const aal2Before = await AAL2.snapshot(c);
     const [led] = await q(`select count(*)::int n from public.schema_migration_ledger where filename = $1 and status = 'APPLIED'`, [FILE]);
     if (PRE && led.n > 0) throw new Error(`--pre refused: ${FILE} is already APPLIED`);
     if (!PRE && led.n === 0) throw new Error(`${FILE} is not applied (use --pre for the pre-apply check)`);
     const [own] = await q(`select count(*)::int n from public.team_owner`);
-    if (own.n !== 1) throw new Error('no Owner row (a local copy needs --seed first)');
+    if (!LOCAL && own.n !== 1) throw new Error('no Owner row on the project database');
 
     // ---------------- R-1 objects and grants
     await block(async () => {
@@ -175,17 +176,19 @@ async function seed(c) {
       const admin = await stub('r2-admin');
       await addMember(admin.id, 'admin');
       results['Admin preset'] = await both(admin.id);
-      const o = await ownerId();
-      await setFlag(true);
-      results['Owner at aal1'] = await both(o, { aal: 'aal1' });
-      results['Owner at aal2 (control: allowed)'] = (await overview(o)).ok === true;
+      if (FULL) {
+        const o = await ownerId();
+        await setFlag(true);
+        results['Owner at aal1'] = await both(o, { aal: 'aal1' });
+        results['Owner at aal2 (control: allowed)'] = (await overview(o)).ok === true;
+      }
       const miss = Object.entries(results).filter(([, v]) => !v).map(([k]) => k);
-      chk(`R-2 refused: anon + service_role → 42501; student, user_metadata admin, app_metadata admin claim, Staff preset, Admin preset, Owner at aal1 → FORBIDDEN (${Object.keys(results).length - 1} callers + 1 control)`,
+      chk(`R-2 refused: anon + service_role → 42501; student, user_metadata admin, app_metadata admin claim, Staff preset, Admin preset${FULL ? ', Owner at aal1' : ''} → FORBIDDEN (${Object.keys(results).length - (FULL ? 1 : 0)} callers${FULL ? ' + 1 control' : ''})`,
         miss.length === 0, miss.join(', '));
     });
 
-    // ---------------- R-3 the overview = the tables; R-4 no e-mail
-    await block(async () => {
+    // ---------------- R-3 the overview = the tables; R-4 no e-mail (a stub Owner: --pre / --local only)
+    if (FULL) await block(async () => {
       const m1 = await stub('r3-member');
       await addMember(m1.id, 'staff');
       await addMember(m1.id, 'moderator');
@@ -218,13 +221,13 @@ async function seed(c) {
       const badMask = people.filter((x) => typeof x.email_masked !== 'string' || !MASK.test(x.email_masked)).length;
       const keys = [...new Set(people.flatMap((x) => Object.keys(x)))].sort().join(',');
       chk('R-4 no e-mail: every address masked (2 chars + •••• + @domain), no team account\'s address anywhere in the answer, the stub\'s mask exact, no other address key',
-        leaked === 0 && badMask === 0 && byId[m1.id]?.email_masked === `rb\u2022\u2022\u2022\u2022@example.org`
+        leaked === 0 && badMask === 0 && byId[m1.id]?.email_masked === `rb\u2022\u2022\u2022\u2022@example.invalid`
           && keys === 'email_masked,email_verified,is_owner,last_sign_in_at,member_since,mfa_on,name,role_ids,test_account,user_id',
         JSON.stringify({ leaked, badMask, keys }));
     });
 
-    // ---------------- R-5 find_account reasons
-    await block(async () => {
+    // ---------------- R-5 find_account reasons (a stub Owner: --pre / --local only)
+    if (FULL) await block(async () => {
       const o = await ownerId();
       const okA = await stub('r5-ok');
       const unv = await stub('r5-unverified', { verified: false });
@@ -247,12 +250,12 @@ async function seed(c) {
         ['EMAIL_NOT_VERIFIED', unv.email, 'EMAIL_NOT_VERIFIED', null],
         ['BLOCKED', ban.email, 'BLOCKED', null],
         ['deleted → NOT_FOUND', del.email, 'NOT_FOUND', null],
-        ['unknown → NOT_FOUND', `rbac180-none-${tag()}@example.org`, 'NOT_FOUND', null],
-        ['one character short → NOT_FOUND', `${local.slice(0, -1)}@example.org`, 'NOT_FOUND', null],
-        ['_ wildcard → NOT_FOUND', `${local.slice(0, -1)}_@example.org`, 'NOT_FOUND', null],
+        ['unknown → NOT_FOUND', `rbac180-none-${tag()}@example.invalid`, 'NOT_FOUND', null],
+        ['one character short → NOT_FOUND', `${local.slice(0, -1)}@example.invalid`, 'NOT_FOUND', null],
+        ['_ wildcard → NOT_FOUND', `${local.slice(0, -1)}_@example.invalid`, 'NOT_FOUND', null],
         ['bare local part → INVALID_INPUT', local, 'INVALID', null],
         ['% → INVALID_INPUT', '%@example.org', 'INVALID', null],
-        ['* → INVALID_INPUT', `${local.slice(0, 4)}*@example.org`, 'INVALID', null],
+        ['* → INVALID_INPUT', `${local.slice(0, 4)}*@example.invalid`, 'INVALID', null],
       ];
       const bad = [];
       for (const [name, email, want, id] of cases) {
@@ -266,8 +269,8 @@ async function seed(c) {
       chk(`R-5 find_account: ${cases.length} cases (exact match only; id only for OK / ALREADY_MEMBER; keys ok / reason / user_id)`, bad.length === 0, bad.join(' | '));
     });
 
-    // ---------------- R-6 the page's write path as the Owner; R-7 the Activity read
-    await block(async () => {
+    // ---------------- R-6 the page's write path as the Owner; R-7 the Activity read (a stub Owner: --pre / --local only)
+    if (FULL) await block(async () => {
       const o = await ownerId();
       const acct = await stub('r6-new');
       const before = await one(`select count(*)::int n from public.admin_audit_logs where action_type like 'TEAM_%'`);
@@ -305,6 +308,15 @@ async function seed(c) {
         ownerRows.ok && ownerRows.rows[0].n === 3 && adminRows.ok && adminRows.rows[0].n === 0, JSON.stringify({ owner: ownerRows.ok ? ownerRows.rows[0].n : ownerRows.code, admin: adminRows.ok ? adminRows.rows[0].n : adminRows.code }));
     });
 
+    // ---------------- R-7 after apply on the project database: an Admin preset member reads no TEAM_* audit row
+    if (!FULL) await block(async () => {
+      const adm = await stub('r7-admin');
+      await addMember(adm.id, 'admin');
+      const adminRows = await asU(adm.id, `select count(*)::int n from public.admin_audit_logs where action_type like 'TEAM_%'`);
+      chk('R-7 Activity: an Admin preset member reads no TEAM_* audit row (the Owner read: --pre / --local)',
+        adminRows.ok && adminRows.rows[0].n === 0, JSON.stringify({ admin: adminRows.ok ? adminRows.rows[0].n : adminRows.code }));
+    });
+
     // ---------------- R-8 refuses a second run; the rollback file
     await block(async () => {
       const again = await run(SQL);
@@ -316,13 +328,14 @@ async function seed(c) {
         chk('R-8 the rollback file removes both functions; the migration applies again', rb.ok && left.n === 0 && again2.ok, JSON.stringify({ rb: rb.ok || rb.msg, left: left.n, re: again2.ok || again2.msg }));
       }
     });
+    const aal2Left = await AAL2.afterRun(c, aal2Before, aal2T, { exact: Boolean(LOCAL) });
+    chk('AAL2-FIXTURE after the run: no fixture session / factor row left; the QA accounts\' factor count (and, --local, session count) unchanged', !aal2Left, aal2Left);
   } catch (e) {
     ok = false;
     console.log(`FAIL RBAC-180-LIVE aborted — ${String(e.message || e).slice(0, 600)}`);
   } finally {
     await c.end().catch(() => {});
   }
-  if (SEED) process.exit(ok ? 0 : 1);
   console.log(`RBAC-180-LIVE: ${ok ? 'ALL PASS' : 'FAILED'}${PRE ? ' (--pre: 180 applied inside each rolled-back block)' : ''}${LOCAL ? ` (local :${LOCAL})` : ''}`);
   process.exit(ok ? 0 : 1);
 })();
