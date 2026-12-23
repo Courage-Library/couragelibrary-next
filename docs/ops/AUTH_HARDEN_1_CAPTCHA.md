@@ -84,6 +84,16 @@ The owner's rule: "lazy-load the failure card first, one rebuild, re-measure; th
 - The shipped code is identical to the `0d4a2ede` build.
 - The push run's ROUTE-JS-BUDGET is the next measurement. The login margin is about 100 B, and the random server-action key moves sizes by tens of bytes per build.
 
+**Re-measured 23 Dec after the rebase onto `d53d50e4` (DESIGN-V2-1 P2 in; fixed CI server-action key):**
+
+| Page | Measured | Final cap | Basis |
+|---|---|---|---|
+| `/auth/login` | 123,214 B (120.3 KiB) | **120.5 KiB** | owner approval 23 Dec (+334 B over the 120.0 ceiling) |
+| `/auth/signup` | 123,971 B (121.1 KiB) | **121.1 KiB** | pre-approved +0.1 KiB (+67 B) |
+| `/auth/forgot-password` | 119,317 B (116.5 KiB) | **116.6 KiB** | pre-approved +0.1 KiB (+21 B) |
+
+AUTH-UI-SPLIT (backlog, MEDIUM, after PRIVACY-1 / PAY-1 / ONBOARD-1 C) is to lower all three below their pre-P2 caps.
+
 **DESIGN P2 also raises these caps.** Whoever rebases second re-measures and reports.
 
 ## C-16 exception (owner-approved, 21 Dec 2026)

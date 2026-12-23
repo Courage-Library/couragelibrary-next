@@ -190,13 +190,18 @@ removed. Gates: BRAND-1 (B-01 values, B-06 no coral wrong answer, B-08 the 9 loc
 ADMIN-PALETTE-PIN P-9 (retired tokens, 236 tokens pinned), SIGNIN-REDESIGN-1 class-only re-pin. Left coral (not wrong
 answers, owner to decide): the result delta chip when the score fell, the weak-topic accuracy bar, the "too slow" pace chip;
 the landing / expo / sign-in carousel illustrations of a wrong answer.
-**AUTH-UI-SPLIT (OPEN, owner 20 Dec 2026, follows DESIGN-V2-1 P2):** components/auth/auth-ui.tsx is "use client", so
+**AUTH-UI-SPLIT (OPEN, priority MEDIUM — owner 23 Dec 2026; scheduled AFTER the DB lanes PRIVACY-1, PAY-1, ONBOARD-1 C; owner 20 Dec 2026, follows DESIGN-V2-1 P2):** components/auth/auth-ui.tsx is "use client", so
 every page that imports it ships all of its client code. /confirm-age (a server page) and the set-new-password form use only
 AuthHeading, PRIMARY_BUTTON_CLASS and FIELD_CLASS from it. Move those three into a plain (non-client) module that auth-ui
 re-exports; re-point the gates that read them in auth-ui (UX-IMP-1 I-1, AUTH-UX-1, BRAND-2, ADMIN-MFA-UX-1). Done = /confirm-age
 and /auth/update-password back under their pre-P2 caps (108.0 / 113.0 KiB), then LOWER those caps in
 scripts/ci/route-js-budget.json (route-js-budget --write); sign-in / sign-up / forgot lowered too if they come back under.
 P2 raised 5 caps by one 0.5 KiB step ("P2 form-error feature cost; ~9 KiB of waste removed first").
+**Owner 23 Dec 2026 (after AUTH-HARDEN-1-CAPTCHA):** goal = LOWER the /auth/login, /auth/signup and /auth/forgot-password caps
+BELOW their pre-P2 values (119.0 / 119.5 / 115.0 KiB). Today: 120.5 / 121.1 / 116.6 KiB (measured 123,214 / 123,971 / 119,317 B on
+the fixed-key build at 597af2b8). AUTH-HARDEN-1-CAPTCHA already moved the Turnstile pieces (slot, tick line, card, Cloudflare
+line) to components/auth/security-check.tsx; lazy-loading the card was measured and REJECTED (next/dynamic runtime +0.8 KiB >
+the card 0.24 KiB) — gate AUTH-HARDEN-1-CAPTCHA C-05 pins "no next/dynamic in the security pieces".
 
 **P2 APPROVED (owner 20 Dec 2026). Coral decisions:** coral STAYS on the score-went-down chip, the weak-topic bars and
 the "too slow" chip (room to improve, #125); the wrong answer in the landing / expo / sign-in carousel pictures moved to
