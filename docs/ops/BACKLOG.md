@@ -60,6 +60,12 @@ carries the old var name, so /api/health keeps working only if the reader accept
   seen) but now prints `DIAG QS-MFASTEPFAILED step=setsession|listfactors status code` — the Auth error code only. Pinned
   by AUTH-HARDEN-1 H-11b (11 broken copies caught). Next: read the first logged codes, then decide a fix for the 400s
   (e.g. refresh-token reuse across gates of one job) — owner decision.
+- **MFA-STEP-RETRY (CI only, owner 2026-12-23):** the set-session and list-factors steps are retried too (both again on
+  a fresh client, 3 attempts in all, a random 2–12 s between) and each failed attempt prints `DIAG QS-MFASTEPFAILED step
+  attempt status code text` — `text` is Supabase's error text as plain words only (no digits, dashes, @, URLs, tokens or
+  words of the TOTP secret, ≤ 40 characters); WARN `QS-MFASTEPRETRY` on recovery. Pinned by AUTH-HARDEN-1 H-11b (17
+  broken copies caught: no retry, unbounded retry, fixed wait, raw text / secret in the log …). The next dispatch proves it;
+  the entry stays OPEN until the cause is known — read the first `text=` values.
 - **Not yet known:** why. Candidates to check: parallel shards signing in the same QA identity at once, an Auth rate
   limit answered as 400, or a session invalidated between sign-in and listFactors. Read the response's error code
   (never the token) in `elevateToAal2` before changing anything.

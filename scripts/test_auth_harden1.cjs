@@ -19,8 +19,10 @@
  *   H-10 TOTP helper = RFC 6238 test vectors (SHA-1); a non-base32 secret throws without echoing it
  *   H-11b MFA-LIST-400 (owner 2026-12-21): a refused code is retried up to 3 attempts in all, each in the next 30 s step + a
  *        random 2–12 s; one safe DIAG QS-MFAREFUSED line per refusal (status + Auth error code only), a WARN on recovery;
- *        a failed set-session / list-factors step prints the same safe line (step + Auth code) and fails at once;
- *        11 broken copies of qa-session.cjs are each caught (each control edits exactly one place)
+ *        MFA-STEP-RETRY (owner 2026-12-23): a failed set-session / list-factors step is retried too (3 attempts in all,
+ *        a random 2–12 s between), one safe DIAG line per failed attempt (step, attempt, status, Auth code, Supabase's
+ *        text as plain words only), a WARN on recovery, then the step's fixed error; 17 broken copies of qa-session.cjs
+ *        are each caught (each control edits exactly one place: no retry, unbounded retry, secret / raw text in the log …)
  *   H-11 qa-session elevateToAal2 (mocked Supabase): verified factor + right code → AAL2 tokens; a rejected first code
  *        → one retry with the next step's code; no factor → MFA_NOT_ENROLLED; wrong secret → MFA_CODE_REJECTED; network
  *        → MFA_VERIFY_FAILED; the secret and the codes never appear in any error; the student never has a secret
@@ -414,7 +416,7 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
     return `2 successes, ${cases.length} fixed failure codes`;
   });
 
-  await test('H-11b MFA-LIST-400 retry: 3 attempts, next step + random 2–12 s, one safe DIAG line per refusal or failed set-session / list-factors step, WARN on recovery; broken variants caught', async () => {
+  await test('H-11b MFA-LIST-400 retry: 3 attempts, next step + random 2–12 s, one safe DIAG line per refusal; set-session / list-factors retried 3× (random 2–12 s) with safe text per attempt; WARN on recovery; broken variants caught', async () => {
     const path = require('path');
     const Module = require('module');
     const { diagLines } = require('./ci/run-quiet.cjs');
@@ -428,16 +430,18 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
     // runs one elevation against a mocked Auth; returns what it did (codes tried, sleeps, log lines, result / error)
     const runOnce = async (qa, verify, jitter, steps = {}) => {
       let clock = Date.parse('2026-11-14T12:00:29Z');
-      const seen = [], sleeps = [], logs = [], landed = [];
-      const supabase = { createClient: () => ({ auth: { setSession: async () => (steps.set || { error: null }), mfa: {
-        listFactors: async () => (steps.list || { data: { totp: [{ id: 'f1', status: 'verified' }] }, error: null }),
+      const seen = [], sleeps = [], logs = [], landed = [], calls = { set: 0, list: 0 };
+      // a step answer is fixed or a function of the call number; > 10 calls is a runaway retry (stops the run)
+      const answer = (key, dflt) => { calls[key]++; if (calls[key] > 10) throw new Error('RUNAWAY'); const v = steps[key]; return typeof v === 'function' ? v(calls[key]) : (v || dflt); };
+      const supabase = { createClient: () => ({ auth: { setSession: async () => answer('set', { error: null }), mfa: {
+        listFactors: async () => answer('list', { data: { totp: [{ id: 'f1', status: 'verified' }] }, error: null }),
         challengeAndVerify: async (a) => (seen.push(a.code), verify(seen.length)),
       } } }) };
       const deps = { supabase, now: () => clock, sleep: async (ms) => { sleeps.push(ms); clock += ms; landed.push((clock / 1000) % 30); }, log: (l) => logs.push(l) };
       if (jitter) deps.mfaJitterMs = jitter;
       const s0 = { access_token: jwt('aal1'), refresh_token: 'r1', expires_at: 0 };
-      try { return { seen, sleeps, logs, landed, s: await qa.elevateToAal2(s0, SECRET, { url: 'https://x.invalid', anon: 'anon' }, deps) }; }
-      catch (e) { return { seen, sleeps, logs, landed, err: e }; }
+      try { return { seen, sleeps, logs, landed, calls, s: await qa.elevateToAal2(s0, SECRET, { url: 'https://x.invalid', anon: 'anon' }, deps) }; }
+      catch (e) { return { seen, sleeps, logs, landed, calls, err: e }; }
     };
     const check = async (qa) => {
       const p = [];
@@ -467,15 +471,35 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
       }
       if (offs.some((o) => o < 2 || o > 12)) p.push(`a retry landed ${offs.find((o) => o < 2 || o > 12)} s into its step (want 2–12)`);
       if (new Set(offs.map((o) => Math.floor(o))).size < 5) p.push(`retry offsets barely vary: ${[...new Set(offs.map((o) => Math.floor(o)))].join(',')}`);
-      // 6. a failed set-session / list-factors step: one safe DIAG line with the step and the Auth code, then the fixed error at once
-      const step400 = (code) => ({ data: null, error: { status: 400, code, message: 'Refresh Token Not Found SECRETISH-123456' } });
+      // 6. MFA-STEP-RETRY: a failed set-session / list-factors step is retried (3 attempts in all, a random 2–12 s between),
+      //    one safe DIAG line per failed attempt with Supabase's text as plain words, then the step's fixed error
+      const LEAKY = 'Refresh Token Not Found: SECRETISH-123456 JBSWY3DPEHPK3PXP JBSWY eyJhbGciOiJIUzI1NiJ9.e30.x user@x.test https://x.invalid/a';
+      const step400 = { data: null, error: { status: 400, code: 'refresh_token_not_found', message: LEAKY } };
+      const okList = { data: { totp: [{ id: 'f1', status: 'verified' }] }, error: null };
       for (const [step, key, want] of [['setsession', 'set', 'QA_SESSION_MFA_SET_SESSION_FAILED'], ['listfactors', 'list', 'QA_SESSION_MFA_LIST_FAILED']]) {
-        const x = await runOnce(qa, () => ok, null, { [key]: step400('refresh_token_not_found') });
-        const line = `DIAG QS-MFASTEPFAILED step=${step} status=400 code=refresh_token_not_found`;
-        if (!x.err || x.err.code !== want || x.seen.length !== 0) p.push(`${step} 400 → ${x.err ? x.err.code : 'no error'} after ${x.seen.length} verify call(s)`);
-        if (x.logs.length !== 1 || x.logs[0] !== line) p.push(`${step} 400 logs ${JSON.stringify(x.logs)} (want one line)`);
-        if (diagLines(`  FAIL  X\n${x.logs[0] || ''}`, 1, [SECRET]).length !== 1 || x.logs.some((l) => /SECRETISH|Refresh Token/.test(l))) p.push(`${step}: unsafe or non-echoable line`);
+        const x = await runOnce(qa, () => ok, null, { [key]: step400 });
+        if (!x.err || x.err.code !== want || x.err.status !== 400 || x.seen.length !== 0) p.push(`${step} always 400 → ${x.err ? x.err.code + '/' + x.err.status : 'no error'} after ${x.seen.length} verify call(s)`);
+        if (x.calls[key] !== 3) p.push(`${step} always 400: ${x.calls[key]} attempt(s) (want 3)`);
+        if (x.sleeps.length !== 2 || x.sleeps.some((ms) => ms < 2000 || ms > 12000)) p.push(`${step} waits ${JSON.stringify(x.sleeps)} (want 2, each 2–12 s)`);
+        const want3 = [1, 2, 3].map((n) => `DIAG QS-MFASTEPFAILED step=${step} attempt=${n} status=400 code=refresh_token_not_found text=Refresh_Token_Not_Found`);
+        if (JSON.stringify(x.logs) !== JSON.stringify(want3)) p.push(`${step} 400 logs ${JSON.stringify(x.logs)} (want one line per attempt)`);
+        for (const l of x.logs) {
+          if (diagLines(`  FAIL  X\n${l}`, 1, [SECRET]).length !== 1) p.push(`${step}: DIAG line not echoable: ${l}`);
+          if (/SECRETISH|123456|JBSWY|eyJ|@|https?:/.test(l)) p.push(`${step}: unsafe log line: ${l}`);
+        }
+        // fails once, then recovers → AAL2, one DIAG line + one WARN
+        const y = await runOnce(qa, () => ok, null, { [key]: (n) => (n === 1 ? step400 : key === 'list' ? okList : { error: null }) });
+        if (!y.s || qa.aalOf(y.s.access_token) !== 'aal2') p.push(`${step}: no recovery on attempt 2`);
+        if (y.logs.filter((l) => l.startsWith('DIAG QS-MFASTEPFAILED')).length !== 1 || y.logs.filter((l) => /^ {2}WARN {2}QS-MFASTEPRETRY recovered on attempt 2\/3 /.test(l)).length !== 1) p.push(`${step} recovery logs ${JSON.stringify(y.logs)}`);
       }
+      // the step waits vary (random 2–12 s, not a fixed pause)
+      const stepWaits = [];
+      for (let i = 0; i < 20; i++) stepWaits.push(...(await runOnce(qa, () => ok, null, { set: step400 })).sleeps);
+      if (new Set(stepWaits.map((ms) => Math.floor(ms / 1000))).size < 4) p.push(`step waits barely vary: ${[...new Set(stepWaits)].slice(0, 6).join(',')}`);
+      // an empty or all-unsafe text degrades to none / other
+      const t0 = await runOnce(qa, () => ok, null, { set: { data: null, error: { status: 400, code: 'x', message: '' } } });
+      const t1 = await runOnce(qa, () => ok, null, { set: { data: null, error: { status: 400, code: 'x', message: 'eyJabc.def 9f8e7d user@x.test' } } });
+      if (!/ text=none$/.test(t0.logs[0] || '') || !/ text=other$/.test(t1.logs[0] || '')) p.push(`empty / unsafe text → ${t0.logs[0]} | ${t1.logs[0]}`);
       // 5. a 5xx / network error is never retried (fail fast, as before)
       const n5 = await runOnce(qa, () => ({ data: null, error: { status: 503, code: 'x' } }));
       if (!n5.err || n5.err.code !== 'QA_SESSION_MFA_VERIFY_FAILED' || n5.seen.length !== 1) p.push('a 503 is retried');
@@ -491,18 +515,24 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
       mut('no jitter (+1 s, the old wait)', 'await sleep(TOTP_STEP_MS - (now() % TOTP_STEP_MS) + mfaJitterMs(deps));', 'await sleep(TOTP_STEP_MS - (now() % TOTP_STEP_MS) + 1000);'),
       mut('fixed jitter', ": 2000 + Math.floor(Math.random() * 10001));", ": 7000);"),
       mut('message text logged (refusal line)', 'attempt=${attempt} status=${status} code=${safeAuthCode(err && err.code)}`;', 'attempt=${attempt} status=${status} code=${safeAuthCode(err && err.code)} msg=${err && err.message}`;'),
-      mut('message text logged (step line)', 'step=${step} status=${status} code=${safeAuthCode(err && err.code)}`;', 'step=${step} status=${status} code=${safeAuthCode(err && err.code)} msg=${err && err.message}`;'),
+      mut('raw Supabase text logged (step line: secret, token, e-mail)', 'text=${safeAuthText(err && err.message, secret)}`;', 'text=${String(err && err.message).replace(/\\s+/g, "_")}`;'),
+      mut('digits / dashes kept in the text', 'filter((w) => /^[A-Za-z]{1,20}[.,:;!?]?$/.test(w))', 'filter((w) => /^[A-Za-z0-9-]{1,20}[.,:;!?]?$/.test(w))'),
+      mut('a word of the TOTP secret kept in the text', '    .filter((w) => !(w.length >= 4 && sec.includes(w.toUpperCase())));', '    ;'),
+      mut('no text in the step line', ' text=${safeAuthText(err && err.message, secret)}`;', '`;'),
       mut('raw Auth code logged', "const safeAuthCode = (c) => (typeof c === 'string' && /^[a-z0-9_]{1,40}$/.test(c) ? c : 'other');", "const safeAuthCode = (c) => String(c);"),
       mut('no refusal line', '      log(mfaRefusalLine(attempt, refused));\n', ''),
       mut('no WARN on recovery', "        if (attempt > 1) log(", "        if (false) log("),
-      mut('set-session failure not logged', "if (set.error) { log(mfaStepLine('setsession', set.error)); throw", "if (set.error) { throw"),
-      mut('list-factors failure not logged', "if (list.error) { log(mfaStepLine('listfactors', list.error)); throw", "if (list.error) { throw"),
+      mut('step failure not logged', '    log(mfaStepLine(failed[0], failed[1], step, secret));\n', ''),
+      mut('no step retry (the old rule)', 'const MFA_STEP_ATTEMPTS = 3;', 'const MFA_STEP_ATTEMPTS = 1;'),
+      mut('unbounded step retry', 'for (let step = 1; step <= MFA_STEP_ATTEMPTS; step++) {', 'for (let step = 1; ; step++) {'),
+      mut('fixed step wait', 'if (step < MFA_STEP_ATTEMPTS) await sleep(mfaJitterMs(deps));', 'if (step < MFA_STEP_ATTEMPTS) await sleep(5000);'),
+      mut('no WARN on step recovery', "      if (step > 1) log(", "      if (false) log("),
       mut('5xx retried', "      if (r.error && (!r.error.status || r.error.status === 429 || r.error.status >= 500)) throw new QaSessionError('MFA_VERIFY_FAILED', r.error.status || null);\n      refused", '      refused'),
     ];
     const missed = [];
     for (const [name, broken] of controls) if ((await check(load(broken))).length === 0) missed.push(name);
     assert(missed.length === 0, `controls not caught: ${missed.join(', ')}`);
-    return `3 attempts, waits land 2–12 s into a new step (80 samples), safe DIAG / WARN lines; ${controls.length}/${controls.length} controls caught`;
+    return `3 attempts, waits land 2–12 s into a new step (80 samples), safe DIAG / WARN lines; set-session / list-factors retried 3× with safe text; ${controls.length}/${controls.length} controls caught`;
   });
 
   await test('H-12 TOTP secrets: only from GitHub secrets, only in the ci-live jobs that mint QA AAL2 sessions; in log-scan; never logged', () => {

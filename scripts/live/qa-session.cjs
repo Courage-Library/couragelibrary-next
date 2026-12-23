@@ -179,17 +179,34 @@ function aalOf(accessToken) {
  *   DIAG QS-MFAREFUSED attempt=<n> status=<http status|none> code=<Auth error code|other>
  * and a mint that recovers on a later attempt prints "  WARN  QS-MFARETRY …" (counted in the gate's warns). The code is
  * Supabase Auth's error code only (a fixed [a-z0-9_] token), never the message, the TOTP code, the secret or a token.
- * A failed set-session or list-factors step prints the same form (DIAG QS-MFASTEPFAILED step=setsession|listfactors …)
- * and still fails at once (no retry there: diagnosis first, owner 2026-12-22).
+ * MFA-STEP-RETRY (owner 2026-12-23, after 3 sightings of a 400 at these steps): a failed set-session or list-factors step
+ * is retried too, both steps again on a fresh client, at most MFA_STEP_ATTEMPTS attempts in all, each after a random
+ * 2–12 s (no TOTP step to wait for). Every failed attempt prints ONE safe line (QA_SESSION_DIAG=1 only):
+ *   DIAG QS-MFASTEPFAILED step=<setsession|listfactors> attempt=<n> status=<http status|none> code=<Auth code|other>
+ *        text=<Supabase's error text as Word_Word_…>
+ * The text keeps only plain words (letters, ≤ 20 long, an optional trailing . , : ; ! ?), never one with a digit, @, /,
+ * a dash or a long run (tokens, codes, e-mails, URLs, secrets), never a word of the TOTP secret; ≤ 40 characters.
+ * A recovery prints "  WARN  QS-MFASTEPRETRY …"; after the last attempt the step's fixed error is thrown as before.
  */
+const MFA_STEP_ATTEMPTS = 3;
 const MFA_ATTEMPTS = 3;
 const TOTP_STEP_MS = 30000; // scripts/lib/totp.cjs default step (Supabase TOTP: 30 s)
 const mfaJitterMs = (deps) => (typeof deps.mfaJitterMs === 'function' ? deps.mfaJitterMs() : 2000 + Math.floor(Math.random() * 10001));
 const safeAuthCode = (c) => (typeof c === 'string' && /^[a-z0-9_]{1,40}$/.test(c) ? c : 'other');
-/** the same safe DIAG form for a failed set-session / list-factors step (seen as QS-MFASETSESSIONFAILED-400 / QS-MFALISTFAILED-400) */
-function mfaStepLine(step, err) {
+/** Supabase's error text as one safe token: plain words only (see MFA-STEP-RETRY above); 'none' / 'other' otherwise */
+function safeAuthText(m, secret) {
+  if (typeof m !== 'string' || !m.trim()) return 'none';
+  const sec = String(secret || '').toUpperCase();
+  const words = m.split(/\s+/).filter((w) => /^[A-Za-z]{1,20}[.,:;!?]?$/.test(w)).map((w) => w.replace(/[.,:;!?]$/, ''))
+    .filter((w) => !(w.length >= 4 && sec.includes(w.toUpperCase())));
+  let t = '';
+  for (const w of words) { const n = t ? `${t}_${w}` : w; if (n.length > 40) break; t = n; }
+  return t || 'other';
+}
+/** the same safe DIAG form for a failed set-session / list-factors attempt (seen as QS-MFASETSESSIONFAILED-400 / QS-MFALISTFAILED-400) */
+function mfaStepLine(step, err, attempt, secret) {
   const status = Number.isInteger(err && err.status) && err.status > 0 ? String(err.status) : 'none';
-  return `DIAG QS-MFASTEPFAILED step=${step} status=${status} code=${safeAuthCode(err && err.code)}`;
+  return `DIAG QS-MFASTEPFAILED step=${step} attempt=${attempt} status=${status} code=${safeAuthCode(err && err.code)} text=${safeAuthText(err && err.message, secret)}`;
 }
 function mfaRefusalLine(attempt, err) {
   const status = Number.isInteger(err && err.status) && err.status > 0 ? String(err.status) : 'none';
@@ -208,11 +225,25 @@ async function elevateToAal2(s, secret, cfg, deps = {}) {
   const now = deps.now || (() => Date.now());
   const sleep = deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const log = deps.log || ((line) => { if (process.env.QA_SESSION_DIAG === '1') console.log(line); });
-  const c = createClient(cfg.url, cfg.anon, NO_SESSION);
-  const set = await c.auth.setSession({ access_token: s.access_token, refresh_token: s.refresh_token });
-  if (set.error) { log(mfaStepLine('setsession', set.error)); throw new QaSessionError('MFA_SET_SESSION_FAILED', set.error.status); }
-  const list = await c.auth.mfa.listFactors();
-  if (list.error) { log(mfaStepLine('listfactors', list.error)); throw new QaSessionError('MFA_LIST_FAILED', list.error.status); }
+  let c = null;
+  let list = null;
+  let failed = null; // [step, Auth error, fixed error code] of the last failed attempt
+  for (let step = 1; step <= MFA_STEP_ATTEMPTS; step++) {
+    c = createClient(cfg.url, cfg.anon, NO_SESSION);
+    const set = await c.auth.setSession({ access_token: s.access_token, refresh_token: s.refresh_token });
+    if (set.error) failed = ['setsession', set.error, 'MFA_SET_SESSION_FAILED'];
+    else {
+      list = await c.auth.mfa.listFactors();
+      failed = list.error ? ['listfactors', list.error, 'MFA_LIST_FAILED'] : null;
+    }
+    if (!failed) {
+      if (step > 1) log(`  WARN  QS-MFASTEPRETRY recovered on attempt ${step}/${MFA_STEP_ATTEMPTS} (see DIAG QS-MFASTEPFAILED)`);
+      break;
+    }
+    log(mfaStepLine(failed[0], failed[1], step, secret));
+    if (step < MFA_STEP_ATTEMPTS) await sleep(mfaJitterMs(deps)); // a random 2–12 s, so parallel jobs do not retry together
+  }
+  if (failed) throw new QaSessionError(failed[2], failed[1].status);
   const factors = ((list.data && list.data.totp) || []).filter((f) => f.status === 'verified');
   if (!factors.length) throw new QaSessionError('MFA_NOT_ENROLLED'); // a secret is configured but no verified factor
   let code;
