@@ -101,6 +101,13 @@ function client() {
   const profile = async (uid, { name = null, adult = false, pub = false, lb = false } = {}) => q(
     `insert into public.user_profiles (id, username, adult_confirmed_at, profile_public, leaderboard_opt_in)
      values ($1, $2, case when $3 then now() else null end, $4, $5)`, [uid, name, adult, pub, lb]);
+  // a team role to join: an existing one, else (a local copy loads no team roles) a stand-in role made inside the
+  // rolled-back transaction
+  const anyRole = async () => {
+    const [r] = await q(`select id::text id from public.team_roles where archived_at is null order by key limit 1`);
+    if (r) return r.id;
+    return (await one(`insert into public.team_roles (key, name) values ('privacy181_gate_' || substr(md5(random()::text), 1, 8), 'PRIVACY-181 gate role') returning id::text id`)).id;
+  };
   const session = async (uid) => {
     // the session row comes from the shared helper (Q-11); this gate adds only a refresh token on it
     const s = { id: (await aal2T.claims(c, { sub: uid })).session_id };
@@ -204,7 +211,7 @@ function client() {
 
     await block(async () => {
       const team = await stub('team'); await profile(team);
-      const [role] = await q(`select id::text id from public.team_roles where archived_at is null order by key limit 1`);
+      const role = { id: await anyRole() };
       await q(`insert into public.team_members (user_id, role_id) values ($1, $2)`, [team, role.id]);
       const [own] = await q(`select user_id::text u from public.team_owner`);
       const legacy = await stub('legacy', { role: 'staff' }); await profile(legacy);
@@ -350,7 +357,7 @@ function client() {
       const b = await stub('later-team'); await profile(b);
       await request(b);
       await q(`update public.account_deletion_requests set requested_at = now() - interval '8 days', erase_after = now() - interval '1 minute' where user_id = $1`, [b]);
-      const [role] = await q(`select id::text id from public.team_roles where archived_at is null order by key limit 1`);
+      const role = { id: await anyRole() };
       await q(`insert into public.team_members (user_id, role_id) values ($1, $2)`, [b, role.id]);
       const eb = await erase();
       const bst = await one(`select r.status, r.blocked_code, (select count(*) from auth.users where id = $1)::int u from public.account_deletion_requests r where r.user_id = $1`, [b]);
