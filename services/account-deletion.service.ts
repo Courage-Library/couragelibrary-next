@@ -1,5 +1,6 @@
 import "server-only";
-import { quarantinedClient } from "@/lib/supabase/quarantine";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/types/database";
 import { blockerOf, parseEraseAfter, type DeletionBlocker } from "@/lib/privacy/account-deletion";
 
 /**
@@ -12,10 +13,10 @@ import { blockerOf, parseEraseAfter, type DeletionBlocker } from "@/lib/privacy/
  *   - fn_erase_next_account()               the erase job, one request per call                      (service_role)
  * Every answer is parsed into fixed codes; anything unexpected fails CLOSED.
  *
- * TYPES-1:C-PRIVACY-181 — QUARANTINED until migration 181 is applied and `npm run db:types` lists these four functions
- * (register: docs/reports/types/TYPES1_ESCAPES.json); then this file switches to the typed client and the entry goes.
+ * Typed client since migration 181 was applied (23 Dec 2026) and `npm run db:types` lists the four functions; the
+ * TYPES-1 quarantine entry of PRIVACY-1 is removed.
  */
-const TAG = "TYPES-1:C-PRIVACY-181" as const;
+type Client = SupabaseClient<Database>;
 
 export interface DeletionStatus {
   /** the read worked (false → the screen shows "try again", never a delete button) */
@@ -26,9 +27,9 @@ export interface DeletionStatus {
 }
 const UNKNOWN: DeletionStatus = { ok: false, pending: false, eraseAfter: null, blocked: null };
 
-export async function deletionStatus(sb: unknown): Promise<DeletionStatus> {
+export async function deletionStatus(sb: Client): Promise<DeletionStatus> {
   try {
-    const { data, error } = await quarantinedClient(sb, TAG).rpc("fn_account_deletion_status");
+    const { data, error } = await sb.rpc("fn_account_deletion_status");
     const r = data as { signed_in?: unknown; pending?: unknown; erase_after?: unknown; blocked?: unknown } | null;
     if (error || !r || r.signed_in !== true) return UNKNOWN;
     return { ok: true, pending: r.pending === true, eraseAfter: parseEraseAfter(r.erase_after ?? null), blocked: blockerOf(r.blocked) };
@@ -38,9 +39,9 @@ export async function deletionStatus(sb: unknown): Promise<DeletionStatus> {
 }
 
 export type RequestCode = "PENDING" | "ALREADY_PENDING" | "REAUTH_REQUIRED" | "NOT_CONFIRMED" | "BLOCKED" | "FAILED";
-export async function requestDeletion(sb: unknown): Promise<{ code: RequestCode; eraseAfter: Date | null }> {
+export async function requestDeletion(sb: Client): Promise<{ code: RequestCode; eraseAfter: Date | null }> {
   try {
-    const { data, error } = await quarantinedClient(sb, TAG).rpc("fn_request_account_deletion", { p_understood: true });
+    const { data, error } = await sb.rpc("fn_request_account_deletion", { p_understood: true });
     const r = data as { success?: unknown; code?: unknown; erase_after?: unknown } | null;
     if (error || !r) return { code: "FAILED", eraseAfter: null };
     if (r.success === true && (r.code === "PENDING" || r.code === "ALREADY_PENDING")) {
@@ -56,9 +57,9 @@ export async function requestDeletion(sb: unknown): Promise<{ code: RequestCode;
 }
 
 export type RestoreCode = "RESTORED" | "NO_REQUEST" | "TOO_LATE" | "FAILED";
-export async function restoreAccount(sb: unknown): Promise<RestoreCode> {
+export async function restoreAccount(sb: Client): Promise<RestoreCode> {
   try {
-    const { data, error } = await quarantinedClient(sb, TAG).rpc("fn_restore_account");
+    const { data, error } = await sb.rpc("fn_restore_account");
     const code = (data as { code?: unknown } | null)?.code;
     if (error) return "FAILED";
     return code === "RESTORED" || code === "NO_REQUEST" || code === "TOO_LATE" ? code : "FAILED";
@@ -73,9 +74,9 @@ export type EraseStep =
   | { processed: false; missing: true }
   | { processed: false; error: string };
 /** The erase job: ONE due request per call (service-role client). Counts only ever leave this function. */
-export async function eraseNext(admin: unknown): Promise<EraseStep> {
+export async function eraseNext(admin: Client): Promise<EraseStep> {
   try {
-    const { data, error } = await quarantinedClient(admin, TAG).rpc("fn_erase_next_account");
+    const { data, error } = await admin.rpc("fn_erase_next_account");
     if (error) {
       const code = String((error as { code?: unknown }).code ?? "UNKNOWN");
       // PGRST202 / 42883: migration 181 is not applied yet (DEPLOY-BEFORE-ACTIVATE) → nothing to do

@@ -76,6 +76,22 @@
     "services/question-factory/question-factory-importer.service.ts::fn_import_question_drafts": {
       "client": "service_role",
       "why": "QuestionFactoryImporterService.run({ supabase }): ctx.supabase (admin-question-factory ctx = createAdminServerSupabaseClient()) and app/(site)/admin/actions.ts (createAdminServerSupabaseClient())"
+    },
+    "services/account-deletion.service.ts::fn_account_deletion_status": {
+      "client": "session",
+      "why": "the signed-in user's own client: every caller (delete / confirm pages + action, restore page + actions) passes createServerSupabaseClient(); auth.uid() inside (181, authenticated only)"
+    },
+    "services/account-deletion.service.ts::fn_request_account_deletion": {
+      "client": "session",
+      "why": "the signed-in user's own client: every caller (delete / confirm pages + action, restore page + actions) passes createServerSupabaseClient(); auth.uid() inside (181, authenticated only); the confirm action passes the SAME client that just signed in again"
+    },
+    "services/account-deletion.service.ts::fn_restore_account": {
+      "client": "session",
+      "why": "the signed-in user's own client: every caller (delete / confirm pages + action, restore page + actions) passes createServerSupabaseClient(); auth.uid() inside (181, authenticated only)"
+    },
+    "services/account-deletion.service.ts::fn_erase_next_account": {
+      "client": "service_role",
+      "why": "eraseNext(admin): only caller app/api/cron/account-erase/route.ts (CRON_SECRET bearer) passes createAdminServerSupabaseClient(); 181 grants EXECUTE to service_role only"
     }
   },
   "dynamic": {
@@ -106,10 +122,6 @@
     "public\tservices/exam-onboarding/exam-readiness.service.ts\tfn_exam_syllabus_read_model",
     "public\tservices/learning/course.service.ts\tfn_exam_course_outline",
     "public\tservices/learning/course.service.ts\tfn_exam_syllabus_read_model",
-    "quarantined\tservices/account-deletion.service.ts\tfn_account_deletion_status",
-    "quarantined\tservices/account-deletion.service.ts\tfn_erase_next_account",
-    "quarantined\tservices/account-deletion.service.ts\tfn_request_account_deletion",
-    "quarantined\tservices/account-deletion.service.ts\tfn_restore_account",
     "quarantined\tservices/live-test-achievement.service.ts\tfn_evaluate_live_test_achievements",
     "quarantined\tservices/live-test-achievement.service.ts\tfn_revoke_live_test_achievement_award",
     "quarantined\tservices/live-test-certificate.service.ts\tfn_generate_live_test_certificates",
@@ -164,6 +176,7 @@
     "service_role\tlib/payments/pro-server.ts\tfn_refund_pro_payment",
     "service_role\tlib/practice/server.ts\tfn_reserved_question_ids",
     "service_role\tlib/profile/public-identity.ts\tfn_public_identities",
+    "service_role\tservices/account-deletion.service.ts\tfn_erase_next_account",
     "service_role\tservices/admin-refunds.service.ts\tfn_pro_refund_eligibility",
     "service_role\tservices/exam-knowledge/knowledge-approval.server.ts\tfn_exam_doc_approve",
     "service_role\tservices/exam-knowledge/knowledge-approval.server.ts\tfn_exam_doc_review_check_set",
@@ -176,8 +189,8 @@
     "service_role\tservices/learning/coverage.service.ts\tfn_servable_node_lessons",
     "service_role\tservices/learning/exam-note.service.ts\tfn_exam_note_publish",
     "service_role\tservices/learning/exam-note.service.ts\tfn_exam_note_save_draft",
-    "service_role\tservices/learning/learning-resolver.service.ts\tfn_taxonomy_topic_of",
     "service_role\tservices/learning/learn-index.service.ts\tfn_servable_node_lessons",
+    "service_role\tservices/learning/learning-resolver.service.ts\tfn_taxonomy_topic_of",
     "service_role\tservices/learning/master-lesson.service.ts\tfn_servable_node_lessons",
     "service_role\tservices/learning/topic-canon.service.ts\tfn_servable_node_lessons",
     "service_role\tservices/lessons/lesson-admin.service.ts\tfn_lesson_publish",
@@ -258,6 +271,9 @@
     "session\tlib/practice/report.ts\tfn_report_question",
     "session\tlib/syllabus/editor-state.ts\tfn_syllabus_validate",
     "session\tlib/syllabus/version-counts.ts\tfn_exam_syllabus_read_model",
+    "session\tservices/account-deletion.service.ts\tfn_account_deletion_status",
+    "session\tservices/account-deletion.service.ts\tfn_request_account_deletion",
+    "session\tservices/account-deletion.service.ts\tfn_restore_account",
     "session\tservices/content.service.ts\tfn_complete_course_lesson",
     "session\tservices/content.service.ts\tfn_update_lesson_playback_position",
     "session\tservices/exam-knowledge/exam-knowledge-candidate.service.ts\tfn_exam_syllabus_read_model",

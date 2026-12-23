@@ -2,7 +2,7 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
-## PRIVACY-1 Phase A — self-serve account deletion (owner, 2026-12-21: mockup #127 approved): BUILT locally on `feat/privacy-1-a`; waits for the DB slot + "go DB"
+## PRIVACY-1 Phase A — self-serve account deletion (owner, 2026-12-21: mockup #127 approved): 181 APPLIED to production 23 Dec 2026 17:06Z; waits for "release"; both switches OFF
 
 - **What:** migration 181 + 5 screens + restore gate + daily erase job. Details: `docs/legal/ACCOUNT_DELETION_DESIGN_2.md`.
   - Behind `ACCOUNT_DELETION_ENABLED` (default off) and the repository variable `ACCOUNT_ERASE_ENABLED`.
@@ -11,11 +11,19 @@ Each item has an owner condition. It is not started until the architect schedule
   - SECDEF ratchet 8/8; RLS gate 6/6 (6 skipped: QA identities).
   - Rollback round trip with data unchanged; a second apply is refused.
   - 5 broken migration copies each fail their own check.
-- **Next:**
-  1. After RBAC (180) is applied, rebase. Expect conflicts in `allowlist.json` (max total) and `test_types1.cjs` (QUARANTINED list).
-  2. "go DB": backup, TLS, `--pre` on production, apply, types.
-  3. "release" with one live dispatch.
-  4. Then switch the flags on.
+- **Apply record (owner "go DB", 23 Dec 2026, after AUTH-HARDEN-1 landed: dispatch 51343770734 green):**
+  - Rebased on main 9471e06f. Auth caps re-measured: signup 123,905 B of 124,007, forgot-password 119,289 B of 119,399; no raise.
+  - The delete-confirm form follows AUTH-HARDEN-1: Turnstile on the password path only, none on the delete-by-Google path
+    (decision 2); PRIVACY-1-A PA-03 re-pinned with the owner's OK (23 Dec).
+  - Offline 249/249, server-checks 10/10 (before the apply).
+  - CI-DB-WAIT → backup `pre-181-2026-12-23T17-02-53-resilient` (verified 100%, no session left open) → TLS 3/3 public roots
+    (GitHub, Cloudflare, Supabase) → PRIVACY-181-LIVE `--pre` ALL PASS (26; team MFA flag ON; R-9 refuses team / staff /
+    Owner at AAL1 and AAL2; AAL2-FIXTURE clean) → baselines PAY1 public reads + USERNAME-1 ALL PASS → dry-run OK → APPLIED + ledger 17:06Z.
+  - Verify (production, one at a time): PRIVACY-181-LIVE ALL PASS (25 + E-5 SKIP by design, 40 s); PAY1 public reads and
+    USERNAME-1 ALL PASS on the replaced fn_public_identities; SECDEF ratchet 8/8, SECDEF-S2-1 7/7; db:types:check OK.
+  - Post-apply change: markers removed, types regenerated (181's objects only), TYPES-1:C-PRIVACY-181 removed (typed
+    client), SERVICE-ROLE-RPC-GRANTS 4 calls quarantined → session (3) / service_role (1), PRIVACY-181-LIVE in the dbfree shard.
+- **Next:** "release" (push, deploy + smoke, ONE full dispatch with admin_mfa=true); then the switches, after a probe run.
 - **Owner decisions (21 Dec):** one shared "Deleted user" account; interim wording "Payment records and invoices are kept as the law requires." (final after the CA); the approved security-gate changes are listed in the design doc §6.
 - **DB slot order:** RBAC R-M → RBAC-RB (180) → PRIVACY-1 (181).
 

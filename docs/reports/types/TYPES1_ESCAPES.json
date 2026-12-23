@@ -253,15 +253,6 @@
       "kind": "quarantinedClient (1 rpc call: fn_team_role_save; fn_team_overview / fn_team_find_account typed since 180 was applied, 23 Dec 2026)",
       "owner": "RBAC-RB release",
       "precondition": "fn_team_role_save stays here until its generated Args allow p_role_id / p_description NULL (create = NULL id) — a DEFAULT NULL in a later migration, or keep this entry"
-    },
-    {
-      "id": "TYPES-1:C-PRIVACY-181",
-      "file": "services/account-deletion.service.ts",
-      "class": "C",
-      "module": "account deletion (PRIVACY-1 Phase A)",
-      "kind": "quarantinedClient (4 rpc calls: fn_account_deletion_status, fn_request_account_deletion, fn_restore_account, fn_erase_next_account)",
-      "owner": "PRIVACY-1 Phase A release",
-      "precondition": "PRIVACY-1 Phase A release: apply migration 181 per MIGRATION_RUNBOOK, npm run db:types, then type the four rpc calls and remove this entry"
     }
   ]
 }

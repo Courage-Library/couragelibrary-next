@@ -18,7 +18,8 @@
  *   PA-06 erase job: POST only, constant-time bearer, ≤ 25 per run, counts only, "not installed" before 181; the
  *         workflow sends the secret only to the production URL and runs only behind ACCOUNT_ERASE_ENABLED
  *   PA-07 migration ↔ code: the tombstone id, the flag name and the 7 days match; rollback chain line; the SECDEF
- *         allow-list lists the 4 functions with pending_migration 181; the gate PRIVACY-181-LIVE exists
+ *         allow-list lists the 4 functions WITHOUT pending_migration (181 applied 23 Dec 2026) and the rule line says so;
+ *         the gate PRIVACY-181-LIVE exists; the service calls them on the TYPED client (TYPES-1 quarantine removed)
  *   PA-08 the screens carry the approved copy (mockup #127) and "Ask the owner" for team / blocked accounts
  *   PA-09 negative controls: each check above fires on a broken copy
  *   PA-10 (owner 21 Dec 2026) the erase route itself, loaded with stubbed database modules: without the right secret
@@ -164,7 +165,9 @@ function checkService(S) {
   for (const r of rpcs) if (/user|uid|id\b/i.test(r.args)) why.push(`${r.fn} is sent an id (${r.args})`);
   const req = rpcs.find((r) => r.fn === 'fn_request_account_deletion');
   if (!req || req.args !== 'p_understood: true') why.push('the request must send exactly p_understood: true');
-  if (!/TYPES-1:C-PRIVACY-181/.test(S[F.service])) why.push('quarantine tag missing');
+  // 181 applied (23 Dec 2026): the four calls are typed — no quarantine client, no quarantine tag, the generated types
+  if (/quarantinedClient|TYPES-1:C-PRIVACY-/.test(S[F.service])) why.push('the service is still quarantined (181 is applied: typed client)');
+  if (!/SupabaseClient<Database>/.test(S[F.service])) why.push('the service does not take the typed client');
   const ra = code(S[F.restoreActions]);
   if (!/restoreAccount\(supabase\)/.test(ra) || !/"use server"/.test(S[F.restoreActions])) why.push('restore is not a server action');
   if (!/<form action=\{restoreAction\}>\s*<button type="submit"[^>]*data-restore-account=""[^>]*>\s*Restore my account/.test(S[F.screens]) || !/restoreAction=\{restoreAccountAction\}/.test(S[F.restorePage])) why.push('restore is not an explicit form tap');
@@ -215,7 +218,13 @@ function checkMigration(S) {
   if (!/^-- ROLLBACK-CHAIN: /m.test(S[F.rollback])) why.push('rollback chain line');
   const allow = JSON.parse(S[F.allow]);
   const entries = JSON.stringify(allow);
-  for (const fn of ['fn_request_account_deletion', 'fn_restore_account', 'fn_account_deletion_status', 'fn_erase_next_account']) if (!new RegExp(`${fn}[^}]*20261221000181_account_deletion\\.sql`).test(entries)) why.push(`allow-list: ${fn} without pending_migration 181`);
+  for (const fn of ['fn_request_account_deletion', 'fn_restore_account', 'fn_account_deletion_status', 'fn_erase_next_account']) {
+    const hit = Object.entries(allow.functions || {}).filter(([sig]) => sig.startsWith(`${fn}(`));
+    if (hit.length !== 1) why.push(`allow-list: ${fn} listed ${hit.length} times`);
+    else if ('pending_migration' in hit[0][1]) why.push(`allow-list: ${fn} still carries pending_migration (181 is applied)`);
+  }
+  if (entries.includes('20261221000181_account_deletion.sql')) why.push('allow-list: a 181 pending marker is left');
+  if (!(allow.rules || []).some((r) => /^PRIVACY-1 181 .*181 applied 23 Dec 2026; its pending_migration markers are removed/.test(r))) why.push('allow-list: the 181 rule line does not record the apply');
   if (!/PRIVACY-181-LIVE/.test(S[F.live])) why.push('the live gate is missing');
   return why;
 }
@@ -248,7 +257,7 @@ const CHECKS = [
   ['PA-04 database calls: the 4 functions of 181, no ids sent, p_understood true; restore = an explicit tap only', () => checkService(SRC)],
   ['PA-05 flag ACCOUNT_DELETION_ENABLED default off; Settings e-mail request while off, red text link when on; 404 while off', () => checkFlag(SRC)],
   ['PA-06 erase job: POST + constant-time bearer, ≤ 25 per run, counts only; workflow pinned URL, behind its switch', () => checkCron(SRC)],
-  ['PA-07 migration ↔ code: tombstone id, flag, 7 days; rollback chain; SECDEF allow-list pending 181; live gate present', () => checkMigration(SRC)],
+  ['PA-07 migration ↔ code: tombstone id, flag, 7 days; rollback chain; SECDEF allow-list: 181 applied, no pending marker; live gate present', () => checkMigration(SRC)],
   ['PA-08 the approved copy (mockup #127) and "Ask the owner"', () => checkCopy(SRC)],
 ];
 
@@ -272,7 +281,8 @@ const BROKEN = [
   ['cron GET handler', 'PA-06', () => checkCron({ ...SRC, [F.route]: SRC[F.route] + '\nexport async function GET() {}' })],
   ['workflow URL not pinned', 'PA-06', () => checkCron({ ...SRC, [F.wf]: SRC[F.wf].replace('!= "https://couragelibrary.in/api/cron/account-erase"', '= ""') })],
   ['tombstone id drift', 'PA-07', () => checkMigration({ ...SRC, [F.sql]: SRC[F.sql].split(L.TOMBSTONE_USER_ID).join('dead0000-0000-4000-8000-000000000002') })],
-  ['allow-list without pending marker', 'PA-07', () => checkMigration({ ...SRC, [F.allow]: SRC[F.allow].split('20261221000181_account_deletion.sql').join('x.sql') })],
+  ['a 181 pending marker left behind', 'PA-07', () => checkMigration({ ...SRC, [F.allow]: SRC[F.allow].replace('"fn_restore_account()": {', '"fn_restore_account()": {\n      "pending_migration": "20261221000181_account_deletion.sql",') })],
+  ['the service quarantined again', 'PA-04', () => checkService({ ...SRC, [F.service]: SRC[F.service].replace('sb.rpc("fn_restore_account")', 'quarantinedClient(sb, "TYPES-1:C-PRIVACY-181").rpc("fn_restore_account")') })],
   ['copy changed', 'PA-08', () => checkCopy({ ...SRC, [F.screens]: SRC[F.screens].split('Restore my account').join('Undo') })],
   ['page renders another view', 'PA-08', () => checkCopy({ ...SRC, [F.pendingPage]: SRC[F.pendingPage].replace('return <PendingScreen ', 'return <RestoreScreen ') })],
   ['restore view without the form tap', 'PA-04', () => checkService({ ...SRC, [F.screens]: SRC[F.screens].replace('<form action={restoreAction}>', '<form>') })],

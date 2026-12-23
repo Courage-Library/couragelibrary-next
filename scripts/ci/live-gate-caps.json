@@ -194,6 +194,10 @@
       "measured": 6,
       "cap": 180
     },
+    "PRIVACY-181-LIVE": {
+      "measured": 40,
+      "cap": 180
+    },
     "RBAC-SWITCH-LIVE": {
       "measured": 28,
       "cap": 600

@@ -62,6 +62,58 @@ export type Database = {
         }
         Relationships: []
       }
+      account_deletion_requests: {
+        Row: {
+          attempts: number
+          blocked_code: string | null
+          counts: Json | null
+          erase_after: string
+          id: string
+          last_error: string | null
+          next_attempt_at: string | null
+          prev_leaderboard_opt_in: boolean | null
+          prev_profile_public: boolean | null
+          processed_at: string | null
+          requested_at: string
+          restored_at: string | null
+          status: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          blocked_code?: string | null
+          counts?: Json | null
+          erase_after: string
+          id?: string
+          last_error?: string | null
+          next_attempt_at?: string | null
+          prev_leaderboard_opt_in?: boolean | null
+          prev_profile_public?: boolean | null
+          processed_at?: string | null
+          requested_at?: string
+          restored_at?: string | null
+          status?: string
+          user_id?: string | null
+        }
+        Update: {
+          attempts?: number
+          blocked_code?: string | null
+          counts?: Json | null
+          erase_after?: string
+          id?: string
+          last_error?: string | null
+          next_attempt_at?: string | null
+          prev_leaderboard_opt_in?: boolean | null
+          prev_profile_public?: boolean | null
+          processed_at?: string | null
+          requested_at?: string
+          restored_at?: string | null
+          status?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       admin_audit_logs: {
         Row: {
           action_type: string
@@ -9932,6 +9984,16 @@ export type Database = {
         Args: { p_key: string; p_kind: string }
         Returns: string
       }
+      fn_account_deletion__blocker: { Args: { p_uid: string }; Returns: string }
+      fn_account_deletion__fresh_signin: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      fn_account_deletion__redact_payload: { Args: { p: Json }; Returns: Json }
+      fn_account_deletion_status: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       fn_admin_force_rename: {
         Args: { p_actor_id: string; p_reason: string; p_user_id: string }
         Returns: Json
@@ -10128,6 +10190,7 @@ export type Database = {
         Args: { p_batch_id: string; p_role?: string; p_student_user_id: string }
         Returns: Json
       }
+      fn_erase_next_account: { Args: Record<PropertyKey, never>; Returns: Json }
       fn_evaluate_descriptive_submission: {
         Args: {
           p_evaluator_type?: string
@@ -10803,6 +10866,10 @@ export type Database = {
         }
         Returns: Json
       }
+      fn_request_account_deletion: {
+        Args: { p_understood: boolean }
+        Returns: Json
+      }
       fn_reserved_question_ids: {
         Args: Record<PropertyKey, never>
         Returns: string[]
@@ -10817,6 +10884,7 @@ export type Database = {
         Returns: Json
       }
       fn_resolve_quota_key: { Args: { p_test_type: string }; Returns: string }
+      fn_restore_account: { Args: Record<PropertyKey, never>; Returns: Json }
       fn_reverse_reward_claim: {
         Args: { p_admin_id: string; p_claim_id: string; p_reason?: string }
         Returns: Json
