@@ -18,6 +18,7 @@ require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys i
  *   G-1        anon / authenticated cannot run what they must not
  * Modes: --local=<port> (migration applied on the throwaway local copy) · --pre (production, BEFORE the apply: the
  * migration runs inside each block, rolled back) · (none) production after the apply.
+ *   AAL2-FIXTURE the shared AAL2 helper (_qa-aal2-session.cjs) made every session row; nothing of it is left after the run
  * Run: node scripts/live/test_privacy1_181.cjs --local=54329 | --pre | (none)
  */
 const fs = require('fs');
@@ -26,6 +27,9 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const { pgClient } = require(path.join(ROOT, 'scripts/db/safe-net.cjs')); // SAFE-NET first: masks all output
 const { Client } = require('pg');
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+// LIVE-WRITE-SCOPE Q-11 (owner 23 Dec 2026): every auth.sessions row of this gate comes from the shared helper — stand-in
+// accounts of the same rolled-back transaction (example.invalid) only; the after-run check AAL2-FIXTURE closes the run
+const AAL2 = require(path.join(ROOT, 'scripts/live/_qa-aal2-session.cjs'));
 
 const PRE = process.argv.includes('--pre');
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
@@ -57,6 +61,10 @@ function client() {
   await c.connect();
   const q = async (s, p) => (await c.query(s, p)).rows;
   const one = async (s, p) => (await q(s, p))[0];
+  const aal2T = AAL2.tracker();
+  const aal2Before = await AAL2.snapshot(c);
+  const mfaFlag = await AAL2.flagOn(c).catch(() => null);
+  console.log(`INFO team MFA flag (fn_admin_mfa_required): ${mfaFlag === null ? 'not readable' : mfaFlag ? 'ON' : 'OFF'}`);
   const run = async (s, p, role = null, claims = null) => {
     await c.query('SAVEPOINT t');
     try {
@@ -94,7 +102,8 @@ function client() {
     `insert into public.user_profiles (id, username, adult_confirmed_at, profile_public, leaderboard_opt_in)
      values ($1, $2, case when $3 then now() else null end, $4, $5)`, [uid, name, adult, pub, lb]);
   const session = async (uid) => {
-    const [s] = await q(`insert into auth.sessions (id, user_id, created_at, updated_at) values (gen_random_uuid(), $1, now(), now()) returning id::text id`, [uid]);
+    // the session row comes from the shared helper (Q-11); this gate adds only a refresh token on it
+    const s = { id: (await aal2T.claims(c, { sub: uid })).session_id };
     await q(`insert into auth.refresh_tokens (instance_id, token, user_id, revoked, session_id, created_at, updated_at)
              values ('00000000-0000-0000-0000-000000000000', md5(random()::text), $1, false, $2, now(), now())`, [uid, s.id]);
     return s.id;
@@ -208,8 +217,31 @@ function client() {
         actor: (await request(actor))?.code, inst: instOk.ok ? (await request(inst))?.code : `skipped ${instOk.code}`,
         tomb: (await request(T))?.code, st: (await status(team))?.blocked,
       };
-      chk('R-9 refused ("Ask the owner"): team member, Owner, legacy staff role → TEAM_ACCOUNT; audit actor → STAFF_HISTORY; institute owner → INSTITUTE_OWNER; the Deleted-user id → TOMBSTONE; status says blocked',
+      // owner 23 Dec 2026: the same refusal at AAL2 — a real session row (shared helper) for the team member and the staff
+      // stand-in; the blocker reads membership / role, never the MFA level (the real Owner never gets a fixture session)
+      const asClaims = (cl, sql, p) => run(sql, p, 'authenticated', cl).then(res);
+      const teamA2 = await aal2T.claims(c, claims(team, fresh()));
+      const legacyA2 = await aal2T.claims(c, claims(legacy, fresh()));
+      codes.teamAal2 = (await asClaims(teamA2, 'select public.fn_request_account_deletion($1) r', [true]))?.code;
+      codes.legacyAal2 = (await asClaims(legacyA2, 'select public.fn_request_account_deletion($1) r', [true]))?.code;
+      codes.stAal2 = (await asClaims(teamA2, 'select public.fn_account_deletion_status() r', []))?.blocked;
+      // the Owner at AAL2: a stand-in made Owner inside the rolled-back transaction (the RBAC-180-LIVE pattern; needs DDL on
+      // team_owner's guard trigger, so --pre / --local only — the real Owner never gets a fixture session)
+      if (PRE || LOCAL) {
+        const o = await stub('owner'); await profile(o);
+        if (PRE || LOCAL) await q(`alter table public.team_owner disable trigger trg_team_owner_guard`); // LIVE-GATE-NO-DDL: --pre / --local only
+        const [cur] = await q(`select user_id::text u from public.team_owner limit 1`); // a local copy may have none
+        if (cur) await q(`delete from public.team_owner where user_id = $1`, [cur.u]);
+        await q(`insert into public.team_owner (user_id) values ($1)`, [o]);
+        if (PRE || LOCAL) await q(`alter table public.team_owner enable trigger trg_team_owner_guard`); // LIVE-GATE-NO-DDL: --pre / --local only
+        codes.ownerStandInAal1 = (await request(o))?.code;
+        codes.ownerStandInAal2 = (await asClaims(await aal2T.claims(c, claims(o, fresh())), 'select public.fn_request_account_deletion($1) r', [true]))?.code;
+      }
+      codes.mfaFlag = mfaFlag;
+      chk(`R-9 refused ("Ask the owner"): team member and legacy staff role at AAL1 AND at AAL2 (real session row; team MFA flag ${mfaFlag ? 'ON' : 'OFF'}), Owner (AAL1${PRE || LOCAL ? '; a stand-in Owner at AAL1 and AAL2' : ''}) → TEAM_ACCOUNT; audit actor → STAFF_HISTORY; institute owner → INSTITUTE_OWNER; the Deleted-user id → TOMBSTONE; status says blocked (AAL1 and AAL2)`,
         codes.team === 'TEAM_ACCOUNT' && codes.owner === 'TEAM_ACCOUNT' && codes.legacy === 'TEAM_ACCOUNT' && codes.actor === 'STAFF_HISTORY'
+        && codes.teamAal2 === 'TEAM_ACCOUNT' && codes.legacyAal2 === 'TEAM_ACCOUNT' && codes.stAal2 === 'TEAM_ACCOUNT'
+        && (!(PRE || LOCAL) || (codes.ownerStandInAal1 === 'TEAM_ACCOUNT' && codes.ownerStandInAal2 === 'TEAM_ACCOUNT'))
         && codes.inst === 'INSTITUTE_OWNER' && codes.tomb === 'TOMBSTONE' && codes.st === 'TEAM_ACCOUNT'
         && (await one(`select count(*)::int n from public.account_deletion_requests where user_id = any($1::uuid[])`, [[team, legacy, actor, inst]])).n === 0,
         JSON.stringify(codes));
@@ -362,6 +394,9 @@ function client() {
       chk('G-1 anon runs none of the functions; authenticated cannot run the erase, read the table or call a helper; service_role cannot read the table directly',
         Object.values(g).every((x) => x === '42501'), JSON.stringify(g));
     });
+    // ---------------------------------------------------------------- AAL2-FIXTURE (after every transaction rolled back)
+    const aal2Left = await AAL2.afterRun(c, aal2Before, aal2T, { exact: Boolean(LOCAL) });
+    chk('AAL2-FIXTURE after the run: no fixture session / factor row left; the QA accounts\' factor count (and, --local, session count) unchanged', !aal2Left, aal2Left);
   } catch (e) {
     chk('PRIVACY-181-LIVE ran without an unexpected error', false, e.message);
   } finally {

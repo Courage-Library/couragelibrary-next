@@ -1,6 +1,6 @@
 # MFA team-token audit (MFA-FACTOR-REMOVED-SESSION, owner 2026-12-21)
 
-Every script that sets `request.jwt.claims` (60 audited: 59 on main + the 184 gate; 59 left after EDITOR-LIVE-E07; 60 with RBAC-180-LIVE). With the MFA flag on, a team
+Every script that sets `request.jwt.claims` (60 audited: 59 on main + the 184 gate; 59 left after EDITOR-LIVE-E07; 60 with RBAC-180-LIVE; 61 with PRIVACY-181-LIVE). With the MFA flag on, a team
 member's SQL token is refused unless it claims AAL2; after migration 184 it also needs a live AAL2 `auth.sessions` row
 and a verified factor. A script that acts as a team member must therefore use the shared helper
 `scripts/live/_qa-aal2-session.cjs` (a real session row inside the gate's rolled-back transaction).
@@ -59,6 +59,7 @@ PUBLISH-CONFIRM-LIVE the crash at the first draft).
 | `scripts/live/test_pay1_b5.cjs` | PAY1-B5-LIVE | not team | a student (AAL1) |
 | `scripts/live/test_pay1_b6.cjs` | PAY1-B6-LIVE | not team | a student (AAL1); the QA admin id only as data |
 | `scripts/live/test_pay1_revoke.cjs` | PAY1-REVOKE-LIVE | converted | round 1 |
+| `scripts/live/test_privacy1_181.cjs` | PRIVACY-181-LIVE | converted | session rows only; team tokens are refusal checks (PRIVACY-1 migration 181, owner 23 Dec 2026): every auth.sessions row comes from the helper (stand-in accounts of the rolled-back transaction, example.invalid); R-9 refuses a team member and a legacy staff role at AAL1 and at AAL2 (and, --pre / --local, a stand-in Owner at both), because the blocker reads membership / role, never the MFA level; AAL2-FIXTURE after the run |
 | `scripts/live/test_publish_confirm.cjs` | PUBLISH-CONFIRM-LIVE | converted | round 2: admin and staff through the helper; F-2 = the admin token at AAL1 (refused, flag on); F-1 staff now refused for its role |
 | `scripts/live/test_publish_impact.cjs` | PUBLISH-IMPACT-LIVE | not team | the QA admin id only as the fixture publisher (data) |
 | `scripts/live/test_question_subtopic_map_live.cjs` | QUESTION-SUBTOPIC-MAP-LIVE | not team | a made-up account (refusal); the QA admin id as a data parameter of service-role calls |
@@ -91,4 +92,4 @@ Closed (owner 2026-12-21, EDITOR-LIVE-E07): `scripts/test_gap2_4b_editor.cjs` wa
 mode archived leftover QA drafts as the QA admin with an AAL1 token in a committed transaction. The mode is dropped; the
 script is offline only and sets no claims any more (CI coverage unchanged: EDITOR offline, GAP2-4A, RLS P-8).
 
-Totals: 24 converted, 4 service-only refusal, 32 not team, 0 open.
+Totals: 25 converted, 4 service-only refusal, 32 not team, 0 open.
