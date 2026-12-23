@@ -11,6 +11,7 @@
  * Used by PRIVACY-181-LIVE (post-apply) and PRIVACY-185-LIVE. Output: names, states, counts and statuses only.
  */
 'use strict';
+require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
 const path = require('path');
 
 const ALLOWED_NULL = Object.freeze({ email: 'the Deleted user has no e-mail by design (Supabase reads email as optional, like a phone-only account)' });
