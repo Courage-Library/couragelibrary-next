@@ -1,6 +1,6 @@
 # AUTH-HARDEN-1-CAPTCHA — Turnstile that never traps a student, a real Google way around, password switches
 
-Status: **BUILT locally** (branch `feat/auth-harden-1-turnstile`). Not pushed. The push waits for the RBAC unfreeze and the owner's "release".
+Status: **RELEASED 23 Dec 2026** — main + prod `9471e06f` (push CI 51337961933, deploy 51337961915: startup 51 ms, 17,863 KiB, smokes 59 + 57 lines, 0 FAIL). Live dispatch 51343770734 (`admin_mfa=true`) **GREEN**: 399 gates PASS, 0 FAIL lines; CAPTCHA-NEGATIVE-LIVE 2/2, QA-SESSION-PROBE 4/4 in all 6 shards (MFA-STEP-RETRY proven), ADMIN-MFA 7/7, MFA-SESSION-BOUND-LIVE and MFA-SIGNOUT-LIVE passed. Open: the owner flips the Supabase password switches (order below) and does the signed-in check.
 Release class: **auth**, so one live dispatch after the deploy (SPEED-RULES-1).
 
 ## Why (Step 0, 21 Dec 2026)
@@ -109,7 +109,7 @@ Negative controls in C-16: copies of the probe with any of these must FAIL (5/5 
 
 A mutation that drops the QA-password rule makes C-16 fail.
 
-## Parked
+## Parked (until 23 Dec 2026 — released, see Status)
 
 - Screenshots 1–4 are with the architect (sent by the owner).
 - The push waits its queue turn and the owner's "release", then one live dispatch.
