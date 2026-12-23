@@ -63,7 +63,7 @@ const WRITERS = {
   'PAY1-B2B-LIVE': { key: 'cycle 2062 PAY1-B2B', evidence: ['scripts/live/test_pay1_b2b.cjs:163'], note: RB },
   // Q2-AFTER-IMPORT (owner 2026-12-17): NC-9 / NC-10's fixture question, never committed; no other gate sees an uncommitted row
   // PRIVACY-1 181 (23 Dec 2026): E-2's own cycle 2071 → pattern → template → 2 mocks + a stub student's attempt, never committed
-  'PRIVACY-181-LIVE': { key: 'cycle 2071 PRIVACY-181', evidence: ['scripts/live/test_privacy1_181.cjs:279'], note: RB + 'own cycle year (CYCLE_YEARS), own template slug, stub accounts only; no DDL outside --pre / --local' },
+  'PRIVACY-181-LIVE': { key: 'cycle 2071 PRIVACY-181', evidence: ['scripts/live/test_privacy1_181.cjs:283'], note: RB + 'own cycle year (CYCLE_YEARS), own template slug, stub accounts only; no DDL outside --pre / --local' },
   'CONTENT-PURGE-169-LIVE': { key: 'its own fixture question (NC-9 / NC-10)', evidence: ['scripts/live/test_content_purge_169_live.cjs:399'], note: RB + 'one question on a real exam + non-QA topic, dated before / after the purge; no UPDATE / DELETE' },
   // live-gates / security
   QBKEY1: { key: 'cycle 2067 QBKEY1', evidence: ['scripts/test_qb_key1.cjs:333'], note: RB + 'own question ids' },

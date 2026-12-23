@@ -3,6 +3,10 @@
  "before_commit": "a9d30b6b",
  "before_run": "49024785999",
  "expected_changes": {
+  "PRIVACY-181-LIVE": {
+   "passed": 27,
+   "why": "owner 2026-12-23 INC-11: post-apply A-1 (Supabase Auth admin listUsers + getUserById(Deleted user) both 200) and A-2 (the Deleted-user row has the whole row shape of the other accounts) added; dispatch 51417945407 printed 25 before them"
+  },
   "UX2A-LIVE": {
    "passed": 18,
    "why": "owner 2026-12-19 NIGHTLY-RED-1218 (option A): nightly 50414627059 went red when SSC GD Constable went live; L-10 re-pointed (rule kept: every live exam named and reachable on \"/\"): the star card is the first live exam (order=title) with one start link, FAQ 1 names exactly the live exams, \"/\" links to each live category page, 5 negative controls on the real page; + L-10o (offline, also printed in the live run): the shared rules agree with the page's copy for 0-3 live exams, 11 negative controls rejected: 17 → 18; no check removed"
@@ -651,6 +655,10 @@
   "PRIVACY-181-LIVE": {
    "job": "live-gates (dbfree, 20)",
    "passed": 25
+  },
+  "PRIVACY-185-LIVE": {
+   "job": "live-gates (dbfree, 20)",
+   "passed": 4
   },
   "RBAC-SWITCH-LIVE": {
    "job": "live-serial",

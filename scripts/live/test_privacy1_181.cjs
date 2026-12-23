@@ -19,6 +19,9 @@ require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys i
  * Modes: --local=<port> (migration applied on the throwaway local copy) · --pre (production, BEFORE the apply: the
  * migration runs inside each block, rolled back) · (none) production after the apply.
  *   AAL2-FIXTURE the shared AAL2 helper (_qa-aal2-session.cjs) made every session row; nothing of it is left after the run
+ *   A-1 / A-2  (post-apply only; INC-11, owner 23 Dec 2026) Supabase Auth's admin API reads the committed "Deleted user":
+ *              listUsers 200 and getUserById 200; and the row's WHOLE shape matches the other accounts (scripts/live/
+ *              _auth-row-shape.cjs) — 181 alone left 4 token columns NULL and broke the admin user list (fixed by 185)
  * Run: node scripts/live/test_privacy1_181.cjs --local=54329 | --pre | (none)
  */
 const fs = require('fs');
@@ -30,6 +33,7 @@ const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.
 // LIVE-WRITE-SCOPE Q-11 (owner 23 Dec 2026): every auth.sessions row of this gate comes from the shared helper — stand-in
 // accounts of the same rolled-back transaction (example.invalid) only; the after-run check AAL2-FIXTURE closes the run
 const AAL2 = require(path.join(ROOT, 'scripts/live/_qa-aal2-session.cjs'));
+const { shapeOf, shapeProblems, authAdmin } = require(path.join(ROOT, 'scripts/live/_auth-row-shape.cjs')); // INC-11
 
 const PRE = process.argv.includes('--pre');
 const LOCAL = (process.argv.find((a) => a.startsWith('--local=')) || '').slice('--local='.length);
@@ -404,6 +408,13 @@ function client() {
     // ---------------------------------------------------------------- AAL2-FIXTURE (after every transaction rolled back)
     const aal2Left = await AAL2.afterRun(c, aal2Before, aal2T, { exact: Boolean(LOCAL) });
     chk('AAL2-FIXTURE after the run: no fixture session / factor row left; the QA accounts\' factor count (and, --local, session count) unchanged', !aal2Left, aal2Left);
+    // ---------------------------------------------------------------- A-1 / A-2 (INC-11): committed state, post-apply only
+    if (!PRE && !LOCAL) {
+      const a = await authAdmin(T);
+      chk('A-1 Supabase Auth admin API reads the Deleted user: listUsers 200 and getUserById 200 (INC-11)', a.list === 200 && a.get === 200 && a.listed > 0, JSON.stringify(a));
+      const shapeP = shapeProblems(await shapeOf(q, T));
+      chk('A-2 the Deleted-user row has the whole row shape of the other accounts (no NULL where no other account is NULL; email the documented exception)', shapeP.length === 0, JSON.stringify(shapeP));
+    }
   } catch (e) {
     chk('PRIVACY-181-LIVE ran without an unexpected error', false, e.message);
   } finally {
