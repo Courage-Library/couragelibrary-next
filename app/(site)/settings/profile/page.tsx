@@ -6,8 +6,8 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getSessionState } from "@/lib/auth/session-state";
 import { isProfilesEnabled } from "@/lib/profile/flag";
 import { loadOwnProfile } from "@/lib/profile/server";
-import Link from "next/link";
-import { DELETE_START_PATH, isAccountDeletionEnabled } from "@/lib/privacy/account-deletion";
+import { isAccountDeletionEnabled } from "@/lib/privacy/account-deletion";
+import { PrivacySettingsSection } from "@/components/privacy/deletion-screens";
 
 export const dynamic = "force-dynamic";
 
@@ -30,18 +30,7 @@ export default async function ProfileSettingsPage() {
       {/* PRIVACY-1 Phase A (mockup 127): flag ACCOUNT_DELETION_ENABLED on → the Privacy group with the in-app flow (a red
           text link, never a button). Off (default) → LEGAL-PAGES-1's interim e-mail request, unchanged. */}
       {isAccountDeletionEnabled() ? (
-        <section aria-labelledby="privacy-settings" className="flex flex-col gap-1 border-t border-line pt-6" data-delete-account="in-app">
-          <h2 id="privacy-settings" className="text-h3 font-semibold text-fg">
-            Privacy
-          </h2>
-          <p className="flex min-h-12 items-center justify-between gap-3 text-body text-fg-secondary" data-download-data="soon">
-            <span>Download my data</span>
-            <span className="text-body-sm text-fg-muted">Coming soon</span>
-          </p>
-          <Link href={DELETE_START_PATH} className="focus-ring inline-flex min-h-12 w-fit items-center rounded-badge font-medium text-danger-700 underline-offset-2 hover:underline" data-delete-link="">
-            Delete my account
-          </Link>
-        </section>
+        <PrivacySettingsSection />
       ) : (
         // LEGAL-PAGES-1 (interim, no DB): "Account settings → Delete account" opens an email request
         <section aria-labelledby="delete-account" className="flex flex-col gap-2 border-t border-line pt-6" data-delete-account="">

@@ -73,6 +73,7 @@ const F = {
   profile: 'app/(site)/settings/profile/page.tsx',
   form: 'components/privacy/delete-confirm-form.tsx',
   ui: 'components/privacy/deletion-ui.tsx',
+  screens: 'components/privacy/deletion-screens.tsx',
   route: 'app/api/cron/account-erase/route.ts',
   wf: '.github/workflows/account-erase.yml',
   wrangler: 'wrangler.jsonc',
@@ -159,7 +160,7 @@ function checkService(S) {
   if (!/TYPES-1:C-PRIVACY-181/.test(S[F.service])) why.push('quarantine tag missing');
   const ra = code(S[F.restoreActions]);
   if (!/restoreAccount\(supabase\)/.test(ra) || !/"use server"/.test(S[F.restoreActions])) why.push('restore is not a server action');
-  if (!/<form action=\{restoreAccountAction\}>/.test(S[F.restorePage])) why.push('restore is not an explicit form tap');
+  if (!/<form action=\{restoreAction\}>\s*<button type="submit"[^>]*data-restore-account=""[^>]*>\s*Restore my account/.test(S[F.screens]) || !/restoreAction=\{restoreAccountAction\}/.test(S[F.restorePage])) why.push('restore is not an explicit form tap');
   for (const f of ['app/(site)/auth/actions.ts', 'app/(site)/auth/google-actions.ts', F.mw]) if (S[f] && /restoreAccount|fn_restore_account/.test(S[f])) why.push(`${f} restores without the tap`);
   return why;
 }
@@ -170,8 +171,11 @@ function checkFlag(S) {
   const p = S[F.profile];
   if (!/isAccountDeletionEnabled\(\) \?/.test(p)) why.push('Settings does not branch on the flag');
   if (!p.includes('"mailto:support@couragelibrary.in?subject=Account%20deletion%20request"')) why.push('the e-mail request (flag off) is gone');
-  if (!/href=\{DELETE_START_PATH\}[^>]*text-danger-700/.test(p) || !/>\s*Delete my account\s*</.test(p)) why.push('the red "Delete my account" text link');
-  if (!/Download my data/.test(p) || !/Coming soon/.test(p)) why.push('"Download my data · Coming soon"');
+  if (!/isAccountDeletionEnabled\(\) \? \(\s*<PrivacySettingsSection \/>/.test(p)) why.push('Settings does not show the Privacy group when on');
+  const sec = S[F.screens].slice(S[F.screens].indexOf('export function PrivacySettingsSection'), S[F.screens].indexOf('export function WhatHappensScreen'));
+  if (!/href=\{DELETE_START_PATH\}[^>]*text-danger-700/.test(sec) || !/>\s*Delete my account\s*</.test(sec) || /<button/.test(sec)) why.push('the red "Delete my account" text link');
+  if (!/Download my data/.test(sec) || !/Coming soon/.test(sec)) why.push('"Download my data · Coming soon"');
+  if (/isAccountDeletionEnabled|createServerSupabaseClient|deletionStatus|\.rpc\(/.test(S[F.screens])) why.push('the screen views load data or read the flag (pages decide)');
   for (const f of [F.startPage, F.confirmPage]) if (!/if \(!isAccountDeletionEnabled\(\)\) notFound\(\);/.test(S[f])) why.push(`${f}: no 404 while off`);
   if (/isAccountDeletionEnabled/.test(S[F.restorePage])) why.push('restore depends on the flag');
   return why;
@@ -211,15 +215,16 @@ function checkMigration(S) {
 function checkCopy(S) {
   const why = [];
   const want = [
-    [F.startPage, ['Delete your account?', 'days to change your mind', 'Profile, progress, mistakes and notes are deleted', 'Library Pro ends now. Refund only within 7 days of buying', 'Payment records and invoices are kept as the law requires.', 'Your community posts stay, shown as &ldquo;Deleted user&rdquo;', "I understand this can&apos;t be undone after", 'Continue to delete', 'Keep my account']],
-    [F.confirmPage, ["Confirm it's you", 'Sign in again to delete your account.']],
+    [F.screens, ['Delete your account?', 'days to change your mind', 'Profile, progress, mistakes and notes are deleted', 'Library Pro ends now. Refund only within 7 days of buying', 'Payment records and invoices are kept as the law requires.', 'Your community posts stay, shown as &ldquo;Deleted user&rdquo;', "I understand this can&apos;t be undone after", 'Continue to delete', 'Keep my account']],
+    [F.screens, ["Confirm it's you", 'Sign in again to delete your account.']],
     [F.form, ['Delete my account', "You&apos;ll be signed out on all devices.", 'label="or"', 'continue_with']],
-    [F.pendingPage, ['Your account will be deleted on', "You&apos;ve been signed out on all devices. Sign in before then to restore it.", 'days left to change your mind', 'Back to home']],
-    [F.restorePage, ['Your account is set to be deleted', 'Restore it to keep your progress, mistakes and coins.', 'Everything is still here until then.', "it can't be recovered.", 'Restore my account', 'Keep deleting and sign out']],
+    [F.screens, ['Your account will be deleted on', "You&apos;ve been signed out on all devices. Sign in before then to restore it.", 'days left to change your mind', 'Back to home']],
+    [F.screens, ['Your account is set to be deleted', 'Restore it to keep your progress, mistakes and coins.', 'Everything is still here until then.', "it can't be recovered.", 'Restore my account', 'Keep deleting and sign out']],
     [F.ui, ['Ask the owner']],
   ];
   for (const [f, texts] of want) for (const t of texts) if (!S[f].includes(t)) why.push(`${f}: "${t}" missing`);
   for (const f of [F.startPage, F.confirmPage]) if (!/if \(status\.blocked\) return <AskTheOwner \/>;/.test(S[f])) why.push(`${f}: no "Ask the owner" for blocked accounts`);
+  for (const [f, view] of [[F.startPage, 'WhatHappensScreen'], [F.confirmPage, 'ConfirmScreen'], [F.pendingPage, 'PendingScreen'], [F.restorePage, 'RestoreScreen']]) if (!new RegExp(`return <${view} `).test(S[f])) why.push(`${f}: does not render ${view}`);
   return why;
 }
 
@@ -258,7 +263,12 @@ const BROKEN = [
   ['workflow URL not pinned', 'PA-06', () => checkCron({ ...SRC, [F.wf]: SRC[F.wf].replace('!= "https://couragelibrary.in/api/cron/account-erase"', '= ""') })],
   ['tombstone id drift', 'PA-07', () => checkMigration({ ...SRC, [F.sql]: SRC[F.sql].split(L.TOMBSTONE_USER_ID).join('dead0000-0000-4000-8000-000000000002') })],
   ['allow-list without pending marker', 'PA-07', () => checkMigration({ ...SRC, [F.allow]: SRC[F.allow].split('20261221000181_account_deletion.sql').join('x.sql') })],
-  ['copy changed', 'PA-08', () => checkCopy({ ...SRC, [F.restorePage]: SRC[F.restorePage].replace('Restore my account', 'Undo') })],
+  ['copy changed', 'PA-08', () => checkCopy({ ...SRC, [F.screens]: SRC[F.screens].split('Restore my account').join('Undo') })],
+  ['page renders another view', 'PA-08', () => checkCopy({ ...SRC, [F.pendingPage]: SRC[F.pendingPage].replace('return <PendingScreen ', 'return <RestoreScreen ') })],
+  ['restore view without the form tap', 'PA-04', () => checkService({ ...SRC, [F.screens]: SRC[F.screens].replace('<form action={restoreAction}>', '<form>') })],
+  ['red link turned into a button', 'PA-05', () => checkFlag({ ...SRC, [F.screens]: SRC[F.screens].replace('        Delete my account\n      </Link>', '        <button>Delete my account</button>\n      </Link>') })],
+  ['Settings no longer shows the group', 'PA-05', () => checkFlag({ ...SRC, [F.profile]: SRC[F.profile].replace('<PrivacySettingsSection />', '<span />') })],
+  ['view reads the flag', 'PA-05', () => checkFlag({ ...SRC, [F.screens]: SRC[F.screens] + '\nisAccountDeletionEnabled();' })],
   ['blocked account gets the flow', 'PA-08', () => checkCopy({ ...SRC, [F.confirmPage]: SRC[F.confirmPage].replace('if (status.blocked) return <AskTheOwner />;', '') })],
 ];
 
@@ -321,7 +331,7 @@ function checkCountsWarnWording(Lx, S) {
   if (!/warns\.push\('E-1\.\.E-4'\)/.test(due) || !/console\.log\(`WARN /.test(due) || /\b(PASS|SKIP)\b/.test(due)) why.push('the erase skip is not a WARN line');
   if (!/!ok \? 'PRIVACY-181-LIVE: FAILED' : warns\.length \? `PRIVACY-181-LIVE: WARN /.test(live)) why.push('the summary can say ALL PASS while erase checks did not run');
   if (/update public\.account_deletion_requests set next_attempt_at = now\(\) \+ interval '30 days' where status = 'PENDING'/.test(live)) why.push('the gate writes to real requests');
-  if (!S[F.startPage].includes('Payment records and invoices are kept as the law requires.') || /without your name/.test(S[F.startPage])) why.push('payment-records wording');
+  if (!S[F.screens].includes('Payment records and invoices are kept as the law requires.') || /without your name/.test(S[F.screens])) why.push('payment-records wording');
   return why;
 }
 SRC['lib/admin/users-directory.ts'] = read('lib/admin/users-directory.ts');
@@ -360,7 +370,7 @@ SRC['lib/admin/users-directory.ts'] = read('lib/admin/users-directory.ts');
       ['directory not wired', checkCountsWarnWording(L, { ...SRC, 'lib/admin/users-directory.ts': SRC['lib/admin/users-directory.ts'].replace('countsWithoutTombstone(await readUserCounts(admin), await tombstoneExists(admin))', 'await readUserCounts(admin)') })],
       ['skip printed as SKIP', checkCountsWarnWording(L, { ...SRC, [F.live]: SRC[F.live].replace('console.log(`WARN  E-1..E-4', 'console.log(`SKIP E-1..E-4') })],
       ['summary ALL PASS despite the skip', checkCountsWarnWording(L, { ...SRC, [F.live]: SRC[F.live].replace("!ok ? 'PRIVACY-181-LIVE: FAILED' : warns.length ?", "!ok ? 'PRIVACY-181-LIVE: FAILED' : false ?") })],
-      ['old wording', checkCountsWarnWording(L, { ...SRC, [F.startPage]: SRC[F.startPage].replace('Payment records and invoices are kept as the law requires.', 'Payment records stay, as the law requires, without your name') })],
+      ['old wording', checkCountsWarnWording(L, { ...SRC, [F.screens]: SRC[F.screens].replace('Payment records and invoices are kept as the law requires.', 'Payment records stay, as the law requires, without your name') })],
     ];
     const missed = broken.filter(([, w]) => w.length === 0).map(([n]) => n);
     assert(missed.length === 0, `not caught: ${missed.join(', ')}`);
