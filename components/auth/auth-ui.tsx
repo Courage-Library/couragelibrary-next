@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, useEffect, useState, type InputHTMLAttributes, type ReactNode } from "react";
-import { Check, ShieldCheck } from "lucide-react";
+import { Check } from "lucide-react";
 import { Icon } from "@/components/icons/icon";
 import { FieldError as FormFieldError, FIELD_ERROR_CLASS } from "@/components/forms/form-error";
 
@@ -92,46 +92,6 @@ export function AuthDivider({ label }: { label: string }) {
       <span className="h-px flex-1 bg-cl-line" aria-hidden="true" />
       {label}
       <span className="h-px flex-1 bg-cl-line" aria-hidden="true" />
-    </div>
-  );
-}
-
-/** spec §3.6: the small line under the submit button (only while Turnstile is on) */
-export function CloudflareLine() {
-  return (
-    <p className="flex items-center justify-center gap-1.5 text-caption text-cl-slate" data-cloudflare-line="">
-      <Icon icon={ShieldCheck} size={14} className="shrink-0" />
-      Protected by Cloudflare
-    </p>
-  );
-}
-
-/** owner decision 4: shown while a submit waits for the Turnstile token */
-export function SecurityWaiting() {
-  return (
-    <p role="status" aria-live="polite" className="text-center text-body-sm text-cl-slate" data-security-waiting="">
-      Finishing security check…
-    </p>
-  );
-}
-
-/**
- * spec §3.8: the check failed / expired / never finished — Retry re-runs it (turnstile.reset).
- * SEC1D fix (owner, 2026-11-24): when the SERVER returned the captcha code (captcha-failed / captcha-required), the card
- * carries it as data-auth-error="<code>" — the same fixed code FormError carries, so gates can read it. A client-only
- * failure (the widget never finished) has no server code and no attribute.
- */
-export function SecurityCheckCard({ onRetry, code }: { onRetry: () => void; code?: string }) {
-  return (
-    <div role="alert" className="flex flex-col gap-2 rounded-xl border border-cl-line-2 bg-cl-cloud px-4 py-3.5" data-security-check="" data-auth-error={code || undefined}>
-      <p className="text-body-sm font-semibold text-cl-charcoal">Quick security check</p>
-      <p className="text-body-sm text-cl-slate">Cloudflare needs one more check. It usually finishes by itself.</p>
-      <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={onRetry} className="focus-ring inline-flex min-h-12 items-center rounded-xl border border-cl-blue px-5 text-body-sm font-semibold text-cl-blue-text hover:bg-cl-blue-tint" data-security-retry="">
-          Retry
-        </button>
-        <span className="text-caption text-cl-slate">Try turning off VPN or ad-blocker.</span>
-      </div>
     </div>
   );
 }

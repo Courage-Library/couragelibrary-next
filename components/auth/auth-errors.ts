@@ -14,6 +14,7 @@ export function errorSlot(code: string | null | undefined): ErrorSlot {
       return "email";
     case "weak-password":
     case "invalid-credentials":
+    case "leaked-password": // AUTH-HARDEN-1
       return "password";
     case "password-mismatch":
       return "confirmPassword";

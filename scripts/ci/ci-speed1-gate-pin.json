@@ -163,7 +163,9 @@
   "LEARN-CANONICAL-L1",
   "LEARN-CANONICAL-L2",
   "RBAC-180",
-  "RBAC-RB"
+  "RBAC-RB",
+  "AUTH-HARDEN-1-CAPTCHA",
+  "CAPTCHA-NEGATIVE-SELFTEST"
  ],
  "offline_before": [
   "CI-SUPPORT",
@@ -456,6 +458,10 @@
   "E2E-FIXTURE-INVISIBLE": {
    "job": "live-journeys",
    "passed": 13
+  },
+  "CAPTCHA-NEGATIVE-LIVE": {
+   "job": "live-journeys",
+   "passed": 2
   },
   "QF1-DB": {
    "job": "live-journeys",

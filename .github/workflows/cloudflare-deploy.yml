@@ -72,6 +72,12 @@ jobs:
           done
           if [ -n "$miss" ]; then echo "FAIL  missing in environment cf-deploy:$miss"; exit 1; fi
           echo "PASS  five public build values present"
+          # AUTH-HARDEN-1 (TURNSTILE-TEST-KEY-GUARD): a Cloudflare TEST site key on production would hand out dummy tokens,
+          # which the real secret in Supabase refuses — every email sign-in, sign-up and reset would fail. Never deploy one.
+          case "$NEXT_PUBLIC_TURNSTILE_SITE_KEY" in
+            [123]x00000000000000000000*) echo "FAIL  NEXT_PUBLIC_TURNSTILE_SITE_KEY is a Cloudflare TEST key — refusing to deploy"; exit 1 ;;
+          esac
+          echo "PASS  the Turnstile site key is not a Cloudflare test key"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (node24)
         id: checkout
         with:

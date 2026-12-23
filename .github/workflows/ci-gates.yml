@@ -227,6 +227,8 @@ jobs:
           q ADMIN-MFA node scripts/test_admin_mfa.cjs || fail=1
           q ADMIN-MFA-UX-1 node scripts/test_admin_mfa_ux1.cjs || fail=1
           q AUTH-HARDEN-1 node scripts/test_auth_harden1.cjs || fail=1
+          q AUTH-HARDEN-1-CAPTCHA node scripts/test_auth_harden1_captcha.cjs || fail=1
+          q CAPTCHA-NEGATIVE-SELFTEST node scripts/live/test_captcha_negative.cjs --self-test || fail=1
           q PLAYER-RESUME node scripts/test_player_resume.cjs || fail=1
           q Q7-REPORT-LINK node scripts/test_q7_report_link.cjs || fail=1
           q AGE-18 node scripts/test_age18.cjs || fail=1
@@ -691,6 +693,7 @@ jobs:
           node scripts/live/with-server.cjs --port=3100 --log="$RUNNER_TEMP/server/server.log" -- \
             "$Q QA-SESSION-PROBE -- node scripts/live/qa-session.cjs --probe" \
             "$Q E2E-FIXTURE-INVISIBLE -- node scripts/e2e/assert-fixture-mock-invisible.cjs $B" \
+            "$Q CAPTCHA-NEGATIVE-LIVE -- node scripts/live/test_captcha_negative.cjs" \
             "$Q QF1-DB -- node scripts/test_qf1_db.cjs" \
             "$Q CLEANUP-1 -- node scripts/e2e/cleanup-student.cjs" \
             "$Q JOURNEY -- node scripts/e2e/student-journey.cjs" \

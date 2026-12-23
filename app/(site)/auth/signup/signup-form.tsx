@@ -8,7 +8,8 @@ import { authNotice } from "@/lib/auth/messages";
 import { GoogleSignInButton } from "@/components/auth/google-signin-button";
 import { TurnstileWidget } from "@/components/auth/turnstile-widget";
 import { useCaptchaGate } from "@/components/auth/use-captcha-gate";
-import { AuthDivider, AuthHeading, AuthInput, AuthNotice, CloudflareLine, PRIMARY_BUTTON_CLASS, SecurityCheckCard, SecurityWaiting } from "@/components/auth/auth-ui";
+import { AuthDivider, AuthHeading, AuthInput, AuthNotice, PRIMARY_BUTTON_CLASS } from "@/components/auth/auth-ui";
+import { CloudflareLine, googleFallbackAction, SecurityCheckCard, SecuritySlot, SecurityWaiting } from "@/components/auth/security-check";
 import { PasswordField } from "@/components/auth/password-field";
 import { ConsentCheckbox, CONSENT_ERROR } from "@/components/auth/consent-checkbox";
 import { errorSlot } from "@/components/auth/auth-errors";
@@ -30,6 +31,7 @@ export function SignupForm({ captcha = null, google = null, preview }: { captcha
   const state = preview?.state ?? actionState;
   const gate = useCaptchaGate(!!captcha);
   const phase = preview?.security ?? gate.phase;
+  const interactive = preview?.interactive ?? gate.interactive;
   const searchParams = useSearchParams();
   const m = searchParams.get("m");
   const notice = authNotice(m);
@@ -46,7 +48,8 @@ export function SignupForm({ captcha = null, google = null, preview }: { captcha
 
   const slot = state?.error ? errorSlot(state.code) : null;
   const noticeSlot = notice && notice.tone === "error" ? errorSlot(m) : null;
-  const showSecurityCard = phase === "failed" || slot === "captcha" || (!state?.error && noticeSlot === "captcha");
+  // AUTH-HARDEN-1: never on top of Cloudflare's own tick box
+  const showSecurityCard = !interactive && (phase === "failed" || slot === "captcha" || (!state?.error && noticeSlot === "captcha"));
   // SEC1D fix: the server-returned captcha code rides on the card (never a client-only failure)
   const securityCode = slot === "captcha" ? state?.code : !state?.error && noticeSlot === "captcha" ? (m ?? undefined) : undefined;
   const emailRef = useRef<HTMLInputElement>(null);
@@ -106,14 +109,13 @@ export function SignupForm({ captcha = null, google = null, preview }: { captcha
             clientId={google.clientId}
             nonceHash={google.nonceHash}
             next={next}
-            getCaptchaToken={captcha ? gate.getToken : undefined}
             surface="signup"
             consent={{ ticked, isTicked, onBlocked: blockConsent }}
           />
           <AuthDivider label="or with email" />
         </>
       )}
-      <form id="signup-form" action={formAction} onSubmit={onSubmit} className="flex flex-col gap-4" data-auth-form="signup">
+      <form id="signup-form" action={formAction} onSubmit={onSubmit} onFocus={gate.start} className="flex flex-col gap-4" data-auth-form="signup">
         {next && <input type="hidden" name="next" value={next} />}
         <AuthInput id="signup-name" label="Full name" name="fullName" autoComplete="name" required />
         <AuthInput ref={emailRef} id="signup-email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" required error={slot === "email" ? state?.error : null} errorCode={state?.code} />
@@ -129,12 +131,27 @@ export function SignupForm({ captcha = null, google = null, preview }: { captcha
             {notice.text}
           </FormError>
         )}
+        {(captcha || showSecurityCard) && (
+          <SecuritySlot
+            interactive={interactive}
+            card={
+              showSecurityCard && (
+                <SecurityCheckCard
+                  onRetry={gate.retry}
+                  code={securityCode}
+                  errorCode={preview?.errorCode ?? gate.errorCode}
+                  fallback={google ? { label: "Continue with Google instead", onClick: googleFallbackAction({ isTicked, onBlocked: blockConsent }) } : undefined}
+                />
+              )
+            }
+          >
+            {captcha && <TurnstileWidget siteKey={captcha.siteKey} action="signup" resetKey={state} onToken={gate.onToken} onStatus={gate.onStatus} onInteractive={gate.onInteractive} onError={gate.onError} controlsRef={gate.controlsRef} />}
+          </SecuritySlot>
+        )}
         <button type="submit" className={PRIMARY_BUTTON_CLASS} aria-busy={isPending} data-auth-submit="">
           {isPending ? "Creating your account…" : "Create account"}
         </button>
-        {phase === "waiting" && <SecurityWaiting />}
-        {showSecurityCard && <SecurityCheckCard onRetry={gate.retry} code={securityCode} />}
-        {captcha && <TurnstileWidget siteKey={captcha.siteKey} action="signup" resetKey={state} onToken={gate.onToken} onStatus={gate.onStatus} resetRef={gate.resetRef} />}
+        {phase === "waiting" && !interactive && <SecurityWaiting />}
         {captcha && <CloudflareLine />}
       </form>
       <p className="flex flex-wrap items-center justify-center gap-x-1 text-body-sm text-cl-slate">

@@ -20,6 +20,8 @@
  *   A-6 Turnstile: interaction-only, no space reserved until Cloudflare shows the widget; the submit stays ENABLED; no
  *       token → "Finishing security check…" (aria-live) up to 8 s, then the "Quick security check" card; Retry →
  *       turnstile.reset; ?m=captcha-* → the card; server verification untouched (no siteverify in app code)
+ *       (AUTH-HARDEN-1-CAPTCHA, 2026-12-21: pins re-pointed to the box-aware gate, the slot above the button and the
+ *       "Try again" button; the new rules are in scripts/test_auth_harden1_captcha.cjs)
  *   A-7 claims: the brand panel shows exactly the three static true features (no current-affairs read, no daily-mock
  *       claim); "Free during early access." only while the paywall switch is KNOWN to be off (unknown → hidden)
  *   A-8 copy (spec §6) on the rendered pages; one <h1> per page; every field labelled; 48 px fields / buttons
@@ -92,6 +94,7 @@ const P = {
   reset: 'app/(site)/auth/update-password/update-password-form.tsx',
   shell: 'components/auth/auth-shell.tsx',
   ui: 'components/auth/auth-ui.tsx',
+  sec: 'components/auth/security-check.tsx', // AUTH-HARDEN-1-CAPTCHA (2026-12-21): the card moved here (ROUTE-JS-BUDGET); checks unchanged
   pw: 'components/auth/password-field.tsx',
   cb: 'components/auth/consent-checkbox.tsx',
   gb: 'components/auth/google-signin-button.tsx',
@@ -207,20 +210,23 @@ function checkEye(overrides = {}) {
 function checkTurnstile(src = {}) {
   const tw = src.tw ?? read(P.tw);
   const gate = src.gate ?? read(P.gate);
-  assert(/appearance: "interaction-only"/.test(tw) && /"before-interactive-callback": \(\) => setInteractive\(true\)/.test(tw) && /className=\{interactive \? "flex min-h-\[65px\] w-full justify-center" : "flex w-full justify-center"\}/.test(tw), 'widget: interaction-only, space only while shown');
-  assert(/export const CAPTCHA_WAIT_MS = 8000;/.test(gate) && /setPhase\("waiting"\)/.test(gate) && /setPhase\("failed"\)/.test(gate) && /resetRef\.current\?\.\(\)/.test(gate), 'the wait (8 s) → card path / Retry → reset');
-  assert(/if \(\(s === "error" \|\| s === "expired"\) && waitingForm\.current\)/.test(gate), 'an error / expiry while waiting does not show the card');
+  // AUTH-HARDEN-1-CAPTCHA (owner, 2026-12-21) re-pointed these pins, rules kept: interaction-only with space only while
+  // shown; 8 s wait → card; the card's button runs a fresh check; submit enabled; the card carries the server code. The
+  // new rules (box-aware gate, slot above the button, first-touch start) live in scripts/test_auth_harden1_captcha.cjs.
+  assert(/appearance: "interaction-only"/.test(tw) && /"before-interactive-callback": \(\) => showBox\(true\)/.test(tw) && /className=\{interactive \? "flex min-h-\[65px\] w-full justify-center" : "flex w-full justify-center"\}/.test(tw), 'widget: interaction-only, space only while shown');
+  assert(/export const CAPTCHA_WAIT_MS = 8000;/.test(gate) && /setPhase\("waiting"\)/.test(gate) && /setPhase\("failed"\)/.test(gate) && /controlsRef\.current\?\.reset\(\)/.test(gate), 'the wait (8 s) → card path / Try again → reset');
+  assert(/if \(s === "error" && waitingForm\.current\)/.test(gate), 'an error while waiting does not show the card');
   for (const k of ['login', 'signup', 'forgot']) {
     const f = src[k] ?? read(P[k]);
-    assert(/<SecurityCheckCard onRetry=\{gate\.retry\} code=\{[^{}]+\} \/>/.test(f) && /\{phase === "waiting" && <SecurityWaiting \/>\}/.test(f) && /resetRef=\{gate\.resetRef\}/.test(f), `${k}: no waiting text / card / Retry`);
+    assert(/<SecurityCheckCard\s+onRetry=\{gate\.retry\}\s+code=\{[^{}]+\}/.test(f) && /\{phase === "waiting" && !interactive && <SecurityWaiting \/>\}/.test(f) && /controlsRef=\{gate\.controlsRef\}/.test(f), `${k}: no waiting text / card / Try again`);
     assert(!/<button type="submit"[^>]*disabled/.test(f), `${k}: the submit is disabled (owner decision 4: it stays enabled)`);
     // SEC1D fix (owner, 2026-11-24): the card carries the SERVER captcha code (state.code; on login / sign-up also an
     // allow-listed ?m= captcha notice) — never a client-only failure
-    assert(/code=\{slot === "captcha" \? state\?\.code : /.test(f) || (/<SecurityCheckCard onRetry=\{gate\.retry\} code=\{securityCode\} \/>/.test(f) && /const securityCode = slot === "captcha" \? state\?\.code : !state\?\.error && noticeSlot === "captcha" \? \(m \?\? undefined\) : undefined;/.test(f)), `${k}: the security card does not carry the server captcha code`);
+    assert(/code=\{slot === "captcha" \? state\?\.code : /.test(f) || (/<SecurityCheckCard\s+onRetry=\{gate\.retry\}\s+code=\{securityCode\}/.test(f) && /const securityCode = slot === "captcha" \? state\?\.code : !state\?\.error && noticeSlot === "captcha" \? \(m \?\? undefined\) : undefined;/.test(f)), `${k}: the security card does not carry the server captcha code`);
   }
-  const ui = read(P.ui);
-  assert(/export function SecurityCheckCard\(\{ onRetry, code \}: \{ onRetry: \(\) => void; code\?: string \}\)/.test(ui) && /data-security-check="" data-auth-error=\{code \|\| undefined\}/.test(ui), 'the security card does not render data-auth-error from its code');
-  assert(/Quick security check/.test(ui) && /Cloudflare needs one more check\. It usually finishes by itself\./.test(ui) && /Try turning off VPN or ad-blocker\./.test(ui) && /data-security-retry/.test(ui) && /aria-live="polite"[^>]*>\s*Finishing security check…|Finishing security check…/.test(ui), 'card / waiting copy');
+  const ui = read(P.sec);
+  assert(/export function SecurityCheckCard\(\{ onRetry, code, errorCode, fallback \}/.test(ui) && /data-security-check="" data-auth-error=\{code \|\| undefined\}/.test(ui), 'the security card does not render data-auth-error from its code');
+  assert(/Quick security check/.test(ui) && /We couldn&apos;t finish the security check on this device\./.test(ui) && /Try turning off VPN or ad-blocker\./.test(ui) && /data-security-retry/.test(ui) && /aria-live="polite"[^>]*>\s*Finishing security check…|Finishing security check…/.test(ui), 'card / waiting copy');
   const app = ['app', 'components', 'lib'].flatMap((d) => walk(d)).filter((f) => /\.(ts|tsx)$/.test(f)).map(read).join('\n');
   assert(!/siteverify|TURNSTILE_SECRET/.test(app), 'Turnstile verification moved into app code');
   return 'interaction-only · 8 s wait · card + Retry · submit enabled · server verification untouched';
@@ -301,8 +307,8 @@ test('A-10 negative controls: each broken variant is caught', () => {
     ['the eye toggle as a div', () => checkEye({ [P.pw]: mut(S.pw, '<button\n          type="button"\n          onClick={() => setVisible((v) => !v)}', '<button\n          onClick={() => setVisible((v) => !v)}') })],
     ['Turnstile always visible', () => checkTurnstile({ tw: mut(S.tw, '      appearance: "interaction-only",\n', '') })],
     ['the submit disabled until a token', () => checkTurnstile({ login: mut(S.login, '<button type="submit" className={PRIMARY_BUTTON_CLASS}', '<button type="submit" disabled={!gate.getToken()} className={PRIMARY_BUTTON_CLASS}') })],
-    ['no Retry', () => checkTurnstile({ forgot: mut(S.forgot, '<SecurityCheckCard onRetry={gate.retry} code=', '<SecurityCheckCard onRetry={() => undefined} code=') })],
-    ['the card drops the server code (login)', () => checkTurnstile({ login: mut(S.login, '<SecurityCheckCard onRetry={gate.retry} code={securityCode} />', '<SecurityCheckCard onRetry={gate.retry} />') })],
+    ['no Retry', () => checkTurnstile({ forgot: mut(S.forgot, '                    onRetry={gate.retry}\n', '                    onRetry={() => undefined}\n') })],
+    ['the card drops the server code (login)', () => checkTurnstile({ login: mut(S.login, '                  code={securityCode}\n', '') })],
     ['the card drops the server code (forgot)', () => checkTurnstile({ forgot: mut(S.forgot, 'code={slot === "captcha" ? state?.code : undefined}', 'code={undefined}') })],
     ['a daily-mock claim in the panel', () => checkClaims({ [P.shell]: mut(S.shell, '{ icon: "practice", text: "Practice by topic" }', '{ icon: "practice", text: "Daily free mock" }') })],
     ['early access while the switch is unknown', () => checkClaims({ 'app/(site)/auth/login/page.tsx': mut(read('app/(site)/auth/login/page.tsx'), 'earlyAccess={paywall === "off"}', 'earlyAccess={paywall !== "on"}') })],

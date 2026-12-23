@@ -46,6 +46,10 @@ export const AUTH_ERRORS = {
   "invalid-credentials": "Email or password is incorrect. Try again or reset your password.",
   "email-not-confirmed": "Please confirm your email first. Check your inbox for the link we sent.",
   "weak-password": "Use at least 8 characters, with both letters and numbers.",
+  // AUTH-HARDEN-1 (owner, 2026-12-21): Supabase's leaked-password check (HaveIBeenPwned) refused the new password
+  "leaked-password": "This password has appeared in a data leak. Please choose a different one.",
+  // AUTH-HARDEN-1: "Secure password change" — a session older than 24 h may not change the password without re-checking
+  "reauth-needed": "For your security, please use \"Forgot password?\" to get a fresh link, then set your new password there.",
   "password-mismatch": "The two passwords don't match.",
   "rate-limited": "Too many attempts. Please wait a few minutes and try again.",
   "signup-closed": "Registrations are not open yet.",
@@ -65,7 +69,11 @@ export const AUTH_ERRORS = {
 
 export type AuthErrorCode = keyof typeof AUTH_ERRORS;
 
-/** Password rule mirrored from the Supabase setting (decision #60.5): ≥ 8 characters with letters and digits. */
+/**
+ * Our password rule (decision #60.5): ≥ 8 characters with letters and digits — enforced HERE on sign-up and reset. The
+ * Supabase dashboard setting must never be STRICTER than this (AUTH-HARDEN-1: the owner sets minimum length 8 with
+ * "Letters and digits"; until then Supabase's own minimum was lower, so this rule was the only one that applied).
+ */
 export const PASSWORD_MIN_LENGTH = 8;
 export function isAcceptablePassword(pw: unknown): boolean {
   return typeof pw === "string" && pw.length >= PASSWORD_MIN_LENGTH && /[A-Za-z]/.test(pw) && /\d/.test(pw);
@@ -75,7 +83,7 @@ export function isPlausibleEmail(email: unknown): boolean {
   return typeof email === "string" && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-type ErrLike = { message?: string; code?: string; status?: number; name?: string };
+type ErrLike = { message?: string; code?: string; status?: number; name?: string; reasons?: unknown };
 
 /**
  * Maps a Supabase auth error to a fixed code. Codes that would reveal whether an account exists are never produced:
@@ -90,6 +98,11 @@ export function mapAuthError(err: unknown): AuthErrorCode {
   if (e.status === 429 || code.includes("rate_limit") || code === "over_request_rate_limit" || code === "over_email_send_rate_limit" || msg.includes("rate limit") || msg.includes("too many")) return "rate-limited";
   if (code === "invalid_credentials" || msg.includes("invalid login credentials")) return "invalid-credentials";
   if (code === "email_not_confirmed" || msg.includes("email not confirmed")) return "email-not-confirmed";
+  // AUTH-HARDEN-1: "Secure password change" on and the session is older than 24 h
+  if (code === "reauthentication_needed" || code === "reauthentication_not_valid") return "reauth-needed";
+  // AUTH-HARDEN-1: auth-js AuthWeakPasswordError carries reasons ("length" | "characters" | "pwned"); "pwned" = leaked
+  if (Array.isArray(e.reasons) && e.reasons.includes("pwned")) return "leaked-password";
+  if (code === "weak_password" && (msg.includes("pwned") || msg.includes("leak") || msg.includes("breach"))) return "leaked-password";
   if (code === "weak_password" || msg.includes("password should") || msg.includes("weak password")) return "weak-password";
   if (code === "signup_disabled" || msg.includes("signups not allowed") || msg.includes("signup is disabled")) return "signup-closed";
   if (code === "session_not_found" || code === "session_expired" || msg.includes("auth session missing")) return "session-missing";

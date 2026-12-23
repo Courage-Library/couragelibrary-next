@@ -326,7 +326,8 @@ test('C-17 CI-LIVE-SPLIT-1: the nightly live gates run in 2 parallel jobs (+ OPS
   // E2E-FIXTURE-MOCK (owner E2, 2026-12-10): + E2E-FIXTURE-INVISIBLE (live-journeys, right after the probe)
   // the canonical nightly list (38 gates as before the split, + CA1-TAXONOMY-LIVE, CA2-INTAKE-LIVE, CA3-LESSONS-LIVE, CA4-LESSONS-LIVE, LESSON-PROMPT-2-LIVE, CA5-COURSES-LIVE, LESSON-PERF, CA6-SEO-LIVE, CA7-LIVE, LAUNCH-MODE-1-LIVE, SYLIMPORT1-SCOPE-CONTROLS) — each in exactly one job; the QA-session probe in both
   // MFA-FACTOR-REMOVED-SESSION (184, owner 2026-12-21): + MFA-SIGNOUT-LIVE (dbfree) and MFA-SESSION-BOUND-LIVE (live-serial)
-  const CANON = ['QA-SESSION-PROBE', 'E2E-FIXTURE-INVISIBLE', 'SECDEF-RATCHET', 'RLS', 'QF1-DB', 'QBKEY1', 'SECDEF-S2-1', 'TYPES1-CLOSE', 'GAP2-4A', 'READERS', 'SYLIMPORT1', 'SYLIMPORT1-SCOPE-CONTROLS', 'CLEANUP-1', 'JOURNEY', 'LINEAGE', 'DRILL1', 'STUDENT-DRILL', 'CLEANUP-2', 'FIXTURE', 'SMOKE-STUDENT-MISTAKE-1', 'SMOKE-STUDENT-MISTAKE-2', 'SMOKE-STUDENT-MISTAKE-3', 'VAULT-HEALTH', 'F9-PRICING', 'ADMIN-D1-D2', 'CA1-TAXONOMY-LIVE', 'CA2-INTAKE-LIVE', 'CA3-LESSONS-LIVE', 'CA4-LESSONS-LIVE', 'LESSON-PROMPT-2-LIVE', 'CA5-COURSES-LIVE', 'LESSON-PERF', 'CA6-SEO-LIVE', 'CA7-LIVE', 'LAUNCH-MODE-1-LIVE', 'CATEGORY-ROUTE-LIVE', 'SMOKE-ADMIN-PAGES', 'SMOKE-STUDENT-PAGES', 'SMOKE-STAFF-CONTENT', 'SMOKE-ADMIN-HOME', 'FLAGS-LIVE', 'UX2A-LIVE', 'LANDING1-PAGES', 'UX2B-LIVE', 'AUTH1-2B1-LIVE', 'CA-ROUTES', 'SEC1B-LIVE', 'SEC1C-LIVE', 'SEC1D-LIVE', 'ADMIN-SEC-1-LIVE', 'ADMIN-DATA-1-LIVE', 'ANON-SMOKE-LOCAL', 'INTAKE-ASSIST-1-LIVE', 'PUBLISH-IMPACT-LIVE', 'PUBLISH-CONFIRM-LIVE', 'EXAM-LOGO-1-LIVE', 'LOGO-UX1-E2E', 'EXAM-NOTE-PROMPT-1-LIVE', 'EXAM-CATEGORIES-LIVE', 'SITE-MEDIA-LIVE', 'SITE-GALLERY-LIVE', 'SITE-MEDIA-NO-EMAIL-LIVE', 'USERNAME-1-LIVE', 'ONBOARD-1-LIVE', 'RBAC-178-LIVE', 'RBAC-180-LIVE', 'RBAC-RB-PAGE-LIVE', 'RBAC-SWITCH-LIVE', 'COURSE-UX-1-LIVE', 'SYLLABUS-MAP-B1-LIVE', 'SYLLABUS-MAP-B2-LIVE', 'SYLLABUS-MAP-B3-READER-LIVE', 'SINGLE-SOURCE-LIVE', 'EXAM-INTAKE-E1-LIVE', 'EXAM-INTAKE-E2-LIVE', 'TEST-CONTENT-155-LIVE', 'ADMIN-QA-EXCLUDE-LIVE', 'PATTERN-INTAKE-P1-LIVE', 'MOCK-SAFETY-LIVE', 'SECTION-CHOICE-GROUP-LIVE', 'SYLLABUS-ALIAS-GUARD-LIVE', 'MOCK-MEDIUM-LIVE', 'QUESTION-SUBTOPIC-MAP-LIVE', 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE', 'SEC-HARDEN-167-LIVE', 'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE', 'PAY1-B1-LIVE', 'PAY1-B2A-LIVE', 'PAY1-B2B-LIVE', 'PAY1-PUBLIC-READS-LIVE', 'SERVICE-ROLE-RPC-GRANTS-LIVE', 'PAY1-REVOKE-LIVE', 'PAY1-B3-LIVE', 'CONTENT-PURGE-169-LIVE', 'LESSON-PERF-B3-LIVE', 'PAY1-B4-LIVE', 'PAY1-B5-LIVE', 'PAY1-B6-LIVE', 'FEEDBACK-1-LIVE', 'MFA-SIGNOUT-LIVE', 'MFA-SESSION-BOUND-LIVE'];
+  // AUTH-HARDEN-1-CAPTCHA (owner, 2026-12-21): + CAPTCHA-NEGATIVE-LIVE (live-journeys, after E2E-FIXTURE-INVISIBLE; public key, sign-in only)
+  const CANON = ['QA-SESSION-PROBE', 'E2E-FIXTURE-INVISIBLE', 'CAPTCHA-NEGATIVE-LIVE', 'SECDEF-RATCHET', 'RLS', 'QF1-DB', 'QBKEY1', 'SECDEF-S2-1', 'TYPES1-CLOSE', 'GAP2-4A', 'READERS', 'SYLIMPORT1', 'SYLIMPORT1-SCOPE-CONTROLS', 'CLEANUP-1', 'JOURNEY', 'LINEAGE', 'DRILL1', 'STUDENT-DRILL', 'CLEANUP-2', 'FIXTURE', 'SMOKE-STUDENT-MISTAKE-1', 'SMOKE-STUDENT-MISTAKE-2', 'SMOKE-STUDENT-MISTAKE-3', 'VAULT-HEALTH', 'F9-PRICING', 'ADMIN-D1-D2', 'CA1-TAXONOMY-LIVE', 'CA2-INTAKE-LIVE', 'CA3-LESSONS-LIVE', 'CA4-LESSONS-LIVE', 'LESSON-PROMPT-2-LIVE', 'CA5-COURSES-LIVE', 'LESSON-PERF', 'CA6-SEO-LIVE', 'CA7-LIVE', 'LAUNCH-MODE-1-LIVE', 'CATEGORY-ROUTE-LIVE', 'SMOKE-ADMIN-PAGES', 'SMOKE-STUDENT-PAGES', 'SMOKE-STAFF-CONTENT', 'SMOKE-ADMIN-HOME', 'FLAGS-LIVE', 'UX2A-LIVE', 'LANDING1-PAGES', 'UX2B-LIVE', 'AUTH1-2B1-LIVE', 'CA-ROUTES', 'SEC1B-LIVE', 'SEC1C-LIVE', 'SEC1D-LIVE', 'ADMIN-SEC-1-LIVE', 'ADMIN-DATA-1-LIVE', 'ANON-SMOKE-LOCAL', 'INTAKE-ASSIST-1-LIVE', 'PUBLISH-IMPACT-LIVE', 'PUBLISH-CONFIRM-LIVE', 'EXAM-LOGO-1-LIVE', 'LOGO-UX1-E2E', 'EXAM-NOTE-PROMPT-1-LIVE', 'EXAM-CATEGORIES-LIVE', 'SITE-MEDIA-LIVE', 'SITE-GALLERY-LIVE', 'SITE-MEDIA-NO-EMAIL-LIVE', 'USERNAME-1-LIVE', 'ONBOARD-1-LIVE', 'RBAC-178-LIVE', 'RBAC-180-LIVE', 'RBAC-RB-PAGE-LIVE', 'RBAC-SWITCH-LIVE', 'COURSE-UX-1-LIVE', 'SYLLABUS-MAP-B1-LIVE', 'SYLLABUS-MAP-B2-LIVE', 'SYLLABUS-MAP-B3-READER-LIVE', 'SINGLE-SOURCE-LIVE', 'EXAM-INTAKE-E1-LIVE', 'EXAM-INTAKE-E2-LIVE', 'TEST-CONTENT-155-LIVE', 'ADMIN-QA-EXCLUDE-LIVE', 'PATTERN-INTAKE-P1-LIVE', 'MOCK-SAFETY-LIVE', 'SECTION-CHOICE-GROUP-LIVE', 'SYLLABUS-ALIAS-GUARD-LIVE', 'MOCK-MEDIUM-LIVE', 'QUESTION-SUBTOPIC-MAP-LIVE', 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE', 'SEC-HARDEN-167-LIVE', 'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE', 'PAY1-B1-LIVE', 'PAY1-B2A-LIVE', 'PAY1-B2B-LIVE', 'PAY1-PUBLIC-READS-LIVE', 'SERVICE-ROLE-RPC-GRANTS-LIVE', 'PAY1-REVOKE-LIVE', 'PAY1-B3-LIVE', 'CONTENT-PURGE-169-LIVE', 'LESSON-PERF-B3-LIVE', 'PAY1-B4-LIVE', 'PAY1-B5-LIVE', 'PAY1-B6-LIVE', 'FEEDBACK-1-LIVE', 'MFA-SIGNOUT-LIVE', 'MFA-SESSION-BOUND-LIVE'];
   const a = ids(A), b = ids(B);
   const serial = [...S.matchAll(/\$Q ([A-Z0-9-]+) -- /g)].map((m) => m[1]);
   // RBAC-FIX (dispatch 50631466351): + RBAC-SWITCH-LIVE, the 973-cell matrix, alone after the shards (runner round trips)
@@ -362,12 +363,20 @@ test('C-16 no QA password sign-in in any script (decision #74: CAPTCHA-safe QA s
   const files = walk(path.join(ROOT, 'scripts'));
   assert(files.length >= 100, `scripts scanned ${files.length}`); // GATE-HYGIENE-1
   const rel = (f) => path.relative(ROOT, f).split(path.sep).join('/');
-  const SELF = new Set(['scripts/ci/test_ci_scripts.cjs', 'scripts/live/qa-session.cjs', 'scripts/test_qa_session.cjs']);
+  // AUTH-HARDEN-1-CAPTCHA: + the offline gate that pins the negative captcha probe (it names the grant in its checks)
+  const SELF = new Set(['scripts/ci/test_ci_scripts.cjs', 'scripts/live/qa-session.cjs', 'scripts/test_qa_session.cjs', 'scripts/test_auth_harden1_captcha.cjs']);
   // negative login-page tests (CAPTCHA on): they may type a FIXED dummy password into the form — never a real one
   // AUTH-UX-1: the auth page checks type a FIXED dummy into the password field of the LOCAL fixture (dev/auth-fixture,
   // EXAM_UX_FIXTURE builds only) to test the eye toggle / the consent and security gates — they never submit to Supabase
   // (each such step asserts 0 POST requests); the literal-only rule below still applies
   const DUMMY_FILL_ALLOWED = new Set(['scripts/test_auth1.cjs', 'scripts/test_sec1d_redirects.cjs', 'scripts/live/test_auth_ux1_pages.cjs']);
+  // AUTH-HARDEN-1-CAPTCHA (owner, 2026-12-21): the NEGATIVE captcha probe sends the password grant on purpose — to prove
+  // Supabase REFUSES it without a valid captcha token. Allowed only while it stays harmless: the reserved .test address,
+  // a fresh random password, the public key only, no QA password / service role / sign-up / reset anywhere in it.
+  const NEGATIVE_GRANT_ALLOWED = new Set(['scripts/live/test_captcha_negative.cjs']);
+  const harmlessProbe = (src) =>
+    /const PROBE_EMAIL = 'captcha-probe@courage-library\.test';/.test(src) && /password: crypto\.randomBytes\(18\)\.toString\('base64url'\) \+ 'a1'/.test(src) &&
+    !/QA_[A-Z_]*PASSWORD|SERVICE_ROLE|\/auth\/v1\/(signup|recover|otp|magiclink|admin)|\.signInWithPassword\(/.test(src);
   const bad = [];
   let fills = 0;
   for (const f of files) {
@@ -375,7 +384,7 @@ test('C-16 no QA password sign-in in any script (decision #74: CAPTCHA-safe QA s
     if (SELF.has(r)) continue;
     const src = fs.readFileSync(f, 'utf8');
     if (/\.signInWithPassword\(/.test(src)) bad.push(`${r}: signInWithPassword() call`);
-    if (/grant_type=password/.test(src)) bad.push(`${r}: password grant`);
+    if (/grant_type=password/.test(src) && !(NEGATIVE_GRANT_ALLOWED.has(r) && harmlessProbe(src))) bad.push(`${r}: password grant`);
     for (const m of src.matchAll(/\.fill\(\s*(['"`])((?:(?!\1).)*password(?:(?!\1).)*)\1\s*,\s*([^)]*)\)/gi)) {
       const arg = m[3].trim();
       fills++;
@@ -384,7 +393,20 @@ test('C-16 no QA password sign-in in any script (decision #74: CAPTCHA-safe QA s
     }
   }
   assert(bad.length === 0, bad.join('; '));
-  return `${files.length} scripts; ${fills} dummy password fill(s), all in negative login-page tests`;
+  // AUTH-HARDEN-1-CAPTCHA (owner, 2026-12-21) negative controls: the exception holds for the real probe only — a copy that
+  // reads a QA password, the service role, or calls sign-up / reset, or uses a real address, must FAIL C-16
+  const probeSrc = fs.readFileSync(path.join(ROOT, 'scripts/live/test_captcha_negative.cjs'), 'utf8');
+  assert(harmlessProbe(probeSrc), 'the real probe no longer meets the exception conditions');
+  const variants = [
+    ['a QA password reference', probeSrc + '\nconst leaked = process.env.QA_STUDENT_PASSWORD;\n'],
+    ['the service role', probeSrc + '\nconst k = process.env.SUPABASE_SERVICE_ROLE_KEY;\n'],
+    ['a sign-up call', probeSrc + '\nconst u = base + "/auth/v1/signup";\n'],
+    ['a real address', probeSrc.replace("captcha-probe@courage-library.test", "student@example.com")],
+    ['a fixed password', probeSrc.replace("crypto.randomBytes(18).toString('base64url') + 'a1'", "'Secret123'")],
+  ];
+  const missed = variants.filter(([, v]) => v === probeSrc || harmlessProbe(v)).map(([n]) => n);
+  assert(missed.length === 0, `C-16 exception negative controls not caught: ${missed}`);
+  return `${files.length} scripts; ${fills} dummy password fill(s), all in negative login-page tests; probe exception ${variants.length}/${variants.length} negative controls caught`;
 });
 
 // CI-SPEED-1 (architect 2026-10-29): shard isolation, per-suite caps, fail-fast pages — each with a negative control

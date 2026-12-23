@@ -8,7 +8,6 @@ import { AUTH_ERRORS, type AuthErrorCode } from "@/lib/auth/messages";
 import { isGoogleSignInEnabled } from "@/lib/auth/google-flag";
 import { consumeNonce } from "@/lib/auth/google-nonce";
 import { isWellFormedIdToken, mapGoogleError, newGoogleAccountRefusal } from "@/lib/auth/google-signin";
-import { checkCaptchaToken } from "@/lib/auth/captcha";
 import type { AuthState } from "@/app/(site)/auth/actions";
 import { postLoginTarget } from "@/lib/onboarding/server";
 import type { User } from "@supabase/supabase-js";
@@ -22,8 +21,11 @@ import { isNewAccount, removeRefusedGoogleAccount } from "@/lib/auth/google-new-
  * hands us an ID token; we exchange it server-side with signInWithIdToken and the single-use raw nonce. Supabase auth
  * requests go through the 5 s auth timeout (lib/supabase/auth-fetch, #61). Enforced on the server: the flag is checked
  * here, not only in the UI. Never logs the credential, the nonce, cookies or emails. Roles are untouched (#60).
- * 2b-2: with the Turnstile flag on, the widget token (third argument) is shape-checked before the nonce is spent and
- * forwarded as options.captchaToken; Supabase verifies it. Missing → captcha-required, malformed → captcha-failed.
+ * AUTH-HARDEN-1 (owner decision 2, 2026-12-21): NO Turnstile token on this path. Supabase never captcha-checks a Google
+ * ID-token sign-in, so the token was only shape-checked here (any string passed) — it protected nothing, but it locked
+ * out a device that cannot pass Turnstile from its only way around it. The checks are Google's signed ID token and our
+ * single-use nonce (unchanged). The third argument stays in the signature (ignored) so a page built before this
+ * change, which still sends a token there, keeps working with `ageConfirmed` in fourth place.
  * AUTH-HARDEN-1: Supabase creates a NEW account inside signInWithIdToken, before we can look. So a sign-in that turns
  * out to be a new account (no profile row yet) is checked against the email sign-up's rules, server-side:
  * registrations closed → "signup-closed"; the 18+ gate on without the 18+ box (fourth argument, exactly `true`) →
@@ -32,11 +34,9 @@ import { isNewAccount, removeRefusedGoogleAccount } from "@/lib/auth/google-new-
  */
 const fail = (code: AuthErrorCode): AuthState => ({ error: AUTH_ERRORS[code], code });
 
-export async function signInWithGoogleAction(credential: unknown, next: unknown, captchaToken?: unknown, ageConfirmed?: unknown): Promise<AuthState> {
+export async function signInWithGoogleAction(credential: unknown, next: unknown, _ignoredCaptchaToken?: unknown, ageConfirmed?: unknown): Promise<AuthState> {
   if (!isGoogleSignInEnabled()) return fail("google-disabled");
   if (!isWellFormedIdToken(credential)) return fail("google-failed");
-  const captcha = checkCaptchaToken(captchaToken);
-  if (!captcha.ok) return fail(captcha.code);
   const nonce = await consumeNonce();
   if (!nonce) return fail("google-nonce");
 
@@ -47,7 +47,6 @@ export async function signInWithGoogleAction(credential: unknown, next: unknown,
       provider: "google",
       token: credential,
       nonce,
-      ...(captcha.token ? { options: { captchaToken: captcha.token } } : {}),
     });
     if (error || !data?.user) {
       const code = mapGoogleError(error);

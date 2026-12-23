@@ -13,8 +13,10 @@ import { FormError } from "@/components/forms/form-error";
  * is no script, no button and no request to Google. Receives only the SHA-256 hash of the nonce (the raw value stays
  * in an httpOnly cookie). No One Tap / auto prompt. The credential goes straight to the server action and is never
  * logged or stored here.
- * 2b-2: with Turnstile on, the page's widget token is read when the callback fires and passed to the action (a spent
- * or missing token ends in the usual full reload, which renders a fresh widget).
+ * AUTH-HARDEN-1 (owner decision 2, 2026-12-21): NO Turnstile token any more — Google's ID token + our single-use nonce
+ * are the checks (Supabase never captcha-checks a Google sign-in), so a device that cannot pass Turnstile can still
+ * "Continue with Google". The action keeps its third (ignored) argument, so a page built before this change still works.
+ * The group is focusable (data-google-group) for the security card's "Continue with Google instead".
  * AUTH-UX-1 (owner decision 1): the SAME button + action on both pages.
  *   - sign-in (`surface="login"`): "Continue with Google"; it NEVER sends the consent (`ageConfirmed` is always false),
  *     so a NEW Google account is refused by the server (unchanged) and the reload goes to Create account
@@ -28,14 +30,12 @@ export function GoogleSignInButton({
   clientId,
   nonceHash,
   next,
-  getCaptchaToken,
   surface = "login",
   consent,
 }: {
   clientId: string;
   nonceHash: string;
   next: string;
-  getCaptchaToken?: () => string | undefined;
   surface?: "login" | "signup";
   /** Create account only: the consent box (ticked now?), and what to do when Google is pressed while it is unticked */
   consent?: { ticked: boolean; isTicked: () => boolean; onBlocked: () => void };
@@ -71,7 +71,7 @@ export function GoogleSignInButton({
         const ageConfirmed = decision === "call-with-consent";
         startTransition(async () => {
           // success redirects on the server; only a fixed-code failure comes back
-          const r = await signInWithGoogleAction(credential, next, getCaptchaToken?.(), ageConfirmed);
+          const r = await signInWithGoogleAction(credential, next, undefined, ageConfirmed);
           if (!r) return;
           if (r.code === "google-disabled") {
             setResult(r); // nothing to retry: Google sign-in is off
@@ -93,12 +93,12 @@ export function GoogleSignInButton({
       width: Math.min(Math.max(slot.current.offsetWidth, 200), 400),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- set up ONCE per page (a fresh nonce needs a full reload)
-  }, [clientId, nonceHash, next, getCaptchaToken, surface]);
+  }, [clientId, nonceHash, next, surface]);
 
   return (
     <div className="flex flex-col gap-3" data-google-signin={surface}>
       <Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" onReady={setUp} />
-      <div role="group" aria-label={surface === "signup" ? "Sign up with Google" : "Sign in with Google"} aria-busy={pending} className="relative flex min-h-12 w-full items-center justify-center">
+      <div role="group" tabIndex={-1} data-google-group="" aria-label={surface === "signup" ? "Sign up with Google" : "Sign in with Google"} aria-busy={pending} className="relative flex min-h-12 w-full items-center justify-center rounded-xl outline-none focus:ring-4 focus:ring-cl-blue-tint">
         <div ref={slot} className="w-full max-w-[400px]" inert={blocked || undefined} data-google-slot="" />
         {blocked && (
           <button

@@ -125,7 +125,7 @@ export async function signupAction(prevState: AuthState | null, formData: FormDa
     // "already registered" must look exactly like a new sign-up (no enumeration).
     if (!isAccountExistenceError(error)) {
       const code = mapAuthError(error);
-      if (code === "rate-limited" || code === "weak-password" || code === "invalid-email" || code === "signup-closed" || code === "captcha-failed") return fail(code);
+      if (code === "rate-limited" || code === "weak-password" || code === "leaked-password" || code === "invalid-email" || code === "signup-closed" || code === "captcha-failed") return fail(code);
       logAuthError("sign-up", error);
       return fail("generic");
     }
@@ -186,7 +186,8 @@ export async function updatePasswordAction(prevState: AuthState | null, formData
 
   if (error) {
     const code = mapAuthError(error);
-    if (code === "weak-password" || code === "session-missing" || code === "rate-limited") return fail(code);
+    // AUTH-HARDEN-1: leaked password (HaveIBeenPwned) and "Secure password change" (session older than 24 h) get their own text
+    if (code === "weak-password" || code === "leaked-password" || code === "reauth-needed" || code === "session-missing" || code === "rate-limited") return fail(code);
     logAuthError("update-password", error);
     return fail("generic");
   }

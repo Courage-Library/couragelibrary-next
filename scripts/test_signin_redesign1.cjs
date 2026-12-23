@@ -257,11 +257,13 @@ const AUTH_LOGIC_FIXED = [
 const authLogicFiles = () => [...AUTH_LOGIC_FIXED, ...walk('lib/auth').filter((f) => /\.ts$/.test(f)).sort(), ...walk('lib/supabase').filter((f) => /\.ts$/.test(f)).sort()];
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
 /** recorded 2026-12-10 from origin/main d8d07a06 (SIGNIN-REDESIGN-1 Part 1 changes none of them); lib/supabase/middleware.ts,
- *  lib/auth/require-faculty.ts and lib/auth/signed-in-routes.ts: owner-approved change PAGE-AUTH-REDIRECTS, 2026-12-17 */
+ *  lib/auth/require-faculty.ts and lib/auth/signed-in-routes.ts: owner-approved change PAGE-AUTH-REDIRECTS, 2026-12-17;
+ *  the auth forms, Turnstile widget / gate, Google action + button, actions, auth-errors, messages and the forgot page:
+ *  owner-approved change AUTH-HARDEN-1-CAPTCHA, 2026-12-21 (decisions 1-5; rules in scripts/test_auth_harden1_captcha.cjs) */
 const AUTH_LOGIC_PINS = {
   "middleware.ts": "b2d53c4bd0467274",
-  "app/(site)/auth/actions.ts": "859eab061a07c0cd",
-  "app/(site)/auth/google-actions.ts": "754596a4247aca22",
+  "app/(site)/auth/actions.ts": "a2d12c094b8b9f4b",
+  "app/(site)/auth/google-actions.ts": "2ce6204bedc1caa9",
   // ONBOARD-1 (2026-12-19): the callback sends a sign-in through postLoginTarget (AGE-18 sync + setup redirect, D2)
   "app/(site)/auth/callback/route.ts": "e2ccf4378f20c965",
   "app/(site)/auth/confirm/route.ts": "e46b485981e3f542",
@@ -272,19 +274,19 @@ const AUTH_LOGIC_PINS = {
   // the credentials error sits under the password field (errorSlot → "password", focus moves there), errorFix turns the
   // fix words already in the message into a link, coral → the locked red. Server actions, sessions, captcha, Google
   // nonce, redirects and every message text unchanged (lib/auth/messages.ts and app/(site)/auth/actions.ts not re-pinned).
-  "app/(site)/auth/login/login-form.tsx": "9494540d7cfebcee",
+  "app/(site)/auth/login/login-form.tsx": "05a027672222b745",
   "app/(site)/auth/signup/page.tsx": "66455c5dc56b4109",
-  "app/(site)/auth/signup/signup-form.tsx": "e222ef1ed5db2aa9",
-  "app/(site)/auth/forgot-password/page.tsx": "fbf7401671a81d82",
-  "app/(site)/auth/forgot-password/forgot-password-form.tsx": "34ca19e7f04c3f70",
+  "app/(site)/auth/signup/signup-form.tsx": "00ffdd05ed90558e",
+  "app/(site)/auth/forgot-password/page.tsx": "9a399e58fa02b3f4",
+  "app/(site)/auth/forgot-password/forgot-password-form.tsx": "37f917855ac2cc90",
   "app/(site)/auth/update-password/page.tsx": "69c181b1b09959f9",
   "app/(site)/auth/update-password/update-password-form.tsx": "24c2f3de154f5362",
-  "components/auth/google-signin-button.tsx": "db18f1d22cee5b37",
-  "components/auth/turnstile-widget.tsx": "a898bce8b72c907c",
-  "components/auth/use-captcha-gate.ts": "3550afbddb4f72a9",
+  "components/auth/google-signin-button.tsx": "aeb149a690c6a4c7",
+  "components/auth/turnstile-widget.tsx": "1339d870e52c4e77",
+  "components/auth/use-captcha-gate.ts": "87e0a8e39c6908aa",
   "components/auth/consent-checkbox.tsx": "4e1320cae56891d3",
   "components/auth/password-field.tsx": "0324ae1c261046fc",
-  "components/auth/auth-errors.ts": "ffa8e52fca1c3aa1",
+  "components/auth/auth-errors.ts": "e007b2f15a711190",
   "lib/auth/age-confirm.ts": "7bc5491dd369d170",
   "lib/auth/age-gate.ts": "647648520102c7a5",
   "lib/auth/captcha.ts": "e06845837a5424ce",
@@ -295,7 +297,7 @@ const AUTH_LOGIC_PINS = {
   "lib/auth/google-nonce.ts": "724d480eb17755e1",
   // RBAC-FIX R-A (owner GO 2026-12-20): comment only (where roles come from)
   "lib/auth/google-signin.ts": "3587331ccb15e90e",
-  "lib/auth/messages.ts": "222f7d97e1088487",
+  "lib/auth/messages.ts": "630e39972e39a845",
   // MFA-PAGE-FIX (owner APPROVED 2026-12-21 with the screenshots): + firstMfaScreen (the first
   // /admin/mfa screen from the account's factors) and the "removed" copy; − the unused statusFailed copy. Display only —
   // the MFA rule (lib/auth/mfa.ts, pinned below) is unchanged

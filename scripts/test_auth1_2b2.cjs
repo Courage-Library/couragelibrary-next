@@ -6,9 +6,10 @@
  *   T-02 flag off → login / signup / forgot-password: no Turnstile script, no widget, no token field
  *   T-03 flag on → widget on all three pages (signup only while its form is shown); script src exact; hidden field
  *   T-04 flag off → the 4 actions need no token and send none to Supabase
- *   T-05 flag on → signInWithPassword / signUp / resetPasswordForEmail / signInWithIdToken receive options.captchaToken
- *   T-06 flag on, token missing → captcha-required; Supabase not called (4 actions)
- *   T-07 flag on, token oversized / non-string → captcha-failed; Supabase not called (4 actions)
+ *   T-05 flag on → signInWithPassword / signUp / resetPasswordForEmail receive options.captchaToken; AUTH-HARDEN-1
+ *        (owner decision 2, 2026-12-21): signInWithIdToken (Google) receives NO token — Supabase never checks one there
+ *   T-06 flag on, token missing → captcha-required; Supabase not called (3 email actions); Google: not refused
+ *   T-07 flag on, token oversized / non-string → captcha-failed; Supabase not called (3 email actions); Google: ignored
  *   T-08 Supabase captcha error → captcha-failed (4 actions); raw provider text never in results or logs; token never logged
  *   T-09 single use: forms pass resetKey={state}; the widget resets + clears the token after each submit (static + unit)
  *   T-10 ?m= allow-list: captcha-required / captcha-failed render their fixed texts (= action texts)
@@ -264,15 +265,22 @@ async function offline() {
     return `${out.length} actions × (no token, token) → called, nothing sent`;
   });
 
-  await test('T-05 flag on → each Supabase call receives options.captchaToken', async () => {
+  // AUTH-HARDEN-1 (owner decision 2): the Google path takes no Turnstile token (Supabase never captcha-checks an ID token)
+  const EMAIL_ACTIONS = Object.entries(ACTIONS).filter(([name]) => name !== 'signInWithIdToken');
+
+  await test('T-05 flag on → the 3 email calls receive options.captchaToken; Google receives none', async () => {
     captchaFlag(true);
     impl = {};
-    for (const [name, act] of Object.entries(ACTIONS)) {
+    for (const [name, act] of EMAIL_ACTIONS) {
       spy.calls.length = 0;
       await act(TOKEN);
       assert(spy.calls.length === 1 && spy.calls[0].name === name, `${name}: calls ${spy.calls.map((c) => c.name)}`);
       assert(tokenSent(spy.calls[0]) === TOKEN, `${name}: captchaToken not passed`);
     }
+    spy.calls.length = 0;
+    await ACTIONS.signInWithIdToken(TOKEN);
+    assert(spy.calls.length === 1 && spy.calls[0].name === 'signInWithIdToken', `Google: calls ${spy.calls.map((c) => c.name)}`);
+    assert(tokenSent(spy.calls[0]) === undefined && !('options' in spy.calls[0].args[0]), 'Google: a captcha token was forwarded');
     // the email/redirect options are kept next to the token
     spy.calls.length = 0;
     await ACTIONS.signUp(TOKEN);
@@ -280,12 +288,12 @@ async function offline() {
     spy.calls.length = 0;
     await ACTIONS.resetPasswordForEmail(TOKEN);
     assert(/\/auth\/confirm\?next=%2Fauth%2Fupdate-password$/.test(spy.calls[0].args[1].redirectTo), 'reset redirectTo lost');
-    return '4/4 receive the token; redirect options intact';
+    return '3/3 email calls receive the token, Google none; redirect options intact';
   });
 
-  await test('T-06 flag on, token missing → captcha-required; Supabase not called (4 actions)', async () => {
+  await test('T-06 flag on, token missing → captcha-required; Supabase not called (3 email actions); Google not refused', async () => {
     captchaFlag(true);
-    for (const [name, act] of Object.entries(ACTIONS)) {
+    for (const [name, act] of EMAIL_ACTIONS) {
       for (const t of [undefined, '']) {
         spy.calls.length = 0;
         const r = await act(t);
@@ -293,22 +301,33 @@ async function offline() {
         assert(spy.calls.length === 0, `${name}: Supabase called`);
       }
     }
-    return '8 cases, 0 Supabase calls';
+    for (const t of [undefined, '']) {
+      spy.calls.length = 0;
+      const r = await ACTIONS.signInWithIdToken(t);
+      assert(!['captcha-required', 'captcha-failed'].includes(r.result && r.result.code), `Google(${JSON.stringify(t)}) refused for a missing token: ${JSON.stringify(r)}`);
+      assert(spy.calls.length === 1 && spy.calls[0].name === 'signInWithIdToken', 'Google: Supabase not called');
+    }
+    return '6 email cases, 0 Supabase calls; Google goes on without a token';
   });
 
-  await test('T-07 flag on, token oversized / non-string → captcha-failed; Supabase not called (4 actions)', async () => {
+  await test('T-07 flag on, token oversized / non-string → captcha-failed; Supabase not called (3 email actions); Google ignores it', async () => {
     captchaFlag(true);
     const big = 'x'.repeat(2049);
     let n = 0;
-    for (const [name, act] of Object.entries(ACTIONS)) {
-      const bad = name === 'signInWithIdToken' ? [big, 42, { t: TOKEN }, [TOKEN]] : [big, new File(['x'], 'token.txt')];
-      for (const t of bad) {
+    for (const [name, act] of EMAIL_ACTIONS) {
+      for (const t of [big, new File(['x'], 'token.txt')]) {
         spy.calls.length = 0;
         const r = await act(t);
         assert(r.result && r.result.code === 'captcha-failed', `${name}: ${JSON.stringify(r)}`);
         assert(spy.calls.length === 0, `${name}: Supabase called`);
         n++;
       }
+    }
+    for (const t of [big, 42, { t: TOKEN }, [TOKEN]]) {
+      spy.calls.length = 0;
+      const r = await ACTIONS.signInWithIdToken(t);
+      assert(!['captcha-required', 'captcha-failed'].includes(r.result && r.result.code), `Google refused for a third argument: ${JSON.stringify(r)}`);
+      assert(spy.calls.length === 1 && tokenSent(spy.calls[0]) === undefined, 'Google: not called, or the third argument was forwarded');
     }
     // exactly 2048 is still accepted (boundary)
     spy.calls.length = 0;
@@ -593,8 +612,10 @@ function staticChecks() {
       for (const m of s.matchAll(/console\.(log|error|warn|info)\(([^;]*)\);/g)) if (/captcha|token|credential|nonce|email|cookie/i.test(m[2].replace(/"[^"]*"/g, ''))) bad.push(`${f}: logs ${m[2].slice(0, 40)}`);
     }
     const ga = code(read('app/(site)/auth/google-actions.ts'));
-    const order = ['isGoogleSignInEnabled()', 'isWellFormedIdToken(credential)', 'checkCaptchaToken(captchaToken)', 'consumeNonce()', 'signInWithIdToken('].map((k) => ga.indexOf(k));
+    // AUTH-HARDEN-1 (owner decision 2): no captcha step on the Google path; flag → ID-token shape → nonce → Supabase
+    const order = ['isGoogleSignInEnabled()', 'isWellFormedIdToken(credential)', 'consumeNonce()', 'signInWithIdToken('].map((k) => ga.indexOf(k));
     assert(order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1])), `Google action order changed: ${order}`);
+    assert(!/checkCaptchaToken|captchaToken/.test(ga.replace(/_ignoredCaptchaToken/g, '')), 'the Google action checks / forwards a captcha token again');
     const mw = code(read('middleware.ts'));
     // AUTH-UX-1 (re-pointed, rule kept): the only middleware change is the nonce for /auth/signup too; nothing Turnstile there
     assert(/request\.method === "GET" && \(request\.nextUrl\.pathname === "\/auth\/login" \|\| request\.nextUrl\.pathname === "\/auth\/signup"\) && isGoogleSignInEnabled\(\)/.test(mw) && !/captcha/i.test(mw), 'middleware changed');
@@ -603,7 +624,7 @@ function staticChecks() {
     const pkg = JSON.parse(read('package.json'));
     assert(!Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).some((d) => /turnstile|captcha/i.test(d)), 'a Turnstile / captcha package was added (#44)');
     assert(bad.length === 0, bad.join('; '));
-    return `${FILES.length} files; Google order flag → shape → captcha → nonce → Supabase`;
+    return `${FILES.length} files; Google order flag → shape → nonce → Supabase (no captcha: AUTH-HARDEN-1)`;
   });
 }
 

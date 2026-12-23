@@ -8,7 +8,8 @@ import { authNotice } from "@/lib/auth/messages";
 import { GoogleSignInButton } from "@/components/auth/google-signin-button";
 import { TurnstileWidget } from "@/components/auth/turnstile-widget";
 import { useCaptchaGate } from "@/components/auth/use-captcha-gate";
-import { AuthDivider, AuthHeading, AuthInput, AuthNotice, CloudflareLine, PRIMARY_BUTTON_CLASS, SecurityCheckCard, SecurityWaiting } from "@/components/auth/auth-ui";
+import { AuthDivider, AuthHeading, AuthInput, AuthNotice, PRIMARY_BUTTON_CLASS } from "@/components/auth/auth-ui";
+import { CloudflareLine, focusGoogleButton, SecurityCheckCard, SecuritySlot, SecurityWaiting } from "@/components/auth/security-check";
 import { PasswordField } from "@/components/auth/password-field";
 import { errorSlot } from "@/components/auth/auth-errors";
 import { FormError } from "@/components/forms/form-error";
@@ -18,15 +19,19 @@ import type { AuthGoogleConfig } from "@/lib/auth/google-config";
 /** AUTH-1 2b-1: Google config from the server page — null when the flag is off (then nothing Google is rendered). */
 export type LoginGoogleConfig = AuthGoogleConfig;
 
-/** fixture builds only (app/(auth-fixture)): a fixed result / security phase to render the error states without a sign-in */
-export type AuthPreview = { state?: AuthState; security?: "waiting" | "failed" };
+/**
+ * fixture builds only (app/(auth-fixture)): a fixed result / security phase to render the error states without a sign-in.
+ * AUTH-HARDEN-1: `interactive` = Cloudflare's tick box is up; `errorCode` = a Turnstile error code on the card.
+ */
+export type AuthPreview = { state?: AuthState; security?: "waiting" | "failed"; interactive?: boolean; errorCode?: string };
 
 /**
  * AUTH-UX-1 (spec §3) — sign in. Order: Google → "or sign in with email" → Email → Password (Forgot password? on its label
- * row, eye toggle) → Sign in → the security check slot (Turnstile interaction-only, below the button) → "Protected by
- * Cloudflare" → "New here? Create a free account". NO consent box and no age sentence here: a NEW Google account is
- * refused by the server (unchanged) and sent to Create account. Credential errors are form-level and reveal nothing;
- * focus moves to the first error. Notices from ?m= come only through the allow-list (lib/auth/messages.ts).
+ * row, eye toggle) → the security check slot (Turnstile interaction-only; AUTH-HARDEN-1: ABOVE the button, started on
+ * the first touch of the form) → Sign in → "Protected by Cloudflare" → "New here? Create a free account". NO consent
+ * box and no age sentence here: a NEW Google account is refused by the server (unchanged) and sent to Create account.
+ * Credential errors are form-level and reveal nothing; focus moves to the first error. Notices from ?m= come only
+ * through the allow-list (lib/auth/messages.ts).
  * Kept from UX-IMP-1 / AUTH-1: one h1; field names email / password / next; the sign-up link follows the GLOBAL
  * sign-up setting (closed → "Explore exams", never a link to a closed sign-up).
  */
@@ -35,6 +40,7 @@ export function LoginForm({ google, captcha = null, signupOpen = false, preview 
   const state = preview?.state ?? actionState;
   const gate = useCaptchaGate(!!captcha);
   const phase = preview?.security ?? gate.phase;
+  const interactive = preview?.interactive ?? gate.interactive;
   const searchParams = useSearchParams();
   // AUTH-1 2a: messages from the URL only via an allow-listed code (?m=CODE); anything else is ignored
   const m = searchParams.get("m");
@@ -44,7 +50,8 @@ export function LoginForm({ google, captcha = null, signupOpen = false, preview 
 
   const slot = state?.error ? errorSlot(state.code) : null;
   const noticeSlot = notice && notice.tone === "error" ? errorSlot(m) : null;
-  const showSecurityCard = phase === "failed" || slot === "captcha" || (!state?.error && noticeSlot === "captcha");
+  // AUTH-HARDEN-1: never on top of Cloudflare's own tick box
+  const showSecurityCard = !interactive && (phase === "failed" || slot === "captcha" || (!state?.error && noticeSlot === "captcha"));
   // SEC1D fix: the server-returned captcha code rides on the card (never a client-only failure)
   const securityCode = slot === "captcha" ? state?.code : !state?.error && noticeSlot === "captcha" ? (m ?? undefined) : undefined;
   const emailRef = useRef<HTMLInputElement>(null);
@@ -65,11 +72,11 @@ export function LoginForm({ google, captcha = null, signupOpen = false, preview 
       {notice && !state?.error && notice.tone !== "error" && <AuthNotice text={notice.text} code={m ?? undefined} />}
       {google && (
         <>
-          <GoogleSignInButton clientId={google.clientId} nonceHash={google.nonceHash} next={next} getCaptchaToken={captcha ? gate.getToken : undefined} surface="login" />
+          <GoogleSignInButton clientId={google.clientId} nonceHash={google.nonceHash} next={next} surface="login" />
           <AuthDivider label="or sign in with email" />
         </>
       )}
-      <form action={formAction} onSubmit={(e) => gate.guard(e)} className="flex flex-col gap-4" data-auth-form="login">
+      <form action={formAction} onSubmit={(e) => gate.guard(e)} onFocus={gate.start} className="flex flex-col gap-4" data-auth-form="login">
         {next && <input type="hidden" name="next" value={next} />}
         <AuthInput ref={emailRef} id="login-email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" required error={slot === "email" ? state?.error : null} errorCode={state?.code} />
         <PasswordField
@@ -96,12 +103,27 @@ export function LoginForm({ google, captcha = null, signupOpen = false, preview 
             {noticeError}
           </FormError>
         )}
+        {(captcha || showSecurityCard) && (
+          <SecuritySlot
+            interactive={interactive}
+            card={
+              showSecurityCard && (
+                <SecurityCheckCard
+                  onRetry={gate.retry}
+                  code={securityCode}
+                  errorCode={preview?.errorCode ?? gate.errorCode}
+                  fallback={google ? { label: "Continue with Google instead", onClick: focusGoogleButton } : undefined}
+                />
+              )
+            }
+          >
+            {captcha && <TurnstileWidget siteKey={captcha.siteKey} action="login" resetKey={state} onToken={gate.onToken} onStatus={gate.onStatus} onInteractive={gate.onInteractive} onError={gate.onError} controlsRef={gate.controlsRef} />}
+          </SecuritySlot>
+        )}
         <button type="submit" className={PRIMARY_BUTTON_CLASS} aria-busy={isPending} data-auth-submit="">
           {isPending ? "Signing in…" : "Sign in"}
         </button>
-        {phase === "waiting" && <SecurityWaiting />}
-        {showSecurityCard && <SecurityCheckCard onRetry={gate.retry} code={securityCode} />}
-        {captcha && <TurnstileWidget siteKey={captcha.siteKey} action="login" resetKey={state} onToken={gate.onToken} onStatus={gate.onStatus} resetRef={gate.resetRef} />}
+        {phase === "waiting" && !interactive && <SecurityWaiting />}
         {captcha && <CloudflareLine />}
       </form>
       <p className="flex flex-wrap items-center justify-center gap-x-1 text-body-sm text-cl-slate" data-signup-link={signupOpen ? "open" : "closed"}>
