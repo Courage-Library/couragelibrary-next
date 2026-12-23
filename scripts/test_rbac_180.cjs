@@ -149,7 +149,9 @@ function o6(s) {
   }
   const rule = a.rules.filter((r) => /^RBAC-RB 180 \(owner GO 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md §13\): max total \/ client_executable_callable \/ A raised by exactly 2 for fn_team_overview and fn_team_find_account /.test(r));
   if (rule.length !== 1) bad.push('no RBAC-RB 180 rule line');
-  const want = { ...MAX_179, total: MAX_179.total + 2, client_executable_callable: MAX_179.client_executable_callable + 2, A: MAX_179.A + 2 };
+  // + the LATER reviewed raise PRIVACY-1 181 (+4 total / +3 client / +3 A / +1 B-service), with its rule line
+  const r181 = a.rules.some((r) => /^PRIVACY-1 181 \(owner decision #123, mockup #127 approved 21 Dec 2026, docs\/legal\/ACCOUNT_DELETION_DESIGN_2\.md\): max total \/ client_executable_callable \/ A raised by exactly 3 /.test(r)) ? 1 : 0;
+  const want = { ...MAX_179, total: MAX_179.total + 2 + 4 * r181, client_executable_callable: MAX_179.client_executable_callable + 2 + 3 * r181, A: MAX_179.A + 2 + 3 * r181, 'B-service': MAX_179['B-service'] + r181 };
   if (JSON.stringify(a.max) !== JSON.stringify(want)) bad.push(`max ${JSON.stringify(a.max)}`);
   return { ok: bad.length === 0, detail: bad.join('; ') };
 }
@@ -217,7 +219,7 @@ nc('N-4f test accounts before members (an already-member QA account refused)', o
 nc('N-5a the rollback keeps a function', o5(brk('rb', 'DROP FUNCTION IF EXISTS public.fn_team_overview();\n', '')));
 nc('N-5b no chain line', o5(brk('rb', '-- ROLLBACK-CHAIN: run first: none\n', '')));
 nc('N-6a a pending marker left behind after apply', o6({ ...SRC, allow: SRC.allow.replace(/("fn_team_overview\(\)": \{\n)/, '$1   "pending_migration": "20261220000180_team_overview_read.sql",\n') }));
-nc('N-6b max raised by 3', o6(brk('allow', '"total": 151', '"total": 152')));
+nc('N-6b max raised by 3', o6(brk('allow', '"total": 155', '"total": 156')));
 nc('N-6c anon client', o6({ ...SRC, allow: SRC.allow.replace(/("fn_team_overview\(\)": \{\n\s+"class": "A",\n\s+"client": \[\n\s+"authenticated")/, '$1,\n    "anon"') }));
 nc('N-7a the live gate without safe-net first', o7(brk('live', "require('../db/safe-net.cjs');", "require('pg');")));
 nc('N-7b the live gate lacks a refused caller', o7(brk('live', "'Admin preset'", "'Admin'")));
