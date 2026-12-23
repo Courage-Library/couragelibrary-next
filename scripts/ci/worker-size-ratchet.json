@@ -4,7 +4,7 @@
   "slackPct": 5,
   "maxRoutes": 240,
   "buckets": {
-    "route-entries": 7708,
+    "route-entries": 8172,
     "server-chunks": 4365,
     "next-og": 1983,
     "next-runtime": 1742,
@@ -23,6 +23,13 @@
       "kib": 344,
       "lane": "WORKER-SIZE-TRIM B1",
       "reason": "katex left the webpack chunks (serverExternalPackages): its two layer copies were in server-chunks; OpenNext now bundles node_modules/katex once. server-chunks pin lowered 4911 -> 4365 KiB in the same change; WORKER-SIZE 17630 -> 17348 KiB."
+    },
+    {
+      "date": "2026-12-23",
+      "bucket": "route-entries",
+      "kib": 8172,
+      "lane": "PRIVACY-1 Phase A",
+      "reason": "owner 23 Dec 2026: 5 deletion routes (/settings/account/delete, /settings/account/delete/confirm, /account/deleted, /account/restore, /api/cron/account-erase) add +90 KiB of Next entry code (8082 -> 8172 KiB measured in worker-probe of 57921407, ~18 KiB/route; main 9471e06f was 11 KiB under the old limit 8093); pin set to the measured value. Follow-up ROUTE-ENTRIES-PER-ROUTE (backlog): fewer entries during WORKER-SIZE-TRIM-2."
     }
   ]
 }

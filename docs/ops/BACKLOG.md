@@ -27,6 +27,18 @@ Each item has an owner condition. It is not started until the architect schedule
 - **Owner decisions (21 Dec):** one shared "Deleted user" account; interim wording "Payment records and invoices are kept as the law requires." (final after the CA); the approved security-gate changes are listed in the design doc §6.
 - **DB slot order:** RBAC R-M → RBAC-RB (180) → PRIVACY-1 (181).
 
+## ROUTE-ENTRIES-PER-ROUTE (owner, 2026-12-23 — PRIVACY-1): fewer Next route entries for the deletion flow (OPEN; do it in WORKER-SIZE-TRIM-2)
+
+- **Why:** the PRIVACY-1 push 57921407 failed WORKER-SIZE-RATCHET in worker-probe (run 51399657751): `route-entries`
+  8,172 KiB > limit 8,093 (pin 7,708 + 5 %); main 9471e06f was 8,082 KiB (227 routes). The 5 deletion routes
+  (`/settings/account/delete`, `/settings/account/delete/confirm`, `/account/deleted`, `/account/restore`,
+  `/api/cron/account-erase`) add +90 KiB, about 18 KiB each. Owner approved the pin raise to 8,172 KiB (raises entry,
+  23 Dec 2026).
+- **Check:** whether the 5 routes can share one route segment (e.g. one dynamic page that picks the screen, or the
+  pending + restore screens on one route) so there are fewer entries, without changing the approved flow (#127), the
+  restore gate, the noindex / signed-in route lists or the erase job's auth. If it saves the entries, lower the pin in
+  the same change.
+
 ## ANSWER-STATS-BEFORE-ERASE (owner, 2026-12-21 — PRIVACY-1): keep the answer statistics of erased accounts
 
 - **Why:** the erase job re-points practice answers to the one shared "Deleted user" account and deletes the ones that collide (same question version), so per-question answer counts (#105 IRT calibration) would lose those answers.
