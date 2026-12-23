@@ -85,12 +85,12 @@ function isOwnGoogleSubject(user: User, sub: string): boolean {
   return (user.identities ?? []).some((i) => i.provider === "google" && (i.id === sub || (i.identity_data as { sub?: unknown } | undefined)?.sub === sub));
 }
 
-export async function confirmDeleteWithGoogleAction(credential: unknown, understood: unknown, captchaToken?: unknown): Promise<DeleteState> {
+/** AUTH-HARDEN-1 (owner decision 2, 2026-12-21), as on every Google sign-in: no Turnstile token here — Supabase never
+ *  captcha-checks an ID-token sign-in; Google's signed token, the own-subject check and the single-use nonce are the checks */
+export async function confirmDeleteWithGoogleAction(credential: unknown, understood: unknown): Promise<DeleteState> {
   if (!isAccountDeletionEnabled() || !isGoogleSignInEnabled()) return deleteFail("google-failed");
   if (understood !== "1") return deleteFail("not-confirmed");
   if (!isWellFormedIdToken(credential)) return deleteFail("google-failed");
-  const captcha = checkCaptchaToken(captchaToken);
-  if (!captcha.ok) return deleteFail(captcha.code);
 
   const supabase = await createServerSupabaseClient();
   const user = await currentUser(supabase);
@@ -102,10 +102,9 @@ export async function confirmDeleteWithGoogleAction(credential: unknown, underst
   if (!nonce) return deleteFail("google-failed");
 
   try {
-    const { data, error } = await supabase.auth.signInWithIdToken({ provider: "google", token: credential, nonce, ...(captcha.token ? { options: { captchaToken: captcha.token } } : {}) });
+    const { data, error } = await supabase.auth.signInWithIdToken({ provider: "google", token: credential, nonce });
     if (error || !data?.user) {
       logFailure("google", error);
-      if (isCaptchaError(error)) return deleteFail("captcha-failed");
       return deleteFail(isTransientAuthError(error) ? "unavailable" : "google-failed");
     }
     if (data.user.id !== user.id) {

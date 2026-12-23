@@ -7,7 +7,8 @@ import { DELETE_CONFIRM_PATH, DELETE_ERRORS, UNDERSTOOD_FIELD, type DeleteErrorC
 import { PasswordField } from "@/components/auth/password-field";
 import { TurnstileWidget } from "@/components/auth/turnstile-widget";
 import { useCaptchaGate } from "@/components/auth/use-captcha-gate";
-import { AuthDivider, CloudflareLine, SecurityCheckCard, SecurityWaiting } from "@/components/auth/auth-ui";
+import { AuthDivider } from "@/components/auth/auth-ui";
+import { CloudflareLine, focusGoogleButton, SecurityCheckCard, SecuritySlot, SecurityWaiting } from "@/components/auth/security-check";
 import { DANGER_CLASS, ErrorBox } from "@/components/privacy/deletion-ui";
 import type { CaptchaConfig } from "@/lib/auth/captcha";
 import type { AuthGoogleConfig } from "@/lib/auth/google-config";
@@ -16,7 +17,9 @@ import type { AuthGoogleConfig } from "@/lib/auth/google-config";
  * PRIVACY-1 Phase A, screen 3 (mockup 127): "Continue with Google" (only for an account with a Google sign-in, and
  * only with Google sign-in on), "or", the password box (only for an account with a password) and the red "Delete my
  * account" button. The Google button is Google's own (GIS, outline / large), set up like the sign-in page's but wired
- * to the delete action; a failed Google try reloads the page in FULL (a fresh single-use nonce), with the fixed error
+ * to the delete action. AUTH-HARDEN-1 (owner decision 2, 2026-12-21) applies here as on every Google sign-in: no
+ * Turnstile token on the Google path (Google's signed ID token + our single-use nonce are the checks); the password
+ * path keeps Turnstile, started on the form's first touch, with the security slot above the red button. A failed Google try reloads the page in FULL (a fresh single-use nonce), with the fixed error
  * code in ?e=. One Turnstile widget serves both, as on the sign-in page.
  */
 export function DeleteConfirmForm({ google, captcha, hasPassword, initialError }: { google: AuthGoogleConfig; captcha: CaptchaConfig; hasPassword: boolean; initialError: DeleteErrorCode | null }) {
@@ -28,27 +31,41 @@ export function DeleteConfirmForm({ google, captcha, hasPassword, initialError }
   return (
     <div className="flex flex-col gap-4" data-delete-confirm="">
       {error && <ErrorBox code={code}>{error}</ErrorBox>}
-      {google && <GoogleReauthButton clientId={google.clientId} nonceHash={google.nonceHash} getCaptchaToken={captcha ? gate.getToken : undefined} />}
+      {google && <GoogleReauthButton clientId={google.clientId} nonceHash={google.nonceHash} />}
       {google && hasPassword && <AuthDivider label="or" />}
-      <form action={formAction} onSubmit={(e) => gate.guard(e)} className="flex flex-col gap-4" data-delete-password-form="">
-        <input type="hidden" name={UNDERSTOOD_FIELD} value="1" />
-        {hasPassword && <PasswordField id="delete-password" name="password" label="Password" autoComplete="current-password" />}
-        {hasPassword && (
+      {hasPassword && (
+        <form action={formAction} onSubmit={(e) => gate.guard(e)} onFocus={gate.start} className="flex flex-col gap-4" data-delete-password-form="">
+          <input type="hidden" name={UNDERSTOOD_FIELD} value="1" />
+          <PasswordField id="delete-password" name="password" label="Password" autoComplete="current-password" />
+          {captcha && (
+            <SecuritySlot
+              interactive={gate.interactive}
+              card={
+                gate.phase === "failed" && (
+                  <SecurityCheckCard
+                    onRetry={gate.retry}
+                    errorCode={gate.errorCode}
+                    fallback={google ? { label: "Continue with Google instead", onClick: focusGoogleButton } : undefined}
+                  />
+                )
+              }
+            >
+              <TurnstileWidget siteKey={captcha.siteKey} action="login" resetKey={state} onToken={gate.onToken} onStatus={gate.onStatus} onInteractive={gate.onInteractive} onError={gate.onError} controlsRef={gate.controlsRef} />
+            </SecuritySlot>
+          )}
           <button type="submit" className={DANGER_CLASS} aria-busy={isPending} data-delete-submit="">
             {isPending ? "Deleting…" : "Delete my account"}
           </button>
-        )}
-        {gate.phase === "waiting" && <SecurityWaiting />}
-        {gate.phase === "failed" && <SecurityCheckCard onRetry={gate.retry} />}
-        {captcha && <TurnstileWidget siteKey={captcha.siteKey} action="login" resetKey={state} onToken={gate.onToken} onStatus={gate.onStatus} resetRef={gate.resetRef} />}
-        {captcha && <CloudflareLine />}
-      </form>
+          {gate.phase === "waiting" && !gate.interactive && <SecurityWaiting />}
+          {captcha && <CloudflareLine />}
+        </form>
+      )}
       <p className="text-center text-body-sm text-cl-slate">You&apos;ll be signed out on all devices.</p>
     </div>
   );
 }
 
-function GoogleReauthButton({ clientId, nonceHash, getCaptchaToken }: { clientId: string; nonceHash: string; getCaptchaToken?: () => string | undefined }) {
+function GoogleReauthButton({ clientId, nonceHash }: { clientId: string; nonceHash: string }) {
   const slot = useRef<HTMLDivElement>(null);
   const initialised = useRef(false);
   const [pending, startTransition] = useTransition();
@@ -70,7 +87,7 @@ function GoogleReauthButton({ clientId, nonceHash, getCaptchaToken }: { clientId
         const credential = response.credential;
         startTransition(async () => {
           // success redirects on the server; only a fixed-code failure comes back → full reload (fresh nonce)
-          const r = await confirmDeleteWithGoogleAction(credential, "1", getCaptchaToken?.());
+          const r = await confirmDeleteWithGoogleAction(credential, "1");
           if (!r) return;
           setFailed(true);
           window.location.replace(`${DELETE_CONFIRM_PATH}?${UNDERSTOOD_FIELD}=1&e=${encodeURIComponent(r.code ?? "google-failed")}`);
@@ -87,12 +104,12 @@ function GoogleReauthButton({ clientId, nonceHash, getCaptchaToken }: { clientId
       width: Math.min(Math.max(slot.current.offsetWidth, 200), 400),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- set up ONCE per page (a fresh nonce needs a full reload)
-  }, [clientId, nonceHash, getCaptchaToken]);
+  }, [clientId, nonceHash]);
 
   return (
     <div className="flex flex-col gap-3" data-google-reauth="">
       <Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" onReady={setUp} />
-      <div role="group" aria-label="Continue with Google" aria-busy={pending} className="flex min-h-12 w-full items-center justify-center">
+      <div role="group" aria-label="Continue with Google" aria-busy={pending} tabIndex={-1} data-google-group="" className="flex min-h-12 w-full items-center justify-center outline-none">
         <div ref={slot} className="w-full max-w-[400px]" data-google-slot="" />
       </div>
       {(pending || failed) && (
