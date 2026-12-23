@@ -1,33 +1,16 @@
 import Link from "next/link";
-import { DELETE_CONFIRM_PATH, DELETE_START_PATH, UNDERSTOOD_FIELD, UNDO_DAYS, daysLeft, formatEraseDate, type DeleteErrorCode } from "@/lib/privacy/account-deletion";
+import { DELETE_CONFIRM_PATH, UNDERSTOOD_FIELD, UNDO_DAYS, daysLeft, formatEraseDate, type DeleteErrorCode } from "@/lib/privacy/account-deletion";
 import { AmberBox, DANGER_OUTLINE_CLASS, DeletionScreen, ErrorBox, HappensItem, PRIMARY_CLASS, QUIET_CLASS } from "@/components/privacy/deletion-ui";
 import { DeleteConfirmForm } from "@/components/privacy/delete-confirm-form";
 
 /**
  * PRIVACY-1 Phase A (mockup 127): the five deletion screens as plain views — no session, no database, no flag. The
  * pages (app/(site)/settings/…, app/(site)/account/…) load the data and decide WHICH screen to show; these only draw
- * it, so a local fixture build can show the exact same screens without a sign-in (owner screenshots).
+ * it, so a local fixture build can show the exact same screens without a sign-in (owner screenshots). Screen 1 (the
+ * Settings group) lives in privacy-settings-section.tsx: the profile page must not load the confirm form's code.
  */
 
 type FormAction = (formData: FormData) => void | Promise<void>;
-
-/** screen 1: Settings › Profile, the Privacy group (flag on) — a red text link, never a button */
-export function PrivacySettingsSection() {
-  return (
-    <section aria-labelledby="privacy-settings" className="flex flex-col gap-1 border-t border-line pt-6" data-delete-account="in-app">
-      <h2 id="privacy-settings" className="text-h3 font-semibold text-fg">
-        Privacy
-      </h2>
-      <p className="flex min-h-12 items-center justify-between gap-3 text-body text-fg-secondary" data-download-data="soon">
-        <span>Download my data</span>
-        <span className="text-body-sm text-fg-muted">Coming soon</span>
-      </p>
-      <Link href={DELETE_START_PATH} className="focus-ring inline-flex min-h-12 w-fit items-center rounded-badge font-medium text-danger-700 underline-offset-2 hover:underline" data-delete-link="">
-        Delete my account
-      </Link>
-    </section>
-  );
-}
 
 /** screen 2: "What happens" + one tick. A plain GET form: the tick travels to the confirm screen as ?understood=1 */
 export function WhatHappensScreen({ coins, pro }: { coins: number; pro: boolean }) {

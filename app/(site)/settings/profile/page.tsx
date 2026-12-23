@@ -7,7 +7,7 @@ import { getSessionState } from "@/lib/auth/session-state";
 import { isProfilesEnabled } from "@/lib/profile/flag";
 import { loadOwnProfile } from "@/lib/profile/server";
 import { isAccountDeletionEnabled } from "@/lib/privacy/account-deletion";
-import { PrivacySettingsSection } from "@/components/privacy/deletion-screens";
+import { PrivacySettingsSection } from "@/components/privacy/privacy-settings-section";
 
 export const dynamic = "force-dynamic";
 

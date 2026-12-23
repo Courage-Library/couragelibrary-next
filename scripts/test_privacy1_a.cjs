@@ -74,6 +74,7 @@ const F = {
   form: 'components/privacy/delete-confirm-form.tsx',
   ui: 'components/privacy/deletion-ui.tsx',
   screens: 'components/privacy/deletion-screens.tsx',
+  section: 'components/privacy/privacy-settings-section.tsx',
   route: 'app/api/cron/account-erase/route.ts',
   wf: '.github/workflows/account-erase.yml',
   wrangler: 'wrangler.jsonc',
@@ -172,10 +173,11 @@ function checkFlag(S) {
   if (!/isAccountDeletionEnabled\(\) \?/.test(p)) why.push('Settings does not branch on the flag');
   if (!p.includes('"mailto:support@couragelibrary.in?subject=Account%20deletion%20request"')) why.push('the e-mail request (flag off) is gone');
   if (!/isAccountDeletionEnabled\(\) \? \(\s*<PrivacySettingsSection \/>/.test(p)) why.push('Settings does not show the Privacy group when on');
-  const sec = S[F.screens].slice(S[F.screens].indexOf('export function PrivacySettingsSection'), S[F.screens].indexOf('export function WhatHappensScreen'));
+  const sec = S[F.section];
+  if (!/import \{ PrivacySettingsSection \} from "@\/components\/privacy\/privacy-settings-section";/.test(p)) why.push('Settings must import the small section file (not the deletion screens: ROUTE-JS-BUDGET)');
   if (!/href=\{DELETE_START_PATH\}[^>]*text-danger-700/.test(sec) || !/>\s*Delete my account\s*</.test(sec) || /<button/.test(sec)) why.push('the red "Delete my account" text link');
   if (!/Download my data/.test(sec) || !/Coming soon/.test(sec)) why.push('"Download my data · Coming soon"');
-  if (/isAccountDeletionEnabled|createServerSupabaseClient|deletionStatus|\.rpc\(/.test(S[F.screens])) why.push('the screen views load data or read the flag (pages decide)');
+  if (/isAccountDeletionEnabled|createServerSupabaseClient|deletionStatus|\.rpc\(/.test(S[F.screens] + S[F.section])) why.push('the screen views load data or read the flag (pages decide)');
   for (const f of [F.startPage, F.confirmPage]) if (!/if \(!isAccountDeletionEnabled\(\)\) notFound\(\);/.test(S[f])) why.push(`${f}: no 404 while off`);
   if (/isAccountDeletionEnabled/.test(S[F.restorePage])) why.push('restore depends on the flag');
   return why;
@@ -266,7 +268,8 @@ const BROKEN = [
   ['copy changed', 'PA-08', () => checkCopy({ ...SRC, [F.screens]: SRC[F.screens].split('Restore my account').join('Undo') })],
   ['page renders another view', 'PA-08', () => checkCopy({ ...SRC, [F.pendingPage]: SRC[F.pendingPage].replace('return <PendingScreen ', 'return <RestoreScreen ') })],
   ['restore view without the form tap', 'PA-04', () => checkService({ ...SRC, [F.screens]: SRC[F.screens].replace('<form action={restoreAction}>', '<form>') })],
-  ['red link turned into a button', 'PA-05', () => checkFlag({ ...SRC, [F.screens]: SRC[F.screens].replace('        Delete my account\n      </Link>', '        <button>Delete my account</button>\n      </Link>') })],
+  ['red link turned into a button', 'PA-05', () => checkFlag({ ...SRC, [F.section]: SRC[F.section].replace('        Delete my account\n      </Link>', '        <button>Delete my account</button>\n      </Link>') })],
+  ['Settings imports the heavy screens file', 'PA-05', () => checkFlag({ ...SRC, [F.profile]: SRC[F.profile].replace('@/components/privacy/privacy-settings-section', '@/components/privacy/deletion-screens') })],
   ['Settings no longer shows the group', 'PA-05', () => checkFlag({ ...SRC, [F.profile]: SRC[F.profile].replace('<PrivacySettingsSection />', '<span />') })],
   ['view reads the flag', 'PA-05', () => checkFlag({ ...SRC, [F.screens]: SRC[F.screens] + '\nisAccountDeletionEnabled();' })],
   ['blocked account gets the flow', 'PA-08', () => checkCopy({ ...SRC, [F.confirmPage]: SRC[F.confirmPage].replace('if (status.blocked) return <AskTheOwner />;', '') })],
