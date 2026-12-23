@@ -2,7 +2,7 @@
 
 - **Severity:** production, staff-facing. Students, sign-in and the public site were not affected. No data was lost or
   changed by the fault.
-- **Status:** OPEN until migration 185 is applied and verified (fix time below).
+- **Status:** resolved 2026-12-23 20:30 UTC (migration 185). Window: 17:06 → 20:30 UTC, about 3 h 24 min.
 
 ## What happened
 
@@ -13,7 +13,8 @@
 | 19:22 | The release's live dispatch 51417945407 starts (3c89a336, `admin_mfa=true`). |
 | ~19:25 | Every signed-in gate fails at its first step (`QS-NETWORK`): the QA session helper finds the QA account through `auth.admin.listUsers`, which now returns 500. |
 | after the run | Read-only diagnosis: `listUsers` → 500 and `getUserById(Deleted user)` → 500. A column-by-column comparison (names and NULL / empty / set only, no values) shows four text columns NULL on that row and on no other account. |
-| (fix) | Migration 185 sets the four columns to `''`; `listUsers` and `getUserById` → 200. **Window ends.** |
+| 20:27 | Owner GO for 185. CI idle → backup `pre-185-2026-12-23T20-27-41-resilient` (verified 100%, no session left open) → TLS 3/3 → PRIVACY-185-LIVE `--pre` ALL PASS (the check fails on exactly the 4 columns before 185; after it the whole row matches; the other 42 accounts byte-identical) → dry run OK. |
+| 20:30 | Migration 185 APPLIED + ledger. `listUsers` → 200 (43 users), `getUserById(Deleted user)` → 200. PRIVACY-185-LIVE ALL PASS (A-1), PRIVACY-181-LIVE ALL PASS 27 (A-1 / A-2). **Window ends.** |
 
 ## Impact
 

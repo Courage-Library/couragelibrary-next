@@ -1,6 +1,6 @@
 # ACCOUNT-DELETION-DESIGN-2: self-serve account deletion (PRIVACY-1 Phase A)
 
-**Status:** migration 181 APPLIED to production on 23 Dec 2026 (17:06Z; backup `pre-181-2026-12-23T17-02-53-resilient`). The code waits for "release". Both switches are OFF. Apply record: `docs/ops/BACKLOG.md` (PRIVACY-1 Phase A).
+**Status:** migration 181 APPLIED to production on 23 Dec 2026 (17:06Z; backup `pre-181-2026-12-23T17-02-53-resilient`). Migration 185 (INC-11 fix-forward, 23 Dec 2026 20:30Z) gives the "Deleted user" row the auth.users shape Supabase expects. Released to production 3c89a336. Both switches are OFF. Apply record: `docs/ops/BACKLOG.md` (PRIVACY-1 Phase A).
 **Date:** 2026-12-21.
 **Replaces:** ACCOUNT_DELETION_DESIGN_1.md (2026-11-12, design only).
 **Owner decisions (20 Dec 2026):**

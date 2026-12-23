@@ -23,7 +23,11 @@ Each item has an owner condition. It is not started until the architect schedule
     USERNAME-1 ALL PASS on the replaced fn_public_identities; SECDEF ratchet 8/8, SECDEF-S2-1 7/7; db:types:check OK.
   - Post-apply change: markers removed, types regenerated (181's objects only), TYPES-1:C-PRIVACY-181 removed (typed
     client), SERVICE-ROLE-RPC-GRANTS 4 calls quarantined → session (3) / service_role (1), PRIVACY-181-LIVE in the dbfree shard.
-- **Next:** "release" (push, deploy + smoke, ONE full dispatch with admin_mfa=true); then the switches, after a probe run.
+- **Released 23 Dec 2026:** main + production 3c89a336 (57921407 + the route-entries pin fix-forward). Dispatch 51417945407 red →
+  **INC-11** (`docs/ops/incidents/INC-11.md`): 181's Deleted-user row had 4 NULL token columns, so Supabase Auth's
+  admin listUsers / getUserById returned 500 from 17:06Z. **Migration 185** (owner GO) applied 20:30Z: listUsers and
+  getUserById 200; PRIVACY-185-LIVE (whole row shape + Auth admin API) and PRIVACY-181-LIVE A-1 / A-2 joined the gates.
+- **Next:** push 185's change, rerun ONLY the failed jobs of 51417945407; then the switches, after a probe run.
 - **Owner decisions (21 Dec):** one shared "Deleted user" account; interim wording "Payment records and invoices are kept as the law requires." (final after the CA); the approved security-gate changes are listed in the design doc §6.
 - **DB slot order:** RBAC R-M → RBAC-RB (180) → PRIVACY-1 (181).
 
