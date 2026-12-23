@@ -372,7 +372,7 @@ function client() {
         await request(f);
         await q(`update public.account_deletion_requests set requested_at = now() - interval '8 days', erase_after = now() - interval '1 minute' where user_id = $1`, [f]);
         await q(`create function pg_temp.privacy181_refuse() returns trigger language plpgsql as $$ begin raise exception 'gate refusal'; end $$`); // LIVE-GATE-NO-DDL: --pre / --local only
-        await q(`create trigger privacy181_refuse before delete on public.user_streaks for each row execute function pg_temp.privacy181_refuse()`); // LIVE-GATE-NO-DDL: --pre / --local only
+        if (PRE || LOCAL) await q(`create trigger privacy181_refuse before delete on public.user_streaks for each row execute function pg_temp.privacy181_refuse()`); // LIVE-GATE-NO-DDL: --pre / --local only (inside if (FULL); the guard repeated on the line for the I-5 scanner)
         const e = await erase();
         const [st] = await q(`select status, attempts, last_error, next_attempt_at > now() + interval '19 hours' later,
             (select count(*) from auth.users where id = $1)::int u, (select count(*) from public.user_profiles where id = $1 and not is_active)::int p

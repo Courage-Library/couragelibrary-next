@@ -51,6 +51,9 @@ const CYCLE_YEARS = Object.freeze({
   'VAULT-HEALTH': 2052,
   'SCG-SC7': 2053,
   'SEC-HARDEN-167': 2054,
+  // PRIVACY-181-LIVE (dbfree, 23 Dec 2026): its own rolled-back cycle → pattern → template → mocks for E-2 (written inline,
+  // not through qaFixtureMock); listed so no other gate takes the year (LIVE-ISOLATION-1 I-3)
+  'PRIVACY-181': 2071,
 });
 
 async function qaBankTopic(q) {
