@@ -9,7 +9,8 @@
  *         the redirect is noindex; no flag check (a pending account is never stuck)
  *   PA-03 confirm actions: the password is checked against the SESSION's e-mail (never one from the form); Google: own
  *         identity checked BEFORE the nonce is spent and the token exchanged; the same user id after; the request only
- *         after the re-check; then a local sign-out; nothing sensitive logged
+ *         after the re-check; then a local sign-out; nothing sensitive logged; Turnstile on the password path only, none on
+ *         the Google path (AUTH-HARDEN-1 decision 2; owner OK for this re-pin 23 Dec 2026)
  *   PA-04 database calls: exactly the 4 functions of 181, no user id ever sent, the tick sent as true only after the
  *         re-check; restore = an explicit form action (never on sign-in)
  *   PA-05 flag + entry: ACCOUNT_DELETION_ENABLED default "false" in wrangler.jsonc; Settings keeps the e-mail request
@@ -138,9 +139,14 @@ function checkConfirm(S) {
   if (!/formData\.get\(UNDERSTOOD_FIELD\) !== "1"/.test(pw)) why.push('password path: the tick is not required');
   if (!/data\?\.user\?\.id !== user\.id/.test(pw)) why.push('password path: user id not compared');
   const gg = c.slice(c.indexOf('export async function confirmDeleteWithGoogleAction'), c.indexOf('function logFailure'));
-  const order = ['isWellFormedIdToken(credential)', 'checkCaptchaToken(captchaToken)', 'currentUser(supabase)', 'isOwnGoogleSubject(user, sub)', 'consumeNonce()', 'signInWithIdToken(', 'data.user.id !== user.id', 'finish(supabase)'].map((k) => gg.indexOf(k));
+  const order = ['isWellFormedIdToken(credential)', 'currentUser(supabase)', 'isOwnGoogleSubject(user, sub)', 'consumeNonce()', 'signInWithIdToken(', 'data.user.id !== user.id', 'finish(supabase)'].map((k) => gg.indexOf(k));
   if (!order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1]))) why.push(`Google order changed: ${order}`);
   if (!/understood !== "1"/.test(gg)) why.push('Google path: the tick is not required');
+  // AUTH-HARDEN-1 decision 2 applied to the delete re-check (owner OK 23 Dec 2026, PA-03 re-pin): NO Turnstile token on the
+  // Google path — Supabase never captcha-checks an ID-token sign-in; the checks are Google's token, own subject, nonce
+  if (/captcha/i.test(gg)) why.push('Google path: a captcha token is read or forwarded (AUTH-HARDEN-1 decision 2: none)');
+  const pwc = c.slice(c.indexOf('export async function confirmDeleteWithPasswordAction'), c.indexOf('function isOwnGoogleSubject'));
+  if (!/checkCaptchaToken\(formData\.get\(CAPTCHA_FIELD\)\)/.test(pwc) || !/captchaToken: captcha\.token/.test(pwc)) why.push('password path: the Turnstile token is not checked and forwarded');
   const fin = c.slice(c.indexOf('async function finish'), c.indexOf('export async function confirmDeleteWithPasswordAction'));
   const f = ['requestDeletion(supabase)', 'signOut({ scope: "local" })', 'redirect('].map((k) => fin.indexOf(k));
   if (!f.every((x, i) => x > 0 && (i === 0 || x > f[i - 1]))) why.push('finish: request → local sign-out → redirect order');
@@ -255,6 +261,8 @@ const BROKEN = [
   ['restore gate behind the flag', 'PA-02', () => checkMiddleware({ ...SRC, [F.mw]: SRC[F.mw].replace('if (session.state === "user" && needsRestoreGate(', 'if (isAccountDeletionEnabled() && session.state === "user" && needsRestoreGate(') })],
   ['e-mail from the form', 'PA-03', () => checkConfirm({ ...SRC, [F.confirm]: SRC[F.confirm].replace('{ email: user.email,', '{ email: String(formData.get("email")),') })],
   ['nonce spent before the identity check', 'PA-03', () => checkConfirm({ ...SRC, [F.confirm]: SRC[F.confirm].replace('  const nonce = await consumeNonce();\n', '').replace('  const sub = tokenSubject(credential);', '  const nonce = await consumeNonce();\n  const sub = tokenSubject(credential);') })],
+  ['captcha token back on the Google path', 'PA-03', () => checkConfirm({ ...SRC, [F.confirm]: SRC[F.confirm].replace('token: credential, nonce });', 'token: credential, nonce, options: { captchaToken: "x" } });') })],
+  ['password path without Turnstile', 'PA-03', () => checkConfirm({ ...SRC, [F.confirm]: SRC[F.confirm].replace('checkCaptchaToken(formData.get(CAPTCHA_FIELD))', 'checkCaptchaToken("ok")') })],
   ['no user id compare (Google)', 'PA-03', () => checkConfirm({ ...SRC, [F.confirm]: SRC[F.confirm].replace('if (data.user.id !== user.id) {', 'if (false) {') })],
   ['request before the sign-out order broken', 'PA-03', () => checkConfirm({ ...SRC, [F.confirm]: SRC[F.confirm].replace('    await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);\n    redirect(`${PENDING_PATH}', '    redirect(`${PENDING_PATH}') })],
   ['user id sent to the database', 'PA-04', () => checkService({ ...SRC, [F.service]: SRC[F.service].replace('{ p_understood: true }', '{ p_understood: true, p_user_id: "x" }') })],
