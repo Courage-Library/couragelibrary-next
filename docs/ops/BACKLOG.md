@@ -50,6 +50,10 @@ carries the old var name, so /api/health keeps working only if the reader accept
 - **Seen again:** train dispatch 51040732734 (f4674ccb, flag OFF) attempt 1: live-journeys QA-SESSION-PROBE
   (`QS-MFALISTFAILED-400`, `QS-MFASETSESSIONFAILED-400`, Q-03) and pages SMOKE-ADMIN-PAGES (`QS-MFACODEREJECTED`); the
   owner-ordered rerun of the two jobs was green (attempt 2).
+- **Seen again (flag ON):** RBAC-RB dispatch 51208571607 (d25fffff, admin_mfa=true, 2026-12-23) attempt 1, shard pages
+  only: QA-SESSION-PROBE 2/4 (`QS-MFASETSESSIONFAILED-400`, `QS-MFALISTFAILED-400`, Q-03); DIAG `QS-MFASTEPFAILED`
+  step=setsession and step=listfactors, both status=400 code=other (no named Auth code). The same probe passed 4/4 in
+  live-journeys of that run. Owner-ordered rerun of the pages job green (attempt 2); GATE-COUNTS 117/117.
 - **CI-only fix (ci/mfa-retry-smoke, owner 2026-12-22):** `elevateToAal2` retries a REFUSED code up to 3 attempts (exact ms
   to the next 30 s step + random 2–12 s) and prints one safe line per refusal (`DIAG QS-MFAREFUSED attempt status code`,
   WARN `QS-MFARETRY` on recovery). A failed set-session / list-factors step is NOT retried (those are most of the 400s
