@@ -141,6 +141,10 @@ carries the old var name, so /api/health keeps working only if the reader accept
 
 **Priority HIGH (owner 2026-12-24):** next after ONBOARD-1 Phase C, as its own small CI-only lane.
 
+**Status (2026-12-24): fix BUILT in MFA-LIST-400-FIX** (worktree cl-mfa-list-400, branch ci/mfa-list-400-fix, local; push on
+the owner's "release", one full dispatch proves it). Closes after that dispatch and the next nightly are green with no
+`QS-MFASESSIONGONE` that did not recover. Details at the end of this entry.
+
 - **Root cause (read-only investigation, 2026-12-24):** Supabase Auth itself. Every successful TOTP verify runs
   `InvalidateSessionsWithAALLessThan(user, aal2)` inside the verify transaction (supabase/auth `internal/api/mfa.go`,
   verifyTOTPFactor): it DELETES every session of that user whose aal is below aal2. The live shards start in the same
@@ -212,6 +216,34 @@ carries the old var name, so /api/health keeps working only if the reader accept
 - **Seen again (24 Dec 2026, nightly 51478440276 on d8c8d445):** shard db only, QA-SESSION-PROBE `QS-MFACODEREJECTED-400`
   + Q-03 at 01:05:05Z, diag `QS-MFAREFUSED` attempts 1–3 status 400 code=other; the other five probes passed in the same
   minute (dbfree 01:04:49Z). Same pattern as 21 Dec. Still OPEN; a security-path gate, so it blocks.
+- **Seen again (24 Dec 2026, FORM-VALIDATION-STYLE dispatch 51666867095 on 9727abda, admin_mfa=true):** shard db only,
+  QA-SESSION-PROBE `QS-MFACODEREJECTED-400` + Q-03 (3/4), DIAG `QS-MFAREFUSED` attempts 1–3 status=400 code=other; every
+  other job green. Owner-ordered rerun of the db job green (attempt 2).
+- **Corrected root cause for `QS-MFACODEREJECTED` (read-only, 24 Dec 2026): NOT a refused code — the same deleted session.**
+  supabase-js (auth-js 2.109.0, `lib/fetch.js` handleError) turns the server's 403 `session_not_found` ("Session from
+  session_id claim in JWT does not exist") into `AuthSessionMissingError`: status 400, NO error code. That is exactly the
+  "400 code=other" of QS-MFAREFUSED (and of the earlier QS-MFASETSESSIONFAILED / QS-MFALISTFAILED, text=Auth_session_missing).
+  Ruled out: (a) replay — verifyTOTPFactor validates with `totp.ValidateCustom` (30 s period, skew 1) and keeps no list of
+  used codes; a wrong or reused code is 422 `mfa_verification_failed` WITH a code; (b) runner clock skew — would also be
+  that 422 (skew is now logged anyway); (c) same window — the 3 attempts already ran in 3 different 30 s windows with a
+  fresh code each, but all on the same deleted session, so they could never recover. The 21 Dec open question ("does
+  Supabase refuse a code another session already used?") is answered: no.
+- **Fix — MFA-LIST-400-FIX (owner approved 2026-12-24, items 1–7; CI-only):**
+  1. `elevateToAal2`: a gone session (AuthSessionMissingError / session_not_found) at set-session, list-factors or verify is
+     never retried on the same tokens; the next round mints a FRESH AAL1 session (new magic link) and verifies right after,
+     at most 3 rounds, a random 2–12 s before each mint (DIAG `QS-MFASESSIONGONE`, WARN `QS-MFASESSIONRETRY`, else
+     `QS-MFASESSIONGONE-400`). A refused code (422) and other step errors keep their old paths.
+  2. One fresh AAL2 sign-in per identity per job: the probe's Q-03 uses the job cache (proven usable with getUser).
+  3. DIAG lines carry `window` (TOTP steps since the first code), `err` (error class), `text` (plain words) and `skew`
+     (server Date − local clock, whole s). No codes, secrets, tokens, e-mails or ids.
+  4. Gates: AUTH-HARDEN-1 H-11b (re-pinned, 18/18 controls) + H-11c (17/17), QA-SESSION Q-18 (real qaSession: deleted
+     session → fresh magic link → AAL2; control).
+  5. NO-SHARED-SIGNOUT (offline, new): scripts/live, e2e, ci — only `signOut({ scope: 'local' })`, no
+     `auth.admin.signOut`, the app Sign out only as a throwaway student removed in a finally (22/22 controls).
+  6. NAV-1 S-9 (`test_nav1_student.cjs`, manual run only) signs out a THROWAWAY student (`scripts/live/_throwaway-student.cjs`:
+     nav-signout-<hex>@example.test, 18+ flag, no password, removed through guardedDeleteUser; old leftovers swept), never
+     the shared qa-student. Not in CI, so the dispatch does not run it; proven offline with mocks.
+  7. Shipped with this lane: the unpushed backlog notes 505dd44d + 15eeb5b4 (this entry) and 3dbe7fee (ADMIN-DATA-Z1-RACE).
 
 ## GATE-PIN-DRIFT — scripts/ci/ci-speed1-gate-pin.json is behind main for 5 live gates (found 2026-12-22)
 

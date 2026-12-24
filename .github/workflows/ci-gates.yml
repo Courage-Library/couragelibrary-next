@@ -233,6 +233,7 @@ jobs:
           q CAPTCHA-NEGATIVE-SELFTEST node scripts/live/test_captcha_negative.cjs --self-test || fail=1
           q FORM-VALIDATION-STYLE node scripts/test_form_validation_style.cjs || fail=1
           q AUTH-SIGNED-IN-REDIRECT node scripts/test_auth_signed_in_redirect.cjs || fail=1
+          q NO-SHARED-SIGNOUT node scripts/test_no_shared_signout.cjs || fail=1
           q PLAYER-RESUME node scripts/test_player_resume.cjs || fail=1
           q Q7-REPORT-LINK node scripts/test_q7_report_link.cjs || fail=1
           q AGE-18 node scripts/test_age18.cjs || fail=1

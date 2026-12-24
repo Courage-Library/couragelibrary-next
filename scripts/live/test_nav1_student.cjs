@@ -15,7 +15,9 @@
  *   S-6 keyboard only: skip link first, then the sidebar items in order; Enter follows a link
  *   S-7 reduced motion: no transition; CLS < 0.1 on student pages (390 + 1280)
  *   S-8 the cached pages stay visitor pages for a signed-in user ("Go to dashboard", no student shell)
- *   S-9 Sign out (the existing flow) signs the QA student out
+ *   S-9 Sign out (the existing flow) signs the student out — as a THROWAWAY student made and removed inside this gate
+ *       (MFA-LIST-400-FIX 6, owner 2026-12-24: the app's Sign out is a global sign-out; on the shared qa-student it would
+ *       end qa-student's sessions in every running job)
  * --shots → JPEG screenshots in docs/design/screens/nav-1/ (QA test identity only — no personal data)
  * Usage: node scripts/live/test_nav1_student.cjs http://localhost:3107 [--shots]
  */
@@ -28,6 +30,7 @@ if (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(BASE).hostname)) throw
 const SHOTS = process.argv.includes('--shots');
 const SHOT_DIR = path.join(ROOT, 'docs', 'design', 'screens', 'nav-1');
 const { qaBrowserLogin } = require(path.join(ROOT, 'scripts/live/qa-session.cjs'));
+const { createThrowawayStudent, throwawayCookies, removeThrowaway } = require(path.join(ROOT, 'scripts/live/_throwaway-student.cjs'));
 const QA = 'qa-student@courage-library.test';
 
 let fails = 0;
@@ -252,19 +255,26 @@ const check = (name, ok, info) => {
     await ctx.close();
   }
 
-  // S-9 Sign out (the existing flow) — last
+  // S-9 Sign out (the existing flow) — last. A THROWAWAY student (never the shared qa-student: the app's Sign out is a
+  // global sign-out), made here and removed in the finally, also when a step fails.
   {
-    const ctx = await newCtx({ viewport: { width: 1280, height: 860 } });
-    const page = await ctx.newPage();
-    await page.goto(BASE + '/dashboard', { waitUntil: 'load' });
-    await page.click('[data-account-toggle]');
-    await page.click('[data-sign-out]');
-    await page.waitForLoadState('load');
-    await page.waitForTimeout(1200);
-    await page.goto(BASE + '/mistakes', { waitUntil: 'load' });
-    const after = await page.evaluate(() => ({ path: location.pathname, shell: !!document.querySelector('[data-student-shell]'), visitor: !!document.querySelector('[data-visitor-header]') }));
-    check('S-9 Sign out: the QA student is signed out (no student shell afterwards)', !after.shell && (after.visitor || /\/auth\/login/.test(after.path)), JSON.stringify(after));
-    await ctx.close();
+    const t = await createThrowawayStudent();
+    try {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+      await ctx.addCookies(await throwawayCookies(t, BASE));
+      const page = await ctx.newPage();
+      await page.goto(BASE + '/dashboard', { waitUntil: 'load' });
+      await page.click('[data-account-toggle]');
+      await page.click('[data-sign-out]');
+      await page.waitForLoadState('load');
+      await page.waitForTimeout(1200);
+      await page.goto(BASE + '/mistakes', { waitUntil: 'load' });
+      const after = await page.evaluate(() => ({ path: location.pathname, shell: !!document.querySelector('[data-student-shell]'), visitor: !!document.querySelector('[data-visitor-header]') }));
+      check('S-9 Sign out: the throwaway student is signed out (no student shell afterwards)', !after.shell && (after.visitor || /\/auth\/login/.test(after.path)), JSON.stringify(after));
+      await ctx.close();
+    } finally {
+      await removeThrowaway(t);
+    }
   }
 
   await browser.close();
