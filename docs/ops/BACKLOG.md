@@ -120,6 +120,31 @@ carries the old var name, so /api/health keeps working only if the reader accept
 
 ## MFA-LIST-400-INTERMITTENT — qa-staff factor list returns 400 in some shards (owner 2026-12-21)
 
+**Priority HIGH (owner 2026-12-24):** next after ONBOARD-1 Phase C, as its own small CI-only lane.
+
+- **Root cause (read-only investigation, 2026-12-24):** Supabase Auth itself. Every successful TOTP verify runs
+  `InvalidateSessionsWithAALLessThan(user, aal2)` inside the verify transaction (supabase/auth `internal/api/mfa.go`,
+  verifyTOTPFactor): it DELETES every session of that user whose aal is below aal2. The live shards start in the same
+  minute and each mints a fresh AAL1 session for qa-admin / qa-staff (magic link) and then verifies TOTP
+  (QA-SESSION-PROBE in 6 shards, MFA-SIGNOUT-LIVE, any cache miss). Shard B's verify deletes shard A's AAL1 session in
+  the seconds between A's mint and A's verify, so A's setSession / listFactors returns 400 `Auth_session_missing`.
+  The step retry cannot recover: it reuses the same (deleted) token pair. Cached AAL2 sessions are not affected (aal2 is
+  not below aal2), which is why only fresh mints fail.
+- **Ruled out:** global sign-out in the gates (every gate / helper `signOut` is `scope: 'local'`, pinned for qa-session.cjs
+  by test_qa_session.cjs); direct deletes of real auth.sessions / refresh tokens (the AAL2 helper and
+  MFA-SESSION-BOUND-LIVE only touch their own fixture rows inside BEGIN … ROLLBACK); project session settings
+  (Management API read: single session per user OFF, time-box 0, inactivity timeout 0).
+- **Latent hazard found:** `scripts/live/test_nav1_student.cjs` S-9 clicks the app's Sign out (`logoutAction` →
+  `signOut({ scope: "global" })`) as the shared qa-student: it ends every qa-student session everywhere. Not in CI today
+  (manual run only), but it would break any running shard.
+- **Fix (proposed, owner to approve in the lane):** (1) `elevateToAal2`: on a set-session / list-factors failure, mint a
+  FRESH AAL1 session (new magic link) before the next attempt instead of reusing the dead pair, and verify right after
+  the mint; (2) a static gate: no `signOut()` without `scope: 'local'`, no `scope: 'global'/'others'`, no
+  `auth.admin.signOut` and no app Sign-out click on a shared QA identity in scripts/live, scripts/e2e, scripts/ci
+  (S-9 moves to a throwaway stub or a reviewed exception); (3) optional: fewer concurrent fresh mints (probe once per
+  job, reuse the cached AAL2 session). `QS-MFACODEREJECTED` (dispatch 50847259007) is a different signature and is not
+  explained by this; keep it in the entry.
+
 - **Seen:** R-M dispatch 50780404309 (admin_mfa=true, bd714bd8). qa-staff reached AAL2 in the security, pages and journeys
   probes, but `mfa.listFactors` returned HTTP 400 (`QS-MFALISTFAILED-400`) in 2 places: QA-SESSION-PROBE in shard
   dbfree, and SMOKE-STAFF-CONTENT in shard pages. Same secret, same factor (1 verified / 0 unverified).
