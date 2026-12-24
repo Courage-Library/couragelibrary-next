@@ -283,7 +283,7 @@ function oc07(art = SRC.art, comp = SRC.comp) {
 }
 function oc08(src = SRC.fixture) {
   const p = [];
-  if (!/if \(process\.env\.VERCEL_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(src)) p.push('fixture guard');
+  if (!/if \(process\.env\.APP_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(src)) p.push('fixture guard');
   if (/createServerSupabaseClient|createAdminServerSupabaseClient|getSessionState|loadSettings|from "@\/app\/\(site\)\/settings\/actions"/.test(src)) p.push('the fixture reads a session / database');
   if (fs.existsSync(path.join(ROOT, 'app/(onboarding-fixture)/dev/settings-fixture/page.tsx'))) p.push('a non-fixture page next to the fixture');
   return p;
@@ -394,7 +394,7 @@ const NCS = [
   ['N-15 a page without the guard → OC-06', () => oc06(SRC.routes, PAGES.map((x, i) => (i === 2 ? brk(SRC[`page:${x}`], 'await settingsPage("/settings/study-plan")', 'await Promise.resolve(null as never)') : SRC[`page:${x}`])))],
   ['N-16 a colour literal in the avatar component → OC-07', () => oc07(SRC.art, SRC.comp.replace('className="fill-cl-blue-tint"', 'fill="#EEF0FF"'))],
   ['N-17 tiger art → OC-07', () => oc07(SRC.art.replace('  butterfly: {', '  tiger: {\n  },\n  butterfly: {'))],
-  ['N-18 the fixture without its production guard → OC-08', () => oc08(brk(SRC.fixture, 'if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();', ''))],
+  ['N-18 the fixture without its production guard → OC-08', () => oc08(brk(SRC.fixture, 'if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();', ''))],
   ['N-19 coins in the copy → OC-09', () => oc09(SRC.copy.replace('saved: "Saved."', 'saved: "Saved. +50 coins"'))],
   ['N-20 not in the CI list → OC-10', () => oc10(SRC.ci.replace('q ONBOARD-1-C node', 'q ONBOARD-1-X node'))],
   ['N-21 the language action writes username too → OC-05', () => oc05(brk(SRC.actions, '.update({ language_preference: input.language }', '.update({ language_preference: input.language, username: "x" }'))],

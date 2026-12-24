@@ -80,7 +80,7 @@ export function AvatarForm({ choice, username }: { choice: string | null; userna
           });
         }}
       >
-        {pending ? SETTINGS_COPY.saving : picked === "initials" ? C.useInitials : C.use(ANIMAL_NAME[picked])}
+        {pending ? SETTINGS_COPY.saving : picked === "initials" ? C.useInitials : C.pickAnimal(ANIMAL_NAME[picked])}
       </button>
       <p aria-live="polite" className="mt-2 text-body-sm text-cl-slate">
         {status}

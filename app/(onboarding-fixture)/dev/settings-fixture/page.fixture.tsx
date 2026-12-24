@@ -53,7 +53,7 @@ function fakeOfficial(today: string): Record<string, OfficialDate | null> {
 }
 
 export default async function SettingsFixturePage({ searchParams }: { searchParams: Promise<{ screen?: string; medium?: string; legacy?: string; empty?: string }> }) {
-  if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
+  if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const sp = await searchParams;
   const screen = sp.screen ?? "settings";
   const language = sp.medium === "hi" ? "hi" : "en";

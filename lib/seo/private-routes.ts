@@ -15,6 +15,7 @@ export const PRIVATE_NOINDEX_SOURCES: readonly string[] = [
   "/confirm-age",
   "/onboarding/:path*",
   "/settings/:path*",
+  "/profile", // ONBOARD-1 Phase C v3: the signed-in Profile page (the public one is /u/<name>)
   // PRIVACY-1 Phase A: the pending-deletion and restore screens
   "/account/:path*",
   // the signed-in app (personal views; they redirect or show a sign-in prompt to a visitor)

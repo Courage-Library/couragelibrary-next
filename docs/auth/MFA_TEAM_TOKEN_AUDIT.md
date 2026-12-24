@@ -51,6 +51,7 @@ PUBLISH-CONFIRM-LIVE the crash at the first draft).
 | `scripts/live/test_mfa_session_bound.cjs` | MFA-SESSION-BOUND-LIVE, MFA-SIGNOUT-LIVE | converted | the 184 gate; its own deny cases are pinned in Q-11 |
 | `scripts/live/test_mock_medium_live.cjs` | MOCK-MEDIUM-LIVE | not team | a student and anon; the QA admin id only as the fixture publisher (data) |
 | `scripts/live/test_onboard1.cjs` | ONBOARD-1-LIVE | not team | service role, anon, students |
+| `scripts/live/test_onboard1_c.cjs` | ONBOARD-1-C-LIVE | not team | service role, students, and a token with no user (fn_save_study_plan refuses it) |
 | `scripts/live/test_pattern_intake_p1.cjs` | PATTERN-INTAKE-P1-LIVE | not team | an authenticated token with no account (refusal) |
 | `scripts/live/test_pay1_b2a.cjs` | PAY1-B2A-LIVE | service-only refusal | a student and the QA staff → 42501 on the service-only payment functions |
 | `scripts/live/test_pay1_b2b.cjs` | PAY1-B2B-LIVE | not team | the QA admin id only as the fixture publisher (data) |

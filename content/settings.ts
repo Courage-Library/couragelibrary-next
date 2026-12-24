@@ -199,7 +199,7 @@ export const SETTINGS_COPY = {
     gridLabel: "Courage animals",
     initials: "Use my initials",
     initialsNote: "From your username",
-    use: (name: string) => `Use ${name}`,
+    pickAnimal: (name: string) => `Use ${name}`,
     useInitials: "Use my initials",
     current: "Current",
   },
