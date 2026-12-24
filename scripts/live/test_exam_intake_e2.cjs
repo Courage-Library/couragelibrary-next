@@ -136,6 +136,7 @@ async function pool(items, fn) {
       /000179_team_access_switch\.sql$/, // 179 → RBAC-SWITCH-LIVE + RBAC-179 (PINNED-GATES-1)
       /000180_team_overview_read\.sql$/, // 180 → RBAC-180-LIVE + RBAC-180 (PINNED-GATES-1)
       /000181_account_deletion\.sql$/, // 181 → PRIVACY-181-LIVE + PRIVACY-1-A (PINNED-GATES-1; owner 23 Dec 2026)
+      /000182_pay1_p1_catalogue_v2\.sql$/, // 182 → PAY1-P1-LIVE + PAY1-P1 (PINNED-GATES-1; owner 24 Dec 2026)
       /000185_deleted_user_auth_row\.sql$/, // 185 → PRIVACY-185-LIVE (INC-11 fix-forward; owner 23 Dec 2026)
       /000184_mfa_session_bound\.sql$/]; // 184 → MFA-SESSION-BOUND-LIVE + MFA-SIGNOUT-LIVE (PINNED-GATES-1; dispatch 51134986031 L-0a)
     const afterE1 = migs.filter((m) => m.slice(0, 14) > '20261204000154');

@@ -1,6 +1,6 @@
 # MFA team-token audit (MFA-FACTOR-REMOVED-SESSION, owner 2026-12-21)
 
-Every script that sets `request.jwt.claims` (60 audited: 59 on main + the 184 gate; 59 left after EDITOR-LIVE-E07; 60 with RBAC-180-LIVE; 61 with PRIVACY-181-LIVE). With the MFA flag on, a team
+Every script that sets `request.jwt.claims` (60 audited: 59 on main + the 184 gate; 59 left after EDITOR-LIVE-E07; 60 with RBAC-180-LIVE; 61 with PRIVACY-181-LIVE; 62 with PAY1-P1-LIVE). With the MFA flag on, a team
 member's SQL token is refused unless it claims AAL2; after migration 184 it also needs a live AAL2 `auth.sessions` row
 and a verified factor. A script that acts as a team member must therefore use the shared helper
 `scripts/live/_qa-aal2-session.cjs` (a real session row inside the gate's rolled-back transaction).
@@ -58,6 +58,7 @@ PUBLISH-CONFIRM-LIVE the crash at the first draft).
 | `scripts/live/test_pay1_b4.cjs` | PAY1-B4-LIVE | not team | a student (AAL1) |
 | `scripts/live/test_pay1_b5.cjs` | PAY1-B5-LIVE | not team | a student (AAL1) |
 | `scripts/live/test_pay1_b6.cjs` | PAY1-B6-LIVE | not team | a student (AAL1); the QA admin id only as data |
+| `scripts/live/test_pay1_p1.cjs` | PAY1-P1-LIVE | not team | anon and fresh students (AAL1) made inside the rolled-back transaction; A-4: anon and a student → 42501 on the service-only payment functions; no QA team id |
 | `scripts/live/test_pay1_revoke.cjs` | PAY1-REVOKE-LIVE | converted | round 1 |
 | `scripts/live/test_privacy1_181.cjs` | PRIVACY-181-LIVE | converted | session rows only; team tokens are refusal checks (PRIVACY-1 migration 181, owner 23 Dec 2026): every auth.sessions row comes from the helper (stand-in accounts of the rolled-back transaction, example.invalid); R-9 refuses a team member and a legacy staff role at AAL1 and at AAL2 (and, --pre / --local, a stand-in Owner at both), because the blocker reads membership / role, never the MFA level; AAL2-FIXTURE after the run |
 | `scripts/live/test_publish_confirm.cjs` | PUBLISH-CONFIRM-LIVE | converted | round 2: admin and staff through the helper; F-2 = the admin token at AAL1 (refused, flag on); F-1 staff now refused for its role |
