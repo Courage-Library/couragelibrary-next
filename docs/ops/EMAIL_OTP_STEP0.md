@@ -4,6 +4,14 @@ Lane: AUTH-HARDEN-1, EMAIL-OTP (after FORM-VALIDATION-STYLE, same branch line). 
 Part 2". Nothing was changed for this report. One read of Supabase's **public** auth settings (the same endpoint the app
 reads, the publishable key, on/off values only), the repo, and public DNS. No sign-up, no e-mail sent, no secrets.
 
+## Owner decisions (24 Dec 2026)
+
+- **"Confirm email" is ON** on the live project couragelibrary-next. The earlier "OFF" screenshot was the old archived
+  project, so that note is withdrawn. No sign-up screen change.
+- **Decision 1:** the first resend is offered at **60 s**, then every 60 s. No Supabase setting changes.
+- **Decision 2:** **no "5 per hour" claim.** A refusal shows the fixed "too many attempts" message. No table, no migration.
+- §1 delivery test: the owner is running it (result pending).
+
 ## 1. Is "Confirm email" on?
 
 **Yes, on the project the app uses.** `GET /auth/v1/settings` on the project in `NEXT_PUBLIC_SUPABASE_URL` answers
