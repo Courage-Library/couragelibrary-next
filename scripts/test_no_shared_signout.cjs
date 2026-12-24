@@ -111,8 +111,8 @@ async function helperProblems(H) {
   const p = [];
   // N-5
   if (!H.THROWAWAY_RX.test(H.throwawayEmail())) p.push('a generated address does not match the throwaway pattern');
-  for (const e of [...QA_EMAILS, 'student@gmail.com', 'nav-signout-a1b2c3d4e5f6@courage-library.test', 'nav-signout-xyz@example.test']) if (H.THROWAWAY_RX.test(e)) p.push(`pattern accepts ${e}`);
-  for (const email of [QA_EMAILS[0], 'student@gmail.com']) {
+  for (const e of [...QA_EMAILS, 'student@example.com', 'nav-signout-a1b2c3d4e5f6@courage-library.test', 'nav-signout-xyz@example.test']) if (H.THROWAWAY_RX.test(e)) p.push(`pattern accepts ${e}`);
+  for (const email of [QA_EMAILS[0], 'student@example.com']) {
     const m = mock({ users: [{ id: 'q1', email }] });
     let refused = false;
     try { await H.removeThrowaway({ id: 'q1', email }, m.deps); } catch (e) { refused = /NOT_A_THROWAWAY/.test(e.code || ''); }
