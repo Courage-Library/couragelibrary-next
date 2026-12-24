@@ -64,6 +64,25 @@ Not in scope (owner decision): the institutes batch forms and the expo feedback 
   restore gate, the noindex / signed-in route lists or the erase job's auth. If it saves the entries, lower the pin in
   the same change.
 
+## ADMIN-DATA-Z1-RACE (owner, 2026-12-25 — ONBOARD-1 Phase C dispatch): Z-1 must count only the gate's own fixtures (OPEN)
+
+- **Why:** dispatch 51635978766 (attempt 1, main 54e7c473) went red on ADMIN-DATA-1-LIVE Z-1 only (live-gates security
+  shard). Z-1 compares WHOLE-TABLE counts of `exam_categories`, `exams`, `exam_cycles` (+ the gate actor's audit rows)
+  read outside its rolled-back transaction. live-journeys runs in parallel and, by design (E2E-FIXTURE-MOCK, owner
+  decision E2, 10 Dec 2026), keeps ONE committed QA fixture mock per run: `scripts/e2e/_e2e-fixture-mock.cjs create`
+  (via `scripts/live/_qa-mock.cjs:96`, an `exam_cycles` row on the inactive QA exam) at the start of the journeys and
+  `… delete` (`_e2e-fixture-mock.cjs:228`) at the end. In attempt 1 ADMIN-DATA-1-LIVE ran 17:55:49–17:57:10Z and
+  E2E-FIXTURE-DELETE finished at 17:56:06Z, inside that window: `exam_cycles` before − 1 = after. Nothing of the gate
+  persisted (read-only check after the run: 0 fixture categories, 0 cycles of year 2100, 0 gate audit rows). The
+  committed fixture is expected; the whole-table count is the fragile part.
+- **Do:** Z-1 counts only what the gate itself can leave behind: categories with the fixture slug prefix
+  (`qa-admin-data-1-fixture`), cycles of its fixture year (2100), and audit rows of its actor
+  (`admin-data-1-gate@courage-library.test`) — not whole tables. Negative controls: a committed row of another gate
+  (an unrelated cycle / category inserted between the two counts) must NOT trip Z-1; a leaked fixture category, a
+  leaked 2100 cycle and a leaked actor audit row must each trip it. Print the before / after numbers in the FAIL line
+  (run-quiet keeps only the check id). Same review for other gates that compare whole-table counts across a run while
+  live-journeys writes committed rows (CI-LEAN-2 CONFLICT_MAP / LIVE-ISOLATION-1 I-2 do not cover count-only readers).
+
 ## WORKER-SERVER-CHUNKS-TREND (owner, 2026-12-24 — ONBOARD-1 Phase C): find what grew in server-chunks (OPEN)
 
 - **Why:** before ONBOARD-1 Phase C, main ae17aaf1 already had `server-chunks` at 4,542 KiB (CI push run
