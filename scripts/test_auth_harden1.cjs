@@ -171,7 +171,11 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
   const call = async (ageConfirmed) => {
     jar.set(core.GOOGLE_NONCE_COOKIE, core.randomRawNonce());
     try {
-      return { result: await actions.signInWithGoogleAction(GOOD_TOKEN, '/dashboard', undefined, ageConfirmed) };
+      const result = await actions.signInWithGoogleAction(GOOD_TOKEN, '/dashboard', undefined, ageConfirmed);
+      // AUTH-SIGNED-IN-REDIRECT (owner 24 Dec 2026): a success RETURNS the safe target (the button leaves with a full page
+      // load) instead of a server redirect — the same "let in, to here" outcome
+      if (result && result.code === 'signed-in') return { redirect: result.to };
+      return { result };
     } catch (e) {
       if (e instanceof RedirectSignal) return { redirect: e.url };
       throw e;

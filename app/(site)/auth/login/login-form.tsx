@@ -14,6 +14,7 @@ import { PasswordField } from "@/components/auth/password-field";
 import { errorSlot } from "@/components/auth/auth-errors";
 import { FormError } from "@/components/forms/form-error";
 import { checkEmail, checkPassword, useFieldCheck } from "@/components/forms/field-check";
+import { leaveForSignedIn } from "@/lib/auth/full-redirect";
 import type { CaptchaConfig } from "@/lib/auth/captcha";
 import type { AuthGoogleConfig } from "@/lib/auth/google-config";
 
@@ -61,6 +62,8 @@ export function LoginForm({ google, captcha = null, signupOpen = false, preview 
   const passwordRef = useRef<HTMLInputElement>(null);
   const alertRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
+    // AUTH-SIGNED-IN-REDIRECT: signed in → leave with a FULL page load (the form never stays on screen)
+    if (state?.code === "signed-in") return leaveForSignedIn(state.to);
     if (!state?.error) return;
     if (slot === "email") emailRef.current?.focus();
     else if (slot === "password") passwordRef.current?.focus();
@@ -124,7 +127,7 @@ export function LoginForm({ google, captcha = null, signupOpen = false, preview 
           </SecuritySlot>
         )}
         <button type="submit" className={PRIMARY_BUTTON_CLASS} aria-busy={isPending} data-auth-submit="">
-          {isPending ? "Signing in…" : "Sign in"}
+          {isPending || state?.code === "signed-in" ? "Signing in…" : "Sign in"}
         </button>
         {phase === "waiting" && !interactive && <SecurityWaiting />}
         {captcha && <CloudflareLine />}

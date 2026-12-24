@@ -270,7 +270,11 @@ async function offline() {
   const GOOD_TOKEN = ['eyJhbGciOiJSUzI1NiJ9', 'eyJzdWIiOiJ4In0', 'c2lnbmF0dXJl'].join('.');
   const call = async (credential, next) => {
     try {
-      return { result: await actions.signInWithGoogleAction(credential, next, CAPTCHA_TOKEN) };
+      const result = await actions.signInWithGoogleAction(credential, next, CAPTCHA_TOKEN);
+      // AUTH-SIGNED-IN-REDIRECT (owner 24 Dec 2026): a success RETURNS the safe target (the button leaves with a full page
+      // load) instead of a server redirect — the same "let in, to here" outcome
+      if (result && result.code === 'signed-in') return { redirect: result.to };
+      return { result };
     } catch (e) {
       if (e instanceof RedirectSignal) return { redirect: e.url };
       throw e;

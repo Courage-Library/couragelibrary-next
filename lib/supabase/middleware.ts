@@ -9,6 +9,7 @@ import { authTimeoutFetch } from "@/lib/supabase/auth-fetch";
 import { AGE_CONFIRM_PATH, isAgeGateEnabled, needsAgeGate } from "@/lib/auth/age-gate";
 import { RESTORE_PATH, isDeletionPendingUser, needsRestoreGate } from "@/lib/privacy/account-deletion";
 import { returnTarget, signedInArea } from "@/lib/auth/signed-in-routes";
+import { isSignedOutOnlyPage, signedInLanding } from "@/lib/auth/signed-out-only";
 import { PRIVATE_NOINDEX_VALUE } from "@/lib/seo/private-routes";
 import { PATHNAME_HEADER } from "@/lib/http/pathname-header";
 
@@ -94,6 +95,21 @@ export async function updateSession(request: NextRequest) {
     target.searchParams.set("next", returnTarget(pathname, request.nextUrl.search));
     const redirectResponse = NextResponse.redirect(target);
     // a middleware redirect does not carry next.config's headers on Cloudflare: these addresses stay noindex (SEO-1)
+    redirectResponse.headers.set("X-Robots-Tag", PRIVATE_NOINDEX_VALUE);
+    supabaseResponse.cookies.getAll().forEach((c) => redirectResponse.cookies.set(c));
+    return redirectResponse;
+  }
+
+  // AUTH-SIGNED-IN-REDIRECT (owner bug 24 Dec 2026): a signed-in GET / HEAD for sign-in, sign-up or forgot-password → a
+  // real 307 to the safe `next` (THE safe-next rule) or /dashboard — never the form inside the student shell. A POST (the
+  // sign-in action itself) passes; "error" (session unreadable) shows the form. /auth/update-password and /auth/confirm
+  // are not in the list (a recovery session is signed in).
+  if (session.state === "user" && pageRequest && isSignedOutOnlyPage(pathname)) {
+    const target = request.nextUrl.clone();
+    const landing = new URL(signedInLanding(request.nextUrl.searchParams.get("next")), target);
+    target.pathname = landing.pathname;
+    target.search = landing.search;
+    const redirectResponse = NextResponse.redirect(target);
     redirectResponse.headers.set("X-Robots-Tag", PRIVATE_NOINDEX_VALUE);
     supabaseResponse.cookies.getAll().forEach((c) => redirectResponse.cookies.set(c));
     return redirectResponse;

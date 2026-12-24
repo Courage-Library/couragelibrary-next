@@ -379,8 +379,9 @@ async function suite(src) {
   });
 
   await test('OB-10 trigger wiring: e-mail + Google sign-in, confirm and the OAuth callback use postLoginTarget', () => {
-    assert(/redirect\(await postLoginTarget\(supabase, target\)\);/.test(read('app/(site)/auth/actions.ts')), 'email login');
-    assert(/redirect\(await postLoginTarget\(supabase, target\)\);/.test(read('app/(site)/auth/google-actions.ts')), 'Google sign-in');
+    // AUTH-SIGNED-IN-REDIRECT (owner 24 Dec 2026): sign-in RETURNS postLoginTarget (the form leaves with a full page load)
+    assert(/return \{ code: "signed-in", to: await postLoginTarget\(supabase, target\) \};/.test(read('app/(site)/auth/actions.ts')), 'email login');
+    assert(/return \{ code: "signed-in", to: await postLoginTarget\(supabase, target\) \};/.test(read('app/(site)/auth/google-actions.ts')), 'Google sign-in');
     const c = read('app/(site)/auth/confirm/route.ts');
     assert(/if \(type === "signup" \|\| type === "email"\) \{\s+const path = await postLoginTarget\(supabase, `\$\{target\.pathname\}\$\{target\.search\}`\);/.test(c), 'confirm route');
     const cb = read('app/(site)/auth/callback/route.ts');

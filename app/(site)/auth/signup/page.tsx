@@ -7,6 +7,7 @@ import { googleConfig } from "@/lib/auth/google-config";
 import { paywallSwitchForDisplay } from "@/lib/access/policy";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { AuthHeading, PRIMARY_BUTTON_CLASS } from "@/components/auth/auth-ui";
+import { redirectIfSignedIn } from "@/lib/auth/signed-out-only-server";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,9 @@ export const dynamic = "force-dynamic";
  * AUTH-UX-1 (owner decision 1): "Sign up with Google" here too — the same button, action and nonce (the middleware mints
  * it for this page as well); the consent box gates it. Inside THE auth layout.
  */
-export default async function SignupPage() {
+export default async function SignupPage(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  // AUTH-SIGNED-IN-REDIRECT: a signed-in visitor goes to the safe `next` or /dashboard (behind the middleware's 307)
+  await redirectIfSignedIn((await props?.searchParams)?.next);
   const [availability, paywall] = await Promise.all([getSignupAvailability(), paywallSwitchForDisplay()]);
   const earlyAccess = paywall === "off";
   if (availability !== "closed") {

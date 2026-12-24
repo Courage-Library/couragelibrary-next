@@ -5,6 +5,7 @@ import { isCaptchaEnabled, turnstileSiteKey } from "@/lib/auth/captcha";
 import { getSignupAvailability } from "@/lib/auth/signup-availability";
 import { paywallSwitchForDisplay } from "@/lib/access/policy";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { redirectIfSignedIn } from "@/lib/auth/signed-out-only-server";
 
 /**
  * Sign-in page. AUTH-1 2b-1 (decision #66): when the server-evaluated Google flag is on, the middleware has minted a
@@ -28,7 +29,9 @@ function signupOpen(): Promise<boolean> {
   ]);
 }
 
-export default async function LoginPage() {
+export default async function LoginPage(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  // AUTH-SIGNED-IN-REDIRECT: a signed-in visitor goes to the safe `next` or /dashboard (behind the middleware's 307)
+  await redirectIfSignedIn((await props?.searchParams)?.next);
   const [google, open, paywall] = await Promise.all([googleConfig(), signupOpen(), paywallSwitchForDisplay()]);
   const captcha = isCaptchaEnabled() ? { siteKey: turnstileSiteKey() as string } : null;
   return (

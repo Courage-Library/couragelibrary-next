@@ -129,8 +129,11 @@ export async function AppShell({ children }: { children: ReactNode }) {
   );
 
   // NAV-1 Stage B (owner: navigation BY SESSION): a signed-in user gets THE student shell on every per-request page;
-  // admin keeps its own layout (unchanged)
-  if (account && !pathname.startsWith("/admin")) {
+  // admin keeps its own layout (unchanged). AUTH-SIGNED-IN-REDIRECT (owner bug 24 Dec 2026): never around the four auth
+  // pages — a signed-in visitor of sign-in / sign-up / forgot is sent away (middleware 307 + page guard), and a recovery
+  // session on /auth/update-password gets the plain auth layout
+  const authPage = isAuthFooterPage(pathname);
+  if (account && !pathname.startsWith("/admin") && !authPage) {
     return (
       <>
         {skip}
@@ -155,6 +158,7 @@ export async function AppShell({ children }: { children: ReactNode }) {
       {/* UX-FIX-1: start actions point to /auth/signup only while public sign-up is open (streamed: never awaited here).
           NAV-1 Stage A: no session → THE visitor header (admin: none — admin has its own layout). */}
       {!account && !pathname.startsWith("/admin") && <SignedOutHeader pathname={pathname} />}
+      {/* AUTH-SIGNED-IN-REDIRECT: a signed-in visitor of an auth page gets no header (neither the visitor nor the student one) */}
       {session.state === "error" && <SessionUnavailableBanner />}
       <main id="main-content" tabIndex={-1} className="min-h-dvh flex-1 outline-none">
         {content}

@@ -3,6 +3,7 @@ import { isCaptchaEnabled, turnstileSiteKey } from "@/lib/auth/captcha";
 import { isGoogleSignInEnabled } from "@/lib/auth/google-flag";
 import { paywallSwitchForDisplay } from "@/lib/access/policy";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { redirectIfSignedIn } from "@/lib/auth/signed-out-only-server";
 
 /**
  * Password-reset request page. AUTH-1 2b-2: a server page so the Turnstile flag is evaluated on the server; flag on →
@@ -12,7 +13,9 @@ import { AuthShell } from "@/components/auth/auth-shell";
  */
 export const dynamic = "force-dynamic";
 
-export default async function ForgotPasswordPage() {
+export default async function ForgotPasswordPage(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  // AUTH-SIGNED-IN-REDIRECT: a signed-in visitor goes to the safe `next` or /dashboard (behind the middleware's 307)
+  await redirectIfSignedIn((await props?.searchParams)?.next);
   const paywall = await paywallSwitchForDisplay();
   return (
     <AuthShell earlyAccess={paywall === "off"}>

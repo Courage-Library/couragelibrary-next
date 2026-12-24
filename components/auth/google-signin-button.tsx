@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState, useTransition } from "react";
 import Script from "next/script";
 import { signInWithGoogleAction } from "@/app/(site)/auth/google-actions";
+import { leaveForSignedIn } from "@/lib/auth/full-redirect";
 import type { AuthState } from "@/app/(site)/auth/actions";
 import { googleCallbackDecision, googleRetryUrl } from "@/lib/auth/google-signin";
 import { FormError } from "@/components/forms/form-error";
@@ -70,9 +71,10 @@ export function GoogleSignInButton({
         }
         const ageConfirmed = decision === "call-with-consent";
         startTransition(async () => {
-          // success redirects on the server; only a fixed-code failure comes back
+          // AUTH-SIGNED-IN-REDIRECT (owner 24 Dec 2026): success comes back with the safe target → a FULL page load
           const r = await signInWithGoogleAction(credential, next, undefined, ageConfirmed);
           if (!r) return;
+          if (r.code === "signed-in") return leaveForSignedIn(r.to);
           if (r.code === "google-disabled") {
             setResult(r); // nothing to retry: Google sign-in is off
             return;

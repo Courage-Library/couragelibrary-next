@@ -1,6 +1,5 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { UserProfileService } from "@/services/user-profile.service";
 import { sanitizeRedirectPath } from "@/lib/auth/safe-redirect";
@@ -88,7 +87,8 @@ export async function signInWithGoogleAction(credential: unknown, next: unknown,
   if (isNew && ageGate && ageOk) await recordAgeConfirmation(supabase);
   const target = typeof next === "string" && next !== "" ? sanitizeRedirectPath(next, "/dashboard") : "/dashboard";
   // F0 (#76): once, while onboarding is neither completed nor skipped (flag ONBOARDING_ENABLED, default off)
-  redirect(await postLoginTarget(supabase, target));
+  // AUTH-SIGNED-IN-REDIRECT (owner 24 Dec 2026): returned, not redirect()ed — the button leaves with a FULL page load
+  return { code: "signed-in", to: await postLoginTarget(supabase, target) };
 }
 
 function logGoogleError(err: unknown) {

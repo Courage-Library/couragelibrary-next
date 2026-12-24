@@ -261,31 +261,34 @@ const sha = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 
  *  the auth forms, Turnstile widget / gate, Google action + button, actions, auth-errors, messages and the forgot page:
  *  owner-approved change AUTH-HARDEN-1-CAPTCHA, 2026-12-21 (decisions 1-5; rules in scripts/test_auth_harden1_captcha.cjs);
  *  owner-approved change FORM-VALIDATION-STYLE, 2026-12-24 (sign-in / sign-up / forgot / reset forms noValidate + our messages,
- *  the consent text; rules in scripts/test_form_validation_style.cjs — server actions and messages untouched) */
+ *  the consent text; rules in scripts/test_form_validation_style.cjs — server actions and messages untouched);
+ *  owner-approved change AUTH-SIGNED-IN-REDIRECT, 2026-12-24 (owner bug: the sign-in form inside the student shell — a signed-in
+ *  visit to sign-in / sign-up / forgot is sent to the safe next, sign-in returns its safe target and the page leaves with a full
+ *  load; rules in scripts/test_auth_signed_in_redirect.cjs) */
 const AUTH_LOGIC_PINS = {
   // AUTH-HARDEN-1-CAPTCHA (owner 21 Dec) + PRIVACY-1 Phase A (owner-approved mockup #127, 2026-12-21: the Google nonce is
   // minted for the delete confirm screen too); merged content re-pinned on the rebase onto 9471e06f (23 Dec 2026)
   "middleware.ts": "53f5df27781ddee9",
-  "app/(site)/auth/actions.ts": "a2d12c094b8b9f4b",
-  "app/(site)/auth/google-actions.ts": "2ce6204bedc1caa9",
+  "app/(site)/auth/actions.ts": "f8dcc89668c0aa80",
+  "app/(site)/auth/google-actions.ts": "f7e8c9e35928b012",
   // ONBOARD-1 (2026-12-19): the callback sends a sign-in through postLoginTarget (AGE-18 sync + setup redirect, D2)
   "app/(site)/auth/callback/route.ts": "e2ccf4378f20c965",
   "app/(site)/auth/confirm/route.ts": "e46b485981e3f542",
-  "app/(site)/auth/login/page.tsx": "f42d690e8b13ca08",
+  "app/(site)/auth/login/page.tsx": "86b93c2322982141",
   // DESIGN-V2-1 P2 (owner 20 Dec 2026: status colours D5 + form errors option B) re-pinned the sign-in / sign-up / forgot /
   // reset forms, the Google button, consent box, password field and auth-errors.ts: errors render through the shared
   // components/forms/form-error.tsx (no alert box; red field border + one line under it, or one line above the button),
   // the credentials error sits under the password field (errorSlot → "password", focus moves there), errorFix turns the
   // fix words already in the message into a link, coral → the locked red. Server actions, sessions, captcha, Google
   // nonce, redirects and every message text unchanged (lib/auth/messages.ts and app/(site)/auth/actions.ts not re-pinned).
-  "app/(site)/auth/login/login-form.tsx": "74b12a9a9840ba98",
-  "app/(site)/auth/signup/page.tsx": "66455c5dc56b4109",
+  "app/(site)/auth/login/login-form.tsx": "5b831c5aa67125b4",
+  "app/(site)/auth/signup/page.tsx": "005083dc1a479a7a",
   "app/(site)/auth/signup/signup-form.tsx": "f5fac43e01ae00b8",
-  "app/(site)/auth/forgot-password/page.tsx": "9a399e58fa02b3f4",
+  "app/(site)/auth/forgot-password/page.tsx": "8673d0ff07b05f7a",
   "app/(site)/auth/forgot-password/forgot-password-form.tsx": "91cb4fd6746200fd",
   "app/(site)/auth/update-password/page.tsx": "69c181b1b09959f9",
   "app/(site)/auth/update-password/update-password-form.tsx": "eed9ada9c642f0b5",
-  "components/auth/google-signin-button.tsx": "aeb149a690c6a4c7",
+  "components/auth/google-signin-button.tsx": "7612ee2194e6c0eb",
   "components/auth/turnstile-widget.tsx": "1339d870e52c4e77",
   "components/auth/use-captcha-gate.ts": "87e0a8e39c6908aa",
   "components/auth/consent-checkbox.tsx": "3774f0fbe602e69c",
@@ -307,6 +310,10 @@ const AUTH_LOGIC_PINS = {
   // the MFA rule (lib/auth/mfa.ts, pinned below) is unchanged
   "lib/auth/mfa-ui.ts": "d6e49995de42f6ad",
   "lib/auth/mfa.ts": "7762c44cea0772a1",
+  // AUTH-SIGNED-IN-REDIRECT (owner 24 Dec 2026): THE signed-out-only pages + landing, the page guard, the full-load helper
+  "lib/auth/signed-out-only.ts": "8f0b6d6847a7bcd4",
+  "lib/auth/signed-out-only-server.ts": "7fd5736407e9623b",
+  "lib/auth/full-redirect.ts": "c8b0cb715cc5b149",
   // RBAC-FIX 178 (owner decisions 2026-12-20): the fixed permission list — pure data, no sign-in logic; R-A: + exams.branding,
   // system.branding, Staff + tickets.reply (owner GO 2026-12-20)
   "lib/auth/permissions.ts": "5f53ea0dd52f3afb",
@@ -329,7 +336,7 @@ const AUTH_LOGIC_PINS = {
   "lib/supabase/auth-fetch.ts": "4c4799d5054143b0",
   "lib/supabase/client.ts": "4649ef151d4b5623",
   // PRIVACY-1 Phase A: a pending-deletion account opens /account/restore first (before the 18+ gate)
-  "lib/supabase/middleware.ts": "30e8ad9b99fc7b45",
+  "lib/supabase/middleware.ts": "28d1be6688f716cd",
   "lib/supabase/page-all.ts": "48c79ca28494caa2",
   "lib/supabase/quarantine.ts": "9c59e028eac048fa",
   "lib/supabase/rpc.ts": "9576a800cea9c841",

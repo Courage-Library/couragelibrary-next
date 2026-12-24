@@ -33,7 +33,9 @@ export interface AuthState {
   error?: string;
   success?: string;
   /** Machine-readable code (tests and analytics); the text above is always the fixed text for this code. */
-  code?: AuthErrorCode | "check-email";
+  code?: AuthErrorCode | "check-email" | "signed-in";
+  /** AUTH-SIGNED-IN-REDIRECT: with code "signed-in", the safe target the form leaves for with a FULL page load */
+  to?: string;
 }
 
 const fail = (code: AuthErrorCode): AuthState => ({ error: AUTH_ERRORS[code], code });
@@ -88,7 +90,8 @@ export async function loginAction(prevState: AuthState | null, formData: FormDat
   const next = formData.get("next");
   const target = typeof next === "string" && next !== "" ? sanitizeRedirectPath(next) : "/dashboard";
   // F0 (#76): once, while onboarding is neither completed nor skipped (flag ONBOARDING_ENABLED, default off)
-  redirect(await postLoginTarget(supabase, target));
+  // AUTH-SIGNED-IN-REDIRECT (owner 24 Dec 2026): returned, not redirect()ed — the form leaves with a FULL page load
+  return { code: "signed-in", to: await postLoginTarget(supabase, target) };
 }
 
 export async function signupAction(prevState: AuthState | null, formData: FormData): Promise<AuthState> {

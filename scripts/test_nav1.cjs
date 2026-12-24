@@ -154,7 +154,8 @@ function checkExamFocus(app, snSrc) {
 
 function checkBySession(app, pub = SRC.pub) {
   const why = [];
-  if (!/if \(account && !pathname\.startsWith\("\/admin"\)\) \{\s*return \(\s*<>\s*\{skip\}\s*<StudentShell/.test(app)) why.push('a signed-in user must get THE student shell on every per-request page (admin excepted)');
+  // AUTH-SIGNED-IN-REDIRECT (owner bug 24 Dec 2026): the four auth pages are the one exception (never inside the shell)
+  if (!/const authPage = isAuthFooterPage\(pathname\);\s*if \(account && !pathname\.startsWith\("\/admin"\) && !authPage\) \{\s*return \(\s*<>\s*\{skip\}\s*<StudentShell/.test(app)) why.push('a signed-in user must get THE student shell on every per-request page (admin excepted)');
   if (!/\{!account && !pathname\.startsWith\("\/admin"\) && <SignedOutHeader pathname=\{pathname\} \/>\}/.test(app)) why.push('no session → THE visitor header');
   if (/<StudentShell\b|getUser\(|cookies\(\)/.test(code(pub))) why.push('the cached public shell must not render the student shell or read the session');
   return why;
@@ -522,7 +523,7 @@ function checkA11y(src) {
       ['Admin studio shown to a student', () => checkAccountMenu(mut(SRC.sn, 'if (a.isStaff) out.push(', 'if (true) out.push('))],
       ['Billing shown with payments off', () => checkAccountMenu(mut(SRC.sn, 'if (f.payments) out.push(', 'if (true) out.push('))],
       ['a new sign-out flow', () => checkAccountMenu(SRC.sn, mut(SRC.ss, '<form action={logoutAction} className="cl-ss__outf">', '<form action="/api/sign-out" className="cl-ss__outf">'))],
-      ['the student shell on admin pages', () => checkBySession(mut(SRC.app, 'if (account && !pathname.startsWith("/admin")) {', 'if (account) {'))],
+      ['the student shell on admin pages', () => checkBySession(mut(SRC.app, 'if (account && !pathname.startsWith("/admin") && !authPage) {', 'if (account && !authPage) {'))],
       ['the student shell on the cached pages', () => checkBySession(SRC.app, SRC.pub + '\n<StudentShell />\n')],
       ['More without Current Affairs', () => checkStudentRender(mut(SRC.sn, '    { key: "currentAffairs", href: "/current-affairs", label: t.currentAffairs, icon: "current-affairs" },\n    { key: "mistakeVault", href: "/mistakes", label: t.mistakeVault, icon: "mistake-vault" },\n  ];', '    { key: "mistakeVault", href: "/mistakes", label: t.mistakeVault, icon: "mistake-vault" },\n  ];'))],
       ['Mistake Vault back in the avatar sheet', () => checkAccountMenu(mut(SRC.sn, '  if (a.profile) out.push(', '  if (sheet) out.push({ key: "mistakeVault", href: "/mistakes", label: t.mistakeVault });\n  if (a.profile) out.push('))],
