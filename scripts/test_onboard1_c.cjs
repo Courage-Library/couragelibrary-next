@@ -143,6 +143,8 @@ function oc01(mig = SRC.mig, rb = SRC.rb) {
   if (!read177 || !rb.includes(read177)) p.push("rollback: 177's read model not restored verbatim");
   return p;
 }
+/** the allow-list max of main ae17aaf1 (PAY-1 P1 applied), the base 183 raises by exactly 1 — a later raise updates this pin (PINNED-GATES-1) */
+const MAX_BEFORE_183 = { total: 157, client_executable_callable: 75, anon_or_public: 11, A: 75, C: 0, 'B-trigger': 19, 'B-service': 50, 'B-internal': 1 };
 function oc02(allow = SRC.allow) {
   const p = [];
   let a;
@@ -151,7 +153,7 @@ function oc02(allow = SRC.allow) {
   if (!e || e.class !== 'A' || JSON.stringify(e.client) !== '["authenticated"]' || e.search_path !== '""') p.push(`entry ${JSON.stringify(e)}`);
   if (e && e.pending_migration !== '20261221000183_onboard_1_c.sql') p.push('pending_migration marker missing / wrong (remove it after the apply, with this check)');
   if (!a.rules.some((r) => RULE.test(r))) p.push('the 183 rule line');
-  const base = JSON.parse(execGit(['show', 'origin/main:scripts/secdef/allowlist.json']) || allow).max;
+  const base = MAX_BEFORE_183; // fixed: origin/main includes 183 once this lane lands (a moving ref made the push run fail)
   if (a.max.total !== base.total + 1 || a.max.client_executable_callable !== base.client_executable_callable + 1 || a.max.A !== base.A + 1 || a.max['B-service'] !== base['B-service'] || a.max.anon_or_public !== base.anon_or_public)
     p.push(`max ${JSON.stringify(a.max)} ≠ main ${JSON.stringify(base)} + 1 total / client / A`);
   return p;
