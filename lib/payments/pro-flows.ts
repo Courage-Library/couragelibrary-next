@@ -23,6 +23,7 @@ import {
   classifyOrderPayments,
   GATEWAY_ORDER_ID,
   isIdempotencyKey,
+  isConfirmedAmount, isOptionalCycleId,
   isProPlanCode,
   parseWebhook,
   verifyCheckoutSignature,
@@ -89,16 +90,21 @@ const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object"
 
 // ------------------------------------------------------------------ order
 export async function createProOrder(
-  input: { userId: string | null; email?: string | null; planCode: unknown; idempotencyKey: unknown },
+  input: { userId: string | null; email?: string | null; planCode: unknown; idempotencyKey: unknown; examCycleId?: unknown; expectedAmountPaise?: unknown },
   deps: ProDeps,
 ): Promise<FlowResult<{ gatewayOrderId: string; amountPaise: number; currency: string; planCode: string }>> {
   if (!input.userId) return { ok: false, status: 401, code: "UNAUTHENTICATED" };
-  if (!isProPlanCode(input.planCode) || !isIdempotencyKey(input.idempotencyKey)) return { ok: false, status: 400, code: "INVALID_INPUT" };
+  if (!isProPlanCode(input.planCode) || !isIdempotencyKey(input.idempotencyKey) || !isOptionalCycleId(input.examCycleId) || !isConfirmedAmount(input.expectedAmountPaise))
+    return { ok: false, status: 400, code: "INVALID_INPUT" };
+  const expected = input.expectedAmountPaise;
   const mode: GatewayMode = deps.mode ?? "live";
   // PAY-1 B4 (G7): test-mode checkout writes into the shared database — QA identities only (SQL checks it again)
   if (mode === "test" && !isQaIdentity(input.email)) return { ok: false, status: 403, code: "TEST_MODE_QA_ONLY" };
 
-  const created = await deps.rpc("fn_create_pro_order", { p_user_id: input.userId, p_plan_code: input.planCode, p_idempotency_key: input.idempotencyKey, p_gateway_mode: mode });
+  // PAY-1 P1 (182): the price (founding seat / Yearly lock / list) and the Exam Pass dates are decided in SQL; the client
+  // sends only the plan, its key, for an Exam Pass the exam cycle (checked against fn_pro_sellable_cycles there), and the
+  // amount the student confirmed: SQL refuses with PRICE_CHANGED when the fresh quote differs (owner 21 Dec)
+  const created = await deps.rpc("fn_create_pro_order", { p_user_id: input.userId, p_plan_code: input.planCode, p_idempotency_key: input.idempotencyKey, p_gateway_mode: mode, p_exam_cycle_id: input.examCycleId ?? null, p_expected_amount_paise: expected });
   const r = obj(created.data);
   if (created.error || r.success !== true) {
     const code = created.error ? "DB_ERROR" : String(r.code ?? "ORDER_REFUSED");
@@ -108,6 +114,11 @@ export async function createProOrder(
   const orderId = String(r.order_id);
   const amountPaise = Number(r.amount_paise);
   const planCode = String(r.plan_code);
+  // never charge more (or other) than the student confirmed — SQL already refused; this is the second, independent check
+  if (amountPaise !== expected) {
+    deps.log({ fn: "createProOrder", op: "confirmed-amount", code: "PRICE_CHANGED", ids: { order_id: orderId } });
+    return { ok: false, status: 409, code: "PRICE_CHANGED" };
+  }
   // double-click: the same open order; reuse its gateway order when it already has one
   if (typeof r.gateway_order_id === "string" && GATEWAY_ORDER_ID.test(r.gateway_order_id)) {
     return { ok: true, gatewayOrderId: r.gateway_order_id, amountPaise, currency: "INR", planCode };

@@ -57,7 +57,9 @@ const WRITERS = {
   'CLEANUP-2': { key: 'the QA student\'s committed attempts', evidence: ['scripts/e2e/cleanup-student.cjs:97'], note: 'as CLEANUP-1' },
   'CLEANUP-FINAL': { key: 'the QA student\'s committed attempts', evidence: ['scripts/e2e/cleanup-student.cjs:97'], note: 'as CLEANUP-1' },
   JOURNEY: { key: 'the E2E fixture mock (cycle 2050)', evidence: ['scripts/e2e/student-journey.cjs:122'], note: 'committed: the QA student\'s attempt on the E2E fixture mock only' },
-  'PAY1-B6-LIVE': { key: 'cycle 2063 PAY1-B6', evidence: ['scripts/live/test_pay1_b6.cjs:145'], note: RB + 'no DDL since CI-SPEED-1 (migration 170 switch)' },
+  // PAY-1 P1 (21 Dec 2026): cycles on its OWN active copy of the QA exam (fresh -p1-<tag> slug per chunk), never the QA exam row
+  'PAY1-P1-LIVE': { key: 'its own QA exam copy per chunk (fresh slug)', evidence: ['scripts/live/test_pay1_p1.cjs:120'], note: RB + 'its cycles hang on the copy; app_settings / founding_offer are written only by live-journeys gates (sequential)' },
+  'PAY1-B6-LIVE': { key: 'cycle 2063 PAY1-B6', evidence: ['scripts/live/test_pay1_b6.cjs:152'], note: RB + 'no DDL since CI-SPEED-1 (migration 170 switch)' },
   // live-gates / dbfree
   'PAY1-B2A-LIVE': { key: 'cycle 2061 PAY1-B2A', evidence: ['scripts/live/test_pay1_b2a.cjs:202'], note: RB },
   'PAY1-B2B-LIVE': { key: 'cycle 2062 PAY1-B2B', evidence: ['scripts/live/test_pay1_b2b.cjs:163'], note: RB },
@@ -76,6 +78,7 @@ const WRITERS = {
 // Writers of lock objects outside db / dbtail, with the recorded reason (C-19 SHARD_EXCEPTIONS carried over)
 const LOCK_EXCEPTIONS = {
   'CA3-LESSONS-LIVE': 'writes only the committed QA lesson document (qa-number-system-concept-lesson) inside its rolled-back transaction; no other live gate writes it (C-19 SHARD_EXCEPTIONS)',
+  'PAY1-P1-LIVE': 'inserts its OWN active copy of the QA exam (every unique text column suffixed -p1-<tag>) inside its rolled-back transaction: no shared row is written or locked (the slug-namespace trigger only reads), so no parallel gate can wait on it (PAY-1 P1, 21 Dec 2026; SEC-HARDEN-167-LIVE precedent)',
   'ANON-SMOKE-LOCAL': 'not a write: anonymous POST /rest/v1/rpc/fn_syllabus_import_draft must be refused (42501) — the smoke asserts the refusal',
 };
 // LIVE-GATE-NO-DDL (owner 2026-12-13): the live gates that still run DDL against public.* — shrink only.

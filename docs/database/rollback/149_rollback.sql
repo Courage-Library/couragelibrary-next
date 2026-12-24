@@ -1,6 +1,6 @@
 -- =====================================================================================================================
 -- Rollback for 149 PAY-1 B4 payment robustness (supabase/migrations/20261118000149_pay1_b4_payment_robustness.sql).
--- ROLLBACK-CHAIN: run first: none
+-- ROLLBACK-CHAIN: run first: 182_rollback.sql
 -- Roll the B4 APP back first (it passes p_gateway_mode and calls fn_payment_job_lease) and disable the GitHub trigger
 -- (repository variable PAYMENTS_RECONCILE_ENABLED). Restores the exact 114 definitions of fn_create_pro_order,
 -- fn_fulfil_pro_order and fn_refund_pro_payment with their 114 signatures and grants; drops the lease function and table,

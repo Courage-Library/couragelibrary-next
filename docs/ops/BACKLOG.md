@@ -229,6 +229,32 @@ provable on a local copy …)" in 079 / 115 / 138 / 154 / 169 because those roll
 from HEAD by hand. Add to the fix: `--write` never downgrades an existing proven chain (only the probed file's own line, or
 an explicit `--only=<n>`), and the run lists every header it would change before writing.
 
+## PRICING-CHECKOUT-LAZY (owner, 2026-12-21 — PAY-1 P1): load the pricing checkout panel lazily
+
+PAY-1 P1 raised the /(site)/pricing/page ROUTE-JS-BUDGET cap 120.5 → 123.0 KiB (owner-approved): the Exam Pass picker,
+the confirm step and the PRICE_CHANGED re-confirm ship in the page's first-load JS. Moving the static Free / Pro table
+and FAQ to a server component saved only 0.2 KiB. Change: load the checkout panel (picker, confirm, pay) only when a
+student chooses a plan (a separate chunk), keeping every pinned rule (consent line before Pay, the one pay() call, the
+confirmed amount, PRICE_CHANGED), then lower the cap to the new measured size. Not in P1 (owner: no risky restructure
+of the payment UI now; payments stay off). Revisit before payments open.
+
+## PAY1-B6-LOCAL-AGE (owner, 2026-12-21 — PAY-1 P1): PAY1-B6-LIVE `--local` aborts with AGE_REQUIRED
+
+Found while running the payment live gates on a local PG restore for PAY-1 P1. The stub QA student that
+`scripts/live/test_pay1_b6.cjs --local` uses has no `user_profiles.adult_confirmed_at`, so its first
+`fn_create_pro_order` call returns AGE_REQUIRED and the gate stops before any refund check. The copy on main does the
+same (pre-existing, not caused by P1); the CI run against the project DB passes. Change: the `--local` stub sets
+`adult_confirmed_at = now()` inside the rolled-back transaction, as PAY1-P1-LIVE's stub does. Pin: run `--local` on a
+restore and see every B6 check run. Not in PAY-1 P1; its own small fix.
+
+## LOCAL-RESTORE-RBAC-TABLES (owner, 2026-12-21 — PAY-1 P1): local restores cannot apply migration 179
+
+`scripts/db/local-pg.cjs` restores a backup with the default table list plus `--tables`; it does not load the RBAC
+catalogue rows that 178 seeded, so 179's preflight (it requires them) refuses on a local restore. A lane whose local
+round trip needs 179 applied first cannot run it locally. Change: add the 178 catalogue tables to the restore's default
+list (or a preset), then apply 179 locally and check its preflight passes. Pin: a local-pg round trip of 179 (up →
+apply → rollback). Not in PAY-1 P1.
+
 ## SMOKE-REPORT-ALL (owner, 2026-12-20 — RBAC-FIX): page smokes check every page and report all failures in one run
 
 The signed-in page smokes (SMOKE-ADMIN-PAGES and the other page lists in scripts/smoke/signed-in-smoke.cjs) stop at the

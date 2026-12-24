@@ -8,7 +8,13 @@
  * plus: grants / RLS, under-18 + unauthenticated blocked, double-click, amount / currency tamper, stacking, price
  * versions, partial / full refund, founding limit, library grants, open-ended grants, rate limit, receipts own-read,
  * the client-verify + webhook race (one fulfilment) and Z-1 (nothing left behind).
+ * PAY-1 P1 (migration 182): the 3 / 6-month plans are retired (inactive). These money rules are plan-independent, so
+ * each transaction that orders PRO_3M / PRO_6M first RE-ACTIVATES their v1 rows (RETIRED_FIXTURE — inside the
+ * rolled-back transaction only; a no-op before 182). FO-1 is the v2 founding rule: one seat per person, a new buyer at
+ * the limit pays the LIST price (no longer refused), a seat holder renews at the founding price.
  * Run: node scripts/live/test_f9_pricing.cjs
+ * PAY-1 P1 (owner 21 Dec): fn_create_pro_order charges only the amount the student confirmed — every order here passes the
+ * quote of the same moment (fn_pro_quote_for, service role) as p_expected_amount_paise.
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
 const path = require('path');
@@ -17,6 +23,8 @@ const { Client } = require('pg');
 const { dbTarget } = require(path.join(ROOT, 'scripts/db/_db-env.cjs'));
 const { withLiveTransaction, LIVE_SAFETY_SQL, safeBegin } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
 const POST = true;
+// PAY-1 P1: the retired v1 plans, active again inside the gate transaction only (rolled back with it)
+const RETIRED_FIXTURE = `update public.pro_plan_versions set active = true where plan_code = any($1::text[]) and version = $2 and not active`;
 let ok = true; const chk = (n, cond, info) => { if (!cond) ok = false; console.log(`${cond ? 'PASS' : 'FAIL'} ${n}${cond ? '' : ' — ' + (info ?? '')}`); };
 (async () => {
   const c = new Client(dbTarget().pg); c.on('error', () => {}); await c.connect();
@@ -64,13 +72,14 @@ let ok = true; const chk = (n, cond, info) => { if (!cond) ok = false; console.l
 
     // ---------------- chunk 2: order → fulfil → replay / reuse / mismatch / stacking / versions / refund
     await withLiveTransaction(c, async () => {
+      await q(RETIRED_FIXTURE, [['PRO_3M', 'PRO_6M'], 1]);
       await q(`update public.user_profiles set adult_confirmed_at = null where id = $1`, [ids.student]);
-      const u18 = await svc(`fn_create_pro_order($1, 'PRO_3M', 'k-under18-0001')`, [ids.student]);
-      const unauth = await svc(`fn_create_pro_order(null, 'PRO_3M', 'k-unauth-0001')`, []);
+      const u18 = await svc(`fn_create_pro_order($1, 'PRO_3M', 'k-under18-0001', 'live', null, (public.fn_pro_quote_for($1, 'PRO_3M', null, 'live') ->> 'amount_paise')::integer)`, [ids.student]);
+      const unauth = await svc(`fn_create_pro_order(null, 'PRO_3M', 'k-unauth-0001', 'live', null, (public.fn_pro_quote_for(null::uuid, 'PRO_3M', null, 'live') ->> 'amount_paise')::integer)`, []);
       chk('O-1 unauthenticated (no user) and under-18 (no confirmation) are BLOCKED', unauth.code === 'INVALID_INPUT' && u18.code === 'AGE_REQUIRED', JSON.stringify({ unauth, u18 }));
       await q(`update public.user_profiles set adult_confirmed_at = now() where id = $1`, [ids.student]);
-      const o1 = await svc(`fn_create_pro_order($1, 'PRO_3M', 'k-double-click-01')`, [ids.student]);
-      const o1b = await svc(`fn_create_pro_order($1, 'PRO_3M', 'k-double-click-01')`, [ids.student]);
+      const o1 = await svc(`fn_create_pro_order($1, 'PRO_3M', 'k-double-click-01', 'live', null, (public.fn_pro_quote_for($1, 'PRO_3M', null, 'live') ->> 'amount_paise')::integer)`, [ids.student]);
+      const o1b = await svc(`fn_create_pro_order($1, 'PRO_3M', 'k-double-click-01', 'live', null, (public.fn_pro_quote_for($1, 'PRO_3M', null, 'live') ->> 'amount_paise')::integer)`, [ids.student]);
       chk('O-2 order snapshot from the server plan (29900 INR); double-click (same key) → the SAME open order', o1.success && o1.amount_paise === 29900 && o1b.existing === true && o1b.order_id === o1.order_id, JSON.stringify({ o1, o1b }));
       const at = await svc(`fn_attach_gateway_order($1, $2, 'order_TESTA0000001')`, [o1.order_id, ids.student]);
       const atOther = await svc(`fn_attach_gateway_order($1, $2, 'order_TESTX0000001')`, [o1.order_id, ids.staff]);
@@ -91,7 +100,7 @@ let ok = true; const chk = (n, cond, info) => { if (!cond) ok = false; console.l
       const hp = await svc(`fn_has_pro($1)`, [ids.student]);
       chk('H-1 hasPro ON after payment', hp === true, hp);
       // reuse + stacking
-      const o2 = await svc(`fn_create_pro_order($1, 'PRO_6M', 'k-second-order-1')`, [ids.student]);
+      const o2 = await svc(`fn_create_pro_order($1, 'PRO_6M', 'k-second-order-1', 'live', null, (public.fn_pro_quote_for($1, 'PRO_6M', null, 'live') ->> 'amount_paise')::integer)`, [ids.student]);
       await svc(`fn_attach_gateway_order($1, $2, 'order_TESTB0000001')`, [o2.order_id, ids.student]);
       const reuse = await svc(`fn_fulfil_pro_order('order_TESTB0000001', 'pay_TESTA1', 49900, 'INR', 'WEBHOOK')`, []);
       chk('F-3 (106 skipped check) the same payment id on ANOTHER order → REJECTED', reuse.code === 'PAYMENT_ID_REUSED', JSON.stringify(reuse));
@@ -100,7 +109,7 @@ let ok = true; const chk = (n, cond, info) => { if (!cond) ok = false; console.l
       // price version change
       await q(`update public.pro_plan_versions set active = false where plan_code = 'PRO_3M' and version = 1`);
       await q(`insert into public.pro_plan_versions (plan_code, version, duration_months, price_paise, label, display_order) values ('PRO_3M', 2, 3, 34900, 'Pro · 3 months', 1)`);
-      const o3 = await svc(`fn_create_pro_order($1, 'PRO_3M', 'k-after-price-change')`, [ids.student]);
+      const o3 = await svc(`fn_create_pro_order($1, 'PRO_3M', 'k-after-price-change', 'live', null, (public.fn_pro_quote_for($1, 'PRO_3M', null, 'live') ->> 'amount_paise')::integer)`, [ids.student]);
       const [snap] = await q(`select amount_paise, plan_version from payment_orders where id = $1`, [o1.order_id]);
       chk('V-1 a price change (new version) does not touch old orders; new orders use the new version', o3.amount_paise === 34900 && o3.plan_version === 2 && snap.amount_paise === 29900 && snap.plan_version === 1, JSON.stringify({ o3, snap }));
       const dup = await as('service_role', SVC, `insert into public.pro_plan_versions (plan_code, version, duration_months, price_paise, label) values ('PRO_3M', 3, 3, 1, 'x')`);
@@ -127,15 +136,24 @@ let ok = true; const chk = (n, cond, info) => { if (!cond) ok = false; console.l
 
     // ---------------- chunk 3: founding offer + library grants + unlimited
     await withLiveTransaction(c, async () => {
+      await q(RETIRED_FIXTURE, [['PRO_3M', 'PRO_6M'], 1]);
       await q(`update public.user_profiles set adult_confirmed_at = now() where id = any($1::uuid[])`, [[ids.student, ids.staff]]);
-      await q(`update public.app_settings set founding_limit = 1`);
-      const a = await svc(`fn_create_pro_order($1, 'PRO_12M_FOUNDING', 'k-founding-a-001')`, [ids.student]);
+      // exactly ONE seat left: live seats taken + other people's open founding orders + 1 (robust once real seats exist)
+      await q(`update public.app_settings set founding_limit = (select count(*) from public.founding_seats where gateway_mode = 'live')
+          + (select count(distinct o.user_id) from public.payment_orders o where o.order_type = 'PRO_PLAN' and o.founding and o.gateway_mode = 'live'
+               and ((o.status = 'CREATED' and o.expires_at > now()) or (o.status = 'PENDING' and o.created_at > now() - interval '2 hours'))) + 1 where id = $1`, [true]);
+      const [fy] = await q(`select price_paise p, founding_price_paise f from public.pro_plan_versions where plan_code = 'PRO_YEARLY' and active`);
+      const a = await svc(`fn_create_pro_order($1, 'PRO_YEARLY', 'k-founding-a-001', 'live', null, (public.fn_pro_quote_for($1, 'PRO_YEARLY', null, 'live') ->> 'amount_paise')::integer)`, [ids.student]);
       await svc(`fn_attach_gateway_order($1, $2, 'order_TESTF0000001')`, [a.order_id, ids.student]);
-      const fa = await svc(`fn_fulfil_pro_order('order_TESTF0000001', 'pay_TESTF1', 59900, 'INR', 'WEBHOOK')`, []);
-      const [sold] = await q(`select sold from public.founding_offer`);
-      const b = await svc(`fn_create_pro_order($1, 'PRO_12M_FOUNDING', 'k-founding-b-001')`, [ids.staff]);
-      const renew = await svc(`fn_create_pro_order($1, 'PRO_12M_FOUNDING', 'k-founding-renew1')`, [ids.student]);
-      chk('FO-1 founding: counted atomically at fulfil; at the limit a new buyer is REFUSED; a founding buyer can renew at ₹599', fa.success && fa.founding === true && sold.sold === 1 && b.code === 'FOUNDING_CLOSED' && renew.success && renew.amount_paise === 59900, JSON.stringify({ fa, sold, b, renew }));
+      const fa = await svc(`fn_fulfil_pro_order('order_TESTF0000001', 'pay_TESTF1', $1, 'INR', 'WEBHOOK')`, [fy.f]);
+      const [sold] = await q(`select f.sold, (select count(*)::int from public.founding_seats where gateway_mode = 'live') seats,
+          (select count(*)::int from public.founding_seats where user_id = $1) mine from public.founding_offer f`, [ids.student]);
+      const b = await svc(`fn_create_pro_order($1, 'PRO_YEARLY', 'k-founding-b-001', 'live', null, (public.fn_pro_quote_for($1, 'PRO_YEARLY', null, 'live') ->> 'amount_paise')::integer)`, [ids.staff]);
+      const renew = await svc(`fn_create_pro_order($1, 'PRO_YEARLY', 'k-founding-renew1', 'live', null, (public.fn_pro_quote_for($1, 'PRO_YEARLY', null, 'live') ->> 'amount_paise')::integer)`, [ids.student]);
+      chk('FO-1 founding (182): the seat is taken at fulfil (sold = live seats); at the limit a new buyer pays the LIST price (not refused); the seat holder renews at the founding price',
+        a.success && a.price_reason === 'FOUNDING' && a.amount_paise === fy.f && fa.success && fa.founding === true && sold.mine === 1 && sold.sold === sold.seats
+          && b.success && b.price_reason === 'LIST' && b.amount_paise === fy.p && renew.success && renew.price_reason === 'FOUNDING' && renew.amount_paise === fy.f,
+        JSON.stringify({ fy, a, fa, sold, b, renew }));
       const g = await svc(`fn_grant_library_pro($1, now() + interval '30 days', $2)`, [ids.staff, ids.admin]);
       const h1 = await svc(`fn_has_pro($1)`, [ids.staff]);
       const rv = await svc(`fn_revoke_library_pro($1, $2)`, [g.entitlement_id, ids.admin]);
@@ -143,9 +161,9 @@ let ok = true; const chk = (n, cond, info) => { if (!cond) ok = false; console.l
       const [kept] = await q(`select count(*)::int n from user_entitlements where id = $1`, [g.entitlement_id]);
       chk('L-1 library grant → hasPro ON; revoke → OFF (row kept, audited)', g.success && h1 === true && rv.success && h2 === false && kept.n === 1, JSON.stringify({ g, h1, rv, h2 }));
       await q(`insert into user_entitlements (user_id, entitlement_type, starts_at, expires_at, is_active, source) values ($1, 'PROMOTIONAL_PASS', now(), null, true, 'PROMO')`, [ids.staff]);
-      const un = await svc(`fn_create_pro_order($1, 'PRO_3M', 'k-unlimited-0001')`, [ids.staff]);
+      const un = await svc(`fn_create_pro_order($1, 'PRO_3M', 'k-unlimited-0001', 'live', null, (public.fn_pro_quote_for($1, 'PRO_3M', null, 'live') ->> 'amount_paise')::integer)`, [ids.staff]);
       chk('U-1 an open-ended (unlimited) grant cannot buy', un.code === 'ALREADY_UNLIMITED', JSON.stringify(un));
-      let rl = null; for (let i = 0; i < 6; i++) rl = await svc(`fn_create_pro_order($1, 'PRO_3M', $2)`, [ids.student, 'k-rate-limit-' + i]);
+      let rl = null; for (let i = 0; i < 6; i++) rl = await svc(`fn_create_pro_order($1, 'PRO_3M', $2, 'live', null, (public.fn_pro_quote_for($1, 'PRO_3M', null, 'live') ->> 'amount_paise')::integer)`, [ids.student, 'k-rate-limit-' + i]);
       chk('RL-1 more than 5 orders in 10 minutes → RATE_LIMITED', rl.code === 'RATE_LIMITED', JSON.stringify(rl));
       const rcpt = await as('authenticated', STU, `select count(*)::int n from public.payment_receipts`);
       const rcptOther = await as('authenticated', { sub: ids.staff, role: 'authenticated' }, `select count(*)::int n from public.payment_receipts where user_id = '${ids.student}'`);
@@ -154,8 +172,9 @@ let ok = true; const chk = (n, cond, info) => { if (!cond) ok = false; console.l
 
     // ---------------- chunk 4: concurrent client-verify + webhook → ONE fulfilment (per-user lock held by session A)
     await withLiveTransaction(c, async () => {
+      await q(RETIRED_FIXTURE, [['PRO_3M', 'PRO_6M'], 1]);
       await q(`update public.user_profiles set adult_confirmed_at = now() where id = $1`, [ids.student]);
-      const o = await svc(`fn_create_pro_order($1, 'PRO_3M', 'k-race-order-0001')`, [ids.student]);
+      const o = await svc(`fn_create_pro_order($1, 'PRO_3M', 'k-race-order-0001', 'live', null, (public.fn_pro_quote_for($1, 'PRO_3M', null, 'live') ->> 'amount_paise')::integer)`, [ids.student]);
       await svc(`fn_attach_gateway_order($1, $2, 'order_TESTR0000001')`, [o.order_id, ids.student]);
       const fA = await svc(`fn_fulfil_pro_order('order_TESTR0000001', 'pay_TESTR1', 29900, 'INR', 'CLIENT_VERIFY')`, []);
       // session B (a second connection = the webhook arriving at the same moment) must NOT get the same user's fulfil lock

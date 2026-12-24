@@ -12,6 +12,8 @@
  *         retried; amount mismatch → no fulfil; refund → fn_refund_pro_payment; failed → order FAILED only
  *   PB-06 race: client verify + webhook at once → ONE fulfilment, ONE receipt email
  *   PB-07 order: unauthenticated → nothing; double-click (same key) → ONE gateway order; price only from the server
+ *         (PAY-1 P1, owner 21 Dec: the client also sends the amount it CONFIRMED — a guard only: a different server
+ *         price → PRICE_CHANGED and no gateway order; the charge is always the server's amount)
  *   PB-08 routes: webhook reads the raw body and no session; verify needs a session; the legacy create-order endpoint
  *         is 410 and nothing calls fn_create_payment_order; secrets server-only (no NEXT_PUBLIC_RAZORPAY)
  *   PB-09 pricing (R4 / R11 / R12): payments-OFF view first; Pro view only with both flags; total, dates, "No
@@ -237,9 +239,9 @@ const paidEvent = (paymentId = 'pay_TESTA1', event = 'payment.captured') =>
 
   await test('PB-07 order: auth, valid input, ONE gateway order per key, server price only', async () => {
     let w = world();
-    let r = await FLOWS.createProOrder({ userId: null, planCode: 'PRO_3M', idempotencyKey: 'k12345678' }, w.deps);
+    let r = await FLOWS.createProOrder({ userId: null, planCode: 'PRO_YEARLY', idempotencyKey: 'k12345678', expectedAmountPaise: 29900 }, w.deps);
     assert(!r.ok && r.status === 401 && w.calls.rpc.length === 0, 'unauthenticated → nothing');
-    r = await FLOWS.createProOrder({ userId: USER, planCode: 'PRO_99M', idempotencyKey: 'k12345678' }, w.deps);
+    r = await FLOWS.createProOrder({ userId: USER, planCode: 'PRO_99M', idempotencyKey: 'k12345678', expectedAmountPaise: 29900 }, w.deps);
     assert(!r.ok && r.code === 'INVALID_INPUT' && w.calls.rpc.length === 0, 'unknown plan');
     let attached = null;
     w = world({
@@ -248,15 +250,23 @@ const paidEvent = (paymentId = 'pay_TESTA1', event = 'payment.captured') =>
           ? { data: { success: true, existing: true, order_id: 'o-1', amount_paise: 29900, plan_code: args.p_plan_code, gateway_order_id: attached }, error: null }
           : { data: { success: true, existing: false, order_id: 'o-1', amount_paise: 29900, plan_code: args.p_plan_code }, error: null },
     });
-    const first = await FLOWS.createProOrder({ userId: USER, planCode: 'PRO_3M', idempotencyKey: 'k12345678' }, w.deps);
+    const first = await FLOWS.createProOrder({ userId: USER, planCode: 'PRO_YEARLY', idempotencyKey: 'k12345678', expectedAmountPaise: 29900 }, w.deps);
     attached = first.gatewayOrderId;
-    const second = await FLOWS.createProOrder({ userId: USER, planCode: 'PRO_3M', idempotencyKey: 'k12345678' }, w.deps);
+    const second = await FLOWS.createProOrder({ userId: USER, planCode: 'PRO_YEARLY', idempotencyKey: 'k12345678', expectedAmountPaise: 29900 }, w.deps);
     assert(first.ok && second.ok && second.gatewayOrderId === first.gatewayOrderId && w.calls.createOrder === 1 && first.amountPaise === 29900, 'double-click → one gateway order');
     w = world({ createOrder: () => ({ data: { success: false, code: 'AGE_REQUIRED' }, error: null }) });
-    r = await FLOWS.createProOrder({ userId: USER, planCode: 'PRO_3M', idempotencyKey: 'k12345678' }, w.deps);
+    r = await FLOWS.createProOrder({ userId: USER, planCode: 'PRO_YEARLY', idempotencyKey: 'k12345678', expectedAmountPaise: 29900 }, w.deps);
     assert(!r.ok && r.code === 'AGE_REQUIRED' && w.calls.createOrder === 0, 'under-18 (server) → no gateway order');
+    w = world({ createOrder: (args) => ({ data: { success: true, existing: false, order_id: 'o-2', amount_paise: 99900, plan_code: args.p_plan_code }, error: null }) });
+    r = await FLOWS.createProOrder({ userId: USER, planCode: 'PRO_YEARLY', idempotencyKey: 'k12345679', expectedAmountPaise: 79900 }, w.deps);
+    assert(!r.ok && r.status === 409 && r.code === 'PRICE_CHANGED' && w.calls.createOrder === 0, 'a server price above the confirmed one → PRICE_CHANGED, no gateway order');
+    w = world();
+    r = await FLOWS.createProOrder({ userId: USER, planCode: 'PRO_YEARLY', idempotencyKey: 'k12345680' }, w.deps);
+    assert(!r.ok && r.code === 'INVALID_INPUT' && w.calls.rpc.length === 0, 'no confirmed amount → nothing');
     const action = code(read('app/(site)/pricing/actions.ts'));
-    assert(/export async function createProOrderAction\(planCode: string, idempotencyKey: string\)/.test(action) && !/amount/i.test(action.split('createProOrder({')[1].split('}')[0]), 'the client sends only plan code + key');
+    assert(/export async function createProOrderAction\(planCode: string, idempotencyKey: string, examCycleId: string \| null, expectedAmountPaise: number\)/.test(action)
+      && action.split('createProOrder({')[1].split('}')[0].replace(/\s+/g, ' ').trim() === 'userId: session.user.id, email: session.user.email ?? null, planCode, idempotencyKey, examCycleId, expectedAmountPaise',
+      'the client sends plan code + key + exam + the amount it confirmed (a guard, never the charge)');
   });
 
   await test('PB-08 routes + secrets', () => {
@@ -289,16 +299,22 @@ const paidEvent = (paymentId = 'pay_TESTA1', event = 'payment.captured') =>
     const proIdx = pc.indexOf('return <ProPricingView');
     assert(offIdx > 0 && proIdx > offIdx, 'OFF view returns first');
     const view = code(pc.slice(pc.indexOf('function ProPricingView('), pc.indexOf('// Features a free account can use today.')));
-    // LEGAL-PAGES-1: the consent line (Terms, Privacy Policy, Refund Policy links) is PaymentConsentLine, before the Pay action
-    for (const must of ['One-time payment. No auto-renew.', '<PaymentConsentLine hrefs={legal}>', 'data-pro-summary', 'until {formatDateShort(end)}']) assert(view.includes(must), `missing: ${must}`);
-    assert(view.indexOf('<PaymentConsentLine hrefs={legal}>') < view.indexOf('{action}'), 'consent line before the Pay action');
-    const ret = view.slice(view.lastIndexOf('  return ('));
-    assert(ret.indexOf('data-pro-summary') > 0 && ret.indexOf('data-pro-summary') < ret.indexOf('{action}'), 'total + dates rendered before the Pay action');
-    const banned = [/line-through/, /\bline-through\b|<s>|<del>/, /defaultChecked/, /countdown|setInterval/i, /hurry|limited time|only \d+ left|left at this price|most popular|ends soon|last chance/i, /\+\s*18%\s*GST/];
+    // PAY-1 P1 (mockup #127, owner-approved 20 Dec 2026): the checkout is a confirm step — "Check before you pay" lists plan,
+    // amount, price reason, start and end BEFORE the one Pay button; the consent line (Terms, Privacy, Refund links) too
+    const conf = view.slice(view.indexOf('step.kind === "confirm"'), view.indexOf('\n  return ('));
+    for (const must of ['One-time payment. No auto-renew.', '<PaymentConsentLine hrefs={legal}>', 'data-pro-summary', '<Row label="Ends">', 'href={legal.refund}']) assert(conf.includes(must), `missing: ${must}`);
+    const payAt = conf.indexOf('data-pro-pay');
+    assert(payAt > 0 && conf.indexOf('<PaymentConsentLine hrefs={legal}>') < payAt && conf.indexOf('data-pro-summary') < payAt, 'summary + consent line before the Pay button');
+    assert((view.match(/data-pro-pay/g) || []).length === 1, 'one Pay button');
+    // a struck price is the server's REAL list price only (mockup #127 supersedes F9 §3.3 "no strike-through"): shown only
+    // when the list price is above the charged price, read from the quote / plan view, never a constant
+    const struck = (pc.match(/<s>[^<]*<\/s>|line-through|<del>/g) || []);
+    assert(struck.length === 2 && struck.every((x) => x === '<s>{props.was}</s>' || x === '<s>{rupees(q.listPricePaise)}</s>'), `struck prices: ${struck.join(' | ')}`);
+    assert(/was=\{p\.listPricePaise > p\.pricePaise \? rupees\(p\.listPricePaise\) : null\}/.test(view) && /\{q\.listPricePaise > q\.amountPaise && \(/.test(view), 'struck only when the list price is higher');
+    const banned = [/defaultChecked/, /countdown|setInterval/i, /hurry|limited time|only \d+ left|left at this price|most popular|most chosen|ends soon|last chance/i, /\+\s*18%\s*GST/];
     const hits = banned.filter((rx) => rx.test(view)).map((rx) => rx.source);
     assert(hits.length === 0, hits.join(', '));
-    assert((view.match(/<Button\b/g) || []).length === 2 && (view.match(/variant="secondary"|variant="ghost"/g) || []).length === 0, 'one Pay button (the disabled twin shows only when checkout is closed)');
-    assert(!/size="md"|size="sm"/.test(view) && (view.match(/size="lg"/g) || []).length >= 4, 'R10: 48 px+ targets');
+    assert(!/size="md"|size="sm"/.test(view) && (view.match(/size="lg"/g) || []).length >= 6, 'R10: 48 px+ targets');
     const page = code(read('app/(site)/pricing/page.tsx'));
     assert(/if \(paymentsEnabled && isProEnabled\(\)\)/.test(page) && /isPaymentsEnabled\(\)/.test(page), 'Pro view only with both server flags');
     const banner = code(read('components/payments/pro-ending-banner.tsx'));

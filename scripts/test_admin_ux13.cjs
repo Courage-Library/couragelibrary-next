@@ -408,7 +408,7 @@ const user = (n, email, extra = {}) => ({
   await test('U-09 rules not changed (byte pins): QA identity, payments, migrations, grant / ticket / flag / report actions, nav', async () => {
     const PINS = {
       'lib/qa/fixtures.ts': 'dc5a0b0ed017beb8',
-      'lib/payments/pro-flows.ts': '8d9dc8e33bf8c51a',
+      'lib/payments/pro-flows.ts': '8b2732d6a721c6c5', // PAY-1 P1 (owner, 21 Dec 2026): re-pinned — the Exam Pass cycle and the confirmed amount (PRICE_CHANGED); the QA test-mode guard unchanged
       'supabase/migrations/20261118000149_pay1_b4_payment_robustness.sql': 'da824c5c0785cb71',
       'supabase/migrations/20261203000152_admin_qa_exclude_user_counts.sql': '25ffd9918635fd5a',
       'supabase/migrations/20261210000167_security_hardening.sql': '3f642f740b60d6aa',

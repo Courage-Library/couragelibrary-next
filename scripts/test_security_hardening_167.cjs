@@ -407,7 +407,10 @@ const m8 = ({ allow, ratchet, live }) => {
   const r180 = a.rules.some((r) => /^RBAC-RB 180 \(owner GO 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md §13\): max total \/ client_executable_callable \/ A raised by exactly 2 for fn_team_overview and fn_team_find_account /.test(r)) ? 1 : 0;
   // + PRIVACY-1 181 (+4 total, client / A +3, B-service +1), with its rule line
   const r181 = a.rules.some((r) => /^PRIVACY-1 181 \(owner decision #123, mockup #127 approved 21 Dec 2026, docs\/legal\/ACCOUNT_DELETION_DESIGN_2\.md\): max total \/ client_executable_callable \/ A raised by exactly 3 /.test(r)) ? 1 : 0;
-  if (a.max.total !== 137 + 7 * r178 + 5 * r179 + 2 * r180 + 4 * r181 || a.max['B-service'] !== 44 + r178 + 4 * r179 + r181 || a.max.client_executable_callable !== 62 + 6 * r178 + r179 + 2 * r180 + 3 * r181 || a.max.A !== 62 + 6 * r178 + r179 + 2 * r180 + 3 * r181 || a.max.anon_or_public !== 10 + r179 || a.max['B-trigger'] !== 18) p.push(`max ${JSON.stringify(a.max)} ≠ 137 / B-service 44 (+ RBAC-FIX 178, 179) (others unchanged)`);
+  // + the LATER reviewed raise PAY-1 P1 182 (owner change B, 21 Dec 2026): +3 total, +1 client / A (fn_pro_quote), +1 B-trigger,
+  // +1 B-service while both order signatures are listed, with its rule line
+  const p1 = a.rules.some((r) => /^PAY-1 P1 \(migration 182, owner change B 21 Dec 2026 pre-approved at most 3 new functions; owner 21 Dec: nothing for anon\): max total \/ client_executable_callable \/ A raised by exactly 1 for fn_pro_quote /.test(r)) ? 1 : 0;
+  if (a.max.total !== 137 + 7 * r178 + 5 * r179 + 2 * r180 + 4 * r181 + 3 * p1 || a.max['B-service'] !== 44 + r178 + 4 * r179 + r181 + p1 || a.max.client_executable_callable !== 62 + 6 * r178 + r179 + 2 * r180 + 3 * r181 + p1 || a.max.A !== 62 + 6 * r178 + r179 + 2 * r180 + 3 * r181 + p1 || a.max.anon_or_public !== 10 + r179 || a.max['B-trigger'] !== 18 + p1) p.push(`max ${JSON.stringify(a.max)} ≠ 137 / B-service 44 (+ RBAC-FIX 178, 179) (others unchanged)`);
   if (Object.keys(a.functions).some((k) => /fn_question_student_visible|fn_question_encountered|fn_memory_lock_servable_ids|fn_qa_fixture_question_purgeable|fn_guard_taxonomy_qa_fixture_flag/.test(k))) p.push('an INVOKER helper is listed as SECURITY DEFINER');
   if (!/function effectiveMax\(max, functions, liveSigs\)/.test(ratchet) || !/b\.pending_migration && !liveSigs\.has\(sig\)/.test(ratchet) || !/sr5Problems\(counts, eff\.max\)/.test(ratchet)) p.push('test_secdef_ratchet.cjs does not subtract pending, not-live entries from max');
   if (!/SR-5p PENDING/.test(ratchet)) p.push('the ratchet has no SR-5p negative controls');
@@ -421,7 +424,7 @@ const M8_IN = {
 };
 withControls('M-8 SECDEF: the purge function allow-listed (B-service, no client, "", pending 167), rule line, max 137 / 44; the ratchet + live totals subtract a pending entry', m8, M8_IN, [
   ['pending_migration back on the applied purge entry', { ...M8_IN, allow: M8_IN.allow.replace('"search_path": "\\"\\"",\n   "reason": "SECURITY-HARDENING (migration 167, owner answers', '"search_path": "\\"\\"",\n   "pending_migration": "20261210000167_security_hardening.sql",\n   "reason": "SECURITY-HARDENING (migration 167, owner answers') }],
-  ['max not raised', { ...M8_IN, allow: M8_IN.allow.replace('"total": 155', '"total": 154') }],
+  ['max not raised', { ...M8_IN, allow: M8_IN.allow.replace('"total": 158', '"total": 157') }],
   ['a client grant on the purge', { ...M8_IN, allow: JSON.stringify((() => { const j = JSON.parse(M8_IN.allow); j.functions[PURGE_SIG].client = ['authenticated']; return j; })()) }],
   ['the ratchet ignores pending', { ...M8_IN, ratchet: M8_IN.ratchet.replace('sr5Problems(counts, eff.max)', 'sr5Problems(counts, base.max)') }],
   ['a live total pinned to max.total again', { ...M8_IN, live: { ...M8_IN.live, 'scripts/live/test_exam_logo1.cjs': M8_IN.live['scripts/live/test_exam_logo1.cjs'].replace('b.pending_migration && !sigs.includes(s)', 'false') } }],

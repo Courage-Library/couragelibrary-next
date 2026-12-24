@@ -125,7 +125,8 @@ function migrationCheck(sql) {
 }
 function rollbackCheck(rb) {
   const why = [];
-  if (!/^-- ROLLBACK-CHAIN: run first: none$/m.test(rb)) why.push('no chain line');
+  // PAY-1 P1 (182 replaces the 149 order + fulfil functions): the 182 rollback runs first (ROLLBACK-CHAIN probe, 21 Dec)
+  if (!/^-- ROLLBACK-CHAIN: run first: 182_rollback\.sql$/m.test(rb)) why.push('no chain line (run first: 182_rollback.sql)');
   if (/^\s*(BEGIN|COMMIT)\s*;/m.test(rb)) why.push('transaction control');
   for (const f of ['fn_create_pro_order', 'fn_fulfil_pro_order', 'fn_refund_pro_payment']) {
     if (!bodyOf(rb, f) || bodyOf(rb, f) !== bodyOf(M114, f)) why.push(`${f}: not the 114 body`);
@@ -270,7 +271,7 @@ function wiringCheck(server, action, admin, bill) {
   if (!/mode: state\.mode, \/\/ PAY-1 B4/.test(server)) why.push('server deps: mode');
   if (!/\.eq\("gateway_mode", mode\)/.test(server) || !/\.in\("status", \["PENDING", "FAILED"\]\)/.test(server)) why.push('candidates: mode + open statuses');
   if (!/admin\.rpc\("fn_payment_job_lease", \{ p_job: RECONCILE_JOB, p_holder: holder, p_seconds: seconds \}\)/.test(server) || !/p_seconds: 0 \}/.test(server)) why.push('lease wiring');
-  if (!/createProOrder\(\{ userId: session\.user\.id, email: session\.user\.email \?\? null, planCode, idempotencyKey \}, deps\)/.test(action)) why.push('the order action passes the e-mail');
+  if (!/createProOrder\(\{ userId: session\.user\.id, email: session\.user\.email \?\? null, planCode, idempotencyKey, examCycleId, expectedAmountPaise \}, deps\)/.test(action)) why.push('the order action passes the e-mail');
   if (!/sb\.from\("payment_orders"\)\.select\("\*", \{ count: "exact", head: true \}\)\.eq\("gateway_mode", "live"\)/.test(admin)) why.push('admin order count: live only');
   if (!/\.in\("action_type", \["PRO_DOUBLE_CHARGE", "PRO_PAYMENT_TO_REFUND", "PRO_UNAPPLIED_PAYMENT_REFUNDED"\]\)/.test(admin)) why.push('admin: payments-to-refund read');
   if (!/data-payments-to-refund=""/.test(bill) || !/\{r\.refunded \? "REFUNDED" : "TO REFUND"\}/.test(bill) || !/o\.mode === "test" &&/.test(bill)) why.push('admin page: refund list + TEST label');
@@ -394,17 +395,17 @@ function wiringCheck(server, action, admin, bill) {
 
   await test('B4-06 test mode (G7): non-QA refused before any call; QA → p_gateway_mode test; live passes live', async () => {
     let w = world({ mode: 'test' });
-    let r = await FLOWS.createProOrder({ userId: USER, email: 'someone@example.com', planCode: 'PRO_3M', idempotencyKey: 'key-b4-000001' }, w.deps);
+    let r = await FLOWS.createProOrder({ userId: USER, email: 'someone@example.com', planCode: 'PRO_YEARLY', expectedAmountPaise: 29900, idempotencyKey: 'key-b4-000001' }, w.deps);
     assert(!r.ok && r.status === 403 && r.code === 'TEST_MODE_QA_ONLY' && w.calls.rpc.length === 0, 'non-QA refused first');
-    r = await FLOWS.createProOrder({ userId: USER, email: null, planCode: 'PRO_3M', idempotencyKey: 'key-b4-000002' }, w.deps);
+    r = await FLOWS.createProOrder({ userId: USER, email: null, planCode: 'PRO_YEARLY', expectedAmountPaise: 29900, idempotencyKey: 'key-b4-000002' }, w.deps);
     assert(!r.ok && r.code === 'TEST_MODE_QA_ONLY' && w.calls.rpc.length === 0, 'no e-mail refused');
-    r = await FLOWS.createProOrder({ userId: USER, email: 'qa-student@courage-library.test', planCode: 'PRO_3M', idempotencyKey: 'key-b4-000003' }, w.deps);
+    r = await FLOWS.createProOrder({ userId: USER, email: 'qa-student@courage-library.test', planCode: 'PRO_YEARLY', expectedAmountPaise: 29900, idempotencyKey: 'key-b4-000003' }, w.deps);
     assert(r.ok && w.calls.rpc[0].args.p_gateway_mode === 'test', 'QA: test mode');
     w = world({ mode: 'live' });
-    r = await FLOWS.createProOrder({ userId: USER, email: 'someone@example.com', planCode: 'PRO_3M', idempotencyKey: 'key-b4-000004' }, w.deps);
+    r = await FLOWS.createProOrder({ userId: USER, email: 'someone@example.com', planCode: 'PRO_YEARLY', expectedAmountPaise: 29900, idempotencyKey: 'key-b4-000004' }, w.deps);
     assert(r.ok && w.calls.rpc[0].args.p_gateway_mode === 'live', 'live: anyone, live mode');
     delete w.deps.mode;
-    r = await FLOWS.createProOrder({ userId: USER, planCode: 'PRO_3M', idempotencyKey: 'key-b4-000005' }, w.deps);
+    r = await FLOWS.createProOrder({ userId: USER, planCode: 'PRO_YEARLY', expectedAmountPaise: 29900, idempotencyKey: 'key-b4-000005' }, w.deps);
     assert(r.ok && w.calls.rpc.at(-2).args.p_gateway_mode === 'live', 'no mode = live (F9 behaviour)');
   });
 

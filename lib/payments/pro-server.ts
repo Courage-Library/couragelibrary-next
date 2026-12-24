@@ -6,7 +6,7 @@ import { reportWriteFailure } from "@/lib/ops/write-failure";
 import { createRazorpayApi } from "./razorpay-core";
 import { randomUUID } from "node:crypto";
 import type { ProDeps, ProOrderRow, ReconcileDeps, ReconcileOrderRow } from "./pro-flows";
-import type { ProAccountView, ProPlanView } from "./pro-types";
+import type { ExamCycleOption, FoundingView, PriceReason, ProAccountView, ProPlanView, ProQuoteView } from "./pro-types";
 
 /**
  * F9-B server wiring (service role; never imported by client components). Secrets are read from server env here and
@@ -111,45 +111,124 @@ export const getAppSettings = cache(async (): Promise<AppSettings> => {
   };
 });
 
-/** Active plans (server read). The founding plan is listed only while the offer is open or for a founding buyer. */
-export async function getProPricing(userId: string | null): Promise<{ plans: ProPlanView[]; account: ProAccountView }> {
-  const admin = createAdminServerSupabaseClient();
-  const [plansRes, offerRes, settings] = await Promise.all([
-    admin.from("pro_plan_versions").select("plan_code, label, badge, price_paise, duration_months, is_founding, display_order").eq("active", true).order("display_order"),
-    admin.from("founding_offer").select("sold").maybeSingle(),
-    getAppSettings(),
-  ]);
+/** The signed-in user's Pro state (server read; service role, the user id comes from the server session only). */
+export async function getProAccount(userId: string | null): Promise<ProAccountView> {
   const account: ProAccountView = { signedIn: !!userId, adultConfirmed: false, currentEnd: null, unlimited: false, foundingBuyer: false };
-  if (userId) {
-    const [profileRes, entRes] = await Promise.all([
-      admin.from("user_profiles").select("adult_confirmed_at").eq("id", userId).maybeSingle(),
-      admin
-        .from("user_entitlements")
-        .select("expires_at, founding, starts_at")
-        .eq("user_id", userId)
-        .eq("is_active", true)
-        .is("revoked_at", null)
-        .in("entitlement_type", ["PRO_SUBSCRIPTION", "PROMOTIONAL_PASS"]),
-    ]);
-    account.adultConfirmed = !!profileRes.data?.adult_confirmed_at;
-    const now = Date.now();
-    for (const e of entRes.data ?? []) {
-      if (e.founding) account.foundingBuyer = true;
-      if (e.expires_at === null) account.unlimited = true;
-      else if (new Date(e.expires_at).getTime() > now && (!account.currentEnd || e.expires_at > account.currentEnd)) account.currentEnd = e.expires_at;
-    }
+  if (!userId) return account;
+  const admin = createAdminServerSupabaseClient();
+  const [profileRes, entRes] = await Promise.all([
+    admin.from("user_profiles").select("adult_confirmed_at").eq("id", userId).maybeSingle(),
+    admin
+      .from("user_entitlements")
+      .select("expires_at, founding, starts_at")
+      .eq("user_id", userId)
+      .eq("is_active", true)
+      .is("revoked_at", null)
+      .in("entitlement_type", ["PRO_SUBSCRIPTION", "PROMOTIONAL_PASS"]),
+  ]);
+  account.adultConfirmed = !!profileRes.data?.adult_confirmed_at;
+  const now = Date.now();
+  for (const e of entRes.data ?? []) {
+    if (e.founding) account.foundingBuyer = true;
+    if (e.expires_at === null) account.unlimited = true;
+    else if (new Date(e.expires_at).getTime() > now && (!account.currentEnd || e.expires_at > account.currentEnd)) account.currentEnd = e.expires_at;
   }
-  const foundingOpen = (offerRes.data?.sold ?? Number.MAX_SAFE_INTEGER) < settings.foundingLimit || account.foundingBuyer;
-  const plans = (plansRes.data ?? [])
-    .filter((p) => !p.is_founding || foundingOpen)
-    .map((p) => ({ planCode: p.plan_code, label: p.label, badge: p.badge, pricePaise: p.price_paise, durationMonths: p.duration_months, isFounding: p.is_founding }));
-  return { plans, account };
+  return account;
+}
+
+const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const reasonOf = (v: unknown): PriceReason => (v === "FOUNDING" || v === "LOCKED" ? v : "LIST");
+
+/** PAY-1 P1: the key mode prices are quoted in (a closed checkout shows live prices). */
+export function quoteMode(): "test" | "live" {
+  const s = checkoutState();
+  return s.open ? s.mode : "live";
+}
+
+/** fn_pro_quote jsonb → the confirm-step view (null when the quote failed outright). */
+export function toQuoteView(raw: unknown, label: string): ProQuoteView | null {
+  const q = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+  if (!q || q.success !== true) return null;
+  const amount = num(q.amount_paise);
+  const list = num(q.list_price_paise);
+  if (amount === null || list === null || typeof q.plan_code !== "string") return null;
+  return {
+    planCode: q.plan_code,
+    label,
+    amountPaise: amount,
+    listPricePaise: list,
+    priceReason: reasonOf(q.price_reason),
+    sellable: q.sellable === true,
+    code: str(q.code),
+    startsAt: str(q.starts_at),
+    endsAt: str(q.ends_at),
+    examCycleId: str(q.exam_cycle_id),
+    examTitle: str(q.exam_title),
+    examWindowEnd: str(q.exam_window_end),
+    datesTentative: typeof q.dates_tentative === "boolean" ? q.dates_tentative : null,
+  };
+}
+
+/**
+ * PAY-1 P1 (182): the pricing page. Every price comes from fn_pro_quote_for — the SAME function fn_create_pro_order
+ * charges by — so the card, the confirm step and the order can never disagree. Service role; userId from the session.
+ */
+export async function getProPricing(userId: string | null): Promise<{ plans: ProPlanView[]; account: ProAccountView; founding: FoundingView; cycles: ExamCycleOption[] }> {
+  const admin = createAdminServerSupabaseClient();
+  const mode = quoteMode();
+  const [plansRes, foundingRes, cyclesRes, account] = await Promise.all([
+    admin
+      .from("pro_plan_versions")
+      .select("plan_code, label, badge, price_paise, founding_price_paise, duration_months, billing, end_rule, display_order")
+      .eq("active", true)
+      .order("display_order"),
+    admin.rpc("fn_founding_status"),
+    admin.rpc("fn_pro_sellable_cycles", { p_include_qa: mode === "test" }),
+    getProAccount(userId),
+  ]);
+  const rows = plansRes.data ?? [];
+  const quotes = await Promise.all(
+    rows.map((p) => admin.rpc("fn_pro_quote_for", { p_user_id: userId as string, p_plan_code: p.plan_code, p_gateway_mode: mode })),
+  );
+  const plans: ProPlanView[] = rows.map((p, i) => {
+    const q = (quotes[i].data && typeof quotes[i].data === "object" ? quotes[i].data : {}) as Record<string, unknown>;
+    const ok = !quotes[i].error && q.success === true;
+    return {
+      planCode: p.plan_code,
+      label: p.label,
+      badge: p.badge,
+      // a failed quote shows the list price and is not sellable (fail closed: never a lower price than SQL would charge)
+      pricePaise: ok ? (num(q.amount_paise) ?? p.price_paise) : p.price_paise,
+      listPricePaise: p.price_paise,
+      foundingPricePaise: p.founding_price_paise,
+      priceReason: ok ? reasonOf(q.price_reason) : "LIST",
+      durationMonths: p.duration_months,
+      billing: p.billing === "SUBSCRIPTION" ? "SUBSCRIPTION" : "ONE_TIME",
+      endRule: p.end_rule === "EXAM_DATE" ? "EXAM_DATE" : "MONTHS",
+      sellable: ok && q.sellable === true,
+      code: ok ? str(q.code) : "QUOTE_UNAVAILABLE",
+      startsAt: ok ? str(q.starts_at) : null,
+      endsAt: ok ? str(q.ends_at) : null,
+    };
+  });
+  const f = (foundingRes.data && typeof foundingRes.data === "object" ? foundingRes.data : {}) as Record<string, unknown>;
+  const limit = num(f.limit) ?? 0;
+  const founding: FoundingView = { limit, taken: Math.min(num(f.taken) ?? 0, limit), open: !foundingRes.error && f.open === true };
+  const cycles: ExamCycleOption[] = (cyclesRes.data ?? []).map((c) => ({
+    cycleId: c.exam_cycle_id,
+    examTitle: c.exam_title,
+    cycleYear: c.cycle_year,
+    examWindowEnd: c.exam_window_end ?? null,
+    datesTentative: !!c.dates_tentative,
+  }));
+  return { plans, account, founding, cycles };
 }
 
 /** Pro ending within 7 days (dashboard banner, R11: plain facts, no urgency words). Paid / library only; never open-ended. */
 export async function getProEndingSoon(userId: string | null): Promise<{ endsAt: string; daysLeft: number } | null> {
   if (!userId) return null;
-  const { account } = await getProPricing(userId);
+  const account = await getProAccount(userId);
   if (account.unlimited || !account.currentEnd) return null;
   const daysLeft = Math.ceil((new Date(account.currentEnd).getTime() - Date.now()) / 86400e3);
   return daysLeft <= 7 && daysLeft >= 0 ? { endsAt: account.currentEnd, daysLeft } : null;

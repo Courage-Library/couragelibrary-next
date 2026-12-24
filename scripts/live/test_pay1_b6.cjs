@@ -36,7 +36,11 @@
  *     N-3  no app path can set the switch: no anon / authenticated function in public / graphql_public names or SETs it
  *          (every set_config there takes a fixed other name); PostgREST refuses set_config as an RPC (anon key)
  *   Check count: 16 → 20 (B-4 unchanged + N-1, N-1b, N-2, N-3).
+ * PAY-1 P1 (migration 182): PRO_3M is retired (inactive); these rules are plan-independent, so every chunk re-activates
+ * its v1 row inside the rolled-back transaction (RETIRED_FIXTURE; a no-op before 182).
  * Run: node scripts/live/test_pay1_b6.cjs [--pre] [--pre170] [--local=<port>]
+ * PAY-1 P1 (owner 21 Dec): fn_create_pro_order charges only the amount the student confirmed — every order here passes the
+ * quote of the same moment (fn_pro_quote_for, service role) as p_expected_amount_paise.
  */
 require('../db/safe-net.cjs'); // SAFE-NET
 const fs = require('fs');
@@ -83,7 +87,9 @@ const DAY = 86400e3;
     // the approving admin = the QA admin (admin_audit_logs.actor_id references a real account)
     const [adm] = await q(`select id from auth.users where email = 'qa-admin@courage-library.test'`);
     const ADMIN_ID = adm ? adm.id : stu.id;
-    const [plans] = await q(`select count(*)::int n from public.pro_plan_versions where plan_code = 'PRO_3M' and active`);
+    const [plans] = await q(`select count(*)::int n from public.pro_plan_versions where plan_code = 'PRO_3M' and version = 1`); // PAY-1 P1: active or retired (RETIRED_FIXTURE)
+    // PAY-1 P1: the retired PRO_3M v1 plan, active again inside the gate transaction only (rolled back with it)
+    const RETIRED_FIXTURE = `update public.pro_plan_versions set active = true where plan_code = any($1::text[]) and version = $2 and not active`;
     const MONEY = plans.n > 0; // the local copy has no plans
     const lit = (o) => `'${JSON.stringify(o).replace(/'/g, "''")}'`;
     const as = async (role, cl, sql, p) => {
@@ -105,6 +111,7 @@ const DAY = 86400e3;
           await withLiveTransaction(c, async () => {
             if (PRE) await c.query(MIGRATION_SQL);
             if (PRE170) await c.query(M170_SQL);
+            if (MONEY) await q(RETIRED_FIXTURE, [['PRO_3M'], 1]);
             if (MONEY) await q(`update public.user_profiles set adult_confirmed_at = coalesce(adult_confirmed_at, now()) where id = $1`, [stu.id]);
             await fn();
           });
@@ -120,7 +127,7 @@ const DAY = 86400e3;
     const paid = async (tag, capturedHoursAgo = 0) => {
       const gw = `order_B6${tag.padEnd(12, '0')}`.slice(0, 20);
       const pay = `pay_B6${tag.padEnd(10, '0')}`.slice(0, 16);
-      const o = await svc(`fn_create_pro_order($1, 'PRO_3M', $2, 'live')`, [stu.id, `k-b6-${tag}`.padEnd(16, '0')]);
+      const o = await svc(`fn_create_pro_order($1, 'PRO_3M', $2, 'live', null, (public.fn_pro_quote_for($1, 'PRO_3M', null, 'live') ->> 'amount_paise')::integer)`, [stu.id, `k-b6-${tag}`.padEnd(16, '0')]);
       if (!o.success) throw new Error(`order ${tag}: ${JSON.stringify(o)}`);
       await svc(`fn_attach_gateway_order($1, $2, $3)`, [o.order_id, stu.id, gw]);
       const f = await svc(`fn_fulfil_pro_order($1, $2, 29900, 'INR', 'RECONCILE', 'live')`, [gw, pay]);

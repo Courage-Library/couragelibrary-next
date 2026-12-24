@@ -170,7 +170,8 @@
   "RBAC-RB",
   "AUTH-HARDEN-1-CAPTCHA",
   "CAPTCHA-NEGATIVE-SELFTEST",
-  "PRIVACY-1-A"
+  "PRIVACY-1-A",
+  "PAY1-P1"
  ],
  "offline_before": [
   "CI-SUPPORT",
@@ -531,6 +532,10 @@
   "PAY1-B6-LIVE": {
    "job": "live-journeys",
    "passed": 16
+  },
+  "PAY1-P1-LIVE": {
+   "job": "live-journeys",
+   "passed": 30
   },
   "SMOKE-STUDENT-PAGES": {
    "job": "live-journeys",

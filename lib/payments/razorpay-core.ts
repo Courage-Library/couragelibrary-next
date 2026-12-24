@@ -11,12 +11,24 @@ const HEX_SHA256 = /^[a-f0-9]{64}$/;
 export const GATEWAY_ORDER_ID = /^order_[A-Za-z0-9]{6,40}$/;
 export const GATEWAY_PAYMENT_ID = /^pay_[A-Za-z0-9]{6,40}$/;
 export const GATEWAY_REFUND_ID = /^rfnd_[A-Za-z0-9]{6,40}$/;
-export const PRO_PLAN_CODES = ["PRO_3M", "PRO_6M", "PRO_12M", "PRO_12M_FOUNDING"] as const;
+/** PAY-1 P1 (migration 182, O10): the v2 catalogue; PRO_3M / 6M / 12M / 12M_FOUNDING are retired (inactive in SQL). PRO_MONTHLY
+ *  is listed for display only: fn_create_pro_order refuses it (PLAN_NOT_ON_SALE) until AutoPay (P3). */
+export const PRO_PLAN_CODES = ["PRO_MONTHLY", "PRO_EXAM_PASS", "PRO_YEARLY"] as const;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** An exam cycle id from the client: a UUID or absent; anything else is refused before the database. */
+export function isOptionalCycleId(v: unknown): v is string | null | undefined {
+  return v === null || v === undefined || (typeof v === "string" && UUID.test(v));
+}
 export type ProPlanCode = (typeof PRO_PLAN_CODES)[number];
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{8,80}$/;
 
 export function isProPlanCode(v: unknown): v is ProPlanCode {
   return typeof v === "string" && (PRO_PLAN_CODES as readonly string[]).includes(v);
+}
+
+/** PAY-1 P1 (owner 21 Dec): the amount the student confirmed, in paise — a positive whole number (at most ₹1,00,000). */
+export function isConfirmedAmount(v: unknown): v is number {
+  return typeof v === "number" && Number.isInteger(v) && v > 0 && v <= 10_000_000;
 }
 
 export function isIdempotencyKey(v: unknown): v is string {

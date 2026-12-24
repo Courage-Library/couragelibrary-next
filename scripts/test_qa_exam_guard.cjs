@@ -276,7 +276,6 @@ const EXCEPTIONS = [
   { file: 'scripts/live/test_site_media.cjs', sql: 'delete from public.site_media', exact: true, why: 'OPEN LIVE-REAL-ROW-WRITES: empties the real site media (rolled back)' },
   { file: 'scripts/live/test_site_media_no_email.cjs', sql: 'delete from public.site_media', exact: true, why: 'OPEN LIVE-REAL-ROW-WRITES' },
   { file: 'scripts/live/test_site_media_no_email.cjs', sql: 'delete from public.site_gallery', exact: true, why: 'OPEN LIVE-REAL-ROW-WRITES' },
-  { file: 'scripts/live/test_f9_pricing.cjs', sql: 'update public.app_settings set founding_limit = 1', why: 'OPEN LIVE-REAL-ROW-WRITES: the real settings row (rolled back)' },
   { file: 'scripts/live/test_f9_pricing.cjs', sql: "update public.pro_plan_versions set active = false where plan_code = 'PRO_3M' and version = 1", why: 'OPEN LIVE-REAL-ROW-WRITES: a real price version (rolled back)' },
   { file: 'scripts/live/test_exam_categories.cjs', sql: "update public.exam_categories set is_active = false where slug = 'banking'", why: 'OPEN LIVE-REAL-ROW-WRITES: a real category (rolled back)' },
   { file: 'scripts/live/test_course_ux1.cjs', sql: "update public.reward_policies set eligibility_rules", why: 'OPEN LIVE-REAL-ROW-WRITES: the real LESSON_COMPLETED policy (its negative control, rolled back)' },

@@ -77,7 +77,7 @@ function checkSheet(src) {
   const writes = [...src.matchAll(/\{ write: true \}/g)].length;
   assert(writes === 1, `exactly one (rolled-back) write block (${writes})`);
   const w = src.slice(src.indexOf("await withDb(async (c) => {\n        const [nonQa]"), src.indexOf('}, { write: true });'));
-  assert(/fn_create_pro_order\(\$1, 'PRO_3M', 'k-b7-s2-nonqa-01', 'test'\)/.test(w) && /not like '%@courage-library\.test'/.test(w) && !/insert|update|delete/i.test(w.replace(/fn_create_pro_order/g, '')), 'the write block is only the S2 refusal');
+  assert(/fn_create_pro_order\(\$1, 'PRO_3M', 'k-b7-s2-nonqa-01', 'test', null, 29900\)/.test(w) && /not like '%@courage-library\.test'/.test(w) && !/insert|update|delete/i.test(w.replace(/fn_create_pro_order/g, '')), 'the write block is only the S2 refusal');
   assert(/if \(write\) return await withLiveTransaction\(c, \(\) => fn\(c\)\);/.test(src), 'the write block is rolled back (withLiveTransaction)');
   assert(/await safeBegin\(c, \{ readOnly: true \}\);/.test(src), 'every other step is read-only');
   assert(!/console\.log\([^)]*(secret|SECRET|bypass)/.test(src.replace(/VERCEL_AUTOMATION_BYPASS_SECRET is not set|B7_CRON_SECRET is not set/g, '')), 'a secret may be printed');

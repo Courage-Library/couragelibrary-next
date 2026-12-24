@@ -1260,3 +1260,119 @@ the cleanup script QA- / test-only); the existing CI unchanged. B7 itself is a o
 3. I run `vercel-env-names.cjs --after` (no B7 variable left) and delete the branch `pay-b7-e2e`.
 4. **You:** delete the Vercel token, and remove the B7 lines from `.env.local`.
 5. I write the B7 record in this file.
+
+## 16. P1 (v2): plan catalogue, race-safe founding seats, pricing page (2026-12-21, built locally; not applied)
+
+Owner decisions O1–O11 (20 Dec), mockup #127 (approved), Q1–Q8 "all as recommended" and changes A–C (21 Dec). Migration
+`20261221000182_pay1_p1_catalogue_v2.sql` (182 = the next free number after RBAC-RB 180 and PRIVACY-1 Phase A 181),
+rollback `docs/database/rollback/182_rollback.sql`. Branch `feat/pay-1-p1`. Checkout stays closed in production until
+an exam is ready (P7 gate); the apply waits for the DB slot and the owner's "go DB".
+
+### 16.1 Catalogue (O10, mockup #127)
+
+| Plan | List | Founding | Billing | End | On sale in P1 |
+|---|---|---|---|---|---|
+| PRO_MONTHLY | ₹199 | ₹149 | SUBSCRIPTION (UPI AutoPay, P3) | 1 month | No: shown, button "AutoPay opens soon" (Q1); the DB refuses `PLAN_NOT_ON_SALE` |
+| PRO_EXAM_PASS | ₹599 | ₹449 | one-time | exam + 7 days, 23:59:59 IST, cap purchase + 6 months (O2) | Yes, "Best for one exam" (Q2) |
+| PRO_YEARLY | ₹999 | ₹799 | one-time | 12 months | Yes |
+
+PRO_3M / 6M / 12M / 12M_FOUNDING are set inactive (rows kept: old orders and receipts point at them). Paid Pro already
+granted is untouched.
+
+### 16.2 One price source
+
+`fn_pro_quote_for(user, plan, exam cycle, mode)` (INVOKER, service_role only) is the only place a price is decided. The
+order (`fn_create_pro_order` v3) charges its amount and refuses its refusal codes; the page shows it; the confirm step
+shows it again from `fn_pro_quote` (change A: a DEFINER wrapper with NO user argument, it quotes `auth.uid()`; test-mode
+prices only for QA identities). The cheapest of three prices wins:
+
+- **FOUNDING**: a seat holder (O4: one seat per person across the 3 plans; a seat is permanent, Q4) keeps it while a
+  founding Pro of that mode is active and not revoked, and for 30 days after it ends. Anyone else gets it while
+  `taken + open reservations < founding_limit`.
+- **LOCKED** (O3): the list price of an earlier Yearly order whose Pro ended at most 30 days ago.
+- **LIST**.
+
+**The confirmed price (owner, 21 Dec).** The order takes the amount the student confirmed (`p_expected_amount_paise`,
+required). It quotes afresh under the founding lock; if the fresh quote differs (say the last founding seat went to
+someone else between confirm and pay), it refuses with `PRICE_CHANGED` (the new amount, the confirmed one and the reason)
+and writes nothing. The page then quotes again and shows "The price changed from X to Y … You have not been charged"
+for a fresh confirm. A replayed order (double click) is returned only for the same confirmed amount; the app flow checks
+the amount a second time before it creates the gateway order. The charge is never anything but the confirmed amount.
+
+### 16.3 Race-safe seats
+
+A seat is a row in `founding_seats (user_id, gateway_mode)`; there is no counter to drift. A reservation is derived, not
+stored: an open founding order (CREATED and not expired, or PENDING and under 2 hours old, the reconcile give-up) of a
+user without a seat. An order that could take a NEW seat locks `founding_offer FOR UPDATE` before it quotes, so two
+buyers of the last seat queue up and the second one sees the first one's reservation (LIST). The fulfil takes the seat
+under the same lock. A payment that arrives after its reservation lapsed and the seats ran out is honoured (the money is
+already taken): the seat is stored `over_limit`, with a `FOUNDING_OVER_LIMIT` audit row. Test-mode seats never count;
+`founding_offer.sold` = live seats.
+
+### 16.4 Exam Pass (O2, Q3, change C)
+
+The buyer picks a sellable exam cycle. "Sellable" is ONE function, `fn_pro_sellable_cycles` (exam active, cycle upcoming
+or active, exam date not passed, QA exams only in test mode); the P7 ready-gate plugs in there. The pass starts after the
+current Pro and is refused (`ALREADY_COVERED`) when the current Pro already reaches its end. The entitlement stores
+`end_rule = EXAM_DATE`, `end_cap` and the cycle. When the exam date moves, trigger `trg_exam_cycles_exam_pass_follow`
+extends the pass up to the cap (never shortens), moves any later stacked Pro by the same amount and writes
+`PRO_EXAM_PASS_EXTENDED`. If a paid pass has nothing left to grant at fulfil, the order is CANCELLED with a
+`PRO_PAYMENT_TO_REFUND` audit row (the B6 refund path), the same handling as a payment for a closed order.
+
+### 16.5 Security (change B)
+
+Change B allowed at most 3 new SECURITY DEFINER functions; 2 are used: `fn_pro_quote` (authenticated only: the
+confirm-step price for the caller; `SIGN_IN_REQUIRED` without a session) and the trigger `fn_exam_pass_follow_cycle` (no
+EXECUTE). Nothing in 182 is callable by anon (owner, 21 Dec): the pricing page reads prices and the founding bar through
+the server read model (`lib/payments/pro-server.ts`, service role), so `fn_founding_status` is INVOKER, service_role only,
+and neither function is on P-9's `SECDEF_PUBLIC_OK` list. `fn_create_pro_order` is DROPped and re-CREATEd with
+`p_exam_cycle_id` and `p_expected_amount_paise` (service_role only); `fn_fulfil_pro_order` is replaced in place. The
+helpers are INVOKER, service_role only. `founding_seats`: RLS on, no policy, no client grant. Lock order everywhere: the per-user
+advisory lock, then rows.
+
+### 16.6 Gates
+
+- **PAY1-P1** (offline): the migration rules, the app wiring (change A on the session client), the page (Q1, Q2, Q5–Q7,
+  the confirm step and the price-changed notice), the confirmed amount end to end, no anon grant, the allow-list, the
+  rollback; 32 negative controls.
+- **PAY1-P1-LIVE** (`--pre` / `--local` / after the apply): shape and grants, including the change-A negative test (a
+  student calling `fn_pro_quote_for` for another user gets 42501), the race (NOWAIT 55P03), reservations, late payment,
+  one seat per person, the 30-day lapse, the Yearly lock, every Exam Pass rule, the trigger, and G-1 to G-4 (the
+  confirmed price: the founding seat gone between confirm and pay → PRICE_CHANGED and no order; a fresh confirm at the
+  new price; above / below → PRICE_CHANGED; none or 0 → INVALID_INPUT; a replay only for the same amount); anon gets
+  "permission denied for function" on every 182 function. 30 checks. Rolled back; nothing persists. Live negative
+  control on local PG: the PRICE_CHANGED check removed → G-1 FAILS.
+- **Re-pinned**:
+  - F9-PRICING FO-1: a new buyer at the limit pays LIST rather than being refused.
+  - F9-PRICING, PAY1-B4-LIVE and PAY1-B6-LIVE re-activate the retired plan only inside their rolled-back transaction,
+    with bound parameters.
+  - F9-B PB-07 and PB-09: the confirm step. Mockup #127 shows the real list price struck through, which supersedes the
+    F9 §3.3 "no strike-through" line, so a struck price is allowed only when it is the server's list price and above the
+    charged price.
+  - PAY-1 B4-08 (the action passes the confirmed amount) and B4-02 (the 149 rollback now runs after 182's).
+  - F9-PRICING, PAY1-B4-LIVE, PAY1-B6-LIVE and PAY1-B7: every order passes the amount quoted at that moment.
+  - The allow-list sums, and the LATER PAY-1 P1 entry (+3 total, +1 client / A, +1 B-trigger, +1 B-service) in every gate
+    that recomputes max from rule lines: ADMIN-QA-EXCLUDE, MOCK-SAFETY, MOCK-MEDIUM, ONBOARD-1, QUESTION-SUBTOPIC-MAP,
+    RBAC-179, SECTION-CHOICE-GROUP, SEC-HARDEN-167 (and their max-quoting negative-control anchors).
+  - ADMIN-UX-13 U-09: the byte pin of `lib/payments/pro-flows.ts` (the QA test-mode guard line unchanged).
+  - LEGAL-PAGES-1 LP-06: the Razorpay consent line comes before the confirm step's Pay button, the only `pay()` call.
+  - LIVE-ISOLATION-1: PAY1-P1-LIVE stays in live-journeys and never writes the shared QA exam row: each chunk inserts its
+    own ACTIVE copy of the QA exam (fresh `-p1-<tag>` slug, SEC-HARDEN-167-LIVE precedent) and hangs its cycles on it
+    (WRITERS + a recorded lock exception). PAY1-B6-LIVE's evidence line moved with the edit. A local PG run needs
+    `conducting_orgs` in `--tables` (the copy keeps the QA exam's organisation).
+  - CI-SPEED-1-B counts.
+  - CI canon list.
+  - `service-role-rpcs.json`: the 4 new calls.
+
+### 16.7 After the apply (same change as the apply)
+
+1. Regenerate `types/database.ts` from the live schema.
+2. Allow-list:
+   - remove the 4-argument `fn_create_pro_order` entry;
+   - remove `pending_migration` from the 3 new entries;
+   - lower max total and B-service by 1 (152 → 151, 50 → 49), with a rule line in the exact "max total and B-service
+     lowered by exactly 1" form;
+   - move the negative-control anchors that quote the max: ADMIN-QA-EXCLUDE AX-5, MOCK-SAFETY N-9e,
+     QUESTION-SUBTOPIC-MAP N-11.
+3. `test_service_role_rpc_grants.cjs --live`.
+4. Push together with the apply (the re-pinned live gates assume 182); then one live dispatch (#141).

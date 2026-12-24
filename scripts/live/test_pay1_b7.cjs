@@ -16,6 +16,8 @@
  * folder. Never prints a secret, a host or an e-mail address (SAFE-NET). Production is only read anonymously.
  * .env.local (owner): B7_PREVIEW_URL (the branch alias), VERCEL_AUTOMATION_BYPASS_SECRET, B7_CRON_SECRET.
  * Usage: node scripts/live/test_pay1_b7.cjs <step>
+ * PAY-1 P1 (owner 21 Dec): fn_create_pro_order needs the amount the student confirmed; the non-QA test-mode refusal
+ * comes before any price, so S-2 passes a fixed positive amount.
  */
 require('../db/safe-net.cjs'); // SAFE-NET
 const fs = require('fs');
@@ -118,7 +120,7 @@ const fmt = (d) => (d ? new Date(d).toISOString().slice(0, 16).replace('T', ' ')
       chk('P-3 the Preview webhook is configured (an unsigned call → 400 / 401, not 503)', [400, 401].includes(wh.status), String(wh.status));
       await withDb(async (c) => {
         const [nonQa] = (await c.query(`select id from auth.users where lower(email) not like '%@courage-library.test' limit 1`)).rows;
-        const r = (await c.query(`select public.fn_create_pro_order($1, 'PRO_3M', 'k-b7-s2-nonqa-01', 'test') r`, [nonQa ? nonQa.id : '00000000-0000-4000-8000-0000000000b7'])).rows[0].r;
+        const r = (await c.query(`select public.fn_create_pro_order($1, 'PRO_3M', 'k-b7-s2-nonqa-01', 'test', null, 29900) r`, [nonQa ? nonQa.id : '00000000-0000-4000-8000-0000000000b7'])).rows[0].r;
         chk('S2 a test-mode order for a non-QA account → TEST_MODE_QA_ONLY (rolled back)', r.code === 'TEST_MODE_QA_ONLY', JSON.stringify(r));
       }, { write: true });
       await withDb(async (c) => {

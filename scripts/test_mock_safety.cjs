@@ -183,7 +183,9 @@ function d8(allowText, mig) {
     // RBAC-RB (180): 2 reviewed Owner-only client reads (fn_team_overview, fn_team_find_account)
     [/^RBAC-RB 180 \(owner GO 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md §13\): max total \/ client_executable_callable \/ A raised by exactly 2 for fn_team_overview and fn_team_find_account /, { total: 2, client_executable_callable: 2, A: 2 }],
     // PRIVACY-1 (181): +3 class A (request / restore / status) and +1 B-service (the erase job)
-    [/^PRIVACY-1 181 \(owner decision #123, mockup #127 approved 21 Dec 2026, docs\/legal\/ACCOUNT_DELETION_DESIGN_2\.md\): max total \/ client_executable_callable \/ A raised by exactly 3 /, { total: 4, client_executable_callable: 3, A: 3, 'B-service': 1 }]];
+    [/^PRIVACY-1 181 \(owner decision #123, mockup #127 approved 21 Dec 2026, docs\/legal\/ACCOUNT_DELETION_DESIGN_2\.md\): max total \/ client_executable_callable \/ A raised by exactly 3 /, { total: 4, client_executable_callable: 3, A: 3, 'B-service': 1 }],
+    // PAY-1 P1 (182): +1 class A authenticated (fn_pro_quote), +1 B-trigger, +1 B-service while both order signatures are listed
+    [/^PAY-1 P1 \(migration 182, owner change B 21 Dec 2026 pre-approved at most 3 new functions; owner 21 Dec: nothing for anon\): max total \/ client_executable_callable \/ A raised by exactly 1 for fn_pro_quote /, { total: 3, client_executable_callable: 1, A: 1, 'B-service': 1, 'B-trigger': 1 }]];
   for (const [re, d] of LATER) {
     if (!a.rules.some((r) => re.test(r))) bad.push(`a later raise's rule line is missing: ${re.source.slice(1, 40)}`);
     for (const [k, n] of Object.entries(d)) want[k] += n;
@@ -285,8 +287,8 @@ try {
     nc('N-9b allow-list entry with a client grant → D-8', d8(JSON.stringify((() => { const j = JSON.parse(A); j.functions['fn_mock_publish(p_mock_test_id uuid, p_plan jsonb, p_actor_id uuid, p_actor_email text)'].client = ['authenticated']; return j; })()), SRC.mig));
     nc('N-9c the trigger function listed as B-service → D-8', d8(JSON.stringify((() => { const j = JSON.parse(A); j.functions['fn_mock_tests_publish_guard()'].class = 'B-service'; return j; })()), SRC.mig));
     nc('N-9d an entry with search_path "" → D-8', d8(JSON.stringify((() => { const j = JSON.parse(A); j.functions['fn_mock_section_counts(p_exam_id uuid, p_subject_ids uuid[])'].search_path = '""'; return j; })()), SRC.mig));
-    nc('N-9e max total not raised (130) → D-8', d8(brk(A, '"total": 155', '"total": 130'), SRC.mig));
-    nc('N-9f B-trigger not raised (17) → D-8', d8(brk(A, '"B-trigger": 18', '"B-trigger": 17'), SRC.mig));
+    nc('N-9e max total not raised (130) → D-8', d8(brk(A, '"total": 158', '"total": 130'), SRC.mig));
+    nc('N-9f B-trigger not raised (17) → D-8', d8(brk(A, '"B-trigger": 19', '"B-trigger": 17'), SRC.mig));
     nc('N-9g the rule line removed → D-8', d8(brk(A, '"MOCK-SAFETY-1 (migration 160, owner GO 2026-12-06): max total raised by exactly 5', '"MOCK-SAFETY-1: max total raised by exactly 5'), SRC.mig));
     nc('N-9h migration 160 with an unpinned search_path → D-8', d8(A, SRC.mig.split("SET search_path TO 'public', 'pg_temp'").join("SET search_path TO 'public'")));
   }

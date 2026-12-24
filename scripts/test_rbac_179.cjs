@@ -193,7 +193,10 @@ function a1(s) {
     const r180 = a.rules.some((r) => /^RBAC-RB 180 \(owner GO 20 Dec 2026, docs\/auth\/RBAC_FIX_DESIGN\.md §13\): max total \/ client_executable_callable \/ A raised by exactly 2 for fn_team_overview and fn_team_find_account /.test(r)) ? 2 : 0;
     // + the LATER reviewed raise PRIVACY-1 181 (+4 total / +3 client / +3 A / +1 B-service), with its rule line
     const r181 = a.rules.some((r) => /^PRIVACY-1 181 \(owner decision #123, mockup #127 approved 21 Dec 2026, docs\/legal\/ACCOUNT_DELETION_DESIGN_2\.md\): max total \/ client_executable_callable \/ A raised by exactly 3 /.test(r)) ? 1 : 0;
-    const want = { ...b, total: b.total + 5 + r180 + 4 * r181, client_executable_callable: b.client_executable_callable + 1 + r180 + 3 * r181, anon_or_public: b.anon_or_public + 1, A: b.A + 1 + r180 + 3 * r181, 'B-service': b['B-service'] + 4 + r181 };
+    // the LATER reviewed raise PAY-1 P1 182 (owner change B, 21 Dec 2026): +3 total, +1 client / A (fn_pro_quote,
+    // authenticated only), +1 B-trigger, +1 B-service while both order signatures are listed — only with its own rule line
+    const p1 = a.rules.some((r) => /^PAY-1 P1 \(migration 182, owner change B 21 Dec 2026 pre-approved at most 3 new functions; owner 21 Dec: nothing for anon\): max total \/ client_executable_callable \/ A raised by exactly 1 for fn_pro_quote /.test(r)) ? 1 : 0;
+    const want = { ...b, total: b.total + 5 + r180 + 4 * r181 + 3 * p1, client_executable_callable: b.client_executable_callable + 1 + r180 + 3 * r181 + p1, anon_or_public: b.anon_or_public + 1, A: b.A + 1 + r180 + 3 * r181 + p1, 'B-trigger': b['B-trigger'] + p1, 'B-service': b['B-service'] + 4 + r181 + p1 };
     if (JSON.stringify(a.max) !== JSON.stringify(want)) bad.push(`max ${JSON.stringify(a.max)} ≠ documented ${JSON.stringify(want)}`);
   }
   return { ok: bad.length === 0, detail: bad.join('; ') };

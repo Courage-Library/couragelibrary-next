@@ -17,7 +17,11 @@
  *   D receipt: a collision on attempt 0 → the fulfil succeeds with the attempt-1 number
  *   E lease: one holder at a time; renew by the holder; release by the holder only; then another holder gets it
  *   Z nothing persisted
+ * PAY-1 P1 (migration 182): PRO_3M is retired (inactive); these rules are plan-independent, so every chunk re-activates
+ * its v1 row inside the rolled-back transaction (RETIRED_FIXTURE; a no-op before 182).
  * Run: node scripts/live/test_pay1_b4.cjs [--pre]
+ * PAY-1 P1 (owner 21 Dec): fn_create_pro_order charges only the amount the student confirmed — every order here passes the
+ * quote of the same moment (fn_pro_quote_for, service role) as p_expected_amount_paise.
  */
 require('../db/safe-net.cjs'); // SAFE-NET
 const fs = require('fs');
@@ -30,6 +34,8 @@ const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.
 const PRE = process.argv.includes('--pre');
 const FILE = '20261118000149_pay1_b4_payment_robustness.sql';
 const MIGRATION_SQL = fs.readFileSync(path.join(ROOT, 'supabase/migrations', FILE), 'utf8');
+// PAY-1 P1: the retired PRO_3M v1 plan, active again inside the gate transaction only (rolled back with it)
+const RETIRED_FIXTURE = `update public.pro_plan_versions set active = true where plan_code = any($1::text[]) and version = $2 and not active`;
 const QA_EMAILS = ['qa-admin@courage-library.test', 'qa-staff@courage-library.test', 'qa-student@courage-library.test'];
 
 let ok = true;
@@ -70,7 +76,7 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
           // gives the chunk the clean session a new connection had. A drop (or a dead connection) → a fresh one, as before.
           if (attempt > 1) { await c.end().catch(() => {}); c = new Client(target.pg); c.on('error', () => {}); await c.connect(); }
           else await c.query('discard all');
-          await withLiveTransaction(c, async () => { if (PRE) await c.query(MIGRATION_SQL); await q(`update public.user_profiles set adult_confirmed_at = coalesce(adult_confirmed_at, now()) where id = $1`, [stu.id]); await fn(); });
+          await withLiveTransaction(c, async () => { if (PRE) await c.query(MIGRATION_SQL); await q(RETIRED_FIXTURE, [['PRO_3M'], 1]); await q(`update public.user_profiles set adult_confirmed_at = coalesce(adult_confirmed_at, now()) where id = $1`, [stu.id]); await fn(); });
           flush();
           return;
         } catch (e) {
@@ -81,7 +87,7 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
     };
     // a live order for the QA student with a synthetic gateway order id, ready to fulfil
     const liveOrder = async (key, gw) => {
-      const o = await svc(`fn_create_pro_order($1, 'PRO_3M', $2, 'live')`, [stu.id, key]);
+      const o = await svc(`fn_create_pro_order($1, 'PRO_3M', $2, 'live', null, (public.fn_pro_quote_for($1, 'PRO_3M', null, 'live') ->> 'amount_paise')::integer)`, [stu.id, key]);
       const a = o.success ? await svc(`fn_attach_gateway_order($1, $2, $3)`, [o.order_id, stu.id, gw]) : null;
       return { o, a };
     };
@@ -93,7 +99,7 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
           to_regclass('public.idx_po_pro_open_created') is not null idx,
           (select relrowsecurity from pg_class where oid = 'public.payment_job_leases'::regclass) rls,
           to_regprocedure('public.fn_create_pro_order(uuid, text, text)') is null and to_regprocedure('public.fn_fulfil_pro_order(text, text, integer, text, text)') is null old_gone,
-          (select prosecdef from pg_proc where oid = 'public.fn_create_pro_order(uuid, text, text, text)'::regprocedure) c_def,
+          (select prosecdef from pg_proc where oid = coalesce(to_regprocedure('public.fn_create_pro_order(uuid, text, text, text, uuid, integer)'), to_regprocedure('public.fn_create_pro_order(uuid, text, text, text)'))) c_def,
           (select prosecdef from pg_proc where oid = 'public.fn_fulfil_pro_order(text, text, integer, text, text, text)'::regprocedure) f_def,
           (select prosecdef from pg_proc where oid = coalesce(to_regprocedure('public.fn_refund_pro_payment(text, integer, text, text)'), to_regprocedure('public.fn_refund_pro_payment(text, integer, text)'))) r_def,
           (select prosecdef from pg_proc where oid = 'public.fn_payment_job_lease(text, uuid, integer)'::regprocedure) l_def`);
@@ -111,13 +117,13 @@ const isConnectionError = (e) => !!e && (['ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'
 
     // ---------------- B: orders and modes
     await chunk(async () => {
-      const nonQaTest = await svc(`fn_create_pro_order($1, 'PRO_3M', 'k-b4-nonqa-0001', 'test')`, [NONQA]);
-      const qaTest = await svc(`fn_create_pro_order($1, 'PRO_3M', 'k-b4-qatest-001', 'test')`, [stu.id]);
+      const nonQaTest = await svc(`fn_create_pro_order($1, 'PRO_3M', 'k-b4-nonqa-0001', 'test', null, (public.fn_pro_quote_for($1, 'PRO_3M', null, 'test') ->> 'amount_paise')::integer)`, [NONQA]);
+      const qaTest = await svc(`fn_create_pro_order($1, 'PRO_3M', 'k-b4-qatest-001', 'test', null, (public.fn_pro_quote_for($1, 'PRO_3M', null, 'test') ->> 'amount_paise')::integer)`, [stu.id]);
       const [row] = qaTest.success ? await q(`select gateway_mode m from public.payment_orders where id = $1`, [qaTest.order_id]) : [{}];
-      const crossMode = await svc(`fn_create_pro_order($1, 'PRO_3M', 'k-b4-qatest-001', 'live')`, [stu.id]);
-      const live = await svc(`fn_create_pro_order($1, 'PRO_3M', 'k-b4-live-00001')`, [stu.id]); // the 3-argument call (the app on main) = live
+      const crossMode = await svc(`fn_create_pro_order($1, 'PRO_3M', 'k-b4-qatest-001', 'live', null, (public.fn_pro_quote_for($1, 'PRO_3M', null, 'live') ->> 'amount_paise')::integer)`, [stu.id]);
+      const live = await svc(`fn_create_pro_order($1, 'PRO_3M', 'k-b4-live-00001', 'live', null, (public.fn_pro_quote_for($1, 'PRO_3M', null, 'live') ->> 'amount_paise')::integer)`, [stu.id]); // the 3-argument call (the app on main) = live
       const [row2] = live.success ? await q(`select gateway_mode m from public.payment_orders where id = $1`, [live.order_id]) : [{}];
-      const badMode = await svc(`fn_create_pro_order($1, 'PRO_3M', 'k-b4-bad-000001', 'prod')`, [stu.id]);
+      const badMode = await svc(`fn_create_pro_order($1, 'PRO_3M', 'k-b4-bad-000001', 'prod', null, (public.fn_pro_quote_for($1, 'PRO_3M', null, 'prod') ->> 'amount_paise')::integer)`, [stu.id]);
       chk(`B-1 test mode: a non-QA ${nonQa ? 'account' : 'id'} → TEST_MODE_QA_ONLY; the QA student's test order is stored as test; the same key in live → IDEMPOTENCY_KEY_USED; the 3-argument call stores live; an unknown mode → INVALID_INPUT`,
         nonQaTest.code === 'TEST_MODE_QA_ONLY' && qaTest.success === true && row.m === 'test' && crossMode.code === 'IDEMPOTENCY_KEY_USED' && live.success === true && row2.m === 'live' && badMode.code === 'INVALID_INPUT',
         JSON.stringify({ nonQaTest, qaTest: qaTest.success ?? qaTest, row, crossMode, live: live.success ?? live, row2, badMode }));

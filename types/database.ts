@@ -3691,6 +3691,42 @@ export type Database = {
         }
         Relationships: []
       }
+      founding_seats: {
+        Row: {
+          gateway_mode: string
+          order_id: string
+          over_limit: boolean
+          plan_code: string
+          taken_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          gateway_mode: string
+          order_id: string
+          over_limit?: boolean
+          plan_code: string
+          taken_at?: string
+          user_id: string
+        }
+        Update: {
+          gateway_mode?: string
+          order_id?: string
+          over_limit?: boolean
+          plan_code?: string
+          taken_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "founding_seats_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "payment_orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       gamification_events: {
         Row: {
           actual_coins_awarded: number
@@ -4813,6 +4849,7 @@ export type Database = {
           created_at: string
           currency: string
           discount_amount: number
+          exam_cycle_id: string | null
           expires_at: string
           founding: boolean
           gateway: string
@@ -4820,10 +4857,12 @@ export type Database = {
           gateway_order_id: string | null
           id: string
           idempotency_key: string | null
+          list_price_paise: number | null
           order_type: string
           plan_code: string | null
           plan_id: string | null
           plan_version: number | null
+          price_reason: string | null
           pro_plan_version_id: string | null
           status: string
           tax_amount: number
@@ -4841,6 +4880,7 @@ export type Database = {
           created_at?: string
           currency?: string
           discount_amount?: number
+          exam_cycle_id?: string | null
           expires_at?: string
           founding?: boolean
           gateway?: string
@@ -4848,10 +4888,12 @@ export type Database = {
           gateway_order_id?: string | null
           id?: string
           idempotency_key?: string | null
+          list_price_paise?: number | null
           order_type: string
           plan_code?: string | null
           plan_id?: string | null
           plan_version?: number | null
+          price_reason?: string | null
           pro_plan_version_id?: string | null
           status?: string
           tax_amount?: number
@@ -4868,6 +4910,7 @@ export type Database = {
           created_at?: string
           currency?: string
           discount_amount?: number
+          exam_cycle_id?: string | null
           expires_at?: string
           founding?: boolean
           gateway?: string
@@ -4875,10 +4918,12 @@ export type Database = {
           gateway_order_id?: string | null
           id?: string
           idempotency_key?: string | null
+          list_price_paise?: number | null
           order_type?: string
           plan_code?: string | null
           plan_id?: string | null
           plan_version?: number | null
+          price_reason?: string | null
           pro_plan_version_id?: string | null
           status?: string
           tax_amount?: number
@@ -4894,6 +4939,13 @@ export type Database = {
             columns: ["course_id"]
             isOneToOne: false
             referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "payment_orders_exam_cycle_id_fkey"
+            columns: ["exam_cycle_id"]
+            isOneToOne: false
+            referencedRelation: "exam_cycles"
             referencedColumns: ["id"]
           },
           {
@@ -5243,10 +5295,13 @@ export type Database = {
         Row: {
           active: boolean
           badge: string | null
+          billing: string
           created_at: string
           currency: string
           display_order: number
           duration_months: number
+          end_rule: string
+          founding_price_paise: number | null
           id: string
           is_founding: boolean
           label: string
@@ -5258,10 +5313,13 @@ export type Database = {
         Insert: {
           active?: boolean
           badge?: string | null
+          billing?: string
           created_at?: string
           currency?: string
           display_order?: number
           duration_months: number
+          end_rule?: string
+          founding_price_paise?: number | null
           id?: string
           is_founding?: boolean
           label: string
@@ -5272,10 +5330,13 @@ export type Database = {
         Update: {
           active?: boolean
           badge?: string | null
+          billing?: string
           created_at?: string
           currency?: string
           display_order?: number
           duration_months?: number
+          end_rule?: string
+          founding_price_paise?: number | null
           id?: string
           is_founding?: boolean
           label?: string
@@ -8565,7 +8626,10 @@ export type Database = {
           course_id: string | null
           created_at: string
           custom_limits: NonNullable<Json>
+          end_cap: string | null
+          end_rule: string | null
           entitlement_type: string
+          exam_cycle_id: string | null
           exam_id: string | null
           expires_at: string | null
           founding: boolean
@@ -8586,7 +8650,10 @@ export type Database = {
           course_id?: string | null
           created_at?: string
           custom_limits?: NonNullable<Json>
+          end_cap?: string | null
+          end_rule?: string | null
           entitlement_type: string
+          exam_cycle_id?: string | null
           exam_id?: string | null
           expires_at?: string | null
           founding?: boolean
@@ -8606,7 +8673,10 @@ export type Database = {
           course_id?: string | null
           created_at?: string
           custom_limits?: NonNullable<Json>
+          end_cap?: string | null
+          end_rule?: string | null
           entitlement_type?: string
+          exam_cycle_id?: string | null
           exam_id?: string | null
           expires_at?: string | null
           founding?: boolean
@@ -8628,6 +8698,13 @@ export type Database = {
             columns: ["course_id"]
             isOneToOne: false
             referencedRelation: "courses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_entitlements_exam_cycle_id_fkey"
+            columns: ["exam_cycle_id"]
+            isOneToOne: false
+            referencedRelation: "exam_cycles"
             referencedColumns: ["id"]
           },
           {
@@ -10157,6 +10234,8 @@ export type Database = {
       }
       fn_create_pro_order: {
         Args: {
+          p_exam_cycle_id?: string
+          p_expected_amount_paise?: number
           p_gateway_mode?: string
           p_idempotency_key: string
           p_plan_code: string
@@ -10305,6 +10384,7 @@ export type Database = {
         }
         Returns: Json
       }
+      fn_founding_status: { Args: Record<PropertyKey, never>; Returns: Json }
       fn_fulfil_pro_order: {
         Args: {
           p_amount_paise: number
@@ -10662,6 +10742,24 @@ export type Database = {
         }
         Returns: Json
       }
+      fn_pro_exam_pass_end: { Args: { p_exam_end: string }; Returns: string }
+      fn_pro_quote: {
+        Args: {
+          p_exam_cycle_id?: string
+          p_gateway_mode?: string
+          p_plan_code: string
+        }
+        Returns: Json
+      }
+      fn_pro_quote_for: {
+        Args: {
+          p_exam_cycle_id?: string
+          p_gateway_mode?: string
+          p_plan_code: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
       fn_pro_refund_approve: {
         Args: {
           p_admin_email: string
@@ -10673,6 +10771,18 @@ export type Database = {
         Returns: Json
       }
       fn_pro_refund_eligibility: { Args: { p_order_id: string }; Returns: Json }
+      fn_pro_sellable_cycles: {
+        Args: { p_include_qa?: boolean }
+        Returns: {
+          cycle_year: number
+          dates_tentative: boolean
+          exam_cycle_id: string
+          exam_id: string
+          exam_slug: string
+          exam_title: string
+          exam_window_end: string
+        }[]
+      }
       fn_prompt_template_activate: {
         Args: { p_actor_email: string; p_actor_id: string; p_id: string }
         Returns: Json

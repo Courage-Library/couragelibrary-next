@@ -58,6 +58,10 @@ export const PLAN_LABELS: Readonly<Record<string, string>> = Object.freeze({
   PRO_6M: "Pro · 6 months",
   PRO_12M: "Pro · 12 months",
   PRO_12M_FOUNDING: "Pro · 12 months (founding offer)",
+  // PAY-1 P1 (182): the v2 catalogue (the 4 above stay for receipts of retired plans)
+  PRO_MONTHLY: "Pro Monthly",
+  PRO_EXAM_PASS: "Exam Pass",
+  PRO_YEARLY: "Pro Yearly",
 });
 
 export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");

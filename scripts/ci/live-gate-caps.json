@@ -418,6 +418,10 @@
     "PAY1-B6-LIVE": {
       "measured": 90,
       "cap": 300
+    },
+    "PAY1-P1-LIVE": {
+      "measured": 60,
+      "cap": 300
     }
   }
 }

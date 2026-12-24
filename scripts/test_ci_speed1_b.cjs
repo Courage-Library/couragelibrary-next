@@ -8,9 +8,9 @@
  *   B-2 the same questions: n results in tag order, stems `${tag} 1..n`, language passed through, { questionId, versionId }
  *   B-3 round trips: 1 topic read + 5 per batch of 25 (4 with an explicit exam; n = 1 → 6, 3 → 6, 30 → 11); the
  *       per-question path took 1 + 7 n
- *   B-5 the role helper of 19 DB gates: savepoint + set local role + claims in ONE trip, reset role + release in ONE
+ *   B-5 the role helper of 20 DB gates (PAY-1 P1: + PAY1-P1-LIVE): savepoint + set local role + claims in ONE trip, reset role + release in ONE
  *       (the same statements, the same order; was 5 trips); no old form left
- *   B-6 connection reuse in 21 DB gates: a chunk reuses the gate's connection after DISCARD ALL (the clean session a new
+ *   B-6 connection reuse in 22 DB gates (PAY-1 P1: + PAY1-P1-LIVE): a chunk reuses the gate's connection after DISCARD ALL (the clean session a new
  *       connection had); a retry after a drop still opens a fresh connection; no per-chunk reconnect left
  *   B-8 the gate list is pinned (scripts/ci/ci-speed1-gate-pin.json, before = a9d30b6b / run 49024785999): the workflow's live
  *       gates = the pinned 105, offline = the pinned 188 (187 + ADMIN-UX-5 from main) + the 3 CI-SPEED-1 gates; compare-gate-counts flags a lower count,
@@ -127,7 +127,7 @@ function checkPath({ r, calls }, n, { examId = QA_EXAM, language = 'en' } = {}) 
     assert(missed.length === 0, `not caught: ${missed.join(', ')}`);
     return `${cases.length}/${cases.length} caught`;
   });
-  const ROLE_FILES = ['test_ca1_taxonomy', 'test_ca2_intake', 'test_ca3_lessons', 'test_ca4_lessons', 'test_ca5_courses', 'test_ca7', 'test_course_ux1', 'test_exam_logo1', 'test_exam_note_prompt1', 'test_f9_pricing', 'test_intake_assist1', 'test_launch_mode1', 'test_lesson_prompt_2', 'test_pay1_b4', 'test_pay1_b5', 'test_pay1_b6', 'test_publish_confirm', 'test_publish_impact', 'test_username1'].map((x) => `scripts/live/${x}.cjs`);
+  const ROLE_FILES = ['test_ca1_taxonomy', 'test_ca2_intake', 'test_ca3_lessons', 'test_ca4_lessons', 'test_ca5_courses', 'test_ca7', 'test_course_ux1', 'test_exam_logo1', 'test_exam_note_prompt1', 'test_f9_pricing', 'test_intake_assist1', 'test_launch_mode1', 'test_lesson_prompt_2', 'test_pay1_b4', 'test_pay1_b5', 'test_pay1_b6', 'test_pay1_p1', 'test_publish_confirm', 'test_publish_impact', 'test_username1'].map((x) => `scripts/live/${x}.cjs`);
   const NEW1 = "await c.query(`savepoint s; set local role ${role}; select set_config('request.jwt.claims', ${lit(cl)}, true)`);";
   const NEW2 = "await c.query('reset role; release savepoint s');";
   const OLD1 = "await c.query('savepoint s'); await c.query(`set local role ${role}`)";
@@ -135,10 +135,10 @@ function checkPath({ r, calls }, n, { examId = QA_EXAM, language = 'en' } = {}) 
   const CONN_RE = /\n( +)if \(attempt > 1\) \{ await c\.end\(\)\.catch\(\(\) => \{\}\); c = [^\n]*await c\.connect\(\); \}\n\1else await c\.query\('discard all'\);\n/;
   const OLDCONN = /\n( +)await c\.end\(\)\.catch\(\(\) => \{\}\);\n\1c = [^\n]*await c\.connect\(\);\n/;
   const connFiles = () => [...fs.readdirSync(path.join(ROOT, 'scripts/live')).map((x) => `scripts/live/${x}`), ...fs.readdirSync(path.join(ROOT, 'scripts')).filter((x) => /^test_.*\.cjs$/.test(x)).map((x) => `scripts/${x}`)].filter((x) => x.endsWith('.cjs'));
-  const connProblems = (read) => { const p = []; let n = 0; for (const f of connFiles()) { const t = read(f); if (CONN_RE.test(t)) n++; const m = t.match(OLDCONN); if (m && /for \(let attempt = 1; ; attempt\+\+\)/.test(t.slice(Math.max(0, m.index - 400), m.index))) p.push(`${f}: per-chunk reconnect`); } if (n !== 21) p.push(`${n} reusing gates (want 21)`); return p; };
+  const connProblems = (read) => { const p = []; let n = 0; for (const f of connFiles()) { const t = read(f); if (CONN_RE.test(t)) n++; const m = t.match(OLDCONN); if (m && /for \(let attempt = 1; ; attempt\+\+\)/.test(t.slice(Math.max(0, m.index - 400), m.index))) p.push(`${f}: per-chunk reconnect`); } if (n !== 22) p.push(`${n} reusing gates (want 22)`); return p; };
   const disk = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
-  await test('B-5 role helper: 3 statements in one trip, teardown in one (19 gates)', () => { const p = roleProblems(disk); assert(!p.length, `not in the one-trip form: ${p.join(', ')}`); return `${ROLE_FILES.length} gates`; });
-  await test('B-6 connection reuse: DISCARD ALL per chunk, fresh connection on a retry (21 gates)', () => { const p = connProblems(disk); assert(!p.length, p.join('; ')); return '21 gates'; });
+  await test('B-5 role helper: 3 statements in one trip, teardown in one (20 gates; PAY-1 P1 + PAY1-P1-LIVE)', () => { const p = roleProblems(disk); assert(!p.length, `not in the one-trip form: ${p.join(', ')}`); return `${ROLE_FILES.length} gates`; });
+  await test('B-6 connection reuse: DISCARD ALL per chunk, fresh connection on a retry (22 gates; PAY-1 P1 + PAY1-P1-LIVE)', () => { const p = connProblems(disk); assert(!p.length, p.join('; ')); return '22 gates'; });
   await test('B-7 negative controls (B-5 / B-6): each broken variant FAILS', () => {
     const over = (file, a, b) => (f) => { const t = disk(f); if (f !== file) return t; if (t.split(a).length < 2) throw new SetupError(`anchor missing in ${file}`); return t.replace(a, b); };
     const cases = [

@@ -243,6 +243,7 @@ jobs:
           q PAY1-B4 node scripts/test_pay1_b4.cjs || fail=1
           q PAY1-B5 node scripts/test_pay1_b5.cjs || fail=1
           q PAY1-B6 node scripts/test_pay1_b6.cjs || fail=1
+          q PAY1-P1 node scripts/test_pay1_p1.cjs || fail=1
           q QA-NULL-TIER-170 node scripts/test_qa_null_tier_170.cjs || fail=1
           q CI-SPEED-1-B node scripts/test_ci_speed1_b.cjs || fail=1
           q PAY1-B7 node scripts/test_pay1_b7.cjs || fail=1
@@ -711,6 +712,7 @@ jobs:
             "$Q PAY1-B4-LIVE -- node scripts/live/test_pay1_b4.cjs" \
             "$Q PAY1-B5-LIVE -- node scripts/live/test_pay1_b5.cjs" \
             "$Q PAY1-B6-LIVE -- node scripts/live/test_pay1_b6.cjs" \
+            "$Q PAY1-P1-LIVE -- node scripts/live/test_pay1_p1.cjs" \
             "$Q SMOKE-STUDENT-PAGES -- node scripts/smoke/signed-in-smoke.cjs student-pages $B"
       # E2E-FIXTURE-MOCK: no kept smoke fixture any more (the final fixture rebuild is retired) — its attempt would sit on this run's
       # fixture mock, which is deleted below; every run rebuilds it in its own FIXTURE step

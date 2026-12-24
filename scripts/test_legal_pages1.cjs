@@ -192,7 +192,14 @@ const missing = (page, text, coins) => pageTexts(page, { coins }).map(norm).filt
     before('app/(site)/auth/signup/signup-form.tsx', '<ConsentCheckbox', '<GoogleSignInButton');
     before('app/(site)/auth/signup/signup-form.tsx', '<ConsentCheckbox', 'type="submit"');
     assert(!/ConsentCheckbox|AuthConsentLine|ageConfirmed/.test(read('app/(site)/auth/login/login-form.tsx')), 'sign-in shows a consent (spec §3.4: none on sign-in)');
-    before('app/(site)/pricing/pricing-client.tsx', '<PaymentConsentLine hrefs={legal}>', '{action}');
+    // PAY-1 P1 (owner, 21 Dec 2026, mockup no. 127): the pay button is the confirm step's data-pro-pay button — the ONLY
+    // place pay() is called — and the consent line comes before it
+    before('app/(site)/pricing/pricing-client.tsx', '<PaymentConsentLine hrefs={legal}>', 'data-pro-pay=""');
+    {
+      const pc = read('app/(site)/pricing/pricing-client.tsx');
+      const calls = pc.split('onClick={() => pay(').length - 1;
+      assert(calls === 1 && pc.indexOf('onClick={() => pay(') > pc.indexOf('<PaymentConsentLine hrefs={legal}>'), `pricing: ${calls} pay buttons, or one before the consent line`);
+    }
     // PAY-1 B1: the legacy /checkout pages are retired (→ /pricing); the pricing page above is the only pay button
     assert(/REFUND_POLICY_PATH = "\/refund-policy"/.test(read('config/payments.ts')), 'pricing refund link = the new page');
   });
