@@ -429,7 +429,7 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
     const jwt = (aal) => `x.${Buffer.from(JSON.stringify({ aal })).toString('base64url')}.y`;
     const ok = { data: { access_token: jwt('aal2'), refresh_token: 'r2', expires_in: 3600 }, error: null };
     // a refusal whose message carries text that must never be logged; its Auth code is a fixed token
-    const bad = (code) => ({ data: null, error: { status: 422, code, message: 'Invalid TOTP code entered SECRETISH-123456' } });
+    const bad = (code) => ({ data: null, error: { name: 'AuthApiError', status: 422, code, message: 'Invalid TOTP code entered SECRETISH-123456' } });
     const load = (src) => { const m = new Module(QS, null); m.filename = QS; m.paths = Module._nodeModulePaths(path.dirname(QS)); m._compile(src, QS); return m.exports; };
     // runs one elevation against a mocked Auth; returns what it did (codes tried, sleeps, log lines, result / error)
     const runOnce = async (qa, verify, jitter, steps = {}) => {
@@ -454,15 +454,18 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
       if (!a.s || qa.aalOf(a.s.access_token) !== 'aal2') p.push('third attempt does not reach AAL2');
       if (a.seen.length !== 3 || new Set(a.seen).size !== 3) p.push(`attempts ${a.seen.length}, distinct codes ${new Set(a.seen).size} (want 3 / 3)`);
       const diag = a.logs.filter((l) => l.startsWith('DIAG '));
-      if (diag.length !== 2 || diag[0] !== 'DIAG QS-MFAREFUSED attempt=1 status=422 code=mfa_verification_failed') p.push(`refusal lines: ${JSON.stringify(diag)}`);
+      // MFA-LIST-400-FIX: the line carries the TOTP window (0, 1, 2 …: each retry in a new one), the error class, Supabase's
+      // text as plain words (SECRETISH-123456 dropped) and the clock skew (none: the mock sends no Date header)
+      const want2 = [1, 2].map((n) => `DIAG QS-MFAREFUSED attempt=${n} window=${n - 1} status=422 code=mfa_verification_failed err=AuthApiError text=Invalid_TOTP_code_entered skew=none`);
+      if (JSON.stringify(diag) !== JSON.stringify(want2)) p.push(`refusal lines: ${JSON.stringify(diag)}`);
       if (a.logs.filter((l) => /^ {2}WARN {2}QS-MFARETRY /.test(l)).length !== 1) p.push('no WARN QS-MFARETRY line on recovery');
       // 2. every log line is safe: run-quiet's strict DIAG format, no secret, no TOTP code, no message text
       for (const l of a.logs) {
         if (l.startsWith('DIAG ') && diagLines(`  FAIL  X\n${l}`, 1, [SECRET]).length !== 1) p.push(`DIAG line not echoable: ${l}`);
-        if (l.includes(SECRET) || a.seen.some((c) => l.includes(c)) || /SECRETISH|Invalid/.test(l)) p.push(`unsafe log line: ${l}`);
+        if (l.includes(SECRET) || a.seen.some((c) => l.includes(c)) || /SECRETISH|123456/.test(l)) p.push(`unsafe log line: ${l}`);
       }
       const odd = await runOnce(qa, (n) => (n < 2 ? bad('Invalid code 123456 for user x@y') : ok));
-      if (!odd.logs.some((l) => / code=other$/.test(l))) p.push('a non-token Auth code is logged as is (want code=other)');
+      if (!odd.logs.some((l) => / code=other err=/.test(l))) p.push('a non-token Auth code is logged as is (want code=other)');
       // 3. always refused → exactly 3 attempts, then MFA_CODE_REJECTED with the status
       const r = await runOnce(qa, () => bad('mfa_verification_failed'));
       if (!r.err || r.err.code !== 'QA_SESSION_MFA_CODE_REJECTED' || r.err.status !== 422) p.push(`always refused → ${r.err ? r.err.code + '/' + r.err.status : 'no error'}`);
@@ -478,14 +481,14 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
       // 6. MFA-STEP-RETRY: a failed set-session / list-factors step is retried (3 attempts in all, a random 2–12 s between),
       //    one safe DIAG line per failed attempt with Supabase's text as plain words, then the step's fixed error
       const LEAKY = 'Refresh Token Not Found: SECRETISH-123456 JBSWY3DPEHPK3PXP JBSWY eyJhbGciOiJIUzI1NiJ9.e30.x user@x.test https://x.invalid/a';
-      const step400 = { data: null, error: { status: 400, code: 'refresh_token_not_found', message: LEAKY } };
+      const step400 = { data: null, error: { name: 'AuthApiError', status: 400, code: 'refresh_token_not_found', message: LEAKY } };
       const okList = { data: { totp: [{ id: 'f1', status: 'verified' }] }, error: null };
       for (const [step, key, want] of [['setsession', 'set', 'QA_SESSION_MFA_SET_SESSION_FAILED'], ['listfactors', 'list', 'QA_SESSION_MFA_LIST_FAILED']]) {
         const x = await runOnce(qa, () => ok, null, { [key]: step400 });
         if (!x.err || x.err.code !== want || x.err.status !== 400 || x.seen.length !== 0) p.push(`${step} always 400 → ${x.err ? x.err.code + '/' + x.err.status : 'no error'} after ${x.seen.length} verify call(s)`);
         if (x.calls[key] !== 3) p.push(`${step} always 400: ${x.calls[key]} attempt(s) (want 3)`);
         if (x.sleeps.length !== 2 || x.sleeps.some((ms) => ms < 2000 || ms > 12000)) p.push(`${step} waits ${JSON.stringify(x.sleeps)} (want 2, each 2–12 s)`);
-        const want3 = [1, 2, 3].map((n) => `DIAG QS-MFASTEPFAILED step=${step} attempt=${n} status=400 code=refresh_token_not_found text=Refresh_Token_Not_Found`);
+        const want3 = [1, 2, 3].map((n) => `DIAG QS-MFASTEPFAILED step=${step} attempt=${n} status=400 code=refresh_token_not_found err=AuthApiError text=Refresh_Token_Not_Found skew=none`);
         if (JSON.stringify(x.logs) !== JSON.stringify(want3)) p.push(`${step} 400 logs ${JSON.stringify(x.logs)} (want one line per attempt)`);
         for (const l of x.logs) {
           if (diagLines(`  FAIL  X\n${l}`, 1, [SECRET]).length !== 1) p.push(`${step}: DIAG line not echoable: ${l}`);
@@ -503,7 +506,7 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
       // an empty or all-unsafe text degrades to none / other
       const t0 = await runOnce(qa, () => ok, null, { set: { data: null, error: { status: 400, code: 'x', message: '' } } });
       const t1 = await runOnce(qa, () => ok, null, { set: { data: null, error: { status: 400, code: 'x', message: 'eyJabc.def 9f8e7d user@x.test' } } });
-      if (!/ text=none$/.test(t0.logs[0] || '') || !/ text=other$/.test(t1.logs[0] || '')) p.push(`empty / unsafe text → ${t0.logs[0]} | ${t1.logs[0]}`);
+      if (!/ text=none skew=none$/.test(t0.logs[0] || '') || !/ text=other skew=none$/.test(t1.logs[0] || '')) p.push(`empty / unsafe text → ${t0.logs[0]} | ${t1.logs[0]}`);
       // 5. a 5xx / network error is never retried (fail fast, as before)
       const n5 = await runOnce(qa, () => ({ data: null, error: { status: 503, code: 'x' } }));
       if (!n5.err || n5.err.code !== 'QA_SESSION_MFA_VERIFY_FAILED' || n5.seen.length !== 1) p.push('a 503 is retried');
@@ -518,15 +521,16 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
       mut('2 attempts (the old rule)', 'const MFA_ATTEMPTS = 3;', 'const MFA_ATTEMPTS = 2;'),
       mut('no jitter (+1 s, the old wait)', 'await sleep(TOTP_STEP_MS - (now() % TOTP_STEP_MS) + mfaJitterMs(deps));', 'await sleep(TOTP_STEP_MS - (now() % TOTP_STEP_MS) + 1000);'),
       mut('fixed jitter', ": 2000 + Math.floor(Math.random() * 10001));", ": 7000);"),
-      mut('message text logged (refusal line)', 'attempt=${attempt} status=${status} code=${safeAuthCode(err && err.code)}`;', 'attempt=${attempt} status=${status} code=${safeAuthCode(err && err.code)} msg=${err && err.message}`;'),
-      mut('raw Supabase text logged (step line: secret, token, e-mail)', 'text=${safeAuthText(err && err.message, secret)}`;', 'text=${String(err && err.message).replace(/\\s+/g, "_")}`;'),
+      mut('message text logged (refusal line)', 'window=${window} status=${status} code=${safeAuthCode(err && err.code)} err=${safeErrName(err)} text=${safeAuthText(err && err.message, secret)}', 'window=${window} status=${status} code=${safeAuthCode(err && err.code)} err=${safeErrName(err)} text=${err && err.message}'),
+      mut('raw Supabase text logged (step line: secret, token, e-mail)', 'attempt=${attempt} status=${status} code=${safeAuthCode(err && err.code)} err=${safeErrName(err)} text=${safeAuthText(err && err.message, secret)}', 'attempt=${attempt} status=${status} code=${safeAuthCode(err && err.code)} err=${safeErrName(err)} text=${String(err && err.message).replace(/\\s+/g, "_")}'),
       mut('digits / dashes kept in the text', 'filter((w) => /^[A-Za-z]{1,20}[.,:;!?]?$/.test(w))', 'filter((w) => /^[A-Za-z0-9-]{1,20}[.,:;!?]?$/.test(w))'),
       mut('a word of the TOTP secret kept in the text', '    .filter((w) => !(w.length >= 4 && sec.includes(w.toUpperCase())));', '    ;'),
-      mut('no text in the step line', ' text=${safeAuthText(err && err.message, secret)}`;', '`;'),
+      mut('no text in the step line', 'attempt=${attempt} status=${status} code=${safeAuthCode(err && err.code)} err=${safeErrName(err)} text=${safeAuthText(err && err.message, secret)} skew', 'attempt=${attempt} status=${status} code=${safeAuthCode(err && err.code)} err=${safeErrName(err)} skew'),
       mut('raw Auth code logged', "const safeAuthCode = (c) => (typeof c === 'string' && /^[a-z0-9_]{1,40}$/.test(c) ? c : 'other');", "const safeAuthCode = (c) => String(c);"),
-      mut('no refusal line', '      log(mfaRefusalLine(attempt, refused));\n', ''),
+      mut('no refusal line', '      log(mfaRefusalLine(attempt, refused, Math.floor(codeAt / TOTP_STEP_MS) - ctx.w0, secret, ctx.probe.skew));\n', ''),
+      mut('no window in the refusal line (all 0)', 'log(mfaRefusalLine(attempt, refused, Math.floor(codeAt / TOTP_STEP_MS) - ctx.w0,', 'log(mfaRefusalLine(attempt, refused, 0,'),
       mut('no WARN on recovery', "        if (attempt > 1) log(", "        if (false) log("),
-      mut('step failure not logged', '    log(mfaStepLine(failed[0], failed[1], step, secret));\n', ''),
+      mut('step failure not logged', '    log(mfaStepLine(failed[0], failed[1], step, secret, ctx.probe.skew));\n', ''),
       mut('no step retry (the old rule)', 'const MFA_STEP_ATTEMPTS = 3;', 'const MFA_STEP_ATTEMPTS = 1;'),
       mut('unbounded step retry', 'for (let step = 1; step <= MFA_STEP_ATTEMPTS; step++) {', 'for (let step = 1; ; step++) {'),
       mut('fixed step wait', 'if (step < MFA_STEP_ATTEMPTS) await sleep(mfaJitterMs(deps));', 'if (step < MFA_STEP_ATTEMPTS) await sleep(5000);'),
@@ -537,6 +541,129 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
     for (const [name, broken] of controls) if ((await check(load(broken))).length === 0) missed.push(name);
     assert(missed.length === 0, `controls not caught: ${missed.join(', ')}`);
     return `3 attempts, waits land 2–12 s into a new step (80 samples), safe DIAG / WARN lines; set-session / list-factors retried 3× with safe text; ${controls.length}/${controls.length} controls caught`;
+  });
+
+  await test('H-11c MFA-LIST-400-FIX: a gone session (AuthSessionMissingError / session_not_found) is never retried on the same tokens; a FRESH AAL1 session is minted (≤ 3 rounds, random 2–12 s first); safe DIAG + WARN lines with window / error class / text / skew; probe = one fresh sign-in per job; broken variants caught', async () => {
+    const path = require('path');
+    const Module = require('module');
+    const { diagLines } = require('./ci/run-quiet.cjs');
+    const QS = path.join(__dirname, 'live', 'qa-session.cjs');
+    const SECRET = 'JBSWY3DPEHPK3PXP';
+    const jwt = (aal, n) => `x.${Buffer.from(JSON.stringify({ aal, n })).toString('base64url')}.y`;
+    const ok = { data: { access_token: jwt('aal2', 0), refresh_token: 'r2', expires_in: 3600 }, error: null };
+    // what supabase-js returns when the server answers 403 session_not_found (lib/fetch.js handleError)
+    const GONE = { name: 'AuthSessionMissingError', status: 400, message: 'Auth session missing! SECRETISH-123456 user@x.test' };
+    const GONE_API = { name: 'AuthApiError', status: 403, code: 'session_not_found', message: 'Session from session_id claim in JWT does not exist' };
+    const load = (src) => { const m = new Module(QS, null); m.filename = QS; m.paths = Module._nodeModulePaths(path.dirname(QS)); m._compile(src, QS); return m.exports; };
+    // one elevation; answers = { set, list, verify }: fixed or a function of (call number, round); remint = fresh tokens per round
+    const run = async (qa, answers, { remint = true, serverAheadMs = null } = {}) => {
+      let clock = Date.parse('2026-11-14T12:00:29Z');
+      const r = { sleeps: [], logs: [], tokens: [], remints: 0, calls: { set: 0, list: 0, verify: 0 }, perRound: [] };
+      let round = 1;
+      const ans = (key, dflt) => { r.calls[key]++; (r.perRound[round] ||= { set: 0, list: 0, verify: 0 })[key]++; if (r.calls[key] > 20) throw new Error('RUNAWAY'); const v = answers[key]; return (typeof v === 'function' ? v(r.calls[key], round) : v) || dflt; };
+      const supabase = { createClient: (url, key, opts) => {
+        const hit = async () => { if (opts && opts.global && typeof opts.global.fetch === 'function') await opts.global.fetch('https://x.invalid/auth/v1/x'); };
+        return { auth: {
+          setSession: async (t) => (r.tokens.push(t.access_token), await hit(), ans('set', { error: null })),
+          mfa: { listFactors: async () => (await hit(), ans('list', { data: { totp: [{ id: 'f1', status: 'verified' }] }, error: null })),
+                 challengeAndVerify: async () => (await hit(), ans('verify', ok)) },
+        } };
+      } };
+      const fetch = async () => ({ headers: { get: (k) => (k === 'date' && serverAheadMs !== null ? new Date(clock + serverAheadMs).toUTCString() : null) } });
+      const deps = { supabase, fetch, now: () => clock, sleep: async (ms) => { r.sleeps.push(ms); clock += ms; }, log: (l) => r.logs.push(l) };
+      if (remint) deps.remint = async () => { r.remints++; round++; return { access_token: jwt('aal1', round), refresh_token: `fresh${round}`, expires_at: 0 }; };
+      const s0 = { access_token: jwt('aal1', 1), refresh_token: 'r1', expires_at: 0 };
+      try { r.s = await qa.elevateToAal2(s0, SECRET, { url: 'https://x.invalid', anon: 'anon' }, deps); } catch (e) { r.err = e; }
+      return r;
+    };
+    const safe = (p, r, what) => { for (const l of r.logs) {
+      if (l.startsWith('DIAG ') && diagLines(`  FAIL  X\n${l}`, 1, [SECRET]).length !== 1) p.push(`${what}: DIAG line not echoable: ${l}`);
+      if (/SECRETISH|123456|JBSWY|eyJ|@|https?:/.test(l)) p.push(`${what}: unsafe log line: ${l}`);
+    } };
+    const check = async (qa) => {
+      const p = [];
+      // 1. gone at each step in round 1 → no same-token retry, ONE re-mint, round 2 on the fresh tokens reaches AAL2
+      for (const [step, key, err] of [['setsession', 'set', GONE], ['listfactors', 'list', GONE], ['verify', 'verify', GONE], ['verify', 'verify', GONE_API]]) {
+        const gone = key === 'verify' ? { data: null, error: err } : key === 'list' ? { data: null, error: err } : { error: err };
+        const r = await run(qa, { [key]: (n, round) => (round === 1 ? gone : undefined) });
+        const what = `${step}/${err.name}`;
+        if (!r.s || qa.aalOf(r.s.access_token) !== 'aal2') p.push(`${what}: no AAL2 after the re-mint (${r.err && r.err.code})`);
+        if ((r.perRound[1] || {})[key] !== 1) p.push(`${what}: ${(r.perRound[1] || {})[key]} call(s) on the gone session (want 1: never retried on the same tokens)`);
+        if (r.remints !== 1) p.push(`${what}: ${r.remints} re-mint(s) (want 1)`);
+        if (r.tokens.length < 2 || r.tokens[r.tokens.length - 1] === r.tokens[0]) p.push(`${what}: round 2 did not use the fresh session`);
+        if (r.sleeps.length !== 1 || r.sleeps[0] < 2000 || r.sleeps[0] > 12000) p.push(`${what}: waits ${JSON.stringify(r.sleeps)} (want one, 2–12 s)`);
+        const g = r.logs.filter((l) => l.startsWith('DIAG QS-MFASESSIONGONE'));
+        const wantStatus = err === GONE ? 400 : 403;
+        if (g.length !== 1 || !new RegExp(`^DIAG QS-MFASESSIONGONE round=1 step=${step} window=0 status=${wantStatus} err=${err.name} text=\\w+ skew=none$`).test(g[0])) p.push(`${what}: gone line ${JSON.stringify(g)}`);
+        if (r.logs.filter((l) => /^ {2}WARN {2}QS-MFASESSIONRETRY recovered on round 2\/3 /.test(l)).length !== 1) p.push(`${what}: no WARN QS-MFASESSIONRETRY`);
+        if (r.logs.some((l) => /QS-MFAREFUSED|QS-MFASTEPFAILED/.test(l))) p.push(`${what}: a gone session logged as a refused code / failed step`);
+        safe(p, r, what);
+      }
+      // 2. always gone → exactly 3 rounds (2 re-mints, 2 waits of 2–12 s), then MFA_SESSION_GONE with the status
+      const all = await run(qa, { verify: { data: null, error: GONE } });
+      if (!all.err || all.err.code !== 'QA_SESSION_MFA_SESSION_GONE' || all.err.status !== 400) p.push(`always gone → ${all.err ? all.err.code + '/' + all.err.status : 'no error'}`);
+      if (all.remints !== 2 || all.calls.verify !== 3 || all.sleeps.length !== 2 || all.sleeps.some((ms) => ms < 2000 || ms > 12000)) p.push(`always gone: ${all.remints} re-mints / ${all.calls.verify} verifies / waits ${JSON.stringify(all.sleeps)} (want 2 / 3 / two of 2–12 s)`);
+      if (all.logs.filter((l) => l.startsWith('DIAG QS-MFASESSIONGONE')).map((l) => l.split(' ')[2]).join(',') !== 'round=1,round=2,round=3') p.push(`always gone lines ${JSON.stringify(all.logs)}`);
+      // 3. no re-mint available (a direct elevateToAal2 caller) → fails at once with the fixed code, no wait
+      const nr = await run(qa, { set: { error: GONE } }, { remint: false });
+      if (!nr.err || nr.err.code !== 'QA_SESSION_MFA_SESSION_GONE' || nr.calls.set !== 1 || nr.sleeps.length) p.push(`no re-mint → ${nr.err && nr.err.code}, ${nr.calls.set} set-session call(s), ${nr.sleeps.length} wait(s)`);
+      // 4. a refused code (422) and a plain 400 step error keep their old paths (not a re-mint)
+      const ref = await run(qa, { verify: (n) => (n < 2 ? { data: null, error: { name: 'AuthApiError', status: 422, code: 'mfa_verification_failed', message: 'Invalid TOTP code entered' } } : ok) });
+      if (!ref.s || ref.remints !== 0) p.push(`a refused code re-minted (${ref.remints})`);
+      // an error class that is not a plain word (e-mail, digits, spaces) is logged as err=other
+      const oddName = await run(qa, { verify: (n) => (n < 2 ? { data: null, error: { name: 'Auth Error user@x.test 123', status: 422, code: 'mfa_verification_failed', message: 'x' } } : ok) });
+      if (!oddName.logs.some((l) => /^DIAG QS-MFAREFUSED .* err=other /.test(l))) p.push(`unsafe error class logged: ${JSON.stringify(oddName.logs)}`);
+      safe(p, oddName, 'odd error class');
+      const st = await run(qa, { set: (n) => (n < 2 ? { error: { name: 'AuthApiError', status: 400, code: 'refresh_token_not_found', message: 'x' } } : undefined) });
+      if (!st.s || st.remints !== 0 || st.calls.set !== 2) p.push(`a plain 400 step error re-minted (${st.remints}) / ${st.calls.set} set-session call(s)`);
+      // 5. clock skew comes from the server's Date header (whole seconds), on every line kind
+      const sk = await run(qa, { verify: (n, round) => (round === 1 ? { data: null, error: GONE } : ok) }, { serverAheadMs: 5000 });
+      if (!sk.logs.some((l) => /^DIAG QS-MFASESSIONGONE .* skew=5$/.test(l))) p.push(`skew not logged from the Date header: ${JSON.stringify(sk.logs)}`);
+      const sk2 = await run(qa, { verify: (n) => (n < 2 ? { data: null, error: { name: 'AuthApiError', status: 422, code: 'mfa_verification_failed', message: 'Invalid TOTP code entered' } } : ok) }, { serverAheadMs: -3000 });
+      if (!sk2.logs.some((l) => /^DIAG QS-MFAREFUSED .* skew=-3$/.test(l))) p.push(`refusal line skew: ${JSON.stringify(sk2.logs)}`);
+      // 6. the waits before re-mints vary (random, not a fixed pause)
+      const waits = [];
+      for (let i = 0; i < 20; i++) waits.push(...(await run(qa, { verify: { data: null, error: GONE } })).sleeps);
+      if (new Set(waits.map((ms) => Math.floor(ms / 1000))).size < 4) p.push(`re-mint waits barely vary: ${[...new Set(waits)].slice(0, 6).join(',')}`);
+      return p;
+    };
+    // static: qaSession hands elevateToAal2 a real re-mint; the probe's Q-03 uses the job cache (one fresh sign-in per job)
+    const statics = (src) => {
+      const p = [];
+      if (!/s = await elevateToAal2\(s, secret, cfg, \{ \.\.\.deps, remint: deps\.remint \|\| \(\(\) => mintWith429Retry\(e, cfg, deps\)\) \}\);/.test(src)) p.push('qaSession: no re-mint passed to elevateToAal2');
+      const probe = src.slice(src.indexOf("// ---------- probe"));
+      const q3 = probe.slice(probe.indexOf('Q-03'));
+      if (!/const s = await qaSession\(who\);/.test(q3) || /qaSession\(who, \{ noCache: true \}\)/.test(q3)) p.push('probe Q-03: not the job-cached session (a second fresh AAL2 mint per job)');
+      if (!/await u\.auth\.getUser\(\)/.test(q3)) p.push('probe Q-03: the cached session is not proven usable');
+      return p;
+    };
+    const real = [...(await check(require('./live/qa-session.cjs'))), ...statics(fs.readFileSync(QS, 'utf8'))];
+    assert(real.length === 0, real.join(' · '));
+    const src = fs.readFileSync(QS, 'utf8');
+    const mut = (name, from, to) => { assert(src.split(from).length === 2, `control anchor missing or not unique: ${name}`); return [name, src.replace(from, to)]; };
+    const controls = [
+      mut('gone step retried on the same tokens', "    if (isSessionGone(failed[1])) throw new MfaSessionGone(failed[0], failed[1]); // the same tokens can never recover\n", ''),
+      mut('gone verify treated as a refused code', "      if (r.error && isSessionGone(r.error)) throw new MfaSessionGone('verify', r.error); // deleted by another job's verify, not a refused code\n", ''),
+      mut('session_not_found not recognised', "const isSessionGone = (e) => !!e && (e.name === 'AuthSessionMissingError' || e.code === 'session_not_found');", "const isSessionGone = (e) => !!e && e.name === 'AuthSessionMissingError';"),
+      mut('AuthSessionMissingError not recognised', "const isSessionGone = (e) => !!e && (e.name === 'AuthSessionMissingError' || e.code === 'session_not_found');", "const isSessionGone = (e) => !!e && e.code === 'session_not_found';"),
+      mut('re-mint result ignored (same session again)', '      session = await deps.remint();', '      await deps.remint();'),
+      mut('no round limit', 'if (round >= MFA_SESSION_ROUNDS || typeof deps.remint', 'if (typeof deps.remint'),
+      mut('2 rounds', 'const MFA_SESSION_ROUNDS = 3;', 'const MFA_SESSION_ROUNDS = 2;'),
+      mut('no wait before a re-mint', '      await sleep(mfaJitterMs(deps)); // a random 2–12 s, so jobs whose sessions were deleted together do not mint together\n', ''),
+      mut('fixed wait before a re-mint', 'await sleep(mfaJitterMs(deps)); // a random 2–12 s, so jobs whose sessions', 'await sleep(5000); // a random 2–12 s, so jobs whose sessions'),
+      mut('no session-gone line', '      log(mfaSessionGoneLine(round, e.step, e.err, windowNow(), secret, ctx.probe.skew));\n', ''),
+      mut('raw text in the session-gone line', 'err=${safeErrName(err)} text=${safeAuthText(err && err.message, secret)} skew=${fmtSkew(skew)}`;\n}\n\n', 'err=${safeErrName(err)} text=${String(err && err.message).replace(/\\s+/g, "_")} skew=${fmtSkew(skew)}`;\n}\n\n'),
+      mut('raw error class logged', "const safeErrName = (e) => (e && typeof e.name === 'string' && /^[A-Za-z]{1,40}$/.test(e.name) ? e.name : 'other');", 'const safeErrName = (e) => String(e && e.name);'),
+      mut('no WARN on session recovery', '      if (round > 1) log(`  WARN  QS-MFASESSIONRETRY', '      if (false) log(`  WARN  QS-MFASESSIONRETRY'),
+      mut('skew not measured (no recording fetch)', '{ ...NO_SESSION, global: { fetch: ctx.probe.fetch } }', 'NO_SESSION'),
+      mut('qaSession passes no re-mint', '{ ...deps, remint: deps.remint || (() => mintWith429Retry(e, cfg, deps)) }', 'deps'),
+      mut('probe: a second fresh AAL2 mint per job', '        const s = await qaSession(who);\n', '        const s = await qaSession(who, { noCache: true });\n'),
+      mut('probe: cached session not proven usable', '        const alive = await u.auth.getUser();\n', '        const alive = { data: { user: {} } };\n'),
+    ];
+    const missed = [];
+    for (const [name, broken] of controls) if ([...(await check(load(broken))), ...statics(broken)].length === 0) missed.push(name);
+    assert(missed.length === 0, `controls not caught: ${missed.join(', ')}`);
+    return `gone at set-session / list-factors / verify (both signatures) → 1 re-mint, AAL2; always gone → 3 rounds; skew from Date; probe 1 fresh sign-in per job; ${controls.length}/${controls.length} controls caught`;
   });
 
   await test('H-12 TOTP secrets: only from GitHub secrets, only in the ci-live jobs that mint QA AAL2 sessions; in log-scan; never logged', () => {

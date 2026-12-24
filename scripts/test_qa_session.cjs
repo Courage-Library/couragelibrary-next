@@ -20,6 +20,8 @@
  *   Q-15 (LIVE-GREEN-1 QA-SESSION-RACE) a plain 403 from /verify (another job's link replaced this token) → a fresh link
  *        after a random 2–6 s pause, at most 3 attempts in all; captcha / 400 / 429 never take this path
  *   Q-16 negative controls: each broken race-retry variant is caught
+ *   Q-18 (MFA-LIST-400-FIX) a session deleted under the MFA verify (another job's verify) → qaSession signs in again with a
+ *        FRESH magic link and reaches AAL2; negative control: no re-mint → MFA_SESSION_GONE
  */
 require('./db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
 const fs = require('fs');
@@ -433,6 +435,47 @@ const spyOff = () => Object.assign(console, { error: orig.error, warn: orig.warn
     }
     assert(missed.length === 0, `not caught: ${missed.join(', ')}`);
     return `${variants.length}/${variants.length} broken variants caught`;
+  });
+
+  await test('Q-18 (MFA-LIST-400-FIX) qaSession: a session deleted under the MFA verify → a FRESH magic-link sign-in, then AAL2; negative control (no re-mint)', async () => {
+    const ADMIN = 'qa-admin@courage-library.test';
+    const jwt = (aal) => `x.${Buffer.from(JSON.stringify({ aal })).toString('base64url')}.y`;
+    const GONE = { name: 'AuthSessionMissingError', status: 400, message: 'Auth session missing!' };
+    const run = async (mod) => {
+      const { calls, deps } = makeDeps();
+      const base = deps.supabase.createClient;
+      let verifies = 0;
+      deps.supabase = { createClient: (...a) => {
+        const c = base(...a);
+        const v = c.auth.verifyOtp;
+        c.auth.verifyOtp = async (x) => { const r = await v(x); if (r.data && r.data.user) r.data.user = { email: ADMIN }; return r; };
+        c.auth.mfa = {
+          listFactors: async () => ({ data: { totp: [{ id: 'f1', status: 'verified' }] }, error: null }),
+          // the first verify finds the AAL1 session deleted (another job's verify); the next one, on the fresh session, passes
+          challengeAndVerify: async () => (++verifies === 1 ? { data: null, error: GONE } : { data: { access_token: jwt('aal2'), refresh_token: 'r2', expires_in: 3600 }, error: null }),
+        };
+        return c;
+      } };
+      const env = deps.env;
+      deps.env = (k) => (k === 'QA_ADMIN_TOTP_SECRET' ? 'JBSWY3DPEHPK3PXP' : env(k));
+      deps.sleep = async () => {};
+      deps.log = () => {};
+      let s = null, err = null;
+      try { s = await mod.qaSession(ADMIN, { ...deps, noCache: true }); } catch (e) { err = e; }
+      return { s, err, calls, verifies };
+    };
+    const ok = await run(H);
+    assert(ok.s && H.aalOf(ok.s.access_token) === 'aal2', `no AAL2 (${ok.err && ok.err.code})`);
+    assert(ok.calls.verifyOtp.length === 2 && ok.calls.generateLink.length === 2, `magic-link sign-ins: ${ok.calls.verifyOtp.length} (want 2: the first + one fresh re-mint)`);
+    // negative control: elevateToAal2 without the re-mint → fails with MFA_SESSION_GONE after one sign-in
+    const f = path.join(__dirname, 'live', `.qa-session-mut18-${process.pid}.cjs`);
+    const a = '{ ...deps, remint: deps.remint || (() => mintWith429Retry(e, cfg, deps)) }';
+    assert(HELPER_SRC.split(a).length === 2, 'control anchor');
+    fs.writeFileSync(f, HELPER_SRC.replace(a, 'deps'));
+    let bad;
+    try { bad = await run(require(f)); } finally { fs.unlinkSync(f); delete require.cache[f]; }
+    assert(!bad.s && bad.err && bad.err.code === 'QA_SESSION_MFA_SESSION_GONE' && bad.calls.verifyOtp.length === 1, 'negative control (no re-mint) not caught');
+    return '1 deleted session → 1 fresh magic-link sign-in → AAL2; no re-mint → MFA_SESSION_GONE (control caught)';
   });
 
   console.log(`\nQA session helper: ${passed}/${passed + failed} passed`);

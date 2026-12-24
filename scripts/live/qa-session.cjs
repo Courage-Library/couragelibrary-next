@@ -133,7 +133,7 @@ async function qaSession(email, deps = {}) {
     let s = await mintWith429Retry(e, cfg, deps);
     // AUTH-HARDEN-1: admin / staff with a configured TOTP secret are raised to AAL2 (ADMIN_MFA_REQUIRED-proof sessions)
     const secret = totpSecretFor(e, deps);
-    if (secret && !aal1) s = await elevateToAal2(s, secret, cfg, deps);
+    if (secret && !aal1) s = await elevateToAal2(s, secret, cfg, { ...deps, remint: deps.remint || (() => mintWith429Retry(e, cfg, deps)) });
     if (!deps.noCache && !aal1) cacheWrite(e, s);
     return s;
   } catch (err) {
@@ -176,14 +176,17 @@ function aalOf(accessToken) {
  * MFA-LIST-400 (owner 2026-12-21): a refused TOTP code is retried at most twice (3 attempts), each time in the NEXT 30 s
  * step plus a random 2–12 s, so parallel CI jobs that were refused together do not all retry at the same second. Every
  * refusal prints ONE safe line (QA_SESSION_DIAG=1 only), in the R6-DIAG-1 format run-quiet echoes for a failed gate:
- *   DIAG QS-MFAREFUSED attempt=<n> status=<http status|none> code=<Auth error code|other>
+ *   DIAG QS-MFAREFUSED attempt=<n> window=<TOTP steps since the first code> status=<http status|none>
+ *        code=<Auth error code|other> err=<error class|other> text=<plain words> skew=<server − local, s|none>
+ *   (window, err, text, skew: MFA-LIST-400-FIX, owner 2026-12-24 — the 3 attempts land in 3 different windows)
  * and a mint that recovers on a later attempt prints "  WARN  QS-MFARETRY …" (counted in the gate's warns). The code is
  * Supabase Auth's error code only (a fixed [a-z0-9_] token), never the message, the TOTP code, the secret or a token.
  * MFA-STEP-RETRY (owner 2026-12-23, after 3 sightings of a 400 at these steps): a failed set-session or list-factors step
  * is retried too, both steps again on a fresh client, at most MFA_STEP_ATTEMPTS attempts in all, each after a random
  * 2–12 s (no TOTP step to wait for). Every failed attempt prints ONE safe line (QA_SESSION_DIAG=1 only):
  *   DIAG QS-MFASTEPFAILED step=<setsession|listfactors> attempt=<n> status=<http status|none> code=<Auth code|other>
- *        text=<Supabase's error text as Word_Word_…>
+ *        err=<error class|other> text=<Supabase's error text as Word_Word_…> skew=<s|none>
+ *   A GONE session (AuthSessionMissingError / session_not_found) is not retried here: see MFA-LIST-400-FIX below.
  * The text keeps only plain words (letters, ≤ 20 long, an optional trailing . , : ; ! ?), never one with a digit, @, /,
  * a dash or a long run (tokens, codes, e-mails, URLs, secrets), never a word of the TOTP secret; ≤ 40 characters.
  * A recovery prints "  WARN  QS-MFASTEPRETRY …"; after the last attempt the step's fixed error is thrown as before.
@@ -193,6 +196,48 @@ const MFA_ATTEMPTS = 3;
 const TOTP_STEP_MS = 30000; // scripts/lib/totp.cjs default step (Supabase TOTP: 30 s)
 const mfaJitterMs = (deps) => (typeof deps.mfaJitterMs === 'function' ? deps.mfaJitterMs() : 2000 + Math.floor(Math.random() * 10001));
 const safeAuthCode = (c) => (typeof c === 'string' && /^[a-z0-9_]{1,40}$/.test(c) ? c : 'other');
+/**
+ * MFA-LIST-400-FIX (owner 2026-12-24). Root cause: every successful TOTP verify DELETES the user's sessions below aal2
+ * (Supabase Auth verifyTOTPFactor → InvalidateSessionsWithAALLessThan). Parallel live jobs mint the same QA identity, so
+ * job B's verify deletes job A's fresh AAL1 session between A's mint and A's verify. supabase-js turns the server's
+ * 403 session_not_found into AuthSessionMissingError (status 400, no code) — the "400 code=other" seen as
+ * QS-MFASETSESSIONFAILED / QS-MFALISTFAILED / QS-MFACODEREJECTED. Retrying on the same (deleted) session can never
+ * recover, so a gone session ends the round at once and the next round mints a FRESH AAL1 session (new magic link) and
+ * verifies right after it, at most MFA_SESSION_ROUNDS rounds in all, a random 2–12 s before each new mint. Each gone
+ * session prints ONE safe line (QA_SESSION_DIAG=1 only):
+ *   DIAG QS-MFASESSIONGONE round=<n> step=<setsession|listfactors|verify> window=<TOTP steps since the first> status=<…>
+ *        err=<error class> text=<plain words> skew=<server Date − local clock, whole s|none>
+ * a recovery prints "  WARN  QS-MFASESSIONRETRY …"; after the last round QA_SESSION_MFA_SESSION_GONE is thrown.
+ * Never a TOTP code, the secret, a token, an e-mail or an id.
+ */
+const MFA_SESSION_ROUNDS = 3;
+const safeErrName = (e) => (e && typeof e.name === 'string' && /^[A-Za-z]{1,40}$/.test(e.name) ? e.name : 'other');
+/** the session row is gone server-side (supabase-js maps 403 session_not_found to AuthSessionMissingError) */
+const isSessionGone = (e) => !!e && (e.name === 'AuthSessionMissingError' || e.code === 'session_not_found');
+const fmtSkew = (v) => (Number.isInteger(v) ? String(Math.max(-9999, Math.min(9999, v))) : 'none');
+class MfaSessionGone extends Error {
+  constructor(step, err) {
+    super('MFA_SESSION_GONE');
+    this.step = step;
+    this.err = err || {};
+  }
+}
+/** a fetch that remembers the server's clock offset (the Date header, whole seconds; nothing else is kept) */
+function skewProbe(deps, now) {
+  const base = deps.fetch || ((...a) => globalThis.fetch(...a));
+  const st = { skew: null };
+  st.fetch = async (...a) => {
+    const res = await base(...a);
+    try {
+      const d = Date.parse((res && res.headers && typeof res.headers.get === 'function' && res.headers.get('date')) || '');
+      if (Number.isFinite(d)) st.skew = Math.round((d - now()) / 1000);
+    } catch {
+      /* diagnostics only */
+    }
+    return res;
+  };
+  return st;
+}
 /** Supabase's error text as one safe token: plain words only (see MFA-STEP-RETRY above); 'none' / 'other' otherwise */
 function safeAuthText(m, secret) {
   if (typeof m !== 'string' || !m.trim()) return 'none';
@@ -204,13 +249,17 @@ function safeAuthText(m, secret) {
   return t || 'other';
 }
 /** the same safe DIAG form for a failed set-session / list-factors attempt (seen as QS-MFASETSESSIONFAILED-400 / QS-MFALISTFAILED-400) */
-function mfaStepLine(step, err, attempt, secret) {
+function mfaStepLine(step, err, attempt, secret, skew = null) {
   const status = Number.isInteger(err && err.status) && err.status > 0 ? String(err.status) : 'none';
-  return `DIAG QS-MFASTEPFAILED step=${step} attempt=${attempt} status=${status} code=${safeAuthCode(err && err.code)} text=${safeAuthText(err && err.message, secret)}`;
+  return `DIAG QS-MFASTEPFAILED step=${step} attempt=${attempt} status=${status} code=${safeAuthCode(err && err.code)} err=${safeErrName(err)} text=${safeAuthText(err && err.message, secret)} skew=${fmtSkew(skew)}`;
 }
-function mfaRefusalLine(attempt, err) {
+function mfaRefusalLine(attempt, err, window = 0, secret = '', skew = null) {
   const status = Number.isInteger(err && err.status) && err.status > 0 ? String(err.status) : 'none';
-  return `DIAG QS-MFAREFUSED attempt=${attempt} status=${status} code=${safeAuthCode(err && err.code)}`;
+  return `DIAG QS-MFAREFUSED attempt=${attempt} window=${window} status=${status} code=${safeAuthCode(err && err.code)} err=${safeErrName(err)} text=${safeAuthText(err && err.message, secret)} skew=${fmtSkew(skew)}`;
+}
+function mfaSessionGoneLine(round, step, err, window, secret, skew = null) {
+  const status = Number.isInteger(err && err.status) && err.status > 0 ? String(err.status) : 'none';
+  return `DIAG QS-MFASESSIONGONE round=${round} step=${step} window=${window} status=${status} err=${safeErrName(err)} text=${safeAuthText(err && err.message, secret)} skew=${fmtSkew(skew)}`;
 }
 
 /**
@@ -220,16 +269,38 @@ function mfaRefusalLine(attempt, err) {
  * codes never appear in any message.
  */
 async function elevateToAal2(s, secret, cfg, deps = {}) {
-  const { createClient } = deps.supabase || require('@supabase/supabase-js');
-  const { totp } = deps.totp || require('../lib/totp.cjs');
   const now = deps.now || (() => Date.now());
   const sleep = deps.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const log = deps.log || ((line) => { if (process.env.QA_SESSION_DIAG === '1') console.log(line); });
+  const ctx = { now, sleep, log, w0: Math.floor(now() / TOTP_STEP_MS), probe: skewProbe(deps, now) };
+  const windowNow = () => Math.floor(now() / TOTP_STEP_MS) - ctx.w0;
+  let session = s;
+  for (let round = 1; round <= MFA_SESSION_ROUNDS; round++) {
+    try {
+      const out = await elevateOnce(session, secret, cfg, deps, ctx);
+      if (round > 1) log(`  WARN  QS-MFASESSIONRETRY recovered on round ${round}/${MFA_SESSION_ROUNDS} (see DIAG QS-MFASESSIONGONE)`);
+      return out;
+    } catch (e) {
+      if (!(e instanceof MfaSessionGone)) throw e;
+      log(mfaSessionGoneLine(round, e.step, e.err, windowNow(), secret, ctx.probe.skew));
+      if (round >= MFA_SESSION_ROUNDS || typeof deps.remint !== 'function') throw new QaSessionError('MFA_SESSION_GONE', Number.isInteger(e.err.status) ? e.err.status : null);
+      await sleep(mfaJitterMs(deps)); // a random 2–12 s, so jobs whose sessions were deleted together do not mint together
+      session = await deps.remint(); // a FRESH AAL1 session (new magic link), verified right after in the next round
+    }
+  }
+  throw new QaSessionError('MFA_SESSION_GONE');
+}
+
+/** One round: the given AAL1 session → AAL2 (MFA-LIST-400 retries inside; a gone session ends the round at once). */
+async function elevateOnce(s, secret, cfg, deps, ctx) {
+  const { createClient } = deps.supabase || require('@supabase/supabase-js');
+  const { totp } = deps.totp || require('../lib/totp.cjs');
+  const { now, sleep, log } = ctx;
   let c = null;
   let list = null;
   let failed = null; // [step, Auth error, fixed error code] of the last failed attempt
   for (let step = 1; step <= MFA_STEP_ATTEMPTS; step++) {
-    c = createClient(cfg.url, cfg.anon, NO_SESSION);
+    c = createClient(cfg.url, cfg.anon, { ...NO_SESSION, global: { fetch: ctx.probe.fetch } });
     const set = await c.auth.setSession({ access_token: s.access_token, refresh_token: s.refresh_token });
     if (set.error) failed = ['setsession', set.error, 'MFA_SET_SESSION_FAILED'];
     else {
@@ -240,15 +311,17 @@ async function elevateToAal2(s, secret, cfg, deps = {}) {
       if (step > 1) log(`  WARN  QS-MFASTEPRETRY recovered on attempt ${step}/${MFA_STEP_ATTEMPTS} (see DIAG QS-MFASTEPFAILED)`);
       break;
     }
-    log(mfaStepLine(failed[0], failed[1], step, secret));
+    if (isSessionGone(failed[1])) throw new MfaSessionGone(failed[0], failed[1]); // the same tokens can never recover
+    log(mfaStepLine(failed[0], failed[1], step, secret, ctx.probe.skew));
     if (step < MFA_STEP_ATTEMPTS) await sleep(mfaJitterMs(deps)); // a random 2–12 s, so parallel jobs do not retry together
   }
   if (failed) throw new QaSessionError(failed[2], failed[1].status);
   const factors = ((list.data && list.data.totp) || []).filter((f) => f.status === 'verified');
   if (!factors.length) throw new QaSessionError('MFA_NOT_ENROLLED'); // a secret is configured but no verified factor
   let code;
+  let codeAt = now();
   try {
-    code = totp(secret, { time: now() });
+    code = totp(secret, { time: codeAt });
   } catch {
     throw new QaSessionError('MFA_SECRET_INVALID');
   }
@@ -261,14 +334,16 @@ async function elevateToAal2(s, secret, cfg, deps = {}) {
         if (attempt > 1) log(`  WARN  QS-MFARETRY recovered on attempt ${attempt}/${MFA_ATTEMPTS} (see DIAG QS-MFAREFUSED)`);
         return { access_token: r.data.access_token, refresh_token: r.data.refresh_token, expires_at: Math.floor(now() / 1000) + Number(r.data.expires_in || 3600) };
       }
+      if (r.error && isSessionGone(r.error)) throw new MfaSessionGone('verify', r.error); // deleted by another job's verify, not a refused code
       if (r.error && (!r.error.status || r.error.status === 429 || r.error.status >= 500)) throw new QaSessionError('MFA_VERIFY_FAILED', r.error.status || null);
       refused = r.error || {};
-      log(mfaRefusalLine(attempt, refused));
+      log(mfaRefusalLine(attempt, refused, Math.floor(codeAt / TOTP_STEP_MS) - ctx.w0, secret, ctx.probe.skew));
     }
     if (attempt < MFA_ATTEMPTS) {
       // the next 30 s step (a fresh code) + a random 2–12 s, so jobs refused together do not retry together
       await sleep(TOTP_STEP_MS - (now() % TOTP_STEP_MS) + mfaJitterMs(deps)); // exact ms to the step edge
-      code = totp(secret, { time: now() });
+      codeAt = now();
+      code = totp(secret, { time: codeAt });
     }
   }
   throw new QaSessionError('MFA_CODE_REJECTED', refused && Number.isInteger(refused.status) ? refused.status : null); // e.g. the secret does not belong to the enrolled factor
@@ -383,6 +458,9 @@ async function qaBrowserLogin(context, email, baseUrl, deps) {
 
 module.exports = {
   MFA_ATTEMPTS,
+  MFA_SESSION_ROUNDS,
+  isSessionGone,
+  mfaSessionGoneLine,
   mfaRefusalLine,
   mfaStepLine, QA_IDENTITIES, QaSessionError, assertQaEmail, projectConfig, qaSession, qaAccessToken, qaUserClient, qaCookies, qaBrowserLogin, elevateToAal2, aalOf, totpSecretFor };
 
@@ -415,8 +493,13 @@ if (require.main === module && process.argv.includes('--probe')) {
         continue;
       }
       try {
-        const s = await qaSession(who, { noCache: true });
-        checks.push([label, aalOf(s.access_token) === 'aal2' ? '' : 'session is not aal2']);
+        // MFA-LIST-400-FIX (owner 2026-12-24): ONE fresh AAL2 sign-in per identity per job. The probe uses the job cache (a
+        // mint on a miss, then written for every later gate) instead of a second fresh mint per job: each verify deletes
+        // the identity's AAL1 sessions, so fewer concurrent mints = fewer sessions deleted under another job.
+        const s = await qaSession(who);
+        const u = await qaUserClient(who, { session: s });
+        const alive = await u.auth.getUser();
+        checks.push([label, aalOf(s.access_token) !== 'aal2' ? 'session is not aal2' : alive.error || !alive.data || !alive.data.user ? 'cached session not usable' : '']);
       } catch (e) {
         checks.push([label, e.code || 'QA_SESSION_UNKNOWN']);
       }
