@@ -54,6 +54,18 @@ Each item has an owner condition. It is not started until the architect schedule
   restore gate, the noindex / signed-in route lists or the erase job's auth. If it saves the entries, lower the pin in
   the same change.
 
+## WORKER-SERVER-CHUNKS-TREND (owner, 2026-12-24 — ONBOARD-1 Phase C): find what grew in server-chunks (OPEN)
+
+- **Why:** before ONBOARD-1 Phase C, main ae17aaf1 already had `server-chunks` at 4,542 KiB (CI push run
+  51591510301), 99% of its limit 4,583 (pin 4,365 KiB + 5 %, set 19 Dec 2026 by WORKER-SIZE-TRIM). Phase C added
+  +69 KiB (settings / profile client components and copy) and the owner raised the pin to the measured 4,611 KiB for
+  that lane only (with maxRoutes 240 → 245 and manifests 747 → 822 KiB; raises entries in
+  `scripts/ci/worker-size-ratchet.json`). The +177 KiB between 19 and 24 Dec came from other lanes, unexplained.
+- **Do:** compare the `server-chunks` inputs of the OpenNext metafile
+  (`.open-next/server-functions/default/handler.mjs.meta.json`, inputs under `.next/server/chunks`) between the
+  pin build (25464ab5 + A + B1) and current main; name the lanes / packages / shared modules that grew; move what can be
+  split or lazy-loaded; lower the pin in the same change if it shrinks.
+
 ## ANSWER-STATS-BEFORE-ERASE (owner, 2026-12-21 — PRIVACY-1): keep the answer statistics of erased accounts
 
 - **Why:** the erase job re-points practice answers to the one shared "Deleted user" account and deletes the ones that collide (same question version), so per-question answer counts (#105 IRT calibration) would lose those answers.

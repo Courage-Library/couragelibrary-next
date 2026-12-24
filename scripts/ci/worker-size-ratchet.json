@@ -2,13 +2,13 @@
   "_doc": "WORKER-SIZE-TRIM R (scripts/ci/worker-size-ratchet.cjs): KiB per bucket of the worker, from OpenNext's metafile (before wrangler's minify) + the handler's wasm / data modules + the middleware bundle. A bucket over its pin by more than max(slackKiB, slackPct %) fails the deploy; a new package of >= 32 KiB without a pin fails; more app routes than maxRoutes fails. Lower a pin when the INFO line says so. Raising a pin (or maxRoutes): change it here AND add a raises entry (date, bucket, kib, lane, reason >= 20 chars). Pins set 2026-12-19 from the local short-path build of 25464ab5 + A (MANIFEST-SHARE) + B1 (katex once).",
   "slackKiB": 64,
   "slackPct": 5,
-  "maxRoutes": 240,
+  "maxRoutes": 245,
   "buckets": {
     "route-entries": 8172,
-    "server-chunks": 4365,
+    "server-chunks": 4611,
     "next-og": 1983,
     "next-runtime": 1742,
-    "manifests": 747,
+    "manifests": 822,
     "middleware": 699,
     "pkg:katex": 344,
     "react": 210,
@@ -30,6 +30,27 @@
       "kib": 8172,
       "lane": "PRIVACY-1 Phase A",
       "reason": "owner 23 Dec 2026: 5 deletion routes (/settings/account/delete, /settings/account/delete/confirm, /account/deleted, /account/restore, /api/cron/account-erase) add +90 KiB of Next entry code (8082 -> 8172 KiB measured in worker-probe of 57921407, ~18 KiB/route; main 9471e06f was 11 KiB under the old limit 8093); pin set to the measured value. Follow-up ROUTE-ENTRIES-PER-ROUTE (backlog): fewer entries during WORKER-SIZE-TRIM-2."
+    },
+    {
+      "date": "2026-12-24",
+      "bucket": "maxRoutes",
+      "kib": 245,
+      "lane": "ONBOARD-1 Phase C",
+      "reason": "owner 24 Dec 2026, this lane only: the approved Settings / Profile split adds 13 app routes (/settings, its 6 category pages, /profile, and the 5 v3 sub-pages exams, study-plan, username, about, avatar): main ae17aaf1 had 232 routes, this lane 245 (local short-path build; main built the same way matched CI within 11 KiB). kib = the route count."
+    },
+    {
+      "date": "2026-12-24",
+      "bucket": "server-chunks",
+      "kib": 4611,
+      "lane": "ONBOARD-1 Phase C",
+      "reason": "owner 24 Dec 2026, this lane only: the new settings / profile client components and copy add +69 KiB (main ae17aaf1 4542 KiB in CI run 51591510301, already 99% of the old limit 4583; this lane 4611 measured locally). Pin set to the measured value; follow-up WORKER-SERVER-CHUNKS-TREND (backlog) finds what grew before this lane."
+    },
+    {
+      "date": "2026-12-24",
+      "bucket": "manifests",
+      "kib": 822,
+      "lane": "ONBOARD-1 Phase C",
+      "reason": "owner 24 Dec 2026, this lane only: the 13 new routes bring their client-reference manifests (+45 KiB: main 777 KiB local / 766 KiB CI, this lane 822 KiB local, about 811 KiB expected in CI = the old limit). Pin set to the measured local value; MANIFEST-SHARE unchanged (far under 1024)."
     }
   ]
 }
