@@ -289,7 +289,7 @@ removed. Gates: BRAND-1 (B-01 values, B-06 no coral wrong answer, B-08 the 9 loc
 ADMIN-PALETTE-PIN P-9 (retired tokens, 236 tokens pinned), SIGNIN-REDESIGN-1 class-only re-pin. Left coral (not wrong
 answers, owner to decide): the result delta chip when the score fell, the weak-topic accuracy bar, the "too slow" pace chip;
 the landing / expo / sign-in carousel illustrations of a wrong answer.
-**AUTH-UI-SPLIT (OPEN, priority MEDIUM — owner 23 Dec 2026; scheduled AFTER the DB lanes PRIVACY-1, PAY-1, ONBOARD-1 C; owner 20 Dec 2026, follows DESIGN-V2-1 P2):** components/auth/auth-ui.tsx is "use client", so
+**AUTH-UI-SPLIT (OPEN, priority HIGH — owner 24 Dec 2026: scheduled right after EMAIL-OTP and before any other auth-page feature; goal: /auth/login, /auth/signup, /auth/forgot-password caps below their pre-P2 values 119.0 / 119.5 / 115.0 KiB — caps now 121.0 / 121.7 / 117.1 KiB after FORM-VALIDATION-STYLE + AUTH-SIGNED-IN-REDIRECT; was MEDIUM, owner 23 Dec 2026; owner 20 Dec 2026, follows DESIGN-V2-1 P2):** components/auth/auth-ui.tsx is "use client", so
 every page that imports it ships all of its client code. /confirm-age (a server page) and the set-new-password form use only
 AuthHeading, PRIMARY_BUTTON_CLASS and FIELD_CLASS from it. Move those three into a plain (non-client) module that auth-ui
 re-exports; re-point the gates that read them in auth-ui (UX-IMP-1 I-1, AUTH-UX-1, BRAND-2, ADMIN-MFA-UX-1). Done = /confirm-age
