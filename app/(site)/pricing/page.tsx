@@ -1,6 +1,7 @@
 import React from "react";
 import { BillingService } from "@/services/billing.service";
 import { PricingClient, type ProPricingProps } from "./pricing-client";
+import { PricingStatic } from "./pricing-static";
 import { CHECKOUT_CLOSED_MESSAGE, checkoutState, isPaymentsEnabled, isProEnabled, REFUND_POLICY_PATH } from "@/config/payments";
 import { getServerSession } from "@/lib/auth/session";
 import { getProPricing } from "@/lib/payments/pro-server";
@@ -35,5 +36,5 @@ export default async function PricingPage() {
     };
   }
 
-  return <PricingClient subStatus={subStatus} paymentsEnabled={paymentsEnabled} pro={pro} />;
+  return <PricingClient subStatus={subStatus} paymentsEnabled={paymentsEnabled} pro={pro} staticSections={pro ? <PricingStatic /> : null} />;
 }
