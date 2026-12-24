@@ -155,7 +155,8 @@ function checkConsent(src = {}, overrides = {}) {
   assert(/href="\/terms" target="_blank" rel="noopener noreferrer"/.test(html) && /href="\/privacy" target="_blank" rel="noopener noreferrer"/.test(html), 'consent links (new tab)');
   // unticked: Google's button is inert behind ours; the email submit is blocked
   assert(/data-google-slot=""[^>]*inert=""|inert=""[^>]*data-google-slot=""/.test(html) && /data-google-blocked=""/.test(html), 'unticked: Google is not blocked');
-  assert(/if \(!isTicked\(\)\) \{\s*e\.preventDefault\(\);\s*blockConsent\(\);\s*return;\s*\}\s*gate\.guard\(e\);/.test(su), 'unticked: the email submit is not blocked before anything is sent');
+  // FORM-VALIDATION-STYLE (owner 24 Dec 2026): the consent shares the block with the field messages and is still checked first
+  assert(/if \(!isTicked\(\) \|\| bad\) \{\s*e\.preventDefault\(\);\s*if \(!isTicked\(\)\) blockConsent\(\);\s*else bad\?\.focus\(\);\s*return;\s*\}\s*gate\.guard\(e\);/.test(su), 'unticked: the email submit is not blocked before anything is sent');
   // the callback decision: Create account unticked → block (never calls the action)
   const g = loadTs('lib/auth/google-signin.ts', overrides);
   const d = g.googleCallbackDecision;
@@ -295,7 +296,7 @@ test('A-10 negative controls: each broken variant is caught', () => {
     ['an age number in the consent', () => checkNoAge({ 'lib/auth/age-gate.ts': mut(read('lib/auth/age-gate.ts'), "and confirm I'm eligible to create an account.", 'and confirm I am 18 or older.') })],
     ['the old age-required text', () => checkNoAge({ [P.msgs]: mut(S.msgs, '"age-required": "Please accept the Terms and Privacy Policy to continue.",\n  generic', '"age-required": "Please confirm that you are 18 or older. Courage Library is for adults only.",\n  generic') })],
     ['"adults only" on the confirm page', () => checkNoAge({ [P.confirm]: mut(S.confirm, 'sub="Please accept the Terms and Privacy Policy once to continue."', 'sub="Courage Library is for adults only. Please confirm once."') })],
-    ['the email submit not blocked without the consent', () => checkConsent({ signup: mut(S.signup, '    if (!isTicked()) {\n      e.preventDefault();\n      blockConsent();\n      return;\n    }\n', '') })],
+    ['the email submit not blocked without the consent', () => checkConsent({ signup: mut(S.signup, '    if (!isTicked() || bad) {\n      e.preventDefault();\n      if (!isTicked()) blockConsent();\n      else bad?.focus();\n      return;\n    }\n', '') })],
     ['the callback calls the action without the consent', () => checkConsent({ gb: mut(S.gb, '        if (decision === "block") {\n          consent?.onBlocked();\n          return;\n        }\n', '') })],
     ['Google not inert while unticked', () => checkConsent({}, { [P.gb]: mut(S.gb, 'inert={blocked || undefined}', '') })],
     ['the consent pre-ticked', () => checkConsent({}, { [P.cb]: mut(S.cb, '            type="checkbox"\n', '            type="checkbox"\n            defaultChecked\n') })],

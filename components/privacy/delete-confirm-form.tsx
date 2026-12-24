@@ -5,6 +5,7 @@ import Script from "next/script";
 import { confirmDeleteWithGoogleAction, confirmDeleteWithPasswordAction } from "@/app/(site)/settings/account/delete/confirm/actions";
 import { DELETE_CONFIRM_PATH, DELETE_ERRORS, UNDERSTOOD_FIELD, type DeleteErrorCode } from "@/lib/privacy/account-deletion";
 import { PasswordField } from "@/components/auth/password-field";
+import { checkPassword, useFieldCheck } from "@/components/forms/field-check";
 import { TurnstileWidget } from "@/components/auth/turnstile-widget";
 import { useCaptchaGate } from "@/components/auth/use-captcha-gate";
 import { AuthDivider } from "@/components/auth/auth-ui";
@@ -25,6 +26,8 @@ import type { AuthGoogleConfig } from "@/lib/auth/google-config";
 export function DeleteConfirmForm({ google, captcha, hasPassword, initialError }: { google: AuthGoogleConfig; captcha: CaptchaConfig; hasPassword: boolean; initialError: DeleteErrorCode | null }) {
   const [state, formAction, isPending] = useActionState(confirmDeleteWithPasswordAction, null);
   const gate = useCaptchaGate(!!captcha);
+  // FORM-VALIDATION-STYLE: our messages, never the browser tooltip (the form is noValidate)
+  const fields = useFieldCheck({ password: checkPassword });
   const error = state?.error ?? (initialError ? DELETE_ERRORS[initialError] : null);
   const code = state?.code ?? initialError ?? undefined;
 
@@ -34,9 +37,9 @@ export function DeleteConfirmForm({ google, captcha, hasPassword, initialError }
       {google && <GoogleReauthButton clientId={google.clientId} nonceHash={google.nonceHash} />}
       {google && hasPassword && <AuthDivider label="or" />}
       {hasPassword && (
-        <form action={formAction} onSubmit={(e) => gate.guard(e)} onFocus={gate.start} className="flex flex-col gap-4" data-delete-password-form="">
+        <form action={formAction} onSubmit={(e) => fields.guard(e, gate.guard)} onFocus={gate.start} onBlur={fields.onBlur} onChange={fields.onChange} noValidate className="flex flex-col gap-4" data-delete-password-form="">
           <input type="hidden" name={UNDERSTOOD_FIELD} value="1" />
-          <PasswordField id="delete-password" name="password" label="Password" autoComplete="current-password" />
+          <PasswordField id="delete-password" name="password" label="Password" autoComplete="current-password" error={fields.errors.password} />
           {captcha && (
             <SecuritySlot
               interactive={gate.interactive}

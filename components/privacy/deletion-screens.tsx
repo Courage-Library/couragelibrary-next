@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { DELETE_CONFIRM_PATH, UNDERSTOOD_FIELD, UNDO_DAYS, daysLeft, formatEraseDate, type DeleteErrorCode } from "@/lib/privacy/account-deletion";
-import { AmberBox, DANGER_OUTLINE_CLASS, DeletionScreen, ErrorBox, HappensItem, PRIMARY_CLASS, QUIET_CLASS } from "@/components/privacy/deletion-ui";
+import { UNDO_DAYS, daysLeft, formatEraseDate, type DeleteErrorCode } from "@/lib/privacy/account-deletion";
+import { AmberBox, DeletionScreen, ErrorBox, HappensItem, PRIMARY_CLASS, QUIET_CLASS } from "@/components/privacy/deletion-ui";
 import { DeleteConfirmForm } from "@/components/privacy/delete-confirm-form";
+import { UnderstoodForm } from "@/components/privacy/understood-form";
 
 /**
  * PRIVACY-1 Phase A (mockup 127): the five deletion screens as plain views — no session, no database, no flag. The
@@ -26,18 +27,7 @@ export function WhatHappensScreen({ coins, pro }: { coins: number; pro: boolean 
         <HappensItem kind="kept">Payment records and invoices are kept as the law requires.</HappensItem>
         <HappensItem kind="kept">Your community posts stay, shown as &ldquo;Deleted user&rdquo;</HappensItem>
       </ul>
-      <form action={DELETE_CONFIRM_PATH} method="get" className="flex flex-col gap-4">
-        <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-control border border-line px-3.5 py-3 text-body text-cl-charcoal">
-          <input type="checkbox" name={UNDERSTOOD_FIELD} value="1" required className="mt-1 size-5 shrink-0 accent-cl-coral-text" data-understood="" />
-          <span>I understand this can&apos;t be undone after {UNDO_DAYS} days</span>
-        </label>
-        <button type="submit" className={DANGER_OUTLINE_CLASS} data-continue-delete="">
-          Continue to delete
-        </button>
-        <Link href="/settings/privacy" className={QUIET_CLASS} data-keep-account="">
-          Keep my account
-        </Link>
-      </form>
+      <UnderstoodForm />
     </DeletionScreen>
   );
 }

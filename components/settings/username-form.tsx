@@ -59,6 +59,7 @@ export function UsernameForm({ username, usernameChangedAt }: { username: string
     <section aria-labelledby="username-title">
       <ScreenTitle id="username-title" title={C.title} sub={lockedUntil ? C.subLocked(formatDateShort(lockedUntil)) : C.subFree} />
       <form
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
           if (!canSave) return;

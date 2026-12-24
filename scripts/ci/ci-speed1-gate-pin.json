@@ -173,7 +173,8 @@
   "PRIVACY-1-A",
   "PAY1-P1",
   "ONBOARD-1-C",
-  "ONBOARD-1-C-SELFTEST"
+  "ONBOARD-1-C-SELFTEST",
+  "FORM-VALIDATION-STYLE"
  ],
  "offline_before": [
   "CI-SUPPORT",

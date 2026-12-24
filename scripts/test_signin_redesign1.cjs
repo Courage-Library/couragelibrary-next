@@ -259,7 +259,9 @@ const sha = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 
 /** recorded 2026-12-10 from origin/main d8d07a06 (SIGNIN-REDESIGN-1 Part 1 changes none of them); lib/supabase/middleware.ts,
  *  lib/auth/require-faculty.ts and lib/auth/signed-in-routes.ts: owner-approved change PAGE-AUTH-REDIRECTS, 2026-12-17;
  *  the auth forms, Turnstile widget / gate, Google action + button, actions, auth-errors, messages and the forgot page:
- *  owner-approved change AUTH-HARDEN-1-CAPTCHA, 2026-12-21 (decisions 1-5; rules in scripts/test_auth_harden1_captcha.cjs) */
+ *  owner-approved change AUTH-HARDEN-1-CAPTCHA, 2026-12-21 (decisions 1-5; rules in scripts/test_auth_harden1_captcha.cjs);
+ *  owner-approved change FORM-VALIDATION-STYLE, 2026-12-24 (sign-in / sign-up / forgot / reset forms noValidate + our messages,
+ *  the consent text; rules in scripts/test_form_validation_style.cjs — server actions and messages untouched) */
 const AUTH_LOGIC_PINS = {
   // AUTH-HARDEN-1-CAPTCHA (owner 21 Dec) + PRIVACY-1 Phase A (owner-approved mockup #127, 2026-12-21: the Google nonce is
   // minted for the delete confirm screen too); merged content re-pinned on the rebase onto 9471e06f (23 Dec 2026)
@@ -276,17 +278,17 @@ const AUTH_LOGIC_PINS = {
   // the credentials error sits under the password field (errorSlot → "password", focus moves there), errorFix turns the
   // fix words already in the message into a link, coral → the locked red. Server actions, sessions, captcha, Google
   // nonce, redirects and every message text unchanged (lib/auth/messages.ts and app/(site)/auth/actions.ts not re-pinned).
-  "app/(site)/auth/login/login-form.tsx": "05a027672222b745",
+  "app/(site)/auth/login/login-form.tsx": "74b12a9a9840ba98",
   "app/(site)/auth/signup/page.tsx": "66455c5dc56b4109",
-  "app/(site)/auth/signup/signup-form.tsx": "00ffdd05ed90558e",
+  "app/(site)/auth/signup/signup-form.tsx": "f5fac43e01ae00b8",
   "app/(site)/auth/forgot-password/page.tsx": "9a399e58fa02b3f4",
-  "app/(site)/auth/forgot-password/forgot-password-form.tsx": "37f917855ac2cc90",
+  "app/(site)/auth/forgot-password/forgot-password-form.tsx": "91cb4fd6746200fd",
   "app/(site)/auth/update-password/page.tsx": "69c181b1b09959f9",
-  "app/(site)/auth/update-password/update-password-form.tsx": "24c2f3de154f5362",
+  "app/(site)/auth/update-password/update-password-form.tsx": "eed9ada9c642f0b5",
   "components/auth/google-signin-button.tsx": "aeb149a690c6a4c7",
   "components/auth/turnstile-widget.tsx": "1339d870e52c4e77",
   "components/auth/use-captcha-gate.ts": "87e0a8e39c6908aa",
-  "components/auth/consent-checkbox.tsx": "4e1320cae56891d3",
+  "components/auth/consent-checkbox.tsx": "3774f0fbe602e69c",
   "components/auth/password-field.tsx": "0324ae1c261046fc",
   "components/auth/auth-errors.ts": "e007b2f15a711190",
   "lib/auth/age-confirm.ts": "7bc5491dd369d170",

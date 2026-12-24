@@ -9,6 +9,7 @@ import { AuthHeading, AuthInput, PRIMARY_BUTTON_CLASS } from "@/components/auth/
 import { CloudflareLine, SecurityCheckCard, SecuritySlot, SecurityWaiting } from "@/components/auth/security-check";
 import { errorSlot } from "@/components/auth/auth-errors";
 import { FormError } from "@/components/forms/form-error";
+import { checkEmail, useFieldCheck } from "@/components/forms/field-check";
 import type { CaptchaConfig } from "@/lib/auth/captcha";
 import type { AuthPreview } from "@/app/(site)/auth/login/login-form";
 
@@ -25,6 +26,8 @@ export function ForgotPasswordForm({ captcha = null, googleOn = false, preview }
   const [actionState, formAction, isPending] = useActionState(forgotPasswordAction, null);
   const state = preview?.state ?? actionState;
   const gate = useCaptchaGate(!!captcha);
+  // FORM-VALIDATION-STYLE: our messages, never the browser tooltip (the form is noValidate)
+  const fields = useFieldCheck({ email: checkEmail });
   const phase = preview?.security ?? gate.phase;
   const interactive = preview?.interactive ?? gate.interactive;
   const slot = state?.error ? errorSlot(state.code) : null;
@@ -45,8 +48,8 @@ export function ForgotPasswordForm({ captcha = null, googleOn = false, preview }
           {RESET_SENT_TEXT}
         </p>
       ) : (
-        <form action={formAction} onSubmit={(e) => gate.guard(e)} onFocus={gate.start} className="flex flex-col gap-4" data-auth-form="forgot">
-          <AuthInput ref={emailRef} id="forgot-email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" required error={slot === "email" ? state?.error : null} errorCode={state?.code} />
+        <form action={formAction} onSubmit={(e) => fields.guard(e, gate.guard)} onFocus={gate.start} onBlur={fields.onBlur} onChange={fields.onChange} noValidate className="flex flex-col gap-4" data-auth-form="forgot">
+          <AuthInput ref={emailRef} id="forgot-email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" required error={fields.errors.email || (slot === "email" ? state?.error : null)} errorCode={fields.errors.email ? null : state?.code} />
           {slot === "form" && (
             <FormError ref={alertRef} id="forgot-error" code={state?.code ?? ""}>
               {state?.error}

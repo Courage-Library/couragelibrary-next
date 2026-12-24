@@ -47,9 +47,10 @@ export default async function ConfirmAgePage({ searchParams }: { searchParams: P
     <AuthShell earlyAccess={paywall === "off"}>
       <div className="flex flex-col gap-5" data-confirm-age="">
         <AuthHeading title="One more step" sub="Please accept the Terms and Privacy Policy once to continue." />
-        <form action={confirmAgeAction} className="flex flex-col gap-4">
+        {/* FORM-VALIDATION-STYLE: noValidate — an unticked box comes back from the server as our message on the box (focused) */}
+        <form action={confirmAgeAction} noValidate className="flex flex-col gap-4">
           <input type="hidden" name="next" value={target} />
-          <ConsentCheckbox id="confirm-consent" required error={error === CONSENT_ERROR ? error : null} />
+          <ConsentCheckbox id="confirm-consent" required autoFocus={error === CONSENT_ERROR} error={error === CONSENT_ERROR ? error : null} />
           {error && error !== CONSENT_ERROR && (
             <p role="alert" className="rounded-xl border border-cl-red bg-cl-red-tint px-3.5 py-3 text-body-sm font-medium text-cl-red-text">
               {error}
@@ -59,7 +60,7 @@ export default async function ConfirmAgePage({ searchParams }: { searchParams: P
             Continue
           </button>
         </form>
-        <form action={logoutAction} className="text-center">
+        <form action={logoutAction} noValidate className="text-center">
           <button type="submit" className="focus-ring min-h-12 text-body-sm font-semibold text-cl-blue-text underline underline-offset-2">
             Sign out
           </button>

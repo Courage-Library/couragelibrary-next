@@ -77,6 +77,7 @@ const F = {
   form: 'components/privacy/delete-confirm-form.tsx',
   ui: 'components/privacy/deletion-ui.tsx',
   screens: 'components/privacy/deletion-screens.tsx',
+  understood: 'components/privacy/understood-form.tsx', // FORM-VALIDATION-STYLE (owner 24 Dec 2026): screen 2's tick form, noValidate + our message
   section: 'components/privacy/privacy-settings-section.tsx',
   route: 'app/api/cron/account-erase/route.ts',
   wf: '.github/workflows/account-erase.yml',
@@ -233,7 +234,8 @@ function checkMigration(S) {
 function checkCopy(S) {
   const why = [];
   const want = [
-    [F.screens, ['Delete your account?', 'days to change your mind', 'Profile, progress, mistakes and notes are deleted', 'Library Pro ends now. Refund only within 7 days of buying', 'Payment records and invoices are kept as the law requires.', 'Your community posts stay, shown as &ldquo;Deleted user&rdquo;', "I understand this can&apos;t be undone after", 'Continue to delete', 'Keep my account']],
+    [F.screens, ['Delete your account?', 'days to change your mind', 'Profile, progress, mistakes and notes are deleted', 'Library Pro ends now. Refund only within 7 days of buying', 'Payment records and invoices are kept as the law requires.', 'Your community posts stay, shown as &ldquo;Deleted user&rdquo;']],
+    [F.understood, ["I understand this can&apos;t be undone after", 'Continue to delete', 'Keep my account']],
     [F.screens, ["Confirm it's you", 'Sign in again to delete your account.']],
     [F.form, ['Delete my account', "You&apos;ll be signed out on all devices.", 'label="or"', 'continue_with']],
     [F.screens, ['Your account will be deleted on', "You&apos;ve been signed out on all devices. Sign in before then to restore it.", 'days left to change your mind', 'Back to home']],

@@ -14,6 +14,7 @@ import { PasswordField } from "@/components/auth/password-field";
 import { ConsentCheckbox, CONSENT_ERROR } from "@/components/auth/consent-checkbox";
 import { errorSlot } from "@/components/auth/auth-errors";
 import { FormError } from "@/components/forms/form-error";
+import { checkEmail, checkName, checkNewPassword, useFieldCheck } from "@/components/forms/field-check";
 import type { CaptchaConfig } from "@/lib/auth/captcha";
 import type { AuthGoogleConfig } from "@/lib/auth/google-config";
 import type { AuthPreview } from "@/app/(site)/auth/login/login-form";
@@ -61,11 +62,15 @@ export function SignupForm({ captcha = null, google = null, preview }: { captcha
     else if (slot === "form") alertRef.current?.focus();
   }, [state, slot]);
 
+  // FORM-VALIDATION-STYLE: our messages, never the browser tooltip (the form is noValidate)
+  const fields = useFieldCheck({ fullName: checkName, email: checkEmail, password: checkNewPassword });
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
-    // the consent comes first: unticked → nothing is sent
-    if (!isTicked()) {
+    // every message shows at once; the consent comes first (it is the first field): unticked → nothing is sent
+    const bad = fields.check(e.currentTarget);
+    if (!isTicked() || bad) {
       e.preventDefault();
-      blockConsent();
+      if (!isTicked()) blockConsent();
+      else bad?.focus();
       return;
     }
     gate.guard(e);
@@ -115,11 +120,11 @@ export function SignupForm({ captcha = null, google = null, preview }: { captcha
           <AuthDivider label="or with email" />
         </>
       )}
-      <form id="signup-form" action={formAction} onSubmit={onSubmit} onFocus={gate.start} className="flex flex-col gap-4" data-auth-form="signup">
+      <form id="signup-form" action={formAction} onSubmit={onSubmit} onFocus={gate.start} onBlur={fields.onBlur} onChange={fields.onChange} noValidate className="flex flex-col gap-4" data-auth-form="signup">
         {next && <input type="hidden" name="next" value={next} />}
-        <AuthInput id="signup-name" label="Full name" name="fullName" autoComplete="name" required />
-        <AuthInput ref={emailRef} id="signup-email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" required error={slot === "email" ? state?.error : null} errorCode={state?.code} />
-        <PasswordField id="signup-password" name="password" label="Password" autoComplete="new-password" withStrength error={slot === "password" ? state?.error : null} errorCode={state?.code} />
+        <AuthInput id="signup-name" label="Full name" name="fullName" autoComplete="name" required error={fields.errors.fullName} />
+        <AuthInput ref={emailRef} id="signup-email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" required error={fields.errors.email || (slot === "email" ? state?.error : null)} errorCode={fields.errors.email ? null : state?.code} />
+        <PasswordField id="signup-password" name="password" label="Password" autoComplete="new-password" withStrength error={fields.errors.password || (slot === "password" ? state?.error : null)} errorCode={fields.errors.password ? null : state?.code} />
         {slot === "form" && (
           <FormError ref={alertRef} id="signup-error" code={state?.code ?? ""}>
             {state?.error}

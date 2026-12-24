@@ -85,7 +85,8 @@ test('AG-04 email sign-up: rejected without the box before Supabase; box require
   assert(/name = AGE_CHECKBOX_FIELD/.test(cb) && /type="checkbox"/.test(cb) && !/defaultChecked|checked=\{/.test(cb), 'consent box: field / never pre-ticked');
   const f = code(read('app/(site)/auth/signup/signup-form.tsx'));
   assert(/<ConsentCheckbox\s+ref=\{consentRef\}\s+id="signup-consent"/.test(f) && /form="signup-form"/.test(f) && /<form id="signup-form" action=\{formAction\} onSubmit=\{onSubmit\}/.test(f), 'the consent box is not part of the sign-up form');
-  assert(/if \(!isTicked\(\)\) \{\s*e\.preventDefault\(\);\s*blockConsent\(\);\s*return;\s*\}/.test(f) && !/defaultChecked|checked=\{/.test(f), 'an unticked consent does not block the submit');
+  // FORM-VALIDATION-STYLE (owner 24 Dec 2026): the consent shares the block with the field messages and is still checked first
+  assert(/if \(!isTicked\(\) \|\| bad\) \{\s*e\.preventDefault\(\);\s*if \(!isTicked\(\)\) blockConsent\(\);\s*else bad\?\.focus\(\);\s*return;\s*\}/.test(f) && !/defaultChecked|checked=\{/.test(f), 'an unticked consent does not block the submit');
   assert(!/ageGate/.test(read('app/(site)/auth/signup/page.tsx')), 'the consent box depends on the flag (it must always show)');
 });
 

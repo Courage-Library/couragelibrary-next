@@ -13,6 +13,7 @@ import { CloudflareLine, focusGoogleButton, SecurityCheckCard, SecuritySlot, Sec
 import { PasswordField } from "@/components/auth/password-field";
 import { errorSlot } from "@/components/auth/auth-errors";
 import { FormError } from "@/components/forms/form-error";
+import { checkEmail, checkPassword, useFieldCheck } from "@/components/forms/field-check";
 import type { CaptchaConfig } from "@/lib/auth/captcha";
 import type { AuthGoogleConfig } from "@/lib/auth/google-config";
 
@@ -39,6 +40,8 @@ export function LoginForm({ google, captcha = null, signupOpen = false, preview 
   const [actionState, formAction, isPending] = useActionState(loginAction, null);
   const state = preview?.state ?? actionState;
   const gate = useCaptchaGate(!!captcha);
+  // FORM-VALIDATION-STYLE: our messages, never the browser tooltip (the form is noValidate)
+  const fields = useFieldCheck({ email: checkEmail, password: checkPassword });
   const phase = preview?.security ?? gate.phase;
   const interactive = preview?.interactive ?? gate.interactive;
   const searchParams = useSearchParams();
@@ -76,17 +79,17 @@ export function LoginForm({ google, captcha = null, signupOpen = false, preview 
           <AuthDivider label="or sign in with email" />
         </>
       )}
-      <form action={formAction} onSubmit={(e) => gate.guard(e)} onFocus={gate.start} className="flex flex-col gap-4" data-auth-form="login">
+      <form action={formAction} onSubmit={(e) => fields.guard(e, gate.guard)} onFocus={gate.start} onBlur={fields.onBlur} onChange={fields.onChange} noValidate className="flex flex-col gap-4" data-auth-form="login">
         {next && <input type="hidden" name="next" value={next} />}
-        <AuthInput ref={emailRef} id="login-email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" required error={slot === "email" ? state?.error : null} errorCode={state?.code} />
+        <AuthInput ref={emailRef} id="login-email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" required error={fields.errors.email || (slot === "email" ? state?.error : null)} errorCode={fields.errors.email ? null : state?.code} />
         <PasswordField
           ref={passwordRef}
           id="login-password"
           name="password"
           label="Password"
           autoComplete="current-password"
-          error={slot === "password" ? state?.error : null}
-          errorCode={state?.code}
+          error={fields.errors.password || (slot === "password" ? state?.error : null)}
+          errorCode={fields.errors.password ? null : state?.code}
           aside={
             <Link href="/auth/forgot-password" className="focus-ring inline-flex min-h-12 items-center -my-3.5 text-body-sm font-semibold text-cl-blue-text underline-offset-2 hover:underline" data-forgot-link="">
               Forgot password?

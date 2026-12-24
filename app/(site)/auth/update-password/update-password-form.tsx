@@ -5,6 +5,7 @@ import Link from "next/link";
 import { updatePasswordAction } from "@/app/(site)/auth/actions";
 import { AuthHeading, PRIMARY_BUTTON_CLASS } from "@/components/auth/auth-ui";
 import { FormError } from "@/components/forms/form-error";
+import { checkNewPassword, checkPassword, useFieldCheck } from "@/components/forms/field-check";
 import { PasswordField } from "@/components/auth/password-field";
 import { errorSlot } from "@/components/auth/auth-errors";
 import type { AuthPreview } from "@/app/(site)/auth/login/login-form";
@@ -15,6 +16,9 @@ import type { AuthPreview } from "@/app/(site)/auth/login/login-form";
  */
 export function UpdatePasswordForm({ preview }: { preview?: AuthPreview }) {
   const [actionState, formAction, isPending] = useActionState(updatePasswordAction, null);
+  // FORM-VALIDATION-STYLE: our messages, never the browser tooltip (the form is noValidate)
+  // the confirm box: only "not empty" here — a mismatch is the server's message, as before
+  const fields = useFieldCheck({ password: checkNewPassword, confirmPassword: checkPassword });
   const state = preview?.state ?? actionState;
   const slot = state?.error ? errorSlot(state.code) : null;
   const pwRef = useRef<HTMLInputElement>(null);
@@ -35,9 +39,9 @@ export function UpdatePasswordForm({ preview }: { preview?: AuthPreview }) {
           {state.success}
         </p>
       ) : (
-        <form action={formAction} className="flex flex-col gap-4" data-auth-form="update-password">
-          <PasswordField ref={pwRef} id="reset-password" name="password" label="New password" autoComplete="new-password" withStrength error={slot === "password" ? state?.error : null} errorCode={state?.code} />
-          <PasswordField ref={confirmRef} id="reset-confirm" name="confirmPassword" label="Confirm new password" autoComplete="new-password" error={slot === "confirmPassword" ? state?.error : null} errorCode={state?.code} />
+        <form action={formAction} onSubmit={(e) => fields.guard(e)} onBlur={fields.onBlur} onChange={fields.onChange} noValidate className="flex flex-col gap-4" data-auth-form="update-password">
+          <PasswordField ref={pwRef} id="reset-password" name="password" label="New password" autoComplete="new-password" withStrength error={fields.errors.password || (slot === "password" ? state?.error : null)} errorCode={fields.errors.password ? null : state?.code} />
+          <PasswordField ref={confirmRef} id="reset-confirm" name="confirmPassword" label="Confirm new password" autoComplete="new-password" error={fields.errors.confirmPassword || (slot === "confirmPassword" ? state?.error : null)} errorCode={fields.errors.confirmPassword ? null : state?.code} />
           {state?.error && slot !== "password" && slot !== "confirmPassword" && (
             <FormError ref={alertRef} id="reset-error" code={state.code ?? ""}>
               {state.error}
