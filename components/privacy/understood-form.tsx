@@ -5,7 +5,6 @@ import Link from "next/link";
 import { DELETE_CONFIRM_PATH, UNDERSTOOD_FIELD, UNDO_DAYS } from "@/lib/privacy/account-deletion";
 import { DANGER_OUTLINE_CLASS, QUIET_CLASS } from "@/components/privacy/deletion-ui";
 import { FieldError } from "@/components/forms/form-error";
-import { CHECK_MESSAGES } from "@/components/forms/field-check";
 
 /**
  * PRIVACY-1 screen 2's one tick, FORM-VALIDATION-STYLE (owner 24 Dec 2026): noValidate, so an unticked "Continue to
@@ -13,6 +12,9 @@ import { CHECK_MESSAGES } from "@/components/forms/field-check";
  * GET form: the tick travels to the confirm screen as ?understood=1, and the confirm page and action still refuse
  * without it (unchanged).
  */
+/** PROPOSED (not in the owner's list of six; owner approval with the screenshots) */
+export const UNDERSTOOD_ERROR = "Tick the box to confirm you understand";
+
 export function UnderstoodForm() {
   const [error, setError] = useState(false);
   return (
@@ -45,7 +47,7 @@ export function UnderstoodForm() {
           />
           <span>I understand this can&apos;t be undone after {UNDO_DAYS} days</span>
         </label>
-        {error && <FieldError id="understood-error">{CHECK_MESSAGES.understood}</FieldError>}
+        {error && <FieldError id="understood-error">{UNDERSTOOD_ERROR}</FieldError>}
       </div>
       <button type="submit" className={DANGER_OUTLINE_CLASS} data-continue-delete="">
         Continue to delete

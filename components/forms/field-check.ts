@@ -17,10 +17,10 @@ export const CHECK_MESSAGES = {
   nameEmpty: "Enter your full name",
   passwordEmpty: "Enter a password",
   passwordRule: "Use at least 8 characters, with a letter and a number",
-  terms: "Tick the box to agree to the Terms and Privacy Policy",
-  /** PROPOSED (not in the owner's list; owner approval with the screenshots): the deletion screen's "I understand" tick */
-  understood: "Tick the box to confirm you understand",
 } as const;
+// the owner's sixth message (Terms unticked) is CONSENT_ERROR in components/auth/consent-checkbox.tsx; the deletion tick's
+// (PROPOSED) is UNDERSTOOD_ERROR in components/privacy/understood-form.tsx — kept out of this object so the auth pages do
+// not ship them (ROUTE-JS-BUDGET)
 
 type Field = HTMLInputElement;
 /** blur / change bubble up from the field to the <form>: only the field (the target) matters */
@@ -57,7 +57,7 @@ export function useFieldCheck(rules: Record<string, FieldRule>) {
   const check = (form: HTMLFormElement): Field | null => {
     const next: Record<string, string> = {};
     let first: Field | null = null;
-    for (const el of Array.from(form.elements) as Field[]) {
+    for (const el of form.elements as HTMLCollectionOf<Field>) {
       const rule = rules[el.name];
       const m = rule ? rule(el) : "";
       if (m) {

@@ -192,13 +192,15 @@ const OWNER_MESSAGES = {
   terms: 'Tick the box to agree to the Terms and Privacy Policy',
   understood: 'Tick the box to confirm you understand', // PROPOSED — owner approval with the screenshots
 };
-function messageProblems(checkSrc, consentSrc) {
+function messageProblems(checkSrc, consentSrc, understoodSrc = read(P.understood)) {
   const why = [];
   const M = loadTs(P.check, STUBS, checkSrc).CHECK_MESSAGES;
-  for (const [k, v] of Object.entries(OWNER_MESSAGES)) if (M[k] !== v) why.push(`${k}: "${M[k]}" ≠ "${v}"`);
-  for (const k of Object.keys(M)) if (!(k in OWNER_MESSAGES)) why.push(`unpinned message ${k}`);
+  // the terms message lives in the consent box, the deletion tick's in its form (kept out of the auth pages: ROUTE-JS-BUDGET)
   const c = /export const CONSENT_ERROR = "([^"]*)"/.exec(consentSrc);
-  if (!c || c[1] !== OWNER_MESSAGES.terms) why.push(`consent box: "${c && c[1]}" ≠ the terms message`);
+  const u = /export const UNDERSTOOD_ERROR = "([^"]*)"/.exec(understoodSrc);
+  const all = { ...M, terms: c && c[1], understood: u && u[1] };
+  for (const [k, v] of Object.entries(OWNER_MESSAGES)) if (all[k] !== v) why.push(`${k}: "${all[k]}" ≠ "${v}"`);
+  for (const k of Object.keys(M)) if (!(k in OWNER_MESSAGES) || k === "terms" || k === "understood") why.push(`unpinned or duplicated message ${k}`);
   return why;
 }
 test('V-2 the messages, word for word; the consent box says the same', () => {
@@ -359,7 +361,7 @@ function wiringProblems(srcOf) {
   if (!/<ConsentCheckbox id="confirm-consent" required autoFocus=\{error === CONSENT_ERROR\}/.test(ca)) why.push('confirm-age: the box is not focused when it comes back unticked');
   const u = srcOf(P.understood);
   if (!/if \(!box\.checked\) \{\n\s*e\.preventDefault\(\);\n\s*setError\(true\);\n\s*box\.focus\(\);/.test(u)) why.push('deletion tick: an unticked Continue is not stopped with our message + focus');
-  if (!u.includes('{CHECK_MESSAGES.understood}')) why.push('deletion tick: not the pinned message');
+  if (!u.includes('{UNDERSTOOD_ERROR}')) why.push('deletion tick: not the pinned message');
   return why;
 }
 test('V-5 wiring: blur/change on the form, our check before the captcha gate, consent first, mobile attributes kept', () => {
