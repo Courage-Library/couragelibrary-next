@@ -1370,9 +1370,13 @@ advisory lock, then rows.
 2. Allow-list:
    - remove the 4-argument `fn_create_pro_order` entry;
    - remove `pending_migration` from the 3 new entries;
-   - lower max total and B-service by 1 (152 → 151, 50 → 49), with a rule line in the exact "max total and B-service
-     lowered by exactly 1" form;
-   - move the negative-control anchors that quote the max: ADMIN-QA-EXCLUDE AX-5, MOCK-SAFETY N-9e,
-     QUESTION-SUBTOPIC-MAP N-11.
+   - lower max total and B-service by 1 (after the rebase onto fa153ef9: 158 → 157, 51 → 50), with the rule line
+     "PAY-1 P1 apply (migration 182): max total and B-service lowered by exactly 1 for the 4-argument fn_create_pro_order …";
+   - the 9 allow-list summing gates (ADMIN-QA-EXCLUDE, MOCK-SAFETY, MOCK-MEDIUM, SECTION-CHOICE-GROUP, ONBOARD-1, QSM,
+     RBAC-179, SEC-HARDEN-167, RBAC-180) subtract 1 (total / B-service where they check it) when that line is present, and
+     their max-quoting negative-control anchors move with it; PAY1-P1 S-1 is mode-aware (pending until the apply, none
+     after) — owner approved 24 Dec 2026.
+   - Done 24 Dec 2026: 182 APPLIED 12:36:42Z (backup pre-182-2026-12-24T12-23-16-resilient); types/database.ts regenerated
+     from the live schema (no change).
 3. `test_service_role_rpc_grants.cjs --live`.
 4. Push together with the apply (the re-pinned live gates assume 182); then one live dispatch (#141).
