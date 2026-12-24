@@ -72,7 +72,7 @@ const F = {
   restorePage: 'app/(site)/account/restore/page.tsx',
   restoreActions: 'app/(site)/account/restore/actions.ts',
   service: 'services/account-deletion.service.ts',
-  // ONBOARD-1 Phase C v3 (owner 24 Dec 2026): Delete my account lives in Settings › Privacy (rules unchanged)
+  // ONBOARD-1 Phase C v3 (owner-approved 24 Dec 2026): Delete my account lives in Settings › Privacy (rules unchanged)
   profile: 'app/(site)/settings/privacy/page.tsx',
   form: 'components/privacy/delete-confirm-form.tsx',
   ui: 'components/privacy/deletion-ui.tsx',
