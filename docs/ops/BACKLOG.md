@@ -31,6 +31,17 @@ Each item has an owner condition. It is not started until the architect schedule
 - **Owner decisions (21 Dec):** one shared "Deleted user" account; interim wording "Payment records and invoices are kept as the law requires." (final after the CA); the approved security-gate changes are listed in the design doc §6.
 - **DB slot order:** RBAC R-M → RBAC-RB (180) → PRIVACY-1 (181).
 
+## GATE-SEARCH-WIDE (owner, 2026-12-23 — PRIVACY-1): when a migration changes functions, also run every gate that searches ALL function bodies (OPEN)
+
+- **Why:** migration 181's `--pre` round ran 181's own gate and the gates naming its functions (`grep -l fn_name`), but
+  not RBAC-SWITCH-LIVE: its W-1 searches the text of EVERY function for the old role checks without naming any. A
+  comment in `fn_request_account_deletion` matched, and only the release dispatch 51417945407 found it (W-1 now
+  searches code only: SQL comments ignored, strings kept, 8 controls).
+- **Do:** when a migration creates or changes a function, also run (`--pre`) every live gate that scans all function
+  bodies or all policies (W-1 style), not only the gates naming the function. Keep that list in
+  `docs/database/MIGRATION_RUNBOOK.md` (RBAC-SWITCH-LIVE W-1, the SECDEF ratchet, …) with an offline check that it is
+  complete (every live gate reading `pg_get_functiondef` / `prosrc` / `pg_policies` without a name filter is listed).
+
 ## ROUTE-ENTRIES-PER-ROUTE (owner, 2026-12-23 — PRIVACY-1): fewer Next route entries for the deletion flow (OPEN; do it in WORKER-SIZE-TRIM-2)
 
 - **Why:** the PRIVACY-1 push 57921407 failed WORKER-SIZE-RATCHET in worker-probe (run 51399657751): `route-entries`

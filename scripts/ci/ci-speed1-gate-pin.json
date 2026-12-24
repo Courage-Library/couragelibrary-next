@@ -88,8 +88,8 @@
    "why": "25 → 26: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION (migration 184, gate fix APPROVED): + one PASS line, AAL2-FIXTURE (the owner's after-run check: no fixture session / factor row left, QA factor count unchanged); the gate acts as an AAL2 team member through scripts/live/_qa-aal2-session.cjs; no assertion removed"
   },
   "RBAC-SWITCH-LIVE": {
-   "passed": 19,
-   "why": "18 → 19: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION (migration 184, gate fix APPROVED): + one PASS line, AAL2-FIXTURE (the owner's after-run check: no fixture session / factor row left, QA factor count unchanged); the gate acts as an AAL2 team member through scripts/live/_qa-aal2-session.cjs; no assertion removed"
+   "passed": 20,
+   "why": "19 → 20: owner 2026-12-23 W-1 code-only search (APPROVED after dispatch 51417945407: a SQL comment in fn_request_account_deletion matched): + one PASS line, the 8 code-only search controls (7 uses in code / strings / after comments found, a word only inside comments not); functions are searched with SQL comments removed, strings kept; no assertion removed. Before: 18 → 19: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION (migration 184, gate fix APPROVED): + one PASS line, AAL2-FIXTURE (the owner's after-run check: no fixture session / factor row left, QA factor count unchanged); the gate acts as an AAL2 team member through scripts/live/_qa-aal2-session.cjs; no assertion removed"
   },
   "SEC-HARDEN-167-LIVE": {
    "passed": 33,

@@ -223,6 +223,9 @@ function l1(s) {
   for (const w of ['W-0 ', 'W-1 ', 'W-2 ', 'W-3 ', 'W-4 ', 'W-5 ', 'W-6 ']) if (!s.live.includes(`'${w}`) && !s.live.includes(`\`${w}`)) bad.push(`${w.trim()} missing`);
   if (!/metaAdmin: \[\/\.\/\]/.test(s.live) || !/if \(v\.n && !v\.o\) unintended\.push/.test(s.live)) bad.push('W-3 does not refuse any gain');
   if (/console\.log\([^)]*\b(email|user_id|uid)\b/.test(s.live)) bad.push('an id or e-mail may be printed');
+  // W-1 code-only search (owner 23 Dec 2026): functions are searched with SQL comments removed, strings kept; its controls hold
+  if (!/W1\.selfTest\(\)/.test(s.live) || !/W1\.oldRoleUse\(x\.d, x\.src\)/.test(s.live)) bad.push('W-1 does not use the code-only search with its controls');
+  { const r = require(path.join(ROOT, 'scripts/live/_sql-code-only.cjs')).selfTest(); if (r.wrong.length) bad.push('W-1 code-only controls wrong: ' + r.wrong.join('; ')); }
   return { ok: bad.length === 0, detail: bad.join('; ') };
 }
 

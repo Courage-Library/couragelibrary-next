@@ -10,7 +10,9 @@ require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys i
  *   --local=<port>  a throwaway LOCAL PostgreSQL at 179 (docs/database/LOCAL_PG_TEST.md); 127.0.0.1 only
  *   W-1 objects: fn_is_team + 4 *_self helpers SECURITY DEFINER, search_path '', EXECUTE authenticated + service_role
  *       only; the 4 two-argument helpers: no EXECUTE for anon / authenticated / PUBLIC (service_role keeps it); the
- *       fn_jwt_is_* shims call fn_is_team / fn_is_owner; no policy / function on the old checks; catalog 63 / 11;
+ *       fn_jwt_is_* shims call fn_is_team / fn_is_owner; no policy / function on the old checks (functions: code only —
+ *       SQL comments ignored, strings kept; owner 23 Dec 2026, scripts/live/_sql-code-only.cjs, its 8 controls run
+ *       first); catalog 63 / 11;
  *       Admin preset + exams.branding, system.branding; Staff preset + tickets.reply
  *   W-2 structure: each of the 92 policies and 15 functions, with its permission checks put back, IS its definition
  *       before 179 (docs/database/rollback/179_rollback.sql) — nothing else changed
@@ -34,6 +36,7 @@ const { Client } = require('pg');
 const ROOT = path.resolve(__dirname, '..', '..');
 const { pgClient } = require(path.join(ROOT, 'scripts/db/safe-net.cjs'));
 const { withLiveTransaction } = require(path.join(ROOT, 'scripts/db/live-safety.cjs'));
+const W1 = require(path.join(ROOT, 'scripts/live/_sql-code-only.cjs')); // W-1: code only, SQL comments ignored (owner 23 Dec 2026)
 // MFA-FACTOR-REMOVED-SESSION (184, owner 2026-12-21): an AAL2 team token needs a real session row (+ a verified factor);
 // the shared helper makes one per account per transaction (QA identities / this transaction's stubs only), rolled back
 const AAL2 = require(path.join(ROOT, 'scripts/live/_qa-aal2-session.cjs'));
@@ -223,10 +226,16 @@ const tokOld = (s) => s.replace(OLD_TOKEN, 'TOKEN').replace("(TOKEN OR COALESCE(
       chk('W-1 shims: fn_jwt_is_admin_or_staff → fn_is_team(), fn_jwt_is_admin → fn_is_owner(); no app_metadata', /SELECT public\.fn_is_team\(\);/.test(sh.fn_jwt_is_admin_or_staff || '') && /SELECT public\.fn_is_owner\(\);/.test(sh.fn_jwt_is_admin || '') && !/app_metadata/.test(Object.values(sh).join('')));
       const left = await one(`select
           (select count(*)::int from pg_policies where schemaname = 'public' and coalesce(qual, '') || coalesce(with_check, '') ~ '(fn_jwt_is_|app_metadata)') pol,
-          (select count(*)::int from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname not in ('pg_catalog', 'information_schema') and p.prokind = 'f'
-             and p.proname not in ('fn_jwt_is_admin', 'fn_jwt_is_admin_or_staff') and pg_get_functiondef(p.oid) ~ '(fn_jwt_is_|app_metadata)') fn,
           (select count(*)::int from pg_policies where schemaname = 'public' and coalesce(qual, '') || coalesce(with_check, '') ~ 'fn_(has_batch_faculty_access|is_batch_member|is_institute_member|can_evaluate_submission)\\(') two`);
-      chk('W-1 no policy or function asks the app_metadata role / fn_jwt_is_*; no policy calls a two-argument helper', left.pol === 0 && left.fn === 0 && left.two === 0, JSON.stringify(left));
+      // functions: the text search runs on code only — SQL comments removed, strings kept (owner 23 Dec 2026)
+      const ctl = W1.selfTest();
+      chk(`W-1 code-only search controls: ${ctl.fail} uses in code / strings / after comments found, a word only inside comments not (${ctl.total} cases)`, ctl.wrong.length === 0, ctl.wrong.join('; '));
+      const cand = await q(`select p.proname n, pg_get_functiondef(p.oid) d, p.prosrc src from pg_proc p join pg_namespace s on s.oid = p.pronamespace
+          where s.nspname not in ('pg_catalog', 'information_schema') and p.prokind = 'f'
+            and p.proname not in ('fn_jwt_is_admin', 'fn_jwt_is_admin_or_staff') and pg_get_functiondef(p.oid) ~ '(fn_jwt_is_|app_metadata)'`);
+      left.fn = cand.filter((x) => W1.oldRoleUse(x.d, x.src)).length;
+      left.commentOnly = cand.length - left.fn;
+      chk('W-1 no policy or function asks the app_metadata role / fn_jwt_is_* (functions: in code, SQL comments ignored); no policy calls a two-argument helper', left.pol === 0 && left.fn === 0 && left.two === 0, JSON.stringify(left));
       const cat = await one(`select count(*)::int n, count(*) filter (where owner_only)::int o from public.permission_catalog`);
       const pr = Object.fromEntries((await q(`select r.key, array_agg(rp.permission_key order by rp.permission_key) p from public.team_roles r join public.team_role_permissions rp on rp.role_id = r.id where r.builtin group by r.key`)).map((x) => [x.key, x.p]));
       chk('W-1 catalog 63 / 11 = lib/auth/permissions.ts; Admin preset + exams.branding, system.branding; Staff preset + tickets.reply',
