@@ -7,7 +7,7 @@
  *         (UPDATE qualification, home_state, avatar_choice TO authenticated); no other GRANT, no table grant, no policy
  *         change; the rules (30 / 60 / 90 / 120, ≤ 3 keys, picks only, real date, today .. today + 3 years India time);
  *         no tiger; the proof block; rollback drops / revokes / restores 177's read model and states its chain
- *   OC-02 SECDEF allow-list: the entry (A, authenticated, "", pending_migration 183) + the rule line; max raised by exactly 1
+ *   OC-02 SECDEF allow-list: the entry (A, authenticated, ""; no pending_migration — 183 applied 24 Dec 2026) + the rule line; max raised by exactly 1
  *   OC-03 study-plan rules (TS mirror of the SQL): minutes, picks, 30 Feb, the 3-year edge (29 Feb → 28 Feb), the official
  *         date wins (tentative said), a past window = not announced, date text
  *   OC-04 avatar: 10 animals = the username animals, no tiger; default = the username's animal, else initials FROM THE
@@ -151,7 +151,7 @@ function oc02(allow = SRC.allow) {
   try { a = JSON.parse(allow); } catch { return ['allow-list does not parse']; }
   const e = a.functions[SIG];
   if (!e || e.class !== 'A' || JSON.stringify(e.client) !== '["authenticated"]' || e.search_path !== '""') p.push(`entry ${JSON.stringify(e)}`);
-  if (e && e.pending_migration !== '20261221000183_onboard_1_c.sql') p.push('pending_migration marker missing / wrong (remove it after the apply, with this check)');
+  if (e && e.pending_migration) p.push('pending_migration marker still present (183 APPLIED 24 Dec 2026 16:34:06Z)');
   if (!a.rules.some((r) => RULE.test(r))) p.push('the 183 rule line');
   const base = MAX_BEFORE_183; // fixed: origin/main includes 183 once this lane lands (a moving ref made the push run fail)
   if (a.max.total !== base.total + 1 || a.max.client_executable_callable !== base.client_executable_callable + 1 || a.max.A !== base.A + 1 || a.max['B-service'] !== base['B-service'] || a.max.anon_or_public !== base.anon_or_public)
@@ -361,7 +361,7 @@ const S12 = {
 
 const CHECKS = [
   ['OC-01 migration 183: exactly the approved DEFINER + column grant; rules; proof; rollback', () => oc01()],
-  ['OC-02 SECDEF allow-list: fn_save_study_plan (A, authenticated, "", pending 183) + rule; max +1', () => oc02()],
+  ['OC-02 SECDEF allow-list: fn_save_study_plan (A, authenticated, "", no pending marker: 183 applied) + rule; max +1', () => oc02()],
   ['OC-03 study-plan rules = the SQL (minutes, picks, 30 Feb, 3-year edge, official wins)', () => oc03()],
   ['OC-04 avatar: 10 animals, no tiger, default = username animal, initials from the username only; settings rows', () => oc04()],
   ['OC-05 actions: session first, session user only, no service role, approved columns only, fixed codes', () => oc05()],
@@ -411,6 +411,7 @@ const NCS = [
   ['N-30 a rule error shown before the student edits → OC-11', () => oc11({ ...SRC, usernameForm: brk(SRC.usernameForm, '(settled ? USERNAME_COPY.results[local] : null)', 'USERNAME_COPY.results[local]') })],
   ['N-31 the TS generator returns without the rule check → OC-12', () => oc12(brk(SRC.username, 'if (checkUsername(name) === "OK") return name;', 'return name;'), S12.sql, { ...USER, autoUsernameCandidate: (r = Math.random, d = 4) => { const a = USER.AUTO_ANIMALS[Math.min(9, Math.floor(r() * 10))]; return `${a}_${String(Math.floor(r() * 10 ** d)).padStart(d, '0')}`; } })],
   ['N-32 the SQL generator exits without the rule check → OC-12', () => oc12(SRC.username, brk(S12.sql, "EXIT WHEN public.fn_username_rule_check(v_name) = 'OK'\n              AND", 'EXIT WHEN'))],
+  ['N-33 the pending_migration marker left after the apply → OC-02', () => oc02(brk(SRC.allow, '"search_path": "\\"\\"",\n   "reason": "client entrypoint (ONBOARD-1 Phase C', '"search_path": "\\"\\"",\n   "pending_migration": "20261221000183_onboard_1_c.sql",\n   "reason": "client entrypoint (ONBOARD-1 Phase C'))],
 ];
 
 let failed = 0;

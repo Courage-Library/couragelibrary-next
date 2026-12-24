@@ -886,6 +886,7 @@ jobs:
             "$Q SITE-MEDIA-NO-EMAIL-LIVE -- node scripts/live/test_site_media_no_email.cjs" \
             "$Q USERNAME-1-LIVE -- node scripts/live/test_username1.cjs" \
             "$Q ONBOARD-1-LIVE -- node scripts/live/test_onboard1.cjs" \
+            "$Q ONBOARD-1-C-LIVE -- node scripts/live/test_onboard1_c.cjs" \
             "$Q RBAC-178-LIVE -- node scripts/live/test_rbac_178.cjs" \
             "$Q RBAC-180-LIVE -- node scripts/live/test_rbac_180.cjs" \
             "$Q PRIVACY-181-LIVE -- node scripts/live/test_privacy1_181.cjs" \

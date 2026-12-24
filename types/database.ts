@@ -9546,7 +9546,7 @@ export type Database = {
           daily_minutes: number | null
           exam_date: string | null
           exam_slugs: string[] | null
-          own_exam_dates: Json
+          own_exam_dates: NonNullable<Json>
           skipped_at: string | null
           updated_at: string
           user_id: string
@@ -9559,7 +9559,7 @@ export type Database = {
           daily_minutes?: number | null
           exam_date?: string | null
           exam_slugs?: string[] | null
-          own_exam_dates?: Json
+          own_exam_dates?: NonNullable<Json>
           skipped_at?: string | null
           updated_at?: string
           user_id: string
@@ -9571,7 +9571,7 @@ export type Database = {
           daily_minutes?: number | null
           exam_date?: string | null
           exam_slugs?: string[] | null
-          own_exam_dates?: Json
+          own_exam_dates?: NonNullable<Json>
           skipped_at?: string | null
           updated_at?: string
           user_id?: string

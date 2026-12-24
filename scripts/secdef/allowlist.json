@@ -1180,7 +1180,6 @@
     "authenticated"
    ],
    "search_path": "\"\"",
-   "pending_migration": "20261221000183_onboard_1_c.sql",
    "reason": "client entrypoint (ONBOARD-1 Phase C, #119, migration 183): the study plan save; own check: auth.uid(); daily minutes 30 / 60 / 90 / 120 (NULL = unchanged); own exam dates only for the caller's picked exams (≤ 3), real dates within today .. today + 3 years (India time); authenticated only"
   }
  }
