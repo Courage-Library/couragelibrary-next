@@ -6,7 +6,7 @@
  *   V-1 every student form in STUDENT_FORMS is noValidate; DISCOVERY: any other non-admin form with a native check
  *       (required, type=email/url/number, minLength, pattern, min/max) must be listed in LATER (owner decision) or
  *       NOT_STUDENT (with the reason) — a new student form cannot slip back to the tooltip
- *   V-2 the messages, word for word (the owner's six + the deletion tick, PROPOSED); the consent box uses the same words
+ *   V-2 the messages, word for word (the owner's six + the deletion tick, owner-approved 24 Dec 2026); the consent box uses the same words
  *   V-3 the rules: e-mail empty / without @ or domain, name empty, password empty, new password ≥ 8 with a letter and a
  *       digit (the server's rule), current password only "not empty"
  *   V-4 the hook's behaviour (fake React): leaving an EMPTY field shows nothing; leaving a filled one checks it; typing
@@ -77,13 +77,15 @@ const P = {
 /** the owner's list: sign-in, sign-up, forgot / reset password, delete-confirm (+ its tick), settings, confirm-age */
 const STUDENT_FORMS = [P.login, P.signup, P.forgot, P.reset, P.confirmAge, P.del, P.understood, P.profile];
 /** student forms with a native check that are NOT in this lane: they need messages the owner has not approved yet */
+// owner 24 Dec 2026: not this release. FORM-VALIDATION-2 (docs/ops/BACKLOG.md) takes the first four (same style, messages
+// for the owner's approval); the institutes batch and expo feedback forms stay as they are (owner decision)
 const LATER = {
-  'app/(site)/community/[id]/thread-client.tsx': 'reply box (required) — message not approved yet',
-  'app/(site)/community/new/new-thread-client.tsx': 'new thread title + body (required) — messages not approved yet',
-  'app/(site)/mock-tests/[id]/page.tsx': 'mock-test start form (required) — message not approved yet',
-  'components/support/ticket-form.tsx': 'support ticket (required) — messages not approved yet',
-  'app/(site)/institutes/[slug]/batches/[batchId]/batch-client.tsx': 'institute batch forms (required) — messages not approved yet',
-  'components/expo/feedback-form.tsx': 'expo feedback: already noValidate with its own messages (EXPO lane)',
+  'app/(site)/community/[id]/thread-client.tsx': 'FORM-VALIDATION-2: reply box (required)',
+  'app/(site)/community/new/new-thread-client.tsx': 'FORM-VALIDATION-2: new thread title + body (required)',
+  'app/(site)/mock-tests/[id]/page.tsx': 'FORM-VALIDATION-2: mock-test start form (required)',
+  'components/support/ticket-form.tsx': 'FORM-VALIDATION-2: support ticket (required)',
+  'app/(site)/institutes/[slug]/batches/[batchId]/batch-client.tsx': 'stays as it is (owner 24 Dec 2026)',
+  'components/expo/feedback-form.tsx': 'stays as it is (owner 24 Dec 2026): already noValidate with its own messages (EXPO lane)',
 };
 /** not student-facing */
 const NOT_STUDENT = {
@@ -190,7 +192,7 @@ const OWNER_MESSAGES = {
   passwordEmpty: 'Enter a password',
   passwordRule: 'Use at least 8 characters, with a letter and a number',
   terms: 'Tick the box to agree to the Terms and Privacy Policy',
-  understood: 'Tick the box to confirm you understand', // PROPOSED — owner approval with the screenshots
+  understood: 'Tick the box to confirm you understand', // owner-approved with the screenshots, 24 Dec 2026
 };
 function messageProblems(checkSrc, consentSrc, understoodSrc = read(P.understood)) {
   const why = [];
@@ -406,7 +408,11 @@ test('V-6 screen readers: aria-invalid + aria-describedby → the style-B line (
   const why = ariaProblems(read(P.ui));
   assert(!why.length, why.join('\n'));
   mustCatch('AuthInput without aria-describedby', ariaProblems(mut(read(P.ui), 'aria-describedby={describedBy} className', 'className')));
-  return '3 field kinds · 1/1 negative control caught';
+  // owner 24 Dec 2026: a field in error stays red while focused (red border + soft red ring), never blue
+  const redFocus = (ui) => (/export const FIELD_CLASS =\s*"[^"]*focus:border-cl-blue[^"]*aria-invalid:focus:border-cl-red aria-invalid:focus:ring-cl-red-tint"/.test(ui) ? [] : ['an invalid field turns blue when focused']);
+  assert(!redFocus(read(P.ui)).length, 'an invalid field turns blue when focused');
+  mustCatch('invalid field blue on focus', redFocus(mut(read(P.ui), ' aria-invalid:focus:border-cl-red aria-invalid:focus:ring-cl-red-tint', '')));
+  return '3 field kinds · red while focused · 2/2 negative controls caught';
 });
 
 // ── V-7 ─────────────────────────────────────────────────────────────────────────────────────────────────────────

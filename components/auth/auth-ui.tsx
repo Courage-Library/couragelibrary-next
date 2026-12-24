@@ -47,8 +47,9 @@ export function AuthNotice({ text, code }: { text: string; code?: string }) {
   );
 }
 
+// FORM-VALIDATION-STYLE (owner 24 Dec 2026): a field in error stays red while focused (red border + soft red ring), never blue
 export const FIELD_CLASS =
-  "block h-12 w-full rounded-xl border bg-cl-white px-3.5 text-body text-cl-charcoal placeholder:text-cl-silver outline-none transition-[border-color,box-shadow] focus:border-cl-blue focus:ring-4 focus:ring-cl-blue-tint";
+  "block h-12 w-full rounded-xl border bg-cl-white px-3.5 text-body text-cl-charcoal placeholder:text-cl-silver outline-none transition-[border-color,box-shadow] focus:border-cl-blue focus:ring-4 focus:ring-cl-blue-tint aria-invalid:focus:border-cl-red aria-invalid:focus:ring-cl-red-tint";
 
 export interface AuthInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "id"> {
   id: string;

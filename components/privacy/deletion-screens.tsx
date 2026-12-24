@@ -19,9 +19,12 @@ export function WhatHappensScreen({ coins, pro }: { coins: number; pro: boolean 
     <DeletionScreen title="Delete your account?" sub={`You have ${UNDO_DAYS} days to change your mind.`} marker="what-happens">
       <ul className="flex flex-col gap-3" aria-label="What happens">
         <HappensItem kind="lost">Profile, progress, mistakes and notes are deleted</HappensItem>
-        <HappensItem kind="lost">
-          Your {coins.toLocaleString("en-IN")} {coins === 1 ? "coin is" : "coins are"} lost
-        </HappensItem>
+        {/* owner 24 Dec 2026: the coins line only when the student has coins (hidden at 0) */}
+        {coins > 0 && (
+          <HappensItem kind="lost">
+            Your {coins.toLocaleString("en-IN")} {coins === 1 ? "coin is" : "coins are"} lost
+          </HappensItem>
+        )}
         {pro && <HappensItem kind="lost">Library Pro ends now. Refund only within 7 days of buying</HappensItem>}
         {/* owner 21 Dec 2026: interim wording; the final one follows the CA's answer (PRIVACY-1 Phase C) */}
         <HappensItem kind="kept">Payment records and invoices are kept as the law requires.</HappensItem>

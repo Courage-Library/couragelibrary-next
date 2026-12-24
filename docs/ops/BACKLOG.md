@@ -2,6 +2,16 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## FORM-VALIDATION-2 (owner, 2026-12-24 — from FORM-VALIDATION-STYLE): our own field messages on four more student forms (OPEN)
+
+The same style as FORM-VALIDATION-STYLE (noValidate, `useFieldCheck` in `components/forms/field-check.ts`, error style B,
+shown on submit or when leaving a filled field, focus on the first problem, aria-invalid + aria-describedby, server
+checks unchanged) for: the community reply box (`app/(site)/community/[id]/thread-client.tsx`), new thread title + body
+(`app/(site)/community/new/new-thread-client.tsx`), the support ticket form (`components/support/ticket-form.tsx`) and the
+mock-test start form (`app/(site)/mock-tests/[id]/page.tsx`). **Messages for the owner's approval first.** Gate: move each
+form from LATER to STUDENT_FORMS in `scripts/test_form_validation_style.cjs` (V-1) with its messages pinned (V-2).
+Not in scope (owner decision): the institutes batch forms and the expo feedback form stay as they are.
+
 ## PRIVACY-1 Phase A — self-serve account deletion (owner, 2026-12-21: mockup #127 approved): 181 APPLIED to production 23 Dec 2026 17:06Z; waits for "release"; both switches OFF
 
 - **What:** migration 181 + 5 screens + restore gate + daily erase job. Details: `docs/legal/ACCOUNT_DELETION_DESIGN_2.md`.

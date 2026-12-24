@@ -12,7 +12,7 @@ import { FieldError } from "@/components/forms/form-error";
  * GET form: the tick travels to the confirm screen as ?understood=1, and the confirm page and action still refuse
  * without it (unchanged).
  */
-/** PROPOSED (not in the owner's list of six; owner approval with the screenshots) */
+/** owner-approved with the screenshots, 24 Dec 2026 */
 export const UNDERSTOOD_ERROR = "Tick the box to confirm you understand";
 
 export function UnderstoodForm() {
@@ -42,7 +42,7 @@ export function UnderstoodForm() {
             aria-invalid={error || undefined}
             aria-describedby={error ? "understood-error" : undefined}
             onChange={(e) => e.target.checked && setError(false)}
-            className="mt-1 size-5 shrink-0 accent-cl-coral-text"
+            className={`mt-1 size-5 shrink-0 accent-cl-coral-text ${error ? "outline outline-2 outline-offset-2 outline-cl-red" : ""}`}
             data-understood=""
           />
           <span>I understand this can&apos;t be undone after {UNDO_DAYS} days</span>

@@ -356,6 +356,8 @@ function checkCountsWarnWording(Lx, S) {
   if (!/!ok \? 'PRIVACY-181-LIVE: FAILED' : warns\.length \? `PRIVACY-181-LIVE: WARN /.test(live)) why.push('the summary can say ALL PASS while erase checks did not run');
   if (/update public\.account_deletion_requests set next_attempt_at = now\(\) \+ interval '30 days' where status = 'PENDING'/.test(live)) why.push('the gate writes to real requests');
   if (!S[F.screens].includes('Payment records and invoices are kept as the law requires.') || /without your name/.test(S[F.screens])) why.push('payment-records wording');
+  // owner 24 Dec 2026: the coins line only when the student has coins (hidden at 0)
+  if (!/\{coins > 0 && \(\s*<HappensItem kind="lost">\s*Your \{coins\.toLocaleString\("en-IN"\)\}/.test(S[F.screens])) why.push('the coins line shows at 0 coins');
   return why;
 }
 SRC['lib/admin/users-directory.ts'] = read('lib/admin/users-directory.ts');
@@ -394,6 +396,7 @@ SRC['lib/admin/users-directory.ts'] = read('lib/admin/users-directory.ts');
       ['directory not wired', checkCountsWarnWording(L, { ...SRC, 'lib/admin/users-directory.ts': SRC['lib/admin/users-directory.ts'].replace('countsWithoutTombstone(await readUserCounts(admin), await tombstoneExists(admin))', 'await readUserCounts(admin)') })],
       ['skip printed as SKIP', checkCountsWarnWording(L, { ...SRC, [F.live]: SRC[F.live].replace('console.log(`WARN  E-1..E-4', 'console.log(`SKIP E-1..E-4') })],
       ['summary ALL PASS despite the skip', checkCountsWarnWording(L, { ...SRC, [F.live]: SRC[F.live].replace("!ok ? 'PRIVACY-181-LIVE: FAILED' : warns.length ?", "!ok ? 'PRIVACY-181-LIVE: FAILED' : false ?") })],
+      ['coins line at 0 coins', checkCountsWarnWording(L, { ...SRC, [F.screens]: SRC[F.screens].replace('{coins > 0 && (', '{(') })],
       ['old wording', checkCountsWarnWording(L, { ...SRC, [F.screens]: SRC[F.screens].replace('Payment records and invoices are kept as the law requires.', 'Payment records stay, as the law requires, without your name') })],
     ];
     const missed = broken.filter(([, w]) => w.length === 0).map(([n]) => n);
