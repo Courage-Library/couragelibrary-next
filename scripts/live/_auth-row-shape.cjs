@@ -44,15 +44,11 @@ function shapeProblems(shape) {
   return p;
 }
 
-async function authAdmin(id, deps = {}) {
-  const ROOT = path.resolve(__dirname, '..', '..');
-  const { readEnv } = deps.readEnv ? deps : require(path.join(ROOT, 'scripts/db/_db-env.cjs'));
-  const env = readEnv();
-  const url = env('NEXT_PUBLIC_SUPABASE_URL');
-  const key = env('SUPABASE_SERVICE_ROLE_KEY');
-  if (!url || !key) throw new Error('ENV_MISSING: NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY');
-  const { createClient } = deps.supabase || require('@supabase/supabase-js');
-  const admin = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+async function authAdmin(id) {
+  // the repo's one admin client (scripts/db/safe-net.cjs supabaseAdmin): it sets the WebSocket stand-in Node 20 needs —
+  // CI runs Node 20; a client built here without it threw there (nightly 51478440276), never on a local Node 24
+  const { supabaseAdmin } = require(path.join(path.resolve(__dirname, '..', '..'), 'scripts/db/safe-net.cjs'));
+  const admin = supabaseAdmin();
   const status = (r) => (r.error ? r.error.status || 'error' : 200);
   const list = await admin.auth.admin.listUsers({ page: 1, perPage: 50 });
   const one = await admin.auth.admin.getUserById(id);

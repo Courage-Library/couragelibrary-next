@@ -138,6 +138,9 @@ carries the old var name, so /api/health keeps working only if the reader accept
   second rejection either: the retry computes a fresh code one second into a new step. What the timeline does fit: several
   shards verify the same factor with the same code in the same 30 s step, and the retry wakes every rejected shard at the
   same second of the next step. Whether Supabase Auth refuses a code another session already used is NOT yet known.
+- **Seen again (24 Dec 2026, nightly 51478440276 on d8c8d445):** shard db only, QA-SESSION-PROBE `QS-MFACODEREJECTED-400`
+  + Q-03 at 01:05:05Z, diag `QS-MFAREFUSED` attempts 1–3 status 400 code=other; the other five probes passed in the same
+  minute (dbfree 01:04:49Z). Same pattern as 21 Dec. Still OPEN; a security-path gate, so it blocks.
 
 ## GATE-PIN-DRIFT — scripts/ci/ci-speed1-gate-pin.json is behind main for 5 live gates (found 2026-12-22)
 
