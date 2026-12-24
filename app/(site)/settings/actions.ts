@@ -131,3 +131,22 @@ export async function saveAvatarAction(input: { choice: unknown }): Promise<Sett
   revalidatePath("/settings/avatar");
   return { code: "SAVED" };
 }
+
+/** Language (owner 21 Dec 2026): English / हिंदी in Settings. Writes language_preference ONLY (own row; the content medium). */
+export async function saveLanguageAction(input: { language: unknown }): Promise<SettingsSaveResult> {
+  if (!isOnboardingEnabled()) return { code: "DISABLED" };
+  const supabase = await createServerSupabaseClient();
+  const s = await sessionUser(supabase);
+  if (!s.ok) return { code: s.code };
+  if (input?.language !== "en" && input?.language !== "hi") return { code: "INVALID", field: "language" };
+  const { error, count } = await supabase
+    .from("user_profiles")
+    .update({ language_preference: input.language }, { count: "exact" })
+    .eq("id", s.userId);
+  if (error || count !== 1) {
+    console.error("[settings] language save failed", { code: error?.code ?? null, rows: count ?? null });
+    return { code: "FAILED" };
+  }
+  revalidatePath("/settings/preparation");
+  return { code: "SAVED" };
+}

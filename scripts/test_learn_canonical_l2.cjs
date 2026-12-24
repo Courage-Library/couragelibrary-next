@@ -288,7 +288,7 @@ function checkChooseExam(model = SRC.model) {
   const M = loadTs('lib/learning/learn-index.ts', model);
   const route = fs.existsSync(path.join(ROOT, 'app/(site)/settings/exams/page.tsx'));
   assert(M.SETTINGS_EXAMS_READY === route, `SETTINGS_EXAMS_READY (${M.SETTINGS_EXAMS_READY}) ≠ the /settings/exams route exists (${route})`);
-  assert(M.chooseExamHref(true, true, true) === '/settings/exams' && M.chooseExamHref(true, true, false) === '/onboarding' && M.chooseExamHref(true, false, false) === '/exams' && M.chooseExamHref(false, true, true) === '/exams', 'Choose exam targets');
+  assert(M.chooseExamHref(true, true, true) === '/settings/exams' && M.chooseExamHref(true, true, false) === '/onboarding' && M.chooseExamHref(true, false, false) === '/exams' && M.chooseExamHref(true, false, true) === '/exams' && M.chooseExamHref(false, true, true) === '/exams', 'Choose exam targets');
   const here = M.chooseExamHref(true, true);
   assert(fs.existsSync(path.join(ROOT, here === '/onboarding' ? 'app/(site)/onboarding/page.tsx' : here === '/exams' ? 'app/(public)/exams/page.tsx' : 'app/(site)/settings/exams/page.tsx')), `Choose exam → ${here} has no route`);
   return `today → ${here} (Settings › My exams once it ships)`;
@@ -311,7 +311,7 @@ async function checkLoader(service = SRC.service) {
   // signed in, no exam
   ({ ctx, S } = load({ picks: [] }));
   v = await S.loadLearnIndex(null);
-  assert(v.mode === 'ALL' && v.chooseExamHref === '/onboarding' && v.exams.length === 0, `no exam: ${v.mode} ${v.chooseExamHref}`);
+  assert(v.mode === 'ALL' && v.chooseExamHref === '/settings/exams' && v.exams.length === 0, `no exam: ${v.mode} ${v.chooseExamHref}`);
   // two exams, live course
   ({ ctx, S } = load({ picks: ['ssc-cgl', 'ssc-chsl'], courses: { 'ssc-cgl': CGL, 'ssc-chsl': CHSL }, live: [id(901)], progress: [{ document_id: D1, status: 'READING', updated_at: '2026-12-20T10:00:00Z' }, { document_id: D2, status: 'COMPLETED', updated_at: '2026-12-19T10:00:00Z' }] }));
   v = await S.loadLearnIndex(null);
@@ -441,7 +441,8 @@ function checkHomeMock(dash = SRC.dash, cards = SRC.cards, nav = SRC.nav) {
       ['the Hindi link ignored', () => checkHindi(mut(SRC.model, '  if (hiAvailable && href.startsWith("/learn/")) return { href: `/hi${href}`, hindiSoon: false };\n', ''))],
       ['Counts for the current exam', () => checkCountsFor(mut(SRC.model, '    if (o.slug === current) continue;\n', ''))],
       ['search ignores the topic name', () => checkSearch(mut(SRC.model, 'const hay = norm(`${l.title} ${l.topic}`);', 'const hay = norm(l.title);'))],
-      ['Choose exam to a route that does not exist', () => checkChooseExam(mut(SRC.model, 'export const SETTINGS_EXAMS_READY = false;', 'export const SETTINGS_EXAMS_READY = true;'))],
+      ['Choose exam constant out of step with the route', () => checkChooseExam(mut(SRC.model, 'export const SETTINGS_EXAMS_READY = true;', 'export const SETTINGS_EXAMS_READY = false;'))],
+      ['Choose exam to a 404 while onboarding is off', () => checkChooseExam(mut(SRC.model, 'if (settingsReady && onboardingEnabled) return', 'if (settingsReady) return'))],
       ['test content listed', () => checkLoader(mut(SRC.service, '.filter((f) => f.is_test_content === false)', '.filter(() => true)'))],
       ['Choose exam shown to a student with an exam', () => checkLoader(mut(SRC.service, 'chooseExamHref: slugs.length ? null : chooseExamHref(', 'chooseExamHref: chooseExamHref('))],
       ['course context on a course that is not live', () => checkLoader(mut(SRC.service, 'const query = live ? `?${', 'const query = true ? `?${'))],

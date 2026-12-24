@@ -81,15 +81,15 @@ function checkMenuData(snSrc = SRC.sn) {
   const SN = loadTs(SN_REL, snSrc);
   const L = loadTs(LB_REL);
   const f = { practice: true, payments: true, paywall: false };
-  const staff = { name: 'A', isStaff: true, profile: true, studyPreferences: true };
+  const staff = { name: 'A', isStaff: true, profile: true, settings: true };
   const student = { ...staff, isStaff: false };
   for (const sheet of [false, true]) {
-    const items = SN.accountLinks(L.NAV_EN, staff, f, 'Study preferences', sheet);
+    const items = SN.accountLinks(L.NAV_EN, staff, f, sheet);
     const admin = items.filter((l) => /^\/admin(\/|$)/.test(l.href));
     assert(admin.length === 1 && admin[0].key === 'admin', `staff ${sheet ? 'sheet' : 'menu'}: exactly one admin item (got ${admin.length})`);
     assert(admin.every((l) => l.document === true), `staff ${sheet ? 'sheet' : 'menu'}: the /admin item is not a full page load (document: true)`);
     assert(items.filter((l) => l.document).every((l) => /^\/admin(\/|$)/.test(l.href)), 'a non-admin item became a full page load (only crossings into /admin need it)');
-    assert(!SN.accountLinks(L.NAV_EN, student, f, 'Study preferences', sheet).some((l) => /^\/admin/.test(l.href)), 'a student account sees an admin item');
+    assert(!SN.accountLinks(L.NAV_EN, student, f, sheet).some((l) => /^\/admin/.test(l.href)), 'a student account sees an admin item');
   }
   return 'staff: one Admin studio item, document: true (menu + sheet); student: none';
 }
@@ -100,7 +100,7 @@ function renderMenu(o = {}) {
   const stubs = { ...STUBS, '@/app/(site)/auth/actions': { logoutAction: async () => {} }, './student-nav-enhancer': { StudentNavEnhancer: () => null }, './coin-balance': { CoinBalance: () => null }, '@/lib/nav/student-nav': SN };
   const SS = loadTs(SS_REL, o.ss ?? SRC.ss, stubs);
   const L = loadTs(LB_REL);
-  const props = { t: L.NAV_EN, account: { name: 'Asha Verma', isStaff: true, profile: true, studyPreferences: true }, flags: { practice: true, payments: true }, paywall: Promise.resolve(false), pathname: '/dashboard', lessonCoins: false, studyPreferencesLabel: 'Study preferences', footer: React.createElement('footer', null, 'f'), children: React.createElement('h1', null, 'Page') };
+  const props = { t: L.NAV_EN, account: { name: 'Asha Verma', isStaff: true, profile: true, settings: true }, flags: { practice: true, payments: true }, paywall: Promise.resolve(false), pathname: '/dashboard', lessonCoins: false, footer: React.createElement('footer', null, 'f'), children: React.createElement('h1', null, 'Page') };
   return renderToStaticMarkup(React.createElement(SS.StudentShell, props));
 }
 function checkMenuRender(o = {}) {

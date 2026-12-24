@@ -9,10 +9,9 @@ import { isFeatureEnabled } from "@/config/features";
 import { getAccess } from "@/lib/auth/access";
 import { SessionUnavailableBanner } from "@/components/auth/session-unavailable";
 import { StudentShell } from "@/components/nav/student-shell";
-import { isExamFocus } from "@/lib/nav/student-nav";
+import { isExamFocus, isSettingsFocus } from "@/lib/nav/student-nav";
 import { isPaymentsEnabled } from "@/config/payments";
 import { paywallOnForNav } from "@/lib/access/policy";
-import { ONBOARDING_COPY } from "@/content/onboarding";
 import type { ShellFlags } from "./nav-config";
 import type { ShellAccount } from "./shell-types";
 import { PublicFooter } from "@/components/footer/public-footer";
@@ -20,7 +19,6 @@ import { StudentFooter } from "@/components/footer/student-footer";
 import { FOOTER_EN } from "@/content/footer";
 import { bandAllowed, isAuthFooterPage } from "@/lib/site/footer-links";
 import { AuthFooter } from "@/components/footer/auth-footer";
-import { isOnboardingEnabled } from "@/lib/onboarding/flag";
 import { isProfilesEnabled } from "@/lib/profile/flag";
 import { getSignupAvailability } from "@/lib/auth/signup-availability";
 import { isPracticeEnabled } from "@/lib/practice/flag";
@@ -75,7 +73,7 @@ export async function AppShell({ children }: { children: ReactNode }) {
         email: user.email ?? null,
         // the studio link: any team member (Owner or an active role); students never see it. Not an authorization.
         isStaff: session.state === "user" && session.access.isTeam,
-        studyPreferences: isOnboardingEnabled(),
+        settings: isProfilesEnabled(),
         profile: isProfilesEnabled(),
         coins: isCoinsEnabled(),
         lessonCoins: isLessonCoinsEarnEnabled(),
@@ -98,6 +96,18 @@ export async function AppShell({ children }: { children: ReactNode }) {
       <main id="main-content" tabIndex={-1} className="min-h-dvh flex-1 outline-none" data-exam-focus="">
         {content}
       </main>
+    );
+  }
+
+  // ONBOARD-1 Phase C v3 (owner 24 Dec 2026): Settings is its own page OUTSIDE the dashboard shell — its layout
+  // (components/settings/settings-chrome.tsx, used by the settings + profile layouts) draws the slim top bar, THE one
+  // <main id="main-content"> and the student footer itself — so the header and footer are not nested inside <main>
+  if (account && isSettingsFocus(pathname)) {
+    return (
+      <>
+        {skip}
+        {content}
+      </>
     );
   }
 
@@ -126,12 +136,11 @@ export async function AppShell({ children }: { children: ReactNode }) {
         {skip}
         <StudentShell
           t={navLabels("en")}
-          account={{ name: account.name, isStaff: account.isStaff, profile: account.profile, studyPreferences: account.studyPreferences }}
+          account={{ name: account.name, isStaff: account.isStaff, profile: account.profile, settings: account.settings }}
           flags={{ practice: flags.PRACTICE, payments: isPaymentsEnabled() }}
           paywall={paywallOnForNav()}
           pathname={pathname}
           lessonCoins={Boolean(account.lessonCoins)}
-          studyPreferencesLabel={ONBOARDING_COPY.menuLink}
           footer={footer}
         >
           {content}

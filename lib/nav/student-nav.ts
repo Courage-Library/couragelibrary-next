@@ -65,11 +65,12 @@ export interface AccountView {
   name: string;
   isStaff: boolean;
   profile?: boolean;
-  studyPreferences?: boolean;
+  /** ONBOARD-1 Phase C v3: the Settings page (its own page outside the dashboard shell) */
+  settings?: boolean;
 }
 
 export interface MenuLink {
-  key: "results" | "mistakeVault" | "profile" | "studyPreferences" | "help" | "billing" | "admin";
+  key: "results" | "mistakeVault" | "profile" | "settings" | "help" | "billing" | "admin";
   href: string;
   label: string;
   /**
@@ -82,15 +83,16 @@ export interface MenuLink {
 }
 
 /**
- * The avatar menu (desktop) / sheet (phone). Desktop: Profile, Study preferences, Help, Billing, Admin studio (the
+ * The avatar menu (desktop) / sheet (phone). Desktop: Profile, Settings, Help, Billing, Admin studio (the
  * sidebar already has Mistake Vault); the sheet adds My results (when a list exists) and Mistake Vault first.
  * Language and Sign out are rendered by the component (a switch and the existing sign-out form).
  */
-export function accountLinks(t: NavLabels, a: AccountView, f: StudentFlags, studyPreferencesLabel: string, sheet: boolean): MenuLink[] {
+export function accountLinks(t: NavLabels, a: AccountView, f: StudentFlags, sheet: boolean): MenuLink[] {
   const out: MenuLink[] = [];
   if (sheet && RESULTS_ROUTE) out.push({ key: "results", href: RESULTS_ROUTE, label: t.myResults });
-  if (a.profile) out.push({ key: "profile", href: "/settings/profile", label: t.profile });
-  if (a.studyPreferences) out.push({ key: "studyPreferences", href: "/onboarding", label: studyPreferencesLabel });
+  // ONBOARD-1 Phase C v3 (owner 24 Dec 2026): Profile · Settings · Help · Sign out — "Study preferences" removed
+  if (a.profile) out.push({ key: "profile", href: "/profile", label: t.profile });
+  if (a.settings) out.push({ key: "settings", href: "/settings", label: t.settings });
   out.push({ key: "help", href: "/help", label: t.help });
   if (f.payments) out.push({ key: "billing", href: "/billing", label: t.billing });
   if (a.isStaff) out.push({ key: "admin", href: "/admin", label: t.adminStudio, document: true });
@@ -99,6 +101,11 @@ export function accountLinks(t: NavLabels, a: AccountView, f: StudentFlags, stud
 
 /** Spec §3 exam focus: a live attempt shows only the exam console — no visitor header, sidebar or bottom bar. */
 export const EXAM_FOCUS_ROUTES: readonly RegExp[] = [/^\/mock-tests\/[^/]+\/take(?:\/|$)/, /^\/live-tests\/[^/]+\/take(?:\/|$)/];
+/** ONBOARD-1 Phase C v3: Settings and Profile are their own pages outside the dashboard shell (a slim top bar: logo, Back to Home, avatar). */
+export function isSettingsFocus(pathname: string): boolean {
+  const p = pathname.split(/[?#]/)[0] || "/";
+  return p === "/settings" || p.startsWith("/settings/") || p === "/profile";
+}
 export function isExamFocus(pathname: string): boolean {
   const p = pathname.split(/[?#]/)[0] || "/";
   return EXAM_FOCUS_ROUTES.some((r) => r.test(p));

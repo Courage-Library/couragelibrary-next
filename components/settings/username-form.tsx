@@ -23,11 +23,20 @@ export function UsernameForm({ username, usernameChangedAt }: { username: string
   const [avail, setAvail] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // owner 24 Dec 2026 (bug): no username error before the student edits — and none while still typing: a rule message shows
+  // only after a pause in typing or when the field is left
+  const [settled, setSettled] = useState(false);
   const [pending, start] = useTransition();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lockedUntil = username ? nextChangeAllowedAt(usernameChangedAt) : null;
   const local = name ? checkUsername(name) : "OK";
   const canSave = !lockedUntil && !pending && !!name && local === "OK" && name !== username && avail !== "NOT_AVAILABLE" && avail !== "NOT_ALLOWED";
+
+  useEffect(() => {
+    if (!name) return;
+    const t = setTimeout(() => setSettled(true), 600);
+    return () => clearTimeout(t);
+  }, [name]);
 
   useEffect(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -44,7 +53,7 @@ export function UsernameForm({ username, usernameChangedAt }: { username: string
     };
   }, [name, local, username, lockedUntil]);
 
-  const hint = local !== "OK" ? USERNAME_COPY.results[local] : avail && avail !== "AVAILABLE" ? USERNAME_COPY.availability[avail] ?? USERNAME_COPY.availability.FAILED : null;
+  const hint = local !== "OK" ? (settled ? USERNAME_COPY.results[local] : null) : avail && avail !== "AVAILABLE" ? USERNAME_COPY.availability[avail] ?? USERNAME_COPY.availability.FAILED : null;
 
   return (
     <section aria-labelledby="username-title">
@@ -78,8 +87,10 @@ export function UsernameForm({ username, usernameChangedAt }: { username: string
             value={name}
             onChange={(e) => {
               setName(normalizeUsername(e.target.value));
+              setSettled(false);
               setMessage(null);
             }}
+            onBlur={() => setSettled(!!name)}
             placeholder={username ?? ""}
             maxLength={20}
             autoComplete="off"
@@ -87,7 +98,7 @@ export function UsernameForm({ username, usernameChangedAt }: { username: string
             spellCheck={false}
             disabled={!!lockedUntil || pending}
             aria-describedby="username-rules username-hint"
-            aria-invalid={local !== "OK" || undefined}
+            aria-invalid={(settled && local !== "OK") || undefined}
             className="min-h-11 w-full min-w-0 bg-transparent text-body text-cl-charcoal outline-none placeholder:text-cl-slate disabled:cursor-not-allowed"
           />
           <span aria-live="polite" className="shrink-0 text-body-sm font-semibold text-cl-result-green-text">

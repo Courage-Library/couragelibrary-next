@@ -255,8 +255,9 @@ const missing = (page, text, coins) => pageTexts(page, { coins }).map(norm).filt
   });
 
   await test('LP-10 interim Delete account mailto in Account settings (no DB); no new dependency; no analytics', () => {
-    const s = read('app/(site)/settings/profile/page.tsx');
-    assert(s.includes('"mailto:support@couragelibrary.in?subject=Account%20deletion%20request"') && /data-delete-account/.test(s) && />\s*Delete account\s*</.test(s), 'Delete account entry');
+    // ONBOARD-1 Phase C v3 (owner 24 Dec 2026): the entry moved to Settings › Privacy (rule kept; the owner's wording "Delete my account")
+    const s = read('app/(site)/settings/privacy/page.tsx');
+    assert(s.includes('"mailto:support@couragelibrary.in?subject=Account%20deletion%20request"') && /data-delete-account/.test(s) && />\s*Delete (my )?account\s*</.test(s), 'Delete account entry');
     const diff = execFileSync('git', ['diff', 'HEAD', '--', 'package.json'], { cwd: ROOT, encoding: 'utf8' });
     assert(!/^\+\s*"[^"]+": "/m.test(diff), 'no dependency added');
     const pkg = read('package.json');

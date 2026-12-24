@@ -21,13 +21,14 @@ export const LEARN_ACTION_TEXT: Record<LessonStatus, string> = { COMPLETED: "Ope
  * Settings › My exams (/settings/exams) ships with ONBOARD-1 Phase C. Flip to true in the same change that adds
  * app/(site)/settings/exams/page.tsx — gate LEARN-CANONICAL-L2 fails when this and the route file disagree.
  */
-export const SETTINGS_EXAMS_READY = false;
+export const SETTINGS_EXAMS_READY = true;
 export const SETTINGS_EXAMS_HREF = "/settings/exams";
 
-/** "Choose exam": Settings › My exams once it exists; until then the setup flow (onboarding on), else the exam list. */
+/** "Choose exam": Settings › My exams (onboarding on); until then the setup flow (onboarding on), else the exam list. */
 export function chooseExamHref(signedIn: boolean, onboardingEnabled: boolean, settingsReady: boolean = SETTINGS_EXAMS_READY): string {
   if (!signedIn) return "/exams";
-  if (settingsReady) return SETTINGS_EXAMS_HREF;
+  // ONBOARD-1 Phase C: Settings › My exams is an ONBOARDING_ENABLED page (404 while off) — never a link to a 404
+  if (settingsReady && onboardingEnabled) return SETTINGS_EXAMS_HREF;
   return onboardingEnabled ? "/onboarding" : "/exams";
 }
 

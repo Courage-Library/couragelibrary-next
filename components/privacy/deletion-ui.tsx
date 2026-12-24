@@ -67,7 +67,7 @@ export function AskTheOwner() {
       <p className="text-body text-cl-slate">
         Accounts that are part of the Courage Library team, or that run an institute, are closed by the owner. Ask the owner to close this account for you.
       </p>
-      <Link href="/settings/profile" className={QUIET_CLASS}>
+      <Link href="/settings/privacy" className={QUIET_CLASS}>
         Back to settings
       </Link>
     </DeletionScreen>
@@ -77,7 +77,7 @@ export function AskTheOwner() {
 export function TryAgain() {
   return (
     <DeletionScreen title="Something went wrong" sub="Nothing was changed." marker="unavailable">
-      <Link href="/settings/profile" className={QUIET_CLASS}>
+      <Link href="/settings/privacy" className={QUIET_CLASS}>
         Back to settings
       </Link>
     </DeletionScreen>

@@ -34,7 +34,7 @@ export function WhatHappensScreen({ coins, pro }: { coins: number; pro: boolean 
         <button type="submit" className={DANGER_OUTLINE_CLASS} data-continue-delete="">
           Continue to delete
         </button>
-        <Link href="/settings/profile" className={QUIET_CLASS} data-keep-account="">
+        <Link href="/settings/privacy" className={QUIET_CLASS} data-keep-account="">
           Keep my account
         </Link>
       </form>
@@ -59,7 +59,7 @@ export function ConfirmScreen(props: {
           We can&apos;t check it&apos;s you right now. Please try again later.
         </p>
       )}
-      <Link href="/settings/profile" className={QUIET_CLASS} data-keep-account="">
+      <Link href="/settings/privacy" className={QUIET_CLASS} data-keep-account="">
         Keep my account
       </Link>
     </DeletionScreen>

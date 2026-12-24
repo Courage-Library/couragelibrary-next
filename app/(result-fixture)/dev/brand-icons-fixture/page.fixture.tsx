@@ -27,7 +27,6 @@ export default function BrandIconsFixturePage() {
       paywall={Promise.resolve(false)}
       pathname="/dashboard"
       lessonCoins={false}
-      studyPreferencesLabel="Study preferences"
       footer={<StudentFooter />}
     >
       <NoGlassZone>

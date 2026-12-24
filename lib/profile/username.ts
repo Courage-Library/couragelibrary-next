@@ -135,9 +135,17 @@ export function checkUsername(input: string): UsernameCheck {
  * hold). `digits` is 4, or 5 after collisions. `rand` returns a number in [0, 1).
  */
 export function autoUsernameCandidate(rand: () => number = Math.random, digits: 4 | 5 = 4): string {
+  // owner 24 Dec 2026 (bug): no generator may produce a name that fails our own rules — 1,970 of the 1,100,000 animal names
+  // fold into a blocked word (e.g. digits read as letters). Like fn_username_auto_pick (EXIT only on rule check OK), a
+  // candidate that fails checkUsername is never returned: the next number is tried (gate ONBOARD-1-C OC-11)
   const animal = AUTO_ANIMALS[Math.min(AUTO_ANIMALS.length - 1, Math.floor(rand() * AUTO_ANIMALS.length))];
-  const n = Math.floor(rand() * 10 ** digits);
-  return `${animal}_${String(n).padStart(digits, "0")}`;
+  const size = 10 ** digits;
+  const start = Math.min(size - 1, Math.floor(rand() * size));
+  for (let i = 0; i < size; i++) {
+    const name = `${animal}_${String((start + i) % size).padStart(digits, "0")}`;
+    if (checkUsername(name) === "OK") return name;
+  }
+  throw new Error("USERNAME: no automatic name passes the rules");
 }
 
 /** The next day a username may change again (null = it may change now). */

@@ -4,8 +4,8 @@ export type ShellAccount = {
   email: string | null;
   /** a team member (Owner or an active role, lib/auth/access.ts): shows the "Admin studio" link (the page authorizes itself). */
   isStaff: boolean;
-  /** F0 (#76): ONBOARDING_ENABLED — shows the "Study preferences" link (edit onboarding answers). */
-  studyPreferences?: boolean;
+  /** ONBOARD-1 Phase C v3: PROFILES_ENABLED — shows the "Settings" link (the Settings page; "Study preferences" removed). */
+  settings?: boolean;
   /** F8 (#80): PROFILES_ENABLED — shows the "Profile" link (username + opt-in public profile). */
   profile?: boolean;
   /** BRAND-3 fix 1: COINS_ENABLED — shows the Wallet and Rewards store links (hidden while coins are paused). */

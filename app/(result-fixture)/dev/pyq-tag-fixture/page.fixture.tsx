@@ -23,7 +23,7 @@ export default function PyqTagFixturePage() {
     primaryCognitiveTypeId: "UNCLASSIFIED", primaryCognitiveName: "Unclassified", userOverrideCognitiveTypeId: null, hasNote: false, lastMistakeAt: "2026-12-15T09:00:00Z", masteredAt: null,
   };
   return (
-    <StudentShell t={navLabels("en")} account={{ name: "Fixture Student", isStaff: false }} flags={{ practice: true, payments: false }} paywall={Promise.resolve(false)} pathname="/practice" lessonCoins={false} studyPreferencesLabel="Study preferences" footer={null}>
+    <StudentShell t={navLabels("en")} account={{ name: "Fixture Student", isStaff: false }} flags={{ practice: true, payments: false }} paywall={Promise.resolve(false)} pathname="/practice" lessonCoins={false} footer={null}>
       <div className="mx-auto max-w-3xl space-y-8 p-4 md:p-8">
         <section data-pyq-fixture="practice" aria-label="Practice">
           <PracticeRunner setId="fx-set" mode="TOPIC" title="Synonyms" questions={[question, { ...question, questionId: "fx-q2", versionId: "fx-v2", pyqTag: null }]} topicNames={{}} articles={{}} againHref="/practice" nextTopicHref={null} chooseHref="/practice" />

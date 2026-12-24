@@ -42,6 +42,16 @@ export const SIGNED_IN_ROUTES: readonly SignedInRoute[] = [
   { route: "/settings/study-plan", enabled: () => isOnboardingEnabled() },
   { route: "/settings/about", enabled: () => isOnboardingEnabled() },
   { route: "/settings/avatar", enabled: () => isOnboardingEnabled() },
+  // ONBOARD-1 Phase C v3 (owner 24 Dec 2026, OWNER APPROVAL PENDING for these 8): Settings home + its 6 categories and the
+  // separate Profile page (all on the F8 profiles flag; their pages 404 while it is off)
+  { route: "/settings", enabled: () => isProfilesEnabled() },
+  { route: "/settings/account", enabled: () => isProfilesEnabled() },
+  { route: "/settings/preparation", enabled: () => isProfilesEnabled() },
+  { route: "/settings/privacy", enabled: () => isProfilesEnabled() },
+  { route: "/settings/billing", enabled: () => isProfilesEnabled() },
+  { route: "/settings/notifications", enabled: () => isProfilesEnabled() },
+  { route: "/settings/help", enabled: () => isProfilesEnabled() },
+  { route: "/profile", enabled: () => isProfilesEnabled() },
   { route: "/help/tickets", enabled: () => isSupportTicketsEnabled() },
   { route: "/help/tickets/new", enabled: () => isSupportTicketsEnabled() },
   { route: "/mistakes" },

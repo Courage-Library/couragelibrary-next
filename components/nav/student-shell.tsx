@@ -94,21 +94,20 @@ export interface StudentShellProps {
   pathname: string;
   /** COURSE-UX-1 (owner: kept, flag-gated): the coin balance in the top bar while lesson coins are on */
   lessonCoins: boolean;
-  studyPreferencesLabel: string;
   footer: ReactNode;
   banner?: ReactNode;
   children: ReactNode;
 }
 
-export function StudentShell({ t, account, flags, paywall, pathname, lessonCoins, studyPreferencesLabel, footer, banner, children }: StudentShellProps) {
+export function StudentShell({ t, account, flags, paywall, pathname, lessonCoins, footer, banner, children }: StudentShellProps) {
   // the PRO chip itself streams; the item list never depends on the switch (paywall false here = no layout change)
   const f: StudentFlags = { ...flags, paywall: false };
   const items = studentItems(t, f);
   const bar = bottomItems(t, f);
   const active = activeStudentKey(pathname);
   const title = studentTitle(t, pathname, f);
-  const links = accountLinks(t, account, f, studyPreferencesLabel, false);
-  const sheetOnly = accountLinks(t, account, f, studyPreferencesLabel, true).filter((l) => !links.some((x) => x.key === l.key));
+  const links = accountLinks(t, account, f, false);
+  const sheetOnly = accountLinks(t, account, f, true).filter((l) => !links.some((x) => x.key === l.key));
 
   return (
     <div className="cl-ss" data-student-shell="">

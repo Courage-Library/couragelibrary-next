@@ -144,11 +144,12 @@ const MIG = 'supabase/migrations/20261025000096_f8_profile_username.sql';
     assert(JSON.stringify(filters) === JSON.stringify([['select', 'username, created_at'], ['eq', 'username', 'ram_kumar'], ['eq', 'profile_public', true], ['not', 'adult_confirmed_at', 'is', null]]), `only public + 18+, only 2 columns: ${JSON.stringify(filters)}`);
     assert((await S.loadPublicProfile('bad name!')) === null, 'invalid → null');
     for (const f of ['app/(site)/u/[username]/page.tsx', 'app/(site)/settings/profile/page.tsx']) assert(/if \(!isProfilesEnabled\(\)\) notFound\(\);/.test(code(read(f))), `${f}: flag off → 404`);
-    // NAV-1 Stage B (re-pointed, rule kept): the Profile link is in THE student avatar menu / sheet, only with the flag
+    // NAV-1 Stage B (re-pointed, rule kept; ONBOARD-1 Phase C v3, owner 24 Dec 2026: → the Profile page /profile): the Profile link is in THE student avatar menu / sheet, only with the flag
     const links = code(read('lib/nav/student-nav.ts'));
-    assert(/if \(a\.profile\) out\.push\(\{ key: "profile", href: "\/settings\/profile", label: t\.profile \}\);/.test(links) && /profile: isProfilesEnabled\(\),/.test(read('components/shell/app-shell.tsx')) && /profile: account\.profile/.test(read('components/shell/app-shell.tsx')), 'menu link only with the flag');
-    const form = code(read('components/profile/profile-settings-form.tsx'));
-    assert(/I confirm I am 18 or older/.test(form) && /disabled=\{pending \|\| \(!isPublic && \(!props\.username \|\| !adult\)\)\}/.test(form), 'public toggle needs a username and the 18+ tick');
+    assert(/if \(a\.profile\) out\.push\(\{ key: "profile", href: "\/profile", label: t\.profile \}\);/.test(links) && /profile: isProfilesEnabled\(\),/.test(read('components/shell/app-shell.tsx')) && /profile: account\.profile/.test(read('components/shell/app-shell.tsx')), 'menu link only with the flag');
+    // ONBOARD-1 Phase C v3 (owner 24 Dec 2026; re-pointed, rule kept): the switches live in Settings › Privacy
+    const form = code(read('components/settings/privacy-switches.tsx'));
+    assert(/I confirm I am 18 or older/.test(read('content/settings.ts')) && /\{C\.adultConfirm\}/.test(form) && /const needsAdult = !confirmed && !adult;/.test(form) && /disabled=\{pending \|\| \(!pub && \(needsAdult \|\| !props\.username\)\)\}/.test(form), 'public toggle needs a username and the 18+ tick');
   });
 
   await test('PF-06 architect rulings: leaderboard opt-in column via RPC only, 18+ only; no client-writable privileged column', async () => {

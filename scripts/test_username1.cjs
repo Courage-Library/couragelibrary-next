@@ -26,7 +26,7 @@ const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const MIG = 'supabase/migrations/20261102000134_username_1.sql';
 const MIG177 = 'supabase/migrations/20261219000177_onboard_1.sql';
 const FILES = [MIG, MIG177, 'docs/database/rollback/134_rollback.sql', 'lib/profile/username.ts', 'lib/profile/public-identity.ts', 'services/community.service.ts',
-  'services/assessment.service.ts', 'services/live-test-certificate.service.ts', 'app/(site)/settings/profile/actions.ts', 'components/profile/profile-settings-form.tsx',
+  'services/assessment.service.ts', 'services/live-test-certificate.service.ts', 'app/(site)/settings/profile/actions.ts', 'components/settings/username-form.tsx',
   'app/(site)/community/[id]/thread-client.tsx'];
 
 function loadUsername(src) {
@@ -84,7 +84,7 @@ function check(over = {}) {
   const a = f['app/(site)/settings/profile/actions.ts'];
   const av = a.slice(a.indexOf('export async function checkUsernameAvailabilityAction'), a.indexOf('export async function setProfileVisibilityAction'));
   if (!/session\.state !== "user"/.test(av) || !/AVAILABILITY_PER_MINUTE/.test(av) || !/"AVAILABLE" : "NOT_AVAILABLE"/.test(av) || /\.select\("(?!id")/.test(av)) fail('N-5 availability check is not signed-in / rate-limited / yes-no only');
-  if (!/checkUsernameAvailabilityAction\(/.test(f['components/profile/profile-settings-form.tsx'])) fail('N-5 the profile form has no availability check');
+  if (!/checkUsernameAvailabilityAction\(/.test(f['components/settings/username-form.tsx'])) fail('N-5 the username form has no availability check');
   return fails;
 }
 

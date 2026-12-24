@@ -27,6 +27,7 @@ export interface NavLabels {
   todaysMockAria: string;
   myResults: string;
   profile: string;
+  settings: string;
   language: string;
   languageNote: string;
   help: string;
@@ -76,6 +77,7 @@ export const NAV_EN: NavLabels = {
   todaysMockAria: "Start today's free mock",
   myResults: "My results",
   profile: "Profile",
+  settings: "Settings",
   language: "Language",
   languageNote: "Hindi where available",
   help: "Help",
@@ -124,6 +126,7 @@ export const NAV_HI: NavLabels = {
   todaysMockAria: "आज का मुफ़्त मॉक शुरू करें",
   myResults: "मेरे परिणाम",
   profile: "प्रोफ़ाइल",
+  settings: "सेटिंग्स",
   language: "भाषा",
   languageNote: "जहाँ उपलब्ध हो, हिंदी",
   help: "मदद",

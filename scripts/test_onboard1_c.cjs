@@ -23,6 +23,20 @@
  *   OC-09 copy: plain English menus (decision 82) — Devanagari only in the medium value "हिंदी"; no coins / "+50"; "Coming soon"
  *         honesty; one line why on every screen
  *   OC-10 wiring: in the CI offline list (+ self-test) and the CI-SPEED-1 pin
+ * v3 (owner 24 Dec 2026, artifact 24zCnfm7N8xaFBXXBNmu1h — Settings and Profile are SEPARATE pages):
+ *   OC-04 (+) the category list (7 rows: Account … Help + Profile ↗), the row values (exams "X (main), Y", state NAME, avatar),
+ *         the "Pick your username" banner only for an old aspirant_ name, the masked e-mail never shows the whole address
+ *   OC-05 (+) 5 actions: saveLanguageAction writes language_preference ONLY ('en' | 'hi'); no other action may write it
+ *   OC-06 (+) the 8 v3 routes (/settings, its 6 categories, /profile) in SIGNED_IN_ROUTES on the profiles flag, each page
+ *         behind settingsCategoryPage (404 / sign-in) and noindex; the old /settings/profile guards itself, then redirects
+ *   OC-11 v3 frame: own page outside the dashboard shell (AppShell renders no <main> for /settings + /profile; the settings
+ *         chrome draws the top bar with Back to Home + avatar, ONE <main>, the footer); avatar menu Profile → /profile,
+ *         Settings → /settings, no "Study preferences"; Sign out of all devices = THE existing logoutAction behind a confirm;
+ *         the password row = today's reset e-mail; Privacy reuses PRIVACY-1's block; no "8 years" in Settings; Profile
+ *         stats from own rows only (an empty state, never an invented number); no username error before the student edits
+ *   OC-12 generators (owner bug, 24 Dec): no generator can produce a name failing our rules — TS autoUsernameCandidate
+ *         returns only checkUsername = OK (every 4-digit failing name driven through it, all 10 animals); SQL
+ *         fn_username_auto_pick EXITs only when fn_username_rule_check = 'OK'; no other generator in the code
  * --self-test: NEGATIVE CONTROLS — each mutation below must make its check fail.
  * Run: node scripts/test_onboard1_c.cjs [--self-test]
  */
@@ -54,6 +68,12 @@ const MIG_FILE = 'supabase/migrations/20261221000183_onboard_1_c.sql';
 const SIG = 'fn_save_study_plan(p_daily_minutes integer, p_own_exam_dates jsonb)';
 const RULE = /^ONBOARD-1 Phase C \(migration 183, owner approval 2026-12-21\): max total \/ client_executable_callable \/ A raised by exactly 1 for fn_save_study_plan /;
 const PAGES = ['exams', 'username', 'study-plan', 'about', 'avatar'];
+// v3: Settings home, its 6 categories and the separate Profile page — all on the F8 profiles flag
+const V3_PAGES = [
+  ['/settings', 'app/(site)/settings/page.tsx'],
+  ...['account', 'preparation', 'privacy', 'billing', 'notifications', 'help'].map((c) => [`/settings/${c}`, `app/(site)/settings/${c}/page.tsx`]),
+  ['/profile', 'app/(site)/profile/page.tsx'],
+];
 const ACTIONS = 'app/(site)/settings/actions.ts';
 const ART = 'lib/avatars/courage-animal-data.ts';
 const COMP = 'components/avatar/courage-avatar.tsx';
@@ -76,6 +96,17 @@ const SRC = {
   ci: read('.github/workflows/ci-gates.yml'),
   pin: read('scripts/ci/ci-speed1-gate-pin.json'),
   ...Object.fromEntries(PAGES.map((p) => [`page:${p}`, read(`app/(site)/settings/${p}/page.tsx`)])),
+  ...Object.fromEntries(V3_PAGES.map(([r, file]) => [`v3:${r}`, read(file)])),
+  oldProfile: read('app/(site)/settings/profile/page.tsx'),
+  shell: read('components/shell/app-shell.tsx'),
+  chrome: read('components/settings/settings-chrome.tsx'),
+  topBar: read('components/settings/settings-top-bar.tsx'),
+  studentNav: read('lib/nav/student-nav.ts'),
+  signOutAll: read('components/settings/sign-out-all.tsx'),
+  views: read('components/settings/category-views.tsx'),
+  profileView: read('components/settings/profile-view.tsx'),
+  usernameForm: read('components/settings/username-form.tsx'),
+  username: read('lib/profile/username.ts'),
 };
 const settingsUi = () => fs.readdirSync(path.join(ROOT, 'components/settings')).map((f) => [`components/settings/${f}`, read(`components/settings/${f}`)]);
 
@@ -170,8 +201,17 @@ function oc04() {
   eq('bad choice', AV.resolveAvatar('tiger', 'fox_1234'), { kind: 'animal', animal: 'fox' });
   eq('no name', AV.usernameInitials(null), '?');
   if (AV.resolveAvatar.length !== 2 || /full_?name|fullName/.test(read('lib/settings/avatar.ts').replace(/\/\*[\s\S]*?\*\//g, ''))) p.push('avatar reads more than choice + username');
-  const g = NAV.settingsGroups({ picks: ['ssc-cgl', 'ssc-gd'], exams: [{ slug: 'ssc-cgl', title: 'SSC CGL' }, { slug: 'ssc-gd', title: 'SSC GD' }], language: 'hi', dailyMinutes: 60, qualification: 'graduate', homeState: 'UP', avatarChoice: null, username: 'eagle_4821' });
-  eq('rows', g.flatMap((x) => x.rows.map((r) => `${r.key}=${r.value}`)), ['exams=SSC CGL +1', 'language=हिंदी', 'studyPlan=60 min a day', 'about=Graduate · UP', 'avatar=Eagle', 'username=@eagle_4821']);
+  // v3: the category list and the row values
+  eq('categories', NAV.settingsCategories('eagle_4821').map((c) => `${c.key}:${c.href}${c.soon ? ':soon' : ''}${c.external ? ':ext' : ''}`), ['account:/settings/account', 'preparation:/settings/preparation', 'privacy:/settings/privacy', 'billing:/settings/billing', 'notifications:/settings/notifications:soon', 'help:/settings/help', 'profile:/profile:ext']);
+  eq('exams value', NAV.examsValue(['ssc-cgl', 'ssc-gd'], [{ slug: 'ssc-gd', title: 'SSC GD' }, { slug: 'ssc-cgl', title: 'SSC CGL' }]), 'SSC CGL (main), SSC GD');
+  eq('about value (state name)', NAV.aboutValue('graduate', 'UP'), 'Graduate · Uttar Pradesh');
+  eq('avatar value', NAV.avatarValue(null, 'eagle_4821'), 'Eagle');
+  eq('banner', ['aspirant_092899', 'aspirant_1234567', null, 'eagle_4821', 'prakash_cgl'].map(NAV.needsUsernamePick), [true, true, true, false, false]);
+  for (const e of ['jan8kumar@example.com', 'ab@example.com', 'x@example.com']) {
+    const m = NAV.maskEmail(e);
+    if (m === e || !m.includes('••••') || m.split('@')[0].replace('••••', '').length > 4) p.push(`masked e-mail shows too much: ${m}`);
+  }
+  eq('sign-in methods', NAV.signInMethods([{ provider: 'google' }]), { google: true, email: false });
   return p;
 }
 function oc05(src = SRC.actions) {
@@ -181,7 +221,16 @@ function oc05(src = SRC.actions) {
   if (/createAdminServerSupabaseClient|service_role|SERVICE_ROLE/.test(code)) p.push('the service role in the settings actions');
   if (/app_metadata|user_metadata|\.role\b/.test(code)) p.push('a role / metadata read');
   const fns = [...code.matchAll(/export async function (\w+)\(([^)]*)\)[^{]*\{([\s\S]*?)\n\}/g)];
-  if (fns.length !== 4) p.push(`expected 4 actions, found ${fns.length}`);
+  if (fns.length !== 5) p.push(`expected 5 actions, found ${fns.length}`);
+  for (const [, name, , body] of fns) {
+    for (const [, cols] of body.matchAll(/\.from\("user_profiles"\)\s*\.update\(\{([^}]*)\}/g)) {
+      const keys = [...cols.matchAll(/(\w+):/g)].map((m) => m[1]).filter((k) => k !== 'count');
+      const lang = name === 'saveLanguageAction';
+      if (lang ? JSON.stringify(keys) !== '["language_preference"]' : keys.includes('language_preference')) p.push(`${name}: writes ${keys.join(', ')}`);
+    }
+  }
+  const langFn = fns.find(([, n]) => n === 'saveLanguageAction');
+  if (!langFn || !/if \(input\?\.language !== "en" && input\?\.language !== "hi"\) return \{ code: "INVALID", field: "language" \};/.test(langFn[3])) p.push('saveLanguageAction: only "en" | "hi"');
   for (const [, name, args, body] of fns) {
     if (!/^\s*if \(!isOnboardingEnabled\(\)\) return \{ code: "DISABLED" \};\s*const supabase = await createServerSupabaseClient\(\);\s*const s = await sessionUser\(supabase\);\s*if \(!s\.ok\) return \{ code: s\.code \};/.test(body)) p.push(`${name}: flag + session check are not first`);
     if (/userId|user_id|p_user/.test(args)) p.push(`${name}: takes a user id from the input`);
@@ -189,14 +238,14 @@ function oc05(src = SRC.actions) {
   }
   for (const [, cols] of code.matchAll(/\.from\("user_profiles"\)\s*\.update\(\{([^}]*)\}/g)) {
     const keys = [...cols.matchAll(/(\w+):/g)].map((m) => m[1]).filter((k) => k !== 'count');
-    if (keys.some((k) => !['qualification', 'home_state', 'avatar_choice', 'updated_at'].includes(k))) p.push(`profile update names ${keys.join(', ')}`);
+    if (keys.some((k) => !['qualification', 'home_state', 'avatar_choice', 'updated_at', 'language_preference'].includes(k))) p.push(`profile update names ${keys.join(', ')}`);
   }
   if ((code.match(/\.from\("user_profiles"\)/g) || []).length !== (code.match(/\.eq\("id", s\.userId\)/g) || []).length) p.push('a profile update not limited to the session user');
   if (/\.from\("user_onboarding"\)/.test(code)) p.push('a direct user_onboarding write (must go through fn_save_study_plan)');
   if (/error\.message|\.message\b/.test(code)) p.push('database text could reach the browser');
   return p;
 }
-function oc06(routes = SRC.routes, pages = PAGES.map((x) => SRC[`page:${x}`]), guard = SRC.guard) {
+function oc06(routes = SRC.routes, pages = PAGES.map((x) => SRC[`page:${x}`]), guard = SRC.guard, v3 = null) {
   const p = [];
   for (const [i, x] of PAGES.entries()) {
     const flag = x === 'username' ? 'isProfilesEnabled' : 'isOnboardingEnabled';
@@ -204,6 +253,16 @@ function oc06(routes = SRC.routes, pages = PAGES.map((x) => SRC[`page:${x}`]), g
     if (!new RegExp(`await settingsPage\\("/settings/${x}"${x === 'username' ? ', "profiles"' : ''}\\)`).test(pages[i])) p.push(`/settings/${x}: no guard`);
     if (!/robots: \{ index: false, follow: false \}/.test(pages[i])) p.push(`/settings/${x}: indexable`);
   }
+  for (const [route] of V3_PAGES) {
+    const src = (v3 && v3[route]) ?? SRC[`v3:${route}`];
+    if (!new RegExp(`\\{ route: "${route}", enabled: \\(\\) => isProfilesEnabled\\(\\) \\}`).test(routes)) p.push(`${route} not in SIGNED_IN_ROUTES with isProfilesEnabled`);
+    if (!new RegExp(`await settingsCategoryPage\\("${route}"\\)`).test(src)) p.push(`${route}: no guard`);
+    if (!/robots: \{ index: false, follow: false \}/.test(src)) p.push(`${route}: indexable`);
+    if (/createAdminServerSupabaseClient|\.rpc\(/.test(src)) p.push(`${route}: service role / rpc`);
+  }
+  if (!/export async function settingsCategoryPage\(path: string\)[\s\S]*?await sessionUser\(path, "profiles"\)/.test(guard)) p.push('settingsCategoryPage: not behind the profiles flag + session');
+  const old = SRC.oldProfile;
+  if (!/if \(!isProfilesEnabled\(\)\) notFound\(\);\s*const session = await getSessionState[\s\S]*?session\.state === "none"\) redirect\(`\/auth\/login\?next=[\s\S]*?redirect\("\/settings\/privacy"\);/.test(old)) p.push('/settings/profile: flag + session before the redirect to Settings › Privacy');
   if (!/notFound\(\)/.test(guard) || !/session\.state === "none"\) redirect\(`\/auth\/login\?next=\$\{encodeURIComponent\(path\)\}`\)/.test(guard)) p.push('guard: 404 / sign-in redirect');
   if (/createAdminServerSupabaseClient/.test(guard + SRC.server)) p.push('the service role in the settings reads');
   return p;
@@ -246,6 +305,58 @@ function oc10(ci = SRC.ci, pin = SRC.pin) {
   return p;
 }
 
+function oc11(S = SRC) {
+  const p = [];
+  const shell = noComments(S.shell);
+  const branch = shell.match(/if \(account && isSettingsFocus\(pathname\)\) \{([\s\S]*?)\n  \}/);
+  if (!branch || /<main/.test(branch[1]) || !/\{skip\}/.test(branch[1])) p.push('AppShell: the settings branch must render the skip link and the page only (no shell, no <main>)');
+  if (!/export function isSettingsFocus\(pathname: string\): boolean \{[\s\S]*?p === "\/settings" \|\| p\.startsWith\("\/settings\/"\) \|\| p === "\/profile"/.test(S.studentNav)) p.push('isSettingsFocus: /settings, /settings/*, /profile');
+  const chrome = noComments(S.chrome);
+  if ((chrome.match(/<main id="main-content" tabIndex=\{-1\}/g) || []).length !== 1 || !/<SettingsTopBar /.test(chrome) || !/<StudentFooter \/>/.test(chrome)) p.push('settings chrome: top bar + ONE <main> + footer');
+  if (/createAdminServerSupabaseClient/.test(chrome) || !/\.eq\("id", access\.user\.id\)/.test(chrome)) p.push('settings chrome reads more than the own row');
+  if (!/href=\{HOME_PATH\}|href="\/dashboard"/.test(S.topBar) || !/Back to Home|backHome/.test(S.topBar) || !/<CourageAvatar /.test(S.topBar)) p.push('top bar: Back to Home + avatar');
+  const nav = noComments(S.studentNav);
+  if (/studyPreferences|Study preferences/.test(nav) || !/key: "profile", href: "\/profile"/.test(nav) || !/key: "settings", href: "\/settings"/.test(nav)) p.push('avatar menu: Profile → /profile, Settings → /settings, no Study preferences');
+  const so = noComments(S.signOutAll);
+  if (!/import \{ logoutAction \} from "@\/app\/\(site\)\/auth\/actions";/.test(so) || !/<form action=\{logoutAction\}/.test(so) || !/useState\(false\)/.test(so) || (so.match(/<form /g) || []).length !== 1) p.push('Sign out of all devices: THE existing logoutAction, behind a confirm step');
+  if (!/href="\/auth\/forgot-password"/.test(S.views)) p.push('password row: the reset e-mail (today)');
+  if (!/<PrivacySettingsSection \/>/.test(S['v3:/settings/privacy'])) p.push('Privacy: PRIVACY-1 block not reused');
+  const all = [S.copy, ...settingsUi().map(([, x]) => x), ...V3_PAGES.map(([r]) => S[`v3:${r}`])].join('\n');
+  if (/8 years|eight years/i.test(all)) p.push('"8 years" in Settings');
+  if (!/stats\.accuracy !== null/.test(S.profileView) || !/data-profile-stats="empty"/.test(S.profileView) || /Math\.random|\b(?:mocks|streak|lessons): \d+/.test(noComments(S.profileView))) p.push('Profile stats: real data or an empty state');
+  const uf = noComments(S.usernameForm);
+  if (!/const hint = local !== "OK" \? \(settled \? USERNAME_COPY\.results\[local\] : null\)/.test(uf) || !/useState\(false\);/.test(uf)) p.push('username form: a rule error before the student edits / while typing');
+  return p;
+}
+function oc12(src = S12.username, sql = S12.sql, mod = null) {
+  const p = [];
+  const U = mod ?? USER;
+  // TS: every failing 4-digit name (all 10 animals) as the random start → the generator still returns a passing name
+  let driven = 0;
+  for (const [ai, animal] of U.AUTO_ANIMALS.entries()) {
+    for (let n = 0; n < 10000; n++) {
+      const name = `${animal}_${String(n).padStart(4, '0')}`;
+      if (U.checkUsername(name) === 'OK') continue;
+      const seq = [(ai + 0.5) / U.AUTO_ANIMALS.length, (n + 0.5) / 10000];
+      let i = 0;
+      const out = U.autoUsernameCandidate(() => seq[i++ % 2], 4);
+      driven++;
+      if (U.checkUsername(out) !== 'OK' || !out.startsWith(`${animal}_`)) { p.push(`TS generator returned ${out} (start ${name})`); break; }
+    }
+  }
+  if (driven < 50) p.push(`only ${driven} failing names driven (the rules changed? re-check the gate)`);
+  for (let k = 0; k < 2000; k++) { const out = U.autoUsernameCandidate(Math.random, k % 2 ? 5 : 4); if (U.checkUsername(out) !== 'OK') { p.push(`TS generator returned ${out}`); break; } }
+  if (!/if \(checkUsername\(name\) === "OK"\) return name;/.test(noComments(src))) p.push('TS generator: return only after checkUsername OK');
+  // SQL: the last definition of fn_username_auto_pick EXITs only on the rule check
+  const body = (sql.match(/CREATE (?:OR REPLACE )?FUNCTION public\.fn_username_auto_pick\(\)[\s\S]*?\$\$;/g) || []).pop() || '';
+  if (!/EXIT WHEN public\.fn_username_rule_check\(v_name\) = 'OK'\s*AND/.test(body) || (body.match(/\bEXIT\b|\bRETURN\b/g) || []).length !== 2) p.push('SQL generator: EXIT only on fn_username_rule_check = OK');
+  return p;
+}
+const S12 = {
+  username: SRC.username,
+  sql: fs.readdirSync(path.join(ROOT, 'supabase/migrations')).filter((x) => x.endsWith('.sql')).sort().map((x) => read(`supabase/migrations/${x}`)).filter((x) => /FUNCTION public\.fn_username_auto_pick\(\)/.test(x)).join('\n'),
+};
+
 const CHECKS = [
   ['OC-01 migration 183: exactly the approved DEFINER + column grant; rules; proof; rollback', () => oc01()],
   ['OC-02 SECDEF allow-list: fn_save_study_plan (A, authenticated, "", pending 183) + rule; max +1', () => oc02()],
@@ -257,6 +368,8 @@ const CHECKS = [
   ['OC-08 fixture: build-only, 404 on production, no session / database read', () => oc08()],
   ['OC-09 copy: English menus (Devanagari = "हिंदी" only), no coins, one line why', () => oc09()],
   ['OC-10 wiring: CI offline list + CI-SPEED-1 pin', () => oc10()],
+  ['OC-11 v3: own page outside the shell, avatar menu, sign out all = logoutAction + confirm, reset e-mail, PRIVACY-1 block, no "8 years", real stats, no early username error', () => oc11()],
+  ['OC-12 generators: TS + SQL never produce a name that fails the rules', () => oc12()],
 ];
 
 const brk = (s, a, b) => {
@@ -284,6 +397,18 @@ const NCS = [
   ['N-18 the fixture without its production guard → OC-08', () => oc08(brk(SRC.fixture, 'if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();', ''))],
   ['N-19 coins in the copy → OC-09', () => oc09(SRC.copy.replace('saved: "Saved."', 'saved: "Saved. +50 coins"'))],
   ['N-20 not in the CI list → OC-10', () => oc10(SRC.ci.replace('q ONBOARD-1-C node', 'q ONBOARD-1-X node'))],
+  ['N-21 the language action writes username too → OC-05', () => oc05(brk(SRC.actions, '.update({ language_preference: input.language }', '.update({ language_preference: input.language, username: "x" }'))],
+  ['N-22 another action writes language_preference → OC-05', () => oc05(brk(SRC.actions, '.update({ avatar_choice: input.choice,', '.update({ avatar_choice: input.choice, language_preference: "hi",'))],
+  ['N-23 a v3 route dropped from SIGNED_IN_ROUTES → OC-06', () => oc06(brk(SRC.routes, '  { route: "/profile", enabled: () => isProfilesEnabled() },\n', ''))],
+  ['N-24 a category page without the guard → OC-06', () => oc06(SRC.routes, undefined, SRC.guard, { '/settings/billing': brk(SRC['v3:/settings/billing'], 'await settingsCategoryPage("/settings/billing")', 'await Promise.resolve(null as never)') })],
+  ['N-25 the old /settings/profile redirects without the session check → OC-06', () => { const keep = SRC.oldProfile; SRC.oldProfile = brk(keep, 'if (session.state === "none")', 'if (false)'); try { return oc06(); } finally { SRC.oldProfile = keep; } }],
+  ['N-26 the settings branch keeps the dashboard <main> → OC-11', () => oc11({ ...SRC, shell: brk(SRC.shell, '        {skip}\n        {content}\n', '        {skip}\n        <main id="main-content" tabIndex={-1}>{content}</main>\n') })],
+  ['N-27 "Study preferences" back in the avatar menu → OC-11', () => oc11({ ...SRC, studentNav: brk(SRC.studentNav, 'key: "settings", href: "/settings"', 'key: "studyPreferences", href: "/onboarding"') })],
+  ['N-28 sign out of all devices without the confirm step → OC-11', () => oc11({ ...SRC, signOutAll: brk(SRC.signOutAll, 'useState(false)', 'useState(true)') })],
+  ['N-29 "8 years" back in the delete note → OC-11', () => oc11({ ...SRC, copy: SRC.copy + '\nconst x = "kept for 8 years";' })],
+  ['N-30 a rule error shown before the student edits → OC-11', () => oc11({ ...SRC, usernameForm: brk(SRC.usernameForm, '(settled ? USERNAME_COPY.results[local] : null)', 'USERNAME_COPY.results[local]') })],
+  ['N-31 the TS generator returns without the rule check → OC-12', () => oc12(brk(SRC.username, 'if (checkUsername(name) === "OK") return name;', 'return name;'), S12.sql, { ...USER, autoUsernameCandidate: (r = Math.random, d = 4) => { const a = USER.AUTO_ANIMALS[Math.min(9, Math.floor(r() * 10))]; return `${a}_${String(Math.floor(r() * 10 ** d)).padStart(d, '0')}`; } })],
+  ['N-32 the SQL generator exits without the rule check → OC-12', () => oc12(SRC.username, brk(S12.sql, "EXIT WHEN public.fn_username_rule_check(v_name) = 'OK'\n              AND", 'EXIT WHEN'))],
 ];
 
 let failed = 0;

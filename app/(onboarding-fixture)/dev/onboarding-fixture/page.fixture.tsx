@@ -82,7 +82,6 @@ export default async function OnboardingFixturePage({ searchParams }: { searchPa
       paywall={Promise.resolve(false)}
       pathname={pathname}
       lessonCoins={false}
-      studyPreferencesLabel="Study preferences"
       footer={<StudentFooter />}
     >
       {body}

@@ -132,7 +132,7 @@ function checkStudentItems(snSrc) {
     SN.studentItems(L.NAV_EN, f).forEach((i) => links.add(i.href));
     const b = SN.bottomItems(L.NAV_EN, f);
     [...b.tabs, ...b.more].forEach((i) => links.add(i.href));
-    SN.accountLinks(L.NAV_EN, { name: 'X', isStaff: true, profile: true, studyPreferences: true }, f, 'Study preferences', true).forEach((l) => links.add(l.href));
+    SN.accountLinks(L.NAV_EN, { name: 'X', isStaff: true, profile: true, settings: true }, f, true).forEach((l) => links.add(l.href));
   }
   links.add('/help');
   const bad = [...links].filter((h) => !routeExists(h));
@@ -172,11 +172,14 @@ function checkAccountMenu(snSrc, ss = SRC.ss) {
   const why = [];
   const SN = loadSn(snSrc);
   const L = loadTs(LB_REL);
-  const keys = (a, f, sheet) => SN.accountLinks(L.NAV_EN, a, f, 'Study preferences', sheet).map((l) => l.key).join(',');
-  const student = { name: 'Asha Verma', isStaff: false, profile: false, studyPreferences: false };
-  const staff = { name: 'Admin', isStaff: true, profile: true, studyPreferences: true };
+  const keys = (a, f, sheet) => SN.accountLinks(L.NAV_EN, a, f, sheet).map((l) => l.key).join(',');
+  const student = { name: 'Asha Verma', isStaff: false, profile: false, settings: false };
+  const staff = { name: 'Admin', isStaff: true, profile: true, settings: true };
   if (keys(student, FLAGS[0], false) !== 'help') why.push(`student, flags off, payments off: ${keys(student, FLAGS[0], false)}`);
-  if (keys(staff, FLAGS[1], false) !== 'profile,studyPreferences,help,billing,admin') why.push(`staff, flags on, payments on: ${keys(staff, FLAGS[1], false)}`);
+  if (keys(staff, FLAGS[1], false) !== 'profile,settings,help,billing,admin') why.push(`staff, flags on, payments on: ${keys(staff, FLAGS[1], false)}`);
+  // ONBOARD-1 Phase C v3 (owner 24 Dec 2026): Profile and Settings are separate pages; "Study preferences" removed
+  const hrefs = Object.fromEntries(SN.accountLinks(L.NAV_EN, staff, FLAGS[1], false).map((l) => [l.key, l.href]));
+  if (hrefs.profile !== "/profile" || hrefs.settings !== "/settings" || L.NAV_EN.settings !== "Settings") why.push(`Profile → /profile, Settings → /settings: ${JSON.stringify(hrefs)}`);
   // LEARN-CANONICAL L2: Mistake Vault moved from the avatar sheet to the bar's More sheet — the avatar sheet adds nothing
   if (keys(student, FLAGS[0], true) !== 'help') why.push(`the avatar sheet adds an item (Mistake Vault is under More): ${keys(student, FLAGS[0], true)}`);
   if (!/import \{ logoutAction \} from "@\/app\/\(site\)\/auth\/actions";/.test(ss) || !/<form action=\{logoutAction\} className="cl-ss__outf">\s*<button type="submit" className="cl-ss__out" data-sign-out="">/.test(ss)) why.push('Sign out must be the existing sign-out form (logoutAction), unchanged');
@@ -191,7 +194,7 @@ function checkStudentRender(snSrc, ssSrc) {
   const stubs = { ...STUBS, '@/app/(site)/auth/actions': { logoutAction: async () => {} }, './student-nav-enhancer': { StudentNavEnhancer: () => null }, './coin-balance': { CoinBalance: () => null }, '@/lib/nav/student-nav': SN };
   const SS = loadTs(SS_REL, ssSrc, stubs);
   const L = loadTs(LB_REL);
-  const props = { t: L.NAV_EN, account: { name: 'Asha Verma', isStaff: false, profile: true, studyPreferences: false }, flags: { practice: true, payments: false }, paywall: Promise.resolve(false), pathname: '/mistakes/drill', lessonCoins: false, studyPreferencesLabel: 'Study preferences', footer: React.createElement('footer', null, 'f'), children: React.createElement('h1', null, 'Page') };
+  const props = { t: L.NAV_EN, account: { name: 'Asha Verma', isStaff: false, profile: true, settings: false }, flags: { practice: true, payments: false }, paywall: Promise.resolve(false), pathname: '/mistakes/drill', lessonCoins: false, footer: React.createElement('footer', null, 'f'), children: React.createElement('h1', null, 'Page') };
   const html = renderToStaticMarkup(React.createElement(SS.StudentShell, props));
   if (count(html, /<aside class="cl-ss__side" aria-label="Student">/g) !== 1 || count(html, /<header class="cl-ss__top"/g) !== 1 || count(html, /<main id="main-content"/g) !== 1 || count(html, /<nav class="cl-ss__bar" aria-label="Student"/g) !== 1) why.push('one sidebar, one top bar, one main, one bottom bar');
   if (count(html, /<h1\b/g) !== 1) why.push(`the shell adds a heading (h1 count ${count(html, /<h1\b/g)})`);
@@ -467,7 +470,7 @@ function checkA11y(src) {
     const why = checkProChip(SRC.ss, SRC.policy, SRC.app);
     assert(why.length === 0, why.join('; '));
   });
-  await test('N-16 avatar menu / sheet: Profile, Study preferences, Help, Billing (payments), Admin studio (staff), Language, Sign out (existing flow); no bell', () => {
+  await test('N-16 avatar menu / sheet: Profile, Settings, Help, Billing (payments), Admin studio (staff), Language, Sign out (existing flow); no bell', () => {
     const why = checkAccountMenu();
     assert(why.length === 0, why.join('; '));
   });

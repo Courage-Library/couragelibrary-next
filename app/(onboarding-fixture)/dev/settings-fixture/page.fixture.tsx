@@ -1,27 +1,31 @@
 import { notFound } from "next/navigation";
-import { StudentShell } from "@/components/nav/student-shell";
 import { StudentFooter } from "@/components/footer/student-footer";
-import { navLabels } from "@/content/nav/labels";
-import { SettingsFrame } from "@/components/settings/settings-frame";
+import { SettingsTopBar } from "@/components/settings/settings-top-bar";
+import { CategoryList, ScreenCard, SettingsColumns, CategoryTitle } from "@/components/settings/settings-frame";
+import { AccountView, BillingView, HelpView, NotificationsView, PreparationView, VisibilitySection } from "@/components/settings/category-views";
+import { PrivacySettingsSection } from "@/components/privacy/privacy-settings-section";
+import { ProfileView } from "@/components/settings/profile-view";
 import { MyExamsForm } from "@/components/settings/my-exams-form";
 import { UsernameForm } from "@/components/settings/username-form";
 import { StudyPlanForm } from "@/components/settings/study-plan-form";
 import { AboutForm } from "@/components/settings/about-form";
 import { AvatarForm } from "@/components/settings/avatar-form";
-import { settingsGroups, type SettingsKey } from "@/lib/settings/nav";
-import { examDateLines, studyPlanExams } from "@/lib/settings/views";
+import { SETTINGS_COPY } from "@/content/settings";
+import { examsValue, settingsCategories, type SettingsCategory } from "@/lib/settings/nav";
+import { examDateLines, profileExams, studyPlanExams, studyPlanValue } from "@/lib/settings/views";
 import { maxOwnDate, type OfficialDate } from "@/lib/settings/study-plan";
 import { todayInIndia, type ListedExam } from "@/lib/onboarding/schema";
 
 /**
- * ONBOARD-1 Phase C test fixture: the REAL settings sub-pages (mockup approved 21 Dec 2026) inside THE student shell, with
- * made-up data, for the owner's phone + desktop screenshots, English and Hindi medium (screenshots-prefer-fixtures).
- * Safety (no production data, ever):
+ * ONBOARD-1 Phase C v3 test fixture: the REAL Settings categories, Profile and sub-pages (v3 approved 24 Dec 2026) in THE
+ * settings frame (slim top bar), with made-up data, for the owner's phone + desktop screenshots, English and Hindi medium
+ * (screenshots-prefer-fixtures). Safety (no production data, ever):
  *   - a route only in a build made with EXAM_UX_FIXTURE=1 (next.config pageExtensions) — never in a deployed build; and a
  *     404 on a production deployment anyway (defence in depth)
- *   - no session, no server read: every value below is synthetic ("Fixture Student", eagle_4821, fake ids); no button is
- *     pressed by the capture (without a session every save answers "NOT_SIGNED_IN")
- * ?screen= exams (default) | username | study | about | avatar   &medium= en (default) | hi
+ *   - no session, no server read: every value below is synthetic ("jan8••••@example.com", eagle_4821, fake ids); no button
+ *     is pressed by the capture (without a session every save answers "NOT_SIGNED_IN")
+ * ?screen= settings (default) | account | preparation | privacy | billing | notifications | help | profile | exams | study |
+ *          username | about | avatar   &medium= en | hi   &legacy=1 (an old aspirant_ name)   &empty=1 (a new student)
  */
 export const dynamic = "force-dynamic";
 
@@ -37,7 +41,7 @@ const CATEGORIES = [
   { slug: "defence", name: "Defence" },
   { slug: "police", name: "Police" },
 ];
-const KEYS: Record<string, SettingsKey> = { exams: "exams", username: "username", study: "studyPlan", about: "about", avatar: "avatar" };
+const CATEGORY_SCREENS: SettingsCategory[] = ["account", "preparation", "privacy", "billing", "notifications", "help"];
 
 /** a fake official window ~6 months ahead (tentative), so the screens show every date state whatever today is */
 function fakeOfficial(today: string): Record<string, OfficialDate | null> {
@@ -48,45 +52,95 @@ function fakeOfficial(today: string): Record<string, OfficialDate | null> {
   return { "ssc-cgl": { start, end: d.toISOString().slice(0, 10), tentative: true }, "ssc-gd": null, "ssc-chsl": null };
 }
 
-export default async function SettingsFixturePage({ searchParams }: { searchParams: Promise<{ screen?: string; medium?: string }> }) {
+export default async function SettingsFixturePage({ searchParams }: { searchParams: Promise<{ screen?: string; medium?: string; legacy?: string; empty?: string }> }) {
   if (process.env.VERCEL_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const sp = await searchParams;
-  const key = KEYS[sp.screen ?? "exams"] ?? "exams";
+  const screen = sp.screen ?? "settings";
   const language = sp.medium === "hi" ? "hi" : "en";
+  const username = sp.legacy === "1" ? "aspirant_092899" : "eagle_4821";
+  const empty = sp.empty === "1";
   const today = todayInIndia();
   const picks = ["ssc-cgl", "ssc-gd"];
   const official = fakeOfficial(today);
-  const ownExamDates: Record<string, string> = {};
-  const view = { exams: EXAMS, picks, official, ownExamDates, today };
-  const groups = settingsGroups({ picks, exams: EXAMS, language, dailyMinutes: 60, qualification: "graduate", homeState: "UP", avatarChoice: null, username: "eagle_4821" });
+  const view = { exams: EXAMS, picks, official, ownExamDates: {} as Record<string, string>, today };
+  const categories = settingsCategories(username);
+  const account = <AccountView email="jan8••••@example.com" methods={{ google: true, email: false }} username={username} />;
 
-  const body =
-    key === "username" ? (
-      <UsernameForm username="eagle_4821" usernameChangedAt={null} />
-    ) : key === "studyPlan" ? (
-      <StudyPlanForm minutes={60} exams={studyPlanExams(view)} today={today} maxDate={maxOwnDate(today)} />
-    ) : key === "about" ? (
-      <AboutForm qualification="graduate" homeState="UP" />
-    ) : key === "avatar" ? (
-      <AvatarForm choice={null} username="eagle_4821" />
-    ) : (
-      <MyExamsForm exams={EXAMS} categories={CATEGORIES} initialPicks={picks} dateLines={examDateLines(view)} />
+  const category = (key: SettingsCategory) => {
+    if (key === "account") return account;
+    if (key === "preparation") return <PreparationView onboarding language={language} examsValue={examsValue(picks, EXAMS)} studyValue={studyPlanValue({ ...view, minutes: 60 })} />;
+    if (key === "privacy")
+      return (
+        <>
+          <CategoryTitle>{SETTINGS_COPY.categories.privacy}</CategoryTitle>
+          <VisibilitySection username={username} profilePublic={false} adultConfirmed={false} leaderboardOptIn={false} />
+          <PrivacySettingsSection />
+        </>
+      );
+    if (key === "billing") return <BillingView />;
+    if (key === "notifications") return <NotificationsView />;
+    return <HelpView reportHref="/help/tickets" />;
+  };
+
+  let body: React.ReactNode;
+  if (screen === "settings") {
+    body = (
+      <>
+        <div className="mx-auto max-w-xl px-4 py-6 lg:hidden">
+          <CategoryList categories={categories} />
+        </div>
+        <div className="hidden lg:block">
+          <SettingsColumns active="account" categories={categories} back={null}>
+            {account}
+          </SettingsColumns>
+        </div>
+      </>
     );
+  } else if ((CATEGORY_SCREENS as string[]).includes(screen)) {
+    const key = screen as SettingsCategory;
+    body = (
+      <SettingsColumns active={key} categories={categories}>
+        {category(key)}
+      </SettingsColumns>
+    );
+  } else if (screen === "profile") {
+    body = (
+      <ProfileView
+        username={username}
+        avatarChoice={null}
+        joinedAt="2026-12-03T10:00:00Z"
+        exams={empty ? [] : profileExams(view)}
+        stats={empty ? { mocks: 0, accuracy: null, streak: 0, lessons: 0 } : { mocks: 12, accuracy: 64, streak: 7, lessons: 18 }}
+        qualification="graduate"
+        homeState="UP"
+      />
+    );
+  } else {
+    const sub =
+      screen === "username" ? (
+        <UsernameForm username={username} usernameChangedAt={null} />
+      ) : screen === "study" ? (
+        <StudyPlanForm minutes={60} exams={studyPlanExams(view)} today={today} maxDate={maxOwnDate(today)} />
+      ) : screen === "about" ? (
+        <AboutForm qualification="graduate" homeState="UP" />
+      ) : screen === "avatar" ? (
+        <AvatarForm choice={null} username={username} />
+      ) : (
+        <MyExamsForm exams={EXAMS} categories={CATEGORIES} initialPicks={picks} dateLines={examDateLines(view)} />
+      );
+    const prep = screen === "study" || screen === "exams" || !["username", "about", "avatar"].includes(screen);
+    body = (
+      <SettingsColumns active={prep ? "preparation" : null} categories={categories} back={prep ? "preparation" : "profile"}>
+        <ScreenCard>{sub}</ScreenCard>
+      </SettingsColumns>
+    );
+  }
 
   return (
-    <StudentShell
-      t={navLabels("en")}
-      account={{ name: "Fixture Student", isStaff: false }}
-      flags={{ practice: true, payments: false }}
-      paywall={Promise.resolve(false)}
-      pathname={`/settings/${sp.screen === "study" ? "study-plan" : (sp.screen ?? "exams")}`}
-      lessonCoins={false}
-      studyPreferencesLabel="Study preferences"
-      footer={<StudentFooter />}
-    >
-      <SettingsFrame active={key} groups={groups}>
-        {body}
-      </SettingsFrame>
-    </StudentShell>
+    <div className="flex min-h-dvh flex-col bg-cl-cloud">
+      <SettingsTopBar avatarChoice={null} username={username} />
+      <main className="flex-1">{body}</main>
+      <StudentFooter />
+    </div>
   );
 }
