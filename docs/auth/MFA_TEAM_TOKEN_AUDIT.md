@@ -93,4 +93,4 @@ Closed (owner 2026-12-21, EDITOR-LIVE-E07): `scripts/test_gap2_4b_editor.cjs` wa
 mode archived leftover QA drafts as the QA admin with an AAL1 token in a committed transaction. The mode is dropped; the
 script is offline only and sets no claims any more (CI coverage unchanged: EDITOR offline, GAP2-4A, RLS P-8).
 
-Totals: 25 converted, 4 service-only refusal, 32 not team, 0 open.
+Totals: 25 converted, 4 service-only refusal, 33 not team, 0 open.

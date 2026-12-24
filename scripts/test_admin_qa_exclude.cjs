@@ -143,7 +143,7 @@ test('AX-5 negative controls: each broken variant is caught', () => {
     ['rollback without chain line', () => checkRollback(mut('rb', '-- ROLLBACK-CHAIN: run first: none\n', ''))],
     ['allow-list max raised by one more', () => checkAllowlist(mut('allow', '"total": 158', '"total": 159'))],
     ['a later raise without its rule line', () => checkAllowlist(mut('allow', '"MOCK-SAFETY-1 (migration 160, owner GO 2026-12-06): max total raised', '"MOCK-SAFETY-1 (migration 160): max total raised'))],
-    ['B-service raised beyond the documented raise', () => checkAllowlist(mut('allow', '"B-service": 50', '"B-service": 51'))],
+    ['B-service raised beyond the documented raise', () => checkAllowlist(mut('allow', '"B-service": 51', '"B-service": 52'))],
     ['allow-list entry with a client grant', () => checkAllowlist(mut('allow', '"client": [],\n   "search_path": "public, pg_temp",\n   "reason": "ADMIN-QA-EXCLUDE (152)', '"client": ["authenticated"],\n   "search_path": "public, pg_temp",\n   "reason": "ADMIN-QA-EXCLUDE (152)'))],
     ['live gate not wired', () => checkWiring(mut('wf', '"$Q ADMIN-QA-EXCLUDE-LIVE -- node scripts/live/test_admin_qa_exclude.cjs"', '"$Q X -- node x.cjs"'))],
   ];
