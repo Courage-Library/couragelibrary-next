@@ -34,7 +34,12 @@ const ALLOW_EXACT = new Set(['admin@couragelibrary.com', 'audit@couragelibrary.c
 // hostile open-redirect test vectors (userinfo tricks), allowed only in these files
 // (keys assembled at runtime so this file itself carries no address literal)
 const at = (local, domain) => `${local}@${domain}`;
-const ALLOW_IN_FILE = { [at('login', 'evil.com')]: ['scripts/test_sec1d_redirects.cjs', 'docs/reports/sec/SEC1D_REDIRECTS_ROLES_REPORT.md'] };
+const ALLOW_IN_FILE = {
+  [at('login', 'evil.com')]: ['scripts/test_sec1d_redirects.cjs', 'docs/reports/sec/SEC1D_REDIRECTS_ROLES_REPORT.md'],
+  // FORM-VALIDATION-STYLE (owner-set message, 24 Dec 2026): the example address in "Enter a full e-mail address, like …" —
+  // a placeholder, not a person; only in the message file and the gate that pins the message
+  [at('name', 'gmail.com')]: ['components/forms/field-check.ts', 'scripts/test_form_validation_style.cjs'],
+};
 const SKIP_EXT = /\.(png|jpe?g|gif|webp|ico|svg|pdf|woff2?|ttf|otf|zip|gz|mp4|webm|mp3|lockb)$/i;
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;

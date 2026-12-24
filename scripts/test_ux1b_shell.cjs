@@ -176,7 +176,7 @@ test('U-3 shell structure: skip link, one main, landmarks, dialog-based menus, s
   assert(/<header className="cl-vh"/.test(vh) && /<nav className="cl-vh__nav" aria-label=\{t\.mainNav\}>/.test(vh) && /<header className="cl-ss__top"/.test(student) && /<aside className="cl-ss__side" aria-label=\{t\.studentNav\}>/.test(student), 'header / nav landmarks');
   // menus: native <details> (work without JS) + the enhancers' focus trap / Esc (replaces the Dialog sheets)
   assert(/<details className="cl-vh__drawer"/.test(vh) && /<details className="cl-ss__acct"/.test(student) && /e\.key === "Tab"/.test(read('components/nav/visitor-nav-enhancer.tsx')) && /e\.key === "Tab"/.test(read('components/nav/student-nav-enhancer.tsx')), 'menus must trap focus (native <details> + enhancer)');
-  assert(/!account && !pathname\.startsWith\("\/admin"\) && <SignedOutHeader/.test(shell) && /if \(account && !pathname\.startsWith\("\/admin"\)\)/.test(shell), 'no visitor header / student shell in admin');
+  assert(/!account && !pathname\.startsWith\("\/admin"\) && <SignedOutHeader/.test(shell) && /if \(account && !pathname\.startsWith\("\/admin"\) && !authPage\)/.test(shell), 'no visitor header / student shell in admin');
   assert(/<nav className="cl-ss__bar" aria-label=\{t\.studentNav\}/.test(student) && /aria-current=\{current \? "page" : undefined\}/.test(student), 'bottom nav landmark + aria-current');
   const css = read('app/nav-student.css');
   assert(/height: calc\(68px \+ env\(safe-area-inset-bottom, 0px\)\);/.test(css) && /\.cl-ss__col \{\s+padding-bottom: calc\(68px \+ env\(safe-area-inset-bottom, 0px\)\);/.test(css), 'safe-area padding and content cleared above the bar');

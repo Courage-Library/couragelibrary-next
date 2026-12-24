@@ -169,7 +169,8 @@ const VALID = [
     const { loginAction } = require(path.join(ROOT, 'app/(site)/auth/actions.ts'));
     const run = async (next) => {
       const fd = new FormData(); fd.set('email', 'a@b.test'); fd.set('password', 'x'); if (next !== undefined) fd.set('next', next);
-      try { return { result: await loginAction(null, fd) }; } catch (e) { if (e instanceof RedirectSignal) return { redirect: e.url }; throw e; }
+      // AUTH-SIGNED-IN-REDIRECT (owner 24 Dec 2026): a success RETURNS the safe target (full page load in the browser)
+      try { const result = await loginAction(null, fd); if (result && result.code === 'signed-in') return { redirect: result.to }; return { result }; } catch (e) { if (e instanceof RedirectSignal) return { redirect: e.url }; throw e; }
     };
     authMock.signInOk = true;
     const bad = [];

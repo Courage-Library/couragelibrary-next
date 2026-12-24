@@ -222,11 +222,11 @@ function ruleProblems(src) {
     ['checkEmail', '', M.emailEmpty],
     ['checkEmail', '   ', M.emailEmpty],
     ['checkEmail', 'jan8', M.emailFormat],
-    ['checkEmail', 'jan8@gmail', M.emailFormat],
-    ['checkEmail', '@gmail.com', M.emailFormat],
-    ['checkEmail', 'jan 8@gmail.com', M.emailFormat],
-    ['checkEmail', 'jan8@gmail.com', ''],
-    ['checkEmail', '  jan8@gmail.com  ', ''],
+    ['checkEmail', 'student@mail', M.emailFormat],
+    ['checkEmail', '@mail.test', M.emailFormat],
+    ['checkEmail', 'stu dent@mail.test', M.emailFormat],
+    ['checkEmail', 'student@mail.test', ''],
+    ['checkEmail', '  student@mail.test  ', ''],
     ['checkName', '', M.nameEmpty],
     ['checkName', '  ', M.nameEmpty],
     ['checkName', 'Asha Rao', ''],
@@ -294,7 +294,7 @@ function hookProblems(src) {
   w.render().onBlur({ target: email });
   if (w.render().errors.email !== M.emailFormat) why.push(`leaving "jan": "${w.render().errors.email}"`);
   // typing again: the message stays the field's, and clears as soon as it is fixed
-  email.value = 'jan8@gmail.com';
+  email.value = 'student@mail.test';
   w.render().onChange({ target: email });
   if (w.render().errors.email) why.push('the message did not clear once fixed');
   // submit with problems: every message, focus on the FIRST problem, nothing sent, next step not called
@@ -309,7 +309,7 @@ function hookProblems(src) {
   if (nextCalls) why.push('submit with problems went on to the captcha gate');
   if (email.focused !== 1 || pw.focused !== 0) why.push(`focus: email ${email.focused}, password ${pw.focused} (want the first problem)`);
   // check() returns the first problem in field order
-  email.value = 'jan8@gmail.com';
+  email.value = 'student@mail.test';
   if (w.render().check(form) !== pw) why.push('check() did not return the first problem');
   // a clean form: nothing prevented, the next step runs, no messages left
   pw.value = 'abcdefg1';

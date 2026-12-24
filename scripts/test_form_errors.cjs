@@ -159,7 +159,9 @@ function checkCredentials(o = {}) {
   const { errorSlot } = loadTs(ERR, o);
   assert(errorSlot('invalid-credentials') === 'password' && errorSlot('invalid-email') === 'email', `errorSlot(invalid-credentials) = ${errorSlot('invalid-credentials')}`);
   const lf = o['app/(site)/auth/login/login-form.tsx'] ?? read('app/(site)/auth/login/login-form.tsx');
-  assert(/else if \(slot === "password"\) passwordRef\.current\?\.focus\(\);/.test(lf) && /<PasswordField\s+ref=\{passwordRef\}[\s\S]{0,200}error=\{slot === "password" \? state\?\.error : null\}/.test(lf), 'sign-in: the credentials error is not on the password field / focus does not move there');
+  assert(/else if \(slot === "password"\) passwordRef\.current\?\.focus\(\);/.test(lf) && /<PasswordField\s+ref=\{passwordRef\}[\s\S]{0,200}error=\{(?:fields\.errors\.password \|\| )?\(?slot === "password" \? state\?\.error : null\)?\}/.test(lf), 'sign-in: the credentials error is not on the password field / focus does not move there');
+  // FORM-VALIDATION-STYLE (owner 24 Dec 2026): our own check (empty password) shows first on the same field; the server's
+  // credentials error still lands there
   return 'under the password field, focus moves there';
 }
 
