@@ -146,6 +146,11 @@ carries the old var name, so /api/health keeps working only if the reader accept
   words of the TOTP secret, ≤ 40 characters); WARN `QS-MFASTEPRETRY` on recovery. Pinned by AUTH-HARDEN-1 H-11b (17
   broken copies caught: no retry, unbounded retry, fixed wait, raw text / secret in the log …). The next dispatch proves it;
   the entry stays OPEN until the cause is known — read the first `text=` values.
+- **Seen again (flag ON, first `text=` values):** PAY-1 P1 dispatch 51596386273 (ae17aaf1, admin_mfa=true,
+  2026-12-24) attempt 1, shard db only: QA-SESSION-PROBE 3/4 (`QS-MFASETSESSIONFAILED-400`, Q-03). DIAG `QS-MFASTEPFAILED`
+  step=listfactors attempt=1, then step=setsession attempts 2 and 3, all status=400 code=other **text=Auth_session_missing**,
+  so the retry on a fresh client did not recover. Every other gate and job green; the owner-ordered rerun of the db job
+  was green (attempt 2). Points at the session being gone server-side (not a code or rate problem).
 - **Not yet known:** why. Candidates to check: parallel shards signing in the same QA identity at once, an Auth rate
   limit answered as 400, or a session invalidated between sign-in and listFactors. Read the response's error code
   (never the token) in `elevateToAal2` before changing anything.
