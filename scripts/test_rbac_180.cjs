@@ -154,7 +154,8 @@ function o6(s) {
   // + the LATER reviewed raise PAY-1 P1 182 (owner change B, 21 Dec 2026): +3 total, +1 client / A (fn_pro_quote), +1 B-trigger,
   // +1 B-service while both order signatures are listed, with its rule line
   const p1 = a.rules.some((r) => /^PAY-1 P1 \(migration 182, owner change B 21 Dec 2026 pre-approved at most 3 new functions; owner 21 Dec: nothing for anon\): max total \/ client_executable_callable \/ A raised by exactly 1 for fn_pro_quote /.test(r)) ? 1 : 0;
-  const want = { ...MAX_179, total: MAX_179.total + 2 + 4 * r181 + 3 * p1, client_executable_callable: MAX_179.client_executable_callable + 2 + 3 * r181 + p1, A: MAX_179.A + 2 + 3 * r181 + p1, 'B-trigger': MAX_179['B-trigger'] + p1, 'B-service': MAX_179['B-service'] + r181 + p1 };
+  const p1a = a.rules.some((r) => /^PAY-1 P1 apply \(migration 182\): max total and B-service lowered by exactly 1 for the 4-argument fn_create_pro_order /.test(r)) ? 1 : 0; // PAY-1 P1 apply: −1 total / B-service
+  const want = { ...MAX_179, total: MAX_179.total + 2 + 4 * r181 + 3 * p1 - p1a, client_executable_callable: MAX_179.client_executable_callable + 2 + 3 * r181 + p1, A: MAX_179.A + 2 + 3 * r181 + p1, 'B-trigger': MAX_179['B-trigger'] + p1, 'B-service': MAX_179['B-service'] + r181 + p1 - p1a };
   if (JSON.stringify(a.max) !== JSON.stringify(want)) bad.push(`max ${JSON.stringify(a.max)}`);
   return { ok: bad.length === 0, detail: bad.join('; ') };
 }
@@ -222,7 +223,7 @@ nc('N-4f test accounts before members (an already-member QA account refused)', o
 nc('N-5a the rollback keeps a function', o5(brk('rb', 'DROP FUNCTION IF EXISTS public.fn_team_overview();\n', '')));
 nc('N-5b no chain line', o5(brk('rb', '-- ROLLBACK-CHAIN: run first: none\n', '')));
 nc('N-6a a pending marker left behind after apply', o6({ ...SRC, allow: SRC.allow.replace(/("fn_team_overview\(\)": \{\n)/, '$1   "pending_migration": "20261220000180_team_overview_read.sql",\n') }));
-nc('N-6b max raised by 3', o6(brk('allow', '"total": 158', '"total": 159')));
+nc('N-6b max raised by 3', o6(brk('allow', '"total": 157', '"total": 158')));
 nc('N-6c anon client', o6({ ...SRC, allow: SRC.allow.replace(/("fn_team_overview\(\)": \{\n\s+"class": "A",\n\s+"client": \[\n\s+"authenticated")/, '$1,\n    "anon"') }));
 nc('N-7a the live gate without safe-net first', o7(brk('live', "require('../db/safe-net.cjs');", "require('pg');")));
 nc('N-7b the live gate lacks a refused caller', o7(brk('live', "'Admin preset'", "'Admin'")));

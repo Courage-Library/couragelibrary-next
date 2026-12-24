@@ -196,7 +196,8 @@ function a1(s) {
     // the LATER reviewed raise PAY-1 P1 182 (owner change B, 21 Dec 2026): +3 total, +1 client / A (fn_pro_quote,
     // authenticated only), +1 B-trigger, +1 B-service while both order signatures are listed — only with its own rule line
     const p1 = a.rules.some((r) => /^PAY-1 P1 \(migration 182, owner change B 21 Dec 2026 pre-approved at most 3 new functions; owner 21 Dec: nothing for anon\): max total \/ client_executable_callable \/ A raised by exactly 1 for fn_pro_quote /.test(r)) ? 1 : 0;
-    const want = { ...b, total: b.total + 5 + r180 + 4 * r181 + 3 * p1, client_executable_callable: b.client_executable_callable + 1 + r180 + 3 * r181 + p1, anon_or_public: b.anon_or_public + 1, A: b.A + 1 + r180 + 3 * r181 + p1, 'B-trigger': b['B-trigger'] + p1, 'B-service': b['B-service'] + 4 + r181 + p1 };
+    const p1a = a.rules.some((r) => /^PAY-1 P1 apply \(migration 182\): max total and B-service lowered by exactly 1 for the 4-argument fn_create_pro_order /.test(r)) ? 1 : 0; // PAY-1 P1 apply: −1 total / B-service
+    const want = { ...b, total: b.total + 5 + r180 + 4 * r181 + 3 * p1 - p1a, client_executable_callable: b.client_executable_callable + 1 + r180 + 3 * r181 + p1, anon_or_public: b.anon_or_public + 1, A: b.A + 1 + r180 + 3 * r181 + p1, 'B-trigger': b['B-trigger'] + p1, 'B-service': b['B-service'] + 4 + r181 + p1 - p1a };
     if (JSON.stringify(a.max) !== JSON.stringify(want)) bad.push(`max ${JSON.stringify(a.max)} ≠ documented ${JSON.stringify(want)}`);
   }
   return { ok: bad.length === 0, detail: bad.join('; ') };

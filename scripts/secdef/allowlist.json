@@ -43,16 +43,17 @@
   "RBAC-FIX 179 (owner GO 20 Dec 2026, docs/auth/RBAC_FIX_DESIGN.md §4b/§7/§9): max total raised by exactly 5 (fn_is_team + 4 *_self helpers, class A, authenticated only); the 4 two-argument faculty / member helpers move A → B-service (client EXECUTE revoked, G6): A and client_executable_callable net +1 (+5 − 4), B-service +4; anon_or_public raised by exactly 1 for fn_has_permission (anon EXECUTE, public_ok: policies TO public evaluate it; always false for anon). Before: {\"total\":144,\"client_executable_callable\":68,\"anon_or_public\":10,\"A\":68,\"C\":0,\"B-trigger\":18,\"B-service\":45,\"B-internal\":1}",
   "RBAC-RB 180 (owner GO 20 Dec 2026, docs/auth/RBAC_FIX_DESIGN.md §13): max total / client_executable_callable / A raised by exactly 2 for fn_team_overview and fn_team_find_account — NEW reviewed client entrypoints (authenticated only, auth.uid() only; both return nothing unless fn_is_owner(), MFA included; the overview masks e-mails in the database; find_account is one exact e-mail, equality only, reason + user id only); anon_or_public / B-service unchanged; 180 applied 23 Dec 2026; its pending_migration markers are removed. Before: {\"total\":149,\"client_executable_callable\":69,\"anon_or_public\":11,\"A\":69,\"C\":0,\"B-trigger\":18,\"B-service\":49,\"B-internal\":1}",
   "PRIVACY-1 181 (owner decision #123, mockup #127 approved 21 Dec 2026, docs/legal/ACCOUNT_DELETION_DESIGN_2.md): max total / client_executable_callable / A raised by exactly 3 for fn_request_account_deletion, fn_restore_account and fn_account_deletion_status — NEW reviewed client entrypoints (authenticated only, auth.uid() only; the request needs the ticked box and a fresh first-factor sign-in); and max total raised by exactly 1 and B-service by 1 for fn_erase_next_account (service_role only, one request per call); anon_or_public unchanged; fn_public_identities is replaced IN PLACE (same signature, class, search_path and grants); the INVOKER helpers fn_account_deletion__blocker, fn_account_deletion__fresh_signin and fn_account_deletion__redact_payload are not listed (no EXECUTE for any client role); 181 applied 23 Dec 2026; its pending_migration markers are removed. Before: {\"total\":151,\"client_executable_callable\":71,\"anon_or_public\":11,\"A\":71,\"C\":0,\"B-trigger\":18,\"B-service\":49,\"B-internal\":1}",
-  "PAY-1 P1 (migration 182, owner change B 21 Dec 2026 pre-approved at most 3 new functions; owner 21 Dec: nothing for anon): max total / client_executable_callable / A raised by exactly 1 for fn_pro_quote (authenticated only, the confirm-step quote for the caller, search_path \"\"); anon_or_public unchanged; max total raised by exactly 2 more for fn_exam_pass_follow_cycle (B-trigger +1; no EXECUTE for any role) and the 6-argument fn_create_pro_order (B-service by 1, ONLY while both signatures are listed: 182 DROPs the 4-argument one and CREATEs the 6-argument one, + p_exam_cycle_id + p_expected_amount_paise, same class B-service, service_role only; the apply change removes the 4-argument entry and takes that 1 back off total and B-service, ONBOARD-1 177 precedent). fn_fulfil_pro_order is replaced in place (same signature, class, grants). fn_founding_status, fn_pro_quote_for, fn_pro_sellable_cycles and fn_pro_exam_pass_end are SECURITY INVOKER, service_role only (not listed). The 3 new entries carry pending_migration 182"
+  "PAY-1 P1 (migration 182, owner change B 21 Dec 2026 pre-approved at most 3 new functions; owner 21 Dec: nothing for anon): max total / client_executable_callable / A raised by exactly 1 for fn_pro_quote (authenticated only, the confirm-step quote for the caller, search_path \"\"); anon_or_public unchanged; max total raised by exactly 2 more for fn_exam_pass_follow_cycle (B-trigger +1; no EXECUTE for any role) and the 6-argument fn_create_pro_order (B-service by 1, ONLY while both signatures are listed: 182 DROPs the 4-argument one and CREATEs the 6-argument one, + p_exam_cycle_id + p_expected_amount_paise, same class B-service, service_role only; the apply change removes the 4-argument entry and takes that 1 back off total and B-service, ONBOARD-1 177 precedent). fn_fulfil_pro_order is replaced in place (same signature, class, grants). fn_founding_status, fn_pro_quote_for, fn_pro_sellable_cycles and fn_pro_exam_pass_end are SECURITY INVOKER, service_role only (not listed). The 3 new entries carry pending_migration 182",
+  "PAY-1 P1 apply (migration 182): max total and B-service lowered by exactly 1 for the 4-argument fn_create_pro_order — 182 DROPped it and CREATEd the 6-argument signature (same class B-service, service_role only); its entry is removed after the apply, taking back the \"+1 while both signatures are listed\" of the PAY-1 P1 line; the pending_migration markers of the 3 new entries are removed (ONBOARD-1 177 precedent)"
  ],
  "max": {
-  "total": 158,
+  "total": 157,
   "client_executable_callable": 75,
   "anon_or_public": 11,
   "A": 75,
   "C": 0,
   "B-trigger": 19,
-  "B-service": 51,
+  "B-service": 50,
   "B-internal": 1
  },
  "public_ok": [
@@ -758,12 +759,6 @@
    "search_path": "\"\"",
    "reason": "F9-B (architect GO, migration 114): service-role-only payment RPC; REVOKE ALL FROM PUBLIC/anon/authenticated, EXECUTE to service_role only; called by the server (order action / verify route / webhook / admin action) after its own auth + HMAC checks; canonical Pro check (read-only boolean)"
   },
-  "fn_create_pro_order(p_user_id uuid, p_plan_code text, p_idempotency_key text, p_gateway_mode text)": {
-   "class": "B-service",
-   "client": [],
-   "search_path": "\"\"",
-   "reason": "F9-B (architect GO, migration 114): service-role-only payment RPC; REVOKE ALL FROM PUBLIC/anon/authenticated, EXECUTE to service_role only; called by the server (order action / verify route / webhook / admin action) after its own auth + HMAC checks; creates a PRO_PLAN order from the server plan version (18+, idempotent, rate-limited, founding limit); price never from the client; PAY-1 P1 (migration 182) DROPs this signature: remove this entry and lower max total / B-service by 1 right after 182 is applied"
-  },
   "fn_attach_gateway_order(p_order_id uuid, p_user_id uuid, p_gateway_order_id text)": {
    "class": "B-service",
    "client": [],
@@ -1162,8 +1157,7 @@
    "class": "B-service",
    "client": [],
    "search_path": "\"\"",
-   "reason": "PAY-1 P1 (migration 182, owner 21 Dec 2026): replaces the 149 signature (DROP + CREATE, + p_exam_cycle_id, + p_expected_amount_paise: charges only the amount the student confirmed, else PRICE_CHANGED — owner 21 Dec); same class B-service, service_role only, search_path \"\"; called by the server order action after its own auth; price from fn_pro_quote_for (founding seat / Yearly lock / list) — never from the client; race-safe founding lock (founding_offer FOR UPDATE)",
-   "pending_migration": "182"
+   "reason": "PAY-1 P1 (migration 182, owner 21 Dec 2026): replaces the 149 signature (DROP + CREATE, + p_exam_cycle_id, + p_expected_amount_paise: charges only the amount the student confirmed, else PRICE_CHANGED — owner 21 Dec); same class B-service, service_role only, search_path \"\"; called by the server order action after its own auth; price from fn_pro_quote_for (founding seat / Yearly lock / list) — never from the client; race-safe founding lock (founding_offer FOR UPDATE)"
   },
   "fn_pro_quote(p_plan_code text, p_exam_cycle_id uuid, p_gateway_mode text)": {
    "class": "A",
@@ -1171,15 +1165,13 @@
     "authenticated"
    ],
    "search_path": "\"\"",
-   "reason": "PAY-1 P1 (migration 182, owner changes A + B, 21 Dec 2026): the confirm-step price of a plan for the CALLER only (auth.uid(); no user argument, so no one can quote for another person; SIGN_IN_REQUIRED without a session); authenticated only (owner 21 Dec: no anon — visitors see prices through the server read model); wraps the service-role-only INVOKER fn_pro_quote_for; test mode only for a QA identity; read-only jsonb (price, reason, dates, sellable code)",
-   "pending_migration": "182"
+   "reason": "PAY-1 P1 (migration 182, owner changes A + B, 21 Dec 2026): the confirm-step price of a plan for the CALLER only (auth.uid(); no user argument, so no one can quote for another person; SIGN_IN_REQUIRED without a session); authenticated only (owner 21 Dec: no anon — visitors see prices through the server read model); wraps the service-role-only INVOKER fn_pro_quote_for; test mode only for a QA identity; read-only jsonb (price, reason, dates, sellable code)"
   },
   "fn_exam_pass_follow_cycle()": {
    "class": "B-trigger",
    "client": [],
    "search_path": "\"\"",
-   "reason": "PAY-1 P1 (migration 182, owner change B, 21 Dec 2026): trigger function (not callable; no EXECUTE grant at all) — AFTER UPDATE OF exam_window_end on exam_cycles: extends active Exam Pass entitlements of that cycle up to their cap (never shortens), moves later stacked periods by the same time, one audit row each",
-   "pending_migration": "182"
+   "reason": "PAY-1 P1 (migration 182, owner change B, 21 Dec 2026): trigger function (not callable; no EXECUTE grant at all) — AFTER UPDATE OF exam_window_end on exam_cycles: extends active Exam Pass entitlements of that cycle up to their cap (never shortens), moves later stacked periods by the same time, one audit row each"
   }
  }
 }

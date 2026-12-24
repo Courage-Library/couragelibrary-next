@@ -190,10 +190,12 @@ const RULES = {
       'DROP FUNCTION public.fn_create_pro_order(uuid, text, text, text, uuid, integer)', 'DROP TABLE public.founding_seats']) if (!s.rb.includes(x)) p.push(`missing: ${x}`);
     return p;
   },
-  'S-1 SECDEF allow-list: fn_pro_quote (authenticated) + trigger + the 6-argument order entry, pending 182; founding status not listed; nothing in public_ok; the 4-argument entry kept until the apply': (s) => {
+  'S-1 SECDEF allow-list: fn_pro_quote (authenticated) + trigger + the 6-argument order entry, pending 182 until the apply (then no marker, the 4-argument entry removed + the apply rule line); founding status not listed; nothing in public_ok': (s) => {
     const p = [];
     let j;
     try { j = JSON.parse(s.allow); } catch { return ['allow-list is not JSON']; }
+    // §16.7: after 182 is APPLIED the apply rule line is present — the markers and the 4-argument entry are gone
+    const applied = j.rules.some((r) => /^PAY-1 P1 apply \(migration 182\): max total and B-service lowered by exactly 1 for the 4-argument fn_create_pro_order /.test(r));
     const want = {
       'fn_pro_quote(p_plan_code text, p_exam_cycle_id uuid, p_gateway_mode text)': { class: 'A', client: ['authenticated'] },
       'fn_exam_pass_follow_cycle()': { class: 'B-trigger', client: [] },
@@ -202,14 +204,16 @@ const RULES = {
     for (const [sig, w] of Object.entries(want)) {
       const e = j.functions[sig];
       if (!e) { p.push(`${sig} not listed`); continue; }
-      if (e.class !== w.class || JSON.stringify(e.client) !== JSON.stringify(w.client) || e.search_path !== '""' || e.pending_migration !== '182') p.push(`${sig}: ${JSON.stringify(e).slice(0, 160)}`);
+      if (e.class !== w.class || JSON.stringify(e.client) !== JSON.stringify(w.client) || e.search_path !== '""' || (applied ? 'pending_migration' in e : e.pending_migration !== '182')) p.push(`${sig}: ${JSON.stringify(e).slice(0, 160)}`);
     }
     const pend = Object.entries(j.functions).filter(([, e]) => e.pending_migration === '182').map(([k]) => k);
-    if (pend.length !== 3) p.push(`pending 182 entries: ${pend.length} (exactly 3)`);
+    if (pend.length !== (applied ? 0 : 3)) p.push(`pending 182 entries: ${pend.length} (exactly ${applied ? 0 : 3})`);
     if (Object.keys(j.functions).some((k) => k.startsWith('fn_founding_status('))) p.push('fn_founding_status is listed (it is INVOKER, service_role only)');
     const pub = j.public_ok.filter((x) => /fn_pro_quote|fn_founding_status|fn_create_pro_order|fn_exam_pass/.test(x));
     if (pub.length) p.push(`182 functions in public_ok: ${pub.join(', ')}`);
-    if (!j.functions['fn_create_pro_order(p_user_id uuid, p_plan_code text, p_idempotency_key text, p_gateway_mode text)']) p.push('the 4-argument entry was removed before the apply');
+    const four = !!j.functions['fn_create_pro_order(p_user_id uuid, p_plan_code text, p_idempotency_key text, p_gateway_mode text)'];
+    if (!applied && !four) p.push('the 4-argument entry was removed before the apply');
+    if (applied && four) p.push('the 4-argument entry is still listed after the apply');
     if (!j.rules.some((r) => r.startsWith('PAY-1 P1 (migration 182'))) p.push('no PAY-1 P1 rule line');
     return p;
   },
@@ -307,7 +311,8 @@ const NC = [
   ['M-6', 'the quote reads exam_cycles itself', () => mut('mig', 'FROM public.fn_pro_sellable_cycles(p_gateway_mode = \'test\') s WHERE s.exam_cycle_id = p_exam_cycle_id;', 'FROM public.exam_cycles s WHERE s.id = p_exam_cycle_id;')],
   ['M-6', 'the trigger may shorten', () => mut('mig', 'IF v_target IS NOT NULL AND v_target > v_ent.expires_at THEN', 'IF v_target IS NOT NULL THEN')],
   ['R-1', 'the rollback keeps the seats table', () => mut('rb', 'DROP TABLE public.founding_seats;', '')],
-  ['S-1', 'fn_pro_quote not pending', () => mut('allow', '"pending_migration": "182"', '"pending_migration": "183"')],
+  ['S-1', 'after the apply: a pending marker left on fn_pro_quote', () => mut('allow', '"fn_pro_quote(p_plan_code text, p_exam_cycle_id uuid, p_gateway_mode text)": {\n', '"fn_pro_quote(p_plan_code text, p_exam_cycle_id uuid, p_gateway_mode text)": {\n   "pending_migration": "182",\n')],
+  ['S-1', 'after the apply: the 4-argument entry still listed', () => mut('allow', '"fn_exam_pass_follow_cycle()": {', '"fn_create_pro_order(p_user_id uuid, p_plan_code text, p_idempotency_key text, p_gateway_mode text)": { "class": "B-service", "client": [], "search_path": "\\"\\"" },\n  "fn_exam_pass_follow_cycle()": {')],
   ['A-1', 'the confirm quote on the admin client with a user id', () => mut('actions', 'supabase.rpc("fn_pro_quote", {', 'supabase.rpc("fn_pro_quote_for", { p_user_id: session.user.id,')],
   ['A-1', 'the client imports pro-server', () => mut('client', 'import { createProOrderAction, quoteProPlanAction } from "./actions";', 'import { createProOrderAction, quoteProPlanAction } from "./actions";\nimport { getProPricing } from "@/lib/payments/pro-server";')],
   ['A-1', 'the pay button without the confirmed amount', () => mut('client', 'createProOrderAction(quote.planCode, keys.current[k], quote.examCycleId, quote.amountPaise)', 'createProOrderAction(quote.planCode, keys.current[k], quote.examCycleId, 0)')],
