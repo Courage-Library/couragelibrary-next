@@ -99,8 +99,9 @@ reads it. `user_onboarding.daily_minutes` is fixed to 15 / 30 / 60 / 90 / 120.
   Skip) + `created_on date`. Written only inside `fn_request_account_deletion` (new optional `p_survey jsonb`, validated
   codes) so there is exactly one row per real request and no new client entrypoint. No client SELECT. **Retention:
   12 months**, then the erase job deletes the rows.
-- **Migrations:** **186** (profile: phone check, study time) and **187** (deletion: 15 days + survey), separate rollbacks.
-  187 waits for your Privacy Policy text. Each: backup → TLS → `--pre` incl. GATE-SEARCH-WIDE → dry run → "go DB".
+- **Migrations:** **187** (profile: phone check, study time, Post-graduate) and **188** (deletion: 15 days + survey),
+  separate rollbacks. (Renumbered 25 Dec 2026, owner, relayed by the EMAIL-OTP lane: OTP-ATTEMPT-LIMIT takes 186; this
+  report first said 186 + 187.) 188 waits for your Privacy Policy text. Each: backup → TLS → `--pre` incl. GATE-SEARCH-WIDE → dry run → "go DB".
 - **Gates:** PHONE-CHECK (format, +92 / 5 digits / 0-start refused), PHONE-NO-READERS (no function / view / policy /
   public payload reads `phone`), STUDY-TIME bounds (5, 605, 12 refused; 10, 600 accepted), DEL-15 (until = now + 15 d,
   fresh sign-in still required), SURVEY (no user column, codes only, no client SELECT, one row per request), SECDEF
@@ -122,5 +123,5 @@ reads it. `user_onboarding.daily_minutes` is fixed to 15 / 30 / 60 / 90 / 120.
 1. The route plan in §2 (one catch-all + popup slot; PAGE-AUTH file mapping re-pointed, URLs unchanged).
 2. Password row: "soon", or "soon" + today's reset-link inside the popup.
 3. Delete flow: keep the fresh sign-in step and the explicit Restore tap (§3).
-4. Part B shape (§5): 186 + 187, phone as a CHECK on the existing column, survey via `fn_request_account_deletion`,
+4. Part B shape (§5): 187 + 188 (renumbered from 186 + 187), phone as a CHECK on the existing column, survey via `fn_request_account_deletion`,
    12-month retention.

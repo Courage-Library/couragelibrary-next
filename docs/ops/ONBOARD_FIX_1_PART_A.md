@@ -41,13 +41,13 @@ Design source: settings mockup v4 (artifact 24zCnfm7N8xaFBXXBNmu1h). Decisions: 
     existing `logoutAction`, unchanged).
 - **Danger zone:**
   - Deletion off: Delete → 4 survey questions (Skip / Previous) → "Are you sure?" with a required tick. The final button
-    keeps today's behaviour (the e-mail request). Answers are not stored (that is Part B, table 187).
+    keeps today's behaviour (the e-mail request). Answers are not stored (that is Part B, migration 188).
   - Deletion on: PRIVACY-1's block is shown unchanged.
 - **Preparation:**
   - Exam logos (EXAM-LOGO-1, initials fallback).
   - ⋯ menu with Make main / Remove; the only exam cannot be removed.
   - "Add an exam · N more allowed" opens a search popup.
-  - Study time: presets 30 / 60 / 90 / 120; "own time" shows "soon" until migration 186.
+  - Study time: presets 30 / 60 / 90 / 120; "own time" shows "soon" until migration 187.
   - Exam dates: Month + Day selects, no native date picker.
   - Language: a popup with a dropdown.
 - **Privacy:** the two switches, plus Qualification + state as a private "Personal details" popup.
@@ -150,8 +150,8 @@ the CI worker probe on push.
 
 ## Deviations from v4 (with reasons)
 
-1. Own study time (stepper 10 min–10 h): **"soon"**. The database takes only 15/30/60/90/120 until migration 186 (Part B).
-2. Qualification has no "Post-graduate": the column's CHECK has 10th / 12th / graduate only → **Part B adds Post-graduate to the qualification check in migration 186** (owner, 25 Dec).
+1. Own study time (stepper 10 min–10 h): **"soon"**. The database takes only 15/30/60/90/120 until migration 187 (Part B).
+2. Qualification has no "Post-graduate": the column's CHECK has 10th / 12th / graduate only → **Part B adds Post-graduate to the qualification check in migration 187** (owner, 25 Dec).
 3. Phone row: "soon" (Part B: +91 check on the existing column).
 4. Password: popup with "soon" + the existing reset-by-e-mail link (decision 2). In-app change needs the
    Reauthentication e-mail (EMAIL-OTP).
@@ -170,5 +170,7 @@ the CI worker probe on push.
 - css:/layout cap raised to 40.3 KiB = 41,267 B (not 40.5), ledger entry naming ONBOARD-FIX-1 Part A. If CI measures over
   40.3 KiB, stop and ask.
 - Security-gate changes 1–4 approved by name, exactly as reported. Any other security-gate diff = stop.
-- Part B addition: Post-graduate in the qualification check (186).
+- Part B addition: Post-graduate in the qualification check (187).
+- Migration numbers (owner, relayed by the EMAIL-OTP lane): OTP-ATTEMPT-LIMIT = 186; Part B = 187 (profile data) + 188
+  (deletion).
 - Next: the owner's screenshot OK, then "release". Queue: this lane is next.
