@@ -171,9 +171,12 @@ carries the old var name, so /api/health keeps working only if the reader accept
 
 **Priority HIGH (owner 2026-12-24):** next after ONBOARD-1 Phase C, as its own small CI-only lane.
 
-**Status (2026-12-24): fix BUILT in MFA-LIST-400-FIX** (worktree cl-mfa-list-400, branch ci/mfa-list-400-fix, local; push on
-the owner's "release", one full dispatch proves it). Closes after that dispatch and the next nightly are green with no
-`QS-MFASESSIONGONE` that did not recover. Details at the end of this entry.
+**Status: CLOSED 2026-12-25 (owner rule: fully green proof dispatch = closed, main unfrozen).** MFA-LIST-400-FIX on main
++ prod d748d782 (push ci-gates 51706761914, deploy 51706761892, startup 28 ms). Proof dispatch 51709974632 (admin_mfa=true,
+no rerun exception) GREEN on attempt 1, all 13 jobs; QA-SESSION-PROBE 4/4 with warns 0 in all six shards; zero
+`QS-MFASESSIONGONE` events (no WARN QS-MFASESSIONRETRY anywhere: every live gate's warns equal the pre-fix dispatch
+51666867095). Nightly 51697984447 (pre-fix, 9727abda) had been red on this signature. If it recurs: one QA identity per
+shard (owner, next step). Details at the end of this entry.
 
 - **Root cause (read-only investigation, 2026-12-24):** Supabase Auth itself. Every successful TOTP verify runs
   `InvalidateSessionsWithAALLessThan(user, aal2)` inside the verify transaction (supabase/auth `internal/api/mfa.go`,
