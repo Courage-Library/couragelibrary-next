@@ -2,6 +2,13 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## MIDDLEWARE-COMMENT-15 (owner, 2026-12-26 — from ONBOARD-FIX-1 Part B; small, later lane): the "7 days" comment in lib/supabase/middleware.ts (OPEN)
+
+lib/supabase/middleware.ts still says "signs in within the 7 days opens /account/restore first". Since migration 188 the
+window is 15 days (the code reads erase_after from the database, so behaviour is right; only the comment is stale). Part B
+left the file byte-identical because SIGNIN-REDESIGN-1 S-5 pins its fingerprint (an auth file). Fix in a later lane:
+change the comment AND re-pin S-5 in the same commit, with the owner's approval by name (auth-file pin).
+
 ## WHATSAPP-OPT-IN (owner, 2026-12-26 — from ONBOARD-FIX-1 Part B): WhatsApp reminders need their own opt-in when they launch (OPEN, before any WhatsApp message)
 
 What the owner decided: the phone purpose text (Settings EN + HI, Privacy Policy) says the number is used for reminders

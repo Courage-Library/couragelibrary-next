@@ -65,7 +65,12 @@ export function PendingScreen({ until }: { until: Date | null }) {
   return (
     <DeletionScreen title="Account set to be deleted" marker="pending">
       <AmberBox title={until ? `Your account will be deleted on ${formatEraseDate(until)}` : `Your account will be deleted in ${UNDO_DAYS} days`} marker="pending">
-        You&apos;ve been signed out on all devices. Sign in before then to restore it.
+        {/* owner 26 Dec 2026 (ONBOARD-FIX-1 Part B): signing in alone does not restore it — the tap does. Shown signed out
+            (the student's language is unknown), so English and Hindi both */}
+        You&apos;ve been signed out on all devices. Sign in and tap Restore my account before then.
+        <span lang="hi" className="mt-1 block" data-pending-hi="">
+          आपको सभी डिवाइस से साइन आउट कर दिया गया है। उससे पहले साइन इन करें और “Restore my account” दबाएँ।
+        </span>
       </AmberBox>
       <div className="flex flex-col items-center gap-1 py-4" data-days-left={left}>
         <p className="font-heading text-display font-bold text-cl-charcoal">{left}</p>

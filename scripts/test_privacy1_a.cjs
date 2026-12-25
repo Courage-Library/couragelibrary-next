@@ -250,7 +250,7 @@ function checkCopy(S) {
     [F.understood, ["I understand this can&apos;t be undone after", 'Continue to delete', 'Keep my account']],
     [F.screens, ["Confirm it's you", 'Sign in again to delete your account.']],
     [F.form, ['Delete my account', "You&apos;ll be signed out on all devices.", 'label="or"', 'continue_with']],
-    [F.screens, ['Your account will be deleted on', "You&apos;ve been signed out on all devices. Sign in before then to restore it.", 'days left to change your mind', 'Back to home']],
+    [F.screens, ['Your account will be deleted on', "You&apos;ve been signed out on all devices. Sign in and tap Restore my account before then.", "आपको सभी डिवाइस से साइन आउट कर दिया गया है। उससे पहले साइन इन करें और “Restore my account” दबाएँ।" /* owner 26 Dec 2026 (ONBOARD-FIX-1 Part B): EN + HI */, 'days left to change your mind', 'Back to home']],
     [F.screens, ['Your account is set to be deleted', 'Restore it to keep your progress, mistakes and coins.', 'Everything is still here until then.', "it can't be recovered.", 'Restore my account', 'Keep deleting and sign out']],
     [F.ui, ['Ask the owner']],
   ];

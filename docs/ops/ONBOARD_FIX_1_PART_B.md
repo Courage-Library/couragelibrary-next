@@ -1,8 +1,9 @@
 # ONBOARD-FIX-1 Part B — report (migrations 187 + 188)
 
 Status: **BUILT 26 Dec 2026, local only** — branch `feat/onboard-fix-1-b` in `E:/cl-onboard-1` (from main `bcae3693`).
-Not applied, not pushed. Waits for: (1) the owner's approval BY NAME of the security re-pins below, (2) "go DB" (only
-when no other lane is in a DB step), (3) the push after AUTH-UI-SPLIT, with "release". Deletion switches stay OFF.
+Not applied, not pushed. **Owner 26 Dec 2026: all 7 security re-pins APPROVED by name; the fn_save_onboarding one-line
+widening in 187 approved.** Waits for: (1) "go DB" from the owner (only when no other lane is in a DB step; CI-COST-1's
+Z-1 dispatch first), (2) the push after AUTH-UI-SPLIT, with "release". Deletion switches stay OFF.
 
 Decisions: owner, 25 Dec 2026 (Part B brief) and 26 Dec 2026 (wording approved with the phone change; decisions 1–5;
 survey month only). Approved wording: `docs/legal/ONBOARD_FIX_1_PART_B_LEGAL_DRAFT.md`. The lawyer review of the
@@ -68,7 +69,7 @@ Privacy Policy (#123) stays open; v2 is an interim update.
 | ONBOARD-1-C-LIVE, PRIVACY-181-LIVE | local: pass before AND after the apply | PROPOSED: ledger-aware minutes / window |
 | SECDEF allow-list pins | pass | 188 signature pending; max unchanged |
 
-### Security re-pins — owner approval BY NAME before push (commits `a97468ab` + the V-8 commit)
+### Security re-pins — APPROVED by name, owner 26 Dec 2026 (commits `a97468ab` + `e0913832`, written as PROPOSED)
 
 1. **ONBOARD-1-C OC-05**: a 6th action `savePhoneAction`; the legal switch + session check first; `phone` written only
    there, keys exactly `phone` + `updated_at`, the value from `normalisePhone` or an explicit null.
@@ -89,15 +90,15 @@ Privacy Policy (#123) stays open; v2 is an interim update.
 - MFA team-token audit: ONBOARD-FIX-1-B-LIVE = "not team" (35 not team).
 - NO-PERSONAL-DATA: the fake test numbers are built at run time; no phone-shaped literal in the repo.
 - `lib/supabase/middleware.ts` is byte-identical to main (an auth file pinned by SIGNIN-REDESIGN-1); its comment
-  still says "within the 7 days" — comment only, the code reads the database's date.
+  still says "within the 7 days" — comment only, the code reads the database's date. Backlog MIDDLEWARE-COMMENT-15
+  (owner: a later lane).
 
 ## Notes for the owner
 
-- **New copy line** (needs OK): survey note "Saved only with your deletion request, without your name, e-mail or Courage ID."
-- **"Account set to be deleted" screen** (181 copy, unchanged): "Sign in before then to restore it." The approved
-  legal text says signing in alone does not restore it. Suggest: "Sign in and tap Restore my account before then." —
-  not changed without OK.
-- **Residual (survey):** the survey row is written in the same transaction as the request. A database superuser could
+- **New copy line** — APPROVED 26 Dec: survey note "Saved only with your deletion request, without your name, e-mail or Courage ID."
+- **"Account set to be deleted" screen** — CHANGED (owner 26 Dec): "Sign in and tap Restore my account before then." plus
+  the Hindi line under it (the screen is shown signed out, so both). PRIVACY-1-A copy pin follows.
+- **Residual (survey)** — ACCEPTED by the owner 26 Dec: the survey row is written in the same transaction as the request. A database superuser could
   link them by transaction id while the request is pending. The app and every client role cannot (no id, month only, no
   grant). Accepted unless the owner wants a delayed write.
 - **Older own-row reads:** `services/user-profile.service.ts` reads the whole own profile row (incl. the phone) after
@@ -108,7 +109,7 @@ Privacy Policy (#123) stays open; v2 is an interim update.
 
 ## At "go DB" (in order)
 
-CI-DB-WAIT → backup `pre-187-188 --resilient` (100%) → one TLS check → live gates `--pre`, one at a time: ONBOARD-FIX-1-B-LIVE,
+CI-DB-WAIT (a real wait loop before EVERY script that can reach the database, read-only included) → backup `pre-187-188 --resilient` (100%) → one TLS check → live gates `--pre`, one at a time: ONBOARD-FIX-1-B-LIVE,
 ONBOARD-1-LIVE, ONBOARD-1-C-LIVE, PRIVACY-181-LIVE, PRIVACY-185-LIVE, SECDEF-RATCHET, exam-intake-e2, GATE-SEARCH-WIDE set
 → dry-run → apply 187, verify, apply 188, verify → ledger → `gen-types --check` → remove the pending marker + old
 allow-list entry → wire ONBOARD-FIX-1-B-LIVE into the CI live job → gates again (applied).

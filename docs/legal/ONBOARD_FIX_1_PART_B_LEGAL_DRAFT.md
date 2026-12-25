@@ -180,7 +180,8 @@ Also approved: the survey stores the **month only**. Open: the lawyer's review (
 >   contact you about your account or a support request, and — only if you turn them on — for reminders (e-mail or
 >   WhatsApp). It is never shown to other students and not used for marketing. You can change or remove it any time.
 > - **15 days to change your mind.** When you delete your account in Settings, it is paused for 15 days. Sign in and
->   tap "Restore my account" within those 15 days to keep it. After that it is deleted for good.
+>   tap "Restore my account" within those 15 days to keep it; signing in alone does not restore it. After that it is
+>   deleted for good.
 > - **Optional exit questions.** When you delete your account, we may ask up to 4 multiple-choice questions, for
 >   example why you are leaving. You can skip them. Answers are kept for 12 months without your name, e-mail or
 >   Courage ID.
@@ -206,7 +207,8 @@ Also approved: the survey stores the **month only**. Open: the lawyer's review (
 >   (ई-मेल या WhatsApp) के लिए होगा। यह अन्य छात्रों को कभी नहीं दिखता और मार्केटिंग के लिए उपयोग नहीं होता। आप इसे कभी
 >   भी बदल या हटा सकते हैं।
 > - **फ़ैसला बदलने के लिए 15 दिन।** जब आप Settings में अपना खाता हटाते हैं, तो वह 15 दिनों के लिए रोका जाता है। खाता
->   रखना हो तो इन 15 दिनों में साइन इन करें और "Restore my account" दबाएँ। उसके बाद खाता हमेशा के लिए हट जाता है।
+>   रखना हो तो इन 15 दिनों में साइन इन करें और "Restore my account" दबाएँ; केवल साइन इन करने से खाता वापस नहीं आता।
+>   उसके बाद खाता हमेशा के लिए हट जाता है।
 > - **खाता हटाते समय वैकल्पिक प्रश्न।** खाता हटाते समय हम अधिकतम 4 बहुविकल्पीय प्रश्न पूछ सकते हैं, जैसे आप क्यों जा
 >   रहे हैं। आप इन्हें छोड़ सकते हैं। उत्तर 12 महीने तक आपके नाम, ई-मेल या Courage ID के बिना रखे जाते हैं।
 > - **साफ़ शब्द।** नीति में अब आपका रोज़ पढ़ाई का समय, सर्वोच्च योग्यता और राज्य भी लिखा है, जिन्हें आप Settings में
@@ -229,3 +231,4 @@ Also approved: the survey stores the **month only**. Open: the lawyer's review (
   - "Removed after 7 days" → "Removed after 15 days".
   - "The 7 days are over" → "The 15 days are over".
   - The delete step: "Sign in and tap Restore within 15 days".
+  - "Account set to be deleted" (owner 26 Dec 2026): "Sign in and tap Restore my account before then." + the Hindi line.
