@@ -2,6 +2,25 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## CI-SHALLOW-SAFE (owner, 2026-12-25 — from ONBOARD-FIX-1 Part A; priority HIGH, small): no offline gate may depend on history CI does not have (OPEN)
+
+What happened: push run 51735297671 (main 42cd223e) went red on ONBOARD-FIX-1 OF-12. It ran `git diff 9727abda -- <paths>`, and
+CI's checkout is shallow (depth 1), so the base commit was missing and the check reported "cannot diff against the fixed
+base". The full local history hid it: OFFLINE-LOCAL was 257/257. The deploy refused at its CI gate, so production was
+unchanged (d748d78). Fix-forward (owner): OF-12 runs only with `--lane`, as a local check before the release push; its
+negative controls stay in the self-test. An earlier relative: ONBOARD-1-C OC-02 compared with `origin/main`, a moving ref,
+and a push run failed on it; it now uses the fixed constant `MAX_BEFORE_183`.
+
+Build: a meta-gate (offline list, with negative controls) that scans every gate in the CI offline list and fails when one
+reads git history without a shallow-checkout fallback:
+- `git diff` / `git log` / `git show` / `git merge-base` / `git rev-parse` against a fixed SHA (7–40 hex) or `origin/main`,
+  `origin/<branch>`, `HEAD~N`, `FETCH_HEAD`;
+- unless the same file runs that read only behind a lane flag (such as `--lane`), or first checks for the commit
+  (`git cat-file -e <sha>^{commit}` or `git rev-parse --is-shallow-repository`) and then reports SKIP with a reason, never
+  PASS.
+Check it against the OC-02 and OF-12 patterns (both must be caught in their old form and pass in their current form), and
+list today's offenders before it blocks anything.
+
 ## FORM-VALIDATION-2 (owner, 2026-12-24 — from FORM-VALIDATION-STYLE): our own field messages on four more student forms (OPEN)
 
 The same style as FORM-VALIDATION-STYLE (noValidate, `useFieldCheck` in `components/forms/field-check.ts`, error style B,

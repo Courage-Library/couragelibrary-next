@@ -24,10 +24,14 @@
  *         public profile still shows only Courage ID + month joined
  *   OF-11 form errors: the approved FORM-VALIDATION style (FieldError / FormError / FIELD_ERROR_CLASS), forms noValidate
  *   OF-12 NOT TO CHANGE (against the fixed base 9727abda): the signed-in URL list, the middleware, migrations, wrangler
- *         switches (deletion / payments), the PRIVACY-1 screens, auth pages, public profile, payments
+ *         switches (deletion / payments), the PRIVACY-1 screens, auth pages, public profile, payments.
+ *         LANE-ONLY (--lane; owner 25 Dec 2026): it needs the lane's base commit, which CI's shallow checkout does not
+ *         have (push run 51735297671 failed on it), and later lanes change these paths on purpose (Part B adds
+ *         migrations). Run with --lane before the release push (PASS before 42cd223e). Its negative controls stay in
+ *         --self-test. Backlog CI-SHALLOW-SAFE.
  *   OF-13 wiring: CI offline list (+ self-test) and the CI-SPEED-1 pin
  * --self-test: NEGATIVE CONTROLS — each mutation must make its check fail.
- * Run: node scripts/test_onboard_fix1.cjs [--self-test]
+ * Run: node scripts/test_onboard_fix1.cjs [--self-test] [--lane]
  */
 const fs = require('fs');
 const path = require('path');
@@ -38,6 +42,7 @@ const ROOT = path.resolve(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n');
 const exists = (rel) => fs.existsSync(path.join(ROOT, rel));
 const SELF = process.argv.includes('--self-test');
+const LANE = process.argv.includes('--lane');
 const BASE = '9727abda'; // the lane's fixed base (main when ONBOARD-FIX-1 started)
 
 const ts = require('typescript');
@@ -322,13 +327,15 @@ const NCS = [
 
 let failed = 0;
 if (!SELF) {
-  for (const [name, fn] of CHECKS) {
+  const RUN = CHECKS.filter(([name]) => LANE || !name.startsWith('OF-12 '));
+  if (!LANE) console.log('  INFO  OF-12 is lane-only (run with --lane before a release push): CI has no base commit');
+  for (const [name, fn] of RUN) {
     let p;
     try { p = fn(); } catch (e) { p = [`threw: ${String(e.message || e)}`]; }
     if (p.length) failed++;
     console.log(`  ${p.length ? 'FAIL' : 'PASS'}  ${name}${p.length ? '\n        ' + p.join('; ').slice(0, 1500) : ''}`);
   }
-  console.log(`\nONBOARD-FIX-1: ${CHECKS.length - failed}/${CHECKS.length} passed`);
+  console.log(`\nONBOARD-FIX-1: ${RUN.length - failed}/${RUN.length} passed`);
 } else {
   for (const [name, fn] of NCS) {
     let p;
