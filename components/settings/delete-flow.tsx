@@ -42,7 +42,7 @@ export function DeleteRequestFlow({ requestHref, children }: { requestHref: stri
         {q ? (
           <div data-delete-step={step}>
             <p className="sr-only">{C.stepLabel(step + 1, SURVEY.length)}</p>
-            <p id={`del-q-${step}`} className="mb-3 text-[15px] font-semibold text-cl-charcoal">
+            <p id={`del-q-${step}`} className="mb-3 text-body font-semibold text-cl-charcoal">
               {step + 1}. {q.text}
             </p>
             <div role="radiogroup" aria-labelledby={`del-q-${step}`} className="grid gap-2">
@@ -82,7 +82,7 @@ export function DeleteRequestFlow({ requestHref, children }: { requestHref: stri
           </div>
         ) : (
           <div data-delete-step="confirm">
-            <p className="my-2.5 rounded-control bg-danger-50 px-3.5 py-3 text-[13.5px] text-danger-700">
+            <p className="my-2.5 rounded-control bg-danger-50 px-3.5 py-3 text-body-sm text-danger-700">
               {C.policyBefore}
               <a href="/privacy" target="_blank" rel="noopener" className="font-semibold underline underline-offset-2">
                 {C.policyLink}

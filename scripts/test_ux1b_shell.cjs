@@ -132,6 +132,8 @@ test('U-2 no dead links: every shell href resolves to an existing app route', ()
       .map((r) => ('/' + r.replace(/^app\/?/, '').replace(/\/?page\.tsx$/, '')).replace(/\/\([^/]+\)/g, '') || '/'), // route groups (PERF-HOME-1) add no URL segment
   );
   routes.add('/');
+  // ONBOARD-FIX-1: an optional catch-all (/settings/[[...section]]) also answers its bare prefix (/settings)
+  for (const r of [...routes]) { const m = r.match(/^(.*)\/\[\[\.\.\.[^\]]+\]\]$/); if (m) routes.add(m[1] || '/'); }
   const hrefs = new Set();
   // NAV-1: the header / sidebar / bottom-bar links live in components/nav + lib/nav (route constants included)
   for (const f of [...walk(path.join(ROOT, 'components/shell')), ...walk(path.join(ROOT, 'components/nav')), ...walk(path.join(ROOT, 'lib/nav'))].map(rel)) {
@@ -191,7 +193,8 @@ test('U-4 old layout removed; the session pages render AppShell (app/(site)), th
   const users = STUDENT_FILES.filter((f) => /components\/layout\//.test(read(f)));
   assert(users.length === 0, `imports of components/layout: ${users.join(', ')}`);
   const layout = read('app/(site)/layout.tsx');
-  assert(/<AppShell>\{children\}<\/AppShell>/.test(layout), 'app/(site)/layout.tsx must render <AppShell>');
+  // ONBOARD-FIX-1: + the popup slot ({modal}: the Settings window over the current page), inside the same shell
+  assert(/<AppShell>\s*\{children\}\s*(?:\{modal\}\s*)?<\/AppShell>/.test(layout), 'app/(site)/layout.tsx must render <AppShell>');
   assert(/<PublicShell>\{children\}<\/PublicShell>/.test(read('app/(public)/layout.tsx')), 'app/(public)/layout.tsx must render <PublicShell>');
   assert(!/<AppShell|<PublicShell/.test(read('app/layout.tsx')), 'the root layout renders no shell (each group has its own)');
 });

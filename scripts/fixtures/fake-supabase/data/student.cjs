@@ -147,6 +147,8 @@ module.exports = function studentFixture() {
       // dashboard
       coin_wallets: [{ user_id: USER, current_balance: 120, lifetime_earned: 340 }],
       user_streaks: [{ user_id: USER, current_streak: 6, longest_streak: 11, is_frozen: false }],
+      // ONBOARD-FIX-1: the student's own profile row (fake) — the shell avatar, Settings and Profile read it
+      user_profiles: [{ id: USER, username: 'eagle_4821', username_changed_at: null, full_name: 'Aarav Sharma', avatar_choice: 'eagle', language_preference: 'en', qualification: 'graduate', home_state: 'DL', profile_public: false, adult_confirmed_at: null, leaderboard_opt_in: false, created_at: day(55) }],
       learning_activity_events: [
         { id: id(401), user_id: USER, event_type: 'LESSON_READ', resource_slug: 'percentage', time_spent_seconds: 780, occurred_at: day(0, 8) },
         { id: id(402), user_id: USER, event_type: 'PRACTICE_SESSION', resource_slug: 'profit-and-loss', time_spent_seconds: 1260, occurred_at: day(1, 18) },

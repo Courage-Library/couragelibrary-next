@@ -24,7 +24,8 @@ type AccountPopup = "courageId" | "password" | "signOutAll" | null;
 export function AccountPane({ data, dangerZone, arrival }: { data: SettingsWindowData; dangerZone: React.ReactNode; arrival: "courageId" | null }) {
   const [popup, setPopup] = useState<AccountPopup>(arrival);
   const close = () => setPopup(null);
-  const google = !data.methods.email;
+  // Google-only = Google known and no e-mail identity; unknown → the neutral "Password" row (never a guess)
+  const google = data.methods.google && !data.methods.email;
   return (
     <>
       <PaneTitle id="pane-account">{SETTINGS_COPY.categories.account}</PaneTitle>

@@ -55,11 +55,11 @@ export function PreparationPane({ data, arrival }: { data: SettingsWindowData; a
               const e = bySlug.get(slug);
               if (!e) return null;
               return (
-                <li key={slug} className="flex min-h-[60px] items-center gap-3.5 border-b border-cl-line px-4 py-3 text-[14.5px] last:border-b-0" data-exam-row={slug}>
+                <li key={slug} className="flex min-h-[60px] items-center gap-3.5 border-b border-cl-line px-4 py-3 text-body-sm last:border-b-0" data-exam-row={slug}>
                   <ExamLogoBadge logo={e.logo} name={e.title} size="sm" />
                   <span className="flex min-w-0 flex-1 flex-col">
                     <b className="font-semibold text-cl-charcoal">{e.title}</b>
-                    <span className="text-[13px] text-cl-slate">{data.dateLines[slug] ?? SETTINGS_COPY.examDates.notAnnounced}</span>
+                    <span className="text-body-sm text-cl-slate">{data.dateLines[slug] ?? SETTINGS_COPY.examDates.notAnnounced}</span>
                   </span>
                   {e.status === "SOON" && <Tag>{C.soonExam}</Tag>}
                   {i === 0 && <Tag tone="blue">{C.main}</Tag>}
@@ -256,7 +256,7 @@ function StudyTime({ minutes, ownDates, onClose }: { minutes: number | null; own
       <div className="mt-4 flex items-center justify-between gap-3 rounded-control border border-dashed border-cl-line px-3.5 py-3" data-own-time="soon">
         <span className="flex flex-col text-body-sm">
           <b className="font-semibold text-cl-charcoal">{T.own}</b>
-          <span className="text-[12.5px] text-cl-slate">{T.ownNote}</span>
+          <span className="text-caption text-cl-slate">{T.ownNote}</span>
         </span>
         <Tag>{SETTINGS_COPY.soon}</Tag>
       </div>
@@ -304,7 +304,7 @@ function ExamDates({ data, bySlug, onClose }: { data: SettingsWindowData; bySlug
         const bad = tried ? problems[e.slug] : undefined;
         return (
           <div key={e.slug} className="mb-3.5" data-date-exam={e.slug}>
-            <p className="mb-1.5 flex items-center gap-2 text-[13.5px] font-semibold text-cl-charcoal">
+            <p className="mb-1.5 flex items-center gap-2 text-body-sm font-semibold text-cl-charcoal">
               {ex && <ExamLogoBadge logo={ex.logo} name={ex.title} size="xs" />}
               {e.title}
               {!e.official && <Tag>{D.notAnnounced}</Tag>}

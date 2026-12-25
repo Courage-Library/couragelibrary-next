@@ -57,14 +57,14 @@ export function Popup({
         if (e.target === ref.current) onClose();
       }}
       className={cn(
-        "m-auto max-h-[calc(100dvh-40px)] w-[min(480px,calc(100%-40px))] overflow-visible rounded-[18px] border-0 bg-transparent p-0 text-cl-charcoal backdrop:bg-cl-charcoal/45",
+        "m-auto max-h-[calc(100dvh-40px)] w-[min(480px,calc(100%-40px))] overflow-visible rounded-[18px] border-0 bg-transparent p-0 text-left text-cl-charcoal backdrop:bg-cl-charcoal/45",
         "max-sm:mb-0 max-sm:max-h-[92dvh] max-sm:w-full max-sm:max-w-full",
       )}
     >
       {open && (
         <div className="max-h-[inherit] overflow-auto rounded-[18px] bg-cl-white p-[22px] shadow-e3 max-sm:rounded-b-none">
           <div className="flex items-start gap-2">
-            <h2 id={`${id}-t`} className="flex min-h-10 flex-1 items-center gap-2.5 font-heading text-[19px] font-semibold leading-tight">
+            <h2 id={`${id}-t`} className="flex min-h-10 flex-1 items-center gap-2.5 font-heading text-h3 font-semibold leading-tight">
               {titleLead}
               {icon && <Icon icon={icon} size={20} />}
               {title}

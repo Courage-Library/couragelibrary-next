@@ -3,7 +3,7 @@ import Link from "next/link";
 import { logoutAction } from "@/app/(site)/auth/actions";
 import type { NavLabels } from "@/content/nav/labels";
 import { accountLinks, activeStudentKey, bottomItems, studentItems, studentTitle, STUDENT_HOME, type AccountView, type MenuLink, type StudentFlags, type StudentItem } from "@/lib/nav/student-nav";
-import { ChartColumn, ChevronLeft, CircleHelp, CreditCard, Ellipsis, LayoutDashboard, LogOut, Settings as SettingsIcon, TriangleAlert, User, type LucideIcon } from "lucide-react";
+import { ChevronLeft, CircleHelp, CreditCard, Ellipsis, LayoutDashboard, LogOut, Settings, User } from "lucide-react";
 import { CourageAvatar } from "@/components/avatar/courage-avatar";
 import type { ShellProfile } from "@/lib/settings/server";
 import { BrandIcon } from "@/components/icons/brand-icon";
@@ -76,9 +76,26 @@ function BarItem({ it, current }: { it: StudentItem; current: boolean }) {
 
 /** An avatar-menu link. `document` items (Admin studio) are a plain <a>: a full page load, never a client navigation —
  *  the admin workspace must not render inside this shell (ADMIN-SHELL-NESTED, lib/nav/student-nav.ts MenuLink). */
-const MENU_ICON: Record<MenuLink["key"], LucideIcon> = { results: ChartColumn, mistakeVault: TriangleAlert, profile: User, settings: SettingsIcon, help: CircleHelp, billing: CreditCard, admin: LayoutDashboard };
+/** ONBOARD-FIX-1 (mockup v4): the account items' utility icons (the brand meanings keep their brand icons elsewhere) */
+function MenuIcon({ k }: { k: MenuLink["key"] }) {
+  const c = "cl-ss__ic cl-ss__ic--sm";
+  switch (k) {
+    case "profile":
+      return <Icon icon={User} size={18} className={c} />;
+    case "settings":
+      return <Icon icon={Settings} size={18} className={c} />;
+    case "help":
+      return <Icon icon={CircleHelp} size={18} className={c} />;
+    case "billing":
+      return <Icon icon={CreditCard} size={18} className={c} />;
+    case "admin":
+      return <Icon icon={LayoutDashboard} size={18} className={c} />;
+    default:
+      return null;
+  }
+}
 function MenuItem({ l }: { l: MenuLink }) {
-  const icon = <Icon icon={MENU_ICON[l.key]} size={18} className="cl-ss__ic cl-ss__ic--sm" />;
+  const icon = <MenuIcon k={l.key} />;
   if (l.document) {
     return (
       <a className="cl-ss__mi" href={l.href} data-account-item={l.key} data-full-load="">

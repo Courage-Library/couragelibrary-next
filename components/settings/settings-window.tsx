@@ -46,6 +46,8 @@ export function SettingsWindow({
   const pathname = usePathname();
   const router = useRouter();
   const pushed = useRef(0);
+  // a deep link's popup (/settings/exams → Add an exam) opens once, on the URL it came with — not again on a later visit
+  const firstPath = useRef(pathname);
   const dialog = useRef<HTMLDialogElement>(null);
   const here = isSettingsPath(pathname);
   const category = here ? categoryFromPath(pathname) : initialCategory;
@@ -111,7 +113,7 @@ export function SettingsWindow({
   }, [close, variant]);
 
   const cats = settingsCategories();
-  const arrivalFor = (c: SettingsCategory) => (c === initialCategory ? arrival : null);
+  const arrivalFor = (c: SettingsCategory) => (c === initialCategory && pathname === firstPath.current ? arrival : null);
 
   const win = (
     <div
@@ -126,7 +128,7 @@ export function SettingsWindow({
         <Icon icon={X} size={18} />
       </button>
       <nav aria-label={W.label} className={cn("overflow-auto border-cl-line bg-cl-white px-3 py-[22px] lg:block lg:border-r", category ? "max-lg:hidden" : "")} data-settings-nav="">
-        <h2 className="mx-2.5 mb-4 font-heading text-[22px] font-semibold">{W.title}</h2>
+        <h2 className="mx-2.5 mb-4 font-heading text-h2 font-semibold">{W.title}</h2>
         <ul className="flex flex-col gap-0.5">
           {cats.map((c) => {
             const on = c.key === shown;
@@ -171,7 +173,7 @@ export function SettingsWindow({
           <Icon icon={ChevronLeft} size={18} />
           {W.back}
         </a>
-        <div className="pr-10 lg:pr-12">
+        <div className="lg:pr-12">
           {shown === "account" && <AccountPane data={data} dangerZone={dangerZone} arrival={arrivalFor("account") === "courageId" ? "courageId" : null} />}
           {shown === "preparation" && <PreparationPane data={data} arrival={(["addExam", "studyTime"] as const).find((x) => x === arrivalFor("preparation")) ?? null} />}
           {shown === "privacy" && <PrivacyPane data={data} arrival={arrivalFor("privacy") === "personal" ? "personal" : null} />}

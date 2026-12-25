@@ -77,13 +77,13 @@ export function PrivacySwitches(props: { username: string | null; profilePublic:
 
 function SwitchRow({ id, icon, label, note, on, disabled, onToggle }: { id: string; icon: LucideIcon; label: string; note: string; on: boolean; disabled: boolean; onToggle: () => void }) {
   return (
-    <li className="flex min-h-[60px] items-center gap-3.5 border-b border-cl-line px-4 py-3.5 text-[14.5px] last:border-b-0" data-switch-row={id}>
+    <li className="flex min-h-[60px] items-center gap-3.5 border-b border-cl-line px-4 py-3.5 text-body-sm last:border-b-0" data-switch-row={id}>
       <IconBox icon={icon} />
       <span className="flex min-w-0 flex-1 flex-col">
         <b id={`${id}-label`} className="font-semibold text-cl-charcoal">
           {label}
         </b>
-        <span className="text-[13px] text-cl-slate">{note}</span>
+        <span className="text-body-sm text-cl-slate">{note}</span>
       </span>
       <button
         type="button"

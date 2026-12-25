@@ -195,11 +195,12 @@ test('AS-6 negative controls: each broken variant is caught', () => {
     if (!src.includes(a)) throw new Error(`mutation anchor missing: ${a.slice(0, 60)}`);
     return src.replace(a, b);
   };
-  const SS_ANCHOR = '      <a className="cl-ss__mi" href={l.href} data-account-item={l.key} data-full-load="">\n        {l.label}\n      </a>';
+  // ONBOARD-FIX-1: the menu items carry their icon before the label (anchor follows; the control is unchanged)
+  const SS_ANCHOR = '      <a className="cl-ss__mi" href={l.href} data-account-item={l.key} data-full-load="">\n        {icon}\n        {l.label}\n      </a>';
   const cases = [
     ['admin item without document (the bug)', () => checkMenuData(mut(SRC.sn, 'label: t.adminStudio, document: true });', 'label: t.adminStudio });'))],
     ['help item made a full load too', () => checkMenuData(mut(SRC.sn, 'out.push({ key: "help", href: "/help", label: t.help });', 'out.push({ key: "help", href: "/help", label: t.help, document: true });'))],
-    ['MenuItem renders a client link for document items', () => checkMenuRender({ ss: mut(SRC.ss, SS_ANCHOR, '      <Link className="cl-ss__mi" href={l.href} data-account-item={l.key} data-full-load="">\n        {l.label}\n      </Link>') })],
+    ['MenuItem renders a client link for document items', () => checkMenuRender({ ss: mut(SRC.ss, SS_ANCHOR, '      <Link className="cl-ss__mi" href={l.href} data-account-item={l.key} data-full-load="">\n        {icon}\n        {l.label}\n      </Link>') })],
     ['the menu list bypasses MenuItem (back to <Link>)', () => checkMenuRender({ ss: mut(SRC.ss, '                {links.map((l) => (\n                  <li key={l.key}>\n                    <MenuItem l={l} />', '                {links.map((l) => (\n                  <li key={l.key}>\n                    <Link className="cl-ss__mi" href={l.href} data-account-item={l.key}>{l.label}</Link>') })],
     ['every menu item made a plain <a>', () => checkMenuRender({ ss: mut(SRC.ss, '  if (l.document) {', '  if (true) {') })],
     ['a dashboard card links to /admin with <Link>', () => checkIntoAdmin({ ...FILES, 'components/dashboard/x.tsx': 'import Link from "next/link";\nexport const X = () => <Link href="/admin/questions">Q</Link>;\n' })],

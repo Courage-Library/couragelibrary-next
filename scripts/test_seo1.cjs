@@ -89,7 +89,8 @@ function appRoutes() {
   const out = [];
   const walk = (dir) => {
     for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
-      if (e.isDirectory()) walk(`${dir}/${e.name}`);
+      // ONBOARD-FIX-1: a parallel-route slot (@modal) adds no URL — its intercepting pages render URLs a real page owns
+      if (e.isDirectory()) { if (!e.name.startsWith('@')) walk(`${dir}/${e.name}`); }
       else if (e.name === 'page.tsx') out.push(dir.replace(/^app/, '').replace(/\/\([^)]*\)/g, '') || '/');
     }
   };

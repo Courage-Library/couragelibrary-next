@@ -27,7 +27,7 @@ export function IconBox({ icon, red = false }: { icon: LucideIcon; red?: boolean
 
 export function PaneTitle({ id, children }: { id: string; children: React.ReactNode }) {
   return (
-    <h2 id={id} className="mb-[18px] font-heading text-[24px] font-semibold leading-tight text-cl-charcoal">
+    <h2 id={id} className="mb-[18px] font-heading text-h2 font-semibold leading-tight text-cl-charcoal">
       {children}
     </h2>
   );
@@ -41,7 +41,7 @@ export function SettingsSection({ id, title, sub, danger = false, children }: { 
           {title}
         </h3>
       )}
-      {sub && <p className="mb-2.5 mt-0.5 text-[13.5px] text-cl-slate">{sub}</p>}
+      {sub && <p className="mb-2.5 mt-0.5 text-body-sm text-cl-slate">{sub}</p>}
       {children}
     </section>
   );
@@ -55,7 +55,7 @@ export function RowCard({ danger = false, children, ...rest }: { danger?: boolea
   );
 }
 
-const ROW = "flex min-h-[60px] w-full items-center gap-3.5 px-4 py-3.5 text-left text-[14.5px]";
+const ROW = "flex min-h-[60px] w-full items-center gap-3.5 px-4 py-3.5 text-left text-body-sm";
 
 type RowProps = {
   icon: LucideIcon;
@@ -84,7 +84,7 @@ export function Row({ icon, label, value, tag, tagTone, red = false, onClick, hr
       <IconBox icon={icon} red={red} />
       <span className="flex min-w-0 flex-1 flex-col">
         <b className={cn("font-semibold", red ? "text-danger-700" : "text-cl-charcoal")}>{label}</b>
-        {value !== undefined && value !== null && value !== "" && <span className="text-[13px] text-cl-slate">{value}</span>}
+        {value !== undefined && value !== null && value !== "" && <span className="text-body-sm text-cl-slate">{value}</span>}
       </span>
       {tag && <Tag tone={tagTone}>{tag}</Tag>}
       {trailing}
@@ -124,5 +124,5 @@ export const btnDanger = "focus-ring inline-flex min-h-11 items-center justify-c
 export const opt = (on: boolean) =>
   cn("focus-ring flex min-h-[46px] w-full items-center gap-2.5 rounded-control border px-3.5 py-3 text-left text-body-sm disabled:cursor-not-allowed disabled:opacity-50", on ? "border-cl-blue bg-cl-blue-tint font-semibold text-cl-blue-text" : "border-cl-line text-cl-charcoal hover:bg-cl-cloud");
 export const inputCls = "focus-ring min-h-[46px] w-full rounded-control border border-cl-line bg-cl-cloud px-3 text-base text-cl-charcoal focus:border-cl-blue";
-export const fieldLabel = "mb-1.5 block text-[13.5px] font-semibold text-cl-charcoal";
-export const hint = "mt-1.5 text-[12.5px] text-cl-slate";
+export const fieldLabel = "mb-1.5 block text-body-sm font-semibold text-cl-charcoal";
+export const hint = "mt-1.5 text-caption text-cl-slate";

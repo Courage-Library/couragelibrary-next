@@ -190,7 +190,7 @@ function of06(S = SRC) {
   const ss = noComments(S.studentShell);
   if (/data-lang-choice|languageNote|cl-ss__lang|Languages\b/.test(ss)) p.push('a language control in the avatar menu (owner: removed)');
   if (!/<Link className="cl-ss__who cl-ss__who--link" href="\/profile" data-account-item="who">/.test(ss) || !/<span className="cl-ss__cid">@\{p\.username\}<\/span>/.test(ss)) p.push('menu header: avatar + name + @Courage ID, linking to Profile');
-  if (!/profile: User, settings: SettingsIcon, help: CircleHelp/.test(ss) || !/const icon = <Icon icon=\{MENU_ICON\[l\.key\]\}/.test(ss)) p.push('menu items Profile / Settings / Help with icons');
+  if (!/case "profile":\s*return <Icon icon=\{User\}/.test(ss) || !/case "settings":\s*return <Icon icon=\{Settings\}/.test(ss) || !/case "help":\s*return <Icon icon=\{CircleHelp\}/.test(ss) || !/const icon = <MenuIcon k=\{l\.key\} \/>;/.test(ss)) p.push('menu items Profile / Settings / Help with icons');
   if (!/<form action=\{logoutAction\} className="cl-ss__outf">\s*<button type="submit" className="cl-ss__out" data-sign-out="">/.test(ss)) p.push('Sign out: the existing flow, unchanged');
   return p;
 }
