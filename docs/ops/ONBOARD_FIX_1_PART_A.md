@@ -1,7 +1,7 @@
 # ONBOARD-FIX-1 Part A — report (UI only)
 
-Status: **OPEN — built and checked locally; waiting for the owner's answer on one cap and for "release"** (queue: after
-MFA-LIST-400-FIX). Branch `feat/onboard-fix-1` in `E:/cl-onboard-1`, base `9727abda`. Nothing pushed.
+Status: **OPEN — built and checked locally; waiting for the owner's screenshot OK and "release"** (queue: next —
+MFA-LIST-400-FIX is closed; EMAIL-OTP is on hold for OTP-ATTEMPT-LIMIT). Branch `feat/onboard-fix-1` in `E:/cl-onboard-1`, base `9727abda`. Nothing pushed.
 
 Design source: settings mockup v4 (artifact 24zCnfm7N8xaFBXXBNmu1h). Decisions: owner, 25 Dec 2026 (Step 0 approved).
 
@@ -71,13 +71,15 @@ Design source: settings mockup v4 (artifact 24zCnfm7N8xaFBXXBNmu1h). Decisions: 
 | CI offline list, Node 20.19.4 (`node scripts/ci/run-offline-local.cjs`, on `18539834`) | **256/256** |
 | Gates rerun after the class-only commit `72344840` | all green (list below) |
 | Server checks, 4 modes (fresh production build, fixed CI key, blackhole preload) | all PASS: SC-BUILD, SHARP-TRACE, STABLE-KEY-BUILD, FAKE-SUPABASE-FENCE-BUILD, mode 1 (2B2 / 2B1 / PAGE-AUTH / BRAND2 15/15 / OG-IMAGE), mode 2 (2B2 / 2B1 ON), RESILIENCE-REFUSE, RESILIENCE-HANG; log scan 0 findings |
-| ROUTE-JS-BUDGET | **FAIL by 191 B: css:/layout 41,151 B > cap 40,960 B** — see the question below |
+| ROUTE-JS-BUDGET | css:/layout 41,151 B ≤ cap **41,267 B (40.3 KiB, owner 25 Dec)** — **PASS** on a fresh non-fixture build after the cap change (101 routes; root CSS 40.2 KiB, 116 B left) |
 
 Gates rerun after the class-only commit: ONBOARD-FIX-1 13/13 + 29/29, ONBOARD-1-C 12/12 + 37/37, DESIGN-V2-LEDGER 8/8,
 BRAND-ICONS-1 8/8, NAV-1 18/18, FORM-VALIDATION-STYLE 8/8, FORM-ERRORS 7/7, PRIVACY-1-A 11/11, LEGAL-PAGES-1 10/10,
 ADMIN-SHELL-1 6/6, UX-1b 8/8. The full offline list runs again before any push.
 
-### Security-gate diffs (decision 1: re-point only — please confirm each)
+### Security-gate diffs (decision 1: re-point only) — **approved by the owner by name, 25 Dec 2026, exactly as listed**
+
+Any other security-gate diff = stop and ask.
 
 All of these are route → file changes. Every rule and every assertion is unchanged.
 
@@ -118,7 +120,7 @@ Non-security follow-ups, path or anchor only:
 | `/(site)/@modal/(.)settings/page`, `…/[section]/page` | 140,915 | none yet (ceiling 180 KiB) |
 | `/(site)/profile/page` | 130,414 (127.4 KiB) | none yet (ceiling 180 KiB) |
 | `/(site)/dashboard/page` | 120,605 | 122,368 (unchanged: the popup slot adds nothing to other pages) |
-| `css:/layout` | **41,151** | **40,960 — over by 191 B** |
+| `css:/layout` | 41,151 | **41,267 (40.3 KiB)** — raised from 40,960 by the owner, 25 Dec, ledger note in `scripts/ci/route-js-budget.json`; if CI measures over 40.3 KiB: stop and ask |
 | old `/(site)/settings/profile/page` | — (route removed) | 120,832 (stale cap; `--write` drops it) |
 
 How the stylesheet came down:
@@ -149,7 +151,7 @@ the CI worker probe on push.
 ## Deviations from v4 (with reasons)
 
 1. Own study time (stepper 10 min–10 h): **"soon"**. The database takes only 15/30/60/90/120 until migration 186 (Part B).
-2. Qualification has no "Post-graduate": the column's CHECK has 10th / 12th / graduate only (Part B if wanted).
+2. Qualification has no "Post-graduate": the column's CHECK has 10th / 12th / graduate only → **Part B adds Post-graduate to the qualification check in migration 186** (owner, 25 Dec).
 3. Phone row: "soon" (Part B: +91 check on the existing column).
 4. Password: popup with "soon" + the existing reset-by-e-mail link (decision 2). In-app change needs the
    Reauthentication e-mail (EMAIL-OTP).
@@ -163,9 +165,10 @@ the CI worker probe on push.
 9. Display name is required when saving Edit profile (1–40 letters, spaces, . ' -). It is pre-filled from the account
    name.
 
-## Question for the owner
+## Owner decisions (25 Dec 2026)
 
-- **css:/layout cap:** raise 40.0 → 40.5 KiB?
-  - Measured 41,151 B = 40.2 KiB on the local server-checks build.
-  - Cost of the Settings window + popups, after removing 282 B of one-off classes.
-  - Without it, ROUTE-JS-BUDGET fails the push.
+- css:/layout cap raised to 40.3 KiB = 41,267 B (not 40.5), ledger entry naming ONBOARD-FIX-1 Part A. If CI measures over
+  40.3 KiB, stop and ask.
+- Security-gate changes 1–4 approved by name, exactly as reported. Any other security-gate diff = stop.
+- Part B addition: Post-graduate in the qualification check (186).
+- Next: the owner's screenshot OK, then "release". Queue: this lane is next.
