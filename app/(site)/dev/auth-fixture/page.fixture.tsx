@@ -21,12 +21,16 @@ import { AUTH_ERRORS } from "@/lib/auth/messages";
  *   login-tick         the same state from the preview prop (no Cloudflare request — for offline / blocked runs)
  *   login-card | signup-card | forgot-card   the failed check with a Turnstile error code and the way around it
  *   signup-leaked | reset-leaked | reset-reauth   the new password messages
+ * EMAIL-OTP (owner 24 Dec 2026): the "Enter the code" screen after the form, for a reserved example address
+ *   signup-code (resend count-down) | signup-code-wrong | signup-code-expired | forgot-code (resend ready)
  */
 export const dynamic = "force-dynamic";
 
 const TEST_CAPTCHA = { siteKey: "1x00000000000000000000AA" }; // Cloudflare's public always-pass TEST site key
 const TEST_CAPTCHA_INTERACTIVE = { siteKey: "3x00000000000000000000FF" }; // Cloudflare's public forced-interactive TEST key
 const TEST_ERROR_CODE = "600010"; // a Cloudflare client error code ("challenge failed"), for the card's support line
+const CODE_SENT = { state: { code: "check-email" as const } };
+const CODE_EMAIL = "student@example.com"; // reserved example domain: never a real inbox
 const FAKE_GOOGLE = { clientId: "fixture-client-id.apps.googleusercontent.com", nonceHash: "0".repeat(64) };
 
 export default async function AuthFixturePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -90,6 +94,18 @@ export default async function AuthFixturePage({ searchParams }: { searchParams: 
       break;
     case "reset-reauth":
       body = <UpdatePasswordForm preview={{ state: { error: AUTH_ERRORS["reauth-needed"], code: "reauth-needed" } }} />;
+      break;
+    case "signup-code":
+      body = <SignupForm google={FAKE_GOOGLE} captcha={TEST_CAPTCHA} preview={{ ...CODE_SENT, code: { email: CODE_EMAIL, digits: "4829", secondsLeft: 42 } }} />;
+      break;
+    case "signup-code-wrong":
+      body = <SignupForm google={FAKE_GOOGLE} captcha={TEST_CAPTCHA} preview={{ ...CODE_SENT, code: { email: CODE_EMAIL, digits: "482913", error: "wrong", secondsLeft: 17 } }} />;
+      break;
+    case "signup-code-expired":
+      body = <SignupForm google={FAKE_GOOGLE} captcha={TEST_CAPTCHA} preview={{ ...CODE_SENT, code: { email: CODE_EMAIL, digits: "482913", error: "expired", secondsLeft: 0 } }} />;
+      break;
+    case "forgot-code":
+      body = <ForgotPasswordForm captcha={TEST_CAPTCHA} preview={{ ...CODE_SENT, code: { email: CODE_EMAIL, secondsLeft: 0 } }} />;
       break;
     default:
       body = <LoginForm google={FAKE_GOOGLE} captcha={TEST_CAPTCHA} signupOpen />;

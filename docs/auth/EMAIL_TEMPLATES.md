@@ -32,6 +32,16 @@ The route (`app/auth/confirm/route.ts`) works like this:
 
 **Why `type=email` for sign-up and magic link:** Supabase recommends `email` for token-hash verification of both. The route also still accepts `signup`.
 
+**EMAIL-OTP code templates (owner 24 Dec 2026)** — pasted at release **instead of** the two link templates above, only in
+the safe order of `docs/ops/EMAIL_OTP_STEP0.md` §6 (code screen on production first; Email OTP length 6 and expiry 600 s
+first). The student types the 6-digit code on the same page (sign-up or reset). No link on purpose: `{{ .TokenHash }}` is
+the same one-time code, so a mail scanner that opens a link would use it up. Rollback: paste the link templates back.
+
+| File | Supabase field | Subject |
+|---|---|---|
+| `email-templates/confirm-signup-code.html` | **Confirm signup** | `{{ .Token }} is your Courage Library code` |
+| `email-templates/reset-password-code.html` | **Reset Password** | `{{ .Token }} is your Courage Library code` |
+
 **Not covered here:** the **Reauthentication** template, which sends a code (`{{ .Token }}`), not a link. The app does not use it yet.
 
 ## Owner steps

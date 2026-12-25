@@ -253,6 +253,10 @@ const AUTH_LOGIC_FIXED = [
   'components/auth/consent-checkbox.tsx',
   'components/auth/password-field.tsx',
   'components/auth/auth-errors.ts',
+  // EMAIL-OTP (owner 24 Dec 2026): the code screen, its lazy loader and its server actions
+  'app/(site)/auth/otp-actions.ts',
+  'components/auth/code-screen.tsx',
+  'components/auth/code-screen-lazy.ts',
 ];
 const authLogicFiles = () => [...AUTH_LOGIC_FIXED, ...walk('lib/auth').filter((f) => /\.ts$/.test(f)).sort(), ...walk('lib/supabase').filter((f) => /\.ts$/.test(f)).sort()];
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
@@ -264,7 +268,10 @@ const sha = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 
  *  the consent text; rules in scripts/test_form_validation_style.cjs — server actions and messages untouched);
  *  owner-approved change AUTH-SIGNED-IN-REDIRECT, 2026-12-24 (owner bug: the sign-in form inside the student shell — a signed-in
  *  visit to sign-in / sign-up / forgot is sent to the safe next, sign-in returns its safe target and the page leaves with a full
- *  load; rules in scripts/test_auth_signed_in_redirect.cjs) */
+ *  load; rules in scripts/test_auth_signed_in_redirect.cjs);
+ *  owner-approved change EMAIL-OTP, 2026-12-24 (the 6-digit e-mail code: sign-up and reset show "Enter the code" on the same
+ *  page; new otp-actions.ts, code-screen.tsx, code-screen-lazy.ts, lib/auth/otp.ts; rules in scripts/test_email_otp.cjs —
+ *  actions.ts, messages.ts and /auth/confirm untouched) */
 const AUTH_LOGIC_PINS = {
   // AUTH-HARDEN-1-CAPTCHA (owner 21 Dec) + PRIVACY-1 Phase A (owner-approved mockup #127, 2026-12-21: the Google nonce is
   // minted for the delete confirm screen too); merged content re-pinned on the rebase onto 9471e06f (23 Dec 2026)
@@ -283,9 +290,9 @@ const AUTH_LOGIC_PINS = {
   // nonce, redirects and every message text unchanged (lib/auth/messages.ts and app/(site)/auth/actions.ts not re-pinned).
   "app/(site)/auth/login/login-form.tsx": "5b831c5aa67125b4",
   "app/(site)/auth/signup/page.tsx": "005083dc1a479a7a",
-  "app/(site)/auth/signup/signup-form.tsx": "f5fac43e01ae00b8",
+  "app/(site)/auth/signup/signup-form.tsx": "7d7352d61ea4d4de", // EMAIL-OTP (owner 24 Dec 2026): the code screen after sign-up
   "app/(site)/auth/forgot-password/page.tsx": "8673d0ff07b05f7a",
-  "app/(site)/auth/forgot-password/forgot-password-form.tsx": "91cb4fd6746200fd",
+  "app/(site)/auth/forgot-password/forgot-password-form.tsx": "411eed1450c947a0", // EMAIL-OTP: the code screen after the reset request
   "app/(site)/auth/update-password/page.tsx": "69c181b1b09959f9",
   "app/(site)/auth/update-password/update-password-form.tsx": "eed9ada9c642f0b5",
   "components/auth/google-signin-button.tsx": "7612ee2194e6c0eb",
@@ -305,6 +312,11 @@ const AUTH_LOGIC_PINS = {
   // RBAC-FIX R-A (owner GO 2026-12-20): comment only (where roles come from)
   "lib/auth/google-signin.ts": "3587331ccb15e90e",
   "lib/auth/messages.ts": "630e39972e39a845",
+  // EMAIL-OTP (owner 24 Dec 2026): new — the code module, the screen's actions, the screen and its lazy loader
+  "lib/auth/otp.ts": "bace0b63d2a78dcb",
+  "app/(site)/auth/otp-actions.ts": "8076afb16b91c4df",
+  "components/auth/code-screen.tsx": "09a3a7cf1f3a20eb",
+  "components/auth/code-screen-lazy.ts": "86177862e3b477c5",
   // MFA-PAGE-FIX (owner APPROVED 2026-12-21 with the screenshots): + firstMfaScreen (the first
   // /admin/mfa screen from the account's factors) and the "removed" copy; − the unused statusFailed copy. Display only —
   // the MFA rule (lib/auth/mfa.ts, pinned below) is unchanged

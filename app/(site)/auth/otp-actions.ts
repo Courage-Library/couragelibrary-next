@@ -1,0 +1,99 @@
+"use server";
+
+import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { UserProfileService } from "@/services/user-profile.service";
+import { getAppEnv } from "@/config/env";
+import { isAccountExistenceError, isPlausibleEmail, mapAuthError } from "@/lib/auth/messages";
+import { CAPTCHA_FIELD, checkCaptchaToken } from "@/lib/auth/captcha";
+import { postLoginTarget } from "@/lib/onboarding/server";
+import { OTP_TEXT, isOtpShape, mapVerifyError, type OtpErrorCode, type OtpKind } from "@/lib/auth/otp";
+
+/**
+ * EMAIL-OTP (owner 24 Dec 2026): the code screen's two server actions.
+ * - verifyCodeAction: six digits only (checked BEFORE Supabase), verifyOtp with type "email" (sign-up) or "recovery"
+ *   (reset). Success does what /auth/confirm does after a link: sign-up → ensureProfile + postLoginTarget (onboarding
+ *   once, else the dashboard); reset → /auth/update-password. The form leaves with a FULL page load (code "signed-in").
+ * - resendCodeAction: sign-up → resend({ type: "signup" }); reset → resetPasswordForEmail again. Both carry the
+ *   Turnstile token. The answer is the same for every address (anti-enumeration): only "too many" and a failed security
+ *   check are told apart, as on the forms.
+ * The code, the e-mail and Supabase's text never reach a log or the client; the server log keeps code / status / name.
+ */
+
+export interface OtpState {
+  error?: string;
+  code?: OtpErrorCode | "signed-in" | "resent";
+  /** with "signed-in": the safe same-site path the screen leaves for */
+  to?: string;
+  /** with "resent": when the new code was sent (ms), for the expiry and the next resend */
+  sentAt?: number;
+}
+
+const fail = (code: OtpErrorCode): OtpState => ({
+  error: OTP_TEXT.errors[code],
+  code,
+});
+const logOtpError = (where: string, err: unknown) => {
+  const e = (err || {}) as { code?: string; status?: number; name?: string };
+  console.error(`[auth] ${where} failed`, { code: e.code ?? null, status: e.status ?? null, name: e.name ?? null });
+};
+const kindOf = (v: FormDataEntryValue | null): OtpKind | null => (v === "signup" || v === "recovery" ? v : null);
+
+function confirmUrl(next: string): string {
+  const u = new URL("/auth/confirm", getAppEnv().siteUrl);
+  u.searchParams.set("next", next);
+  return u.toString();
+}
+
+export async function verifyCodeAction(prevState: OtpState | null, formData: FormData): Promise<OtpState> {
+  const email = formData.get("email");
+  const token = formData.get("token");
+  const kind = kindOf(formData.get("kind"));
+  const sentAtRaw = Number(formData.get("sentAt"));
+  const sentAt = Number.isFinite(sentAtRaw) && sentAtRaw > 0 ? sentAtRaw : null;
+  if (!kind || !isPlausibleEmail(email)) return fail("generic");
+  if (!isOtpShape(token)) return fail("wrong");
+
+  const supabase = await createServerSupabaseClient();
+  const { data, error } = await supabase.auth.verifyOtp({
+    email: email as string,
+    token,
+    type: kind === "signup" ? "email" : "recovery",
+  });
+  if (error || !data?.session || !data.user) {
+    const code = mapVerifyError(error, sentAt, Date.now());
+    if (code === "generic") logOtpError("verify-code", error);
+    return fail(code);
+  }
+  if (kind === "recovery") return { code: "signed-in", to: "/auth/update-password" };
+  await UserProfileService.ensureProfile(data.user);
+  return { code: "signed-in", to: await postLoginTarget(supabase, "/dashboard") };
+}
+
+export async function resendCodeAction(prevState: OtpState | null, formData: FormData): Promise<OtpState> {
+  const email = formData.get("email");
+  const kind = kindOf(formData.get("kind"));
+  if (!kind || !isPlausibleEmail(email)) return fail("generic");
+  const captcha = checkCaptchaToken(formData.get(CAPTCHA_FIELD));
+  if (!captcha.ok) return fail("captcha-failed");
+
+  const supabase = await createServerSupabaseClient();
+  const captchaOpt = captcha.token ? { captchaToken: captcha.token } : {};
+  const { error } =
+    kind === "signup"
+      ? await supabase.auth.resend({
+          type: "signup",
+          email: email as string,
+          options: { emailRedirectTo: confirmUrl("/dashboard"), ...captchaOpt },
+        })
+      : await supabase.auth.resetPasswordForEmail(email as string, {
+          redirectTo: confirmUrl("/auth/update-password"),
+          ...captchaOpt,
+        });
+  if (error && !isAccountExistenceError(error)) {
+    const code = mapAuthError(error);
+    if (code === "rate-limited" || code === "captcha-failed") return fail(code);
+    logOtpError("resend-code", error);
+    // infrastructure trouble: still success-shaped, so the answer never depends on the address
+  }
+  return { code: "resent", sentAt: Date.now() };
+}

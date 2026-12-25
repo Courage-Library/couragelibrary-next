@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Suspense, useActionState, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { signupAction } from "@/app/(site)/auth/actions";
@@ -8,6 +8,7 @@ import { authNotice } from "@/lib/auth/messages";
 import { GoogleSignInButton } from "@/components/auth/google-signin-button";
 import { TurnstileWidget } from "@/components/auth/turnstile-widget";
 import { useCaptchaGate } from "@/components/auth/use-captcha-gate";
+import { LazyCodeScreen, loadCodeScreen } from "@/components/auth/code-screen-lazy";
 import { AuthDivider, AuthHeading, AuthInput, AuthNotice, PRIMARY_BUTTON_CLASS } from "@/components/auth/auth-ui";
 import { CloudflareLine, googleFallbackAction, SecurityCheckCard, SecuritySlot, SecurityWaiting } from "@/components/auth/security-check";
 import { PasswordField } from "@/components/auth/password-field";
@@ -18,6 +19,8 @@ import { checkEmail, checkName, checkNewPassword, useFieldCheck } from "@/compon
 import type { CaptchaConfig } from "@/lib/auth/captcha";
 import type { AuthGoogleConfig } from "@/lib/auth/google-config";
 import type { AuthPreview } from "@/app/(site)/auth/login/login-form";
+import type { AuthState } from "@/app/(site)/auth/actions";
+import type { CodePreview } from "@/lib/auth/otp";
 
 /**
  * AUTH-UX-1 (spec §4) — Create account. The FIRST element is the one consent ("I agree to the Terms and Privacy
@@ -27,7 +30,7 @@ import type { AuthPreview } from "@/app/(site)/auth/login/login-form";
  * the server's enforcement and recording are unchanged (AGE-18 / AUTH-HARDEN-1). Fields: Full name, Email, Password
  * (eye toggle, 4-step strength, the real rule as hint). AUTH-1 2a: identical answer for new and existing addresses.
  */
-export function SignupForm({ captcha = null, google = null, preview }: { captcha?: CaptchaConfig; google?: AuthGoogleConfig; preview?: AuthPreview & { consentError?: boolean } }) {
+export function SignupForm({ captcha = null, google = null, preview }: { captcha?: CaptchaConfig; google?: AuthGoogleConfig; preview?: AuthPreview & { consentError?: boolean; code?: CodePreview } }) {
   const [actionState, formAction, isPending] = useActionState(signupAction, null);
   const state = preview?.state ?? actionState;
   const gate = useCaptchaGate(!!captcha);
@@ -54,6 +57,10 @@ export function SignupForm({ captcha = null, google = null, preview }: { captcha
   // SEC1D fix: the server-returned captcha code rides on the card (never a client-only failure)
   const securityCode = slot === "captcha" ? state?.code : !state?.error && noticeSlot === "captcha" ? (m ?? undefined) : undefined;
   const emailRef = useRef<HTMLInputElement>(null);
+  // EMAIL-OTP: the address the code went to, raw = exactly what the action sent (kept in memory only, never in the URL); "Change it" dismisses this answer
+  const sentTo = useRef(preview?.code?.email ?? "");
+  const [dismissed, setDismissed] = useState<AuthState | null>(null);
+  const codeWanted = state?.code === "check-email" && state !== dismissed;
   const alertRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (!state?.error) return;
@@ -76,20 +83,12 @@ export function SignupForm({ captcha = null, google = null, preview }: { captcha
     gate.guard(e);
   };
 
-  if (state?.code === "check-email") {
+  if (codeWanted) {
+    // EMAIL-OTP: the same screen for a new and an existing address (anti-enumeration)
     return (
-      <>
-        <AuthHeading title="Check your email" sub="One more step to finish creating your account." />
-        <p role="status" className="rounded-xl bg-cl-cloud px-4 py-3.5 text-body text-cl-charcoal" data-auth-notice="check-email">
-          {state.success}
-        </p>
-        <p className="text-center text-body-sm text-cl-slate">
-          Already confirmed?{" "}
-          <Link href="/auth/login" className="focus-ring inline-flex min-h-12 items-center font-semibold text-cl-blue-text underline-offset-2 hover:underline">
-            Sign in
-          </Link>
-        </p>
-      </>
+      <Suspense>
+        <LazyCodeScreen kind="signup" email={sentTo.current} captcha={captcha} onChangeEmail={() => setDismissed(state)} preview={preview?.code} />
+      </Suspense>
     );
   }
 
@@ -120,10 +119,10 @@ export function SignupForm({ captcha = null, google = null, preview }: { captcha
           <AuthDivider label="or with email" />
         </>
       )}
-      <form id="signup-form" action={formAction} onSubmit={onSubmit} onFocus={gate.start} onBlur={fields.onBlur} onChange={fields.onChange} noValidate className="flex flex-col gap-4" data-auth-form="signup">
+      <form id="signup-form" action={formAction} onSubmit={onSubmit} onFocus={gate.start} onFocusCapture={loadCodeScreen} onSubmitCapture={() => (sentTo.current = emailRef.current!.value)} onBlur={fields.onBlur} onChange={fields.onChange} noValidate className="flex flex-col gap-4" data-auth-form="signup">
         {next && <input type="hidden" name="next" value={next} />}
         <AuthInput id="signup-name" label="Full name" name="fullName" autoComplete="name" required error={fields.errors.fullName} />
-        <AuthInput ref={emailRef} id="signup-email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" required error={fields.errors.email || (slot === "email" ? state?.error : null)} errorCode={fields.errors.email ? null : state?.code} />
+        <AuthInput ref={emailRef} id="signup-email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" defaultValue={sentTo.current} required error={fields.errors.email || (slot === "email" ? state?.error : null)} errorCode={fields.errors.email ? null : state?.code} />
         <PasswordField id="signup-password" name="password" label="Password" autoComplete="new-password" withStrength error={fields.errors.password || (slot === "password" ? state?.error : null)} errorCode={fields.errors.password ? null : state?.code} />
         {slot === "form" && (
           <FormError ref={alertRef} id="signup-error" code={state?.code ?? ""}>

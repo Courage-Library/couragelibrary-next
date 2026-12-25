@@ -75,7 +75,8 @@ const P = {
 
 // ── V-1 ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 /** the owner's list: sign-in, sign-up, forgot / reset password, delete-confirm (+ its tick), settings, confirm-age */
-const STUDENT_FORMS = [P.login, P.signup, P.forgot, P.reset, P.confirmAge, P.del, P.understood, P.profile];
+// EMAIL-OTP (owner 24 Dec 2026): the code screen's two forms (the code, "Send a new code") are student forms too
+const STUDENT_FORMS = [P.login, P.signup, P.forgot, P.reset, P.confirmAge, P.del, P.understood, P.profile, 'components/auth/code-screen.tsx'];
 /** student forms with a native check that are NOT in this lane: they need messages the owner has not approved yet */
 // owner 24 Dec 2026: not this release. FORM-VALIDATION-2 (docs/ops/BACKLOG.md) takes the first four (same style, messages
 // for the owner's approval); the institutes batch and expo feedback forms stay as they are (owner decision)

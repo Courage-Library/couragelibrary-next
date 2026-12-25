@@ -252,7 +252,8 @@ test('B-05 email templates: 2b-2 checks + brand layout, token colours only, cont
   const resolveColor = (name) => (name === 'white' ? '#ffffff' : FROZEN_B[`color-${name}`]);
   const tokenHex = new Set(Object.values(FROZEN_B));
   const files = fs.readdirSync(path.join(ROOT, 'docs/auth/email-templates')).filter((f) => f.endsWith('.html'));
-  assert(files.length === 5, `templates ${files.length}`);
+  // EMAIL-OTP (owner 24 Dec 2026): 5 link templates + 2 code templates (<name>-code.html: the code box, NO button, NO link)
+  assert(files.length === 7 && files.filter((f) => f.endsWith('-code.html')).length === 2, `templates ${files.length}`);
   const navy = resolveColor('interactive'); // BRAND-2: email header + button = primary-700 #1D4ED8 (palette B, frozen)
   const out = [];
   for (const f of files) {
@@ -264,7 +265,20 @@ test('B-05 email templates: 2b-2 checks + brand layout, token colours only, cont
     // header: the text wordmark (optional cyan dot) OR the Brand Band banner image (EMAIL AMENDMENT 2026-10-27)
     if (!new RegExp(`<td bgcolor="${navy}"[^>]*>(?:(?:<span style="[^"]*background-color:${resolveColor('accent-400')};[^"]*"></span>)?Courage Library|<img src="https://couragelibrary\\.in/email/banner\\.png"[^>]*alt="Courage Library"[^>]*>)</td>`).test(s)) bad.push('blue header bar with the wordmark / banner');
     const buttons = [...s.matchAll(/<td bgcolor="([^"]+)"[^>]*>\s*<a href="[^"]+" style="([^"]+)">([^<]+)<\/a>/g)];
-    if (buttons.length !== 1) bad.push(`${buttons.length} buttons (want 1)`);
+    const code = f.endsWith('-code.html');
+    if (code) {
+      // the 6-digit code: large, spaced, dark on the canvas tint; nothing to click that could use the code up
+      const box = /<td bgcolor="([^"]+)" style="([^"]+)" data-otp-code="">\{\{ \.Token \}\}<\/td>/.exec(s);
+      if (buttons.length !== 0) bad.push(`${buttons.length} buttons (want 0: a code e-mail has no link)`);
+      if (/TokenHash|\/auth\/confirm/.test(s)) bad.push('a confirm link in a code e-mail (a scanner would use the code up)');
+      if (!box) bad.push('no {{ .Token }} code box');
+      else {
+        const size = /font-size:(\d+)px/.exec(box[2]);
+        if (box[1] !== resolveColor('canvas') || !size || Number(size[1]) < 28 || !/letter-spacing:\d+px/.test(box[2]) || !box[2].includes(`color:${resolveColor('fg')}`)) bad.push('code box: canvas tint, ≥ 28px, spaced, fg colour');
+        if (ratio(hexToRgb(resolveColor('fg')), hexToRgb(resolveColor('canvas'))) < 4.5) bad.push('code contrast');
+      }
+      if (!/\{\{ \.Token \}\} is your Courage Library code/.test(s)) bad.push('subject / title without the code');
+    } else if (buttons.length !== 1) bad.push(`${buttons.length} buttons (want 1)`);
     else {
       const [, bg, style, label] = buttons[0];
       const pad = /padding:(\d+)px/.exec(style);
@@ -280,7 +294,7 @@ test('B-05 email templates: 2b-2 checks + brand layout, token colours only, cont
     if (!/You received this because/.test(s)) bad.push('"You received this because…" footer');
     if (!/<meta name="color-scheme" content="light">/.test(s)) bad.push('color-scheme meta');
     // images / links: ONLY the exact allow-list shared with T-12 and C-11 (3 own-domain images, 4 link targets); no tracking
-    for (const p of require(path.join(ROOT, 'scripts/lib/email-allowlist.cjs')).checkTemplate(s, null)) bad.push(p);
+    for (const p of require(path.join(ROOT, 'scripts/lib/email-allowlist.cjs')).checkTemplate(s, null, { confirmLinks: code ? 0 : 2 })) bad.push(p);
     if (/pixel|<img\b[^>]*\b(?:width|height)="1"/i.test(s)) bad.push('tracking pixel');
     const used = [...new Set((s.match(HEX) || []).map((h) => h.toLowerCase()))];
     const off = used.filter((h) => !tokenHex.has(h));

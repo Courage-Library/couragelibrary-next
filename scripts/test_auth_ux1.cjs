@@ -308,7 +308,8 @@ test('A-10 negative controls: each broken variant is caught', () => {
     ['the eye toggle as a div', () => checkEye({ [P.pw]: mut(S.pw, '<button\n          type="button"\n          onClick={() => setVisible((v) => !v)}', '<button\n          onClick={() => setVisible((v) => !v)}') })],
     ['Turnstile always visible', () => checkTurnstile({ tw: mut(S.tw, '      appearance: "interaction-only",\n', '') })],
     ['the submit disabled until a token', () => checkTurnstile({ login: mut(S.login, '<button type="submit" className={PRIMARY_BUTTON_CLASS}', '<button type="submit" disabled={!gate.getToken()} className={PRIMARY_BUTTON_CLASS}') })],
-    ['no Retry', () => checkTurnstile({ forgot: mut(S.forgot, '                    onRetry={gate.retry}\n', '                    onRetry={() => undefined}\n') })],
+    // EMAIL-OTP (24 Dec 2026): the reset form left its success/form conditional, so the card sits one level (2 spaces) higher
+    ['no Retry', () => checkTurnstile({ forgot: mut(S.forgot, '                  onRetry={gate.retry}\n', '                  onRetry={() => undefined}\n') })],
     ['the card drops the server code (login)', () => checkTurnstile({ login: mut(S.login, '                  code={securityCode}\n', '') })],
     ['the card drops the server code (forgot)', () => checkTurnstile({ forgot: mut(S.forgot, 'code={slot === "captcha" ? state?.code : undefined}', 'code={undefined}') })],
     ['a daily-mock claim in the panel', () => checkClaims({ [P.shell]: mut(S.shell, '{ icon: "practice", text: "Practice by topic" }', '{ icon: "practice", text: "Daily free mock" }') })],

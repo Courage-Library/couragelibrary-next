@@ -18,11 +18,12 @@ const hrefsOf = (html) => [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1])
 const imgsOf = (html) => [...html.matchAll(/<img\b[^>]*>/gi)].map((m) => m[0]);
 
 /** Problems with links / images in one template (empty = allowed). `confirmUrl`: the exact expected confirm link. */
-function checkTemplate(html, confirmUrl) {
+/** confirmLinks: 2 for a link template (button + fallback); 0 for an EMAIL-OTP code template (no link at all) */
+function checkTemplate(html, confirmUrl, { confirmLinks = 2 } = {}) {
   const bad = [];
   const hrefs = hrefsOf(html);
   const confirm = hrefs.filter((h) => CONFIRM_RE.test(h));
-  if (confirm.length !== 2) bad.push(`${confirm.length} confirm links (want 2: button + plain-text fallback)`);
+  if (confirm.length !== confirmLinks) bad.push(`${confirm.length} confirm links (want ${confirmLinks === 2 ? '2: button + plain-text fallback' : confirmLinks})`);
   if (confirmUrl && confirm.some((h) => h !== confirmUrl)) bad.push(`confirm link differs from ${confirmUrl}`);
   for (const h of hrefs) if (!CONFIRM_RE.test(h) && !EXTRA_HREFS.includes(h)) bad.push(`link not allowed: ${h.slice(0, 80)}`);
   if (/utm_/i.test(html)) bad.push('utm_ parameter');
