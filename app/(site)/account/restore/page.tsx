@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Restore your account", robots: { index: false, follow: false } };
 
 /**
- * PRIVACY-1 Phase A, screen 5 (mockup 127): a pending account that signs in within the 7 days lands here (the
+ * PRIVACY-1 Phase A, screen 5 (mockup 127): a pending account that signs in within the 15 days lands here (the
  * middleware sends every other page here). No flag check: an account that is already pending is never stuck.
  */
 export default async function RestoreAccountPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

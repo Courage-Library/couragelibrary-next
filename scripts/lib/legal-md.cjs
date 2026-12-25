@@ -1,7 +1,9 @@
 /**
  * LEGAL-PAGES-1: a parser for the ONE trusted file docs/legal/LEGAL_PAGES_v1.md (owner-approved legal text). It knows
  * only the subset that file uses: "## N. Title" pages, "### N.M Title" sections, paragraphs, "- " and "1. " lists,
- * pipe tables, the "**Last updated:** {{LAST_UPDATED}}" line and the Coins HTML comment. Inline markers (**bold**,
+ * pipe tables, the "**Last updated:** {{LAST_UPDATED}}" line, the Coins HTML comment and (ONBOARD-FIX-1 Part B, v2) the
+ * two account-deletion comments, each placed on the line right before ONE block (paragraph, list or table) that renders
+ * only while ACCOUNT_DELETION_ENABLED is on / off (the block gets when: "deletion-on" | "deletion-off"). Inline markers (**bold**,
  * [text](url)) stay in the strings; the page renderer formats them. Anything else throws, so a new construct in a future
  * text version cannot be silently dropped.
  * Used by scripts/content/legal-pages-1-gen.cjs (writes content/legal/legal-pages.ts) and the verbatim gate
@@ -9,6 +11,8 @@
  */
 const COINS_COMMENT = '<!-- RENDER ONLY WHEN THE COINS FEATURE FLAG IS ON -->';
 const LAST_UPDATED_LINE = '**Last updated:** {{LAST_UPDATED}}';
+const DELETION_ON_COMMENT = '<!-- RENDER ONLY WHEN ACCOUNT DELETION IS ON -->';
+const DELETION_OFF_COMMENT = '<!-- RENDER ONLY WHEN ACCOUNT DELETION IS OFF -->';
 
 const slug = (s) =>
   s
@@ -30,9 +34,12 @@ function parseLegalMarkdown(md) {
   let page = null;
   let section = null;
   let i = 0;
+  let when = null;
   const target = () => {
     if (!page) throw new Error(`LEGAL-MD: content before the first page at line ${i + 1}`);
-    return section ? section.blocks : page.intro;
+    const blocks = section ? section.blocks : page.intro;
+    // a deletion marker applies to exactly the next block (added as the LAST key, so v1 output is unchanged)
+    return { push: (b) => { blocks.push(when ? { ...b, when } : b); when = null; } };
   };
   // the preamble (title, notes) before the first "## " page is not page text
   while (i < lines.length && !/^## /.test(lines[i])) i++;
@@ -44,6 +51,13 @@ function parseLegalMarkdown(md) {
       continue;
     }
     let m;
+    if (when && (/^#{2,3} /.test(t) || t === COINS_COMMENT || t === DELETION_ON_COMMENT || t === DELETION_OFF_COMMENT)) throw new Error(`LEGAL-MD: a deletion marker must be followed by a block (line ${i + 1})`);
+    if (t === DELETION_ON_COMMENT || t === DELETION_OFF_COMMENT) {
+      if (!section) throw new Error('LEGAL-MD: deletion marker outside a section');
+      when = t === DELETION_ON_COMMENT ? 'deletion-on' : 'deletion-off';
+      i++;
+      continue;
+    }
     if ((m = /^## (\d+)\. (.+)$/.exec(t))) {
       page = { number: m[1], title: m[2], intro: [], sections: [], lastUpdated: false };
       section = null;
@@ -93,6 +107,7 @@ function parseLegalMarkdown(md) {
     target().push({ type: 'p', text: t });
     i++;
   }
+  if (when) throw new Error('LEGAL-MD: a deletion marker at the end of the file');
   return pages;
 }
 
@@ -100,10 +115,11 @@ function parseLegalMarkdown(md) {
 const plainInline = (s) => s.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\*\*([^*]+)\*\*/g, '$1');
 
 /** Every text unit of one page (paragraphs, list items, table cells), inline markers removed. */
-function pageTexts(page, { coins }) {
+function pageTexts(page, { coins, deletion = false }) {
   const out = [];
   const add = (blocks) => {
     for (const b of blocks) {
+      if (b.when && (b.when === 'deletion-on') !== deletion) continue;
       if (b.type === 'p') out.push(plainInline(b.text));
       else if (b.type === 'ul' || b.type === 'ol') out.push(...b.items.map(plainInline));
       else if (b.type === 'table') out.push(...[...(b.head || []), ...b.rows.flat()].filter((c) => c !== '').map(plainInline));
@@ -114,4 +130,4 @@ function pageTexts(page, { coins }) {
   return out;
 }
 
-module.exports = { parseLegalMarkdown, pageTexts, plainInline, slug, COINS_COMMENT };
+module.exports = { parseLegalMarkdown, pageTexts, plainInline, slug, COINS_COMMENT, DELETION_ON_COMMENT, DELETION_OFF_COMMENT };

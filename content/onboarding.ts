@@ -39,7 +39,7 @@ export const ONBOARDING_COPY = {
     title: "No problem. Tell us a little.",
     sub: "We'll show exams that fit you.",
     qualification: "Your highest qualification",
-    qualifications: { "10th": "10th", "12th": "12th", graduate: "Graduate" },
+    qualifications: { "10th": "10th", "12th": "12th", graduate: "Graduate", postgraduate: "Post-graduate" },
     state: "Your state",
     statePlaceholder: "Choose your state",
     note: "Matching exams to your eligibility is coming soon. For now, here are the exams open on Courage Library.",

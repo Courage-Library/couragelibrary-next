@@ -2,7 +2,8 @@
  * ONBOARD-FIX-1 (mockup v4) — the "Delete my account" survey: 4 questions, one at a time, fixed choices only (no free
  * text), each may be skipped; then "Are you sure?" with a tick box. Pure: the popup and the offline gate use the same
  * rules, so the request can never be sent from a question step or without the tick.
- * Part A: answers stay in the browser (nothing is stored); Part B (migration 187) stores the CODES only, with no user id.
+ * Part A: answers stay in the browser (nothing is stored); Part B (migration 188) stores the CODES only, with no user id,
+ * the month only, and only inside an in-app deletion request (ACCOUNT_DELETION_ENABLED on).
  */
 export type SurveyQuestion = { id: "reason" | "used_for" | "stay" | "come_back"; text: string; choices: readonly { code: string; label: string }[] };
 
@@ -62,3 +63,37 @@ export const nextStep = (step: number): number => Math.min(CONFIRM_STEP, step + 
 export const previousStep = (step: number): number => Math.max(0, step - 1);
 /** the request button exists only on the confirm step, and works only with the tick */
 export const canRequestDeletion = (step: number, ticked: boolean): boolean => step === CONFIRM_STEP && ticked === true;
+
+/**
+ * ONBOARD-FIX-1 Part B (migration 188; owner 26 Dec 2026: fixed choices, no user id, no free text, month only, 12 months).
+ * With the in-app deletion ON the answers travel from the Settings popup to the confirm screen in sessionStorage (this
+ * tab only, never in a URL), go to the server as ONE form field, are checked again here, and are written by
+ * fn_request_account_deletion only inside the deletion request (which checks every code once more).
+ */
+export type SurveyPayload = Partial<Record<SurveyQuestion["id"], string>>;
+export const SURVEY_STORAGE_KEY = "cl-delete-survey";
+export const SURVEY_FIELD = "survey";
+const SURVEY_MAX_CHARS = 200;
+
+/** the valid answers only (a skipped or unknown answer is left out); null when nothing is left */
+export function surveyPayload(answers: SurveyAnswers): SurveyPayload | null {
+  const out: SurveyPayload = {};
+  SURVEY.forEach((q, i) => {
+    if (isChoice(i, answers[i])) out[q.id] = answers[i] as string;
+  });
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+/** the form field / storage text → the valid answers or null; anything else (not JSON, an array, too long) → null */
+export function parseSurveyField(raw: unknown): SurveyPayload | null {
+  if (typeof raw !== "string" || raw.length === 0 || raw.length > SURVEY_MAX_CHARS) return null;
+  let v: unknown;
+  try {
+    v = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  return surveyPayload(SURVEY.map((q) => (typeof o[q.id] === "string" ? (o[q.id] as string) : null)));
+}

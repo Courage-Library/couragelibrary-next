@@ -1,11 +1,14 @@
 import Link from "next/link";
-import { DELETE_START_PATH } from "@/lib/privacy/account-deletion";
+import { DELETE_START_PATH, UNDO_DAYS } from "@/lib/privacy/account-deletion";
+import { DeleteSurveyLink } from "@/components/settings/delete-flow";
 
 /**
  * PRIVACY-1 Phase A (mockup 127), screen 1 — THE shared "Your data" block (flag on): Download my data (Coming soon) and a
  * red "Delete my account" text link, never a button. ONBOARD-1 Phase C v3 (owner 24 Dec 2026) shows it in Settings ›
  * Privacy as grouped rows; the link and its text are unchanged. Its own file: Settings must not load the deletion
  * screens' code (ROUTE-JS-BUDGET).
+ * ONBOARD-FIX-1 Part B (188): the link is wrapped by the 4-question survey popup (optional answers, then this same
+ * href); the link itself, its text and colour are unchanged.
  */
 export function PrivacySettingsSection() {
   return (
@@ -19,7 +22,9 @@ export function PrivacySettingsSection() {
           <span className="rounded-full bg-cl-cloud px-2.5 py-0.5 text-caption font-semibold text-cl-slate">Coming soon</span>
         </li>
         <li className="px-4 py-3 sm:px-5">
-          <DeleteRow />
+          <DeleteSurveyLink>
+            <DeleteRow />
+          </DeleteSurveyLink>
         </li>
       </ul>
     </section>
@@ -32,7 +37,7 @@ function DeleteRow() {
       <Link href={DELETE_START_PATH} className="focus-ring inline-flex min-h-12 w-fit items-center rounded-badge text-body-sm font-semibold text-danger-700 underline-offset-2 hover:underline" data-delete-link="">
         Delete my account
       </Link>
-      <span className="text-caption text-cl-slate">Removed after 7 days; you can restore it until then. Payment records and invoices are kept as the law requires.</span>
+      <span className="text-caption text-cl-slate">Removed after {UNDO_DAYS} days; you can restore it until then. Payment records and invoices are kept as the law requires.</span>
     </span>
   );
 }

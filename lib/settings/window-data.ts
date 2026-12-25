@@ -32,4 +32,8 @@ export type SettingsWindowData = {
   minutes: number | null;
   today: string;
   reportHref: string;
+  /** ONBOARD-FIX-1 Part B: the phone row works only with the v2 legal text (LEGAL_V2_DATE); off → "soon", no read */
+  phoneEnabled: boolean;
+  /** the student's own number ("+91…"), only when phoneEnabled */
+  phone: string | null;
 };

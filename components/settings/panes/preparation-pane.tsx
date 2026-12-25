@@ -2,14 +2,14 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, Check, Clock, Globe, MoreHorizontal, Plus, Search, Trash2 } from "lucide-react";
+import { CalendarDays, Check, Clock, Globe, Minus, MoreHorizontal, Plus, Search, Trash2 } from "lucide-react";
 import { Icon } from "@/components/icons/icon";
 import { ExamLogoBadge } from "@/components/exams/exam-logo-badge";
 import { FIELD_ERROR_CLASS, FieldError, FormError } from "@/components/forms/form-error";
 import { cn } from "@/components/ui/cn";
 import { SETTINGS_COPY } from "@/content/settings";
 import { MAX_EXAMS, filterExams, makeMain, type ListedExam } from "@/lib/onboarding/schema";
-import { STUDY_MINUTES, formatMinutes, ownDateDays, ownDateFrom, ownDateMonths, type StudyMinutes } from "@/lib/settings/study-plan";
+import { OWN_TIME_MAX, OWN_TIME_MIN, STUDY_MINUTES, formatMinutes, isOwnTime, ownDateDays, ownDateFrom, ownDateMonths, stepOwnTime } from "@/lib/settings/study-plan";
 import type { SettingsWindowData, WindowExam } from "@/lib/settings/window-data";
 import { saveLanguageAction, saveMyExamsAction, saveStudyPlanAction, type SettingsSaveCode } from "@/app/(site)/settings/actions";
 import { Popup, PopupActions, PopupText } from "../popup";
@@ -237,10 +237,12 @@ function AddExam({ exams, picks, onSaved }: { exams: WindowExam[]; picks: string
   );
 }
 
-/** Daily study time: the presets today (the database takes 30 / 60 / 90 / 120); own time 10 min–10 h is "soon" (Part B) */
+/** Daily study time (Part B, migration 187): a quick preset OR the own time, 10 min – 10 h in 5-minute steps (− / +) */
 function StudyTime({ minutes, ownDates, onClose }: { minutes: number | null; ownDates: Record<string, string>; onClose: () => void }) {
   const T = SETTINGS_COPY.studyTime;
-  const [picked, setPicked] = useState<StudyMinutes | null>((STUDY_MINUTES as readonly number[]).includes(minutes ?? -1) ? (minutes as StudyMinutes) : null);
+  const [picked, setPicked] = useState<number | null>(isOwnTime(minutes) ? minutes : null);
+  const own = picked !== null && !(STUDY_MINUTES as readonly number[]).includes(picked);
+  const shown = picked ?? 45;
   const { pending, error, run } = useSave();
   return (
     <>
@@ -252,13 +254,26 @@ function StudyTime({ minutes, ownDates, onClose }: { minutes: number | null; own
           </button>
         ))}
       </div>
-      {minutes !== null && !picked && <p className={hint}>{T.oldTime(formatMinutes(minutes))}</p>}
-      <div className="mt-4 flex items-center justify-between gap-3 rounded-control border border-dashed border-cl-line px-3.5 py-3" data-own-time="soon">
+      <div
+        className={cn("mt-4 flex items-center justify-between gap-3 rounded-control border px-3.5 py-3", own ? "border-cl-blue bg-cl-blue-tint" : "border-cl-line")}
+        data-own-time="live"
+        data-own-selected={own ? "" : undefined}
+      >
         <span className="flex flex-col text-body-sm">
-          <b className="font-semibold text-cl-charcoal">{T.own}</b>
+          <b id="own-time-label" className="font-semibold text-cl-charcoal">{T.own}</b>
           <span className="text-caption text-cl-slate">{T.ownNote}</span>
         </span>
-        <Tag>{SETTINGS_COPY.soon}</Tag>
+        <span role="group" aria-labelledby="own-time-label" className="flex items-center gap-1.5">
+          <button type="button" className={cn(btn, "min-w-11 px-0")} aria-label={T.less} disabled={shown <= OWN_TIME_MIN} onClick={() => setPicked(stepOwnTime(shown, -1))} data-own-step="-1">
+            <Icon icon={Minus} size={16} />
+          </button>
+          <output aria-live="polite" className="min-w-20 text-center text-body font-semibold text-cl-charcoal" data-own-value={shown}>
+            {formatMinutes(shown)}
+          </output>
+          <button type="button" className={cn(btn, "min-w-11 px-0")} aria-label={T.more} disabled={shown >= OWN_TIME_MAX} onClick={() => setPicked(stepOwnTime(shown, 1))} data-own-step="1">
+            <Icon icon={Plus} size={16} />
+          </button>
+        </span>
       </div>
       {error && <FormError id="study-time-error" className="mt-3">{error}</FormError>}
       <PopupActions>

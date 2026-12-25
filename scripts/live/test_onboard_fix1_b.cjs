@@ -15,7 +15,8 @@ require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys i
  *       pg_catalog / information_schema), view, materialized view or policy mentions the phone column
  *   B-4 study time: fn_save_study_plan 5 / 605 / 12 / 0 → daily_minutes refused, nothing written; 10 / 45 / 600 saved;
  *       the table refuses 605 / 12 / 7 (23514) and takes 45; NULL keeps the saved value
- *   B-5 qualification: 'postgraduate' saved; 'phd' → 23514
+ *   B-5 qualification: 'postgraduate' saved (own-row update AND the onboarding setup's fn_save_onboarding); 'phd' → 23514 /
+ *       INVALID_INPUT; fn_save_onboarding keeps its signature, DEFINER, search_path "", authenticated only
  *   B-6 188 shape: the one-argument request function is gone; (boolean, jsonb) DEFINER, search_path "", authenticated
  *       only; erase service_role only; account_deletion_survey: RLS on, no policies, NO privilege for anon /
  *       authenticated / service_role (each SELECT / INSERT → 42501), no user / time / free-text column
@@ -25,7 +26,7 @@ require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys i
  *       row; restore still needs the explicit call (fn_restore_account → RESTORED)
  *   B-8 retention: fn_erase_next_account deletes answers of the same month one year ago and keeps the month after
  *   B-9 rollbacks (188 then 187) run cleanly: the one-argument request is back (7 days), the survey table is gone, the
- *       old CHECKs are back; then everything is rolled back
+ *       old CHECKs are back, fn_save_onboarding refuses 'postgraduate' again; then everything is rolled back
  * Run: node scripts/live/test_onboard_fix1_b.cjs --local=54335 --pre | --pre | (none)
  */
 const fs = require('fs');
@@ -178,6 +179,17 @@ function client() {
       const pg = await asU(me, `update public.user_profiles set qualification = 'postgraduate' where id = $1`, [me]);
       const bad = await asU(me, `update public.user_profiles set qualification = 'phd' where id = $1`, [me]);
       chk('B-5 postgraduate saved; phd → 23514', pg.ok && pg.n === 1 && !bad.ok && bad.code === '23514', JSON.stringify({ pg, bad }));
+      const ob = (q) => asU(me, `select public.fn_save_onboarding('en', null, null, $1, null) r`, [q]).then(res);
+      await q(`update public.user_profiles set qualification = null where id = $1`, [me]);
+      const obOk = await ob('postgraduate');
+      const saved = (await one(`select qualification q from public.user_profiles where id = $1`, [me])).q;
+      const obBad = await ob('phd');
+      const fn = await one(`select p.prosecdef d, p.proconfig cfg, has_function_privilege('anon', p.oid, 'EXECUTE') an,
+          has_function_privilege('authenticated', p.oid, 'EXECUTE') au, has_function_privilege('service_role', p.oid, 'EXECUTE') sv
+        from pg_proc p where p.oid = to_regprocedure('public.fn_save_onboarding(text, text[], uuid[], text, text)')`);
+      chk('B-5 the onboarding setup (fn_save_onboarding): postgraduate SAVED, phd → INVALID_INPUT qualification; DEFINER, search_path "", authenticated only',
+        obOk?.code === 'SAVED' && saved === 'postgraduate' && obBad?.code === 'INVALID_INPUT' && obBad?.field === 'qualification'
+        && fn && fn.d && JSON.stringify(fn.cfg) === '["search_path=\\"\\""]' && fn.au && !fn.an && !fn.sv, JSON.stringify({ obOk, obBad, fn }));
     });
 
     // ---------------- B-6 188 shape
@@ -250,9 +262,10 @@ function client() {
       const cons = await q(`select conname n, pg_get_constraintdef(oid) d from pg_constraint where conname in ('user_profiles_phone_check', 'user_profiles_qualification_check', 'user_onboarding_daily_minutes_check') order by 1`);
       const d = Object.fromEntries(cons.map((x) => [x.n, x.d]));
       const src = (await one(`select p.prosrc s from pg_proc p where p.oid = to_regprocedure('public.fn_request_account_deletion(boolean)')`))?.s || '';
-      chk('B-9 rollbacks 188 → 187: one-argument request back (7 days), survey table gone, phone CHECK gone, old qualification / minutes CHECKs back',
+      const obSrc = (await one(`select p.prosrc s from pg_proc p where p.oid = to_regprocedure('public.fn_save_onboarding(text, text[], uuid[], text, text)')`))?.s || '';
+      chk('B-9 rollbacks 188 → 187: one-argument request back (7 days), survey table gone, phone CHECK gone, old qualification / minutes CHECKs + fn_save_onboarding list back',
         fns.length === 1 && fns[0].a === 'p_understood boolean' && /interval '7 days'/.test(src) && t.t === null && !d.user_profiles_phone_check
-        && !/postgraduate/.test(d.user_profiles_qualification_check || '') && /120/.test(d.user_onboarding_daily_minutes_check || '') && !/600/.test(d.user_onboarding_daily_minutes_check || ''), JSON.stringify({ fns, t, d }));
+        && !/postgraduate/.test(d.user_profiles_qualification_check || '') && obSrc.includes("'graduate')") && !/postgraduate/.test(obSrc) && /120/.test(d.user_onboarding_daily_minutes_check || '') && !/600/.test(d.user_onboarding_daily_minutes_check || ''), JSON.stringify({ fns, t, d }));
     });
   } catch (e) {
     ok = false;

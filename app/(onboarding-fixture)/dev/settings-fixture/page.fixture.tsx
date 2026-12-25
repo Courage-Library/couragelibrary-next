@@ -8,6 +8,7 @@ import { examDateLines, profileExams, studyPlanExams } from "@/lib/settings/view
 import type { OfficialDate } from "@/lib/settings/study-plan";
 import { todayInIndia, type ListedExam } from "@/lib/onboarding/schema";
 import type { SettingsWindowData } from "@/lib/settings/window-data";
+import { WhatHappensScreen } from "@/components/privacy/deletion-screens";
 
 /**
  * ONBOARD-1 Phase C → ONBOARD-FIX-1 (mockup v4) test fixture: THE Settings window (page variant) and the Profile page with
@@ -17,8 +18,10 @@ import type { SettingsWindowData } from "@/lib/settings/window-data";
  *     404 on a production deployment anyway (defence in depth)
  *   - no session, no server read: every value below is synthetic ("jan8••••@example.com", eagle_4821, fake ids); no button
  *     is pressed by the capture (without a session every save answers "NOT_SIGNED_IN")
- * ?screen= settings (default) | account | preparation | privacy | billing | notifications | help | profile
+ * ?screen= settings (default) | account | preparation | privacy | billing | notifications | help | profile | delete-what
  *   &legacy=1 (an old aspirant_ name)   &empty=1 (a new student)
+ *   ONBOARD-FIX-1 Part B: &phone=1 (phone row live, a made-up number) | &phone=none (live, no number) · &minutes=45 (own
+ *   time) · &hi=1 (Hindi student). delete-what = the 15-day "What happens" screen (fake coins, no Pro).
  */
 export const dynamic = "force-dynamic";
 
@@ -38,7 +41,7 @@ function fakeOfficial(today: string): Record<string, OfficialDate | null> {
   return { "ssc-cgl": { start, end: d.toISOString().slice(0, 10), tentative: true }, "ssc-gd": null };
 }
 
-export default async function SettingsFixturePage({ searchParams }: { searchParams: Promise<{ screen?: string; legacy?: string; empty?: string }> }) {
+export default async function SettingsFixturePage({ searchParams }: { searchParams: Promise<{ screen?: string; legacy?: string; empty?: string; phone?: string; minutes?: string; hi?: string }> }) {
   if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const sp = await searchParams;
   const screen = sp.screen ?? "settings";
@@ -53,8 +56,8 @@ export default async function SettingsFixturePage({ searchParams }: { searchPara
     device: "Chrome on Windows",
     username,
     usernameChangedAt: null,
-    language: "en",
-    qualification: empty ? null : "graduate",
+    language: sp.hi === "1" ? "hi" : "en",
+    qualification: empty ? null : sp.minutes ? "postgraduate" : "graduate",
     homeState: empty ? null : "UP",
     profilePublic: false,
     adultConfirmed: false,
@@ -64,13 +67,17 @@ export default async function SettingsFixturePage({ searchParams }: { searchPara
     picks,
     dateLines: examDateLines(view),
     planExams: studyPlanExams(view),
-    minutes: empty ? null : 60,
+    minutes: empty ? null : sp.minutes ? Number(sp.minutes) : 60,
     today,
     reportHref: "/help/tickets",
+    phoneEnabled: sp.phone === "1" || sp.phone === "none",
+    phone: sp.phone === "1" ? "+919876543210" : null,
   };
   const s = parseSection(screen === "settings" ? [] : [screen]);
   const body =
-    screen === "profile" ? (
+    screen === "delete-what" ? (
+      <WhatHappensScreen coins={120} pro={false} />
+    ) : screen === "profile" ? (
       <ProfileView username={username} displayName="Jan Example" avatarChoice={null} joinedAt="2026-12-03T10:00:00Z" exams={profileExams(view)} streak={empty ? 0 : 7} editable openEdit={false} />
     ) : s.kind === "window" ? (
       <SettingsWindow data={data} variant="page" initialCategory={s.category} arrival={null} dangerZone={<DangerZone />} />

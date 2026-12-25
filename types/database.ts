@@ -114,6 +114,33 @@ export type Database = {
         }
         Relationships: []
       }
+      account_deletion_survey: {
+        Row: {
+          answered_month: string
+          come_back: string | null
+          id: string
+          reason: string | null
+          stay: string | null
+          used_for: string | null
+        }
+        Insert: {
+          answered_month: string
+          come_back?: string | null
+          id?: string
+          reason?: string | null
+          stay?: string | null
+          used_for?: string | null
+        }
+        Update: {
+          answered_month?: string
+          come_back?: string | null
+          id?: string
+          reason?: string | null
+          stay?: string | null
+          used_for?: string | null
+        }
+        Relationships: []
+      }
       admin_audit_logs: {
         Row: {
           action_type: string
@@ -11006,7 +11033,7 @@ export type Database = {
         Returns: Json
       }
       fn_request_account_deletion: {
-        Args: { p_understood: boolean }
+        Args: { p_survey?: Json; p_understood: boolean }
         Returns: Json
       }
       fn_reserved_question_ids: {

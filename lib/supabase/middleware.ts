@@ -116,7 +116,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   // PRIVACY-1 Phase A (migration 181): an account with a pending deletion (the server-written deletion flag) that
-  // signs in within the 7 days opens /account/restore first — GET page requests only; auth, API, legal pages and the
+  // signs in within the 15 days opens /account/restore first — GET page requests only; auth, API, legal pages and the
   // pending page are exempt. No flag check: an account that is already pending is never stuck. Checked BEFORE the 18+
   // gate, and a pending account skips the 18+ gate (no loop between /account/restore and /confirm-age).
   const deletionPending = session.state === "user" && isDeletionPendingUser(session.user);

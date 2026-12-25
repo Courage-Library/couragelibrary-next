@@ -7,9 +7,11 @@ import { isOnboardingEnabled } from "@/lib/onboarding/flag";
 import { goalChanges, initialPicks, MAX_EXAMS, QUALIFICATIONS, STATE_CODES, type Qualification } from "@/lib/onboarding/schema";
 import { getOnboardingState, setupExams } from "@/lib/onboarding/server";
 import { loadSettings } from "@/lib/settings/server";
-import { checkOwnDates, isStudyMinutes } from "@/lib/settings/study-plan";
+import { checkOwnDates, isOwnTime } from "@/lib/settings/study-plan";
 import { isAvatarChoice } from "@/lib/settings/avatar";
 import { cleanDisplayName } from "@/lib/settings/nav";
+import { normalisePhone } from "@/lib/settings/phone";
+import { isLegalV2Live } from "@/lib/legal/legal-version";
 
 /**
  * ONBOARD-1 Phase C server actions (decisions 119 / 131; migration 183). The account is ALWAYS the session user: exam picks
@@ -77,7 +79,8 @@ export async function saveStudyPlanAction(input: { minutes: unknown; ownDates: u
   const s = await sessionUser(supabase);
   if (!s.ok) return { code: s.code };
   const minutes = input?.minutes ?? null;
-  if (minutes !== null && !isStudyMinutes(minutes)) return { code: "INVALID", field: "daily_minutes" };
+  // ONBOARD-FIX-1 Part B (187): 10–600 minutes in 5-minute steps (the presets are inside it)
+  if (minutes !== null && !isOwnTime(minutes)) return { code: "INVALID", field: "daily_minutes" };
   const d = await loadSettings(supabase, s.userId);
   const open = d.picks.filter((slug) => !d.official[slug]); // an official date always wins: no own date for that exam
   const raw = input?.ownDates && typeof input.ownDates === "object" && !Array.isArray(input.ownDates) ? (input.ownDates as Record<string, unknown>) : null;
@@ -90,6 +93,29 @@ export async function saveStudyPlanAction(input: { minutes: unknown; ownDates: u
   if (!r.ok) {
     console.error("[settings] study plan save failed", { code: r.code ?? (error as { code?: string } | null)?.code ?? null });
     return r.code === "INVALID_INPUT" ? { code: "INVALID", field: r.field } : { code: "FAILED" };
+  }
+  revalidatePath(SETTINGS_PAGE, "page");
+  return { code: "SAVED" };
+}
+
+/**
+ * ONBOARD-FIX-1 Part B (migration 187): the optional phone number — an Indian mobile number saved as "+91" + 10 digits
+ * (the database CHECK says the same), or null to remove it. Own row only (RLS), this column only. Works only while the
+ * v2 legal text is live (LEGAL_V2_DATE): the policy explains the phone before we collect it (owner, 26 Dec 2026).
+ * Server log: classification fields only, never the number.
+ */
+export async function savePhoneAction(input: { phone: unknown }): Promise<SettingsSaveResult> {
+  if (!isLegalV2Live()) return { code: "DISABLED" };
+  const supabase = await createServerSupabaseClient();
+  const s = await sessionUser(supabase);
+  if (!s.ok) return { code: s.code };
+  const raw = input?.phone ?? null;
+  const phone = raw === null ? null : normalisePhone(raw);
+  if (raw !== null && phone === null) return { code: "INVALID", field: "phone" };
+  const { error, count } = await supabase.from("user_profiles").update({ phone, updated_at: new Date().toISOString() }, { count: "exact" }).eq("id", s.userId);
+  if (error || count !== 1) {
+    console.error("[settings] phone save failed", { code: error?.code ?? null, rows: count ?? null });
+    return error?.code === "23514" ? { code: "INVALID", field: "phone" } : { code: "FAILED" };
   }
   revalidatePath(SETTINGS_PAGE, "page");
   return { code: "SAVED" };

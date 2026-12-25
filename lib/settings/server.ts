@@ -82,6 +82,17 @@ export type OwnSettingsProfile = {
   joinedAt: string | null;
 };
 
+/** ONBOARD-FIX-1 Part B: the student's OWN phone (own-row RLS) — read only while the v2 legal text is live (the caller checks) */
+export async function loadOwnPhone(supabase: AppSupabaseClient, userId: string): Promise<string | null> {
+  const { data } = await supabase
+    .from("user_profiles")
+    .select("phone")
+    .eq("id", userId)
+    .maybeSingle()
+    .then((r) => r, () => ({ data: null }));
+  return typeof data?.phone === "string" && data.phone ? data.phone : null;
+}
+
 export async function loadOwnSettingsProfile(supabase: AppSupabaseClient, userId: string): Promise<OwnSettingsProfile> {
   const { data } = await supabase
     .from("user_profiles")

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useCallback, useRef, useState, useTransition } from "react";
+import { useActionState, useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Script from "next/script";
 import { confirmDeleteWithGoogleAction, confirmDeleteWithPasswordAction } from "@/app/(site)/settings/account/delete/confirm/actions";
 import { DELETE_CONFIRM_PATH, DELETE_ERRORS, UNDERSTOOD_FIELD, type DeleteErrorCode } from "@/lib/privacy/account-deletion";
@@ -13,6 +13,7 @@ import { CloudflareLine, focusGoogleButton, SecurityCheckCard, SecuritySlot, Sec
 import { DANGER_CLASS, ErrorBox } from "@/components/privacy/deletion-ui";
 import type { CaptchaConfig } from "@/lib/auth/captcha";
 import type { AuthGoogleConfig } from "@/lib/auth/google-config";
+import { SURVEY_FIELD, SURVEY_STORAGE_KEY, parseSurveyField } from "@/lib/settings/delete-survey";
 
 /**
  * PRIVACY-1 Phase A, screen 3 (mockup 127): "Continue with Google" (only for an account with a Google sign-in, and
@@ -22,7 +23,23 @@ import type { AuthGoogleConfig } from "@/lib/auth/google-config";
  * Turnstile token on the Google path (Google's signed ID token + our single-use nonce are the checks); the password
  * path keeps Turnstile, started on the form's first touch, with the security slot above the red button. A failed Google try reloads the page in FULL (a fresh single-use nonce), with the fixed error
  * code in ?e=. One Turnstile widget serves both, as on the sign-in page.
+ * ONBOARD-FIX-1 Part B (188): the optional survey answers from the Settings popup are read ONCE from sessionStorage
+ * (then removed), checked, and sent with either sign-in path as one field; no answers → nothing is sent.
  */
+function useSurveyAnswers(): string | null {
+  const [survey, setSurvey] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      const p = parseSurveyField(window.sessionStorage.getItem(SURVEY_STORAGE_KEY));
+      window.sessionStorage.removeItem(SURVEY_STORAGE_KEY);
+      setSurvey(p ? JSON.stringify(p) : null);
+    } catch {
+      setSurvey(null); // storage blocked: the deletion works without the survey
+    }
+  }, []);
+  return survey;
+}
+
 export function DeleteConfirmForm({ google, captcha, hasPassword, initialError }: { google: AuthGoogleConfig; captcha: CaptchaConfig; hasPassword: boolean; initialError: DeleteErrorCode | null }) {
   const [state, formAction, isPending] = useActionState(confirmDeleteWithPasswordAction, null);
   const gate = useCaptchaGate(!!captcha);
@@ -30,15 +47,17 @@ export function DeleteConfirmForm({ google, captcha, hasPassword, initialError }
   const fields = useFieldCheck({ password: checkPassword });
   const error = state?.error ?? (initialError ? DELETE_ERRORS[initialError] : null);
   const code = state?.code ?? initialError ?? undefined;
+  const survey = useSurveyAnswers();
 
   return (
     <div className="flex flex-col gap-4" data-delete-confirm="">
       {error && <ErrorBox code={code}>{error}</ErrorBox>}
-      {google && <GoogleReauthButton clientId={google.clientId} nonceHash={google.nonceHash} />}
+      {google && <GoogleReauthButton clientId={google.clientId} nonceHash={google.nonceHash} survey={survey} />}
       {google && hasPassword && <AuthDivider label="or" />}
       {hasPassword && (
         <form action={formAction} onSubmit={(e) => fields.guard(e, gate.guard)} onFocus={gate.start} onBlur={fields.onBlur} onChange={fields.onChange} noValidate className="flex flex-col gap-4" data-delete-password-form="">
           <input type="hidden" name={UNDERSTOOD_FIELD} value="1" />
+          {survey && <input type="hidden" name={SURVEY_FIELD} value={survey} />}
           <PasswordField id="delete-password" name="password" label="Password" autoComplete="current-password" error={fields.errors.password} />
           {captcha && (
             <SecuritySlot
@@ -68,7 +87,10 @@ export function DeleteConfirmForm({ google, captcha, hasPassword, initialError }
   );
 }
 
-function GoogleReauthButton({ clientId, nonceHash }: { clientId: string; nonceHash: string }) {
+function GoogleReauthButton({ clientId, nonceHash, survey }: { clientId: string; nonceHash: string; survey: string | null }) {
+  // GIS keeps the first callback: read the answers through a ref so a later read still reaches the action
+  const surveyRef = useRef(survey);
+  surveyRef.current = survey;
   const slot = useRef<HTMLDivElement>(null);
   const initialised = useRef(false);
   const [pending, startTransition] = useTransition();
@@ -90,9 +112,15 @@ function GoogleReauthButton({ clientId, nonceHash }: { clientId: string; nonceHa
         const credential = response.credential;
         startTransition(async () => {
           // success redirects on the server; only a fixed-code failure comes back → full reload (fresh nonce)
-          const r = await confirmDeleteWithGoogleAction(credential, "1");
+          const r = await confirmDeleteWithGoogleAction(credential, "1", surveyRef.current);
           if (!r) return;
           setFailed(true);
+          // the reload reads the answers again (they were removed when first read)
+          try {
+            if (surveyRef.current) window.sessionStorage.setItem(SURVEY_STORAGE_KEY, surveyRef.current);
+          } catch {
+            /* storage blocked: retry without the survey */
+          }
           window.location.replace(`${DELETE_CONFIRM_PATH}?${UNDERSTOOD_FIELD}=1&e=${encodeURIComponent(r.code ?? "google-failed")}`);
         });
       },

@@ -111,8 +111,8 @@ export function examDateView(official: OfficialDate | null, own: string | null |
 }
 
 /**
- * ONBOARD-FIX-1 (mockup v4) — "45 min", "1 h", "1 h 30 min", "10 h". The own-time stepper (10 min – 10 h in 5-minute
- * steps) is shown as "soon" until migration 186 widens daily_minutes; today the database takes 15 / 30 / 60 / 90 / 120.
+ * ONBOARD-FIX-1 (mockup v4) — "45 min", "1 h", "1 h 30 min", "10 h". Part B (migration 187): the own-time stepper
+ * (10 min – 10 h in 5-minute steps) is live; the database takes exactly this rule (daily_minutes CHECK + fn_save_study_plan).
  */
 export const OWN_TIME_MIN = 10;
 export const OWN_TIME_MAX = 600;
@@ -122,7 +122,8 @@ export function formatMinutes(m: number): string {
   const h = Math.floor(m / 60);
   return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
 }
-/** the own-time rule Part B adds (10–600, multiples of 5) — pure, pinned now so the popup and migration 186 agree */
+/** the daily-time rule of migration 187 (10–600, multiples of 5; the presets are inside it) — the popup, the server
+ *  action and the database agree */
 export function isOwnTime(v: unknown): v is number {
   return typeof v === "number" && Number.isInteger(v) && v >= OWN_TIME_MIN && v <= OWN_TIME_MAX && v % OWN_TIME_STEP === 0;
 }
@@ -166,4 +167,11 @@ export function ownDateFrom(month: string, day: number | string, today: string =
   const d = Number(day);
   if (!Number.isInteger(d) || !ownDateDays(month, today).includes(d)) return null;
   return `${month}-${String(d).padStart(2, "0")}`;
+}
+
+/** the stepper: one step up / down, held inside 10–600 (a value off the 5-grid snaps to it first) */
+export function stepOwnTime(m: number, dir: 1 | -1): number {
+  const base = Math.round(m / OWN_TIME_STEP) * OWN_TIME_STEP;
+  const next = base === m ? m + dir * OWN_TIME_STEP : base;
+  return Math.min(OWN_TIME_MAX, Math.max(OWN_TIME_MIN, next));
 }

@@ -7,7 +7,7 @@ import { deletionStatus, restoreAccount } from "@/services/account-deletion.serv
 
 /**
  * PRIVACY-1 Phase A, screen 5 (owner decision 3): restoring needs this explicit tap — signing in alone never restores.
- * fn_restore_account works on auth.uid() only and refuses once the 7 days are over (TOO_LATE).
+ * fn_restore_account works on auth.uid() only and refuses once the 15 days are over (TOO_LATE).
  */
 export async function restoreAccountAction(): Promise<void> {
   const supabase = await createServerSupabaseClient();

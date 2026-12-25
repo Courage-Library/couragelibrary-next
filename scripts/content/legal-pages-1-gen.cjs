@@ -4,7 +4,9 @@
  * docs/legal/LEGAL_PAGES_v1.md, through scripts/lib/legal-md.cjs. The text is never retyped by hand: run this again
  * after the owner approves a new text version. The gate LEGAL-PAGES-1 fails when the generated file and the .md differ.
  * Offline; no network, no database.
- * Usage: node scripts/content/legal-pages-1-gen.cjs [--check]   (--check: exit 1 if the file is not up to date)
+ * ONBOARD-FIX-1 Part B: also writes content/legal/legal-pages-v2.ts from docs/legal/LEGAL_PAGES_v2.md (the owner-approved
+ * v2 text, live only while LEGAL_V2_DATE is set). v1's output is byte-identical to before.
+ * Usage: node scripts/content/legal-pages-1-gen.cjs [--check]   (--check: exit 1 if a file is not up to date)
  */
 const fs = require('fs');
 const path = require('path');
@@ -12,10 +14,12 @@ const crypto = require('crypto');
 const { parseLegalMarkdown } = require('../lib/legal-md.cjs');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const SRC = 'docs/legal/LEGAL_PAGES_v1.md';
-const OUT = 'content/legal/legal-pages.ts';
+const VERSIONS = [
+  { SRC: 'docs/legal/LEGAL_PAGES_v1.md', OUT: 'content/legal/legal-pages.ts', SHA: 'LEGAL_SOURCE_SHA256', PAGES: 'LEGAL_TEXT_PAGES' },
+  { SRC: 'docs/legal/LEGAL_PAGES_v2.md', OUT: 'content/legal/legal-pages-v2.ts', SHA: 'LEGAL_V2_SOURCE_SHA256', PAGES: 'LEGAL_V2_TEXT_PAGES' },
+];
 
-function render() {
+function render({ SRC, SHA, PAGES }) {
   const md = fs.readFileSync(path.join(ROOT, SRC), 'utf8').replace(/\r\n/g, '\n');
   const sha = crypto.createHash('sha256').update(md, 'utf8').digest('hex');
   const pages = parseLegalMarkdown(md);
@@ -27,24 +31,28 @@ function render() {
     ' */',
     'import type { LegalTextPage } from "@/content/legal/types";',
     '',
-    `export const LEGAL_SOURCE_SHA256 = ${JSON.stringify(sha)};`,
+    `export const ${SHA} = ${JSON.stringify(sha)};`,
     '',
-    `export const LEGAL_TEXT_PAGES: readonly LegalTextPage[] = ${JSON.stringify(pages, null, 2)};`,
+    `export const ${PAGES}: readonly LegalTextPage[] = ${JSON.stringify(pages, null, 2)};`,
     '',
   ].join('\n');
 }
 
-const out = render();
-const file = path.join(ROOT, OUT);
-if (process.argv.includes('--check')) {
-  const cur = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n') : '';
-  if (cur !== out) {
-    console.log(`LEGAL-GEN: ${OUT} is not up to date with ${SRC} — run node scripts/content/legal-pages-1-gen.cjs`);
-    process.exit(1);
+let stale = false;
+for (const v of VERSIONS) {
+  const { SRC, OUT } = v;
+  const out = render(v);
+  const file = path.join(ROOT, OUT);
+  if (process.argv.includes('--check')) {
+    const cur = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n') : '';
+    if (cur !== out) {
+      console.log(`LEGAL-GEN: ${OUT} is not up to date with ${SRC} — run node scripts/content/legal-pages-1-gen.cjs`);
+      stale = true;
+    } else console.log(`LEGAL-GEN: ${OUT} is up to date`);
+  } else {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, out);
+    console.log(`LEGAL-GEN: wrote ${OUT}`);
   }
-  console.log(`LEGAL-GEN: ${OUT} is up to date`);
-} else {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, out);
-  console.log(`LEGAL-GEN: wrote ${OUT}`);
 }
+if (stale) process.exit(1);

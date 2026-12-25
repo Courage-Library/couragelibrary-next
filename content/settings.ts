@@ -42,6 +42,7 @@ export const SETTINGS_COPY = {
     addEmailNote: "For receipts and reminders",
     phone: "Phone number",
     phoneNotAdded: "Not added",
+    phoneNotVerified: "Not verified",
     password: "Password",
     setPassword: "Set password",
     passwordSet: "Change it with a link sent to your e-mail",
@@ -115,7 +116,8 @@ export const SETTINGS_COPY = {
     presetsLabel: "Daily study time",
     own: "Your own time",
     ownNote: "From 10 minutes to 10 hours, in 5-minute steps.",
-    oldTime: (t: string) => `Your current time is ${t} a day.`,
+    less: "5 minutes less",
+    more: "5 minutes more",
   },
   examDates: {
     title: "Exam dates",
@@ -159,7 +161,7 @@ export const SETTINGS_COPY = {
     title: "Qualification and state",
     sub: "So we can show exams you're eligible for, and your state's exams. Never shown to anyone.",
     qualification: "Highest qualification",
-    qualifications: { "10th": "10th", "12th": "12th", graduate: "Graduate" },
+    qualifications: { "10th": "10th", "12th": "12th", graduate: "Graduate", postgraduate: "Post-graduate" },
     state: "Home state",
     statePlaceholder: "Choose your state",
     never: "We never ask your caste, category, gender, income or date of birth.",
@@ -205,6 +207,24 @@ export const SETTINGS_COPY = {
     lawNote: "Payment records and invoices are kept as the law requires.",
     agree: "I have read and agree to the Privacy Policy",
     request: "Delete account",
+    /** ONBOARD-FIX-1 Part B (188): in-app deletion ON — after the questions, the "What happens" screen */
+    continue: "Continue",
+    surveyNote: "Saved only with your deletion request, without your name, e-mail or Courage ID.",
+  },
+  /**
+   * ONBOARD-FIX-1 Part B — the phone popup. The purpose text is the owner-approved wording (26 Dec 2026), verbatim, the same
+   * as the Privacy Policy v2 (docs/legal/ONBOARD_FIX_1_PART_B_LEGAL_DRAFT.md); the HI line is shown under it for a student
+   * whose language is Hindi. WhatsApp reminders will need their own opt-in when they launch (backlog WHATSAPP-OPT-IN).
+   */
+  phonePopup: {
+    title: "Phone number",
+    purpose: "Optional. To contact you about your account or a support request, and — only if you turn them on — for reminders (e-mail or WhatsApp). Never shown to other students. Not used for marketing. Change or remove it any time in Settings.",
+    purposeHi: "वैकल्पिक। आपके खाते या आपके सहायता अनुरोध के बारे में आपसे संपर्क करने के लिए, और — केवल तभी जब आप इन्हें चालू करें — रिमाइंडर (ई-मेल या WhatsApp) के लिए। अन्य छात्रों को कभी नहीं दिखता। मार्केटिंग के लिए उपयोग नहीं होता। Settings में इसे कभी भी बदलें या हटाएँ।",
+    label: "Mobile number",
+    placeholder: "98765 43210",
+    hint: "Indian mobile numbers only (+91). We do not verify it.",
+    bad: "Enter a 10-digit Indian mobile number, for example 98765 43210.",
+    remove: "Remove number",
   },
   username: {
     label: "Courage ID",

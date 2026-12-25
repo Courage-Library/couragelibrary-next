@@ -49,6 +49,9 @@
     "PRO_ENABLED": "false",
     // PRIVACY-1 Phase A: self-serve account deletion — on only after migration 181 is applied and this code is live
     "ACCOUNT_DELETION_ENABLED": "false",
+    // ONBOARD-FIX-1 Part B: the v2 legal text + the Settings phone field, together. Empty = OFF. The owner sets a real
+    // date (YYYY-MM-DD, shown as "Last updated") 7 days after the student notice e-mail is sent.
+    "LEGAL_V2_DATE": "",
     // ZEPTOMAIL-ENDPOINT (2026-12-08): the send-mail API URL — not a secret (the token is a `wrangler secret`). Only
     // https://<Zoho API host>/v1.1/email is accepted (lib/email/zeptomail.ts); any other value → no e-mail is sent.
     "ZEPTOMAIL_API_URL": "https://cpaas.zoho.in/v1.1/email"

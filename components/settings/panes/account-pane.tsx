@@ -10,13 +10,16 @@ import type { SettingsWindowData } from "@/lib/settings/window-data";
 import { Popup, PopupActions, PopupText } from "../popup";
 import { PaneTitle, Row, RowCard, SettingsSection, btn, btnDanger, btnPrimary } from "../settings-ui";
 import { UsernameForm } from "../username-form";
+import { PhoneForm } from "../phone-form";
+import { formatPhone } from "@/lib/settings/phone";
 
 const C = SETTINGS_COPY.account;
-type AccountPopup = "courageId" | "password" | "signOutAll" | null;
+type AccountPopup = "courageId" | "phone" | "password" | "signOutAll" | null;
 
 /**
  * ONBOARD-FIX-1 (mockup v4) — Settings › Account. General: Courage ID (popup), the e-mail (masked, Primary), "Add another
- * e-mail · soon", phone ("soon" until Part B, migration 186), password (popup: "soon" + today's reset-by-e-mail link —
+ * e-mail · soon", phone (Part B, migration 187: a popup while the v2 legal text is live — LEGAL_V2_DATE; otherwise
+ * "soon"; a saved number shows "Not verified"), password (popup: "soon" + today's reset-by-e-mail link —
  * owner 25 Dec 2026; the in-app change waits for EMAIL-OTP). Signed-in devices: this device, "See every device · soon",
  * "Sign out of all devices" (confirm popup → THE existing sign-out, logoutAction, unchanged). The danger zone is drawn by
  * the server (components/settings/danger-zone.tsx: the PRIVACY-1 switch decides what it shows).
@@ -44,7 +47,11 @@ export function AccountPane({ data, dangerZone, arrival }: { data: SettingsWindo
           <Row icon={IdCard} label={C.courageId} value={data.username ? `@${data.username}` : C.noCourageId} onClick={() => setPopup("courageId")} data={{ row: "courage-id" }} />
           <Row icon={Mail} label={C.email} value={data.email} tag={C.primary} tagTone="blue" data={{ row: "email" }} />
           <Row icon={Plus} label={C.addEmail} value={C.addEmailNote} tag={SETTINGS_COPY.soon} data={{ row: "add-email" }} />
-          <Row icon={Smartphone} label={C.phone} value={C.phoneNotAdded} tag={SETTINGS_COPY.soon} data={{ row: "phone" }} />
+          {data.phoneEnabled ? (
+            <Row icon={Smartphone} label={C.phone} value={data.phone ? formatPhone(data.phone) : C.phoneNotAdded} tag={data.phone ? C.phoneNotVerified : undefined} tagTone="warn" onClick={() => setPopup("phone")} data={{ row: "phone" }} />
+          ) : (
+            <Row icon={Smartphone} label={C.phone} value={C.phoneNotAdded} tag={SETTINGS_COPY.soon} data={{ row: "phone" }} />
+          )}
           <Row icon={Lock} label={google ? C.setPassword : C.password} value={google ? C.passwordNotSet : C.passwordSet} onClick={() => setPopup("password")} data={{ row: "password" }} />
         </RowCard>
       </SettingsSection>
@@ -60,6 +67,11 @@ export function AccountPane({ data, dangerZone, arrival }: { data: SettingsWindo
       <Popup name="courage-id" open={popup === "courageId"} onClose={close} icon={IdCard} title={SETTINGS_COPY.courageIdPopup.title}>
         <UsernameForm username={data.username} usernameChangedAt={data.usernameChangedAt} onClose={close} />
       </Popup>
+      {data.phoneEnabled && (
+        <Popup name="phone" open={popup === "phone"} onClose={close} icon={Smartphone} title={SETTINGS_COPY.phonePopup.title}>
+          <PhoneForm phone={data.phone} hindi={data.language === "hi"} onClose={close} />
+        </Popup>
+      )}
       <Popup name="password" open={popup === "password"} onClose={close} icon={Lock} title={google ? SETTINGS_COPY.passwordPopup.titleSet : SETTINGS_COPY.passwordPopup.title}>
         <PopupText>{google ? SETTINGS_COPY.passwordPopup.bodySet : SETTINGS_COPY.passwordPopup.body}</PopupText>
         <PopupActions>

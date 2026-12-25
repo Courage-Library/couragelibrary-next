@@ -1,13 +1,13 @@
 /**
  * PRIVACY-1 Phase A (owner decision 123; mockup 127 approved 21 Dec 2026; migration 181): self-serve account
- * deletion with a 7-day undo. Pure helpers and constants only (middleware-safe: no server-only imports).
+ * deletion with a 15-day undo (7 until migration 188). Pure helpers and constants only (middleware-safe: no server-only imports).
  *
  * Flow (docs/legal/ACCOUNT_DELETION_DESIGN_2.md):
  *   Settings › Profile — red "Delete my account" link → /settings/account/delete ("What happens" list + one tick)
  *   → /settings/account/delete/confirm (a FRESH sign-in: Google or password; the database checks the session's sign-in
  *   time) → fn_request_account_deletion → signed out everywhere → /account/deleted?until=… (date + countdown)
- *   → a sign-in within 7 days → every page sends the account to /account/restore → one explicit "Restore my account" tap.
- *   After the 7 days the erase job (POST /api/cron/account-erase → fn_erase_next_account) deletes the account.
+ *   → a sign-in within 15 days → every page sends the account to /account/restore → one explicit "Restore my account" tap.
+ *   After the 15 days the erase job (POST /api/cron/account-erase → fn_erase_next_account) deletes the account.
  *
  * Behind ACCOUNT_DELETION_ENABLED (exactly "true"; default OFF — DEPLOY-BEFORE-ACTIVATE: on only after migration 181 is
  * applied and this code runs in production). Off → Settings keeps the e-mail request link. The restore gate below
@@ -19,7 +19,8 @@ export const TOMBSTONE_USER_ID = "dead0000-0000-4000-8000-000000000001";
 /** app_metadata flag written ONLY by the database (fn_request_account_deletion / fn_restore_account) */
 export const DELETION_PENDING_FLAG = "deletion_pending";
 export const DELETED_USER_LABEL = "Deleted user";
-export const UNDO_DAYS = 7;
+/** ONBOARD-FIX-1 Part B (migration 188, owner 26 Dec 2026): 15 days (was 7) — the fresh sign-in and the explicit "Restore my account" stay */
+export const UNDO_DAYS = 15;
 
 export const DELETE_START_PATH = "/settings/account/delete";
 export const DELETE_CONFIRM_PATH = "/settings/account/delete/confirm";

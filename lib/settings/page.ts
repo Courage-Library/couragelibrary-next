@@ -9,7 +9,8 @@ import { isOnboardingEnabled } from "@/lib/onboarding/flag";
 import { todayInIndia } from "@/lib/onboarding/schema";
 import { isProfilesEnabled } from "@/lib/profile/flag";
 import { isSupportTicketsEnabled } from "@/lib/support/tickets";
-import { loadExamLogos, loadOwnSettingsProfile, loadSettings, type OwnSettingsProfile } from "@/lib/settings/server";
+import { loadExamLogos, loadOwnPhone, loadOwnSettingsProfile, loadSettings, type OwnSettingsProfile } from "@/lib/settings/server";
+import { isLegalV2Live } from "@/lib/legal/legal-version";
 import { deviceLabel, maskEmail, signInMethods } from "@/lib/settings/nav";
 import { examDateLines, studyPlanExams } from "@/lib/settings/views";
 import type { SettingsWindowData } from "@/lib/settings/window-data";
@@ -45,10 +46,12 @@ export async function settingsCategoryPage(path: string): Promise<{ supabase: Aw
 export async function settingsWindowPage(path: string): Promise<SettingsWindowData> {
   const { supabase, user } = await sessionUser(path);
   const onboarding = isOnboardingEnabled();
-  const [profile, d, ua] = await Promise.all([
+  const phoneEnabled = isLegalV2Live();
+  const [profile, d, ua, phone] = await Promise.all([
     loadOwnSettingsProfile(supabase, user.id),
     onboarding ? loadSettings(supabase, user.id) : Promise.resolve(null),
     headers().then((h) => h.get("user-agent"), () => null),
+    phoneEnabled ? loadOwnPhone(supabase, user.id) : Promise.resolve(null),
   ]);
   const logos = d ? await loadExamLogos(supabase, d.exams.filter((e) => e.id).map((e) => e.slug)) : {};
   const view = d ? { ...d, ownExamDates: d.state.ownExamDates } : null;
@@ -72,5 +75,7 @@ export async function settingsWindowPage(path: string): Promise<SettingsWindowDa
     minutes: d ? d.state.dailyMinutes : null,
     today: d ? d.today : todayInIndia(),
     reportHref: isSupportTicketsEnabled() ? "/help/tickets" : "/contact",
+    phoneEnabled,
+    phone,
   };
 }

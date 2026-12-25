@@ -79,7 +79,7 @@ export function PendingScreen({ until }: { until: Date | null }) {
 }
 
 export const RESTORE_ERRORS = {
-  "too-late": "The 7 days are over, so this account can't be restored.",
+  "too-late": `The ${UNDO_DAYS} days are over, so this account can't be restored.`,
   failed: "Something went wrong. Your account is still set to be deleted. Please try again.",
 } as const;
 export type RestoreErrorCode = keyof typeof RESTORE_ERRORS;

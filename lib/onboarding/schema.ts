@@ -9,7 +9,8 @@
  */
 
 export const LANGUAGES = ["en", "hi"] as const;
-export const QUALIFICATIONS = ["10th", "12th", "graduate"] as const;
+/** ONBOARD-FIX-1 Part B (migration 187): "postgraduate" added — the CHECK and fn_save_onboarding take the same four */
+export const QUALIFICATIONS = ["10th", "12th", "graduate", "postgraduate"] as const;
 export const MAX_EXAMS = 3;
 export const TOTAL_STEPS = 2;
 /** Exam slugs as stored (the same shape the RPC checks). */

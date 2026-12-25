@@ -11,6 +11,7 @@ import { consumeNonce } from "@/lib/auth/google-nonce";
 import { isWellFormedIdToken } from "@/lib/auth/google-signin";
 import { PENDING_PATH, UNDERSTOOD_FIELD, deleteFail, isAccountDeletionEnabled, type DeleteState } from "@/lib/privacy/account-deletion";
 import { requestDeletion } from "@/services/account-deletion.service";
+import { SURVEY_FIELD, parseSurveyField, type SurveyPayload } from "@/lib/settings/delete-survey";
 
 /**
  * PRIVACY-1 Phase A, screen 3 (mockup 127): "Confirm it's you". The account is checked AGAIN with a fresh sign-in
@@ -22,6 +23,8 @@ import { requestDeletion } from "@/services/account-deletion.service";
  * these actions cannot be skipped by calling the database directly. On success the database has already ended every
  * session; this only clears the cookies and shows the pending screen. Errors are fixed codes; nothing is logged but
  * classification fields.
+ * ONBOARD-FIX-1 Part B (188): the optional survey answers arrive as ONE field, are checked against the fixed codes
+ * (anything else is dropped, never an error) and go to the database only with the request itself.
  */
 
 async function currentUser(supabase: AppSupabaseClient): Promise<User | null> {
@@ -29,8 +32,8 @@ async function currentUser(supabase: AppSupabaseClient): Promise<User | null> {
   return session.state === "user" ? session.user : null;
 }
 
-async function finish(supabase: AppSupabaseClient): Promise<DeleteState> {
-  const r = await requestDeletion(supabase);
+async function finish(supabase: AppSupabaseClient, survey: SurveyPayload | null): Promise<DeleteState> {
+  const r = await requestDeletion(supabase, survey);
   if (r.code === "PENDING" || r.code === "ALREADY_PENDING") {
     // the database removed every session (all devices); this clears this browser's cookies
     await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
@@ -66,7 +69,7 @@ export async function confirmDeleteWithPasswordAction(_prev: DeleteState | null,
     await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
     return deleteFail("other-account");
   }
-  return finish(supabase);
+  return finish(supabase, parseSurveyField(formData.get(SURVEY_FIELD)));
 }
 
 /** the ID token's subject, read WITHOUT trusting it (Supabase verifies the token in signInWithIdToken) */
@@ -87,7 +90,7 @@ function isOwnGoogleSubject(user: User, sub: string): boolean {
 
 /** AUTH-HARDEN-1 (owner decision 2, 2026-12-21), as on every Google sign-in: no Turnstile token here — Supabase never
  *  captcha-checks an ID-token sign-in; Google's signed token, the own-subject check and the single-use nonce are the checks */
-export async function confirmDeleteWithGoogleAction(credential: unknown, understood: unknown): Promise<DeleteState> {
+export async function confirmDeleteWithGoogleAction(credential: unknown, understood: unknown, survey: unknown = null): Promise<DeleteState> {
   if (!isAccountDeletionEnabled() || !isGoogleSignInEnabled()) return deleteFail("google-failed");
   if (understood !== "1") return deleteFail("not-confirmed");
   if (!isWellFormedIdToken(credential)) return deleteFail("google-failed");
@@ -115,7 +118,7 @@ export async function confirmDeleteWithGoogleAction(credential: unknown, underst
     logFailure("google", err);
     return deleteFail("google-failed");
   }
-  return finish(supabase);
+  return finish(supabase, parseSurveyField(survey));
 }
 
 function logFailure(kind: "password" | "google", err: unknown) {
