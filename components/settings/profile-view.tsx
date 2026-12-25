@@ -37,14 +37,14 @@ export function ProfileView({
 }) {
   const joined = joinedAt ? new Date(joinedAt).toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "Asia/Kolkata" }) : null;
   return (
-    <div className="mx-auto w-full max-w-[980px] px-[clamp(14px,3vw,40px)] py-7" data-profile-page="">
-      <section aria-labelledby="profile-name" className="relative flex flex-col items-center gap-[22px] rounded-[20px] border border-cl-line bg-cl-white px-4 py-[22px] text-center sm:flex-row sm:p-[26px] sm:text-left">
+    <div className="mx-auto w-full max-w-5xl px-4 sm:px-6 py-8" data-profile-page="">
+      <section aria-labelledby="profile-name" className="relative flex flex-col items-center gap-6 rounded-panel border border-cl-line bg-cl-white px-4 py-6 text-center sm:flex-row sm:p-6 sm:text-left">
         <CourageAvatar choice={avatarChoice} username={username} size={104} />
         <div className="min-w-0">
           <h1 id="profile-name" className="font-heading text-h1 font-semibold leading-tight text-cl-charcoal">
             {username ? `@${username}` : C.title}
           </h1>
-          <p className="mb-2.5 mt-1 text-cl-slate">{[displayName, joined ? C.joined(joined) : null].filter(Boolean).join(" · ")}</p>
+          <p className="mb-2 mt-1 text-cl-slate">{[displayName, joined ? C.joined(joined) : null].filter(Boolean).join(" · ")}</p>
           {exams.length ? (
             <ul className="flex flex-wrap justify-center gap-2 sm:justify-start" aria-label="My exams">
               {exams.map((e) => (
@@ -60,8 +60,8 @@ export function ProfileView({
         </div>
         {editable && <EditProfile avatarChoice={avatarChoice} username={username} displayName={displayName} initiallyOpen={openEdit} />}
       </section>
-      <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3.5" data-profile-stats="">
-        <div className="rounded-card border border-cl-line bg-cl-white p-[18px]">
+      <div className="mt-4 grid sm:grid-cols-2 gap-3.5" data-profile-stats="">
+        <div className="rounded-card border border-cl-line bg-cl-white p-4">
           <b className="flex items-center gap-1.5 font-heading text-h2 font-semibold text-cl-charcoal">
             <Icon icon={Flame} size={20} className="text-cl-coral-text" />
             {C.streakValue(streak)}
@@ -69,7 +69,7 @@ export function ProfileView({
           <span className="text-body-sm text-cl-slate">{C.streak}</span>
         </div>
       </div>
-      <p className="mt-4 rounded-card border border-dashed border-cl-line p-[18px] text-body-sm text-cl-slate" data-profile-later="">
+      <p className="mt-4 rounded-card border border-dashed border-cl-line p-4 text-body-sm text-cl-slate" data-profile-later="">
         {C.later}
       </p>
     </div>

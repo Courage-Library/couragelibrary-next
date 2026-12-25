@@ -77,7 +77,7 @@ export function PrivacySwitches(props: { username: string | null; profilePublic:
 
 function SwitchRow({ id, icon, label, note, on, disabled, onToggle }: { id: string; icon: LucideIcon; label: string; note: string; on: boolean; disabled: boolean; onToggle: () => void }) {
   return (
-    <li className="flex min-h-[60px] items-center gap-3.5 border-b border-cl-line px-4 py-3.5 text-body-sm last:border-b-0" data-switch-row={id}>
+    <li className="flex min-h-14 items-center gap-3.5 border-b border-cl-line px-4 py-3.5 text-body-sm last:border-b-0" data-switch-row={id}>
       <IconBox icon={icon} />
       <span className="flex min-w-0 flex-1 flex-col">
         <b id={`${id}-label`} className="font-semibold text-cl-charcoal">
@@ -95,7 +95,7 @@ function SwitchRow({ id, icon, label, note, on, disabled, onToggle }: { id: stri
         className="focus-ring inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-50"
       >
         <span className={cn("relative inline-block h-6 w-11 rounded-full", on ? "bg-cl-blue" : "bg-cl-line")}>
-          <span className={cn("absolute top-[3px] size-[18px] rounded-full bg-cl-white shadow-e1", on ? "left-[23px]" : "left-[3px]")} />
+          <span className={cn("absolute top-[3px] size-5 rounded-full bg-cl-white shadow-e1", on ? "left-[23px]" : "left-[3px]")} />
         </span>
       </button>
     </li>

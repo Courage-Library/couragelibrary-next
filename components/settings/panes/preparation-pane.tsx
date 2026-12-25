@@ -55,7 +55,7 @@ export function PreparationPane({ data, arrival }: { data: SettingsWindowData; a
               const e = bySlug.get(slug);
               if (!e) return null;
               return (
-                <li key={slug} className="flex min-h-[60px] items-center gap-3.5 border-b border-cl-line px-4 py-3 text-body-sm last:border-b-0" data-exam-row={slug}>
+                <li key={slug} className="flex min-h-14 items-center gap-3.5 border-b border-cl-line px-4 py-3 text-body-sm last:border-b-0" data-exam-row={slug}>
                   <ExamLogoBadge logo={e.logo} name={e.title} size="sm" />
                   <span className="flex min-w-0 flex-1 flex-col">
                     <b className="font-semibold text-cl-charcoal">{e.title}</b>
@@ -67,10 +67,10 @@ export function PreparationPane({ data, arrival }: { data: SettingsWindowData; a
                     type="button"
                     aria-label={C.optionsLabel(e.title)}
                     onClick={() => setPopup({ kind: "examMenu", slug })}
-                    className="focus-ring grid size-11 shrink-0 place-items-center rounded-control border border-cl-line text-cl-slate hover:border-cl-blue-text hover:text-cl-blue-text"
+                    className="focus-ring grid size-11 shrink-0 place-items-center rounded-control border border-cl-line text-cl-slate hover:border-cl-blue hover:text-cl-blue-text"
                     data-exam-menu={slug}
                   >
-                    <MoreHorizontal aria-hidden="true" className="size-[18px]" />
+                    <MoreHorizontal aria-hidden="true" className="size-5" />
                   </button>
                 </li>
               );
@@ -81,7 +81,7 @@ export function PreparationPane({ data, arrival }: { data: SettingsWindowData; a
           <button
             type="button"
             onClick={() => setPopup({ kind: "addExam" })}
-            className="focus-ring mt-2.5 flex min-h-12 w-full items-center justify-center gap-2 rounded-[14px] border-[1.5px] border-dashed border-cl-line p-3.5 font-semibold text-cl-blue-text hover:border-cl-blue-text hover:bg-cl-blue-tint"
+            className="focus-ring mt-2.5 flex min-h-12 w-full items-center justify-center gap-2 rounded-card border-2 border-dashed border-cl-line p-3.5 font-semibold text-cl-blue-text hover:border-cl-blue hover:bg-cl-blue-tint"
             data-add-exam=""
           >
             <Icon icon={Plus} size={18} />
@@ -215,7 +215,7 @@ function AddExam({ exams, picks, onSaved }: { exams: WindowExam[]; picks: string
       <label htmlFor="add-exam-q" className={cn(fieldLabel, "mt-3")}>
         {A.search}
       </label>
-      <div className="flex min-h-[46px] items-center gap-2 rounded-control border border-cl-line bg-cl-cloud px-3 focus-within:border-cl-blue">
+      <div className="flex min-h-12 items-center gap-2 rounded-control border border-cl-line bg-cl-cloud px-3 focus-within:border-cl-blue">
         <Search aria-hidden="true" className="size-4 shrink-0 text-cl-slate" />
         <input id="add-exam-q" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={A.placeholder} autoComplete="off" className="min-h-11 w-full bg-transparent text-base text-cl-charcoal outline-none placeholder:text-cl-slate" />
       </div>
@@ -247,7 +247,7 @@ function StudyTime({ minutes, ownDates, onClose }: { minutes: number | null; own
       <PopupText>{T.sub}</PopupText>
       <div role="radiogroup" aria-label={T.presetsLabel} className="flex flex-wrap gap-2">
         {STUDY_MINUTES.map((m) => (
-          <button key={m} type="button" role="radio" aria-checked={picked === m} className={cn(opt(picked === m), "w-auto flex-[1_1_90px] justify-center")} onClick={() => setPicked(m)}>
+          <button key={m} type="button" role="radio" aria-checked={picked === m} className={cn(opt(picked === m), "w-auto flex-1 justify-center")} onClick={() => setPicked(m)}>
             {formatMinutes(m)}
           </button>
         ))}
@@ -303,7 +303,7 @@ function ExamDates({ data, bySlug, onClose }: { data: SettingsWindowData; bySlug
         const days = v.month ? ownDateDays(v.month, data.today) : [];
         const bad = tried ? problems[e.slug] : undefined;
         return (
-          <div key={e.slug} className="mb-3.5" data-date-exam={e.slug}>
+          <div key={e.slug} className="mb-3" data-date-exam={e.slug}>
             <p className="mb-1.5 flex items-center gap-2 text-body-sm font-semibold text-cl-charcoal">
               {ex && <ExamLogoBadge logo={ex.logo} name={ex.title} size="xs" />}
               {e.title}

@@ -57,19 +57,19 @@ export function Popup({
         if (e.target === ref.current) onClose();
       }}
       className={cn(
-        "m-auto max-h-[calc(100dvh-40px)] w-[min(480px,calc(100%-40px))] overflow-visible rounded-[18px] border-0 bg-transparent p-0 text-left text-cl-charcoal backdrop:bg-cl-charcoal/45",
+        "m-auto max-h-[calc(100dvh-40px)] w-[min(480px,calc(100%-40px))] overflow-visible rounded-panel border-0 bg-transparent p-0 text-left text-cl-charcoal backdrop:bg-cl-charcoal/45",
         "max-sm:mb-0 max-sm:max-h-[92dvh] max-sm:w-full max-sm:max-w-full",
       )}
     >
       {open && (
-        <div className="max-h-[inherit] overflow-auto rounded-[18px] bg-cl-white p-[22px] shadow-e3 max-sm:rounded-b-none">
+        <div className="max-h-[inherit] overflow-auto rounded-panel bg-cl-white p-6 shadow-e3 max-sm:rounded-b-none">
           <div className="flex items-start gap-2">
             <h2 id={`${id}-t`} className="flex min-h-10 flex-1 items-center gap-2.5 font-heading text-h3 font-semibold leading-tight">
               {titleLead}
               {icon && <Icon icon={icon} size={20} />}
               {title}
             </h2>
-            <button type="button" onClick={onClose} aria-label="Close" className="focus-ring -mr-2 -mt-1 grid size-10 shrink-0 place-items-center rounded-[10px] text-cl-slate hover:bg-cl-cloud hover:text-cl-charcoal" data-popup-close="">
+            <button type="button" onClick={onClose} aria-label="Close" className="focus-ring -mr-2 -mt-1 grid size-10 shrink-0 place-items-center rounded-control text-cl-slate hover:bg-cl-cloud hover:text-cl-charcoal" data-popup-close="">
               <Icon icon={X} size={18} />
             </button>
           </div>
@@ -82,9 +82,9 @@ export function Popup({
 
 /** the line under a popup title */
 export function PopupText({ children }: { children: React.ReactNode }) {
-  return <p className="mb-3.5 mt-2 text-body-sm text-cl-slate">{children}</p>;
+  return <p className="mb-3 mt-2 text-body-sm text-cl-slate">{children}</p>;
 }
 
 export function PopupActions({ children }: { children: React.ReactNode }) {
-  return <div className="mt-[18px] flex flex-wrap justify-end gap-2.5">{children}</div>;
+  return <div className="mt-4 flex flex-wrap justify-end gap-2.5">{children}</div>;
 }

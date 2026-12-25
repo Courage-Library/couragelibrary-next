@@ -34,7 +34,7 @@ export function DeleteRequestFlow({ requestHref, children }: { requestHref: stri
         <Row icon={Trash2} red label={children} value={C.rowNote} onClick={start} data={{ row: "delete-account" }} />
       </RowCard>
       <Popup name="delete-account" open={open} onClose={() => setOpen(false)} icon={Trash2} title={step < CONFIRM_STEP ? C.title : C.sureTitle}>
-        <div className="mb-3.5 mt-1 flex gap-1.5" aria-hidden="true" data-delete-progress={step}>
+        <div className="mb-3 mt-1 flex gap-1.5" aria-hidden="true" data-delete-progress={step}>
           {[0, 1, 2, 3, 4].map((i) => (
             <i key={i} className={`h-1 flex-1 rounded ${i <= step ? "bg-cl-blue" : "bg-cl-line"}`} />
           ))}

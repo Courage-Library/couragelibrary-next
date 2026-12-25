@@ -119,16 +119,16 @@ export function SettingsWindow({
     <div
       className={cn(
         "relative grid overflow-hidden bg-cl-cloud text-cl-charcoal lg:grid-cols-[230px_minmax(0,1fr)]",
-        variant === "modal" ? "h-dvh w-full lg:h-[min(640px,calc(100dvh-56px))] lg:w-[min(940px,calc(100vw-56px))] lg:rounded-[20px] lg:shadow-e3" : "w-full lg:mx-auto lg:my-6 lg:min-h-[640px] lg:max-w-[940px] lg:rounded-[20px] lg:border lg:border-cl-line",
+        variant === "modal" ? "h-dvh w-full lg:h-[min(640px,calc(100dvh-56px))] lg:w-[min(940px,calc(100vw-56px))] lg:rounded-panel lg:shadow-e3" : "w-full lg:mx-auto lg:my-6 lg:min-h-[640px] lg:max-w-[940px] lg:rounded-panel lg:border lg:border-cl-line",
       )}
       data-settings-window={variant}
       data-settings-category={category ?? "list"}
     >
-      <button type="button" onClick={close} aria-label={W.close} className="focus-ring absolute right-3.5 top-3.5 z-10 grid size-10 place-items-center rounded-[10px] bg-cl-fog/60 text-cl-charcoal hover:bg-cl-fog" data-settings-close="">
+      <button type="button" onClick={close} aria-label={W.close} className="focus-ring absolute right-3 top-3 z-10 grid size-10 place-items-center rounded-control bg-cl-cloud text-cl-charcoal hover:bg-cl-blue-tint" data-settings-close="">
         <Icon icon={X} size={18} />
       </button>
-      <nav aria-label={W.label} className={cn("overflow-auto border-cl-line bg-cl-white px-3 py-[22px] lg:block lg:border-r", category ? "max-lg:hidden" : "")} data-settings-nav="">
-        <h2 className="mx-2.5 mb-4 font-heading text-h2 font-semibold">{W.title}</h2>
+      <nav aria-label={W.label} className={cn("overflow-auto border-cl-line bg-cl-white px-3 py-6 lg:block lg:border-r", category ? "max-lg:hidden" : "")} data-settings-nav="">
+        <h2 className="mx-2 mb-4 font-heading text-h2 font-semibold">{W.title}</h2>
         <ul className="flex flex-col gap-0.5">
           {cats.map((c) => {
             const on = c.key === shown;
@@ -143,7 +143,7 @@ export function SettingsWindow({
                   }}
                   aria-current={on && category !== null ? "page" : undefined}
                   className={cn(
-                    "focus-ring flex min-h-12 w-full items-center gap-3 rounded-[12px] px-3 py-2.5 text-left font-medium",
+                    "focus-ring flex min-h-12 w-full items-center gap-3 rounded-control px-3 py-2.5 text-left font-medium",
                     on ? "lg:bg-cl-blue-tint lg:font-semibold lg:text-cl-blue-text" : "",
                     "hover:bg-cl-cloud",
                   )}
@@ -152,14 +152,14 @@ export function SettingsWindow({
                   <Icon icon={ICONS[c.icon]} size={18} />
                   <span className="flex-1">{c.label}</span>
                   {c.soon && <small className="text-caption font-normal text-cl-slate">{SETTINGS_COPY.soon}</small>}
-                  <ChevronRight aria-hidden="true" className="size-[18px] text-cl-slate lg:hidden" />
+                  <ChevronRight aria-hidden="true" className="size-5 text-cl-slate lg:hidden" />
                 </a>
               </li>
             );
           })}
         </ul>
       </nav>
-      <section aria-labelledby={`pane-${shown}`} className={cn("overflow-auto px-4 pb-7 pt-[18px] lg:block lg:px-8 lg:pb-8 lg:pt-6", category ? "" : "max-lg:hidden")} data-settings-pane={shown}>
+      <section aria-labelledby={`pane-${shown}`} className={cn("overflow-auto px-4 pb-8 pt-4 lg:block lg:px-8 lg:pb-8 lg:pt-6", category ? "" : "max-lg:hidden")} data-settings-pane={shown}>
         <a
           href={SETTINGS_ROOT}
           onClick={(e) => {
@@ -167,7 +167,7 @@ export function SettingsWindow({
             go(null);
           }}
           aria-label={W.backLabel}
-          className="focus-ring mb-3.5 inline-flex min-h-11 items-center gap-1.5 rounded-control font-semibold text-cl-blue-text lg:hidden"
+          className="focus-ring mb-3 inline-flex min-h-11 items-center gap-1.5 rounded-control font-semibold text-cl-blue-text lg:hidden"
           data-settings-back=""
         >
           <Icon icon={ChevronLeft} size={18} />

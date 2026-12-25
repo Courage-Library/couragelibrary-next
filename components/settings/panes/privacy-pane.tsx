@@ -64,9 +64,9 @@ function PersonalDetails({ qualification, homeState, onClose }: { qualification:
       <p id="qual-label" className={fieldLabel}>
         {P.qualification}
       </p>
-      <div role="radiogroup" aria-labelledby="qual-label" className="mb-3.5 flex flex-wrap gap-2">
+      <div role="radiogroup" aria-labelledby="qual-label" className="mb-3 flex flex-wrap gap-2">
         {QUALIFICATIONS.map((x) => (
-          <button key={x} type="button" role="radio" aria-checked={q === x} className={cn(opt(q === x), "w-auto flex-[1_1_90px] justify-center")} onClick={() => setQ(x)}>
+          <button key={x} type="button" role="radio" aria-checked={q === x} className={cn(opt(q === x), "w-auto flex-1 justify-center")} onClick={() => setQ(x)}>
             {P.qualifications[x]}
           </button>
         ))}

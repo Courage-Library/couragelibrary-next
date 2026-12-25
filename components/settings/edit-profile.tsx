@@ -31,7 +31,7 @@ export function EditProfile({ avatarChoice, username, displayName, initiallyOpen
         aria-label={C.title}
         title={C.title}
         onClick={() => setOpen(true)}
-        className="focus-ring absolute right-[18px] top-[18px] grid size-[42px] place-items-center rounded-[12px] border border-cl-line bg-cl-white text-cl-slate hover:border-cl-blue-text hover:text-cl-blue-text"
+        className="focus-ring absolute right-3 top-3 grid size-10 place-items-center rounded-control border border-cl-line bg-cl-white text-cl-slate hover:border-cl-blue hover:text-cl-blue-text"
         data-edit-profile=""
       >
         <Icon icon={Pencil} size={18} />
@@ -78,12 +78,12 @@ function EditProfileForm({ avatarChoice, username, displayName, onClose }: { ava
       <p id="avatar-label" className={fieldLabel}>
         {C.avatar}
       </p>
-      <div role="radiogroup" aria-labelledby="avatar-label" className="mb-3.5 grid grid-cols-[repeat(auto-fill,minmax(64px,1fr))] gap-2.5">
+      <div role="radiogroup" aria-labelledby="avatar-label" className="mb-3 grid grid-cols-4 gap-2.5">
         {choices.map((c) => {
           const on = picked === c;
           const label = c === "initials" ? `${C.initials} (${usernameInitials(username)})` : ANIMAL_NAME[c];
           return (
-            <button key={c} type="button" role="radio" aria-checked={on} aria-label={label} onClick={() => setPicked(c)} className={cn("focus-ring grid aspect-square place-items-center rounded-full border-2 p-0.5", on ? "border-cl-blue" : "border-transparent hover:border-cl-line")} data-avatar-choice={c}>
+            <button key={c} type="button" role="radio" aria-checked={on} aria-label={label} onClick={() => setPicked(c)} className={cn("focus-ring grid aspect-square place-items-center rounded-full border-2 p-0.5", on ? "border-cl-blue" : "border-transparent hover:border-cl-blue")} data-avatar-choice={c}>
               <CourageAvatar resolved={c === "initials" ? { kind: "initials", text: usernameInitials(username) } : { kind: "animal", animal: c }} size={56} decorative />
             </button>
           );

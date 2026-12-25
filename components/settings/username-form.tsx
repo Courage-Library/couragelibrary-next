@@ -83,7 +83,7 @@ export function UsernameForm({ username, usernameChangedAt, onClose }: { usernam
         <label htmlFor="new-username" className={fieldLabel}>
           {C.label}
         </label>
-        <div className={cn("flex min-h-[46px] items-center gap-1 rounded-control border bg-cl-cloud px-3 focus-within:border-cl-blue", isError && settled ? FIELD_ERROR_CLASS : "border-cl-line")}>
+        <div className={cn("flex min-h-12 items-center gap-1 rounded-control border bg-cl-cloud px-3 focus-within:border-cl-blue", isError && settled ? FIELD_ERROR_CLASS : "border-cl-line")}>
           <span aria-hidden="true" className="text-body text-cl-slate">
             @
           </span>
@@ -113,7 +113,7 @@ export function UsernameForm({ username, usernameChangedAt, onClose }: { usernam
         <div className="mt-1.5 min-h-5">{hint ? <FieldError id="username-hint">{hint}</FieldError> : <span id="username-hint" />}</div>
         <ul id="username-rules" className={cn(hintCls, "list-disc pl-4")}>
           {C.rules.map((r) => (
-            <li key={r} className="my-0.5">
+            <li key={r} className="my-1">
               {r}
             </li>
           ))}

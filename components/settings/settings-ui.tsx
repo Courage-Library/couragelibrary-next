@@ -19,7 +19,7 @@ export function Tag({ tone = "muted", children }: { tone?: TagTone; children: Re
 
 export function IconBox({ icon, red = false }: { icon: LucideIcon; red?: boolean }) {
   return (
-    <span className={cn("grid size-[34px] shrink-0 place-items-center rounded-[10px]", red ? "bg-danger-50 text-danger-700" : "bg-cl-cloud text-cl-slate")}>
+    <span className={cn("grid size-9 shrink-0 place-items-center rounded-control", red ? "bg-danger-50 text-danger-700" : "bg-cl-cloud text-cl-slate")}>
       <Icon icon={icon} size={18} />
     </span>
   );
@@ -27,7 +27,7 @@ export function IconBox({ icon, red = false }: { icon: LucideIcon; red?: boolean
 
 export function PaneTitle({ id, children }: { id: string; children: React.ReactNode }) {
   return (
-    <h2 id={id} className="mb-[18px] font-heading text-h2 font-semibold leading-tight text-cl-charcoal">
+    <h2 id={id} className="mb-4 font-heading text-h2 font-semibold leading-tight text-cl-charcoal">
       {children}
     </h2>
   );
@@ -35,13 +35,13 @@ export function PaneTitle({ id, children }: { id: string; children: React.ReactN
 
 export function SettingsSection({ id, title, sub, danger = false, children }: { id: string; title?: string; sub?: string; danger?: boolean; children: React.ReactNode }) {
   return (
-    <section aria-labelledby={title ? id : undefined} className="mb-[26px]">
+    <section aria-labelledby={title ? id : undefined} className="mb-6">
       {title && (
         <h3 id={id} className={cn("font-heading text-base font-semibold", danger ? "text-danger-700" : "text-cl-charcoal")}>
           {title}
         </h3>
       )}
-      {sub && <p className="mb-2.5 mt-0.5 text-body-sm text-cl-slate">{sub}</p>}
+      {sub && <p className="mb-2 mt-0.5 text-body-sm text-cl-slate">{sub}</p>}
       {children}
     </section>
   );
@@ -55,7 +55,7 @@ export function RowCard({ danger = false, children, ...rest }: { danger?: boolea
   );
 }
 
-const ROW = "flex min-h-[60px] w-full items-center gap-3.5 px-4 py-3.5 text-left text-body-sm";
+const ROW = "flex min-h-14 w-full items-center gap-3.5 px-4 py-3.5 text-left text-body-sm";
 
 type RowProps = {
   icon: LucideIcon;
@@ -88,7 +88,7 @@ export function Row({ icon, label, value, tag, tagTone, red = false, onClick, hr
       </span>
       {tag && <Tag tone={tagTone}>{tag}</Tag>}
       {trailing}
-      {(onClick || href) && <ChevronRight aria-hidden="true" className="size-[18px] shrink-0 text-cl-slate" />}
+      {(onClick || href) && <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-cl-slate" />}
     </>
   );
   const dataAttrs = Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]));
@@ -117,12 +117,12 @@ export function Row({ icon, label, value, tag, tagTone, red = false, onClick, hr
 }
 
 /** a pill button style (popups) */
-export const btn = "focus-ring inline-flex min-h-11 items-center justify-center rounded-control border border-cl-line bg-cl-white px-[18px] text-body-sm font-semibold text-cl-charcoal hover:bg-cl-cloud disabled:cursor-not-allowed disabled:opacity-45";
-export const btnPrimary = "focus-ring inline-flex min-h-11 items-center justify-center rounded-control border border-cl-blue bg-cl-blue px-[18px] text-body-sm font-semibold text-white hover:bg-cl-blue-hover disabled:cursor-not-allowed disabled:opacity-45";
-export const btnDanger = "focus-ring inline-flex min-h-11 items-center justify-center rounded-control border border-danger-700 bg-danger-700 px-[18px] text-body-sm font-semibold text-white hover:bg-danger-800 disabled:cursor-not-allowed disabled:opacity-45";
+export const btn = "focus-ring inline-flex min-h-11 items-center justify-center rounded-control border border-cl-line bg-cl-white px-4 text-body-sm font-semibold text-cl-charcoal hover:bg-cl-cloud disabled:cursor-not-allowed disabled:opacity-50";
+export const btnPrimary = "focus-ring inline-flex min-h-11 items-center justify-center rounded-control border border-cl-blue bg-cl-blue px-4 text-body-sm font-semibold text-white hover:bg-cl-blue-hover disabled:cursor-not-allowed disabled:opacity-50";
+export const btnDanger = "focus-ring inline-flex min-h-11 items-center justify-center rounded-control border border-danger-700 bg-danger-700 px-4 text-body-sm font-semibold text-white hover:bg-danger-800 disabled:cursor-not-allowed disabled:opacity-50";
 /** a choice in a popup (one of several, aria-pressed) */
 export const opt = (on: boolean) =>
-  cn("focus-ring flex min-h-[46px] w-full items-center gap-2.5 rounded-control border px-3.5 py-3 text-left text-body-sm disabled:cursor-not-allowed disabled:opacity-50", on ? "border-cl-blue bg-cl-blue-tint font-semibold text-cl-blue-text" : "border-cl-line text-cl-charcoal hover:bg-cl-cloud");
-export const inputCls = "focus-ring min-h-[46px] w-full rounded-control border border-cl-line bg-cl-cloud px-3 text-base text-cl-charcoal focus:border-cl-blue";
+  cn("focus-ring flex min-h-12 w-full items-center gap-2.5 rounded-control border px-3.5 py-3 text-left text-body-sm disabled:cursor-not-allowed disabled:opacity-50", on ? "border-cl-blue bg-cl-blue-tint font-semibold text-cl-blue-text" : "border-cl-line text-cl-charcoal hover:bg-cl-cloud");
+export const inputCls = "focus-ring min-h-12 w-full rounded-control border border-cl-line bg-cl-cloud px-3 text-base text-cl-charcoal focus:border-cl-blue";
 export const fieldLabel = "mb-1.5 block text-body-sm font-semibold text-cl-charcoal";
 export const hint = "mt-1.5 text-caption text-cl-slate";
