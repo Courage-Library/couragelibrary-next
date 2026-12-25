@@ -71,6 +71,7 @@ PUBLISH-CONFIRM-LIVE the crash at the first draft).
 | `scripts/live/test_rbac_switch.cjs` | RBAC-SWITCH-LIVE | converted | round 1 |
 | `scripts/live/test_section_choice_group_live.cjs` | SECTION-CHOICE-GROUP-LIVE | not team | a student; the QA admin id as a data parameter of service-role calls |
 | `scripts/live/test_security_hardening_167_live.cjs` | SEC-HARDEN-167-LIVE | converted | round 1 |
+| `scripts/live/test_signed_in_devices_189.cjs` | SIGNED-IN-DEVICES-LIVE | converted | SIGNED-IN-DEVICES (migration 189, owner 26 Dec 2026): stub accounts of the rolled-back transaction only; the team member at AAL2 through the helper, with `aal1Of` and a claim-only aal2 token as deny cases (both refused AAL2_REQUIRED; the claim-only one pinned in Q-11); its own session / refresh-token / amr rows pinned in Q-11; AAL2-FIXTURE after the run. `--auth` (CI): one throwaway student only |
 | `scripts/live/test_single_source.cjs` | SINGLE-SOURCE-LIVE | converted | round 1 |
 | `scripts/live/test_site_gallery.cjs` | SITE-GALLERY-LIVE | converted | round 1 |
 | `scripts/live/test_site_media.cjs` | SITE-MEDIA-LIVE | converted | round 1 |
@@ -95,4 +96,4 @@ Closed (owner 2026-12-21, EDITOR-LIVE-E07): `scripts/test_gap2_4b_editor.cjs` wa
 mode archived leftover QA drafts as the QA admin with an AAL1 token in a committed transaction. The mode is dropped; the
 script is offline only and sets no claims any more (CI coverage unchanged: EDITOR offline, GAP2-4A, RLS P-8).
 
-Totals: 25 converted, 4 service-only refusal, 35 not team, 0 open.
+Totals: 26 converted, 4 service-only refusal, 35 not team, 0 open.

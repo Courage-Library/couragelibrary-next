@@ -134,7 +134,8 @@ test('R-03 middleware: a lost refresh race keeps the browser cookies (nothing cl
   // a genuinely revoked session is still a sign-out: /admin → login
   resetAuth({ revoked: true });
   const r = await updateSession(req(expiredSessionCookie()));
-  assert(/\/auth\/login\?next=%2Fadmin%2Ftaxonomy$/.test(r.headers.get('location') || ''), `revoked → login (${r.headers.get('location')})`);
+  // SIGNED-IN-DEVICES (owner 26 Dec 2026): the browser still sent its auth cookie, so the sign-in page says why
+  assert(/\/auth\/login\?next=%2Fadmin%2Ftaxonomy&m=device-signed-out$/.test(r.headers.get('location') || ''), `revoked → login (${r.headers.get('location')})`);
   return 'race kept, rotation set, revoked → login';
 });
 

@@ -98,6 +98,17 @@ controls). Details: `docs/ops/CI_COST_1.md`.
   152–156), 56 min wall (before 58–59). **Red only on live-gates (security) ADMIN-DATA-1-LIVE Z-1** (36 passed, 1 FAIL) =
   ADMIN-DATA-Z1-RACE; read-only check afterwards: 0 fixture categories, 0 cycles of 2100, 0 gate audit rows.
 
+## POSTFLIGHT-NULL-PASS (found 2026-12-26 in SIGNED-IN-DEVICES; small, before the next SECURITY DEFINER migration): a missing search_path passes the 186 postflight (OPEN)
+
+Migration 186's postflight checks `NOT (SELECT p.prosecdef AND p.proconfig = ARRAY['search_path=""'] …)`. A function
+without `proconfig` gives NULL there, `NOT NULL` is NULL, and the `IF` does not raise: a copy of the function with no
+`SET search_path` would pass. Found while proving 189's postflight on the local copy (variant v4, no search_path, applied
+until fixed). 189 uses `IF NOT COALESCE((SELECT p.prosecdef AND p.proconfig IS NOT DISTINCT FROM ARRAY[...] …), false)`.
+186 is applied and is never edited; production's fn_otp_attempt does have its search_path (SECDEF-RATCHET checks it on
+every live run). Fix: a template line in `docs/database/MIGRATION_RUNBOOK.md` and an offline check that refuses a new
+migration's postflight written the NULL-passing way; grep the earlier migrations for the same form and record which
+ones have it.
+
 ## CI-SHALLOW-SAFE (owner, 2026-12-25 — from ONBOARD-FIX-1 Part A; priority HIGH, small): no offline gate may depend on history CI does not have (OPEN)
 
 What happened: push run 51735297671 (main 42cd223e) went red on ONBOARD-FIX-1 OF-12. It ran `git diff 9727abda -- <paths>`, and

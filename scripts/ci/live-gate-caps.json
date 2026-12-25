@@ -210,6 +210,14 @@
       "measured": 10,
       "cap": 120
     },
+    "SIGNED-IN-DEVICES-LIVE": {
+      "measured": 10,
+      "cap": 120
+    },
+    "SIGNED-IN-DEVICES-AUTH-LIVE": {
+      "measured": 15,
+      "cap": 120
+    },
     "RBAC-SWITCH-LIVE": {
       "measured": 28,
       "cap": 600

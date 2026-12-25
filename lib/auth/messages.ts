@@ -12,6 +12,9 @@ export const AUTH_NOTICES = {
   "email-confirmed": { tone: "success", text: "Your email is confirmed. You're signed in." },
   "password-updated": { tone: "success", text: "Your password has been updated. Please sign in with your new password." },
   "signed-out": { tone: "success", text: "You've been signed out." },
+  // SIGNED-IN-DEVICES (owner text 26 Dec 2026): this device's session was ended elsewhere (another device's "Sign out",
+  // "Sign out all other devices" or "Sign out of all devices")
+  "device-signed-out": { tone: "info", text: "You were signed out on this device. Sign in again to continue." },
   "link-expired": { tone: "error", text: "That link is invalid or has expired. Please request a new one." },
   "oauth-failed": { tone: "error", text: "We couldn't complete that sign-in. Please try again." },
   // AUTH-1 2b-1a: after a failed Google attempt the sign-in page reloads in full with ?m=<code>; same fixed texts as the

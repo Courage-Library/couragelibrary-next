@@ -47,13 +47,14 @@
   "PAY-1 P1 apply (migration 182): max total and B-service lowered by exactly 1 for the 4-argument fn_create_pro_order — 182 DROPped it and CREATEd the 6-argument signature (same class B-service, service_role only); its entry is removed after the apply, taking back the \"+1 while both signatures are listed\" of the PAY-1 P1 line; the pending_migration markers of the 3 new entries are removed (ONBOARD-1 177 precedent)",
   "ONBOARD-1 Phase C (migration 183, owner approval 2026-12-21): max total / client_executable_callable / A raised by exactly 1 for fn_save_study_plan — a NEW reviewed client entrypoint (authenticated only, auth.uid() only, own user_onboarding row only; minutes 30 / 60 / 90 / 120, own exam dates only for the caller's picked exams, at most 3, today .. today + 3 years); pending_migration until 183 is applied",
   "OTP-ATTEMPT-LIMIT (migration 186, owner 2026-12-25): max total raised by exactly 1 and B-service by 1 for fn_otp_attempt — the e-mail code try counter (owner 25 Dec 2026: \"only a SECURITY DEFINER function executable by service_role\"; reset / claim / clear of one HMAC key; the otp_attempts table has RLS on, no policy and no privilege for anyone, so this function is the only way to it); search_path \"\"; client_executable_callable, A and anon_or_public unchanged; 186 applied 25 Dec 2026 08:3x UTC; its pending_migration marker is removed",
-  "ONBOARD-FIX-1 Part B (migration 188, owner approval 2026-12-26): max UNCHANGED — 188 DROPs fn_request_account_deletion(p_understood boolean) and CREATEs fn_request_account_deletion(p_understood boolean, p_survey jsonb) in the same migration (same class A, search_path \"\", authenticated only), so every live count is the same as before; APPLIED 26 Dec 2026 04:21Z: the old entry and the pending marker removed (ratchet 8/8 at 159 / 76 / A 76). 187 replaces fn_save_onboarding and fn_save_study_plan in place (same signatures)."
+  "ONBOARD-FIX-1 Part B (migration 188, owner approval 2026-12-26): max UNCHANGED — 188 DROPs fn_request_account_deletion(p_understood boolean) and CREATEs fn_request_account_deletion(p_understood boolean, p_survey jsonb) in the same migration (same class A, search_path \"\", authenticated only), so every live count is the same as before; APPLIED 26 Dec 2026 04:21Z: the old entry and the pending marker removed (ratchet 8/8 at 159 / 76 / A 76). 187 replaces fn_save_onboarding and fn_save_study_plan in place (same signatures).",
+  "SIGNED-IN-DEVICES (migration 189, owner 2026-12-26): max total / client_executable_callable / A raised by exactly 2 for fn_my_sessions and fn_sign_out_session — NEW reviewed client entrypoints (authenticated only; PUBLIC, anon and service_role revoked; every statement filtered by auth.uid(): the list returns only the caller's own live sessions as id / signed-in / last-active / user agent / is_current, never ip, tag, factor or refresh-token columns; the sign-out deletes ONE own session, never the current one, another user's or an unknown id answers NOT_FOUND, a team member below AAL2 is refused); search_path \"\"; anon_or_public / B-service unchanged; the 2 entries carry pending_migration until 189 is applied (remove the markers in the apply change)"
  ],
  "max": {
-  "total": 159,
-  "client_executable_callable": 76,
+  "total": 161,
+  "client_executable_callable": 78,
   "anon_or_public": 11,
-  "A": 76,
+  "A": 78,
   "C": 0,
   "B-trigger": 19,
   "B-service": 51,
@@ -1189,6 +1190,24 @@
    "client": [],
    "search_path": "\"\"",
    "reason": "OTP-ATTEMPT-LIMIT (migration 186, owner 25 Dec 2026): the e-mail code try counter — reset (a code was sent) / claim (one try; ok up to 5, then blocked; bounded purge of 20 expired rows) / clear (correct code) for one 64-hex HMAC key (no e-mail, IP or user id); service_role only; the only way to public.otp_attempts"
+  },
+  "fn_my_sessions()": {
+   "class": "A",
+   "client": [
+    "authenticated"
+   ],
+   "search_path": "\"\"",
+   "pending_migration": "20261226000189_signed_in_devices.sql",
+   "reason": "client entrypoint (SIGNED-IN-DEVICES, migration 189, owner 26 Dec 2026): the caller's own live sessions (current first, max 50) + total + can_end_others (a team member needs an AAL2-bound session); own check: auth.uid(); never ip / tag / factor / refresh-token columns; read only; authenticated only"
+  },
+  "fn_sign_out_session(p_session_id uuid)": {
+   "class": "A",
+   "client": [
+    "authenticated"
+   ],
+   "search_path": "\"\"",
+   "pending_migration": "20261226000189_signed_in_devices.sql",
+   "reason": "client entrypoint (SIGNED-IN-DEVICES, migration 189, owner 26 Dec 2026): deletes ONE of the caller's own sessions (refresh tokens and amr claims cascade, as Supabase's own sign-out); own check: auth.uid(); the current session refused (CURRENT_SESSION), another user's / unknown id → NOT_FOUND, a team member below AAL2 → AAL2_REQUIRED; authenticated only"
   }
  }
 }

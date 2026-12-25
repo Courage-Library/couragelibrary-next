@@ -9,6 +9,7 @@ import type { OfficialDate } from "@/lib/settings/study-plan";
 import { todayInIndia, type ListedExam } from "@/lib/onboarding/schema";
 import type { SettingsWindowData } from "@/lib/settings/window-data";
 import { WhatHappensScreen } from "@/components/privacy/deletion-screens";
+import { parseSessions } from "@/lib/settings/devices";
 
 /**
  * ONBOARD-1 Phase C → ONBOARD-FIX-1 (mockup v4) test fixture: THE Settings window (page variant) and the Profile page with
@@ -22,6 +23,8 @@ import { WhatHappensScreen } from "@/components/privacy/deletion-screens";
  *   &legacy=1 (an old aspirant_ name)   &empty=1 (a new student)
  *   ONBOARD-FIX-1 Part B: &phone=1 (phone row live, a made-up number) | &phone=none (live, no number) · &minutes=45 (own
  *   time) · &hi=1 (Hindi student). delete-what = the 15-day "What happens" screen (fake coins, no Pro).
+ *   SIGNED-IN-DEVICES: &devices=<1..60> made-up sessions (fake ids, sample browser strings; default 7)   &aal1team=1 (a team
+ *   member below AAL2: "Sign out" answers AAL2_REQUIRED)
  */
 export const dynamic = "force-dynamic";
 
@@ -41,7 +44,30 @@ function fakeOfficial(today: string): Record<string, OfficialDate | null> {
   return { "ssc-cgl": { start, end: d.toISOString().slice(0, 10), tentative: true }, "ssc-gd": null };
 }
 
-export default async function SettingsFixturePage({ searchParams }: { searchParams: Promise<{ screen?: string; legacy?: string; empty?: string; phone?: string; minutes?: string; hi?: string }> }) {
+/** made-up sessions through THE parser (sample browser strings; ids are fake, last activity spread over ~6 weeks) */
+const SAMPLE_UA = [
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+  "Mozilla/5.0 (Linux; Android 14; SM-A146B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36",
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15",
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0",
+  "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/26.0 Chrome/122.0 Mobile Safari/537.36",
+];
+function fakeDevices(n: number, aal1Team: boolean) {
+  const count = Number.isInteger(n) && n >= 1 && n <= 60 ? n : 7;
+  const now = Date.now();
+  const hours = [0, 5, 30, 75, 200, 500, 1000];
+  const sessions = Array.from({ length: Math.min(count, 50) }, (_, i) => ({
+    id: `fa000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+    signed_in_at: new Date(now - (hours[i % hours.length] + 24 * (i + 2)) * 3_600_000).toISOString(),
+    last_active_at: new Date(now - (hours[i % hours.length] + i) * 3_600_000).toISOString(),
+    user_agent: SAMPLE_UA[i % SAMPLE_UA.length],
+    is_current: i === 0,
+  }));
+  return parseSessions({ success: true, total: count, can_end_others: !aal1Team, sessions }, new Date(now));
+}
+
+export default async function SettingsFixturePage({ searchParams }: { searchParams: Promise<{ screen?: string; legacy?: string; empty?: string; phone?: string; minutes?: string; hi?: string; devices?: string; aal1team?: string }> }) {
   if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();
   const sp = await searchParams;
   const screen = sp.screen ?? "settings";
@@ -51,6 +77,7 @@ export default async function SettingsFixturePage({ searchParams }: { searchPara
   const picks = empty ? [] : ["ssc-gd", "ssc-cgl"];
   const view = { exams: EXAMS, picks, official: fakeOfficial(today), ownExamDates: {} as Record<string, string>, today };
   const data: SettingsWindowData = {
+    devices: fakeDevices(Number(sp.devices ?? 7), sp.aal1team === "1"),
     email: "jan8••••@example.com",
     methods: { google: true, email: false },
     device: "Chrome on Windows",

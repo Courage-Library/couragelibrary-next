@@ -356,12 +356,15 @@ const ts = require('typescript');
 const AUTH_INSERT_EXCEPTIONS = {
   'scripts/live/test_mfa_session_bound.cjs': 'its own fixture accounts only: the rule\'s deny cases need hand-made session / factor rows (aal1 rows, unverified / non-TOTP factors, another user\'s session)',
   'scripts/live/test_rbac_178.cjs': '--seed, LOCAL ONLY (the throwaway local copy\'s stand-in accounts)',
+  // SIGNED-IN-DEVICES (owner 26 Dec 2026, migration 189): a device list needs several sessions of one account
+  'scripts/live/test_signed_in_devices_189.cjs': 'its own stub accounts only (made in the same rolled-back transaction): several aal1 / aal2 session rows + refresh tokens + amr claims per account, to prove the list, the cascade and the AAL rule; no factor rows',
 };
 /** claim-only `aal: 'aal2'` tokens left on purpose (each file: exact count, reviewed) */
 const CLAIM_ONLY_AAL2 = {
   'scripts/live/test_mfa_session_bound.cjs': { n: 19, why: 'the deny cases: a claim without (or with a wrong / foreign) session row must be refused; the hand-made session rows of M-2 .. M-7; H-1\'s claim-only control' },
   'scripts/live/test_rbac_178.cjs': { n: 1, why: 'R-5 a token without a sub (no account): false, whatever the aal' },
   'scripts/live/test_admin_data_1.cjs': { n: 1, why: 'a forged admin token with an unknown sub: must be refused (it is)' },
+  'scripts/live/test_signed_in_devices_189.cjs': { n: 1, why: 'D-7 deny case: a team member whose token says aal2 but whose session row is aal1 must get AAL2_REQUIRED' },
 };
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');
 const AUTH_INSERT_RX = /insert\s+into\s+auth\.(sessions|mfa_factors)\b/gi;

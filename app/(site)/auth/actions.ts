@@ -147,7 +147,15 @@ export async function signupAction(prevState: AuthState | null, formData: FormDa
 
 export async function logoutAction() {
   const supabase = await createServerSupabaseClient();
-  // AUTH-1: explicit global scope = signs out every session of this user (auth-js default, now documented).
+  // SIGNED-IN-DEVICES (owner decision 3, 26 Dec 2026): the nav's Sign out ends THIS device only (was AUTH-1's explicit
+  // global scope). Every device at once: signOutEverywhereAction (Settings › Account › Sign out of all devices).
+  await supabase.auth.signOut({ scope: "local" });
+  redirect("/auth/login?m=signed-out");
+}
+
+/** Settings › Account › "Sign out of all devices": every session of this user, this one included (AUTH-1's global scope). */
+export async function signOutEverywhereAction() {
+  const supabase = await createServerSupabaseClient();
   await supabase.auth.signOut({ scope: "global" });
   redirect("/auth/login?m=signed-out");
 }

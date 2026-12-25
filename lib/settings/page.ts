@@ -12,6 +12,7 @@ import { isSupportTicketsEnabled } from "@/lib/support/tickets";
 import { loadExamLogos, loadOwnPhone, loadOwnSettingsProfile, loadSettings, type OwnSettingsProfile } from "@/lib/settings/server";
 import { isLegalV2Live } from "@/lib/legal/legal-version";
 import { deviceLabel, maskEmail, signInMethods } from "@/lib/settings/nav";
+import { loadOwnDevices } from "@/lib/settings/devices-server";
 import { examDateLines, studyPlanExams } from "@/lib/settings/views";
 import type { SettingsWindowData } from "@/lib/settings/window-data";
 
@@ -47,11 +48,12 @@ export async function settingsWindowPage(path: string): Promise<SettingsWindowDa
   const { supabase, user } = await sessionUser(path);
   const onboarding = isOnboardingEnabled();
   const phoneEnabled = isLegalV2Live();
-  const [profile, d, ua, phone] = await Promise.all([
+  const [profile, d, ua, phone, devices] = await Promise.all([
     loadOwnSettingsProfile(supabase, user.id),
     onboarding ? loadSettings(supabase, user.id) : Promise.resolve(null),
     headers().then((h) => h.get("user-agent"), () => null),
     phoneEnabled ? loadOwnPhone(supabase, user.id) : Promise.resolve(null),
+    loadOwnDevices(supabase),
   ]);
   const logos = d ? await loadExamLogos(supabase, d.exams.filter((e) => e.id).map((e) => e.slug)) : {};
   const view = d ? { ...d, ownExamDates: d.state.ownExamDates } : null;
@@ -59,6 +61,7 @@ export async function settingsWindowPage(path: string): Promise<SettingsWindowDa
     email: maskEmail(user.email),
     methods: signInMethods(user.identities),
     device: deviceLabel(ua),
+    devices,
     username: profile.username,
     usernameChangedAt: profile.usernameChangedAt,
     language: profile.language,

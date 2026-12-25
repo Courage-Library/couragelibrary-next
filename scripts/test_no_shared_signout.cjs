@@ -3,6 +3,12 @@
  * Parallel CI jobs share the permanent QA identities, so a sign-out that is not local, or the app's own Sign out (a global
  * sign-out), ends that identity's sessions in every running job. In scripts/live, scripts/e2e and scripts/ci:
  *   N-1 every .signOut(...) is exactly signOut({ scope: 'local' }) — no signOut(), no scope 'global' / 'others'
+ *   N-1b SIGNED-IN-DEVICES (owner approval by name, 26 Dec 2026): signOut({ scope: 'others' }) only inside the try of a
+ *        throwaway student (const X = await createThrowawayStudent(); try { … } finally { await removeThrowaway(X); }), on
+ *        a client given a session with .auth.setSession( in that same block — never a QA identity
+ *   N-9  SIGNED-IN-DEVICES (owner approval by name, 26 Dec 2026): fn_sign_out_session only (a) as .rpc('fn_sign_out_session'
+ *        inside a throwaway student's try (as N-1b), or (b) as SQL in a file whose SQL runs in withLiveTransaction (always
+ *        rolled back) and that has no COMMIT
  *   N-2 no auth.admin.signOut (ends a user's sessions everywhere)
  *   N-3 an app Sign-out click ([data-sign-out], a "Sign out" text / role locator) only in a browser context made with
  *       browser.newContext and signed in with throwawayCookies — never the QA login (qaBrowserLogin / qaCookies / newCtx)
@@ -25,6 +31,7 @@ const ROOT = path.resolve(__dirname, '..');
 const DIRS = ['scripts/live', 'scripts/e2e', 'scripts/ci'];
 const HELPER = 'scripts/live/_throwaway-student.cjs';
 const S9 = 'scripts/live/test_nav1_student.cjs';
+const D8 = 'scripts/live/test_signed_in_devices_189.cjs'; // SIGNED-IN-DEVICES (N-1b, N-9)
 
 let passed = 0;
 let failed = 0;
@@ -49,11 +56,40 @@ function files() {
 }
 
 // ---------- N-1 … N-4: static rules on one file ----------
+/** [start, end) of every throwaway try body: const X = await createThrowawayStudent(); try { … } finally { await removeThrowaway(X); */
+function throwawayBlocks(src) {
+  const rx = /const (\w+) = await createThrowawayStudent\(\);\s*try \{([\s\S]*?)\} finally \{\s*await removeThrowaway\(\1\);/g;
+  return [...src.matchAll(rx)].map((m) => { const start = m.index + m[0].indexOf(m[2], m[0].indexOf("try {")); return [start, start + m[2].length]; });
+}
+const inBlock = (blocks, i) => blocks.find(([a, b]) => i >= a && i < b) || null;
 const CLICK_RX = /\.click\(\s*['"`][^'"`]*data-sign-out[^'"`]*['"`]|getByRole\([^)]*\/sign out\/i|getByRole\([^)]*['"`]Sign out['"`]|getByText\([^)]*(?:\/sign out\/i|['"`]Sign out['"`])|['"`]text=Sign out['"`]/g;
 function problems(rel, raw) {
   const src = strip(raw);
   const p = [];
-  for (const m of src.matchAll(/\.signOut\(([^)]*)\)/g)) if (m[1].trim() !== "{ scope: 'local' }") p.push(`${rel}: signOut(${m[1].trim()}) (N-1: only { scope: 'local' })`);
+  const blocks = throwawayBlocks(src);
+  for (const m of src.matchAll(/\.signOut\(([^)]*)\)/g)) {
+    const arg = m[1].trim();
+    if (arg === "{ scope: 'local' }") continue;
+    if (arg === "{ scope: 'others' }") {
+      // N-1b: inside a throwaway try, on a client whose session was set in that same block
+      const recv = (src.slice(0, m.index).match(/(\w+)\.auth$/) || [])[1];
+      const b = inBlock(blocks, m.index);
+      if (b && recv && src.slice(b[0], m.index).includes(`${recv}.auth.setSession(`) && !/qaBrowserLogin\(|qaCookies\(|qaSession\(|newCtx\(/.test(src.slice(b[0], b[1]))) continue;
+      p.push(`${rel}: signOut({ scope: 'others' }) outside a throwaway student's try / not on a client set in it (N-1b)`);
+      continue;
+    }
+    p.push(`${rel}: signOut(${arg}) (N-1: only { scope: 'local' })`);
+  }
+  // N-9: fn_sign_out_session only on a throwaway client or in rolled-back SQL
+  for (const m of src.matchAll(/fn_sign_out_session\b/g)) {
+    const before = src.slice(Math.max(0, m.index - 12), m.index);
+    const after = src.slice(m.index + m[0].length, m.index + m[0].length + 2);
+    if (/\.rpc\(\s*['"`]$/.test(before)) {
+      if (!inBlock(blocks, m.index)) p.push(`${rel}: rpc fn_sign_out_session outside a throwaway student's try (N-9)`);
+    } else if (/^\s*\(/.test(after)) {
+      if (!/withLiveTransaction\(/.test(src) || /\bCOMMIT\b/i.test(src)) p.push(`${rel}: SQL fn_sign_out_session( not in a rolled-back transaction (N-9)`);
+    }
+  }
   if (/auth\s*\.\s*admin\s*\.\s*signOut\b/.test(src)) p.push(`${rel}: auth.admin.signOut (N-2)`);
   for (const m of src.matchAll(CLICK_RX)) {
     const before = src.slice(0, m.index);
@@ -169,7 +205,7 @@ async function helperProblems(H) {
     assert(bad.length === 0, bad.join('; '));
     const s9 = strip(read(S9));
     assert((s9.match(CLICK_RX) || []).length === 1, 'S-9: exactly one app Sign-out click expected');
-    return `${all.length} files; ${all.filter((f) => /\.signOut\(/.test(strip(read(f)))).length} with local sign-outs only; S-9 as a throwaway student`;
+    return `${all.length} files; ${all.filter((f) => /\.signOut\(/.test(strip(read(f)))).length} with sign-outs: local, or scope others as N-1b; S-9 as a throwaway student`;
   });
 
   await test('N-5 … N-7 throwaway helper: throwaway addresses only; sweep (old throwaways only) before the create; confirmed, 18+, no password, no role; removed through the guard, also after a failure; nothing printed', async () => {
@@ -193,6 +229,18 @@ async function helperProblems(H) {
       ['a Sign-out click by role on the QA login', 'scripts/e2e/x.cjs', "async function f(browser) { const ctx = await browser.newContext(); await qaBrowserLogin(ctx, QA, BASE); const p = await ctx.newPage(); await p.getByRole('button', { name: /sign out/i }).click(); }"],
       ['a Sign-out click by text', 'scripts/live/x.cjs', "async function f(page) { await page.getByText('Sign out').click(); }"],
     ];
+    const d8 = read(D8);
+    scriptControls.push(
+      sOk("N-1b scope 'others' after the throwaway's finally", "    await removeThrowaway(t);\n  }\n}", "    await removeThrowaway(t);\n  }\n  await cA.auth.signOut({ scope: 'others' });\n}", D8, d8),
+      sOk("N-1b scope 'others' on a client never set in the block", "    const so = set.error ? set : await cA.auth.signOut({ scope: 'others' });", "    const so = set.error ? set : await anon.auth.signOut({ scope: 'others' });", D8, d8),
+      sOk("N-1b scope 'others' inside a block that also signs in a QA identity", "    const A = t.session;\n", "    const A = t.session;\n    const qa = await qaSession('student');\n", D8, d8),
+      sOk("N-1b throwaway not removed in a finally", "  } finally {\n    await removeThrowaway(t);\n  }\n}", "  } catch (e) { throw e; }\n  await removeThrowaway(t);\n}", D8, d8),
+      sOk("N-9 rpc fn_sign_out_session outside a throwaway try", "    await removeThrowaway(t);\n  }\n}", "    await removeThrowaway(t);\n  }\n  await admin.rpc('fn_sign_out_session', { p_session_id: sidOf(A) });\n}", D8, d8),
+      sOk("N-9 the SQL part committed", "    await fn();\n", "    await fn();\n    await c.query('COMMIT');\n", D8, d8),
+      sOk("N-9 the SQL part without the rolled-back transaction", "  const block = (fn) => withLiveTransaction(c, async () => {", "  const block = (fn) => (async () => {", D8, d8),
+      ['N-9 an rpc fn_sign_out_session on a QA client', 'scripts/live/x.cjs', "async function f(qa, id) { await qa.rpc('fn_sign_out_session', { p_session_id: id }); }"],
+      ['N-9 a raw SQL fn_sign_out_session with no transaction', 'scripts/ci/x.cjs', "async function f(c, id) { await c.query('select public.fn_sign_out_session($1)', [id]); }"],
+    );
     const missed = scriptControls.filter(([, rel, src]) => problems(rel, src).length === 0).map(([n]) => n);
     const h = read(HELPER);
     const hOk = (name, from, to) => { assert(h.split(from).length === 2, `control anchor: ${name}`); return [name, h.replace(from, to)]; };

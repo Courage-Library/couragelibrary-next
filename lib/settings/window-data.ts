@@ -4,6 +4,7 @@
  * the e-mail already masked, no real name except the student's own display name.
  */
 import type { ExamLogo } from "@/lib/logos/exam-logo";
+import type { DevicesView } from "@/lib/settings/devices";
 import type { SignInMethods } from "@/lib/settings/nav";
 import type { PlanExam } from "@/lib/settings/views";
 
@@ -13,6 +14,9 @@ export type SettingsWindowData = {
   email: string;
   methods: SignInMethods;
   device: string;
+  /** SIGNED-IN-DEVICES (189): the student's own sessions as labels (never a raw user agent); null = not available
+   *  (189 not applied, or the read failed) → the card shows "This device" only */
+  devices: DevicesView | null;
   username: string | null;
   usernameChangedAt: string | null;
   language: "en" | "hi";

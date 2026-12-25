@@ -280,12 +280,16 @@ const sha = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 
  *  actions.ts, messages.ts and /auth/confirm untouched);
  *  owner-approved change OTP-ATTEMPT-LIMIT, 2026-12-25 (5 tries per e-mail code, per-IP caps, fail closed; new
  *  otp-attempts.ts; otp-actions.ts claims / clears, actions.ts sign-up + reset request start the count; otp.ts the
- *  "Too many tries" text; rules in scripts/test_otp_attempt_limit.cjs) */
+ *  "Too many tries" text; rules in scripts/test_otp_attempt_limit.cjs);
+ *  owner-approved change SIGNED-IN-DEVICES, 2026-12-26 (decision 3: the nav Sign out ends this device only — logoutAction
+ *  scope local, the former global sign-out is signOutEverywhereAction; decision 7: "device-signed-out" notice; the middleware
+ *  adds it when an auth cookie was sent but the session is gone; new device-signed-out.ts; rules in
+ *  scripts/test_signed_in_devices.cjs) */
 const AUTH_LOGIC_PINS = {
   // AUTH-HARDEN-1-CAPTCHA (owner 21 Dec) + PRIVACY-1 Phase A (owner-approved mockup #127, 2026-12-21: the Google nonce is
   // minted for the delete confirm screen too); merged content re-pinned on the rebase onto 9471e06f (23 Dec 2026)
   "middleware.ts": "53f5df27781ddee9",
-  "app/(site)/auth/actions.ts": "004e7e8b451d25ef", // OTP-ATTEMPT-LIMIT (owner 25 Dec 2026): sign-up / reset request start the try count
+  "app/(site)/auth/actions.ts": "209de86256b63819", // SIGNED-IN-DEVICES (owner 26 Dec 2026): logoutAction local + signOutEverywhereAction (global)
   "app/(site)/auth/google-actions.ts": "f7e8c9e35928b012",
   // ONBOARD-1 (2026-12-19): the callback sends a sign-in through postLoginTarget (AGE-18 sync + setup redirect, D2)
   "app/(site)/auth/callback/route.ts": "e2ccf4378f20c965",
@@ -320,11 +324,12 @@ const AUTH_LOGIC_PINS = {
   "lib/auth/google-nonce.ts": "724d480eb17755e1",
   // RBAC-FIX R-A (owner GO 2026-12-20): comment only (where roles come from)
   "lib/auth/google-signin.ts": "3587331ccb15e90e",
-  "lib/auth/messages.ts": "630e39972e39a845",
+  "lib/auth/messages.ts": "bb34233a73f554a8", // SIGNED-IN-DEVICES: + "device-signed-out" (owner text)
   // EMAIL-OTP (owner 24 Dec 2026): new — the code module, the screen's actions, the screen and its lazy loader
   "lib/auth/otp.ts": "d90f5936e5de4173", // OTP-ATTEMPT-LIMIT: + "Too many tries. Send a new code."
   "app/(site)/auth/otp-actions.ts": "50e11495b7873e8f", // OTP-ATTEMPT-LIMIT: claim / clear, per-IP caps, fail closed; AUTH-FRAME-1 / AUTH-UI-SPLIT (owner OK by name 26 Dec 2026): a verified recovery code redirects server-side to /auth/update-password
   "lib/auth/otp-attempts.ts": "05e6c799c3523095", // OTP-ATTEMPT-LIMIT (owner 25 Dec 2026): new — the counter and the caps
+  "lib/auth/device-signed-out.ts": "de6d89ec4eec5500", // SIGNED-IN-DEVICES (owner 26 Dec 2026): new — session ended elsewhere → the notice
   "components/auth/code-screen.tsx": "b5f41dbdc758a8e0", // AUTH-FRAME-1 / AUTH-UI-SPLIT (owner OK by name 26 Dec 2026): imports auth-ui-base only
   "components/auth/code-screen-lazy.ts": "86177862e3b477c5",
   // MFA-PAGE-FIX (owner APPROVED 2026-12-21 with the screenshots): + firstMfaScreen (the first
@@ -358,7 +363,7 @@ const AUTH_LOGIC_PINS = {
   "lib/supabase/auth-fetch.ts": "4c4799d5054143b0",
   "lib/supabase/client.ts": "4649ef151d4b5623",
   // PRIVACY-1 Phase A: a pending-deletion account opens /account/restore first (before the 18+ gate)
-  "lib/supabase/middleware.ts": "28d1be6688f716cd",
+  "lib/supabase/middleware.ts": "b6823aa0cfcda1cf", // SIGNED-IN-DEVICES: ?m=device-signed-out on the sign-in redirect
   "lib/supabase/page-all.ts": "48c79ca28494caa2",
   "lib/supabase/quarantine.ts": "9c59e028eac048fa",
   "lib/supabase/rpc.ts": "9576a800cea9c841",

@@ -92,6 +92,10 @@
     "services/account-deletion.service.ts::fn_erase_next_account": {
       "client": "service_role",
       "why": "eraseNext(admin): only caller app/api/cron/account-erase/route.ts (CRON_SECRET bearer) passes createAdminServerSupabaseClient(); 181 grants EXECUTE to service_role only"
+    },
+    "lib/settings/devices-server.ts::fn_my_sessions": {
+      "client": "session",
+      "why": "loadOwnDevices(supabase): its only caller passes the session user's own client (settingsWindowPage → sessionUser → createServerSupabaseClient()); SIGNED-IN-DEVICES 189, auth.uid() inside"
     }
   },
   "dynamic": {
@@ -261,6 +265,8 @@
     "session\tapp/(site)/pricing/actions.ts\tfn_pro_quote",
     "session\tapp/(site)/settings/actions.ts\tfn_save_onboarding",
     "session\tapp/(site)/settings/actions.ts\tfn_save_study_plan",
+    "session\tapp/(site)/settings/devices-actions.ts\tfn_my_sessions",
+    "session\tapp/(site)/settings/devices-actions.ts\tfn_sign_out_session",
     "session\tapp/(site)/settings/profile/actions.ts\tfn_set_leaderboard_opt_in",
     "session\tapp/(site)/settings/profile/actions.ts\tfn_set_profile_visibility",
     "session\tapp/(site)/settings/profile/actions.ts\tfn_set_username",
@@ -276,6 +282,7 @@
     "session\tlib/exams/exam-page-server.ts\tfn_public_exam_mocks",
     "session\tlib/onboarding/server.ts\tfn_get_my_onboarding",
     "session\tlib/practice/report.ts\tfn_report_question",
+    "session\tlib/settings/devices-server.ts\tfn_my_sessions",
     "session\tlib/syllabus/editor-state.ts\tfn_syllabus_validate",
     "session\tlib/syllabus/version-counts.ts\tfn_exam_syllabus_read_model",
     "session\tservices/account-deletion.service.ts\tfn_account_deletion_status",

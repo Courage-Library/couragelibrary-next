@@ -199,6 +199,26 @@ module.exports = function studentFixture() {
       fn_access_allowed_many: (args) => (Array.isArray(args.p_keys) ? args.p_keys : []).map((k) => ({ item_key: k, tier: 'FREE', allowed: true })),
       fn_lesson_progress_save: { status: 'READING' },
       fn_taxonomy_topic_of: null,
+      // SIGNED-IN-DEVICES (189): 7 made-up sessions (fake ids, sample browser strings), the first = this device. Times are
+      // relative to the clock (not the fixed "today"), so "Active now / today / yesterday …" read as a student sees them.
+      // The fake keeps no write: "Sign out" answers SIGNED_OUT and the card drops the row on the page only.
+      fn_my_sessions: () => {
+        const now = Date.now();
+        const ago = (h) => new Date(now - h * 3_600_000).toISOString();
+        const UA = [
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+          'Mozilla/5.0 (Linux; Android 14; SM-A146B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36',
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0',
+          'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/26.0 Chrome/122.0 Mobile Safari/537.36',
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 Edg/131.0',
+        ];
+        const last = [0.1, 3, 27, 80, 200, 500, 1000];
+        const sessions = last.map((h, i) => ({ id: id(900 + i), signed_in_at: ago(h + 24 * (i + 3)), last_active_at: ago(h), user_agent: UA[i], is_current: i === 0 }));
+        return { success: true, total: sessions.length, can_end_others: true, sessions };
+      },
+      fn_sign_out_session: (args) => ({ success: true, code: args && args.p_session_id === id(900) ? 'CURRENT_SESSION' : 'SIGNED_OUT' }),
     },
   };
 };

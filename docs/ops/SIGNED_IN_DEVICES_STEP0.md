@@ -1,6 +1,6 @@
 # SIGNED-IN-DEVICES — Step 0 (read-only), 26 Dec 2026
 
-**Status: OPEN** (report only; waiting for the owner's decisions in §8). Migration number reserved: **189**.
+**Status: BUILT, local** (owner answers 26 Dec 2026, §10). 189 is written and proven on a local copy, **not applied**: it waits for the owner's "go DB" (after ONBOARD-FIX-1 Part B 187 / 188). Migration number: **189**.
 
 Goal (mockup v4, Settings › Account › Signed-in devices): the student sees their own sessions (device / browser,
 approximate last active, "This device"), can sign out one device, and can sign out every other device.
@@ -216,3 +216,51 @@ studio. A session check in RLS (§2c gap). The S-9 hazard.
 Column names of `auth.sessions` (refreshed_at, ip, tag, …). The `ON DELETE CASCADE` of `refresh_tokens.session_id` and
 `mfa_amr_claims.session_id`. The index on `sessions.user_id`. All from the catalogue, names and types only. GoTrue's
 `session_not_found` on `/user` after a row delete is proven live by D-8.
+
+## 10. Build (26 Dec 2026, owner answers to §8)
+
+Answers: (1) design approved, [verify] read-only first; (2) per-device Sign out (not on This device) + "Sign out all
+other devices" (scope others) + the existing "Sign out of all devices"; (3) nav Sign out = this device only; (4) 5, then
+"Show N more"; (5) team members need AAL2 to end other sessions, students unaffected; (6) the raw user agent stays on the
+server; (7) the device and Settings texts; (8) "NO-SHARED-SIGNOUT N-1b + N-9 approved by name (throwaway students /
+rolled-back test sessions only); any other diff = stop."
+
+### 10a. Read-only verify (production catalogue, after CI-DB-WAIT; names, types and counts only)
+
+- `auth.sessions`: id, user_id, created_at, updated_at, factor_id, aal, not_after, refreshed_at (timestamp **without** time
+  zone), user_agent, ip, tag, oauth_client_id, refresh_token_hmac_key, refresh_token_counter, scopes. No trigger.
+- **Cascade confirmed:** `refresh_tokens_session_id_fkey` and `mfa_amr_claims_session_id_fkey` are both ON DELETE CASCADE.
+  Deleting a session row removes its refresh tokens and amr claims: no explicit token delete is needed (the function
+  does exactly what Supabase's own sign-out does). 0 orphan refresh tokens today.
+- `updated_at` moves with every refresh (it equals the newest refresh token's time on all sessions); `refreshed_at` is
+  mostly NULL. Last active = GREATEST(updated_at, refreshed_at as UTC, created_at).
+- Auth config (read-only): **JWT lifetime 3600 s**, no session time-box, no inactivity timeout, refresh-token rotation on.
+  So "within about an hour" is right: a revoked device keeps a valid access token until it expires, at most 1 hour.
+- Today: 1,319 sessions over 24 accounts (max 729 for one account, p50 1); 11 without a user agent.
+
+### 10b. What was built
+
+- **189** `fn_my_sessions()` + `fn_sign_out_session(uuid)`: SECURITY DEFINER, search_path "", authenticated only
+  (PUBLIC / anon / service_role revoked), auth.uid() rows only, never ip / tag / factor / token columns. Preflight checks
+  the columns, the two cascades and the privileges; postflight checks SECURITY DEFINER + search_path (NULL-safe), grants,
+  the exact own-row DELETE (exactly one) and that the list writes nothing. Rollback drops both; chain = none (probed).
+- App: Devices card (list, 5 + "Show N more", per-device Sign out, "Sign out all other devices" and "Sign out of all
+  devices" behind confirms); `logoutAction` = scope local; `signOutEverywhereAction` = global; the middleware adds
+  `?m=device-signed-out` when the browser sent an auth cookie but the session is gone.
+- Gates: SIGNED-IN-DEVICES (offline, 31 controls); SIGNED-IN-DEVICES-LIVE (SQL, rolled back; `--pre` / `--local` add
+  the broken-copy control D-9); SIGNED-IN-DEVICES-AUTH-LIVE (one throwaway student: revoke, refresh refused, scope
+  others). NO-SHARED-SIGNOUT N-1b + N-9 with 9 new controls. SECDEF allow-list +2 class A (pending 189) and its mirrors.
+
+### 10c. Local proof (copy of the pre-186 backup + 186, 127.0.0.1)
+
+Gate `--local --pre` 20/20; 189 applied → gate ALL PASS → rollback clean → existing data unchanged. Six broken
+copies of 189 refused by its postflight: anon grant, ip read, delete without the user filter, no search_path, a second
+DELETE, service_role grant.
+
+### 10d. Limits to know
+
+- A direct call to Supabase's own `/logout?scope=others|global` with a team member's AAL1 token cannot be AAL-gated by
+  us; only our buttons and `fn_sign_out_session` are. Global sign-out already allowed that before this lane.
+- The student's own token can call `fn_my_sessions` directly and see their own browser strings (their own data).
+- The admin menu's Sign out also becomes this-device-only (same `logoutAction`).
+- The notice shows when the device next opens a signed-in page; a public page shows the visitor as signed out.

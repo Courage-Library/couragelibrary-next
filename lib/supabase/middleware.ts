@@ -5,6 +5,7 @@ import type { Database } from "@/types/database";
 import { fromSsrClient } from "@/lib/supabase/types";
 import { sanitizeAdminPath } from "@/lib/auth/safe-redirect";
 import { getSessionState } from "@/lib/auth/session-state";
+import { deviceSignedOutNotice, hadAuthCookie } from "@/lib/auth/device-signed-out";
 import { authTimeoutFetch } from "@/lib/supabase/auth-fetch";
 import { AGE_CONFIRM_PATH, isAgeGateEnabled, needsAgeGate } from "@/lib/auth/age-gate";
 import { RESTORE_PATH, isDeletionPendingUser, needsRestoreGate } from "@/lib/privacy/account-deletion";
@@ -58,8 +59,12 @@ export async function updateSession(request: NextRequest) {
   ));
   let pendingCookies: CookieToSet[] | null = null;
 
+  // SIGNED-IN-DEVICES: read BEFORE the session check (a failed refresh replaces the cookies): did this browser send one?
+  const sentAuthCookie = hadAuthCookie(request.cookies.getAll().map((c) => c.name));
   // Refresh auth token. AUTH-1 2a: tri-state — a transient Supabase failure ("error") is not "signed out".
   const session = await getSessionState(supabase);
+  // SIGNED-IN-DEVICES: the session was ended on another device → the sign-in page says so ("device-signed-out")
+  const endedElsewhere = deviceSignedOutNotice(sentAuthCookie, session);
   // SESSION-RACE-1: on a transient result (network, or a refresh lost to a parallel request) the cookies are left as the
   // browser sent them — never cleared: the parallel request that won the refresh has already set the new ones
   const toSet = pendingCookies as CookieToSet[] | null; // assigned inside setAll (TS does not track the closure)
@@ -78,6 +83,7 @@ export async function updateSession(request: NextRequest) {
     loginUrl.pathname = "/auth/login";
     loginUrl.search = "";
     loginUrl.searchParams.set("next", sanitizeAdminPath(pathname));
+    if (endedElsewhere) loginUrl.searchParams.set("m", endedElsewhere);
     const redirectResponse = NextResponse.redirect(loginUrl);
     supabaseResponse.cookies.getAll().forEach((c) => redirectResponse.cookies.set(c));
     return redirectResponse;
@@ -93,6 +99,7 @@ export async function updateSession(request: NextRequest) {
     target.pathname = session.state === "error" ? "/auth/unavailable" : "/auth/login";
     target.search = "";
     target.searchParams.set("next", returnTarget(pathname, request.nextUrl.search));
+    if (endedElsewhere) target.searchParams.set("m", endedElsewhere);
     const redirectResponse = NextResponse.redirect(target);
     // a middleware redirect does not carry next.config's headers on Cloudflare: these addresses stay noindex (SEO-1)
     redirectResponse.headers.set("X-Robots-Tag", PRIVATE_NOINDEX_VALUE);

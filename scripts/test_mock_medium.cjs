@@ -514,6 +514,7 @@ try {
         - (a.rules.some((x) => /^PAY-1 P1 apply \(migration 182\): max total and B-service lowered by exactly 1 for the 4-argument fn_create_pro_order /.test(x)) ? 1 : 0) // PAY-1 P1 apply: −1 (the 4-argument order entry removed)
         + (a.rules.some((x) => /^ONBOARD-1 Phase C \(migration 183, owner approval 2026-12-21\): max total \/ client_executable_callable \/ A raised by exactly 1 for fn_save_study_plan /.test(x)) ? 1 : 0) // ONBOARD-1 Phase C 183: +1
         + (a.rules.some((x) => /^OTP-ATTEMPT-LIMIT \(migration 186, owner 2026-12-25\): max total raised by exactly 1 and B-service by 1 for fn_otp_attempt /.test(x)) ? 1 : 0) // OTP-ATTEMPT-LIMIT 186: +1
+        + (a.rules.some((x) => /^SIGNED-IN-DEVICES \(migration 189, owner 2026-12-26\): max total \/ client_executable_callable \/ A raised by exactly 2 for fn_my_sessions and fn_sign_out_session /.test(x)) ? 2 : 0) // SIGNED-IN-DEVICES 189: +2
       && ['fn_mock_build(p_mock_test_id uuid, p_plan jsonb)', 'fn_qf_guard_mock_question_version()', 'fn_public_exam_mocks(p_exam_id uuid)'].every((k) => a.functions[k])
       && /145/.test(a.functions['fn_public_exam_mocks(p_exam_id uuid)'].reason) && /MOCK-MEDIUM \(migration 163\): \+ medium/.test(a.functions['fn_public_exam_mocks(p_exam_id uuid)'].reason)
       && !Object.keys(a.functions).some((k) => /medium|eligible_counts|used_elsewhere|full_series/.test(k));

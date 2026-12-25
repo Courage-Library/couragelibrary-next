@@ -54,10 +54,22 @@ export const SETTINGS_COPY = {
     thisOne: "This one",
     everyDevice: "See every device",
     everyDeviceNote: "Sign out one phone or computer",
+    // SIGNED-IN-DEVICES (owner 26 Dec 2026): the per-device list, "Show N more", sign out one / every other device
+    signOutDevice: "Sign out",
+    signOutDeviceLabel: (device: string) => `Sign out ${device}`,
+    showMore: (n: number) => `Show ${n} more`,
+    olderSessions: (n: number) => `${n} older ${n === 1 ? "session is" : "sessions are"} not listed. "Sign out all other devices" ends them too.`,
+    signOutOthers: "Sign out all other devices",
+    signOutOthersNote: "Keeps you signed in on this device",
     signOutAll: "Sign out of all devices",
     signOutAllNote: "Ends every session, including this one",
     danger: "Danger zone",
     dangerSub: "Permanent actions on your account.",
+  },
+  signOutOthers: {
+    title: "Sign out other devices?",
+    body: "Every other phone and computer will be signed out. You stay signed in on this device.",
+    confirm: "Sign out other devices",
   },
   signOutAll: {
     title: "Sign out everywhere?",

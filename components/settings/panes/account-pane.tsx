@@ -2,26 +2,26 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { IdCard, Lock, LogOut, Mail, MonitorSmartphone, Plus, Smartphone } from "lucide-react";
+import { IdCard, Lock, Mail, Plus, Smartphone } from "lucide-react";
 import { SETTINGS_COPY } from "@/content/settings";
-import { logoutAction } from "@/app/(site)/auth/actions";
 import { needsUsernamePick } from "@/lib/settings/nav";
 import type { SettingsWindowData } from "@/lib/settings/window-data";
 import { Popup, PopupActions, PopupText } from "../popup";
-import { PaneTitle, Row, RowCard, SettingsSection, btn, btnDanger, btnPrimary } from "../settings-ui";
+import { PaneTitle, Row, RowCard, SettingsSection, btn, btnPrimary } from "../settings-ui";
+import { DevicesCard } from "../devices-card";
 import { UsernameForm } from "../username-form";
 import { PhoneForm } from "../phone-form";
 import { formatPhone } from "@/lib/settings/phone";
 
 const C = SETTINGS_COPY.account;
-type AccountPopup = "courageId" | "phone" | "password" | "signOutAll" | null;
+type AccountPopup = "courageId" | "phone" | "password" | null;
 
 /**
  * ONBOARD-FIX-1 (mockup v4) — Settings › Account. General: Courage ID (popup), the e-mail (masked, Primary), "Add another
  * e-mail · soon", phone (Part B, migration 187: a popup while the v2 legal text is live — LEGAL_V2_DATE; otherwise
  * "soon"; a saved number shows "Not verified"), password (popup: "soon" + today's reset-by-e-mail link —
- * owner 25 Dec 2026; the in-app change waits for EMAIL-OTP). Signed-in devices: this device, "See every device · soon",
- * "Sign out of all devices" (confirm popup → THE existing sign-out, logoutAction, unchanged). The danger zone is drawn by
+ * owner 25 Dec 2026; the in-app change waits for EMAIL-OTP). Signed-in devices: SIGNED-IN-DEVICES (owner 26 Dec 2026, 189)
+ * — components/settings/devices-card.tsx (every device, sign out one / every other / all). The danger zone is drawn by
  * the server (components/settings/danger-zone.tsx: the PRIVACY-1 switch decides what it shows).
  */
 export function AccountPane({ data, dangerZone, arrival }: { data: SettingsWindowData; dangerZone: React.ReactNode; arrival: "courageId" | null }) {
@@ -56,11 +56,7 @@ export function AccountPane({ data, dangerZone, arrival }: { data: SettingsWindo
         </RowCard>
       </SettingsSection>
       <SettingsSection id="acc-devices" title={C.devices} sub={C.devicesSub}>
-        <RowCard>
-          <Row icon={MonitorSmartphone} label={C.thisDevice} value={C.thisDeviceNote(data.device)} tag={C.thisOne} tagTone="ok" data={{ row: "this-device" }} />
-          <Row icon={MonitorSmartphone} label={C.everyDevice} value={C.everyDeviceNote} tag={SETTINGS_COPY.soon} data={{ row: "every-device" }} />
-          <Row icon={LogOut} red label={C.signOutAll} value={C.signOutAllNote} onClick={() => setPopup("signOutAll")} data={{ row: "sign-out-all" }} />
-        </RowCard>
+        <DevicesCard devices={data.devices} thisDevice={data.device} />
       </SettingsSection>
       {dangerZone}
 
@@ -83,19 +79,6 @@ export function AccountPane({ data, dangerZone, arrival }: { data: SettingsWindo
             {SETTINGS_COPY.passwordPopup.link}
           </Link>
         </PopupActions>
-      </Popup>
-      <Popup name="sign-out-all" open={popup === "signOutAll"} onClose={close} icon={LogOut} title={SETTINGS_COPY.signOutAll.title}>
-        <PopupText>{SETTINGS_COPY.signOutAll.body}</PopupText>
-        <form action={logoutAction}>
-          <PopupActions>
-            <button type="button" className={btn} onClick={close}>
-              {SETTINGS_COPY.cancel}
-            </button>
-            <button type="submit" className={btnDanger} data-signout-all-confirm="">
-              {SETTINGS_COPY.signOutAll.confirm}
-            </button>
-          </PopupActions>
-        </form>
       </Popup>
     </>
   );

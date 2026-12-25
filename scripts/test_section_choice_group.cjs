@@ -510,6 +510,7 @@ try {
         - (a.rules.some((x) => /^PAY-1 P1 apply \(migration 182\): max total and B-service lowered by exactly 1 for the 4-argument fn_create_pro_order /.test(x)) ? 1 : 0) // PAY-1 P1 apply: −1 (the 4-argument order entry removed)
         + (a.rules.some((x) => /^ONBOARD-1 Phase C \(migration 183, owner approval 2026-12-21\): max total \/ client_executable_callable \/ A raised by exactly 1 for fn_save_study_plan /.test(x)) && a.functions['fn_save_study_plan(p_daily_minutes integer, p_own_exam_dates jsonb)'] ? 1 : 0) // ONBOARD-1 Phase C 183: +1
         + (a.rules.some((x) => /^OTP-ATTEMPT-LIMIT \(migration 186, owner 2026-12-25\): max total raised by exactly 1 and B-service by 1 for fn_otp_attempt /.test(x)) && a.functions['fn_otp_attempt(p_key text, p_action text)'] ? 1 : 0) // OTP-ATTEMPT-LIMIT 186: +1
+        + (a.rules.some((x) => /^SIGNED-IN-DEVICES \(migration 189, owner 2026-12-26\): max total \/ client_executable_callable \/ A raised by exactly 2 for fn_my_sessions and fn_sign_out_session /.test(x)) && a.functions['fn_sign_out_session(p_session_id uuid)'] ? 2 : 0) // SIGNED-IN-DEVICES 189: +2
       && ['fn_mock_build_state(p_mock_test_id uuid)', 'fn_mock_build(p_mock_test_id uuid, p_plan jsonb)', 'fn_attempt_answer_writable(p_attempt_id uuid, p_mock_question_id uuid)'].every((k) => a.functions[k])
       && !Object.keys(a.functions).some((k) => /choice/.test(k));
     check('D-12 the allow-list records 161: no new SECURITY DEFINER, max total 135 unchanged, the 3 replaced entries kept', Boolean(ok));

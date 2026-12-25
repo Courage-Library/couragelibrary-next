@@ -186,7 +186,8 @@
   "CI-COST-1",
   "AUTH-FRAME-1",
   "AUTH-FRAME-1-SELFTEST",
-  "IMPORTER-MESSAGES"
+  "IMPORTER-MESSAGES",
+  "SIGNED-IN-DEVICES"
  ],
  "offline_before": [
   "CI-SUPPORT",
@@ -687,6 +688,14 @@
   "OTP-ATTEMPT-186-LIVE": {
    "job": "live-gates (dbfree, 20)",
    "passed": 17
+  },
+  "SIGNED-IN-DEVICES-LIVE": {
+   "job": "live-gates (dbfree, 20)",
+   "passed": 19
+  },
+  "SIGNED-IN-DEVICES-AUTH-LIVE": {
+   "job": "live-gates (dbfree, 20)",
+   "passed": 4
   },
   "RBAC-SWITCH-LIVE": {
    "job": "live-serial",

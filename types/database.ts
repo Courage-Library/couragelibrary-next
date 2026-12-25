@@ -10765,6 +10765,7 @@ export type Database = {
         Returns: Json
       }
       fn_my_access: { Args: Record<PropertyKey, never>; Returns: Json }
+      fn_my_sessions: { Args: Record<PropertyKey, never>; Returns: Json }
       fn_otp_attempt: {
         Args: { p_action: string; p_key: string }
         Returns: string
@@ -11147,6 +11148,7 @@ export type Database = {
         Returns: Json
       }
       fn_set_username: { Args: { p_username: string }; Returns: Json }
+      fn_sign_out_session: { Args: { p_session_id: string }; Returns: Json }
       fn_site_gallery_add: {
         Args: {
           p_actor_email: string

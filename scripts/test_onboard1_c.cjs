@@ -109,6 +109,8 @@ const SRC = {
   shell: read('components/shell/app-shell.tsx'),
   studentNav: read('lib/nav/student-nav.ts'),
   accountPane: read('components/settings/panes/account-pane.tsx'),
+  // SIGNED-IN-DEVICES (owner 26 Dec 2026): the Signed-in devices card moved out of the account pane
+  devicesCard: read('components/settings/devices-card.tsx'),
   dangerZone: read('components/settings/danger-zone.tsx'),
   profileView: read('components/settings/profile-view.tsx'),
   usernameForm: read('components/settings/username-form.tsx'),
@@ -170,7 +172,8 @@ function oc02(allow = SRC.allow) {
   if (!a.rules.some((r) => RULE.test(r))) p.push('the 183 rule line');
   const base = MAX_BEFORE_183; // fixed: origin/main includes 183 once this lane lands (a moving ref made the push run fail)
   const r186 = a.rules.some((r) => /^OTP-ATTEMPT-LIMIT \(migration 186, owner 2026-12-25\): max total raised by exactly 1 and B-service by 1 for fn_otp_attempt /.test(r)) ? 1 : 0; // OTP-ATTEMPT-LIMIT 186 (owner 25 Dec 2026): +1 total / B-service later
-  if (a.max.total !== base.total + 1 + r186 || a.max.client_executable_callable !== base.client_executable_callable + 1 || a.max.A !== base.A + 1 || a.max['B-service'] !== base['B-service'] + r186 || a.max.anon_or_public !== base.anon_or_public)
+  const r189 = a.rules.some((r) => /^SIGNED-IN-DEVICES \(migration 189, owner 2026-12-26\): max total \/ client_executable_callable \/ A raised by exactly 2 for fn_my_sessions and fn_sign_out_session /.test(r)) ? 2 : 0; // SIGNED-IN-DEVICES 189: +2 total / client / A
+  if (a.max.total !== base.total + 1 + r186 + r189 || a.max.client_executable_callable !== base.client_executable_callable + 1 + r189 || a.max.A !== base.A + 1 + r189 || a.max['B-service'] !== base['B-service'] + r186 || a.max.anon_or_public !== base.anon_or_public)
     p.push(`max ${JSON.stringify(a.max)} ≠ main ${JSON.stringify(base)} + 1 total / client / A`);
   return p;
 }
@@ -362,8 +365,11 @@ function oc11(S = SRC) {
   const nav = noComments(S.studentNav);
   if (/studyPreferences|Study preferences/.test(nav) || !/key: "profile", href: "\/profile"/.test(nav) || !/key: "settings", href: "\/settings"/.test(nav)) p.push('avatar menu: Profile → /profile, Settings → /settings, no Study preferences');
   const acc = noComments(S.accountPane);
-  const so = (acc.match(/<Popup name="sign-out-all"[\s\S]*?<\/Popup>/) || [''])[0];
-  if (!/import \{ logoutAction \} from "@\/app\/\(site\)\/auth\/actions";/.test(acc) || !/<form action=\{logoutAction\}/.test(so) || (acc.match(/<form /g) || []).length !== 1 || !/open=\{popup === "signOutAll"\}/.test(so)) p.push('Sign out of all devices: THE existing logoutAction, behind a confirm popup');
+  // SIGNED-IN-DEVICES (owner decision 3, 26 Dec 2026): the nav Sign out became this-device-only (logoutAction, scope local);
+  // Sign out of all devices = signOutEverywhereAction (THE former global sign-out), in the Devices card, behind a confirm popup
+  const dc = noComments(S.devicesCard);
+  const so = (dc.match(/<Popup name="sign-out-all"[\s\S]*?<\/Popup>/) || [''])[0];
+  if (!/<DevicesCard devices=\{data\.devices\} thisDevice=\{data\.device\} \/>/.test(acc) || /<form /.test(acc) || !/import \{ signOutEverywhereAction \} from "@\/app\/\(site\)\/auth\/actions";/.test(dc) || !/<form action=\{signOutEverywhereAction\}/.test(so) || (dc.match(/<form /g) || []).length !== 1 || !/open=\{popup === "all"\}/.test(so)) p.push('Sign out of all devices: signOutEverywhereAction (global), in the Devices card, behind a confirm popup');
   if (!/href="\/auth\/forgot-password"/.test(acc)) p.push('password row: the reset e-mail (today)');
   if (!/isAccountDeletionEnabled\(\) \? \(\s*<PrivacySettingsSection \/>/.test(S.dangerZone)) p.push('Danger zone: PRIVACY-1 block not reused');
   const all = [S.copy, ...settingsUi().map(([, x]) => x), ...Object.keys(SETTINGS_FILES).map((k) => S[`settings:${k}`])].join('\n');
@@ -413,7 +419,7 @@ const CHECKS = [
   ['OC-08 fixture: build-only, 404 on production, no session / database read', () => oc08()],
   ['OC-09 copy: English menus (Devanagari = "हिंदी" + the approved Hindi phone line only), no coins, one line why', () => oc09()],
   ['OC-10 wiring: CI offline list + CI-SPEED-1 pin', () => oc10()],
-  ['OC-11 v4: inside the app shell, avatar menu, sign out all = logoutAction + confirm popup, reset e-mail, PRIVACY-1 block, no "8 years", real streak, no early username error', () => oc11()],
+  ['OC-11 v4: inside the app shell, avatar menu, sign out all = signOutEverywhereAction + confirm popup, reset e-mail, PRIVACY-1 block, no "8 years", real streak, no early username error', () => oc11()],
   ['OC-12 generators: TS + SQL never produce a name that fails the rules', () => oc12()],
 ];
 
@@ -451,7 +457,7 @@ const NCS = [
   ['N-25 /settings/avatar redirects without the session check → OC-06', () => oc06(SRC.routes, { ...SRC, settingsRoute: brk(SRC.settingsRoute, '    await requireSettingsSession(path);', '') })],
   ['N-26 a separate Settings frame back in the app shell → OC-11', () => oc11({ ...SRC, shell: SRC.shell + '\nif (account && isSettingsFocus(pathname)) {}' })],
   ['N-27 "Study preferences" back in the avatar menu → OC-11', () => oc11({ ...SRC, studentNav: brk(SRC.studentNav, 'key: "settings", href: "/settings"', 'key: "studyPreferences", href: "/onboarding"') })],
-  ['N-28 sign out of all devices without the confirm popup → OC-11', () => oc11({ ...SRC, accountPane: brk(SRC.accountPane, 'open={popup === "signOutAll"}', 'open') })],
+  ['N-28 sign out of all devices without the confirm popup → OC-11', () => oc11({ ...SRC, devicesCard: brk(SRC.devicesCard, 'open={popup === "all"}', 'open') })],
   ['N-29 "8 years" back in the delete note → OC-11', () => oc11({ ...SRC, copy: SRC.copy + '\nconst x = "kept for 8 years";' })],
   ['N-30 a rule error shown before the student edits → OC-11', () => oc11({ ...SRC, usernameForm: brk(SRC.usernameForm, '(settled ? USERNAME_COPY.results[local] : null)', 'USERNAME_COPY.results[local]') })],
   ['N-31 the TS generator returns without the rule check → OC-12', () => oc12(brk(SRC.username, 'if (checkUsername(name) === "OK") return name;', 'return name;'), S12.sql, { ...USER, autoUsernameCandidate: (r = Math.random, d = 4) => { const a = USER.AUTO_ANIMALS[Math.min(9, Math.floor(r() * 10))]; return `${a}_${String(Math.floor(r() * 10 ** d)).padStart(d, '0')}`; } })],
