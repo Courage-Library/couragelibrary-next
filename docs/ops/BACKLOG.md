@@ -14,14 +14,30 @@ same lease / idempotency, the triggers in `wrangler.jsonc`, then retire the thre
 and account-erase, so it ships with the payments go-live lane, not alone. Gate: the cron schedule pinned, the route's
 lease proven under overlap, no secret in `wrangler.jsonc`.
 
-## CI-COST-1 (owner, 2026-12-25 — fixes 1, 3, 4 of REPO-PRIVATE-CHECK): fewer billed Actions minutes, no gate removed — BUILT (local, ci/ci-cost-1), waits "release"
+## NIGHTLY-MFA-TRUE (owner, 2026-12-26 — from CI-COST-1): the nightly tests production's MFA mode (OPEN; ships WITH AUTH-UI-SPLIT)
+
+Production runs `ADMIN_MFA_REQUIRED=true` (wrangler.jsonc), but a scheduled ci-gates run has no inputs, so the live
+jobs' expression `github.event_name == 'workflow_dispatch' && inputs.admin_mfa && 'true' || 'false'` gives `false`: the
+nightly tests the MFA-off path. **Do:** scheduled runs compute `admin_mfa=true` (dispatches keep their input). Change the
+one expression everywhere it appears (the live jobs' `ADMIN_MFA_REQUIRED`, `live-build`, the live-queue step-name marker,
+`NIGHTLY_ADMIN_MFA`); CI-COST-1 F3 / F4-3 already require them to be the same expression, so the nightly skip rule
+follows by itself (it then counts only `admin_mfa=true` dispatches). Update pins: CI-COST-1, AUTH-HARDEN-1 H-13,
+LIVE-QUEUE-1 if it reads the expression. **Proof:** the first nightly after it must be green with `(admin_mfa=true)` in
+its live-queue step name — else stop and report.
+
+## CI-COST-1 (owner, 2026-12-25 — fixes 1, 3, 4 of REPO-PRIVATE-CHECK): fewer billed Actions minutes, no gate removed — RELEASED 25 Dec (main+prod bcae3693); proof dispatch red on ADMIN-DATA-Z1-RACE only
 
 Fix 1: `cloudflare-deploy` starts on the successful ci-gates push run (workflow_run) instead of polling ~16 min; the CI
 gate step is byte-for-byte unchanged; job `order` keeps push order. Fix 3: one production build per live run (job
 `live-build`, Actions cache, exact key; a miss builds as before). Fix 4: the nightly also skips after a full live
 dispatch of the same SHA within 24 h, with a 72 h floor. Gate CI-COST-1 (`scripts/ci/test_ci_cost1.cjs`, 43 negative
-controls). Proof after "release": one live dispatch (`live=true, admin_mfa=false`) + the deploy of the push. Details:
-`docs/ops/CI_COST_1.md`.
+controls). Details: `docs/ops/CI_COST_1.md`.
+- **Proof (25 Dec):** push run 51848233459 green; deploy 51850217447 started from its completion (event `workflow_run`,
+  `order`: "production 2c15077 vs payload bcae369: behind — deploy"), CI-CHECKS 4 s, 8 billed min (before 25–28);
+  production serves bcae369. Dispatch 51851147090 (`live=true, admin_mfa=true`): step name rendered `(admin_mfa=true)`;
+  `live-build` built once (120 s), every live job restored it (1–3 s) and skipped its build; 148 billed min (before
+  152–156), 56 min wall (before 58–59). **Red only on live-gates (security) ADMIN-DATA-1-LIVE Z-1** (36 passed, 1 FAIL) =
+  ADMIN-DATA-Z1-RACE; read-only check afterwards: 0 fixture categories, 0 cycles of 2100, 0 gate audit rows.
 
 ## CI-SHALLOW-SAFE (owner, 2026-12-25 — from ONBOARD-FIX-1 Part A; priority HIGH, small): no offline gate may depend on history CI does not have (OPEN)
 
@@ -152,6 +168,9 @@ Not in scope (owner decision): the institutes batch forms and the expo feedback 
   E2E-FIXTURE-DELETE finished at 17:56:06Z, inside that window: `exam_cycles` before − 1 = after. Nothing of the gate
   persisted (read-only check after the run: 0 fixture categories, 0 cycles of year 2100, 0 gate audit rows). The
   committed fixture is expected; the whole-table count is the fragile part.
+- **Again 25 Dec:** dispatch 51851147090 (main bcae3693, CI-COST-1 proof) red on Z-1 only: ADMIN-DATA-1-LIVE ran
+  21:51:08–21:52:10Z, E2E-FIXTURE-DELETE finished 21:51:40Z. Read-only check afterwards: nothing of the gate persisted.
+  Since CI-COST-1 every live job starts after the one `live-build`, so shard timings differ from before — fix this first.
 - **Do:** Z-1 counts only what the gate itself can leave behind: categories with the fixture slug prefix
   (`qa-admin-data-1-fixture`), cycles of its fixture year (2100), and audit rows of its actor
   (`admin-data-1-gate@courage-library.test`) — not whole tables. Negative controls: a committed row of another gate
