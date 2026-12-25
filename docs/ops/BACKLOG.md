@@ -157,7 +157,45 @@ Not in scope (owner decision): the institutes batch forms and the expo feedback 
   restore gate, the noindex / signed-in route lists or the erase job's auth. If it saves the entries, lower the pin in
   the same change.
 
-## ADMIN-DATA-Z1-RACE (owner, 2026-12-25 — ONBOARD-1 Phase C dispatch): Z-1 must count only the gate's own fixtures (OPEN)
+## WHOLE-COUNT-RACES (owner, 2026-12-26 — review after ADMIN-DATA-Z1-RACE): other live gates that compare counts not limited to their own rows (OPEN; report only, nothing changed)
+
+Parallel jobs: live-journeys + live-gates db / dbfree / security / pages run together; dbtail and live-serial run after
+them (not exposed). Transactions are READ COMMITTED, so another job's commit is visible between two counts.
+- **HIGH: RLS** (db shard): `scripts/test_sec_hotfix4_rls.cjs:289` counts 10 whole tables and compares them with anon /
+  student / staff counts (:346, :359, :361, :366, :372). `exam_knowledge_documents` and `exam_doc_versions` are committed
+  and deleted by ADMIN-SEC-1-LIVE (security shard, `scripts/live/test_admin_sec1_knowledge_approve.cjs:138`). The window
+  is milliseconds per table.
+- **HIGH: SECDEF-S2-1** (security shard): `scripts/test_secdef_s2_1.cjs:70-76` snapshots coin_ledger / gamification_events
+  / learning_activity_events of the shared QA users and compares (:100, :120). live-journeys CLEANUP deletes qa-student rows in
+  those tables, and LESSON-PERF-B3-LIVE (db) commits qa-student activity rows. The window is under a second.
+- **Same race, not a count:** LESSON-PERF-B3-LIVE (db) commits qa-student lesson progress / reading / activity rows and then
+  asserts them, while journeys' cleanup-student deletes ALL qa-student rows of those tables.
+- **LOW** (no parallel CI writer found; production traffic and the crons could still write, since CI uses the production
+  project):
+  - PAY1-P1-LIVE Z-1
+  - GAP2-4A
+  - SYLIMPORT1
+  - EXAM-NOTE-PROMPT-1-LIVE
+  - LAUNCH-MODE-1-LIVE
+  - CA1-TAXONOMY-LIVE
+  - CA5-COURSES C-2 / PUBLISH-CONFIRM Z
+  - USERNAME-1-LIVE
+  - OTP-ATTEMPT-186-LIVE (real e-mail-code sign-ins write otp_attempts)
+  - CONTENT-PURGE-169 --post
+  - AUTH1-2B1-LIVE
+  - ADMIN-D1-D2
+  - PAY1-PUBLIC-READS-LIVE
+  - the AAL2 helper's mfa_factors count
+- **Do:** the same treatment as Z-1: count only the gate's own rows, or take both counts in one statement.
+
+## ADMIN-DATA-Z1-RACE (owner, 2026-12-25 — ONBOARD-1 Phase C dispatch): Z-1 must count only the gate's own fixtures (BUILT 26 Dec, local; ships with the CI-COST-1 proof release)
+
+- **Built (owner-approved by name, 26 Dec):** Z-1 counts fixture-prefix categories, 2100 cycles and the gate actor's audit
+  rows only, and the FAIL line prints `before → after` per count (run-quiet still shows only the id in CI). There are 6 Z-1c
+  negative controls inside the rolled-back transaction. Another gate's category / another actor's audit row (each inserted in a savepoint) do NOT trip Z-1.
+  For cycles, no insert is possible outside the db shards (LIVE-ISOLATION-1: a cycle write needs its own CYCLE_YEARS year).
+  So other years' existing cycles are shown excluded, and the gate's own uncommitted AD-4 cycle DOES trip. A leaked fixture category / own audit row DO trip.
+  Local run against the project 43/43; pin ADMIN-DATA-1-LIVE 37 → 43.
 
 - **Why:** dispatch 51635978766 (attempt 1, main 54e7c473) went red on ADMIN-DATA-1-LIVE Z-1 only (live-gates security
   shard). Z-1 compares WHOLE-TABLE counts of `exam_categories`, `exams`, `exam_cycles` (+ the gate actor's audit rows)

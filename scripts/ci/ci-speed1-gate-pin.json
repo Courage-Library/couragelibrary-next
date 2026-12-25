@@ -36,8 +36,8 @@
    "why": "owner 2026-12-22 MFA-PAGE-FIX: /admin/mfa signed in (go(): required heading + network pattern; the check: → 200 on the \"already verified\" screen) = 3 more PASS lines. Base 65 as printed by the train dispatch 51040732734 attempt 2 (f4674ccb): the 69 pinned 13 Dec became 65 when RBAC-FIX made /admin/payments and /admin/access owner-only checks (1 line each instead of 3). 65 + 3 = 68; no check removed"
   },
   "ADMIN-DATA-1-LIVE": {
-   "passed": 37,
-   "why": "owner 2026-12-18 CYCLE-AI-PREFILL: AD-6 for migration 176 (exam_cycles.dates_tentative + fn_exam_cycle_save accepts it): column type / NOT NULL / default, anon reads it, created without the key = false, create with true, toggle on writes only the flag (+ its audit row holds only it), toggle off, null / non-boolean refused, an update without the key keeps it = 9 more PASS lines in CI (the all-rows-false check runs only with --pre; the rollback round trip only --local): 28 → 37; no check removed"
+   "passed": 43,
+   "why": "owner 2026-12-26 ADMIN-DATA-Z1-RACE: Z-1 counts only the gate's own rows (fixture-prefix categories, 2100 cycles, own audit rows) + 6 Z-1c negative controls (another gate's category / cycle / audit row do not trip it; a leaked fixture category / 2100 cycle / own audit row each do) = 6 more PASS lines: 37 → 43; no check removed. Before: owner 2026-12-18 CYCLE-AI-PREFILL: AD-6 for migration 176 (exam_cycles.dates_tentative + fn_exam_cycle_save accepts it): column type / NOT NULL / default, anon reads it, created without the key = false, create with true, toggle on writes only the flag (+ its audit row holds only it), toggle off, null / non-boolean refused, an update without the key keeps it = 9 more PASS lines in CI (the all-rows-false check runs only with --pre; the rollback round trip only --local): 28 → 37; no check removed"
   },
   "CA1-TAXONOMY-LIVE": {
    "passed": 25,

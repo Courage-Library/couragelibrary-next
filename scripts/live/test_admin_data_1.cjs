@@ -22,7 +22,11 @@
  *        existing row false; anon reads it; fn_exam_cycle_save: create without the key → false, with true → true; a
  *        partial update writes ONLY dates_tentative (audited alone, every other field kept); null / non-boolean refused;
  *        --local: the 176 rollback restores the 172 function and drops the column
- *   Z-1 after the transaction: categories / exams / cycles counts and the gate actor's audit rows are unchanged
+ *   Z-1 after the transaction: the gate's OWN rows are unchanged — categories with its fixture slug prefix, cycles of its
+ *        fixture year 2100, audit rows of its actor (ADMIN-DATA-Z1-RACE, owner 2026-12-26: never whole-table counts, which
+ *        live-journeys' committed E2E fixture cycle changes in parallel). The FAIL line prints before → after per count.
+ *        Z-1c negative controls (in the rolled-back transaction, one savepoint each): another gate's category / cycle /
+ *        audit row does NOT trip Z-1; a leaked fixture category, a leaked 2100 cycle and a leaked own audit row each DO.
  *   --pre (CYCLE-AI-PREFILL): runs every migration of this gate that is not applied yet — 172 and / or 176 — in order
  * Run: node scripts/live/test_admin_data_1.cjs --local=54329 [--pre]   |   node scripts/live/test_admin_data_1.cjs [--pre]
  */
@@ -50,6 +54,13 @@ const SQL_176 = NUMBERED_176 ? fs.readFileSync(path.join(MIG_DIR, NUMBERED_176),
 const ROLLBACK_176 = NUMBERED_176 ? fs.readFileSync(path.join(ROOT, 'docs/database/rollback/176_rollback.sql'), 'utf8') : null;
 const ACTOR = 'admin-data-1-gate@courage-library.test';
 const FIX = 'qa-admin-data-1-fixture';
+
+/** Pure (Z-1): own-row counts before vs after; the detail always carries both numbers per count. */
+function z1Verdict(b, a) {
+  const keys = [['cats', 'fixture categories'], ['cycles', '2100 cycles'], ['audit', 'own audit rows']];
+  const ok = keys.every(([k]) => Number.isInteger(b && b[k]) && b[k] === (a && a[k]));
+  return { ok, detail: keys.map(([k, l]) => `${l} ${b && b[k]} → ${a && a[k]}`).join(' · ') };
+}
 
 let ok = true;
 let n = 0;
@@ -90,10 +101,11 @@ function client() {
   };
   const SVC = { role: 'service_role' };
   const svc = (s, p) => as('service_role', SVC, s, p);
+  // Z-1: only what this gate itself can leave behind (ADMIN-DATA-Z1-RACE) — never whole-table counts
   const baseline = async () =>
-    one(`select (select count(*) from public.exam_categories)::int cats, (select count(*) from public.exams)::int exams,
-                (select count(*) from public.exam_cycles)::int cycles,
-                (select count(*) from public.admin_audit_logs where actor_email = $1)::int audit`, [ACTOR]);
+    one(`select (select count(*) from public.exam_categories where left(slug, length($2)) = $2)::int cats,
+                (select count(*) from public.exam_cycles where cycle_year = 2100)::int cycles,
+                (select count(*) from public.admin_audit_logs where actor_email = $1)::int audit`, [ACTOR, FIX]);
   try {
     const led = await one(`select count(*)::int n from public.schema_migration_ledger where filename like '%\\_admin\\_data\\_1.sql' and status = 'APPLIED'`);
     const led176 = NUMBERED_176 ? await one(`select count(*)::int n from public.schema_migration_ledger where filename = $1 and status = 'APPLIED'`, [NUMBERED_176]) : { n: 1 };
@@ -273,10 +285,40 @@ function client() {
                  and column_name in ('admit_card_date', 'result_date', 'official_notice_url', 'total_vacancies'))::int c`);
         chk('AD-5 the rollback removes both functions and the 4 columns (local only)', left.f === 0 && left.c === 0, JSON.stringify(left));
       } else console.log('SKIP AD-5 rollback round trip (local only: LIVE-GATE-NO-DDL; proven on the local PostgreSQL)');
+
+      // ---------- Z-1c negative controls for Z-1's own-row counts (each in a savepoint of this rolled-back transaction)
+      const z1c = async (label, insert, wantTrip) => {
+        await c.query('SAVEPOINT z1c');
+        let made = null;
+        let v = null;
+        try {
+          const x0 = await baseline();
+          await insert();
+          made = true;
+          v = z1Verdict(x0, await baseline());
+        } catch (e) {
+          made = `insert failed ${e.code || ''}`;
+        } finally {
+          await c.query('ROLLBACK TO SAVEPOINT z1c');
+        }
+        chk(`Z-1c ${label}`, made === true && v.ok === !wantTrip, made === true ? v.detail : made);
+      };
+      const rnd = crypto.randomBytes(3).toString('hex');
+      await z1c("another gate's committed category does NOT trip Z-1", () => svc(`insert into public.exam_categories (slug, name, display_order, is_active) values ($1, 'QA other gate category', 999, false)`, [`qa-z1c-other-${rnd}`]).then((r) => { if (r.code) throw Object.assign(new Error('svc'), { code: r.code }); }), false);
+      // cycles: no exam_cycles insert here — outside the db shards a cycle write needs its own CYCLE_YEARS year
+      // (LIVE-ISOLATION-1 I-2 / I-3), so the cycle controls use rows that already exist in this transaction
+      const cyc = await one(`select count(*) filter (where cycle_year = 2100)::int own, count(*) filter (where cycle_year <> 2100)::int other from public.exam_cycles`);
+      const inTx = await baseline();
+      chk("Z-1c other gates' cycles (every year but 2100) are NOT counted by Z-1", cyc.other > 0 && inTx.cycles === cyc.own, `other-year cycles ${cyc.other} · Z-1 counts ${inTx.cycles} = 2100 cycles ${cyc.own}`);
+      await z1c("another actor's audit row does NOT trip Z-1", () => c.query(`insert into public.admin_audit_logs (action_type, actor_email, target_entity) values ('Z1C_CONTROL', $1, 'z1c_control')`, ['other-gate-z1c@courage-library.test']), false);
+      await z1c('a leaked fixture category DOES trip Z-1', () => svc(`insert into public.exam_categories (slug, name, display_order, is_active) values ($1, 'QA admin data fixture', 999, false)`, [`${FIX}-z1c`]).then((r) => { if (r.code) throw Object.assign(new Error('svc'), { code: r.code }); }), true);
+      { const v = z1Verdict(before, { ...before, cycles: inTx.cycles });
+        chk('Z-1c a leaked 2100 cycle DOES trip Z-1 (this gate\'s own AD-4 cycle, as if it had persisted)', inTx.cycles > before.cycles && v.ok === false, v.detail); }
+      await z1c('a leaked own audit row DOES trip Z-1', () => c.query(`insert into public.admin_audit_logs (action_type, actor_email, target_entity) values ('Z1C_CONTROL', $1, 'z1c_control')`, [ACTOR]), true);
     });
 
-    const afterTx = await baseline();
-    chk('Z-1 nothing persisted (categories / exams / cycles / gate audit rows unchanged)', JSON.stringify(before) === JSON.stringify(afterTx), `${JSON.stringify(before)} → ${JSON.stringify(afterTx)}`);
+    const z = z1Verdict(before, await baseline());
+    chk("Z-1 nothing of the gate persisted (its fixture categories / 2100 cycles / own audit rows unchanged)", z.ok, z.detail);
   } catch (e) {
     ok = false;
     console.log(`FAIL ${String(e && e.message ? e.message : e).slice(0, 400)}`);
