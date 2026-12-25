@@ -105,6 +105,13 @@ jobs:
       # bad shape → FAIL before build / upload (production untouched). PASS / FAIL only — the value is never printed.
       - name: Google client id has the web client id shape when Google sign-in is on (PASS / FAIL only)
         run: node scripts/ci/google-client-id-check.cjs
+      # OTP-ATTEMPT-LIMIT (owner, 2026-12-25): the code-try counter fails CLOSED without its HMAC key, so the deploy checks the
+      # worker has the secret BY NAME before anything is built or uploaded (production untouched on FAIL). Names only.
+      - name: Worker secrets present by name (WORKER-SECRET-CHECK — blocks)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/ci/worker-secret-check.cjs
       - name: No .env file in the tree (OpenNext would embed it in the worker)
         run: if ls -a | grep -E '^\.env($|\.)' | grep -v '^\.env\.example$'; then echo "FAIL  an .env file is present"; exit 1; fi
       # STABILITY-1 S1 (owner, 2026-12-14): the adapter factors page client-reference manifests but inlined the 67 route

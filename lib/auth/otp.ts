@@ -15,10 +15,10 @@ export type OtpKind = "signup" | "recovery";
 export type CodePreview = {
   email: string;
   digits?: string;
-  error?: "wrong" | "expired";
+  error?: "wrong" | "expired" | "too-many-tries";
   secondsLeft?: number;
 };
-export type OtpErrorCode = "wrong" | "expired" | "rate-limited" | "captcha-failed" | "generic";
+export type OtpErrorCode = "wrong" | "expired" | "too-many-tries" | "rate-limited" | "captcha-failed" | "generic";
 
 /** Owner-approved texts (error style B); "too many attempts" is the shared one (decision 2: no "5 per hour" claim). */
 export const OTP_TEXT = {
@@ -39,6 +39,8 @@ export const OTP_TEXT = {
   errors: {
     wrong: "That code isn't right. Check the e-mail and try again.",
     expired: "This code has expired.",
+    // OTP-ATTEMPT-LIMIT (owner 25 Dec 2026): after 5 tries of one code, the same for every address
+    "too-many-tries": "Too many tries. Send a new code.",
     "rate-limited": "Too many attempts. Please wait a few minutes and try again.",
     "captcha-failed": "We couldn't complete the security check. Please try again.",
     generic: "Something went wrong. Please try again.",

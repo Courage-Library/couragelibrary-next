@@ -169,7 +169,8 @@ function oc02(allow = SRC.allow) {
   if (e && e.pending_migration) p.push('pending_migration marker still present (183 APPLIED 24 Dec 2026 16:34:06Z)');
   if (!a.rules.some((r) => RULE.test(r))) p.push('the 183 rule line');
   const base = MAX_BEFORE_183; // fixed: origin/main includes 183 once this lane lands (a moving ref made the push run fail)
-  if (a.max.total !== base.total + 1 || a.max.client_executable_callable !== base.client_executable_callable + 1 || a.max.A !== base.A + 1 || a.max['B-service'] !== base['B-service'] || a.max.anon_or_public !== base.anon_or_public)
+  const r186 = a.rules.some((r) => /^OTP-ATTEMPT-LIMIT \(migration 186, owner 2026-12-25\): max total raised by exactly 1 and B-service by 1 for fn_otp_attempt /.test(r)) ? 1 : 0; // OTP-ATTEMPT-LIMIT 186 (owner 25 Dec 2026): +1 total / B-service later
+  if (a.max.total !== base.total + 1 + r186 || a.max.client_executable_callable !== base.client_executable_callable + 1 || a.max.A !== base.A + 1 || a.max['B-service'] !== base['B-service'] + r186 || a.max.anon_or_public !== base.anon_or_public)
     p.push(`max ${JSON.stringify(a.max)} ≠ main ${JSON.stringify(base)} + 1 total / client / A`);
   return p;
 }

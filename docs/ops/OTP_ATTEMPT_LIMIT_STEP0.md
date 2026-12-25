@@ -106,3 +106,82 @@ Backlog entry **AUTH-IP-FORWARD** (HIGH, before launch traffic):
    - offline list and server checks;
    - fixture screenshots of "Too many tries";
    - wait for "release" (one live dispatch: DB + auth).
+
+## 7. Owner decisions (25 Dec 2026, "Build it as proposed" with three changes)
+
+1. Migration numbers: OTP-ATTEMPT-LIMIT = **186**; ONBOARD-FIX-1 Part B = **187** (profile data) + **188** (deletion). Recorded in
+   BACKLOG.md (MIGRATION-NUMBERS); the ONBOARD-FIX-1 session was told.
+2. HMAC key = a **new dedicated Worker secret `OTP_COUNTER_HMAC_KEY`**, never derived. The owner sets it; the lane never sees
+   or logs it and confirms it **by name only**.
+3. **Fail closed**: without the secret, verify and resend refuse with the generic error; the deploy checks the secret by
+   name before anything is built.
+
+Also decided:
+- the table has no RLS policy and no grant to anon / authenticated;
+- the only SECURITY DEFINER function is executable by service_role only;
+- the claim purges expired rows (bounded);
+- IP caps: 20 checks / 5 resends per minute per IP;
+- AUTH-IP-FORWARD goes to the backlog (HIGH, before launch traffic);
+- the owner raises the dashboard limits only after this is live.
+
+## 8. Build (25 Dec 2026, `feat/email-otp`, local)
+
+| Piece | What |
+|---|---|
+| `supabase/migrations/20261225000186_otp_attempt_limit.sql` | `public.otp_attempts` (32-byte key, tries, expires_at): RLS on, no policy, **no privilege for PUBLIC / anon / authenticated / service_role**. `public.fn_otp_attempt(p_key, p_action)`: SECURITY DEFINER, `search_path ''`, EXECUTE service_role only. `reset` / `claim` (ok up to 5, then blocked; first deletes ≤ 20 expired rows of others; an expired row starts again) / `clear`. The end check rolls the migration back if any of that is not so. Rollback: `docs/database/rollback/186_rollback.sql` (chain: none) |
+| `lib/auth/otp-attempts.ts` | HMAC-SHA-256 under `OTP_COUNTER_HMAC_KEY` (≥ 32 characters) of `kind \| lower(trim(e-mail))` and of `CF-Connecting-IP`. The counter calls run with the service-role client. Per-IP caps through the Workers bindings `OTP_VERIFY_LIMITER` (20 / 60 s) and `OTP_SEND_LIMITER` (5 / 60 s). Inside the Worker a missing binding refuses; a limiter outage lets the request through (the counter still holds). Outside the Worker (local, CI, fixtures) there is no IP cap |
+| `otp-actions.ts` | verify: shape → key (missing = generic) → IP cap ("Too many tries…") → claim (error = generic, blocked = "Too many tries. Send a new code.") → Supabase → correct code = clear. resend: key → security check → IP cap ("Too many attempts…") → Supabase → **the count starts again whenever the answer is "resent"** (never on a refusal), so the count never depends on the address |
+| `actions.ts` | sign-up and the reset request start the count right before their success-shaped answer (never before a refusal); validation unchanged |
+| `wrangler.jsonc` | `ratelimits`: the two bindings (namespace ids 1861 / 1862) |
+| `cloudflare-deploy.yml` | **WORKER-SECRET-CHECK** (blocks), before the build: `wrangler secret list` → PASS / FAIL with the required name only |
+| fixture | `signup-code-too-many`, `forgot-code-too-many` |
+
+**Gates**
+- New:
+  - **OTP-ATTEMPT-LIMIT** (offline, L-1…L-12, 31 negative controls);
+  - **OTP-ATTEMPT-186-LIVE** (CI dbfree; 17 checks, every block rolled back, random keys; `--pre` before the apply). On a local throwaway PostgreSQL it ran ALL PASS before and after the apply; the re-run was refused, the rollback round trip left existing data unchanged, and 7 broken variants were caught (5 by the gate on their target check, 2 refused by the migration's own end check).
+- Pins updated for the intended change; each is named in the owner report:
+  - SECDEF allow-list +1 B-service (`pending_migration` until the apply) and the 10 gates that mirror the allow-list max;
+  - SERVICE-ROLE-RPC-GRANTS inventory +1;
+  - FORM-VALIDATION-STYLE V-8 and SIGNIN-REDESIGN S-5 fingerprints;
+  - EXAM-INTAKE-E2-LIVE own-gate list (186);
+  - EMAIL-OTP: the counter is mocked as "allowed", and the two fixed "key missing" log lines are allowed.
+
+**Residual risks (recorded, not fixed here)**
+- `verifyOtp({type: "email"})` also accepts a sign-in code that someone requests **directly** from Supabase's API with the
+  public key. Going through our app, that code still gets 5 tries per "resent" answer. Each answer needs the security check, and resends are capped at 5 a minute per IP.
+- Supabase's own `/verify` limit counts **the caller's address** on direct API calls. Raising it in the dashboard widens that
+  path. AUTH-IP-FORWARD removes the trade-off.
+
+## 9. Owner steps: the secret (before "release"; harmless before the deploy, nothing reads it yet)
+
+The value is generated on your PC and goes **straight into Cloudflare**. It is never shown, typed into a chat or saved in a file.
+
+**A. With wrangler (PowerShell, in the repo folder, signed in to Cloudflare):**
+```powershell
+$b = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') }) | npx wrangler secret put OTP_COUNTER_HMAC_KEY --name courage-library
+```
+This adds the secret and deploys the **current** production code with it (nothing reads it yet). Do not run it while a
+deploy is staged (a version at 0%).
+
+**B. Or in the Cloudflare dashboard:**
+1. Workers & Pages → courage-library → Settings → Variables and Secrets → Add.
+2. Type **Secret**, name `OTP_COUNTER_HMAC_KEY`.
+3. For the value, run the same line with `| Set-Clipboard` in place of the `npx …` part, paste it, then clear the clipboard.
+4. Deploy.
+
+**Then tell the lane "secret set".** The lane runs `node scripts/ci/worker-secret-check.cjs` (PASS / FAIL by name only). Wrangler needs Node ≥ 22.12, so run the check on the machine's default Node, not the shared Node 20; the deploy uses 22.12. **Done 25 Dec 2026:** the owner set it, and the check printed PASS by name. The
+deploy runs the same check, so a missing secret stops the release before the build.
+
+**Rotation:** set a new value the same way. Running counts start again (at most 15 minutes of tries lost). Nothing else changes.
+
+## 10. Release order (on "release")
+
+1. CI idle (CI-DB-WAIT).
+2. Backup `pre-186-otp-attempt-limit --resilient` (verify 100%) + one TLS check.
+3. `--dry-run` → apply 186 → OTP-ATTEMPT-186-LIVE, SECDEF-RATCHET, TYPES1 → ledger.
+4. Remove the `pending_migration` marker (one commit).
+5. Rebase → offline list + server checks (Node 20).
+6. Push → deploy (WORKER-SECRET-CHECK must PASS) → smoke → one live dispatch (DB + auth).
+7. Then the EMAIL-OTP owner steps (`EMAIL_OTP_STEP0.md` §6): OTP length 6 / 600 s and the templates, in that order.
+8. After it is live: the owner's modest dashboard raise (§5, AUTH-IP-FORWARD).

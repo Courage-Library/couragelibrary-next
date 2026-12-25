@@ -74,6 +74,8 @@ const MOCKS = {
   '@/lib/supabase/server': { createServerSupabaseClient: async () => client() },
   '@/config/env': { getAppEnv: () => ({ siteUrl: 'http://localhost:3100' }) },
   '@/services/user-profile.service': { UserProfileService: { ensureProfile: async (u) => void calls.ensure.push(u.id) } },
+  // OTP-ATTEMPT-LIMIT: the counter is its own gate (scripts/test_otp_attempt_limit.cjs); here it always allows
+  '@/lib/auth/otp-attempts': { counterSecret: () => 'x'.repeat(40), codeKey: () => 'k', codeAttempt: async () => 'ok', ipAllowed: async () => true, resetAfterSend: async () => {} },
   '@/lib/onboarding/server': { postLoginTarget: async (_s, fallback) => (fallback === '/dashboard' ? '/onboarding/start' : fallback) },
   'next/navigation': {
     redirect: (u) => {
@@ -393,7 +395,9 @@ function checkNoUrls(srcs = {}) {
   assert(!/redirect\(/.test(act), 'E-6 the actions never redirect (no address or code in a URL)');
   assert(!/searchParams\.set\("(email|token|code)"/.test(act), 'E-6 no address or code in a link');
   const logs = act.match(/console\.\w+\([^;]*;/g) || [];
-  assert(logs.length === 1 && /code: e\.code \?\? null, status: e\.status \?\? null, name: e\.name \?\? null/.test(logs[0]), 'E-6 one log line: code / status / name only');
+  const fixed = (l) => /^console\.error\("\[auth\] otp-counter key missing", \{ where: "(verify|resend)" \}\);$/.test(l); // OTP-ATTEMPT-LIMIT: fixed text only
+  const free = logs.filter((l) => !fixed(l));
+  assert(free.length === 1 && /code: e\.code \?\? null, status: e\.status \?\? null, name: e\.name \?\? null/.test(free[0]) && logs.length === 3, 'E-6 one log line: code / status / name only (+ the two fixed "key missing" lines)');
   const otp = srcs[OTP] ?? read(OTP);
   assert(!/\?.*(email|token)=/.test(otp.match(/MAIL_LINKS = [^;]+;/)[0]), 'E-6 the inbox links carry no query');
 }

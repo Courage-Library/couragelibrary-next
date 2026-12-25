@@ -21,6 +21,32 @@ reads git history without a shallow-checkout fallback:
 Check it against the OC-02 and OF-12 patterns (both must be caught in their old form and pass in their current form), and
 list today's offenders before it blocks anything.
 
+## AUTH-IP-FORWARD (owner, 2026-12-25 — from OTP-ATTEMPT-LIMIT): Supabase Auth limits per student, not per Worker (OPEN, HIGH, before launch traffic)
+
+Every Auth call (password sign-in, sign-up, reset request, code check, resend, session refresh) runs on the Worker, and none
+sends the student's address, so Supabase counts **all students against the Worker's address**
+(docs/ops/OTP_ATTEMPT_LIMIT_STEP0.md §1, §5):
+- one shared bucket each (`/token` 150 per 5 min, `/signup`…`/recover` 30 per 5 min, `/verify` 30 per 5 min): a busy hour, or one
+  attacker, answers "too many attempts" to everyone;
+- per-attacker password guessing is limited only by Turnstile (OTP-ATTEMPT-LIMIT covers e-mail codes only).
+
+**Fix (its own lane):**
+- a Supabase **secret key** (`sb_secret_…`, a new Worker secret) used ONLY for Auth calls, never for `.from()` / `.rpc()` /
+  Storage (with no session it would act as the service role);
+- `Sb-Forwarded-For` set from `CF-Connecting-IP` on those calls;
+- the owner turns on Authentication → Rate Limits → "Enable IP address forwarding" (DEPLOY-BEFORE-ACTIVATE: the code first);
+- gates: the key never reaches a non-Auth call, and the header carries only Cloudflare's address.
+
+Until then: the owner's dashboard raise of the per-IP limits (after OTP-ATTEMPT-LIMIT is live) trades shared-bucket lockouts
+against the direct-API path (an attacker calling Supabase's `/verify` directly is counted by their own address under that
+same limit): keep the raise modest.
+
+## MIGRATION-NUMBERS (owner, 2026-12-25): 186 = OTP-ATTEMPT-LIMIT; ONBOARD-FIX-1 Part B = 187 (profile data) + 188 (deletion)
+
+Owner decision while building OTP-ATTEMPT-LIMIT: its counter takes **186**. ONBOARD-FIX-1 Part B, planned as 186 + 187
+(docs/ops/ONBOARD_FIX_1_STEP0.md), becomes **187** (profile: phone check, study time, Post-graduate) and **188** (deletion:
+15 days, survey). The ONBOARD-FIX-1 lane records it in its own docs; one DB lane at a time.
+
 ## S-9-LIVE-ONCE (owner, 2026-12-25 — from MFA-LIST-400-FIX): run NAV-1 S-9 against the live project once (OPEN)
 
 MFA-LIST-400-FIX moved NAV-1 S-9 (`scripts/live/test_nav1_student.cjs`, a manual gate, not in CI) to a THROWAWAY student

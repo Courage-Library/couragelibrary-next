@@ -237,6 +237,7 @@ jobs:
           q AUTH-SIGNED-IN-REDIRECT node scripts/test_auth_signed_in_redirect.cjs || fail=1
           q NO-SHARED-SIGNOUT node scripts/test_no_shared_signout.cjs || fail=1
           q EMAIL-OTP node scripts/test_email_otp.cjs || fail=1
+          q OTP-ATTEMPT-LIMIT node scripts/test_otp_attempt_limit.cjs || fail=1
           q PLAYER-RESUME node scripts/test_player_resume.cjs || fail=1
           q Q7-REPORT-LINK node scripts/test_q7_report_link.cjs || fail=1
           q AGE-18 node scripts/test_age18.cjs || fail=1
@@ -897,6 +898,7 @@ jobs:
             "$Q RBAC-180-LIVE -- node scripts/live/test_rbac_180.cjs" \
             "$Q PRIVACY-181-LIVE -- node scripts/live/test_privacy1_181.cjs" \
             "$Q PRIVACY-185-LIVE -- node scripts/live/test_privacy1_185.cjs" \
+            "$Q OTP-ATTEMPT-186-LIVE -- node scripts/live/test_otp_attempt_186.cjs" \
             "$Q MFA-SIGNOUT-LIVE -- node scripts/live/test_mfa_session_bound.cjs --signout-check" \
             "$Q PAY1-B1-LIVE -- node scripts/live/test_pay1_b1.cjs" \
             "$Q PAY1-B2A-LIVE -- node scripts/live/test_pay1_b2a.cjs" \

@@ -139,7 +139,8 @@ async function pool(items, fn) {
       /000182_pay1_p1_catalogue_v2\.sql$/, // 182 → PAY1-P1-LIVE + PAY1-P1 (PINNED-GATES-1; owner 24 Dec 2026)
       /000183_onboard_1_c\.sql$/, // 183 → ONBOARD-1-C-LIVE + ONBOARD-1-C (PINNED-GATES-1; owner 24 Dec 2026)
       /000185_deleted_user_auth_row\.sql$/, // 185 → PRIVACY-185-LIVE (INC-11 fix-forward; owner 23 Dec 2026)
-      /000184_mfa_session_bound\.sql$/]; // 184 → MFA-SESSION-BOUND-LIVE + MFA-SIGNOUT-LIVE (PINNED-GATES-1; dispatch 51134986031 L-0a)
+      /000184_mfa_session_bound\.sql$/, // 184 → MFA-SESSION-BOUND-LIVE + MFA-SIGNOUT-LIVE (PINNED-GATES-1; dispatch 51134986031 L-0a)
+      /000186_otp_attempt_limit\.sql$/]; // 186 → OTP-ATTEMPT-186-LIVE + OTP-ATTEMPT-LIMIT (PINNED-GATES-1; owner 25 Dec 2026)
     const afterE1 = migs.filter((m) => m.slice(0, 14) > '20261204000154');
     check('L-0a E2 adds no migration (after 154 only 155 TEST-CONTENT-PUBLIC-COUNT, 156 FEEDBACK-1 and 157 PATTERN-INTAKE-P1, each with its own gate)', !migs.some((m) => /exam_intake_e2/.test(m)) && afterE1.every((m) => OWN.some((rx) => rx.test(m))), afterE1.join(', '));
     const live = {};

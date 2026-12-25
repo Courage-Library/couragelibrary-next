@@ -443,8 +443,10 @@ test('V-7 rendered forms: novalidate on the form; e-mail keeps type / inputmode 
 // ── V-8 ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 const SERVER_PINS = {
   // re-pinned 24 Dec 2026 for AUTH-SIGNED-IN-REDIRECT (owner bug): sign-in returns its safe target instead of redirect();
-  // the validation in it is unchanged (scripts/test_auth_signed_in_redirect.cjs R-5 pins the change)
-  'app/(site)/auth/actions.ts': 'f8dcc89668c0aa80',
+  // the validation in it is unchanged (scripts/test_auth_signed_in_redirect.cjs R-5 pins the change);
+  // re-pinned 25 Dec 2026 for OTP-ATTEMPT-LIMIT (owner-approved server change, migration 186): sign-up and the reset request
+  // start the new code's try count after their success-shaped answer; validation unchanged (scripts/test_otp_attempt_limit.cjs L-9)
+  'app/(site)/auth/actions.ts': '004e7e8b451d25ef',
   'app/(site)/confirm-age/actions.ts': '98e9c5d5d1acdaa8',
   'app/(site)/settings/account/delete/confirm/actions.ts': 'cf4298c2d6da6aba',
   'lib/auth/messages.ts': '630e39972e39a845',

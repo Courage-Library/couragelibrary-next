@@ -157,6 +157,7 @@
     "service_role\tlib/admin/dashboard.ts\tfn_mock_section_counts",
     "service_role\tlib/admin/dashboard.ts\tfn_servable_node_lessons",
     "service_role\tlib/admin/users-directory.ts\tfn_admin_user_counts",
+    "service_role\tlib/auth/otp-attempts.ts\tfn_otp_attempt",
     "service_role\tlib/auth/team-roles.server.ts\tfn_team_roles_of",
     "service_role\tlib/email/pro-email-server.ts\tfn_payment_job_lease",
     "service_role\tlib/landing/public-stats.server.ts\tfn_reserved_question_ids",

@@ -179,7 +179,8 @@
   "FORM-VALIDATION-STYLE",
   "AUTH-SIGNED-IN-REDIRECT",
   "NO-SHARED-SIGNOUT",
-  "EMAIL-OTP"
+  "EMAIL-OTP",
+  "OTP-ATTEMPT-LIMIT"
  ],
  "offline_before": [
   "CI-SUPPORT",
@@ -676,6 +677,10 @@
   "PRIVACY-185-LIVE": {
    "job": "live-gates (dbfree, 20)",
    "passed": 4
+  },
+  "OTP-ATTEMPT-186-LIVE": {
+   "job": "live-gates (dbfree, 20)",
+   "passed": 17
   },
   "RBAC-SWITCH-LIVE": {
    "job": "live-serial",

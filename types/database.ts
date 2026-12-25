@@ -4752,6 +4752,25 @@ export type Database = {
         }
         Relationships: []
       }
+      otp_attempts: {
+        Row: {
+          expires_at: string
+          key_hash: string
+          tries: number
+        }
+        ComputedFields: never
+        Insert: {
+          expires_at: string
+          key_hash: string
+          tries?: number
+        }
+        Update: {
+          expires_at?: string
+          key_hash?: string
+          tries?: number
+        }
+        Relationships: []
+      }
       pattern_sections: {
         Row: {
           choice_group: string | null
@@ -10718,6 +10737,10 @@ export type Database = {
         Returns: Json
       }
       fn_my_access: { Args: Record<PropertyKey, never>; Returns: Json }
+      fn_otp_attempt: {
+        Args: { p_action: string; p_key: string }
+        Returns: string
+      }
       fn_outline_lines_valid: { Args: { p_items: string[] }; Returns: boolean }
       fn_override_mistake_cognitive_type: {
         Args: { p_user_override_type_id: string; p_vault_id: string }

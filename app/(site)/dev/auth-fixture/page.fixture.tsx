@@ -23,6 +23,7 @@ import { AUTH_ERRORS } from "@/lib/auth/messages";
  *   signup-leaked | reset-leaked | reset-reauth   the new password messages
  * EMAIL-OTP (owner 24 Dec 2026): the "Enter the code" screen after the form, for a reserved example address
  *   signup-code (resend count-down) | signup-code-wrong | signup-code-expired | forgot-code (resend ready)
+ *   signup-code-too-many (OTP-ATTEMPT-LIMIT: 5 tries used, resend ready) | forgot-code-too-many (5 tries used, count-down)
  */
 export const dynamic = "force-dynamic";
 
@@ -103,6 +104,12 @@ export default async function AuthFixturePage({ searchParams }: { searchParams: 
       break;
     case "signup-code-expired":
       body = <SignupForm google={FAKE_GOOGLE} captcha={TEST_CAPTCHA} preview={{ ...CODE_SENT, code: { email: CODE_EMAIL, digits: "482913", error: "expired", secondsLeft: 0 } }} />;
+      break;
+    case "signup-code-too-many":
+      body = <SignupForm google={FAKE_GOOGLE} captcha={TEST_CAPTCHA} preview={{ ...CODE_SENT, code: { email: CODE_EMAIL, digits: "482913", error: "too-many-tries", secondsLeft: 0 } }} />;
+      break;
+    case "forgot-code-too-many":
+      body = <ForgotPasswordForm captcha={TEST_CAPTCHA} preview={{ ...CODE_SENT, code: { email: CODE_EMAIL, digits: "482913", error: "too-many-tries", secondsLeft: 23 } }} />;
       break;
     case "forgot-code":
       body = <ForgotPasswordForm captcha={TEST_CAPTCHA} preview={{ ...CODE_SENT, code: { email: CODE_EMAIL, secondsLeft: 0 } }} />;

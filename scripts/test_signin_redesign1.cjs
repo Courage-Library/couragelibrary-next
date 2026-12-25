@@ -257,6 +257,8 @@ const AUTH_LOGIC_FIXED = [
   'app/(site)/auth/otp-actions.ts',
   'components/auth/code-screen.tsx',
   'components/auth/code-screen-lazy.ts',
+  // OTP-ATTEMPT-LIMIT (owner 25 Dec 2026, migration 186): the code try counter + per-IP caps
+  'lib/auth/otp-attempts.ts',
 ];
 const authLogicFiles = () => [...AUTH_LOGIC_FIXED, ...walk('lib/auth').filter((f) => /\.ts$/.test(f)).sort(), ...walk('lib/supabase').filter((f) => /\.ts$/.test(f)).sort()];
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
@@ -271,12 +273,15 @@ const sha = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 
  *  load; rules in scripts/test_auth_signed_in_redirect.cjs);
  *  owner-approved change EMAIL-OTP, 2026-12-24 (the 6-digit e-mail code: sign-up and reset show "Enter the code" on the same
  *  page; new otp-actions.ts, code-screen.tsx, code-screen-lazy.ts, lib/auth/otp.ts; rules in scripts/test_email_otp.cjs —
- *  actions.ts, messages.ts and /auth/confirm untouched) */
+ *  actions.ts, messages.ts and /auth/confirm untouched);
+ *  owner-approved change OTP-ATTEMPT-LIMIT, 2026-12-25 (5 tries per e-mail code, per-IP caps, fail closed; new
+ *  otp-attempts.ts; otp-actions.ts claims / clears, actions.ts sign-up + reset request start the count; otp.ts the
+ *  "Too many tries" text; rules in scripts/test_otp_attempt_limit.cjs) */
 const AUTH_LOGIC_PINS = {
   // AUTH-HARDEN-1-CAPTCHA (owner 21 Dec) + PRIVACY-1 Phase A (owner-approved mockup #127, 2026-12-21: the Google nonce is
   // minted for the delete confirm screen too); merged content re-pinned on the rebase onto 9471e06f (23 Dec 2026)
   "middleware.ts": "53f5df27781ddee9",
-  "app/(site)/auth/actions.ts": "f8dcc89668c0aa80",
+  "app/(site)/auth/actions.ts": "004e7e8b451d25ef", // OTP-ATTEMPT-LIMIT (owner 25 Dec 2026): sign-up / reset request start the try count
   "app/(site)/auth/google-actions.ts": "f7e8c9e35928b012",
   // ONBOARD-1 (2026-12-19): the callback sends a sign-in through postLoginTarget (AGE-18 sync + setup redirect, D2)
   "app/(site)/auth/callback/route.ts": "e2ccf4378f20c965",
@@ -313,8 +318,9 @@ const AUTH_LOGIC_PINS = {
   "lib/auth/google-signin.ts": "3587331ccb15e90e",
   "lib/auth/messages.ts": "630e39972e39a845",
   // EMAIL-OTP (owner 24 Dec 2026): new — the code module, the screen's actions, the screen and its lazy loader
-  "lib/auth/otp.ts": "bace0b63d2a78dcb",
-  "app/(site)/auth/otp-actions.ts": "8076afb16b91c4df",
+  "lib/auth/otp.ts": "d90f5936e5de4173", // OTP-ATTEMPT-LIMIT: + "Too many tries. Send a new code."
+  "app/(site)/auth/otp-actions.ts": "c8ff84e1049f4c6a", // OTP-ATTEMPT-LIMIT: claim / clear, per-IP caps, fail closed
+  "lib/auth/otp-attempts.ts": "05e6c799c3523095", // OTP-ATTEMPT-LIMIT (owner 25 Dec 2026): new — the counter and the caps
   "components/auth/code-screen.tsx": "09a3a7cf1f3a20eb",
   "components/auth/code-screen-lazy.ts": "86177862e3b477c5",
   // MFA-PAGE-FIX (owner APPROVED 2026-12-21 with the screenshots): + firstMfaScreen (the first

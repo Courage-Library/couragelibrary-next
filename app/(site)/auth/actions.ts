@@ -19,6 +19,7 @@ import { AGE_CHECKBOX_FIELD, AGE_SIGNUP_STAMP_KEY, isAgeConfirmedInput, isAgeGat
 import { isTransientAuthError } from "@/lib/auth/session-state";
 import { postLoginTarget } from "@/lib/onboarding/server";
 import { CAPTCHA_FIELD, checkCaptchaToken } from "@/lib/auth/captcha";
+import { resetAfterSend } from "@/lib/auth/otp-attempts";
 
 /**
  * AUTH-1 Stage 2a: auth server actions. Every response text comes from lib/auth/messages (fixed codes); Supabase
@@ -139,6 +140,8 @@ export async function signupAction(prevState: AuthState | null, formData: FormDa
   }
 
   // Email confirmation on (our configuration): same answer for a new and for an existing address.
+  // OTP-ATTEMPT-LIMIT (186): the new code's 5 tries start again (never changes the answer)
+  await resetAfterSend("signup", email);
   return { success: AUTH_NOTICES["check-email"].text, code: "check-email" };
 }
 
@@ -170,7 +173,8 @@ export async function forgotPasswordAction(prevState: AuthState | null, formData
     // Infrastructure trouble: still answer success-shaped so the response does not depend on the address.
   }
 
-  // Identical for existing and unknown addresses.
+  // Identical for existing and unknown addresses. OTP-ATTEMPT-LIMIT (186): the new code's 5 tries start again.
+  await resetAfterSend("recovery", email as string);
   return { success: AUTH_NOTICES["check-email"].text, code: "check-email" };
 }
 

@@ -7,6 +7,7 @@ import { isAccountExistenceError, isPlausibleEmail, mapAuthError } from "@/lib/a
 import { CAPTCHA_FIELD, checkCaptchaToken } from "@/lib/auth/captcha";
 import { postLoginTarget } from "@/lib/onboarding/server";
 import { OTP_TEXT, isOtpShape, mapVerifyError, type OtpErrorCode, type OtpKind } from "@/lib/auth/otp";
+import { codeAttempt, codeKey, counterSecret, ipAllowed, resetAfterSend } from "@/lib/auth/otp-attempts";
 
 /**
  * EMAIL-OTP (owner 24 Dec 2026): the code screen's two server actions.
@@ -17,6 +18,9 @@ import { OTP_TEXT, isOtpShape, mapVerifyError, type OtpErrorCode, type OtpKind }
  *   Turnstile token. The answer is the same for every address (anti-enumeration): only "too many" and a failed security
  *   check are told apart, as on the forms.
  * The code, the e-mail and Supabase's text never reach a log or the client; the server log keeps code / status / name.
+ * OTP-ATTEMPT-LIMIT (owner 25 Dec 2026, 186): every check claims one of 5 tries of that code first (after 5: "Too many
+ * tries. Send a new code."), and both actions stay under a per-IP cap (lib/auth/otp-attempts.ts). FAIL CLOSED: without
+ * the counter key, or when the counter cannot answer, both refuse with the generic error before Supabase is asked.
  */
 
 export interface OtpState {
@@ -52,6 +56,16 @@ export async function verifyCodeAction(prevState: OtpState | null, formData: For
   const sentAt = Number.isFinite(sentAtRaw) && sentAtRaw > 0 ? sentAtRaw : null;
   if (!kind || !isPlausibleEmail(email)) return fail("generic");
   if (!isOtpShape(token)) return fail("wrong");
+  const secret = counterSecret();
+  if (!secret) {
+    console.error("[auth] otp-counter key missing", { where: "verify" });
+    return fail("generic");
+  }
+  if (!(await ipAllowed("verify", secret))) return fail("too-many-tries");
+  const key = codeKey(secret, kind, email as string);
+  const claim = await codeAttempt("claim", key);
+  if (claim === "error") return fail("generic");
+  if (claim === "blocked") return fail("too-many-tries");
 
   const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase.auth.verifyOtp({
@@ -64,6 +78,7 @@ export async function verifyCodeAction(prevState: OtpState | null, formData: For
     if (code === "generic") logOtpError("verify-code", error);
     return fail(code);
   }
+  await codeAttempt("clear", key);
   if (kind === "recovery") return { code: "signed-in", to: "/auth/update-password" };
   await UserProfileService.ensureProfile(data.user);
   return { code: "signed-in", to: await postLoginTarget(supabase, "/dashboard") };
@@ -73,8 +88,14 @@ export async function resendCodeAction(prevState: OtpState | null, formData: For
   const email = formData.get("email");
   const kind = kindOf(formData.get("kind"));
   if (!kind || !isPlausibleEmail(email)) return fail("generic");
+  const secret = counterSecret();
+  if (!secret) {
+    console.error("[auth] otp-counter key missing", { where: "resend" });
+    return fail("generic");
+  }
   const captcha = checkCaptchaToken(formData.get(CAPTCHA_FIELD));
   if (!captcha.ok) return fail("captcha-failed");
+  if (!(await ipAllowed("send", secret))) return fail("rate-limited");
 
   const supabase = await createServerSupabaseClient();
   const captchaOpt = captcha.token ? { captchaToken: captcha.token } : {};
@@ -95,5 +116,7 @@ export async function resendCodeAction(prevState: OtpState | null, formData: For
     logOtpError("resend-code", error);
     // infrastructure trouble: still success-shaped, so the answer never depends on the address
   }
+  // a new code: its 5 tries start again (whenever the answer is "resent", so the count never depends on the address)
+  await resetAfterSend(kind, email as string);
   return { code: "resent", sentAt: Date.now() };
 }
