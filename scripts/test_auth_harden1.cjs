@@ -696,7 +696,8 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
     const wf = read('.github/workflows/ci-gates.yml');
     assert(/\n {6}admin_mfa:\n {8}description: [^\n]+\n {8}type: boolean\n {8}default: false/.test(wf), 'input admin_mfa (boolean, default false)');
     const lines = wf.split('\n').filter((l) => /^\s+ADMIN_MFA_REQUIRED: /.test(l));
-    assert(lines.length === 3 && lines.every((l) => l.trim() === "ADMIN_MFA_REQUIRED: ${{ github.event_name == 'workflow_dispatch' && inputs.admin_mfa && 'true' || 'false' }}"), `${lines.length} line(s)`);
+    // CI-COST-1 fix 3: + live-build (the run's one production build reads the same switch)
+    assert(lines.length === 4 && lines.every((l) => l.trim() === "ADMIN_MFA_REQUIRED: ${{ github.event_name == 'workflow_dispatch' && inputs.admin_mfa && 'true' || 'false' }}"), `${lines.length} line(s)`);
     return 'dispatch-only, default off';
   });
 

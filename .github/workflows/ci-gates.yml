@@ -180,6 +180,7 @@ jobs:
           q AUTH1-R6-DIAG-SELFTEST node scripts/test_auth1.cjs --r6-self-test || fail=1
           q RUN-QUIET-SELFTEST node scripts/ci/run-quiet.cjs --self-test || fail=1
           q DEPLOY-GATE-1 node scripts/test_deploy_gate1.cjs || fail=1
+          q CI-COST-1 node scripts/ci/test_ci_cost1.cjs || fail=1
           q WORKER-SPLIT node scripts/test_worker_split.cjs || fail=1
           q WORKER-SIZE-TRIM node scripts/test_worker_size_trim.cjs || fail=1
           q KATEX-ONE-COPY node scripts/test_katex_one_copy.cjs || fail=1
@@ -609,11 +610,78 @@ jobs:
         run: node scripts/ci/live-queue.cjs
       # OPS-LEAN-1 B1 (owner, 2026-12-08 — Supabase egress): a nightly on the SAME SHA as the last nightly that ran and
       # was fully green is skipped (logged with that run id + SHA). Dispatches always run; any doubt → run.
-      - name: Nightly skip when main is unchanged since the last green nightly (logged; dispatches never skip)
+      # CI-COST-1 fix 4 (owner, 2026-12-25): also skipped when exactly this SHA passed a FULL live dispatch (admin_mfa=false)
+      # that started ≤ 24 h ago, and only while the last nightly that ran was green and started ≤ 46 h ago (the nightly
+      # still runs at least every 72 h). The "(admin_mfa=…)" at the end of this step's NAME is the mode marker the rule
+      # reads from a dispatch's jobs (the API shows no inputs) — keep it in the name. NIGHTLY_ADMIN_MFA is THIS run's own
+      # mode (the live jobs' ADMIN_MFA_REQUIRED expression): a dispatch counts only when its marker equals it.
+      - name: Nightly skip when main is unchanged since the last green nightly or passed a full live dispatch ≤ 24 h (logged; dispatches never skip) (admin_mfa=${{ github.event_name == 'workflow_dispatch' && inputs.admin_mfa && 'true' || 'false' }})
         id: nightly-skip
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          NIGHTLY_ADMIN_MFA: ${{ github.event_name == 'workflow_dispatch' && inputs.admin_mfa && 'true' || 'false' }}
         run: node scripts/ci/nightly-skip.cjs
+
+  # ------------------------------------------------------------------ CI-COST-1 fix 3 — one production build per live run
+  # CI-COST-1 fix 3 (owner, 2026-12-25): every live job used to run its own `npm run build` (6 identical builds a run,
+  # ~1.5–2.5 min each). They all had the SAME job env block, the same steps before the build and the same build command
+  # (gate CI-COST-1 proves it stays so), so this job builds ONCE and saves .next (without .next/cache) under a key unique
+  # to this run + sha. live-journeys / live-gates / live-gates-tail restore it with that exact key; on a miss they build
+  # exactly as before. The cache, not an artifact: the repository is public and artifacts would be downloadable by anyone.
+  live-build:
+    needs: [live-queue]
+    if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)) && needs.live-queue.outputs.skip != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: ci-live
+    # Only the values the BUILD can read (gate CI-COST-1 proves app code reads none of the live jobs' other values — the QA
+    # passwords / TOTP secrets / E2E_* stay in the jobs that sign in; AUTH-HARDEN-1 H-12). Same expressions as those jobs.
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      POSTGRES_URL_NON_POOLING: ${{ secrets.POSTGRES_URL_NON_POOLING }}
+      ADMIN_MFA_REQUIRED: ${{ github.event_name == 'workflow_dispatch' && inputs.admin_mfa && 'true' || 'false' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (node24)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 (node24)
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - name: Install (lockfile only)
+        run: npm ci --no-audit --no-fund --loglevel=error
+      - name: Mask values derived from secrets
+        run: node scripts/ci/mask-derived.cjs
+      # (no CA-certificate step: it only writes PROD_CA_PATH for the DB scripts, which app code never reads)
+      - name: Guard — TLS verification is never disabled
+        run: test -z "${NODE_TLS_REJECT_UNAUTHORIZED:-}"
+      - name: Production build (summary only)
+        # CI-FLAKE-1: full stacks; on a failure the crashed route, node / next / cpus / memory (min free while building)
+        # and a sanitized copy of the log for the failure-only artifact below
+        env:
+          NODE_OPTIONS: --stack-trace-limit=100
+        run: node scripts/ci/run-quiet.cjs --id BUILD --timeout 1200 --crash-message --build-diag --keep-log "$RUNNER_TEMP/build-diag" -- npm run build
+      - name: CI-FLAKE-1 — sanitized build log (failure only; scanned lines redacted, no env)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (node24)
+        with:
+          name: build-log-${{ github.job }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/build-diag/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Save the build for this run's live jobs (CI-COST-1; .next without its cache; key = run + sha)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (node24)
+        with:
+          path: |
+            .next
+            !.next/cache
+          key: live-next-${{ github.run_id }}-${{ github.sha }}
+      - name: Log scan of the captured outputs (always)
+        if: always()
+        run: node scripts/ci/log-scan.cjs "$RUNNER_TEMP/ci-quiet"
 
   # ------------------------------------------------------------------ (b) live gates — environment ci-live (main only)
   live-journeys:
@@ -621,7 +689,7 @@ jobs:
     # CI-SPEED-1 A (owner 2026-12-13): no longer waits for `offline` (~3.5 min saved). offline still runs in the same run
     # and must pass: a red offline makes the run red, and the deploy (cloudflare-deploy.yml) still waits for the push
     # run's scope + offline + server-checks of the commit (DEPLOY-GATE-1, unchanged).
-    needs: [live-queue]
+    needs: [live-queue, live-build]
     # CI-LEAN-1 (decision #73): nightly schedule or a manual dispatch with live=true — never on push
     if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)) && needs.live-queue.outputs.skip != 'true'
     runs-on: ubuntu-24.04
@@ -666,7 +734,18 @@ jobs:
           echo "PROD_CA_PATH=$RUNNER_TEMP/prod-ca.pem" >> "$GITHUB_ENV"
       - name: Guard — TLS verification is never disabled
         run: test -z "${NODE_TLS_REJECT_UNAUTHORIZED:-}"
+      # CI-COST-1 fix 3 (owner, 2026-12-25): the run's ONE production build comes from the job live-build (same env block,
+      # same steps, same command); exact key = this run + sha, no fallback key. A miss builds here exactly as before.
+      - name: Restore this run's production build (CI-COST-1; exact key, no fallback key)
+        id: live-next
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (node24)
+        with:
+          path: |
+            .next
+            !.next/cache
+          key: live-next-${{ github.run_id }}-${{ github.sha }}
       - name: Production build (summary only)
+        if: steps.live-next.outputs.cache-hit != 'true'
         # CI-FLAKE-1: full stacks; on a failure the crashed route, node / next / cpus / memory (min free while building)
         # and a sanitized copy of the log for the failure-only artifact below
         env:
@@ -766,7 +845,7 @@ jobs:
     #   which starts only after this job has finished. Gate CI-LEAN-2-DB-SHARDS pins the layout, measured times, the
     #   conflict map and the order (scripts/ci/test_ci_lean2_db_shards.cjs).
     # Timeouts: measured job time (dispatch 40919071379) × ~1.5; no check removed or relaxed.
-    needs: [live-queue]
+    needs: [live-queue, live-build]
     # CI-LEAN-1 (decision #73): nightly schedule or a manual dispatch with live=true — never on push
     if: (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.live)) && needs.live-queue.outputs.skip != 'true'
     runs-on: ubuntu-24.04
@@ -827,7 +906,18 @@ jobs:
           echo "PROD_CA_PATH=$RUNNER_TEMP/prod-ca.pem" >> "$GITHUB_ENV"
       - name: Guard — TLS verification is never disabled
         run: test -z "${NODE_TLS_REJECT_UNAUTHORIZED:-}"
+      # CI-COST-1 fix 3 (owner, 2026-12-25): the run's ONE production build comes from the job live-build (same env block,
+      # same steps, same command); exact key = this run + sha, no fallback key. A miss builds here exactly as before.
+      - name: Restore this run's production build (CI-COST-1; exact key, no fallback key)
+        id: live-next
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (node24)
+        with:
+          path: |
+            .next
+            !.next/cache
+          key: live-next-${{ github.run_id }}-${{ github.sha }}
       - name: Production build (summary only)
+        if: steps.live-next.outputs.cache-hit != 'true'
         # CI-FLAKE-1: full stacks; on a failure the crashed route, node / next / cpus / memory (min free while building)
         # and a sanitized copy of the log for the failure-only artifact below
         env:
@@ -1040,7 +1130,18 @@ jobs:
           echo "PROD_CA_PATH=$RUNNER_TEMP/prod-ca.pem" >> "$GITHUB_ENV"
       - name: Guard — TLS verification is never disabled
         run: test -z "${NODE_TLS_REJECT_UNAUTHORIZED:-}"
+      # CI-COST-1 fix 3 (owner, 2026-12-25): the run's ONE production build comes from the job live-build (same env block,
+      # same steps, same command); exact key = this run + sha, no fallback key. A miss builds here exactly as before.
+      - name: Restore this run's production build (CI-COST-1; exact key, no fallback key)
+        id: live-next
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (node24)
+        with:
+          path: |
+            .next
+            !.next/cache
+          key: live-next-${{ github.run_id }}-${{ github.sha }}
       - name: Production build (summary only)
+        if: steps.live-next.outputs.cache-hit != 'true'
         # CI-FLAKE-1: full stacks; on a failure the crashed route, node / next / cpus / memory (min free while building)
         # and a sanitized copy of the log for the failure-only artifact below
         env:
@@ -1160,7 +1261,8 @@ jobs:
   # green → close it. PUBLIC repo: the text is the run link, the commit and the filtered gate summary lines only
   # (scripts/ci/nightly-alert.cjs; offline gate NIGHTLY-ALERT). GITHUB_TOKEN only; no secret.
   nightly-alert:
-    needs: [scope, offline, server-checks, live-queue, live-journeys, live-gates, live-gates-tail, live-serial]
+    # CI-COST-1 fix 3: + live-build (a failed build skips journeys / live-gates — the alert must see it as red)
+    needs: [scope, offline, server-checks, live-queue, live-build, live-journeys, live-gates, live-gates-tail, live-serial]
     if: always() && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 5

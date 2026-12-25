@@ -126,15 +126,16 @@ test('C-10 workflow is public-safe: no artifact upload except the failure-only s
   // pages shard only, from $RUNNER_TEMP/gate-logs, written only by run-quiet --keep-log on that one gate
   const uploads = [...w.matchAll(/- name: ([^\n]*)\n((?: {8}[^\n]*\n)+)/g)].filter((m) => /upload-artifact/.test(m[2]));
   // CI-LEAN-2: + the build log of live-gates-tail (the db object group's second shard) — the same failure-only kind
-  assert(uploads.length === 5, `artifact uploads: ${uploads.length} (expected the 4 failure-only build logs + the failure-only UX2A-LIVE gate log)`);
+  // CI-COST-1 fix 3 (owner, 2026-12-25): + the job live-build's failure-only build log (5 build logs)
+  assert(uploads.length === 6, `artifact uploads: ${uploads.length} (expected the 5 failure-only build logs + the failure-only UX2A-LIVE gate log)`);
   const sameKind = (body, ifLine, dir) => new RegExp(`^ {8}if: ${ifLine}$`, 'm').test(body) && /^ {8}uses: actions\/upload-artifact@[0-9a-f]{40} /m.test(body)
     && new RegExp(`^ {10}path: \\$\\{\\{ runner\\.temp \\}\\}/${dir}/$`, 'm').test(body) && /^ {10}retention-days: [1-7]$/m.test(body) && !/\n {10}path: [^\n]*\n {12}/.test(body);
   const build = uploads.filter(([, , body]) => sameKind(body, 'failure\\(\\)', 'build-diag'));
   // CI-DIAG-L13-K14 (owner 2026-11-13): the gate-log upload covers the pages AND security shards (QBKEY1 joins UX2A-LIVE)
   // Q5-DIAG (owner 2026-12-11): dbfree joins (CONTENT-PURGE-169-LIVE's sanitized Q-5 detail, failure only)
   const gate = uploads.filter(([, , body]) => sameKind(body, "failure\\(\\) && \\(matrix\\.shard == 'pages' \\|\\| matrix\\.shard == 'security' \\|\\| matrix\\.shard == 'dbfree'\\)", 'gate-logs'));
-  assert(build.length === 4 && gate.length === 1, `an artifact upload that is not a failure-only sanitized log (build-diag ×4, gate-logs ×1): build ${build.length}, gate ${gate.length}\n${uploads.map((u) => u[2]).join('\n')}`);
-  assert((w.match(/--keep-log "\$RUNNER_TEMP\/build-diag"/g) || []).length === 4, 'the build-diag folder is written only by run-quiet --keep-log (the sanitizer)');
+  assert(build.length === 5 && gate.length === 1, `an artifact upload that is not a failure-only sanitized log (build-diag ×5, gate-logs ×1): build ${build.length}, gate ${gate.length}\n${uploads.map((u) => u[2]).join('\n')}`);
+  assert((w.match(/--keep-log "\$RUNNER_TEMP\/build-diag"/g) || []).length === 5, 'the build-diag folder is written only by run-quiet --keep-log (the sanitizer)');
   const gateKeeps = [...w.matchAll(/"\$Q ([A-Z0-9-]+) --keep-log \$RUNNER_TEMP\/gate-logs -- /g)].map((m) => m[1]);
   assert(JSON.stringify(gateKeeps) === '["CONTENT-PURGE-169-LIVE","QBKEY1","UX2A-LIVE"]' && (w.match(/gate-logs/g) || []).length === 5, `the gate-logs folder is written only by run-quiet --keep-log on CONTENT-PURGE-169-LIVE, QBKEY1 and UX2A-LIVE (got ${JSON.stringify(gateKeeps)})`);
   assert(!/\btee\b/.test(w), 'tee present');
@@ -354,7 +355,8 @@ test('C-17 CI-LIVE-SPLIT-1: the nightly live gates run in 2 parallel jobs (+ OPS
     // LIVE-QUEUE-1 (re-pointed, rule kept): both live jobs also wait for the live-queue job (first in, first out)
     // OPS-LEAN-1 B1: + the nightly skip (needs.live-queue.outputs.skip — set only for an unchanged green nightly SHA)
     // CI-SPEED-1 A (owner 2026-12-13): behind the live queue only — offline runs in parallel (LIVE-QUEUE-1 LQ-3 keeps it in every run)
-    assert(/needs: \[live-queue\]/.test(j) && /if: \(github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.live\)\) && needs\.live-queue\.outputs\.skip != 'true'\n/.test(j), `${n}: same trigger (nightly / dispatch live=true) behind the live queue`);
+    // CI-COST-1 fix 3: + live-build (the run's one production build) — still behind the live queue
+    assert(/needs: \[live-queue(?:, live-build)?\]/.test(j) && /if: \(github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.live\)\) && needs\.live-queue\.outputs\.skip != 'true'\n/.test(j), `${n}: same trigger (nightly / dispatch live=true) behind the live queue`);
     assert(/environment: ci-live/.test(j) && /E2E_KEEP_USER: '1'/.test(j) && /QA_SESSION_CACHE_DIR: \$\{\{ runner\.temp \}\}\/qa-session/.test(j), `${n}: same secrets environment + QA session rules`);
     assert(/DB-SESSIONS-PRE/.test(j) && /DB-SESSIONS-POST/.test(j) && /log-scan\.cjs/.test(j), `${n}: orphan-session checks + log scan`);
     assert(!/needs: live/.test(j), `${n}: the jobs run in parallel`);

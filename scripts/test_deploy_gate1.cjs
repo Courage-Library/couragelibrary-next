@@ -7,9 +7,12 @@
  *   G-1 every push to main runs ci-gates (no `paths` filter), so the checks the deploy waits for always report
  *   G-2 docs-only fast path: a `scope` job (scripts/ci/change-scope.cjs, fails safe to "code"); offline / server-checks
  *       keep their names, skip only their heavy steps on docs-only pushes, and still report
- *   G-3 cloudflare-deploy.yml: push to main + manual dispatch (a sha) only · one job `deploy`, environment cf-deploy ·
+ *   G-3 cloudflare-deploy.yml: CI-COST-1 (owner, 2026-12-25) — starts when the ci-gates run of a main commit COMPLETED
+ *       (workflow_run; only a successful PUSH run of this repository reaches the deploy) + manual dispatch (a sha) only ·
+ *       two jobs: `order` (scripts/ci/deploy-order.cjs, no secret) then `deploy` (needs order, environment cf-deploy) ·
  *       least privilege (contents / actions / checks read; workflow permissions {}) · no continue-on-error · the sha via
- *       env only (inputs.sha || github.sha) · queued, never cancelled · order: validate sha → public values present →
+ *       env only (inputs.sha || github.event.workflow_run.head_sha — the CI run's commit, never github.sha) · queued, never
+ *       cancelled, non-deploying completions in a throwaway group · order: validate sha → public values present →
  *       checkout → on main → CI checks of that sha all success → checkout that sha → install → no .env → build → fill
  *       the cache → upload a version (NOT serving) → smoke its preview URL with --expect-sha → remember the serving
  *       version → promote → wait for the sha on couragelibrary.in → post-promotion smoke → (rollback) → log scan
@@ -130,6 +133,14 @@ const stepList = (wfText) => {
   return body.split(/\n(?= {6}- (?:name|uses):)/).map((s) => s.replace(/^ *#[^\n]*(\n|$)/gm, '')).filter((s) => s.trim());
 };
 const idx = (steps, re) => steps.findIndex((s) => re.test(s));
+/** CI-COST-1: the `deploy` job's own block (jobs: deploy first, then order) — step checks never read the order job */
+const deployJob = (cf) => {
+  const i = cf.indexOf('\n  deploy:\n');
+  if (i < 0) return '';
+  const rest = cf.slice(i + 1);
+  const m = rest.slice(1).search(/\n {2}[a-z][a-z0-9-]*:\n/);
+  return m < 0 ? rest : rest.slice(0, m + 1);
+};
 const runScript = (s) => {
   const m = s.split(/\n {8}run: \|\n/)[1];
   if (m) return m.split('\n').map((l) => l.replace(/^ {10}/, '')).join('\n');
@@ -139,18 +150,22 @@ const runScript = (s) => {
 /** G-3: the pipeline's trigger, shape and order */
 function checkPipeline(cf, wf) {
   const on = cf.slice(cf.indexOf('\non:\n'), cf.indexOf('\npermissions:'));
-  assert(/^\non:\n {2}push:\n {4}branches: \[main\]\n {2}workflow_dispatch:\n {4}inputs:\n {6}sha:\n/.test(on) && !/paths|tags|pull_request|repository_dispatch|schedule|workflow_run/.test(on), `trigger is not push-to-main + manual dispatch (sha) only: ${on.trim().replace(/\n/g, ' ')}`);
+  assert(/^\non:\n {2}workflow_run:\n {4}workflows: \[ci-gates\]\n {4}types: \[completed\]\n {4}branches: \[main\]\n {2}workflow_dispatch:\n {4}inputs:\n {6}sha:\n/.test(on) && !/paths|tags|pull_request|repository_dispatch|schedule|\n {2}push:/.test(on), `trigger is not ci-gates completion on main (workflow_run) + manual dispatch (sha) only: ${on.trim().replace(/\n/g, ' ')}`);
   assert(/\npermissions: \{\}\n/.test(cf), 'workflow-level permissions are not {}');
-  assert(/\nconcurrency:\n {2}group: cloudflare-deploy\n {2}cancel-in-progress: false\n/.test(cf), 'deploys may run in parallel or cancel each other (concurrency cloudflare-deploy, cancel-in-progress false)');
-  const jobsBlock = cf.slice(cf.indexOf('\njobs:\n'));
-  const ids = [...jobsBlock.matchAll(/\n {2}([a-z][a-z0-9-]*):\n/g)].map((m) => m[1]);
-  assert(ids.length === 1 && ids[0] === 'deploy', `jobs: ${ids.join(', ')} (one job: deploy)`);
+  // CI-COST-1: deploying runs share ONE queue; a non-deploying completion (nightly / dispatch / failed CI) gets a per-run group
+  assert(cf.includes("\nconcurrency:\n  group: ${{ (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)) && 'cloudflare-deploy' || format('cloudflare-deploy-ignored-{0}', github.run_id) }}\n  cancel-in-progress: false\n"), 'deploys may run in parallel or cancel each other (one queue cloudflare-deploy for deploying runs only, cancel-in-progress false)');
+  const jobsAll = cf.slice(cf.indexOf('\njobs:\n'));
+  const ids = [...jobsAll.matchAll(/\n {2}([a-z][a-z0-9-]*):\n/g)].map((m) => m[1]);
+  assert(ids.length === 2 && ids[0] === 'deploy' && ids[1] === 'order', `jobs: ${ids.join(', ')} (deploy, then order)`);
+  const jobsBlock = deployJob(cf);
+  // CI-COST-1 (owner, 2026-12-25): the deploy job repeats the full origin check itself (not only in `order`)
+  assert(jobsBlock.includes("\n    needs: [order]\n    if: needs.order.outputs.deploy == 'true' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository))\n"), 'the deploy job does not wait for the order decision AND repeat the push / success / main / this-repository check');
   assert(/\n {4}environment: cf-deploy\n/.test(jobsBlock), 'the job does not use the environment cf-deploy (main-only secrets)');
   assert(/\n {4}permissions:\n {6}contents: read\n {6}actions: read\n {6}checks: read\n {4}env:/.test(jobsBlock), 'job permissions are not exactly contents / actions / checks read');
   const code = cf.replace(/^\s*#[^\n]*$/gm, '');
   assert(!/continue-on-error/.test(code), 'continue-on-error: a failed gate would not stop the deploy');
-  assert(/\n {6}PAYLOAD_SHA: \$\{\{ inputs\.sha \|\| github\.sha \}\}\n/.test(cf), 'PAYLOAD_SHA is not inputs.sha || github.sha (via env)');
-  const noEnvDef = code.replace(/\n {6}PAYLOAD_SHA: [^\n]*/, '');
+  assert(/\n {6}PAYLOAD_SHA: \$\{\{ inputs\.sha \|\| github\.event\.workflow_run\.head_sha \}\}\n/.test(jobsBlock), 'PAYLOAD_SHA is not inputs.sha || github.event.workflow_run.head_sha (via env)');
+  const noEnvDef = code.replace(/\n {6}PAYLOAD_SHA: [^\n]*/g, '').replace(/\ngroup: [^\n]*|\n {2}group: [^\n]*/, '');
   assert(!/\$\{\{ *(inputs\.|github\.event|github\.sha|github\.head_ref)/.test(noEnvDef), 'the sha / an event value is interpolated outside its env definition (read it through env)');
   const steps = stepList(jobsBlock);
   const at = {
@@ -195,12 +210,12 @@ function checkPipeline(cf, wf) {
   assert(!/--bypass|workers\.dev|DEPLOY_URL/.test(sm), 'the staged smoke does not run anonymously against couragelibrary.in');
   assert(/VERSION_ID: \$\{\{ steps\.upload\.outputs\.id \}\}/.test(steps[at.promote]), 'the promotion does not promote the uploaded (and smoked) version');
   assert(!/wait-for-deploy\.cjs|prod_smoke|repository_dispatch/.test(wf.replace(/#[^\n]*/g, '')) && !job(wf, 'deploy-smoke') && !job(wf, 'prod-smoke'), 'ci-gates waits for production / has a smoke job / a dispatch trigger');
-  return 'push to main + dispatch · one job, cf-deploy, least privilege · validate → CI → build → cache → upload → remember → stage 0% → wait (override) → smoke (override) → promote → wait → smoke';
+  return 'ci-gates completion on main + dispatch · order → deploy, cf-deploy, least privilege · validate → CI → build → cache → upload → remember → stage 0% → wait (override) → smoke (override) → promote → wait → smoke';
 }
 
 /** G-4: the first two steps' own scripts, with GitHub's bash flags */
 function checkInputSteps(cf) {
-  const steps = stepList(cf.slice(cf.indexOf('\njobs:\n')));
+  const steps = stepList(deployJob(cf));
   const sha = runScript(steps[0] || '');
   const pub = runScript(steps[1] || '');
   assert(sha && pub, 'the sha / public-value scripts were not found');
@@ -227,7 +242,7 @@ function checkInputSteps(cf) {
 
 /** G-5: runtime values at upload; outputs into files; masked URL; no Vercel bypass */
 function checkRuntimeValues(cf, files) {
-  const steps = stepList(cf.slice(cf.indexOf('\njobs:\n')));
+  const steps = stepList(deployJob(cf));
   const up = steps[idx(steps, /id: upload\n/)] || '';
   // VERCEL-REMOVE-1 (owner, 2026-12-21): the production marker is APP_ENV; the retired VERCEL_ENV is never set at upload
   assert(!/VERCEL_ENV/.test(up), 'the upload still sets VERCEL_ENV (the app reads APP_ENV)');
@@ -292,7 +307,7 @@ function checkOnlyDeployer(files) {
 
 /** G-10: rollback */
 function checkRollback(cf) {
-  const steps = stepList(cf.slice(cf.indexOf('\njobs:\n')));
+  const steps = stepList(deployJob(cf));
   const iPrev = idx(steps, /id: previous\n/);
   const iStage = idx(steps, /id: stage\n/);
   const iPromote = idx(steps, /id: promote\n/);
@@ -356,7 +371,7 @@ function checkImageHealth(cf, flows, smoke, route, scriptExists, runSmoke) {
   const advisory = Object.entries(flows).filter(([, t]) => /image-health\.cjs|- name: Image health of/.test(t.replace(/#[^\n]*/g, ''))).map(([f]) => f);
   assert(advisory.length === 0, `a separate (warning-only) image-health step is back in ${advisory.join(', ')}`);
   assert(!scriptExists, 'scripts/smoke/image-health.cjs is back (the warning-only image check was removed)');
-  const steps = stepList(cf.slice(cf.indexOf('\njobs:\n')));
+  const steps = stepList(deployJob(cf));
   const smokes = steps.filter((s) => /anonymous-smoke\.cjs/.test(s));
   assert(smokes.length === 2 && smokes.every((s) => !/continue-on-error|\n {8}if:/.test(s)), `both deploy smokes must be plain blocking steps (found ${smokes.length})`);
   assert(/\nif \(process\.argv\.includes\('--image-health-advisory'\)\) \{\n {2}console\.log\('FAIL {2}IMAGE-HEALTH-ADVISORY [^\n]*\n {2}process\.exit\(1\);\n\}\n/.test(smoke), 'anonymous-smoke no longer refuses --image-health-advisory (FAIL + exit 1)');
@@ -520,7 +535,7 @@ function checkVersionProof(cf, x) {
  * SHA check (see the header). `cf` = cloudflare-deploy.yml, `wait` = scripts/smoke/wait-for-deploy.cjs (both mutable).
  */
 function checkPostPromotionWait(cf, wait) {
-  const jobsBlock = cf.slice(cf.indexOf('\njobs:\n'));
+  const jobsBlock = deployJob(cf);
   const steps = stepList(jobsBlock);
   const promote = idx(steps, /id: promote\n/);
   const waitAt = idx(steps, /--id POST-PROMOTION-WAIT /);
@@ -651,7 +666,7 @@ const vp = (o) => () => checkVersionProof(o.cf ?? SRC.cf, { ...VP, ...o });
 
 test('G-1 every push to main runs ci-gates (no paths filter)', () => checkTrigger(SRC.wf));
 test('G-2 docs-only fast path: scope job; offline + server-checks always report', () => checkScope(SRC.wf));
-test('G-3 cloudflare-deploy.yml: push to main, cf-deploy, least privilege, validate → CI → build → upload → stage 0% → smoke (override) → promote → smoke', () => checkPipeline(SRC.cf, SRC.wf));
+test('G-3 cloudflare-deploy.yml: ci-gates completion on main (CI-COST-1), order → deploy, cf-deploy, least privilege, validate → CI → build → upload → stage 0% → smoke (override) → promote → smoke', () => checkPipeline(SRC.cf, SRC.wf));
 test('G-4 sha + public-value checks (bash): bad sha / a missing value fail first; no value printed', () => checkInputSteps(SRC.cf));
 test('G-5 runtime values at upload (--var), version id validated, outputs into files, no preview URL, no Vercel bypass', () => checkRuntimeValues(SRC.cf, allWorkflows()));
 test('G-6 Vercel deploy-smoke / post-promotion retired', () => checkVercelRetired(allWorkflows(), SRC.wf));
@@ -773,15 +788,21 @@ test('G-8 negative controls: each broken variant is caught', () => {
     ['offline skipped as a job on docs-only', () => checkScope(mut(W, '  offline:\n    needs: scope\n', "  offline:\n    needs: scope\n    if: needs.scope.outputs.code == 'true'\n"))],
     ['server build not gated', () => checkScope(mut(W, "      - name: Production build (summary only)\n        if: needs.scope.outputs.code == 'true'\n", '      - name: Production build (summary only)\n'))],
     // G-3
-    ['deploy on any branch', cp(mut(C, '  push:\n    branches: [main]\n', '  push:\n'))],
+    ['deploy on any branch', cp(mut(C, '    types: [completed]\n    branches: [main]\n', '    types: [completed]\n'))],
+    ['a push trigger back next to workflow_run', cp(mut(C, '  workflow_dispatch:\n', '  push:\n    branches: [main]\n  workflow_dispatch:\n'))],
+    ['completion of another workflow', cp(mut(C, '    workflows: [ci-gates]\n', '    workflows: [ci-gates, cloudflare-deploy]\n'))],
+    ['one shared queue for every completion (a nightly would replace a pending deploy)', cp(mut(C, "  group: ${{ (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)) && 'cloudflare-deploy' || format('cloudflare-deploy-ignored-{0}', github.run_id) }}\n", '  group: cloudflare-deploy\n'))],
+    ['deploy without the order decision', cp(mut(C, "    needs: [order]\n    if: needs.order.outputs.deploy == 'true' && (", "    needs: [order]\n    if: (")) ],
+    ['deploy job without its own origin check', cp(C.replace(/(\n {4}if: needs\.order\.outputs\.deploy == 'true') && \([^\n]*\n/, "$1\n"))],
+    ['deploy the main tip instead of the CI commit', cp(mut(C, 'PAYLOAD_SHA: ${{ inputs.sha || github.event.workflow_run.head_sha }}', 'PAYLOAD_SHA: ${{ inputs.sha || github.sha }}'))],
     ['an extra pull_request trigger', cp(mut(C, '  workflow_dispatch:\n', '  pull_request:\n  workflow_dispatch:\n'))],
     ['cancel-in-progress true', cp(mut(C, 'cancel-in-progress: false', 'cancel-in-progress: true'))],
     ['no environment cf-deploy', cp(mut(C, '    environment: cf-deploy\n', ''))],
     ['permissions widened', cp(mut(C, '      contents: read\n      actions: read\n', '      contents: write\n      actions: read\n'))],
-    ['a second job', cp(C + '  other:\n    runs-on: ubuntu-24.04\n')],
+    ['a third job', cp(C + '  other:\n    runs-on: ubuntu-24.04\n')],
     ['continue-on-error on the staged smoke', cp(mut(C, '      - name: Anonymous smoke of the staged version, before promotion (summary only)\n', '      - name: Anonymous smoke of the staged version, before promotion (summary only)\n        continue-on-error: true\n'))],
     ['sha interpolated into a script', cp(mut(C, 'run: git -c advice.detachedHead=false checkout --detach "$PAYLOAD_SHA"', 'run: git -c advice.detachedHead=false checkout --detach "${{ github.sha }}"'))],
-    ['sha only from inputs (push would deploy nothing)', cp(mut(C, 'PAYLOAD_SHA: ${{ inputs.sha || github.sha }}', 'PAYLOAD_SHA: ${{ inputs.sha }}'))],
+    ['sha only from inputs (a CI completion would deploy nothing)', cp(mut(C, 'PAYLOAD_SHA: ${{ inputs.sha || github.event.workflow_run.head_sha }}', 'PAYLOAD_SHA: ${{ inputs.sha }}'))],
     ['no on-main check', cp(mut(C, 'git merge-base --is-ancestor "$PAYLOAD_SHA" origin/main', 'true'))],
     ['no CI-checks wait', cp(mut(C, '--wait-checks --sha "$PAYLOAD_SHA" --timeout 1500', '--self-test'))],
     ['promotion before the staged smoke', cp(C.replace(/( {6}- name: Anonymous smoke of the staged version[\s\S]*?)( {6}- name: Promote the version to 100%[\s\S]*?)( {6}- name: Wait until couragelibrary)/, '$2$1$3'))],

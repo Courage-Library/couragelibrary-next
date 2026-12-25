@@ -1,4 +1,10 @@
-# CF-MIGRATE-1 + RELEASE-1 — THE production deploy (Cloudflare Workers), on every push to main (DEPLOY-GATE-1 order):
+# CF-MIGRATE-1 + RELEASE-1 — THE production deploy (Cloudflare Workers), for every push to main (DEPLOY-GATE-1 order):
+# CI-COST-1 fix 1 (owner, 2026-12-25): the deploy STARTS when the ci-gates push run of a main commit has completed
+#   successfully (workflow_run) instead of starting on the push and polling ~16 billed minutes for that run. The CI gate
+#   is unchanged: the step "Wait for CI of exactly this commit" still runs pre-promotion.cjs --wait-checks for exactly
+#   that sha (it now answers at once). The sha is the CI run's head_sha (never github.sha, which is main's tip here).
+#   The job `order` (scripts/ci/deploy-order.cjs) keeps push order: a commit production has already moved past (a
+#   newer descendant is serving) is skipped; same / older / unknown → deploy, as the push trigger did.
 #   the commit is on main → CI of exactly that commit green (scope / offline / server-checks) → build → fill the cache →
 #   upload a NEW worker VERSION (not serving) → remember the version now serving → STAGE the new version at 0% next to it
 #   (no visitor traffic) → wait until it answers on couragelibrary.in through the `Cloudflare-Workers-Version-Overrides`
@@ -23,7 +29,9 @@
 name: cloudflare-deploy
 
 on:
-  push:
+  workflow_run:
+    workflows: [ci-gates]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
     inputs:
@@ -34,8 +42,10 @@ on:
 
 permissions: {}
 
+# CI-COST-1: only a run that may deploy (a dispatch, or a SUCCESSFUL ci-gates PUSH run of main in this repository) joins the deploy queue. A nightly /
+# dispatch / failed CI completion gets its own throwaway group, so it can never replace (cancel) a pending real deploy.
 concurrency:
-  group: cloudflare-deploy
+  group: ${{ (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)) && 'cloudflare-deploy' || format('cloudflare-deploy-ignored-{0}', github.run_id) }}
   cancel-in-progress: false
 
 env:
@@ -46,6 +56,12 @@ env:
 
 jobs:
   deploy:
+    # CI-COST-1: only after `order` said this commit is not superseded (a skipped `order` skips the deploy too), AND —
+    # checked again here, not only in `order` — only for a manual dispatch or a SUCCESSFUL ci-gates PUSH run of main in
+    # this repository (never a pull_request / fork / other-branch / failed / nightly / dispatch completion). The sha must
+    # then still prove it is on origin/main (step "The commit is on main") before CI-CHECKS and before it is checked out.
+    needs: [order]
+    if: needs.order.outputs.deploy == 'true' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     environment: cf-deploy
@@ -54,7 +70,7 @@ jobs:
       actions: read
       checks: read
     env:
-      PAYLOAD_SHA: ${{ inputs.sha || github.sha }}
+      PAYLOAD_SHA: ${{ inputs.sha || github.event.workflow_run.head_sha }}
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
@@ -244,3 +260,29 @@ jobs:
       - name: Log scan of the captured outputs
         if: always() && steps.checkout.outcome == 'success'
         run: node scripts/ci/log-scan.cjs "$RUNNER_TEMP/ci-quiet"
+
+  # CI-COST-1 fix 1: DEPLOY-ORDER — runs for a dispatch or a SUCCESSFUL ci-gates push run of main in this repository only
+  # (a nightly / dispatch / failed CI completion skips it, and so the deploy). No secret, no environment, read-only token.
+  order:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      deploy: ${{ steps.order.outputs.deploy }}
+    env:
+      PAYLOAD_SHA: ${{ inputs.sha || github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (node24)
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0 (node24)
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Deploy order — skip only a commit production has already moved past (short shas + decision only)
+        id: order
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci/deploy-order.cjs

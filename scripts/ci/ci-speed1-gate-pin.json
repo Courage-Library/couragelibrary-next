@@ -180,7 +180,8 @@
   "AUTH-SIGNED-IN-REDIRECT",
   "NO-SHARED-SIGNOUT",
   "EMAIL-OTP",
-  "OTP-ATTEMPT-LIMIT"
+  "OTP-ATTEMPT-LIMIT",
+  "CI-COST-1"
  ],
  "offline_before": [
   "CI-SUPPORT",

@@ -87,6 +87,16 @@ skipped it because its name contains "LIVE".
     lanes this batch dispatch replaces the per-release and per-migration dispatch above. A migration in the train is still
     applied before its lane's push (owner "go" → backup --resilient → TLS → CI-DB-WAIT → dry-run → apply → verify →
     ledger), and its new and changed live gates run locally, one at a time, before the push.
+  - **CI-COST-1: the nightly also skips after a full live dispatch of the same commit.** `nightly-skip.cjs` skips when
+    exactly main's SHA passed a full live dispatch (run success, every live job green, run in **the nightly's own mode** —
+    `NIGHTLY_ADMIN_MFA`, the live jobs' `ADMIN_MFA_REQUIRED` expression, today `false` for a schedule — compared with the
+    marker at the end of the dispatch's live-queue step name) that started ≤ 24 h ago, **and** the last nightly that ran was green
+    and started ≤ 46 h ago, so a real nightly still runs at least every 72 h. Logged as `NIGHTLY-SKIP … passed full live
+    dispatch run <id> …`; any doubt runs the suite.
+  - **CI-COST-1: one production build per live run.** The job `live-build` builds once and saves `.next` (no
+    `.next/cache`) in the Actions cache under this run + sha; live-journeys / live-gates / live-gates-tail restore it with
+    that exact key and build themselves only on a miss. Its env holds only the values the build can read (gate CI-COST-1
+    F3 proves app code reads none of the others). Never an artifact (public repository).
   - **OPS-LEAN-1: the nightly skips an unchanged main.** `scripts/ci/nightly-skip.cjs` (in the `live-queue` job) skips
     the nightly live jobs when main's SHA equals the most recent nightly that RAN its live jobs and was fully green
     (live-journeys, live-serial, every live-gates shard). It logs `NIGHTLY-SKIP … (run <id>, <sha>)`. A skipped nightly
@@ -149,11 +159,21 @@ skipped it because its name contains "LIVE".
 ## The production gate — DEPLOY-GATE-1 (owner, 2026-11-23; Cloudflare since RELEASE-1, 2026-12-07)
 
 Production (couragelibrary.in + www, Cloudflare Workers `courage-library`) changes only after CI is green for that exact
-commit. The deploy is `.github/workflows/cloudflare-deploy.yml`, on every push to main (environment `cf-deploy`, main
-only). Vercel's deploy-smoke / post-promotion workflows are retired. Gate: `scripts/test_deploy_gate1.cjs`.
+commit. The deploy is `.github/workflows/cloudflare-deploy.yml`, for every push to main (environment `cf-deploy`, main
+only). Vercel's deploy-smoke / post-promotion workflows are retired. Gates: `scripts/test_deploy_gate1.cjs`,
+`scripts/ci/test_ci_cost1.cjs`.
 
 1. **Push to main.** `ci-gates` runs `scope`, `offline`, `server-checks` (every push, no paths filter; a docs-only push
-   skips the heavy steps and still reports green within about a minute). At the same time `cloudflare-deploy` starts.
+   skips the heavy steps and still reports green within about a minute). **CI-COST-1 (owner, 2026-12-25):**
+   `cloudflare-deploy` starts when that push run has **completed successfully** (`workflow_run`; deploy job, `order` and
+   queue all require event push + success + head_branch main + head repository = this repository), not at the push, so it
+   no longer bills ~16 minutes of waiting. A red / cancelled push run starts no deploy (before, the deploy failed at its CI
+   gate: same effect). The deploy sha is the CI run's commit (`workflow_run.head_sha`). Its first job, `order`
+   (`scripts/ci/deploy-order.cjs`, no secret), skips a commit production has already moved past (a newer descendant is
+   serving, e.g. a docs-only push whose CI finished first); same / older / unknown → deploy. A manual dispatch always
+   deploys. After a **rerun** of a failed push run turns green, its deploy starts by itself. The CI gate still proves the
+   sha is on origin/main (ON-MAIN) before CI-CHECKS. No workflow may have a `pull_request` / `pull_request_target`
+   trigger (CI-COST-1 F1-8).
 2. **cloudflare-deploy, in order — any failure before step 5 leaves production untouched:**
    1. the sha is 40-hex; the five public build values are present in `cf-deploy` (names only);
    2. the sha is on main; `scope`, `offline` and `server-checks` of exactly that sha all succeeded (waits ≤ 25 min);

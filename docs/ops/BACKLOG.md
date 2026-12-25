@@ -2,6 +2,27 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## CRON-TO-CF (owner, 2026-12-25 — from REPO-PRIVATE-CHECK / CI-COST-1 fix 2): the three cron pings move to Cloudflare Cron Triggers (OPEN; do it IN the payments go-live lane)
+
+`payments-reconcile.yml` (every 15 min), `payments-emails.yml` (hourly) and `account-erase.yml` (daily) only POST a
+couragelibrary.in cron route with `CRON_SECRET`. Today their jobs skip (switches `PAYMENTS_RECONCILE_ENABLED` /
+`PAYMENTS_EMAILS_ENABLED` / `ACCOUNT_ERASE_ENABLED` off), so they cost 0 minutes. Switched on, they would bill ~3,630
+minutes a month (each job rounds up to one minute; 2,880 + 720 + 30) if the repository were private — and on the public
+repository GitHub ran only 86 of the ~2,880 scheduled reconcile runs in 30 days (schedules are dropped under load).
+Build: a `scheduled` handler in the worker (Workers Paid includes Cron Triggers) that calls the same route logic with the
+same lease / idempotency, the triggers in `wrangler.jsonc`, then retire the three workflows. Touches payments-reconcile
+and account-erase, so it ships with the payments go-live lane, not alone. Gate: the cron schedule pinned, the route's
+lease proven under overlap, no secret in `wrangler.jsonc`.
+
+## CI-COST-1 (owner, 2026-12-25 — fixes 1, 3, 4 of REPO-PRIVATE-CHECK): fewer billed Actions minutes, no gate removed — BUILT (local, ci/ci-cost-1), waits "release"
+
+Fix 1: `cloudflare-deploy` starts on the successful ci-gates push run (workflow_run) instead of polling ~16 min; the CI
+gate step is byte-for-byte unchanged; job `order` keeps push order. Fix 3: one production build per live run (job
+`live-build`, Actions cache, exact key; a miss builds as before). Fix 4: the nightly also skips after a full live
+dispatch of the same SHA within 24 h, with a 72 h floor. Gate CI-COST-1 (`scripts/ci/test_ci_cost1.cjs`, 43 negative
+controls). Proof after "release": one live dispatch (`live=true, admin_mfa=false`) + the deploy of the push. Details:
+`docs/ops/CI_COST_1.md`.
+
 ## CI-SHALLOW-SAFE (owner, 2026-12-25 — from ONBOARD-FIX-1 Part A; priority HIGH, small): no offline gate may depend on history CI does not have (OPEN)
 
 What happened: push run 51735297671 (main 42cd223e) went red on ONBOARD-FIX-1 OF-12. It ran `git diff 9727abda -- <paths>`, and
