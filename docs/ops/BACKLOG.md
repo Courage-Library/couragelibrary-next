@@ -21,6 +21,17 @@ reads git history without a shallow-checkout fallback:
 Check it against the OC-02 and OF-12 patterns (both must be caught in their old form and pass in their current form), and
 list today's offenders before it blocks anything.
 
+## S-9-LIVE-ONCE (owner, 2026-12-25 — from MFA-LIST-400-FIX): run NAV-1 S-9 against the live project once (OPEN)
+
+MFA-LIST-400-FIX moved NAV-1 S-9 (`scripts/live/test_nav1_student.cjs`, a manual gate, not in CI) to a THROWAWAY student
+(`scripts/live/_throwaway-student.cjs`: nav-signout-<12 hex>@example.test, 18+ flag, no password, removed through
+`guardedDeleteUser`; old leftovers swept first). It is proven offline only (NO-SHARED-SIGNOUT, mocked Supabase). **Owner-approved
+one-off:** run the gate once against the live project (couragelibrary-next) and confirm that S-9 passes, that the throwaway
+account is created, and that it is gone afterwards (no `nav-signout-*@example.test` user left; count only, no e-mail or id
+printed). It creates and deletes one auth user, so it is a DB write: backup (`--resilient`) + one TLS check first, no CI run
+in progress or queued (CI-DB-WAIT), never in parallel with another live gate. A local server against the live project, as the
+gate's own setup; no production sign-in by the lane beyond this throwaway account.
+
 ## FORM-VALIDATION-2 (owner, 2026-12-24 — from FORM-VALIDATION-STYLE): our own field messages on four more student forms (OPEN)
 
 The same style as FORM-VALIDATION-STYLE (noValidate, `useFieldCheck` in `components/forms/field-check.ts`, error style B,
