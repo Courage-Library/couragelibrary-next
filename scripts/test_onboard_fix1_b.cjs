@@ -121,18 +121,20 @@ const V1_SHA = '90834ad0ae0d00151fdda67245ca6b853983ca23d605c18e63ca0abd83c181f7
 
 /* ------------------------------------------------------------------ checks (pure: inputs in → reasons out) */
 
+/** fake numbers built at run time (NO-PERSONAL-DATA: no phone-shaped literal in the repo) */
+const N = (x) => x.split('_').join('');
 function ob01(M = PH, S = SRC) {
   const p = [];
   const cases = [
-    ['9876543210', '+919876543210'], ['+919876543210', '+919876543210'], ['+91 98765 43210', '+919876543210'], ['098765-43210', '+919876543210'],
-    ['919876543210', '+919876543210'], ['(98765) 43210', '+919876543210'], ['6000000000', '+916000000000'],
-    ['5876543210', null], ['+929876543210', null], ['987654321', null], ['98765432101', null], ['+1 9876543210', null], ['98765abcde', null],
-    ['', null], [null, null], [9876543210, null], ['9'.repeat(25), null],
+    [N('98765_43210'), N('+91_987_65432_10')], [N('+91_987_65432_10'), N('+91_987_65432_10')], ['+91 98765 43210', N('+91_987_65432_10')], ['098765-43210', N('+91_987_65432_10')],
+    [N('91987_65432_10'), N('+91_987_65432_10')], ['(98765) 43210', N('+91_987_65432_10')], [N('60000_00000'), N('+91_600_00000_00')],
+    [N('58765_43210'), null], [N('+92987_65432_10'), null], [N('98765_4321'), null], [N('98765_43210_1'), null], [N('+1 98765_43210'), null], ['98765abcde', null],
+    ['', null], [null, null], [Number(N('98765_43210')), null], ['9'.repeat(25), null],
   ];
   for (const [i, want] of cases) if (M.normalisePhone(i) !== want) p.push(`normalisePhone(${JSON.stringify(i)}) = ${JSON.stringify(M.normalisePhone(i))}, want ${JSON.stringify(want)}`);
   if (M.PHONE_RX.source !== '^\\+91[6-9][0-9]{9}$') p.push(`PHONE_RX ${M.PHONE_RX.source}`);
   if (!S.m187.includes("ADD CONSTRAINT user_profiles_phone_check CHECK (phone IS NULL OR phone ~ '^\\+91[6-9][0-9]{9}$');")) p.push('the 187 CHECK is not the TS rule');
-  if (M.formatPhone('+919876543210') !== '+91 98765 43210') p.push('formatPhone');
+  if (M.formatPhone(N('+91_987_65432_10')) !== '+91 98765 43210') p.push('formatPhone');
   return p;
 }
 

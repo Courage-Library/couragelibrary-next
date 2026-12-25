@@ -2,6 +2,18 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## WHATSAPP-OPT-IN (owner, 2026-12-26 — from ONBOARD-FIX-1 Part B): WhatsApp reminders need their own opt-in when they launch (OPEN, before any WhatsApp message)
+
+What the owner decided: the phone purpose text (Settings EN + HI, Privacy Policy) says the number is used for reminders
+(e-mail or WhatsApp) "only if you turn them on". Saving a phone number is NOT consent to WhatsApp messages. Before the
+first WhatsApp reminder is sent:
+- a separate, unticked WhatsApp switch in Settings › Notifications (off by default, one per student, logged with the
+  date it was turned on), and a way to turn it off in one tap and from the message itself (STOP);
+- the reminder sender reads the switch; a number with the switch off gets nothing;
+- Privacy Policy row for WhatsApp (provider, what is sent, retention), owner + lawyer review (#123) first;
+- e-mail reminders follow the same rule (their own switch), as the text promises.
+Where: Settings › Notifications (now "soon"), the future reminder job. Nothing in ONBOARD-FIX-1 sends any message.
+
 ## CRON-TO-CF (owner, 2026-12-25 — from REPO-PRIVATE-CHECK / CI-COST-1 fix 2): the three cron pings move to Cloudflare Cron Triggers (OPEN; do it IN the payments go-live lane)
 
 `payments-reconcile.yml` (every 15 min), `payments-emails.yml` (hourly) and `account-erase.yml` (daily) only POST a

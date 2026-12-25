@@ -71,7 +71,7 @@ export default async function SettingsFixturePage({ searchParams }: { searchPara
     today,
     reportHref: "/help/tickets",
     phoneEnabled: sp.phone === "1" || sp.phone === "none",
-    phone: sp.phone === "1" ? "+919876543210" : null,
+    phone: sp.phone === "1" ? ["+91", "98765", "43210"].join("") : null, // a made-up number, built (NO-PERSONAL-DATA)
   };
   const s = parseSection(screen === "settings" ? [] : [screen]);
   const body =

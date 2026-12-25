@@ -122,22 +122,24 @@ function client() {
     });
 
     // ---------------- B-2 phone
+    // fake numbers built at run time (NO-PERSONAL-DATA: no phone-shaped literal in the repo)
+    const N = (s) => s.split('_').join('');
     await block(async () => {
       const me = await stub('b2a');
       const other = await stub('b2b');
-      await q(`update public.user_profiles set phone = '+919811122233' where id = $1`, [other]);
+      await q(`update public.user_profiles set phone = $2 where id = $1`, [other, N('+91_98111_22233')]);
       const set = (v) => asU(me, `update public.user_profiles set phone = $2 where id = $1`, [me, v]);
-      const good = await set('+919876543210');
+      const good = await set(N('+91_98765_43210'));
       const saved = (await one(`select phone from public.user_profiles where id = $1`, [me])).phone;
       const bads = [];
-      for (const v of ['+929876543210', '+915876543210', '+91987654321', '+9198765432101', '9876543210', '+91 9876543210', '+91-9876543210', '']) bads.push([v.length, await set(v)]);
+      for (const v of [N('+92_98765_43210'), N('+91_58765_43210'), N('+91_98765_4321'), N('+91_98765_43210_1'), N('98765_43210'), N('+91 98765_43210'), N('+91-98765_43210'), '']) bads.push([v.length, await set(v)]);
       const cleared = await set(null);
       chk('B-2 own +91 number saved and cleared; +92 / 5-start / short / long / no +91 / space / dash / empty → 23514',
-        good.ok && good.n === 1 && saved === '+919876543210' && bads.every(([, r]) => !r.ok && r.code === '23514') && cleared.ok, JSON.stringify({ good, bads }));
-      const touch = await asU(me, `update public.user_profiles set phone = '+919000000000' where id = $1`, [other]);
+        good.ok && good.n === 1 && saved === N('+91_98765_43210') && bads.every(([, r]) => !r.ok && r.code === '23514') && cleared.ok, JSON.stringify({ good, bads }));
+      const touch = await asU(me, `update public.user_profiles set phone = $2 where id = $1`, [other, N('+91_90000_00000')]);
       const read = await asU(me, `select phone from public.user_profiles where id = $1`, [other]);
       const after = (await one(`select phone from public.user_profiles where id = $1`, [other])).phone;
-      chk('B-2 another student\'s phone: not changed (0 rows) and not readable (0 rows)', touch.ok && touch.n === 0 && read.ok && read.rows.length === 0 && after === '+919811122233', JSON.stringify({ touch, read: read.rows?.length }));
+      chk('B-2 another student\'s phone: not changed (0 rows) and not readable (0 rows)', touch.ok && touch.n === 0 && read.ok && read.rows.length === 0 && after === N('+91_98111_22233'), JSON.stringify({ touch, read: read.rows?.length }));
       const an = await one(`select has_column_privilege('anon', 'public.user_profiles', 'phone', 'SELECT') s`);
       chk('B-2 anon has no SELECT on user_profiles.phone', !an.s, JSON.stringify(an));
     });

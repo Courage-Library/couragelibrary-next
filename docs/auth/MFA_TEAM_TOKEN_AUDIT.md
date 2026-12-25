@@ -52,6 +52,7 @@ PUBLISH-CONFIRM-LIVE the crash at the first draft).
 | `scripts/live/test_mock_medium_live.cjs` | MOCK-MEDIUM-LIVE | not team | a student and anon; the QA admin id only as the fixture publisher (data) |
 | `scripts/live/test_onboard1.cjs` | ONBOARD-1-LIVE | not team | service role, anon, students |
 | `scripts/live/test_onboard1_c.cjs` | ONBOARD-1-C-LIVE | not team | service role, students, and a token with no user (fn_save_study_plan refuses it) |
+| `scripts/live/test_onboard_fix1_b.cjs` | ONBOARD-FIX-1-B-LIVE | not team | service role, anon and stub students (own phone / study time / qualification, the deletion request + survey with a fresh first-factor amr) |
 | `scripts/live/test_pattern_intake_p1.cjs` | PATTERN-INTAKE-P1-LIVE | not team | an authenticated token with no account (refusal) |
 | `scripts/live/test_pay1_b2a.cjs` | PAY1-B2A-LIVE | service-only refusal | a student and the QA staff → 42501 on the service-only payment functions |
 | `scripts/live/test_pay1_b2b.cjs` | PAY1-B2B-LIVE | not team | the QA admin id only as the fixture publisher (data) |
@@ -94,4 +95,4 @@ Closed (owner 2026-12-21, EDITOR-LIVE-E07): `scripts/test_gap2_4b_editor.cjs` wa
 mode archived leftover QA drafts as the QA admin with an AAL1 token in a committed transaction. The mode is dropped; the
 script is offline only and sets no claims any more (CI coverage unchanged: EDITOR offline, GAP2-4A, RLS P-8).
 
-Totals: 25 converted, 4 service-only refusal, 34 not team, 0 open.
+Totals: 25 converted, 4 service-only refusal, 35 not team, 0 open.

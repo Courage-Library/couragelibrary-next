@@ -23,7 +23,7 @@ export function normalisePhone(input: unknown): string | null {
   return out && PHONE_RX.test(out) ? out : null;
 }
 
-/** "+919876543210" → "+91 98765 43210" (the student's own number, on their own Settings page only) */
+/** "+91" + 10 digits → "+91 98765 43210" (the student's own number, on their own Settings page only) */
 export function formatPhone(p: string): string {
   return PHONE_RX.test(p) ? `+91 ${p.slice(3, 8)} ${p.slice(8)}` : p;
 }

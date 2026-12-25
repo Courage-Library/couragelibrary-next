@@ -103,7 +103,7 @@ const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
     // single source: the officer values are typed only in content/support.ts
     const walk = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${d}/${e.name}`) : /\.(tsx?)$/.test(e.name) ? [`${d}/${e.name}`] : []));
     // (content/legal/legal-pages.ts is the owner-approved legal text, generated verbatim from docs/legal — not app copy)
-    const dup = ['app', 'components', 'content', 'lib'].flatMap(walk).filter((f) => f !== 'content/support.ts' && f !== 'content/legal/legal-pages.ts' && /83606 03173|Bus Stop Ramaipur|Founder & Grievance Officer/.test(read(f)));
+    const dup = ['app', 'components', 'content', 'lib'].flatMap(walk).filter((f) => f !== 'content/support.ts' && f !== 'content/legal/legal-pages.ts' && f !== 'content/legal/legal-pages-v2.ts' /* ONBOARD-FIX-1 Part B: the approved v2 legal text, generated verbatim */ && /83606 03173|Bus Stop Ramaipur|Founder & Grievance Officer/.test(read(f)));
     assert(dup.length === 0, `officer details duplicated in ${dup.join(', ')}`);
     // /help footer shows them from the same source
     const { default: HelpPage } = require(path.join(ROOT, 'app/(site)/help/page.tsx'));

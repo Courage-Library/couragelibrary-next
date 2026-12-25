@@ -393,7 +393,9 @@ async function offline() {
       .flatMap((d) => walk(path.join(ROOT, d)))
       // LEGAL-PAGES-1: the owner-approved legal text is held verbatim by LEGAL-PAGES-1; its "no guarantee" lines are
       // disclaimers, not advertising claims
-      .filter((f) => rel(f) !== 'content/legal/legal-pages.ts')
+      // ONBOARD-FIX-1 Part B: legal-pages-v2.ts is the same kind of file (owner-approved v2, generated verbatim, held by
+      // LEGAL-PAGES-1 + ONBOARD-FIX-1-B OB-09)
+      .filter((f) => rel(f) !== 'content/legal/legal-pages.ts' && rel(f) !== 'content/legal/legal-pages-v2.ts')
       .concat(['app/(landing)/page.tsx', 'app/(landing)/hi/page.tsx', 'components/landing-v1/landing-page.tsx', 'lib/landing/landing-copy.ts', 'app/(public)/exams/page.tsx', 'components/footer/public-footer.tsx', 'components/footer/student-footer.tsx', 'lib/site/footer-links.ts', 'components/nav/visitor-header.tsx', 'components/nav/student-shell.tsx', 'content/nav/labels.ts'].map((f) => path.join(ROOT, f)));
     assert(files.length >= 20, `files ${files.length}`);
     const BANNED = [
