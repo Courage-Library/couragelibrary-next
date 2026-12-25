@@ -9,7 +9,8 @@ import { isFeatureEnabled } from "@/config/features";
 import { getAccess } from "@/lib/auth/access";
 import { SessionUnavailableBanner } from "@/components/auth/session-unavailable";
 import { StudentShell } from "@/components/nav/student-shell";
-import { isExamFocus, isSettingsFocus } from "@/lib/nav/student-nav";
+import { isExamFocus } from "@/lib/nav/student-nav";
+import { loadShellProfile } from "@/lib/settings/server";
 import { isPaymentsEnabled } from "@/config/payments";
 import { paywallOnForNav } from "@/lib/access/policy";
 import type { ShellFlags } from "./nav-config";
@@ -99,18 +100,9 @@ export async function AppShell({ children }: { children: ReactNode }) {
     );
   }
 
-  // ONBOARD-1 Phase C v3 (owner 24 Dec 2026): Settings is its own page OUTSIDE the dashboard shell — its layout
-  // (components/settings/settings-chrome.tsx, used by the settings + profile layouts) draws the slim top bar, THE one
-  // <main id="main-content"> and the student footer itself — so the header and footer are not nested inside <main>
-  if (account && isSettingsFocus(pathname)) {
-    return (
-      <>
-        {skip}
-        {content}
-      </>
-    );
-  }
-
+  // ONBOARD-FIX-1 (owner 25 Dec 2026): Settings and Profile render INSIDE the student shell like every other page — the
+  // v3 "settings focus" frame is gone (a layout is not re-rendered on client navigation, so a frame picked from the first
+  // request path gave two headers / two footers / no sidebar depending on how the student arrived)
   // FOOTER-1: a signed-in student gets THE student slim line; a visitor gets THE public footer (only its Exams column
   // streams, bounded ≤ 800 ms — the shell never waits; the band never reads anything); admin has no footer (its own layout)
   const footer = <StudentFooter />;
@@ -144,6 +136,7 @@ export async function AppShell({ children }: { children: ReactNode }) {
           paywall={paywallOnForNav()}
           pathname={pathname}
           lessonCoins={Boolean(account.lessonCoins)}
+          profile={user ? loadShellProfile(user.id) : Promise.resolve(null)}
           footer={footer}
         >
           {content}

@@ -184,7 +184,10 @@ function checkAccountMenu(snSrc, ss = SRC.ss) {
   // LEARN-CANONICAL L2: Mistake Vault moved from the avatar sheet to the bar's More sheet — the avatar sheet adds nothing
   if (keys(student, FLAGS[0], true) !== 'help') why.push(`the avatar sheet adds an item (Mistake Vault is under More): ${keys(student, FLAGS[0], true)}`);
   if (!/import \{ logoutAction \} from "@\/app\/\(site\)\/auth\/actions";/.test(ss) || !/<form action=\{logoutAction\} className="cl-ss__outf">\s*<button type="submit" className="cl-ss__out" data-sign-out="">/.test(ss)) why.push('Sign out must be the existing sign-out form (logoutAction), unchanged');
-  if (!/data-lang-choice="en"/.test(ss) || !/data-lang-choice="hi"/.test(ss) || !/\{t\.languageNote\}/.test(ss)) why.push('Language EN | हिंदी with the "Hindi where available" note');
+  // ONBOARD-FIX-1 (owner 25 Dec 2026): the language switch LEFT the avatar menu (the content language is in Settings ›
+  // Preparation); the menu opens with avatar + name + @Courage ID linking to the Profile page (only with the profiles flag)
+  if (/data-lang-choice|t\.languageNote|cl-ss__lang/.test(ss)) why.push('a language control in the avatar menu (owner: removed; it is in Settings › Preparation)');
+  if (!/<Link className="cl-ss__who cl-ss__who--link" href="\/profile" data-account-item="who">/.test(ss) || !/\{account\.profile \? \(/.test(ss)) why.push('the menu header (avatar + name + @Courage ID) links to the Profile page, only with the flag');
   if (/\/notifications|aria-label="Notifications"/.test(ss + (snSrc || SRC.sn))) why.push('a notifications bell / link (notifications do not exist yet)');
   return why;
 }
@@ -214,7 +217,10 @@ function checkStudentRender(snSrc, ssSrc) {
   if (!more || moreLinks !== '/current-affairs,/mistakes' || !/<summary class="cl-ss__tab" data-more-toggle="" data-more-keys="currentAffairs,mistakeVault" data-active="">/.test(more) || !/<span>More<\/span>/.test(more) || !/role="dialog" aria-label="More" data-more-panel=""/.test(more)) why.push(`More sheet: ${moreLinks || 'missing'}`);
   const barHtml = html.slice(html.indexOf('<nav class="cl-ss__bar"'));
   if (barHtml.indexOf('data-more-menu') < barHtml.lastIndexOf('class="cl-ss__tab" href=')) why.push('More is the last item of the bar');
-  if (!/<summary class="cl-ss__av" aria-label="Account: Asha Verma" data-account-toggle=""><span aria-hidden="true">AV<\/span>/.test(html)) why.push('avatar = the user\'s own initials, labelled');
+  // ONBOARD-FIX-1 (owner 25 Dec 2026): ONE avatar everywhere = the student's Courage animal (streamed; a neutral circle
+  // meanwhile) — never the initials of the real name
+  const avatar = (html.match(/<summary class="cl-ss__av cl-ss__av--animal" aria-label="Account: Asha Verma" data-account-toggle="">([\s\S]*?)<\/summary>/) || [])[1];
+  if (avatar === undefined || !/class="cl-ss__avph"|data-avatar="/.test(avatar) || />AV</.test(avatar)) why.push('avatar = the student\'s Courage animal (a neutral circle while it loads), labelled; never the real name\'s initials');
   const order = html.indexOf('</main>') < html.indexOf('<footer') && html.indexOf('<footer') < html.indexOf('cl-ss__bar');
   if (!order) why.push('the footer sits inside the padded column, before the bottom bar');
   return why;
@@ -229,7 +235,7 @@ function checkCollapse(src) {
   why.push(...checkTokens({ ssCss: src.ssCss, ss: src.ss, sn: src.sn, sEnh: src.sEnh }));
   const motionFree = src.ssCss.replace(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}\n/, '');
   if (/transition:|animation:/.test(motionFree)) why.push('a student transition outside prefers-reduced-motion: no-preference');
-  for (const [sel, rule] of [['.cl-ss__it', /min-height: 48px/], ['.cl-ss__av', /height: 48px/], ['.cl-ss__mi,\n.cl-ss__out', /min-height: 48px/], ['.cl-ss__seg button', /min-height: 48px/]]) {
+  for (const [sel, rule] of [['.cl-ss__it', /min-height: 48px/], ['.cl-ss__av', /height: 48px/], ['.cl-ss__mi,\n.cl-ss__out', /min-height: 48px/]]) {
     const i = src.ssCss.indexOf(`${sel} {`);
     if (i < 0 || !rule.test(src.ssCss.slice(i, src.ssCss.indexOf('}', i)))) why.push(`${sel}: 48 px target`);
   }
@@ -275,6 +281,7 @@ function routeExists(p) {
   const seg = p.split(/[?#]/)[0].split('/').filter(Boolean);
   return ROUTES.some((r) => {
     for (let i = 0; i < r.length; i++) {
+      if (/^\[\[\.\.\./.test(r[i])) return seg.length >= i; // optional catch-all (ONBOARD-FIX-1: /settings/[[...section]])
       if (/^\[\.\.\./.test(r[i])) return seg.length > i;
       if (seg[i] === undefined) return false;
       if (!/^\[/.test(r[i]) && r[i] !== seg[i]) return false;
@@ -471,11 +478,11 @@ function checkA11y(src) {
     const why = checkProChip(SRC.ss, SRC.policy, SRC.app);
     assert(why.length === 0, why.join('; '));
   });
-  await test('N-16 avatar menu / sheet: Profile, Settings, Help, Billing (payments), Admin studio (staff), Language, Sign out (existing flow); no bell', () => {
+  await test('N-16 avatar menu / sheet: Profile, Settings, Help, Billing (payments), Admin studio (staff), Sign out (existing flow); no language, no bell', () => {
     const why = checkAccountMenu();
     assert(why.length === 0, why.join('; '));
   });
-  await test('N-17 rendered shell: sidebar + top bar + bottom bar Home · Learn · Practice · Mocks · More (sheet); landmarks, aria-current, no extra h1, avatar = own initials', () => {
+  await test('N-17 rendered shell: sidebar + top bar + bottom bar Home · Learn · Practice · Mocks · More (sheet); landmarks, aria-current, no extra h1, avatar = the Courage animal', () => {
     const why = checkStudentRender();
     assert(why.length === 0, why.join('; '));
   });

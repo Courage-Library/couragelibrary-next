@@ -109,3 +109,61 @@ export function examDateView(official: OfficialDate | null, own: string | null |
   if (own && isRealDate(own) && own >= today) return { kind: "own", text: formatExamDate(own), value: own };
   return { kind: "none" };
 }
+
+/**
+ * ONBOARD-FIX-1 (mockup v4) — "45 min", "1 h", "1 h 30 min", "10 h". The own-time stepper (10 min – 10 h in 5-minute
+ * steps) is shown as "soon" until migration 186 widens daily_minutes; today the database takes 15 / 30 / 60 / 90 / 120.
+ */
+export const OWN_TIME_MIN = 10;
+export const OWN_TIME_MAX = 600;
+export const OWN_TIME_STEP = 5;
+export function formatMinutes(m: number): string {
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
+}
+/** the own-time rule Part B adds (10–600, multiples of 5) — pure, pinned now so the popup and migration 186 agree */
+export function isOwnTime(v: unknown): v is number {
+  return typeof v === "number" && Number.isInteger(v) && v >= OWN_TIME_MIN && v <= OWN_TIME_MAX && v % OWN_TIME_STEP === 0;
+}
+
+/**
+ * ONBOARD-FIX-1 — exam dates WITHOUT the native date picker (owner: "Month + Day" selects). The month list runs from this
+ * month to the last month an own date may have (today + 3 years); a day before today in this month, or past the last
+ * date, is not offered. Pure; the server action and the database check the date again.
+ */
+export type MonthOption = { value: string; label: string };
+export function ownDateMonths(today: string = todayInIndia()): MonthOption[] {
+  const max = maxOwnDate(today);
+  const out: MonthOption[] = [];
+  let y = Number(today.slice(0, 4));
+  let m = Number(today.slice(5, 7));
+  for (;;) {
+    const value = `${y}-${String(m).padStart(2, "0")}`;
+    if (value > max.slice(0, 7)) break;
+    out.push({ value, label: `${MONTHS[m - 1]} ${y}` });
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+  }
+  return out;
+}
+/** the days of a month ("2027-02") a student may pick: real dates within today .. today + 3 years */
+export function ownDateDays(month: string, today: string = todayInIndia()): number[] {
+  if (!/^\d{4}-\d{2}$/.test(month)) return [];
+  const max = maxOwnDate(today);
+  const out: number[] = [];
+  for (let d = 1; d <= 31; d++) {
+    const v = `${month}-${String(d).padStart(2, "0")}`;
+    if (isRealDate(v) && v >= today && v <= max) out.push(d);
+  }
+  return out;
+}
+/** month + day → "YYYY-MM-DD", or null when not a date the student may pick */
+export function ownDateFrom(month: string, day: number | string, today: string = todayInIndia()): string | null {
+  const d = Number(day);
+  if (!Number.isInteger(d) || !ownDateDays(month, today).includes(d)) return null;
+  return `${month}-${String(d).padStart(2, "0")}`;
+}

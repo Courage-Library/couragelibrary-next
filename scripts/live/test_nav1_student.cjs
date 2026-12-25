@@ -118,7 +118,7 @@ const check = (name, ok, info) => {
     await page.keyboard.press('Escape');
     await page.waitForTimeout(150);
     const a2 = await page.evaluate(() => ({ open: document.querySelector('[data-account-menu]').open, focus: document.activeElement.hasAttribute('data-account-toggle') }));
-    check('S-4 avatar menu: opens with focus inside; Help + Language + Sign out (no bell)', a1.open && a1.inside && /help/.test(a1.items) && a1.out && a1.lang === 2 && !document_has_bell(a1.items), JSON.stringify(a1));
+    check('S-4 avatar menu: opens with focus inside; Help + Sign out, no language control (ONBOARD-FIX-1), no bell', a1.open && a1.inside && /help/.test(a1.items) && a1.out && a1.lang === 0 && !document_has_bell(a1.items), JSON.stringify(a1));
     check('S-4 avatar menu: Tab trapped (20 presses), Esc closes and returns focus', !escaped && !a2.open && a2.focus, JSON.stringify({ escaped, ...a2 }));
 
     // S-6 keyboard only

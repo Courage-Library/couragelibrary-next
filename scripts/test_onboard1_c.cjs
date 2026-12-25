@@ -37,6 +37,11 @@
  *   OC-12 generators (owner bug, 24 Dec): no generator can produce a name failing our rules — TS autoUsernameCandidate
  *         returns only checkUsername = OK (every 4-digit failing name driven through it, all 10 animals); SQL
  *         fn_username_auto_pick EXITs only when fn_username_rule_check = 'OK'; no other generator in the code
+ * ONBOARD-FIX-1 (owner 25 Dec 2026, mockup v4; re-pointed, every security rule kept — the new UI rules are in
+ * scripts/test_onboard_fix1.cjs): the 13 Settings files became ONE page (app/(site)/settings/[[...section]]) + the popup
+ * (app/(site)/@modal/(.)settings); OC-06 checks the same routes and guard on them (the old sub-pages = sections of the one
+ * page); OC-11 checks the same rules in their new places (no own frame: the app shell; sign out all = THE logoutAction behind
+ * a confirm popup; the password row = the reset e-mail; PRIVACY-1's block in the Danger zone; the streak from own rows).
  * --self-test: NEGATIVE CONTROLS — each mutation below must make its check fail.
  * Run: node scripts/test_onboard1_c.cjs [--self-test]
  */
@@ -68,12 +73,15 @@ const MIG_FILE = 'supabase/migrations/20261221000183_onboard_1_c.sql';
 const SIG = 'fn_save_study_plan(p_daily_minutes integer, p_own_exam_dates jsonb)';
 const RULE = /^ONBOARD-1 Phase C \(migration 183, owner approval 2026-12-21\): max total \/ client_executable_callable \/ A raised by exactly 1 for fn_save_study_plan /;
 const PAGES = ['exams', 'username', 'study-plan', 'about', 'avatar'];
-// v3: Settings home, its 6 categories and the separate Profile page — all on the F8 profiles flag
-const V3_PAGES = [
-  ['/settings', 'app/(site)/settings/page.tsx'],
-  ...['account', 'preparation', 'privacy', 'billing', 'notifications', 'help'].map((c) => [`/settings/${c}`, `app/(site)/settings/${c}/page.tsx`]),
-  ['/profile', 'app/(site)/profile/page.tsx'],
-];
+// v3: Settings home, its 6 categories (and the separate Profile page) — all on the F8 profiles flag
+const V3_ROUTES = ['/settings', ...['account', 'preparation', 'privacy', 'billing', 'notifications', 'help'].map((c) => `/settings/${c}`), '/profile'];
+// ONBOARD-FIX-1: every /settings URL = ONE page; a click from another page = the popup (2 intercepting pages)
+const SETTINGS_FILES = {
+  page: 'app/(site)/settings/[[...section]]/page.tsx',
+  popup: 'app/(site)/@modal/(.)settings/page.tsx',
+  popupSection: 'app/(site)/@modal/(.)settings/[section]/page.tsx',
+};
+const SECTIONS = require(path.join(ROOT, 'lib/settings/sections.ts'));
 const ACTIONS = 'app/(site)/settings/actions.ts';
 const ART = 'lib/avatars/courage-animal-data.ts';
 const COMP = 'components/avatar/courage-avatar.tsx';
@@ -95,20 +103,27 @@ const SRC = {
   copy: read('content/settings.ts'),
   ci: read('.github/workflows/ci-gates.yml'),
   pin: read('scripts/ci/ci-speed1-gate-pin.json'),
-  ...Object.fromEntries(PAGES.map((p) => [`page:${p}`, read(`app/(site)/settings/${p}/page.tsx`)])),
-  ...Object.fromEntries(V3_PAGES.map(([r, file]) => [`v3:${r}`, read(file)])),
-  oldProfile: read('app/(site)/settings/profile/page.tsx'),
+  ...Object.fromEntries(Object.entries(SETTINGS_FILES).map(([k, file]) => [`settings:${k}`, read(file)])),
+  settingsRoute: read('components/settings/settings-route.tsx'),
+  profilePage: read('app/(site)/profile/page.tsx'),
   shell: read('components/shell/app-shell.tsx'),
-  chrome: read('components/settings/settings-chrome.tsx'),
-  topBar: read('components/settings/settings-top-bar.tsx'),
   studentNav: read('lib/nav/student-nav.ts'),
-  signOutAll: read('components/settings/sign-out-all.tsx'),
-  views: read('components/settings/category-views.tsx'),
+  accountPane: read('components/settings/panes/account-pane.tsx'),
+  dangerZone: read('components/settings/danger-zone.tsx'),
   profileView: read('components/settings/profile-view.tsx'),
   usernameForm: read('components/settings/username-form.tsx'),
   username: read('lib/profile/username.ts'),
 };
-const settingsUi = () => fs.readdirSync(path.join(ROOT, 'components/settings')).map((f) => [`components/settings/${f}`, read(`components/settings/${f}`)]);
+const settingsUi = () => {
+  const out = [];
+  (function walk(d) {
+    for (const e of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) {
+      if (e.isDirectory()) walk(`${d}/${e.name}`);
+      else out.push([`${d}/${e.name}`, read(`${d}/${e.name}`)]);
+    }
+  })('components/settings');
+  return out;
+};
 
 // ---------------------------------------------------------------- checks (pure over sources → problem list)
 const noComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
@@ -204,7 +219,8 @@ function oc04() {
   eq('no name', AV.usernameInitials(null), '?');
   if (AV.resolveAvatar.length !== 2 || /full_?name|fullName/.test(read('lib/settings/avatar.ts').replace(/\/\*[\s\S]*?\*\//g, ''))) p.push('avatar reads more than choice + username');
   // v3: the category list and the row values
-  eq('categories', NAV.settingsCategories('eagle_4821').map((c) => `${c.key}:${c.href}${c.soon ? ':soon' : ''}${c.external ? ':ext' : ''}`), ['account:/settings/account', 'preparation:/settings/preparation', 'privacy:/settings/privacy', 'billing:/settings/billing', 'notifications:/settings/notifications:soon', 'help:/settings/help', 'profile:/profile:ext']);
+  // ONBOARD-FIX-1 (mockup v4): 6 categories with icons; Profile left the list (it is in the avatar menu)
+  eq('categories', NAV.settingsCategories().map((c) => `${c.key}:${c.href}:${c.icon}${c.soon ? ':soon' : ''}`), ['account:/settings/account:user', 'preparation:/settings/preparation:graduation-cap', 'privacy:/settings/privacy:shield', 'billing:/settings/billing:credit-card', 'notifications:/settings/notifications:bell:soon', 'help:/settings/help:circle-help']);
   eq('exams value', NAV.examsValue(['ssc-cgl', 'ssc-gd'], [{ slug: 'ssc-gd', title: 'SSC GD' }, { slug: 'ssc-cgl', title: 'SSC CGL' }]), 'SSC CGL (main), SSC GD');
   eq('about value (state name)', NAV.aboutValue('graduate', 'UP'), 'Graduate · Uttar Pradesh');
   eq('avatar value', NAV.avatarValue(null, 'eagle_4821'), 'Eagle');
@@ -240,32 +256,45 @@ function oc05(src = SRC.actions) {
   }
   for (const [, cols] of code.matchAll(/\.from\("user_profiles"\)\s*\.update\(\{([^}]*)\}/g)) {
     const keys = [...cols.matchAll(/(\w+):/g)].map((m) => m[1]).filter((k) => k !== 'count');
-    if (keys.some((k) => !['qualification', 'home_state', 'avatar_choice', 'updated_at', 'language_preference'].includes(k))) p.push(`profile update names ${keys.join(', ')}`);
+    if (keys.some((k) => !['qualification', 'home_state', 'avatar_choice', 'full_name', 'updated_at', 'language_preference'].includes(k))) p.push(`profile update names ${keys.join(', ')}`);
+  }
+  // ONBOARD-FIX-1: the display name (full_name: own row) only through Edit profile, cleaned on the server
+  for (const [, name, , body] of fns) {
+    if (/full_name/.test(body) && name !== 'saveProfileAction') p.push(`${name}: writes full_name`);
+    if (name === 'saveProfileAction' && !/const name = cleanDisplayName\(input\?\.displayName\);\s*if \(!name\) return \{ code: "INVALID", field: "full_name" \};/.test(body)) p.push('saveProfileAction: the display name is not cleaned / checked on the server');
   }
   if ((code.match(/\.from\("user_profiles"\)/g) || []).length !== (code.match(/\.eq\("id", s\.userId\)/g) || []).length) p.push('a profile update not limited to the session user');
   if (/\.from\("user_onboarding"\)/.test(code)) p.push('a direct user_onboarding write (must go through fn_save_study_plan)');
   if (/error\.message|\.message\b/.test(code)) p.push('database text could reach the browser');
   return p;
 }
-function oc06(routes = SRC.routes, pages = PAGES.map((x) => SRC[`page:${x}`]), guard = SRC.guard, v3 = null) {
+function oc06(routes = SRC.routes, S = SRC) {
   const p = [];
-  for (const [i, x] of PAGES.entries()) {
+  // the signed-in URL list is UNCHANGED (owner decision (1), 25 Dec 2026): the 5 old sub-pages with their flags, the 8 v3 URLs
+  for (const x of PAGES) {
     const flag = x === 'username' ? 'isProfilesEnabled' : 'isOnboardingEnabled';
     if (!new RegExp(`\\{ route: "/settings/${x}", enabled: \\(\\) => ${flag}\\(\\) \\}`).test(routes)) p.push(`/settings/${x} not in SIGNED_IN_ROUTES with ${flag}`);
-    if (!new RegExp(`await settingsPage\\("/settings/${x}"${x === 'username' ? ', "profiles"' : ''}\\)`).test(pages[i])) p.push(`/settings/${x}: no guard`);
-    if (!/robots: \{ index: false, follow: false \}/.test(pages[i])) p.push(`/settings/${x}: indexable`);
   }
-  for (const [route] of V3_PAGES) {
-    const src = (v3 && v3[route]) ?? SRC[`v3:${route}`];
-    if (!new RegExp(`\\{ route: "${route}", enabled: \\(\\) => isProfilesEnabled\\(\\) \\}`).test(routes)) p.push(`${route} not in SIGNED_IN_ROUTES with isProfilesEnabled`);
-    if (!new RegExp(`await settingsCategoryPage\\("${route}"\\)`).test(src)) p.push(`${route}: no guard`);
-    if (!/robots: \{ index: false, follow: false \}/.test(src)) p.push(`${route}: indexable`);
-    if (/createAdminServerSupabaseClient|\.rpc\(/.test(src)) p.push(`${route}: service role / rpc`);
+  for (const route of V3_ROUTES) if (!new RegExp(`\\{ route: "${route}", enabled: \\(\\) => isProfilesEnabled\\(\\) \\}`).test(routes)) p.push(`${route} not in SIGNED_IN_ROUTES with isProfilesEnabled`);
+  // ONBOARD-FIX-1: each URL is served by the one Settings page (an old sub-page = its category + popup; avatar → Profile)
+  const want = { exams: 'window:preparation:addExam', username: 'window:account:courageId', 'study-plan': 'window:preparation:studyTime', about: 'window:privacy:personal', avatar: 'redirect:/profile?edit=1', profile: 'window:privacy:' };
+  const got = (seg) => { const r = SECTIONS.parseSection(seg); return r.kind === 'window' ? `window:${r.category ?? ''}:${r.popup ?? ''}` : r.kind === 'redirect' ? `redirect:${r.to}` : r.kind; };
+  for (const [x, w] of Object.entries(want)) if (got([x]) !== w) p.push(`/settings/${x} → ${got([x])}, want ${w}`);
+  for (const c of ['account', 'preparation', 'privacy', 'billing', 'notifications', 'help']) if (got([c]) !== `window:${c}:`) p.push(`/settings/${c} → ${got([c])}`);
+  if (got([]) !== 'window::' || got(['nope']) !== 'notFound' || got(['account', 'x']) !== 'notFound') p.push('unknown sections must be "not found"');
+  for (const k of ['page', 'popup', 'popupSection']) {
+    const src = S[`settings:${k}`];
+    if (!/if \(!isProfilesEnabled\(\)\) notFound\(\);/.test(src) || !/return await renderSettings\(/.test(src)) p.push(`${SETTINGS_FILES[k]}: flag → 404 + the awaited guard`);
+    if (/createAdminServerSupabaseClient|\.rpc\(/.test(src)) p.push(`${SETTINGS_FILES[k]}: service role / rpc`);
   }
-  if (!/export async function settingsCategoryPage\(path: string\)[\s\S]*?await sessionUser\(path, "profiles"\)/.test(guard)) p.push('settingsCategoryPage: not behind the profiles flag + session');
-  const old = SRC.oldProfile;
-  if (!/if \(!isProfilesEnabled\(\)\) notFound\(\);\s*const session = await getSessionState[\s\S]*?session\.state === "none"\) redirect\(`\/auth\/login\?next=[\s\S]*?redirect\("\/settings\/privacy"\);/.test(old)) p.push('/settings/profile: flag + session before the redirect to Settings › Privacy');
-  if (!/notFound\(\)/.test(guard) || !/session\.state === "none"\) redirect\(`\/auth\/login\?next=\$\{encodeURIComponent\(path\)\}`\)/.test(guard)) p.push('guard: 404 / sign-in redirect');
+  if (!/robots: \{ index: false, follow: false \}/.test(S['settings:page']) || !/robots: \{ index: false, follow: false \}/.test(S.profilePage)) p.push('a Settings / Profile page is indexable');
+  const route = noComments(S.settingsRoute);
+  if (!/if \(s\.kind === "notFound"\) notFound\(\);/.test(route) || !/await requireSettingsSession\(path\);\s*redirect\(s\.to\);/.test(route) || !/const data = await settingsWindowPage\(path\);/.test(route)) p.push('renderSettings: unknown → 404; the redirect only after the session guard; the window only after settingsWindowPage');
+  if (!/await settingsCategoryPage\("\/profile"\)/.test(S.profilePage)) p.push('/profile: no guard');
+  const guard = S.guard;
+  if (!/async function sessionUser\(path: string\) \{\s*if \(!isProfilesEnabled\(\)\) notFound\(\);/.test(guard)) p.push('guard: not behind the profiles flag');
+  for (const fn of ['requireSettingsSession', 'settingsCategoryPage', 'settingsWindowPage']) if (!new RegExp(`export async function ${fn}\\(path: string\\)[^\\n]*\\{\\n\\s*(?:await sessionUser\\(path\\)|const \\{ supabase, user \\} = await sessionUser\\(path\\))`).test(guard)) p.push(`${fn}: the session guard is not first`);
+  if (!/session\.state === "none"\) redirect\(`\/auth\/login\?next=\$\{encodeURIComponent\(path\)\}`\)/.test(guard)) p.push('guard: 404 / sign-in redirect');
   if (/createAdminServerSupabaseClient/.test(guard + SRC.server)) p.push('the service role in the settings reads');
   return p;
 }
@@ -296,7 +325,8 @@ function oc09(copy = SRC.copy, ui = settingsUi()) {
   const dev = [...all.matchAll(/[\u0900-\u097F]+/g)].map((m) => m[0]);
   if (JSON.stringify([...new Set(dev)]) !== JSON.stringify(['हिंदी'])) p.push(`Devanagari other than the medium value: ${[...new Set(dev)].join(' ')}`);
   if (/\bcoins?\b|\+\s?50\b/i.test(all)) p.push('coins / +50 shown before coins are live');
-  for (const k of ['exams', 'username', 'studyPlan', 'about', 'avatar']) if (!new RegExp(`${k}: \\{\\n    title: "[^"]+",\\n    sub(?:Free)?: "`).test(copy)) p.push(`${k}: no one-line why`);
+  // ONBOARD-FIX-1: every edit popup opens with its one line why
+  for (const k of ['courageIdPopup', 'studyTime', 'examDates', 'languagePopup', 'personalPopup', 'editProfile']) if (!new RegExp(`${k}: \\{\\n    title: "[^"]+",\\n    sub: "`).test(copy)) p.push(`${k}: no one-line why`);
   if (/hurry|last chance|don't miss|only \d+ left/i.test(all)) p.push('urgency copy');
   return p;
 }
@@ -309,23 +339,18 @@ function oc10(ci = SRC.ci, pin = SRC.pin) {
 
 function oc11(S = SRC) {
   const p = [];
-  const shell = noComments(S.shell);
-  const branch = shell.match(/if \(account && isSettingsFocus\(pathname\)\) \{([\s\S]*?)\n  \}/);
-  if (!branch || /<main/.test(branch[1]) || !/\{skip\}/.test(branch[1])) p.push('AppShell: the settings branch must render the skip link and the page only (no shell, no <main>)');
-  if (!/export function isSettingsFocus\(pathname: string\): boolean \{[\s\S]*?p === "\/settings" \|\| p\.startsWith\("\/settings\/"\) \|\| p === "\/profile"/.test(S.studentNav)) p.push('isSettingsFocus: /settings, /settings/*, /profile');
-  const chrome = noComments(S.chrome);
-  if ((chrome.match(/<main id="main-content" tabIndex=\{-1\}/g) || []).length !== 1 || !/<SettingsTopBar /.test(chrome) || !/<StudentFooter \/>/.test(chrome)) p.push('settings chrome: top bar + ONE <main> + footer');
-  if (/createAdminServerSupabaseClient/.test(chrome) || !/\.eq\("id", access\.user\.id\)/.test(chrome)) p.push('settings chrome reads more than the own row');
-  if (!/href=\{HOME_PATH\}|href="\/dashboard"/.test(S.topBar) || !/Back to Home|backHome/.test(S.topBar) || !/<CourageAvatar /.test(S.topBar)) p.push('top bar: Back to Home + avatar');
+  // ONBOARD-FIX-1: no own frame any more — Settings and Profile render inside THE app shell (one header, one footer)
+  if (/isSettingsFocus|SettingsChrome|SettingsTopBar/.test(noComments(S.shell) + noComments(S.studentNav))) p.push('AppShell: a separate Settings frame is back (two headers / footers depending on how you arrive)');
   const nav = noComments(S.studentNav);
   if (/studyPreferences|Study preferences/.test(nav) || !/key: "profile", href: "\/profile"/.test(nav) || !/key: "settings", href: "\/settings"/.test(nav)) p.push('avatar menu: Profile → /profile, Settings → /settings, no Study preferences');
-  const so = noComments(S.signOutAll);
-  if (!/import \{ logoutAction \} from "@\/app\/\(site\)\/auth\/actions";/.test(so) || !/<form action=\{logoutAction\}/.test(so) || !/useState\(false\)/.test(so) || (so.match(/<form /g) || []).length !== 1) p.push('Sign out of all devices: THE existing logoutAction, behind a confirm step');
-  if (!/href="\/auth\/forgot-password"/.test(S.views)) p.push('password row: the reset e-mail (today)');
-  if (!/<PrivacySettingsSection \/>/.test(S['v3:/settings/privacy'])) p.push('Privacy: PRIVACY-1 block not reused');
-  const all = [S.copy, ...settingsUi().map(([, x]) => x), ...V3_PAGES.map(([r]) => S[`v3:${r}`])].join('\n');
+  const acc = noComments(S.accountPane);
+  const so = (acc.match(/<Popup name="sign-out-all"[\s\S]*?<\/Popup>/) || [''])[0];
+  if (!/import \{ logoutAction \} from "@\/app\/\(site\)\/auth\/actions";/.test(acc) || !/<form action=\{logoutAction\}/.test(so) || (acc.match(/<form /g) || []).length !== 1 || !/open=\{popup === "signOutAll"\}/.test(so)) p.push('Sign out of all devices: THE existing logoutAction, behind a confirm popup');
+  if (!/href="\/auth\/forgot-password"/.test(acc)) p.push('password row: the reset e-mail (today)');
+  if (!/isAccountDeletionEnabled\(\) \? \(\s*<PrivacySettingsSection \/>/.test(S.dangerZone)) p.push('Danger zone: PRIVACY-1 block not reused');
+  const all = [S.copy, ...settingsUi().map(([, x]) => x), ...Object.keys(SETTINGS_FILES).map((k) => S[`settings:${k}`])].join('\n');
   if (/8 years|eight years/i.test(all)) p.push('"8 years" in Settings');
-  if (!/stats\.accuracy !== null/.test(S.profileView) || !/data-profile-stats="empty"/.test(S.profileView) || /Math\.random|\b(?:mocks|streak|lessons): \d+/.test(noComments(S.profileView))) p.push('Profile stats: real data or an empty state');
+  if (!/loadStreak\(supabase, user\.id\)/.test(S.profilePage) || /Math\.random|\bstreak=\{\d+\}|\b(?:mocks|streak|lessons): \d+/.test(noComments(S.profileView) + noComments(S.profilePage))) p.push('Profile: the streak from own rows (never an invented number)');
   const uf = noComments(S.usernameForm);
   if (!/const hint = local !== "OK" \? \(settled \? USERNAME_COPY\.results\[local\] : null\)/.test(uf) || !/useState\(false\);/.test(uf)) p.push('username form: a rule error before the student edits / while typing');
   return p;
@@ -365,12 +390,12 @@ const CHECKS = [
   ['OC-03 study-plan rules = the SQL (minutes, picks, 30 Feb, 3-year edge, official wins)', () => oc03()],
   ['OC-04 avatar: 10 animals, no tiger, default = username animal, initials from the username only; settings rows', () => oc04()],
   ['OC-05 actions: session first, session user only, no service role, approved columns only, fixed codes', () => oc05()],
-  ['OC-06 pages: guard + 404 + sign-in; the 5 routes in SIGNED_IN_ROUTES with their flags', () => oc06()],
+  ['OC-06 pages: the signed-in list unchanged; one Settings page + popup, guard + 404 + sign-in; every old URL served', () => oc06()],
   ['OC-07 art: generated module, one component, Cub only, no colour literal elsewhere, no design HTML in git', () => oc07()],
   ['OC-08 fixture: build-only, 404 on production, no session / database read', () => oc08()],
   ['OC-09 copy: English menus (Devanagari = "हिंदी" only), no coins, one line why', () => oc09()],
   ['OC-10 wiring: CI offline list + CI-SPEED-1 pin', () => oc10()],
-  ['OC-11 v3: own page outside the shell, avatar menu, sign out all = logoutAction + confirm, reset e-mail, PRIVACY-1 block, no "8 years", real stats, no early username error', () => oc11()],
+  ['OC-11 v4: inside the app shell, avatar menu, sign out all = logoutAction + confirm popup, reset e-mail, PRIVACY-1 block, no "8 years", real streak, no early username error', () => oc11()],
   ['OC-12 generators: TS + SQL never produce a name that fails the rules', () => oc12()],
 ];
 
@@ -388,12 +413,12 @@ const NCS = [
   ['N-7 rollback without the revoke → OC-01', () => oc01(SRC.mig, brk(SRC.rb, 'REVOKE UPDATE (qualification, home_state, avatar_choice) ON public.user_profiles FROM authenticated;', ''))],
   ['N-8 max raised by 2 → OC-02', () => oc02(brk(SRC.allow, `"total": ${JSON.parse(SRC.allow).max.total}`, `"total": ${JSON.parse(SRC.allow).max.total + 1}`))],
   ['N-9 the entry open to anon → OC-02', () => oc02(SRC.allow.replace(/("fn_save_study_plan\(p_daily_minutes integer, p_own_exam_dates jsonb\)": \{\s*"class": "A",\s*"client": \[\s*"authenticated")/, '$1, "anon"'))],
-  ['N-10 an action taking a user id → OC-05', () => oc05(brk(SRC.actions, 'export async function saveAvatarAction(input: { choice: unknown })', 'export async function saveAvatarAction(input: { choice: unknown }, userId?: string)'))],
+  ['N-10 an action taking a user id → OC-05', () => oc05(brk(SRC.actions, 'export async function saveProfileAction(input: { choice: unknown; displayName: unknown })', 'export async function saveProfileAction(input: { choice: unknown; displayName: unknown }, userId?: string)'))],
   ['N-11 an action using the service role → OC-05', () => oc05(brk(SRC.actions, 'import { createServerSupabaseClient } from "@/lib/supabase/server";', 'import { createServerSupabaseClient, createAdminServerSupabaseClient } from "@/lib/supabase/server";'))],
   ['N-12 a profile update writing username → OC-05', () => oc05(brk(SRC.actions, '.update({ avatar_choice: input.choice,', '.update({ avatar_choice: input.choice, username: "x",'))],
-  ['N-13 a profile update without the own-row filter → OC-05', () => oc05(brk(SRC.actions, '{ count: "exact" })\n    .eq("id", s.userId);\n  if (error || count !== 1) {\n    console.error("[settings] avatar', '{ count: "exact" });\n  if (error || count !== 1) {\n    console.error("[settings] avatar'))],
+  ['N-13 a profile update without the own-row filter → OC-05', () => oc05(brk(SRC.actions, '{ count: "exact" })\n    .eq("id", s.userId);\n  if (error || count !== 1) {\n    console.error("[settings] profile', '{ count: "exact" });\n  if (error || count !== 1) {\n    console.error("[settings] profile'))],
   ['N-14 a route dropped from SIGNED_IN_ROUTES → OC-06', () => oc06(brk(SRC.routes, '  { route: "/settings/avatar", enabled: () => isOnboardingEnabled() },\n', ''))],
-  ['N-15 a page without the guard → OC-06', () => oc06(SRC.routes, PAGES.map((x, i) => (i === 2 ? brk(SRC[`page:${x}`], 'await settingsPage("/settings/study-plan")', 'await Promise.resolve(null as never)') : SRC[`page:${x}`])))],
+  ['N-15 the popup page without the flag → OC-06', () => oc06(SRC.routes, { ...SRC, 'settings:popupSection': brk(SRC['settings:popupSection'], 'if (!isProfilesEnabled()) notFound();', '') })],
   ['N-16 a colour literal in the avatar component → OC-07', () => oc07(SRC.art, SRC.comp.replace('className="fill-cl-blue-tint"', 'fill="#EEF0FF"'))],
   ['N-17 tiger art → OC-07', () => oc07(SRC.art.replace('  butterfly: {', '  tiger: {\n  },\n  butterfly: {'))],
   ['N-18 the fixture without its production guard → OC-08', () => oc08(brk(SRC.fixture, 'if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();', ''))],
@@ -402,15 +427,19 @@ const NCS = [
   ['N-21 the language action writes username too → OC-05', () => oc05(brk(SRC.actions, '.update({ language_preference: input.language }', '.update({ language_preference: input.language, username: "x" }'))],
   ['N-22 another action writes language_preference → OC-05', () => oc05(brk(SRC.actions, '.update({ avatar_choice: input.choice,', '.update({ avatar_choice: input.choice, language_preference: "hi",'))],
   ['N-23 a v3 route dropped from SIGNED_IN_ROUTES → OC-06', () => oc06(brk(SRC.routes, '  { route: "/profile", enabled: () => isProfilesEnabled() },\n', ''))],
-  ['N-24 a category page without the guard → OC-06', () => oc06(SRC.routes, undefined, SRC.guard, { '/settings/billing': brk(SRC['v3:/settings/billing'], 'await settingsCategoryPage("/settings/billing")', 'await Promise.resolve(null as never)') })],
-  ['N-25 the old /settings/profile redirects without the session check → OC-06', () => { const keep = SRC.oldProfile; SRC.oldProfile = brk(keep, 'if (session.state === "none")', 'if (false)'); try { return oc06(); } finally { SRC.oldProfile = keep; } }],
-  ['N-26 the settings branch keeps the dashboard <main> → OC-11', () => oc11({ ...SRC, shell: brk(SRC.shell, '        {skip}\n        {content}\n', '        {skip}\n        <main id="main-content" tabIndex={-1}>{content}</main>\n') })],
+  ['N-24 the window drawn before the session guard → OC-06', () => oc06(SRC.routes, { ...SRC, settingsRoute: brk(SRC.settingsRoute, 'const data = await settingsWindowPage(path);', 'const data = {} as never;') })],
+  ['N-25 /settings/avatar redirects without the session check → OC-06', () => oc06(SRC.routes, { ...SRC, settingsRoute: brk(SRC.settingsRoute, '    await requireSettingsSession(path);', '') })],
+  ['N-26 a separate Settings frame back in the app shell → OC-11', () => oc11({ ...SRC, shell: SRC.shell + '\nif (account && isSettingsFocus(pathname)) {}' })],
   ['N-27 "Study preferences" back in the avatar menu → OC-11', () => oc11({ ...SRC, studentNav: brk(SRC.studentNav, 'key: "settings", href: "/settings"', 'key: "studyPreferences", href: "/onboarding"') })],
-  ['N-28 sign out of all devices without the confirm step → OC-11', () => oc11({ ...SRC, signOutAll: brk(SRC.signOutAll, 'useState(false)', 'useState(true)') })],
+  ['N-28 sign out of all devices without the confirm popup → OC-11', () => oc11({ ...SRC, accountPane: brk(SRC.accountPane, 'open={popup === "signOutAll"}', 'open') })],
   ['N-29 "8 years" back in the delete note → OC-11', () => oc11({ ...SRC, copy: SRC.copy + '\nconst x = "kept for 8 years";' })],
   ['N-30 a rule error shown before the student edits → OC-11', () => oc11({ ...SRC, usernameForm: brk(SRC.usernameForm, '(settled ? USERNAME_COPY.results[local] : null)', 'USERNAME_COPY.results[local]') })],
   ['N-31 the TS generator returns without the rule check → OC-12', () => oc12(brk(SRC.username, 'if (checkUsername(name) === "OK") return name;', 'return name;'), S12.sql, { ...USER, autoUsernameCandidate: (r = Math.random, d = 4) => { const a = USER.AUTO_ANIMALS[Math.min(9, Math.floor(r() * 10))]; return `${a}_${String(Math.floor(r() * 10 ** d)).padStart(d, '0')}`; } })],
   ['N-32 the SQL generator exits without the rule check → OC-12', () => oc12(SRC.username, brk(S12.sql, "EXIT WHEN public.fn_username_rule_check(v_name) = 'OK'\n              AND", 'EXIT WHEN'))],
+  ['N-34 another action writes full_name → OC-05', () => oc05(brk(SRC.actions, '.update({ qualification: q as Qualification | null,', '.update({ full_name: "x", qualification: q as Qualification | null,'))],
+  ['N-35 the display name saved uncleaned → OC-05', () => oc05(brk(SRC.actions, 'const name = cleanDisplayName(input?.displayName);', 'const name = String(input?.displayName);'))],
+  ['N-36 an unknown section served → OC-06', () => { const keep = SECTIONS.parseSection; SECTIONS.parseSection = (seg) => (seg && seg[0] === 'nope' ? { kind: 'window', category: 'account', popup: null } : keep(seg)); try { return oc06(); } finally { SECTIONS.parseSection = keep; } }],
+  ['N-37 the Danger zone without the PRIVACY-1 block → OC-11', () => oc11({ ...SRC, dangerZone: brk(SRC.dangerZone, '<PrivacySettingsSection />', '<span />') })],
   ['N-33 the pending_migration marker left after the apply → OC-02', () => oc02(brk(SRC.allow, '"search_path": "\\"\\"",\n   "reason": "client entrypoint (ONBOARD-1 Phase C', '"search_path": "\\"\\"",\n   "pending_migration": "20261221000183_onboard_1_c.sql",\n   "reason": "client entrypoint (ONBOARD-1 Phase C'))],
 ];
 

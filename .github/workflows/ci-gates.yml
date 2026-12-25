@@ -204,6 +204,8 @@ jobs:
           q ONBOARD-1-SELFTEST node scripts/test_onboard1.cjs --self-test || fail=1
           q ONBOARD-1-C node scripts/test_onboard1_c.cjs || fail=1
           q ONBOARD-1-C-SELFTEST node scripts/test_onboard1_c.cjs --self-test || fail=1
+          q ONBOARD-FIX-1 node scripts/test_onboard_fix1.cjs || fail=1
+          q ONBOARD-FIX-1-SELFTEST node scripts/test_onboard_fix1.cjs --self-test || fail=1
           q RBAC-178 node scripts/test_rbac_178.cjs || fail=1
           q RBAC-179 node scripts/test_rbac_179.cjs || fail=1
           q RBAC-RA node scripts/test_rbac_ra.cjs || fail=1

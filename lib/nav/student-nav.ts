@@ -65,7 +65,7 @@ export interface AccountView {
   name: string;
   isStaff: boolean;
   profile?: boolean;
-  /** ONBOARD-1 Phase C v3: the Settings page (its own page outside the dashboard shell) */
+  /** the Settings window (ONBOARD-FIX-1: a popup over the current page; /settings is also a page in this shell) */
   settings?: boolean;
 }
 
@@ -101,11 +101,6 @@ export function accountLinks(t: NavLabels, a: AccountView, f: StudentFlags, shee
 
 /** Spec §3 exam focus: a live attempt shows only the exam console — no visitor header, sidebar or bottom bar. */
 export const EXAM_FOCUS_ROUTES: readonly RegExp[] = [/^\/mock-tests\/[^/]+\/take(?:\/|$)/, /^\/live-tests\/[^/]+\/take(?:\/|$)/];
-/** ONBOARD-1 Phase C v3: Settings and Profile are their own pages outside the dashboard shell (a slim top bar: logo, Back to Home, avatar). */
-export function isSettingsFocus(pathname: string): boolean {
-  const p = pathname.split(/[?#]/)[0] || "/";
-  return p === "/settings" || p.startsWith("/settings/") || p === "/profile";
-}
 export function isExamFocus(pathname: string): boolean {
   const p = pathname.split(/[?#]/)[0] || "/";
   return EXAM_FOCUS_ROUTES.some((r) => r.test(p));

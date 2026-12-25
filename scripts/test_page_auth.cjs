@@ -135,6 +135,16 @@ async function firesWith(label, file, mutate, fn, also = {}) {
 }
 
 // ---------- inventory ----------
+/**
+ * ONBOARD-FIX-1 (owner-approved 25 Dec 2026, decision (1)): the signed-in URL list is unchanged; only the route → file map
+ * changed. ONE optional catch-all page (app/(site)/settings/[[...section]]/page.tsx) now serves the 13 Settings URLs that
+ * had their own files; the delete screens keep theirs (a static page wins, as in Next). Pinned here: any other URL moving
+ * onto the catch-all fails P-01. The Settings popup = 2 intercepting pages in the @modal slot (they add no URL; they
+ * render the same /settings URLs on a click from another page) — each must refuse a signed-out visitor too (P-08).
+ */
+const CATCH_ALL = 'app/(site)/settings/[[...section]]/page.tsx';
+const CATCH_ALL_URLS = ['/settings', '/settings/about', '/settings/account', '/settings/avatar', '/settings/billing', '/settings/exams', '/settings/help', '/settings/notifications', '/settings/preparation', '/settings/privacy', '/settings/profile', '/settings/study-plan', '/settings/username'];
+const INTERCEPTS = { 'app/(site)/@modal/(.)settings/page.tsx': {}, 'app/(site)/@modal/(.)settings/[section]/page.tsx': { section: 'account' } };
 function appPages() {
   const out = [];
   (function walk(d) {
@@ -145,11 +155,28 @@ function appPages() {
   })('app');
   return out;
 }
-const PAGES = appPages();
+/** an optional catch-all page serves each listed URL under its prefix that has no page of its own */
+function expandCatchAll(files, listed) {
+  const own = new Set(files.map((p) => p.route));
+  const out = [];
+  for (const p of files) {
+    if (/^@/.test(p.route.split('/')[1] || '')) continue; // a parallel-route slot: no URL of its own (INTERCEPTS)
+    const m = p.route.match(/^(.*)\/\[\[\.\.\.([^\]]+)\]\]$/);
+    if (!m) { out.push(p); continue; }
+    for (const r of listed) {
+      if ((r === m[1] || r.startsWith(`${m[1]}/`)) && !own.has(r)) out.push({ file: p.file, route: r, params: { [m[2]]: r.slice(m[1].length).split('/').filter(Boolean) } });
+    }
+  }
+  return out;
+}
+const ALL_FILES = appPages();
+const SLOT_PAGES = ALL_FILES.filter((p) => /^\/@/.test(p.route)).map((p) => p.file).sort();
+const PAGES_RAW = ALL_FILES;
 const LIST = 'lib/auth/signed-in-routes.ts';
 const MW = 'lib/supabase/middleware.ts';
 const GUARD = 'lib/auth/require-faculty.ts';
 const SIGNED_IN = fresh(LIST).SIGNED_IN_ROUTES;
+const PAGES = expandCatchAll(PAGES_RAW, SIGNED_IN.map((r) => r.route));
 const isAdmin = (r) => r === '/admin' || r.startsWith('/admin/');
 const isFaculty = (r) => r === '/faculty' || r.startsWith('/faculty/');
 function inventory(pages, signedIn, pub) {
@@ -165,9 +192,19 @@ function inventory(pages, signedIn, pub) {
 /** /mistakes/[id] → /mistakes/<uuid> */
 const sample = (route) => route.replace(/\[\.\.\.[^\]]+\]/g, 'a/b').replace(/\[[^\]]+\]/g, Z);
 
-test(`P-01 inventory: all ${PAGES.length} pages are admin, faculty, signed-in or public; 3 negative controls`, async () => {
+function checkCatchAll(pages, slotPages) {
+  const served = pages.filter((p) => p.file === CATCH_ALL).map((p) => p.route).sort();
+  assert(JSON.stringify(served) === JSON.stringify(CATCH_ALL_URLS), `the Settings catch-all serves ${served}, pinned ${CATCH_ALL_URLS}`);
+  const other = pages.filter((p) => p.file !== CATCH_ALL && /\[\[\.\.\./.test(p.file)).map((p) => p.file);
+  assert(!other.length, `an unreviewed optional catch-all page: ${[...new Set(other)]}`);
+  assert(JSON.stringify(slotPages) === JSON.stringify(Object.keys(INTERCEPTS).sort()), `parallel-route pages ${slotPages}, reviewed ${Object.keys(INTERCEPTS)}`);
+}
+test(`P-01 inventory: all ${PAGES.length} pages are admin, faculty, signed-in or public; 5 negative controls`, async () => {
   assert(PAGES.length >= 150, `only ${PAGES.length} pages found`);
   inventory(PAGES, SIGNED_IN, PUBLIC);
+  checkCatchAll(PAGES, SLOT_PAGES);
+  await fires('a public URL moved onto the Settings catch-all', () => checkCatchAll(expandCatchAll(PAGES_RAW, [...SIGNED_IN.map((r) => r.route), '/settings/x']), SLOT_PAGES));
+  await fires('a new unreviewed popup page', () => checkCatchAll(PAGES, [...SLOT_PAGES, 'app/(site)/@modal/(.)billing/page.tsx'].sort()));
   await fires('a new page nobody classified', () => inventory([...PAGES, { file: 'x', route: '/my-notes' }], SIGNED_IN, PUBLIC));
   await fires('/billing dropped from the list', () => inventory(PAGES, SIGNED_IN.filter((r) => r.route !== '/billing'), PUBLIC));
   await fires('a listed page that does not exist', () => inventory(PAGES, [...SIGNED_IN, { route: '/gone' }], PUBLIC));
@@ -252,12 +289,13 @@ test('P-07 session cannot be read: /faculty refused; /admin exactly as before; s
 });
 
 // ---------- the middleware skipped ----------
-const fileOf = (route) => PAGES.find((p) => p.route === route).file;
-async function runPage(file, auth) {
+const pageOf = (route) => PAGES.find((p) => p.route === route);
+const fileOf = (route) => pageOf(route).file;
+async function runPage(file, auth, given) {
   state.auth = auth;
   state.calls = [];
-  const route = PAGES.find((p) => p.file === file).route;
-  const params = Object.fromEntries([...route.matchAll(/\[([^\]]+)\]/g)].map((m) => [m[1], Z]));
+  const route = (PAGES.find((p) => p.file === file) || { route: '' }).route;
+  const params = given || Object.fromEntries([...route.matchAll(/\[([^\]]+)\]/g)].map((m) => [m[1], Z]));
   let out;
   try {
     const Page = fresh(file).default;
@@ -274,7 +312,7 @@ async function runPage(file, auth) {
 const PROMPT = new Set(['/memory-lock', '/practice/session']);
 async function checkPageRefuses(route) {
   flags(true);
-  const r = await runPage(fileOf(route), NONE);
+  const r = await runPage(fileOf(route), NONE, pageOf(route).params);
   if (r.error && /SETUP/.test(r.error.message)) throw r.error;
   assert(!r.calls.length, `${route}: read data while signed out: ${r.calls}`);
   assert(!r.error, `${route}: threw ${r.error && r.error.message}`);
@@ -285,9 +323,19 @@ const GUARDED = [...SIGNED_IN.map((r) => r.route), ...PAGES.filter((p) => isFacu
 test('P-08 MIDDLEWARE SKIPPED: every signed-in page refuses a signed-out visitor itself, before any data call', async () => {
   const bad = [];
   for (const r of GUARDED) await checkPageRefuses(r).catch((e) => bad.push(e.message));
+  for (const [file, params] of Object.entries(INTERCEPTS)) await checkInterceptRefuses(file, params).catch((e) => bad.push(e.message));
   assert(!bad.length, bad.join(' | '));
-  return `${GUARDED.length} pages`;
+  await firesWith('the Settings popup without the session guard', 'lib/settings/page.ts', (s) => s.replace('if (session.state === "none") redirect(', 'if (false) redirect('), () => checkInterceptRefuses(Object.keys(INTERCEPTS)[1], { section: 'account' }));
+  return `${GUARDED.length} pages (${CATCH_ALL_URLS.length} on the Settings catch-all) + ${Object.keys(INTERCEPTS).length} popup pages; 1 negative control`;
 });
+/** ONBOARD-FIX-1: a popup (intercepting) page, signed out: refused before any data call, like the page it overlays */
+async function checkInterceptRefuses(file, params) {
+  flags(true);
+  const r = await runPage(file, NONE, params);
+  assert(!r.calls.length, `${file}: read data while signed out: ${r.calls}`);
+  assert(!r.error, `${file}: threw ${r.error && r.error.message}`);
+  assert(r.redirect && r.redirect.startsWith('/auth/login?next='), `${file}: rendered for a signed-out visitor`);
+}
 test('P-09 negative control of P-08: with its guard removed, each of the pages this lane guards is caught', async () => {
   const lane = GUARDED.filter((r) => /PAGE-AUTH-REDIRECTS/.test(read(fileOf(r))));
   assert(lane.length === 16, `expected 16 pages guarded by this lane, found ${lane.length}: ${lane}`);
@@ -301,7 +349,7 @@ test('P-09 negative control of P-08: with its guard removed, each of the pages t
 });
 test('P-10 an outage with the middleware skipped: the pages show the retry state or refuse; no data call', async () => {
   for (const r of GUARDED) {
-    const g = await runPage(fileOf(r), DOWN);
+    const g = await runPage(fileOf(r), DOWN, pageOf(r).params);
     assert(!g.error && !g.calls.length, `${r}: ${g.error ? g.error.message : g.calls}`);
     if (isFaculty(r)) assert(g.redirect && g.redirect.startsWith('/auth/unavailable?next='), `${r}: not refused`);
   }

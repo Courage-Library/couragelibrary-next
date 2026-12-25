@@ -155,26 +155,27 @@ export function nextChangeAllowedAt(changedAt: string | null, now: Date = new Da
   return next.getTime() > now.getTime() ? next : null;
 }
 
+/** ONBOARD-FIX-1 (owner, mockup v4): students see "Courage ID" — the username keeps its name in code and the database. */
 export const USERNAME_COPY = {
-  rules: `${USERNAME_MIN}–${USERNAME_MAX} characters: lowercase letters, numbers and "_", starting with a letter. Others see only your username — never your name, e-mail or phone. Your first change is free; after that you can change it once every ${USERNAME_CHANGE_DAYS} days.`,
+  rules: `${USERNAME_MIN}–${USERNAME_MAX} characters: lowercase letters, numbers and "_", starting with a letter. Others see only your Courage ID — never your name, e-mail or phone. Your first change is free; after that you can change it once every ${USERNAME_CHANGE_DAYS} days.`,
   results: {
-    SET: "Username saved.",
-    UNCHANGED: "That is already your username.",
+    SET: "Courage ID saved.",
+    UNCHANGED: "That is already your Courage ID.",
     INVALID_FORMAT: `Use ${USERNAME_MIN}–${USERNAME_MAX} characters: lowercase letters, numbers or "_" (not two "_" in a row, not at the end), starting with a letter.`,
-    NOT_ALLOWED: "This username is not allowed (official names, rude words, phone numbers and e-mail addresses cannot be used). Please choose another.",
-    TAKEN: "This username is not available. Please choose another.",
-    TOO_SOON: `You can change your username once every ${USERNAME_CHANGE_DAYS} days.`,
-    NOT_SIGNED_IN: "Sign in to choose a username.",
-    FAILED: "Could not save your username. Please try again.",
+    NOT_ALLOWED: "This Courage ID is not allowed (official names, rude words, phone numbers and e-mail addresses cannot be used). Please choose another.",
+    TAKEN: "This Courage ID is not available. Please choose another.",
+    TOO_SOON: `You can change your Courage ID once every ${USERNAME_CHANGE_DAYS} days.`,
+    NOT_SIGNED_IN: "Sign in to choose a Courage ID.",
+    FAILED: "Could not save your Courage ID. Please try again.",
   } as Record<string, string>,
   /** USERNAME-1: the availability check answers yes / no only */
   availability: {
     AVAILABLE: "Available.",
     NOT_AVAILABLE: "Not available. Please choose another.",
     INVALID_FORMAT: `Use ${USERNAME_MIN}–${USERNAME_MAX} characters: lowercase letters, numbers or "_", starting with a letter.`,
-    NOT_ALLOWED: "This username is not allowed. Please choose another.",
+    NOT_ALLOWED: "This Courage ID is not allowed. Please choose another.",
     RATE_LIMITED: "Too many checks. Please wait a minute.",
-    NOT_SIGNED_IN: "Sign in to check a username.",
+    NOT_SIGNED_IN: "Sign in to check a Courage ID.",
     FAILED: "Could not check right now. Please try again.",
   } as Record<string, string>,
 } as const;

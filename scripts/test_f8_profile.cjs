@@ -143,7 +143,8 @@ const MIG = 'supabase/migrations/20261025000096_f8_profile_username.sql';
     assert(JSON.stringify(p) === JSON.stringify({ username: 'ram_kumar', memberSince: '2026-09-01T00:00:00Z' }), JSON.stringify(p));
     assert(JSON.stringify(filters) === JSON.stringify([['select', 'username, created_at'], ['eq', 'username', 'ram_kumar'], ['eq', 'profile_public', true], ['not', 'adult_confirmed_at', 'is', null]]), `only public + 18+, only 2 columns: ${JSON.stringify(filters)}`);
     assert((await S.loadPublicProfile('bad name!')) === null, 'invalid → null');
-    for (const f of ['app/(site)/u/[username]/page.tsx', 'app/(site)/settings/profile/page.tsx']) assert(/if \(!isProfilesEnabled\(\)\) notFound\(\);/.test(code(read(f))), `${f}: flag off → 404`);
+    // ONBOARD-FIX-1 (owner-approved 25 Dec 2026, path only, rule kept): /settings/profile is served by the one Settings page
+    for (const f of ['app/(site)/u/[username]/page.tsx', 'app/(site)/settings/[[...section]]/page.tsx', 'app/(site)/@modal/(.)settings/page.tsx', 'app/(site)/@modal/(.)settings/[section]/page.tsx']) assert(/if \(!isProfilesEnabled\(\)\) notFound\(\);/.test(code(read(f))), `${f}: flag off → 404`);
     // NAV-1 Stage B (re-pointed, rule kept; ONBOARD-1 Phase C v3, owner 24 Dec 2026: → the Profile page /profile): the Profile link is in THE student avatar menu / sheet, only with the flag
     const links = code(read('lib/nav/student-nav.ts'));
     assert(/if \(a\.profile\) out\.push\(\{ key: "profile", href: "\/profile", label: t\.profile \}\);/.test(links) && /profile: isProfilesEnabled\(\),/.test(read('components/shell/app-shell.tsx')) && /profile: account\.profile/.test(read('components/shell/app-shell.tsx')), 'menu link only with the flag');

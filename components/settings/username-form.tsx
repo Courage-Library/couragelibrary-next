@@ -7,17 +7,20 @@ import { SETTINGS_COPY } from "@/content/settings";
 import { checkUsername, normalizeUsername, nextChangeAllowedAt, USERNAME_CHANGE_DAYS, USERNAME_COPY } from "@/lib/profile/username";
 import { formatDateShort } from "@/lib/format";
 import { checkUsernameAvailabilityAction, setUsernameAction } from "@/app/(site)/settings/profile/actions";
-import { ScreenTitle, btnPrimary } from "./settings-frame";
+import { FIELD_ERROR_CLASS, FieldError } from "@/components/forms/form-error";
+import { PopupActions, PopupText } from "./popup";
+import { btn, btnPrimary, fieldLabel, hint as hintCls } from "./settings-ui";
 
 const C = SETTINGS_COPY.username;
 
 /**
- * ONBOARD-1 Phase C — Change username (mockup screen 3; decision 120). The rules are checked on the server (fn_set_username:
+ * ONBOARD-1 Phase C → ONBOARD-FIX-1 — Change Courage ID (decision 120; mockup v4: a popup in Settings › Account; students
+ * see "Courage ID", the column stays username). The rules are checked on the server (fn_set_username:
  * format, blocked words, 30-day limit, the 30-day hold on old names); the screen only gives an early answer. The live
  * check runs when typing pauses (the F8 / USERNAME-1 availability action: yes / no only, rate-limited). A blocked name gets
  * one plain line — never the rule or word that caught it.
  */
-export function UsernameForm({ username, usernameChangedAt }: { username: string | null; usernameChangedAt: string | null }) {
+export function UsernameForm({ username, usernameChangedAt, onClose }: { username: string | null; usernameChangedAt: string | null; onClose: () => void }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [avail, setAvail] = useState<string | null>(null);
@@ -55,9 +58,10 @@ export function UsernameForm({ username, usernameChangedAt }: { username: string
 
   const hint = local !== "OK" ? (settled ? USERNAME_COPY.results[local] : null) : avail && avail !== "AVAILABLE" ? USERNAME_COPY.availability[avail] ?? USERNAME_COPY.availability.FAILED : null;
 
+  const isError = !!hint;
   return (
-    <section aria-labelledby="username-title">
-      <ScreenTitle id="username-title" title={C.title} sub={lockedUntil ? C.subLocked(formatDateShort(lockedUntil)) : C.subFree} />
+    <>
+      <PopupText>{lockedUntil ? C.subLocked(formatDateShort(lockedUntil)) : SETTINGS_COPY.courageIdPopup.sub}</PopupText>
       <form
         noValidate
         onSubmit={(e) => {
@@ -76,10 +80,10 @@ export function UsernameForm({ username, usernameChangedAt }: { username: string
           });
         }}
       >
-        <label htmlFor="new-username" className="mb-1 mt-3 block text-body-sm font-semibold text-cl-charcoal">
+        <label htmlFor="new-username" className={fieldLabel}>
           {C.label}
         </label>
-        <div className={cn("flex min-h-12 items-center gap-2 rounded-control border-[1.5px] px-3", local !== "OK" || (avail && avail !== "AVAILABLE") ? "border-cl-line" : "border-cl-blue")}>
+        <div className={cn("flex min-h-[46px] items-center gap-1 rounded-control border bg-cl-cloud px-3 focus-within:border-cl-blue", isError && settled ? FIELD_ERROR_CLASS : "border-cl-line")}>
           <span aria-hidden="true" className="text-body text-cl-slate">
             @
           </span>
@@ -100,30 +104,33 @@ export function UsernameForm({ username, usernameChangedAt }: { username: string
             disabled={!!lockedUntil || pending}
             aria-describedby="username-rules username-hint"
             aria-invalid={(settled && local !== "OK") || undefined}
-            className="min-h-11 w-full min-w-0 bg-transparent text-body text-cl-charcoal outline-none placeholder:text-cl-slate disabled:cursor-not-allowed"
+            className="min-h-11 w-full min-w-0 bg-transparent text-base text-cl-charcoal outline-none placeholder:text-cl-slate disabled:cursor-not-allowed"
           />
           <span aria-live="polite" className="shrink-0 text-body-sm font-semibold text-cl-result-green-text">
             {checking ? <span className="font-normal text-cl-slate">{C.checking}</span> : avail === "AVAILABLE" ? C.available : null}
           </span>
         </div>
-        <p id="username-hint" className="mt-1.5 min-h-5 text-caption text-cl-charcoal">
-          {hint}
-        </p>
-        <ul id="username-rules" className="my-2 list-disc pl-4 text-caption text-cl-slate">
+        <div className="mt-1.5 min-h-5">{hint ? <FieldError id="username-hint">{hint}</FieldError> : <span id="username-hint" />}</div>
+        <ul id="username-rules" className={cn(hintCls, "list-disc pl-4")}>
           {C.rules.map((r) => (
             <li key={r} className="my-0.5">
               {r}
             </li>
           ))}
         </ul>
-        {username && <p className="my-2 rounded-card border border-cl-line p-3 text-body-sm text-cl-slate">{C.oldName(username)}</p>}
-        <button type="submit" className={cn(btnPrimary, "mt-3")} disabled={!canSave}>
-          {pending ? SETTINGS_COPY.saving : C.save}
-        </button>
+        {username && <p className={hintCls}>{C.oldName(username)}</p>}
         <p role="status" className="mt-2 text-body-sm text-cl-charcoal">
           {message}
         </p>
+        <PopupActions>
+          <button type="button" className={btn} onClick={onClose}>
+            {SETTINGS_COPY.cancel}
+          </button>
+          <button type="submit" className={btnPrimary} disabled={!canSave}>
+            {pending ? SETTINGS_COPY.saving : SETTINGS_COPY.save}
+          </button>
+        </PopupActions>
       </form>
-    </section>
+    </>
   );
 }

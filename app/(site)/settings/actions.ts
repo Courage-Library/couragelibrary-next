@@ -9,16 +9,21 @@ import { getOnboardingState, setupExams } from "@/lib/onboarding/server";
 import { loadSettings } from "@/lib/settings/server";
 import { checkOwnDates, isStudyMinutes } from "@/lib/settings/study-plan";
 import { isAvatarChoice } from "@/lib/settings/avatar";
+import { cleanDisplayName } from "@/lib/settings/nav";
 
 /**
  * ONBOARD-1 Phase C server actions (decisions 119 / 131; migration 183). The account is ALWAYS the session user: exam picks
- * and the study plan go through fn_save_onboarding / fn_save_study_plan (auth.uid() inside, never an argument); the three
- * profile answers (qualification, home state, Courage animal) are a column UPDATE on the caller's own row, which the
- * database allows only for those columns (183 grants) and only on the own row (RLS). Every input is checked here AND by
+ * and the study plan go through fn_save_onboarding / fn_save_study_plan (auth.uid() inside, never an argument); the profile
+ * answers (qualification, home state, Courage animal; ONBOARD-FIX-1: the display name) are a column UPDATE on the caller's
+ * own row, which the database allows only for those columns (183 grants; full_name since F0) and only on the own row (RLS). Every input is checked here AND by
  * the database; only fixed codes go back to the browser, never database text. Roles are never read (decision 60).
  */
 export type SettingsSaveCode = "SAVED" | "INVALID" | "NOT_SIGNED_IN" | "DISABLED" | "FAILED";
 export type SettingsSaveResult = { code: SettingsSaveCode; field?: string };
+
+/** ONBOARD-FIX-1: one Settings page (every /settings/* URL) and the Profile page */
+const SETTINGS_PAGE = "/settings/[[...section]]";
+const PROFILE_PAGE = "/profile";
 
 type Session = { ok: true; userId: string } | { ok: false; code: SettingsSaveCode };
 
@@ -60,12 +65,12 @@ export async function saveMyExamsAction(input: { examSlugs: unknown }): Promise<
     console.error("[settings] exams save failed", { code: r.code ?? (error as { code?: string } | null)?.code ?? null });
     return r.code === "INVALID_INPUT" ? { code: "INVALID", field: r.field } : { code: "FAILED" };
   }
-  revalidatePath("/settings/exams");
-  revalidatePath("/settings/study-plan");
+  revalidatePath(SETTINGS_PAGE, "page");
+  revalidatePath(PROFILE_PAGE);
   return { code: "SAVED" };
 }
 
-/** Study plan: minutes 30 / 60 / 90 / 120 (null = unchanged) + own dates only for picked exams WITHOUT an official date. */
+/** Study plan: minutes 30 / 60 / 90 / 120 (null = unchanged; 10–600 in 5-minute steps after migration 186) + own dates only for picked exams WITHOUT an official date. */
 export async function saveStudyPlanAction(input: { minutes: unknown; ownDates: unknown }): Promise<SettingsSaveResult> {
   if (!isOnboardingEnabled()) return { code: "DISABLED" };
   const supabase = await createServerSupabaseClient();
@@ -86,8 +91,7 @@ export async function saveStudyPlanAction(input: { minutes: unknown; ownDates: u
     console.error("[settings] study plan save failed", { code: r.code ?? (error as { code?: string } | null)?.code ?? null });
     return r.code === "INVALID_INPUT" ? { code: "INVALID", field: r.field } : { code: "FAILED" };
   }
-  revalidatePath("/settings/study-plan");
-  revalidatePath("/settings/exams");
+  revalidatePath(SETTINGS_PAGE, "page");
   return { code: "SAVED" };
 }
 
@@ -109,26 +113,31 @@ export async function saveAboutAction(input: { qualification: unknown; homeState
     console.error("[settings] about save failed", { code: error?.code ?? null, rows: count ?? null });
     return { code: "FAILED" };
   }
-  revalidatePath("/settings/about");
+  revalidatePath(SETTINGS_PAGE, "page");
   return { code: "SAVED" };
 }
 
-/** Courage animal: one of the 10 student animals or "initials" (never the tiger: Veer's). Own row only. */
-export async function saveAvatarAction(input: { choice: unknown }): Promise<SettingsSaveResult> {
+/**
+ * ONBOARD-FIX-1 Edit profile (mockup v4): the Courage animal (one of the 10 student animals or "initials", never the tiger:
+ * Veer's) and the display name (owner 25 Dec 2026: "Not shown to other students"; 1–40 letters, spaces, . ' -). Own row only.
+ */
+export async function saveProfileAction(input: { choice: unknown; displayName: unknown }): Promise<SettingsSaveResult> {
   if (!isOnboardingEnabled()) return { code: "DISABLED" };
   const supabase = await createServerSupabaseClient();
   const s = await sessionUser(supabase);
   if (!s.ok) return { code: s.code };
   if (!isAvatarChoice(input?.choice)) return { code: "INVALID", field: "avatar_choice" };
+  const name = cleanDisplayName(input?.displayName);
+  if (!name) return { code: "INVALID", field: "full_name" };
   const { error, count } = await supabase
     .from("user_profiles")
-    .update({ avatar_choice: input.choice, updated_at: new Date().toISOString() }, { count: "exact" })
+    .update({ avatar_choice: input.choice, full_name: name, updated_at: new Date().toISOString() }, { count: "exact" })
     .eq("id", s.userId);
   if (error || count !== 1) {
-    console.error("[settings] avatar save failed", { code: error?.code ?? null, rows: count ?? null });
+    console.error("[settings] profile save failed", { code: error?.code ?? null, rows: count ?? null });
     return { code: "FAILED" };
   }
-  revalidatePath("/settings/avatar");
+  revalidatePath(PROFILE_PAGE);
   return { code: "SAVED" };
 }
 
@@ -147,6 +156,6 @@ export async function saveLanguageAction(input: { language: unknown }): Promise<
     console.error("[settings] language save failed", { code: error?.code ?? null, rows: count ?? null });
     return { code: "FAILED" };
   }
-  revalidatePath("/settings/preparation");
+  revalidatePath(SETTINGS_PAGE, "page");
   return { code: "SAVED" };
 }

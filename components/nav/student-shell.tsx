@@ -2,8 +2,10 @@ import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { logoutAction } from "@/app/(site)/auth/actions";
 import type { NavLabels } from "@/content/nav/labels";
-import { accountLinks, activeStudentKey, bottomItems, initials, studentItems, studentTitle, STUDENT_HOME, type AccountView, type MenuLink, type StudentFlags, type StudentItem } from "@/lib/nav/student-nav";
-import { ChevronLeft, CircleHelp, Ellipsis, Languages, LogOut } from "lucide-react";
+import { accountLinks, activeStudentKey, bottomItems, studentItems, studentTitle, STUDENT_HOME, type AccountView, type MenuLink, type StudentFlags, type StudentItem } from "@/lib/nav/student-nav";
+import { ChartColumn, ChevronLeft, CircleHelp, CreditCard, Ellipsis, LayoutDashboard, LogOut, Settings as SettingsIcon, TriangleAlert, User, type LucideIcon } from "lucide-react";
+import { CourageAvatar } from "@/components/avatar/courage-avatar";
+import type { ShellProfile } from "@/lib/settings/server";
 import { BrandIcon } from "@/components/icons/brand-icon";
 import { Icon } from "@/components/icons/icon";
 import { StudentNavEnhancer } from "./student-nav-enhancer";
@@ -19,7 +21,11 @@ import { CoinBalance } from "./coin-balance";
  * preference. It shows only the signed-in user's own name (from the session the shell already read). Sign out = the
  * existing sign-out form (logoutAction), unchanged. Colours: cl-* tokens only (app/nav.css).
  * BRAND-ICONS-1: the nav meanings are THE brand icons (active style on the aria-current item only); More / help /
- * collapse / language / sign out are Lucide utility icons via <Icon>.
+ * collapse / sign out are Lucide utility icons via <Icon>.
+ * ONBOARD-FIX-1 (settings mockup v4, owner 25 Dec 2026): ONE avatar everywhere — the student's Courage animal (streamed:
+ * the shell never waits; a neutral circle until it arrives); the menu opens with avatar + name + @Courage ID (a link to the
+ * Profile page), then Profile / Settings / Help with icons and Sign out. The language switch left the menu (the content
+ * language is in Settings › Preparation).
  */
 
 function Brand({ variant }: { variant: "side" | "phone" }) {
@@ -70,18 +76,46 @@ function BarItem({ it, current }: { it: StudentItem; current: boolean }) {
 
 /** An avatar-menu link. `document` items (Admin studio) are a plain <a>: a full page load, never a client navigation —
  *  the admin workspace must not render inside this shell (ADMIN-SHELL-NESTED, lib/nav/student-nav.ts MenuLink). */
+const MENU_ICON: Record<MenuLink["key"], LucideIcon> = { results: ChartColumn, mistakeVault: TriangleAlert, profile: User, settings: SettingsIcon, help: CircleHelp, billing: CreditCard, admin: LayoutDashboard };
 function MenuItem({ l }: { l: MenuLink }) {
+  const icon = <Icon icon={MENU_ICON[l.key]} size={18} className="cl-ss__ic cl-ss__ic--sm" />;
   if (l.document) {
     return (
       <a className="cl-ss__mi" href={l.href} data-account-item={l.key} data-full-load="">
+        {icon}
         {l.label}
       </a>
     );
   }
   return (
     <Link className="cl-ss__mi" href={l.href} data-account-item={l.key}>
+      {icon}
       {l.label}
     </Link>
+  );
+}
+
+/** ONBOARD-FIX-1: the student's Courage animal (or initials from the Courage ID) — streamed; a neutral circle meanwhile */
+function ShellAvatar({ profile, size }: { profile: Promise<ShellProfile | null>; size: number }) {
+  return (
+    <Suspense fallback={<span className="cl-ss__avph" style={{ width: size, height: size }} aria-hidden="true" />}>
+      <ResolvedShellAvatar profile={profile} size={size} />
+    </Suspense>
+  );
+}
+async function ResolvedShellAvatar({ profile, size }: { profile: Promise<ShellProfile | null>; size: number }) {
+  const p = await profile;
+  // no row (or the read failed): the neutral circle stays — never a "?" or the real name's initials
+  if (!p) return <span className="cl-ss__avph" style={{ width: size, height: size }} aria-hidden="true" />;
+  return <CourageAvatar choice={p.avatarChoice} username={p.username} size={size} decorative />;
+}
+async function WhoName({ profile, fallback }: { profile: Promise<ShellProfile | null>; fallback: string }) {
+  const p = await profile;
+  return (
+    <>
+      <b>{p?.displayName || fallback}</b>
+      {p?.username && <span className="cl-ss__cid">@{p.username}</span>}
+    </>
   );
 }
 
@@ -94,12 +128,16 @@ export interface StudentShellProps {
   pathname: string;
   /** COURSE-UX-1 (owner: kept, flag-gated): the coin balance in the top bar while lesson coins are on */
   lessonCoins: boolean;
+  /** ONBOARD-FIX-1: the student's own avatar + Courage ID + display name (one own-row read, streamed, never rejects) */
+  profile?: Promise<ShellProfile | null>;
   footer: ReactNode;
   banner?: ReactNode;
   children: ReactNode;
 }
 
-export function StudentShell({ t, account, flags, paywall, pathname, lessonCoins, footer, banner, children }: StudentShellProps) {
+const NO_PROFILE: Promise<ShellProfile | null> = Promise.resolve(null);
+
+export function StudentShell({ t, account, flags, paywall, pathname, lessonCoins, profile = NO_PROFILE, footer, banner, children }: StudentShellProps) {
   // the PRO chip itself streams; the item list never depends on the switch (paywall false here = no layout change)
   const f: StudentFlags = { ...flags, paywall: false };
   const items = studentItems(t, f);
@@ -145,18 +183,31 @@ export function StudentShell({ t, account, flags, paywall, pathname, lessonCoins
           <span className="cl-ss__sp" />
           <CoinBalance enabled={lessonCoins} />
           <details className="cl-ss__acct" data-account-menu="">
-            <summary className="cl-ss__av" aria-label={`${t.account}: ${account.name}`} data-account-toggle="">
-              <span aria-hidden="true">{initials(account.name)}</span>
+            <summary className="cl-ss__av cl-ss__av--animal" aria-label={`${t.account}: ${account.name}`} data-account-toggle="">
+              <ShellAvatar profile={profile} size={38} />
             </summary>
             <div className="cl-ss__backdrop" data-account-backdrop="" aria-hidden="true" />
             <div className="cl-ss__menu" role="dialog" aria-label={t.account} data-account-panel="">
               <span className="cl-ss__grab" aria-hidden="true" />
-              <div className="cl-ss__who">
-                <span className="cl-ss__av cl-ss__av--sm" aria-hidden="true">
-                  {initials(account.name)}
-                </span>
-                <b>{account.name}</b>
-              </div>
+              {account.profile ? (
+                <Link className="cl-ss__who cl-ss__who--link" href="/profile" data-account-item="who">
+                  <ShellAvatar profile={profile} size={48} />
+                  <span className="cl-ss__whotx">
+                    <Suspense fallback={<b>{account.name}</b>}>
+                      <WhoName profile={profile} fallback={account.name} />
+                    </Suspense>
+                  </span>
+                </Link>
+              ) : (
+                <div className="cl-ss__who">
+                  <ShellAvatar profile={profile} size={48} />
+                  <span className="cl-ss__whotx">
+                    <Suspense fallback={<b>{account.name}</b>}>
+                      <WhoName profile={profile} fallback={account.name} />
+                    </Suspense>
+                  </span>
+                </div>
+              )}
               <ul className="cl-ss__links">
                 {sheetOnly.map((l) => (
                   <li key={l.key} className="cl-ss__sheet-only">
@@ -169,21 +220,6 @@ export function StudentShell({ t, account, flags, paywall, pathname, lessonCoins
                   </li>
                 ))}
               </ul>
-              <div className="cl-ss__lang" data-student-lang="">
-                <span className="cl-ss__lang-l">
-                  <Icon icon={Languages} size={18} className="cl-ss__ic cl-ss__ic--sm" />
-                  {t.language}
-                </span>
-                <span className="cl-ss__seg" role="group" aria-label={t.language}>
-                  <button type="button" data-lang-choice="en" aria-pressed="true" lang="en">
-                    EN
-                  </button>
-                  <button type="button" data-lang-choice="hi" aria-pressed="false" lang="hi">
-                    हिंदी
-                  </button>
-                </span>
-                <small className="cl-ss__note">{t.languageNote}</small>
-              </div>
               {/* the existing sign-out flow, unchanged (app/(site)/auth/actions.ts) */}
               <form action={logoutAction} className="cl-ss__outf">
                 <button type="submit" className="cl-ss__out" data-sign-out="">

@@ -286,11 +286,13 @@ function checkSearch(model = SRC.model) {
 
 function checkChooseExam(model = SRC.model) {
   const M = loadTs('lib/learning/learn-index.ts', model);
-  const route = fs.existsSync(path.join(ROOT, 'app/(site)/settings/exams/page.tsx'));
+  // ONBOARD-FIX-1: /settings/exams is served by the one Settings page (old sub-page → Preparation + Add an exam)
+  const CATCH_ALL = 'app/(site)/settings/[[...section]]/page.tsx';
+  const route = fs.existsSync(path.join(ROOT, CATCH_ALL)) && /^\s*exams: \{ category: "preparation"/m.test(fs.readFileSync(path.join(ROOT, 'lib/settings/sections.ts'), 'utf8'));
   assert(M.SETTINGS_EXAMS_READY === route, `SETTINGS_EXAMS_READY (${M.SETTINGS_EXAMS_READY}) ≠ the /settings/exams route exists (${route})`);
   assert(M.chooseExamHref(true, true, true) === '/settings/exams' && M.chooseExamHref(true, true, false) === '/onboarding' && M.chooseExamHref(true, false, false) === '/exams' && M.chooseExamHref(true, false, true) === '/exams' && M.chooseExamHref(false, true, true) === '/exams', 'Choose exam targets');
   const here = M.chooseExamHref(true, true);
-  assert(fs.existsSync(path.join(ROOT, here === '/onboarding' ? 'app/(site)/onboarding/page.tsx' : here === '/exams' ? 'app/(public)/exams/page.tsx' : 'app/(site)/settings/exams/page.tsx')), `Choose exam → ${here} has no route`);
+  assert(fs.existsSync(path.join(ROOT, here === '/onboarding' ? 'app/(site)/onboarding/page.tsx' : here === '/exams' ? 'app/(public)/exams/page.tsx' : CATCH_ALL)), `Choose exam → ${here} has no route`);
   return `today → ${here} (Settings › My exams once it ships)`;
 }
 

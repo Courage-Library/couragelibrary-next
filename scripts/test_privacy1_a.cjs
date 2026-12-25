@@ -73,7 +73,9 @@ const F = {
   restoreActions: 'app/(site)/account/restore/actions.ts',
   service: 'services/account-deletion.service.ts',
   // ONBOARD-1 Phase C v3 (owner-approved 24 Dec 2026): Delete my account lives in Settings › Privacy (rules unchanged)
-  profile: 'app/(site)/settings/privacy/page.tsx',
+  // ONBOARD-FIX-1 (owner-approved 25 Dec 2026; path only, every PA-05 rule unchanged): the flag branch moved from the old
+  // Settings › Privacy page into the Danger zone of Settings › Account (one server component, drawn into the window)
+  profile: 'components/settings/danger-zone.tsx',
   form: 'components/privacy/delete-confirm-form.tsx',
   ui: 'components/privacy/deletion-ui.tsx',
   screens: 'components/privacy/deletion-screens.tsx',

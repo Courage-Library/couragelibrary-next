@@ -207,7 +207,8 @@ const assert = (c, m) => {
 
     for (const [flag, route, rx] of [
       ['MEMORY_LOCK_ENABLED', '/memory-lock', /data-memory-lock-page=""/],
-      ['PROFILES_ENABLED', '/settings/profile', /id="username"/],
+      // ONBOARD-FIX-1: /settings/profile = the one Settings page (Privacy); the Courage ID field lives in a popup now
+      ['PROFILES_ENABLED', '/settings/profile', /data-settings-window="page"/],
       ['SUPPORT_TICKETS_ENABLED', '/help/tickets', /data-my-tickets=""/],
     ]) {
       await test(`FL-6 page ${route} (${flag})`, async () => {

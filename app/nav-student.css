@@ -196,17 +196,11 @@ html[data-sidebar="collapsed"] .cl-ss__toggle .cl-ss__ic {
 .cl-ss__av::-webkit-details-marker {
   display: none;
 }
-.cl-ss__av > span,
-.cl-ss__av--sm {
-  width: 36px;
-  height: 36px;
+/* ONBOARD-FIX-1: the avatar is the student's Courage animal (an SVG); a neutral circle while it streams in */
+.cl-ss__avph {
+  display: inline-block;
   border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--cl-grad-step);
-  color: var(--color-cl-white);
-  font: 600 12px var(--font-inter), sans-serif;
+  background: var(--color-cl-cloud);
 }
 .cl-ss__backdrop {
   display: none;
@@ -229,6 +223,28 @@ html[data-sidebar="collapsed"] .cl-ss__toggle .cl-ss__ic {
   padding: 4px 6px 12px;
   margin-bottom: 4px;
   border-bottom: 1px solid var(--color-cl-line);
+}
+.cl-ss__who--link {
+  border-radius: 12px;
+  padding: 8px 6px 12px;
+  color: inherit;
+  text-decoration: none;
+}
+.cl-ss__who--link:hover {
+  background: var(--color-cl-cloud);
+}
+.cl-ss__whotx {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cl-ss__whotx b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.cl-ss__cid {
+  font-size: 13px;
+  color: var(--color-cl-slate);
 }
 .cl-ss__links {
   list-style: none;
@@ -266,46 +282,6 @@ html[data-sidebar="collapsed"] .cl-ss__toggle .cl-ss__ic {
   padding-top: 4px;
   border-top: 1px solid var(--color-cl-line);
 }
-.cl-ss__lang {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  padding: 4px 10px;
-}
-.cl-ss__lang-l {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  flex: 1;
-}
-.cl-ss__seg {
-  display: inline-flex;
-  padding: 2px;
-  border: 1px solid var(--color-cl-line-2);
-  border-radius: 999px;
-}
-.cl-ss__seg button {
-  min-width: 48px;
-  min-height: 48px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--color-cl-slate);
-  font: 600 12.5px var(--font-inter), var(--font-devanagari), sans-serif;
-  cursor: pointer;
-}
-.cl-ss__seg button[aria-pressed="true"] {
-  background: var(--color-cl-blue-tint);
-  color: var(--color-cl-blue-text);
-}
-.cl-ss__note {
-  flex-basis: 100%;
-  font-size: 12px;
-  color: var(--color-cl-slate);
-}
-
 /* bottom bar (< 1024 px) */
 .cl-ss__bar {
   position: fixed;
@@ -506,7 +482,6 @@ html[data-sidebar="collapsed"] .cl-ss__toggle .cl-ss__ic {
   .cl-ss__it,
   .cl-ss__mi,
   .cl-ss__tab,
-  .cl-ss__seg button,
   .cl-ss__toggle .cl-ss__ic {
     transition: color 150ms ease-out, background-color 150ms ease-out, transform 150ms ease-out;
   }

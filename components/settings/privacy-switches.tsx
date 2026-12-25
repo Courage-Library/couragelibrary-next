@@ -2,7 +2,9 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
+import { Eye, Trophy, type LucideIcon } from "lucide-react";
 import { cn } from "@/components/ui/cn";
+import { IconBox } from "./settings-ui";
 import { SETTINGS_COPY } from "@/content/settings";
 import { setLeaderboardOptInAction, setProfileVisibilityAction } from "@/app/(site)/settings/profile/actions";
 
@@ -19,7 +21,7 @@ const MSG: Record<string, string> = {
 };
 
 /**
- * ONBOARD-1 Phase C v3 — Settings › Privacy › Visibility: Public profile and mock leaderboards as switches, today's rules
+ * ONBOARD-1 Phase C v3 → ONBOARD-FIX-1 (mockup v4: the same row style as every pane, with icons) — Settings › Privacy › Visibility: Public profile and mock leaderboards as switches, today's rules
  * unchanged (F8 + LEADERBOARD: both off by default, 18+ only — a student who has not confirmed sees the confirm box first —
  * boards of at least 30 students). The same server actions as before; the database decides.
  */
@@ -49,11 +51,11 @@ export function PrivacySwitches(props: { username: string | null; profilePublic:
 
   return (
     <>
-      <ul className="overflow-hidden rounded-card border border-cl-line bg-cl-white">
-        <SwitchRow label={C.publicProfile} note={C.publicNote} on={pub} disabled={pending || (!pub && (needsAdult || !props.username))} onToggle={() => toggle("pub")} id="sw-public" />
-        <SwitchRow label={C.leaderboards} note={C.leaderboardsNote} on={lb} disabled={pending || (!lb && needsAdult)} onToggle={() => toggle("lb")} id="sw-boards" />
+      <ul className="overflow-hidden rounded-card border border-cl-line bg-cl-white" data-visibility="">
+        <SwitchRow icon={Eye} label={C.publicProfile} note={C.publicNote} on={pub} disabled={pending || (!pub && (needsAdult || !props.username))} onToggle={() => toggle("pub")} id="sw-public" />
+        <SwitchRow icon={Trophy} label={C.leaderboards} note={C.leaderboardsNote} on={lb} disabled={pending || (!lb && needsAdult)} onToggle={() => toggle("lb")} id="sw-boards" />
         {!confirmed && (
-          <li className="px-4 py-2 sm:px-5">
+          <li className="border-t border-cl-line px-4 py-2">
             <label className="flex min-h-12 items-center gap-3 text-body-sm text-cl-charcoal">
               <input type="checkbox" className="size-5 accent-cl-blue" checked={adult} onChange={(e) => setAdult(e.target.checked)} />
               {C.adultConfirm}
@@ -73,14 +75,15 @@ export function PrivacySwitches(props: { username: string | null; profilePublic:
   );
 }
 
-function SwitchRow({ id, label, note, on, disabled, onToggle }: { id: string; label: string; note: string; on: boolean; disabled: boolean; onToggle: () => void }) {
+function SwitchRow({ id, icon, label, note, on, disabled, onToggle }: { id: string; icon: LucideIcon; label: string; note: string; on: boolean; disabled: boolean; onToggle: () => void }) {
   return (
-    <li className="flex min-h-14 items-center gap-3.5 border-b border-cl-line px-4 py-3 last:border-b-0 sm:px-5">
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-body-sm">
-        <span id={`${id}-label`} className="font-semibold text-cl-charcoal">
+    <li className="flex min-h-[60px] items-center gap-3.5 border-b border-cl-line px-4 py-3.5 text-[14.5px] last:border-b-0" data-switch-row={id}>
+      <IconBox icon={icon} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <b id={`${id}-label`} className="font-semibold text-cl-charcoal">
           {label}
-        </span>
-        <span className="text-caption text-cl-slate">{note}</span>
+        </b>
+        <span className="text-[13px] text-cl-slate">{note}</span>
       </span>
       <button
         type="button"
