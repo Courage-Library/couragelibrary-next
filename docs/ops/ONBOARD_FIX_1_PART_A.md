@@ -1,7 +1,7 @@
 # ONBOARD-FIX-1 Part A — report (UI only)
 
-Status: **OPEN — built and checked locally; waiting for the owner's screenshot OK and "release"** (queue: next —
-MFA-LIST-400-FIX is closed; EMAIL-OTP is on hold for OTP-ATTEMPT-LIMIT). Branch `feat/onboard-fix-1` in `E:/cl-onboard-1`, base `9727abda`. Nothing pushed.
+Status: **RELEASED 25 Dec 2026 — main = prod = `6b6be1dc`; full dispatch 51747730815 green on attempt 1.** Open: the
+owner's signed-in check of Settings and Profile (desktop + phone). Branch `feat/onboard-fix-1` in `E:/cl-onboard-1`.
 
 Design source: settings mockup v4 (artifact 24zCnfm7N8xaFBXXBNmu1h). Decisions: owner, 25 Dec 2026 (Step 0 approved).
 
@@ -171,6 +171,31 @@ the CI worker probe on push.
   40.3 KiB, stop and ask.
 - Security-gate changes 1–4 approved by name, exactly as reported. Any other security-gate diff = stop.
 - Part B addition: Post-graduate in the qualification check (187).
-- Migration numbers (owner, relayed by the EMAIL-OTP lane): OTP-ATTEMPT-LIMIT = 186; Part B = 187 (profile data) + 188
+- Migration numbers (owner; first relayed by the EMAIL-OTP lane, then confirmed): OTP-ATTEMPT-LIMIT = 186; Part B = 187 (profile data) + 188
   (deletion).
-- Next: the owner's screenshot OK, then "release". Queue: this lane is next.
+- Screenshots OK, then "release" (owner, 25 Dec). Fix-forward OF-12 lane-only approved; renumbering confirmed by the owner.
+
+## Release (25 Dec 2026, owner "release")
+
+1. Rebased onto main `d748d782` (MFA-LIST-400-FIX, 5 commits), clean. `.next` deleted. OFFLINE-LOCAL **257/257** on Node
+   20.19.4; production build + 4 server-check modes 14/14; ROUTE-JS-BUDGET PASS (root CSS 40.2 KiB ≤ 40.3).
+2. Pushed main `42cd223e`. Push run 51735297671 **RED**: ONBOARD-FIX-1 OF-12 "cannot diff against the fixed base". CI's
+   checkout is shallow, so base `9727abda` was missing; locally the full history hid it. Deploy 51735297695 refused at
+   its CI gate, so production stayed `d748d78`. Stopped and reported.
+3. Fix-forward (owner-approved: OF-12 lane-only, nothing else): OF-12 runs only with `--lane`; its negative controls
+   stay in `--self-test`. Proven in a depth-1 clone: the default run passes 12/12, self-test 29/29, and `--lane`
+   reproduces the CI failure. Backlog **CI-SHALLOW-SAFE** (HIGH) added. Migration renumbering recorded (187 + 188).
+   `.next` deleted, OFFLINE-LOCAL **257/257**, server checks 14/14.
+4. Pushed main `6b6be1dc`. Push run 51744290012 green (scope, offline, server-checks, worker-probe). Deploy 51744289917
+   green: staged smoke 59 passed and post-promotion smoke 57 passed, 0 FAIL lines; both smokes have 3 warnings, the same
+   count as the previous release. WORKER-SIZE 18,244 KiB ≤ 22,528 KiB; ratchet 11 buckets within pins (235 routes);
+   STARTUP-CF 21 ms of 1000.
+5. Production `/api/health` = `6b6be1d`. Anonymous check: `/settings`, `/settings/account`, `/settings/preparation` and
+   `/profile` → 307 to `/auth/login?next=…`; `/settings/account/delete` → 404 (deletion switch OFF, unchanged).
+6. **One full dispatch 51747730815** (live=true, admin_mfa=true) on `6b6be1dc`: **green on attempt 1**, 13 jobs, 0 FAIL
+   lines, zero QS-MFASESSIONGONE. PAGE-AUTH 18/18, ONBOARD-1-C-LIVE, ONBOARD-1-LIVE, FLAGS-LIVE 5/5, ONBOARD-FIX-1 12/12
+   + 29/29, QA-SESSION-PROBE 4/4 in every job.
+   - `scripts/live/test_nav1_student.cjs` (S-4) is not in any CI job: its expectation change is pinned only.
+
+Open: the owner's signed-in check of Settings and Profile, desktop + phone. Part B (187 + 188) waits for the owner's
+"go DB" and the Privacy Policy text.
