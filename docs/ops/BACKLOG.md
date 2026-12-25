@@ -188,6 +188,23 @@ every live run). Fix: a template line in `docs/database/MIGRATION_RUNBOOK.md` an
 migration's postflight written the NULL-passing way; grep the earlier migrations for the same form and record which
 ones have it.
 
+## GATE-LOG-ALWAYS (owner, 2026-12-26 — from OTP-ATTEMPT-LIMIT): every live gate run writes its own log file before any retry (OPEN)
+
+What happened: in the 186 release, the production round before the apply ran SEC-HOTFIX-4 RLS. It exited 1 with no FAIL line
+and no summary line. Its output went to a shared scratch file that the next gate overwrote, so the cause cannot be shown. The
+retry was 13/13 and every gate after the apply was green. The owner accepted the outcome this time.
+
+**Rule (#175, owner):** a SECURITY gate (RLS, SECDEF, RBAC, auth, payments, 167-hardening and similar) that exits non-zero
+means stop and ask the owner, **even with 0 FAIL lines**. The 0-FAIL retry rule does not apply to it.
+
+**Build:**
+- one wrapper for running live gates locally: `scripts/live/run-live-local.cjs` or an extension of `run-quiet.cjs`;
+- it writes `<dir>/<n>-<GATE-ID>-<attempt>.log` (masked through SAFE-NET) before printing anything, keeps every attempt,
+  and prints the log path with the exit code;
+- a security gate's non-zero exit prints "STOP: security gate — ask the owner" and refuses a retry in the same run;
+- the runbook step "production --pre / post-apply round" uses the wrapper;
+- an offline check with negative controls: a run without a log, an overwritten log, and a security-gate retry are all caught.
+
 ## CI-SHALLOW-SAFE (owner, 2026-12-25 — from ONBOARD-FIX-1 Part A; priority HIGH, small): no offline gate may depend on history CI does not have (OPEN)
 
 What happened: push run 51735297671 (main 42cd223e) went red on ONBOARD-FIX-1 OF-12. It ran `git diff 9727abda -- <paths>`, and
