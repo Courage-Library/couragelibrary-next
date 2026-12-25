@@ -109,10 +109,15 @@ export async function savePhoneAction(input: { phone: unknown }): Promise<Settin
   const supabase = await createServerSupabaseClient();
   const s = await sessionUser(supabase);
   if (!s.ok) return { code: s.code };
-  const raw = input?.phone ?? null;
-  const phone = raw === null ? null : normalisePhone(raw);
-  if (raw !== null && phone === null) return { code: "INVALID", field: "phone" };
-  const { error, count } = await supabase.from("user_profiles").update({ phone, updated_at: new Date().toISOString() }, { count: "exact" }).eq("id", s.userId);
+  // removing needs an explicit null; a missing field is refused (never a silent clear)
+  const raw = input && typeof input === "object" && "phone" in input ? input.phone : undefined;
+  if (raw === undefined) return { code: "INVALID", field: "phone" };
+  const value = raw === null ? null : normalisePhone(raw);
+  if (raw !== null && value === null) return { code: "INVALID", field: "phone" };
+  const { error, count } = await supabase
+    .from("user_profiles")
+    .update({ phone: value, updated_at: new Date().toISOString() }, { count: "exact" })
+    .eq("id", s.userId);
   if (error || count !== 1) {
     console.error("[settings] phone save failed", { code: error?.code ?? null, rows: count ?? null });
     return error?.code === "23514" ? { code: "INVALID", field: "phone" } : { code: "FAILED" };

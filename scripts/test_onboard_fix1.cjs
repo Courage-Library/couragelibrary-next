@@ -17,8 +17,9 @@
  *         unchanged; NO language control
  *   OF-07 Delete flow: 4 questions (fixed codes), Next needs an answer, Skip / Previous; "Are you sure?" needs the tick;
  *         the final button keeps today's behaviour (the e-mail request while deletion is off; PRIVACY-1's block when on)
- *   OF-08 Preparation: the only exam cannot be removed; add up to MAX_EXAMS; study time = the presets the database takes
- *         (own time "soon" until migration 186; its bounds 10–600 in 5s are pinned); no native date picker; logos
+ *   OF-08 Preparation: the only exam cannot be removed; add up to MAX_EXAMS; study time = the presets + the own-time
+ *         stepper (Part B, migration 187: 10–600 in 5-minute steps)
+ *         (stepOwnTime pinned); no native date picker; logos
  *   OF-09 a11y: every icon-only button has an aria-label (Edit profile pencil, exam ⋯, close crosses)
  *   OF-10 display name: cleaned on the server (1–40 letters, spaces . ' -), the hint "Not shown to other students.", the
  *         public profile still shows only Courage ID + month joined
@@ -210,8 +211,13 @@ function of07(M = SURVEY, S = SRC) {
   if (M.canRequestDeletion(4, false) || !M.canRequestDeletion(4, true)) p.push('the request needs the tick on "Are you sure?"');
   if (M.nextStep(3) !== 4 || M.nextStep(4) !== 4 || M.previousStep(0) !== 0 || M.previousStep(4) !== 3) p.push('step bounds');
   const d = noComments(S.deleteFlow);
-  if (!/disabled=\{!canRequestDeletion\(step, ticked\)\}/.test(d) || !/data-delete-skip/.test(d) || !/disabled=\{!canNext\(step, answers\)\}/.test(d)) p.push('the buttons follow the rules (Next / Skip / the tick)');
-  if (/fetch\(|Action\(|supabase|localStorage|sessionStorage/.test(d)) p.push('survey answers must not be stored or sent (Part B: table 187)');
+  if (!/disabled=\{!canRequestDeletion\(s\.step, ticked\)\}/.test(d) || !/data-delete-skip/.test(d) || !/disabled=\{!canNext\(s\.step, s\.answers\)\}/.test(d)) p.push('the buttons follow the rules (Next / Skip / the tick)');
+  // Part B (migration 188): switch OFF (the e-mail request) never stores or sends the answers; switch ON keeps ONLY the
+  // checked codes (surveyPayload) in sessionStorage for the confirm screen — never fetch / an action / the database here
+  const off = d.slice(d.indexOf('export function DeleteRequestFlow'), d.indexOf('export function DeleteSurveyLink'));
+  const on = d.slice(d.indexOf('export function DeleteSurveyLink'), d.indexOf('function useSurveySteps'));
+  if (!off || !on || /Storage|fetch\(|Action\(|supabase/.test(off)) p.push('switch OFF: the survey answers must not be stored or sent');
+  if (/fetch\(|Action\(|supabase|localStorage/.test(d) || (d.match(/sessionStorage\.setItem\(/g) || []).length !== 1 || !/const p = surveyPayload\(s\.answers\);\s*if \(p\) window\.sessionStorage\.setItem\(SURVEY_STORAGE_KEY, JSON\.stringify\(p\)\)/.test(on)) p.push('switch ON: only the checked codes (surveyPayload) go to sessionStorage, nothing is sent from here');
   const z = noComments(S.danger);
   if (!/isAccountDeletionEnabled\(\) \? \(\s*<PrivacySettingsSection \/>/.test(z) || !/<DeleteRequestFlow requestHref=\{DELETE_ACCOUNT_MAILTO\}>Delete my account<\/DeleteRequestFlow>/.test(z) || !z.includes('"mailto:support@couragelibrary.in?subject=Account%20deletion%20request"')) p.push('the final step keeps today\'s behaviour (e-mail request while off; PRIVACY-1 when on)');
   return p;
@@ -221,11 +227,14 @@ function of08(S = SRC, M = SP) {
   const prep = noComments(S.prep);
   if (!/const only = picks\.length < 2;/.test(prep) || !/disabled=\{pending \|\| only\}/.test(prep) || !/!only && save\(/.test(prep)) p.push('the only exam cannot be removed');
   if (!/picks\.length < MAX_EXAMS \?/.test(prep) || SCHEMA.MAX_EXAMS !== 3) p.push('add up to 3 exams');
-  if (JSON.stringify([...M.STUDY_MINUTES]) !== '[30,60,90,120]') p.push('study-time presets ≠ 30 / 60 / 90 / 120 (the database CHECK until 186)');
+  if (JSON.stringify([...M.STUDY_MINUTES]) !== '[30,60,90,120]') p.push('study-time presets ≠ 30 / 60 / 90 / 120 (the quick options)');
   if (M.OWN_TIME_MIN !== 10 || M.OWN_TIME_MAX !== 600 || M.OWN_TIME_STEP !== 5) p.push('own time bounds 10–600 min in 5s');
   const own = [[10, true], [600, true], [45, true], [5, false], [605, false], [12, false], [0, false], [NaN, false], ['60', false]];
   for (const [v, ok] of own) if (M.isOwnTime(v) !== ok) p.push(`isOwnTime(${v}) ≠ ${ok}`);
-  if (!/data-own-time="soon"/.test(prep) || /saveStudyPlanAction\(\{ minutes: (?!picked|null)/.test(prep)) p.push('own time = "soon" in Part A; only presets are saved');
+  // Part B (migration 187): the own time is live — the − / + stepper (stepOwnTime) inside 10–600, 5-minute steps
+  if (!/data-own-time="live"/.test(prep) || !/setPicked\(stepOwnTime\(shown, -1\)\)/.test(prep) || !/setPicked\(stepOwnTime\(shown, 1\)\)/.test(prep) || /saveStudyPlanAction\(\{ minutes: (?!picked|null)/.test(prep)) p.push('own time: the − / + stepper saves the picked value');
+  const st = [[45, 1, 50], [45, -1, 40], [10, -1, 10], [600, 1, 600], [12, 1, 10], [13, -1, 15], [595, 1, 600]];
+  for (const [m, dir, want] of st) if (typeof M.stepOwnTime !== 'function' || M.stepOwnTime(m, dir) !== want) p.push(`stepOwnTime(${m}, ${dir}) ≠ ${want}`);
   if (/type="date"/.test(prep + noComments(S.privacy))) p.push('a native date picker');
   if (!/<ExamLogoBadge logo=\{e\.logo\}/.test(prep)) p.push('exam logos (EXAM-LOGO-1)');
   return p;
@@ -311,9 +320,12 @@ const NCS = [
   ['N-15 the request sendable without the tick → OF-07', () => of07(withM(SURVEY, 'canRequestDeletion', (step) => step === 4), SRC)],
   ['N-16 Next without an answer → OF-07', () => of07(withM(SURVEY, 'canNext', () => true), SRC)],
   ['N-17 the survey answers sent somewhere → OF-07', () => of07(SURVEY, { ...SRC, deleteFlow: SRC.deleteFlow + '\nfetch("/x");' })],
-  ['N-18 the final button without its rule → OF-07', () => of07(SURVEY, { ...SRC, deleteFlow: brk(SRC.deleteFlow, 'disabled={!canRequestDeletion(step, ticked)}', 'disabled={false}') })],
+  ['N-18 the final button without its rule → OF-07', () => of07(SURVEY, { ...SRC, deleteFlow: brk(SRC.deleteFlow, 'disabled={!canRequestDeletion(s.step, ticked)}', 'disabled={false}') })],
+  ['N-18b switch OFF stores the answers → OF-07', () => of07(SURVEY, { ...SRC, deleteFlow: brk(SRC.deleteFlow, '  const [ticked, setTicked] = useState(false);', '  const [ticked, setTicked] = useState(false);\n  window.sessionStorage.setItem("x", "y");') })],
+  ['N-18c switch ON stores the raw answers → OF-07', () => of07(SURVEY, { ...SRC, deleteFlow: brk(SRC.deleteFlow, 'const p = surveyPayload(s.answers);', 'const p = s.answers;') })],
   ['N-19 the only exam removable → OF-08', () => of08({ ...SRC, prep: brk(SRC.prep, 'const only = picks.length < 2;', 'const only = false;') })],
   ['N-20 own time 1 minute allowed → OF-08', () => of08(SRC, { ...SP, OWN_TIME_MIN: 1, isOwnTime: (v) => Number.isInteger(v) && v >= 1 && v <= 600 })],
+  ['N-20b the stepper leaves 10–600 → OF-08', () => of08(SRC, { ...SP, stepOwnTime: (m, dir) => m + dir * 5 })],
   ['N-21 a native date picker → OF-08', () => of08({ ...SRC, prep: SRC.prep + '\nconst d = <input type="date" />;' })],
   ['N-22 the pencil without its label → OF-09', () => of09({ ...SRC, editProfile: brk(SRC.editProfile, 'aria-label={C.title}', '') })],
   ['N-23 an unlabelled icon button → OF-09', () => of09({ ...SRC, prep: SRC.prep + '\nconst b = <button type="button">\n  <Icon icon={Plus} size={18} />\n</button>;' })],
