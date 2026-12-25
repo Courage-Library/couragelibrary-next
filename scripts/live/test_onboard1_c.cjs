@@ -20,6 +20,8 @@ require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys i
  *   C-4 fn_save_study_plan saves: 120 + today → SAVED; today + 3 years (the edge) → SAVED; NULL minutes keeps 120; {}
  *       clears the dates; the other student's row unchanged; fn_get_my_onboarding returns own_exam_dates + avatar_choice
  *   C-5 the table defends itself (service role): 4 keys / an array / 45 minutes → 23514; 120 minutes accepted
+ *   ONBOARD-FIX-1 Part B (PROPOSED re-pin, owner approval by name): once 187 is APPLIED (ledger) the minutes rule is
+ *       10–600 in 5-minute steps, so C-3 refuses 5 / 12 / 0 / 605 and C-5 refuses 7 / 605 (15 and 45 become valid)
  * Run: node scripts/live/test_onboard1_c.cjs --local=54335 [--pre]   |   node scripts/live/test_onboard1_c.cjs [--pre]
  */
 const fs = require('fs');
@@ -93,6 +95,9 @@ function client() {
     const [led] = await q(`select count(*)::int n from public.schema_migration_ledger where filename = $1 and status = 'APPLIED'`, [FILE]);
     if (PRE && led.n > 0) throw new Error(`--pre refused: ${FILE} is already APPLIED`);
     if (!PRE && led.n === 0) throw new Error(`${FILE} is not applied (use --pre for the pre-apply smoke)`);
+    const R187 = (await q(`select count(*)::int n from public.schema_migration_ledger where filename = '20261226000187_onboard_fix_1_profile.sql' and status = 'APPLIED'`))[0].n > 0;
+    const BAD_MINUTES = R187 ? [5, 12, 0, 605] : [15, 45, 0, 121];
+    const BAD_TABLE_MINUTES = R187 ? [7, 605] : [45];
     const D = await one(`select (now() at time zone 'Asia/Kolkata')::date::text today,
         ((now() at time zone 'Asia/Kolkata')::date - 1)::text yesterday,
         ((now() at time zone 'Asia/Kolkata')::date + interval '3 years')::date::text edge,
@@ -151,7 +156,7 @@ function client() {
       const save = (m, d) => asUser(me, `select public.fn_save_study_plan($1, $2::jsonb) r`, [m, d === undefined ? '{}' : d]);
       const nobody = res(await run(`select public.fn_save_study_plan(60, '{}'::jsonb) r`, [], 'authenticated', { role: 'authenticated' }));
       chk('C-3 no caller → AUTH_REQUIRED', nobody.code === 'AUTH_REQUIRED', JSON.stringify(nobody));
-      for (const m of [15, 45, 0, 121]) {
+      for (const m of BAD_MINUTES) {
         const r = res(await save(m));
         chk(`C-3 ${m} minutes → INVALID_INPUT daily_minutes`, r.code === 'INVALID_INPUT' && r.field === 'daily_minutes', JSON.stringify(r));
       }
@@ -205,9 +210,10 @@ function client() {
       const me = await stub('c5');
       await q(`insert into public.user_onboarding (user_id) values ($1) on conflict (user_id) do nothing`, [me]);
       const w = (set, p) => run(`update public.user_onboarding set ${set} where user_id = $1`, [me, ...(p || [])]);
-      const bad = [await w(`own_exam_dates = '{"a":"x","b":"x","c":"x","d":"x"}'::jsonb`), await w(`own_exam_dates = '[]'::jsonb`), await w('daily_minutes = 45')];
+      const bad = [await w(`own_exam_dates = '{"a":"x","b":"x","c":"x","d":"x"}'::jsonb`), await w(`own_exam_dates = '[]'::jsonb`), ];
+      for (const m of BAD_TABLE_MINUTES) bad.push(await w(`daily_minutes = ${m}`)); // one at a time (one client, savepoints)
       const good = await w('daily_minutes = 120');
-      chk('C-5 4 keys / an array / 45 minutes → 23514; 120 accepted', bad.every((r) => !r.ok && r.code === '23514') && good.ok && good.n === 1, JSON.stringify({ bad, good }));
+      chk(`C-5 4 keys / an array / ${BAD_TABLE_MINUTES.join(' / ')} minutes → 23514; 120 accepted`, bad.every((r) => !r.ok && r.code === '23514') && good.ok && good.n === 1, JSON.stringify({ bad, good }));
     });
   } catch (e) {
     ok = false;

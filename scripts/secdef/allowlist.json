@@ -46,7 +46,8 @@
   "PAY-1 P1 (migration 182, owner change B 21 Dec 2026 pre-approved at most 3 new functions; owner 21 Dec: nothing for anon): max total / client_executable_callable / A raised by exactly 1 for fn_pro_quote (authenticated only, the confirm-step quote for the caller, search_path \"\"); anon_or_public unchanged; max total raised by exactly 2 more for fn_exam_pass_follow_cycle (B-trigger +1; no EXECUTE for any role) and the 6-argument fn_create_pro_order (B-service by 1, ONLY while both signatures are listed: 182 DROPs the 4-argument one and CREATEs the 6-argument one, + p_exam_cycle_id + p_expected_amount_paise, same class B-service, service_role only; the apply change removes the 4-argument entry and takes that 1 back off total and B-service, ONBOARD-1 177 precedent). fn_fulfil_pro_order is replaced in place (same signature, class, grants). fn_founding_status, fn_pro_quote_for, fn_pro_sellable_cycles and fn_pro_exam_pass_end are SECURITY INVOKER, service_role only (not listed). The 3 new entries carry pending_migration 182",
   "PAY-1 P1 apply (migration 182): max total and B-service lowered by exactly 1 for the 4-argument fn_create_pro_order — 182 DROPped it and CREATEd the 6-argument signature (same class B-service, service_role only); its entry is removed after the apply, taking back the \"+1 while both signatures are listed\" of the PAY-1 P1 line; the pending_migration markers of the 3 new entries are removed (ONBOARD-1 177 precedent)",
   "ONBOARD-1 Phase C (migration 183, owner approval 2026-12-21): max total / client_executable_callable / A raised by exactly 1 for fn_save_study_plan — a NEW reviewed client entrypoint (authenticated only, auth.uid() only, own user_onboarding row only; minutes 30 / 60 / 90 / 120, own exam dates only for the caller's picked exams, at most 3, today .. today + 3 years); pending_migration until 183 is applied",
-  "OTP-ATTEMPT-LIMIT (migration 186, owner 2026-12-25): max total raised by exactly 1 and B-service by 1 for fn_otp_attempt — the e-mail code try counter (owner 25 Dec 2026: \"only a SECURITY DEFINER function executable by service_role\"; reset / claim / clear of one HMAC key; the otp_attempts table has RLS on, no policy and no privilege for anyone, so this function is the only way to it); search_path \"\"; client_executable_callable, A and anon_or_public unchanged; 186 applied 25 Dec 2026 08:3x UTC; its pending_migration marker is removed"
+  "OTP-ATTEMPT-LIMIT (migration 186, owner 2026-12-25): max total raised by exactly 1 and B-service by 1 for fn_otp_attempt — the e-mail code try counter (owner 25 Dec 2026: \"only a SECURITY DEFINER function executable by service_role\"; reset / claim / clear of one HMAC key; the otp_attempts table has RLS on, no policy and no privilege for anyone, so this function is the only way to it); search_path \"\"; client_executable_callable, A and anon_or_public unchanged; 186 applied 25 Dec 2026 08:3x UTC; its pending_migration marker is removed",
+  "ONBOARD-FIX-1 Part B (migration 188, owner approval 2026-12-26): max UNCHANGED — 188 DROPs fn_request_account_deletion(p_understood boolean) and CREATEs fn_request_account_deletion(p_understood boolean, p_survey jsonb) in the same migration (same class A, search_path \"\", authenticated only), so every live count is the same as before; the old entry is removed after the apply. 187 replaces fn_save_onboarding and fn_save_study_plan in place (same signatures)."
  ],
  "max": {
   "total": 159,
@@ -1132,6 +1133,15 @@
    ],
    "search_path": "\"\"",
    "reason": "PRIVACY-1 181 (#123): the caller asks to delete their own account — auth.uid() only, the box ticked, a fresh first-factor sign-in (session amr ≤ 10 min); refuses team / staff-history / institute-owner accounts; profile hidden, app_metadata.deletion_pending, every session of the account ended; idempotent; authenticated only"
+  },
+  "fn_request_account_deletion(p_understood boolean, p_survey jsonb)": {
+   "class": "A",
+   "client": [
+    "authenticated"
+   ],
+   "search_path": "\"\"",
+   "pending_migration": "20261226000188_onboard_fix_1_deletion.sql",
+   "reason": "ONBOARD-FIX-1 Part B 188 (owner 26 Dec 2026): 181's request, same checks (auth.uid() only, the box ticked, a fresh first-factor sign-in ≤ 10 min, the same refusals, profile hidden, flag, every session ended, idempotent), the undo window 15 days, plus the OPTIONAL survey: fixed codes only (others dropped), written as one row with the month only and NO user id, only inside a new request; authenticated only"
   },
   "fn_restore_account()": {
    "class": "A",

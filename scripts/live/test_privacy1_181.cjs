@@ -123,6 +123,8 @@ function client() {
   const name = () => 'pv' + Math.random().toString(36).slice(2, 10);
 
   try {
+    // ONBOARD-FIX-1 Part B (PROPOSED re-pin, owner approval by name): migration 188 makes the undo window 15 days
+    const UNDO = (await q(`select count(*)::int n from public.schema_migration_ledger where filename = '20261226000188_onboard_fix_1_deletion.sql' and status = 'APPLIED'`))[0].n > 0 ? 15 : 7;
     // ---------------------------------------------------------------- S structure
     await block(async () => {
       const [t] = await q(`select c.relrowsecurity rls,
@@ -182,9 +184,9 @@ function client() {
         from public.user_profiles p join auth.users u on u.id = p.id where p.id = $1`, [u]);
       const su = await sessions(u);
       const sv = await sessions(v);
-      chk('R-3 fresh sign-in → PENDING, erase in 7 days; profile inactive, not public, off leaderboards; app_metadata.deletion_pending; every session of the account ended (others untouched)',
+      chk(`R-3 fresh sign-in → PENDING, erase in ${UNDO} days; profile inactive, not public, off leaderboards; app_metadata.deletion_pending; every session of the account ended (others untouched)`,
         r?.success === true && r?.code === 'PENDING' && st && !st.a && !st.pub && !st.lb && st.flag === 'true'
-        && Math.abs(Number(st.win) - 7) < 0.01 && su.s === 0 && su.r === 0 && sv.s === 1 && sv.r === 1,
+        && Math.abs(Number(st.win) - UNDO) < 0.01 && su.s === 0 && su.r === 0 && sv.s === 1 && sv.r === 1,
         JSON.stringify({ r, st, su, sv }));
       const again = await request(u);
       chk('R-4 a second request → ALREADY_PENDING with the same date; still one request', again?.success === true && again?.code === 'ALREADY_PENDING'
@@ -209,7 +211,7 @@ function client() {
       await request(u);
       await q(`update public.account_deletion_requests set requested_at = now() - interval '8 days', erase_after = now() - interval '1 day' where user_id = $1 and status = 'PENDING'`, [u]);
       const late = await restore(u);
-      chk('R-8 after the 7 days → TOO_LATE, still pending', late?.code === 'TOO_LATE'
+      chk(`R-8 after the ${UNDO} days → TOO_LATE, still pending`, late?.code === 'TOO_LATE'
         && (await one(`select status from public.account_deletion_requests where user_id = $1 and status = 'PENDING'`, [u]))?.status === 'PENDING', JSON.stringify(late));
     });
 

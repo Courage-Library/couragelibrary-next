@@ -240,7 +240,8 @@ function oc05(src = SRC.actions) {
   if (/createAdminServerSupabaseClient|service_role|SERVICE_ROLE/.test(code)) p.push('the service role in the settings actions');
   if (/app_metadata|user_metadata|\.role\b/.test(code)) p.push('a role / metadata read');
   const fns = [...code.matchAll(/export async function (\w+)\(([^)]*)\)[^{]*\{([\s\S]*?)\n\}/g)];
-  if (fns.length !== 5) p.push(`expected 5 actions, found ${fns.length}`);
+  // ONBOARD-FIX-1 Part B (migration 187; PROPOSED re-pin, owner approval by name): + savePhoneAction = 6 actions
+  if (fns.length !== 6) p.push(`expected 6 actions, found ${fns.length}`);
   for (const [, name, , body] of fns) {
     for (const [, cols] of body.matchAll(/\.from\("user_profiles"\)\s*\.update\(\{([^}]*)\}/g)) {
       const keys = [...cols.matchAll(/(\w+):/g)].map((m) => m[1]).filter((k) => k !== 'count');
@@ -251,18 +252,30 @@ function oc05(src = SRC.actions) {
   const langFn = fns.find(([, n]) => n === 'saveLanguageAction');
   if (!langFn || !/if \(input\?\.language !== "en" && input\?\.language !== "hi"\) return \{ code: "INVALID", field: "language" \};/.test(langFn[3])) p.push('saveLanguageAction: only "en" | "hi"');
   for (const [, name, args, body] of fns) {
-    if (!/^\s*if \(!isOnboardingEnabled\(\)\) return \{ code: "DISABLED" \};\s*const supabase = await createServerSupabaseClient\(\);\s*const s = await sessionUser\(supabase\);\s*if \(!s\.ok\) return \{ code: s\.code \};/.test(body)) p.push(`${name}: flag + session check are not first`);
+    // Part B: the phone action is gated by the v2 legal switch (LEGAL_V2_DATE) instead of ONBOARDING_ENABLED, same session rule
+    const flag = name === 'savePhoneAction' ? 'isLegalV2Live' : 'isOnboardingEnabled';
+    if (!new RegExp(`^\\s*if \\(!${flag}\\(\\)\\) return \\{ code: "DISABLED" \\};\\s*const supabase = await createServerSupabaseClient\\(\\);\\s*const s = await sessionUser\\(supabase\\);\\s*if \\(!s\\.ok\\) return \\{ code: s\\.code \\};`).test(body)) p.push(`${name}: flag + session check are not first`);
     if (/userId|user_id|p_user/.test(args)) p.push(`${name}: takes a user id from the input`);
     if (/input\??\.\w*(?:user|id)\b/i.test(body)) p.push(`${name}: reads an id from the input`);
   }
   for (const [, cols] of code.matchAll(/\.from\("user_profiles"\)\s*\.update\(\{([^}]*)\}/g)) {
     const keys = [...cols.matchAll(/(\w+):/g)].map((m) => m[1]).filter((k) => k !== 'count');
-    if (keys.some((k) => !['qualification', 'home_state', 'avatar_choice', 'full_name', 'updated_at', 'language_preference'].includes(k))) p.push(`profile update names ${keys.join(', ')}`);
+    if (keys.some((k) => !['qualification', 'home_state', 'avatar_choice', 'full_name', 'updated_at', 'language_preference', 'phone'].includes(k))) p.push(`profile update names ${keys.join(', ')}`);
   }
   // ONBOARD-FIX-1: the display name (full_name: own row) only through Edit profile, cleaned on the server
   for (const [, name, , body] of fns) {
     if (/full_name/.test(body) && name !== 'saveProfileAction') p.push(`${name}: writes full_name`);
     if (name === 'saveProfileAction' && !/const name = cleanDisplayName\(input\?\.displayName\);\s*if \(!name\) return \{ code: "INVALID", field: "full_name" \};/.test(body)) p.push('saveProfileAction: the display name is not cleaned / checked on the server');
+  }
+  // Part B (migration 187): the phone only through savePhoneAction — exactly phone + updated_at, the value from
+  // normalisePhone ("+91" + 10 digits) or an explicit null; a missing field is refused (never a silent clear)
+  for (const [, name, , body] of fns) {
+    const writes = [...body.matchAll(/\.update\(\{([^}]*)\}/g)].map((m) => [...m[1].matchAll(/(\w+):/g)].map((x) => x[1]).filter((k) => k !== 'count'));
+    if (name !== 'savePhoneAction' && (/\bphone\b/.test(body) || writes.some((k) => k.includes('phone')))) p.push(`${name}: touches the phone`);
+    if (name === 'savePhoneAction') {
+      if (JSON.stringify(writes) !== '[["phone","updated_at"]]' || !/\.update\(\{ phone: value, updated_at:/.test(body)) p.push('savePhoneAction: writes more than phone + updated_at');
+      if (!/if \(raw === undefined\) return \{ code: "INVALID", field: "phone" \};\s*const value = raw === null \? null : normalisePhone\(raw\);\s*if \(raw !== null && value === null\) return \{ code: "INVALID", field: "phone" \};/.test(body)) p.push('savePhoneAction: the number is not checked on the server (normalisePhone) / a missing field clears it');
+    }
   }
   if ((code.match(/\.from\("user_profiles"\)/g) || []).length !== (code.match(/\.eq\("id", s\.userId\)/g) || []).length) p.push('a profile update not limited to the session user');
   if (/\.from\("user_onboarding"\)/.test(code)) p.push('a direct user_onboarding write (must go through fn_save_study_plan)');
@@ -320,9 +333,13 @@ function oc08(src = SRC.fixture) {
   if (fs.existsSync(path.join(ROOT, 'app/(onboarding-fixture)/dev/settings-fixture/page.tsx'))) p.push('a non-fixture page next to the fixture');
   return p;
 }
+/** ONBOARD-FIX-1 Part B (owner 26 Dec 2026): the phone purpose in Hindi, verbatim — the ONE Devanagari line besides "हिंदी" */
+const PHONE_PURPOSE_HI = "वैकल्पिक। आपके खाते या आपके सहायता अनुरोध के बारे में आपसे संपर्क करने के लिए, और — केवल तभी जब आप इन्हें चालू करें — रिमाइंडर (ई-मेल या WhatsApp) के लिए। अन्य छात्रों को कभी नहीं दिखता। मार्केटिंग के लिए उपयोग नहीं होता। Settings में इसे कभी भी बदलें या हटाएँ।";
 function oc09(copy = SRC.copy, ui = settingsUi()) {
   const p = [];
-  const all = [copy, ...ui.map(([, s]) => s)].map(noComments).join('\n');
+  const hiLine = `    purposeHi: ${JSON.stringify(PHONE_PURPOSE_HI)},\n`;
+  if (copy.split(hiLine).length !== 2) p.push('the Hindi phone purpose is not the approved text (exactly once)');
+  const all = [copy.split(hiLine).join(''), ...ui.map(([, s]) => s)].map(noComments).join('\n');
   const dev = [...all.matchAll(/[\u0900-\u097F]+/g)].map((m) => m[0]);
   if (JSON.stringify([...new Set(dev)]) !== JSON.stringify(['हिंदी'])) p.push(`Devanagari other than the medium value: ${[...new Set(dev)].join(' ')}`);
   if (/\bcoins?\b|\+\s?50\b/i.test(all)) p.push('coins / +50 shown before coins are live');
@@ -394,7 +411,7 @@ const CHECKS = [
   ['OC-06 pages: the signed-in list unchanged; one Settings page + popup, guard + 404 + sign-in; every old URL served', () => oc06()],
   ['OC-07 art: generated module, one component, Cub only, no colour literal elsewhere, no design HTML in git', () => oc07()],
   ['OC-08 fixture: build-only, 404 on production, no session / database read', () => oc08()],
-  ['OC-09 copy: English menus (Devanagari = "हिंदी" only), no coins, one line why', () => oc09()],
+  ['OC-09 copy: English menus (Devanagari = "हिंदी" + the approved Hindi phone line only), no coins, one line why', () => oc09()],
   ['OC-10 wiring: CI offline list + CI-SPEED-1 pin', () => oc10()],
   ['OC-11 v4: inside the app shell, avatar menu, sign out all = logoutAction + confirm popup, reset e-mail, PRIVACY-1 block, no "8 years", real streak, no early username error', () => oc11()],
   ['OC-12 generators: TS + SQL never produce a name that fails the rules', () => oc12()],
@@ -424,6 +441,8 @@ const NCS = [
   ['N-17 tiger art → OC-07', () => oc07(SRC.art.replace('  butterfly: {', '  tiger: {\n  },\n  butterfly: {'))],
   ['N-18 the fixture without its production guard → OC-08', () => oc08(brk(SRC.fixture, 'if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();', ''))],
   ['N-19 coins in the copy → OC-09', () => oc09(SRC.copy.replace('saved: "Saved."', 'saved: "Saved. +50 coins"'))],
+  ['N-43 the Hindi phone line reworded → OC-09', () => oc09(brk(SRC.copy, 'मार्केटिंग के लिए उपयोग नहीं होता।', 'मार्केटिंग के लिए उपयोग हो सकता है।'))],
+  ['N-44 another Hindi line in Settings → OC-09', () => oc09(brk(SRC.copy, 'saved: "Saved."', 'saved: "सहेजा गया"'))],
   ['N-20 not in the CI list → OC-10', () => oc10(SRC.ci.replace('q ONBOARD-1-C node', 'q ONBOARD-1-X node'))],
   ['N-21 the language action writes username too → OC-05', () => oc05(brk(SRC.actions, '.update({ language_preference: input.language }', '.update({ language_preference: input.language, username: "x" }'))],
   ['N-22 another action writes language_preference → OC-05', () => oc05(brk(SRC.actions, '.update({ avatar_choice: input.choice,', '.update({ avatar_choice: input.choice, language_preference: "hi",'))],
@@ -439,6 +458,11 @@ const NCS = [
   ['N-32 the SQL generator exits without the rule check → OC-12', () => oc12(SRC.username, brk(S12.sql, "EXIT WHEN public.fn_username_rule_check(v_name) = 'OK'\n              AND", 'EXIT WHEN'))],
   ['N-34 another action writes full_name → OC-05', () => oc05(brk(SRC.actions, '.update({ qualification: q as Qualification | null,', '.update({ full_name: "x", qualification: q as Qualification | null,'))],
   ['N-35 the display name saved uncleaned → OC-05', () => oc05(brk(SRC.actions, 'const name = cleanDisplayName(input?.displayName);', 'const name = String(input?.displayName);'))],
+  ['N-38 the phone action without the legal switch → OC-05', () => oc05(brk(SRC.actions, '  if (!isLegalV2Live()) return { code: "DISABLED" };\n', ''))],
+  ['N-39 another action writes the phone → OC-05', () => oc05(brk(SRC.actions, '.update({ qualification: q as Qualification | null,', '.update({ phone: "x", qualification: q as Qualification | null,'))],
+  ['N-40 the raw phone saved → OC-05', () => oc05(brk(SRC.actions, 'const value = raw === null ? null : normalisePhone(raw);', 'const value = raw === null ? null : String(raw);'))],
+  ['N-41 a missing phone field clears the number → OC-05', () => oc05(brk(SRC.actions, '  if (raw === undefined) return { code: "INVALID", field: "phone" };\n', ''))],
+  ['N-42 the phone action writes the username too → OC-05', () => oc05(brk(SRC.actions, '.update({ phone: value, updated_at:', '.update({ phone: value, username: "x", updated_at:'))],
   ['N-36 an unknown section served → OC-06', () => { const keep = SECTIONS.parseSection; SECTIONS.parseSection = (seg) => (seg && seg[0] === 'nope' ? { kind: 'window', category: 'account', popup: null } : keep(seg)); try { return oc06(); } finally { SECTIONS.parseSection = keep; } }],
   ['N-37 the Danger zone without the PRIVACY-1 block → OC-11', () => oc11({ ...SRC, dangerZone: brk(SRC.dangerZone, '<PrivacySettingsSection />', '<span />') })],
   ['N-33 the pending_migration marker left after the apply → OC-02', () => oc02(brk(SRC.allow, '"search_path": "\\"\\"",\n   "reason": "client entrypoint (ONBOARD-1 Phase C', '"search_path": "\\"\\"",\n   "pending_migration": "20261221000183_onboard_1_c.sql",\n   "reason": "client entrypoint (ONBOARD-1 Phase C'))],

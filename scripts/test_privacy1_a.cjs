@@ -85,6 +85,8 @@ const F = {
   wf: '.github/workflows/account-erase.yml',
   wrangler: 'wrangler.jsonc',
   sql: 'supabase/migrations/20261221000181_account_deletion.sql',
+  // ONBOARD-FIX-1 Part B (PROPOSED re-pin, owner approval by name): 188 replaces the request (15 days + optional survey)
+  sql188: 'supabase/migrations/20261226000188_onboard_fix_1_deletion.sql',
   rollback: 'docs/database/rollback/181_rollback.sql',
   allow: 'scripts/secdef/allowlist.json',
   live: 'scripts/live/test_privacy1_181.cjs',
@@ -144,7 +146,7 @@ function checkConfirm(S) {
   if (!/formData\.get\(UNDERSTOOD_FIELD\) !== "1"/.test(pw)) why.push('password path: the tick is not required');
   if (!/data\?\.user\?\.id !== user\.id/.test(pw)) why.push('password path: user id not compared');
   const gg = c.slice(c.indexOf('export async function confirmDeleteWithGoogleAction'), c.indexOf('function logFailure'));
-  const order = ['isWellFormedIdToken(credential)', 'currentUser(supabase)', 'isOwnGoogleSubject(user, sub)', 'consumeNonce()', 'signInWithIdToken(', 'data.user.id !== user.id', 'finish(supabase)'].map((k) => gg.indexOf(k));
+  const order = ['isWellFormedIdToken(credential)', 'currentUser(supabase)', 'isOwnGoogleSubject(user, sub)', 'consumeNonce()', 'signInWithIdToken(', 'data.user.id !== user.id', 'finish(supabase, parseSurveyField(survey))'].map((k) => gg.indexOf(k));
   if (!order.every((x, i) => x > 0 && (i === 0 || x > order[i - 1]))) why.push(`Google order changed: ${order}`);
   if (!/understood !== "1"/.test(gg)) why.push('Google path: the tick is not required');
   // AUTH-HARDEN-1 decision 2 applied to the delete re-check (owner OK 23 Dec 2026, PA-03 re-pin): NO Turnstile token on the
@@ -153,7 +155,9 @@ function checkConfirm(S) {
   const pwc = c.slice(c.indexOf('export async function confirmDeleteWithPasswordAction'), c.indexOf('function isOwnGoogleSubject'));
   if (!/checkCaptchaToken\(formData\.get\(CAPTCHA_FIELD\)\)/.test(pwc) || !/captchaToken: captcha\.token/.test(pwc)) why.push('password path: the Turnstile token is not checked and forwarded');
   const fin = c.slice(c.indexOf('async function finish'), c.indexOf('export async function confirmDeleteWithPasswordAction'));
-  const f = ['requestDeletion(supabase)', 'signOut({ scope: "local" })', 'redirect('].map((k) => fin.indexOf(k));
+  const f = ['requestDeletion(supabase, survey)', 'signOut({ scope: "local" })', 'redirect('].map((k) => fin.indexOf(k));
+  // Part B: the survey reaches finish() only through parseSurveyField (fixed codes, never the raw field) on both paths
+  if (!/return finish\(supabase, parseSurveyField\(formData\.get\(SURVEY_FIELD\)\)\);/.test(pw) || (c.match(/finish\(supabase, /g) || []).length !== 2 || /finish\(supabase, (?!parseSurveyField\()/.test(c.replace('async function finish(supabase: AppSupabaseClient, survey', ''))) why.push('the survey is not checked (parseSurveyField) before the request');
   if (!f.every((x, i) => x > 0 && (i === 0 || x > f[i - 1]))) why.push('finish: request → local sign-out → redirect order');
   if (/console\.(log|error|warn)\([^)]*(password|credential|nonce|email|token)\b/i.test(c.replace(/\{ code: e\.code[^}]*\}/g, ''))) why.push('a secret may be logged');
   if (!/"use server"/.test(S[F.confirm])) why.push('not a server action file');
@@ -168,7 +172,8 @@ function checkService(S) {
   if (names !== 'fn_account_deletion_status,fn_erase_next_account,fn_request_account_deletion,fn_restore_account') why.push(`rpc set: ${names}`);
   for (const r of rpcs) if (/user|uid|id\b/i.test(r.args)) why.push(`${r.fn} is sent an id (${r.args})`);
   const req = rpcs.find((r) => r.fn === 'fn_request_account_deletion');
-  if (!req || req.args !== 'p_understood: true') why.push('the request must send exactly p_understood: true');
+  // Part B (188): exactly p_understood: true, plus p_survey (the checked codes) only when there is an answer — the whole call pinned
+  if (!req || !s.includes('sb.rpc("fn_request_account_deletion", survey ? { p_understood: true, p_survey: survey } : { p_understood: true })') || (s.match(/fn_request_account_deletion"/g) || []).length !== 1) why.push('the request must send exactly p_understood: true (+ p_survey: the checked survey)');
   // 181 applied (23 Dec 2026): the four calls are typed — no quarantine client, no quarantine tag, the generated types
   if (/quarantinedClient|TYPES-1:C-PRIVACY-/.test(S[F.service])) why.push('the service is still quarantined (181 is applied: typed client)');
   if (!/SupabaseClient<Database>/.test(S[F.service])) why.push('the service does not take the typed client');
@@ -218,12 +223,17 @@ function checkMigration(S) {
   const sql = S[F.sql];
   if (!sql.includes(`'${L.TOMBSTONE_USER_ID}'`)) why.push('tombstone id differs from the migration');
   if (!new RegExp(`'${L.DELETION_PENDING_FLAG}'`).test(sql)) why.push('flag name differs from the migration');
-  if (!new RegExp(`interval '${L.UNDO_DAYS} days'`).test(sql)) why.push('the undo window differs from the migration');
+  if (!/interval '7 days'/.test(sql)) why.push('181 (applied) is not the 7-day version any more');
+  if (L.UNDO_DAYS !== 15 || !new RegExp(`interval '${L.UNDO_DAYS} days'`).test(S[F.sql188] || '') || /interval '7 days'/.test(S[F.sql188] || '')) why.push('the undo window differs from migration 188 (15 days)');
   if (!/^-- ROLLBACK-CHAIN: /m.test(S[F.rollback])) why.push('rollback chain line');
   const allow = JSON.parse(S[F.allow]);
   const entries = JSON.stringify(allow);
   for (const fn of ['fn_request_account_deletion', 'fn_restore_account', 'fn_account_deletion_status', 'fn_erase_next_account']) {
-    const hit = Object.entries(allow.functions || {}).filter(([sig]) => sig.startsWith(`${fn}(`));
+    const all = Object.entries(allow.functions || {}).filter(([sig]) => sig.startsWith(`${fn}(`));
+    // Part B: the 188 signature of the request is listed with its pending marker until 188 is applied
+    const p188 = all.filter(([sig, b]) => fn === 'fn_request_account_deletion' && sig === 'fn_request_account_deletion(p_understood boolean, p_survey jsonb)' && b.pending_migration === '20261226000188_onboard_fix_1_deletion.sql' && b.class === 'A' && JSON.stringify(b.client) === '["authenticated"]');
+    if (fn === 'fn_request_account_deletion' && all.length === 2 && p188.length !== 1) why.push('allow-list: the 188 request signature is not listed as pending (class A, authenticated only)');
+    const hit = all.filter((e) => !p188.includes(e));
     if (hit.length !== 1) why.push(`allow-list: ${fn} listed ${hit.length} times`);
     else if ('pending_migration' in hit[0][1]) why.push(`allow-list: ${fn} still carries pending_migration (181 is applied)`);
   }
@@ -262,7 +272,7 @@ const CHECKS = [
   ['PA-04 database calls: the 4 functions of 181, no ids sent, p_understood true; restore = an explicit tap only', () => checkService(SRC)],
   ['PA-05 flag ACCOUNT_DELETION_ENABLED default off; Settings e-mail request while off, red text link when on; 404 while off', () => checkFlag(SRC)],
   ['PA-06 erase job: POST + constant-time bearer, ≤ 25 per run, counts only; workflow pinned URL, behind its switch', () => checkCron(SRC)],
-  ['PA-07 migration ↔ code: tombstone id, flag, 7 days; rollback chain; SECDEF allow-list: 181 applied, no pending marker; live gate present', () => checkMigration(SRC)],
+  ['PA-07 migration ↔ code: tombstone id, flag, 15 days (188); rollback chain; SECDEF allow-list: 181 applied, no pending marker; live gate present', () => checkMigration(SRC)],
   ['PA-08 the approved copy (mockup #127) and "Ask the owner"', () => checkCopy(SRC)],
 ];
 
@@ -280,6 +290,11 @@ const BROKEN = [
   ['no user id compare (Google)', 'PA-03', () => checkConfirm({ ...SRC, [F.confirm]: SRC[F.confirm].replace('if (data.user.id !== user.id) {', 'if (false) {') })],
   ['request before the sign-out order broken', 'PA-03', () => checkConfirm({ ...SRC, [F.confirm]: SRC[F.confirm].replace('    await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);\n    redirect(`${PENDING_PATH}', '    redirect(`${PENDING_PATH}') })],
   ['user id sent to the database', 'PA-04', () => checkService({ ...SRC, [F.service]: SRC[F.service].replace('{ p_understood: true }', '{ p_understood: true, p_user_id: "x" }') })],
+  ['the raw survey field sent', 'PA-03', () => checkConfirm({ ...SRC, [F.confirm]: SRC[F.confirm].replace('return finish(supabase, parseSurveyField(formData.get(SURVEY_FIELD)));', 'return finish(supabase, formData.get(SURVEY_FIELD) as never);') })],
+  ['the raw Google survey sent', 'PA-03', () => checkConfirm({ ...SRC, [F.confirm]: SRC[F.confirm].replace('return finish(supabase, parseSurveyField(survey));', 'return finish(supabase, survey as never);') })],
+  ['the survey always sent', 'PA-04', () => checkService({ ...SRC, [F.service]: SRC[F.service].replace('survey ? { p_understood: true, p_survey: survey } : { p_understood: true }', '{ p_understood: true, p_survey: survey }') })],
+  ['188 back to 7 days', 'PA-07', () => checkMigration({ ...SRC, [F.sql188]: SRC[F.sql188].split("interval '15 days'").join("interval '7 days'") })],
+  ['the 188 signature without its pending marker', 'PA-07', () => checkMigration({ ...SRC, [F.allow]: SRC[F.allow].replace('   "pending_migration": "20261226000188_onboard_fix_1_deletion.sql",\n', '') })],
   ['restore on sign-in', 'PA-04', () => checkService({ ...SRC, 'app/(site)/auth/actions.ts': SRC['app/(site)/auth/actions.ts'] + '\nawait restoreAccount(supabase);' })],
   ['flag default on', 'PA-05', () => checkFlag({ ...SRC, [F.wrangler]: SRC[F.wrangler].replace('"ACCOUNT_DELETION_ENABLED": "false"', '"ACCOUNT_DELETION_ENABLED": "true"') })],
   ['screen open while off', 'PA-05', () => checkFlag({ ...SRC, [F.startPage]: SRC[F.startPage].replace('if (!isAccountDeletionEnabled()) notFound();', '') })],
