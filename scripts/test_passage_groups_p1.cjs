@@ -459,7 +459,8 @@ function ruleNames(overrides = {}) {
   const unnamed = messages.filter((m, i) => !/^set-/.test(keys[i]));
   same(unnamed, [], 'set messages without their own name');
   same(S.waitsForSetReason('RC-1', [3, 5, 7]), 'Set RC-1 is skipped because of rows 3, 5 and 7.', 'the waiting reason');
-  same(G.PASSAGE_NOTE, 'Long passages will be supported with passage groups — keep this row aside for now.', 'the owner words of PASSAGE_NOTE (unchanged; new words are proposed in the report)');
+  // IMPORTER-PASSAGE-COPY (owner, 27 Dec 2026): the owner's new words, now that sets are live (pinned in full by IMPORTER-PASSAGE-COPY)
+  same(G.PASSAGE_NOTE, 'This question carries a long passage. Put the passage in passage_text (first row of the set) and give each question of the passage the same passage_key.', 'the owner words of PASSAGE_NOTE');
   return `${messages.length} messages`;
 }
 

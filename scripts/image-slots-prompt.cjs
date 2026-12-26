@@ -101,13 +101,36 @@ function validateBefore(body) {
   return body.replace(KNOWN_COLUMNS[1], () => KNOWN_COLUMNS[0]);
 }
 
+/**
+ * IMPORTER-PASSAGE-COPY (owner, 27 Dec 2026): the prompt describes passage sets (passage_key + passage_text, the passage once on
+ * the first row of a set, the rows of a set together, 2–10 questions) — four pieces, undone in the same way after the others.
+ */
+const PASSAGE_PROMPT_CHANGES = [
+  [
+    "Convert the questions I give you into a CSV with EXACTLY these 15 columns in this order:\nquestion_text, options, options_type, correct_answer, difficulty, topic, explanation, category_id, pattern_section_id, section_name, question_image, pyq_year, pyq_source, is_active, language\n",
+    "Convert the questions I give you into a CSV with EXACTLY these 17 columns in this order:\nquestion_text, options, options_type, correct_answer, difficulty, topic, explanation, category_id, pattern_section_id, section_name, question_image, pyq_year, pyq_source, is_active, language, passage_key, passage_text\n"
+  ],
+  [
+    "15. language       — Always: \"${language}\"\n",
+    "15. language       — Always: \"${language}\"\n16. passage_key    — Only for a question that belongs to a passage (reading comprehension or cloze): a short name for that passage, the same on every question of the passage (letters, digits, - or _; up to 32), for example RC1 or CLOZE2. Else leave blank \"\".\n17. passage_text   — The full passage, ONCE: on the FIRST row of its set only (100 to 6,000 characters). Leave it blank \"\" on the other rows of the set and on every question without a passage.\n"
+  ],
+  [
+    "\nEXAM CONTEXT:\n",
+    "\nPASSAGE SETS (several questions on one passage — reading comprehension, cloze):\n- Every question of a passage gets the same passage_key. A new passage gets a new passage_key.\n- Put the rows of a set together, one after another, in the order of the paper.\n- A set has 2 to 10 questions.\n- The passage goes only in passage_text of the first row of the set — never inside question_text. question_text holds just that question (for a cloze, for example: \"Select the most appropriate option to fill in blank (3).\").\n- Keep the passage's line breaks, and escape double quotes inside it by doubling them (\"\").\n\nEXAM CONTEXT:\n"
+  ],
+  [
+    "- Double-check: topic must NEVER be blank — every row must have a topic.\n",
+    "- Double-check: topic must NEVER be blank — every row must have a topic.\n- Double-check: the rows of a passage set are side by side with the same passage_key, and only the first row of the set has passage_text.\n"
+  ]
+];
+
 /** the function's text with the approved pieces undone; throws when a piece is missing or is there twice */
 function promptBefore(body) {
   let out = body;
-  for (const [before, after] of [...PROMPT_CHANGES, EXPLANATION_CHANGE].reverse()) {
+  for (const [before, after] of [...PROMPT_CHANGES, EXPLANATION_CHANGE, ...PASSAGE_PROMPT_CHANGES].reverse()) {
     if (out.split(after).length !== 2) throw new Error(`the approved prompt text is not there exactly once: ${after.slice(0, 80)}`);
     out = out.replace(after, () => before);
   }
   return out;
 }
-module.exports = { PROMPT_CHANGES, EXPLANATION_CHANGE, IMPORT_CALL, PASSAGE_IMPORT_CHANGES, PASSAGE_COLUMNS, promptBefore, importBefore, validateBefore };
+module.exports = { PROMPT_CHANGES, EXPLANATION_CHANGE, PASSAGE_PROMPT_CHANGES, IMPORT_CALL, PASSAGE_IMPORT_CHANGES, PASSAGE_COLUMNS, promptBefore, importBefore, validateBefore };

@@ -37,7 +37,7 @@ export interface Problem {
   /** after a number of rows: "1 row has no explanation" / "39 rows have no explanation" */
   one: string;
   many: string;
-  /** IMPORTER-MESSAGES: one more sentence after the "Why" line's part (a long passage: keep the row aside), or null */
+  /** IMPORTER-MESSAGES: one more sentence after the "Why" line's part (a long passage: how to make it a passage set), or null */
   note?: string | null;
 }
 
@@ -61,9 +61,14 @@ const explanation = (min: string, state: "empty" | "short" | "both"): Name => {
   return { ...same("explanation", state === "short" ? "Explanation too short" : "No explanation", what, `Each explanation needs at least ${min} characters.`, `has ${has}`, `have ${has}`), hint: `at least ${min} characters needed` };
 };
 
-/** IMPORTER-MESSAGES (owner, 26 Dec): a question with a passage (cloze / comprehension) waits for passage groups */
-export const PASSAGE_NOTE = "Long passages will be supported with passage groups — keep this row aside for now.";
-const PASSAGE_NOTE_MANY = "Long passages will be supported with passage groups — keep these rows aside for now.";
+/**
+ * IMPORTER-PASSAGE-COPY (owner, 27 Dec 2026): passage sets are live (PASSAGE-GROUPS P1), so a question that carries a long passage
+ * is told how to make it a set (was IMPORTER-MESSAGES' "keep this row aside for now").
+ */
+export const PASSAGE_NOTE =
+  "This question carries a long passage. Put the passage in passage_text (first row of the set) and give each question of the passage the same passage_key.";
+export const PASSAGE_NOTE_MANY =
+  "These questions carry long passages. Put each passage in passage_text (first row of its set) and give each question of a passage the same passage_key.";
 /** a question that carries a passage: it says so, or it has two or more numbered blanks */
 export function hasPassage(text: string | undefined): boolean {
   const t = text ?? "";
@@ -269,8 +274,8 @@ export function rowNumbers(rows: ReadonlyArray<number>): string {
   return n.length === 1 ? `Row ${n[0]}` : `Rows ${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`;
 }
 
-/** a note said after a part of the "Why" line, for one row or for many ("keep this row aside" → "keep these rows aside") */
-const noteFor = (note: string | null | undefined, n: number) => (note ? ` ${n === 1 ? note : note.replace("keep this row aside", "keep these rows aside")}` : "");
+/** a note said after a part of the "Why" line, for one row or for many (the passage note has its own plural) */
+const noteFor = (note: string | null | undefined, n: number) => (note ? ` ${n === 1 || note !== PASSAGE_NOTE ? note : PASSAGE_NOTE_MANY}` : "");
 
 /**
  * the "Why" line, one part per problem: "Row 2: the same picture on two options." / "Rows 2 and 5: an exam that is not here." /

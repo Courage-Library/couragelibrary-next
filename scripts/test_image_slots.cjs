@@ -24,7 +24,7 @@ const path = require('path');
 const crypto = require('crypto');
 const Module = require('module');
 const ts = require('typescript');
-const { PROMPT_CHANGES, promptBefore } = require('./image-slots-prompt.cjs');
+const { PROMPT_CHANGES, PASSAGE_PROMPT_CHANGES, promptBefore } = require('./image-slots-prompt.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://projectref.supabase.co';
@@ -367,9 +367,24 @@ function rulePrompt(over = {}) {
   assert(PROMPT_CHANGES.length === 13, '13 approved pieces');
   assert(/const imgCode = sectionCode\(activeSectionObj\?\.name \|\| "General"\);/.test(studio), 'the letter is not the section’s');
   // IMPORTER-POLISH-B (owner, 17 Dec 2026, item 5): + the one explanation line, in every prompt
+  // IMPORTER-PASSAGE-COPY (owner, 27 Dec 2026): + the four passage-set pieces; they are undone first, so the 13 + 1 count below
+  // is the same as before, and the passage lines are counted on their own (2 changed: the column count and list; the rest added)
+  let plain = now;
+  for (const [bef, aft] of [...PASSAGE_PROMPT_CHANGES].reverse()) {
+    assert(plain.split(aft).length === 2, `the approved passage-set text is not there exactly once: ${aft.slice(0, 60)}`);
+    plain = plain.replace(aft, () => bef);
+  }
+  const added = PASSAGE_PROMPT_CHANGES.reduce((n, [bef, aft]) => n + aft.split('\n').length - bef.split('\n').length, 0);
+  assert(PASSAGE_PROMPT_CHANGES.length === 4 && added === 10, `4 approved passage pieces adding 10 lines (${PASSAGE_PROMPT_CHANGES.length}, ${added})`);
+  for (const images of [false, true]) {
+    const p = promptOf(studio, plain, 'Reasoning', images, L.sectionCode('Reasoning')).split('\n');
+    const q = promptOf(studio, now, 'Reasoning', images, L.sectionCode('Reasoning'));
+    assert(q.split('\n').length === p.length + added, 'passage pieces: lines were added or removed beyond the approved ones');
+    assert(q.includes('EXACTLY these 17 columns') && /, language, passage_key, passage_text\n/.test(q) && /\n16\. passage_key {4}— /.test(q) && /\n17\. passage_text {3}— /.test(q) && q.includes('\nPASSAGE SETS ('), 'the passage-set rules are in the prompt');
+  }
   for (const [images, n] of [[false, 4 + 1], [true, 13 + 1]]) {
     const x = promptOf(studio, before, 'Reasoning', images, 'R').split('\n');
-    const y = promptOf(studio, now, 'Reasoning', images, L.sectionCode('Reasoning')).split('\n');
+    const y = promptOf(studio, plain, 'Reasoning', images, L.sectionCode('Reasoning')).split('\n');
     assert(x.length === y.length, 'lines were added or removed');
     const diff = x.filter((l, i) => l !== y[i]).length;
     assert(diff === n, `${images ? 'picture' : 'text'} batch: ${diff} lines changed, approved ${n}`);

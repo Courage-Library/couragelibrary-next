@@ -283,13 +283,14 @@ function rulePassage(over = {}) {
   const cloze = L.groupProblems([f(CLOZE)]);
   const plain = L.groupProblems([f(LONG)]);
   same(cloze.map((g) => [g.tag, g.fix]), [['Too long', L.PASSAGE_NOTE]], 'a passage: the passage-groups note');
-  same(L.PASSAGE_NOTE, 'Long passages will be supported with passage groups — keep this row aside for now.', 'the owner\'s words');
+  // IMPORTER-PASSAGE-COPY (owner, 27 Dec 2026): passage sets are live — the note says how to make one (was "keep this row aside")
+  same(L.PASSAGE_NOTE, 'This question carries a long passage. Put the passage in passage_text (first row of the set) and give each question of the passage the same passage_key.', 'the owner\'s words');
   assert(plain[0].fix !== L.PASSAGE_NOTE && !plain[0].note, 'a plain long question gets the passage note');
   const v = longRows(over, 45, [17, 19], Object.assign(() => ({}), { cloze: true }));
-  same(textOf(whyLine(v)), 'Why: Row 18: question text is longer than 2,000 characters. Show it Row 20: question text (with its passage) is longer than 2,000 characters. Long passages will be supported with passage groups — keep this row aside for now. Show it', 'the "Why" line');
+  same(textOf(whyLine(v)), 'Why: Row 18: question text is longer than 2,000 characters. Show it Row 20: question text (with its passage) is longer than 2,000 characters. This question carries a long passage. Put the passage in passage_text (first row of the set) and give each question of the passage the same passage_key. Show it', 'the "Why" line');
   same(textOf(bar(v)), '43 will import · 2 skipped (too long) See them', 'one part for both');
   const s = code(over[STUDIO] ?? read(STUDIO));
-  assert(/problemsOf\.get\(x\.i\)\?\.some\(\(p\) => p\.key === "question-long-passage"\) && <p className="text-fg" data-bulk-passage-note="">\{PASSAGE_NOTE\}<\/p>/.test(s), 'the open row has no passage note');
+  assert(/problemsOf\.get\(x\.i\)\?\.some\(\(p\) => p\.key === "question-long-passage"\) && <PassageNote \/>/.test(s), 'the open row has no passage note'); // IMPORTER-PASSAGE-COPY: its own component
   return 'cloze → passage groups';
 }
 

@@ -179,7 +179,7 @@ const LONG = 'It means the same as the given word, so it is the best choice here
     check('P-9 a wrong shift has its short label', (await text(page, 'tr[data-row-index="11"] [data-bulk-status]')) === 'Wrong shift', await text(page, 'tr[data-row-index="11"] [data-bulk-status]'));
     await page.locator('tr[data-row-index="4"]').click({ position: { x: 300, y: 12 } });
     const facts = await text(page, '[data-bulk-facts]');
-    check('P-9 the open row: past paper, right answers, time-sensitive', facts === 'PYQ · SSC CGL 2026 · 22 Oct · Shift 2 · 71% answered right, so easy · Time-sensitive: not used in mock tests, practice or Daily 10Q', facts);
+    check('P-9 the open row: past paper, right answers, time-sensitive', facts === 'Language: English · PYQ · SSC CGL 2026 · 22 Oct · Shift 2 · 71% answered right, so easy · Time-sensitive: not used in mock tests, practice or Daily 10Q', facts); // STEP3-ALIGN-PAGES-P9-DRIFT (owner, 27 Dec 2026): the language comes first in rowFacts
     await page.locator('[data-bulk-facts]').scrollIntoViewIfNeeded();
     await shot(page, '11-past-paper-row-desktop');
     await page.locator('tr[data-row-index="3"]').click({ position: { x: 300, y: 12 } });

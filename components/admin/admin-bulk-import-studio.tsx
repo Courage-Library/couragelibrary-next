@@ -40,6 +40,7 @@ import {
 import { checkLabel, checksAt, realLog, rowsAsCsv, skippedRows, type ImportLog } from "@/lib/admin/import-rows";
 import { findPassageSets, PASSAGE_COLS, sliceBounds, type PassageCells, type PassageSet } from "@/lib/questions/passage-set";
 import { SkippedRowsList } from "@/components/admin/questions/bulk-skipped-rows";
+import { PASSAGE_EXAMPLE_COLUMNS, PASSAGE_EXAMPLE_NOTE, PASSAGE_EXAMPLE_ROWS } from "@/lib/admin/passage-example";
 import { groupProblems, importNote, PASSAGE_NOTE, realReasons, rowNumbers, rowProblems, skippedGroups, whyNote, type ProblemGroup, type RowFacts } from "@/lib/admin/check-groups";
 import { withRow, type RowPatch } from "@/lib/admin/csv-row-edit";
 import { batchOf, forgetFilter, keepFilter, readFilter, type CheckFilter } from "@/lib/admin/step3-filter";
@@ -563,8 +564,8 @@ WRONG — do NOT do this (unescaped quotes will break the CSV):
 
     const promptStr = `You are a question bank formatter for an Indian government exam prep platform.
 
-Convert the questions I give you into a CSV with EXACTLY these 15 columns in this order:
-question_text, options, options_type, correct_answer, difficulty, topic, explanation, category_id, pattern_section_id, section_name, question_image, pyq_year, pyq_source, is_active, language
+Convert the questions I give you into a CSV with EXACTLY these 17 columns in this order:
+question_text, options, options_type, correct_answer, difficulty, topic, explanation, category_id, pattern_section_id, section_name, question_image, pyq_year, pyq_source, is_active, language, passage_key, passage_text
 
 STRICT RULES:
 1. question_text   — Full question text. Escape internal double quotes by doubling them ("").
@@ -596,7 +597,16 @@ STRICT RULES:
 13. pyq_source     — ${isPyq ? `"${pyqSource || "source exam name"}"` : "leave blank"}.
 14. is_active      — Always: true
 15. language       — Always: "${language}"
+16. passage_key    — Only for a question that belongs to a passage (reading comprehension or cloze): a short name for that passage, the same on every question of the passage (letters, digits, - or _; up to 32), for example RC1 or CLOZE2. Else leave blank "".
+17. passage_text   — The full passage, ONCE: on the FIRST row of its set only (100 to 6,000 characters). Leave it blank "" on the other rows of the set and on every question without a passage.
 ${imgNote}
+PASSAGE SETS (several questions on one passage — reading comprehension, cloze):
+- Every question of a passage gets the same passage_key. A new passage gets a new passage_key.
+- Put the rows of a set together, one after another, in the order of the paper.
+- A set has 2 to 10 questions.
+- The passage goes only in passage_text of the first row of the set — never inside question_text. question_text holds just that question (for a cloze, for example: "Select the most appropriate option to fill in blank (3).").
+- Keep the passage's line breaks, and escape double quotes inside it by doubling them ("").
+
 EXAM CONTEXT:
 - Exam: ${exam}
 - Section: ${sectionName}
@@ -618,6 +628,7 @@ OUTPUT RULES:
 - Double-check: the correct_answer column must contain ONLY a single letter (A, B, C or D).
 - Double-check: every picture is an image marker like [IMAGE ${imgCode}-Q4], alone in its cell or option — NEVER a link, and never the same marker twice.
 - Double-check: topic must NEVER be blank — every row must have a topic.
+- Double-check: the rows of a passage set are side by side with the same passage_key, and only the first row of the set has passage_text.
 
 Paste your questions below this line:`;
 
@@ -1956,7 +1967,7 @@ Paste your questions below this line:`;
                                       ))}
                                     </ul>
                                   )}
-                                  {problemsOf.get(x.i)?.some((p) => p.key === "question-long-passage") && <p className="text-fg" data-bulk-passage-note="">{PASSAGE_NOTE}</p>}
+                                  {problemsOf.get(x.i)?.some((p) => p.key === "question-long-passage") && <PassageNote />}
                                   {x.marker && (
                                     <button type="button" onClick={() => setActiveTab("images")} className={`${inlineAction} self-start`} data-bulk-marker-row={x.marker.fix}>
                                       {x.marker.fix === "picture" ? "Add the picture" : "Edit CSV"}
@@ -2271,6 +2282,49 @@ function LookalikeNote({ warning }: { warning: string }) {
  * rows to fix: "Rows 7 and 31 look like other questions (not duplicates): they import — check them in Review. Show them"
  */
 const LOOKALIKE_NAMED = 6;
+/**
+ * IMPORTER-PASSAGE-COPY (owner, 27 Dec 2026): a too-long question that carries a passage is told how to make it a passage set,
+ * with "See an example" (three CSV rows: a set of two and a question without a passage) opened in place.
+ */
+function PassageNote() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="flex flex-col gap-2" data-bulk-passage-note="">
+      <p className="text-fg">
+        {PASSAGE_NOTE.split(/(passage_text|passage_key)/).map((t, i) => (i % 2 ? <code key={i} className="whitespace-nowrap font-mono text-[12.5px] font-semibold">{t}</code> : t))}{" "}
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className={inlineAction} data-bulk-passage-example-link="">
+          {open ? "Hide the example" : "See an example"}
+        </button>
+      </p>
+      {open && (
+        <div className="max-w-full overflow-x-auto rounded-card border border-line" data-bulk-passage-example="">
+          <table className="w-full min-w-[34rem] border-collapse text-left text-[12.5px]">
+            <thead>
+              <tr className="bg-surface-sunken text-fg-secondary">
+                <th className="px-2 py-1.5 font-semibold">Row</th>
+                {PASSAGE_EXAMPLE_COLUMNS.map((c) => (
+                  <th key={c} className="px-2 py-1.5 font-mono font-semibold">{c}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {PASSAGE_EXAMPLE_ROWS.map((r) => (
+                <tr key={r.row} className="border-t border-line align-top">
+                  <td className="px-2 py-1.5 text-fg-secondary">{r.row}</td>
+                  {PASSAGE_EXAMPLE_COLUMNS.map((c) => (
+                    <td key={c} className={`px-2 py-1.5 ${c === "passage_text" ? "min-w-[14rem]" : ""} ${r[c] ? "text-fg" : "text-fg-muted"}`}>{r[c] || "(empty)"}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="border-t border-line px-2 py-1.5 text-[12.5px] text-fg-secondary">{PASSAGE_EXAMPLE_NOTE}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function LookalikeLine({ group, onShow }: { group: ProblemGroup; onShow: (g: ProblemGroup) => void }) {
   const n = group.rows.length;
   const who = n <= LOOKALIKE_NAMED ? rowNumbers(group.rows) : `${n} rows`;
