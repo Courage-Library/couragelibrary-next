@@ -2,6 +2,23 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## SECDEF-PENDING-REPLACE (owner, 2026-12-26 — from ONBOARD-FIX-1 Part B go DB; security tooling, small): the ratchet must model a pending entry that REPLACES a function (OPEN)
+
+What happened: before applying 188, SECDEF-RATCHET SR-5 went red (7/8) on production: "total 159 > max 158, client 76 > 75,
+A 76 > 75". The live database was exactly right (159 / 76 / A 76 = the allow-list max). 188 drops
+fn_request_account_deletion(boolean) and creates (boolean, jsonb) in one migration (no net change), but the allow-list
+listed the new signature as pending_migration, and the ratchet subtracts EVERY not-live pending entry from max (it
+assumes a pending entry is an ADDED function). The owner approved applying anyway with stop conditions; right after
+188 the ratchet was 8/8 at 159 / 76 / 76 (no rollback needed).
+Do:
+- a pending entry may say what it replaces, e.g. `"replaces": "fn_request_account_deletion(p_understood boolean)"`;
+  SR-5 then subtracts nothing for it while the replaced signature is still live (net zero), and SR-1 requires the
+  replaced signature to be live before the apply and gone after it (a replace that leaves both = FAIL);
+- SR-5p negative controls: a replace counted as an add → caught; "replaces" naming a signature that is not in the
+  allow-list → FAIL; both old and new live after the apply → FAIL;
+- MIGRATION_RUNBOOK: drop + create in one migration = "replaces", never a bare pending entry (precedents 177, 182, 188).
+Never again: a pre-apply ratchet run must be green for a replace without the owner overriding a security gate.
+
 ## MIDDLEWARE-COMMENT-15 (owner, 2026-12-26 — from ONBOARD-FIX-1 Part B; small, later lane): the "7 days" comment in lib/supabase/middleware.ts (OPEN)
 
 lib/supabase/middleware.ts still says "signs in within the 7 days opens /account/restore first". Since migration 188 the
