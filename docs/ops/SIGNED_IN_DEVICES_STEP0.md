@@ -264,3 +264,18 @@ DELETE, service_role grant.
 - The student's own token can call `fn_my_sessions` directly and see their own browser strings (their own data).
 - The admin menu's Sign out also becomes this-device-only (same `logoutAction`).
 - The notice shows when the device next opens a signed-in page; a public page shows the visitor as signed out.
+
+### 10e. Owner approval of the build (26 Dec 2026)
+
+"Accepted." Approved by name:
+- the AAL1 text "Verify with your authenticator app first, then try again.";
+- the QA-guard Q-11 reviewed exceptions (this gate's own test auth.sessions rows and the fake-AAL2 refusal case) and the
+  MFA token-audit registration;
+- the SIGNIN-REDESIGN-1 S-5 and FORM-VALIDATION-STYLE fingerprint re-pins, for the approved auth files only;
+- the SESSION-RACE-1 new-notice expectation;
+- NO-SHARED-SIGNOUT N-1b + N-9, with a single throwaway in the `--auth` part.
+
+Any other security-gate diff = stop. Limits (§10d) accepted. POSTFLIGHT-NULL-PASS noted.
+
+Order: 189 is applied only after Part B 187 / 188 is applied and verified, on the owner's "go DB" (one DB lane at a
+time). The push comes after AUTH-UI-SPLIT and Part B, with the full offline list after the rebase.
