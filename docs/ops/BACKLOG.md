@@ -148,7 +148,7 @@ Until then: the owner's dashboard raise of the per-IP limits (after OTP-ATTEMPT-
 against the direct-API path (an attacker calling Supabase's `/verify` directly is counted by their own address under that
 same limit): keep the raise modest.
 
-## PASSAGE-GROUPS (owner, 2026-12-26): one passage shared by a set of questions (SSC RC / cloze) — P1 BUILT, local (190 waits for "go DB" after 189; push on "release")
+## PASSAGE-GROUPS (owner, 2026-12-26): one passage shared by a set of questions (SSC RC / cloze) — P1 RELEASED 26 Dec 2026 (190 applied 17:28:42Z, main+prod 4fa3f865, dispatch 51990382704 green); P2 (192) later
 
 Today each CSV row repeats the whole passage in `question_text` and rows over 2,000 characters are skipped. Step 0
 (read-only): docs/ops/PASSAGE_GROUPS_STEP0.md. Proposed: `passages` + `passage_versions`, link on

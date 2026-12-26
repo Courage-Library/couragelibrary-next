@@ -488,8 +488,8 @@ Non-security pins (listed for the record):
   - CI-SUPPORT C-17 canon list;
   - `live-gate-caps.json`;
   - CI-LEAN-2: dbtail plan, QUESTIONS-QA group.
-  The live gate's **60 s is an estimate** (3 s on the local copy), with cap 180. At a 240 s cap dbtail would be 37 min, over
-  its 35. Re-pin both from the first dispatch.
+  The live gate's time was first pinned as an estimate (60 s, cap 180). **Re-pinned from dispatch 51990382704: 44 s
+  measured, cap 120** (2.5 × 44, minimum 120).
 
 ### 10.4 Release order (DB first, then code)
 
@@ -562,6 +562,13 @@ The new student filters name `passage_version_id`, a column that exists only aft
   versions, **251** carry a passage in the question text, all PUBLISHED; QA fixtures 0. By length: under 500: 85 ·
   500–999: 38 · 1,000–1,499: 35 · 1,500–2,000: 93.
 - `npm run db:types` (ref lock OK): types/database.ts +181 lines (2 tables, 2 columns, 10 functions), nothing removed.
+- After the apply: the offline list again on the final commit, 267/267. **Pushed 18:02:41Z**, b40cc977 → 4fa3f865. Push run
+  51986750438 green; deploy 51989435808 green (order + deploy).
+- Production, checked anonymously: `/api/health` version 4fa3f86, healthy; `/`, `/auth/login` and `/learn` return 200;
+  `/api/health/image` returns 200.
+- **ONE dispatch 51990382704** (live=true, admin_mfa=true; ADMIN_MFA_REQUIRED true in every live job): **green**, every job
+  (db, security, pages, dbfree, dbtail, journeys, serial, worker-probe, server-checks), no gate with a fail line.
+  PASSAGE-GROUPS-P1-LIVE 20/20 in **44 s**; re-pinned as measured 44 s, cap 120.
 
 ### 10.5 Open points and follow-ups
 
