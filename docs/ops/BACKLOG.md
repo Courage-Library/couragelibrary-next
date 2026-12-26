@@ -38,6 +38,19 @@ first WhatsApp reminder is sent:
 - e-mail reminders follow the same rule (their own switch), as the text promises.
 Where: Settings › Notifications (now "soon"), the future reminder job. Nothing in ONBOARD-FIX-1 sends any message.
 
+## IMPORTER-MESSAGES (owner, 2026-12-26 — screenshot of Check & import, 45 rows): step 3 of the bulk importer in plain words (BUILT, local; waits for the owner's screenshot OK and "release")
+
+Wording only: the checks, counts and import (DRAFT, admin-only commit) are unchanged; no server change. UI-only release:
+offline list + server checks, push, deploy, prod-smoke — no live dispatch (SPEED-RULES-1). Done in
+`lib/admin/check-groups.ts` and the studio: every reason the server or the CSV step sends has a short plain tag ("Too
+long"; "Not accepted" is the last fallback, was "Other problem"); the "Why" line says a cause once ("Rows 18 and 20:
+question text is longer than 2,000 characters."); no server field names or gate numbers in step 3 (`plainWords`); the
+look-alike line names its rows with "Show them" and says they are not duplicates; the import bar counts each skipped row
+once, under its Status tag ("43 will import · 2 skipped (too long) See them"), so its duplicates agree with the
+Duplicates filter; a too-long question with a passage says "Long passages will be supported with passage groups — keep
+this row aside for now." Gate IMPORTER-MESSAGES (M-01..M-06); fixture screens `bulk13` / `bulk14`. Follow-up, not in
+this lane: PASSAGE-GROUPS (long cloze / comprehension passages) — the hint promises it.
+
 ## CRON-TO-CF (owner, 2026-12-25 — from REPO-PRIVATE-CHECK / CI-COST-1 fix 2): the three cron pings move to Cloudflare Cron Triggers (OPEN; do it IN the payments go-live lane)
 
 `payments-reconcile.yml` (every 15 min), `payments-emails.yml` (hourly) and `account-erase.yml` (daily) only POST a
