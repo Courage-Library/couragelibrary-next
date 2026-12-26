@@ -123,6 +123,7 @@ export type Database = {
           stay: string | null
           used_for: string | null
         }
+        ComputedFields: never
         Insert: {
           answered_month: string
           come_back?: string | null
