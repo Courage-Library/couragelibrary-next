@@ -493,6 +493,24 @@ Non-security pins (listed for the record):
 
 ### 10.4 Release order (DB first, then code)
 
+**Gates on main that would go red once 190 is applied (offline read, 26 Dec 2026; confirm at `--pre`).** This is the lesson
+from Part B. Every script the CI live jobs call was read as it is on main (107 scripts plus their helpers); nothing ran.
+- **None goes red because of 190's objects.**
+  - 190 adds 10 INVOKER functions and replaces the servable one (no SECURITY DEFINER), plus 2 tables with RLS and no
+    policy, one column, 3 triggers and one foreign key *out of* question_versions.
+  - The checks of all functions match on narrow patterns. The SECURITY DEFINER counts don't move. QF1-DB SEC-DB and
+    QBKEY1 K-7 pass: the new `fn_qf_passage_*` functions have a fixed search_path and no anon EXECUTE, and CREATE OR
+    REPLACE keeps the servable function's ACL.
+  - Policy scans: 190 adds no policy. The probes of revoked tables are skipped.
+  - Foreign-key scans look at FKs into the topic tree or auth.users only.
+  - No gate pins the servable body. Ledger checks look up one filename each, so a 190 row with no 190 file on main does
+    not trip them.
+- **Main's QBKEY1 K-6** goes red only once a *published* passage set exists. That cannot happen before the P1 deploy.
+- **Order inside the window:** pushed before 190, three of P1's gates go red: SERVICE-ROLE-RPC-GRANTS-LIVE L-1 (functions
+  missing), QBKEY1 K-6 (unknown column) and PASSAGE-GROUPS-P1-LIVE (BLOCKED). So 190 is applied first, then P1 is pushed.
+- **Not caused by 190:** RLS P-6d went red after Part B (187/188). At `--pre`, check that the last nightly is green before
+  opening the window.
+
 The new student filters name `passage_version_id`, a column that exists only after 190. So:
 1. SIGNED-IN-DEVICES (189) is applied.
 2. Your **"go DB"**. Then CI-DB-WAIT, the backup (`pre-190 --resilient`, 100 % verified), one TLS check, dry-run, apply 190,

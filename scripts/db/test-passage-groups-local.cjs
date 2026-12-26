@@ -4,7 +4,7 @@
  * Runs ONLY against the throwaway local PostgreSQL on 127.0.0.1 (scripts/db/local-pg.cjs, 186 applied, 190 NOT applied or rolled
  * back); the project database is never contacted. Every scenario applies 190 inside its own transaction and ROLLS IT BACK.
  * The actor is a made-up auth.users row inside that transaction (no e-mail, rolled back).
- * --live (PASSAGE-GROUPS-P1-LIVE, after 190 is applied; CI live job, shard db): the SAME scenarios P-2 … P-9 against the
+ * --live (PASSAGE-GROUPS-P1-LIVE, after 190 is applied; CI live job, shard dbtail): the SAME scenarios P-2 … P-9 against the
  * project database, each in one rolled-back transaction (safeBegin: lock and statement timeouts); 190 must already be
  * applied (nothing is applied here); the actor is the QA admin (no auth.users row is written); P-1 keeps only its read
  * checks (privileges, RLS, the servable body). P-10 (the rollback) and the negative controls N-* run on the local copy
