@@ -118,4 +118,31 @@ until it is; the date set is then the day it goes on (never earlier than 2 Jan).
 CI-DB-WAIT (a real wait loop before EVERY script that can reach the database, read-only included) → backup `pre-187-188 --resilient` (100%) → one TLS check → live gates `--pre`, one at a time: ONBOARD-FIX-1-B-LIVE,
 ONBOARD-1-LIVE, ONBOARD-1-C-LIVE, PRIVACY-181-LIVE, PRIVACY-185-LIVE, SECDEF-RATCHET, exam-intake-e2, GATE-SEARCH-WIDE set
 → dry-run → apply 187, verify, apply 188, verify → ledger → `gen-types --check` → remove the pending marker + old
-allow-list entry → wire ONBOARD-FIX-1-B-LIVE into the CI live job → gates again (applied).
+allow-list entry → gates again (applied). (Planned: wire ONBOARD-FIX-1-B-LIVE into the CI live job — NOT done, see "Applied".)
+
+## Applied — 26 Dec 2026 (owner "go DB"; release the same day, before AUTH-UI-SPLIT)
+
+- Backups: `pre-187-188-2026-12-26T03-52-53-resilient` (pre-gates) and `pre-187-188-apply-2026-12-26T04-16-35-resilient`
+  (the apply's), both manifest verified 100%, own orphans 0. TLS: 4/4 public roots. CI-DB-WAIT before every script.
+- Pre-apply on production: 13 of 14 green; SECDEF-RATCHET SR-5 red (the pending entry of a REPLACED function was taken
+  off max: 159 > 158). Owner: proceed with stop conditions (backlog SECDEF-PENDING-REPLACE). EXAM-INTAKE-E2-LIVE L-0a
+  lists 187 + 188 (PINNED-GATES-1).
+- Dry runs OK (485 / 614 ms). **187 APPLIED 04:20Z, 188 APPLIED 04:21Z** (ledger rows APPLIED, same transaction).
+- Verify 187: phone CHECK, Post-graduate, minutes 10–600 / 5; both functions DEFINER, `search_path ""`, authenticated
+  only; no saved phone breaks the rule; anon cannot read phone.
+- Verify 188 (owner stop conditions, all met, no rollback): SECDEF-RATCHET 8/8 at 159 / 76 / A 76; the old
+  `(boolean)` signature gone, one overload; the new `(boolean, jsonb)` DEFINER, `search_path ""`, authenticated only;
+  erase job service_role only; survey table RLS on, no policies, no grants, empty.
+- Allow-list: old entry + pending marker removed, max unchanged; SECDEF-RATCHET 8/8. PRIVACY-1-A PA-09: the pre-apply
+  control became two post-apply controls (35/35).
+- Post-apply round on production (one at a time): SECDEF-RATCHET, USERNAME-1-LIVE, ONBOARD-FIX-1-B-LIVE, ONBOARD-1-LIVE,
+  ONBOARD-1-C-LIVE, PRIVACY-181-LIVE, PRIVACY-185-LIVE, EXAM-INTAKE-E2-LIVE, RBAC-SWITCH-LIVE, SINGLE-SOURCE-LIVE,
+  PAY1-B1 / B3 / REVOKE all green; RLS P-6d red (its marker phone +910… broke 187's CHECK, 23514) → owner approved by
+  name the marker `'+91' + '6' + '0'.repeat(8) + '6'` → RLS 13/13. 14/14.
+- Types regenerated (db:types): identical to the hand edits plus `ComputedFields: never` on account_deletion_survey.
+- **ONBOARD-FIX-1-B-LIVE stays a LOCAL gate (not in the CI live job).** Its B-9 rollback check runs 187/188's rollback
+  DDL (ALTER TABLE user_profiles, DROP FUNCTION) inside a rolled-back block on every run — fine one-at-a-time locally,
+  but in a parallel CI shard it takes an exclusive lock on user_profiles and breaks I-5 LIVE-GATE-NO-DDL. CI keeps the
+  offline gate ONBOARD-FIX-1-B; the applied behaviour is covered in CI by ONBOARD-1-C-LIVE (minutes), PRIVACY-181-LIVE
+  (15 days), RLS P-6d (phone privacy) and SECDEF-RATCHET.
+- Switches: deletion switches OFF; LEGAL_V2_DATE empty (2027-01-02, set on or after that day with an OB-11 re-pin).
