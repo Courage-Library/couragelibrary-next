@@ -51,6 +51,12 @@ Privacy Policy (#123) stays open; v2 is an interim update.
 
 ## Switch plan (DEPLOY-BEFORE-ACTIVATE)
 
+**Notice e-mail SENT 26 Dec 2026 (owner); effective 2 January 2027.** Turn-on needs ALL of: Part B code on main and
+the production deploy verified; 187 applied (the phone check); the date reached. Then `LEGAL_V2_DATE` = `2027-01-02`,
+not before 2 Jan (the value is not compared with today). Setting it in `wrangler.jsonc` is a code change + release, and
+ONBOARD-FIX-1-B OB-11 (pins `""`) moves with it, with the owner's OK. If Part B is not live by 2 Jan, v1 simply stays
+until it is; the date set is then the day it goes on (never earlier than 2 Jan).
+
 1. Code on main → production deploy verified. `LEGAL_V2_DATE` stays `""`, deletion OFF.
 2. The owner sends the student notice e-mail (draft in the legal draft file, EN + HI).
 3. 7 days after the owner confirms it was sent: `LEGAL_V2_DATE` = that date → v2 legal text + phone popup go live

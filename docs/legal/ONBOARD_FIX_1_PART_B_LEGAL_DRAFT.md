@@ -221,6 +221,9 @@ Also approved: the survey stores the **month only**. Open: the lawyer's review (
 
 `{{EFFECTIVE_DATE}}` = the send date + 7 days. The owner sends it; nothing is sent from the build.
 
+**SENT by the owner on 26 Dec 2026** (effective date in the e-mail: 2 January 2027). `LEGAL_V2_DATE` = `2027-01-02`,
+set on or after 2 January 2027 (India time) — never earlier: any real date turns v2 + the phone field on at once.
+
 ## Build notes
 
 - Survey rows are not linkable back to the deletion: `answered_month date` (the 1st of the month), never a timestamp.
