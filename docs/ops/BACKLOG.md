@@ -52,6 +52,8 @@ this row aside for now." Gate IMPORTER-MESSAGES (M-01..M-06); fixture screens `b
 this lane: PASSAGE-GROUPS (long cloze / comprehension passages) — the hint promises it.
 Owner 26 Dec: screenshots approved; the three extra wording changes accepted ("Explanation too short", "set by % answered
 right", no "(Gate n)" in the open row).
+Queue (owner 26 Dec): Part B (ONBOARD-FIX-1 187/188) pushes first, then AUTH-UI-SPLIT, then this lane. Push only after
+both their dispatches are green and no lane is mid-push; UI-only, so deploy + prod-smoke and no dispatch.
 
 ## STEP3-ALIGN-PAGES-P9-DRIFT (owner, 2026-12-26 — found in IMPORTER-MESSAGES): re-pin P-9 of the local browser gate (OPEN; fix in the next importer lane)
 
