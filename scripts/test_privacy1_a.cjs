@@ -294,7 +294,9 @@ const BROKEN = [
   ['the raw Google survey sent', 'PA-03', () => checkConfirm({ ...SRC, [F.confirm]: SRC[F.confirm].replace('return finish(supabase, parseSurveyField(survey));', 'return finish(supabase, survey as never);') })],
   ['the survey always sent', 'PA-04', () => checkService({ ...SRC, [F.service]: SRC[F.service].replace('survey ? { p_understood: true, p_survey: survey } : { p_understood: true }', '{ p_understood: true, p_survey: survey }') })],
   ['188 back to 7 days', 'PA-07', () => checkMigration({ ...SRC, [F.sql188]: SRC[F.sql188].split("interval '15 days'").join("interval '7 days'") })],
-  ['the 188 signature without its pending marker', 'PA-07', () => checkMigration({ ...SRC, [F.allow]: SRC[F.allow].replace('   "pending_migration": "20261226000188_onboard_fix_1_deletion.sql",\n', '') })],
+  // 188 APPLIED 26 Dec 2026 04:21Z (owner go DB): the pre-apply control (marker required) became the post-apply ones
+  ['a 188 pending marker left behind', 'PA-07', () => checkMigration({ ...SRC, [F.allow]: SRC[F.allow].replace('"fn_request_account_deletion(p_understood boolean, p_survey jsonb)": {\n   "class": "A",', '"fn_request_account_deletion(p_understood boolean, p_survey jsonb)": {\n   "pending_migration": "20261226000188_onboard_fix_1_deletion.sql",\n   "class": "A",') })],
+  ['the old 181 request signature still listed', 'PA-07', () => checkMigration({ ...SRC, [F.allow]: SRC[F.allow].replace('  "fn_restore_account()": {', '  "fn_request_account_deletion(p_understood boolean)": {\n   "class": "A",\n   "client": [\n    "authenticated"\n   ],\n   "search_path": "\\"\\"",\n   "reason": "x"\n  },\n  "fn_restore_account()": {') })],
   ['restore on sign-in', 'PA-04', () => checkService({ ...SRC, 'app/(site)/auth/actions.ts': SRC['app/(site)/auth/actions.ts'] + '\nawait restoreAccount(supabase);' })],
   ['flag default on', 'PA-05', () => checkFlag({ ...SRC, [F.wrangler]: SRC[F.wrangler].replace('"ACCOUNT_DELETION_ENABLED": "false"', '"ACCOUNT_DELETION_ENABLED": "true"') })],
   ['screen open while off', 'PA-05', () => checkFlag({ ...SRC, [F.startPage]: SRC[F.startPage].replace('if (!isAccountDeletionEnabled()) notFound();', '') })],
