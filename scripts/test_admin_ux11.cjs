@@ -299,7 +299,7 @@ const PIN_FILES = {
   // are unchanged — gate: scripts/test_passage_groups_p1.cjs (PG-01…PG-09) + db/test-passage-groups-local.cjs
   'actions/question-factory.actions.ts': '40410f9af484c6f3', // RBAC-FIX R-A: re-pinned (guard names its permission); PASSAGE-GROUPS P1
   'services/question-factory/question-csv-importer.service.ts': '3c4498053dd3b4bd', // PASSAGE-GROUPS P1
-  'services/question-factory/question-validation.service.ts': '13dad88e8da32965', // PASSAGE-GROUPS P1
+  'services/question-factory/question-validation.service.ts': '4fd1366ab6809a71', // PASSAGE-GROUPS P1; IMPORTER-PASSAGE-COPY (PROPOSED, owner OK by name): option equality = trim + spaces + case only
   // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only the edit / revision functions changed (stored exam, kept authoring
   // data; gate: test_question_edit_fix.cjs); import, review and publish are as on main 44ec9a37
   // REVIEW-STUDENT-FIXPACK (owner, 2026-12-17): re-pinned — only the review / publish part (plain messages, admin direct

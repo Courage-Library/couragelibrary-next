@@ -548,7 +548,7 @@ async function allUnavailable(mods, load) {
       // IMPORTER-FIXPACK (owner, 2026-12-17): re-pinned — exam by name or slug (F3/F17), the duplicate rule of migration 175 (options +
       // right answer), the raw CSV row text for "incomplete row" (F8); gate: test_importer_fixpack.cjs + db/test-importer-fixpack-local.cjs
       'services/question-factory/question-csv-importer.service.ts': '3c4498053dd3b4bd', // PASSAGE-GROUPS P1
-      'services/question-factory/question-validation.service.ts': '13dad88e8da32965', // PASSAGE-GROUPS P1
+      'services/question-factory/question-validation.service.ts': '4fd1366ab6809a71', // PASSAGE-GROUPS P1; IMPORTER-PASSAGE-COPY (PROPOSED, owner OK by name): option equality = trim + spaces + case only
       // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only the edit / revision functions changed (stored exam, kept authoring
       // data; gate: test_question_edit_fix.cjs); import, review and publish are as on main 44ec9a37
       // REVIEW-STUDENT-FIXPACK (owner, 2026-12-17): re-pinned — only the review / publish part; the import part is as on main bae51cb4
