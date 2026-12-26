@@ -16,7 +16,13 @@ server checks, push, deploy, prod-smoke — no live dispatch (SPEED-RULES-1).
   (`scripts/image-slots-prompt.cjs`), so ADMIN-UX-11 U-07 / CF-IMAGES-HEALTH U-14 / BULK-IMPORTER-2 B-02 keep their old
   hash — the owner approves that list change BY NAME before the push.
 - STEP3-ALIGN-PAGES-P9-DRIFT fixed (P-9 pins the "Language: …" part).
-Gate IMPORTER-PASSAGE-COPY (C-01..C-04, 13 controls); re-pins: IMAGE-SLOTS S-07, IMPORTER-MESSAGES M-06,
+- Bug HIGH (owner, 27 Dec — CGL26-AISKILLS row 17, options differing only in , ; : — whole set skipped): Gate 1 compared
+  one question's options through normalizeForComparison (punctuation → spaces). Now normalizeOptionForEquality: equal
+  only when identical after trimming, collapsing whitespace and case-folding. Step 0: no client copy of the check; no
+  database function compares one question's options (only UNIQUE (question_version_id, option_key)). Server file
+  changed → ADMIN-UX-11 U-07 + CF-IMAGES-HEALTH U-14 byte-pins re-pinned in a PROPOSED commit — owner OK BY NAME.
+  The owner's AISKILLS CSV is needed for the re-check (not on this laptop).
+Gate IMPORTER-PASSAGE-COPY (C-01..C-05, 17 controls); re-pins: IMAGE-SLOTS S-07, IMPORTER-MESSAGES M-06,
 PASSAGE-GROUPS-P1 PG-09. Shots + the full prompt: `docs/design/screens/importer-passage-copy` (fixture bulk13 / bulk1).
 
 ## SECDEF-PENDING-REPLACE (owner, 2026-12-26 — from ONBOARD-FIX-1 Part B go DB; security tooling, small): the ratchet must model a pending entry that REPLACES a function (OPEN)
@@ -71,6 +77,15 @@ Owner 26 Dec: screenshots approved; the three extra wording changes accepted ("E
 right", no "(Gate n)" in the open row).
 Queue (owner 26 Dec): Part B (ONBOARD-FIX-1 187/188) pushes first, then AUTH-UI-SPLIT, then this lane. Push only after
 both their dispatches are green and no lane is mid-push; UI-only, so deploy + prod-smoke and no dispatch.
+
+## OPTION-SET-PUNCTUATION (owner, 2026-12-27 — found in IMPORTER-PASSAGE-COPY Step 0): the cross-question option-set rule also drops punctuation (OPEN; migration = owner OK)
+
+The 175 duplicate rule (fn_import_question_drafts, fn_update_question_draft, 190's set import; mirrored in
+lib/questions/duplicate-rule.ts) compares option SETS through fn_question_stem_checksum, which turns , : ; ? ! ( ) …
+into spaces. Options that are only punctuation ("," ";" ":" "—") all checksum alike, so two DIFFERENT punctuation
+questions with the same wording (same stem checksum) count as the same option set: an exact duplicate (refused) or a
+conflicting answer. Not the AISKILLS bug (that was Gate 1, one question), and no case seen yet. Fix needs a migration
+(an option checksum that keeps punctuation) + the client mirror — owner OK before any DB change.
 
 ## STEP3-ALIGN-PAGES-P9-DRIFT (owner, 2026-12-26 — found in IMPORTER-MESSAGES): re-pin P-9 of the local browser gate (FIXED in IMPORTER-PASSAGE-COPY, local)
 

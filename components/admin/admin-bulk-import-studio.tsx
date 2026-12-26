@@ -2291,14 +2291,14 @@ function PassageNote() {
   return (
     <div className="flex flex-col gap-2" data-bulk-passage-note="">
       <p className="text-fg">
-        {PASSAGE_NOTE.split(/(passage_text|passage_key)/).map((t, i) => (i % 2 ? <code key={i} className="whitespace-nowrap font-mono text-[12.5px] font-semibold">{t}</code> : t))}{" "}
+        {PASSAGE_NOTE.split(/(passage_text|passage_key)/).map((t, i) => (i % 2 ? <code key={i} className="whitespace-nowrap font-mono text-caption font-semibold">{t}</code> : t))}{" "}
         <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className={inlineAction} data-bulk-passage-example-link="">
           {open ? "Hide the example" : "See an example"}
         </button>
       </p>
       {open && (
         <div className="max-w-full overflow-x-auto rounded-card border border-line" data-bulk-passage-example="">
-          <table className="w-full min-w-[34rem] border-collapse text-left text-[12.5px]">
+          <table className="w-full min-w-[34rem] border-collapse text-left text-caption">
             <thead>
               <tr className="bg-surface-sunken text-fg-secondary">
                 <th className="px-2 py-1.5 font-semibold">Row</th>
@@ -2318,7 +2318,7 @@ function PassageNote() {
               ))}
             </tbody>
           </table>
-          <p className="border-t border-line px-2 py-1.5 text-[12.5px] text-fg-secondary">{PASSAGE_EXAMPLE_NOTE}</p>
+          <p className="border-t border-line px-2 py-1.5 text-caption text-fg-secondary">{PASSAGE_EXAMPLE_NOTE}</p>
         </div>
       )}
     </div>
