@@ -10,12 +10,12 @@ import { FixtureAdminShell } from "./shell.fixture";
  *     404 on a production deployment anyway (defence in depth)
  *   - no server read: every row is invented (fake ids, no people); buttons that submit call the real server actions,
  *     which refuse without an admin session (nothing can change)
- * ?screen= bank (default) | panel | type | generate | bulk1 | bulk2 | bulk3 | bulk4 | bulk5 | bulk6 | bulk7 | bulk8 | bulk9 | bulk10 | bulk11 | bulk12 | review | review-panel
+ * ?screen= bank (default) | panel | type | generate | bulk1 | bulk2 | bulk3 | bulk4 | bulk5 | bulk6 | bulk7 | bulk8 | bulk9 | bulk10 | bulk11 | bulk12 | bulk13 | bulk14 | review | review-panel
  * &shell=1 puts the real admin shell (sidebar, top bar, its one scroller) around the screen
  */
 export const dynamic = "force-dynamic";
 
-const SCREENS: FixtureScreen[] = ["bank", "panel", "type", "generate", "bulk1", "bulk2", "bulk3", "bulk4", "bulk5", "bulk6", "bulk7", "bulk8", "bulk9", "bulk10", "bulk11", "bulk12", "review", "review-panel"];
+const SCREENS: FixtureScreen[] = ["bank", "panel", "type", "generate", "bulk1", "bulk2", "bulk3", "bulk4", "bulk5", "bulk6", "bulk7", "bulk8", "bulk9", "bulk10", "bulk11", "bulk12", "bulk13", "bulk14", "review", "review-panel"];
 
 export default async function QuestionsFixturePage({ searchParams }: { searchParams: Promise<{ screen?: string; shell?: string }> }) {
   if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();

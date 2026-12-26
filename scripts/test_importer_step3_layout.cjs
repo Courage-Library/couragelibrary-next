@@ -195,7 +195,8 @@ function ruleDistinct(over = {}) {
   same(by.html, [6], 'HTML');
   same(by['in-bank'], [5], 'duplicate of the bank');
   same(by['other:A rule nobody has named yet 7.'], [7], 'an unknown message keeps its words');
-  assert(v.groups.find((g) => g.key.startsWith('other:')).what === 'A rule nobody has named yet 7.', 'an unknown message is reworded');
+  // IMPORTER-MESSAGES: its own words, once (no full stop inside the sentence: the line adds it)
+  assert(v.groups.find((g) => g.key.startsWith('other:')).what === 'A rule nobody has named yet 7', 'an unknown message is reworded');
   // IMPORTER-FIXPACK (F11, owner 2026-12-17): a row to fix that is ALSO repeated / in the bank says so too (row 8: its own problem + "Repeated")
   assert(v.groups.filter((g) => g.kind === 'duplicate').map((g) => g.key).join() === 'in-bank,in-csv' && !v.problems.some((g) => /in-/.test(g.key)), 'a duplicate is called a problem (or a problem row a duplicate)');
   same(by['in-csv'], [7], 'a problem row that is also repeated');
@@ -219,15 +220,16 @@ function ruleLinks(over = {}) {
   says[10] = NO_TOPIC('Word Power');
   const v = view(over, rows, says);
   assert(v.groups.length === 5, `5 different problems expected: ${v.groups.map((g) => g.key)}`);
-  same(textOf(bar(v)), '3 will import · 9 will be skipped: no explanation (4) See them · no valid answer (2) See them · no valid difficulty (1) See it +2 more', 'the bar');
-  same(links(v), [['explanation', 'See them', [0, 1, 2, 3]], ['answer', 'See them', [5, 6]], ['difficulty', 'See it', [8]], [null, '+2 more', 'more']], 'each problem has its own link to its own rows');
+  same(textOf(bar(v)), '3 will import · 9 skipped: no explanation (4) See them · no valid answer (2) See them · no valid difficulty (1) See it +2 more', 'the bar');
+  same(links(v), [['skipped:No explanation', 'See them', [0, 1, 2, 3]], ['skipped:No valid answer', 'See them', [5, 6]], ['skipped:No valid difficulty', 'See it', [8]], [null, '+2 more', 'more']], 'each problem has its own link to its own rows');
   same(textOf(whyLine(v)), 'Why: 4 rows have no explanation (at least 40 characters needed). Show them Rows 6 and 7: no valid answer. Show them Row 9: no valid difficulty. Show it +2 more' /* IMPORTER-FIXPACK (F25): up to 3 rows are named */, 'the "Why" line');
   same(links(v, 'why'), [['explanation', 'Show them', [0, 1, 2, 3]], ['answer', 'Show them', [5, 6]], ['difficulty', 'Show it', [8]], [null, '+2 more', 'more']], 'the "Why" line: each problem has its own link');
   same(view(over, many(2), [IN_BANK, '']).why, null, 'a duplicate needs no fix');
   same(v.note.fixes, ['Each explanation needs at least 40 characters.', 'The answer must be A, B, C or D.', 'The difficulty must be easy, medium or hard.'], 'what fixes each');
   assert((bar(v).match(/<button[^>]*class="[^"]*\bunderline\b[^"]*"/g) || []).length === 4 && !/rounded-full|adm-btn|bg-/.test(bar(v)), 'a See link is not plain underlined text');
   const other = view(over, [row(), row()], ['[GATE_1_SCHEMA] A rule nobody has named yet.', '']);
-  same([links(other)[0][2], other.note.fixes], [[0], ['A rule nobody has named yet.']], 'an unknown problem is said in its own words');
+  // IMPORTER-MESSAGES: an unknown problem is said once, in its own words — in the bar as "not accepted", never repeated as its own fix
+  same([links(other)[0][2], other.note.fixes, textOf(bar(other))], [[0], [], '1 will import · 1 skipped (not accepted) See it'], 'an unknown problem is said in its own words');
   const twoTopics = view(over, [row(), row()], [NO_TOPIC('a'), "Topic 'b' is ambiguous."]);
   same(twoTopics.note.fixes, ['Open the row and pick its topic.'], 'the same advice once');
   // the page: no banner; the causes are also said while a CSV error or a marker blocks; a missing column is said in words
@@ -246,14 +248,14 @@ function ruleLinks(over = {}) {
 function ruleBar(over = {}) {
   const one = many(39, (i) => ({ explanation: i === 4 ? '' : GOOD }));
   const a = view(over, one, one.map(serverSays));
-  same(textOf(bar(a)), '38 will import · 1 will be skipped: no explanation See it', '38 ready, 1 bad');
+  same(textOf(bar(a)), '38 will import · 1 skipped (no explanation) See it', '38 ready, 1 bad');
   assert(/data-bulk-import-note="ready"/.test(bar(a)), '38 ready is shown as blocked');
   const all = many(39, { explanation: '' });
   const b = view(over, all, all.map(serverSays));
   same(textOf(bar(b)), 'Nothing to import yet: 39 rows need a fix', '0 ready');
   assert(/data-bulk-import-note="blocked"/.test(bar(b)), '0 ready is not shown as blocked');
   const two = view(over, many(5), [IN_BANK, NO_TOPIC('x'), NO_TOPIC('y'), '', '']);
-  same(textOf(bar(two)), '2 will import · 3 will be skipped: topic not found (2) See them · already in the bank (1) See it', 'two reasons');
+  same(textOf(bar(two)), '2 will import · 3 skipped: topic not found (2) See them · already in bank (1) See it', 'two reasons');
   const rows = many(12, (i) => ({ explanation: i < 4 ? '' : GOOD, correct_answer: i === 5 || i === 6 ? 'E' : 'B', difficulty: i === 8 ? 'huge' : 'easy', question_text: i === 9 ? '' : 'Find it.' }));
   const c = view(over, rows, rows.map(serverSays));
   same([c.note.parts.length, c.note.more], [3, 1], 'at most 3 reasons, then +n more');
@@ -376,7 +378,8 @@ function ruleLayout(over = {}) {
   assert(/aria-expanded=\{open\} aria-label=\{`Row \$\{x\.i \+ 1\}: /.test(step), 'the keyboard cannot open a row');
   // every row of the filter is listed; "See them" narrows to that problem only
   assert(/const listedRows = onlyGroup \? shownRows\.filter\(\(x\) => onlyGroup\.rows\.includes\(x\.i\)\) : shownRows;/.test(s) && /\{listedRows\.map\(\(x\) => \{/.test(step) && !/listedRows\.slice|shownRows\.slice/.test(s), 'rows are left out');
-  assert(/showRows\(g\.kind === "duplicate" \? "duplicates" : "problems"\);\s*setOnly\(g\.key\);/.test(s), '"See them" does not set the Problems filter');
+  // IMPORTER-MESSAGES: a look-alike is a ready row, so its "Show them" keeps All
+  assert(/showRows\(g\.key === "lookalike" \? "all" : g\.kind === "duplicate" \? "duplicates" : "problems"\);\s*setOnly\(g\.key\);/.test(s), '"See them" does not set the Problems filter');
   // step bar: as before; the filters are round (mockup v4)
   assert(/role="tablist"[\s\S]{0,200}border-b border-line/.test(s) && /border-b-2 px-1 text-\[14px\] font-semibold \$\{activeTab === key \? "border-primary-700 text-primary-800"/.test(s), 'the step bar');
   assert(/<FilterPills filter=\{filter\}/.test(step), 'the filters');
@@ -391,7 +394,7 @@ function ruleDisplay(over = {}) {
   const s = code(over[STUDIO] ?? read(STUDIO));
   assert(!/process\.env/.test(s), 'the page reads an env value');
   // the facts are the checks' own words: nothing is filtered or changed before it is named
-  assert(/const facts = useMemo<RowFacts\[\]>\(\(\) => rowsView\.map\(\(x\) => \(\{ index: x\.i, status: x\.check\?\.status \?\? null, reasons: x\.check\?\.reasons \?\? \[\], marker: x\.marker, explanation: x\.r\.explanation \?\? "" \}\)\), \[rowsView\]\);/.test(s), 'the groups read other facts than the checks');
+  assert(/const facts = useMemo<RowFacts\[\]>\(\(\) => rowsView\.map\(\(x\) => \(\{ index: x\.i, status: x\.check\?\.status \?\? null, reasons: x\.check\?\.reasons \?\? \[\], marker: x\.marker, explanation: x\.r\.explanation \?\? "", question: x\.r\.question_text \?\? "" \}\)\), \[rowsView\]\);/.test(s), 'the groups read other facts than the checks');
   const call = s.slice(s.indexOf('async function runImport()'), s.indexOf('await handleImportToDatabase();'));
   assert(call && !/groups|barNote|problemsOf|onlyGroup|listedRows|filter/.test(call), 'the import depends on what is shown');
   const page = code(over['app/(site)/admin/questions/add/bulk/page.tsx'] ?? read('app/(site)/admin/questions/add/bulk/page.tsx'));
@@ -411,13 +414,13 @@ function ruleDisplay(over = {}) {
       return `${info ? `${info}; ` : ''}${await controls(rule, list)} controls`;
     });
   await go('L-01 one problem on many rows is named once', ruleShared, [
-    ['one group per row', LIB, 'const g = groups.get(p.key);', 'const g = groups.get(p.key + r.index);'],
+    ['one group per row', LIB, 'const g = groups.get(p.key) ??', 'const g = groups.get(p.key + r.index) ??'],
     ['missing is called too short', LIB, 'empty === ex.rows.length ? "empty"', 'empty === ex.rows.length ? "short"'],
     ['the number is invented', LIB, '`at least ${min} characters needed`', '`at least 20 characters needed`'],
     ['missing and short are mixed up', LIB, 'empty === 0 ? "short" : "both"', 'empty === 0 ? "short" : "empty"'],
   ]);
   await go('L-02 different problems stay apart, none is lost', ruleDistinct, [
-    ['all problems in one group', LIB, 'if (m) return { kind: "problem", hint: null, ...to(m, facts) };', 'if (m) return { kind: "problem", hint: null, ...to(m, facts), key: "explanation" };'],
+    ['all problems in one group', LIB, 'if (m) return { kind: "problem", hint: null, note: null, ...to(m, facts) };', 'if (m) return { kind: "problem", hint: null, note: null, ...to(m, facts), key: "explanation" };'],
     ['only the first problem of a row', LIB, 'if (!out.some((x) => x.key === p.key)) out.push(p);', 'if (out.length === 0) out.push(p);'],
     ['an unknown message is dropped', LIB, 'return { key: `other:${text}`, kind: "problem"', 'return { key: `other:${text}`, kind: "duplicate"'],
     ['unknown messages are merged', LIB, 'key: `other:${text}`', 'key: "other:"'],
@@ -426,7 +429,7 @@ function ruleDisplay(over = {}) {
     ['markers are ignored', LIB, 'if (f.marker) {', 'if (f.marker && f.reasons.length > 99) {'],
   ]);
   await go('L-03 each distinct problem is named with its own link ("Why" line, import bar); no banner', ruleLinks, [
-    ['only the first problem is named', LIB, '    parts: groups.slice(0, MAX_LINES).map((g) => {', '    parts: groups.slice(0, 1).map((g) => {'],
+    ['only the first problem is named', LIB, '    parts: parts.slice(0, MAX_LINES).map((g) => {', '    parts: parts.slice(0, 1).map((g) => {'],
     ['"Why" names only the first problem', LIB, 'causes.slice(0, MAX_LINES)', 'causes.slice(0, 1)'],
     ['"Why" links all show the first problem', VIEW, 'onClick={() => onShow(p.group)}', 'onClick={() => onShow(note.parts[0].group)}'],
     ['"Why" calls a duplicate a problem', LIB, 'groups.filter((g) => g.kind === "problem")', 'groups.filter(() => true)'],
@@ -445,9 +448,9 @@ function ruleDisplay(over = {}) {
     ['some ready is called blocked', LIB, 'if (ready === 0) {', 'if (skipped > 0) {'],
     ['none ready is not called blocked', LIB, 'if (ready === 0) {', 'if (ready < 0) {'],
     ['duplicates are called a fix', LIB, 'const lead = problem > 0 ?', 'const lead = problem >= 0 ?'],
-    ['skipped rows are not said', LIB, '`${ready} will import · ${skipped} will be skipped:`', '`${ready} will import`'],
-    ['the reason is not said', LIB, '    parts: groups.slice(0, MAX_LINES).map((g) => {', '    parts: groups.slice(0, 0).map((g) => {'],
-    ['no limit', LIB, 'more: Math.max(0, groups.length - MAX_LINES)', 'more: 0'],
+    ['skipped rows are not said', LIB, '`${ready} will import · ${skipped} skipped${alone ? "" : ":"}`', '`${ready} will import`'],
+    ['the reason is not said', LIB, '    parts: parts.slice(0, MAX_LINES).map((g) => {', '    parts: parts.slice(0, 0).map((g) => {'],
+    ['no limit', LIB, 'more: Math.max(0, parts.length - MAX_LINES)', 'more: 0'],
     ['no link', VIEW, '            {p.link}\n          </button>', '            {""}\n          </button>'],
     ['the page shows it for an old check', STUDIO, 'checked && barNote && <ImportBarNote', 'barNote && <ImportBarNote'],
   ]);

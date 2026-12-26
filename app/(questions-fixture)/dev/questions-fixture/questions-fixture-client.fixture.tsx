@@ -16,7 +16,7 @@ import type { AdminCategoryItem, AdminQuestionHierarchyItem, AdminQuestionSummar
 import type { QuestionGateId, QuestionGateReport, QuestionImportResult, QuestionItemGateReport, QuestionReviewQueueItem } from "@/types/question-factory";
 
 /** ADMIN-UX-11 screenshot fixture data — every id, title and question below is invented (no people, no real rows). */
-export type FixtureScreen = "bank" | "panel" | "type" | "generate" | "bulk1" | "bulk2" | "bulk3" | "bulk4" | "bulk5" | "bulk6" | "bulk7" | "bulk8" | "bulk9" | "bulk10" | "bulk11" | "bulk12" | "review" | "review-panel";
+export type FixtureScreen = "bank" | "panel" | "type" | "generate" | "bulk1" | "bulk2" | "bulk3" | "bulk4" | "bulk5" | "bulk6" | "bulk7" | "bulk8" | "bulk9" | "bulk10" | "bulk11" | "bulk12" | "bulk13" | "bulk14" | "review" | "review-panel";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -375,6 +375,20 @@ const RN_LOGS = [
   { type: "err" as const, message: "Import Finished: 42 saved as DRAFT (review & publish in Question Factory), 3 rejected." },
 ];
 const RN_CHECKS = RN_SLICES.flatMap((errors, s) => checksAt(s * 20, Math.min(20, 45 - s * 20), errors));
+// IMPORTER-MESSAGES: 45 invented rows. bulk13 = rows 18 and 20 too long (row 20 a cloze passage) + rows 7 and 31 look-alikes of a
+// question in the bank (they import); bulk14 = the same 45 rows, all clean. The made-up server answers use the server's own words.
+const LONG_STEM = `Study the arrangement and answer the question. ${"Eight friends A, B, C, D, E, F, G and H sit around a round table facing the centre; each likes a different colour and a different fruit. ".repeat(16)}Who sits second to the left of the person who likes mango?`;
+const CLOZE = `Read the passage and choose the word that fits blank (1). ${"In the cloze passage below, (1) and (2) are blanks: the village market opened before sunrise and the traders arranged fruit, cloth and tools in long rows. ".repeat(15)}`;
+const IM_ROWS = Array.from({ length: 45 }, (_, i) => ({ ...EN_ROWS[i % EN_ROWS.length], question_text: i === 17 ? LONG_STEM : i === 19 ? CLOZE : `Invented question ${i + 1}: choose the synonym of the given word.`, explanation: EXPLAINED, topic: "Synonyms" }));
+const TOO_LONG = `${G1}stem exceeds 2000 characters.${FOLLOW_ON}`;
+const LOOKS_LIKE = (n: number) => `[GATE_5_ANTI_DUPLICATE] Likely duplicate (0.9${n}): all 4 options are the same as existing question "Select the most appropriate synonym of the given word: BRISK" on this topic — it imports; check it in Review. [question:${id(900 + n)}]`;
+const IM_CHECKS = IM_ROWS.map((r, i) => classifyRow(r.question_text.length > 2000 ? TOO_LONG : "", i === 6 ? LOOKS_LIKE(3) : i === 30 ? LOOKS_LIKE(1) : ""));
+const IM_CLEAN = IM_ROWS.map((r, i) => ({ ...r, question_text: i === 17 || i === 19 ? `Invented question ${i + 1}: choose the synonym of the given word.` : r.question_text }));
+const imDryRun = async (rows: BulkImportQuestionRecord[]) => {
+  await new Promise((r) => setTimeout(r, 400));
+  const errors = rows.flatMap((r, i) => ((r.question_text ?? "").length > 2000 ? [`Row ${i + 1}: ${TOO_LONG}`] : []));
+  return { success: errors.length === 0, inserted: rows.length - errors.length, failed: errors.length, errors, warnings: [] };
+};
 const BULK_RECENT: RecentImport[] = [
   { key: "r1", at: "2026-12-15T06:12:00Z", examTitle: "SSC GD Constable", sectionName: "Reasoning", count: 40, approved: 36, batchIds: [id(711)], mine: true },
   { key: "r2", at: "2026-12-14T09:40:00Z", examTitle: "SSC CGL", sectionName: "English", count: 25, approved: 25, batchIds: [id(712)], mine: false },
@@ -445,6 +459,19 @@ export function QuestionsFixture({ screen, storage }: { screen: FixtureScreen; s
         initialRecent={BULK_RECENT}
         uploadImage={fixtureUpload(storage)}
         preload={{ tab: "csv", examSlug: "ssc-cgl", sectionId: id(802), csv: toCsv(EN_FIELDS, RN_ROWS), checks: RN_CHECKS, vocab: EN_VOCAB, ...(screen === "bulk11" ? { imported: { count: 42, batchIds: [id(703)], logs: RN_LOGS } } : {}) }}
+      />
+    );
+  }
+  if (screen === "bulk13" || screen === "bulk14") {
+    const clean = screen === "bulk14";
+    return (
+      <AdminBulkImportStudio
+        categories={CATS}
+        sections={[...SECS, EN_SECTION]}
+        pickerExams={PICKER}
+        initialRecent={BULK_RECENT}
+        uploadImage={fixtureUpload(storage)}
+        preload={{ tab: "csv", examSlug: "ssc-cgl", sectionId: id(802), csv: toCsv(EN_FIELDS, clean ? IM_CLEAN : IM_ROWS), checks: clean ? IM_CLEAN.map(() => classifyRow("")) : IM_CHECKS, vocab: EN_VOCAB, dryRun: imDryRun }}
       />
     );
   }

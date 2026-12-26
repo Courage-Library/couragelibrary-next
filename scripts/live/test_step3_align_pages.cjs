@@ -185,7 +185,7 @@ const LONG = 'It means the same as the given word, so it is the best choice here
     await page.locator('tr[data-row-index="3"]').click({ position: { x: 300, y: 12 } });
     const ed = page.locator('[data-bulk-editor]');
     const level = ed.locator('select').first();
-    check('P-9 the row editor: the difficulty is shown, not edited', (await level.isDisabled()) && (await level.inputValue()) === 'hard' && /set by right_pct/.test(await ed.innerText()), await level.inputValue());
+    check('P-9 the row editor: the difficulty is shown, not edited', (await level.isDisabled()) && (await level.inputValue()) === 'hard' && /set by % answered right/.test(await ed.innerText()), await level.inputValue());
     await ed.locator('textarea').fill(LONG);
     await page.locator('[data-bulk-save-row]').scrollIntoViewIfNeeded();
     await shot(page, '12-right-pct-editor-desktop');
@@ -205,7 +205,7 @@ const LONG = 'It means the same as the given word, so it is the best choice here
   {
     const { ctx, page } = await open('bulk9', DESK);
     await shot(page, '4-one-bad-desktop');
-    check('P-4 before: 38 will import, 1 skipped with its cause', /38 will import · 1 will be skipped: no explanation See it/.test(await text(page, '[data-bulk-import-bar]')), await text(page, '[data-bulk-import-bar]'));
+    check('P-4 before: 38 will import, 1 skipped with its cause', /38 will import · 1 skipped \(no explanation\) See it/.test(await text(page, '[data-bulk-import-bar]')), await text(page, '[data-bulk-import-bar]'));
     const btn = page.locator('[data-bulk-import-bar] button', { hasText: /^Import/ });
     check('P-4 the button: "Import 38 as drafts"', /^Import 38 as drafts$/.test((await btn.innerText()).trim()) && (await btn.isEnabled()), await btn.innerText());
     await page.locator('[data-bulk-next]').click();
@@ -222,7 +222,7 @@ const LONG = 'It means the same as the given word, so it is the best choice here
     };
     const status = () => text(page, 'tr[data-row-index="4"] [data-bulk-status]');
     await save('Ten chars.');
-    check('P-4 10 characters: still "No explanation"', (await status()) === 'No explanation' && /38 will import/.test(await text(page, '[data-bulk-import-bar]')), await status());
+    check('P-4 10 characters: "Explanation too short" (IMPORTER-MESSAGES)', (await status()) === 'Explanation too short' && /38 will import/.test(await text(page, '[data-bulk-import-bar]')), await status());
     await save('<img src=x onerror="window.__pwned=1"> is a long enough explanation of this answer.');
     const h = await page.evaluate(() => ({ ran: window.__pwned !== undefined, img: document.querySelectorAll('img[src="x"]').length }));
     check('P-4 HTML in the explanation: text, and refused', !h.ran && h.img === 0 && (await status()) === 'HTML in the text', { ...h, status: await status() });

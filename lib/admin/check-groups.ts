@@ -19,60 +19,104 @@ export interface RowFacts {
   /** IMAGE-SLOTS: the row's open image markers */
   marker: { texts: ReadonlyArray<string>; fix: "csv" | "picture" } | null;
   explanation: string;
+  /** IMPORTER-MESSAGES: the row's question text (a too-long passage gets its own hint); optional */
+  question?: string;
 }
 
 export interface Problem {
   key: string;
   kind: "problem" | "duplicate";
-  /** the row's red tag, the cause in a few words ("No explanation") */
+  /** the row's red tag, the cause in a few words ("No explanation", "Too long") */
   tag: string;
   /** the cause inside a sentence ("no explanation") */
   what: string;
-  /** the "Why" line's note in brackets ("at least 40 characters needed"), or null */
+  /** the "Why" line's note in brackets ("at least 40 characters needed"), or null — never the same words as `what` */
   hint: string | null;
   /** what fixes it, one sentence ("Each explanation needs at least 40 characters."), or null */
   fix: string | null;
   /** after a number of rows: "1 row has no explanation" / "39 rows have no explanation" */
   one: string;
   many: string;
+  /** IMPORTER-MESSAGES: one more sentence after the "Why" line's part (a long passage: keep the row aside), or null */
+  note?: string | null;
 }
 
 export interface ProblemGroup extends Problem {
   /** row indexes, in CSV order */
   rows: number[];
+  /** IMPORTER-MESSAGES: the rows whose FIRST problem this is (their Status tag names it): the import bar counts a row once */
+  first: number[];
 }
 
-type Name = Omit<Problem, "kind" | "hint"> & Partial<Pick<Problem, "kind" | "hint">>;
+type Name = Omit<Problem, "kind" | "hint"> & Partial<Pick<Problem, "kind" | "hint" | "note">>;
 const same = (key: string, tag: string, what: string, fix: string | null, one: string, many: string): Name => ({ key, tag, what, fix, one, many });
+
+/** IMPORTER-MESSAGES: a limit as a person writes it ("2000" → "2,000") */
+const num = (n: string) => n.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 /** explanation messages: the server's one rule covers an empty and a short explanation; the cell says which */
 const explanation = (min: string, state: "empty" | "short" | "both"): Name => {
   const what = state === "empty" ? "no explanation" : state === "short" ? "explanation too short" : "no explanation, or a short one";
   const has = state === "short" ? "a too short explanation" : what;
-  return { ...same("explanation", "No explanation", what, `Each explanation needs at least ${min} characters.`, `has ${has}`, `have ${has}`), hint: `at least ${min} characters needed` };
+  return { ...same("explanation", state === "short" ? "Explanation too short" : "No explanation", what, `Each explanation needs at least ${min} characters.`, `has ${has}`, `have ${has}`), hint: `at least ${min} characters needed` };
 };
 
+/** IMPORTER-MESSAGES (owner, 26 Dec): a question with a passage (cloze / comprehension) waits for passage groups */
+export const PASSAGE_NOTE = "Long passages will be supported with passage groups — keep this row aside for now.";
+const PASSAGE_NOTE_MANY = "Long passages will be supported with passage groups — keep these rows aside for now.";
+/** a question that carries a passage: it says so, or it has two or more numbered blanks */
+export function hasPassage(text: string | undefined): boolean {
+  const t = text ?? "";
+  return /\b(?:passage|cloze|comprehension|paragraph)\b/i.test(t) || (t.match(/_{3,}|\(\s*\d{1,2}\s*\)|\[\s*\d{1,2}\s*\]/g)?.length ?? 0) >= 2;
+}
+/** "stem exceeds 2000 characters." → "Too long"; a passage gets the passage-groups note instead of "shorten it" */
+const questionLong = (max: string, f: RowFacts): Name => {
+  const what = `question text is longer than ${num(max)} characters`;
+  if (hasPassage(f.question)) {
+    return { ...same("question-long-passage", "Too long", `question text (with its passage) is longer than ${num(max)} characters`, PASSAGE_NOTE, `has a passage longer than ${num(max)} characters`, `have a passage longer than ${num(max)} characters`), note: PASSAGE_NOTE };
+  }
+  return same("question-long", "Too long", what, `Shorten the question text to ${num(max)} characters or fewer.`, `has question text longer than ${num(max)} characters`, `have question text longer than ${num(max)} characters`);
+};
+
+/** a check that could not finish (a lookup failed): nothing about the row is known yet */
+const notChecked = () => same("not-checked", "Not checked", "a check that could not finish", "Nothing was saved: check the CSV again in a minute.", "could not be checked", "could not be checked");
+
+// IMPORTER-MESSAGES: every tag is a few plain words — no field names of the server (stem, explanationMd, pyq…, correctKey)
 const NAMES: Array<[RegExp, (m: RegExpExecArray, f: RowFacts) => Name]> = [
   [/^explanationMd (?:must be at least|is shorter than) (\d+) characters/, (m, f) => explanation(m[1], f.explanation.trim() ? "short" : "empty")],
-  [/^explanationMd exceeds (\d+) characters/, (m) => same("explanation-long", "Explanation too long", "explanation too long", `An explanation can have at most ${m[1]} characters.`, "has a too long explanation", "have a too long explanation")],
-  [/^Topic '[\s\S]*' not found/, () => same("topic", "Topic not found", "topic not found", "Open the row and pick its topic.", "has a topic that is not in the list", "have a topic that is not in the list")],
+  [/^explanationMd exceeds (\d+) characters/, (m) => same("explanation-long", "Explanation too long", `explanation longer than ${num(m[1])} characters`, `An explanation can have at most ${num(m[1])} characters.`, `has an explanation longer than ${num(m[1])} characters`, `have an explanation longer than ${num(m[1])} characters`)],
+  [/^stem exceeds (\d+) characters/, (m, f) => questionLong(m[1], f)],
+  [/^Option (\d+) text exceeds (\d+) characters/, (m) => same("option-long", "Option too long", `an option longer than ${num(m[2])} characters`, `An option can have at most ${num(m[2])} characters.`, `has an option longer than ${num(m[2])} characters`, `have an option longer than ${num(m[2])} characters`)],
+  [/^Topic ['"][\s\S]*['"] (?:not found|was not found)/, () => same("topic", "Topic not found", "topic not found", "Open the row and pick its topic.", "has a topic that is not in the list", "have a topic that is not in the list")],
   [/^Topic '[\s\S]*' is ambiguous/, () => same("topic-two", "Topic not clear", "two topics have this name", "Open the row and pick its topic.", "has a topic name that fits two topics", "have a topic name that fits two topics")],
   [/^Topic is required/, () => same("topic-empty", "No topic", "no topic", "Open the row and pick its topic.", "has no topic", "have no topic")],
+  [/^Subtopic ['"][\s\S]*['"] (?:not found|was not found)/, () => same("subtopic", "Subtopic not found", "a subtopic that is not in the list", "Leave the subtopic empty, or pick one after the import.", "has a subtopic that is not in the list", "have a subtopic that is not in the list")],
+  [/^Subject '[\s\S]*' not found/, () => same("subject", "Subject not found", "a subject that is not here", "Pick the section again in step 1, or copy the prompt again.", "names a subject that is not here", "name a subject that is not here")],
+  [/^pattern_section_id '[\s\S]*' not found/, () => same("section", "Section not found", "a section that is not here", "Pick the section again in step 1, or copy the prompt again.", "names a section that is not here", "name a section that is not here")],
   [/^(?:question_text is empty|stem is required|stem is empty)/, () => same("question", "No question", "no question text", "Write the question in the CSV.", "has no question text", "have no question text")],
   [/^options is not valid JSON/, () => same("options-read", "Options not readable", "options that could not be read", 'Check the quotes of the options in the CSV ("" inside the cell).', "has options that could not be read", "have options that could not be read")],
-  [/^(?:options missing A\/B\/C\/D keys|Exactly 4 options are required)/, () => same("options-four", "Options missing", "options missing", "Every question needs the options A, B, C and D.", "does not have 4 options", "do not have 4 options")],
+  [/^(?:options missing A\/B\/C\/D keys|Exactly 4 options are required|Option \d+ key must be one of)/, () => same("options-four", "Options missing", "options missing", "Every question needs the options A, B, C and D.", "does not have 4 options", "do not have 4 options")],
   [/^(?:Option \d+ text is empty|options\[\d+\]\.text is empty)/, () => same("option-empty", "Empty option", "an empty option", "Every option needs a text or a picture.", "has an empty option", "have an empty option")],
   [/^Duplicate option text/, () => same("option-twice", "Equal options", "two equal options", "The 4 options must be different.", "has two equal options", "have two equal options")],
   [/^(?:correct_answer |correctKey )/, () => same("answer", "No valid answer", "no valid answer", "The answer must be A, B, C or D.", "has no answer A to D", "have no answer A to D")],
-  [/^exam_date and shift need /, () => same("pyq-missing", "No past paper", "no past paper named", "A row with exam_date or shift needs pyq_year and pyq_source.", "has a date or shift without its past paper", "have a date or shift without their past paper")],
-  [/^exam_date /, () => same("exam-date", "Wrong exam date", "a wrong exam date", "Write the date like 22 Oct 2026. It must fit the paper's year and not be in the future.", "has a wrong exam date", "have a wrong exam date")],
+  [/^exam_date and shift need /, () => same("pyq-missing", "No past paper", "no past paper named", "A row with an exam date or a shift also needs the paper's year and exam (the pyq_year and pyq_source columns).", "has a date or shift without its past paper", "have a date or shift without their past paper")],
+  [/^(?:exam_date |pyq\.examDate )/, () => same("exam-date", "Wrong exam date", "a wrong exam date", "Write the date like 22 Oct 2026. It must fit the paper's year and not be in the future.", "has a wrong exam date", "have a wrong exam date")],
   [/^shift /, () => same("shift", "Wrong shift", "a wrong shift", "The shift must be a number from 1 to 6.", "has a wrong shift", "have a wrong shift")],
-  [/^right_pct /, () => same("right-pct", "Wrong right_pct", "a wrong right_pct", "right_pct must be a number from 0 to 100.", "has a wrong right_pct", "have a wrong right_pct")],
-  [/^time_sensitive /, () => same("time-sensitive", "Wrong time_sensitive", "a wrong time_sensitive", "time_sensitive must be yes or no.", "has a wrong time_sensitive", "have a wrong time_sensitive")],
+  [/^right_pct /, () => same("right-pct", "Wrong % right", "a wrong % right", "The % of students who got it right must be a number from 0 to 100 (the right_pct column).", "has a wrong % right", "have a wrong % right")],
+  [/^(?:time_sensitive |timeSensitive )/, () => same("time-sensitive", "Wrong time-sensitive", "a wrong time-sensitive value", "Time-sensitive must be yes or no (the time_sensitive column).", "has a wrong time-sensitive value", "have a wrong time-sensitive value")],
   [/^difficulty /, () => same("difficulty", "No valid difficulty", "no valid difficulty", "The difficulty must be easy, medium or hard.", "has no valid difficulty", "have no valid difficulty")],
+  [/^language must be one of/, () => same("language", "Wrong language", "a wrong language", "The language must be en (English) or hi (Hindi).", "has a wrong language", "have a wrong language")],
+  [/^pyq\.year /, () => same("pyq-year", "Wrong paper year", "a wrong past-paper year", "Write the paper's year as 4 digits, not in the future.", "has a wrong past-paper year", "have a wrong past-paper year")],
+  [/^pyq\.reference exceeds (\d+) characters/, (m) => same("pyq-name-long", "Paper name too long", `a past-paper name longer than ${num(m[1])} characters`, `A past-paper name can have at most ${num(m[1])} characters.`, "has a too long past-paper name", "have a too long past-paper name")],
+  [/^(?:pyq\.reference is required|PYQ items require a pyq block|ORIGINAL items must not carry a pyq block)/, () => same("pyq-details", "Past paper unclear", "past-paper details that do not fit", "A past-paper question needs both its year and its exam; an original question needs neither.", "has past-paper details that do not fit", "have past-paper details that do not fit")],
   [/ is not one of our uploaded images| was not found in our images/, () => same("picture", "Picture not ours", "a picture not uploaded here", "Add the picture in step 2.", "has a picture that was not uploaded here", "have a picture that was not uploaded here")],
+  [/: an image inside the text is not accepted/, () => same("picture-in-text", "Picture in the text", "a picture inside the text", "Put the picture in its own column (question_image) or in the option, not in the text.", "has a picture inside the text", "have a picture inside the text")],
   [/: (?:raw HTML is not allowed|script\/iframe\/embedded markup is forbidden|inline event handlers are forbidden)/, () => same("html", "HTML in the text", "HTML in the text", "HTML tags are not accepted.", "has HTML in the text", "have HTML in the text")],
-  // IMPORTER-FIXPACK (F4, F8, F23, F25): the specific labels; "Other problem" stays the last fallback only
+  [/: dangerous URL scheme/, () => same("unsafe-link", "Unsafe link", "an unsafe link in the text", "Remove links that start with javascript:, data:, file: or blob:.", "has an unsafe link in the text", "have an unsafe link in the text")],
+  [/: residual citation artifacts/, () => same("citation", "AI source marks", "the AI's source marks in the text", "Remove the AI's source marks (like [1] or 【3】) from the text.", "still has the AI's source marks", "still have the AI's source marks")],
+  [/^(?:Taxonomy lookup failed|PYQ exam lookup failed|Image lookup failed|Checksum missing|Taxonomy could not be resolved)/, () => notChecked()],
+  [/^Payload exceeds \d+ bytes/, () => same("too-much", "Batch too big", "a batch too big to check at once", "Split the CSV into smaller parts.", "is in a batch too big to check", "are in a batch too big to check")],
+  // IMPORTER-FIXPACK (F4, F8, F23, F25): the specific labels; "Not accepted" (was "Other problem") stays the last fallback only
   [/^This row is incomplete: (\d+) of (\d+) columns/, (m) => ({ ...same("incomplete", "Incomplete row", "an incomplete row", "The AI's answer was cut off: ask it for the rest of the row, or delete the row.", "is incomplete", "are incomplete"), hint: `${m[1]} of ${m[2]} columns` })],
   [/^(?:pyq\.examSlug "[\s\S]*" does not match an existing exam|pyq\.examSlug is required|Exam '[\s\S]*' not found|Exam "[\s\S]*" was not found|Every question needs its exam)/, () => same("exam", "Wrong exam", "an exam that is not here", "Write the exam as it is in the exam list (its name or its slug), or copy the prompt again.", "names an exam that is not here", "name an exam that is not here")],
   [/^Duplicate option image in option \d+/, () => same("same-picture", "Same picture", "the same picture on two options", "Give each option its own picture in step 2.", "uses one picture for two options", "use one picture for two options")],
@@ -81,14 +125,58 @@ const NAMES: Array<[RegExp, (m: RegExpExecArray, f: RowFacts) => Name]> = [
   [/^(?:Exact duplicate of batch item|Near-duplicate \(\d\.\d\d\) of batch item|Same question as row \d+)/, () => ({ ...same("in-csv", "Repeated in this CSV", "repeated in this CSV", null, "repeats an earlier row", "repeat an earlier row"), kind: "duplicate" })],
 ];
 
+/**
+ * IMPORTER-MESSAGES: a message of the checks without the server's field names, for the few that have no name above
+ * ("stem exceeds 2000 characters." → "question text exceeds 2,000 characters"). Display only.
+ */
+export function plainWords(text: string): string {
+  const letter = (i: string) => "ABCD"[Number(i)] ?? String(Number(i) + 1);
+  return text
+    .replace(/\s*\(fail-closed\)/g, "")
+    .replace(/\bstem\b/g, "question text")
+    .replace(/\bexplanationMd\b/g, "explanation")
+    .replace(/\boptions\[(\d+)\]\.text\b/g, (_, i: string) => `option ${letter(i)}`)
+    .replace(/\boptions\[(\d+)\]/g, (_, i: string) => `option ${letter(i)}`)
+    .replace(/\bOption (\d) /g, (_, n: string) => `Option ${letter(String(Number(n) - 1))} `)
+    .replace(/\bcorrectKey\b/g, "answer")
+    .replace(/\btimeSensitive\b/g, "time-sensitive")
+    .replace(/\bpyq\.examSlug\b/g, "past paper's exam")
+    .replace(/\bpyq\.examDate\b/g, "exam date")
+    .replace(/\bpyq\.year\b/g, "past paper's year")
+    .replace(/\bpyq\.reference\b/g, "past paper's name")
+    .replace(/\bpyq\.tier\b/g, "past paper's tier")
+    .replace(/\ba pyq block\b/g, "past-paper details")
+    .replace(/\bPYQ items\b/g, "Past-paper questions")
+    .replace(/\bORIGINAL items\b/g, "Original questions")
+    .replace(/\bdistractorRationale\.([A-D])\b/g, "the note on option $1")
+    .replace(/\bcognitiveTrap\b/g, "the trap note")
+    .replace(/\bclientRef\b/g, "row label")
+    .replace(/\b(\d{4,})(?= (?:characters|chars|bytes))/g, (n: string) => num(n));
+}
+
+/**
+ * IMPORTER-MESSAGES: a look-alike warning in plain words — it imports, so it never says "duplicate" or a similarity score:
+ * "Likely duplicate (0.93): all 4 options are the same as existing question "…" on this topic — it imports; check it in Review."
+ * → "Looks like existing question "…" on this topic: all 4 options are the same. It imports — check it in Review."
+ */
+export function lookalikeWords(text: string): string {
+  const m = /^(?:Likely|Possible) duplicate \(\d\.\d\d\): (all 4|\d of 4) options are the same as ([\s\S]+?) — it imports; check it in Review\.?$/.exec(text);
+  if (m) return `Looks like ${m[2]}: ${m[1]} options are the same. It imports — check it in Review.`;
+  const f = /^Same wording as ([\s\S]+?) but different figures \(\d\.\d\d\) — reviewer must check\.?$/.exec(text);
+  if (f) return `Same wording as ${f[1]}, with other figures. It imports — check it in Review.`;
+  return plainWords(text.replace(/^PYQ from /, "Past paper from "));
+}
+
 /** one message of the checks → its name */
 export function nameProblem(message: string, facts: RowFacts): Problem {
   const text = readReason(message).text;
   for (const [re, to] of NAMES) {
     const m = re.exec(text);
-    if (m) return { kind: "problem", hint: null, ...to(m, facts) };
+    if (m) return { kind: "problem", hint: null, note: null, ...to(m, facts) };
   }
-  return { key: `other:${text}`, kind: "problem", tag: "Other problem", what: text, hint: text, fix: text, one: "has another problem", many: "have another problem" };
+  // IMPORTER-MESSAGES: a message we do not know is said once, in plain words (it was "Other problem" and its words twice)
+  const what = plainWords(text).replace(/\.$/, "");
+  return { key: `other:${text}`, kind: "problem", tag: "Not accepted", what, hint: null, fix: null, one: "was not accepted", many: "were not accepted", note: null };
 }
 
 /** the server's line for a check that did not run because an earlier one failed: a consequence, not a problem */
@@ -119,7 +207,7 @@ export function rowProblems(f: RowFacts): Problem[] {
   };
   if (f.marker) {
     const name = f.marker.fix === "picture" ? same("slot", "No picture", "no picture yet", "Add the picture in step 2.", "has an empty picture slot", "have an empty picture slot") : same("marker", "Wrong image marker", "a wrong image marker", "Open the row to see what to write for its image marker.", "has a wrong image marker", "have a wrong image marker");
-    add({ kind: "problem", hint: null, ...name });
+    add({ kind: "problem", hint: null, note: null, ...name });
   }
   for (const r of realReasons(f.reasons, !!f.marker)) add(nameProblem(r, f));
   if (f.status !== "problem") return out.filter((p) => p.kind === "duplicate");
@@ -133,11 +221,12 @@ export function groupProblems(rows: ReadonlyArray<RowFacts>): ProblemGroup[] {
   const groups = new Map<string, ProblemGroup>();
   const facts = new Map(rows.map((r) => [r.index, r]));
   for (const r of rows) {
-    for (const p of rowProblems(r)) {
-      const g = groups.get(p.key);
-      if (g) g.rows.push(r.index);
-      else groups.set(p.key, { ...p, rows: [r.index] });
-    }
+    rowProblems(r).forEach((p, k) => {
+      const g = groups.get(p.key) ?? { ...p, rows: [], first: [] };
+      g.rows.push(r.index);
+      if (k === 0) g.first.push(r.index);
+      groups.set(p.key, g);
+    });
   }
   const ex = groups.get("explanation");
   if (ex) {
@@ -165,9 +254,13 @@ export function rowNumbers(rows: ReadonlyArray<number>): string {
   return n.length === 1 ? `Row ${n[0]}` : `Rows ${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`;
 }
 
+/** a note said after a part of the "Why" line, for one row or for many ("keep this row aside" → "keep these rows aside") */
+const noteFor = (note: string | null | undefined, n: number) => (note ? ` ${n === 1 ? note : note.replace("keep this row aside", "keep these rows aside")}` : "");
+
 /**
  * the "Why" line, one part per problem: "Row 2: the same picture on two options." / "Rows 2 and 5: an exam that is not here." /
- * "all 39 rows have no explanation (at least 40 characters needed)." — null when nothing needs a fix
+ * "all 39 rows have no explanation (at least 40 characters needed)." — null when nothing needs a fix. IMPORTER-MESSAGES: each
+ * cause is said once ("Rows 18 and 20: question text is longer than 2,000 characters."): a hint never repeats the cause.
  */
 export function whyNote(total: number, groups: ReadonlyArray<ProblemGroup>): WhyNote | null {
   const causes = groups.filter((g) => g.kind === "problem");
@@ -175,10 +268,11 @@ export function whyNote(total: number, groups: ReadonlyArray<ProblemGroup>): Why
   return {
     parts: causes.slice(0, MAX_LINES).map((g) => {
       const n = g.rows.length;
-      const hint = g.hint ? ` (${g.hint.replace(/\.$/, "")})` : "";
-      if (n <= NAMED_ROWS && n < total) return { group: g, text: `${rowNumbers(g.rows)}: ${g.what}${hint}.` };
+      const h = g.hint?.replace(/\.$/, "") ?? "";
+      const hint = h && !g.what.includes(h) ? ` (${h})` : "";
+      if (n <= NAMED_ROWS && n < total) return { group: g, text: `${rowNumbers(g.rows)}: ${g.what}${hint}.${noteFor(g.note, n)}` };
       const rows = n === 1 ? "1 row" : n === total ? `all ${n} rows` : `${n} rows`;
-      return { group: g, text: `${rows} ${n === 1 ? g.one : g.many}${hint}.` };
+      return { group: g, text: `${rows} ${n === 1 ? g.one : g.many}${hint}.${noteFor(g.note, n)}` };
     }),
     more: Math.max(0, causes.length - MAX_LINES),
   };
@@ -194,29 +288,52 @@ export interface ImportNote {
   fixes: string[];
 }
 
+/** a tag inside a sentence: "Too long" → "too long" ("HTML in the text" keeps its capitals) */
+const inSentence = (tag: string) => (/^[A-Z][a-z]/.test(tag) ? tag.charAt(0).toLowerCase() + tag.slice(1) : tag);
+
+/**
+ * The skipped rows, each ONCE, under its first problem — the words of its Status tag (IMPORTER-MESSAGES): the counts add up to the
+ * skipped rows, and the duplicates counted here are the rows the Duplicates filter shows. A row to fix that is also a duplicate
+ * counts under its problem. Same-worded tags share one part ("Too long": a long question, a long passage).
+ */
+export function skippedGroups(groups: ReadonlyArray<ProblemGroup>): ProblemGroup[] {
+  const byTag = new Map<string, ProblemGroup>();
+  for (const g of groups) {
+    if (g.first.length === 0) continue;
+    const b = byTag.get(g.tag);
+    if (b) b.rows = [...b.rows, ...g.first].sort((x, y) => x - y);
+    else byTag.set(g.tag, { ...g, key: `skipped:${g.tag}`, what: inSentence(g.tag), rows: [...g.first], first: [...g.first] });
+  }
+  for (const b of byTag.values()) b.first = [...b.rows];
+  return [...byTag.values()].sort((a, b) => b.rows.length - a.rows.length || a.rows[0] - b.rows[0]);
+}
+
 /**
  * The import bar's sentence (STEP3-ALIGN, mockup v4). It only SAYS what the unchanged rule does: the ready rows import, the others
  * are skipped; with no ready row nothing imports (its causes are in the "Why" line above the rows).
- *   "38 will import · 1 will be skipped: no explanation"   "Nothing to import yet: 39 rows need a fix"
+ * IMPORTER-MESSAGES: the outcome once, each skipped row counted once (skippedGroups):
+ *   "43 will import · 2 skipped (too long) See them"   "40 will import · 5 skipped: too long (2) See them · no explanation (3) See them"
+ *   "Nothing to import yet: 39 rows need a fix"
  */
 export function importNote(counts: Pick<ImportCounts, "ready" | "skipped" | "problem">, groups: ReadonlyArray<ProblemGroup>): ImportNote | null {
   const { ready, skipped, problem } = counts;
   if (ready + skipped === 0) return null;
-  const fixes = [...new Set(groups.slice(0, MAX_LINES).flatMap((g) => (g.fix ? [g.fix] : [])))];
+  const fixes = [...new Set(groups.filter((g) => g.kind === "problem").slice(0, MAX_LINES).flatMap((g) => (g.fix ? [g.fix] : [])))];
   if (skipped === 0) return { blocked: false, lead: `${ready} will import`, parts: [], more: 0, fixes: [] };
   if (ready === 0) {
     const lead = problem > 0 ? `Nothing to import yet: ${problem} ${problem === 1 ? "row needs" : "rows need"} a fix` : `Nothing to import: ${skipped === 1 ? "the row is a duplicate" : `all ${skipped} rows are duplicates`}`;
     return { blocked: true, lead, parts: [], more: 0, fixes };
   }
-  const alone = groups.length === 1 && groups[0].rows.length === skipped;
+  const parts = skippedGroups(groups);
+  const alone = parts.length === 1;
   return {
     blocked: false,
-    lead: `${ready} will import · ${skipped} will be skipped:`,
-    parts: groups.slice(0, MAX_LINES).map((g) => {
+    lead: `${ready} will import · ${skipped} skipped${alone ? "" : ":"}`,
+    parts: parts.slice(0, MAX_LINES).map((g) => {
       const n = g.rows.length;
-      return { group: g, text: alone ? g.what : `${g.what} (${n})`, link: n === 1 ? "See it" : "See them" };
+      return { group: g, text: alone ? `(${g.what})` : `${g.what} (${n})`, link: n === 1 ? "See it" : "See them" };
     }),
-    more: Math.max(0, groups.length - MAX_LINES),
+    more: Math.max(0, parts.length - MAX_LINES),
     fixes,
   };
 }

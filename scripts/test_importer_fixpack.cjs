@@ -366,7 +366,7 @@ function ruleSteps(over = {}) {
   same(tag('[GATE_4_PROVENANCE] pyq.examSlug "ssc-xyz" does not match an existing exam.'), ['Wrong exam'], 'wrong exam');
   same(tag('[GATE_1_SCHEMA] Duplicate option image in option 2.'), ['Same picture'], 'same picture');
   same(tag('[GATE_5_ANTI_DUPLICATE] Conflicting answer: the same question and options as row 1 of this CSV, but another right answer.'), ['Conflicting answer'], 'conflict');
-  same(tag('[GATE_2_SECURITY] something new'), ['Other problem'], 'the fallback');
+  same(tag('[GATE_2_SECURITY] something new'), ['Not accepted'], 'the fallback (IMPORTER-MESSAGES: was Other problem)');
   const both = L.rowProblems({ index: 0, status: 'problem', reasons: ['[GATE_1_SCHEMA] explanationMd must be at least 40 characters.', `[GATE_5_ANTI_DUPLICATE] Exact duplicate of existing question "x" on this topic — already in exam: SSC CGL. [question:${QID}]`], marker: null, explanation: '' });
   assert(both.some((p) => p.kind === 'problem') && both.some((p) => p.tag === 'Already in bank'), `F11 the label: ${JSON.stringify(both)}`);
   assert(/ · Already in bank$/.test(W.statusWords(both)), `F11 the status: ${W.statusWords(both)}`);

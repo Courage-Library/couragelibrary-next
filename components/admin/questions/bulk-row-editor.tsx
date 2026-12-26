@@ -102,7 +102,7 @@ export function RowEditor({
         </fieldset>
         <div>
           <label htmlFor={`${id}-difficulty`} className={label}>
-            Difficulty{locked && <span className="font-normal text-fg-secondary"> · set by right_pct</span>}
+            Difficulty{locked && <span className="font-normal text-fg-secondary"> · set by % answered right</span>}
           </label>
           <select id={`${id}-difficulty`} value={LEVELS.find((l) => l === shownLevel) ?? ""} disabled={locked} onChange={(e) => onDraft({ ...draft, difficulty: e.target.value })} className={`${studioControl} mt-1 disabled:cursor-not-allowed disabled:bg-ink-100 disabled:text-fg-secondary`}>
             {!LEVELS.some((l) => l === shownLevel) && <option value="">Pick…</option>}

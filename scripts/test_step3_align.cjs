@@ -7,7 +7,7 @@
  *   A-01 a follow-on message ("Skipped: earlier gate failed.") is never counted or named beside its cause; every such line of
  *        the server is known; one without a cause still shows
  *   A-02 a row fixed in place: only its cells change, every other row stays as pasted (quotes, new lines, markers, Hindi); it is
- *        ready only when the checks say so; a 10-character explanation stays "No explanation"; HTML is refused, as text
+ *        ready only when the checks say so; a 10-character explanation stays "Explanation too short" (IMPORTER-MESSAGES); HTML is refused, as text
  *   A-03 "Save row" writes nothing to the server and cannot import: no check result = no import; the check is the same dry-run
  *   A-04 "Copy fixed CSV" = the CSV held by the page, with the fixed row
  *   A-05 the filters are round; icon-only ones are named ("Problems 39") with a tooltip; the status label is the squared tag
@@ -214,7 +214,7 @@ function ruleFix(over = {}) {
   same(check(next).words, ['ready', 'ready', 'No explanation'], 'after');
   const short = fix({ explanation: 'Ten chars.' });
   assert(parseCSV(short).data[1].explanation.length === 10, 'setup: 10 characters');
-  same(check(short).words[1], 'No explanation', 'a 10-character explanation');
+  same(check(short).words[1], 'Explanation too short', 'a 10-character explanation');
   // HTML: refused by the server's own gate, and text in the box
   const evil = '<img src=x onerror=alert(1)> is why this option is the right one here, as shown.';
   const bad = fix({ explanation: evil });
@@ -463,13 +463,13 @@ function ruleOptional(over = {}) {
   const says = [P.parseExamDate('10/11/2026').error, P.parseShift('7').error, P.parseRightPct('abc').error, P.parseTimeSensitive('maybe').error, /'(exam_date and shift need [^']*)'/.exec(read(CSVSTEP))[1]];
   assert(says.every(Boolean), 'the server no longer refuses these cells');
   const v = step3(over, says.map(() => row()), says.map((t) => `[GATE_1_SCHEMA] ${t}`));
-  same(v.words, ['Wrong exam date', 'Wrong shift', 'Wrong right_pct', 'Wrong time_sensitive', 'No past paper'], 'the status labels');
+  same(v.words, ['Wrong exam date', 'Wrong shift', 'Wrong % right', 'Wrong time-sensitive', 'No past paper'], 'the status labels');
   same(v.groups.map((g) => g.rows.length), [1, 1, 1, 1, 1], 'five causes');
   // IMPORTER-FIXPACK (F25): a cause of 1 to 3 rows names them
   assert(/^Row 1: a wrong exam date\b/.test(v.why.parts[0].text) && v.why.more === 2, `"Why": ${JSON.stringify(v.why.parts.map((p) => p.text))}`);
   // the editor: right_pct decides; a wrong word in the CSV's own difficulty must still be fixed
   const editor = (r) => html(React.createElement(load(EDITOR).RowEditor, { row: r, n: 2, draft: {}, onDraft: nothing, topics: [], topicId: null, topicOk: true, sectionName: '', busy: false, onSave: nothing }));
-  const level = (h) => { const m = /<select id="bulk-fix-2-difficulty"([^>]*)>([\s\S]*?)<\/select>/.exec(h); return [/disabled=""/.test(m[1]), /<option value="([^"]*)" selected=""/.exec(m[2])?.[1], h.includes('set by right_pct')]; };
+  const level = (h) => { const m = /<select id="bulk-fix-2-difficulty"([^>]*)>([\s\S]*?)<\/select>/.exec(h); return [/disabled=""/.test(m[1]), /<option value="([^"]*)" selected=""/.exec(m[2])?.[1], h.includes('set by % answered right')]; };
   same(level(editor(paper)), [true, 'hard', true], 'right_pct 22.3 over "easy"');
   same(level(editor(row())), [false, 'easy', false], 'a row without right_pct');
   same(level(editor(row({ right_pct: 'abc' }))), [false, 'easy', false], 'a wrong right_pct decides nothing');

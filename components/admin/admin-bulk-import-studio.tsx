@@ -23,7 +23,7 @@ import { bulkImportBatchIdsAction, bulkRecentImportsAction, bulkSubjectVocabActi
 import { csvSourceOf, parseCSV } from "@/lib/admin/csv-parser";
 import { matchExamRef } from "@/lib/questions/exam-ref";
 import { LANGUAGE_NAME, languageNotes, rowLanguage } from "@/lib/admin/row-language";
-import { readReason } from "@/lib/admin/check-groups";
+import { lookalikeWords, plainWords, readReason } from "@/lib/admin/check-groups";
 import { prepareContentImage } from "@/lib/images/content-image-prepare";
 import {
   answerSpread,
@@ -39,7 +39,7 @@ import {
 } from "@/lib/admin/bulk-check";
 import { checkLabel, checksAt, realLog, rowsAsCsv, skippedRows, type ImportLog } from "@/lib/admin/import-rows";
 import { SkippedRowsList } from "@/components/admin/questions/bulk-skipped-rows";
-import { groupProblems, importNote, realReasons, rowProblems, whyNote, type ProblemGroup, type RowFacts } from "@/lib/admin/check-groups";
+import { groupProblems, importNote, PASSAGE_NOTE, realReasons, rowNumbers, rowProblems, skippedGroups, whyNote, type ProblemGroup, type RowFacts } from "@/lib/admin/check-groups";
 import { withRow, type RowPatch } from "@/lib/admin/csv-row-edit";
 import { batchOf, forgetFilter, keepFilter, readFilter, type CheckFilter } from "@/lib/admin/step3-filter";
 import { hasLeftoverMarker, rowLabel, sectionCode } from "@/lib/admin/image-markers";
@@ -126,13 +126,12 @@ const STATUS_TAG: Record<RowCheck["status"], { tone: "green" | "amber" | "red"; 
 const rowKey = (r: Record<string, string>) => `${(r.question_text ?? "").trim()}\u0001${(r.topic ?? "").trim().toLowerCase()}`;
 /** a server reason without its gate code, in plain words */
 const reasonText = (m: string) => plainMessage(m.replace(/^\[GATE_\d_[A-Z_]+\] /, ""));
-/** the same inside the row it belongs to: without "Row n:", with its gate's number */
+/** the same inside the row it belongs to: without "Row n:"; IMPORTER-MESSAGES: no gate number, no field names of the server */
 const rowReason = (m: string) => {
-  const gate = /^\[GATE_(\d)_/.exec(m);
   // IMPORTER-FIXPACK (F12): the Bank id of a duplicate stays at the end (ReasonLine turns it into a link; never shown as text)
   const { questionId } = readReason(m);
-  const text = reasonText(m.replace(/ \[question:[0-9a-f-]{36}\]$/, "")).replace(/^Row \d+: /, "");
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)}${gate ? ` (Gate ${gate[1]})` : ""}${questionId ? ` [question:${questionId}]` : ""}`;
+  const text = plainWords(reasonText(m.replace(/ \[question:[0-9a-f-]{36}\]$/, "")).replace(/^Row \d+: /, ""));
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}${questionId ? ` [question:${questionId}]` : ""}`;
 };
 /** one reason of a row, with "Open it in the Bank" when it names a question there */
 function ReasonLine({ m }: { m: string }) {
@@ -1171,16 +1170,18 @@ Paste your questions below this line:`;
   );
   const counts = useMemo(() => countChecks(rowsView.map((x) => x.check)), [rowsView]);
   // the same problem on many rows is named once, in the "Why" line and the import bar (lib/admin/check-groups.ts only names what the checks above found)
-  const facts = useMemo<RowFacts[]>(() => rowsView.map((x) => ({ index: x.i, status: x.check?.status ?? null, reasons: x.check?.reasons ?? [], marker: x.marker, explanation: x.r.explanation ?? "" })), [rowsView]);
+  const facts = useMemo<RowFacts[]>(() => rowsView.map((x) => ({ index: x.i, status: x.check?.status ?? null, reasons: x.check?.reasons ?? [], marker: x.marker, explanation: x.r.explanation ?? "", question: x.r.question_text ?? "" })), [rowsView]);
   const problemsOf = useMemo(() => new Map(facts.map((f) => [f.index, rowProblems(f)])), [facts]);
   const groups = useMemo(() => groupProblems(facts), [facts]);
   const csvErrors = validationMessages.filter((m) => m.type === "error" && !/^Row \d+: /.test(m.text)).map((m) => plainMessage(m.text));
-  const onlyGroup = groups.find((g) => g.key === only) ?? null;
+  // IMPORTER-MESSAGES: a look-alike imports (it is never a duplicate): its rows are named and shown apart
+  const lookalikeRows = useMemo(() => rowsView.filter((x) => x.check?.status === "ready" && x.check.warnings.some((w) => LOOKALIKE.test(w))).map((x) => x.i), [rowsView]);
+  const lookalikeGroup = useMemo<ProblemGroup | null>(() => (lookalikeRows.length > 0 ? { key: "lookalike", kind: "problem", tag: "Look-alike", what: "look-alikes", hint: null, fix: null, one: "", many: "", rows: lookalikeRows, first: [] } : null), [lookalikeRows]);
+  const onlyGroup = [...groups, ...skippedGroups(groups), ...(lookalikeGroup ? [lookalikeGroup] : [])].find((g) => g.key === only) ?? null;
   // the row being checked again stays in the list until its answer is here
   const shownRows = rowsView.filter((x) => filter === "all" || (x.i === savedRow && checks === null) || (filter === "problems" ? x.check?.status === "problem" : x.check?.status === "inBank" || x.check?.status === "repeat"));
   const listedRows = onlyGroup ? shownRows.filter((x) => onlyGroup.rows.includes(x.i)) : shownRows;
   const spread = useMemo(() => answerSpread(parsedRows), [parsedRows]);
-  const nearDupWarnings = rowsView.filter((x) => x.check?.status === "ready" && x.check.warnings.some((w) => LOOKALIKE.test(w))).length;
   const suggestable = rowsView.filter((x) => x.suggestion && !x.confirmedId);
   const csvFields = useMemo(() => parseCSV(csvText).fields, [csvText]);
   const checked = checks !== null && !isChecking && checkIsCurrent;
@@ -1214,9 +1215,9 @@ Paste your questions below this line:`;
     keepFilter(batchOf(parsedRows), k);
   }
 
-  /** "Show them": the filter, and only this problem's rows, from the top */
+  /** "Show them": the filter, and only this problem's rows, from the top (look-alikes: All, they are ready rows) */
   function showGroup(g: ProblemGroup) {
-    showRows(g.kind === "duplicate" ? "duplicates" : "problems");
+    showRows(g.key === "lookalike" ? "all" : g.kind === "duplicate" ? "duplicates" : "problems");
     setOnly(g.key);
     list.current?.scrollTo({ top: 0 });
   }
@@ -1800,7 +1801,7 @@ Paste your questions below this line:`;
                         Use suggested subtopics
                       </button>
                     )}
-                    {nearDupWarnings > 0 && <span className="text-warning-800">{nearDupWarnings} look-alike{nearDupWarnings === 1 ? "" : "s"} of another question: {nearDupWarnings === 1 ? "it imports" : "they import"}, check {nearDupWarnings === 1 ? "it" : "them"} in Review</span>}
+                    {lookalikeGroup && <LookalikeLine group={lookalikeGroup} onShow={showGroup} />}
                   </div>
                   {why && <WhyLine note={why} onShow={showGroup} onMore={showRest} />}
                   {checkError && <p role="alert" className="text-[14px] font-semibold text-danger-700">{checkError}</p>}
@@ -1896,7 +1897,7 @@ Paste your questions below this line:`;
                               {x.check ? (
                                 <>
                                   <SquareTag tone={STATUS_TAG[x.check.status].tone}>{x.check.status === "problem" ? statusWords(problemsOf.get(x.i) ?? []) : STATUS_TAG[x.check.status].label}</SquareTag>
-                                  {nearDup && <span className="block text-[13px] text-warning-800">Look-alike?</span>}
+                                  {nearDup && <span className="block text-[13px] text-warning-800">Look-alike · imports</span>}
                                 </>
                               ) : (
                                 <span className="text-fg-secondary">{isChecking ? "Checking…" : "Not checked"}</span>
@@ -1918,6 +1919,7 @@ Paste your questions below this line:`;
                                       ))}
                                     </ul>
                                   )}
+                                  {problemsOf.get(x.i)?.some((p) => p.key === "question-long-passage") && <p className="text-fg" data-bulk-passage-note="">{PASSAGE_NOTE}</p>}
                                   {x.marker && (
                                     <button type="button" onClick={() => setActiveTab("images")} className={`${inlineAction} self-start`} data-bulk-marker-row={x.marker.fix}>
                                       {x.marker.fix === "picture" ? "Add the picture" : "Edit CSV"}
@@ -2166,7 +2168,7 @@ function LookalikeNote({ warning }: { warning: string }) {
   const { text, questionId } = readReason(warning);
   return (
     <p className="text-warning-800" data-bulk-lookalike="">
-      {text}
+      {plainMessage(lookalikeWords(text))}
       {questionId && (
         <>
           {" "}
@@ -2176,6 +2178,24 @@ function LookalikeNote({ warning }: { warning: string }) {
         </>
       )}
     </p>
+  );
+}
+
+/**
+ * IMPORTER-MESSAGES: the summary's look-alike line — its rows by number and a link to them, never a count that could be read as the
+ * rows to fix: "Rows 7 and 31 look like other questions (not duplicates): they import — check them in Review. Show them"
+ */
+const LOOKALIKE_NAMED = 6;
+function LookalikeLine({ group, onShow }: { group: ProblemGroup; onShow: (g: ProblemGroup) => void }) {
+  const n = group.rows.length;
+  const who = n <= LOOKALIKE_NAMED ? rowNumbers(group.rows) : `${n} rows`;
+  return (
+    <span className="text-warning-800" data-bulk-lookalikes={n}>
+      {n === 1 ? `${who} looks like another question (not a duplicate): it imports — check it in Review.` : `${who} look like other questions (not duplicates): they import — check them in Review.`}{" "}
+      <button type="button" onClick={() => onShow(group)} className={inlineAction} aria-label={`Show ${n === 1 ? "it" : "them"}: the look-alikes`} data-bulk-show-lookalikes="">
+        Show {n === 1 ? "it" : "them"}
+      </button>
+    </span>
   );
 }
 
