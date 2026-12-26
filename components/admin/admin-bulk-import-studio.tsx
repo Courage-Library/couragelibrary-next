@@ -38,7 +38,7 @@ import {
   type TopicRef,
 } from "@/lib/admin/bulk-check";
 import { checkLabel, checksAt, realLog, rowsAsCsv, skippedRows, type ImportLog } from "@/lib/admin/import-rows";
-import { findPassageSets, PASSAGE_COLS, sliceBounds, type PassageSet } from "@/lib/questions/passage-set";
+import { findPassageSets, PASSAGE_COLS, sliceBounds, type PassageCells, type PassageSet } from "@/lib/questions/passage-set";
 import { SkippedRowsList } from "@/components/admin/questions/bulk-skipped-rows";
 import { groupProblems, importNote, PASSAGE_NOTE, realReasons, rowNumbers, rowProblems, skippedGroups, whyNote, type ProblemGroup, type RowFacts } from "@/lib/admin/check-groups";
 import { withRow, type RowPatch } from "@/lib/admin/csv-row-edit";
@@ -2168,7 +2168,7 @@ function checkRecord(r: Record<string, string>): BulkImportQuestionRecord {
 }
 
 /** the optional columns the CSV has, as they are written: the server reads and checks them (PASSAGE-GROUPS P1: + a set's columns) */
-function optionalCells(r: Record<string, string>): Partial<Pick<BulkImportQuestionRecord, "exam_date" | "shift" | "right_pct" | "time_sensitive" | "passage_key" | "passage_text" | "passage_title" | "passage_kind">> {
+function optionalCells(r: Record<string, string>): Partial<Pick<BulkImportQuestionRecord, "exam_date" | "shift" | "right_pct" | "time_sensitive">> & PassageCells {
   return Object.fromEntries([...OPTIONAL_COLS, "passage_key", "passage_text", "passage_title", "passage_kind"].filter((c) => r[c]?.trim()).map((c) => [c, r[c]]));
 }
 

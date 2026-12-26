@@ -179,8 +179,10 @@ test('SP-05 review (was focus review): guard first, no answers in the list, exis
   // UNDERLINE-RENDER: + the shared [[u]] renderer (text nodes only, no hooks, no data)
   // IMPORTER-POLISH-B: + the time-sensitive switch (client; it calls one guarded QF action)
   // REVIEW-STUDENT-FIXPACK: + the shared modal (F15) and the pure fast-review constants (F16)
+  // PASSAGE-GROUPS P1: + the pure passage-set rules (kind labels) and the set drawer (client; guarded QF actions only —
+  // its own static rule is PASSAGE-GROUPS-P1 in scripts/test_passage_groups_p1.cjs)
   const imports = [...c.matchAll(/^import [\s\S]*? from "([^"]+)";$/gm)].map((m) => m[1]);
-  assert(imports.length && imports.every((m) => /^(react|next\/link|next\/navigation|@\/actions\/question-factory\.actions|@\/types\/question-factory|@\/lib\/question-factory\/auto-checks|@\/components\/admin\/studio\/studio-drawer|@\/components\/admin\/studio\/studio-page|@\/components\/ui\/domain\/question-renderer|@\/components\/admin\/questions\/question-ui|@\/components\/admin\/questions\/time-sensitive-switch|@\/components\/questions\/question-image|@\/components\/questions\/underline-text|@\/lib\/images\/question-image|@\/components\/ui\/dialog|@\/lib\/question-factory\/fast-review)$/.test(m)), `imports: ${imports.join(', ')}`);
+  assert(imports.length && imports.every((m) => /^(react|next\/link|next\/navigation|@\/actions\/question-factory\.actions|@\/types\/question-factory|@\/lib\/question-factory\/auto-checks|@\/components\/admin\/studio\/studio-drawer|@\/components\/admin\/studio\/studio-page|@\/components\/ui\/domain\/question-renderer|@\/components\/admin\/questions\/question-ui|@\/components\/admin\/questions\/time-sensitive-switch|@\/components\/questions\/question-image|@\/components\/questions\/underline-text|@\/lib\/images\/question-image|@\/components\/ui\/dialog|@\/lib\/question-factory\/fast-review|@\/lib\/questions\/passage-set|@\/components\/admin\/questions\/passage-set-panel)$/.test(m)), `imports: ${imports.join(', ')}`);
   assert(!/supabase|SERVICE_ROLE|services\//.test(c), 'no DB / service access from the client');
   const cc = code(c);
   // REVIEW-STUDENT-FIXPACK F16 b (owner decision): the button sends the list as ticked; an ADMIN's key A confirms all six (ticked on

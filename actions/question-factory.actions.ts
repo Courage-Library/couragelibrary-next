@@ -158,3 +158,63 @@ export async function qfBulkPublishAction(versionIds: string[]) {
   revalidatePublicPages(); // PERF-HOME-1: the cached public pages show this
   return sanitizeActionResult("qfBulkPublishAction", await (res));
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// PASSAGE-GROUPS P1 (190): a passage set is reviewed, approved, rejected, published and edited as ONE unit. Each action
+// has the same permission as the same action on one question; the service checks again and writes its audit row.
+// ---------------------------------------------------------------------------------------------------------------------
+
+export async function qfGetPassageSetAction(passageVersionId: string) {
+  const __auth = await guardAdminAction({ permission: "questions.view" });
+  if (!__auth.ok) return __auth;
+  return sanitizeActionResult("qfGetPassageSetAction", await (AdminQuestionFactoryService.getPassageSet(passageVersionId)));
+}
+
+export async function qfSubmitSetForReviewAction(passageVersionId: string, notes?: string) {
+  const __auth = await guardAdminAction({ permission: "questions.edit" });
+  if (!__auth.ok) return __auth;
+  const res = await AdminQuestionFactoryService.submitSetForReview(passageVersionId, notes);
+  refresh();
+  return sanitizeActionResult("qfSubmitSetForReviewAction", await (res));
+}
+
+export async function qfApproveSetAction(passageVersionId: string, checklist: Record<string, boolean>, notes?: string) {
+  const __auth = await guardAdminAction({ permission: "questions.review" });
+  if (!__auth.ok) return __auth;
+  const res = await AdminQuestionFactoryService.approveSet(passageVersionId, checklist, notes);
+  refresh();
+  return sanitizeActionResult("qfApproveSetAction", await (res));
+}
+
+export async function qfRequestSetChangesAction(passageVersionId: string, notes: string) {
+  const __auth = await guardAdminAction({ permission: "questions.review" });
+  if (!__auth.ok) return __auth;
+  const res = await AdminQuestionFactoryService.requestSetChanges(passageVersionId, notes);
+  refresh();
+  return sanitizeActionResult("qfRequestSetChangesAction", await (res));
+}
+
+export async function qfRejectSetAction(passageVersionId: string, notes: string) {
+  const __auth = await guardAdminAction({ permission: "questions.review" });
+  if (!__auth.ok) return __auth;
+  const res = await AdminQuestionFactoryService.rejectSet(passageVersionId, notes);
+  refresh();
+  return sanitizeActionResult("qfRejectSetAction", await (res));
+}
+
+export async function qfPublishSetAction(passageVersionId: string) {
+  const __auth = await guardAdminAction({ permission: "questions.publish" });
+  if (!__auth.ok) return __auth;
+  const res = await AdminQuestionFactoryService.publishSet(passageVersionId);
+  refresh();
+  revalidatePath('/admin/questions');
+  return sanitizeActionResult("qfPublishSetAction", await (res));
+}
+
+export async function qfSaveSetAction(passageVersionId: string, edit: { title: string | null; text: string; items: Array<QuestionAuthoringItem & { position: number }> }) {
+  const __auth = await guardAdminAction({ permission: "questions.edit" });
+  if (!__auth.ok) return __auth;
+  const res = await AdminQuestionFactoryService.saveSet(passageVersionId, edit);
+  refresh();
+  return sanitizeActionResult("qfSaveSetAction", await (res));
+}

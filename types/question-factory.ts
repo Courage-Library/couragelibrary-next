@@ -268,6 +268,41 @@ export interface QuestionReviewQueueItem {
   topicName: string | null;
   importBatchId: string | null;
   createdAt: string;
+  /** PASSAGE-GROUPS P1 (190): the passage set this question belongs to (null = a single question) */
+  passageSet?: QuestionPassageSetRef | null;
+}
+
+/** PASSAGE-GROUPS P1: one set version as the review list shows it (no passage text, no answers) */
+export interface QuestionPassageSetRef {
+  passageVersionId: string;
+  key: string;
+  kind: 'reading' | 'cloze';
+  title: string | null;
+  lifecycleStatus: QuestionLifecycleStatus;
+  questionCount: number;
+  /** this question's place in the set (1 = first) */
+  position: number;
+  /** "PYQ 2026 · 7 Oct · Shift 3", or null for an original set */
+  pastPaper: string | null;
+}
+
+/** PASSAGE-GROUPS P1: a whole set for the review drawer — the passage once and its questions in order */
+export interface QuestionPassageSetDetail {
+  passageVersionId: string;
+  key: string;
+  kind: 'reading' | 'cloze';
+  title: string | null;
+  lifecycleStatus: QuestionLifecycleStatus;
+  versionNumber: number;
+  isCurrent: boolean;
+  language: string;
+  passageText: string;
+  questionCount: number;
+  pastPaper: string | null;
+  reviewNotes: string | null;
+  questions: QuestionVersionDetail[];
+  /** failed blocking auto checks of its questions ("Question 2: …"); Approve set is refused while any is listed */
+  blocking: string[];
 }
 
 export interface QuestionVersionDetail extends QuestionReviewQueueItem {

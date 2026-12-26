@@ -29,6 +29,8 @@ import {
   QuestionItemGateReport,
   QuestionLifecycleStatus,
   QuestionOrigin,
+  QuestionPassageSetDetail,
+  QuestionPassageSetRef,
   QuestionReviewChecklist,
   QuestionReviewQueueFilters,
   QuestionReviewQueueItem,
@@ -45,6 +47,7 @@ import { QuestionContextBuilder } from './question-context-builder.service';
 import { computeAutoChecks, blockingFailures, type AutoCheck } from '@/lib/question-factory/auto-checks';
 import { REVIEW_VIEWED_ACTION, VIEW_MARK_MAX_AGE_MS, batchIds, isReviewSessionId, isReviewable, seenInSession, type ViewMark } from '@/lib/question-factory/fast-review';
 import { reviewErrorMessage } from '@/lib/question-factory/review-messages';
+import { PASSAGE_SET_CHECK, SET_TRANSITIONS, setErrorMessage } from '@/lib/questions/passage-set';
 import { getAdminStudioSettings } from '@/lib/admin/studio-settings';
 import { loadPublishedExamsForTopics } from '@/lib/syllabus/published-topic-exams';
 import { QuestionPromptBuilder, QuestionPromptResult } from './question-prompt-builder.service';
@@ -259,7 +262,8 @@ export class AdminQuestionFactoryService {
 
       const { data, error } = await query;
       if (error) return fail('LOOKUP_FAILED', error.message);
-      return { success: true, data: (data || []).map((r: Record<string, unknown>) => this.toQueueItem(r)) };
+      // PASSAGE-GROUPS P1: the questions of a passage set carry their set (one row per set in the list)
+      return { success: true, data: await this.withPassageSets(ctx, (data || []).map((r: Record<string, unknown>) => this.toQueueItem(r))) };
     });
   }
 
@@ -680,7 +684,8 @@ export class AdminQuestionFactoryService {
     sent: QuestionAuthoringItem,
     target: { topicId: string; examId: string | null },
     stored: Record<string, unknown>,
-    excludeQuestionId: string | null
+    excludeQuestionId: string | null,
+    passageText?: string
   ): Promise<{ ok: boolean; errors: string[]; warnings: string[]; sanitized: QuestionAuthoringItem | null }> {
     const cognitiveTrapCodes = await fetchCognitiveTrapCodes(ctx.supabase);
     // The Bank form shows (and sends) the past paper's exam TITLE; Gate 4 checks a slug. A name that matches no exam, or
@@ -699,8 +704,12 @@ export class AdminQuestionFactoryService {
         target: { topicId: target.topicId, examId: target.examId },
         items: [item],
       },
-      createDbGateLookups(ctx.supabase, { excludeQuestionId }),
-      { origin: 'MANUAL', requireContextHash: false, cognitiveTrapCodes }
+      passageText === undefined
+        ? createDbGateLookups(ctx.supabase, { excludeQuestionId })
+        : // PASSAGE-GROUPS P1: a question of a set is compared WITH its passage. The passage itself is checked by
+          // fn_save_passage_set, which leaves the set's own passage out (this lookup would find it).
+          { ...createDbGateLookups(ctx.supabase, { excludeQuestionId }), findPassageDuplicate: async () => null },
+      { origin: 'MANUAL', requireContextHash: false, cognitiveTrapCodes, ...(passageText === undefined ? {} : { passageText }) }
     );
     const ir = report.items[0];
     // Edits re-run G1/G2/G5 (+ G4 provenance); G3 target is unchanged by an edit.
@@ -891,6 +900,255 @@ export class AdminQuestionFactoryService {
   // ---------------------------------------------------------------------------
   // Coverage (read-only)
   // ---------------------------------------------------------------------------
+  // ---------------------------------------------------------------------------
+  // PASSAGE-GROUPS P1 (190): a passage set is reviewed, approved, rejected, published and edited as ONE unit.
+  // The set functions run with the service-role client, after the same permission check as one question; the database
+  // refuses a question of a set on its own (QF_PASSAGE_SET_ONLY). Every set decision writes its own audit row
+  // (target passage_version).
+  // ---------------------------------------------------------------------------
+
+  /**
+   * The set of each question in the list. Before 190 is applied the column does not exist (42703): the list then shows
+   * single questions only, exactly as before. Any other read error fails the list.
+   */
+  private static async withPassageSets(ctx: AdminContext, items: QuestionReviewQueueItem[]): Promise<QuestionReviewQueueItem[]> {
+    if (items.length === 0) return items;
+    const links = new Map<string, { pv: string; position: number }>();
+    for (let i = 0; i < items.length; i += 200) {
+      const { data, error } = await ctx.supabase
+        .from('question_versions')
+        .select('id, passage_version_id, passage_position')
+        .in('id', items.slice(i, i + 200).map((x) => x.versionId));
+      if (error) {
+        if (error.code === '42703') return items;
+        throw new QuestionFactoryError('LOOKUP_FAILED', error.message);
+      }
+      for (const r of (data || []) as Array<{ id: string; passage_version_id: string | null; passage_position: number | null }>) {
+        if (r.passage_version_id) links.set(r.id, { pv: r.passage_version_id, position: r.passage_position ?? 0 });
+      }
+    }
+    if (links.size === 0) return items;
+    const pvIds = [...new Set([...links.values()].map((l) => l.pv))];
+    const sets = new Map<string, Omit<QuestionPassageSetRef, 'position'>>();
+    for (let i = 0; i < pvIds.length; i += 200) {
+      const { data, error } = await ctx.supabase
+        .from('passage_versions')
+        .select('id, source_key, title, lifecycle_status, question_count, pyq_exam_name, pyq_year, pyq_shift, pyq_exam_date, passages!inner(kind)')
+        .in('id', pvIds.slice(i, i + 200));
+      if (error) throw new QuestionFactoryError('LOOKUP_FAILED', error.message);
+      for (const r of (data || []) as Array<Record<string, unknown>>) sets.set(r.id as string, this.toSetRef(r));
+    }
+    return items.map((item) => {
+      const link = links.get(item.versionId);
+      const set = link ? sets.get(link.pv) : undefined;
+      return set && link ? { ...item, passageSet: { ...set, position: link.position } } : item;
+    });
+  }
+
+  private static toSetRef(r: Record<string, unknown>): Omit<QuestionPassageSetRef, 'position'> {
+    const passage = (Array.isArray(r.passages) ? r.passages[0] : r.passages) as { kind?: string } | undefined;
+    return {
+      passageVersionId: r.id as string,
+      key: r.source_key as string,
+      kind: passage?.kind === 'cloze' ? 'cloze' : 'reading',
+      title: (r.title as string | null) ?? null,
+      lifecycleStatus: r.lifecycle_status as QuestionLifecycleStatus,
+      questionCount: r.question_count as number,
+      pastPaper: this.setPastPaper(r),
+    };
+  }
+
+  /** the set's own past paper (the passage carries it; its questions inherit it) */
+  private static setPastPaper(r: Record<string, unknown>): string | null {
+    if (!r.pyq_exam_name || !r.pyq_year) return null;
+    return pastPaperTag({ examTitle: String(r.pyq_exam_name), year: Number(r.pyq_year), examDate: (r.pyq_exam_date as string | null) ?? null, shift: (r.pyq_shift as number | null) ?? null });
+  }
+
+  private static async loadPassageSet(ctx: AdminContext, passageVersionId: string): Promise<QuestionPassageSetDetail | null> {
+    const { data: pv, error } = await ctx.supabase
+      .from('passage_versions')
+      .select('id, passage_id, version_number, lifecycle_status, is_current, language, source_key, title, passage_text, question_count, review_notes, reviewed_by, pyq_exam_name, pyq_year, pyq_shift, pyq_exam_date, passages!inner(kind)')
+      .eq('id', passageVersionId)
+      .maybeSingle();
+    if (error) throw new QuestionFactoryError('LOOKUP_FAILED', error.message);
+    if (!pv) return null;
+    const { data: members, error: mErr } = await ctx.supabase
+      .from('question_versions')
+      .select('id, passage_position')
+      .eq('passage_version_id', passageVersionId)
+      .order('passage_position', { ascending: true });
+    if (mErr) throw new QuestionFactoryError('LOOKUP_FAILED', mErr.message);
+    const ref = this.toSetRef(pv);
+    const questions: QuestionVersionDetail[] = [];
+    const blocking: string[] = [];
+    for (const m of (members || []) as Array<{ id: string; passage_position: number }>) {
+      const detail = await this.loadVersionDetail(ctx, m.id);
+      if (!detail) continue;
+      questions.push({ ...detail, passageSet: { ...ref, position: m.passage_position } });
+      for (const c of blockingFailures(await this.computeChecks(ctx, detail))) blocking.push(`Question ${m.passage_position}: ${c.reason}`);
+    }
+    return {
+      ...ref,
+      versionNumber: pv.version_number,
+      isCurrent: Boolean(pv.is_current),
+      language: pv.language,
+      passageText: pv.passage_text,
+      reviewNotes: pv.review_notes ?? null,
+      questions,
+      blocking,
+    };
+  }
+
+  static async getPassageSet(passageVersionId: string): Promise<ServiceResult<QuestionPassageSetDetail>> {
+    return this.guard(async (ctx) => {
+      const set = await this.loadPassageSet(ctx, passageVersionId);
+      return set ? { success: true, data: set } : fail('QF_VERSION_NOT_FOUND', setErrorMessage('QF_VERSION_NOT_FOUND'));
+    });
+  }
+
+  private static async auditSet(ctx: AdminContext, actionType: string, passageVersionId: string, oldValue: Record<string, unknown> | null, newValue: Record<string, unknown> | null, reason: string | null = null): Promise<void> {
+    const { error } = await ctx.supabase.from('admin_audit_logs').insert({
+      actor_id: ctx.userId,
+      actor_email: ctx.userEmail,
+      action_type: actionType,
+      target_entity: 'passage_version',
+      target_id: passageVersionId,
+      old_value: oldValue,
+      new_value: newValue,
+      reason,
+    });
+    if (error) console.warn(`[AdminQuestionFactoryService] audit log insert failed for action ${actionType}: ${error.code || 'unknown'}`);
+  }
+
+  private static async setStage(ctx: AdminContext, passageVersionId: string): Promise<{ stage: QuestionLifecycleStatus; isCurrent: boolean; reviewedBy: string | null }> {
+    const { data, error } = await ctx.supabase.from('passage_versions').select('id, lifecycle_status, is_current, reviewed_by').eq('id', passageVersionId).maybeSingle();
+    if (error) throw new QuestionFactoryError('LOOKUP_FAILED', error.message);
+    if (!data) throw new QuestionFactoryError('QF_VERSION_NOT_FOUND', setErrorMessage('QF_VERSION_NOT_FOUND'));
+    return { stage: data.lifecycle_status, isCurrent: Boolean(data.is_current), reviewedBy: data.reviewed_by ?? null };
+  }
+
+  /** one stage move of the whole set through fn_transition_passage_set (each question through the unchanged question move) */
+  private static async transitionSetIn(
+    ctx: AdminContext,
+    to: QuestionLifecycleStatus,
+    passageVersionId: string,
+    notes: string | null,
+    checklist: Record<string, boolean> | null,
+    auditExtra: Record<string, unknown> | null
+  ): Promise<ServiceResult<{ passageVersionId: string; from: QuestionLifecycleStatus; to: QuestionLifecycleStatus }>> {
+    const { stage: from } = await this.setStage(ctx, passageVersionId);
+    if (!SET_TRANSITIONS[from]?.includes(to)) return fail('QF_ILLEGAL_TRANSITION', setErrorMessage('QF_ILLEGAL_TRANSITION', null, { from, to }));
+    if (to === 'APPROVED') {
+      const missing = [PASSAGE_SET_CHECK, ...QF_REVIEW_CHECKLIST_ITEMS].filter((i) => checklist?.[i.id] !== true);
+      if (!checklist || missing.length > 0) return fail('QF_CHECKLIST_REQUIRED', setErrorMessage('QF_CHECKLIST_REQUIRED'));
+      const set = await this.loadPassageSet(ctx, passageVersionId);
+      if (!set) return fail('QF_VERSION_NOT_FOUND', setErrorMessage('QF_VERSION_NOT_FOUND'));
+      if (set.blocking.length) return fail('QF_AUTO_CHECK_FAILED', `Approval blocked: ${set.blocking.join(' ')}`);
+    }
+    if ((to === 'CHANGES_REQUESTED' || to === 'REJECTED') && !String(notes || '').trim()) return fail('QF_NOTES_REQUIRED', setErrorMessage('QF_NOTES_REQUIRED'));
+
+    const { data, error } = await ctx.supabase.rpc('fn_transition_passage_set', {
+      p_passage_version_id: passageVersionId,
+      p_to: to,
+      p_actor: ctx.userId,
+      p_notes: notes,
+      p_checklist: checklist,
+    });
+    if (error || !data?.success) {
+      const code = extractQfCode(error?.message);
+      return fail(code, setErrorMessage(code, error?.message, { from, to }));
+    }
+    await this.auditSet(ctx, `QF_SET_TRANSITION_${to}`, passageVersionId, { lifecycle_status: from }, { lifecycle_status: to, questions: data.questions ?? null, ...(to === 'APPROVED' && checklist ? { checklist } : {}), ...(auditExtra ?? {}) }, notes);
+    return { success: true, data: { passageVersionId, from, to } };
+  }
+
+  static submitSetForReview(passageVersionId: string, notes?: string) {
+    return this.guard((ctx) => this.transitionSetIn(ctx, 'IN_REVIEW', passageVersionId, notes ?? null, null, null));
+  }
+
+  static requestSetChanges(passageVersionId: string, notes: string) {
+    return this.guard((ctx) => this.transitionSetIn(ctx, 'CHANGES_REQUESTED', passageVersionId, notes, null, null));
+  }
+
+  static rejectSet(passageVersionId: string, notes: string) {
+    return this.guard((ctx) => this.transitionSetIn(ctx, 'REJECTED', passageVersionId, notes, null, null));
+  }
+
+  /** Approve set: as for one question, an admin may approve a DRAFT set directly (the same checks first, then two moves) */
+  static approveSet(passageVersionId: string, checklist: Record<string, boolean>, notes?: string) {
+    return this.guard(async (ctx) => {
+      const { stage } = await this.setStage(ctx, passageVersionId);
+      if (stage !== 'DRAFT' || ctx.role !== 'admin') return this.transitionSetIn(ctx, 'APPROVED', passageVersionId, notes ?? null, checklist, null);
+      const missing = [PASSAGE_SET_CHECK, ...QF_REVIEW_CHECKLIST_ITEMS].filter((i) => checklist?.[i.id] !== true);
+      if (missing.length > 0) return fail('QF_CHECKLIST_REQUIRED', setErrorMessage('QF_CHECKLIST_REQUIRED'));
+      const sent = await this.transitionSetIn(ctx, 'IN_REVIEW', passageVersionId, 'Approved directly by an admin', null, { direct_approve: true });
+      if (!sent.success) return sent;
+      const approved = await this.transitionSetIn(ctx, 'APPROVED', passageVersionId, notes ?? null, checklist, { direct_approve: true });
+      if (!approved.success) return { ...approved, error: `${approved.error ?? 'Not approved.'} The set is now in review.` };
+      return { success: true, data: { passageVersionId, from: 'DRAFT' as QuestionLifecycleStatus, to: 'APPROVED' as QuestionLifecycleStatus } };
+    });
+  }
+
+  /** Publish set: APPROVED only, the second-reviewer rule (the set's approver), then fn_publish_passage_set — all or none */
+  static publishSet(passageVersionId: string) {
+    return this.guard(async (ctx): Promise<ServiceResult<{ passageVersionId: string; supersededPassageVersionId: string | null }>> => {
+      const { stage: from, reviewedBy } = await this.setStage(ctx, passageVersionId);
+      if (from !== 'APPROVED') return fail('QF_ILLEGAL_TRANSITION', setErrorMessage('QF_ILLEGAL_TRANSITION', null, { from, to: 'PUBLISHED' }));
+      const selfApproved = !!reviewedBy && reviewedBy === ctx.userId;
+      if (selfApproved && (await getAdminStudioSettings()).requireSecondReviewer) return fail('QF_SECOND_REVIEWER_REQUIRED', setErrorMessage('QF_SECOND_REVIEWER_REQUIRED'));
+      const { data, error } = await ctx.supabase.rpc('fn_publish_passage_set', { p_passage_version_id: passageVersionId, p_actor: ctx.userId });
+      if (error || !data?.success) {
+        const code = extractQfCode(error?.message);
+        return fail(code, code === 'QF_ILLEGAL_TRANSITION' ? setErrorMessage(code, null, { from, to: 'PUBLISHED' }) : setErrorMessage(code, error?.message));
+      }
+      await this.auditSet(ctx, 'QF_SET_PUBLISH', passageVersionId, { lifecycle_status: from }, { lifecycle_status: 'PUBLISHED', questions: data.questions ?? null, superseded_passage_version_id: data.superseded_passage_version_id ?? null });
+      if (selfApproved) await this.auditSet(ctx, 'QF_SET_SELF_APPROVED_PUBLISH', passageVersionId, null, { approved_and_published_by_same_person: true });
+      return { success: true, data: { passageVersionId, supersededPassageVersionId: data.superseded_passage_version_id ?? null } };
+    });
+  }
+
+  /**
+   * Edit set: a draft (or a set sent back for changes) is changed in place; a published set gets a NEW set version (the
+   * passage and every question, as drafts). Each question runs the same checks as one edited question first, with its
+   * passage (the duplicate check compares a question of a set with its passage), then fn_save_passage_set.
+   */
+  static saveSet(passageVersionId: string, edit: { title: string | null; text: string; items: Array<QuestionAuthoringItem & { position: number }> }) {
+    return this.guard(async (ctx): Promise<ServiceResult<{ passageVersionId: string; mode: 'draft' | 'revision'; warnings: string[] }>> => {
+      const { stage, isCurrent } = await this.setStage(ctx, passageVersionId);
+      if (!(stage === 'DRAFT' || stage === 'CHANGES_REQUESTED' || (stage === 'PUBLISHED' && isCurrent))) {
+        return fail('QF_ILLEGAL_TRANSITION', `A set that is ${stage === 'IN_REVIEW' ? 'in review' : stage === 'APPROVED' ? 'approved' : 'at this stage'} cannot be edited. Send it back for changes first.`);
+      }
+      const set = await this.loadPassageSet(ctx, passageVersionId);
+      if (!set) return fail('QF_VERSION_NOT_FOUND', setErrorMessage('QF_VERSION_NOT_FOUND'));
+      const text = String(edit?.text ?? '').trim();
+      const items = Array.isArray(edit?.items) ? edit.items : [];
+      const warnings: string[] = [];
+      const payloadItems: Array<Record<string, unknown>> = [];
+      for (const q of set.questions) {
+        const position = q.passageSet?.position ?? set.questions.indexOf(q) + 1;
+        const sent = items.find((i) => Number(i?.position) === position);
+        if (!sent) return fail('QF_PASSAGE_SET_SIZE', `Send every question of the set once (${set.questionCount} questions).`);
+        const info = await this.topicOfVersion(ctx, q.versionId);
+        const gated = await this.gateSingleItem(ctx, { ...sent, language: q.language === 'hi' ? 'hi' : 'en' }, { topicId: info.topicId, examId: info.examId }, info.stored, info.questionId, text);
+        if (!gated.ok || !gated.sanitized) return fail('GATES_FAILED', `Question ${position}: ${gated.errors.join(' ')}`);
+        const s = gated.sanitized;
+        warnings.push(...gated.warnings.map((w) => `Question ${position}: ${w}`));
+        payloadItems.push({ position, stem: s.stem, difficulty: s.difficulty, options: s.options.map((o) => ({ key: o.key, text: o.text })), correct_key: s.correctKey, explanation_md: s.explanationMd });
+      }
+      const { data, error } = await ctx.supabase.rpc('fn_save_passage_set', {
+        p_passage_version_id: passageVersionId,
+        p_actor: ctx.userId,
+        p_payload: { title: edit?.title ?? null, text, items: payloadItems },
+      });
+      if (error || !data?.success) {
+        const code = extractQfCode(error?.message);
+        return fail(code, setErrorMessage(code, error?.message));
+      }
+      await this.auditSet(ctx, data.mode === 'revision' ? 'QF_SET_NEW_VERSION' : 'QF_SET_EDIT_DRAFT', data.passage_version_id, { lifecycle_status: stage, from_passage_version_id: passageVersionId }, { lifecycle_status: 'DRAFT', questions: payloadItems.length });
+      return { success: true, data: { passageVersionId: data.passage_version_id, mode: data.mode, warnings } };
+    });
+  }
+
   static async getCoverage(subjectId?: string): Promise<ServiceResult<QuestionCoverageRow[]>> {
     return this.guard(async (ctx) => {
       let topicQuery = ctx.supabase.from('topics').select('id, name, subject_id').eq('is_active', true).order('name');

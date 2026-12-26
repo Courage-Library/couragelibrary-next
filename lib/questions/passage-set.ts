@@ -167,3 +167,92 @@ export function waitsForSetReason(key: string, badRows: ReadonlyArray<number>): 
   const list = badRows.length === 1 ? String(badRows[0]) : `${badRows.slice(0, -1).join(", ")} and ${badRows[badRows.length - 1]}`;
   return `Set ${key} is skipped because of ${badRows.length === 1 ? "row" : "rows"} ${list}.`;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Review of a set (admin Review drawer). Approve, reject and publish move the WHOLE set; an edit makes a new set version
+// of a published set. The database (fn_transition_passage_set / fn_publish_passage_set / fn_save_passage_set) refuses a
+// single question of a set on its own.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** the extra check a set has on top of the six of one question (the database needs passage_checked to approve a set) */
+export const PASSAGE_SET_CHECK = { id: "passage_checked", label: "Passage text checked (spelling, no missing lines, our own copy or a real past paper)" } as const;
+
+export const PASSAGE_KIND_LABEL: Record<PassageKind, string> = { reading: "Reading comprehension", cloze: "Cloze test" };
+
+const SET_STAGE: Record<string, string> = {
+  DRAFT: "a draft",
+  IN_REVIEW: "in review",
+  CHANGES_REQUESTED: "waiting for changes",
+  APPROVED: "approved",
+  PUBLISHED: "published",
+  REJECTED: "rejected",
+  SUPERSEDED: "replaced by a newer version",
+};
+
+/** the stage moves a set may make (fn_transition_passage_set) */
+export const SET_TRANSITIONS: Record<string, readonly string[]> = {
+  DRAFT: ["IN_REVIEW"],
+  IN_REVIEW: ["CHANGES_REQUESTED", "APPROVED", "REJECTED"],
+  CHANGES_REQUESTED: ["DRAFT"],
+};
+
+/** a refused set move in plain words */
+export function setTransitionRefusal(from: string, to: string): string {
+  const stage = SET_STAGE[from] ?? "at another stage";
+  if (to === "PUBLISHED") return from === "PUBLISHED" ? "This set is already published." : `Only an approved set can be published. This set is ${stage}.`;
+  if (from === "PUBLISHED") return "This set is already published. Edit it to make a new version of the set.";
+  if (from === "SUPERSEDED") return "This set version was replaced by a newer one. Open the newest version.";
+  if (from === "REJECTED") return "This set was rejected. It cannot be reviewed again.";
+  if (to === "APPROVED" && (from === "DRAFT" || from === "CHANGES_REQUESTED")) return "Send this set for review first.";
+  if (to === "IN_REVIEW") return `This set is ${stage}, so it cannot be sent for review.`;
+  return `This set is ${stage}, so this is not possible. Reload to see its stage.`;
+}
+
+/** the plain text for an error code of the set functions; `raw` is the database's own sentence after the code */
+export function setErrorMessage(code: string | null | undefined, raw?: string | null, ctx: { from?: string; to?: string } = {}): string {
+  const said = String(raw ?? "").replace(/^[A-Z0-9_]+:\s*/, "").trim();
+  const sentence = said ? `${said.charAt(0).toUpperCase()}${said.slice(1)}${/[.!?]$/.test(said) ? "" : "."}` : "";
+  switch (code) {
+    case "QF_ILLEGAL_TRANSITION":
+      return ctx.from && ctx.to ? setTransitionRefusal(ctx.from, ctx.to) : "This is not possible for the set's current stage. Reload to see its stage.";
+    case "QF_CHECKLIST_REQUIRED":
+      return "Tick every check before you approve the set.";
+    case "QF_NOTES_REQUIRED":
+      return "Write a short reason first.";
+    case "QF_SECOND_REVIEWER_REQUIRED":
+      return "You approved this set yourself, so another admin has to publish it.";
+    case "QF_REVISION_EXISTS":
+      return "This set already has an open version. Edit that one.";
+    case "QF_PASSAGE_SET_BROKEN":
+      return "This set is not complete: one of its questions is missing or at another stage. Nothing was changed.";
+    case "QF_PASSAGE_SET_ONLY":
+      return "A question of a set is reviewed, published and edited with its whole set.";
+    case "QF_AUTO_CHECK_FAILED":
+    case "QF_PASSAGE_LENGTH":
+    case "QF_PASSAGE_SET_SIZE":
+    case "QF_PASSAGE_DUPLICATE":
+    case "QF_DUPLICATE":
+    case "QF_CONFLICTING_ANSWER":
+    case "QF_ITEM_INVALID":
+    case "QF_KEY_INVALID":
+    case "GATES_FAILED":
+      return sentence || "The set was not saved. Nothing was changed.";
+    case "QF_VERSION_NOT_FOUND":
+      return "This set no longer exists. Reload the list.";
+    case "QF_ADMIN_ONLY":
+      return "Only an admin can do this.";
+    case "QF_ACTOR_REQUIRED":
+    case "UNAUTHORIZED":
+      return "Sign in again as an admin or staff member.";
+    default:
+      return "The change did not go through. Nothing was changed. Reload and try again.";
+  }
+}
+
+/** the passage cells of a bulk-import row (sent with the row; app/(site)/admin/actions.ts passes every cell on unchanged) */
+export interface PassageCells {
+  passage_key?: string;
+  passage_text?: string;
+  passage_title?: string;
+  passage_kind?: string;
+}

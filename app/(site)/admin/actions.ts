@@ -113,12 +113,6 @@ export interface BulkImportQuestionRecord {
   shift?: string;
   right_pct?: string;
   time_sensitive?: string;
-  /** PASSAGE-GROUPS P1: a passage set (lib/questions/passage-set.ts) — the key on every row of the set; the text, title and kind
-   *  on its first row only */
-  passage_key?: string;
-  passage_text?: string;
-  passage_title?: string;
-  passage_kind?: string;
   /** the explanation was written by an AI (the page's switch; on unless it says false): a staff-only mark until approval */
   explanation_ai?: boolean;
 }

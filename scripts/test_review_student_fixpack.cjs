@@ -467,13 +467,27 @@ function ruleNoBlindPath(overrides = {}) {
     assert(b && /const __auth = await guardAdminAction\(\{ permission: "questions\.bulk_publish" \}\);\n\s+if \(!__auth\.ok\) return __auth;/.test(b), `${fn}: not guarded admin-only (no allowStaff)`);
   }
   const approveFns = [...svc.matchAll(/static (?:async )?(\w*[Aa]pprove\w*)\(/g)].map((m) => m[1]).sort();
-  same(approveFns, ['approve', 'approveAllSeen', 'approveIn', 'approverOf'], 'approve paths in the service');
+  // PASSAGE-GROUPS P1 (owner OK needed: named in the report): approveSet = the whole passage set, the same checks + the passage check
+  same(approveFns, ['approve', 'approveAllSeen', 'approveIn', 'approveSet', 'approverOf'], 'approve paths in the service');
+  const setMove = method(svc, 'private static async transitionSetIn(');
+  assert(setMove && /if \(to === 'APPROVED'\) \{\s+const missing = \[PASSAGE_SET_CHECK, \.\.\.QF_REVIEW_CHECKLIST_ITEMS\]\.filter\(\(i\) => checklist\?\.\[i\.id\] !== true\);\s+if \(!checklist \|\| missing\.length > 0\) return fail\('QF_CHECKLIST_REQUIRED'/.test(setMove), 'a set is approved without every check ticked');
+  assert(/if \(set\.blocking\.length\) return fail\('QF_AUTO_CHECK_FAILED'/.test(setMove) && setMove.indexOf('set.blocking.length') < setMove.indexOf("rpc('fn_transition_passage_set'"), 'a set is approved past a failed blocking auto check');
+  const setApprove = method(svc, 'static approveSet(');
+  assert(setApprove && setApprove.indexOf("fail('QF_CHECKLIST_REQUIRED'") > 0 && setApprove.indexOf("fail('QF_CHECKLIST_REQUIRED'") < setApprove.indexOf("'IN_REVIEW'"), 'the direct approve of a draft set skips the checks');
+  assert((svc.match(/rpc\('fn_publish_passage_set'/g) || []).length === 1, 'more than one call of the set publish function');
+  const setPublish = method(svc, 'static publishSet(');
+  assert(setPublish && /if \(from !== 'APPROVED'\) return fail\('QF_ILLEGAL_TRANSITION'/.test(setPublish) && setPublish.indexOf("from !== 'APPROVED'") < setPublish.indexOf("rpc('fn_publish_passage_set'"), 'publishSet does not refuse a set that is not APPROVED before the publish function');
+  assert(/requireSecondReviewer\) return fail\('QF_SECOND_REVIEWER_REQUIRED'/.test(setPublish), 'publishSet skips the second-reviewer rule');
   const rsfP = require('./lib/rbac-access-fixture.cjs').readPresets(ROOT);
   assert(rsfP.all.includes('questions.bulk_publish') && !rsfP.presets.staff.permissions.includes('questions.bulk_publish'), 'the Staff preset must lack questions.bulk_publish');
   // the service's internal 'admin' label comes from that permission, never from a role (RBAC-FIX R-A)
   assert(/role: auth\.can\('questions\.bulk_publish'\) \? 'admin' : 'staff'/.test(svc), 'the service does not derive the admin-only review paths from questions.bulk_publish');
   const actionNames = [...acts.matchAll(/export async function (\w+)/g)].map((m) => m[1]).filter((n) => /approve|publish/i.test(n)).sort();
-  same(actionNames, ['qfApproveAction', 'qfApproveAllSeenAction', 'qfBulkPublishAction', 'qfPublishAction'], 'approve / publish actions');
+  same(actionNames, ['qfApproveAction', 'qfApproveAllSeenAction', 'qfApproveSetAction', 'qfBulkPublishAction', 'qfPublishAction', 'qfPublishSetAction'], 'approve / publish actions');
+  for (const [fn, perm] of [['qfApproveSetAction', 'questions.review'], ['qfPublishSetAction', 'questions.publish']]) {
+    const b = body(acts, `export async function ${fn}`);
+    assert(b && new RegExp(`^export async function ${fn}\\([^)]*\\) \\{\\n\\s+const __auth = await guardAdminAction\\(\\{ permission: "${perm.replace('.', '\\.')}" \\}\\);\\n\\s+if \\(!__auth\\.ok\\) return __auth;`).test(b), `${fn}: not guarded first with ${perm}`);
+  }
   const q = overrides[QUEUE] ?? read(QUEUE);
   assert(!/Approve all(?! seen)|approveAll\b|Approve selected|approveSelected/i.test(q.replace(/Approve all seen/g, '')), 'an approve-all of unseen questions in the review page');
   const F = loader({}, overrides)(FAST);
@@ -670,6 +684,12 @@ function ruleMistakesCopy(overrides = {}) {
     return controls(ruleNoBlindPath, [
       ['bulk action open to staff', QF_ACTIONS, "export async function qfBulkPublishAction(versionIds: string[]) {\n  const __auth = await guardAdminAction({ permission: \"questions.bulk_publish\" });", "export async function qfBulkPublishAction(versionIds: string[]) {\n  const __auth = await guardAdminAction({ permission: \"questions.publish\" });"],
       ['an approve-all action', QF_ACTIONS, '/** REVIEW-STUDENT-FIXPACK F16 d', 'export async function qfApproveAllAction() { return null; }\n/** REVIEW-STUDENT-FIXPACK F16 d'],
+      // PASSAGE-GROUPS P1: the set paths
+      ['a set approved without the passage check', SERVICE, "const missing = [PASSAGE_SET_CHECK, ...QF_REVIEW_CHECKLIST_ITEMS].filter((i) => checklist?.[i.id] !== true);\n      if (!checklist || missing.length > 0) return fail('QF_CHECKLIST_REQUIRED'", "const missing = [...QF_REVIEW_CHECKLIST_ITEMS].filter((i) => checklist?.[i.id] !== true);\n      if (!checklist || missing.length > 0) return fail('QF_CHECKLIST_REQUIRED'"],
+      ['a set approved past a blocking check', SERVICE, "if (set.blocking.length) return fail('QF_AUTO_CHECK_FAILED'", "if (false) return fail('QF_AUTO_CHECK_FAILED'"],
+      ['a set published before APPROVED is checked', SERVICE, "if (from !== 'APPROVED') return fail('QF_ILLEGAL_TRANSITION', setErrorMessage('QF_ILLEGAL_TRANSITION', null, { from, to: 'PUBLISHED' }));", "if (from === 'REJECTED') return fail('QF_ILLEGAL_TRANSITION', setErrorMessage('QF_ILLEGAL_TRANSITION', null, { from, to: 'PUBLISHED' }));"],
+      ['set publish open to anyone who may view', QF_ACTIONS, "export async function qfPublishSetAction(passageVersionId: string) {\n  const __auth = await guardAdminAction({ permission: \"questions.publish\" });", "export async function qfPublishSetAction(passageVersionId: string) {\n  const __auth = await guardAdminAction({ permission: \"questions.view\" });"],
+      ['set approve open to editors', QF_ACTIONS, "export async function qfApproveSetAction(passageVersionId: string, checklist: Record<string, boolean>, notes?: string) {\n  const __auth = await guardAdminAction({ permission: \"questions.review\" });", "export async function qfApproveSetAction(passageVersionId: string, checklist: Record<string, boolean>, notes?: string) {\n  const __auth = await guardAdminAction({ permission: \"questions.edit\" });"],
     ]);
   });
   await test('R-09 audit log page hides the viewed marks by default', async () => {

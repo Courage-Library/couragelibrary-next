@@ -33,6 +33,8 @@ import { ORIGIN_LABEL, STAGE_LABEL, SquareTag, chipClass, stageTone } from "@/co
 import { UnderlineText, plainUnderline } from "@/components/questions/underline-text";
 import { Dialog } from "@/components/ui/dialog";
 import { FAST_REVIEW_MAX } from "@/lib/question-factory/fast-review";
+import { PASSAGE_KIND_LABEL } from "@/lib/questions/passage-set";
+import { PassageSetPanel, type GetSet } from "@/components/admin/questions/passage-set-panel";
 
 /**
  * ADMIN-UX-11 (owner design 147; decisions D3, D4) — Questions › REVIEW. The drafts waiting (typed, generated and
@@ -118,6 +120,8 @@ export function ReviewQueue({
   initialOpenId = null,
   batch = null,
   isAdmin = false,
+  getSet,
+  initialSetId = null,
 }: {
   items: QuestionReviewQueueItem[];
   inReviewTotal: number | null;
@@ -128,6 +132,10 @@ export function ReviewQueue({
   batch?: { count: number } | null;
   /** REVIEW-STUDENT-FIXPACK F16: shows the admin-only fast review controls (the server refuses them for staff anyway) */
   isAdmin?: boolean;
+  /** PASSAGE-GROUPS P1: reads one set for its drawer (default: the guarded action; only the screenshot fixture passes another) */
+  getSet?: GetSet;
+  /** PASSAGE-GROUPS P1: a set to open first (?set=…) */
+  initialSetId?: string | null;
 }) {
   const router = useRouter();
   const [items, setItems] = useState<QuestionReviewQueueItem[]>(initialItems);
@@ -136,6 +144,8 @@ export function ReviewQueue({
   const [origin, setOrigin] = useState("ALL");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [openId, setOpenId] = useState<string | null>(initialOpenId);
+  /** PASSAGE-GROUPS P1: the open passage set (its own drawer: the whole set is decided together) */
+  const [openSetId, setOpenSetId] = useState<string | null>(initialSetId);
   const [announce, setAnnounce] = useState("");
   // bulk reject
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -166,16 +176,28 @@ export function ReviewQueue({
     () => items.filter((i) => inStage(stage, i.lifecycleStatus) && (topic === "ALL" || i.topicId === topic) && (origin === "ALL" || i.origin === origin)),
     [items, stage, topic, origin],
   );
-  const shownIds = shown.map((i) => i.versionId);
+  // PASSAGE-GROUPS P1: a question of a set is never one row of its own — one row per set opens the set's drawer; it is
+  // never selected for a bulk action and never stepped to with J / K (the database refuses it on its own anyway)
+  const shownIds = shown.filter((i) => !i.passageSet).map((i) => i.versionId);
+  const setHeads = useMemo(() => {
+    const first = new Map<string, { id: string; count: number }>();
+    for (const i of shown) {
+      if (!i.passageSet) continue;
+      const at = first.get(i.passageSet.passageVersionId);
+      if (at) at.count += 1;
+      else first.set(i.passageSet.passageVersionId, { id: i.versionId, count: 1 });
+    }
+    return new Map([...first.values()].map((v) => [v.id, v.count]));
+  }, [shown]);
   /** a row can be selected: in review (bulk reject) or, for an admin, approved (bulk publish) */
   const canSelect = (lifecycle: string) => lifecycle === "IN_REVIEW" || (isAdmin && lifecycle === "APPROVED");
-  const rejectable = shown.filter((i) => canSelect(i.lifecycleStatus));
+  const rejectable = shown.filter((i) => !i.passageSet && canSelect(i.lifecycleStatus));
   const selectedIds = [...selected].filter((id) => items.some((i) => i.versionId === id && i.lifecycleStatus === "IN_REVIEW"));
   /** F16 d: the selected APPROVED questions (only these are sent; the server refuses anything not APPROVED anyway) */
   const publishIds = isAdmin ? [...selected].filter((id) => items.some((i) => i.versionId === id && i.lifecycleStatus === "APPROVED")) : [];
   const allRejectableSelected = rejectable.length > 0 && rejectable.every((i) => selected.has(i.versionId));
   /** F16 c: the questions opened in the panel during this visit that can still be approved (the server checks its own marks) */
-  const seenIds = isAdmin ? items.filter((i) => seen.has(i.versionId) && (i.lifecycleStatus === "DRAFT" || i.lifecycleStatus === "IN_REVIEW")).map((i) => i.versionId) : [];
+  const seenIds = isAdmin ? items.filter((i) => !i.passageSet && seen.has(i.versionId) && (i.lifecycleStatus === "DRAFT" || i.lifecycleStatus === "IN_REVIEW")).map((i) => i.versionId) : [];
   const fastIds = fast === "approveSeen" ? seenIds.slice(0, FAST_REVIEW_MAX) : publishIds.slice(0, FAST_REVIEW_MAX);
 
   /** a decision changed this version: show its new stage (or drop it when it left the queue) */
@@ -353,7 +375,9 @@ export function ReviewQueue({
               </tr>
             </thead>
             <tbody>
-              {shown.map((i) => (
+              {shown.map((i) => i.passageSet ? (
+                setHeads.has(i.versionId) && <SetQueueRow key={i.versionId} item={i} onOpen={setOpenSetId} />
+              ) : (
                 <tr key={i.versionId} className="border-b border-line last:border-0 hover:bg-ink-50" data-review-row="">
                   <td className="px-3 py-2 align-top">
                     {canSelect(i.lifecycleStatus) && (
@@ -412,6 +436,23 @@ export function ReviewQueue({
           applyChange(versionId, to);
           setAnnounce(say);
           if (to === null || to === "APPROVED") setOpenId(nextId);
+          router.refresh();
+        }}
+      />
+
+      <PassageSetPanel
+        passageVersionId={openSetId}
+        isAdmin={isAdmin}
+        getSet={getSet}
+        onClose={() => setOpenSetId(null)}
+        onDecided={(passageVersionId, to, say, nextId) => {
+          setItems((prev) =>
+            to === null
+              ? prev.filter((i) => i.passageSet?.passageVersionId !== passageVersionId)
+              : prev.map((i) => (i.passageSet?.passageVersionId === passageVersionId ? { ...i, lifecycleStatus: to as QuestionReviewQueueItem["lifecycleStatus"], passageSet: { ...i.passageSet, lifecycleStatus: to as QuestionReviewQueueItem["lifecycleStatus"] } } : i)),
+          );
+          setAnnounce(say);
+          if (nextId) setOpenSetId(nextId);
           router.refresh();
         }}
       />
@@ -883,6 +924,40 @@ function ReviewPanel({
 }
 
 /** the draft editor (moved from the old review queue tab; the same item shape and the same edit action) */
+/** PASSAGE-GROUPS P1: one row for a whole passage set ("Set · 5"); it opens the set's drawer */
+function SetQueueRow({ item, onOpen }: { item: QuestionReviewQueueItem; onOpen: (passageVersionId: string) => void }) {
+  const set = item.passageSet!;
+  const label = `${set.title ? `${set.title} · ` : ""}${PASSAGE_KIND_LABEL[set.kind]}`;
+  return (
+    <tr className="border-b border-line bg-primary-50 last:border-0 hover:bg-primary-100" data-review-set-row="">
+      <td className="px-3 py-2 align-top" />
+      <td className="max-w-[36rem] px-3 py-2 align-top">
+        <button type="button" onClick={() => onOpen(set.passageVersionId)} className="focus-ring block w-full rounded-control text-left">
+          <span className="flex flex-wrap items-center gap-2">
+            <SquareTag tone="blue">Set · {set.questionCount}</SquareTag>
+            <span className="font-semibold text-fg">{set.key}</span>
+            <span className="text-fg">· {label}</span>
+          </span>
+          <span className="mt-0.5 block text-[12.5px] text-fg-secondary">
+            {item.topicName ?? "No topic"}
+            {set.pastPaper ? ` · ${set.pastPaper}` : ""}
+          </span>
+          <span className="mt-1 flex flex-wrap items-center gap-1 text-[12.5px] text-fg-secondary sm:hidden">
+            <SquareTag tone={stageTone(set.lifecycleStatus)}>{STAGE_LABEL[set.lifecycleStatus] ?? set.lifecycleStatus}</SquareTag>
+          </span>
+        </button>
+      </td>
+      <td className="hidden whitespace-nowrap px-3 py-2 align-top text-fg-secondary sm:table-cell">
+        {ORIGIN_LABEL[item.origin] ?? "Older question"}
+        <span className="block text-[12.5px]">{fmtDate(item.createdAt)}</span>
+      </td>
+      <td className="hidden px-3 py-2 align-top sm:table-cell">
+        <SquareTag tone={stageTone(set.lifecycleStatus)}>{STAGE_LABEL[set.lifecycleStatus] ?? set.lifecycleStatus}</SquareTag>
+      </td>
+    </tr>
+  );
+}
+
 export function DraftEditor({
   detail,
   onCancel,
