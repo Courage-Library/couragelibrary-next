@@ -148,6 +148,16 @@ Until then: the owner's dashboard raise of the per-IP limits (after OTP-ATTEMPT-
 against the direct-API path (an attacker calling Supabase's `/verify` directly is counted by their own address under that
 same limit): keep the raise modest.
 
+## PASSAGE-GROUPS (owner, 2026-12-26): one passage shared by a set of questions (SSC RC / cloze) — Step 0 reported (OPEN)
+
+Today each CSV row repeats the whole passage in `question_text` and rows over 2,000 characters are skipped. Step 0
+(read-only): docs/ops/PASSAGE_GROUPS_STEP0.md. Proposed: `passages` + `passage_versions`, link on
+`question_versions.passage_version_id` + `passage_position`; set reviewed, published, revised and moved into a mock as one
+block; importer `passage_key` + `passage_text` (first row only), all or none per set. P1 = model + importer + admin review
+(**migration 190**, served nowhere); P2 = mock/practice display (needs another number). Waits for the owner's answers
+(report §8) and "go".
+**Migration numbers (owner, 2026-12-26):** 190 = PASSAGE-GROUPS P1; Extra e-mail moves to **191**.
+
 ## MIGRATION-NUMBERS (owner, 2026-12-25): 186 = OTP-ATTEMPT-LIMIT; ONBOARD-FIX-1 Part B = 187 (profile data) + 188 (deletion)
 
 Owner decision while building OTP-ATTEMPT-LIMIT: its counter takes **186**. ONBOARD-FIX-1 Part B, planned as 186 + 187
