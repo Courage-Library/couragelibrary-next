@@ -1175,6 +1175,15 @@ migration) → 3 sectional timing → 4 shuffle → 5 Pro-only unranked re-attem
 stages → 7 blueprint engine → 8 daily cycle → 9 fair play → 10 Courage All India Mock → 11 Global Rank / Rating.
 **Blueprint rounding (owner, 19 Dec):** largest remainder so each section totals exactly; ties go to Medium
 (7.5 / 11.25 / 6.25 → 7 / 12 / 6).
+**Phase 2 Step 0 (27 Dec 2026, read-only; OPEN):** `docs/ops/MOCK_RULES_2_STEP0.md`. Findings:
+- no server-side Free usage limits exist, and every check is open while the paywall switch is off;
+- re-attempts are inverted (Pro cannot re-attempt a full mock; Free re-takes any daily or sectional mock every day);
+- the builder is oldest-first, with no blueprint, mix, freshness or shortfall log, and each daily paper repeats weekly;
+- rank has no snapshot or midnight final.
+
+Proposed: 2a Free/Pro limits (the launch condition, no builder change) → 2b rank final + weekly / All India + 3rd-switch
+auto-submit → 2d blueprint (after PASSAGE-GROUPS P2, 192, which owns `fn_mock_build` first) → 2c Global Rank + Rating +
+leaderboards. 13 owner questions in §8.
 
 ## WORKER-SIZE-TRIM (owner, 2026-12-19): ≥ 1,500 KiB of worker headroom, no behaviour change — A + R + B1 BUILT (local), rebased on dc3cfa4d, waits release
 
