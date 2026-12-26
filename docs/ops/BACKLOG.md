@@ -50,6 +50,14 @@ once, under its Status tag ("43 will import · 2 skipped (too long) See them"), 
 Duplicates filter; a too-long question with a passage says "Long passages will be supported with passage groups — keep
 this row aside for now." Gate IMPORTER-MESSAGES (M-01..M-06); fixture screens `bulk13` / `bulk14`. Follow-up, not in
 this lane: PASSAGE-GROUPS (long cloze / comprehension passages) — the hint promises it.
+Owner 26 Dec: screenshots approved; the three extra wording changes accepted ("Explanation too short", "set by % answered
+right", no "(Gate n)" in the open row).
+
+## STEP3-ALIGN-PAGES-P9-DRIFT (owner, 2026-12-26 — found in IMPORTER-MESSAGES): re-pin P-9 of the local browser gate (OPEN; fix in the next importer lane)
+
+`scripts/live/test_step3_align_pages.cjs` P-9 expects the open row's facts to start with "PYQ · SSC CGL 2026 …", but a
+later lane put "Language: English · " first (`rowFacts` in the studio). Local fixture gate only (not in CI); 64/65 on the
+IMPORTER-MESSAGES fixture build, P-9 the one failure. Fix: pin the line with its "Language: …" part; nothing else changes.
 
 ## CRON-TO-CF (owner, 2026-12-25 — from REPO-PRIVATE-CHECK / CI-COST-1 fix 2): the three cron pings move to Cloudflare Cron Triggers (OPEN; do it IN the payments go-live lane)
 
