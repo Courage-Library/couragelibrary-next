@@ -9,6 +9,9 @@
  *   C-03 the AI prompt (the real function, run): 17 columns ending passage_key, passage_text; the passage once on the first row
  *        of a set, the rows of a set together, 2–10 questions; the page accepts the prompt's header
  *   C-04 STEP3-ALIGN-PAGES P-9 (local browser gate) pins the open row's facts with their "Language: …" part
+ *   C-05 bug HIGH (owner, 27 Dec — CGL26-AISKILLS row 17): two options of one question are equal only when the same text
+ *        after trimming, collapsing whitespace and case-folding — punctuation counts (", " vs "; " is accepted), through
+ *        the REAL CSV → item step and Gate 1; truly equal options, and options that differ only in spaces or case, are refused
  * Every rule has negative controls: the same rule on a changed source must fail.
  * Run: node scripts/test_importer_passage_copy.cjs
  */
@@ -25,6 +28,8 @@ const EXAMPLE = 'lib/admin/passage-example.ts';
 const SET = 'lib/questions/passage-set.ts';
 const STUDIO = 'components/admin/admin-bulk-import-studio.tsx';
 const P9 = 'scripts/live/test_step3_align_pages.cjs';
+const GATES = 'services/question-factory/question-validation.service.ts';
+const CSV = 'services/question-factory/question-csv-importer.service.ts';
 
 const NOTE_ONE = 'This question carries a long passage. Put the passage in passage_text (first row of the set) and give each question of the passage the same passage_key.';
 const NOTE_MANY = 'These questions carry long passages. Put each passage in passage_text (first row of its set) and give each question of a passage the same passage_key.';
@@ -176,6 +181,34 @@ function ruleP9(over = {}) {
   return 'P-9 = rowFacts';
 }
 
+// ------------------------------------------------------------------------------------------------------------- C-05
+const opts = (A, B, C, D) => JSON.stringify({ A, B, C, D });
+const csvRow = (options) => ({
+  question_text: 'Choose the punctuation mark that correctly fills the blank: "She wanted three things ___ time, money and rest."',
+  options, options_type: 'text', correct_answer: 'C', difficulty: 'medium', topic: 'Spelling',
+  explanation: 'A colon introduces a list that explains what came before it, so the colon is the right mark here.',
+  category_id: '', pattern_section_id: '', section_name: 'English', question_image: '', pyq_year: '', pyq_source: '', is_active: 'true', language: 'english',
+});
+function gate1(over, options) {
+  const load = loader(over);
+  const item = load(CSV).csvRowToItem(csvRow(options), 1);
+  const g1 = { gate: 'G1', passed: true, errors: [], warnings: [] };
+  load(GATES).QuestionValidationService.gate1Item(item, g1, { origin: 'CSV_IMPORT' });
+  return g1.errors.filter((e) => /^Duplicate option text/.test(e));
+}
+function ruleOptions(over = {}) {
+  same(gate1(over, opts(',', ';', ':', '—')), [], 'punctuation options (, ; : —) refused as equal');
+  same(gate1(over, opts('Comma (,)', 'Semicolon (;)', 'Colon (:)', 'Dash (—)')), [], 'named punctuation options refused');
+  same(gate1(over, opts('time, money', 'time; money', 'time: money', 'time money')), [], 'options that differ only in punctuation refused');
+  same(gate1(over, opts('Paris', 'Paris', 'Rome', 'Berlin')), ['Duplicate option text in option 2.'], 'truly equal options accepted');
+  same(gate1(over, opts('New  Delhi', 'New Delhi', 'Rome', 'Berlin')), ['Duplicate option text in option 2.'], 'a double space made two options different');
+  same(gate1(over, opts('  Rome', 'ROME ', 'Paris', 'Berlin')), ['Duplicate option text in option 2.'], 'case or outer spaces made two options different');
+  const L = loader(over)(GATES);
+  same(['  A,  b ', 'A, B', 'a; b'].map(L.normalizeOptionForEquality), ['a, b', 'a, b', 'a; b'], 'the equality words');
+  assert(/const norm = normalizeOptionForEquality\(opt\.text\);\n\s+if \(texts\.has\(norm\)\) e\.push\(`Duplicate option text in option/.test((over[GATES] ?? read(GATES)).replace(/\r\n/g, '\n')), 'Gate 1 does not use the equality words');
+  return ', vs ; vs : accepted; equal, spaces-only and case-only refused';
+}
+
 (async () => {
   console.log('IMPORTER-PASSAGE-COPY · the importer says how to use passage sets — offline gate');
   const go = (name, rule, list) =>
@@ -203,6 +236,12 @@ function ruleP9(over = {}) {
   ]);
   await go('C-04 P-9 pins the open row\'s facts with the language first', ruleP9, [
     ['the old drift is back', P9, "facts === 'Language: English · PYQ", "facts === 'PYQ"],
+  ]);
+  await go('C-05 options that differ only in punctuation are different options (Gate 1)', ruleOptions, [
+    ['punctuation is stripped again', GATES, "  return String(text || '').replace(/\\s+/g, ' ').trim().toLowerCase();", "  return String(text || '').toLowerCase().replace(/[^\\p{L}\\p{N}\\s]/gu, ' ').replace(/\\s+/g, ' ').trim();"],
+    ['spaces are not collapsed', GATES, "  return String(text || '').replace(/\\s+/g, ' ').trim().toLowerCase();", "  return String(text || '').trim().toLowerCase();"],
+    ['no check at all', GATES, '          if (texts.has(norm)) e.push(`Duplicate option text in option ${idx + 1}.`);', '          if (false) e.push(`Duplicate option text in option ${idx + 1}.`);'],
+    ['Gate 1 back on the shingling words', GATES, '          const norm = normalizeOptionForEquality(opt.text);', '          const norm = normalizeForComparison(opt.text);'],
   ]);
   console.log(`IMPORTER-PASSAGE-COPY: ${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

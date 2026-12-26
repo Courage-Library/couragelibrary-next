@@ -217,7 +217,16 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-/** Normalization used ONLY for option-text uniqueness and near-duplicate shingling (not the checksum). */
+/**
+ * IMPORTER-PASSAGE-COPY (owner, 27 Dec 2026, bug HIGH): two options of ONE question are equal only when they are the same text
+ * after trimming, collapsing whitespace and case-folding. Punctuation is part of the option: ", " / "; " / ": " answers of a
+ * punctuation question are different options (was normalizeForComparison, which turned punctuation into spaces).
+ */
+export function normalizeOptionForEquality(text: string): string {
+  return String(text || '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+/** Normalization used ONLY for near-duplicate shingling (not the checksum, not option equality). */
 export function normalizeForComparison(text: string): string {
   let t = String(text || '');
   try {
@@ -523,7 +532,7 @@ export class QuestionValidationService {
         if (typeof opt.text !== 'string' || !opt.text.trim()) e.push(`Option ${idx + 1} text is empty.`);
         else if (opt.text.length > QF_MAX_OPTION_CHARS) e.push(`Option ${idx + 1} text exceeds ${QF_MAX_OPTION_CHARS} characters.`);
         else {
-          const norm = normalizeForComparison(opt.text);
+          const norm = normalizeOptionForEquality(opt.text);
           if (texts.has(norm)) e.push(`Duplicate option text in option ${idx + 1}.`);
           texts.add(norm);
         }
