@@ -18,7 +18,7 @@
  *       browser string never in a client component or a log; the window data has devices; the fixture uses made-up rows
  *   V-7 migration 189 + rollback (static): both functions SECURITY DEFINER, search_path "", PUBLIC / anon / service_role
  *       revoked, authenticated only; no ip / tag / factor / refresh-token column; the exact own-row DELETE; rollback drops
- *       both with its chain line; allow-list entries class A, authenticated, pending 189
+ *       both with its chain line; allow-list entries class A, authenticated (189 applied 26 Dec 2026: pending marker removed)
  *   V-8 negative controls: each broken copy is caught
  * Run: node scripts/test_signed_in_devices.cjs
  */
@@ -396,7 +396,7 @@ const SRC = Object.fromEntries(Object.entries(F).map(([k, rel]) => [k, read(rel)
       ['anon keeps EXECUTE', brk('mig', 'REVOKE ALL ON FUNCTION public.fn_sign_out_session(uuid) FROM PUBLIC, anon, service_role;', 'REVOKE ALL ON FUNCTION public.fn_sign_out_session(uuid) FROM PUBLIC, service_role;')],
       ['no search_path', brk('mig', "VOLATILE\nSECURITY DEFINER\nSET search_path = ''\n", 'VOLATILE\nSECURITY DEFINER\n')],
       ['rollback leaves a function', brk('rb', 'DROP FUNCTION IF EXISTS public.fn_my_sessions();', '')],
-      ['allow-list grants anon', brk('allow', '"client": [\n    "authenticated"\n   ],\n   "search_path": "\\"\\"",\n   "pending_migration": "20261226000189_signed_in_devices.sql"', '"client": [\n    "anon", "authenticated"\n   ],\n   "search_path": "\\"\\"",\n   "pending_migration": "20261226000189_signed_in_devices.sql"')],
+      ['allow-list grants anon', brk('allow', '"client": [\n    "authenticated"\n   ],\n   "search_path": "\\"\\"",\n   "reason": "client entrypoint (SIGNED-IN-DEVICES', '"client": [\n    "anon", "authenticated"\n   ],\n   "search_path": "\\"\\"",\n   "reason": "client entrypoint (SIGNED-IN-DEVICES')],
     ];
     for (const [name, S] of staticControls) if (staticProblems(S).length === 0) missed.push(name);
     assert(missed.length === 0, `controls not caught: ${missed.join(', ')}`);

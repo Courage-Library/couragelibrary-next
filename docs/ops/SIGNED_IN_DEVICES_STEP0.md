@@ -1,6 +1,6 @@
 # SIGNED-IN-DEVICES — Step 0 (read-only), 26 Dec 2026
 
-**Status: BUILT, local** (owner answers 26 Dec 2026, §10). 189 is written and proven on a local copy, **not applied**: it waits for the owner's "go DB" (after ONBOARD-FIX-1 Part B 187 / 188). Migration number: **189**.
+**Status: APPLIED 26 Dec 2026 13:27Z** (owner "go DB + release" as one window, §11). Release (push, deploy, one dispatch with admin_mfa=true) in progress.
 
 Goal (mockup v4, Settings › Account › Signed-in devices): the student sees their own sessions (device / browser,
 approximate last active, "This device"), can sign out one device, and can sign out every other device.
@@ -279,3 +279,29 @@ Any other security-gate diff = stop. Limits (§10d) accepted. POSTFLIGHT-NULL-PA
 
 Order: 189 is applied only after Part B 187 / 188 is applied and verified, on the owner's "go DB" (one DB lane at a
 time). The push comes after AUTH-UI-SPLIT and Part B, with the full offline list after the rebase.
+
+## 11. Applied — 26 Dec 2026 (owner "go DB + release", one window)
+
+Prerequisites (owner): Part B 187 / 188 applied and verified (main 744149ec), AUTH-UI-SPLIT (487d9c4b) and
+IMPORTER-MESSAGES (0b52e495) live, CI green.
+
+- Rebased on main 0b52e495 (9 files with conflicts, all resolved keeping both sides; no fingerprint re-pin needed after the merge).
+  `.next` deleted. OFFLINE-LOCAL 266/266 on Node 20.19.4; server checks 14/14 (build, SHARP-TRACE, STABLE-KEY,
+  ROUTE-JS-BUDGET, FAKE-SUPABASE-FENCE --build, off / on / refuse / hang), log scan 0 findings.
+- CI-DB-WAIT (a real wait loop) before every script that reached the database. DB tools read the main checkout's
+  `.env.local` through an in-memory redirect; nothing copied into the worktree.
+- Backup `pre-189-2026-12-26T13-09-06-resilient`: 203 tables, 26,900 rows, manifest verified 100 %, own orphans 0.
+  TLS: 4/4 public roots (GitHub, Vercel, Cloudflare, Supabase).
+- Pre-apply on production, one at a time: SIGNED-IN-DEVICES-LIVE `--pre` 20/20 (incl. D-9 control); the GATE-SEARCH-WIDE set
+  (every live gate scanning all functions / policies): SECDEF-RATCHET 8/8, RLS 13/13, EXAM-LOGO-1-LIVE, PUBLISH-CONFIRM-LIVE,
+  PAY1-B6-LIVE, RBAC-SWITCH-LIVE, SINGLE-SOURCE-LIVE, PAY1-B1-LIVE, SERVICE-ROLE-RPC-GRANTS-LIVE 4/4, SEC-HARDEN-167-LIVE 33/33,
+  PAY1-REVOKE-LIVE: all green. EXAM-INTAKE-E2-LIVE L-0a (migration files on disk): 189 added to its list (PINNED-GATES-1), 18/18.
+- Dry run OK (473 ms). **189 APPLIED 13:27Z**, ledger row APPLIED (938 ms, backup checked by the runner).
+- Verify (read-only catalogue): public SECURITY DEFINER 159 → 161 (exactly +2); both functions one overload, DEFINER,
+  `search_path=""`, EXECUTE authenticated only (anon, service_role, PUBLIC: none); the delete is
+  `WHERE s.id = p_session_id AND s.user_id = v_uid`. SIGNED-IN-DEVICES-LIVE (applied) 19/19 + D-9 skipped: current
+  session refused (D-5), another user's id = NOT_FOUND (D-4), team AAL1 refused (D-7), cascade (D-3). Auth API after the
+  apply (no sign-in): health 200, settings 200, admin list OK. GATE-SEARCH-WIDE set again after the apply: all green.
+- Allow-list pending markers removed (2 lines, max unchanged 161 / 78 / A 78); SECDEF-RATCHET 8/8 with no NOTE.
+  `db:types:check` OK: types/database.ts already matches the live schema (the hand edits are what the generator writes).
+- The signed-in Auth part (SIGNED-IN-DEVICES-AUTH-LIVE, throwaway student) runs in the release dispatch only (lanes never sign in live).

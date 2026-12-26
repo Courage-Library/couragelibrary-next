@@ -1197,7 +1197,6 @@
     "authenticated"
    ],
    "search_path": "\"\"",
-   "pending_migration": "20261226000189_signed_in_devices.sql",
    "reason": "client entrypoint (SIGNED-IN-DEVICES, migration 189, owner 26 Dec 2026): the caller's own live sessions (current first, max 50) + total + can_end_others (a team member needs an AAL2-bound session); own check: auth.uid(); never ip / tag / factor / refresh-token columns; read only; authenticated only"
   },
   "fn_sign_out_session(p_session_id uuid)": {
@@ -1206,7 +1205,6 @@
     "authenticated"
    ],
    "search_path": "\"\"",
-   "pending_migration": "20261226000189_signed_in_devices.sql",
    "reason": "client entrypoint (SIGNED-IN-DEVICES, migration 189, owner 26 Dec 2026): deletes ONE of the caller's own sessions (refresh tokens and amr claims cascade, as Supabase's own sign-out); own check: auth.uid(); the current session refused (CURRENT_SESSION), another user's / unknown id → NOT_FOUND, a team member below AAL2 → AAL2_REQUIRED; authenticated only"
   }
  }
