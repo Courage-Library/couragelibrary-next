@@ -152,6 +152,15 @@ same lease / idempotency, the triggers in `wrangler.jsonc`, then retire the thre
 and account-erase, so it ships with the payments go-live lane, not alone. Gate: the cron schedule pinned, the route's
 lease proven under overlap, no secret in `wrangler.jsonc`.
 
+## OFFLINE-LOG-DETAIL (owner, 2026-12-26 — fold INTO GATE-LOG-ALWAYS, 9638bea2 on feat/email-otp): the offline runner keeps the full output of every failing gate (OPEN)
+
+`scripts/ci/run-offline-local.cjs:51` keeps only the first 3 lines matching `FAIL|Error` (case-sensitive, 200 chars each).
+SEC1C prints its reason on the line AFTER the FAIL line (`<page>: ERROR …` / `calls before denial: …`), so the kept log
+of the 26 Dec SEC1C failure could not show whether it was a resource error or an access bug, and it took a diagnostic rerun
+(passed 26/26 in 14 s; the 43 s failure came while Windows reported "insufficient system resources"). **Do:** for every
+failing gate, keep its whole output (at least every line after each FAIL) in a kept log file next to the summary, so a
+security-gate failure can always be explained without a rerun.
+
 ## NIGHTLY-MFA-TRUE (owner, 2026-12-26 — from CI-COST-1): the nightly tests production's MFA mode (BUILT, ships IN the AUTH-UI-SPLIT push 26 Dec 2026; CLOSES on the first green nightly with "(admin_mfa=true)" in its live-queue step name)
 
 Production runs `ADMIN_MFA_REQUIRED=true` (wrangler.jsonc), but a scheduled ci-gates run has no inputs, so the live
@@ -163,7 +172,7 @@ follows by itself (it then counts only `admin_mfa=true` dispatches). Update pins
 LIVE-QUEUE-1 if it reads the expression. **Proof:** the first nightly after it must be green with `(admin_mfa=true)` in
 its live-queue step name — else stop and report.
 
-## CI-COST-1 (owner, 2026-12-25 — fixes 1, 3, 4 of REPO-PRIVATE-CHECK): fewer billed Actions minutes, no gate removed — RELEASED 25 Dec (main+prod bcae3693); proof dispatch red on ADMIN-DATA-Z1-RACE only
+## CI-COST-1 (owner, 2026-12-25 — fixes 1, 3, 4 of REPO-PRIVATE-CHECK): fewer billed Actions minutes, no gate removed — CLOSED 26 Dec (main+prod 34f969b5, dispatch 51875687563 green)
 
 Fix 1: `cloudflare-deploy` starts on the successful ci-gates push run (workflow_run) instead of polling ~16 min; the CI
 gate step is byte-for-byte unchanged; job `order` keeps push order. Fix 3: one production build per live run (job
@@ -176,6 +185,15 @@ controls). Details: `docs/ops/CI_COST_1.md`.
   `live-build` built once (120 s), every live job restored it (1–3 s) and skipped its build; 148 billed min (before
   152–156), 56 min wall (before 58–59). **Red only on live-gates (security) ADMIN-DATA-1-LIVE Z-1** (36 passed, 1 FAIL) =
   ADMIN-DATA-Z1-RACE; read-only check afterwards: 0 fixture categories, 0 cycles of 2100, 0 gate audit rows.
+- **Closed 26 Dec:** main+prod 34f969b5 (with the Z-1 fix). Push run 51872477837 green, deploy 51874421067 started from it
+  (workflow_run), 12 billed min. Nightly 51872813145 green (`(admin_mfa=false)`, 148 billed min, 59 min wall), the first
+  green nightly since 22 Dec. Dispatch 51875687563 (`live=true, admin_mfa=true`) green: `(admin_mfa=true)`, 1 build + 6
+  restores, GATE-COUNTS 123/123, ADMIN-DATA-1-LIVE 43/43 in both runs. 182 billed min, of which live-queue billed 35 min
+  waiting for the nightly.
+- **Notes for a later cost lane:** (1) the live-queue job bills its wait while another live run holds the queue (35 min
+  here). (2) The deploy's CI gate takes the NEWEST check run per name on the commit, so a nightly started on the same commit
+  makes the deploy wait for the nightly's scope / offline / server-checks (149 s here), and a red one would fail the deploy.
+  This existed before CI-COST-1 too.
 
 ## POSTFLIGHT-NULL-PASS (found 2026-12-26 in SIGNED-IN-DEVICES; small, before the next SECURITY DEFINER migration): a missing search_path passes the 186 postflight (OPEN)
 
@@ -417,7 +435,7 @@ them (not exposed). Transactions are READ COMMITTED, so another job's commit is 
   - the AAL2 helper's mfa_factors count
 - **Do:** the same treatment as Z-1: count only the gate's own rows, or take both counts in one statement.
 
-## ADMIN-DATA-Z1-RACE (owner, 2026-12-25 — ONBOARD-1 Phase C dispatch): Z-1 must count only the gate's own fixtures (BUILT 26 Dec, local; ships with the CI-COST-1 proof release)
+## ADMIN-DATA-Z1-RACE (owner, 2026-12-25 — ONBOARD-1 Phase C dispatch): Z-1 must count only the gate's own fixtures (CLOSED 26 Dec: main 34f969b5; Z-1 43/43 in nightly 51872813145 and dispatch 51875687563)
 
 - **Built (owner-approved by name, 26 Dec):** Z-1 counts fixture-prefix categories, 2100 cycles and the gate actor's audit
   rows only, and the FAIL line prints `before → after` per count (run-quiet still shows only the id in CI). There are 6 Z-1c
