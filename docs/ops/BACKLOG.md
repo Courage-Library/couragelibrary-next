@@ -164,6 +164,32 @@ data-integrity gate changes wait for the owner's OK (R-08, QBKEY1 K-6, U-07 re-p
 path for passages, live time re-pin). P2 (192) later.
 **Migration numbers (owner, 2026-12-26):** 190 = PASSAGE-GROUPS P1; **191** = Extra e-mail; **192** = PASSAGE-GROUPS P2.
 
+**Owner, 26 Dec 2026: the four gate changes are approved by name** (R-08, QBKEY1 K-6, U-07 + CF-IMAGES-HEALTH U-14,
+SERVICE-ROLE-RPC-GRANTS); any other security-gate diff means stop and ask.
+
+**Release order (owner):**
+1. IMPORTER-MESSAGES pushes first, because P1 is built on it.
+2. 190 is applied only after 189, on "go DB".
+3. At `--pre`, list every gate on main that would go red once 190 is applied (the lesson from Part B).
+4. Apply 190 and push P1 in the SAME window, finishing before the next nightly (21:00 UTC), with ONE dispatch
+   (admin_mfa=true).
+5. Re-pin the live gate's CI time from that dispatch.
+
+## PASSAGE-PURGE (owner, 2026-12-26 — PASSAGE-GROUPS P1): a content purge must remove orphan passage rows (OPEN; before the next purge)
+
+- **Why:** the content purge (migration 169) deletes a set's question versions and questions. It leaves the passage and
+  its passage versions behind, because 190 refuses to delete a passage version (published versions are immutable).
+- **Do:** give the purge a path for passages: delete a passage and its versions once no question version points at them,
+  in the same transaction and with the same guards as the purge. Add a gate that leaves no orphan passages, with a
+  negative control.
+
+## BANK-OPEN-SET (owner, 2026-12-26 — PASSAGE-GROUPS P1): open a passage set from the Question Bank (OPEN)
+
+- **Why:** a set question opened from the Bank cannot be revised alone. The database refuses with
+  `QF_PASSAGE_SET_ONLY` and shows the database's words. A set is edited from the Review drawer.
+- **Do:** in the Bank, show that a question belongs to a set, with plain words and a link that opens the set (Review drawer
+  or its own set page). No change to the set rules.
+
 ## MIGRATION-NUMBERS (owner, 2026-12-25): 186 = OTP-ATTEMPT-LIMIT; ONBOARD-FIX-1 Part B = 187 (profile data) + 188 (deletion)
 
 Owner decision while building OTP-ATTEMPT-LIMIT: its counter takes **186**. ONBOARD-FIX-1 Part B, planned as 186 + 187

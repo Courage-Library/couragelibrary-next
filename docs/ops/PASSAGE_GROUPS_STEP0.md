@@ -441,6 +441,17 @@ built.
 
 ### 10.3 Gate changes that need your OK
 
+**Owner decision, 26 Dec 2026: all four APPROVED by name.**
+- R-08: set approve / publish coverage, +5 controls.
+- QBKEY1 K-6: a set question is never served and still needs a valid key.
+- U-07 and CF-IMAGES-HEALTH U-14: the same 5 question-factory files re-pinned.
+- SERVICE-ROLE-RPC-GRANTS: the 4 set functions pinned.
+
+Any other security-gate diff means stop and ask. Also accepted:
+- removing passages.canonical_topic_id;
+- the 7-check list;
+- the "Waiting for review" tab counting questions.
+
 Security / data-integrity gates (named, as the brief asked):
 1. **R-08** `scripts/test_review_student_fixpack.cjs` (approve / publish rights):
    - the approve paths now include `approveSet`, and the actions include `qfApproveSetAction` / `qfPublishSetAction`;
@@ -501,15 +512,15 @@ The new student filters name `passage_version_id`, a column that exists only aft
 
 ### 10.5 Open points and follow-ups
 
-- **PASSAGE_NOTE** (your words, pinned by M-06) is unchanged. Proposed new words for when P1 is live: "This question
+- **PASSAGE_NOTE** (your words, pinned by M-06) is unchanged. **Owner, 26 Dec: it stays as is for now.** The proposal, kept for later: "This question
   carries its passage. Put the passage once in passage_text on the first row of its set, and give every row of the set the
   same passage_key."
 - The Bank has no "open this set" link yet; a set is edited from the Review drawer. A revision of one set question started
   from the Bank is refused by the database (`QF_PASSAGE_SET_ONLY`), with the database's words. Follow-up: plain words and a
-  link to the set.
+  link to the set. Backlog entry: **BANK-OPEN-SET**.
 - Content purge (169) does not know passages yet. It deletes a set's question versions and questions, but it leaves the
   passage and its passage versions behind (190 refuses to delete a passage version). Follow-up before the next purge: a
-  purge path for passages.
+  purge path for passages. Backlog entry: **PASSAGE-PURGE**.
 - Re-pin the live gate's time from the first dispatch (§10.3).
 
 ### 10.6 Screenshots and checks
