@@ -481,6 +481,7 @@ export class AdaptiveRemediationService {
         .eq("question_versions.lifecycle_status", "PUBLISHED")
         .eq("status", "published")
         .eq("time_sensitive", false) // IMPORTER-POLISH-B
+        .is("question_versions.passage_version_id", null) // PASSAGE-GROUPS P1: a question of a passage set is not served yet (P2)
         .eq("exam_id", remediationExamId)
         .eq("canonical_topic_id", vaultRow.topic_id)
         .limit(maxPoolLimit);
@@ -514,6 +515,7 @@ export class AdaptiveRemediationService {
         .eq("question_versions.lifecycle_status", "PUBLISHED")
         .eq("status", "published")
         .eq("time_sensitive", false) // IMPORTER-POLISH-B
+        .is("question_versions.passage_version_id", null) // PASSAGE-GROUPS P1: a question of a passage set is not served yet (P2)
         .eq("exam_id", remediationExamId) // EXAM-QUESTION-LINK-1: the fallback stays in the same exam
         .limit(remainingLimit);
 

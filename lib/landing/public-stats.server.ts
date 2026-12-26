@@ -68,6 +68,7 @@ async function servableQuestionCountUncached(): Promise<number> {
         .select("id, canonical_topic_id, question_versions!inner(id)")
         .eq("status", "published")
         .eq("time_sensitive", false) // IMPORTER-POLISH-B
+        .is("question_versions.passage_version_id", null) // PASSAGE-GROUPS P1: a question of a passage set is not served yet (P2)
         .eq("question_versions.is_current", true)
         .eq("question_versions.lifecycle_status", "PUBLISHED")
         .limit(QUESTION_LIMIT),
@@ -98,7 +99,8 @@ async function sampleQuestionsUncached(ids: readonly string[]): Promise<SampleQu
         .eq("lifecycle_status", "PUBLISHED")
         .eq("language", "en")
         .eq("questions.status", "published")
-        .eq("questions.time_sensitive", false),
+        .eq("questions.time_sensitive", false)
+        .is("passage_version_id", null), // PASSAGE-GROUPS P1: a question of a passage set is not served yet (P2)
       "sample versions",
     ).then((r) => must(r, "sample versions")),
     bounded(admin.from("question_versions").select("id, question_id").in("question_id", [...ids]), "sample version ids").then((r) => must(r, "sample version ids")),

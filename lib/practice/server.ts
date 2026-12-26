@@ -109,6 +109,7 @@ async function servableByTopic(supabase: AppSupabaseClient, topicIds: string[], 
     .eq("question_versions.is_current", true)
     .eq("question_versions.lifecycle_status", "PUBLISHED")
     .eq("time_sensitive", false)
+    .is("question_versions.passage_version_id", null) // PASSAGE-GROUPS P1: a question of a passage set is not served yet (P2)
     .in("canonical_topic_id", topicIds)
     .limit(5000);
   for (const q of data ?? []) {
@@ -165,7 +166,8 @@ export async function loadPracticeQuestions(supabase: AppSupabaseClient, questio
     .eq("is_current", true)
     .eq("lifecycle_status", "PUBLISHED")
     .eq("questions.status", "published")
-    .eq("questions.time_sensitive", false);
+    .eq("questions.time_sensitive", false)
+    .is("passage_version_id", null); // PASSAGE-GROUPS P1: a question of a passage set is not served yet (P2)
   const byQuestion = new Map<string, Array<VersionRow & { topicId: string | null; pyqTag: string | null }>>();
   for (const v of data ?? []) {
     const q = Array.isArray(v.questions) ? v.questions[0] : v.questions;

@@ -115,6 +115,7 @@ export class CurrentAffairsDailyQuizService {
         AND a.published_version_id IS NOT NULL
         AND q.status = 'published'
         AND q.time_sensitive = false
+        AND qv.passage_version_id IS NULL
         AND qv.is_current = true
         AND qv.lifecycle_status = 'PUBLISHED'
         AND a.news_date >= $1

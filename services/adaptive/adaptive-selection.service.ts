@@ -115,6 +115,7 @@ export class AdaptiveSelectionService {
       .eq("lifecycle_status", "PUBLISHED")
       .eq("questions.status", "published")
       .eq("questions.time_sensitive", false) // IMPORTER-POLISH-B
+      .is("passage_version_id", null) // PASSAGE-GROUPS P1: a question of a passage set is not served yet (P2)
       // EXAM-QUESTION-LINK-1 (decision #91): the session's exam only (examId was accepted and ignored before)
       .eq("questions.exam_id", examId)
       .limit(300);

@@ -153,6 +153,8 @@ export function sliceBounds(total: number, size: number, setOf: ReadonlyArray<nu
         let first = end - 1;
         while (first > start && setOf[first - 1] === s) first--;
         if (first > start) end = first;
+        // the set starts this slice and is longer than it: the slice takes the whole set (at most 10 rows)
+        else while (end < total && setOf[end] === s) end++;
       }
     }
     out.push([start, end]);

@@ -98,6 +98,7 @@ function fakeSupabase(data) {
         limit() { return b; },
         neq() { return b; },
         gte() { return b; },
+        is() { return b; }, // PASSAGE-GROUPS P1: "not in a passage set" (its own rule: scripts/test_passage_groups_p1.cjs)
         maybeSingle() { return Promise.resolve({ data: (data[table] ? data[table](f) : [])[0] ?? null, error: null }); },
         then(res, rej) { return Promise.resolve({ data: data[table] ? data[table](f) : [], error: null }).then(res, rej); },
       };

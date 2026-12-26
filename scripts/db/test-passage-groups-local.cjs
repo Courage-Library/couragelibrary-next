@@ -4,6 +4,11 @@
  * Runs ONLY against the throwaway local PostgreSQL on 127.0.0.1 (scripts/db/local-pg.cjs, 186 applied, 190 NOT applied or rolled
  * back); the project database is never contacted. Every scenario applies 190 inside its own transaction and ROLLS IT BACK.
  * The actor is a made-up auth.users row inside that transaction (no e-mail, rolled back).
+ * --live (PASSAGE-GROUPS-P1-LIVE, after 190 is applied; CI live job, shard db): the SAME scenarios P-2 … P-9 against the
+ * project database, each in one rolled-back transaction (safeBegin: lock and statement timeouts); 190 must already be
+ * applied (nothing is applied here); the actor is the QA admin (no auth.users row is written); P-1 keeps only its read
+ * checks (privileges, RLS, the servable body). P-10 (the rollback) and the negative controls N-* run on the local copy
+ * only: they apply DDL, which would lock live tables.
  *   P-1  190 applies; a second apply is refused by its preflight; the Question Factory functions it does not replace keep their
  *        md5; the passage tables have RLS on, no policy, and anon / authenticated can neither read nor write them (SET ROLE);
  *        no new function is SECURITY DEFINER or callable by anon / authenticated; no existing row is written
@@ -28,6 +33,8 @@ const { safeBegin } = require('./live-safety.cjs');
 const fs = require('fs');
 const path = require('path');
 const { Client } = require('pg');
+const LIVE = process.argv.includes('--live');
+const NAME = LIVE ? 'PASSAGE-GROUPS-P1-LIVE' : 'PASSAGE-GROUPS-LOCAL';
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const PORT = Number((process.argv.find((a) => a.startsWith('--port=')) || '').slice(7) || 54329);
@@ -70,7 +77,7 @@ const check = (name, ok, detail = '') => {
 };
 
 (async () => {
-  const c = new Client({ host: '127.0.0.1', port: PORT, user: 'postgres', database: 'postgres' });
+  const c = LIVE ? new Client({ ...require('./_db-env.cjs').dbTarget().pg, port: 6543 }) : new Client({ host: '127.0.0.1', port: PORT, user: 'postgres', database: 'postgres' });
   c.on('error', () => {});
   await c.connect();
   const q = async (s, p) => (await c.query(s, p)).rows;
@@ -98,11 +105,16 @@ const check = (name, ok, detail = '') => {
   };
   const md5 = async (sig) => (await q('select md5(pg_get_functiondef($1::regprocedure)) m', [sig]))[0].m;
 
-  if (await q(`select to_regclass('public.passages') r`).then((r) => r[0].r)) {
+  const applied = !!(await q(`select to_regclass('public.passages') r`).then((r) => r[0].r));
+  if (LIVE && !applied) {
+    console.log('BLOCKED: 190 is not applied; the live gate runs after the apply');
+    process.exit(2);
+  }
+  if (!LIVE && applied) {
     console.log('BLOCKED: 190 is applied here; roll it back first (node scripts/db/local-pg.cjs rollback --file=…190…)');
     process.exit(2);
   }
-  if ((await md5('public.fn_qf_version_is_servable(uuid)')) !== SERVABLE_174) {
+  if (!LIVE && (await md5('public.fn_qf_version_is_servable(uuid)')) !== SERVABLE_174) {
     console.log('BLOCKED: fn_qf_version_is_servable is not the 174 definition');
     process.exit(2);
   }
@@ -112,7 +124,15 @@ const check = (name, ok, detail = '') => {
     console.log('BLOCKED: no topic / exam in the local data');
     process.exit(2);
   }
-  const actor = '00000000-0000-4000-8000-0000000000bb';
+  let actor = '00000000-0000-4000-8000-0000000000bb';
+  if (LIVE) {
+    const [admin] = await q(`select id from auth.users where email = 'qa-admin@courage-library.test'`);
+    if (!admin) {
+      console.log('BLOCKED: the QA admin is missing');
+      process.exit(2);
+    }
+    actor = admin.id;
+  }
   const CHECKLIST = { correct_key_verified: true, explanation_correct: true, no_ambiguity: true, topic_correct: true, difficulty_sensible: true, provenance_verified: true, passage_checked: true };
   const KEYS = ['A', 'B', 'C', 'D'];
   const EXPL = 'The passage says so in its second sentence; the other options contradict it.';
@@ -157,8 +177,10 @@ const check = (name, ok, detail = '') => {
   const scenario = async (name, fn) => {
     await safeBegin(c);
     try {
-      await c.query(`insert into auth.users (id, aud, role) values ($1, 'authenticated', 'authenticated')`, [actor]);
-      await c.query(sql);
+      if (!LIVE) {
+        await c.query(`insert into auth.users (id, aud, role) values ($1, 'authenticated', 'authenticated')`, [actor]);
+        await c.query(sql);
+      }
       await fn();
     } catch (e) {
       check(name, false, e.message);
@@ -304,9 +326,10 @@ const check = (name, ok, detail = '') => {
     },
   };
 
-  // P-1: the migration itself
+  // P-1: the migration itself (live: its read checks only)
   await safeBegin(c);
   try {
+    if (LIVE) throw Object.assign(new Error('live'), { live: true });
     const before = {};
     for (const s of UNTOUCHED) before[s] = await md5(s);
     const rowsBefore = await counts();
@@ -343,12 +366,32 @@ const check = (name, ok, detail = '') => {
     const servable = await q(`select pg_get_functiondef('public.fn_qf_version_is_servable(uuid)'::regprocedure) d, (select prosecdef from pg_proc where oid = 'public.fn_qf_version_is_servable(uuid)'::regprocedure) s`);
     check('P-1 the servable check is the 174 body + the passage condition, still SECURITY INVOKER', /q\.time_sensitive OR v\.passage_version_id IS NOT NULL/.test(servable[0].d) && !servable[0].s, servable[0].d);
   } catch (e) {
-    check('P-1', false, e.message);
+    if (!e.live) check('P-1', false, e.message);
   } finally {
     await c.query('ROLLBACK');
   }
+  if (LIVE) {
+    await safeBegin(c, { readOnly: true });
+    try {
+      const sec = await q(`select p.oid::regprocedure::text sig, p.prosecdef, has_function_privilege('anon', p.oid, 'EXECUTE') anon, has_function_privilege('authenticated', p.oid, 'EXECUTE') auth, has_function_privilege('service_role', p.oid, 'EXECUTE') svc from pg_proc p where p.oid = any($1::regprocedure[])`, [NEW_FUNCTIONS]);
+      check('P-1 no SECURITY DEFINER; no set function callable by anon / authenticated; service_role can call them', sec.length === NEW_FUNCTIONS.length && sec.every((r) => !r.prosecdef && !r.anon && !r.auth && r.svc), JSON.stringify(sec));
+      const tables = await q(`select c.relname, c.relrowsecurity, (select count(*)::int from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname) policies, has_table_privilege('anon', c.oid, 'SELECT') anon_read, has_table_privilege('authenticated', c.oid, 'SELECT') auth_read, has_table_privilege('authenticated', c.oid, 'INSERT') auth_write from pg_class c where c.oid in ('public.passages'::regclass, 'public.passage_versions'::regclass)`);
+      check('P-1 the passage tables: RLS on, no policy, no read or write for anon / authenticated', tables.length === 2 && tables.every((t) => t.relrowsecurity && t.policies === 0 && !t.anon_read && !t.auth_read && !t.auth_write), JSON.stringify(tables));
+      const servable = await q(`select pg_get_functiondef('public.fn_qf_version_is_servable(uuid)'::regprocedure) d, (select prosecdef from pg_proc where oid = 'public.fn_qf_version_is_servable(uuid)'::regprocedure) s`);
+      check('P-1 the servable check leaves a question of a set out, still SECURITY INVOKER', /q\.time_sensitive OR v\.passage_version_id IS NOT NULL/.test(servable[0].d) && !servable[0].s, 'servable body');
+    } catch (e) {
+      check('P-1', false, e.message);
+    } finally {
+      await c.query('ROLLBACK');
+    }
+  }
 
-  for (const [name, fn] of Object.entries(SCENARIOS)) await scenario(name, fn);
+  for (const [name, fn] of Object.entries(SCENARIOS)) if (!(LIVE && name === 'P-10')) await scenario(name, fn);
+  if (LIVE) {
+    await c.end();
+    console.log(`\n${NAME}: ${passed} passed, ${failed} failed (P-10 and N-1 … N-3 run on the local copy: scripts/db/test-passage-groups-local.cjs)`);
+    process.exit(failed === 0 ? 0 : 1);
+  }
 
   // P-10b: a clean apply → the rollback restores 174 and removes every 190 object
   await safeBegin(c);
@@ -385,9 +428,9 @@ const check = (name, ok, detail = '') => {
   }
 
   await c.end();
-  console.log(`\nPASSAGE-GROUPS-LOCAL: ${passed} passed, ${failed} failed`);
+  console.log(`\n${NAME}: ${passed} passed, ${failed} failed`);
   process.exit(failed === 0 ? 0 : 1);
 })().catch((e) => {
-  console.error('PASSAGE-GROUPS-LOCAL crashed:', e.message);
+  console.error(`${NAME} crashed:`, e.message);
   process.exit(1);
 });
