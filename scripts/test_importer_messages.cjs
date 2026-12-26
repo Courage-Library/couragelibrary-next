@@ -254,6 +254,7 @@ function ruleNoCode(over = {}) {
     assert(!CODE_WORDS.test(t), `plainWords left a code word: ${t}`);
   }
   same(L.plainWords('stem exceeds 2000 characters.'), 'question text exceeds 2,000 characters.', 'plainWords');
+  same(L.plainWords('Stem exceeds 2000 characters.'), 'Question text exceeds 2,000 characters.', 'plainWords at the start of the open row sentence');
   same(L.lookalikeWords('Likely duplicate (0.93): all 4 options are the same as existing question "Find it" on this topic — it imports; check it in Review.'), 'Looks like existing question "Find it" on this topic: all 4 options are the same. It imports — check it in Review.', 'a look-alike in plain words');
   const s = code(over[STUDIO] ?? read(STUDIO));
   const reason = /const rowReason = [\s\S]*?\n\};/.exec(s)?.[0] ?? '';
@@ -316,7 +317,8 @@ function rulePassage(over = {}) {
     ['"Other problem" is back', LIB, 'tag: "Not accepted"', 'tag: "Other problem"'],
   ]);
   await go('M-04 no code words in step 3', ruleNoCode, [
-    ['stem stays', LIB, '.replace(/\\bstem\\b/g, "question text")', ''],
+    ['stem stays', LIB, '.replace(/\\b([Ss])tem\\b/g, (_, c: string) => (c === "S" ? "Question text" : "question text"))', ''],
+    ['Stem stays at the start', LIB, '(c === "S" ? "Question text" : "question text")', '(c === "S" ? "Stem" : "question text")'],
     ['right_pct in a tag', LIB, 'same("right-pct", "Wrong % right"', 'same("right-pct", "Wrong right_pct"'],
     ['the gate number is back', STUDIO, 'return `${text.charAt(0).toUpperCase()}${text.slice(1)}${questionId', 'return `${text.charAt(0).toUpperCase()}${text.slice(1)} (Gate 1)${questionId'],
     ['the look-alike note is raw', STUDIO, '{plainMessage(lookalikeWords(text))}', '{text}'],

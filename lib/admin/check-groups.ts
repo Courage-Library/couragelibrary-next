@@ -133,7 +133,7 @@ export function plainWords(text: string): string {
   const letter = (i: string) => "ABCD"[Number(i)] ?? String(Number(i) + 1);
   return text
     .replace(/\s*\(fail-closed\)/g, "")
-    .replace(/\bstem\b/g, "question text")
+    .replace(/\b([Ss])tem\b/g, (_, c: string) => (c === "S" ? "Question text" : "question text"))
     .replace(/\bexplanationMd\b/g, "explanation")
     .replace(/\boptions\[(\d+)\]\.text\b/g, (_, i: string) => `option ${letter(i)}`)
     .replace(/\boptions\[(\d+)\]/g, (_, i: string) => `option ${letter(i)}`)
