@@ -528,6 +528,41 @@ The new student filters name `passage_version_id`, a column that exists only aft
 
 190 is additive and safe for the code on main today: no set exists until the new importer creates one.
 
+### 10.4a Apply record (owner "go DB + release" as one window, 26 Dec 2026)
+
+- Rebased on main b40cc977 (IMPORTER-MESSAGES and SIGNED-IN-DEVICES in). Two list conflicts were resolved by keeping both
+  sides: the CI-SPEED-1-B pin and the C-17 canon. EXAM-INTAKE-E2-LIVE L-0a now lists 190 (owner-named).
+  `.next` deleted. OFFLINE-LOCAL 267/267 and server checks 14/14 on Node 20.19.4, log scan 0 findings.
+- Last nightly 51872813145 green; last dispatch 51966411936 (b40cc977) green. CI-DB-WAIT, a real wait loop, ran before
+  every database step. DB tools read the main checkout's `.env.local` through an in-memory redirect; nothing was copied.
+- Backup `pre-190-2026-12-26T17-17-11-resilient`: 203 tables, 27,005 rows, manifest verified 100 %, own orphans 0.
+  TLS 4/4 public roots (GitHub, Vercel, Cloudflare, Supabase).
+- `--pre` on production, one gate at a time, 18/18:
+  - the GATE-SEARCH-WIDE set: SECDEF-RATCHET 8/8, RLS 13/13, EXAM-LOGO-1-LIVE, PUBLISH-CONFIRM-LIVE, PAY1-B6-LIVE,
+    RBAC-SWITCH-LIVE, SINGLE-SOURCE-LIVE, PAY1-B1-LIVE, SEC-HARDEN-167-LIVE 33/33, PAY1-REVOKE-LIVE;
+  - QF1-DB 15/15 and EXAM-INTAKE-E2-LIVE 18/18;
+  - the users of the servable function: MOCK-MEDIUM-LIVE 19/19, MOCK-SAFETY-LIVE 20/20, PAY1-B2B-LIVE, PAY1-B3-LIVE;
+  - main's own code (origin/main b40cc977): QBKEY1 14/14 and SERVICE-ROLE-RPC-GRANTS-LIVE 4/4.
+  FLAGS-LIVE and CONTENT-PURGE-169-LIVE sign in or need the app server, so they run in the dispatch only.
+- Dry run OK (561 ms). **190 APPLIED 17:28:42Z**, ledger row APPLIED (539 ms; the runner checked the backup).
+- Verify (read-only catalogue, before / after):
+  - SECURITY DEFINER 161 → 161 (none added); public functions 381 → 391 (the 10 new INVOKER functions, service_role
+    EXECUTE only, `search_path=public, pg_temp`);
+  - passages and passage_versions: RLS on, 0 policies, no anon / authenticated / PUBLIC rights, service_role only;
+  - fn_qf_version_is_servable: one line changed (`AND q.time_sensitive` → `AND (q.time_sensitive OR v.passage_version_id IS
+    NOT NULL)`); ACL `postgres=X/postgres`, config and INVOKER unchanged;
+  - guards enabled: trg_qf_passage_link_guard (question_versions), trg_passages_integrity, trg_passage_versions_integrity;
+  - question_versions: + passage_version_id, passage_position. 751 rows before and after, the same ids, 0 linked to a
+    passage; questions 751 → 751.
+- After the apply, one gate at a time, 21/21:
+  - PASSAGE-GROUPS-P1-LIVE 20/20 in **18 s**, QBKEY1 14/14, SERVICE-ROLE-RPC-GRANTS-LIVE 4/4;
+  - the whole `--pre` set again, all green;
+  - main's own QBKEY1 and SERVICE-ROLE-RPC-GRANTS-LIVE green, so the nightly stays green even before the push.
+- **Read-only count of existing embedded-passage questions** (decision 6, untouched): of 751 open or published question
+  versions, **251** carry a passage in the question text, all PUBLISHED; QA fixtures 0. By length: under 500: 85 ·
+  500–999: 38 · 1,000–1,499: 35 · 1,500–2,000: 93.
+- `npm run db:types` (ref lock OK): types/database.ts +181 lines (2 tables, 2 columns, 10 functions), nothing removed.
+
 ### 10.5 Open points and follow-ups
 
 - **PASSAGE_NOTE** (your words, pinned by M-06) is unchanged. **Owner, 26 Dec: it stays as is for now.** The proposal, kept for later: "This question

@@ -4799,6 +4799,135 @@ export type Database = {
         }
         Relationships: []
       }
+      passage_versions: {
+        Row: {
+          content_checksum: string
+          created_at: string
+          created_by: string | null
+          id: string
+          is_current: boolean
+          language: string
+          lifecycle_status: string
+          passage_id: string
+          passage_text: string
+          published_at: string | null
+          pyq_exam_date: string | null
+          pyq_exam_name: string | null
+          pyq_shift: number | null
+          pyq_tier: string | null
+          pyq_year: number | null
+          question_count: number
+          review_checklist: Json | null
+          review_notes: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          source_key: string
+          title: string | null
+          updated_at: string
+          version_number: number
+        }
+        ComputedFields: never
+        Insert: {
+          content_checksum: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_current?: boolean
+          language: string
+          lifecycle_status?: string
+          passage_id: string
+          passage_text: string
+          published_at?: string | null
+          pyq_exam_date?: string | null
+          pyq_exam_name?: string | null
+          pyq_shift?: number | null
+          pyq_tier?: string | null
+          pyq_year?: number | null
+          question_count: number
+          review_checklist?: Json | null
+          review_notes?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          source_key: string
+          title?: string | null
+          updated_at?: string
+          version_number: number
+        }
+        Update: {
+          content_checksum?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_current?: boolean
+          language?: string
+          lifecycle_status?: string
+          passage_id?: string
+          passage_text?: string
+          published_at?: string | null
+          pyq_exam_date?: string | null
+          pyq_exam_name?: string | null
+          pyq_shift?: number | null
+          pyq_tier?: string | null
+          pyq_year?: number | null
+          question_count?: number
+          review_checklist?: Json | null
+          review_notes?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          source_key?: string
+          title?: string | null
+          updated_at?: string
+          version_number?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "passage_versions_passage_id_fkey"
+            columns: ["passage_id"]
+            isOneToOne: false
+            referencedRelation: "passages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      passages: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          exam_id: string
+          id: string
+          kind: string
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          exam_id: string
+          id?: string
+          kind: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          exam_id?: string
+          id?: string
+          kind?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "passages_exam_id_fkey"
+            columns: ["exam_id"]
+            isOneToOne: false
+            referencedRelation: "exams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pattern_sections: {
         Row: {
           choice_group: string | null
@@ -5930,6 +6059,8 @@ export type Database = {
           language: string
           lifecycle_status: string
           options_type: string
+          passage_position: number | null
+          passage_version_id: string | null
           published_at: string | null
           question_id: string
           question_image_url: string | null
@@ -5946,6 +6077,8 @@ export type Database = {
           language?: string
           lifecycle_status?: string
           options_type?: string
+          passage_position?: number | null
+          passage_version_id?: string | null
           published_at?: string | null
           question_id: string
           question_image_url?: string | null
@@ -5961,6 +6094,8 @@ export type Database = {
           language?: string
           lifecycle_status?: string
           options_type?: string
+          passage_position?: number | null
+          passage_version_id?: string | null
           published_at?: string | null
           question_id?: string
           question_image_url?: string | null
@@ -5968,6 +6103,13 @@ export type Database = {
           version_number?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "question_versions_passage_version_id_fkey"
+            columns: ["passage_version_id"]
+            isOneToOne: false
+            referencedRelation: "passage_versions"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "question_versions_question_id_fkey"
             columns: ["question_id"]
@@ -10488,6 +10630,10 @@ export type Database = {
       fn_has_permission: { Args: { p_key: string }; Returns: boolean }
       fn_has_pro: { Args: { p_user_id: string }; Returns: boolean }
       fn_has_pro_self: { Args: Record<PropertyKey, never>; Returns: boolean }
+      fn_import_passage_set: {
+        Args: { p_actor: string; p_set: Json }
+        Returns: Json
+      }
       fn_import_question_drafts: {
         Args: { p_actor: string; p_batch: Json }
         Returns: Json
@@ -10922,6 +11068,10 @@ export type Database = {
         }
         Returns: Json
       }
+      fn_publish_passage_set: {
+        Args: { p_actor: string; p_passage_version_id: string }
+        Returns: Json
+      }
       fn_publish_question_version: {
         Args: { p_actor: string; p_version_id: string }
         Returns: Json
@@ -10949,6 +11099,23 @@ export type Database = {
           p_topic_id: string
         }
         Returns: Json
+      }
+      fn_qf_passage_item_duplicate: {
+        Args: {
+          p_checksum: string
+          p_exclude_question_id: string
+          p_item: Json
+          p_topic_id: string
+        }
+        Returns: string
+      }
+      fn_qf_passage_question_checksum: {
+        Args: { p_passage: string; p_stem: string }
+        Returns: string
+      }
+      fn_qf_passage_set_whole: {
+        Args: { p_passage_version_id: string }
+        Returns: undefined
       }
       fn_qf_version_is_servable: {
         Args: { p_version_id: string }
@@ -11078,6 +11245,10 @@ export type Database = {
           p_qualification?: string
           p_remove_exam_ids?: string[]
         }
+        Returns: Json
+      }
+      fn_save_passage_set: {
+        Args: { p_actor: string; p_passage_version_id: string; p_payload: Json }
         Returns: Json
       }
       fn_save_study_plan: {
@@ -11773,6 +11944,16 @@ export type Database = {
           role_keys: string[]
           user_id: string
         }[]
+      }
+      fn_transition_passage_set: {
+        Args: {
+          p_actor: string
+          p_checklist?: Json
+          p_notes?: string
+          p_passage_version_id: string
+          p_to: string
+        }
+        Returns: Json
       }
       fn_transition_question_version: {
         Args: {
