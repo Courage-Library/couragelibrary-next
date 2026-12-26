@@ -1,7 +1,9 @@
 # PASSAGE-GROUPS — Step 0 (read-only), 26 Dec 2026
 
 **Status: OPEN.** This is a report only: nothing was built, nothing was read from or written to the database, and no gate
-was run. Migration **190** is reserved for this lane, and Extra e-mail moves to **191** (owner, 26 Dec 2026).
+was run. Migrations: **190** = P1, **191** = Extra e-mail, **192** = P2 (owner, 26 Dec 2026).
+**Owner decisions on §8: recorded in §9 (26 Dec 2026). Not building yet:** the architect draws the P1 + P2 mockup for owner
+approval first (#127).
 
 **Read against** origin/main 34f969b5 (worktree `C:\cl-passage-groups`, branch `docs/passage-groups-step0`). Paths below
 are relative to the repo root; migration files are given by their number (`supabase/migrations/2026…NNN_*.sql`).
@@ -323,3 +325,29 @@ sees a question without its passage.
 10. **PYQ source on the passage**, with its questions inheriting it (recommended)?
 11. **Migration numbers:** 190 = PASSAGE-GROUPS P1 and 191 = Extra e-mail (your note). P2 needs one more number. Also,
     MIGRATION-NUMBERS on main lists only 186–188; 189 (SIGNED-IN-DEVICES) is recorded only on its local branch.
+
+## 9. Owner decisions (26 Dec 2026)
+
+The owner answered every question in §8. Each decision replaces the matching recommendation in §2–§6.
+
+| # | Decision |
+|---|---|
+| 1 | Review and publish **as one set** (§2.2 as recommended) |
+| 2 | One bad row → **its whole set is skipped**; other sets and single rows still import |
+| 3 | Limits approved: passage **100–6,000** characters, **2–10** questions per set, `passage_key` **≤ 32** characters |
+| 4 | The rows of a set must be **contiguous**; otherwise a clear error naming the key and its rows |
+| 5 | **No passage images in P1** |
+| 6 | Existing questions with the passage inside `question_text` stay **untouched**. P1 adds a **read-only count** of them (a report, no write) |
+| 7 | Topic practice = **whole sets**. Mistake Vault, Memory Lock and the drill = **the single question plus its passage** |
+| 8 | **Approved:** the desktop two-column passage layout, as an exception to EXAM_UX_V1 §1.2. Phone: the passage **folded above the question** |
+| 9 | Builder: **oldest first**, a set taken **only if it fits whole**. The maximum number of sets per section is a **per-pattern setting, default 2**. It lives on the exam pattern; the exact column is chosen at the P2 build (the candidates are `exam_patterns` and `pattern_sections`, 002:32), and it ships in 192 |
+| 10 | The PYQ source sits **on the passage**; its questions inherit it |
+| 11 | Migration numbers: **190 = P1**, **191 = Extra e-mail**, **192 = P2** |
+
+**Next:** the architect draws the P1 + P2 mockup for the owner's approval (#127), covering:
+- the importer's set rows and set-skip report;
+- the admin review drawer for a set;
+- the console on desktop (two columns) and phone (folded passage);
+- the result, practice and Mistake Vault cards.
+
+No code until that mockup is approved and the owner says "go". Status stays **OPEN**.

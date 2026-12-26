@@ -154,9 +154,11 @@ Today each CSV row repeats the whole passage in `question_text` and rows over 2,
 (read-only): docs/ops/PASSAGE_GROUPS_STEP0.md. Proposed: `passages` + `passage_versions`, link on
 `question_versions.passage_version_id` + `passage_position`; set reviewed, published, revised and moved into a mock as one
 block; importer `passage_key` + `passage_text` (first row only), all or none per set. P1 = model + importer + admin review
-(**migration 190**, served nowhere); P2 = mock/practice display (needs another number). Waits for the owner's answers
-(report §8) and "go".
-**Migration numbers (owner, 2026-12-26):** 190 = PASSAGE-GROUPS P1; Extra e-mail moves to **191**.
+(**migration 190**, served nowhere); P2 = mock/practice display (**migration 192**). Owner answered all of §8 on 26 Dec
+(report §9: one-set review, set skipped on a bad row, contiguous rows, no passage images in P1, desktop two-column exception
+to EXAM_UX_V1 §1.2, max sets per section = per-pattern setting with default 2). **Not building yet:** the architect's P1 + P2
+mockup goes to the owner first (#127), then "go".
+**Migration numbers (owner, 2026-12-26):** 190 = PASSAGE-GROUPS P1; **191** = Extra e-mail; **192** = PASSAGE-GROUPS P2.
 
 ## MIGRATION-NUMBERS (owner, 2026-12-25): 186 = OTP-ATTEMPT-LIMIT; ONBOARD-FIX-1 Part B = 187 (profile data) + 188 (deletion)
 
