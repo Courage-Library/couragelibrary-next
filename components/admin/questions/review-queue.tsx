@@ -936,7 +936,7 @@ function SetQueueRow({ item, onOpen }: { item: QuestionReviewQueueItem; onOpen: 
           <span className="flex flex-wrap items-center gap-2">
             <SquareTag tone="blue">Set · {set.questionCount}</SquareTag>
             <span className="font-semibold text-fg">{set.key}</span>
-            <span className="text-fg">· {label}</span>
+            <span className="text-fg"><span className="max-md:hidden">· </span>{label}</span>
           </span>
           <span className="mt-0.5 block text-caption text-fg-secondary">
             {item.topicName ?? "No topic"}

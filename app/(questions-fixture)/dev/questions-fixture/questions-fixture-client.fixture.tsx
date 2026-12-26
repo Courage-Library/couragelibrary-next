@@ -427,16 +427,16 @@ const setDryRun = async (rows: BulkImportQuestionRecord[]) => {
   return { success: errors.length === 0, inserted: rows.length - errors.length, failed: errors.length, errors, warnings: [] };
 };
 const RC_PV = id(950);
-const RC_REF = { passageVersionId: RC_PV, key: "RC-12", kind: "reading" as const, title: "The old canal", lifecycleStatus: "DRAFT" as const, questionCount: 5, position: 1, pastPaper: "PYQ · SSC CGL 2026 · 7 Oct · Shift 3" };
+const RC_REF = { passageVersionId: RC_PV, key: "RC-12", kind: "reading" as const, title: "The old canal", lifecycleStatus: "IN_REVIEW" as const, questionCount: 5, position: 1, pastPaper: "PYQ · SSC CGL 2026 · 7 Oct · Shift 3" };
 const RC_ITEMS: QuestionReviewQueueItem[] = RC_Q.map(([stem], k) => ({
-  versionId: id(960 + k), questionId: id(970 + k), versionNumber: 1, stemPreview: stem, difficulty: "medium", language: "en", lifecycleStatus: "DRAFT", origin: "CSV_IMPORT",
+  versionId: id(960 + k), questionId: id(970 + k), versionNumber: 1, stemPreview: stem, difficulty: "medium", language: "en", lifecycleStatus: "IN_REVIEW", origin: "CSV_IMPORT",
   topicId: id(26), topicName: "Reading comprehension", importBatchId: id(704), createdAt: "2026-12-26T06:30:00Z", passageSet: { ...RC_REF, position: k + 1 },
 }));
 const SET_REVIEW: QuestionReviewQueueItem[] = [...RC_ITEMS, ...REVIEW.slice(0, 3)];
 const fixtureSet = async (): Promise<{ success: boolean; data: QuestionPassageSetDetail }> => ({
   success: true,
   data: {
-    passageVersionId: RC_PV, key: "RC-12", kind: "reading", title: "The old canal", lifecycleStatus: "DRAFT", versionNumber: 1, isCurrent: true, language: "en",
+    passageVersionId: RC_PV, key: "RC-12", kind: "reading", title: "The old canal", lifecycleStatus: "IN_REVIEW", versionNumber: 1, isCurrent: true, language: "en",
     passageText: RC_TEXT, questionCount: 5, pastPaper: RC_REF.pastPaper, reviewNotes: null, blocking: [],
     questions: RC_ITEMS.map((it, k): QuestionVersionDetail => ({
       ...it, stem: RC_Q[k][0], imageUrl: null, options: RC_Q[k][1].map((text, o) => ({ key: "ABCD"[o], text, imageUrl: null })), correctKey: RC_Q[k][2], explanationMd: RC_Q[k][3],

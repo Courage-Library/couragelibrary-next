@@ -389,6 +389,8 @@ built.
   single rows still import.
 - Import slices never cut a set. The gate found one case: a set longer than a small slice that starts that slice. It is
   fixed in `sliceBounds`.
+- The count on the import button leaves out every row of a skipped set (the screenshots found "Import 13" where 9 import).
+  The "ready" tag and the import sentence use the same count.
 - The duplicate check reads the passage. "Blank 1" in two different passages is not a duplicate; the same passage twice is
   refused; a normal duplicate is still refused.
 
@@ -466,6 +468,7 @@ Non-security pins (listed for the record):
   controls.
 - IMAGE-SLOTS prompt helper, ROW-NUMBERS and IMPORTER-FIXPACK: the approved set lines (slices, columns, the passage after
   the duplicate probes).
+- IMPORTER-STEP3-LAYOUT L-05: the button count is the per-row tally with the ready rows of a skipped set moved to skipped.
 - CI:
   - the CI-SPEED-1-B gate pin: offline + live gate;
   - CI-SUPPORT C-17 canon list;
@@ -508,9 +511,14 @@ The new student filters name `passage_version_id`, a column that exists only aft
 
 ### 10.6 Screenshots and checks
 
-Screenshots: fixture pages, invented passages, desktop 1440 + phone 390, in `docs/design/screens/passage-groups-p1/`:
-- importer sets (one ready, one skipped);
-- Review list with a set row;
-- the set drawer;
-- a question opened;
-- all checks ticked.
+Screenshots: fixture pages (screens bulk15, review-set, review-set-panel), invented passages, no people, in
+`docs/design/screens/passage-groups-p1/`:
+- 1 importer sets, desktop + phone: RC-12 ready, CLOZE-07 skipped because row 12 has no valid answer; "Import 9 as drafts";
+- 2 Review list with the set row, desktop + phone;
+- 3 the set drawer, desktop + phone;
+- 4 a question opened (options, right answer, explanation), desktop;
+- 5 all seven checks ticked and "Approve set (5)", desktop.
+
+Against the mockup: the same parts in the same order. The differences:
+- the checklist has 7 checks (§10.1);
+- the "Waiting for review" tab counts questions (a set of 5 adds 5), while the list shows one row per set.

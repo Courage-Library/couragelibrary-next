@@ -1169,7 +1169,7 @@ Paste your questions below this line:`;
       }),
     [parsedRows, sections, vocab, checks, lastChecks, savedRow, structural, models, confirmed, slots.issues],
   );
-  const counts = useMemo(() => countChecks(rowsView.map((x) => x.check)), [rowsView]);
+  const rowCounts = useMemo(() => countChecks(rowsView.map((x) => x.check)), [rowsView]);
   // PASSAGE-GROUPS P1: the CSV's passage sets and each one's state from its rows' checks (a set imports whole or not at all)
   const passageSets = useMemo(() => findPassageSets(parsedRows), [parsedRows]);
   const setStates = useMemo<SetState[]>(
@@ -1180,6 +1180,12 @@ Paste your questions below this line:`;
       }),
     [passageSets, rowsView]
   );
+  // PASSAGE-GROUPS P1: a skipped set keeps ALL its rows out — its ready rows count as skipped (button, "ready" tag and the
+  // import sentence agree; mockup: "45 will import (incl. set RC-12)")
+  const counts = useMemo(() => {
+    const out = setStates.filter((s) => s.skipped).flatMap((s) => rowsView.filter((x) => x.i >= s.set.start && x.i < s.set.end && x.check?.status === "ready"));
+    return { ...rowCounts, ready: rowCounts.ready - out.length, skipped: rowCounts.skipped + out.length };
+  }, [rowCounts, setStates, rowsView]);
   // the same problem on many rows is named once, in the "Why" line and the import bar (lib/admin/check-groups.ts only names what the checks above found)
   const facts = useMemo<RowFacts[]>(() => rowsView.map((x) => ({ index: x.i, status: x.check?.status ?? null, reasons: x.check?.reasons ?? [], marker: x.marker, explanation: x.r.explanation ?? "", question: x.r.question_text ?? "" })), [rowsView]);
   const problemsOf = useMemo(() => new Map(facts.map((f) => [f.index, rowProblems(f)])), [facts]);
@@ -2195,9 +2201,9 @@ function SetRow({ state, first }: { state: SetState; first: Record<string, strin
       <td colSpan={6} className={`border-b border-line px-4 py-2 text-caption leading-5 text-fg max-md:block ${state.skipped ? "shadow-[inset_3px_0_0_var(--color-danger-700)]" : "shadow-[inset_3px_0_0_var(--color-primary-600)]"}`}>
         <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
           <span className="font-semibold">Set {set.key}</span>
-          <span>· {set.kind === "cloze" ? "Cloze" : "Reading comprehension"} · passage {set.text.length.toLocaleString("en-IN")} characters · {set.end - set.start} questions</span>
+          <span><span className="max-md:hidden">· </span>{set.kind === "cloze" ? "Cloze" : "Reading comprehension"} · passage {set.text.length.toLocaleString("en-IN")} characters · {set.end - set.start} questions</span>
           {state.checked && <SquareTag tone={state.skipped ? "red" : "green"}>{state.skipped ? "Set skipped" : "Ready"}</SquareTag>}
-          {paper && <span className="text-fg-secondary">· {paper}</span>}
+          {paper && <span className="text-fg-secondary"><span className="max-md:hidden">· </span>{paper}</span>}
         </span>
       </td>
     </tr>

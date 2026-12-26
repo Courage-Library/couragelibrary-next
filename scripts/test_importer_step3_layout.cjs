@@ -288,7 +288,10 @@ function ruleButton(over = {}) {
   same(off(state(a.counts, { slots: { blocked: 'Import is blocked: 1 empty slot' } })), true, 'an open image marker');
   same(off(state(a.counts, { checked: false })), true, 'no server check, or an old one');
   same(off(state(a.counts, { isImporting: true })), true, 'importing');
-  assert(/const importText = importLabel\(counts\);/.test(s) && /const counts = useMemo\(\(\) => countChecks\(rowsView\.map\(\(x\) => x\.check\)\), \[rowsView\]\);/.test(s), 'the label does not count the checks');
+  // PASSAGE-GROUPS P1 (owner "go", 26 Dec 2026): the per-row tally is rowCounts; counts = it, with the ready rows of a SKIPPED
+  // passage set moved to skipped (a set imports whole or not at all) — no set in the CSV: counts = rowCounts exactly
+  assert(/const importText = importLabel\(counts\);/.test(s) && /const rowCounts = useMemo\(\(\) => countChecks\(rowsView\.map\(\(x\) => x\.check\)\), \[rowsView\]\);/.test(s)
+    && /const out = setStates\.filter\(\(s\) => s\.skipped\)\.flatMap\(\(s\) => rowsView\.filter\(\(x\) => x\.i >= s\.set\.start && x\.i < s\.set\.end && x\.check\?\.status === "ready"\)\);\n\s+return \{ \.\.\.rowCounts, ready: rowCounts\.ready - out\.length, skipped: rowCounts\.skipped \+ out\.length \};/.test(s), 'the label does not count the checks');
   // the other two blocked texts are today's, not softened
   for (const t of ['Fix the CSV problems first (Edit CSV), then check it again.', 'Import is blocked: ${markerRows} row${markerRows === 1 ? " has" : "s have"} image markers to fix', 'Nothing is imported until every marker is fixed.', 'Only an admin can import; staff can prepare and check.']) assert(s.includes(t), `text missing: ${t}`);
 }
