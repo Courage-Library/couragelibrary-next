@@ -495,7 +495,9 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
         const [other] = (await q(`SELECT p.id FROM public.user_profiles p WHERE p.id <> $1 ORDER BY p.created_at LIMIT 1`, [me.id])).rows;
         assert(me && other, 'need the QA student and one other profile');
         // markers built at runtime (the no-personal-data gate scans literals)
-        const MARK_PHONE = '+91' + '0'.repeat(9) + '6';
+        // ONBOARD-FIX-1 Part B (owner approval by name, 26 Dec 2026): 187's CHECK allows only +91 + 10 digits starting 6–9,
+        // so the marker follows the rule (still synthetic: 6, eight zeros, 6)
+        const MARK_PHONE = '+91' + '6' + '0'.repeat(8) + '6';
         const MARK_MAIL = ['zz', 'p6d.invalid'].join('@');
         // RLS-P6D-LOCK: the live user_profiles gets a ROW change only (the marker on ONE other profile) and NO DDL — the
         // old CREATE POLICY on user_profiles took an ACCESS EXCLUSIVE table lock and timed out against the parallel CI jobs
