@@ -2312,7 +2312,7 @@ function PassageNote() {
                 <tr key={r.row} className="border-t border-line align-top">
                   <td className="px-2 py-1.5 text-fg-secondary">{r.row}</td>
                   {PASSAGE_EXAMPLE_COLUMNS.map((c) => (
-                    <td key={c} className={`px-2 py-1.5 ${c === "passage_text" ? "min-w-[14rem]" : ""} ${r[c] ? "text-fg" : "text-fg-muted"}`}>{r[c] || "(empty)"}</td>
+                    <td key={c} className={`px-2 py-1.5 ${c === "passage_text" ? "min-w-[14rem]" : c === "question_text" ? "min-w-[11rem]" : ""} ${r[c] ? "text-fg" : "text-fg-muted"}`}>{r[c] || "(empty)"}</td>
                   ))}
                 </tr>
               ))}

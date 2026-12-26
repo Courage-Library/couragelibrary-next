@@ -2,6 +2,23 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## IMPORTER-PASSAGE-COPY (owner, 2026-12-27 — PASSAGE-GROUPS P1 is live, efa44f5f): the importer says how to use passage sets (BUILT, local; waits for the owner's screenshot OK and "release")
+
+UI and prompt text only: checks, import (DRAFT, admin-only commit) and server unchanged. UI-only release: offline list +
+server checks, push, deploy, prod-smoke — no live dispatch (SPEED-RULES-1).
+- The too-long passage hint (step 3, "Why" line + open row) is the owner's: "This question carries a long passage. Put
+  the passage in passage_text (first row of the set) and give each question of the passage the same passage_key." Many
+  rows: "These questions carry long passages. Put each passage in passage_text (first row of its set) and give each
+  question of a passage the same passage_key." The open row has "See an example": three rows (a set of two, a question
+  without a passage) that the real set rules accept (`lib/admin/passage-example.ts`).
+- The AI prompt asks for 17 columns (+ passage_key, passage_text) and a PASSAGE SETS part: the passage once on the first
+  row of a set, the rows of a set together, 2–10 questions. Its four pieces join the approved revert list
+  (`scripts/image-slots-prompt.cjs`), so ADMIN-UX-11 U-07 / CF-IMAGES-HEALTH U-14 / BULK-IMPORTER-2 B-02 keep their old
+  hash — the owner approves that list change BY NAME before the push.
+- STEP3-ALIGN-PAGES-P9-DRIFT fixed (P-9 pins the "Language: …" part).
+Gate IMPORTER-PASSAGE-COPY (C-01..C-04, 13 controls); re-pins: IMAGE-SLOTS S-07, IMPORTER-MESSAGES M-06,
+PASSAGE-GROUPS-P1 PG-09. Shots + the full prompt: `docs/design/screens/importer-passage-copy` (fixture bulk13 / bulk1).
+
 ## SECDEF-PENDING-REPLACE (owner, 2026-12-26 — from ONBOARD-FIX-1 Part B go DB; security tooling, small): the ratchet must model a pending entry that REPLACES a function (OPEN)
 
 What happened: before applying 188, SECDEF-RATCHET SR-5 went red (7/8) on production: "total 159 > max 158, client 76 > 75,
@@ -55,7 +72,7 @@ right", no "(Gate n)" in the open row).
 Queue (owner 26 Dec): Part B (ONBOARD-FIX-1 187/188) pushes first, then AUTH-UI-SPLIT, then this lane. Push only after
 both their dispatches are green and no lane is mid-push; UI-only, so deploy + prod-smoke and no dispatch.
 
-## STEP3-ALIGN-PAGES-P9-DRIFT (owner, 2026-12-26 — found in IMPORTER-MESSAGES): re-pin P-9 of the local browser gate (OPEN; fix in the next importer lane)
+## STEP3-ALIGN-PAGES-P9-DRIFT (owner, 2026-12-26 — found in IMPORTER-MESSAGES): re-pin P-9 of the local browser gate (FIXED in IMPORTER-PASSAGE-COPY, local)
 
 `scripts/live/test_step3_align_pages.cjs` P-9 expects the open row's facts to start with "PYQ · SSC CGL 2026 …", but a
 later lane put "Language: English · " first (`rowFacts` in the studio). Local fixture gate only (not in CI); 64/65 on the
