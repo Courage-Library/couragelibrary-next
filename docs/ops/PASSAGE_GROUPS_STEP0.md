@@ -434,7 +434,10 @@ built.
   - It uses the QA exam, the permanent QA bank topic (166) and the QA admin.
   - It runs the P-1 read checks (rights, RLS, servable) and P-2…P-9, each in one rolled-back transaction.
   - P-10 and N-* run on the local copy only, because they run DDL.
-- Other results: the offline list on Node 20, and server-checks in all 4 modes, both on the final commit (§10.6).
+- **Offline list** on Node 20, final commit: **OFFLINE-LOCAL 262/262 passed**.
+- **Server checks**, CI's job run locally with its fake public values: build, SHARP-TRACE, STABLE-KEY-BUILD, ROUTE-JS-BUDGET,
+  FAKE-SUPABASE-FENCE-BUILD and the 4 server runs (flags off, flags on, Supabase refused, Supabase hanging). 14/14 PASS,
+  log scan clean.
 
 ### 10.3 Gate changes that need your OK
 
