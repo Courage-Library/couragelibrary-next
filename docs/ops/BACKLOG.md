@@ -182,6 +182,13 @@ same limit): keep the raise modest.
 
 ## PASSAGE-GROUPS (owner, 2026-12-26): one passage shared by a set of questions (SSC RC / cloze) — P1 RELEASED 26 Dec 2026 (190 applied 17:28:42Z, main+prod 4fa3f865, dispatch 51990382704 green); P2 (192) later
 
+**P2 Step 0 (27 Dec 2026, read-only): OPEN.** Report `docs/ops/PASSAGE_GROUPS_P2_STEP0.md`; migration 192 reserved.
+- Gap found: lesson question embeds (`reference-catalog.ts:34`) skip the servable check (passage and time-sensitive).
+  Recommended as its own small fix.
+- Recommended order: the fix → P2a (mocks, result, vault display; servable unchanged) → P2b (practice, drill, Memory
+  Lock; servable lifted).
+- 8 open questions are in its §8.
+
 Today each CSV row repeats the whole passage in `question_text` and rows over 2,000 characters are skipped. Step 0
 (read-only): docs/ops/PASSAGE_GROUPS_STEP0.md. Proposed: `passages` + `passage_versions`, link on
 `question_versions.passage_version_id` + `passage_position`; set reviewed, published, revised and moved into a mock as one
