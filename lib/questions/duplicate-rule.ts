@@ -98,6 +98,8 @@ export interface QuestionLike {
   options?: ReadonlyArray<{ key?: string | null; text?: string | null; option_image_url?: string | null }> | null;
   /** the letter of the right option; null / missing = not known */
   correctKey?: string | null;
+  /** PASSAGE-GROUPS P1: the passage of a question of a set; null / missing = a normal question */
+  passage?: string | null;
 }
 
 export interface QuestionIdentity {
@@ -112,6 +114,8 @@ export interface QuestionIdentity {
   shingles: Set<string>;
   /** keyWords of the wording (F9) */
   keys: string[];
+  /** PASSAGE-GROUPS P1: checksumText of the question's passage, "" for a normal question */
+  passage: string;
 }
 
 export const optionId = (o: { text?: string | null; option_image_url?: string | null }) => `${checksumText(o.text)}\u0001${pictureHash(o.option_image_url)}`;
@@ -127,6 +131,7 @@ export function questionIdentity(q: QuestionLike): QuestionIdentity {
     answer: right ? right.id : null,
     shingles: shingles(q.stem),
     keys: keyWords(q.stem),
+    passage: q.passage ? checksumText(q.passage) : "",
   };
 }
 
@@ -157,6 +162,9 @@ export type DuplicateVerdict =
  * An unknown right answer on either side counts as the same answer (fail closed: refused as an exact duplicate).
  */
 export function duplicateVerdict(a: QuestionIdentity, b: QuestionIdentity, sameChecksum?: boolean): DuplicateVerdict | null {
+  // PASSAGE-GROUPS P1 (owner): a question of another passage (or one without a passage) is another question — "Blank 1" of
+  // two cloze passages is never a duplicate; inside one passage the rule below applies unchanged
+  if ((a.passage ?? "") !== (b.passage ?? "")) return null;
   const pics = (q: QuestionIdentity) => q.options.map((o) => o.split("\u0001")[1]).filter(Boolean).sort().join(" ");
   const sameText = sameChecksum ?? (a.wording === b.wording && a.figure === b.figure && pics(a) === pics(b));
   const sameOptions = a.options.length === b.options.length && a.options.every((o, i) => o === b.options[i]);

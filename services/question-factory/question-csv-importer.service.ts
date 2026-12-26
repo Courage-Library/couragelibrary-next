@@ -20,6 +20,10 @@
  *   paper of ANOTHER existing exam imports with the warning "PYQ from <exam>" (owner F5).
  * - IMPORTER-FIXPACK (F8): with the CSV's own text (`csv`), the SERVER counts each row's cells (csvCells): a row with fewer
  *   cells than the header is refused as incomplete before anything else is read from it — no message that follows from it.
+ * - PASSAGE-GROUPS P1 (lib/questions/passage-set.ts): rows with a passage_key form a set — its rows side by side, the passage
+ *   text and the past paper on its first row (the other rows inherit them). A set is gated as ONE batch with its passage and
+ *   imports whole (fn_import_passage_set) or not at all: one bad row → every row of the set is refused, the good ones with
+ *   "Set X is skipped because of row n." Rows without a passage_key are imported exactly as before.
  */
 
 import {
@@ -37,6 +41,7 @@ import { looksLikeImageLink } from '@/lib/images/question-image';
 import { difficultyFromRightPct, parseExamDate, parseRightPct, parseShift, parseTimeSensitive } from '@/lib/questions/past-paper';
 import { csvCells } from '@/lib/admin/csv-parser';
 import type { ResolvedExam } from './question-taxonomy-resolver';
+import { findPassageSets, waitsForSetReason } from '@/lib/questions/passage-set';
 
 /** IMPORTER-FIXPACK (F8): the CSV text the rows came from — its header line and each row's own text, in the rows' order */
 export interface CsvSourceText {
@@ -208,7 +213,15 @@ export class QuestionCsvImporterService {
     /** IMPORTER-FIXPACK (F8): the CSV text of these rows; the server counts their cells itself */
     csv?: CsvSourceText;
   }): Promise<CsvImportSummary> {
-    const { rows, mode, actorId, supabase } = params;
+    const { mode, actorId, supabase } = params;
+    // PASSAGE-GROUPS P1: the sets of these rows; a set's rows inherit the past paper of its first row
+    const found = findPassageSets(params.rows);
+    const rows = params.rows.map((r, i) => {
+      const s = found.setOf[i];
+      if (s === null) return r;
+      const first = params.rows[found.sets[s].start];
+      return { ...r, pyq_year: first.pyq_year, pyq_source: first.pyq_source, pyq_exam: first.pyq_exam, exam_date: first.exam_date, shift: first.shift };
+    });
     const resolver = new QuestionTaxonomyResolver(supabase);
     const results: CsvRowResult[] = rows.map((r, i) => ({
       row: i + 1,
@@ -243,10 +256,15 @@ export class QuestionCsvImporterService {
 
     // 1. Resolve taxonomy per row (read-only; unresolved → rejected).
     const groups = new Map<string, { target: QuestionAuthoringTarget; indices: number[] }>();
+    const setTargets = new Map<number, QuestionAuthoringTarget>();
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
       if (incomplete[i]) {
         results[i].errors.push(incomplete[i] as string);
+        continue;
+      }
+      if (found.problems.has(i)) {
+        results[i].errors.push(...(found.problems.get(i) as string[]));
         continue;
       }
       if (details[i].errors.length > 0) {
@@ -284,6 +302,10 @@ export class QuestionCsvImporterService {
             results[i].warnings.push(`[GATE_4_PROVENANCE] PYQ from ${exam.title}: the past paper is of another exam than this batch's.`);
           }
         }
+        if (found.setOf[i] !== null) {
+          setTargets.set(i, t);
+          continue;
+        }
         const key = `${t.topicId}|${t.subtopicId || ''}|${t.examId || ''}`;
         const group = groups.get(key) || { target: t, indices: [] };
         group.indices.push(i);
@@ -293,8 +315,72 @@ export class QuestionCsvImporterService {
       }
     }
 
-    // 2. Gate + import per target, in batches of ≤ 25.
     const batchIds: string[] = [];
+    const metadataOf = (indices: number[]) =>
+      importInfo.some(Boolean)
+        ? Object.fromEntries(indices.filter((idx) => importInfo[idx]).map((idx) => [`row-${idx + 1}`, importInfo[idx] as Record<string, unknown>]))
+        : undefined;
+
+    // 1b. PASSAGE-GROUPS P1: each set is gated with its passage and imports whole, or every row of it is refused
+    for (const set of found.sets) {
+      const indices = Array.from({ length: set.end - set.start }, (_, k) => set.start + k);
+      const bad = () => indices.filter((i) => results[i].errors.length > 0);
+      const targetOf = (i: number) => {
+        const t = setTargets.get(i);
+        return t ? `${t.topicId}|${t.subtopicId || ''}|${t.examId || ''}` : '';
+      };
+      if (bad().length === 0) {
+        indices.slice(1).forEach((i) => {
+          if (targetOf(i) !== targetOf(set.start)) results[i].errors.push(`Every row of set ${set.key} needs the same topic, subtopic and exam.`);
+        });
+      }
+      if (bad().length === 0) {
+        const res = await QuestionFactoryImporterService.run({
+          mode,
+          origin: 'CSV_IMPORT',
+          actorId,
+          supabase,
+          spec: {
+            specVersion: QUESTION_SPEC_VERSION,
+            contractVersion: QUESTION_CONTRACT_VERSION,
+            contextHash: '',
+            target: setTargets.get(set.start) as QuestionAuthoringTarget,
+            items: indices.map((idx) => csvRowToItem(rows[idx], idx + 1, pastPaperExams[idx])),
+          },
+          lookups: params.lookups,
+          itemMetadata: metadataOf(indices),
+          passage: { key: set.key, kind: set.kind, title: set.title, text: set.text },
+        });
+        const importedByRef = new Map((res.imported || []).map((i) => [i.clientRef, i.versionId]));
+        indices.forEach((rowIdx, pos) => {
+          const ir = res.report.items[pos];
+          results[rowIdx].errors.push(...(ir?.errors ?? res.report.errors));
+          results[rowIdx].warnings.push(...(ir?.warnings ?? []));
+        });
+        if (bad().length === 0) {
+          indices.forEach((rowIdx, pos) => {
+            const ref = res.report.items[pos]?.clientRef;
+            if (mode === 'dry-run') results[rowIdx].status = 'ACCEPTED';
+            else if (res.status === 'IMPORTED' && ref && importedByRef.has(ref)) {
+              results[rowIdx].status = 'IMPORTED';
+              results[rowIdx].versionId = importedByRef.get(ref);
+            } else results[rowIdx].errors.push(res.errorMessage || `Set ${set.key} was not saved; nothing was written.`);
+          });
+        }
+        if (res.batchId) batchIds.push(res.batchId);
+      }
+      // one bad row: the whole set is skipped; its good rows say why
+      const badRows = bad();
+      if (badRows.length > 0) {
+        const reason = waitsForSetReason(set.key, badRows.map((i) => i + 1));
+        indices.forEach((i) => {
+          results[i].status = 'REJECTED';
+          if (!badRows.includes(i)) results[i].errors.push(reason);
+        });
+      }
+    }
+
+    // 2. Gate + import per target, in batches of ≤ 25.
     for (const group of Array.from(groups.values())) {
       for (let start = 0; start < group.indices.length; start += QF_MAX_ITEMS_PER_BATCH) {
         const chunk = group.indices.slice(start, start + QF_MAX_ITEMS_PER_BATCH);
@@ -312,9 +398,7 @@ export class QuestionCsvImporterService {
           supabase,
           spec,
           lookups: params.lookups,
-          itemMetadata: importInfo.some(Boolean)
-            ? Object.fromEntries(chunk.filter((idx) => importInfo[idx]).map((idx) => [`row-${idx + 1}`, importInfo[idx] as Record<string, unknown>]))
-            : undefined,
+          itemMetadata: metadataOf(chunk),
         });
 
         const importedByRef = new Map((res.imported || []).map((i) => [i.clientRef, i.versionId]));

@@ -115,12 +115,16 @@ async function runImport(studio, parsedRows, answer) {
     importBulkQuestionsAction: async (rows) => (sent.push(rows), answer(rows, sent.length - 1)),
     // IMPORTER-FIXPACK (F8): each slice also sends its rows' CSV text; the server's answer here does not depend on it
     csvSourceAt: () => undefined,
+    // PASSAGE-GROUPS P1: the slices never split a set — the page's own importSlices on the real set rules
+    ...(({ sliceBounds, findPassageSets }) => ({ sliceBounds, findPassageSets }))(loader()('lib/questions/passage-set.ts')),
+    SLICE: Number((/^const SLICE = (\d+);$/m.exec(studio) || [])[1]),
   };
   // IMPORTER-POLISH-B: the import also sends the optional columns, through the page's own helper (its real source)
   const cols = /^const OPTIONAL_COLS = \[.*\];$/m.exec(studio);
   const cells = /^function optionalCells\([\s\S]*?\n\}\n/m.exec(studio);
-  assert(cols && cells, 'the page has no OPTIONAL_COLS / optionalCells');
-  const js = toJs(`${cols[0]}\n${cells[0]}${fnOf(studio, 'async function handleImportToDatabase() {')}\nreturn handleImportToDatabase();`, 'import.ts').outputText;
+  const slices = /^function importSlices\([\s\S]*?\n\}\n/m.exec(studio);
+  assert(cols && cells && slices, 'the page has no OPTIONAL_COLS / optionalCells / importSlices');
+  const js = toJs(`${cols[0]}\n${cells[0]}${slices[0]}${fnOf(studio, 'async function handleImportToDatabase() {')}\nreturn handleImportToDatabase();`, 'import.ts').outputText;
   await new Function(...Object.keys(env), js)(...Object.values(env));
   return { logs, sent };
 }
@@ -301,7 +305,8 @@ async function rulePage(over = {}) {
   const list = code(over[LIST] ?? read(LIST));
   assert(/navigator\.clipboard\.writeText\(csv\)/.test(list) && !/dangerouslySetInnerHTML|fetch\(|actions"|supabase|localStorage/.test(list + code(over[LIB] ?? read(LIB))), 'the list does more than show and copy');
   // the page: the import's own lines, the CSV of the moment "Import" was pressed (with its markers), reasons in plain words
-  assert(/const skipped = useMemo\(\(\) => skippedRows\(importLogs, parsedRows\.length, SLICE\), \[importLogs, parsedRows\.length\]\);/.test(s), 'the page reads other rows');
+  // PASSAGE-GROUPS P1: the slices of the import itself (a set is never cut)
+  assert(/const skipped = useMemo\(\(\) => skippedRows\(importLogs, parsedRows\.length, importSlices\(parsedRows\)\), \[importLogs, parsedRows\]\);/.test(s), 'the page reads other rows');
   assert(/importFinished && skipped\.unread\.length === 0 \? rowsAsCsv\(sentCsv, skipped\.rows\.map\(\(x\) => x\.row\), parsedRows\.length\) : null/.test(s), 'the copy is not the sent CSV, or misses rows');
   const run = fnOf(studio, 'async function runImport() {');
   assert(run.includes('setSentCsv(csvSource);') && run.indexOf('setSentCsv(csvSource);') < run.indexOf('await handleImportToDatabase();'), 'the CSV is not kept when Import is pressed');
@@ -312,6 +317,13 @@ async function rulePage(over = {}) {
   const { sent } = await runImport(studio, rowsOf(45), server({ 23: TOPIC }));
   same(sent.map((x) => x.length), [20, 20, 5], 'the slices');
   same(sent.flat().map((r) => r.question_text), rowsOf(45).map((r) => r.question_text), 'the rows sent');
+  // PASSAGE-GROUPS P1: a set on rows 18–24 is never cut — the first slice ends before it; the skipped rows follow those slices
+  const withSet = rowsOf(45).map((r, i) => (i >= 17 && i <= 23 ? { ...r, passage_key: 'RC-12', ...(i === 17 ? { passage_text: 'P'.repeat(150) } : {}) } : r));
+  const setRun = await runImport(studio, withSet, server({ 30: TOPIC }));
+  same(setRun.sent.map((x) => x.length), [17, 20, 8], 'the slices around a set');
+  same(setRun.sent[1].filter((r) => r.passage_key).length, 7, 'the set is sent whole');
+  const L = loader(over)(LIB);
+  same(L.skippedRows(setRun.logs, 45, [[0, 17], [17, 37], [37, 45]]).rows.map((x) => x.row), [30], 'the skipped row across set slices');
 }
 
 (async () => {
@@ -330,7 +342,8 @@ async function rulePage(over = {}) {
   ]);
   await go('R-02 skipped rows across the slice edges', ruleEdges, [
     OLD_BUG,
-    ['the last slice is left out', LIB, 'for (let from = 1; from <= total; from += slice)', 'for (let from = 1; from + slice <= total; from += slice)'],
+    // PASSAGE-GROUPS P1: the slices are [start, end) pairs now (a set is never cut); a fixed size makes the same pairs
+    ['the last slice is left out', LIB, 'Math.ceil(total / slice)', 'Math.floor(total / slice)'],
     ['only the first row of a slice', LIB, 'if (read) found.push(...read.map(', 'if (read) found.push(...read.slice(0, 1).map('],
     ['a ";" in a reason splits the row', LIB, 'text.split(/; (?=Row \\d+: )/)', 'text.split("; ")'],
   ]);
@@ -372,8 +385,9 @@ async function rulePage(over = {}) {
     ['the copy has the picture links, not the markers', STUDIO, 'setSentCsv(csvSource);', 'setSentCsv(csvText);'],
     ['a copy that misses rows', STUDIO, 'importFinished && skipped.unread.length === 0 ? rowsAsCsv', 'importFinished ? rowsAsCsv'],
     ['the old lines', STUDIO, 'message: realLog(l.message)', 'message: l.message'],
-    ['another slice size', STUDIO, 'skippedRows(importLogs, parsedRows.length, SLICE)', 'skippedRows(importLogs, parsedRows.length, 25)'],
-    ['the import leaves rows out', STUDIO, 'const slice = parsedRows.slice(i, i + BATCH_SIZE);\n      const batchRecords', 'const slice = parsedRows.slice(i, i + BATCH_SIZE - 1);\n      const batchRecords'],
+    ['another slice size', STUDIO, 'skippedRows(importLogs, parsedRows.length, importSlices(parsedRows))', 'skippedRows(importLogs, parsedRows.length, 25)'],
+    ['the import leaves rows out', STUDIO, 'const slice = parsedRows.slice(i, end);\n      const batchRecords', 'const slice = parsedRows.slice(i, end - 1);\n      const batchRecords'],
+    ['a slice cuts a set', STUDIO, '  return sliceBounds(rows.length, size, findPassageSets(rows).setOf);', '  return sliceBounds(rows.length, size, rows.map(() => null));'],
     ['the list shows its own count', LIST, 'Row {x.row}</span>', 'Row {rows.indexOf(x) + 1}</span>'],
     // IMPORTER-FIXPACK (F12/F13): the reasons are written by SkippedReason now
     ['HTML in a reason', LIST, '      {read.map((r) => plainMessage(r.text)).join(" ")}\n', '      <span dangerouslySetInnerHTML={{ __html: read.map((r) => r.text).join(" ") }} />\n'],

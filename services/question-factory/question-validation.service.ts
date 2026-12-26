@@ -23,6 +23,7 @@ import { MdxSecurityScanner } from '@/services/mdx-security-scanner';
 import { detectAiCitationArtifacts, sanitizeAiCitationArtifacts } from '@/services/ai/ai-citation-sanitizer';
 import { duplicateText, storedQuestionImageHash } from '@/lib/images/question-image';
 import { duplicateVerdict, questionIdentity, questionPreview, questionRef, type QuestionIdentity, type QuestionLike } from '@/lib/questions/duplicate-rule';
+import { passageDuplicateText } from '@/lib/questions/passage-set';
 import {
   QuestionAuthoringItem,
   QuestionAuthoringTarget,
@@ -122,6 +123,8 @@ export interface ExistingStemRow {
   correctKey?: string | null;
   /** the exam the question belongs to (for the message) */
   examTitle?: string | null;
+  /** PASSAGE-GROUPS P1: the passage text of a question of a set; null / absent = a normal question */
+  passage?: string | null;
 }
 
 /** IMPORTER-POLISH-A: a question of the SAME exam under another topic */
@@ -168,6 +171,9 @@ export interface QuestionGateLookups {
   /** Of these content hashes, the ones whose image is NOT in our storage. Throws on lookup failure. Asked only when an item
    *  has an image; without it every image is refused (fail closed). */
   findMissingImages?(hashes: string[]): Promise<string[]>;
+  /** PASSAGE-GROUPS P1: the key of a set (not rejected) whose passage is this text (the checksum's normalisation), or null.
+   *  Throws on lookup failure. Without it a set is refused (fail closed). */
+  findPassageDuplicate?(passageText: string): Promise<string | null>;
 }
 
 export interface QuestionValidationOptions {
@@ -179,6 +185,8 @@ export interface QuestionValidationOptions {
   /** Raw payload (for size limit); optional when spec is built server-side (CSV). */
   rawPayload?: string;
   currentYear?: number;
+  /** PASSAGE-GROUPS P1: the batch is ONE passage set and this is its passage; the duplicate check reads each question with it */
+  passageText?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -403,7 +411,7 @@ export class QuestionValidationService {
     await this.checkImagesExist(itemReports, sanitizedItems, lookups);
 
     // ---- Gate 5: anti-duplicate (batch-wide lookups, fail closed) ----
-    await this.gate5Batch(typedTarget.topicId, itemReports, sanitizedItems, lookups, typedTarget.examId ?? null, rawItems.map(duplicateProbe));
+    await this.gate5Batch(typedTarget.topicId, itemReports, sanitizedItems, lookups, typedTarget.examId ?? null, rawItems.map(duplicateProbe), options.passageText);
 
     // ---- Finalize items ----
     itemReports.forEach((ir, i) => {
@@ -756,7 +764,8 @@ export class QuestionValidationService {
     items: Array<QuestionLike | null>,
     lookups: QuestionGateLookups,
     examId: string | null,
-    probes: Array<QuestionLike | null> = []
+    probes: Array<QuestionLike | null> = [],
+    passageText?: string
   ): Promise<void> {
     const candidates = items
       .map((item, index) => ({ item: item ?? probes[index] ?? null, index, importing: item !== null }))
@@ -768,12 +777,24 @@ export class QuestionValidationService {
     });
     if (candidates.length === 0) return;
 
+    // PASSAGE-GROUPS P1: a set's passage is once in the bank (any exam, not rejected) — said on the set's first row
+    if (passageText !== undefined) {
+      try {
+        if (!lookups.findPassageDuplicate) throw new Error('no passage lookup');
+        const key = await lookups.findPassageDuplicate(passageText);
+        if (key) itemReports[0].gates.GATE_5_ANTI_DUPLICATE.errors.push(`This passage is already in the bank: set ${key}.`);
+      } catch (err) {
+        itemReports[0].gates.GATE_5_ANTI_DUPLICATE.errors.push(`Passage duplicate lookup failed (fail-closed): ${errMessage(err)}`);
+      }
+    }
+
     // Exact (DB checksum) — existing bank + within batch.
     let exactRows: ExactDuplicateLookupRow[] | null = null;
     try {
       exactRows = await lookups.findExactDuplicates(
         topicId,
-        candidates.map((c) => duplicateText(c.item.stem, c.item))
+        // PASSAGE-GROUPS P1: a question of a set is hashed WITH its passage (SQL fn_qf_passage_question_checksum)
+        candidates.map((c) => (passageText !== undefined ? passageDuplicateText(c.item.stem, passageText) : duplicateText(c.item.stem, c.item)))
       );
       if (!Array.isArray(exactRows) || exactRows.length !== candidates.length) {
         throw new Error('checksum lookup returned an unexpected row count');
@@ -806,11 +827,11 @@ export class QuestionValidationService {
       return;
     }
 
-    const ids = candidates.map((c) => questionIdentity(c.item));
+    const ids = candidates.map((c) => questionIdentity(passageText !== undefined ? { ...c.item, passage: passageText } : c.item));
     // the figure: its link, or (a reader that gives only figureKey) the hash after "qimg"
     const figureOf = (r: ExistingStemRow) => r.figureUrl ?? (/qimg([0-9a-f]{64})/.exec(r.figures ?? '')?.[1] ? `${/qimg([0-9a-f]{64})/.exec(r.figures ?? '')![1]}.webp` : null);
     const storedId = (r: ExistingStemRow) =>
-      questionIdentity({ stem: r.stem, question_image_url: figureOf(r), options: r.options ?? [], correctKey: r.correctKey ?? null });
+      questionIdentity({ stem: r.stem, question_image_url: figureOf(r), options: r.options ?? [], correctKey: r.correctKey ?? null, passage: r.passage ?? null });
     const onTopic = existing.map((row) => ({ row, id: storedId(row) }));
     const inExam = examStems.map((row) => ({ row, id: storedId(row) }));
     const quote = (r: ExistingStemRow) => `existing question "${questionPreview(r.stem)}"`;

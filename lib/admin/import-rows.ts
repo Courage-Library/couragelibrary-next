@@ -34,9 +34,12 @@ export const NO_ANSWER = "The server's answer did not arrive. This row may have 
 /** the server took no row of this slice and gave no row a reason (a refused session) */
 export const NOT_TAKEN = "The server did not take this row. Check that you are signed in as an admin, then import it again.";
 
-/** `batch item "row-3"` of the slice that starts after `offset` rows → `batch item "row-23"` */
+/** `batch item "row-3"` of the slice that starts after `offset` rows → `batch item "row-23"`; PASSAGE-GROUPS P1: "Set X is skipped
+ *  because of row 3." too */
 export function realRowRefs(text: string, offset: number): string {
-  return text.replace(/(batch item "row-)(\d+)"/g, (_, lead: string, n: string) => `${lead}${Number(n) + offset}"`);
+  return text
+    .replace(/(batch item "row-)(\d+)"/g, (_, lead: string, n: string) => `${lead}${Number(n) + offset}"`)
+    .replace(/(is skipped because of rows? )([\d, and]+)\./g, (_, lead: string, list: string) => `${lead}${list.replace(/\d+/g, (n) => String(Number(n) + offset))}.`);
 }
 
 /** the check's answer for the slice that starts after `offset` rows: the same checks, their reasons name the CSV's rows */
@@ -60,13 +63,17 @@ function readRejected(count: number, text: string, from: number, to: number): Ar
   return out.length === count ? out : null;
 }
 
-/** every row the import did not save, with its real number and its reasons, across all slices */
-export function skippedRows(logs: ReadonlyArray<ImportLog>, total: number, slice: number): SkippedRows {
+/** every row the import did not save, with its real number and its reasons, across all slices. `slice` = the slice size, or
+ *  (PASSAGE-GROUPS P1: a slice never splits a set) the slices themselves as [start, end) pairs (lib/questions/passage-set.ts) */
+export function skippedRows(logs: ReadonlyArray<ImportLog>, total: number, slice: number | ReadonlyArray<readonly [number, number]>): SkippedRows {
   const rows: SkippedRow[] = [];
   const unread: string[] = [];
   if (logs.length === 0) return { rows, unread };
-  for (let from = 1; from <= total; from += slice) {
-    const to = Math.min(from + slice - 1, total);
+  const bounds: Array<readonly [number, number]> =
+    typeof slice === "number" ? Array.from({ length: Math.ceil(total / slice) }, (_, k) => [k * slice, Math.min((k + 1) * slice, total)] as const) : [...slice];
+  for (const [start, end] of bounds) {
+    const from = start + 1;
+    const to = end;
     const all = (reason: string) => {
       for (let row = from; row <= to; row++) rows.push({ row, reasons: [reason] });
     };

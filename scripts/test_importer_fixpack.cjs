@@ -337,7 +337,8 @@ async function ruleGate5(over = {}) {
   assert(/^Exact duplicate of existing question/.test(f11[0].errors[0] || '') && !f11[0].errors.includes('Skipped: earlier gate failed.'), `F11: ${f11[0].errors}`);
   assert(/^Exact duplicate of existing question/.test(f11[1].errors[0] || '') && !f11[1].errors.some((e) => /batch item/.test(e)), 'a failed row counted as the earlier one');
   const gates = code(read(GATES));
-  assert(/gate5Batch\([^;]*rawItems\.map\(duplicateProbe\)\)/.test(gates), 'validateBatch does not send the probes');
+  // PASSAGE-GROUPS P1: a set's passage text follows the probes
+  assert(/gate5Batch\([^;]*rawItems\.map\(duplicateProbe\)(?:, options\.passageText)?\)/.test(gates), 'validateBatch does not send the probes');
 }
 function ruleSteps(over = {}) {
   const load = loader(over);

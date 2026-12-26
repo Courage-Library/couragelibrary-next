@@ -28,6 +28,8 @@ import { QuestionTaxonomyResolver } from './question-taxonomy-resolver';
 import { QuestionContextBuilder } from './question-context-builder.service';
 import { figureKey, QUESTION_IMAGE_BUCKET, QUESTION_IMAGE_FOLDER } from '@/lib/images/question-image';
 import { readAllRows } from '@/lib/supabase/page-all';
+import { checksumText } from '@/lib/questions/duplicate-rule';
+import type { PassageKind } from '@/lib/questions/passage-set';
 
 type SupabaseLike = any;
 
@@ -71,6 +73,11 @@ export interface QuestionImportParams {
    * Stored as authoring_metadata.importInfo; NOT part of the item contract, so it never bypasses or changes a gate.
    */
   itemMetadata?: Record<string, Record<string, unknown>>;
+  /**
+   * PASSAGE-GROUPS P1: the items are ONE passage set (2–10, in the set's order) and this is its passage. The gates read each
+   * question with it; commit writes the whole set with fn_import_passage_set, or nothing (one bad item = the set is refused).
+   */
+  passage?: { key: string; kind: PassageKind; title: string | null; text: string };
 }
 
 /** Extracts the JSON payload from a single ```json fenced block, or accepts bare JSON. */
@@ -93,6 +100,8 @@ interface StoredStemRow {
   question_options?: Array<{ option_key?: string | null; option_text?: string | null; option_image_url: string | null }> | null;
   question_answers?: { correct_option_key?: string | null } | Array<{ correct_option_key?: string | null }> | null;
   questions?: StoredStemQuestion | StoredStemQuestion[] | null;
+  /** PASSAGE-GROUPS P1 (190): the passage of a question of a set */
+  passage_versions?: { passage_text?: string | null } | Array<{ passage_text?: string | null }> | null;
 }
 interface StoredStemQuestion {
   topics?: { name?: string } | Array<{ name?: string }> | null;
@@ -117,10 +126,11 @@ function storedForDuplicates(r: StoredStemRow) {
     correctKey: firstOf(r.question_answers)?.correct_option_key ?? null,
     examTitle: firstOf(q?.exams)?.title ?? null,
     topicName: firstOf(q?.topics)?.name ?? null,
+    passage: firstOf(r.passage_versions)?.passage_text ?? null,
   };
 }
-/** the duplicate rule's columns of a version (IMPORTER-FIXPACK: + options, right answer) */
-const DUPLICATE_COLUMNS = 'id, question_id, question_text, question_image_url, content_checksum, question_options(option_key, option_text, option_image_url), question_answers(correct_option_key)';
+/** the duplicate rule's columns of a version (IMPORTER-FIXPACK: + options, right answer; PASSAGE-GROUPS P1: + its passage) */
+const DUPLICATE_COLUMNS = 'id, question_id, question_text, question_image_url, content_checksum, question_options(option_key, option_text, option_image_url), question_answers(correct_option_key), passage_versions(passage_text)';
 
 /** every page, or a throw: an answer that is not a list counts as a failed read, never as "no questions" */
 function readEveryStem(label: string, page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<StoredStemRow[]> {
@@ -204,6 +214,25 @@ export function createDbGateLookups(
         .map((r) => storedForDuplicates(r));
     },
     findMissingImages: (hashes) => findMissingQuestionImages(supabase, hashes),
+    // PASSAGE-GROUPS P1: every passage version that is not rejected, compared with the checksum's own normalisation (the
+    // database refuses the same passage again in fn_import_passage_set; this tells the page before the import)
+    async findPassageDuplicate(passageText) {
+      const want = checksumText(passageText);
+      const rows = await readAllRows<{ source_key: string; passage_text: string }>(
+        'Passages in the bank',
+        async (from, to) => {
+          const { data, error } = await supabase
+            .from('passage_versions')
+            .select('source_key, passage_text')
+            .neq('lifecycle_status', 'REJECTED')
+            .order('id')
+            .range(from, to);
+          return Array.isArray(data) ? { data, error } : { data: null, error: error || new Error('unexpected passage response') };
+        },
+        MAX_STEMS_FOR_DUPLICATE_CHECK
+      );
+      return rows.find((r) => checksumText(r.passage_text) === want)?.source_key ?? null;
+    },
   };
 }
 
@@ -292,6 +321,7 @@ export class QuestionFactoryImporterService {
       cognitiveTrapCodes,
       rawPayload,
       currentYear: params.currentYear,
+      ...(params.passage ? { passageText: params.passage.text } : {}),
     });
 
     if (mode === 'dry-run') {
@@ -314,6 +344,7 @@ export class QuestionFactoryImporterService {
     if (!typedSpec.target.examId) {
       return { mode, status: 'REJECTED', report, errorCode: 'QF_EXAM_REQUIRED', errorMessage: 'Every question needs its exam; nothing was written.' };
     }
+    if (params.passage) return this.importPassageSet(params, typedSpec, report);
     const batch = {
       origin,
       contract_version: typedSpec.contractVersion,
@@ -342,6 +373,64 @@ export class QuestionFactoryImporterService {
       };
     }
 
+    return {
+      mode,
+      status: 'IMPORTED',
+      report,
+      batchId: data.batch_id,
+      imported: (data.items || []).map((r: { client_ref: string; question_id: string; version_id: string }) => ({
+        clientRef: r.client_ref,
+        questionId: r.question_id,
+        versionId: r.version_id,
+      })),
+    };
+  }
+
+  /**
+   * PASSAGE-GROUPS P1: commit ONE set — every item passed, or nothing is written. The passage carries the past paper of the
+   * set's first question (its questions inherit it); each question keeps its own authoring record.
+   */
+  private static async importPassageSet(params: QuestionImportParams, spec: QuestionAuthoringSpec, report: QuestionBatchGateReport): Promise<QuestionImportResult> {
+    const { mode, origin, actorId, supabase } = params;
+    const passage = params.passage!;
+    if (report.items.length !== spec.items.length || report.items.some((i) => !i.passed || !i.normalizedItem)) {
+      return { mode, status: 'REJECTED', report, errorCode: 'QF_PASSAGE_SET_SKIPPED', errorMessage: `Set ${passage.key} is skipped: a set imports whole or not at all.` };
+    }
+    const first = report.items[0];
+    const firstItem = first.normalizedItem as QuestionAuthoringItem;
+    const pyqExamId = (first.gates.GATE_4_PROVENANCE.details?.pyqExamId as string | undefined) ?? null;
+    const set = {
+      origin,
+      contract_version: spec.contractVersion,
+      exam_id: spec.target.examId,
+      submitted_count: report.items.length,
+      gate_report: this.compactReport(report),
+      passage: {
+        key: passage.key,
+        kind: passage.kind,
+        title: passage.title,
+        text: passage.text,
+        language: firstItem.language,
+        pyq: firstItem.pyq
+          ? { exam_id: pyqExamId, year: firstItem.pyq.year, shift: firstItem.pyq.shift ?? null, exam_date: firstItem.pyq.examDate ?? null, tier: firstItem.pyq.tier ?? null }
+          : null,
+      },
+      items: report.items.map((ir) => {
+        const item = ir.normalizedItem as QuestionAuthoringItem;
+        const rpc = toImportRpcItem(item, pyqExamId, ir.warnings, params.itemMetadata?.[item.clientRef] ?? null);
+        return { ...rpc, target_topic_id: spec.target.topicId, target_subtopic_id: spec.target.subtopicId ?? null };
+      }),
+    };
+    const { data, error } = await supabase.rpc('fn_import_passage_set', { p_set: set, p_actor: actorId });
+    if (error || !data?.success) {
+      return {
+        mode,
+        status: 'REJECTED',
+        report,
+        errorCode: this.extractQfCode(error?.message) || 'IMPORT_FAILED',
+        errorMessage: error?.message || `Set ${passage.key} was not saved; nothing was written.`,
+      };
+    }
     return {
       mode,
       status: 'IMPORTED',

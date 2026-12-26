@@ -38,6 +38,7 @@ import {
   type TopicRef,
 } from "@/lib/admin/bulk-check";
 import { checkLabel, checksAt, realLog, rowsAsCsv, skippedRows, type ImportLog } from "@/lib/admin/import-rows";
+import { findPassageSets, PASSAGE_COLS, sliceBounds, type PassageSet } from "@/lib/questions/passage-set";
 import { SkippedRowsList } from "@/components/admin/questions/bulk-skipped-rows";
 import { groupProblems, importNote, PASSAGE_NOTE, realReasons, rowNumbers, rowProblems, skippedGroups, whyNote, type ProblemGroup, type RowFacts } from "@/lib/admin/check-groups";
 import { withRow, type RowPatch } from "@/lib/admin/csv-row-edit";
@@ -699,7 +700,7 @@ Paste your questions below this line:`;
     }
 
     // Check unknown columns
-    const extra = fields.filter((c) => !ALL_COLS.includes(c) && !OPTIONAL_COLS.includes(c));
+    const extra = fields.filter((c) => !ALL_COLS.includes(c) && !OPTIONAL_COLS.includes(c) && !(PASSAGE_COLS as readonly string[]).includes(c));
     if (extra.length) {
       msgs.push({ type: "warn", text: `Unknown columns (will be ignored): ${extra.join(", ")}` });
       warnings++;
@@ -807,8 +808,8 @@ Paste your questions below this line:`;
     let totalSuccess = 0;
     let totalFailed = 0;
 
-    for (let i = 0; i < parsedRows.length; i += BATCH_SIZE) {
-      const slice = parsedRows.slice(i, i + BATCH_SIZE);
+    for (const [i, end] of importSlices(parsedRows, BATCH_SIZE)) {
+      const slice = parsedRows.slice(i, end);
       const batchRecords: BulkImportQuestionRecord[] = slice.map((r) => ({
         question_text: r.question_text,
         options: r.options,
@@ -831,7 +832,7 @@ Paste your questions below this line:`;
       }));
 
       const from = i + 1;
-      const to = Math.min(i + BATCH_SIZE, parsedRows.length);
+      const to = end;
 
       try {
         const res = await importBulkQuestionsAction(batchRecords, "commit", csvSourceAt(i, slice.length));
@@ -859,7 +860,7 @@ Paste your questions below this line:`;
         ]);
       }
 
-      const doneCount = Math.min(i + BATCH_SIZE, parsedRows.length);
+      const doneCount = end;
       setImportProgress({
         done: doneCount,
         total: parsedRows.length,
@@ -1066,10 +1067,10 @@ Paste your questions below this line:`;
       setIsChecking(true);
       const out: RowCheck[] = [];
       try {
-        for (let i = 0; i < rows.length; i += SLICE) {
-          const slice = rows.slice(i, i + SLICE);
+        for (const [i, end] of importSlices(rows)) {
+          const slice = rows.slice(i, end);
           const src = csvSourceOf(csvText);
-          const csv = src.rows.length === rows.length ? { header: src.header, rows: src.rows.slice(i, i + SLICE) } : undefined; // IMPORTER-FIXPACK (F8)
+          const csv = src.rows.length === rows.length ? { header: src.header, rows: src.rows.slice(i, end) } : undefined; // IMPORTER-FIXPACK (F8)
           const res = preload?.dryRun ? await preload.dryRun(slice.map(checkRecord)) : await importBulkQuestionsAction(slice.map(checkRecord), "dry-run", csv);
           if (cancelled) return;
           // every row must come back accepted or rejected — anything else (a refused session, an error) is not a check
@@ -1169,6 +1170,16 @@ Paste your questions below this line:`;
     [parsedRows, sections, vocab, checks, lastChecks, savedRow, structural, models, confirmed, slots.issues],
   );
   const counts = useMemo(() => countChecks(rowsView.map((x) => x.check)), [rowsView]);
+  // PASSAGE-GROUPS P1: the CSV's passage sets and each one's state from its rows' checks (a set imports whole or not at all)
+  const passageSets = useMemo(() => findPassageSets(parsedRows), [parsedRows]);
+  const setStates = useMemo<SetState[]>(
+    () =>
+      passageSets.sets.map((set) => {
+        const rows = rowsView.filter((x) => x.i >= set.start && x.i < set.end);
+        return { set, checked: rows.length > 0 && rows.every((x) => !!x.check), skipped: rows.some((x) => !!x.check && x.check.status !== "ready") };
+      }),
+    [passageSets, rowsView]
+  );
   // the same problem on many rows is named once, in the "Why" line and the import bar (lib/admin/check-groups.ts only names what the checks above found)
   const facts = useMemo<RowFacts[]>(() => rowsView.map((x) => ({ index: x.i, status: x.check?.status ?? null, reasons: x.check?.reasons ?? [], marker: x.marker, explanation: x.r.explanation ?? "", question: x.r.question_text ?? "" })), [rowsView]);
   const problemsOf = useMemo(() => new Map(facts.map((f) => [f.index, rowProblems(f)])), [facts]);
@@ -1181,6 +1192,12 @@ Paste your questions below this line:`;
   // the row being checked again stays in the list until its answer is here
   const shownRows = rowsView.filter((x) => filter === "all" || (x.i === savedRow && checks === null) || (filter === "problems" ? x.check?.status === "problem" : x.check?.status === "inBank" || x.check?.status === "repeat"));
   const listedRows = onlyGroup ? shownRows.filter((x) => onlyGroup.rows.includes(x.i)) : shownRows;
+  // PASSAGE-GROUPS P1: the set row comes before the first LISTED row of each set (a filter may hide the set's first row)
+  const setHeadAt = new Map<number, SetState>();
+  listedRows.forEach((x, li) => {
+    const si = passageSets.setOf[x.i];
+    if (si !== null && si !== undefined && (li === 0 || passageSets.setOf[listedRows[li - 1].i] !== si)) setHeadAt.set(x.i, setStates[si]);
+  });
   const spread = useMemo(() => answerSpread(parsedRows), [parsedRows]);
   const suggestable = rowsView.filter((x) => x.suggestion && !x.confirmedId);
   const csvFields = useMemo(() => parseCSV(csvText).fields, [csvText]);
@@ -1311,7 +1328,7 @@ Paste your questions below this line:`;
 
   const importedCount = preload?.imported?.count ?? imported;
   // ROW-NUMBERS: what the import skipped, with the CSV's row numbers (read from its own lines)
-  const skipped = useMemo(() => skippedRows(importLogs, parsedRows.length, SLICE), [importLogs, parsedRows.length]);
+  const skipped = useMemo(() => skippedRows(importLogs, parsedRows.length, importSlices(parsedRows)), [importLogs, parsedRows]);
   const skippedCsv = useMemo(() => (importFinished && skipped.unread.length === 0 ? rowsAsCsv(sentCsv, skipped.rows.map((x) => x.row), parsedRows.length) : null), [importFinished, skipped, sentCsv, parsedRows.length]);
   // IMPORTER-FIXPACK (F26): the header always names the exam · section. A row imports into ITS OWN section (pattern_section_id in the
   // CSV); with nothing chosen in step 1 the header shows the CSV's (marked "from the CSV"), and when the CSV's rows go to another
@@ -1511,6 +1528,9 @@ Paste your questions below this line:`;
               </ol>
               <p className="mt-2 text-fg-secondary">
                 You can add these columns in any order: <span className="font-mono text-[12.5px]">{OPTIONAL_COLS.join(", ")}</span>. The share of right answers (right_pct) sets the difficulty: easy from 60, medium from 30, hard below.
+              </p>
+              <p className="mt-2 text-fg-secondary" data-bulk-set-help="">
+                A passage set (reading comprehension or cloze): give its 2 to 10 rows the same <span className="font-mono text-[12.5px]">passage_key</span>, side by side. The passage text (100 to 6,000 characters) goes in <span className="font-mono text-[12.5px]">passage_text</span> on the first row only, with the past paper; <span className="font-mono text-[12.5px]">passage_title</span> and <span className="font-mono text-[12.5px]">passage_kind</span> (reading or cloze) are optional. A set imports whole or not at all.
               </p>
             </details>
           </StudioPanel>
@@ -1742,6 +1762,12 @@ Paste your questions below this line:`;
                 )}
                 {validationWarningsCount > 0 && <span className="text-warning-800">· {validationWarningsCount} to look at</span>}
                 {slots.states.length > 0 && <span>· {addedPictures} of {slots.states.length} pictures added</span>}
+                {setStates.length > 0 && (
+                  <span data-bulk-sets="">
+                    · {setStates.length} set{setStates.length === 1 ? "" : "s"} · {setStates.reduce((n, s) => n + s.set.end - s.set.start, 0)} questions
+                    {setStates.some((s) => s.skipped) && <span className="text-danger-700"> · {setStates.filter((s) => s.skipped).length} set{setStates.filter((s) => s.skipped).length === 1 ? "" : "s"} skipped</span>}
+                  </span>
+                )}
                 <button type="button" aria-expanded={messagesOpen} aria-controls="bi-csv-checks" onClick={() => setMessagesOpen((v) => !v)} className={`${inlineAction} md:ml-3`}>
                   <ChevronRight aria-hidden="true" className={`size-3.5 ${messagesOpen ? "rotate-90" : ""}`} /> CSV checks ({validationMessages.length})
                 </button>
@@ -1842,13 +1868,18 @@ Paste your questions below this line:`;
                   <tbody className="max-md:block">
                     {listedRows.map((x) => {
                       const open = openRow === x.i;
+                      // PASSAGE-GROUPS P1: a set's rows sit under one set row (it comes before the set's first listed row)
+                      const si = passageSets.setOf[x.i] ?? null;
+                      const setHead = setHeadAt.get(x.i) ?? null;
                       const bad = x.check?.status === "problem" || (x.i === savedRow && !x.check);
                       const subName = x.subs.find((s) => s.id === x.confirmedId)?.name ?? null;
                       const nearDup = x.check?.status === "ready" && x.check.warnings.some((w) => LOOKALIKE.test(w));
                       const cell = `px-3 py-2 leading-5 ${open ? "" : "border-b border-line"}`;
                       const redLine = x.check?.status === "problem" ? "shadow-[inset_3px_0_0_var(--color-danger-700)]" : "";
+                      const setLine = si !== null && !redLine ? "shadow-[inset_3px_0_0_var(--color-primary-600)]" : "";
                       return (
                         <React.Fragment key={x.i}>
+                          {setHead && <SetRow state={setHead} first={parsedRows[setHead.set.start] ?? {}} />}
                           <tr
                             onClick={(e) => {
                               if ((e.target instanceof Element && e.target.closest("button, a, select, input, label")) || window.getSelection()?.toString()) return;
@@ -1859,7 +1890,7 @@ Paste your questions below this line:`;
                             data-row-index={x.i}
                             data-flash={flashRow === x.i ? "" : undefined}
                           >
-                            <td className={`${cell} ${redLine} pl-4 max-md:border-0 max-md:p-0 max-md:pl-1.5`}>
+                            <td className={`${cell} ${redLine}${setLine} pl-4 max-md:border-0 max-md:p-0 max-md:pl-1.5`}>
                               <button type="button" aria-expanded={open} aria-label={`Row ${x.i + 1}: ${open ? "close" : bad ? "fix it" : "show the details"}`} onClick={() => setOpenRow(open ? null : x.i)} className="focus-ring inline-flex min-h-6 items-center gap-0.5 rounded-badge pr-1 tabular-nums text-fg-secondary max-md:min-h-11 max-md:items-start">
                                 <ChevronRight aria-hidden="true" className={`size-3.5 max-md:mt-0.5 ${open ? "rotate-90" : ""}`} />
                                 {x.i + 1}
@@ -2031,6 +2062,11 @@ Paste your questions below this line:`;
                     {!isImporting && <span data-bulk-fixes="">{[...csvErrors, ...(barNote?.fixes ?? []), ...(counts.problem > 0 ? ["Click a row to fix it here, or edit the CSV."] : [])].join(" ")} </span>}
                     Only an admin can import; staff can prepare and check.
                   </span>
+                  {setStates.length > 0 && !isImporting && (
+                    <span className="block" data-bulk-sets-note="">
+                      {setsLine(setStates)}Rows of a set must sit together. The passage text goes on the first row of the set only.
+                    </span>
+                  )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2 max-md:gap-y-0">
                   <label className="flex min-h-9 cursor-pointer items-center gap-1.5 text-[13px] text-fg max-lg:min-h-11" title="Staff see an AI-written mark in Review until the question is approved. Students never see it." data-bulk-ai-mark="">
@@ -2131,9 +2167,52 @@ function checkRecord(r: Record<string, string>): BulkImportQuestionRecord {
   };
 }
 
-/** the optional columns the CSV has, as they are written: the server reads and checks them */
-function optionalCells(r: Record<string, string>): Partial<Pick<BulkImportQuestionRecord, "exam_date" | "shift" | "right_pct" | "time_sensitive">> {
-  return Object.fromEntries(OPTIONAL_COLS.filter((c) => r[c]?.trim()).map((c) => [c, r[c]]));
+/** the optional columns the CSV has, as they are written: the server reads and checks them (PASSAGE-GROUPS P1: + a set's columns) */
+function optionalCells(r: Record<string, string>): Partial<Pick<BulkImportQuestionRecord, "exam_date" | "shift" | "right_pct" | "time_sensitive" | "passage_key" | "passage_text" | "passage_title" | "passage_kind">> {
+  return Object.fromEntries([...OPTIONAL_COLS, "passage_key", "passage_text", "passage_title", "passage_kind"].filter((c) => r[c]?.trim()).map((c) => [c, r[c]]));
+}
+
+/** PASSAGE-GROUPS P1: the import's slices — at most SLICE rows, a set never cut (the check sends the same slices) */
+function importSlices(rows: ReadonlyArray<Record<string, unknown>>, size = SLICE): Array<[number, number]> {
+  return sliceBounds(rows.length, size, findPassageSets(rows).setOf);
+}
+
+interface SetState {
+  set: PassageSet;
+  /** every row of the set has its check */
+  checked: boolean;
+  /** a row of the set will not import: the whole set is skipped */
+  skipped: boolean;
+}
+
+/** the set's row above its questions (mockup #127): key · kind · passage length · questions · state · past paper */
+function SetRow({ state, first }: { state: SetState; first: Record<string, string> }) {
+  const { set } = state;
+  const year = (first.pyq_year ?? "").trim();
+  const paper = [year && `PYQ ${year}`, (first.exam_date ?? "").trim().replace(/\s*\d{4}$/, ""), (first.shift ?? "").trim() && `Shift ${(first.shift ?? "").trim()}`].filter(Boolean).join(" · ");
+  return (
+    <tr className={`max-md:block ${state.skipped ? "bg-danger-50" : "bg-primary-50"}`} data-bulk-set-row={state.skipped ? "skipped" : state.checked ? "ready" : "unchecked"}>
+      <td colSpan={6} className={`border-b border-line px-4 py-2 text-[13px] leading-5 text-fg max-md:block ${state.skipped ? "shadow-[inset_3px_0_0_var(--color-danger-700)]" : "shadow-[inset_3px_0_0_var(--color-primary-600)]"}`}>
+        <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
+          <span className="font-semibold">Set {set.key}</span>
+          <span>· {set.kind === "cloze" ? "Cloze" : "Reading comprehension"} · passage {set.text.length.toLocaleString("en-IN")} characters · {set.end - set.start} questions</span>
+          {state.checked && <SquareTag tone={state.skipped ? "red" : "green"}>{state.skipped ? "Set skipped" : "Ready"}</SquareTag>}
+          {paper && <span className="text-fg-secondary">· {paper}</span>}
+        </span>
+      </td>
+    </tr>
+  );
+}
+
+/** the import bar's words about the sets: "Set RC-12 imports whole. 1 set skipped (5 rows). " */
+function setsLine(states: ReadonlyArray<SetState>): string {
+  const ok = states.filter((s) => s.checked && !s.skipped).map((s) => s.set.key);
+  const bad = states.filter((s) => s.skipped);
+  const rows = bad.reduce((n, s) => n + s.set.end - s.set.start, 0);
+  return [
+    ok.length > 0 ? `${ok.length === 1 ? "Set" : "Sets"} ${ok.join(", ")} ${ok.length === 1 ? "imports" : "import"} whole.` : "",
+    bad.length > 0 ? `${bad.length} set${bad.length === 1 ? "" : "s"} skipped (${rows} rows).` : "",
+  ].filter(Boolean).map((t) => `${t} `).join("");
 }
 
 /** the difficulty the import will store: right_pct decides when the row has it */
