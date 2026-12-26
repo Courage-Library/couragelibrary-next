@@ -2,8 +2,8 @@
 
 **Status: OPEN.** This is a report only: nothing was built, nothing was read from or written to the database, and no gate
 was run. Migrations: **190** = P1, **191** = Extra e-mail, **192** = P2 (owner, 26 Dec 2026).
-**Owner decisions on §8: recorded in §9 (26 Dec 2026). Not building yet:** the architect draws the P1 + P2 mockup for owner
-approval first (#127).
+**Owner decisions on §8: recorded in §9 (26 Dec 2026).** **P1 BUILT, local (§10):** mockup approved (rule 127), owner
+"go" 26 Dec; 190 waits for "go DB" after 189, the push for "release".
 
 **Read against** origin/main 34f969b5 (worktree `C:\cl-passage-groups`, branch `docs/passage-groups-step0`). Paths below
 are relative to the repo root; migration files are given by their number (`supabase/migrations/2026…NNN_*.sql`).
@@ -351,3 +351,166 @@ The owner answered every question in §8. Each decision replaces the matching re
 - the result, practice and Mistake Vault cards.
 
 No code until that mockup is approved and the owner says "go". Status stays **OPEN**.
+
+## 10. P1 built (26 Dec 2026, local; owner "go")
+
+**Status: BUILT, local only.** Branch `feat/passage-groups-p1` (worktree `C:\cl-passage-groups`), on top of IMPORTER-MESSAGES
+(`feat/importer-messages`, which is unpushed too). Nothing was pushed, nothing was dispatched, and nothing was written to the
+project database. The approved mockup is rule 127, tabs "P1 · Bulk importer" and "P1 · Review a set". The P2 tabs are not
+built.
+
+### 10.1 What P1 does
+
+**Migration 190** (`…000190_passage_groups_p1.sql`, rollback `docs/database/rollback/190_rollback.sql`):
+- Tables `passages` and `passage_versions`. RLS is on, there is no policy, and PUBLIC / anon / authenticated have no
+  rights. Only the service role can read or write them. The admin pages reach them only through the guarded server actions,
+  with the same permissions as for one question (questions.view / edit / review / publish).
+- `question_versions.passage_version_id` + `passage_position` link a question version to one passage version.
+- A passage has **no topic column**: its topic is its questions' own. So a taxonomy merge moves a set together with its
+  questions, and 190 adds no link into the topic tree. The topic merge function stays exactly as 168 left it
+  (TAXONOMY-MERGE-FK-CLASSIFIED found this: a link into the tree would have stopped every topic merge until it was
+  classified).
+- The set functions are `fn_import_passage_set`, `fn_transition_passage_set`, `fn_publish_passage_set` and
+  `fn_save_passage_set`, plus small helpers. All of them are SECURITY INVOKER with EXECUTE for the service role only. **No
+  SECURITY DEFINER**, so there is no SECDEF allow-list change.
+- Guards:
+  - a question of a set changes only through the set functions (`QF_PASSAGE_SET_ONLY`);
+  - a published passage version is frozen (its text, its questions, and PUBLISHED → SUPERSEDED only);
+  - a passage version cannot be deleted.
+- A question of a set is **not servable** in P1.
+- Existing questions are not touched. The 2,000-character limit for normal questions is unchanged.
+
+**Importer:**
+- Columns `passage_key` and `passage_text`. The text goes on the first row of the set only, with the past paper (decision 10:
+  the questions inherit it). `passage_title` and `passage_kind` (reading / cloze) are optional.
+- Limits: 100–6,000 characters, 2–10 questions, key ≤ 32 characters.
+- The rows of a set must sit together.
+- One bad row skips its whole set with a plain reason ("Set RC-2 is skipped because of row 6."); the other sets and the
+  single rows still import.
+- Import slices never cut a set. The gate found one case: a set longer than a small slice that starts that slice. It is
+  fixed in `sliceBounds`.
+- The duplicate check reads the passage. "Blank 1" in two different passages is not a duplicate; the same passage twice is
+  refused; a normal duplicate is still refused.
+
+**Review** (the mockup's drawer):
+- The Review list shows one row per set ("Set · 5"). The set's questions are left out of the bulk actions and of J / K.
+- The drawer shows the passage once and then its questions (number, question text, right answer; each opens to show its
+  options and explanation).
+- Approve, send back, reject and publish act on the whole set.
+- Edit: a draft changes in place. A published set gets a new set version, and the old one is superseded when the new one is
+  published.
+- Two small deviations from the mockup:
+  - the checklist has **7** checks (a passage check plus the six of one question; the database requires all seven), where
+    the mockup shows 4 lines;
+  - the note under a draft reads "Edit changes the passage and its questions together."
+
+**Students:** nothing new. On top of the servable check, the student selections leave a question of a set out:
+- practice (2 queries);
+- public stats (2);
+- adaptive remediation (2);
+- adaptive selection;
+- the Daily 10Q pool.
+
+### 10.2 Gates
+
+- **PASSAGE-GROUPS-P1** (new, CI offline list): `scripts/test_passage_groups_p1.cjs` PG-01…PG-09, each with negative
+  controls:
+  - set all-or-none;
+  - broken contiguity;
+  - cross-passage "Blank 1" is not a duplicate;
+  - 500 random slice layouts;
+  - publish together;
+  - immutability and no SECDEF (SQL text);
+  - no student read path;
+  - guarded actions;
+  - plain messages.
+- **Local copy:** `scripts/db/test-passage-groups-local.cjs` runs **27/27** on a throwaway PostgreSQL at 127.0.0.1. It
+  covers P-1…P-10 (apply, import, transitions, publish together, edit = new version, rollback) and the negative controls
+  N-1…N-3.
+- **PASSAGE-GROUPS-P1-LIVE** (new, CI live shard dbtail): the same file with `--live`.
+  - It refuses to run unless 190 is already applied; it applies nothing.
+  - It uses the QA exam, the permanent QA bank topic (166) and the QA admin.
+  - It runs the P-1 read checks (rights, RLS, servable) and P-2…P-9, each in one rolled-back transaction.
+  - P-10 and N-* run on the local copy only, because they run DDL.
+- Other results: the offline list on Node 20, and server-checks in all 4 modes, both on the final commit (§10.6).
+
+### 10.3 Gate changes that need your OK
+
+Security / data-integrity gates (named, as the brief asked):
+1. **R-08** `scripts/test_review_student_fixpack.cjs` (approve / publish rights):
+   - the approve paths now include `approveSet`, and the actions include `qfApproveSetAction` / `qfPublishSetAction`;
+   - new checks: a set is approved only with every check ticked and nothing blocking; publish refuses a set that is not
+     APPROVED before the database call; the second-reviewer rule applies; the set actions are guarded with questions.review /
+     questions.publish;
+   - **+5 negative controls**; 13/13.
+2. **QBKEY1 K-6** `scripts/test_qb_key1.cjs` (live; answer keys and servable):
+   - a question of a set is left out of "non-servable on a live question", like a time-sensitive one;
+   - new checks: a question of a set is never servable, and it still needs a valid answer key (no loosening).
+3. **ADMIN-UX-11 U-07** `scripts/test_admin_ux11.cjs` and **CF-IMAGES-HEALTH U-14** `scripts/test_cf_images_health.cjs`: the
+   same 5 byte pins re-pinned in both:
+   - `question-factory.actions.ts`;
+   - the CSV importer;
+   - the validation service;
+   - the admin service;
+   - the factory importer.
+   Each changed for the set work above; what they accept and refuse is checked by PASSAGE-GROUPS-P1.
+4. **SERVICE-ROLE-RPC-GRANTS** `scripts/secdef/service-role-rpcs.json` (which client calls which database function):
+   - the four set functions are pinned as service-role calls: `fn_import_passage_set` (importer),
+     `fn_transition_passage_set`, `fn_publish_passage_set` and `fn_save_passage_set` (admin service);
+   - one reviewed manual entry: the importer's call, the same client as its neighbour `fn_import_question_drafts`;
+   - 2/2. Its live twin SERVICE-ROLE-RPC-GRANTS-LIVE checks the grants after 190 is applied.
+
+Non-security pins (listed for the record):
+- SP-05: the studio's import allow-list adds `passage-set` and `passage-set-panel`.
+- The PUBLIC-STATS and F2 practice fakes learned `.is()`. PUBLIC-STATS has a set question in its world and +2 negative
+  controls.
+- IMAGE-SLOTS prompt helper, ROW-NUMBERS and IMPORTER-FIXPACK: the approved set lines (slices, columns, the passage after
+  the duplicate probes).
+- CI:
+  - the CI-SPEED-1-B gate pin: offline + live gate;
+  - CI-SUPPORT C-17 canon list;
+  - `live-gate-caps.json`;
+  - CI-LEAN-2: dbtail plan, QUESTIONS-QA group.
+  The live gate's **60 s is an estimate** (3 s on the local copy), with cap 180. At a 240 s cap dbtail would be 37 min, over
+  its 35. Re-pin both from the first dispatch.
+
+### 10.4 Release order (DB first, then code)
+
+The new student filters name `passage_version_id`, a column that exists only after 190. So:
+1. SIGNED-IN-DEVICES (189) is applied.
+2. Your **"go DB"**. Then CI-DB-WAIT, the backup (`pre-190 --resilient`, 100 % verified), one TLS check, dry-run, apply 190,
+   verify, ledger.
+3. After the apply, these live gates run locally, one at a time:
+   - PASSAGE-GROUPS-P1-LIVE;
+   - QBKEY1;
+   - the gates that call `fn_qf_version_is_servable`: FLAGS-LIVE, MOCK-MEDIUM-LIVE, MOCK-SAFETY-LIVE, PAY1-B2B-LIVE,
+     PAY1-B3-LIVE;
+   - SERVICE-ROLE-RPC-GRANTS-LIVE (the grants of the four set functions);
+   - the GATE-SEARCH-WIDE gates that scan every function body or policy.
+4. The read-only count (decision 6): `node scripts/db/passage-embedded-count.cjs`. It prints counts only, uses the
+   importer's own passage rule, and its result goes into this report.
+5. Your **"release"**: push in the queue, then one full live dispatch.
+
+190 is additive and safe for the code on main today: no set exists until the new importer creates one.
+
+### 10.5 Open points and follow-ups
+
+- **PASSAGE_NOTE** (your words, pinned by M-06) is unchanged. Proposed new words for when P1 is live: "This question
+  carries its passage. Put the passage once in passage_text on the first row of its set, and give every row of the set the
+  same passage_key."
+- The Bank has no "open this set" link yet; a set is edited from the Review drawer. A revision of one set question started
+  from the Bank is refused by the database (`QF_PASSAGE_SET_ONLY`), with the database's words. Follow-up: plain words and a
+  link to the set.
+- Content purge (169) does not know passages yet. It deletes a set's question versions and questions, but it leaves the
+  passage and its passage versions behind (190 refuses to delete a passage version). Follow-up before the next purge: a
+  purge path for passages.
+- Re-pin the live gate's time from the first dispatch (§10.3).
+
+### 10.6 Screenshots and checks
+
+Screenshots: fixture pages, invented passages, desktop 1440 + phone 390, in `docs/design/screens/passage-groups-p1/`:
+- importer sets (one ready, one skipped);
+- Review list with a set row;
+- the set drawer;
+- a question opened;
+- all checks ticked.

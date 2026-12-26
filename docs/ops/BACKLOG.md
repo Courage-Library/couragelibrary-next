@@ -148,7 +148,7 @@ Until then: the owner's dashboard raise of the per-IP limits (after OTP-ATTEMPT-
 against the direct-API path (an attacker calling Supabase's `/verify` directly is counted by their own address under that
 same limit): keep the raise modest.
 
-## PASSAGE-GROUPS (owner, 2026-12-26): one passage shared by a set of questions (SSC RC / cloze) — Step 0 reported (OPEN)
+## PASSAGE-GROUPS (owner, 2026-12-26): one passage shared by a set of questions (SSC RC / cloze) — P1 BUILT, local (190 waits for "go DB" after 189; push on "release")
 
 Today each CSV row repeats the whole passage in `question_text` and rows over 2,000 characters are skipped. Step 0
 (read-only): docs/ops/PASSAGE_GROUPS_STEP0.md. Proposed: `passages` + `passage_versions`, link on
@@ -156,8 +156,12 @@ Today each CSV row repeats the whole passage in `question_text` and rows over 2,
 block; importer `passage_key` + `passage_text` (first row only), all or none per set. P1 = model + importer + admin review
 (**migration 190**, served nowhere); P2 = mock/practice display (**migration 192**). Owner answered all of §8 on 26 Dec
 (report §9: one-set review, set skipped on a bad row, contiguous rows, no passage images in P1, desktop two-column exception
-to EXAM_UX_V1 §1.2, max sets per section = per-pattern setting with default 2). **Not building yet:** the architect's P1 + P2
-mockup goes to the owner first (#127), then "go".
+to EXAM_UX_V1 §1.2, max sets per section = per-pattern setting with default 2). Mockup approved (rule 127) and "go" for P1 on
+26 Dec. **P1 BUILT, local** (branch feat/passage-groups-p1, report §10): migration 190, importer sets, Review drawer for a
+set, gates PASSAGE-GROUPS-P1 (offline) + PASSAGE-GROUPS-P1-LIVE (dbtail) + the local-copy gate 27/27. Four security /
+data-integrity gate changes wait for the owner's OK (R-08, QBKEY1 K-6, U-07 re-pin, SERVICE-ROLE-RPC-GRANTS pin). **Order:** 189 applied → "go DB" →
+190 applied + live gates + read-only count → "release" → one full dispatch. Follow-ups in §10.5 (Bank link to a set, purge
+path for passages, live time re-pin). P2 (192) later.
 **Migration numbers (owner, 2026-12-26):** 190 = PASSAGE-GROUPS P1; **191** = Extra e-mail; **192** = PASSAGE-GROUPS P2.
 
 ## MIGRATION-NUMBERS (owner, 2026-12-25): 186 = OTP-ATTEMPT-LIMIT; ONBOARD-FIX-1 Part B = 187 (profile data) + 188 (deletion)

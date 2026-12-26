@@ -541,17 +541,20 @@ async function allUnavailable(mods, load) {
       // REVIEW-STUDENT-FIXPACK (owner, 2026-12-17): re-pinned — review / publish actions only (via, review session, two admin-only
       // fast-review actions); the import actions are unchanged; gate: test_review_student_fixpack.cjs
       // RBAC-FIX R-A: re-pinned (guard names its permission) — every changed line is a guardAdminAction({ permission }) call
-      'actions/question-factory.actions.ts': '7b17aa46612e454e',
+      // PASSAGE-GROUPS P1 (owner OK needed, 26 Dec 2026; migration 190): these five re-pinned — passage sets (guarded set actions,
+      // passage columns + whole-set import, the passage in the duplicate check + set limits, the set Review drawer); one question's
+      // import is unchanged — gate: test_passage_groups_p1.cjs + db/test-passage-groups-local.cjs (same five as ADMIN-UX-11 U-07)
+      'actions/question-factory.actions.ts': '40410f9af484c6f3', // PASSAGE-GROUPS P1
       // IMPORTER-FIXPACK (owner, 2026-12-17): re-pinned — exam by name or slug (F3/F17), the duplicate rule of migration 175 (options +
       // right answer), the raw CSV row text for "incomplete row" (F8); gate: test_importer_fixpack.cjs + db/test-importer-fixpack-local.cjs
-      'services/question-factory/question-csv-importer.service.ts': '3fb0fb5014366b13',
-      'services/question-factory/question-validation.service.ts': '39bec20f997b0270',
+      'services/question-factory/question-csv-importer.service.ts': '3c4498053dd3b4bd', // PASSAGE-GROUPS P1
+      'services/question-factory/question-validation.service.ts': '13dad88e8da32965', // PASSAGE-GROUPS P1
       // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only the edit / revision functions changed (stored exam, kept authoring
       // data; gate: test_question_edit_fix.cjs); import, review and publish are as on main 44ec9a37
       // REVIEW-STUDENT-FIXPACK (owner, 2026-12-17): re-pinned — only the review / publish part; the import part is as on main bae51cb4
       // RBAC-FIX R-A: re-pinned (guard names its permission) — only requireAdmin(): the guard key list + the internal label from can()
-      'services/question-factory/admin-question-factory.service.ts': '12315bf4b547eae0',
-      'services/question-factory/question-factory-importer.service.ts': 'ec264d73c5ba71b2',
+      'services/question-factory/admin-question-factory.service.ts': 'db102b66a6f6c01b', // PASSAGE-GROUPS P1
+      'services/question-factory/question-factory-importer.service.ts': 'b18dcbd4bae4af53', // PASSAGE-GROUPS P1
       'services/question-factory/question-prompt-builder.service.ts': '248587bff05da43f',
       'lib/admin/bulk-importer.ts': 'dd20d00d09d9e06c', // RBAC-FIX R-A: re-pinned (guard names its permission) — the one guard line
       'lib/admin/csv-parser.ts': '9fc864739c59b8a2',

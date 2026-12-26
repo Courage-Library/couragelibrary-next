@@ -363,7 +363,7 @@ const check = (name, ok, detail = '') => {
     };
     const denied = [];
     for (const role of ['anon', 'authenticated']) {
-      for (const s of ['select 1 from public.passages limit 1', 'select 1 from public.passage_versions limit 1', `insert into public.passages (exam_id, canonical_topic_id, kind) values ('${exam.id}', '${topic.id}', 'reading')`, `select public.fn_import_passage_set('{}'::jsonb, '${actor}'::uuid)`]) {
+      for (const s of ['select 1 from public.passages limit 1', 'select 1 from public.passage_versions limit 1', `insert into public.passages (exam_id, kind) values ('${exam.id}', 'reading')`, `select public.fn_import_passage_set('{}'::jsonb, '${actor}'::uuid)`]) {
         denied.push(/permission denied/.test((await asRole(role, s)) || ''));
       }
     }

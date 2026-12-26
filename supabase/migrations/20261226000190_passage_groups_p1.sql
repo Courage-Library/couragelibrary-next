@@ -1,7 +1,9 @@
 -- =====================================================================================================================
 -- 190 PASSAGE-GROUPS P1 (owner "go", 26 Dec 2026; Step 0 docs/ops/PASSAGE_GROUPS_STEP0.md §2 + owner decisions §9).
 --   One passage (a reading-comprehension or cloze text) saved ONCE and shared by a set of 2–10 questions.
---   NEW   passages            the set's identity (exam, topic, kind, status)
+--   NEW   passages            the set's identity (exam, kind, status). No topic column: the topic is its questions' own
+--                             (questions.canonical_topic_id), so a taxonomy merge moves a set with its questions and 190 adds
+--                             no foreign key into the tree (fn_taxonomy_merge_nodes stays as 168 left it)
 --         passage_versions    the passage's immutable versions (text 100–6,000 characters, language, the CSV's passage_key,
 --                             the past paper it came from — its questions inherit it — review record)
 --         question_versions.passage_version_id + passage_position   a question version belongs to ONE passage version, at a
@@ -14,7 +16,7 @@
 --         outside DRAFT / CHANGES_REQUESTED exactly like a question version
 --   CHANGED (one body) fn_qf_version_is_servable: a question of a passage set is not servable in P1 — mocks, practice
 --         answers, Memory Lock, drills and battles never take one (P2 = migration 192 lifts this with the passage display)
---   UNCHANGED: fn_import_question_drafts, fn_update_question_draft, fn_create_question_revision, fn_transition_question_version,
+--   UNCHANGED: the one-question import function (its migrations stay as CF-IMAGES-HEALTH U-14 pins them), fn_update_question_draft, fn_create_question_revision, fn_transition_question_version,
 --         fn_publish_question_version, fn_qf_assert_item_shape (the 2,000-character limit of a normal question), the checksum
 --         function and every existing row. NO existing row is written.
 --   Security: RLS ON for both tables with NO policy; anon + authenticated have no privilege; service_role only. Every new
@@ -57,7 +59,6 @@ $pre$;
 CREATE TABLE public.passages (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     exam_id UUID NOT NULL REFERENCES public.exams(id) ON DELETE RESTRICT,
-    canonical_topic_id UUID NOT NULL REFERENCES public.canonical_taxonomy_nodes(id) ON DELETE RESTRICT,
     kind TEXT NOT NULL CHECK (kind IN ('reading', 'cloze')),
     status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'review', 'published', 'archived')),
     created_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
@@ -235,8 +236,8 @@ BEGIN
         END IF;
         RETURN NEW;
     END IF;
-    IF NEW.exam_id IS DISTINCT FROM OLD.exam_id OR NEW.canonical_topic_id IS DISTINCT FROM OLD.canonical_topic_id OR NEW.kind IS DISTINCT FROM OLD.kind THEN
-        RAISE EXCEPTION 'QF_IMMUTABLE_VERSION: the exam, topic and kind of a passage cannot change';
+    IF NEW.exam_id IS DISTINCT FROM OLD.exam_id OR NEW.kind IS DISTINCT FROM OLD.kind THEN
+        RAISE EXCEPTION 'QF_IMMUTABLE_VERSION: the exam and kind of a passage cannot change';
     END IF;
     IF NEW.status IS DISTINCT FROM OLD.status AND COALESCE(current_setting('app.qf_passage_set_write', true), '') <> 'on' THEN
         RAISE EXCEPTION 'QF_LIFECYCLE_VIOLATION: a passage changes status only through the set functions';
@@ -456,8 +457,8 @@ BEGIN
         COALESCE(p_set->'gate_report', '{}'::jsonb) || jsonb_build_object('passage_key', v_key), p_actor
     ) RETURNING id INTO v_batch_id;
 
-    INSERT INTO public.passages (exam_id, canonical_topic_id, kind, status, created_by)
-    VALUES (v_exam_id, v_topic_id, v_kind, 'draft', p_actor)
+    INSERT INTO public.passages (exam_id, kind, status, created_by)
+    VALUES (v_exam_id, v_kind, 'draft', p_actor)
     RETURNING id INTO v_passage_id;
 
     INSERT INTO public.passage_versions (

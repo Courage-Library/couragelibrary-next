@@ -1,7 +1,8 @@
 -- Rollback for 190 PASSAGE-GROUPS P1 (supabase/migrations/20261226000190_passage_groups_p1.sql) — removes the two passage
 -- tables, the link columns, the three guards and the six set functions, and restores fn_qf_version_is_servable exactly as 174
 -- left it (body copied from migration 174; the proof below compares its md5 with the preflight's).
--- ROLLBACK-CHAIN: run first: none (192 P2, when it exists, is rolled back before this one)
+-- ROLLBACK-CHAIN: run first: none
+-- (192 P2, when it exists, is rolled back before this one)
 -- DATA: refused while ANY passage row exists — a set imported after 190 would lose its passage. Delete those sets first (owner
 --   decision; the content purge of 169 does not know passages), then roll back. Deploy the code from before 190 FIRST: the 190
 --   code reads question_versions.passage_version_id.

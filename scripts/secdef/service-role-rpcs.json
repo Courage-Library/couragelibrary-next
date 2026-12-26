@@ -77,6 +77,10 @@
       "client": "service_role",
       "why": "QuestionFactoryImporterService.run({ supabase }): ctx.supabase (admin-question-factory ctx = createAdminServerSupabaseClient()) and app/(site)/admin/actions.ts (createAdminServerSupabaseClient())"
     },
+    "services/question-factory/question-factory-importer.service.ts::fn_import_passage_set": {
+      "client": "service_role",
+      "why": "PASSAGE-GROUPS P1 (migration 190; owner OK needed): the same run({ supabase }) as fn_import_question_drafts — a passage set goes through the same guarded import path (createAdminServerSupabaseClient()); EXECUTE for service_role only"
+    },
     "services/account-deletion.service.ts::fn_account_deletion_status": {
       "client": "session",
       "why": "the signed-in user's own client: every caller (delete / confirm pages + action, restore page + actions) passes createServerSupabaseClient(); auth.uid() inside (181, authenticated only)"
@@ -214,9 +218,13 @@
     "service_role\tservices/prompts/prompt-template.service.ts\tfn_prompt_template_activate",
     "service_role\tservices/prompts/prompt-template.service.ts\tfn_prompt_template_save_draft",
     "service_role\tservices/question-factory/admin-question-factory.service.ts\tfn_create_question_revision",
+    "service_role\tservices/question-factory/admin-question-factory.service.ts\tfn_publish_passage_set",
     "service_role\tservices/question-factory/admin-question-factory.service.ts\tfn_publish_question_version",
+    "service_role\tservices/question-factory/admin-question-factory.service.ts\tfn_save_passage_set",
+    "service_role\tservices/question-factory/admin-question-factory.service.ts\tfn_transition_passage_set",
     "service_role\tservices/question-factory/admin-question-factory.service.ts\tfn_transition_question_version",
     "service_role\tservices/question-factory/admin-question-factory.service.ts\tfn_update_question_draft",
+    "service_role\tservices/question-factory/question-factory-importer.service.ts\tfn_import_passage_set",
     "service_role\tservices/question-factory/question-factory-importer.service.ts\tfn_import_question_drafts",
     "service_role\tservices/question-factory/question-factory-importer.service.ts\tfn_qf_find_exact_duplicates",
     "service_role\tservices/questions/subtopic-map.service.ts\tfn_question_subtopic_apply",
