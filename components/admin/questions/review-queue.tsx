@@ -938,18 +938,18 @@ function SetQueueRow({ item, onOpen }: { item: QuestionReviewQueueItem; onOpen: 
             <span className="font-semibold text-fg">{set.key}</span>
             <span className="text-fg">· {label}</span>
           </span>
-          <span className="mt-0.5 block text-[12.5px] text-fg-secondary">
+          <span className="mt-0.5 block text-caption text-fg-secondary">
             {item.topicName ?? "No topic"}
             {set.pastPaper ? ` · ${set.pastPaper}` : ""}
           </span>
-          <span className="mt-1 flex flex-wrap items-center gap-1 text-[12.5px] text-fg-secondary sm:hidden">
+          <span className="mt-1 flex flex-wrap items-center gap-1 text-caption text-fg-secondary sm:hidden">
             <SquareTag tone={stageTone(set.lifecycleStatus)}>{STAGE_LABEL[set.lifecycleStatus] ?? set.lifecycleStatus}</SquareTag>
           </span>
         </button>
       </td>
       <td className="hidden whitespace-nowrap px-3 py-2 align-top text-fg-secondary sm:table-cell">
         {ORIGIN_LABEL[item.origin] ?? "Older question"}
-        <span className="block text-[12.5px]">{fmtDate(item.createdAt)}</span>
+        <span className="block text-caption">{fmtDate(item.createdAt)}</span>
       </td>
       <td className="hidden px-3 py-2 align-top sm:table-cell">
         <SquareTag tone={stageTone(set.lifecycleStatus)}>{STAGE_LABEL[set.lifecycleStatus] ?? set.lifecycleStatus}</SquareTag>

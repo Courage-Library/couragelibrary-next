@@ -187,7 +187,8 @@
   "AUTH-FRAME-1",
   "AUTH-FRAME-1-SELFTEST",
   "IMPORTER-MESSAGES",
-  "SIGNED-IN-DEVICES"
+  "SIGNED-IN-DEVICES",
+  "PASSAGE-GROUPS-P1"
  ],
  "offline_before": [
   "CI-SUPPORT",
@@ -892,6 +893,10 @@
   "QUESTION-SUBTOPIC-MAP-LIVE": {
    "job": "live-gates (dbtail, 45)",
    "passed": 14
+  },
+  "PASSAGE-GROUPS-P1-LIVE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 20
   },
   "TAXONOMY-MERGE-FK-CLASSIFIED-LIVE": {
    "job": "live-gates (dbtail, 45)",

@@ -13,10 +13,10 @@ import { checksAt } from "@/lib/admin/import-rows";
 import type { BulkImportQuestionRecord } from "@/app/(site)/admin/actions";
 import type { PickerExam } from "@/lib/admin/exam-picker-core";
 import type { AdminCategoryItem, AdminQuestionHierarchyItem, AdminQuestionSummaryKPIs, AdminQuestionTaxonomy, AdminSectionItem } from "@/services/admin.service";
-import type { QuestionGateId, QuestionGateReport, QuestionImportResult, QuestionItemGateReport, QuestionReviewQueueItem } from "@/types/question-factory";
+import type { QuestionGateId, QuestionGateReport, QuestionImportResult, QuestionItemGateReport, QuestionPassageSetDetail, QuestionReviewQueueItem, QuestionVersionDetail } from "@/types/question-factory";
 
 /** ADMIN-UX-11 screenshot fixture data — every id, title and question below is invented (no people, no real rows). */
-export type FixtureScreen = "bank" | "panel" | "type" | "generate" | "bulk1" | "bulk2" | "bulk3" | "bulk4" | "bulk5" | "bulk6" | "bulk7" | "bulk8" | "bulk9" | "bulk10" | "bulk11" | "bulk12" | "bulk13" | "bulk14" | "review" | "review-panel";
+export type FixtureScreen = "bank" | "panel" | "type" | "generate" | "bulk1" | "bulk2" | "bulk3" | "bulk4" | "bulk5" | "bulk6" | "bulk7" | "bulk8" | "bulk9" | "bulk10" | "bulk11" | "bulk12" | "bulk13" | "bulk14" | "bulk15" | "review" | "review-panel" | "review-set" | "review-set-panel";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -389,6 +389,62 @@ const imDryRun = async (rows: BulkImportQuestionRecord[]) => {
   const errors = rows.flatMap((r, i) => ((r.question_text ?? "").length > 2000 ? [`Row ${i + 1}: ${TOO_LONG}`] : []));
   return { success: errors.length === 0, inserted: rows.length - errors.length, failed: errors.length, errors, warnings: [] };
 };
+// PASSAGE-GROUPS P1 (mockup, rule 127): an invented reading passage of 5 questions (ready), an invented cloze set of 5 whose
+// 4th question has no answer (the whole set is skipped), and plain rows. bulk15 = step 3; review-set(-panel) = the set in Review.
+const RC_TEXT = [
+  "The old canal that runs past the edge of our town was dug two hundred years ago to carry grain to the river port. For most of its life it was busy from dawn to dusk: flat boats drawn by horses moved slowly along it, and small trades grew up on its banks to serve the boatmen. Blacksmiths, rope makers and tea sellers all depended on its steady traffic.",
+  "When the railway arrived, the canal lost its purpose almost overnight. Goods that had taken three days by water now took three hours by train. The boats were sold or left to rot, the locks were closed, and the water turned green and still. For half a century people treated the canal as a nuisance, and several plans were made to fill it in and build a road on top.",
+  "None of those plans was carried out, mostly because nobody wanted to pay for them. Then, about fifteen years ago, a group of volunteers began to clear the towpath on weekends. They pulled out rubbish, cut back the weeds and repaired two of the old locks with their own hands. Their work drew walkers, then cyclists, then families with picnic baskets.",
+  "Today the canal is one of the most loved places in the district. Herons stand in its shallows, children learn to row on its quieter stretches, and the former tea stall by the second lock has reopened. The story of the canal shows that a thing which has lost its first use need not be useless; it may simply be waiting for a new one.",
+].join("\n\n");
+const CLOZE_TEXT = "Every morning the small bakery on the corner (1) its doors at six. The baker, a quiet man who had learned the trade from his father, (2) the first loaves out of the oven just as the street began to wake. Office workers, students and old neighbours stood in a line that (3) past the flower shop. Nobody seemed to mind the wait, because the smell of fresh bread made the minutes pass (4). When the last loaf was sold, usually before noon, the baker would sweep the floor, count the money and (5) a note on the door: back tomorrow.";
+const RC_Q: Array<[string, string[], string, string]> = [
+  ['The word "steady" in the passage most nearly means…', ["sudden", "regular", "noisy", "costly"], "B", 'The trades "depended on its steady traffic": traffic that came all day, every day, so "regular" fits; the other words do not describe traffic that people could rely on.'],
+  ["What is the main idea of the second paragraph?", ["The railway was faster than any boat.", "The locks were closed by the town.", "The railway made the canal useless for trade.", "People wanted a road beside the canal."], "C", "The paragraph explains how goods moved to the railway and the canal lost its purpose; the other options are details or are not stated."],
+  ["Why were the plans to fill in the canal never carried out?", ["The volunteers stopped them.", "Nobody wanted to pay for them.", "The herons were protected.", "The locks were too old."], "B", 'The third paragraph says the plans failed "mostly because nobody wanted to pay for them".'],
+  ["Who first began to clear the towpath?", ["The town council", "A group of volunteers", "The railway company", "The tea sellers"], "B", "The third paragraph says a group of volunteers began to clear the towpath on weekends."],
+  ["Which title suits the passage best?", ["A Canal Waiting for a New Use", "How to Build a Lock", "The Fastest Way to Carry Grain", "Herons of Our District"], "A", "The last sentence gives the lesson of the whole passage: a thing that lost its first use may be waiting for a new one."],
+];
+const CLOZE_Q: Array<[string, string[], string]> = [
+  ["opened", "opens", "opening", "open"],
+  ["pulled", "pulls", "pulling", "pull"],
+  ["stretched", "stretches", "stretching", "stretch"],
+  ["quickly", "quick", "quicker", "quickest"],
+  ["left", "leave", "leaving", "leaves"],
+].map((opts, k) => [`Blank (${k + 1}): Choose the word that fits the blank.`, opts, k === 4 ? "B" : "A"]);
+const SET_FIELDS = [...EN_FIELDS, "exam_date", "shift", "passage_key", "passage_text", "passage_title", "passage_kind"];
+const plainRow = (stem: string, options: string[], answer: string, topic: string, extra: Record<string, string> = {}) => ({ ...EN_ROWS[0], question_text: stem, options: JSON.stringify(Object.fromEntries(options.map((t, k) => ["ABCD"[k], t]))), correct_answer: answer, topic, explanation: EXPLAINED, ...extra });
+const SET_ROWS: Array<Record<string, string>> = [
+  ...EN_ROWS.slice(0, 3).map((r) => ({ ...r, explanation: EXPLAINED })),
+  ...RC_Q.map(([stem, opts, key], k) => plainRow(stem, opts, key, "Synonyms", k === 0 ? { pyq_year: "2026", pyq_source: "SSC CGL", exam_date: "7 Oct 2026", shift: "3", passage_key: "RC-12", passage_text: RC_TEXT, passage_title: "The old canal", passage_kind: "reading" } : { passage_key: "RC-12" })),
+  ...CLOZE_Q.map(([stem, opts, key], k) => plainRow(stem, opts, k === 3 ? "" : key, "Antonyms", k === 0 ? { passage_key: "CLOZE-07", passage_text: CLOZE_TEXT, passage_kind: "cloze" } : { passage_key: "CLOZE-07" })),
+  plainRow('Select the most appropriate synonym of "candid".', ["frank", "secret", "careful", "proud"], "A", "Synonyms"),
+];
+const SET_CHECKS = SET_ROWS.map((r) => classifyRow(r.correct_answer ? "" : `${G1}correctKey must be one of A, B, C, D.${FOLLOW_ON}`));
+const setDryRun = async (rows: BulkImportQuestionRecord[]) => {
+  await new Promise((r) => setTimeout(r, 400));
+  const errors = rows.flatMap((r, i) => (r.correct_answer ? [] : [`Row ${i + 1}: ${G1}correctKey must be one of A, B, C, D.${FOLLOW_ON}`]));
+  return { success: errors.length === 0, inserted: rows.length - errors.length, failed: errors.length, errors, warnings: [] };
+};
+const RC_PV = id(950);
+const RC_REF = { passageVersionId: RC_PV, key: "RC-12", kind: "reading" as const, title: "The old canal", lifecycleStatus: "DRAFT" as const, questionCount: 5, position: 1, pastPaper: "PYQ · SSC CGL 2026 · 7 Oct · Shift 3" };
+const RC_ITEMS: QuestionReviewQueueItem[] = RC_Q.map(([stem], k) => ({
+  versionId: id(960 + k), questionId: id(970 + k), versionNumber: 1, stemPreview: stem, difficulty: "medium", language: "en", lifecycleStatus: "DRAFT", origin: "CSV_IMPORT",
+  topicId: id(26), topicName: "Reading comprehension", importBatchId: id(704), createdAt: "2026-12-26T06:30:00Z", passageSet: { ...RC_REF, position: k + 1 },
+}));
+const SET_REVIEW: QuestionReviewQueueItem[] = [...RC_ITEMS, ...REVIEW.slice(0, 3)];
+const fixtureSet = async (): Promise<{ success: boolean; data: QuestionPassageSetDetail }> => ({
+  success: true,
+  data: {
+    passageVersionId: RC_PV, key: "RC-12", kind: "reading", title: "The old canal", lifecycleStatus: "DRAFT", versionNumber: 1, isCurrent: true, language: "en",
+    passageText: RC_TEXT, questionCount: 5, pastPaper: RC_REF.pastPaper, reviewNotes: null, blocking: [],
+    questions: RC_ITEMS.map((it, k): QuestionVersionDetail => ({
+      ...it, stem: RC_Q[k][0], imageUrl: null, options: RC_Q[k][1].map((text, o) => ({ key: "ABCD"[o], text, imageUrl: null })), correctKey: RC_Q[k][2], explanationMd: RC_Q[k][3],
+      authoringMetadata: { sourceType: "PYQ" }, contractVersion: null, contextHash: null, reviewedBy: null, reviewedAt: null, reviewNotes: null, gateReport: null, publishedAt: null, isCurrent: true,
+      pastPaperTag: RC_REF.pastPaper, explanationIsAi: false, rightPct: null, timeSensitive: false,
+    })),
+  },
+});
 const BULK_RECENT: RecentImport[] = [
   { key: "r1", at: "2026-12-15T06:12:00Z", examTitle: "SSC GD Constable", sectionName: "Reasoning", count: 40, approved: 36, batchIds: [id(711)], mine: true },
   { key: "r2", at: "2026-12-14T09:40:00Z", examTitle: "SSC CGL", sectionName: "English", count: 25, approved: 25, batchIds: [id(712)], mine: false },
@@ -474,6 +530,21 @@ export function QuestionsFixture({ screen, storage }: { screen: FixtureScreen; s
         preload={{ tab: "csv", examSlug: "ssc-cgl", sectionId: id(802), csv: toCsv(EN_FIELDS, clean ? IM_CLEAN : IM_ROWS), checks: clean ? IM_CLEAN.map(() => classifyRow("")) : IM_CHECKS, vocab: EN_VOCAB, dryRun: imDryRun }}
       />
     );
+  }
+  if (screen === "bulk15") {
+    return (
+      <AdminBulkImportStudio
+        categories={CATS}
+        sections={[...SECS, EN_SECTION]}
+        pickerExams={PICKER}
+        initialRecent={BULK_RECENT}
+        uploadImage={fixtureUpload(storage)}
+        preload={{ tab: "csv", examSlug: "ssc-cgl", sectionId: id(802), csv: toCsv(SET_FIELDS, SET_ROWS), checks: SET_CHECKS, vocab: EN_VOCAB, dryRun: setDryRun }}
+      />
+    );
+  }
+  if (screen === "review-set" || screen === "review-set-panel") {
+    return <ReviewQueue items={SET_REVIEW} inReviewTotal={3} loadError={null} getItem={fixtureItem} getSet={fixtureSet} initialSetId={screen === "review-set-panel" ? RC_PV : null} />;
   }
   const en = EN_SETS[screen];
   if (en) {

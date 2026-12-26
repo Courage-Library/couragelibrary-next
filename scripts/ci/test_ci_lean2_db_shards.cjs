@@ -43,7 +43,7 @@ const OLD_DB_ORDER = ['QA-SESSION-PROBE', 'RLS', 'GAP2-4A', 'READERS', 'SYLIMPOR
   'EXAM-CATEGORIES-LIVE', 'COURSE-UX-1-LIVE', 'SYLLABUS-MAP-B1-LIVE', 'SYLLABUS-MAP-B2-LIVE', 'SYLLABUS-MAP-B3-READER-LIVE',
   'SINGLE-SOURCE-LIVE', 'EXAM-INTAKE-E1-LIVE', 'EXAM-INTAKE-E2-LIVE', 'TEST-CONTENT-155-LIVE', 'ADMIN-QA-EXCLUDE-LIVE',
   'PATTERN-INTAKE-P1-LIVE', 'MOCK-SAFETY-LIVE', 'SECTION-CHOICE-GROUP-LIVE', 'SYLLABUS-ALIAS-GUARD-LIVE', 'MOCK-MEDIUM-LIVE',
-  'QUESTION-SUBTOPIC-MAP-LIVE', 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE', 'SEC-HARDEN-167-LIVE', 'LOGO-UX1-E2E'];
+  'QUESTION-SUBTOPIC-MAP-LIVE', 'PASSAGE-GROUPS-P1-LIVE', 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE', 'SEC-HARDEN-167-LIVE', 'LOGO-UX1-E2E'];
 const DB_GROUP_SHARDS = ['db', 'dbtail'];
 const PROBE = 'QA-SESSION-PROBE';
 
@@ -52,6 +52,9 @@ const PROBE = 'QA-SESSION-PROBE';
 // QUESTION-SUBTOPIC-MAP-LIVE: still running after 84 s when 148469099987 was cancelled → its cap (240) is pinned;
 // TAXONOMY-MERGE-FK-CLASSIFIED-LIVE: never measured in CI (joined 2026-12-09) → its cap (180) is pinned.
 // SEC-HARDEN-167-LIVE: never measured in CI (joined 2026-12-10, migration 167) → its cap (240) is pinned.
+// PASSAGE-GROUPS-P1-LIVE: never measured in CI (joins with migration 190, dbtail after QUESTION-SUBTOPIC-MAP-LIVE): 60 s is an
+// ESTIMATE (the whole gate takes 3 s on the local copy) and its cap is 180 — at the cap dbtail would be 37 min (> 35);
+// re-pin both from the first dispatch after 190 (owner OK, PASSAGE-GROUPS P1).
 // TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE: never measured in CI (joined 2026-12-10, migration 168; db shard, before
 // EXAM-CATEGORIES-LIVE — dbtail has no room under 35 min) → its cap (240) is pinned.
 const MEASURED = {
@@ -63,7 +66,7 @@ const MEASURED = {
   'SINGLE-SOURCE-LIVE': 55, 'EXAM-INTAKE-E1-LIVE': 220, 'EXAM-INTAKE-E2-LIVE': 56, 'TEST-CONTENT-155-LIVE': 47,
   'ADMIN-QA-EXCLUDE-LIVE': 11, 'PATTERN-INTAKE-P1-LIVE': 106, 'MOCK-SAFETY-LIVE': 56, 'SECTION-CHOICE-GROUP-LIVE': 85,
   'SYLLABUS-ALIAS-GUARD-LIVE': 46, 'MOCK-MEDIUM-LIVE': 161, 'QUESTION-SUBTOPIC-MAP-LIVE': 240,
-  'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE': 180, 'SEC-HARDEN-167-LIVE': 240, 'LOGO-UX1-E2E': 79,
+  'PASSAGE-GROUPS-P1-LIVE': 60, 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE': 180, 'SEC-HARDEN-167-LIVE': 240, 'LOGO-UX1-E2E': 79,
   'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE': 240,
   // QA-STUDENT-SHARED: measured in dbfree — 30 s (dispatch 49100136062), 34 s (dispatch 49088011771); the larger is pinned
   'LESSON-PERF-B3-LIVE': 34,
@@ -83,7 +86,7 @@ const CAPS_PINNED = {
   'SYLLABUS-MAP-B3-READER-LIVE': 240, 'SINGLE-SOURCE-LIVE': 240, 'EXAM-INTAKE-E1-LIVE': 240, 'EXAM-INTAKE-E2-LIVE': 240,
   'TEST-CONTENT-155-LIVE': 240, 'ADMIN-QA-EXCLUDE-LIVE': 180, 'PATTERN-INTAKE-P1-LIVE': 240, 'MOCK-SAFETY-LIVE': 240,
   'SECTION-CHOICE-GROUP-LIVE': 240, 'SYLLABUS-ALIAS-GUARD-LIVE': 180, 'MOCK-MEDIUM-LIVE': 240,
-  'QUESTION-SUBTOPIC-MAP-LIVE': 240, 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE': 180, 'SEC-HARDEN-167-LIVE': 240, 'LOGO-UX1-E2E': 240,
+  'QUESTION-SUBTOPIC-MAP-LIVE': 240, 'PASSAGE-GROUPS-P1-LIVE': 180, 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE': 180, 'SEC-HARDEN-167-LIVE': 240, 'LOGO-UX1-E2E': 240,
   'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE': 240,
   'LESSON-PERF-B3-LIVE': 240,
 };
@@ -139,7 +142,9 @@ const CONFLICT_MAP = {
     objects: 'questions / question versions on the QA exam and QA topics, and QA_FIXTURE-topic questions on SSC CGL (MOCK-SAFETY; GAP2-4A / READERS negative controls) (fn_import_question_drafts, fn_publish_question_version, fn_transition_question_version)',
     // SEC-HARDEN-167-LIVE: QA questions on the QA exam / the 166 bank topic / its topic T, and on its own active copy of the QA exam
     // TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE: one QA question on its topic A and one on its fixture topic F (the QA exam)
-    gates: ['GAP2-4A', 'READERS', 'CA1-TAXONOMY-LIVE', 'MOCK-SAFETY-LIVE', 'MOCK-MEDIUM-LIVE', 'QUESTION-SUBTOPIC-MAP-LIVE', 'SEC-HARDEN-167-LIVE', 'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE'],
+    // PASSAGE-GROUPS-P1-LIVE: passage sets (passages / passage_versions + their question versions) on the QA exam and the 166
+    // bank topic (fn_import_passage_set / fn_transition_passage_set / fn_publish_passage_set / fn_save_passage_set), rolled back
+    gates: ['GAP2-4A', 'READERS', 'CA1-TAXONOMY-LIVE', 'MOCK-SAFETY-LIVE', 'MOCK-MEDIUM-LIVE', 'QUESTION-SUBTOPIC-MAP-LIVE', 'PASSAGE-GROUPS-P1-LIVE', 'SEC-HARDEN-167-LIVE', 'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE'],
   },
   'QA-USERS': {
     objects: 'user_profiles / auth.users rows of the QA users',

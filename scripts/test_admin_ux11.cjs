@@ -293,15 +293,19 @@ const PIN_FILES = {
   'app/(site)/admin/actions.ts': '2ae5958646e4f869',
   // REVIEW-STUDENT-FIXPACK (owner, 2026-12-17): re-pinned — qfApproveAction carries "via", qfGetFocusItemAction the review
   // session, + the two admin-only fast-review actions; gate: test_review_student_fixpack.cjs (R-04…R-08)
-  'actions/question-factory.actions.ts': '7b17aa46612e454e', // RBAC-FIX R-A: re-pinned (guard names its permission)
-  'services/question-factory/question-csv-importer.service.ts': '3fb0fb5014366b13',
-  'services/question-factory/question-validation.service.ts': '39bec20f997b0270',
+  // PASSAGE-GROUPS P1 (owner OK needed, 26 Dec 2026; migration 190): re-pinned — the 7 guarded set actions (question-factory.actions.ts),
+  // the passage columns + whole-set import (csv importer, factory importer), the passage in the duplicate check + the set limits
+  // (validation), the set Review drawer methods (admin service: listReviewQueue marks set members); one question's paths
+  // are unchanged — gate: scripts/test_passage_groups_p1.cjs (PG-01…PG-09) + db/test-passage-groups-local.cjs
+  'actions/question-factory.actions.ts': '40410f9af484c6f3', // RBAC-FIX R-A: re-pinned (guard names its permission); PASSAGE-GROUPS P1
+  'services/question-factory/question-csv-importer.service.ts': '3c4498053dd3b4bd', // PASSAGE-GROUPS P1
+  'services/question-factory/question-validation.service.ts': '13dad88e8da32965', // PASSAGE-GROUPS P1
   // QUESTION-EDIT-FIX (owner, 2026-12-16): re-pinned — only the edit / revision functions changed (stored exam, kept authoring
   // data; gate: test_question_edit_fix.cjs); import, review and publish are as on main 44ec9a37
   // REVIEW-STUDENT-FIXPACK (owner, 2026-12-17): re-pinned — only the review / publish part (plain messages, admin direct
   // approve, Approve all seen, bulk publish, viewed marks, F28 LANGUAGE subject); the import part is as on main bae51cb4
-  'services/question-factory/admin-question-factory.service.ts': '12315bf4b547eae0', // RBAC-FIX R-A: re-pinned (guard names its permission)
-  'services/question-factory/question-factory-importer.service.ts': 'ec264d73c5ba71b2',
+  'services/question-factory/admin-question-factory.service.ts': 'db102b66a6f6c01b', // RBAC-FIX R-A: re-pinned (guard names its permission); PASSAGE-GROUPS P1
+  'services/question-factory/question-factory-importer.service.ts': 'b18dcbd4bae4af53', // PASSAGE-GROUPS P1
   'services/question-factory/question-prompt-builder.service.ts': '248587bff05da43f',
   'lib/admin/bulk-importer.ts': 'dd20d00d09d9e06c', // RBAC-FIX R-A: re-pinned (guard names its permission)
   'lib/admin/csv-parser.ts': '9fc864739c59b8a2',

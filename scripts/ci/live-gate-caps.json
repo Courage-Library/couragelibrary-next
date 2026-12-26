@@ -362,6 +362,11 @@
       "measured": 15,
       "cap": 240
     },
+    "PASSAGE-GROUPS-P1-LIVE": {
+      "measured": 60,
+      "measured_note": "estimate, not a dispatch: 3 s for the whole gate on the local copy (27 checks incl. 11 applies of 190); re-pin from the first dispatch after 190",
+      "cap": 180
+    },
     "TAXONOMY-MERGE-FK-CLASSIFIED-LIVE": {
       "measured": 10,
       "cap": 180

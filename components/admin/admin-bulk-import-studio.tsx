@@ -1530,7 +1530,7 @@ Paste your questions below this line:`;
                 You can add these columns in any order: <span className="font-mono text-[12.5px]">{OPTIONAL_COLS.join(", ")}</span>. The share of right answers (right_pct) sets the difficulty: easy from 60, medium from 30, hard below.
               </p>
               <p className="mt-2 text-fg-secondary" data-bulk-set-help="">
-                A passage set (reading comprehension or cloze): give its 2 to 10 rows the same <span className="font-mono text-[12.5px]">passage_key</span>, side by side. The passage text (100 to 6,000 characters) goes in <span className="font-mono text-[12.5px]">passage_text</span> on the first row only, with the past paper; <span className="font-mono text-[12.5px]">passage_title</span> and <span className="font-mono text-[12.5px]">passage_kind</span> (reading or cloze) are optional. A set imports whole or not at all.
+                A passage set (reading comprehension or cloze): give its 2 to 10 rows the same <span className="font-mono text-caption">passage_key</span>, side by side. The passage text (100 to 6,000 characters) goes in <span className="font-mono text-caption">passage_text</span> on the first row only, with the past paper; <span className="font-mono text-caption">passage_title</span> and <span className="font-mono text-caption">passage_kind</span> (reading or cloze) are optional. A set imports whole or not at all.
               </p>
             </details>
           </StudioPanel>
@@ -2185,14 +2185,14 @@ interface SetState {
   skipped: boolean;
 }
 
-/** the set's row above its questions (mockup #127): key · kind · passage length · questions · state · past paper */
+/** the set's row above its questions (mockup, rule 127): key · kind · passage length · questions · state · past paper */
 function SetRow({ state, first }: { state: SetState; first: Record<string, string> }) {
   const { set } = state;
   const year = (first.pyq_year ?? "").trim();
   const paper = [year && `PYQ ${year}`, (first.exam_date ?? "").trim().replace(/\s*\d{4}$/, ""), (first.shift ?? "").trim() && `Shift ${(first.shift ?? "").trim()}`].filter(Boolean).join(" · ");
   return (
     <tr className={`max-md:block ${state.skipped ? "bg-danger-50" : "bg-primary-50"}`} data-bulk-set-row={state.skipped ? "skipped" : state.checked ? "ready" : "unchecked"}>
-      <td colSpan={6} className={`border-b border-line px-4 py-2 text-[13px] leading-5 text-fg max-md:block ${state.skipped ? "shadow-[inset_3px_0_0_var(--color-danger-700)]" : "shadow-[inset_3px_0_0_var(--color-primary-600)]"}`}>
+      <td colSpan={6} className={`border-b border-line px-4 py-2 text-caption leading-5 text-fg max-md:block ${state.skipped ? "shadow-[inset_3px_0_0_var(--color-danger-700)]" : "shadow-[inset_3px_0_0_var(--color-primary-600)]"}`}>
         <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
           <span className="font-semibold">Set {set.key}</span>
           <span>· {set.kind === "cloze" ? "Cloze" : "Reading comprehension"} · passage {set.text.length.toLocaleString("en-IN")} characters · {set.end - set.start} questions</span>

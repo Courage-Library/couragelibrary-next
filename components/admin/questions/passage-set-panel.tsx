@@ -19,7 +19,7 @@ import { UnderlineText } from "@/components/questions/underline-text";
 import { Dialog } from "@/components/ui/dialog";
 
 /**
- * PASSAGE-GROUPS P1 (owner "go", 26 Dec 2026; approved mockup #127, tab "P1 · Review a set") — the Review drawer of ONE
+ * PASSAGE-GROUPS P1 (owner "go", 26 Dec 2026; approved mockup, rule 127, tab "P1 · Review a set") — the Review drawer of ONE
  * passage set: the passage once, then its questions in order (number, question text, the right answer; open one to see its
  * options and explanation). Approve, reject and publish move the WHOLE set (fn_transition_passage_set /
  * fn_publish_passage_set); Edit changes the passage and its questions together — a published set gets a new version of the
@@ -31,7 +31,7 @@ type Res = { success?: boolean; ok?: boolean; error?: unknown; message?: unknown
 export type GetSet = (passageVersionId: string) => Promise<Res>;
 const readSet: GetSet = (id) => qfGetPassageSetAction(id) as Promise<Res>;
 
-const dangerAction = "adm-btn-danger focus-ring inline-flex min-h-11 items-center gap-1.5 rounded-control px-3 text-[14px] font-semibold text-danger-700 hover:bg-danger-50 disabled:cursor-not-allowed disabled:opacity-50";
+const dangerAction = "adm-btn-danger focus-ring inline-flex min-h-11 items-center gap-1.5 rounded-control px-3 text-body-sm font-semibold text-danger-700 hover:bg-danger-50 disabled:cursor-not-allowed disabled:opacity-50";
 const SET_CHECKS = [PASSAGE_SET_CHECK, ...QF_REVIEW_CHECKLIST_ITEMS] as ReadonlyArray<{ id: string; label: string }>;
 const nf = new Intl.NumberFormat("en-IN");
 
@@ -159,7 +159,7 @@ export function PassageSetPanel({
       footer={
         set && dialog !== "edit" ? (
           <div className="space-y-2" data-set-footer="">
-            {actionError && <p role="alert" className="text-[14px] font-semibold text-danger-700">{actionError}</p>}
+            {actionError && <p role="alert" className="text-body-sm font-semibold text-danger-700">{actionError}</p>}
             <div className="flex flex-wrap justify-end gap-2">
               {stage === "IN_REVIEW" && (
                 <>
@@ -186,22 +186,22 @@ export function PassageSetPanel({
         ) : undefined
       }
     >
-      {loadError && <p role="alert" className="text-[14px] font-semibold text-danger-700">{loadError}</p>}
-      {!set && !loadError && passageVersionId && <p className="text-[14px] text-fg-secondary">Loading…</p>}
+      {loadError && <p role="alert" className="text-body-sm font-semibold text-danger-700">{loadError}</p>}
+      {!set && !loadError && passageVersionId && <p className="text-body-sm text-fg-secondary">Loading…</p>}
 
       {set && dialog !== "edit" && (
         <div className="space-y-4" data-set-panel="">
           <div className="flex flex-wrap items-center gap-2">
             <SquareTag tone={stageTone(set.lifecycleStatus)}>{STAGE_LABEL[set.lifecycleStatus] ?? set.lifecycleStatus}</SquareTag>
             {set.versionNumber > 1 && <SquareTag tone="muted">Version {set.versionNumber}</SquareTag>}
-            {set.pastPaper && <span className="text-[13px] text-fg-secondary" data-set-past-paper="">{set.pastPaper} (applies to all {n})</span>}
+            {set.pastPaper && <span className="text-caption text-fg-secondary" data-set-past-paper="">{set.pastPaper} (applies to all {n})</span>}
           </div>
           {set.title && <h3 className="text-body-sm font-semibold text-cl-charcoal">{set.title}</h3>}
           <section aria-label="Passage">
-            <div className="max-h-[260px] overflow-auto whitespace-pre-wrap rounded-card border border-line bg-ink-50 p-3 text-[14.5px] leading-7 text-fg" tabIndex={0} data-set-passage="">
+            <div className="max-h-[260px] overflow-auto whitespace-pre-wrap rounded-card border border-line bg-ink-50 p-3 text-body-sm leading-7 text-fg" tabIndex={0} data-set-passage="">
               {set.passageText}
             </div>
-            <p className="mt-1 text-[12.5px] text-fg-secondary">{nf.format(set.passageText.length)} characters</p>
+            <p className="mt-1 text-caption text-fg-secondary">{nf.format(set.passageText.length)} characters</p>
           </section>
 
           <ol className="space-y-2" data-set-questions="">
@@ -211,31 +211,31 @@ export function PassageSetPanel({
           </ol>
 
           {set.blocking.length > 0 && approvable && (
-            <p className="text-[14px] font-semibold text-danger-700" data-set-blocking="">Approve is blocked: {set.blocking.join(" ")}</p>
+            <p className="text-body-sm font-semibold text-danger-700" data-set-blocking="">Approve is blocked: {set.blocking.join(" ")}</p>
           )}
           {set.reviewNotes && (
             <section>
               <h3 className="mb-1 text-body-sm font-semibold text-cl-charcoal">Reviewer notes</h3>
-              <p className="text-[14px] text-fg">{set.reviewNotes}</p>
+              <p className="text-body-sm text-fg">{set.reviewNotes}</p>
             </section>
           )}
           {approvable && (
             <fieldset className="space-y-1 rounded-card border border-line p-3" data-set-checklist="">
-              <legend className="px-1 text-[13px] font-semibold text-fg">Before you approve the set, check each one (for all {n} questions)</legend>
+              <legend className="px-1 text-caption font-semibold text-fg">Before you approve the set, check each one (for all {n} questions)</legend>
               {SET_CHECKS.map((c) => (
-                <label key={c.id} className="flex min-h-11 cursor-pointer items-center gap-2 text-[14px] text-fg">
+                <label key={c.id} className="flex min-h-11 cursor-pointer items-center gap-2 text-body-sm text-fg">
                   <input type="checkbox" checked={checklist[c.id] === true} onChange={(e) => setChecklist((prev) => ({ ...prev, [c.id]: e.target.checked }))} className="size-5 shrink-0" />
                   {c.label}
                 </label>
               ))}
             </fieldset>
           )}
-          <p className="text-[13px] text-fg-secondary" data-set-note="">
+          <p className="text-caption text-fg-secondary" data-set-note="">
             Approve and publish happen for the whole set.{" "}
             {stage === "PUBLISHED" ? "Editing any question or the passage creates a new version of the set." : "Edit changes the passage and its questions together."}
           </p>
-          {stage === "CHANGES_REQUESTED" && <p className="text-[13px] text-fg-secondary">Edit it to send it back to review.</p>}
-          {stage === "APPROVED" && <p className="text-[14px] text-fg-secondary">Approved and waiting to be published.</p>}
+          {stage === "CHANGES_REQUESTED" && <p className="text-caption text-fg-secondary">Edit it to send it back to review.</p>}
+          {stage === "APPROVED" && <p className="text-body-sm text-fg-secondary">Approved and waiting to be published.</p>}
         </div>
       )}
 
@@ -246,8 +246,8 @@ export function PassageSetPanel({
               <input id="ps-edit-note" value={editNote} onChange={(e) => setEditNote(e.target.value)} className={studioControl} />
             </StudioField>
           )}
-          {stage === "PUBLISHED" && <p className="text-[14px] text-fg">Saving makes a new version of the whole set as a draft. The published set stays as it is until the new version is published.</p>}
-          {actionError && <p role="alert" className="text-[14px] font-semibold text-danger-700">{actionError}</p>}
+          {stage === "PUBLISHED" && <p className="text-body-sm text-fg">Saving makes a new version of the whole set as a draft. The published set stays as it is until the new version is published.</p>}
+          {actionError && <p role="alert" className="text-body-sm font-semibold text-danger-700">{actionError}</p>}
           <SetEditor set={set} onCancel={() => setDialog(null)} onSave={saveEdit} isPending={isPending} needsNote={stage === "IN_REVIEW" && !editNote.trim()} />
         </div>
       )}
@@ -262,11 +262,11 @@ export function PassageSetPanel({
               else sendBack();
             }}
           >
-            <p className="text-[14px] text-fg-secondary">{dialog === "reject" ? `All ${n} questions of the set are rejected with it.` : `All ${n} questions go back with the set.`}</p>
+            <p className="text-body-sm text-fg-secondary">{dialog === "reject" ? `All ${n} questions of the set are rejected with it.` : `All ${n} questions go back with the set.`}</p>
             <StudioField label="Reason (required)" htmlFor="ps-reason">
               <textarea id="ps-reason" value={reason} onChange={(e) => setReason(e.target.value)} rows={3} required className={`${studioControl} py-2`} />
             </StudioField>
-            {actionError && <p role="alert" className="text-[14px] font-semibold text-danger-700">{actionError}</p>}
+            {actionError && <p role="alert" className="text-body-sm font-semibold text-danger-700">{actionError}</p>}
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setDialog(null)} className={studioQuietAction}>Cancel</button>
               <button type="submit" disabled={!reason.trim() || isPending} className={dialog === "reject" ? dangerAction : studioPrimaryAction}>
@@ -301,11 +301,11 @@ function SetQuestion({ q, n }: { q: QuestionVersionDetail; n: number }) {
     <li className="rounded-card border border-line" data-set-question="">
       <details>
         <summary className="focus-ring flex min-h-11 cursor-pointer items-start gap-2 rounded-card p-2.5">
-          <span className="shrink-0 rounded-control bg-ink-100 px-2 py-0.5 text-[13px] font-semibold text-fg">{n}</span>
-          <span className="min-w-0 flex-1 text-[14px] text-fg"><UnderlineText text={q.stemPreview} cut /></span>
+          <span className="shrink-0 rounded-control bg-ink-100 px-2 py-0.5 text-caption font-semibold text-fg">{n}</span>
+          <span className="min-w-0 flex-1 text-body-sm text-fg"><UnderlineText text={q.stemPreview} cut /></span>
           {q.correctKey ? <SquareTag tone="green">{q.correctKey}</SquareTag> : <SquareTag tone="red">No answer key</SquareTag>}
         </summary>
-        <div className="space-y-2 border-t border-line p-3 text-[14px]">
+        <div className="space-y-2 border-t border-line p-3 text-body-sm">
           <p className="whitespace-pre-wrap text-fg"><UnderlineText text={q.stem} /></p>
           <ul className="space-y-1">
             {q.options.map((o) => (
@@ -316,10 +316,10 @@ function SetQuestion({ q, n }: { q: QuestionVersionDetail; n: number }) {
             ))}
           </ul>
           <div>
-            <span className="text-[13px] font-semibold text-cl-slate">Explanation{q.explanationIsAi ? " · AI-written, not checked yet" : ""}</span>
+            <span className="text-caption font-semibold text-cl-slate">Explanation{q.explanationIsAi ? " · AI-written, not checked yet" : ""}</span>
             <p className="whitespace-pre-wrap text-fg"><UnderlineText text={q.explanationMd || "–"} /></p>
           </div>
-          <p className="text-[12.5px] text-fg-secondary">{q.topicName ?? "No topic"} · <span className="capitalize">{q.difficulty}</span></p>
+          <p className="text-caption text-fg-secondary">{q.topicName ?? "No topic"} · <span className="capitalize">{q.difficulty}</span></p>
         </div>
       </details>
     </li>
@@ -382,19 +382,19 @@ function SetEditor({
 
   return (
     <div className="space-y-4" data-set-editor="">
-      <p className="text-[13px] text-fg-secondary">Saving runs the checks again for every question, with its passage.</p>
+      <p className="text-caption text-fg-secondary">Saving runs the checks again for every question, with its passage.</p>
       <StudioField label="Passage title (optional)" htmlFor="ps-title">
         <input id="ps-title" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} className={studioControl} />
       </StudioField>
       <StudioField label={`Passage text (${nf.format(PASSAGE_MIN_CHARS)} to ${nf.format(PASSAGE_MAX_CHARS)} characters)`} htmlFor="ps-text">
         <textarea id="ps-text" value={text} onChange={(e) => setText(e.target.value)} rows={8} className={`${studioControl} py-2`} />
       </StudioField>
-      <p className={`text-[12.5px] ${lengthOk ? "text-fg-secondary" : "font-semibold text-danger-700"}`}>
+      <p className={`text-caption ${lengthOk ? "text-fg-secondary" : "font-semibold text-danger-700"}`}>
         {nf.format(length)} characters{lengthOk ? "" : ` — a passage needs ${nf.format(PASSAGE_MIN_CHARS)} to ${nf.format(PASSAGE_MAX_CHARS)}.`}
       </p>
       {qs.map((e, i) => (
         <fieldset key={e.position} className="space-y-2 rounded-card border border-line p-3">
-          <legend className="px-1 text-[13px] font-semibold text-fg">Question {e.position}</legend>
+          <legend className="px-1 text-caption font-semibold text-fg">Question {e.position}</legend>
           <StudioField label="Question text" htmlFor={`ps-stem-${e.position}`}>
             <textarea id={`ps-stem-${e.position}`} value={e.stem} onChange={(ev) => change(i, { stem: ev.target.value })} rows={2} className={`${studioControl} py-2`} />
           </StudioField>
@@ -402,7 +402,7 @@ function SetEditor({
             {e.options.map((o, k) => (
               <div key={o.key} className="flex items-center gap-2">
                 <input type="radio" name={`ps-correct-${e.position}`} checked={e.correctKey === o.key} onChange={() => change(i, { correctKey: o.key })} aria-label={`Option ${o.key} of question ${e.position} is correct`} className="size-5 shrink-0" />
-                <span aria-hidden="true" className="w-4 text-[13px] font-bold text-fg-secondary">{o.key}</span>
+                <span aria-hidden="true" className="w-4 text-caption font-bold text-fg-secondary">{o.key}</span>
                 <input value={o.text} aria-label={`Option ${o.key} of question ${e.position}`} onChange={(ev) => change(i, { options: e.options.map((p, m) => (m === k ? { ...p, text: ev.target.value } : p)) })} className={studioControl} />
               </div>
             ))}

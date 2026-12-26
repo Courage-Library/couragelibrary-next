@@ -118,8 +118,15 @@ const check = (name, ok, detail = '') => {
     console.log('BLOCKED: fn_qf_version_is_servable is not the 174 definition');
     process.exit(2);
   }
-  const [topic] = await q(`select t.id from public.topics t join public.canonical_taxonomy_nodes n on n.id = t.id where t.is_active and coalesce(n.metadata->>'source','') <> 'QA_FIXTURE' order by t.id limit 1`);
-  const [exam] = await q(`select e.id, e.slug from public.exams e join public.exam_categories ec on ec.id = e.category_id where not ec.is_internal and not e.require_subtopic_on_publish order by e.slug limit 1`);
+  // live: never a real row (LIVE-REAL-ROW-WRITES) — the QA exam and the permanent QA bank topic (migration 166: importing under
+  // it takes no taxonomy-scope lock, so it is safe next to the other shards); local: any topic and exam of the copy
+  const [topic] = LIVE
+    ? [{ id: await require('../live/_qa-mock.cjs').qaBankTopic(q) }]
+    : await q(`select t.id from public.topics t join public.canonical_taxonomy_nodes n on n.id = t.id where t.is_active and coalesce(n.metadata->>'source','') <> 'QA_FIXTURE' order by t.id limit 1`);
+  const [exam] = LIVE
+    ? await q(`select id, slug from public.exams where slug = $1`, [require('../live/_qa-exam-guard.cjs').QA_EXAM])
+    : await q(`select e.id, e.slug from public.exams e join public.exam_categories ec on ec.id = e.category_id where not ec.is_internal and not e.require_subtopic_on_publish order by e.slug limit 1`);
+  if (LIVE && exam) await require('../live/_qa-exam-guard.cjs').assertQaExam(q, exam.id);
   if (!topic || !exam) {
     console.log('BLOCKED: no topic / exam in the local data');
     process.exit(2);
