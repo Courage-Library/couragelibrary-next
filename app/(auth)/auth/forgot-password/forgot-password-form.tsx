@@ -12,7 +12,7 @@ import { errorSlot } from "@/components/auth/auth-errors";
 import { FormError } from "@/components/forms/form-error";
 import { checkEmail, useFieldCheck } from "@/components/forms/field-check";
 import type { CaptchaConfig } from "@/lib/auth/captcha";
-import type { AuthPreview } from "@/app/(site)/auth/login/login-form";
+import type { AuthPreview } from "@/app/(auth)/auth/login/login-form";
 import type { AuthState } from "@/app/(site)/auth/actions";
 import type { CodePreview } from "@/lib/auth/otp";
 

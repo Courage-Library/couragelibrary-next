@@ -509,8 +509,8 @@ async function offline() {
     }
   });
   await test('D-9 sign-up closed (server setting) → honest "Registrations open soon" page, no form; open → form', async () => {
-    const signupPage = require(path.join(ROOT, 'app/(site)/auth/signup/page.tsx'));
-    const { SignupForm } = require(path.join(ROOT, 'app/(site)/auth/signup/signup-form.tsx'));
+    const signupPage = require(path.join(ROOT, 'app/(auth)/auth/signup/page.tsx'));
+    const { SignupForm } = require(path.join(ROOT, 'app/(auth)/auth/signup/signup-form.tsx'));
     const find = (el, pred) => {
       if (!el || typeof el !== 'object') return false;
       if (Array.isArray(el)) return el.some((x) => find(x, pred));
@@ -565,8 +565,8 @@ async function offline() {
     // app/(site)/premium/page.tsx removed by UX-2b (/premium → 308 /pricing)
     ['app/(site)/store/page.tsx', {}],
     ['app/(site)/wallet/page.tsx', {}],
-    ['app/(site)/mock-tests/[id]/take/page.tsx', { id: 'm-1' }],
-    ['app/(site)/live-tests/[slug]/take/page.tsx', { slug: 'l-1' }],
+    ['app/(exam)/mock-tests/[id]/take/page.tsx', { id: 'm-1' }],
+    ['app/(exam)/live-tests/[slug]/take/page.tsx', { slug: 'l-1' }],
     ['app/(site)/live-tests/[slug]/result/page.tsx', { slug: 'l-1' }],
   ];
   await test(`E-2 simulated Supabase failure → retry UI, no redirect, no data (${PAGES.length} guarded pages)`, async () => {

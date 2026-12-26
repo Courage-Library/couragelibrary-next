@@ -10,7 +10,10 @@
  *
  * What it answers (enough for the student pages to server-render a signed-in student):
  *   GET  /auth/v1/user                     the fixture user, for the run's own access token (HS256, in-memory secret)
- *   POST /auth/v1/token                    a fresh session (refresh) for the same user
+ *   POST /auth/v1/token                    a fresh session (refresh, password, id_token) for the same user
+ *   GET /auth/v1/settings · POST /auth/v1/verify · PUT /auth/v1/user · POST /auth/v1/signup · POST /auth/v1/recover
+ *                                          AUTH-FRAME-1: sign-up (no session: e-mail confirmation on), the 6-digit code
+ *                                          (a session), the new password (never kept), the reset e-mail (nothing sent)
  *   GET|HEAD /rest/v1/<table>              rows from the fixture tables, with the common PostgREST filters; a fixture
  *                                          errors[table](params) may answer a PostgREST error instead (to match a read
  *                                          that fails in production, so a screenshot never shows a card students never see)
@@ -170,6 +173,24 @@ async function start(opts) {
       }
       if (p === '/auth/v1/token' && req.method === 'POST') return send(res, 200, session());
       if (p === '/auth/v1/logout') return send(res, 204);
+      // AUTH-FRAME-1 (auth flows in a fixture run; any address / password / 6-digit code is accepted — fake data only)
+      if (p === '/auth/v1/settings' && req.method === 'GET') return send(res, 200, { disable_signup: false, mailer_autoconfirm: false, external: { email: true, google: true } });
+      if (p === '/auth/v1/verify' && req.method === 'POST') return send(res, 200, session());
+      if (p === '/auth/v1/user' && req.method === 'PUT') {
+        await readBody(req); // the new password is never kept
+        const claims = verifyJwt(bearer, secret);
+        if (!claims || claims.sub !== data.user.id) return send(res, 401, { code: 401, error_code: 'bad_jwt', msg: 'invalid JWT' });
+        return send(res, 200, data.user);
+      }
+      // e-mail confirmation on (production's configuration): a user, no session; the address is never kept
+      if (p === '/auth/v1/signup' && req.method === 'POST') {
+        await readBody(req);
+        return send(res, 200, { ...data.user, identities: [{ id: data.user.id, provider: 'email' }], confirmed_at: null, email_confirmed_at: null });
+      }
+      if (p === '/auth/v1/recover' && req.method === 'POST') {
+        await readBody(req);
+        return send(res, 200, {});
+      }
       const rpc = /^\/rest\/v1\/rpc\/([\w]+)$/.exec(p);
       if (rpc) {
         const fn = rpc[1];

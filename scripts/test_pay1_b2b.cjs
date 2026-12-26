@@ -97,7 +97,7 @@ function appCheck(svc, player, report, learn) {
 }
 
 const SQL = read(MIG);
-const APP = ['services/assessment.service.ts', 'app/(site)/mock-tests/[id]/take/player-client.tsx', 'app/(site)/practice/actions.ts', 'app/(site)/learn/actions.tsx'].map(read);
+const APP = ['services/assessment.service.ts', 'app/(exam)/mock-tests/[id]/take/player-client.tsx', 'app/(site)/practice/actions.ts', 'app/(site)/learn/actions.tsx'].map(read);
 
 test('P3-01 guards: lesson access check after "lesson not found" (42501); answer guard before any answer / write', () => {
   const why = guardsCheck(SQL);

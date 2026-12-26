@@ -65,7 +65,7 @@ const RK = require(path.join(ROOT, 'lib/assessment/ranking.ts'));
 const T = require(path.join(ROOT, 'lib/assessment/timer.ts'));
 const F = require(path.join(ROOT, 'lib/assessment/finalize.ts'));
 const SF = require(path.join(ROOT, 'lib/assessment/submit-flush.ts'));
-const PLAYER = 'app/(site)/mock-tests/[id]/take/player-client.tsx';
+const PLAYER = 'app/(exam)/mock-tests/[id]/take/player-client.tsx';
 
 const row = (i, o = {}) => ({ userId: `u${i}`, attemptId: `a${i}`, score: 100, wrong: 5, serverSeconds: 1800, submittedAt: `2026-12-01T10:00:${String(i % 60).padStart(2, '0')}Z`, excluded: false, ...o });
 const cohort = (n, f = () => ({})) => Array.from({ length: n }, (_, i) => row(i, f(i)));

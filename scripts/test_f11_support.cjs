@@ -58,7 +58,7 @@ Module._load = function (request, parent, isMain) {
 const routeExists = (href) => {
   const p = href.split(/[?#]/)[0].replace(/^\//, '');
   // PERF-HOME-1: route groups add no URL segment
-  return ['', '(site)', '(public)'].some((g) => fs.existsSync(path.join(ROOT, 'app', g, p, 'page.tsx')) || fs.existsSync(path.join(ROOT, 'app', g, p, 'page.ts')));
+  return ['', '(site)', '(public)', '(auth)'].some((g) => fs.existsSync(path.join(ROOT, 'app', g, p, 'page.tsx')) || fs.existsSync(path.join(ROOT, 'app', g, p, 'page.ts')));
 };
 const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 

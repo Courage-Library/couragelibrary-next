@@ -1,5 +1,6 @@
 "use server";
 
+import { redirect } from "next/navigation";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { UserProfileService } from "@/services/user-profile.service";
 import { getAppEnv } from "@/config/env";
@@ -21,6 +22,10 @@ import { codeAttempt, codeKey, counterSecret, ipAllowed, resetAfterSend } from "
  * OTP-ATTEMPT-LIMIT (owner 25 Dec 2026, 186): every check claims one of 5 tries of that code first (after 5: "Too many
  * tries. Send a new code."), and both actions stay under a per-IP cap (lib/auth/otp-attempts.ts). FAIL CLOSED: without
  * the counter key, or when the counter cannot answer, both refuse with the generic error before Supabase is asked.
+ * AUTH-FRAME-1 (owner OK 26 Dec 2026, owner bug prod 2c15077): a verified RECOVERY code always lands on
+ * /auth/update-password by a SERVER redirect from this action — never /dashboard. (Before: the session cookie made Next
+ * re-render the forgot page, whose signed-in guard sent the student to /dashboard before the screen could leave, so the
+ * new password was never set.) Sign-up keeps its answer: the safe target (onboarding once, else the dashboard).
  */
 
 export interface OtpState {
@@ -79,7 +84,7 @@ export async function verifyCodeAction(prevState: OtpState | null, formData: For
     return fail(code);
   }
   await codeAttempt("clear", key);
-  if (kind === "recovery") return { code: "signed-in", to: "/auth/update-password" };
+  if (kind === "recovery") redirect("/auth/update-password");
   await UserProfileService.ensureProfile(data.user);
   return { code: "signed-in", to: await postLoginTarget(supabase, "/dashboard") };
 }

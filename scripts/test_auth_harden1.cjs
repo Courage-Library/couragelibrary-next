@@ -271,12 +271,12 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
 
   await test('H-08 sign-in: no consent box ever, never sends it; Create account: consent + Sign up with Google; age-required → /auth/signup?m=new-account', async () => {
     const { renderToStaticMarkup } = require('react-dom/server');
-    const loginPage = require(path.join(ROOT, 'app/(site)/auth/login/page.tsx')).default;
+    const loginPage = require(path.join(ROOT, 'app/(auth)/auth/login/page.tsx')).default;
     // the page reads a nonce hash for the button: give it a fresh raw nonce on the "request"
     // AUTH-UX-1 (owner decision 1; re-pointed, rule kept — a NEW Google account always needs the consent): sign-in shows
     // NO consent box in any configuration and never sends the consent; Create account shows the consent box + "Sign up
     // with Google" (the same button); the server refusal reloads to Create account (?m=new-account)
-    const signupPage = require(path.join(ROOT, 'app/(site)/auth/signup/page.tsx')).default;
+    const signupPage = require(path.join(ROOT, 'app/(auth)/auth/signup/page.tsx')).default;
     const out = {};
     for (const [signup, age] of [[true, true], [true, false], [false, true]]) {
       reset({ settings: { disable_signup: !signup } });
@@ -697,7 +697,7 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
     assert(/\n {6}admin_mfa:\n {8}description: [^\n]+\n {8}type: boolean\n {8}default: false/.test(wf), 'input admin_mfa (boolean, default false)');
     const lines = wf.split('\n').filter((l) => /^\s+ADMIN_MFA_REQUIRED: /.test(l));
     // CI-COST-1 fix 3: + live-build (the run's one production build reads the same switch)
-    assert(lines.length === 4 && lines.every((l) => l.trim() === "ADMIN_MFA_REQUIRED: ${{ github.event_name == 'workflow_dispatch' && inputs.admin_mfa && 'true' || 'false' }}"), `${lines.length} line(s)`);
+    assert(lines.length === 4 && lines.every((l) => l.trim() === "ADMIN_MFA_REQUIRED: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.admin_mfa)) && 'true' || 'false' }}"), `${lines.length} line(s)`);
     return 'dispatch-only, default off';
   });
 

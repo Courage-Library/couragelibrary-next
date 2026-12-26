@@ -83,12 +83,15 @@ const SRC = {
   labels: read(LB_REL),
   landing: read('components/landing-v1/landing-page.tsx'),
   pub: read('components/shell/public-shell.tsx'),
-  app: read('components/shell/app-shell.tsx'),
+  // AUTH-FRAME-1 (re-pointed, rules kept): the session shell + its visitor header module (shared with THE auth frame)
+  app: read('components/shell/app-shell.tsx') + '\n' + read('components/shell/signed-out-header.tsx'),
   // NAV-1 Stage B: the old student header, bottom nav, account menu and the cached-page student bar are deleted
   removed: ['components/shell/header-bar.tsx', 'components/shell/bottom-nav.tsx', 'components/shell/account-links.tsx', 'components/shell/nav-menu.tsx', 'components/shell/public-student-nav.tsx', 'lib/ui/local-session.ts'].filter((p) => fs.existsSync(path.join(ROOT, p))),
   cfg: read('components/shell/nav-config.ts'),
   landingCss: read('app/(landing)/landing.css'),
   layout: read('app/layout.tsx'),
+  // AUTH-FRAME-1 (owner OK 26 Dec 2026, exam-frame checks moved): THE exam console's own route group layout
+  exam: read('app/(exam)/layout.tsx'),
   live: read('lib/nav/live-categories.ts'),
   // Stage B
   ss: read('components/nav/student-shell.tsx'),
@@ -140,22 +143,29 @@ function checkStudentItems(snSrc) {
   return { why, n: links.size };
 }
 
-function checkExamFocus(app, snSrc) {
+// AUTH-FRAME-1 (owner OK 26 Dec 2026): exam focus is THE route group app/(exam) — its layout renders only <main
+// data-exam-focus>; the console pages live nowhere else; the root layout renders no navigation (rules kept, moved
+// from the AppShell branch to the exam layout)
+const TAKE_PAGES = ['mock-tests/[id]/take', 'live-tests/[slug]/take'];
+const takeGroups = () => TAKE_PAGES.map((p) => fs.readdirSync(path.join(ROOT, 'app')).filter((g) => fs.existsSync(path.join(ROOT, 'app', g, p, 'page.tsx'))));
+function checkExamFocus(app, snSrc, exam = SRC.exam, groups = takeGroups(), root = SRC.layout) {
   const why = [];
   const SN = loadSn(snSrc);
   for (const p of ['/mock-tests/abc/take', '/live-tests/x-1/take', '/mock-tests/abc/take/']) if (!SN.isExamFocus(p)) why.push(`not exam focus: ${p}`);
   for (const p of ['/mock-tests', '/mock-tests/abc', '/mock-tests/abc/result', '/mock-tests/abc/leaderboard', '/live-tests/x-1/result', '/live-tests/x-1/submitted', '/dashboard']) if (SN.isExamFocus(p)) why.push(`exam focus on a non-attempt page: ${p}`);
-  const i = app.indexOf('  if (isExamFocus(pathname)) {');
-  const branch = i >= 0 ? app.slice(i, app.indexOf('\n  }\n', i)) : '';
-  if (!branch || !/return \(\s*<main id="main-content"[^>]*data-exam-focus=""/.test(branch) || /<StudentShell|<SignedOutHeader|<SiteFooter|\{footer\}|\{skip\}/.test(branch)) why.push('the exam-focus branch must render only <main> (no header, sidebar, bottom bar or footer)');
-  if (i < 0 || i > app.indexOf('<StudentShell') || i > app.indexOf('<SignedOutHeader pathname')) why.push('exam focus must be decided before any navigation renders');
+  const ex = code(exam);
+  if (!/return \(\s*<main id="main-content"[^>]*data-exam-focus=""/.test(ex) || (ex.match(/<main\b/g) || []).length !== 1 || /<AppShell|<StudentShell|<SignedOutHeader|<VisitorHeader|<header|<footer|<nav|<aside|Footer|\{footer\}|\{skip\}/.test(ex)) why.push('the exam layout app/(exam) must render only <main data-exam-focus> (no header, sidebar, bottom bar or footer)');
+  if (groups.some((g) => g.join(',') !== '(exam)')) why.push(`the console pages must live only in app/(exam): ${groups.map((g, k) => `${TAKE_PAGES[k]} in ${g.join('+') || 'none'}`).join('; ')}`);
+  if (/<AppShell|<StudentShell|<SignedOutHeader|<VisitorHeader|Footer/.test(code(root))) why.push('exam focus must be decided before any navigation renders (the root layout renders navigation)');
+  if (/isExamFocus\(/.test(app)) why.push('the session shell must not decide exam focus by the request path (route group app/(exam))');
   return why;
 }
 
 function checkBySession(app, pub = SRC.pub) {
   const why = [];
-  // AUTH-SIGNED-IN-REDIRECT (owner bug 24 Dec 2026): the four auth pages are the one exception (never inside the shell)
-  if (!/const authPage = isAuthFooterPage\(pathname\);\s*if \(account && !pathname\.startsWith\("\/admin"\) && !authPage\) \{\s*return \(\s*<>\s*\{skip\}\s*<StudentShell/.test(app)) why.push('a signed-in user must get THE student shell on every per-request page (admin excepted)');
+  // AUTH-SIGNED-IN-REDIRECT (owner bug 24 Dec 2026): the four auth pages are never inside the shell — AUTH-FRAME-1: they are
+  // their own route group app/(auth) (THE auth frame; gate AUTH-FRAME-1), so this group has no auth-page exception
+  if (!/if \(account && !pathname\.startsWith\("\/admin"\)\) \{\s*return \(\s*<>\s*\{skip\}\s*<StudentShell/.test(app)) why.push('a signed-in user must get THE student shell on every per-request page (admin excepted)');
   if (!/\{!account && !pathname\.startsWith\("\/admin"\) && <SignedOutHeader pathname=\{pathname\} \/>\}/.test(app)) why.push('no session → THE visitor header');
   if (/<StudentShell\b|getUser\(|cookies\(\)/.test(code(pub))) why.push('the cached public shell must not render the student shell or read the session');
   return why;
@@ -519,7 +529,9 @@ function checkA11y(src) {
       ['a transition without reduced-motion guard', () => checkA11y({ ...SRC, css: SRC.css + '\n.cl-vh__x { transition: color 1s; }\n' })],
       ['a target under 48 px', () => checkA11y({ ...SRC, css: mut(SRC.css, '.cl-vh__burger {\n  list-style: none;\n  width: 48px;\n  height: 48px;', '.cl-vh__burger {\n  list-style: none;\n  width: 40px;\n  height: 40px;') })],
       // Stage B
-      ['site nav rendered on an exam attempt route', () => checkExamFocus(mut(SRC.app, '  if (isExamFocus(pathname)) {', '  if (false && isExamFocus(pathname)) {'))],
+      ['site nav rendered on an exam attempt route', () => checkExamFocus(SRC.app, SRC.sn, mut(SRC.exam, '<CoinsFlagProvider enabled={isCoinsEnabled()}>{children}</CoinsFlagProvider>', '<StudentShell><CoinsFlagProvider enabled={isCoinsEnabled()}>{children}</CoinsFlagProvider></StudentShell>'))],
+      ['a console page back under the session shell', () => checkExamFocus(SRC.app, SRC.sn, SRC.exam, [['(exam)'], ['(site)']])],
+      ['a footer under the exam layout', () => checkExamFocus(SRC.app, SRC.sn, mut(SRC.exam, '    </main>', '    </main>\n    <StudentFooter />'))],
       ['a result page treated as an attempt (no nav)', () => checkExamFocus(SRC.app, mut(SRC.sn, '/^\\/mock-tests\\/[^/]+\\/take(?:\\/|$)/', '/^\\/mock-tests\\/[^/]+\\/(?:take|result)(?:\\/|$)/'))],
       ['Learn not right after Home', () => checkStudentItems(mut(mut(SRC.sn, '  if (learnReady) items.push({ key: "learn", href: "/learn", label: t.learn, icon: "learn" });\n  if (f.practice) items', '  if (f.practice) items'), '  items.push({ key: "mistakeVault", href: "/mistakes", label: t.mistakeVault, icon: "mistake-vault", pro: f.paywall });', '  items.push({ key: "mistakeVault", href: "/mistakes", label: t.mistakeVault, icon: "mistake-vault", pro: f.paywall });\n  if (learnReady) items.push({ key: "learn", href: "/learn", label: t.learn, icon: "learn" });')).why],
       ['Mistake Vault dropped from the phone More sheet', () => checkStudentItems(mut(SRC.sn, '    { key: "mistakeVault", href: "/mistakes", label: t.mistakeVault, icon: "mistake-vault" },\n  ];', '  ];')).why],
@@ -530,7 +542,7 @@ function checkA11y(src) {
       ['Admin studio shown to a student', () => checkAccountMenu(mut(SRC.sn, 'if (a.isStaff) out.push(', 'if (true) out.push('))],
       ['Billing shown with payments off', () => checkAccountMenu(mut(SRC.sn, 'if (f.payments) out.push(', 'if (true) out.push('))],
       ['a new sign-out flow', () => checkAccountMenu(SRC.sn, mut(SRC.ss, '<form action={logoutAction} className="cl-ss__outf">', '<form action="/api/sign-out" className="cl-ss__outf">'))],
-      ['the student shell on admin pages', () => checkBySession(mut(SRC.app, 'if (account && !pathname.startsWith("/admin") && !authPage) {', 'if (account && !authPage) {'))],
+      ['the student shell on admin pages', () => checkBySession(mut(SRC.app, 'if (account && !pathname.startsWith("/admin")) {', 'if (account) {'))],
       ['the student shell on the cached pages', () => checkBySession(SRC.app, SRC.pub + '\n<StudentShell />\n')],
       ['More without Current Affairs', () => checkStudentRender(mut(SRC.sn, '    { key: "currentAffairs", href: "/current-affairs", label: t.currentAffairs, icon: "current-affairs" },\n    { key: "mistakeVault", href: "/mistakes", label: t.mistakeVault, icon: "mistake-vault" },\n  ];', '    { key: "mistakeVault", href: "/mistakes", label: t.mistakeVault, icon: "mistake-vault" },\n  ];'))],
       ['Mistake Vault back in the avatar sheet', () => checkAccountMenu(mut(SRC.sn, '  if (a.profile) out.push(', '  if (sheet) out.push({ key: "mistakeVault", href: "/mistakes", label: t.mistakeVault });\n  if (a.profile) out.push('))],

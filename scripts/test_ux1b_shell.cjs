@@ -170,15 +170,19 @@ test('U-3 shell structure: skip link, one main, landmarks, dialog-based menus, s
   const shell = stripComments(read('components/shell/app-shell.tsx'));
   assert(/href="#main-content"[\s\S]*Skip to content/.test(shell), 'skip link missing');
   // NAV-1 (re-pointed, rules kept): three exclusive branches — exam focus (only <main>), THE student shell (its own one
-  // <main>), the visitor branch (one <main>); each renders exactly one <main id="main-content" tabIndex={-1}>
+  // <main>), the visitor branch (one <main>); each renders exactly one <main id="main-content" tabIndex={-1}>.
+  // AUTH-FRAME-1 (owner OK 26 Dec 2026): exam focus is THE route group app/(exam) — its layout is the only-<main> branch
   const student = stripComments(read('components/nav/student-shell.tsx'));
-  assert((shell.match(/<main id="main-content" tabIndex=\{-1\}/g) || []).length === 2 && (student.match(/<main id="main-content" tabIndex=\{-1\}/g) || []).length === 1 && /if \(isExamFocus\(pathname\)\) \{\s*return \(\s*<main/.test(shell), 'one <main id="main-content" tabIndex={-1}> per branch required');
+  const exam = stripComments(read('app/(exam)/layout.tsx'));
+  const mains = (s) => (s.match(/<main id="main-content" tabIndex=\{-1\}/g) || []).length;
+  assert(mains(shell) === 1 && mains(student) === 1 && mains(exam) === 1 && /return \(\s*<main id="main-content" tabIndex=\{-1\}[^>]*data-exam-focus=""/.test(exam) && !/isExamFocus\(/.test(shell), 'one <main id="main-content" tabIndex={-1}> per branch required');
   assert(shell.indexOf('const skip = (') < shell.indexOf('<StudentShell') && /\{skip\}\s*<StudentShell/.test(shell) && /\{skip\}\s*(?:\{\}\s*)?\{!account/.test(shell), 'skip link must come first');
   const vh = read('components/nav/visitor-header.tsx');
   assert(/<header className="cl-vh"/.test(vh) && /<nav className="cl-vh__nav" aria-label=\{t\.mainNav\}>/.test(vh) && /<header className="cl-ss__top"/.test(student) && /<aside className="cl-ss__side" aria-label=\{t\.studentNav\}>/.test(student), 'header / nav landmarks');
   // menus: native <details> (work without JS) + the enhancers' focus trap / Esc (replaces the Dialog sheets)
   assert(/<details className="cl-vh__drawer"/.test(vh) && /<details className="cl-ss__acct"/.test(student) && /e\.key === "Tab"/.test(read('components/nav/visitor-nav-enhancer.tsx')) && /e\.key === "Tab"/.test(read('components/nav/student-nav-enhancer.tsx')), 'menus must trap focus (native <details> + enhancer)');
-  assert(/!account && !pathname\.startsWith\("\/admin"\) && <SignedOutHeader/.test(shell) && /if \(account && !pathname\.startsWith\("\/admin"\) && !authPage\)/.test(shell), 'no visitor header / student shell in admin');
+  // AUTH-FRAME-1: the four auth pages are their own route group app/(auth), so the shell has no auth-page exception
+  assert(/!account && !pathname\.startsWith\("\/admin"\) && <SignedOutHeader/.test(shell) && /if \(account && !pathname\.startsWith\("\/admin"\)\) \{/.test(shell), 'no visitor header / student shell in admin');
   assert(/<nav className="cl-ss__bar" aria-label=\{t\.studentNav\}/.test(student) && /aria-current=\{current \? "page" : undefined\}/.test(student), 'bottom nav landmark + aria-current');
   const css = read('app/nav-student.css');
   assert(/height: calc\(68px \+ env\(safe-area-inset-bottom, 0px\)\);/.test(css) && /\.cl-ss__col \{\s+padding-bottom: calc\(68px \+ env\(safe-area-inset-bottom, 0px\)\);/.test(css), 'safe-area padding and content cleared above the bar');
@@ -235,7 +239,7 @@ test('U-7 nothing under the mobile tab bar (BRAND-3 fix 4): spacer = bar height 
   // action bar are SIBLINGS, so content can never end under the bar (no padding guess); the bar carries the safe area and
   // the undo toast sits above it (76 px ≥ 64 px phone bar + 12; 84 px ≥ 68 px desktop bar + 16). The page check
   // scripts/live/test_exam_ux1_pages.cjs measures it at six viewports.
-  const PL = read('app/(site)/mock-tests/[id]/take/player-client.tsx');
+  const PL = read('app/(exam)/mock-tests/[id]/take/player-client.tsx');
   const iRoot = PL.indexOf('data-exam-layout="v1"'), iScroll = PL.indexOf('data-question-scroll=""'), iBar = PL.indexOf('data-action-bar=""');
   assert(iRoot > 0 && iScroll > iRoot && iBar > iScroll, 'player layout: root → question scroll → action bar order');
   assert(/className="fixed inset-0 z-50 flex h-dvh flex-col overflow-hidden [^"]*" data-player="" data-exam-layout="v1"/.test(PL), 'player root is not a full-height, non-scrolling column');

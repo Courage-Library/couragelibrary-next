@@ -89,10 +89,11 @@ const F = {
   car: 'components/auth/auth-carousel.tsx',
   foot: 'components/footer/auth-footer.tsx',
   app: 'components/shell/app-shell.tsx',
+  frame: 'components/shell/auth-frame.tsx', // AUTH-FRAME-1: THE auth frame of app/(auth) draws the small footer
   links: 'lib/site/footer-links.ts',
   css: 'app/globals.css',
-  login: 'app/(site)/auth/login/login-form.tsx',
-  signup: 'app/(site)/auth/signup/signup-form.tsx',
+  login: 'app/(auth)/auth/login/login-form.tsx',
+  signup: 'app/(auth)/auth/signup/signup-form.tsx',
 };
 const AUTH_PAGES = ['/auth/login', '/auth/signup', '/auth/forgot-password', '/auth/update-password'];
 const KEYS = ['promise', 'mistake', 'marks', 'loop'];
@@ -224,10 +225,13 @@ function checkFooter(o = {}) {
   for (const [l, href] of [['Privacy', '/privacy'], ['Terms', '/terms'], ['Help', '/help']]) assert(new RegExp(`<a\\b[^>]*href="${href}"[^>]*>${l}</a>`).test(foot), `footer link ${l} → ${href}`);
   assert(/<nav\b[^>]*aria-label="[^"]+"/.test(foot), 'footer links not in a named nav');
   const app = code(o[F.app] ?? read(F.app));
-  assert(/const visitorFooter = pathname\.startsWith\("\/admin"\) \? null : isAuthFooterPage\(pathname\) \? \(\s*<AuthFooter \/>\s*\) : \(\s*<PublicFooter/.test(app), 'the shell does not pick the small footer for the auth pages only (else THE public footer)');
-  assert((app.match(/<AuthFooter\b/g) || []).length === 1, 'the small footer rendered elsewhere in the shell');
+  // AUTH-FRAME-1 (re-pointed, rule kept): the four auth pages are app/(auth), whose frame draws THE small footer; every other
+  // per-request visitor page (app/(site)) gets THE public footer
+  const frame = code(o[F.frame] ?? read(F.frame));
+  assert(/const visitorFooter = pathname\.startsWith\("\/admin"\) \? null : \(\s*<PublicFooter/.test(app) && !/<AuthFooter/.test(app) && (frame.match(/<AuthFooter \/>/g) || []).length === 1, 'the small footer must be THE auth frame\'s (app/(auth)) and the session shell must give visitors THE public footer');
+  assert((frame.match(/<AuthFooter\b/g) || []).length === 1, 'the small footer rendered more than once in THE auth frame');
   const users = ['app', 'components', 'lib'].flatMap(walk).filter((f) => /\.(ts|tsx)$/.test(f) && f !== F.foot && /\bAuthFooter\b/.test(read(f)));
-  assert(users.join(',') === F.app, `the small footer is used outside the shell: ${users.join(', ')}`);
+  assert(users.join(',') === F.frame, `the small footer is used outside THE auth frame: ${users.join(', ')}`);
   return `4 pages (+ query) · ${no.length} other paths keep THE public footer · © · Privacy · Terms · Help`;
 }
 const walk = (d) => fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${d}/${e.name}`) : [`${d}/${e.name}`]));
@@ -239,14 +243,14 @@ const AUTH_LOGIC_FIXED = [
   'app/(site)/auth/google-actions.ts',
   'app/(site)/auth/callback/route.ts',
   'app/(site)/auth/confirm/route.ts',
-  'app/(site)/auth/login/page.tsx',
-  'app/(site)/auth/login/login-form.tsx',
-  'app/(site)/auth/signup/page.tsx',
-  'app/(site)/auth/signup/signup-form.tsx',
-  'app/(site)/auth/forgot-password/page.tsx',
-  'app/(site)/auth/forgot-password/forgot-password-form.tsx',
-  'app/(site)/auth/update-password/page.tsx',
-  'app/(site)/auth/update-password/update-password-form.tsx',
+  'app/(auth)/auth/login/page.tsx',
+  'app/(auth)/auth/login/login-form.tsx',
+  'app/(auth)/auth/signup/page.tsx',
+  'app/(auth)/auth/signup/signup-form.tsx',
+  'app/(auth)/auth/forgot-password/page.tsx',
+  'app/(auth)/auth/forgot-password/forgot-password-form.tsx',
+  'app/(auth)/auth/update-password/page.tsx',
+  'app/(auth)/auth/update-password/update-password-form.tsx',
   'components/auth/google-signin-button.tsx',
   'components/auth/turnstile-widget.tsx',
   'components/auth/use-captcha-gate.ts',
@@ -286,25 +290,25 @@ const AUTH_LOGIC_PINS = {
   // ONBOARD-1 (2026-12-19): the callback sends a sign-in through postLoginTarget (AGE-18 sync + setup redirect, D2)
   "app/(site)/auth/callback/route.ts": "e2ccf4378f20c965",
   "app/(site)/auth/confirm/route.ts": "e46b485981e3f542",
-  "app/(site)/auth/login/page.tsx": "86b93c2322982141",
+  "app/(auth)/auth/login/page.tsx": "86b93c2322982141",
   // DESIGN-V2-1 P2 (owner 20 Dec 2026: status colours D5 + form errors option B) re-pinned the sign-in / sign-up / forgot /
   // reset forms, the Google button, consent box, password field and auth-errors.ts: errors render through the shared
   // components/forms/form-error.tsx (no alert box; red field border + one line under it, or one line above the button),
   // the credentials error sits under the password field (errorSlot → "password", focus moves there), errorFix turns the
   // fix words already in the message into a link, coral → the locked red. Server actions, sessions, captcha, Google
   // nonce, redirects and every message text unchanged (lib/auth/messages.ts and app/(site)/auth/actions.ts not re-pinned).
-  "app/(site)/auth/login/login-form.tsx": "5b831c5aa67125b4",
-  "app/(site)/auth/signup/page.tsx": "005083dc1a479a7a",
-  "app/(site)/auth/signup/signup-form.tsx": "7d7352d61ea4d4de", // EMAIL-OTP (owner 24 Dec 2026): the code screen after sign-up
-  "app/(site)/auth/forgot-password/page.tsx": "8673d0ff07b05f7a",
-  "app/(site)/auth/forgot-password/forgot-password-form.tsx": "411eed1450c947a0", // EMAIL-OTP: the code screen after the reset request
-  "app/(site)/auth/update-password/page.tsx": "69c181b1b09959f9",
-  "app/(site)/auth/update-password/update-password-form.tsx": "eed9ada9c642f0b5",
+  "app/(auth)/auth/login/login-form.tsx": "5b831c5aa67125b4",
+  "app/(auth)/auth/signup/page.tsx": "48196dd6c5762a40", // AUTH-FRAME-1 / AUTH-UI-SPLIT (owner OK by name 26 Dec 2026): imports auth-ui-base only
+  "app/(auth)/auth/signup/signup-form.tsx": "b0dfc461cb42f9e9", // EMAIL-OTP (owner 24 Dec 2026): the code screen after sign-up; AUTH-FRAME-1 (owner OK 26 Dec 2026): import path of AuthPreview only (app/(auth))
+  "app/(auth)/auth/forgot-password/page.tsx": "8673d0ff07b05f7a",
+  "app/(auth)/auth/forgot-password/forgot-password-form.tsx": "183a4b4a609f9080", // EMAIL-OTP: the code screen after the reset request; AUTH-FRAME-1: import path only
+  "app/(auth)/auth/update-password/page.tsx": "19500bc1d32a060d", // AUTH-FRAME-1 / AUTH-UI-SPLIT (owner OK by name 26 Dec 2026): needs a session, else /auth/login?m=link-expired
+  "app/(auth)/auth/update-password/update-password-form.tsx": "5fa0757db2aa4e12", // AUTH-FRAME-1 / AUTH-UI-SPLIT (owner OK by name 26 Dec 2026): import paths only (app/(auth), auth-ui-base)
   "components/auth/google-signin-button.tsx": "7612ee2194e6c0eb",
   "components/auth/turnstile-widget.tsx": "1339d870e52c4e77",
   "components/auth/use-captcha-gate.ts": "87e0a8e39c6908aa",
   "components/auth/consent-checkbox.tsx": "3774f0fbe602e69c",
-  "components/auth/password-field.tsx": "0324ae1c261046fc",
+  "components/auth/password-field.tsx": "13e343a3794d5452", // AUTH-FRAME-1 / AUTH-UI-SPLIT (owner OK by name 26 Dec 2026): imports auth-ui-base only
   "components/auth/auth-errors.ts": "e007b2f15a711190",
   "lib/auth/age-confirm.ts": "7bc5491dd369d170",
   "lib/auth/age-gate.ts": "647648520102c7a5",
@@ -319,9 +323,9 @@ const AUTH_LOGIC_PINS = {
   "lib/auth/messages.ts": "630e39972e39a845",
   // EMAIL-OTP (owner 24 Dec 2026): new — the code module, the screen's actions, the screen and its lazy loader
   "lib/auth/otp.ts": "d90f5936e5de4173", // OTP-ATTEMPT-LIMIT: + "Too many tries. Send a new code."
-  "app/(site)/auth/otp-actions.ts": "c8ff84e1049f4c6a", // OTP-ATTEMPT-LIMIT: claim / clear, per-IP caps, fail closed
+  "app/(site)/auth/otp-actions.ts": "50e11495b7873e8f", // OTP-ATTEMPT-LIMIT: claim / clear, per-IP caps, fail closed; AUTH-FRAME-1 / AUTH-UI-SPLIT (owner OK by name 26 Dec 2026): a verified recovery code redirects server-side to /auth/update-password
   "lib/auth/otp-attempts.ts": "05e6c799c3523095", // OTP-ATTEMPT-LIMIT (owner 25 Dec 2026): new — the counter and the caps
-  "components/auth/code-screen.tsx": "09a3a7cf1f3a20eb",
+  "components/auth/code-screen.tsx": "b5f41dbdc758a8e0", // AUTH-FRAME-1 / AUTH-UI-SPLIT (owner OK by name 26 Dec 2026): imports auth-ui-base only
   "components/auth/code-screen-lazy.ts": "86177862e3b477c5",
   // MFA-PAGE-FIX (owner APPROVED 2026-12-21 with the screenshots): + firstMfaScreen (the first
   // /admin/mfa screen from the account's factors) and the "removed" copy; − the unused statusFailed copy. Display only —
@@ -499,7 +503,7 @@ test('S-8 negative controls: each broken variant is caught', () => {
     ['a transition for reduced-motion users', () => checkMotion({ [F.css]: mut(S.css, '.cl-car__lt {\n  font-size: 18px;', '.cl-car__lt {\n  transition: opacity 0.6s;\n  font-size: 18px;') })],
     ['Google after the email form (sign-in)', () => checkGoogleFirst({ [F.login]: S.login.replace(/(\n\s*\{google && \([\s\S]*?\n\s*\)\})/, '').replace('</form>', `</form>${(S.login.match(/\n\s*\{google && \([\s\S]*?\n\s*\)\}/) || [''])[0]}`) })],
     ['the small footer on every page', () => checkFooter({ [F.links]: mut(S.links, 'return AUTH_FOOTER_PAGES.includes(p);', 'return true;') })],
-    ['the public footer on auth pages', () => checkFooter({ [F.app]: mut(S.app, 'isAuthFooterPage(pathname) ? (\n    <AuthFooter />\n  ) : ', '') })],
+    ['the public footer on auth pages', () => checkFooter({ [F.frame]: mut(read(F.frame), '<AuthFooter />', '<PublicFooter />') })],
     ['the footer without Help', () => checkFooter({ [F.foot]: mut(S.foot, '  { label: "Help", href: FOOTER_ROUTES.help },\n', '') })],
     ['a server action changed', () => checkAuthLogic({ 'app/(site)/auth/actions.ts': read('app/(site)/auth/actions.ts') + '\n// x\n' })],
     ['the Google nonce changed', () => checkAuthLogic({ 'lib/auth/google-nonce.ts': read('lib/auth/google-nonce.ts').replace(/;/, '; ') })],

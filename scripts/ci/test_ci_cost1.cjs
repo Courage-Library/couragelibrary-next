@@ -375,7 +375,7 @@ async function checkNsRun(m) {
 }
 function checkNsWiring(w) {
   const q = jobBlock(w, 'live-queue');
-  const want = "      - name: Nightly skip when main is unchanged since the last green nightly or passed a full live dispatch ≤ 24 h (logged; dispatches never skip) (admin_mfa=${{ github.event_name == 'workflow_dispatch' && inputs.admin_mfa && 'true' || 'false' }})\n        id: nightly-skip\n";
+  const want = "      - name: Nightly skip when main is unchanged since the last green nightly or passed a full live dispatch ≤ 24 h (logged; dispatches never skip) (admin_mfa=${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.admin_mfa)) && 'true' || 'false' }})\n        id: nightly-skip\n";
   const P = [];
   if (!q.includes(want)) P.push('the live-queue nightly-skip step name lost its admin_mfa marker (or the expression changed)');
   // the nightly's own mode = the live jobs' ADMIN_MFA_REQUIRED expression (owner 2026-12-25: same mode the nightly runs)
@@ -485,7 +485,7 @@ function checkNsWiring(w) {
   control('order fails on errors', () => { const src = mut(DO_SRC, "      console.log('DEPLOY-ORDER deploy — unexpected error (never skip on doubt)');", "      process.exit(1);"); return /process\.exit\(1\)/.test(src.slice(src.indexOf('if (require.main === module)'))); });
   const lgEnvLine = '      E2E_KEEP_USER: \'1\'\n    steps:\n';
   control('env drift: a value only in one live job', () => checkBuildOnce(WF.replace(/(\n {2}live-gates:\n[\s\S]*?)\n {6}E2E_KEEP_USER: '1'\n {4}steps:\n/, "$1\n      E2E_KEEP_USER: '1'\n      FEATURE_COURSES: 'true'\n    steps:\n")));
-  control('live-build value differs', () => checkBuildOnce(mut(WF, "      POSTGRES_URL_NON_POOLING: ${{ secrets.POSTGRES_URL_NON_POOLING }}\n      ADMIN_MFA_REQUIRED: ${{ github.event_name == 'workflow_dispatch' && inputs.admin_mfa && 'true' || 'false' }}\n    steps:", "      POSTGRES_URL_NON_POOLING: ${{ secrets.POSTGRES_URL_NON_POOLING }}\n      ADMIN_MFA_REQUIRED: 'true'\n    steps:")));
+  control('live-build value differs', () => checkBuildOnce(mut(WF, "      POSTGRES_URL_NON_POOLING: ${{ secrets.POSTGRES_URL_NON_POOLING }}\n      ADMIN_MFA_REQUIRED: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.admin_mfa)) && 'true' || 'false' }}\n    steps:", "      POSTGRES_URL_NON_POOLING: ${{ secrets.POSTGRES_URL_NON_POOLING }}\n      ADMIN_MFA_REQUIRED: 'true'\n    steps:")));
   control('a left-out value read by app code', () => checkBuildOnce(WF, { ...APP_SRC, 'lib/x.ts': 'export const p = process.env.QA_ADMIN_PASSWORD;' }));
   control('a new dynamic env reader', () => checkBuildOnce(WF, { ...APP_SRC, 'lib/y.ts': 'export const v = (n: string) => process.env[n];' }));
   control('app reads PROD_CA_PATH', () => checkBuildOnce(WF, { ...APP_SRC, 'lib/z.ts': 'export const c = process.env.PROD_CA_PATH;' }));
@@ -506,10 +506,10 @@ function checkNsWiring(w) {
   control('admin_mfa mode ignored', nsBad(" || !nightlyMode(d.jobs, mode)) continue;", ') continue;'));
   control('mode hard-coded to false again', nsBad("return st ? st.match(MODE_MARKER)[1] === mode : false;", "return st ? st.match(MODE_MARKER)[1] === 'false' : false;"));
   control('unknown nightly mode treated as false', nsBad("  if (mode !== 'true' && mode !== 'false') return { skip: false, reason: 'the nightly\\'s own admin_mfa mode is unknown — run' };\n", "  if (mode !== 'true') mode = 'false';\n"));
-  control('NIGHTLY_ADMIN_MFA hard-coded', () => checkNsWiring(mut(WF, "          NIGHTLY_ADMIN_MFA: ${{ github.event_name == 'workflow_dispatch' && inputs.admin_mfa && 'true' || 'false' }}\n", "          NIGHTLY_ADMIN_MFA: 'false'\n")));
+  control('NIGHTLY_ADMIN_MFA hard-coded', () => checkNsWiring(mut(WF, "          NIGHTLY_ADMIN_MFA: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.admin_mfa)) && 'true' || 'false' }}\n", "          NIGHTLY_ADMIN_MFA: 'false'\n")));
   control('red live jobs ignored', nsBad("    if (classify(d.jobs) !== 'green' || !nightlyMode(d.jobs, mode)) continue;", '    if (!nightlyMode(d.jobs, mode)) continue;'));
   control('a red last nightly ignored', nsBad("  if (classify(ref.jobs) !== 'green') return { skip: false, reason: `last nightly that ran (run ${ref.id}) was not green — run` };\n", ''));
-  control('the marker dropped from the step name', () => checkNsWiring(mut(WF, " (admin_mfa=${{ github.event_name == 'workflow_dispatch' && inputs.admin_mfa && 'true' || 'false' }})\n        id: nightly-skip", '\n        id: nightly-skip')));
+  control('the marker dropped from the step name', () => checkNsWiring(mut(WF, " (admin_mfa=${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.admin_mfa)) && 'true' || 'false' }})\n        id: nightly-skip", '\n        id: nightly-skip')));
   control('cancel-in-progress true in ci-gates', () => checkNsWiring(mut(WF, '  cancel-in-progress: false\n\nenv:', '  cancel-in-progress: true\n\nenv:')));
   test('N negative controls: each broken variant is caught', () => { assert(missed.length === 0, `not caught: ${missed.join(' | ')}`); return `${caught.length}/${controls} broken variants caught`; });
 

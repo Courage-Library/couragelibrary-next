@@ -217,10 +217,24 @@ async function checkVerify() {
   assert(calls.ensure.length === 1 && r.code === 'signed-in' && r.to === '/onboarding/start', 'E-2 sign-up: ensureProfile + the onboarding target');
   noSecrets('E-2 sign-up answer', r);
 
+  // AUTH-FRAME-1 (owner OK 26 Dec 2026, owner bug prod 2c15077): a verified RECOVERY code always lands on
+  // /auth/update-password by a SERVER redirect from the action — never /dashboard, never an answer the screen acts on
   reset();
-  r = await a.verifyCodeAction(null, fd({ email: EMAIL, token: TOKEN, kind: 'recovery', sentAt: String(now) }));
+  let landed = null;
+  try {
+    r = await a.verifyCodeAction(null, fd({ email: EMAIL, token: TOKEN, kind: 'recovery', sentAt: String(now) }));
+  } catch (e) {
+    landed = (/^REDIRECT (.*)$/.exec(String(e.message)) || [])[1] ?? null;
+    if (landed === null) throw e;
+  }
   assert(calls.verify[0]?.type === 'recovery' && calls.ensure.length === 0, 'E-2 reset verifies type "recovery", no profile');
-  assert(r.code === 'signed-in' && r.to === '/auth/update-password', 'E-2 reset → /auth/update-password');
+  assert(landed === '/auth/update-password', `E-2 a verified reset code must land on /auth/update-password by a server redirect (got ${landed ?? JSON.stringify(r)})`);
+  // the password form needs that session: no session → sign in with the "link expired" notice; the form is never shown
+  const UP = 'app/(auth)/auth/update-password/page.tsx';
+  const up = (mutations.get(UP) || ((x) => x))(read(UP));
+  const body = up.slice(up.indexOf('export default async function UpdatePasswordPage'));
+  const gate = body.indexOf('if (session.state === "none") redirect("/auth/login?m=link-expired");');
+  assert(/const session = await getAccess\(\);/.test(body) && gate > 0 && gate < body.indexOf('<UpdatePasswordForm'), 'E-2 /auth/update-password must require the session (else /auth/login?m=link-expired) before the form');
 
   reset();
   sb.verify = { data: { session: null, user: null }, error: { status: 403, code: 'otp_expired', message: 'Token has expired or is invalid' } };
@@ -241,8 +255,13 @@ test('E-2 verify: shape first, sign-up type email + profile + target, reset → 
   await quiet(checkVerify);
   await firesWith('E-2 shape check removed', ACT, mut('if (!isOtpShape(token)) return fail("wrong");', ''), checkVerify);
   await firesWith('E-2 sign-up type "signup"', ACT, mut('type: kind === "signup" ? "email" : "recovery"', 'type: kind === "signup" ? "signup" : "recovery"'), checkVerify);
-  await firesWith('E-2 reset gets a profile', ACT, mut('if (kind === "recovery") return { code: "signed-in", to: "/auth/update-password" };\n  await UserProfileService.ensureProfile(data.user);', 'await UserProfileService.ensureProfile(data.user);\n  if (kind === "recovery") return { code: "signed-in", to: "/auth/update-password" };'), checkVerify);
-  await firesWith('E-2 reset goes to the dashboard', ACT, mut('to: "/auth/update-password" }', 'to: "/dashboard" }'), checkVerify);
+  await firesWith('E-2 reset gets a profile', ACT, mut('if (kind === "recovery") redirect("/auth/update-password");\n  await UserProfileService.ensureProfile(data.user);', 'await UserProfileService.ensureProfile(data.user);\n  if (kind === "recovery") redirect("/auth/update-password");'), checkVerify);
+  // AUTH-FRAME-1 negative controls: recovery → dashboard must FAIL (server redirect, answer, or falling through to sign-up)
+  await firesWith('E-2 reset redirected to the dashboard', ACT, mut('redirect("/auth/update-password");', 'redirect("/dashboard");'), checkVerify);
+  await firesWith('E-2 reset answered with the dashboard (no server redirect)', ACT, mut('redirect("/auth/update-password");', 'return { code: "signed-in", to: "/dashboard" };'), checkVerify);
+  await firesWith('E-2 reset answered, the screen leaves (old behaviour)', ACT, mut('redirect("/auth/update-password");', 'return { code: "signed-in", to: "/auth/update-password" };'), checkVerify);
+  await firesWith('E-2 reset falls through to the sign-up target', ACT, mut('  if (kind === "recovery") redirect("/auth/update-password");\n', ''), checkVerify);
+  await firesWith('E-2 password form without the session', 'app/(auth)/auth/update-password/page.tsx', mut('  if (session.state === "none") redirect("/auth/login?m=link-expired");\n', ''), checkVerify);
   await firesWith('E-2 Supabase text in the log', ACT, mut('name: e.name ?? null });', 'name: e.name ?? null, message: (e as { message?: string }).message });'), checkVerify);
   await firesWith('E-2 e-mail echoed', ACT, mut('return { code: "signed-in", to: await postLoginTarget(supabase, "/dashboard") };', 'return { code: "signed-in", to: await postLoginTarget(supabase, "/dashboard"), error: String(email) };'), checkVerify);
 });
@@ -361,7 +380,7 @@ test('E-4 the screen: six numeric boxes, autofill, paste, masked e-mail, resend 
 });
 
 // ---------- E-5 ----------
-const FORMS = { signup: 'app/(site)/auth/signup/signup-form.tsx', recovery: 'app/(site)/auth/forgot-password/forgot-password-form.tsx' };
+const FORMS = { signup: 'app/(auth)/auth/signup/signup-form.tsx', recovery: 'app/(auth)/auth/forgot-password/forgot-password-form.tsx' };
 const LAZY = 'components/auth/code-screen-lazy.ts';
 function checkForms(srcs = {}) {
   for (const [kind, file] of Object.entries(FORMS)) {
@@ -392,7 +411,9 @@ test('E-5 the forms: code screen on success, address in memory, lazy chunk prelo
 // ---------- E-6 ----------
 function checkNoUrls(srcs = {}) {
   const act = srcs[ACT] ?? read(ACT);
-  assert(!/redirect\(/.test(act), 'E-6 the actions never redirect (no address or code in a URL)');
+  // AUTH-FRAME-1 (owner OK 26 Dec 2026): the ONE redirect is the fixed reset landing (a literal path, no query)
+  const redirects = act.match(/redirect\([^)]*\)/g) || [];
+  assert(redirects.every((x) => x === 'redirect("/auth/update-password")') && redirects.length <= 1, `E-6 the actions redirect only to the fixed reset landing (no address or code in a URL): ${redirects.join(', ')}`);
   assert(!/searchParams\.set\("(email|token|code)"/.test(act), 'E-6 no address or code in a link');
   const logs = act.match(/console\.\w+\([^;]*;/g) || [];
   const fixed = (l) => /^console\.error\("\[auth\] otp-counter key missing", \{ where: "(verify|resend)" \}\);$/.test(l); // OTP-ATTEMPT-LIMIT: fixed text only
@@ -404,6 +425,7 @@ function checkNoUrls(srcs = {}) {
 test('E-6 no code or e-mail in URLs or logs', async () => {
   checkNoUrls();
   await fires('E-6 redirect with the address', () => checkNoUrls({ [ACT]: mut('return { code: "resent", sentAt: Date.now() };', 'redirect(`/auth/signup?email=${email}`);') (read(ACT)) }));
+  await fires('E-6 the reset landing carries the address', () => checkNoUrls({ [ACT]: mut('redirect("/auth/update-password");', 'redirect(`/auth/update-password?email=${email}`);')(read(ACT)) }));
   await fires('E-6 second log line', () => checkNoUrls({ [ACT]: mut('const kindOf =', 'console.log("otp", 1);\nconst kindOf =')(read(ACT)) }));
   await fires('E-6 Gmail search for the address', () => checkNoUrls({ [OTP]: mut('https://mail.google.com/mail/u/0/#inbox', 'https://mail.google.com/mail/u/0/?email=x#inbox')(read(OTP)) }));
 });

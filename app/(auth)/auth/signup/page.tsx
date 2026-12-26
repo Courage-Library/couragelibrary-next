@@ -6,7 +6,7 @@ import { isCaptchaEnabled, turnstileSiteKey } from "@/lib/auth/captcha";
 import { googleConfig } from "@/lib/auth/google-config";
 import { paywallSwitchForDisplay } from "@/lib/access/policy";
 import { AuthShell } from "@/components/auth/auth-shell";
-import { AuthHeading, PRIMARY_BUTTON_CLASS } from "@/components/auth/auth-ui";
+import { AuthHeading, PRIMARY_BUTTON_CLASS } from "@/components/auth/auth-ui-base";
 import { redirectIfSignedIn } from "@/lib/auth/signed-out-only-server";
 
 export const dynamic = "force-dynamic";

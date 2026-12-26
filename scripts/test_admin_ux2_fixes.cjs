@@ -354,7 +354,7 @@ const ids = (list) => list.map((e) => e.id).join(',');
     fires(() => rule(css.replace('@media not (forced-colors: active) {', '@media all {')), 'forced colours not excluded');
     fires(() => rule(css.replace('    * {\n      scrollbar-width: thin;', '    * {\n      overflow: auto;\n      scrollbar-width: thin;')), 'an overflow rule added');
     fires(() => rule(css.replace('--scrollbar-thumb: rgba(255, 255, 255, 0.28);', '--scrollbar-thumb: #c9cdd6;')), 'sidebar thumb not light on navy');
-    const player = read('app/(site)/mock-tests/[id]/take/player-client.tsx');
+    const player = read('app/(exam)/mock-tests/[id]/take/player-client.tsx');
     assert(/\[scrollbar-width:thin\]/.test(player), 'the exam player keeps its own scrollbar utility');
   });
 

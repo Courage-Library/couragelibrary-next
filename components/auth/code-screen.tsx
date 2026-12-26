@@ -5,7 +5,7 @@ import Link from "next/link";
 import { verifyCodeAction, resendCodeAction } from "@/app/(site)/auth/otp-actions";
 import { TurnstileWidget } from "@/components/auth/turnstile-widget";
 import { useCaptchaGate } from "@/components/auth/use-captcha-gate";
-import { AuthHeading, PRIMARY_BUTTON_CLASS } from "@/components/auth/auth-ui";
+import { AuthHeading, PRIMARY_BUTTON_CLASS } from "@/components/auth/auth-ui-base";
 import { FIELD_ERROR_CLASS, FieldError } from "@/components/forms/form-error";
 import { leaveForSignedIn } from "@/lib/auth/full-redirect";
 import { MAIL_LINKS, OTP_LENGTH, OTP_RESEND_SECONDS, OTP_TEXT, applyBackspace, applyTyping, maskEmail, type CodePreview, type OtpKind } from "@/lib/auth/otp";

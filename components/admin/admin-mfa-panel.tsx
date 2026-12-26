@@ -20,7 +20,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Copy, ShieldCheck } from "lucide-react";
 import { Icon } from "@/components/icons/icon";
 import { AuthShell } from "@/components/auth/auth-shell";
-import { AuthHeading, PRIMARY_BUTTON_CLASS } from "@/components/auth/auth-ui";
+import { AuthHeading, PRIMARY_BUTTON_CLASS } from "@/components/auth/auth-ui-base";
 import { AuthAlert, FieldError } from "@/components/auth/admin-mfa-alerts";
 import { OtpInput } from "@/components/admin/mfa/otp-input";
 import { MfaBrandPanel, MfaSteps } from "@/components/admin/mfa/mfa-parts";

@@ -114,14 +114,17 @@ const F = {
   guard: 'lib/auth/signed-out-only-server.ts',
   mw: 'lib/supabase/middleware.ts',
   shell: 'components/shell/app-shell.tsx',
+  // AUTH-FRAME-1 (owner OK 26 Dec 2026, R-4 via route groups): THE auth frame of the route group app/(auth)
+  authLayout: 'app/(auth)/layout.tsx',
+  frame: 'components/shell/auth-frame.tsx',
   footer: 'lib/site/footer-links.ts',
   actions: 'app/(site)/auth/actions.ts',
   google: 'app/(site)/auth/google-actions.ts',
-  loginForm: 'app/(site)/auth/login/login-form.tsx',
+  loginForm: 'app/(auth)/auth/login/login-form.tsx',
   gButton: 'components/auth/google-signin-button.tsx',
   leave: 'lib/auth/full-redirect.ts',
 };
-const PAGES = { '/auth/login': 'app/(site)/auth/login/page.tsx', '/auth/signup': 'app/(site)/auth/signup/page.tsx', '/auth/forgot-password': 'app/(site)/auth/forgot-password/page.tsx' };
+const PAGES = { '/auth/login': 'app/(auth)/auth/login/page.tsx', '/auth/signup': 'app/(auth)/auth/signup/page.tsx', '/auth/forgot-password': 'app/(auth)/auth/forgot-password/page.tsx' };
 
 // ---------- R-1 ----------
 const LANDING = [
@@ -239,9 +242,19 @@ test('R-3 the page guard (second layer): signed in → the safe landing; signed 
 });
 
 // ---------- R-4 ----------
-function shellProblems(src, footerSrc) {
+// AUTH-FRAME-1 (owner OK 26 Dec 2026): the four auth pages are THE route group app/(auth) — its layout is THE auth frame,
+// which never mounts the student shell; the frame is chosen by the route group, so a soft navigation or a server-action
+// redirect can never carry the wrong one (rule kept, moved from the AppShell branch to the route group)
+const AUTH_ROUTES = [...Object.keys(PAGES), '/auth/update-password'];
+const authGroups = () => AUTH_ROUTES.map((r) => fs.readdirSync(path.join(ROOT, 'app')).filter((g) => fs.existsSync(path.join(ROOT, 'app', g, r.slice(1), 'page.tsx'))));
+const SHELLS = /<StudentShell\b|<AppShell\b|<PublicShell\b|<StudentFooter\b|<PublicFooter\b/;
+function shellProblems(src, footerSrc, frameSrc = read(F.frame), layoutSrc = read(F.authLayout), groups = authGroups()) {
   const why = [];
-  if (!/const authPage = isAuthFooterPage\(pathname\);\n\s*if \(account && !pathname\.startsWith\("\/admin"\) && !authPage\) \{/.test(src)) why.push('the student shell is not skipped on the auth pages');
+  const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  groups.forEach((g, k) => { if (g.join(',') !== '(auth)') why.push(`${AUTH_ROUTES[k]} must live only in app/(auth) (in ${g.join('+') || 'none'})`); });
+  if (!/return <AuthFrame>\{children\}<\/AuthFrame>;/.test(strip(layoutSrc)) || SHELLS.test(strip(layoutSrc))) why.push('the app/(auth) layout must be THE auth frame only');
+  if (SHELLS.test(strip(frameSrc)) || !/export (?:async )?function AuthFrame\b/.test(frameSrc)) why.push('the student shell is not skipped on the auth pages (THE auth frame mounts a shell)');
+  if (/isAuthFooterPage\(|authPage/.test(strip(src))) why.push('the session shell must not decide the auth frame by the request path');
   if ((src.match(/<StudentShell\b/g) || []).length !== 1) why.push('a second StudentShell mount');
   const pages = (/AUTH_FOOTER_PAGES: readonly string\[\] = \[([^\]]*)\]/.exec(footerSrc) || [])[1] || '';
   for (const p of [...Object.keys(PAGES), '/auth/update-password']) if (!pages.includes(`"${p}"`)) why.push(`${p} is not an auth page for the shell`);
@@ -250,9 +263,12 @@ function shellProblems(src, footerSrc) {
 test('R-4 the four auth pages are never wrapped in the student shell', async () => {
   const why = shellProblems(read(F.shell), read(F.footer));
   assert(!why.length, why.join('\n'));
-  await fires('the shell back on auth pages', () => { const w = shellProblems(read(F.shell).replace(' && !authPage) {', ') {'), read(F.footer)); assert(!w.length, w.join()); });
+  await fires('the shell back on auth pages', () => { const w = shellProblems(read(F.shell), read(F.footer), read(F.frame).replace('<AuthFooter />', '<StudentShell />')); assert(!w.length, w.join()); });
+  await fires('an auth page back in the session group', () => { const w = shellProblems(read(F.shell), read(F.footer), undefined, undefined, [['(auth)'], ['(auth)', '(site)'], ['(auth)'], ['(auth)']]); assert(!w.length, w.join()); });
+  await fires('the auth layout wraps the session shell', () => { const w = shellProblems(read(F.shell), read(F.footer), undefined, read(F.authLayout).replace('return <AuthFrame>{children}</AuthFrame>;', 'return <AppShell><AuthFrame>{children}</AuthFrame></AppShell>;')); assert(!w.length, w.join()); });
+  await fires('the frame chosen by the request path again', () => { const w = shellProblems(read(F.shell).replace('if (account && !pathname.startsWith("/admin")) {', 'const authPage = isAuthFooterPage(pathname);\n  if (account && !pathname.startsWith("/admin") && !authPage) {'), read(F.footer)); assert(!w.length, w.join()); });
   await fires('sign-in dropped from the auth pages', () => { const w = shellProblems(read(F.shell), read(F.footer).replace('"/auth/login", ', '')); assert(!w.length, w.join()); });
-  return '2/2 negative controls caught';
+  return '5/5 negative controls caught';
 });
 
 // ---------- R-5 ----------

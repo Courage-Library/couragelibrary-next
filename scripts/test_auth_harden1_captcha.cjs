@@ -47,10 +47,10 @@ const assert = (c, m) => {
 };
 
 const P = {
-  login: 'app/(site)/auth/login/login-form.tsx',
-  signup: 'app/(site)/auth/signup/signup-form.tsx',
-  forgot: 'app/(site)/auth/forgot-password/forgot-password-form.tsx',
-  forgotPage: 'app/(site)/auth/forgot-password/page.tsx',
+  login: 'app/(auth)/auth/login/login-form.tsx',
+  signup: 'app/(auth)/auth/signup/signup-form.tsx',
+  forgot: 'app/(auth)/auth/forgot-password/forgot-password-form.tsx',
+  forgotPage: 'app/(auth)/auth/forgot-password/page.tsx',
   ui: 'components/auth/auth-ui.tsx',
   sec: 'components/auth/security-check.tsx', // AUTH-HARDEN-1: the card / slot / tick line, own module (ROUTE-JS-BUDGET)
   tw: 'components/auth/turnstile-widget.tsx',

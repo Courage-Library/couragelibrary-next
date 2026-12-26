@@ -59,10 +59,10 @@ function mustCatch(label, problems) {
 
 const P = {
   check: 'components/forms/field-check.ts',
-  login: 'app/(site)/auth/login/login-form.tsx',
-  signup: 'app/(site)/auth/signup/signup-form.tsx',
-  forgot: 'app/(site)/auth/forgot-password/forgot-password-form.tsx',
-  reset: 'app/(site)/auth/update-password/update-password-form.tsx',
+  login: 'app/(auth)/auth/login/login-form.tsx',
+  signup: 'app/(auth)/auth/signup/signup-form.tsx',
+  forgot: 'app/(auth)/auth/forgot-password/forgot-password-form.tsx',
+  reset: 'app/(auth)/auth/update-password/update-password-form.tsx',
   confirmAge: 'app/(site)/confirm-age/page.tsx',
   del: 'components/privacy/delete-confirm-form.tsx',
   understood: 'components/privacy/understood-form.tsx',
@@ -70,6 +70,7 @@ const P = {
   profile: 'components/settings/username-form.tsx', // the settings form (ONBOARD-1 Phase C moved it here)
   consent: 'components/auth/consent-checkbox.tsx',
   ui: 'components/auth/auth-ui.tsx',
+  base: 'components/auth/auth-ui-base.tsx', // AUTH-UI-SPLIT: FIELD_CLASS lives here (auth-ui re-exports it)
   pw: 'components/auth/password-field.tsx',
 };
 
@@ -411,8 +412,8 @@ test('V-6 screen readers: aria-invalid + aria-describedby → the style-B line (
   mustCatch('AuthInput without aria-describedby', ariaProblems(mut(read(P.ui), 'aria-describedby={describedBy} className', 'className')));
   // owner 24 Dec 2026: a field in error stays red while focused (red border + soft red ring), never blue
   const redFocus = (ui) => (/export const FIELD_CLASS =\s*"[^"]*focus:border-cl-blue[^"]*aria-invalid:focus:border-cl-red aria-invalid:focus:ring-cl-red-tint"/.test(ui) ? [] : ['an invalid field turns blue when focused']);
-  assert(!redFocus(read(P.ui)).length, 'an invalid field turns blue when focused');
-  mustCatch('invalid field blue on focus', redFocus(mut(read(P.ui), ' aria-invalid:focus:border-cl-red aria-invalid:focus:ring-cl-red-tint', '')));
+  assert(!redFocus(read(P.base)).length, 'an invalid field turns blue when focused');
+  mustCatch('invalid field blue on focus', redFocus(mut(read(P.base), ' aria-invalid:focus:border-cl-red aria-invalid:focus:ring-cl-red-tint', '')));
   return '3 field kinds · red while focused · 2/2 negative controls caught';
 });
 

@@ -62,7 +62,8 @@ test('X-01 sign-up closed → no /auth/signup start action, primary "Explore SSC
   assert(/BRAND-3 R4: the header's "Start free" is the SOLID cl-blue pill/.test(read('components/nav/visitor-header.tsx')), 'R4 exemption recorded on the visitor header');
   assert(/outline: "focus-ring border border-primary-700 text-primary-700/.test(read('components/ui/pill-button.tsx')), 'outline pill variant');
   // the shell must never wait on the Supabase setting (AUTH1-RESILIENCE-HANG): a never-rejecting promise, not an await
-  const shell = code(read('components/shell/app-shell.tsx'));
+  // AUTH-FRAME-1 (re-pointed, rule kept): the session shell's visitor header is its own module, shared with THE auth frame
+  const shell = code(read('components/shell/app-shell.tsx') + '\n' + read('components/shell/signed-out-header.tsx'));
   assert(/start=\{signupOpen\(\)\.then\(\(open\) => startAction\(t, open\)\)\}/.test(shell) && /getSignupAvailability\(\)\.then\(\(a\) => a !== "closed", \(\) => false\)/.test(shell), 'AppShell must stream the sign-up state');
   assert(!/await getSignupAvailability/.test(shell), 'AppShell awaits the sign-up setting (blocks every page during an outage)');
   const cta = code(read('components/landing/landing-cta.tsx'));

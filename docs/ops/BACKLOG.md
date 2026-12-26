@@ -50,7 +50,7 @@ same lease / idempotency, the triggers in `wrangler.jsonc`, then retire the thre
 and account-erase, so it ships with the payments go-live lane, not alone. Gate: the cron schedule pinned, the route's
 lease proven under overlap, no secret in `wrangler.jsonc`.
 
-## NIGHTLY-MFA-TRUE (owner, 2026-12-26 — from CI-COST-1): the nightly tests production's MFA mode (OPEN; ships WITH AUTH-UI-SPLIT)
+## NIGHTLY-MFA-TRUE (owner, 2026-12-26 — from CI-COST-1): the nightly tests production's MFA mode (BUILT, ships IN the AUTH-UI-SPLIT push 26 Dec 2026; CLOSES on the first green nightly with "(admin_mfa=true)" in its live-queue step name)
 
 Production runs `ADMIN_MFA_REQUIRED=true` (wrangler.jsonc), but a scheduled ci-gates run has no inputs, so the live
 jobs' expression `github.event_name == 'workflow_dispatch' && inputs.admin_mfa && 'true' || 'false'` gives `false`: the
@@ -553,6 +553,40 @@ removed. Gates: BRAND-1 (B-01 values, B-06 no coral wrong answer, B-08 the 9 loc
 ADMIN-PALETTE-PIN P-9 (retired tokens, 236 tokens pinned), SIGNIN-REDESIGN-1 class-only re-pin. Left coral (not wrong
 answers, owner to decide): the result delta chip when the score fell, the weak-topic accuracy bar, the "too slow" pace chip;
 the landing / expo / sign-in carousel illustrations of a wrong answer.
+**RESET-ONLY-MARKER (OPEN, MEDIUM — owner 26 Dec 2026, after AUTH-FRAME-1):** /auth/update-password today requires A
+session. Make it require a RECOVERY session: a 6-digit recovery code's session carries amr "otp" (GoTrue verifyPost passes
+models.OTP for every type), the same as a sign-up code, so the token cannot tell them apart. Build a short-lived server marker
+(httpOnly, signed, bound to the user id, minutes not hours) set by the recovery-code action (otp-actions.ts) AND the recovery
+branch of /auth/confirm (link path), required by the update-password page and its action, cleared after the update. Negative
+controls: no marker → refused; a sign-up code session → refused; a marker for another user → refused; an expired marker →
+refused. Auth change: S-5 re-pin + one live dispatch.
+
+**AUTH-SCRIPT-LOADER (OPEN, LOW — owner 26 Dec 2026):** /auth/login, /auth/signup and /auth/forgot-password stay at
+120.9 / 121.7 / 117.1 KiB (caps kept as measured). The rest of their weight is next/script (3.0 KB gzipped, chunk with
+data-nscript), used only by components/auth/turnstile-widget.tsx and google-signin-button.tsx (and the delete-confirm form).
+A small own script loader (same CSP nonce, same load order and onLoad / error paths) would bring all three under the pre-P2
+119.0 / 119.5 / 115.0 KiB. Security pieces: owner OK first; AUTH-HARDEN-1-CAPTCHA (C-05: no next/dynamic) and S-5 apply.
+
+**ROUTE-CAPS-SETTINGS (OPEN — owner 26 Dec 2026):** after SIGNED-IN-DEVICES lands, run route-js-budget --write on a fresh
+fixed-key build to cap the 8 uncapped settings routes (/(site)/@modal/(.)settings/[section], /(site)/@modal/(.)settings,
+/(site)/settings/[[...section]], /(site)/settings/account/delete, /(site)/settings/account/delete/confirm,
+/(site)/account/restore, /(site)/account/deleted, /(site)/profile) and drop the stale /(site)/settings/profile cap. AUTH-UI-SPLIT
+left them alone on purpose (another lane is changing them).
+
+**AUTH-FRAME-1 + AUTH-UI-SPLIT + NIGHTLY-MFA-TRUE (BUILT 26 Dec 2026, local branch feat/auth-ui-split; waits for the owner's "release", queue: after the CI-COST-1 Z-1 fix dispatch is green; one live dispatch with admin_mfa=true after the push):**
+- AUTH-FRAME-1 (owner bug prod 2c15077, item 0): the frame is chosen by the ROUTE GROUP — app/(auth) (THE auth frame) and
+  app/(exam) (only <main data-exam-focus>); AppShell has no auth-page / exam-focus branch. Gate AUTH-FRAME-1 (6 checks, 24
+  controls, --dom fixture proof: 16 landings × phone + desktop PASS; the old layout fails with 89 frame faults).
+- Reset code (owner OK 26 Dec): a verified recovery code redirects server-side to /auth/update-password; the page needs a
+  session (else /auth/login?m=link-expired). EMAIL-OTP E-2 / E-6 with negative controls.
+- AUTH-UI-SPLIT: components/auth/auth-ui-base.tsx (plain); /confirm-age 107.1 KiB, /auth/update-password 112.6 KiB; 7 caps
+  lowered (existing routes only). Sign-in / sign-up / forgot still 120.9 / 121.7 / 117.1 KiB.
+- NIGHTLY-MFA-TRUE: scheduled runs admin_mfa=true (prod ADMIN_MFA_REQUIRED=true). The first nightly after it must be green
+  with true, else stop.
+- Owner 26 Dec 2026: S-5 re-pinned by name (otp-actions.ts, update-password page + form, signup page, password-field.tsx,
+  code-screen.tsx); "requires a session" accepted for now → RESET-ONLY-MARKER; sign-in / sign-up / forgot caps kept as
+  measured → AUTH-SCRIPT-LOADER; settings caps → ROUTE-CAPS-SETTINGS. Note: the exam console route is 37 B under its cap.
+
 **AUTH-UI-SPLIT (OPEN, priority HIGH — owner 24 Dec 2026: scheduled right after EMAIL-OTP and before any other auth-page feature; goal: /auth/login, /auth/signup, /auth/forgot-password caps below their pre-P2 values 119.0 / 119.5 / 115.0 KiB — caps now 121.0 / 121.7 / 117.1 KiB after FORM-VALIDATION-STYLE + AUTH-SIGNED-IN-REDIRECT; was MEDIUM, owner 23 Dec 2026; owner 20 Dec 2026, follows DESIGN-V2-1 P2):** components/auth/auth-ui.tsx is "use client", so
 every page that imports it ships all of its client code. /confirm-age (a server page) and the set-new-password form use only
 AuthHeading, PRIMARY_BUTTON_CLASS and FIELD_CLASS from it. Move those three into a plain (non-client) module that auth-ui

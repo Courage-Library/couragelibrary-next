@@ -259,7 +259,7 @@ function checkAria(src = SRC) {
 }
 
 // B-7 exam screen: Lucide imports + icon lines, recorded from main 576612d (unchanged in this phase)
-const EXAM_FILES = ['app/(site)/mock-tests/[id]/take/player-client.tsx', 'components/assessment/question-options.tsx', 'components/assessment/question-renderer.tsx', 'components/assessment/question-palette.tsx', 'components/assessment/assessment-timer.tsx', 'components/assessment/submit-dialog.tsx', 'components/assessment/instructions-modal.tsx', 'components/live-test/live-test-player-client.tsx', 'components/questions/question-image.tsx'];
+const EXAM_FILES = ['app/(exam)/mock-tests/[id]/take/player-client.tsx', 'components/assessment/question-options.tsx', 'components/assessment/question-renderer.tsx', 'components/assessment/question-palette.tsx', 'components/assessment/assessment-timer.tsx', 'components/assessment/submit-dialog.tsx', 'components/assessment/instructions-modal.tsx', 'components/live-test/live-test-player-client.tsx', 'components/questions/question-image.tsx'];
 function examFingerprint(src) {
   const imp = (src.match(/import\s*\{[^}]*\}\s*from\s*"lucide-react";/g) || []).join('\n');
   const names = (imp.replace(/^import|from\s*"lucide-react";/g, '').match(/\b[A-Z][A-Za-z0-9]*\b/g) || []);
@@ -267,7 +267,7 @@ function examFingerprint(src) {
   return { hash: crypto.createHash('sha256').update(`${imp}\n${lines.join('\n')}`).digest('hex').slice(0, 16), lucide: names.length, lines: lines.length };
 }
 const EXAM_BASELINE = {
-  'app/(site)/mock-tests/[id]/take/player-client.tsx': '8c8671f092f292b2', // 17 Lucide · 35 icon lines
+  'app/(exam)/mock-tests/[id]/take/player-client.tsx': '8c8671f092f292b2', // 17 Lucide · 35 icon lines
   // BULK-IMPORT-IMAGES (2026-12-16): the zoom icon and the lightbox moved into the shared QuestionImage (pinned here too)
   'components/assessment/question-options.tsx': 'de27b4e086116f91', // 1 Lucide · 1 icon lines
   'components/assessment/question-renderer.tsx': '5178e3bb3cca73fc', // 1 Lucide · 1 icon lines

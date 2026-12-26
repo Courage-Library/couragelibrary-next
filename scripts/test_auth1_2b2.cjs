@@ -149,9 +149,9 @@ async function offline() {
   const actions = require(path.join(ROOT, 'app/(site)/auth/actions.ts'));
   const gActions = require(path.join(ROOT, 'app/(site)/auth/google-actions.ts'));
   const core = require(path.join(ROOT, 'lib/auth/google-nonce-core.ts'));
-  const loginPage = require(path.join(ROOT, 'app/(site)/auth/login/page.tsx')).default;
-  const signupPage = require(path.join(ROOT, 'app/(site)/auth/signup/page.tsx')).default;
-  const forgotPage = require(path.join(ROOT, 'app/(site)/auth/forgot-password/page.tsx')).default;
+  const loginPage = require(path.join(ROOT, 'app/(auth)/auth/login/page.tsx')).default;
+  const signupPage = require(path.join(ROOT, 'app/(auth)/auth/signup/page.tsx')).default;
+  const forgotPage = require(path.join(ROOT, 'app/(auth)/auth/forgot-password/page.tsx')).default;
 
   const PAGES = { login: loginPage, signup: signupPage, 'forgot-password': forgotPage };
   const renderPage = async (name) => renderToStaticMarkup(await PAGES[name]());
@@ -368,7 +368,7 @@ async function offline() {
   });
 
   await test('T-09 single use: forms reset the widget after each submit (static) and the widget resets + clears its token (unit)', async () => {
-    for (const [f, action] of [['app/(site)/auth/login/login-form.tsx', 'login'], ['app/(site)/auth/signup/signup-form.tsx', 'signup'], ['app/(site)/auth/forgot-password/forgot-password-form.tsx', 'forgot-password']]) {
+    for (const [f, action] of [['app/(auth)/auth/login/login-form.tsx', 'login'], ['app/(auth)/auth/signup/signup-form.tsx', 'signup'], ['app/(auth)/auth/forgot-password/forgot-password-form.tsx', 'forgot-password']]) {
       const s = code(read(f));
       assert(new RegExp(`<TurnstileWidget siteKey=\\{captcha\\.siteKey\\} action="${action}" resetKey=\\{state\\}`).test(s), `${f}: widget not reset on state`);
     }
@@ -604,7 +604,7 @@ function secrets() {
 
 function staticChecks() {
   return test('T-14 static: no Turnstile secret / siteverify in app code; tokens never logged; Google 2b-1 flow intact', () => {
-    const FILES = ['lib/auth/captcha.ts', 'components/auth/turnstile-widget.tsx', 'app/(site)/auth/actions.ts', 'app/(site)/auth/google-actions.ts', 'components/auth/google-signin-button.tsx', 'app/(site)/auth/login/page.tsx', 'app/(site)/auth/login/login-form.tsx', 'app/(site)/auth/signup/page.tsx', 'app/(site)/auth/signup/signup-form.tsx', 'app/(site)/auth/forgot-password/page.tsx', 'app/(site)/auth/forgot-password/forgot-password-form.tsx'];
+    const FILES = ['lib/auth/captcha.ts', 'components/auth/turnstile-widget.tsx', 'app/(site)/auth/actions.ts', 'app/(site)/auth/google-actions.ts', 'components/auth/google-signin-button.tsx', 'app/(auth)/auth/login/page.tsx', 'app/(auth)/auth/login/login-form.tsx', 'app/(auth)/auth/signup/page.tsx', 'app/(auth)/auth/signup/signup-form.tsx', 'app/(auth)/auth/forgot-password/page.tsx', 'app/(auth)/auth/forgot-password/forgot-password-form.tsx'];
     const bad = [];
     for (const f of FILES) {
       const s = code(read(f));
@@ -620,7 +620,7 @@ function staticChecks() {
     // AUTH-UX-1 (re-pointed, rule kept): the only middleware change is the nonce for /auth/signup too; nothing Turnstile there.
     // PRIVACY-1 Phase A (re-pointed, rule kept): + the delete-account confirm screen, still GET-only and nothing Turnstile
     assert(/request\.method === "GET" && \(request\.nextUrl\.pathname === "\/auth\/login" \|\| request\.nextUrl\.pathname === "\/auth\/signup" \|\| request\.nextUrl\.pathname === "\/settings\/account\/delete\/confirm"\) && isGoogleSignInEnabled\(\)/.test(mw) && !/captcha/i.test(mw), 'middleware changed');
-    const pages = ['app/(site)/auth/login/page.tsx', 'app/(site)/auth/signup/page.tsx', 'app/(site)/auth/forgot-password/page.tsx'].map((f) => read(f));
+    const pages = ['app/(auth)/auth/login/page.tsx', 'app/(auth)/auth/signup/page.tsx', 'app/(auth)/auth/forgot-password/page.tsx'].map((f) => read(f));
     assert(pages.every((p) => /isCaptchaEnabled\(\)/.test(p) && !/^"use client"/.test(p.replace(/^﻿/, ''))), 'flag not evaluated in a server page');
     const pkg = JSON.parse(read('package.json'));
     assert(!Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).some((d) => /turnstile|captcha/i.test(d)), 'a Turnstile / captcha package was added (#44)');

@@ -134,6 +134,9 @@ async function waitFor(url, ms) {
         // nothing leaves the machine: every request that is not the local build or the local fake is aborted (the auth
         // fixture's test captcha would otherwise keep calling Cloudflare and the page never goes network-idle)
         await ctx.route('**/*', (r) => (/^https?:\/\/127\.0\.0\.1[:/]/.test(r.request().url()) || /^(data|blob):/.test(r.request().url()) ? r.continue() : r.abort()));
+        // AUTH-FRAME-1: a target may add its own in-browser routes (registered later = checked first), e.g. a stand-in for
+        // Google's sign-in script or one stubbed API answer — the browser side only, never the app or the fake
+        if (t.setup) await t.setup(ctx, { fake });
         if (t.signedIn) await ctx.addCookies(fake.cookies().map((c) => ({ ...c, domain: '127.0.0.1', path: '/', httpOnly: false, sameSite: 'Lax' })));
         const page = await ctx.newPage();
         const resp = await page.goto(`${base}${t.path}`, { waitUntil: 'networkidle', timeout: 60000 });

@@ -120,7 +120,7 @@ const { SAVE_GRACE_SECONDS } = require(path.join(ROOT, 'lib/assessment/finalize.
     // MOCK-RULES-1 P1 (updated with intent): the deadline counts from the page's monotonic anchor, taken at hydration
     // before the fullscreen gate, so the gate wait is not added to the countdown
     assert(/deadlineRef\.current = anchoredDeadlineMs\(initialRemainingSeconds, anchorMs, monotonicNowMs\(\)\)/.test(timer) && !/Date\.now\(\)/.test(timer), 'anchored on the monotonic clock');
-    const player = read('app/(site)/mock-tests/[id]/take/player-client.tsx');
+    const player = read('app/(exam)/mock-tests/[id]/take/player-client.tsx');
     assert(/<AssessmentTimer initialRemainingSeconds=\{session\.remainingSeconds\} anchorMs=\{pageAnchorMs\}/.test(player), 'seeded by the server value + the page anchor');
     assert(/const \[pageAnchorMs\] = useState<number \| null>\(\(\) => \(typeof window === "undefined" \? null : monotonicNowMs\(\)\)\);/.test(player), 'page anchor taken once at hydration (monotonic)');
     assert(player.indexOf('const [pageAnchorMs]') < player.indexOf('if (!isExamStarted) {'), 'anchor taken before the fullscreen gate returns');
@@ -131,14 +131,14 @@ const { SAVE_GRACE_SECONDS } = require(path.join(ROOT, 'lib/assessment/finalize.
     const fn = svc.slice(svc.indexOf('static async startOrResumeAttempt('), svc.indexOf('static async saveAnswer('));
     assert(/savedAnswer: savedAnswersMap\.get\(mq\.id\)/.test(fn) && /const elapsedSeconds = Math\.floor\(\(nowMs - startTimeMs\) \/ 1000\);/.test(fn), 'answers + remaining time computed on the server');
     assert(/if \(remainingSeconds <= 0\) \{[\s\S]{0,400}submitTestAttempt\(attempt\.id, attempt\.user_id, \{ submittedAt: new Date\(startTimeMs \+ totalAllowedSeconds \* 1000\)\.toISOString\(\) \}\);\s*return null;/.test(fn), 'expired → scored at the deadline, no session');
-    const page = code(read('app/(site)/mock-tests/[id]/take/page.tsx'));
+    const page = code(read('app/(exam)/mock-tests/[id]/take/page.tsx'));
     assert(/redirect\(`\/mock-tests\/\$\{directAttempt\.id\}\/result`\)/.test(page), 'expired → result page');
-    const P = code(read('app/(site)/mock-tests/[id]/take/player-client.tsx'));
+    const P = code(read('app/(exam)/mock-tests/[id]/take/player-client.tsx'));
     assert(/if \(q\.savedAnswer\) \{\s*initial\[q\.mockQuestionId\] = q\.savedAnswer;/.test(P), 'the player starts from the saved answers');
   });
 
   await test('PR-05 localStorage never decides time or answers', () => {
-    const P = code(read('app/(site)/mock-tests/[id]/take/player-client.tsx'));
+    const P = code(read('app/(exam)/mock-tests/[id]/take/player-client.tsx'));
     assert(!/localStorage\.[gs]etItem\([^)]*(remaining|deadline|timer|answer)/i.test(P), 'no time / answers from localStorage');
     assert(/mergePending\(prev, pending, known\)/.test(P) && /pending\.forEach\(\(p\) => getSync\(\)\.save\(p\.mockQuestionId/.test(P), 'unsent device answers are only RE-SENT to the server (which refuses them after the deadline)');
   });
@@ -161,7 +161,7 @@ const { SAVE_GRACE_SECONDS } = require(path.join(ROOT, 'lib/assessment/finalize.
     assert(/resumeOrder: positionRes\.data\?\.last_question_order \?\? null/.test(resume) && /visitedOrders: positionRes\.data\?\.visited_orders \?\? \[\]/.test(resume), 'returned on resume');
     const route = code(read('app/api/assessment/position/route.ts'));
     assert(/sanitizePosition\(body\.order, body\.visited\)/.test(route) && /ATTEMPT_CLOSED/.test(route) && !/error\.message/.test(route), 'route validates; fixed codes only');
-    const P = code(read('app/(site)/mock-tests/[id]/take/player-client.tsx'));
+    const P = code(read('app/(exam)/mock-tests/[id]/take/player-client.tsx'));
     assert(/if \(fixedSession\.resumeOrder != null\) \{\s*setCurrentIndex\(resumeIndex\(orders, fixedSession\.resumeOrder\)\);[\s\S]{0,400}\} else \{\s*try \{\s*const saved = JSON\.parse\(localStorage\.getItem\(progressKey\)/.test(P), 'server position first; device copy only when the server has none');
     assert(/fetch\("\/api\/assessment\/position"/.test(P) && /POSITION_SAVE_DEBOUNCE_MS/.test(P), 'position sent to the server (debounced)');
     const mig = read('supabase/migrations/20261025000099_attempt_integrity_and_position.sql');

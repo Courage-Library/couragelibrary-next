@@ -7,7 +7,7 @@ import { AGE_CONFIRM_PATH, hasAgeConfirmation, isAgeGateEnabled } from "@/lib/au
 import { paywallSwitchForDisplay } from "@/lib/access/policy";
 import { logoutAction } from "@/app/(site)/auth/actions";
 import { AuthShell } from "@/components/auth/auth-shell";
-import { AuthHeading, PRIMARY_BUTTON_CLASS } from "@/components/auth/auth-ui";
+import { AuthHeading, PRIMARY_BUTTON_CLASS } from "@/components/auth/auth-ui-base";
 import { ConsentCheckbox, CONSENT_ERROR } from "@/components/auth/consent-checkbox";
 import { confirmAgeAction } from "./actions";
 

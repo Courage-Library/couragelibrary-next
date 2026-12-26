@@ -61,7 +61,7 @@ const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*
 
 // Banned per H-item (rendered and source). /live-tests is flag-off, so H-2 is checked in source only.
 const H = {
-  'H-1': { route: '/auth/signup', file: 'app/(site)/auth/signup/page.tsx', banned: [/thousands of/i] },
+  'H-1': { route: '/auth/signup', file: 'app/(auth)/auth/signup/page.tsx', banned: [/thousands of/i] },
   'H-2': { route: null, file: 'app/(site)/live-tests/page.tsx', banned: [/thousands of/i, /simultaneously/i] },
   'H-3': { route: '/current-affairs', file: 'app/(site)/current-affairs/page.tsx', banned: [/fact verification/i, /being processed/i, /5-gate/i] },
   'H-4': { route: '/current-affairs', file: 'app/(site)/current-affairs/page.tsx', banned: [/fact-checked/i, /verified provenance/i, /intelligence/i, /high-yield/i] },

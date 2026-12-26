@@ -223,9 +223,9 @@ async function offline() {
     assert(files.length >= 100, `zone files ${files.length}`); // GATE-HYGIENE-1
     const bad = files.filter((f) => GLASS.test(fs.readFileSync(f, 'utf8'))).map(rel);
     const ROOTS = {
-      'app/(site)/mock-tests/[id]/take/page.tsx': 2,
+      'app/(exam)/mock-tests/[id]/take/page.tsx': 2,
       'app/(site)/mock-tests/[id]/result/page.tsx': 1,
-      'app/(site)/live-tests/[slug]/take/page.tsx': 1,
+      'app/(exam)/live-tests/[slug]/take/page.tsx': 1,
     };
     for (const [f, n] of Object.entries(ROOTS)) {
       const s = read(f);
@@ -247,7 +247,7 @@ async function offline() {
 
   await test('C-04 glass only in allowed places; home hero ≤ 3 glass groups per viewport (nav + chips + card)', () => {
     const ALLOWED = new Set(['components/ui/glass.tsx', 'components/landing/landing-sections.tsx', 'app/(site)/dashboard/page.tsx',
-      'app/(site)/auth/login/login-form.tsx', 'app/(site)/auth/signup/signup-form.tsx', 'app/(site)/auth/signup/page.tsx', 'app/(site)/auth/forgot-password/forgot-password-form.tsx', 'app/globals.css']);
+      'app/(auth)/auth/login/login-form.tsx', 'app/(auth)/auth/signup/signup-form.tsx', 'app/(auth)/auth/signup/page.tsx', 'app/(auth)/auth/forgot-password/forgot-password-form.tsx', 'app/globals.css']);
     const all = [...walk(path.join(ROOT, 'app')), ...walk(path.join(ROOT, 'components'))];
     const users = all.filter((f) => /\bglass-(?:light|dark)\b|\bGlass(?:Card|Chip|Nav)\b/.test(fs.readFileSync(f, 'utf8'))).map(rel);
     const outside = users.filter((u) => !ALLOWED.has(u));
@@ -368,9 +368,10 @@ async function offline() {
     const legacy = read('components/ui/legacy/button.tsx');
     assert(/lg: "h-12 /.test(legacy), 'legacy lg button no longer 48 px');
     // AUTH-UX-1 (re-pointed, rule kept — every auth submit is 48 px): the auth pages use THE auth button class (h-12)
-    const authUi = read('components/auth/auth-ui.tsx');
+    // AUTH-UI-SPLIT (re-pointed, rule kept): the two class strings live in the plain auth-ui-base.tsx
+    const authUi = read('components/auth/auth-ui-base.tsx');
     assert(/export const PRIMARY_BUTTON_CLASS =\s*"[^"]*\bh-12\b[^"]*"/.test(authUi) && /export const FIELD_CLASS =\s*"[^"]*\bh-12\b[^"]*"/.test(authUi), 'auth button / field class not 48 px');
-    const submits = ['app/(site)/auth/login/login-form.tsx', 'app/(site)/auth/signup/signup-form.tsx', 'app/(site)/auth/forgot-password/forgot-password-form.tsx', 'app/(site)/auth/update-password/update-password-form.tsx'].filter((f) => !/<button type="submit" className=\{PRIMARY_BUTTON_CLASS\}/.test(read(f)));
+    const submits = ['app/(auth)/auth/login/login-form.tsx', 'app/(auth)/auth/signup/signup-form.tsx', 'app/(auth)/auth/forgot-password/forgot-password-form.tsx', 'app/(auth)/auth/update-password/update-password-form.tsx'].filter((f) => !/<button type="submit" className=\{PRIMARY_BUTTON_CLASS\}/.test(read(f)));
     assert(submits.length === 0, `auth submit not the 48 px auth button: ${submits.join(', ')}`);
     return 'pills 48 px, nav actions 48 px, auth submits 48 px';
   });

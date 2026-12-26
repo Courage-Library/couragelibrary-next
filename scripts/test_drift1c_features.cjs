@@ -109,7 +109,7 @@ const params = (obj) => ({ params: Promise.resolve(obj), searchParams: Promise.r
   const pages = [
     ['app/(site)/live-tests/page.tsx', {}],
     ['app/(site)/live-tests/[slug]/page.tsx', { slug: 'x' }],
-    ['app/(site)/live-tests/[slug]/take/page.tsx', { slug: 'x' }],
+    ['app/(exam)/live-tests/[slug]/take/page.tsx', { slug: 'x' }],
     ['app/(site)/live-tests/[slug]/result/page.tsx', { slug: 'x' }],
     ['app/(site)/live-tests/[slug]/submitted/page.tsx', { slug: 'x' }],
     ['app/(site)/certificates/page.tsx', {}],
@@ -209,7 +209,7 @@ const params = (obj) => ({ params: Promise.resolve(obj), searchParams: Promise.r
   // ===================== Mock take page: adaptive detection skipped =====================
   await test('TAKE /mock-tests/[id]/take: AdaptiveSessionService never invoked when ADAPTIVE off', async () => {
     calls.length = 0;
-    const src = read('app/(site)/mock-tests/[id]/take/page.tsx');
+    const src = read('app/(exam)/mock-tests/[id]/take/page.tsx');
     assert(/isFeatureEnabled\("ADAPTIVE"\)\s*\?\s*await AdaptiveSessionService\.detectAdaptiveTest/.test(src), 'detection not gated');
     assert(/if \(adaptiveDetection\?\.isAdaptive\)/.test(src), 'branch not null-safe');
   });

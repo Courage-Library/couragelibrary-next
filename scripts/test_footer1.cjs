@@ -101,7 +101,10 @@ const SRC = {
   cfg: read(CFG),
   links: read(LINKS),
   copy: read(COPY),
-  app: read('components/shell/app-shell.tsx'),
+  // AUTH-FRAME-1 (re-pointed, rules kept): the session shell + its visitor header module (shared with THE auth frame)
+  app: read('components/shell/app-shell.tsx') + '\n' + read('components/shell/signed-out-header.tsx'),
+  // AUTH-FRAME-1 (owner OK 26 Dec 2026, exam-frame checks moved): THE exam console's own route group layout
+  exam: read('app/(exam)/layout.tsx'),
   pub: read('components/shell/public-shell.tsx'),
   landing: read('components/landing-v1/landing-page.tsx'),
   css: read('app/footer.css'),
@@ -168,9 +171,9 @@ const resolves = (href) => {
 // ---------------------------------------------------------------- checks
 function checkGroups(src) {
   const app = code(src.app);
-  // exam focus: only <main>, no footer
-  const focus = app.slice(app.indexOf('if (isExamFocus(pathname)) {'), app.indexOf('const footer ='));
-  assert(focus.length > 20 && !/footer|Footer/.test(focus.replace(/data-exam-focus/g, '')), 'exam focus renders a footer');
+  // exam focus: only <main>, no footer — AUTH-FRAME-1 (owner OK 26 Dec 2026): THE route group app/(exam), its layout
+  const focus = code(src.exam);
+  assert(/<main id="main-content"[^>]*data-exam-focus=""/.test(focus) && !/footer|Footer/.test(focus.replace(/data-exam-focus/g, '')) && !/isExamFocus\(/.test(app), 'exam focus renders a footer');
   assert(/const footer = <StudentFooter \/>;/.test(app) && /footer=\{footer\}/.test(app), 'students do not get THE student footer');
   // SIGNIN-REDESIGN-1 (re-pointed, rule kept): every visitor page but the four auth pages (isAuthFooterPage) gets THE public footer
   assert(/const visitorFooter = pathname\.startsWith\("\/admin"\) \? null : (?:isAuthFooterPage\(pathname\) \? \(\s*<AuthFooter \/>\s*\) : )?\(\s*<PublicFooter/.test(app) && /<\/main>\s*\{visitorFooter\}/.test(app), 'visitors do not get THE public footer (or admin gets one)');
@@ -511,7 +514,7 @@ function checkStudent(overrides = {}, css = SRC.css) {
       return s.split(a).join(b);
     };
     const muts = [
-      ['a footer inside a live exam', () => checkGroups({ ...SRC, app: mut(SRC.app, '      <main id="main-content" tabIndex={-1} className="min-h-dvh flex-1 outline-none" data-exam-focus="">\n        {content}\n      </main>', '      <main id="main-content" tabIndex={-1} className="min-h-dvh flex-1 outline-none" data-exam-focus="">\n        {content}\n      </main>\n      <StudentFooter />') })],
+      ['a footer inside a live exam', () => checkGroups({ ...SRC, exam: mut(SRC.exam, '    </main>', '    </main>\n    <StudentFooter />') })],
       ['students get the public footer', () => checkGroups({ ...SRC, app: mut(SRC.app, 'const footer = <StudentFooter />;', 'const footer = <PublicFooter t={FOOTER_EN} categories={[]} band={null} paymentsEnabled={false} />;') })],
       ['the landing keeps an inline footer', () => checkGroups({ ...SRC, landing: SRC.landing + '\nfunction Footer() { return <footer className="lp-ft" />; }\n' })],
       ['placeholder contact text', () => checkConfig({ [PF]: mut(SRC.pf, '{email && (', '{true && (').replace('{email}\n', '{email ?? "[contact email]"}\n') })],

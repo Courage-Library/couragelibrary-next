@@ -508,7 +508,7 @@ async function runProductionRuntimeVerification() {
   const auditedPhase5CFiles = [
     'services/live-test-runner.service.ts',
     'app/(site)/live-tests/actions.ts',
-    'app/(site)/live-tests/[slug]/take/page.tsx',
+    'app/(exam)/live-tests/[slug]/take/page.tsx',
     'app/(site)/live-tests/[slug]/submitted/page.tsx',
     'components/live-test/live-test-player-client.tsx'
   ];

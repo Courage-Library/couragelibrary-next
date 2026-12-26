@@ -1,15 +1,13 @@
 import type { ReactNode } from "react";
 import { headers } from "next/headers";
 import { PATHNAME_HEADER } from "@/lib/http/pathname-header";
-import { VisitorHeader } from "@/components/nav/visitor-header";
 import { navLabels } from "@/content/nav/labels";
-import { activeVisitorKey, navCategories, navLangFor, startAction } from "@/lib/nav/visitor-nav";
+import { navCategories } from "@/lib/nav/visitor-nav";
 import { loadNavLive } from "@/lib/nav/live-categories";
 import { isFeatureEnabled } from "@/config/features";
 import { getAccess } from "@/lib/auth/access";
 import { SessionUnavailableBanner } from "@/components/auth/session-unavailable";
 import { StudentShell } from "@/components/nav/student-shell";
-import { isExamFocus } from "@/lib/nav/student-nav";
 import { loadShellProfile } from "@/lib/settings/server";
 import { isPaymentsEnabled } from "@/config/payments";
 import { paywallOnForNav } from "@/lib/access/policy";
@@ -18,46 +16,25 @@ import type { ShellAccount } from "./shell-types";
 import { PublicFooter } from "@/components/footer/public-footer";
 import { StudentFooter } from "@/components/footer/student-footer";
 import { FOOTER_EN } from "@/content/footer";
-import { bandAllowed, isAuthFooterPage } from "@/lib/site/footer-links";
-import { AuthFooter } from "@/components/footer/auth-footer";
+import { bandAllowed } from "@/lib/site/footer-links";
+import { SignedOutHeader } from "@/components/shell/signed-out-header";
 import { isProfilesEnabled } from "@/lib/profile/flag";
-import { getSignupAvailability } from "@/lib/auth/signup-availability";
 import { isPracticeEnabled } from "@/lib/practice/flag";
 import { isCoinsEnabled, isLessonCoinsEarnEnabled } from "@/lib/coins/flag";
 import { CoinsFlagProvider } from "@/lib/coins/flag-context";
 
 /**
- * UX-1b app shell around every route: skip link, <main id="main-content">, footer. NAV-1: signed out → THE visitor
- * header (Stage A); signed in → THE student shell (Stage B: sidebar / top bar / bottom bar); a live exam attempt → exam
- * focus (only <main>: the exam console). Admin routes render only <main> (admin has its own layout).
+ * UX-1b app shell around every route of app/(site): skip link, <main id="main-content">, footer. NAV-1: signed out → THE
+ * visitor header (Stage A); signed in → THE student shell (Stage B: sidebar / top bar / bottom bar). Admin routes render
+ * only <main> (admin has its own layout).
+ * AUTH-FRAME-1 (owner bug 26 Dec 2026): the frame is chosen by the ROUTE GROUP, never from the request path — a layout is
+ * not re-rendered on a client navigation or a redirect inside it, so a frame picked from the first path stuck (the
+ * dashboard after sign-in / the reset code rendered in the auth frame; the console inside the student shell). The four
+ * auth pages are app/(auth) (THE auth frame, components/shell/auth-frame.tsx) and the exam console is app/(exam) (only
+ * <main>); the path here only picks the header language, the active link and the admin case.
  * Reads the session once (FOOTER-1: the brand-assets read only fed the old footer logo — the footers use the brand lockup). <main> is at least one viewport tall so the footer starts
  * below the fold and never jumps while page content streams in (CLS).
  */
-/** Never rejects; streamed to the header so no page waits on the Supabase setting (UX-FIX-1, AUTH1-RESILIENCE-HANG). */
-function signupOpen(): Promise<boolean> {
-  return getSignupAvailability().then((a) => a !== "closed", () => false);
-}
-
-/**
- * NAV-1 Stage A: the visitor header on a per-request page that has no session (the signed-out link set only). It never
- * waits: the start action and the Exams tiles are promises (bounded, never rejecting) that stream inside the header.
- */
-function SignedOutHeader({ pathname }: { pathname: string }) {
-  const t = navLabels(navLangFor(pathname));
-  return (
-    <VisitorHeader
-      t={t}
-      homeHref="/"
-      langSwitch={false}
-      categories={loadNavLive().then((live) => navCategories(t, live))}
-      start={signupOpen().then((open) => startAction(t, open))}
-      auth="out"
-      active={activeVisitorKey(pathname)}
-      pathname={pathname}
-    />
-  );
-}
-
 export async function AppShell({ children }: { children: ReactNode }) {
   // AUTH-1 2a: tri-state session. "error" (Supabase unreachable) shows a retry banner instead of a signed-out shell.
   // RBAC-FIX R-A: the session and its team access come from ONE cached read (getAccess), shared with the page guards
@@ -91,25 +68,14 @@ export async function AppShell({ children }: { children: ReactNode }) {
   );
   const content = <CoinsFlagProvider enabled={isCoinsEnabled()}>{children}</CoinsFlagProvider>;
 
-  // NAV-1 §3 EXAM FOCUS: a live attempt shows only the exam console — no visitor header, no sidebar, no bottom bar, no footer
-  if (isExamFocus(pathname)) {
-    return (
-      <main id="main-content" tabIndex={-1} className="min-h-dvh flex-1 outline-none" data-exam-focus="">
-        {content}
-      </main>
-    );
-  }
-
   // ONBOARD-FIX-1 (owner 25 Dec 2026): Settings and Profile render INSIDE the student shell like every other page — the
   // v3 "settings focus" frame is gone (a layout is not re-rendered on client navigation, so a frame picked from the first
   // request path gave two headers / two footers / no sidebar depending on how the student arrived)
   // FOOTER-1: a signed-in student gets THE student slim line; a visitor gets THE public footer (only its Exams column
   // streams, bounded ≤ 800 ms — the shell never waits; the band never reads anything); admin has no footer (its own layout)
   const footer = <StudentFooter />;
-  // SIGNIN-REDESIGN-1: the four auth pages get THE small auth footer (© · Privacy · Terms · Help) instead
-  const visitorFooter = pathname.startsWith("/admin") ? null : isAuthFooterPage(pathname) ? (
-    <AuthFooter />
-  ) : (
+  // SIGNIN-REDESIGN-1: the four auth pages' small auth footer lives in THE auth frame (app/(auth)) — AUTH-FRAME-1
+  const visitorFooter = pathname.startsWith("/admin") ? null : (
     <PublicFooter
       t={FOOTER_EN}
       categories={loadNavLive().then((live) => navCategories(navLabels("en"), live))}
@@ -122,10 +88,8 @@ export async function AppShell({ children }: { children: ReactNode }) {
 
   // NAV-1 Stage B (owner: navigation BY SESSION): a signed-in user gets THE student shell on every per-request page;
   // admin keeps its own layout (unchanged). AUTH-SIGNED-IN-REDIRECT (owner bug 24 Dec 2026): never around the four auth
-  // pages — a signed-in visitor of sign-in / sign-up / forgot is sent away (middleware 307 + page guard), and a recovery
-  // session on /auth/update-password gets the plain auth layout
-  const authPage = isAuthFooterPage(pathname);
-  if (account && !pathname.startsWith("/admin") && !authPage) {
+  // pages — AUTH-FRAME-1: they are not in this group (app/(auth) has its own frame), so no path test is needed here
+  if (account && !pathname.startsWith("/admin")) {
     return (
       <>
         {skip}
@@ -151,7 +115,6 @@ export async function AppShell({ children }: { children: ReactNode }) {
       {/* UX-FIX-1: start actions point to /auth/signup only while public sign-up is open (streamed: never awaited here).
           NAV-1 Stage A: no session → THE visitor header (admin: none — admin has its own layout). */}
       {!account && !pathname.startsWith("/admin") && <SignedOutHeader pathname={pathname} />}
-      {/* AUTH-SIGNED-IN-REDIRECT: a signed-in visitor of an auth page gets no header (neither the visitor nor the student one) */}
       {session.state === "error" && <SessionUnavailableBanner />}
       <main id="main-content" tabIndex={-1} className="min-h-dvh flex-1 outline-none">
         {content}

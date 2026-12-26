@@ -130,7 +130,7 @@ const F = {
   screen: 'components/admin/syllabus/exam-intake/exam-screen.tsx',
   actions: 'app/(site)/admin/actions.ts',
   page: 'app/(site)/mock-tests/[id]/page.tsx',
-  take: 'app/(site)/mock-tests/[id]/take/page.tsx',
+  take: 'app/(exam)/mock-tests/[id]/take/page.tsx',
   startAction: 'app/(site)/mock-tests/[id]/actions.ts',
   types: 'types/database.ts',
   mig: 'supabase/migrations/20261208000161_section_choice_group.sql',

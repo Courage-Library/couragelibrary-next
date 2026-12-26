@@ -88,10 +88,10 @@ function loadTs(rel, overrides = {}) {
 const h = React.createElement;
 const textOf = (html) => html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim();
 const P = {
-  login: 'app/(site)/auth/login/login-form.tsx',
-  signup: 'app/(site)/auth/signup/signup-form.tsx',
-  forgot: 'app/(site)/auth/forgot-password/forgot-password-form.tsx',
-  reset: 'app/(site)/auth/update-password/update-password-form.tsx',
+  login: 'app/(auth)/auth/login/login-form.tsx',
+  signup: 'app/(auth)/auth/signup/signup-form.tsx',
+  forgot: 'app/(auth)/auth/forgot-password/forgot-password-form.tsx',
+  reset: 'app/(auth)/auth/update-password/update-password-form.tsx',
   shell: 'components/auth/auth-shell.tsx',
   ui: 'components/auth/auth-ui.tsx',
   sec: 'components/auth/security-check.tsx', // AUTH-HARDEN-1-CAPTCHA (2026-12-21): the card moved here (ROUTE-JS-BUDGET); checks unchanged
@@ -240,7 +240,7 @@ function checkClaims(overrides = {}) {
   for (const f of ['Timed mock tests with full analysis', 'Practice by topic', 'Mistake Vault for smart revision']) assert(on.includes(f), `feature missing: ${f}`);
   assert(!/daily|current affairs|today'?s mock/i.test(on), 'an unverified claim (daily mock / current affairs) in the brand panel');
   assert(on.includes('Free during early access.') && !off.includes('Free during early access.'), 'the early-access note is not tied to the paywall switch');
-  for (const p of ['app/(site)/auth/login/page.tsx', 'app/(site)/auth/signup/page.tsx', 'app/(site)/auth/forgot-password/page.tsx', 'app/(site)/auth/update-password/page.tsx', P.confirm]) {
+  for (const p of ['app/(auth)/auth/login/page.tsx', 'app/(auth)/auth/signup/page.tsx', 'app/(auth)/auth/forgot-password/page.tsx', 'app/(auth)/auth/update-password/page.tsx', P.confirm]) {
     const s = overrides[p] ?? read(p);
     assert(/earlyAccess=\{(paywall|earlyAccess) === "off"\}|earlyAccess=\{earlyAccess\}/.test(s) && /paywallSwitchForDisplay\(\)/.test(s), `${p}: early access not from the known switch`);
     assert(!/current_affairs|loadLandingData|currentAffairs/.test(s), `${p}: a current-affairs read on an auth page`);
@@ -313,7 +313,7 @@ test('A-10 negative controls: each broken variant is caught', () => {
     ['the card drops the server code (login)', () => checkTurnstile({ login: mut(S.login, '                  code={securityCode}\n', '') })],
     ['the card drops the server code (forgot)', () => checkTurnstile({ forgot: mut(S.forgot, 'code={slot === "captcha" ? state?.code : undefined}', 'code={undefined}') })],
     ['a daily-mock claim in the panel', () => checkClaims({ [P.shell]: mut(S.shell, '{ icon: "practice", text: "Practice by topic" }', '{ icon: "practice", text: "Daily free mock" }') })],
-    ['early access while the switch is unknown', () => checkClaims({ 'app/(site)/auth/login/page.tsx': mut(read('app/(site)/auth/login/page.tsx'), 'earlyAccess={paywall === "off"}', 'earlyAccess={paywall !== "on"}') })],
+    ['early access while the switch is unknown', () => checkClaims({ 'app/(auth)/auth/login/page.tsx': mut(read('app/(auth)/auth/login/page.tsx'), 'earlyAccess={paywall === "off"}', 'earlyAccess={paywall !== "on"}') })],
     ['two h1 on sign-in', () => checkCopy({ [P.login]: mut(S.login, '<AuthHeading title="Welcome back"', '<h1>x</h1>\n      <AuthHeading title="Welcome back"') })],
     ['the wrong password hint', () => checkCopy({ [P.pw]: mut(S.pw, 'export const PASSWORD_HINT = "At least 8 characters, with a letter and a number";', 'export const PASSWORD_HINT = "At least 8 characters";') })],
   ];

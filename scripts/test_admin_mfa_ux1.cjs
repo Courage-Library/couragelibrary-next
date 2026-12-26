@@ -234,7 +234,7 @@ test('U-07 AuthShell / AuthHeading unchanged for the other auth pages (no panel 
   assert(!/data-auth-feature|Learn smarter/.test(custom) && /aria-label="Why"/.test(custom) && /cl-auth__mark/.test(custom), 'panel override replaces content only');
   const h = renderToStaticMarkup(React.createElement(AuthHeading, { title: 'Sign in', sub: 's' }));
   assert(h === '<header class="flex flex-col gap-1.5" data-auth-heading=""><h1 class="font-heading text-[28px] font-semibold leading-tight text-cl-charcoal">Sign in</h1><p class="text-body text-cl-slate">s</p></header>', `heading markup changed: ${h}`);
-  for (const f of ['app/(site)/auth/login/page.tsx', 'app/(site)/auth/signup/page.tsx', 'app/(site)/auth/forgot-password/page.tsx', 'app/(site)/auth/update-password/page.tsx', 'app/(site)/confirm-age/page.tsx']) assert(!/panel=|panelLabel=/.test(read(f)), `${f} passes a panel`);
+  for (const f of ['app/(auth)/auth/login/page.tsx', 'app/(auth)/auth/signup/page.tsx', 'app/(auth)/auth/forgot-password/page.tsx', 'app/(auth)/auth/update-password/page.tsx', 'app/(site)/confirm-age/page.tsx']) assert(!/panel=|panelLabel=/.test(read(f)), `${f} passes a panel`);
   return 'default markup identical';
 });
 

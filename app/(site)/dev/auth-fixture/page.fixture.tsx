@@ -1,10 +1,10 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { AuthShell } from "@/components/auth/auth-shell";
-import { LoginForm } from "@/app/(site)/auth/login/login-form";
-import { SignupForm } from "@/app/(site)/auth/signup/signup-form";
-import { ForgotPasswordForm } from "@/app/(site)/auth/forgot-password/forgot-password-form";
-import { UpdatePasswordForm } from "@/app/(site)/auth/update-password/update-password-form";
+import { LoginForm } from "@/app/(auth)/auth/login/login-form";
+import { SignupForm } from "@/app/(auth)/auth/signup/signup-form";
+import { ForgotPasswordForm } from "@/app/(auth)/auth/forgot-password/forgot-password-form";
+import { UpdatePasswordForm } from "@/app/(auth)/auth/update-password/update-password-form";
 import { AUTH_ERRORS } from "@/lib/auth/messages";
 
 /**

@@ -3,12 +3,12 @@
 import { useActionState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { updatePasswordAction } from "@/app/(site)/auth/actions";
-import { AuthHeading, PRIMARY_BUTTON_CLASS } from "@/components/auth/auth-ui";
+import { AuthHeading, PRIMARY_BUTTON_CLASS } from "@/components/auth/auth-ui-base";
 import { FormError } from "@/components/forms/form-error";
 import { checkNewPassword, checkPassword, useFieldCheck } from "@/components/forms/field-check";
 import { PasswordField } from "@/components/auth/password-field";
 import { errorSlot } from "@/components/auth/auth-errors";
-import type { AuthPreview } from "@/app/(site)/auth/login/login-form";
+import type { AuthPreview } from "@/app/(auth)/auth/login/login-form";
 
 /**
  * AUTH-UX-1 (spec §5) — reset password: new password (eye toggle, 4-step strength, the real rule as hint) + confirm

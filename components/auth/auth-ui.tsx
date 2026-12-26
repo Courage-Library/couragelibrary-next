@@ -4,6 +4,10 @@ import { forwardRef, useEffect, useState, type InputHTMLAttributes, type ReactNo
 import { Check } from "lucide-react";
 import { Icon } from "@/components/icons/icon";
 import { FieldError as FormFieldError, FIELD_ERROR_CLASS } from "@/components/forms/form-error";
+import { FIELD_CLASS } from "./auth-ui-base";
+
+// AUTH-UI-SPLIT: the heading and the two class strings live in the plain module (server-safe); re-exported here unchanged
+export { AuthHeading, FIELD_CLASS, PRIMARY_BUTTON_CLASS } from "./auth-ui-base";
 
 /**
  * AUTH-UX-1 (owner spec docs/design/AUTH_UX_V1_SPEC.md) — the small shared pieces of the auth pages. cl-* tokens only;
@@ -11,19 +15,6 @@ import { FieldError as FormFieldError, FIELD_ERROR_CLASS } from "@/components/fo
  * never fade. DESIGN-V2-1 P2 (owner 20 Dec 2026, option B): student form errors are components/forms/form-error.tsx — a
  * red field border + one line under the field, or one quiet line above the button; no alert box.
  */
-
-/** ADMIN-MFA-UX-1: optional `muted` tail for the two-tone heading (slate; only Poppins 600/700 are self-hosted); without it, unchanged markup */
-export function AuthHeading({ title, sub, muted }: { title: string; sub: string; muted?: string }) {
-  return (
-    <header className="flex flex-col gap-1.5" data-auth-heading="">
-      <h1 className="font-heading text-[28px] font-semibold leading-tight text-cl-charcoal">
-        {title}
-        {muted ? <span className="text-cl-slate"> {muted}</span> : null}
-      </h1>
-      <p className="text-body text-cl-slate">{sub}</p>
-    </header>
-  );
-}
 
 /** spec §3.2: "You've been signed out." etc. — neutral, role=status, fades after ~5 s (instantly with reduced motion) */
 export function AuthNotice({ text, code }: { text: string; code?: string }) {
@@ -46,10 +37,6 @@ export function AuthNotice({ text, code }: { text: string; code?: string }) {
     </p>
   );
 }
-
-// FORM-VALIDATION-STYLE (owner 24 Dec 2026): a field in error stays red while focused (red border + soft red ring), never blue
-export const FIELD_CLASS =
-  "block h-12 w-full rounded-xl border bg-cl-white px-3.5 text-body text-cl-charcoal placeholder:text-cl-silver outline-none transition-[border-color,box-shadow] focus:border-cl-blue focus:ring-4 focus:ring-cl-blue-tint aria-invalid:focus:border-cl-red aria-invalid:focus:ring-cl-red-tint";
 
 export interface AuthInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "id"> {
   id: string;
@@ -96,6 +83,3 @@ export function AuthDivider({ label }: { label: string }) {
     </div>
   );
 }
-
-export const PRIMARY_BUTTON_CLASS =
-  "focus-ring inline-flex h-12 w-full items-center justify-center rounded-xl bg-cl-blue px-5 text-body font-semibold text-cl-white shadow-sm hover:bg-cl-blue-hover disabled:cursor-not-allowed disabled:opacity-60";

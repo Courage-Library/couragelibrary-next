@@ -83,11 +83,11 @@ test('AG-04 email sign-up: rejected without the box before Supabase; box require
   assert(msg === 'Please accept the Terms and Privacy Policy to continue.' && !/\d/.test(msg), `fixed message: ${msg}`);
   const cb = code(read('components/auth/consent-checkbox.tsx'));
   assert(/name = AGE_CHECKBOX_FIELD/.test(cb) && /type="checkbox"/.test(cb) && !/defaultChecked|checked=\{/.test(cb), 'consent box: field / never pre-ticked');
-  const f = code(read('app/(site)/auth/signup/signup-form.tsx'));
+  const f = code(read('app/(auth)/auth/signup/signup-form.tsx'));
   assert(/<ConsentCheckbox\s+ref=\{consentRef\}\s+id="signup-consent"/.test(f) && /form="signup-form"/.test(f) && /<form id="signup-form" action=\{formAction\} onSubmit=\{onSubmit\}/.test(f), 'the consent box is not part of the sign-up form');
   // FORM-VALIDATION-STYLE (owner 24 Dec 2026): the consent shares the block with the field messages and is still checked first
   assert(/if \(!isTicked\(\) \|\| bad\) \{\s*e\.preventDefault\(\);\s*if \(!isTicked\(\)\) blockConsent\(\);\s*else bad\?\.focus\(\);\s*return;\s*\}/.test(f) && !/defaultChecked|checked=\{/.test(f), 'an unticked consent does not block the submit');
-  assert(!/ageGate/.test(read('app/(site)/auth/signup/page.tsx')), 'the consent box depends on the flag (it must always show)');
+  assert(!/ageGate/.test(read('app/(auth)/auth/signup/page.tsx')), 'the consent box depends on the flag (it must always show)');
 });
 
 test('AG-05 middleware reads app_metadata only (no DB query) + onboarding backstop', () => {
@@ -108,7 +108,7 @@ test('AG-06 app_metadata set ONLY after fn_confirm_age succeeded (service role, 
   assert(rpc > 0 && guard > rpc && mirror > guard, 'RPC → success check → mirror');
   const mr = rc.slice(rc.indexOf('async function mirrorAdultConfirmed('), rc.indexOf('export async function recordAgeConfirmation('));
   assert(/createAdminServerSupabaseClient\(\)/.test(mr) && /const merged = \{ \.\.\.\(data\.user\.app_metadata \?\? \{\}\), \[AGE_APP_METADATA_FLAG\]: true \};/.test(mr) && /updateUserById\(userId, \{ app_metadata: merged \}\)/.test(mr), 'service role, existing app_metadata (role) preserved');
-  for (const f of ['app/(site)/confirm-age/page.tsx', 'app/(site)/auth/signup/signup-form.tsx']) assert(!/app_metadata\s*:/.test(read(f)), `never written from ${f}`);
+  for (const f of ['app/(site)/confirm-age/page.tsx', 'app/(auth)/auth/signup/signup-form.tsx']) assert(!/app_metadata\s*:/.test(read(f)), `never written from ${f}`);
   assert(/^import "server-only";/.test(read('lib/auth/age-confirm.ts')), 'server only');
 });
 

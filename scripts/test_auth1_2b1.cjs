@@ -159,9 +159,9 @@ async function offline() {
   const flagMod = require(path.join(ROOT, 'lib/auth/google-flag.ts'));
   const signin = require(path.join(ROOT, 'lib/auth/google-signin.ts'));
   const actions = require(path.join(ROOT, 'app/(site)/auth/google-actions.ts'));
-  const loginPage = require(path.join(ROOT, 'app/(site)/auth/login/page.tsx')).default;
+  const loginPage = require(path.join(ROOT, 'app/(auth)/auth/login/page.tsx')).default;
   const { middleware } = require(path.join(ROOT, 'middleware.ts'));
-  const { LoginForm } = require(path.join(ROOT, 'app/(site)/auth/login/login-form.tsx'));
+  const { LoginForm } = require(path.join(ROOT, 'app/(auth)/auth/login/login-form.tsx'));
 
   /** find the LoginForm element in the page tree and render the page */
   const renderLogin = async () => {
@@ -368,7 +368,7 @@ async function offline() {
     return `${targets.length} redirects safe; replay → google-nonce`;
   });
 
-  const NEW_FILES = ['lib/auth/google-flag.ts', 'lib/auth/google-nonce-core.ts', 'lib/auth/google-nonce.ts', 'lib/auth/google-signin.ts', 'app/(site)/auth/google-actions.ts', 'components/auth/google-signin-button.tsx', 'app/(site)/auth/login/page.tsx', 'app/(site)/auth/login/login-form.tsx', 'middleware.ts'];
+  const NEW_FILES = ['lib/auth/google-flag.ts', 'lib/auth/google-nonce-core.ts', 'lib/auth/google-nonce.ts', 'lib/auth/google-signin.ts', 'app/(site)/auth/google-actions.ts', 'components/auth/google-signin-button.tsx', 'app/(auth)/auth/login/page.tsx', 'app/(auth)/auth/login/login-form.tsx', 'middleware.ts'];
   const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
   await test('T-11 no role / user_metadata / app_metadata / ID-token claims read in the new files; no logging of secrets (static)', () => {
     const bad = [];
@@ -379,7 +379,7 @@ async function offline() {
     }
     assert(!/nonce:\s*nonceHash/.test(code(read('app/(site)/auth/google-actions.ts'))), 'action must pass the RAW nonce, not the hash');
     assert(/nonce: nonceHash/.test(read('components/auth/google-signin-button.tsx')), 'GIS must receive the hash');
-    assert(!/google-nonce(?!-core)/.test(read('components/auth/google-signin-button.tsx') + read('app/(site)/auth/login/login-form.tsx')), 'client code imports the server nonce module');
+    assert(!/google-nonce(?!-core)/.test(read('components/auth/google-signin-button.tsx') + read('app/(auth)/auth/login/login-form.tsx')), 'client code imports the server nonce module');
     assert(!/initialize[^]*prompt\(/.test(read('components/auth/google-signin-button.tsx')), 'One Tap / prompt() used');
     assert(bad.length === 0, bad.join('; '));
     return `${NEW_FILES.length} files`;

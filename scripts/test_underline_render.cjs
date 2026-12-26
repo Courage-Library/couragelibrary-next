@@ -300,7 +300,7 @@ async function ruleResult(over = {}) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------- U-06
-const CONSOLES = { 'app/(site)/mock-tests/[id]/take/player-client.tsx': 'the mock console (also Daily 10Q and adaptive tests)', 'components/live-test/live-test-player-client.tsx': 'live tests', 'app/(site)/battles/[id]/arena-client.tsx': 'battles' };
+const CONSOLES = { 'app/(exam)/mock-tests/[id]/take/player-client.tsx': 'the mock console (also Daily 10Q and adaptive tests)', 'components/live-test/live-test-player-client.tsx': 'live tests', 'app/(site)/battles/[id]/arena-client.tsx': 'battles' };
 function ruleConsoles(over = {}) {
   for (const [f, what] of Object.entries(CONSOLES)) {
     const s = code(over[f] ?? read(f));
@@ -490,7 +490,7 @@ function ruleSafe(over = {}) {
     ['the open card', CARD, W('questionText'), '{questionText}'],
     ['the fixture lost its marks', RESULT_FX, 'a [[u]]candid[[/u]] reply', 'a candid reply'],
   ]);
-  const PLAYER = 'app/(site)/mock-tests/[id]/take/player-client.tsx';
+  const PLAYER = 'app/(exam)/mock-tests/[id]/take/player-client.tsx';
   await go('U-06 mock console, Daily 10Q, live tests, battles: the shared parts', ruleConsoles, [
     ['the console shows its own text', PLAYER, '{currentQ && (\n              <QuestionRenderer', '{currentQ?.questionText}\n            {currentQ && (\n              <QuestionRenderer'],
     ['a battle has its own options', 'app/(site)/battles/[id]/arena-client.tsx', '<QuestionOptions', '<MyOptions'],

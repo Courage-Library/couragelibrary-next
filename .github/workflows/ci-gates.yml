@@ -241,6 +241,8 @@ jobs:
           q NO-SHARED-SIGNOUT node scripts/test_no_shared_signout.cjs || fail=1
           q EMAIL-OTP node scripts/test_email_otp.cjs || fail=1
           q OTP-ATTEMPT-LIMIT node scripts/test_otp_attempt_limit.cjs || fail=1
+          q AUTH-FRAME-1 node scripts/test_auth_frame1.cjs || fail=1
+          q AUTH-FRAME-1-SELFTEST node scripts/test_auth_frame1.cjs --self-test || fail=1
           q PLAYER-RESUME node scripts/test_player_resume.cjs || fail=1
           q Q7-REPORT-LINK node scripts/test_q7_report_link.cjs || fail=1
           q AGE-18 node scripts/test_age18.cjs || fail=1
@@ -612,16 +614,18 @@ jobs:
         run: node scripts/ci/live-queue.cjs
       # OPS-LEAN-1 B1 (owner, 2026-12-08 — Supabase egress): a nightly on the SAME SHA as the last nightly that ran and
       # was fully green is skipped (logged with that run id + SHA). Dispatches always run; any doubt → run.
-      # CI-COST-1 fix 4 (owner, 2026-12-25): also skipped when exactly this SHA passed a FULL live dispatch (admin_mfa=false)
+      # CI-COST-1 fix 4 (owner, 2026-12-25): also skipped when exactly this SHA passed a FULL live dispatch in its own mode
       # that started ≤ 24 h ago, and only while the last nightly that ran was green and started ≤ 46 h ago (the nightly
       # still runs at least every 72 h). The "(admin_mfa=…)" at the end of this step's NAME is the mode marker the rule
       # reads from a dispatch's jobs (the API shows no inputs) — keep it in the name. NIGHTLY_ADMIN_MFA is THIS run's own
       # mode (the live jobs' ADMIN_MFA_REQUIRED expression): a dispatch counts only when its marker equals it.
-      - name: Nightly skip when main is unchanged since the last green nightly or passed a full live dispatch ≤ 24 h (logged; dispatches never skip) (admin_mfa=${{ github.event_name == 'workflow_dispatch' && inputs.admin_mfa && 'true' || 'false' }})
+      # NIGHTLY-MFA-TRUE (owner OK 26 Dec 2026): a scheduled run is admin_mfa=true, like production (ADMIN_MFA_REQUIRED=true);
+      # a dispatch keeps its input. So the nightly skips only after a full live dispatch with admin_mfa=true.
+      - name: Nightly skip when main is unchanged since the last green nightly or passed a full live dispatch ≤ 24 h (logged; dispatches never skip) (admin_mfa=${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.admin_mfa)) && 'true' || 'false' }})
         id: nightly-skip
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          NIGHTLY_ADMIN_MFA: ${{ github.event_name == 'workflow_dispatch' && inputs.admin_mfa && 'true' || 'false' }}
+          NIGHTLY_ADMIN_MFA: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.admin_mfa)) && 'true' || 'false' }}
         run: node scripts/ci/nightly-skip.cjs
 
   # ------------------------------------------------------------------ CI-COST-1 fix 3 — one production build per live run
@@ -644,7 +648,7 @@ jobs:
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       POSTGRES_URL_NON_POOLING: ${{ secrets.POSTGRES_URL_NON_POOLING }}
-      ADMIN_MFA_REQUIRED: ${{ github.event_name == 'workflow_dispatch' && inputs.admin_mfa && 'true' || 'false' }}
+      ADMIN_MFA_REQUIRED: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.admin_mfa)) && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (node24)
         with:
@@ -711,7 +715,7 @@ jobs:
       # AUTH-HARDEN-1: the QA admin / staff TOTP secrets (GitHub secrets only; scripts/live/qa-session.cjs mints AAL2)
       QA_ADMIN_TOTP_SECRET: ${{ secrets.QA_ADMIN_TOTP_SECRET }}
       QA_STAFF_TOTP_SECRET: ${{ secrets.QA_STAFF_TOTP_SECRET }}
-      ADMIN_MFA_REQUIRED: ${{ github.event_name == 'workflow_dispatch' && inputs.admin_mfa && 'true' || 'false' }}
+      ADMIN_MFA_REQUIRED: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.admin_mfa)) && 'true' || 'false' }}
       E2E_STUDENT_EMAIL: qa-student@courage-library.test
       E2E_STUDENT_PASSWORD_KEY: QA_STUDENT_PASSWORD
       E2E_KEEP_USER: '1'
@@ -883,7 +887,7 @@ jobs:
       # AUTH-HARDEN-1: the QA admin / staff TOTP secrets (GitHub secrets only; scripts/live/qa-session.cjs mints AAL2)
       QA_ADMIN_TOTP_SECRET: ${{ secrets.QA_ADMIN_TOTP_SECRET }}
       QA_STAFF_TOTP_SECRET: ${{ secrets.QA_STAFF_TOTP_SECRET }}
-      ADMIN_MFA_REQUIRED: ${{ github.event_name == 'workflow_dispatch' && inputs.admin_mfa && 'true' || 'false' }}
+      ADMIN_MFA_REQUIRED: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.admin_mfa)) && 'true' || 'false' }}
       E2E_STUDENT_EMAIL: qa-student@courage-library.test
       E2E_STUDENT_PASSWORD_KEY: QA_STUDENT_PASSWORD
       E2E_KEEP_USER: '1'
@@ -1107,7 +1111,7 @@ jobs:
       # AUTH-HARDEN-1: the QA admin / staff TOTP secrets (GitHub secrets only; scripts/live/qa-session.cjs mints AAL2)
       QA_ADMIN_TOTP_SECRET: ${{ secrets.QA_ADMIN_TOTP_SECRET }}
       QA_STAFF_TOTP_SECRET: ${{ secrets.QA_STAFF_TOTP_SECRET }}
-      ADMIN_MFA_REQUIRED: ${{ github.event_name == 'workflow_dispatch' && inputs.admin_mfa && 'true' || 'false' }}
+      ADMIN_MFA_REQUIRED: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.admin_mfa)) && 'true' || 'false' }}
       E2E_STUDENT_EMAIL: qa-student@courage-library.test
       E2E_STUDENT_PASSWORD_KEY: QA_STUDENT_PASSWORD
       E2E_KEEP_USER: '1'

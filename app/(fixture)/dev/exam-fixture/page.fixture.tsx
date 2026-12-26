@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import type { ActiveAttemptSession, ActiveTestQuestion } from "@/services/assessment.service";
-import { MockTestPlayerClient } from "@/app/(site)/mock-tests/[id]/take/player-client";
+import { MockTestPlayerClient } from "@/app/(exam)/mock-tests/[id]/take/player-client";
 import { NoGlassZone } from "@/components/ui/no-glass-zone";
 
 /**

@@ -67,7 +67,7 @@ function loadTs(rel, src, overrides = {}) {
   return m.exports;
 }
 
-const PLAYER_REL = 'app/(site)/mock-tests/[id]/take/player-client.tsx';
+const PLAYER_REL = 'app/(exam)/mock-tests/[id]/take/player-client.tsx';
 const PAL_REL = 'components/assessment/question-palette.tsx';
 const PALLIB_REL = 'lib/assessment/palette.ts';
 const TIMER_REL = 'components/assessment/assessment-timer.tsx';

@@ -383,6 +383,13 @@ test('C-16 no QA password sign-in in any script (decision #74: CAPTCHA-safe QA s
   const harmlessProbe = (src) =>
     /const PROBE_EMAIL = 'captcha-probe@courage-library\.test';/.test(src) && /password: crypto\.randomBytes\(18\)\.toString\('base64url'\) \+ 'a1'/.test(src) &&
     !/QA_[A-Z_]*PASSWORD|SERVICE_ROLE|\/auth\/v1\/(signup|recover|otp|magiclink|admin)|\.signInWithPassword\(/.test(src);
+  // AUTH-FRAME-1 (owner OK 26 Dec 2026): the frame fixture types a fixed dummy password into the FAKE Supabase only
+  // (scripts/fixtures, 127.0.0.1, throwaway key, made-up .test student). Allowed only while it stays harmless: a fixed
+  // literal, the reserved .test address, no QA password / service role / real Supabase URL or project anywhere in it.
+  const FIXTURE_FILL_ALLOWED = new Set(['scripts/fixtures/screenshots/targets-frame.cjs']);
+  const harmlessFixture = (src) =>
+    /const EMAIL = '[a-z.]+@example\.test';/.test(src) &&
+    !/QA_[A-Z_]*(?:PASSWORD|EMAIL)|SERVICE_ROLE|SUPABASE_URL|supabase\.co|couragelibrary\.in|\.signInWithPassword\(|process\.env\.[A-Z_]*PASS/.test(src);
   const bad = [];
   let fills = 0;
   for (const f of files) {
@@ -394,6 +401,7 @@ test('C-16 no QA password sign-in in any script (decision #74: CAPTCHA-safe QA s
     for (const m of src.matchAll(/\.fill\(\s*(['"`])((?:(?!\1).)*password(?:(?!\1).)*)\1\s*,\s*([^)]*)\)/gi)) {
       const arg = m[3].trim();
       fills++;
+      if (FIXTURE_FILL_ALLOWED.has(r)) { if (!harmlessFixture(src) || !/^'[^'$]*'$/.test(arg)) bad.push(`${r}: the fixture exception no longer holds (fixed literal into the fake only)`); continue; }
       if (!DUMMY_FILL_ALLOWED.has(r)) bad.push(`${r}: types into a password field`);
       else if (!/^'[^'$]*'$/.test(arg)) bad.push(`${r}: password field filled with a non-literal value`);
     }
@@ -412,7 +420,19 @@ test('C-16 no QA password sign-in in any script (decision #74: CAPTCHA-safe QA s
   ];
   const missed = variants.filter(([, v]) => v === probeSrc || harmlessProbe(v)).map(([n]) => n);
   assert(missed.length === 0, `C-16 exception negative controls not caught: ${missed}`);
-  return `${files.length} scripts; ${fills} dummy password fill(s), all in negative login-page tests; probe exception ${variants.length}/${variants.length} negative controls caught`;
+  // AUTH-FRAME-1 fixture exception negative controls: a copy that reads a QA password, the service role, the real
+  // Supabase URL or uses a real address must FAIL C-16
+  const fxSrc = fs.readFileSync(path.join(ROOT, 'scripts/fixtures/screenshots/targets-frame.cjs'), 'utf8');
+  assert(harmlessFixture(fxSrc), 'the frame fixture no longer meets the exception conditions');
+  const fxVariants = [
+    ['fixture: a QA password reference', fxSrc + '\nconst leaked = process.env.QA_STUDENT_PASSWORD;\n'],
+    ['fixture: the service role', fxSrc + '\nconst k = process.env.SUPABASE_SERVICE_ROLE_KEY;\n'],
+    ['fixture: the real Supabase URL', fxSrc + '\nconst u = process.env.NEXT_PUBLIC_SUPABASE_URL;\n'],
+    ['fixture: a real address', fxSrc.replace(/const EMAIL = '[a-z.]+@example\.test';/, "const EMAIL = 'student@example.com';")],
+  ];
+  const fxMissed = fxVariants.filter(([, v]) => v === fxSrc || harmlessFixture(v)).map(([n]) => n);
+  assert(fxMissed.length === 0, `C-16 fixture exception negative controls not caught: ${fxMissed}`);
+  return `${files.length} scripts; ${fills} dummy password fill(s), all in negative login-page tests; probe exception ${variants.length}/${variants.length} + fixture exception ${fxVariants.length}/${fxVariants.length} negative controls caught`;
 });
 
 // CI-SPEED-1 (architect 2026-10-29): shard isolation, per-suite caps, fail-fast pages — each with a negative control

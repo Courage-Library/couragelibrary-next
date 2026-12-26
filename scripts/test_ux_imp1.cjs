@@ -20,7 +20,7 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const F = {
-  loginForm: 'app/(site)/auth/login/login-form.tsx', loginPage: 'app/(site)/auth/login/page.tsx', examPage: 'lib/exams/exam-page.ts', examHome: 'components/exams/exam-home.tsx',
+  loginForm: 'app/(auth)/auth/login/login-form.tsx', loginPage: 'app/(auth)/auth/login/page.tsx', examPage: 'lib/exams/exam-page.ts', examHome: 'components/exams/exam-home.tsx',
   crumb: 'components/ui/breadcrumb.tsx', cats: 'lib/exams/categories.ts', catPage: 'components/exams/category-page.tsx', catRoute: 'app/(public)/category-cache/[slug]/page.tsx',
   hubRoute: 'app/(site)/exams/[slug]/page.tsx', css: 'app/globals.css', reveal: 'components/landing/landing-enhancements.tsx', header: 'components/nav/visitor-header.tsx', navCss: 'app/nav.css',
 };
@@ -44,7 +44,8 @@ function check(over = {}) {
   // AUTH-UX-1 (re-pointed, rule kept): the fields are THE auth inputs (components/auth/auth-ui.tsx AuthInput,
   // password-field.tsx) — a <label htmlFor> bound to the input id, 48 px (FIELD_CLASS h-12); ONE <h1> via AuthHeading;
   // errors announced (role="alert"), notices role="status"
-  const ui = read('components/auth/auth-ui.tsx');
+  // AUTH-UI-SPLIT (re-pointed, rule kept): AuthHeading + FIELD_CLASS live in the plain auth-ui-base.tsx (auth-ui re-exports them)
+  const ui = read('components/auth/auth-ui.tsx') + '\n' + read('components/auth/auth-ui-base.tsx');
   const pf = read('components/auth/password-field.tsx');
   const bound = (src) => /<label htmlFor=\{id\}/.test(src) && /\bid=\{id\}/.test(src);
   if (!/<AuthInput ref=\{emailRef\} id="login-email" label="Email" name="email" type="email"/.test(lf) || !/<PasswordField\s+(?:ref=\{passwordRef\}\s+)?id="login-password"\s+name="password"\s+label="Password"/.test(lf) || !bound(ui) || !bound(pf) || !/export const FIELD_CLASS =\s*"[^"]*\bh-12\b/.test(ui)) fail('I-1 login fields not labelled (label ↔ input by id) with 48 px inputs');

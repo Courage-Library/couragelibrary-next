@@ -3,7 +3,7 @@
 import { forwardRef, useState, type ReactNode } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Icon } from "@/components/icons/icon";
-import { FIELD_CLASS } from "@/components/auth/auth-ui";
+import { FIELD_CLASS } from "@/components/auth/auth-ui-base";
 import { FieldError, FIELD_ERROR_CLASS } from "@/components/forms/form-error";
 
 /** AUTH-UX-1: the REAL rule (lib/auth/messages.ts isAcceptablePassword: ≥ 8 characters with a letter and a digit) */

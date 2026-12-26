@@ -183,7 +183,9 @@
   "NO-SHARED-SIGNOUT",
   "EMAIL-OTP",
   "OTP-ATTEMPT-LIMIT",
-  "CI-COST-1"
+  "CI-COST-1",
+  "AUTH-FRAME-1",
+  "AUTH-FRAME-1-SELFTEST"
  ],
  "offline_before": [
   "CI-SUPPORT",

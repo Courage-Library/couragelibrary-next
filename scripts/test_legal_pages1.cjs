@@ -189,9 +189,9 @@ const missing = (page, text, coins) => pageTexts(page, { coins }).map(norm).filt
       const b = s.indexOf(button, a);
       assert(a !== -1 && b !== -1 && a < b, `${file}: ${line} must come before ${button}`);
     };
-    before('app/(site)/auth/signup/signup-form.tsx', '<ConsentCheckbox', '<GoogleSignInButton');
-    before('app/(site)/auth/signup/signup-form.tsx', '<ConsentCheckbox', 'type="submit"');
-    assert(!/ConsentCheckbox|AuthConsentLine|ageConfirmed/.test(read('app/(site)/auth/login/login-form.tsx')), 'sign-in shows a consent (spec §3.4: none on sign-in)');
+    before('app/(auth)/auth/signup/signup-form.tsx', '<ConsentCheckbox', '<GoogleSignInButton');
+    before('app/(auth)/auth/signup/signup-form.tsx', '<ConsentCheckbox', 'type="submit"');
+    assert(!/ConsentCheckbox|AuthConsentLine|ageConfirmed/.test(read('app/(auth)/auth/login/login-form.tsx')), 'sign-in shows a consent (spec §3.4: none on sign-in)');
     // PAY-1 P1 (owner, 21 Dec 2026, mockup no. 127): the pay button is the confirm step's data-pro-pay button — the ONLY
     // place pay() is called — and the consent line comes before it
     before('app/(site)/pricing/pricing-client.tsx', '<PaymentConsentLine hrefs={legal}>', 'data-pro-pay=""');

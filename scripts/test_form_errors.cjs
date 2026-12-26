@@ -69,10 +69,10 @@ function loadTs(rel, o = {}) {
 const FE = 'components/forms/form-error.tsx';
 const ERR = 'components/auth/auth-errors.ts';
 const USERS = {
-  'app/(site)/auth/login/login-form.tsx': /<FormError ref=\{alertRef\} id="login-error"/,
-  'app/(site)/auth/signup/signup-form.tsx': /<FormError ref=\{alertRef\} id="signup-error"/,
-  'app/(site)/auth/forgot-password/forgot-password-form.tsx': /<FormError ref=\{alertRef\} id="forgot-error"/,
-  'app/(site)/auth/update-password/update-password-form.tsx': /<FormError ref=\{alertRef\} id="reset-error"/,
+  'app/(auth)/auth/login/login-form.tsx': /<FormError ref=\{alertRef\} id="login-error"/,
+  'app/(auth)/auth/signup/signup-form.tsx': /<FormError ref=\{alertRef\} id="signup-error"/,
+  'app/(auth)/auth/forgot-password/forgot-password-form.tsx': /<FormError ref=\{alertRef\} id="forgot-error"/,
+  'app/(auth)/auth/update-password/update-password-form.tsx': /<FormError ref=\{alertRef\} id="reset-error"/,
   'components/auth/google-signin-button.tsx': /<FormError id=\{`google-\$\{surface\}-error`\}/,
   'components/auth/password-field.tsx': /from "@\/components\/forms\/form-error"/,
   'components/auth/consent-checkbox.tsx': /from "@\/components\/forms\/form-error"/,
@@ -158,7 +158,7 @@ function checkOldOnlyAdmin(o = {}) {
 function checkCredentials(o = {}) {
   const { errorSlot } = loadTs(ERR, o);
   assert(errorSlot('invalid-credentials') === 'password' && errorSlot('invalid-email') === 'email', `errorSlot(invalid-credentials) = ${errorSlot('invalid-credentials')}`);
-  const lf = o['app/(site)/auth/login/login-form.tsx'] ?? read('app/(site)/auth/login/login-form.tsx');
+  const lf = o['app/(auth)/auth/login/login-form.tsx'] ?? read('app/(auth)/auth/login/login-form.tsx');
   assert(/else if \(slot === "password"\) passwordRef\.current\?\.focus\(\);/.test(lf) && /<PasswordField\s+ref=\{passwordRef\}[\s\S]{0,200}error=\{(?:fields\.errors\.password \|\| )?\(?slot === "password" \? state\?\.error : null\)?\}/.test(lf), 'sign-in: the credentials error is not on the password field / focus does not move there');
   // FORM-VALIDATION-STYLE (owner 24 Dec 2026): our own check (empty password) shows first on the same field; the server's
   // credentials error still lands there
@@ -197,9 +197,9 @@ test('FE-7 negative controls: each broken variant is caught', () => {
     ['an 18 px icon', () => checkComponent(mut(FE, 'size={14}', 'size={18}'))],
     ['no role="alert" on the field line', () => checkComponent(mut(FE, '<p id={id} role="alert" className={LINE}', '<p id={id} className={LINE}'))],
     ['a fix link that changes the text', () => checkFix(mut(ERR, 'phrase: "reset your password"', 'phrase: "reset password"'))],
-    ['sign-in back on AuthAlert', () => checkUsers(mut('app/(site)/auth/login/login-form.tsx', '<FormError ref={alertRef} id="login-error"', '<AuthAlert ref={alertRef} id="login-error"'))],
+    ['sign-in back on AuthAlert', () => checkUsers(mut('app/(auth)/auth/login/login-form.tsx', '<FormError ref={alertRef} id="login-error"', '<AuthAlert ref={alertRef} id="login-error"'))],
     ['a student file importing the old box', () => checkOldOnlyAdmin({ 'app/(site)/settings/_probe.tsx': 'import { AuthAlert } from "@/components/auth/admin-mfa-alerts";' })],
-    ['the old box back in auth-ui', () => checkOldOnlyAdmin(mut('components/auth/auth-ui.tsx', 'export const FIELD_CLASS =', 'export function FieldError() { return null; }\nexport const FIELD_CLASS ='))],
+    ['the old box back in auth-ui', () => checkOldOnlyAdmin(mut('components/auth/auth-ui.tsx', 'export function AuthDivider(', 'export function FieldError() { return null; }\nexport function AuthDivider('))],
     ['the class-merge helper back in the form error', () => checkLean(mut(FE, 'import { forwardRef', 'import { cn } from "@/lib/utils";\nimport { forwardRef'))],
     ['credentials back to form-level', () => checkCredentials(mut(ERR, '    case "invalid-credentials":\n      return "password";', '      return "password";'))],
   ];
