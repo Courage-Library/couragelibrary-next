@@ -666,8 +666,50 @@ schedule read `mock_kind` / `daily_weekday`.
 - LIVE-ISOLATION evidence lines moved.
 
 ### 11.5 Sizes and screenshots
-PENDING (filled after the fixture build): route sizes against `scripts/ci/route-js-budget.json` (any raise is asked by
-name), Worker size, and the screenshots against the approved mockup (desktop + phone, switch ON and OFF).
+**Route JS (gzip).** Main `f901a337` and the lane `618e0409` were built in the same folder with the fixed CI key, so
+the bytes compare exactly. (CI's folder differs; past lanes measured up to 29 B apart.)
+
+| Route | Main | Lane | Change | Cap | Result |
+|---|---|---|---|---|---|
+| `/(site)/mock-tests/page` | 125,661 | 125,810 | +149 | (not tight) | under |
+| `css:/layout` | 41,193 | 41,218 | +25 | 41,267 | under (49 B left) |
+| `/(site)/mistakes/drill/page` | 137,703 | 137,716 | +13 | 137,728 | under (12 B left) |
+| `/(site)/mock-tests/[id]/result/page` | 144,893 | 144,903 | +10 | 144,896 | **7 B over** |
+| `/(site)/mock-tests/[id]/page` | 118,045 | 118,039 | −6 | (not tight) | under |
+
+- Every other route: −1 B (noise).
+- **Trimmed before measuring:** the drill note was +565 B until it was rendered on the server (the copy module had
+  entered the client bundle). The result page's new slot is `children` (no new prop name in the client chunk).
+- **What is left on the result page** is the attempts card's slot inside the client result view (+10 B); main itself
+  has 3 B left.
+- **Asked by name, NOT raised:** `/(site)/mock-tests/[id]/result/page` 141.5 → 141.6 KiB (144,896 → 144,998 B). The
+  other way: the attempts card goes below the whole result view (no client change, no raise), but then it is not
+  where the mockup puts it (before "Next 3 steps").
+- **Worker size:** not measured locally. The push run's WORKER-SIZE probe measures it; the lane adds server code only
+  (one service, one copy module, one panel).
+
+**Server checks (local, all four modes, fresh production build, fixed CI key):**
+- the 11 probes PASS: AUTH1-2B2 / 2B1 off and on, PAGE-AUTH, BRAND2 15/15, OG-IMAGE-1, RESILIENCE refuse and hang;
+- SHARP-TRACE, STABLE-KEY-BUILD and FAKE-SUPABASE-FENCE-BUILD PASS; log scan 0 findings;
+- the only red is ROUTE-JS-BUDGET on the result page (above).
+
+**Screenshots vs the approved mockup (fake Supabase, made-up data, kept outside the repo).** 16 targets × phone
+390 + desktop 1440, all HTTP 200, with the switch ON and OFF:
+- the 4 lock messages;
+- the result page ON (no re-attempt: "Re-attempts are part of Pro") and OFF (Re-attempt + Ranked / grey Practice);
+- the instructions page after a submitted attempt, ON and OFF;
+- "3 of 3 free topic tests used today" (ON) / the set starts (OFF);
+- the drill "latest 20" note (ON only);
+- the admin switch OFF / ON / the typed-confirm box (phrase typed, not submitted).
+
+**Found and fixed from the shots:**
+1. On a phone the lock message squeezed "Back to mock tests" into four lines. The footer now wraps, with the message
+   full width on top.
+2. The completed state's "View Completed Result" overflowed next to the lock note. It is now full width on a phone.
+3. The admin panel's state line was one size larger than the lines around it.
+
+Side effect of fix 1: on a phone, every mock's Start button now sits above "Back to mock tests" instead of beside it
+(390 px was already too narrow for both). Desktop is unchanged.
 
 ### 11.6 Order from here
 1. Owner OK on the backfill list (§11.1) and the named security-gate changes (§11.4).
