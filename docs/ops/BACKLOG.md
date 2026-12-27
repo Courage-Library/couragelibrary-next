@@ -2,7 +2,7 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
-## QS-MFASESSIONGONE-400 (owner, 2026-12-27 — from the red nightly 52030159159): QA-SESSION-PROBE failed in the dbfree shard (OPEN, own lane; BLOCKS the next push)
+## QS-MFASESSIONGONE-400 (owner, 2026-12-27 — from the red nightly 52030159159): QA-SESSION-PROBE failed in the dbfree shard (cause found; fix RELEASED 27 Dec in its own push; CLOSES on the next nightly with QA-SESSION-PROBE PASS in all six jobs)
 
 - **What:** nightly 52030159159 (27 Dec 2026 00:15Z, head f901a337), shard `live-gates (dbfree, 20)`.
   `QA-SESSION-PROBE FAIL exit 1 — passed 3/4 · failing [QS-MFASESSIONGONE-400, Q-03]`. Three rounds (verify, list
@@ -14,6 +14,40 @@ Each item has an owner condition. It is not started until the architect schedule
   is green on both shards.
 - **Lane:** its own session and worktree (`fix/qs-mfasessiongone-400`), report `docs/ops/QS_MFASESSIONGONE_400.md`. No
   re-run of the gate, no live action without the owner's OK.
+- **Cause (lane report):** five CI jobs (live-gates db / dbfree / security / pages + live-journeys) start together and
+  each signs in the same qa-admin / qa-staff fresh with TOTP; an accepted code deletes the account's other AAL1
+  sessions. A job can be hit up to 4 times per account; the probe allowed 3 rounds and dbfree lost all 3. Since
+  MFA-LIST-400-FIX the parallel probes needed a retry 11 times in 55 (failed once); dbtail, which runs alone, 0 in 11.
+- **Fix (owner OK by name 27 Dec):** 6 rounds + `who=admin|staff` on the diag; AUTH-HARDEN-1 H-11c re-pinned, H-11d new
+  (rounds ≥ parallel probe jobs in ci-gates.yml + 1); QA-SESSION-PROBE cap 120 → 180 s. CI-only push, no dispatch.
+- **Proof:** the next nightly — QA-SESSION-PROBE PASS in all six jobs (`warns 1` is fine). A FAIL = stop and ask, no
+  re-run. Structural fix: QA-ACCOUNT-PER-SHARD below.
+
+## QA-ACCOUNT-PER-SHARD (owner, 2026-12-27 — from QS-MFASESSIONGONE-400): one QA admin/staff pair per parallel shard, the structural fix (OPEN; the owner sets up the accounts and secrets first)
+
+QS-MFASESSIONGONE-400 (`docs/ops/QS_MFASESSIONGONE_400.md`, nightly 52030159159): five CI jobs (live-gates db / dbfree /
+security / pages + live-journeys) start together and each makes a fresh TOTP sign-in of the SAME qa-admin and qa-staff.
+An accepted TOTP code deletes the account's other half-finished (AAL1) sessions, so the jobs wipe each other's sign-ins.
+The QS-MFASESSIONGONE-400 lane makes this survivable (6 rounds, AUTH-HARDEN-1 H-11d ties the rounds to the number of
+parallel probe jobs, probe cap 180 s). This item removes the race itself: each parallel job signs in its OWN admin/staff
+pair, so no job's verify can delete another job's session.
+
+- **Owner first:** create one QA admin + one QA staff account per parallel job (5 jobs → 5 pairs, or 4 extra pairs on top
+  of the current one), on the reserved `.test` domain, with the same roles as today's pair, each enrolled in TOTP. Add
+  each TOTP secret as a GitHub secret in the `ci-live` environment and in `.env.local`. Claude never creates the accounts
+  or sees the secrets.
+- **Then the lane:** extend the `qa-session.cjs` allow-list and TOTP secret map; give each job its pair by a job-level env
+  (for example `QA_SHARD_SLOT`), so gates keep asking for "qa-admin" and the helper picks the job's pair; H-12 (secrets
+  only from GitHub secrets, only in the live jobs) and log-scan's secret list cover the new secrets; every gate that
+  looks up the QA admin/staff by e-mail or id (fixture owners, RBAC role checks, QA-exclusion lists) learns the extra
+  accounts; an offline gate fails if two parallel jobs share a pair. Negative controls for each.
+- **Watch item, same mechanism (not a failure yet):** SEC1D-LIVE L-06 (security shard) uses a deliberately AAL1 qa-admin
+  session, and MFA-SIGNOUT-LIVE (dbfree shard) makes fresh qa-admin TOTP verifies. If the two ever run at the same time,
+  the verify deletes the L-06 session. In nightly 52030159159 they were about 4.5 minutes apart (MFA-SIGNOUT-LIVE
+  00:28:57Z, SEC1D-LIVE 00:33:26Z). Per-shard accounts remove this too, because the two shards would use different
+  accounts.
+- **Proof:** a full live dispatch (admin_mfa=true) and the next nightly with QA-SESSION-PROBE `warns 0` in all six
+  places. Security lane: the owner's OK by name for the gate changes, then "release", then one live dispatch.
 
 ## IMPORTER-PASSAGE-COPY (owner, 2026-12-27 — PASSAGE-GROUPS P1 is live, efa44f5f): the importer says how to use passage sets (BUILT, local; waits for the owner's screenshot OK and "release")
 

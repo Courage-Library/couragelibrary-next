@@ -1,7 +1,9 @@
 # QS-MFASESSIONGONE-400 — why QA-SESSION-PROBE failed in the 27 Dec nightly
 
 **Status: OPEN** — cause found from logs and code. Fix built offline on `fix/qs-mfasessiongone-400` (local, not pushed).
-It needs the owner's OK by name to re-pin the AUTH-HARDEN-1 gate (H-11c), then "release". The next nightly or dispatch
+**Owner OK by name (27 Dec 2026):** re-pin AUTH-HARDEN-1 H-11c from 3 to 6 rounds, the new H-11d check (retry limit ≥
+parallel probe jobs + 1), and QA-SESSION-PROBE's cap 120 → 180 s (own commit). Backlog item QA-ACCOUNT-PER-SHARD added
+for the structural fix. Waits for the full offline rerun (N/N) and the owner's push order; the next nightly or dispatch
 is the proof.
 
 Lane opened by the owner on 27 Dec 2026. Read-only investigation: no live gate was run, nobody signed in and the
@@ -122,11 +124,11 @@ QA-SESSION-PROBE summary lines from every ci-gates run since MFA-LIST-400-FIX la
 | QA-SESSION-PROBE (live, every shard) | security | Behaviour only: up to 6 sign-in rounds instead of 3. **No assertion changes**: Q-01, Q-02 and Q-03 are unchanged. Not run locally (security gate, needs the owner's OK). |
 | Every live gate that signs in QA admin / staff through `qaSession` | — | Same retry budget. No other change. |
 
-**Time cap.** The probe's cap stays at 120 s (`CAPS_PINNED`, owner: caps stay the same). Today 3 lost rounds took 31 s
-for the whole probe. With the bound, one account loses at most 4 rounds: ≤ 4 waits × 12 s + 5 short rounds ≈ 70 s.
-Only the theoretical extreme (both accounts each losing 4 times with the longest waits) passes 120 s. That would show
-as exit 124 on a security gate, which under the standing rule means stop and ask. If you want that closed too, the
-probe cap would go to 180 s. That is a separate OK, and it is not built.
+**Time cap: 120 → 180 s (owner OK 27 Dec 2026, its own commit).** Today 3 lost rounds took 31 s for the whole probe.
+With the bound, one account loses at most 4 rounds: ≤ 4 waits × 12 s + 5 short rounds ≈ 70 s. The theoretical extreme
+(both accounts each losing 4 times with the longest waits) is about 136 s, above the old 120 s. It would have shown as
+exit 124 on a security gate. `scripts/ci/live-gate-caps.json` and the `CAPS_PINNED` pin in CI-LEAN-2-DB-SHARDS
+(`scripts/ci/test_ci_lean2_db_shards.cjs`) move together; CI-LEAN-2-DB-SHARDS 8/8, CI-SUPPORT 20/20, E2E-FIXTURE-MOCK 7/7.
 
 **Residual risk (not changed).** Each new round mints a fresh magic link. Supabase keeps one magic-link token per user,
 so two jobs minting in the same instant can still replace each other's link. That is the older QA-SESSION-RACE case,
@@ -136,10 +138,9 @@ appear in any QA-SESSION-PROBE result of the 13 runs read for this report, and i
 
 ### Alternatives considered
 
-- **One QA admin/staff pair per shard** (the next step noted on 25 Dec if the race came back). It removes the race
-  completely, but needs 8 new QA accounts with TOTP enrolment, 8 new GitHub secrets and allow-list changes, all owner
-  actions. It is heavier than needed now that the bound is known. Keep it in reserve if a parallel probe ever fails
-  again with the fix in place.
+- **One QA admin/staff pair per shard**, the structural fix: it removes the race completely, but needs new QA accounts
+  with TOTP enrolment and new GitHub secrets, all set up by the owner. Logged as backlog item **QA-ACCOUNT-PER-SHARD**
+  (owner, 27 Dec 2026), not in this lane.
 - **Staggered probe start per shard** (fixed delays): slower on every run and still not a guarantee. Not chosen.
 - **Share one AAL2 session between jobs** (artifact): that puts session tokens in CI artifacts. Rejected.
 
@@ -152,10 +153,11 @@ The next nightly or full dispatch must show QA-SESSION-PROBE PASS in all 6 place
 
 - **Latent race, the same mechanism:** SEC1D-LIVE L-06 (security shard) uses a deliberately AAL1 qa-admin session,
   and MFA-SIGNOUT-LIVE (dbfree shard) makes fresh qa-admin TOTP verifies. If the two ever overlap, the verify deletes
-  the L-06 session. On 27 Dec they were 4 minutes apart. Worth a look if SEC1D L-06 ever fails with a session error.
+  the L-06 session. On 27 Dec they were about 4.5 minutes apart. Recorded in backlog item QA-ACCOUNT-PER-SHARD.
 - **run-quiet** shows only the count of WARN lines for a passing gate. Echoing the WARN IDs (like DIAG lines on a
   failure) would show how many rounds a recovery took, which is the real margin.
 - The BACKLOG.md entry `QS-MFASESSIONGONE-400` is being added by the PASSAGE-GROUPS lane. This lane updates it after
-  rebasing on a main that contains it.
+  rebasing on a main that contains it. This lane added only QA-ACCOUNT-PER-SHARD (top of BACKLOG.md), so a rebase on the
+  PASSAGE-GROUPS commit may need a trivial merge at the top of the file.
 - The same nightly was also red in dbtail (PASSAGE-GROUPS-P1-LIVE). That belongs to the PASSAGE-GROUPS lane and is
   not covered here.
