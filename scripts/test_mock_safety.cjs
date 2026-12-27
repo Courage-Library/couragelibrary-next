@@ -193,7 +193,9 @@ function d8(allowText, mig) {
     // OTP-ATTEMPT-LIMIT (186): fn_otp_attempt, service_role only (the e-mail code try counter)
     [/^OTP-ATTEMPT-LIMIT \(migration 186, owner 2026-12-25\): max total raised by exactly 1 and B-service by 1 for fn_otp_attempt /, { total: 1, 'B-service': 1 }],
     // SIGNED-IN-DEVICES (189): fn_my_sessions + fn_sign_out_session, two reviewed client entrypoints (authenticated, auth.uid() only)
-    [/^SIGNED-IN-DEVICES \(migration 189, owner 2026-12-26\): max total \/ client_executable_callable \/ A raised by exactly 2 for fn_my_sessions and fn_sign_out_session /, { total: 2, client_executable_callable: 2, A: 2 }]];
+    [/^SIGNED-IN-DEVICES \(migration 189, owner 2026-12-26\): max total \/ client_executable_callable \/ A raised by exactly 2 for fn_my_sessions and fn_sign_out_session /, { total: 2, client_executable_callable: 2, A: 2 }],
+    // MOCK-RULES 2a (193): fn_set_free_limits_enabled, the owner-only Free limits switch (authenticated, fn_is_owner() only)
+    [/^MOCK-RULES 2a \(migration 193, owner go 2026-12-27\): max total \/ client_executable_callable \/ A raised by exactly 1 for fn_set_free_limits_enabled /, { total: 1, client_executable_callable: 1, A: 1 }]];
   for (const [re, d] of LATER) {
     if (!a.rules.some((r) => re.test(r))) bad.push(`a later raise's rule line is missing: ${re.source.slice(1, 40)}`);
     for (const [k, n] of Object.entries(d)) want[k] += n;
@@ -295,7 +297,7 @@ try {
     nc('N-9b allow-list entry with a client grant → D-8', d8(JSON.stringify((() => { const j = JSON.parse(A); j.functions['fn_mock_publish(p_mock_test_id uuid, p_plan jsonb, p_actor_id uuid, p_actor_email text)'].client = ['authenticated']; return j; })()), SRC.mig));
     nc('N-9c the trigger function listed as B-service → D-8', d8(JSON.stringify((() => { const j = JSON.parse(A); j.functions['fn_mock_tests_publish_guard()'].class = 'B-service'; return j; })()), SRC.mig));
     nc('N-9d an entry with search_path "" → D-8', d8(JSON.stringify((() => { const j = JSON.parse(A); j.functions['fn_mock_section_counts(p_exam_id uuid, p_subject_ids uuid[])'].search_path = '""'; return j; })()), SRC.mig));
-    nc('N-9e max total not raised (130) → D-8', d8(brk(A, '"total": 161', '"total": 130'), SRC.mig));
+    nc('N-9e max total not raised (130) → D-8', d8(brk(A, '"total": 162', '"total": 130'), SRC.mig));
     nc('N-9f B-trigger not raised (17) → D-8', d8(brk(A, '"B-trigger": 19', '"B-trigger": 17'), SRC.mig));
     nc('N-9g the rule line removed → D-8', d8(brk(A, '"MOCK-SAFETY-1 (migration 160, owner GO 2026-12-06): max total raised by exactly 5', '"MOCK-SAFETY-1: max total raised by exactly 5'), SRC.mig));
     nc('N-9h migration 160 with an unpinned search_path → D-8', d8(A, SRC.mig.split("SET search_path TO 'public', 'pg_temp'").join("SET search_path TO 'public'")));

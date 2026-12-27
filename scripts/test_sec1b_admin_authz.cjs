@@ -255,6 +255,7 @@ const ADMIN_ONLY = new Set([
   'app/(site)/admin/access/actions.ts#setAccessPolicyAction',
   'app/(site)/admin/access/actions.ts#clearAccessPolicyAction',
   'app/(site)/admin/access/actions.ts#setPaywallAction',
+  'app/(site)/admin/access/actions.ts#setFreeLimitsAction', // MOCK-RULES 2a (193): the Free limits switch
   // PAY-1 B6: recording a refund reason (before a dashboard refund) is admin-only
   'app/(site)/admin/payments/actions.ts#recordRefundApprovalAction',
   'app/(site)/admin/pro-library/actions.ts#grantLibraryProAction',
@@ -267,7 +268,7 @@ const ADMIN_ONLY = new Set([
 const RA_ADAPTIVE_READS = ['getItemCalibrationDetailAction', 'getAttemptAbilityDetailAction', 'getCATConfigAction', 'getCATHealthAction', 'getItemInformationExplorerAction', 'getStoppingConfigAction', 'getStoppingHealthAction', 'getPersonalizationConfigAction', 'getPersonalizationHealthAction', 'getAdaptiveOverviewAction', 'getCandidateIntelligenceAction', 'getCandidateAdaptiveDetailAction', 'getItemIntelligenceAction', 'getCATIntelligenceAction', 'getAbilityIntelligenceAction', 'getStoppingIntelligenceAction', 'getPersonalizationIntelligenceAction', 'getAlgorithmComparisonAction', 'getAdaptiveHealthAction', 'getDataQualityDiagnosticsAction', 'getAttemptDiagnosticsAction'];
 // Owner-only keys (lib/auth/permissions.ts): no role holds them — the Admin preset (the QA admin) is refused too.
 const OWNER_ONLY = new Set([
-  ...['setAccessPolicyAction', 'clearAccessPolicyAction', 'setPaywallAction'].map((n) => `app/(site)/admin/access/actions.ts#${n}`), // pricing.manage
+  ...['setAccessPolicyAction', 'clearAccessPolicyAction', 'setPaywallAction', 'setFreeLimitsAction'].map((n) => `app/(site)/admin/access/actions.ts#${n}`), // pricing.manage (MOCK-RULES 2a: + the owner-only Free limits switch)
   ...['deletePatternAction', 'deleteSectionAction'].map((n) => `app/(site)/admin/actions.ts#${n}`), // mocks.delete
   'app/(site)/admin/actions.ts#deleteQuestionAction', // questions.delete
   ...['publishExamAction', 'archiveExamAction', 'evaluateExamDeletionEligibilityAction', 'deleteExamDraftAction'].map((n) => `app/(site)/admin/exams/actions.ts#${n}`), // exams.*

@@ -243,7 +243,8 @@ const input = (o = {}) => ({ questions: paper(), maxScore: 50, accuracyPercentag
     const svc = code(read('services/assessment.service.ts'));
     const fn = svc.slice(svc.indexOf('static async getTestResult('), svc.indexOf('static async getTestLeaderboard('));
     // MOCK-RULES-1 P1 (updated with intent): standing of THIS attempt (first submitted attempt only) from the shared rule
-    assert(/const \{ standing, firstAttempt \} = await AssessmentService\.realCohortStanding\(adminSb, cohortRows, resolvedAttemptId\);/.test(fn), 'standing from the real cohort');
+    // MOCK-RULES 2a: practice attempts never ranked; an unreadable practice list → no standing (fail closed)
+    assert(/const cohort = await AssessmentService\.realCohortStanding\(adminSb, cohortRows, resolvedAttemptId\);\s*const standing = practiceIds \? cohort\.standing : null;/.test(fn), 'standing from the real cohort');
     assert(/if \(!firstAttempt \|\| users\.size < RANK_MIN_COHORT\) return \{ standing: null, firstAttempt \};/.test(fn) && /if \(error\) return null;/.test(fn) && /catch \{\s*return null;\s*\}/.test(fn), 'cohort gate fails closed');
     assert(/unrankedPractice: !firstAttempt,/.test(fn), 'a later attempt is flagged as unranked practice');
     assert(!/totalParticipants|averageScore|topScore|Math\.max\(1, rankedCandidates/.test(fn), 'old unthresholded standing removed');

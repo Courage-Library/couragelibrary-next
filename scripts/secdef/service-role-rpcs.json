@@ -100,6 +100,22 @@
     "lib/settings/devices-server.ts::fn_my_sessions": {
       "client": "session",
       "why": "loadOwnDevices(supabase): its only caller passes the session user's own client (settingsWindowPage → sessionUser → createServerSupabaseClient()); SIGNED-IN-DEVICES 189, auth.uid() inside"
+    },
+    "services/mock-rules.service.ts::fn_mock_attempt_decision": {
+      "client": "service_role",
+      "why": "MOCK-RULES 2a (193): admin() = quarantinedClient(createAdminServerSupabaseClient(), TYPES-1:C-MOCK-RULES-193); the function is SECURITY INVOKER with EXECUTE for service_role only (the student id is the server session's own)"
+    },
+    "services/mock-rules.service.ts::fn_mock_attempt_decisions": {
+      "client": "service_role",
+      "why": "MOCK-RULES 2a (193): admin() = quarantinedClient(createAdminServerSupabaseClient(), TYPES-1:C-MOCK-RULES-193); the function is SECURITY INVOKER with EXECUTE for service_role only (the student id is the server session's own)"
+    },
+    "services/mock-rules.service.ts::fn_free_limited": {
+      "client": "service_role",
+      "why": "MOCK-RULES 2a (193): admin() = quarantinedClient(createAdminServerSupabaseClient(), TYPES-1:C-MOCK-RULES-193); the function is SECURITY INVOKER with EXECUTE for service_role only (the student id is the server session's own)"
+    },
+    "services/mock-rules.service.ts::fn_start_topic_test": {
+      "client": "service_role",
+      "why": "MOCK-RULES 2a (193): admin() = quarantinedClient(createAdminServerSupabaseClient(), TYPES-1:C-MOCK-RULES-193); the function is SECURITY INVOKER with EXECUTE for service_role only (the student id is the server session's own)"
     }
   },
   "dynamic": {
@@ -141,6 +157,7 @@
     "quarantined\tservices/live-test-result.service.ts\tfn_publish_live_test_results",
     "quarantined\tservices/live-test-result.service.ts\tfn_void_live_test_attempt",
     "quarantined\tservices/live-test-reward.service.ts\tfn_distribute_live_test_rewards",
+    "quarantined\tservices/mock-rules.service.ts\tfn_set_free_limits_enabled",
     "quarantined\tservices/team-access.service.ts\tfn_team_role_save",
     "service_role\tapp/(site)/admin/access/actions.ts\tfn_access_policy_clear",
     "service_role\tapp/(site)/admin/access/actions.ts\tfn_access_policy_set",
@@ -214,6 +231,10 @@
     "service_role\tservices/mock-readiness.service.ts\tfn_mock_eligible_counts",
     "service_role\tservices/mock-readiness.service.ts\tfn_mock_publish",
     "service_role\tservices/mock-readiness.service.ts\tfn_mock_section_counts",
+    "service_role\tservices/mock-rules.service.ts\tfn_free_limited",
+    "service_role\tservices/mock-rules.service.ts\tfn_mock_attempt_decision",
+    "service_role\tservices/mock-rules.service.ts\tfn_mock_attempt_decisions",
+    "service_role\tservices/mock-rules.service.ts\tfn_start_topic_test",
     "service_role\tservices/patterns/pattern-intake.service.ts\tfn_exam_pattern_intake_create",
     "service_role\tservices/prompts/prompt-template.service.ts\tfn_prompt_template_activate",
     "service_role\tservices/prompts/prompt-template.service.ts\tfn_prompt_template_save_draft",

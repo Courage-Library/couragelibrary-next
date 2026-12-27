@@ -512,6 +512,7 @@ try {
         + (a.rules.some((x) => /^ONBOARD-1 Phase C \(migration 183, owner approval 2026-12-21\): max total \/ client_executable_callable \/ A raised by exactly 1 for fn_save_study_plan /.test(x)) && a.functions['fn_save_study_plan(p_daily_minutes integer, p_own_exam_dates jsonb)'] ? 1 : 0) // ONBOARD-1 Phase C 183: +1
         + (a.rules.some((x) => /^OTP-ATTEMPT-LIMIT \(migration 186, owner 2026-12-25\): max total raised by exactly 1 and B-service by 1 for fn_otp_attempt /.test(x)) && a.functions['fn_otp_attempt(p_key text, p_action text)'] ? 1 : 0) // OTP-ATTEMPT-LIMIT 186: +1
         + (a.rules.some((x) => /^SIGNED-IN-DEVICES \(migration 189, owner 2026-12-26\): max total \/ client_executable_callable \/ A raised by exactly 2 for fn_my_sessions and fn_sign_out_session /.test(x)) && a.functions['fn_sign_out_session(p_session_id uuid)'] ? 2 : 0) // SIGNED-IN-DEVICES 189: +2
+        + (a.rules.some((x) => /^MOCK-RULES 2a \(migration 193, owner go 2026-12-27\): max total \/ client_executable_callable \/ A raised by exactly 1 for fn_set_free_limits_enabled /.test(x)) && a.functions['fn_set_free_limits_enabled(p_enabled boolean)'] ? 1 : 0) // MOCK-RULES 2a 193: +1
       && ['fn_mock_build_state(p_mock_test_id uuid)', 'fn_mock_build(p_mock_test_id uuid, p_plan jsonb)', 'fn_attempt_answer_writable(p_attempt_id uuid, p_mock_question_id uuid)'].every((k) => a.functions[k])
       && !Object.keys(a.functions).some((k) => /choice/.test(k));
     check('D-12 the allow-list records 161: no new SECURITY DEFINER, max total 135 unchanged, the 3 replaced entries kept', Boolean(ok));
@@ -551,10 +552,12 @@ try {
   }
   check('A-5 the take page sends a grouped mock back to its instructions; the start action passes the choice and never builds',
     /if \(await AssessmentService\.mockHasChoiceGroups\(id\)\) redirect\(`\/mock-tests\/\$\{id\}`\);\n\n    redirect\("\/mock-tests"\);/.test(SRC.take)
-      && /AssessmentService\.startOrResumeAttempt\(testId, auth\.user\.id, \{ choice: parseChoiceForm\(formData\.entries\(\)\) \}\)/.test(SRC.startAction) && /^"use server";/.test(SRC.startAction));
+      // MOCK-RULES 2a: + the practice re-attempt intent and the refusal outcome (the choice is still passed, never a build)
+      && /AssessmentService\.startOrResumeAttempt\(testId, auth\.user\.id, \{ choice: parseChoiceForm\(formData\.entries\(\)\), reattempt, outcome \}\)/.test(SRC.startAction) && /^"use server";/.test(SRC.startAction));
   check('A-6 the instructions page: a required radio per group, unavailable members disabled, the last choice preselected, asked at every new start',
     /name=\{`choice:\$\{g\.key\}`\} value=\{m\.id\} required disabled=\{!m\.available\} defaultChecked=\{data\.choice\.preselected\[g\.key\] === m\.id\}/.test(SRC.page)
-      && /const askChoice = groups\.length > 0 && !isCompleted && !isInProgress && data\.availability\.startable;/.test(SRC.page) && /action=\{startMockWithChoiceAction\}/.test(SRC.page) && /not available yet/.test(SRC.page));
+      // MOCK-RULES 2a: also asked for a practice re-attempt (?reattempt=1, the database said PRACTICE); never while a Free limit locks the start
+      && /const askChoice = groups\.length > 0 && \(reattemptAsked \|\| \(!isCompleted && !isInProgress && !startLocked\)\) && data\.availability\.startable;/.test(SRC.page) && /action=\{startMockWithChoiceAction\}/.test(SRC.page) && /not available yet/.test(SRC.page));
   {
     const act = SRC.actions;
     const create = act.slice(act.indexOf('export async function createSectionAction('), act.indexOf('export async function updateSectionAction('));

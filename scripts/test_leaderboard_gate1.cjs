@@ -100,7 +100,7 @@ const row = (i, score, o = {}) => ({ userId: `u${i}`, attemptId: `a${i}`, score,
     assert(/leaderboardView\(/.test(fn) && !/averageScore|topScore|podium|totalParticipants/.test(fn), 'only the gated view');
     assert(/const optIns = await AssessmentService\.leaderboardOptIns\(\);/.test(fn) && /optedIn: optIns\.has\(r\.userId\)/.test(fn), 'opt-in from the profile column source only');
     // MOCK-RULES-1 P1: the same ranking rows as the result page, server time from the attempt, team excluded
-    assert(/const rows = AssessmentService\.rankRows\(results, attemptsData \?\? \[\], Number\(testData\.duration_minutes\) \|\| 0\);/.test(fn) && /excluded: flags\.get\(r\.userId\)\?\.excluded \?\? false/.test(fn), 'shared ranking rows + exclusion flags');
+    assert(/if \(!practiceIds\) return notEnough;\s*const rows = AssessmentService\.rankRows\(results, attemptsData \?\? \[\], Number\(testData\.duration_minutes\) \|\| 0, practiceIds\);/.test(fn) /* MOCK-RULES 2a: practice never ranked, fail closed */ && /excluded: flags\.get\(r\.userId\)\?\.excluded \?\? false/.test(fn), 'shared ranking rows + exclusion flags');
     assert(!/time_spent_seconds/.test(fn), 'the device-reported time is never read for the board');
   });
 

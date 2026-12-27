@@ -135,7 +135,8 @@ const cohort = (n, f = () => ({})) => Array.from({ length: n }, (_, i) => row(i,
     assert(/serverSeconds: serverAttemptSeconds\(a\.started_at, a\.submitted_at, durationMinutes\)/.test(rows) && /if \(!a \|\| a\.user_id !== tr\.user_id \|\| !a\.submitted_at\) continue;/.test(rows), 'server time from the attempt; no attempt → no row');
     assert(!/time_spent_seconds/.test(rows), 'device time never read');
     const page = svc.slice(svc.indexOf('static async getTestResult('), svc.indexOf('private static rankRows('));
-    assert(/const cohortRows = AssessmentService\.rankRows\(allTestResultsRes\.data \|\| \[\], cohortAttempts \|\| \[\], Number\(mt\.duration_minutes\) \|\| 0\);/.test(page), 'result page builds the shared rows');
+    // MOCK-RULES 2a: + the practice ids (is_practice); unreadable → no standing (checked in MOCK-RULES2A P-01)
+    assert(/const cohortRows = AssessmentService\.rankRows\(allTestResultsRes\.data \|\| \[\], cohortAttempts \|\| \[\], Number\(mt\.duration_minutes\) \|\| 0, practiceIds \?\? new Set\(\)\);/.test(page), 'result page builds the shared rows');
     assert(/\.in\("status", \["submitted", "auto_submitted", "completed", "evaluated"\]\)/.test(page), 'submitted attempts only');
     const board = svc.slice(svc.indexOf('static async getTestLeaderboard('));
     assert(/AssessmentService\.rankRows\(results, attemptsData \?\? \[\]/.test(board), 'board builds the same rows');

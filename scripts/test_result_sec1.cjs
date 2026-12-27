@@ -137,6 +137,10 @@ async function checkPage(pageSrc) {
       },
     },
     '@/components/assessment/result-view-client': { ResultViewClient: () => null },
+    // MOCK-RULES 2a: the attempts card's modules (the loaders above return null, so they are never reached)
+    '@/components/assessment/mock-rule-box': { MockAttemptsPanel: () => null },
+    '@/services/mock-rules.service': { MockRulesService: { myAttempts: async () => { throw new Error('not reached'); }, decision: async () => { throw new Error('not reached'); } } },
+    '@/config/payments': { isPaymentsEnabled: () => false },
     '@/components/ui/no-glass-zone': { NoGlassZone: ({ children }) => children },
     '@/components/ui/legacy/container': { Container: ({ children }) => children },
     '@/components/ui/legacy/card': { Card: ({ children }) => children },
