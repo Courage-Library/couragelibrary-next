@@ -133,7 +133,7 @@ async function qaSession(email, deps = {}) {
     let s = await mintWith429Retry(e, cfg, deps);
     // AUTH-HARDEN-1: admin / staff with a configured TOTP secret are raised to AAL2 (ADMIN_MFA_REQUIRED-proof sessions)
     const secret = totpSecretFor(e, deps);
-    if (secret && !aal1) s = await elevateToAal2(s, secret, cfg, { ...deps, remint: deps.remint || (() => mintWith429Retry(e, cfg, deps)) });
+    if (secret && !aal1) s = await elevateToAal2(s, secret, cfg, { ...deps, remint: deps.remint || (() => mintWith429Retry(e, cfg, deps)), who: QA_WHO[e] });
     if (!deps.noCache && !aal1) cacheWrite(e, s);
     return s;
   } catch (err) {
@@ -209,8 +209,18 @@ const safeAuthCode = (c) => (typeof c === 'string' && /^[a-z0-9_]{1,40}$/.test(c
  *        err=<error class> text=<plain words> skew=<server Date − local clock, whole s|none>
  * a recovery prints "  WARN  QS-MFASESSIONRETRY …"; after the last round QA_SESSION_MFA_SESSION_GONE is thrown.
  * Never a TOTP code, the secret, a token, an e-mail or an id.
+ * QS-MFASESSIONGONE-400 (nightly 52030159159, 27 Dec 2026): five CI jobs run in parallel and each starts with
+ * QA-SESSION-PROBE (live-gates db / dbfree / security / pages + live-journeys), so five fresh AAL1 → AAL2 sign-ins of the
+ * same QA admin and staff overlap. 3 rounds were not enough: dbfree lost all 3 to the other jobs' verifies. Only a
+ * SUCCESSFUL verify deletes sessions, and each job verifies an identity successfully at most once (then it uses its job
+ * cache), so with N parallel jobs a session can be deleted at most N − 1 times → N rounds always reach AAL2.
+ * MFA_SESSION_ROUNDS = N + 1 (one spare for a stray fresh verifier). Gate AUTH-HARDEN-1 H-11d pins
+ * MFA_SESSION_ROUNDS ≥ (jobs that run QA-SESSION-PROBE in parallel in ci-gates.yml) + 1, so a new parallel shard fails
+ * offline until this number grows with it. The lines carry who=<admin|staff> (fixed words, never the e-mail).
  */
-const MFA_SESSION_ROUNDS = 3;
+const MFA_SESSION_ROUNDS = 6;
+const QA_WHO = Object.freeze({ 'qa-admin@courage-library.test': 'admin', 'qa-staff@courage-library.test': 'staff' });
+const safeWho = (w) => (w === 'admin' || w === 'staff' ? w : 'other');
 const safeErrName = (e) => (e && typeof e.name === 'string' && /^[A-Za-z]{1,40}$/.test(e.name) ? e.name : 'other');
 /** the session row is gone server-side (supabase-js maps 403 session_not_found to AuthSessionMissingError) */
 const isSessionGone = (e) => !!e && (e.name === 'AuthSessionMissingError' || e.code === 'session_not_found');
@@ -257,9 +267,9 @@ function mfaRefusalLine(attempt, err, window = 0, secret = '', skew = null) {
   const status = Number.isInteger(err && err.status) && err.status > 0 ? String(err.status) : 'none';
   return `DIAG QS-MFAREFUSED attempt=${attempt} window=${window} status=${status} code=${safeAuthCode(err && err.code)} err=${safeErrName(err)} text=${safeAuthText(err && err.message, secret)} skew=${fmtSkew(skew)}`;
 }
-function mfaSessionGoneLine(round, step, err, window, secret, skew = null) {
+function mfaSessionGoneLine(round, step, err, window, secret, skew = null, who = null) {
   const status = Number.isInteger(err && err.status) && err.status > 0 ? String(err.status) : 'none';
-  return `DIAG QS-MFASESSIONGONE round=${round} step=${step} window=${window} status=${status} err=${safeErrName(err)} text=${safeAuthText(err && err.message, secret)} skew=${fmtSkew(skew)}`;
+  return `DIAG QS-MFASESSIONGONE round=${round} step=${step} window=${window} status=${status} err=${safeErrName(err)} text=${safeAuthText(err && err.message, secret)} skew=${fmtSkew(skew)} who=${safeWho(who)}`;
 }
 
 /**
@@ -278,11 +288,11 @@ async function elevateToAal2(s, secret, cfg, deps = {}) {
   for (let round = 1; round <= MFA_SESSION_ROUNDS; round++) {
     try {
       const out = await elevateOnce(session, secret, cfg, deps, ctx);
-      if (round > 1) log(`  WARN  QS-MFASESSIONRETRY recovered on round ${round}/${MFA_SESSION_ROUNDS} (see DIAG QS-MFASESSIONGONE)`);
+      if (round > 1) log(`  WARN  QS-MFASESSIONRETRY recovered on round ${round}/${MFA_SESSION_ROUNDS} who=${safeWho(deps.who)} (see DIAG QS-MFASESSIONGONE)`);
       return out;
     } catch (e) {
       if (!(e instanceof MfaSessionGone)) throw e;
-      log(mfaSessionGoneLine(round, e.step, e.err, windowNow(), secret, ctx.probe.skew));
+      log(mfaSessionGoneLine(round, e.step, e.err, windowNow(), secret, ctx.probe.skew, deps.who));
       if (round >= MFA_SESSION_ROUNDS || typeof deps.remint !== 'function') throw new QaSessionError('MFA_SESSION_GONE', Number.isInteger(e.err.status) ? e.err.status : null);
       await sleep(mfaJitterMs(deps)); // a random 2–12 s, so jobs whose sessions were deleted together do not mint together
       session = await deps.remint(); // a FRESH AAL1 session (new magic link), verified right after in the next round

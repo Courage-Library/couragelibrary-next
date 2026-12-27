@@ -23,6 +23,10 @@
  *        a random 2–12 s between), one safe DIAG line per failed attempt (step, attempt, status, Auth code, Supabase's
  *        text as plain words only), a WARN on recovery, then the step's fixed error; 17 broken copies of qa-session.cjs
  *        are each caught (each control edits exactly one place: no retry, unbounded retry, secret / raw text in the log …)
+ *   H-11c MFA-LIST-400-FIX (owner 2026-12-24): a gone session is never retried on the same tokens; a fresh AAL1 session is
+ *        minted, at most 6 rounds (QS-MFASESSIONGONE-400, 27 Dec 2026: was 3); DIAG / WARN lines carry who=<admin|staff>
+ *   H-11d QS-MFASESSIONGONE-400: MFA_SESSION_ROUNDS ≥ (CI jobs that run QA-SESSION-PROBE in parallel, read from
+ *        ci-gates.yml) + 1 — a new parallel shard fails offline until the rounds grow with it
  *   H-11 qa-session elevateToAal2 (mocked Supabase): verified factor + right code → AAL2 tokens; a rejected first code
  *        → one retry with the next step's code; no factor → MFA_NOT_ENROLLED; wrong secret → MFA_CODE_REJECTED; network
  *        → MFA_VERIFY_FAILED; the secret and the codes never appear in any error; the student never has a secret
@@ -543,12 +547,15 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
     return `3 attempts, waits land 2–12 s into a new step (80 samples), safe DIAG / WARN lines; set-session / list-factors retried 3× with safe text; ${controls.length}/${controls.length} controls caught`;
   });
 
-  await test('H-11c MFA-LIST-400-FIX: a gone session (AuthSessionMissingError / session_not_found) is never retried on the same tokens; a FRESH AAL1 session is minted (≤ 3 rounds, random 2–12 s first); safe DIAG + WARN lines with window / error class / text / skew; probe = one fresh sign-in per job; broken variants caught', async () => {
+  await test('H-11c MFA-LIST-400-FIX: a gone session (AuthSessionMissingError / session_not_found) is never retried on the same tokens; a FRESH AAL1 session is minted (≤ 6 rounds since QS-MFASESSIONGONE-400, random 2–12 s first; who=admin|staff); safe DIAG + WARN lines with window / error class / text / skew; probe = one fresh sign-in per job; broken variants caught', async () => {
     const path = require('path');
     const Module = require('module');
     const { diagLines } = require('./ci/run-quiet.cjs');
     const QS = path.join(__dirname, 'live', 'qa-session.cjs');
     const SECRET = 'JBSWY3DPEHPK3PXP';
+    // QS-MFASESSIONGONE-400 (27 Dec 2026, re-pin needs the owner's OK by name): 3 → 6 rounds; H-11d ties it to the
+    // number of CI jobs that run QA-SESSION-PROBE in parallel
+    const WANT_ROUNDS = 6;
     const jwt = (aal, n) => `x.${Buffer.from(JSON.stringify({ aal, n })).toString('base64url')}.y`;
     const ok = { data: { access_token: jwt('aal2', 0), refresh_token: 'r2', expires_in: 3600 }, error: null };
     // what supabase-js returns when the server answers 403 session_not_found (lib/fetch.js handleError)
@@ -556,7 +563,7 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
     const GONE_API = { name: 'AuthApiError', status: 403, code: 'session_not_found', message: 'Session from session_id claim in JWT does not exist' };
     const load = (src) => { const m = new Module(QS, null); m.filename = QS; m.paths = Module._nodeModulePaths(path.dirname(QS)); m._compile(src, QS); return m.exports; };
     // one elevation; answers = { set, list, verify }: fixed or a function of (call number, round); remint = fresh tokens per round
-    const run = async (qa, answers, { remint = true, serverAheadMs = null } = {}) => {
+    const run = async (qa, answers, { remint = true, serverAheadMs = null, who } = {}) => {
       let clock = Date.parse('2026-11-14T12:00:29Z');
       const r = { sleeps: [], logs: [], tokens: [], remints: 0, calls: { set: 0, list: 0, verify: 0 }, perRound: [] };
       let round = 1;
@@ -571,6 +578,7 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
       } };
       const fetch = async () => ({ headers: { get: (k) => (k === 'date' && serverAheadMs !== null ? new Date(clock + serverAheadMs).toUTCString() : null) } });
       const deps = { supabase, fetch, now: () => clock, sleep: async (ms) => { r.sleeps.push(ms); clock += ms; }, log: (l) => r.logs.push(l) };
+      if (who !== undefined) deps.who = who;
       if (remint) deps.remint = async () => { r.remints++; round++; return { access_token: jwt('aal1', round), refresh_token: `fresh${round}`, expires_at: 0 }; };
       const s0 = { access_token: jwt('aal1', 1), refresh_token: 'r1', expires_at: 0 };
       try { r.s = await qa.elevateToAal2(s0, SECRET, { url: 'https://x.invalid', anon: 'anon' }, deps); } catch (e) { r.err = e; }
@@ -594,16 +602,16 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
         if (r.sleeps.length !== 1 || r.sleeps[0] < 2000 || r.sleeps[0] > 12000) p.push(`${what}: waits ${JSON.stringify(r.sleeps)} (want one, 2–12 s)`);
         const g = r.logs.filter((l) => l.startsWith('DIAG QS-MFASESSIONGONE'));
         const wantStatus = err === GONE ? 400 : 403;
-        if (g.length !== 1 || !new RegExp(`^DIAG QS-MFASESSIONGONE round=1 step=${step} window=0 status=${wantStatus} err=${err.name} text=\\w+ skew=none$`).test(g[0])) p.push(`${what}: gone line ${JSON.stringify(g)}`);
-        if (r.logs.filter((l) => /^ {2}WARN {2}QS-MFASESSIONRETRY recovered on round 2\/3 /.test(l)).length !== 1) p.push(`${what}: no WARN QS-MFASESSIONRETRY`);
+        if (g.length !== 1 || !new RegExp(`^DIAG QS-MFASESSIONGONE round=1 step=${step} window=0 status=${wantStatus} err=${err.name} text=\\w+ skew=none who=other$`).test(g[0])) p.push(`${what}: gone line ${JSON.stringify(g)}`);
+        if (r.logs.filter((l) => new RegExp(`^ {2}WARN {2}QS-MFASESSIONRETRY recovered on round 2/${WANT_ROUNDS} who=other `).test(l)).length !== 1) p.push(`${what}: no WARN QS-MFASESSIONRETRY`);
         if (r.logs.some((l) => /QS-MFAREFUSED|QS-MFASTEPFAILED/.test(l))) p.push(`${what}: a gone session logged as a refused code / failed step`);
         safe(p, r, what);
       }
-      // 2. always gone → exactly 3 rounds (2 re-mints, 2 waits of 2–12 s), then MFA_SESSION_GONE with the status
+      // 2. always gone → exactly WANT_ROUNDS rounds (WANT_ROUNDS − 1 re-mints and waits of 2–12 s), then MFA_SESSION_GONE with the status
       const all = await run(qa, { verify: { data: null, error: GONE } });
       if (!all.err || all.err.code !== 'QA_SESSION_MFA_SESSION_GONE' || all.err.status !== 400) p.push(`always gone → ${all.err ? all.err.code + '/' + all.err.status : 'no error'}`);
-      if (all.remints !== 2 || all.calls.verify !== 3 || all.sleeps.length !== 2 || all.sleeps.some((ms) => ms < 2000 || ms > 12000)) p.push(`always gone: ${all.remints} re-mints / ${all.calls.verify} verifies / waits ${JSON.stringify(all.sleeps)} (want 2 / 3 / two of 2–12 s)`);
-      if (all.logs.filter((l) => l.startsWith('DIAG QS-MFASESSIONGONE')).map((l) => l.split(' ')[2]).join(',') !== 'round=1,round=2,round=3') p.push(`always gone lines ${JSON.stringify(all.logs)}`);
+      if (all.remints !== WANT_ROUNDS - 1 || all.calls.verify !== WANT_ROUNDS || all.sleeps.length !== WANT_ROUNDS - 1 || all.sleeps.some((ms) => ms < 2000 || ms > 12000)) p.push(`always gone: ${all.remints} re-mints / ${all.calls.verify} verifies / waits ${JSON.stringify(all.sleeps)} (want ${WANT_ROUNDS - 1} / ${WANT_ROUNDS} / ${WANT_ROUNDS - 1} of 2–12 s)`);
+      if (all.logs.filter((l) => l.startsWith('DIAG QS-MFASESSIONGONE')).map((l) => l.split(' ')[2]).join(',') !== Array.from({ length: WANT_ROUNDS }, (_, i) => `round=${i + 1}`).join(',')) p.push(`always gone lines ${JSON.stringify(all.logs)}`);
       // 3. no re-mint available (a direct elevateToAal2 caller) → fails at once with the fixed code, no wait
       const nr = await run(qa, { set: { error: GONE } }, { remint: false });
       if (!nr.err || nr.err.code !== 'QA_SESSION_MFA_SESSION_GONE' || nr.calls.set !== 1 || nr.sleeps.length) p.push(`no re-mint → ${nr.err && nr.err.code}, ${nr.calls.set} set-session call(s), ${nr.sleeps.length} wait(s)`);
@@ -618,9 +626,17 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
       if (!st.s || st.remints !== 0 || st.calls.set !== 2) p.push(`a plain 400 step error re-minted (${st.remints}) / ${st.calls.set} set-session call(s)`);
       // 5. clock skew comes from the server's Date header (whole seconds), on every line kind
       const sk = await run(qa, { verify: (n, round) => (round === 1 ? { data: null, error: GONE } : ok) }, { serverAheadMs: 5000 });
-      if (!sk.logs.some((l) => /^DIAG QS-MFASESSIONGONE .* skew=5$/.test(l))) p.push(`skew not logged from the Date header: ${JSON.stringify(sk.logs)}`);
+      if (!sk.logs.some((l) => /^DIAG QS-MFASESSIONGONE .* skew=5 who=other$/.test(l))) p.push(`skew not logged from the Date header: ${JSON.stringify(sk.logs)}`);
       const sk2 = await run(qa, { verify: (n) => (n < 2 ? { data: null, error: { name: 'AuthApiError', status: 422, code: 'mfa_verification_failed', message: 'Invalid TOTP code entered' } } : ok) }, { serverAheadMs: -3000 });
       if (!sk2.logs.some((l) => /^DIAG QS-MFAREFUSED .* skew=-3$/.test(l))) p.push(`refusal line skew: ${JSON.stringify(sk2.logs)}`);
+      // 5b. QS-MFASESSIONGONE-400: who=<admin|staff> on the gone and WARN lines; anything else (an e-mail) → who=other
+      const wa = await run(qa, { verify: (n, round) => (round === 1 ? { data: null, error: GONE } : ok) }, { who: 'admin' });
+      if (!wa.logs.some((l) => /^DIAG QS-MFASESSIONGONE .* who=admin$/.test(l)) || !wa.logs.some((l) => /^ {2}WARN {2}QS-MFASESSIONRETRY .* who=admin /.test(l))) p.push(`who=admin missing: ${JSON.stringify(wa.logs)}`);
+      const ws = await run(qa, { set: (n, round) => (round === 1 ? { error: GONE } : undefined) }, { who: 'staff' });
+      if (!ws.logs.some((l) => /^DIAG QS-MFASESSIONGONE .* who=staff$/.test(l))) p.push(`who=staff missing: ${JSON.stringify(ws.logs)}`);
+      const we = await run(qa, { verify: (n, round) => (round === 1 ? { data: null, error: GONE } : ok) }, { who: 'qa-admin@courage-library.test' });
+      if (!we.logs.some((l) => /^DIAG QS-MFASESSIONGONE .* who=other$/.test(l)) || we.logs.some((l) => /@|qa-admin/.test(l))) p.push(`raw who logged: ${JSON.stringify(we.logs)}`);
+      safe(p, we, 'raw who');
       // 6. the waits before re-mints vary (random, not a fixed pause)
       const waits = [];
       for (let i = 0; i < 20; i++) waits.push(...(await run(qa, { verify: { data: null, error: GONE } })).sleeps);
@@ -630,11 +646,12 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
     // static: qaSession hands elevateToAal2 a real re-mint; the probe's Q-03 uses the job cache (one fresh sign-in per job)
     const statics = (src) => {
       const p = [];
-      if (!/s = await elevateToAal2\(s, secret, cfg, \{ \.\.\.deps, remint: deps\.remint \|\| \(\(\) => mintWith429Retry\(e, cfg, deps\)\) \}\);/.test(src)) p.push('qaSession: no re-mint passed to elevateToAal2');
+      if (!/s = await elevateToAal2\(s, secret, cfg, \{ \.\.\.deps, remint: deps\.remint \|\| \(\(\) => mintWith429Retry\(e, cfg, deps\)\)(, who: QA_WHO\[e\])? \}\);/.test(src)) p.push('qaSession: no re-mint passed to elevateToAal2');
       const probe = src.slice(src.indexOf("// ---------- probe"));
       const q3 = probe.slice(probe.indexOf('Q-03'));
       if (!/const s = await qaSession\(who\);/.test(q3) || /qaSession\(who, \{ noCache: true \}\)/.test(q3)) p.push('probe Q-03: not the job-cached session (a second fresh AAL2 mint per job)');
       if (!/await u\.auth\.getUser\(\)/.test(q3)) p.push('probe Q-03: the cached session is not proven usable');
+      if (!/remint: deps\.remint \|\| \(\(\) => mintWith429Retry\(e, cfg, deps\)\), who: QA_WHO\[e\] \}/.test(src)) p.push('qaSession: elevateToAal2 is not told who (admin / staff)');
       return p;
     };
     const real = [...(await check(require('./live/qa-session.cjs'))), ...statics(fs.readFileSync(QS, 'utf8'))];
@@ -648,22 +665,78 @@ const CLIENT_ID = 'harden1-client.apps.googleusercontent.com';
       mut('AuthSessionMissingError not recognised', "const isSessionGone = (e) => !!e && (e.name === 'AuthSessionMissingError' || e.code === 'session_not_found');", "const isSessionGone = (e) => !!e && e.code === 'session_not_found';"),
       mut('re-mint result ignored (same session again)', '      session = await deps.remint();', '      await deps.remint();'),
       mut('no round limit', 'if (round >= MFA_SESSION_ROUNDS || typeof deps.remint', 'if (typeof deps.remint'),
-      mut('2 rounds', 'const MFA_SESSION_ROUNDS = 3;', 'const MFA_SESSION_ROUNDS = 2;'),
+      mut('5 rounds (one below the pinned 6)', 'const MFA_SESSION_ROUNDS = 6;', 'const MFA_SESSION_ROUNDS = 5;'),
+      mut('3 rounds (the value before QS-MFASESSIONGONE-400)', 'const MFA_SESSION_ROUNDS = 6;', 'const MFA_SESSION_ROUNDS = 3;'),
       mut('no wait before a re-mint', '      await sleep(mfaJitterMs(deps)); // a random 2–12 s, so jobs whose sessions were deleted together do not mint together\n', ''),
       mut('fixed wait before a re-mint', 'await sleep(mfaJitterMs(deps)); // a random 2–12 s, so jobs whose sessions', 'await sleep(5000); // a random 2–12 s, so jobs whose sessions'),
-      mut('no session-gone line', '      log(mfaSessionGoneLine(round, e.step, e.err, windowNow(), secret, ctx.probe.skew));\n', ''),
-      mut('raw text in the session-gone line', 'err=${safeErrName(err)} text=${safeAuthText(err && err.message, secret)} skew=${fmtSkew(skew)}`;\n}\n\n', 'err=${safeErrName(err)} text=${String(err && err.message).replace(/\\s+/g, "_")} skew=${fmtSkew(skew)}`;\n}\n\n'),
+      mut('no session-gone line', '      log(mfaSessionGoneLine(round, e.step, e.err, windowNow(), secret, ctx.probe.skew, deps.who));\n', ''),
+      mut('raw text in the session-gone line', 'err=${safeErrName(err)} text=${safeAuthText(err && err.message, secret)} skew=${fmtSkew(skew)} who=${safeWho(who)}`;\n}\n\n', 'err=${safeErrName(err)} text=${String(err && err.message).replace(/\\s+/g, "_")} skew=${fmtSkew(skew)} who=${safeWho(who)}`;\n}\n\n'),
+      // QS-MFASESSIONGONE-400: the identity is named by a fixed word only
+      mut('raw who (an e-mail could reach the log)', "const safeWho = (w) => (w === 'admin' || w === 'staff' ? w : 'other');", 'const safeWho = (w) => String(w);'),
+      mut('gone line without who', ' skew=${fmtSkew(skew)} who=${safeWho(who)}`;', ' skew=${fmtSkew(skew)}`;'),
+      mut('session-gone line not told who', 'ctx.probe.skew, deps.who));', 'ctx.probe.skew));'),
+      mut('qaSession passes no who', ', who: QA_WHO[e] });', ' });'),
       mut('raw error class logged', "const safeErrName = (e) => (e && typeof e.name === 'string' && /^[A-Za-z]{1,40}$/.test(e.name) ? e.name : 'other');", 'const safeErrName = (e) => String(e && e.name);'),
       mut('no WARN on session recovery', '      if (round > 1) log(`  WARN  QS-MFASESSIONRETRY', '      if (false) log(`  WARN  QS-MFASESSIONRETRY'),
       mut('skew not measured (no recording fetch)', '{ ...NO_SESSION, global: { fetch: ctx.probe.fetch } }', 'NO_SESSION'),
-      mut('qaSession passes no re-mint', '{ ...deps, remint: deps.remint || (() => mintWith429Retry(e, cfg, deps)) }', 'deps'),
+      mut('qaSession passes no re-mint', '{ ...deps, remint: deps.remint || (() => mintWith429Retry(e, cfg, deps)), who: QA_WHO[e] }', '{ ...deps, who: QA_WHO[e] }'),
       mut('probe: a second fresh AAL2 mint per job', '        const s = await qaSession(who);\n', '        const s = await qaSession(who, { noCache: true });\n'),
       mut('probe: cached session not proven usable', '        const alive = await u.auth.getUser();\n', '        const alive = { data: { user: {} } };\n'),
     ];
     const missed = [];
     for (const [name, broken] of controls) if ([...(await check(load(broken))), ...statics(broken)].length === 0) missed.push(name);
     assert(missed.length === 0, `controls not caught: ${missed.join(', ')}`);
-    return `gone at set-session / list-factors / verify (both signatures) → 1 re-mint, AAL2; always gone → 3 rounds; skew from Date; probe 1 fresh sign-in per job; ${controls.length}/${controls.length} controls caught`;
+    return `gone at set-session / list-factors / verify (both signatures) → 1 re-mint, AAL2; always gone → ${WANT_ROUNDS} rounds; who= fixed words; skew from Date; probe 1 fresh sign-in per job; ${controls.length}/${controls.length} controls caught`;
+  });
+
+  await test('H-11d QS-MFASESSIONGONE-400: MFA_SESSION_ROUNDS ≥ (CI jobs that run QA-SESSION-PROBE in parallel) + 1 — each parallel job deletes a pending session at most once per identity, so N jobs need N rounds; a new parallel shard fails here until the rounds grow; broken variants caught', () => {
+    const PROBE = '"$Q QA-SESSION-PROBE -- node scripts/live/qa-session.cjs --probe"';
+    // jobs of ci-gates.yml → { name: { probes, needs[] } } (two-space job keys under `jobs:`; needs inline or a list)
+    const jobsOf = (wf) => {
+      const body = wf.slice(wf.indexOf('\njobs:\n') + 7);
+      const out = {};
+      const parts = body.split(/\n(?=  [A-Za-z0-9_-]+:\s*(?:#.*)?\n)/);
+      for (const part of parts) {
+        const m = /^ {2}([A-Za-z0-9_-]+):/.exec(part.replace(/^\n/, ''));
+        if (!m) continue;
+        const nl = /\n {4}needs:\s*\[([^\]]*)\]/.exec(part) || /\n {4}needs:\s*([A-Za-z0-9_-]+)\s*\n/.exec(part);
+        const needs = nl ? nl[1].split(',').map((x) => x.trim()).filter(Boolean) : [];
+        out[m[1]] = { probes: part.split(PROBE).length - 1, needs };
+      }
+      return out;
+    };
+    // parallel = probe runs in jobs that do not wait for another probe job (live-gates-tail waits for live-gates + live-journeys)
+    const parallelProbes = (wf) => {
+      const jobs = jobsOf(wf);
+      const probeJobs = Object.keys(jobs).filter((j) => jobs[j].probes > 0);
+      return probeJobs.filter((j) => !jobs[j].needs.some((n) => probeJobs.includes(n) && n !== j)).reduce((a, j) => a + jobs[j].probes, 0);
+    };
+    const roundsOf = (src) => Number((/const MFA_SESSION_ROUNDS = (\d+);/.exec(src) || [])[1]);
+    const check = (src, wf) => {
+      const p = [];
+      const n = parallelProbes(wf);
+      const r = roundsOf(src);
+      if (!(n >= 1)) p.push(`no parallel QA-SESSION-PROBE found in ci-gates.yml (${n}) — parser out of date`);
+      if (!(r >= n + 1)) p.push(`MFA_SESSION_ROUNDS = ${r}, but ${n} jobs run QA-SESSION-PROBE in parallel → need ≥ ${n + 1}`);
+      return p;
+    };
+    const QS_SRC = read('scripts/live/qa-session.cjs');
+    const WF = read('.github/workflows/ci-gates.yml');
+    const n = parallelProbes(WF);
+    assert(n === 5, `expected 5 parallel QA-SESSION-PROBE runs today (live-gates db / dbfree / security / pages + live-journeys), parser found ${n}`);
+    const real = check(QS_SRC, WF);
+    assert(real.length === 0, real.join(' · '));
+    const mut = (txt, name, from, to) => { assert(txt.split(from).length === 2, `control anchor missing or not unique: ${name}`); return txt.replace(from, to); };
+    const pagesStep = "        if: matrix.shard == 'pages'\n";
+    const controls = [
+      ['rounds back to 3', mut(QS_SRC, '3', 'const MFA_SESSION_ROUNDS = 6;', 'const MFA_SESSION_ROUNDS = 3;'), WF],
+      ['rounds = parallel jobs (no spare)', mut(QS_SRC, '5', 'const MFA_SESSION_ROUNDS = 6;', 'const MFA_SESSION_ROUNDS = 5;'), WF],
+      ['a 6th parallel shard with the probe, rounds unchanged', QS_SRC, mut(WF, 'shard', pagesStep, `${pagesStep}        run: ${PROBE}\n`)],
+      ['live-gates-tail stops waiting for live-gates (dbtail goes parallel)', QS_SRC, mut(WF, 'needs', '    needs: [live-queue, live-gates, live-journeys]\n', '    needs: [live-queue]\n')],
+    ];
+    const missed = controls.filter(([, s, w]) => check(s, w).length === 0).map(([name]) => name);
+    assert(missed.length === 0, `controls not caught: ${missed.join(', ')}`);
+    return `${n} parallel probe runs → rounds ${roundsOf(QS_SRC)} ≥ ${n + 1}; ${controls.length}/${controls.length} controls caught`;
   });
 
   await test('H-12 TOTP secrets: only from GitHub secrets, only in the ci-live jobs that mint QA AAL2 sessions; in log-scan; never logged', () => {

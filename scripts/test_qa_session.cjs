@@ -469,9 +469,9 @@ const spyOff = () => Object.assign(console, { error: orig.error, warn: orig.warn
     assert(ok.calls.verifyOtp.length === 2 && ok.calls.generateLink.length === 2, `magic-link sign-ins: ${ok.calls.verifyOtp.length} (want 2: the first + one fresh re-mint)`);
     // negative control: elevateToAal2 without the re-mint → fails with MFA_SESSION_GONE after one sign-in
     const f = path.join(__dirname, 'live', `.qa-session-mut18-${process.pid}.cjs`);
-    const a = '{ ...deps, remint: deps.remint || (() => mintWith429Retry(e, cfg, deps)) }';
+    const a = '{ ...deps, remint: deps.remint || (() => mintWith429Retry(e, cfg, deps)), who: QA_WHO[e] }'; // QS-MFASESSIONGONE-400: anchor gained who
     assert(HELPER_SRC.split(a).length === 2, 'control anchor');
-    fs.writeFileSync(f, HELPER_SRC.replace(a, 'deps'));
+    fs.writeFileSync(f, HELPER_SRC.replace(a, '{ ...deps, who: QA_WHO[e] }'));
     let bad;
     try { bad = await run(require(f)); } finally { fs.unlinkSync(f); delete require.cache[f]; }
     assert(!bad.s && bad.err && bad.err.code === 'QA_SESSION_MFA_SESSION_GONE' && bad.calls.verifyOtp.length === 1, 'negative control (no re-mint) not caught');
