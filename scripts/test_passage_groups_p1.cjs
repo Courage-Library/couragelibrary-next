@@ -108,6 +108,7 @@ const R190 = 'docs/database/rollback/190_rollback.sql';
 const DAILY = 'services/current-affairs-daily-quiz.service.ts';
 const PRACTICE = 'lib/practice/server.ts';
 const STATS = 'lib/landing/public-stats.server.ts';
+const LIVE_GATE = 'scripts/db/test-passage-groups-local.cjs';
 const REMEDIATION = 'services/adaptive/adaptive-remediation.service.ts';
 const SELECTION = 'services/adaptive/adaptive-selection.service.ts';
 
@@ -434,6 +435,15 @@ function ruleDrawer(overrides = {}) {
 }
 
 // ---------------------------------------------------------------------------------------------------------- PG-09
+/** P1-LIVE-OWN-ROWS (owner 27 Dec 2026): no passage count is compared with a fixed number; P-3 / P-9 use their BEFORE. */
+function ruleOwnRows(overrides = {}) {
+  const src = overrides[LIVE_GATE] ?? read(LIVE_GATE);
+  const absolute = src.match(/\b(?:pc|passageCounts\(\)\))\.pv?\s*===\s*\d+/g) || [];
+  assert(absolute.length === 0, `passage counts compared with a fixed number: ${absolute.join(' | ')}`);
+  assert(/const pcBefore = await passageCounts\(\);\s*\n\s*const bad = await importSet\(/.test(src) && src.includes('pc.p === pcBefore.p && pc.pv === pcBefore.pv'), 'P-3 does not compare with its own BEFORE');
+  assert(/'P-9': async \(\) => \{\s*\n\s*const pcBefore = await passageCounts\(\);/.test(src) && src.includes('(await passageCounts()).pv === pcBefore.pv + 1'), 'P-9 does not compare with its own BEFORE');
+  return 'P-3 delta 0, P-9 delta +1; no fixed passage count';
+}
 function ruleNames(overrides = {}) {
   const G = loader({}, overrides)(GROUPS);
   const S = loader({}, overrides)(SET);
@@ -530,6 +540,15 @@ function ruleNames(overrides = {}) {
   await test('PG-09 every set message has its own plain name', async () => {
     const note = ruleNames();
     const c = await controls(ruleNames, [['a set message without a name', GROUPS, '  [/^Rows of set [\\s\\S]* must sit together/', '  [/^Rows of set NEVER/']]);
+    return `${note}; ${c}`;
+  });
+
+  await test('PG-10 the live gate compares passage-table counts only with its own BEFORE (P1-LIVE-OWN-ROWS: the live tables hold real sets)', async () => {
+    const note = ruleOwnRows();
+    const c = await controls(ruleOwnRows, [
+      ['P-3 back to an absolute 0', LIVE_GATE, 'pc.p === pcBefore.p && pc.pv === pcBefore.pv', 'pc.p === 0 && pc.pv === 0'],
+      ['P-9 back to an absolute 1', LIVE_GATE, '(await passageCounts()).pv === pcBefore.pv + 1', '(await passageCounts()).pv === 1'],
+    ]);
     return `${note}; ${c}`;
   });
 

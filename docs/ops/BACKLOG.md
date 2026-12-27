@@ -2,6 +2,19 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## QS-MFASESSIONGONE-400 (owner, 2026-12-27 — from the red nightly 52030159159): QA-SESSION-PROBE failed in the dbfree shard (OPEN, own lane; BLOCKS the next push)
+
+- **What:** nightly 52030159159 (27 Dec 2026 00:15Z, head f901a337), shard `live-gates (dbfree, 20)`.
+  `QA-SESSION-PROBE FAIL exit 1 — passed 3/4 · failing [QS-MFASESSIONGONE-400, Q-03]`. Three rounds (verify, list
+  factors, verify) each returned 400 `AuthSessionMissingError`.
+- The same gate **passed 4/4** in the security shard of the same run. The two shards overlapped (dbfree 00:18–00:32Z,
+  security 00:18–00:38Z).
+- The first QS-MFASESSIONGONE since MFA-LIST-400-FIX (d748d782, dispatch 51709974632).
+- **Owner rule:** a security gate always blocks. The next push waits until this lane explains it, or until the next nightly
+  is green on both shards.
+- **Lane:** its own session and worktree (`fix/qs-mfasessiongone-400`), report `docs/ops/QS_MFASESSIONGONE_400.md`. No
+  re-run of the gate, no live action without the owner's OK.
+
 ## IMPORTER-PASSAGE-COPY (owner, 2026-12-27 — PASSAGE-GROUPS P1 is live, efa44f5f): the importer says how to use passage sets (BUILT, local; waits for the owner's screenshot OK and "release")
 
 UI and prompt text only: checks, import (DRAFT, admin-only commit) and server unchanged. UI-only release: offline list +
@@ -187,6 +200,18 @@ same limit): keep the raise modest.
   **LESSON-EMBED-SERVABLE (owner 27 Dec 2026): BUILT, waits for "release".** The check refuses PASSAGE_SET /
   TIME_SENSITIVE. Gate `scripts/test_lesson_embed_servable.cjs` (7/7, 2 negative controls) is in the offline list. No
   migration, no dispatch (SPEED-RULES-1); the nightly is the proof.
+- **P1-LIVE-OWN-ROWS (owner 27 Dec 2026, found in the red nightly 52030159159): FIXED, local.**
+  - PASSAGE-GROUPS-P1-LIVE P-3 / P-9 compared whole-table passage counts with a fixed 0 / 1. After the owner's import on
+    26 Dec (24 sets, 117 set question versions, all PUBLISHED) they failed. A gate flaw, not the data.
+  - They now compare with their own BEFORE inside the gate's transaction (delta 0 / +1), as strict as before.
+  - Offline PG-10 pins this, with 2 negative controls.
+  - Live run on 27 Dec, rolled back: 20 passed, 0 failed. The counts afterwards were unchanged (24 / 24 / 117).
+  - Ships in the same push as LESSON-EMBED-SERVABLE, which is HELD until QS-MFASESSIONGONE-400 is explained or a nightly is
+    green on both shards.
+- **The 24th set** (not from the import chat's files; the owner checks it in admin; nothing changed):
+  - passage `5f16be64-95a4-45e8-a00c-217a2161a086`, version `968b69e9-9f4e-43da-8cf7-64c22dd2330c`;
+  - cloze, key `CGL26-1007-S3-TECH`, no title, 2 questions, SSC CGL 2026, English, PUBLISHED;
+  - created 26 Dec 20:41:48Z, the first set imported, before the 23 RC sets of 5.
 - Recommended order: the fix → P2a (mocks, result, vault display; servable unchanged) → P2b (practice, drill, Memory
   Lock; servable lifted).
 - 8 open questions are in its §8.

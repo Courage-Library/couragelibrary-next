@@ -161,6 +161,8 @@ const check = (name, ok, detail = '') => {
   });
   const importSet = (s) => one('select public.fn_import_passage_set($1::jsonb, $2::uuid) r', [JSON.stringify(s), actor]);
   const counts = async () => (await q(`select (select count(*) from public.questions)::int q, (select count(*) from public.question_versions)::int v, (select count(*) from public.question_options)::int o, (select count(*) from public.question_answers)::int a, (select count(*) from public.question_sources)::int s, (select count(*) from public.question_import_batches)::int b`))[0];
+  // P1-LIVE-OWN-ROWS (owner 27 Dec 2026): whole-table counts, so callers compare BEFORE vs AFTER inside their own
+  // transaction (the change their step made). Never an absolute number: the live tables hold real sets (24 on 27 Dec).
   const passageCounts = async () => (await q(`select (select count(*) from public.passages)::int p, (select count(*) from public.passage_versions)::int pv`))[0];
   const members = (pv) => q(`select v.id, v.question_id, v.passage_position, v.lifecycle_status, v.is_current, q.status from public.question_versions v join public.questions q on q.id = v.question_id where v.passage_version_id = $1 order by v.passage_position`, [pv]);
   const pvRow = async (pv) => (await q(`select pv.*, p.status passage_status from public.passage_versions pv join public.passages p on p.id = pv.passage_id where pv.id = $1`, [pv]))[0];
@@ -208,10 +210,11 @@ const check = (name, ok, detail = '') => {
     },
     'P-3': async () => {
       const before = await counts();
+      const pcBefore = await passageCounts();
       const bad = await importSet(setOf('CLOZE-07', text('Beta'), 5, { item: (i) => (i === 4 ? { correct: 'E' } : {}) }));
       const after = await counts();
       const pc = await passageCounts();
-      check('P-3 all or none: question 4 without a valid answer → the set is refused and NOTHING is written', /QF_ITEM_INVALID: question 4 of set CLOZE-07/.test(bad.error || '') && JSON.stringify(before) === JSON.stringify(after) && pc.p === 0 && pc.pv === 0, JSON.stringify({ bad: bad.error, before, after, pc }));
+      check('P-3 all or none: question 4 without a valid answer → the set is refused and NOTHING is written', /QF_ITEM_INVALID: question 4 of set CLOZE-07/.test(bad.error || '') && JSON.stringify(before) === JSON.stringify(after) && pc.p === pcBefore.p && pc.pv === pcBefore.pv, JSON.stringify({ bad: bad.error, before, after, pc, pcBefore }));
       const tooFew = await importSet(setOf('S1', text('Gamma'), 1));
       const tooMany = await importSet(setOf('S11', text('Delta'), 11));
       const short = await importSet(setOf('SHORT', 'x'.repeat(99)));
@@ -300,13 +303,14 @@ const check = (name, ok, detail = '') => {
       check('P-8 P1 serves nothing: a question of a published set is NOT servable; a normal published question still is', s.a === false && s.b === true, JSON.stringify(s));
     },
     'P-9': async () => {
+      const pcBefore = await passageCounts();
       const r = await imported(setOf('E1', text('Pi'), 2));
       const pv = r.passage_version_id;
       const payload = (seed, stems) => JSON.stringify({ title: 'Edited', text: text(seed), items: stems.map((stem, k) => ({ position: k + 1, stem, difficulty: 'easy', options: OPT.map((t, i) => ({ key: KEYS[i], text: t })), correct_key: 'B', explanation_md: EXPL })) });
       const inPlace = await one('select public.fn_save_passage_set($1::uuid,$2::uuid,$3::jsonb) r', [pv, actor, payload('Rho', ['Edited blank 1', 'Edited blank 2'])]);
       const after = await pvRow(pv);
       const m = await members(pv);
-      check('P-9 a draft set is edited in place (same versions, new passage text)', !inPlace.error && inPlace.row.r.mode === 'draft' && after.title === 'Edited' && after.passage_text.startsWith('Rho') && m.length === 2 && (await passageCounts()).pv === 1, JSON.stringify({ e: inPlace.error }));
+      check('P-9 a draft set is edited in place (same versions, new passage text)', !inPlace.error && inPlace.row.r.mode === 'draft' && after.title === 'Edited' && after.passage_text.startsWith('Rho') && m.length === 2 && (await passageCounts()).pv === pcBefore.pv + 1, JSON.stringify({ e: inPlace.error, pcBefore }));
       await toPublished(pv);
       const rev = await one('select public.fn_save_passage_set($1::uuid,$2::uuid,$3::jsonb) r', [pv, actor, payload('Sigma', ['Revised blank 1', 'Revised blank 2'])]);
       const second = await one('select public.fn_save_passage_set($1::uuid,$2::uuid,$3::jsonb) r', [pv, actor, payload('Tau', ['Again 1', 'Again 2'])]);
