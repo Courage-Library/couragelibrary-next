@@ -123,6 +123,7 @@ function fakeAdmin(w, fail = null) {
   const builder = (table) => {
     const f = { eq: [], in: [], like: [], is: [] };
     let limit = Infinity;
+    let range = null; // COVERAGE-MAPPINGS-PAGING: .range(from, to) serves only that slice (like PostgREST)
     const b = {
       select: () => b,
       eq: (k, val) => (f.eq.push([k, val]), b),
@@ -130,6 +131,8 @@ function fakeAdmin(w, fail = null) {
       like: (k, pat) => (f.like.push([k, pat]), b),
       is: (k, val) => (f.is.push([k, val]), b),
       limit: (n) => ((limit = n), b),
+      order: () => b,
+      range: (from, to) => ((range = [from, to]), b),
       then: (res, rej) => Promise.resolve(run()).then(res, rej),
     };
     const run = () => {
@@ -151,7 +154,7 @@ function fakeAdmin(w, fail = null) {
       if (table === 'questions') rows = rows.filter((r) => r.question_versions.length > 0);
       for (const [k, vals] of f.in) rows = rows.filter((r) => vals.includes(get(r, k)));
       for (const [k, pat] of f.like) rows = rows.filter((r) => String(get(r, k)).startsWith(pat.replace(/%$/, '')));
-      return { data: rows.slice(0, limit), error: null };
+      return { data: range ? rows.slice(range[0], range[1] + 1) : rows.slice(0, limit), error: null };
     };
     return b;
   };
@@ -170,6 +173,7 @@ function loadModule(src, admin, ids) {
     'server-only': {},
     'next/cache': { unstable_cache: (fn) => () => fn() }, // pass-through: the gate tests the reads, not Next's cache
     '@/lib/supabase/server': { createAdminServerSupabaseClient: () => admin },
+    '@/lib/supabase/page-all': loadTs('lib/supabase/page-all.ts'), // COVERAGE-MAPPINGS-PAGING: the count pages
     '@/lib/data/read-error': loadTs('lib/data/read-error.ts'),
     '@/lib/questions/answer-key': loadTs('lib/questions/answer-key.ts'),
     '@/lib/qa/fixtures': loadTs('lib/qa/fixtures.ts'),

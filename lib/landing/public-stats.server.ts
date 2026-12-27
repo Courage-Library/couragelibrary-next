@@ -2,6 +2,7 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { must } from "@/lib/data/read-error";
+import { pageAll } from "@/lib/supabase/page-all";
 import { validAnswerKey } from "@/lib/questions/answer-key";
 import { QA_RUN_SLUG_PREFIX } from "@/lib/qa/fixtures";
 import { learnHref } from "@/lib/learn/paths";
@@ -62,7 +63,11 @@ async function servableQuestionCountUncached(): Promise<number> {
   const [reserved, fixtures, rows] = await Promise.all([
     reservedIds(admin),
     fixtureTopicIds(admin),
+    // COVERAGE-MAPPINGS-PAGING (owner, 2026-12-28): pages of 1,000 up to QUESTION_LIMIT (stable order + .range): the old
+    // `.limit(QUESTION_LIMIT)` was cut at 1,000 by the Data API, so the bound below never fired. The rows are needed (not a
+    // head count): PRO-reserved ids (an RPC list) and QA-fixture topics are dropped from the count in the app.
     bounded(
+      pageAll((from, to) =>
       admin
         .from("questions")
         .select("id, canonical_topic_id, question_versions!inner(id)")
@@ -71,11 +76,12 @@ async function servableQuestionCountUncached(): Promise<number> {
         .is("question_versions.passage_version_id", null) // PASSAGE-GROUPS P1: a question of a passage set is not served yet (P2)
         .eq("question_versions.is_current", true)
         .eq("question_versions.lifecycle_status", "PUBLISHED")
-        .limit(QUESTION_LIMIT),
+        .order("id")
+        .range(from, to), QUESTION_LIMIT),
       "questions",
     ).then((r) => must(r, "questions")),
   ]);
-  // bounded read: a full page means the count could be cut — never show a number that may be wrong
+  // bounded read: QUESTION_LIMIT rows (pageAll stopped at its max) means the count could be cut — never show a number that may be wrong
   if ((rows ?? []).length >= QUESTION_LIMIT) throw new Error("public stats: question count above the read bound");
   return (rows ?? []).filter((q) => !reserved.has(q.id) && !(q.canonical_topic_id && fixtures.has(q.canonical_topic_id))).length;
 }

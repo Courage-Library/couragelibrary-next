@@ -96,11 +96,12 @@ function fakeSupabase(data) {
         in(k, v) { f.in[k] = v; return b; },
         order() { return b; },
         limit() { return b; },
+        range(from, to) { f.range = [from, to]; return b; }, // COVERAGE-MAPPINGS-PAGING: serves only that slice (like PostgREST)
         neq() { return b; },
         gte() { return b; },
         is() { return b; }, // PASSAGE-GROUPS P1: "not in a passage set" (its own rule: scripts/test_passage_groups_p1.cjs)
         maybeSingle() { return Promise.resolve({ data: (data[table] ? data[table](f) : [])[0] ?? null, error: null }); },
-        then(res, rej) { return Promise.resolve({ data: data[table] ? data[table](f) : [], error: null }).then(res, rej); },
+        then(res, rej) { const rows = data[table] ? data[table](f) : []; return Promise.resolve({ data: f.range ? rows.slice(f.range[0], f.range[1] + 1) : rows, error: null }).then(res, rej); },
       };
       return b;
     },
