@@ -31,6 +31,7 @@
 'use strict';
 
 const path = require('path');
+const { kindSql } = require('./_mock-kind.cjs'); // MOCK-RULES 2a (193): mock_kind when the column exists
 const { assertQaExam, QA_EXAM } = require(path.join(__dirname, '_qa-exam-guard.cjs'));
 const { publishQaQuestions } = require(path.join(__dirname, '_qa-course.cjs'));
 
@@ -102,8 +103,9 @@ async function qaFixtureMock(q, gate, { testType = 'full_length', isFree = false
     const [cy] = await q(`insert into public.exam_cycles (exam_id, cycle_year) values ($1, $2) returning id::text id`, [ex.id, year]);
     const [pt] = await q(`insert into public.exam_patterns (exam_cycle_id, name, duration_minutes, total_questions, total_marks)
         values ($1, $2, $3, 1, 2) returning id::text id`, [cy.id, `${gate} QA fixture pattern`, duration]);
-    const [tp] = await q(`insert into public.mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type, is_free, is_active)
-        values ($1, $2, $3, $4, $5, $6, $7, $8) returning id::text id`,
+    const k = await kindSql(q, 'OTHER');
+    const [tp] = await q(`insert into public.mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type, is_free, is_active${k.cols})
+        values ($1, $2, $3, $4, $5, $6, $7, $8${k.vals}) returning id::text id`,
     [ex.id, cy.id, pt.id, `${gate} QA fixture template`, `qa-fixture-run-${tag}-template`, testType, isFree, templateActive]);
     base = { examId: ex.id, cycleId: cy.id, patternId: pt.id, templateId: tp.id };
     perQ[gate] = base;

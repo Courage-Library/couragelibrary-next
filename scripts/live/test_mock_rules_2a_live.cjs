@@ -455,6 +455,12 @@ async function main() {
       });
     }
 
+    // ---------- M-OFF production stays OFF (after every rolled-back switch change; the column is gone again after a --pre run)
+    if (!PRE) {
+      const v = await one(`select free_limits_enabled v from public.access_settings where id`);
+      chk('M-OFF FREE_LIMITS_ENABLED is OFF again after the run (every switch change of this gate was rolled back)', v && v.v === false, JSON.stringify(v));
+    }
+
     const aal2Left = await AAL2.afterRun(c, aal2Before, aal2T, { exact: Boolean(LOCAL) });
     chk('AAL2-FIXTURE every fixture session / factor of this run is gone; the QA accounts\' factor count unchanged', aal2Left === null, aal2Left);
   } finally {

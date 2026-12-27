@@ -228,6 +228,7 @@ jobs:
           q PROCTOR-LOG1 node scripts/test_proctor_log1.cjs || fail=1
           q LEADERBOARD-GATE1 node scripts/test_leaderboard_gate1.cjs || fail=1
           q MOCK-RULES1-P1 node scripts/test_mock_rules1_p1.cjs || fail=1
+          q MOCK-RULES2A node scripts/test_mock_rules_2a.cjs || fail=1
           q F6-LEARN node scripts/test_f6_learn.cjs || fail=1
           q F7-CA node scripts/test_f7_ca.cjs || fail=1
           q F11-SUPPORT node scripts/test_f11_support.cjs || fail=1
@@ -1214,6 +1215,7 @@ jobs:
             "$Q PASSAGE-GROUPS-P2A-LIVE -- node scripts/db/test-passage-groups-p2a-local.cjs --live" \
             "$Q TAXONOMY-MERGE-FK-CLASSIFIED-LIVE -- node scripts/live/test_taxonomy_merge_fk_live.cjs" \
             "$Q SEC-HARDEN-167-LIVE -- node scripts/live/test_security_hardening_167_live.cjs" \
+            "$Q MOCK-RULES2A-LIVE -- node scripts/live/test_mock_rules_2a_live.cjs" \
             "$Q LOGO-UX1-E2E -- node scripts/e2e/logo-ux1.cjs"
       - name: Orphan-session check (always; never terminates)
         if: always()

@@ -253,6 +253,15 @@
       "kind": "quarantinedClient (1 rpc call: fn_team_role_save; fn_team_overview / fn_team_find_account typed since 180 was applied, 23 Dec 2026)",
       "owner": "RBAC-RB release",
       "precondition": "fn_team_role_save stays here until its generated Args allow p_role_id / p_description NULL (create = NULL id) — a DEFAULT NULL in a later migration, or keep this entry"
+    },
+    {
+      "id": "TYPES-1:C-MOCK-RULES-193",
+      "file": "services/mock-rules.service.ts",
+      "class": "C",
+      "module": "mock rules (MOCK-RULES 2a)",
+      "kind": "quarantinedClient (reads of mock_templates.mock_kind / daily_weekday, test_attempts.is_practice, access_settings.free_limits_enabled; rpc fn_mock_attempt_decision, fn_mock_attempt_decisions, fn_free_limited, fn_start_topic_test, fn_set_free_limits_enabled)",
+      "owner": "MOCK-RULES 2a release",
+      "precondition": "apply migration 193 per MIGRATION_RUNBOOK, npm run db:types, then type the reads and rpc calls and remove this entry"
     }
   ]
 }

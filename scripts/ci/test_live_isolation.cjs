@@ -59,17 +59,17 @@ const WRITERS = {
   JOURNEY: { key: 'the E2E fixture mock (cycle 2050)', evidence: ['scripts/e2e/student-journey.cjs:122'], note: 'committed: the QA student\'s attempt on the E2E fixture mock only' },
   // PAY-1 P1 (21 Dec 2026): cycles on its OWN active copy of the QA exam (fresh -p1-<tag> slug per chunk), never the QA exam row
   'PAY1-P1-LIVE': { key: 'its own QA exam copy per chunk (fresh slug)', evidence: ['scripts/live/test_pay1_p1.cjs:120'], note: RB + 'its cycles hang on the copy; app_settings / founding_offer are written only by live-journeys gates (sequential)' },
-  'PAY1-B6-LIVE': { key: 'cycle 2063 PAY1-B6', evidence: ['scripts/live/test_pay1_b6.cjs:152'], note: RB + 'no DDL since CI-SPEED-1 (migration 170 switch)' },
+  'PAY1-B6-LIVE': { key: 'cycle 2063 PAY1-B6', evidence: ['scripts/live/test_pay1_b6.cjs:153'], note: RB + 'no DDL since CI-SPEED-1 (migration 170 switch)' },
   // live-gates / dbfree
   'PAY1-B2A-LIVE': { key: 'cycle 2061 PAY1-B2A', evidence: ['scripts/live/test_pay1_b2a.cjs:202'], note: RB },
   'PAY1-B2B-LIVE': { key: 'cycle 2062 PAY1-B2B', evidence: ['scripts/live/test_pay1_b2b.cjs:163'], note: RB },
   // Q2-AFTER-IMPORT (owner 2026-12-17): NC-9 / NC-10's fixture question, never committed; no other gate sees an uncommitted row
   // PRIVACY-1 181 (23 Dec 2026): E-2's own cycle 2071 → pattern → template → 2 mocks + a stub student's attempt, never committed
-  'PRIVACY-181-LIVE': { key: 'cycle 2071 PRIVACY-181', evidence: ['scripts/live/test_privacy1_181.cjs:285'], note: RB + 'own cycle year (CYCLE_YEARS), own template slug, stub accounts only; no DDL outside --pre / --local' },
+  'PRIVACY-181-LIVE': { key: 'cycle 2071 PRIVACY-181', evidence: ['scripts/live/test_privacy1_181.cjs:286'], note: RB + 'own cycle year (CYCLE_YEARS), own template slug, stub accounts only; no DDL outside --pre / --local' },
   'CONTENT-PURGE-169-LIVE': { key: 'its own fixture question (NC-9 / NC-10)', evidence: ['scripts/live/test_content_purge_169_live.cjs:399'], note: RB + 'one question on a real exam + non-QA topic, dated before / after the purge; no UPDATE / DELETE' },
   // live-gates / security
   QBKEY1: { key: 'cycle 2067 QBKEY1', evidence: ['scripts/test_qb_key1.cjs:333'], note: RB + 'own question ids' },
-  'SECDEF-S2-1': { key: "bank tag 'SECDEF-S2-1 room'", evidence: ['scripts/live/_qa-mock.cjs:99'], note: RB + 'bank questions only (the import lock is topic + checksum; the tag is in every stem)' },
+  'SECDEF-S2-1': { key: "bank tag 'SECDEF-S2-1 room'", evidence: ['scripts/live/_qa-mock.cjs:103'], note: RB + 'bank questions only (the import lock is topic + checksum; the tag is in every stem)' },
   'CA3-LESSONS-LIVE': { key: 'the QA lesson document', evidence: ['scripts/live/test_ca3_lessons.cjs:204'], note: RB + 'no other live gate writes it (C-19 exception)' },
   'FLAGS-LIVE': { key: 'cycle 2060 FLAGS-LIVE', evidence: ['scripts/live/test_flags_live.cjs:181'], note: RB },
   'PAY1-PUBLIC-READS-LIVE': { key: 'cycle 2065 PAY1-PUBLIC-READS', evidence: ['scripts/live/test_pay1_public_reads.cjs:100'], note: RB },

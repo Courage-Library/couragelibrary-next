@@ -123,6 +123,7 @@ async function sections(svcText, readinessText, opts = {}) {
     '@/lib/mocks/mock-plan': plan,
     '@/lib/questions/answer-key': { validAnswerKey: () => true },
     '@/lib/questions/past-paper': loadWith('lib/questions/past-paper.ts', fs.readFileSync(path.join(ROOT, 'lib/questions/past-paper.ts'), 'utf8'), {}), // IMPORTER-POLISH-B (the real file)
+    '@/lib/mocks/rules': loadWith('lib/mocks/rules.ts', fs.readFileSync(path.join(ROOT, 'lib/mocks/rules.ts'), 'utf8'), {}), // MOCK-RULES 2a: the daily program's weekday field (the real file, no imports)
     '@/lib/utils': { getIstCurrentDateTime: () => '', getIstTomorrowDateStr: () => '', validateFutureLaunchDateTime: () => null, mapUiTestTypeToDbTestType: (x) => x },
   }).AdminService;
   const list = await svc.getAdminSections();

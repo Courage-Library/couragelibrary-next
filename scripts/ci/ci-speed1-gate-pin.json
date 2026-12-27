@@ -199,7 +199,8 @@
   "DUP-KEY-OPTIONS",
   "COVERAGE-PAGING",
   "CA75-RESILIENCE",
-  "PASSAGE-GROUPS-P2A"
+  "PASSAGE-GROUPS-P2A",
+  "MOCK-RULES2A"
  ],
  "offline_before": [
   "CI-SUPPORT",
@@ -712,6 +713,10 @@
   "ONBOARD-FIX-1-B-LIVE": {
    "job": "live-gates (security, 27)",
    "passed": 21
+  },
+  "MOCK-RULES2A-LIVE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 13
   },
   "RBAC-SWITCH-LIVE": {
    "job": "live-serial",

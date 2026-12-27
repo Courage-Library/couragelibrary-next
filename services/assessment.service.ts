@@ -19,6 +19,9 @@ import { resolveOwnAttempt } from "@/lib/assessment/result-access";
 import { trendGroup, type TrendGroup, type TrendSource } from "@/lib/assessment/result-ux";
 import { buildTakeaways, buildTrend, negativeMarksLost, type Standing, type Takeaway, type TrendPoint } from "@/lib/assessment/result-analysis";
 import { attemptStanding, isFirstSubmittedAttempt, isRankingExcluded, type RankRow } from "@/lib/assessment/ranking";
+import { MockRulesService } from "@/services/mock-rules.service";
+import { SEE_PRO, isRefusalCode, lockCopy, needsPro, refusalFromMessage, type StartRefusal } from "@/lib/mocks/rules";
+import { isPaymentsEnabled } from "@/config/payments";
 import { leaderboardView, type LeaderboardEntry } from "@/lib/assessment/leaderboard";
 import { isPracticeEnabled } from "@/lib/practice/flag";
 import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
@@ -138,6 +141,8 @@ export interface MockDashboardFullMockItem {
   bestScore?: number;
   lastScore?: number;
   attemptId?: string;
+  /** MOCK-RULES 2a (mockup tab 1): a Free limit refuses this start — the plain lock box (copy built on the server) */
+  locked?: { code: string; title: string; detail: string; seePro: string | null };
 }
 
 export interface MockDashboardRecentAttempt {
@@ -635,6 +640,18 @@ export class AssessmentService {
     const istDate = new Date(istDateString);
     const dayNames = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
     const currentDayOfWeek = dayNames[istDate.getDay()];
+    // MOCK-RULES 2a (193, owner change 1): a template's kind and weekday are real fields (mock_kind / daily_weekday) —
+    // the daily schedule never reads a slug. ISO weekday: Monday 1 … Sunday 7.
+    const tplKinds = await MockRulesService.templateKinds([...templates.map((t: any) => String(t.id)), ...publishedTests.map((mt: any) => String(mt.template_id))]);
+    const isoDay = (day: string) => (dayNames.indexOf(day) === 0 ? 7 : dayNames.indexOf(day));
+    const isDailyOn = (templateId: string, day: string) => {
+      const k = tplKinds.get(String(templateId));
+      return k?.kind === "DAILY" && k.weekday === isoDay(day);
+    };
+    const isPerDay = (templateId: string | undefined) => {
+      const k = templateId ? tplKinds.get(String(templateId)) : undefined;
+      return k?.kind === "DAILY" || k?.kind === "CA10";
+    };
     const istHour = istDate.getHours();
     const isOpen = istHour >= 5 && istHour <= 23; // Available 5:00 AM to 11:59 PM
     const todayStart = new Date(istDate);
@@ -689,9 +706,7 @@ export class AssessmentService {
       const examId = (exam as any).examId || exam.id;
       const tpl = templates.find((t: any) => {
         if (t.exam_id !== examId) return false;
-        if (t.slug === `${exam.slug}-daily-${currentDayOfWeek}`) return true;
-        if (t.slug?.endsWith(`-daily-${currentDayOfWeek}`)) return true;
-        return false;
+        return isDailyOn(t.id, currentDayOfWeek);
       });
 
       if (tpl) {
@@ -711,12 +726,7 @@ export class AssessmentService {
         let completedAccuracy: number | undefined;
 
         if (testInstance?.id && resolvedUserId) {
-          const isDaily =
-            tpl?.test_type === "daily" ||
-            tpl?.test_type === "daily_sectional" ||
-            tpl?.test_type === "sectional" ||
-            tpl?.slug?.includes("-daily-") ||
-            tpl?.slug?.startsWith("ssc-cgl-daily");
+          const isDaily = isPerDay(tpl?.id);
 
           const currentIstDateStr = getIstDateString(istDate);
           // Match candidate attempts for this scheduled occurrence
@@ -849,7 +859,7 @@ export class AssessmentService {
       const targetExamIds = targetExams.map((e: any) => e.examId || e.id);
       const tpl = templates.find((t: any) => {
         if (targetExamIds.length > 0 && !targetExamIds.includes(t.exam_id)) return false;
-        return t.slug?.endsWith(`-daily-${day}`);
+        return isDailyOn(t.id, day);
       });
 
       let meta: any = {};
@@ -888,8 +898,7 @@ export class AssessmentService {
     const fullMockTests: MockDashboardFullMockItem[] = publishedTests
       .filter((mt: any) => {
         const examId = mt.mock_templates?.exam_id;
-        const testType = mt.mock_templates?.test_type;
-        return targetExamIds.includes(examId) && testType !== "daily_sectional";
+        return targetExamIds.includes(examId) && !isPerDay(mt.template_id); // MOCK-RULES 2a: by kind, not test type
       })
       .map((mt: any) => {
         const userAttempt = attempts.find((a: any) => a.mock_test_id === mt.id && (a.status === "completed" || a.status === "submitted" || a.status === "evaluated"));
@@ -911,6 +920,20 @@ export class AssessmentService {
           attemptId: userAttempt?.id,
         };
       });
+    // MOCK-RULES 2a (mockup tab 1): the database's decision for each mock not yet taken; a Free-limit refusal → lock box
+    if (resolvedUserId) {
+      const open = fullMockTests.filter((m) => m.userAttemptStatus !== "completed");
+      const decisions = await MockRulesService.decisions(resolvedUserId, open.map((m) => m.id));
+      const paymentsOpen = isPaymentsEnabled();
+      for (const m of open) {
+        const d = decisions.get(m.id);
+        if (!d || !isRefusalCode(d) || !needsPro(d)) continue;
+        const extras = d === "REFUSED_SERIES_PRO" ? { seriesCount: await MockRulesService.seriesCount(m.id) }
+          : d === "REFUSED_PYQ_LIMIT" ? { taken: await MockRulesService.takenPyqTitle(resolvedUserId, m.id) } : {};
+        const copy = lockCopy(d, extras);
+        if (copy) m.locked = { code: d, title: copy.title, detail: copy.detail, seePro: paymentsOpen ? SEE_PRO.href : null };
+      }
+    }
 
     // 9. Recent Completed Attempts
     const recentAttempts: MockDashboardRecentAttempt[] = attempts
@@ -1220,7 +1243,21 @@ export class AssessmentService {
   /**
    * Initializes or resumes a test attempt, loading sanitized questions with ZERO answer key leakage.
    */
-  static async startOrResumeAttempt(testId: string, overrideUserId?: string, opts?: { choice?: Record<string, string> | null }): Promise<ActiveAttemptSession | null> {
+  static async startOrResumeAttempt(
+    testId: string,
+    overrideUserId?: string,
+    opts?: {
+      choice?: Record<string, string> | null;
+      /** MOCK-RULES 2a: the student asked for a re-attempt (a practice attempt when the database allows one) */
+      reattempt?: boolean;
+      /** MOCK-RULES 2a: filled with the reason when no session comes back */
+      outcome?: { refusal: StartRefusal | null };
+    },
+  ): Promise<ActiveAttemptSession | null> {
+    const refuse = (code: StartRefusal): null => {
+      if (opts?.outcome) opts.outcome.refusal = code;
+      return null;
+    };
     let resolvedUserId = overrideUserId;
     if (!resolvedUserId) {
       try {
@@ -1268,12 +1305,11 @@ export class AssessmentService {
     // SECURITY-HARDENING 167 (owner decision 4): no start / resume of a QA fixture mock (inactive template or
     // qa-fixture-run- slug) unless the signed-in user carries the server-side flag app_metadata.qa_fixture_access
     if (await fixtureMockRefused({ slug: mockTestData.slug, templateActive: tpl?.is_active }, resolvedUserId)) return null;
-    const isDaily =
-      tpl?.test_type === "daily" ||
-      tpl?.test_type === "daily_sectional" ||
-      tpl?.test_type === "sectional" ||
-      tpl?.slug?.includes("-daily-") ||
-      mockTestData.slug?.includes("-daily-");
+    // MOCK-RULES 2a (193, owner change 1): the kind is the template's real field — never a slug, a title or a test type.
+    // DAILY and CA10 papers are per IST day (one occurrence a day).
+    const kind = await MockRulesService.kindOf(targetMockTestId);
+    if (!kind) return null; // unreadable → no start (fail closed)
+    const isDaily = kind.kind === "DAILY" || kind.kind === "CA10";
 
     const currentIstDateStr = getIstDateString();
 
@@ -1308,12 +1344,14 @@ export class AssessmentService {
         ? allAttempts.filter((a: any) => getIstDateString(a.started_at) === currentIstDateStr)
         : allAttempts;
 
-      // Priority 1: If any submitted attempt exists for this scheduled occurrence, block new attempt creation
+      // Priority 1: a submitted attempt exists for this occurrence → no silent new attempt (the take page shows the result).
+      // MOCK-RULES 2a: only an explicit re-attempt goes on to the insert, where the database decides (PRACTICE, or a refusal
+      // code: REFUSED_REATTEMPT_PRO for a Free-limited student, REFUSED_ONE_ATTEMPT for today's Daily Mock).
       const submittedAttempt = attemptsList.find(
         (a) => a.submitted_at !== null || ["submitted", "completed", "evaluated"].includes(a.status)
       );
-      if (submittedAttempt) {
-        return null; // Already submitted for this scheduled occurrence
+      if (submittedAttempt && !opts?.reattempt) {
+        return refuse("ALREADY_SUBMITTED");
       }
 
       // Priority 2: If an in-progress attempt exists for this occurrence, resume it (earliest started)
@@ -1354,6 +1392,9 @@ export class AssessmentService {
               .select("id, started_at")
               .single();
 
+            // MOCK-RULES 2a: the attempt trigger's refusal (fn_mock_attempt_decision) — no row was written
+            const dbRefusal = error ? refusalFromMessage((error as { message?: string }).message) : null;
+            if (dbRefusal) return refuse(dbRefusal);
             if (error || !newAttempt) {
               // Concurrency recovery: check if a simultaneous request created the attempt
               const { data: recoveredAttempts } = await adminSb
@@ -1890,8 +1931,10 @@ export class AssessmentService {
       }
 
       // 6. Award Server-Authoritative CL Coins via GamificationService
+      // MOCK-RULES 2a (R10): a practice attempt earns no coins and no streak; unknown → nothing awarded (fail closed)
+      const practiceAttempt = await MockRulesService.isPractice(attemptId);
       const canonicalTestType = (testData.mock_templates as any)?.test_type || "sectional";
-      await GamificationService.awardMockCompletionReward({
+      if (practiceAttempt === false) await GamificationService.awardMockCompletionReward({
         userId: userId,
         attemptId,
         testId: attempt.mock_test_id,
@@ -2101,8 +2144,12 @@ export class AssessmentService {
     // F4 (R12) + MOCK-RULES-1 P1: rank / percentile only for the student's FIRST submitted attempt, among >= RANK_MIN_COHORT
     // real students' first attempts, in the decision-105 order (lib/assessment/ranking.ts); never estimated
     const candidateUserId = attemptData.user_id;
-    const cohortRows = AssessmentService.rankRows(allTestResultsRes.data || [], cohortAttempts || [], Number(mt.duration_minutes) || 0);
-    const { standing, firstAttempt } = await AssessmentService.realCohortStanding(adminSb, cohortRows, resolvedAttemptId);
+    // MOCK-RULES 2a: practice attempts (test_attempts.is_practice) are never ranked; unreadable → no rank data (fail closed)
+    const practiceIds = await MockRulesService.practiceAttemptIds(mt.id);
+    const cohortRows = AssessmentService.rankRows(allTestResultsRes.data || [], cohortAttempts || [], Number(mt.duration_minutes) || 0, practiceIds ?? new Set());
+    const cohort = await AssessmentService.realCohortStanding(adminSb, cohortRows, resolvedAttemptId);
+    const standing = practiceIds ? cohort.standing : null;
+    const firstAttempt = cohort.firstAttempt && !(practiceIds?.has(resolvedAttemptId) ?? false);
 
     // Identify strongest / weakest sections
     const sortedSections = [...sections].sort((a, b) => b.accuracyPercentage - a.accuracyPercentage);
@@ -2300,6 +2347,7 @@ export class AssessmentService {
     results: Array<{ attempt_id: string; user_id: string; total_score: number | string | null; incorrect_count: number | null }>,
     attempts: Array<{ id: string; user_id: string; started_at: string; submitted_at: string | null }>,
     durationMinutes: number,
+    practiceIds: Set<string>,
   ): Array<Omit<RankRow, "excluded">> {
     const byId = new Map(attempts.map((a) => [a.id, a]));
     const rows: Array<Omit<RankRow, "excluded">> = [];
@@ -2313,6 +2361,7 @@ export class AssessmentService {
         wrong: Number(tr.incorrect_count || 0),
         serverSeconds: serverAttemptSeconds(a.started_at, a.submitted_at, durationMinutes),
         submittedAt: a.submitted_at,
+        practice: practiceIds.has(tr.attempt_id), // MOCK-RULES 2a: never ranked
       });
     }
     return rows;
@@ -2448,7 +2497,10 @@ export class AssessmentService {
       .eq("mock_test_id", testId)
       .in("status", ["submitted", "auto_submitted", "completed", "evaluated"]);
     const extra = new Map(results.map((r) => [r.attempt_id, { accuracy: Number(r.accuracy_percentage), maxScore: Number(r.max_score) }]));
-    const rows = AssessmentService.rankRows(results, attemptsData ?? [], Number(testData.duration_minutes) || 0);
+    // MOCK-RULES 2a: practice attempts are never ranked; unreadable → not enough (fail closed)
+    const practiceIds = await MockRulesService.practiceAttemptIds(testId);
+    if (!practiceIds) return notEnough;
+    const rows = AssessmentService.rankRows(results, attemptsData ?? [], Number(testData.duration_minutes) || 0, practiceIds);
     const maxScore = new Map(rows.map((r) => [r.userId, extra.get(r.attemptId)?.maxScore ?? test.totalMarks]));
     const view = leaderboardView(
       rows.map((r) => ({

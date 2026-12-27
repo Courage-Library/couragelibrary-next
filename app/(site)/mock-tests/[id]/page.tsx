@@ -11,10 +11,15 @@ import { ShieldAlert, CheckCircle2, ArrowLeft, Eye } from "lucide-react";
 import { StartTestActionButton } from "@/components/assessment/start-test-action-button";
 import { startMockWithChoiceAction } from "./actions";
 import { MEDIUM_LABEL } from "@/lib/mocks/medium";
+import { Badge as TierBadge } from "@/components/ui/badge";
+import { MockLockBox, ReattemptControl } from "@/components/assessment/mock-rule-box";
+import { MockRulesService } from "@/services/mock-rules.service";
+import { cardTag, isRefusalCode, refusalFromParam, type AttemptDecision, type RefusalCode } from "@/lib/mocks/rules";
+import { isPaymentsEnabled } from "@/config/payments";
 
 interface Props {
   params: Promise<{ id: string }>;
-  searchParams?: Promise<{ choice?: string }>;
+  searchParams?: Promise<{ choice?: string; limit?: string; reattempt?: string }>;
 }
 
 interface AttemptRow {
@@ -27,7 +32,8 @@ interface AttemptRow {
 
 export default async function MockTestInstructionsPage({ params, searchParams }: Props) {
   const { id } = await params;
-  const choiceRefused = (await searchParams)?.choice === "refused";
+  const sp = (await searchParams) ?? {};
+  const choiceRefused = sp.choice === "refused";
   const [data, supabase] = await Promise.all([
     AssessmentService.getMockTestInstructions(id),
     createServerSupabaseClient(),
@@ -82,10 +88,20 @@ export default async function MockTestInstructionsPage({ params, searchParams }:
 
   const isCompleted = userAttempt ? ["submitted", "completed", "evaluated"].includes(userAttempt.status) : false;
   const isInProgress = userAttempt ? userAttempt.status === "in_progress" : false;
+  // MOCK-RULES 2a: what the database would answer to a start now (a new attempt, or after a submitted one a re-attempt);
+  // a refused start sent back from the take page carries its code (?limit=, a fixed list)
+  const decision: AttemptDecision | null = user && !isInProgress ? await MockRulesService.decision(user.id, id) : null;
+  const refused: RefusalCode | null = refusalFromParam(sp.limit) ?? (decision && isRefusalCode(decision) ? decision : null);
+  const lockFor = !isInProgress && refused ? refused : null;
+  const startLocked = Boolean(lockFor) && !isCompleted;
+  const reattemptAsked = sp.reattempt === "1" && isCompleted && decision === "PRACTICE";
+  const lockExtras = lockFor === "REFUSED_SERIES_PRO" ? { seriesCount: await MockRulesService.seriesCount(id) }
+    : lockFor === "REFUSED_PYQ_LIMIT" && user ? { taken: await MockRulesService.takenPyqTitle(user.id, id) } : {};
+  const paymentsOpen = isPaymentsEnabled();
   // SECTION-CHOICE-GROUP: "choose one" groups are asked at EVERY start (the last choice preselected); a resume keeps the
   // attempt's own choice
   const groups = data.choice.groups;
-  const askChoice = groups.length > 0 && !isCompleted && !isInProgress && data.availability.startable;
+  const askChoice = groups.length > 0 && (reattemptAsked || (!isCompleted && !isInProgress && !startLocked)) && data.availability.startable;
   const groupLabel = new Map(groups.map((g) => [g.key, g.label]));
   const unavailable = new Set(groups.flatMap((g) => g.members.filter((m) => !m.available).map((m) => m.id)));
 
@@ -112,6 +128,8 @@ export default async function MockTestInstructionsPage({ params, searchParams }:
                   {MEDIUM_LABEL[data.test.medium]}
                 </Badge>
               )}
+              {/* MOCK-RULES 2a (mockup tab 1): Free = this student may start it; Pro = a Free limit refuses it */}
+              {decision && !isCompleted ? <TierBadge tone={cardTag(decision) === "Pro" ? "pro" : "free"} data-mock-tag={cardTag(decision)} /> : null}
             </div>
             <h1 className="text-h2 font-bold text-fg">{data.test.title}</h1>
             <CardDescription className="text-xs text-slate-500">
@@ -192,6 +210,7 @@ export default async function MockTestInstructionsPage({ params, searchParams }:
             {askChoice && (
               <form id="mock-choice-form" action={startMockWithChoiceAction} className="space-y-3" data-mock-choice="">
                 <input type="hidden" name="testId" value={data.test.id} />
+                {reattemptAsked ? <input type="hidden" name="reattempt" value="1" /> : null}
                 <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider font-mono">Choose your sections</h4>
                 {choiceRefused && (
                   <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800">
@@ -224,13 +243,22 @@ export default async function MockTestInstructionsPage({ params, searchParams }:
                 Back to mock tests
               </Button>
             </Link>
-            {isCompleted && userAttempt ? (
-              <Link href={`/mock-tests/${userAttempt.id}/result`} prefetch={false}>
-                <Button variant="default" size="lg" className="bg-success-700 hover:bg-success-800 font-bold px-8 shadow-sm text-white">
-                  <Eye className="w-4 h-4 mr-2" />
-                  View Completed Result
-                </Button>
-              </Link>
+            {/* MOCK-RULES 2a: a re-attempt with choice groups goes on to the choice form below (its own start button) */}
+            {isCompleted && userAttempt && !reattemptAsked ? (
+              <div className="flex flex-col items-end gap-3">
+                <Link href={`/mock-tests/${userAttempt.id}/result`} prefetch={false}>
+                  <Button variant="default" size="lg" className="bg-success-700 hover:bg-success-800 font-bold px-8 shadow-sm text-white">
+                    <Eye className="w-4 h-4 mr-2" />
+                    View Completed Result
+                  </Button>
+                </Link>
+                {/* MOCK-RULES 2a (mockup tab 2): a practice re-attempt, or the plain Pro note */}
+                {decision === "PRACTICE" && data.availability.startable ? (
+                  <ReattemptControl href={groups.length > 0 ? `/mock-tests/${data.test.id}?reattempt=1` : `/mock-tests/${data.test.id}/take?reattempt=1`} className="items-end text-right" />
+                ) : lockFor ? (
+                  <MockLockBox code={lockFor} paymentsOpen={paymentsOpen} className="max-w-sm" />
+                ) : null}
+              </div>
             ) : isInProgress ? (
               <StartTestActionButton
                 testId={data.test.id}
@@ -244,6 +272,8 @@ export default async function MockTestInstructionsPage({ params, searchParams }:
               <p role="status" data-mock-unavailable className="max-w-sm text-right text-[13px] font-medium text-slate-600">
                 {data.availability.message || "This mock test is not available right now."}
               </p>
+            ) : startLocked && lockFor ? (
+              <MockLockBox code={lockFor} paymentsOpen={paymentsOpen} {...lockExtras} className="max-w-sm" />
             ) : askChoice ? (
               <Button type="submit" form="mock-choice-form" variant="default" size="lg" className="px-8 shadow-sm font-bold text-sm bg-primary-700 hover:bg-primary-800 text-white">
                 I Agree &amp; Start Test

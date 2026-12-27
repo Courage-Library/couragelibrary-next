@@ -37,6 +37,7 @@
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
 const fs = require('fs');
+const { kindSql } = require('./_mock-kind.cjs'); // MOCK-RULES 2a (193): mock_kind when the column exists
 const path = require('path');
 const crypto = require('crypto');
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -150,7 +151,8 @@ const FNS = ['public.fn_mock_section_counts(uuid,uuid[])', 'public.fn_mock_build
       const pattern = (await one(`insert into exam_patterns (exam_cycle_id, name, duration_minutes, total_questions, total_marks) values ($1, 'MOCK-SAFETY QA pattern', 30, 3, 6) returning id::text id`, [cycle])).id;
       const S1 = (await one(`insert into pattern_sections (pattern_id, subject_id, section_name, num_questions, marks_per_question, negative_mark, section_order) values ($1, $2, 'MS Section One', 2, 2, 0, 1) returning id::text id`, [pattern, A])).id;
       const S2 = (await one(`insert into pattern_sections (pattern_id, subject_id, section_name, num_questions, marks_per_question, negative_mark, section_order) values ($1, $2, 'MS Section Two', 1, 2, 0.25, 2) returning id::text id`, [pattern, B])).id;
-      const tpl = (await one(`insert into mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type) values ($1, $2, $3, 'MOCK-SAFETY QA template', 'mock-safety-qa-template', 'full_length') returning id::text id`, [qa, cycle, pattern])).id;
+      const k = await kindSql(one, 'SERIES');
+      const tpl = (await one(`insert into mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type${k.cols}) values ($1, $2, $3, 'MOCK-SAFETY QA template', 'mock-safety-qa-template', 'full_length'${k.vals}) returning id::text id`, [qa, cycle, pattern])).id;
       const mkMock = async (slug) => (await one(`insert into mock_tests (template_id, title, slug, duration_minutes, total_questions, total_marks, status) values ($1, $2, $3, 30, 0, 0, 'draft') returning id::text id`, [tpl, slug, slug])).id;
       const mock = await mkMock('mock-safety-qa-mock');
       const PLAN = JSON.stringify([{ pattern_section_id: S1, required: 2 }, { pattern_section_id: S2, required: 1 }]);

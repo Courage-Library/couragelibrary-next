@@ -25,6 +25,7 @@ require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys i
  * Run: node scripts/live/test_privacy1_181.cjs --local=54329 | --pre | (none)
  */
 const fs = require('fs');
+const { kindSql } = require('./_mock-kind.cjs'); // MOCK-RULES 2a (193): mock_kind when the column exists
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const { pgClient } = require(path.join(ROOT, 'scripts/db/safe-net.cjs')); // SAFE-NET first: masks all output
@@ -284,8 +285,9 @@ function client() {
       const [ex] = await q(`select id::text id from public.exams order by slug limit 1`);
       const [cy] = await q(`insert into public.exam_cycles (exam_id, cycle_year) values ($1, 2071) returning id::text id`, [ex.id]);
       const [pt] = await q(`insert into public.exam_patterns (exam_cycle_id, name, duration_minutes, total_questions, total_marks) values ($1, 'PRIVACY-181 pattern', 30, 1, 2) returning id::text id`, [cy.id]);
-      const [tp] = await q(`insert into public.mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type, is_free, is_active)
-          values ($1, $2, $3, 'PRIVACY-181 template', 'privacy181-gate-template', 'full_length', true, false) returning id::text id`, [ex.id, cy.id, pt.id]);
+      const k = await kindSql(q, 'OTHER');
+      const [tp] = await q(`insert into public.mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type, is_free, is_active${k.cols})
+          values ($1, $2, $3, 'PRIVACY-181 template', 'privacy181-gate-template', 'full_length', true, false${k.vals}) returning id::text id`, [ex.id, cy.id, pt.id]);
       const [mk] = await q(`insert into public.mock_tests (template_id, title, slug, duration_minutes, total_questions, total_marks, is_free, status)
           values ($1, 'PRIVACY-181 mock', 'privacy181-gate-mock', 30, 1, 2, true, 'draft') returning id::text id`, [tp.id]);
       const [a1] = await q(`insert into public.test_attempts (user_id, mock_test_id, status, submitted_at, client_ip) values ($1, $2, 'submitted', now(), '10.0.0.1') returning id::text id`, [u, mk.id]);

@@ -556,7 +556,7 @@ async function allUnavailable(mods, load) {
       'services/question-factory/admin-question-factory.service.ts': '5c4da8f0d7c942ea', // PASSAGE-GROUPS P1
       'services/question-factory/question-factory-importer.service.ts': 'b18dcbd4bae4af53', // PASSAGE-GROUPS P1
       'services/question-factory/question-prompt-builder.service.ts': '248587bff05da43f',
-      'lib/admin/bulk-importer.ts': 'dd20d00d09d9e06c', // RBAC-FIX R-A: re-pinned (guard names its permission) — the one guard line
+      'lib/admin/bulk-importer.ts': 'ceafcbf4c6ebc1a5', // MOCK-RULES 2a: re-pinned (the new full-length template names its kind, ...MOCK_KIND_FIELDS("SERIES"), + its import); RBAC-FIX R-A: re-pinned (guard names its permission) — the one guard line
       'lib/admin/csv-parser.ts': '9fc864739c59b8a2',
       'supabase/migrations/20261012000063_qf1_question_factory_core.sql': '5d904c8e09112672',
       'supabase/migrations/20261206000158_exam_question_link_1.sql': '049d508f75e7b98d',
@@ -574,7 +574,8 @@ async function allUnavailable(mods, load) {
     // IMPORTER-FIXPACK (owner, 2026-12-17): re-pinned — importBulkQuestionsAction passes the CSV text (F8)
     // RBAC-FIX R-A: re-pinned (guard names its permission) — every changed line is a guardAdminAction({ permission }) call
     // RBAC-RB (owner 20 Dec 2026): re-pinned — only the three cycle guards changed (mocks.edit → exams.edit, the Cycles page key)
-    actionsWithoutUpload: 'e3217d092ab90aef',
+    // MOCK-RULES 2a (owner go 27 Dec 2026): re-pinned — only createMockTestAction's new template names its kind (MOCK_KIND_FIELDS) + its import
+    actionsWithoutUpload: '1a1d5381afeb3157',
     studioFns: { 'function handleGeneratePrompt': '9d1a69b6b050efcc', 'function handleCopyPrompt': 'cedb24604fd8d628', 'function handleValidateCsv': 'c34e847a68eebd48', 'async function handleImportToDatabase': '20df203f2fc7dc00' },
   };
   const sha16 = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);

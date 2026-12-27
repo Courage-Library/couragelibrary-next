@@ -14,6 +14,9 @@ import { isPracticeEnabled } from "@/lib/practice/flag";
 import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
 import { DIAGNOSTIC_SIZE, parseSetSize, pickDiagnostic, pickSet, type PracticeMode } from "@/lib/practice/engine";
 import { examSections, loadPracticeQuestions, practiceExams, topicArticles, topicCandidates, topicContext } from "@/lib/practice/server";
+import { MockRulesService } from "@/services/mock-rules.service";
+import { SEE_PRO, TOPIC_LIMIT_COPY } from "@/lib/mocks/rules";
+import { isPaymentsEnabled } from "@/config/payments";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: PRACTICE_COPY.title, robots: { index: false, follow: false } };
@@ -74,6 +77,42 @@ export default async function PracticeSessionPage({ searchParams }: Props) {
   } else if (p.topic && ID_RX.test(p.topic)) {
     const topic = await topicContext(supabase, p.topic);
     if (!topic) notFound();
+    // MOCK-RULES 2a: a Topic Test counts when it starts (the diagnostic never does); a Free-limited student has 3 per IST day.
+    // The database records the start or refuses it; when it cannot be asked, nothing is served (fail closed).
+    const started = await MockRulesService.startTopicTest(userId, topic.id);
+    if (!started) {
+      return (
+        <Container className="py-10">
+          <EmptyState icon={<ClipboardList />} title="This topic test could not start" description="Please try again in a moment." action={<ButtonLink href={back}>{C.end.allTopics}</ButtonLink>} />
+        </Container>
+      );
+    }
+    if (started.decision === "TOPIC_LIMIT") {
+      const limit = started.limit ?? started.used;
+      return (
+        <Container className="flex max-w-3xl flex-col gap-4 py-8 lg:py-10" data-topic-limit="">
+          <header className="flex flex-col gap-1">
+            <p className="text-body-sm font-semibold text-fg-secondary">{C.title}</p>
+            <h1 className="text-h1 font-bold text-fg">{topic.name}</h1>
+          </header>
+          <div className="flex flex-col gap-2 rounded-card border border-line bg-surface p-5">
+            <div className="rounded-control border border-line bg-surface-sunken px-3.5 py-3">
+              <p className="text-body-sm font-semibold text-fg">{TOPIC_LIMIT_COPY.title(Math.min(started.used, limit), limit)}</p>
+              <p className="text-body-sm text-fg-secondary">{TOPIC_LIMIT_COPY.detail}</p>
+            </div>
+            {isPaymentsEnabled() ? (
+              <a href={SEE_PRO.href} className="focus-ring inline-flex min-h-11 items-center self-start font-semibold text-link" data-see-pro="">
+                {SEE_PRO.label}
+              </a>
+            ) : null}
+          </div>
+          <p className="text-body-sm text-fg-secondary">{TOPIC_LIMIT_COPY.howItCounts}</p>
+          <ButtonLink href={back} variant="secondary" className="self-start">
+            {C.end.allTopics}
+          </ButtonLink>
+        </Container>
+      );
+    }
     const n = parseSetSize(p.n);
     title = topic.name;
     topicNames[topic.id] = topic.name;

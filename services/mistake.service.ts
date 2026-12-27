@@ -6,6 +6,7 @@ import { toPublicDrillQuestions, withDrillImages } from "@/services/mistakes/dri
 import { rpcJsonObject } from "@/lib/supabase/rpc";
 import { validAnswerKey } from "@/lib/questions/answer-key";
 import { answeredVersionIdOf, correctionFor, listTextFor, type VersionSnapshot } from "@/lib/questions/correction-core";
+import { DRILL_WINDOW_COPY, FREE_DRILL_WINDOW } from "@/lib/mocks/rules";
 import { loadCurrentVersions, loadPastPaperTags, loadVersionImages, loadVersionSnapshots } from "@/lib/questions/versions-server";
 import { groupPassages, type PassageInfo } from "@/lib/assessment/passage-groups";
 
@@ -261,6 +262,8 @@ export interface DrillSessionPayload {
   mode?: "PRACTICE" | "TIMED";
   /** MISTAKE-VERSION-1: questions whose stored version was corrected after the drill was created */
   corrected_count?: number;
+  /** MOCK-RULES 2a: FREE_WINDOW = outside the Free drill window (latest 20) */
+  code?: string;
   error?: string;
 }
 
@@ -1743,15 +1746,38 @@ export class MistakeService {
     // every vault row belongs to the caller, compiles the current PUBLISHED version of each question (only versions
     // that have an answer key) and stores / returns the pre-submit projection — never answers or explanations.
     // Students hold no write grant on user_mistake_drills (decisions #39 / #42).
-    const { data: rpcData, error: rpcError } = await supabase.rpc("fn_generate_mistake_drill", {
-      p_vault_ids: selectedMistakes.map((m) => m.id),
-      p_topic_id: parsedConfig.topicId && parsedConfig.topicId !== "ALL" ? parsedConfig.topicId : undefined,
-      p_cognitive_type_id: parsedConfig.cognitiveTypeId && parsedConfig.cognitiveTypeId !== "ALL" ? parsedConfig.cognitiveTypeId : undefined,
-    });
+    type Created = { success: boolean; code?: string; error?: string; drill_id?: string; total_questions?: number; questions?: unknown };
+    const generate = async (vaultIds: string[]) => {
+      const { data: rpcData, error: rpcError } = await supabase.rpc("fn_generate_mistake_drill", {
+        p_vault_ids: vaultIds,
+        p_topic_id: parsedConfig.topicId && parsedConfig.topicId !== "ALL" ? parsedConfig.topicId : undefined,
+        p_cognitive_type_id: parsedConfig.cognitiveTypeId && parsedConfig.cognitiveTypeId !== "ALL" ? parsedConfig.cognitiveTypeId : undefined,
+      });
+      return { rpcError, created: rpcError ? null : rpcJsonObject<Created>(rpcData) };
+    };
+    let { rpcError, created } = await generate(selectedMistakes.map((m) => m.id));
+    // MOCK-RULES 2a: a Free-limited student drills the latest 20 mistakes — the database refuses anything else
+    // (FREE_WINDOW). Then once more from those 20 only, read from the student's own vault (session client, same order
+    // as the database: last_mistake_at DESC NULLS LAST, id).
+    if (!rpcError && created?.code === "FREE_WINDOW") {
+      const { data: latest } = await sb
+        .from("user_mistake_vault")
+        .select("id")
+        .eq("user_id", user.id)
+        .gte("total_mistakes_count", 1)
+        .order("last_mistake_at", { ascending: false, nullsFirst: false })
+        .order("id", { ascending: true })
+        .limit(FREE_DRILL_WINDOW);
+      const latestIds = new Set((latest ?? []).map((r: { id: string }) => r.id));
+      const inWindow = combined.filter((m) => latestIds.has(m.id)).slice(0, limit);
+      if (inWindow.length === 0) {
+        return { success: false, code: "FREE_WINDOW", error: `${DRILL_WINDOW_COPY.lead}${DRILL_WINDOW_COPY.strong}; none of them match this choice.` };
+      }
+      ({ rpcError, created } = await generate(inWindow.map((m) => m.id)));
+    }
     if (rpcError) {
       return { success: false, error: `Could not create the drill (${rpcError.code || "database error"}). Please try again.` };
     }
-    const created = rpcJsonObject<{ success: boolean; code?: string; error?: string; drill_id?: string; total_questions?: number; questions?: unknown }>(rpcData);
     if (!created || !created.success || !created.drill_id) {
       return { success: false, error: created?.error || "Could not create the drill." };
     }

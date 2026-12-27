@@ -363,7 +363,8 @@ test('P-5 date-order flags warn on the filled fields only (the save\'s validatio
 // RBAC-FIX R-A: re-pinned (guard names its permission) — actions.ts was 482c187a0f6239c3 at main 5e280556; the R-A diff
 // changes ONLY guardAdminAction(...) arguments (allowStaff / admin-only → a named permission key), nothing else
 // RBAC-RB (owner 20 Dec 2026): re-pinned — the cycle guards name exams.edit (was mocks.edit); nothing else changed
-const BASE = { actions: '2ae5958646e4f869', checkCycleOrder: '7544db24d73d14a4', isRealDay: '29b14ce12280da78', isNoticeUrl: '810e81a15a4f3874', cycleDbMessage: 'c4c54d13618c6dab' };
+// MOCK-RULES 2a (owner go 27 Dec 2026): re-pinned — only createMockTestAction's new-template insert names the kind (...MOCK_KIND_FIELDS("SERIES"), migration 193 makes mock_kind NOT NULL) + its import; gate: test_mock_rules_2a.cjs K-03
+const BASE = { actions: '6f32aa37e2205ded', checkCycleOrder: '7544db24d73d14a4', isRealDay: '29b14ce12280da78', isNoticeUrl: '810e81a15a4f3874', cycleDbMessage: 'c4c54d13618c6dab' };
 const fnText = (s, n) => {
   const i = s.indexOf(`export function ${n}`);
   if (i < 0) return '';

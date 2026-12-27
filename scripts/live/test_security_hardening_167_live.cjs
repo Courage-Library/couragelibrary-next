@@ -74,6 +74,7 @@
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
 const fs = require('fs');
+const { kindSql } = require('./_mock-kind.cjs'); // MOCK-RULES 2a (193): mock_kind when the column exists
 const path = require('path');
 const crypto = require('crypto');
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -301,8 +302,9 @@ function client() {
       const subj = (await one(`select root_subject_id::text s from canonical_taxonomy_nodes where id = $1`, [T])).s;
       const [cy] = await q(`insert into public.exam_cycles (exam_id, cycle_year) values ($1, $2) returning id::text id`, [activeExam, CYCLE_YEARS[GATE]]);
       const [pt] = await q(`insert into public.exam_patterns (exam_cycle_id, name, duration_minutes, total_questions, total_marks) values ($1, 'SH167 QA pattern', 30, 1, 2) returning id::text id`, [cy.id]);
-      const [tp] = await q(`insert into public.mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type, is_free, is_active)
-          values ($1, $2, $3, 'SH167 QA template', $4, 'full_length', true, false) returning id::text id`, [activeExam, cy.id, pt.id, `qa-fixture-run-sec-harden-167-active-${tag}-template`]);
+      const k = await kindSql(q, 'OTHER');
+      const [tp] = await q(`insert into public.mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type, is_free, is_active${k.cols})
+          values ($1, $2, $3, 'SH167 QA template', $4, 'full_length', true, false${k.vals}) returning id::text id`, [activeExam, cy.id, pt.id, `qa-fixture-run-sec-harden-167-active-${tag}-template`]);
       const activeMock = async (suffix, x) => {
         const [m] = await q(`insert into public.mock_tests (template_id, title, slug, duration_minutes, total_questions, total_marks, is_free, status)
             values ($1, 'SH167 QA mock', $2, 30, 1, 2, true, 'draft') returning id::text id`, [tp.id, `qa-fixture-run-sec-harden-167-active-${tag}-${suffix}`]);

@@ -5,6 +5,7 @@ import { getServerSession } from "@/lib/auth/session";
 import { SessionUnavailable } from "@/components/auth/session-unavailable";
 import { MistakeService, DrillSessionPayload } from "@/services/mistake.service";
 import { MistakeDrillPageClient } from "./drill-client";
+import { MockRulesService } from "@/services/mock-rules.service";
 
 export const revalidate = 0; // Dynamic server
 
@@ -30,7 +31,11 @@ export default async function MistakeDrillPage({ searchParams }: DrillPageProps)
     initialDrill = await MistakeService.getMistakeDrill(params.drillId);
   }
 
-  const { subjects, cognitiveTypes } = await MistakeService.getAvailableFilterOptions();
+  // MOCK-RULES 2a (mockup tab 4): a Free-limited student sees the "latest 20" note (the database enforces the window)
+  const [{ subjects, cognitiveTypes }, freeLimited] = await Promise.all([
+    MistakeService.getAvailableFilterOptions(),
+    MockRulesService.isFreeLimited(session.user.id),
+  ]);
 
   return (
     <div data-no-glass="" className="py-8 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto min-h-[calc(100vh-4rem)]">
@@ -42,6 +47,7 @@ export default async function MistakeDrillPage({ searchParams }: DrillPageProps)
         initialSingleVaultId={params.vaultId}
         subjects={subjects}
         cognitiveTypes={cognitiveTypes}
+        freeWindowNote={freeLimited === true}
       />
     </div>
   );

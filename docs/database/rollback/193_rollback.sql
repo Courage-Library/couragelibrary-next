@@ -1,7 +1,8 @@
 -- Rollback for 193 MOCK-RULES 2a (supabase/migrations/20261227000193_mock_rules_2a.sql) — restores the attempt trigger and
 -- the drill function exactly as the live database had them before 193 (bodies copied from the pre-190 schema dump), and
 -- drops the 193 columns, the topic_test_starts table and the five new functions.
--- ROLLBACK-CHAIN: run first: none (no later migration depends on 193 today; a later one that reads mock_kind is rolled back first)
+-- ROLLBACK-CHAIN: run first: none
+-- (no later migration depends on 193 today; a later one that reads mock_kind is rolled back first)
 -- DATA: is_practice, mock_kind / daily_weekday, free_limits_enabled and every topic_test_starts row are dropped. Refused while
 --   free_limits_enabled is ON (turn it off first, as the owner, so the audit log shows the change). Deploy the code from
 --   before 193 FIRST: the 193 code reads mock_kind and is_practice.

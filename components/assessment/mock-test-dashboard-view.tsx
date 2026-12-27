@@ -678,7 +678,12 @@ export function MockTestDashboardView({ data }: Props) {
                       <Badge variant="outline" className="text-[10px] font-bold">
                         {test.examTitle}
                       </Badge>
-                      {test.isFree && (
+                      {test.locked ? (
+                        // MOCK-RULES 2a: a Free limit refuses this start
+                        <span className="px-2 py-0.2 text-[9px] font-black rounded-md bg-primary-50 text-primary-800" data-mock-tag="Pro">
+                          PRO
+                        </span>
+                      ) : test.isFree && (
                         <span className="px-2 py-0.2 text-[9px] font-black rounded-md bg-emerald-100 text-emerald-800">
                           FREE
                         </span>
@@ -716,6 +721,18 @@ export function MockTestDashboardView({ data }: Props) {
                         className="w-full text-xs"
                         label="Continue Test"
                       />
+                    ) : test.locked ? (
+                      <div className="flex flex-col gap-2" data-mock-lock={test.locked.code}>
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+                          <p className="text-xs font-semibold text-slate-900">{test.locked.title}</p>
+                          <p className="text-xs text-slate-600">{test.locked.detail}</p>
+                        </div>
+                        {test.locked.seePro && (
+                          <Link href={test.locked.seePro} prefetch={false} className="inline-flex min-h-11 items-center text-xs font-bold text-blue-700" data-see-pro="">
+                            See Pro &rarr;
+                          </Link>
+                        )}
+                      </div>
                     ) : (
                       <StartTestActionButton
                         testId={test.id}

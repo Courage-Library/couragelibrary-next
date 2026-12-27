@@ -300,7 +300,8 @@ const PINS = {
   // their guard lines (guardAdminAction / requireAdmin({ allowStaff }) → { permission: "<key>" }); each key is checked
   // against the pre-change baseline by test_rbac_ra.cjs
   // RBAC-RB (owner 20 Dec 2026): re-pinned — only the three cycle guards changed (mocks.edit → exams.edit, the Cycles page key)
-  'app/(site)/admin/actions.ts': '2ae5958646e4f869',
+  // MOCK-RULES 2a (owner go 27 Dec 2026): re-pinned — only createMockTestAction's new-template insert names the kind (...MOCK_KIND_FIELDS("SERIES"), migration 193 makes mock_kind NOT NULL) + its import; gate: test_mock_rules_2a.cjs K-03
+  'app/(site)/admin/actions.ts': '6f32aa37e2205ded',
   'app/(site)/admin/mock-tests/patterns/from-ai/actions.ts': '1ba0b43d89091cdf',
   'app/(site)/admin/live-tests/actions.ts': 'ff1b81c688c27710',
   // ADMIN-UX-6 option A (owner-approved): approve checks 10/10 server-side + writes the EXAM_KNOWLEDGE_APPROVE audit row;

@@ -37,6 +37,7 @@
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
 const fs = require('fs');
+const { kindSql } = require('./_mock-kind.cjs'); // MOCK-RULES 2a (193): mock_kind when the column exists
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const { Client } = require('pg');
@@ -194,7 +195,8 @@ function client() {
       const N = await sec(pattern, A, 'SCG Normal', 1, null);
       const E = await sec(pattern, B, 'SCG English', 2, 'lang');
       const H = await sec(pattern, Cs, 'SCG Hindi', 3, 'lang');
-      const tpl = (await one(`insert into mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type) values ($1, $2, $3, 'SCG QA template', 'scg-qa-template', 'full_length') returning id::text id`, [qa, cycle, pattern])).id;
+      const k = await kindSql(one, 'SERIES');
+      const tpl = (await one(`insert into mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type${k.cols}) values ($1, $2, $3, 'SCG QA template', 'scg-qa-template', 'full_length'${k.vals}) returning id::text id`, [qa, cycle, pattern])).id;
       const mkMock = async (slug) => (await one(`insert into mock_tests (template_id, title, slug, duration_minutes, total_questions, total_marks, status) values ($1, $2, $3, 30, 0, 0, 'draft') returning id::text id`, [tpl, slug, slug])).id;
       const PLAN = JSON.stringify([{ pattern_section_id: N, required: 1 }, { pattern_section_id: E, required: 1 }, { pattern_section_id: H, required: 1 }]);
       const build = (m, plan = PLAN) => q(`select public.fn_mock_build($1, $2::jsonb) r`, [m, plan]);

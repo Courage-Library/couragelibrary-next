@@ -445,5 +445,4 @@ BEGIN
     RETURN jsonb_build_object('success', true, 'drill_id', v_drill_id, 'total_questions', v_total, 'questions', v_questions);
 END;
 $$;
-REVOKE ALL ON FUNCTION public.fn_generate_mistake_drill(uuid[], uuid, text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.fn_generate_mistake_drill(uuid[], uuid, text) TO authenticated;
+-- (CREATE OR REPLACE keeps the 085 grants: EXECUTE authenticated only; PUBLIC, anon and service_role revoked)

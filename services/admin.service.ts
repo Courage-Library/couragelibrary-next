@@ -16,6 +16,7 @@ import {
   validateFutureLaunchDateTime,
   mapUiTestTypeToDbTestType,
 } from "@/lib/utils";
+import { MOCK_KIND_FIELDS, isoWeekdayOf } from "@/lib/mocks/rules";
 
 export {
   getIstCurrentDateTime,
@@ -1086,6 +1087,10 @@ export class AdminService {
 
     const dbTestType = mapUiTestTypeToDbTestType(dayConfig.testType);
     const templateSlug = `${category.slug}-daily-${dayConfig.dayOfWeek}`;
+    // MOCK-RULES 2a (193): the Daily Mock's kind and ISO weekday are real fields, written with the day's template
+    const isoWeekday = isoWeekdayOf(dayConfig.dayOfWeek);
+    if (!isoWeekday) return { success: false, error: "Unknown day of the week." };
+    const dailyKind = MOCK_KIND_FIELDS("DAILY", isoWeekday);
     const descriptionJson = JSON.stringify({
       dayOfWeek: dayConfig.dayOfWeek,
       testFormat: dayConfig.testType,
@@ -1119,6 +1124,7 @@ export class AdminService {
         .update({
           pattern_id: dayConfig.patternId,
           test_type: dbTestType,
+          ...dailyKind, // MOCK-RULES 2a (193)
           title: `${category.title} Daily ${dayConfig.dayLabel}`,
           is_active: dayConfig.isActive,
           description: descriptionJson,
@@ -1135,6 +1141,7 @@ export class AdminService {
           exam_cycle_id: cycleId,
           pattern_id: dayConfig.patternId,
           test_type: dbTestType,
+          ...dailyKind, // MOCK-RULES 2a (193)
           slug: templateSlug,
           title: `${category.title} Daily ${dayConfig.dayLabel}`,
           is_active: dayConfig.isActive,

@@ -43,7 +43,9 @@ const OLD_DB_ORDER = ['QA-SESSION-PROBE', 'RLS', 'GAP2-4A', 'READERS', 'SYLIMPOR
   'EXAM-CATEGORIES-LIVE', 'COURSE-UX-1-LIVE', 'SYLLABUS-MAP-B1-LIVE', 'SYLLABUS-MAP-B2-LIVE', 'SYLLABUS-MAP-B3-READER-LIVE',
   'SINGLE-SOURCE-LIVE', 'EXAM-INTAKE-E1-LIVE', 'EXAM-INTAKE-E2-LIVE', 'TEST-CONTENT-155-LIVE', 'ADMIN-QA-EXCLUDE-LIVE',
   'PATTERN-INTAKE-P1-LIVE', 'MOCK-SAFETY-LIVE', 'SECTION-CHOICE-GROUP-LIVE', 'SYLLABUS-ALIAS-GUARD-LIVE', 'MOCK-MEDIUM-LIVE',
-  'QUESTION-SUBTOPIC-MAP-LIVE', 'PASSAGE-GROUPS-P1-LIVE', 'PASSAGE-GROUPS-P2A-LIVE', 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE', 'SEC-HARDEN-167-LIVE', 'LOGO-UX1-E2E'];
+  'QUESTION-SUBTOPIC-MAP-LIVE', 'PASSAGE-GROUPS-P1-LIVE', 'PASSAGE-GROUPS-P2A-LIVE', 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE', 'SEC-HARDEN-167-LIVE', 'MOCK-RULES2A-LIVE', 'LOGO-UX1-E2E'];
+// MOCK-RULES 2a (migration 193, owner go 2026-12-27): MOCK-RULES2A-LIVE joined dbtail after SEC-HARDEN-167-LIVE (it writes a
+// QA-exam template / mock and the QA student's attempts: group PATTERN-QA; C-19 keeps it out of dbfree).
 const DB_GROUP_SHARDS = ['db', 'dbtail'];
 const PROBE = 'QA-SESSION-PROBE';
 
@@ -71,6 +73,8 @@ const MEASURED = {
   'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE': 240,
   // QA-STUDENT-SHARED: measured in dbfree — 30 s (dispatch 49100136062), 34 s (dispatch 49088011771); the larger is pinned
   'LESSON-PERF-B3-LIVE': 34,
+  // MOCK-RULES 2a: never measured in CI (joined 2026-12-27, migration 193) — 4 s on a local copy; 30 s estimate pinned
+  'MOCK-RULES2A-LIVE': 30,
 };
 // set-up before the first gate (checkout, install, build, server start: 128 s in job 148469099987) + teardown, rounded up
 const JOB_OVERHEAD_S = 150;
@@ -92,6 +96,7 @@ const CAPS_PINNED = {
   'QUESTION-SUBTOPIC-MAP-LIVE': 240, 'PASSAGE-GROUPS-P1-LIVE': 120, 'PASSAGE-GROUPS-P2A-LIVE': 180, 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE': 180, 'SEC-HARDEN-167-LIVE': 240, 'LOGO-UX1-E2E': 240,
   'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE': 240,
   'LESSON-PERF-B3-LIVE': 240,
+  'MOCK-RULES2A-LIVE': 180,
 };
 
 // The conflict map: object groups (what is written / locked, inside each gate's ONE rolled-back transaction with
@@ -136,7 +141,10 @@ const CONFLICT_MAP = {
     objects: 'exam_cycles / exam_patterns / pattern_sections / exam_selection_stages / mock_templates / mock_tests of the QA exam',
     // SEC-HARDEN-167-LIVE: a QA fixture template / mock on the QA exam (qaFixtureMock, cycle year 2054)
     // PASSAGE-GROUPS-P2A-LIVE: its own cycle 2072 → pattern (max-sets setting changed) → template → mocks on the QA exam, rolled back
-    gates: ['PATTERN-INTAKE-P1-LIVE', 'SYLLABUS-MAP-B1-LIVE', 'MOCK-SAFETY-LIVE', 'SECTION-CHOICE-GROUP-LIVE', 'MOCK-MEDIUM-LIVE', 'SEC-HARDEN-167-LIVE', 'PASSAGE-GROUPS-P2A-LIVE'],
+    // MOCK-RULES2A-LIVE: a QA template / mock on the QA exam (cycle year 2055, _qa-mock) + the QA student's attempts on it, and the
+    // access_settings row (free_limits_enabled set both ways, rolled back; no other db-list gate writes that row — PAY1-B2A's
+    // write there is a refused role probe in dbfree, LESSON-PERF-B3-LIVE only reads it)
+    gates: ['PATTERN-INTAKE-P1-LIVE', 'SYLLABUS-MAP-B1-LIVE', 'MOCK-SAFETY-LIVE', 'SECTION-CHOICE-GROUP-LIVE', 'MOCK-MEDIUM-LIVE', 'SEC-HARDEN-167-LIVE', 'PASSAGE-GROUPS-P2A-LIVE', 'MOCK-RULES2A-LIVE'],
   },
   'EXAM-ROW': {
     objects: 'the exams row of qa-syllabus-test (logo override via _qa-course, the e2e logo override COMMITTED by LOGO-UX1-E2E) + conducting_orgs fixture bodies (committed by LOGO-UX1-E2E; EXAM-LOGO-1 hashes every exam and counts fixture bodies)',

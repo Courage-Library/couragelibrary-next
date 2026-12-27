@@ -303,9 +303,10 @@ export class CurrentAffairsDailyQuizService {
             return { success: false, error: 'SYSTEM_CONFIG_ERROR: No active exam found to anchor template.' };
           }
           const newTplRes = await db.query(
+            // MOCK-RULES 2a (193): the CA quiz template's kind is CA10 (a real field)
             `INSERT INTO public.mock_templates (
-              exam_id, title, slug, test_type, is_free, is_active
-            ) VALUES ($1, 'Current Affairs Daily Quiz Template', 'ca-daily-quiz-template', 'sectional', true, true) RETURNING id`,
+              exam_id, title, slug, test_type, is_free, is_active, mock_kind
+            ) VALUES ($1, 'Current Affairs Daily Quiz Template', 'ca-daily-quiz-template', 'sectional', true, true, 'CA10') RETURNING id`,
             [examId]
           );
           templateId = (newTplRes.rows[0] as any)?.id;

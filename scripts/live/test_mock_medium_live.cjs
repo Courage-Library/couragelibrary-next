@@ -54,6 +54,7 @@
  */
 require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
 const fs = require('fs');
+const { kindSql } = require('./_mock-kind.cjs'); // MOCK-RULES 2a (193): mock_kind when the column exists
 const path = require('path');
 const crypto = require('crypto');
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -236,7 +237,8 @@ function client() {
           ids.push((await one(`insert into pattern_sections (pattern_id, subject_id, section_name, num_questions, marks_per_question, negative_mark, section_order, choice_group)
               values ($1, $2, $3, 1, 2, 0.5, $4, $5) returning id::text id`, [pattern, s.subject, s.name, i + 1, s.group ?? null])).id);
         }
-        const tpl = (await one(`insert into mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type) values ($1, $2, $3, $4, $5, 'full_length') returning id::text id`, [qa, cycle, pattern, `${name} template`, `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-template`])).id;
+        const k = await kindSql(one, 'SERIES');
+        const tpl = (await one(`insert into mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type${k.cols}) values ($1, $2, $3, $4, $5, 'full_length'${k.vals}) returning id::text id`, [qa, cycle, pattern, `${name} template`, `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-template`])).id;
         return { cycle, pattern, ids, tpl };
       };
       let mocks = 0;
@@ -462,7 +464,8 @@ function client() {
       // a full_length template (a "full_mock" day — the case a test_type filter alone would get wrong)
       const mkDaily = async (medium) => {
         const tag = `mm-qa-${++dailies}-${substrRand()}`;
-        const tpl = (await one(`insert into mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type) values ($1, $2, $3, $4, $5, 'full_length') returning id::text id`,
+        const k = await kindSql(one, 'DAILY', 1); // a Monday Daily Mock day, as the admin writes it (193)
+        const tpl = (await one(`insert into mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type${k.cols}) values ($1, $2, $3, $4, $5, 'full_length'${k.vals}) returning id::text id`,
           [qa, P9.cycle, P9.pattern, `MM QA Daily ${dailies}`, `${tag}-daily-monday`])).id;
         return (await one(`insert into mock_tests (template_id, title, slug, duration_minutes, total_questions, total_marks, status, medium) values ($1, $2, $3, 30, 0, 0, 'draft', $4) returning id::text id`,
           [tpl, `MM QA Daily ${dailies} Mock`, `${tag}-daily-monday-mock`, medium])).id;

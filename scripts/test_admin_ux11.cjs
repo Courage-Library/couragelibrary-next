@@ -297,7 +297,8 @@ const PIN_FILES = {
   // admin-question-factory.service.ts (+ its internal admin/staff label now from can("questions.bulk_publish")),
   // bulk-importer.ts and the two subtopics files changed ONLY in their guard lines; keys vs baseline: test_rbac_ra.cjs
   // RBAC-RB (owner 20 Dec 2026): re-pinned — only the three cycle guards changed (mocks.edit → exams.edit, the Cycles page key)
-  'app/(site)/admin/actions.ts': '2ae5958646e4f869',
+  // MOCK-RULES 2a (owner go 27 Dec 2026): re-pinned — only createMockTestAction's new-template insert names the kind (...MOCK_KIND_FIELDS("SERIES"), migration 193 makes mock_kind NOT NULL) + its import; gate: test_mock_rules_2a.cjs K-03
+  'app/(site)/admin/actions.ts': '6f32aa37e2205ded',
   // REVIEW-STUDENT-FIXPACK (owner, 2026-12-17): re-pinned — qfApproveAction carries "via", qfGetFocusItemAction the review
   // session, + the two admin-only fast-review actions; gate: test_review_student_fixpack.cjs (R-04…R-08)
   // PASSAGE-GROUPS P1 (owner OK needed, 26 Dec 2026; migration 190): re-pinned — the 7 guarded set actions (question-factory.actions.ts),
@@ -314,7 +315,7 @@ const PIN_FILES = {
   'services/question-factory/admin-question-factory.service.ts': '5c4da8f0d7c942ea', // RBAC-FIX R-A: re-pinned (guard names its permission); PASSAGE-GROUPS P1
   'services/question-factory/question-factory-importer.service.ts': 'b18dcbd4bae4af53', // PASSAGE-GROUPS P1
   'services/question-factory/question-prompt-builder.service.ts': '248587bff05da43f',
-  'lib/admin/bulk-importer.ts': 'dd20d00d09d9e06c', // RBAC-FIX R-A: re-pinned (guard names its permission)
+  'lib/admin/bulk-importer.ts': 'ceafcbf4c6ebc1a5', // MOCK-RULES 2a: re-pinned (the new full-length template names its kind, ...MOCK_KIND_FIELDS("SERIES"), + its import); RBAC-FIX R-A: re-pinned (guard names its permission)
   'lib/admin/csv-parser.ts': '9fc864739c59b8a2',
   'app/(site)/admin/questions/subtopics/actions.ts': 'c8b7db7fecc2accf', // RBAC-FIX R-A: re-pinned (guard names its permission)
   'app/(site)/admin/questions/subtopics/page.tsx': '36d935cb035802a6', // RBAC-FIX R-A: re-pinned (guard names its permission)

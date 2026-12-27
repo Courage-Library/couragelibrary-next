@@ -2,6 +2,7 @@ import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
 import { guardAdminAction } from '@/lib/auth/require-admin';
 import { QuestionCsvImporterService } from "@/services/question-factory/question-csv-importer.service";
 import { MockReadinessService } from "@/services/mock-readiness.service";
+import { MOCK_KIND_FIELDS } from "@/lib/mocks/rules";
 
 export interface BulkImportRecord {
   [key: string]: unknown;
@@ -187,6 +188,7 @@ export class BulkImportEngine {
                     title: `${title} Template`,
                     slug: `${slug}-template`,
                     test_type: "full_length",
+                    ...MOCK_KIND_FIELDS("SERIES"), // MOCK-RULES 2a (193): a full-length template = a series
                     is_free: true,
                     is_active: true,
                   })

@@ -21,6 +21,7 @@ import { AdminQuestionFactoryService } from "@/services/question-factory/admin-q
 import type { QuestionAuthoringItem, QuestionOptionKey } from "@/types/question-factory";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { revalidatePublicPages } from "@/lib/cache/revalidate-public";
+import { MOCK_KIND_FIELDS } from "@/lib/mocks/rules";
 
 export interface AdminActionResult {
   success?: boolean;
@@ -1146,6 +1147,8 @@ export async function createMockTestAction(prevState: AdminActionResult | null, 
       title: `${title} Template`,
       slug: `${slug}-template-${Date.now().toString(36)}`,
       test_type: "full_length",
+      // MOCK-RULES 2a (193): the kind is a real field, set by the code path (a full-length template = a series)
+      ...MOCK_KIND_FIELDS("SERIES"),
       is_free: true,
       is_active: true,
     }).select("id").single();

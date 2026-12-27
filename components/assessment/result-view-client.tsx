@@ -59,7 +59,7 @@ const btnPrimary = `${btn} bg-cl-blue text-cl-white hover:bg-cl-blue-hover`;
 const btnSoft = `${btn} bg-cl-blue-tint text-cl-blue-text hover:bg-cl-blue-line`;
 const btnOutline = `${btn} border-[1.5px] border-cl-line bg-cl-white text-cl-charcoal hover:bg-cl-cloud`;
 
-export function ResultViewClient({ data }: { data: TestResultSummary }) {
+export function ResultViewClient({ data, attemptsSlot }: { data: TestResultSummary; /** MOCK-RULES 2a: the server-rendered attempts card */ attemptsSlot?: React.ReactNode }) {
   const { result, test, standing, unrankedPractice, security, sections, reviewQuestions, analysis, rewards } = data;
   const coinsEnabled = useCoinsEnabled();
   const params = useSearchParams();
@@ -229,6 +229,8 @@ export function ResultViewClient({ data }: { data: TestResultSummary }) {
             </div>
           </div>
         </section>
+
+        {attemptsSlot}
 
         {/* ======================= 5 NEXT 3 STEPS ======================= */}
         {steps.length > 0 && (

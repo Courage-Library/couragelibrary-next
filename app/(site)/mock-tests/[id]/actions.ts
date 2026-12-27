@@ -5,6 +5,7 @@ import { AssessmentService } from "@/services/assessment.service";
 import { getServerSession } from "@/lib/auth/session";
 import { loginRedirectPath } from "@/lib/auth/safe-redirect";
 import { parseChoiceForm } from "@/lib/mocks/choice";
+import { isRefusalCode, type StartRefusal } from "@/lib/mocks/rules";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -19,7 +20,11 @@ export async function startMockWithChoiceAction(formData: FormData): Promise<voi
   if (!UUID_RE.test(testId)) redirect("/mock-tests");
   const auth = await getServerSession();
   if (auth.state !== "user") redirect(loginRedirectPath(`/mock-tests/${testId}`));
-  const session = await AssessmentService.startOrResumeAttempt(testId, auth.user.id, { choice: parseChoiceForm(formData.entries()) });
-  if (!session) redirect(`/mock-tests/${testId}?choice=refused`);
+  // MOCK-RULES 2a: the re-attempt form carries reattempt=1; a rule refusal comes back as ?limit=<code>
+  const reattempt = formData.get("reattempt") === "1";
+  const outcome: { refusal: StartRefusal | null } = { refusal: null };
+  const session = await AssessmentService.startOrResumeAttempt(testId, auth.user.id, { choice: parseChoiceForm(formData.entries()), reattempt, outcome });
+  if (!session && isRefusalCode(outcome.refusal)) redirect(`/mock-tests/${testId}?limit=${outcome.refusal}`);
+  if (!session) redirect(`/mock-tests/${testId}?choice=refused${reattempt ? "&reattempt=1" : ""}`);
   redirect(`/mock-tests/${session.attemptId}/take`);
 }

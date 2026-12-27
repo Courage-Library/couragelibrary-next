@@ -9,6 +9,7 @@ import { getServerSession } from "@/lib/auth/session";
 import { SessionUnavailable } from "@/components/auth/session-unavailable";
 import { loginRedirectPath } from "@/lib/auth/safe-redirect";
 import { NoGlassZone } from "@/components/ui/no-glass-zone";
+import { isRefusalCode, type StartRefusal } from "@/lib/mocks/rules";
 
 export const revalidate = 0;
 
@@ -22,10 +23,13 @@ interface AttemptRow {
 
 interface Props {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<{ reattempt?: string }>;
 }
 
-export default async function MockTestTakePage({ params }: Props) {
+export default async function MockTestTakePage({ params, searchParams }: Props) {
   const { id } = await params;
+  // MOCK-RULES 2a: "Re-attempt (practice, not ranked)" asks for a practice attempt explicitly; the database decides
+  const reattempt = (await searchParams)?.reattempt === "1";
   // AUTH-1 2a: tri-state session — a Supabase outage shows a retry state, never a login redirect or data
   const authSession = await getServerSession();
   if (authSession.state === "error") return <SessionUnavailable />;
@@ -64,7 +68,11 @@ export default async function MockTestTakePage({ params }: Props) {
   }
 
   // 2. Fixed Mock Engine flow (100% untouched)
-  const session = await AssessmentService.startOrResumeAttempt(id, user.id);
+  const outcome: { refusal: StartRefusal | null } = { refusal: null };
+  const session = await AssessmentService.startOrResumeAttempt(id, user.id, { reattempt, outcome });
+
+  // MOCK-RULES 2a: a start the rules refuse goes back to the mock's page with the code (a fixed list, never free text)
+  if (!session && isRefusalCode(outcome.refusal)) redirect(`/mock-tests/${id}?limit=${outcome.refusal}`);
 
   if (!session) {
     const adminSb = createAdminServerSupabaseClient();

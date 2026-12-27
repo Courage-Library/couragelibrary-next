@@ -44,6 +44,7 @@
  */
 require('../db/safe-net.cjs'); // SAFE-NET
 const fs = require('fs');
+const { kindSql } = require('./_mock-kind.cjs'); // MOCK-RULES 2a (193): mock_kind when the column exists
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const { Client } = require('pg');
@@ -275,8 +276,9 @@ const DAY = 86400e3;
           const [ex] = await q(`select id::text id from public.exams where slug <> 'qa-syllabus-test' order by slug limit 1`);
           const [cy] = await q(`insert into public.exam_cycles (exam_id, cycle_year) values ($1, 2063) returning id::text id`, [ex.id]);
           const [pt] = await q(`insert into public.exam_patterns (exam_cycle_id, name, duration_minutes, total_questions, total_marks) values ($1, 'PAY1-B6 N-1 pattern', 30, 1, 2) returning id::text id`, [cy.id]);
-          const [tp] = await q(`insert into public.mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type, is_free, is_active)
-              values ($1, $2, $3, 'PAY1-B6 N-1 template', 'qa-fixture-run-pay1-b6-nonqa-template', 'full_length', false, false) returning id::text id`, [ex.id, cy.id, pt.id]);
+          const k = await kindSql(q, 'OTHER');
+          const [tp] = await q(`insert into public.mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type, is_free, is_active${k.cols})
+              values ($1, $2, $3, 'PAY1-B6 N-1 template', 'qa-fixture-run-pay1-b6-nonqa-template', 'full_length', false, false${k.vals}) returning id::text id`, [ex.id, cy.id, pt.id]);
           const [rm] = await q(`insert into public.mock_tests (template_id, title, slug, duration_minutes, total_questions, total_marks, is_free, status)
               values ($1, 'PAY1-B6 N-1 mock', 'qa-fixture-run-pay1-b6-nonqa', 30, 0, 0, false, 'draft') returning id::text id`, [tp.id]);
           await q(`insert into public.access_policies (item_kind, item_key, tier) values ('MOCK_TEST', $1, 'PRO')`, [rm.id]);

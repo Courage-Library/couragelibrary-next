@@ -11,6 +11,10 @@ import { redirect } from "next/navigation";
 import { getServerSession } from "@/lib/auth/session";
 import { SessionUnavailable } from "@/components/auth/session-unavailable";
 import { loginRedirectPath } from "@/lib/auth/safe-redirect";
+import { MockAttemptsPanel } from "@/components/assessment/mock-rule-box";
+import { MockRulesService } from "@/services/mock-rules.service";
+import { isRefusalCode } from "@/lib/mocks/rules";
+import { isPaymentsEnabled } from "@/config/payments";
 
 export const revalidate = 0;
 
@@ -96,9 +100,22 @@ export default async function MockTestResultPage({ params }: Props) {
     );
   }
 
+  // MOCK-RULES 2a (mockup tab 2): the re-attempt control (or the plain Pro note) and the student's attempts of this mock
+  const mockId = data.test.id;
+  const [attempts, decision, hasGroups] = await Promise.all([
+    MockRulesService.myAttempts(viewerId, mockId),
+    MockRulesService.decision(viewerId, mockId),
+    AssessmentService.mockHasChoiceGroups(mockId),
+  ]);
+  const reattemptHref = decision === "PRACTICE" ? (hasGroups ? `/mock-tests/${mockId}?reattempt=1` : `/mock-tests/${mockId}/take?reattempt=1`) : null;
+  const lock = decision && isRefusalCode(decision) && decision !== "REFUSED_ONE_ATTEMPT" && decision !== "MOCK_OCCURRENCE_ALREADY_SUBMITTED" ? decision : null;
+  const attemptsSlot = attempts && attempts.length > 0 ? (
+    <MockAttemptsPanel attempts={attempts} currentId={id} reattemptHref={reattemptHref} lock={lock} paymentsOpen={isPaymentsEnabled()} />
+  ) : null;
+
   return (
     <NoGlassZone>
-      <ResultViewClient data={data} />
+      <ResultViewClient data={data} attemptsSlot={attemptsSlot} />
     </NoGlassZone>
   );
 }
