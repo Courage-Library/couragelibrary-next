@@ -5,7 +5,7 @@ Read on main `f901a337` (origin/main, 27 Dec 2026). Phase 1 is live (`dc3cfa4d`)
 branch `docs/mock-rules-2-step0`. **Update, 27 Dec:**
 - §9 records the owner's decisions;
 - §8 answers the open questions from the #105 doc;
-- §10 is the 2a build and migration proposal, which **waits for the owner's OK**.
+- §10 is the 2a build and migration plan, **approved with two changes** (§9). Code waits for the 2a mockup approval.
 
 **Design source.** Decision #105, `product/MOCK_RULES_FREE_PRO.md` in the private docs repository (owner, 11 Dec 2026).
 §1–§7 were first written from the Step 0 brief; §8–§10 use the doc itself. The code cites "decision 105" in
@@ -271,11 +271,11 @@ in §8.1.
 - COINS_SYSTEM: "Pro re-attempts earn nothing".
 - Calibration: 30+ **first** attempts; over 70% correct = Easy, 40–70% = Medium, under 40% = Hard.
 
-### 8.1 Still open for the owner
+### 8.1 Still open for the owner → decided
 
-**For 2a (needed before the build):**
+**For 2a — DECIDED as recommended (owner, 27 Dec 2026):**
 
-| # | Question | Recommendation |
+| # | Question | Decision (was the recommendation) |
 |---|---|---|
 | R1 | **What does switch OFF mean?** (a) everyone is treated as Pro: re-attempts as practice and the daily archive for all; or (b) exactly today's behaviour | **(a).** It is what "everything free during early access" says, and it runs the Pro paths in production before payments. It is still a visible change at release: full mocks get a "Re-attempt (practice, unranked)" button for everyone |
 | R2 | **The daily window 05:00–24:00 IST.** Enforce it in 2a? It is a live rule for everyone, not a Free limit, so it would not sit behind the switch | Yes, in 2a, for everyone. Before 05:00 = not open yet; yesterday's paper is the archive |
@@ -297,6 +297,7 @@ in §8.1.
 
 ## 9. Owner decisions (27 Dec 2026)
 
+**First message:**
 - **Q2:** own switch `FREE_LIMITS_ENABLED`, default OFF in production, flipped by the owner with payments go-live,
   never tied to the paywall switch, CI tests both states.
 - **Q1:** the #105 doc is `product/MOCK_RULES_FREE_PRO.md` (private docs repository).
@@ -308,26 +309,78 @@ in §8.1.
   - Pro re-attempts as unranked practice (the one-submitted-attempt rule is fixed for Pro only);
   - the first attempt stays the only ranked one;
   - plain upgrade messages, mockup first (#127);
-  - migration number assigned at release;
-  - **no code before the owner's OK.**
+  - migration number assigned at release.
 
-## 10. Phase 2a proposal: Free limits + Pro re-attempts (waits for the owner's OK)
+**Second message: 2a APPROVED with two changes.**
+1. **No name-based logic.** "Daily vs stand-alone sectional" comes from a real field set in the 2a migration, never from
+   "-daily-" in a name. Existing mocks are backfilled explicitly and listed in the report.
+2. **The `free_limits_enabled` toggle is OWNER-ONLY**, the same rule as the payments / pricing pages: others see it
+   disabled, the server checks it, and every change writes an audit row.
 
-Branch `feat/mock-rules-2a` in a new worktree off main, after the OK. Nothing in it touches the builder
+Also decided:
+- R1–R12 as recommended (§8.1).
+- The payments go-live checklist (backlog PAYMENTS-GO-LIVE) gets: flip `free_limits_enabled` + set Mistake Drills to
+  FREE on the access page, in the same step.
+- **Next:** wait for the architect's 2a mockup (5 screens) and the owner's approval before any code.
+
+## 10. Phase 2a: Free limits + Pro re-attempts (APPROVED with the §9 changes; code waits for the mockup approval)
+
+Branch `feat/mock-rules-2a` in a new worktree off main, after the mockup is approved. Nothing in it touches the builder
 (`fn_mock_build`, `fn_mock_eligible_counts`, `fn_mock_publish`, `pattern_sections`).
 
-### 10.1 The switch
+### 10.1 The switch (owner-only)
 - **Where it lives.** `access_settings.free_limits_enabled boolean NOT NULL DEFAULT false`, called `FREE_LIMITS_ENABLED`
   in the admin, the docs and the gates.
 - **Why a database column and not a Worker variable:** the limits are enforced by the attempt trigger and the RPCs, and
   they cannot read Worker variables. A Worker variable would also let the app and the database disagree.
-- **Who writes it:** only a new SECURITY DEFINER `fn_set_free_limits_enabled(boolean)`, admin + MFA, with an audit row,
-  the same write path as the paywall switch. It gets a second switch on /admin/access with its own label, and **no
-  link** to the paywall switch.
+- **Owner-only, checked in three places:**
+  - **Page:** /admin/access already requires `pricing.manage`, an owner-only permission (`lib/auth/permissions.ts:118`,
+    the rule the payments and pricing pages use). The switch renders **disabled** for any viewer without that
+    permission.
+  - **Action:** a new `setFreeLimitsAction`, guarded by `guardAdminAction({ permission: "pricing.manage" })`, with a
+    typed confirmation phrase like the paywall switch.
+  - **Database:** `fn_set_free_limits_enabled(boolean)` is called with the **Owner's own session**, like the team
+    functions (no service role). Inside, it refuses unless `fn_is_owner()` (migration 178:220: the Owner and the MFA
+    rule) and writes the audit row (actor, old → new) in the same transaction. A refused call writes nothing.
+- **No link to the paywall switch:** a separate control with its own label, and the database never reads one from the
+  other.
 - **Default OFF.** The migration only adds the column (false). The owner flips it at payments go-live
   (DEPLOY-BEFORE-ACTIVATE: code on production first).
 
-### 10.2 One rule, in the database
+### 10.2 The mock kind is a real field
+- **New template columns:**
+  - `mock_templates.mock_kind text NOT NULL`, CHECK in (`DAILY`, `CA10`, `SERIES`, `SECTIONAL`, `PYQ`, `OTHER`). 2b
+    adds `ALL_INDIA` in its own migration.
+  - `mock_templates.daily_weekday smallint`: the ISO weekday 1–7 (Mon–Sun). CHECK: set if and only if `mock_kind =
+    'DAILY'`.
+- **One kind per template:** every mock of a template has the same kind (a daily template has one mock; the CA10
+  template has one mock per day).
+- **The rules read only these columns.** No rule in 2a reads a slug, a title or `test_type` text patterns. The
+  decision function, the trigger, `startOrResumeAttempt`'s daily branch (`assessment.service.ts:1262-1267`) and the
+  student schedule (`:837-873`) all switch to `mock_kind` / `daily_weekday`.
+- **Writers set the field explicitly.** There is no default, so a writer that forgets fails closed at the insert.
+  Writers found today (the build re-greps):
+  - the admin mock create path (`app/(site)/admin/actions.ts:1131-1142`): kind from the admin's choice (full length →
+    `SERIES`, sectional → `SECTIONAL`, PYQ → `PYQ`, else `OTHER`);
+  - the daily program (`services/admin.service.ts:1102-1126`, `:1348-1386`): `DAILY` + the weekday of the day being
+    saved;
+  - the current-affairs quiz template insert (`services/current-affairs-daily-quiz.service.ts:306`): `CA10`.
+- **Backfill: explicit, listed, checked.**
+  1. At build time (after CI-DB-WAIT, read-only, SAFE-NET masking), every existing template is listed: id, exam,
+     current `test_type`, its mocks' titles, and the proposed kind + weekday.
+  2. **The list goes into the 2a report for the owner to check before the apply.** Slugs and the daily-program
+     settings are used only by a person reading them for this one list; no rule uses them.
+  3. The migration backfills **by explicit template id**, one `UPDATE … WHERE id IN (…)` per kind and per weekday,
+     taken from the approved list.
+  4. The migration then **aborts** if any template is still unclassified (one created between the list and the apply),
+     and only after that sets `NOT NULL`.
+- **Name-based logic left outside 2a, unchanged:**
+  - `fn_mock_in_full_series` (163:87-104) uses slugs for the builder's no-reuse scope. It is builder code, so
+    PASSAGE-GROUPS P2 / 2d owns it, and 2d moves it to `mock_kind`.
+  - The 065 trigger body's slug test is **replaced** in 2a.
+  - Both are listed in the backlog.
+
+### 10.3 One rule, in the database
 "Free-limited" = the switch is ON **and** `fn_has_pro(user)` is false. With the switch OFF, everyone is treated as Pro
 (R1 a).
 
@@ -335,28 +388,28 @@ Branch `feat/mock-rules-2a` in a new worktree off main, after the OK. Nothing in
 one place the attempt rules live. The trigger enforces it; the pages call it read-only to show the right button or
 message.
 
-| Mock kind (from the template) | No submitted attempt yet | Already submitted |
+| `mock_kind` | No submitted attempt yet | Already submitted |
 |---|---|---|
-| Daily (`daily` / `daily_sectional` type or a `-daily-` slug), **its own IST day, 05:00–24:00** (R2) | `RANKED` | Same day: `REFUSED_ONE_ATTEMPT` (everyone; #105 "Daily … one attempt") |
-| Daily, **any other day or time** (the archive) | Free-limited: `REFUSED_ARCHIVE_PRO`. Otherwise `PRACTICE` | Free-limited: `REFUSED_ARCHIVE_PRO`. Otherwise `PRACTICE` |
-| Current Affairs 10 (`ca-daily-quiz-template`) | `RANKED` (today's per-day rule; exempt, R7) | as today |
-| Full Mock Series (`full_length`, not daily) | Free-limited and not the first mock of the template for this medium (R5): `REFUSED_SERIES_PRO`. Otherwise `RANKED` | Free-limited: `REFUSED_REATTEMPT_PRO`. Otherwise `PRACTICE` |
-| Sectional Test (`sectional` type, **not** a `-daily-` slug) | Free-limited and another sectional mock of the same exam + subject already started (R4): `REFUSED_SECTIONAL_LIMIT`. Otherwise `RANKED` | as the row above |
-| Previous Year Paper (`pyq_shift`) | Free-limited and another PYQ mock of the same exam already started: `REFUSED_PYQ_LIMIT`. Otherwise `RANKED` | as the row above |
-| Any other kind | `RANKED` | as the row above |
+| `DAILY`, the IST weekday = `daily_weekday` and the time is 05:00–24:00 IST (R2) | `RANKED` | Same day: `REFUSED_ONE_ATTEMPT` (everyone; #105 "Daily … one attempt") |
+| `DAILY`, any other day or time (the archive) | Free-limited: `REFUSED_ARCHIVE_PRO`. Otherwise `PRACTICE` | Free-limited: `REFUSED_ARCHIVE_PRO`. Otherwise `PRACTICE` |
+| `CA10` | `RANKED` (today's per-day rule; exempt, R7) | as today |
+| `SERIES` | Free-limited and not the first mock of the template for this medium (R5): `REFUSED_SERIES_PRO`. Otherwise `RANKED` | Free-limited: `REFUSED_REATTEMPT_PRO`. Otherwise `PRACTICE` |
+| `SECTIONAL` (a stand-alone Sectional Test) | Free-limited and another `SECTIONAL` mock of the same exam + subject already started (R4): `REFUSED_SECTIONAL_LIMIT`. Otherwise `RANKED` | as the row above |
+| `PYQ` | Free-limited and another `PYQ` mock of the same exam already started: `REFUSED_PYQ_LIMIT`. Otherwise `RANKED` | as the row above |
+| `OTHER` | `RANKED` | as the row above |
 
 How the codes are used:
 - `RANKED` and `PRACTICE` let the insert through.
 - `PRACTICE` sets the new column **`test_attempts.is_practice = true`**. It is written only by the trigger and can never
   be changed afterwards; existing rows stay false.
 - The existing access-policy check (`canAccess`, the paywall tier) and the readiness check still run first, unchanged.
-- **Sectional stops being "daily":** a stand-alone Sectional Test gets one ranked attempt like any mock. The daily
-  program's single-subject days keep their `-daily-` slugs, so they stay daily (`lib/utils.ts:93-108` maps them to
-  `sectional`).
+- **A daily-program single-subject day is `DAILY`**, because of the field, whatever its `test_type`. A stand-alone
+  Sectional Test is `SECTIONAL` and gets one ranked attempt like any mock.
 
-### 10.3 Database changes (one migration; number at release)
+### 10.4 Database changes (one migration; number at release)
 - **Columns:**
   - `access_settings.free_limits_enabled` (default false);
+  - `mock_templates.mock_kind` + `daily_weekday`, with the explicit backfill and the abort check (§10.2);
   - `test_attempts.is_practice` (default false, immutable).
 - **Table:** `topic_test_starts` (user, topic, IST date, at). RLS: a student reads their own rows only; writes only
   through the function below.
@@ -365,20 +418,24 @@ How the codes are used:
   - `fn_mock_attempt_decision(user, mock)`;
   - `fn_start_topic_test(topic)`: runs as `auth.uid()`; refuses `TOPIC_LIMIT` at the 4th set of the IST day when
     Free-limited, else records the start;
-  - `fn_set_free_limits_enabled(boolean)`.
+  - `fn_set_free_limits_enabled(boolean)`: Owner's own session, `fn_is_owner()`, audit row.
 - **New bodies:**
-  - `trg_enforce_mock_attempt_lifecycle`: calls the decision, raises its code, sets `is_practice`. It keeps the advisory
-    locks and the "one in-progress attempt" rule. Practice attempts are not held to the one-per-day rule.
+  - `trg_enforce_mock_attempt_lifecycle`: reads `mock_kind`, calls the decision, raises its code, sets `is_practice`. It
+    keeps the advisory locks and the "one in-progress attempt" rule. Practice attempts are not held to the one-per-day
+    rule.
   - `fn_generate_mistake_drill`: when Free-limited, candidates are only the latest 20 (R9). The feature check inside
     stays as it is.
-- **Rollback file:** it states its chain (ROLLBACK-CHAIN-1) and restores the 065 trigger body and the 147 drill body.
+- **Rollback file:** it states its chain (ROLLBACK-CHAIN-1), restores the 065 trigger body and the 147 drill body, and
+  drops the new columns.
 - Types are regenerated.
 
-### 10.4 App changes (server first; the UI is plain text)
+### 10.5 App changes (server first; the UI is plain text)
 - **`startOrResumeAttempt`** (`services/assessment.service.ts:1214`):
   - it returns a typed refusal code instead of `null`;
   - the app-side "a submitted attempt exists → stop" (`:1302-1308`) is removed, because the decision function decides;
+  - the daily branch reads `mock_kind`;
   - a `PRACTICE` decision creates the practice attempt.
+- **Writers** set `mock_kind` / `daily_weekday` (§10.2).
 - **Ranking** (`lib/assessment/ranking.ts`): an `is_practice` attempt is never ranked, even if it is the student's first
   submitted attempt of that mock (a Pro archive attempt). The first-attempt-only rule stays.
 - **Submit:** no coins and no streak for `is_practice` (R10). The "Practice attempt, unranked" note also shows for
@@ -389,10 +446,10 @@ How the codes are used:
   and shows the limit message on `TOPIC_LIMIT`. The answer check (`fn_check_practice_answer`) is unchanged, so lessons
   and other callers are not affected.
 - **Drill page:** a one-line note when the window applies. `MistakeService` mirrors the 20 window in its candidate read.
-- **/admin/access:** the `FREE_LIMITS_ENABLED` switch.
+- **/admin/access:** the owner-only `FREE_LIMITS_ENABLED` switch (§10.1).
 - **Not in 2a:** the dead "Edit Quotas" screen. A backlog entry is proposed to retire it.
 
-### 10.5 Mockup first (#127): phone + desktop, before any code
+### 10.6 Mockup first (#127): the architect's 5 screens, phone + desktop, before any code
 1. Mock page, Free, one state per refusal code. Draft copy, plain:
    - "Re-attempts are part of Pro."
    - "This Daily Mock was for Monday. Past Daily Mocks are in the Pro archive."
@@ -404,48 +461,57 @@ How the codes are used:
    result page.
 3. Practice, 4th Topic Test of the day: "Free includes 3 Topic Tests a day. More tomorrow, or unlimited with Pro."
 4. Mistake Drill note: "Drilling your latest 20 mistakes. Pro drills your whole vault."
-5. /admin/access: the new switch next to the paywall switch, with the two shown as separate.
+5. /admin/access: the `FREE_LIMITS_ENABLED` switch next to the paywall switch, shown as separate. Two states: as the
+   Owner (with its confirmation phrase) and **disabled for anyone else**.
 
-### 10.6 Gates
+### 10.7 Gates
 - **New: MOCK-RULES2A (offline).**
-  - A pure mirror of the decision table, both switch states, every code.
-  - Sectional with a `-daily-` slug stays daily.
-  - The archive by IST day and window.
+  - A pure mirror of the decision table, both switch states, every code, every `mock_kind`.
+  - **A name-logic pin:** no `-daily-` / slug / title pattern in the 2a paths (decision function, trigger, attempt
+    service, schedule).
+  - The archive by `daily_weekday`, IST day and window.
   - Ranking excludes `is_practice`; no coins or streak on practice.
-  - A static pin: no Free/Pro attempt rule outside the two SQL functions.
+  - The switch action is guarded by `pricing.manage`, and the page renders the switch disabled without it.
+  - A static pin: no Free/Pro attempt rule outside the SQL functions.
   - The refusal codes the pages map.
 - **New: MOCK-RULES2A-LIVE (CI live job, shard db).**
   - Each case runs in **one rolled-back transaction** that sets the switch ON or OFF **inside** it. Other sessions never
     see the change, so production stays OFF and the shared database is safe. That is how CI tests both states.
-  - Cases: Free vs Pro QA accounts; every refusal code; `is_practice` set and immutable; topic-test 4th refusal; drill
-    window 20.
+  - Cases:
+    - Free vs Pro QA accounts; every refusal code; `is_practice` set and immutable;
+    - topic-test 4th refusal; drill window 20;
+    - `fn_set_free_limits_enabled` refused for a non-Owner with **no audit row**, accepted for the Owner with
+      **exactly one audit row** (inside the rolled-back transaction);
+    - every template has a `mock_kind`; `daily_weekday` is set if and only if the kind is `DAILY`.
   - Like every signed-in check, it runs only in CI.
 - **Pins that move:** SECDEF-RATCHET and the SECDEF-total pins (+4); MOCK-RULES1-P1 (practice rows).
-- **Live gates of the changed functions, run locally first, one at a time** (`--pre` before the apply; found with
-  grep):
+- **Live gates of the changed functions and tables, run locally first, one at a time** (`--pre` before the apply;
+  found with grep):
   - drill: `scripts/live/test_pay1_b3.cjs`, `scripts/live/test_pay1_revoke.cjs`;
   - `access_settings`: `scripts/live/test_pay1_b2a.cjs`, `scripts/live/test_lesson_perf_b3.cjs`;
   - the attempt trigger: `scripts/live/test_pay1_b2b.cjs`, `scripts/live/test_security_hardening_167_live.cjs`, plus the
     attempt-inserting live gates `test_mock_medium_live`, `test_section_choice_group_live`, `test_pay1_b6`,
-    `test_privacy1_181`, `test_content_purge_169_live` and `test_flags_live`.
-- **Offline re-runs:** PAY1-B3, DRILL1, F2-practice, MOCK-SAFETY, RESULT-SEC-1, LEADERBOARD-GATE-1, then the full
-  offline list.
+    `test_privacy1_181`, `test_content_purge_169_live` and `test_flags_live`;
+  - `mock_templates`: re-grep at build for gates that insert templates; they must set `mock_kind`.
+- **Offline re-runs:** PAY1-B3, DRILL1, F2-practice, MOCK-SAFETY, RESULT-SEC-1, LEADERBOARD-GATE-1, RBAC-RB (the
+  permission catalogue is unchanged), then the full offline list.
 
-### 10.7 Release
+### 10.8 Release
 - It touches the STRICT area, the database and entitlement. The steps:
   1. backup (resilient) + one TLS check;
-  2. dry-run → apply → verify → ledger;
-  3. push only on "release" (offline N/N);
-  4. deploy + smoke;
-  5. **one live dispatch**.
+  2. the owner checks the backfill list;
+  3. dry-run → apply → verify → ledger;
+  4. push only on "release" (offline N/N);
+  5. deploy + smoke;
+  6. **one live dispatch**.
 - The switch stays OFF at release. Under R1 (a), the only visible change at release is the practice re-attempt for
   everyone.
-- At payments go-live the owner flips `FREE_LIMITS_ENABLED` and sets `MISTAKE_DRILLS` to FREE (R8) in the same step.
+- At payments go-live, in one step (backlog PAYMENTS-GO-LIVE): the owner flips `FREE_LIMITS_ENABLED` and sets
+  `MISTAKE_DRILLS` to FREE on /admin/access.
 - **Size (estimate):** +5–15 KiB of Worker; the take page is not changed. **Watch:** the result page sits at its cap
-  (144,896 B in `scripts/ci/route-js-budget.json`). The re-attempt button there may need a cap raise; it is measured at build time and asked before
-  any raise.
+  (144,896 B in `scripts/ci/route-js-budget.json`). The re-attempt button there may need a cap raise; it is measured at
+  build time and asked before any raise.
 
-### 10.8 What the owner is asked
-- An OK on this proposal.
-- Answers to **R1–R12** (§8.1); each has a recommendation, so "as recommended" is enough.
-- After that: the mockup (§10.5) for #127, then the build. No code before both.
+### 10.9 Next
+Waiting for the architect's 2a mockup (§10.6, 5 screens) and the owner's approval. No code before it. The migration
+number is assigned at release.

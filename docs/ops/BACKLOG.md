@@ -290,6 +290,19 @@ CI + scripts only: no app code, no DB write, no migration. Every item has an off
 6. **ONBOARD-FIX-1-B-LIVE in CI** (security shard, right before PAY1-REVOKE-LIVE): B-1..B-8, 21 checks; B-9 rollback DDL only
    with `--pre` / `--local`.
 
+## PAYMENTS-GO-LIVE (owner, 2026-12-27): checklist for the payments go-live step (OPEN; collects items, run at PAY-1 B8)
+
+The owner runs these at the payments cutover, in DEPLOY-BEFORE-ACTIVATE order (code on main → production deploy verified
+→ then activate). The B8 row of `docs/payments/PAY_1_DESIGN.md` §3 (phased plan) holds the main steps (live keys, webhook,
+`RAZORPAY_LIVE_APPROVED`, `PRO_ENABLED` / `PAYMENTS_ENABLED`, the DB paywall switch).
+- [ ] **MOCK-RULES 2a, in ONE step (owner, 27 Dec):**
+  - flip `free_limits_enabled` (FREE_LIMITS_ENABLED; owner-only switch on /admin/access);
+  - **and** set `FEATURE MISTAKE_DRILLS` to **FREE** on the same access page.
+
+  Only after MOCK-RULES 2a is on production. With drills left PRO, Free students lose drills entirely; with the switch
+  left OFF, every Free limit stays open. Report: `docs/ops/MOCK_RULES_2_STEP0.md` §9 / §10.8.
+- [ ] The cron pings move to Cloudflare Cron Triggers in the same lane (CRON-TO-CF, below).
+
 ## IMPORTER-PASSAGE-COPY (owner, 2026-12-27 — PASSAGE-GROUPS P1 is live, efa44f5f): the importer says how to use passage sets (BUILT, local; waits for the owner's screenshot OK and "release")
 
 UI and prompt text only: checks, import (DRAFT, admin-only commit) and server unchanged. UI-only release: offline list +
@@ -1195,6 +1208,18 @@ leaderboards. 13 owner questions in §8.
 Report §8 now answers the 13 questions from the doc. §8.1 leaves R1–R12 for the owner, each with a recommendation.
 §10 is the 2a proposal: one migration, `fn_mock_attempt_decision`, `test_attempts.is_practice`, `topic_test_starts`,
 the drill window 20, mockup first. **Waits for the owner's OK; no code.**
+
+**Owner, 27 Dec (second message): 2a APPROVED with two changes.**
+1. No name-based logic: the new `mock_templates.mock_kind` + `daily_weekday`, backfilled by explicit template id from a
+   list the owner checks in the 2a report.
+2. The `free_limits_enabled` toggle is owner-only (`pricing.manage` on page + action, `fn_is_owner()` in the DB
+   function, audit row on every change).
+
+R1–R12 as recommended. Go-live step added to PAYMENTS-GO-LIVE. **Next: the architect's 2a mockup (5 screens) and the
+owner's approval before any code.**
+
+**Name-based logic left for later (not 2a):** `fn_mock_in_full_series` (163) uses slugs for the builder's no-reuse
+scope. That is builder code, so 2d moves it to `mock_kind` after PASSAGE-GROUPS P2.
 
 ## WORKER-SIZE-TRIM (owner, 2026-12-19): ≥ 1,500 KiB of worker headroom, no behaviour change — A + R + B1 BUILT (local), rebased on dc3cfa4d, waits release
 
