@@ -76,8 +76,10 @@ const SHARD_BUDGET_S = 35 * 60;
 const MAX_TIMEOUT_MIN = 52;
 const HEADROOM = 0.15;
 // live-gate-caps.json must stay as it is for these gates (owner: the caps stay the same)
+// QS-MFASESSIONGONE-400 (owner OK 27 Dec 2026): QA-SESSION-PROBE 120 → 180 s — 6 sign-in rounds per account, each new round
+// after a random 2–12 s; worst case both accounts lose 4 rounds ≈ 136 s, above the old 120 s cap
 const CAPS_PINNED = {
-  'QA-SESSION-PROBE': 120, RLS: 480, 'GAP2-4A': 750, READERS: 270, SYLIMPORT1: 210, 'SYLIMPORT1-SCOPE-CONTROLS': 120,
+  'QA-SESSION-PROBE': 180, RLS: 480, 'GAP2-4A': 750, READERS: 270, SYLIMPORT1: 210, 'SYLIMPORT1-SCOPE-CONTROLS': 120,
   'CA1-TAXONOMY-LIVE': 480, 'CA2-INTAKE-LIVE': 420, 'CA4-LESSONS-LIVE': 510, 'LESSON-PROMPT-2-LIVE': 120,
   'EXAM-NOTE-PROMPT-1-LIVE': 180, 'CA5-COURSES-LIVE': 360, 'CA7-LIVE': 300, 'LAUNCH-MODE-1-LIVE': 240,
   'INTAKE-ASSIST-1-LIVE': 450, 'PUBLISH-IMPACT-LIVE': 180, 'PUBLISH-CONFIRM-LIVE': 450, 'EXAM-LOGO-1-LIVE': 300,

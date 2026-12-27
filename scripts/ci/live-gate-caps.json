@@ -4,7 +4,7 @@
   "gates": {
     "QA-SESSION-PROBE": {
       "measured": 6,
-      "cap": 120
+      "cap": 180
     },
     "CAPTCHA-NEGATIVE-LIVE": {
       "measured": 2,
