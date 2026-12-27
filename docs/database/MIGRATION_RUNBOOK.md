@@ -144,6 +144,14 @@ It then executes the file **and** writes the ledger row (`APPLIED`, checksum, to
 
   A run as `postgres` / the owner alone **does not count as verified**. Owner rights hide missing grants. Observed in 095: a SECURITY INVOKER trigger called owner-only helpers, so every service-role vault insert failed, and 095's owner-run verify passed anyway. Fixed by 110.
 - **Migration checklist, verify step:** for every function, trigger, policy or grant the migration touches, list which roles reach it (service_role / authenticated / anon). Run at least one rolled-back call per role: the allowed path must succeed and the denied path must fail. Report each check per role.
+- **GATE-LOG-ALWAYS (owner #175, 2026-12-26):** every live gate run locally — the production `--pre` round, the
+  post-apply round, the gates of a changed function, a diagnostic rerun — goes through
+  `node scripts/live/run-live-local.cjs --id <GATE-ID> [--env-file "E:/Courage Library/.env.local"] -- node <gate> [--pre]`,
+  one gate at a time. It creates `~/cl-gate-logs/<date>/<n>-<GATE-ID>-<attempt>.log` (masked) before the gate starts, keeps
+  every attempt, and never overwrites a log. A security gate (scripts/live/gate-classes.json; unlisted = security) that
+  exits non-zero, even with 0 FAIL lines, prints `STOP: security gate — ask the owner` and is refused again in that
+  folder until the owner says retry (`--owner-ok-retry`). Only a non-security time cap (exit 124) with 0 FAIL lines gets
+  its one automatic retry. Report the log path with every failure.
 - **MIGRATION-LIVE-SET (permanent rule, architect 2026-10-28):** before pushing ANY migration, run locally (every DB access under LIVE-LOCK-SAFETY — `safeBegin` / `withLiveTransaction`) every live gate that touches the changed tables or functions, and ALWAYS these four, whatever the migration touches:
   1. `RLS` — `node scripts/test_sec_hotfix4_rls.cjs`
   2. `READERS` — `node scripts/test_gap2_4b_readers.cjs` (with the local server, see below)
@@ -160,9 +168,11 @@ It then executes the file **and** writes the ledger row (`APPLIED`, checksum, to
   - `-- ROLLBACK-CHAIN: run first: 139_rollback.sql[, …]`: the **direct** hard prerequisites, proven (the rollback fails without them). Each listed rollback states its own line, so follow the chain transitively, latest first; `runFirst(n)` returns the whole chain;
   - `-- ROLLBACK-CHAIN: run first: ALL-LATER (<why>)` when it could not be proven on a local copy. Then run every later rollback first, latest first.
 
-  The lines are produced on a throwaway local copy with every migration applied (`docs/database/LOCAL_PG_TEST.md`): `node scripts/db/rollback-chain.cjs --probe --local=54329 --write`. Each rollback is tried inside a transaction that is always rolled back; files that wrap themselves in `BEGIN; … COMMIT;` are run without those two lines, in memory only. The CI offline gate `ROLLBACK-CHAIN` (`rollback-chain.cjs --check`) fails when a file has no valid line. A live gate that rolls back a migration runs the declared chain first (`runFirst(n)` in `scripts/db/rollback-chain.cjs`). The probe runs newest first and drops a candidate together with the later rollbacks that depend on it, so each line stays minimal (PAY-1 B1).
+  The lines are produced on a throwaway local copy with every migration applied (`docs/database/LOCAL_PG_TEST.md`): `node scripts/db/rollback-chain.cjs --probe --local=54329` (read-only: prints each result and every header line it WOULD change), then `--write=<n>` for ONE file. Each rollback is tried inside a transaction that is always rolled back; files that wrap themselves in `BEGIN; … COMMIT;` are run without those two lines, in memory only. The CI offline gate `ROLLBACK-CHAIN` (`rollback-chain.cjs --check`) fails when a file has no valid line. A live gate that rolls back a migration runs the declared chain first (`runFirst(n)` in `scripts/db/rollback-chain.cjs`). The probe runs newest first and drops a candidate together with the later rollbacks that depend on it, so each line stays minimal (PAY-1 B1).
 
-  When a new migration adds a dependency on an earlier one, re-run the probe with `--write` and commit the changed headers with the migration. "none" means only that the rollback runs on its own on the probed copy (2026-11-14, at 139). Rolling back several migrations still goes latest first. Why: CA-2's 116 passed its own smoke but broke RLS P-2 (a trigger calling a service-role-only helper turned an RLS denial into a "permission denied for function"), found only by the next CI dispatch because RLS was not in the local set.
+  **ROLLBACK-CHAIN-PROBE-SAFE (owner, 2026-12-21, HIGH).** The probe twice rewrote headers of UNRELATED rollbacks (20 Dec: after losing its connection; 21 Dec: proven chains turned ALL-LATER on a partial copy). Now: without `--write` it writes nothing; `--write=<n>` (or `--write --only=<n>`; n = 180, `180_rollback.sql` or the migration file name) probes n and the later rollbacks and changes only `<n>_rollback.sql`'s header, after printing old → new; a bare `--write` is refused; a PROVEN line (`none` or a list) is never turned into ALL-LATER (refused — fix the copy or edit by hand); any connection or non-rollback query error stops the run with exit 1 and nothing written. Offline gate: `ROLLBACK-CHAIN-PROBE-SAFE` (`scripts/ci/test_rollback_chain_probe_safe.cjs`).
+
+  When a new migration adds a dependency on an earlier one, re-run the probe with `--write=<n>` once per earlier rollback that must name it, and commit the changed headers with the migration. "none" means only that the rollback runs on its own on the probed copy (2026-11-14, at 139). Rolling back several migrations still goes latest first. Why: CA-2's 116 passed its own smoke but broke RLS P-2 (a trigger calling a service-role-only helper turned an RLS denial into a "permission denied for function"), found only by the next CI dispatch because RLS was not in the local set.
 
   **Network exception (architect, 2026-10-28; first used for 121 / d707064).** A gate of the set that still fails after its 3 attempts may be waived for the push ONLY when ALL of these hold:
   - (a) the failure is proven network by the server log: `fetch failed`, or the page landed on `/auth/unavailable` ("We couldn't check your sign-in");
@@ -221,7 +231,7 @@ Commit the regenerated `types/database.ts` **in the same commit as the migration
 
 1. Backup (`backup.cjs`, or `backup-resilient.cjs` on a flaky network); younger than 60 minutes at apply.
 2. Write the migration + its rollback (`docs/database/rollback/<n>_rollback.sql`); no BEGIN / COMMIT in the file. The
-   rollback carries its `-- ROLLBACK-CHAIN:` line; re-run `rollback-chain.cjs --probe --write` on the local copy with
+   rollback carries its `-- ROLLBACK-CHAIN:` line; re-run `rollback-chain.cjs --probe --write=<n>` on the local copy with
    the migration applied, so earlier rollbacks that now depend on it name it (section 4, ROLLBACK-CHAIN).
    **LOCAL RLS + SECDEF (owner rule, 2026-11-15):** for every migration that adds tables, policies or functions, run the
    RLS gate and the SECDEF ratchet in the LOCAL test cycle, with the migration applied, before any production apply:
@@ -229,6 +239,11 @@ Commit the regenerated `types/database.ts` **in the same commit as the migration
    run on the project database) and `node scripts/test_secdef_ratchet.cjs --local=54329`.
    **Why:** migration 141 gave `access_settings` a blanket read policy; RLS P-6 caught it only after the production
    apply, and migration 142 had to fix it.
+   **SECDEF-PENDING-REPLACE (owner, 2026-12-26):** a migration that DROPs a SECURITY DEFINER function and CREATEs its new
+   signature lists the new entry in `scripts/secdef/allowlist.json` with `pending_migration` AND
+   `"replaces": "<the old signature, exactly as listed>"`, and leaves `max` as it will be after the apply (unchanged for
+   the same class and grants) — never a bare pending entry (precedents 177, 182, 188: a bare one turns SR-5 red before the
+   apply). The apply change removes the old entry, the `pending_migration` marker and `replaces` together.
 3. Dry-run ALONE (`apply-migration.cjs <file> --dry-run`; no other live session on the same object group).
 4. Chunked rolled-back smoke AS THE REAL ROLES (service_role / authenticated QA users / anon), with `--pre` running the
    migration inside each chunk (LIVE-LOCK-SAFETY via `safeBegin` / `withLiveTransaction`).

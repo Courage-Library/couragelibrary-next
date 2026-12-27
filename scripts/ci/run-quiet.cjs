@@ -26,6 +26,11 @@
  *   " · sqlstate [<check ID>=<CODE>]" — the 5-character SQLSTATE ONLY (class 00–5Z / F0 / HV / P0 / XX + 3 [0-9A-Z]),
  *   taken from the FAIL line's detail when it is the whole detail, a quoted value, or "sqlstate=<CODE>"; never message
  *   text or data; at most 4 pairs; each pair log-scanned (any finding drops it). A passing gate prints none.
+ * - SMOKE-WARN-TEXT (owner, 2026-12-27; on for the ids CF-DEPLOY-SMOKE / POST-PROMOTION-SMOKE, else opt-in --show-warns): after the log scan passed,
+ *   pass OR fail, each WARN line the gate printed is echoed as "<ID> warn: <text>" — at most 8, deduplicated, 160 chars;
+ *   a line is dropped when it holds anything but plain text (allowed: letters, digits, space and . , : ; ( ) [ ] / - _ ' " →
+ *   — ×), an "@", "://", a run of 7+ digits, or any log-scan finding; UUIDs become [id]. So the summary's "warns 3" says
+ *   WHAT the three warnings are, never a value, host, e-mail or secret.
  * - exit code = the gate's (1 if the scan fails, 124 on timeout)
  */
 const fs = require('fs');
@@ -102,6 +107,20 @@ function diagLines(text, exit, secrets = []) {
     .map((l) => l.trim())
     .filter((l) => DIAG_RX.test(l) && scanLine(l, secrets).length === 0)
     .slice(0, 8);
+}
+
+const WARN_TEXT_RX = /^[A-Za-z0-9 .,:;()[\]/'"_→—×-]{1,160}$/;
+/** SMOKE-WARN-TEXT (pure): the safe text of each WARN line (pass or fail), at most 8, deduplicated */
+function warnLines(text, secrets = []) {
+  const out = [];
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    if (!/\bWARN\b/.test(raw)) continue;
+    const t = raw.replace(/^.*?\bWARN\b[\s:]*/, '').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '[id]').replace(/\s+/g, ' ').trim().slice(0, 160);
+    if (!t || !WARN_TEXT_RX.test(t) || /@|:\/\/|\d{7,}/.test(t) || scanLine(t, secrets).length) continue;
+    if (!out.includes(t)) out.push(t);
+    if (out.length === 8) break;
+  }
+  return out;
 }
 
 /**
@@ -265,7 +284,22 @@ function selfTest() {
     const got = sqlstatePairs(text, exit, ['FAKE_SECRET_VALUE_0123456789']);
     if (JSON.stringify(got) !== JSON.stringify(want)) { ok = false; console.log(`run-quiet self-test FAIL (sqlstate): want ${JSON.stringify(want)} got ${JSON.stringify(got)}`); }
   }
-  console.log(`run-quiet self-test: ${ok ? 'OK' : 'FAIL'} — ${cases.length + msgCases.length + routeCases.length + diagCases.length + sqlCases.length + 1} cases`);
+  // SMOKE-WARN-TEXT: plain warning text comes out; a host / e-mail / URL / secret / long number never does
+  const warnCases = [
+    ['  WARN  VACUOUS: no mock link on /mock-tests — /mock-tests/[id] not checked\nPASS x\n  WARN  VACUOUS: no mock link on /mock-tests — /mock-tests/[id] not checked', ['VACUOUS: no mock link on /mock-tests — /mock-tests/[id] not checked']],
+    ['WARN cleanup could not reach abcdefghijklmnopqrst.supabase.co', []],
+    ['WARN sent to someone@gmail.com', []],
+    ['WARN fetch https://example.org/x failed', []],
+    ['WARN value FAKE_SECRET_VALUE_0123456789', []],
+    ['WARN phone 9876543210 seen', []],
+    ['WARN row 0f8fad5b-d9cb-469f-a165-70867728950e left', ['row [id] left']],
+    ['WARN  STARTUP-CF wrangler printed no startup time', ['STARTUP-CF wrangler printed no startup time']],
+  ];
+  for (const [text, want] of warnCases) {
+    const got = warnLines(text, ['FAKE_SECRET_VALUE_0123456789']);
+    if (JSON.stringify(got) !== JSON.stringify(want)) { ok = false; console.log(`run-quiet self-test FAIL (warn): want ${JSON.stringify(want)} got ${JSON.stringify(got)}`); }
+  }
+  console.log(`run-quiet self-test: ${ok ? 'OK' : 'FAIL'} — ${cases.length + msgCases.length + routeCases.length + diagCases.length + sqlCases.length + warnCases.length + 1} cases`);
   return ok;
 }
 
@@ -290,6 +324,8 @@ function main() {
   const TIMEOUT = capS * 1000;
   const CRASH_MESSAGE = opts.includes('--crash-message');
   const BUILD_DIAG = opts.includes('--build-diag');
+  // SMOKE-WARN-TEXT: the two deploy smokes always show their warning text (no workflow change; DEPLOY-GATE-1 pins those lines)
+  const SHOW_WARNS = opts.includes('--show-warns') || ['CF-DEPLOY-SMOKE', 'POST-PROMOTION-SMOKE'].includes(ID);
   const KEEP_LOG = opt('--keep-log', '');
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,40}$/.test(ID) || !cmd.length) { console.log('usage: run-quiet.cjs --id <GATE-ID> [--timeout <s>] -- <command> [args...]'); process.exit(2); }
 
@@ -329,6 +365,7 @@ function main() {
     const sqlstates = sqlstatePairs(text, exit, secretValues(process.env));
     console.log(`${ID} ${status} exit ${exit}${timedOut ? ' (timeout)' : ''} — passed ${s.totals || `${s.passLines} line(s)`} · fail-lines ${s.failLines} · warns ${s.warns}${s.ids.length ? ` · failing [${s.ids.join(', ')}]` : ''}${sqlstates.length ? ` · sqlstate [${sqlstates.join(', ')}]` : ''}${diag ? ` · diag ${diag}` : ''}`);
     for (const l of diagLines(text, exit, secretValues(process.env))) console.log(`${ID} diag: ${l.slice(5)}`);
+    if (SHOW_WARNS) for (const w of warnLines(text, secretValues(process.env))) console.log(`${ID} warn: ${w}`);
     if (CRASH_MESSAGE && diag) {
       const msg = crashMessage(text, exit, s, secretValues(process.env));
       if (msg) console.log(`${ID} crash-message: ${msg}`);
@@ -352,4 +389,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { summarize, sqlstatePairs, SQLSTATE_RX, crashToken, crashMessage, crashRoute, sanitizeLog, selfTest, SAFE_TOKEN, DIAG_RX, diagLines };
+module.exports = { summarize, sqlstatePairs, SQLSTATE_RX, crashToken, crashMessage, crashRoute, sanitizeLog, selfTest, SAFE_TOKEN, DIAG_RX, diagLines, warnLines };

@@ -443,6 +443,10 @@
     "PAY1-P1-LIVE": {
       "measured": 60,
       "cap": 300
+    },
+    "ONBOARD-FIX-1-B-LIVE": {
+      "measured": 190,
+      "cap": 480
     }
   }
 }

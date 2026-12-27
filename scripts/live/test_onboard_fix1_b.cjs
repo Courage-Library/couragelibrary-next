@@ -25,8 +25,11 @@ require('../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys i
  *       (India), no row references the account; ALREADY_PENDING writes no second row; all-invalid / NULL survey → no
  *       row; restore still needs the explicit call (fn_restore_account → RESTORED)
  *   B-8 retention: fn_erase_next_account deletes answers of the same month one year ago and keeps the month after
- *   B-9 rollbacks (188 then 187) run cleanly: the one-argument request is back (7 days), the survey table is gone, the
+ *   B-9 (--pre / --local ONLY: rollback DDL; LIVE-GATE-NO-DDL, CI-HYGIENE-1 item 6) rollbacks (188 then 187) run cleanly: the one-argument request is back (7 days), the survey table is gone, the
  *       old CHECKs are back, fn_save_onboarding refuses 'postgraduate' again; then everything is rolled back
+ * CI-HYGIENE-1 (owner, 2026-12-27): B-1..B-8 run in the CI live job (shard dbfree, after apply: no DDL, stub accounts in
+ * rolled-back blocks); B-9 runs the two rollback files (DROP / ALTER on user_profiles) and therefore only with --pre or
+ * --local — locally, never in CI and never in a plain post-apply run on production (it prints SKIP B-9 there).
  * Run: node scripts/live/test_onboard_fix1_b.cjs --local=54335 --pre | --pre | (none)
  */
 const fs = require('fs');
@@ -256,8 +259,9 @@ function client() {
       chk('B-8 the erase job deletes the answers of 12+ months ago and keeps last 11 months', e.ok && before.length >= 3 && after.every((x) => x.a >= kept) && after.some((x) => x.a === kept), JSON.stringify({ e: e.ok ? 'ok' : e, before, after }));
     });
 
-    // ---------------- B-9 rollbacks
-    await block(async () => {
+    // ---------------- B-9 rollbacks (DDL: --pre / --local only — LIVE-GATE-NO-DDL)
+    if (!(PRE || LOCAL)) console.log('SKIP B-9 rollbacks 188 → 187 — rollback DDL runs only with --pre / --local (never in CI)');
+    if (PRE || LOCAL) await block(async () => {
       for (const s of RB) await c.query(s);
       const fns = await q(`select pg_get_function_identity_arguments(p.oid) a from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'fn_request_account_deletion'`);
       const t = await one(`select to_regclass('public.account_deletion_survey') t`);

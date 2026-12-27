@@ -190,7 +190,11 @@
   "SIGNED-IN-DEVICES",
   "PASSAGE-GROUPS-P1",
   "IMPORTER-PASSAGE-COPY",
-  "LESSON-EMBED-SERVABLE"
+  "LESSON-EMBED-SERVABLE",
+  "GATE-LOG-ALWAYS",
+  "WHOLE-COUNT-RACES",
+  "ROLLBACK-CHAIN-PROBE-SAFE",
+  "SECDEF-PENDING-REPLACE"
  ],
  "offline_before": [
   "CI-SUPPORT",
@@ -699,6 +703,10 @@
   "SIGNED-IN-DEVICES-AUTH-LIVE": {
    "job": "live-gates (dbfree, 20)",
    "passed": 4
+  },
+  "ONBOARD-FIX-1-B-LIVE": {
+   "job": "live-gates (security, 27)",
+   "passed": 21
   },
   "RBAC-SWITCH-LIVE": {
    "job": "live-serial",

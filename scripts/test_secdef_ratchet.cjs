@@ -15,13 +15,18 @@
  * PENDING (SECURITY-HARDENING 167): an allow-list entry with pending_migration (a reviewed function whose migration is
  *   not applied yet) that is NOT live is subtracted from max (total, its class, and its client categories) and is not a
  *   "dropped" NOTE; once live it counts like any other entry. SR-5p: the subtraction is exact (negative controls).
+ * REPLACE (SECDEF-PENDING-REPLACE, owner 2026-12-26): a pending entry with "replaces": "<allow-list signature>" is a DROP +
+ *   CREATE in one migration; max already describes the state after the apply. While the new signature is not live, its
+ *   share is subtracted AND the replaced entry's share added back (net 0 for the same class and grants). SR-1 FAILS when
+ *   the replaced signature is not a (non-pending) allow-list entry, two entries replace the same one, "replaces" stays
+ *   without pending_migration, both signatures are live, or neither is. Pure: replaceProblems / effectiveMax / liveCounts,
+ *   tested offline by scripts/ci/test_secdef_pending_replace.cjs.
  * Run: node scripts/test_secdef_ratchet.cjs
  */
 require('./db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
 const { safeBegin } = require('./db/live-safety.cjs'); // LIVE-LOCK-SWEEP: the one safe BEGIN (timeouts + rollback on stop)
 const fs = require('fs');
 const path = require('path');
-const { Client } = require('pg');
 const { ROOT, dbTarget } = require('./db/_db-env.cjs');
 
 let passed = 0;
@@ -35,17 +40,71 @@ const base = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/secdef/allowlis
 // SR-5 (SECDEF-RATCHET-EXACT): every category's live count must EQUAL its max. Above → a new / widened function without
 // review; below → slack (an undocumented raise, or a drop / revoke whose max was not lowered). Pure, so SR-5n can test it.
 // PENDING: max minus every pending_migration entry that is not live yet (its class, total and client categories)
+// REPLACE: a valid "replaces" (see validReplace) adds the replaced entry's share back (d = +1): net 0 for the same shape
 function effectiveMax(max, functions, liveSigs) {
   const out = { ...max };
   const pending = Object.entries(functions).filter(([sig, b]) => b.pending_migration && !liveSigs.has(sig));
-  for (const [, b] of pending) {
-    out.total -= 1;
-    if (b.class in out && b.class !== 'A' && b.class !== 'C') out[b.class] -= 1;
-    if (b.client.length && (b.class === 'A' || b.class === 'C')) out[b.class] -= 1;
-    if (b.client.length && b.class !== 'B-trigger') out.client_executable_callable -= 1;
-    if (b.client.includes('anon') || b.client.includes('PUBLIC')) out.anon_or_public -= 1;
+  const share = (b, d) => {
+    out.total += d;
+    if (b.class in out && b.class !== 'A' && b.class !== 'C') out[b.class] += d;
+    if (b.client.length && (b.class === 'A' || b.class === 'C')) out[b.class] += d;
+    if (b.client.length && b.class !== 'B-trigger') out.client_executable_callable += d;
+    if (b.client.includes('anon') || b.client.includes('PUBLIC')) out.anon_or_public += d;
+  };
+  for (const [sig, b] of pending) {
+    share(b, -1);
+    if (validReplace(functions, sig)) share(functions[b.replaces], +1);
   }
-  return { max: out, pending: pending.map(([sig, b]) => `${sig} (${b.pending_migration})`) };
+  return { max: out, pending: pending.map(([sig, b]) => `${sig} (${b.pending_migration}${'replaces' in b ? `; replaces ${b.replaces}` : ''})`) };
+}
+
+// REPLACE: "replaces" counts only on a pending entry, naming a DIFFERENT, NON-pending allow-list entry that no other pending
+// entry replaces. Anything else is an SR-1 FAIL (replaceProblems) and the arithmetic treats the entry as a plain add.
+function validReplace(functions, sig) {
+  const b = functions[sig];
+  if (!b || !('replaces' in b) || !b.pending_migration) return false;
+  const r = b.replaces;
+  if (typeof r !== 'string' || r === sig || !Object.prototype.hasOwnProperty.call(functions, r) || functions[r].pending_migration) return false;
+  return Object.entries(functions).filter(([, o]) => o.pending_migration && o.replaces === r).length === 1;
+}
+
+// SR-1 REPLACE (pure): before the apply the replaced signature is live and the new one is not; after it the new one is
+// live and the replaced one gone. fail = SR-1 FAIL lines; done = replaced signatures whose replacement is live (not a
+// "lower max" drop); notes = apply-change reminders.
+function replaceProblems(functions, liveSigs) {
+  const fail = [];
+  const notes = [];
+  const done = new Set();
+  for (const [sig, b] of Object.entries(functions)) {
+    if (!('replaces' in b)) continue;
+    const r = b.replaces;
+    if (!b.pending_migration) { fail.push(`${sig}: "replaces" without pending_migration — the apply change removes the replaced entry, the marker and "replaces" together`); continue; }
+    if (typeof r !== 'string' || !Object.prototype.hasOwnProperty.call(functions, r)) { fail.push(`${sig}: replaces ${r} — not in the allow-list`); continue; }
+    if (r === sig || functions[r].pending_migration) { fail.push(`${sig}: replaces ${r} — must name a different, non-pending allow-list entry`); continue; }
+    if (!validReplace(functions, sig)) { fail.push(`${sig}: replaces ${r} — another pending entry replaces it too`); continue; }
+    const newLive = liveSigs.has(sig);
+    const oldLive = liveSigs.has(r);
+    if (newLive && oldLive) fail.push(`${sig} replaces ${r} but BOTH are live — the migration must DROP the replaced signature`);
+    else if (!newLive && !oldLive) fail.push(`${sig} replaces ${r} but NEITHER is live — the replaced function is gone before the apply`);
+    else if (newLive) { done.add(r); notes.push(`${sig} replaced ${r} (applied): remove the replaced entry, the pending_migration marker and "replaces"`); }
+  }
+  return { fail, notes, done };
+}
+
+const clientOf = (f) => [f.anon && 'anon', f.auth && 'authenticated', f.pub && 'PUBLIC'].filter(Boolean);
+// SR-5 live counts (pure; unchanged rules, moved out of SR-5 so the replace arithmetic can be tested offline)
+function liveCounts(live, functions) {
+  const cls = (f) => (functions[f.sig] || {}).class;
+  return {
+    total: live.length,
+    client_executable_callable: live.filter((f) => !f.trg && clientOf(f).length).length,
+    anon_or_public: live.filter((f) => f.anon || f.pub).length,
+    A: live.filter((f) => cls(f) === 'A' && clientOf(f).length).length,
+    C: live.filter((f) => cls(f) === 'C' && clientOf(f).length).length,
+    'B-trigger': live.filter((f) => f.trg).length,
+    'B-service': live.filter((f) => cls(f) === 'B-service').length,
+    'B-internal': live.filter((f) => cls(f) === 'B-internal').length,
+  };
 }
 
 function sr5Problems(counts, max) {
@@ -55,7 +114,8 @@ function sr5Problems(counts, max) {
   return [...over, ...under, ...unknown];
 }
 
-(async () => {
+async function main() {
+  const { Client } = require('pg'); // loaded here so the pure functions above can be required offline (no node_modules)
   console.log('#54 SECURITY DEFINER ratchet');
   // RUNBOOK (owner rule 2026-11-15): also part of the LOCAL test cycle of every migration that adds tables, policies or
   // functions — node scripts/test_secdef_ratchet.cjs --local=54329 (a throwaway LOCAL PostgreSQL only)
@@ -76,7 +136,6 @@ function sr5Problems(counts, max) {
   } finally {
     await c.end().catch(() => {});
   }
-  const clientOf = (f) => [f.anon && 'anon', f.auth && 'authenticated', f.pub && 'PUBLIC'].filter(Boolean);
   const notes = [];
 
   await test('SR-0 minimum coverage: SECURITY DEFINER functions scanned', async () => {
@@ -86,11 +145,16 @@ function sr5Problems(counts, max) {
 
   await test('SR-1 no new SECURITY DEFINER function outside the reviewed allow-list', async () => {
     const unknown = live.filter((f) => !base.functions[f.sig]).map((f) => f.sig);
-    const gone = Object.keys(base.functions).filter((s) => !base.functions[s].pending_migration && !live.some((f) => f.sig === s));
-    const pend = Object.keys(base.functions).filter((s) => base.functions[s].pending_migration && !live.some((f) => f.sig === s));
+    const rep = replaceProblems(base.functions, new Set(live.map((f) => f.sig))); // SECDEF-PENDING-REPLACE
+    const gone = Object.keys(base.functions).filter((s) => !base.functions[s].pending_migration && !live.some((f) => f.sig === s) && !rep.done.has(s));
+    const pend = Object.keys(base.functions).filter((s) => base.functions[s].pending_migration && !live.some((f) => f.sig === s) && !validReplace(base.functions, s));
+    const pendRep = Object.keys(base.functions).filter((s) => !live.some((f) => f.sig === s) && validReplace(base.functions, s)).map((s) => `${s} replaces ${base.functions[s].replaces}`);
     if (pend.length) notes.push(`pending (migration not applied yet; subtracted from max): ${pend.join(', ')}`);
+    if (pendRep.length) notes.push(`pending replace (migration not applied yet; net 0 while the replaced signature is live): ${pendRep.join(', ')}`);
     if (gone.length) notes.push(`dropped / renamed (remove from the allow-list, lower max): ${gone.join(', ')}`);
+    notes.push(...rep.notes);
     assert(unknown.length === 0, `new SECURITY DEFINER function(s) — review against #54 and add to scripts/secdef/allowlist.json: ${unknown.join(', ')}`);
+    assert(rep.fail.length === 0, `replace: ${rep.fail.join('\n        ')}`);
     return `${live.length} listed`;
   });
 
@@ -126,17 +190,7 @@ function sr5Problems(counts, max) {
 
   let sr5Counts = null;
   await test('SR-5 counts may only go down and equal max exactly (total, client-executable, anon-or-PUBLIC, per class)', async () => {
-    const cls = (f) => (base.functions[f.sig] || {}).class;
-    const counts = {
-      total: live.length,
-      client_executable_callable: live.filter((f) => !f.trg && clientOf(f).length).length,
-      anon_or_public: live.filter((f) => f.anon || f.pub).length,
-      A: live.filter((f) => cls(f) === 'A' && clientOf(f).length).length,
-      C: live.filter((f) => cls(f) === 'C' && clientOf(f).length).length,
-      'B-trigger': live.filter((f) => f.trg).length,
-      'B-service': live.filter((f) => cls(f) === 'B-service').length,
-      'B-internal': live.filter((f) => cls(f) === 'B-internal').length,
-    };
+    const counts = liveCounts(live, base.functions);
     sr5Counts = counts;
     const eff = effectiveMax(base.max, base.functions, new Set(live.map((f) => f.sig)));
     const problems = sr5Problems(counts, eff.max);
@@ -168,12 +222,25 @@ function sr5Problems(counts, max) {
     assert(sr5Problems(liveBefore, before.max).length === 0, 'pending subtraction not exact');
     const noRaise = effectiveMax({ ...max, total: 1, 'B-service': 1 }, fns, new Set(['y()']));
     assert(sr5Problems(liveBefore, noRaise.max).length === 2, 'a pending entry without its max raise must FAIL (live count above the effective max)');
+    // SECDEF-PENDING-REPLACE (the 188 shape): max unchanged; before the apply net 0; both live / unknown replaced → SR-1 FAIL
+    const rf = { 'n(a, b)': { class: 'A', client: ['authenticated'], pending_migration: 'm.sql', replaces: 'n(a)' }, 'n(a)': { class: 'A', client: ['authenticated'] } };
+    const rmax = { total: 1, client_executable_callable: 1, anon_or_public: 0, A: 1, C: 0, 'B-trigger': 0, 'B-service': 0, 'B-internal': 0 };
+    const rLive = { ...rmax };
+    const rBefore = effectiveMax(rmax, rf, new Set(['n(a)']));
+    assert(sr5Problems(rLive, rBefore.max).length === 0 && replaceProblems(rf, new Set(['n(a)'])).fail.length === 0, `replace before the apply not net 0: ${JSON.stringify(rBefore.max)}`);
+    const { replaces: _r, ...asAdd } = rf['n(a, b)'];
+    assert(sr5Problems(rLive, effectiveMax(rmax, { ...rf, 'n(a, b)': asAdd }, new Set(['n(a)'])).max).length === 3, 'a replace counted as an add must FAIL (the 188 red)');
+    assert(replaceProblems(rf, new Set(['n(a)', 'n(a, b)'])).fail.length === 1, 'both signatures live after the apply must FAIL');
+    assert(replaceProblems({ ...rf, 'n(a, b)': { ...rf['n(a, b)'], replaces: 'n(x)' } }, new Set(['n(a)'])).fail.length === 1, '"replaces" naming a signature outside the allow-list must FAIL');
     const pendingLive = Object.entries(base.functions).filter(([s, b]) => b.pending_migration && live.some((f) => f.sig === s)).map(([s]) => s);
     if (pendingLive.length) notes.push(`pending_migration on LIVE function(s) — the migration is applied, remove the marker: ${pendingLive.join(', ')}`);
-    return 'subtraction exact before / none after the apply · missing raise FAIL';
+    return 'subtraction exact before / none after the apply · missing raise FAIL · replace net 0 · replace-as-add FAIL · both live FAIL · unknown replaced FAIL';
   });
 
   for (const n of notes) console.log(`  NOTE  ${n}`);
   console.log(`\n#54 SECDEF ratchet: ${passed}/${passed + failed} passed`);
   process.exit(failed ? 1 : 0);
-})().catch((e) => { console.error('SUITE ERROR', e && e.code ? `error code ${e.code}` : String(e && e.message).slice(0, 200)); process.exit(1); });
+}
+
+module.exports = { effectiveMax, validReplace, replaceProblems, liveCounts, sr5Problems, clientOf };
+if (require.main === module) main().catch((e) => { console.error('SUITE ERROR', e && e.code ? `error code ${e.code}` : String(e && e.message).slice(0, 200)); process.exit(1); });

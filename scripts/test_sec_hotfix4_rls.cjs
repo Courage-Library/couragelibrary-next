@@ -11,6 +11,10 @@
  *   P-2 student session (authenticated, no role): reads only what anon reads; UPDATE/DELETE affect 0 rows;
  *       INSERT is rejected by row-level security
  *   P-3 staff session (app_metadata.role = staff): reads every row; UPDATE reaches every row (policy path intact)
+ *   WHOLE-COUNT-RACES (owner, 2026-12-27): P-2 / P-3 compare whole-table counts (total vs anon / student / staff). Each
+ *       table's counts now come from ONE snapshot — its transaction starts REPEATABLE READ — so a row another job commits
+ *       meanwhile (e.g. ADMIN-SEC-1-LIVE's knowledge documents in the security shard) changes none of the numbers it
+ *       compares; P-2 fails if a table's block did not run at repeatable read (snapshot guard, with its control)
  *   P-4 grants unchanged: authenticated holds SELECT only (writes stay service-role only)
  *   P-6 PERMANENT RULE (whole public schema): no policy may give authenticated (or PUBLIC) blanket access, i.e.
  *       USING (true) / WITH CHECK (true), on non-public data. Blanket write policies always fail; blanket read
@@ -197,6 +201,8 @@ async function test(name, fn) {
   try { const info = await fn(); passed++; console.log(`  PASS  ${name}${info ? ' — ' + info : ''}`); } catch (e) { failed++; console.log(`  FAIL  ${name}\n        ${errText(e).slice(0, 2500)}`); }
 }
 const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
+/** WHOLE-COUNT-RACES (pure): the counts of one table came from one snapshot (repeatable read or stricter) */
+const snapshotGuard = (iso) => iso === 'repeatable read' || iso === 'serializable';
 
 (async () => {
   console.log('SEC-HOTFIX-4 staff-only RLS');
@@ -282,8 +288,9 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
 
     const results = [];
     for (const t of TABLES) {
-      await safeBegin(c);
+      await safeBegin(c, { isolation: 'REPEATABLE READ' }); // WHOLE-COUNT-RACES: one snapshot for every count of this table
       try {
+        const iso = (await q("SELECT current_setting('transaction_isolation') v")).rows[0].v;
         if (TEAM_ON) await aal2T.begin(c, [TEAM_STAFF]); // before any role switch: the connection role
         await q(`GRANT INSERT, UPDATE, DELETE ON public.${t} TO authenticated`); // test the POLICY; rolled back below
         const total = Number((await q(`SELECT count(*) n FROM public.${t}`)).rows[0].n);
@@ -336,13 +343,16 @@ const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
           a1Upd = await probe(`UPDATE public.${t} SET "${col}" = "${col}"`);
           await q('ROLLBACK TO SAVEPOINT s');
         }
-        results.push({ t, total, anonCount, stCount, stUpd, stDel, insert, sfCount, sfUpd, fkCount, fkUpd, a1Count, a1Upd });
+        results.push({ t, iso, total, anonCount, stCount, stUpd, stDel, insert, sfCount, sfUpd, fkCount, fkUpd, a1Count, a1Upd });
       } finally {
         await q('ROLLBACK');
       }
     }
 
     await test('P-2 student session: reads only what anon reads; UPDATE/DELETE 0 rows; INSERT denied by RLS', async () => {
+      // WHOLE-COUNT-RACES snapshot guard: every table's counts from one repeatable-read snapshot (control: snapshotGuard)
+      const notOne = results.filter((r) => !snapshotGuard(r.iso));
+      assert(notOne.length === 0 && !snapshotGuard('read committed'), `counts not from one snapshot: ${notOne.map((r) => `${r.t} (${r.iso})`).join(', ')}`);
       const bad = results.filter((r) => r.stCount !== r.anonCount || r.stUpd !== 0 || r.stDel !== 0 || !['DENIED_BY_RLS', 'TRIGGER_FIRST'].includes(r.insert));
       assert(bad.length === 0, bad.map((r) => `${r.t}: read ${r.stCount}/${r.total} (anon ${r.anonCount}), update ${r.stUpd}, delete ${r.stDel}, insert ${r.insert}`).join('\n        '));
       const hidden = results.reduce((a, r) => a + (r.total - r.stCount), 0);

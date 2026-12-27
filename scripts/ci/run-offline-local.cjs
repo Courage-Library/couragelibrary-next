@@ -6,6 +6,12 @@
  * (fail closed). Stage new files first (several gates scan tracked files only).
  *   node scripts/ci/run-offline-local.cjs            → one line per gate, then a summary; exit 1 on any failure
  *   node scripts/ci/run-offline-local.cjs --list     → print the parsed list only
+ *   --log-dir <d>   where failing gates' full output goes (default ~/cl-gate-logs/offline-<UTC time>, outside the repo)
+ *   --workflow <f>  parse another workflow file (offline test only)
+ * OFFLINE-LOG-DETAIL (owner, 2026-12-26 — part of GATE-LOG-ALWAYS): a FAILING gate's whole output (stdout + stderr,
+ * through SAFE-NET mask()) is kept in <log dir>/<GATE-ID>.log, and its console line shows every FAIL line WITH the 2
+ * lines after it (several gates print the reason on the next line, e.g. SEC1C's page and outcome), so a security-gate
+ * failure can be explained without a rerun. A passing gate keeps nothing.
  * Background: COURSE-UX-1 push CI 41625360184 failed LIVE-LOCK-SWEEP, which a local run had skipped by name.
  */
 const fs = require('fs');
@@ -13,7 +19,24 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const WF = path.join(ROOT, '.github', 'workflows', 'ci-gates.yml');
+const os = require('os');
+const argVal = (k) => { const i = process.argv.indexOf(k); return i >= 0 ? process.argv[i + 1] : undefined; };
+const WF = argVal('--workflow') ? path.resolve(argVal('--workflow')) : path.join(ROOT, '.github', 'workflows', 'ci-gates.yml');
+const LOG_DIR = path.resolve(argVal('--log-dir') || path.join(os.homedir(), 'cl-gate-logs', `offline-${new Date().toISOString().replace(/[:.]/g, '-')}`));
+
+/** OFFLINE-LOG-DETAIL (pure): each FAIL / Error line with the 2 lines after it; at most 4 groups, 200 chars a line. */
+function failDetail(out, after = 2, groups = 4) {
+  const lines = String(out || '').split(/\r?\n/);
+  const res = [];
+  for (let i = 0; i < lines.length && res.length < groups; i++) {
+    if (!/FAIL|Error/.test(lines[i])) continue;
+    const grp = [];
+    for (let j = i; j < lines.length && grp.length < 1 + after; j++) if (lines[j].trim()) grp.push(lines[j].trim().slice(0, 200));
+    res.push(grp.join(' ⏎ '));
+    i += after; // the context lines are not groups of their own
+  }
+  return res;
+}
 
 function parseOfflineGates(yml) {
   const lines = yml.split(/\r?\n/);
@@ -35,6 +58,7 @@ function parseOfflineGates(yml) {
   return gates;
 }
 
+if (require.main !== module) { module.exports = { parseOfflineGates, failDetail }; return; }
 const gates = parseOfflineGates(fs.readFileSync(WF, 'utf8'));
 if (process.argv.includes('--list')) {
   for (const g of gates) console.log(`${g.id}\t${g.cmd}`);
@@ -48,7 +72,18 @@ for (const g of gates) {
   const pass = r.status === 0;
   if (!pass) failed.push(g.id);
   const out = `${r.stdout || ''}\n${r.stderr || ''}`;
-  const detail = pass ? '' : ` — ${out.split(/\r?\n/).filter((x) => /FAIL|Error/.test(x)).slice(0, 3).map((x) => x.trim().slice(0, 200)).join(' | ')}`;
+  let detail = '';
+  if (!pass) {
+    let kept = 'log not written';
+    try {
+      const { mask } = require(path.join(ROOT, 'scripts', 'db', 'safe-net.cjs'));
+      fs.mkdirSync(LOG_DIR, { recursive: true });
+      const f = path.join(LOG_DIR, `${g.id}.log`);
+      fs.writeFileSync(f, mask(`# ${g.id} exit ${r.status}${r.error ? ` (${r.error.code || r.error.message})` : ''} · ${new Date().toISOString()}\n# CMD ${g.cmd}\n${out}`));
+      kept = `log ${f}`;
+    } catch (e) { kept = `log not written (${e.code || e.message})`; }
+    detail = ` — ${failDetail(out).join(' | ') || '(no FAIL / Error line)'} · ${kept}`;
+  }
   console.log(`${pass ? 'PASS' : 'FAIL'} ${g.id} (${Math.round((Date.now() - t) / 1000)} s)${detail}`);
 }
 console.log(`OFFLINE-LOCAL: ${gates.length - failed.length}/${gates.length} passed in ${Math.round((Date.now() - t0) / 1000)} s${failed.length ? ` · FAILED ${failed.join(', ')}` : ''}`);

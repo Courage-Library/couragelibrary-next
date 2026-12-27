@@ -42,6 +42,10 @@
  * must have NO such row for the lesson before the gate starts (else L-0 FAILS and nothing is written or deleted), and
  * `finally` deletes exactly that student's rows for that lesson in the 3 tables (also on a throw); L-4 asserts 0 left.
  * Negative controls (pure verdicts, folded into L-0 / L-4): a pre-existing row refuses the start; a leftover fails L-4.
+ * WHOLE-COUNT-RACES (owner, 2026-12-27): every count here is already the gate's OWN rows (the QA student x the QA lesson).
+ * The race is with live-journeys' cleanup, which deletes ALL QA-student rows in parallel and can hold their row locks:
+ * the delete retries now wait 3 s / 6 s (lock_timeout is 3 s) instead of retrying at once, and L-4 prints the own-row
+ * numbers start → before cleanup → end, so a failure shows whether the rows were never written, left behind or re-added.
  *
  * Usage: node scripts/live/test_lesson_perf_b3.cjs [http://localhost:3100]
  */
@@ -215,14 +219,16 @@ async function studentTier(route) {
       }
     }
     // QA-STUDENT-CLEAN: the QA student's rows for this lesson (L-2's signed-in open) — only this student, only this lesson
+    const mid = await readState().catch(() => null); // WHOLE-COUNT-RACES: own rows before the cleanup, for L-4's numbers
     for (let i = 1; i <= 3; i++) {
+      if (i > 1) await new Promise((r) => setTimeout(r, (i - 1) * 3000)); // a lock held by journeys' cleanup clears first
       try { await deleteStudentRows(s.studentId, id); break; } catch {
         if (i === 3) console.log('WARN cleanup could not delete the QA-student rows for the QA lesson — L-4 reports what is left');
       }
     }
     const after = await readState();
     chk('L-4 cleanup: no LESSON row left for the QA lesson; paywall still OFF; no QA-student progress / reading-session / ARTICLE_VIEWED row left for it',
-      controlsOk && cleanAfter(after), `row ${after.row ? after.row.tier : 'none'}; QA student: ${fmtRows(after.studentRows)}; ${controlsInfo()}`);
+      controlsOk && cleanAfter(after), `row ${after.row ? after.row.tier : 'none'}; QA student own rows: start ${fmtRows(s.studentRows)} → before cleanup ${mid ? fmtRows(mid.studentRows) : 'unread'} → end ${fmtRows(after.studentRows)}; ${controlsInfo()}`);
   }
   console.log(`LESSON-PERF-B3 live: ${ok ? 'ALL PASS' : 'FAILURES'}`);
   process.exit(ok ? 0 : 1);

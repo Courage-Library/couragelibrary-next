@@ -181,6 +181,8 @@ jobs:
           q RUN-QUIET-SELFTEST node scripts/ci/run-quiet.cjs --self-test || fail=1
           q DEPLOY-GATE-1 node scripts/test_deploy_gate1.cjs || fail=1
           q CI-COST-1 node scripts/ci/test_ci_cost1.cjs || fail=1
+          q GATE-LOG-ALWAYS node scripts/ci/test_gate_log_always.cjs || fail=1
+          q WHOLE-COUNT-RACES node scripts/ci/test_whole_count_races.cjs || fail=1
           q WORKER-SPLIT node scripts/test_worker_split.cjs || fail=1
           q WORKER-SIZE-TRIM node scripts/test_worker_size_trim.cjs || fail=1
           q KATEX-ONE-COPY node scripts/test_katex_one_copy.cjs || fail=1
@@ -371,6 +373,8 @@ jobs:
           q CONTENT-PURGE-169 node scripts/test_content_purge_169.cjs || fail=1
           q MIGRATION-RUNNER-SELFTEST node scripts/db/apply-migration.cjs --self-test || fail=1
           q ROLLBACK-CHAIN node scripts/db/rollback-chain.cjs --check || fail=1
+          q ROLLBACK-CHAIN-PROBE-SAFE node scripts/ci/test_rollback_chain_probe_safe.cjs || fail=1
+          q SECDEF-PENDING-REPLACE node scripts/ci/test_secdef_pending_replace.cjs || fail=1
           q KILL-LEFTOVER-SELFTEST node scripts/ci/kill-leftover-server.cjs --self-test || fail=1
           q CI-LEAN-2-DB-SHARDS node scripts/ci/test_ci_lean2_db_shards.cjs || fail=1
           q LIVE-ISOLATION-1 node scripts/ci/test_live_isolation.cjs || fail=1
@@ -1036,7 +1040,8 @@ jobs:
             "$Q ADMIN-DATA-1-LIVE -- node scripts/live/test_admin_data_1.cjs" \
             "$Q PAY1-PUBLIC-READS-LIVE -- node scripts/live/test_pay1_public_reads.cjs" \
             "$Q SERVICE-ROLE-RPC-GRANTS-LIVE -- node scripts/test_service_role_rpc_grants.cjs --live" \
-            "$Q PAY1-REVOKE-LIVE -- node scripts/live/test_pay1_revoke.cjs --quiet"
+            "$Q PAY1-REVOKE-LIVE -- node scripts/live/test_pay1_revoke.cjs --quiet" \
+            "$Q ONBOARD-FIX-1-B-LIVE -- node scripts/live/test_onboard_fix1_b.cjs"
       # OPS-LEAN-1 B3 (owner, 2026-12-08 — Supabase egress): the admin smoke runs ONCE (was 3x, #56), same checks
       - name: Live gates — shard pages (page checks + smokes, admin smoke 1x; summary lines only)
         if: matrix.shard == 'pages'

@@ -12,12 +12,20 @@
  *   S-5 anon → no EXECUTE: SQL 42501 and PostgREST 401 / 42501
  *   S-6 already-finalized room: participant → same result as before (ALREADY_COMPLETED); non-participant → 42501
  *   S-7 the other battle RPCs granted to authenticated already check participation (or are join / create by design)
+ *   WHOLE-COUNT-RACES (owner, 2026-12-27): the before / after snapshot counts only the gate's OWN rows — coin_ledger and
+ *       gamification_events with source_id = the fixture room, learning_activity_events with resource_slug
+ *       'quiz-battle-<room>' (everything fn_finalize_battle_room writes carries the room; S-1 proves the body is the
+ *       audited one) — instead of every row of the shared QA users, which live-journeys' cleanup deletes and
+ *       LESSON-PERF-B3-LIVE writes in parallel. S-2 controls (savepoints, rolled back): another gate's committed-style
+ *       rows for the QA users do NOT change the snapshot (the old whole-user count would); a leaked own coin /
+ *       gamification row and a leaked own activity row each DO. A failing compare prints the before → after numbers.
  *
  * Run: node scripts/test_secdef_s2_1.cjs
  */
 require('./db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
 const { safeBegin } = require('./db/live-safety.cjs'); // LIVE-LOCK-SWEEP: the one safe BEGIN (timeouts + rollback on stop)
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 const { Client } = require('pg');
 const { ROOT, dbTarget, readEnv } = require('./db/_db-env.cjs');
@@ -31,6 +39,15 @@ async function test(name, fn) {
   try { const info = await fn(); passed++; console.log(`  PASS  ${name}${info ? ' — ' + info : ''}`); } catch (e) { failed++; console.log(`  FAIL  ${name}\n        ${String(e && e.message ? e.message : e).slice(0, 1200)}`); }
 }
 const assert = (c, m) => { if (!c) throw new Error(m || 'assertion failed'); };
+/** WHOLE-COUNT-RACES: "coins 0 → 1 · gam 0 → 1 · lae 0 → 0 · room/parts/stats same|changed" from two snapshot() strings */
+function countsDiff(a, b) {
+  try {
+    const x = JSON.parse(a)[0]; const y = JSON.parse(b)[0];
+    const n = ['coins', 'gam', 'lae'].map((k) => `${k} ${x[k]} → ${y[k]}`);
+    const j = ['room', 'parts', 'stats'].map((k) => `${k} ${JSON.stringify(x[k]) === JSON.stringify(y[k]) ? 'same' : 'changed'}`);
+    return [...n, ...j].join(' · ');
+  } catch { return 'unreadable snapshot'; }
+}
 const FN = 'public.fn_finalize_battle_room(uuid)';
 const ROOM = '33333333-3333-4333-8333-0000000000b1';
 
@@ -71,9 +88,14 @@ const ROOM = '33333333-3333-4333-8333-0000000000b1';
       (SELECT to_jsonb(r) - 'updated_at' - 'created_at' - 'round_started_at' - 'round_ends_at' FROM public.quiz_battle_rooms r WHERE r.id = $1) room,
       (SELECT jsonb_agg(to_jsonb(p) - 'id' - 'updated_at' - 'created_at' - 'joined_at' ORDER BY p.user_id) FROM public.quiz_battle_participants p WHERE p.room_id = $1) parts,
       (SELECT jsonb_agg(to_jsonb(s) - 'updated_at' - 'created_at' - 'last_battle_at' ORDER BY s.user_id) FROM public.user_battle_stats s WHERE s.user_id = ANY($2)) stats,
-      (SELECT count(*)::int FROM public.coin_ledger WHERE user_id = ANY($2)) coins,
-      (SELECT count(*)::int FROM public.gamification_events WHERE user_id = ANY($2)) gam,
-      (SELECT count(*)::int FROM public.learning_activity_events WHERE user_id = ANY($2)) lae`, [ROOM, [STUDENT, ADMIN, STAFF]]));
+      (SELECT count(*)::int FROM public.coin_ledger WHERE source_id = $1) coins,
+      (SELECT count(*)::int FROM public.gamification_events WHERE source_id = $1) gam,
+      (SELECT count(*)::int FROM public.learning_activity_events WHERE resource_slug = 'quiz-battle-' || $1::text) lae`, [ROOM, [STUDENT, ADMIN, STAFF]]));
+  /** the OLD whole-user counts — used only by the S-2 control that proves the race is gone */
+  const wholeUserCounts = async () => JSON.stringify(await q(`SELECT
+      (SELECT count(*)::int FROM public.coin_ledger WHERE user_id = ANY($1)) coins,
+      (SELECT count(*)::int FROM public.gamification_events WHERE user_id = ANY($1)) gam,
+      (SELECT count(*)::int FROM public.learning_activity_events WHERE user_id = ANY($1)) lae`, [[STUDENT, ADMIN, STAFF]]));
   const call = async () => (await q(`SELECT ${FN.replace('(uuid)', '')}($1) r`, [ROOM]))[0].r;
   const attempt = async (fn) => { await c.query('SAVEPOINT a'); try { const r = await fn(); await c.query('RELEASE SAVEPOINT a'); return { r }; } catch (e) { await c.query('ROLLBACK TO SAVEPOINT a'); return { e }; } };
 
@@ -97,8 +119,32 @@ const ROOM = '33333333-3333-4333-8333-0000000000b1';
       const out = await attempt(call);
       await c.query('RESET ROLE');
       assert(out.e && out.e.code === '42501' && /BATTLE_FINALIZE_FORBIDDEN/.test(out.e.message), `expected 42501, got ${out.e ? out.e.code + ' ' + out.e.message : JSON.stringify(out.r)}`);
-      assert((await snapshot()) === before, 'rows changed after a refused call');
-      return '42501; room / participants / ELO / coins / events unchanged';
+      const after = await snapshot();
+      assert(after === before, `rows changed after a refused call: ${countsDiff(before, after)}`);
+      // WHOLE-COUNT-RACES controls (each in a savepoint, rolled back)
+      const ctl = async (label, write, wantChange) => {
+        await c.query('SAVEPOINT z');
+        try {
+          const w0 = await wholeUserCounts();
+          await write();
+          const now = await snapshot();
+          const changed = now !== before;
+          assert(changed === wantChange, `control "${label}": snapshot ${changed ? 'changed' : 'unchanged'} (${countsDiff(before, now)})`);
+          return (await wholeUserCounts()) !== w0;
+        } finally { await c.query('ROLLBACK TO SAVEPOINT z'); }
+      };
+      const other = crypto.randomUUID();
+      // direct rows (COINS-FREEZE 112: fn_award_gamification_reward writes nothing today), the columns it would write
+      const award = async (src, key) => {
+        const ev = (await q(`INSERT INTO public.gamification_events (user_id, event_type, source_type, source_id, idempotency_key, reward_status, calculated_coins, actual_coins_awarded) VALUES ($1, 'QUIZ_BATTLE_WON', 'QUIZ_BATTLE_ROOM', $2::uuid, $3, 'REWARDED', 1, 1) RETURNING id`, [STUDENT, src, key]))[0].id;
+        await q(`INSERT INTO public.coin_ledger (user_id, transaction_type, amount, direction, balance_after, source_event_id, source_type, source_id, reason_code, idempotency_key) VALUES ($1, 'CREDIT', 1, 'CREDIT', 1, $2, 'QUIZ_BATTLE_ROOM', $3::uuid, 'QUIZ_BATTLE_WIN_REWARD', $4)`, [STUDENT, ev, src, `ledger_${key}`]);
+      };
+      const activity = (slug) => q(`INSERT INTO public.learning_activity_events (user_id, topic_id, resource_slug, event_type, time_spent_seconds, metadata, occurred_at) SELECT $1, n.id, $2, 'ARTICLE_VIEWED', 0, '{}'::jsonb, now() FROM public.canonical_taxonomy_nodes n WHERE n.node_type = 'TOPIC' LIMIT 1`, [STUDENT, slug]);
+      const oldWouldTrip = await ctl("another gate's coin / gamification / activity rows for the QA student", async () => { await award(other, `z-other-${other}`); await activity(`z-other-${other}`); }, false);
+      assert(oldWouldTrip, 'control is void: the other rows did not change the old whole-user counts either');
+      await ctl('a leaked own coin / gamification row (source = the room)', () => award(ROOM, `z-own-${other}`), true);
+      await ctl('a leaked own activity row (quiz-battle-<room>)', () => activity(`quiz-battle-${ROOM}`), true);
+      return "42501; room / participants / ELO / own coins / events unchanged; controls: other gates' rows ignored (the old whole-user count tripped), 2 own leaks caught";
     }));
 
     await test('S-3 participant (qa-student) → finalizes exactly as the audited definition (result + rows)', async () => tx(async () => {
@@ -117,7 +163,7 @@ const ROOM = '33333333-3333-4333-8333-0000000000b1';
       const before = await run(true);
       assert(now.r && now.r.success === true, `finalize failed: ${JSON.stringify(now.r)}`);
       assert(JSON.stringify(now.r) === JSON.stringify(before.r), `result differs: ${JSON.stringify(now.r)} vs ${JSON.stringify(before.r)}`);
-      assert(now.snap === before.snap, 'rows differ between the new and the audited definition');
+      assert(now.snap === before.snap, `rows differ between the new and the audited definition: ${countsDiff(before.snap, now.snap)}`);
       return `same result (${JSON.stringify(now.r).slice(0, 90)}…) and same rows`;
     }));
 
