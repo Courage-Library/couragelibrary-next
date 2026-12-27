@@ -2,6 +2,52 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## COVERAGE-MAPPINGS-PAGING (owner, 2026-12-27/28): seven reads cut silently at 1,000 rows now page with pageAll (BUILT, local; push on "release")
+
+- **Step 0 (read-only, counts only, CI idle, 27 Dec 17:34–17:42Z):** coverage published UNIT mappings 409 (table 732);
+  already past 1,000 and cut: blueprint `question_versions` (1,315 / 1,121), publish-impact published questions (1,071
+  in one version — feeds the typed confirmation), admin review stats (1,071 events by one admin in 60 days); at the edge:
+  practice pool 1,003, landing servable count (≥ 1,003; its 5,000-row bound never fired because the Data API cut at 1,000).
+- **Fix (code only, no migration, no DB write):** `lib/supabase/page-all.ts` (no new helper), stable order + `.range`:
+  publish-impact (its question, lesson and progress counts; failed / cut short → null, publish stays off); the WHOLE
+  coverage block (8 reads; cut short → UNAVAILABLE "`<table>`: cut short"); blueprint versions (`readAllRows`, throws);
+  `getMyReviewStats` (→ null); exam-topic questions (cut short = a failed read); practice pool (same filters, same
+  engine; failed / cut short → no pool + server log); landing count (`pageAll(build, QUESTION_LIMIT)`: rows needed —
+  PRO-reserved ids from an RPC and QA-fixture topics are dropped in the app; at the bound → no number).
+- **Gates (owner-approved #175):** ROW-LIMIT-FIX R-3: `.limit(N)` with N > 1,000 (a number or a same-file const) is
+  unbounded, variable limits not flagged, N-7 / N-8; `_pg-supabase.cjs` `.order()` + `.range()`; F2-PRACTICE and
+  PUBLIC-STATS fakes serve `.range` slices (PUBLIC-STATS also allows `@/lib/supabase/page-all`). READERS' fake needed no
+  change. New offline gate COVERAGE-PAGING (CP-1..CP-7): 999 / 1,000 / 2,500 rows per read through a PostgREST-faithful
+  fake (slice + 1,000 cap), negative controls (old read put back, range-ignoring fake), practice same-filters / same-picks.
+
+## PAGING-WATCH (owner, 2026-12-28 — from COVERAGE-MAPPINGS-PAGING): unpaged reads under 500 rows today (OPEN; watch, no change now)
+
+Each read below returns at most 1,000 rows (Data API Max rows) and says nothing when it cuts; all are far below that on
+27 Dec 2026 (counts read-only). Page one with `pageAll` when its table nears 500 rows.
+- **Whole master-tree reads, `canonical_taxonomy_nodes` (367 rows):** `lib/syllabus/publish-impact.ts:55` (tree),
+  `services/taxonomy/taxonomy.service.ts:180 / 189 / 275`, `services/syllabus/intake.service.ts:103 / 196`,
+  `services/syllabus/map-intake.service.ts:116`, `services/admin.service.ts:581 / 1494 / 1495`,
+  `services/learning/coverage.service.ts:65`, `services/lessons/lesson-authoring.service.ts:60`,
+  `lib/syllabus/import-catalog.ts:11`, `services/admin-content-studio.service.ts:387` (`.limit(2000)`, still cut at 1,000).
+- **Other small whole-table reads:** `exam_doc_versions` (318) `services/exam-knowledge/admin-exam-knowledge.service.ts:380`;
+  `subtopics` (273) `services/admin-content-studio.service.ts:201`, `services/question-factory/question-taxonomy-resolver.ts:338`;
+  `exam_knowledge_documents` (302) per-exam reads; `canonical_taxonomy_nodes` fixture topics
+  `lib/landing/public-stats.server.ts` `fixtureTopicIds` (`.limit(QUESTION_LIMIT)`, a few rows).
+- **Mapping reads in chunks of 200 ids:** `services/learning/exam-membership.service.ts:68`, `services/learning/exam-topic.service.ts`
+  (syllabus mappings; 732 in the table, at most 262 per version).
+- **Per-user / per-batch reads with a `.limit` over 1,000 (still cut at 1,000):** `lib/practice/server.ts` `lastAnswered`
+  (`practice_answers`, 4 rows; also a URL of up to ~1,000 question ids), `lib/memory-lock/server.ts:25` (`user_mistake_vault`,
+  max 3 per user), `services/mistake-longitudinal-intelligence.service.ts:670` (`attempt_answers`, 0), `services/assessment.service.ts`
+  `leaderboardOptIns` (`user_profiles`, 41), `services/question-factory/admin-question-factory.service.ts:644`
+  (review view marks: ≤ 50 ids, 43 marks per admin in 12 h), `services/questions/subtopic-map.service.ts:399 / 400`,
+  `services/question-factory/question-taxonomy-resolver.ts:310`.
+- **Exam-topic PYQ sources:** `services/learning/exam-topic.service.ts` `question_sources … .in("question_id", qIds)`
+  (bounded by one topic's questions; largest topic 171).
+- **Unchanged on purpose:** `services/adaptive/adaptive-analytics.service.ts:424 / 1040` (ROW-LIMIT-FIX REVIEWED: 42703,
+  always 0 rows); `services/adaptive/adaptive-remediation.service.ts` `.limit(remainingLimit)` (≤ 50).
+- **Follow-up sweep (owner):** the same sweep of `app/` and `components/` (this lane covered `services/` and `lib/` only;
+  R-3 already scans them for `questions` / intake / map items).
+
 ## READERS-PAGING (owner, 2026-12-27 — CI-HYGIENE-1 dispatch 52113503919): READERS R-06 failed once questions passed 1,000 rows (BUILT, pre-approved fix; proof = READERS 10/10 live)
 
 - **What:** the shared dispatch 52113503919 (main 1aefa073, `admin_mfa=true`) was red on one line: live-gates (db, 45)

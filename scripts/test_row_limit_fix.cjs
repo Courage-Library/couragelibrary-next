@@ -15,7 +15,11 @@
  *       its chain has .range( (inside pageAll / readAllRows), .limit(, .single(), .maybeSingle(), a count-only head
  *       select, or an id filter (.eq("id" / .in("id" with an id list) — or it is on the REVIEWED list below with a reason.
  *       A new unpaged read of a listed table FAILS. The reviewed list must stay exact (a stale entry FAILS too).
- *   N-1..N-6 negative controls: the scan / checks catch each broken variant
+ *       COVERAGE-MAPPINGS-PAGING (owner, 2026-12-28): a .limit(N) bounds a read only when N ≤ 1,000 — the Data API
+ *       still cuts a .limit(5000) at Max rows = 1,000. N is a number or a const of the same file (const X = 5000);
+ *       N > 1,000 counts as UNBOUNDED. A limit that is a variable (.limit(remaining)) is NOT flagged (its value is not
+ *       known statically). No allow-list for big limits: page the read instead.
+ *   N-1..N-8 negative controls: the scan / checks catch each broken variant
  * Run: node scripts/test_row_limit_fix.cjs
  */
 const fs = require('fs');
@@ -128,9 +132,23 @@ function chainAt(src, i) {
   return src.slice(i, j);
 }
 const BOUNDED = [
-  /\.range\(/, /\.limit\(/, /\.single\(\)/, /\.maybeSingle\(\)/, /head:\s*true/, /\bhead\b(?!er)/,
+  /\.range\(/, /\.single\(\)/, /\.maybeSingle\(\)/, /head:\s*true/, /\bhead\b(?!er)/,
   /\.eq\(\s*["']id["']/, /\.in\(\s*["']id["']/,
 ];
+/** COVERAGE-MAPPINGS-PAGING: the Data API's Max rows — a .limit above it is cut there anyway */
+const MAX_ROWS = 1000;
+/** the number a .limit( argument stands for: a literal, or a same-file const; null for a variable (not flagged) */
+function limitValue(arg, src) {
+  if (/^[0-9][0-9_]*$/.test(arg)) return Number(arg.replace(/_/g, ''));
+  const c = new RegExp(`\\bconst\\s+${arg}\\s*=\\s*([0-9][0-9_]*)\\s*;`).exec(src);
+  return c ? Number(c[1].replace(/_/g, '')) : null;
+}
+/** true when the chain has a .limit( and none of its limits is a known number above MAX_ROWS */
+function limitBounds(chain, src) {
+  const args = [...chain.matchAll(/\.limit\(\s*([A-Za-z_$][\w$]*|[0-9][0-9_]*)?/g)].map((m) => m[1] ?? '');
+  if (args.length === 0) return false;
+  return args.every((a) => { const n = limitValue(a, src); return n === null || n <= MAX_ROWS; });
+}
 function scan(files) {
   const unbounded = [];
   const sites = [];
@@ -144,6 +162,7 @@ function scan(files) {
         sites.push(`${rel}:${line}`);
         if (/^\s*\.(insert|update|upsert|delete)\(/.test(chain.slice(m[0].length))) continue; // a write, not a list read
         if (BOUNDED.some((b) => b.test(chain))) continue;
+        if (limitBounds(chain, src)) continue; // COVERAGE-MAPPINGS-PAGING: only a .limit(N ≤ 1,000) bounds a read
         unbounded.push({ rel, line, table: t, chain });
       }
     }
@@ -179,6 +198,8 @@ test('N negative controls: each broken variant is caught', async () => {
     ['N-3 a new unpaged questions read in a service', () => checkScan({ ...files, 'services/new-thing.service.ts': 'export const f = (sb: any) => sb.from("questions").select("id, status");\n' })],
     ['N-4 the question bank back to one unpaged read', () => checkScan({ ...files, 'services/admin.service.ts': mut(files['services/admin.service.ts'], '          .order("created_at", { ascending: false })\n          .order("id", { ascending: true })\n          .range(from, to)),', '          .order("created_at", { ascending: false })\n          ),') /* ADMIN-UX-11: anchored on the QUESTIONS read (the subtopics read pages the same way) */ })],
     ['N-5 intake items: the truncated check dropped', () => checkFixed({ 'services/syllabus/intake.service.ts': mut(read('services/syllabus/intake.service.ts'), '    if (items.truncated) return fail(', '    if (false) return fail(') })],
+    ['N-7 a questions read "bounded" by .limit(5000) (still cut at 1,000)', () => checkScan({ ...files, 'services/new-thing.service.ts': 'export const f = (sb: any) => sb.from("questions").select("id").eq("status", "published").limit(5000);\n' })],
+    ['N-8 a .limit of a same-file const above 1,000', () => checkScan({ ...files, 'services/new-thing.service.ts': 'const BIG_LIMIT = 2000;\nexport const f = (sb: any) => sb.from("questions").select("id").limit(BIG_LIMIT);\n' })],
     ['N-6 a stale REVIEWED entry (the adaptive read fixed or removed)', () => checkScan({ ...files, 'services/adaptive/adaptive-analytics.service.ts': mut(files['services/adaptive/adaptive-analytics.service.ts'], '.select("id, topic_id, question_text")', '.select("id, canonical_topic_id").limit(1)') })],
   ];
   const missed = [];
