@@ -311,7 +311,7 @@ const PIN_FILES = {
   // data; gate: test_question_edit_fix.cjs); import, review and publish are as on main 44ec9a37
   // REVIEW-STUDENT-FIXPACK (owner, 2026-12-17): re-pinned — only the review / publish part (plain messages, admin direct
   // approve, Approve all seen, bulk publish, viewed marks, F28 LANGUAGE subject); the import part is as on main bae51cb4
-  'services/question-factory/admin-question-factory.service.ts': 'db102b66a6f6c01b', // RBAC-FIX R-A: re-pinned (guard names its permission); PASSAGE-GROUPS P1
+  'services/question-factory/admin-question-factory.service.ts': '5c4da8f0d7c942ea', // RBAC-FIX R-A: re-pinned (guard names its permission); PASSAGE-GROUPS P1
   'services/question-factory/question-factory-importer.service.ts': 'b18dcbd4bae4af53', // PASSAGE-GROUPS P1
   'services/question-factory/question-prompt-builder.service.ts': '248587bff05da43f',
   'lib/admin/bulk-importer.ts': 'dd20d00d09d9e06c', // RBAC-FIX R-A: re-pinned (guard names its permission)

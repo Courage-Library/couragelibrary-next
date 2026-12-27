@@ -553,7 +553,7 @@ async function allUnavailable(mods, load) {
       // data; gate: test_question_edit_fix.cjs); import, review and publish are as on main 44ec9a37
       // REVIEW-STUDENT-FIXPACK (owner, 2026-12-17): re-pinned — only the review / publish part; the import part is as on main bae51cb4
       // RBAC-FIX R-A: re-pinned (guard names its permission) — only requireAdmin(): the guard key list + the internal label from can()
-      'services/question-factory/admin-question-factory.service.ts': 'db102b66a6f6c01b', // PASSAGE-GROUPS P1
+      'services/question-factory/admin-question-factory.service.ts': '5c4da8f0d7c942ea', // PASSAGE-GROUPS P1
       'services/question-factory/question-factory-importer.service.ts': 'b18dcbd4bae4af53', // PASSAGE-GROUPS P1
       'services/question-factory/question-prompt-builder.service.ts': '248587bff05da43f',
       'lib/admin/bulk-importer.ts': 'dd20d00d09d9e06c', // RBAC-FIX R-A: re-pinned (guard names its permission) — the one guard line
