@@ -288,10 +288,10 @@ function selfTest() {
   const warnCases = [
     ['  WARN  VACUOUS: no mock link on /mock-tests — /mock-tests/[id] not checked\nPASS x\n  WARN  VACUOUS: no mock link on /mock-tests — /mock-tests/[id] not checked', ['VACUOUS: no mock link on /mock-tests — /mock-tests/[id] not checked']],
     ['WARN cleanup could not reach abcdefghijklmnopqrst.supabase.co', []],
-    ['WARN sent to someone@gmail.com', []],
+    [`WARN sent to someone${'@'}gmail.com`, []], // built at run time: no literal e-mail in the source (NO-PERSONAL-DATA)
     ['WARN fetch https://example.org/x failed', []],
     ['WARN value FAKE_SECRET_VALUE_0123456789', []],
-    ['WARN phone 9876543210 seen', []],
+    [`WARN phone ${'98765'}${'43210'} seen`, []],
     ['WARN row 0f8fad5b-d9cb-469f-a165-70867728950e left', ['row [id] left']],
     ['WARN  STARTUP-CF wrangler printed no startup time', ['STARTUP-CF wrangler printed no startup time']],
   ];

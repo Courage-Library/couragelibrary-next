@@ -49,6 +49,33 @@ pair, so no job's verify can delete another job's session.
 - **Proof:** a full live dispatch (admin_mfa=true) and the next nightly with QA-SESSION-PROBE `warns 0` in all six
   places. Security lane: the owner's OK by name for the gate changes, then "release", then one live dispatch.
 
+## CI-HYGIENE-1 (owner, 2026-12-27): six CI / script items in one lane (BUILT, local on ci/ci-hygiene-1; waits for the owner's named OKs and "release")
+
+CI + scripts only: no app code, no DB write, no migration. Every item has an offline gate with negative controls.
+1. **WHOLE-COUNT-RACES (HIGH items).**
+   - RLS: each table's P-2 / P-3 counts come from ONE snapshot (the block begins REPEATABLE READ); P-2 asserts the
+     snapshot guard. Counting only own rows would gut P-2 / P-3, which must see every row.
+   - SECDEF-S2-1: counts only the fixture room's own coin / gamification / activity rows. S-2 gains 3 savepoint controls;
+     the FAIL line prints before → after.
+   - LESSON-PERF-B3-LIVE: its counts were already own rows. Its delete retries now wait 3 s / 6 s, and L-4 prints
+     start → before cleanup → end.
+   - Proof: WHOLE-COUNT-RACES (offline, static + 5 old-form controls). `--local-pg` runs an empty throwaway PG 17 with a
+     real second connection: READ COMMITTED trips, REPEATABLE READ and own rows hold.
+2. **GATE-LOG-ALWAYS + OFFLINE-LOG-DETAIL.**
+   - `scripts/live/run-live-local.cjs` plus `scripts/live/gate-classes.json` (48 + 1 security, 62 other; unlisted =
+     security).
+   - The offline runner keeps every failing gate's full output and shows the 2 lines after each FAIL.
+   - Gate GATE-LOG-ALWAYS 21/21.
+3. **SMOKE-WARN-TEXT.** `run-quiet` echoes each WARN line's text for CF-DEPLOY-SMOKE / POST-PROMOTION-SMOKE (else
+   `--show-warns`). It is log-scanned; e-mails, URLs, long numbers and secrets are dropped. The deploy workflow is
+   unchanged. Today's 3 warnings: no mock link on /mock-tests; no current-affairs article; no current-affairs date page.
+4. **ROLLBACK-CHAIN-PROBE-SAFE.** The probe is read-only by default; `--write=<n>` writes one named file and never
+   downgrades a PROVEN line; any connection error fails closed. Gate 8/8.
+5. **SECDEF-PENDING-REPLACE.** `"replaces"` nets 0 while the old signature is live; SR-1 refuses both / neither live or
+   an unknown signature. EXAM-LOGO-1-LIVE A-1 and PUBLISH-CONFIRM-LIVE use the same rule. Gate 19/19.
+6. **ONBOARD-FIX-1-B-LIVE in CI** (security shard, right before PAY1-REVOKE-LIVE): B-1..B-8, 21 checks; B-9 rollback DDL only
+   with `--pre` / `--local`.
+
 ## IMPORTER-PASSAGE-COPY (owner, 2026-12-27 — PASSAGE-GROUPS P1 is live, efa44f5f): the importer says how to use passage sets (BUILT, local; waits for the owner's screenshot OK and "release")
 
 UI and prompt text only: checks, import (DRAFT, admin-only commit) and server unchanged. UI-only release: offline list +
@@ -72,7 +99,7 @@ server checks, push, deploy, prod-smoke — no live dispatch (SPEED-RULES-1).
 Gate IMPORTER-PASSAGE-COPY (C-01..C-05, 17 controls); re-pins: IMAGE-SLOTS S-07, IMPORTER-MESSAGES M-06,
 PASSAGE-GROUPS-P1 PG-09. Shots + the full prompt: `docs/design/screens/importer-passage-copy` (fixture bulk13 / bulk1).
 
-## SECDEF-PENDING-REPLACE (owner, 2026-12-26 — from ONBOARD-FIX-1 Part B go DB; security tooling, small): the ratchet must model a pending entry that REPLACES a function (OPEN)
+## SECDEF-PENDING-REPLACE (owner, 2026-12-26 — from ONBOARD-FIX-1 Part B go DB; security tooling, small): the ratchet must model a pending entry that REPLACES a function (BUILT 27 Dec in CI-HYGIENE-1, local on ci/ci-hygiene-1; ships on "release")
 
 What happened: before applying 188, SECDEF-RATCHET SR-5 went red (7/8) on production: "total 159 > max 158, client 76 > 75,
 A 76 > 75". The live database was exactly right (159 / 76 / A 76 = the allow-list max). 188 drops
@@ -152,7 +179,7 @@ same lease / idempotency, the triggers in `wrangler.jsonc`, then retire the thre
 and account-erase, so it ships with the payments go-live lane, not alone. Gate: the cron schedule pinned, the route's
 lease proven under overlap, no secret in `wrangler.jsonc`.
 
-## OFFLINE-LOG-DETAIL (owner, 2026-12-26 — fold INTO GATE-LOG-ALWAYS, 9638bea2 on feat/email-otp): the offline runner keeps the full output of every failing gate (OPEN)
+## OFFLINE-LOG-DETAIL (owner, 2026-12-26 — fold INTO GATE-LOG-ALWAYS, 9638bea2 on feat/email-otp): the offline runner keeps the full output of every failing gate (BUILT 27 Dec in CI-HYGIENE-1, local on ci/ci-hygiene-1; ships on "release")
 
 `scripts/ci/run-offline-local.cjs:51` keeps only the first 3 lines matching `FAIL|Error` (case-sensitive, 200 chars each).
 SEC1C prints its reason on the line AFTER the FAIL line (`<page>: ERROR …` / `calls before denial: …`), so the kept log
@@ -206,7 +233,7 @@ every live run). Fix: a template line in `docs/database/MIGRATION_RUNBOOK.md` an
 migration's postflight written the NULL-passing way; grep the earlier migrations for the same form and record which
 ones have it.
 
-## GATE-LOG-ALWAYS (owner, 2026-12-26 — from OTP-ATTEMPT-LIMIT): every live gate run writes its own log file before any retry (OPEN)
+## GATE-LOG-ALWAYS (owner, 2026-12-26 — from OTP-ATTEMPT-LIMIT): every live gate run writes its own log file before any retry (BUILT 27 Dec in CI-HYGIENE-1, local on ci/ci-hygiene-1; ships on "release")
 
 What happened: in the 186 release, the production round before the apply ran SEC-HOTFIX-4 RLS. It exited 1 with no FAIL line
 and no summary line. Its output went to a shared scratch file that the next gate overwrote, so the cause cannot be shown. The
@@ -404,7 +431,7 @@ Not in scope (owner decision): the institutes batch forms and the expo feedback 
   restore gate, the noindex / signed-in route lists or the erase job's auth. If it saves the entries, lower the pin in
   the same change.
 
-## WHOLE-COUNT-RACES (owner, 2026-12-26 — review after ADMIN-DATA-Z1-RACE): other live gates that compare counts not limited to their own rows (OPEN; report only, nothing changed)
+## WHOLE-COUNT-RACES (owner, 2026-12-26 — review after ADMIN-DATA-Z1-RACE): other live gates that compare counts not limited to their own rows (HIGH items BUILT 27 Dec in CI-HYGIENE-1, local on ci/ci-hygiene-1; ships on "release"; the LOW list stays OPEN)
 
 Parallel jobs: live-journeys + live-gates db / dbfree / security / pages run together; dbtail and live-serial run after
 them (not exposed). Transactions are READ COMMITTED, so another job's commit is visible between two counts.
@@ -708,7 +735,7 @@ QA admin with SQL claims and no AAL, in a COMMITTED transaction. With the team M
 the owner connection directly (the path RLS P-8 proves as `ownerArchive`, QA exam + suite tag only), or drop the manual
 mode. Owner 21 Dec: drop it. Done: test_gap2_4b_editor.cjs is offline only (E-05 … E-07 removed); the audit has 0 open rows.
 
-## ROLLBACK-CHAIN-PROBE-SAFE — priority HIGH (owner 2026-12-21; the entry itself is on feat/rbac-rb, 2026-12-20)
+## ROLLBACK-CHAIN-PROBE-SAFE — priority HIGH (owner 2026-12-21; the entry itself is on feat/rbac-rb, 2026-12-20) — BUILT 27 Dec in CI-HYGIENE-1, local on ci/ci-hygiene-1; ships on "release"
 
 Third time the probe rewrote unrelated rollback headers. 21 Dec (MFA-FACTOR-REMOVED-SESSION, local copy from the pre-178
 backup, no connection loss): `rollback-chain.cjs --probe --local=54329 --write` turned PROVEN chains into "ALL-LATER (not
@@ -3756,7 +3783,7 @@ the ratchet note after the apply says "lower max", which does not apply to a rep
 the 5 screens, phone + desktop (#127 second approval; fixture shots sent 19 Dec, offline 230/230 + 4 server-checks modes green). (3) "release" after NIGHTLY-RED-1218 (push frozen): Worker size,
 offline list, server-checks, one live dispatch (DB + auth).
 
-## ROLLBACK-CHAIN-PROBE-SAFE (owner 2026-12-20, from RBAC-RB): the probe must never write rollback files after a DB failure
+## ROLLBACK-CHAIN-PROBE-SAFE (owner 2026-12-20, from RBAC-RB): the probe must never write rollback files after a DB failure — BUILT 27 Dec in CI-HYGIENE-1, local on ci/ci-hygiene-1; ships on "release"
 **Status:** OPEN. **Why:** on 20 Dec `scripts/db/rollback-chain.cjs --probe --local=54329 --write` lost its connection to the
 local copy mid-run and still wrote "ALL-LATER" `-- ROLLBACK-CHAIN:` lines into 20 older rollback files (restored from HEAD;
 `--check` 106 files / 0 problems). **Fix:** fail closed — any connection or query error during the probe ends the run with a

@@ -1040,8 +1040,8 @@ jobs:
             "$Q ADMIN-DATA-1-LIVE -- node scripts/live/test_admin_data_1.cjs" \
             "$Q PAY1-PUBLIC-READS-LIVE -- node scripts/live/test_pay1_public_reads.cjs" \
             "$Q SERVICE-ROLE-RPC-GRANTS-LIVE -- node scripts/test_service_role_rpc_grants.cjs --live" \
-            "$Q PAY1-REVOKE-LIVE -- node scripts/live/test_pay1_revoke.cjs --quiet" \
-            "$Q ONBOARD-FIX-1-B-LIVE -- node scripts/live/test_onboard_fix1_b.cjs"
+            "$Q ONBOARD-FIX-1-B-LIVE -- node scripts/live/test_onboard_fix1_b.cjs" \
+            "$Q PAY1-REVOKE-LIVE -- node scripts/live/test_pay1_revoke.cjs --quiet"
       # OPS-LEAN-1 B3 (owner, 2026-12-08 — Supabase egress): the admin smoke runs ONCE (was 3x, #56), same checks
       - name: Live gates — shard pages (page checks + smokes, admin smoke 1x; summary lines only)
         if: matrix.shard == 'pages'

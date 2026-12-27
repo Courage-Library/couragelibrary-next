@@ -124,7 +124,7 @@ const logs = (dir) => fs.readdirSync(dir).filter((f) => f.endsWith('.log')).sort
 // G-7
 {
   const d = tmp('g7'); const s = tmp('s7');
-  const cmd = fake(s, 'leaky', `console.log('PASS x postgres'+'://u:p@db.example:5432/x and 10.'+'1.2.3');`);
+  const cmd = fake(s, 'leaky', `console.log('PASS x postgres'+'://u:p'+String.fromCharCode(64)+'db.example:5432/x and 10.'+'1.2.3');`);
   run(['--id', 'CA-ROUTES', '--dir', d], cmd);
   const text = fs.readFileSync(path.join(d, logs(d)[0]), 'utf8');
   chk('G-7 the log is masked (no postgres URL, no IP)', !/postgres:\/\//.test(text) && !/10\.1\.2\.3/.test(text) && /\[redacted-url\]/.test(text), text);

@@ -20,6 +20,7 @@
  *   L-3 own rows (SECDEF-S2-1 / Z-1 pattern): another connection's committed row for the same user does not change the
  *       room's own count; a committed row with the room's source does
  */
+require('../db/safe-net.cjs'); // SAFE-NET (the --local-pg part connects; 127.0.0.1 only)
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -100,7 +101,7 @@ async function localPg() {
     await gate.query('INSERT INTO t (user_id, source) VALUES (1, 100), (1, 100), (2, 200)');
     const n = async (sql = 'SELECT count(*)::int n FROM t') => (await gate.query(sql)).rows[0].n;
     // L-1 read committed: the race is real
-    await gate.query('BEGIN');
+    await safeBegin(gate); // default READ COMMITTED (the old form)
     const a1 = await n();
     await other.query('INSERT INTO t (user_id, source) VALUES (1, 999)'); // another gate's committed row
     const b1 = await n();
