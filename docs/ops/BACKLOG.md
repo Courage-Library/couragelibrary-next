@@ -49,6 +49,22 @@ pair, so no job's verify can delete another job's session.
 - **Proof:** a full live dispatch (admin_mfa=true) and the next nightly with QA-SESSION-PROBE `warns 0` in all six
   places. Security lane: the owner's OK by name for the gate changes, then "release", then one live dispatch.
 
+## OFFLINE-JOB-HEADROOM (owner, 2026-12-27 — found in CI-HYGIENE-1; separate from that lane): the CI offline job runs out of time (OPEN)
+
+What happened: nightly 52030159159 (27 Dec, f901a337) cancelled the `offline` job at its 15-minute limit
+(`timeout-minutes: 15`, ci-gates.yml). Recent offline job times: push 52021244267 10.2 min, push 52000313980 10.6 min, push
+51872477837 11.3 min, dispatch 51875687563 14.0 min, nightly 52030159159 15.1 min (cancelled). The list has 272 gates;
+CI-HYGIENE-1 adds 4 (GATE-LOG-ALWAYS about 12 s, the other three under 1 s each), so about +15 s. A cancelled offline job
+fails the run, and the deploy's CI gate waits on `offline` of exactly that commit, so this can block a deploy as well.
+Options (owner decides):
+- **A — raise the limit to 20 min.** One line, no gate removed, no change to the deploy gate (it waits on the job name).
+  Cost: none unless the job really runs longer. Re-check the times after a week of runs.
+- **B — split `offline` into two parallel jobs** (for example the two slowest groups — TSC / LINT / build-type gates vs.
+  the script gates). Shorter wall time, but about 1–2 extra billed minutes per run for the second setup (checkout, npm
+  ci), and pre-promotion.cjs, DEPLOY-GATE-1 and RELEASE_RUNBOOK name the `offline` check, so all of them change too.
+- Recommendation: A now (it is the smaller change and fixes the cancellations); B only if the job keeps passing 15 min.
+Gate: whatever the choice, CI-SPEED-1-B / DEPLOY-GATE-1 must still pin the job names the deploy waits for.
+
 ## CI-HYGIENE-1 (owner, 2026-12-27): six CI / script items in one lane (BUILT, local on ci/ci-hygiene-1; waits for the owner's named OKs and "release")
 
 CI + scripts only: no app code, no DB write, no migration. Every item has an offline gate with negative controls.
