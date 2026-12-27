@@ -130,7 +130,23 @@ The unchanged gates include:
 
 ## 6. Size and route caps (proposal for the owner's named OK)
 
-SIZES-TABLE
+Measured on the final code (server checks 28 Dec 2026 22:06Z, Node 20). Every other server check passed: build, sharp
+trace, stable key, fence, the 9 server-mode probes, and log-scan 0 findings.
+
+| Route | Measured | Cap today | Over | Proposed cap (owner OK by name) |
+|---|---|---|---|---|
+| `/(exam)/mock-tests/[id]/take/page` | 154,118 B | 153,088 B (149.5 KiB) | +1,030 B | **154,624 B (151.0 KiB)**, 506 B left |
+| `/(site)/mock-tests/[id]/result/page` | 145,740 B | 144,896 B (141.5 KiB) | +844 B | **146,432 B (143.0 KiB)**, 692 B left |
+| `css:/layout` (root CSS, every page) | 41,372 B | 41,369 B | +3 B | **41,472 B (40.5 KiB)**, 100 B left |
+
+- The Mistake Vault list and detail and the admin pattern page stay under their caps.
+- **Root CSS:** I first replaced every other new class with one main already uses (the column width inline, the palette
+  bar `w-6 mx-auto`, the result grid `xl:grid-cols-2`); that took it from +32 B to +3 B. The one class left is `xl:hidden`,
+  which hides the inline passage from 1280 px; nothing on main hides at that width. Avoiding it would mean deciding the
+  layout in JavaScript, which is more bytes and a flash on load.
+- **Console / result:** the new passage component and its logic. Loading it with `next/dynamic` only when a passage exists
+  was not used: it adds loader code to every mock, with or without a set.
+- WORKER-SIZE: measured at the push (cap 22,528 KiB, last deploy about 17.8 MB).
 
 ## 7. The DB turn (on the owner's "go DB")
 
