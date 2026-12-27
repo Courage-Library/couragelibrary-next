@@ -58,6 +58,11 @@ const PROBE = 'QA-SESSION-PROBE';
 // (26 Dec 2026, the first after 190): 44 s measured, cap 120 (2.5 x 44 = 110, min 120). Was a 60 s estimate with cap 180.
 // PASSAGE-GROUPS-P2A-LIVE (migration 192, dbtail after PASSAGE-GROUPS-P1-LIVE): never measured in CI → a 60 s ESTIMATE with
 // cap 180 (as P1 started); re-pin from the first dispatch after 192.
+// DBTAIL-HEADROOM (MOCK-RULES 2a, 27 Dec 2026): the three dbtail gates above that were pinned at their caps are re-pinned
+// from CI — the largest "PASS  NN s" of the three green dispatches 51924219083 / 51966411936 / 51990382704 (shard dbtail):
+// QUESTION-SUBTOPIC-MAP-LIVE 96 s (96 / 84 / 73), TAXONOMY-MERGE-FK-CLASSIFIED-LIVE 15 s (15 / 15 / 12), SEC-HARDEN-167-LIVE
+// 145 s (145 / 137 / 109). dbtail 34.3 -> 27.5 min pinned before PASSAGE-GROUPS-P2A-LIVE (60 s) joined, 28.5 min with it (the whole dbtail job took 20.5-24.3 min of 45 in those runs).
+// The caps (CAPS_PINNED), the 35 min budget and the 45 min timeout are unchanged.
 // TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE: never measured in CI (joined 2026-12-10, migration 168; db shard, before
 // EXAM-CATEGORIES-LIVE — dbtail has no room under 35 min) → its cap (240) is pinned.
 const MEASURED = {
@@ -68,12 +73,14 @@ const MEASURED = {
   'COURSE-UX-1-LIVE': 97, 'SYLLABUS-MAP-B1-LIVE': 63, 'SYLLABUS-MAP-B2-LIVE': 92, 'SYLLABUS-MAP-B3-READER-LIVE': 143,
   'SINGLE-SOURCE-LIVE': 55, 'EXAM-INTAKE-E1-LIVE': 220, 'EXAM-INTAKE-E2-LIVE': 56, 'TEST-CONTENT-155-LIVE': 47,
   'ADMIN-QA-EXCLUDE-LIVE': 11, 'PATTERN-INTAKE-P1-LIVE': 106, 'MOCK-SAFETY-LIVE': 56, 'SECTION-CHOICE-GROUP-LIVE': 85,
-  'SYLLABUS-ALIAS-GUARD-LIVE': 46, 'MOCK-MEDIUM-LIVE': 161, 'QUESTION-SUBTOPIC-MAP-LIVE': 240,
-  'PASSAGE-GROUPS-P1-LIVE': 44, 'PASSAGE-GROUPS-P2A-LIVE': 60, 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE': 180, 'SEC-HARDEN-167-LIVE': 240, 'LOGO-UX1-E2E': 79,
+  'SYLLABUS-ALIAS-GUARD-LIVE': 46, 'MOCK-MEDIUM-LIVE': 161, 'QUESTION-SUBTOPIC-MAP-LIVE': 96,
+  'PASSAGE-GROUPS-P1-LIVE': 44, 'PASSAGE-GROUPS-P2A-LIVE': 60, 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE': 15, 'SEC-HARDEN-167-LIVE': 145, 'LOGO-UX1-E2E': 79,
   'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE': 240,
   // QA-STUDENT-SHARED: measured in dbfree — 30 s (dispatch 49100136062), 34 s (dispatch 49088011771); the larger is pinned
   'LESSON-PERF-B3-LIVE': 34,
-  // MOCK-RULES 2a: never measured in CI (joined 2026-12-27, migration 193) — 4 s on a local copy; 30 s estimate pinned
+  // MOCK-RULES 2a: never measured in CI (joined 2026-12-27, migration 193) — 4 s on a local copy; 30 s estimate pinned.
+  // Its --pre run (193 applied inside the rolled-back transaction, laptop on a hotspot) took 179 s of its 180 s cap; CI runs
+  // it after the apply (no --pre). The first dispatch after 193 reports the real time and re-pins this value.
   'MOCK-RULES2A-LIVE': 30,
 };
 // set-up before the first gate (checkout, install, build, server start: 128 s in job 148469099987) + teardown, rounded up
