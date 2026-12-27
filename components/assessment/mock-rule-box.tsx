@@ -74,7 +74,7 @@ export function MockAttemptsPanel({
   const rankedId = attempts.find((a) => !a.practice)?.id ?? null;
   const fmtScore = (n: number | null) => (n === null ? "—" : Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, ""));
   return (
-    <section aria-labelledby="attempts-title" className="grid grid-cols-[minmax(0,1fr)] gap-4 rounded-card border border-cl-line bg-white p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)]" data-result-section="attempts">
+    <section aria-labelledby="attempts-title" className="grid grid-cols-[minmax(0,1fr)] gap-4 rounded-card border border-cl-line bg-white p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]" data-result-section="attempts">
       <div className="flex min-w-0 flex-col gap-2">
         {reattemptHref ? <ReattemptControl href={reattemptHref} /> : lock ? <MockLockBox code={lock} paymentsOpen={paymentsOpen} /> : null}
       </div>

@@ -237,8 +237,8 @@ export default async function MockTestInstructionsPage({ params, searchParams }:
             )}
           </CardContent>
 
-          {/* MOCK-RULES 2a: wraps on a phone — a lock message goes full width above "Back to mock tests" (wrap-reverse) */}
-          <CardFooter className="flex flex-wrap-reverse items-center justify-between gap-3 pt-6 border-t border-slate-100">
+          {/* MOCK-RULES 2a: on a phone the footer stacks — a lock message goes full width above "Back to mock tests" (column-reverse; classes already in the root CSS) */}
+          <CardFooter className="flex flex-col-reverse items-start gap-3 pt-6 border-t border-slate-100 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             <Link href="/mock-tests" prefetch={false} className="inline-flex">
               <Button variant="outline" size="md">
                 Back to mock tests
@@ -257,7 +257,7 @@ export default async function MockTestInstructionsPage({ params, searchParams }:
                 {decision === "PRACTICE" && data.availability.startable ? (
                   <ReattemptControl href={groups.length > 0 ? `/mock-tests/${data.test.id}?reattempt=1` : `/mock-tests/${data.test.id}/take?reattempt=1`} className="items-end text-right" />
                 ) : lockFor ? (
-                  <MockLockBox code={lockFor} paymentsOpen={paymentsOpen} className="w-full sm:max-w-sm" />
+                  <MockLockBox code={lockFor} paymentsOpen={paymentsOpen} className="w-full max-w-sm" />
                 ) : null}
               </div>
             ) : isInProgress ? (
@@ -274,7 +274,7 @@ export default async function MockTestInstructionsPage({ params, searchParams }:
                 {data.availability.message || "This mock test is not available right now."}
               </p>
             ) : startLocked && lockFor ? (
-              <MockLockBox code={lockFor} paymentsOpen={paymentsOpen} {...lockExtras} className="w-full sm:max-w-sm" />
+              <MockLockBox code={lockFor} paymentsOpen={paymentsOpen} {...lockExtras} className="w-full max-w-sm" />
             ) : askChoice ? (
               <Button type="submit" form="mock-choice-form" variant="default" size="lg" className="px-8 shadow-sm font-bold text-sm bg-primary-700 hover:bg-primary-800 text-white">
                 I Agree &amp; Start Test
