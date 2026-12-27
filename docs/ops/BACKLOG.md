@@ -1185,6 +1185,17 @@ Proposed: 2a Free/Pro limits (the launch condition, no builder change) → 2b ra
 auto-submit → 2d blueprint (after PASSAGE-GROUPS P2, 192, which owns `fn_mock_build` first) → 2c Global Rank + Rating +
 leaderboards. 13 owner questions in §8.
 
+**Owner, 27 Dec:**
+- Free limits get their own switch `FREE_LIMITS_ENABLED`, default OFF, flipped with payments go-live, never tied to the
+  paywall switch; CI tests both states.
+- #105 doc = `product/MOCK_RULES_FREE_PRO.md` (private docs repository).
+- Builder ownership accepted: PASSAGE-GROUPS P2 owns it; 2d waits for 192 on main.
+- 2a scoped.
+
+Report §8 now answers the 13 questions from the doc. §8.1 leaves R1–R12 for the owner, each with a recommendation.
+§10 is the 2a proposal: one migration, `fn_mock_attempt_decision`, `test_attempts.is_practice`, `topic_test_starts`,
+the drill window 20, mockup first. **Waits for the owner's OK; no code.**
+
 ## WORKER-SIZE-TRIM (owner, 2026-12-19): ≥ 1,500 KiB of worker headroom, no behaviour change — A + R + B1 BUILT (local), rebased on dc3cfa4d, waits release
 
 **Step 0 (main 25464ab5, CI 21,360 KiB):** 4,284 KiB of the worker were inlined Next manifests; 3,807 KiB of that were

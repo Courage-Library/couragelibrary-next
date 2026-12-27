@@ -2,12 +2,14 @@
 
 **Status: OPEN.** This is a report only. Nothing was built, no database was touched and no script that connects was run.
 Read on main `f901a337` (origin/main, 27 Dec 2026). Phase 1 is live (`dc3cfa4d`). Worktree `E:/cl-mock-rules-2`,
-branch `docs/mock-rules-2-step0`.
+branch `docs/mock-rules-2-step0`. **Update, 27 Dec:**
+- §9 records the owner's decisions;
+- §8 answers the open questions from the #105 doc;
+- §10 is the 2a build and migration proposal, which **waits for the owner's OK**.
 
-**Design source.** Decision #105 and the product doc MOCK_RULES_FREE_PRO. **That doc is not in the repository, and a
-Drive search did not find it.** This report works from the rule list in the Step 0 brief (27 Dec). Details that list
-does not give are open questions in §8. The code cites "decision 105" in `lib/assessment/ranking.ts:2`,
-`components/assessment/result-view-client.tsx:217` and `lib/settings/avatar.ts:6`.
+**Design source.** Decision #105, `product/MOCK_RULES_FREE_PRO.md` in the private docs repository (owner, 11 Dec 2026).
+§1–§7 were first written from the Step 0 brief; §8–§10 use the doc itself. The code cites "decision 105" in
+`lib/assessment/ranking.ts:2`, `components/assessment/result-view-client.tsx:217` and `lib/settings/avatar.ts:6`.
 
 **Headline.**
 1. **Today nothing on the server counts how much a Free student uses.** The only Free/Pro gate is the per-item
@@ -233,26 +235,217 @@ page is at 149.4 of 149.5 KiB.
 3. **Q1 and Q2 should be settled before 2a's Step 1.** Q2 decides whether a Free student at launch is limited while Pro
    cannot yet be bought.
 
-## 8. Open questions for the owner
+## 8. The 13 open questions, answered (27 Dec 2026)
 
-1. **The #105 doc.** Please add MOCK_RULES_FREE_PRO to the repo (`docs/product/`), so the gates can cite it. It is
-   needed for the Free vs Pro table details: what the result page shows Free vs Pro, the exact "archive", and the names
-   for weekly and All India mocks.
-2. **Limits vs the paywall switch.** Today every check opens when `paywall_enabled` is off, and `PRO_ENABLED` is false.
-   Should the Free limits apply at launch even while nobody can buy Pro? If yes, the limits need their own switch rather
-   than following the paywall switch (recommended: a separate `limits_enabled`, activated only after the code is on
-   production).
-3. **Drills.** #105 gives Free the latest 20 mistakes; today drills are PRO (blocked for Free once the paywall is on).
-   Make `MISTAKE_DRILLS` FREE with the 20 window in the RPC?
-4. **Daily papers repeat weekly.** Until 2d builds a fresh paper per day, is next week's same paper a re-attempt
-   (Pro-only, unranked)?
-5. **Topic tests, 3 a day.** Does a started set count, or a finished one? Do diagnostics count?
-6. **Sectional, 1 per subject.** Per exam or across exams? Ever, or per cycle?
-7. **Series, 1 mock.** Is a "series" the `test_series` table (no student route today) or a template/program?
-8. **Daily final.** After midnight, are attempts on a past occurrence refused (archive → Pro) or practice?
-9. **Rank stages vs the 30 floor.** Do stages replace `RANK_MIN_COHORT = 30` or sit above it?
-10. **Global Rank sources.** Mocks only, or practice too? Is "first try unique" across all sources?
-11. **Courage Rating.** The start value (1200?), K, a provisional period, and per exam or one global rating?
-12. **Builder ownership.** Do you confirm that PASSAGE-GROUPS P2 (192) owns `fn_mock_build` first, and that MOCK-RULES 2d
-    rebases on it?
-13. **Shortfall.** Keep `MOCK_SHORT` exact and only log it, or fill from the next difficulty and log?
+Sources: the owner's 27 Dec message and the #105 doc (cited by its section names). Questions still open after this are
+in §8.1.
+
+| # | Question | Answer | Source |
+|---|---|---|---|
+| 1 | The #105 doc | Found: `product/MOCK_RULES_FREE_PRO.md`, private docs repository | owner |
+| 2 | Limits vs the paywall switch | Own switch `FREE_LIMITS_ENABLED`, **default OFF** in production ("everything free during early access" stays true). The owner flips it at payments go-live. Never tied to the paywall switch. CI tests both states | owner |
+| 3 | Drills | Free: all mistakes saved and viewable, **drill the latest 20**. Pro: drill the whole vault + spaced revision | #105 "Mock types" |
+| 4 | Daily papers repeat weekly | Daily = "Free that day; afterwards in the Pro archive", one attempt, ranked. The weekly repeat is fixed in 2d (fresh paper and different questions per student, "Question selection"). Until 2d, each IST day is its own occurrence (today's behaviour). Per-occurrence ranking comes in 2b | owner + #105 "Daily Mock weekly cycle" |
+| 5 | Topic tests, 3 a day | "Topic Test — 10–20 Q on one topic (from Learn / Mistake Vault) — Free 3 per day, Pro unlimited". The doc does not say what counts (→ §8.1 R3) | #105 "Mock types" |
+| 6 | Sectional, 1 per subject | "Sectional Test — One subject — Free 1 per subject, Pro all". Per exam or ever is not said (→ §8.1 R4) | #105 "Mock types" |
+| 7 | Series | "Full Mock Series — Free: **first 1 of each series**, Pro: whole series". It is a specific mock, the first one, not "any one". In the code a series is an exam's full-length template; `fn_mock_in_full_series` (163:87-104) already uses that scope (→ §8.1 R5 for medium) | #105 "Mock types" |
+| 8 | After midnight | Past daily = Pro archive, as unranked practice. Free is refused | #105 "Daily Mock weekly cycle", "Rules for every mock" |
+| 9 | Rank stages vs the 30 floor | Stages: under 1,000 → "Rank #3 today" without "of N", plus the band, top 10 only; 1,000+ → band, number only for the top 100; 10,000+ → full. Thresholds are config. The doc has no minimum cohort (→ §8.1, 2b) | #105 "Rank display strategy" |
+| 10 | Global Rank sources | Every mock (daily, Sunday, All India, series, sectional, PYQ) **and topic tests**. First try only, each question once; re-attempts and drills never count. Tie → whoever reached the total earlier | #105 "Global Rank" |
+| 11 | Courage Rating | Per exam. Sunday Full Mock + All India (weighted higher), Elo-style. Unrated for the first 5 contests with percentile points (Top 5% +70 … bottom 50% −20). From the 6th contest it starts at 1,500 + those points. K and the All India weight are not given (→ §8.1, 2c) | #105 "Courage Rating" |
+| 12 | Builder ownership | **Accepted:** PASSAGE-GROUPS P2 (192) owns the builder. 2a, 2b and 2c don't touch it. 2d starts after 192 is on main | owner |
+| 13 | Shortfall | Borrow from the neighbouring level (Hard → Medium → Easy), never skip a question, log the shortfall (2d) | #105 "Difficulty mix" |
+
+**Things the #105 doc adds that the first draft of §1 missed (no change to 2a).**
+- **Names.** Daily Mock · Subject Day (Mon–Thu), Daily Mock · Combo Day (Fri–Sat), Sunday Full Mock (the Sunday
+  daily), Courage All India Mock, Full Mock Series, Sectional Test, Previous Year Paper, Topic Test, Mistake Drill and
+  Current Affairs 10.
+- **The weekly mock is the Sunday daily**, not a separate product.
+- **The All India Mock is monthly:** the last day of the month, 11:00 IST, late entry to 11:15, results at 13:00, a
+  certificate, then the Pro archive as practice.
+- **The daily window is 05:00–24:00 IST.**
+- Result split: Free gets score, accuracy, sections, solutions, weak topics and position. Pro adds percentile, time per
+  question, topper comparison and rank prediction.
+- Every new attempt shuffles question and option order.
+- Fair play: ignore very short blurs, show "1 of 3", never lose saved answers, and it applies on phones.
+- COINS_SYSTEM: "Pro re-attempts earn nothing".
+- Calibration: 30+ **first** attempts; over 70% correct = Easy, 40–70% = Medium, under 40% = Hard.
+
+### 8.1 Still open for the owner
+
+**For 2a (needed before the build):**
+
+| # | Question | Recommendation |
+|---|---|---|
+| R1 | **What does switch OFF mean?** (a) everyone is treated as Pro: re-attempts as practice and the daily archive for all; or (b) exactly today's behaviour | **(a).** It is what "everything free during early access" says, and it runs the Pro paths in production before payments. It is still a visible change at release: full mocks get a "Re-attempt (practice, unranked)" button for everyone |
+| R2 | **The daily window 05:00–24:00 IST.** Enforce it in 2a? It is a live rule for everyone, not a Free limit, so it would not sit behind the switch | Yes, in 2a, for everyone. Before 05:00 = not open yet; yesterday's paper is the archive |
+| R3 | **What counts as a topic test?** | A Topic Test set counts when it is **served** (started), not when finished; "Practice again" is a new set. The exam diagnostic and the practice block on a mock's result page do not count. The day is the IST date |
+| R4 | **Sectional, 1 per subject: scope** | Per (exam, subject), ever. Any started attempt counts, an abandoned one too; otherwise abandon-and-switch is a way around it |
+| R5 | **Series "first 1": per medium?** | Yes: the first published mock (by `published_at`, then `created_at`) of each full-length template **per medium**, so a Hindi-medium student gets the first Hindi mock |
+| R6 | **PYQ** | No Previous Year Paper product exists yet (`pyq_shift` is unused). Build the limit now for `pyq_shift`, 1 per exam: it limits nothing until papers exist |
+| R7 | **Current Affairs 10** | Free in both columns, so it is exempt from every limit, past days included |
+| R8 | **Drills at go-live** | Today `FEATURE MISTAKE_DRILLS` is PRO, so it blocks Free once the paywall is on. At payments go-live the admin sets it to FREE on /admin/access, in the same step as flipping the switch; the latest-20 window then keeps the Pro part. This is a policy row, not a migration, and DEPLOY-BEFORE-ACTIVATE applies |
+| R9 | **"Latest 20"** | The 20 most recent vault entries by `last_mistake_at` that are not yet mastered |
+| R10 | **Practice re-attempts and rewards** | No coins (COINS_SYSTEM) and no streak day. Wrong answers still go to the Mistake Vault |
+| R11 | **Shuffle** | 2a re-attempts keep the same order. The #105 shuffle goes with 2d (it must move a passage set as one block, the PASSAGE-GROUPS standing rule) |
+| R12 | **Result-page Free/Pro split** (percentile, time per question, topper comparison) | Not in the owner's 2a scope. Recommended with 2b (the rank display stages change the same block) |
+
+**For later phases (not needed for 2a):**
+- 2b: keep a minimum cohort under the stages or not?
+- 2c: Elo K and the All India weight; Global Rank "This month" tab timing.
+- The All India Mock certificate (#105 links it to badges and the certificate system).
+
+## 9. Owner decisions (27 Dec 2026)
+
+- **Q2:** own switch `FREE_LIMITS_ENABLED`, default OFF in production, flipped by the owner with payments go-live,
+  never tied to the paywall switch, CI tests both states.
+- **Q1:** the #105 doc is `product/MOCK_RULES_FREE_PRO.md` (private docs repository).
+- **Ownership accepted:** PASSAGE-GROUPS P2 owns the builder (192). 2a, 2b and 2c don't touch it. 2d (blueprint,
+  difficulty mix, freshness including the weekly repeat of daily papers) starts after 192 is on main.
+- **2a scope:**
+  - server-side Free limits per #105, behind the switch: series 1, sectional 1 per subject, PYQ 1 per exam, topic tests
+    3 a day, drill the latest 20, daily that day only for Free with the archive for Pro;
+  - Pro re-attempts as unranked practice (the one-submitted-attempt rule is fixed for Pro only);
+  - the first attempt stays the only ranked one;
+  - plain upgrade messages, mockup first (#127);
+  - migration number assigned at release;
+  - **no code before the owner's OK.**
+
+## 10. Phase 2a proposal: Free limits + Pro re-attempts (waits for the owner's OK)
+
+Branch `feat/mock-rules-2a` in a new worktree off main, after the OK. Nothing in it touches the builder
+(`fn_mock_build`, `fn_mock_eligible_counts`, `fn_mock_publish`, `pattern_sections`).
+
+### 10.1 The switch
+- **Where it lives.** `access_settings.free_limits_enabled boolean NOT NULL DEFAULT false`, called `FREE_LIMITS_ENABLED`
+  in the admin, the docs and the gates.
+- **Why a database column and not a Worker variable:** the limits are enforced by the attempt trigger and the RPCs, and
+  they cannot read Worker variables. A Worker variable would also let the app and the database disagree.
+- **Who writes it:** only a new SECURITY DEFINER `fn_set_free_limits_enabled(boolean)`, admin + MFA, with an audit row,
+  the same write path as the paywall switch. It gets a second switch on /admin/access with its own label, and **no
+  link** to the paywall switch.
+- **Default OFF.** The migration only adds the column (false). The owner flips it at payments go-live
+  (DEPLOY-BEFORE-ACTIVATE: code on production first).
+
+### 10.2 One rule, in the database
+"Free-limited" = the switch is ON **and** `fn_has_pro(user)` is false. With the switch OFF, everyone is treated as Pro
+(R1 a).
+
+`fn_mock_attempt_decision(p_user uuid, p_mock uuid) → text`. It is SECURITY DEFINER, service-role only, and it is the
+one place the attempt rules live. The trigger enforces it; the pages call it read-only to show the right button or
+message.
+
+| Mock kind (from the template) | No submitted attempt yet | Already submitted |
+|---|---|---|
+| Daily (`daily` / `daily_sectional` type or a `-daily-` slug), **its own IST day, 05:00–24:00** (R2) | `RANKED` | Same day: `REFUSED_ONE_ATTEMPT` (everyone; #105 "Daily … one attempt") |
+| Daily, **any other day or time** (the archive) | Free-limited: `REFUSED_ARCHIVE_PRO`. Otherwise `PRACTICE` | Free-limited: `REFUSED_ARCHIVE_PRO`. Otherwise `PRACTICE` |
+| Current Affairs 10 (`ca-daily-quiz-template`) | `RANKED` (today's per-day rule; exempt, R7) | as today |
+| Full Mock Series (`full_length`, not daily) | Free-limited and not the first mock of the template for this medium (R5): `REFUSED_SERIES_PRO`. Otherwise `RANKED` | Free-limited: `REFUSED_REATTEMPT_PRO`. Otherwise `PRACTICE` |
+| Sectional Test (`sectional` type, **not** a `-daily-` slug) | Free-limited and another sectional mock of the same exam + subject already started (R4): `REFUSED_SECTIONAL_LIMIT`. Otherwise `RANKED` | as the row above |
+| Previous Year Paper (`pyq_shift`) | Free-limited and another PYQ mock of the same exam already started: `REFUSED_PYQ_LIMIT`. Otherwise `RANKED` | as the row above |
+| Any other kind | `RANKED` | as the row above |
+
+How the codes are used:
+- `RANKED` and `PRACTICE` let the insert through.
+- `PRACTICE` sets the new column **`test_attempts.is_practice = true`**. It is written only by the trigger and can never
+  be changed afterwards; existing rows stay false.
+- The existing access-policy check (`canAccess`, the paywall tier) and the readiness check still run first, unchanged.
+- **Sectional stops being "daily":** a stand-alone Sectional Test gets one ranked attempt like any mock. The daily
+  program's single-subject days keep their `-daily-` slugs, so they stay daily (`lib/utils.ts:93-108` maps them to
+  `sectional`).
+
+### 10.3 Database changes (one migration; number at release)
+- **Columns:**
+  - `access_settings.free_limits_enabled` (default false);
+  - `test_attempts.is_practice` (default false, immutable).
+- **Table:** `topic_test_starts` (user, topic, IST date, at). RLS: a student reads their own rows only; writes only
+  through the function below.
+- **New functions (SECURITY DEFINER, +4 on the SECDEF allow-list and pins):**
+  - `fn_free_limited(user)`;
+  - `fn_mock_attempt_decision(user, mock)`;
+  - `fn_start_topic_test(topic)`: runs as `auth.uid()`; refuses `TOPIC_LIMIT` at the 4th set of the IST day when
+    Free-limited, else records the start;
+  - `fn_set_free_limits_enabled(boolean)`.
+- **New bodies:**
+  - `trg_enforce_mock_attempt_lifecycle`: calls the decision, raises its code, sets `is_practice`. It keeps the advisory
+    locks and the "one in-progress attempt" rule. Practice attempts are not held to the one-per-day rule.
+  - `fn_generate_mistake_drill`: when Free-limited, candidates are only the latest 20 (R9). The feature check inside
+    stays as it is.
+- **Rollback file:** it states its chain (ROLLBACK-CHAIN-1) and restores the 065 trigger body and the 147 drill body.
+- Types are regenerated.
+
+### 10.4 App changes (server first; the UI is plain text)
+- **`startOrResumeAttempt`** (`services/assessment.service.ts:1214`):
+  - it returns a typed refusal code instead of `null`;
+  - the app-side "a submitted attempt exists → stop" (`:1302-1308`) is removed, because the decision function decides;
+  - a `PRACTICE` decision creates the practice attempt.
+- **Ranking** (`lib/assessment/ranking.ts`): an `is_practice` attempt is never ranked, even if it is the student's first
+  submitted attempt of that mock (a Pro archive attempt). The first-attempt-only rule stays.
+- **Submit:** no coins and no streak for `is_practice` (R10). The "Practice attempt, unranked" note also shows for
+  `is_practice`.
+- **Mock page / instructions:** Start, or "Re-attempt (practice, unranked)", or one plain upgrade message per refusal
+  code. The take page never sees a refused start: it goes back to the mock page with the code.
+- **Practice** (`app/(site)/practice/session/page.tsx`): calls `fn_start_topic_test` before it serves a Topic Test set,
+  and shows the limit message on `TOPIC_LIMIT`. The answer check (`fn_check_practice_answer`) is unchanged, so lessons
+  and other callers are not affected.
+- **Drill page:** a one-line note when the window applies. `MistakeService` mirrors the 20 window in its candidate read.
+- **/admin/access:** the `FREE_LIMITS_ENABLED` switch.
+- **Not in 2a:** the dead "Edit Quotas" screen. A backlog entry is proposed to retire it.
+
+### 10.5 Mockup first (#127): phone + desktop, before any code
+1. Mock page, Free, one state per refusal code. Draft copy, plain:
+   - "Re-attempts are part of Pro."
+   - "This Daily Mock was for Monday. Past Daily Mocks are in the Pro archive."
+   - "Free includes the first mock of each Full Mock Series."
+   - "Free includes 1 Sectional Test per subject."
+   - "Free includes 1 Previous Year Paper per exam."
+   - Each with one "See Pro" link.
+2. Pro (and everyone while the switch is OFF): the "Re-attempt (practice, unranked)" button on the mock page and the
+   result page.
+3. Practice, 4th Topic Test of the day: "Free includes 3 Topic Tests a day. More tomorrow, or unlimited with Pro."
+4. Mistake Drill note: "Drilling your latest 20 mistakes. Pro drills your whole vault."
+5. /admin/access: the new switch next to the paywall switch, with the two shown as separate.
+
+### 10.6 Gates
+- **New: MOCK-RULES2A (offline).**
+  - A pure mirror of the decision table, both switch states, every code.
+  - Sectional with a `-daily-` slug stays daily.
+  - The archive by IST day and window.
+  - Ranking excludes `is_practice`; no coins or streak on practice.
+  - A static pin: no Free/Pro attempt rule outside the two SQL functions.
+  - The refusal codes the pages map.
+- **New: MOCK-RULES2A-LIVE (CI live job, shard db).**
+  - Each case runs in **one rolled-back transaction** that sets the switch ON or OFF **inside** it. Other sessions never
+    see the change, so production stays OFF and the shared database is safe. That is how CI tests both states.
+  - Cases: Free vs Pro QA accounts; every refusal code; `is_practice` set and immutable; topic-test 4th refusal; drill
+    window 20.
+  - Like every signed-in check, it runs only in CI.
+- **Pins that move:** SECDEF-RATCHET and the SECDEF-total pins (+4); MOCK-RULES1-P1 (practice rows).
+- **Live gates of the changed functions, run locally first, one at a time** (`--pre` before the apply; found with
+  grep):
+  - drill: `scripts/live/test_pay1_b3.cjs`, `scripts/live/test_pay1_revoke.cjs`;
+  - `access_settings`: `scripts/live/test_pay1_b2a.cjs`, `scripts/live/test_lesson_perf_b3.cjs`;
+  - the attempt trigger: `scripts/live/test_pay1_b2b.cjs`, `scripts/live/test_security_hardening_167_live.cjs`, plus the
+    attempt-inserting live gates `test_mock_medium_live`, `test_section_choice_group_live`, `test_pay1_b6`,
+    `test_privacy1_181`, `test_content_purge_169_live` and `test_flags_live`.
+- **Offline re-runs:** PAY1-B3, DRILL1, F2-practice, MOCK-SAFETY, RESULT-SEC-1, LEADERBOARD-GATE-1, then the full
+  offline list.
+
+### 10.7 Release
+- It touches the STRICT area, the database and entitlement. The steps:
+  1. backup (resilient) + one TLS check;
+  2. dry-run → apply → verify → ledger;
+  3. push only on "release" (offline N/N);
+  4. deploy + smoke;
+  5. **one live dispatch**.
+- The switch stays OFF at release. Under R1 (a), the only visible change at release is the practice re-attempt for
+  everyone.
+- At payments go-live the owner flips `FREE_LIMITS_ENABLED` and sets `MISTAKE_DRILLS` to FREE (R8) in the same step.
+- **Size (estimate):** +5–15 KiB of Worker; the take page is not changed. **Watch:** the result page sits at its cap
+  (144,896 B in `scripts/ci/route-js-budget.json`). The re-attempt button there may need a cap raise; it is measured at build time and asked before
+  any raise.
+
+### 10.8 What the owner is asked
+- An OK on this proposal.
+- Answers to **R1–R12** (§8.1); each has a recommendation, so "as recommended" is enough.
+- After that: the mockup (§10.5) for #127, then the build. No code before both.
