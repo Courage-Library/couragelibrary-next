@@ -753,3 +753,29 @@ Side effect of fix 1: on a phone, every mock's Start button now sits above "Back
   @/lib/taxonomy/normalize" while that file exists. Run alone right after, the gate passed 10/10. It is a non-security gate
   that failed once under the full list's load. The lane does not touch the files it loads. If it fails again in the
   pre-push run, it goes to the backlog under SPEED-RULES-1.
+
+### 11.8 Rebased onto main b9037390 (28 Dec 2026, owner: "freeze lifted … build 2a in your worktree now, offline only")
+- The 13 lane commits now sit on `b9037390` (16 new main commits: lesson-embed, CI-HYGIENE-1, QS-MFASESSIONGONE-400,
+  ADMIN-POLISH and others). Backup of the old tip: local branch `backup/mock-rules-2a-pre-rebase-25ffe6e5`.
+- **Conflicts (both sides kept):** `docs/ops/BACKLOG.md` (new entries at the top on both sides);
+  `ci-speed1-gate-pin.json` (ADMIN-POLISH / CI-HYGIENE-1 gates + MOCK-RULES2A, ONBOARD-FIX-1-B-LIVE + MOCK-RULES2A-LIVE);
+  `test_ci_scripts.cjs` CANON (MOCK-RULES2A-LIVE after SEC-HARDEN-167-LIVE, as before); `route-js-budget.json` note
+  (the ADMIN-POLISH css note + this lane's result-page note). `test_ci_lean2_db_shards.cjs` merged cleanly: main's
+  QA-SESSION-PROBE cap 180 s + this lane's DBTAIL-HEADROOM pins.
+- **Root CSS, after ADMIN-POLISH (41,368 of 41,369 B):** the lane's three new classes made it 41,392 B (+23 over). Not
+  raised. They were swapped for classes the root CSS already has (commit `e997be85`): the mock footer
+  `flex-wrap-reverse` → `flex-col-reverse` + `sm:flex-row sm:flex-wrap`; the lock box `sm:max-w-sm` → `max-w-sm` (still
+  full width on a phone); the attempts card's side column 360 px → `22rem` (352 px). Now **css:/layout 41,368 B = main
+  (+0 B)**, result page 144,902 B (cap 144,999), drill 137,715 B, `/mock-tests/[id]` 118,038 B.
+- **New security-gate classification, named for the owner's OK** (commit `7d015805`): CI-HYGIENE-1's
+  `scripts/live/gate-classes.json` must list every live gate (GATE-LOG-ALWAYS G-8). MOCK-RULES2A-LIVE is listed as
+  **security** (owner-only switch with MFA, the new SECDEF, entitlement, the immutable practice flag): a non-zero exit
+  = stop and ask, never retried. Unlisted gates were already treated as security, so nothing behaves differently.
+  Security 49 → 50.
+- **Checks on the rebased lane (no DB):** tsc 0; server checks, all 4 modes, fixed CI key: every probe PASS,
+  ROUTE-JS-BUDGET PASS (101 routes); screenshots re-taken on the fixture build, 32/32 HTTP 200 (phone footer unchanged:
+  the lock message full width above "Back to mock tests"); **offline list 275/275 on a quiet machine** (`7d015805`).
+  The first full run was 274/275 (G-8 above).
+- Still waiting: 192 (PASSAGE-GROUPS) applied and verified → the full DB sequence for 193 on "go DB". The switch stays
+  OFF. MOCK-RULES2A-LIVE has not run against the live DB since the rebase (no DB work allowed now); it runs in the DB
+  sequence.
