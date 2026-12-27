@@ -65,7 +65,9 @@ Options (owner decides):
 - Recommendation: A now (it is the smaller change and fixes the cancellations); B only if the job keeps passing 15 min.
 Gate: whatever the choice, CI-SPEED-1-B / DEPLOY-GATE-1 must still pin the job names the deploy waits for.
 
-## CI-HYGIENE-1 (owner, 2026-12-27): six CI / script items in one lane (BUILT, local on ci/ci-hygiene-1; waits for the owner's named OKs and "release")
+## CI-HYGIENE-1 (owner, 2026-12-27): six CI / script items in one lane (BUILT, local on ci/ci-hygiene-1; owner OK 27 Dec on all 6 security-gate changes by name; push frozen — after the lesson-embed lane, then ONE dispatch)
+
+Owner 27 Dec (#175): approved by name — RLS at REPEATABLE READ, SECDEF-S2-1 own-room counts + 3 controls, the SECDEF-RATCHET "replaces" rule, the same rule in EXAM-LOGO-1-LIVE A-1 / PUBLISH-CONFIRM-LIVE, the ONBOARD-FIX-1-B-LIVE split, gate-classes.json (neither list = security). SECDEF-S2-1: the first local run was 6/7 (its own new control: COINS-FREEZE 112 makes fn_award_gamification_reward write nothing; the control now inserts directly); the one approved rerun passed 7/7. Push order once the freeze lifts: the lesson-embed lane first (with the P1 gate count fix), then these commits, then ONE dispatch (live=true, admin_mfa=true) for both. QA-SESSION-PROBE QS-MFASESSIONGONE-400 (nightly 52030159159) blocks until its own lane explains it or the owner overrides it by name.
 
 CI + scripts only: no app code, no DB write, no migration. Every item has an offline gate with negative controls.
 1. **WHOLE-COUNT-RACES (HIGH items).**
