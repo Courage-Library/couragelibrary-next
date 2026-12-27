@@ -12,6 +12,7 @@ import { NoGlassZone } from "@/components/ui/no-glass-zone";
  *     server would refuse a fake attempt id regardless (not the caller's attempt)
  * Query: ?remaining=<seconds> (default 3600) · ?answered=<n> answered questions to start with · ?long=1 a long passage first
  *        ?underline=1 the [[u]] marks in questions 1-3 (UNDERLINE-RENDER)
+ *        ?passage=1 questions 81-85 (English) are ONE reading set (PASSAGE-GROUPS P2a); the attempt opens on question 81
  */
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,14 @@ const MARKED: Record<number, { text: string; options: string[] }> = {
   3: { text: "Which tag is wrong? <script>window.__pwned = 1</script> [[u]]<img src=x onerror='window.__pwned = 1'>[[/u]]", options: ["<img src=x onerror='window.__pwned = 1'>", "<b>bold</b>", "[[u]]<script>window.__pwned = 1</script>[[/u]]", "None"] },
 };
 
-function questions(long: boolean, answered: number, underline: boolean): ActiveTestQuestion[] {
+/** PASSAGE-GROUPS P2a (?passage=1): a synthetic reading set, questions 81-85 */
+const SET_FROM = 81;
+const SET_N = 5;
+const SET_PASSAGE = Array.from({ length: 6 }, (_, i) =>
+  `${i === 0 ? "The village market opened before sunrise. " : ""}Paragraph ${i + 1}. Traders arranged their fruit in long rows while the boatmen tied their boats along the river bank; by noon the square was full, and the [[u]]prices[[/u]] changed with every new cart that arrived from the hills. `,
+).join("\n\n");
+
+function questions(long: boolean, answered: number, underline: boolean, passage = false): ActiveTestQuestion[] {
   const out: ActiveTestQuestion[] = [];
   let order = 1;
   for (const s of SECTIONS) {
@@ -53,6 +61,7 @@ function questions(long: boolean, answered: number, underline: boolean): ActiveT
         negativeMark: 0.5,
         options: ["A", "B", "C", "D"].map((key, i) => ({ key, text: (underline && MARKED[o]?.options[i]) || `Option ${key} for question ${o}` })),
         savedAnswer: o <= answered ? { selectedOption: "A", isMarkedForReview: false, timeSpentSeconds: 10 } : undefined,
+        ...(passage && o >= SET_FROM && o < SET_FROM + SET_N ? { passage: { group: "p1", position: o - SET_FROM + 1, count: SET_N } } : {}),
       });
     }
   }
@@ -74,9 +83,10 @@ export default async function ExamFixturePage({ searchParams }: { searchParams: 
     startedAt: new Date().toISOString(),
     remainingSeconds: num("remaining", 3600),
     sections: SECTIONS.map(({ id, name }) => ({ id, name })),
-    questions: questions(sp.long === "1", num("answered", 0), sp.underline === "1"),
-    resumeOrder: 1,
-    visitedOrders: [1],
+    questions: questions(sp.long === "1", num("answered", 0), sp.underline === "1", sp.passage === "1"),
+    ...(sp.passage === "1" ? { passages: { p1: { kind: "reading" as const, title: "The village market", text: SET_PASSAGE } } } : {}),
+    resumeOrder: sp.passage === "1" ? SET_FROM : 1,
+    visitedOrders: [sp.passage === "1" ? SET_FROM : 1],
   };
   return (
     <NoGlassZone>
