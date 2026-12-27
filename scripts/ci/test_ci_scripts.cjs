@@ -276,7 +276,7 @@ test('C-14 run-quiet passes a wrapped gate\'s "--self-test" to the gate (it must
   return 'gate executed with its flag';
 });
 
-test('C-15 every job has timeout-minutes (CI-FIX-1: offline 15 · server-checks 20 · live-journeys 45 · scope 5; CI-SPEED-1 + CI-DB-SHARD-BUDGET + CI-LEAN-2: live-gates per shard db 45 · dbfree 20 · security 27 · pages 20; live-gates-tail dbtail 45)', () => {
+test('C-15 every job has timeout-minutes (CI-FIX-1 + OFFLINE-JOB-HEADROOM: offline 20 · server-checks 20 · live-journeys 45 · scope 5; CI-SPEED-1 + CI-DB-SHARD-BUDGET + CI-LEAN-2: live-gates per shard db 45 · dbfree 20 · security 27 · pages 20; live-gates-tail dbtail 45)', () => {
   const w = fs.readFileSync(path.join(ROOT, '.github/workflows/ci-gates.yml'), 'utf8');
   const jobsAt = w.indexOf('\njobs:\n');
   assert(jobsAt > 0, 'no jobs block');
@@ -288,7 +288,8 @@ test('C-15 every job has timeout-minutes (CI-FIX-1: offline 15 · server-checks 
   // ≈ 31 min of job (28.4 / 29.0 min pinned gate time) → 45 each (≥ 15 % headroom; never above the old 52)
   // Q5-TIMEOUT (owner 2026-12-12): dbfree 10 → 15 (CONTENT-PURGE-169-LIVE joined; ≈ 10.1 min of job → 67 %)
   // RBAC-FIX (dispatch 50631466351): dbfree 15 → 20 (RBAC-178-LIVE ~150 s in CI; PAY1-B3-LIVE / CONTENT-PURGE-169-LIVE were cut off)
-  const want = { offline: 15, 'server-checks': 20, 'live-journeys': 45, 'live-gates': 'db 45 · dbfree 20 · security 27 · pages 20', 'live-gates-tail': 'dbtail 45', scope: 5 };
+  // OFFLINE-JOB-HEADROOM (owner 2026-12-27): offline 15 → 20 (10–14 min of job; nightly 52030159159 cut off at 15.1)
+  const want = { offline: 20, 'server-checks': 20, 'live-journeys': 45, 'live-gates': 'db 45 · dbfree 20 · security 27 · pages 20', 'live-gates-tail': 'dbtail 45', scope: 5 };
   const got = {};
   for (const b of blocks) {
     const name = b.match(/^ {2}([a-z][\w-]*):/)[1];

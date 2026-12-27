@@ -83,7 +83,8 @@ jobs:
     needs: scope
     runs-on: ubuntu-24.04
     # CI-FIX-1: every job has a hard limit so a run can never hang for hours (green: offline ~1 min)
-    timeout-minutes: 15
+    # OFFLINE-JOB-HEADROOM (owner 2026-12-27): 15 → 20 — 272 gates take 10–14 min; nightly 52030159159 was cut off at 15.1
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (node24)
         with:

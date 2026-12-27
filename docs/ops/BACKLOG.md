@@ -49,7 +49,7 @@ pair, so no job's verify can delete another job's session.
 - **Proof:** a full live dispatch (admin_mfa=true) and the next nightly with QA-SESSION-PROBE `warns 0` in all six
   places. Security lane: the owner's OK by name for the gate changes, then "release", then one live dispatch.
 
-## OFFLINE-JOB-HEADROOM (owner, 2026-12-27 — found in CI-HYGIENE-1; separate from that lane): the CI offline job runs out of time (OPEN)
+## OFFLINE-JOB-HEADROOM (owner, 2026-12-27 — found in CI-HYGIENE-1; separate from that lane): the CI offline job runs out of time (owner chose A 27 Dec: limit 15 → 20, BUILT locally in its own commit on ci/ci-hygiene-1, pushed with that lane; B not done)
 
 What happened: nightly 52030159159 (27 Dec, f901a337) cancelled the `offline` job at its 15-minute limit
 (`timeout-minutes: 15`, ci-gates.yml). Recent offline job times: push 52021244267 10.2 min, push 52000313980 10.6 min, push
