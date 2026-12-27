@@ -314,6 +314,8 @@ export class CurrentAffairsValidationService {
   ): Promise<GateValidationReport> {
     const errors: string[] = [];
     const warnings: string[] = [];
+    // CA-7.5a: a DB read that failed is counted (typed), so a caller can tell "could not check" from "rejected".
+    let readFailures = 0;
 
     // 1. Validate Taxonomy Nodes
     if (!payload.taxonomyMappings || payload.taxonomyMappings.length === 0) {
@@ -341,6 +343,7 @@ export class CurrentAffairsValidationService {
             errors.push(`Taxonomy node ID "${tm.taxonomyNodeId}" does not exist in canonical_taxonomy_nodes.`);
           }
         } catch (e: unknown) {
+          readFailures++;
           const msg = e instanceof Error ? e.message : String(e);
           errors.push(`Error verifying taxonomy node "${tm.taxonomyNodeId}": ${msg}`);
         }
@@ -367,6 +370,7 @@ export class CurrentAffairsValidationService {
             errors.push(`Exam ID "${em.examId}" does not exist in canonical exams registry.`);
           }
         } catch (e: unknown) {
+          readFailures++;
           const msg = e instanceof Error ? e.message : String(e);
           errors.push(`Error verifying exam "${em.examId}": ${msg}`);
         }
@@ -393,6 +397,7 @@ export class CurrentAffairsValidationService {
             errors.push(`Question ID "${qm.questionId}" does not exist in canonical Question Bank.`);
           }
         } catch (e: unknown) {
+          readFailures++;
           const msg = e instanceof Error ? e.message : String(e);
           errors.push(`Error verifying question "${qm.questionId}": ${msg}`);
         }
@@ -422,6 +427,7 @@ export class CurrentAffairsValidationService {
             errors.push(`Learning document "${lm.learningDocumentId}" is not PUBLISHED (status ${docRow.status}).`);
           }
         } catch (e: unknown) {
+          readFailures++;
           const msg = e instanceof Error ? e.message : String(e);
           errors.push(`Error verifying learning document "${lm.learningDocumentId}": ${msg}`);
         }
@@ -434,6 +440,7 @@ export class CurrentAffairsValidationService {
       passed: errors.length === 0,
       errors,
       warnings,
+      details: { readFailures },
     };
   }
 
@@ -450,6 +457,7 @@ export class CurrentAffairsValidationService {
   ): Promise<GateValidationReport> {
     const errors: string[] = [];
     const warnings: string[] = [];
+    let readFailures = 0; // CA-7.5a: typed "could not check" (never a pass)
 
     try {
       // 1. Check exact checksum match in versions
@@ -491,6 +499,7 @@ export class CurrentAffairsValidationService {
         );
       }
     } catch (e: unknown) {
+      readFailures++;
       const msg = e instanceof Error ? e.message : String(e);
       errors.push(`Error checking duplicate hashes: ${msg}`);
     }
@@ -501,7 +510,7 @@ export class CurrentAffairsValidationService {
       passed: errors.length === 0,
       errors,
       warnings,
-      details: { checksumSha256: checksum },
+      details: { checksumSha256: checksum, readFailures },
     };
   }
 
@@ -513,7 +522,7 @@ export class CurrentAffairsValidationService {
     db?: DbQueryInterface,
     excludeArticleId?: string
   ): Promise<ComprehensiveGateReport> {
-    const activeDb = db || createDefaultDbAdapter();
+    const activeDb = db || createGateDbAdapter(); // CA-7.5a: fail closed
     const allErrors: string[] = [];
     const allWarnings: string[] = [];
     const gates: Record<string, GateValidationReport> = {};
@@ -639,6 +648,58 @@ export function createDefaultDbAdapter(): DbQueryInterface {
       } catch {
         return { rows: [] };
       }
+    },
+  };
+}
+
+/**
+ * CA-7.5a: the adapter the five gates use when no pg client is passed (fail closed). A read error, or a query this
+ * adapter does not know, THROWS. createDefaultDbAdapter (above; still used by the daily quiz, unchanged here) returns
+ * no rows for every error and every unknown query, so through it a failed duplicate check (gate 5) looked like "no
+ * duplicate" and passed. The gates catch the throw, count it (details.readFailures) and fail.
+ */
+export function createGateDbAdapter(): DbQueryInterface {
+  const fail = (code: string | undefined) =>
+    Object.assign(new Error(`CA_GATE_READ_FAILED${code ? ' (' + code + ')' : ''}`), { dbCode: code || undefined, errorCode: 'GATE_READ_FAILED' });
+  return {
+    async query(sql: string, params?: unknown[]): Promise<{ rows: unknown[] }> {
+      const { createAdminServerSupabaseClient } = require('@/lib/supabase/server');
+      const supabase = createAdminServerSupabaseClient();
+      const rows = (r: { data: unknown[] | null; error: { code?: string } | null }) => {
+        if (r.error) throw fail(r.error.code);
+        return { rows: r.data || [] };
+      };
+
+      if (sql.includes('canonical_taxonomy_nodes WHERE id = $1')) {
+        return rows(await supabase.from('canonical_taxonomy_nodes').select('id, slug, name').eq('id', params?.[0]));
+      }
+      if (sql.includes('exams WHERE id = $1')) {
+        return rows(await supabase.from('exams').select('id, slug, title').eq('id', params?.[0]));
+      }
+      if (sql.includes('questions WHERE id = $1')) {
+        return rows(await supabase.from('questions').select('id').eq('id', params?.[0]));
+      }
+      if (sql.includes('learning_documents WHERE id = $1')) {
+        return rows(await supabase.from('learning_documents').select('id, status').eq('id', params?.[0]));
+      }
+      if (sql.includes('current_affairs_article_versions WHERE checksum_sha256 = $1')) {
+        return rows(await supabase.from('current_affairs_article_versions').select('id, article_id, version_number, status').eq('checksum_sha256', params?.[0]).limit(1));
+      }
+      if (sql.includes('current_affairs_articles a') && sql.includes('news_date = $1')) {
+        const r = await supabase
+          .from('current_affairs_articles')
+          .select('id, slug, current_affairs_article_versions(headline)')
+          .eq('news_date', params?.[0])
+          .eq('category', params?.[1]);
+        const { rows: data } = rows(r);
+        const want = String(params?.[2] ?? '').toLowerCase();
+        const matched = (data as Array<{ current_affairs_article_versions?: Array<{ headline?: string | null }> | null }>).filter((row) => {
+          const v = row.current_affairs_article_versions?.[0];
+          return !!v && typeof v.headline === 'string' && v.headline.toLowerCase() === want;
+        });
+        return { rows: matched };
+      }
+      throw fail('UNSUPPORTED_QUERY');
     },
   };
 }

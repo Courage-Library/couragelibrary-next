@@ -229,6 +229,15 @@ export interface DraftCreationResult {
   checksumSha256: string;
   gateReport: ComprehensiveGateReport;
   error?: string;
+  /**
+   * CA-7.5a: stable, typed failure code (the retry policy reads this, never the error text).
+   * GATE_READ_FAILED: a gate could not read the DB (retryable); never a pass.
+   */
+  errorCode?: 'INVALID_INPUT' | 'GATE_VALIDATION_FAILED' | 'GATE_READ_FAILED' | 'DUPLICATE' | 'PERSISTENCE_FAILED';
+  /** Postgres / PostgREST code of a persistence failure, when known. */
+  dbCode?: string;
+  /** CA-7.5a: what happened to the rows of a failed write (see lib/current-affairs/import-cleanup.ts). */
+  cleanup?: 'NOT_NEEDED' | 'REMOVED' | 'REFUSED' | 'FAILED';
 }
 
 export interface AdminCurrentAffairsDashboardStats {
@@ -434,29 +443,19 @@ export interface FeedAdapterTransformResult {
 // CA-7.4 & CA-7.5: CONTROLLED PRODUCTION SYNCHRONIZATION & OPERATIONAL RESILIENCE
 // ============================================================================
 
-export type ProductionSyncErrorCategory =
-  | 'TRANSIENT'
-  | 'PERMANENT_VALIDATION'
-  | 'AUTHENTICATION'
-  | 'AUTHORIZATION'
-  | 'DATABASE'
-  | 'CONFIGURATION'
-  | 'SOURCE_UNAVAILABLE'
-  | 'RATE_LIMITED'
-  | 'SYSTEMIC'
-  | 'DUPLICATE';
+/** CA-7.5a: the typed classes of lib/current-affairs/sync-retry.ts (the only classifier). */
+export type ProductionSyncErrorCategory = import('@/lib/current-affairs/sync-retry').SyncErrorClass;
 
 export type ProductionSyncRunStatus =
-  | 'STARTED'
   | 'RUNNING'
   | 'COMPLETED'
   | 'PARTIAL_FAILURE'
   | 'FAILED'
-  | 'ABORTED'
-  | 'STALE';
+  | 'ABORTED';
 
 export type ProductionSyncArticleOutcome =
   | 'DRAFT_CREATED'
+  | 'DRY_RUN_PASSED'
   | 'DUPLICATE_SKIPPED'
   | 'VALIDATION_REJECTED'
   | 'FAILED'
@@ -471,8 +470,9 @@ export type ProductionSyncAuditEvent =
   | 'ARTICLE_DUPLICATE'
   | 'ARTICLE_REJECTED'
   | 'ARTICLE_RETRY'
+  | 'ARTICLE_RECOVERED'
   | 'ARTICLE_FAILED'
-  | 'SYSTEMIC_ABORT';
+  | 'RUN_ABORTED';
 
 export interface ProductionSyncAuditLog {
   eventId: string;
@@ -488,12 +488,8 @@ export interface ProductionSyncAuditLog {
   details?: Record<string, unknown>;
 }
 
+/** Per run only (CA-7.5a: no process-wide counters — on Workers they would mean nothing). */
 export interface ProductionSyncMetrics {
-  runsStarted: number;
-  runsCompleted: number;
-  runsPartialFailure: number;
-  runsFailed: number;
-  runsAborted: number;
   inspectedCount: number;
   importedCount: number;
   duplicateCount: number;
@@ -506,39 +502,50 @@ export interface ProductionSyncMetrics {
   gate3Failures: number;
   gate4Failures: number;
   gate5Duplicates: number;
+  gateReadFailures: number;
   authFailures: number;
-  dbFailures: number;
   rateLimits: number;
   timeouts: number;
+  sleptMs: number;
 }
 
+/**
+ * CA-7.5a: what GET /api/admin/current-affairs/sync-status answers (counts and states only: no host, key, URL,
+ * headline or id). The run log (last successful run, rejects by gate) arrives with 7.5b's tables.
+ */
 export interface ProductionSyncHealthStatus {
   status: 'HEALTHY' | 'DEGRADED' | 'UNHEALTHY';
-  database: 'CONNECTED' | 'UNREACHABLE' | 'DEGRADED';
-  /** KEY_MISSING: neither CURRENT_AFFAIRS_INGESTION_KEY nor INGESTION_SERVICE_SECRET is set — machine imports get 401 (warning). */
-  ingestionGateway: 'AVAILABLE' | 'UNAVAILABLE' | 'KEY_MISSING';
-  validationEngine: 'OPERATIONAL' | 'FAILED';
-  targetEnvironment: string;
-  timestamp: string;
-  recentSyncSummary?: {
-    lastRunId?: string;
-    lastRunStatus?: ProductionSyncRunStatus;
-    lastRunTime?: string;
-    lastRunImported?: number;
-    lastRunDurationMs?: number;
+  /** NOT_CHECKED: no reader was given (never reported as connected). */
+  database: 'CONNECTED' | 'UNREACHABLE' | 'NOT_CHECKED';
+  /**
+   * Owner decision D6 (28 Dec 2026): the machine import key stays unset, so the Bearer path of the import route is
+   * closed and NOT_USED is the expected, healthy state. AVAILABLE: one of the two route keys is set.
+   */
+  ingestionGateway: 'AVAILABLE' | 'NOT_USED';
+  validationEngine: 'OPERATIONAL';
+  scheduledSync: {
+    /** The Worker switch CA_SYNC_ENABLED (owner-only, OFF by default). */
+    switchOn: boolean;
+    /** False until 7.5b ships the scheduled route. */
+    built: boolean;
   };
+  /**
+   * Articles in DRAFT with no author (created_by IS NULL): machine imports — and, rarely, drafts whose author account
+   * was deleted (ON DELETE SET NULL). 7.5b's item log identifies machine drafts exactly. null: the read failed.
+   */
+  authorlessDrafts: { count: number; lastCreatedAt: string | null } | null;
+  /** Stable warning codes, e.g. SWITCH_ON_BEFORE_ROUTE, DRAFT_READ_FAILED, DB_NOT_CHECKED. */
+  warnings: string[];
+  timestamp: string;
 }
 
 export interface ProductionSyncOptions {
   dryRun?: boolean;
   maxArticles?: number; // Bounded to <= 5
-  concurrency?: number; // Bounded to 1
   authorUserId?: string | null;
   taxonomyNodeMap?: Record<string, string>;
   examIdMap?: Record<string, string>;
   defaultTaxonomyNodeId?: string;
-  systemicFailureThreshold?: number; // Max consecutive systemic failures before abort (default: 3)
-  simulateAmbiguousTimeout?: boolean; // Testing fixture hook
   isHistoricalMigration?: boolean;
   maxBatchCap?: number;
 }
@@ -582,8 +589,8 @@ export interface ProductionSyncReport {
   duplicateCount: number;
   rejectedCount: number;
   failedCount: number;
-  publishedCount: number;
-  candidateVisibleCount: number;
+  /** CA-7.5a: the class that stopped an ABORTED run (AUTHENTICATION / AUTHORIZATION / CONFIGURATION). */
+  abortCode?: string;
   metrics: ProductionSyncMetrics;
   auditLogs: ProductionSyncAuditLog[];
   results: ProductionSyncArticleResult[];
@@ -646,8 +653,6 @@ export interface HistoricalMigrationReport {
   duplicateCount: number;
   rejectedCount: number;
   failedCount: number;
-  publishedCount: 0; // Strictly 0
-  candidateVisibleCount: 0; // Strictly 0
   batchesProcessed: number;
   batchReports: ProductionSyncReport[];
   durationMs: number;

@@ -1,7 +1,18 @@
 /**
  * COURAGE LIBRARY — CURRENT AFFAIRS CONTROLLED PRODUCTION SYNC SERVICE
- * Phase CA-7.4 & CA-7.5: Controlled Production Sync, Bounded Retry & Operational Resilience
- * Architecture Contract: Frozen v1.2.0
+ * Phase CA-7.4 (bounded batch) · CA-7.5a (28 Dec 2026, owner-approved spec): typed retry, honest health.
+ *
+ * Hard lines (pinned by scripts/test_ca75_resilience.cjs):
+ *   - a real run writes ONLY through CurrentAffairsImportService.importDraft, which runs all five gates and writes
+ *     DRAFT only; a dry run calls runAllGates and writes nothing;
+ *   - nothing here can approve, compile or publish (no import of the admin / compiler services, no status other
+ *     than DRAFT is ever written);
+ *   - batch ≤ 5 (historical migration ≤ 25), one item at a time;
+ *   - retries follow lib/current-affairs/sync-retry.ts only (typed classes, 3 attempts, 2 s / 6 s, ≤ 10 s per run);
+ *   - auth / configuration errors stop the run at once (ABORTED); later items are SKIPPED.
+ *
+ * The run report (with its in-run audit list) is RETURNED to the caller; nothing is kept in module memory. 7.5b
+ * persists runs and items in their own tables.
  */
 
 import crypto from 'crypto';
@@ -9,7 +20,6 @@ import {
   ExternalNewsFeedItem,
   ProductionSyncArticleResult,
   ProductionSyncAuditLog,
-  ProductionSyncErrorCategory,
   ProductionSyncHealthStatus,
   ProductionSyncMetrics,
   ProductionSyncOptions,
@@ -18,18 +28,41 @@ import {
   HistoricalMigrationInventory,
   HistoricalMigrationOptions,
   HistoricalMigrationReport,
+  DraftCreationResult,
+  CurrentAffairsImportPayload,
 } from '@/types/current-affairs';
 import { CurrentAffairsFeedAdapter } from '@/services/current-affairs-feed-adapter.service';
-import { CurrentAffairsValidationService, DbQueryInterface } from '@/services/current-affairs-validation.service';
-import { CurrentAffairsImportService } from '@/services/current-affairs-import.service';
+import { CurrentAffairsValidationService, DbQueryInterface, createGateDbAdapter } from '@/services/current-affairs-validation.service';
+import { CurrentAffairsImportService, gateFailureCode } from '@/services/current-affairs-import.service';
+import {
+  SYNC_RETRY,
+  SleepBudget,
+  backoffDelayMs,
+  classifySyncError,
+  errorInputOf,
+  type ClassifiedSyncError,
+} from '@/lib/current-affairs/sync-retry';
+import { CA_SCHEDULED_SYNC_BUILT, caSyncSwitchOn } from '@/lib/current-affairs/sync-switch';
 
-// In-memory operational metrics state
-let globalRunsStarted = 0;
-let globalRunsCompleted = 0;
-let globalRunsPartialFailure = 0;
-let globalRunsFailed = 0;
-let globalRunsAborted = 0;
-let lastRecordedRunReport: ProductionSyncReport | null = null;
+type SyncDb = DbQueryInterface & { query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }> };
+
+/**
+ * TEST-ONLY SEAM (CA-7.5a; replaces the old `simulateAmbiguousTimeout` option, which ran a real extra import inside
+ * the production path). Production callers pass nothing; the offline gate passes fakes.
+ */
+export interface SyncSeams {
+  importDraft?: (payload: CurrentAffairsImportPayload, authorUserId: string | null, db?: SyncDb) => Promise<DraftCreationResult>;
+  sleep?: (ms: number) => Promise<void>;
+  random?: () => number;
+}
+
+/** What the health check reads (counts and one timestamp only). Built in services/current-affairs-sync-health-reader.ts. */
+export interface SyncHealthReader {
+  /** DRAFT articles with no author; throws when the DB cannot be read. */
+  authorlessDrafts(): Promise<{ count: number; lastCreatedAt: string | null }>;
+}
+
+const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export class CurrentAffairsProductionSyncService {
   /**
@@ -83,7 +116,7 @@ export class CurrentAffairsProductionSyncService {
 
       let provider = 'PostgreSQL';
       if (hostname.includes('supabase.com') || hostname.includes('supabase.co')) {
-        provider = 'Supabase PostgreSQL (AWS ap-south-1)';
+        provider = 'Supabase PostgreSQL';
       }
 
       return {
@@ -103,75 +136,64 @@ export class CurrentAffairsProductionSyncService {
   }
 
   /**
-   * Evaluates operational health of the Current Affairs ingestion subsystem.
+   * CA-7.5a health of the ingestion subsystem. Nothing comes from module memory; the DB is read through `reader`
+   * (no reader → NOT_CHECKED, never "connected"). Counts and states only.
    */
   static async checkHealth(
-    db?: DbQueryInterface & {
-      query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }>;
-    }
+    reader?: SyncHealthReader,
+    env: Record<string, string | undefined> = process.env,
   ): Promise<ProductionSyncHealthStatus> {
-    const envInfo = this.identifyTargetEnvironment();
-    let dbStatus: 'CONNECTED' | 'UNREACHABLE' | 'DEGRADED' = 'CONNECTED';
+    const warnings: string[] = [];
 
-    // 1. Check DB connectivity
-    if (db) {
+    // Owner D6: the machine import key stays unset → the Bearer path is closed on purpose (NOT_USED, healthy). The
+    // import route accepts a Bearer token only against CURRENT_AFFAIRS_INGESTION_KEY || INGESTION_SERVICE_SECRET.
+    const hasIngestionKey = !!(env.CURRENT_AFFAIRS_INGESTION_KEY || env.INGESTION_SERVICE_SECRET);
+    const ingestionGateway: ProductionSyncHealthStatus['ingestionGateway'] = hasIngestionKey ? 'AVAILABLE' : 'NOT_USED';
+
+    const switchOn = caSyncSwitchOn(env);
+    if (switchOn && !CA_SCHEDULED_SYNC_BUILT) warnings.push('SWITCH_ON_BEFORE_ROUTE');
+
+    let database: ProductionSyncHealthStatus['database'] = 'NOT_CHECKED';
+    let authorlessDrafts: ProductionSyncHealthStatus['authorlessDrafts'] = null;
+    if (!reader) {
+      warnings.push('DB_NOT_CHECKED');
+    } else {
       try {
-        const res = await db.query('SELECT 1 as ping');
-        if (!res || !res.rows || res.rows.length === 0) {
-          dbStatus = 'DEGRADED';
-        }
+        const d = await reader.authorlessDrafts();
+        const count = Number(d?.count);
+        if (!Number.isInteger(count) || count < 0) throw new Error('bad count');
+        authorlessDrafts = { count, lastCreatedAt: typeof d.lastCreatedAt === 'string' ? d.lastCreatedAt : null };
+        database = 'CONNECTED';
       } catch {
-        dbStatus = 'UNREACHABLE';
+        database = 'UNREACHABLE';
+        warnings.push('DRAFT_READ_FAILED');
       }
-    } else if (!envInfo.isIdentified) {
-      dbStatus = 'UNREACHABLE';
     }
 
-    // 2. Ingestion Gateway Check — CA-INGEST-KEY-STATUS (2026-12-08): the machine import route
-    // (app/api/admin/current-affairs/import/route.ts) accepts a Bearer token only against
-    // CURRENT_AFFAIRS_INGESTION_KEY || INGESTION_SERVICE_SECRET, so the gateway is AVAILABLE only when one of those is
-    // set. A service-role key or DB URL does not make it available: without the ingestion key it reports KEY_MISSING
-    // (machine imports get 401; signed-in admin imports still work → DEGRADED, a warning).
-    const hasIngestionKey = !!(process.env.CURRENT_AFFAIRS_INGESTION_KEY || process.env.INGESTION_SERVICE_SECRET);
-    const ingestionGateway: ProductionSyncHealthStatus['ingestionGateway'] = hasIngestionKey ? 'AVAILABLE' : 'KEY_MISSING';
-
-    // 3. Validation Engine Check
-    const validationEngine = 'OPERATIONAL';
-
-    let overallStatus: 'HEALTHY' | 'DEGRADED' | 'UNHEALTHY' = 'HEALTHY';
-    if (dbStatus === 'UNREACHABLE' || !envInfo.isIdentified) {
-      overallStatus = 'UNHEALTHY';
-    } else if (dbStatus === 'DEGRADED' || ingestionGateway === 'KEY_MISSING') {
-      overallStatus = 'DEGRADED';
-    }
+    let status: ProductionSyncHealthStatus['status'] = 'HEALTHY';
+    if (database === 'UNREACHABLE') status = 'UNHEALTHY';
+    else if (warnings.length > 0) status = 'DEGRADED';
 
     return {
-      status: overallStatus,
-      database: dbStatus,
+      status,
+      database,
       ingestionGateway,
-      validationEngine,
-      targetEnvironment: envInfo.provider,
+      validationEngine: 'OPERATIONAL',
+      scheduledSync: { switchOn, built: CA_SCHEDULED_SYNC_BUILT },
+      authorlessDrafts,
+      warnings,
       timestamp: new Date().toISOString(),
-      recentSyncSummary: lastRecordedRunReport
-        ? {
-            lastRunId: lastRecordedRunReport.runId,
-            lastRunStatus: lastRecordedRunReport.status,
-            lastRunTime: lastRecordedRunReport.endTime,
-            lastRunImported: lastRecordedRunReport.importedDraftCount,
-            lastRunDurationMs: lastRecordedRunReport.durationMs,
-          }
-        : undefined,
     };
   }
 
   /**
-   * Detects whether a running sync process is stale / stuck beyond safe duration.
+   * Detects whether a running sync process is stale / stuck beyond safe duration (used by 7.5b's run log).
    */
   static detectStaleRun(
     runRecord: { startTime: string; status: ProductionSyncRunStatus },
     staleThresholdMs: number = 600000 // 10 minutes default
   ): boolean {
-    if (runRecord.status !== 'RUNNING' && runRecord.status !== 'STARTED') {
+    if (runRecord.status !== 'RUNNING') {
       return false;
     }
     const elapsed = Date.now() - new Date(runRecord.startTime).getTime();
@@ -179,60 +201,49 @@ export class CurrentAffairsProductionSyncService {
   }
 
   /**
-   * Ambiguous response handler: inspects whether a timed-out request committed to DB.
+   * Ambiguous response check: did a write that failed with a transient error commit after all? Reads by checksum.
+   * readFailed: the check itself could not read (then gate 5 of the next attempt is the backstop).
    */
   static async recoverAmbiguousResponse(
     checksumSha256: string,
-    db?: DbQueryInterface & {
-      query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }>;
-    }
-  ): Promise<{ isCommitted: boolean; articleId?: string; versionId?: string }> {
-    if (!db || !checksumSha256) {
-      return { isCommitted: false };
-    }
-
+    db?: SyncDb
+  ): Promise<{ isCommitted: boolean; articleId?: string; versionId?: string; readFailed?: boolean }> {
+    if (!checksumSha256) return { isCommitted: false };
+    const reader = db || createGateDbAdapter();
     try {
-      const res = await db.query(
-        `SELECT id, article_id FROM public.current_affairs_article_versions WHERE checksum_sha256 = $1 LIMIT 1`,
+      const res = await reader.query(
+        `SELECT id, article_id, version_number, status FROM public.current_affairs_article_versions WHERE checksum_sha256 = $1 LIMIT 1`,
         [checksumSha256]
       );
       if (res.rows && res.rows.length > 0) {
         const row = res.rows[0] as { id: string; article_id: string };
-        return {
-          isCommitted: true,
-          articleId: row.article_id,
-          versionId: row.id,
-        };
+        return { isCommitted: true, articleId: row.article_id, versionId: row.id };
       }
+      return { isCommitted: false };
     } catch {
-      // Fallback
+      return { isCommitted: false, readFailed: true };
     }
-
-    return { isCommitted: false };
   }
 
   /**
-   * Executes a bounded, safe, observable production sync run with resilience and recovery.
+   * Executes a bounded, sequential sync run. Real runs write only through importDraft (five gates, DRAFT only).
    */
   static async syncBatch(
     feedItems: ExternalNewsFeedItem[],
     options: ProductionSyncOptions = {},
-    db?: DbQueryInterface & {
-      query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }>;
-    }
+    db?: SyncDb,
+    seams: SyncSeams = {}
   ): Promise<ProductionSyncReport> {
     const startTime = new Date().toISOString();
     const startMs = Date.now();
-    globalRunsStarted++;
+    const importDraft = seams.importDraft || ((p, a, d) => CurrentAffairsImportService.importDraft(p, a, d));
+    const sleep = seams.sleep || realSleep;
+    const random = seams.random || Math.random;
+    const budget = new SleepBudget();
 
     const runId = `CA75-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
     const auditLogs: ProductionSyncAuditLog[] = [];
-
-    const addAudit = (
-      event: ProductionSyncAuditLog['event'],
-      msg: string,
-      extra?: Partial<ProductionSyncAuditLog>
-    ) => {
+    const addAudit = (event: ProductionSyncAuditLog['event'], msg: string, extra?: Partial<ProductionSyncAuditLog>) => {
       auditLogs.push({
         eventId: `EVT-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
         runId,
@@ -243,507 +254,246 @@ export class CurrentAffairsProductionSyncService {
       });
     };
 
-    addAudit('SYNC_STARTED', `Production synchronization run initialized (dryRun: ${options.dryRun !== false})`);
+    const dryRun = options.dryRun !== false;
+    addAudit('SYNC_STARTED', `Sync run started (dryRun: ${dryRun})`);
 
-    // 1. Safety Check: Target Environment
+    const hardCap = options.isHistoricalMigration ? 25 : Math.min(options.maxBatchCap || 5, 5);
+    const requestedLimit = options.maxArticles !== undefined ? Number(options.maxArticles) : hardCap;
+    const boundedLimit = Math.min(Math.max(1, Number.isFinite(requestedLimit) ? requestedLimit : hardCap), hardCap);
+    const selectedItems = Array.isArray(feedItems) ? feedItems.slice(0, boundedLimit) : [];
+    const metrics = this.initMetrics();
+    metrics.inspectedCount = selectedItems.length;
+
     const envInfo = this.identifyTargetEnvironment();
-    if (!envInfo.isIdentified) {
-      addAudit('SYSTEMIC_ABORT', `Target environment cannot be identified: ${envInfo.error}`);
-      globalRunsAborted++;
-      const report: ProductionSyncReport = {
+    const targetEnvironment = {
+      isIdentified: envInfo.isIdentified,
+      provider: envInfo.provider,
+      databaseName: envInfo.databaseName,
+      sslEnabled: envInfo.sslEnabled,
+    };
+    const results: ProductionSyncArticleResult[] = [];
+    // run state in an object: abort() changes it from a closure
+    const run = { status: 'RUNNING' as ProductionSyncRunStatus, abortCode: undefined as string | undefined };
+
+    const finish = (): ProductionSyncReport => {
+      if (run.status !== 'ABORTED') {
+        if (metrics.failedCount === 0 && metrics.rejectedCount === 0) {
+          run.status = 'COMPLETED';
+          addAudit('SYNC_COMPLETED', `Completed (${metrics.importedCount} drafts, ${metrics.duplicateCount} duplicates)`);
+        } else if (metrics.importedCount > 0 || metrics.duplicateCount > 0) {
+          run.status = 'PARTIAL_FAILURE';
+          addAudit('SYNC_PARTIAL_FAILURE', `Partial (${metrics.failedCount} failed, ${metrics.rejectedCount} rejected)`);
+        } else {
+          run.status = 'FAILED';
+          addAudit('SYNC_FAILED', `Failed (${metrics.failedCount} failed, ${metrics.rejectedCount} rejected)`);
+        }
+      }
+      metrics.sleptMs = budget.spentMs;
+      return {
         runId,
-        status: 'ABORTED',
+        status: run.status,
         startTime,
         endTime: new Date().toISOString(),
         durationMs: Date.now() - startMs,
-        dryRun: options.dryRun !== false,
-        requestedLimit: options.maxArticles || 5,
+        dryRun,
+        requestedLimit: boundedLimit,
         concurrency: 1,
-        targetEnvironment: {
-          isIdentified: false,
-          provider: 'UNKNOWN',
-          databaseName: 'UNKNOWN',
-          sslEnabled: false,
-        },
-        inspectedCount: 0,
-        importedDraftCount: 0,
-        duplicateCount: 0,
-        rejectedCount: 0,
-        failedCount: 0,
-        publishedCount: 0,
-        candidateVisibleCount: 0,
-        metrics: this.initMetrics(),
+        targetEnvironment,
+        inspectedCount: selectedItems.length,
+        importedDraftCount: metrics.importedCount,
+        duplicateCount: metrics.duplicateCount,
+        rejectedCount: metrics.rejectedCount,
+        failedCount: metrics.failedCount,
+        metrics,
         auditLogs,
-        results: [],
+        results,
+        abortCode: run.abortCode,
       };
-      lastRecordedRunReport = report;
-      return report;
-    }
-
-    // 2. Strict Operational Bounds
-    const dryRun = options.dryRun !== false;
-    const hardCap = options.isHistoricalMigration ? 25 : (options.maxBatchCap || 5);
-    const requestedLimit = options.maxArticles !== undefined ? Number(options.maxArticles) : hardCap;
-    const boundedLimit = Math.min(Math.max(1, requestedLimit), hardCap);
-    const concurrency = 1;
-    const systemicThreshold = options.systemicFailureThreshold || 3;
-
-    const selectedItems = Array.isArray(feedItems) ? feedItems.slice(0, boundedLimit) : [];
-
-    const metrics: ProductionSyncMetrics = {
-      runsStarted: globalRunsStarted,
-      runsCompleted: 0,
-      runsPartialFailure: 0,
-      runsFailed: 0,
-      runsAborted: 0,
-      inspectedCount: selectedItems.length,
-      importedCount: 0,
-      duplicateCount: 0,
-      rejectedCount: 0,
-      failedCount: 0,
-      retryCount: 0,
-      recoveredCount: 0,
-      gate1Failures: 0,
-      gate2Failures: 0,
-      gate3Failures: 0,
-      gate4Failures: 0,
-      gate5Duplicates: 0,
-      authFailures: 0,
-      dbFailures: 0,
-      rateLimits: 0,
-      timeouts: 0,
     };
 
-    const articleResults: ProductionSyncArticleResult[] = [];
-    let importedDraftCount = 0;
-    let duplicateCount = 0;
-    let rejectedCount = 0;
-    let failedCount = 0;
-    let consecutiveSystemicFailures = 0;
-    let runStatus: ProductionSyncRunStatus = 'RUNNING';
+    const abort = (cls: ClassifiedSyncError['cls'], why: string) => {
+      run.status = 'ABORTED';
+      run.abortCode = cls;
+      addAudit('RUN_ABORTED', `Run aborted: ${why}`, { errorCategory: cls });
+    };
 
-    // 3. Process Each Item Sequentially
+    if (!envInfo.isIdentified) {
+      abort('CONFIGURATION', 'no database target configured');
+    }
+
     for (const item of selectedItems) {
-      if (runStatus === 'ABORTED') {
-        articleResults.push({
-          externalId: item.id,
-          headline: item.title || 'Untitled',
-          source: item.source || 'Unknown',
-          date: item.date || '',
-          category: item.primaryCategory || '',
-          outcome: 'SKIPPED',
-          errorCategory: 'SYSTEMIC',
-          error: 'Skipped due to prior systemic abort.',
-          retryAttempts: 0,
-        });
+      const base = {
+        externalId: item.id,
+        headline: (item.title || 'Untitled Article').trim(),
+        source: (item.source || 'Unknown Publisher').trim(),
+        date: (item.date || '').trim(),
+        category: (item.primaryCategory || '').trim(),
+      };
+
+      if (run.status === 'ABORTED') {
+        results.push({ ...base, outcome: 'SKIPPED', error: 'Skipped: the run was aborted.', retryAttempts: 0 });
         continue;
       }
 
-      const articleHeadline = (item.title || 'Untitled Article').trim();
-      const articleSource = (item.source || 'Unknown Publisher').trim();
-      const articleDate = (item.date || '').trim();
-      const rawCategory = (item.primaryCategory || '').trim();
-
-      // Step A: Adapter Transformation
+      // A. adapter
       const transformResult = CurrentAffairsFeedAdapter.transform(item, {
         taxonomyNodeMap: options.taxonomyNodeMap,
         examIdMap: options.examIdMap,
         defaultTaxonomyNodeId: options.defaultTaxonomyNodeId,
       });
-
       if (!transformResult.success || !transformResult.payload) {
-        rejectedCount++;
         metrics.rejectedCount++;
         metrics.gate1Failures++;
-        addAudit('ARTICLE_REJECTED', `Adapter transformation failed for "${articleHeadline}"`, {
-          externalId: item.id,
-          headline: articleHeadline,
-          outcome: 'VALIDATION_REJECTED',
-          errorCategory: 'PERMANENT_VALIDATION',
-        });
-
-        articleResults.push({
-          externalId: item.id,
-          headline: articleHeadline,
-          source: articleSource,
-          date: articleDate,
-          category: rawCategory,
-          outcome: 'VALIDATION_REJECTED',
-          errorCategory: 'PERMANENT_VALIDATION',
-          error: `ADAPTER_TRANSFORM_FAILED: ${transformResult.errors.join('; ')}`,
-          retryAttempts: 0,
-        });
+        addAudit('ARTICLE_REJECTED', `Adapter rejected "${base.headline}"`, { externalId: item.id, outcome: 'VALIDATION_REJECTED', errorCategory: 'PERMANENT_VALIDATION' });
+        results.push({ ...base, outcome: 'VALIDATION_REJECTED', errorCategory: 'PERMANENT_VALIDATION', error: `ADAPTER_TRANSFORM_FAILED: ${transformResult.errors.join('; ')}`, retryAttempts: 0 });
         continue;
       }
-
       const payload = transformResult.payload;
+      const itemBase = { ...base, headline: payload.headline, date: payload.newsDate, normalizedCategory: payload.category };
 
-      // Step B: 5-Gate Validation
-      const gateReport = await CurrentAffairsValidationService.runAllGates(payload, db);
-
-      if (!gateReport.passed) {
-        const isDuplicate =
-          gateReport.errors.some((e) => e.startsWith('DUPLICATE_CURRENT_AFFAIR') || e.startsWith('DUPLICATE_HEADLINE')) ||
-          gateReport.gates['GATE_5_ANTI_DUPLICATE']?.errors?.some((e) => e.startsWith('DUPLICATE_CURRENT_AFFAIR') || e.startsWith('DUPLICATE_HEADLINE'));
-
-        const isAuthOrDbError = gateReport.errors.some((e) =>
-          e.includes('401') || e.includes('403') || e.includes('UNAUTHORIZED') || e.includes('FORBIDDEN') || e.includes('Error checking duplicate')
-        );
-
-        if (isDuplicate) {
-          duplicateCount++;
-          metrics.duplicateCount++;
-          metrics.gate5Duplicates++;
-          consecutiveSystemicFailures = 0;
-          addAudit('ARTICLE_DUPLICATE', `Duplicate content detected for "${payload.headline}"`, {
-            externalId: item.id,
-            headline: payload.headline,
-            outcome: 'DUPLICATE_SKIPPED',
-            errorCategory: 'DUPLICATE',
-          });
-
-          articleResults.push({
-            externalId: item.id,
-            headline: payload.headline,
-            source: articleSource,
-            date: payload.newsDate,
-            category: rawCategory,
-            normalizedCategory: payload.category,
-            outcome: 'DUPLICATE_SKIPPED',
-            errorCategory: 'DUPLICATE',
-            error: `DUPLICATE_DETECTED: Checksum ${gateReport.checksumSha256.slice(0, 16)}... already registered.`,
-            checksumSha256: gateReport.checksumSha256,
-            gateReport,
-            retryAttempts: 0,
-          });
-        } else if (isAuthOrDbError) {
-          failedCount++;
+      // B. dry run: the five gates only, no write
+      if (dryRun) {
+        let gateReport;
+        try {
+          gateReport = await CurrentAffairsValidationService.runAllGates(payload, db);
+        } catch (err) {
+          const c = classifySyncError(errorInputOf(err));
+          this.countFailure(metrics, c);
           metrics.failedCount++;
-          metrics.authFailures++;
-          consecutiveSystemicFailures++;
-
-          addAudit('ARTICLE_FAILED', `Systemic error during gate validation for "${payload.headline}"`, {
-            externalId: item.id,
-            headline: payload.headline,
-            outcome: 'FAILED',
-            errorCategory: 'AUTHENTICATION',
-          });
-
-          articleResults.push({
-            externalId: item.id,
-            headline: payload.headline,
-            source: articleSource,
-            date: payload.newsDate,
-            category: rawCategory,
-            normalizedCategory: payload.category,
-            outcome: 'FAILED',
-            errorCategory: 'AUTHENTICATION',
-            error: `GATE_VALIDATION_SYSTEMIC_ERROR: ${gateReport.errors.join('; ')}`,
-            checksumSha256: gateReport.checksumSha256,
-            gateReport,
-            retryAttempts: 0,
-          });
-
-          if (consecutiveSystemicFailures >= systemicThreshold) {
-            runStatus = 'ABORTED';
-            globalRunsAborted++;
-            addAudit('SYSTEMIC_ABORT', `Run aborted: reached ${consecutiveSystemicFailures} consecutive systemic failures.`);
-          }
+          results.push({ ...itemBase, outcome: 'FAILED', errorCategory: c.cls, error: 'GATE_RUN_FAILED', retryAttempts: 0 });
+          if (c.abortRun) abort(c.cls, 'gate run could not proceed');
+          continue;
+        }
+        if (gateReport.passed) {
+          metrics.importedCount++;
+          results.push({ ...itemBase, outcome: 'DRY_RUN_PASSED', checksumSha256: gateReport.checksumSha256, gateReport, retryAttempts: 0 });
+        } else if (gateFailureCode(gateReport) === 'GATE_READ_FAILED') {
+          metrics.failedCount++;
+          metrics.gateReadFailures++;
+          results.push({ ...itemBase, outcome: 'FAILED', errorCategory: 'TRANSIENT', error: 'GATE_READ_FAILED', retryAttempts: 0 });
         } else {
-          rejectedCount++;
-          metrics.rejectedCount++;
-          if (!gateReport.gates['GATE_1_SCHEMA']?.passed) metrics.gate1Failures++;
-          if (!gateReport.gates['GATE_2_SECURITY']?.passed) metrics.gate2Failures++;
-          if (!gateReport.gates['GATE_3_PROVENANCE']?.passed) metrics.gate3Failures++;
-          if (!gateReport.gates['GATE_4_TAXONOMY']?.passed) metrics.gate4Failures++;
-
-          addAudit('ARTICLE_REJECTED', `Gate validation failed for "${payload.headline}"`, {
-            externalId: item.id,
-            headline: payload.headline,
-            outcome: 'VALIDATION_REJECTED',
-            errorCategory: 'PERMANENT_VALIDATION',
-          });
-
-          articleResults.push({
-            externalId: item.id,
-            headline: payload.headline,
-            source: articleSource,
-            date: payload.newsDate,
-            category: rawCategory,
-            normalizedCategory: payload.category,
-            outcome: 'VALIDATION_REJECTED',
-            errorCategory: 'PERMANENT_VALIDATION',
-            error: `GATE_VALIDATION_FAILED: ${gateReport.errors.join('; ')}`,
-            checksumSha256: gateReport.checksumSha256,
-            gateReport,
-            retryAttempts: 0,
-          });
+          this.recordGateFailure(metrics, results, itemBase, gateReport, addAudit);
         }
         continue;
       }
 
-      // Step C: Execution Path (DRY-RUN vs REAL-RUN)
-      if (dryRun) {
-        importedDraftCount++;
+      // C. real run: importDraft (five gates + DRAFT write), bounded retry on typed transient classes only
+      let attempt = 0;
+      let lastRes: DraftCreationResult | null = null;
+      let lastClass: ClassifiedSyncError | null = null;
+      let recovered: { articleId?: string; versionId?: string } | null = null;
+      // the checksum the gates will compute (same normalisation), known BEFORE the first attempt, so a write that
+      // committed and then timed out can be recognised; and whether such a row existed already (then it is a
+      // duplicate for gate 5, never "recovered")
+      let checksum = '';
+      try {
+        checksum = CurrentAffairsValidationService.computeContentChecksum(CurrentAffairsValidationService.normalizePayload(payload));
+      } catch {
+        checksum = '';
+      }
+      const before = checksum ? await this.recoverAmbiguousResponse(checksum, db) : { isCommitted: false, readFailed: true };
+      const canRecover = !before.isCommitted && !before.readFailed;
+      while (attempt < SYNC_RETRY.maxAttempts) {
+        attempt++;
+        lastClass = null;
+        try {
+          lastRes = await importDraft(payload, options.authorUserId || null, db);
+          if (lastRes.checksumSha256) checksum = lastRes.checksumSha256;
+          if (lastRes.success) break;
+          lastClass = classifySyncError({ code: lastRes.errorCode, dbCode: lastRes.dbCode });
+        } catch (err) {
+          lastRes = null;
+          lastClass = classifySyncError(errorInputOf(err));
+          if (lastClass.cls === 'TRANSIENT' && (errorInputOf(err).name === 'AbortError' || errorInputOf(err).name === 'TimeoutError')) metrics.timeouts++;
+        }
+        if (!lastClass.retry) break;
+
+        // the write may have committed before the failure: check before trying again (never write twice). Only when the
+        // failure could come after a write (a throw or a persistence error) — a gate read failure wrote nothing.
+        const mayHaveWritten = lastRes === null || lastRes.errorCode === 'PERSISTENCE_FAILED';
+        if (checksum && canRecover && mayHaveWritten) {
+          const rec = await this.recoverAmbiguousResponse(checksum, db);
+          if (rec.isCommitted) {
+            recovered = { articleId: rec.articleId, versionId: rec.versionId };
+            break;
+          }
+        }
+        const wait = backoffDelayMs(attempt, random);
+        const allowed = wait === null ? 0 : budget.take(wait);
+        if (allowed <= 0) break;
+        metrics.retryCount++;
+        if (lastClass.cls === 'RATE_LIMITED') metrics.rateLimits++;
+        addAudit('ARTICLE_RETRY', `Retry ${attempt + 1}/${SYNC_RETRY.maxAttempts} for "${payload.headline}" after ${lastClass.cls}`, { externalId: item.id, errorCategory: lastClass.cls });
+        await sleep(allowed);
+      }
+
+      if (recovered) {
         metrics.importedCount++;
-        addAudit('ARTICLE_IMPORTED', `[DRY-RUN] Simulated DRAFT creation for "${payload.headline}"`, {
-          externalId: item.id,
-          headline: payload.headline,
-          outcome: 'DRAFT_CREATED',
-        });
-
-        articleResults.push({
-          externalId: item.id,
-          headline: payload.headline,
-          source: articleSource,
-          date: payload.newsDate,
-          category: rawCategory,
-          normalizedCategory: payload.category,
-          outcome: 'DRAFT_CREATED',
-          checksumSha256: gateReport.checksumSha256,
-          gateReport,
-          retryAttempts: 0,
-        });
-      } else {
-        // REAL RUN with Bounded Retry & Ambiguous Response Handling
-        let importSuccess = false;
-        let lastError: string | undefined;
-        let createdArticleId: string | undefined;
-        let createdVersionId: string | undefined;
-        let attempts = 0;
-        let isRecovered = false;
-        const maxTransientRetries = 3;
-
-        while (attempts < maxTransientRetries && !importSuccess) {
-          attempts++;
-
-          // Hook for simulated ambiguous timeout test
-          if (options.simulateAmbiguousTimeout && attempts === 1) {
-            // Simulate that the DB commit succeeded, but client got a network timeout
-            const directRes = await CurrentAffairsImportService.importDraft(payload, options.authorUserId || null, db);
-            if (directRes.success) {
-              metrics.timeouts++;
-              addAudit('ARTICLE_RETRY', `Simulated network timeout for "${payload.headline}", verifying idempotency...`);
-              // Trigger ambiguous response check
-              const recoveryCheck = await this.recoverAmbiguousResponse(gateReport.checksumSha256, db);
-              if (recoveryCheck.isCommitted) {
-                importSuccess = true;
-                createdArticleId = recoveryCheck.articleId;
-                createdVersionId = recoveryCheck.versionId;
-                isRecovered = true;
-                metrics.recoveredCount++;
-                break;
-              }
-            }
-          }
-
-          try {
-            const importRes = await CurrentAffairsImportService.importDraft(payload, options.authorUserId || null, db);
-
-            if (importRes.success) {
-              importSuccess = true;
-              createdArticleId = importRes.articleId;
-              createdVersionId = importRes.versionId;
-              consecutiveSystemicFailures = 0;
-            } else {
-              lastError = importRes.error || 'Import returned unverified failure';
-              // Check error category
-              if (lastError.includes('DUPLICATE') || lastError.includes('duplicate')) {
-                break; // No retry on duplicates
-              }
-
-              if (lastError.includes('AUTH') || lastError.includes('UNAUTHORIZED')) {
-                metrics.authFailures++;
-                consecutiveSystemicFailures++;
-                break; // No retry on auth failure
-              }
-
-              // If transient database error
-              metrics.retryCount++;
-              addAudit('ARTICLE_RETRY', `Retry attempt ${attempts}/${maxTransientRetries} for "${payload.headline}" (${lastError})`);
-              if (attempts < maxTransientRetries) {
-                await new Promise((r) => setTimeout(r, 50 * attempts));
-              }
-            }
-          } catch (err: unknown) {
-            const msg = err instanceof Error ? err.message : String(err);
-            lastError = msg;
-
-            if (msg.includes('AUTH') || msg.includes('401') || msg.includes('403')) {
-              metrics.authFailures++;
-              consecutiveSystemicFailures++;
-              break;
-            }
-
-            metrics.retryCount++;
-            metrics.dbFailures++;
-            addAudit('ARTICLE_RETRY', `Exception retry attempt ${attempts}/${maxTransientRetries} for "${payload.headline}" (${msg})`);
-
-            // Check ambiguous response commit state before next retry
-            const recoveryCheck = await this.recoverAmbiguousResponse(gateReport.checksumSha256, db);
-            if (recoveryCheck.isCommitted) {
-              importSuccess = true;
-              createdArticleId = recoveryCheck.articleId;
-              createdVersionId = recoveryCheck.versionId;
-              isRecovered = true;
-              metrics.recoveredCount++;
-              consecutiveSystemicFailures = 0;
-              break;
-            }
-
-            if (attempts < maxTransientRetries) {
-              await new Promise((r) => setTimeout(r, 50 * attempts));
-            }
-          }
-        }
-
-        if (importSuccess) {
-          importedDraftCount++;
-          metrics.importedCount++;
-          consecutiveSystemicFailures = 0;
-          addAudit('ARTICLE_IMPORTED', `DRAFT created successfully for "${payload.headline}"`, {
-            externalId: item.id,
-            articleId: createdArticleId,
-            headline: payload.headline,
-            outcome: 'DRAFT_CREATED',
-          });
-
-          articleResults.push({
-            externalId: item.id,
-            headline: payload.headline,
-            source: articleSource,
-            date: payload.newsDate,
-            category: rawCategory,
-            normalizedCategory: payload.category,
-            outcome: 'DRAFT_CREATED',
-            createdArticleId,
-            createdVersionId,
-            checksumSha256: gateReport.checksumSha256,
-            isRecovered,
-            gateReport,
-            retryAttempts: attempts - 1,
-          });
-        } else if (lastError && (lastError.includes('DUPLICATE') || lastError.includes('duplicate'))) {
-          duplicateCount++;
-          metrics.duplicateCount++;
-          metrics.gate5Duplicates++;
-          consecutiveSystemicFailures = 0;
-
-          articleResults.push({
-            externalId: item.id,
-            headline: payload.headline,
-            source: articleSource,
-            date: payload.newsDate,
-            category: rawCategory,
-            normalizedCategory: payload.category,
-            outcome: 'DUPLICATE_SKIPPED',
-            errorCategory: 'DUPLICATE',
-            error: lastError,
-            checksumSha256: gateReport.checksumSha256,
-            gateReport,
-            retryAttempts: attempts - 1,
-          });
-        } else {
-          failedCount++;
-          metrics.failedCount++;
-
-          let errCat: ProductionSyncErrorCategory = 'DATABASE';
-          if (lastError && (lastError.includes('AUTH') || lastError.includes('401') || lastError.includes('UNAUTHORIZED'))) {
-            errCat = 'AUTHENTICATION';
-          } else if (lastError && (lastError.includes('403') || lastError.includes('FORBIDDEN'))) {
-            errCat = 'AUTHORIZATION';
-          }
-
-          if (errCat === 'AUTHENTICATION' || errCat === 'AUTHORIZATION') {
-            consecutiveSystemicFailures++;
-          }
-
-          addAudit('ARTICLE_FAILED', `Failed ingestion for "${payload.headline}": ${lastError}`, {
-            externalId: item.id,
-            headline: payload.headline,
-            outcome: 'FAILED',
-            errorCategory: errCat,
-          });
-
-          articleResults.push({
-            externalId: item.id,
-            headline: payload.headline,
-            source: articleSource,
-            date: payload.newsDate,
-            category: rawCategory,
-            normalizedCategory: payload.category,
-            outcome: 'FAILED',
-            errorCategory: errCat,
-            error: lastError || 'Unknown database write failure',
-            checksumSha256: gateReport.checksumSha256,
-            gateReport,
-            retryAttempts: attempts - 1,
-          });
-
-          // Check systemic failure threshold
-          if (consecutiveSystemicFailures >= systemicThreshold) {
-            runStatus = 'ABORTED';
-            globalRunsAborted++;
-            addAudit('SYSTEMIC_ABORT', `Run aborted: reached ${consecutiveSystemicFailures} consecutive systemic failures.`);
-          }
-        }
+        metrics.recoveredCount++;
+        addAudit('ARTICLE_RECOVERED', `Earlier attempt had committed for "${payload.headline}" (no second write)`, { externalId: item.id, articleId: recovered.articleId, outcome: 'DRAFT_CREATED' });
+        results.push({ ...itemBase, outcome: 'DRAFT_CREATED', createdArticleId: recovered.articleId, createdVersionId: recovered.versionId, checksumSha256: checksum, isRecovered: true, retryAttempts: attempt - 1 });
+        continue;
       }
+      if (lastRes && lastRes.success) {
+        metrics.importedCount++;
+        addAudit('ARTICLE_IMPORTED', `DRAFT created for "${payload.headline}"`, { externalId: item.id, articleId: lastRes.articleId, outcome: 'DRAFT_CREATED' });
+        results.push({ ...itemBase, outcome: 'DRAFT_CREATED', createdArticleId: lastRes.articleId, createdVersionId: lastRes.versionId, checksumSha256: lastRes.checksumSha256, gateReport: lastRes.gateReport, retryAttempts: attempt - 1 });
+        continue;
+      }
+      if (lastRes && (lastRes.errorCode === 'GATE_VALIDATION_FAILED' || lastRes.errorCode === 'DUPLICATE')) {
+        this.recordGateFailure(metrics, results, { ...itemBase }, lastRes.gateReport, addAudit, attempt - 1);
+        continue;
+      }
+
+      const cls = lastClass || classifySyncError({});
+      this.countFailure(metrics, cls);
+      if (lastRes?.errorCode === 'GATE_READ_FAILED') metrics.gateReadFailures++;
+      metrics.failedCount++;
+      addAudit('ARTICLE_FAILED', `Failed "${payload.headline}" (${cls.cls})`, { externalId: item.id, outcome: 'FAILED', errorCategory: cls.cls });
+      results.push({
+        ...itemBase,
+        outcome: 'FAILED',
+        errorCategory: cls.cls,
+        error: lastRes?.errorCode || 'IMPORT_THREW',
+        checksumSha256: checksum || undefined,
+        retryAttempts: attempt - 1,
+      });
+      if (cls.abortRun) abort(cls.cls, `${cls.cls} on "${payload.headline}"`);
     }
 
-    const endTime = new Date().toISOString();
-    const durationMs = Date.now() - startMs;
+    return finish();
+  }
 
-    // Determine final run status
-    if (runStatus !== 'ABORTED') {
-      if (failedCount === 0 && rejectedCount === 0) {
-        runStatus = 'COMPLETED';
-        globalRunsCompleted++;
-        addAudit('SYNC_COMPLETED', `Sync completed cleanly (${importedDraftCount} imported, ${duplicateCount} duplicates)`);
-      } else if (importedDraftCount > 0 || duplicateCount > 0) {
-        runStatus = 'PARTIAL_FAILURE';
-        globalRunsPartialFailure++;
-        addAudit('SYNC_PARTIAL_FAILURE', `Sync completed with partial failures (${failedCount} failed, ${rejectedCount} rejected)`);
-      } else {
-        runStatus = 'FAILED';
-        globalRunsFailed++;
-        addAudit('SYNC_FAILED', `Sync failed for all items (${failedCount} failed, ${rejectedCount} rejected)`);
-      }
+  private static countFailure(metrics: ProductionSyncMetrics, c: ClassifiedSyncError) {
+    if (c.cls === 'AUTHENTICATION' || c.cls === 'AUTHORIZATION') metrics.authFailures++;
+  }
+
+  private static recordGateFailure(
+    metrics: ProductionSyncMetrics,
+    results: ProductionSyncArticleResult[],
+    itemBase: Omit<ProductionSyncArticleResult, 'outcome'>,
+    gateReport: DraftCreationResult['gateReport'],
+    addAudit: (event: ProductionSyncAuditLog['event'], msg: string, extra?: Partial<ProductionSyncAuditLog>) => void,
+    retryAttempts = 0
+  ) {
+    const g = gateReport?.gates || {};
+    const g5 = g['GATE_5_ANTI_DUPLICATE'];
+    const others = Object.entries(g).filter(([id]) => id !== 'GATE_5_ANTI_DUPLICATE');
+    const isDuplicate = !!g5 && !g5.passed && others.length === 4 && others.every(([, x]) => x.passed);
+    if (isDuplicate) {
+      metrics.duplicateCount++;
+      metrics.gate5Duplicates++;
+      addAudit('ARTICLE_DUPLICATE', `Duplicate "${itemBase.headline}"`, { externalId: itemBase.externalId, outcome: 'DUPLICATE_SKIPPED', errorCategory: 'DUPLICATE' });
+      results.push({ ...itemBase, outcome: 'DUPLICATE_SKIPPED', errorCategory: 'DUPLICATE', error: 'DUPLICATE', checksumSha256: gateReport?.checksumSha256, gateReport, retryAttempts });
+      return;
     }
-
-    metrics.runsCompleted = globalRunsCompleted;
-    metrics.runsPartialFailure = globalRunsPartialFailure;
-    metrics.runsFailed = globalRunsFailed;
-    metrics.runsAborted = globalRunsAborted;
-
-    const report: ProductionSyncReport = {
-      runId,
-      status: runStatus,
-      startTime,
-      endTime,
-      durationMs,
-      dryRun,
-      requestedLimit: boundedLimit,
-      concurrency,
-      targetEnvironment: {
-        isIdentified: envInfo.isIdentified,
-        provider: envInfo.provider,
-        databaseName: envInfo.databaseName,
-        sslEnabled: envInfo.sslEnabled,
-      },
-      inspectedCount: selectedItems.length,
-      importedDraftCount,
-      duplicateCount,
-      rejectedCount,
-      failedCount,
-      publishedCount: 0, // Strictly 0 by contract
-      candidateVisibleCount: 0, // Strictly 0 by contract
-      metrics,
-      auditLogs,
-      results: articleResults,
-    };
-
-    lastRecordedRunReport = report;
-    return report;
+    metrics.rejectedCount++;
+    if (g['GATE_1_SCHEMA'] && !g['GATE_1_SCHEMA'].passed) metrics.gate1Failures++;
+    if (g['GATE_2_SECURITY'] && !g['GATE_2_SECURITY'].passed) metrics.gate2Failures++;
+    if (g['GATE_3_PROVENANCE'] && !g['GATE_3_PROVENANCE'].passed) metrics.gate3Failures++;
+    if (g['GATE_4_TAXONOMY'] && !g['GATE_4_TAXONOMY'].passed) metrics.gate4Failures++;
+    addAudit('ARTICLE_REJECTED', `Gates rejected "${itemBase.headline}"`, { externalId: itemBase.externalId, outcome: 'VALIDATION_REJECTED', errorCategory: 'PERMANENT_VALIDATION' });
+    results.push({ ...itemBase, outcome: 'VALIDATION_REJECTED', errorCategory: 'PERMANENT_VALIDATION', error: `GATE_VALIDATION_FAILED: ${(gateReport?.errors || []).join('; ')}`, checksumSha256: gateReport?.checksumSha256, gateReport, retryAttempts });
   }
 
   /**
@@ -908,7 +658,6 @@ export class CurrentAffairsProductionSyncService {
           dryRun: options.dryRun !== false,
           maxArticles: batchSize,
           isHistoricalMigration: true,
-          concurrency: 1,
           authorUserId: options.authorUserId,
           taxonomyNodeMap: options.taxonomyNodeMap,
           examIdMap: options.examIdMap,
@@ -942,8 +691,6 @@ export class CurrentAffairsProductionSyncService {
       duplicateCount: totalDuplicates,
       rejectedCount: totalRejected,
       failedCount: totalFailed,
-      publishedCount: 0,
-      candidateVisibleCount: 0,
       batchesProcessed: batchReports.length,
       batchReports,
       durationMs: Date.now() - startMs,
@@ -953,11 +700,6 @@ export class CurrentAffairsProductionSyncService {
 
   private static initMetrics(): ProductionSyncMetrics {
     return {
-      runsStarted: globalRunsStarted,
-      runsCompleted: globalRunsCompleted,
-      runsPartialFailure: globalRunsPartialFailure,
-      runsFailed: globalRunsFailed,
-      runsAborted: globalRunsAborted,
       inspectedCount: 0,
       importedCount: 0,
       duplicateCount: 0,
@@ -970,11 +712,11 @@ export class CurrentAffairsProductionSyncService {
       gate3Failures: 0,
       gate4Failures: 0,
       gate5Duplicates: 0,
+      gateReadFailures: 0,
       authFailures: 0,
-      dbFailures: 0,
       rateLimits: 0,
       timeouts: 0,
+      sleptMs: 0,
     };
   }
 }
-

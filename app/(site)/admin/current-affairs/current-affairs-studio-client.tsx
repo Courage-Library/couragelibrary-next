@@ -13,6 +13,7 @@ import { CurrentAffairsReviewWorkbench } from '@/components/admin/current-affair
 import { CurrentAffairsDiffModal } from '@/components/admin/current-affairs/current-affairs-diff-modal';
 import { CurrentAffairsHistoryModal } from '@/components/admin/current-affairs/current-affairs-history-modal';
 import { CurrentAffairsQuizModal } from '@/components/admin/current-affairs/current-affairs-quiz-modal';
+import { CurrentAffairsSyncStatusCard } from '@/components/admin/current-affairs/current-affairs-sync-status-card';
 import {
   AdminCurrentAffairsDashboardStats,
   AdminCurrentAffairsListItem,
@@ -38,6 +39,7 @@ export default function AdminCurrentAffairsStudioPage({ initialStatus = 'ALL' }:
   const [isLoadingStats, setIsLoadingStats] = useState<boolean>(true);
   const [isLoadingList, setIsLoadingList] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [syncRefreshKey, setSyncRefreshKey] = useState<number>(0); // CA-7.5a: Refresh also re-reads the sync card
   const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Modals & Drawers
@@ -120,6 +122,7 @@ export default function AdminCurrentAffairsStudioPage({ initialStatus = 'ALL' }:
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
+    setSyncRefreshKey((k) => k + 1);
     await Promise.all([fetchStats(), fetchArticles(1)]);
     setPage(1);
     setIsRefreshing(false);
@@ -309,6 +312,9 @@ export default function AdminCurrentAffairsStudioPage({ initialStatus = 'ALL' }:
           setPage(1);
         }}
       />
+
+      {/* 2b. CA-7.5a: Automatic sync status (read-only) */}
+      <CurrentAffairsSyncStatusCard refreshKey={syncRefreshKey} />
 
       {/* 3. Search & Filter Bar */}
       <CurrentAffairsFilterBar

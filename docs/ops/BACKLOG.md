@@ -2,6 +2,104 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## CA-7.5a (owner, 2026-12-28 — CA-7.5 Step 0 spec approved): Current Affairs retry, honest health, status card, partial-insert clean-up (BUILT, local on feat/ca-7-5a; waits for "release")
+
+- **Owner decisions (28 Dec):**
+  - **D1:** the October CA-7.5 report is superseded, with a note saying why.
+  - **D2:** kill switch = GitHub variable + Worker variable `CA_SYNC_ENABLED`, owner-only, OFF.
+  - **D3:** alerts = the GitHub workflow-failure e-mail only.
+  - **D4:** every 6 h.
+  - **D5:** the CA-7.4/7.5/7.6 suites go to an archive folder, not deleted.
+  - **D6:** the ingestion key stays unset; health shows "not used".
+  - **D7:** the feed file waits for the owner's confirmation before 7.5b.
+  - **D8:** logs are kept 90 days.
+- **Built (code only, no migration, nothing scheduled):**
+  - `lib/current-affairs/sync-retry.ts`: typed classes only (HTTP status, Postgres / PostgREST code, own codes, network
+    code, error name, never the message). 3 attempts, 2 s / 6 s ±20 %, at most 10 s of waiting per run, Retry-After.
+  - The sync runner (`services/current-affairs-production-sync.service.ts`):
+    - no module memory; per-run metrics only
+    - a test-only seam replaces `simulateAmbiguousTimeout`
+    - auth / config errors → ABORTED at once, later items SKIPPED
+    - a commit followed by a timeout is recognised by checksum (a row that existed before the run stays a duplicate)
+    - hard-coded `publishedCount` / `candidateVisibleCount` removed (also from the CA-7.6 report type)
+  - **Gate fail-closed** (`createGateDbAdapter`): the five gates no longer read through an adapter that turned every read
+    error into "no rows". Before, a failed duplicate read let gate 5 pass. Gates 4 and 5 now count read failures
+    (`details.readFailures`) → `GATE_READ_FAILED` (retryable, never a pass). `createDefaultDbAdapter` is unchanged for
+    the daily quiz (see CA-DAILY-QUIZ-ADAPTER).
+  - **Partial-insert fix** (`importDraft` + `lib/current-affairs/import-cleanup.ts`): every child insert's error is checked.
+    After a failure, ONLY the article row created by that call is removed, and only while:
+    - it is DRAFT, with no pointer and no published_at, and the same author;
+    - it has at most v1, which is DRAFT, unreviewed and unpublished;
+    - no admin audit row exists for it;
+    - the delete repeats the article conditions.
+
+    Any doubt → nothing is deleted (the error answer says REFUSED / FAILED). Error answers carry stage + code, never DB
+    text. The old unguarded `delete().eq('id', …)` is gone.
+  - **Health:** `GET /api/admin/current-affairs/sync-status` reads the DB for real (count of DRAFT rows with no author,
+    newest created_at). It is `no-store` and answers counts and states only. `ingestionGateway: NOT_USED` is healthy;
+    the switch is on only for the exact string "true"; a switch that is on before 7.5b → DEGRADED.
+  - **Studio card** "Automatic sync": read-only, no button, values "—" while unknown.
+  - **Gates:** CA75-RESILIENCE (offline list, 11 checks, 27 negative controls). CA-INGEST-KEY-STATUS updated to
+    NOT_USED. The archived suites refuse to run.
+- **Bearer import route:** unchanged in 7.5a (no auth change). See CA-IMPORT-BEARER-ROUTE.
+- **Evidence on the 3 CA-7.4 drafts (read-only, 28 Dec):**
+  - The CA-7.4 suite deleted its own 3 + 1 test articles in its Group 8 clean-up on 2 Oct (its report: baseline 0 →
+    peak 4 → 0).
+  - 0 rows in all 7 CA tables on 22 Nov (SITEMAP-CA-1).
+  - 0 rows at migration 169 (11 Dec): its precondition required 0 articles; it deleted none.
+  - 0 rows in all 7 tables and 0 `current_affair` audit rows today (masked count, after CI-DB-WAIT).
+  - Which project the October run used cannot be proven from the repo: the suite read the connection string from the
+    `.env.local` of the time, with TLS verification off and no ref guard.
+- **Release:** UI + service code + gates, no DB, no auth change → offline N/N, green push run, green `cloudflare-deploy`,
+  no live dispatch (SPEED-RULES-1).
+
+## CA-7.5b (owner, 2026-12-28 — after CA-7.5a; its migration waits its DB turn after 192/193): run log, scheduled sync, alerts (OPEN; D7 needs the owner)
+
+- **Migration (probably 194):**
+  - `ca_sync_runs` + `ca_sync_items` (RLS on, server-only, counts / codes only, kept 90 days);
+  - a partial unique index (one RUNNING run);
+  - an item key (feed, external id, checksum) for DRAFT_CREATED / REJECTED / DUPLICATE.
+- **Code:**
+  - `POST /api/cron/ca-sync` (`CRON_SECRET`, production URL only, Worker switch → `skipped` before any read);
+  - `ca-sync.yml` every 6 h behind `vars.CA_SYNC_ENABLED` (probe input; the run fails on ABORTED, so GitHub e-mails the
+    owner);
+  - health from the run log (last success and age, rejects by gate over 7 days, stale RUNNING);
+  - live gate CA75-LIVE with QA-marked rows;
+  - one live dispatch.
+- **D7 proposal (owner to confirm):**
+  - The feed repository is **private** (GitHub API, 28 Dec), so a raw GitHub URL would need a token. Not proposed.
+  - The public copy is the feed's **Cloudflare Pages** site (the audit's `<project>.pages.dev`; exact host not in the
+    repo — the owner names it).
+  - **Allow-list:** https only, exactly that host, paths `/latest.json` (primary) and `/date/DDMMYYYY.json` (catch-up:
+    today and yesterday, IST); no query, userinfo, port or redirect.
+  - **Limits:** 256 KiB per response, at most 100 items per file, 10 s timeout.
+  - **Measured 28 Dec:** `latest.json` = 20 items, 25,196 B, covering about 25 h; date files 13–22 KB.
+- **Capacity (owner decides):** about 19 new items a day against 4 runs × 5 = 20 a day leaves almost no headroom. A missed
+  run means `latest.json` items roll off (the date files catch up only within the same cap). Options: a 3 h cadence, a
+  higher batch cap, or accept the gap.
+
+## CA-IMPORT-BEARER-ROUTE (owner, 2026-12-28 — from CA-7.5a): should the Bearer path of the import route be removed? (OPEN; owner decides)
+
+`POST /api/admin/current-affairs/import` accepts a Bearer token (`CURRENT_AFFAIRS_INGESTION_KEY` || `INGESTION_SERVICE_SECRET`)
+as well as an admin session. Owner D6 keeps the key unset, so that path answers 401 today. No sender exists in the repo,
+and the 7.5b sync runs inside the app on `CRON_SECRET`. **Recommendation:** remove the Bearer path (and both key names
+from the health check) in its own small lane. That is an auth change → one live dispatch. Until then it stays closed.
+
+## CA73-SUITE-LIVE-WRITE (owner, 2026-12-28 — from CA-7.5a): `scripts/test_ca73_real_github_feed_staging.cjs` writes live with TLS off (OPEN; owner decides)
+
+Like the archived CA-7.4/7.5/7.6 suites, it connects with TLS verification disabled and writes and deletes one live article.
+It is in no gate. Not part of D5, so it was left in `scripts/`. Recommendation: archive it the same way.
+
+## CA-GATE5-EXCLUDE + CA-DAILY-QUIZ-ADAPTER (owner, 2026-12-28 — found in CA-7.5a, not changed): two adapter gaps (OPEN)
+
+- **CA-GATE5-EXCLUDE:** the Supabase adapters (default and the new gate adapter) ignore gate 5's `excludeArticleId`
+  (`AND article_id != $2` / `AND a.id != $4`). A re-validation of an existing article (Studio revision / the validate
+  route) can see its own checksum or headline as a duplicate. Fix: honour the extra filter. Admin flow change → its own
+  lane.
+- **CA-DAILY-QUIZ-ADAPTER:** `CurrentAffairsDailyQuizService` sends its own SQL through `createDefaultDbAdapter`, which
+  answers no rows for every query it does not know (and for every error). So that path reads nothing in production.
+  Left unchanged in 7.5a (the gates moved to the strict adapter). Fix in the daily-quiz lane.
+
 ## COVERAGE-MAPPINGS-PAGING (owner, 2026-12-27/28): seven reads cut silently at 1,000 rows now page with pageAll (BUILT, local; push on "release")
 
 - **Step 0 (read-only, counts only, CI idle, 27 Dec 17:34–17:42Z):** coverage published UNIT mappings 409 (table 732);
@@ -1951,7 +2049,8 @@ sync:** `npx wrangler secret put CURRENT_AFFAIRS_INGESTION_KEY` (the same value 
 service-role key or a DB URL is set — that health line can be green while imports are refused. **Health line FIXED
 (CA-INGEST-KEY-STATUS, small-fixes-zepto, 2026-12-08 — release pending):** with neither key set it reports
 `ingestionGateway: "KEY_MISSING"` and overall `DEGRADED` (a warning); AVAILABLE only with one of the two route keys.
-Still open: the Worker secret itself.
+Still open: the Worker secret itself. **CA-7.5a (owner D6, 28 Dec 2026): the key stays UNSET on purpose.** The Bearer path stays closed (401), and health reports
+`ingestionGateway: "NOT_USED"` as healthy (no longer KEY_MISSING / DEGRADED). Do not set the secret. See CA-IMPORT-BEARER-ROUTE.
 
 ## DISPATCH-160-RED (built on release-1, 2026-12-07 — release pending; closes on a green live dispatch): the live dispatch after migration 160
 

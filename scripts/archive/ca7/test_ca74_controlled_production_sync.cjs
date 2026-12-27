@@ -1,9 +1,14 @@
+// ARCHIVED (CA-7.5a, 2026-12-28): never run. This suite connects to the live database with TLS verification disabled,
+// writes Current Affairs test articles into the live tables and deletes them again. Replaced by the offline gate
+// scripts/test_ca75_resilience.cjs (CA75-RESILIENCE). See scripts/archive/ca7/README.md.
+console.error('REFUSED: archived suite (CA-7.5a) — it disables TLS verification and writes test data into live tables.');
+process.exit(1);
 /**
  * COURAGE LIBRARY — PHASE CA-7.4 CONTROLLED PRODUCTION SYNC TEST SUITE
  * Forensic Verification & Multi-Scenario Safety Suite for Machine Synchronization
  */
 
-require('./db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
+require('../../db/safe-net.cjs'); // SAFE-NET: masks IPs / hosts / e-mails / keys in all output (scripts/db/safe-net.cjs)
 const fs = require('fs');
 const path = require('path');
 const dns = require('dns');

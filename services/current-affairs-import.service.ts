@@ -5,6 +5,7 @@
  */
 
 import {
+  ComprehensiveGateReport,
   CurrentAffairsImportPayload,
   DraftCreationResult,
 } from '@/types/current-affairs';
@@ -12,6 +13,20 @@ import {
   CurrentAffairsValidationService,
   DbQueryInterface,
 } from '@/services/current-affairs-validation.service';
+import { cleanupFailedImport } from '@/lib/current-affairs/import-cleanup';
+
+/**
+ * CA-7.5a: the typed code of a failed gate run. A gate that could not read the DB is GATE_READ_FAILED (retryable,
+ * never a pass); gate 5 failing alone is DUPLICATE; anything else is a validation reject.
+ */
+export function gateFailureCode(report: ComprehensiveGateReport): 'GATE_READ_FAILED' | 'DUPLICATE' | 'GATE_VALIDATION_FAILED' {
+  const gates = Object.values(report.gates || {});
+  if (gates.some((g) => Number((g.details as { readFailures?: unknown } | undefined)?.readFailures) > 0)) return 'GATE_READ_FAILED';
+  const g5 = report.gates?.['GATE_5_ANTI_DUPLICATE'];
+  const others = Object.entries(report.gates || {}).filter(([id]) => id !== 'GATE_5_ANTI_DUPLICATE');
+  if (g5 && !g5.passed && others.length === 4 && others.every(([, g]) => g.passed)) return 'DUPLICATE';
+  return 'GATE_VALIDATION_FAILED';
+}
 
 export class CurrentAffairsImportService {
   /**
@@ -79,6 +94,7 @@ export class CurrentAffairsImportService {
             warnings: [],
           },
           error: parseRes.error,
+          errorCode: 'INVALID_INPUT',
         };
       }
       payload = parseRes.data;
@@ -100,23 +116,32 @@ export class CurrentAffairsImportService {
         checksumSha256: gateReport.checksumSha256,
         gateReport,
         error: `GATE_VALIDATION_FAILED: ${gateReport.errors.join('; ')}`,
+        errorCode: gateFailureCode(gateReport),
       };
     }
 
     const norm = gateReport.normalizedPayload;
     const checksum = gateReport.checksumSha256;
 
-    // If db is not passed, use createAdminServerSupabaseClient fallback
+    // If db is not passed, use createAdminServerSupabaseClient fallback.
+    // CA-7.5a: every insert's error is checked; a failure after the article row exists removes ONLY that row, and only
+    // while it is untouched (lib/current-affairs/import-cleanup.ts). Before, the child inserts ignored their errors and a
+    // half-written DRAFT (no sources / mappings) could stay behind. Error answers carry stage + code, never DB text.
     if (!db) {
+      const { createAdminServerSupabaseClient } = require('@/lib/supabase/server');
+      const supabase = createAdminServerSupabaseClient();
+      let createdArticleId: string | null = null;
+      let stage = 'article';
+      const stop: (failedStage: string, error: { code?: string } | null | undefined) => never = (failedStage, error) => {
+        throw Object.assign(new Error(`CA_IMPORT_${failedStage.toUpperCase()}_FAILED`), { stage: failedStage, dbCode: error?.code || undefined });
+      };
       try {
-        const { createAdminServerSupabaseClient } = require('@/lib/supabase/server');
-        const supabase = createAdminServerSupabaseClient();
-
         let finalSlug = norm.slug || 'ca-article';
-        const { data: existingSlug } = await supabase
+        const { data: existingSlug, error: slugErr } = await supabase
           .from('current_affairs_articles')
           .select('id')
           .eq('slug', finalSlug);
+        if (slugErr) stop('slug', slugErr);
         if (existingSlug && existingSlug.length > 0) {
           finalSlug = `${finalSlug}-${Date.now().toString().slice(-4)}`;
         }
@@ -133,12 +158,9 @@ export class CurrentAffairsImportService {
           })
           .select('id, slug, status')
           .single();
-
-        if (artErr || !artData) {
-          throw new Error(`Failed to create article: ${artErr?.message}`);
-        }
-
-        const articleId = artData.id;
+        if (artErr || !artData) stop('article', artErr);
+        createdArticleId = artData.id as string;
+        const articleId = artData.id as string;
 
         const validationFlags = {
           gate1Passed: true,
@@ -150,6 +172,7 @@ export class CurrentAffairsImportService {
           validatedAt: new Date().toISOString(),
         };
 
+        stage = 'version';
         const { data: verData, error: verErr } = await supabase
           .from('current_affairs_article_versions')
           .insert({
@@ -168,24 +191,21 @@ export class CurrentAffairsImportService {
           })
           .select('id, version_number, status')
           .single();
-
-        if (verErr || !verData) {
-          await supabase.from('current_affairs_articles').delete().eq('id', articleId);
-          throw new Error(`Failed to create version: ${verErr?.message}`);
-        }
+        if (verErr || !verData) stop('version', verErr);
 
         const versionId = verData.id;
 
         if (norm.sources && norm.sources.length > 0) {
-          const sInserts = norm.sources.map((s) => ({
+          const sInserts = norm.sources.map((src) => ({
             version_id: versionId,
-            title: s.title,
-            publisher: s.publisher,
-            url: s.url,
-            tier: s.tier,
-            citation_context: s.citationContext || null,
+            title: src.title,
+            publisher: src.publisher,
+            url: src.url,
+            tier: src.tier,
+            citation_context: src.citationContext || null,
           }));
-          await supabase.from('current_affairs_sources').insert(sInserts);
+          const { error } = await supabase.from('current_affairs_sources').insert(sInserts);
+          if (error) stop('sources', error);
         }
 
         if (norm.taxonomyMappings && norm.taxonomyMappings.length > 0) {
@@ -195,7 +215,8 @@ export class CurrentAffairsImportService {
             is_primary: tm.isPrimary || false,
             relevance_score: tm.relevanceScore || 1.0,
           }));
-          await supabase.from('current_affairs_taxonomy_mappings').insert(taxInserts);
+          const { error } = await supabase.from('current_affairs_taxonomy_mappings').insert(taxInserts);
+          if (error) stop('taxonomy', error);
         }
 
         if (norm.examMappings && norm.examMappings.length > 0) {
@@ -206,7 +227,8 @@ export class CurrentAffairsImportService {
             is_high_yield: em.isHighYield || false,
             display_priority: em.displayPriority || 0,
           }));
-          await supabase.from('current_affairs_exam_mappings').insert(examInserts);
+          const { error } = await supabase.from('current_affairs_exam_mappings').insert(examInserts);
+          if (error) stop('exams', error);
         }
 
         if (norm.questionMappings && norm.questionMappings.length > 0) {
@@ -215,7 +237,8 @@ export class CurrentAffairsImportService {
             question_id: qm.questionId,
             display_order: qm.displayOrder || 1,
           }));
-          await supabase.from('current_affairs_question_mappings').insert(qInserts);
+          const { error } = await supabase.from('current_affairs_question_mappings').insert(qInserts);
+          if (error) stop('questions', error);
         }
 
         if (norm.learningMappings && norm.learningMappings.length > 0) {
@@ -224,7 +247,8 @@ export class CurrentAffairsImportService {
             learning_document_id: lm.learningDocumentId,
             display_order: lm.displayOrder || 1,
           }));
-          await supabase.from('current_affairs_learning_mappings').insert(learnInserts);
+          const { error } = await supabase.from('current_affairs_learning_mappings').insert(learnInserts);
+          if (error) stop('learning', error);
         }
 
         return {
@@ -237,7 +261,15 @@ export class CurrentAffairsImportService {
           checksumSha256: checksum,
           gateReport,
         };
-      } catch (err: any) {
+      } catch (err: unknown) {
+        const e = (err || {}) as { stage?: string; dbCode?: string };
+        const failedStage = e.stage || stage;
+        const cleanup = createdArticleId
+          ? await cleanupFailedImport(supabase, { articleId: createdArticleId, authorUserId: authorUserId ?? null })
+          : 'NOT_NEEDED';
+        if (createdArticleId && cleanup !== 'REMOVED') {
+          console.error(`[CurrentAffairsImportService] partial import left in place: stage=${failedStage} cleanup=${cleanup}`);
+        }
         return {
           success: false,
           articleId: '',
@@ -245,9 +277,12 @@ export class CurrentAffairsImportService {
           versionNumber: 0,
           slug: '',
           status: 'DRAFT',
-          checksumSha256: '',
+          checksumSha256: checksum,
           gateReport,
-          error: `PERSISTENCE_FAILED: ${err.message}`,
+          error: `PERSISTENCE_FAILED: ${failedStage}${e.dbCode ? ' (' + e.dbCode + ')' : ''}`,
+          errorCode: 'PERSISTENCE_FAILED',
+          dbCode: e.dbCode,
+          cleanup,
         };
       }
     }
@@ -378,8 +413,13 @@ export class CurrentAffairsImportService {
         gateReport,
       };
     } catch (e: unknown) {
-      await db.query('ROLLBACK');
+      try {
+        await db.query('ROLLBACK');
+      } catch {
+        // the connection is gone: nothing was committed
+      }
       const msg = e instanceof Error ? e.message : String(e);
+      const code = (e as { code?: unknown })?.code;
       return {
         success: false,
         articleId: '',
@@ -390,6 +430,9 @@ export class CurrentAffairsImportService {
         checksumSha256: checksum,
         gateReport,
         error: `PERSISTENCE_TRANSACTION_FAILED: ${msg}`,
+        errorCode: 'PERSISTENCE_FAILED',
+        dbCode: typeof code === 'string' ? code : undefined,
+        cleanup: 'NOT_NEEDED', // one transaction, rolled back
       };
     }
   }

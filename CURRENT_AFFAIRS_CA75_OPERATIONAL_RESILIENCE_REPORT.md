@@ -1,4 +1,18 @@
 # CURRENT AFFAIRS — PHASE CA-7.5: RETRY, MONITORING & OPERATIONAL RESILIENCE REPORT
+
+> **SUPERSEDED (owner decision D1, 28 Dec 2026).** This October 2026 report is kept as history only. It is **not** proof of
+> anything: the CA-7.5 Step 0 review (27 Dec 2026) found the code did not back its main claims.
+> - No production code called the sync runner; only local test scripts did.
+> - The run log, the audit list and the health summary lived in module memory (empty on Cloudflare Workers).
+> - The status route never checked the database, yet reported "CONNECTED".
+> - The backoff was 50 ms × attempt, and errors were sorted by matching words in the error text.
+> - `publishedCount` / `candidateVisibleCount` were hard-coded 0, and a test hook (`simulateAmbiguousTimeout`) sat in the
+>   production path.
+> - The "isolation verified" counts were 0 only because production held no Current Affairs article at all.
+>
+> CA-7.5 is being rebuilt as **CA-7.5a** (code only: typed retry, honest health, status card, partial-insert clean-up,
+> offline gate CA75-RESILIENCE) and **CA-7.5b** (run log tables, scheduled sync behind an owner-only switch). See
+> `docs/ops/BACKLOG.md` → CA-7.5a. The suites this report cites were archived in `scripts/archive/ca7/`.
 **Document Reference:** `CURRENT_AFFAIRS_CA75_OPERATIONAL_RESILIENCE_REPORT.md`  
 **Target Platform:** Courage Library (`couragelibrary-next` / `Courage Library`)  
 **Execution Phase:** CA-7.5 Operational Resilience & Ingestion Health  
