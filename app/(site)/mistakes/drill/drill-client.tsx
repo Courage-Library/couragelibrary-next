@@ -13,7 +13,7 @@ interface MistakeDrillPageClientProps {
   initialSingleVaultId?: string;
   subjects?: Array<{ id: string; name: string }>;
   cognitiveTypes?: Array<{ id: string; name: string }>;
-  freeWindowNote?: boolean;
+  freeWindowNote?: React.ReactNode;
 }
 
 export function MistakeDrillPageClient({
@@ -24,7 +24,7 @@ export function MistakeDrillPageClient({
   initialSingleVaultId,
   subjects = [],
   cognitiveTypes = [],
-  freeWindowNote = false,
+  freeWindowNote = null,
 }: MistakeDrillPageClientProps) {
   const [activeDrill, setActiveDrill] = useState<DrillSessionPayload | null>(initialDrill || null);
 

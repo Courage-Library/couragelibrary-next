@@ -6,6 +6,7 @@ import { SessionUnavailable } from "@/components/auth/session-unavailable";
 import { MistakeService, DrillSessionPayload } from "@/services/mistake.service";
 import { MistakeDrillPageClient } from "./drill-client";
 import { MockRulesService } from "@/services/mock-rules.service";
+import { DRILL_WINDOW_COPY } from "@/lib/mocks/rules";
 
 export const revalidate = 0; // Dynamic server
 
@@ -47,7 +48,16 @@ export default async function MistakeDrillPage({ searchParams }: DrillPageProps)
         initialSingleVaultId={params.vaultId}
         subjects={subjects}
         cognitiveTypes={cognitiveTypes}
-        freeWindowNote={freeLimited === true}
+        freeWindowNote={
+          freeLimited === true ? (
+            // MOCK-RULES 2a (mockup tab 4): rendered here on the server, so the copy never enters the client bundle
+            <p className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm text-slate-700" data-drill-window="">
+              {DRILL_WINDOW_COPY.lead}
+              <strong className="font-semibold text-slate-900">{DRILL_WINDOW_COPY.strong}</strong>
+              {DRILL_WINDOW_COPY.tail}
+            </p>
+          ) : null
+        }
       />
     </div>
   );

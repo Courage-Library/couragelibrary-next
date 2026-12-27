@@ -513,5 +513,165 @@ How the codes are used:
   build time and asked before any raise.
 
 ### 10.9 Next
-Waiting for the architect's 2a mockup (§10.6, 5 screens) and the owner's approval. No code before it. The migration
-number is assigned at release.
+Done: the mockup was approved (artifact 7DsxSDSRUVbR9ivmYa1JK5) and the owner said "go" on 27 Dec 2026. Migration 193.
+The build is in §11.
+
+## 11. Phase 2a build (27 Dec 2026 — owner "go"; DB apply waits for "go DB", push for "release")
+
+Branch `feat/mock-rules-2a` (worktree `C:/cl-mock-rules-2a`, from main `f901a337`). Migration **193**
+(`20261227000193_mock_rules_2a.sql`, P2 holds 192). Nothing is applied, pushed or dispatched. The switch stays **OFF**.
+
+### 11.1 Backfill list — for the owner to check BEFORE the apply
+Read-only list from the database (27 Dec 2026, after CI-DB-WAIT, SAFE-NET). The names and slugs below are read by a person
+for this list only; no rule reads them. The migration sets each kind **by template id**, then stops (raises) if any
+template still has no kind.
+
+| Template id | Template (as named today) | Exam | test_type | State | Mocks | → kind (weekday) |
+|---|---|---|---|---|---|---|
+| `577ad1ec…` | SSC CGL Tier 1 — Full Mock Template | SSC CGL | full_length | inactive | 0 | SERIES |
+| `9729284b…` | SSC CGL Daily Monday | SSC CGL | sectional | inactive | 0 | DAILY (1, Mon) |
+| `d73a28ca…` | SSC CGL Daily Tuesday | SSC CGL | sectional | inactive | 0 | DAILY (2, Tue) |
+| `873fda83…` | SSC CGL Daily Wednesday | SSC CGL | sectional | inactive | 0 | DAILY (3, Wed) |
+| `c72cb65f…` | SSC CGL Daily Thursday | SSC CGL | sectional | inactive | 0 | DAILY (4, Thu) |
+| `9b00fb48…` | SSC CGL Daily Friday | SSC CGL | sectional | inactive | 0 | DAILY (5, Fri) |
+| `c013c49e…` | SSC CGL Daily Saturday | SSC CGL | sectional | inactive | 0 | DAILY (6, Sat) |
+| `1b1e66d7…` | SSC CGL Daily Sunday | SSC CGL | full_length | inactive | 0 | DAILY (7, Sun) |
+
+8 templates, 8 classified, no id in 193 that the database lacks. There is no CA10 template yet: the current-affairs quiz
+writer creates it with kind `CA10` on its first insert. **This list is read again from the pre-apply backup just before
+the apply; if a template was added in between, the migration stops and the list comes back to the owner.**
+
+### 11.2 What was built
+**Database (193, one migration):**
+- `access_settings.free_limits_enabled boolean NOT NULL DEFAULT false`.
+- `mock_templates.mock_kind` (NOT NULL, no default; DAILY / CA10 / SERIES / SECTIONAL / PYQ / OTHER) and
+  `daily_weekday` (1–7, set if and only if DAILY).
+- `test_attempts.is_practice boolean NOT NULL DEFAULT false`, set once by the attempt trigger; a guard trigger refuses any
+  later change (`PRACTICE_LOCKED`).
+- `topic_test_starts` (who started which topic test when): RLS on, no policy, service role only.
+- Functions, all SECURITY INVOKER and service role only: `fn_free_limited`, `fn_mock_attempt_decision`,
+  `fn_mock_attempt_decisions`, `fn_start_topic_test`.
+- **The one new SECURITY DEFINER function:** `fn_set_free_limits_enabled(p_enabled boolean)`. It is callable by
+  authenticated users only, and inside it `fn_is_owner()` (which includes the MFA rule) must be true, else `NOT_OWNER`
+  (42501). It locks the row, and an unchanged value writes nothing. A changed value writes one `FREE_LIMITS_SET` audit
+  row (actor, old, new).
+- The attempt trigger (`trg_enforce_mock_attempt_lifecycle`) now asks `fn_mock_attempt_decision` at the database's own
+  `now()`. A second ranked attempt → 23505. Any other refusal → 42501 with its code. It sets `is_practice`.
+- `fn_generate_mistake_drill`: a Free-limited student's drill draws only from the latest 20 mistakes (`FREE_WINDOW`).
+- Daily window 05:00–24:00 IST for everyone. Switch OFF = everyone is treated as Pro.
+
+**App:** no rule reads a slug, title or `test_type` pattern any more. The daily branch, today's mocks and the weekly
+schedule read `mock_kind` / `daily_weekday`.
+- **Mock instructions page:** the lock messages (series first mock, sectional 1 per subject, PYQ 1 per exam, daily
+  archive) come from the database's decision. After a submitted attempt it shows "View result" plus "Re-attempt
+  (practice, not ranked)", or the lock message.
+- **Result page:** an attempts card. The first non-practice attempt is tagged Ranked; the others get the grey Practice
+  tag. Practice attempts are never ranked: the cohort, the leaderboard and the standing all skip them, and if the
+  practice list cannot be read, no standing is shown (fail closed). Practice attempts earn no coins and no streak.
+- **Topic tests:** "N of 3 free topic tests used today". The same topic again within 2 minutes counts once (a reload
+  is not a new start). If the count cannot be read, the test does not start (fail closed).
+- **Mistake drill:** the "latest 20" note for a Free-limited student; the service retries once with the latest-20 set.
+- **/admin/access:** the Free limits panel. Only the owner can use it; everyone else sees it disabled. Turning ON needs
+  the typed phrase "TURN ON FREE LIMITS". The checks run in three places: the page, the server action (owner check +
+  phrase) and the database function.
+- **Template writers** set the kind explicitly:
+  - admin "create mock" and the bulk importer (full-length template) → `SERIES`;
+  - the daily program → `DAILY` + the ISO weekday (an unknown day is refused);
+  - the CA quiz template → `CA10`.
+- **No builder change.** `fn_mock_in_full_series` stays with P2 / 2d.
+
+### 11.3 Decisions made in the build (for the owner to see)
+1. **Re-attempts appear for everyone at release.** The old trigger refused any second attempt of a non-daily mock
+   (`MOCK_ALREADY_SUBMITTED`). With the switch OFF everyone is treated as Pro, so everyone gets the practice re-attempt.
+   This matches the approved OFF copy. No gate pinned the old error.
+2. **No silent practice attempt:** a practice attempt starts only when the student asked for it (`?reattempt=1` from the
+   Re-attempt control). Otherwise a submitted mock shows its result.
+3. **Topic count:** the same topic within 2 minutes counts once.
+4. **Apply before deploy.** The new code reads columns that only 193 creates, so 193 is applied first. For the few
+   minutes between the apply and the deploy, the OLD admin "create mock" fails (it does not send `mock_kind`). Students
+   are not affected.
+5. **Slug readers left as they are (follow-ups, not rules):**
+   - the admin daily-program screen (it uses its own slug as the template's identity key);
+   - `lib/onboarding/server.ts` (mockFacts: daily detection, onboarding text only);
+   - the builder's `fn_mock_in_full_series` (P2 / 2d).
+6. **The owner-positive switch test runs only in `--pre` / `--local`.** It needs a stand-in owner, so CI tests the
+   refusals and both switch states inside rolled-back transactions; production stays OFF.
+
+### 11.4 Gates
+- **New offline gate MOCK-RULES2A (16/16):**
+  - no name logic; explicit backfill; every writer sets the kind; gate fixtures set it;
+  - the one SECDEF; the owner-only switch; practice never ranked; no coins or streak;
+  - refusal codes; mockup copy; drill window;
+  - 5 negative controls.
+- **New live gate MOCK-RULES2A-LIVE** (dbtail shard, after SEC-HARDEN-167-LIVE, cap 180 s):
+  - CI: 13 PASS lines — M-0 (OFF before), M-1 … M-10, M-OFF (OFF after), AAL2-FIXTURE.
+  - `--pre` / `--local` add NC-1 … NC-6, M-10b (owner at AAL2 changes it with exactly one audit row; the same value: no
+    row; owner at AAL1: refused) and M-R (rollback round trip).
+  - Negative controls cover every limit, the switch (non-owner refused, no audit row) and practice-never-ranked.
+- **Live runs, 27 Dec 2026** (after CI-DB-WAIT, one at a time, logs kept outside the repo):
+
+  | Run | Result |
+  |---|---|
+  | MOCK-RULES2A-LIVE `--pre` | ALL PASS, 19 lines, 179 s over the hotspot |
+  | MOCK-RULES2A-LIVE `--local` | ALL PASS, 20 lines, 4 s |
+  | PAY1-B3 | 12 |
+  | PAY1-REVOKE | 10 |
+  | PAY1-B2A | 10 |
+  | PAY1-B2B | 11 |
+  | SEC-HARDEN-167 | 33/33 |
+  | PRIVACY-181 | 27 |
+  | PAY1-B6 | 20 |
+  | MOCK-SAFETY | 20/20 |
+  | SECTION-CHOICE-GROUP | 18/18 |
+  | MOCK-MEDIUM | 19/19 |
+  | FLAGS | 5 |
+  | PAY1-PUBLIC-READS | 6 |
+  | EXAM-INTAKE-E2 | 18 |
+
+  - **DRILL1 could not run locally.** It needs the QA student's open mistakes from the signed-in JOURNEY e2e, which runs
+    in CI only. It stopped at that precondition with 0 FAIL lines and runs in the dispatch.
+  - The fixture gates ran **before** 193 (their fixtures add the kind only when the column exists). Their with-193 run is
+    after "go DB" (verify step) and in the one dispatch.
+- **CI layout:** dbtail is now 34.3 of its 35 pinned minutes. MOCK-RULES2A-LIVE's 30 s is an estimate until the first
+  dispatch measures it. If it is much slower, the gate moves or the budget is asked.
+
+**Security-gate changes — named for the owner's OK:**
+1. **SECDEF allow-list:** +1 entry for `fn_set_free_limits_enabled(p_enabled boolean)` (class A, authenticated,
+   `search_path ""`, pending 193), with its rule line. The maximums go up by exactly 1: total 161 → 162,
+   client_executable_callable and A 78 → 79. The mirror gates follow the 189 precedent: ADMIN-QA-EXCLUDE, ONBOARD-1,
+   ONBOARD-1-C, RBAC-179, RBAC-180, SEC-HARDEN-167, MOCK-SAFETY, MOCK-MEDIUM, SECTION-CHOICE-GROUP,
+   QUESTION-SUBTOPIC-MAP, CA5-COURSES.
+2. **SERVICE-ROLE-RPC-GRANTS** (`scripts/secdef/service-role-rpcs.json`): the 4 new service-role functions plus their 5
+   call sites. The switch's call goes through the session client and is listed as such.
+3. **SEC1B:** `setFreeLimitsAction` added to the admin-only AND owner-only lists (stricter than admin).
+4. **QA-EXAM-GUARD Q-6:** one reviewed exception. The live gate writes the single `access_settings` row, only inside its
+   rolled-back transactions; M-0 and M-OFF prove it is OFF before and after.
+5. **QA-EXAM-GUARD Q-13** (`docs/auth/MFA_TEAM_TOKEN_AUDIT.md`): MOCK-RULES2A-LIVE added as a "converted" row (it uses
+   the AAL2 helper); totals 27 / 4 / 35 / 0.
+6. **RESULT-SEC-1:** stubs for the result page's new modules; the page guard checks themselves are unchanged.
+7. **Ranking pins** (integrity) now pin the practice-aware lines:
+   - F4-RESULT F4-08 (standing only with a readable practice list);
+   - LEADERBOARD-GATE1 LB-04 (no practice list → "not enough");
+   - MOCK-RULES1-P1 R-04 (rows built with the practice ids).
+
+**Other re-pins (byte pins of files this lane had to touch):**
+- ADMIN-UX-5 P-04, CYCLE-AI-PREFILL P-6, ADMIN-UX-11 U-07 and CF-IMAGES-HEALTH U-14 re-pin `app/(site)/admin/actions.ts`
+  / `lib/admin/bulk-importer.ts`. The only change is the new template's `...MOCK_KIND_FIELDS("SERIES")` plus its import.
+- SECTION-CHOICE-GROUP A-5 / A-6 pin the start action's `reattempt, outcome` options and the instructions page's
+  re-attempt condition.
+- PATTERN-INACTIVE-LIST / SECTION-CARDS load the real `lib/mocks/rules.ts` (it has no imports).
+- CI-LEAN-2-DB-SHARDS: the new gate in the dbtail list, group PATTERN-QA.
+- ROLLBACK-CHAIN: the 193 rollback line format.
+- PINNED-GATES (EXAM-INTAKE-E2) lists 193.
+- LIVE-ISOLATION evidence lines moved.
+
+### 11.5 Sizes and screenshots
+PENDING (filled after the fixture build): route sizes against `scripts/ci/route-js-budget.json` (any raise is asked by
+name), Worker size, and the screenshots against the approved mockup (desktop + phone, switch ON and OFF).
+
+### 11.6 Order from here
+1. Owner OK on the backfill list (§11.1) and the named security-gate changes (§11.4).
+2. **"go DB"** (one DB lane at a time; P2's 192 may go first — the owner chooses the order): CI-DB-WAIT → backup
+   (resilient, 100%) → one TLS check → dry-run → apply 193 → verify (MOCK-RULES2A-LIVE + the fixture gates with 193) →
+   ledger.
+3. **"release":** offline N/N → push → deploy + smoke → **one** full live dispatch. The switch stays OFF in production.

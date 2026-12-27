@@ -237,7 +237,8 @@ export default async function MockTestInstructionsPage({ params, searchParams }:
             )}
           </CardContent>
 
-          <CardFooter className="flex items-center justify-between pt-6 border-t border-slate-100">
+          {/* MOCK-RULES 2a: wraps on a phone — a lock message goes full width above "Back to mock tests" (wrap-reverse) */}
+          <CardFooter className="flex flex-wrap-reverse items-center justify-between gap-3 pt-6 border-t border-slate-100">
             <Link href="/mock-tests" prefetch={false} className="inline-flex">
               <Button variant="outline" size="md">
                 Back to mock tests
@@ -245,7 +246,7 @@ export default async function MockTestInstructionsPage({ params, searchParams }:
             </Link>
             {/* MOCK-RULES 2a: a re-attempt with choice groups goes on to the choice form below (its own start button) */}
             {isCompleted && userAttempt && !reattemptAsked ? (
-              <div className="flex flex-col items-end gap-3">
+              <div className="flex w-full flex-col items-end gap-3 sm:w-auto">
                 <Link href={`/mock-tests/${userAttempt.id}/result`} prefetch={false}>
                   <Button variant="default" size="lg" className="bg-success-700 hover:bg-success-800 font-bold px-8 shadow-sm text-white">
                     <Eye className="w-4 h-4 mr-2" />
@@ -256,7 +257,7 @@ export default async function MockTestInstructionsPage({ params, searchParams }:
                 {decision === "PRACTICE" && data.availability.startable ? (
                   <ReattemptControl href={groups.length > 0 ? `/mock-tests/${data.test.id}?reattempt=1` : `/mock-tests/${data.test.id}/take?reattempt=1`} className="items-end text-right" />
                 ) : lockFor ? (
-                  <MockLockBox code={lockFor} paymentsOpen={paymentsOpen} className="max-w-sm" />
+                  <MockLockBox code={lockFor} paymentsOpen={paymentsOpen} className="w-full sm:max-w-sm" />
                 ) : null}
               </div>
             ) : isInProgress ? (
@@ -273,7 +274,7 @@ export default async function MockTestInstructionsPage({ params, searchParams }:
                 {data.availability.message || "This mock test is not available right now."}
               </p>
             ) : startLocked && lockFor ? (
-              <MockLockBox code={lockFor} paymentsOpen={paymentsOpen} {...lockExtras} className="max-w-sm" />
+              <MockLockBox code={lockFor} paymentsOpen={paymentsOpen} {...lockExtras} className="w-full sm:max-w-sm" />
             ) : askChoice ? (
               <Button type="submit" form="mock-choice-form" variant="default" size="lg" className="px-8 shadow-sm font-bold text-sm bg-primary-700 hover:bg-primary-800 text-white">
                 I Agree &amp; Start Test

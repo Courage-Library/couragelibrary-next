@@ -50,7 +50,7 @@ export function FreeLimitsPanel({ enabled, isOwner }: { enabled: boolean | null;
         )}
       </div>
       <p className="text-body-sm text-fg-secondary">{FREE_LIMITS_SUMMARY}</p>
-      <p className="text-body text-fg-secondary">{enabled ? ADMIN_SWITCH_COPY.on : ADMIN_SWITCH_COPY.off}</p>
+      <p className="text-body-sm text-fg-secondary">{enabled ? ADMIN_SWITCH_COPY.on : ADMIN_SWITCH_COPY.off}</p>
       <p id="fl-owner" className="text-body-sm text-fg-secondary" data-owner-note="">
         {isOwner ? ADMIN_SWITCH_COPY.ownerOnly : ADMIN_SWITCH_COPY.notOwner}
       </p>

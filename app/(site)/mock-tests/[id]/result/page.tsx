@@ -115,7 +115,7 @@ export default async function MockTestResultPage({ params }: Props) {
 
   return (
     <NoGlassZone>
-      <ResultViewClient data={data} attemptsSlot={attemptsSlot} />
+      <ResultViewClient data={data}>{attemptsSlot}</ResultViewClient>
     </NoGlassZone>
   );
 }

@@ -18,7 +18,6 @@ import {
   Sparkles,
   Layers,
 } from "lucide-react";
-import { DRILL_WINDOW_COPY } from "@/lib/mocks/rules";
 
 interface MistakeDrillCustomizerProps {
   initialSubjectId?: string;
@@ -29,7 +28,7 @@ interface MistakeDrillCustomizerProps {
   cognitiveTypes?: Array<{ id: string; name: string }>;
   onDrillGenerated?: (payload: DrillSessionPayload) => void;
   /** MOCK-RULES 2a: Free drills use the latest 20 mistakes */
-  freeWindowNote?: boolean;
+  freeWindowNote?: React.ReactNode;
 }
 
 export function MistakeDrillCustomizer({
@@ -40,7 +39,7 @@ export function MistakeDrillCustomizer({
   subjects = [],
   cognitiveTypes = [],
   onDrillGenerated,
-  freeWindowNote = false,
+  freeWindowNote = null,
 }: MistakeDrillCustomizerProps) {
   const router = useRouter();
   const [questionLimit, setQuestionLimit] = useState<number>(10);
@@ -105,13 +104,7 @@ export function MistakeDrillCustomizer({
 
       {/* Configuration Card */}
       <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-6">
-        {freeWindowNote && (
-          <p className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm text-slate-700" data-drill-window="">
-            {DRILL_WINDOW_COPY.lead}
-            <strong className="font-semibold text-slate-900">{DRILL_WINDOW_COPY.strong}</strong>
-            {DRILL_WINDOW_COPY.tail}
-          </p>
-        )}
+        {freeWindowNote}
         {/* 1. Drill Length */}
         <div className="space-y-2.5">
           <label className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
