@@ -25,6 +25,7 @@ import {
   Zap,
 } from "lucide-react";
 import { UnderlineText } from "@/components/questions/underline-text";
+import { PassageFold } from "@/components/assessment/passage-fold";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -92,6 +93,7 @@ export default async function MistakeDetailPage({ params }: Props) {
               <p className="mb-2 text-xs text-slate-600">The exact version you answered was not recorded; this is the current version.</p>
             )}
             <PastPaperTag tag={mistake.pyqTag} className="mb-2" />
+            {mistake.passage && <PassageFold passage={mistake.passage} className="mb-3" />}
             <div className="text-base font-semibold text-slate-900 leading-relaxed whitespace-pre-wrap">
               <UnderlineText text={mistake.questionText} />
             </div>

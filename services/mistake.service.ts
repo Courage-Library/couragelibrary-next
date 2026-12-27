@@ -7,6 +7,25 @@ import { rpcJsonObject } from "@/lib/supabase/rpc";
 import { validAnswerKey } from "@/lib/questions/answer-key";
 import { answeredVersionIdOf, correctionFor, listTextFor, type VersionSnapshot } from "@/lib/questions/correction-core";
 import { loadCurrentVersions, loadPastPaperTags, loadVersionImages, loadVersionSnapshots } from "@/lib/questions/versions-server";
+import { groupPassages, type PassageInfo } from "@/lib/assessment/passage-groups";
+
+/**
+ * PASSAGE-GROUPS P2a: version id → its set's passage (the version the student answered points at its own passage version,
+ * never "current"). Read on the SERVER with the admin client (a student session cannot read passages), only for version
+ * ids taken from the student's own vault rows. A single question is absent.
+ */
+async function loadPassagesOfVersions(versionIds: string[]): Promise<Map<string, PassageInfo>> {
+  const out = new Map<string, PassageInfo>();
+  const ids = [...new Set(versionIds.filter(Boolean))];
+  if (!ids.length) return out;
+  const { data } = await createAdminServerSupabaseClient().from("question_versions").select("id, passage_version_id, passage_position, passage_versions(title, passage_text, passages(kind))").in("id", ids).not("passage_version_id", "is", null);
+  for (const row of data ?? []) {
+    const { passages, refs } = groupPassages([row]);
+    const g = refs[0]?.group;
+    if (g && passages[g]) out.set(row.id, passages[g]);
+  }
+  return out;
+}
 
 export interface ResolvedLearningResource {
   id: string;
@@ -54,6 +73,8 @@ export interface MistakeListItem {
   vaultId: string;
   questionId: string;
   questionText: string;
+  /** PASSAGE-GROUPS P2a: the passage of the answered version's set (folded "Show the passage") */
+  passage?: PassageInfo | null;
   /** IMPORTER-POLISH-B: "PYQ · …" */
   pyqTag?: string | null;
   /** REVIEW-STUDENT-FIXPACK F19: the answer may have changed — listed with a tag, never due, never drilled */
@@ -119,6 +140,8 @@ export interface MistakeDetail {
   /** the corrected (current) version when it differs from the answered one — "This question was corrected" */
   correction?: VersionSnapshot | null;
   questionText: string;
+  /** PASSAGE-GROUPS P2a: the passage of the shown version's set (folded "Show the passage") */
+  passage?: PassageInfo | null;
   /** IMPORTER-POLISH-B: "PYQ · …" */
   pyqTag?: string | null;
   questionImageUrl?: string | null;
@@ -1093,7 +1116,7 @@ export class MistakeService {
    * recorded one). Read with the student's own session: occurrences are own rows, and a published / superseded version
    * is readable. A vault without a recorded version is absent (the caller falls back to the CURRENT version).
    */
-  private static async answeredTextsByVault(supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>, vaultIds: string[]): Promise<Map<string, string>> {
+  private static async answeredTextsByVault(supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>, vaultIds: string[], versionsOut?: Map<string, string>): Promise<Map<string, string>> {
     const out = new Map<string, string>();
     const ids = [...new Set(vaultIds.filter(Boolean))];
     if (!ids.length) return out;
@@ -1104,6 +1127,7 @@ export class MistakeService {
       const v = answeredVersionIdOf(occ.filter((o) => o.vault_id === vid));
       if (v) versionOf.set(vid, v);
     }
+    for (const [vid, ver] of versionOf) versionsOut?.set(vid, ver);
     const versionIds = [...new Set(versionOf.values())];
     if (!versionIds.length) return out;
     // PAY-1 B2b: clients lose direct reads of question_versions — read on the server, PUBLISHED / SUPERSEDED (the RLS rule)
@@ -1196,9 +1220,13 @@ export class MistakeService {
     await fillHiddenTopics(data, (r) => r.topic_id);
 
     // MISTAKE-VERSION-1: the text of the version the student ANSWERED (else the current one — never an arbitrary [0])
-    const answeredText = await this.answeredTextsByVault(supabase, data.map((r) => r.id));
+    const answeredVersion = new Map<string, string>();
+    const answeredText = await this.answeredTextsByVault(supabase, data.map((r) => r.id), answeredVersion);
+    // PASSAGE-GROUPS P2a: the passage of each answered set question
+    const passageOf = await loadPassagesOfVersions([...answeredVersion.values()]);
     let items: MistakeListItem[] = data.map((r) => {
       const qText = listTextFor(answeredText.get(r.id), r.questions?.question_versions);
+      const answeredPassage = passageOf.get(answeredVersion.get(r.id) ?? "") ?? null;
       const customNote = r.user_custom_notes || null;
       
       const dueRes = calculateRevisionDueState({
@@ -1239,6 +1267,7 @@ export class MistakeService {
         vaultId: r.id,
         questionId: r.question_id,
         questionText: qText,
+        passage: answeredPassage,
         pyqTag: pyqTags.get(r.question_id) ?? null,
         timeSensitive: timeSensitive.has(r.question_id),
         topicId: r.topic_id || r.topics?.id || null,
@@ -1408,6 +1437,7 @@ export class MistakeService {
       questionVersionId: shown?.id ?? null,
       answeredVersionKnown: !!answered,
       questionText: shown?.questionText || "",
+      passage: shown?.id ? ((await loadPassagesOfVersions([shown.id])).get(shown.id) ?? null) : null,
       pyqTag: pyqTags.get(v.question_id) ?? null,
       questionImageUrl: shown?.imageUrl ?? null,
       options,

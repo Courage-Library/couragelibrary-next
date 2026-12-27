@@ -19,6 +19,8 @@ export const PALETTE_STATES = STATES;
 export interface QuestionPaletteItem {
   questionOrder: number;
   status: QuestionStatus;
+  /** PASSAGE-GROUPS P2a: the question belongs to a passage set (blue underline) */
+  inSet?: boolean;
 }
 
 interface QuestionPaletteProps {
@@ -133,7 +135,7 @@ export function QuestionPalette({ questions, currentOrder, sectionName, globalTo
               key={q.questionOrder}
               type="button"
               onClick={() => onSelectQuestion(q.questionOrder)}
-              aria-label={paletteButtonLabel(q.questionOrder, q.status)}
+              aria-label={q.inSet ? `${paletteButtonLabel(q.questionOrder, q.status)}, uses a passage` : paletteButtonLabel(q.questionOrder, q.status)}
               aria-current={isCurrent ? "true" : undefined}
               data-status={q.status}
               className={cn(
@@ -144,6 +146,7 @@ export function QuestionPalette({ questions, currentOrder, sectionName, globalTo
             >
               {q.questionOrder}
               <StateMark status={q.status} />
+              {q.inSet && <span aria-hidden="true" className="absolute inset-x-2.5 bottom-1 h-0.5 rounded-full bg-cl-blue" data-set-mark="" />}
             </button>
           );
         })}

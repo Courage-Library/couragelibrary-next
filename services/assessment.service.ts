@@ -25,6 +25,7 @@ import { isMemoryLockEnabled } from "@/lib/memory-lock/flag";
 import { MockReadinessService } from "@/services/mock-readiness.service";
 import { storedNumber } from "@/lib/mocks/mock-plan";
 import { choiceGroups, filterTaken, preselectChoice, renumberTaken, takenSectionIds, type ChoiceGroup } from "@/lib/mocks/choice";
+import { groupPassages, type PassageInfo, type QuestionPassageRef } from "@/lib/assessment/passage-groups";
 import { identityOf, resolvePublicIdentities } from "@/lib/profile/public-identity";
 import { fixtureMockRefused, hasQaFixtureAccess, isFixtureMock } from "@/lib/qa/fixture-mock-access";
 
@@ -274,6 +275,8 @@ export interface ActiveTestQuestion {
   marks: number;
   negativeMark: number;
   options: ActiveTestOption[];
+  /** PASSAGE-GROUPS P2a: the question's place in its set (an opaque group key of session.passages; P3-05: no internal id) */
+  passage?: QuestionPassageRef | null;
   savedAnswer?: {
     selectedOption: string | null;
     isMarkedForReview: boolean;
@@ -290,6 +293,8 @@ export interface ActiveAttemptSession {
   remainingSeconds: number;
   sections: Array<{ id: string; name: string }>;
   questions: ActiveTestQuestion[];
+  /** PASSAGE-GROUPS P2a: each set's passage, sent once (group → text); empty for a mock without sets */
+  passages?: Record<string, PassageInfo>;
   /** Q6 part B (099): the server-kept resume position — the question order last shown and the orders visited */
   resumeOrder?: number | null;
   visitedOrders?: number[];
@@ -435,7 +440,11 @@ export interface TestResultSummary {
     hasPublishedLearning?: boolean;
     /** MISTAKE-VERSION-1: the corrected (current) version when the answered one has been superseded */
     correction?: VersionSnapshot | null;
+    /** PASSAGE-GROUPS P2a: the question's place in its set (group = a key of passages) */
+    passage?: QuestionPassageRef | null;
   }>;
+  /** PASSAGE-GROUPS P2a: each set's passage, once (empty for a mock without sets) */
+  passages?: Record<string, PassageInfo>;
 }
 
 /** LEADERBOARD-GATE-1: ranks only from >= RANK_MIN_COHORT real students; public rows only for opted-in students. */
@@ -1420,7 +1429,7 @@ export class AssessmentService {
     const [testRes, sectionsRes, questionsRes, answersRes, positionRes] = await Promise.all([
       adminSb.from("mock_tests").select("id, title, duration_minutes").eq("id", targetMockTestId).single(),
       adminSb.from("mock_sections").select("id, section_name, section_order, choice_group").eq("mock_test_id", targetMockTestId).order("section_order"),
-      adminSb.from("mock_questions").select("id, question_order, mock_section_id, marks, negative_mark, question_versions(id, question_id, question_text, question_image_url, options_type, question_options(id, option_key, option_text, option_image_url, order_index))").eq("mock_test_id", targetMockTestId).order("question_order"),
+      adminSb.from("mock_questions").select("id, question_order, mock_section_id, marks, negative_mark, question_versions(id, question_id, question_text, question_image_url, options_type, passage_version_id, passage_position, passage_versions(title, passage_text, passages(kind)), question_options(id, option_key, option_text, option_image_url, order_index))").eq("mock_test_id", targetMockTestId).order("question_order"),
       adminSb.from("attempt_answers").select("mock_question_id, selected_option_key, is_marked_for_review, time_spent_seconds").eq("attempt_id", attempt.id),
       adminSb.from("test_attempts").select("last_question_order, visited_orders, chosen_section_ids").eq("id", attempt.id).maybeSingle(),
     ]);
@@ -1447,7 +1456,9 @@ export class AssessmentService {
     });
 
     const rawQuestions = filterTaken(questionsRes.data || [], (mq) => mq.mock_section_id, taken);
-    const questions: ActiveTestQuestion[] = renumberTaken(rawQuestions.map((mq) => {
+    // PASSAGE-GROUPS P2a: sets by an opaque ordinal (never the passage version id), the text once per set
+    const { passages, refs: passageRefs } = groupPassages(rawQuestions.map((mq) => mq.question_versions));
+    const questions: ActiveTestQuestion[] = renumberTaken(rawQuestions.map((mq, i) => {
       const qv = mq.question_versions;
       const opts = (qv?.question_options || [])
         .sort((a: any, b: any) => (a.order_index || 0) - (b.order_index || 0))
@@ -1472,6 +1483,7 @@ export class AssessmentService {
         marks: Number(mq.marks),
         negativeMark: Number(mq.negative_mark),
         options: opts,
+        passage: passageRefs[i],
         savedAnswer: savedAnswersMap.get(mq.id),
       };
     }), taken);
@@ -1500,6 +1512,7 @@ export class AssessmentService {
       remainingSeconds,
       sections: sectionsData.map((s) => ({ id: s.id, name: s.section_name })),
       questions,
+      passages,
       // Q6 part B: the resume position comes from the server (localStorage is only a cache)
       resumeOrder: positionRes.data?.last_question_order ?? null,
       visitedOrders: positionRes.data?.visited_orders ?? [],
@@ -1979,7 +1992,7 @@ export class AssessmentService {
     // Fetch section results, questions with answers & topics, user answers, and standing across same mock test
     const [sectionsRes, questionsRes, answersRes, allTestResultsRes] = await Promise.all([
       adminSb.from("section_results").select("*, mock_sections(id, section_name, duration_minutes)").eq("test_result_id", r.id),
-      adminSb.from("mock_questions").select("id, question_order, mock_section_id, marks, negative_mark, mock_sections(id, section_name, choice_group), question_versions(id, question_id, question_text, question_image_url, options_type, question_options(id, option_key, option_text, option_image_url, order_index), question_answers(correct_option_key, explanation_md), questions(canonical_topic_id, question_sources(source_type, exam_name, year, exam_date, shift), topics:canonical_taxonomy_nodes!questions_canonical_topic_id_node_fkey(name, slug)))").eq("mock_test_id", mt.id).order("question_order"),
+      adminSb.from("mock_questions").select("id, question_order, mock_section_id, marks, negative_mark, mock_sections(id, section_name, choice_group), question_versions(id, question_id, question_text, question_image_url, options_type, passage_version_id, passage_position, passage_versions(title, passage_text, passages(kind)), question_options(id, option_key, option_text, option_image_url, order_index), question_answers(correct_option_key, explanation_md), questions(canonical_topic_id, question_sources(source_type, exam_name, year, exam_date, shift), topics:canonical_taxonomy_nodes!questions_canonical_topic_id_node_fkey(name, slug)))").eq("mock_test_id", mt.id).order("question_order"),
       adminSb.from("attempt_answers").select("mock_question_id, selected_option_key, is_marked_for_review, is_correct, evaluated_marks, time_spent_seconds").eq("attempt_id", resolvedAttemptId),
       // F4 cohort: every scored result of this mock (only submitted attempts have a test_results row); MOCK-RULES-1 P1:
       // with its wrong answers, and the attempt's server times below (ranking order)
@@ -2032,7 +2045,9 @@ export class AssessmentService {
     // MISTAKE-VERSION-1: the review shows the ANSWERED (pinned) version; a newer current version = the correction
     const currentVersions = await loadCurrentVersions(rawQuestions.map((mq) => mq.question_versions?.question_id ?? ""));
 
-    const reviewQuestions = rawQuestions.map((mq) => {
+    // PASSAGE-GROUPS P2a: the passage of each set (the version the mock pinned), once per set, by an opaque ordinal
+    const { passages, refs: passageRefs } = groupPassages(rawQuestions.map((mq) => mq.question_versions));
+    const reviewQuestions = rawQuestions.map((mq, i) => {
       const qv = mq.question_versions;
       const ans = answersMap.get(mq.id);
       const opts = (qv?.question_options || [])
@@ -2079,6 +2094,7 @@ export class AssessmentService {
         learningDocTitle: learningRes?.learningTitle || null,
         hasPublishedLearning: Boolean(learningRes?.hasPublishedLearning),
         correction: correctionFor(qv?.id ?? null, qv?.question_id ? currentVersions.get(qv.question_id) : null),
+        passage: passageRefs[i],
       };
     });
 
@@ -2271,6 +2287,7 @@ export class AssessmentService {
       },
       sections,
       reviewQuestions,
+      passages,
     };
   }
 

@@ -13,6 +13,7 @@ import { ActiveTestQuestion, ActiveTestOption } from "@/services/assessment.serv
 import { LiveTestFoundationService } from "@/services/live-test-foundation.service";
 import { quarantinedClient } from "@/lib/supabase/quarantine";
 import { refuseChoiceGroups } from "@/lib/mocks/choice-guard";
+import { refusePassageSets } from "@/lib/mocks/passage-guard";
 
 // TYPES-1:C-LIVE-TEST-RUNNER — QUARANTINED (LIVE_TESTS flag off; known-broken against the live schema). The Supabase client is
 // obtained through lib/supabase/quarantine.ts (registered in docs/reports/types/TYPES1_ESCAPES.json).
@@ -55,6 +56,9 @@ export class LiveTestRunnerService {
     // SECTION-CHOICE-GROUP: the live runner does not support "choose one" sections yet → refused (fail closed)
     const unsupported = await refuseChoiceGroups("live test", { mockTestId: event.mock_test_id });
     if (unsupported) return { success: false, code: unsupported.code, error: unsupported.message };
+    // PASSAGE-GROUPS P2a: the live runner does not support passage sets yet → refused (fail closed)
+    const noSets = await refusePassageSets({ mockTestId: event.mock_test_id });
+    if (noSets) return { success: false, code: noSets.code, error: noSets.message };
 
     // 3. Server-Authoritative Timing Window
     const eventStart = new Date(event.event_start_at).getTime();

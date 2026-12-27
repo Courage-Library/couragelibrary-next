@@ -8,6 +8,7 @@ import { PastPaperTag } from "@/components/questions/past-paper-tag";
 import { ButtonLink } from "@/components/ui/button";
 import { formatDateShort } from "@/lib/format";
 import { UnderlineText, plainUnderline } from "@/components/questions/underline-text";
+import { PassageFold } from "@/components/assessment/passage-fold";
 
 interface MistakeCardProps {
   mistake: MistakeListItem;
@@ -59,6 +60,7 @@ export function MistakeCard({ mistake, isBookmarked = false, learningContent }: 
       </div>
 
       <p className="line-clamp-2 text-body text-fg"><UnderlineText text={mistake.questionText} /></p>
+      {mistake.passage && <PassageFold passage={mistake.passage} />}
       <PastPaperTag tag={mistake.pyqTag} />
 
       <p className="flex flex-wrap gap-x-3 gap-y-1 text-body-sm text-fg-secondary">

@@ -2920,6 +2920,7 @@ export type Database = {
           exam_cycle_id: string
           id: string
           is_active: boolean
+          max_passage_sets_per_section: number
           name: string
           negative_mark_value: number
           negative_marking_type: string
@@ -2937,6 +2938,7 @@ export type Database = {
           exam_cycle_id: string
           id?: string
           is_active?: boolean
+          max_passage_sets_per_section?: number
           name: string
           negative_mark_value?: number
           negative_marking_type?: string
@@ -2953,6 +2955,7 @@ export type Database = {
           exam_cycle_id?: string
           id?: string
           is_active?: boolean
+          max_passage_sets_per_section?: number
           name?: string
           negative_mark_value?: number
           negative_marking_type?: string

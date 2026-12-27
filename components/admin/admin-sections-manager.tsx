@@ -86,6 +86,8 @@ export function AdminPatternPage({ pattern, sections, subjects, mockCount }: Pro
     `${pattern.durationMinutes} min`,
     pattern.negativeMarkValue > 0 ? `−${pattern.negativeMarkValue} per wrong answer` : "No negative marking",
     `${sections.length} section${sections.length === 1 ? "" : "s"}`,
+    // PASSAGE-GROUPS P2a: read-only in P2a (owner §9 answer 5); 0 = no reading / cloze sets
+    ...(pattern.maxPassageSets == null ? [] : [pattern.maxPassageSets === 0 ? "No passage sets" : `Up to ${pattern.maxPassageSets} passage set${pattern.maxPassageSets === 1 ? "" : "s"} per section`]),
   ];
   const seeQuestionsHref = (sec: AdminSectionItem) => `/admin/questions?section=${encodeURIComponent(sec.name)}${pattern.categorySlug ? `&category=${pattern.categorySlug}` : ""}&pattern=${pattern.id}`;
 

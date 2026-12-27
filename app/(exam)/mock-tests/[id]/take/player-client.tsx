@@ -17,6 +17,8 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { nextProctorSeq, type ProctorEvent } from "@/lib/assessment/proctor";
 import { InstructionsModal } from "@/components/assessment/instructions-modal";
 import { CandidateSecurityWatermark } from "@/components/assessment/candidate-security-watermark";
+import { PassageBlock } from "@/components/assessment/passage-block";
+import { passageRangeLabel } from "@/lib/assessment/passage-groups";
 import { OfflineAnswerQueue } from "@/lib/assessment/offline-queue";
 import { resumeIndex } from "@/lib/assessment/position";
 import { monotonicNowMs } from "@/lib/assessment/timer";
@@ -1005,12 +1007,22 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
         status = "not_answered";
       }
 
-      return {
+      // PASSAGE-GROUPS P2a: a set's numbers carry the blue underline (navigation unchanged)
+      return q.passage ? { questionOrder: q.questionOrder, status, inSet: true } : {
         questionOrder: q.questionOrder,
         status,
       };
     });
   }, [isAdaptive, activeStepNumber, answers, fixedSession, visitedQuestions]);
+
+  // PASSAGE-GROUPS P2a: the current question's passage (null for a single question, an adaptive step or a mock without sets)
+  const currentPassage = useMemo(() => {
+    const ref = !isAdaptive && currentQ && "passage" in currentQ ? currentQ.passage : null;
+    const info = ref ? fixedSession?.passages?.[ref.group] : null;
+    if (!ref || !info) return null;
+    const orders = (fixedSession?.questions ?? []).filter((x) => x.passage?.group === ref.group).map((x) => x.questionOrder);
+    return { ...ref, info, range: passageRangeLabel(orders) };
+  }, [isAdaptive, currentQ, fixedSession]);
 
   // Section-wise filtering for Question Palette
   const currentSection = useMemo(() => {
@@ -1352,6 +1364,22 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
 
       {/* ============================ CONTENT: the question panel is the ONE scroll area ============================ */}
       <div className="flex min-h-0 flex-1">
+        {/* PASSAGE-GROUPS P2a (owner §9 answer 8): from 1280 px the passage is its own column with its own scroll and its own
+            watermark; key = the group, so the scroll position holds while moving inside the set */}
+        {currentPassage && (
+          <section key={currentPassage.group} className="relative hidden min-h-0 w-[38%] max-w-[600px] shrink-0 overflow-y-auto overscroll-contain border-r border-cl-line bg-cl-white xl:block" aria-label="Passage" data-passage-column="">
+            <CandidateSecurityWatermark
+              examTitle={session.testTitle}
+              maskedCandidateId={`CL••••${session.attemptId.slice(0, 4).toUpperCase()}`}
+              attemptIdShort={session.attemptId.slice(0, 6).toUpperCase()}
+              timestamp={new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+              isLighter
+            />
+            <div className="relative z-10 p-4 sm:p-7">
+              <PassageBlock passage={currentPassage.info} range={currentPassage.range} variant="column" />
+            </div>
+          </section>
+        )}
         <main className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-cl-white" data-question-scroll="">
           <CandidateSecurityWatermark
             examTitle={session.testTitle}
@@ -1368,6 +1396,14 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
                 <button type="button" onClick={() => setViewingStepNumber(activeStepNumber)} className={exOutline}>
                   Go to current step ({activeStepNumber})
                 </button>
+              </div>
+            )}
+
+            {/* PASSAGE-GROUPS P2a (owner §9 answers 2 + 8): below 1280 px the passage sits above the question in the ONE scroll
+                area, ending in "Go to question ↓" */}
+            {currentPassage && (
+              <div className="xl:hidden" data-passage-inline="">
+                <PassageBlock passage={currentPassage.info} range={currentPassage.range} variant="inline" />
               </div>
             )}
 

@@ -12,6 +12,7 @@ import {
 import crypto from "crypto";
 import { quarantinedClient } from "@/lib/supabase/quarantine";
 import { refuseChoiceGroups } from "@/lib/mocks/choice-guard";
+import { refusePassageSets } from "@/lib/mocks/passage-guard";
 
 // TYPES-1:C-LIVE-TEST-FOUNDATION — QUARANTINED (LIVE_TESTS flag off; known-broken against the live schema). The Supabase client is
 // obtained through lib/supabase/quarantine.ts (registered in docs/reports/types/TYPES1_ESCAPES.json).
@@ -83,6 +84,9 @@ export class LiveTestFoundationService {
     // SECTION-CHOICE-GROUP: live tests do not support "choose one" sections yet → refused (fail closed)
     const unsupported = await refuseChoiceGroups("live test", { mockTestId: dto.mock_test_id });
     if (unsupported) return { success: false, code: unsupported.code, error: unsupported.message };
+    // PASSAGE-GROUPS P2a: live tests do not support passage sets yet → refused (fail closed)
+    const noSets = await refusePassageSets({ mockTestId: dto.mock_test_id });
+    if (noSets) return { success: false, code: noSets.code, error: noSets.message };
 
     const initialStatus: LiveEventStatus = "DRAFT";
 
@@ -204,6 +208,9 @@ export class LiveTestFoundationService {
     // SECTION-CHOICE-GROUP: never freeze a paper of a mock with "choose one" sections (fail closed)
     const unsupported = await refuseChoiceGroups("live test", { mockTestId: event.mock_test_id });
     if (unsupported) return { success: false, code: unsupported.code, error: unsupported.message };
+    // PASSAGE-GROUPS P2a: never freeze a paper of a mock with passage sets (fail closed)
+    const noSets = await refusePassageSets({ mockTestId: event.mock_test_id });
+    if (noSets) return { success: false, code: noSets.code, error: noSets.message };
 
     // Fetch mock test structure
     const { data: testData } = await adminSb

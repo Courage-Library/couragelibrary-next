@@ -76,6 +76,8 @@ export interface AdminPatternItem {
   mockTestsCount: number;
   questionsCount: number;
   createdAt: string;
+  /** PASSAGE-GROUPS P2a (192): the most passage sets per section (read-only in P2a; null = not readable) */
+  maxPassageSets?: number | null;
 }
 
 export interface AdminSectionItem {
@@ -486,6 +488,9 @@ export class AdminService {
       // PATTERN-SECTION-COUNT (owner, 2026-12-06): each card counts ITS pattern's sections (was the legacy subjects row count)
       sb.from("pattern_sections").select("pattern_id"),
     ]);
+    // PASSAGE-GROUPS P2a: the max-sets setting, read on its own so the list never fails on it (an error → not shown)
+    const setsRes = await sb.from("exam_patterns").select("id, max_passage_sets_per_section");
+    const maxSetsOf = new Map((setsRes.error ? [] : setsRes.data ?? []).map((r) => [r.id, r.max_passage_sets_per_section]));
 
     if (patternsRes.error) throw new Error("ADMIN_PATTERNS_READ_FAILED");
     if (sectionsRes.error) throw new Error("ADMIN_PATTERNS_READ_FAILED");
@@ -518,6 +523,7 @@ export class AdminService {
         mockTestsCount: mockCount,
         questionsCount: p.total_questions || 0,
         createdAt: p.created_at,
+        maxPassageSets: maxSetsOf.get(p.id) ?? null,
       };
     });
 

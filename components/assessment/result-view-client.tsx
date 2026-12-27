@@ -11,6 +11,7 @@ import type { TestResultSummary } from "@/services/assessment.service";
 import { useCoinsEnabled } from "@/lib/coins/flag-context";
 import { CoinChip } from "@/components/coins/coin";
 import { QuestionReviewCard } from "@/components/assessment/question-review-card";
+import { PassageReview } from "@/components/assessment/passage-block";
 import { CandidateSecurityWatermark } from "@/components/assessment/candidate-security-watermark";
 import { JumpBar } from "@/components/result/jump-bar";
 import { TrendChart } from "@/components/result/trend-chart";
@@ -145,6 +146,8 @@ export function ResultViewClient({ data }: { data: TestResultSummary }) {
           }}
           onBack={closeReview}
           memoryLockEnabled={analysis.memoryLockEnabled}
+          all={reviewQuestions}
+          passages={data.passages ?? {}}
         />
       )}
 
@@ -361,6 +364,7 @@ export function ResultViewClient({ data }: { data: TestResultSummary }) {
 
         {/* ======================= 8–11 QUESTION REVIEW ======================= */}
         <ReviewList
+          passages={data.passages ?? {}}
           questions={reviewQuestions}
           filtered={filtered}
           counts={counts}
@@ -435,7 +439,9 @@ function ReviewList({
   sectionNames,
   setQuery,
   memoryLockEnabled,
+  passages,
 }: {
+  passages: NonNullable<TestResultSummary["passages"]>;
   questions: Q[];
   filtered: Q[];
   counts: Record<UxFilter, number>;
@@ -462,6 +468,16 @@ function ReviewList({
       else n.add(order);
       return n;
     });
+  // PASSAGE-GROUPS P2a: "Other questions from this passage" opens that question (it may be outside the current filter)
+  const openOrder = (order: number) => {
+    if (!filtered.some((x) => x.questionOrder === order)) setQuery({ filter: "all", section: null });
+    setOpen((s) => new Set(s).add(order));
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`rq-${order}`);
+      el?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      el?.focus({ preventScroll: true });
+    });
+  };
   const goNextWrong = (from: number) => {
     const nw = nextWrong(filtered, from);
     if (!nw || nw.questionOrder === from) return;
@@ -517,7 +533,24 @@ function ReviewList({
             const nw = nextWrong(filtered, q.questionOrder);
             return (
               <li key={q.mockQuestionId} id={`rq-${q.questionOrder}`} tabIndex={-1} className="scroll-mt-36 outline-none">
-                {isOpen ? (
+                {isOpen && q.passage && passages[q.passage.group] ? (
+                  // PASSAGE-GROUPS P2a: the passage left of the question from 1280 px, above it below that
+                  <div className="grid gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" data-review-set="">
+                    <PassageReview
+                      group={q.passage.group}
+                      passage={passages[q.passage.group]}
+                      members={questions.filter((x) => x.passage?.group === q.passage!.group)}
+                      current={q.questionOrder}
+                      onGo={openOrder}
+                    />
+                    <QuestionReviewCard
+                      {...cardProps(q, memoryLockEnabled)}
+                      headingId={`rq-h-${q.questionOrder}`}
+                      onCollapse={() => toggle(q.questionOrder)}
+                      onNextWrong={nw && nw.questionOrder !== q.questionOrder ? () => goNextWrong(q.questionOrder) : null}
+                    />
+                  </div>
+                ) : isOpen ? (
                   <QuestionReviewCard
                     {...cardProps(q, memoryLockEnabled)}
                     headingId={`rq-h-${q.questionOrder}`}
@@ -584,7 +617,11 @@ function ReviewMode({
   onGo,
   onBack,
   memoryLockEnabled,
+  all,
+  passages,
 }: {
+  all: Q[];
+  passages: NonNullable<TestResultSummary["passages"]>;
   list: Q[];
   counts: Record<UxFilter, number>;
   filter: UxFilter;
@@ -618,6 +655,9 @@ function ReviewMode({
       <h2 ref={headRef} tabIndex={-1} className="sr-only">
         {q ? `Question ${q.questionOrder}, ${idx + 1} of ${list.length}` : "No questions in this view"}
       </h2>
+      {q?.passage && passages[q.passage.group] && (
+        <PassageReview group={q.passage.group} passage={passages[q.passage.group]} members={all.filter((x) => x.passage?.group === q.passage!.group)} current={q.questionOrder} onGo={onGo} />
+      )}
       {q ? <QuestionReviewCard {...cardProps(q, memoryLockEnabled)} headingId={`rm-h-${q.questionOrder}`} /> : <p className={cn(card, "text-center text-body text-cl-slate")}>No questions in this view.</p>}
       <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t border-cl-line bg-cl-white px-4 pt-2 pb-[calc(8px+env(safe-area-inset-bottom,0px))]" data-result-bar="review">
         <button type="button" disabled={!prev} onClick={() => prev && onGo(prev.questionOrder)} className={cn(btnOutline, "min-h-12 flex-1 disabled:opacity-50")} data-review-prev="">
