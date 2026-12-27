@@ -3,7 +3,10 @@
  *
  * Real catalog clients for the controlled content compiler:
  * - Questions: question_versions joined to questions; servable only when the version is current,
- *   lifecycle_status = 'PUBLISHED' and the question is 'published'.
+ *   lifecycle_status = 'PUBLISHED' and the question is 'published', AND (LESSON-EMBED-SERVABLE, owner 27 Dec 2026)
+ *   the version is not part of a passage set (passage_version_id IS NULL: a set question shows only with its passage)
+ *   and the question is not time_sensitive (it may go out of date) — the same two exclusions as
+ *   fn_qf_version_is_servable. Status PASSAGE_SET / TIME_SENSITIVE names the reason.
  * - Assets: learning_assets rows with status 'PUBLISHED' in the private learning-artifacts bucket
  *   whose storage object exists.
  * Callers pass the server-side Supabase client they already use (Content Studio: service role,
@@ -25,20 +28,32 @@ export function createQuestionBankClient(supabase: AppSupabaseClient): QuestionB
       if (!UUID_RE.test(id)) return null;
       const { data, error } = await supabase
         .from('question_versions')
-        .select('id, question_id, version_number, question_text, options_type, lifecycle_status, is_current, questions!inner(status)')
+        .select('id, question_id, version_number, question_text, options_type, lifecycle_status, is_current, passage_version_id, questions!inner(status, time_sensitive)')
         .eq('id', id)
         .maybeSingle();
       if (error) throw error;
       if (!data) return null;
       const q = Array.isArray(data.questions) ? data.questions[0] : data.questions;
-      const servable = data.is_current === true && data.lifecycle_status === 'PUBLISHED' && q?.status === 'published';
+      const inPassageSet = data.passage_version_id != null;
+      const timeSensitive = q?.time_sensitive === true;
+      const status = !data.is_current
+        ? 'NOT_CURRENT'
+        : q?.status !== 'published'
+          ? `QUESTION_${String(q?.status || 'unknown').toUpperCase()}`
+          : data.lifecycle_status !== 'PUBLISHED'
+            ? data.lifecycle_status
+            : inPassageSet
+              ? 'PASSAGE_SET'
+              : timeSensitive
+                ? 'TIME_SENSITIVE'
+                : 'PUBLISHED';
       return {
         id: data.id,
         question_id: data.question_id,
         version_number: data.version_number,
         question_text: data.question_text,
         question_type: data.options_type,
-        status: servable ? 'PUBLISHED' : !data.is_current ? 'NOT_CURRENT' : q?.status !== 'published' ? `QUESTION_${String(q?.status || 'unknown').toUpperCase()}` : data.lifecycle_status,
+        status,
       };
     },
   };

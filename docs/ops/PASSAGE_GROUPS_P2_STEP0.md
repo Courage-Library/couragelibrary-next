@@ -1,6 +1,9 @@
 # PASSAGE-GROUPS P2 — Step 0 (read-only report)
 
-**Status: OPEN.** Nothing built, no database writes. Migration number reserved: **192**.
+**Status: ANSWERED (27 Dec 2026).** The owner answered all 8 questions (§9).
+- The lesson-embed fix is approved as its own lane (LESSON-EMBED-SERVABLE, §1.2).
+- The P2a build may start after that fix is pushed. 192 is applied later, on the owner's "go DB".
+- Nothing in P2 is built yet. Migration number reserved: **192**.
 
 - P1 is live: main and production efa44f5f, 190 applied 26 Dec 2026 (record in `PASSAGE_GROUPS_STEP0.md` §10.4a).
 - The owner has 23 sets / 115 questions waiting.
@@ -69,6 +72,9 @@ still goes through the unchanged servable function.
 ### 1.2 Unguarded or loosely guarded paths (found in this read)
 
 1. **Lesson question embeds** (Content Studio): `services/learning/reference-catalog.ts:27-41`.
+   - **Fixed in lane LESSON-EMBED-SERVABLE** (owner 27 Dec 2026, no migration): the check refuses a set question
+     (status PASSAGE_SET) and a time-sensitive one (TIME_SENSITIVE) in plain words. Gate `scripts/test_lesson_embed_servable.cjs`
+     (7 tests, 2 negative controls) is in the CI offline list.
    - The check is `is_current && lifecycle_status === 'PUBLISHED' && questions.status === 'published'`. It does not call
      the servable function, and it checks neither time_sensitive nor the passage.
    - The resolved reference carries the question text, options, correct answer and explanation.
@@ -333,3 +339,20 @@ Measured on the last server-checks build (the P1 code, Node 20):
    Recommended yes for the counts. Sample questions on the landing page stay set-free.
 8. **Desktop width:** two columns from 1280 px (recommended; the gated console viewports start there), with the phone fold
    below 1280? Or from 1024 px, where each column would be about 350 px?
+
+## 9. Owner answers (27 Dec 2026)
+
+1. **Phasing:** P2a / P2b split agreed. The servable check stays closed in P2a.
+2. **Phone:** one scroll area (no inner scroll in the fold), plus a "Go to question ↓" link at the end of the passage.
+3. **Builder:** "oldest" = the passage's creation date. A set is eligible for a section only if all its questions are in
+   that section's subject.
+4. **Live tests:** refuse sets the way they refuse choice groups (in the live-test runner).
+5. **Max sets setting:** read-only in P2a, default 2, 0 = no sets.
+6. **Solution highlight:** waits for P3.
+7. **Public counters:** count set questions only from P2b.
+8. **Desktop width:** two columns from 1280 px. Below that, the passage sits above the question.
+
+**Route caps:** the exact console and result raises are proposed at the P2a build, for the owner's named OK.
+
+**Order:** LESSON-EMBED-SERVABLE (push on the owner's "release": deploy + smoke; the nightly is the proof) → P2a build →
+192 on the owner's "go DB".

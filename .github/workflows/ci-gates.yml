@@ -315,6 +315,7 @@ jobs:
           q IMPORTER-MESSAGES node scripts/test_importer_messages.cjs || fail=1
           q IMPORTER-PASSAGE-COPY node scripts/test_importer_passage_copy.cjs || fail=1
           q PASSAGE-GROUPS-P1 node scripts/test_passage_groups_p1.cjs || fail=1
+          q LESSON-EMBED-SERVABLE node scripts/test_lesson_embed_servable.cjs || fail=1
           q KNOWLEDGE-SANITIZER-PERF node scripts/test_knowledge_sanitizer_perf.cjs || fail=1
           q SMOKE-GOOGLE-CONFIG-1 node scripts/test_smoke_google_config1.cjs || fail=1
           q ADMIN-CONSISTENCY-1 node scripts/test_admin_consistency1.cjs || fail=1

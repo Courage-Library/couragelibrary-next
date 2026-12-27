@@ -182,9 +182,11 @@ same limit): keep the raise modest.
 
 ## PASSAGE-GROUPS (owner, 2026-12-26): one passage shared by a set of questions (SSC RC / cloze) — P1 RELEASED 26 Dec 2026 (190 applied 17:28:42Z, main+prod 4fa3f865, dispatch 51990382704 green); P2 (192) later
 
-**P2 Step 0 (27 Dec 2026, read-only): OPEN.** Report `docs/ops/PASSAGE_GROUPS_P2_STEP0.md`; migration 192 reserved.
-- Gap found: lesson question embeds (`reference-catalog.ts:34`) skip the servable check (passage and time-sensitive).
-  Recommended as its own small fix.
+**P2 Step 0 (27 Dec 2026, read-only): ANSWERED** (owner's 8 answers in the report's §9; P2a builds after the lesson-embed fix is pushed; 192 on "go DB"). Report `docs/ops/PASSAGE_GROUPS_P2_STEP0.md`; migration 192 reserved.
+- Gap found: lesson question embeds (`reference-catalog.ts:34`) skipped the servable check (passage and time-sensitive).
+  **LESSON-EMBED-SERVABLE (owner 27 Dec 2026): BUILT, waits for "release".** The check refuses PASSAGE_SET /
+  TIME_SENSITIVE. Gate `scripts/test_lesson_embed_servable.cjs` (7/7, 2 negative controls) is in the offline list. No
+  migration, no dispatch (SPEED-RULES-1); the nightly is the proof.
 - Recommended order: the fix → P2a (mocks, result, vault display; servable unchanged) → P2b (practice, drill, Memory
   Lock; servable lifted).
 - 8 open questions are in its §8.

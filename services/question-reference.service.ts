@@ -8,7 +8,8 @@
  * INVARIANTS:
  * 1. question_version_id is the authoritative primary reference.
  * 2. Only the CURRENT PUBLISHED version of a published question is accepted
- *    (question_versions.is_current AND lifecycle_status = 'PUBLISHED' AND questions.status = 'published').
+ *    (question_versions.is_current AND lifecycle_status = 'PUBLISHED' AND questions.status = 'published'), and never a
+ *    passage-set question or a time-sensitive one (LESSON-EMBED-SERVABLE: status PASSAGE_SET / TIME_SENSITIVE).
  * 3. AI / content authors CANNOT override or fabricate canonical metadata.
  * 4. No catalog client, an unknown id, an unpublished/non-current version or a failed lookup is a
  *    compile ERROR naming the reference. There is no placeholder result.
@@ -61,6 +62,21 @@ export class QuestionReferenceService {
     }
     if (!raw) {
       return fail('QUESTION_NOT_FOUND', questionVersionId, `Question version "${questionVersionId}" was not found in the Question Bank.`);
+    }
+    // LESSON-EMBED-SERVABLE (owner 27 Dec 2026): plain words for the two servable exclusions
+    if (raw.status === 'PASSAGE_SET') {
+      return fail(
+        'QUESTION_INACTIVE',
+        questionVersionId,
+        `Question version "${questionVersionId}" belongs to a passage set. A set question is shown only with its passage, so it cannot be embedded in a lesson.`
+      );
+    }
+    if (raw.status === 'TIME_SENSITIVE') {
+      return fail(
+        'QUESTION_INACTIVE',
+        questionVersionId,
+        `Question version "${questionVersionId}" is time-sensitive (its answer can go out of date), so it cannot be embedded in a lesson.`
+      );
     }
     if (raw.status !== 'PUBLISHED') {
       return fail(
