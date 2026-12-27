@@ -17,6 +17,11 @@ import { pageAll } from "@/lib/supabase/page-all";
 
 const TIER_ORDER = ["HIGH_YIELD", "CORE", "MODERATE", "LOW", "OPTIONAL"];
 
+/** COVERAGE-MAPPINGS-PAGING: a pageAll result as a read result for must(): a cut-short read counts as a failed read. */
+function asReadResult<T>(r: { data: T[]; error: unknown; truncated: boolean }, what: string): { data: T[]; error: unknown } {
+  return { data: r.data, error: r.error ?? (r.truncated ? { message: `${what}: cut short` } : null) };
+}
+
 export interface ExamTopicData {
   exam: { id: string; slug: string; title: string };
   node: MasterData["node"];
@@ -93,8 +98,10 @@ async function loadExamTopicUncached(examSlug: string, hierarchyPath: string): P
   if (master.node.topicId) {
     const [cyclesRes, qsRes] = await Promise.all([
       admin.from("exam_cycles").select("id").eq("exam_id", exam.id),
-      // EXAM-QUESTION-LINK-1 (decision #91): this exam's OWN questions on the topic only
-      admin.from("questions").select("id").eq("canonical_topic_id", master.node.topicId).eq("status", "published").eq("exam_id", exam.id).limit(5000),
+      // EXAM-QUESTION-LINK-1 (decision #91): this exam's OWN questions on the topic only. COVERAGE-MAPPINGS-PAGING: every
+      // one in pages of 1,000 (a `.limit(5000)` was still cut at 1,000 by the Data API); cut short = a failed read.
+      pageAll((from, to) => admin.from("questions").select("id").eq("canonical_topic_id", master.node.topicId as string).eq("status", "published").eq("exam_id", exam.id).order("id").range(from, to))
+        .then((r) => asReadResult(r, "topic questions")),
     ]);
     const cycles = must(cyclesRes, "exam cycles");
     const qs = must(qsRes, "topic questions");

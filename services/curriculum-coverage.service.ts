@@ -42,6 +42,17 @@ interface PublishedTopicMappingRow {
 const PUBLISHED_TOPIC_MAPPINGS_SELECT =
   'topic_id, node:exam_syllabus_nodes!inner(weightage_tier, required_cognitive_depth, is_mandatory, version:exam_syllabus_versions!inner(exam_id, exam:exams(id, title)))';
 
+/**
+ * COVERAGE-MAPPINGS-PAGING (owner, 2026-12-28): one read of the matrix through pageAll (pages of 1,000, stable order +
+ * .range). A cut-short read (pageAll's `max`) comes back as a failed read `{ message: "<table>: cut short" }`.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- each read keeps its own row shape (the service reads rows as any)
+function pagedRead<T = any>(table: string, build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
+  return pageAll<T>(build).then((r) => ({ data: r.data, error: r.error ?? (r.truncated ? { message: `${table}: cut short` } : null) }));
+}
+const isCutShort = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && / cut short$/.test(String((error as { message?: unknown }).message ?? ''));
+
 export {
   CANONICAL_DOCUMENT_TYPES,
   type CoverageSlotStatus,
@@ -187,21 +198,26 @@ export class CurriculumCoverageService {
       questionsRes,
       examMappingsRes,
     ] = await Promise.all([
-      supabase.from('exams').select('id, title, slug').eq('is_active', true),
-      supabase.from('subjects').select('id, name, slug, display_order').order('display_order', { ascending: true }),
-      supabase.from('topics').select('id, subject_id, name, slug, display_order').order('display_order', { ascending: true }),
-      supabase.from('learning_units').select('id, topic_id, subtopic_id, title, slug, unit_type, display_order, is_active').order('display_order', { ascending: true }),
-      supabase.from('learning_documents').select('id, learning_unit_id, canonical_slug, document_type, status, updated_at'),
-      supabase.from('document_versions').select('id, document_id, version_number, review_status, author_type, is_published, updated_at'),
+      // COVERAGE-MAPPINGS-PAGING (owner, 2026-12-28): EVERY read of the matrix takes every row in pages of 1,000 (stable
+      // order + .range; the Data API cuts at Max rows = 1,000 without saying so). A cut-short read counts as a failed
+      // read: the matrix is UNAVAILABLE with the reason "<table>: cut short", never a smaller matrix.
+      pagedRead('exams', (from, to) => supabase.from('exams').select('id, title, slug').eq('is_active', true).order('id').range(from, to)),
+      pagedRead('subjects', (from, to) => supabase.from('subjects').select('id, name, slug, display_order').order('display_order', { ascending: true }).order('id').range(from, to)),
+      pagedRead('topics', (from, to) => supabase.from('topics').select('id, subject_id, name, slug, display_order').order('display_order', { ascending: true }).order('id').range(from, to)),
+      pagedRead('learning_units', (from, to) => supabase.from('learning_units').select('id, topic_id, subtopic_id, title, slug, unit_type, display_order, is_active').order('display_order', { ascending: true }).order('id').range(from, to)),
+      pagedRead('learning_documents', (from, to) => supabase.from('learning_documents').select('id, learning_unit_id, canonical_slug, document_type, status, updated_at').order('id').range(from, to)),
+      pagedRead('document_versions', (from, to) => supabase.from('document_versions').select('id, document_id, version_number, review_status, author_type, is_published, updated_at').order('id').range(from, to)),
       // ROW-LIMIT-FIX: every question (pages of 1,000); a cut-short read counts as a failed read (matrix unavailable)
       pageAll((from: number, to: number) => supabase.from('questions').select('id, canonical_topic_id, status').order('id').range(from, to))
         .then((r) => ({ data: r.data, error: r.error ?? (r.truncated ? { message: 'questions: cut short' } : null) })),
-      supabase
+      pagedRead('exam_syllabus_canonical_mappings', (from, to) => supabase
         .from('exam_syllabus_canonical_mappings')
         .select(PUBLISHED_TOPIC_MAPPINGS_SELECT)
         .eq('node.node_kind', 'UNIT')
         .eq('node.version.status', 'PUBLISHED')
-        .eq('node.version.is_active', true),
+        .eq('node.version.is_active', true)
+        .order('id')
+        .range(from, to)),
     ]);
 
     const examsList = examsRes?.data || [];
@@ -229,7 +245,8 @@ export class CurriculumCoverageService {
       ] as const
     )
       .filter(([, res]) => !res || res.error)
-      .map(([name]) => name);
+      // COVERAGE-MAPPINGS-PAGING: a cut-short read names itself ("<table>: cut short"); any other failure names the table
+      .map(([name, res]) => (isCutShort(res?.error) ? `${name}: cut short` : name));
     if (failedReads.length > 0 || !unitsList || !examMappingsList) {
       return CurriculumCoverageService.unavailableMatrix(`source reads failed: ${failedReads.join(', ') || 'learning_units / exam_syllabus_canonical_mappings'}`);
     }

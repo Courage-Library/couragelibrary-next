@@ -190,15 +190,18 @@ export class CanonicalCurriculumBlueprintService {
       readAllRows('curriculum blueprint (questions)', (from: number, to: number) => supabase.from('questions').select('id, canonical_topic_id, status').order('id').range(from, to)),
       // PAY-1 B2b: clients lose direct reads of question_versions. A passed client (service scripts) reads as before;
       // the default (session) path reads on the server with the RLS visibility it had (PUBLISHED / SUPERSEDED).
-      supabaseClient
+      // COVERAGE-MAPPINGS-PAGING (owner, 2026-12-28): every version in pages of 1,000 (1,315 rows on 27 Dec: one read was
+      // cut at 1,000 by the Data API); failed / cut short → throws, never a smaller total.
+      readAllRows('curriculum blueprint (question_versions)', (from: number, to: number) => (supabaseClient
         ? supabase.from('question_versions').select('id, question_id')
-        : createAdminServerSupabaseClient().from('question_versions').select('id, question_id').in('lifecycle_status', ['PUBLISHED', 'SUPERSEDED']),
+        : createAdminServerSupabaseClient().from('question_versions').select('id, question_id').in('lifecycle_status', ['PUBLISHED', 'SUPERSEDED'])
+      ).order('id').range(from, to)),
     ]);
 
     const subjects = subjectsRes?.data || [];
     const topics = topicsRes?.data || [];
     const questions = questionsRes;
-    const versions = versionsRes?.data || [];
+    const versions = versionsRes;
 
     const subjectMap = new Map<string, string>();
     for (const s of subjects) subjectMap.set(s.id, s.name);

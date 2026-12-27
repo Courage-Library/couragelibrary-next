@@ -10,6 +10,8 @@ import "server-only";
  */
 import type { AppSupabaseClient } from "@/lib/supabase/types";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
+import { pageAll } from "@/lib/supabase/page-all";
+import { reportWriteFailure } from "@/lib/ops/write-failure";
 import { MistakeService } from "@/services/mistake.service";
 import { sourceTag } from "@/lib/questions/past-paper";
 import { chooseVersion, toPracticeQuestion, type Candidate, type ContentLanguage, type PracticeQuestion, type VersionRow } from "./engine";
@@ -101,17 +103,30 @@ async function servableByTopic(supabase: AppSupabaseClient, topicIds: string[], 
   if (!reserved) return out;
   const examIds = await scopeExamIds(scope);
   if (!examIds || examIds.length === 0) return out;
-  const { data } = await createAdminServerSupabaseClient()
-    .from("questions")
-    .select("id, canonical_topic_id, question_versions!inner(id)")
-    .eq("status", "published")
-    .in("exam_id", examIds)
-    .eq("question_versions.is_current", true)
-    .eq("question_versions.lifecycle_status", "PUBLISHED")
-    .eq("time_sensitive", false)
-    .is("question_versions.passage_version_id", null) // PASSAGE-GROUPS P1: a question of a passage set is not served yet (P2)
-    .in("canonical_topic_id", topicIds)
-    .limit(5000);
+  // COVERAGE-MAPPINGS-PAGING (owner, 2026-12-28): the WHOLE pool in pages of 1,000 (stable order by id + .range): a
+  // `.limit(5000)` was still cut at 1,000 by the Data API (1,003 servable on 27 Dec). Same filters as before; the picking
+  // (lib/practice/engine.ts) runs on the full pool, unchanged. A failed or cut-short read → no pool (as a failed read was
+  // before), with the reason in the server log.
+  const admin = createAdminServerSupabaseClient();
+  const pool = await pageAll((from, to) =>
+    admin
+      .from("questions")
+      .select("id, canonical_topic_id, question_versions!inner(id)")
+      .eq("status", "published")
+      .in("exam_id", examIds)
+      .eq("question_versions.is_current", true)
+      .eq("question_versions.lifecycle_status", "PUBLISHED")
+      .eq("time_sensitive", false)
+      .is("question_versions.passage_version_id", null) // PASSAGE-GROUPS P1: a question of a passage set is not served yet (P2)
+      .in("canonical_topic_id", topicIds)
+      .order("id")
+      .range(from, to),
+  );
+  if (pool.error || pool.truncated) {
+    reportWriteFailure({ fn: "PracticeServablePool", table: "questions", op: "select", code: pool.truncated ? "CUT_SHORT" : ((pool.error as { code?: string } | null)?.code ?? "READ_FAILED") });
+    return out;
+  }
+  const data = pool.data;
   for (const q of data ?? []) {
     if (!q.canonical_topic_id || reserved.has(q.id)) continue;
     out.set(q.canonical_topic_id, [...(out.get(q.canonical_topic_id) ?? []), q.id]);

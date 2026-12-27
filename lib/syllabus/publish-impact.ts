@@ -10,6 +10,7 @@
  */
 import "server-only";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
+import { pageAll } from "@/lib/supabase/page-all";
 import type { AppSupabaseClient } from "@/lib/supabase/types";
 import type { PublishImpact, PublishImpactTopic } from "@/lib/syllabus/editor-assist";
 
@@ -91,11 +92,18 @@ export async function computePublishImpact(versionId: string, db: AppSupabaseCli
   const nodeToTopic = new Map<string, string>();
   for (const t of allTopics) for (const id of subtree(t)) nodeToTopic.set(id, t);
   const nodeIds = [...nodeToTopic.keys()];
+  // COVERAGE-MAPPINGS-PAGING (owner, 2026-12-28): these counts decide the typed confirmation (needsTypedConfirm), so each
+  // read takes EVERY row in pages of 1,000 (stable order + .range): a `.limit(100000)` is still cut at 1,000 by the Data
+  // API (Max rows). A failed or cut-short read → null: the dialog says the impact could not be worked out, publish stays off.
+  const progressNodes = removedIds.flatMap(subtree);
   const [docs, qs, prog] = await Promise.all([
-    db.from("learning_documents").select("node_id").eq("status", "PUBLISHED").in("node_id", nodeIds),
-    db.from("questions").select("canonical_topic_id").eq("status", "published").in("canonical_topic_id", allTopics).limit(100000),
-    removedIds.length ? db.from("user_lesson_progress").select("node_id").in("node_id", removedIds.flatMap(subtree)).limit(100000) : Promise.resolve({ data: [], error: null }),
+    pageAll((from, to) => db.from("learning_documents").select("node_id").eq("status", "PUBLISHED").in("node_id", nodeIds).order("id").range(from, to)),
+    pageAll((from, to) => db.from("questions").select("canonical_topic_id").eq("status", "published").in("canonical_topic_id", allTopics).order("id").range(from, to)),
+    removedIds.length
+      ? pageAll((from, to) => db.from("user_lesson_progress").select("node_id").in("node_id", progressNodes).order("user_id").order("document_id").range(from, to))
+      : Promise.resolve({ data: [] as Array<{ node_id: string | null }>, error: null, truncated: false }),
   ]);
+  if ([docs, qs, prog].some((r) => r.error || r.truncated)) return null;
   const count = (rows: Array<Record<string, unknown>> | null, col: string, map: (id: string) => string | undefined) => {
     const m = new Map<string, number>();
     for (const r of rows ?? []) {

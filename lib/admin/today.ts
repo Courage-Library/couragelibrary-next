@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminServerSupabaseClient } from "@/lib/supabase/server";
+import { pageAll } from "@/lib/supabase/page-all";
 import { reportWriteFailure } from "@/lib/ops/write-failure";
 import { computeReviewStats, REVIEW_ACTIONS, type ReviewStats } from "./review-stats-core";
 
@@ -82,9 +83,13 @@ export async function getFocusQueueCount(): Promise<number | null> {
 export async function getMyReviewStats(userId: string, goal: number): Promise<ReviewStats | null> {
   const sb = createAdminServerSupabaseClient();
   const since60 = new Date(Date.now() - 60 * DAY).toISOString();
-  const { data, error } = await sb.from("admin_audit_logs").select("created_at").eq("actor_id", userId).in("action_type", [...REVIEW_ACTIONS]).gte("created_at", since60).limit(5000);
-  if (error) {
-    logRead("admin_audit_logs.reviews", error.code);
+  // COVERAGE-MAPPINGS-PAGING (owner, 2026-12-28): every review in pages of 1,000 (a `.limit(5000)` is still cut at 1,000
+  // by the Data API; 1,071 reviews by one admin in 60 days on 27 Dec). A failed or cut-short read → null (unreadable).
+  const { data, error, truncated } = await pageAll((from, to) =>
+    sb.from("admin_audit_logs").select("created_at").eq("actor_id", userId).in("action_type", [...REVIEW_ACTIONS]).gte("created_at", since60).order("id").range(from, to),
+  );
+  if (error || truncated) {
+    logRead("admin_audit_logs.reviews", truncated ? "CUT_SHORT" : (error as { code?: string } | null)?.code);
     return null;
   }
   return computeReviewStats((data ?? []).map((r) => r.created_at), goal);
