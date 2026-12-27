@@ -1,6 +1,7 @@
 -- =====================================================================================================================
--- ROLLBACK 192 PASSAGE-GROUPS P2a. One transaction (the runner). ROLLBACK-CHAIN: none (no later migration depends on 192;
--- MOCK-RULES 2a (193) replaces other functions only — if 193 is applied, roll it back first by its own rule).
+-- ROLLBACK 192 PASSAGE-GROUPS P2a. One transaction (the runner). No later migration depends on 192; MOCK-RULES 2a (193)
+-- replaces other functions only — if 193 is applied, roll it back first by its own rule.
+-- ROLLBACK-CHAIN: run first: none
 -- Refuses while any mock holds a question of a passage set, or a pattern's setting is not the default 2 (values would be lost).
 -- Restores fn_mock_build / fn_mock_eligible_counts / fn_qf_guard_mock_question_version (163) and fn_mock_build_state (161)
 -- byte-exactly, THEN drops the three 192 functions and the column.

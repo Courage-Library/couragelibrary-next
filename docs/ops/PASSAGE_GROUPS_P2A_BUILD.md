@@ -113,6 +113,11 @@ New:
 - `live-gate-caps.json` and the CI-SCRIPTS canon list.
 - `ci-speed1-gate-pin.json`: `PASSAGE-GROUPS-P2A` in offline_added; `PASSAGE-GROUPS-P2A-LIVE` passed 11.
 - `_qa-mock.cjs` CYCLE_YEARS `PASSAGE-GROUPS-P2A: 2072`. This shifted LIVE-ISOLATION's evidence line 96 → 99.
+- `scripts/live/gate-classes.json`: PASSAGE-GROUPS-P2A-LIVE classed **security** (no automatic retry; a FAIL or a
+  time-out means stop and ask). It checks the grants and function security (B-0). P1-LIVE is "other"; say if you want "other".
+- EXAM-INTAKE-E2-LIVE L-0a (PINNED-GATES-1): `000192_passage_groups_p2a.sql` → PASSAGE-GROUPS-P2A-LIVE + PASSAGE-GROUPS-P2A,
+  as 190 was listed. L-0a reads the migration files, so without this entry it would fail as soon as 192 is on main.
+- `192_rollback.sql`: the `ROLLBACK-CHAIN: run first: none` line (ROLLBACK-CHAIN gate).
 
 ### 5.3 Gates checked and unchanged
 
@@ -147,6 +152,12 @@ trace, stable key, fence, the 9 server-mode probes, and log-scan 0 findings.
 - **Console / result:** the new passage component and its logic. Loading it with `next/dynamic` only when a passage exists
   was not used: it adds loader code to every mock, with or without a set.
 - WORKER-SIZE: measured at the push (cap 22,528 KiB, last deploy about 17.8 MB).
+
+### 5.4 Offline list (28 Dec 2026, 22:17Z, 1,353 s)
+
+`OFFLINE-LOCAL: 273/275`. The two failures were registry gaps, both fixed afterwards and now passing on their own:
+ROLLBACK-CHAIN (the chain line) and GATE-LOG-ALWAYS (the class of the new live gate). The list runs again in full before
+the push, after the apply and the types regeneration.
 
 ## 7. The DB turn (on the owner's "go DB")
 
