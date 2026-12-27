@@ -674,7 +674,7 @@ the bytes compare exactly. (CI's folder differs; past lanes measured up to 29 B 
 | `/(site)/mock-tests/page` | 125,661 | 125,810 | +149 | (not tight) | under |
 | `css:/layout` | 41,193 | 41,218 | +25 | 41,267 | under (49 B left) |
 | `/(site)/mistakes/drill/page` | 137,703 | 137,716 | +13 | 137,728 | under (12 B left) |
-| `/(site)/mock-tests/[id]/result/page` | 144,893 | 144,903 | +10 | 144,896 | **7 B over** |
+| `/(site)/mock-tests/[id]/result/page` | 144,893 | 144,903 | +10 | 144,896 → 144,999 | 7 B over → under (96 B left) after the owner's raise (§11.7) |
 | `/(site)/mock-tests/[id]/page` | 118,045 | 118,039 | −6 | (not tight) | under |
 
 - Every other route: −1 B (noise).
@@ -711,9 +711,38 @@ the bytes compare exactly. (CI's folder differs; past lanes measured up to 29 B 
 Side effect of fix 1: on a phone, every mock's Start button now sits above "Back to mock tests" instead of beside it
 (390 px was already too narrow for both). Desktop is unchanged.
 
-### 11.6 Order from here
-1. Owner OK on the backfill list (§11.1) and the named security-gate changes (§11.4).
-2. **"go DB"** (one DB lane at a time; P2's 192 may go first — the owner chooses the order): CI-DB-WAIT → backup
-   (resilient, 100%) → one TLS check → dry-run → apply 193 → verify (MOCK-RULES2A-LIVE + the fixture gates with 193) →
-   ledger.
-3. **"release":** offline N/N → push → deploy + smoke → **one** full live dispatch. The switch stays OFF in production.
+### 11.6 Order from here (owner, 27 Dec 2026)
+1. ~~Owner OK on the backfill list (§11.1) and the named security-gate changes (§11.4).~~ Given 27 Dec (§11.7).
+2. This lane waits behind the **lesson-embed** and **CI-HYGIENE-1** pushes.
+3. **"go DB"** for 193 comes **after 192 (P2)**, one database change at a time: CI-DB-WAIT → backup (resilient, 100%) →
+   one TLS check → re-read the §11.1 list from the backup → dry-run → apply 193 → verify (MOCK-RULES2A-LIVE + the
+   fixture gates with 193) → ledger.
+4. **"release":** offline N/N → push (with the DBTAIL-HEADROOM commit) → deploy + smoke → **one** full live dispatch.
+   The switch stays OFF in production. The dispatch reports MOCK-RULES2A-LIVE's real time (§11.7).
+
+### 11.7 Owner decisions, 27 Dec 2026
+- **Result-page cap:** "Raise the result-page cap to 141.6 KiB; keep the card where the mockup has it."
+  `/(site)/mock-tests/[id]/result/page` 144,896 → 144,999 B (the EMAIL-OTP value that AUTH-UI-SPLIT lowered), with a
+  dated note in `scripts/ci/route-js-budget.json`. ROUTE-JS-BUDGET PASS, 101 routes, 96 B left. Commit `95abcec6`.
+- **Security-gate changes approved by name** (commit `2e8c476e`): SECDEF allow-list +1 for
+  `fn_set_free_limits_enabled` with the 11 mirror gates, the service-role call list, the SEC1B owner-only list, the
+  reviewed QA-EXAM-GUARD exception, the MFA audit row, the RESULT-SEC-1 stubs, the three ranking pins.
+- **Backfill list approved** (§11.1, 8 templates set by id). It is re-read from the backup just before the apply.
+- **dbtail headroom (asked for before any push, own commit `b047eec9`).** The 34.3 min was pinned planning time, not
+  run time: three dbtail gates had never been measured in CI and were pinned at their caps (240 / 180 / 240 s). The
+  three latest green dispatches (51924219083, 51966411936, 51990382704) show the whole dbtail job at 20.5–24.3 min of
+  its 45 min timeout. Re-pinned to the largest PASS time of those runs:
+
+  | Gate | Pinned before | Runs (s) | Pinned now |
+  |---|---|---|---|
+  | QUESTION-SUBTOPIC-MAP-LIVE | 240 (cap) | 96 / 84 / 73 | 96 |
+  | TAXONOMY-MERGE-FK-CLASSIFIED-LIVE | 180 (cap) | 15 / 15 / 12 | 15 |
+  | SEC-HARDEN-167-LIVE | 240 (cap) | 145 / 137 / 109 | 145 |
+
+  dbtail is now **27.5 of 35 min** pinned (~30.0 min expected job of 45). No limit was raised: the per-gate caps, the
+  35 min budget and the 45 min timeout are unchanged; CI-LEAN-2-DB-SHARDS 8/8 (11/11 negative controls). Raising the
+  budget was not needed. It also could not be done alone: the 15 % headroom rule under the 45 min timeout stops at
+  35.75 min, and a timeout change renames the job `live-gates (dbtail, 45)` that `ci-speed1-gate-pin.json` pins.
+- **MOCK-RULES2A-LIVE time, recorded:** its `--pre` run took **179 s of its 180 s cap** (laptop on a hotspot, 193
+  applied inside the rolled-back transaction). CI runs it after the apply, without `--pre`; it stays pinned as a 30 s
+  estimate. **The first dispatch must report its real time**, and the pin (and the cap, if needed, by name) follow it.
