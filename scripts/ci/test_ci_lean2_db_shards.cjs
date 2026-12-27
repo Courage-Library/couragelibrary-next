@@ -43,7 +43,7 @@ const OLD_DB_ORDER = ['QA-SESSION-PROBE', 'RLS', 'GAP2-4A', 'READERS', 'SYLIMPOR
   'EXAM-CATEGORIES-LIVE', 'COURSE-UX-1-LIVE', 'SYLLABUS-MAP-B1-LIVE', 'SYLLABUS-MAP-B2-LIVE', 'SYLLABUS-MAP-B3-READER-LIVE',
   'SINGLE-SOURCE-LIVE', 'EXAM-INTAKE-E1-LIVE', 'EXAM-INTAKE-E2-LIVE', 'TEST-CONTENT-155-LIVE', 'ADMIN-QA-EXCLUDE-LIVE',
   'PATTERN-INTAKE-P1-LIVE', 'MOCK-SAFETY-LIVE', 'SECTION-CHOICE-GROUP-LIVE', 'SYLLABUS-ALIAS-GUARD-LIVE', 'MOCK-MEDIUM-LIVE',
-  'QUESTION-SUBTOPIC-MAP-LIVE', 'PASSAGE-GROUPS-P1-LIVE', 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE', 'SEC-HARDEN-167-LIVE', 'LOGO-UX1-E2E'];
+  'QUESTION-SUBTOPIC-MAP-LIVE', 'PASSAGE-GROUPS-P1-LIVE', 'PASSAGE-GROUPS-P2A-LIVE', 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE', 'SEC-HARDEN-167-LIVE', 'LOGO-UX1-E2E'];
 const DB_GROUP_SHARDS = ['db', 'dbtail'];
 const PROBE = 'QA-SESSION-PROBE';
 
@@ -54,6 +54,8 @@ const PROBE = 'QA-SESSION-PROBE';
 // SEC-HARDEN-167-LIVE: never measured in CI (joined 2026-12-10, migration 167) → its cap (240) is pinned.
 // PASSAGE-GROUPS-P1-LIVE (migration 190, dbtail after QUESTION-SUBTOPIC-MAP-LIVE): re-pinned from dispatch 51990382704
 // (26 Dec 2026, the first after 190): 44 s measured, cap 120 (2.5 x 44 = 110, min 120). Was a 60 s estimate with cap 180.
+// PASSAGE-GROUPS-P2A-LIVE (migration 192, dbtail after PASSAGE-GROUPS-P1-LIVE): never measured in CI → a 60 s ESTIMATE with
+// cap 180 (as P1 started); re-pin from the first dispatch after 192.
 // TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE: never measured in CI (joined 2026-12-10, migration 168; db shard, before
 // EXAM-CATEGORIES-LIVE — dbtail has no room under 35 min) → its cap (240) is pinned.
 const MEASURED = {
@@ -65,7 +67,7 @@ const MEASURED = {
   'SINGLE-SOURCE-LIVE': 55, 'EXAM-INTAKE-E1-LIVE': 220, 'EXAM-INTAKE-E2-LIVE': 56, 'TEST-CONTENT-155-LIVE': 47,
   'ADMIN-QA-EXCLUDE-LIVE': 11, 'PATTERN-INTAKE-P1-LIVE': 106, 'MOCK-SAFETY-LIVE': 56, 'SECTION-CHOICE-GROUP-LIVE': 85,
   'SYLLABUS-ALIAS-GUARD-LIVE': 46, 'MOCK-MEDIUM-LIVE': 161, 'QUESTION-SUBTOPIC-MAP-LIVE': 240,
-  'PASSAGE-GROUPS-P1-LIVE': 44, 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE': 180, 'SEC-HARDEN-167-LIVE': 240, 'LOGO-UX1-E2E': 79,
+  'PASSAGE-GROUPS-P1-LIVE': 44, 'PASSAGE-GROUPS-P2A-LIVE': 60, 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE': 180, 'SEC-HARDEN-167-LIVE': 240, 'LOGO-UX1-E2E': 79,
   'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE': 240,
   // QA-STUDENT-SHARED: measured in dbfree — 30 s (dispatch 49100136062), 34 s (dispatch 49088011771); the larger is pinned
   'LESSON-PERF-B3-LIVE': 34,
@@ -87,7 +89,7 @@ const CAPS_PINNED = {
   'SYLLABUS-MAP-B3-READER-LIVE': 240, 'SINGLE-SOURCE-LIVE': 240, 'EXAM-INTAKE-E1-LIVE': 240, 'EXAM-INTAKE-E2-LIVE': 240,
   'TEST-CONTENT-155-LIVE': 240, 'ADMIN-QA-EXCLUDE-LIVE': 180, 'PATTERN-INTAKE-P1-LIVE': 240, 'MOCK-SAFETY-LIVE': 240,
   'SECTION-CHOICE-GROUP-LIVE': 240, 'SYLLABUS-ALIAS-GUARD-LIVE': 180, 'MOCK-MEDIUM-LIVE': 240,
-  'QUESTION-SUBTOPIC-MAP-LIVE': 240, 'PASSAGE-GROUPS-P1-LIVE': 120, 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE': 180, 'SEC-HARDEN-167-LIVE': 240, 'LOGO-UX1-E2E': 240,
+  'QUESTION-SUBTOPIC-MAP-LIVE': 240, 'PASSAGE-GROUPS-P1-LIVE': 120, 'PASSAGE-GROUPS-P2A-LIVE': 180, 'TAXONOMY-MERGE-FK-CLASSIFIED-LIVE': 180, 'SEC-HARDEN-167-LIVE': 240, 'LOGO-UX1-E2E': 240,
   'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE': 240,
   'LESSON-PERF-B3-LIVE': 240,
 };
@@ -133,7 +135,8 @@ const CONFLICT_MAP = {
   'PATTERN-QA': {
     objects: 'exam_cycles / exam_patterns / pattern_sections / exam_selection_stages / mock_templates / mock_tests of the QA exam',
     // SEC-HARDEN-167-LIVE: a QA fixture template / mock on the QA exam (qaFixtureMock, cycle year 2054)
-    gates: ['PATTERN-INTAKE-P1-LIVE', 'SYLLABUS-MAP-B1-LIVE', 'MOCK-SAFETY-LIVE', 'SECTION-CHOICE-GROUP-LIVE', 'MOCK-MEDIUM-LIVE', 'SEC-HARDEN-167-LIVE'],
+    // PASSAGE-GROUPS-P2A-LIVE: its own cycle 2072 → pattern (max-sets setting changed) → template → mocks on the QA exam, rolled back
+    gates: ['PATTERN-INTAKE-P1-LIVE', 'SYLLABUS-MAP-B1-LIVE', 'MOCK-SAFETY-LIVE', 'SECTION-CHOICE-GROUP-LIVE', 'MOCK-MEDIUM-LIVE', 'SEC-HARDEN-167-LIVE', 'PASSAGE-GROUPS-P2A-LIVE'],
   },
   'EXAM-ROW': {
     objects: 'the exams row of qa-syllabus-test (logo override via _qa-course, the e2e logo override COMMITTED by LOGO-UX1-E2E) + conducting_orgs fixture bodies (committed by LOGO-UX1-E2E; EXAM-LOGO-1 hashes every exam and counts fixture bodies)',
@@ -145,7 +148,9 @@ const CONFLICT_MAP = {
     // TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE: one QA question on its topic A and one on its fixture topic F (the QA exam)
     // PASSAGE-GROUPS-P1-LIVE: passage sets (passages / passage_versions + their question versions) on the QA exam and the 166
     // bank topic (fn_import_passage_set / fn_transition_passage_set / fn_publish_passage_set / fn_save_passage_set), rolled back
-    gates: ['GAP2-4A', 'READERS', 'CA1-TAXONOMY-LIVE', 'MOCK-SAFETY-LIVE', 'MOCK-MEDIUM-LIVE', 'QUESTION-SUBTOPIC-MAP-LIVE', 'PASSAGE-GROUPS-P1-LIVE', 'SEC-HARDEN-167-LIVE', 'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE'],
+    // PASSAGE-GROUPS-P2A-LIVE: passage sets + single questions on the QA exam and the 166 bank topic (created_at moved to 1990 /
+    // 2099 on its OWN rows only), rolled back
+    gates: ['GAP2-4A', 'READERS', 'CA1-TAXONOMY-LIVE', 'MOCK-SAFETY-LIVE', 'MOCK-MEDIUM-LIVE', 'QUESTION-SUBTOPIC-MAP-LIVE', 'PASSAGE-GROUPS-P1-LIVE', 'PASSAGE-GROUPS-P2A-LIVE', 'SEC-HARDEN-167-LIVE', 'TAXONOMY-MERGE-QA-FIXTURE-GUARD-LIVE'],
   },
   'QA-USERS': {
     objects: 'user_profiles / auth.users rows of the QA users',

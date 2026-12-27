@@ -11,7 +11,8 @@
  *   X-3 ONE legend: all 5 states, each with its count (rendered with the real component); filters with counts
  *   X-4 cl-* tokens only: no colour literal and no legacy palette class in the player, palette, timer and their helpers
  *   X-5 never auto-advance: choosing an option saves it and stays on the question
- *   X-6 the watermark stays (same content, lighter), inside the question area
+ *   X-6 the watermark stays (same content, lighter), inside the question area; PASSAGE-GROUPS P2a (owner OK by name): the
+ *       passage column, when shown, carries its own watermark with the same content
  *   X-7 timer: normal → amber ≤ 5:00 → red ≤ 1:00, no flashing, ONE announcement at 5 min and ONE at 1 min
  *   X-8 phone action bar: Previous / Mark / Clear as labelled icons (tooltips) + a wide Save & Next; palette sheet holds
  *       legend, filters, grid, Submit test (the existing confirmation), Instructions, Full screen
@@ -120,8 +121,11 @@ function checkLayout(P) {
   const iBar = L.indexOf('data-action-bar=""');
   assert(iScroll > 0 && iMainEnd > iScroll && iBar > iMainEnd, 'the action bar sits inside the scrolling question area');
   // other scroll areas: only the question panel (+ the desktop palette column, its own list, and the tabs row sideways)
+  // PASSAGE-GROUPS P2a (owner §9 answer 8, OK by name): + the passage column, ONLY while the question has a passage and only
+  // from 1280 px (hidden … xl:block); below 1280 the passage sits inside the question panel (one scroll area)
   const scrollers = (L.match(/overflow-y-auto/g) || []).length;
-  assert(scrollers === 2 && /className="hidden w-\[320px\] shrink-0 overflow-y-auto[^"]*" aria-label="Question palette" data-palette-column=""/.test(L), `vertical scroll areas: ${scrollers} (want the question + the palette column)`);
+  const passageCol = /\{currentPassage && \(\n\s+<section key=\{currentPassage\.group\} className="relative hidden min-h-0 [^"]*overflow-y-auto[^"]* xl:block" aria-label="Passage" data-passage-column="">/.test(L);
+  assert((scrollers === 2 || (scrollers === 3 && passageCol)) && /className="hidden w-\[320px\] shrink-0 overflow-y-auto[^"]*" aria-label="Question palette" data-palette-column=""/.test(L), `vertical scroll areas: ${scrollers} (want the question + the palette column, + the passage column from 1280 px only while a passage is shown)`);
   // heights from the classes
   const h = {
     topPhone: px(top, /(?:^|\s)h-(\[\d+px\]|\d+)(?=\s|$)/), topLg: px(top, /lg:h-(\[\d+px\]|\d+)/),
@@ -220,6 +224,16 @@ function checkWatermark(P) {
     assert(wm.includes(prop), `watermark content changed (missing ${prop.slice(0, 40)})`);
   }
   assert(/\bisLighter\b/.test(wm), 'watermark is not the lighter variant');
+  // PASSAGE-GROUPS P2a: the passage column (its own scroll, outside <main>) carries its own watermark, same content
+  const iCol = L.indexOf('data-passage-column=""');
+  if (iCol >= 0) {
+    const col = (L.slice(iCol, L.indexOf('</section>', iCol)).match(/<CandidateSecurityWatermark([\s\S]*?)\/>/) || [])[1];
+    assert(col, 'the passage column has no watermark of its own');
+    for (const prop of ['examTitle={session.testTitle}', 'maskedCandidateId={`CL••••${session.attemptId.slice(0, 4).toUpperCase()}`}', 'attemptIdShort={session.attemptId.slice(0, 6).toUpperCase()}', 'timestamp={new Date().toLocaleDateString(']) {
+      assert(col.includes(prop), `passage column watermark content changed (missing ${prop.slice(0, 40)})`);
+    }
+    assert(/\bisLighter\b/.test(col), 'passage column watermark is not the lighter variant');
+  }
   const W = read('components/assessment/candidate-security-watermark.tsx');
   const op = Number((W.match(/WATERMARK_OPACITY_LIGHTER = ([0-9.]+)/) || [])[1]);
   assert(op > 0 && op <= 0.035, `lighter watermark opacity ${op}`);
@@ -323,11 +337,16 @@ function checkFixture(cfg, page, layout) {
       ['arbitrary hex class in the player', () => checkTokens({ player: mut(P, 'bg-cl-cloud select-none', 'bg-[#f6f7fb] select-none') })],
       ['auto-advance introduced', () => checkNoAutoAdvance(mut(P, '        persistAnswer(currentQ.mockQuestionId, updated);\n      }\n    },', '        persistAnswer(currentQ.mockQuestionId, updated);\n      }\n      setTimeout(() => handleSaveAndNext(), 400);\n    },'))],
       ['auto-advance via navigation', () => checkNoAutoAdvance(mut(P, '      setAnswers((prev) => ({\n        ...prev,\n        [currentQ.mockQuestionId]: updated,\n      }));', '      setAnswers((prev) => ({\n        ...prev,\n        [currentQ.mockQuestionId]: updated,\n      }));\n      navigateToQuestionIndex(currentIndex + 1);'))],
-      ['watermark removed', () => checkWatermark(P.replace(/<CandidateSecurityWatermark[\s\S]*?\/>/, ''))],
+      // the question area's watermark (the first one after data-question-scroll; the passage column's comes before <main>)
+      ['watermark removed', () => checkWatermark(P.slice(0, P.indexOf('data-question-scroll=""')) + P.slice(P.indexOf('data-question-scroll=""')).replace(/<CandidateSecurityWatermark[\s\S]*?\/>/, ''))],
+      ['passage column watermark removed', () => checkWatermark(P.slice(0, P.indexOf('data-passage-column=""')) + P.slice(P.indexOf('data-passage-column=""')).replace(/<CandidateSecurityWatermark[\s\S]*?\/>/, ''))],
+      ['passage column scrolls below 1280 px (hidden … xl:block dropped)', () => checkLayout(mut(P, 'shrink-0 overflow-y-auto overscroll-contain border-r border-cl-line bg-cl-white xl:block" aria-label="Passage"', 'shrink-0 overflow-y-auto overscroll-contain border-r border-cl-line bg-cl-white" aria-label="Passage"').replace('className="relative hidden min-h-0 w-[38%]', 'className="relative min-h-0 w-[38%]'))],
+      ['a third scroll area without a passage', () => checkLayout(mut(P, '{currentPassage && (\n          <section key={currentPassage.group}', '{(\n          <section key={currentPassage.group}'))],
       ['watermark content changed', () => checkWatermark(mut(P, 'examTitle={session.testTitle}', 'examTitle="Exam"'))],
       ['watermark moved out of the question area', () => {
-        const wm = P.match(/\s*<CandidateSecurityWatermark[\s\S]*?\/>/)[0];
-        return checkWatermark(mut(P.replace(wm, ''), '<div className="fixed inset-0 z-50', `${wm}<div className="fixed inset-0 z-50`));
+        const i = P.indexOf('data-question-scroll=""');
+        const wm = P.slice(i).match(/\s*<CandidateSecurityWatermark[\s\S]*?\/>/)[0];
+        return checkWatermark(mut(P.slice(0, i) + P.slice(i).replace(wm, ''), '<div className="fixed inset-0 z-50', `${wm}<div className="fixed inset-0 z-50`));
       }],
       ['timer flashes', () => checkTimer(mut(SRC.timer, '"flex min-h-11 items-center', '"animate-pulse flex min-h-11 items-center'), SRC.timerlib)],
       ['timer never turns red', () => checkTimer(SRC.timer, mut(SRC.timerlib, 'if (seconds <= RED_TONE_SECONDS) return "red";', ''))],

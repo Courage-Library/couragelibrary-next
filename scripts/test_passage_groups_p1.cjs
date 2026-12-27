@@ -17,7 +17,10 @@
  *         content frozen, PUBLISHED → SUPERSEDED only, the link fixed), all-or-none import, least privilege (RLS on, no
  *         policy, no anon / authenticated grant, no SECURITY DEFINER), and question versions of a set are not servable
  *   PG-07 no student read path: every student read of published questions that leaves out time-sensitive questions also
- *         leaves out a question of a set; no student file reads the passage tables; the Daily 10Q pool too
+ *         leaves out a question of a set; no student file reads the passage tables; the Daily 10Q pool too.
+ *         PASSAGE-GROUPS P2a (owner OK by name): the mock session + result (assessment.service) and the Mistake Vault
+ *         (mistake.service) read a set's passage ONLY as an embed of the question version they already hold (the pinned
+ *         passage version), and the pure lib/assessment/passage-groups.ts names it in a type; nothing else
  *   PG-08 the Review drawer: guarded set actions with the same permission as one question; the drawer imports no data
  *         module; a question of a set is never selected for a bulk action or stepped to on its own
  *   PG-09 every set message of the page has its own plain name (IMPORTER-MESSAGES style)
@@ -363,13 +366,25 @@ function walk(dir) {
 const ALL = ['app', 'components', 'lib', 'services', 'actions'].flatMap((d) => walk(d));
 const isStaffFile = (f) => /(^|\/)admin|fixture|^services\/question-factory\/|^actions\/question-factory|^types\/database/.test(f);
 const statements = (src) => [...src.matchAll(/\.from\(["'](questions|question_versions)["']\)/g)].map((m) => ({ table: m[1], text: src.slice(m.index, src.indexOf(';', m.index)) }));
+// PASSAGE-GROUPS P2a: the only student-facing passage readers — file → the exact number of pinned-version embeds
+const P2A_EMBED = 'passage_versions(title, passage_text, passages(kind))';
+const P2A_READERS = { 'services/assessment.service.ts': 2, 'services/mistake.service.ts': 1, 'lib/assessment/passage-groups.ts': 0 };
 function ruleNoStudentPath(overrides = {}) {
   const src = (f) => overrides[f] ?? read(f);
   const open = [];
   let checked = 0;
   for (const f of ALL.filter((x) => !isStaffFile(x))) {
     const s0 = src(f);
-    const code0 = s0.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+    let code0 = s0.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+    if (f in P2A_READERS) {
+      const n = code0.split(P2A_EMBED).length - 1;
+      if (n !== P2A_READERS[f]) open.push(`${f}: ${n} pinned-version passage embeds (want ${P2A_READERS[f]})`);
+      code0 = code0.split(P2A_EMBED).join('');
+      if (P2A_READERS[f] === 0) {
+        if (/\.from\(|\.rpc\(/.test(code0)) open.push(`${f}: the pure passage module reads the database`);
+        code0 = code0.replace(/\bpassage_versions\b/g, ''); // property names of the embed row type only
+      }
+    }
     if (/passage_versions|\.from\(["']passages["']\)|fn_(?:import|transition|publish|save)_passage_set/.test(code0)) open.push(`${f}: reads a passage table or set function`);
     for (const s of statements(s0)) {
       const published = (s.table === 'questions' ? /\.eq\(["']status["'], ["']published["']\)/ : /\.eq\(["']questions\.status["'], ["']published["']\)/).test(s.text);
@@ -524,6 +539,9 @@ function ruleNames(overrides = {}) {
       ['public samples show a set question', STATS, '        .is("passage_version_id", null), // PASSAGE-GROUPS P1', '        , // PASSAGE-GROUPS P1'],
       ['Daily 10Q picks a set question', DAILY, '        AND qv.passage_version_id IS NULL\n', ''],
       ['a student file reads the passages', 'lib/practice/engine.ts', '/**\n * F2 topic practice (decision #79)', 'const P = (sb: any) => sb.from("passage_versions");\n/**\n * F2 topic practice (decision #79)'],
+      ['a P2a reader reads the passage table directly', 'services/mistake.service.ts', 'async function loadPassagesOfVersions(', 'const P2 = (sb: any) => sb.from("passages");\nasync function loadPassagesOfVersions('],
+      ['a P2a reader adds a third embed', 'services/assessment.service.ts', 'export interface ActiveTestQuestion {', 'const X = "passage_versions(title, passage_text, passages(kind))";\nexport interface ActiveTestQuestion {'],
+      ['the pure passage module reads the database', 'lib/assessment/passage-groups.ts', 'export type PassageKind', 'const R = (sb: any) => sb.from("question_versions");\nexport type PassageKind'],
     ]);
     return `${note}; ${c}`;
   });

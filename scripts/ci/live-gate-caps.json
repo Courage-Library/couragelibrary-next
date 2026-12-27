@@ -367,6 +367,11 @@
       "measured_note": "dispatch 51990382704 (26 Dec 2026, first run after 190): 44 s, 20 passed; cap = 2.5 x 44 = 110, min 120",
       "cap": 120
     },
+    "PASSAGE-GROUPS-P2A-LIVE": {
+      "measured": 60,
+      "measured_note": "ESTIMATE (migration 192, never run in CI): re-pin from the first dispatch after 192",
+      "cap": 180
+    },
     "TAXONOMY-MERGE-FK-CLASSIFIED-LIVE": {
       "measured": 10,
       "cap": 180

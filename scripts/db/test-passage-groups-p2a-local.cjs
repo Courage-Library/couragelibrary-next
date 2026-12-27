@@ -24,7 +24,8 @@
  *   B-8  readiness counts include the questions of a whole set, none with the maximum 0
  *   B-9  a set over two subjects is never taken (all its questions must be in the section's subject)
  *   L-1  (local) a second apply is refused by the preflight; the rollback restores the 161 / 163 bodies byte-exactly
- *   NC-1 … NC-4 negative controls (a broken copy of one function inside a savepoint): each named check FAILS
+ *   NC-1 … NC-4 negative controls (a broken copy of one function inside a savepoint): each named check FAILS — local and
+ *        --pre only (a redefinition is DDL: LIVE-GATE-NO-DDL); --live prints B-0 … B-9 (11 checks)
  */
 require('./safe-net.cjs');
 const { safeBegin } = require('./live-safety.cjs');
@@ -363,7 +364,8 @@ const check = (name, ok, detail = '') => {
       ['NC-3 the order rule removed from fn_mock_sets_whole → B-5 FAILS', 'B-5', 'public.fn_mock_sets_whole(uuid)', [['          OR count(DISTINCT mq.question_order - v.passage_position) <> 1);', '          OR false);']]],
       ['NC-4 the guard refuses set members again → B-1 FAILS', 'B-1', SIG.guard, [['IF NOT (public.fn_qf_version_is_servable(NEW.question_version_id) OR public.fn_qf_passage_member_servable(NEW.question_version_id)) THEN', 'IF NOT public.fn_qf_version_is_servable(NEW.question_version_id) THEN']]],
     ];
-    for (const [label, target, sig, swaps] of NCS) {
+    // LIVE-GATE-NO-DDL (LIVE-ISOLATION-1 I-5): a broken copy is DDL — local and --pre only, never in the CI live run
+    for (const [label, target, sig, swaps] of LIVE ? [] : NCS) {
       const r = await inSp(async () => {
         await redefine(sig, swaps);
         return (await run(target)).ok;

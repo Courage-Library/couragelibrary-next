@@ -198,7 +198,8 @@
   "ADMIN-POLISH",
   "DUP-KEY-OPTIONS",
   "COVERAGE-PAGING",
-  "CA75-RESILIENCE"
+  "CA75-RESILIENCE",
+  "PASSAGE-GROUPS-P2A"
  ],
  "offline_before": [
   "CI-SUPPORT",
@@ -911,6 +912,10 @@
   "PASSAGE-GROUPS-P1-LIVE": {
    "job": "live-gates (dbtail, 45)",
    "passed": 20
+  },
+  "PASSAGE-GROUPS-P2A-LIVE": {
+   "job": "live-gates (dbtail, 45)",
+   "passed": 11
   },
   "TAXONOMY-MERGE-FK-CLASSIFIED-LIVE": {
    "job": "live-gates (dbtail, 45)",

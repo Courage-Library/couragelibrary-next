@@ -321,6 +321,7 @@ jobs:
           q IMPORTER-PASSAGE-COPY node scripts/test_importer_passage_copy.cjs || fail=1
           q PASSAGE-GROUPS-P1 node scripts/test_passage_groups_p1.cjs || fail=1
           q LESSON-EMBED-SERVABLE node scripts/test_lesson_embed_servable.cjs || fail=1
+          q PASSAGE-GROUPS-P2A node scripts/test_passage_groups_p2a.cjs || fail=1
           q KNOWLEDGE-SANITIZER-PERF node scripts/test_knowledge_sanitizer_perf.cjs || fail=1
           q SMOKE-GOOGLE-CONFIG-1 node scripts/test_smoke_google_config1.cjs || fail=1
           q ADMIN-CONSISTENCY-1 node scripts/test_admin_consistency1.cjs || fail=1
@@ -1210,6 +1211,7 @@ jobs:
             "$Q MOCK-MEDIUM-LIVE -- node scripts/live/test_mock_medium_live.cjs" \
             "$Q QUESTION-SUBTOPIC-MAP-LIVE -- node scripts/live/test_question_subtopic_map_live.cjs" \
             "$Q PASSAGE-GROUPS-P1-LIVE -- node scripts/db/test-passage-groups-local.cjs --live" \
+            "$Q PASSAGE-GROUPS-P2A-LIVE -- node scripts/db/test-passage-groups-p2a-local.cjs --live" \
             "$Q TAXONOMY-MERGE-FK-CLASSIFIED-LIVE -- node scripts/live/test_taxonomy_merge_fk_live.cjs" \
             "$Q SEC-HARDEN-167-LIVE -- node scripts/live/test_security_hardening_167_live.cjs" \
             "$Q LOGO-UX1-E2E -- node scripts/e2e/logo-ux1.cjs"

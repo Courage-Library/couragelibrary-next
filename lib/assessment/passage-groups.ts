@@ -78,6 +78,3 @@ export function passageRangeLabel(orders: number[]): string {
   const hi = Math.max(...orders);
   return lo === hi ? String(lo) : `${lo}–${hi}`;
 }
-
-/** the select fragment every passage-aware question_versions embed adds (service-role reads only) */
-export const PASSAGE_EMBED_SELECT = "passage_version_id, passage_position, passage_versions(title, passage_text, passages(kind))";
