@@ -57,6 +57,9 @@ const CYCLE_YEARS = Object.freeze({
   // PASSAGE-GROUPS-P2A-LIVE (dbtail, 27 Dec 2026): its own rolled-back cycle → pattern → template → mocks (written inline in
   // scripts/db/test-passage-groups-p2a-local.cjs, not through qaFixtureMock); listed so no other gate takes the year
   'PASSAGE-GROUPS-P2A': 2072,
+  // MOCK-RULES2A-LIVE (migration 193, owner 27 Dec 2026): its own rolled-back cycle → pattern → one template per kind →
+  // mocks (written inline, not through qaFixtureMock); listed so no other gate takes the year (LIVE-ISOLATION-1 I-3)
+  'MOCK-RULES2A': 2055,
 });
 
 async function qaBankTopic(q) {
