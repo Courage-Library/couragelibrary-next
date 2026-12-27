@@ -487,6 +487,8 @@
   --color-cl-fog: #e3e5ea;
   --color-cl-cloud: #f5f6fa;
   --color-cl-line: #e6e8ef;
+  /* ADMIN-POLISH (owner 27 Dec 2026): the admin checkbox border (DESIGN_SYSTEM §19), 3.4:1 on white (WCAG 1.4.11) */
+  --color-check-border: #858c9c;
   --color-cl-line-2: #e1e4ec;
   --color-cl-white: #ffffff;
   --color-cl-ocean: #0471ac;

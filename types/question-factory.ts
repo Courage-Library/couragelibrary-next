@@ -266,6 +266,8 @@ export interface QuestionReviewQueueItem {
   origin: QuestionOrigin;
   topicId: string | null;
   topicName: string | null;
+  /** ADMIN-POLISH: the topic's subject, for the grouped Topic picker (set by the Review page from the taxonomy tree; null = unknown) */
+  subjectName?: string | null;
   importBatchId: string | null;
   createdAt: string;
   /** PASSAGE-GROUPS P1 (190): the passage set this question belongs to (null = a single question) */

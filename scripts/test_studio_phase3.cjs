@@ -75,7 +75,21 @@ test('P3-01 Studio header with exactly ONE primary action per page', () => {
   for (const [k, src] of [['bank', S.bank], ['review', S.review], ['ca', S.caHeader]]) {
     assert(/<StudioPageHeader\b/.test(src), `${k}: no StudioPageHeader`);
     const [page, ...drawers] = views(k === 'review' ? src.slice(0, src.indexOf('function ReviewPanel(')) : src);
-    assert(nPrim(page) === (k === 'review' ? 0 : 1), `${k}: ${nPrim(page)} primary actions on the page`);
+    if (k === 'review') {
+      // ADMIN-POLISH (owner #175, 27 Dec 2026, B1): the Review list has AT MOST ONE primary — only the selection toolbar's
+      // Publish, and it is primary (blue) only when it has at least one approved question to publish; otherwise it is a
+      // disabled secondary pill with its reason beside it. The drawer's Approve rule (U-03) is unchanged.
+      const list = page.replace(/^import [\s\S]*? from "[^"]+";$/gm, '');
+      const uses = list.match(/\bstudioPrimaryAction\b/g) || [];
+      assert(nPrim(page) === 0 && uses.length <= 1, `review: ${uses.length} primary actions on the list`);
+      if (uses.length === 1) {
+        const bar = list.slice(list.indexOf('data-review-bulk=""'), list.indexOf('</div>\n      )}', list.indexOf('data-review-bulk=""')));
+        const btn = (bar.match(/<button\b(?:=>| > 0|[^>])*data-review-bulk-publish=""[^>]*>/) || [''])[0];
+        assert(/className=\{`focus-ring \$\{publishCount > 0 \? studioPrimaryAction : studioQuietAction\}`\}/.test(btn) && /disabled=\{publishCount === 0\}/.test(btn), 'review: the one primary is not the toolbar Publish (blue only with an approved question, else disabled secondary)');
+        assert(/\{isAdmin && publishCount === 0 && \(\s*<span id="rq-publish-why"/.test(bar) && /aria-describedby=\{publishCount === 0 \? "rq-publish-why" : undefined\}/.test(btn), 'review: the disabled Publish has no reason beside it');
+        assert(/const publishCount = Math\.min\(publishTarget\.length, FAST_REVIEW_MAX\);/.test(list) && /const publishIds = isAdmin \? \[\.\.\.selected\]\.filter\(\(id\) => items\.some\(\(i\) => i\.versionId === id && i\.lifecycleStatus === "APPROVED"\)\) : \[\];/.test(list), 'review: Publish counts something other than approved questions');
+      }
+    } else assert(nPrim(page) === 1, `${k}: ${nPrim(page)} primary actions on the page`);
     drawers.forEach((d, i) => assert(nPrim(d) <= 1, `${k}: drawer ${i + 1} has ${nPrim(d)} primary actions`));
   }
   // ADMIN-UX-13: the reports page draws the shared inbox; its ONE header has no primary action (decisions are in the panel)

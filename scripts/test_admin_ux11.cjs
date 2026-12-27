@@ -12,8 +12,9 @@
  *   U-04 reject needs a reason: the single reject (trimmed reason, disabled button, required field) and the bulk loop
  *        (D3) — the REAL rejectSequentially: empty reason refused, > 50 refused, one call at a time, every failure listed
  *   U-05 no bulk approve, nothing pre-ticked (D3): qfApproveAction called once, for one version, with the checklist the
- *        reviewer ticked (starts {} and resets on every question); no "Approve N" / "Approve all"
- *   U-06 publish (D4): "Approved — ready to publish" chip; qfPublishAction called once, only from the confirm dialog,
+ *        reviewer ticked (starts {} and resets on every question); no "Approve N" / "Approve all" (ADMIN-POLISH, owner #175:
+ *        only the exact "Approve N you've opened"; "Tick all" = admin only, ticks only, never approves)
+ *   U-06 publish (D4): "Ready to publish" chip (ADMIN-POLISH, owner #175; was "Approved — ready to publish"); qfPublishAction called once, only from the confirm dialog,
  *        only for APPROVED; approve never publishes
  *   U-07 mechanism unchanged (D1): importer / factory / subtopic actions and services byte-pinned to main c34883e3, and
  *        (BULK-IMPORTER-2, owner #4 b) handleImportToDatabase = its main body + exactly ONE line passing the confirmed
@@ -258,7 +259,13 @@ function ruleNoBulkApprove(review) {
   const full = code(review);
   const keyA = body(full, 'const confirmAllAndApprove = () =>');
   assert(keyA && /!isAdmin/.test(keyA) && /setChecklist\(confirmed\)/.test(keyA) && /"key_A"/.test(keyA), 'key A: not admin-only / the six not ticked on screen');
-  const r = full.replace(keyA, '').replace(/Approve all seen/g, '');
+  // ADMIN-POLISH (owner #175, 27 Dec 2026): "Tick all" — admin only, it ticks the six on screen and never approves; the
+  // Approve-seen action's label is now exactly "Approve N you've opened" (the same server rule); any other "Approve {n}" fails
+  const tick = body(full, 'const tickAll = () =>');
+  assert(tick && /^const tickAll = \(\) => \{\s+if \(!isAdmin \|\| !item \|\| !approvable\) return;\s+setChecklist\(/.test(tick), 'Tick all: not admin-only / not only ticking');
+  assert(!/sendApproval|qfApproveAction|approve\(|confirmAllAndApprove|onDecided|run\(|publish/i.test(tick.replace(/!approvable/g, '')), 'Tick all approves');
+  assert((full.match(/onClick=\{tickAll\}/g) || []).length === 1 && /\{isAdmin && \(\s+<button type="button" onClick=\{tickAll\}/.test(full), 'the Tick all control is shown to staff');
+  const r = full.replace(keyA, '').replace(tick, '').replace(/Approve \{openedCount\} you&apos;ve opened/g, '');
   assert((r.match(/qfApproveAction\(/g) || []).length === 1 && /run\(id, \(\) => qfApproveAction\(id, ticked, undefined, via\)/.test(r) && /sendApproval\(versionId, ticked, "button"\)/.test(r), 'qfApproveAction: not exactly one single call with the ticked list');
   assert(/const ticked = Object\.fromEntries\(QF_REVIEW_CHECKLIST_ITEMS\.map\(\(i\) => \[i\.id, checklist\[i\.id\] === true\]\)\)/.test(r), 'the checklist sent is not the one ticked by hand');
   assert(/useState<Partial<QuestionReviewChecklist>>\(\{\}\)/.test(r) && /setChecklist\(\{\}\);/.test(r), 'the checklist does not start empty / reset per question');
@@ -268,7 +275,7 @@ function ruleNoBulkApprove(review) {
 }
 function rulePublish(review) {
   const r = code(review);
-  assert(/label: "Approved — ready to publish"/.test(r), 'no "Approved — ready to publish" chip');
+  assert(/label: "Ready to publish"/.test(r), 'no "Ready to publish" chip'); // ADMIN-POLISH (owner #175, 27 Dec 2026): renamed from "Approved — ready to publish"
   assert((r.match(/qfPublishAction\(/g) || []).length === 1 && /if \(!versionId \|\| status !== "APPROVED"\) return;/.test(r), 'publish: not one call / not only for APPROVED');
   assert((r.match(/\bpublish\(\);/g) || []).length === 1 && /setDialog\(null\);\s+publish\(\);/.test(r), 'publish runs outside its confirm dialog');
   const approve = body(r, 'const approve = () =>');
@@ -501,6 +508,11 @@ function ruleKeys(review) {
     await fires(() => ruleNoBulkApprove(swap(SRC.review, 'useState<Partial<QuestionReviewChecklist>>({})', 'useState<Partial<QuestionReviewChecklist>>(Object.fromEntries(QF_REVIEW_CHECKLIST_ITEMS.map((i) => [i.id, true])))')), 'pre-ticked');
     await fires(() => ruleNoBulkApprove(swap(SRC.review, 'Reject {Math.min(selectedIds.length, BULK_REJECT_MAX)} in review…', 'Approve {selectedIds.length}')), 'Approve N');
     await fires(() => ruleNoBulkApprove(swap(SRC.review, 'allTicked && blocking.length === 0 && !isPending;', 'allTicked && !isPending;')), 'blocking checks ignored');
+    // ADMIN-POLISH: Tick all stays admin-only and never approves; only the exact "Approve N you've opened" label is allowed
+    await fires(() => ruleNoBulkApprove(swap(SRC.review, 'if (!isAdmin || !item || !approvable) return;', 'if (!item || !approvable) return;')), 'Tick all for staff');
+    await fires(() => ruleNoBulkApprove(swap(SRC.review, 'setChecklist(Object.fromEntries(QF_REVIEW_CHECKLIST_ITEMS.map((i) => [i.id, true])) as QuestionReviewChecklist);\n  };', 'setChecklist(Object.fromEntries(QF_REVIEW_CHECKLIST_ITEMS.map((i) => [i.id, true])) as QuestionReviewChecklist);\n    approve();\n  };')), 'Tick all approves');
+    await fires(() => ruleNoBulkApprove(swap(SRC.review, '{isAdmin && (\n                <button type="button" onClick={tickAll}', '{(\n                <button type="button" onClick={tickAll}')), 'Tick all shown to staff');
+    await fires(() => ruleNoBulkApprove(swap(SRC.review, 'Approve {openedCount} you&apos;ve opened', 'Approve {openedCount} questions')), 'another Approve N label');
   });
   await test('U-06 publish: single, confirmed, only APPROVED; approve never publishes', async () => {
     rulePublish(SRC.review);

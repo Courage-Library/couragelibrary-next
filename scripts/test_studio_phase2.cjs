@@ -182,7 +182,27 @@ test('SP-05 review (was focus review): guard first, no answers in the list, exis
   // PASSAGE-GROUPS P1: + the pure passage-set rules (kind labels) and the set drawer (client; guarded QF actions only —
   // its own static rule is PASSAGE-GROUPS-P1 in scripts/test_passage_groups_p1.cjs)
   const imports = [...c.matchAll(/^import [\s\S]*? from "([^"]+)";$/gm)].map((m) => m[1]);
-  assert(imports.length && imports.every((m) => /^(react|next\/link|next\/navigation|@\/actions\/question-factory\.actions|@\/types\/question-factory|@\/lib\/question-factory\/auto-checks|@\/components\/admin\/studio\/studio-drawer|@\/components\/admin\/studio\/studio-page|@\/components\/ui\/domain\/question-renderer|@\/components\/admin\/questions\/question-ui|@\/components\/admin\/questions\/time-sensitive-switch|@\/components\/questions\/question-image|@\/components\/questions\/underline-text|@\/lib\/images\/question-image|@\/components\/ui\/dialog|@\/lib\/question-factory\/fast-review|@\/lib\/questions\/passage-set|@\/components\/admin\/questions\/passage-set-panel)$/.test(m)), `imports: ${imports.join(', ')}`);
+  assert(imports.length && imports.every((m) => /^(react|next\/link|next\/navigation|@\/actions\/question-factory\.actions|@\/types\/question-factory|@\/lib\/question-factory\/auto-checks|@\/components\/admin\/studio\/studio-drawer|@\/components\/admin\/studio\/studio-page|@\/components\/ui\/domain\/question-renderer|@\/components\/admin\/questions\/question-ui|@\/components\/admin\/questions\/time-sensitive-switch|@\/components\/questions\/question-image|@\/components\/questions\/underline-text|@\/lib\/images\/question-image|@\/components\/ui\/dialog|@\/lib\/question-factory\/fast-review|@\/lib\/questions\/passage-set|@\/components\/admin\/questions\/passage-set-panel|@\/components\/admin\/questions\/review-polish|@\/components\/admin\/questions\/review-filter-bar)$/.test(m)), `imports: ${imports.join(', ')}`);
+  // ADMIN-POLISH (owner #175, 27 Dec 2026): + review-polish and review-filter-bar — display parts only. They import no server
+  // action, no service, no Supabase / server-only module (checked here, and one level down), and the publish runner RECEIVES
+  // qfBulkPublishAction from review-queue.tsx as a parameter (it never imports an action itself).
+  const PARTS = ['components/admin/questions/review-polish.tsx', 'components/admin/questions/review-filter-bar.tsx'];
+  const SERVERISH = /^(@\/actions\/|@\/services\/|@\/lib\/supabase|@supabase\/|server-only$|next\/headers$|next\/cache$|@\/lib\/auth\/|pg$)|supabase|service/i;
+  const PART_OK = /^(react|lucide-react|@\/lib\/question-factory\/auto-checks|@\/lib\/question-factory\/fast-review|@\/components\/ui\/skeleton|@\/components\/admin\/pill-tabs|@\/components\/admin\/questions\/review-polish)$/;
+  const importsOf = (src) => [...src.matchAll(/^import [\s\S]*? from "([^"]+)";$/gm)].map((m) => m[1]);
+  for (const f of PARTS) {
+    const src = read(f);
+    const im = importsOf(src);
+    assert(im.length && im.every((m) => PART_OK.test(m) && !SERVERISH.test(m)), `${f}: imports ${im.join(', ')}`);
+    assert(!/["']use server["']|\bqf[A-Z]\w*Action\b|createAdminServerSupabaseClient|SERVICE_ROLE|process\.env/.test(code(src)), `${f}: a server action / server code inside a display part`);
+    for (const dep of im.filter((m) => m.startsWith('@/'))) {
+      const rel = dep.slice(2);
+      const file = ['.ts', '.tsx'].map((x) => rel + x).find((x) => fs.existsSync(path.join(ROOT, x)));
+      assert(file, `${f}: ${dep} not found`);
+      assert(importsOf(read(file)).every((m) => !SERVERISH.test(m)) && !/["']use server["']/.test(read(file)), `${f}: ${dep} reaches server code`);
+    }
+  }
+  assert(/publishOneByOne\(ids, \(one\) => qfBulkPublishAction\(one\) as Promise<Res>,/.test(code(c)) && (code(c).match(/qfBulkPublishAction\(/g) || []).length === 1, 'the publish runner does not receive the one bulk publish action from review-queue.tsx');
   assert(!/supabase|SERVICE_ROLE|services\//.test(c), 'no DB / service access from the client');
   const cc = code(c);
   // REVIEW-STUDENT-FIXPACK F16 b (owner decision): the button sends the list as ticked; an ADMIN's key A confirms all six (ticked on

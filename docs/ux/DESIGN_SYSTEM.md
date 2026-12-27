@@ -455,3 +455,33 @@ marker an element is not restyled.
 
 **Status labels** (Published, Draft, In review, Live, Not started …) are squared 6 px tags (`rounded-badge`), never fully
 round. Contrast pairs are registered in `components/ui/contrast-pairs.json` ("Admin …"). Gate: `scripts/test_admin_buttons1.cjs`.
+
+## 19. Admin checkboxes and review motion (admin only)
+
+**Where it lives.** Until CHECKBOX-STUDENT-1 moves the checkbox rule to `app/globals.css` for the whole site, these rules
+live in `app/(site)/admin/admin-polish.css`, which only the admin layout imports (plus screenshot fixtures), so students
+never download them. Same discipline as §18: every selector starts with `[data-admin-shell]` and stays outside a student
+preview (`:not([data-student-preview] *)`), colours come from tokens only, keyframes are named `cl-*`, and the only `@media`
+queries are `forced-colors: active` and `prefers-reduced-motion: no-preference`. Gate: `scripts/test_admin_polish.cjs`
+(AP-05, AP-06, AP-10).
+
+**Checkbox.** Every native checkbox inside the admin shell, the shared `Checkbox` with `look="admin"` included (the default
+look stays the student look of §5 until CHECKBOX-STUDENT-1):
+
+| State | Look |
+|---|---|
+| Box | native input, `appearance: none`; 20 × 20 px; 6 px radius; 1.5 px `--color-check-border` (#858C9C, 3.4:1 on white); white fill. Chrome draws the 1.5 px border as 1 px (owner accepted) |
+| Ticked | `cl-blue` fill and border; a white tick that scales in over 150 ms |
+| Indeterminate | `cl-blue` fill with a white bar |
+| Hover | `cl-blue` border |
+| Focus | 2 px `focus` ring, offset 2, plus a 4 px `cl-blue` glow at 30 % |
+| Disabled | 45 % opacity, `not-allowed` |
+| Forced colours | the system checkbox (`appearance: auto`, no custom tick) |
+
+The row or label around a checkbox keeps the ≥44 px target of §5.
+
+**Review motion.** The question slide (`cl-rv-*`), a count that changed (`cl-bump`), the "Approved" tick (`cl-tick-pop`), a
+published row leaving (`cl-row-leave`) and new content fading in (`cl-fade-in`) use the motion tokens of §3 with
+`--ease-standard`, animate opacity and transform only, and sit inside `prefers-reduced-motion: no-preference`, so a device
+that asks for reduced motion sees none of it. Approve & next keeps full colour while it is busy and turns `success-700`
+once the server confirms.

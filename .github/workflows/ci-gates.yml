@@ -328,6 +328,7 @@ jobs:
           q SERVICE-ROLE-RPC-GRANTS node scripts/test_service_role_rpc_grants.cjs || fail=1
           q QUESTION-EDIT-FIX node scripts/test_question_edit_fix.cjs || fail=1
           q REVIEW-STUDENT-FIXPACK node scripts/test_review_student_fixpack.cjs || fail=1
+          q ADMIN-POLISH node scripts/test_admin_polish.cjs || fail=1
           q ADMIN-BUTTONS-1 node scripts/test_admin_buttons1.cjs || fail=1
           q ADMIN-UX-12 node scripts/test_admin_ux12.cjs || fail=1
           q ADMIN-SEC-1 node scripts/test_admin_sec1_knowledge_approve.cjs || fail=1

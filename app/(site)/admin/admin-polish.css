@@ -1,0 +1,148 @@
+/* =====================================================================================================================
+   ADMIN-POLISH (owner 27 Dec 2026, decision B under rule 175) — the admin-only styles of the Questions › Review polish, loaded ONLY by the
+   admin layout (and screenshot fixtures), so students never download them. Same discipline as admin-buttons.css (A-01),
+   enforced by gate ADMIN-POLISH: every selector inside [data-admin-shell] and outside a student preview, colours from
+   tokens only, keyframes named cl-*, only two @media queries (forced-colors: active · prefers-reduced-motion:
+   no-preference), no @import / @layer / @supports. Unlayered: these rules beat the utilities.
+   ===================================================================================================================== */
+
+/* ---------------------------------------------------------------------------------------------------------------------
+   CHECKBOX (DESIGN_SYSTEM §19; lives here until CHECKBOX-STUDENT-1 moves it to app/globals.css). Every native checkbox
+   in the admin shell (the shared primitive's admin look included): native input, appearance none, 20 px, 6 px radius,
+   1.5 px --color-check-border (3.4:1 on white, WCAG 1.4.11; value in app/globals.css), cl-blue fill when ticked, a white tick that pops
+   in 150 ms, the focus ring plus a soft glow, 45 % when disabled, the system checkbox under forced colours.
+   --------------------------------------------------------------------------------------------------------------------- */
+[data-admin-shell] input[type="checkbox"]:not([data-student-preview] *) {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 1.5px solid var(--color-check-border);
+  border-radius: 6px;
+  background-color: var(--color-surface);
+  cursor: pointer;
+  transition:
+    background-color 150ms ease-out,
+    border-color 150ms ease-out;
+}
+[data-admin-shell] input[type="checkbox"]:not([data-student-preview] *)::after {
+  content: "";
+  width: 5px;
+  height: 10px;
+  margin-top: -2px;
+  border: solid var(--color-cl-white);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) scale(0);
+  transition: transform 150ms ease-out;
+}
+[data-admin-shell] input[type="checkbox"]:not([data-student-preview] *):checked {
+  background-color: var(--color-cl-blue);
+  border-color: var(--color-cl-blue);
+}
+[data-admin-shell] input[type="checkbox"]:not([data-student-preview] *):checked::after {
+  transform: rotate(45deg) scale(1);
+}
+[data-admin-shell] input[type="checkbox"]:not([data-student-preview] *):indeterminate {
+  background-color: var(--color-cl-blue);
+  border-color: var(--color-cl-blue);
+}
+[data-admin-shell] input[type="checkbox"]:not([data-student-preview] *):indeterminate::after {
+  width: 10px;
+  height: 0;
+  margin-top: 0;
+  border-width: 0 0 2px 0;
+  transform: none;
+}
+[data-admin-shell] input[type="checkbox"]:not([data-student-preview] *):hover:not(:disabled) {
+  border-color: var(--color-cl-blue);
+}
+[data-admin-shell] input[type="checkbox"]:not([data-student-preview] *):focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-cl-blue) 30%, transparent);
+}
+[data-admin-shell] input[type="checkbox"]:not([data-student-preview] *):disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+@media (forced-colors: active) {
+  [data-admin-shell] input[type="checkbox"]:not([data-student-preview] *) {
+    appearance: auto;
+    -webkit-appearance: checkbox;
+  }
+  [data-admin-shell] input[type="checkbox"]:not([data-student-preview] *)::after {
+    content: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------------------------------------------------
+   APPROVE & NEXT while the server works (spinner, full colour, no second click) and after it confirmed (green
+   "Approved"). Disabled (or aria-disabled) in both states; the admin "disabled = 45 %" rule must not fade it.
+   --------------------------------------------------------------------------------------------------------------------- */
+[data-admin-shell] .adm-btn-primary[data-approve-state]:is([data-approve-state="busy"], [data-approve-state="done"]):not([data-student-preview] *):is(:disabled, [aria-disabled="true"]) {
+  opacity: 1;
+  cursor: progress;
+  pointer-events: none;
+}
+[data-admin-shell] .adm-btn-primary[data-approve-state][data-approve-state="done"]:not([data-student-preview] *):is(:disabled, [aria-disabled="true"]) {
+  background-color: var(--color-success-700);
+}
+
+/* ---------------------------------------------------------------------------------------------------------------------
+   REVIEW MOTION (DESIGN_SYSTEM §3: tokens only, opacity / transform only). Every rule sits inside
+   prefers-reduced-motion: no-preference, so a device that asks for reduced motion sees none of it (the global guard in
+   app/globals.css also stops the spinners). .cl-rv-out / .cl-rv-in: the question slides out and the next one in;
+   .cl-bump: a count that changed; .cl-tick-pop: the tick of "Approved"; .cl-row-leave: a published row fades out.
+   --------------------------------------------------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: no-preference) {
+  [data-admin-shell] .cl-rv-body:not([data-student-preview] *) {
+    transition:
+      transform var(--dur-enter) var(--ease-standard),
+      opacity var(--dur-enter) var(--ease-standard);
+  }
+  [data-admin-shell] .cl-rv-out:not([data-student-preview] *) {
+    transform: translateX(-40px);
+    opacity: 0;
+  }
+  [data-admin-shell] .cl-rv-in:not([data-student-preview] *) {
+    transform: translateX(40px);
+    opacity: 0;
+    transition: none;
+  }
+  [data-admin-shell] .cl-bump:not([data-student-preview] *) {
+    animation: cl-bump var(--dur-sheet) var(--ease-standard);
+  }
+  [data-admin-shell] .cl-tick-pop:not([data-student-preview] *) {
+    animation: cl-tick-pop var(--dur-enter) var(--ease-standard);
+  }
+  [data-admin-shell] .cl-row-leave:not([data-student-preview] *) {
+    opacity: 0;
+    transition: opacity var(--dur-sheet) var(--ease-standard);
+  }
+  [data-admin-shell] .cl-fade-in:not([data-student-preview] *) {
+    animation: cl-fade-in var(--dur-enter) var(--ease-standard);
+  }
+}
+@keyframes cl-bump {
+  40% {
+    transform: scale(1.3);
+  }
+}
+@keyframes cl-tick-pop {
+  from {
+    transform: scale(0);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes cl-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}

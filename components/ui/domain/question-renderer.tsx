@@ -19,6 +19,8 @@ export type QuestionRendererProps = {
   optionsType?: string;
   options: OptionItem[];
   selectedOption: string | null;
+  /** Review mode only: false hides the "Not answered / Correct / Incorrect" chip (the admin review drawer has no student answer). Default true. */
+  verdict?: boolean;
   /** Review mode only. */
   correctOption?: string;
   /** test: no verdict · review: correct / wrong / skipped */
@@ -74,6 +76,7 @@ export function QuestionRenderer({
   selectedOption,
   correctOption,
   mode = "test",
+  verdict = true,
   markedForReview = false,
   lang = "en",
   className,
@@ -104,9 +107,9 @@ export function QuestionRenderer({
               Marked for review
             </Badge>
           )}
-          {review && skipped && <Badge tone="neutral">Not answered</Badge>}
-          {review && !skipped && selectedOption === correctOption && <Badge tone="success">Correct</Badge>}
-          {review && !skipped && selectedOption !== correctOption && <Badge tone="danger">Incorrect</Badge>}
+          {review && verdict && skipped && <Badge tone="neutral">Not answered</Badge>}
+          {review && verdict && !skipped && selectedOption === correctOption && <Badge tone="success">Correct</Badge>}
+          {review && verdict && !skipped && selectedOption !== correctOption && <Badge tone="danger">Incorrect</Badge>}
         </span>
       </header>
 

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 // ADMIN-BUTTONS-1: the admin button / status-label styles, scoped to [data-admin-shell] as in the admin layout
 import "../(site)/admin/admin-buttons.css";
+import "../(site)/admin/admin-polish.css";
 // DESIGN-V2-1 P1: the admin keeps palette B (generated; gate ADMIN-PALETTE-PIN) — only under data-palette="b"
 import "../(site)/admin/admin-palette-pin.css";
 

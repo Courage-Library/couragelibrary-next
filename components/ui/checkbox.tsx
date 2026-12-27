@@ -22,19 +22,34 @@ export type CheckboxProps = Omit<ComponentProps<"input">, "type"> & {
   tile?: boolean;
 };
 
+/**
+ * ADMIN-POLISH (DESIGN_SYSTEM §19, owner item 201): the admin look — one rule in app/(site)/admin/admin-polish.css (admin layout only, until CHECKBOX-STUDENT-1; applied to every
+ * native checkbox inside the admin shell). The student look stays the default until CHECKBOX-STUDENT-1.
+ */
+export const adminCheckClass = "cl-check";
+
 /** Native checkbox with a ≥44px hit area (the whole row is the label). Group with <FieldGroup>. */
-export function Checkbox({ label, description, indeterminate = false, tile = false, className, ...props }: CheckboxProps) {
+export function Checkbox({ label, description, indeterminate = false, tile = false, look = "default", className, ...props }: CheckboxProps & { look?: "default" | "admin" }) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (ref.current) ref.current.indeterminate = indeterminate;
   }, [indeterminate]);
   return (
     <label className={cn(choiceRowClasses(tile), className)}>
-      <input ref={ref} type="checkbox" className={choiceInputClasses} {...props} />
+      <input ref={ref} type="checkbox" className={look === "admin" ? cn("focus-ring mt-0.5 shrink-0", adminCheckClass) : choiceInputClasses} {...props} />
       <span className="flex flex-col">
         <span>{label}</span>
         {description && <span className="text-body-sm text-fg-secondary">{description}</span>}
       </span>
     </label>
   );
+}
+
+/** The bare admin checkbox (a table cell, a "select all"): same element, same rule; label it with aria-label or a <label>. */
+export function AdminCheckbox({ indeterminate = false, className, ...props }: Omit<ComponentProps<"input">, "type"> & { indeterminate?: boolean }) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = indeterminate;
+  }, [indeterminate]);
+  return <input ref={ref} type="checkbox" className={cn(adminCheckClass, className)} {...props} />;
 }

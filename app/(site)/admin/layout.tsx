@@ -16,6 +16,7 @@ import { getSidebarCounts } from "@/lib/admin/sidebar-counts";
 import { readSidebarPrefs, SIDEBAR_PREFS_COOKIE } from "@/lib/admin/sidebar-prefs";
 // ADMIN-BUTTONS-1: admin pill buttons + squared status labels, scoped to [data-admin-shell]; only the admin loads it
 import "./admin-buttons.css";
+import "./admin-polish.css";
 // DESIGN-V2-1 P1: the admin keeps palette B (generated; gate ADMIN-PALETTE-PIN) — only under data-palette="b"
 import "./admin-palette-pin.css";
 

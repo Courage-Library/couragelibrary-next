@@ -19,6 +19,7 @@ import {
   type QuestionAuthoringItem,
   type QuestionOptionKey,
   type QuestionReviewChecklist,
+  type QuestionReviewChecklistId,
   type QuestionReviewQueueItem,
   type QuestionVersionDetail,
 } from "@/types/question-factory";
@@ -29,12 +30,30 @@ import { StudioDrawer } from "@/components/admin/studio/studio-drawer";
 import { StudioField, StudioPageHeader, StudioPanel, studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
 import { QuestionRenderer } from "@/components/ui/domain/question-renderer";
 import { TimeSensitiveSwitch } from "@/components/admin/questions/time-sensitive-switch";
-import { ORIGIN_LABEL, STAGE_LABEL, SquareTag, chipClass, stageTone } from "@/components/admin/questions/question-ui";
+import { ORIGIN_LABEL, STAGE_LABEL, SquareTag, stageTone } from "@/components/admin/questions/question-ui";
 import { UnderlineText, plainUnderline } from "@/components/questions/underline-text";
 import { Dialog } from "@/components/ui/dialog";
 import { FAST_REVIEW_MAX } from "@/lib/question-factory/fast-review";
 import { PASSAGE_KIND_LABEL } from "@/lib/questions/passage-set";
 import { PassageSetPanel, type GetSet } from "@/components/admin/questions/passage-set-panel";
+import {
+  AutoCheckChips,
+  ApproveLabel,
+  KEEP_OPEN,
+  PublishDone,
+  PublishRunning,
+  ReviewBodySkeleton,
+  createItemCache,
+  isTypingTarget,
+  publishAllLabel,
+  publishBody,
+  publishOneByOne,
+  publishTitle,
+  selectionNote,
+  type ApproveState,
+  type PublishRun,
+} from "@/components/admin/questions/review-polish";
+import { ReviewFilterBar, ReviewStageTabs, SourceChips, groupTopics, matchesSource, type SourceFilter } from "@/components/admin/questions/review-filter-bar";
 
 /**
  * ADMIN-UX-11 (owner design 147; decisions D3, D4) — Questions › REVIEW. The drafts waiting (typed, generated and
@@ -55,6 +74,16 @@ import { PassageSetPanel, type GetSet } from "@/components/admin/questions/passa
  *   There is no approve-all of unseen questions, and nothing publishes unless it is APPROVED.
  * F14: after every change the panel reloads the question (stage + buttons); refusals come back in plain English.
  * F15: the reject / publish / bulk confirmations are the shared centred modal (focus trapped, Esc closes).
+ * ADMIN-POLISH (owner-approved mockup + answers, 27 Dec 2026) — looks and feedback only, the rules above unchanged:
+ *   · pill tabs with counts (Waiting for review · Drafts · Ready to publish · All), one compact filter bar, a "Shortcuts" toggle;
+ *   · a tinted selection toolbar: "Approve N you've opened" (= the old "Approve all seen", same server rule), the one Publish
+ *     pill (blue only when it has an approved question to publish) and, on Ready to publish, "Publish all N approved";
+ *   · publishing shows live progress: ONE existing bulk publish call per question (qfBulkPublishAction with one id, passed in
+ *     to the runner), so the counter moves only on a real server answer; the first sign-in / permission refusal stops it;
+ *   · the drawer: one header row, chips for the automatic checks, short labels for the six checks (still ticked by hand; an
+ *     admin's "Tick all" only ticks), one-row footer; Approve shows a spinner, then "Approved" only after the server confirmed;
+ *   · J / K: the neighbours are read ahead WITHOUT the review session (no viewed mark); a question is shown only after the read
+ *     WITH the session answers (owner rule), with a skeleton meanwhile.
  */
 type Res = { success?: boolean; ok?: boolean; error?: unknown; message?: unknown; data?: unknown };
 type FocusItem = { detail: QuestionVersionDetail; otherLanguageStem: string | null; checks: AutoCheck[] };
@@ -66,9 +95,18 @@ const dangerAction = "adm-btn-danger focus-ring inline-flex min-h-11 items-cente
 const STAGES: Array<{ key: Stage; label: string }> = [
   { key: "review", label: "Waiting for review" },
   { key: "draft", label: "Drafts" },
-  { key: "approved", label: "Approved — ready to publish" },
+  { key: "approved", label: "Ready to publish" },
   { key: "all", label: "All" },
 ];
+/** ADMIN-POLISH: the six checks' short labels on screen (the full wording is each label's tooltip; the ids and the rule are unchanged) */
+const CHECK_SHORT: Record<QuestionReviewChecklistId, string> = {
+  correct_key_verified: "Answer key verified",
+  explanation_correct: "Explanation correct, explains the trap",
+  no_ambiguity: "Only one defensible answer",
+  topic_correct: "Topic / subtopic right",
+  difficulty_sensible: "Difficulty fits the exam",
+  provenance_verified: "Source verified (PYQ or original)",
+};
 const inStage = (s: Stage, lifecycle: string) =>
   s === "all" ? true : s === "review" ? lifecycle === "IN_REVIEW" : s === "approved" ? lifecycle === "APPROVED" : lifecycle === "DRAFT" || lifecycle === "CHANGES_REQUESTED";
 
@@ -141,7 +179,8 @@ export function ReviewQueue({
   const [items, setItems] = useState<QuestionReviewQueueItem[]>(initialItems);
   const [stage, setStage] = useState<Stage>(batch ? "all" : "review");
   const [topic, setTopic] = useState("ALL");
-  const [origin, setOrigin] = useState("ALL");
+  const [source, setSource] = useState<SourceFilter>("ALL");
+  const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [openId, setOpenId] = useState<string | null>(initialOpenId);
   /** PASSAGE-GROUPS P1: the open passage set (its own drawer: the whole set is decided together) */
@@ -160,6 +199,16 @@ export function ReviewQueue({
   const [fastResult, setFastResult] = useState<BulkRes | null>(null);
   const [fastError, setFastError] = useState<string | null>(null);
   const [isFastRunning, setIsFastRunning] = useState(false);
+  // ADMIN-POLISH: the publish run (one server answer per question), what it was sent, and the rows on their way out
+  const [pubAnswered, setPubAnswered] = useState(0);
+  const [pubRun, setPubRun] = useState<PublishRun | null>(null);
+  const [pubSent, setPubSent] = useState<{ ids: string[]; skipped: number }>({ ids: [], skipped: 0 });
+  const pubStop = useRef(false);
+  /** rows decided in this list stay (tinted) until the filters change; published rows fade out */
+  const [stay, setStay] = useState<Set<string>>(new Set());
+  const [leaving, setLeaving] = useState<Set<string>>(new Set());
+  /** the next question to open after an approval, fixed when the server confirmed (the row then leaves the list) */
+  const nextAfter = useRef(new Map<string, string | null>());
   const getSessionItem = useCallback<GetItem>((id) => getItem(id, reviewSessionId || undefined), [getItem, reviewSessionId]);
 
   const topics = useMemo(() => {
@@ -167,15 +216,27 @@ export function ReviewQueue({
     for (const i of items) if (i.topicId) m.set(i.topicId, i.topicName ?? "Topic");
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [items]);
+  const topicGroups = useMemo(() => {
+    const subjectOf: Record<string, string> = {};
+    for (const i of items) if (i.topicId && i.subjectName) subjectOf[i.topicId] = i.subjectName;
+    return groupTopics(topics, subjectOf);
+  }, [items, topics]);
   const counts = useMemo(() => {
     const c: Record<Stage, number> = { review: 0, draft: 0, approved: 0, all: items.length };
     for (const i of items) for (const s of ["review", "draft", "approved"] as const) if (inStage(s, i.lifecycleStatus)) c[s] += 1;
     return c;
   }, [items]);
-  const shown = useMemo(
-    () => items.filter((i) => inStage(stage, i.lifecycleStatus) && (topic === "ALL" || i.topicId === topic) && (origin === "ALL" || i.origin === origin)),
-    [items, stage, topic, origin],
+  const query = search.trim().toLowerCase();
+  const passes = useCallback(
+    (i: QuestionReviewQueueItem) =>
+      (topic === "ALL" || i.topicId === topic) &&
+      matchesSource(source, i.origin, !!i.passageSet) &&
+      (!query || plainUnderline(i.stemPreview).toLowerCase().includes(query) || (!!i.passageSet && `${i.passageSet.key} ${i.passageSet.title ?? ""}`.toLowerCase().includes(query))),
+    [topic, source, query],
   );
+  const shown = useMemo(() => items.filter((i) => inStage(stage, i.lifecycleStatus) && passes(i)), [items, stage, passes]);
+  /** what the table draws: the list, plus the rows decided here (tinted) until the filters change */
+  const listed = useMemo(() => items.filter((i) => (inStage(stage, i.lifecycleStatus) && passes(i)) || stay.has(i.versionId)), [items, stage, passes, stay]);
   // PASSAGE-GROUPS P1: a question of a set is never one row of its own — one row per set opens the set's drawer; it is
   // never selected for a bulk action and never stepped to with J / K (the database refuses it on its own anyway)
   const shownIds = shown.filter((i) => !i.passageSet).map((i) => i.versionId);
@@ -198,7 +259,17 @@ export function ReviewQueue({
   const allRejectableSelected = rejectable.length > 0 && rejectable.every((i) => selected.has(i.versionId));
   /** F16 c: the questions opened in the panel during this visit that can still be approved (the server checks its own marks) */
   const seenIds = isAdmin ? items.filter((i) => !i.passageSet && seen.has(i.versionId) && (i.lifecycleStatus === "DRAFT" || i.lifecycleStatus === "IN_REVIEW")).map((i) => i.versionId) : [];
-  const fastIds = fast === "approveSeen" ? seenIds.slice(0, FAST_REVIEW_MAX) : publishIds.slice(0, FAST_REVIEW_MAX);
+  /** ADMIN-POLISH: on Ready to publish with nothing selected, Publish takes every approved question listed (sets publish in their drawer) */
+  const publishAll = isAdmin && stage === "approved" && selected.size === 0;
+  const approvedListed = shown.filter((i) => !i.passageSet && i.lifecycleStatus === "APPROVED").map((i) => i.versionId);
+  const publishTarget = publishAll ? approvedListed : publishIds;
+  const fastIds = fast === "approveSeen" ? seenIds.slice(0, FAST_REVIEW_MAX) : publishTarget.slice(0, FAST_REVIEW_MAX);
+  const openedCount = Math.min(seenIds.length, FAST_REVIEW_MAX);
+
+  /** a filter changed: the decided rows kept for context go */
+  useEffect(() => {
+    setStay((prev) => (prev.size ? new Set() : prev));
+  }, [stage, topic, source, query]);
 
   /** a decision changed this version: show its new stage (or drop it when it left the queue) */
   const applyChange = useCallback((versionId: string, to: string | null) => {
@@ -243,39 +314,90 @@ export function ReviewQueue({
   /** a failure line names the question by its first words */
   const stemOf = (id: string) => plainUnderline(items.find((i) => i.versionId === id)?.stemPreview, { cut: true }).slice(0, 60) || id.slice(0, 8);
 
-  /** F16 c/d: ONE server call for the batch (the server checks the role, the cap, the viewed marks / APPROVED, per id) */
-  const runFast = async () => {
-    const kind = fast;
+  /** F16 c: ONE server call for the batch (the server checks the role, the cap and the viewed marks, per id) */
+  const runApproveSeen = async () => {
     const ids = [...fastIds];
-    if (!kind || ids.length === 0 || isFastRunning) return;
+    if (fast !== "approveSeen" || ids.length === 0 || isFastRunning) return;
     setIsFastRunning(true);
     setFastResult(null);
     setFastError(null);
-    const res = (await (kind === "approveSeen" ? qfApproveAllSeenAction(ids, reviewSessionId) : qfBulkPublishAction(ids)).catch(() => null)) as Res | null;
+    const res = (await qfApproveAllSeenAction(ids, reviewSessionId).catch(() => null)) as Res | null;
     const err = failedMessage(res);
     if (err) setFastError(err);
     else {
       const out = (res as { data: BulkRes }).data;
-      for (const id of out.done) applyChange(id, kind === "approveSeen" ? "APPROVED" : null);
+      for (const id of out.done) applyChange(id, "APPROVED");
       setFastResult(out);
-      const verb = kind === "approveSeen" ? "approved" : "published";
-      setAnnounce(`${out.done.length} ${verb}${out.failed.length ? `, ${out.failed.length} not ${verb}` : ""}.`);
+      setAnnounce(`${out.done.length} approved${out.failed.length ? `, ${out.failed.length} not approved` : ""}.`);
       if (out.failed.length === 0) setFast(null);
     }
     setIsFastRunning(false);
     router.refresh();
   };
 
+  /**
+   * F16 d + ADMIN-POLISH item 1 (owner, 27 Dec 2026): publish ONE question per call through the existing admin-only bulk
+   * publish (the server checks the role, APPROVED and the cap each time), so the ring and the counter move only when a
+   * server answer arrives. The first sign-in / permission refusal stops the run; every other refusal is listed.
+   */
+  const runPublish = async () => {
+    const ids = [...fastIds];
+    if (fast !== "publish" || ids.length === 0 || isFastRunning) return;
+    pubStop.current = false;
+    setPubSent({ ids, skipped: publishAll ? 0 : selectedIds.length });
+    setPubAnswered(0);
+    setPubRun(null);
+    setFastError(null);
+    setIsFastRunning(true);
+    const out = await publishOneByOne(ids, (one) => qfBulkPublishAction(one) as Promise<Res>,  (n) => setPubAnswered(n), () => !pubStop.current);
+    setPubRun(out);
+    setIsFastRunning(false);
+    setAnnounce(`${out.done.length} published${out.failed.length ? `, ${out.failed.length} not published` : ""}${out.stopped ? `. Stopped: ${out.stopped.message}` : ""}.`);
+    // the published rows fade out, then leave the list (the Ready to publish / All counts follow)
+    setLeaving(new Set(out.done));
+    window.setTimeout(() => {
+      for (const id of out.done) applyChange(id, null);
+      setLeaving(new Set());
+    }, 320);
+    router.refresh();
+  };
+  const closeFast = () => {
+    if (fast === "publish" && isFastRunning) pubStop.current = true; // the rest are not sent; they stay approved
+    else if (isFastRunning) return;
+    setFast(null);
+    setPubRun(null);
+  };
+  const openPublish = () => {
+    setPubRun(null);
+    setPubAnswered(0);
+    setFastError(null);
+    setFast("publish");
+  };
+
+  const toggle = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const publishCount = Math.min(publishTarget.length, FAST_REVIEW_MAX);
+  const publishLabel = publishAll ? publishAllLabel(publishTarget.length) : publishTarget.length > FAST_REVIEW_MAX ? `Publish ${FAST_REVIEW_MAX} of ${publishTarget.length} approved` : `Publish ${publishCount}`;
+  const publishReason = selected.size === 0 ? "Select approved questions to publish." : "None of the selected questions is approved yet.";
+  const showToolbar = isAdmin ? selected.size > 0 || seenIds.length > 0 || (stage === "approved" && approvedListed.length > 0) : selectedIds.length > 0;
+  const pubPhase: "confirm" | "progress" | "done" = pubRun ? "done" : isFastRunning ? "progress" : "confirm";
+  const pubN = pubPhase === "confirm" ? fastIds.length : pubSent.ids.length;
+
   return (
-    <div className="max-w-7xl space-y-5 pb-16" data-questions-review="">
+    <div className="max-w-7xl space-y-4 pb-16" data-questions-review="">
       <StudioPageHeader
         title="Review"
         description="Drafts waiting for a decision: typed, generated with AI or imported. Open one to check it as a student would see it."
         meta={inReviewTotal !== null && inReviewTotal > counts.review ? <SquareTag tone="muted">{inReviewTotal} in review in all; the newest 500 drafts are listed</SquareTag> : undefined}
       />
-      {loadError && <p role="alert" className="text-[14px] font-semibold text-danger-700">{loadError}</p>}
+      {loadError && <p role="alert" className="text-body-sm font-semibold text-danger-700">{loadError}</p>}
       {batch && (
-        <p role="status" className="flex flex-wrap items-center gap-2 rounded-control border border-primary-200 bg-primary-50 px-3 py-2 text-[14px] text-fg" data-review-batch-filter="">
+        <p role="status" className="flex flex-wrap items-center gap-2 rounded-control border border-primary-200 bg-primary-50 px-3 py-2 text-body-sm text-fg" data-review-batch-filter="">
           <span>
             Showing one bulk import: {batch.count} question{batch.count === 1 ? "" : "s"}. An edited question stays in this view until it is published or rejected.
           </span>
@@ -286,69 +408,74 @@ export function ReviewQueue({
       )}
       <p className="sr-only" aria-live="polite">{announce}</p>
 
-      <StudioPanel className="space-y-3">
-        <div role="group" aria-label="Show" className="flex flex-wrap gap-2" data-review-chips="">
-          {STAGES.map((s) => (
-            <button key={s.key} type="button" aria-pressed={stage === s.key} onClick={() => { setStage(s.key); setSelected(new Set()); }} className={chipClass(stage === s.key)}>
-              {s.label} <span className="tabular-nums text-fg-secondary">{counts[s.key]}</span>
-            </button>
-          ))}
-        </div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:max-w-2xl">
-          <StudioField label="Topic" htmlFor="rq-topic">
-            <select id="rq-topic" value={topic} onChange={(e) => setTopic(e.target.value)} className={studioControl}>
-              <option value="ALL">All topics</option>
-              {topics.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-            </select>
+      <ReviewStageTabs
+        stages={STAGES}
+        counts={counts}
+        selected={stage}
+        onSelect={(k) => {
+          setStage(k);
+          setSelected(new Set());
+        }}
+      />
+      <ReviewFilterBar
+        search={search}
+        onSearch={setSearch}
+        topicGroups={topicGroups}
+        topic={topic}
+        onTopic={setTopic}
+        isAdmin={isAdmin}
+        sourceSlot={
+          <StudioField label="How it was added" htmlFor="rq-source-ALL" className="min-w-0 flex-row flex-wrap items-center gap-2">
+            <SourceChips value={source} onChange={setSource} idPrefix="rq-source" />
           </StudioField>
-          <StudioField label="How it was added" htmlFor="rq-origin">
-            <select id="rq-origin" value={origin} onChange={(e) => setOrigin(e.target.value)} className={studioControl}>
-              <option value="ALL">Any</option>
-              {Object.entries(ORIGIN_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
-          </StudioField>
-        </div>
-        <p className="text-[13px] text-fg-secondary">
-          {isAdmin
-            ? "Keys in the panel: A confirms all six checks and approves · R reject · J next · K previous."
-            : "Keys in the panel: A approve · R reject · J next · K previous."}
-        </p>
-        {isAdmin && seenIds.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2" data-review-approve-seen="">
-            <button type="button" onClick={() => { setFastResult(null); setFastError(null); setFast("approveSeen"); }} className={studioQuietAction}>
-              Approve all seen ({Math.min(seenIds.length, FAST_REVIEW_MAX)})…
-            </button>
-            <span className="text-[13px] text-fg-secondary">Only the questions you opened in the panel during this visit.</span>
-          </div>
-        )}
-      </StudioPanel>
+        }
+      />
 
-      {(selectedIds.length > 0 || publishIds.length > 0) && (
-        <div className="sticky top-2 z-10 flex flex-wrap items-center gap-3 rounded-card border border-line bg-ink-50 p-3" role="region" aria-label="Selected questions" data-review-bulk="">
-          <p className="text-[14px] font-semibold text-fg">{selectedIds.length + publishIds.length} selected</p>
-          {selectedIds.length > 0 && (
-            <button type="button" onClick={() => { setBulkResult(null); setBulkOpen(true); }} className={dangerAction}>
-              Reject {Math.min(selectedIds.length, BULK_REJECT_MAX)} in review…
-            </button>
-          )}
-          {publishIds.length > 0 && (
-            <button type="button" onClick={() => { setFastResult(null); setFastError(null); setFast("publish"); }} className={studioQuietAction} data-review-bulk-publish="">
-              Publish {Math.min(publishIds.length, FAST_REVIEW_MAX)} approved…
-            </button>
-          )}
-          {(selectedIds.length > BULK_REJECT_MAX || publishIds.length > FAST_REVIEW_MAX) && <p className="text-[13px] text-fg-secondary">At most {BULK_REJECT_MAX} per run; the first {BULK_REJECT_MAX} are used.</p>}
-          <button type="button" onClick={() => setSelected(new Set())} className={studioQuietAction}>Clear selection</button>
+      {showToolbar && (
+        <div className="sticky top-2 z-10 flex flex-wrap items-center justify-between gap-3 rounded-card bg-cl-blue-tint px-4 py-3" role="region" aria-label="Selected questions" data-review-bulk="">
+          <p className="text-body-sm text-fg">
+            <span className="font-semibold" data-review-selected="">{selected.size === 0 ? "Nothing selected" : `${selected.size} selected`}</span>
+            {isAdmin && selected.size > 0 && <span className="text-fg-secondary"> · {selectionNote(publishIds.length, selectedIds.length)}</span>}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            {isAdmin && seenIds.length > 0 && (
+              <button type="button" onClick={() => { setFastResult(null); setFastError(null); setFast("approveSeen"); }} className={studioQuietAction} title="Only the questions you opened in the review panel during this visit" data-review-approve-seen="">
+                Approve {openedCount} you&apos;ve opened
+              </button>
+            )}
+            {selectedIds.length > 0 && (
+              <button type="button" onClick={() => { setBulkResult(null); setBulkOpen(true); }} className={dangerAction}>
+                Reject {Math.min(selectedIds.length, BULK_REJECT_MAX)} in review…
+              </button>
+            )}
+            {isAdmin && (
+              <button type="button" onClick={openPublish} disabled={publishCount === 0} aria-describedby={publishCount === 0 ? "rq-publish-why" : undefined} className={`focus-ring ${publishCount > 0 ? studioPrimaryAction : studioQuietAction}`} data-review-bulk-publish="">
+                {publishLabel}
+              </button>
+            )}
+            {isAdmin && publishCount === 0 && (
+              <span id="rq-publish-why" className="text-body-sm text-fg-secondary">
+                {publishReason}
+              </span>
+            )}
+            {selected.size > 0 && (
+              <button type="button" onClick={() => setSelected(new Set())} className={studioQuietAction}>
+                Clear selection
+              </button>
+            )}
+          </div>
+          {(selectedIds.length > BULK_REJECT_MAX || publishTarget.length > FAST_REVIEW_MAX) && <p className="w-full text-body-sm text-fg-secondary">At most {BULK_REJECT_MAX} per run; the first {BULK_REJECT_MAX} are used. Run it again for the rest.</p>}
         </div>
       )}
 
-      {shown.length === 0 ? (
+      {listed.length === 0 ? (
         <StudioPanel className="text-center">
-          <p className="text-[15px] font-semibold text-fg">Nothing here.</p>
-          <p className="text-[13px] text-fg-secondary">{stage === "review" ? "No draft is waiting for review. Drafts appear here after Send for review." : "No question matches these filters."}</p>
+          <p className="text-body font-semibold text-fg">Nothing here.</p>
+          <p className="text-body-sm text-fg-secondary">{stage === "review" ? "No draft is waiting for review. Drafts appear here after Send for review." : "No question matches these filters."}</p>
         </StudioPanel>
       ) : (
-        <div className="overflow-x-auto rounded-card border border-line bg-surface">
-          <table className="w-full border-collapse sm:min-w-[42rem] text-left text-[14px]" data-review-table="">
+        <div id="rq-list" className="overflow-x-auto rounded-card border border-line bg-surface">
+          <table className="w-full border-collapse sm:min-w-[42rem] text-left text-body-sm" data-review-table="">
             <caption className="sr-only">Drafts to review</caption>
             <thead className="border-b border-line bg-ink-50 text-caption font-medium text-cl-slate">
               <tr>
@@ -375,46 +502,44 @@ export function ReviewQueue({
               </tr>
             </thead>
             <tbody>
-              {shown.map((i) => i.passageSet ? (
+              {listed.map((i) => i.passageSet ? (
                 setHeads.has(i.versionId) && <SetQueueRow key={i.versionId} item={i} onOpen={setOpenSetId} />
               ) : (
-                <tr key={i.versionId} className="border-b border-line last:border-0 hover:bg-ink-50" data-review-row="">
-                  <td className="px-3 py-2 align-top">
-                    {canSelect(i.lifecycleStatus) && (
+                <tr
+                  key={i.versionId}
+                  className={`border-b border-line last:border-0 ${stay.has(i.versionId) ? "bg-success-50" : "hover:bg-ink-50"} ${leaving.has(i.versionId) ? "cl-row-leave" : ""} ${openId === i.versionId ? "bg-cl-blue-tint" : ""}`}
+                  data-review-row=""
+                  data-row-state={leaving.has(i.versionId) ? "leaving" : stay.has(i.versionId) ? "decided" : undefined}
+                >
+                  <td className="px-3 py-3 align-top">
+                    {canSelect(i.lifecycleStatus) && !stay.has(i.versionId) && (
                       <input
                         type="checkbox"
                         checked={selected.has(i.versionId)}
-                        onChange={() =>
-                          setSelected((prev) => {
-                            const next = new Set(prev);
-                            if (next.has(i.versionId)) next.delete(i.versionId);
-                            else next.add(i.versionId);
-                            return next;
-                          })
-                        }
+                        onChange={() => toggle(i.versionId)}
                         aria-label={`Select question ${i.questionId.slice(0, 8)}`}
                         className="size-5"
                       />
                     )}
                   </td>
-                  <td className="max-w-[36rem] px-3 py-2 align-top">
+                  <td className="max-w-[36rem] px-3 py-3 align-top">
                     <button type="button" onClick={() => setOpenId(i.versionId)} className="focus-ring block w-full rounded-control text-left">
                       <span className="line-clamp-2 font-semibold text-fg"><UnderlineText text={i.stemPreview} cut /></span>
-                      <span className="mt-0.5 block text-[12.5px] text-fg-secondary">
+                      <span className="mt-0.5 block text-caption text-fg-secondary">
                         {i.topicName ?? "No topic"} · <span className="capitalize">{i.difficulty}</span>
                       </span>
                       {/* phone: status and how it was added sit under the question (their columns are hidden) */}
-                      <span className="mt-1 flex flex-wrap items-center gap-1 text-[12.5px] text-fg-secondary sm:hidden">
+                      <span className="mt-1 flex flex-wrap items-center gap-1 text-caption text-fg-secondary sm:hidden">
                         <SquareTag tone={stageTone(i.lifecycleStatus)}>{STAGE_LABEL[i.lifecycleStatus] ?? i.lifecycleStatus}</SquareTag>
                         {ORIGIN_LABEL[i.origin] ?? "Older question"}
                       </span>
                     </button>
                   </td>
-                  <td className="hidden whitespace-nowrap px-3 py-2 align-top text-fg-secondary sm:table-cell">
+                  <td className="hidden whitespace-nowrap px-3 py-3 align-top text-fg-secondary sm:table-cell">
                     {ORIGIN_LABEL[i.origin] ?? "Older question"}
-                    <span className="block text-[12.5px]">{fmtDate(i.createdAt)}</span>
+                    <span className="block text-caption">{fmtDate(i.createdAt)}</span>
                   </td>
-                  <td className="hidden px-3 py-2 align-top sm:table-cell">
+                  <td className="hidden px-3 py-3 align-top sm:table-cell">
                     <SquareTag tone={stageTone(i.lifecycleStatus)}>{STAGE_LABEL[i.lifecycleStatus] ?? i.lifecycleStatus}</SquareTag>
                   </td>
                 </tr>
@@ -427,12 +552,23 @@ export function ReviewQueue({
       <ReviewPanel
         versionId={openId}
         getItem={getSessionItem}
+        peek={getItem}
         isAdmin={isAdmin}
+        position={openId ? { at: shownIds.indexOf(openId) + 1, of: shownIds.length } : null}
+        neighbours={openId ? [neighbour(openId, 1), neighbour(openId, -1)] : []}
         onSeen={(id) => setSeen((prev) => (prev.has(id) ? prev : new Set(prev).add(id)))}
         onClose={() => setOpenId(null)}
         onMove={(dir) => openId && setOpenId(neighbour(openId, dir) ?? openId)}
+        onApproved={(versionId) => {
+          // the server confirmed: fix the next question now, then show the change (counts, the tinted row)
+          nextAfter.current.set(versionId, neighbour(versionId, 1) ?? neighbour(versionId, -1));
+          setStay((prev) => new Set(prev).add(versionId));
+          applyChange(versionId, "APPROVED");
+        }}
         onDecided={(versionId, to, say) => {
-          const nextId = neighbour(versionId, 1) ?? neighbour(versionId, -1);
+          const fixed = nextAfter.current.has(versionId);
+          const nextId = fixed ? (nextAfter.current.get(versionId) ?? null) : (neighbour(versionId, 1) ?? neighbour(versionId, -1));
+          nextAfter.current.delete(versionId);
           applyChange(versionId, to);
           setAnnounce(say);
           if (to === null || to === "APPROVED") setOpenId(nextId);
@@ -468,13 +604,13 @@ export function ReviewQueue({
               void runBulkReject();
             }}
           >
-            <p className="text-[14px] text-fg-secondary">They are rejected one at a time with the same reason. A rejected draft does not come back to review.</p>
+            <p className="text-body-sm text-fg-secondary">They are rejected one at a time with the same reason. A rejected draft does not come back to review.</p>
             <StudioField label="Reason (required)" htmlFor="rq-bulk-reason">
               <textarea id="rq-bulk-reason" value={bulkReason} onChange={(e) => setBulkReason(e.target.value)} rows={3} required className={`${studioControl} py-2`} />
             </StudioField>
-            {isBulkRunning && <p className="text-[14px]" aria-live="polite">Rejecting… {bulkDone} of {Math.min(selectedIds.length, BULK_REJECT_MAX)}</p>}
+            {isBulkRunning && <p className="text-body-sm" aria-live="polite">Rejecting… {bulkDone} of {Math.min(selectedIds.length, BULK_REJECT_MAX)}</p>}
             {bulkResult && (
-              <div role="alert" className="space-y-1 text-[14px]">
+              <div role="alert" className="space-y-1 text-body-sm">
                 <p className="font-semibold">{bulkResult.rejected} rejected · {bulkResult.failed.length} not rejected</p>
                 <ul className="max-h-40 space-y-0.5 overflow-y-auto text-danger-700">
                   {bulkResult.failed.map((f) => (
@@ -495,26 +631,25 @@ export function ReviewQueue({
         )}
       </Dialog>
 
-      {/* F16 c/d: Approve all seen · bulk Publish — the count is shown before anything runs; every refusal is listed */}
+      {/* F16 c Approve you've opened · F16 d / ADMIN-POLISH 1 Publish: confirm → live progress → done; every refusal is listed */}
       <Dialog
         open={fast !== null}
-        onOpenChange={(o) => !o && !isFastRunning && setFast(null)}
-        title={fast === "approveSeen" ? `Approve ${fastShown} question${fastShown === 1 ? "" : "s"} you opened?` : `Publish ${fastShown} approved question${fastShown === 1 ? "" : "s"}?`}
+        onOpenChange={(o) => !o && closeFast()}
+        dismissible={fast === "publish" || !isFastRunning}
+        title={fast === "approveSeen" ? `Approve ${fastShown} question${fastShown === 1 ? "" : "s"} you opened?` : pubPhase === "confirm" ? publishTitle(pubN) : pubPhase === "progress" ? "Publishing…" : "Publishing finished"}
         className="max-w-lg"
       >
-        {fast !== null && (
+        {fast === "approveSeen" && (
           <div className="space-y-3" data-review-fast-dialog={fast}>
-            <p className="text-[14px] text-fg-secondary">
-              {fast === "approveSeen"
-                ? "Only questions you opened in the review panel during this visit. Your approval confirms all six checks for each one; questions that fail an automatic check are not approved."
-                : "Students will see them in practice and new mock tests. Each one is published on its own; only approved questions can be published."}
+            <p className="text-body-sm text-fg-secondary">
+              Only questions you opened in the review panel during this visit. Your approval confirms all six checks for each one; questions that fail an automatic check are not approved.
             </p>
-            {isFastRunning && <p className="text-[14px]" aria-live="polite">{fast === "approveSeen" ? "Approving…" : "Publishing…"}</p>}
-            {fastError && <p role="alert" className="text-[14px] font-semibold text-danger-700">{fastError}</p>}
+            {isFastRunning && <p className="text-body-sm" aria-live="polite">Approving…</p>}
+            {fastError && <p role="alert" className="text-body-sm font-semibold text-danger-700">{fastError}</p>}
             {fastResult && (
-              <div role="alert" className="space-y-1 text-[14px]">
+              <div role="alert" className="space-y-1 text-body-sm">
                 <p className="font-semibold">
-                  {fastResult.done.length} {fast === "approveSeen" ? "approved" : "published"} · {fastResult.failed.length} not {fast === "approveSeen" ? "approved" : "published"}
+                  {fastResult.done.length} approved · {fastResult.failed.length} not approved
                 </p>
                 <ul className="max-h-40 space-y-0.5 overflow-y-auto text-danger-700">
                   {fastResult.failed.map((f) => (
@@ -525,14 +660,33 @@ export function ReviewQueue({
                 </ul>
               </div>
             )}
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setFast(null)} disabled={isFastRunning} className={studioQuietAction}>{fastResult ? "Close" : "Cancel"}</button>
-              {!fastResult && (
-                <button type="button" onClick={() => void runFast()} disabled={isFastRunning || fastIds.length === 0} className={studioPrimaryAction}>
-                  {fast === "approveSeen" ? `Approve ${fastIds.length}` : `Publish ${fastIds.length}`}
-                </button>
-              )}
-            </div>
+          </div>
+        )}
+        {fast === "publish" && (
+          <div className="space-y-4" data-review-fast-dialog={fast} data-publish-phase={pubPhase}>
+            {pubPhase === "confirm" && <p className="text-body-sm text-fg-secondary">{publishBody(pubN, publishAll ? 0 : selectedIds.length)}</p>}
+            {pubPhase === "confirm" && <p className="text-body-sm text-fg-secondary">{KEEP_OPEN}</p>}
+            {pubPhase === "progress" && <PublishRunning answered={pubAnswered} total={pubSent.ids.length} />}
+            {pubPhase === "done" && pubRun && <PublishDone run={pubRun} notSent={pubSent.ids.length - pubAnswered} stemOf={stemOf} />}
+          </div>
+        )}
+        {fast !== null && (
+          <div className="mt-4 flex justify-end gap-2">
+            {!(fast === "publish" && pubPhase === "done") && (
+              <button type="button" onClick={fast === "publish" ? closeFast : () => setFast(null)} disabled={fast === "approveSeen" && isFastRunning} className={studioQuietAction}>
+                {fast === "publish" ? (pubPhase === "progress" ? "Close" : "Cancel") : fastResult ? "Close" : "Cancel"}
+              </button>
+            )}
+            {(fast === "publish" ? pubPhase !== "progress" : !fastResult) && (
+              <button
+                type="button"
+                onClick={fast === "approveSeen" ? () => void runApproveSeen() : pubPhase === "done" ? closeFast : () => void runPublish()}
+                disabled={(fast === "approveSeen" && isFastRunning) || (pubPhase === "confirm" && fastIds.length === 0)}
+                className={studioPrimaryAction}
+              >
+                {fast === "approveSeen" ? `Approve ${fastIds.length}` : pubPhase === "done" ? "Done" : `Publish ${fastIds.length}`}
+              </button>
+            )}
           </div>
         )}
       </Dialog>
@@ -544,15 +698,27 @@ export function ReviewQueue({
 function ReviewPanel({
   versionId,
   getItem,
+  peek,
   isAdmin,
+  position,
+  neighbours,
   onSeen,
   onClose,
   onMove,
+  onApproved,
   onDecided,
 }: {
   versionId: string | null;
   getItem: GetItem;
+  /** ADMIN-POLISH: the read WITHOUT the review session (writes no viewed mark) — only to read the neighbours ahead */
+  peek: GetItem;
   isAdmin: boolean;
+  /** "12 of 196" in the current list */
+  position: { at: number; of: number } | null;
+  /** the next / previous question ids (read ahead while this one is shown) */
+  neighbours: Array<string | null>;
+  /** the server confirmed an approval (the list shows it now; the panel moves on after the "Approved" state) */
+  onApproved: (versionId: string) => void;
   /** the panel loaded a version an admin can approve (the server wrote its viewed mark) */
   onSeen: (versionId: string) => void;
   onClose: () => void;
@@ -572,6 +738,11 @@ function ReviewPanel({
   openRef.current = versionId;
   const seenRef = useRef(onSeen);
   seenRef.current = onSeen;
+  // ADMIN-POLISH item 4: Approve & next feedback, the slide between questions, the drawer's toast, the read-ahead cache
+  const [approveState, setApproveState] = useState<ApproveState>("idle");
+  const [slide, setSlide] = useState<"" | "cl-rv-out" | "cl-rv-in">("");
+  const [toast, setToast] = useState<string | null>(null);
+  const cache = useRef(createItemCache<FocusItem>(5));
 
   /** a loaded version: show it; an admin's approvable version counts as seen (F16 c — the server wrote the mark) */
   const show = useCallback(
@@ -609,14 +780,38 @@ function ReviewPanel({
       const err = failedMessage(res as Res);
       if (err) setLoadError(err);
       else {
+        // owner rule (27 Dec 2026): shown only now, after the read WITH the review session answered (never a cached copy)
+        cache.current.set(versionId, (res as { data: FocusItem }).data);
         show(versionId, (res as { data: FocusItem }).data);
-        headingRef.current?.focus();
+        setSlide("cl-rv-in");
+        requestAnimationFrame(() => {
+          headingRef.current?.focus();
+          requestAnimationFrame(() => setSlide(""));
+        });
       }
     });
     return () => {
       live = false;
+      setApproveState("idle");
+      setToast(null);
+      setSlide("");
     };
   }, [versionId, getItem, show]);
+
+  /** read the neighbours ahead (no session = no viewed mark) and warm their images, so J / K only wait for the session read */
+  const nextIds = neighbours.filter((x): x is string => !!x && x !== versionId).join(",");
+  useEffect(() => {
+    if (!item || !nextIds) return;
+    for (const id of nextIds.split(",")) {
+      if (cache.current.has(id)) continue;
+      peek(id).then((res) => {
+        if (failedMessage(res as Res)) return;
+        const data = (res as { data: FocusItem }).data;
+        cache.current.set(id, data);
+        for (const src of [data.detail.imageUrl, ...data.detail.options.map((o) => o.imageUrl)]) if (src && typeof Image !== "undefined") new Image().src = src;
+      }).catch(() => undefined);
+    }
+  }, [item, nextIds, peek]);
 
   const status = item?.detail.lifecycleStatus ?? null;
   const blocking = item ? item.checks.filter((c) => c.blocking && !c.ok) : [];
@@ -628,28 +823,51 @@ function ReviewPanel({
   /** one change for version `id`; whatever the outcome, the panel reads the version again (F14) */
   const run = (id: string, fn: () => Promise<Res>, then: () => void) => {
     setActionError(null);
+    cache.current.drop(id); // a decision or an edit: a copy read before it is never used again
     startTransition(async () => {
       const err = failedMessage(await fn().catch(() => null));
       if (err) {
         setActionError(err);
         reload(id);
+        setApproveState("idle"); // a refusal: the button comes back, the reason is shown — never a success state
       } else then();
     });
   };
 
-  const sendApproval = (id: string, ticked: QuestionReviewChecklist, via: "button" | "key_A") =>
-    run(id, () => qfApproveAction(id, ticked, undefined, via) as Promise<Res>, () => onDecided(id, "APPROVED", "Approved. Next question."));
+  /** the server confirmed the approval: "Approved" with its tick, the list updates, a toast, then the next question slides in */
+  const celebrate = (id: string, next: () => void) => {
+    setApproveState("done");
+    onApproved(id);
+    setToast("Approved · opening the next question");
+    window.setTimeout(() => {
+      if (openRef.current !== id) return;
+      setSlide("cl-rv-out");
+      window.setTimeout(() => {
+        if (openRef.current === id) next();
+      }, 200);
+    }, 650);
+  };
+  const sendApproval = (id: string, ticked: QuestionReviewChecklist, via: "button" | "key_A") => {
+    setApproveState("busy");
+    run(id, () => qfApproveAction(id, ticked, undefined, via) as Promise<Res>, () => celebrate(id, () => onDecided(id, "APPROVED", "Approved. Next question.")));
+  };
   const approve = () => {
     if (!versionId || !canApprove) return;
+    if (approveState !== "idle") return; // one approval at a time (the button shows Approving… / Approved)
     const ticked = Object.fromEntries(QF_REVIEW_CHECKLIST_ITEMS.map((i) => [i.id, checklist[i.id] === true])) as QuestionReviewChecklist;
     sendApproval(versionId, ticked, "button");
   };
   /** F16 b (admin): key A = all six checks confirmed (ticked on screen, recorded in the audit row) + approve + next */
   const confirmAllAndApprove = () => {
-    if (!versionId || !item || !isAdmin || !approvable || blocking.length > 0 || isPending) return;
+    if (!versionId || !item || !isAdmin || !approvable || blocking.length > 0 || isPending || approveState !== "idle") return;
     const confirmed = Object.fromEntries(QF_REVIEW_CHECKLIST_ITEMS.map((i) => [i.id, true])) as QuestionReviewChecklist;
     setChecklist(confirmed);
     sendApproval(versionId, confirmed, "key_A");
+  };
+  /** ADMIN-POLISH (owner, 27 Dec 2026): "Tick all" — admin only; it ticks the six on screen and never approves (Approve stays a click) */
+  const tickAll = () => {
+    if (!isAdmin || !item || !approvable) return;
+    setChecklist(Object.fromEntries(QF_REVIEW_CHECKLIST_ITEMS.map((i) => [i.id, true])) as QuestionReviewChecklist);
   };
   const reject = () => {
     if (!versionId || !rejectReason.trim()) return;
@@ -711,7 +929,7 @@ function ReviewPanel({
     if (!versionId) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const t = e.target as HTMLElement | null;
+      const t = isTypingTarget(e.target) ? (e.target as HTMLElement) : null; // a ticked checkbox keeps the keys working
       const typing = !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
       if (typing || dialog) return;
       const k = e.key.toLowerCase();
@@ -735,129 +953,153 @@ function ReviewPanel({
   });
 
   const d = item?.detail;
+  const hint = !approvable
+    ? "J / K next / previous"
+    : isAdmin
+      ? "Tick your 6 checks, or press A · J/K next/previous · R reject"
+      : "Tick your 6 checks, then press A · J/K next/previous · R reject";
   return (
     <StudioDrawer
       open={!!versionId}
       onClose={onClose}
       title="Review question"
-      subtitle={d ? `${d.topicName ?? "No topic"} · ${ORIGIN_LABEL[d.origin] ?? "Older question"}` : undefined}
+      titleAside={position && position.at > 0 ? <span className="text-body-sm text-fg-secondary" data-review-position="">{position.at} of {position.of}</span> : undefined}
+      subtitle={
+        d ? (
+          <span className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5" data-review-tags="">
+            <SquareTag tone={stageTone(d.lifecycleStatus)}>{STAGE_LABEL[d.lifecycleStatus] ?? d.lifecycleStatus}</SquareTag>
+            <SquareTag tone="muted">
+              <span>
+                {d.topicName ?? "No topic"} · <span className="capitalize">{d.difficulty}</span>
+              </span>
+            </SquareTag>
+            {(d.pastPaperTag || d.rightPct !== null) && (
+              <SquareTag tone="blue">
+                {[d.pastPaperTag, d.rightPct !== null ? `${d.rightPct}% right` : null].filter(Boolean).join(" · ")}
+              </SquareTag>
+            )}
+            <SquareTag tone="muted">{ORIGIN_LABEL[d.origin] ?? "Older question"}</SquareTag>
+          </span>
+        ) : undefined
+      }
       wide
       footer={
-        item && dialog !== "edit" ? (
-          <div className="space-y-2">
-            {actionError && <p role="alert" className="text-[14px] font-semibold text-danger-700">{actionError}</p>}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => onMove(-1)} className={studioQuietAction}>← Previous (K)</button>
-                <button type="button" onClick={() => onMove(1)} className={studioQuietAction}>Next (J) →</button>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {(status === "IN_REVIEW" || status === "DRAFT" || status === "CHANGES_REQUESTED") && (
-                  <button type="button" onClick={() => setDialog("edit")} className={studioQuietAction}>Edit</button>
-                )}
-                {status === "IN_REVIEW" && (
-                  <>
-                    <button type="button" onClick={() => setDialog("reject")} className={dangerAction}>
-                      Reject… (R)
-                    </button>
-                    <button type="button" onClick={approve} disabled={!canApprove} className={studioPrimaryAction}>
-                      Approve &amp; next (A)
-                    </button>
-                  </>
-                )}
-                {status === "DRAFT" && isAdmin && (
-                  <>
-                    <button type="button" onClick={sendForReview} disabled={isPending} className={studioQuietAction}>Send for review</button>
-                    <button type="button" onClick={approve} disabled={!canApprove} className={studioPrimaryAction}>
-                      Approve &amp; next (A)
-                    </button>
-                  </>
-                )}
-                {status === "DRAFT" && !isAdmin && (
-                  <button type="button" onClick={sendForReview} disabled={isPending} className={studioPrimaryAction}>Send for review</button>
-                )}
-                {status === "CHANGES_REQUESTED" && <span className="self-center text-[13px] text-fg-secondary">Edit it to send it back to review.</span>}
-                {status === "APPROVED" && (
-                  <button type="button" onClick={() => setDialog("publish")} disabled={isPending} className={studioPrimaryAction}>Publish…</button>
-                )}
-              </div>
+        versionId && dialog !== "edit" ? (
+          <div className="relative w-full space-y-1.5" data-review-footer="">
+            {toast && (
+              <p role="status" className="cl-fade-in pointer-events-none absolute bottom-full left-1/2 mb-3 -translate-x-1/2 whitespace-nowrap rounded-control bg-cl-charcoal px-4 py-2 text-body-sm text-cl-white shadow-e2" data-review-toast="">
+                {toast}
+              </p>
+            )}
+            {actionError && <p role="alert" className="text-body-sm font-semibold text-danger-700">{actionError}</p>}
+            <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+              <button type="button" onClick={() => onMove(-1)} aria-label="Previous question (K)" title="Previous (K)" className="focus-ring inline-flex size-11 shrink-0 items-center justify-center rounded-control border border-line bg-surface text-body-lg text-fg hover:bg-cl-cloud" data-review-prev="">
+                <span aria-hidden="true">‹</span>
+              </button>
+              <button type="button" onClick={() => onMove(1)} aria-label="Next question (J)" title="Next (J)" className="focus-ring inline-flex size-11 shrink-0 items-center justify-center rounded-control border border-line bg-surface text-body-lg text-fg hover:bg-cl-cloud" data-review-next="">
+                <span aria-hidden="true">›</span>
+              </button>
+              <span className="flex-1" />
+              {!item && <span className="h-11 w-40 rounded-full bg-ink-100" aria-hidden="true" />}
+              {(status === "IN_REVIEW" || status === "DRAFT" || status === "CHANGES_REQUESTED") && (
+                <button type="button" onClick={() => setDialog("edit")} className={studioQuietAction}>Edit</button>
+              )}
+              {status === "IN_REVIEW" && (
+                <>
+                  <button type="button" onClick={() => setDialog("reject")} title="Reject (R)" className={dangerAction}>
+                    Reject
+                  </button>
+                  <button type="button" onClick={approve} disabled={!canApprove} aria-disabled={approveState !== "idle" || undefined} aria-busy={approveState === "busy"} title="Approve and open the next question (A)" data-approve-state={approveState} className={studioPrimaryAction}>
+                    <ApproveLabel state={approveState} />
+                  </button>
+                </>
+              )}
+              {status === "DRAFT" && isAdmin && (
+                <>
+                  <button type="button" onClick={sendForReview} disabled={isPending} className={studioQuietAction}>Send for review</button>
+                  <button type="button" onClick={approve} disabled={!canApprove} aria-disabled={approveState !== "idle" || undefined} aria-busy={approveState === "busy"} title="Approve and open the next question (A)" data-approve-state={approveState} className={studioPrimaryAction}>
+                    <ApproveLabel state={approveState} />
+                  </button>
+                </>
+              )}
+              {status === "DRAFT" && !isAdmin && (
+                <button type="button" onClick={sendForReview} disabled={isPending} className={studioPrimaryAction}>Send for review</button>
+              )}
+              {status === "CHANGES_REQUESTED" && <span className="self-center text-body-sm text-fg-secondary">Edit it to send it back to review.</span>}
+              {status === "APPROVED" && (
+                <button type="button" onClick={() => setDialog("publish")} disabled={isPending} className={studioPrimaryAction}>Publish…</button>
+              )}
             </div>
+            <p className="text-right text-caption text-fg-secondary" data-review-hint="">{approvable && allTicked ? "Approves and opens the next question · J/K next/previous · R reject" : hint}</p>
           </div>
         ) : undefined
       }
     >
-      {loadError && <p role="alert" className="text-[14px] font-semibold text-danger-700">{loadError}</p>}
-      {!item && !loadError && versionId && <p className="text-[14px] text-fg-secondary">Loading…</p>}
+      {loadError && <p role="alert" className="text-body-sm font-semibold text-danger-700">{loadError}</p>}
+      {!item && !loadError && versionId && <ReviewBodySkeleton />}
       {d && item && dialog !== "edit" && (
-        <div className="space-y-5" data-review-panel="">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 ref={headingRef} tabIndex={-1} className="focus-ring text-body-sm font-semibold text-cl-charcoal">Student view</h3>
-            <SquareTag tone={stageTone(d.lifecycleStatus)}>{STAGE_LABEL[d.lifecycleStatus] ?? d.lifecycleStatus}</SquareTag>
-            {d.pastPaperTag && <SquareTag tone="muted">{d.pastPaperTag}</SquareTag>}
-            {d.rightPct !== null && <span className="text-[13px] text-fg-secondary">{d.rightPct}% answered right · {d.difficulty}</span>}
-          </div>
-          <div className="rounded-card border border-line p-3">
-            <QuestionRenderer
-              questionNumber={1}
-              questionText={d.stem}
-              questionImageUrl={d.imageUrl}
-              options={d.options.map((o) => ({ key: o.key, text: o.text, imageUrl: o.imageUrl }))}
-              selectedOption={null}
-              correctOption={d.correctKey ?? undefined}
-              mode="review"
-            />
-          </div>
-          <section>
-            <h3 className="mb-1 text-body-sm font-semibold text-cl-charcoal">Answer</h3>
-            <p className="text-[15px] font-semibold text-fg">{d.correctKey ? `Option ${d.correctKey}` : "No answer key"}</p>
-          </section>
+        <div className={`cl-rv-body space-y-4 ${slide}`} data-review-panel="">
+          <h3 ref={headingRef} tabIndex={-1} className="sr-only">
+            Question as students see it
+          </h3>
+          <QuestionRenderer
+            questionNumber={1}
+            questionText={d.stem}
+            questionImageUrl={d.imageUrl}
+            options={d.options.map((o) => ({ key: o.key, text: o.text, imageUrl: o.imageUrl }))}
+            selectedOption={null}
+            correctOption={d.correctKey ?? undefined}
+            mode="review"
+            verdict={false}
+          />
+          {!d.correctKey && <p className="text-body-sm font-semibold text-danger-700">No answer key</p>}
           <section>
             <div className="mb-1 flex flex-wrap items-center gap-2">
               <h3 className="text-body-sm font-semibold text-cl-charcoal">Explanation</h3>
               {d.explanationIsAi && <SquareTag tone="amber" title="Only staff see this. It goes away when the question is approved.">AI-written · not checked yet</SquareTag>}
             </div>
-            <p className="whitespace-pre-wrap text-[14px] text-fg"><UnderlineText text={d.explanationMd || "–"} /></p>
+            <p className="whitespace-pre-wrap rounded-r-control border-l-[3px] border-cl-blue bg-ink-50 px-3 py-2 text-body-sm text-fg"><UnderlineText text={d.explanationMd || "–"} /></p>
           </section>
-          <TimeSensitiveSwitch key={d.questionId} questionId={d.questionId} initial={d.timeSensitive} />
           {item.otherLanguageStem && (
             <section>
               <h3 className="mb-1 text-body-sm font-semibold text-cl-charcoal">Other language</h3>
-              <p className="whitespace-pre-wrap text-[14px] text-fg"><UnderlineText text={item.otherLanguageStem} /></p>
+              <p className="whitespace-pre-wrap text-body-sm text-fg"><UnderlineText text={item.otherLanguageStem} /></p>
             </section>
           )}
           <section>
-            <h3 className="mb-1 text-body-sm font-semibold text-cl-charcoal">Automatic checks</h3>
-            <ul className="space-y-1 text-[14px]" data-review-checks="">
-              {item.checks.map((c) => (
-                <li key={c.id} className={c.ok ? "text-success-800" : c.blocking ? "text-danger-700" : "text-warning-800"}>
-                  {c.ok ? "✓" : "✕"} {c.label}
-                  {!c.ok && <span className="block pl-5 text-[13px]">{c.reason}</span>}
-                </li>
-              ))}
-            </ul>
+            <h3 className="sr-only">Automatic checks</h3>
+            <AutoCheckChips checks={item.checks} />
             {blocking.length > 0 && approvable && (
-              <p className="mt-1 text-[14px] font-semibold text-danger-700">Approve is blocked: {blocking.map((b) => b.reason).join(" ")}</p>
+              <p className="mt-1 text-body-sm font-semibold text-danger-700">Approve is blocked: {blocking.map((b) => b.reason).join(" ")}</p>
             )}
           </section>
           {d.reviewNotes && (
             <section>
               <h3 className="mb-1 text-body-sm font-semibold text-cl-charcoal">Reviewer notes</h3>
-              <p className="text-[14px] text-fg">{d.reviewNotes}</p>
+              <p className="text-body-sm text-fg">{d.reviewNotes}</p>
             </section>
           )}
           {approvable && (
-            <fieldset className="space-y-1 rounded-card border border-line p-3" data-review-checklist="">
-              <legend className="px-1 text-[13px] font-semibold text-fg">Before you approve, check each one</legend>
+            <fieldset className="relative rounded-card border border-line px-3 pb-2 pt-1" data-review-checklist="">
+              <legend className="px-1 text-body-sm font-semibold text-fg">Your checks</legend>
+              {isAdmin && (
+                <button type="button" onClick={tickAll} className="focus-ring absolute -top-6 right-3 inline-flex min-h-11 items-center gap-1.5 rounded-control bg-surface px-2 text-body-sm font-semibold text-cl-blue-text hover:bg-cl-blue-tint" data-review-tick-all="">
+                  Tick all <kbd className="rounded-badge border border-b-2 border-line bg-surface px-1.5 text-caption font-semibold text-fg">A</kbd>
+                </button>
+              )}
+              <div className="mt-2 grid grid-cols-1 gap-x-4 sm:grid-cols-2">
               {QF_REVIEW_CHECKLIST_ITEMS.map((c) => (
-                <label key={c.id} className="flex min-h-11 cursor-pointer items-center gap-2 text-[14px] text-fg">
+                <label key={c.id} title={c.label} className="flex min-h-11 cursor-pointer items-center gap-2 text-body-sm text-fg">
                   <input type="checkbox" checked={checklist[c.id] === true} onChange={(e) => setChecklist((prev) => ({ ...prev, [c.id]: e.target.checked }))} className="size-5 shrink-0" />
-                  {c.label}
+                  {CHECK_SHORT[c.id]}
                 </label>
               ))}
+              </div>
             </fieldset>
           )}
+          <TimeSensitiveSwitch key={d.questionId} questionId={d.questionId} initial={d.timeSensitive} />
           {status === "APPROVED" && (
-            <p className="text-[14px] text-fg-secondary">Approved and waiting to be published. Publishing makes it visible to students.</p>
+            <p className="text-body-sm text-fg-secondary">Approved and waiting to be published. Publishing makes it visible to students.</p>
           )}
         </div>
       )}

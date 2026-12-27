@@ -16,7 +16,7 @@ import type { AdminCategoryItem, AdminQuestionHierarchyItem, AdminQuestionSummar
 import type { QuestionGateId, QuestionGateReport, QuestionImportResult, QuestionItemGateReport, QuestionPassageSetDetail, QuestionReviewQueueItem, QuestionVersionDetail } from "@/types/question-factory";
 
 /** ADMIN-UX-11 screenshot fixture data — every id, title and question below is invented (no people, no real rows). */
-export type FixtureScreen = "bank" | "panel" | "type" | "generate" | "bulk1" | "bulk2" | "bulk3" | "bulk4" | "bulk5" | "bulk6" | "bulk7" | "bulk8" | "bulk9" | "bulk10" | "bulk11" | "bulk12" | "bulk13" | "bulk14" | "bulk15" | "review" | "review-panel" | "review-set" | "review-set-panel";
+export type FixtureScreen = "bank" | "panel" | "type" | "generate" | "bulk1" | "bulk2" | "bulk3" | "bulk4" | "bulk5" | "bulk6" | "bulk7" | "bulk8" | "bulk9" | "bulk10" | "bulk11" | "bulk12" | "bulk13" | "bulk14" | "bulk15" | "review" | "review-panel" | "review-set" | "review-set-panel" | "review-slow" | "review-skeleton" | "review-staff" | "review-staff-panel";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
@@ -118,6 +118,11 @@ const QUESTIONS: AdminQuestionHierarchyItem[] = STEMS.map(([stem, opts, key, exp
 const KPIS: AdminQuestionSummaryKPIs = { totalQuestions: 6, activeQuestions: 3, pyqQuestions: 1, imageQuestions: 0, unassignedQuestions: 0, totalExams: 3, totalPatterns: 1, totalSections: 2, totalTopics: 3 };
 
 // ------------------------------------------------------------------ review
+/** ADMIN-POLISH: one more invented question for the second approved row (the Bank keeps its six) */
+const REVIEW_STEMS: Array<[string, string[], string, string]> = [
+  ...STEMS,
+  ["A train 150 m long passes a pole in 15 seconds. What is its speed in km/h?", ["32", "36", "40", "45"], "B", "Speed = 150 ÷ 15 = 10 m/s, and 10 × 18/5 = 36 km/h."],
+];
 const REVIEW: QuestionReviewQueueItem[] = [
   ["IN_REVIEW", "AI_EXTERNAL", 0],
   ["IN_REVIEW", "MANUAL", 1],
@@ -125,24 +130,39 @@ const REVIEW: QuestionReviewQueueItem[] = [
   ["IN_REVIEW", "AI_EXTERNAL", 3],
   ["DRAFT", "MANUAL", 4],
   ["APPROVED", "CSV_IMPORT", 5],
+  // ADMIN-POLISH: a second approved question (Publish 2 approved + 1 not approved → 2 published, 1 skipped)
+  ["APPROVED", "MANUAL", 6],
 ].map(([life, origin, i]) => ({
   versionId: id(600 + (i as number)),
   questionId: id(700 + (i as number)),
   versionNumber: 1,
-  stemPreview: STEMS[i as number][0],
+  stemPreview: REVIEW_STEMS[i as number][0],
   difficulty: (["easy", "medium", "hard"] as const)[(i as number) % 3],
   language: "en",
   lifecycleStatus: life as QuestionReviewQueueItem["lifecycleStatus"],
   origin: origin as QuestionReviewQueueItem["origin"],
-  topicId: TOPIC_OF[i as number],
-  topicName: TOPICS.find((t) => t.id === TOPIC_OF[i as number])!.name,
+  topicId: TOPIC_OF[(i as number) % TOPIC_OF.length],
+  topicName: TOPICS.find((t) => t.id === TOPIC_OF[(i as number) % TOPIC_OF.length])!.name,
+  // ADMIN-POLISH: the Topic picker groups by subject (the real page adds it from the taxonomy tree)
+  subjectName: SUBJECTS.find((x) => x.id === TOPICS.find((t) => t.id === TOPIC_OF[(i as number) % TOPIC_OF.length])!.subjectId)?.name ?? null,
   importBatchId: null,
   createdAt: `2026-12-1${i}T08:15:00Z`,
 }));
-const fixtureItem = async (versionId: string) => {
+/** ADMIN-POLISH: every read is logged on window.__reviewReads (id + whether it carried the review session) for the E2E */
+declare global {
+  interface Window {
+    __reviewReads?: Array<{ id: string; session: boolean }>;
+  }
+}
+const logRead = (versionId: string, reviewSessionId?: string) => {
+  if (typeof window === "undefined") return;
+  (window.__reviewReads ??= []).push({ id: versionId, session: !!reviewSessionId });
+};
+const fixtureItem = async (versionId: string, reviewSessionId?: string) => {
+  logRead(versionId, reviewSessionId);
   const r = REVIEW.find((x) => x.versionId === versionId) ?? REVIEW[0];
   const i = REVIEW.indexOf(r);
-  const [stem, opts, key, expl] = STEMS[i];
+  const [stem, opts, key, expl] = REVIEW_STEMS[i];
   return {
     success: true,
     data: {
@@ -177,6 +197,17 @@ const fixtureItem = async (versionId: string) => {
       ],
     },
   };
+};
+
+/** ADMIN-POLISH: the session read answers after 1.5 s (J / K skeleton); the read-ahead stays quick */
+const slowItem = async (versionId: string, reviewSessionId?: string) => {
+  if (reviewSessionId) await new Promise((r) => setTimeout(r, 1500));
+  return fixtureItem(versionId, reviewSessionId);
+};
+/** ADMIN-POLISH: a read that never answers (the skeleton as it stays) */
+const pendingItem = (versionId: string, reviewSessionId?: string) => {
+  logRead(versionId, reviewSessionId);
+  return new Promise<never>(() => undefined);
 };
 
 // ------------------------------------------------------------------ generate (a finished check, as the server returns it)
@@ -559,5 +590,8 @@ export function QuestionsFixture({ screen, storage }: { screen: FixtureScreen; s
       />
     );
   }
-  return <ReviewQueue items={REVIEW} inReviewTotal={4} loadError={null} getItem={fixtureItem} initialOpenId={screen === "review-panel" ? REVIEW[0].versionId : null} />;
+  // ADMIN-POLISH: the admin view (Tick all, Publish); review-staff = the staff view; review-slow / review-skeleton = J / K loading
+  const read = screen === "review-slow" ? slowItem : screen === "review-skeleton" ? pendingItem : fixtureItem;
+  const open = screen === "review-panel" || screen === "review-slow" || screen === "review-skeleton" || screen === "review-staff-panel" ? REVIEW[0].versionId : null;
+  return <ReviewQueue items={REVIEW} inReviewTotal={4} loadError={null} getItem={read} initialOpenId={open} isAdmin={screen !== "review-staff" && screen !== "review-staff-panel"} />;
 }
