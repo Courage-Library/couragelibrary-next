@@ -746,3 +746,7 @@ Side effect of fix 1: on a phone, every mock's Start button now sits above "Back
 - **MOCK-RULES2A-LIVE time, recorded:** its `--pre` run took **179 s of its 180 s cap** (laptop on a hotspot, 193
   applied inside the rolled-back transaction). CI runs it after the apply, without `--pre`; it stays pinned as a 30 s
   estimate. **The first dispatch must report its real time**, and the pin (and the cap, if needed, by name) follow it.
+- **Offline list after these commits (27 Dec, `3a1dc388`): 268/269.** The one failure was IMAGE-SLOTS S-03, "unresolved
+  @/lib/taxonomy/normalize" while that file exists. Run alone right after, the gate passed 10/10. It is a non-security gate
+  that failed once under the full list's load. The lane does not touch the files it loads. If it fails again in the
+  pre-push run, it goes to the backlog under SPEED-RULES-1.
