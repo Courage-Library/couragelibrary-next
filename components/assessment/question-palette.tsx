@@ -146,7 +146,7 @@ export function QuestionPalette({ questions, currentOrder, sectionName, globalTo
             >
               {q.questionOrder}
               <StateMark status={q.status} />
-              {q.inSet && <span aria-hidden="true" className="absolute inset-x-2.5 bottom-1 h-0.5 rounded-full bg-cl-blue" data-set-mark="" />}
+              {q.inSet && <span aria-hidden="true" className="absolute inset-x-0 bottom-1.5 mx-auto h-0.5 w-6 rounded-full bg-cl-blue" data-set-mark="" />}
             </button>
           );
         })}

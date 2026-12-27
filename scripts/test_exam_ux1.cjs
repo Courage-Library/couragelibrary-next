@@ -124,7 +124,7 @@ function checkLayout(P) {
   // PASSAGE-GROUPS P2a (owner §9 answer 8, OK by name): + the passage column, ONLY while the question has a passage and only
   // from 1280 px (hidden … xl:block); below 1280 the passage sits inside the question panel (one scroll area)
   const scrollers = (L.match(/overflow-y-auto/g) || []).length;
-  const passageCol = /\{currentPassage && \(\n\s+<section key=\{currentPassage\.group\} className="relative hidden min-h-0 [^"]*overflow-y-auto[^"]* xl:block" aria-label="Passage" data-passage-column="">/.test(L);
+  const passageCol = /\{currentPassage && \(\n\s+<section key=\{currentPassage\.group\} style=\{\{ width: "38%", maxWidth: 600 \}\} className="relative hidden min-h-0 [^"]*overflow-y-auto[^"]* xl:block" aria-label="Passage" data-passage-column="">/.test(L);
   assert((scrollers === 2 || (scrollers === 3 && passageCol)) && /className="hidden w-\[320px\] shrink-0 overflow-y-auto[^"]*" aria-label="Question palette" data-palette-column=""/.test(L), `vertical scroll areas: ${scrollers} (want the question + the palette column, + the passage column from 1280 px only while a passage is shown)`);
   // heights from the classes
   const h = {
@@ -340,7 +340,7 @@ function checkFixture(cfg, page, layout) {
       // the question area's watermark (the first one after data-question-scroll; the passage column's comes before <main>)
       ['watermark removed', () => checkWatermark(P.slice(0, P.indexOf('data-question-scroll=""')) + P.slice(P.indexOf('data-question-scroll=""')).replace(/<CandidateSecurityWatermark[\s\S]*?\/>/, ''))],
       ['passage column watermark removed', () => checkWatermark(P.slice(0, P.indexOf('data-passage-column=""')) + P.slice(P.indexOf('data-passage-column=""')).replace(/<CandidateSecurityWatermark[\s\S]*?\/>/, ''))],
-      ['passage column scrolls below 1280 px (hidden … xl:block dropped)', () => checkLayout(mut(P, 'shrink-0 overflow-y-auto overscroll-contain border-r border-cl-line bg-cl-white xl:block" aria-label="Passage"', 'shrink-0 overflow-y-auto overscroll-contain border-r border-cl-line bg-cl-white" aria-label="Passage"').replace('className="relative hidden min-h-0 w-[38%]', 'className="relative min-h-0 w-[38%]'))],
+      ['passage column scrolls below 1280 px (hidden … xl:block dropped)', () => checkLayout(mut(P, 'shrink-0 overflow-y-auto overscroll-contain border-r border-cl-line bg-cl-white xl:block" aria-label="Passage"', 'shrink-0 overflow-y-auto overscroll-contain border-r border-cl-line bg-cl-white" aria-label="Passage"').replace('className="relative hidden min-h-0 shrink-0', 'className="relative min-h-0 shrink-0'))],
       ['a third scroll area without a passage', () => checkLayout(mut(P, '{currentPassage && (\n          <section key={currentPassage.group}', '{(\n          <section key={currentPassage.group}'))],
       ['watermark content changed', () => checkWatermark(mut(P, 'examTitle={session.testTitle}', 'examTitle="Exam"'))],
       ['watermark moved out of the question area', () => {

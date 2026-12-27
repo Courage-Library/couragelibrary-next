@@ -1367,7 +1367,7 @@ export function MockTestPlayerClient({ session }: MockTestPlayerClientProps) {
         {/* PASSAGE-GROUPS P2a (owner §9 answer 8): from 1280 px the passage is its own column with its own scroll and its own
             watermark; key = the group, so the scroll position holds while moving inside the set */}
         {currentPassage && (
-          <section key={currentPassage.group} className="relative hidden min-h-0 w-[38%] max-w-[600px] shrink-0 overflow-y-auto overscroll-contain border-r border-cl-line bg-cl-white xl:block" aria-label="Passage" data-passage-column="">
+          <section key={currentPassage.group} style={{ width: "38%", maxWidth: 600 }} className="relative hidden min-h-0 shrink-0 overflow-y-auto overscroll-contain border-r border-cl-line bg-cl-white xl:block" aria-label="Passage" data-passage-column="">
             <CandidateSecurityWatermark
               examTitle={session.testTitle}
               maskedCandidateId={`CL••••${session.attemptId.slice(0, 4).toUpperCase()}`}

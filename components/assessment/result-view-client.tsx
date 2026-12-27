@@ -535,7 +535,7 @@ function ReviewList({
               <li key={q.mockQuestionId} id={`rq-${q.questionOrder}`} tabIndex={-1} className="scroll-mt-36 outline-none">
                 {isOpen && q.passage && passages[q.passage.group] ? (
                   // PASSAGE-GROUPS P2a: the passage left of the question from 1280 px, above it below that
-                  <div className="grid gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" data-review-set="">
+                  <div className="grid gap-3 xl:grid-cols-2" data-review-set="">
                     <PassageReview
                       group={q.passage.group}
                       passage={passages[q.passage.group]}
