@@ -315,6 +315,7 @@ jobs:
           q IMPORTER-POLISH-B node scripts/test_importer_polish_b.cjs || fail=1
           q STEP3-ALIGN node scripts/test_step3_align.cjs || fail=1
           q IMPORTER-FIXPACK node scripts/test_importer_fixpack.cjs || fail=1
+          q DUP-KEY-OPTIONS node scripts/test_dup_key_options.cjs || fail=1
           q IMPORTER-MESSAGES node scripts/test_importer_messages.cjs || fail=1
           q IMPORTER-PASSAGE-COPY node scripts/test_importer_passage_copy.cjs || fail=1
           q PASSAGE-GROUPS-P1 node scripts/test_passage_groups_p1.cjs || fail=1

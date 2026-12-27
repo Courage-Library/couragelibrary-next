@@ -45,6 +45,7 @@ import {
 } from '@/types/question-factory';
 import { QuestionContextBuilder } from './question-context-builder.service';
 import { computeAutoChecks, blockingFailures, type AutoCheck } from '@/lib/question-factory/auto-checks';
+import { sameChecksumMatches, type QuestionLike, type SameChecksumMatches } from '@/lib/questions/duplicate-rule';
 import { REVIEW_VIEWED_ACTION, VIEW_MARK_MAX_AGE_MS, batchIds, isReviewSessionId, isReviewable, seenInSession, type ViewMark } from '@/lib/question-factory/fast-review';
 import { reviewErrorMessage } from '@/lib/question-factory/review-messages';
 import { PASSAGE_SET_CHECK, SET_TRANSITIONS, setErrorMessage } from '@/lib/questions/passage-set';
@@ -416,13 +417,13 @@ export class AdminQuestionFactoryService {
       ctx.supabase.from('question_versions').select('content_checksum').eq('id', detail.versionId).maybeSingle(),
     ]);
     if (lErr || own.error) throw new QuestionFactoryError('LOOKUP_FAILED', (lErr || own.error)!.message);
-    let duplicateCount = 0;
-    const checksum = own.data?.content_checksum;
-    if (checksum) {
-      const { count, error } = await ctx.supabase.from('question_versions').select('id', { count: 'exact', head: true }).eq('content_checksum', checksum).neq('question_id', detail.questionId).not('lifecycle_status', 'in', '(REJECTED,SUPERSEDED)');
-      if (error) throw new QuestionFactoryError('LOOKUP_FAILED', error.message);
-      duplicateCount = count ?? 0;
-    }
+    // DUP-KEY-OPTIONS (owner, 27 Dec 2026): the versions with the same checksum (wording + figures; the whole bank, not
+    // REJECTED / SUPERSEDED) are only CANDIDATES — the import's own rule decides (sameChecksumMatches → duplicateVerdict): the
+    // same option set + the same right option = duplicate, another right option = conflict, other options = another question
+    const matches = await this.sameChecksumMatchesOf(ctx, detail, own.data?.content_checksum ?? null);
+    const duplicateCount = matches.duplicates.length;
+    const conflictCount = matches.conflicts.length;
+    const matchIds = duplicateCount > 0 ? matches.duplicates : matches.conflicts;
     return computeAutoChecks({
       correctKey: detail.correctKey,
       optionKeys: detail.options.map((o) => o.key),
@@ -435,7 +436,44 @@ export class AdminQuestionFactoryService {
       bilingualRequired: await this.bilingualRequired(ctx, detail.topicId),
       languageSubject: await this.isLanguageSubject(ctx, detail.topicId),
       duplicateCount,
+      conflictCount,
+      matchIds,
     });
+  }
+
+  /** DUP-KEY-OPTIONS: the other questions with this version's checksum, judged by the shared duplicate rule (fail closed: a failed read throws) */
+  private static async sameChecksumMatchesOf(ctx: AdminContext, detail: QuestionVersionDetail, checksum: string | null): Promise<SameChecksumMatches> {
+    if (!checksum) return { duplicates: [], conflicts: [] };
+    type Row = { id: string; question_id: string; question_options: Array<{ option_key: string; option_text: string | null; option_image_url: string | null }> | null; question_answers: { correct_option_key: string | null } | Array<{ correct_option_key: string | null }> | null };
+    let rows: Row[];
+    try {
+      rows = await readAllRows<Row>('Duplicate check', (from, to) =>
+        ctx.supabase
+          .from('question_versions')
+          .select('id, question_id, question_options(option_key, option_text, option_image_url), question_answers(correct_option_key)')
+          .eq('content_checksum', checksum)
+          .neq('question_id', detail.questionId)
+          .not('lifecycle_status', 'in', '(REJECTED,SUPERSEDED)')
+          .order('id')
+          .range(from, to)
+      );
+    } catch (err) {
+      throw new QuestionFactoryError('LOOKUP_FAILED', err instanceof Error ? err.message : 'Duplicate check failed.');
+    }
+    const asLike = (options: Row['question_options'], correctKey: string | null): QuestionLike => ({
+      // the checksum already says the wording and figures are the same; the rule compares the options and the right option
+      stem: detail.stem,
+      question_image_url: detail.imageUrl,
+      options: (options ?? []).map((o) => ({ key: o.option_key, text: o.option_text, option_image_url: o.option_image_url })),
+      correctKey,
+    });
+    return sameChecksumMatches(
+      asLike(detail.options.map((o) => ({ option_key: o.key, option_text: o.text, option_image_url: o.imageUrl })), detail.correctKey),
+      rows.map((r) => {
+        const answer = Array.isArray(r.question_answers) ? r.question_answers[0] : r.question_answers;
+        return { questionId: r.question_id, question: asLike(r.question_options, answer?.correct_option_key ?? null) };
+      })
+    );
   }
 
   /**

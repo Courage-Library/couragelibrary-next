@@ -152,11 +152,29 @@ export function AutoCheckChips({ checks }: { checks: AutoCheck[] }) {
         >
           <span aria-hidden="true">{c.ok ? "✓" : "✕"}</span>
           <span>{c.label}</span>
-          {!c.ok && <span className="font-normal">· {c.reason}</span>}
+          {!c.ok && <span className="font-normal">· {c.chip ?? c.reason}</span>}
+          {!c.ok && c.matchIds && c.matchIds.length > 0 && <MatchLinks ids={c.matchIds} />}
           <span className="sr-only">{c.ok ? " passed" : c.blocking ? " failed, blocks approval" : " warning"}</span>
         </li>
       ))}
     </ul>
+  );
+}
+
+/** DUP-KEY-OPTIONS: the matched questions as Bank links (a new tab), at most MATCH_LINKS_MAX, then "+N more" */
+export const MATCH_LINKS_MAX = 5;
+function MatchLinks({ ids }: { ids: string[] }) {
+  const shown = ids.slice(0, MATCH_LINKS_MAX);
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1 font-normal" data-duplicate-links="">
+      {shown.map((id, n) => (
+        <a key={id} href={`/admin/questions?question=${encodeURIComponent(id)}`} target="_blank" rel="noopener noreferrer" className="focus-ring rounded-badge underline" data-duplicate-link="">
+          #{n + 1}
+          <span className="sr-only"> matching question {n + 1} in the Bank (opens in a new tab)</span>
+        </a>
+      ))}
+      {ids.length > shown.length && <span>+{ids.length - shown.length} more</span>}
+    </span>
   );
 }
 

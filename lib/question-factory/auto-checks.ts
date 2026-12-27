@@ -14,8 +14,12 @@ export interface AutoCheck {
   label: string;
   ok: boolean;
   blocking: boolean;
-  /** shown when the check fails */
+  /** shown when the check fails (and in an Approve refusal) */
   reason: string;
+  /** DUP-KEY-OPTIONS: a shorter text for the chip after "·" (the reason is used when missing) */
+  chip?: string;
+  /** DUP-KEY-OPTIONS: the questions the check matched, shown as Bank links */
+  matchIds?: string[];
 }
 
 export interface AutoCheckInput {
@@ -32,8 +36,30 @@ export interface AutoCheckInput {
   bilingualRequired?: boolean;
   /** the question's subject is a LANGUAGE subject (canonical subject_type = 'LANGUAGE'): no other-language check */
   languageSubject?: boolean;
-  /** other questions' live versions with the same content checksum */
+  /**
+   * DUP-KEY-OPTIONS: other questions that are the SAME question (lib/questions/duplicate-rule.ts sameChecksumMatches: the same
+   * wording + figures, the same option set in any order and the same right option). The same wording alone is not counted.
+   */
   duplicateCount: number;
+  /** DUP-KEY-OPTIONS: other questions with the same wording and options but another right answer */
+  conflictCount?: number;
+  /** DUP-KEY-OPTIONS: the matching questions' ids (Bank links), the duplicates when there are any, else the conflicts */
+  matchIds?: string[];
+}
+
+/** DUP-KEY-OPTIONS: the "no duplicate" check — its chip text, its sentence for an Approve refusal and its Bank links */
+export function duplicateCheck(i: Pick<AutoCheckInput, "duplicateCount" | "conflictCount" | "matchIds">): AutoCheck {
+  const dup = Math.max(0, i.duplicateCount || 0);
+  const con = Math.max(0, i.conflictCount || 0);
+  const matchIds = (i.matchIds ?? []).filter((id) => /^[0-9a-f-]{36}$/.test(id));
+  if (dup > 0) {
+    const n = `${dup} match${dup === 1 ? "" : "es"}`;
+    return { id: "no_duplicate", label: "Duplicate found", ok: false, blocking: true, chip: n, matchIds, reason: `Duplicate found · ${n}: the same question with the same options is already in the bank.` };
+  }
+  if (con > 0) {
+    return { id: "no_duplicate", label: "Same question, different answer", ok: false, blocking: true, chip: String(con), matchIds, reason: `Same question, different answer · ${con}: the same question and options are in the bank with another right answer.` };
+  }
+  return { id: "no_duplicate", label: "No duplicate", ok: true, blocking: true, reason: "" };
 }
 
 export const MIN_EXPLANATION_CHARS = 20;
@@ -50,7 +76,7 @@ export function computeAutoChecks(i: AutoCheckInput): AutoCheck[] {
     i.bilingualRequired
       ? { id: "hindi_linked", label: `${other} version linked`, ok: i.hasOtherLanguage, blocking: true, reason: `No ${other} version yet — this exam requires both languages.` }
       : { id: "hindi_linked", label: `${other} version linked`, ok: i.hasOtherLanguage, blocking: false, reason: `No ${other} version yet (a warning; it does not block approval for this exam).` },
-    { id: "no_duplicate", label: "No duplicate found", ok: i.duplicateCount === 0, blocking: true, reason: `${i.duplicateCount} other question${i.duplicateCount === 1 ? "" : "s"} with the same content already exist${i.duplicateCount === 1 ? "s" : ""}.` },
+    duplicateCheck(i),
     { id: "difficulty_set", label: "Difficulty set", ok: (DIFFICULTIES as readonly string[]).includes(String(i.difficulty)), blocking: true, reason: "No valid difficulty (easy / medium / hard)." },
   ];
   return i.languageSubject ? checks.filter((c) => c.id !== "hindi_linked") : checks;

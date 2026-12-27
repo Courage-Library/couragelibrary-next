@@ -1,7 +1,8 @@
 /**
  * IMPORTER-FIXPACK (F9, F10, F7; owner rule 17 Dec 2026) — when two questions are the same question. Pure and client-safe:
  * Gate 5 (question-validation.service.ts) decides with it, the bulk importer's step 3 labels with it, and migration 175 is the
- * same rule in SQL (fn_import_question_drafts, fn_update_question_draft, fn_create_question_revision).
+ * same rule in SQL (fn_import_question_drafts, fn_update_question_draft, fn_create_question_revision). DUP-KEY-OPTIONS: the review
+ * drawer's "no duplicate" check and Approve (one question and a passage set) decide with it too (sameChecksumMatches).
  *
  *   EXACT DUPLICATE (refused)   same wording + figures (the database checksum, unchanged) AND the same 4 options (text after
  *                               the checksum's own normalisation + the option's picture; any order) AND the same right answer
@@ -180,6 +181,35 @@ export function duplicateVerdict(a: QuestionIdentity, b: QuestionIdentity, sameC
   if (all > 0 && shared === all) return { kind: "likely", similarity };
   if (all >= 4 && shared === all - 1) return { kind: "possible", similarity, shared };
   return null;
+}
+
+/** DUP-KEY-OPTIONS: the other questions the review check found — each question once, an exact copy wins over a conflict */
+export interface SameChecksumMatches {
+  /** same wording + figures, the same option set (any order) and the same right option */
+  duplicates: string[];
+  /** the same wording, figures and options, but another option is the right answer */
+  conflicts: string[];
+}
+
+/**
+ * DUP-KEY-OPTIONS (owner, 27 Dec 2026): the review / Approve check of one question against the other questions whose stored
+ * database checksum is the SAME as its own (wording + figures; for a question of a passage set the checksum already carries its
+ * passage). It decides with duplicateVerdict — the import's own rule, never a second copy — and only "exact" and "conflict"
+ * count: the same wording with other options ("Identify the misspelt word." about other words) is another question.
+ * `sameChecksum` = true is passed because the database already said the wording and figures are the same; the passage is left
+ * out on both sides for the same reason (it is inside the checksum).
+ */
+export function sameChecksumMatches(mine: QuestionLike, others: ReadonlyArray<{ questionId: string; question: QuestionLike }>): SameChecksumMatches {
+  const a = questionIdentity({ ...mine, passage: null });
+  const duplicates = new Set<string>();
+  const conflicts = new Set<string>();
+  for (const o of others) {
+    const v = duplicateVerdict(a, questionIdentity({ ...o.question, passage: null }), true);
+    if (v?.kind === "exact") duplicates.add(o.questionId);
+    else if (v?.kind === "conflict") conflicts.add(o.questionId);
+  }
+  duplicates.forEach((id) => conflicts.delete(id));
+  return { duplicates: [...duplicates], conflicts: [...conflicts] };
 }
 
 /** "Which of the following is…" — the first ~80 characters of a question, for a message */
