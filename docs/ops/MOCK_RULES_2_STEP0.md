@@ -714,10 +714,13 @@ Side effect of fix 1: on a phone, every mock's Start button now sits above "Back
 ### 11.6 Order from here (owner, 27 Dec 2026)
 1. ~~Owner OK on the backfill list (§11.1) and the named security-gate changes (§11.4).~~ Given 27 Dec (§11.7).
 2. This lane waits behind the **lesson-embed** and **CI-HYGIENE-1** pushes.
+   Owner 27 Dec (accepted: the dbtail pins from real CI times with no limit raise, the 141.6 KiB cap, §11.6–11.7): the
+   red nightly of 27 Dec (PASSAGE-GROUPS-P1-LIVE P-3/P-9; QA-SESSION-PROBE QS-MFASESSIONGONE-400) is fixed by push
+   order 1 (the P1 gate fix) and 2 (the MFA probe race). This lane waits until their **shared dispatch is green**.
 3. **"go DB"** for 193 comes **after 192 (P2)**, one database change at a time: CI-DB-WAIT → backup (resilient, 100%) →
    one TLS check → re-read the §11.1 list from the backup → dry-run → apply 193 → verify (MOCK-RULES2A-LIVE + the
    fixture gates with 193) → ledger.
-4. **"release":** offline N/N → push (with the DBTAIL-HEADROOM commit) → deploy + smoke → **one** full live dispatch.
+4. **"release":** full offline list N/N **on a quiet machine** (no other heavy step running) → push (with the DBTAIL-HEADROOM commit) → deploy + smoke → **one** full live dispatch.
    The switch stays OFF in production. The dispatch reports MOCK-RULES2A-LIVE's real time (§11.7).
 
 ### 11.7 Owner decisions, 27 Dec 2026
