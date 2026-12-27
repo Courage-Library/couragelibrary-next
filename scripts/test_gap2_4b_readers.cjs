@@ -29,6 +29,10 @@
  *   R-08 exam_syllabi / exam_topics / exam_unit_mappings / taxonomy_aliases exist only in schema retired with their
  *        rows; anon / authenticated have no USAGE on retired and no privilege on the tables; PostgREST answers
  *        "not found" for each table as anon and as qa-student
+ * Static, also --offline (READERS-PAGING, owner 2026-12-27 — R-06 failed in dispatch 52113503919 once questions passed
+ * 1,000 rows: the mock ignored .range(), so pageAll saw a full page every time and the read came back "cut short"):
+ *   R-10 the mock serves only the .range(from, to) slice; the coverage read through it with 1,000 and 2,500 questions is
+ *        AVAILABLE and counts every question; negative control: a range-ignoring mock FAILS the same check
  *
  * Run: node scripts/test_gap2_4b_readers.cjs [--offline] [--base=http://localhost:3100] [--local=<port>]
  * MFA-FACTOR-REMOVED-SESSION (owner 2026-12-21): staff / admin act through a real AAL2 session row (scripts/live/
@@ -94,11 +98,23 @@ function walk(dir, acc = []) {
   return acc;
 }
 /** Thenable query builder mock: every chained call returns itself; awaiting yields the table's result. */
-function mockClient(results) {
+// READERS-PAGING (owner 2026-12-27): .range(from, to) is honoured like PostgREST (inclusive slice), so pageAll (pages of
+// 1,000) ends on a short page instead of seeing every row on every page. R-10 proves it.
+function mockClient(results, { ignoreRange = false } = {}) {
   return {
     from(table) {
       const res = results[table] || { data: [], error: null };
-      const b = new Proxy({}, { get(_, prop) { return prop === 'then' ? (ok, ko) => Promise.resolve(res).then(ok, ko) : () => b; } });
+      let range = null;
+      const b = new Proxy({}, {
+        get(_, prop) {
+          if (prop === 'then') {
+            const out = range && Array.isArray(res.data) ? { ...res, data: res.data.slice(range[0], range[1] + 1) } : res;
+            return (ok, ko) => Promise.resolve(out).then(ok, ko);
+          }
+          if (prop === 'range' && !ignoreRange) return (from, to) => { range = [from, to]; return b; };
+          return () => b;
+        },
+      });
       return b;
     },
   };
@@ -167,6 +183,33 @@ const RETIRED_TABLES = ['exam_syllabi', 'exam_topics', 'exam_unit_mappings', 'ta
     assert(/Syllabus coming soon/.test(none) && !/<li/.test(none), 'NO_SYLLABUS must show only the coming-soon state');
     const un = render({ state: 'UNAVAILABLE' });
     assert(/could not be loaded/.test(un) && !/<li/.test(un), 'UNAVAILABLE must show only the notice');
+  });
+
+  // READERS-PAGING: the coverage read (the one R-06 makes) through the mock with more questions than one 1,000-row page
+  await test('R-10 the mock honours .range(): coverage read with 1,000 and 2,500 questions is AVAILABLE and counts every question; a range-ignoring mock fails', async () => {
+    const { CurriculumCoverageService } = require(path.join(ROOT, 'services/curriculum-coverage.service.ts'));
+    const tables = (n) => ({
+      exams: { data: [], error: null },
+      subjects: { data: [{ id: 's-1', name: 'R-10 subject', slug: 'r-10-subject', display_order: 1 }], error: null },
+      topics: { data: [{ id: 't-1', subject_id: 's-1', name: 'R-10 topic', slug: 'r-10-topic', display_order: 1 }], error: null },
+      learning_units: { data: [{ id: 'u-1', topic_id: 't-1', subtopic_id: null, title: 'R-10 unit', slug: 'r-10-unit', unit_type: 'CONCEPT_LESSON', display_order: 1, is_active: true }], error: null },
+      learning_documents: { data: [], error: null },
+      document_versions: { data: [], error: null },
+      questions: { data: Array.from({ length: n }, (_, i) => ({ id: `q-${String(i).padStart(5, '0')}`, canonical_topic_id: 't-1', status: 'published' })), error: null },
+      exam_syllabus_canonical_mappings: { data: [{ topic_id: 't-1', node: { weightage_tier: 'CORE', required_cognitive_depth: null, is_mandatory: true, version: { exam_id: 'e-1', exam: { id: 'e-1', title: 'R-10 exam' } } } }], error: null },
+    });
+    const readsAll = async (n, opts) => {
+      const m = await CurriculumCoverageService.getCurriculumCoverageMatrix(mockClient(tables(n), opts));
+      const total = m.overall && m.overall.totalLinkedQuestions;
+      return { ok: m.status === 'AVAILABLE' && total === n, detail: `${n} → ${m.status}${m.unavailableReason ? ` (${m.unavailableReason})` : ''}, ${total} counted` };
+    };
+    const good = [await readsAll(1000), await readsAll(2500)];
+    const bad = good.filter((r) => !r.ok).map((r) => r.detail);
+    assert(bad.length === 0, `coverage read through the mock: ${bad.join('; ')}`);
+    // negative control: the old range-ignoring mock must FAIL the same check (every page full → 20 pages → cut short)
+    const ctl = await readsAll(1000, { ignoreRange: true });
+    assert(!ctl.ok, `negative control did not fail: range-ignoring mock gave ${ctl.detail}`);
+    return `${good.map((r) => r.detail).join('; ')}; control (range ignored): ${ctl.detail} → FAILS`;
   });
 
   if (OFFLINE) {

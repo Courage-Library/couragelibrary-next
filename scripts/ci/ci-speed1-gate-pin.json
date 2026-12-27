@@ -124,8 +124,8 @@
    "why": "13 → 14: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION scope added (the R-M flip showed it acts as a team member with an AAL1 / no-AAL token): the QA team accounts now act through scripts/live/_qa-aal2-session.cjs; + AAL2-FIXTURE (the AAL1 controls sit inside G-02); no assertion removed"
   },
   "READERS": {
-   "passed": 9,
-   "why": "8 → 9: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION scope added (the R-M flip showed it acts as a team member with an AAL1 / no-AAL token): the QA team accounts now act through scripts/live/_qa-aal2-session.cjs; + AAL2-FIXTURE (the AAL1 control sits inside R-05); no assertion removed"
+   "passed": 10,
+   "why": "9 → 10: owner 2026-12-27 READERS-PAGING — R-10 (static, also --offline): the mock honours .range(); coverage read with 1,000 / 2,500 questions AVAILABLE + range-ignoring negative control; no assertion removed. 8 → 9: owner 2026-12-21 MFA-FACTOR-REMOVED-SESSION scope added (the R-M flip showed it acts as a team member with an AAL1 / no-AAL token): the QA team accounts now act through scripts/live/_qa-aal2-session.cjs; + AAL2-FIXTURE (the AAL1 control sits inside R-05); no assertion removed"
   },
   "SYLIMPORT1": {
    "passed": 49,

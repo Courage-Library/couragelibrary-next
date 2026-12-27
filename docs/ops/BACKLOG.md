@@ -2,6 +2,54 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## READERS-PAGING (owner, 2026-12-27 — CI-HYGIENE-1 dispatch 52113503919): READERS R-06 failed once questions passed 1,000 rows (BUILT, pre-approved fix; proof = READERS 10/10 live)
+
+- **What:** the shared dispatch 52113503919 (main 1aefa073, `admin_mfa=true`) was red on one line: live-gates (db, 45)
+  `READERS FAIL exit 1 — passed 8/9 · failing [R-06]`. READERS had passed 9/9 in the 10 live runs before (25 Dec 07:43Z …
+  nightly 52030159159, 27 Dec 00:29Z).
+- **Cause (owner accepted: test-mock fault exposed by data growth; production unaffected):** R-06 runs
+  `CurriculumCoverageService.getCurriculumCoverageMatrix` through the gate's `mockClient` over whole-table snapshots. The
+  service reads questions with `pageAll` (pages of 1,000; a short page ends the read). The mock ignored `.range()` and
+  returned every row on every page, so with ≥ 1,000 questions all 20 pages were "full" → `truncated` → "questions: cut
+  short" → UNAVAILABLE. Questions went 870 → 1,315 (445 added 27 Dec 00:33–00:51Z). Not a code regression (the pushes
+  f901a337..1aefa073 do not touch the coverage path) and not a race (the db shard runs one gate at a time).
+- **Fix:** `mockClient` serves only the `.range(from, to)` slice. New R-10 (static, also `--offline`): the coverage read
+  through the mock with 1,000 and 2,500 questions is AVAILABLE and counts every question; negative control: a
+  range-ignoring mock fails it. No other READERS assertion changed. Pin READERS 9 → 10; READERS-OFFLINE 3 → 4 lines.
+
+## MOCK-PAGING-SWEEP (owner, 2026-12-27 — from READERS-PAGING): other gates whose fake Supabase client ignores paging (OPEN; owner decides)
+
+Read-only sweep, 27 Dec 2026: about 60 scripts build a fake supabase-js client (`new Proxy` / chain builders).
+- **Fed with live rows (can grow past 1,000):** only READERS (fixed in READERS-PAGING).
+- **pg-backed stand-in** `scripts/live/_pg-supabase.cjs` (PUBLISH-IMPACT-LIVE): answers from the gate's own pg connection,
+  has no `.range()` / `.order()` (a paging reader would throw, never read short) and no 1,000-row cap. So it cannot hide a
+  cut-short read, but it also would not show a production ROW-LIMIT bug. Low risk.
+- **Synthetic fixtures (small inline rows; data growth cannot reach them):** every other mock, including those with a
+  no-op `range` (e.g. HOTFIX2-COVERAGE, GAP2-1B, GAP2-2B, QB-KEY1, OPS-LEAN-1 admin reads, ADMIN-UX-5) and those with no
+  `range` at all (GAP2-2A, DRILL1, UX2A L-5). They only break if a fixture itself grows past 1,000 rows.
+- Live counts (27 Dec, read-only): questions 1,315 · question_versions 1,315 · question_options 5,260 · question_answers
+  1,315 · syllabus_intake_items 1,164 · exam_syllabus_canonical_mappings 732 · canonical_taxonomy_nodes 367 ·
+  exam_syllabus_nodes 358 · topics 89 · taxonomy_node_aliases 54 · exam_syllabus_versions 34 · document_versions 22 ·
+  learning_documents 20 · exams 20 · subjects 5 · learning_units 1 · course_lessons 1 · syllabus_map_items 0 · exam_posts 0
+  · mock_questions 0.
+- **Do (if the owner wants it):** one shared PostgREST-faithful mock helper (range slice + 1,000-row cap) and an offline
+  check that no gate defines its own range-ignoring builder over live rows.
+
+## PAGEALL-CAP (owner, 2026-12-27 — from READERS-PAGING): pageAll stops at 20 pages (20,000 rows); a whole-table read past that is reported UNAVAILABLE (OPEN; no code change now)
+
+`lib/supabase/page-all.ts` reads at most `max` = 20,000 rows and then sets `truncated`. The coverage service turns that
+into an UNAVAILABLE matrix, and `readAllRows` throws a RowLimitError (admin question bank, blueprint, importer allow-list).
+Headroom on 27 Dec 2026 (whole-table counts; most other paged reads are filtered by session / version / subtree):
+- questions 1,315 / 20,000 (18,685 left, 6.6 % used): coverage, curriculum blueprint, admin question bank, version counts,
+  importer allow-list
+- question_versions 1,315 (admin bank: only versions of questions without a current version)
+- syllabus_intake_items 1,164 (read per session) · canonical_taxonomy_nodes 367 (subtree reads) · exam_syllabus_nodes 358 ·
+  taxonomy_node_aliases 54 · exams 20 · syllabus_map_items 0
+- **Related, not paged (Data API Max rows = 1,000, cut silently):** the coverage read of published UNIT mappings
+  (`exam_syllabus_canonical_mappings`, 409 rows returned today of 732 in the table; 591 left), and its whole-table reads of
+  topics 89, learning_documents 20, document_versions 22, learning_units 1, subjects 5. The mappings read is the nearest to
+  a limit; page it (or count it) before about 1,000 published mappings.
+
 ## QS-MFASESSIONGONE-400 (owner, 2026-12-27 — from the red nightly 52030159159): QA-SESSION-PROBE failed in the dbfree shard (cause found; fix RELEASED 27 Dec in its own push; CLOSES on the next nightly with QA-SESSION-PROBE PASS in all six jobs)
 
 - **What:** nightly 52030159159 (27 Dec 2026 00:15Z, head f901a337), shard `live-gates (dbfree, 20)`.
