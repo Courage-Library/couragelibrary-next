@@ -10901,6 +10901,21 @@ export type Database = {
           subject_id: string
         }[]
       }
+      fn_mock_section_pick: {
+        Args: {
+          p_exam_id: string
+          p_max_sets: number
+          p_medium: string
+          p_mock_test_id: string
+          p_required: number
+          p_subject_id: string
+        }
+        Returns: {
+          pos: number
+          question_version_id: string
+        }[]
+      }
+      fn_mock_sets_whole: { Args: { p_mock_test_id: string }; Returns: boolean }
       fn_mock_test_published: {
         Args: { p_mock_test_id: string }
         Returns: boolean
@@ -11111,6 +11126,10 @@ export type Database = {
           p_topic_id: string
         }
         Returns: string
+      }
+      fn_qf_passage_member_servable: {
+        Args: { p_version_id: string }
+        Returns: boolean
       }
       fn_qf_passage_question_checksum: {
         Args: { p_passage: string; p_stem: string }
