@@ -387,7 +387,7 @@ async function main() {
         inv.length === 4 && inv.every((f) => !f.d && f.svc && !f.auth && !f.anon && JSON.stringify(f.cfg) === '["search_path=\\"\\""]')
         && set && set.d && set.auth && !set.anon && JSON.stringify(set.cfg) === '["search_path=\\"\\""]'
         && tbl.rls && !tbl.a_sel && !tbl.u_sel && !tbl.u_ins && tbl.pols === 0
-        && colOk('mock_templates', 'mock_kind', 'NO', null) && colOk('mock_templates', 'daily_weekday', 'YES', null)
+        && colOk('mock_templates', 'mock_kind', 'NO', "'OTHER'::text") /* temporary default, owner option 1 (28 Dec) */ && colOk('mock_templates', 'daily_weekday', 'YES', null)
         && colOk('test_attempts', 'is_practice', 'NO', 'false') && colOk('access_settings', 'free_limits_enabled', 'NO', 'false'),
       JSON.stringify({ fns, tbl, cols }));
       const tpls = await q(`select id::text id, mock_kind k, daily_weekday w from public.mock_templates`);

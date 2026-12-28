@@ -1,7 +1,7 @@
 'use strict';
 /**
- * MOCK-RULES 2a (migration 193): mock_templates.mock_kind is NOT NULL with no default once 193 is applied (every writer
- * names the kind; no name logic). Gate fixtures that insert a template add the columns only when they exist, so each
+ * MOCK-RULES 2a (migration 193): mock_templates.mock_kind is NOT NULL once 193 is applied; every writer names the kind
+ * (no name logic). Its DEFAULT 'OTHER' is temporary (owner option 1; MOCK-KIND-DEFAULT-DROP) and is never relied on. Gate fixtures that insert a template add the columns only when they exist, so each
  * gate runs both before the apply (--pre) and after it. Kinds come from the fixed list — never from input.
  */
 const KINDS = new Set(['DAILY', 'CA10', 'SERIES', 'SECTIONAL', 'PYQ', 'OTHER']);

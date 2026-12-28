@@ -200,6 +200,7 @@ DROP FUNCTION public.fn_mock_attempt_decision(uuid, uuid, timestamptz);
 DROP FUNCTION public.fn_free_limited(uuid);
 DROP TABLE public.topic_test_starts;
 ALTER TABLE public.test_attempts DROP COLUMN is_practice;
+ALTER TABLE public.mock_templates ALTER COLUMN mock_kind DROP DEFAULT; -- 193's temporary DEFAULT 'OTHER' (owner option 1)
 ALTER TABLE public.mock_templates DROP CONSTRAINT chk_mock_templates_daily_weekday;
 ALTER TABLE public.mock_templates DROP CONSTRAINT chk_mock_templates_mock_kind;
 ALTER TABLE public.mock_templates DROP COLUMN daily_weekday;

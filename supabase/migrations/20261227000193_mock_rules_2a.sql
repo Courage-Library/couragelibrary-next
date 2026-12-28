@@ -3,9 +3,12 @@
 --   approved mockup #127). Free limits behind an owner-only switch, and Pro re-attempts as unranked practice.
 --   NEW   access_settings.free_limits_enabled   FREE_LIMITS_ENABLED, default OFF. OFF = every student is treated as Pro
 --                             (no limit, practice re-attempts for all). Never read together with paywall_enabled.
---         mock_templates.mock_kind              DAILY | CA10 | SERIES | SECTIONAL | PYQ | OTHER — a REAL field, no default
---                             (a writer that forgets fails at the insert). Backfilled BY EXPLICIT TEMPLATE ID below; the
---                             migration stops if any template is left without a kind. No rule reads a slug or a title.
+--         mock_templates.mock_kind              DAILY | CA10 | SERIES | SECTIONAL | PYQ | OTHER — a REAL field. Backfilled
+--                             BY EXPLICIT TEMPLATE ID below; the migration stops if any template is left without a kind.
+--                             No rule reads a slug or a title. A TEMPORARY DEFAULT 'OTHER' is set only AFTER that check
+--                             (owner option 1, 28 Dec: main's writers that do not name the kind keep working between the
+--                             apply and the deploy). Every writer in this change names the kind (K-03 / K-04);
+--                             MOCK-KIND-DEFAULT-DROP drops the default in a later migration.
 --         mock_templates.daily_weekday          ISO weekday 1–7 (Mon–Sun); set if and only if mock_kind = DAILY
 --         test_attempts.is_practice             set ONCE by the attempt trigger (decision PRACTICE), never changed after
 --                             (trg_test_attempts_practice_lock). Practice is never ranked and earns no coins / streak.
@@ -81,11 +84,14 @@ END
 $backfill$;
 
 ALTER TABLE public.mock_templates ALTER COLUMN mock_kind SET NOT NULL;
+-- TEMPORARY (owner option 1, 28 Dec 2026): set after the backfill check, so no existing template gets it silently.
+-- Dropped by MOCK-KIND-DEFAULT-DROP once every writer on production names the kind.
+ALTER TABLE public.mock_templates ALTER COLUMN mock_kind SET DEFAULT 'OTHER';
 ALTER TABLE public.mock_templates ADD CONSTRAINT chk_mock_templates_mock_kind
     CHECK (mock_kind IN ('DAILY', 'CA10', 'SERIES', 'SECTIONAL', 'PYQ', 'OTHER'));
 ALTER TABLE public.mock_templates ADD CONSTRAINT chk_mock_templates_daily_weekday
     CHECK ((mock_kind = 'DAILY') = (daily_weekday IS NOT NULL) AND (daily_weekday IS NULL OR daily_weekday BETWEEN 1 AND 7));
-COMMENT ON COLUMN public.mock_templates.mock_kind IS '193: the attempt rules read only this (never the slug / title / test_type). No default: every writer sets it.';
+COMMENT ON COLUMN public.mock_templates.mock_kind IS '193: the attempt rules read only this (never the slug / title / test_type). Every writer sets it; the DEFAULT ''OTHER'' is temporary (MOCK-KIND-DEFAULT-DROP).';
 COMMENT ON COLUMN public.mock_templates.daily_weekday IS '193: ISO weekday 1–7 (Mon–Sun) of a DAILY template; NULL for every other kind.';
 
 -- ------------------------------------------------------------------ practice attempts: set once by the trigger, immutable

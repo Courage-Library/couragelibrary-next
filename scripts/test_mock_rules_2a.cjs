@@ -138,7 +138,7 @@ function k01Sources(mig = MIG, assess = ASSESS) {
     return `${k01Sources().length} sources clean`;
   });
 
-  await test('K-02 backfill: kinds set by explicit template id; stops on any template without one; NOT NULL, no default, CHECKs', async () => {
+  await test('K-02 backfill: kinds set by explicit template id; stops on any template without one; NOT NULL, CHECKs; the temporary DEFAULT \'OTHER\' only after the check', async () => {
     const m = sqlCode(MIG);
     const sets = [...m.matchAll(/UPDATE public\.mock_templates SET mock_kind = '([A-Z0-9]+)'(?:, daily_weekday = (\d))? WHERE id = '([0-9a-f-]{36})'/g)];
     assert(sets.length === 8, `explicit-id backfill rows: ${sets.length}, want 8`);
@@ -148,7 +148,13 @@ function k01Sources(mig = MIG, assess = ASSESS) {
     assert(!/UPDATE public\.mock_templates SET mock_kind[^;]*WHERE (?!id = ')/.test(m), 'a backfill UPDATE not keyed by id');
     assert(/mock_kind IS NULL[\s\S]{0,400}RAISE EXCEPTION/.test(m), 'no stop when a template has no kind');
     assert(/ALTER COLUMN mock_kind SET NOT NULL/.test(m), 'mock_kind not NOT NULL');
-    assert(/ADD COLUMN mock_kind text;/.test(m) && !/ALTER COLUMN mock_kind SET DEFAULT/i.test(m), 'mock_kind has a default (every writer must name the kind)');
+    // owner option 1 (28 Dec): a TEMPORARY DEFAULT 'OTHER', set once and only AFTER the NULL check + SET NOT NULL (no existing
+    // template may get it silently); the column itself is added without a default. MOCK-KIND-DEFAULT-DROP removes it later.
+    assert(/ADD COLUMN mock_kind text;/.test(m), 'mock_kind added with an inline default (existing templates would get it silently)');
+    const defs = [...m.matchAll(/ALTER COLUMN mock_kind SET DEFAULT ([^;]+);/gi)];
+    assert(defs.length === 1 && defs[0][1].trim() === "'OTHER'", `mock_kind default: ${defs.map((d) => d[1]).join(', ') || 'none'}, want exactly one 'OTHER'`);
+    assert(m.indexOf('mock_kind IS NULL') < defs[0].index && m.indexOf('ALTER COLUMN mock_kind SET NOT NULL') < defs[0].index, 'the default is set before the backfill check');
+    assert(/ALTER COLUMN mock_kind DROP DEFAULT/.test(read('docs/database/rollback/193_rollback.sql')), 'rollback does not drop the default');
     assert(/chk_mock_templates_mock_kind[\s\S]{0,200}'DAILY', 'CA10', 'SERIES', 'SECTIONAL', 'PYQ', 'OTHER'/.test(m), 'kind CHECK');
     assert(/chk_mock_templates_daily_weekday[\s\S]{0,200}\(mock_kind = 'DAILY'\) = \(daily_weekday IS NOT NULL\)/.test(m), 'weekday CHECK');
     return '8 ids (7 DAILY Mon–Sun + 1 SERIES)';
