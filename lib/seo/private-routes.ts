@@ -23,6 +23,7 @@ export const PRIVATE_NOINDEX_SOURCES: readonly string[] = [
   "/billing/:path*",
   "/wallet/:path*",
   "/notifications/:path*",
+  "/plan/:path*",
   "/performance/:path*",
   "/mistakes/:path*",
   "/achievements/:path*",

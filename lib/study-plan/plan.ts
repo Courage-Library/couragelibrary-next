@@ -115,7 +115,7 @@ function examWhen(days: number): string {
 
 function noteFor(mode: PlanMode, days: number | null): string | null {
   if (mode === "close" && days !== null) return `${examWhen(days)}: revision and mocks first${days < NO_NEW_LESSON_DAYS ? ", no new lessons" : ""}.`;
-  if (mode === "new") return "Your plan gets smarter as you practise: revision and weak-topic items appear once you have mistakes to work on.";
+  if (mode === "new") return "Your plan gets smarter as you practice: revision and weak-topic items appear once you have mistakes to work on.";
   if (mode === "missed") return "Welcome back. Here is a lighter plan to get going again.";
   return null;
 }

@@ -93,7 +93,7 @@ export default async function PlanPage() {
             <div className="flex flex-col items-start gap-3 rounded-card border border-line bg-surface p-5" data-plan-state="empty">
               <p className="text-body text-fg">Nothing is planned for today yet.</p>
               <ButtonLink href={`/practice?${new URLSearchParams({ exam: plan.examSlug })}`} variant="secondary" size="md" className="h-12">
-                Practise a topic
+                Practice a topic
               </ButtonLink>
             </div>
           ) : (
