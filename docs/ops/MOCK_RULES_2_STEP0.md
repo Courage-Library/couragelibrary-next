@@ -1061,3 +1061,6 @@ Owner, 28 Dec: option A for gate 10; 8280fcc5 approved exactly; option 1; "re-ru
   - (b) trim at least 1 KiB of the lane's server code first. That is a code change, so the offline list and server
     checks run again.
   - Either way, then: deploy verified, one dispatch, the OTHER count up to the deploy.
+- **Owner, 28 Dec (#175): (a) approved.** The `server-chunks` pin goes from 4611 to **4843 KiB**, with a `raises` entry
+  for "MOCK-RULES 2a" only (+32 KiB Free/Pro server code); slack unchanged; nothing else. Backlog
+  **WORKER-SIZE-PREPUSH** added. WORKER-SIZE-TRIM 6/6; ratchet self-test OK (11 cases).

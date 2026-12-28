@@ -2,6 +2,15 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## WORKER-SIZE-PREPUSH (owner, 2026-12-28 — from the MOCK-RULES 2a release): catch worker-size failures before the push (OPEN)
+
+The MOCK-RULES 2a push (main 33f0fa0f) passed the offline list, the server checks and push CI. Its deploy (run
+52349614098) then failed WORKER-SIZE-RATCHET: `server-chunks` 4843 KiB, 1 KiB over the pin plus slack (4842). The ratchet
+runs only in `cloudflare-deploy.yml`, after the push, so a size failure is found when main has already moved and production
+lags behind it. Fix: run `scripts/ci/worker-size-ratchet.cjs` (and WORKER-SIZE) in push CI, after the OpenNext build that CI
+already has, or in a local pre-push step on the OpenNext build, mind HEAVY-LOCK. Also add a warning when a bucket comes
+within 32 KiB of its limit. Gate change → named OK.
+
 ## MOCK-KIND-DEFAULT-DROP (owner, 2026-12-28 — from MOCK-RULES 2a, option 1): drop 193's temporary DEFAULT 'OTHER' on mock_templates.mock_kind (OPEN; not now)
 
 193 adds `mock_kind` NOT NULL with a **temporary** `DEFAULT 'OTHER'`, set only after the explicit backfill check. The

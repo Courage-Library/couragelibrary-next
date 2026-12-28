@@ -5,7 +5,7 @@
   "maxRoutes": 245,
   "buckets": {
     "route-entries": 8172,
-    "server-chunks": 4611,
+    "server-chunks": 4843,
     "next-og": 1983,
     "next-runtime": 1742,
     "manifests": 822,
@@ -51,6 +51,13 @@
       "kib": 822,
       "lane": "ONBOARD-1 Phase C",
       "reason": "owner 24 Dec 2026, this lane only: the 13 new routes bring their client-reference manifests (+45 KiB: main 777 KiB local / 766 KiB CI, this lane 822 KiB local, about 811 KiB expected in CI = the old limit). Pin set to the measured local value; MANIFEST-SHARE unchanged (far under 1024)."
+    },
+    {
+      "date": "2026-12-28",
+      "bucket": "server-chunks",
+      "kib": 4843,
+      "lane": "MOCK-RULES 2a",
+      "reason": "owner 28 Dec 2026 (#175), this lane only: +32 KiB Free/Pro server code (mock rules service, attempt decisions, topic-test limit). Deploy run 52349614098 measured 4843 KiB (main 1c519f47: 4811 KiB in run 52326500050; old pin 4611 + slack = 4842). Pin set to the CI-measured value; slack unchanged. Follow-up WORKER-SIZE-PREPUSH (backlog)."
     }
   ]
 }
