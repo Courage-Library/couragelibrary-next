@@ -779,3 +779,28 @@ Side effect of fix 1: on a phone, every mock's Start button now sits above "Back
 - Still waiting: 192 (PASSAGE-GROUPS) applied and verified → the full DB sequence for 193 on "go DB". The switch stays
   OFF. MOCK-RULES2A-LIVE has not run against the live DB since the rebase (no DB work allowed now); it runs in the DB
   sequence.
+
+### 11.9 Owner, 28 Dec 2026 — approvals and the 193 window (#199)
+- **Approved:** MOCK-RULES2A-LIVE classified as security (`7d015805`); the attempts card's side column at 352 px
+  (`22rem`, `e997be85`).
+- **Next, in order:**
+  1. Wait until PASSAGE-GROUPS P2a + 192 is applied, verified and pushed.
+  2. Rebase onto that main. 192 changes the mock builder, and the root CSS cap becomes 41,472 B. Then offline N/N,
+     server checks (all 4 modes) and a "ready for 193" report.
+  3. **The 193 window, all in ONE window:**
+     1. CI-DB-WAIT.
+     2. Backup, verified 100%.
+     3. One TLS check.
+     4. `--pre` of every gate that touches the changed functions, including MOCK-RULES2A-LIVE. Report its real time; if
+        it is **over its 180 s cap, STOP and report** (never raise it in the lane).
+     5. Dry run.
+     6. **Owner "go DB"**, then apply 193.
+     7. Verify.
+     8. Regenerate the types.
+     9. Offline N/N.
+     10. Push on the owner's **"release"**.
+     11. Deploy.
+     12. **One** full dispatch.
+- `free_limits_enabled` stays OFF in production.
+- Heavy jobs follow HEAVY-LOCK: at most 2 slots on the machine, counted across all lanes, before any build, offline
+  list or screenshot run.
