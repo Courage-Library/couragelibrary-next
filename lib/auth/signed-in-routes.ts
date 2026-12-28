@@ -30,6 +30,8 @@ export const SIGNED_IN_ROUTES: readonly SignedInRoute[] = [
   { route: "/wallet" },
   { route: "/store" },
   { route: "/notifications" },
+  // DAILY-STUDY-PLAN Phase 1: the full "Today's plan" page (no flag: the plan is free for everyone, D2)
+  { route: "/plan" },
   { route: "/settings/profile", enabled: () => isProfilesEnabled() },
   // PRIVACY-1 Phase A (mockup 127): the delete screens (flag ACCOUNT_DELETION_ENABLED) and the restore screen (no flag:
   // an account that is already pending is never stuck)

@@ -353,6 +353,7 @@ jobs:
           q TEST-CONTENT-155 node scripts/test_test_content_155.cjs || fail=1
           q ROW-LIMIT-FIX node scripts/test_row_limit_fix.cjs || fail=1
           q COVERAGE-PAGING node scripts/test_coverage_mappings_paging.cjs || fail=1
+          q DAILY-STUDY-PLAN node scripts/test_daily_study_plan.cjs || fail=1
           q HINDI-EMPTY-SUBJECT node scripts/test_hindi_empty_subject.cjs || fail=1
           q ADMIN-DRAFT-EXAMS node scripts/test_admin_draft_exams.cjs || fail=1
           q PATTERN-FORM node scripts/test_pattern_form.cjs || fail=1

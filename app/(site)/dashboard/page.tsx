@@ -26,8 +26,8 @@ import { isCoinsEnabled } from "@/lib/coins/flag";
 import { CoinChip } from "@/components/coins/coin";
 import { getProEndingSoon } from "@/lib/payments/pro-server";
 import { ProEndingBanner } from "@/components/payments/pro-ending-banner";
-import { NextStepCard } from "@/components/learning/next-step-card";
-import { getNextStep } from "@/services/learning/next-step.service";
+import { PlanCard } from "@/components/study-plan/plan-card";
+import { loadTodayPlan } from "@/lib/study-plan/server";
 
 export const revalidate = 0; // Dynamic server page
 
@@ -49,9 +49,9 @@ export default async function DashboardPage() {
     // the service's own read can still fail transiently after the session check passed
     return <SessionUnavailable />;
   }
-  // CA-7: continue the lesson in progress, or a new student's first steps (STUDENT-DASH-1) — real state only
-  // DASHBOARD-READS-FIX: the guide's Mistake Vault step stays ticked once there was any mistake (the badge counts open ones)
-  const nextStep = await getNextStep(data.mistakesEver);
+  // DAILY-STUDY-PLAN (D1): "Today's plan" replaces the next-step card — its continue-lesson and first steps are plan items
+  // now. A read error, no main exam or an empty plan → no card (never a guessed plan); "Pick your exam" covers no exam.
+  const todayPlan = await loadTodayPlan(await createServerSupabaseClient(), authSession.user.id);
 
   return (
     <div className="py-8 bg-slate-50/50 min-h-[calc(100vh-4rem)]">
@@ -67,7 +67,7 @@ export default async function DashboardPage() {
               Welcome back, {data.user.fullName}!
             </h1>
             <p className="text-hero-fg-muted text-sm max-w-xl">
-              Practice a little every day to keep your streak.
+              Submit a mock each day to keep your streak.
             </p>
           </div>
           <div className="glass-dark flex items-center gap-4 p-4 rounded-sheet">
@@ -91,7 +91,7 @@ export default async function DashboardPage() {
           </div>
         </div>
 
-        <NextStepCard step={nextStep} />
+        {todayPlan.kind === "plan" && todayPlan.plan.items.length > 0 && <PlanCard plan={todayPlan.plan} />}
 
         {/* Quick Action Hub */}
         <QuickActionCards mistakesCount={data.mistakesCount} battles={isFeatureEnabled("BATTLES")} memoryLock={isMemoryLockEnabled()} />
