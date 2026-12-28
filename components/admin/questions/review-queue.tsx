@@ -28,7 +28,6 @@ import { figureAlt, optionImageAlt } from "@/lib/images/question-image";
 import type { AutoCheck } from "@/lib/question-factory/auto-checks";
 import { StudioDrawer } from "@/components/admin/studio/studio-drawer";
 import { StudioField, StudioPageHeader, StudioPanel, studioControl, studioPrimaryAction, studioQuietAction } from "@/components/admin/studio/studio-page";
-import { QuestionRenderer } from "@/components/ui/domain/question-renderer";
 import { TimeSensitiveSwitch } from "@/components/admin/questions/time-sensitive-switch";
 import { ORIGIN_LABEL, STAGE_LABEL, SquareTag, stageTone } from "@/components/admin/questions/question-ui";
 import { UnderlineText, plainUnderline } from "@/components/questions/underline-text";
@@ -39,6 +38,8 @@ import { PassageSetPanel, type GetSet } from "@/components/admin/questions/passa
 import {
   AutoCheckChips,
   ApproveLabel,
+  ApproveSeenDone,
+  ApproveSeenRunning,
   KEEP_OPEN,
   PublishDone,
   PublishRunning,
@@ -50,6 +51,7 @@ import {
   publishOneByOne,
   publishTitle,
   selectionNote,
+  useStuck,
   type ApproveState,
   type PublishRun,
 } from "@/components/admin/questions/review-polish";
@@ -204,6 +206,7 @@ export function ReviewQueue({
   const [pubRun, setPubRun] = useState<PublishRun | null>(null);
   const [pubSent, setPubSent] = useState<{ ids: string[]; skipped: number }>({ ids: [], skipped: 0 });
   const pubStop = useRef(false);
+  const barRef = useRef<HTMLDivElement>(null);
   /** rows decided in this list stay (tinted) until the filters change; published rows fade out */
   const [stay, setStay] = useState<Set<string>>(new Set());
   const [leaving, setLeaving] = useState<Set<string>>(new Set());
@@ -329,7 +332,6 @@ export function ReviewQueue({
       for (const id of out.done) applyChange(id, "APPROVED");
       setFastResult(out);
       setAnnounce(`${out.done.length} approved${out.failed.length ? `, ${out.failed.length} not approved` : ""}.`);
-      if (out.failed.length === 0) setFast(null);
     }
     setIsFastRunning(false);
     router.refresh();
@@ -387,6 +389,9 @@ export function ReviewQueue({
   const showToolbar = isAdmin ? selected.size > 0 || seenIds.length > 0 || (stage === "approved" && approvedListed.length > 0) : selectedIds.length > 0;
   const pubPhase: "confirm" | "progress" | "done" = pubRun ? "done" : isFastRunning ? "progress" : "confirm";
   const pubN = pubPhase === "confirm" ? fastIds.length : pubSent.ids.length;
+  /** ADMIN-POLISH-2 item 2: Approve N you've opened — confirm → "Approving N…" (one server call) → "N approved ✓" + every refusal */
+  const seenPhase: "confirm" | "progress" | "done" = fastResult ? "done" : isFastRunning ? "progress" : "confirm";
+  const barStuck = useStuck(barRef, showToolbar);
 
   return (
     <div className="max-w-7xl space-y-4 pb-16" data-questions-review="">
@@ -432,7 +437,7 @@ export function ReviewQueue({
       />
 
       {showToolbar && (
-        <div className="sticky top-2 z-10 flex flex-wrap items-center justify-between gap-3 rounded-card bg-cl-blue-tint px-4 py-3" role="region" aria-label="Selected questions" data-review-bulk="">
+        <div ref={barRef} className={`cl-rq-bar ${barStuck ? "rounded-b-card" : "rounded-card"} flex flex-wrap items-center justify-between gap-3 px-4 py-3`} role="region" aria-label="Selected questions" data-stuck={barStuck || undefined} data-review-bulk="">
           <p className="text-body-sm text-fg">
             <span className="font-semibold" data-review-selected="">{selected.size === 0 ? "Nothing selected" : `${selected.size} selected`}</span>
             {isAdmin && selected.size > 0 && <span className="text-fg-secondary"> · {selectionNote(publishIds.length, selectedIds.length)}</span>}
@@ -636,29 +641,28 @@ export function ReviewQueue({
         open={fast !== null}
         onOpenChange={(o) => !o && closeFast()}
         dismissible={fast === "publish" || !isFastRunning}
-        title={fast === "approveSeen" ? `Approve ${fastShown} question${fastShown === 1 ? "" : "s"} you opened?` : pubPhase === "confirm" ? publishTitle(pubN) : pubPhase === "progress" ? "Publishing…" : "Publishing finished"}
+        title={fast === "approveSeen" ? (seenPhase === "confirm" ? `Approve ${fastShown} question${fastShown === 1 ? "" : "s"} you opened?` : seenPhase === "progress" ? "Approving…" : "Approving finished") : pubPhase === "confirm" ? publishTitle(pubN) : pubPhase === "progress" ? "Publishing…" : "Publishing finished"}
         className="max-w-lg"
       >
         {fast === "approveSeen" && (
-          <div className="space-y-3" data-review-fast-dialog={fast}>
-            <p className="text-body-sm text-fg-secondary">
-              Only questions you opened in the review panel during this visit. Your approval confirms all six checks for each one; questions that fail an automatic check are not approved.
-            </p>
-            {isFastRunning && <p className="text-body-sm" aria-live="polite">Approving…</p>}
+          <div className="space-y-3" data-review-fast-dialog={fast} data-approve-seen-phase={seenPhase}>
+            {seenPhase === "confirm" && (
+              <p className="text-body-sm text-fg-secondary">
+                Only questions you opened in the review panel during this visit. Your approval confirms all six checks for each one; questions that fail an automatic check are not approved.
+              </p>
+            )}
+            {seenPhase === "progress" && <ApproveSeenRunning total={fastIds.length} />}
             {fastError && <p role="alert" className="text-body-sm font-semibold text-danger-700">{fastError}</p>}
-            {fastResult && (
-              <div role="alert" className="space-y-1 text-body-sm">
-                <p className="font-semibold">
-                  {fastResult.done.length} approved · {fastResult.failed.length} not approved
-                </p>
-                <ul className="max-h-40 space-y-0.5 overflow-y-auto text-danger-700">
+            {seenPhase === "done" && fastResult && (
+              <ApproveSeenDone done={fastResult.done.length} failed={fastResult.failed.length}>
+                <ul className="max-h-40 divide-y divide-line overflow-y-auto rounded-control border border-line text-body-sm">
                   {fastResult.failed.map((f) => (
-                    <li key={f.id}>
-                      {stemOf(f.id)}: {f.message}
+                    <li key={f.id} className="px-3 py-2 text-fg">
+                      <span className="font-semibold">{stemOf(f.id)}</span>: {f.message}
                     </li>
                   ))}
                 </ul>
-              </div>
+              </ApproveSeenDone>
             )}
           </div>
         )}
@@ -672,19 +676,19 @@ export function ReviewQueue({
         )}
         {fast !== null && (
           <div className="mt-4 flex justify-end gap-2">
-            {!(fast === "publish" && pubPhase === "done") && (
-              <button type="button" onClick={fast === "publish" ? closeFast : () => setFast(null)} disabled={fast === "approveSeen" && isFastRunning} className={studioQuietAction}>
-                {fast === "publish" ? (pubPhase === "progress" ? "Close" : "Cancel") : fastResult ? "Close" : "Cancel"}
+            {(fast === "publish" ? pubPhase !== "done" : seenPhase === "confirm") && (
+              <button type="button" onClick={fast === "publish" ? closeFast : () => setFast(null)} className={studioQuietAction}>
+                {fast === "publish" && pubPhase === "progress" ? "Close" : "Cancel"}
               </button>
             )}
-            {(fast === "publish" ? pubPhase !== "progress" : !fastResult) && (
+            {(fast === "publish" ? pubPhase !== "progress" : seenPhase !== "progress") && (
               <button
                 type="button"
-                onClick={fast === "approveSeen" ? () => void runApproveSeen() : pubPhase === "done" ? closeFast : () => void runPublish()}
-                disabled={(fast === "approveSeen" && isFastRunning) || (pubPhase === "confirm" && fastIds.length === 0)}
+                onClick={fast === "approveSeen" ? (seenPhase === "done" ? () => setFast(null) : () => void runApproveSeen()) : pubPhase === "done" ? closeFast : () => void runPublish()}
+                disabled={fast === "approveSeen" ? seenPhase === "confirm" && fastIds.length === 0 : pubPhase === "confirm" && fastIds.length === 0}
                 className={studioPrimaryAction}
               >
-                {fast === "approveSeen" ? `Approve ${fastIds.length}` : pubPhase === "done" ? "Done" : `Publish ${fastIds.length}`}
+                {fast === "approveSeen" ? (seenPhase === "done" ? "Done" : `Approve ${fastIds.length}`) : pubPhase === "done" ? "Done" : `Publish ${fastIds.length}`}
               </button>
             )}
           </div>
@@ -695,6 +699,40 @@ export function ReviewQueue({
 }
 
 /** the side panel: student view, answer, explanation, auto checks; the decision for the version's stage */
+/**
+ * ADMIN-POLISH-2 item 1 (owner, 28 Dec 2026): the drawer's own, denser question view — admin only, no outer card and no
+ * "Question 1" label. Each option is one ~46 px row; the right one is green with "Correct" at the end of the same line
+ * (text, not colour alone). The student pages keep the shared QuestionRenderer.
+ */
+function ReviewQuestionView({ stem, imageUrl, options, correctKey }: { stem: string; imageUrl: string | null; options: Array<{ key: string; text: string; imageUrl?: string | null }>; correctKey: string | null }) {
+  return (
+    <div className="space-y-3" data-review-question="">
+      <div className="whitespace-pre-line text-body-lg text-fg" data-review-stem="">
+        <UnderlineText text={stem} />
+      </div>
+      <QuestionImage key={imageUrl ?? "none"} src={imageUrl} alt={figureAlt(1)} />
+      <ul aria-label="Options" className="cl-rq-options">
+        {options.map((o) => {
+          const right = o.key === correctKey;
+          return (
+            <li key={o.key} className="cl-rq-option rounded-control text-body" data-right={right || undefined} data-review-option={o.key}>
+              <span aria-hidden="true" className="cl-rq-key rounded-full text-body-sm font-semibold">
+                {o.key}
+              </span>
+              <span className="sr-only">Option {o.key}: </span>
+              <span className="cl-rq-option-body">
+                {o.text && <UnderlineText text={o.text} />}
+                <QuestionImage key={o.imageUrl ?? "none"} src={o.imageUrl ?? null} alt={optionImageAlt(o.key)} kind="option" zoom />
+              </span>
+              {right && <span className="cl-rq-correct rounded-badge text-caption font-semibold" data-review-correct="">Correct<span className="sr-only"> answer</span></span>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function ReviewPanel({
   versionId,
   getItem,
@@ -983,6 +1021,7 @@ function ReviewPanel({
         ) : undefined
       }
       wide
+      variant="review"
       footer={
         versionId && dialog !== "edit" ? (
           <div className="relative w-full space-y-1.5" data-review-footer="">
@@ -1042,16 +1081,7 @@ function ReviewPanel({
           <h3 ref={headingRef} tabIndex={-1} className="sr-only">
             Question as students see it
           </h3>
-          <QuestionRenderer
-            questionNumber={1}
-            questionText={d.stem}
-            questionImageUrl={d.imageUrl}
-            options={d.options.map((o) => ({ key: o.key, text: o.text, imageUrl: o.imageUrl }))}
-            selectedOption={null}
-            correctOption={d.correctKey ?? undefined}
-            mode="review"
-            verdict={false}
-          />
+          <ReviewQuestionView stem={d.stem} imageUrl={d.imageUrl} options={d.options} correctKey={d.correctKey} />
           {!d.correctKey && <p className="text-body-sm font-semibold text-danger-700">No answer key</p>}
           <section>
             <div className="mb-1 flex flex-wrap items-center gap-2">
@@ -1080,14 +1110,15 @@ function ReviewPanel({
             </section>
           )}
           {approvable && (
-            <fieldset className="relative rounded-card border border-line px-3 pb-2 pt-1" data-review-checklist="">
-              <legend className="px-1 text-body-sm font-semibold text-fg">Your checks</legend>
+            <fieldset className="cl-rq-checks rounded-card" data-review-checklist="">
+              <legend className="sr-only">Your checks</legend>
+              <p className="cl-rq-checks-title text-body-sm font-semibold text-fg" aria-hidden="true">Your checks</p>
               {isAdmin && (
-                <button type="button" onClick={tickAll} className="focus-ring absolute -top-6 right-3 inline-flex min-h-11 items-center gap-1.5 rounded-control bg-surface px-2 text-body-sm font-semibold text-cl-blue-text hover:bg-cl-blue-tint" data-review-tick-all="">
+                <button type="button" onClick={tickAll} className="focus-ring cl-rq-tick-all inline-flex min-h-11 items-center gap-1.5 rounded-control px-2 text-body-sm font-semibold text-cl-blue-text hover:bg-cl-blue-tint" data-review-tick-all="">
                   Tick all <kbd className="rounded-badge border border-b-2 border-line bg-surface px-1.5 text-caption font-semibold text-fg">A</kbd>
                 </button>
               )}
-              <div className="mt-2 grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+              <div className="cl-rq-checks-grid grid grid-cols-1 gap-x-4 sm:grid-cols-2">
               {QF_REVIEW_CHECKLIST_ITEMS.map((c) => (
                 <label key={c.id} title={c.label} className="flex min-h-11 cursor-pointer items-center gap-2 text-body-sm text-fg">
                   <input type="checkbox" checked={checklist[c.id] === true} onChange={(e) => setChecklist((prev) => ({ ...prev, [c.id]: e.target.checked }))} className="size-5 shrink-0" />

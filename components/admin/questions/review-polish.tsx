@@ -136,9 +136,45 @@ export function BumpCount({ value }: { value: number }) {
   );
 }
 
+/**
+ * ADMIN-POLISH-2 item 3: true while the sticky element is pinned to the top of its scroll area. The element sticks at
+ * 1 px above the scroll area's top edge, so once pinned its first pixel is clipped: the observer sees it cut off at the top.
+ * The observer's root is the nearest scrolling ancestor (in the admin shell that is #admin-content, which starts below
+ * the top bar; measured against the window the pinned bar would never look cut off).
+ */
+function scrollParent(el: HTMLElement): HTMLElement | null {
+  for (let p = el.parentElement; p; p = p.parentElement) if (/(auto|scroll)/.test(getComputedStyle(p).overflowY)) return p;
+  return null;
+}
+
+export function useStuck<T extends HTMLElement>(ref: React.RefObject<T | null>, on: boolean): boolean {
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!on || !el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setStuck(e.intersectionRatio < 1 && e.boundingClientRect.top < e.intersectionRect.top), { root: scrollParent(el), threshold: [1] });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [ref, on]);
+  return on && stuck;
+}
+
 export function Kbd({ children }: { children: React.ReactNode }) {
   return <kbd className="inline-flex min-w-6 items-center justify-center rounded-badge border border-b-2 border-line bg-surface px-1.5 text-caption font-semibold text-fg">{children}</kbd>;
 }
+
+/**
+ * ADMIN-POLISH-2 item 6 (owner, 28 Dec 2026): a passed check shows a short name; a failed one keeps the server's label and
+ * its detail (the reason, or the duplicate count with its Bank links).
+ */
+export const CHECK_CHIP_SHORT: Partial<Record<AutoCheck["id"], string>> = {
+  answer_key: "Answer key",
+  explanation: "Explanation",
+  topic_mapped: "Topic mapped",
+  no_duplicate: "No duplicate",
+  difficulty_set: "Difficulty",
+};
+export const chipLabel = (c: AutoCheck) => (c.ok ? (CHECK_CHIP_SHORT[c.id] ?? c.label) : c.label);
 
 /** the automatic checks as one row of small chips: green when passed, red (blocking) or amber with the reason */
 export function AutoCheckChips({ checks }: { checks: AutoCheck[] }) {
@@ -151,7 +187,7 @@ export function AutoCheckChips({ checks }: { checks: AutoCheck[] }) {
           data-check={c.ok ? "ok" : c.blocking ? "blocking" : "warning"}
         >
           <span aria-hidden="true">{c.ok ? "✓" : "✕"}</span>
-          <span>{c.label}</span>
+          <span>{chipLabel(c)}</span>
           {!c.ok && <span className="font-normal">· {c.chip ?? c.reason}</span>}
           {!c.ok && c.matchIds && c.matchIds.length > 0 && <MatchLinks ids={c.matchIds} />}
           <span className="sr-only">{c.ok ? " passed" : c.blocking ? " failed, blocks approval" : " warning"}</span>
@@ -248,6 +284,58 @@ export function PublishRunning({ answered, total }: { answered: number; total: n
       <div className="mt-4 h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Published so far" aria-valuemin={0} aria-valuemax={total} aria-valuenow={answered} aria-valuetext={`${answered} of ${total}`}>
         <div className="h-full origin-left bg-cl-blue motion-safe:transition-transform motion-safe:duration-(--dur-enter) motion-safe:ease-standard" style={{ transform: `scaleX(${p})` }} />
       </div>
+    </div>
+  );
+}
+
+/**
+ * ADMIN-POLISH-2 item 2 (owner, 28 Dec 2026): "Approve N you've opened" is ONE server call (qfApproveAllSeenAction: the
+ * server checks each id and answers once, at the end). So step 2 shows a turning ring and "Approving N…" — no counter and
+ * no bar, because nothing real could move them before that one answer arrives.
+ */
+export function ApproveSeenRunning({ total }: { total: number }) {
+  return (
+    <div className="flex items-center gap-4" data-approve-seen-step="progress">
+      <svg viewBox="0 0 64 64" className="size-16 shrink-0" aria-hidden="true">
+        <circle cx="32" cy="32" r={RING_R} fill="none" strokeWidth="6" className="stroke-line" />
+        <circle cx="32" cy="32" r={RING_R} fill="none" strokeWidth="6" strokeLinecap="round" className="origin-center stroke-cl-blue motion-safe:animate-spin" strokeDasharray={RING_C} strokeDashoffset={RING_C * 0.72} />
+      </svg>
+      <div className="min-w-0" role="status">
+        <p className="text-h3 font-semibold text-fg" data-approve-seen-count="">
+          Approving {total}…
+        </p>
+        <p className="text-body-sm text-fg-secondary">The server checks each question. The result shows here when it answers.</p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * step 3 of "Approve N you've opened": "N approved ✓", then how many were not approved; `children` is the list of those
+ * questions with their reasons (rendered by review-queue.tsx with its shared stemOf, gate UNDERLINE-RENDER U-07)
+ */
+export function ApproveSeenDone({ done, failed, children }: { done: number; failed: number; children?: React.ReactNode }) {
+  return (
+    <div className="space-y-3" data-approve-seen-step="done">
+      <div className="flex items-center gap-4">
+        <span className={`flex size-16 shrink-0 items-center justify-center rounded-full ${done ? "bg-success-50 text-success-700" : "bg-ink-100 text-fg-secondary"}`} aria-hidden="true">
+          <Check className="cl-tick-pop size-8" strokeWidth={2.4} />
+        </span>
+        <div>
+          <p className="text-body-lg font-semibold text-fg" data-approve-seen-result="">
+            {done} approved{done ? " ✓" : ""}
+          </p>
+          <p className="text-body-sm text-fg-secondary">{done ? `${plural(done, "It is", "They are")} ready to publish.` : "Nothing was approved."}</p>
+        </div>
+      </div>
+      {failed > 0 && (
+        <div className="space-y-2" data-approve-seen-failed="">
+          <p className="rounded-control bg-warning-50 px-3 py-2 text-body-sm text-warning-800">
+            <span className="font-semibold">{failed} could not be approved.</span> Nothing changed for {plural(failed, "it", "them")}.
+          </p>
+          {children}
+        </div>
+      )}
     </div>
   );
 }

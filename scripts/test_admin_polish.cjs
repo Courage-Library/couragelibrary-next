@@ -21,6 +21,10 @@
  *         path; an error puts the button back (never a success state); key A runs the same flow
  *   AP-08 drawer: one-row footer (‹ › with K / J tooltips, Edit, Reject, Send for review, Approve & next), the hint
  *         line, no "Answer: Option X" line, no "Not answered" chip, skeleton (never "Loading…"), short labels for all 6
+ *   ADMIN-POLISH-2 (owner, 28 Dec 2026), in AP-08 / AP-09 / AP-11: the drawer's own dense question view (no outer card, no
+ *         "Question 1", options ~46 px with "Correct" on the same line), "Your checks" title + Tick all in one row INSIDE
+ *         the box; AP-11: "Approve N you've opened" stays ONE qfApproveAllSeenAction call with a 3-step dialog and no
+ *         counter, the sticky toolbar is opaque with a shadow when pinned, the drawer ≤ 760 px, short passed-check chips
  *   AP-10 admin-polish.css (owner #175 B): imported by the admin layout only (+ fixtures); every selector in the admin
  *         scope; tokens only; keyframes cl-*; only @media (forced-colors: active) and (prefers-reduced-motion:
  *         no-preference); no @import / @layer / @supports
@@ -99,6 +103,7 @@ const F = {
   sheet: 'app/(site)/admin/admin-polish.css',
   checkbox: 'components/ui/checkbox.tsx',
   renderer: 'components/ui/domain/question-renderer.tsx',
+  drawer: 'components/admin/studio/studio-drawer.tsx',
 };
 const SRC = Object.fromEntries(Object.entries(F).map(([k, f]) => [k, read(f)]));
 const polish = (src = SRC.polish) => loader({}, { [F.polish]: src })(F.polish);
@@ -346,7 +351,16 @@ function ruleDrawer(review, renderer) {
   assert(/sm:flex-nowrap/.test(footer) && footer.indexOf('data-review-prev') < footer.indexOf('setDialog("edit")') && footer.indexOf('setDialog("edit")') < footer.indexOf('setDialog("reject")'), 'footer order / one row');
   assert(review.includes('"Tick your 6 checks, or press A · J/K next/previous · R reject"') && /data-review-hint=""/.test(footer), 'hint line');
   assert(!/>Answer<\/h3>/.test(panel) && !/`Option \$\{d\.correctKey\}`/.test(panel), 'the duplicate Answer line is back');
-  assert(/mode="review"\s+verdict=\{false\}/.test(panel), 'the Not answered chip shows');
+  // ADMIN-POLISH-2 item 1: the drawer shows its own admin view — no student card, no "Question 1", no verdict chip
+  assert(/<ReviewQuestionView stem=\{d\.stem\} imageUrl=\{d\.imageUrl\} options=\{d\.options\} correctKey=\{d\.correctKey\} \/>/.test(panel) && !/<QuestionRenderer\b/.test(rv) && !/Not answered/.test(rv), 'the drawer does not use the dense admin view');
+  const view = rv.slice(rv.indexOf('function ReviewQuestionView('), rv.indexOf('function ReviewPanel('));
+  assert(view && !/<article\b|rounded-card|Question \{|questionNumber/.test(view), 'the admin view has a card or a "Question 1" label');
+  const li = view.slice(view.indexOf('<li '), view.indexOf('</li>') + 5);
+  assert(/className="cl-rq-option rounded-control text-body" data-right=\{right \|\| undefined\}/.test(li) && /\{right && <span className="cl-rq-correct[^"]*" data-review-correct="">Correct<span className="sr-only"> answer<\/span><\/span>\}/.test(li), '"Correct" is not on the option\'s own line');
+  assert(/<span className="sr-only">Option \{o\.key\}: <\/span>/.test(li) && /<UnderlineText text=\{o\.text\} \/>/.test(li) && /<UnderlineText text=\{stem\} \/>/.test(view), 'option / stem text not via the shared renderer');
+  // item 4: the title and Tick all share one row inside the box; the legend stays for screen readers
+  const box = panel.slice(panel.indexOf('<fieldset className="cl-rq-checks'), panel.indexOf('</fieldset>'));
+  assert(/<legend className="sr-only">Your checks<\/legend>/.test(box) && /<p className="cl-rq-checks-title[^"]*" aria-hidden="true">Your checks<\/p>/.test(box) && /className="focus-ring cl-rq-tick-all /.test(box) && !/-top-6|absolute/.test(box) && /cl-rq-checks-grid/.test(box), 'Your checks: header not inside the box');
   assert(/\{review && verdict && skipped && <Badge tone="neutral">Not answered<\/Badge>\}/.test(renderer) && /verdict = true,/.test(renderer), 'the renderer default changed (students)');
   assert(/\{!item && !loadError && versionId && <ReviewBodySkeleton \/>\}/.test(panel) && !/Loading…<\/p>/.test(panel), 'Loading… instead of the skeleton');
   assert(/versionId && dialog !== "edit" \? \(/.test(footer), 'the footer disappears while the next question loads');
@@ -358,6 +372,38 @@ function ruleDrawer(review, renderer) {
   assert(/\{CHECK_SHORT\[c\.id\]\}/.test(panel) && /sm:grid-cols-2/.test(panel), 'checks not in a 2-column grid with short labels');
   assert(/<AutoCheckChips checks=\{item\.checks\} \/>/.test(panel), 'automatic checks not chips');
   return 'footer one row, hint, no Answer line / Not answered, skeleton, 6 short labels';
+}
+
+// ------------------------------------------------------------------------------------------------------------- AP-11
+/** ADMIN-POLISH-2 items 2, 3, 5, 6 */
+function rulePolish2(review, polishSrc, sheet, drawer) {
+  const rv = code(review);
+  // item 2: still ONE qfApproveAllSeenAction call for the batch; the dialog stays open on its done step
+  const run = body(rv, 'const runApproveSeen = async () =>');
+  assert((rv.match(/qfApproveAllSeenAction\(/g) || []).length === 1 && /await qfApproveAllSeenAction\(ids, reviewSessionId\)/.test(run), 'approve-seen is not one existing call');
+  assert(!/setFast\(null\)/.test(run), 'the dialog closes before showing its result');
+  assert(/const seenPhase: "confirm" \| "progress" \| "done" = fastResult \? "done" : isFastRunning \? "progress" : "confirm";/.test(rv), 'approve-seen steps');
+  assert(/\{seenPhase === "progress" && <ApproveSeenRunning total=\{fastIds\.length\} \/>\}/.test(rv) && /<ApproveSeenDone done=\{fastResult\.done\.length\} failed=\{fastResult\.failed\.length\}>/.test(rv), 'approve-seen steps not shown');
+  const pc = code(polishSrc);
+  const ring = pc.slice(pc.indexOf('export function ApproveSeenRunning('), pc.indexOf('export function ApproveSeenDone('));
+  assert(ring && !/progressbar|aria-valuenow|answered|setInterval|setTimeout/.test(ring), 'approve-seen shows a counter it cannot know');
+  // item 3: the toolbar is an opaque sticky bar with a shadow when pinned
+  assert(/<div ref=\{barRef\} className=\{`cl-rq-bar \$\{barStuck \? "rounded-b-card" : "rounded-card"\}/.test(rv) && /data-stuck=\{barStuck \|\| undefined\}/.test(rv) && !/sticky top-2/.test(rv), 'toolbar not the sticky bar');
+  const bar = sheet.slice(sheet.indexOf('[data-admin-shell] .cl-rq-bar:not('), sheet.indexOf('}', sheet.indexOf('[data-admin-shell] .cl-rq-bar:not(')));
+  assert(/position: sticky;/.test(bar) && /top: calc\(-1px - clamp\(16px, \(100vw - 639px\) \* 1000, 24px\)\);/.test(bar) && /background-color: var\(--color-cl-blue-tint\);/.test(bar) && !/transparent|color-mix|opacity/.test(bar), 'toolbar not opaque / not sticky at the top');
+  assert(/\.cl-rq-bar\[data-stuck\]:not\(\[data-student-preview\] \*\) \{\s+box-shadow: var\(--shadow-e2\);/.test(sheet), 'no shadow when pinned');
+  assert(/e\.intersectionRatio < 1 && e\.boundingClientRect\.top < e\.intersectionRect\.top/.test(code(polishSrc)), 'pinned is not "cut off at the top"');
+  assert(/\{ root: scrollParent\(el\), threshold: \[1\] \}/.test(code(polishSrc)) && /overflowY\)\) return p;/.test(code(polishSrc)), 'the observer measures against the window, not the scroll area (#admin-content)');
+  // item 5: the review drawer ≤ 760 px, full width on a phone
+  assert(/\bwide\s+variant="review"/.test(rv) && /data-drawer-variant=\{variant\}/.test(drawer), 'review drawer not marked');
+  assert(/dialog\[data-drawer-variant="review"\]:not\(\[data-student-preview\] \*\) \{\s+width: min\(760px, 100vw\);\s+max-width: 100vw;/.test(sheet), 'drawer width (and the full width on a phone)');
+  // item 1 (CSS): options at least 46 px
+  assert(/\.cl-rq-option:not\(\[data-student-preview\] \*\) \{[^}]*min-height: 46px;[^}]*padding: 8px 14px;/.test(sheet), 'option rows');
+  // item 6: exactly the owner's five short names
+  const want = { answer_key: 'Answer key', explanation: 'Explanation', topic_mapped: 'Topic mapped', no_duplicate: 'No duplicate', difficulty_set: 'Difficulty' };
+  const map = polishSrc.slice(polishSrc.indexOf('export const CHECK_CHIP_SHORT'), polishSrc.indexOf('};', polishSrc.indexOf('export const CHECK_CHIP_SHORT')));
+  for (const [k, v] of Object.entries(want)) assert(map.includes(`  ${k}: "${v}",`), `short chip ${k}`);
+  return 'one approve-seen call, 3 steps, no counter; opaque sticky bar + shadow; drawer 760 px; 46 px options; 5 short chips';
 }
 
 // ------------------------------------------------------------------------------------------------------------- AP-09
@@ -382,7 +428,21 @@ function ruleRendered(src) {
   assert(/aria-busy="true"/.test(sk) && (sk.match(/h-12 w-full/g) || []).length === 4 && !/Loading…/.test(sk), 'skeleton');
   const chips = html(React.createElement(p.AutoCheckChips, { checks: [{ id: 'k', label: 'Answer key set', ok: true, blocking: true, reason: '' }, { id: 'o', label: 'Four options', ok: false, blocking: true, reason: 'Only 3 options.' }] }));
   assert(/data-check="ok"/.test(chips) && /data-check="blocking"/.test(chips) && /· Only 3 options\./.test(chips) && /failed, blocks approval/.test(chips), 'chips');
-  return 'approve ×3, progress, done, stop, skeleton, chips';
+  // ADMIN-POLISH-2 item 2: one server call → a turning ring and "Approving N…" (no counter, no bar), then "N approved ✓"
+  const seenRun = html(React.createElement(p.ApproveSeenRunning, { total: 7 }));
+  assert(/data-approve-seen-count="">Approving 7…</.test(seenRun) && /motion-safe:animate-spin/.test(seenRun) && !/role="progressbar"| of \d|aria-valuenow/.test(seenRun), `approve-seen progress ${seenRun}`);
+  const seenDone = html(React.createElement(p.ApproveSeenDone, { done: 3, failed: 1 }, React.createElement('ul', { 'data-list': '' })));
+  assert(/data-approve-seen-result="">3 approved ✓</.test(seenDone) && /1 could not be approved\./.test(seenDone) && /<ul data-list="">/.test(seenDone) && /They are ready to publish\./.test(seenDone), 'approve-seen done');
+  const seenNone = html(React.createElement(p.ApproveSeenDone, { done: 0, failed: 2 }));
+  assert(/>0 approved</.test(seenNone) && /Nothing was approved\./.test(seenNone) && /Nothing changed for them\./.test(seenNone), 'approve-seen nothing approved');
+  // item 6: passed checks show a short name; a failed one keeps the server's label and detail
+  const short = html(React.createElement(p.AutoCheckChips, { checks: [
+    { id: 'answer_key', label: 'Answer key present', ok: true, blocking: true, reason: '' },
+    { id: 'explanation', label: 'Explanation written', ok: false, blocking: true, reason: 'No explanation is stored.' },
+    { id: 'difficulty_set', label: 'Difficulty set', ok: true, blocking: true, reason: '' },
+  ] }));
+  assert(/<span>Answer key<\/span>/.test(short) && /<span>Difficulty<\/span>/.test(short) && /<span>Explanation written<\/span>/.test(short) && /· No explanation is stored\./.test(short), `short chips ${short}`);
+  return 'approve ×3, progress, done, stop, skeleton, chips; approve-seen ring + done; short chips';
 }
 
 (async () => {
@@ -461,16 +521,38 @@ function ruleRendered(src) {
     await fires(() => ruleApprove(swap(SRC.review, '    if (approveState !== "idle") return; // one approval', '    // one approval')), 'double click');
     return note;
   });
-  await test('AP-08 drawer: one-row footer + hint, no duplicate answer / Not answered, skeleton, short labels', async () => {
+  await test('AP-08 drawer: dense admin view (no card, no "Question 1", Correct on the line), checks header inside, one-row footer + hint, skeleton, short labels', async () => {
     const note = ruleDrawer(SRC.review, SRC.renderer);
-    await fires(() => ruleDrawer(swap(SRC.review, 'mode="review"\n            verdict={false}', 'mode="review"'), SRC.renderer), 'Not answered shown');
+    await fires(() => ruleDrawer(swap(SRC.review, '<ReviewQuestionView stem={d.stem} imageUrl={d.imageUrl} options={d.options} correctKey={d.correctKey} />', '<QuestionRenderer questionNumber={1} questionText={d.stem} options={d.options} selectedOption={null} mode="review" />'), SRC.renderer), 'student card back');
+    await fires(() => ruleDrawer(swap(SRC.review, '<div className="space-y-3" data-review-question="">', '<div className="space-y-3 rounded-card border border-line p-4" data-review-question="">'), SRC.renderer), 'outer card');
+    await fires(() => ruleDrawer(swap(SRC.review, '              {right && <span className="cl-rq-correct', '              </li>\n              {right && <span className="cl-rq-correct'), SRC.renderer), 'Correct on its own line');
+    await fires(() => ruleDrawer(swap(SRC.review, 'className="focus-ring cl-rq-tick-all ', 'className="focus-ring absolute -top-6 right-3 cl-rq-tick-all '), SRC.renderer), 'Tick all on the border');
+    await fires(() => ruleDrawer(swap(SRC.review, '<legend className="sr-only">Your checks</legend>', ''), SRC.renderer), 'no legend');
     await fires(() => ruleDrawer(swap(SRC.review, '{!item && !loadError && versionId && <ReviewBodySkeleton />}', '{!item && !loadError && versionId && <p>Loading…</p>}'), SRC.renderer), 'Loading…');
     await fires(() => ruleDrawer(SRC.review, swap(SRC.renderer, 'verdict = true,', 'verdict = false,')), 'student default changed');
+    return note;
+  });
+  await test('AP-11 ADMIN-POLISH-2: one approve-seen call in 3 steps (no counter), opaque sticky toolbar + shadow, drawer ≤ 760 px, short chips', async () => {
+    const args = (r = SRC.review, pl = SRC.polish, sh = SRC.sheet, dr = SRC.drawer) => rulePolish2(r, pl, sh, dr);
+    const note = args();
+    await fires(() => args(swap(SRC.review, 'const res = (await qfApproveAllSeenAction(ids, reviewSessionId).catch(() => null)) as Res | null;', 'const res = null as Res | null;\n    for (const one of ids) await qfApproveAllSeenAction([one], reviewSessionId);')), 'one call per question');
+    await fires(() => args(swap(SRC.review, '      setFastResult(out);\n', '      setFastResult(out);\n      if (out.failed.length === 0) setFast(null);\n')), 'closes before the result');
+    await fires(() => args(undefined, swap(SRC.polish, '    <div className="flex items-center gap-4" data-approve-seen-step="progress">', '    <div className="flex items-center gap-4" data-approve-seen-step="progress" role="progressbar" aria-valuenow={0}>')), 'a counter');
+    await fires(() => args(undefined, undefined, swap(SRC.sheet, '  top: calc(-1px - clamp(16px, (100vw - 639px) * 1000, 24px));\n  z-index: 10;\n  background-color: var(--color-cl-blue-tint);', '  top: calc(-1px - clamp(16px, (100vw - 639px) * 1000, 24px));\n  z-index: 10;\n  background-color: color-mix(in srgb, var(--color-cl-blue-tint) 80%, transparent);')), 'see-through bar');
+    await fires(() => args(undefined, undefined, swap(SRC.sheet, '  box-shadow: var(--shadow-e2);\n}', '}')), 'no shadow');
+    await fires(() => args(undefined, undefined, swap(SRC.sheet, 'width: min(760px, 100vw);', 'width: 760px;')), 'not full width on a phone');
+    await fires(() => args(undefined, undefined, swap(SRC.sheet, '  max-width: 100vw;\n', '')), 'the dialog cap left on a phone');
+    await fires(() => args(undefined, swap(SRC.polish, '  difficulty_set: "Difficulty",', '  difficulty_set: "Difficulty set",')), 'long chip');
+    await fires(() => args(undefined, undefined, undefined, swap(SRC.drawer, '      data-drawer-variant={variant}\n', '')), 'drawer not marked');
+    await fires(() => args(undefined, swap(SRC.polish, '{ root: scrollParent(el), threshold: [1] }', '{ threshold: [1] }')), 'measured against the window');
+    await fires(() => args(undefined, undefined, swap(SRC.sheet, 'top: calc(-1px - clamp(16px, (100vw - 639px) * 1000, 24px));', 'top: -1px;')), 'stops below the scroll area padding (rows show above it)');
     return note;
   });
   await test('AP-09 rendered states (react-dom/server): approve ×3, progress, done + failures, stop note, skeleton, chips', async () => {
     const note = ruleRendered(SRC.polish);
     await fires(() => ruleRendered(swap(SRC.polish, '{answered} of {total}', '{total} of {total}')), 'counter shows the total');
+    await fires(() => ruleRendered(swap(SRC.polish, '          Approving {total}…', '          0 of {total}')), 'a fake counter');
+    await fires(() => ruleRendered(swap(SRC.polish, 'export const chipLabel = (c: AutoCheck) => (c.ok ? (CHECK_CHIP_SHORT[c.id] ?? c.label) : c.label);', 'export const chipLabel = (c: AutoCheck) => CHECK_CHIP_SHORT[c.id] ?? c.label;')), 'failure loses its label');
     return note;
   });
 

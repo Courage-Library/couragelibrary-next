@@ -169,7 +169,9 @@ const fixtureItem = async (versionId: string, reviewSessionId?: string) => {
       detail: {
         ...r,
         stem,
-        options: opts.map((text, k) => ({ key: "ABCD"[k], text })),
+        // ADMIN-POLISH-2: the 4th question carries a figure and an option-B image (the drawer must show both)
+        imageUrl: i === 3 ? pic("d") : null,
+        options: opts.map((text, k) => ({ key: "ABCD"[k], text, imageUrl: i === 3 && k === 1 ? pic("e") : null })),
         correctKey: key,
         explanationMd: expl,
         authoringMetadata: { clientRef: `q${i + 1}`, sourceType: "ORIGINAL" },

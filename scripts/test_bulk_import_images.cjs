@@ -413,7 +413,13 @@ function ruleScreens(files = {}) {
     assert(!/<img\b/.test(s), `${what} (${f}) has its own <img>`);
   }
   const review = code(get('components/admin/questions/review-queue.tsx'));
-  assert(/questionImageUrl=\{d\.imageUrl\}/.test(review) && /imageUrl: o\.imageUrl \}\)\)\}/.test(review), 'the Review panel does not pass the images');
+  // ADMIN-POLISH-2 (owner OK 28 Dec, #175): the drawer draws the question itself (ReviewQuestionView) with QuestionImage
+  assert(
+    /<ReviewQuestionView stem=\{d\.stem\} imageUrl=\{d\.imageUrl\} options=\{d\.options\}/.test(review) &&
+      /<QuestionImage key=\{imageUrl \?\? "none"\} src=\{imageUrl\} alt=\{figureAlt\(1\)\} \/>/.test(review) &&
+      /<QuestionImage key=\{o\.imageUrl \?\? "none"\} src=\{o\.imageUrl \?\? null\} alt=\{optionImageAlt\(o\.key\)\} kind="option" zoom \/>/.test(review),
+    'the Review panel does not pass the images',
+  );
   const svc = get('services/question-factory/admin-question-factory.service.ts');
   assert(/imageUrl: o\.option_image_url \?\? null/.test(svc) && /imageUrl: data\.question_image_url \?\? null/.test(svc), 'the Review panel does not read the images');
   // an option that can be tapped has its enlarge button NEXT to the control, never inside it
@@ -558,7 +564,8 @@ async function ruleEdit(files = {}) {
     const n = ruleScreens();
     const c = await controls(async (f) => ruleScreens(f), [
       ['practice options without images', 'components/practice/practice-runner.tsx', '<QuestionImage key={o.imageUrl', '<span key={o.imageUrl'],
-      ['the Review panel without the figure', 'components/admin/questions/review-queue.tsx', 'questionImageUrl={d.imageUrl}', ''],
+      ['the Review panel without the figure', 'components/admin/questions/review-queue.tsx', '<QuestionImage key={imageUrl ?? "none"} src={imageUrl} alt={figureAlt(1)} />', ''],
+      ['the Review panel without the option images', 'components/admin/questions/review-queue.tsx', '<QuestionImage key={o.imageUrl ?? "none"} src={o.imageUrl ?? null} alt={optionImageAlt(o.key)} kind="option" zoom />', ''],
       ['a raw <img> is back', 'components/practice/report-question-button.tsx', 'export function ReportQuestionButton', 'export const Extra = (question: { imageUrl: string }) => <img src={question.imageUrl} alt="" />;\nexport function ReportQuestionButton'],
       ['the image shrinks when chosen', 'components/assessment/question-options.tsx', 'hasImage && "pr-16 sm:pr-16",', ''],
       ['enlarge inside the radio button', 'components/assessment/question-options.tsx', '<EnlargeImageButton', '<span /><EnlargeImageButton'],

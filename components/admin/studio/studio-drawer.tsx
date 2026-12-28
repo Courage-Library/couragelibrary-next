@@ -8,7 +8,7 @@ import { X } from "lucide-react";
  * <dialog> (focus trapped, Esc closes, background inert), labelled by its title, 48 px close button (ADMIN-UX-5), scrolls on its
  * own. Opening / closing is controlled by the parent (`open` + `onClose`).
  */
-export function StudioDrawer({ open, onClose, title, titleAside, subtitle, children, footer, wide = false }: { open: boolean; onClose: () => void; title: string; /** beside the title, same row ("12 of 196") */ titleAside?: React.ReactNode; subtitle?: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode; wide?: boolean }) {
+export function StudioDrawer({ open, onClose, title, titleAside, subtitle, children, footer, wide = false, variant }: { open: boolean; onClose: () => void; title: string; /** beside the title, same row ("12 of 196") */ titleAside?: React.ReactNode; subtitle?: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode; wide?: boolean; /** a hook for a page's own admin stylesheet (e.g. "review": app/(site)/admin/admin-polish.css) */ variant?: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useRef(`studio-drawer-${Math.random().toString(36).slice(2, 9)}`).current;
   useEffect(() => {
@@ -27,6 +27,7 @@ export function StudioDrawer({ open, onClose, title, titleAside, subtitle, child
       }}
       className={`m-0 ml-auto h-dvh max-h-none ${wide ? "w-[min(56rem,100vw)]" : "w-[min(40rem,100vw)]"} bg-surface p-0 text-fg backdrop:bg-ink-950/50`}
       data-studio-drawer=""
+      data-drawer-variant={variant}
     >
       {open && (
         <div className="flex h-full flex-col">

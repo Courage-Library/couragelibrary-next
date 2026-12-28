@@ -18,6 +18,12 @@
  *   E-7 J on a slow read: the skeleton (question + 4 options) inside the body while the header and footer stay; the
  *       read-ahead of the neighbours carries no review session (no viewed mark); K reads with the session
  *   E-8 checkbox §19 computed styles (20 px, 6 px, #858C9C, blue when ticked, focus glow); staff view: no Tick all, no Publish
+ *   E-10 ADMIN-POLISH-2 (owner, 28 Dec 2026): at 1920×1080 the header, question, 4 options, explanation, check chips and
+ *         the 6 checks are all visible without scrolling (bounding boxes inside the drawer body; footer visible) for a
+ *         plain and an imported question; options ~46 px with "Correct" on the same line; no card, no "Question 1";
+ *         "Your checks" title + Tick all inside the box; drawer 760 px (full width on a phone); short passed chips;
+ *         the sticky toolbar pinned: opaque, shadow, nothing of the list above or behind it; "Approve N you've opened":
+ *         ONE call, confirm → "Approving N…" (no counter) → "N approved ✓" + the refusal with its reason
  *   E-9 reduced motion: no slide / fade transitions; nothing sent off the machine
  * Run: node scripts/live/test_admin_polish_pages.cjs [http://localhost:3111] [--shots=<dir outside the repo>] [--channel=msedge]
  */
@@ -76,6 +82,8 @@ function classify(body) {
     page.on('request', (r) => {
       if (!isLocal(r.url())) external++;
     });
+    // the fixture's picture links are made up: a small drawing stands in for each (as in the STEP3-ALIGN pages test)
+    await page.route('**/media/questions/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="90" fill="none" stroke="#333" stroke-width="3"><path d="M10 80 60 10l50 70zM35 45h50M60 80 35 45M60 80l25-35"/></svg>' }));
     await page.route('**/dev/questions-fixture**', async (route) => {
       const req = route.request();
       if (req.method() !== 'POST' || !req.headers()['next-action']) return route.continue();
@@ -309,6 +317,146 @@ function classify(body) {
       const l1280 = await open('review', { viewport: { width: 1280, height: 800 } });
       await shot(l1280.page, '16-list-1280');
       await l1280.ctx.close();
+    }
+    // ------------------------------------------------------------------------------------------------ E-10 ADMIN-POLISH-2
+    {
+      /** every part's box inside the drawer body's visible area (scrollTop 0) and the footer inside the window */
+      const fits = (page) =>
+        page.evaluate(() => {
+          const dlg = document.querySelector('dialog[open]');
+          const bodyEl = dlg.querySelector('[data-review-panel]').closest('.overflow-y-auto');
+          const b = bodyEl.getBoundingClientRect();
+          const box = (sel) => [...dlg.querySelectorAll(sel)].map((e) => e.getBoundingClientRect());
+          const parts = {
+            header: box('[data-review-position], [data-review-tags]'),
+            stem: box('[data-review-stem]'),
+            options: box('[data-review-option]'),
+            explanation: [...dlg.querySelectorAll('[data-review-panel] section')].filter((x) => /Explanation/.test(x.textContent)).map((e) => e.getBoundingClientRect()),
+            chips: box('[data-review-checks]'),
+            checks: box('[data-review-checklist]'),
+          };
+          const out = {};
+          for (const [k, rs] of Object.entries(parts)) out[k] = rs.length > 0 && rs.every((r) => r.height > 0 && r.top >= (k === 'header' ? 0 : b.top - 0.5) && r.bottom <= (k === 'header' ? b.top : b.bottom + 0.5));
+          const f = dlg.querySelector('[data-review-footer]').getBoundingClientRect();
+          out.footer = f.bottom <= window.innerHeight + 0.5 && f.top >= b.bottom - 0.5;
+          out.options4 = parts.options.length === 4;
+          out.labels6 = [...dlg.querySelectorAll('[data-review-checklist] label')].filter((l) => { const r = l.getBoundingClientRect(); return r.bottom <= b.bottom + 0.5; }).length === 6;
+          out.scrollTop = bodyEl.scrollTop;
+          out.room = Math.round(b.bottom - Math.max(...Object.values(parts).flat().map((r) => r.bottom)));
+          return out;
+        });
+      const big = await open('review-panel', { viewport: { width: 1920, height: 1080 } });
+      const f600 = await fits(big.page);
+      check('E-10 1920×1080 plain question: header, question, 4 options, explanation, chips, 6 checks, footer — no scrolling', Object.entries(f600).every(([k, v]) => (k === 'scrollTop' ? v === 0 : k === 'room' ? v >= 0 : v === true)), f600);
+      await shot(big.page, '20-drawer-1920x1080');
+      const geo = await big.page.evaluate(() => {
+        const dlg = document.querySelector('dialog[open]');
+        const rows = [...dlg.querySelectorAll('[data-review-option]')].map((li) => { const r = li.getBoundingClientRect(); const t = li.querySelector('[data-review-correct]'); const k = li.querySelector('[aria-hidden="true"]').getBoundingClientRect(); const tr = t && t.getBoundingClientRect(); return { h: Math.round(r.height), right: li.hasAttribute('data-right'), tag: tr ? { inRow: tr.top >= r.top && tr.bottom <= r.bottom, sameLine: Math.abs((tr.top + tr.bottom) / 2 - (k.top + k.bottom) / 2) <= 3, atEnd: r.right - tr.right <= 20 } : null }; });
+        const box = dlg.querySelector('[data-review-checklist]').getBoundingClientRect();
+        const title = dlg.querySelector('[data-review-checklist] .cl-rq-checks-title').getBoundingClientRect();
+        const tick = dlg.querySelector('[data-review-tick-all]').getBoundingClientRect();
+        const chips = [...dlg.querySelectorAll('[data-review-checks] [data-check="ok"]')].map((c) => c.textContent.replace(/passed/, '').replace(/[✓\s]+/g, ' ').trim());
+        return { rows, inside: title.top >= box.top + 1 && tick.top >= box.top + 1 && tick.right <= box.right, oneRow: Math.abs((title.top + title.bottom) / 2 - (tick.top + tick.bottom) / 2) <= 4, tickRight: tick.left > title.right, width: Math.round(dlg.getBoundingClientRect().width), card: dlg.querySelectorAll('[data-review-panel] article').length, q1: /Question 1/.test(dlg.querySelector('[data-review-panel]').textContent), chips };
+      });
+      check('E-10 options ~46 px; "Correct" on the right option\'s own line, at its end; no card, no "Question 1"', geo.rows.length === 4 && geo.rows.every((r) => r.h >= 44 && r.h <= 48) && geo.rows.filter((r) => r.tag).length === 1 && geo.rows.every((r) => !r.tag || (r.right && r.tag.inRow && r.tag.sameLine && r.tag.atEnd)) && geo.card === 0 && !geo.q1, geo);
+      check('E-10 "Your checks": title left and "Tick all A" right in one row, inside the box', geo.inside && geo.oneRow && geo.tickRight, geo);
+      check('E-10 drawer 760 px at 1920; passed chips short ("Answer key", "Explanation", "Topic mapped", "No duplicate", "Difficulty")', geo.width === 760 && ['Answer key', 'Explanation', 'Topic mapped', 'No duplicate', 'Difficulty'].every((c) => geo.chips.includes(c)) && geo.chips.length === 5, { width: geo.width, chips: geo.chips });
+      // the imported question: AI-written explanation, a past-paper tag and the amber Hindi warning chip
+      await big.page.keyboard.press('j');
+      await big.page.waitForFunction(() => /What is 35%/.test(document.querySelector('[data-review-panel]')?.textContent || ''), null, { timeout: 15000 });
+      await big.page.keyboard.press('j');
+      await big.page.waitForFunction(() => /Find the next term/.test(document.querySelector('[data-review-panel]')?.textContent || ''), null, { timeout: 15000 });
+      await big.page.waitForTimeout(500);
+      const f602 = await fits(big.page);
+      check('E-10 1920×1080 imported question (AI explanation, PYQ tag, warning chip): all visible without scrolling', Object.entries(f602).every(([k, v]) => (k === 'scrollTop' ? v === 0 : k === 'room' ? v >= 0 : v === true)), f602);
+      await shot(big.page, '21-drawer-1920x1080-imported');
+      await big.ctx.close();
+      const mid = await open('review-panel', { viewport: { width: 1366, height: 768 } });
+      await shot(mid.page, '22-drawer-1366x768');
+      await mid.ctx.close();
+      const phone = await open('review-panel', { viewport: { width: 375, height: 812 } });
+      const pw = await phone.page.evaluate(() => Math.round(document.querySelector('dialog[open]').getBoundingClientRect().width));
+      check('E-10 the drawer is the full width on a phone (375 px)', pw === 375, pw);
+      await phone.ctx.close();
+
+      // images: the 4th fixture question has a figure and an option-B image; both render in the drawer (BULK-IMPORT-IMAGES I-09)
+      const im = await open('review-panel', { viewport: { width: 1366, height: 768 } });
+      for (const want of [/What is 35%/, /Find the next term/, /An article marked/]) {
+        await im.page.keyboard.press('j');
+        await im.page.waitForFunction((src) => new RegExp(src).test(document.querySelector('[data-review-panel]')?.textContent || ''), want.source, { timeout: 15000 });
+      }
+      await im.page.waitForFunction(() => [...document.querySelectorAll('dialog[open] [data-review-question] img')].filter((i) => i.complete && i.naturalWidth > 0).length >= 2, null, { timeout: 15000 }).catch(() => {});
+      await im.page.waitForFunction(() => document.getAnimations().every((x) => x.playState !== 'running'), null, { timeout: 15000 }).catch(() => {}); // J slides the next question in
+      const settled = await im.page.evaluate(() => { const d = document.querySelector('dialog[open]'); const b = d.querySelector('[data-review-panel]').closest('.overflow-y-auto'); return b.scrollWidth <= b.clientWidth; });
+      const pics = await im.page.evaluate(() => {
+        const q = document.querySelector('dialog[open] [data-review-question]');
+        const ok = (i) => !!i && i.complete && i.naturalWidth > 0 && i.getBoundingClientRect().width > 0 && /^\/media\/questions\/[0-9a-f]{64}\.webp$/.test(new URL(i.src).pathname);
+        const fig = [...q.querySelectorAll('img')].find((i) => i.alt === 'Figure for question 1' && !i.closest('[data-review-option]'));
+        const optB = q.querySelector('[data-review-option="B"] img[alt="Option B image"]');
+        const others = ['A', 'C', 'D'].filter((k) => q.querySelector(`[data-review-option="${k}"] img`)).length;
+        return { figure: ok(fig), optionB: ok(optB), others, total: q.querySelectorAll('img').length };
+      });
+      pics.noSideScroll = settled;
+      check('E-10 images in the drawer: the figure and the option-B image both render (loaded, our /media address), no sideways scroll', pics.figure && pics.optionB && pics.others === 0 && pics.noSideScroll, pics);
+      await shot(im.page, '27-drawer-images-1366x768');
+      await im.ctx.close();
+
+      // the sticky toolbar, pinned while the list scrolls
+      for (const vp of [{ width: 1366, height: 768 }, { width: 1920, height: 1080 }]) {
+        const l = await open('review', { viewport: vp });
+        await row(l.page, STEM.q600).locator('input[type="checkbox"]').check();
+        const pin = await l.page.evaluate(async () => {
+          const bar = document.querySelector('[data-review-bulk]');
+          // the fixture has 7 rows: copy them so the list is long enough to scroll under the pinned bar (as on a full queue)
+          const list = document.querySelector('[data-review-row]').parentElement;
+          const rows = [...list.querySelectorAll(':scope > [data-review-row]')];
+          for (let k = 0; k < 4; k++) for (const r of rows) list.appendChild(r.cloneNode(true));
+          let sc = bar.parentElement;
+          while (sc && sc !== document.body && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+          const scroller = sc && sc !== document.body ? sc : document.scrollingElement;
+          scroller.scrollTop = Math.min(scroller.scrollHeight - scroller.clientHeight, bar.getBoundingClientRect().top - scroller.getBoundingClientRect().top + 400);
+          await new Promise((r) => setTimeout(r, 400));
+          const r = bar.getBoundingClientRect();
+          const top = scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
+          const st = getComputedStyle(bar);
+          const probe = [[r.left + 2, r.top + 2], [r.right - 2, r.top + 2], [r.left + r.width / 2, r.top + 2]].map(([x, y]) => bar.contains(document.elementFromPoint(x, y)));
+          // a row SHOWING between the scroll area's top and the bar (a row sliding under the opaque bar is hidden, not above it)
+          const above = [...document.querySelectorAll('[data-review-row]')].filter((x) => { const q = x.getBoundingClientRect(); return Math.min(q.bottom, r.top) - Math.max(q.top, top) > 0.5; }).length;
+          const under = [...document.querySelectorAll('[data-review-row]')].some((x) => { const q = x.getBoundingClientRect(); return q.top < r.bottom && q.bottom > r.top; });
+          return { stuck: bar.hasAttribute('data-stuck'), atTop: Math.abs(r.top - top) <= 2, bg: st.backgroundColor, shadow: st.boxShadow, probe, above, under, scrolled: scroller.scrollTop };
+        });
+        check(`E-10 sticky toolbar ${vp.width}×${vp.height}: pinned at the top, opaque, shadow, nothing of the list above or behind it`, pin.scrolled > 0 && pin.stuck && pin.atTop && pin.bg === 'rgb(238, 240, 255)' && pin.shadow !== 'none' && pin.probe.every(Boolean) && pin.above === 0 && pin.under, pin);
+        await shot(l.page, `23-sticky-toolbar-${vp.width}x${vp.height}`);
+        await l.ctx.close();
+      }
+
+      // "Approve N you've opened": one call, confirm → "Approving N…" → "N approved ✓" + the refusal
+      const seen = await open('review-panel', {
+        viewport: { width: 1366, height: 768 },
+        answer: (c) => (c.kind === 'approveSeen' ? { delay: 1500, json: { success: true, data: { done: [id(600)], failed: [{ id: id(601), message: 'This question was changed since you opened it. Open it again before approving.' }] } } } : null),
+      });
+      await seen.page.keyboard.press('j');
+      await seen.page.waitForFunction(() => /What is 35%/.test(document.querySelector('[data-review-panel]')?.textContent || ''), null, { timeout: 15000 });
+      await seen.page.keyboard.press('Escape');
+      await seen.page.waitForTimeout(400);
+      const opened = await text(seen.page, '[data-review-approve-seen]');
+      await seen.page.locator('[data-review-approve-seen]').click();
+      await seen.page.waitForSelector('[data-approve-seen-phase="confirm"]');
+      const conf = await text(seen.page, 'dialog[open]');
+      await shot(seen.page, '24-approve-opened-confirm-1366x768');
+      await seen.page.locator('dialog[open] button').filter({ hasText: /^Approve 2$/ }).click();
+      await seen.page.waitForSelector('[data-approve-seen-phase="progress"]');
+      const prog = await text(seen.page, 'dialog[open]');
+      const bars = await seen.page.locator('dialog[open] [role="progressbar"]').count();
+      await shot(seen.page, '25-approve-opened-progress-1366x768');
+      await seen.page.waitForSelector('[data-approve-seen-phase="done"]', { timeout: 15000 });
+      const fin = await text(seen.page, 'dialog[open]');
+      await shot(seen.page, '26-approve-opened-done-1366x768');
+      const sent = seen.calls.filter((c) => c.kind === 'approveSeen');
+      check('E-10 "Approve 2 you\'ve opened" → confirm "Approve 2 questions you opened?"', /Approve 2 you.ve opened/.test(opened) && /Approve 2 questions you opened\?/.test(conf), [opened, conf.slice(0, 80)]);
+      check('E-10 while the ONE call runs: "Approving 2…", a ring, no counter and no bar', /Approving 2…/.test(prog) && !/\b\d+ of \d+\b/.test(prog) && bars === 0, prog.slice(0, 120));
+      check('E-10 done: "1 approved ✓" and the refusal with its reason; exactly one call with both ids', /1 approved ✓/.test(fin) && /1 could not be approved\./.test(fin) && new RegExp(STEM.q601.replace(/[?%]/g, '.')).test(fin) && /changed since you opened it/.test(fin) && sent.length === 1 && sent[0].ids.length === 2, { fin: fin.slice(0, 200), sent });
+      await seen.ctx.close();
     }
     // ------------------------------------------------------------------------------------------------ E-9 reduced motion
     {

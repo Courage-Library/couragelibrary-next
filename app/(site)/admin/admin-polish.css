@@ -93,6 +93,107 @@
 }
 
 /* ---------------------------------------------------------------------------------------------------------------------
+   ADMIN-POLISH-2 (owner, 28 Dec 2026) — Questions › Review density. Item 3: the selection toolbar sticks to the very top
+   of the scroll area on an opaque tint; pinned, it loses its top corners and gets a soft shadow, so no list text shows
+   above or behind it. A sticky box stops at the scroll area's top PADDING, and rows would show through that gap:
+   #admin-content is padded p-4 sm:p-6 (16 px, 24 px from 640 px wide), so top is minus that padding minus 1 px (the
+   page tells it is pinned by that 1 px being cut off). The clamp picks 16 or 24 px without a media query.
+   --------------------------------------------------------------------------------------------------------------------- */
+[data-admin-shell] .cl-rq-bar:not([data-student-preview] *) {
+  position: sticky;
+  top: calc(-1px - clamp(16px, (100vw - 639px) * 1000, 24px));
+  z-index: 10;
+  background-color: var(--color-cl-blue-tint);
+}
+[data-admin-shell] .cl-rq-bar[data-stuck]:not([data-student-preview] *) {
+  box-shadow: var(--shadow-e2);
+}
+
+/* Item 5: the review drawer is at most 760 px wide on a desktop and the full width on a phone (max-width: the browser's
+   own modal-dialog cap is 100% − 2em − 6 px, which left a gap on a phone). */
+[data-admin-shell] dialog[data-drawer-variant="review"]:not([data-student-preview] *) {
+  width: min(760px, 100vw);
+  max-width: 100vw;
+}
+
+/* Item 1: the drawer's question — options are one ~46 px row each (8 px padding, 28 px letter, 1 px border; sizes and radii come from the utility classes in the markup); the right
+   one is green with "Correct" at the end of the same line. */
+[data-admin-shell] .cl-rq-options:not([data-student-preview] *) {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-admin-shell] .cl-rq-option:not([data-student-preview] *) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 8px 14px;
+  border: 1px solid var(--color-line);
+  background-color: var(--color-surface);
+  color: var(--color-fg);
+}
+[data-admin-shell] .cl-rq-option[data-right]:not([data-student-preview] *) {
+  border-color: var(--color-answer-correct-border);
+  background-color: var(--color-answer-correct-bg);
+}
+[data-admin-shell] .cl-rq-key:not([data-student-preview] *) {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--color-line-control);
+  color: var(--color-fg-secondary);
+}
+[data-admin-shell] .cl-rq-option[data-right] .cl-rq-key:not([data-student-preview] *) {
+  border-color: var(--color-success-700);
+  background-color: var(--color-success-700);
+  color: var(--color-fg-inverse);
+}
+[data-admin-shell] .cl-rq-option-body:not([data-student-preview] *) {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+[data-admin-shell] .cl-rq-correct:not([data-student-preview] *) {
+  flex: none;
+  margin-left: auto;
+  padding: 2px 8px;
+  background-color: var(--color-surface);
+  color: var(--color-answer-correct-fg);
+}
+
+/* Item 4: "Your checks" — its title and "Tick all A" share one row INSIDE the box (not on its border); the six checks
+   below in two columns. The legend stays for screen readers. */
+[data-admin-shell] .cl-rq-checks:not([data-student-preview] *) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 14px 6px;
+  border: 1px solid var(--color-line);
+}
+[data-admin-shell] .cl-rq-checks-title:not([data-student-preview] *) {
+  grid-column: 1;
+  margin: 0;
+}
+[data-admin-shell] .cl-rq-tick-all:not([data-student-preview] *) {
+  grid-column: 2;
+  justify-self: end;
+}
+[data-admin-shell] .cl-rq-checks-grid:not([data-student-preview] *) {
+  grid-column: 1 / -1;
+}
+
+/* ---------------------------------------------------------------------------------------------------------------------
    REVIEW MOTION (DESIGN_SYSTEM §3: tokens only, opacity / transform only). Every rule sits inside
    prefers-reduced-motion: no-preference, so a device that asks for reduced motion sees none of it (the global guard in
    app/globals.css also stops the spinners). .cl-rv-out / .cl-rv-in: the question slides out and the next one in;
