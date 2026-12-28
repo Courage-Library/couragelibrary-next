@@ -23,6 +23,8 @@
  *   DSP-13 /plan: own session guard before any read, listed in SIGNED_IN_ROUTES, side cards (days to exam, daily time →
  *          Settings → Study plan), no week strip (Phase 2), no migration / new table in this lane
  *   DSP-14 rendering: progress bar, done rows green with "(done)" for screen readers, 48 px Start targets, all-done state
+ *   DSP-16 one primary action (owner, 28 Dec 2026): exactly one primary Start when any item is open (the first open
+ *          item's), the rest secondary; none when all done
  *   DSP-15 one copy of the rules: only lib/study-plan/plan.ts holds them; the card and the page both use buildTodayPlan
  * Every rule check has a negative control: the rules source is mutated and the check must fail.
  * Run: node scripts/test_daily_study_plan.cjs
@@ -575,8 +577,8 @@ test('DSP-13 /plan: own guard before any read, a signed-in route, side cards, no
   return 'guard → read; listed; 2 side cards';
 });
 
-function renderAll(plans) {
-  const L = loadTs('components/study-plan/plan-card.tsx');
+function renderAll(plans, overrides = {}) {
+  const L = loadTs('components/study-plan/plan-card.tsx', { overrides });
   return Object.fromEntries(Object.entries(plans).map(([k, p]) => [k, renderToStaticMarkup(React.createElement(L.PlanCard, { plan: p }))]));
 }
 test('DSP-14 rendering: progress bar, green done rows with "(done)", 48 px Start, all-done state', () => {
@@ -594,6 +596,36 @@ test('DSP-14 rendering: progress bar, green done rows with "(done)", 48 px Start
   assert(/rounded-card|rounded-control/.test(list) && !/rounded-(sm|md|lg|xl|2xl)\b|text-\[\d|shadow-(sm|md|lg)|transition-all|font-(extrabold|black)|dark:|(bg|text|border)-(slate|gray|blue|green|red|amber|violet)-\d/.test(list), 'v3 tokens only (no drift classes)');
   assert(/rounded-card/.test(read('components/study-plan/plan-card.tsx')), '16 px card');
   return Object.keys(html).join(' · ');
+});
+
+/** DSP-16: per state, the primary / secondary Start links and which item carries the primary */
+function checkOnePrimary(html, plans) {
+  for (const [k, h] of Object.entries(html)) {
+    const p = plans[k];
+    const starts = h.match(/<a [^>]*>Start<\/a>/g) || [];
+    const prim = starts.filter((a) => /data-start="primary"/.test(a) && /\bbg-brand\b/.test(a));
+    const sec = starts.filter((a) => /data-start="secondary"/.test(a) && /border-line-control/.test(a) && !/\bbg-brand\b/.test(a));
+    const open = p.items.filter((i) => !i.done);
+    if (p.allDone || !open.length) {
+      assert(prim.length === 0, `${k}: all done but ${prim.length} primary Start`);
+      continue;
+    }
+    assert(prim.length === 1, `${k}: ${prim.length} primary Starts (want exactly 1)`);
+    assert(sec.length === open.length - 1 && starts.length === open.length, `${k}: ${sec.length} secondary of ${open.length - 1}`);
+    assert(prim[0].includes(`aria-label="Start: ${open[0].title.replace(/&/g, '&amp;')}"`), `${k}: the primary is not the first open item`);
+  }
+}
+test('DSP-16 one primary action: exactly one primary Start (the first open item) when any is open, none when all done', async () => {
+  const plans = allStatePlans(P0);
+  // a plan whose FIRST item is done: the primary moves to the next open item
+  plans.firstDone = P0.buildTodayPlan(input({ revise: { dueNow: 0, reviewedToday: 6, cap: 60 } }));
+  assert(plans.firstDone.items[0].done && !plans.firstDone.items[1].done, 'fixture: first item done');
+  checkOnePrimary(renderAll(plans), plans);
+  const LIST = 'components/study-plan/plan-list.tsx';
+  const src = read(LIST);
+  await fires('every Start primary', () => checkOnePrimary(renderAll(plans, { [LIST]: mut(src, 'primary={i === first}', 'primary={true}') }), plans));
+  await fires('the primary on item 1 even when it is done', () => checkOnePrimary(renderAll(plans, { [LIST]: mut(src, 'const first = plan.items.findIndex((it) => !it.done);', 'const first = 0;') }), plans));
+  return `${Object.keys(plans).length} states: 1 primary each (0 all done)`;
 });
 
 test('DSP-15 one copy of the rules: buildTodayPlan in lib/study-plan/plan.ts only', () => {

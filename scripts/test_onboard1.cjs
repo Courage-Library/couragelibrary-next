@@ -434,7 +434,6 @@ async function suite(src) {
     const card = noComments(src['components/onboarding/pick-exam-card.tsx'] ?? read('components/onboarding/pick-exam-card.tsx'));
     assert(!/localStorage|dismiss|"use client"/.test(card) && /href="\/onboarding"/.test(card) && /href="\/exams"/.test(card), 'not dismissible; Choose exam + Explore exams');
     assert(!fs.existsSync(path.join(ROOT, 'components/onboarding/onboarding-card.tsx')), 'the old dismissible card is gone');
-    assert(/pickedExam: onboarding\.examSlugs\.length > 0 \|\| onboarding\.goalIds\.length > 0/.test(read('services/learning/next-step.service.ts')), 'next-step guide');
   });
 }
 

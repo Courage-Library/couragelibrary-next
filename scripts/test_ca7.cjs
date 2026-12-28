@@ -8,7 +8,7 @@
  *   LA-01 per-exam launch: gating only inside a LIVE course; the course page / link / sitemap entry only while LIVE; the
  *         launch is admin-only through the audited RPC with a server-computed snapshot
  *   CV-01 coverage matrix: INTERNAL nodes (and their subtree) never count; % EN / HI; "build next" by weightage
- *   NS-01 dashboard next step + STUDENT-DASH-1: continue (live course first) / first steps from real state / nothing
+ *   NS-01 RETIRED 28 Dec 2026 (owner #175): replaced by DAILY-STUDY-PLAN DSP-11
  *   EN-01 exam notes: the paste contract (lesson validator, size cap, tolerant extraction); rendered on the exam-topic
  *         page (never the lesson body); admin screen follows the GEN-CHECK-1 check and #85
  *   IN-01 INTERNAL nodes: out of the generator, /learn + exam-topic pages, servable lessons (SQL), notes; the audited
@@ -119,26 +119,8 @@ test('CV-01 coverage matrix: INTERNAL nodes and their subtree never count; % EN 
   return '3 counted, 2 internal excluded';
 });
 
-test('NS-01 dashboard next step + STUDENT-DASH-1: continue (live course first), else first steps for a new student from real state, else nothing; one primary', () => {
-  const N = require(path.join(ROOT, 'lib/learning/next-step.ts'));
-  const p = (id, at, live, status = 'READING') => ({ documentId: U(id), title: `L${id}`, href: `/learn/x/${id}`, status, updatedAt: at, inLiveCourse: live });
-  const base = { progress: [], pickedExam: false, submittedMock: false, mistakes: 0 };
-  const c1 = N.decideNextStep({ ...base, progress: [p(1, '2026-10-28T10:00:00Z', false), p(2, '2026-10-27T10:00:00Z', true), p(3, '2026-10-28T11:00:00Z', false, 'COMPLETED')] });
-  assert(c1.kind === 'continue' && c1.title === 'L2' && c1.inLiveCourse, 'the live-course lesson wins');
-  assert(N.decideNextStep({ ...base, progress: [p(1, '2026-10-26T10:00:00Z', false), p(4, '2026-10-28T10:00:00Z', false)] }).title === 'L4', 'else the newest READING');
-  const g = N.decideNextStep(base);
-  assert(g.kind === 'guide' && g.steps.map((s) => s.done).join() === 'false,false,false' && g.primary.key === 'exam', 'a new student: pick an exam first');
-  const g2 = N.decideNextStep({ ...base, pickedExam: true });
-  assert(g2.primary.key === 'mock' && g2.primary.href === '/mock-tests', 'then the first free mock');
-  assert(N.decideNextStep({ ...base, submittedMock: true }) === null, 'after a mock and nothing to continue: no card');
-  const card = read('components/learning/next-step-card.tsx');
-  assert((card.match(/buttonClasses\(\{ variant: "primary"/g) || []).length === 2 && /sr-only">\{s\.done \? " \(done\)" : " \(to do\)"\}/.test(card), 'one primary per state; done / to do announced');
-  const dash = read('app/(site)/dashboard/page.tsx');
-  assert((dash.match(/variant="primary"|bg-brand\b/g) || []).length === 0 && /<NextStepCard step=\{nextStep\} \/>/.test(dash), 'the dashboard has no other primary');
-  const svc = read('services/learning/next-step.service.ts');
-  assert(/if \(progressRes\.error \|\| attemptsRes\.error\) return null;/.test(svc) && /catch \{\s*return null;/.test(svc), 'a failed read → no card, never a guessed state');
-  return 'continue / guide / none';
-});
+// NS-01 RETIRED (owner #175, 28 Dec 2026): the next-step card, rules and service were removed by DAILY-STUDY-PLAN Phase 1
+// (D1: "Today's plan" replaces the card); gate DAILY-STUDY-PLAN DSP-11 checks the replacement.
 
 test('EN-01 exam notes: paste contract (lesson validator, ≤ 40 blocks, tolerant extraction); exam-topic page renders the note, never the lesson; admin screen = GEN-CHECK-1 check + #85', () => {
   const E = require(path.join(ROOT, 'lib/lessons/exam-note.ts'));

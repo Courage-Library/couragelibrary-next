@@ -356,7 +356,8 @@ const AUTH_LOGIC_PINS = {
   // PRIVACY-1 Phase A: + /settings/account/delete(/confirm) (flag) and /account/restore
   // ONBOARD-1 Phase C (owner-approved 2026-12-21): the 5 /settings/* sub-pages added to the signed-in list; v3
   // (owner-approved 24 Dec 2026): + /settings, its 6 category pages and /profile (8 routes, profiles flag)
-  "lib/auth/signed-in-routes.ts": "a36c852326b04668",
+  // DAILY-STUDY-PLAN Phase 1 (owner-approved 28 Dec 2026, #175): + { route: "/plan" } (one line)
+  "lib/auth/signed-in-routes.ts": "8daa8ec38e0f2612",
   "lib/auth/signup-availability.ts": "ba7561660382e2e3",
   // RBAC-FIX R-A: team role labels for admin lists (service-role fn_team_roles_of); no sign-in logic
   "lib/auth/team-roles.server.ts": "9d130e6064d4b6fb",

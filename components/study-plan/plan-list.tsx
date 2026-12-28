@@ -8,7 +8,8 @@ import type { PlanItem, PlanItemKind, TodayPlan } from "@/lib/study-plan/plan";
 /**
  * DAILY-STUDY-PLAN Phase 1 — the parts the dashboard card and the /plan page share (mockup approved 28 Dec 2026): the
  * note, the progress bar, the item rows and the all-done state. Server-rendered; no tick boxes (D5: an item turns green
- * only from real activity today). 48 px Start targets, 12 px buttons, the v3 palette tokens.
+ * only from real activity today). 48 px Start targets, 12 px buttons, the v3 palette tokens. One primary action (owner,
+ * 28 Dec 2026): only the first open item's Start is primary; the other Starts are the secondary outline button.
  */
 const ICON: Record<PlanItemKind, { name: BrandIconName; tile: string }> = {
   revise: { name: "memory-lock", tile: "bg-danger-50 text-danger-700" },
@@ -52,7 +53,7 @@ export function PlanProgress({ plan }: { plan: TodayPlan }) {
   );
 }
 
-function PlanRow({ item }: { item: PlanItem }) {
+function PlanRow({ item, primary }: { item: PlanItem; primary: boolean }) {
   const icon = ICON[item.kind];
   if (item.done) {
     return (
@@ -83,7 +84,7 @@ function PlanRow({ item }: { item: PlanItem }) {
         </p>
       </div>
       <span className="hidden whitespace-nowrap text-caption text-fg-secondary sm:inline">{item.minutes} min</span>
-      <ButtonLink href={item.href} size="md" className="h-12 px-4" aria-label={`Start: ${item.title}`}>
+      <ButtonLink href={item.href} variant={primary ? "primary" : "secondary"} size="md" className="h-12 px-4" aria-label={`Start: ${item.title}`} data-start={primary ? "primary" : "secondary"}>
         Start
       </ButtonLink>
     </li>
@@ -91,10 +92,11 @@ function PlanRow({ item }: { item: PlanItem }) {
 }
 
 export function PlanItems({ plan }: { plan: TodayPlan }) {
+  const first = plan.items.findIndex((it) => !it.done);
   return (
     <ol className="flex flex-col gap-2" aria-label="Today's plan">
-      {plan.items.map((it) => (
-        <PlanRow key={it.kind} item={it} />
+      {plan.items.map((it, i) => (
+        <PlanRow key={it.kind} item={it} primary={i === first} />
       ))}
     </ol>
   );

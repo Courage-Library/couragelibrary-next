@@ -320,7 +320,6 @@
     "session\tservices/content.service.ts\tfn_complete_course_lesson",
     "session\tservices/content.service.ts\tfn_update_lesson_playback_position",
     "session\tservices/exam-knowledge/exam-knowledge-candidate.service.ts\tfn_exam_syllabus_read_model",
-    "session\tservices/learning/next-step.service.ts\tfn_live_course_document_ids",
     "session\tservices/mistake.service.ts\tfn_generate_mistake_drill",
     "session\tservices/mistake.service.ts\tfn_submit_mistake_drill",
     "session\tservices/team-access.service.ts\tfn_team_find_account",
