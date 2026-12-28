@@ -1043,3 +1043,21 @@ Owner, 28 Dec: option A for gate 10; 8280fcc5 approved exactly; option 1; "re-ru
   3. Deploy and verify.
   4. One dispatch (MOCK-RULES2A-LIVE in CI; report its real time).
   5. The OTHER-by-default count.
+
+### 11.14 Release — 28 Dec 2026: pushed, deploy BLOCKED by WORKER-SIZE-RATCHET (STOP)
+- **Pushed** on the owner's "release": main 1c519f47 → **33f0fa0f** (fast-forward; offline 279/279 on this tip; no run
+  queued). Push CI run 52346341559: **success**.
+- **Deploy run 52349614098: FAILED, attempt 1**, at "Worker size per bucket within its pin (WORKER-SIZE-RATCHET —
+  blocks)". `server-chunks` 4843 KiB > pin 4611 KiB + slack → 4842. The previous deploy (1c519f47, run 52326500050)
+  had 4811 KiB, so this lane adds **+32 KiB** to a bucket that had 31 KiB of room. The other buckets are within their
+  pins. The total is 18,548 KiB of the 22,528 KiB cap.
+- **Production** still serves 1c519f4 (`/api/health`, anonymous). The database has 193, and main's old writers keep
+  working through the temporary default. **OTHER-by-default count** 16:40:13Z → 17:43:47Z: **0**; no template created
+  since the apply. The 21:00Z nightly runs main 33f0fa0f (the lane's code) against the 193 database, which is the
+  tested combination.
+- **The owner decides:**
+  - (a) raise the `server-chunks` pin 4611 → 4843 (the CI-measured value) with a `raises` entry for "MOCK-RULES 2a, this
+    lane only", then push it and redeploy;
+  - (b) trim at least 1 KiB of the lane's server code first. That is a code change, so the offline list and server
+    checks run again.
+  - Either way, then: deploy verified, one dispatch, the OTHER count up to the deploy.
