@@ -78,7 +78,6 @@ export default async function PlanPage() {
         ? `${plan.examTitle} · your date, ${examDate.text}`
         : `${plan.examTitle} · date not announced yet`;
   const minutes = formatMinutes(plan.dailyMinutes);
-  const [mValue, ...mUnit] = minutes.split(" ");
 
   return (
     <Container className="py-8">
@@ -113,7 +112,9 @@ export default async function PlanPage() {
             )}
           </SideCard>
           <SideCard label="Daily study time">
-            <Kpi value={mValue} unit={mUnit.join(" ")} />
+            <p className="mt-1 font-heading text-h1 font-semibold text-fg" data-daily-minutes="">
+              {minutes}
+            </p>
             {!plan.dailyMinutesSet && <p className="mt-2 text-caption text-fg-secondary">Not set yet, so the plan uses 1 hour.</p>}
             <Link href="/settings/study-plan" className="focus-ring mt-1 inline-flex min-h-12 items-center rounded-control text-body-sm font-semibold text-primary-700 hover:underline">
               Change in Settings → Study plan
