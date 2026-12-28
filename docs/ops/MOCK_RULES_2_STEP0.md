@@ -897,3 +897,78 @@ Ways out, for the owner (none built):
   push must follow the apply. A push run of the old main that is still running at apply time goes red.
 - **(3) Two steps:** ship the app code first (it names the kind only where the column exists?). Not possible as built:
   the lane's writers send `mock_kind` unconditionally, so on a database without 193 they fail (PGRST204).
+
+### 11.12 Option 1 (temporary DEFAULT 'OTHER') and the window up to the dry run — 28 Dec 2026: READY FOR "go DB"
+Owner, 28 Dec: option A for gate 10; 8280fcc5 approved exactly; option 1; "re-run MOCK-RULES2A-LIVE --pre, rebase onto
+1c519f47, offline N/N, gate 10 on main's code, gates 11–25, dry run, writer proof".
+
+- **193 change (commit `be3a9603` after the rebase; was 6e2c2992):**
+  - `mock_kind` is still added with no inline default;
+  - backfilled by id (the same 8 as §11.1); still stops on any NULL;
+  - then `SET NOT NULL` and **`SET DEFAULT 'OTHER'`**, with comments marking it temporary;
+  - the rollback drops the default before it drops the column.
+- **Gate changes in the same commit, named for the owner's OK (#175):**
+  - **MOCK-RULES2A-LIVE M-1:** the `mock_kind` column default is expected as `'OTHER'::text` (was NULL). This is the
+    only change to the security gate.
+  - MOCK-RULES2A K-02: exactly one `SET DEFAULT 'OTHER'`, after the NULL check and after `SET NOT NULL`; no inline
+    default; the rollback drops it.
+  - K-02 negative controls (inline default, default before the check, another value, no default): all four fail, as
+    they should.
+- **MOCK-RULES2A-LIVE `--pre`** (lane 6e2c2992): ALL PASS, **52 s of its 180 s cap**. M-1 sees the default; M-R shows
+  the rollback restores the old bodies byte-exactly and drops every 193 object. The log says "attempt 2" because it was
+  today's second run of this gate (the first was 13:59); there was no retry.
+- **Rebased onto main 1c519f47** (ADMIN-POLISH-2): 21 commits; none of ADMIN-POLISH-2's 8 files overlap the lane, so
+  there were no conflicts. Old tip kept as `backup/mock-rules-2a-pre-rebase-6e2c2992`. `.next` deleted.
+- **Checks on `be3a9603`, each under a HEAVY-LOCK slot:**
+  - tsc 0;
+  - server checks, all 4 modes: 14/14, log scan 0;
+  - ROUTE-JS-BUDGET PASS (root CSS 40.4 KiB);
+  - **offline list 279/279**.
+- **Gate 10, SERVICE-ROLE-RPC-GRANTS-LIVE, on main's code** (a detached worktree of 1c519f47, removed afterwards;
+  `--owner-ok-retry` used once, as approved): PASS in 27 s. L-1 checked 93 functions, 0 denied; the L-2 negative
+  control fired. The lane's version runs after the apply.
+- **Gates 11–25 `--pre`, one at a time, each after a CI-DB-WAIT; all on attempt 1, 0 FAIL lines:**
+
+  | Gate | Time | Gate | Time |
+  |---|---|---|---|
+  | SEC-HARDEN-167-LIVE | 47 s | PRIVACY-181-LIVE | 35 s |
+  | PAY1-REVOKE-LIVE | 39 s | PAY1-B3-LIVE | 28 s |
+  | EXAM-INTAKE-E2-LIVE | 23 s | PAY1-B2A-LIVE | 28 s |
+  | QBKEY1 | 52 s | PAY1-B2B-LIVE | 12 s |
+  | QF1-DB | 32 s | PAY1-PUBLIC-READS-LIVE | 8 s |
+  | MOCK-MEDIUM-LIVE | 56 s | PASSAGE-GROUPS-P2A-LIVE | 20 s |
+  | MOCK-SAFETY-LIVE | 15 s | PASSAGE-GROUPS-P1-LIVE | 17 s |
+  | SECTION-CHOICE-GROUP-LIVE | 29 s | | |
+
+  Gates 1–9 from §11.10 stand (owner). Logs: `~/cl-gate-logs/2026-12-28/`.
+- **Writer proof** (scratchpad `writers-proof.cjs`): ONE rolled-back transaction on production. It runs main's
+  `_qa-mock.cjs` (loaded from `origin/main` 1c519f47) and main's four admin insert payloads (copied from main, run as
+  service_role) **before** and **after** 193's SQL. 193's SQL applied in about 85 ms inside the transaction; nothing
+  was committed.
+
+  | Writer (main) | Before 193 | After 193 |
+  |---|---|---|
+  | `_qa-mock` qaFixtureMock | ok | ok |
+  | `admin/actions.ts:1142` | ok | ok |
+  | `bulk-importer.ts:182` | ok | ok |
+  | `admin.service.ts:1131` | ok | ok |
+  | `current-affairs-daily-quiz.service.ts:409` | **23503** `mock_templates_exam_cycle_id_fkey` | the same 23503 |
+
+  - The four templates inserted without a kind read back as `mock_kind` OTHER, `daily_weekday` NULL.
+  - The quiz writer is **already broken on production**: it puts the exam id into the cycle and pattern columns. 193
+    does not change that. Backlog **CA-QUIZ-TEMPLATE-FK**; not changed in 2a.
+- **Dry run:** `20261227000193_mock_rules_2a.sql` (sha256 b642c415…) **DRY-RUN OK (rolled back) in 601 ms**, after a
+  CI-DB-WAIT at 15:42:52Z.
+- **Backlog:** MOCK-KIND-DEFAULT-DROP added (not now; its own DB window; count the templates that got OTHER in the gap
+  after the release, expected 0); CA-QUIZ-TEMPLATE-FK added.
+- **At "go DB" (one window, before the 21:00Z nightly):**
+  1. CI-DB-WAIT.
+  2. A **fresh** backup (the runner needs one younger than 60 min), verified 100 %.
+  3. Re-read the backfill list from that backup.
+  4. TLS check.
+  5. Apply 193, verify (REAL-ROLE), ledger, types.
+  6. Gates after the apply, including the lane's SERVICE-ROLE-RPC-GRANTS-LIVE (the 4 functions now present).
+  7. Offline N/N.
+  8. Push on "release", deploy, one dispatch.
+  9. Count the templates that got OTHER from the default.
+- Nothing applied, nothing pushed; `free_limits_enabled` stays OFF.

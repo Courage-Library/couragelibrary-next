@@ -2,6 +2,25 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
+## MOCK-KIND-DEFAULT-DROP (owner, 2026-12-28 — from MOCK-RULES 2a, option 1): drop 193's temporary DEFAULT 'OTHER' on mock_templates.mock_kind (OPEN; not now)
+
+193 adds `mock_kind` NOT NULL with a **temporary** `DEFAULT 'OTHER'`, set only after the explicit backfill check. The
+default exists so that main's writers, which do not name the kind, keep working between the apply and the deploy
+(report `docs/ops/MOCK_RULES_2_STEP0.md` §11.11–11.12). When to do it: every writer on production names the kind (MOCK-RULES2A
+K-03 / K-04 green on main). Do it in a small migration of its own (`ALTER COLUMN mock_kind DROP DEFAULT`), with its own
+DB window: backup, TLS, `--pre` (MOCK-RULES2A-LIVE M-1 expects the default back to NULL; K-02 changes with it), dry run.
+After the 193 release, count the templates that got OTHER from the default during the gap (expected 0). Any found are
+checked by the owner before the drop.
+
+## CA-QUIZ-TEMPLATE-FK (found 2026-12-28 in MOCK-RULES 2a, writer proof; not changed): the CA daily quiz cannot create its template (OPEN)
+
+`services/current-affairs-daily-quiz.service.ts` (insert near line 409) sets `exam_cycle_id` and `pattern_id` to the
+**exam id**. The insert fails `mock_templates_exam_cycle_id_fkey` (23503) on production today. It failed before and after
+193 alike, in the rolled-back writer proof on main 1c519f47 (§11.12). Production has no CA quiz template yet (8 templates,
+none CA). The 2a lane only adds `mock_kind: 'CA10'` there and keeps the bug. Fix in a small lane: use the exam's real
+cycle and pattern (or create them), with an offline gate that rejects an exam id in a cycle or pattern column and a live
+check that the insert succeeds. Related: CA-QUIZ-READER-FAILSAFE.
+
 ## CA-7.5a (owner, 2026-12-28 — CA-7.5 Step 0 spec approved): Current Affairs retry, honest health, status card, partial-insert clean-up (ACCEPTED 28 Dec; release order DUP-KEY-OPTIONS → COVERAGE-MAPPINGS-PAGING → CA-7.5a: push only after both are live AND the owner says "release"; no own dispatch, the next nightly = live proof)
 
 - **Owner decisions (28 Dec):**
