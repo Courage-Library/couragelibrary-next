@@ -972,3 +972,74 @@ Owner, 28 Dec: option A for gate 10; 8280fcc5 approved exactly; option 1; "re-ru
   8. Push on "release", deploy, one dispatch.
   9. Count the templates that got OTHER from the default.
 - Nothing applied, nothing pushed; `free_limits_enabled` stays OFF.
+
+### 11.13 193 APPLIED — 28 Dec 2026 (owner "go DB"; M-1 change approved exactly, #175) — STOP for "release"
+- CI-DB-WAIT clear 16:38:09Z.
+- **Backup** `pre-193-apply-2026-12-28T16-38-09-resilient`: 205 tables, 35,697 rows, manifest verified 100 %, own
+  orphans 0.
+- **Backfill list re-read from that backup:** 8 templates, all named in 193, 0 missing, 0 extra.
+- **TLS** 4/4 public roots.
+- **Catalogue before (read-only):** public SECURITY DEFINER 161, public functions 394; none of 193's columns or new
+  functions; 8 templates; no ledger row.
+- **APPLIED 16:40:13Z** through `scripts/db/apply-migration.cjs`: sha256 b642c415…, 247 ms, ledger row APPLIED at
+  16:40:14.882Z. The runner checked the backup.
+- **Verify (read-only catalogue, then REAL-ROLE probes in rolled-back transactions):**
+  - Public SECURITY DEFINER 161 → **162** (exactly +1: `fn_set_free_limits_enabled`); public functions 394 → 400 (+6).
+  - `fn_free_limited`, `fn_mock_attempt_decision`, `fn_mock_attempt_decisions`, `fn_start_topic_test`: INVOKER,
+    `search_path=""`, EXECUTE service_role only. `fn_set_free_limits_enabled`: DEFINER, `search_path=""`, EXECUTE
+    authenticated, not anon. `fn_test_attempts_practice_lock`: trigger only.
+  - `fn_generate_mistake_drill` and `trg_enforce_mock_attempt_lifecycle`: new bodies; DEFINER flag, search_path and
+    grants unchanged from before.
+  - Trigger `trg_test_attempts_practice_lock` added (5 triggers on test_attempts).
+  - Columns:
+    - `mock_kind` NOT NULL, default `'OTHER'::text`;
+    - `daily_weekday` nullable;
+    - `is_practice` NOT NULL, default false;
+    - `free_limits_enabled` NOT NULL, default false.
+  - Both CHECK constraints present. `topic_test_starts`: RLS on, 0 policies.
+  - Templates: DAILY with weekdays 1–7 (one each) + 1 SERIES = the 8 listed. **`free_limits_enabled` = false (OFF).**
+    `test_attempts`: 0 rows.
+  - Roles:
+    - service_role: `fn_free_limited` → false; `fn_mock_attempt_decisions` → ok;
+    - authenticated and anon: `fn_free_limited` → 42501;
+    - anon `fn_set_free_limits_enabled` → 42501; authenticated non-owner → `NOT_OWNER`;
+    - anon and authenticated `select topic_test_starts` → 42501.
+- **Types** (`npm run db:types`, ref lock OK): +57 lines. TYPES-1 T-01 (types = live) PASS, 9/9.
+  - The TYPES-1:C-MOCK-RULES-193 quarantine stays for now; a follow-up types the reads and removes it.
+  - TYPES1-CLOSE X-1 cannot run on Windows (ENAMETOOLONG, backlog TYPES1-CLOSE-WINDOWS); the CI dispatch runs it.
+- **SECDEF allow-list:** the `pending_migration` marker removed (commit `43c64cfd`).
+- **Post-apply gates on the lane's code (43c64cfd), one at a time, each after a CI-DB-WAIT: 25/25 PASS, 0 FAIL
+  lines.** The logs' attempt numbers count today's runs of each gate; there were no retries.
+  - **MOCK-RULES2A-LIVE (applied mode): ALL PASS in 30 s.** M-0: OFF in the database. M-2: 8 templates, the listed
+    kinds.
+  - **Gate 10 SERVICE-ROLE-RPC-GRANTS-LIVE on the lane's code: PASS.** L-1 checked 97 functions (93 + the 4 from 193),
+    0 denied. 199 `.rpc` calls in 84 files.
+  - Also passed: SECDEF-RATCHET 8/8, RLS, EXAM-LOGO-1, PUBLISH-CONFIRM, PAY1-B6, RBAC-SWITCH, SINGLE-SOURCE, PAY1-B1,
+    SEC-HARDEN-167, PAY1-REVOKE, EXAM-INTAKE-E2, QBKEY1, QF1-DB, MOCK-MEDIUM, MOCK-SAFETY, SECTION-CHOICE-GROUP,
+    PRIVACY-181, PAY1-B3, PAY1-B2A, PAY1-B2B, PAY1-PUBLIC-READS, PASSAGE-GROUPS-P2A, PASSAGE-GROUPS-P1.
+- **SECDEF count report:**
+
+  | Count | Before | After |
+  |---|---|---|
+  | Public SECURITY DEFINER (live) | 161 | **162** |
+  | Allow-list max total | — | 162 (live = max) |
+  | client_executable_callable | — | 79 |
+  | anon_or_public | — | 11 (unchanged) |
+  | Class A | — | 79 |
+  | Class C | — | 0 |
+  | B-trigger | — | 19 |
+  | B-service | — | 51 |
+  | B-internal | — | 1 |
+
+  SR-5: every count equals its max exactly. The +1 is the reviewed `fn_set_free_limits_enabled` (class A, client
+  authenticated).
+- **Gap watch:** from 16:40:13Z until the deploy, production runs main's code, which does not name the kind. A template
+  created in that gap gets OTHER. The count is reported after the release (expected 0).
+- **Rollback ready:** `docs/database/rollback/193_rollback.sql`, proved by M-R in `--pre`. It is refused while the
+  switch is ON. Deploy the pre-193 code first.
+- **Next, on "release":**
+  1. Offline N/N.
+  2. Push.
+  3. Deploy and verify.
+  4. One dispatch (MOCK-RULES2A-LIVE in CI; report its real time).
+  5. The OTHER-by-default count.
