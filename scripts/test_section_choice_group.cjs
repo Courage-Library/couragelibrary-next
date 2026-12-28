@@ -134,6 +134,7 @@ const F = {
   startAction: 'app/(site)/mock-tests/[id]/actions.ts',
   types: 'types/database.ts',
   mig: 'supabase/migrations/20261208000161_section_choice_group.sql',
+  m192: 'supabase/migrations/20261227000192_passage_groups_p2a.sql',
   rb: 'docs/database/rollback/161_rollback.sql',
   m160: 'supabase/migrations/20261206000160_mock_safety_1.sql',
   m157: 'supabase/migrations/20261205000157_pattern_intake_p1.sql',
@@ -371,9 +372,9 @@ function c3(S) {
 }
 
 // the exact strings MOCK-SAFETY-LIVE's MN-5 / MN-6 replace in the LIVE fn_mock_build (PINNED-GATES-1)
-const ANCHORS = ['v_ps.marks_per_question, v_ps.negative_mark)\n        RETURNING id INTO v_sec;', 'v_q + e.rn, v_ps.marks_per_question, v_ps.negative_mark', '       FOR UPDATE OF m;'];
+const ANCHORS = ['v_ps.marks_per_question, v_ps.negative_mark)\n        RETURNING id INTO v_sec;', 'v_q + k.pos, v_ps.marks_per_question, v_ps.negative_mark', '       FOR UPDATE OF m;'];
 function d10(sql, live) {
-  const b = builder(sql);
+  const b = sql.slice(sql.indexOf('CREATE OR REPLACE FUNCTION public.fn_mock_build(p_mock_test_id uuid, p_plan jsonb)'), sql.indexOf('-- ------------------------------------------------------------------ 6.')); // 192 builder (section 5)
   const inLive = ANCHORS.every((a) => live.includes(JSON.stringify(a).slice(1, -1)) || live.includes(a.replace(/\n/g, '\\n')));
   const missing = ANCHORS.filter((a) => !b.includes(a));
   return { ok: missing.length === 0 && inLive, detail: `missing ${JSON.stringify(missing)} · anchors still used by MOCK-SAFETY-LIVE ${inLive}` };
@@ -479,7 +480,7 @@ try {
   r = d7(M); check('D-7 attempt triggers: INSERT check (own mock, grouped, fully built, one per group; none → NULL) + UPDATE lock CHOICE_LOCKED; INVOKER', r.ok, r.detail);
   r = d8(M); check('D-8 fn_attempt_answer_writable = 146 rule + (choice_group IS NULL OR chosen); STABLE SECURITY DEFINER search_path \'\'', r.ok);
   r = d9(M); check('D-9 pattern guard (CHOICE_GROUP_LOCKED) + audited setter (service_role only); MOCK-MEDIUM not coupled', r.ok, r.detail);
-  r = d10(M, SRC.mockSafetyLive); check('D-10 PINNED-GATES-1: MOCK-SAFETY-LIVE MN-5 / MN-6 anchors are in the 161 builder', r.ok, r.detail);
+  r = d10(SRC.m192, SRC.mockSafetyLive); check('D-10 PINNED-GATES-1: MOCK-SAFETY-LIVE MN-5 / MN-6 anchors are in the 192 builder (20261227000192_passage_groups_p2a.sql)', r.ok, r.detail);
   {
     const d = defs();
     const md5 = (s) => crypto.createHash('md5').update(s).digest('hex');
@@ -591,7 +592,7 @@ try {
     ['N-6 the lock trigger removed → D-7', () => d7(brk(SRC.mig, 'CREATE TRIGGER trg_test_attempts_choice_lock\n    BEFORE UPDATE ON public.test_attempts\n    FOR EACH ROW EXECUTE FUNCTION public.fn_test_attempts_choice_lock();', '')).ok],
     ['N-7 the start without checkChoice → A-1', () => a1(brk(A, '        if (!choice.ok) return null;\n', '')).ok],
     ['N-8 the scoring without the filter → A-3', () => a3(brk(A, 'const questionsList = filterTaken(questionsRes.data || [], (mq) => mq.mock_section_id, taken);', 'const questionsList = questionsRes.data || [];')).ok],
-    ['N-9 a MOCK-SAFETY-LIVE anchor changed in the builder → D-10', () => d10(brk(SRC.mig, '       FOR UPDATE OF m;', '       FOR UPDATE;'), SRC.mockSafetyLive).ok],
+    ['N-9 a MOCK-SAFETY-LIVE anchor changed in the builder → D-10', () => d10(brk(SRC.m192, '       FOR UPDATE OF m;', '       FOR UPDATE;'), SRC.mockSafetyLive).ok],
     ['N-10 the build state ignoring groups → D-6', () => d6(brk(SRC.mig, "AND NOT EXISTS (SELECT 1 FROM secs WHERE choice_group IS NULL AND built <> num_questions)", 'AND NOT EXISTS (SELECT 1 FROM secs WHERE built <> num_questions OR num_questions < 1)')).ok],
     ['N-11 the pattern guard trigger removed → D-9', () => d9(brk(SRC.mig, 'CREATE TRIGGER trg_pattern_sections_choice_group_guard', '-- (removed)')).ok],
     ['N-12 the delete branch a no-op (RAISE → NOTICE) → D-13', () => d13(brk(SRC.mig, DELETE_RAISE, DELETE_RAISE.replace('RAISE EXCEPTION', 'RAISE NOTICE')), SRC.actions, SRC.live).ok],

@@ -57,7 +57,7 @@ const STATE_160 = (() => {
 })();
 const PIN = (fn) => (SQL.match(new RegExp(`'public\\.${fn}\\([^']*'::regprocedure\\)\\) <> '([0-9a-f]{32})'`)) || [])[1];
 // the strings MOCK-SAFETY-LIVE's MN-5 / MN-6 replace in the live fn_mock_build
-const ANCHORS = ['v_ps.marks_per_question, v_ps.negative_mark)\n        RETURNING id INTO v_sec;', 'v_q + e.rn, v_ps.marks_per_question, v_ps.negative_mark', '       FOR UPDATE OF m;'];
+const ANCHORS = ['v_ps.marks_per_question, v_ps.negative_mark)\n        RETURNING id INTO v_sec;', 'v_q + k.pos, v_ps.marks_per_question, v_ps.negative_mark', '       FOR UPDATE OF m;'];
 
 let ok = true;
 let n = 0;
