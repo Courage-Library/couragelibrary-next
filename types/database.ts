@@ -42,6 +42,7 @@ export type Database = {
       }
       access_settings: {
         Row: {
+          free_limits_enabled: boolean
           id: boolean
           paywall_enabled: boolean
           updated_at: string
@@ -49,12 +50,14 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          free_limits_enabled?: boolean
           id?: boolean
           paywall_enabled?: boolean
           updated_at?: string
           updated_by?: string | null
         }
         Update: {
+          free_limits_enabled?: boolean
           id?: boolean
           paywall_enabled?: boolean
           updated_at?: string
@@ -4587,12 +4590,14 @@ export type Database = {
       mock_templates: {
         Row: {
           created_at: string
+          daily_weekday: number | null
           description: string | null
           exam_cycle_id: string
           exam_id: string
           id: string
           is_active: boolean
           is_free: boolean
+          mock_kind: string
           pattern_id: string
           slug: string
           test_type: string
@@ -4602,12 +4607,14 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string
+          daily_weekday?: number | null
           description?: string | null
           exam_cycle_id: string
           exam_id: string
           id?: string
           is_active?: boolean
           is_free?: boolean
+          mock_kind?: string
           pattern_id: string
           slug: string
           test_type?: string
@@ -4616,12 +4623,14 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          daily_weekday?: number | null
           description?: string | null
           exam_cycle_id?: string
           exam_id?: string
           id?: string
           is_active?: boolean
           is_free?: boolean
+          mock_kind?: string
           pattern_id?: string
           slug?: string
           test_type?: string
@@ -8131,6 +8140,7 @@ export type Database = {
           client_ip: string | null
           created_at: string
           id: string
+          is_practice: boolean
           last_activity_at: string
           last_question_order: number | null
           mock_test_id: string
@@ -8149,6 +8159,7 @@ export type Database = {
           client_ip?: string | null
           created_at?: string
           id?: string
+          is_practice?: boolean
           last_activity_at?: string
           last_question_order?: number | null
           mock_test_id: string
@@ -8166,6 +8177,7 @@ export type Database = {
           client_ip?: string | null
           created_at?: string
           id?: string
+          is_practice?: boolean
           last_activity_at?: string
           last_question_order?: number | null
           mock_test_id?: string
@@ -8365,6 +8377,31 @@ export type Database = {
             referencedColumns: ["id", "node_type"]
           },
         ]
+      }
+      topic_test_starts: {
+        Row: {
+          created_at: string
+          id: string
+          ist_date: string
+          topic_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          ist_date: string
+          topic_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          ist_date?: string
+          topic_id?: string
+          user_id?: string
+        }
+        Relationships: []
       }
       topics: {
         Row: {
@@ -10583,6 +10620,7 @@ export type Database = {
         Returns: Json
       }
       fn_founding_status: { Args: Record<PropertyKey, never>; Returns: Json }
+      fn_free_limited: { Args: { p_user: string }; Returns: boolean }
       fn_fulfil_pro_order: {
         Args: {
           p_amount_paise: number
@@ -10854,6 +10892,17 @@ export type Database = {
       fn_ml_day_start: { Args: { p_day: string }; Returns: string }
       fn_ml_ist_today: { Args: Record<PropertyKey, never>; Returns: string }
       fn_ml_next_step: { Args: { p_interval: number }; Returns: number }
+      fn_mock_attempt_decision: {
+        Args: { p_at?: string; p_mock: string; p_user: string }
+        Returns: string
+      }
+      fn_mock_attempt_decisions: {
+        Args: { p_mocks: string[]; p_user: string }
+        Returns: {
+          decision: string
+          mock_id: string
+        }[]
+      }
       fn_mock_build: {
         Args: { p_mock_test_id: string; p_plan: Json }
         Returns: Json
@@ -11335,6 +11384,10 @@ export type Database = {
           topic_id: string
         }[]
       }
+      fn_set_free_limits_enabled: {
+        Args: { p_enabled: boolean }
+        Returns: Json
+      }
       fn_set_leaderboard_opt_in: { Args: { p_opt_in: boolean }; Returns: Json }
       fn_set_profile_visibility: {
         Args: { p_confirm_adult: boolean; p_public: boolean }
@@ -11395,6 +11448,10 @@ export type Database = {
       }
       fn_start_custom_practice_session: {
         Args: { p_session_id: string }
+        Returns: Json
+      }
+      fn_start_topic_test: {
+        Args: { p_topic: string; p_user: string }
         Returns: Json
       }
       fn_submit_battle_round_answer: {

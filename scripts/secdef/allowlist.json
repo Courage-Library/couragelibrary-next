@@ -1214,7 +1214,6 @@
     "authenticated"
    ],
    "search_path": "\"\"",
-   "pending_migration": "20261227000193_mock_rules_2a.sql",
    "reason": "client entrypoint (MOCK-RULES 2a, migration 193, owner 27 Dec 2026): the OWNER-ONLY Free limits switch (access_settings.free_limits_enabled); own check: fn_is_owner() (MFA included) else NOT_OWNER 42501; ONE FREE_LIMITS_SET audit row per change, none when unchanged; authenticated only"
   }
  }
