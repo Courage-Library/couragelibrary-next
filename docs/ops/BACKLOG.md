@@ -2,7 +2,7 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
-## CA-7.5a (owner, 2026-12-28 — CA-7.5 Step 0 spec approved): Current Affairs retry, honest health, status card, partial-insert clean-up (ACCEPTED 28 Dec; "release" given — push after DUP-KEY-OPTIONS, no own dispatch, tonight's nightly = live proof)
+## CA-7.5a (owner, 2026-12-28 — CA-7.5 Step 0 spec approved): Current Affairs retry, honest health, status card, partial-insert clean-up (ACCEPTED 28 Dec; release order DUP-KEY-OPTIONS → COVERAGE-MAPPINGS-PAGING → CA-7.5a: push only after both are live AND the owner says "release"; no own dispatch, the next nightly = live proof)
 
 - **Owner decisions (28 Dec):**
   - **D1:** the October CA-7.5 report is superseded, with a note saying why.
