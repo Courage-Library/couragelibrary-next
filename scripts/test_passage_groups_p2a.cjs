@@ -29,6 +29,13 @@
  *   N-1   negative control: groupPassages keyed by the passage version id → PA-2's P3-05 check FAILS
  *   N-2   negative control: a refusal rule that ignores passage_version_id → PA-4 FAILS
  *   N-3   negative control: a palette that always draws the underline → PA-7's byte-identical check FAILS
+ *   PA-11 the screenshot fixture app/(fixture)/dev/passage-fixture/page.fixture.tsx never exists in a deployed build: a
+ *         .fixture.tsx page (next.config adds that extension only with EXAM_UX_FIXTURE=1), 404 on production or without the
+ *         flag, no database client / session / fake Supabase, only type imports from services, noindex layout, fake ids
+ *         and no e-mail address in its data
+ *   N-4   negative control: the fixture page without the production / flag 404 → PA-11 FAILS
+ *   N-5   negative control: the fixture page reading the database → PA-11 FAILS
+ *   N-6   negative control: next.config adding .fixture.tsx in every build → PA-11 FAILS
  */
 const fs = require('fs');
 const path = require('path');
@@ -253,6 +260,24 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
     assert(/Up to \$\{pattern\.maxPassageSets\} passage set/.test(read('components/admin/admin-sections-manager.tsx')), 'shown on the pattern page');
   });
 
+  // ---------------------------------------------------------------- PA-11 (+ N-4 … N-6)
+  const FX_REL = 'app/(fixture)/dev/passage-fixture/page.fixture.tsx';
+  const FX = read(FX_REL);
+  const FX_LAYOUT = read('app/(fixture)/layout.fixture.tsx');
+  const CFG = fs.readdirSync(ROOT).filter((f) => /^next\.config\.(m?js|ts)$/.test(f)).map(read).join('\n');
+  const pa11 = (cfg, page, layout) => () => {
+    assert(/pageExtensions: \["tsx", "ts", "jsx", "js", \.\.\.\(process\.env\.EXAM_UX_FIXTURE === "1" \? \["fixture\.tsx"\] : \[\]\)\]/.test(cfg), 'next.config must add .fixture.tsx only with EXAM_UX_FIXTURE=1');
+    assert(/if \(process\.env\.APP_ENV === "production" \|\| process\.env\.EXAM_UX_FIXTURE !== "1"\) notFound\(\);/.test(page), 'the fixture page lacks the production / flag 404');
+    assert(!/createClient|supabase\/|getSession|getUser|fake-supabase|fetch\(/.test(page), 'the fixture reads data (it must be synthetic only)');
+    const svc = page.split('\n').filter((l) => /from "@\/services\//.test(l));
+    assert(svc.length >= 1 && svc.every((l) => /^import type \{/.test(l)), 'services may be imported as types only');
+    assert(/robots: \{ index: false, follow: false \}/.test(layout), 'the fixture layout is indexable');
+    const ids = page.match(new RegExp(UUID.source, 'gi')) || [];
+    assert(ids.every((u) => /^00000000-0000-4000-8000-/.test(u)), 'only fake ids');
+    assert(!/[\w.+-]+@[\w-]+\.[\w.]+/.test(page), 'no e-mail address in fixture data');
+  };
+  await test('PA-11 the screenshot fixture exists only in EXAM_UX_FIXTURE=1 builds: .fixture.tsx, production 404, no data reads, noindex, fake ids', pa11(CFG, FX, FX_LAYOUT));
+
   // ---------------------------------------------------------------- negative controls
   const control = async (label, target, fn) => {
     collect = [];
@@ -276,6 +301,20 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
     const src = PALETTE.replace('{q.inSet && <span aria-hidden="true"', '{true && <span aria-hidden="true"');
     assert(src !== PALETTE, 'N-3 anchor');
     await test('PA-7', pa7(requireFromSource(rel, src).QuestionPalette));
+  });
+
+  await control('N-4 the fixture page without the production / flag 404 → PA-11 FAILS', 'PA-11', async () => {
+    const page = FX.replace('if (process.env.APP_ENV === "production" || process.env.EXAM_UX_FIXTURE !== "1") notFound();', '');
+    assert(page !== FX, 'N-4 anchor');
+    await test('PA-11', pa11(CFG, page, FX_LAYOUT));
+  });
+  await control('N-5 the fixture page reading the database → PA-11 FAILS', 'PA-11', async () => {
+    await test('PA-11', pa11(CFG, 'import { createClient } from "@/lib/supabase/server";\n' + FX, FX_LAYOUT));
+  });
+  await control('N-6 next.config adding .fixture.tsx in every build → PA-11 FAILS', 'PA-11', async () => {
+    const cfg = CFG.replace('...(process.env.EXAM_UX_FIXTURE === "1" ? ["fixture.tsx"] : [])', '"fixture.tsx"');
+    assert(cfg !== CFG, 'N-6 anchor');
+    await test('PA-11', pa11(cfg, FX, FX_LAYOUT));
   });
 
   console.log(results.join('\n'));

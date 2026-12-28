@@ -79,10 +79,16 @@ Reading time: the time a student spends reading falls on the set's first questio
 ## 5. Gates
 
 New:
-- **PASSAGE-GROUPS-P2A** (offline, `scripts/test_passage_groups_p2a.cjs`): **13/13**, 3 negative controls. It checks the 192
+- **PASSAGE-GROUPS-P2A** (offline, `scripts/test_passage_groups_p2a.cjs`): **17/17**, 6 negative controls. It checks the 192
   text (pins, INVOKER, grants, servable untouched), the opaque groups (P3-05), the session, the live-test refusal (fail
   closed), the console markup, escaped plain text, the palette (byte-identical without a set), result, vault, and the
-  setting read-only.
+  setting read-only. PA-11 (+ N-4 … N-6): the screenshot fixture exists only in EXAM_UX_FIXTURE=1 builds (a
+  `.fixture.tsx` page, 404 on production or without the flag, no data reads, noindex, fake ids, no e-mail address).
+  FAKE-SUPABASE-FENCE F-1 also scans it (the page never touches the fake Supabase; 1,325 files clean) and EXAM-UX-1 X-9
+  walks it as one of the 3 files of `app/(fixture)`.
+- **Screenshots** (owner 28 Dec, fixture build, test data only, 0 requests left the machine): 13 PNGs in
+  `docs/design/screens/passage-groups-p2a/` from `app/(fixture)/dev/passage-fixture/page.fixture.tsx`
+  (`?screen=result|vault|admin`) and `/dev/exam-fixture?passage=1`, at 1366 × 768 and 390 × 844.
 - **PASSAGE-GROUPS-P2A-LIVE** (`scripts/db/test-passage-groups-p2a-local.cjs --live`, dbtail after P1-LIVE, rolled back,
   own cycle year 2072, QA exam + QA bank topic + QA admin only): **11 checks** in CI.
   - The 4 negative controls run only locally and in `--pre`, because a broken copy of a function is DDL (LIVE-GATE-NO-DDL,
