@@ -183,7 +183,7 @@ function k01Sources(mig = MIG, assess = ASSESS) {
     return `${sites.length} insert sites`;
   });
 
-  await test('K-04 gate fixtures (GATE-SEARCH-WIDE): every scripts/live template insert adds the kind when the column exists', async () => {
+  await test('K-04 gate fixtures (GATE-SEARCH-WIDE): every template insert in scripts/, scripts/live, scripts/db and scripts/e2e adds the kind when the column exists', async () => {
     const dir = path.join(ROOT, 'scripts', 'live');
     const hits = [];
     for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.cjs'))) {
@@ -191,9 +191,14 @@ function k01Sources(mig = MIG, assess = ASSESS) {
       const s = fs.readFileSync(path.join(dir, f), 'utf8');
       for (const mt of s.matchAll(/insert into (public\.)?mock_templates \(([^)]*)\)/gi)) hits.push([f, mt[2]]);
     }
-    for (const f of fs.readdirSync(path.join(ROOT, 'scripts')).filter((x) => x.endsWith('.cjs'))) {
-      const s = fs.readFileSync(path.join(ROOT, 'scripts', f), 'utf8');
-      for (const mt of s.matchAll(/insert into (public\.)?mock_templates \(([^)]*)\)/gi)) if (f !== 'test_mock_rules_2a.cjs') hits.push([f, mt[2]]);
+    // scripts/, scripts/db/ and scripts/e2e/ too (GATE-SEARCH-WIDE, 28 Dec 2026: the P2a gate in scripts/db/ was missed)
+    for (const sub of ['', 'db', 'e2e']) {
+      const d = path.join(ROOT, 'scripts', sub);
+      if (!fs.existsSync(d)) continue;
+      for (const f of fs.readdirSync(d).filter((x) => x.endsWith('.cjs'))) {
+        const s = fs.readFileSync(path.join(d, f), 'utf8');
+        for (const mt of s.matchAll(/insert into (public\.)?mock_templates \(([^)]*)\)/gi)) if (f !== 'test_mock_rules_2a.cjs') hits.push([(sub ? sub + '/' : '') + f, mt[2]]);
+      }
     }
     const bad = hits.filter(([, cols]) => !/\$\{k\.cols\}/.test(cols)).map(([f]) => f);
     assert(bad.length === 0, `template inserts without the kind: ${bad.join(', ')}`);

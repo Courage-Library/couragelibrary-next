@@ -28,6 +28,7 @@
  *        --pre only (a redefinition is DDL: LIVE-GATE-NO-DDL); --live prints B-0 … B-9 (11 checks)
  */
 require('./safe-net.cjs');
+const { kindSql } = require('../live/_mock-kind.cjs'); // MOCK-RULES 2a (193): mock_kind when the column exists
 const { safeBegin } = require('./live-safety.cjs');
 const fs = require('fs');
 const path = require('path');
@@ -183,7 +184,8 @@ const check = (name, ok, detail = '') => {
         values ($1, $2, 'P2A Section', 1, 2, 0.5, 1) returning id::text id`, [pt.id, subj]);
     const [ps2] = await q(`insert into public.pattern_sections (pattern_id, subject_id, section_name, num_questions, marks_per_question, negative_mark, section_order)
         values ($1, $2, 'P2A Section two', 1, 2, 0.5, 2) returning id::text id`, [pt.id, subj]);
-    const [tp] = await q(`insert into public.mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type) values ($1, $2, $3, 'P2A QA template', $4, 'full_length') returning id::text id`, [exam.id, cy.id, pt.id, `qa-fixture-run-p2a-template-${RUN}`]);
+    const k = await kindSql(q, 'OTHER');
+    const [tp] = await q(`insert into public.mock_templates (exam_id, exam_cycle_id, pattern_id, title, slug, test_type${k.cols}) values ($1, $2, $3, 'P2A QA template', $4, 'full_length'${k.vals}) returning id::text id`, [exam.id, cy.id, pt.id, `qa-fixture-run-p2a-template-${RUN}`]);
     let mocks = 0;
     const mkMock = async () => (await q(`insert into public.mock_tests (template_id, title, slug, duration_minutes, total_questions, total_marks, status) values ($1, $2, $2, 30, 0, 0, 'draft') returning id::text id`, [tp.id, `qa-fixture-run-p2a-${RUN}-${++mocks}`]))[0].id;
     const setMax = (n) => q('update public.exam_patterns set max_passage_sets_per_section = $2 where id = $1', [pt.id, n]);
