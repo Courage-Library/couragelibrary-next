@@ -59,7 +59,25 @@ const BACKFILL = {
 };
 
 let ok = true;
+// MR2A-STEP-TIME (owner 28 Dec 2026, #175): the time of each check — step id + seconds only, no data, no secrets. One
+// "DIAG MR2A-TIME" line per two finished checks (the setup before the first check counts in its time); run-quiet shows the
+// first 8 DIAG lines of a failed or timed-out gate in CI (R6-DIAG-1), so the slow step is visible there.
+const T0 = Date.now();
+let tPrev = T0;
+const tBuf = [];
+const flushTime = () => {
+  if (!tBuf.length) return;
+  const [a, b] = tBuf.splice(0, 2);
+  console.log(`DIAG MR2A-TIME stepa=${a[0]} sa=${a[1]}${b ? ` stepb=${b[0]} sb=${b[1]}` : ''} total=${((Date.now() - T0) / 1000).toFixed(1)}`);
+};
+const stepTime = (n) => {
+  const now = Date.now();
+  tBuf.push([(String(n).match(/^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*/) || ['STEP'])[0], ((now - tPrev) / 1000).toFixed(1)]);
+  tPrev = now;
+  if (tBuf.length === 2) flushTime();
+};
 const chk = (n, cond, info) => {
+  stepTime(n);
   if (!cond) ok = false;
   console.log(`${cond ? 'PASS' : 'FAIL'} ${n}${cond ? '' : ' — ' + String(info ?? '').slice(0, 900)}`);
 };
@@ -466,6 +484,7 @@ async function main() {
   } finally {
     await c.end().catch(() => {});
   }
+  flushTime();
   console.log(ok ? 'MOCK-RULES2A-LIVE: ALL PASS' : 'MOCK-RULES2A-LIVE: FAIL');
   process.exit(ok ? 0 : 1);
 }
