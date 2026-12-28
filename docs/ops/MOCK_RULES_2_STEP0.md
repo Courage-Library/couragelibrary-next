@@ -804,3 +804,63 @@ Side effect of fix 1: on a phone, every mock's Start button now sits above "Back
 - `free_limits_enabled` stays OFF in production.
 - Heavy jobs follow HEAVY-LOCK: at most 2 slots on the machine, counted across all lanes, before any build, offline
   list or screenshot run.
+
+### 11.10 The 193 window up to the stop (28 Dec 2026, owner away: "prepare up to and including the dry run; any failure → STOP")
+- **Rebased onto main 93366684** (P2a + 192; its dispatch 52294697159 GREEN). 16 lane commits; old tip kept as
+  `backup/mock-rules-2a-pre-rebase-c571fe74`; `.next` deleted (#156).
+  - Conflicts, both sides kept: `_qa-mock.cjs` years (P2A 2072, MOCK-RULES2A 2055), gate-pin list, CI CANON,
+    CI-LEAN-2 order + conflict group, LIVE-ISOLATION evidence line (`_qa-mock.cjs:103`), EXAM-INTAKE-E2 L-0a (192 + 193).
+  - The result-page cap commit dropped out: P2a's approved cap (146,432 B) is above it.
+  - dbtail pins: P2A 60 s + this lane's re-pins → 28.5 of 35 min (CI-LEAN-2 8/8).
+  - 192 and 193 create or replace no common function or table (checked), so 193 cannot undo 192.
+- **Found and fixed (commit `8280fcc5`, named for the owner's OK):** P2a's `scripts/db/test-passage-groups-p2a-local.cjs`
+  inserts a template without `mock_kind`. That would fail once 193 is applied. It now uses `_mock-kind.cjs`.
+  MOCK-RULES2A K-04 searched only `scripts/` and `scripts/live/`. It now also searches `scripts/db/` and `scripts/e2e/`;
+  the negative control (the old insert) fails it. No database function inserts templates; all four app writers name the
+  kind.
+- **DESIGN-V2-LEDGER after the rebase (commit `064220a6`):** M4default 566 > 563. Swapped `rounded-xl` → `rounded-control`
+  (12 px) and `rounded-md` → `rounded-badge` (6 px): the same sizes, both classes already in the root CSS.
+- **Checks on `064220a6`, each under a HEAVY-LOCK slot:**
+  - server checks, all 4 modes: 14/14 PASS, log scan 0;
+  - ROUTE-JS-BUDGET PASS (root CSS 40.4 KiB, under the 41,472 B cap);
+  - tsc 0;
+  - **offline list 279/279**.
+- **Window:**
+  - CI-DB-WAIT clear 13:57:38Z.
+  - **Backup** `pre-193-2026-12-28T13-57-38-resilient`: 205 tables, 35,697 rows, manifest verified 100 %, own orphans 0.
+  - **Backfill list re-read from that backup:** 8 templates, all 8 named in 193, 0 missing, 0 extra; all inactive,
+    0 mocks. Identical to §11.1.
+  - **TLS** 4/4 public roots (GitHub, Vercel: ISRG Root X1; Cloudflare, Supabase: GlobalSign Root CA). Two trial runs
+    of the new check script came first; the second showed the same 4/4.
+- **`--pre` round** (`scripts/live/run-live-local.cjs`, one gate at a time, CI-DB-WAIT before each; logs
+  `~/cl-gate-logs/2026-12-28/01…10`):
+
+  | # | Gate | Result |
+  |---|---|---|
+  | 1 | MOCK-RULES2A-LIVE `--pre` | PASS, **45 s of its 180 s cap** (the real time; 179 s on 27 Dec was over the hotspot) |
+  | 2 | SECDEF-RATCHET | PASS |
+  | 3 | RLS | PASS |
+  | 4 | EXAM-LOGO-1-LIVE | PASS |
+  | 5 | PUBLISH-CONFIRM-LIVE | PASS |
+  | 6 | PAY1-B6-LIVE | PASS |
+  | 7 | RBAC-SWITCH-LIVE | PASS |
+  | 8 | SINGLE-SOURCE-LIVE | PASS |
+  | 9 | PAY1-B1-LIVE | PASS |
+  | 10 | **SERVICE-ROLE-RPC-GRANTS-LIVE** | **FAIL L-1 → STOP** (security gate, no retry) |
+
+  - **Cause (from the masked log, not re-run):** L-1 compares every `.rpc()` in the code with production's catalogue. The
+    lane's `services/mock-rules.service.ts` calls the four service-role functions that 193 creates:
+    `fn_mock_attempt_decision`, `fn_mock_attempt_decisions`, `fn_free_limited`, `fn_start_topic_test`. They are
+    "MISSING (not in public)" because 193 is not applied. L-2 (negative control) PASS. Not a grants fault; the gate has
+    no pending-migration mode. In the 190 window this gate ran on **main's** code before the apply ("main's own code:
+    QBKEY1 14/14 and SERVICE-ROLE-RPC-GRANTS-LIVE 4/4").
+  - **Not run (stopped):** SEC-HARDEN-167-LIVE, PAY1-REVOKE-LIVE, EXAM-INTAKE-E2-LIVE, QBKEY1, QF1-DB, MOCK-MEDIUM-LIVE,
+    MOCK-SAFETY-LIVE, SECTION-CHOICE-GROUP-LIVE, PRIVACY-181-LIVE, PAY1-B3-LIVE, PAY1-B2A-LIVE, PAY1-B2B-LIVE,
+    PAY1-PUBLIC-READS-LIVE, PASSAGE-GROUPS-P2A-LIVE, PASSAGE-GROUPS-P1-LIVE; **no dry run**. Nothing applied or pushed;
+    `free_limits_enabled` stays OFF.
+- **The owner decides:**
+  - **(A, recommended):** as in the 190 window, run SERVICE-ROLE-RPC-GRANTS-LIVE before the apply on main's code
+    (93366684), and the lane's version after the apply (it must then pass with the four functions present); then the
+    15 remaining gates and the dry run.
+  - **(B):** a pending-migration list for the gate (a security-gate change, named OK first).
+  - The runner refuses this gate again in this folder until `--owner-ok-retry`.
