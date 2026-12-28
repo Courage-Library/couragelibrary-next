@@ -236,7 +236,7 @@ const FNS = ['public.fn_mock_section_counts(uuid,uuid[])', 'public.fn_mock_build
         && qs.filter((r) => r.section_order === 1).every((r) => Number(r.n) === 0) && qs.filter((r) => r.section_order === 2).every((r) => Number(r.n) === 0.25);
       chk('ML-5 negative mark: S1 section + questions 0 (never 0.5); S2 0.25', negOk(secs4, qs4), JSON.stringify({ secs4, qs4 }));
       const mn5 = await inSp(async () => {
-        await redefine('public.fn_mock_build(uuid,jsonb)', [['v_ps.marks_per_question, v_ps.negative_mark)\n        RETURNING id INTO v_sec;', 'v_ps.marks_per_question, COALESCE(NULLIF(v_ps.negative_mark, 0), 0.5))\n        RETURNING id INTO v_sec;'], ['v_q + e.rn, v_ps.marks_per_question, v_ps.negative_mark', 'v_q + e.rn, v_ps.marks_per_question, COALESCE(NULLIF(v_ps.negative_mark, 0), 0.5)']]);
+        await redefine('public.fn_mock_build(uuid,jsonb)', [['v_ps.marks_per_question, v_ps.negative_mark)\n        RETURNING id INTO v_sec;', 'v_ps.marks_per_question, COALESCE(NULLIF(v_ps.negative_mark, 0), 0.5))\n        RETURNING id INTO v_sec;'], ['v_q + k.pos, v_ps.marks_per_question, v_ps.negative_mark', 'v_q + k.pos, v_ps.marks_per_question, COALESCE(NULLIF(v_ps.negative_mark, 0), 0.5)']]);
         // MOCK-MEDIUM (163, Q7): a second mock of the exam draws only questions no other mock holds — fresh ones (undone)
         await publishQaQuestion(q, TA, admin, 'MOCK-SAFETY A3');
         await publishQaQuestion(q, TA, admin, 'MOCK-SAFETY A4');
