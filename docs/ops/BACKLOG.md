@@ -50,6 +50,31 @@ none CA). The 2a lane only adds `mock_kind: 'CA10'` there and keeps the bug. Fix
 cycle and pattern (or create them), with an offline gate that rejects an exam id in a cycle or pattern column and a live
 check that the insert succeeds. Related: CA-QUIZ-READER-FAILSAFE.
 
+## DAILY-STUDY-PLAN Phase 1 (owner, 2026-12-28 — decisions D1–D8, mockup approved): student "Today's plan" (BUILT, local on feat/daily-study-plan-1; push only on "release" after MOCK-RULES 2a (193) is live; code only → no dispatch)
+
+- Card on /dashboard (replaces the next-step card, D1) + /plan page; rules in `lib/study-plan/plan.ts` only; own-row
+  reads in `lib/study-plan/server.ts` (any read error → no plan). Streak header honest (D6). No migration.
+- One primary action (owner 28 Dec): only the first open item's Start is primary.
+- Pins approved 28 Dec (#175): CA7 NS-01 retired; ONBOARD1 OB-12 next-step assert dropped; CI-SPEED-1-B offline_added
+  + DAILY-STUDY-PLAN; SIGNIN-REDESIGN-1 S-5 fingerprint (+ `/plan`); SERVICE-ROLE-RPC-GRANTS next-step call removed.
+- Later: Phase 2 (migration: snapshot in user_study_plans / study_plan_items, replaces REC-1 card, week strip);
+  Phase 3 (practice / revision count toward the streak; reminders are out of scope, D8).
+
+## STALE-GATES-NOT-IN-CI (owner, 2026-12-28 — found in DAILY-STUDY-PLAN Phase 1; report only, nothing changed)
+
+Two gate scripts fail on main (origin/main 1c519f47) but are **not** in the CI offline list (`ci-gates.yml`), so nothing
+runs them and nothing is red:
+
+- `scripts/test_drift1c_features.cjs` (43/46): the 3 NAV checks look for links that moved long ago — the battles nav item
+  in the old shell config, a `<Link href="/battles"` on the dashboard page (the battles card has lived in
+  `components/dashboard/quick-action-cards.tsx` behind its `battles` prop for a while; main's dashboard has 0 such links),
+  and the old admin sidebar entries for /admin/adaptive and /admin/live-tests.
+- `scripts/test_ux2bh_honesty.cjs`: stops with ENOENT on `components/premium/premium-hub-view.tsx` (gone from main);
+  S-3 fails as a result.
+
+Owner decides: update each to the current files and add it to the CI list, or delete it. Until then, do not count on
+either one as a check.
+
 ## CA-7.5a (owner, 2026-12-28 — CA-7.5 Step 0 spec approved): Current Affairs retry, honest health, status card, partial-insert clean-up (ACCEPTED 28 Dec; release order DUP-KEY-OPTIONS → COVERAGE-MAPPINGS-PAGING → CA-7.5a: push only after both are live AND the owner says "release"; no own dispatch, the next nightly = live proof)
 
 - **Owner decisions (28 Dec):**
