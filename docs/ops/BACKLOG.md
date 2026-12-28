@@ -2,13 +2,13 @@
 
 Each item has an owner condition. It is not started until the architect schedules it.
 
-## CA-7.5a (owner, 2026-12-28 — CA-7.5 Step 0 spec approved): Current Affairs retry, honest health, status card, partial-insert clean-up (BUILT, local on feat/ca-7-5a; waits for "release")
+## CA-7.5a (owner, 2026-12-28 — CA-7.5 Step 0 spec approved): Current Affairs retry, honest health, status card, partial-insert clean-up (ACCEPTED 28 Dec; "release" given — push after DUP-KEY-OPTIONS, no own dispatch, tonight's nightly = live proof)
 
 - **Owner decisions (28 Dec):**
   - **D1:** the October CA-7.5 report is superseded, with a note saying why.
   - **D2:** kill switch = GitHub variable + Worker variable `CA_SYNC_ENABLED`, owner-only, OFF.
   - **D3:** alerts = the GitHub workflow-failure e-mail only.
-  - **D4:** every 6 h.
+  - **D4:** every 6 h — changed 28 Dec to every 3 h (see CA-7.5b).
   - **D5:** the CA-7.4/7.5/7.6 suites go to an archive folder, not deleted.
   - **D6:** the ingestion key stays unset; health shows "not used".
   - **D7:** the feed file waits for the owner's confirmation before 7.5b.
@@ -25,7 +25,7 @@ Each item has an owner condition. It is not started until the architect schedule
   - **Gate fail-closed** (`createGateDbAdapter`): the five gates no longer read through an adapter that turned every read
     error into "no rows". Before, a failed duplicate read let gate 5 pass. Gates 4 and 5 now count read failures
     (`details.readFailures`) → `GATE_READ_FAILED` (retryable, never a pass). `createDefaultDbAdapter` is unchanged for
-    the daily quiz (see CA-DAILY-QUIZ-ADAPTER).
+    the daily quiz (see CA-QUIZ-READER-FAILSAFE).
   - **Partial-insert fix** (`importDraft` + `lib/current-affairs/import-cleanup.ts`): every child insert's error is checked.
     After a failure, ONLY the article row created by that call is removed, and only while:
     - it is DRAFT, with no pointer and no published_at, and the same author;
@@ -41,7 +41,7 @@ Each item has an owner condition. It is not started until the architect schedule
   - **Studio card** "Automatic sync": read-only, no button, values "—" while unknown.
   - **Gates:** CA75-RESILIENCE (offline list, 11 checks, 27 negative controls). CA-INGEST-KEY-STATUS updated to
     NOT_USED. The archived suites refuse to run.
-- **Bearer import route:** unchanged in 7.5a (no auth change). See CA-IMPORT-BEARER-ROUTE.
+- **Bearer import route:** unchanged in 7.5a (no auth change). See CA-BEARER-REMOVE.
 - **Evidence on the 3 CA-7.4 drafts (read-only, 28 Dec):**
   - The CA-7.4 suite deleted its own 3 + 1 test articles in its Group 8 clean-up on 2 Oct (its report: baseline 0 →
     peak 4 → 0).
@@ -53,7 +53,7 @@ Each item has an owner condition. It is not started until the architect schedule
 - **Release:** UI + service code + gates, no DB, no auth change → offline N/N, green push run, green `cloudflare-deploy`,
   no live dispatch (SPEED-RULES-1).
 
-## CA-7.5b (owner, 2026-12-28 — after CA-7.5a; its migration waits its DB turn after 192/193): run log, scheduled sync, alerts (OPEN; D7 needs the owner)
+## CA-7.5b (owner, 2026-12-28 — after CA-7.5a; its migration waits its DB turn after 192/193): run log, scheduled sync, alerts (OPEN; D4 + D7 decided 28 Dec — the exact Pages host still to come from the owner)
 
 - **Migration (probably 194):**
   - `ca_sync_runs` + `ca_sync_items` (RLS on, server-only, counts / codes only, kept 90 days);
@@ -61,44 +61,48 @@ Each item has an owner condition. It is not started until the architect schedule
   - an item key (feed, external id, checksum) for DRAFT_CREATED / REJECTED / DUPLICATE.
 - **Code:**
   - `POST /api/cron/ca-sync` (`CRON_SECRET`, production URL only, Worker switch → `skipped` before any read);
-  - `ca-sync.yml` every 6 h behind `vars.CA_SYNC_ENABLED` (probe input; the run fails on ABORTED, so GitHub e-mails the
+  - `ca-sync.yml` every 3 h (owner D4, 28 Dec) behind `vars.CA_SYNC_ENABLED` (probe input; the run fails on ABORTED, so GitHub e-mails the
     owner);
   - health from the run log (last success and age, rejects by gate over 7 days, stale RUNNING);
   - live gate CA75-LIVE with QA-marked rows;
   - one live dispatch.
-- **D7 proposal (owner to confirm):**
-  - The feed repository is **private** (GitHub API, 28 Dec), so a raw GitHub URL would need a token. Not proposed.
-  - The public copy is the feed's **Cloudflare Pages** site (the audit's `<project>.pages.dev`; exact host not in the
-    repo — the owner names it).
+- **D7 (owner accepted 28 Dec; the exact host is still to come from the owner — do not guess it, do not build the fetch
+  before it is in this entry):**
+  - The feed repository is **private** (GitHub API, 28 Dec), so a raw GitHub URL would need a token. Not used.
+  - Source = the feed's **Cloudflare Pages** site. Host: _pending (owner pastes it)_.
   - **Allow-list:** https only, exactly that host, paths `/latest.json` (primary) and `/date/DDMMYYYY.json` (catch-up:
     today and yesterday, IST); no query, userinfo, port or redirect.
   - **Limits:** 256 KiB per response, at most 100 items per file, 10 s timeout.
   - **Measured 28 Dec:** `latest.json` = 20 items, 25,196 B, covering about 25 h; date files 13–22 KB.
-- **Capacity (owner decides):** about 19 new items a day against 4 runs × 5 = 20 a day leaves almost no headroom. A missed
-  run means `latest.json` items roll off (the date files catch up only within the same cap). Options: a 3 h cadence, a
-  higher batch cap, or accept the gap.
+- **Capacity (owner D4, 28 Dec): every 3 h, batch max 5, sequential** → 8 runs × 5 = 40 a day against about 19 new
+  items a day. A missed run is caught up by the next one(s) and the date files (today + yesterday, IST).
 
-## CA-IMPORT-BEARER-ROUTE (owner, 2026-12-28 — from CA-7.5a): should the Bearer path of the import route be removed? (OPEN; owner decides)
+## CA-BEARER-REMOVE (owner, 2026-12-28 — from CA-7.5a; owner agreed to the recommendation): remove the Bearer path of the CA import route (OPEN; own small lane, auth change → one live dispatch)
 
 `POST /api/admin/current-affairs/import` accepts a Bearer token (`CURRENT_AFFAIRS_INGESTION_KEY` || `INGESTION_SERVICE_SECRET`)
 as well as an admin session. Owner D6 keeps the key unset, so that path answers 401 today. No sender exists in the repo,
-and the 7.5b sync runs inside the app on `CRON_SECRET`. **Recommendation:** remove the Bearer path (and both key names
-from the health check) in its own small lane. That is an auth change → one live dispatch. Until then it stays closed.
+and the 7.5b sync runs inside the app on `CRON_SECRET`. **Owner decision (28 Dec):** remove the Bearer path (and both key names
+from the health check, CA-INGEST-KEY-STATUS follows) in its own small lane. Auth change → one live dispatch. Until then it
+stays closed (401).
 
 ## CA73-SUITE-LIVE-WRITE (owner, 2026-12-28 — from CA-7.5a): `scripts/test_ca73_real_github_feed_staging.cjs` writes live with TLS off (OPEN; owner decides)
 
 Like the archived CA-7.4/7.5/7.6 suites, it connects with TLS verification disabled and writes and deletes one live article.
 It is in no gate. Not part of D5, so it was left in `scripts/`. Recommendation: archive it the same way.
 
-## CA-GATE5-EXCLUDE + CA-DAILY-QUIZ-ADAPTER (owner, 2026-12-28 — found in CA-7.5a, not changed): two adapter gaps (OPEN)
+## CA-GATE5-EXCLUDE (owner, 2026-12-28 — found in CA-7.5a, not changed): gate 5 ignores excludeArticleId (OPEN)
 
-- **CA-GATE5-EXCLUDE:** the Supabase adapters (default and the new gate adapter) ignore gate 5's `excludeArticleId`
+The Supabase adapters (default and the new gate adapter) ignore gate 5's `excludeArticleId`
   (`AND article_id != $2` / `AND a.id != $4`). A re-validation of an existing article (Studio revision / the validate
   route) can see its own checksum or headline as a duplicate. Fix: honour the extra filter. Admin flow change → its own
   lane.
-- **CA-DAILY-QUIZ-ADAPTER:** `CurrentAffairsDailyQuizService` sends its own SQL through `createDefaultDbAdapter`, which
-  answers no rows for every query it does not know (and for every error). So that path reads nothing in production.
-  Left unchanged in 7.5a (the gates moved to the strict adapter). Fix in the daily-quiz lane.
+## CA-QUIZ-READER-FAILSAFE (owner, 2026-12-28 — found in CA-7.5a): the daily quiz still treats a failed read as no rows (OPEN; owner: fix in a small lane soon)
+
+`CurrentAffairsDailyQuizService` sends its own SQL through `createDefaultDbAdapter`, which answers no rows for every
+query it does not know and for every read error. So a failed read looks like "nothing to quiz on", and its unknown queries
+read nothing in production. Left unchanged in 7.5a (only the gates moved to the strict `createGateDbAdapter`). Fix: give
+the quiz its own strict reader (typed queries; a read error is an error, never an empty list) with an offline gate and
+negative controls.
 
 ## COVERAGE-MAPPINGS-PAGING (owner, 2026-12-27/28): seven reads cut silently at 1,000 rows now page with pageAll (BUILT, local; push on "release")
 
@@ -2050,7 +2054,7 @@ service-role key or a DB URL is set — that health line can be green while impo
 (CA-INGEST-KEY-STATUS, small-fixes-zepto, 2026-12-08 — release pending):** with neither key set it reports
 `ingestionGateway: "KEY_MISSING"` and overall `DEGRADED` (a warning); AVAILABLE only with one of the two route keys.
 Still open: the Worker secret itself. **CA-7.5a (owner D6, 28 Dec 2026): the key stays UNSET on purpose.** The Bearer path stays closed (401), and health reports
-`ingestionGateway: "NOT_USED"` as healthy (no longer KEY_MISSING / DEGRADED). Do not set the secret. See CA-IMPORT-BEARER-ROUTE.
+`ingestionGateway: "NOT_USED"` as healthy (no longer KEY_MISSING / DEGRADED). Do not set the secret. See CA-BEARER-REMOVE.
 
 ## DISPATCH-160-RED (built on release-1, 2026-12-07 — release pending; closes on a green live dispatch): the live dispatch after migration 160
 
