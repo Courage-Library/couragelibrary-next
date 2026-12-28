@@ -680,7 +680,7 @@ export function MockTestDashboardView({ data }: Props) {
                       </Badge>
                       {test.locked ? (
                         // MOCK-RULES 2a: a Free limit refuses this start
-                        <span className="px-2 py-0.2 text-[9px] font-black rounded-md bg-primary-50 text-primary-800" data-mock-tag="Pro">
+                        <span className="px-2 py-0.2 text-[9px] font-black rounded-badge bg-primary-50 text-primary-800" data-mock-tag="Pro">
                           PRO
                         </span>
                       ) : test.isFree && (
@@ -723,7 +723,7 @@ export function MockTestDashboardView({ data }: Props) {
                       />
                     ) : test.locked ? (
                       <div className="flex flex-col gap-2" data-mock-lock={test.locked.code}>
-                        <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5">
+                        <div className="rounded-control border border-slate-200 bg-slate-50 px-3 py-2.5">
                           <p className="text-xs font-semibold text-slate-900">{test.locked.title}</p>
                           <p className="text-xs text-slate-600">{test.locked.detail}</p>
                         </div>

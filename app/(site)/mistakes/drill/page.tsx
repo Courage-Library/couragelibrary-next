@@ -51,7 +51,7 @@ export default async function MistakeDrillPage({ searchParams }: DrillPageProps)
         freeWindowNote={
           freeLimited === true ? (
             // MOCK-RULES 2a (mockup tab 4): rendered here on the server, so the copy never enters the client bundle
-            <p className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm text-slate-700" data-drill-window="">
+            <p className="rounded-control border border-slate-200 bg-slate-50 px-3.5 py-3 text-sm text-slate-700" data-drill-window="">
               {DRILL_WINDOW_COPY.lead}
               <strong className="font-semibold text-slate-900">{DRILL_WINDOW_COPY.strong}</strong>
               {DRILL_WINDOW_COPY.tail}
