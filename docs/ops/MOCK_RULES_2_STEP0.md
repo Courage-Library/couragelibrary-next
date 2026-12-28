@@ -864,3 +864,36 @@ Side effect of fix 1: on a phone, every mock's Start button now sits above "Back
     15 remaining gates and the dry run.
   - **(B):** a pending-migration list for the gate (a security-gate change, named OK first).
   - The runner refuses this gate again in this folder until `--owner-ok-retry`.
+
+### 11.11 Writers of mock_templates in main's code (owner check before "go DB", #199) — 28 Dec 2026: STOP
+Main = **1c519f47** (ADMIN-POLISH-2 on top of 93366684; its push CI was running at 15:12Z). 193 adds
+`mock_kind` **NOT NULL, no default**. Its backfill covers only the 8 existing rows, so every **insert** that leaves the
+column out fails with 23502 (not-null violation). Updates and deletes are not affected.
+
+| Writer on main | Kind | After 193 |
+|---|---|---|
+| `app/(site)/admin/actions.ts:1142` createMockTestAction | insert, no `mock_kind` | **FAILS** |
+| `lib/admin/bulk-importer.ts:182` (new mock test → template) | insert, no `mock_kind` | **FAILS** |
+| `services/admin.service.ts:1131` (daily template save) | insert, no `mock_kind` | **FAILS** |
+| `services/current-affairs-daily-quiz.service.ts:409` (admin CA quiz generate) | insert, no `mock_kind` | **FAILS** |
+| `services/admin.service.ts:1118 / 1366 / 1392`, `actions.ts:349` | update is_active etc. / delete | OK |
+| `169` `fn_content_purge…` line 308 | update is_active | OK |
+| other DB functions / triggers | none insert or update mock_templates | — |
+| CI (ci-gates.yml, also the 21:00Z nightly): `_qa-mock.cjs` (used by E2E `_e2e-fixture-mock.cjs` and live gates), MOCK-MEDIUM-LIVE, MOCK-SAFETY-LIVE, PAY1-B6-LIVE, PRIVACY-181-LIVE, SECTION-CHOICE-GROUP-LIVE, SEC-HARDEN-167-LIVE, PASSAGE-GROUPS-P2A-LIVE | insert, no `mock_kind` on main (the lane's copies all set it) | **FAIL** |
+
+Result: from the apply until the lane's code is deployed, the four admin "create" paths on production fail. Any CI run on
+main's code also goes red: a push run, a dispatch, or the 21:00Z nightly. Per the owner's rule this is a STOP. Nothing
+was run on the database for this check; it is a read of `origin/main`. Not yet done: the rebase onto 1c519f47, gate 10
+on main's code, gates 11–25, and the dry run.
+
+Ways out, for the owner (none built):
+- **(1) A temporary default in 193:** `DEFAULT 'OTHER'`, plus `daily_weekday` left NULL (OTHER satisfies the CHECK).
+  Main's inserts then work. A later migration drops the default after the lane's code is on production. Cost: a
+  main-code insert in that gap gets OTHER (never ranked as DAILY/SECTIONAL), and the code on main and in the lane must
+  not depend on the default. This edits the not-yet-applied 193 (allowed) and re-runs MOCK-RULES2A-LIVE `--pre` and
+  the offline list.
+- **(2) Keep "no default" and close the gap:** apply 193, then push and deploy straight away, with admins told not to
+  create templates or mock tests in that window (about 10–15 min). CI on main's code must not run in that gap, so the
+  push must follow the apply. A push run of the old main that is still running at apply time goes red.
+- **(3) Two steps:** ship the app code first (it names the kind only where the column exists?). Not possible as built:
+  the lane's writers send `mock_kind` unconditionally, so on a database without 193 they fail (PGRST204).
