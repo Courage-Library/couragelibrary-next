@@ -189,3 +189,20 @@ The `public samples show a set question` control anchor gets the comment's new w
    - `--pre`: P2B-LIVE `--pre`, plus every gate the wide search names, plus the pinned-text check;
    - dry run → owner **"go DB"** → apply → verify → types → offline N/N.
 3. Owner **"release"** → push + deploy → ONE live dispatch (database change).
+
+## 7. Offline + server checks (29 Dec) — STOP: over budget
+
+- Offline list: **281/281** (after fixes 817a148c: QA-NULL-TIER-170 R-4 set_config name, GATE-LOG-ALWAYS G-8 P2B-LIVE =
+  security, QA-EXAM-GUARD Q-13 audit row, TYPES-1 unknownAs 83, DESIGN-V2-LEDGER pill on the badge token). Local 194
+  proof re-run 11/11.
+- Server checks (fixed CI key, Node 20): every mode PASS except **ROUTE-JS-BUDGET** — 5 over:
+
+| Route | Measured | Cap | Over | Cause |
+|---|---|---|---|---|
+| css:/layout | 41,529 B | 41,472 B | +57 B | 6 new classes of the practice passage column (xl:gap-6, xl:items-start, xl:sticky, xl:top-4, xl:max-h-[calc(100vh-6rem)], xl:overflow-y-auto) |
+| /(site)/practice/session/page | 136,338 B | 134,144 B | +2,194 B | the set strip, passage column, inline passage + "Go to question", Memory Lock fold (practice-runner) |
+| /(site)/memory-lock/session/page | 136,338 B | 134,144 B | +2,194 B | the same runner |
+| /(site)/mistakes/drill/page | 137,942 B | 137,728 B | +214 B | the passage fold (PassageFold from P2a) in the drill runner |
+| /(site)/mock-tests/[id]/result/page | 146,611 B | 146,432 B | +179 B | the new P2b strings in content/practice.ts, which the report-question button (on the result page) imports whole |
+
+Owner rule: root CSS over 41,472 B → STOP. No cap raised, no DB action.
