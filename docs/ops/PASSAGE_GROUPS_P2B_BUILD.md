@@ -227,3 +227,17 @@ Owner rule: root CSS over 41,472 B → STOP. No cap raised, no DB action.
 | /(site)/memory-lock/session/page | 136,383 B | 131.0 KiB (134,144 B) | +2,239 B | **133.5 KiB = 136,704 B** |
 | /(site)/mistakes/drill/page | 137,904 B | 134.5 KiB (137,728 B) | +176 B | **135.0 KiB = 138,240 B** (the passage fold itself) |
 | /(site)/mock-tests/[id]/result/page | 146,573 B | 143.0 KiB (146,432 B) | +141 B | **143.5 KiB = 146,944 B** (no file it imports changed; a shared-chunk shift) |
+
+## 8. DB window (29 Dec) — up to the owner's "go DB"
+
+- Caps set as approved (99bc19e6); offline **281/281** (13:16Z).
+- CI-DB-WAIT idle 13:16Z; main = origin/main 2071c432; newest migration on main 193.
+- Backup `pre-194-2026-12-29T13-16-31-resilient`: 206 tables, 36,135 rows, manifest verified 100%.
+- TLS: 4/4 public roots (GitHub, Cloudflare, Supabase + one more host), no interception.
+- Pinned-text check: 89 literal + 186 regex pins on the old bodies, 0 stale (control: 17 caught).
+- `--pre`, one gate at a time (CI-DB-WAIT idle 13:21Z): lane code — PASSAGE-GROUPS-P2B-LIVE `--pre` 10/10, P2A-LIVE 11/11,
+  MOCK-RULES2A-LIVE all pass, PAY1-B2B, PAY1-B3, PAY1-REVOKE all pass, FLAGS-LIVE 4/4 (4 sign-in checks CI-only),
+  QBKEY1 14/14, SECDEF-RATCHET 8/8; **main's code (2071c432): SEC-HARDEN-167-LIVE 33/33, SH-0b on the old pins**.
+- Dry run (CI-DB-WAIT idle 13:31Z): `DRY-RUN OK (rolled back)` in 815 ms, sha256 a564a05e….
+- Next on "go DB": a fresh backup if the 13:16Z one is older than 60 min → apply → verify → ledger → types → post-apply
+  gates (SH-0b on the lane's code: live md5 = the 194 pins) → offline N/N → "release".
