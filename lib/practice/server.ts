@@ -106,34 +106,30 @@ async function scopeExamIds(scope: PracticeExamScope): Promise<string[] | null> 
 type WholeSet = { key: string; language: string; questionIds: string[]; topicIds: Set<string> };
 type PracticePool = { singles: Map<string, string[]>; sets: WholeSet[] };
 
-type SetMemberRow = {
-  id: string;
-  question_id: string;
-  passage_version_id: string | null;
-  passage_position: number | null;
-  questions: { status: string; time_sensitive: boolean; exam_id: string | null; canonical_topic_id: string | null } | Array<{ status: string; time_sensitive: boolean; exam_id: string | null; canonical_topic_id: string | null }> | null;
-  passage_versions: { language: string; question_count: number; is_current: boolean; lifecycle_status: string; passages: { status: string } | Array<{ status: string }> | null } | Array<{ language: string; question_count: number; is_current: boolean; lifecycle_status: string; passages: { status: string } | Array<{ status: string }> | null }> | null;
-};
-type PassageVersionEmbed = { title: string | null; passage_text: string; question_count: number; is_current: boolean; lifecycle_status: string; passages: { kind: string; status: string } | Array<{ kind: string; status: string }> | null };
 const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
+
+/** one slice of set members (current PUBLISHED versions of the given passage versions); the row type comes from this read */
+function setMembers(keys: string[]) {
+  return createAdminServerSupabaseClient()
+    .from("question_versions")
+    .select("id, question_id, passage_version_id, passage_position, questions!inner(status, time_sensitive, exam_id, canonical_topic_id), passage_versions!inner(language, question_count, is_current, lifecycle_status, passages!inner(status))")
+    .in("passage_version_id", keys)
+    .eq("is_current", true)
+    .eq("lifecycle_status", "PUBLISHED");
+}
+type SetMemberRow = NonNullable<Awaited<ReturnType<typeof setMembers>>["data"]>[number];
 
 /** passage version ids → their whole sets (null = a read failed: the caller serves no set, fails closed) */
 async function wholeSets(keys: string[], examIds: string[], reserved: Set<string>, preferred: ContentLanguage): Promise<WholeSet[] | null> {
   if (keys.length === 0) return [];
-  const admin = createAdminServerSupabaseClient();
   const rows: SetMemberRow[] = [];
   for (let i = 0; i < keys.length; i += 200) {
-    const { data, error } = await admin
-      .from("question_versions")
-      .select("id, question_id, passage_version_id, passage_position, questions!inner(status, time_sensitive, exam_id, canonical_topic_id), passage_versions!inner(language, question_count, is_current, lifecycle_status, passages!inner(status))")
-      .in("passage_version_id", keys.slice(i, i + 200))
-      .eq("is_current", true)
-      .eq("lifecycle_status", "PUBLISHED");
+    const { data, error } = await setMembers(keys.slice(i, i + 200));
     if (error) {
       reportWriteFailure({ fn: "PracticeSetPool", table: "question_versions", op: "select", code: (error as { code?: string }).code ?? "READ_FAILED" });
       return null;
     }
-    rows.push(...((data ?? []) as unknown as SetMemberRow[]));
+    rows.push(...(data ?? []));
   }
   const byKey = new Map<string, SetMemberRow[]>();
   for (const r of rows) if (r.passage_version_id) byKey.set(r.passage_version_id, [...(byKey.get(r.passage_version_id) ?? []), r]);
@@ -290,7 +286,7 @@ export async function loadPracticePassages(questions: PracticeQuestion[]): Promi
     .select("id, passage_versions(title, passage_text, question_count, is_current, lifecycle_status, passages(kind, status))")
     .in("id", withSet.map((q) => q.versionId))
     .not("passage_version_id", "is", null);
-  const byVersion = new Map((data ?? []).map((r) => [r.id, one(r.passage_versions as unknown as PassageVersionEmbed | PassageVersionEmbed[] | null)]));
+  const byVersion = new Map((data ?? []).map((r) => [r.id, one(r.passage_versions)]));
   for (const q of withSet) {
     const group = q.passage?.group;
     const pv = byVersion.get(q.versionId);
@@ -340,7 +336,7 @@ export async function loadPracticeContent(
   const byQuestion = new Map<string, PracticeVersionRow[]>();
   for (const v of data ?? []) {
     const q = Array.isArray(v.questions) ? v.questions[0] : v.questions;
-    const pv = one(v.passage_versions as unknown as PassageVersionEmbed | PassageVersionEmbed[] | null);
+    const pv = one(v.passage_versions);
     const row: PracticeVersionRow = {
       id: v.id,
       question_id: v.question_id,

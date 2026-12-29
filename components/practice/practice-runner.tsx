@@ -154,7 +154,7 @@ export function PracticeRunner(props: {
 
   const renderSetStrip = () => (
     <div className="flex flex-wrap items-center gap-3" data-set-strip="">
-      <span className="rounded-md bg-primary-50 px-2 py-0.5 text-body-sm font-semibold text-primary-700">{C.setPill(q.passage?.position ?? 1, q.passage?.count ?? members.length)}</span>
+      <span className="rounded-badge bg-primary-50 px-2 py-0.5 text-body-sm font-semibold text-primary-700">{C.setPill(q.passage?.position ?? 1, q.passage?.count ?? members.length)}</span>
       <ol aria-label={C.setStrip} className="flex flex-wrap gap-1.5">
         {members.map(({ x }, k) => {
           const r = results[x.questionId];

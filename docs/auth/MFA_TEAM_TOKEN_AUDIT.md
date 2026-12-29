@@ -26,6 +26,7 @@ PUBLISH-CONFIRM-LIVE the crash at the first draft).
 
 | Script | CI gate | Status | Note |
 |---|---|---|---|
+| `scripts/db/test-passage-groups-p2b-local.cjs` | PASSAGE-GROUPS-P2B-LIVE | not team | synthetic students (AAL1) made inside the rolled-back transaction; the QA admin id only as the publisher of the fixture set (data, service role) |
 | `scripts/live/sweep_personal_columns.cjs` | — (manual) | not team | anon and a student |
 | `scripts/live/test_admin_d1_d2.cjs` | ADMIN-D1-D2 | not team | student (AAL1) and anon refusals; QA admin / staff ids only as data through the service role |
 | `scripts/live/test_admin_data_1.cjs` | ADMIN-DATA-1-LIVE | not team | a forged admin token with an unknown account id, which must be refused (pinned in Q-11 CLAIM_ONLY_AAL2) |
@@ -97,4 +98,4 @@ Closed (owner 2026-12-21, EDITOR-LIVE-E07): `scripts/test_gap2_4b_editor.cjs` wa
 mode archived leftover QA drafts as the QA admin with an AAL1 token in a committed transaction. The mode is dropped; the
 script is offline only and sets no claims any more (CI coverage unchanged: EDITOR offline, GAP2-4A, RLS P-8).
 
-Totals: 27 converted, 4 service-only refusal, 35 not team, 0 open.
+Totals: 27 converted, 4 service-only refusal, 36 not team, 0 open.

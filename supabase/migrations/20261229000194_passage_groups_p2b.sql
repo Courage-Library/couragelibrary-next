@@ -33,7 +33,7 @@ BEGIN
        OR md5(pg_get_functiondef('public.fn_generate_mistake_drill(uuid[],uuid,text)'::regprocedure)) <> '8846c7c5d0c0d9dd2e81250d06ed6700' THEN
         RAISE EXCEPTION 'PASSAGE_GROUPS_194_PREFLIGHT: a function is not the 167 / 193 definition (already applied, or replaced since)';
     END IF;
-    PERFORM set_config('passage_groups_194.secdef', (SELECT count(*)::text FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND prosecdef), true);
+    PERFORM set_config('app.passage_groups_secdef_count', (SELECT count(*)::text FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND prosecdef), true);
 END
 $pre$;
 
@@ -443,7 +443,7 @@ BEGIN
     IF md5(pg_get_functiondef('public.fn_qf_passage_member_servable(uuid)'::regprocedure)) <> '22099a12bfaffd7e8c47805e54d8c1a8' THEN
         RAISE EXCEPTION 'PASSAGE_GROUPS_194_PROOF: fn_qf_passage_member_servable is not the 192 definition';
     END IF;
-    IF (SELECT count(*)::text FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND prosecdef) IS DISTINCT FROM current_setting('passage_groups_194.secdef', true) THEN
+    IF (SELECT count(*)::text FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND prosecdef) IS DISTINCT FROM current_setting('app.passage_groups_secdef_count', true) THEN
         RAISE EXCEPTION 'PASSAGE_GROUPS_194_PROOF: the SECURITY DEFINER count changed';
     END IF;
 END
